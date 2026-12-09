@@ -11,6 +11,7 @@ import { Row } from "../project/PageDialogs";
 import { ICONS } from "../shell/icons";
 import { closePanel } from "../shell/panels/index";
 import { Btn, Note, RowAuto, Section, syncPage, useAction, Win } from "../project/projectUi";
+import { changePlantReady, existingPlants, groupLabel, groupRange, kindNote, levelsExample, newPlantReady, pageFormChanged, pageKindChanged, pagePropsHint, parseCount, plantForTrade, recentGoneMessage, recentTitle, sheetCountNote, titleRows, when, withPlaceParent, withPlantFunction, withPlantName } from "./structureLogic";
 
 // Symbole der neuen Befehle (die Tabelle in icons.tsx kennt sie nicht)
 Object.assign(ICONS, { "proj.plant.new": Buildings, "proj.plant.change": Buildings, "proj.levels": TreeStructure, "sheet.props": Sliders, "sheet.template": FileArrowDown, "file.recent": ClockCounterClockwise });
@@ -52,13 +53,8 @@ const sel = (v: string, onChange: (v: string) => void, options: { value: string;
 );
 
 const Plants = ({ info }: { info: StructureInfo }) => {
-  const list = info.groups.filter((g) => g.anl || g.ort);
-  if (list.length === 0) return null;
-  return (
-    <Note>
-      Vorhanden: {list.map((g) => `${g.anl ? "=" + g.anl : ""}${g.ort ? " +" + g.ort : ""} (${g.pages.length} Bl.)`).join(", ")}
-    </Note>
-  );
+  const text = existingPlants(info.groups);
+  return text === null ? null : <Note>{text}</Note>;
 };
 
 // ================================================================== Neue Anlage
@@ -88,12 +84,12 @@ export function NewPlantPanel() {
     setTrade(i);
     const t = info.trades[i];
     setTitles(t.sheets.join("\n"));
-    // der Anfangsbuchstabe folgt dem Gewerk, solange das Kennzeichen kurz ist (H12 → L12)
-    if (anl.length <= 3) setAnl(`${t.letter}${anl.replace(/^[A-Za-z]+/, "")}`);
+    // the first letter follows the trade while the designation is short
+    setAnl(plantForTrade(anl, t.letter));
   };
-  const rows = titles.split("\n").map((t) => t.trim()).filter(Boolean);
-  const firstN = /^\d+$/.test(first.trim()) ? parseInt(first, 10) : NaN;
-  const ok = !!anl.trim() && !isNaN(firstN) && rows.length > 0 && !!form && !!info?.is_project;
+  const rows = titleRows(titles);
+  const firstN = parseCount(first);
+  const ok = newPlantReady({ anl, first: firstN, rows, form, isProject: !!info?.is_project });
   const go = () =>
     run(async () => {
       const o = await structure.plantNew({ anl, ort, name, first: firstN, titles: rows, form });
@@ -128,7 +124,7 @@ export function NewPlantPanel() {
           <RowAuto label="Titel">
             <textarea className="sg-input" style={{ height: 112, padding: "4px 6px", resize: "none", display: "block", font: "inherit" }} value={titles} onChange={(e) => setTitles(e.target.value)} aria-label="Titel der Blätter" spellCheck={false} />
           </RowAuto>
-          <Note under>Ein Blatt je Zeile: {rows.length} Blatt{rows.length === 1 ? "" : "er"}.</Note>
+          <Note under>{sheetCountNote(rows.length)}</Note>
           <Row label="Formular">{sel(form, setForm, info.forms.map((f) => ({ value: f.path, label: f.name })), "Formular")}</Row>
           <Plants info={info} />
         </>
@@ -159,9 +155,9 @@ export function ChangePlantPanel() {
       }
     });
   }, []);
-  const f = /^\d+$/.test(from.trim()) ? parseInt(from, 10) : NaN;
-  const t = /^\d+$/.test(to.trim()) ? parseInt(to, 10) : NaN;
-  const ok = !isNaN(f) && !isNaN(t) && f <= t && (doAnl || doOrt) && !!info?.is_project;
+  const f = parseCount(from);
+  const t = parseCount(to);
+  const ok = changePlantReady(f, t, doAnl, doOrt, !!info?.is_project);
   const go = () =>
     run(async () => {
       const o = await structure.plantChange(f, t, doAnl ? anl : undefined, doOrt ? ort : undefined);
@@ -196,10 +192,11 @@ export function ChangePlantPanel() {
                 (v) => {
                   const g = info.groups[parseInt(v, 10)];
                   if (!g) return;
-                  setFrom(String(Math.min(...g.pages.map((p) => p.num))));
-                  setTo(String(Math.max(...g.pages.map((p) => p.num))));
+                  const range = groupRange(g);
+                  setFrom(String(range.from));
+                  setTo(String(range.to));
                 },
-                [{ value: "", label: "Blattbereich übernehmen …" }, ...info.groups.map((g, i) => ({ value: String(i), label: `${g.anl ? "=" + g.anl : "ohne Anlage"}${g.ort ? " +" + g.ort : ""}, Blatt ${g.pages[0].num}–${g.pages[g.pages.length - 1].num}` }))],
+                [{ value: "", label: "Blattbereich übernehmen …" }, ...info.groups.map((g, i) => ({ value: String(i), label: groupLabel(g) }))],
                 "Blattbereich aus einer Anlage",
               )}
             </RowAuto>
@@ -222,12 +219,6 @@ export function ChangePlantPanel() {
 
 // ================================================================== Ebenen == ++
 
-/** Vollständige Bezeichnung nach IEC 81346 wie im Kern (`KProject::full_designation`). */
-function designation(anl: string, ort: string, fn: string, parent: string): string {
-  const c = (s: string) => s.trim().replace(/^[=+-]+|[=+-]+$/g, "");
-  return `${c(fn) ? "==" + c(fn) : ""}${c(anl) ? "=" + c(anl) : ""}${c(parent) ? "++" + c(parent) : ""}${c(ort) ? "+" + c(ort) : ""}-K1`;
-}
-
 export function LevelsPanel() {
   const [lv, setLv] = useState<LevelsInfo | null>(null);
   const [note, setNote] = useState("");
@@ -243,7 +234,7 @@ export function LevelsPanel() {
       setNote(await structure.levelsSet(lv.plants, lv.places));
       await load();
     });
-  const example = useMemo(() => (lv && lv.plants[0] ? designation(lv.plants[0].anl, lv.places[0]?.ort ?? "", lv.plants[0].function, lv.places[0]?.parent ?? "") : ""), [lv]);
+  const example = useMemo(() => levelsExample(lv), [lv]);
   return (
     <Win
       title="Kennzeichnung: Anlage und Ort"
@@ -273,8 +264,8 @@ export function LevelsPanel() {
               {lv.plants.map((p, i) => (
                 <tr key={p.anl}>
                   <td className="sg-mono" style={{ paddingLeft: "var(--form-pad)" }}>={p.anl}</td>
-                  <td><input className="sg-input" value={p.name} aria-label={`Bezeichnung ${p.anl}`} onChange={(e) => set((x) => ({ ...x, plants: x.plants.map((q, k) => (k === i ? { ...q, name: e.target.value } : q)) }))} /></td>
-                  <td style={{ paddingRight: "var(--form-pad)" }}><input className="sg-input sg-mono" value={p.function} placeholder="z. B. 0100" aria-label={`Funktion ${p.anl}`} onChange={(e) => set((x) => ({ ...x, plants: x.plants.map((q, k) => (k === i ? { ...q, function: e.target.value } : q)) }))} /></td>
+                  <td><input className="sg-input" value={p.name} aria-label={`Bezeichnung ${p.anl}`} onChange={(e) => set((x) => withPlantName(x, i, e.target.value))} /></td>
+                  <td style={{ paddingRight: "var(--form-pad)" }}><input className="sg-input sg-mono" value={p.function} placeholder="z. B. 0100" aria-label={`Funktion ${p.anl}`} onChange={(e) => set((x) => withPlantFunction(x, i, e.target.value))} /></td>
                 </tr>
               ))}
             </tbody>
@@ -289,7 +280,7 @@ export function LevelsPanel() {
                   {lv.places.map((o, i) => (
                     <tr key={o.ort}>
                       <td className="sg-mono" style={{ paddingLeft: "var(--form-pad)" }}>+{o.ort}</td>
-                      <td style={{ paddingRight: "var(--form-pad)" }}><input className="sg-input sg-mono" value={o.parent} placeholder="z. B. B1.E2" aria-label={`Übergeordneter Ort ${o.ort}`} onChange={(e) => set((x) => ({ ...x, places: x.places.map((q, k) => (k === i ? { ...q, parent: e.target.value } : q)) }))} /></td>
+                      <td style={{ paddingRight: "var(--form-pad)" }}><input className="sg-input sg-mono" value={o.parent} placeholder="z. B. B1.E2" aria-label={`Übergeordneter Ort ${o.ort}`} onChange={(e) => set((x) => withPlaceParent(x, i, e.target.value))} /></td>
                     </tr>
                   ))}
                 </tbody>
@@ -340,8 +331,8 @@ export function PagePropsPanel() {
       setKind(x.kind);
     });
   }, [num]);
-  const changed = !!p && (title !== p.title || anl !== p.anl || ort !== p.ort || idx !== p.idx);
-  const kindChanged = !!p && kind !== p.kind;
+  const changed = pageFormChanged(p, { title, anl, ort, idx });
+  const kindChanged = pageKindChanged(p, kind);
   const go = () =>
     run(async () => {
       let o: StructOut | null = null;
@@ -354,7 +345,7 @@ export function PagePropsPanel() {
     <Win
       title={`Blatt ${num}: Eigenschaften`}
       width={520}
-      hint={p?.plant_name ? `Anlage =${p.anl}: ${p.plant_name}` : p && !p.is_project ? "Einzeldokument: Anlage, Ort und Index gibt es nur in Projekten." : "Ändert sich Anlage oder Ort, folgen die Kennzeichen der Geräte auf dem Blatt."}
+      hint={pagePropsHint(p)}
       error={err}
       onClose={closePanel}
       footer={
@@ -375,7 +366,7 @@ export function PagePropsPanel() {
           <Row label="+Ort"><input className="sg-input sg-mono" value={ort} onChange={(e) => setOrt(e.target.value)} aria-label="Ort" disabled={!p.is_project} /></Row>
           <Row label="Index"><input className="sg-input sg-mono" value={idx} onChange={(e) => setIdx(e.target.value)} aria-label="Index" disabled={!p.is_project} /></Row>
           <Row label="Blattart">{sel(kind, (v) => setKind(v as SheetChoice), KINDS, "Blattart")}</Row>
-          <Note under>{kind === "auto" ? `Wird erkannt: ${p.shown === "prinzip" ? "Prinzipschema" : p.shown === "liste" ? "Listenblatt" : "Stromlaufplan"}.` : "Gewählt"}</Note>
+          <Note under>{kindNote(kind, p.shown)}</Note>
           <ReadOnly label="Nummer" value={p.number} />
           <ReadOnly label="Format" value={p.format} />
         </>
@@ -392,8 +383,6 @@ const ReadOnly = ({ label, value }: { label: string; value: string }) => (
 );
 
 // ================================================================== Zuletzt geöffnet
-
-const when = (t: number) => (t ? new Date(t * 1000).toLocaleDateString("de-CH", { day: "2-digit", month: "2-digit", year: "numeric" }) : "");
 
 /** Liste der zuletzt geöffneten Projekte (Startbereich der linken Spalte und Fenster). */
 export function RecentList({ onOpened }: { onOpened?: () => void }) {
@@ -418,8 +407,8 @@ export function RecentList({ onOpened }: { onOpened?: () => void }) {
           role="button"
           className="sg-row"
           style={{ height: 40, color: r.exists ? undefined : "var(--ink-disabled)" }}
-          title={r.exists ? r.path : `${r.path}\nDen Ordner gibt es nicht mehr.`}
-          onClick={() => (r.exists ? openRecent(r.path, onOpened) : store.set({ message: `${r.name}: den Ordner gibt es nicht mehr.` }))}
+          title={recentTitle(r)}
+          onClick={() => (r.exists ? openRecent(r.path, onOpened) : store.set({ message: recentGoneMessage(r) }))}
         >
           <span style={{ display: "grid", minWidth: 0, lineHeight: "16px" }}>
             <span className="label">{r.name}</span>
