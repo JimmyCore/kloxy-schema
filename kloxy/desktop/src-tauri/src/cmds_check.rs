@@ -46,7 +46,7 @@ pub async fn std_info(core: State<'_, CoreHandle>) -> Result<StdInfo, String> {
 
 #[tauri::command]
 pub async fn std_run(core: State<'_, CoreHandle>) -> Result<StdRun, String> {
-    core.call_r(|c| c.std_run()).await
+    core.call_r(|c| c.doc.std_run()).await
 }
 
 #[tauri::command]
@@ -61,7 +61,7 @@ pub async fn std_get(core: State<'_, CoreHandle>) -> Result<StdEdit, String> {
 
 #[tauri::command]
 pub async fn std_save(core: State<'_, CoreHandle>, standard: Standard, note: String) -> Result<StdEdit, String> {
-    core.call_r(move |c| c.std_save(standard, &note)).await
+    core.call_r(move |c| c.doc.std_save(standard, &note)).await
 }
 
 #[tauri::command]

@@ -241,7 +241,7 @@ impl Workspace {
             Some(_) => false,
             None => {
                 let agent = self.ai.agents.get(self.ai.sessions[si].agent).map(|a| a.name.clone()).unwrap_or_default();
-                let standard = self.std_load();
+                let standard = self.doc.std_load();
                 let mut ctx = ToolCtx {
                     session: &mut self.doc.session,
                     libs: &self.doc.book.libs,
