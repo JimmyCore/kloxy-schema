@@ -1,5 +1,5 @@
-// Blattverwaltung: neues Blatt, verschieben, entfernen, aus anderem Schema einsetzen, neues Projekt.
-// Jeder Dialog hat eine Hauptaktion; Fehler des Kerns stehen im Dialog, nichts ändert sich dann.
+// Sheet management: new sheet, move, remove, insert from another schematic, new project, texts, forms.
+// Every dialog has one main action; errors of the core show in the dialog and nothing changes then.
 
 import { open } from "@tauri-apps/plugin-dialog";
 import { useEffect, useState, type ReactNode } from "react";
@@ -8,6 +8,9 @@ import { execKernel } from "../commands/registry";
 import { core, type FormInfo } from "../ipc";
 import { store, useUi } from "../state";
 import { NewSheet, SaveTemplate } from "./TemplateDialogs";
+import { base, formArg, formValues, insertDisabled, moveDisabled, newProjectDisabled, newTextInvalid, num, parsePages, removeLabel, removeSummary, sheetAfterRemove, splitPages, textArg, textSize } from "./pageDialogsLogic";
+
+export { parsePages };
 
 export function Modal({ title, hint, children, action, actionLabel, danger, disabled, error, onClose, extra }: { extra?: { label: string; danger?: boolean; onClick: () => void }; title: string; hint?: string; children: ReactNode; action: () => void; actionLabel: string; danger?: boolean; disabled?: boolean; error: string; onClose: () => void }) {
   return (
@@ -56,10 +59,8 @@ function FormSelect({ forms, value, onChange }: { forms: FormInfo[]; value: stri
 }
 
 export const close = () => store.set({ dialog: "" });
-const num = (s: string) => (/^\d+$/.test(s.trim()) ? parseInt(s, 10) : NaN);
-const base = (p: string) => p.split(/[\\/]/).slice(-2).join("\\") || "Nicht gewählt";
 
-/** Pfadanzeige mit Wählen-Knopf. */
+/** Path display with a pick button. */
 export function PathPick({ value, onPick }: { value: string; onPick: () => void }) {
   return (
     <div style={{ display: "flex", gap: 8, minWidth: 0 }}>
@@ -83,24 +84,10 @@ function MovePage() {
     }
   };
   return (
-    <Modal title={`Blatt ${from} verschieben`} hint="Verweise, Lage-Angaben und Formularfelder werden angepasst." action={() => void go()} actionLabel="Verschieben" disabled={isNaN(num(to)) || num(to) === from} error={err} onClose={close}>
+    <Modal title={`Blatt ${from} verschieben`} hint="Verweise, Lage-Angaben und Formularfelder werden angepasst." action={() => void go()} actionLabel="Verschieben" disabled={moveDisabled(to, from)} error={err} onClose={close}>
       <Row label="Neue Nummer"><input className="sg-input sg-mono" autoFocus value={to} onChange={(e) => setTo(e.target.value)} aria-label="Neue Nummer" /></Row>
     </Modal>
   );
-}
-
-/** „3, 140-142“ → [3, 140, 141, 142]; ungültig → null. */
-export function parsePages(s: string): number[] | null {
-  const out: number[] = [];
-  for (const part of s.split(/[,;\s]+/).filter(Boolean)) {
-    const m = /^(\d+)(?:\s*[-–]\s*(\d+))?$/.exec(part);
-    if (!m) return null;
-    const a = Number(m[1]);
-    const b = m[2] ? Number(m[2]) : a;
-    if (b < a || b - a > 500) return null;
-    for (let i = a; i <= b; i++) out.push(i);
-  }
-  return out.length ? [...new Set(out)] : null;
 }
 
 function RemovePage() {
@@ -110,13 +97,12 @@ function RemovePage() {
   const [spec, setSpec] = useState(String(n));
   const [err, setErr] = useState("");
   const list = parsePages(spec);
-  const known = list?.filter((x) => pages.some((p) => p.num === x)) ?? [];
-  const missing = list?.filter((x) => !pages.some((p) => p.num === x)) ?? [];
+  const { known, missing } = splitPages(list, pages);
   const go = async () => {
     if (!known.length) return;
     try {
       const r = await core.pagesRemove(known);
-      const next = r.info.pages.find((p) => p.num > known[0])?.num ?? r.info.pages[r.info.pages.length - 1]?.num ?? 0;
+      const next = sheetAfterRemove(r.info.pages, known[0]);
       applyPages(r.info, next, r.message);
       close();
     } catch (e) {
@@ -131,13 +117,12 @@ function RemovePage() {
       setErr(String(e));
     }
   };
-  const one = known.length === 1 ? pages.find((p) => p.num === known[0]) : undefined;
   return (
     <Modal
       title="Blätter entfernen"
       hint="Verweise von und zu diesen Blättern werden gelöscht. Strg+Z holt sie zurück."
       action={() => void go()}
-      actionLabel={known.length > 1 ? `${known.length} Blätter entfernen` : "Entfernen"}
+      actionLabel={removeLabel(known.length)}
       danger
       disabled={!known.length || !!proposal}
       error={proposal ? "Ein Vorschlag der KI ist offen: erst übernehmen oder verwerfen." : err}
@@ -146,7 +131,7 @@ function RemovePage() {
     >
       <Row label="Blätter"><input className="sg-input sg-mono" autoFocus value={spec} onChange={(e) => setSpec(e.target.value)} aria-label="Blätter, z. B. 3, 140-142" placeholder="3, 140-142" /></Row>
       <div style={{ padding: "0 var(--form-pad)", minHeight: 18 }} className="sg-muted">
-        {list === null ? "Nummern mit Komma, Bereiche mit Bindestrich" : one ? `${one.num} ${one.title}` : `${known.length} Blätter${missing.length ? `, ${missing.join(", ")} gibt es nicht` : ""}`}
+        {removeSummary(list, known, missing, pages)}
       </div>
     </Modal>
   );
@@ -186,7 +171,7 @@ function InsertPage() {
     }
   };
   return (
-    <Modal title="Blatt einsetzen" hint="Das Blatt wird mit seinen Geräten übernommen." action={() => void go()} actionLabel="Einsetzen" disabled={isNaN(num(n)) || !src || !srcNum} error={err} onClose={close}>
+    <Modal title="Blatt einsetzen" hint="Das Blatt wird mit seinen Geräten übernommen." action={() => void go()} actionLabel="Einsetzen" disabled={insertDisabled(n, src, srcNum)} error={err} onClose={close}>
       <Row label="Schema"><PathPick value={src} onPick={() => void pick()} /></Row>
       {list.length > 0 && (
         <Row label="Blatt">
@@ -225,7 +210,7 @@ function NewProject() {
       setForms(f);
       setForm(f[0]?.path ?? "");
     });
-    // das geöffnete Schema ist die naheliegende Vorlage
+    // the open schematic is the obvious template
     void core.workspace().then((w) => w.path && setTemplate(w.path));
   }, []);
   const pickDir = async (set: (v: string) => void, t: string) => {
@@ -235,7 +220,7 @@ function NewProject() {
   const go = async () => {
     try {
       if (store.get().dirty) {
-        // Ungespeichertes: erst fragen, der Dialog „Neues Projekt“ schliesst sich
+        // unsaved changes: ask first, the "new project" dialog closes
         close();
         guardUnsaved(async (discard) => {
           try {
@@ -253,7 +238,7 @@ function NewProject() {
     }
   };
   return (
-    <Modal title="Neues Projekt" hint="Übernimmt Kopfdaten, Logo und Einstellungen aus der Vorlage." action={() => void go()} actionLabel="Erstellen" disabled={!name.trim() || !folder || !template || !form} error={err} onClose={close}>
+    <Modal title="Neues Projekt" hint="Übernimmt Kopfdaten, Logo und Einstellungen aus der Vorlage." action={() => void go()} actionLabel="Erstellen" disabled={newProjectDisabled(name, folder, template, form)} error={err} onClose={close}>
       <Row label="Name"><input className="sg-input" autoFocus value={name} placeholder="z. B. Heizung_Nord" onChange={(e) => setName(e.target.value)} aria-label="Name" /></Row>
       <Row label="Speicherort"><PathPick value={folder} onPick={() => void pickDir(setFolder, "Ordner für das neue Projekt")} /></Row>
       <Row label="Vorlage"><PathPick value={template} onPick={() => void pickDir(setTemplate, "Bestehendes .ewf-Projekt als Vorlage")} /></Row>
@@ -266,11 +251,10 @@ function NewProject() {
 function NewText() {
   const [text, setText] = useState("");
   const [size, setSize] = useState("12");
-  const sz = parseFloat(size.replace(",", "."));
-  const bad = !text.trim() || !(sz >= 4 && sz <= 72);
+  const sz = textSize(size);
+  const bad = newTextInvalid(text, sz);
   const go = async () => {
-    await execKernel("tool.text.commit", `${sz}
-${text}`);
+    await execKernel("tool.text.commit", textArg(sz, text));
     close();
   };
   return (
@@ -300,8 +284,7 @@ function EditText() {
   const [err, setErr] = useState("");
   const go = async () => {
     if (!e) return;
-    const r = await execKernel("text.set", `${e.idx}
-${text}`);
+    const r = await execKernel("text.set", textArg(e.idx, text));
     if (!r.ok) {
       setErr(r.message);
       return;
@@ -331,7 +314,7 @@ ${text}`);
 
 function FormDialog() {
   const spec = useUi((s) => s.form);
-  const [vals, setVals] = useState<Record<string, string>>(() => Object.fromEntries((spec?.fields ?? []).map((f) => [f.key, f.value])));
+  const [vals, setVals] = useState<Record<string, string>>(() => formValues(spec?.fields ?? []));
   const [opts, setOpts] = useState<Record<string, string[]>>({});
   const [err, setErr] = useState("");
   useEffect(() => {
@@ -341,14 +324,7 @@ function FormDialog() {
   }, [spec]);
   if (!spec) return null;
   const go = async () => {
-    const parts: string[] = [];
-    for (const f of spec.fields) {
-      const v = (vals[f.key] ?? "").trim();
-      if (f.kind === "check") {
-        if (v === "ja") parts.push(`${f.key}=ja`);
-      } else if (v) parts.push(f.bare ? v : `${f.key}=${v.replace(/;/g, ",")}`);
-    }
-    const r = await execKernel(spec.cmd, parts.join(";"));
+    const r = await execKernel(spec.cmd, formArg(spec.fields, vals));
     if (!r.ok) return setErr(r.message);
     close();
   };
@@ -400,7 +376,7 @@ function Choose() {
         {items.length === 0 && <div className="sg-muted" style={{ padding: "6px var(--form-pad)" }}>Keine Einträge.</div>}
         {items.map((it) => (
           <button key={it.arg} type="button" className="sg-mi" style={{ width: "100%", textAlign: "left", font: "inherit", color: "inherit", background: "transparent", border: 0 }} onClick={() => void pick(it.arg)}>
-            {/* .sg-mi: Spalte 1 ist die Symbolspalte (20 px); Name und Hinweis gehören zusammen in die breite Spalte */}
+            {/* .sg-mi: column 1 is the icon column (20 px); name and hint belong together in the wide column */}
             <span aria-hidden="true" />
             <span>
               {it.label}
