@@ -16,7 +16,7 @@ pub(super) fn put_symbols(w: &mut Workspace, num: i64, jobs: Vec<(String, [f64; 
     for (sym, at, b) in jobs {
         let Some(info) = w.doc.book.find(&sym) else { continue };
         let Some(file) = w.doc.book.symbol(&info.path) else { continue };
-        let range = w.doc.session.as_mut().and_then(|s| s.place_symbol(num, &file, at, None));
+        let range = w.doc.session.as_mut().and_then(|s| kxsdk::ops::place(s, num, &file, at, None).ok());
         if let Some(r) = range {
             apply_bind(w, num, &r, &b);
             placed += 1;
