@@ -1,15 +1,15 @@
 //! Cable list (cores with colour and cross section), connection list and
 //! wire numbers ("Leiternummern").
 //!
-//! * Cable cores are the `…Kab…` symbols; the cable is their master. Cross
-//!   section = `txt` of the master (as EWF shows it next to the
-//!   cable), type = its article type.
+//! * Cable cores are the `…Kab…` symbols; the cable is their master. Type and
+//!   text (cross-section, as EWF shows it next to the cable) are the cable
+//!   attributes of the master (`PlacementInfo::cable`).
 //! * Ends of a core: the nearest device connection above and below it on
 //!   the wire (terminals count, other cable cores and interruption points
 //!   do not).
-//! * Core colour: by potential (L1 braun, L2 schwarz, L3 grau, N blau,
-//!   PE grün-gelb, 24 V rot, 0 V blau), else numbered cores (schwarz); a
-//!   hand entry per core wins.
+//! * Core colour: a hand entry per core is set; else estimated by potential
+//!   (L1 brown, L2 black, L3 grey, N blue, PE green-yellow, 24 V red, 0 V
+//!   blue); else none (numbered black cores).
 //! * Wire numbers are plain text objects in blue, size 7, one per net and
 //!   page, so EWF shows them like any other text. They are found
 //!   again by colour and size, never mixed up with user texts of other
@@ -19,6 +19,7 @@ use super::nets::{PageGraph, PinRef, Potentials};
 use super::sim::source_side;
 use super::Session;
 use crate::style::Attr;
+use kxmodel::{CoreColor, Known};
 use std::collections::HashMap;
 
 /// Colour of the wire number texts (`tcolor`).
@@ -26,20 +27,45 @@ pub const WIRE_NO_COLOR: &str = "&000050B4";
 /// Text size of wire numbers.
 pub const WIRE_NO_SIZE: f64 = 7.0;
 
-/// Standard core colours.
-pub const CORE_COLORS: [&str; 13] = ["braun", "schwarz", "grau", "blau", "grün-gelb", "rot", "weiss", "orange", "violett", "gelb", "grün", "rosa", "türkis"];
+/// Core colours with the names the lists show.
+const COLOR_NAMES: [(CoreColor, &str); 13] = [
+    (CoreColor::Brown, "braun"),
+    (CoreColor::Black, "schwarz"),
+    (CoreColor::Grey, "grau"),
+    (CoreColor::Blue, "blau"),
+    (CoreColor::GreenYellow, "grün-gelb"),
+    (CoreColor::Red, "rot"),
+    (CoreColor::White, "weiss"),
+    (CoreColor::Orange, "orange"),
+    (CoreColor::Violet, "violett"),
+    (CoreColor::Yellow, "gelb"),
+    (CoreColor::Green, "grün"),
+    (CoreColor::Pink, "rosa"),
+    (CoreColor::Turquoise, "türkis"),
+];
+
+/// Name of a core colour as the lists show it.
+pub fn color_name(c: CoreColor) -> &'static str {
+    COLOR_NAMES.iter().find(|n| n.0 == c).map(|n| n.1).unwrap_or("")
+}
+
+/// Core colour of a hand entry: the name the lists show or the IEC 60757 code (`BU`, `GNYE`).
+pub fn color_of_name(name: &str) -> Option<CoreColor> {
+    let n = name.trim().to_lowercase();
+    COLOR_NAMES.iter().find(|c| c.1 == n || (c.0 == CoreColor::GreenYellow && n == "grüngelb")).map(|c| c.0).or_else(|| CoreColor::from_code(&n))
+}
 
 /// Colour by potential name (IEC 60445 / EN 60204-1).
-pub fn color_for_potential(name: &str) -> Option<&'static str> {
+pub fn color_for_potential(name: &str) -> Option<CoreColor> {
     let n = name.trim().to_ascii_uppercase().replace(' ', "");
     match n.as_str() {
-        "L1" => Some("braun"),
-        "L2" => Some("schwarz"),
-        "L3" => Some("grau"),
-        "N" => Some("blau"),
-        "PE" | "PEN" => Some("grün-gelb"),
-        "L+" | "+" | "24V" | "+24V" | "24VDC" | "24VAC" | "230V" => Some("rot"),
-        "M" | "0V" | "L-" | "-" => Some("blau"),
+        "L1" => Some(CoreColor::Brown),
+        "L2" => Some(CoreColor::Black),
+        "L3" => Some(CoreColor::Grey),
+        "N" => Some(CoreColor::Blue),
+        "PE" | "PEN" => Some(CoreColor::GreenYellow),
+        "L+" | "+" | "24V" | "+24V" | "24VDC" | "24VAC" | "230V" => Some(CoreColor::Red),
+        "M" | "0V" | "L-" | "-" => Some(CoreColor::Blue),
         _ => None,
     }
 }
@@ -51,8 +77,11 @@ pub struct CableCore {
     pub typ: String,
     pub section: String,
     pub core: String,
+    /// colour as the list shows it
     pub color: String,
-    pub color_auto: bool,
+    /// the colour, set by hand or estimated from the potential; `None` for a numbered core or a hand entry that names
+    /// no known colour
+    pub core_color: Option<Known<CoreColor>>,
     pub from: String,
     pub to: String,
     pub potential: String,
@@ -147,7 +176,10 @@ impl Session {
     }
 
     pub fn cable_cores_with(&self, pot: &Potentials, overrides: &HashMap<String, String>) -> Vec<CableCore> {
-        let Some(proj) = self.project() else { return vec![] };
+        if self.project().is_none() {
+            return vec![];
+        }
+        let devices = self.devices();
         let mut out: Vec<CableCore> = Vec::new();
         let mut ids: Vec<kxmodel::PlacementId> = pot.sym_pins.keys().copied().filter(|s| pot.kinds.get(s).map(|k| is_core(k)).unwrap_or(false)).collect();
         ids.sort();
@@ -155,9 +187,9 @@ impl Session {
             let pins = &pot.sym_pins[&id];
             let Some((page, net, name)) = pins.first().cloned() else { continue };
             let master = super::sim::root_of(pot, id);
-            let mrec = proj.sym(master.as_i64());
-            let section = mrec.and_then(|r| r.get_str("txt")).unwrap_or_default().trim().to_string();
-            let typ = mrec.and_then(|r| r.get_str("typ")).unwrap_or_default().trim().to_string();
+            let attrs = devices.placement(master).and_then(|p| p.cable.clone()).unwrap_or_default();
+            let section = attrs.text.map(|t| t.value).unwrap_or_default();
+            let typ = attrs.article.map(|t| t.value).unwrap_or_default();
             let cable = self.tag_of(master, page);
             let Some(g) = pot.graphs.get(&page) else { continue };
             let Some(pin) = g.nets[net].pins.iter().find(|p| p.sym == id).map(|p| p.pt) else { continue };
@@ -181,11 +213,11 @@ impl Session {
             let pid = pot.of_net.get(&(page, net)).copied();
             let potential = pid.and_then(|p| main_name(pot, p)).unwrap_or_default();
             let key = format!("{cable}:{}", name.trim());
-            let (color, auto) = match overrides.get(&key) {
-                Some(c) if !c.trim().is_empty() => (c.trim().to_string(), false),
+            let (color, core_color) = match overrides.get(&key) {
+                Some(c) if !c.trim().is_empty() => (c.trim().to_string(), color_of_name(c).map(Known::set)),
                 _ => match color_for_potential(&potential).or_else(|| color_for_potential(name.trim())) {
-                    Some(c) => (c.to_string(), true),
-                    None => ("schwarz, nummeriert".to_string(), true),
+                    Some(c) => (color_name(c).to_string(), Some(Known::estimated(c))),
+                    None => ("schwarz, nummeriert".to_string(), None),
                 },
             };
             out.push(CableCore {
@@ -194,7 +226,7 @@ impl Session {
                 section,
                 core: name.trim().to_string(),
                 color,
-                color_auto: auto,
+                core_color,
                 from: above.map(|a| a.1).unwrap_or_default(),
                 to: below.map(|b| b.1).unwrap_or_default(),
                 potential,
@@ -374,10 +406,17 @@ mod tests {
 
     #[test]
     fn colors_and_order() {
-        assert_eq!(color_for_potential("L1"), Some("braun"));
-        assert_eq!(color_for_potential("PE"), Some("grün-gelb"));
-        assert_eq!(color_for_potential("N"), Some("blau"));
+        assert_eq!(color_for_potential("L1"), Some(CoreColor::Brown));
+        assert_eq!(color_for_potential("PE"), Some(CoreColor::GreenYellow));
+        assert_eq!(color_for_potential("N"), Some(CoreColor::Blue));
         assert_eq!(color_for_potential("X1"), None);
+        assert_eq!(color_name(CoreColor::GreenYellow), "grün-gelb");
+        for c in COLOR_NAMES.iter().map(|c| c.0) {
+            assert_eq!(color_of_name(color_name(c)), Some(c), "every list name reads back");
+        }
+        assert_eq!(color_of_name(" Orange "), Some(CoreColor::Orange));
+        assert_eq!(color_of_name("gnye"), Some(CoreColor::GreenYellow), "IEC code");
+        assert_eq!(color_of_name("schwarz, nummeriert"), None);
         assert_eq!(natural("-W10").cmp(&natural("-W9")), std::cmp::Ordering::Greater);
     }
 }

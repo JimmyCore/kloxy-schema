@@ -6,7 +6,7 @@
 //! contact asks `master`; who looks for all sheets of a device asks `placements_of`. What a placement shows on its sheet
 //! (symbol, texts, pins with position) is in the model of the sheet (`crate::Placement`).
 
-use crate::{Class, DeviceId, Known, PlacementId, Role, TerminalKind};
+use crate::{CableAttrs, Class, DeviceId, Known, PlacementId, Role, TerminalKind};
 use std::collections::HashMap;
 
 /// A device of the project.
@@ -60,6 +60,8 @@ pub struct PlacementInfo {
     pub card: Option<PlacementId>,
     /// kind of a terminal; `None` for everything that is no terminal
     pub terminal: Option<Known<TerminalKind>>,
+    /// attributes of a cable at its main symbol; `None` for cores and everything that is no cable
+    pub cable: Option<CableAttrs>,
 }
 
 impl PlacementInfo {
@@ -179,6 +181,7 @@ mod tests {
             texts: vec![(3, "L01.TF01".into())],
             card: None,
             terminal: None,
+            cable: None,
         }
     }
 

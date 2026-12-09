@@ -6,7 +6,7 @@ use crate::model::KindCode;
 use crate::project::{rec_index, Project};
 use crate::raw::Record;
 use crate::session::xref::{master_of, que_slots};
-use kxmodel::{Class, Device, DeviceId, Devices, PlacementId, PlacementInfo};
+use kxmodel::{Class, Device, DeviceId, Devices, PlacementId, PlacementInfo, Role};
 
 /// Placement of symbol record `sym` (as the objects of a sheet carry it).
 pub fn placement_id(sym: i64) -> PlacementId {
@@ -51,6 +51,7 @@ fn placement(p: &Project, r: &Record) -> PlacementInfo {
     let pins: Vec<String> = r.get_all("ans").map(|l| l.value_str().trim().to_string()).collect();
     let class = code.class();
     let terminal = (class == Class::Terminal).then(|| crate::estimate::terminal_kind(&name, pins.first().map(String::as_str).unwrap_or("")));
+    let cable = (class == Class::Cable && code.role == Role::Main).then(|| crate::estimate::cable_attrs(&trimmed(r, "typ"), &trimmed(r, "txt")));
     PlacementInfo {
         id: placement_id(rec_index(r)),
         device: num(r, "ken").filter(|k| *k > 0).map(device_id),
@@ -69,5 +70,6 @@ fn placement(p: &Project, r: &Record) -> PlacementInfo {
         texts,
         card: num(r, "mod").filter(|c| *c > 0 && code_is_row(r)).map(placement_id),
         terminal,
+        cable,
     }
 }

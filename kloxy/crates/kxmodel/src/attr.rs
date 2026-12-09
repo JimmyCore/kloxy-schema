@@ -245,6 +245,19 @@ pub struct ConductorAttrs {
     pub color: Option<Known<CoreColor>>,
 }
 
+/// Attributes of a cable, at its main symbol. Empty where the format stores nothing.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct CableAttrs {
+    /// article (type designation) as written, e.g. `NYM-J 5x2,5`
+    pub article: Option<Known<String>>,
+    /// text shown at the cable, e.g. `5x2,5`
+    pub text: Option<Known<String>>,
+    /// number of cores of the cable (not only the drawn ones)
+    pub cores: Option<Known<u32>>,
+    pub cross_section_mm2: Option<Known<f64>>,
+    pub shielded: Option<Known<bool>>,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
