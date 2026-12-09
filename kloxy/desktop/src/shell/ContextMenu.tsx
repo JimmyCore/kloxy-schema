@@ -8,7 +8,7 @@ import { showPotentialAt } from "../commands/check";
 import { type ContextMenu, type MenuItem, type Prompt } from "../settings/ipc";
 import { store } from "../state";
 import { Modal, Row } from "../project/PageDialogs";
-import { editSymbolInEditor, saveSelectionAsSymbol } from "../catalog/CatalogPanels";
+import { editSymbolInEditor, saveSelectionAsSymbol } from "../symbols/SymbolEditPanel";
 import { openTypical } from "../settings/SettingsPanels";
 import { openQuickInsert } from "../symbols/QuickInsert";
 import { openSheetTab, openWindowAtCursor } from "./sheetTabs";

@@ -7,6 +7,7 @@ import { AGENT_PANELS } from "../../ai/AgentPanels";
 import { ARTICLE_PANELS } from "../../catalog/ArticlePanels";
 import { CABINET_PANELS } from "../../cabinet/CabinetPanels";
 import { CATALOG_PANELS } from "../../catalog/CatalogPanels";
+import { SYMBOL_PANELS } from "../../symbols/SymbolEditPanel";
 import { CHECK_PANELS } from "../../check/CheckPanels";
 import { IO_PRINCIPLE_PANELS } from "../../plant/IoPrinciplePanels";
 import { store } from "../../state";
@@ -27,6 +28,7 @@ Object.assign(PANELS, IO_PRINCIPLE_PANELS);
 
 // Katalog pflegen und Symbol-Editor (CatalogPanels.tsx)
 Object.assign(PANELS, CATALOG_PANELS);
+Object.assign(PANELS, SYMBOL_PANELS);
 Object.assign(PANELS, SYMBOL_IO_PANELS);
 
 // Suchen/Ersetzen und Wahl eines Verweisziels (SearchPanels.tsx)
