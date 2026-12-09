@@ -4,8 +4,10 @@
 //! arrow by whoever needs it (`direction_of`).
 
 use crate::principle::media::Medium;
+use kxewf::session::store::stroke_of_style;
 use kxewf::session::{default_line_style, Session};
 use kxewf::style::{Attr, Style};
+use kxmodel::edit::Edit;
 
 pub type P = [f64; 2];
 
@@ -64,7 +66,7 @@ pub fn place_label(s: &mut Session, page: i64, m: &Medium, a: P, b: P, p: P) -> 
     let text = m.short.to_string();
     let w = text.chars().count() as f64 * size * 0.62 + 2.0;
     let at = if d[0].abs() >= d[1].abs() { [foot[0] - w / 2.0, foot[1] + 3.0 + m.size / 2.0] } else { [foot[0] + 4.0 + m.size / 2.0, foot[1] - size / 2.0] };
-    s.add_text(page, at, &text, size)
+    crate::ops::apply(s, page, |sheet| Edit::AddText { sheet, at, text, size }).ok()?.new.first().copied()
 }
 
 /// Draws a pipe from one point to another (two ports, or a port and a free point) the way the wire
@@ -73,13 +75,17 @@ pub fn place_label(s: &mut Session, page: i64, m: &Medium, a: P, b: P, p: P) -> 
 #[allow(clippy::too_many_arguments)]
 pub fn route_pipe(s: &mut Session, page: i64, from: P, to: P, style: &Style, mode: crate::wiring::linemode::LineMode, obstacles: &[[f64; 4]], grid: f64) -> Vec<kxmodel::ElementId> {
     let path = crate::wiring::linemode::route(mode, false, from, to, obstacles, grid);
+    let stroke = stroke_of_style(style);
     let mut new = Vec::new();
     for w in path.windows(2) {
         if w[0] != w[1] {
-            new.extend(s.add_line(page, w[0], w[1], style));
+            // a thick line is a wire and gets its junctions; a thin or short-dashed one is only drawing
+            let (from, to) = (w[0], w[1]);
+            let made = crate::ops::apply(s, page, |sheet| Edit::AddWire { sheet, from, to, stroke: Some(stroke.clone()) })
+                .or_else(|_| crate::ops::apply(s, page, |sheet| Edit::AddLine { sheet, from, to, stroke: stroke.clone() }));
+            new.extend(made.map(|a| a.new).unwrap_or_default());
         }
     }
-    s.auto_junctions(page, &new);
     new
 }
 

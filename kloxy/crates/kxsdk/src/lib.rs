@@ -16,6 +16,7 @@
 pub mod editing;
 pub mod geom;
 pub mod library;
+pub(crate) mod ops;
 pub mod plant;
 pub mod principle;
 pub mod project;

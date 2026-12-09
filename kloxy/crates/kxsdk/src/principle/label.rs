@@ -23,6 +23,7 @@ use kxewf::draw::text_width;
 use kxewf::library::Article;
 use kxewf::session::chantext::{parse_aks, AksRule, ChanReport};
 use kxewf::session::Session;
+use kxmodel::edit::{Edit, Wires};
 use kxmodel::Field;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -313,7 +314,7 @@ fn build(s: &mut Session, page: i64, sym: kxmodel::PlacementId, aks: &str, tpl: 
     for (i, text) in texts.into_iter().enumerate() {
         let at = if tpl.side == Side::Above { [x, top - LINE_H + 2.0 + i as f64 * LINE_H] } else { [x, top - (i as f64 + 1.0) * LINE_H + 2.0] };
         if !text.is_empty() {
-            s.add_text(page, at, &text, tpl.size).ok_or_else(|| "Das Blatt ist nicht geladen.".to_string())?;
+            crate::ops::apply(s, page, |sheet| Edit::AddText { sheet, at, text: text.clone(), size: tpl.size })?;
         }
         lines.push(LineRec { text, prev: String::new(), rel: [dp(at[0] - origin[0]), dp(at[1] - origin[1])], size: dp(tpl.size) });
     }
@@ -417,7 +418,7 @@ pub fn remove(s: &mut Session, label: &PrincipleLabel) -> usize {
         }
     }
     let n = idx.len();
-    s.delete_objects(label.page, &idx);
+    let _ = crate::ops::apply(s, label.page, |sheet| Edit::Delete { sheet, ids: idx });
     n
 }
 
@@ -537,8 +538,10 @@ pub fn follow(s: &mut Session, labels: &mut [PrincipleLabel], tpls: &[PrincipleT
             let wanted = if label.aks.is_empty() && label.ken.is_none() { rec.text.clone() } else { tpl.lines.get(i).map(|p| render(p, &vals)).unwrap_or_default() };
             if rec.text.is_empty() {
                 // no text yet: write one when there is something to say
-                if !wanted.is_empty() && find_text(s, label.page, here).is_none() {
-                    s.add_text(label.page, here, &wanted, pt(rec.size));
+                if !wanted.is_empty()
+                    && find_text(s, label.page, here).is_none()
+                    && crate::ops::apply(s, label.page, |sheet| Edit::AddText { sheet, at: here, text: wanted.clone(), size: pt(rec.size) }).is_ok()
+                {
                     rec.text = wanted;
                     rep.changed += 1;
                 }
@@ -557,7 +560,7 @@ pub fn follow(s: &mut Session, labels: &mut [PrincipleLabel], tpls: &[PrincipleT
                 },
             };
             if moved {
-                s.move_objects(label.page, &[idx], dx, dy);
+                let _ = crate::ops::apply(s, label.page, |sheet| Edit::Move { sheet, ids: vec![idx], by: [dx, dy], wires: Wires::Stay });
                 rep.changed += 1;
             }
             let cur = text_of(s, label.page, idx);
@@ -566,7 +569,7 @@ pub fn follow(s: &mut Session, labels: &mut [PrincipleLabel], tpls: &[PrincipleT
                 // already says the new value (an AKS rename rewrote it, or an undo restored it)
                 rec.prev = std::mem::replace(&mut rec.text, wanted);
             } else if generated && !wanted.is_empty() && cur != wanted {
-                s.set_object_text(label.page, idx, &wanted);
+                let _ = crate::ops::set_text(s, label.page, idx, &wanted);
                 rec.prev = std::mem::replace(&mut rec.text, wanted);
                 rep.changed += 1;
             } else if generated && cur != rec.text {

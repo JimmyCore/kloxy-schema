@@ -6,6 +6,7 @@
 use crate::geom::P;
 use crate::wiring::linemode::{route_clear, Keep};
 use kxewf::session::Session;
+use kxmodel::edit::Edit;
 use kxmodel::{ElementId, End, Sheet};
 
 /// A pin on the page.
@@ -186,8 +187,8 @@ pub fn connect(s: &mut Session, page: i64, from: &str, to: &str, style: &kxewf::
             }
         }
         if c.junction {
-            if let Some(id) = s.add_point(page, c.at) {
-                ids.push(id);
+            if let Ok(dot) = crate::ops::apply(s, page, |sheet| Edit::AddJunction { sheet, at: c.at }) {
+                ids.extend(dot.new);
             }
         }
         // am Modell prüfen: der Leiter beginnt am Anschluss, endet am Ziel, und sein Netz hat nur die erlaubten Anschlüsse

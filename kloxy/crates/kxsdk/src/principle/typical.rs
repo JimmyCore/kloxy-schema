@@ -17,6 +17,7 @@ use crate::wiring::linemode::LineMode;
 use kxcatalog::Catalog;
 use kxewf::library::SymbolFile;
 use kxewf::session::Session;
+use kxmodel::edit::Edit;
 use std::collections::{BTreeMap, HashMap};
 
 /// A symbol of the company library at a place, with the aggregate it stands for (code, name).
@@ -393,7 +394,7 @@ pub fn place(
         }
     }
     for n in &t.notes {
-        s.add_text(page, at(n.at), n.text, 8.0);
+        crate::ops::apply(s, page, |sheet| Edit::AddText { sheet, at: at(n.at), text: n.text.to_string(), size: 8.0 })?;
     }
 
     // text groups and data point marks at the aggregates
