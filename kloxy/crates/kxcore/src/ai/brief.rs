@@ -50,7 +50,7 @@ impl Workspace {
         // placed by hand, a package joins the terminal row of the sheet wherever it lies; the AI keeps to the layout
         // of the project (a distorted sheet is no model)
         let h = doc.header();
-        if !self.ai_command {
+        if !self.doc.proposal.ai_command {
             if let Some((k, b)) = s.model(page).as_deref().and_then(kxsdk::wiring::feeder::layout_of) {
                 return Some((k, b.map(|b| b.device).unwrap_or(a.bands_at(&h, k).device)));
             }

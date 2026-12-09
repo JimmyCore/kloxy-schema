@@ -106,9 +106,7 @@ impl Workspace {
     /// Sets the article type of the selected device. If the catalog knows the type with a connection pattern, the pins get
     /// the article's terminal names. One undo step.
     pub fn device_set_type(&mut self, typ: &str, src: &ArtSources) -> Result<String, String> {
-        if self.proposal_open() {
-            return Err("Erst den Vorschlag der KI übernehmen oder verwerfen.".into());
-        }
+        self.doc.proposal.guard()?;
         let d = self.device_detail().ok_or("Kein Gerät gewählt.")?;
         let typ = typ.trim().to_string();
         self.doc.checkpoint();
@@ -131,9 +129,7 @@ impl Workspace {
 
     /// Assigns a catalog product to the selected device: type and terminal names. One undo step.
     pub fn device_assign_article(&mut self, product: &str, src: &ArtSources) -> Result<String, String> {
-        if self.proposal_open() {
-            return Err("Erst den Vorschlag der KI übernehmen oder verwerfen.".into());
-        }
+        self.doc.proposal.guard()?;
         let d = self.device_detail().ok_or("Kein Gerät gewählt.")?;
         let p = art::find_product(&src.paths(), product).ok_or_else(|| format!("Produkt „{product}“ gibt es im Katalog nicht."))?;
         self.doc.checkpoint();
@@ -213,9 +209,7 @@ impl Workspace {
     /// Assigns the selected auxiliary contact block to another main device (number or tag). Block and assigned
     /// contacts take its tag. One undo step.
     pub fn device_assign_master(&mut self, master: &str) -> Result<String, String> {
-        if self.proposal_open() {
-            return Err("Erst den Vorschlag der KI übernehmen oder verwerfen.".into());
-        }
+        self.doc.proposal.guard()?;
         let d = self.device_detail().ok_or("Kein Gerät gewählt.")?;
         let cands = self.aux_candidates()?;
         let want = master.trim();

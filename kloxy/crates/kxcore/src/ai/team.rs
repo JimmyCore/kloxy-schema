@@ -89,7 +89,7 @@ impl Workspace {
 
     /// Ein schreibender Aufruf müsste warten: der offene Vorschlag gehört einem anderen Auftrag.
     pub(crate) fn write_blocked(&self, i: usize) -> Option<String> {
-        let p = self.ai.proposal.as_ref()?;
+        let p = self.doc.proposal.current.as_ref()?;
         (p.session_id != self.owner_of(i)).then(|| p.agent.clone())
     }
 
@@ -281,7 +281,7 @@ impl Workspace {
                     json!({ "agent": agent, "title": c.title, "status": c.status.label_key(), "report": report, "problems": problems, "area": c.area })
                 })
                 .collect();
-            let gate = match self.ai.proposal.as_ref().map(|p| p.session_id) {
+            let gate = match self.doc.proposal.current.as_ref().map(|p| p.session_id) {
                 Some(owner) if owner == self.ai.sessions[i].id => self.gate_state().err().map(|v| v.into_iter().take(12).collect::<Vec<_>>()).unwrap_or_default(),
                 _ => Vec::new(),
             };

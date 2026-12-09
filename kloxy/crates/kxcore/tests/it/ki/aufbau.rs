@@ -169,7 +169,7 @@ fn numbering_without_a_target_needs_an_explicit_all() {
     for id in ["term.number", "cable.number"] {
         let e = w.ai_tool(z, "run_command", &json!({"id": id, "start": 1})).unwrap_err();
         assert!(e.contains("ganze Projekt") && e.contains("'target'") && e.contains("'all'"), "{e}");
-        assert!(w.ai.proposal.is_none(), "die Ablehnung lässt keinen leeren Vorschlag zurück");
+        assert!(w.doc.proposal.current.is_none(), "die Ablehnung lässt keinen leeren Vorschlag zurück");
     }
 }
 

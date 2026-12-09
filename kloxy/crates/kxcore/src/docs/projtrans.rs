@@ -25,9 +25,7 @@ impl Workspace {
         if self.doc.session.is_none() {
             return Err("Kein Schema geöffnet.".into());
         }
-        if self.proposal_open() {
-            return Err("Erst den Vorschlag der KI übernehmen oder verwerfen.".into());
-        }
+        self.doc.proposal.guard()?;
         let tr = if back { table.reversed() } else { table.clone() };
         self.doc.checkpoint();
         match self.doc.session.as_mut().expect("Schema offen: weiter oben in dieser Funktion geprüft").translate_texts(&tr) {

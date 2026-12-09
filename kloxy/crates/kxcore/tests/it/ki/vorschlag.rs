@@ -2,6 +2,7 @@
 //! takes back only the changes of the AI, undo only the user's. On the sample project Mehrzweckhalle Nord.
 
 use kxagents::agents::Store;
+use kxcore::workspace::PROPOSAL_OPEN;
 use kxcore::{exec, exec_arg, InputEv, Workspace};
 use kxmodel::{ElementId, Placement, Sheet};
 use serde_json::json;
@@ -74,6 +75,21 @@ fn ai_task(w: &mut Workspace) -> u64 {
     let z = w.ai_new_task(1).unwrap();
     w.ai.sessions.iter_mut().find(|s| s.id == z).unwrap().ctx_page = PAGE;
     z
+}
+
+/// While a proposal is open the document refuses project-wide work with one message; after discarding it goes on.
+#[test]
+fn the_document_holds_project_work_while_a_proposal_is_open() {
+    let (mut w, _p) = mehrzweckhalle("waechter");
+    assert!(w.doc.proposal.guard().is_ok() && w.doc.proposal.project_guard().is_ok());
+    let z = ai_task(&mut w);
+    w.ai_tool(z, "add_text", &json!({"x": 300, "y": 300, "text": "Text der KI"})).unwrap();
+    assert!(w.doc.proposal.is_open() && w.doc.proposal.project_work_waits());
+    assert_eq!(w.doc.proposal.guard(), Err(PROPOSAL_OPEN.to_string()));
+    assert_eq!(w.doc.proposal.project_guard(), Err(PROPOSAL_OPEN.to_string()));
+    assert_eq!(w.rev_start().err().as_deref(), Some(PROPOSAL_OPEN), "revisions wait");
+    w.discard_proposal().unwrap();
+    assert!(!w.doc.proposal.is_open() && w.doc.proposal.guard().is_ok());
 }
 
 #[test]

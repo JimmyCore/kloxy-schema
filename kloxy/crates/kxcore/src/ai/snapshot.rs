@@ -194,7 +194,7 @@ impl Workspace {
                 plan: s.plan.iter().enumerate().map(|(k, (t, d))| PlanStepInfo { text: t.clone(), done: *d, page: s.plan_pages.get(k).copied().flatten() }).collect(),
             })
             .collect();
-        let proposal = match (&self.ai.proposal, &self.doc.session) {
+        let proposal = match (&self.doc.proposal.current, &self.doc.session) {
             (Some(p), Some(sess)) => {
                 let c = p.count(sess);
                 Some(ProposalInfo {

@@ -32,9 +32,7 @@ impl Workspace {
 
     /// „Version festhalten“ with the user's text.
     pub fn ver_save(&mut self, message: &str) -> Result<VerOut, String> {
-        if self.proposal_open() {
-            return Err("Erst den Vorschlag der KI übernehmen oder verwerfen.".into());
-        }
+        self.doc.proposal.guard()?;
         let text = message.trim();
         let text = if text.is_empty() { "Stand festgehalten" } else { text };
         match self.ver_commit(Note::new(VerKind::Stand, text, "Du"))? {
@@ -52,9 +50,7 @@ impl Workspace {
     /// Restores version `id`: replaces schema files and plant model on disk and reloads the schema. Unsaved work is
     /// recorded first. Afterwards `id` is the head: working on starts a branch there. Undo steps are lost (reload).
     pub fn ver_restore(&mut self, id: &str) -> Result<VerOut, String> {
-        if self.proposal_open() {
-            return Err("Erst den Vorschlag der KI übernehmen oder verwerfen.".into());
-        }
+        self.doc.proposal.guard()?;
         let folder = self.doc.ver_folder().ok_or(NOT_A_PROJECT)?;
         let st = folder.read()?;
         let v = ver::find(&st, id)?;

@@ -200,7 +200,7 @@ impl Workspace {
             if s.pending.is_some() || s.status == Status::Running {
                 return Err("Der Auftrag arbeitet gerade. Erst stoppen.".into());
             }
-            if self.ai.proposal.as_ref().is_some_and(|p| p.session_id == id) {
+            if self.doc.proposal.current.as_ref().is_some_and(|p| p.session_id == id) {
                 return Err("Sein Vorschlag ist noch offen. Erst übernehmen oder verwerfen.".into());
             }
             self.ai.sessions.remove(i);

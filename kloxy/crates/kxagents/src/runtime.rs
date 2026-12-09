@@ -2,7 +2,6 @@
 
 use crate::agents::{ChatSession, Status, Store};
 use crate::{access, day, tasks, voice};
-use kxsdk::tools::Proposal;
 use serde::Deserialize;
 use std::collections::{BTreeSet, HashMap};
 use std::path::PathBuf;
@@ -15,8 +14,6 @@ pub struct AiRuntime {
     pub legacy_key: String,
     pub sessions: Vec<ChatSession>,
     pub next_session_id: u64,
-    /// open proposal of an agent (at most one)
-    pub proposal: Option<Proposal>,
     /// counts every visible change; on a new count the UI fetches the state
     pub rev: u64,
     /// pages a tool of the agent changed since the UI last asked
@@ -143,7 +140,6 @@ impl Default for AiRuntime {
             legacy_key,
             sessions: Vec::new(),
             next_session_id: 1,
-            proposal: None,
             rev: 1,
             changed_pages: BTreeSet::new(),
         }

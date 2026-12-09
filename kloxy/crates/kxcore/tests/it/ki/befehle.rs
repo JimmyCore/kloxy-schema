@@ -44,7 +44,7 @@ fn a_command_runs_inside_the_proposal() {
     assert_eq!(v["command"], "insert.kit");
     assert!(line.ends_with("gesetzt") && !line.contains("Weiter klicken"), "{line}");
     assert!(count(&w, page) > n0 + 10, "Paket mit Schienen gesetzt");
-    let p = w.ai.proposal.as_ref().expect("ein Vorschlag");
+    let p = w.doc.proposal.current.as_ref().expect("ein Vorschlag");
     assert_eq!(p.session_id, sid);
     assert!(!w.info().can_undo, "der Schritt des Befehls geht im Vorschlag auf");
     // ein zweiter Befehl im selben Vorschlag, dann verwerfen: alles wie vorher
@@ -64,7 +64,7 @@ fn a_command_runs_inside_the_proposal() {
     w.ai_tool(sid, "run_command", &json!({"id": "insert.kit", "target": "Motorabgang 3~", "x": 400})).unwrap();
     let m = w.accept_proposal_with(true).unwrap();
     assert!(m.contains("Trotz") && m.contains("Befunde"), "{m}");
-    assert!(w.ai.proposal.is_none());
+    assert!(w.doc.proposal.current.is_none());
     assert!(exec(&mut w, "edit.undo").ok);
     assert_eq!(all_bytes(&mut w), before);
 
@@ -111,7 +111,7 @@ fn a_failing_command_leaves_no_proposal_behind() {
     w.ai.sessions.iter_mut().find(|s| s.id == sid).unwrap().ctx_page = page;
     let before = all_bytes(&mut w);
     assert!(w.ai_tool(sid, "run_command", &json!({"id": "insert.kit", "target": "Gibtsnicht", "x": 400})).is_err());
-    assert!(w.ai.proposal.is_none(), "ein leerer Vorschlag würde den Nutzer sperren");
+    assert!(w.doc.proposal.current.is_none(), "ein leerer Vorschlag würde den Nutzer sperren");
     assert_eq!(all_bytes(&mut w), before);
     // die Auswahl der KI bleibt nicht als Auswahl des Nutzers stehen
     assert!(w.view.selection().is_empty());
@@ -148,5 +148,5 @@ fn command_arguments_are_typed() {
     assert!(e(json!({"id": "insert.kit"})).contains("'target'"));
     let m = e(json!({"id": "term.number", "target": "-X999"}));
     assert!(m.contains("gibt es nicht"), "{m}");
-    assert!(w.ai.proposal.is_none(), "Ablehnungen lassen keinen Vorschlag zurück");
+    assert!(w.doc.proposal.current.is_none(), "Ablehnungen lassen keinen Vorschlag zurück");
 }

@@ -12,11 +12,13 @@ use std::time::Instant;
 mod document;
 mod history;
 mod pages;
+mod proposal_slot;
 mod saving;
 mod selection;
 mod view;
 
 pub use document::Document;
+pub use proposal_slot::{ProposalSlot, PROPOSAL_OPEN};
 pub use view::View;
 
 /// Arrow key steps closer together than this stay one undo step (held key).
@@ -77,8 +79,6 @@ pub struct Workspace {
     pub view: View,
     pub(crate) tool: ToolState,
     pub ai: kxagents::runtime::AiRuntime,
-    /// an AI command runs (`run_command`): it works in the open proposal instead of being blocked
-    pub(crate) ai_command: bool,
 }
 
 impl Workspace {
@@ -174,7 +174,6 @@ impl Workspace {
         }
         let mut ai = std::mem::take(&mut self.ai);
         ai.changed_pages.clear();
-        ai.proposal = None;
         ai.bump();
         new.ai = ai;
         *self = new;
