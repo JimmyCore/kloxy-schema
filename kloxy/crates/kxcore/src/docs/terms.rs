@@ -4,7 +4,7 @@
 
 use crate::base::args::{get, norm_tag, parse_args, yes};
 use crate::commands::CommandOut;
-use crate::out::{all_pages, out};
+use crate::out::out;
 use crate::workspace::Workspace;
 use kxewf::session::nets::Severity;
 use kxewf::session::wirelist::{CableCore, Numbering};
@@ -23,7 +23,7 @@ fn run_change(w: &mut Workspace, nothing: &str, f: impl FnOnce(&mut Workspace) -
         }
         Ok((_, msg)) => {
             w.doc.touch_all();
-            let ch = all_pages(w);
+            let ch = w.doc.page_nums();
             out(w, true, msg, ch)
         }
         Err(e) => {

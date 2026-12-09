@@ -96,7 +96,7 @@ pub fn plug_selected(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
         Ok(s) => s,
         Err(e) => return out(w, false, e, vec![]),
     };
-    if !crate::plant::io::ensure_kp(w) {
+    if w.doc.ensure_kp().is_none() {
         return out(w, false, "Keine Projektdatei.", vec![]);
     }
     w.doc.checkpoint();

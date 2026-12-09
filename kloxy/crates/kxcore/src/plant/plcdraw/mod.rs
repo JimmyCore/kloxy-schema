@@ -65,7 +65,7 @@ pub(crate) fn loose(w: &Workspace) -> Vec<LooseBox> {
 /// first fitting slot of the planned PLC. Returns the binding for the new symbol.
 fn do_plug(w: &mut Workspace, p: &Plug) -> Result<PlcBind, String> {
     let cat = plc_catalog();
-    if !crate::plant::io::ensure_kp(w) {
+    if w.doc.ensure_kp().is_none() {
         return Err("Keine Projektdatei.".into());
     }
     w.doc.mark_side();

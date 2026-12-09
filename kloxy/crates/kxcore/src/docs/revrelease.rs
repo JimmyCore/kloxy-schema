@@ -2,7 +2,6 @@
 //! files of `kxdocs::revisions`. Kept apart because it is the only step that swaps schema and revision store on disk
 //! together.
 
-use crate::out::all_pages;
 use crate::workspace::Workspace;
 use kxdocs::revisions::{self as rev, open_index, RevOut};
 use kxdocs::versions::{Note, VerKind};
@@ -51,7 +50,7 @@ impl Workspace {
                 files.finish();
                 self.doc.rev_forget_old();
                 self.doc.touch_all();
-                let ch = all_pages(self);
+                let ch = self.doc.page_nums();
                 let index = st2.revisions[i].index.clone();
                 let note = self.ver_note(Note { tag: Some(index.clone()), ..Note::new(VerKind::Freigabe, &format!("Revision {index} freigegeben"), "Du") });
                 let msg = format!(
@@ -88,7 +87,7 @@ impl Workspace {
         }
         self.replace_with(fresh);
         self.doc.touch_all();
-        let ch = all_pages(self);
+        let ch = self.doc.page_nums();
         Ok(self.doc.rev_out(
             format!("Unterbrochene Freigabe ({}) zurückgenommen: Stand vor der Freigabe zurückgespielt ({files} Schemadateien), Reste aufgeräumt. Die Revision ist weiter offen; erneut freigeben, wenn alles stimmt.", ids.join(", ")),
             ch,

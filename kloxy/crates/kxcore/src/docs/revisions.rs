@@ -3,7 +3,7 @@
 
 use crate::base::args::{get, parse_args};
 use crate::commands::CommandOut;
-use crate::out::{all_pages, out};
+use crate::out::out;
 use crate::workspace::{Document, Workspace};
 use kxdocs::revisions::{self as rev, open_index, ChangeRec, RevEdit, RevInfo, RevOut, RevSettings, RevisionFolder, Store, NOT_A_PROJECT};
 use std::path::PathBuf;
@@ -105,7 +105,7 @@ impl Workspace {
         } else {
             self.doc.drop_checkpoint();
         }
-        let ch = if touched { all_pages(self) } else { vec![] };
+        let ch = if touched { self.doc.page_nums() } else { vec![] };
         Ok(self.doc.rev_out("Revision geändert, Änderungsblatt und Schriftfeld erneuert.", ch))
     }
 
@@ -128,7 +128,7 @@ impl Workspace {
             }
             Ok(n) => {
                 self.doc.touch_all();
-                let ch = all_pages(self);
+                let ch = self.doc.page_nums();
                 Ok(self.doc.rev_out(format!("Schriftfeld: Änderungen auf {n} Blättern eingetragen."), ch))
             }
             Err(e) => {

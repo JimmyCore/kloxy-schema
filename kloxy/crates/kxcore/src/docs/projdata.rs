@@ -17,11 +17,11 @@
 
 use crate::base::args::{get, parse_args, yes};
 use crate::commands::CommandOut;
-use crate::out::{all_pages, out};
+use crate::out::out;
 use crate::workspace::{Document, Workspace};
 use kxdocs::project::{self as pd, ProjectData, ProjectSettings};
 use kxplant::structure::FormInfo;
-use kxsdk::project::sidecar::{sidecar_path, Attribute, KProject, Target, HEADER_NAMES};
+use kxsdk::project::sidecar::{sidecar_path, Attribute, Target, HEADER_NAMES};
 use kxsdk::standard::company::{self, CompanyProfile};
 use serde::Serialize;
 use std::path::{Path, PathBuf};
@@ -34,16 +34,6 @@ fn has_flag(args: &[(String, String)], keys: &[&str]) -> bool {
 pub(crate) fn sidecar_save(w: &mut Workspace) -> Result<(), String> {
     let (Some(kp), Some(path)) = (w.doc.kp.as_ref(), w.doc.path.as_ref()) else { return Ok(()) };
     kp.save(&sidecar_path(path)).map_err(|e| format!("Projektdatei konnte nicht gespeichert werden: {e}"))
-}
-
-/// The plant model of the sidecar; when it is missing, it is made from the defaults.
-pub(crate) fn ensure_kp(w: &mut Workspace) -> Option<&mut KProject> {
-    if w.doc.kp.is_none() {
-        let s = w.doc.session.as_ref()?;
-        let first = s.page_list().first().map(|p| p.0).unwrap_or(0);
-        w.doc.kp = Some(KProject::defaults(s, first));
-    }
-    w.doc.kp.as_mut()
 }
 
 // ------------------------------------------------------------------ project data (proj.data)
@@ -67,7 +57,7 @@ impl Workspace {
         if let Err(e) = pd::check_targets(is_project, &attributes) {
             return out(self, false, e, vec![]);
         }
-        let Some(kp) = ensure_kp(self) else { return out(self, false, "Kein Schema geöffnet.", vec![]) };
+        let Some(kp) = self.doc.ensure_kp() else { return out(self, false, "Kein Schema geöffnet.", vec![]) };
         let changed_kp = kp.attributes != attributes;
         kp.attributes = attributes;
         if let Err(e) = sidecar_save(self) {
@@ -88,7 +78,7 @@ impl Workspace {
             }
             Ok(n) => {
                 self.doc.touch_all();
-                let ch = all_pages(self);
+                let ch = self.doc.page_nums();
                 out(self, true, format!("Projektdaten übernommen ({n} Texte geändert). Mit Speichern ins Schema schreiben."), ch)
             }
             Err(e) => {
@@ -262,7 +252,7 @@ impl Workspace {
             }
             Ok(n) => {
                 self.doc.touch_all();
-                let ch = all_pages(self);
+                let ch = self.doc.page_nums();
                 out(self, true, format!("Firmenprofil angewendet ({n} Änderungen). Mit Speichern ins Schema schreiben."), ch)
             }
             Err(e) => {
@@ -427,7 +417,7 @@ impl Workspace {
         }
         if rule_differs || (differs && plan.sets_format()) {
             // parts of the path rule in the sidecar belong to the same step
-            ensure_kp(self);
+            self.doc.ensure_kp();
             self.doc.mark_side();
             if let Some(kp) = self.doc.kp.as_mut() {
                 plan.apply_rule(kp);
@@ -468,14 +458,14 @@ impl Workspace {
             if let Some(s) = self.doc.session.as_mut() {
                 s.tag_profile = kxewf::session::designation::Profile::from_id(&id);
             }
-            if let Some(kp) = ensure_kp(self) {
+            if let Some(kp) = self.doc.ensure_kp() {
                 kp.tag_profile = id;
             }
             if let Err(e) = sidecar_save(self) {
                 return out(self, false, e, vec![]);
             }
         }
-        let ch = if differs || rule_differs { all_pages(self) } else { vec![] };
+        let ch = if differs || rule_differs { self.doc.page_nums() } else { vec![] };
         let mut names = plan.names();
         if rule_differs {
             names.push(format!("Pfadregel {}", self.tag_pattern()));

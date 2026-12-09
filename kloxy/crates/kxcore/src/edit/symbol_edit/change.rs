@@ -173,7 +173,7 @@ pub(super) fn devices_using(w: &mut Workspace, id: &str) -> Vec<(i64, kxmodel::E
 
 /// Devices with the library symbol `id`: (page, symbol on the page, device number, tag), by page and place on the page.
 pub(super) fn devices_with(w: &mut Workspace, id: &str) -> Vec<(i64, kxmodel::ElementId, kxmodel::PlacementId, String)> {
-    let pages = crate::out::all_pages(w);
+    let pages = w.doc.page_nums();
     let Some(s) = w.doc.session.as_mut() else { return vec![] };
     let mut out = Vec::new();
     for page in pages {

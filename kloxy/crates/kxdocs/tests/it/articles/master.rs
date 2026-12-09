@@ -71,3 +71,62 @@ fn a_type_is_set_on_a_device_of_the_session() {
     assert_eq!(kxsdk::plant::article::typ_of(&s, page, sym), "XY-1");
     assert_eq!(apply_type(&mut s, page, sym, d.symbol, "", &src), "Artikeltyp entfernt.");
 }
+
+#[test]
+fn the_company_list_is_taken_over_once_with_line_breaks_quotes_and_windows_characters() {
+    use kxdocs::articles::{price_map, ArtOrigin};
+    let t = kxtest::Temp::new("kxdocs-art-takeover");
+    let src = paths(&t);
+    // as Excel saves it on Windows: Windows-1252 (€, "ä"), a cell with a line break, a protected `-K1`
+    let mut bytes: Vec<u8> = Vec::new();
+    bytes.extend_from_slice(b"Typ;Preis;Lieferant;ETIM;Bezeichnung;Hersteller;Bemerkung\r\n");
+    bytes.extend_from_slice(b"GV2P05;12,50;Elektro AG;ec42;\"Motorschutz\r\nschalter\";Schneider;\r\n");
+    bytes.extend_from_slice(b"'-K1;1'250.50;;;Sch\xfctz 9 A;;Preis in \x80\r\n");
+    std::fs::write(t.join("schemagpt-preise.csv"), &bytes).unwrap();
+    let table = article_table(&src);
+    assert!(table.migrated.as_deref().unwrap_or("").contains("2 neu"), "{:?} {:?}", table.migrated, table.error);
+    let item = |typ: &str| table.items.iter().find(|i| i.typ == typ).unwrap_or_else(|| panic!("{typ} missing")).clone();
+    let gv = item("GV2P05");
+    assert_eq!((gv.origin, gv.price, gv.etim.as_str(), gv.name.as_str()), (ArtOrigin::Katalog, Some(12.5), "EC000042", "Motorschutz\r\nschalter"));
+    assert!(!gv.price_date.is_empty(), "the price carries the date of the list");
+    let k1 = item("-K1");
+    assert_eq!((k1.price, k1.name.as_str(), k1.note.as_str(), k1.aggregate.as_str()), (Some(1250.5), "Schütz 9 A", "Preis in €", ""));
+    assert_eq!(k1.status, kxcatalog::Status::Released, "the list was in use");
+    assert!(t.join("Katalog").join(MIGRATED).is_file());
+    assert_eq!(std::fs::read(t.join("schemagpt-preise.csv")).unwrap(), bytes, "the file stays as a backup");
+    // a second time: nothing
+    let again = article_table(&src);
+    assert!(again.migrated.is_none());
+    assert_eq!(again.items.iter().filter(|i| i.origin == ArtOrigin::Katalog).count(), 2);
+    // the parts list reads price and supplier from the catalog
+    assert_eq!(price_map(&src)["GV2P05"].supplier, "Elektro AG");
+}
+
+#[test]
+fn cells_are_changed_in_the_table_and_an_ewf_article_is_taken_over_on_change() {
+    use kxdocs::articles::{article_add, article_set, price_map, ArtField, ArtOrigin};
+    let t = kxtest::Temp::new("kxdocs-art-cells");
+    let src = paths(&t);
+    let it = article_add(&src, "Schneider", "LC1D09").unwrap();
+    assert!(article_add(&src, "schneider", "lc1d09").is_err(), "exists already");
+    assert!(article_add(&src, "", " ").is_err());
+    let p = article_set(&src, ArtOrigin::Katalog, &it.id, it.version, ArtField::Price, "48,30").unwrap();
+    assert_eq!(p.price, Some(48.3));
+    assert_eq!(p.price_date.len(), 10, "new price, dated today");
+    assert!(article_set(&src, ArtOrigin::Katalog, &it.id, it.version, ArtField::Note, "x").unwrap_err().contains("inzwischen"), "outdated version");
+    assert!(article_set(&src, ArtOrigin::Katalog, &it.id, 0, ArtField::Price, "auf Anfrage").is_err());
+    assert!(article_set(&src, ArtOrigin::Katalog, &it.id, 0, ArtField::Etim, "ECX").is_err());
+    assert_eq!(article_set(&src, ArtOrigin::Katalog, &it.id, 0, ArtField::Etim, "ec 66").unwrap().etim, "EC000066");
+    assert!(article_set(&src, ArtOrigin::Katalog, &it.id, 0, ArtField::Typ, "").is_err());
+    let d = article_set(&src, ArtOrigin::Katalog, &it.id, 0, ArtField::Status, "abgekündigt").unwrap();
+    assert_eq!(d.status, kxcatalog::Status::Deprecated);
+    assert!(!price_map(&src).contains_key("LC1D09"), "deprecated does not count");
+    // EWF article data: changing an article takes it over into the catalog
+    let src = ArtPaths { articles: Some(kxtest::vendor("MacSchema_Data/Artikeldaten")), ..src };
+    let table = article_table(&src);
+    let ewf = table.items.iter().find(|i| i.origin == ArtOrigin::Artikeldaten).expect("article data in the table").clone();
+    let p = article_set(&src, ArtOrigin::Artikeldaten, &ewf.id, 0, ArtField::ArticleNo, "4711").unwrap();
+    assert_eq!((p.origin, p.typ.as_str(), p.article_no.as_str(), p.group.as_str()), (ArtOrigin::Katalog, ewf.typ.as_str(), "4711", ewf.group.as_str()));
+    let table = article_table(&src);
+    assert_eq!(table.items.iter().filter(|i| i.typ == ewf.typ).count(), 1, "the catalog overrides the article data");
+}

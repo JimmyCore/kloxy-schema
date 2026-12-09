@@ -14,8 +14,8 @@
 
 use crate::base::args::{get, parse_args};
 use crate::commands::CommandOut;
-use crate::docs::projdata::{company_dir, ensure_kp, sidecar_save};
-use crate::out::{all_pages, current_page, out};
+use crate::docs::projdata::{company_dir, sidecar_save};
+use crate::out::{current_page, out};
 use crate::workspace::Document;
 use crate::workspace::{Workspace, WorkspaceInfo};
 use kxplant::structure::{self as st, code, template_target, LevelsInfo, PagePatch, PageProps, PlaceLevel, PlantLevel, PlantNew, StructureInfo};
@@ -85,7 +85,7 @@ impl Workspace {
                 let mut note = String::new();
                 if !p.name.is_empty() {
                     self.doc.mark_side();
-                    if let Some(kp) = ensure_kp(self) {
+                    if let Some(kp) = self.doc.ensure_kp() {
                         kp.anlagen.insert(p.anl.clone(), p.name.clone());
                     }
                     if let Err(e) = sidecar_save(self) {
@@ -96,7 +96,7 @@ impl Workspace {
                 self.doc.touch_all();
                 let list = nums.iter().map(|n| n.to_string()).collect::<Vec<_>>().join(", ");
                 let place = if p.ort.is_empty() { String::new() } else { format!(" +{}", p.ort) };
-                let ch = all_pages(self);
+                let ch = self.doc.page_nums();
                 Ok(self.done_out(format!("Anlage ={}{place} angelegt: Blätter {list}.{note}", p.anl), nums, ch))
             }
         }
@@ -124,7 +124,7 @@ impl Workspace {
                 self.view.clear_selection();
                 self.doc.touch_all();
                 let n = before.iter().zip(&after).filter(|(a, b)| a != b).count();
-                let ch = all_pages(self);
+                let ch = self.doc.page_nums();
                 Ok(self.done_out(format!("Anlage/Ort geändert: {n} Blätter, {tags} Kennzeichen."), c.targets, ch))
             }
         }
@@ -134,7 +134,7 @@ impl Workspace {
     pub fn levels_set(&mut self, plants: &[PlantLevel], places: &[PlaceLevel]) -> Result<String, String> {
         self.guard()?;
         st::check_levels(plants, places)?;
-        let Some(kp) = ensure_kp(self) else { return Err("Kein Schema geöffnet.".into()) };
+        let Some(kp) = self.doc.ensure_kp() else { return Err("Kein Schema geöffnet.".into()) };
         if !st::set_levels(kp, plants, places) {
             return Ok("Ebenen unverändert.".into());
         }
@@ -160,7 +160,7 @@ impl Workspace {
             }
             Ok(()) => {
                 self.doc.touch_all();
-                let ch = all_pages(self);
+                let ch = self.doc.page_nums();
                 Ok(self.done_out(format!("Blatt {num} geändert."), vec![num], ch))
             }
         }
@@ -173,7 +173,7 @@ impl Workspace {
         if self.doc.session.as_ref().and_then(|s| s.doc(num)).is_none() {
             return Err(format!("Blatt {num} gibt es nicht."));
         }
-        let _ = ensure_kp(self);
+        let _ = self.doc.ensure_kp();
         let (Some(kp), Some(s)) = (self.doc.kp.as_mut(), self.doc.session.as_mut()) else { return Err("Kein Schema geöffnet.".into()) };
         if sheetkind::choice(kp, num) == k {
             return Ok(self.done_out(format!("Blatt {num}: Blattart war schon {}.", k.label()), vec![num], vec![]));

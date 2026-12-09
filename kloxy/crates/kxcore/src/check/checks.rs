@@ -4,7 +4,7 @@
 //! schema changed meanwhile, nothing changes and the UI checks again).
 
 use crate::commands::CommandOut;
-use crate::out::{all_pages, out};
+use crate::out::out;
 use crate::workspace::{Document, Workspace};
 use kxewf::library::SymbolFile;
 use kxewf::session::chantext::ChanKind;
@@ -133,7 +133,7 @@ impl Workspace {
                         format!(" Profil im Projekt nicht gemerkt: {}", r.message)
                     }
                 };
-                let ch = all_pages(self);
+                let ch = self.doc.page_nums();
                 out(self, true, format!("{n} Kennzeichen auf {} umgestellt. Mit Speichern ins Schema schreiben.{note}", prof.name()), ch)
             }
             Err(e) => {

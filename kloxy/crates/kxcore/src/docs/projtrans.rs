@@ -4,7 +4,7 @@
 use crate::base::args::{get, parse_args};
 use crate::commands::CommandOut;
 use crate::docs::projdata::{ai_origin, company_dir, path_allowed, path_guard};
-use crate::out::{all_pages, out};
+use crate::out::out;
 use crate::workspace::{Document, Workspace};
 use kxdocs::project::{self as pd, TransResult, TransTable};
 use kxewf::session::tables::Translation;
@@ -54,7 +54,7 @@ impl Workspace {
 
     /// PDF of all sheets with translated texts; the schema stays untouched. Returns the number of sheets.
     pub fn translate_export_pdf(&mut self, table: &Translation, to: &Path) -> Result<usize, String> {
-        let nums = all_pages(self);
+        let nums = self.doc.page_nums();
         let mut pages = Vec::new();
         for n in nums {
             let items = pd::translated_items(&self.doc.page_items(n), table);
@@ -126,7 +126,7 @@ pub fn proj_translate(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
             match w.translate_apply(&table, back) {
                 Ok(r) if r.replaced == 0 => out(w, true, format!("Übersetzen ({}): nichts zu ersetzen, {} Texte unbekannt.", info.language, r.unknown), vec![]),
                 Ok(r) => {
-                    let ch = all_pages(w);
+                    let ch = w.doc.page_nums();
                     let sample = if r.unknown_sample.is_empty() { String::new() } else { format!(" (z. B. {})", r.unknown_sample.iter().take(3).cloned().collect::<Vec<_>>().join(", ")) };
                     out(w, true, format!("{} Texte {} ({}), {} Texte unbekannt{sample}.", r.replaced, if back { "zurückübersetzt" } else { "übersetzt" }, info.language, r.unknown), ch)
                 }

@@ -6,7 +6,7 @@ use crate::commands::CommandOut;
 use crate::docs::articles::{default_paths, ArtSources};
 use crate::docs::projdata::sidecar_save;
 pub use crate::docs::revisions::revision;
-use crate::out::{all_pages, out};
+use crate::out::out;
 use crate::workspace::{Document, Workspace};
 use kxdocs::lists::{self as li, kind_by_id, IoEntry, ListData, ListOverview, SheetSource};
 use kxewf::session::tables::TableSpec;
@@ -52,7 +52,7 @@ impl Workspace {
         let sidecar_file = self.doc.path.as_ref().map(|p| kxsdk::project::sidecar::sidecar_path(p));
         let sidecar_existed = sidecar_file.as_ref().map(|p| p.exists()).unwrap_or(false);
         if kp_was_none {
-            crate::docs::projdata::ensure_kp(self);
+            self.doc.ensure_kp();
         }
         self.doc.checkpoint();
         // the sheet numbers of the list sheets (`table_pages`) belong to the step
@@ -71,7 +71,7 @@ impl Workspace {
                 };
                 let list = pages.iter().map(|p| p.to_string()).collect::<Vec<_>>().join(", ");
                 let message = format!("{} auf Blatt {list} geschrieben ({} Zeilen). Erneut ausführen ersetzt das Blatt.{warn}", spec.title, spec.rows.len());
-                Ok(TableOut { message, rows: spec.rows.len(), changed: all_pages(self), pages, info: self.info() })
+                Ok(TableOut { message, rows: spec.rows.len(), changed: self.doc.page_nums(), pages, info: self.info() })
             }
             Err(e) => {
                 self.rollback();
@@ -138,7 +138,7 @@ impl Workspace {
                 self.doc.touch_all();
                 self.view.clear_selection();
                 let first = if taken > 0 { format!(", beginnt bei Eintrag {}", taken + 1) } else { String::new() };
-                Ok(SheetOut { message: format!("{} als Blatt {num} angelegt{first}.", k.title), page: num, changed: all_pages(self), info: self.info() })
+                Ok(SheetOut { message: format!("{} als Blatt {num} angelegt{first}.", k.title), page: num, changed: self.doc.page_nums(), info: self.info() })
             }
             Err(e) => {
                 self.rollback();
@@ -301,7 +301,7 @@ pub fn lists(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
         return match w.list_rebuild() {
             Ok((0, ov)) => out(w, true, format!("Listen sind schon aktuell.{}", ov.overflow_note()), vec![]),
             Ok((n, ov)) => {
-                let ch = all_pages(w);
+                let ch = w.doc.page_nums();
                 out(w, true, format!("{n} Listen neu aufgebaut.{}", ov.overflow_note()), ch)
             }
             Err(e) => out(w, false, e, vec![]),

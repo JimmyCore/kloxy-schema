@@ -11,7 +11,7 @@
 use crate::base::args::{get, parse_args, yes};
 use crate::commands::CommandOut;
 use crate::out::out;
-use crate::plant::io::{ensure_kp, invalidate, save_kp};
+use crate::plant::io::{invalidate, save_kp};
 use crate::workspace::Workspace;
 use kxmodel::Field;
 use kxplant::plc::native::{derive, Derived};
@@ -109,7 +109,7 @@ fn assign_native(w: &mut Workspace, d: &Derived, args: &[(String, String)]) -> C
 /// A step on the PLC hardware: undo point with sidecar, `f` on a copy, on success take it over and
 /// save. Errors leave everything as it was.
 fn edit(w: &mut Workspace, f: impl FnOnce(&Catalog, &mut PlcProject) -> Result<String, String>) -> CommandOut {
-    if !w.doc.is_open() || !ensure_kp(w) {
+    if !w.doc.is_open() || w.doc.ensure_kp().is_none() {
         return out(w, false, "Kein Schema geöffnet.", vec![]);
     }
     let cat = plc_catalog();

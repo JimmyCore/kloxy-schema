@@ -4,7 +4,7 @@
 
 use crate::base::args::{bare, get, parse_args};
 use crate::commands::CommandOut;
-use crate::out::{all_pages, out};
+use crate::out::out;
 use crate::workspace::{Document, Workspace};
 use kxdocs::articles::{self as art, ArtHit, ArtPaths, ArtPlan, ProductChoice, TypeCand};
 use kxewf::library::symbol_article_group;
@@ -272,7 +272,7 @@ fn src_of(args: &[(String, String)]) -> ArtSources {
 fn result(w: &mut Workspace, r: Result<String, String>) -> CommandOut {
     match r {
         Ok(m) => {
-            let pages = all_pages(w);
+            let pages = w.doc.page_nums();
             out(w, true, m, pages)
         }
         Err(e) => out(w, false, e, vec![]),

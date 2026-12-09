@@ -1,7 +1,7 @@
 //! Tag commands: the path rule, its pattern and options, and setting a tag by hand.
 
 use super::inspect::selected_device;
-use super::{all_pages, done, failed, CommandOut};
+use super::{done, failed, CommandOut};
 use crate::workspace::Workspace;
 
 /// `proj.tagrule` (Kennzeichnung): `pfad` = tags from page, letter and path (`-101M2`, several in one path `-101X2.1`,
@@ -23,7 +23,7 @@ pub(super) fn tag_rule(w: &mut Workspace, arg: &str) -> CommandOut {
     if w.doc.session.as_ref().and_then(|s| s.project()).is_none() {
         return failed(w, "Das braucht ein Projekt mit Blättern.");
     }
-    if !crate::plant::io::ensure_kp(w) {
+    if w.doc.ensure_kp().is_none() {
         return failed(w, "Kein Schema geöffnet.");
     }
     if w.doc.tag_rule_on() == (want == "pfad") {
@@ -62,7 +62,7 @@ pub(super) fn tag_rule(w: &mut Workspace, arg: &str) -> CommandOut {
         msg = e;
     }
     w.doc.touch_all();
-    let pages = all_pages(w);
+    let pages = w.doc.loaded_pages();
     done(w, msg, pages)
 }
 
@@ -78,7 +78,7 @@ fn tag_pattern(w: &mut Workspace, pattern: &str) -> CommandOut {
     if w.doc.session.as_ref().and_then(|s| s.project()).is_none() {
         return failed(w, "Das braucht ein Projekt mit Blättern.");
     }
-    if !crate::plant::io::ensure_kp(w) {
+    if w.doc.ensure_kp().is_none() {
         return failed(w, "Kein Schema geöffnet.");
     }
     if w.doc.kp.as_ref().is_some_and(|k| k.tag_pattern == value) {
@@ -101,7 +101,7 @@ fn tag_pattern(w: &mut Workspace, pattern: &str) -> CommandOut {
         msg = e;
     }
     w.doc.touch_all();
-    let pages = all_pages(w);
+    let pages = w.doc.loaded_pages();
     done(w, msg, pages)
 }
 
@@ -141,7 +141,7 @@ fn tag_option(w: &mut Workspace, key: &str, val: &str) -> CommandOut {
     if w.doc.session.as_ref().and_then(|s| s.project()).is_none() {
         return failed(w, "Das braucht ein Projekt mit Blättern.");
     }
-    if !crate::plant::io::ensure_kp(w) {
+    if w.doc.ensure_kp().is_none() {
         return failed(w, "Kein Schema geöffnet.");
     }
     let cur = w.doc.kp.as_ref().map(|k| [k.tag_reorder, k.tag_split_strips, k.tag_cables_serial][field as usize]).unwrap_or(false);
@@ -175,7 +175,7 @@ fn tag_option(w: &mut Workspace, key: &str, val: &str) -> CommandOut {
         msg = e;
     }
     w.doc.touch_all();
-    let pages = all_pages(w);
+    let pages = w.doc.loaded_pages();
     done(w, msg, pages)
 }
 

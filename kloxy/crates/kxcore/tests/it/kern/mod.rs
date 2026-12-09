@@ -1,6 +1,7 @@
 //! Kern: Robustheit, Nachlauf, Vorausrechnen, Brücke, Regeln, Versionen.
 
 mod bruecke;
+mod document;
 mod nachlauf;
 mod regeln;
 mod robustheit;

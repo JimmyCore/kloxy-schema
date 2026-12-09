@@ -6,7 +6,6 @@
 //! untouched).
 
 use crate::commands::CommandOut;
-use crate::out::all_pages;
 use crate::workspace::{Document, Workspace};
 use kxdocs::versions::{self as ver, Files, Note, VerInfo, VerKind, VerOut, Version, VersionFolder, NOT_A_PROJECT};
 use std::path::PathBuf;
@@ -79,7 +78,7 @@ impl Workspace {
         }
         self.doc.touch_all();
         folder.set_head(&v.id)?;
-        let ch = all_pages(self);
+        let ch = self.doc.page_nums();
         Ok(self.doc.ver_out(format!("Version {} zurückgeholt: {}. Wer jetzt weiterarbeitet, beginnt einen Zweig.", ver::short(&v.id), v.message), ch))
     }
 }

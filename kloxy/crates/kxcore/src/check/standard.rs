@@ -6,7 +6,7 @@
 
 use crate::check::checks::{find_symbol, Finding};
 use crate::commands::CommandOut;
-use crate::out::{all_pages, out};
+use crate::out::out;
 use crate::workspace::{Document, Workspace};
 use kxewf::library::SymbolFile;
 use kxsdk::standard::drawing::{self, ProjectStamp, Standard, StdFinding, StdFix, StdRule, TEXT_KINDS};
@@ -149,7 +149,7 @@ impl Workspace {
                 self.doc.touch_all();
                 let what = if idx.is_some() { "Befund korrigiert" } else { "Standard angewendet" };
                 let more = if errors.is_empty() { String::new() } else { format!(" Nicht getauscht: {}", errors.join("; ")) };
-                let ch = all_pages(self);
+                let ch = self.doc.page_nums();
                 out(self, true, format!("{what}: {n} Änderungen (ein Rückgängig-Schritt).{more}"), ch)
             }
             Err(e) => {

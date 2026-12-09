@@ -29,10 +29,6 @@ fn stamp<T: Serialize>(w: &Workspace, val: T) -> Out<T> {
     Out { val, gen: w.doc.gen, flags: w.flags() }
 }
 
-fn all_pages(w: &Workspace) -> Vec<i64> {
-    w.doc.session.as_ref().map(|s| s.page_list().into_iter().map(|p| p.0).collect()).unwrap_or_default()
-}
-
 fn dir_of(dir: &Option<String>) -> Option<PathBuf> {
     dir.as_ref().filter(|d| !d.trim().is_empty()).map(PathBuf::from)
 }
@@ -126,7 +122,7 @@ pub async fn translate_run(core: State<'_, CoreHandle>, which: String, action: S
                 o.unknown = r.unknown;
                 o.unknown_sample = r.unknown_sample;
                 if r.replaced > 0 {
-                    o.changed = all_pages(c);
+                    o.changed = c.doc.page_nums();
                     o.message = format!("{} Texte {} ({}), {} Texte unbekannt.", r.replaced, if back { "zurückübersetzt" } else { "übersetzt" }, info.language, r.unknown);
                 } else {
                     o.message = format!("Übersetzen ({}): nichts zu ersetzen, {} Texte unbekannt.", info.language, r.unknown);
@@ -287,7 +283,7 @@ pub struct RebuildOut {
 pub async fn list_rebuild(core: State<'_, CoreHandle>) -> Result<Out<RebuildOut>, String> {
     core.call_r(|c| -> Result<Out<RebuildOut>, String> {
         let (n, overview) = c.list_rebuild()?;
-        let changed = if n > 0 { all_pages(c) } else { vec![] };
+        let changed = if n > 0 { c.doc.page_nums() } else { vec![] };
         let message = if n > 0 { format!("Listen neu aufgebaut ({n} Änderungen).") } else { "Listen: die Zeilen stimmen schon.".to_string() };
         Ok(stamp(c, RebuildOut { message, changed, overview }))
     })
@@ -330,7 +326,7 @@ pub struct ListSetOut {
 pub async fn list_set(core: State<'_, CoreHandle>, field: ListField, syms: Vec<kxmodel::PlacementId>, value: String) -> Result<Out<ListSetOut>, String> {
     core.call_r(move |c| -> Result<Out<ListSetOut>, String> {
         let message = c.list_set(field, &syms, &value)?;
-        Ok(stamp(c, ListSetOut { message, changed: all_pages(c) }))
+        Ok(stamp(c, ListSetOut { message, changed: c.doc.page_nums() }))
     })
     .await
 }
@@ -356,7 +352,7 @@ pub async fn list_export_xlsx(core: State<'_, CoreHandle>, kinds: Vec<String>, p
 pub async fn list_terminal_order(core: State<'_, CoreHandle>, ewf: bool) -> Result<Out<ListSetOut>, String> {
     core.call_r(move |c| -> Result<Out<ListSetOut>, String> {
         let message = c.list_set_terminal_order(ewf)?;
-        Ok(stamp(c, ListSetOut { message, changed: all_pages(c) }))
+        Ok(stamp(c, ListSetOut { message, changed: c.doc.page_nums() }))
     })
     .await
 }

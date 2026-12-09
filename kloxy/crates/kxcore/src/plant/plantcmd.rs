@@ -438,7 +438,7 @@ impl Document {
     }
 
     fn folder_pages(&self) -> Vec<PageInfo> {
-        let nums: Vec<i64> = self.session.as_ref().map(|s| s.page_list().into_iter().map(|p| p.0).collect()).unwrap_or_default();
+        let nums = self.page_nums();
         nums.into_iter().filter_map(|n| self.page_props(n)).map(|p| PageInfo { num: p.num, title: p.title, anl: p.anl, ort: p.ort }).collect()
     }
 

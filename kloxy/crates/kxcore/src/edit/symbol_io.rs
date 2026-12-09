@@ -408,7 +408,7 @@ fn read_symbol_file(path: &Path) -> Result<Source, String> {
 
 /// Die Symbole, die im offenen Projekt stecken: je Bibliotheks-Kennung die Zeichnung des ersten Geräts.
 fn read_project(w: &mut Workspace) -> Result<Source, String> {
-    let pages = crate::out::all_pages(w);
+    let pages = w.doc.page_nums();
     let name = w.doc.path.as_ref().and_then(|p| p.file_stem()).map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| "Projekt".into());
     let s = w.doc.session.as_mut().ok_or("Kein Projekt offen.")?;
     let mut seen: BTreeMap<String, Incoming> = BTreeMap::new();

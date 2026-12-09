@@ -76,10 +76,10 @@ impl Document {
         self.page_gen.insert(num, self.gen);
     }
 
-    pub(crate) fn touch_all(&mut self) {
+    /// Every loaded page changed: all draw lists are rebuilt.
+    pub fn touch_all(&mut self) {
         self.gen += 1;
-        let nums: Vec<i64> = self.session.as_ref().map(|s| s.pages.keys().copied().collect()).unwrap_or_default();
-        for n in nums {
+        for n in self.loaded_pages() {
             self.page_gen.insert(n, self.gen);
         }
     }

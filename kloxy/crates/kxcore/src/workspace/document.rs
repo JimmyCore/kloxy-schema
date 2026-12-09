@@ -52,3 +52,15 @@ pub struct Document {
     /// check, simulation and revision view
     pub(crate) chk: crate::check::checks::CheckRt,
 }
+
+impl Document {
+    /// Numbers of all pages of the project in page order (empty without a schematic).
+    pub fn page_nums(&self) -> Vec<i64> {
+        self.session.as_ref().map(|s| s.page_nums()).unwrap_or_default()
+    }
+
+    /// Numbers of the pages loaded in the session, ascending.
+    pub fn loaded_pages(&self) -> Vec<i64> {
+        self.session.as_ref().map(|s| s.pages.keys().copied().collect()).unwrap_or_default()
+    }
+}

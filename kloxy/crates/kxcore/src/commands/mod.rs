@@ -221,13 +221,13 @@ fn exec_core(w: &mut Workspace, id: &str, arg: Option<&str>) -> CommandOut {
             if w.tool.wire_running() {
                 let mut tmp = crate::draw::tools::InputOut::default();
                 w.line_back(&mut tmp);
-                let pages = all_pages(w);
+                let pages = w.doc.loaded_pages();
                 // the more precise message of line_back ("Letztes Stück zurückgenommen", "Startpunkt entfernt" …)
                 let msg = w.take_message();
                 return done(w, if msg.is_empty() { "Rückgängig." } else { &msg }, pages);
             }
             if w.undo() {
-                let pages = all_pages(w);
+                let pages = w.doc.loaded_pages();
                 let note = w.doc.take_step_note();
                 done(w, if note.is_empty() { "Rückgängig.".to_string() } else { format!("Rückgängig: {note}.") }, pages)
             } else {
@@ -240,7 +240,7 @@ fn exec_core(w: &mut Workspace, id: &str, arg: Option<&str>) -> CommandOut {
                 w.end_line();
             }
             if w.redo() {
-                let pages = all_pages(w);
+                let pages = w.doc.loaded_pages();
                 let note = w.doc.take_step_note();
                 done(w, if note.is_empty() { "Wiederholt.".to_string() } else { format!("Wiederholt: {note}.") }, pages)
             } else {
@@ -482,10 +482,6 @@ fn exec_core(w: &mut Workspace, id: &str, arg: Option<&str>) -> CommandOut {
         "pr.chain" => crate::plant::chain::command(w, arg),
         _ => failed(w, format!("Befehl „{id}“ gibt es im Kern noch nicht.")),
     }
-}
-
-pub(super) fn all_pages(w: &Workspace) -> Vec<i64> {
-    w.doc.session.as_ref().map(|s| s.pages.keys().copied().collect()).unwrap_or_default()
 }
 
 #[cfg(test)]

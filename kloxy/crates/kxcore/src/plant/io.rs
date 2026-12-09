@@ -7,7 +7,7 @@
 
 use crate::base::args::{bare, get, parse_args};
 use crate::commands::CommandOut;
-use crate::out::{all_pages, out};
+use crate::out::out;
 use crate::workspace::Workspace;
 use kxplant::io::{self as pio, ControllerInfo};
 use kxsdk::project::sidecar::{sidecar_path, KProject};
@@ -16,16 +16,17 @@ use std::path::{Path, PathBuf};
 
 // ------------------------------------------------------------------ project file (sidecar)
 
-/// The plant model must be there before anything is written into it: when the file is missing, it is made with the
-/// defaults.
-pub(crate) fn ensure_kp(w: &mut Workspace) -> bool {
-    if w.doc.kp.is_some() {
-        return true;
+impl crate::workspace::Document {
+    /// The plant model of the sidecar; when the file is missing it is made with the defaults (`None` without a
+    /// schematic). It must be there before anything is written into it.
+    pub fn ensure_kp(&mut self) -> Option<&mut KProject> {
+        if self.kp.is_none() {
+            let s = self.session.as_ref()?;
+            let first = s.page_list().first().map(|p| p.0).unwrap_or(0);
+            self.kp = Some(KProject::defaults(s, first));
+        }
+        self.kp.as_mut()
     }
-    let Some(s) = w.doc.session.as_ref() else { return false };
-    let first = s.page_list().first().map(|p| p.0).unwrap_or(0);
-    w.doc.kp = Some(KProject::defaults(s, first));
-    true
 }
 
 /// Saves the sidecar at once. Errors as text.
@@ -56,7 +57,7 @@ pub fn controllers(w: &mut Workspace) -> Vec<ControllerInfo> {
 
 /// Changes the controller patterns of the project file with `f` and saves it; on an error nothing changes.
 fn change_patterns(w: &mut Workspace, f: impl FnOnce(&mut Vec<String>) -> Result<bool, String>) -> Result<bool, String> {
-    if !ensure_kp(w) {
+    if w.doc.ensure_kp().is_none() {
         return Err("Das braucht ein geöffnetes Schema.".into());
     }
     let kp = w.doc.kp.as_mut().expect("plant model there: ensure_kp above");
@@ -269,7 +270,7 @@ pub fn io_sheets(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
         Ok(f) => f,
         Err(e) => return out(w, false, e, vec![]),
     };
-    if !ensure_kp(w) {
+    if w.doc.ensure_kp().is_none() {
         return out(w, false, "Das braucht ein geöffnetes Schema.", vec![]);
     }
     let kp = w.doc.kp.as_ref().expect("plant model there: ensure_kp above");
@@ -287,11 +288,11 @@ pub fn io_sheets(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
                 // numbers in the project file, the next run would add duplicate sheets.
                 w.rollback();
                 w.doc.lists.io = None;
-                return out(w, false, format!("E/A-Blätter nicht geschrieben, nichts geändert: {e}"), all_pages(w));
+                return out(w, false, format!("E/A-Blätter nicht geschrieben, nichts geändert: {e}"), w.doc.page_nums());
             }
             w.doc.lists.io = None;
             let nums = list.iter().map(|p| p.to_string()).collect::<Vec<_>>().join(", ");
-            out(w, true, format!("E/A-Liste auf Blatt {nums} geschrieben ({} Zeilen). Erneut ausführen ersetzt das Blatt.", spec.rows.len()), all_pages(w))
+            out(w, true, format!("E/A-Liste auf Blatt {nums} geschrieben ({} Zeilen). Erneut ausführen ersetzt das Blatt.", spec.rows.len()), w.doc.page_nums())
         }
         Err(e) => {
             w.rollback();

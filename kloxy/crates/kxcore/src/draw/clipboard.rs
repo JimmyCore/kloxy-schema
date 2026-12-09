@@ -21,10 +21,6 @@ pub struct ClipState {
     pub cut: bool,
 }
 
-fn all_pages(w: &Workspace) -> Vec<i64> {
-    w.doc.session.as_ref().map(|s| s.pages.keys().copied().collect()).unwrap_or_default()
-}
-
 /// Reads the argument `key=value;…` as numbers (only `seite`, `x`, `y`).
 struct At {
     page: Option<i64>,
@@ -99,7 +95,7 @@ pub fn cut(w: &mut Workspace) -> CommandOut {
     w.doc.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl").delete_objects(page, &sel);
     w.view.clear_selection();
     w.doc.touch_all();
-    ok(w, format!("{n} Objekte ausgeschnitten."), all_pages(w))
+    ok(w, format!("{n} Objekte ausgeschnitten."), w.doc.loaded_pages())
 }
 
 /// `edit.paste` and `edit.paste.orig`. `original`: same coordinates, else at the pointer (argument) or
@@ -144,7 +140,7 @@ pub fn paste(w: &mut Workspace, arg: Option<&str>, original: bool) -> CommandOut
         m.push_str(&format!(", {terms} Klemme(n) weiter nummeriert"));
     }
     m.push('.');
-    let pages = all_pages(w);
+    let pages = w.doc.loaded_pages();
     w.view.go_to(crate::draw::xlink::Goto { page, selection: w.sel_ids(), message: m.clone(), ..Default::default() });
     ok(w, m, pages)
 }

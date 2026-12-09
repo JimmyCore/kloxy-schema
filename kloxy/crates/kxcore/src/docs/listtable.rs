@@ -4,7 +4,6 @@
 
 use crate::docs::articles::default_paths;
 use crate::docs::lists::SheetOut;
-use crate::out::all_pages;
 use crate::workspace::{Document, Workspace};
 use kxdocs::lists::{self as li, ListField};
 use kxewf::session::listrows::TerminalOrder;
@@ -52,7 +51,7 @@ impl Workspace {
             return Ok(SheetOut { message: "Die Listenblätter reichen schon.".into(), page: 0, changed: vec![], info: self.info() });
         }
         let pages = added.iter().map(|p| p.to_string()).collect::<Vec<_>>().join(", ");
-        Ok(SheetOut { message: format!("Listenblatt {pages} ergänzt."), page: added[0], changed: all_pages(self), info: self.info() })
+        Ok(SheetOut { message: format!("Listenblatt {pages} ergänzt."), page: added[0], changed: self.doc.page_nums(), info: self.info() })
     }
 
     /// Order of the terminal plan: by strip and number, or as inserted (EWF). Kept in the project file; the list sheets
@@ -61,7 +60,7 @@ impl Workspace {
         if self.doc.session.as_ref().map(|s| s.project().is_none()).unwrap_or(true) {
             return Err(li::NOT_A_PROJECT.into());
         }
-        crate::docs::projdata::ensure_kp(self);
+        self.doc.ensure_kp();
         if let Some(kp) = self.doc.kp.as_mut() {
             kp.terminals_ewf_order = ewf;
         }

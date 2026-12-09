@@ -14,8 +14,8 @@
 
 use crate::base::args::{bare, get, parse_args};
 use crate::commands::CommandOut;
-use crate::out::{all_pages, out};
-use crate::plant::io::{ensure_kp, invalidate, save_kp};
+use crate::out::out;
+use crate::plant::io::{invalidate, save_kp};
 use crate::workspace::Workspace;
 use kxcatalog::{AggregateType, Author, Catalog, ParamDef, Product};
 use kxewf::session::chantext::{parse_aks, AksRule};
@@ -156,7 +156,7 @@ pub(crate) fn plant_edit(w: &mut Workspace, f: impl FnOnce(&mut Session, &mut Pl
     if w.doc.session.as_ref().map(|s| s.project().is_none()).unwrap_or(true) {
         return out(w, false, "Das braucht ein Projekt mit Blättern (Projektschema).", vec![]);
     }
-    if !ensure_kp(w) {
+    if w.doc.ensure_kp().is_none() {
         return out(w, false, "Das braucht ein geöffnetes Schema.", vec![]);
     }
     let before = w.doc.kp.as_ref().expect("Anlagenmodell vorhanden: ensure_kp weiter oben").plant.clone();
@@ -188,7 +188,7 @@ pub(crate) fn plant_edit(w: &mut Workspace, f: impl FnOnce(&mut Session, &mut Pl
                 }
                 Touch::All => {
                     w.doc.touch_all();
-                    all_pages(w)
+                    w.doc.page_nums()
                 }
                 Touch::Pages(p) => {
                     for n in &p {
@@ -513,7 +513,7 @@ pub fn datapoint(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
         None => w.sel_ids().into_iter().find_map(|i| w.doc.session.as_ref().and_then(|s| s.placement_of_object(page, i))),
     };
     let Some(sym) = sym else { return out(w, false, "Zuerst ein Symbol im Prinzipschema wählen.", vec![]) };
-    if !ensure_kp(w) {
+    if w.doc.ensure_kp().is_none() {
         return out(w, false, "Das braucht ein geöffnetes Schema.", vec![]);
     }
     let plant = &w.doc.kp.as_ref().expect("Anlagenmodell vorhanden: ensure_kp weiter oben").plant;

@@ -8,7 +8,7 @@
 
 use crate::commands::CommandOut;
 use crate::draw::tools::Tool;
-use crate::out::{all_pages, no, ok};
+use crate::out::{no, ok};
 use crate::workspace::{Document, Workspace};
 use kxewf::library::SymbolFile;
 use kxewf::session::swap::compatible;
@@ -258,7 +258,7 @@ pub fn insert_net(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
             if crossed > 0 {
                 m.push_str(&format!(" Achtung: Die neuen Schienen laufen durch {crossed} Objekte (Geräte, Texte, Zeichnungen) – Rückgängig nimmt sie zurück."));
             }
-            ok(w, m, all_pages(w))
+            ok(w, m, w.doc.page_nums())
         }
         Err(e) => {
             w.doc.drop_checkpoint();
@@ -309,7 +309,7 @@ fn insert_own_net(w: &mut Workspace, page: i64, name_or_path: &str) -> CommandOu
         Err(e) => m.push_str(&format!(". Verweise nicht verbunden: {e}")),
         _ => m.push('.'),
     }
-    ok(w, m, all_pages(w))
+    ok(w, m, w.doc.page_nums())
 }
 
 /// Gegenstück zu `insert.net` (own:) und `insert.macro`: speichert die Auswahl (ohne Auswahl bei Netzen das Blatt ohne
@@ -533,7 +533,7 @@ pub fn apply_kit_at(w: &mut Workspace, page: i64, pt: P, k: usize) -> CommandOut
     let new = w.doc.session.as_ref().map(|s| s.added_since(page, start)).unwrap_or_default();
     w.select_ids(page, new);
     w.doc.touch_all();
-    ok(w, format!("{} gesetzt. Weiter klicken setzt den nächsten, Esc beendet.", KITS[k].name), all_pages(w))
+    ok(w, format!("{} gesetzt. Weiter klicken setzt den nächsten, Esc beendet.", KITS[k].name), w.doc.page_nums())
 }
 
 // -------------------------------------------------------------------- Makro
@@ -600,7 +600,7 @@ pub fn apply_macro_at(w: &mut Workspace, page: i64, path: &Path, at: Option<P>) 
         m.push_str(&format!(", {terms} Klemme(n) nummeriert"));
     }
     m.push('.');
-    ok(w, m, all_pages(w))
+    ok(w, m, w.doc.page_nums())
 }
 
 // -------------------------------------------------------------------- Datum

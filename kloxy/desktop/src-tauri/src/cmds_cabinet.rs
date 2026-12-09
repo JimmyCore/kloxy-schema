@@ -33,14 +33,10 @@ fn src_of(company: &Option<String>) -> ArtSources {
     ArtSources { company_dir: dir_of(company), ..Default::default() }
 }
 
-fn all_pages(w: &Workspace) -> Vec<i64> {
-    w.doc.session.as_ref().map(|s| s.page_list().into_iter().map(|p| p.0).collect()).unwrap_or_default()
-}
-
 /// Message and changed sheets of a change to the device (like the result of a command).
 fn device_out(w: &mut Workspace, r: Result<String, String>) -> Result<CommandOut, String> {
     let message = r?;
-    let changed = all_pages(w);
+    let changed = w.doc.page_nums();
     Ok(CommandOut { ok: true, message, gen: w.doc.gen, changed, selection: w.sel_ids(), flags: Some(w.flags()), ghost: None, auto_links: None })
 }
 

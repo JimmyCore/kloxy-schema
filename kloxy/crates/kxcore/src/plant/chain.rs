@@ -57,7 +57,7 @@ impl Workspace {
     /// the message and the symbol id of the ghost.
     pub fn start_chain(&mut self, arg: Option<&str>) -> Result<(String, String), String> {
         let args = parse_args(arg);
-        crate::plant::io::ensure_kp(self);
+        self.doc.ensure_kp();
         let (page, sym) = self.chain_symbol(&args)?;
         let s = self.doc.session.as_ref().ok_or("Kein Schema geöffnet.")?;
         if !s.is_principle_sheet(page) {
@@ -129,7 +129,7 @@ impl Workspace {
         }
         // check the position before there is an undo step
         self.feeder_layout(page, &src.device, at)?;
-        if !crate::plant::io::ensure_kp(self) {
+        if self.doc.ensure_kp().is_none() {
             return Err("Das braucht ein geöffnetes Schema.".into());
         }
         // provide the PLC symbols (box) before the undo step: that reloads the libraries

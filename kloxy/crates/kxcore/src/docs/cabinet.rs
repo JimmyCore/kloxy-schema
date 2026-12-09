@@ -3,7 +3,7 @@
 
 use crate::base::args::{get, parse_args};
 use crate::commands::CommandOut;
-use crate::out::{all_pages, out};
+use crate::out::out;
 use crate::workspace::{Document, Workspace};
 use kxdocs::cabinet::{self as cab, clean_ort, CabGeo, CabHit, CabTarget, CabinetOut, CabinetOverview, HousingInfo, MovePlan, MoveReq};
 
@@ -57,7 +57,7 @@ impl Workspace {
             Ok(u) => {
                 self.doc.touch_all();
                 self.view.clear_selection();
-                let ch = all_pages(self);
+                let ch = self.doc.page_nums();
                 Ok(self.cab_out(cab::added_message(&ort, num, &u), ch, Some(num)))
             }
             Err(e) => {
@@ -86,7 +86,7 @@ impl Workspace {
             }
             Ok((_, msg)) => {
                 self.doc.touch_all();
-                let ch = all_pages(self);
+                let ch = self.doc.page_nums();
                 Ok(self.cab_out(msg, ch, None))
             }
             Err(e) => {
@@ -107,7 +107,7 @@ impl Workspace {
         match self.doc.session.as_mut().expect("schema open: cab_guard above").move_cabinet_device(&ort, req.sym, mv) {
             Ok(()) => {
                 self.doc.touch_all();
-                let ch = page.map(|p| vec![p]).unwrap_or_else(|| all_pages(self));
+                let ch = page.map(|p| vec![p]).unwrap_or_else(|| self.doc.page_nums());
                 Ok(self.cab_out(cab::moved_message(&tag, mv), ch, None))
             }
             Err(e) => {

@@ -282,7 +282,7 @@ pub(crate) fn adopt(w: &mut Workspace) -> Vec<String> {
     if drawn(w).iter().all(|d| d.role == PlcRole::Channel) {
         return Vec::new();
     }
-    if w.doc.kp.is_none() && !crate::plant::io::ensure_kp(w) {
+    if w.doc.kp.is_none() && w.doc.ensure_kp().is_none() {
         return Vec::new();
     }
     bind_identity(w);
