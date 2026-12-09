@@ -1,0 +1,66 @@
+//! Attributes of the sheet model read from EWF: what EWF stores, what follows by rule, what is estimated, and what
+//! stays empty because EWF cannot store it.
+
+use kxewf::session::Session;
+use kxmodel::{ConductorAttrs, Origin, PotentialKind, SheetKind};
+
+fn open() -> (Session, kxtest::Projekt) {
+    let p = kxtest::Projekt::mehrzweckhalle("sheet-attrs");
+    let mut s = Session::open(p.path()).expect("sample project");
+    let pages: Vec<i64> = s.page_list().iter().map(|x| x.0).collect();
+    for n in pages {
+        s.ensure_loaded(n).unwrap();
+    }
+    (s, p)
+}
+
+#[test]
+fn sheet_kind_and_terminal_line_are_estimated_from_ewf() {
+    let (s, _p) = open();
+    let principle = s.model(100).unwrap();
+    assert_eq!((principle.kind.value, principle.kind.origin), (SheetKind::Principle, Origin::Estimated));
+    assert!(s.is_principle_sheet(100));
+
+    let field = s.model(104).unwrap();
+    assert_eq!((field.kind.value, field.kind.origin), (SheetKind::Electrical, Origin::Estimated));
+    let line = field.terminal_line.expect("sheet 104 has terminal strips");
+    assert_eq!(line.origin, Origin::Estimated);
+    // the line is the row of the strips -104X2 and -104X4
+    let strip_y: Vec<f64> = field.devices.iter().filter(|d| d.tag().starts_with("-104X")).map(|d| d.at[1]).collect();
+    assert!(!strip_y.is_empty() && strip_y.iter().all(|y| (y - line.value).abs() < 0.5), "{strip_y:?} vs {}", line.value);
+    assert!(field.terminal_line_xs().len() >= 2);
+
+    assert!(s.model(1).unwrap().terminal_line.is_none(), "the cover sheet has no terminals");
+}
+
+#[test]
+fn potentials_come_from_named_interruption_points() {
+    let (s, _p) = open();
+    let kinds = |page: i64| -> Vec<(String, PotentialKind, Option<f64>)> {
+        let m = s.model(page).unwrap();
+        let mut v: Vec<_> = m.nets.iter().filter_map(|n| n.potential.as_ref()).map(|p| (p.name.value.clone(), p.kind.value, p.volts.map(|v| v.value))).collect();
+        v.sort_by(|a, b| a.0.cmp(&b.0));
+        v
+    };
+    let power = kinds(102);
+    let names: Vec<&str> = power.iter().map(|p| p.0.as_str()).collect();
+    assert_eq!(names, ["L1", "L2", "L3", "N", "PE"]);
+    assert!(power.contains(&("PE".into(), PotentialKind::PE, Some(0.0))) && power.contains(&("L1".into(), PotentialKind::L1, Some(230.0))));
+    let control = kinds(103);
+    assert!(control.iter().any(|p| p.1 == PotentialKind::DcPlus) && control.iter().any(|p| p.1 == PotentialKind::DcZero), "{control:?}");
+
+    // the name is stored in EWF, what it means is estimated
+    let m = s.model(102).unwrap();
+    let p = m.nets.iter().find_map(|n| n.potential.as_ref()).unwrap();
+    assert_eq!((p.name.origin, p.kind.origin), (Origin::Stored, Origin::Estimated));
+}
+
+#[test]
+fn ewf_stores_no_wire_attributes() {
+    let (s, _p) = open();
+    for (n, _) in s.page_list() {
+        let m = s.model(n).unwrap();
+        assert_eq!(m.wire_origin, Origin::Estimated, "sheet {n}: wires are told apart by line width");
+        assert!(m.conductors.iter().all(|c| c.attrs == ConductorAttrs::default()), "sheet {n}: EWF has no cross-section or colour");
+    }
+}

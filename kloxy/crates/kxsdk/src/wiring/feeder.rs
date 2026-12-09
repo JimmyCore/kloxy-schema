@@ -355,12 +355,13 @@ pub struct AboveLine {
     pub line: f64,
 }
 
-/// Field devices above the terminal line: a pin stands in the column of a terminal of the line (a row of at least
-/// two terminals), the device lies above it, and no other terminal stands above the device in its columns (then it
+/// Field devices above the terminal line of the sheet (`Sheet::terminal_line`): a pin stands in the column of a
+/// terminal of the line, the device lies above it, and no other terminal stands above the device in its columns (then it
 /// hangs below that one). In the field diagram, field devices belong below the terminals. Only a warning.
 pub fn above_terminal_line(m: &kxmodel::Sheet) -> Vec<AboveLine> {
+    let Some(k) = m.terminal_line.map(|k| k.value) else { return vec![] };
+    let xs = m.terminal_line_xs();
     let rows = m.terminal_rows();
-    let Some((k, xs)) = main_row(&rows).filter(|r| r.1.len() >= 2) else { return vec![] };
     let in_column = |x: f64, cols: &[f64]| cols.iter().any(|c| (c - x).abs() < 0.5);
     m.devices
         .iter()
@@ -368,10 +369,10 @@ pub fn above_terminal_line(m: &kxmodel::Sheet) -> Vec<AboveLine> {
         .filter(|d| {
             let low = d.pins.iter().map(|p| p.at[1]).fold(d.at[1], f64::min);
             let xs_of_pins: Vec<f64> = d.pins.iter().map(|p| p.at[0]).collect();
-            let hangs_below_other = rows.iter().any(|r| r.0 > low + 0.5 && r.0 != *k && r.1.iter().any(|x| in_column(*x, &xs_of_pins)));
-            low > k + 0.5 && xs_of_pins.iter().any(|x| in_column(*x, xs)) && !hangs_below_other
+            let hangs_below_other = rows.iter().any(|r| r.0 > low + 0.5 && (r.0 - k).abs() >= 0.5 && r.1.iter().any(|x| in_column(*x, &xs_of_pins)));
+            low > k + 0.5 && xs_of_pins.iter().any(|x| in_column(*x, &xs)) && !hangs_below_other
         })
-        .map(|d| AboveLine { symbol: d.symbol, at: d.at, tag: d.tag(), line: *k })
+        .map(|d| AboveLine { symbol: d.symbol, at: d.at, tag: d.tag(), line: k })
         .collect()
 }
 
@@ -564,6 +565,10 @@ mod tests {
         let term = |n: u32, x: f64, y: f64| device(n, Class::Terminal, [x, y], &[[x, y]]);
         let motor = |n: u32, x: f64, y: f64| device(n, Class::Field(FieldKind::Motor), [x + 20.0, y], &[[x, y], [x + 20.0, y], [x + 40.0, y]]);
         let mut m = kxmodel::Sheet { devices: vec![term(10, 100.0, 400.0), term(20, 120.0, 400.0), term(30, 140.0, 400.0), motor(40, 100.0, 340.0)], ..Default::default() };
+        m.devices.push(motor(50, 100.0, 480.0));
+        assert!(above_terminal_line(&m).is_empty(), "without a terminal line nothing is reported");
+        m.devices.pop();
+        m.terminal_line = Some(kxmodel::Known::estimated(400.0));
         assert!(above_terminal_line(&m).is_empty(), "below the line is right");
         m.devices.push(motor(50, 100.0, 480.0));
         let f = above_terminal_line(&m);

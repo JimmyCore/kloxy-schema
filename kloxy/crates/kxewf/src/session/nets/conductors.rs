@@ -97,7 +97,7 @@ pub fn conductors(g: &PageGraph) -> (Vec<kxmodel::Conductor>, Vec<kxmodel::Net>,
         });
         let (first, last) = (path[0], path[path.len() - 1]);
         let net = g.net_of_obj.get(&s.id).copied().unwrap_or(0);
-        out.push(Conductor { id: wires[0], wires, path: path.iter().map(|p| unkey(*p)).collect(), a: end_at(first), b: end_at(last), taps, net });
+        out.push(Conductor { id: wires[0], wires, path: path.iter().map(|p| unkey(*p)).collect(), a: end_at(first), b: end_at(last), taps, net, attrs: Default::default() });
     }
     let mut nets: Vec<Net> = g
         .nets
@@ -106,7 +106,7 @@ pub fn conductors(g: &PageGraph) -> (Vec<kxmodel::Conductor>, Vec<kxmodel::Net>,
             let mut pins: Vec<ElementId> = n.pins.iter().map(|p| p.obj).collect();
             pins.sort();
             pins.dedup();
-            Net { conductors: Vec::new(), wires: n.wires.clone(), junctions: n.dots.clone(), pins }
+            Net { conductors: Vec::new(), wires: n.wires.clone(), junctions: n.dots.clone(), pins, potential: None }
         })
         .collect();
     for (i, c) in out.iter().enumerate() {

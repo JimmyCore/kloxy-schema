@@ -1,13 +1,14 @@
-//! kloxy-Engine, unterste Schicht: das getippte Modell eines Schemas.
+//! kloxy engine, lowest layer: the typed model of a schematic.
 //!
-//! Hier steht, **was** auf einem Blatt ist: Geräte mit ihrer Klasse (Klemme, Motor, Schutz …), Anschlüssen und Texten,
-//! Leitungen, Verbindungspunkte, freie Texte. Zahlen statt Text, Aufzählungen statt Zeichenketten. Dieses Crate kennt
-//! kein Dateiformat: Wie ein Blatt aus EWF entsteht, weiss `kxewf::model`; ein eigenes Format baut
-//! dasselbe Modell.
+//! This says **what** is on a sheet: devices with their class (terminal, motor, protection …), pins and texts, wires,
+//! junctions, free texts, and the typed attributes of the objects (sheet kind, terminal line, potentials, conductor
+//! attributes), each with its origin. Numbers instead of text, enums instead of strings. This crate knows no file
+//! format: how a sheet comes from EWF is known to `kxewf::model`; an own format builds the same model.
 //!
-//! Regel für die Schichten darüber: Fachlogik fragt das Modell, nicht die Rohzeilen einer Datei (`get("kind")`,
-//! `nums("pt")`, `kind() == "Symb"`). Ein Test in `kxewf` zählt die verbleibenden Rohzugriffe.
+//! Rule for the layers above: domain logic asks the model, not the raw lines of a file (`get("kind")`, `nums("pt")`,
+//! `kind() == "Symb"`). A test in `kxewf` counts the remaining raw accesses.
 
+mod attr;
 mod conductor;
 mod devices;
 mod grid;
@@ -18,6 +19,7 @@ mod kind;
 pub mod op;
 mod sheet;
 
+pub use attr::{volts_in, ConductorAttrs, CoreColor, Known, Origin, Potential, PotentialKind, SheetKind, SignalKind};
 pub use conductor::{Conductor, End, Net};
 pub use devices::{norm_tag, Device, Devices, PlacementInfo};
 pub use grid::Grid;
@@ -27,12 +29,12 @@ pub use index::{DevAt, ProjectIndex};
 pub use kind::{Align, Class, Field, FieldKind, Role};
 pub use sheet::{DevPart, DevText, FormItem, FormKind, FreeText, Junction, ListOf, Pin, Placement, Shape, ShapeKind, Sheet, Table, TableKind, What, Wire};
 
-/// Punkt in Seiteneinheiten (x nach rechts, y nach oben, Ursprung unten links).
+/// Point in page units (x to the right, y up, origin bottom left).
 pub type P = [f64; 2];
-/// Rechteck als x0, y0, x1, y1.
+/// Rectangle as x0, y0, x1, y1.
 pub type Rect = [f64; 4];
 
-/// Gleich bis auf Rundung (0,01 pt).
+/// Equal up to rounding (0.01 pt).
 pub fn same(a: P, b: P) -> bool {
     (a[0] - b[0]).abs() < 0.01 && (a[1] - b[1]).abs() < 0.01
 }

@@ -11,6 +11,7 @@ pub mod doc;
 pub mod draw;
 pub mod drawimport;
 pub mod dxf;
+pub mod estimate;
 pub mod image;
 pub mod library;
 pub mod lists;

@@ -100,20 +100,6 @@ pub(super) struct NetStamp {
     main: u64,
 }
 
-/// Does the content show a principle schematic? At least two symbols without kind and more of them than devices (a single
-/// symbol without kind, a logo or a stamp, does not make one).
-pub(super) fn looks_principle(doc: &Doc) -> bool {
-    let (mut princ, mut dev) = (0, 0);
-    for o in doc.objects.iter().filter(|o| o.raw_kind() == "Symb") {
-        if o.raw_get("kind").map(|k| k.trim().is_empty()).unwrap_or(true) {
-            princ += 1;
-        } else {
-            dev += 1;
-        }
-    }
-    princ >= 2 && princ > dev
-}
-
 impl Session {
     /// Is this page a principle diagram (pipes, ducts, symbols without a tag), not an electrical
     /// schematic? The person's choice (`sheet_kind_override`) comes first; else a page title with
@@ -137,7 +123,7 @@ impl Session {
                 return *looks;
             }
         }
-        let looks = looks_principle(doc);
+        let looks = crate::estimate::looks_principle(doc);
         cache.looks.insert(num, (doc.gen(), looks));
         looks
     }
