@@ -105,11 +105,11 @@ impl Document {
                 }
                 // the tag of the counterpart on the neighbour sheet, so that the places pair up
                 let tag = s.break_tag_for(page, &r.name, next);
-                if let Some(range) = s.place_symbol(page, sym, [x, r.y], tag.as_deref()) {
+                if let Ok(range) = kxsdk::ops::place(s, page, sym, [x, r.y], tag.as_deref()) {
                     // the name of the break point is in its pin (or a text in the symbol)
                     let pin = s.model(page).and_then(|m| m.device_of(*range.first()?)?.texts.iter().find(|t| t.field == kxmodel::Field::Pin || t.field == kxmodel::Field::Label).map(|t| t.id));
                     if let Some(i) = pin {
-                        s.set_object_text(page, i, &r.name);
+                        let _ = kxsdk::ops::set_text(s, page, i, &r.name);
                     }
                 }
             }
@@ -196,10 +196,10 @@ impl Document {
             return;
         }
         let tag = s.break_tag_for(e, name, true);
-        if let Some(range) = s.place_symbol(e, sn, end, tag.as_deref()) {
+        if let Ok(range) = kxsdk::ops::place(s, e, sn, end, tag.as_deref()) {
             let pin = s.model(e).and_then(|m| m.device_of(*range.first()?)?.texts.iter().find(|t| t.field == kxmodel::Field::Pin || t.field == kxmodel::Field::Label).map(|t| t.id));
             if let Some(i) = pin {
-                s.set_object_text(e, i, name);
+                let _ = kxsdk::ops::set_text(s, e, i, name);
             }
         }
     }
@@ -512,7 +512,7 @@ pub fn apply_kit_at(w: &mut Workspace, page: i64, pt: P, k: usize) -> CommandOut
         let s = w.doc.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl");
         kxsdk::ops::add_wires(s, page, &plan.wires, None, true);
         for (sym, at) in &syms {
-            s.place_symbol(page, sym, *at, None);
+            let _ = kxsdk::ops::place(s, page, sym, *at, None);
         }
         if let Some((first, next)) = &cable {
             kxsdk::wiring::feeder::place_cable(s, page, &plan.cores, first, next);
@@ -524,7 +524,7 @@ pub fn apply_kit_at(w: &mut Workspace, page: i64, pt: P, k: usize) -> CommandOut
         let follow = left || n > 0;
         let (sym, bmk) = if follow { (w.doc.terminal_for(cond, true), None) } else { (w.doc.terminal_syms().map(|t| t.0), strip_tag) };
         let Some(sym) = sym else { continue };
-        w.doc.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl").place_symbol(page, &sym, *at, bmk.as_deref());
+        let _ = kxsdk::ops::place(w.doc.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl"), page, &sym, *at, bmk.as_deref());
     }
     let new = w.doc.session.as_ref().map(|s| s.added_since(page, start)).unwrap_or_default();
     w.select_ids(page, new);

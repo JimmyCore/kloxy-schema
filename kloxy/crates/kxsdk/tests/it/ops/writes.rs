@@ -74,6 +74,21 @@ fn deleting_skips_what_is_gone_and_takes_a_device_whole() {
 }
 
 #[test]
+fn a_symbol_file_is_placed_like_the_session_does_on_a_sheet_not_yet_open() {
+    let p = kxtest::Projekt::mehrzweckhalle("ops-place-a");
+    let q = kxtest::Projekt::mehrzweckhalle("ops-place-b");
+    let (mut a, mut b) = (Session::open(p.path()).unwrap(), Session::open(q.path()).unwrap());
+    let lib = kxtest::vendor("MacSchema_Data/Bibliotheken/Elektrotechnik.ewl");
+    let file = kxewf::library::SymbolFile::load(&kxewf::library::Library::open(&lib).find("ETR016").expect("ETR016")).unwrap();
+    let at = [400.0, 400.0];
+    let new = ops::place(&mut a, PAGE, &file, at, Some("-102K7")).unwrap();
+    let old = b.place_symbol(PAGE, &file, at, Some("-102K7")).unwrap();
+    assert_eq!(new, old);
+    assert_eq!(bytes(&a), bytes(&b));
+    assert!(ops::place(&mut a, 9999, &file, at, None).is_err());
+}
+
+#[test]
 fn an_unknown_sheet_number_is_refused_with_a_reason() {
     let (mut a, _pa) = twin("nosheet");
     let e = ops::apply(&mut a, 9999, |sheet| kxmodel::edit::Edit::AddJunction { sheet, at: [0.0, 0.0] }).unwrap_err();

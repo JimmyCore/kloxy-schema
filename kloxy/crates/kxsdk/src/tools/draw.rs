@@ -36,7 +36,7 @@ pub(super) fn place_symbol(ctx: &mut ToolCtx, a: args::PlaceSymbol) -> ToolResul
     let tag = a.tag.map(|t| t.trim().to_string()).filter(|t| !t.is_empty());
     let s = ctx.session.as_mut().ok_or("Kein Dokument geöffnet")?;
     let tag = tag.map(|t| if t.starts_with(['-', '=', '+']) { t } else { s.tag_text(&t) });
-    let range = s.place_symbol(page, &sym, [x, y], tag.as_deref()).ok_or("Symbol konnte nicht platziert werden")?;
+    let range = crate::ops::place(s, page, &sym, [x, y], tag.as_deref()).map_err(|e| format!("Symbol konnte nicht platziert werden: {e}"))?;
     let doc = s.doc(page).ok_or("Blatt nicht gefunden")?;
     let m = kxewf::model::sheet(doc);
     let dev = m.devices.iter().find(|d| range.first() == Some(&d.id)).cloned().ok_or("Symbol konnte nicht platziert werden")?;

@@ -158,8 +158,8 @@ impl Workspace {
             "down" => match self.terminal_plan(ev.page, raw, ev.tol, ev.shift) {
                 Ok(Some((sym, at, bmk))) => {
                     self.doc.checkpoint();
-                    match self.doc.session.as_mut().expect("Schema offen: input() prüft die Sitzung vor jedem Werkzeug").place_symbol(ev.page, &sym, at, bmk.as_deref()) {
-                        Some(range) => {
+                    match kxsdk::ops::place(self.doc.session.as_mut().expect("Schema offen: input() prüft die Sitzung vor jedem Werkzeug"), ev.page, &sym, at, bmk.as_deref()) {
+                        Ok(range) => {
                             let tag = self
                                 .doc
                                 .session
@@ -174,7 +174,7 @@ impl Workspace {
                             out.snap = Some(at);
                             self.set_message(format!("Klemme {} gesetzt. Weiter klicken = nächste Klemme, Umschalt+Klick = neue Leiste, Esc beendet.", tag.trim()));
                         }
-                        None => {
+                        Err(_) => {
                             self.doc.drop_checkpoint();
                             self.set_message("Klemme konnte nicht gesetzt werden.");
                         }

@@ -442,7 +442,7 @@ pub fn aggregate(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
                 parts.push("Makro eingesetzt".into());
             }
             if let Some((file, at, sname)) = &sym {
-                let range = s.place_symbol(pg, file, *at, None).ok_or_else(|| d("Das Symbol liess sich nicht setzen.".into()))?;
+                let range = kxsdk::ops::place(s, pg, file, *at, None).map_err(|e| d(format!("Das Symbol liess sich nicht setzen: {e}")))?;
                 let sn = range.first().and_then(|i| s.placement_of_object(pg, *i)).ok_or_else(|| d("Das Symbol hat keine Nummer.".into()))?;
                 let aks = aks_arg.clone().unwrap_or_else(|| format!("{anl}.{tag}"));
                 let chan = s.channel_report().map_err(|e| d(e.to_string()))?;

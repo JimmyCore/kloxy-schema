@@ -6,8 +6,9 @@
 //! [`crate::estimate::is_wire`]): a wire thinner than that, or a drawn line that thick, is refused.
 
 use super::{default_line_style, Session, Transform};
+use crate::library::SymbolFile;
 use crate::style::{Attr, Style};
-use kxmodel::edit::{plain_follow, Applied, Edit, EditError, Figure, Fill, Look, Rgb, Store, Stroke, Turn, Wires};
+use kxmodel::edit::{plain_follow, Applied, Edit, EditError, Figure, Fill, Look, Rgb, Store, Stroke, Symbol, SymbolBody, SymbolDef, Turn, Wires};
 use kxmodel::{Align, DevPart, ElementId, Field, Sheet, SheetId, What, P};
 use std::sync::Arc;
 
@@ -95,6 +96,11 @@ fn look_values(look: &Look, st: &Style) -> Vec<(Attr, String)> {
 pub fn stroke_of_style(st: &Style) -> Stroke {
     let c = st.get(Attr::Lcolor).map(crate::draw::Color::parse).unwrap_or(crate::draw::Color::BLACK);
     Stroke { width: st.lsize(), color: Rgb(c.0, c.1, c.2), dash: crate::draw::dash_of(st.lkind()) }
+}
+
+/// The definition of a symbol file, from library `library` (none for one the project made).
+pub fn definition(file: &SymbolFile, library: Option<&str>) -> SymbolDef {
+    SymbolDef { name: file.id(), library: library.map(str::to_string), body: SymbolBody::Ewf(file.raw.to_bytes()) }
 }
 
 /// Would EWF read a line of this look as a wire?
@@ -201,8 +207,14 @@ impl Store for Session {
                 self.add_text(num, *at, text, *size).ok_or(EditError::NoSheet(sheet))?;
             }
             Edit::Place { symbol, at, tag, .. } => {
-                let file = self.symbol_lookup.as_ref().and_then(|f| f(symbol)).ok_or_else(|| EditError::NoSymbol(symbol.clone()))?;
-                self.place_symbol(num, &file, *at, tag.as_deref()).ok_or_else(|| EditError::Refused(format!("Das Symbol «{symbol}» liess sich nicht setzen.")))?;
+                let file = match symbol {
+                    Symbol::Named(n) => self.symbol_lookup.as_ref().and_then(|f| f(n)).ok_or_else(|| EditError::NoSymbol(n.clone()))?,
+                    Symbol::Defined(d) => match &d.body {
+                        SymbolBody::Ewf(bytes) => SymbolFile::parse(bytes).map_err(|e| EditError::Refused(format!("Das Symbol «{}» ist nicht lesbar: {e}", d.name)))?,
+                    },
+                };
+                let name = symbol.name();
+                self.place_symbol(num, &file, *at, tag.as_deref()).ok_or_else(|| EditError::Refused(format!("Das Symbol «{name}» liess sich nicht setzen.")))?;
             }
             Edit::Move { ids, by, wires, .. } => self.moved(num, sheet, ids, *by, *wires)?,
             Edit::AddShape { figure: f, stroke, fill, .. } => {

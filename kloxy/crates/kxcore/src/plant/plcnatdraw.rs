@@ -127,7 +127,7 @@ pub fn card_sheet(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
         w.doc.book.symbol(&path)
     }
     let Some(file) = load(w, &card_id) else { return out(w, false, format!("Symbol {card_id} nicht gefunden."), vec![num]) };
-    let Some(range) = w.doc.session.as_mut().and_then(|s| s.place_symbol(num, &file, at, None)) else { return out(w, false, "Karte konnte nicht gesetzt werden.", vec![num]) };
+    let Some(range) = w.doc.session.as_mut().and_then(|s| kxsdk::ops::place(s, num, &file, at, None).ok()) else { return out(w, false, "Karte konnte nicht gesetzt werden.", vec![num]) };
     let card = w.doc.session.as_ref().and_then(|s| s.model(num)).and_then(|d| d.placement_of(range.iter().copied()));
     let Some(card) = card else { return out(w, false, "Karte ohne Symbolnummer (kein Projekt?).", vec![num]) };
     let tag = w.doc.session.as_ref().and_then(|s| s.devices().device_of(card).map(|d| d.tag.clone())).unwrap_or_default();
@@ -143,7 +143,7 @@ pub fn card_sheet(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
         let Some(file) = load(w, id) else { continue };
         let pt = [at[0] + 40.0, at[1] - ps::ROW_H * k as f64];
         let bmk = (!tag.is_empty()).then_some(tag.as_str());
-        let Some(r) = w.doc.session.as_mut().and_then(|s| s.place_symbol(num, &file, pt, bmk)) else { continue };
+        let Some(r) = w.doc.session.as_mut().and_then(|s| kxsdk::ops::place(s, num, &file, pt, bmk).ok()) else { continue };
         let row = w.doc.session.as_ref().and_then(|s| s.model(num)).and_then(|d| d.placement_of(r.iter().copied()));
         if let (Some(row), Some(s)) = (row, w.doc.session.as_mut()) {
             s.plc_setup_row(row, card, k as u16, &address(station, slot, &m, c), &ans);
