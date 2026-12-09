@@ -212,8 +212,8 @@ impl Workspace {
                     if in_chain > 1 {
                         continue;
                     }
-                    // a T without a junction (the end lies in the middle of another wire) is connected too
-                    let joined = g.wire_ends_at(p) > 1 || g.has_dot(p) || g.pins_at(p) > 0 || g.wires_through(p) > 0;
+                    // a T without a junction (the end lies in the middle of another wire) is not connected, as in the nets
+                    let joined = g.wire_ends_at(p) > 1 || g.has_dot(p) || g.pins_at(p) > 0;
                     open += !joined as usize;
                     marks.push(LineMark { p, kind: if joined { "end_joined" } else { "end_open" } });
                 }

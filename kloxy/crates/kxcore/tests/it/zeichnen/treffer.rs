@@ -1,5 +1,5 @@
-//! Treffer über das Raster je Blatt: Klick, Hover und «Gerät in der Nähe» suchen in Eimern statt in
-//! allen Grundelementen und finden dasselbe. Am Beispielprojekt Mehrzweckhalle Nord (eigenes Projekt).
+//! Hits through the grid per sheet: click, hover and "device nearby" search buckets instead of all primitives and
+//! find the same. On the sample project Mehrzweckhalle Nord (own project).
 
 use super::hilfe::*;
 use kxcore::geometry::{hit, hit_near, item_grid, near, prim_dist};
@@ -15,7 +15,7 @@ fn demo() -> (Workspace, PathBuf) {
     (w, dir)
 }
 
-/// Fest gesäter Zufall (xorshift): jeder Lauf prüft dieselben Zeiger.
+/// Fixed-seed randomness (xorshift): every run checks the same pointers.
 struct Rng(u64);
 
 impl Rng {
@@ -47,11 +47,11 @@ fn hits_through_the_grid_are_the_hits_of_the_full_search() {
                 [a[0] + (r.next() - 0.5) * 10.0, a[1] + (r.next() - 0.5) * 10.0]
             };
             let tol = [0.5, 3.0, 12.0][k % 3];
-            // auch mit Auswahl wie beim Klick (nur jedes zweite Objekt erlaubt): dieselbe Reihenfolge, dasselbe Objekt
+            // also with a filter like the click (only every second object allowed): same order, same object
             let odd = |o: kxmodel::ElementId| o.as_u32() % 2 == 1;
             assert_eq!(hit(&items, p, tol, |_| true), hit_near(&items, &grid, p, tol, |_| true), "Blatt {page}, Zeiger {p:?}, Toleranz {tol}");
             assert_eq!(hit(&items, p, tol, odd), hit_near(&items, &grid, p, tol, odd), "Blatt {page}, Zeiger {p:?}, nur ungerade");
-            // jedes Grundelement in Reichweite nennt das Raster
+            // the grid names every primitive in reach
             let within = items.iter().filter(|it| it.obj.is_some() && prim_dist(&it.prim, p) <= tol).count();
             assert_eq!(near(&items, &grid, p, tol).filter(|it| prim_dist(&it.prim, p) <= tol).count(), within, "Blatt {page}, Zeiger {p:?}");
             probes += 1;
@@ -62,7 +62,8 @@ fn hits_through_the_grid_are_the_hits_of_the_full_search() {
     let _ = std::fs::remove_dir_all(dir);
 }
 
-/// Hovering a stub that ends on a rail without a dot: only the stub, and its end on the rail counts as joined.
+/// Hovering a stub that ends on a rail without a dot: only the stub, and its end on the rail is open (a T without a
+/// dot is not connected), like in the nets.
 #[test]
 fn hover_t_without_dot() {
     let (mut w, _p) = open("p8");
@@ -70,6 +71,13 @@ fn hover_t_without_dot() {
     put_line(&mut w, [6100.0, 6004.0], [6100.0, 6104.0]);
     let out = w.input(ev("move", 6100.0, 6054.0));
     assert_eq!(out.hover.len(), 1, "{:?}", out.hover);
+    let marks: Vec<(P, String)> = out.hover_marks.iter().map(|m| (m.p, m.kind.to_string())).collect();
+    assert_eq!(marks, vec![([6100.0, 6004.0], "end_open".to_string()), ([6100.0, 6104.0], "end_open".to_string())]);
+    assert!(out.hover_text.as_deref().is_some_and(|t| t.ends_with("offenes Ende")), "{:?}", out.hover_text);
+    // with a dot the T is connected
+    w.session.as_mut().unwrap().add_point(PAGE, [6100.0, 6004.0]).expect("dot");
+    w.touch(PAGE);
+    let out = w.input(ev("move", 6100.0, 6055.0));
     let marks: Vec<(P, String)> = out.hover_marks.iter().map(|m| (m.p, m.kind.to_string())).collect();
     assert_eq!(marks, vec![([6100.0, 6004.0], "end_joined".to_string()), ([6100.0, 6104.0], "end_open".to_string())]);
 }

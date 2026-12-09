@@ -1,11 +1,10 @@
-//! Regeln an einer Stelle.
+//! Rules in one place.
 //!
-//! Nach jedem Schritt prüft [`check`] den neuen Stand gegen die Regeln, gleich ob er von der Maus, aus dem Menü oder von
-//! einem Werkzeug der KI kam. Verletzt der Schritt eine Regel, nimmt der Aufrufer ihn ganz zurück und zeigt die
-//! Fachmeldung ([`Refusal::text`]); Maus und KI bekommen dieselbe. Die Werkzeuge prüfen eine Regel nicht noch einmal
-//! selbst: Wer eine neue Regel braucht, ergänzt sie hier.
+//! After every step [`check`] tests the new state against the rules, whether the step came from the mouse, the menu or
+//! an AI tool. If the step breaks a rule, the caller rolls it back as a whole and shows the domain message
+//! ([`Refusal::text`]); mouse and AI get the same one. Tools do not check a rule again themselves: a new rule goes here.
 //!
-//! Die Regeln vergleichen den Stand davor ([`Before`]) mit dem jetzigen, über die festen Kennungen der Elemente
+//! The rules compare the state before ([`Before`]) with the current one, by the stable ids of the elements
 //! (`kxmodel::op::diff`).
 
 use crate::editing::locks::Locks;
@@ -14,57 +13,63 @@ use kxmodel::op::{self, Act, Elem};
 use kxmodel::{ElementId, Placement, Sheet};
 use std::collections::HashSet;
 
-/// Eine Regel des Schemas.
+/// A rule of the schematic.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Rule {
-    /// Vom Nutzer gesperrt (`mod.lock`): bleibt, wo und wie es ist. Texte eines Geräts, die das Programm führt
-    /// (Kennzeichen, Klemmennummern, Typ), dürfen sich ändern; die Lage, die Form und freie Texte nicht.
+    /// Locked by the user (`mod.lock`): stays where and as it is. Device texts the program keeps up (tag, terminal
+    /// numbers, type) may change; position, shape and free texts may not.
     Locked,
-    /// Ausserhalb der Seite: Das Blatt ist die Seite, daneben gibt es keinen Platz.
-    /// Was eine alte Datei schon neben dem Blatt hat, bleibt, solange es sich nicht bewegt.
+    /// Outside the page: the sheet is the page, there is no room beside it.
+    /// What an old file already has beside the sheet stays as long as it does not move.
     OffSheet,
+    /// A wire on top of a wire of another net along a stretch: one sees a single line, but whether they connect cannot
+    /// be seen; either they stay apart though they look joined, or the overlap joins two nets. A fold within one net
+    /// is allowed, and so are overlaps an old file already has.
+    Overlap,
 }
 
-/// Ein abgelehnter Schritt: welche Regel, wo, und die Fachmeldung für Nutzer und KI.
+/// A refused step: which rule, where, and the domain message for user and AI.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Refusal {
     pub rule: Rule,
     pub page: i64,
-    /// die betroffenen Elemente (für die KI: ihre Handles)
+    /// the elements concerned (for the AI: their handles)
     pub ids: Vec<ElementId>,
     pub text: String,
 }
 
-/// Prüft, was sich seit `before` geändert hat. `Err` nennt den ersten Verstoss.
+/// Checks what changed since `before`. `Err` names the first breach.
 pub fn check(s: &Session, before: &Before, locks: &Locks) -> Result<(), Refusal> {
     for page in before.changed_pages(s) {
-        if let Some(r) = s.model(page).and_then(|now| off_sheet(s, before, page, &now)) {
+        let Some(now) = s.model(page) else { continue };
+        if let Some(r) = off_sheet(s, before, page, &now) {
             return Err(r);
         }
-        if locks.is_empty(page) {
-            continue;
+        // the sheet as it was, read once and only when a rule needs it
+        let old = before.doc(s, page);
+        let cell = std::cell::OnceCell::new();
+        let was = || cell.get_or_init(|| old.as_ref().map(|d| kxewf::model::sheet(d))).as_ref();
+        if let Some(old) = old.as_ref().filter(|_| !locks.is_empty(page)) {
+            let locked = locks.locked_on(page, old);
+            if let Some(r) = was().filter(|_| !locked.is_empty()).and_then(|w| locked_change(page, w, &now, &locked)) {
+                return Err(r);
+            }
         }
-        let (Some(old), Some(now)) = (before.doc(s, page), s.model(page)) else { continue };
-        let locked = locks.locked_on(page, &old);
-        if locked.is_empty() {
-            continue;
-        }
-        let was = kxewf::model::sheet(&old);
-        if let Some(r) = locked_change(page, &was, &now, &locked) {
+        if let Some(r) = overlap(page, &was, &now) {
             return Err(r);
         }
     }
     Ok(())
 }
 
-/// Das erste Element, das der Schritt neben die Seite gelegt hat (neu, verschoben oder grösser geworden).
+/// The first element the step put beside the page (new, moved or grown).
 fn off_sheet(s: &Session, before: &Before, page: i64, now: &Sheet) -> Option<Refusal> {
     let p = now.header.paper;
     let out = now.outside(now.header.page_area()?);
     if out.is_empty() {
         return None;
     }
-    // nur wenn etwas daneben liegt, den Stand davor lesen: schon vorher genau so da heisst nicht von diesem Schritt
+    // read the state before only if something lies beside: there exactly like this before means not from this step
     let was = before.doc(s, page).map(|d| kxewf::model::sheet(&d));
     let id = out.into_iter().find(|id| !was.as_ref().is_some_and(|w| w.extent(*id).is_some() && w.extent(*id) == now.extent(*id)))?;
     let elem = op::elem_of(now, id);
@@ -77,28 +82,57 @@ fn off_sheet(s: &Session, before: &Before, page: i64, now: &Sheet) -> Option<Ref
     })
 }
 
-/// Der erste Eingriff in ein gesperrtes Element von `was` nach `now`.
+/// Two wires of different nets the step laid on top of each other: the first pair that overlaps now but did not before,
+/// and either is not connected now or belonged to two nets before (the step joined them along the overlap).
+fn overlap<'a>(page: i64, was: &dyn Fn() -> Option<&'a Sheet>, now: &Sheet) -> Option<Refusal> {
+    let pairs: Vec<(usize, usize)> = (0..now.wires.len()).flat_map(|i| (i + 1..now.wires.len()).map(move |j| (i, j))).filter(|&(i, j)| now.wires[i].overlap(&now.wires[j]) >= 0.01).collect();
+    if pairs.is_empty() {
+        return None;
+    }
+    // read the state before only if something overlaps
+    let was = was();
+    let old = |id: ElementId| was.and_then(|w| w.wires.iter().find(|x| x.id == id));
+    let net_was = |id: ElementId| was.and_then(|w| w.net_of(id));
+    let foreign = |x: ElementId, y: ElementId| now.net_of(x) != now.net_of(y) || matches!((old(x), old(y)), (Some(_), Some(_)) if net_was(x) != net_was(y));
+    // a fold within one net (a following wire doubling back on its own conductor) only looks untidy: no rule
+    let (i, j) = pairs.into_iter().find(|&(i, j)| {
+        let (x, y) = (now.wires[i].id, now.wires[j].id);
+        foreign(x, y) && !matches!((old(x), old(y)), (Some(a), Some(b)) if a.overlap(b) >= 0.01)
+    })?;
+    // name first the wire the step laid (new or moved), then the one it now lies on
+    let laid = |w: &kxmodel::Wire| old(w.id).is_none_or(|o| !(kxmodel::same(o.a, w.a) && kxmodel::same(o.b, w.b)));
+    let (a, b) = if laid(&now.wires[i]) { (&now.wires[i], &now.wires[j]) } else { (&now.wires[j], &now.wires[i]) };
+    let (ea, eb) = (op::elem_of(now, a.id), op::elem_of(now, b.id));
+    Some(Refusal {
+        rule: Rule::Overlap,
+        page,
+        ids: vec![a.id, b.id],
+        text: format!("{ea} läge auf {eb}, die zu einem anderen Netz gehört. Zwei Leitungen übereinander sieht man als eine, und ob sie verbunden sind, ist nicht zu erkennen."),
+    })
+}
+
+/// The first change to a locked element from `was` to `now`.
 fn locked_change(page: i64, was: &Sheet, now: &Sheet, locked: &HashSet<ElementId>) -> Option<Refusal> {
     for o in op::diff(was, now).into_iter().filter(|o| locked.contains(&o.id)) {
         let verb = match (&o.elem, &o.act) {
             (_, Act::Add | Act::Reorder) => continue,
             (_, Act::Remove) => "gelöscht",
             (_, Act::Move { .. }) => "verschoben",
-            // Kennzeichen und Nummern führt das Programm nach (Nummerieren, Umbenennen)
+            // the program keeps tags and numbers up (numbering, renaming)
             (Elem::Device { .. }, Act::SetText { .. }) => continue,
             (Elem::Device { .. }, Act::Change) if !device_reshaped(was, now, o.id) => continue,
             (Elem::Text { .. }, Act::SetText { .. }) => "umgeschrieben",
             (Elem::Form, _) => continue,
             (_, Act::SetText { .. } | Act::Change) => "verändert",
         };
-        // das Element, wie es dasteht (nicht, wohin es käme)
+        // the element as it stands (not where it would go)
         let elem = op::elem_of(was, o.id);
         return Some(Refusal { rule: Rule::Locked, page, ids: vec![o.id], text: format!("{elem} ist gesperrt und würde {verb}. Erst entsperren.") });
     }
     None
 }
 
-/// Hat sich die Lage oder Form des Geräts `id` geändert (Symbol, Einfügepunkt, Rahmen, Lage der Anschlüsse)?
+/// Did the position or shape of device `id` change (symbol, insertion point, frame, position of the connections)?
 fn device_reshaped(was: &Sheet, now: &Sheet, id: ElementId) -> bool {
     let shape = |d: &Placement| (d.symbol_name.clone(), d.at, d.frame, d.pins.iter().map(|p| (p.id, p.at)).collect::<Vec<_>>());
     match (was.devices.iter().find(|d| d.id == id), now.devices.iter().find(|d| d.id == id)) {
@@ -111,13 +145,13 @@ fn device_reshaped(was: &Sheet, now: &Sheet, id: ElementId) -> bool {
 mod tests {
     use super::*;
 
-    /// Beispielprojekt Mehrzweckhalle Nord (nur im Speicher geändert, nie gespeichert).
+    /// Sample project Mehrzweckhalle Nord (changed in memory only, never saved).
     fn demo() -> Session {
         let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../marketing/demo-aufnahmen/projekt/stand-3/Mehrzweckhalle_Nord.ewf");
         Session::open(&p).expect("Beispielprojekt Mehrzweckhalle Nord")
     }
 
-    /// Ein Gerät mit Kennzeichen und eine Leitung, die nicht daran hängt, auf Blatt `page`.
+    /// A device with a tag and a wire not attached to it, on sheet `page`.
     fn device_and_wire(s: &mut Session, page: i64) -> (Placement, ElementId) {
         s.ensure_loaded(page).unwrap();
         let m = s.model(page).unwrap();
@@ -134,13 +168,13 @@ mod tests {
         let mut locks = Locks::default();
         locks.set(page, &s.doc(page).unwrap().clone(), &[dev.id, wire], true);
 
-        // nichts geändert, oder nur anderes: in Ordnung
+        // nothing changed, or only other things: fine
         let before = s.before();
         assert_eq!(check(&s, &before, &locks), Ok(()));
         s.add_point(page, [33.0, 44.0]);
         assert_eq!(check(&s, &before, &locks), Ok(()), "Neues neben Gesperrtem");
 
-        // verschieben, löschen: abgelehnt, mit dem Element in der Meldung
+        // move, delete: refused, with the element in the message
         let before = s.before();
         s.move_objects(page, &dev.members, 20.0, 0.0);
         let r = check(&s, &before, &locks).unwrap_err();
@@ -153,13 +187,13 @@ mod tests {
         assert!(r.text.starts_with("Leitung") && r.text.ends_with("würde gelöscht. Erst entsperren."), "{}", r.text);
         before.restore_pages(&mut s);
 
-        // das Kennzeichen führt das Programm: erlaubt
+        // the program keeps the tag: allowed
         let tag = dev.text(&kxmodel::Field::Tag).expect("Kennzeichen").id;
         s.set_object_text(page, tag, "-Q99");
         assert_eq!(check(&s, &before, &locks), Ok(()));
     }
 
-    /// Das Blatt ist die Seite: Neues oder Verschobenes neben der Seite lehnt die Regel ab, Altes daneben bleibt.
+    /// The sheet is the page: the rule refuses new or moved things beside the page, old things there stay.
     #[test]
     fn nothing_goes_beside_the_sheet() {
         let mut s = demo();
@@ -169,19 +203,19 @@ mod tests {
         let p = s.model(page).unwrap().header.paper;
         let (right, top) = (p[0] + p[2], p[1] + p[3]);
 
-        // auf der Seite: in Ordnung, auch am Rand
+        // on the page: fine, also at the edge
         let before = s.before();
         s.add_point(page, [right - 1.0, top - 1.0]);
         assert_eq!(check(&s, &before, &locks), Ok(()));
 
-        // ein Punkt neben der Seite: abgelehnt, mit den Grenzen der Seite in der Meldung
+        // a point beside the page: refused, with the page's bounds in the message
         let before = s.before();
         let off = s.add_point(page, [right + 30.0, p[1] + 50.0]).expect("Punkt");
         let r = check(&s, &before, &locks).unwrap_err();
         assert_eq!((r.rule, r.page, r.ids.clone()), (Rule::OffSheet, page, vec![off]));
         assert!(r.text.contains("ausserhalb des Blatts") && r.text.contains(&format!("x {}..", p[0])), "{}", r.text);
 
-        // ein Gerät, das über den Rand geschoben wird: abgelehnt, das Gerät ist genannt
+        // a device pushed over the edge: refused, the device is named
         before.restore_pages(&mut s);
         let before = s.before();
         s.move_objects(page, &dev.members, right, 0.0);
@@ -190,7 +224,7 @@ mod tests {
         assert!(r.text.starts_with(&format!("Gerät {}", dev.tag())), "{}", r.text);
         before.restore_pages(&mut s);
 
-        // was eine alte Datei schon neben dem Blatt hat, hält andere Schritte nicht auf, bewegt sich aber nicht weiter weg
+        // what an old file already has beside the sheet does not stop other steps, but does not move further away
         let old = s.add_point(page, [right + 30.0, p[1] + 50.0]).expect("Punkt");
         let before = s.before();
         s.add_point(page, [p[0] + 40.0, p[1] + 40.0]);
@@ -198,5 +232,52 @@ mod tests {
         let before = s.before();
         s.move_objects(page, &[old], 10.0, 0.0);
         assert_eq!(check(&s, &before, &locks).map_err(|r| r.ids), Err(vec![old]));
+    }
+
+    /// Wires must not lie on top of each other: a new or moved piece along another one is refused; touching, a T and
+    /// a crossing are fine, and overlaps an old file already has stay.
+    #[test]
+    fn no_wire_on_top_of_another() {
+        let mut s = demo();
+        let page = 102;
+        s.ensure_loaded(page).unwrap();
+        let locks = Locks::default();
+        let st = kxewf::session::default_line_style();
+        // a strip near the top of the page, off the grid, so no wire of the sample lies there
+        let p = s.model(page).unwrap().header.paper;
+        let (x, y) = (p[0] + 100.0, p[1] + p[3] - 7.3);
+        let rail = s.add_line(page, [x, y], [x + 200.0, y], &st).expect("rail");
+
+        // end to end, a T, a crossing: fine; so is a fold within the rail's own net (starts at its end)
+        let before = s.before();
+        s.add_line(page, [x + 200.0, y], [x + 250.0, y], &st);
+        s.add_line(page, [x + 100.0, y], [x + 100.0, y - 3.0], &st);
+        s.add_line(page, [x + 50.0, y + 2.0], [x + 50.0, y - 2.0], &st);
+        assert_eq!(check(&s, &before, &locks), Ok(()));
+        s.add_line(page, [x, y], [x + 30.0, y], &st);
+        assert_eq!(check(&s, &before, &locks), Ok(()), "fold within one net");
+        before.restore_pages(&mut s);
+
+        // a new piece along the rail: refused, naming the new piece first, then the rail
+        let before = s.before();
+        let new = s.add_line(page, [x + 120.0, y], [x + 170.0, y], &st).expect("piece");
+        let r = check(&s, &before, &locks).unwrap_err();
+        assert_eq!((r.rule, r.page, r.ids.clone()), (Rule::Overlap, page, vec![new, rail]));
+        assert!(r.text.starts_with("Leitung ") && r.text.contains(" läge auf Leitung "), "{}", r.text);
+        before.restore_pages(&mut s);
+
+        // a wire moved onto the rail: refused, naming the moved one first
+        let stub = s.add_line(page, [x + 120.0, y - 5.0], [x + 170.0, y - 5.0], &st).expect("stub");
+        let before = s.before();
+        s.move_objects(page, &[stub], 0.0, 5.0);
+        assert_eq!(check(&s, &before, &locks).map_err(|r| (r.rule, r.ids)), Err((Rule::Overlap, vec![stub, rail])));
+
+        // an old overlap stays: other steps go on, and so does moving the pair together
+        let before = s.before();
+        s.add_point(page, [x + 300.0, y - 20.0]);
+        assert_eq!(check(&s, &before, &locks), Ok(()));
+        let before = s.before();
+        s.move_objects(page, &[stub, rail], 0.0, -2.0);
+        assert_eq!(check(&s, &before, &locks), Ok(()));
     }
 }
