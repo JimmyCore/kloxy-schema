@@ -1,9 +1,9 @@
-//! Griffe an Leitungen im Auswahl-Werkzeug (Logik aus `msedit::sheet::wireui`):
-//! - Klick auf eine Leitung wählt den ganzen Leitungszug (bis zur nächsten Abzweigung, zum Punkt oder Anschluss).
-//! - Ein Ende oder einen Knick ziehen: der Zug wird von dort neu gelegt, in seinem Stil (eckig bleibt eckig).
-//! - Ein Stück ziehen: es verschiebt sich seitlich, die anliegenden Stücke strecken sich, feste Anschlüsse bekommen einen Versatz.
-//! - Doppelklick auf einen Knick legt ihn um, Doppelklick auf ein Stück fügt einen Knick ein.
-//!   Enden an Geräteanschlüssen werden nie abgerissen.
+//! Grips on wires in the select tool:
+//! - A click on a wire selects the whole run (up to the next branch, the dot or a connection).
+//! - Dragging an end or a bend: the run is laid anew from there, in its style (angular stays angular).
+//! - Dragging a piece: it shifts sideways, the adjoining pieces stretch, fixed connections get an offset.
+//! - A double click on a bend flips it, a double click on a piece inserts a bend.
+//!   Ends at device connections are never torn off.
 
 use crate::base::geometry::hit_near;
 use crate::draw::tools::{DragOut, InputEv, InputOut};
@@ -19,7 +19,7 @@ pub enum Grab {
     Mid,
 }
 
-/// Laufendes Ziehen an einer Leitung.
+/// Drag in progress on a wire.
 pub struct WireDrag {
     pub page: i64,
     pub idx: ElementId,
@@ -49,12 +49,7 @@ fn mid_translation(l: [f64; 4], start: P, to: P) -> P {
 }
 
 impl Workspace {
-    pub(crate) fn line_geom(&self, page: i64, i: ElementId) -> Option<[f64; 4]> {
-        let (a, b) = self.doc.session.as_ref()?.model(page)?.line_ends(i)?;
-        Some([a[0], a[1], b[0], b[1]])
-    }
-
-    /// Gewählte Leitungsstücke, wenn die Auswahl nur aus Leitungen (und Punkten) besteht.
+    /// Selected wire pieces, if the selection consists only of wires (and dots).
     pub(crate) fn selected_lines(&self) -> Vec<(ElementId, [f64; 4])> {
         if self.view.selection().is_empty() {
             return vec![];
@@ -75,7 +70,7 @@ impl Workspace {
         out
     }
 
-    /// Griffe der gewählten Leitungen: (Punkt, 0 = Ende oder Knick, 1 = Mitte eines Stücks).
+    /// Grips of the selected wires: (point, 0 = end or bend, 1 = middle of a piece).
     pub(crate) fn wire_handles(&self, tol: f64) -> Vec<(P, u8)> {
         let page = self.view.sel_page();
         let lines = self.selected_lines();
@@ -98,7 +93,7 @@ impl Workspace {
         out
     }
 
-    /// Griff einer gewählten Leitung bei `p`: Knicke und freie Enden zuerst, dann die Mitten.
+    /// Grip of a selected wire at `p`: bends and free ends first, then the middles.
     pub(crate) fn wire_handle_at(&self, p: P, tol: f64) -> Option<(ElementId, Grab)> {
         let r = tol * 2.2;
         let near = |q: P| (p[0] - q[0]).abs() <= r && (p[1] - q[1]).abs() <= r;
@@ -121,32 +116,7 @@ impl Workspace {
         None
     }
 
-    pub(crate) fn grab_on_line(&self, page: i64, idx: ElementId, p: P, tol: f64) -> Grab {
-        if let Some(l) = self.line_geom(page, idx) {
-            let r = tol * 2.0;
-            for end in 0..2 {
-                let q = if end == 0 { [l[0], l[1]] } else { [l[2], l[3]] };
-                if (p[0] - q[0]).abs() <= r && (p[1] - q[1]).abs() <= r && self.doc.wire_end_ok(page, idx, end) {
-                    return Grab::End(end);
-                }
-            }
-        }
-        Grab::Mid
-    }
-
-    fn chain_style(&self, page: i64, idx: ElementId) -> LineMode {
-        let chain = self.doc.session.as_ref().map(|s| s.wire_chain(page, idx)).unwrap_or_default();
-        let ls: Vec<[f64; 4]> = chain.iter().filter_map(|i| self.line_geom(page, *i)).collect();
-        if ls.iter().all(is_axis) {
-            LineMode::Ortho
-        } else if ls.iter().all(is_45) {
-            LineMode::Deg45
-        } else {
-            LineMode::Free
-        }
-    }
-
-    /// Beginnt ein Ziehen, wenn bei `down` ein Griff oder eine Leitung getroffen ist. `true` = übernommen.
+    /// Starts a drag if a grip or a wire is hit at `down`. `true` = taken over.
     pub(crate) fn wire_grab(&mut self, ev: &InputEv) -> bool {
         let start = [ev.x, ev.y];
         let page = ev.page;
@@ -156,14 +126,14 @@ impl Workspace {
                 return true;
             }
         }
-        // ein Gerät unter dem Zeiger geht vor, wenn es mindestens so nah ist wie die Leitung: an einem Gerät, das in einer Leitung
-        // sitzt, endet die Leitung an seinem Rand, und ein Klick auf das Gerät griffe sonst die Leitung (siehe `pick`)
+        // a device under the pointer goes first if it is at least as near as the wire: at a device that sits in a wire
+        // the wire ends at its edge, and a click on the device would otherwise grab the wire (see `pick`)
         let Some((o, true)) = self.doc.pick(page, start, ev.tol) else { return false };
-        // eine Auswahl aus Geräten und Leitungen wird als Ganzes verschoben, nicht bearbeitet
+        // a selection of devices and wires is moved as a whole, not edited
         if self.view.selection().contains(&o) && self.view.sel_page() == page && self.selected_lines().is_empty() {
             return false;
         }
-        let grab = self.grab_on_line(page, o, start, ev.tol);
+        let grab = self.doc.grab_on_line(page, o, start, ev.tol);
         if !(self.view.selection().contains(&o) && self.view.sel_page() == page) {
             self.select_ids(page, self.doc.session.as_ref().map(|s| s.wire_chain(page, o)).unwrap_or_else(|| vec![o]));
         }
@@ -171,30 +141,16 @@ impl Workspace {
         true
     }
 
-    fn wire_plan(&self, d: &WireDrag, shift: bool) -> Option<WireEdit> {
-        let l = self.line_geom(d.page, d.idx)?;
-        let s = self.doc.session.as_ref()?;
-        match d.grab {
-            Grab::End(end) => {
-                let mode = if shift { LineMode::Free } else { self.chain_style(d.page, d.idx) };
-                let (grid, _) = self.grid_of(d.page);
-                let route = move |a: P, c: P| linemode::route(mode, false, a, c, &[], grid);
-                s.plan_wire_end(d.page, d.idx, end, d.to, &route)
-            }
-            Grab::Mid => s.plan_wire_mid(d.page, d.idx, mid_translation(l, d.start, d.to)),
-        }
-    }
-
-    /// Zeigerbewegung beim Ziehen: planen und die Vorschau liefern.
+    /// Pointer move while dragging: plan and deliver the preview.
     pub(crate) fn wire_drag_move(&mut self, ev: &InputEv, out: &mut InputOut) {
         let Some(mut d) = self.tool.wdrag.take() else { return };
         let raw = [ev.x, ev.y];
-        // ein Ende fängt wie das Leitungswerkzeug (Anschluss, Leitungsende, Schnittpunkt, auf Leitung, Raster des Blatts), nur die
-        // gezogene Leitung selbst ist kein Ziel: sonst klebte das Ende an ihr, und eine vorbeilaufende Leitung schlüge einen Anschluss
+        // an end snaps like the wire tool (connection, wire end, intersection, on wire, grid of the page), only the
+        // dragged wire itself is no target: otherwise the end would stick to it, and a passing wire would beat a connection
         let (to, snapped) = match d.grab {
             Grab::End(end) => {
-                // am gezogenen Ende oder Knick: alle Leitungen, die dort enden, und ein Punkt dort sind kein Ziel
-                let skip: Vec<ElementId> = match self.line_geom(d.page, d.idx) {
+                // at the dragged end or bend: all wires that end there and a dot there are no target
+                let skip: Vec<ElementId> = match self.doc.line_geom(d.page, d.idx) {
                     Some(l) => {
                         let p = if end == 0 { [l[0], l[1]] } else { [l[2], l[3]] };
                         let at = |q: P| (q[0] - p[0]).abs() < 1e-6 && (q[1] - p[1]).abs() < 1e-6;
@@ -222,7 +178,7 @@ impl Workspace {
         if snapped || matches!(d.grab, Grab::End(_)) {
             out.snap = Some(to);
         }
-        d.plan = self.wire_plan(&d, ev.shift);
+        d.plan = self.doc.wire_plan(&d, ev.shift);
         out.page = d.page;
         if let Some(plan) = &d.plan {
             out.drag = Some(DragOut::of_plan([0.0, 0.0], &[], plan, true));
@@ -230,12 +186,12 @@ impl Workspace {
         self.tool.wdrag = Some(d);
     }
 
-    /// Loslassen: Änderung als ein Rückgängig-Schritt anwenden.
+    /// Release: apply the change as one undo step.
     pub(crate) fn wire_drag_end(&mut self, out: &mut InputOut) {
         let Some(d) = self.tool.wdrag.take() else { return };
         out.page = d.page;
         let Some(plan) = d.plan.clone() else { return };
-        let pick = match (d.grab, self.line_geom(d.page, d.idx)) {
+        let pick = match (d.grab, self.doc.line_geom(d.page, d.idx)) {
             (Grab::Mid, Some(l)) => {
                 let t = mid_translation(l, d.start, d.to);
                 [(l[0] + l[2]) / 2.0 + t[0], (l[1] + l[3]) / 2.0 + t[1]]
@@ -249,14 +205,14 @@ impl Workspace {
         out.committed = Some(self.doc.gen);
     }
 
-    /// Der bearbeitete Leitungszug bleibt gewählt.
+    /// The edited run stays selected.
     fn reselect_run(&mut self, page: i64, pick: P) {
         let s = self.doc.session.as_ref().expect("Schema offen: input() prüft die Sitzung vor jedem Werkzeug");
         let first = s.lines_through(page, pick).into_iter().next();
         self.select_ids(page, first.map(|i| s.wire_chain(page, i)).unwrap_or_default());
     }
 
-    /// Doppelklick: Knick umlegen oder Knick einfügen.
+    /// Double click: flip the bend or insert a bend.
     pub(crate) fn wire_double(&mut self, ev: &InputEv, out: &mut InputOut) {
         let p = [ev.x, ev.y];
         let page = ev.page;
@@ -272,13 +228,13 @@ impl Workspace {
     }
 
     fn insert_bend(&mut self, page: i64, idx: ElementId, p: P, tol: f64, out: &mut InputOut) {
-        let Some(l) = self.line_geom(page, idx) else { return };
+        let Some(l) = self.doc.line_geom(page, idx) else { return };
         let (a, b) = ([l[0], l[1]], [l[2], l[3]]);
         let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
         let l2 = (dx * dx + dy * dy).max(1e-9);
         let t = (((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l2).clamp(0.0, 1.0);
         let q = [a[0] + t * dx, a[1] + t * dy];
-        let (grid, zero) = self.grid_of(page);
+        let (grid, zero) = self.doc.grid_of(page);
         let gs = |v: f64, axis: usize| if self.tool.grid_snap { zero[axis] + ((v - zero[axis]) / grid).round() * grid } else { v };
         let q = if (a[1] - b[1]).abs() < 0.01 {
             [gs(q[0], 0), a[1]]
@@ -301,13 +257,13 @@ impl Workspace {
         }
     }
 
-    /// Legt einen rechtwinkligen Knick auf die gegenüberliegende Ecke seines Rechtecks.
+    /// Moves a right-angle bend to the opposite corner of its rectangle.
     fn flip_corner(&mut self, page: i64, idx: ElementId, end: usize, out: &mut InputOut) {
         let Some(partner) = self.doc.session.as_ref().and_then(|s| s.wire_corner_partner(page, idx, end)) else {
             self.set_message("Nur ein Knick zwischen zwei Leitungen lässt sich umlegen.");
             return;
         };
-        let (Some(la), Some(lb)) = (self.line_geom(page, idx), self.line_geom(page, partner)) else { return };
+        let (Some(la), Some(lb)) = (self.doc.line_geom(page, idx), self.doc.line_geom(page, partner)) else { return };
         let p = if end == 0 { [la[0], la[1]] } else { [la[2], la[3]] };
         let a = if end == 0 { [la[2], la[3]] } else { [la[0], la[1]] };
         let b = if (lb[0] - p[0]).abs() < 0.01 && (lb[1] - p[1]).abs() < 0.01 { [lb[2], lb[3]] } else { [lb[0], lb[1]] };
@@ -329,10 +285,10 @@ impl Workspace {
 }
 
 impl Document {
-    /// Liegt ein wählbares Objekt, das keine Leitung ist, in `tol` um `p` und mindestens so nah wie die Leitung `line`?
-    /// Was ein Klick bei `p` packt, und dasselbe zeigt der Hover: eine Leitung (zweiter Wert `true`: Leitungsgriff, der ganze Zug)
-    /// in 1,5-facher Toleranz, ausser ein anderes Objekt (Gerät, Text, Kennzeichen) liegt mindestens so nah; sonst das nächste
-    /// wählbare Objekt in der Toleranz.
+    /// Is there a selectable object that is no wire within `tol` of `p` and at least as near as the wire `line`?
+    /// What a click at `p` grabs, and the hover shows the same: a wire (second value `true`: wire grip, the whole run)
+    /// within 1.5 times the tolerance, unless another object (device, text, tag) is at least as near; otherwise the nearest
+    /// selectable object within the tolerance.
     pub(crate) fn pick(&mut self, page: i64, p: P, tol: f64) -> Option<(ElementId, bool)> {
         if let Some(line) = self.line_at(page, p, tol) {
             let (items, grid) = self.page_hits(page);
@@ -347,13 +303,57 @@ impl Document {
         hit_near(&items, &grid, p, tol, &ok).map(|o| (o, false))
     }
 
-    /// Leitungsstück unter dem Zeiger (weiterer Fang als bei anderen Objekten).
+    /// Wire piece under the pointer (wider snap than for other objects).
     fn line_at(&mut self, page: i64, p: P, tol: f64) -> Option<ElementId> {
         let (items, grid) = self.page_hits(page);
         let m = self.session.as_ref()?.model(page)?;
         let locked = self.locked_set(page);
         let ok = |o: ElementId| m.is_line(o) && !locked.contains(&o);
         hit_near(&items, &grid, p, tol * 1.5, ok)
+    }
+
+    pub(crate) fn line_geom(&self, page: i64, i: ElementId) -> Option<[f64; 4]> {
+        let (a, b) = self.session.as_ref()?.model(page)?.line_ends(i)?;
+        Some([a[0], a[1], b[0], b[1]])
+    }
+
+    pub(crate) fn grab_on_line(&self, page: i64, idx: ElementId, p: P, tol: f64) -> Grab {
+        if let Some(l) = self.line_geom(page, idx) {
+            let r = tol * 2.0;
+            for end in 0..2 {
+                let q = if end == 0 { [l[0], l[1]] } else { [l[2], l[3]] };
+                if (p[0] - q[0]).abs() <= r && (p[1] - q[1]).abs() <= r && self.wire_end_ok(page, idx, end) {
+                    return Grab::End(end);
+                }
+            }
+        }
+        Grab::Mid
+    }
+
+    fn chain_style(&self, page: i64, idx: ElementId) -> LineMode {
+        let chain = self.session.as_ref().map(|s| s.wire_chain(page, idx)).unwrap_or_default();
+        let ls: Vec<[f64; 4]> = chain.iter().filter_map(|i| self.line_geom(page, *i)).collect();
+        if ls.iter().all(is_axis) {
+            LineMode::Ortho
+        } else if ls.iter().all(is_45) {
+            LineMode::Deg45
+        } else {
+            LineMode::Free
+        }
+    }
+
+    fn wire_plan(&self, d: &WireDrag, shift: bool) -> Option<WireEdit> {
+        let l = self.line_geom(d.page, d.idx)?;
+        let s = self.session.as_ref()?;
+        match d.grab {
+            Grab::End(end) => {
+                let mode = if shift { LineMode::Free } else { self.chain_style(d.page, d.idx) };
+                let (grid, _) = self.grid_of(d.page);
+                let route = move |a: P, c: P| linemode::route(mode, false, a, c, &[], grid);
+                s.plan_wire_end(d.page, d.idx, end, d.to, &route)
+            }
+            Grab::Mid => s.plan_wire_mid(d.page, d.idx, mid_translation(l, d.start, d.to)),
+        }
     }
 
     fn wire_end_ok(&self, page: i64, idx: ElementId, end: usize) -> bool {

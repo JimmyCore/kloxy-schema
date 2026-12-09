@@ -114,20 +114,19 @@ fn replaced(text: &str, q: &SearchQuery, repl: &str) -> Option<String> {
 /// Hit on a page before evaluation: object, kind, text, start and length of the hit, middle of the object.
 type FoundText = (kxmodel::ElementId, String, String, usize, usize, Option<[f64; 2]>);
 
-impl Workspace {
+impl Document {
     /// Hit list over all pages (order: page, object).
     pub fn search(&mut self, q: &SearchQuery) -> SearchResult {
         let mut res = SearchResult::default();
-        if q.text.is_empty() || self.doc.session.is_none() {
+        if q.text.is_empty() || self.session.is_none() {
             return res;
         }
-        let nums: Vec<i64> = self.doc.session.as_ref().expect("Schema offen: weiter oben in dieser Funktion geprüft").page_list().iter().map(|p| p.0).collect();
+        let nums: Vec<i64> = self.session.as_ref().expect("Schema offen: weiter oben in dieser Funktion geprüft").page_list().iter().map(|p| p.0).collect();
         'pages: for n in nums {
-            if self.doc.session.as_mut().expect("Schema offen: weiter oben in dieser Funktion geprüft").ensure_loaded(n).is_err() {
+            if self.session.as_mut().expect("Schema offen: weiter oben in dieser Funktion geprüft").ensure_loaded(n).is_err() {
                 continue;
             }
             let found: Vec<FoundText> = self
-                .doc
                 .session
                 .as_ref()
                 .and_then(|s| Some((s.doc(n)?, s.model(n)?)))
@@ -149,13 +148,15 @@ impl Workspace {
                     res.truncated = true;
                     break 'pages;
                 }
-                let replaceable = self.doc.text_replaceable(n, obj, &kind);
+                let replaceable = self.text_replaceable(n, obj, &kind);
                 res.hits.push(SearchHit { page: n, obj, kind, text, start, len, at, replaceable });
             }
         }
         res
     }
+}
 
+impl Workspace {
     /// Selects object `obj` of `page` and asks the view to go there.
     fn show_hit(&mut self, page: i64, obj: kxmodel::ElementId, message: String) {
         let b = self.doc.session.as_ref().and_then(|s| s.doc(page)).and_then(|d| d.obj(obj)).and_then(|o| o.bbox());
@@ -251,7 +252,7 @@ pub fn find(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     if a.query.text.is_empty() {
         return out(w, false, "Kein Suchtext angegeben.", vec![]);
     }
-    let r = w.search(&a.query);
+    let r = w.doc.search(&a.query);
     if r.hits.is_empty() {
         return out(w, false, "Keine Treffer.", vec![]);
     }
@@ -277,7 +278,7 @@ pub fn replace(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     // candidates: one object or all hits
     let targets: Vec<(i64, kxmodel::ElementId)> = match (a.page, a.obj) {
         (Some(p), Some(o)) => vec![(p, o)],
-        _ => w.search(&a.query).hits.into_iter().filter(|h| h.replaceable).map(|h| (h.page, h.obj)).collect(),
+        _ => w.doc.search(&a.query).hits.into_iter().filter(|h| h.replaceable).map(|h| (h.page, h.obj)).collect(),
     };
     if targets.is_empty() {
         return out(w, false, "Keine Treffer zum Ersetzen.", vec![]);

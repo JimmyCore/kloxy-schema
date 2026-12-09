@@ -392,7 +392,7 @@ pub fn kit_index(arg: &str) -> Option<usize> {
 
 /// x value of the first wire of the kit, rounded to the grid.
 pub fn snap_kit_x(w: &Workspace, page: i64, x: f64) -> f64 {
-    let (g, _) = w.grid_of(page);
+    let (g, _) = w.doc.grid_of(page);
     let g = g.max(1.0);
     (x / g).round() * g
 }
@@ -571,7 +571,7 @@ pub fn apply_macro_at(w: &mut Workspace, page: i64, path: &Path, at: Option<P>) 
     };
     let (dx, dy) = match at {
         Some(p) => {
-            let (g, _) = w.grid_of(page);
+            let (g, _) = w.doc.grid_of(page);
             let g = g.max(1.0);
             let snap = |v: f64| (v / g).round() * g;
             (snap(p[0]) - clip.bbox[0], snap(p[1]) - clip.bbox[1])
@@ -625,7 +625,7 @@ pub fn insert_date(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     let Some((x, y)) = a.split_once(',').and_then(|(x, y)| Some((crate::base::num::parse_f64(x)?, crate::base::num::parse_f64(y)?))) else {
         return no(w, "Stelle für das Datum erwartet als „x,y“.");
     };
-    let (g, _) = w.grid_of(page);
+    let (g, _) = w.doc.grid_of(page);
     let g = g.max(1.0);
     let at = [(x / g).round() * g, (y / g).round() * g];
     w.doc.checkpoint();

@@ -671,7 +671,7 @@ pub fn obj_pos(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     }
     let moved = w.sel_ids();
     w.doc.checkpoint();
-    w.move_following(page, &moved, d);
+    w.doc.move_following(page, &moved, d);
     w.select_ids(page, moved);
     w.doc.touch(page);
     out(w, true, format!("Verschoben um {} / {} pt.", (d[0] * 100.0).round() / 100.0, (d[1] * 100.0).round() / 100.0), vec![page])

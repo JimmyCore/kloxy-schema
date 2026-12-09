@@ -239,7 +239,7 @@ impl Workspace {
     /// Wire tool: the connections of the device near the pointer (open or used), even before the snap grabs one of them.
     /// So approaching shows where the terminals of a motor are. Wires do not count (they are often closer).
     pub(crate) fn device_pins_near(&mut self, page: i64, raw: P, tol: f64) -> Vec<LineMark> {
-        let reach = self.snap_reach(tol) * 1.5;
+        let reach = self.doc.snap_reach(tol) * 1.5;
         let Some((o, _)) = self.doc.device_near(page, raw, reach, false) else { return vec![] };
         let ids = self.doc.session.as_ref().map(|s| s.expand_groups(page, &[o])).unwrap_or_default();
         let (marks, _) = self.hover_info(page, &ids);
@@ -316,7 +316,7 @@ fn on_inside(a: P, b: P, p: P) -> bool {
 impl Workspace {
     /// Route from `a` to `c` in the chosen mode as pieces.
     pub(super) fn wire_route(&mut self, page: i64, a: P, c: P) -> Vec<P> {
-        let (grid, _) = self.grid_of(page);
+        let (grid, _) = self.doc.grid_of(page);
         let mode = self.tool.line_mode;
         let obstacles = if mode == LineMode::Auto {
             let items = self.doc.page_items(page);

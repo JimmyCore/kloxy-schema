@@ -114,7 +114,7 @@ pub fn pipe_plan(w: &mut Workspace, page: i64, from: P, to: P, medium: Option<&s
         return Err("Anfang und Ende des Rohrs liegen übereinander.".into());
     }
     let mode = w.line_mode();
-    let (grid, _) = w.grid_of(page);
+    let (grid, _) = w.doc.grid_of(page);
     let s = w.doc.session.as_ref().expect("Schema offen: weiter oben in dieser Funktion geprüft");
     let facing = |p: P, sym: Option<kxmodel::PlacementId>| sym.and_then(|sy| sym_frame(s, page, sy)).and_then(|b| kxsdk::principle::arrows::facing_of(b, p, 3.0));
     let path = match (facing(a, sa), facing(c, sc)) {
