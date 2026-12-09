@@ -235,12 +235,6 @@ impl Workspace {
         }
     }
 
-    /// An AI proposal is open. It lies next to the user's work: drawing and undo go on,
-    /// saving and project-wide commands wait until it is accepted or discarded (`commands::exec_core`).
-    pub fn proposal_open(&self) -> bool {
-        self.ai.proposal.is_some()
-    }
-
     /// Folds the last step into the one before: a command that calls another command with a step of its own stays
     /// one undo step (the older snapshot applies).
     pub(crate) fn fold_last_step(&mut self) {

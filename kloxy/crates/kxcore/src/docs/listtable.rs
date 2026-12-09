@@ -19,8 +19,8 @@ impl Workspace {
         if s.project().is_none() {
             return Err(li::NOT_A_PROJECT.into());
         }
-        // the AI changes lists inside its proposal (`ai_command`), the user only after accepting it
-        if self.proposal_open() && !self.ai_command {
+        // the AI changes lists inside its proposal, the user only after accepting it
+        if self.project_work_waits() {
             return Err("Erst den Vorschlag der KI übernehmen oder verwerfen.".into());
         }
         let plan = li::plan_set(s, field, syms, value)?;

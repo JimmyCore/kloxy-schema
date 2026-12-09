@@ -1,53 +1,53 @@
 //! The AI state of a document and the files it is kept in (agents, providers, voice, tasks).
 
-use crate::agents::{ChatSession, Store};
+use crate::agents::{ChatSession, Status, Store};
 use crate::{access, day, tasks, voice};
 use kxsdk::tools::Proposal;
 use serde::Deserialize;
 use std::collections::{BTreeSet, HashMap};
 use std::path::PathBuf;
 
-/// Zustand der KI eines Dokuments.
+/// AI state of a document.
 pub struct AiRuntime {
     pub agents: Store,
     pub config: kxai::AiConfig,
-    /// Schlüssel aus alten Einstellungen, falls der Schlüsselbund keinen hat
+    /// key from old settings, in case the keychain has none
     pub legacy_key: String,
     pub sessions: Vec<ChatSession>,
     pub next_session_id: u64,
-    /// offener Vorschlag eines Agenten (höchstens einer)
+    /// open proposal of an agent (at most one)
     pub proposal: Option<Proposal>,
-    /// zählt jede sichtbare Änderung; die Oberfläche holt bei neuem Stand das Zustandsbild
+    /// counts every visible change; on a new count the UI fetches the state
     pub rev: u64,
-    /// Blätter, die ein Werkzeug des Agenten geändert hat, seit die Oberfläche zuletzt fragte
+    /// pages a tool of the agent changed since the UI last asked
     pub changed_pages: BTreeSet<i64>,
-    /// Datei, in der die Agenten gespeichert werden (APPDATA, Ordner kloxy.ai, agenten.json); `None` = nicht speichern
+    /// file the agents are saved in (APPDATA, folder kloxy.ai, agenten.json); `None` = do not save
     pub store_path: Option<PathBuf>,
-    /// Datei der Spracheinstellung (APPDATA, Ordner kloxy.ai, sprache.json); `None` = nicht speichern
+    /// file of the voice settings (APPDATA, folder kloxy.ai, sprache.json); `None` = do not save
     pub voice_path: Option<PathBuf>,
-    /// Datei der KI-Anbieter (APPDATA, Ordner kloxy.ai, anbieter.json); `None` = nicht speichern
+    /// file of the AI providers (APPDATA, folder kloxy.ai, anbieter.json); `None` = do not save
     pub providers_path: Option<PathBuf>,
-    /// Ablage der Aufträge (APPDATA, kloxy.aiuftraege); `None` = nicht speichern
+    /// folder of the tasks (APPDATA, kloxy.ai/auftraege); `None` = do not save
     pub tasks_dir: Option<PathBuf>,
-    /// gelesene Listen je Projektordner (`tasks::project_folder`)
+    /// lists read per project folder (`tasks::project_folder`)
     pub task_index: HashMap<String, Vec<tasks::TaskSummary>>,
-    /// Fingerabdruck je Auftrag beim letzten Speichern
+    /// fingerprint per task at the last save
     pub saved_fp: HashMap<u64, u64>,
-    /// Projektordner, deren Liste neu geschrieben werden muss
+    /// project folders whose list must be written again
     pub index_dirty: BTreeSet<String>,
-    /// Tagessumme der Kosten
+    /// the day's total cost
     pub day: day::Ledger,
-    /// das Echtzeit-Gespräch läuft: Meldungen der Zentrale gehen an die Oberfläche (`dispatch.rs`)
+    /// the realtime conversation runs: the dispatcher's reports go to the UI (`dispatch.rs`)
     pub voice_live: bool,
-    /// Meldungen für das Echtzeit-Gespräch, bis die Oberfläche sie abholt
+    /// reports for the realtime conversation until the UI fetches them
     pub voice_notes: Vec<String>,
-    /// die Zentrale will dem Nutzer ein Blatt zeigen (einmal abgeholt)
+    /// the dispatcher wants to show the user a page (fetched once)
     pub goto: Option<i64>,
-    /// Blätter angelegt, kopiert oder gelöscht: die Oberfläche lädt die Blattliste neu (einmal)
+    /// pages created, copied or deleted: the UI reloads the page list (once)
     pub pages_dirty: bool,
-    /// Löschen, das kloxy angekündigt hat: Blätter und wann (erst nach einer Antwort des Nutzers ausgeführt)
+    /// a deletion kloxy announced: pages and when (carried out only after an answer of the user)
     pub pending_delete: Option<(Vec<i64>, std::time::Instant)>,
-    /// Blattaufbau des Projekts (Schlüssel = Projektpfad), einmal abgelesen (`brief.rs`)
+    /// page layout of the project (key = project path), read once (`brief.rs`)
     pub layout: Option<(Option<String>, kxsdk::standard::sheet_layout::Aufbau)>,
 }
 
@@ -90,7 +90,7 @@ struct AgentsFile {
     store: Store,
 }
 
-/// Gespeicherte Agenten lesen (und auf den neuesten Stand bringen); `None`, wenn es die Datei nicht gibt oder sie defekt ist.
+/// Reads the saved agents (and brings them up to date); `None` if the file does not exist or is broken.
 pub fn load_agents_file(path: &std::path::Path) -> Option<Store> {
     let text = std::fs::read_to_string(path).ok()?;
     let mut f: AgentsFile = serde_json::from_str(&text).ok()?;
@@ -98,7 +98,7 @@ pub fn load_agents_file(path: &std::path::Path) -> Option<Store> {
     Some(f.store)
 }
 
-/// Agenten speichern. Nie ein Schlüssel: `Agent` kennt nur Anbieter-ids und Modellnamen, die Schlüssel liegen im Schlüsselbund.
+/// Saves the agents. Never a key: `Agent` knows only provider ids and model names, the keys are in the keychain.
 pub fn save_agents_file(path: &std::path::Path, store: &Store) -> Result<(), String> {
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir).map_err(|e| format!("Ordner {} nicht anlegbar: {e}", dir.display()))?;
@@ -153,5 +153,28 @@ impl Default for AiRuntime {
 impl AiRuntime {
     pub fn bump(&mut self) {
         self.rev += 1;
+    }
+
+    /// A task runs or waits for the user.
+    pub fn task_active(&self) -> bool {
+        self.sessions.iter().any(|s| matches!(s.status, Status::Running | Status::Waiting))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::agents::{Agent, TaskDefaults};
+
+    #[test]
+    fn a_running_or_waiting_task_is_active() {
+        let mut rt = AiRuntime::default();
+        assert!(!rt.task_active());
+        rt.sessions.push(ChatSession::new(1, &Agent::default(), None, String::new(), TaskDefaults::default()));
+        assert!(!rt.task_active(), "a new task is ready, not active");
+        rt.sessions[0].status = Status::Waiting;
+        assert!(rt.task_active());
+        rt.sessions[0].status = Status::Done;
+        assert!(!rt.task_active());
     }
 }

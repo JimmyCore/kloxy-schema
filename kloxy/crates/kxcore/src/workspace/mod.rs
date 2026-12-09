@@ -201,7 +201,7 @@ impl Workspace {
     pub fn switch_blocker(&self) -> Option<String> {
         if self.proposal_open() {
             Some("Ein Vorschlag der KI ist noch offen: erst übernehmen oder verwerfen, dann das andere Schema öffnen.".into())
-        } else if self.ai_busy() || self.ai.sessions.iter().any(|s| matches!(s.status, kxagents::agents::Status::Running | kxagents::agents::Status::Waiting)) {
+        } else if self.ai_busy() || self.ai.task_active() {
             Some("Eine KI-Anfrage läuft noch: erst abwarten oder anhalten, dann das andere Schema öffnen.".into())
         } else {
             None

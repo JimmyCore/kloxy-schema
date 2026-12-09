@@ -7,6 +7,17 @@ use kxdocs::versions::{Note, VerKind};
 use std::time::Instant;
 
 impl Workspace {
+    /// An AI proposal is open. It lies next to the user's work: drawing and undo go on,
+    /// saving and project-wide commands wait until it is accepted or discarded (`commands::exec_core`).
+    pub fn proposal_open(&self) -> bool {
+        self.ai.proposal.is_some()
+    }
+
+    /// Project-wide work of the user waits: a proposal is open and no AI command runs inside it.
+    pub(crate) fn project_work_waits(&self) -> bool {
+        self.proposal_open() && !self.ai_command
+    }
+
     /// What the gate says before accepting: `Ok` = nothing new, `Err` = the new findings.
     pub fn gate_state(&mut self) -> Result<(), Vec<String>> {
         let std = self.std_load();

@@ -151,7 +151,7 @@ fn exec_core(w: &mut Workspace, id: &str, arg: Option<&str>) -> CommandOut {
     let page = w.view.sel_page();
     // an open AI proposal lies next to the user's work: drawing and changing on the pages go on, discarding takes back
     // only the AI's changes. Only commands for the whole project wait.
-    if w.proposal_open() && !w.ai_command && spec.is_some_and(|c| c.scope == Scope::Project) {
+    if w.project_work_waits() && spec.is_some_and(|c| c.scope == Scope::Project) {
         return failed(w, "Erst den Vorschlag der KI übernehmen oder verwerfen.");
     }
     // page-wide commands act on the page the user sees, not on where the selection happens to be

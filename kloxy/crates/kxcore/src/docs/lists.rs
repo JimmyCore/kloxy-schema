@@ -167,7 +167,7 @@ impl Workspace {
         if self.session.as_ref().map(|s| s.project().is_none()).unwrap_or(true) {
             return Err("Listenblätter gibt es nur in Projekten (.ewf).".into());
         }
-        if self.proposal_open() && !self.ai_command {
+        if self.project_work_waits() {
             return Err("Erst den Vorschlag der KI übernehmen oder verwerfen.".into());
         }
         let (src, tpl_title) = match template {
