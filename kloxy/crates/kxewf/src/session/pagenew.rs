@@ -1,4 +1,4 @@
-//! Blätter anlegen und umbenennen (aus Vorlage oder fertigem Dokument).
+//! Creating and naming sheets (from a template or a finished document).
 
 use super::*;
 
@@ -14,7 +14,7 @@ impl Session {
     /// New page from a document. Device groups of the document are dropped
     /// (use `insert_page_from` to take them over with registration).
     pub fn add_page_doc(&mut self, num: i64, mut doc: Doc, title: &str) -> std::io::Result<()> {
-        // die Datei eines in dieser Sitzung entfernten Blatts liegt bis zum Speichern noch da: die Nummer ist trotzdem frei
+        // the file of a sheet removed in this session lies there until saving: the number is free anyway
         let removed = self.delete_files.contains(&num);
         let p = self.project_mut().ok_or_else(|| std::io::Error::other("kein Projekt geöffnet"))?;
         if p.page_by_num(num).is_some() || (p.page_path(num).exists() && !removed) {
@@ -42,6 +42,8 @@ impl Session {
         doc.set_header("create", &today);
         doc.set_header("modify", &today);
         doc.touch();
+        let id = self.new_sheet_id();
+        doc.set_sheet_id(id);
         self.pages.insert(num, PageState { doc: std::sync::Arc::new(doc), dirty: true });
         self.delete_files.remove(&num);
         self.normalize_pages();

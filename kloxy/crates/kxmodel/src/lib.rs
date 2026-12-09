@@ -24,7 +24,7 @@ pub use conductor::{Conductor, End, Net};
 pub use devices::{norm_tag, Device, Devices, PlacementInfo};
 pub use grid::Grid;
 pub use header::{fits, PageHeader};
-pub use id::{DeviceId, ElementId, PlacementId};
+pub use id::{DeviceId, ElementId, PlacementId, SheetId};
 pub use index::{DevAt, ProjectIndex};
 pub use kind::{Align, Class, Field, FieldKind, Role};
 pub use sheet::{DevPart, DevText, FormItem, FormKind, FreeText, Junction, ListOf, Pin, Placement, Shape, ShapeKind, Sheet, Table, TableKind, What, Wire};

@@ -349,7 +349,7 @@ pub fn read(doc: &Doc) -> (Sheet, Ewf) {
             ewf.rects.insert(id(i), r);
         }
     }
-    let mut s = Sheet { header: doc.header(), what: vec![What::Other; doc.objects.len()], ..Default::default() };
+    let mut s = Sheet { id: doc.sheet_id(), next_id: ElementId::from_u32(doc.next_free_id()), header: doc.header(), what: vec![What::Other; doc.objects.len()], ..Default::default() };
     s.set_order(ids.clone());
     let mut in_group = vec![false; doc.objects.len()];
     for (a, b) in doc.all_groups() {

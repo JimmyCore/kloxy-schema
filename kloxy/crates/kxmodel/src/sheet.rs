@@ -282,6 +282,10 @@ pub enum What {
 /// A sheet.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Sheet {
+    /// stays with the sheet when it gets another number
+    pub id: crate::SheetId,
+    /// the id the next new element gets; ids of deleted elements are never given again
+    pub next_id: ElementId,
     pub header: PageHeader,
     /// what the sheet is
     pub kind: Known<SheetKind>,

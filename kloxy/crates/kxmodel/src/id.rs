@@ -1,86 +1,121 @@
-//! Feste Kennungen.
+//! Stable ids.
 //!
-//! Die Fachlogik vergleicht, speichert und sortiert Kennungen, rechnet aber nie mit ihnen. Was die Zahl bedeutet, weiss
-//! nur der Adapter eines Formats. Eine `ElementId` bleibt dem Element, solange das Blatt offen ist, auch wenn davor
-//! Elemente gelöscht oder eingefügt werden; den Platz in der Zeichenreihenfolge nennt `Sheet::pos_of`.
-//! Eine `PlacementId` ist in EWF der Symboldatensatz (`Sym`), eine `DeviceId` das Kennzeichen (`Ken`).
+//! Domain logic compares, stores and sorts ids but never computes with them. What the number means only the adapter
+//! of a format knows. A format that stores ids (kloxy) keeps them across saving and opening; EWF stores none for
+//! sheets and drawing objects, so there they are given when the project opens and hold while it is open.
+//! An `ElementId` stays with its element even when elements before it are deleted or inserted; the place in the drawing
+//! order is `Sheet::pos_of`. A `SheetId` stays with its sheet when the sheet gets another number. In EWF a
+//! `PlacementId` is the symbol record (`Sym`), a `DeviceId` the tag record (`Ken`).
 
-/// Kennung eines Elements auf einem Blatt (Gerät, Text, Leitung, Verbindungspunkt …). Die Ordnung ist die Reihenfolge, in
-/// der die Elemente entstanden sind, nicht die Zeichenreihenfolge (die nennt `Sheet::pos_of`). Mit dem Merkmal `serde`
-/// geht sie als Zahl über die Leitung (Oberfläche, Handles der KI).
+/// Id of an element on a sheet (device, text, wire, junction …), unique on its sheet and never given again there
+/// (`Sheet::next_id`). The order is the order in which the elements were created, not the drawing order (that is
+/// `Sheet::pos_of`). With the feature `serde` it goes over the wire as a number (UI, AI handles).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize), serde(transparent))]
 pub struct ElementId(u32);
 
 impl ElementId {
-    /// Nur für den Adapter eines Formats.
+    /// Only for the adapter of a format.
     pub const fn from_u32(n: u32) -> ElementId {
         ElementId(n)
     }
 
-    /// Nur für den Adapter eines Formats.
+    /// Only for the adapter of a format.
     pub const fn as_u32(self) -> u32 {
         self.0
     }
 }
 
-/// Als Zahl, wie die Oberfläche und die KI sie sehen (`kxewf::model::handle`).
+/// As a number, the way the UI and the AI see it (`kxewf::model::handle`).
 impl std::fmt::Display for ElementId {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "{}", self.0)
     }
 }
 
-/// Kennung einer Darstellung im Projekt (Spule, Kontakt, Klemme, Prinzipsymbol), gleich auf allen Blättern: das Symbol
-/// und die Texte der Darstellung tragen sie. Welches Gerät sie zeigt, sagt `Devices::device_of`.
+/// Id of a sheet in the project, unique and never given again. The sheet number is what the sheet is called and can
+/// change (moving a sheet); the id stays. A copy of a sheet is a new sheet with a new id. 0: a sheet outside a project.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize), serde(transparent))]
+pub struct SheetId(u32);
+
+impl SheetId {
+    /// Only for the adapter of a format.
+    pub const fn from_u32(n: u32) -> SheetId {
+        SheetId(n)
+    }
+
+    /// Only for the adapter of a format.
+    pub const fn as_u32(self) -> u32 {
+        self.0
+    }
+}
+
+/// As a number.
+impl std::fmt::Display for SheetId {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}", self.0)
+    }
+}
+
+/// Counterpart of `Display`; surrounding blanks do not count.
+impl std::str::FromStr for SheetId {
+    type Err = std::num::ParseIntError;
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        s.trim().parse().map(SheetId)
+    }
+}
+
+/// Id of a placement in the project (coil, contact, terminal, principle symbol), the same on all sheets: the symbol and
+/// the texts of the placement carry it. Which device it shows is `Devices::device_of`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize), serde(transparent))]
 pub struct PlacementId(i64);
 
 impl PlacementId {
-    /// Nur für den Adapter eines Formats.
+    /// Only for the adapter of a format.
     pub const fn from_i64(n: i64) -> PlacementId {
         PlacementId(n)
     }
 
-    /// Nur für den Adapter eines Formats.
+    /// Only for the adapter of a format.
     pub const fn as_i64(self) -> i64 {
         self.0
     }
 }
 
-/// Kennung eines Geräts im Projekt: ein Kennzeichen mit allen seinen Darstellungen auf allen Blättern.
+/// Id of a device in the project: a tag with all its placements on all sheets.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize), serde(transparent))]
 pub struct DeviceId(i64);
 
 impl DeviceId {
-    /// Nur für den Adapter eines Formats.
+    /// Only for the adapter of a format.
     pub const fn from_i64(n: i64) -> DeviceId {
         DeviceId(n)
     }
 
-    /// Nur für den Adapter eines Formats.
+    /// Only for the adapter of a format.
     pub const fn as_i64(self) -> i64 {
         self.0
     }
 }
 
-/// Als Zahl, wie sie in Schlüsseln der Begleitdatei steht (`#SYM12`).
+/// As a number, the way it stands in keys of the sidecar file (`#SYM12`).
 impl std::fmt::Display for PlacementId {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "{}", self.0)
     }
 }
 
-/// Als Zahl, wie sie in Schlüsseln der Begleitdatei steht (`#KEN3`).
+/// As a number, the way it stands in keys of the sidecar file (`#KEN3`).
 impl std::fmt::Display for DeviceId {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "{}", self.0)
     }
 }
 
-/// Gegenstück zu `Display`: die Zahl, wie sie in Befehlsargumenten steht (`sym=12`); Rand zählt nicht.
+/// Counterpart of `Display`: the number as it stands in command arguments (`sym=12`); surrounding blanks do not count.
 impl std::str::FromStr for PlacementId {
     type Err = std::num::ParseIntError;
     fn from_str(s: &str) -> Result<Self, Self::Err> {
@@ -88,7 +123,7 @@ impl std::str::FromStr for PlacementId {
     }
 }
 
-/// Gegenstück zu `Display` (`ken=3`); Rand zählt nicht.
+/// Counterpart of `Display` (`ken=3`); surrounding blanks do not count.
 impl std::str::FromStr for DeviceId {
     type Err = std::num::ParseIntError;
     fn from_str(s: &str) -> Result<Self, Self::Err> {
@@ -105,6 +140,7 @@ mod tests {
         let p = PlacementId::from_i64(12);
         assert_eq!(p.to_string().parse::<PlacementId>(), Ok(p));
         assert_eq!(" 3 ".parse::<DeviceId>(), Ok(DeviceId::from_i64(3)));
+        assert_eq!(SheetId::from_u32(7).to_string().parse::<SheetId>(), Ok(SheetId::from_u32(7)));
         assert!("x".parse::<PlacementId>().is_err());
     }
 }

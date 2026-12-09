@@ -45,27 +45,27 @@ pub struct Snapshot {
     delete_files: BTreeSet<i64>,
 }
 
-/// Ein geladenes Blatt. Das Dokument ist geteilt (`Arc`): ein Schnappschuss für Rückgängig kopiert nur Zeiger, erst
-/// das Ändern eines Blatts kopiert dieses eine (`doc_mut`, Copy-on-Write). Bei 165 Blättern sonst ~80 ms je Schritt.
+/// A loaded sheet. The document is shared (`Arc`): a snapshot for undo copies only pointers, only
+/// changing a sheet copies that one (`doc_mut`, copy-on-write). With 165 sheets otherwise ~80 ms per step.
 pub struct PageState {
     pub doc: std::sync::Arc<Doc>,
     pub dirty: bool,
 }
 
-/// Projekt-Index und die Blätter mit ihrem Stand, aus denen er gebaut ist.
+/// Project index and the sheets with their state it is built from.
 type IndexStamp = (Vec<(i64, u64)>, std::sync::Arc<kxmodel::ProjectIndex>);
 
-/// Ein Zwischenspeicher, den eine Sitzung mit ihren Lese-Kopien teilt. Die Schlüssel sind Stände (Blatt-Stand,
-/// Stand der Projektdatei), die über alle Sitzungen eindeutig sind: was eine Kopie rechnet, gilt auch im Original.
+/// A cache a session shares with its read copies. The keys are states (sheet state, state of the project
+/// file) that are unique over all sessions: what a copy computes holds in the original too.
 type Shared<T> = std::sync::Arc<std::sync::Mutex<T>>;
 
-/// Sucht ein Bibliothekssymbol nach seiner Kennung (`ETK003`).
+/// Finds a library symbol by its id (`ETK003`).
 pub type SymbolLookupFn = std::sync::Arc<dyn Fn(&str) -> Option<SymbolFile> + Send + Sync>;
 
-/// Stand des Blatts, Modell und EWF-Seitentabelle, aus diesem Stand gebaut.
+/// State of the sheet, model and EWF page table, built from this state.
 type CachedModel = (u64, std::sync::Arc<kxmodel::Sheet>, std::sync::Arc<crate::model::Ewf>);
 
-/// Stand der Projektdatei und das Geräteverzeichnis daraus.
+/// State of the project file and the device directory from it.
 type CachedDevices = (u64, std::sync::Arc<kxmodel::Devices>);
 
 pub struct Session {
@@ -78,18 +78,18 @@ pub struct Session {
     backup_done: bool,
     /// Finds a library symbol by its id (`ETK003`), set by the application.
     pub symbol_lookup: Option<SymbolLookupFn>,
-    /// Modell je Blatt mit dem Stand des Blatts, aus dem es gebaut ist (`Session::model`)
+    /// model per sheet with the state of the sheet it is built from (`Session::model`)
     model_cache: Shared<std::collections::HashMap<i64, CachedModel>>,
-    /// Geräteverzeichnis mit dem Stand der Projektdatei, aus dem es gebaut ist (`Session::devices`)
+    /// device directory with the state of the project file it is built from (`Session::devices`)
     devices_cache: Shared<Option<CachedDevices>>,
-    /// Projekt-Index mit den Blättern und ihren Ständen, aus denen er gebaut ist (`Session::index`)
+    /// project index with the sheets and their states it is built from (`Session::index`)
     index_cache: Shared<Option<IndexStamp>>,
-    /// Blattnetze und Potentiale mit ihren Ständen (`Session::potentials`)
+    /// sheet nets and potentials with their states (`Session::potentials`)
     pub(crate) nets_cache: Shared<nets::NetCache>,
-    /// Blatt-Fakten je Blatt-Stand und die Projektsicht daraus (`Session::page_facts`, `Session::sym_texts`)
+    /// sheet facts per sheet state and the project view from them (`Session::page_facts`, `Session::sym_texts`)
     facts_cache: Shared<facts::FactsCache>,
-    /// Stand der Projektdatei: neu bei jedem Zugriff zum Ändern (`project_mut`), über alle Sitzungen eindeutig wie der
-    /// Blatt-Stand (die Zwischenspeicher sind mit Lese-Kopien geteilt, `read_view`)
+    /// state of the project file: new on every access for changing (`project_mut`), unique over all sessions
+    /// like the sheet state (the caches are shared with read copies, `read_view`)
     main_gen: u64,
     /// "Verbindungen nachziehen": wires follow moved devices.
     pub follow_wires: bool,
@@ -106,8 +106,13 @@ pub struct Session {
     /// Renumbering of Sym records by the last save (old → new); the application takes it to follow its own
     /// references (sidecar data that names symbols).
     pub sym_renumbered: Option<std::collections::HashMap<kxmodel::PlacementId, kxmodel::PlacementId>>,
-    /// Reihenfolge der Klemmen in Klemmenplänen (`Kle`-Listen); die Anwendung setzt sie aus der Projektdatei.
+    /// order of the terminals in terminal plans (`Kle` lists); the application sets it from the project file
     pub terminal_order: listrows::TerminalOrder,
+    /// Sheet id of every page by the number it had when the project opened; never changed. A page that is not loaded
+    /// still has that number (moved, new and copied pages stay loaded and carry their id in the document).
+    opened_sheets: BTreeMap<i64, kxmodel::SheetId>,
+    /// the last sheet id given; ids are never given again in a session
+    last_sheet: u32,
 }
 
 mod clipboard;
@@ -227,29 +232,38 @@ impl Session {
             None
         };
         let mut s = match dir {
-            Some(d) => Session {
-                container: Container::Project(Project::open(&d)?),
-                pages: BTreeMap::new(),
-                removed_syms: BTreeSet::new(),
-                delete_files: BTreeSet::new(),
-                backup_done: false,
-                symbol_lookup: None,
-                model_cache: Default::default(),
-                devices_cache: Default::default(),
-                index_cache: Default::default(),
-                nets_cache: Default::default(),
-                facts_cache: Default::default(),
-                main_gen: crate::doc::next_gen(),
-                follow_wires: true,
-                auto_break: true,
-                sheet_kind_override: BTreeMap::new(),
-                update_previews: true,
-                tag_profile: Default::default(),
-                sym_renumbered: None,
-                terminal_order: Default::default(),
-            },
+            Some(d) => {
+                let p = Project::open(&d)?;
+                // EWF stores no sheet ids: every page gets one in the order of its number
+                let opened_sheets: BTreeMap<i64, kxmodel::SheetId> = p.pages.iter().zip(1..).map(|(pg, i)| (pg.num, kxmodel::SheetId::from_u32(i))).collect();
+                let last_sheet = opened_sheets.len() as u32;
+                Session {
+                    container: Container::Project(p),
+                    pages: BTreeMap::new(),
+                    removed_syms: BTreeSet::new(),
+                    delete_files: BTreeSet::new(),
+                    backup_done: false,
+                    symbol_lookup: None,
+                    model_cache: Default::default(),
+                    devices_cache: Default::default(),
+                    index_cache: Default::default(),
+                    nets_cache: Default::default(),
+                    facts_cache: Default::default(),
+                    main_gen: crate::doc::next_gen(),
+                    follow_wires: true,
+                    auto_break: true,
+                    sheet_kind_override: BTreeMap::new(),
+                    update_previews: true,
+                    tag_profile: Default::default(),
+                    sym_renumbered: None,
+                    terminal_order: Default::default(),
+                    opened_sheets,
+                    last_sheet,
+                }
+            }
             None => {
-                let doc = Doc::load(path)?;
+                let mut doc = Doc::load(path)?;
+                doc.set_sheet_id(kxmodel::SheetId::from_u32(1));
                 let mut pages = BTreeMap::new();
                 pages.insert(0, PageState { doc: std::sync::Arc::new(doc), dirty: false });
                 Session {
@@ -272,6 +286,8 @@ impl Session {
                     tag_profile: Default::default(),
                     sym_renumbered: None,
                     terminal_order: Default::default(),
+                    opened_sheets: BTreeMap::from([(0, kxmodel::SheetId::from_u32(1))]),
+                    last_sheet: 1,
                 }
             }
         };
@@ -322,10 +338,10 @@ impl Session {
         }
     }
 
-    /// Eine Lese-Kopie für einen Arbeiter-Thread: dieselben Blätter (geteilt, `Arc`), eine Kopie der
-    /// Projektdatei und dieselben Zwischenspeicher. Was die Kopie rechnet (Netze, Kanalbericht, Blatt-Fakten, Modelle),
-    /// findet danach auch das Original, solange es denselben Stand hat. Mit derselben Symbolsuche, ohne Speicherzustand:
-    /// zum Lesen, nicht zum Ändern oder Speichern.
+    /// A read copy for a worker thread: the same sheets (shared, `Arc`), a copy of the project file and the
+    /// same caches. What the copy computes (nets, channel report, sheet facts, models) the original finds
+    /// afterwards too, as long as it has the same state. With the same symbol lookup, without save state:
+    /// for reading, not for changing or saving.
     pub fn read_view(&self) -> Session {
         Session {
             container: self.container.clone(),
@@ -347,11 +363,13 @@ impl Session {
             tag_profile: self.tag_profile,
             sym_renumbered: None,
             terminal_order: self.terminal_order,
+            opened_sheets: self.opened_sheets.clone(),
+            last_sheet: self.last_sheet,
         }
     }
 
-    /// Die Projektdatei zum Ändern. Zählt ihren Stand weiter (Zwischenspeicher der Netze), auch wenn der Aufrufer am
-    /// Ende nichts ändert.
+    /// The project file for changing. Counts its state on (cache of the nets), even if the caller changes
+    /// nothing in the end.
     pub fn project_mut(&mut self) -> Option<&mut Project> {
         self.main_gen = crate::doc::next_gen();
         match &mut self.container {
@@ -385,10 +403,38 @@ impl Session {
             return Ok(());
         }
         if let Container::Project(p) = &self.container {
-            let doc = p.load_page(num)?;
+            let mut doc = p.load_page(num)?;
+            let id = match self.opened_sheets.get(&num).copied() {
+                Some(id) if !self.pages.values().any(|p| p.doc.sheet_id() == id) => id,
+                _ => self.new_sheet_id(),
+            };
+            doc.set_sheet_id(id);
             self.pages.insert(num, PageState { doc: std::sync::Arc::new(doc), dirty: false });
         }
         Ok(())
+    }
+
+    /// A sheet id never given before in this session, for a new or copied page.
+    pub(crate) fn new_sheet_id(&mut self) -> kxmodel::SheetId {
+        self.last_sheet += 1;
+        kxmodel::SheetId::from_u32(self.last_sheet)
+    }
+
+    /// The id of sheet `num`. It stays with the sheet when the sheet gets another number, through undo and redo; a
+    /// copy gets a new one. EWF stores none, so it holds while the project is open.
+    pub fn sheet_id(&self, num: i64) -> Option<kxmodel::SheetId> {
+        if let Some(p) = self.pages.get(&num) {
+            return Some(p.doc.sheet_id());
+        }
+        self.page_list().iter().any(|p| p.0 == num).then(|| self.opened_sheets.get(&num).copied()).flatten()
+    }
+
+    /// The number sheet `id` has now.
+    pub fn sheet_num(&self, id: kxmodel::SheetId) -> Option<i64> {
+        if let Some((n, _)) = self.pages.iter().find(|(_, p)| p.doc.sheet_id() == id) {
+            return Some(*n);
+        }
+        self.page_nums().into_iter().find(|n| !self.pages.contains_key(n) && self.opened_sheets.get(n) == Some(&id))
     }
 
     pub fn doc(&self, num: i64) -> Option<&Doc> {
@@ -404,19 +450,19 @@ impl Session {
         Some(d)
     }
 
-    /// Das Modell eines geladenen Blatts (`crate::model`), aus dem Zwischenspeicher, solange sich das Blatt nicht
-    /// geändert hat. Für Fang, Vorschau und alles, was oft nach demselben Blatt fragt.
+    /// The model of a loaded sheet (`crate::model`), from the cache as long as the sheet has not changed. For
+    /// snapping, preview and everything that often asks for the same sheet.
     pub fn model(&self, num: i64) -> Option<std::sync::Arc<kxmodel::Sheet>> {
         self.cached_model(num).map(|m| m.0)
     }
 
-    /// Die EWF-Seitentabelle eines geladenen Blatts (`crate::model::Ewf`), aus demselben Zwischenspeicher wie `model`.
+    /// The EWF page table of a loaded sheet (`crate::model::Ewf`), from the same cache as `model`.
     pub fn ewf(&self, num: i64) -> Option<std::sync::Arc<crate::model::Ewf>> {
         self.cached_model(num).map(|m| m.1)
     }
 
-    /// Geräte und Darstellungen des Projekts, aus dem Zwischenspeicher, solange die Projektdatei denselben
-    /// Stand hat (`main_gen`). Leer für ein einzelnes Blatt.
+    /// Devices and placements of the project, from the cache as long as the project file has the same state
+    /// (`main_gen`). Empty for a single sheet.
     pub fn devices(&self) -> std::sync::Arc<kxmodel::Devices> {
         let Some(p) = self.project() else { return Default::default() };
         if let Some((gen, d)) = self.devices_cache.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
@@ -424,7 +470,7 @@ impl Session {
                 return d.clone();
             }
         }
-        // ausserhalb der Sperre rechnen (geteilt mit Lese-Kopien, `read_view`)
+        // compute outside the lock (shared with read copies, `read_view`)
         let d = std::sync::Arc::new(crate::devices::read(p));
         *self.devices_cache.lock().unwrap_or_else(|e| e.into_inner()) = Some((self.main_gen, d.clone()));
         d
@@ -437,16 +483,16 @@ impl Session {
                 return Some((m.clone(), e.clone()));
             }
         }
-        // ausserhalb der Sperre rechnen (geteilt mit Lese-Kopien, `read_view`)
+        // compute outside the lock (shared with read copies, `read_view`)
         let (m, e) = crate::model::read(doc);
         let (m, e) = (std::sync::Arc::new(m), std::sync::Arc::new(e));
         self.model_cache.lock().unwrap_or_else(|e| e.into_inner()).insert(num, (doc.gen(), m.clone(), e.clone()));
         Some((m, e))
     }
 
-    /// Index über alle geladenen Blätter (`kxmodel::ProjectIndex`): wo ein Gerät steht, was es zeigt. Aus dem
-    /// Zwischenspeicher, solange sich kein Blatt geändert hat; sonst neu aus den Blattmodellen (nur geänderte Blätter
-    /// werden neu gelesen). Wer viele Geräte nachschlägt, holt ihn einmal.
+    /// Index over all loaded sheets (`kxmodel::ProjectIndex`): where a device stands, what it shows. From the
+    /// cache as long as no sheet has changed; otherwise new from the sheet models (only changed sheets are
+    /// read again). Whoever looks up many devices takes it once.
     pub fn index(&self) -> std::sync::Arc<kxmodel::ProjectIndex> {
         let nums: Vec<i64> = match &self.container {
             Container::Project(p) => p.pages.iter().map(|pg| pg.num).collect(),
@@ -541,7 +587,7 @@ mod tests {
         let d = m.devices.iter().find(|d| d.tag() == "-102Q2").expect("Motorschutz -102Q2");
         let sym = d.placement.unwrap();
         assert_eq!((ix.page_of(sym), ix.text(sym, &kxmodel::Field::Tag).map(str::trim)), (Some(102), Some("-102Q2")));
-        // das Gerät gelöscht: der Index folgt, ohne dass jemand ihn verwirft
+        // the device deleted: the index follows without anyone dropping it
         s.delete_objects(102, &d.members);
         let after = s.index();
         assert!(!std::sync::Arc::ptr_eq(&ix, &after));

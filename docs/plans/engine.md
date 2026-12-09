@@ -15,7 +15,8 @@ the model is the source and the formats are stores below it. See the decisions
 [AI interface and scripts](../decisions/2026-12-04-ai-sdk-and-scripts.md),
 [objects with attributes](../decisions/2026-12-09-objects-with-attributes.md),
 [EWF does what EWF can](../decisions/2026-12-09-ewf-does-what-ewf-can.md),
-[.kxp project format](../decisions/2026-12-09-kxp-project-format.md) and
+[.kxp project format](../decisions/2026-12-09-kxp-project-format.md),
+[persistent ids](../decisions/2026-12-09-persistent-ids.md) and
 [format before speed](../decisions/2026-12-09-format-before-speed.md).
 
 Target layers, top to bottom: UI, agents and scripts → domain interface (one command and tool registry) → operations
@@ -32,7 +33,7 @@ index) and stores (EWF, kloxy) → rendering (draw list, PDF, SVG, DXF).
 | ENG-E3 | Domain interface: tool and command registry, functions without coordinates (`connect`, place by path, typicals by role) | benchmark better than E0 in rounds and findings | done |
 | ENG-E4 | Scripts: `kxscript` (QuickJS), `run_script`, generated type file, `open_page` | multi-step tasks in one round | done; benchmark run with task 9 open |
 | ENG-E5.1 | Object model with attributes: persistent ids, conductor (kind, cross-section, colour), potential, cable and core (shield), signal kind, terminal strip, sheet (kind, terminal line, bands); every fact read from EWF carries its origin (stored, EWF rule, estimated) | the EWF import fills the model of the sample project; all estimates live in one module | active |
-| ENG-E5.2 | Model as source: operations change model objects; EWF becomes an adapter that writes what EWF can express | drawing, undo, proposal and AI run on model operations; EWF bytes unchanged | open |
+| ENG-E5.2 | Model as source: operations change model objects; EWF becomes an adapter that writes what EWF can express; wire routing that keeps clear of other nets (wires dragged along with a moved device join no nets, no piece laid on a piece of the same net), then the rule that a step joins no nets unless the user connects | drawing, undo, proposal and AI run on model operations; EWF bytes unchanged; moving devices on the sample project joins no nets | open |
 | ENG-E5.3 | kloxy store: `.kxp` folder of JSON Lines, canonical, atomic, sheets on demand, generated JSON schema | write, read and write again gives the same bytes | open |
 | ENG-E5.4 | Conversion: EWF → kloxy with a report of the estimates, kloxy → EWF with a list of what is lost; "In kloxy umwandeln" in the app | sample project converts both ways with the same model | open |
 | ENG-E5.5 | Checks on attributes: potentials carried through nets, PE on N, voltage mix, signal on the wrong input; disabled with a hint in EWF projects | each check finds a seeded fault on the sample project | open |

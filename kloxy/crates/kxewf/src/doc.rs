@@ -17,8 +17,8 @@ pub struct Obj {
     pub rec: Record,
     /// Style in effect for this object (after its own style lines).
     pub style: Style,
-    /// Feste Kennung im Blatt, solange es offen ist (nicht in der Datei; `kxmodel::ElementId`). 0 = noch keine: das
-    /// Blatt vergibt sie (`Doc::ids`, `Doc::fix_ids`), ebenso für eine Kopie, deren Kennung es schon gibt.
+    /// Stable id on the sheet while it is open (not in the file; `kxmodel::ElementId`). 0 = none yet: the
+    /// sheet gives it (`Doc::ids`, `Doc::fix_ids`), also to a copy whose id exists already.
     pub id: u32,
 }
 
@@ -27,27 +27,27 @@ impl Obj {
         Obj { rec: Record::new(format!("Obj {kind}")), style, id: 0 }
     }
 
-    /// Ein Objekt aus einem Datensatz, ohne Kennung.
+    /// An object from a record, without id.
     pub fn from_record(rec: Record, style: Style) -> Obj {
         Obj { rec, style, id: 0 }
     }
 
-    /// Setzt Anfang und Ende einer Linie (`line x1 y1 x2 y2`).
+    /// Sets start and end of a line (`line x1 y1 x2 y2`).
     pub fn set_line(&mut self, a: [f64; 2], b: [f64; 2]) {
         self.raw_set_nums("line", &[a[0], a[1], b[0], b[1]]);
     }
 
-    /// Setzt den Rahmen (`rect x y w h`: linke untere Ecke, Breite, Höhe) eines Texts, Felds oder einer Fläche.
+    /// Sets the frame (`rect x y w h`: lower left corner, width, height) of a text, field or area.
     pub fn set_rect(&mut self, at: [f64; 2], w: f64, h: f64) {
         self.raw_set_nums("rect", &[at[0], at[1], w, h]);
     }
 
-    /// Objektart, wie sie in der Datei steht (`Symb`, `Line` …). Nur fürs Format: Fachlogik fragt `crate::model`.
+    /// Object kind as it stands in the file (`Symb`, `Line` …). Only for the format: domain logic asks `crate::model`.
     pub fn raw_kind(&self) -> String {
         self.rec.head_value()
     }
 
-    /// Zahlen eines Schlüssels (`pt`, `line` …). Nur fürs Format: Fachlogik fragt `crate::model`.
+    /// Numbers of a key (`pt`, `line` …). Only for the format: domain logic asks `crate::model`.
     pub fn raw_nums(&self, key: &str) -> Option<Vec<f64>> {
         self.rec.get(key).map(|l| parse_nums(l.value()))
     }
@@ -56,7 +56,7 @@ impl Obj {
         self.rec.set(key, &fmt_nums(v));
     }
 
-    /// Wert eines Schlüssels als Text. Nur fürs Format: Fachlogik fragt `crate::model`.
+    /// Value of a key as text. Only for the format: domain logic asks `crate::model`.
     pub fn raw_get(&self, key: &str) -> Option<String> {
         self.rec.get_str(key)
     }
@@ -169,7 +169,7 @@ impl Obj {
     }
 }
 
-/// Parsed HEADER values used for drawing (der Typ gehört zum Modell, `kxmodel`).
+/// Parsed HEADER values used for drawing (the type belongs to the model, `kxmodel`).
 pub use kxmodel::PageHeader;
 
 #[derive(Clone, Debug)]
@@ -182,14 +182,16 @@ pub struct Doc {
     /// Original object/ext snapshot to detect changes.
     orig_bytes_len: usize,
     modified: bool,
-    /// Stand des Inhalts: bei jeder Änderung ein neuer, nie wiederkehrender Wert (Schlüssel für das Modell im
-    /// Zwischenspeicher der Sitzung). Eine Kopie behält ihn, bis sie selbst geändert wird.
+    /// State of the content: a new, never recurring value on every change (key of the model in the cache of
+    /// the session). A copy keeps it until it is changed itself.
     gen: u64,
-    /// nächste freie Kennung (`Obj::id`); Kennungen werden im Blatt nie wieder vergeben
+    /// next free id (`Obj::id`); ids are never given again on the sheet
     next_id: u32,
+    /// the sheet in its session (EWF stores none: the session gives it when the page enters it); not written
+    sheet: kxmodel::SheetId,
 }
 
-/// Was ein Blatt neben seinen Objekten hat (Kopf, Vorschau, Symbolzeichnungen, Zustand); für `session::delta`.
+/// What a sheet has besides its objects (head, preview, symbol drawings, state); for `session::delta`.
 #[derive(Clone)]
 pub(crate) struct DocRest {
     raw: RawFile,
@@ -199,15 +201,15 @@ pub(crate) struct DocRest {
     modified: bool,
 }
 
-/// Nächster Stand für [`Doc::gen`] (und den Stand der Projektdatei der Sitzung), über alle Blätter eindeutig.
+/// Next state for [`Doc::gen`] (and the state of the session's project file), unique over all sheets.
 pub(crate) fn next_gen() -> u64 {
     static GEN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
     GEN.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
 }
 
-/// Ein geteiltes Blatt zum Ändern holen (Copy-on-Write) und seinen Stand weiterzählen. Objekte, die die letzte Änderung
-/// neu oder als Kopie eingefügt hat, bekommen dabei ihre Kennung (`Doc::fix_ids`); bis dahin liefert `Doc::ids` schon
-/// dieselben.
+/// Takes a shared sheet for changing (copy-on-write) and counts its state on. Objects the last change
+/// inserted new or as a copy get their id here (`Doc::fix_ids`); until then `Doc::ids` already gives
+/// the same.
 pub fn edit_doc(doc: &mut std::sync::Arc<Doc>) -> &mut Doc {
     let d = std::sync::Arc::make_mut(doc);
     d.gen = next_gen();
@@ -243,11 +245,21 @@ impl Doc {
         }
         let exts = raw.section("EXTENSION").map(|s| s.records().cloned().collect()).unwrap_or_default();
         let next_id = objects.len() as u32 + 1;
-        Ok(Doc { raw, objects, exts, enc, orig_bytes_len: data.len(), modified: false, gen: next_gen(), next_id })
+        Ok(Doc { raw, objects, exts, enc, orig_bytes_len: data.len(), modified: false, gen: next_gen(), next_id, sheet: kxmodel::SheetId::default() })
     }
 
-    /// Kennungen aller Objekte in Listenreihenfolge, so wie `fix_ids` sie vergibt: Ein Objekt ohne Kennung, mit einer
-    /// fremden (aus einem anderen Blatt) oder einer, die weiter vorn schon steht (Kopie), bekommt die nächste freie.
+    /// The sheet this page is in its session (`Session::sheet_id`); 0 outside a session.
+    pub fn sheet_id(&self) -> kxmodel::SheetId {
+        self.sheet
+    }
+
+    /// Only for the session: a page entering it (opened, new, copied) gets its sheet id.
+    pub(crate) fn set_sheet_id(&mut self, id: kxmodel::SheetId) {
+        self.sheet = id;
+    }
+
+    /// Ids of all objects in list order, the way `fix_ids` gives them: an object without id, with a foreign one
+    /// (from another sheet) or one that stands further up already (copy) gets the next free one.
     pub fn ids(&self) -> Vec<u32> {
         let mut seen = vec![false; self.next_id as usize];
         let mut next = self.next_id;
@@ -266,8 +278,8 @@ impl Doc {
             .collect()
     }
 
-    /// Jedem Objekt seine Kennung geben (siehe `ids`). Läuft vor jeder Bearbeitung (`edit_doc`); dazwischen ergibt
-    /// `ids` aus demselben Stand dieselben Kennungen, darum sehen Modell und Werkzeuge sie schon vorher.
+    /// Gives every object its id (see `ids`). Runs before every edit (`edit_doc`); in between `ids` gives the
+    /// same ids from the same state, so model and tools see them before.
     pub fn fix_ids(&mut self) {
         let ids = self.ids();
         for (o, id) in self.objects.iter_mut().zip(&ids) {
@@ -276,22 +288,22 @@ impl Doc {
         self.next_id = ids.iter().copied().max().map_or(self.next_id, |m| self.next_id.max(m + 1));
     }
 
-    /// Alles ausser den Objekten.
+    /// Everything except the objects.
     pub(crate) fn rest(&self) -> DocRest {
         DocRest { raw: self.raw.clone(), exts: self.exts.clone(), enc: self.enc, orig_bytes_len: self.orig_bytes_len, modified: self.modified }
     }
 
-    /// Gleich bis auf die Objekte?
+    /// Equal except for the objects?
     pub(crate) fn same_rest(&self, o: &Doc) -> bool {
         self.modified == o.modified && self.enc == o.enc && self.orig_bytes_len == o.orig_bytes_len && self.exts == o.exts && self.raw == o.raw
     }
 
-    /// Ist alles ausser den Objekten wie in `r`?
+    /// Is everything except the objects as in `r`?
     pub(crate) fn same_rest_as(&self, r: &DocRest) -> bool {
         self.modified == r.modified && self.enc == r.enc && self.orig_bytes_len == r.orig_bytes_len && self.exts == r.exts && self.raw == r.raw
     }
 
-    /// Setzt alles ausser den Objekten (Kennungen und Stand bleiben).
+    /// Sets everything except the objects (ids and state stay).
     pub(crate) fn set_rest(&mut self, r: DocRest) {
         self.raw = r.raw;
         self.exts = r.exts;
@@ -300,7 +312,7 @@ impl Doc {
         self.modified = r.modified;
     }
 
-    /// Hängt ein neues Objekt an (zuoberst) und gibt ihm die nächste freie Kennung.
+    /// Appends a new object (on top) and gives it the next free id.
     pub(crate) fn push_obj(&mut self, mut o: Obj) -> kxmodel::ElementId {
         o.id = self.next_free_id();
         self.next_id = o.id + 1;
@@ -308,7 +320,7 @@ impl Doc {
         kxmodel::ElementId::from_u32(self.next_id - 1)
     }
 
-    /// Fügt ein neues Objekt am Platz `at` ein (z. B. in eine Gruppe) und gibt ihm die nächste freie Kennung.
+    /// Inserts a new object at place `at` (e.g. into a group) and gives it the next free id.
     pub(crate) fn insert_obj(&mut self, at: usize, mut o: Obj) -> kxmodel::ElementId {
         o.id = self.next_free_id();
         self.next_id = o.id + 1;
@@ -316,22 +328,22 @@ impl Doc {
         kxmodel::ElementId::from_u32(self.next_id - 1)
     }
 
-    /// Die nächste Kennung, die das Blatt vergibt: alle Objekte haben kleinere, jedes neue bekommt mindestens diese.
+    /// The next id the sheet gives: all objects have smaller ones, every new one gets at least this one.
     pub fn next_free_id(&self) -> u32 {
         self.ids().into_iter().max().map_or(self.next_id, |m| self.next_id.max(m + 1))
     }
 
-    /// Das Objekt mit der Kennung `id`.
+    /// The object with id `id`.
     pub fn obj(&self, id: kxmodel::ElementId) -> Option<&Obj> {
         self.objects.get(self.slot_of(id.as_u32())?)
     }
 
-    /// Die Objekte mit den Kennungen `ids`, in derselben Reihenfolge; was es nicht (mehr) gibt, fällt weg.
+    /// The objects with ids `ids`, in the same order; what does not exist (any more) drops out.
     pub fn objs(&self, ids: &[kxmodel::ElementId]) -> Vec<&Obj> {
         self.slots_of(ids).into_iter().map(|i| &self.objects[i]).collect()
     }
 
-    /// Plätze der Objekte mit den Kennungen `ids`, in derselben Reihenfolge; was es nicht (mehr) gibt, fällt weg.
+    /// Places of the objects with ids `ids`, in the same order; what does not exist (any more) drops out.
     pub(crate) fn slots_of(&self, ids: &[kxmodel::ElementId]) -> Vec<usize> {
         if ids.len() <= 4 {
             return ids.iter().filter_map(|id| self.slot_of(id.as_u32())).collect();
@@ -340,22 +352,22 @@ impl Doc {
         ids.iter().filter_map(|id| at.get(&id.as_u32()).copied()).collect()
     }
 
-    /// Kennungen der Objekte an den Plätzen `slots` (was es nicht gibt, fällt weg).
+    /// Ids of the objects at places `slots` (what does not exist drops out).
     pub(crate) fn ids_at(&self, slots: &[usize]) -> Vec<kxmodel::ElementId> {
         let ids = self.ids();
         slots.iter().filter_map(|i| ids.get(*i).map(|id| kxmodel::ElementId::from_u32(*id))).collect()
     }
 
-    /// Platz des Objekts mit Kennung `id` in der Objektliste.
+    /// Place of the object with id `id` in the object list.
     pub fn slot_of(&self, id: u32) -> Option<usize> {
         if id == 0 {
             return None;
         }
         if id < self.next_id {
-            // die erste mit dieser Kennung (eine spätere ist eine Kopie und bekommt eine neue)
+            // the first with this id (a later one is a copy and gets a new one)
             return self.objects.iter().position(|o| o.id == id);
         }
-        // neu seit der letzten Änderung: noch ohne Kennung im Objekt
+        // new since the last change: no id in the object yet
         self.ids().iter().position(|x| *x == id)
     }
 
@@ -370,7 +382,7 @@ impl Doc {
         self.gen = next_gen();
     }
 
-    /// Stand des Inhalts (siehe Feld `gen`).
+    /// State of the content (see field `gen`).
     pub fn gen(&self) -> u64 {
         self.gen
     }
@@ -463,8 +475,8 @@ impl Doc {
         out
     }
 
-    /// Wie [`Doc::groups`], dazu die gesperrten Gruppen (`SBeg_lck` … `SEnd`). Für Auswertungen, die auch gesperrte
-    /// Geräte betreffen (Verweise, Netze), nie zum Bearbeiten.
+    /// Like [`Doc::groups`], plus the locked groups (`SBeg_lck` … `SEnd`). For evaluations that also concern
+    /// locked devices (references, nets), never for editing.
     pub fn all_groups(&self) -> Vec<(usize, usize)> {
         let mut out = Vec::new();
         let mut start = None;
@@ -487,19 +499,19 @@ impl Doc {
         self.groups().into_iter().find(|(s, e)| *s <= i && i <= *e)
     }
 
-    /// Bleibende Schlüssel aller Objekte (siehe `object_key`) mit ihrer Kennung, in Zeichenreihenfolge.
+    /// Lasting keys of all objects (see `object_key`) with their id, in drawing order.
     pub fn object_keys(&self) -> Vec<(kxmodel::ElementId, String)> {
         let groups = self.groups();
         self.ids().into_iter().enumerate().filter_map(|(i, id)| Some((kxmodel::ElementId::from_u32(id), self.object_key(i, &groups)?))).collect()
     }
 
-    /// Bleibender Schlüssel von Objekt `idx`, wie es in der Datei steht: ein Gerät (aus `groups`) an Symbolart und
-    /// Einfügepunkt (`dev|MGer_M|x|y`), sonst Objektart, Umriss und Text (`obj|Line|x0|y0|x1|y1|`). Gespeichert (die
-    /// Sperren der Objekte), darum unverändert lassen.
+    /// Lasting key of object `idx` as it stands in the file: a device (from `groups`) by symbol kind and
+    /// insertion point (`dev|MGer_M|x|y`), otherwise object kind, outline and text (`obj|Line|x0|y0|x1|y1|`).
+    /// Stored (the locks of the objects), so leave it unchanged.
     pub fn object_key(&self, idx: usize, groups: &[(usize, usize)]) -> Option<String> {
         fn r(v: f64) -> String {
             let t = (v * 10.0).round() / 10.0;
-            // „-0.0“ und „0.0“ sind dieselbe Lage
+            // "-0.0" and "0.0" are the same position
             format!("{:.1}", if t == 0.0 { 0.0 } else { t })
         }
         let o = self.objects.get(idx)?;
@@ -603,9 +615,9 @@ pub fn write_atomic(path: &std::path::Path, data: &[u8]) -> std::io::Result<()> 
     tmp.push(".tmp~");
     let tmp = std::path::PathBuf::from(tmp);
     std::fs::write(&tmp, data)?;
-    // Windows: ein Virenscanner oder der Indexdienst hält eine frisch geschriebene Datei oft kurz offen (Fehler 32,
-    // „von einem anderen Prozess verwendet“). Dann kurz warten und noch einmal, höchstens etwa drei Sekunden (unter
-    // Last, z. B. beim vollen Testlauf, reichte eine Sekunde nicht).
+    // Windows: a virus scanner or the indexing service often holds a freshly written file open for a moment
+    // (error 32, "used by another process"). Then wait briefly and try again, at most about three seconds
+    // (under load, e.g. during the full test run, one second was not enough).
     let mut tries = 0;
     loop {
         match std::fs::rename(&tmp, path) {
