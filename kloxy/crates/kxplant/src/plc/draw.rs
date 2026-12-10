@@ -174,11 +174,8 @@ pub fn old_boxes(devs: &Devices) -> Vec<(PlacementId, &'static str, Option<Place
 pub fn relink(s: &mut Session, bx: PlacementId, row: Option<PlacementId>, swap_to: Option<&SymbolFile>) -> Result<PlacementId, String> {
     let mut bx = bx;
     if let Some(file) = swap_to {
-        let own: Vec<(&str, String)> = s
-            .devices()
-            .placement(bx)
-            .map(|p| p.texts.iter().filter(|(n, _)| (1..=3).contains(n)).map(|(n, v)| (["tx1", "tx2", "tx3"][*n as usize - 1], v.clone())).collect())
-            .unwrap_or_default();
+        let own: Vec<(&str, String)> =
+            s.devices().placement(bx).map(|p| p.texts.iter().filter(|(n, _)| (1..=3).contains(n)).map(|(n, v)| (["tx1", "tx2", "tx3"][*n as usize - 1], v.clone())).collect()).unwrap_or_default();
         let (page, _) = s.locate(bx).ok_or("Box nicht gefunden.")?;
         let m = s.model(page).ok_or("Blatt nicht geladen.")?;
         let before = box_side(&m, bx).unwrap_or(1.0);
