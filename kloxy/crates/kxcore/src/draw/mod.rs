@@ -23,6 +23,7 @@ pub(crate) fn big_test_page(w: &mut crate::workspace::Workspace, page: i64) {
 pub mod linetool;
 pub mod modify;
 pub mod moving;
+mod multi;
 pub mod pagejob;
 #[cfg(test)]
 mod pagejob_tests;
