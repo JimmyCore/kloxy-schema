@@ -7,6 +7,8 @@
 //! The rules compare the state before ([`Before`]) with the current one, by the stable ids of the elements
 //! (`kxmodel::op::diff`).
 
+pub mod wiring;
+
 use crate::editing::locks::Locks;
 use kxewf::session::{Before, Session};
 use kxmodel::op::{self, Act, Elem};

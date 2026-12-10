@@ -13,4 +13,5 @@ mod katalog;
 mod klemmen;
 mod schrank;
 mod typ_editor;
+mod verdrahtung;
 mod verknuepfen;
