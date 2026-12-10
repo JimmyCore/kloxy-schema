@@ -1,14 +1,16 @@
-//! Reads EWF symbols for placing them in a kloxy project: the device a symbol makes is built as EWF builds it and
-//! converted like a converted sheet, so placing gives the same on both stores.
+//! Reads EWF symbols and forms for a kloxy project: the device a symbol makes and the sheet a form makes are built as
+//! EWF builds them and converted like a converted sheet, so placing and adding sheets give the same on both stores.
 
-use super::{device, placement_rec, ports, symbol_rec};
+use super::{device, placement_rec, ports, sheet_head, sheet_items, symbol_rec, Losses};
 use kxewf::library::SymbolFile;
 use kxewf::session::designation::Profile;
 use kxewf::session::store::{appearances, definition, read_symbol};
 use kxewf::session::xref::library_slots;
-use kxewf::session::{group_alone, symbol_kind, Session, SymbolLookupFn};
+use kxewf::session::{form_sheet, group_alone, symbol_kind, PageSettings, Session, SymbolLookupFn};
+use kxkxp::file::SheetFile;
+use kxkxp::store::FormReader;
 use kxkxp::store::{Made, SymbolReader, Written};
-use kxmodel::edit::{EditError, SymbolDef};
+use kxmodel::edit::{EditError, FormDef, SymbolBody, SymbolDef};
 use kxmodel::placing::SymbolKind;
 use kxmodel::P;
 use std::sync::Arc;
@@ -57,5 +59,24 @@ impl SymbolReader for EwfSymbols {
     fn slot_pins(&self, name: &str) -> Vec<Vec<String>> {
         let lib = self.lookup.as_ref().and_then(|f| f(name.trim()));
         lib.map(|s| library_slots(&s).into_iter().map(|(_, pins)| pins).collect()).unwrap_or_default()
+    }
+}
+
+/// Reads EWF forms for new sheets of a kloxy project.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct EwfForms;
+
+impl FormReader for EwfForms {
+    fn sheet(&self, form: &FormDef, id: u32, number: i64, day: &str) -> Result<SheetFile, EditError> {
+        let SymbolBody::Ewf(bytes) = &form.body;
+        let mut doc = kxewf::doc::Doc::parse(bytes).map_err(|e| EditError::Refused(format!("Das Formular «{}» ist nicht lesbar: {e}", form.name)))?;
+        form_sheet(&mut doc, number, day);
+        let m = kxewf::model::sheet(&doc);
+        let looks = appearances(&doc);
+        // a form has no nets: no potentials to keep
+        let items = sheet_items(&m, &doc, &|id| looks.get(&id).cloned(), &mut Vec::new(), &mut Default::default(), &mut Losses::default());
+        let mut head = sheet_head(&m, number, PageSettings::default(), String::new());
+        head.id = id;
+        Ok(SheetFile { head, items })
     }
 }

@@ -365,6 +365,40 @@ pub trait Store {
     fn sheet(&self, sheet: SheetId) -> Option<std::sync::Arc<Sheet>>;
 }
 
+/// A form: the frame, title block and data fields a new sheet gets, in the format it was made in.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FormDef {
+    pub name: String,
+    pub body: SymbolBody,
+}
+
+/// A change of the book of a project: sheets come and go. The data fields of every form follow
+/// ([`crate::form::field_text`]).
+#[derive(Clone, Debug, PartialEq)]
+pub enum SheetEdit {
+    /// A new sheet `number` on `form`, named `title`; it gets plant and place of the sheet before it.
+    Add { number: i64, title: String, form: std::sync::Arc<FormDef> },
+    /// Deletes a sheet with the devices on it; references to them from other sheets are cleared.
+    Delete { sheet: SheetId },
+}
+
+/// A sheet of the book.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SheetInfo {
+    pub number: i64,
+    pub title: String,
+}
+
+/// The book of a project: its sheets in order, changed only through [`SheetEdit`].
+pub trait Book {
+    /// The sheets in the order of the book.
+    fn sheets(&self) -> Vec<SheetInfo>;
+    /// The id of sheet `number`, read first when it was not read yet.
+    fn open_sheet(&mut self, number: i64) -> Option<SheetId>;
+    /// Applies `edit`; gives the new sheet of [`SheetEdit::Add`].
+    fn apply_sheet(&mut self, edit: &SheetEdit) -> Result<Option<SheetId>, EditError>;
+}
+
 /// A store that keeps undo steps: a mark of its state, and what changed since a mark.
 pub trait History {
     type Mark;

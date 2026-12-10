@@ -203,6 +203,9 @@ mod tests {
             wire_origin: Origin::Rule,
             plant: String::new(),
             place: String::new(),
+            title: String::new(),
+            index: String::new(),
+            created: String::new(),
             order,
         };
         SheetFile { head, items }
