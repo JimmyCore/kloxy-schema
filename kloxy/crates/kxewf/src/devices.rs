@@ -2,10 +2,11 @@
 //! `Sym i`) their placements. What EWF needs to know for it (keys `ken`, `sym`, `abb`, `que`, `lage`, `pge` …) is only
 //! here; domain logic asks `kxmodel::Devices`.
 
+use crate::library::SymbolFile;
 use crate::model::KindCode;
 use crate::project::{rec_index, Project};
-use crate::raw::Record;
-use crate::session::xref::{master_of, que_slots};
+use crate::raw::{Line, Record};
+use crate::session::xref::{self, master_of, que_slots};
 use kxmodel::{Class, Device, DeviceId, Devices, PlacementId, PlacementInfo, Role};
 
 /// Placement of symbol record `sym` (as the objects of a sheet carry it).
@@ -43,9 +44,32 @@ fn device(r: &Record) -> Device {
 }
 
 fn placement(p: &Project, r: &Record) -> PlacementInfo {
+    let info = of_record(r);
+    let page = num(r, "pge").and_then(|i| p.page_by_index(i)).map(|pg| pg.num).or_else(|| info.location.split('.').next().and_then(|n| n.parse().ok())).unwrap_or(0);
+    PlacementInfo { page, ..info }
+}
+
+/// A new placement of `sym` with the pin texts `pins`, as the register reads it before it is put on a sheet: without
+/// device, sheet, location or main symbol.
+pub fn unplaced(sym: &SymbolFile, pins: &[String]) -> PlacementInfo {
+    let mut r = Record::new("Sym 0".to_string());
+    r.lines.push(Line::new(format!("sign {}", sym.id())));
+    r.lines.push(Line::new(format!("kind {}", sym.kind())));
+    r.lines.push(Line::new(format!("name {}", sym.name())));
+    for a in pins {
+        r.lines.push(Line::new(format!("ans {a}")));
+    }
+    for sk in xref::numbered_slots(&xref::library_slots(sym)) {
+        r.lines.push(Line::new(format!("que {sk}")));
+        r.lines.push(Line::new("end"));
+    }
+    of_record(&r)
+}
+
+/// A placement as its record reads, without the page.
+fn of_record(r: &Record) -> PlacementInfo {
     let code = KindCode::parse(&trimmed(r, "kind"));
     let location = trimmed(r, "lage");
-    let page = num(r, "pge").and_then(|i| p.page_by_index(i)).map(|pg| pg.num).or_else(|| location.split('.').next().and_then(|n| n.parse().ok())).unwrap_or(0);
     let texts = (1..=9u8).filter_map(|n| r.get_str(&format!("tx{n}")).map(|t| (n, t.trim().to_string()))).filter(|t| !t.1.is_empty()).collect();
     let name = trimmed(r, "name");
     let pins: Vec<String> = r.get_all("ans").map(|l| l.value_str().trim().to_string()).collect();
@@ -56,7 +80,7 @@ fn placement(p: &Project, r: &Record) -> PlacementInfo {
     PlacementInfo {
         id: placement_id(rec_index(r)),
         device: num(r, "ken").filter(|k| *k > 0).map(device_id),
-        page,
+        page: 0,
         location,
         class,
         role: code.role,

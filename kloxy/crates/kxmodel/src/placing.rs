@@ -3,6 +3,21 @@
 
 use crate::{DeviceId, Devices, Family, Field, PlacementId, Role, Sheet, P};
 
+/// What a symbol is, as far as placing it needs to know.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SymbolKind {
+    /// makes a device; a plain graphic makes none
+    pub device: bool,
+    pub role: Role,
+    pub family: Family,
+    /// letter of its kind: a contact takes the last tag of it on the sheet
+    pub letter: Option<char>,
+    /// letters the tag of a new main device starts with
+    pub letters: Option<String>,
+    /// its pins take the next number of their strip (a terminal)
+    pub numbered: bool,
+}
+
 /// Letters and number of a tag: `-K12` gives (`K`, 12). A sheet number in front (`101M2` by path, `123K1` by sheet)
 /// does not count.
 pub fn split_tag(t: &str) -> (String, Option<i64>) {

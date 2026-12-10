@@ -248,6 +248,12 @@ impl Doc {
         Ok(Doc { raw, objects, exts, enc, orig_bytes_len: data.len(), modified: false, gen: next_gen(), next_id, sheet: kxmodel::SheetId::default() })
     }
 
+    /// An empty sheet without head, in UTF-8.
+    pub fn blank() -> Doc {
+        let raw = RawFile { header: Vec::new(), items: Vec::new(), eof: true, tail: Vec::new() };
+        Doc { raw, objects: Vec::new(), exts: Vec::new(), enc: Encoding::Utf8, orig_bytes_len: 0, modified: false, gen: next_gen(), next_id: 1, sheet: kxmodel::SheetId::default() }
+    }
+
     /// The sheet this page is in its session (`Session::sheet_id`); 0 outside a session.
     pub fn sheet_id(&self) -> kxmodel::SheetId {
         self.sheet

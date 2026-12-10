@@ -26,7 +26,9 @@ fn both_on(tag: &str, page: i64) -> (Session, kxkxp::store::Project, SheetId, kx
         folder.put_sheet(f);
     }
     let sheet = s.sheet_id(page).expect("sheet");
-    (s, kxkxp::store::Project::new(folder), sheet, p)
+    let mut k = kxkxp::store::Project::new(folder);
+    k.set_symbols(Some(std::sync::Arc::new(convert::EwfSymbols::of(&s))));
+    (s, k, sheet, p)
 }
 
 /// Runs `edit` on both and compares answer, sheet model and device register.

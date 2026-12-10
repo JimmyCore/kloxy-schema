@@ -387,11 +387,11 @@ pub trait Undo<S: ?Sized> {
 
 /// Drawing order after a merge: the order now without `drop`; what `bring` brings back goes behind its nearest
 /// predecessor in `to` that is still there (else to the front).
-pub fn merge_order<K: Copy + Eq + std::hash::Hash>(cur: &[K], drop: &std::collections::HashSet<K>, bring: &std::collections::HashSet<K>, to: &[K]) -> Vec<K> {
-    let mut out: Vec<K> = cur.iter().copied().filter(|i| !drop.contains(i) && !bring.contains(i)).collect();
+pub fn merge_order<K: Clone + Eq + std::hash::Hash>(cur: &[K], drop: &std::collections::HashSet<K>, bring: &std::collections::HashSet<K>, to: &[K]) -> Vec<K> {
+    let mut out: Vec<K> = cur.iter().filter(|i| !drop.contains(i) && !bring.contains(i)).cloned().collect();
     for (k, id) in to.iter().enumerate().filter(|(_, i)| bring.contains(i)) {
         let at = to[..k].iter().rev().find_map(|p| out.iter().position(|x| x == p)).map(|i| i + 1).unwrap_or(0);
-        out.insert(at, *id);
+        out.insert(at, id.clone());
     }
     out
 }

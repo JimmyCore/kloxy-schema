@@ -7,6 +7,7 @@ use super::Session;
 use crate::doc::Doc;
 use crate::num::key_nums;
 use crate::raw::Line;
+use kxmodel::graph::{plan_break_wires, WireSplit};
 
 const EPS: f64 = 0.01;
 
@@ -31,56 +32,6 @@ fn line_of(doc: &Doc, i: usize) -> Option<[f64; 4]> {
 fn set_line(doc: &mut Doc, i: usize, v: [f64; 4]) {
     let o = &mut doc.objects[i];
     o.rec.set("line", &crate::num::fmt_nums(&v));
-}
-
-/// p strictly inside segment a-b (axis parallel segments only).
-fn inside(p: [f64; 2], a: [f64; 2], b: [f64; 2]) -> bool {
-    if (a[0] - b[0]).abs() < EPS && (p[0] - a[0]).abs() < EPS {
-        let (lo, hi) = (a[1].min(b[1]), a[1].max(b[1]));
-        return p[1] > lo + EPS && p[1] < hi - EPS;
-    }
-    if (a[1] - b[1]).abs() < EPS && (p[1] - a[1]).abs() < EPS {
-        let (lo, hi) = (a[0].min(b[0]), a[0].max(b[0]));
-        return p[0] > lo + EPS && p[0] < hi - EPS;
-    }
-    false
-}
-
-/// A wire that a device cuts: the wire `idx` as it is now (`whole`) and the two parts that remain when the piece between
-/// the outermost terminals on it is removed.
-#[derive(Clone, Debug, PartialEq)]
-pub struct WireSplit {
-    pub idx: usize,
-    pub whole: [f64; 4],
-    pub first: [f64; 4],
-    pub second: [f64; 4],
-}
-
-/// Which of `wires` (object index and line) a device with terminals `pins` cuts: a wire is cut when at least two terminals
-/// lie strictly inside it on its axis; the piece between the terminals nearest to its ends goes. The one rule behind
-/// [`Session::break_wires`] (placing a device) and the preview of placing, so the preview is exactly what the click does.
-pub fn plan_break_wires(wires: impl IntoIterator<Item = (usize, [f64; 4])>, pins: &[[f64; 2]]) -> Vec<WireSplit> {
-    let mut out = Vec::new();
-    if pins.len() < 2 {
-        return out;
-    }
-    for (i, v) in wires {
-        let (a, b) = ([v[0], v[1]], [v[2], v[3]]);
-        // two terminals inside this wire, on its axis
-        let on: Vec<[f64; 2]> = pins.iter().copied().filter(|p| inside(*p, a, b)).collect();
-        if on.len() < 2 {
-            continue;
-        }
-        // nearest terminal to a and to b
-        let d = |p: [f64; 2], q: [f64; 2]| (p[0] - q[0]).abs() + (p[1] - q[1]).abs();
-        let pa = *on.iter().min_by(|x, y| d(**x, a).total_cmp(&d(**y, a))).expect("on ist nicht leer");
-        let pb = *on.iter().min_by(|x, y| d(**x, b).total_cmp(&d(**y, b))).expect("on ist nicht leer");
-        if same(pa, pb) {
-            continue;
-        }
-        out.push(WireSplit { idx: i, whole: v, first: [a[0], a[1], pa[0], pa[1]], second: [pb[0], pb[1], b[0], b[1]] });
-    }
-    out
 }
 
 impl Session {

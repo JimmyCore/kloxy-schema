@@ -2,6 +2,7 @@
 
 mod kloxy;
 mod parity;
+mod placing;
 mod round_trip;
 mod rules;
 mod undo;

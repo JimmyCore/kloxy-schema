@@ -210,6 +210,9 @@ pub fn sheet(f: &SheetFile, data: &ProjectData) -> Sheet {
     s.form.sort();
     crate::nets::apply(&mut s, f, data);
     // estimated values follow the drawing, as when read from EWF; set or stored ones stay
+    if s.kind.origin == kxmodel::Origin::Estimated {
+        s.kind = s.estimated_kind();
+    }
     if s.terminal_line.is_none_or(|k| k.origin == kxmodel::Origin::Estimated) {
         s.terminal_line = s.estimated_terminal_line();
     }

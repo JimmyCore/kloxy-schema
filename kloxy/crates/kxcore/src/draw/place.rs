@@ -1,13 +1,13 @@
-//! Symbol setzen: der **Plan** des Werkzeugs. Bei jeder Bewegung rechnet der Kern, was ein Klick jetzt täte, und meldet es
-//! (`InputOut::place_plan`): Einfügepunkt (mit Magnet auf Leitungen und Anschlüsse), die Leitungen, in die das Gerät
-//! eingebunden wird, die Lücke dazwischen, Anschlüsse (verbunden oder offen), das nächste Kennzeichen und Hinweise. Der
-//! Klick wendet **denselben** Plan an: Einfügepunkt wie gemeldet, Schnitt der Leitungen über `kxewf::session::plan_break_wires`,
-//! dieselbe Regel, nach der `Session::place_symbol_ops` die Leitungen auftrennt.
+//! Place symbol: the tool's **plan**. On every move the core works out what a click would do now and reports it
+//! (`InputOut::place_plan`): insertion point (with magnet to wires and pins), the wires the device is spliced into,
+//! the gap between them, pins (connected or open), the next tag and hints. The click applies the **same** plan:
+//! insertion point as reported, wires cut via `kxmodel::graph::plan_break_wires`, the same rule by which
+//! `Session::place_symbol_ops` splits the wires.
 //!
-//! Drehen und Spiegeln (R, Umschalt+R) stehen im Werkzeug (`ToolState::place_rot`, `place_mirror`); das Schattenbild holt die
-//! Oberfläche einmal je Stellung (`ipc symbol` mit Drehung), nicht je Bewegung. Alt: frei, ohne Fang und ohne Einbinden.
+//! Rotate and mirror (R, Shift+R) live in the tool (`ToolState::place_rot`, `place_mirror`); the UI fetches the ghost image
+//! once per orientation (`ipc symbol` with rotation), not on every move. Alt: free, no snapping and no splicing.
 //!
-//! Die Kosten je Bewegung bleiben klein: Anschlüsse des Symbols je Stellung einmal, Leitungen und Punkte aus dem Fang-Index.
+//! The cost per move stays small: pins of the symbol once per orientation, wires and points from the snap index.
 
 use crate::base::geometry::snap_grid;
 use crate::commands::CommandOut;
@@ -17,61 +17,62 @@ use crate::out::{no, out};
 use crate::workspace::Workspace;
 use kxewf::draw::P;
 use kxewf::library::SymbolFile;
-use kxewf::session::{ops_of, plan_break_wires, transform_point, Transform};
+use kxewf::session::{ops_of, transform_point, Transform};
+use kxmodel::graph::plan_break_wires;
 use serde::Serialize;
 use std::collections::HashSet;
 use std::rc::Rc;
 
-/// Genauigkeit, mit der ein Anschluss auf einem Leitungsende oder Punkt liegt (wie `wires::EPS`).
+/// Tolerance for a pin to lie on a wire end or point (same as `wires::EPS`).
 const SAME: f64 = 0.01;
-/// So viele Anschlüsse des Symbols erzeugen höchstens Kandidaten für den Magnet.
+/// At most this many pins of the symbol produce candidates for the magnet.
 const MAX_PINS: usize = 32;
-/// So viele Verschiebungen prüft der Magnet höchstens.
+/// The magnet tries at most this many shifts.
 const MAX_SHIFTS: usize = 48;
 
-/// Ein Anschluss des Symbols im Plan.
+/// One pin of the symbol in the plan.
 #[derive(Serialize, Clone, Debug, Default, PartialEq)]
 pub struct PlanPin {
     pub p: P,
-    /// wird verbunden (Ende einer aufgetrennten Leitung, Leitungsende oder Anschluss an gleicher Stelle)
+    /// will be connected (end of a split wire, wire end, or a pin at the same spot)
     pub connected: bool,
 }
 
-/// Was ein Klick mit dem Symbol-Werkzeug jetzt täte.
+/// What a click with the symbol tool would do now.
 #[derive(Serialize, Clone, Debug, Default, PartialEq)]
 pub struct PlacePlan {
     pub id: String,
-    /// Drehung in Vierteln (0 bis 3) und Spiegelung: bestimmt das Schattenbild
+    /// Rotation in quarter turns (0 to 3) and mirroring: determine the ghost image
     pub rot: u8,
     pub mirror: bool,
-    /// Einfügepunkt (gefangen, mit Magnet)
+    /// Insertion point (snapped, with magnet)
     pub at: P,
-    /// der Einfügepunkt wurde auf eine Leitung oder einen Anschluss gezogen
+    /// the insertion point was pulled onto a wire or a pin
     pub magnet: bool,
-    /// ein Klick trennt Leitungen auf (Einbinden)
+    /// a click splits wires (splicing in)
     pub bind: bool,
     pub pins: Vec<PlanPin>,
-    /// Leitungen, in die eingebunden wird (ganze Stücke, heute)
+    /// Wires the device is spliced into (whole pieces, for now)
     pub wires: Vec<[f64; 4]>,
-    /// Strecken, die der Klick aus diesen Leitungen herausnimmt
+    /// Stretches the click cuts out of these wires
     pub gaps: Vec<[f64; 4]>,
-    /// Kennzeichen, das das Gerät bekommt (leer: keines)
+    /// Tag the device gets (empty: none)
     pub tag: String,
-    /// Hinweis am Zeiger
+    /// Hint at the pointer
     pub hint: String,
-    /// in der anderen Drehung würde das Gerät in eine Leitung passen
+    /// in the other rotation the device would fit into a wire
     pub turn: bool,
-    /// Vorschläge, wohin sich die freien Anschlüsse verbinden liessen (gestrichelt; erst wenn der Zeiger ruht)
+    /// Suggestions where the free pins could be connected (dashed; only when the pointer rests)
     pub auto: Vec<[f64; 4]>,
-    /// Hilfslinien: gleiche Höhe oder Flucht wie ein Anschluss eines anderen Geräts, Mitte eines Pfads (siehe `draw::align`)
+    /// Guide lines: same height or alignment as a pin of another device, middle of a path (see `draw::align`)
     #[serde(skip)]
     pub guides: Vec<[f64; 4]>,
-    /// Leitungen, die der Klick nicht auftrennt (ein Abzweig läge sonst frei im Gerät)
+    /// Wires the click does not split (a branch would otherwise float free inside the device)
     #[serde(skip)]
     pub keep: Vec<kxmodel::ElementId>,
 }
 
-/// Geometrie des Symbols in der gewählten Stellung (einmal je Symbol, Drehung und Spiegelung).
+/// Geometry of the symbol in the chosen orientation (once per symbol, rotation and mirroring).
 pub(crate) struct PlaceGeom {
     pub id: String,
     pub name: String,
@@ -79,11 +80,11 @@ pub(crate) struct PlaceGeom {
     pub mirror: bool,
     pub sym: Rc<SymbolFile>,
     pub ops: Vec<Transform>,
-    /// Anschlüsse relativ zum Einfügepunkt, in der Stellung
+    /// Pins relative to the insertion point, in this orientation
     pub pins: Vec<P>,
-    /// dieselben, um ein weiteres Viertel gedreht (für den Hinweis „R: passend drehen“)
+    /// the same, turned a further quarter (for the hint "R: passend drehen")
     pub pins_turn: Vec<P>,
-    /// Rahmen des Symbols (x0, y0, x1, y1) relativ zum Einfügepunkt, in der Stellung
+    /// Frame of the symbol (x0, y0, x1, y1) relative to the insertion point, in this orientation
     pub frame: [f64; 4],
 }
 
@@ -95,17 +96,16 @@ fn add(a: P, b: P) -> P {
     [a[0] + b[0], a[1] + b[1]]
 }
 
-/// Ergebnis der Prüfung einer Lage: aufgetrennte Leitungen, Verbindung je Anschluss und die Zahl verbundener Anschlüsse.
+/// Result of checking a position: split wires, connection per pin and the number of connected pins.
 struct Eval {
-    splits: Vec<kxewf::session::WireSplit>,
+    splits: Vec<kxmodel::graph::WireSplit>,
     conn: Vec<bool>,
     score: usize,
-    /// Leitungen, die nicht aufgetrennt werden, weil auf dem Stück zwischen den Anschlüssen ein Abzweig, Punkt oder Anschluss liegt
-    /// (er hinge sonst frei im Gerät)
+    /// Wires that are not split because a branch, point or pin lies on the stretch between the pins (it would float free inside the device)
     keep: Vec<kxmodel::ElementId>,
 }
 
-/// Liegt auf dem Stück a–b (achsenparallel) im Inneren ein Kandidat des Fangindex (Leitungsende, Punkt, Anschluss)?
+/// Is there a snap index candidate (wire end, point, pin) strictly inside the axis-parallel stretch a–b?
 fn carries(ix: &SnapIndex, a: P, b: P) -> bool {
     let mid = [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0];
     let half = (a[0] - b[0]).abs().max((a[1] - b[1]).abs()) / 2.0 + SAME;
@@ -124,8 +124,8 @@ fn carries(ix: &SnapIndex, a: P, b: P) -> bool {
     })
 }
 
-/// Prüft die Lage `pins` (absolut): welche Leitungen trennt ein Klick auf (`bind`), welche Anschlüsse sind verbunden.
-/// Gesperrte Leitungen (`locked`: Objektnummern) trennt kein Klick auf (die Sperre fiele sonst mit der Lage der Leitung weg).
+/// Checks the position `pins` (absolute): which wires a click splits (`bind`) and which pins are connected.
+/// Locked wires (`locked`: object ids) are never split (the lock would otherwise be lost with the wire's position).
 fn eval(ix: &SnapIndex, pins: &[P], bind: bool, locked: &HashSet<kxmodel::ElementId>) -> Eval {
     let mut ids: Vec<u32> = Vec::new();
     for p in pins {
@@ -134,13 +134,13 @@ fn eval(ix: &SnapIndex, pins: &[P], bind: bool, locked: &HashSet<kxmodel::Elemen
     ids.sort_unstable();
     ids.dedup();
     ids.retain(|i| !locked.contains(&ix.seg_obj[*i as usize]));
-    // `idx` der Auftrennung: Stück im Fangindex
+    // `idx` of a split: the piece in the snap index
     let mut splits = if bind { plan_break_wires(ids.iter().map(|i| (*i as usize, ix.segs[*i as usize])), pins) } else { vec![] };
-    // ein Abzweig auf dem herausgeschnittenen Stück: diese Leitung bleibt ganz (der Klick bekommt sie als gesperrt mit)
+    // a branch on the cut-out stretch: this wire stays whole (the click gets it as locked)
     let keep: Vec<kxmodel::ElementId> = splits.iter().filter(|s| carries(ix, [s.first[2], s.first[3]], [s.second[0], s.second[1]])).map(|s| ix.seg_obj[s.idx]).collect();
     splits.retain(|s| !keep.contains(&ix.seg_obj[s.idx]));
-    // ein Symbol mit einem einzigen Anschluss (Klemme) sitzt mitten auf der Leitung und ist damit verbunden; bei mehrpoligen gilt
-    // nur das Einbinden oder ein Leitungsende (sonst zöge der Magnet ein quer stehendes Gerät mit einem Anschluss an die Leitung)
+    // a symbol with a single pin (terminal) sitting mid-wire is connected; for multi-pin symbols only splicing or a wire end counts
+    // (otherwise the magnet would pull a crosswise device onto the wire by one pin)
     let single = pins.len() == 1;
     let conn: Vec<bool> = pins
         .iter()
@@ -154,9 +154,9 @@ fn eval(ix: &SnapIndex, pins: &[P], bind: bool, locked: &HashSet<kxmodel::Elemen
     Eval { splits, conn, score, keep }
 }
 
-/// Die beste Verschiebung des Einfügepunkts `c`: Kandidaten sind das Auflegen eines Anschlusses auf eine waagrechte oder
-/// senkrechte Leitung (nur quer zur Leitung) und auf einen Anschluss oder ein Leitungsende in `reach`. Gewählt wird die Lage mit den
-/// meisten verbundenen Anschlüssen, bei Gleichstand die kleinste Verschiebung (Verschiebung null gewinnt, wenn sie schon passt).
+/// The best shift of the insertion point `c`: candidates are putting a pin onto a horizontal or vertical wire (across the wire only)
+/// and onto a pin or wire end within `reach`. The position with the most connected pins wins; on a tie the smallest shift
+/// (shift zero wins if it already fits).
 fn best_shift(ix: &SnapIndex, c: P, rel: &[P], reach: f64, bind: bool, locked: &HashSet<kxmodel::ElementId>) -> (P, Eval) {
     let mut shifts: Vec<P> = vec![[0.0, 0.0]];
     for r in rel.iter().take(MAX_PINS) {
@@ -208,7 +208,7 @@ fn best_shift(ix: &SnapIndex, c: P, rel: &[P], reach: f64, bind: bool, locked: &
 }
 
 impl Workspace {
-    /// Symbol, Drehung und Anschlüsse für das Werkzeug bereit machen (einmal je Symbol und Stellung).
+    /// Prepare symbol, rotation and pins for the tool (once per symbol and orientation).
     pub(crate) fn ensure_place_geom(&mut self) -> Option<Rc<PlaceGeom>> {
         let id = self.tool.place.clone()?;
         let (rot, mirror) = (self.tool.place_rot, self.tool.place_mirror);
@@ -232,8 +232,8 @@ impl Workspace {
                 })
                 .collect()
         };
-        // Rahmen = was das Gerät zeichnet (wie `device_frames` nach dem Setzen), nicht der Rahmen der Bibliothek: der ist grösser als
-        // das Bild, und eine Verbindung von einem Anschluss am Rand nach aussen gälte sonst als „durch das Gerät“
+        // Frame = what the device draws (like `device_frames` after placing), not the library frame: that one is larger than
+        // the image, and a connection from an edge pin outwards would count as "through the device"
         let mut frame = [f64::MAX, f64::MAX, f64::MIN, f64::MIN];
         for prim in kxewf::draw::symbol_prims_ops(&sym, [0.0, 0.0], &ops) {
             let b = kxsdk::geom::prim_bbox(&prim);
@@ -249,7 +249,7 @@ impl Workspace {
         Some(g)
     }
 
-    /// Das Kennzeichen, das das Gerät bekäme (einmal je Blattstand und Symbol).
+    /// The tag the device would get (once per sheet state and symbol).
     fn place_tag_preview(&mut self, page: i64, g: &PlaceGeom) -> String {
         let gen = self.doc.page_gen.get(&page).copied().unwrap_or(0);
         if let Some((p, n, id, t)) = &self.tool.place_tag {
@@ -259,13 +259,13 @@ impl Workspace {
         }
         let tag = self.doc.session.as_ref().and_then(|s| s.default_tag(page, &g.sym)).unwrap_or_default();
         self.tool.place_tag = Some((page, gen, g.id.clone(), tag.clone()));
-        // das Blatt hat sich geändert (Setzen, Rückgängig, Löschen): Verbindungsvorschläge von vorher gelten nicht mehr
+        // the sheet changed (place, undo, delete): earlier connection suggestions no longer apply
         self.tool.place_auto = None;
         tag
     }
 
-    /// Der Plan für den Zeiger `raw` auf `page`: derselbe Weg für die Bewegung (Vorschau) und den Klick. `alt`: frei.
-    /// Liefert zusätzlich Symbol und Schritte (Drehen, Spiegeln) zum Setzen.
+    /// The plan for pointer `raw` on `page`: the same path for the move (preview) and the click. `alt`: free.
+    /// Also returns the symbol and the steps (rotate, mirror) for placing.
     pub(crate) fn plan_place(&mut self, page: i64, raw: P, tol: f64, alt: bool) -> Option<(PlacePlan, Rc<PlaceGeom>)> {
         let g = self.ensure_place_geom()?;
         let ix = self.snap_index(page)?;
@@ -276,12 +276,12 @@ impl Workspace {
         let reach = self.doc.snap_reach(tol);
         let locked = self.doc.locked_set(page);
         let (mut shift, mut ev) = if alt { ([0.0, 0.0], eval(&ix, &g.pins.iter().map(|r| add(c, *r)).collect::<Vec<_>>(), false, &locked)) } else { best_shift(&ix, c, &g.pins, reach, bind, &locked) };
-        // Hilfslinien: gleiche Höhe wie andere Geräte, Pfadmitte. Ziehen dürfen sie nur, wenn kein Magnet auf eine Leitung oder einen
-        // Anschluss gezogen hat (Einbinden geht vor)
+        // Guide lines: same height as other devices, path middle. They may pull only if the magnet did not pull onto a wire or a
+        // pin (splicing comes first)
         let guides = if alt {
             vec![]
         } else {
-            // nur, wenn nichts verbunden ist: ein Anschluss auf einem Leitungsende oder fremden Anschluss bleibt dort
+            // only if nothing is connected: a pin on a wire end or another pin stays there
             let pull = shift == [0.0, 0.0] && ev.splits.is_empty() && ev.score == 0;
             let base = add(c, shift);
             let pins: Vec<P> = g.pins.iter().map(|r| add(base, *r)).collect();
@@ -295,7 +295,7 @@ impl Workspace {
         };
         let at = add(c, shift);
         let abs: Vec<P> = g.pins.iter().map(|r| add(at, *r)).collect();
-        // in der anderen Drehung würde es passen?
+        // would it fit in the other rotation?
         let turn = bind && ev.score == 0 && !g.pins_turn.is_empty() && best_shift(&ix, c, &g.pins_turn, reach, true, &locked).1.score > 0;
         let tag = self.place_tag_preview(page, &g);
         let hint = if !ev.splits.is_empty() {
@@ -312,9 +312,9 @@ impl Workspace {
         } else {
             String::new()
         };
-        // offene Vorschläge für das zuletzt gesetzte Gerät: der Zeiger sagt, wie man sie übernimmt
+        // open suggestions for the device placed last: the pointer says how to accept them
         let hint = if hint.is_empty() { self.auto_links().map(|(_, l)| format!("Enter: {} Verbindung(en) ziehen, Esc verwirft", l.len())).unwrap_or_default() } else { hint };
-        // Verbindungsvorschläge der Vorschau gelten nur für genau diese Lage
+        // connection suggestions of the preview apply only to exactly this position
         let auto = match &self.tool.place_auto {
             Some((p, l)) if same(*p, at) => l.clone(),
             _ => vec![],
@@ -339,10 +339,10 @@ impl Workspace {
         Some((plan, g))
     }
 
-    /// Verbindungsvorschläge für die freien Anschlüsse des schwebenden Symbols (nur wenn der Zeiger ruht): genau die Regel nach dem
-    /// Klick (`Workspace::plan_links`), Vorschau == Klick. Der Netzgraph des Blatts ist je Stand zwischengespeichert.
+    /// Connection suggestions for the free pins of the floating symbol (only when the pointer rests): exactly the rule used after the
+    /// click (`Workspace::plan_links`), so preview == click. The sheet's net graph is cached per state.
     fn place_auto_links(&mut self, page: i64, plan: &PlacePlan, g: &PlaceGeom) -> Vec<[f64; 4]> {
-        // dieselbe Regel wie nach dem Klick (`plan_links`): das schwebende Gerät zählt mit Anschlüssen und Rahmen als Gerät
+        // same rule as after the click (`plan_links`): the floating device counts as a device with its pins and frame
         let sources: Vec<P> = plan.pins.iter().filter(|p| !p.connected).map(|p| p.p).collect();
         let all: Vec<P> = plan.pins.iter().map(|p| p.p).collect();
         let f = g.frame;
@@ -354,11 +354,11 @@ impl Workspace {
     pub(crate) fn input_place(&mut self, ev: &InputEv, out: &mut InputOut) {
         let raw = [ev.x, ev.y];
         match ev.kind.as_str() {
-            // „up“ wie „move“: nach dem Klick bleiben Fangmarke und Plan stehen (sonst fiele das Schattenbild bis zur nächsten Bewegung zurück)
-            // „double“ wie „move“: der zweite Klick eines Doppelklicks setzt nichts (siehe `place_last`), der Plan bleibt stehen
+            // "up" like "move": after the click the snap mark and plan stay (otherwise the ghost image would drop back until the next move)
+            // "double" like "move": the second click of a double click places nothing (see `place_last`), the plan stays
             "move" | "up" | "double" => match self.plan_place(ev.page, raw, ev.tol, ev.alt) {
                 Some((mut plan, g)) => {
-                    // der Zeiger ruht: Verbindungsvorschläge einmal rechnen
+                    // the pointer rests: compute connection suggestions once
                     if self.tool.place_settled && !ev.alt && plan.auto.is_empty() {
                         let auto = self.place_auto_links(ev.page, &plan, &g);
                         self.tool.place_auto = Some((plan.at, auto.clone()));
@@ -382,23 +382,23 @@ impl Workspace {
                 };
                 out.snap = Some(plan.at);
                 self.tool.snap_kind.set(SnapKind::Insert);
-                // derselbe Ort wie das eben gesetzte Gerät, und seither nichts geändert (zweiter Klick eines Doppelklicks):
-                // kein zweites Gerät deckungsgleich darauf
+                // same spot as the device just placed, and nothing changed since (second click of a double click):
+                // no second device exactly on top of it
                 if self.tool.place_last.as_ref().is_some_and(|(pg, at, gen, key)| *pg == ev.page && *gen == self.doc.gen && same(*at, plan.at) && *key == (g.id.clone(), g.rot, g.mirror)) {
                     self.set_message("Hier steht schon dasselbe Gerät (Doppelklick?): nichts gesetzt.");
                     out.guides = plan.guides.clone();
                     out.place_plan = Some(plan);
                     return;
                 }
-                // die Leitung trägt zwischen den Anschlüssen einen Abzweig: Einbinden ginge nicht, ohne ihn abzuschneiden, und
-                // ohne Einbinden läge das Gerät kurzgeschlossen auf der Leitung. Nur mit Alt (frei ablegen).
+                // the wire carries a branch between the pins: splicing in would cut it off, and without splicing the device
+                // would sit short-circuited on the wire. Only with Alt (free drop).
                 if !ev.alt && !plan.keep.is_empty() {
                     self.set_message("Nicht gesetzt: zwischen den Anschlüssen liegt ein Abzweig. Gerät verschieben oder mit Alt nur ablegen.");
                     out.guides = plan.guides.clone();
                     out.place_plan = Some(plan);
                     return;
                 }
-                // SPS-Symbole sind Geräte: auf einem Prinzipblatt wären sie nur Bild (kein Kennzeichen, kein Verweis, keine Karte)
+                // PLC symbols are devices: on a principle sheet they would be a mere picture (no tag, no reference, no card)
                 if kxsdk::library::plc::is_plc_symbol(&id) && self.doc.session.as_ref().is_some_and(|s| s.is_principle_sheet(ev.page)) {
                     self.set_message(format!(
                         "Nicht gesetzt: Blatt {} ist ein Prinzipschema. SPS-Karten und Kanal-Boxen gehören auf ein Elektroblatt (dort werden sie Geräte mit Kennzeichen und Verweis).",
@@ -415,18 +415,18 @@ impl Workspace {
                 let s = self.doc.session.as_mut().expect("Schema offen: input() prüft die Sitzung vor jedem Werkzeug");
                 match s.place_symbol_ops(ev.page, &g.sym, plan.at, None, &g.ops, bind, &locked) {
                     Some(range) => {
-                        // neues Gerät bekommt das nächste freie Kennzeichen, neue Klemmen die nächste Nummer
+                        // a new device gets the next free tag, new terminals the next number
                         // a view of an existing device takes that device's tag
                         let tags = if self.tool.places_view() { 0 } else { s.retag_pasted(ev.page, &range) };
                         let terms = s.number_pasted_terminals(ev.page, &range);
-                        // SPS-Kanal oder Kartenübersicht: Kennzeichen der Karte, Klemmennummern, Texte des Datenpunkts
+                        // PLC channel or card overview: card tag, terminal numbers, texts of the data point
                         let plc_note = match self.tool.plc_bind.take() {
                             Some(b) => Some(crate::plant::plc::apply_bind(self, ev.page, &range, &b)),
-                            // Station oder Karte aus der Bibliothek: das Symbol ist das Gerät, die Daten folgen
+                            // station or card from the library: the symbol is the device, the data follows
                             None if kxsdk::library::plc::is_plc_symbol(&id) => crate::plant::plcdraw::adopt_placed(self),
                             None => None,
                         };
-                        // «Gerät setzen aus Artikel»: Typ und Anschlussnamen des Artikels, im selben Schritt
+                        // "place device from article": type and pin names of the article, in the same step
                         let typ_note = self.tool.place_typ.clone().and_then(|(t, src)| self.doc.type_placed(ev.page, &range, &t, &src));
                         let typ_note = crate::commands::view_placed(self, ev.page, &range).or(typ_note);
                         self.select_ids(ev.page, range);
@@ -439,7 +439,7 @@ impl Workspace {
                         match plc_note {
                             Some(note) => {
                                 self.set_message(note);
-                                // ein SPS-Symbol ist eine einzelne Darstellung: danach wieder Auswahl
+                                // a PLC symbol is a single representation: back to select afterwards
                                 self.tool.place = None;
                                 self.tool.tool = Tool::Select;
                             }
@@ -452,9 +452,9 @@ impl Workspace {
                                 typ_note.map(|n| format!(". {n}")).unwrap_or_default()
                             )),
                         }
-                        // der Plan für den nächsten Klick an derselben Stelle (Kennzeichen, Anschlüsse am neuen Gerät)
+                        // the plan for the next click at the same spot (tag, pins at the new device)
                         if let Some((mut next, _)) = self.plan_place(ev.page, raw, ev.tol, ev.alt) {
-                            // Verbindungsvorschläge für das eben gesetzte Gerät: am Zeiger sagen, wie man sie übernimmt
+                            // connection suggestions for the device just placed: tell at the pointer how to accept them
                             if let Some((_, l)) = self.auto_links() {
                                 next.hint = format!("Enter: {} Verbindung(en) ziehen, Esc verwirft", l.len());
                             }
@@ -481,9 +481,9 @@ impl Workspace {
     }
 }
 
-/// Befehl `tool.place.variant` (Tab) und `tool.place.variant.back` (Umschalt+Tab): das schwebende Symbol gegen die
-/// nächste (vorige) Variante seiner Familie tauschen (`kxsdk::symbols::family`, Schütz -10 → -01 → -11). Drehung und
-/// Spiegelung bleiben.
+/// Command `tool.place.variant` (Tab) and `tool.place.variant.back` (Shift+Tab): swap the floating symbol for the
+/// next (previous) variant of its family (`kxsdk::symbols::family`, contactor -10 → -01 → -11). Rotation and
+/// mirroring are kept.
 pub fn variant(w: &mut Workspace, back: bool) -> CommandOut {
     let Some(id) = w.tool.place.clone().filter(|_| w.tool.tool == Tool::Place) else {
         return no(w, "Erst ein Symbol wählen (Symbol, dann Tab wechselt die Variante).");
@@ -502,14 +502,14 @@ pub fn variant(w: &mut Workspace, back: bool) -> CommandOut {
     out(w, true, msg, vec![])
 }
 
-/// Befehl `tool.place.rotate` (R) und `tool.place.mirror` (Umschalt+R): das schwebende Symbol drehen (um 90°
-/// im Sinne der Blattkoordinaten, wie „Drehen“) oder links/rechts spiegeln.
+/// Command `tool.place.rotate` (R) and `tool.place.mirror` (Shift+R): rotate the floating symbol (by 90° in
+/// sheet coordinates, like "Drehen") or mirror it left/right.
 pub fn turn(w: &mut Workspace, mirror: bool) -> CommandOut {
     if w.tool.tool != Tool::Place || w.tool.place.is_none() {
         return no(w, "Erst ein Symbol wählen (Symbol, dann R dreht, Umschalt+R spiegelt).");
     }
     if mirror {
-        // Spiegeln nach dem Drehen: dieselbe Stellung wie „erst spiegeln, dann Gegendrehung“
+        // mirroring after rotating: the same orientation as "mirror first, then counter-rotate"
         w.tool.place_mirror = !w.tool.place_mirror;
         w.tool.place_rot = (4 - w.tool.place_rot) % 4;
     } else {
