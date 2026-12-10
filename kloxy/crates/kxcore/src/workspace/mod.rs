@@ -10,6 +10,7 @@ use std::rc::Rc;
 use std::time::Instant;
 
 mod document;
+mod edit;
 mod history;
 mod pages;
 mod proposal_slot;

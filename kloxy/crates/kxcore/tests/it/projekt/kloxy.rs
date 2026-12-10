@@ -48,7 +48,7 @@ fn a_converted_project_opens_with_the_pages_drawings_and_model_of_its_original()
     }
     // what still needs the EWF session says so; view commands work
     k.select_ids(102, [k.doc.model(102).unwrap().devices[0].symbol]);
-    let r = exec(&mut k, "mod.delete");
+    let r = exec(&mut k, "mod.copy");
     assert!(!r.ok && r.message == kxcore::commands::EWF_ONLY, "{}", r.message);
     assert!(exec(&mut k, "view.grid").ok);
 }
@@ -88,4 +88,58 @@ fn clicks_and_frames_select_on_a_kloxy_schematic_as_on_its_original() {
         assert_eq!(ewf.sel_ids(), k.sel_ids(), "a frame over a quarter of sheet {num}");
     }
     assert!(selected > 20, "clicks hit something: {selected}");
+}
+
+/// Pins of every device on the sheet, by element, rounded to what EWF keeps.
+fn pins(w: &Workspace, num: i64) -> Vec<(kxmodel::ElementId, [i64; 2])> {
+    let m = w.doc.model(num).unwrap();
+    m.devices.iter().flat_map(|d| d.pins.iter()).map(|p| (p.id, [(p.at[0] * 100.0).round() as i64, (p.at[1] * 100.0).round() as i64])).collect()
+}
+
+/// What both stores must agree on after a step: drawing order, pins, free texts.
+type State = (Vec<kxmodel::ElementId>, Vec<(kxmodel::ElementId, [i64; 2])>, Vec<String>);
+
+fn state(w: &Workspace, num: i64) -> State {
+    let m = w.doc.model(num).unwrap();
+    (m.order.clone(), pins(w, num), m.texts.iter().map(|t| t.text.clone()).collect())
+}
+
+#[test]
+fn turning_ordering_texts_and_deleting_work_on_a_kloxy_schematic_as_on_its_original_with_undo() {
+    let _einst = kxcore::settings::SettingsHere::enter();
+    let p = kxtest::Projekt::mehrzweckhalle("kxs-edit");
+    let mut ewf = Workspace::open(p.path());
+    assert!(exec(&mut ewf, "file.tokloxy").ok);
+    let mut k = Workspace::open(&p.path().with_extension("kxs"));
+    let num = k.doc.page_nums().into_iter().find(|n| k.doc.model(*n).is_some_and(|m| !m.texts.is_empty() && m.devices.len() > 1)).expect("a sheet with texts and devices");
+    let start = state(&k, num);
+    assert_eq!(start, state(&ewf, num));
+    let m = k.doc.model(num).unwrap();
+    let device = m.devices[1].members.clone();
+    let text = m.texts[0].id;
+    let steps: [(&str, Vec<kxmodel::ElementId>, Option<String>); 5] = [
+        ("mod.rotate", device.clone(), None),
+        ("mod.mirror", device.clone(), None),
+        ("mod.back", device.clone(), None),
+        ("text.set", vec![text], Some(format!("{}\nGeändert", text.as_u32()))),
+        ("mod.delete", device.clone(), None),
+    ];
+    for (cmd, sel, arg) in &steps {
+        for w in [&mut ewf, &mut k] {
+            w.select_ids(num, sel.iter().copied());
+            let r = kxcore::exec_arg(w, cmd, arg.as_deref());
+            assert!(r.ok, "{cmd}: {}", r.message);
+        }
+        assert_eq!(state(&k, num), state(&ewf, num), "after {cmd}");
+    }
+    assert!(k.doc.model(num).unwrap().pos_of(device[0]).is_none(), "the device is deleted");
+    for _ in &steps {
+        assert!(exec(&mut k, "edit.undo").ok);
+    }
+    assert_eq!(state(&k, num), start, "undo brings every step back");
+    assert!(!exec(&mut k, "edit.undo").ok, "nothing more to undo");
+    for _ in &steps {
+        assert!(exec(&mut k, "edit.redo").ok);
+    }
+    assert_eq!(state(&k, num), state(&ewf, num), "redo does every step again");
 }

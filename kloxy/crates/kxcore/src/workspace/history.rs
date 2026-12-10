@@ -185,7 +185,7 @@ impl Workspace {
 
     pub fn undo(&mut self) -> bool {
         if self.doc.session.is_none() {
-            return false;
+            return self.kloxy_step(true);
         }
         let Some(mut step) = self.doc.undo.pop() else { return false };
         self.doc.navs += 1;
@@ -221,7 +221,7 @@ impl Workspace {
 
     pub fn redo(&mut self) -> bool {
         if self.doc.session.is_none() {
-            return false;
+            return self.kloxy_step(false);
         }
         let Some(mut step) = self.doc.redo.pop() else { return false };
         self.doc.navs += 1;

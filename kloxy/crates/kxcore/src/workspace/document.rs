@@ -29,6 +29,8 @@ pub struct Document {
     pub(super) hit_grids: HashMap<i64, (Arc<Vec<Item>>, Rc<kxmodel::Grid>)>,
     pub(super) undo: Vec<Step>,
     pub(super) redo: Vec<Step>,
+    /// undo and redo on a kloxy project
+    pub(super) kloxy_steps: super::edit::KloxySteps,
     /// redo list set aside by `checkpoint`, handed back by `drop_checkpoint`
     pub(super) saved_redo: Option<Vec<Step>>,
     /// rises with undo, redo and rollback (so the follow-up tells change from navigation)

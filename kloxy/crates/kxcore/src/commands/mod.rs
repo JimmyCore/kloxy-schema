@@ -346,7 +346,7 @@ fn exec_core(w: &mut Workspace, id: &str, arg: Option<&str>) -> CommandOut {
             done(w, format!("Linienmodus {name}"), vec![])
         }
         "edit.selectall" => {
-            let page = if page > 0 { page } else { w.doc.session.as_ref().and_then(|s| s.page_list().first().map(|p| p.0)).unwrap_or(0) };
+            let page = if page > 0 { page } else { w.doc.page_nums().first().copied().unwrap_or(0) };
             let items = w.doc.page_items(page);
             let ids = {
                 let ok = w.doc.selectable(page);
@@ -362,13 +362,10 @@ fn exec_core(w: &mut Workspace, id: &str, arg: Option<&str>) -> CommandOut {
                 return failed(w, "Nichts gewählt.");
             }
             let sel = w.sel_ids();
-            w.doc.checkpoint();
-            if let Err(e) = kxsdk::ops::delete(w.doc.session.as_mut().expect("schematic open: exec_arg checks is_open before every command"), page, &sel) {
-                w.doc.drop_checkpoint();
+            if let Err(e) = w.doc.edit(page, |s| kxsdk::ops::delete(s, page, &sel)) {
                 return failed(w, e.to_string());
             }
             w.view.clear_selection();
-            w.doc.touch(page);
             done(w, format!("{} Objekte gelöscht.", sel.len()), vec![page])
         }
         "mod.copy" => {
