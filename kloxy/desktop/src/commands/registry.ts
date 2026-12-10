@@ -3,7 +3,9 @@
 
 import { core, type CommandOut } from "../ipc";
 import { applyFlags, refreshSheets, setPanels, store, view, type Workspace } from "../state";
-import { closeSheetTab, detachAtCursor, openSheetTab, stepSheetTab } from "../shell/sheetTabs";
+import { closeSheetTab, detachAtCursor, lastList, openListSheetTab, openSheetTab, stepSheetTab } from "../shell/sheetTabs";
+import { listFor, LISTS } from "../lists/listKinds";
+import { proj } from "../project/ipc";
 import { applyPages, convertToKloxy, openDocument } from "./open";
 import { saveAs } from "./saveas";
 import { focusChat } from "../ai/Chat";
@@ -61,6 +63,13 @@ const sheet = () => view.sheet;
 async function turnPlace(id: string) {
   await execKernel(id);
   view.sheet?.resendPointer();
+}
+
+/** Opens the list of the current list sheet as a grid, else the list opened last. */
+async function openCurrentList() {
+  const page = store.get().page;
+  const ov = page ? await proj.listOverview().catch(() => null) : null;
+  openListSheetTab(listFor(ov?.sheets.find((s) => s.page === page)?.kind, lastList));
 }
 
 /** "Nur Blatt": if anything is still open, close everything (the ribbon too); else open everything again. */
@@ -187,6 +196,8 @@ export const COMMANDS: Command[] = [
   { id: "proj.versions", label: "Versionen", cmd: "VERSIONEN", desc: "Revisionsbaum wie bei Git: Stände festhalten, Vorschläge der KI, Zweige, zurückholen", own: true, run: () => void showTab("versionen") },
   { id: "ver.save", label: "Version festhalten", cmd: "FESTHALTEN", desc: "Den Stand als Version festhalten (speichert das Schema)" },
   { id: "proj.revisions", label: "Revisionen", cmd: "REVISIONEN", desc: "Änderungsstand: neue Revision, Änderungen erfassen, freigeben, Schriftfeld schreiben", own: true, run: () => openPanel("proj.revisions") },
+  { id: "list.open", label: "Liste", cmd: "LISTE", desc: "Liste des aktuellen Listenblatts als Tabelle in einem eigenen Tab: sortieren, filtern, suchen, nach Excel kopieren; folgt dem Schema (Pfeil: alle Listen)", own: true, run: () => void openCurrentList() },
+  ...LISTS.map((l) => ({ id: `list.open.${l.id}`, label: l.title, cmd: `LISTE${l.id.toUpperCase()}`, desc: `${l.title} als Tabelle in einem eigenen Tab`, own: true, run: () => openListSheetTab(l.id) })),
   { id: "lists.manage", label: "Listen", cmd: "LISTEN", desc: "Stückliste, Geräte, Klemmen, Kabel als Tabelle bearbeiten, Listenblätter anlegen und ergänzen, CSV und Excel", own: true, run: () => void showTab("listen") },
   { id: "proj.plant.new", label: "Neue Anlage", cmd: "ANLAGENEU", desc: "Die Blätter einer neuen Anlage (=H12) nach Gewerk anlegen, mit Ort und Bezeichnung", own: true, run: () => openPanel("proj.plant.new") },
   { id: "proj.plant.change", label: "Anlage/Ort ändern", cmd: "ANLAGEÄNDERN", desc: "=Anlage und +Ort für mehrere Blätter ändern; die Kennzeichen der Geräte folgen", own: true, run: () => openPanel("proj.plant.change") },

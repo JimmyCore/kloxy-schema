@@ -6,6 +6,7 @@
 // ein Blatt in mehreren Tabs offen sein (zwei Ausschnitte): Öffnen legt immer einen neuen Tab an. Springt ein Blatt-Tab
 // auf ein anderes Blatt (Verweis, Bild ab), wechselt nur er sein Blatt.
 // Ein gelöster Tab (`win`) steht in einem eigenen Fenster: nicht in der Leiste, nie der aktive Tab des Hauptfensters.
+// A list tab (`list`) shows a list as a grid; each list is open at most once, and it stays in the bar.
 
 /** Lage eines Fensters in physischen Pixeln (wie die gelösten Reiter). */
 export interface WinRect {
@@ -17,8 +18,10 @@ export interface WinRect {
 
 export interface SheetTab {
   id: string;
-  /** Blattnummer; `null` = alle Blätter */
+  /** Blattnummer; `null` = alle Blätter or a list */
   page: number | null;
+  /** the list this tab shows (id of the list definition) */
+  list?: string;
   /** in einem eigenen Fenster */
   win?: boolean;
   /** zuletzt gemeldete Lage des eigenen Fensters (bleibt nach dem Andocken für das nächste Lösen) */
@@ -36,6 +39,9 @@ export const initialTabs = (): TabsState => ({ tabs: [{ id: ALL_ID, page: null }
 
 /** Tabs in der Leiste des Hauptfensters (ohne die gelösten). */
 export const docked = (s: TabsState) => s.tabs.filter((t) => !t.win);
+
+/** The tab of all sheets: the first one, it always stays. */
+export const isAll = (t: SheetTab) => t.page === null && !t.list;
 
 /** Neue Kennung, eindeutig im Zustand; bleibt, wenn der Tab sein Blatt wechselt (die Ansicht des Tabs bleibt dieselbe). */
 const nextId = (s: TabsState) => `t${1 + Math.max(0, ...s.tabs.map((t) => Number(t.id.slice(1)) || 0))}`;
@@ -56,6 +62,17 @@ export function openTab(s: TabsState, page: number, after: string = s.active): T
   return { tabs, active: tab.id };
 }
 
+/** Opens a list in a tab next to the active one, or makes its open tab active. */
+export function openListTab(s: TabsState, list: string): TabsState {
+  const open = s.tabs.find((t) => t.list === list);
+  if (open) return activateTab(s, open.id);
+  const at = s.tabs.findIndex((t) => t.id === s.active);
+  const tabs = s.tabs.slice();
+  const tab = { id: nextId(s), page: null, list };
+  tabs.splice(at < 0 ? tabs.length : at + 1, 0, tab);
+  return { tabs, active: tab.id };
+}
+
 /** Zweiter Tab mit demselben Blatt, gleich rechts daneben, aktiv. */
 export function duplicateTab(s: TabsState, id: string): TabsState {
   const t = s.tabs.find((q) => q.id === id);
@@ -65,7 +82,7 @@ export function duplicateTab(s: TabsState, id: string): TabsState {
 /** Tab schliessen; der Tab «alle Blätter» bleibt. War er aktiv, wird der Nachbar aktiv (rechts, sonst links). */
 export function closeTab(s: TabsState, id: string): TabsState {
   const i = s.tabs.findIndex((t) => t.id === id);
-  if (i < 0 || s.tabs[i].page === null) return s;
+  if (i < 0 || isAll(s.tabs[i])) return s;
   const active = s.active === id ? neighbour(s, id) : s.active;
   return { tabs: s.tabs.filter((t) => t.id !== id), active };
 }
@@ -92,7 +109,7 @@ export function retargetTab(s: TabsState, id: string, page: number): TabsState {
 /** Tab in der Leiste verschieben: vor den Tab `before`, `null` = ans Ende. «Alle Blätter» bleibt vorne. */
 export function moveTab(s: TabsState, id: string, before: string | null): TabsState {
   const t = s.tabs.find((q) => q.id === id);
-  if (!t || t.page === null || before === id) return s;
+  if (!t || isAll(t) || before === id) return s;
   const rest = s.tabs.filter((q) => q.id !== id);
   const at = before === null ? rest.length : rest.findIndex((q) => q.id === before);
   if (at < 1) return s;
@@ -135,6 +152,8 @@ export function pruneTabs(s: TabsState, pages: number[]): TabsState {
  *  Stelle in dieser Liste (`null` = alle Blätter). */
 export interface SavedTab {
   page: number;
+  /** a list tab (then `page` is 0) */
+  list?: string;
   win?: boolean;
   rect?: WinRect;
 }
@@ -144,8 +163,8 @@ export interface SavedTabs {
 }
 
 export function saveTabs(s: TabsState): SavedTabs {
-  const own = s.tabs.filter((t) => t.page !== null);
-  const tabs = own.map((t) => ({ page: t.page!, ...(t.win ? { win: true } : {}), ...(t.rect ? { rect: t.rect } : {}) }));
+  const own = s.tabs.filter((t) => !isAll(t));
+  const tabs = own.map((t) => (t.list ? { page: 0, list: t.list } : { page: t.page!, ...(t.win ? { win: true } : {}), ...(t.rect ? { rect: t.rect } : {}) }));
   const at = own.findIndex((t) => t.id === s.active);
   return { tabs, active: at < 0 ? null : at };
 }
@@ -170,6 +189,11 @@ export function loadTabs(saved: unknown, pages: number[]): TabsState {
   const have = new Set(pages);
   let active = ALL_ID;
   o.tabs.forEach((t, i) => {
+    if (t && typeof t.list === "string" && t.list) {
+      s = { ...openListTab({ ...s, active: s.tabs[s.tabs.length - 1].id }, t.list), active: ALL_ID };
+      if (i === o.active) active = s.tabs[s.tabs.length - 1].id;
+      return;
+    }
     if (!t || typeof t.page !== "number" || !have.has(t.page)) return;
     s = openTab(s, t.page, s.tabs[s.tabs.length - 1].id);
     const id = s.active;

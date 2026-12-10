@@ -3,7 +3,7 @@
 // Tabs von entfernten Blättern gehen zu.
 
 import { useSyncExternalStore } from "react";
-import { activateTab, attachTab, closeTab, detachTab, duplicateTab, initialTabs, loadTabs, moveTab, openTab, pruneTabs, retargetTab, saveTabs, setTabRect, stepTab, type TabsState, type WinRect } from "../sheet/tabs";
+import { activateTab, attachTab, closeTab, detachTab, duplicateTab, initialTabs, loadTabs, moveTab, openListTab, openTab, pruneTabs, retargetTab, saveTabs, setTabRect, stepTab, type TabsState, type WinRect } from "../sheet/tabs";
 import { cursorRect } from "../dock/windows";
 import { store } from "../state";
 
@@ -70,6 +70,15 @@ export const useSheetTabs = () => useSyncExternalStore(sheetTabs.subscribe, shee
 /** Blatt in einem neuen Tab öffnen, auch wenn es schon offen ist (wie im Browser). */
 export function openSheetTab(page: number) {
   if (pageNums().includes(page)) set(openTab(state, page));
+}
+
+/** The list opened last, for «Liste» without a list sheet. */
+export let lastList: string | undefined;
+
+/** Opens a list as a grid in its own tab, or shows its open tab. */
+export function openListSheetTab(list: string) {
+  lastList = list;
+  set(openListTab(state, list));
 }
 
 /** Blatt in einem eigenen, neuen Fenster öffnen (an `rect`); der aktive Tab der Leiste bleibt. */
