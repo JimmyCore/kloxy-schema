@@ -163,6 +163,11 @@ impl Session {
     }
 }
 
+/// The box of a `rect` line as x0, y0, x1, y1.
+fn rect4(o: &crate::doc::Obj) -> Option<[f64; 4]> {
+    o.raw_nums("rect").filter(|v| v.len() >= 4).map(|v| [v[0].min(v[0] + v[2]), v[1].min(v[1] + v[3]), v[0].max(v[0] + v[2]), v[1].max(v[1] + v[3])])
+}
+
 fn appearance_of(o: &crate::doc::Obj) -> kxmodel::edit::Appearance {
     let st = &o.style;
     let kind = o.raw_kind();
@@ -184,7 +189,14 @@ fn appearance_of(o: &crate::doc::Obj) -> kxmodel::edit::Appearance {
             },
         }
     });
-    kxmodel::edit::Appearance { stroke: drawn.then(|| stroke_of_style(st)), fill: if drawn { fill_of_style(st) } else { Fill::None }, figure: figure_of(o), text, outline: o.bbox() }
+    kxmodel::edit::Appearance {
+        stroke: drawn.then(|| stroke_of_style(st)),
+        fill: if drawn { fill_of_style(st) } else { Fill::None },
+        figure: figure_of(o),
+        text,
+        outline: o.bbox(),
+        text_box: rect4(o),
+    }
 }
 
 /// The definition of a symbol file, from library `library` (none for one the project made).

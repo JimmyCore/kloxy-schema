@@ -1,0 +1,307 @@
+//! Operations on the texts of devices: tag, article, pin names and the other fields. A text change refits the box of
+//! the text to its new width, keeping its justified edge, and the outline of the device follows its parts.
+
+use super::{bbox_union, refused, Index, Register};
+use crate::file::{self, Device, Item, Part, PlacementRec, Rect, SheetFile, TagRule};
+use kxmodel::edit::EditError;
+use kxmodel::{ElementId, Field, Sheet, What, P};
+
+/// The box of a text of `size` after its text changed to `text`: as wide as the text, the edge it is justified on stays.
+fn refit(old: Rect, size: f64, align: Option<file::Align>, text: &str) -> Rect {
+    let w = kxmodel::fitted_width(text, size);
+    let width = old[2] - old[0];
+    let x = match align {
+        Some(file::Align::Center) => old[0] + width / 2.0 - w / 2.0,
+        Some(file::Align::Right) => old[0] + width - w,
+        _ => old[0],
+    };
+    [x, old[1], x + w, old[3]]
+}
+
+/// Sets the text of a text part and refits its box; `at` is the corner of the box unless the part has a point of its own.
+fn put_part_text(p: &mut Part, text: &str) {
+    match p {
+        Part::Text { text: t, at, look, outline, .. } => {
+            *t = text.to_string();
+            if let Some(o) = outline {
+                *o = refit(*o, look.size_pt, look.align, text);
+                if let Some(a) = at {
+                    *a = [o[0], o[1]];
+                }
+            }
+        }
+        Part::Pin { name, at, label: Some(l), outline, .. } => {
+            *name = text.trim().to_string();
+            refit_label(l, at, outline, text);
+        }
+        Part::Port { at, label: Some(l), outline, .. } => refit_label(l, at, outline, text),
+        _ => {}
+    }
+}
+
+/// A pin or port label: its box follows the text, the outline of the part also covers its point.
+fn refit_label(l: &mut file::PinLabel, at: &P, outline: &mut Option<Rect>, text: &str) {
+    l.text = text.to_string();
+    let Some(old) = l.area.or(*outline) else { return };
+    let area = refit(old, l.look.size_pt, l.look.align, text);
+    l.area = l.area.map(|_| area);
+    *outline = Some(bbox_union(area, *at));
+}
+
+/// The outline of a device is the box of all its parts but the frame.
+pub(super) fn refresh_outline(d: &mut Device) {
+    d.outline = d.parts.iter().filter(|p| !matches!(p, Part::Frame { .. })).filter_map(Part::outline).reduce(|a, b| [a[0].min(b[0]), a[1].min(b[1]), a[2].max(b[2]), a[3].max(b[3])]);
+}
+
+/// Reads a typed tag: `=plant`, `+place` and the tag itself (`-K1`, `K1`), blanks dropped, upper case by the rule.
+pub(super) fn parse_tag(input: &str, rule: TagRule) -> (Option<String>, Option<String>, String) {
+    let s: String = input.split_whitespace().collect::<Vec<_>>().join("");
+    let s = if rule.upper { s.to_uppercase() } else { s };
+    let (mut plant, mut place, mut tag) = (None, None, String::new());
+    let mut cur = String::new();
+    let mut kind = '-';
+    let mut flush = |k: char, v: &mut String| {
+        if v.is_empty() {
+            return;
+        }
+        match k {
+            '=' => plant = Some(std::mem::take(v)),
+            '+' => place = Some(std::mem::take(v)),
+            _ => tag = std::mem::take(v),
+        }
+    };
+    for c in s.chars() {
+        if c == '=' || c == '+' || c == '-' {
+            flush(kind, &mut cur);
+            kind = c;
+        } else {
+            cur.push(c);
+        }
+    }
+    flush(kind, &mut cur);
+    (plant, place, tag)
+}
+
+/// What a device shows for its tag on a sheet of plant `page_plant` and place `page_place`: plant and place only where
+/// they differ from the sheet's, one per line.
+fn shown_tag(rule: TagRule, tag: &str, plant: &str, place: &str, page_plant: &str, page_place: &str) -> String {
+    let mut lines = Vec::new();
+    if !plant.is_empty() && plant != page_plant {
+        lines.push(format!("={plant}"));
+    }
+    if !place.is_empty() && (place != page_place || tag.is_empty()) {
+        lines.push(format!("+{place}"));
+    }
+    if !tag.is_empty() {
+        lines.push(if rule.prefix { format!("-{tag}") } else { tag.to_string() });
+    }
+    lines.join("\n")
+}
+
+/// A linked contact of a coil: its tag decides the coil it belongs to.
+fn is_contact(p: &PlacementRec) -> bool {
+    matches!(p.role, file::Role::Linked | file::Role::LinkedPart) && matches!(p.class, file::Class::Coil | file::Class::Switch | file::Class::Protection)
+}
+
+fn is_channel(p: &PlacementRec) -> bool {
+    p.channel.is_some() || p.class == file::Class::PlcChannel
+}
+
+/// The device a part belongs to.
+fn device_mut(f: &mut SheetFile, k: usize) -> &mut Device {
+    match &mut f.items[k] {
+        Item::Device(d) => d,
+        _ => unreachable!("the index says this item is a device"),
+    }
+}
+
+/// The tag a device gets by the text the user typed: the device record of that tag (made when there is none), the text
+/// the sheet shows for it. Returns that text.
+fn retag(f: &mut SheetFile, reg: &mut Register, k: usize, input: &str) -> Option<String> {
+    let pid = device_mut(f, k).placement?;
+    let (page_plant, page_place) = (f.head.plant.clone(), f.head.place.clone());
+    let at = reg.placements.iter().position(|p| p.id == pid)?;
+    let (plant, place, tag) = parse_tag(input, reg.rule);
+    if tag.is_empty() && place.is_none() {
+        reg.placements[at].device = None;
+        return Some(String::new());
+    }
+    let (plant, place) = (plant.unwrap_or(page_plant.clone()), place.unwrap_or(page_place.clone()));
+    let class = reg.placements[at].class;
+    let found = reg.devices.iter().find(|d| d.tag == tag && d.plant == plant && d.place == place && (!tag.is_empty() || d.class == class)).map(|d| d.id);
+    let id = found.unwrap_or_else(|| {
+        let id = reg.next_device;
+        reg.next_device += 1;
+        reg.devices.push(file::DeviceRec { id, tag: tag.clone(), class, plant: plant.clone(), place: place.clone() });
+        id
+    });
+    reg.placements[at].device = Some(id);
+    Some(shown_tag(reg.rule, &tag, &plant, &place, &page_plant, &page_place))
+}
+
+/// Sets the text of element `id` as the sheet does for a text object: the tag, the article and the names of the pins
+/// keep up what the register keeps of them.
+fn put_text(f: &mut SheetFile, reg: &mut Register, id: ElementId, text: &str) -> Result<(), EditError> {
+    let index = Index::of(f);
+    let Some(&(k, in_device)) = index.at.get(&id.as_u32()) else { return Err(EditError::NoElement(id)) };
+    if !in_device {
+        return match &mut f.items[k] {
+            Item::Text { text: t, .. } => {
+                *t = text.to_string();
+                Ok(())
+            }
+            Item::DeviceText { text: t, look, .. } => {
+                // the box of a justified text is not stored, so its corner cannot follow the new width
+                if look.align.is_some_and(|a| a != file::Align::Left) {
+                    return Err(refused("Einen ausgerichteten Text ohne Kasten ändern"));
+                }
+                *t = text.to_string();
+                Ok(())
+            }
+            _ => Err(refused("Diesen Text ändern")),
+        };
+    }
+    let Item::Device(d) = &f.items[k] else { return Err(refused("Diesen Text ändern")) };
+    let Some(pi) = d.parts.iter().position(|p| p.id() == id.as_u32()) else { return Err(refused("Diesen Text ändern")) };
+    enum Kind {
+        Tag,
+        Article,
+        Pin,
+        Other,
+    }
+    let (kind, field) = match &d.parts[pi] {
+        Part::Text { field, .. } if field == "tag" => (Kind::Tag, field.clone()),
+        Part::Text { field, .. } if field == "type" => (Kind::Article, field.clone()),
+        Part::Text { field, .. } => (Kind::Other, field.clone()),
+        Part::Pin { label: Some(_), .. } => (Kind::Pin, "pin".to_string()),
+        Part::Port { label: Some(_), .. } => (Kind::Other, "point".to_string()),
+        _ => return Err(refused("Diesen Text ändern")),
+    };
+    let placement = d.placement.and_then(|pid| reg.placements.iter().position(|p| p.id == pid));
+    match kind {
+        Kind::Tag => {
+            if placement.is_some_and(|i| is_contact(&reg.placements[i])) {
+                return Err(refused("Das Kennzeichen eines Kontakts ändern"));
+            }
+            put_part_text(&mut device_mut(f, k).parts[pi], text);
+            if let Some(shown) = retag(f, reg, k, text) {
+                if shown != text {
+                    put_part_text(&mut device_mut(f, k).parts[pi], &shown);
+                }
+            }
+        }
+        Kind::Article => {
+            let typ = text.trim();
+            let d = device_mut(f, k);
+            for p in d.parts.iter_mut().filter(|p| matches!(p, Part::Text { field, .. } if field == "type")) {
+                put_part_text(p, typ);
+            }
+            d.article = typ.to_string();
+            if let Some(i) = placement {
+                reg.placements[i].article = typ.to_string();
+            }
+        }
+        Kind::Pin => {
+            let d = device_mut(f, k);
+            // the pin names of the register run in the order of the pins on the sheet
+            let n = d.parts[..pi].iter().filter(|p| matches!(p, Part::Pin { label: Some(_), .. })).count();
+            put_part_text(&mut d.parts[pi], text);
+            if let Some(i) = placement {
+                let pins = &mut reg.placements[i].pins;
+                match n.cmp(&pins.len()) {
+                    std::cmp::Ordering::Less => pins[n] = text.trim().to_string(),
+                    std::cmp::Ordering::Equal => pins.push(text.trim().to_string()),
+                    std::cmp::Ordering::Greater => {}
+                }
+            }
+        }
+        Kind::Other => {
+            // the texts of a PLC channel are kept in the register and on the partner as well
+            if placement.is_some_and(|i| is_channel(&reg.placements[i])) && (field == "desc" || field.starts_with("text")) {
+                return Err(refused("Kanaltexte einer SPS ändern"));
+            }
+            put_part_text(&mut device_mut(f, k).parts[pi], text);
+        }
+    }
+    refresh_outline(device_mut(f, k));
+    Ok(())
+}
+
+/// The text part of `field` of the device `device` is a part of.
+fn device_text(m: &Sheet, device: ElementId, field: &Field) -> Result<ElementId, EditError> {
+    let dev = m.device_of(device).ok_or(EditError::WrongElement(device, "kein Teil eines Geräts"))?;
+    dev.text(field).map(|t| t.id).ok_or(EditError::WrongElement(device, "ein Gerät ohne dieses Textfeld"))
+}
+
+pub(super) fn set_tag(f: &mut SheetFile, reg: &mut Register, m: &Sheet, device: ElementId, tag: &str) -> Result<(), EditError> {
+    let t = device_text(m, device, &Field::Tag)?;
+    put_text(f, reg, t, tag)
+}
+
+pub(super) fn set_article(f: &mut SheetFile, reg: &mut Register, m: &Sheet, device: ElementId, article: &str) -> Result<(), EditError> {
+    let t = device_text(m, device, &Field::Type)?;
+    put_text(f, reg, t, article)
+}
+
+pub(super) fn set_device_text(f: &mut SheetFile, reg: &mut Register, m: &Sheet, device: ElementId, field: &Field, text: &str) -> Result<(), EditError> {
+    if matches!(field, Field::Tag | Field::Type | Field::Pin) {
+        return Err(EditError::Refused("Kennzeichen, Artikel und Anschlussnamen haben eigene Operationen.".into()));
+    }
+    let t = device_text(m, device, field)?;
+    put_text(f, reg, t, text)
+}
+
+pub(super) fn set_pin_name(f: &mut SheetFile, reg: &mut Register, m: &Sheet, pin: ElementId, name: &str) -> Result<(), EditError> {
+    if !Index::of(f).at.contains_key(&pin.as_u32()) {
+        return Err(EditError::NoElement(pin));
+    }
+    if !matches!(m.what(pin), What::Device { part: kxmodel::DevPart::Text(Field::Pin), .. }) {
+        return Err(EditError::WrongElement(pin, "kein Anschluss"));
+    }
+    put_text(f, reg, pin, name)
+}
+
+pub(super) fn set_text(f: &mut SheetFile, reg: &mut Register, m: &Sheet, text: ElementId, to: &str) -> Result<(), EditError> {
+    if !Index::of(f).at.contains_key(&text.as_u32()) {
+        return Err(EditError::NoElement(text));
+    }
+    if matches!(m.what(text), What::Wire(_) | What::Line(_) | What::Junction(_) | What::Shape(_)) {
+        return Err(EditError::WrongElement(text, "kein Text"));
+    }
+    put_text(f, reg, text, to)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const RULE: TagRule = TagRule { prefix: true, upper: true };
+
+    #[test]
+    fn a_typed_tag_splits_into_plant_place_and_tag() {
+        assert_eq!(parse_tag(" =l01 +tz05 -k1 ", RULE), (Some("L01".into()), Some("TZ05".into()), "K1".into()));
+        assert_eq!(parse_tag("K3", RULE), (None, None, "K3".into()));
+        assert_eq!(parse_tag("+Dach", TagRule { prefix: true, upper: false }), (None, Some("Dach".into()), String::new()));
+        assert_eq!(parse_tag("", RULE), (None, None, String::new()));
+    }
+
+    #[test]
+    fn a_tag_shows_plant_and_place_only_where_the_sheet_has_others() {
+        assert_eq!(shown_tag(RULE, "K1", "L01", "TZ01", "L01", "TZ01"), "-K1");
+        assert_eq!(shown_tag(RULE, "K1", "L02", "TZ01", "L01", "TZ01"), "=L02\n-K1");
+        assert_eq!(shown_tag(RULE, "K1", "L01", "SCHR", "L01", "TZ01"), "+SCHR\n-K1");
+        // a device without tag shows its place whatever the sheet's is
+        assert_eq!(shown_tag(RULE, "", "L01", "TZ01", "L01", "TZ01"), "+TZ01");
+        assert_eq!(shown_tag(TagRule { prefix: false, upper: true }, "K1", "", "", "L01", "TZ01"), "K1");
+    }
+
+    #[test]
+    fn a_text_box_keeps_the_edge_it_is_justified_on() {
+        let old = [100.0, 10.0, 160.0, 22.0];
+        let w = kxmodel::fitted_width("ab", 12.0);
+        assert_eq!(refit(old, 12.0, None, "ab"), [100.0, 10.0, 100.0 + w, 22.0]);
+        assert_eq!(refit(old, 12.0, Some(file::Align::Right), "ab"), [160.0 - w, 10.0, 160.0, 22.0]);
+        let c = refit(old, 12.0, Some(file::Align::Center), "ab");
+        assert_eq!((c[0] + c[2]) / 2.0, 130.0);
+    }
+}

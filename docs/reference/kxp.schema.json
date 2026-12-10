@@ -640,6 +640,25 @@
           "number"
         ],
         "type": "object"
+      },
+      "TagRule": {
+        "additionalProperties": false,
+        "description": "How a device tag typed by the user is read and how it is shown on the sheet.",
+        "properties": {
+          "prefix": {
+            "description": "shown with a leading `-` (`-K1`)",
+            "type": "boolean"
+          },
+          "upper": {
+            "description": "typed lower case becomes upper case",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "prefix",
+          "upper"
+        ],
+        "type": "object"
       }
     },
     "description": "`project.json`.",
@@ -676,6 +695,14 @@
           "$ref": "#/definitions/SheetEntry"
         },
         "type": "array"
+      },
+      "tag_rule": {
+        "allOf": [
+          {
+            "$ref": "#/definitions/TagRule"
+          }
+        ],
+        "description": "how device tags are typed and shown"
       },
       "version": {
         "format": "uint32",
@@ -922,6 +949,13 @@
           "type": "integer"
         },
         "type": "array"
+      },
+      "place": {
+        "type": "string"
+      },
+      "plant": {
+        "description": "plant (`=`) and place (`+`) of the sheet: a tag without its own shows them only where they differ from these",
+        "type": "string"
       },
       "terminal_line_pt": {
         "anyOf": [
@@ -1637,6 +1671,19 @@
         "additionalProperties": false,
         "description": "The text of a pin as drawn.",
         "properties": {
+          "area": {
+            "description": "the box the text is set in; the outline of the part also covers its point",
+            "items": {
+              "format": "double",
+              "type": "number"
+            },
+            "maxItems": 4,
+            "minItems": 4,
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "at": {
             "items": {
               "format": "double",
@@ -2059,6 +2106,10 @@
               "null"
             ]
           },
+          "mirror": {
+            "description": "the symbol mirrored left and right before it is turned",
+            "type": "boolean"
+          },
           "outline": {
             "description": "outline of all parts",
             "items": {
@@ -2092,6 +2143,12 @@
           "symbol": {
             "description": "name of the symbol (`symbols.jsonl`); empty when there is none",
             "type": "string"
+          },
+          "turn": {
+            "description": "quarter turns counter-clockwise from the symbol as defined, after mirroring left and right",
+            "format": "uint8",
+            "minimum": 0.0,
+            "type": "integer"
           },
           "type": {
             "enum": [

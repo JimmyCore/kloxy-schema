@@ -250,8 +250,9 @@ fn rect4(o: &Obj) -> Option<[f64; 4]> {
     o.raw_nums("rect").filter(|v| v.len() >= 4).map(|v| [v[0], v[1], v[2], v[3]])
 }
 
+/// How the text is set: by its justification as the style gives it at this object.
 fn align(o: &Obj) -> Option<Align> {
-    match o.raw_int("tjust")? {
+    match o.style.tjust() {
         0 => Some(Align::Left),
         1 => Some(Align::Center),
         2 => Some(Align::Right),

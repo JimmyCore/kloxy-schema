@@ -52,6 +52,8 @@ fn sheet(id: u32, number: i64) -> SheetFile {
         terminal_line_pt: Some(Known { value: 434.0, origin: Origin::Estimated }),
         bands: None,
         wire_origin: Origin::Rule,
+        plant: "L01".into(),
+        place: String::new(),
         order: vec![1, 8, 2, 5, 6, 7],
     };
     let device = Device {
@@ -63,6 +65,8 @@ fn sheet(id: u32, number: i64) -> SheetFile {
         class: Class::Protection,
         role: Role::Main,
         at: [300.0, 600.0],
+        turn: 1,
+        mirror: true,
         outline: Some([280.0, 560.0, 340.0, 640.0]),
         frame: Some([290.0, 570.0, 310.0, 630.0]),
         locked: false,
@@ -70,7 +74,7 @@ fn sheet(id: u32, number: i64) -> SheetFile {
             Part::Frame { id: 2, outline: None },
             Part::Symbol { id: 3, outline: Some([290.0, 570.0, 310.0, 630.0]) },
             Part::Text { id: 4, field: "tag".into(), text: "-102F1".into(), at: Some([312.0, 610.0]), look: look(), outline: None },
-            Part::Pin { id: 5, name: "1".into(), at: [300.0, 640.0], label: Some(PinLabel { text: "1".into(), at: None, look: look() }), outline: None },
+            Part::Pin { id: 5, name: "1".into(), at: [300.0, 640.0], label: Some(PinLabel { text: "1".into(), at: None, area: Some([300.0, 640.0, 308.0, 652.0]), look: look() }), outline: None },
         ],
     };
     // written out of order on purpose: the file is sorted by id
@@ -102,6 +106,7 @@ fn project() -> ProjectData {
             next_device: 2,
             next_potential: 2,
             sheets: vec![SheetEntry { id: 1, number: 101 }, SheetEntry { id: 2, number: 102 }],
+            tag_rule: TagRule { prefix: false, upper: true },
         },
         devices: vec![DeviceRec { id: 1, tag: "102F1".into(), class: Class::Protection, plant: String::new(), place: String::new() }],
         placements: vec![PlacementRec {

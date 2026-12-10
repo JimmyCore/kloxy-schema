@@ -34,6 +34,31 @@ pub struct ProjectFile {
     pub next_potential: u32,
     /// the sheets in the order of the book
     pub sheets: Vec<SheetEntry>,
+    /// how device tags are typed and shown
+    #[serde(default, skip_serializing_if = "TagRule::is_default")]
+    pub tag_rule: TagRule,
+}
+
+/// How a device tag typed by the user is read and how it is shown on the sheet.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct TagRule {
+    /// shown with a leading `-` (`-K1`)
+    pub prefix: bool,
+    /// typed lower case becomes upper case
+    pub upper: bool,
+}
+
+impl Default for TagRule {
+    fn default() -> TagRule {
+        TagRule { prefix: true, upper: true }
+    }
+}
+
+impl TagRule {
+    fn is_default(&self) -> bool {
+        *self == TagRule::default()
+    }
 }
 
 /// A sheet in the book: its id stays, its number is what it is called and names its file.
@@ -305,6 +330,11 @@ pub struct SheetHead {
     pub bands: Option<Known<Bands>>,
     /// how wires were told apart from drawn lines
     pub wire_origin: Origin,
+    /// plant (`=`) and place (`+`) of the sheet: a tag without its own shows them only where they differ from these
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub plant: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub place: String,
     /// all elements in drawing order, the first at the bottom
     pub order: Vec<u32>,
 }
@@ -357,6 +387,10 @@ pub struct TextLook {
 
 fn is_false(b: &bool) -> bool {
     !*b
+}
+
+fn is_zero(n: &u8) -> bool {
+    *n == 0
 }
 
 /// A drawn figure; `a` and `b` are opposite corners of its box.
@@ -550,6 +584,12 @@ pub struct Device {
     pub role: Role,
     /// insertion point
     pub at: P,
+    /// quarter turns counter-clockwise from the symbol as defined, after mirroring left and right
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub turn: u8,
+    /// the symbol mirrored left and right before it is turned
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub mirror: bool,
     /// outline of all parts
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub outline: Option<Rect>,
@@ -642,6 +682,9 @@ pub struct PinLabel {
     pub text: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub at: Option<P>,
+    /// the box the text is set in; the outline of the part also covers its point
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub area: Option<Rect>,
     pub look: TextLook,
 }
 

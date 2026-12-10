@@ -170,6 +170,9 @@ pub struct Appearance {
     pub text: Option<TextLook>,
     /// the box it covers on the sheet, x0, y0, x1, y1
     pub outline: Option<crate::Rect>,
+    /// the box the text is set in, where the format keeps one: it may lie beside the point of a pin, so it is not always
+    /// the outline
+    pub text_box: Option<crate::Rect>,
 }
 
 /// Turning and mirroring: devices about their insertion point, other drawn elements about the middle of their common

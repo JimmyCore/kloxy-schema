@@ -1,6 +1,8 @@
 //! A kloxy project as a store of model operations: the operations change the sheet files, the model follows from them
 //! (`crate::model`). What the store cannot do yet it refuses with a German message.
 
+mod text;
+
 use crate::file::{self, Item, Part, SheetFile};
 use crate::{map, model, Folder};
 use kxmodel::edit::{Applied, Edit, EditError, Figure, Look, Store, Stroke, Wires};
@@ -16,6 +18,14 @@ pub struct Project {
     pub folder: Folder,
     /// models of the sheets as they are now, by sheet id
     models: Mutex<HashMap<u32, Arc<Sheet>>>,
+}
+
+/// What an operation may change beside the sheet: the device register and the rule for tags.
+struct Register {
+    placements: Vec<file::PlacementRec>,
+    devices: Vec<file::DeviceRec>,
+    next_device: i64,
+    rule: file::TagRule,
 }
 
 fn refused(what: &str) -> EditError {
@@ -43,6 +53,11 @@ fn outline(f: &Figure) -> Option<file::Rect> {
         }
         Figure::Polygon(points) => bbox(points),
     }
+}
+
+/// The box of `r` and the point `p`.
+fn bbox_union(r: file::Rect, p: P) -> file::Rect {
+    [r[0].min(p[0]), r[1].min(p[1]), r[2].max(p[0]), r[3].max(p[1])]
 }
 
 fn shift(p: &mut P, by: P) {
@@ -263,7 +278,7 @@ impl Project {
         self.models.lock().unwrap_or_else(|e| e.into_inner()).remove(&sheet);
     }
 
-    fn run(f: &mut SheetFile, placements: &mut Vec<file::PlacementRec>, edit: &Edit) -> Result<(), EditError> {
+    fn run(f: &mut SheetFile, reg: &mut Register, model: Option<&Sheet>, edit: &Edit) -> Result<(), EditError> {
         match edit {
             Edit::AddWire { from, to, stroke, .. } => Self::wires(f, &[(*from, *to)], stroke.as_ref(), true),
             Edit::AddWires { pieces, stroke, junctions, .. } => Self::wires(f, pieces, stroke.as_ref(), *junctions),
@@ -301,7 +316,7 @@ impl Project {
                     shift_item(&mut f.items[k], *by);
                     // a placement moved: its location in the register follows
                     if let Item::Device(d) = &f.items[k] {
-                        if let Some(p) = d.placement.and_then(|id| placements.iter_mut().find(|p| p.id == id)) {
+                        if let Some(p) = d.placement.and_then(|id| reg.placements.iter_mut().find(|p| p.id == id)) {
                             p.location = format!("{number}.{}", header.path_at(d.at[0]));
                         }
                     }
@@ -330,7 +345,7 @@ impl Project {
                 Ok(())
             }
             Edit::Delete { ids, .. } => {
-                let register = placements;
+                let register = &mut reg.placements;
                 let items = Index::of(f).items(ids)?;
                 let gone: HashSet<u32> = items.iter().flat_map(|k| ids_of(&f.items[*k])).collect();
                 let placements: HashSet<i64> = items.iter().filter_map(|k| if let Item::Device(d) = &f.items[*k] { d.placement } else { None }).collect();
@@ -369,7 +384,11 @@ impl Project {
             }
             Edit::Place { .. } => Err(refused("Symbole setzen")),
             Edit::Turn { .. } => Err(refused("Drehen und Spiegeln")),
-            Edit::SetTag { .. } | Edit::SetArticle { .. } | Edit::SetPinName { .. } | Edit::SetDeviceText { .. } => Err(refused("Gerätetexte ändern")),
+            Edit::SetTag { device, tag, .. } => text::set_tag(f, reg, model.ok_or(EditError::NoSheet(edit.sheet()))?, *device, tag),
+            Edit::SetArticle { device, article, .. } => text::set_article(f, reg, model.ok_or(EditError::NoSheet(edit.sheet()))?, *device, article),
+            Edit::SetDeviceText { device, field, text, .. } => text::set_device_text(f, reg, model.ok_or(EditError::NoSheet(edit.sheet()))?, *device, field, text),
+            Edit::SetPinName { pin, name, .. } => text::set_pin_name(f, reg, model.ok_or(EditError::NoSheet(edit.sheet()))?, *pin, name),
+            Edit::SetText { text, to, .. } => text::set_text(f, reg, model.ok_or(EditError::NoSheet(edit.sheet()))?, *text, to),
             #[allow(unreachable_patterns)]
             _ => Err(refused("Diese Operation")),
         }
@@ -398,14 +417,21 @@ impl Store for Project {
     fn apply(&mut self, edit: &Edit) -> Result<Applied, EditError> {
         let sheet = edit.sheet();
         let id = sheet.as_u32();
+        self.folder.sheet_and_data(id).map_err(|_| EditError::NoSheet(sheet))?;
+        // the operations on texts look at the model of the sheet as it is
+        let model =
+            if matches!(edit, Edit::SetTag { .. } | Edit::SetArticle { .. } | Edit::SetDeviceText { .. } | Edit::SetPinName { .. } | Edit::SetText { .. }) { Store::sheet(self, sheet) } else { None };
         let (f, data) = self.folder.sheet_and_data(id).map_err(|_| EditError::NoSheet(sheet))?;
         // work on copies: a refused operation leaves the project as it was
-        let (mut work, mut register) = (f.clone(), data.placements.clone());
-        Self::run(&mut work, &mut register, edit)?;
+        let mut work = f.clone();
+        let mut register = Register { placements: data.placements.clone(), devices: data.devices.clone(), next_device: data.project.next_device, rule: data.project.tag_rule };
+        Self::run(&mut work, &mut register, model.as_deref(), edit)?;
         let from = f.head.next_id;
         let new = work.head.order.iter().filter(|i| **i >= from).map(|i| ElementId::from_u32(*i)).collect();
         *f = work;
-        data.placements = register;
+        data.placements = register.placements;
+        data.devices = register.devices;
+        data.project.next_device = register.next_device;
         self.forget(id);
         Ok(Applied { new })
     }

@@ -26,7 +26,7 @@ pub struct DevText {
     pub font: String,
     /// placement the text belongs to (the same as the symbol's)
     pub placement: Option<PlacementId>,
-    /// alignment, if given
+    /// how the text is justified, when the format says
     pub align: Option<Align>,
     /// point of the text: for a pin and a connection point the point itself, else the corner of the text frame
     pub at: Option<P>,

@@ -39,6 +39,28 @@ fn the_device_register_and_the_symbols_in_use_come_along() {
 }
 
 #[test]
+fn the_outline_of_a_device_is_the_box_of_its_parts_but_the_frame() {
+    let (mut s, _p) = open("outlines");
+    let c = convert::to_kloxy(&mut s);
+    let mut wrong = Vec::new();
+    for d in c.sheets.iter().flat_map(|f| f.items.iter()).filter_map(|i| if let kxkxp::file::Item::Device(d) = i { Some(d) } else { None }).filter(|d| !d.locked) {
+        let parts = d.parts.iter().filter(|p| !matches!(p, kxkxp::file::Part::Frame { .. })).filter_map(|p| p.outline());
+        let union = parts.reduce(|a, b| [a[0].min(b[0]), a[1].min(b[1]), a[2].max(b[2]), a[3].max(b[3])]);
+        if union != d.outline {
+            wrong.push(format!("device {}: {:?} but its parts cover {:?}", d.id, d.outline, union));
+        }
+    }
+    assert!(
+        wrong.is_empty(),
+        "{}",
+        wrong.join(
+            "
+"
+        )
+    );
+}
+
+#[test]
 fn the_potentials_of_the_nets_stand_on_their_first_wire_piece() {
     let (mut s, _p) = open("potentials");
     let c = convert::to_kloxy(&mut s);

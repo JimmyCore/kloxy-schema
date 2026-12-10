@@ -6,23 +6,7 @@ use crate::raw::Line;
 use crate::style::{Attr, Style};
 use crate::text;
 
-/// Approximate Helvetica advance width (em units).
-fn char_em(c: char) -> f64 {
-    match c {
-        ' ' | 'i' | 'l' | 'j' | '.' | ',' | ':' | ';' | '!' | '|' | '\'' | 'I' => 0.278,
-        'f' | 't' | 'r' | '(' | ')' | '-' | '/' | '[' | ']' => 0.333,
-        'W' => 0.944,
-        'k' | 'v' | 'x' | 'y' | 'z' | 'c' | 's' => 0.5,
-        'm' | 'M' | 'w' => 0.833,
-        c if c.is_ascii_uppercase() => 0.667,
-        _ => 0.556,
-    }
-}
-
-/// Generously estimated width (for sizing new text fields: better a little too wide).
-pub fn text_width(s: &str, size: f64) -> f64 {
-    s.chars().map(char_em).sum::<f64>() * size
-}
+pub use kxmodel::text_width;
 
 /// Helvetica widths (AFM, thousandths of the font size) for the characters 32 to 126.
 const HELV: [u16; 95] = [

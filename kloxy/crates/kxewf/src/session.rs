@@ -554,7 +554,7 @@ impl Session {
 pub fn fit_rect(o: &mut Obj, text: &str) {
     let Some(r) = o.raw_nums("rect").filter(|r| r.len() >= 4) else { return };
     let size = o.style.tsize();
-    let w = text.split('\n').map(|l| text_width(l, size)).fold(0.0, f64::max).ceil() + 1.0;
+    let w = kxmodel::fitted_width(text, size);
     let x = match o.style.tjust() {
         1 => r[0] + r[2] / 2.0 - w / 2.0,
         2 => r[0] + r[2] - w,

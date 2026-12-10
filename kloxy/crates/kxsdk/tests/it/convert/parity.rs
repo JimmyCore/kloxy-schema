@@ -4,20 +4,25 @@
 use super::{differences, open};
 use kxewf::session::Session;
 use kxmodel::edit::{Edit, Figure, Fill, Look, Rgb, Store, Stroke, Wires};
-use kxmodel::{ElementId, SheetId, P};
+use kxmodel::{ElementId, Field, SheetId, P};
 use kxsdk::convert;
 
 const PAGE: i64 = 102;
 
 /// The EWF session and a kloxy store of the same project.
 fn both(tag: &str) -> (Session, kxkxp::store::Project, SheetId, kxtest::Projekt) {
+    both_on(tag, PAGE)
+}
+
+/// Like [`both`], with the sheet of page `page`.
+fn both_on(tag: &str, page: i64) -> (Session, kxkxp::store::Project, SheetId, kxtest::Projekt) {
     let (mut s, p) = open(&format!("parity-{tag}"));
     let c = convert::to_kloxy(&mut s);
     let mut folder = kxkxp::Folder::create(&p.dir().join("copy.kxp"), c.data);
     for f in c.sheets {
         folder.put_sheet(f);
     }
-    let sheet = s.sheet_id(PAGE).expect("sheet");
+    let sheet = s.sheet_id(page).expect("sheet");
     (s, kxkxp::store::Project::new(folder), sheet, p)
 }
 
@@ -101,4 +106,101 @@ fn a_device_moved_and_deleted_takes_its_place_in_the_register_along_on_both_stor
     step(&mut s, &mut k, sheet, &Edit::Order { sheet, ids: vec![dev], front: false });
     step(&mut s, &mut k, sheet, &Edit::Restyle { sheet, ids: vec![dev], look: Look::TextColor(Rgb(0, 0, 0xFF)) });
     step(&mut s, &mut k, sheet, &Edit::Delete { sheet, ids: vec![dev] });
+}
+
+/// The first device of the sheet of that class that has a placement.
+fn device_of(s: &Session, class: kxmodel::Class) -> kxmodel::Placement {
+    s.model(PAGE).unwrap().devices.iter().find(|d| d.class == class && d.placement.is_some()).expect("a device of that class").clone()
+}
+
+#[test]
+fn the_texts_of_a_device_change_the_same_on_both_stores() {
+    let (mut s, mut k, sheet, _p) = both("texts");
+    let q = device_of(&s, kxmodel::Class::Protection);
+    let motor = device_of(&s, kxmodel::Class::Field(kxmodel::FieldKind::Motor));
+    // article: the device and the register follow, every type text of the group shows it
+    step(&mut s, &mut k, sheet, &Edit::SetArticle { sheet, device: q.id, article: " 3RV2011-1AA10 ".into() });
+    step(&mut s, &mut k, sheet, &Edit::SetArticle { sheet, device: q.id, article: String::new() });
+    // pin names, also with a longer name than the box was made for
+    let pin = q.pins[0].id;
+    step(&mut s, &mut k, sheet, &Edit::SetPinName { sheet, pin, name: "13".into() });
+    step(&mut s, &mut k, sheet, &Edit::SetPinName { sheet, pin: q.pins[3].id, name: "A2/long".into() });
+    // other text fields
+    step(&mut s, &mut k, sheet, &Edit::SetDeviceText { sheet, device: motor.id, field: Field::Place, text: "Dach".into() });
+    step(&mut s, &mut k, sheet, &Edit::SetDeviceText { sheet, device: q.id, field: Field::Text(1), text: "Gerät A".into() });
+    let label = q.text(&Field::Text(1)).unwrap().id;
+    step(
+        &mut s,
+        &mut k,
+        sheet,
+        &Edit::SetText {
+            sheet,
+            text: label,
+            to: "Gerät B
+zweite Zeile"
+                .into(),
+        },
+    );
+    // the tag: a new tag, a tag of another device, one with its own plant and place, none at all
+    step(&mut s, &mut k, sheet, &Edit::SetTag { sheet, device: q.id, tag: "-102q9".into() });
+    step(&mut s, &mut k, sheet, &Edit::SetTag { sheet, device: motor.id, tag: " -102Q9 ".into() });
+    step(&mut s, &mut k, sheet, &Edit::SetTag { sheet, device: q.id, tag: "=L02+SCHR-Q1".into() });
+    step(&mut s, &mut k, sheet, &Edit::SetTag { sheet, device: motor.id, tag: "+TZ05".into() });
+    step(&mut s, &mut k, sheet, &Edit::SetText { sheet, text: q.text(&Field::Tag).unwrap().id, to: "K7".into() });
+    step(&mut s, &mut k, sheet, &Edit::SetTag { sheet, device: q.id, tag: String::new() });
+    // refused the same way on both
+    let wire = s.model(PAGE).unwrap().wires[0].id;
+    step(&mut s, &mut k, sheet, &Edit::SetTag { sheet, device: wire, tag: "K1".into() });
+    step(&mut s, &mut k, sheet, &Edit::SetPinName { sheet, pin: q.text(&Field::Tag).unwrap().id, name: "1".into() });
+    step(&mut s, &mut k, sheet, &Edit::SetPinName { sheet, pin: ElementId::from_u32(99_999), name: "1".into() });
+    step(&mut s, &mut k, sheet, &Edit::SetText { sheet, text: wire, to: "x".into() });
+    step(&mut s, &mut k, sheet, &Edit::SetDeviceText { sheet, device: q.id, field: Field::Tag, text: "x".into() });
+    step(&mut s, &mut k, sheet, &Edit::SetDeviceText { sheet, device: q.id, field: Field::Note, text: "x".into() });
+}
+
+/// A device that a contact mirror or a PLC card keeps in the register in ways the kloxy store does not follow yet.
+fn left_to_ewf(d: &kxmodel::Placement) -> bool {
+    let contact = matches!(d.role, kxmodel::Role::Linked | kxmodel::Role::LinkedPart) && matches!(d.class, kxmodel::Class::Coil | kxmodel::Class::Switch | kxmodel::Class::Protection);
+    contact || matches!(d.class, kxmodel::Class::PlcChannel | kxmodel::Class::PlcModule)
+}
+
+#[test]
+fn every_device_of_some_sheets_changes_its_texts_the_same_on_both_stores() {
+    for page in [101, 102, 104] {
+        let (mut s, mut k, sheet, _p) = both_on(&format!("sweep{page}"), page);
+        let devices: Vec<kxmodel::Placement> = s.model(page).unwrap().devices.iter().filter(|d| !left_to_ewf(d)).cloned().collect();
+        assert!(!devices.is_empty());
+        for (n, d) in devices.iter().enumerate() {
+            // EWF reads the kind of a terminal, the cores of a cable and the potential of a net from names; the kloxy project
+            // keeps what it stored
+            let reads_names = matches!(d.class, kxmodel::Class::Terminal | kxmodel::Class::Cable | kxmodel::Class::Break);
+            if !reads_names {
+                step(&mut s, &mut k, sheet, &Edit::SetArticle { sheet, device: d.id, article: format!("Typ {n} lang") });
+                for (i, pin) in d.pins.iter().enumerate() {
+                    step(&mut s, &mut k, sheet, &Edit::SetPinName { sheet, pin: pin.id, name: ["1", "PE", "A1/lang", ""][i % 4].into() });
+                }
+            }
+            for t in d.texts.iter().filter(|t| !matches!(t.field, Field::Tag | Field::Type | Field::Pin)) {
+                step(
+                    &mut s,
+                    &mut k,
+                    sheet,
+                    &Edit::SetDeviceText {
+                        sheet,
+                        device: d.id,
+                        field: t.field.clone(),
+                        text: format!(
+                            "Text {n}
+zweite Zeile {}",
+                            t.id
+                        ),
+                    },
+                );
+                step(&mut s, &mut k, sheet, &Edit::SetText { sheet, text: t.id, to: "k".into() });
+            }
+            if d.text(&Field::Tag).is_some() && !reads_names {
+                step(&mut s, &mut k, sheet, &Edit::SetTag { sheet, device: d.id, tag: format!("-Z{n}") });
+            }
+        }
+    }
 }

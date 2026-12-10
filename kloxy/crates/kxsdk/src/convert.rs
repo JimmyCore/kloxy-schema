@@ -65,7 +65,7 @@ fn parts(d: &Placement, side: &HashSet<ElementId>, links: &HashMap<ElementId, El
         let outline = a.as_ref().and_then(|a| a.outline);
         let text = d.texts.iter().find(|t| t.id == *m);
         let pin = d.pins.iter().find(|p| p.id == *m);
-        let label = |t: &DevText| PinLabel { text: t.text.clone(), at: t.at, look: dev_look(t, a.as_ref()) };
+        let label = |t: &DevText| PinLabel { text: t.text.clone(), at: t.at, area: a.as_ref().and_then(|a| a.text_box), look: dev_look(t, a.as_ref()) };
         let part = if *m == d.symbol {
             Part::Symbol { id: m.as_u32(), outline }
         } else if let Some(p) = pin {
@@ -94,6 +94,8 @@ fn device(d: &Placement, locked: bool, side: &HashSet<ElementId>, links: &HashMa
         class: map::class_rec(d.class),
         role: map::role_rec(d.role),
         at: d.at,
+        turn: 0,
+        mirror: false,
         outline: d.bbox,
         frame: d.frame,
         locked,
@@ -227,7 +229,7 @@ fn sheet_items(m: &Sheet, doc: &kxewf::doc::Doc, app: &dyn Fn(ElementId) -> Opti
     items
 }
 
-fn sheet_head(m: &Sheet, number: i64) -> SheetHead {
+fn sheet_head(m: &Sheet, number: i64, plant: String, place: String) -> SheetHead {
     SheetHead {
         id: m.id.as_u32(),
         number,
@@ -237,6 +239,8 @@ fn sheet_head(m: &Sheet, number: i64) -> SheetHead {
         terminal_line_pt: m.terminal_line.as_ref().map(|k| map::known_rec(k, |x| *x)),
         bands: m.bands.as_ref().map(|k| map::known_rec(k, map::bands_rec)),
         wire_origin: map::origin_rec(m.wire_origin),
+        plant,
+        place,
         order: m.order.iter().map(|i| i.as_u32()).collect(),
     }
 }
@@ -320,7 +324,8 @@ pub fn to_kloxy(s: &mut Session) -> Converted {
         let items = sheet_items(&m, doc, &app, &mut potentials, &mut lost);
         entries.push(SheetEntry { id: m.id.as_u32(), number: *page });
         numbers.insert(*page, m.id.as_u32());
-        sheets.push(SheetFile { head: sheet_head(&m, *page), items });
+        let (plant, place) = s.page_settings(*page).map(|p| (p.anl, p.ort)).unwrap_or_default();
+        sheets.push(SheetFile { head: sheet_head(&m, *page, plant, place), items });
     }
     let symbols = symbols(s, &pages, &mut lost);
     let (devices, placements) = register(s, &numbers);
@@ -334,6 +339,7 @@ pub fn to_kloxy(s: &mut Session) -> Converted {
         next_device: devices.iter().map(|d| d.id).max().unwrap_or(0) + 1,
         next_potential: potentials.len() as u32 + 1,
         sheets: entries,
+        tag_rule: file::TagRule { prefix: s.tag_format().prefix, upper: s.tag_format().upper },
     };
     let mut notes: Vec<String> = lost.0.iter().map(|(what, n)| format!("{n} × {what}: als Element ohne Typ behalten")).collect();
     if sheets.iter().any(|f| f.head.wire_origin == file::Origin::Estimated) {
