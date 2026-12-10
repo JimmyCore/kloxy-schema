@@ -8,6 +8,7 @@
 use crate::geom::{same, P};
 use crate::wiring::linemode::{route, route_clear, Keep, LineMode};
 use kxewf::session::Session;
+use kxmodel::edit::{Edit, Wires};
 use kxmodel::{ElementId, Sheet};
 use std::cell::RefCell;
 use std::collections::HashSet;
@@ -204,9 +205,32 @@ impl kxmodel::edit::Router for Routing {
 
 /// Moves `ids` on `page` by `d`; the wires attached to them follow around the other nets. Mouse, menu and AI move
 /// this way; `grid` is the grid the user works in, which may differ from the sheet's.
+/// Exactly `ids` move (a text of a device alone stays a text); a session without a router of its own gets this one for
+/// the move.
 pub fn move_following(s: &mut Session, page: i64, ids: &[ElementId], d: P, grid: f64, auto_dots: bool) {
-    let router = FollowRouter::of_session(s, page, ids, d, grid);
-    s.move_with_wires(page, ids, d, &|a, c, axis| router.route(a, c, axis), auto_dots);
+    let here: Vec<ElementId> = match s.doc(page) {
+        Some(doc) => ids.iter().copied().filter(|i| doc.obj(*i).is_some()).collect(),
+        None => return,
+    };
+    let plugged = s.router.is_none();
+    if plugged {
+        s.router = Some(std::sync::Arc::new(Routing));
+    }
+    let _ = crate::ops::apply(s, page, |sheet| Edit::MoveParts { sheet, ids: here, by: d, wires: Wires::FollowOn { grid, dots: auto_dots } });
+    if plugged {
+        s.router = None;
+    }
+}
+
+/// A router for tests that lays following wires straight from the fixed end to the new place.
+#[cfg(test)]
+pub(crate) struct Straight;
+
+#[cfg(test)]
+impl kxmodel::edit::Router for Straight {
+    fn follow<'a>(&'a self, _: &Sheet, _: &[ElementId], _: P, _: f64) -> kxmodel::edit::FollowFn<'a> {
+        Box::new(|a, c, _| vec![a, c])
+    }
 }
 
 /// Does the path stay inside `bounds`, off the frames of other devices, and touch nothing in `wires` and `points`?

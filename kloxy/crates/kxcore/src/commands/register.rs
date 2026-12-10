@@ -178,10 +178,12 @@ pub const COMMANDS: &[CommandSpec] = &[
     CommandSpec::page("check.standard"),
     CommandSpec::page("check.texts"),
     CommandSpec::page("check.pipes"),
+    CommandSpec::page("check.attributes"),
     CommandSpec::page("check.devices"),
     CommandSpec::page("sim.toggle"),
     CommandSpec::page("sim.reset"),
     CommandSpec::page("out.svg"),
     CommandSpec::page("out.revpdf"),
+    CommandSpec::project("file.tokloxy"),
     CommandSpec::page("ver.save"),
 ];

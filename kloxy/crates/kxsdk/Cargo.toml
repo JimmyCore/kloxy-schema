@@ -5,12 +5,13 @@ version.workspace = true
 edition.workspace = true
 publish.workspace = true
 
-# Layer rule (L2): builds on kxewf only. No UI (egui), no KI transport (kxai).
-# The editor (msedit) turns the plans computed here into clicks, status texts and undo steps.
+# Domain layer: builds on the formats (kxewf, kxkxp) and the model. No UI, no AI transport (kxai).
+# The core (kxcore) turns the plans computed here into clicks, status texts and undo steps.
 
 [dependencies]
 kxmodel = { path = "../kxmodel", features = ["serde"] }
 kxewf = { path = "../kxewf" }
+kxkxp = { path = "../kxkxp" }
 kxcatalog = { path = "../kxcatalog" }
 kxplc = { path = "../kxplc" }
 schemars = { version = "0.8", features = ["derive"] }

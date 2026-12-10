@@ -400,8 +400,7 @@ pub fn align_native_row(s: &mut Session, page: i64, sym: kxmodel::PlacementId) -
     if (lr[0] - want).abs() < 0.5 {
         return false;
     }
-    s.move_objects(page, &[lge.id], want - lr[0], 0.0);
-    true
+    crate::ops::apply(s, page, |sheet| Edit::MoveParts { sheet, ids: vec![lge.id], by: [want - lr[0], 0.0], wires: Wires::Stay }).is_ok()
 }
 
 /// Removes the texts of a group. Returns how many were removed.

@@ -1,6 +1,6 @@
 //! What a check reports: rule, finding and the fix that goes with it.
 
-use kxewf::style::Attr;
+use kxmodel::edit::Look;
 use kxmodel::ElementId;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -31,8 +31,8 @@ impl StdRule {
 /// How a finding is fixed.
 #[derive(Clone, Debug, PartialEq)]
 pub enum StdFix {
-    /// set style values: (object, attribute, value)
-    Styles { page: i64, changes: Vec<(ElementId, Attr, String)> },
+    /// change the look of objects: (object, property)
+    Styles { page: i64, changes: Vec<(ElementId, Look)> },
     /// move devices with their wires
     Moves { page: i64, moves: Vec<(ElementId, [f64; 2])> },
     /// change the code letters of the whole project by profile

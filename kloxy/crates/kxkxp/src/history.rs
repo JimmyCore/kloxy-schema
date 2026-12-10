@@ -1,0 +1,219 @@
+//! Undo for a kloxy project: what changed between two states, by id. Per sheet only the items that are new, gone or
+//! different, the order of the items and the drawing order; in the device register only the placements that are new,
+//! gone or different. `revert` takes the change back, `apply` brings it again. Both merge with what someone else did
+//! since, with the same rules as an EWF project: only this change goes, what both changed stays as it is now and is
+//! counted, and ids never come back for something new.
+
+use crate::file::{Item, Part, PlacementRec, SheetFile, SheetHead};
+use crate::model;
+use crate::store::Project;
+use kxmodel::edit::{merge_order, History, Undo};
+use kxmodel::op::{self, Change};
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::hash::Hash;
+
+/// The state of a project at one moment: the read sheets and the placements.
+pub struct Mark {
+    sheets: BTreeMap<u32, SheetFile>,
+    placements: Vec<PlacementRec>,
+}
+
+/// Keyed things before and after: their order, what is gone, new or different.
+struct Keyed<K, T> {
+    seq: (Vec<K>, Vec<K>),
+    gone: Vec<T>,
+    new: Vec<T>,
+    changed: Vec<(T, T)>,
+}
+
+impl<K: Copy + Eq + Hash, T: Clone + PartialEq> Keyed<K, T> {
+    fn between(a: &[T], b: &[T], key: impl Fn(&T) -> K) -> Self {
+        let ia: HashMap<K, &T> = a.iter().map(|t| (key(t), t)).collect();
+        let ib: HashMap<K, &T> = b.iter().map(|t| (key(t), t)).collect();
+        Keyed {
+            seq: (a.iter().map(&key).collect(), b.iter().map(&key).collect()),
+            gone: a.iter().filter(|t| !ib.contains_key(&key(t))).cloned().collect(),
+            new: b.iter().filter(|t| !ia.contains_key(&key(t))).cloned().collect(),
+            changed: b.iter().filter_map(|t| ia.get(&key(t)).filter(|x| **x != t).map(|x| ((*x).clone(), t.clone()))).collect(),
+        }
+    }
+
+    fn is_empty(&self) -> bool {
+        self.gone.is_empty() && self.new.is_empty() && self.changed.is_empty() && self.seq.0 == self.seq.1
+    }
+
+    /// Takes `cur` from the state before to the state after (`back`: the other way), merged with what is there now.
+    /// Gives the keys this change dropped and brought, and how many things both changed.
+    fn run(&self, cur: &mut Vec<T>, key: impl Fn(&T) -> K, back: bool) -> (HashSet<K>, HashSet<K>, usize) {
+        let (from, to) = if back { (&self.seq.1, &self.seq.0) } else { (&self.seq.0, &self.seq.1) };
+        let (drop, bring) = if back { (&self.new, &self.gone) } else { (&self.gone, &self.new) };
+        let keys: Vec<K> = cur.iter().map(&key).collect();
+        let mut pool: HashMap<K, T> = std::mem::take(cur).into_iter().map(|t| (key(&t), t)).collect();
+        let mut conflicts = 0;
+        for (a, b) in &self.changed {
+            let (f, t) = if back { (b, a) } else { (a, b) };
+            match pool.get_mut(&key(f)) {
+                Some(x) if x == f => *x = t.clone(),
+                // someone else changed it since: theirs stays
+                Some(_) => conflicts += 1,
+                // someone else deleted it since
+                None => {}
+            }
+        }
+        // what this change brought goes with it, even if someone else touched it since
+        let drop: HashSet<K> = drop.iter().map(&key).collect();
+        for k in &drop {
+            pool.remove(k);
+        }
+        let mut brought = HashSet::new();
+        for t in bring {
+            let k = key(t);
+            if let std::collections::hash_map::Entry::Vacant(e) = pool.entry(k) {
+                e.insert(t.clone());
+                brought.insert(k);
+            }
+        }
+        let want = if keys == *from { to.clone() } else { merge_order(&keys, &drop, &brought, to) };
+        *cur = want.iter().filter_map(|k| pool.remove(k)).collect();
+        (drop, brought, conflicts)
+    }
+}
+
+/// What changed on one sheet.
+struct SheetStep {
+    sheet: u32,
+    items: Keyed<u32, Item>,
+    /// drawing order before, after
+    order: (Vec<u32>, Vec<u32>),
+    /// the rest of the head (without order and next id) before, after, when it changed
+    head: Option<Box<(SheetHead, SheetHead)>>,
+}
+
+/// A change of a kloxy project between two marks.
+pub struct Step {
+    sheets: Vec<SheetStep>,
+    placements: Keyed<i64, PlacementRec>,
+    /// what the change did, as operations of the model
+    changes: Vec<Change>,
+}
+
+/// The head without what changes with every element (drawing order, next id).
+fn head_rest(h: &SheetHead) -> SheetHead {
+    let mut h = h.clone();
+    h.order.clear();
+    h.next_id = 0;
+    h
+}
+
+/// The ids an item has in the drawing order: a device its parts, everything else itself.
+fn drawn_ids(i: &Item) -> Vec<u32> {
+    match i {
+        Item::Device(d) => d.parts.iter().map(Part::id).collect(),
+        _ => vec![i.id()],
+    }
+}
+
+fn sheet_step(a: &SheetFile, b: &SheetFile) -> Option<SheetStep> {
+    let (ha, hb) = (head_rest(&a.head), head_rest(&b.head));
+    let step = SheetStep { sheet: b.head.id, items: Keyed::between(&a.items, &b.items, Item::id), order: (a.head.order.clone(), b.head.order.clone()), head: (ha != hb).then(|| Box::new((ha, hb))) };
+    (!step.items.is_empty() || step.order.0 != step.order.1 || step.head.is_some()).then_some(step)
+}
+
+impl SheetStep {
+    fn run(&self, f: &mut SheetFile, back: bool) -> usize {
+        let (_, brought, mut conflicts) = self.items.run(&mut f.items, Item::id, back);
+        // the drawing order holds the parts of a device, not the device
+        let (dropped, bring) = if back { (&self.items.new, &self.items.gone) } else { (&self.items.gone, &self.items.new) };
+        let drop: HashSet<u32> = dropped.iter().flat_map(drawn_ids).collect();
+        let brought: HashSet<u32> = bring.iter().filter(|i| brought.contains(&i.id())).flat_map(drawn_ids).collect();
+        let (from, to) = if back { (&self.order.1, &self.order.0) } else { (&self.order.0, &self.order.1) };
+        f.head.order = if f.head.order == *from { to.clone() } else { merge_order(&f.head.order, &drop, &brought, to) };
+        if let Some(h) = &self.head {
+            let (from, to) = if back { (&h.1, &h.0) } else { (&h.0, &h.1) };
+            if head_rest(&f.head) == *from {
+                let (order, next) = (std::mem::take(&mut f.head.order), f.head.next_id);
+                f.head = to.clone();
+                (f.head.order, f.head.next_id) = (order, next);
+            } else {
+                conflicts += 1;
+            }
+        }
+        // an id once given is never given again, also after undo
+        let top = f.items.iter().map(Item::id).chain(self.items.new.iter().chain(&self.items.gone).map(Item::id)).max().map(|m| m + 1).unwrap_or(0);
+        f.head.next_id = f.head.next_id.max(top);
+        conflicts
+    }
+}
+
+impl Project {
+    fn run_step(&mut self, step: &Step, back: bool) -> usize {
+        let mut conflicts = 0;
+        for s in &step.sheets {
+            if let Ok(f) = self.folder.sheet(s.sheet) {
+                conflicts += s.run(f, back);
+            }
+        }
+        conflicts += step.placements.run(&mut self.folder.data.placements, |p| p.id, back).2;
+        // the register feeds the models of every sheet
+        self.forget_all();
+        conflicts
+    }
+}
+
+impl History for Project {
+    type Mark = Mark;
+    type Step = Step;
+
+    fn mark(&self) -> Mark {
+        Mark { sheets: self.folder.loaded_sheets().map(|f| (f.head.id, f.clone())).collect(), placements: self.folder.data.placements.clone() }
+    }
+
+    fn since(&self, mark: &Mark) -> Step {
+        let mut sheets = Vec::new();
+        let mut pairs: Vec<(SheetFile, &SheetFile)> = Vec::new();
+        for b in self.folder.loaded_sheets() {
+            // read after the mark: compare with the file as it is stored
+            let a = match mark.sheets.get(&b.head.id) {
+                Some(a) => a.clone(),
+                None => match self.folder.stored(b.head.id) {
+                    Some(a) => a,
+                    None => continue,
+                },
+            };
+            if let Some(s) = sheet_step(&a, b) {
+                sheets.push(s);
+                pairs.push((a, b));
+            }
+        }
+        let placements = Keyed::between(&mark.placements, &self.folder.data.placements, |p| p.id);
+        // the models before need the register as it was
+        let mut before = self.folder.data.clone();
+        before.placements = mark.placements.clone();
+        let changes = pairs
+            .iter()
+            .filter_map(|(a, b)| {
+                let ops = op::diff(&model::sheet(a, &before), &model::sheet(b, &self.folder.data));
+                (!ops.is_empty()).then_some(Change::Page { page: b.head.number, ops })
+            })
+            .collect();
+        Step { sheets, placements, changes }
+    }
+}
+
+impl Undo<Project> for Step {
+    fn revert(&self, p: &mut Project) -> usize {
+        p.run_step(self, true)
+    }
+
+    fn apply(&self, p: &mut Project) -> usize {
+        p.run_step(self, false)
+    }
+
+    fn changes(&self) -> Vec<Change> {
+        self.changes.clone()
+    }
+
+    fn is_empty(&self) -> bool {
+        self.sheets.is_empty() && self.placements.is_empty()
+    }
+}

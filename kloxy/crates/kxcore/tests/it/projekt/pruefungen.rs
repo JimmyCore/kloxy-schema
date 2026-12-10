@@ -147,6 +147,14 @@ fn pipe_check_reads_the_principle_sheets() {
     assert!(!w.info().dirty);
 }
 
+#[test]
+fn attribute_check_in_an_ewf_project_answers_with_the_hint_and_changes_nothing() {
+    let (mut w, _p) = open("attributes");
+    let r = exec(&mut w, "check.attributes");
+    assert!(!r.ok && r.message.starts_with("Nur in kloxy-Projekten") && r.message.contains("In kloxy umwandeln"), "{}", r.message);
+    assert!(!w.info().dirty);
+}
+
 /// Device check on the sample project: the further terminals of strip 101X1 lack the reference to the first one, so
 /// they belong to no device; each finding points at its symbol.
 #[test]

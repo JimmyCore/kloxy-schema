@@ -2534,6 +2534,7 @@ dependencies = [
  "kxcatalog",
  "kxdocs",
  "kxewf",
+ "kxkxp",
  "kxmodel",
  "kxplant",
  "kxplc",
@@ -2602,6 +2603,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "kxkxp"
+version = "0.1.0"
+dependencies = [
+ "kxmodel",
+ "schemars 0.8.22",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "kxmodel"
 version = "0.1.0"
 dependencies = [
@@ -2660,6 +2671,7 @@ version = "0.1.0"
 dependencies = [
  "kxcatalog",
  "kxewf",
+ "kxkxp",
  "kxmodel",
  "kxplc",
  "kxtest",

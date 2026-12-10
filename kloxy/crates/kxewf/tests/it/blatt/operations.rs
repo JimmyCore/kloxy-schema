@@ -312,6 +312,47 @@ fn figures_are_drawn_with_their_stroke_and_fill() {
 }
 
 #[test]
+fn the_appearance_reads_back_what_the_operations_drew() {
+    let (mut s, sheet, _p) = open("appearance");
+    let o = free_spot(&model(&s));
+    let red = Stroke { width: 0.5, color: Rgb(0xC0, 0, 0), dash: vec![13.0, 3.0] };
+    let mut figures: Vec<(Figure, Fill)> = vec![
+        (Figure::Rect { a: o, b: [o[0] + 40.0, o[1] + 20.0] }, Fill::Paper),
+        (Figure::RoundRect { a: [o[0], o[1] + 30.0], b: [o[0] + 40.0, o[1] + 50.0] }, Fill::None),
+        (Figure::Oval { a: [o[0], o[1] + 60.0], b: [o[0] + 30.0, o[1] + 75.0] }, Fill::Color(Rgb(0, 0x66, 0xCC))),
+        (Figure::Polygon(vec![o, [o[0] + 40.0, o[1]], [o[0] + 20.0, o[1] + 30.0], o]), Fill::None),
+        (Figure::Arrow { from: [o[0], o[1] + 100.0], to: [o[0] + 80.0, o[1] + 100.0] }, Fill::None),
+    ];
+    // the four quarter circles
+    for (dx, dy) in [(20.0, 20.0), (20.0, -20.0), (-20.0, -20.0), (-20.0, 20.0)] {
+        let c = [o[0] + 120.0, o[1] + 120.0];
+        figures.push((Figure::Arc { from: [c[0], c[1] + dy], to: [c[0] + dx, c[1]] }, Fill::None));
+    }
+    for (figure, fill) in figures {
+        let id = s.apply(&Edit::AddShape { sheet, figure: figure.clone(), stroke: red.clone(), fill }).unwrap().new[0];
+        let a = s.appearance(PAGE, id).expect("drawn");
+        assert_eq!((a.figure.as_ref(), a.fill), (Some(&figure), fill));
+        assert_eq!(a.stroke.as_ref(), Some(&red), "{figure:?}");
+    }
+    let t = s.apply(&Edit::AddText { sheet, at: [o[0], o[1] + 160.0], text: "Titel".into(), size: 3.5 }).unwrap().new[0];
+    s.apply(&Edit::Restyle { sheet, ids: vec![t], look: Look::Italic(true) }).unwrap();
+    s.apply(&Edit::Restyle { sheet, ids: vec![t], look: Look::TextColor(Rgb(0, 0x80, 0)) }).unwrap();
+    s.apply(&Edit::Restyle { sheet, ids: vec![t], look: Look::Align(Align::Right) }).unwrap();
+    let look = s.appearance(PAGE, t).and_then(|a| a.text).expect("a text look");
+    assert_eq!((look.size, look.bold, look.italic, look.color, look.align), (3.5, false, true, Rgb(0, 0x80, 0), Some(Align::Right)));
+    let wire = s.apply(&Edit::AddWire { sheet, from: [o[0], o[1] + 180.0], to: [o[0] + 60.0, o[1] + 180.0], stroke: None }).unwrap().new[0];
+    let a = s.appearance(PAGE, wire).unwrap();
+    assert_eq!((a.figure, a.text, a.stroke.map(|st| st.width)), (None, None, Some(1.0)));
+    assert!(s.appearance(PAGE, ElementId::from_u32(u32::MAX)).is_none());
+    // all at once gives the same, for every element
+    let all = s.appearances(PAGE);
+    assert_eq!(all.len(), model(&s).order.len());
+    for id in [t, wire] {
+        assert_eq!(all.get(&id), s.appearance(PAGE, id).as_ref());
+    }
+}
+
+#[test]
 fn a_look_changes_what_an_element_takes_and_keeps_the_rest() {
     let (mut s, sheet, _p) = open("look");
     let o = free_spot(&model(&s));
@@ -360,4 +401,82 @@ fn an_unknown_sheet_is_refused() {
     let none = SheetId::from_u32(9999);
     assert_eq!(s.apply(&Edit::AddJunction { sheet: none, at: [0.0, 0.0] }), Err(EditError::NoSheet(none)));
     assert!(Store::sheet(&s, none).is_none());
+}
+
+fn bytes(s: &Session) -> Vec<u8> {
+    s.doc(PAGE).unwrap().to_bytes()
+}
+
+#[test]
+fn moving_a_part_alone_leaves_the_device_where_it_is_and_moving_by_a_part_takes_the_device() {
+    let (mut s, sheet, _p) = open("parts");
+    let (mut old, _, _po) = open("parts-old");
+    let dev = model(&s).devices.iter().find(|d| d.tag() == "-102Q2").expect("-102Q2").clone();
+    let tag = dev.text(&Field::Tag).expect("the tag text").clone();
+
+    s.apply(&Edit::MoveParts { sheet, ids: vec![tag.id], by: [7.0, 0.0], wires: Wires::Stay }).unwrap();
+    old.move_objects(PAGE, &[tag.id], 7.0, 0.0);
+    assert_eq!(bytes(&s), bytes(&old), "the bytes of the session's own path");
+    let now = model(&s);
+    let d = now.devices.iter().find(|d| d.id == dev.id).unwrap();
+    assert_eq!(d.at, dev.at, "the device stays");
+    assert_eq!(d.pins.iter().map(|p| p.at).collect::<Vec<P>>(), dev.pins.iter().map(|p| p.at).collect::<Vec<P>>());
+    assert_ne!(d.text(&Field::Tag).unwrap().at, tag.at, "the text moved");
+
+    s.apply(&Edit::Move { sheet, ids: vec![tag.id], by: [0.0, -30.0], wires: Wires::Stay }).unwrap();
+    let d = model(&s).devices.iter().find(|d| d.id == dev.id).unwrap().clone();
+    assert_eq!(d.at, [dev.at[0], dev.at[1] - 30.0], "a part named in a move takes the device along");
+}
+
+#[test]
+fn any_text_is_set_like_the_session_does_and_a_wire_is_no_text() {
+    let (mut s, sheet, _p) = open("settext");
+    let (mut old, _, _po) = open("settext-old");
+    let m = model(&s);
+    let tag = m.devices.iter().find_map(|d| d.text(&Field::Tag).map(|t| t.id)).expect("a tag");
+    s.apply(&Edit::SetText { sheet, text: tag, to: "-102K9".into() }).unwrap();
+    old.set_object_text(PAGE, tag, "-102K9");
+    assert_eq!(bytes(&s), bytes(&old));
+
+    let wire = m.wires.first().expect("a wire").id;
+    assert_eq!(s.apply(&Edit::SetText { sheet, text: wire, to: "x".into() }), Err(EditError::WrongElement(wire, "kein Text")));
+    let gone = ElementId::from_u32(m.next_id.as_u32() + 50);
+    assert_eq!(s.apply(&Edit::SetText { sheet, text: gone, to: "x".into() }), Err(EditError::NoElement(gone)));
+}
+
+#[test]
+fn wires_like_another_wire_take_every_trait_of_its_line() {
+    let (mut s, sheet, _p) = open("like");
+    let (mut old, _, _po) = open("like-old");
+    let o = free_spot(&model(&s));
+    let mut st = kxewf::session::default_line_style();
+    st.set(Attr::Lcaps, "0");
+    st.set(Attr::Lcolor, "&00C00000");
+    let first = [o, [o[0] + 100.0, o[1]]];
+    let like = s.add_line(PAGE, first[0], first[1], &st).unwrap();
+    assert_eq!(old.add_line(PAGE, first[0], first[1], &st), Some(like));
+    // the second piece ends on the middle of the first: a junction
+    let pieces = [([o[0] + 50.0, o[1] + 60.0], [o[0] + 50.0, o[1] + 30.0]), ([o[0] + 50.0, o[1] + 30.0], [o[0] + 50.0, o[1]])];
+
+    let done = s.apply(&Edit::AddWiresLike { sheet, pieces: pieces.to_vec(), like, junctions: true }).unwrap();
+    let lines: Vec<ElementId> = pieces.iter().filter_map(|(a, b)| old.add_line(PAGE, *a, *b, &st)).collect();
+    old.auto_junctions(PAGE, &lines);
+    assert_eq!(bytes(&s), bytes(&old));
+    assert_eq!(done.new.len(), 3, "two pieces and a dot: {:?}", done.new);
+    assert_eq!(s.doc(PAGE).unwrap().obj(done.new[0]).unwrap().style.get(Attr::Lcaps), Some("0"));
+
+    let dev = model(&s).devices.first().unwrap().id;
+    assert_eq!(s.apply(&Edit::AddWiresLike { sheet, pieces: pieces.to_vec(), like: dev, junctions: false }), Err(EditError::WrongElement(dev, "keine Leitung")));
+}
+
+#[test]
+fn the_fill_colour_is_set_alone_and_the_fill_turns_on_with_the_colour_it_has() {
+    let (mut s, sheet, _p) = open("fillcolor");
+    let o = free_spot(&model(&s));
+    let a = s.apply(&Edit::AddShape { sheet, figure: Figure::Rect { a: o, b: [o[0] + 20.0, o[1] + 10.0] }, stroke: Stroke { width: 0.5, ..Stroke::default() }, fill: Fill::None }).unwrap().new[0];
+    let get = |s: &Session, attr: Attr| s.doc(PAGE).unwrap().obj(a).unwrap().style.get(attr).map(str::to_string);
+    s.apply(&Edit::Restyle { sheet, ids: vec![a], look: Look::FillColor(Rgb(0xC0, 0, 0)) }).unwrap();
+    assert_eq!((get(&s, Attr::Fcolor).as_deref(), get(&s, Attr::Fkind).as_deref()), (Some("&00C00000"), Some("0")), "the colour alone");
+    s.apply(&Edit::Restyle { sheet, ids: vec![a], look: Look::FillOwnColor }).unwrap();
+    assert_eq!((get(&s, Attr::Fcolor).as_deref(), get(&s, Attr::Fkind).as_deref()), (Some("&00C00000"), Some("1")), "filled with it");
 }

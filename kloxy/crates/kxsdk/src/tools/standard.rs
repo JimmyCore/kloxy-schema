@@ -39,7 +39,7 @@ pub(super) fn fix_standard(ctx: &mut ToolCtx, a: args::FixStandard) -> ToolResul
     if fixes.is_empty() {
         return Ok((json!({"applied": 0}), "Standard: nichts zu korrigieren".into()));
     }
-    let (n, errors) = crate::standard::drawing::apply_fixes_with(s, &fixes, None, true, &find).map_err(|e| e.to_string())?;
+    let (n, errors) = crate::standard::drawing::apply_fixes_with(s, &fixes, true, &find).map_err(|e| e.to_string())?;
     ctx.changed = true;
     ctx.clear_selection = true;
     Ok((json!({"applied": n, "not_applied": errors, "note": "Ersetzte Symbole haben neue Handles, die übrigen bleiben gültig."}), format!("Standard angewendet: {n} Änderungen")))

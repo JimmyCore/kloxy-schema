@@ -1,0 +1,138 @@
+//! Project data: the attributes of the sidecar and the dialog data „Projektdaten“.
+
+use kxewf::session::Session;
+use kxsdk::project::sidecar::{sidecar_path, Attribute, KProject, Target, HEADER_NAMES};
+use serde::Serialize;
+use std::path::Path;
+
+/// A free form field of the sheet that an attribute can have as its target.
+#[derive(Serialize, Clone, Debug)]
+pub struct FieldChoice {
+    pub rect: [f64; 4],
+    pub label: String,
+    pub text: String,
+    /// label for the choice, e.g. „Feld neben „Bearb.“ (424/105)“
+    pub describe: String,
+}
+
+/// What the dialog „Projektdaten“ needs.
+#[derive(Serialize, Clone, Debug)]
+pub struct ProjectData {
+    /// project (.ewf) with a project header, otherwise a single sheet (then there are no targets „Projektkopf“)
+    pub is_project: bool,
+    /// path of the file `<name>.schemagpt.json`
+    pub sidecar: Option<String>,
+    /// the file exists (otherwise these are the defaults, saved on the first apply)
+    pub saved: bool,
+    /// project header (Pro_0 … Pro_2) as in the schema
+    pub header: [String; 3],
+    pub header_names: Vec<String>,
+    pub attributes: Vec<Attribute>,
+    /// target per attribute as text
+    pub target_texts: Vec<String>,
+    /// free form fields of the current sheet (choice for „Ziel im Schema“)
+    pub fields: Vec<FieldChoice>,
+    /// notes, e.g. two attributes with the same field
+    pub warnings: Vec<String>,
+}
+
+fn header_names() -> Vec<String> {
+    HEADER_NAMES.iter().map(|s| s.to_string()).collect()
+}
+
+fn duplicate_targets(attrs: &[Attribute]) -> Vec<String> {
+    let mut seen: Vec<[f64; 4]> = Vec::new();
+    let mut out = Vec::new();
+    for a in attrs {
+        if let Target::Field { rect, .. } = &a.target {
+            if seen.iter().any(|r| kxewf::session::same_rect(r, rect)) {
+                out.push(format!("„{}“ hat dasselbe Feld wie ein anderes Attribut.", a.label));
+            }
+            seen.push(*rect);
+        }
+    }
+    out
+}
+
+fn alias_label(key: &str) -> Option<&'static str> {
+    Some(match key {
+        "nummer" | "projektnr" | "projektnummer" => "projektnummer",
+        "name" | "projekt" | "projektname" => "projektname",
+        "zusatz" | "web" => "zusatz / web",
+        "geprüft" | "geprueft" | "prüfer" | "pruefer" => "geprüft",
+        _ => return None,
+    })
+}
+
+/// The attribute named by `key`: its label (case ignored, a beginning is enough) or a short name (`nummer`, `name`, `web`).
+pub fn find_attr(attrs: &[Attribute], key: &str) -> Option<usize> {
+    let k = key.trim().to_lowercase();
+    let want = alias_label(&k).unwrap_or(k.as_str()).to_string();
+    attrs.iter().position(|a| a.label.trim().to_lowercase() == want).or_else(|| attrs.iter().position(|a| a.label.trim().to_lowercase().starts_with(&want)))
+}
+
+/// Attributes of the project: those of the sidecar, otherwise the defaults filled from the schema.
+pub fn attributes(s: &Session, kp: Option<&KProject>) -> Vec<Attribute> {
+    match kp {
+        Some(k) => k.attributes.clone(),
+        None => KProject::defaults(s, s.page_nums().first().copied().unwrap_or(0)).attributes,
+    }
+}
+
+/// Project data for the dialog. `schema`: path of the open file; `page`: sheet for the free fields (0 = the first).
+pub fn project_data(s: Option<&Session>, kp: Option<&KProject>, schema: Option<&Path>, page: i64) -> ProjectData {
+    let Some(s) = s else {
+        return ProjectData {
+            is_project: false,
+            sidecar: None,
+            saved: false,
+            header: Default::default(),
+            header_names: header_names(),
+            attributes: vec![],
+            target_texts: vec![],
+            fields: vec![],
+            warnings: vec![],
+        };
+    };
+    let sidecar = schema.map(sidecar_path);
+    let attributes = attributes(s, kp);
+    let page = if page > 0 { page } else { s.page_nums().first().copied().unwrap_or(0) };
+    let fields: Vec<FieldChoice> = s
+        .free_fields(page)
+        .into_iter()
+        .map(|f| {
+            let t = Target::Field { rect: f.rect, label: f.label.clone() };
+            let describe = if f.text.is_empty() { t.describe() } else { format!("{}  = „{}“", t.describe(), f.text) };
+            FieldChoice { rect: f.rect, label: f.label, text: f.text, describe }
+        })
+        .collect();
+    ProjectData {
+        is_project: s.project().is_some(),
+        saved: sidecar.as_ref().map(|p| p.is_file()).unwrap_or(false),
+        sidecar: sidecar.map(|p| p.display().to_string()),
+        header: s.project_header(),
+        header_names: header_names(),
+        target_texts: attributes.iter().map(|a| a.target.describe()).collect(),
+        warnings: duplicate_targets(&attributes),
+        attributes,
+        fields,
+    }
+}
+
+/// Targets the attributes may have: the project header only in projects, and only its three texts.
+pub fn check_targets(is_project: bool, attrs: &[Attribute]) -> Result<(), String> {
+    if !is_project {
+        if let Some(a) = attrs.iter().find(|a| matches!(a.target, Target::Header(_))) {
+            return Err(format!("„{}“: den Projektkopf gibt es nur in Projekten (.ewf).", a.label));
+        }
+    }
+    if let Some(a) = attrs.iter().find(|a| matches!(&a.target, Target::Header(i) if *i >= HEADER_NAMES.len())) {
+        return Err(format!("„{}“: der Projektkopf hat nur drei Texte.", a.label));
+    }
+    Ok(())
+}
+
+/// Attributes as a message line: „label = value; …“ (empty values as „–“).
+pub fn attribute_list(attrs: &[Attribute]) -> String {
+    attrs.iter().map(|a| format!("{} = {}", a.label, if a.value.trim().is_empty() { "–" } else { a.value.trim() })).collect::<Vec<_>>().join("; ")
+}

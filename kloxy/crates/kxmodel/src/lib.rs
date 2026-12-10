@@ -12,6 +12,7 @@ mod attr;
 mod conductor;
 mod devices;
 pub mod edit;
+pub mod graph;
 mod grid;
 mod header;
 mod id;

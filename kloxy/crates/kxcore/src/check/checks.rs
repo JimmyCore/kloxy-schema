@@ -414,3 +414,25 @@ pub fn check_pipes_cmd(w: &mut Workspace) -> CommandOut {
         Err(e) => out(w, false, e, vec![]),
     }
 }
+
+/// Answer of `check.attributes` in a project whose format stores no attributes.
+pub const ATTRIBUTES_ONLY_IN_KLOXY: &str = "Nur in kloxy-Projekten. Das EWF-Format speichert keine Potentiale und Signale; mit «In kloxy umwandeln» lassen sie sich setzen und prüfen.";
+
+/// `check.attributes`: potentials, voltages and signals against the attributes of the objects. Checking changes
+/// nothing. A format that stores no attributes (EWF) answers with the hint instead.
+pub fn check_attributes_cmd(w: &mut Workspace) -> CommandOut {
+    let Some(s) = w.doc.session.as_mut() else { return out(w, false, "Kein Schema geöffnet.", vec![]) };
+    if !s.stores_attributes() {
+        return out(w, false, ATTRIBUTES_ONLY_IN_KLOXY, vec![]);
+    }
+    let report = match kxsdk::checks::check_attributes(s) {
+        Ok(r) => r,
+        Err(e) => return out(w, false, format!("Prüfung fehlgeschlagen: {e}"), vec![]),
+    };
+    let found = &report.findings;
+    if found.is_empty() {
+        return out(w, true, "Attribute geprüft: keine Befunde.", vec![]);
+    }
+    let first: Vec<&str> = found.iter().take(3).map(|f| f.text.as_str()).collect();
+    out(w, true, format!("Attribute geprüft: {} Befunde: {}", found.len(), first.join("; ")), vec![])
+}

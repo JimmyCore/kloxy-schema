@@ -13,9 +13,7 @@ pub struct WirePlan {
 
 /// Wires, junction dots and device connections of a page without the nets (one cheap pass; the basis of [`plan_wires_on`]).
 pub fn wire_geometry(doc: &Doc) -> PageGraph {
-    let mut g = PageGraph::default();
-    collect(doc, &mut g);
-    g
+    PageGraph::geometry(collect(doc))
 }
 
 /// What drawing the wires `segs` (in this order, each as `add_wire` with `auto_dots`, else as `add_line`) does to the page
@@ -49,40 +47,6 @@ pub fn plan_wires_on(g: &PageGraph, segs: &[[f64; 4]], auto_dots: bool) -> WireP
     // a later wire of the path can end in a crossing and join the two: then it is no crossing any more
     plan.crossings.retain(|c| !dots.contains(&key(*c)));
     plan
-}
-
-/// Junction points for the wires `new` among the wires of the graph plus `extra` (sorted, without doubles); the rule
-/// behind `auto_junctions`. `extra_dots`: dots set in the meantime.
-pub(super) fn junction_points(g: &PageGraph, extra: &[Seg], extra_dots: &HashSet<Pt>, new: &[ElementId]) -> Vec<Pt> {
-    let all = || g.segs.iter().chain(extra.iter());
-    // wire ends at a point (counted only for the few ends of the new wires, no map of the whole page)
-    let ends_at = |p: Pt| all().filter(|s| s.a != s.b && (s.a == p || s.b == p)).count();
-    let free = |p: &Pt| !g.dots.contains_key(p) && !extra_dots.contains(p) && !g.pins.contains_key(p);
-    let mut add: Vec<Pt> = Vec::new();
-    for &Seg { id: i, a, b, .. } in all().filter(|s| new.contains(&s.id)) {
-        if a == b {
-            continue;
-        }
-        for e in [a, b] {
-            let t = all().any(|s| s.id != i && on_segment(e, s.a, s.b));
-            if free(&e) && (t || ends_at(e) >= 3) {
-                add.push(e);
-            }
-        }
-        for &Seg { id: j, a: c, b: d, .. } in all() {
-            if j == i {
-                continue;
-            }
-            for e in [c, d] {
-                if free(&e) && on_segment(e, a, b) {
-                    add.push(e);
-                }
-            }
-        }
-    }
-    add.sort();
-    add.dedup();
-    add
 }
 
 /// Where the segment a–b crosses wires (of the graph and `extra`) in the inside of both (no end touches the other wire) and
@@ -180,20 +144,5 @@ impl Session {
     pub fn wire_segments(&self, num: i64) -> Vec<[f64; 4]> {
         let Some(doc) = self.doc(num) else { return vec![] };
         doc.objects.iter().filter(|o| is_wire(o)).filter_map(|o| o.raw_nums("line").filter(|v| v.len() >= 4).map(|v| [v[0], v[1], v[2], v[3]])).collect()
-    }
-}
-
-impl PageGraph {
-    /// Wire segments (x0, y0, x1, y1) of net `k`.
-    pub fn net_segments(&self, k: usize) -> Vec<[f64; 4]> {
-        let Some(net) = self.nets.get(k) else { return vec![] };
-        self.segs
-            .iter()
-            .filter(|s| net.wires.contains(&s.id))
-            .map(|s| {
-                let (a, b) = (unkey(s.a), unkey(s.b));
-                [a[0], a[1], b[0], b[1]]
-            })
-            .collect()
     }
 }

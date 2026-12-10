@@ -7,6 +7,7 @@ pub mod autoconnect;
 mod bounds;
 pub mod clipboard;
 pub(crate) mod feedback;
+mod hover;
 pub mod insert;
 #[cfg(test)]
 mod line_tests;
@@ -50,7 +51,7 @@ pub(crate) struct DrawCaches {
     pub(crate) snap: snap::SnapCache,
     /// wire geometry for the preview of the wire tool and hover (see `linetool`)
     pub(crate) geom: linetool::GeomCache,
-    pub(crate) hover: linetool::HoverCache,
+    pub(crate) hover: hover::HoverCache,
     /// net graph of a page (connection proposals, see `autoconnect`)
     pub(crate) net: std::cell::RefCell<Option<(i64, u64, std::rc::Rc<kxewf::session::nets::PageGraph>)>>,
     /// anchor points of the selection per page, revision and selection (see `feedback`)

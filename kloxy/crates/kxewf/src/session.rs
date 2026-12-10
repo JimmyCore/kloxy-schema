@@ -156,6 +156,7 @@ pub mod sim;
 pub mod structure;
 pub mod swap;
 pub mod tables;
+mod terminalnum;
 mod terminals;
 pub mod titleblock;
 pub use cabview_edit::{CabGroup, CabMove, CabRail};
@@ -425,6 +426,12 @@ impl Session {
     pub(crate) fn new_sheet_id(&mut self) -> kxmodel::SheetId {
         self.last_sheet += 1;
         kxmodel::SheetId::from_u32(self.last_sheet)
+    }
+
+    /// Does the format store the attributes of the objects (potentials, signals, cross-sections)? EWF does not: it
+    /// has only what the import estimates. The edge asks this before it offers a feature that needs them.
+    pub fn stores_attributes(&self) -> bool {
+        false
     }
 
     /// The id of sheet `num`. It stays with the sheet when the sheet gets another number, through undo and redo; a
