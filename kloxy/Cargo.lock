@@ -2648,6 +2648,9 @@ name = "kxproject"
 version = "0.1.0"
 dependencies = [
  "kxmodel",
+ "kxtest",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

@@ -42,7 +42,7 @@ fn removing_in_dependency_order_works() {
 #[test]
 fn an_object_takes_its_attribute_values_along() {
     let mut s = sample();
-    let note = add(&mut s.p, Object::AttributeDef(AttributeDef { key: "note".into(), label: "Notiz".into(), applies_to: ObjectKind::Trade, ..Default::default() }), attribute);
+    let note = add(&mut s.p, Object::AttributeDef(AttributeDef { key: "note".into(), label: "Notiz".into(), applies_to: ObjectKind::Trade.into(), ..Default::default() }), attribute);
     ok(&mut s.p, Edit::SetValue { on: s.heating.into(), attribute: note, value: Some(Value::Text("Fernwärme".into())) });
     // the heating trade is used by the plant; a new trade with a value is not
     let gas = add(&mut s.p, Object::Trade(Trade { code: "G".into(), name: "Gas".into(), ..Default::default() }), trade);
@@ -55,7 +55,7 @@ fn an_object_takes_its_attribute_values_along() {
 #[test]
 fn an_attribute_with_values_is_in_use() {
     let mut s = sample();
-    let note = add(&mut s.p, Object::AttributeDef(AttributeDef { key: "note".into(), applies_to: ObjectKind::Trade, ..Default::default() }), attribute);
+    let note = add(&mut s.p, Object::AttributeDef(AttributeDef { key: "note".into(), applies_to: ObjectKind::Trade.into(), ..Default::default() }), attribute);
     ok(&mut s.p, Edit::SetValue { on: s.heating.into(), attribute: note, value: Some(Value::Text("x".into())) });
     let e = refused(&mut s.p, Edit::Remove(note.into()));
     assert!(e.to_string().contains("Gewerk «H Heizung»"), "{e}");

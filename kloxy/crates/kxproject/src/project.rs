@@ -1,6 +1,6 @@
 //! The project: head, objects and attribute values, changed only through operations.
 
-use crate::edit::User;
+use crate::edit::{Delta, Holder, Merged, User};
 use crate::kinds::{Object, ObjectId, ObjectRef, Tables};
 use crate::{invariants, Applied, AttributeDef, Edit, EditError, Head, Id, OfferStatus, OrderStatus, Plant, PlantStatus, Progress, Value};
 use std::collections::BTreeMap;
@@ -10,22 +10,27 @@ use std::collections::BTreeMap;
 pub struct Project {
     head: Head,
     objects: Tables,
-    /// company attribute values, owned by the object that holds them
-    values: BTreeMap<(ObjectId, Id<AttributeDef>), Value>,
+    /// company attribute values, owned by the project or the object that holds them
+    values: BTreeMap<(Holder, Id<AttributeDef>), Value>,
 }
 
 /// What it takes to roll back one operation.
 enum Undo {
     Unadd(ObjectId),
     Put(ObjectId, Object),
-    Restore(ObjectId, Object, Vec<((ObjectId, Id<AttributeDef>), Value)>),
+    Restore(ObjectId, Object, Vec<((Holder, Id<AttributeDef>), Value)>),
     Head(Head),
-    Value((ObjectId, Id<AttributeDef>), Option<Value>),
+    Value((Holder, Id<AttributeDef>), Option<Value>),
 }
 
 impl Project {
     pub fn new() -> Project {
         Project::default()
+    }
+
+    /// A project from what a file holds; the reader checks the invariants.
+    pub(crate) fn from_parts(head: Head, objects: Tables, values: BTreeMap<(Holder, Id<AttributeDef>), Value>) -> Project {
+        Project { head, objects, values }
     }
 
     pub fn head(&self) -> &Head {
@@ -41,12 +46,12 @@ impl Project {
     }
 
     /// The value of attribute `attribute` on `on`.
-    pub fn value(&self, on: ObjectId, attribute: Id<AttributeDef>) -> Option<&Value> {
+    pub fn value(&self, on: Holder, attribute: Id<AttributeDef>) -> Option<&Value> {
         self.values.get(&(on, attribute))
     }
 
     /// Every attribute value: holder, attribute, value.
-    pub fn values(&self) -> impl Iterator<Item = (ObjectId, Id<AttributeDef>, &Value)> {
+    pub fn values(&self) -> impl Iterator<Item = (Holder, Id<AttributeDef>, &Value)> {
         self.values.iter().map(|((o, a), v)| (*o, *a, v))
     }
 
@@ -65,6 +70,14 @@ impl Project {
             format!("{} {}", id.kind().label(), id.number())
         } else {
             format!("{} «{}»", id.kind().label(), name.trim())
+        }
+    }
+
+    /// The project or the label of the object.
+    pub fn holder_label(&self, h: Holder) -> String {
+        match h {
+            Holder::Project => "Projekt".into(),
+            Holder::Object(id) => self.label(id),
         }
     }
 
@@ -89,8 +102,11 @@ impl Project {
         }
         for ((holder, attr), v) in &self.values {
             let points_here = matches!(v, Value::Ref(r) if *r == id) || matches!(v, Value::Refs(rs) if rs.contains(&id));
-            if (points_here || ObjectId::from(*attr) == id) && *holder != id {
-                out.push(User::Object(*holder));
+            if (points_here || ObjectId::from(*attr) == id) && *holder != Holder::Object(id) {
+                out.push(match holder {
+                    Holder::Project => User::Head,
+                    Holder::Object(o) => User::Object(*o),
+                });
             }
         }
         out.sort();
@@ -118,7 +134,74 @@ impl Project {
             self.roll_back(undo);
             return Err(e);
         }
-        Ok(Applied { new })
+        Ok(Applied { new, delta: self.delta_of(undo) })
+    }
+
+    /// Takes back what `delta` did, where it is still as `delta` left it.
+    pub fn revert(&mut self, delta: &Delta) -> Result<Merged, EditError> {
+        self.merge(delta, false)
+    }
+
+    /// Does again what `delta` did, where it is still as before `delta`.
+    pub fn reapply(&mut self, delta: &Delta) -> Result<Merged, EditError> {
+        self.merge(delta, true)
+    }
+
+    /// Moves every part of `delta` from one side to the other where it still is on the first; all or nothing.
+    fn merge(&mut self, delta: &Delta, forward: bool) -> Result<Merged, EditError> {
+        let saved = self.clone();
+        let mut m = Merged::default();
+        for (id, before, after) in &delta.objects {
+            let (from, to) = pick(forward, before, after);
+            if &self.objects.object(*id) == from {
+                self.objects.put(*id, to.clone());
+                m.applied += 1;
+            } else {
+                m.kept += 1;
+            }
+        }
+        if let Some((before, after)) = &delta.head {
+            let (from, to) = pick(forward, before, after);
+            if &self.head == from {
+                self.head = to.clone();
+                m.applied += 1;
+            } else {
+                m.kept += 1;
+            }
+        }
+        for (key, before, after) in &delta.values {
+            let (from, to) = pick(forward, before, after);
+            if self.values.get(key) == from.as_ref() {
+                match to {
+                    Some(v) => self.values.insert(*key, v.clone()),
+                    None => self.values.remove(key),
+                };
+                m.applied += 1;
+            } else {
+                m.kept += 1;
+            }
+        }
+        if let Err(e) = invariants::check(self) {
+            *self = saved;
+            return Err(e);
+        }
+        Ok(m)
+    }
+
+    /// The delta of a step that just went through, from what it takes to roll it back.
+    fn delta_of(&self, undo: Undo) -> Delta {
+        let mut d = Delta::default();
+        match undo {
+            Undo::Unadd(id) => d.objects.push((id, None, self.objects.object(id))),
+            Undo::Put(id, old) => d.objects.push((id, Some(old), self.objects.object(id))),
+            Undo::Restore(id, old, values) => {
+                d.objects.push((id, Some(old), None));
+                d.values.extend(values.into_iter().map(|(k, v)| (k, Some(v), None)));
+            }
+            Undo::Head(old) => d.head = Some((old, self.head.clone())),
+            Undo::Value(key, old) => d.values.push((key, old, self.values.get(&key).cloned())),
+        }
+        d
     }
 
     fn change(&mut self, edit: &Edit) -> Result<(Undo, Option<ObjectId>), EditError> {
@@ -145,14 +228,14 @@ impl Project {
                     let users = users.into_iter().map(|u| (u, self.user_label(u))).collect();
                     return Err(EditError::InUse { object: *id, name: self.label(*id), users });
                 }
-                let held: Vec<_> = self.values.keys().filter(|(holder, _)| holder == id).copied().collect();
+                let held: Vec<_> = self.values.keys().filter(|(holder, _)| *holder == Holder::Object(*id)).copied().collect();
                 let values = held.into_iter().filter_map(|k| self.values.remove(&k).map(|v| (k, v))).collect();
                 let old = self.objects.remove(*id).ok_or(EditError::Missing(*id))?;
                 (Undo::Restore(*id, old, values), None)
             }
             Edit::SetHead(h) => (Undo::Head(std::mem::replace(&mut self.head, h.clone())), None),
             Edit::SetValue { on, attribute, value } => {
-                for id in [*on, ObjectId::from(*attribute)] {
+                for id in on.object().into_iter().chain([ObjectId::from(*attribute)]) {
                     if !self.objects.contains(id) {
                         return Err(EditError::Missing(id));
                     }
@@ -199,5 +282,14 @@ impl Project {
                 };
             }
         }
+    }
+}
+
+/// `(from, to)` of a change: before to after, or back.
+fn pick<T>(forward: bool, before: T, after: T) -> (T, T) {
+    if forward {
+        (before, after)
+    } else {
+        (after, before)
     }
 }

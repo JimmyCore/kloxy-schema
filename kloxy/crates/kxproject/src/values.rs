@@ -37,6 +37,25 @@ impl Date {
     }
 }
 
+/// `2026-12-31` in files.
+impl serde::Serialize for Date {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        s.serialize_str(&format!("{:04}-{:02}-{:02}", self.year, self.month, self.day))
+    }
+}
+
+impl<'de> serde::Deserialize<'de> for Date {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        let text = <String as serde::Deserialize>::deserialize(d)?;
+        let mut parts = text.split('-').map(|p| p.parse::<u16>().ok());
+        let day = match (parts.next().flatten(), parts.next().flatten(), parts.next().flatten(), parts.next()) {
+            (Some(y), Some(m), Some(d), None) if m <= 12 && d <= 31 => Date::new(y, m as u8, d as u8),
+            _ => None,
+        };
+        day.ok_or_else(|| serde::de::Error::custom(format!("«{text}» ist kein Datum wie 2026-12-31")))
+    }
+}
+
 /// Swiss notation `31.12.2026`.
 impl std::fmt::Display for Date {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -45,7 +64,7 @@ impl std::fmt::Display for Date {
 }
 
 /// An amount in hundredths of the project currency (Rappen, cents), never a float.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
 pub struct Money(pub i64);
 
 /// Swiss notation `1'234.50`.
@@ -66,7 +85,7 @@ impl std::fmt::Display for Money {
 }
 
 /// A rate in hundredths of a percent: 810 is 8.1 %.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
 pub struct Rate(pub u32);
 
 impl std::fmt::Display for Rate {
@@ -82,7 +101,8 @@ impl std::fmt::Display for Rate {
 }
 
 /// A postal address.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
 pub struct Address {
     pub street: String,
     pub postcode: String,
@@ -94,7 +114,8 @@ pub struct Address {
 }
 
 /// The value of a field or a company-defined attribute.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Value {
     Text(String),
     Number(f64),
@@ -108,7 +129,8 @@ pub enum Value {
 }
 
 /// What an attribute the company defines may hold.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum ValueType {
     Text,
     Number {

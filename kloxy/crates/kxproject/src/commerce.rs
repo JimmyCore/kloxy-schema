@@ -17,7 +17,8 @@ choice! {
 }
 
 /// A count in the model, optionally for one plant or one article.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
 pub struct Count {
     pub what: Counted,
     pub plant: Option<Id<Plant>>,
@@ -26,7 +27,8 @@ pub struct Count {
 }
 
 /// The quantity of an offer position.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Quantity {
     /// typed by hand
     Manual(f64),
@@ -51,7 +53,8 @@ impl Quantity {
 }
 
 /// The unit price of an offer position.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Price {
     Manual(Money),
     /// from the article master; `frozen` holds the price from the moment the offer was sent
@@ -78,7 +81,8 @@ impl Price {
 }
 
 /// A position of an offer.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
 pub struct OfferPosition {
     /// NPK or own position number
     pub number: String,
@@ -110,7 +114,8 @@ impl OfferStatus {
 }
 
 /// An offer to a customer. A new version of a sent offer is a new offer with the same number.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
 pub struct Offer {
     pub number: String,
     pub version: u32,
@@ -173,7 +178,8 @@ choice! {
 }
 
 /// An order of a customer. It comes from an accepted offer or stands alone; a change order belongs to its order.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
 pub struct Order {
     pub number: String,
     pub kind: OrderKind,
