@@ -53,7 +53,7 @@ The grid (a tab like a sheet tab, opened from the top bar for the list of the cu
 
 ## Notes
 
-- Whether tags may be edited in the grid is open: [tags in the list grid](../decisions/2026-12-10-tags-in-the-list-grid.md).
+- Tags stay read-only in the grid: [tags in the list grid](../decisions/2026-12-10-tags-in-the-list-grid.md).
 - Free columns ("Bemerkung") are attributes the company defines on the object kind
   ([objects with attributes](../decisions/2026-12-09-objects-with-attributes.md)), so they travel with the object
   and never live only in the list.
