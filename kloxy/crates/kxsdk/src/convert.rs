@@ -11,8 +11,10 @@ use kxmodel::{DevText, ElementId, Field, Placement, Potential, Sheet, What};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
 
+mod reader;
 mod to_ewf;
 
+pub use reader::EwfSymbols;
 pub use to_ewf::{folder_to_ewf, to_ewf};
 
 /// What a conversion did and what it could not carry over.
@@ -260,6 +262,13 @@ fn sheet_head(m: &Sheet, number: i64, plant: String, place: String) -> SheetHead
     }
 }
 
+/// The definition of the symbol of device `d` as the project keeps it; `None` if its drawing is not readable.
+fn symbol_rec(doc: &kxewf::doc::Doc, d: &Placement) -> Option<file::SymbolRec> {
+    let body = kxewf::symio::symbol_definition(doc, d)?;
+    let library = kxewf::symio::device_symbol(doc, d).map(|(lib, _)| lib).filter(|l| !l.is_empty());
+    Some(file::SymbolRec { name: d.symbol_name.clone(), library, format: "ewf".into(), body: body.iter().map(|b| *b as char).collect() })
+}
+
 /// The definition of every symbol in use, by name, from its first placement.
 fn symbols(s: &Session, pages: &[i64], lost: &mut Losses) -> Vec<file::SymbolRec> {
     let mut out: BTreeMap<String, file::SymbolRec> = BTreeMap::new();
@@ -269,46 +278,47 @@ fn symbols(s: &Session, pages: &[i64], lost: &mut Losses) -> Vec<file::SymbolRec
             if d.symbol_name.is_empty() || out.contains_key(&d.symbol_name) {
                 continue;
             }
-            let Some(body) = kxewf::symio::symbol_definition(doc, d) else {
-                lost.add("Symbol ohne lesbare Zeichnung");
-                continue;
-            };
-            let library = kxewf::symio::device_symbol(doc, d).map(|(lib, _)| lib).filter(|l| !l.is_empty());
-            out.insert(d.symbol_name.clone(), file::SymbolRec { name: d.symbol_name.clone(), library, format: "ewf".into(), body: body.iter().map(|b| *b as char).collect() });
+            match symbol_rec(doc, d) {
+                Some(r) => {
+                    out.insert(d.symbol_name.clone(), r);
+                }
+                None => lost.add("Symbol ohne lesbare Zeichnung"),
+            }
         }
     }
     out.into_values().collect()
+}
+
+/// A placement of the register as the project keeps it, on sheet `sheet`.
+fn placement_rec(p: &kxmodel::PlacementInfo, sheet: u32) -> file::PlacementRec {
+    file::PlacementRec {
+        id: p.id.as_i64(),
+        device: p.device.map(|d| d.as_i64()),
+        sheet,
+        location: p.location.clone(),
+        class: map::class_rec(p.class),
+        role: map::role_rec(p.role),
+        letter: p.letter.clone(),
+        symbol: p.symbol.clone(),
+        title: p.name.clone(),
+        article: p.article.clone(),
+        pins: p.pins.clone(),
+        master: p.master.map(|m| m.as_i64()),
+        partner: p.partner.map(|m| m.as_i64()),
+        card: p.card.map(|m| m.as_i64()),
+        slots: p.slots.iter().map(|(kind, pl)| file::Slot { kind: kind.clone(), placement: pl.map(|x| x.as_i64()) }).collect(),
+        texts: p.texts.iter().map(|(number, text)| file::NumberedText { number: *number, text: text.clone() }).collect(),
+        terminal: p.terminal.as_ref().map(|k| map::known_rec(k, |t| map::terminal_rec(*t))),
+        cable: p.cable.as_ref().map(map::cable_rec),
+        channel: p.channel.as_ref().map(map::channel_rec),
+    }
 }
 
 /// The device register as records; placements name their sheet by id.
 fn register(s: &Session, numbers: &HashMap<i64, u32>) -> (Vec<file::DeviceRec>, Vec<file::PlacementRec>) {
     let reg = s.devices();
     let devices = reg.devices().iter().map(|d| file::DeviceRec { id: d.id.as_i64(), tag: d.tag.clone(), class: map::class_rec(d.class), plant: d.plant.clone(), place: d.place.clone() }).collect();
-    let placements = reg
-        .placements()
-        .iter()
-        .map(|p| file::PlacementRec {
-            id: p.id.as_i64(),
-            device: p.device.map(|d| d.as_i64()),
-            sheet: numbers.get(&p.page).copied().unwrap_or(0),
-            location: p.location.clone(),
-            class: map::class_rec(p.class),
-            role: map::role_rec(p.role),
-            letter: p.letter.clone(),
-            symbol: p.symbol.clone(),
-            title: p.name.clone(),
-            article: p.article.clone(),
-            pins: p.pins.clone(),
-            master: p.master.map(|m| m.as_i64()),
-            partner: p.partner.map(|m| m.as_i64()),
-            card: p.card.map(|m| m.as_i64()),
-            slots: p.slots.iter().map(|(kind, pl)| file::Slot { kind: kind.clone(), placement: pl.map(|x| x.as_i64()) }).collect(),
-            texts: p.texts.iter().map(|(number, text)| file::NumberedText { number: *number, text: text.clone() }).collect(),
-            terminal: p.terminal.as_ref().map(|k| map::known_rec(k, |t| map::terminal_rec(*t))),
-            cable: p.cable.as_ref().map(map::cable_rec),
-            channel: p.channel.as_ref().map(map::channel_rec),
-        })
-        .collect();
+    let placements = reg.placements().iter().map(|p| placement_rec(p, numbers.get(&p.page).copied().unwrap_or(0))).collect();
     (devices, placements)
 }
 

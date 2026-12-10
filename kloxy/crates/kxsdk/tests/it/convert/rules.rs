@@ -3,7 +3,7 @@
 //! refuses before anything changes; that operation is then left out on both.
 
 use super::parity::{both, compare, PAGE};
-use kxmodel::edit::{Edit, EditError, Figure, Fill, Look, Rgb, Store, Stroke, Turn, Wires};
+use kxmodel::edit::{Edit, EditError, Figure, Fill, Look, Rgb, Store, Stroke, Symbol, Turn, Wires};
 use kxmodel::{Align, ElementId, Sheet, SheetId, P};
 use std::collections::BTreeMap;
 
@@ -50,8 +50,9 @@ fn far_end(r: &mut Rng, from: P) -> P {
     }
 }
 
-/// A random operation on the sheet as it is now; elements come from the model, now and then an id that is gone.
-fn random_edit(r: &mut Rng, sheet: SheetId, m: &Sheet) -> Edit {
+/// A random operation on the sheet as it is now; elements come from the model, now and then an id that is gone. Symbols
+/// to place come from `symbols`.
+fn random_edit(r: &mut Rng, sheet: SheetId, m: &Sheet, symbols: &[Symbol]) -> Edit {
     let area = m.header.page_area().expect("page area");
     let free: Vec<ElementId> = m.order.iter().copied().filter(|id| !m.is_form(*id)).collect();
     let wires: Vec<ElementId> = m.wires.iter().map(|x| x.id).collect();
@@ -68,7 +69,7 @@ fn random_edit(r: &mut Rng, sheet: SheetId, m: &Sheet) -> Edit {
     };
     let at = spot(r, area);
     let word = |r: &mut Rng| ["Pumpe", "X1", "-K9", "L1", "A\nB", ""][r.below(6)].to_string();
-    match r.below(115) {
+    match r.below(125) {
         0..=11 => {
             let to = if r.chance(4) { at } else { far_end(r, at) };
             Edit::AddWire { sheet, from: at, to, stroke: None }
@@ -125,9 +126,17 @@ fn random_edit(r: &mut Rng, sheet: SheetId, m: &Sheet) -> Edit {
             let by = [10.0 * (r.below(5) as f64 - 2.0), 10.0 * (r.below(5) as f64 - 2.0)];
             Edit::MoveParts { sheet, ids: r.pick(&parts).into_iter().collect(), by, wires: Wires::Stay }
         }
-        _ => match r.pick(&wires) {
+        111..=114 => match r.pick(&wires) {
             Some(like) => Edit::AddWiresLike { sheet, pieces: vec![(at, far_end(r, at))], like, junctions: r.chance(50) },
             None => Edit::AddWire { sheet, from: at, to: far_end(r, at), stroke: None },
+        },
+        _ => match r.pick(symbols) {
+            // now and then on the middle of a wire, so it is cut
+            Some(symbol) => {
+                let on = r.pick(&wires).filter(|_| r.chance(30)).and_then(|id| m.line_ends(id)).map(|(a, b)| [((a[0] + b[0]) / 20.0).round() * 10.0, ((a[1] + b[1]) / 20.0).round() * 10.0]);
+                Edit::Place { sheet, symbol, at: on.unwrap_or(at), tag: r.chance(20).then(|| word(r)) }
+            }
+            None => Edit::Place { sheet, symbol: Symbol::Named("GIBTSNICHT".into()), at, tag: None },
         },
     }
 }
@@ -143,11 +152,12 @@ type Stats = BTreeMap<String, [usize; 3]>;
 /// Runs `steps` random operations on both stores; the first difference or broken invariant panics with seed and step.
 fn run(seed: u64, steps: usize) -> Stats {
     let (mut s, mut k, sheet, _p) = both(&format!("rules-{seed}"));
+    let symbols: Vec<Symbol> = super::placing::symbols(&s, &k).into_iter().map(|(d, _)| Symbol::Defined(d)).collect();
     let mut r = Rng::new(seed);
     let mut stats = Stats::new();
     for step in 0..steps {
         let m = Store::sheet(&k, sheet).unwrap();
-        let edit = random_edit(&mut r, sheet, &m);
+        let edit = random_edit(&mut r, sheet, &m, &symbols);
         let kind = format!("{edit:?}").split([' ', '{']).next().unwrap_or_default().to_string();
         let what = format!("seed {seed}, step {step}: {edit:?}");
         let b = k.apply(&edit);

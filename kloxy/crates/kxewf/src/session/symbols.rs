@@ -97,15 +97,7 @@ impl Session {
             return Some(start..doc.objects.len());
         }
 
-        // device group
-        let term_text = term_no;
-        let group = device_group(sym, sym_id, ext_n, at, enc, &|k, _| match k {
-            "sKen" => tag.clone(),
-            "sAns" => term_text.clone(),
-            _ => None,
-        });
-        let ans: Vec<String> = group.iter().filter(|o| o.raw_kind() == "sAns").map(|o| o.text().unwrap_or_default()).collect();
-        doc.objects.extend(group);
+        let ans = write_group(doc, sym, sym_id, ext_n, at, tag.as_deref(), term_no.as_deref());
         let slot_kinds = xref::numbered_slots(&xref::library_slots(sym));
         let end = doc.objects.len();
         if self.auto_break {
@@ -166,20 +158,9 @@ impl Session {
         Some(start..end)
     }
 
-    /// Letters a new device tag starts with: the single letter of the symbol
-    /// kind (EWF) or the code of the chosen profile (IEC 81346-2).
+    /// Letters a new device tag starts with, by the profile of the session.
     pub(super) fn tag_letters(&self, sym: &SymbolFile) -> Option<String> {
-        let kind = sym.kind();
-        if self.tag_profile == designation::Profile::Din40719 {
-            return kind_letter(&kind).map(|c| c.to_string());
-        }
-        let power = xref::library_slots(sym).iter().any(|(k, _)| k.starts_with("L1") || k.starts_with("L2") || k.starts_with("L3"));
-        let code = designation::code_for(self.tag_profile, &designation::DeviceInfo { kind: kind.clone(), name: sym.name(), power });
-        if code.is_empty() {
-            kind_letter(&kind).map(|c| c.to_string())
-        } else {
-            Some(code)
-        }
+        tag_letters(self.tag_profile, sym)
     }
 
     /// The number a new device with `letters` gets on page `num`: counted over the tags of the project, or of a single
@@ -223,6 +204,53 @@ impl Session {
             None => String::new(),
         })
     }
+}
+
+/// What `sym` is as far as placing it needs to know, with the letters a new tag starts with by `profile`.
+pub fn symbol_kind(profile: designation::Profile, sym: &SymbolFile) -> placing::SymbolKind {
+    let kind = sym.kind();
+    let code = KindCode::parse(&kind);
+    let letters = if code.role == kxmodel::Role::Main { tag_letters(profile, sym) } else { None };
+    placing::SymbolKind { device: sym.is_device(), role: code.role, family: code.family(), letter: kind_letter(&kind), letters, numbered: kind.ends_with("Kle_X") }
+}
+
+/// Letters a new device tag starts with: the single letter of the symbol kind (DIN 40719) or the code of the profile
+/// (IEC 81346-2).
+fn tag_letters(profile: designation::Profile, sym: &SymbolFile) -> Option<String> {
+    let kind = sym.kind();
+    if profile == designation::Profile::Din40719 {
+        return kind_letter(&kind).map(|c| c.to_string());
+    }
+    let power = xref::library_slots(sym).iter().any(|(k, _)| k.starts_with("L1") || k.starts_with("L2") || k.starts_with("L3"));
+    let code = designation::code_for(profile, &designation::DeviceInfo { kind: kind.clone(), name: sym.name(), power });
+    if code.is_empty() {
+        kind_letter(&kind).map(|c| c.to_string())
+    } else {
+        Some(code)
+    }
+}
+
+/// The device group `sym` makes at `at` as project entry `sym_id`, alone on an empty sheet, with `tag` and the pin text
+/// `pins` written in as placing writes them (`None` keeps the library's): the device a symbol makes, for a store that
+/// keeps it in another format. Gives the sheet and the pin texts as written.
+pub fn group_alone(sym: &SymbolFile, sym_id: i64, at: [f64; 2], tag: Option<&str>, pins: Option<&str>) -> (Doc, Vec<String>) {
+    let mut doc = Doc::blank();
+    let ext_n = doc.intern_ext(xref::ext_with_pins(sym));
+    let ans = write_group(&mut doc, sym, sym_id, ext_n, at, tag, pins);
+    (doc, ans)
+}
+
+/// Writes the device group of `sym` at `at` into `doc` (see [`device_group`]) with `tag` and the pin text `pins` written
+/// in; gives the pin texts as written.
+fn write_group(doc: &mut Doc, sym: &SymbolFile, sym_id: i64, ext_n: i64, at: [f64; 2], tag: Option<&str>, pins: Option<&str>) -> Vec<String> {
+    let group = device_group(sym, sym_id, ext_n, at, doc.enc, &|k, _| match k {
+        "sKen" => tag.map(str::to_string),
+        "sAns" => pins.map(str::to_string),
+        _ => None,
+    });
+    let ans = group.iter().filter(|o| o.raw_kind() == "sAns").map(|o| o.text().unwrap_or_default()).collect();
+    doc.objects.extend(group);
+    ans
 }
 
 /// The objects of a device group for `sym` at `at`: SBeg with its bound, the symbol's objects, SEnd. All belong to the

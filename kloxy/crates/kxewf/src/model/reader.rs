@@ -285,7 +285,7 @@ pub fn read(doc: &Doc) -> (Sheet, Ewf) {
     s.form.sort();
     // conductors and nets: for EWF read from the geometry, by the rules of the nets
     (s.conductors, s.nets, s.net_index) = crate::session::nets::conductors(&crate::session::nets::page_graph(doc));
-    crate::estimate::apply(&mut s, doc);
+    crate::estimate::apply(&mut s);
     (s, ewf)
 }
 

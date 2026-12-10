@@ -212,7 +212,7 @@ impl Session {
 
     /// Places a library symbol like [`Session::place_symbol`], then turns and mirrors it by `ops` (see [`ops_of`]) and, when
     /// `bind` is set (and the session binds devices into wires, see [`Session::place_binds`]), cuts the wires its terminals
-    /// lie on ([`super::plan_break_wires`]). The wires that end on the terminals before the turn do not follow it: a new
+    /// lie on ([`kxmodel::graph::plan_break_wires`]). The wires that end on the terminals before the turn do not follow it: a new
     /// device is not connected to anything yet. The wires in `skip` (locked wires) are never cut.
     #[allow(clippy::too_many_arguments)]
     pub fn place_symbol_ops(

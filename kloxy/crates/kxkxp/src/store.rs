@@ -2,14 +2,17 @@
 //! (`crate::model`). What the store cannot do yet it refuses with a German message.
 
 mod follow;
+mod place;
 mod text;
 mod turn;
+
+pub use place::{Made, SymbolReader, Written};
 
 use crate::file::{self, Item, Part, SheetFile};
 use crate::{map, model, Folder};
 use kxmodel::edit::{plain_follow, Applied, Edit, EditError, Figure, FollowFn, Look, Router, Store, Stroke, Wires};
 use kxmodel::graph::{junction_points, unkey, PageGraph};
-use kxmodel::{ElementId, Sheet, SheetId, P};
+use kxmodel::{Devices, ElementId, Sheet, SheetId, P};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 
@@ -22,14 +25,29 @@ pub struct Project {
     models: Mutex<HashMap<u32, Arc<Sheet>>>,
     /// finds the ways of the wires that follow a move; without one they take the plain L-shape
     router: Option<Arc<dyn Router>>,
+    /// reads the symbols to place; without one placing is refused
+    symbols: Option<Arc<dyn SymbolReader>>,
 }
 
-/// What an operation may change beside the sheet: the device register and the rule for tags.
+/// What an operation may change beside the sheet: the device register, the definitions of the symbols in use and the
+/// rule for tags.
 struct Register {
     placements: Vec<file::PlacementRec>,
     devices: Vec<file::DeviceRec>,
+    symbols: Vec<file::SymbolRec>,
     next_device: i64,
+    next_placement: i64,
     rule: file::TagRule,
+}
+
+/// What an operation reads beside the sheet file: the model of the sheet and the register as they were before (for the
+/// operations that need them), the router and the symbol reader.
+#[derive(Default)]
+struct Context<'a> {
+    model: Option<&'a Sheet>,
+    devices: Option<&'a Devices>,
+    router: Option<&'a dyn Router>,
+    symbols: Option<&'a dyn SymbolReader>,
 }
 
 fn refused(what: &str) -> EditError {
@@ -111,11 +129,17 @@ fn shift_part(p: &mut Part, by: P) {
     }
 }
 
+/// Sheet and path of the point at `x` as printed (`101.3`).
+fn location(f: &SheetFile, x: f64) -> String {
+    format!("{}.{}", f.head.number, map::header(&f.head.header).path_at(x))
+}
+
 /// The place in the register of a device that moved follows it.
 fn relocate(f: &SheetFile, reg: &mut Register, k: usize) {
     if let Item::Device(d) = &f.items[k] {
+        let at = location(f, d.at[0]);
         if let Some(p) = d.placement.and_then(|id| reg.placements.iter_mut().find(|p| p.id == id)) {
-            p.location = format!("{}.{}", f.head.number, map::header(&f.head.header).path_at(d.at[0]));
+            p.location = at;
         }
     }
 }
@@ -307,12 +331,17 @@ fn restyle_item(i: &mut Item, look: &Look) {
 
 impl Project {
     pub fn new(folder: Folder) -> Project {
-        Project { folder, models: Mutex::new(HashMap::new()), router: None }
+        Project { folder, models: Mutex::new(HashMap::new()), router: None, symbols: None }
     }
 
     /// Plugs in the router for wires that follow a move.
     pub fn set_router(&mut self, router: Option<Arc<dyn Router>>) {
         self.router = router;
+    }
+
+    /// Plugs in the reader of the symbols to place.
+    pub fn set_symbols(&mut self, symbols: Option<Arc<dyn SymbolReader>>) {
+        self.symbols = symbols;
     }
 
     /// Reads every sheet, so [`Store::sheet`] answers for all of them.
@@ -333,7 +362,8 @@ impl Project {
         self.models.lock().unwrap_or_else(|e| e.into_inner()).remove(&sheet);
     }
 
-    fn run(f: &mut SheetFile, reg: &mut Register, model: Option<&Sheet>, router: Option<&dyn Router>, edit: &Edit) -> Result<(), EditError> {
+    fn run(f: &mut SheetFile, reg: &mut Register, cx: &Context, edit: &Edit) -> Result<(), EditError> {
+        let (model, router) = (cx.model, cx.router);
         match edit {
             Edit::AddWire { from, to, stroke, .. } => Self::wires(f, &[(*from, *to)], wire_stroke(stroke.as_ref()), true),
             Edit::AddWires { pieces, stroke, junctions, .. } => Self::wires(f, pieces, wire_stroke(stroke.as_ref()), *junctions),
@@ -469,9 +499,10 @@ impl Project {
                     Some(_) => Err(EditError::WrongElement(*text, "kein freier Text")),
                 }
             }
-            // a symbol body is an EWF symbol file: reading its pins, texts and kind needs the EWF reader, which this crate
-            // must not depend on, and the libraries of the project are not known here
-            Edit::Place { .. } => Err(refused("Symbole setzen")),
+            Edit::Place { symbol, at, tag, .. } => match (cx.symbols, model, cx.devices) {
+                (Some(reader), Some(model), Some(devices)) => place::place(f, reg, &place::Before { model, devices }, reader, symbol, *at, tag.as_deref()),
+                _ => Err(refused("Symbole setzen")),
+            },
             Edit::Turn { ids, turn, .. } => turn::turn(f, ids, *turn),
             Edit::SetTag { device, tag, .. } => text::set_tag(f, reg, model.ok_or(EditError::NoSheet(edit.sheet()))?, *device, tag),
             Edit::SetArticle { device, article, .. } => text::set_article(f, reg, model.ok_or(EditError::NoSheet(edit.sheet()))?, *device, article),
@@ -605,24 +636,36 @@ impl Store for Project {
         self.folder.sheet_and_data(id).map_err(|_| EditError::NoSheet(sheet))?;
         // the operations on texts look at the model of the sheet as it is
         let follows = |w: &Wires| self.router.is_some() && !matches!(w, Wires::Stay);
+        let placing = matches!(edit, Edit::Place { .. }) && self.symbols.is_some();
         let needs_model = match edit {
             Edit::SetTag { .. } | Edit::SetArticle { .. } | Edit::SetDeviceText { .. } | Edit::SetPinName { .. } | Edit::SetText { .. } | Edit::SetNumberedText { .. } => true,
             Edit::Move { wires, .. } | Edit::MoveParts { wires, .. } => follows(wires),
-            _ => false,
+            _ => placing,
         };
         let model = if needs_model { Store::sheet(self, sheet) } else { None };
-        let router = self.router.clone();
+        let devices = placing.then(|| model::devices(&self.folder.data));
+        let (router, symbols) = (self.router.clone(), self.symbols.clone());
         let (f, data) = self.folder.sheet_and_data(id).map_err(|_| EditError::NoSheet(sheet))?;
         // work on copies: a refused operation leaves the project as it was
         let mut work = f.clone();
-        let mut register = Register { placements: data.placements.clone(), devices: data.devices.clone(), next_device: data.project.next_device, rule: data.project.tag_rule };
-        Self::run(&mut work, &mut register, model.as_deref(), router.as_deref(), edit)?;
+        let mut register = Register {
+            placements: data.placements.clone(),
+            devices: data.devices.clone(),
+            symbols: data.symbols.clone(),
+            next_device: data.project.next_device,
+            next_placement: data.project.next_placement,
+            rule: data.project.tag_rule,
+        };
+        let cx = Context { model: model.as_deref(), devices: devices.as_ref(), router: router.as_deref(), symbols: symbols.as_deref() };
+        Self::run(&mut work, &mut register, &cx, edit)?;
         let from = f.head.next_id;
         let new = work.head.order.iter().filter(|i| **i >= from).map(|i| ElementId::from_u32(*i)).collect();
         *f = work;
         data.placements = register.placements;
         data.devices = register.devices;
+        data.symbols = register.symbols;
         data.project.next_device = register.next_device;
+        data.project.next_placement = register.next_placement;
         self.forget(id);
         Ok(Applied { new })
     }

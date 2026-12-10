@@ -506,9 +506,53 @@ pub fn gap_joins(lines: &[(P, P)], removed_pins: &[P]) -> Vec<(usize, usize, (P,
     joins
 }
 
+/// A wire that a device cuts: the wire `idx` as it is now (`whole`) and the two parts that remain when the piece between
+/// the outermost pins on it is removed.
+#[derive(Clone, Debug, PartialEq)]
+pub struct WireSplit {
+    pub idx: usize,
+    pub whole: [f64; 4],
+    pub first: [f64; 4],
+    pub second: [f64; 4],
+}
+
+/// Which of `wires` (a key and the line) a device with pins `pins` cuts: a wire is cut when at least two pins lie strictly
+/// inside it on its axis; the piece between the pins nearest to its ends goes. Placing a device and its preview follow
+/// this one rule; [`gap_joins`] closes the gap again when the device goes.
+pub fn plan_break_wires(wires: impl IntoIterator<Item = (usize, [f64; 4])>, pins: &[P]) -> Vec<WireSplit> {
+    let mut out = Vec::new();
+    if pins.len() < 2 {
+        return out;
+    }
+    for (i, v) in wires {
+        let (a, b) = ([v[0], v[1]], [v[2], v[3]]);
+        let on: Vec<P> = pins.iter().copied().filter(|p| strictly_inside(*p, a, b)).collect();
+        if on.len() < 2 {
+            continue;
+        }
+        let d = |p: P, q: P| (p[0] - q[0]).abs() + (p[1] - q[1]).abs();
+        let nearest = |end: P| on.iter().copied().min_by(|x, y| d(*x, end).total_cmp(&d(*y, end)));
+        let (Some(pa), Some(pb)) = (nearest(a), nearest(b)) else { continue };
+        if crate::same(pa, pb) {
+            continue;
+        }
+        out.push(WireSplit { idx: i, whole: v, first: [a[0], a[1], pa[0], pa[1]], second: [pb[0], pb[1], b[0], b[1]] });
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_device_cuts_a_wire_where_two_of_its_pins_lie_inside_it() {
+        let pins = [[50.0, 10.0], [50.0, 30.0], [80.0, 20.0]];
+        let wires = [(0, [50.0, 0.0, 50.0, 40.0]), (1, [0.0, 20.0, 100.0, 20.0]), (2, [50.0, 10.0, 50.0, 30.0])];
+        let cuts = plan_break_wires(wires, &pins);
+        assert_eq!(cuts, vec![WireSplit { idx: 0, whole: [50.0, 0.0, 50.0, 40.0], first: [50.0, 0.0, 50.0, 10.0], second: [50.0, 30.0, 50.0, 40.0] }]);
+        assert!(plan_break_wires([(0, [50.0, 0.0, 50.0, 40.0])], &pins[..1]).is_empty(), "one pin cuts nothing");
+    }
 
     #[test]
     fn a_gap_left_by_a_device_closes_only_on_one_axis() {
