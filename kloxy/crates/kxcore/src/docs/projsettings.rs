@@ -51,11 +51,11 @@ impl Workspace {
         if differs || rule_differs {
             // an own pattern decides the kind in the header (letter first = kbs), so EWF reads the same
             if let Some(p) = plan.pattern.as_ref().filter(|p| !p.is_empty()) {
-                if kxewf::session::pathtags::mode_pattern(&self.doc.tag_mode()).is_some() {
+                if kxmodel::pathtags::mode_pattern(&self.doc.tag_mode()).is_some() {
                     crate::commands::set_tag_mode_header(self, if p.starts_with("{bk}") { "kbs" } else { "bks" });
                 }
             }
-            let on = kxewf::session::pathtags::mode_pattern(&self.doc.tag_mode()).is_some();
+            let on = kxmodel::pathtags::mode_pattern(&self.doc.tag_mode()).is_some();
             if let Some(kp) = self.doc.kp.as_mut() {
                 if plan.sets_format() {
                     kp.tag_rule = if on { "pfad".into() } else { String::new() };

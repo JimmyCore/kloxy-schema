@@ -338,6 +338,65 @@ pub(super) fn set_text(f: &mut SheetFile, reg: &mut Register, m: &Sheet, text: E
     put_text(f, reg, text, to)
 }
 
+/// Renames the device `device` (any of its parts) shows: the device record takes the new tag, every view of it on every
+/// sheet shows it afterwards ([`show_tags`]). Plant and place come from the sheet; a tag another device has is refused,
+/// a break may carry the tag of its source.
+pub(super) fn rename_device(reg: &mut Register, m: &Sheet, device: ElementId, input: &str) -> Result<(), EditError> {
+    let pid = m.device_of(device).and_then(|d| d.placement).ok_or(EditError::WrongElement(device, "kein Teil eines Geräts"))?.as_i64();
+    let (plant, place, tag) = parse_tag(input, reg.rule);
+    if plant.is_some() || place.is_some() {
+        return Err(EditError::Refused("Anlage und Ort kommen vom Blatt; umbenennen ändert nur das Kennzeichen.".into()));
+    }
+    if tag.is_empty() {
+        return Err(EditError::Refused("Kennzeichen darf nicht leer sein.".into()));
+    }
+    let id = device_of_placement(&reg.placements, pid).ok_or_else(|| EditError::Refused("Das Symbol gehört zu keinem Gerät.".into()))?;
+    let at = reg.devices.iter().position(|d| d.id == id).ok_or_else(|| EditError::Refused("Das Symbol gehört zu keinem Gerät.".into()))?;
+    let me = &reg.devices[at];
+    // a break carries the tag of its source and occupies nothing
+    let taken = |d: &file::DeviceRec| d.id != id && d.class != file::Class::Break && d.tag.eq_ignore_ascii_case(&tag) && d.plant == me.plant && d.place == me.place;
+    if me.class != file::Class::Break && reg.devices.iter().any(taken) {
+        return Err(EditError::Refused(format!("-{tag} gibt es schon. Um diese Ansicht jenem Gerät zuzuordnen, das Kennzeichen am Symbol ändern.")));
+    }
+    reg.devices[at].tag = tag;
+    reg.renamed.push(id);
+    Ok(())
+}
+
+/// The device a placement shows: its own, else that of its main symbol.
+fn device_of_placement(placements: &[PlacementRec], pid: i64) -> Option<i64> {
+    let p = placements.iter().find(|p| p.id == pid)?;
+    p.device.or_else(|| placements.iter().find(|m| Some(m.id) == p.master).and_then(|m| m.device))
+}
+
+/// Every view of the devices `ids` on every sheet shows the tag its device has now.
+pub(super) fn show_tags(folder: &mut crate::Folder, ids: &[i64]) {
+    let rule = folder.data.project.tag_rule;
+    let devices: std::collections::HashMap<i64, file::DeviceRec> = folder.data.devices.iter().filter(|d| ids.contains(&d.id)).map(|d| (d.id, d.clone())).collect();
+    let shows: std::collections::HashMap<i64, i64> =
+        folder.data.placements.iter().filter_map(|p| device_of_placement(&folder.data.placements, p.id).filter(|d| devices.contains_key(d)).map(|d| (p.id, d))).collect();
+    let sheets: Vec<u32> = folder.data.project.sheets.iter().map(|s| s.id).collect();
+    for id in sheets {
+        let Ok(f) = folder.sheet(id) else { continue };
+        let (page_plant, page_place) = (f.head.plant.clone(), f.head.place.clone());
+        for item in f.items.iter_mut() {
+            let Item::Device(d) = item else { continue };
+            let Some(dev) = d.placement.and_then(|p| shows.get(&p)).and_then(|id| devices.get(id)) else { continue };
+            let shown = shown_tag(rule, &dev.tag, &dev.plant, &dev.place, &page_plant, &page_place);
+            let mut changed = false;
+            for p in d.parts.iter_mut() {
+                if matches!(p, Part::Text { field, text, .. } if field == "tag" && !text.trim().is_empty() && *text != shown) {
+                    put_part_text(p, &shown);
+                    changed = true;
+                }
+            }
+            if changed {
+                refresh_outline(d);
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

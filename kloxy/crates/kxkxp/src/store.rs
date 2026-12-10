@@ -48,6 +48,8 @@ struct Register {
     rule: file::TagRule,
     /// a contact went to a coil: the contact mirrors of the coils follow
     mirror: bool,
+    /// devices renamed: their views on every sheet follow
+    renamed: Vec<i64>,
 }
 
 /// What an operation reads beside the sheet file: the model of the sheet and the register as they were before (for the
@@ -567,6 +569,7 @@ impl Project {
                 _ => Err(refused("Symbole setzen")),
             },
             Edit::Turn { ids, turn, .. } => turn::turn(f, ids, *turn),
+            Edit::RenameDevice { device, tag, .. } => text::rename_device(reg, model.ok_or(EditError::NoSheet(edit.sheet()))?, *device, tag),
             Edit::SetTag { device, tag, .. } => text::set_tag(f, reg, model.ok_or(EditError::NoSheet(edit.sheet()))?, *device, tag),
             Edit::SetArticle { device, article, .. } => text::set_article(f, reg, model.ok_or(EditError::NoSheet(edit.sheet()))?, *device, article),
             Edit::SetDeviceText { device, field, text, .. } => text::set_device_text(f, reg, model.ok_or(EditError::NoSheet(edit.sheet()))?, *device, field, text),
@@ -701,7 +704,9 @@ impl Store for Project {
         let follows = |w: &Wires| self.router.is_some() && !matches!(w, Wires::Stay);
         let placing = matches!(edit, Edit::Place { .. }) && self.symbols.is_some();
         let needs_model = match edit {
-            Edit::SetTag { .. } | Edit::SetArticle { .. } | Edit::SetDeviceText { .. } | Edit::SetPinName { .. } | Edit::SetText { .. } | Edit::SetNumberedText { .. } => true,
+            Edit::SetTag { .. } | Edit::RenameDevice { .. } | Edit::SetArticle { .. } | Edit::SetDeviceText { .. } | Edit::SetPinName { .. } | Edit::SetText { .. } | Edit::SetNumberedText { .. } => {
+                true
+            }
             Edit::Move { wires, .. } | Edit::MoveParts { wires, .. } => follows(wires),
             _ => placing,
         };
@@ -719,6 +724,7 @@ impl Store for Project {
             next_placement: data.project.next_placement,
             rule: data.project.tag_rule,
             mirror: false,
+            renamed: Vec::new(),
         };
         let cx = Context { model: model.as_deref(), devices: devices.as_ref(), router: router.as_deref(), symbols: symbols.as_deref(), terminal_insert: self.terminal_insert };
         Self::run(&mut work, &mut register, &cx, edit)?;
@@ -731,7 +737,10 @@ impl Store for Project {
         data.project.next_device = register.next_device;
         data.project.next_placement = register.next_placement;
         self.forget(id);
-        if register.mirror {
+        if !register.renamed.is_empty() {
+            text::show_tags(&mut self.folder, &register.renamed);
+        }
+        if register.mirror || !register.renamed.is_empty() {
             place::refresh_mirrors(&mut self.folder);
             self.forget_all();
         }

@@ -6,6 +6,7 @@ mod captured;
 mod drawing;
 mod kloxy;
 mod parity;
+mod pathtags;
 mod placing;
 mod round_trip;
 mod rules;
