@@ -21,7 +21,7 @@ impl std::fmt::Display for ReadError {
         match self {
             ReadError::Io(file, e) => write!(f, "{file} lässt sich nicht lesen: {e}"),
             ReadError::Bad(file, line, what) => write!(f, "{file}, Zeile {line}: {what}"),
-            ReadError::NotKloxy(what) => write!(f, "Kein kloxy-Projekt: {what}"),
+            ReadError::NotKloxy(what) => write!(f, "Kein kloxy-Schema: {what}"),
         }
     }
 }

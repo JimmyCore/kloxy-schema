@@ -20,7 +20,7 @@ pub(super) fn both(tag: &str) -> (Session, kxkxp::store::Project, SheetId, kxtes
 /// Like [`both`], with the sheet of page `page`.
 fn both_on(tag: &str, page: i64) -> (Session, kxkxp::store::Project, SheetId, kxtest::Projekt) {
     let (mut s, p) = open(&format!("parity-{tag}"));
-    let k = kloxy_copy(&mut s, &p.dir().join("copy.kxp"));
+    let k = kloxy_copy(&mut s, &p.dir().join("copy.kxs"));
     let sheet = s.sheet_id(page).expect("sheet");
     (s, k, sheet, p)
 }
@@ -310,7 +310,7 @@ fn every_device_of_some_sheets_changes_its_texts_the_same_on_both_stores() {
         let devices: Vec<kxmodel::Placement> = s.model(page).unwrap().devices.iter().filter(|d| !left_to_ewf(d)).cloned().collect();
         assert!(!devices.is_empty());
         for (n, d) in devices.iter().enumerate() {
-            // EWF reads the kind of a terminal, the cores of a cable and the potential of a net from names; the kloxy project
+            // EWF reads the kind of a terminal, the cores of a cable and the potential of a net from names; the kloxy schematic
             // keeps what it stored
             let reads_names = matches!(d.class, kxmodel::Class::Terminal | kxmodel::Class::Cable | kxmodel::Class::Break);
             if !reads_names {

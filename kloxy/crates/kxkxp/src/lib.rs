@@ -1,4 +1,4 @@
-//! The kloxy project format: a folder `<name>.kxp` of JSON Lines text files.
+//! The kloxy schematic format: a folder `<name>.kxs` of JSON Lines text files.
 //!
 //! - [`file`]: what the files hold, one type per kind of line.
 //! - [`io`]: canonical text (the same data gives the same bytes) and safe writing.
@@ -25,7 +25,7 @@ pub use folder::{Folder, Saved};
 pub fn schema() -> String {
     use schemars::schema_for;
     let files = serde_json::json!({
-        "$comment": "kloxy project (.kxp): one schema per file; .jsonl files hold one object per line",
+        "$comment": "kloxy schematic (.kxs): one schema per file; .jsonl files hold one object per line",
         "project.json": schema_for!(file::ProjectFile),
         "devices.jsonl": schema_for!(file::DeviceRec),
         "placements.jsonl": schema_for!(file::PlacementRec),

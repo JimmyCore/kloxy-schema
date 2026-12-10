@@ -1,6 +1,7 @@
 ---
 title: kloxy projects are .kxp folders of JSON Lines
-status: accepted
+status: superseded
+superseded-by: 2026-12-10-kxs-schematic-format.md
 supersedes: 2026-12-09-kloxy-format-text-folder.md
 ---
 

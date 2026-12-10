@@ -11,8 +11,8 @@ title blocks of every schematic, and changing it there must not break [one sourc
 
 ## Decision
 
-- **Like a solution and its projects in .NET.** The project is one file `<Name>.kloxy`: it lists its schematics by
-  relative path and holds the project model (`kxproject`). A schematic (EWF with `<Name>.kx.json`, or `.kxp`) is
+- **Like a solution and its projects in .NET.** The project is one file `<Name>.kxp`: it lists its schematics by
+  relative path and holds the project model (`kxproject`). A schematic (EWF with `<Name>.kx.json`, or `.kxs`) is
   complete on its own and does not name its project; membership is kept only in the project file. A schematic belongs
   to at most one project; the check reports one listed twice.
 - **Finding the project.** Opening a schematic searches upward from its folder for a project that lists it. Found: the
@@ -41,6 +41,6 @@ title blocks of every schematic, and changing it there must not break [one sourc
 
 ## Consequences
 
-- The UI names `.kxp` "kloxy-Schema (.kxp)"; the format itself stays as decided in
-  [kxp format](2026-12-09-kxp-project-format.md). "Projekt" in the UI means the `.kloxy` file.
+- The UI names the project "kloxy-Projekt (.kxp)" and the kloxy schematic "kloxy-Schema (.kxs)"
+  ([kxs format](2026-12-10-kxs-schematic-format.md)).
 - The project store, the upward search, the takeover from the sidecar and the reconciliation are built in PRJ-2.

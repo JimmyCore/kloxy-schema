@@ -1,4 +1,4 @@
-//! A kloxy project as a store of model operations: the operations change the sheet files, the model follows from them
+//! A kloxy schematic as a store of model operations: the operations change the sheet files, the model follows from them
 //! (`crate::model`). What the store cannot do yet it refuses with a German message.
 
 mod book;
@@ -61,7 +61,7 @@ struct Context<'a> {
 }
 
 fn refused(what: &str) -> EditError {
-    EditError::Refused(format!("{what} kann ein kloxy-Projekt noch nicht."))
+    EditError::Refused(format!("{what} kann ein kloxy-Schema noch nicht."))
 }
 
 /// Every link to a deleted placement goes with it.

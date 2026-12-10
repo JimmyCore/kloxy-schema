@@ -76,8 +76,8 @@ fn same_lines(name: &str, read: &str, made: &str) {
 #[test]
 fn written_as_a_folder_and_read_back_it_is_the_same_project() {
     let (mut s, p) = open("folder");
-    let dir = p.dir().join("Mehrzweckhalle_Nord.kxp");
-    let report = convert::write_kxp(&mut s, &dir).expect("written");
+    let dir = p.dir().join("Mehrzweckhalle_Nord.kxs");
+    let report = convert::write_kxs(&mut s, &dir).expect("written");
     assert!(report.sheets > 0 && report.elements > 0);
     let c = convert::to_kloxy(&mut s);
     // numbers are written rounded, so compare the canonical text
@@ -90,5 +90,5 @@ fn written_as_a_folder_and_read_back_it_is_the_same_project() {
         let read = back.sheet(f.head.id).expect("sheet read");
         same_lines(&format!("sheet {}", f.head.number), &kxkxp::io::sheet_text(read), &kxkxp::io::sheet_text(f));
     }
-    assert!(convert::write_kxp(&mut s, &dir).is_err(), "an existing folder is not overwritten");
+    assert!(convert::write_kxs(&mut s, &dir).is_err(), "an existing folder is not overwritten");
 }

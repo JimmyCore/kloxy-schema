@@ -15,8 +15,8 @@ name has to disappear everywhere, without losing data.
 - The product is called kloxy.ai everywhere. The other program's file format is called "EWF" in code and docs.
 - Names: user folder `%APPDATA%\kloxy`, keychain service `kloxy`, `<Name>.kx.json` and `<Name>.kx/` beside a
   schematic, `kloxy-firma.json` in the company folder, app identifier `ai.kloxy.desktop`.
-- The files beside a schematic use `.kx`, not `.kloxy`, so they never collide with a project file `<Name>.kloxy` in
-  the same folder ([project like a solution](2026-12-10-project-like-a-solution.md)).
+- The files beside a schematic use `.kx`, apart from the kloxy schematic `.kxs` and the project `.kxp`
+  ([project like a solution](2026-12-10-project-like-a-solution.md)).
 - Existing data moves once, the first time it is asked for: renamed when only the former name exists. Nothing is
   copied or merged; when both exist, the current name wins and the former one stays untouched. A key in the
   keychain is copied when it is first read and stays under the former name, so an app of an earlier version keeps
