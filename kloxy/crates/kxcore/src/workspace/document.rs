@@ -54,6 +54,14 @@ pub struct Document {
     pub book: SymbolBook,
     /// plant model from the sidecar (`<Name>.kx.json`)
     pub kp: Option<kxsdk::project::sidecar::KProject>,
+    /// the project the schematic belongs to (`<Name>.kxp`, found upward from it)
+    pub project: Option<crate::docs::solution::ProjectLink>,
+    /// a project file on the way that could not be read
+    pub(crate) project_error: Option<String>,
+    /// the project the schematic left by undoing its joining; redo joins it again
+    pub(crate) project_left: Option<crate::docs::solution::ProjectLink>,
+    /// project values taken over when the schematic opened
+    pub(crate) project_taken: usize,
     /// navigator, findings and I/O list per revision
     pub(crate) lists: crate::plant::project::ListsCache,
     /// check, simulation and revision view

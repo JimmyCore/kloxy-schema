@@ -2,16 +2,16 @@
 id: DEV
 title: Devices as real hardware, shown in parts
 status: active
-branch: dev-6
+branch: dev-8
 ---
 
 ## Goal
 
-A device in kloxy is the real piece of hardware: its terminals, plugs, options, add-on parts and inner wiring as in
-the data sheet. Symbols are views of it. A drawer shows only the part that matters on a sheet (two terminals of a
+A device in kloxy is the real piece of hardware: its terminals, plugs, options and add-on parts as in the data
+sheet. Symbols are views of it. A drawer shows only the part that matters on a sheet (two terminals of a
 heat pump, the fault contact of a pump, an auxiliary contact on a motor protection switch), on any sheet, and every
 view carries the device's name and stays linked. With the hardware known, the checks find wrong wiring: a voltage on
-the wrong terminal, a short through an inner bridge, a signal the channel cannot read, a card in a slot that does
+the wrong terminal, a signal the channel cannot read, a card in a slot that does
 not take it.
 
 Principles:
@@ -35,7 +35,6 @@ What a device type describes (stored with the master data, see [DATA](master-dat
 |---|---|
 | Connection | name as printed, kind (screw or spring terminal, plug pin, bus port), role (L, N, PE, +24 V, 0 V, signal in or out, coil A1/A2, contact 13/14), limits (voltage, AC or DC, current, signal, cross-section, conductors per terminal) |
 | Option | extra terminals that exist only when the option is chosen (fault signal, 0–10 V input, external off) |
-| Inner connection | fixed (bridged PE, common 0 V), switched (contact, open or closed by state), source (power supply makes +24 V against 0 V), load (coil needs 24 V DC between A1 and A2) |
 | Plug and slot | plug type with poles, coding and counterpart; slots of a carrier with the types they take and the budget per bus |
 | Add-on | "mounts on" a carrier type, where (front, side) and how many; its contacts join the carrier's contact mirror |
 | Setting | jumper, DIP switch or software that changes a channel's signal or a port's protocol |
@@ -54,10 +53,9 @@ confirmed one an error.
 | DEV-4 | PLC as devices with one I/O box: the card is a device, its channels are its connections, and every view of a channel in the circuit is the same "SPS-E/A" box, the card page keeps its channel rows; variants only by number of terminals (one, two, changeover), up or down by mirroring; input or output, signal, address and data point are fields filled from the channel; the symbols of the first design (channel tiles, card overview, station) go, drawings using them are swapped with their wires kept; the PLC drawing paths leave the core (`kxcore/src/plant/plcdraw`, `plcnatdraw.rs`, drawing in `plc.rs` and `chain.rs`) for `kxplant/plc`, the core keeps commands, undo step and tool state; EWF kinds only in `kxewf` ([decision](../decisions/2026-12-10-plc-io-box-card-rows.md)) | the PLC library shows one I/O group with three boxes plus cards and stations; the PLC sheets of the sample project are converted with wires and cross references unchanged; menu, AI tools and generator place the same box | done |
 | DEV-5 | Device type: connections with kind, role and limits, options with their extra terminals; Saia module types become the first source | a pump type with the option "Störmeldung" offers its extra terminals under the pump's tag; all Saia cards load as device types without loss | done |
 | DEV-6 | Symbol editor bound to the device type: table of connections beside the drawing, a pin is drawn by assigning a connection, part symbols share the connections, completeness check (each connection shown at most once per part set); existing symbols matched by pin name, marked estimated | a contactor type gets coil, main contacts and auxiliary contacts as part symbols in the editor, and the check lists what is not shown | done |
-| DEV-7 | Inner connections in the device type and in the editor (inner view drawn like a small schematic); potentials pass through devices along fixed and closed connections, sources set them | a 24 V supply feeding a coil through a contact gives the coil's net its potential; an inner PE bridge joins two nets | open |
-| DEV-8 | Wiring rules in `kxsdk::rules`: voltage or AC/DC against a connection's limits, L on PE, short through an inner connection, signal the channel cannot read (also after its setting), more contacts drawn than the device has, supply or fuse overloaded | each rule has a test that triggers it on the sample project and its domain message; mouse, AI and generated sheets are checked alike | open |
+| DEV-8 | Wiring rules in `kxsdk::rules`: voltage or AC/DC against a connection's limits, L on PE, signal the channel cannot read (also after its setting), more contacts drawn than the device has, supply or fuse overloaded | each rule has a test that triggers it on the sample project and its domain message; mouse, AI and generated sheets are checked alike | open |
 | DEV-9 | Add-ons, plugs and slots for every device: "mounts on" with place and count, contacts in the carrier's mirror; plug type, coding and counterpart; slots and bus budget as today for Saia, now general | an auxiliary contact block on `-Q1` shows its 13/14 as contacts of `-Q1`; a third side block is rejected; a card in a slot that does not take it is a finding | open |
-| DEV-10 | Device types from documents: BMEcat and ETIM, and the AI reading a data sheet PDF into connections, options and inner connections, each value marked estimated until confirmed | a data sheet of a pump gives a device type whose terminals match the sheet; the user confirms or corrects in the editor | open |
+| DEV-10 | Device types from documents: BMEcat and ETIM, and the AI reading a data sheet PDF into connections and options, each value marked estimated until confirmed | a data sheet of a pump gives a device type whose terminals match the sheet; the user confirms or corrects in the editor | open |
 | DEV-11 | Symbol size per placement: scale in steps that keep the pins on the grid, wires follow as in a move; "Standardgrösse" draws the symbol again from the library at its normal size (as symbol swap does, wires stay); the default size per symbol role is a company setting; one model operation, so mouse, AI and generator share it | a contactor on the sample project scaled to 150 % and back to standard gives the sheet's original bytes; its wires stay connected; the EWF file opens unchanged in structure | unclear |
 
 ## Notes
@@ -69,3 +67,5 @@ confirmed one an error.
   operations it needs there instead of writing to the session. The wiring rules extend ENG-E5.5.
 - Layout agreed with [ARCH](../archive/architecture.md): domain logic for devices in `kxsdk/devices/`, rules only in
   `kxsdk::rules`, features in `kxplant`, EWF kinds only in `kxewf`; no new edges in the layer test.
+- Inner connections (bridges, switching paths, sources and loads inside a device) are struck for now
+  ([decision](../decisions/2026-12-10-no-inner-connections-for-now.md)).
