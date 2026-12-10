@@ -1,59 +1,15 @@
 //! Commands `plc.assign` and `plc.auto`: assign data points to channels, by hand or automatically.
 
 use super::args::{forced, slot_arg, station_id};
-use super::catalog::{demands, derived, plc_catalog};
+use super::catalog::demands;
 use super::edit::edit;
 use crate::base::args::{get, parse_args, yes};
 use crate::commands::CommandOut;
-use crate::out::out;
 use crate::workspace::Workspace;
-use kxmodel::Field;
-use kxplant::plc::native::Derived;
 use kxplc::check::Severity;
 use kxplc::layout::layout;
 use kxplc::{auto_assign, check_use, AutoOptions, ChannelUse, IoClass, Signal};
 use std::collections::BTreeMap;
-
-/// I/O assignment of a schematic with card pages: data point and function text are in the channel row (`sTx1`, `sTx3`);
-/// the box follows (`Session::set_object_text`). One undo step.
-fn assign_native(w: &mut Workspace, d: &Derived, args: &[(String, String)]) -> CommandOut {
-    let plan = (|| -> Result<(kxmodel::PlacementId, Field, String, String), String> {
-        let id = station_id(&d.proj, args)?;
-        let slot = slot_arg(args, &["steckplatz", "slot", "platz"])?.unwrap_or(0);
-        let channel = get(args, &["kanal", "channel"]).map(str::trim).unwrap_or("").to_ascii_uppercase();
-        let feld = get(args, &["feld", "field"]).map(|s| s.trim().to_lowercase()).ok_or("Feld angeben (feld=dp, text).")?;
-        let wert = get(args, &["wert", "value"]).unwrap_or("").trim().to_string();
-        let field = match feld.as_str() {
-            "dp" | "datenpunkt" => Field::Text(1),
-            "text" | "funktionstext" => Field::Text(3),
-            _ => return Err("Gerät und Signal stehen in diesem Schema nicht an der Kanalzeile.".into()),
-        };
-        let row = *d.rows.get(&(id, slot, channel.clone())).ok_or_else(|| format!("{channel} hat keine Kanalzeile im Schema."))?;
-        let tag = d.proj.station(id).map(|s| s.module_tag(slot)).unwrap_or_default();
-        Ok((row, field, wert, format!("{tag} {channel}")))
-    })();
-    let (row, field, wert, what) = match plan {
-        Ok(p) => p,
-        Err(e) => return out(w, false, e, vec![]),
-    };
-    let found = w.doc.session.as_mut().and_then(|s| {
-        let (pg, _) = s.locate(row)?;
-        let m = s.model(pg)?;
-        // the channel row is usually in a locked group
-        let t = m.dev_texts().chain(m.locked_devices.iter().flat_map(|d| &d.texts)).filter(|t| t.placement == Some(row) && t.field == field).min_by_key(|t| (m.pos_of(t.id), t.id))?;
-        Some((pg, t.id))
-    });
-    let Some((pg, i)) = found else { return out(w, false, "Die Kanalzeile hat dieses Feld nicht.", vec![]) };
-    w.doc.checkpoint();
-    if let Some(s) = w.doc.session.as_mut() {
-        if let Err(e) = kxsdk::ops::set_text(s, pg, i, &wert) {
-            w.doc.drop_checkpoint();
-            return out(w, false, e.to_string(), vec![]);
-        }
-    }
-    w.doc.touch_all();
-    out(w, true, format!("{what}: {}", if wert.is_empty() { "geleert".to_string() } else { wert }), vec![])
-}
 
 /// `plc.assign`: `aktion=zuweisen|loesen;station=-A1;steckplatz=0;kanal=E3;dp=L01.TF21.X01;geraet=-B1;klasse=AI;signal=Pt1000;text=…`.
 /// Without values, class and signal come from the plant model (data point). A missing jumper is set
@@ -62,11 +18,6 @@ fn assign_native(w: &mut Workspace, d: &Derived, args: &[(String, String)]) -> C
 pub fn assign(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     let args = parse_args(arg);
     let action = get(&args, &["aktion", "action"]).unwrap_or("zuweisen").to_lowercase();
-    if matches!(action.as_str(), "aendern" | "ändern") {
-        if let Some(d) = derived(w, &plc_catalog()) {
-            return assign_native(w, &d, &args);
-        }
-    }
     let dem = demands(w);
     edit(w, |cat, proj| {
         let id = station_id(proj, &args)?;

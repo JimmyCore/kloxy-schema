@@ -30,12 +30,11 @@ pub fn address(station: u32, slot: u16, m: &ModuleType, c: &Channel) -> String {
 /// * card moved: addresses of all channel rows (and boxes) to the new slot;
 /// * card removed: unlink boxes, delete card body and channel rows.
 ///
-/// CPU, holders, card type, jumpers and settings are not in the schematic like that: rejected. Returns the number of
-/// changes. The caller sets the undo point, rolls back on error and then places the card references.
+/// CPU, holders and card type are drawn: changing them here is rejected. Jumpers, settings and signals are not in the
+/// schematic; the caller keeps them in the project file. Returns the number of changes in the drawing. The caller sets the undo point, rolls back on error and then places the card references.
 pub fn apply(s: &mut Session, cat: &Catalog, d: &Derived, after: &PlcProject) -> Result<usize, String> {
     let before = &d.proj;
     let mut n = 0usize;
-    let mut drawable = false;
     for b in &before.stations {
         let Some(a) = after.station(b.id) else { return Err("Eine Station entsteht mit ihrer CPU im Schema (CPU zeichnen oder löschen).".into()) };
         if a.head != b.head || a.holders != b.holders {
@@ -89,7 +88,6 @@ pub fn apply(s: &mut Session, cat: &Catalog, d: &Derived, after: &PlcProject) ->
             if (dp.clone(), text.clone()) == old {
                 continue;
             }
-            drawable = true;
             if dp != old.0 {
                 s.plc_set_text(r, "tx1", &dp);
                 n += 1;
@@ -101,7 +99,6 @@ pub fn apply(s: &mut Session, cat: &Catalog, d: &Derived, after: &PlcProject) ->
         }
         // moved: new addresses
         for (from, to) in moved.iter().filter(|(x, y)| x != y) {
-            drawable = true;
             let Some(pm) = b.modules.iter().find(|p| p.slot == *from) else { continue };
             let Some(m) = cat.get(&pm.typ) else { continue };
             for c in &m.channels {
@@ -114,7 +111,6 @@ pub fn apply(s: &mut Session, cat: &Catalog, d: &Derived, after: &PlcProject) ->
         }
         // removed: unlink boxes, delete card and rows
         for pm in removed {
-            drawable = true;
             let Some(card) = pm.sym else { continue };
             let rows: Vec<kxmodel::PlacementId> = d.rows.iter().filter(|((st, sl, _), _)| *st == b.id && *sl == pm.slot).map(|(_, r)| *r).collect();
             for r in &rows {
@@ -127,9 +123,6 @@ pub fn apply(s: &mut Session, cat: &Catalog, d: &Derived, after: &PlcProject) ->
                 }
             }
         }
-    }
-    if !drawable {
-        return Err("Brücken, Einstellungen, Gerät und Signal stehen nicht im Schema; dort nur Datenpunkt und Beschreibung.".into());
     }
     Ok(n)
 }

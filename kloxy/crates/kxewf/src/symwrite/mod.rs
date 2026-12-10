@@ -23,6 +23,6 @@ pub use bytes::symbol_bytes;
 pub(crate) use bytes::{header, now};
 pub use fromfile::spec_from_file;
 pub(crate) use fromfile::FIELD_KINDS;
-pub use library::{read_groups, read_items, save_symbol, write_library, GroupSpec, MANIFEST};
+pub use library::{drop_groups, read_groups, read_items, save_symbol, write_library, GroupSpec, MANIFEST};
 pub(crate) use library::{read_text, timeless};
 pub use spec::{DrawText, FieldSpec, PinSpec, SymbolSpec};

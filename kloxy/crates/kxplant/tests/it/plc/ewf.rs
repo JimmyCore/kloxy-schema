@@ -2,7 +2,6 @@
 //! references and the card supply.
 
 use kxewf::session::Session;
-use kxplant::plc::drawn::drawn;
 use kxplant::plc::ewf::{address, apply, card_supply, sync_slot_refs, with_rows};
 use kxplant::plc::native::Derived;
 use kxplc::{Catalog, PlcProject, Station};
@@ -33,8 +32,7 @@ fn a_station_comes_with_its_cpu_in_the_drawing() {
     let after = PlcProject { stations: vec![Station { id: 1, tag: "-A1".into(), family: "saia.pcd3".into(), head: "PCD3.M5540".into(), ..Default::default() }] };
     let e = apply(&mut s, Catalog::bundled(), &Derived::default(), &after).unwrap_err();
     assert!(e.contains("CPU"), "{e}");
-    let e = apply(&mut s, Catalog::bundled(), &Derived::default(), &PlcProject::default()).unwrap_err();
-    assert!(e.contains("nicht im Schema"), "nothing that can be drawn: {e}");
+    assert_eq!(apply(&mut s, Catalog::bundled(), &Derived::default(), &PlcProject::default()), Ok(0), "nothing to draw");
 }
 
 #[test]
@@ -49,9 +47,8 @@ fn without_card_pages_nothing_moves_along_and_nothing_is_placed() {
 #[test]
 fn a_card_without_supply_terminals_gets_no_supply() {
     let (_p, mut s) = open("plc-ewf-supply");
-    let plc: Vec<_> = drawn(&s).iter().map(|d| d.sym).collect();
     let devices = s.devices();
-    let p = devices.placements().iter().find(|p| !plc.contains(&p.id)).expect("a device that is no PLC symbol");
+    let p = devices.placements().iter().find(|p| p.class != kxmodel::Class::PlcModule && !kxplant::plc::view::is_box(p)).expect("a device that is no PLC symbol");
     let (page, sym) = (p.page, p.id);
     // a module without terminal labels: no "+" and no "-"
     let mut m = Catalog::bundled().get("PCD3.W340").unwrap().clone();

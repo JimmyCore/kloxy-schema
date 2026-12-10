@@ -142,3 +142,44 @@ pub fn derive(s: &Session, cat: &Catalog) -> Option<Derived> {
     d.proj = PlcProject { stations: stations.into_values().collect() };
     Some(d)
 }
+
+/// PLC data of the schematic with what the drawing does not hold taken from `stored` (the project file): bus
+/// address, jumpers and settings of CPUs and cards, signal and field device of channels. A station or card is found
+/// by its symbol (a station without a drawn CPU by its number), a channel by card and name. Nothing drawn gives an
+/// empty project.
+pub fn derive_with(s: &Session, cat: &Catalog, stored: &PlcProject) -> Derived {
+    let mut d = derive(s, cat).unwrap_or_default();
+    for st in &mut d.proj.stations {
+        let Some(old) = stored.stations.iter().find(|o| if st.sym.is_some() { o.sym == st.sym } else { o.sym.is_none() && o.id == st.id }) else { continue };
+        st.bus_addr = old.bus_addr;
+        st.head_config = old.head_config.clone();
+        st.head_settings = old.head_settings.clone();
+        if !old.name.is_empty() {
+            st.name = old.name.clone();
+        }
+        let slots: HashMap<kxmodel::PlacementId, u16> = st.modules.iter().filter_map(|m| Some((m.sym?, m.slot))).collect();
+        let slot_of = |sym: Option<kxmodel::PlacementId>| sym.and_then(|y| slots.get(&y).copied());
+        let mut extra: Vec<ChannelUse> = Vec::new();
+        for u in &old.uses {
+            let old_card = old.modules.iter().find(|m| m.slot == u.slot).and_then(|m| m.sym);
+            let slot = if st.modules.is_empty() && old.modules.is_empty() { Some(u.slot) } else { slot_of(old_card) };
+            let Some(slot) = slot else { continue };
+            match st.uses.iter_mut().find(|x| x.slot == slot && x.channel.eq_ignore_ascii_case(&u.channel)) {
+                Some(x) => {
+                    x.signal = u.signal;
+                    x.device = u.device.clone();
+                }
+                None if u.signal.is_some() || !u.device.is_empty() => extra.push(ChannelUse { slot, dp: String::new(), text: String::new(), ..u.clone() }),
+                None => {}
+            }
+        }
+        st.uses.extend(extra);
+        for m in &mut st.modules {
+            if let Some(o) = old.modules.iter().find(|o| o.sym.is_some() && o.sym == m.sym) {
+                m.config = o.config.clone();
+                m.settings = o.settings.clone();
+            }
+        }
+    }
+    d
+}

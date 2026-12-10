@@ -13,20 +13,11 @@ use crate::out::out;
 use crate::plant::plc::{derived, plc_catalog, slot_arg};
 use crate::workspace::Workspace;
 use kxplant::plc::ewf::{self as ew, address};
-use kxplant::plc::native::{has_native_cpu, Derived};
+use kxplant::plc::native::Derived;
 use kxplant::plc::view::{ChannelChoice, PlcSelection};
 use kxplc::layout::layout;
 use kxplc::{Catalog, Channel, ModuleKind, ModuleType};
 use kxsdk::library::plc as ps;
-
-/// Whether the schematic holds the PLC in EWF's own representation (at least one card page; loose boxes alone
-/// do not count, they are in sample schematics too).
-pub fn is_native(w: &Workspace) -> bool {
-    w.doc.session.as_ref().is_some_and(|s| {
-        let nat = s.native_plc();
-        !nat.cards.is_empty() || has_native_cpu(s, &nat)
-    })
-}
 
 /// Whether `sym` is a box (`LAbb_*`).
 pub fn is_box(w: &Workspace, sym: kxmodel::PlacementId) -> bool {

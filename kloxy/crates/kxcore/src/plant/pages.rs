@@ -127,13 +127,7 @@ impl Workspace {
     /// Inserts page `src_num` of schematic `src` as page `num`.
     pub fn page_insert(&mut self, num: i64, src: &str, src_num: i64, title: &str) -> Result<PageOut, String> {
         let (p, t) = (PathBuf::from(src), title.to_string());
-        let r = self.page_op(format!("Blatt {src_num} als Blatt {num} eingesetzt."), move |s| s.insert_page_from(num, &p, Some(src_num), &t))?;
-        // adopt PLC and cards of the template right away (in the same undo step)
-        if crate::plant::plcdraw::follow_drawing(self) > 0 {
-            self.doc.touch_all();
-            return Ok(PageOut { message: r.message, info: self.info() });
-        }
-        Ok(r)
+        self.page_op(format!("Blatt {src_num} als Blatt {num} eingesetzt."), move |s| s.insert_page_from(num, &p, Some(src_num), &t))
     }
 }
 
