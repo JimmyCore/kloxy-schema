@@ -52,3 +52,40 @@ fn a_converted_project_opens_with_the_pages_drawings_and_model_of_its_original()
     assert!(!r.ok && r.message == kxcore::commands::EWF_ONLY, "{}", r.message);
     assert!(exec(&mut k, "view.grid").ok);
 }
+
+fn ev(kind: &str, page: i64, at: [f64; 2]) -> kxcore::InputEv {
+    kxcore::InputEv { kind: kind.into(), page, x: at[0], y: at[1], tol: 3.0, shift: false, alt: false, ctrl: false }
+}
+
+#[test]
+fn clicks_and_frames_select_on_a_kloxy_schematic_as_on_its_original() {
+    let _einst = kxcore::settings::SettingsHere::enter();
+    let p = kxtest::Projekt::mehrzweckhalle("kxs-select");
+    let mut ewf = Workspace::open(p.path());
+    assert!(exec(&mut ewf, "file.tokloxy").ok);
+    let mut k = Workspace::open(&p.path().with_extension("kxs"));
+    let mut selected = 0;
+    for num in ewf.doc.page_nums() {
+        let m = ewf.doc.model(num).unwrap();
+        let spots: Vec<[f64; 2]> = m.devices.iter().filter_map(|d| d.pins.first()).map(|p| p.at).take(6).collect();
+        for at in spots {
+            for w in [&mut ewf, &mut k] {
+                w.input(ev("move", num, at));
+                w.input(ev("down", num, at));
+                w.input(ev("up", num, at));
+            }
+            let (a, b) = (ewf.input(ev("move", num, at)), k.input(ev("move", num, at)));
+            assert_eq!(a.hover, b.hover, "the hover at {at:?} on sheet {num}");
+            assert_eq!(ewf.sel_ids(), k.sel_ids(), "a click at {at:?} on sheet {num}");
+            selected += usize::from(!k.sel_ids().is_empty());
+        }
+        let paper = ewf.doc.header(num).unwrap().paper;
+        for w in [&mut ewf, &mut k] {
+            w.input(ev("down", num, [paper[0] + 1.0, paper[1] + 1.0]));
+            w.input(ev("move", num, [paper[0] + paper[2] / 2.0, paper[1] + paper[3] / 2.0]));
+            w.input(ev("up", num, [paper[0] + paper[2] / 2.0, paper[1] + paper[3] / 2.0]));
+        }
+        assert_eq!(ewf.sel_ids(), k.sel_ids(), "a frame over a quarter of sheet {num}");
+    }
+    assert!(selected > 20, "clicks hit something: {selected}");
+}

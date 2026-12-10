@@ -135,7 +135,7 @@ impl Workspace {
         }
         let grab = self.doc.grab_on_line(page, o, start, ev.tol);
         if !(self.view.selection().contains(&o) && self.view.sel_page() == page) {
-            self.select_ids(page, self.doc.session.as_ref().map(|s| s.wire_chain(page, o)).unwrap_or_else(|| vec![o]));
+            self.select_ids(page, self.doc.wire_chain(page, o));
         }
         self.tool.wdrag = Some(WireDrag { page, idx: o, grab, start, to: start, plan: None });
         true
@@ -248,7 +248,7 @@ impl Workspace {
         }
         self.doc.checkpoint();
         if self.doc.session.as_mut().and_then(|s| s.split_wire(page, idx, q)).is_some() {
-            self.select_ids(page, self.doc.session.as_ref().map(|s| s.wire_chain(page, idx)).unwrap_or_default());
+            self.select_ids(page, self.doc.wire_chain(page, idx));
             self.doc.touch(page);
             out.committed = Some(self.doc.gen);
             self.set_message("Knick eingefügt, am Griff ziehen.");
@@ -306,14 +306,14 @@ impl Document {
     /// Wire piece under the pointer (wider snap than for other objects).
     fn line_at(&mut self, page: i64, p: P, tol: f64) -> Option<ElementId> {
         let (items, grid) = self.page_hits(page);
-        let m = self.session.as_ref()?.model(page)?;
+        let m = self.model(page)?;
         let locked = self.locked_set(page);
         let ok = |o: ElementId| m.is_line(o) && !locked.contains(&o);
         hit_near(&items, &grid, p, tol * 1.5, ok)
     }
 
     pub(crate) fn line_geom(&self, page: i64, i: ElementId) -> Option<[f64; 4]> {
-        let (a, b) = self.session.as_ref()?.model(page)?.line_ends(i)?;
+        let (a, b) = self.model(page)?.line_ends(i)?;
         Some([a[0], a[1], b[0], b[1]])
     }
 
@@ -331,7 +331,7 @@ impl Document {
     }
 
     fn chain_style(&self, page: i64, idx: ElementId) -> LineMode {
-        let chain = self.session.as_ref().map(|s| s.wire_chain(page, idx)).unwrap_or_default();
+        let chain = self.wire_chain(page, idx);
         let ls: Vec<[f64; 4]> = chain.iter().filter_map(|i| self.line_geom(page, *i)).collect();
         if ls.iter().all(is_axis) {
             LineMode::Ortho

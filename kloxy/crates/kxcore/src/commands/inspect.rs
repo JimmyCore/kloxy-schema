@@ -23,7 +23,7 @@ pub struct DeviceInfo {
 /// First selected device (group with a tag field): page, device, number of parts, tag text, tag.
 pub(super) fn selected_device(w: &Workspace) -> Option<(i64, kxmodel::ElementId, usize, kxmodel::ElementId, String)> {
     let page = w.view.sel_page();
-    let m = w.doc.session.as_ref()?.model(page)?;
+    let m = w.doc.model(page)?;
     for i in w.sel_ids() {
         if let Some(d) = m.device_of(i) {
             if let Some(t) = d.text(&kxmodel::Field::Tag) {

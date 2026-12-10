@@ -443,6 +443,21 @@ impl Sheet {
         self.device_of(id).or_else(|| self.locked_devices.iter().find(|d| d.contains(id)))
     }
 
+    /// The elements with the whole device or locked group each belongs to, in drawing order; ids not on the sheet drop.
+    pub fn expand_groups(&self, ids: &[ElementId]) -> Vec<ElementId> {
+        let mut all: Vec<ElementId> = Vec::new();
+        for &id in ids {
+            match self.group_of(id) {
+                Some(g) => all.extend(&g.members),
+                None => all.push(id),
+            }
+        }
+        let mut at: Vec<(usize, ElementId)> = all.into_iter().filter_map(|i| self.pos_of(i).map(|p| (p, i))).collect();
+        at.sort_unstable();
+        at.dedup();
+        at.into_iter().map(|(_, i)| i).collect()
+    }
+
     /// Device or locked symbol group of a placement.
     pub fn group_by_placement(&self, placement: PlacementId) -> Option<&Placement> {
         self.placement(placement).or_else(|| self.locked_devices.iter().find(|d| d.placement == Some(placement)))
