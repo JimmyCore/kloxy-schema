@@ -3,7 +3,7 @@
 //! yet is kept as an element without type and named in the report. The other way, [`to_ewf`], writes a kloxy project as a new
 //! EWF project through model operations.
 
-use kxewf::session::Session;
+use kxewf::session::{PageSettings, Session};
 use kxkxp::file::{self, Item, Part, PinLabel, ProjectData, ProjectFile, SheetEntry, SheetFile, SheetHead};
 use kxkxp::map;
 use kxmodel::edit::{Appearance, Rgb, TextLook};
@@ -246,7 +246,7 @@ fn sheet_items(m: &Sheet, doc: &kxewf::doc::Doc, app: &dyn Fn(ElementId) -> Opti
     items
 }
 
-fn sheet_head(m: &Sheet, number: i64, plant: String, place: String) -> SheetHead {
+fn sheet_head(m: &Sheet, number: i64, settings: PageSettings, created: String) -> SheetHead {
     SheetHead {
         id: m.id.as_u32(),
         number,
@@ -256,8 +256,11 @@ fn sheet_head(m: &Sheet, number: i64, plant: String, place: String) -> SheetHead
         terminal_line_pt: m.terminal_line.as_ref().map(|k| map::known_rec(k, |x| *x)),
         bands: m.bands.as_ref().map(|k| map::known_rec(k, map::bands_rec)),
         wire_origin: map::origin_rec(m.wire_origin),
-        plant,
-        place,
+        plant: settings.anl,
+        place: settings.ort,
+        title: settings.title,
+        index: settings.idx,
+        created,
         order: m.order.iter().map(|i| i.as_u32()).collect(),
     }
 }
@@ -350,8 +353,8 @@ pub fn to_kloxy(s: &mut Session) -> Converted {
         let items = sheet_items(&m, doc, &app, &mut potentials, &mut named, &mut lost);
         entries.push(SheetEntry { id: m.id.as_u32(), number: *page });
         numbers.insert(*page, m.id.as_u32());
-        let (plant, place) = s.page_settings(*page).map(|p| (p.anl, p.ort)).unwrap_or_default();
-        sheets.push(SheetFile { head: sheet_head(&m, *page, plant, place), items });
+        let settings = s.page_settings(*page).unwrap_or_default();
+        sheets.push(SheetFile { head: sheet_head(&m, *page, settings, s.page_created(*page).unwrap_or_default()), items });
     }
     let symbols = symbols(s, &pages, &mut lost);
     let (devices, placements) = register(s, &numbers);
@@ -366,6 +369,7 @@ pub fn to_kloxy(s: &mut Session) -> Converted {
         next_potential: potentials.len() as u32 + 1,
         sheets: entries,
         tag_rule: file::TagRule { prefix: s.tag_format().prefix, upper: s.tag_format().upper },
+        texts: s.project_header(),
     };
     let mut notes: Vec<String> = lost.0.iter().map(|(what, n)| format!("{n} × {what}: als Element ohne Typ behalten")).collect();
     if sheets.iter().any(|f| f.head.wire_origin == file::Origin::Estimated) {

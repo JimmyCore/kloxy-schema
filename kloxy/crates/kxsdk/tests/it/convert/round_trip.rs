@@ -364,6 +364,17 @@ fn the_device_register_the_titles_and_the_symbols_come_back() {
 }
 
 #[test]
+fn the_facts_the_forms_show_come_back() {
+    let Round { first: c1, second: c2, project: _p, .. } = round("facts");
+    let facts = |f: &SheetFile| (f.head.number, f.head.title.clone(), f.head.plant.clone(), f.head.place.clone(), f.head.index.clone(), f.head.created.clone());
+    let (a, b): (Vec<_>, Vec<_>) = (c1.sheets.iter().map(facts).collect(), c2.sheets.iter().map(facts).collect());
+    assert!(a.iter().all(|f| !f.1.is_empty() && f.5.len() == 10), "the sample has titles and days: {a:?}");
+    assert_eq!(a, b, "title, plant, place, index and day of every sheet");
+    assert!(c1.data.project.texts.iter().any(|t| !t.is_empty()), "the sample has project texts");
+    assert_eq!(c1.data.project.texts, c2.data.project.texts);
+}
+
+#[test]
 fn the_comparison_notices_a_changed_tag_and_a_moved_wire() {
     let Round { first: c1, project: _p, .. } = round("blind");
     let sheet = c1.sheets.iter().find(|f| f.head.number == 102).expect("sheet 102");

@@ -345,8 +345,12 @@ impl<'a> Builder<'a> {
     }
 }
 
-/// Plant and place of a sheet: those of most of its devices. EWF gives a device the plant and place of its sheet.
+/// Plant and place of a sheet: as its head names them, else those of most of its devices. EWF gives a device the plant
+/// and place of its sheet.
 fn plant_and_place(register: &Register, f: &SheetFile) -> (String, String) {
+    if !f.head.plant.is_empty() || !f.head.place.is_empty() {
+        return (f.head.plant.clone(), f.head.place.clone());
+    }
     let mut count: HashMap<(&str, &str), usize> = HashMap::new();
     for i in &f.items {
         let Item::Device(d) = i else { continue };
@@ -388,8 +392,11 @@ fn placing_order<'a>(register: &Register, book: &[&'a SheetFile]) -> Vec<&'a She
     out
 }
 
-/// The title of a sheet: the text of the title field of its form.
+/// The title of a sheet as the book lists it; in a file written before it was kept, the text of the title field.
 fn title_of(f: &SheetFile) -> String {
+    if !f.head.title.is_empty() {
+        return f.head.title.clone();
+    }
     f.items
         .iter()
         .find_map(|i| match i {
@@ -476,7 +483,19 @@ pub fn to_ewf(data: &ProjectData, sheets: &[SheetFile], template: &Path, form: &
         let (plant, place) = plant_and_place(&register, f);
         if let Some(mut settings) = s.page_settings(num) {
             (settings.anl, settings.ort) = (plant, place);
+            if !f.head.index.is_empty() {
+                settings.idx = f.head.index.clone();
+            }
             s.set_page_settings(num, &settings);
+        }
+        if !f.head.created.is_empty() {
+            s.set_page_created(num, &f.head.created);
+        }
+    }
+    // the project texts the forms show; a file written before they were kept leaves those of the template
+    if data.project.texts.iter().any(|x| !x.is_empty()) {
+        for (i, text) in data.project.texts.iter().enumerate() {
+            s.set_project_header(i, text).map_err(|e| format!("Die Projekttexte liessen sich nicht setzen: {e}"))?;
         }
     }
     let mut b = Builder { s, register, defs, links: Vec::new(), lost, elements: 0, devices: 0, used: Default::default() };
