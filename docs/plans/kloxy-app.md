@@ -2,7 +2,7 @@
 id: KXA
 title: kloxy projects in the app
 status: active
-branch: kxa-rules
+branch: kxa-move
 ---
 
 ## Goal
@@ -28,8 +28,9 @@ the model, not from one format. See the decisions
 | KXA-3e | Tables: lists and work fields drawn from the project data | the converted sample draws as EWF, lists included | open |
 | KXA-4a | The document holds either store: a `.kxs` project opens in the workspace with its book, page infos, draw lists, model, selection and hover; what needs the EWF session says it works only on EWF projects | workspace tests open the converted sample and get the pages, draw lists and model of the EWF original | done |
 | KXA-4b | Selecting and editing through operations: clicks, frames and hover select on both stores; delete, turn, mirror, order and free texts run as one edit path (`Document::edit`) through `Store::apply` on both stores; undo and redo on kloxy through its history | the same clicks select and the same commands give the same model on a `.kxs` as on EWF; undo and redo bring it back | done |
-| KXA-4c | Moving and placing by mouse through operations on both stores: dragging with following wires, placing symbols and terminals | dragging and placing give the same model on a `.kxs` as on EWF in workspace tests | open |
+| KXA-4c | Dragging by mouse through operations on both stores: the preview plans the following wires from the model, the release moves through `Store::apply` with following wires; snap guides and grid from the model and the sheet head | dragging devices gives the same model and wires on a `.kxs` as on EWF in workspace tests | done |
 | KXA-4d | Saving a kloxy schematic: saving writes the store, the undo history stays | edit, save and open again on a `.kxs` in workspace tests | done |
 | KXA-4e | The rules on a kloxy schematic: `kxsdk::rules::check` compares the state before a step with the current one from the model, so mouse input and commands on kloxy are checked and taken back like on EWF | a turn that would join two nets is refused on both stores in workspace tests | done |
+| KXA-4f | Placing by mouse on a kloxy schematic: symbols and terminals, grabbing wire ends, arrow keys and the move command | placing and these moves give the same model on a `.kxs` as on EWF in workspace tests | open |
 | KXA-5 | Open and convert in the app: open a `.kxs` folder; "In kloxy umwandeln" opens the result | live: open the converted sample, place, draw, save, open again | open |
 | KXA-6 | The rest of the kloxy store: rename and link devices, texts of contacts and PLC channels, paste; sheet operations are in [builders](builders.md) | every operation the app uses on EWF works on kloxy, with parity | open |

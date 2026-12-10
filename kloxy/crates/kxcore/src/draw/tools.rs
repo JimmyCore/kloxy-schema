@@ -491,10 +491,27 @@ impl Document {
     /// Router for the wires that follow a move of `moved` by `d` on `page`: around the other nets of the sheet as it is now.
     pub(crate) fn follow_router(&self, page: i64, moved: &[kxmodel::ElementId], d: P) -> kxsdk::wiring::follow::FollowRouter {
         let grid = self.grid_of(page).0;
-        match self.session.as_ref() {
-            Some(s) => kxsdk::wiring::follow::FollowRouter::of_session(s, page, moved, d, grid),
-            None => kxsdk::wiring::follow::FollowRouter::new(&kxmodel::Sheet::default(), moved, d, grid),
+        let m = self.model(page).unwrap_or_default();
+        kxsdk::wiring::follow::FollowRouter::new(&m, moved, d, grid)
+    }
+
+    /// What happens to the wires when `moved` moves by `d` on `page`, the following ones laid with `route`.
+    pub(crate) fn plan_move(&self, page: i64, moved: &[kxmodel::ElementId], d: P, route: &dyn Fn(P, P, bool) -> Vec<P>) -> kxmodel::follow::WireEdit {
+        let Some(m) = self.model(page) else { return Default::default() };
+        let moved: std::collections::HashSet<kxmodel::ElementId> = moved.iter().copied().collect();
+        kxmodel::follow::plan_move(&kxmodel::follow::Fabric::of(&m), &moved, d, route)
+    }
+
+    /// Moves `moved` by `d` as one undo step on either store; the attached wires follow around the other nets.
+    pub(crate) fn drag(&mut self, page: i64, moved: &[kxmodel::ElementId], d: P) -> Result<(), kxmodel::edit::EditError> {
+        if self.session.is_some() {
+            self.checkpoint();
+            self.move_following(page, moved, d);
+            self.touch(page);
+            return Ok(());
         }
+        let wires = kxmodel::edit::Wires::FollowOn { grid: self.grid_of(page).0, dots: true };
+        self.edit(page, |s| kxsdk::ops::apply(s, page, |sheet| kxmodel::edit::Edit::MoveParts { sheet, ids: moved.to_vec(), by: d, wires })).map(|_| ())
     }
 
     /// Moves `moved` by `d`; the wires attached to them follow around the other nets.

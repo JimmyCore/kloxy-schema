@@ -41,6 +41,7 @@ fn a_converted_project_opens_with_the_pages_drawings_and_model_of_its_original()
         let drawn = |items: &[kxmodel::draw::Item]| items.iter().filter(|i| !i.obj.is_some_and(|o| logos.contains(&o))).map(|i| i.obj).collect::<Vec<_>>();
         let (da, db) = (ewf.doc.page_items(num), k.doc.page_items(num));
         assert_eq!(drawn(&da), drawn(&db), "the draw list of sheet {num}");
+        assert_eq!(ewf.doc.header(num), k.doc.header(num), "the head of sheet {num}");
         let (pa, pb) = (ewf.doc.page_bytes(num).0, k.doc.page_bytes(num).0);
         assert_eq!(pa[..4 + 8 * 11], pb[..4 + 8 * 11], "the head of the picture of sheet {num}");
         let device = b.devices.first().map(|d| d.symbol);
@@ -199,4 +200,59 @@ fn a_turn_that_joins_two_nets_is_refused_on_a_kloxy_schematic_as_on_its_original
     assert_eq!(r, message);
     assert_eq!(state(&k, num), start, "the turn is taken back");
     assert!(!k.flags().can_undo && !k.flags().dirty, "no step is left");
+}
+
+/// Wire ends of the sheet, by element, rounded to what EWF keeps.
+fn wires(w: &Workspace, num: i64) -> Vec<(kxmodel::ElementId, [i64; 4])> {
+    let m = w.doc.model(num).unwrap();
+    let r = |v: f64| (v * 100.0).round() as i64;
+    m.wires.iter().map(|x| (x.id, [r(x.a[0]), r(x.a[1]), r(x.b[0]), r(x.b[1])])).collect()
+}
+
+#[test]
+fn dragging_a_device_moves_it_and_its_wires_on_a_kloxy_schematic_as_on_its_original() {
+    let _einst = kxcore::settings::SettingsHere::enter();
+    let p = kxtest::Projekt::mehrzweckhalle("kxs-drag");
+    let mut ewf = Workspace::open(p.path());
+    assert!(exec(&mut ewf, "file.tokloxy").ok);
+    let mut k = Workspace::open(&p.path().with_extension("kxs"));
+    let drag = |w: &mut Workspace, num: i64, from: [f64; 2], by: [f64; 2]| {
+        let to = [from[0] + by[0], from[1] + by[1]];
+        for e in [ev("move", num, from), ev("down", num, from), ev("move", num, to), ev("up", num, to)] {
+            w.input(e);
+        }
+    };
+    // what differs between the stores: pins and wire ends only one of them has
+    let differ = |k: &Workspace, ewf: &Workspace, num: i64| {
+        let (a, b) = ((pins(k, num), wires(k, num)), (pins(ewf, num), wires(ewf, num)));
+        let pins: Vec<_> = a.0.iter().filter(|x| !b.0.contains(x)).chain(b.0.iter().filter(|x| !a.0.contains(x))).cloned().collect();
+        let wires: Vec<_> = a.1.iter().filter(|x| !b.1.contains(x)).chain(b.1.iter().filter(|x| !a.1.contains(x))).cloned().collect();
+        (pins, wires)
+    };
+    let mut dragged = 0;
+    for num in ewf.doc.page_nums() {
+        let m = ewf.doc.model(num).unwrap();
+        if m.wires.is_empty() {
+            continue;
+        }
+        for d in m.devices.iter().filter(|d| d.pins.len() > 1).take(8) {
+            // the middle of the device, away from the wire ends at its pins
+            let Some(e) = m.extent(d.symbol) else { continue };
+            let at = [(e[0] + e[2]) / 2.0, (e[1] + e[3]) / 2.0];
+            // the first way the rules let it go; a refused drag must be refused on both stores
+            for by in [[0.0, 40.0], [0.0, -40.0], [40.0, 0.0], [-40.0, 0.0]] {
+                let before = state(&ewf, num);
+                drag(&mut ewf, num, at, by);
+                drag(&mut k, num, at, by);
+                assert_eq!(differ(&k, &ewf, num), (vec![], vec![]), "dragging {} by {by:?} on sheet {num}", d.tag());
+                assert_eq!(state(&k, num), state(&ewf, num));
+                if state(&ewf, num) != before {
+                    dragged += 1;
+                    break;
+                }
+            }
+        }
+    }
+    assert!(dragged >= 5, "drags that moved something: {dragged}");
+    assert!(k.flags().can_undo && exec(&mut k, "edit.undo").ok);
 }

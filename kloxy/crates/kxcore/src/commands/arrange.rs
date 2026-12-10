@@ -65,7 +65,7 @@ pub(super) fn to_grid(w: &mut Workspace) -> CommandOut {
     if units.is_empty() {
         return failed(w, "Am Raster: Objekte wählen.");
     }
-    let h = w.doc.session.as_ref().and_then(|s| s.doc(page)).map(|d| d.header()).unwrap_or_default();
+    let h = w.doc.header(page).unwrap_or_default();
     let grid = if h.grid > 0.0 { h.grid } else { 10.0 };
     let moves = units
         .into_iter()

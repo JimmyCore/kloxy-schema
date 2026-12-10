@@ -83,7 +83,7 @@ pub(crate) type SnapCache = std::cell::RefCell<HashMap<i64, (u64, usize, Rc<Snap
 impl Document {
     /// Grid step and zero point of the page.
     pub(crate) fn grid_of(&self, page: i64) -> (f64, [f64; 2]) {
-        let h = self.session.as_ref().and_then(|s| s.doc(page)).map(|d| d.header()).unwrap_or_default();
+        let h = self.header(page).unwrap_or_default();
         // the grid step of the settings applies before that of the page
         (crate::base::settings::grid_override().unwrap_or(if h.grid > 0.0 { h.grid } else { 10.0 }), h.zero)
     }
@@ -107,21 +107,20 @@ impl Document {
 impl Workspace {
     /// Snap index of the page (built once per revision; the number of objects guards against changes without a new revision).
     pub(crate) fn snap_index(&self, page: i64) -> Option<Rc<SnapIndex>> {
-        let doc = self.doc.session.as_ref().and_then(|s| s.doc(page))?;
+        // from the cached model (the same that drawing and checking built already)
+        let m = self.doc.model(page)?;
         let gen = self.doc.page_gen.get(&page).copied().unwrap_or(0);
         if let Some((g, n, ix)) = self.tool.caches.snap.borrow().get(&page) {
-            if *g == gen && *n == doc.objects.len() {
+            if *g == gen && *n == m.order.len() {
                 return Some(ix.clone());
             }
         }
-        // from the model in the session's cache (the same that drawing and checking built already)
-        let m = self.doc.model(page)?;
         let ix = Rc::new(SnapIndex::build_from(&m));
         let mut cache = self.tool.caches.snap.borrow_mut();
         if cache.len() > 64 {
             cache.clear();
         }
-        cache.insert(page, (gen, doc.objects.len(), ix.clone()));
+        cache.insert(page, (gen, m.order.len(), ix.clone()));
         Some(ix)
     }
 

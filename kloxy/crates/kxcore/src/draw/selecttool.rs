@@ -66,8 +66,7 @@ impl Workspace {
                         out.guides = al.guides;
                     }
                     let router = self.doc.follow_router(page, &moved, d);
-                    let s = self.doc.session.as_ref().expect("Schema offen: input() prüft die Sitzung vor jedem Werkzeug");
-                    let plan = s.plan_move_attached(page, &moved, d, &|a, c, axis| router.route(a, c, axis));
+                    let plan = self.doc.plan_move(page, &moved, d, &|a, c, axis| router.route(a, c, axis));
                     out.drag = Some(DragOut::of_plan(d, &moved, &plan, false));
                     out.page = page;
                     if let Some(dr) = &mut self.tool.drag {
@@ -116,10 +115,6 @@ impl Workspace {
                             if !already {
                                 self.select_ids(ev.page, group);
                             }
-                            // dragging moves through the EWF session so far
-                            if self.doc.session.is_none() {
-                                return;
-                            }
                             let sel = self.sel_ids();
                             let anchor = self.doc.drag_anchor(ev.page, &sel);
                             let (pins, frame) = self.doc.drag_pins(ev.page, &sel);
@@ -154,13 +149,15 @@ impl Workspace {
                 } else if let Some(dr) = self.tool.drag.take() {
                     out.page = dr.page;
                     if dr.d[0].abs() > 1e-9 || dr.d[1].abs() > 1e-9 {
-                        self.doc.checkpoint();
-                        self.doc.move_following(dr.page, &dr.moved, dr.d);
-                        // ids stay when moving: so does the selection
-                        self.select_ids(dr.page, dr.moved.iter().copied());
-                        self.doc.touch(dr.page);
-                        out.committed = Some(self.doc.gen);
-                        self.propose_autoconnect(dr.page);
+                        match self.doc.drag(dr.page, &dr.moved, dr.d) {
+                            Ok(()) => {
+                                // ids stay when moving: so does the selection
+                                self.select_ids(dr.page, dr.moved.iter().copied());
+                                out.committed = Some(self.doc.gen);
+                                self.propose_autoconnect(dr.page);
+                            }
+                            Err(e) => self.set_message(e.to_string()),
+                        }
                     }
                 } else if let Some((page, a, b)) = self.tool.rubber.take() {
                     out.page = page;

@@ -1,6 +1,6 @@
-//! Verschieben als Befehl (AutoCAD „M“): Auswahl getroffen, Basispunkt klicken, Zielpunkt klicken. Die Vorschau und
-//! das Mitziehen der Leitungen sind dieselben wie beim Ziehen mit der Maus (`input_select`); der zweite Klick wirkt
-//! wie das Loslassen. Danach ist wieder das Auswahlwerkzeug aktiv.
+//! Moving as a command (AutoCAD "M"): selection made, click the base point, click the target. The preview and the
+//! following wires are those of dragging with the mouse (`input_select`); the second click acts like the release.
+//! Afterwards the select tool is active again.
 
 use crate::draw::tools::{Drag, InputEv, InputOut, Tool};
 use crate::out::{no, out};
@@ -8,7 +8,7 @@ use crate::workspace::{Document, Workspace};
 use kxewf::draw::P;
 
 impl Workspace {
-    /// Befehl `mod.move`: ohne Auswahl abgelehnt, sonst Werkzeug einschalten.
+    /// Command `mod.move`: refused without a selection, else the tool is switched on.
     pub fn start_move(&mut self) -> Result<String, String> {
         if self.view.selection().is_empty() {
             return Err("Verschieben: erst die Objekte wählen.".into());
@@ -27,7 +27,7 @@ impl Workspace {
                 if self.tool.drag.is_some() {
                     let (c, _) = self.snap_point(ev.page, [ev.x, ev.y], ev.tol);
                     out.snap = Some(c);
-                    // die Vorschau läuft über den gefangenen Zielpunkt, derselbe, den der zweite Klick nimmt
+                    // the preview runs over the snapped target, the same the second click takes
                     let mv = InputEv { kind: "move".into(), page: ev.page, x: c[0], y: c[1], tol: ev.tol, shift: ev.shift, alt: ev.alt, ctrl: ev.ctrl };
                     self.input_select(&mv, out);
                 } else {
@@ -49,7 +49,7 @@ impl Workspace {
                         self.set_message("Zielpunkt angeben (Esc bricht ab)");
                     }
                     true => {
-                        // wie Loslassen: der Zielpunkt gibt den Abstand
+                        // like the release: the target gives the distance
                         let mv = InputEv { kind: "move".into(), page: ev.page, x: c[0], y: c[1], tol: ev.tol, shift: false, alt: false, ctrl: false };
                         let mut tmp = InputOut::default();
                         self.input_select(&mv, &mut tmp);
@@ -70,10 +70,9 @@ impl Workspace {
 }
 
 impl Document {
-    /// Bezugspunkt einer Auswahl beim Ziehen mit der Maus: der erste Anschluss (so wie die Geräte im Raster sitzen), sonst die
-    /// linke untere Ecke der Umrisse; `None`, wenn die Objekte keine Geometrie haben. Dieser Punkt landet beim Ziehen auf dem Raster.
+    /// Reference point of a selection dragged with the mouse: the first connection (as the devices sit on the grid), else
+    /// the lower left corner of the outlines; `None` when the objects have no geometry. This point lands on the grid.
     pub(crate) fn drag_anchor(&self, page: i64, ids: &[kxmodel::ElementId]) -> Option<P> {
-        let s = self.session.as_ref()?;
         let m = self.model(page)?;
         let mut ids = ids.to_vec();
         m.sort_by_order(&mut ids);
@@ -83,18 +82,18 @@ impl Document {
                 lo = Some(lo.map_or([x, y], |l| [l[0].min(x), l[1].min(y)]));
             }
         };
-        // der erste Anschluss der Auswahl landet auf dem Raster
+        // the first connection of the selection lands on the grid
         for &i in &ids {
             if let Some(p) = m.pin_at(i).map(|p| p.at).filter(|p| p[0].is_finite() && p[1].is_finite()) {
                 return Some(p);
             }
         }
-        // sonst die linke untere Ecke: Linien mit ihren Enden, alles andere mit seinem Umriss
+        // else the lower left corner: lines with their ends, everything else with its outline
         for &i in &ids {
             if let Some((a, b)) = m.line_ends(i) {
                 grow(a[0], a[1]);
                 grow(b[0], b[1]);
-            } else if let Some(b) = s.obj_bbox(page, i) {
+            } else if let Some(b) = self.session.as_ref().map_or_else(|| m.extent(i), |s| s.obj_bbox(page, i)) {
                 grow(b[0], b[1]);
                 grow(b[2], b[3]);
             }
@@ -103,9 +102,9 @@ impl Document {
     }
 }
 
-/// Befehl `edit.nudge` (Pfeiltasten): Auswahl um `dx` und `dy` Rasterschritte verschieben, Leitungen folgen. Argument
-/// `dx=-1;dy=0` (Umschalt+Pfeil: 5 Schritte). Ein Rückgängig-Schritt; mehrere Schritte nacheinander an derselben Auswahl
-/// (Taste gehalten, höchstens 0,8 s Abstand) bleiben ein Schritt, solange das Blatt keine Sperren hat.
+/// Command `edit.nudge` (arrow keys): moves the selection by `dx` and `dy` grid steps, wires follow. Argument `dx=-1;dy=0`
+/// (Shift+arrow: 5 steps). One undo step; several steps in a row on the same selection (key held, at most 0.8 s apart)
+/// stay one step as long as the sheet has no locks.
 pub fn nudge(w: &mut Workspace, arg: Option<&str>) -> crate::commands::CommandOut {
     let fail = |w: &Workspace, m: &str| no(w, m);
     let (mut sx, mut sy) = (0.0f64, 0.0f64);

@@ -33,6 +33,19 @@ pub struct Fabric {
     pub dots: Vec<(ElementId, P)>,
 }
 
+impl Fabric {
+    /// What sheet `m` holds that a move cares about, in drawing order.
+    pub fn of(m: &crate::Sheet) -> Fabric {
+        let mut dots: Vec<(ElementId, P)> = m.junctions.iter().map(|j| (j.id, j.at)).collect();
+        dots.sort_by_key(|(id, _)| m.pos_of(*id));
+        Fabric {
+            lines: m.order.iter().filter_map(|&id| m.line_ends(id).map(|(a, b)| (id, [a[0], a[1], b[0], b[1]]))).collect(),
+            pins: m.order.iter().filter_map(|&id| m.pin_at(id).map(|p| (id, p.at))).collect(),
+            dots,
+        }
+    }
+}
+
 /// Lines with their ids.
 type Lines = Vec<(ElementId, [f64; 4])>;
 

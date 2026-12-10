@@ -163,8 +163,9 @@ impl Workspace {
         let (pmin, pmax) = pins.iter().fold((f64::MAX, f64::MIN), |(lo, hi), p| (lo.min(p[0]), hi.max(p[0])));
         let pm = (pmin + pmax) / 2.0;
         let col = (|| {
-            let (x0, dx, n) = self.doc.session.as_ref()?.columns(page)?;
-            let pw = self.doc.session.as_ref()?.doc(page)?.header().paths[2];
+            let h = self.doc.header(page)?;
+            let (x0, dx, n) = h.columns();
+            let pw = h.paths[2];
             // without a path division (width 0 or not a number) no path middle
             if dx <= 0.0 || n <= 0 || pw.is_nan() || pw <= 0.0 {
                 return None;

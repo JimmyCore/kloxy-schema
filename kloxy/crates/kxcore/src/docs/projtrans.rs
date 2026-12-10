@@ -33,7 +33,7 @@ impl Document {
         let mut pages = Vec::new();
         for n in nums {
             let items = pd::translated_items(&self.page_items(n), table);
-            let Some(h) = self.session.as_ref().and_then(|s| s.doc(n)).map(|d| d.header()) else { continue };
+            let Some(h) = self.header(n) else { continue };
             pages.push(kxewf::pdf::PdfPage { width: h.paper[2], height: h.paper[3], items });
         }
         std::fs::write(to, kxewf::pdf::to_pdf(&pages)).map_err(|e| format!("PDF konnte nicht geschrieben werden: {e}"))?;
