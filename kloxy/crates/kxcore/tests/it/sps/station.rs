@@ -144,6 +144,46 @@ fn old_up_boxes_become_the_mirrored_io_box() {
     assert_eq!(wires(&w), before);
 }
 
+/// A card is a device whose connections are its channels: selecting the card or a box shows every channel with its
+/// terminals, channel row and boxes; a free channel is placed as a box from there and then shows it.
+#[test]
+fn the_card_lists_its_channels_as_connections() {
+    let (mut w, _p, _firm, page, form) = open_sample("card-device");
+    let cpu = kxsdk::library::plc::native_id(&kxcore::projdata::company_dir(), "PCD2.M4560").unwrap();
+    put_on(&mut w, page, &cpu, 300.0, 600.0);
+    assert!(exec_arg(&mut w, "plc.module", Some(&format!("aktion=stecken;station=1;steckplatz=0;typ=PCD2.E110;blatt=990;formular={form}"))).ok);
+    let card = w.doc.session.as_ref().unwrap().native_plc().cards[0].sym;
+    let views = |w: &mut Workspace, pg: i64, sym: kxmodel::PlacementId| {
+        let m = w.doc.session.as_ref().unwrap().model(pg).unwrap();
+        let id = m.devices.iter().chain(m.locked_devices.iter()).find(|d| d.placement == Some(sym)).unwrap().symbol;
+        w.select_ids(pg, [id]);
+        kxcore::inspector::inspect_full(w).detail.and_then(|d| d.device).and_then(|d| d.views).expect("views")
+    };
+    let v = views(&mut w, 990, card);
+    let names: Vec<&str> = v.channels.iter().map(|c| c.name.as_str()).collect();
+    assert_eq!(names.len(), 8, "{names:?}");
+    let e0 = &v.channels[0];
+    assert_eq!((e0.name.as_str(), e0.kind.as_str()), ("E0", "DI"));
+    assert!(!e0.terminals.is_empty());
+    assert_eq!(e0.at.len(), 1, "only the channel row: {:?}", e0.at);
+    assert_eq!(e0.at[0].page, 990);
+    // place the box from the channel: the click links it, the channel shows the box too
+    assert!(exec_arg(&mut w, "plc.place", Some(&e0.place)).ok);
+    for k in ["move", "down", "up"] {
+        w.input(kxcore::InputEv { kind: k.into(), page, x: 800.0, y: 400.0, tol: 3.0, shift: false, alt: true, ctrl: false });
+    }
+    let s = w.doc.session.as_ref().unwrap();
+    let row = s.native_plc().cards[0].channels[0].row;
+    let devs = s.devices();
+    let bx = devs.placements().iter().find(|p| p.master == Some(row)).expect("the box is linked").id;
+    assert_eq!(devs.device_of(bx).map(|d| d.id), devs.device_of(card).map(|d| d.id), "box and card are one device");
+    let v = views(&mut w, page, bx);
+    let e0 = v.channels.iter().find(|c| c.name == "E0").unwrap();
+    assert_eq!(e0.at.len(), 2, "{:?}", e0.at);
+    assert!(e0.at.iter().any(|a| a.here && a.page == page));
+    assert_eq!(v.channels.len(), 8, "the box shows the whole card");
+}
+
 /// The catalog search and the module detail work without a drawing.
 #[test]
 fn catalog_search_and_module_detail() {

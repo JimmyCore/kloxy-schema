@@ -1,5 +1,6 @@
 // Views of a device in the inspector: where each of its connections is drawn (a click jumps there), a further
-// connection dragged onto the sheet as a device terminal, and for a loose part symbol the devices it can join.
+// connection dragged onto the sheet as a device terminal, and for a loose part symbol the devices it can join. A PLC
+// card shows its channels instead: terminals, channel row and boxes; a channel without a box is dragged onto the sheet.
 
 import { HandGrabbing } from "@phosphor-icons/react";
 import { useState } from "react";
@@ -27,6 +28,44 @@ async function armTerminal(v: ViewsDetail, pin: string) {
   void loadSymbol(v.terminal).then((d) => view.sheet?.seedGhost(v.terminal, d?.items ?? null));
 }
 
+/** Arms the place tool with the box of a PLC channel; the click into the sheet places and links it. */
+async function armChannel(c: ViewsDetail["channels"][number]) {
+  await execKernel("plc.place", c.place);
+  void loadSymbol(c.symbol).then((d) => view.sheet?.seedGhost(c.symbol, d?.items ?? null));
+}
+
+/** Where a connection is drawn: a click jumps there. */
+function Places({ at }: { at: ViewsDetail["conns"][number]["at"] }) {
+  return (
+    <span className="sg-mono" style={{ display: "flex", gap: 8, overflow: "hidden" }}>
+      {at.map((a) => (
+        <span key={a.sym} role="button" className={a.here ? "sg-muted" : undefined} title={a.here ? "Dieses Symbol" : `Springen: ${a.label}`} onClick={() => !a.here && void showSymbol(a.page, a.sym)}>
+          {a.label}
+        </span>
+      ))}
+    </span>
+  );
+}
+
+function CardChannels({ v }: { v: ViewsDetail }) {
+  return (
+    <Sec id="channels" title="Kanäle" count={v.channels.length}>
+      {v.channels.map((c) => (
+        <Field key={c.name} label={c.name} mono tip={`${c.kind}, Klemmen ${c.terminals}: Kanalzeile und Boxen`}>
+          <div className="sg-pair">
+            <Places at={c.at} />
+            {c.at.length < 2 && (
+              <button type="button" className="sg-btn sg-btn--icon" aria-label={`Box ${c.name} setzen`} title="Box aufs Blatt ziehen" onPointerDown={(e) => dragToPlace(e, () => armChannel(c))} onClick={() => void armChannel(c)}>
+                <HandGrabbing size={14} />
+              </button>
+            )}
+          </div>
+        </Field>
+      ))}
+    </Sec>
+  );
+}
+
 export function DeviceViews({ v }: { v: ViewsDetail }) {
   const [pin, setPin] = useState("");
   const name = pin.trim();
@@ -45,17 +84,12 @@ export function DeviceViews({ v }: { v: ViewsDetail }) {
       </Sec>
     );
   }
+  if (v.channels?.length) return <CardChannels v={v} />;
   return (
     <Sec id="views" title="Ansichten" count={v.conns.length}>
       {v.conns.map((c) => (
         <Field key={c.name} label={c.name} mono tip={`Anschluss ${c.name}: wo er gezeichnet ist`}>
-          <span className="sg-mono" style={{ display: "flex", gap: 8, overflow: "hidden" }}>
-            {c.at.map((a) => (
-              <span key={a.sym} role="button" className={a.here ? "sg-muted" : undefined} title={a.here ? "Dieses Symbol" : `Springen: ${a.label}`} onClick={() => !a.here && void showSymbol(a.page, a.sym)}>
-                {a.label}
-              </span>
-            ))}
-          </span>
+          <Places at={c.at} />
         </Field>
       ))}
       <Field label="Weiterer" tip="Anschluss eingeben und aufs Blatt ziehen (oder klicken, dann ins Blatt): eine Geräteklemme dieses Geräts">
