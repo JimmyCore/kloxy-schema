@@ -8,7 +8,7 @@
 use super::{default_line_style, Session, Transform};
 use crate::library::SymbolFile;
 use crate::style::{Attr, Style};
-use kxmodel::edit::{plain_follow, Applied, Book, Edit, EditError, Figure, Fill, History, Look, Rgb, SheetEdit, SheetInfo, Store, Stroke, Symbol, SymbolBody, SymbolDef, Turn, Undo, Wires};
+use kxmodel::edit::{plain_follow, Applied, Book, Edit, EditError, Figure, Fill, HeadData, History, Look, Rgb, SheetEdit, SheetInfo, Store, Stroke, Symbol, SymbolBody, SymbolDef, Turn, Undo, Wires};
 use kxmodel::{Align, DevPart, ElementId, Field, Sheet, SheetId, What, P};
 use std::sync::Arc;
 
@@ -320,6 +320,11 @@ impl Book for Session {
         self.sheet_id(number)
     }
 
+    fn head(&self, sheet: SheetId) -> Option<HeadData> {
+        let p = self.page_settings(self.sheet_num(sheet)?)?;
+        Some(HeadData { title: p.title, plant: p.anl, place: p.ort, index: p.idx })
+    }
+
     fn apply_sheet(&mut self, edit: &SheetEdit) -> Result<Option<SheetId>, EditError> {
         let refused = |e: std::io::Error| EditError::Refused(e.to_string());
         match edit {
@@ -332,6 +337,12 @@ impl Book for Session {
             SheetEdit::Delete { sheet } => {
                 let num = self.sheet_num(*sheet).ok_or(EditError::NoSheet(*sheet))?;
                 self.remove_page(num).map_err(refused)?;
+                Ok(None)
+            }
+            SheetEdit::SetHead { sheet, head } => {
+                let num = self.sheet_num(*sheet).ok_or(EditError::NoSheet(*sheet))?;
+                let h = head.clone();
+                self.set_page_settings(num, &super::PageSettings { title: h.title, anl: h.plant, ort: h.place, idx: h.index });
                 Ok(None)
             }
         }

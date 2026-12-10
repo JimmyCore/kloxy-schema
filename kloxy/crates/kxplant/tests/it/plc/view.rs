@@ -1,10 +1,9 @@
-//! The PLC as the UI shows it: catalog search, demands, overview and the selected symbol.
+//! The PLC as the UI shows it: catalog search, demands and overview.
 
-use kxewf::session::Session;
-use kxplant::plc::view::{demands, overview, search, symbol_selection};
+use kxplant::plc::native::Derived;
+use kxplant::plc::view::{demands, overview, search};
 use kxplc::{Catalog, ChannelUse, IoClass, Placed, PlcProject, Station};
 use kxsdk::plant::aggregates::PlantModel;
-use std::collections::HashMap;
 
 fn first_channel() -> String {
     Catalog::bundled().get("PCD3.W340").expect("PCD3.W340 in the catalog").channels[0].name.clone()
@@ -41,8 +40,8 @@ fn an_empty_plant_model_needs_no_channel() {
 #[test]
 fn the_overview_shows_stations_cards_and_used_channels_without_a_drawing() {
     let cat = Catalog::bundled();
-    let o = overview(None, &station(), &[], cat, &HashMap::new(), None);
-    assert!(!o.native);
+    let d = Derived { proj: station(), ..Default::default() };
+    let o = overview(None, &d, &[], cat, None);
     assert_eq!(o.stations.len(), 1);
     let st = &o.stations[0];
     assert_eq!(st.tag, "-A1");
@@ -54,20 +53,5 @@ fn the_overview_shows_stations_cards_and_used_channels_without_a_drawing() {
     let (_, used, cap) = st.usage.iter().find(|(c, _, _)| *c == IoClass::Ai).copied().unwrap();
     assert_eq!(used, 1);
     assert!(cap >= 8);
-    assert_eq!(o.orphans, 0);
     assert!(o.loose.is_empty());
-}
-
-#[test]
-fn a_symbol_that_is_no_plc_symbol_is_no_plc_selection() {
-    let p = kxtest::Projekt::mehrzweckhalle("plc-view-selection");
-    let mut s = Session::open(p.path()).unwrap();
-    for n in s.page_nums() {
-        s.ensure_loaded(n).unwrap();
-    }
-    let plc: Vec<_> = kxplant::plc::drawn::drawn(&s).iter().map(|d| d.sym).collect();
-    let devices = s.devices();
-    let p = devices.placements().iter().find(|p| !plc.contains(&p.id)).expect("a device that is no PLC symbol");
-    let (page, sym) = (p.page, p.id);
-    assert!(symbol_selection(&s, Catalog::bundled(), &PlcProject::default(), page, sym).is_none());
 }

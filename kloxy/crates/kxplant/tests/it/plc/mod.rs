@@ -1,6 +1,6 @@
-//! PLC in the schematic: plugging cards, drawn symbols and texts.
+//! PLC in the schematic: plugging cards, the overview and the native drawing.
 
-mod drawn;
+mod draw;
 mod ewf;
 mod follow;
 mod plug;

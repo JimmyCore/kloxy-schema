@@ -145,6 +145,8 @@ export interface ViewsDetail {
   part: boolean;
   /** symbol id of the device terminal */
   terminal: string;
+  /** a PLC card (or one of its rows or boxes): its channels with terminals and where they are drawn */
+  channels: { name: string; kind: string; terminals: string; at: { label: string; page: number; sym: number; here: boolean }[]; place: string; symbol: string }[];
 }
 
 export interface StrokeDetail {

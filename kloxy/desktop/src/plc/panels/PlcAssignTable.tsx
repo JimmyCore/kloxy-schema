@@ -76,14 +76,13 @@ export function PlcAssignTable() {
                 <td>
                   <Cell value={u?.dp ?? ""} col="dp" row={id} placeholder="frei" onCommit={(v) => set(r, "dp", v)} />
                 </td>
-                <td>{ov.native ? <span className="mono sg-muted">{u?.device ?? ""}</span> : <Cell value={u?.device ?? ""} col="geraet" row={id} onCommit={(v) => set(r, "geraet", v)} />}</td>
+                <td>
+                  <Cell value={u?.device ?? ""} col="geraet" row={id} onCommit={(v) => set(r, "geraet", v)} />
+                </td>
                 <td>
                   <Cell value={u?.text ?? ""} col="text" row={id} onCommit={(v) => set(r, "text", v)} />
                 </td>
                 <td>
-                  {ov.native ? (
-                    <span className="sg-muted">{r.c.signals.find(([code]) => code === u?.signal)?.[1] ?? ""}</span>
-                  ) : (
                   <select className="plc-select sps-cellsel" aria-label={`Signal ${id}`} value={u?.signal ?? ""} onChange={(e) => set(r, "signal", e.target.value)}>
                     <option value="">–</option>
                     {r.c.signals.map(([code, label]) => (
@@ -92,10 +91,9 @@ export function PlcAssignTable() {
                       </option>
                     ))}
                   </select>
-                  )}
                 </td>
                 <td>
-                  {!ov.native && r.c.options.length > 0 && (
+                  {r.c.options.length > 0 && (
                     <select className="plc-select sps-cellsel" aria-label={`Brücke ${id}`} value={r.c.setting ?? ""} onChange={(e) => void run("plc.config", configArg(r.st.id, r.slot, r.c.name, e.target.value))}>
                       <option value="">–</option>
                       {r.c.options.map((o) => (
@@ -107,7 +105,7 @@ export function PlcAssignTable() {
                   )}
                 </td>
                 <td>
-                  {ov.native ? <span className="mono sg-muted">{r.c.drawn ? `/${r.c.drawn}` : ""}</span> : <Drawn at={r.c.drawn} label={`${id} setzen`} onPlace={() => placeSymbol(r.st, r.slot, r.c.name)} />}
+                  <Drawn at={r.c.drawn} label={`${id} setzen`} onPlace={() => placeSymbol(r.st, r.slot, r.c.name)} />
                 </td>
               </tr>
             );

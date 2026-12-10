@@ -1,14 +1,13 @@
 //! The PLC as the UI shows it: module catalog search, what the plant model needs, the overview of stations, cards and
 //! channels with findings and where they are drawn, and the selected PLC symbol.
 
-use super::drawn::{self, card_of, plain_tag, LooseBox};
-use super::native::derive;
+use super::native::Derived;
 use kxewf::session::Session;
-use kxmodel::{Field, PlacementId};
+use kxmodel::{Class, PlacementId, Role};
 use kxplc::catalog::{family, Filter, FAMILIES};
 use kxplc::check::{check, CheckContext, Finding, Severity};
 use kxplc::layout::layout;
-use kxplc::{Catalog, Demand, IoClass, ModuleKind, ModuleType, PlcProject, Signal};
+use kxplc::{Catalog, Demand, IoClass, ModuleKind, ModuleType, Signal};
 use kxsdk::library::plc::{self as ps, PlcRole};
 use kxsdk::plant::aggregates::PlantModel;
 use serde::Serialize;
@@ -237,30 +236,60 @@ pub struct PlcOverview {
     pub warnings: usize,
     /// the selected PLC symbol on the page (linking)
     pub selected: Option<PlcSelection>,
-    /// drawn stations and cards without PLC data (can be adopted)
-    pub orphans: usize,
     /// principle pages with PLC symbols (there they are not devices)
     pub on_principle: Vec<i64>,
-    /// channel boxes in the schematic without a channel
+    /// boxes in the schematic without a channel
     pub loose: Vec<LooseBox>,
-    /// PLC read from card pages in EWF representation: data point and function text are in the drawing,
-    /// device, signal and jumper are not
-    pub native: bool,
+}
+
+/// A box in the schematic without a channel (placed from the symbols, copied, card removed).
+#[derive(Serialize, Clone, Debug, PartialEq)]
+pub struct LooseBox {
+    pub sym: PlacementId,
+    pub page: i64,
+    pub lage: String,
+}
+
+/// Is the placement a PLC box (a linked view of a channel row)?
+pub fn is_box(p: &kxmodel::PlacementInfo) -> bool {
+    p.role == Role::Linked && p.class == Class::PlcChannel
+}
+
+/// What a PLC symbol is, for the hints in its empty fields: a box or a card.
+fn role(p: &kxmodel::PlacementInfo) -> Option<PlcRole> {
+    match (p.role, p.class) {
+        _ if is_box(p) => Some(PlcRole::Channel),
+        (Role::Main, Class::PlcModule) => Some(PlcRole::Card),
+        _ => None,
+    }
+}
+
+/// Boxes that show no channel.
+fn loose(s: &Session) -> Vec<LooseBox> {
+    s.devices().placements().iter().filter(|p| is_box(p) && p.master.is_none()).map(|p| LooseBox { sym: p.id, page: p.page, lage: p.location.clone() }).collect()
+}
+
+/// Pages where PLC symbols lie on a principle diagram (loaded pages only): there they are not devices.
+fn on_principle(s: &Session) -> Vec<i64> {
+    s.page_list()
+        .iter()
+        .map(|p| p.0)
+        .filter(|n| s.is_principle_sheet(*n))
+        .filter(|n| s.doc(*n).is_some() && s.model(*n).is_some_and(|m| m.devices.iter().any(|d| ps::is_plc_symbol(&d.symbol_name))))
+        .collect()
 }
 
 fn worst<'a>(fs: impl Iterator<Item = &'a Finding>) -> Option<Severity> {
     fs.map(|f| f.severity).min()
 }
 
-/// Everything for the "Steuerung" tab: stations with slots, modules and channels, findings, open data points. `plc` is
-/// the PLC data of the sidecar, `dem` what the plant model needs, `types` the module type per symbol of the company
-/// library, `selected` the selected PLC symbol.
-pub fn overview(s: Option<&Session>, plc: &PlcProject, dem: &[Demand], cat: &Catalog, types: &HashMap<String, String>, selected: Option<PlcSelection>) -> PlcOverview {
-    // schematic with cards in EWF's own representation: the PLC data comes from the drawing
-    let native = s.and_then(|s| derive(s, cat));
-    let proj = native.as_ref().map(|d| d.proj.clone()).unwrap_or_else(|| plc.clone());
-    let mut findings = check(cat, &proj, &CheckContext { demands: dem, wired: &[], reserve_pct: None });
-    if let Some(d) = &native {
+/// Everything for the "Steuerung" tab: stations with slots, modules and channels, findings, open data points. `d` is
+/// the PLC of the drawing (`super::native::derive_with`), `dem` what the plant model needs, `selected` the selected
+/// box.
+pub fn overview(s: Option<&Session>, d: &Derived, dem: &[Demand], cat: &Catalog, selected: Option<PlcSelection>) -> PlcOverview {
+    let proj = &d.proj;
+    let mut findings = check(cat, proj, &CheckContext { demands: dem, wired: &[], reserve_pct: None });
+    {
         for m in &d.mismatches {
             // channel rows of a card are in the same column: there card and channel say more than the location
             let wo = if m.side == "Box" { format!("Box /{}", m.lage) } else { format!("Kanalzeile {} {}", proj.station(m.station).map(|s| s.module_tag(m.slot)).unwrap_or_default(), m.channel) };
@@ -269,12 +298,11 @@ pub fn overview(s: Option<&Session>, plc: &PlcProject, dem: &[Demand], cat: &Cat
             findings.push(f);
         }
     }
-    let idx = s.map(|s| drawn::drawn_index(s, plc)).unwrap_or_default();
     let mut stations = Vec::new();
     for st in &proj.stations {
         let mut l = layout(cat, st);
         // from the drawing: cards whose slot the CPU and holders do not show (yet) are listed anyway
-        if native.is_some() {
+        {
             for pm in &st.modules {
                 if !l.slots.iter().any(|s| s.slot == pm.slot) {
                     l.slots.push(kxplc::layout::SlotInfo { slot: pm.slot, unit: usize::MAX, base: None });
@@ -326,10 +354,7 @@ pub fn overview(s: Option<&Session>, plc: &PlcProject, dem: &[Demand], cat: &Cat
                             manual: c.manual,
                             uses,
                             state: worst(findings.iter().filter(of_station).filter(|f| f.slot == Some(s.slot) && f.channel.as_deref().is_some_and(|x| x.eq_ignore_ascii_case(&c.name)))),
-                            drawn: match &native {
-                                Some(d) => d.channel(st.id, s.slot, &c.name),
-                                None => idx.channel(&st.module_tag(s.slot), &c.name),
-                            },
+                            drawn: d.channel(st.id, s.slot, &c.name),
                         }
                     })
                     .collect();
@@ -372,10 +397,7 @@ pub fn overview(s: Option<&Session>, plc: &PlcProject, dem: &[Demand], cat: &Cat
                     connector: m.connector.clone(),
                     settings,
                     ports,
-                    drawn: match &native {
-                        Some(d) => d.cards.get(&(st.id, s.slot)).cloned().unwrap_or_default(),
-                        None => idx.bound(if l.rio { st.sym } else { st.module_at(s.slot).and_then(|p| p.sym) }, &st.module_tag(s.slot), true),
-                    },
+                    drawn: d.cards.get(&(st.id, s.slot)).cloned().unwrap_or_default(),
                 }
             });
             let unit = l.units.get(s.unit).map(|u| u.typ.clone()).unwrap_or_default();
@@ -402,11 +424,7 @@ pub fn overview(s: Option<&Session>, plc: &PlcProject, dem: &[Demand], cat: &Cat
             slots,
             usage,
             state: worst(findings.iter().filter(of_station)),
-            drawn: match &native {
-                Some(d) => d.cpus.get(&st.id).cloned().unwrap_or_default(),
-                None if l.rio => String::new(),
-                None => idx.bound(st.sym, &st.tag, false),
-            },
+            drawn: d.cpus.get(&st.id).cloned().unwrap_or_default(),
         });
     }
     let demands = dem
@@ -426,10 +444,8 @@ pub fn overview(s: Option<&Session>, plc: &PlcProject, dem: &[Demand], cat: &Cat
         errors,
         warnings,
         selected,
-        orphans: s.map(|s| drawn::orphans(s, cat, plc, types)).unwrap_or(0),
-        on_principle: s.map(drawn::on_principle).unwrap_or_default(),
-        loose: s.map(|s| drawn::loose(s, cat, plc, types)).unwrap_or_default(),
-        native: native.is_some(),
+        on_principle: s.map(on_principle).unwrap_or_default(),
+        loose: s.map(loose).unwrap_or_default(),
     }
 }
 
@@ -476,81 +492,10 @@ pub struct ChannelChoice {
     pub current: bool,
 }
 
-/// All channels of all cards for the selected box: shape, assignment, where drawn.
-fn choices(s: &Session, cat: &Catalog, proj: &PlcProject, sign: &str, sym: kxmodel::PlacementId, tag: &str, channel: &str) -> Vec<ChannelChoice> {
-    let idx = drawn::drawn_index(s, proj);
-    let here = s.devices().placement(sym).map(|p| p.location.clone()).unwrap_or_default();
-    let mut v = Vec::new();
-    for st in &proj.stations {
-        let l = layout(cat, st);
-        let slots: Vec<u16> = if l.rio { vec![0] } else { l.slots.iter().map(|s| s.slot).collect() };
-        for slot in slots {
-            let Some(m) = kxplc::assign::module_type(cat, st, &l, slot) else { continue };
-            let card = st.module_tag(slot);
-            for ch in &m.channels {
-                let (_, terms) = ps::tile_for(m, ch);
-                let current = plain_tag(&card) == plain_tag(tag) && !tag.is_empty() && ch.name.eq_ignore_ascii_case(channel);
-                let drawn = idx.channel(&card, &ch.name);
-                v.push(ChannelChoice {
-                    station: st.id,
-                    slot,
-                    card: card.clone(),
-                    typ: m.typ.clone(),
-                    channel: ch.name.clone(),
-                    kind: ch.kind.code().into(),
-                    terminals: terms.join(", "),
-                    address: kxplc::layout::address(&l, slot, ch.index),
-                    dp: st.uses_of(slot, &ch.name).first().map(|u| u.dp.clone()).unwrap_or_default(),
-                    drawn: if current && drawn == here { String::new() } else { drawn },
-                    fits: ps::box_fits(sign, ch.kind),
-                    current,
-                });
-            }
-        }
-    }
-    v
-}
-
-/// The drawn PLC symbol `sym` on page `page` as selection: role, tag, channel, where it belongs in the data and, for a
-/// channel box, the channels to choose from.
-pub fn symbol_selection(s: &Session, cat: &Catalog, proj: &PlcProject, page: i64, sym: PlacementId) -> Option<PlcSelection> {
-    let d = drawn::drawn(s).into_iter().find(|d| d.sym == sym)?;
-    let (f, _) = drawn::parts(s, page, sym);
-    let channel = f.get(&Field::Desc).map(|i| drawn::text_of(s, page, *i)).unwrap_or_default().trim().to_string();
-    let sign = s.devices().placement(sym)?.symbol.clone();
-    let (station, slot) = match d.role {
-        PlcRole::Station => (proj.stations.iter().find(|s| plain_tag(&s.tag) == d.txt).map(|s| s.id), None),
-        // a card through its binding to the symbol, else (and boxes) through the tag
-        _ => proj
-            .stations
-            .iter()
-            .find_map(|st| {
-                st.modules.iter().find(|p| p.sym == Some(sym)).map(|p| (Some(st.id), Some(p.slot))).or_else(|| (st.sym == Some(sym) && d.role == PlcRole::Card).then_some((Some(st.id), Some(0))))
-            })
-            .or_else(|| card_of(cat, proj, &d.txt).map(|(a, b)| (Some(a), Some(b))))
-            .unwrap_or((None, None)),
-    };
-    let linked = d.role == PlcRole::Channel && s.devices().placement(sym).and_then(|p| p.master).is_some();
-    let role = match d.role {
-        PlcRole::Station => "station",
-        PlcRole::Card => "karte",
-        PlcRole::Channel => "kanal",
-    };
-    let shape = match sign.as_str() {
-        ps::TILE_TWO => "2",
-        ps::TILE_RELAY | ps::TILE_CHANGEOVER => "relais",
-        ps::TILE_ONE => "1",
-        _ => "",
-    };
-    let tag = if d.txt.is_empty() { String::new() } else { format!("-{}", d.txt) };
-    let choices = if d.role == PlcRole::Channel { choices(s, cat, proj, sign.as_str(), sym, &tag, &channel) } else { vec![] };
-    Some(PlcSelection { role: role.into(), page, tag, channel, station, slot, linked, shape: shape.into(), choices })
-}
-
 /// Grey hints in empty fields of the PLC symbols of a page (screen only).
 pub fn hints(s: &Session, page: i64) -> Vec<kxewf::draw::Item> {
     let (Some(d), Some(m)) = (s.doc(page), s.model(page)) else { return vec![] };
-    let roles: HashMap<PlacementId, PlcRole> = s.devices().on_page(page).filter_map(|p| Some((p.id, ps::role_of(&p.symbol)?))).collect();
+    let roles: HashMap<PlacementId, PlcRole> = s.devices().on_page(page).filter_map(|p| Some((p.id, role(p)?))).collect();
     if roles.is_empty() {
         return vec![];
     }
