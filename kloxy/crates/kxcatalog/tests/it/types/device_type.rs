@@ -2,7 +2,7 @@
 //! designation.
 
 use crate::common::who;
-use kxcatalog::{Catalog, Conn, ConnKind, ConnRole, Current, DevOption, DeviceType, Limits, Meta, Origin, Status};
+use kxcatalog::{Catalog, Conn, ConnKind, ConnRole, Current, DevOption, DeviceType, Limits, Meta, Origin, PartFinding, PartSymbol, PinMap, Status};
 
 fn conn(name: &str, role: ConnRole) -> Conn {
     Conn { name: name.into(), kind: ConnKind::Screw, role, ..Default::default() }
@@ -17,13 +17,13 @@ fn pump() -> DeviceType {
         typ: "Yonos PICO 25/1-6".into(),
         name: "Umwälzpumpe".into(),
         connections: vec![Conn { limits: supply.clone(), ..conn("L", ConnRole::L) }, Conn { limits: supply, ..conn("N", ConnRole::N) }, conn("PE", ConnRole::Pe)],
-        groups: vec![],
         options: vec![DevOption {
             key: "stoermeldung".into(),
             label: "Störmeldung".into(),
             connections: vec![conn("11", ConnRole::ContactCommon), Conn { origin: Origin::Estimated, ..conn("14", ConnRole::ContactMake) }],
             ..Default::default()
         }],
+        ..Default::default()
     }
 }
 
@@ -70,4 +70,87 @@ fn the_type_of_an_article_is_found_by_its_designation() {
     assert_eq!(c.device_type_for("WILO", "Yonos PICO 25/1-6").map(|t| t.meta.id.as_str()), Some("geraet.wilo-yonos"));
     assert!(c.device_type_for("Grundfos", "Yonos PICO 25/1-6").is_none(), "another maker");
     assert!(c.device_type_for("", "").is_none());
+}
+
+/// A contactor: coil, three main contacts, one make and one break auxiliary contact.
+fn contactor() -> DeviceType {
+    let c = |n: &str, role| Conn { name: n.into(), role, ..Default::default() };
+    let mut connections = vec![c("A1", ConnRole::CoilA1), c("A2", ConnRole::CoilA2)];
+    for (a, b) in [("1", "2"), ("3", "4"), ("5", "6")] {
+        connections.extend([c(a, ConnRole::ContactCommon), c(b, ConnRole::ContactMake)]);
+    }
+    connections.extend([c("13", ConnRole::ContactCommon), c("14", ConnRole::ContactMake), c("21", ConnRole::ContactCommon), c("22", ConnRole::ContactBreak)]);
+    DeviceType { meta: Meta::new("geraet.schuetz"), typ: "LS 9".into(), name: "Leistungsschütz".into(), connections, ..Default::default() }
+}
+
+/// Pins of the library symbols the tests use.
+fn pins_of(id: &str) -> Option<Vec<String>> {
+    let v: &[&str] = match id {
+        "SPULE" => &["A1", "A2"],
+        "HAUPT" => &["1", "2", "3", "4", "5", "6"],
+        "SCHLIESSER" => &["", ""],
+        "OEFFNER" => &["21", "22"],
+        _ => return None,
+    };
+    Some(v.iter().map(|s| s.to_string()).collect())
+}
+
+#[test]
+fn a_contactor_shows_coil_main_and_auxiliary_contacts_as_part_symbols() {
+    let mut t = contactor();
+    // existing symbols are matched by their pin names, estimated
+    for id in ["SPULE", "HAUPT"] {
+        let part = t.match_by_name(id, &pins_of(id).unwrap());
+        t.parts.push(part);
+    }
+    assert!(t.parts[0].main && !t.parts[1].main, "the first is the main symbol");
+    assert_eq!(t.parts[1].pins.iter().map(|m| (m.pin, m.conn.as_str(), m.origin)).collect::<Vec<_>>()[..2], [(0, "1", Origin::Estimated), (1, "2", Origin::Estimated)]);
+    // a make contact symbol without names: its pins are assigned by hand
+    t.parts.push(PartSymbol { symbol: "SCHLIESSER".into(), pins: vec![PinMap { pin: 0, conn: "13".into(), origin: Origin::Stored }, PinMap { pin: 1, conn: "14".into(), origin: Origin::Stored }], ..Default::default() });
+    let name = |i: usize| t.parts[i].symbol.clone();
+    let texts: Vec<String> = t.check_parts(pins_of).iter().map(|f| f.text(name)).collect();
+    assert_eq!(texts, ["Anschluss 21 zeigt kein Symbol.", "Anschluss 22 zeigt kein Symbol."], "the break contact is missing");
+    let part = t.match_by_name("OEFFNER", &pins_of("OEFFNER").unwrap());
+    assert!(!part.main, "the set has its main symbol");
+    t.parts.push(part);
+    assert!(t.check_parts(pins_of).is_empty());
+}
+
+#[test]
+fn the_check_finds_twice_shown_unknown_and_missing() {
+    let mut t = contactor();
+    t.connections.truncate(4);
+    t.options.push(DevOption { key: "hilfs".into(), label: "Hilfsschalter".into(), connections: vec![conn("53", ConnRole::ContactCommon)], ..Default::default() });
+    let pin = |pin, conn: &str| PinMap { pin, conn: conn.into(), origin: Origin::Stored };
+    t.parts = vec![
+        PartSymbol { symbol: "SPULE".into(), main: true, pins: vec![pin(0, "A1"), pin(1, "A2")] },
+        PartSymbol { symbol: "HAUPT".into(), main: true, pins: vec![pin(0, "1"), pin(1, "A1"), pin(2, "99"), pin(7, "2")] },
+        PartSymbol { symbol: "WEG".into(), main: false, pins: vec![] },
+    ];
+    let found = t.check_parts(pins_of);
+    assert_eq!(
+        found,
+        [
+            PartFinding::Mains(2),
+            PartFinding::UnknownConn { part: 1, pin: 2, conn: "99".into() },
+            PartFinding::NoSuchPin { part: 1, pin: 7 },
+            PartFinding::NoSuchSymbol { part: 2, symbol: "WEG".into() },
+            PartFinding::ShownTwice { conn: "A1".into(), at: vec![(0, 0), (1, 1)] },
+            PartFinding::NotShown { conn: "2".into(), option: None },
+            PartFinding::NotShown { conn: "53".into(), option: Some("Hilfsschalter".into()) },
+        ]
+    );
+    let name = |i: usize| t.parts[i].symbol.clone();
+    assert_eq!(found[4].text(name), "Anschluss A1 ist mehrfach gezeigt: SPULE Pin 1, HAUPT Pin 2.");
+    assert_eq!(PartFinding::Mains(0).text(name), "Kein Hauptsymbol im Satz.");
+}
+
+#[test]
+fn a_part_set_is_saved_with_the_type() {
+    let tmp = kxtest::Temp::new("devtype-parts");
+    let mut t = contactor();
+    t.parts.push(t.match_by_name("SPULE", &pins_of("SPULE").unwrap()));
+    let mut c = Catalog::open(tmp.path());
+    c.save_device_type(t.clone(), None, &who(), "neu").unwrap();
+    assert_eq!(Catalog::open(tmp.path()).device_type("geraet.schuetz").unwrap().parts, t.parts);
 }

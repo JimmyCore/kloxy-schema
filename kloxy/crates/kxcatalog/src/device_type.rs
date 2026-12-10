@@ -218,6 +218,64 @@ pub struct DeviceType {
     pub groups: Vec<ConnGroup>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub options: Vec<DevOption>,
+    /// the symbols that show a device of this type (main symbol and part symbols) and which pin shows which connection
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub parts: Vec<PartSymbol>,
+}
+
+/// A symbol of a device type's part set: a library symbol and which of its pins shows which connection of the type.
+/// The same symbol may stand in many sets and in one set several times (two make contacts: 13/14 and 43/44).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct PartSymbol {
+    /// id of the library symbol (`FEK001`)
+    pub symbol: String,
+    /// the main symbol of the set (coil, device); the others are part symbols linked to it
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub main: bool,
+    #[serde(default)]
+    pub pins: Vec<PinMap>,
+}
+
+/// Pin `pin` of a symbol (index in the symbol's order, from 0) shows connection `conn`.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct PinMap {
+    pub pin: u16,
+    pub conn: String,
+    #[serde(default)]
+    pub origin: Origin,
+}
+
+/// What the check of a part set finds.
+#[derive(Clone, Debug, PartialEq)]
+pub enum PartFinding {
+    /// a connection no symbol of the set shows; `option`: the option that brings it
+    NotShown { conn: String, option: Option<String> },
+    /// a connection shown by more than one pin of the set: (part index, pin)
+    ShownTwice { conn: String, at: Vec<(usize, u16)> },
+    /// a pin assigned to a connection the type does not have
+    UnknownConn { part: usize, pin: u16, conn: String },
+    /// a pin the symbol does not have
+    NoSuchPin { part: usize, pin: u16 },
+    /// a symbol not found in the libraries
+    NoSuchSymbol { part: usize, symbol: String },
+    /// the set has no main symbol, or more than one
+    Mains(usize),
+}
+
+impl PartFinding {
+    /// The finding as the editor shows it; `symbol` names a part by its index.
+    pub fn text(&self, symbol: impl Fn(usize) -> String) -> String {
+        match self {
+            PartFinding::NotShown { conn, option: None } => format!("Anschluss {conn} zeigt kein Symbol."),
+            PartFinding::NotShown { conn, option: Some(o) } => format!("Anschluss {conn} (Option {o}) zeigt kein Symbol."),
+            PartFinding::ShownTwice { conn, at } => format!("Anschluss {conn} ist mehrfach gezeigt: {}.", at.iter().map(|(p, pin)| format!("{} Pin {}", symbol(*p), pin + 1)).collect::<Vec<_>>().join(", ")),
+            PartFinding::UnknownConn { part, pin, conn } => format!("{} Pin {}: den Anschluss {conn} hat der Typ nicht.", symbol(*part), pin + 1),
+            PartFinding::NoSuchPin { part, pin } => format!("{} hat keinen Pin {}.", symbol(*part), pin + 1),
+            PartFinding::NoSuchSymbol { symbol: s, .. } => format!("Symbol {s} fehlt in den Bibliotheken."),
+            PartFinding::Mains(0) => "Kein Hauptsymbol im Satz.".to_string(),
+            PartFinding::Mains(n) => format!("{n} Hauptsymbole im Satz, erlaubt ist eines."),
+        }
+    }
 }
 
 impl DeviceType {
@@ -238,6 +296,61 @@ impl DeviceType {
             }
         }
         out
+    }
+
+    /// Checks the part set: every connection (also those of options) shown exactly once, pins and connections that
+    /// exist, one main symbol. `pins_of` gives the pin names of a library symbol, `None` when it is missing.
+    pub fn check_parts(&self, pins_of: impl Fn(&str) -> Option<Vec<String>>) -> Vec<PartFinding> {
+        let mut out = Vec::new();
+        let mains = self.parts.iter().filter(|p| p.main).count();
+        if !self.parts.is_empty() && mains != 1 {
+            out.push(PartFinding::Mains(mains));
+        }
+        let all: Vec<(&Conn, Option<&DevOption>)> = self.connections.iter().map(|c| (c, None)).chain(self.options.iter().flat_map(|o| o.connections.iter().map(move |c| (c, Some(o))))).collect();
+        let mut shown: Vec<(&str, usize, u16)> = Vec::new();
+        for (i, part) in self.parts.iter().enumerate() {
+            let pins = pins_of(&part.symbol);
+            if pins.is_none() {
+                out.push(PartFinding::NoSuchSymbol { part: i, symbol: part.symbol.clone() });
+            }
+            for m in &part.pins {
+                if pins.as_ref().is_some_and(|p| m.pin as usize >= p.len()) {
+                    out.push(PartFinding::NoSuchPin { part: i, pin: m.pin });
+                } else if !all.iter().any(|(c, _)| c.name == m.conn) {
+                    out.push(PartFinding::UnknownConn { part: i, pin: m.pin, conn: m.conn.clone() });
+                } else {
+                    shown.push((m.conn.as_str(), i, m.pin));
+                }
+            }
+        }
+        let mut seen: Vec<&str> = Vec::new();
+        for (c, o) in all {
+            if seen.contains(&c.name.as_str()) {
+                continue;
+            }
+            seen.push(&c.name);
+            let at: Vec<(usize, u16)> = shown.iter().filter(|s| s.0 == c.name).map(|s| (s.1, s.2)).collect();
+            match at.len() {
+                0 => out.push(PartFinding::NotShown { conn: c.name.clone(), option: o.map(|o| o.label.clone()) }),
+                1 => {}
+                _ => out.push(PartFinding::ShownTwice { conn: c.name.clone(), at }),
+            }
+        }
+        out
+    }
+
+    /// A part for library symbol `symbol` with pins `pins`: each pin named like a connection that no part of the set
+    /// shows yet is assigned to it, marked estimated.
+    pub fn match_by_name(&self, symbol: &str, pins: &[String]) -> PartSymbol {
+        let taken: Vec<&str> = self.parts.iter().flat_map(|p| p.pins.iter().map(|m| m.conn.as_str())).collect();
+        let known = |n: &str| self.connections.iter().chain(self.options.iter().flat_map(|o| o.connections.iter())).any(|c| c.name == n);
+        let pins = pins
+            .iter()
+            .enumerate()
+            .filter(|(_, n)| !n.trim().is_empty() && known(n.trim()) && !taken.contains(&n.trim()))
+            .map(|(i, n)| PinMap { pin: i as u16, conn: n.trim().to_string(), origin: Origin::Estimated })
+            .collect();
+        PartSymbol { symbol: symbol.to_string(), main: self.parts.iter().all(|p| !p.main), pins }
     }
 
     /// The groups of a device of this type with the options `chosen` (a port variant sets its protocol).
