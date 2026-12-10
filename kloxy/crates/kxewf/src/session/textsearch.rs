@@ -65,6 +65,6 @@ impl Session {
     /// Date text in the page's date format (`date d.M.yy` in HEADER).
     pub fn date_text(&self, num: i64) -> String {
         let fmt = self.doc(num).and_then(|d| d.raw.section("HEADER").and_then(|h| h.get_str("date"))).unwrap_or_else(|| "d.M.yy".into());
-        format_date(&today(), fmt.trim())
+        kxmodel::form::format_date(&today(), fmt.trim())
     }
 }

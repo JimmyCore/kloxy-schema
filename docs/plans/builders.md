@@ -23,9 +23,9 @@ in the converter).
 | Id | Stage | Done when | Status |
 |---|---|---|---|
 | BLD-1 | Ratchet on writes: count the write paths on `&mut Session` outside `kxewf` (builders, tools, commands); the count may only fall | the count is in the architecture test and fails when it rises | done |
-| BLD-2a | Form fields from the book: one rule on the model gives the text of every data field (number, neighbours, title, plant, place, index, created, project texts); the EWF session fills its fields with it | EWF bytes unchanged; the rule has its own tests | open |
-| BLD-2b | The kloxy format keeps the facts behind the fields: title, index and created date per sheet, the project texts; the converter takes them from EWF | round trip and parity keep them; old files still read | open |
-| BLD-2c | Add and delete a sheet with a form through `Book` on both stores, the fields of the book refreshed, undo of the sheet list | the same new sheet and the same fields on both stores; undo brings the book back | open |
+| BLD-2a | Form fields from the book: one rule on the model gives the text of every data field (number, neighbours, title, plant, place, index, created, project texts); the EWF session fills its fields with it | EWF bytes unchanged; the rule has its own tests | done |
+| BLD-2b | The kloxy format keeps the facts behind the fields: title, index and created date per sheet, the project texts; the converter takes them from EWF | round trip and parity keep them; old files still read | done |
+| BLD-2c | Add and delete a sheet with a form through `Book` on both stores, the fields of the book refreshed, undo of the sheet list | the same new sheet and the same fields on both stores; undo brings the book back | done |
 | BLD-2d | Head data of a sheet (title, plant, place, index) through `Book` on both stores | parity of the head and the fields | open |
 | BLD-2e | Copy a sheet through `Book` on both stores | parity of the copy and its devices | open |
 | BLD-3 | Field feeders and cables through operations (`wiring::feeder`) | feeder tests give the same EWF bytes; the same feeder on the kloxy store gives the same model | done |

@@ -704,6 +704,15 @@
         ],
         "description": "how device tags are typed and shown"
       },
+      "texts": {
+        "description": "the three project texts the forms show (project name, its second and third line)",
+        "items": {
+          "type": "string"
+        },
+        "maxItems": 3,
+        "minItems": 3,
+        "type": "array"
+      },
       "version": {
         "format": "uint32",
         "minimum": 0.0,
@@ -920,6 +929,10 @@
           }
         ]
       },
+      "created": {
+        "description": "day the sheet was made, `yyyy-mm-dd`",
+        "type": "string"
+      },
       "header": {
         "$ref": "#/definitions/Header"
       },
@@ -927,6 +940,10 @@
         "format": "uint32",
         "minimum": 0.0,
         "type": "integer"
+      },
+      "index": {
+        "description": "revision index (`-` before the first revision)",
+        "type": "string"
       },
       "kind": {
         "$ref": "#/definitions/Known_for_SheetKind"
@@ -966,6 +983,10 @@
             "type": "null"
           }
         ]
+      },
+      "title": {
+        "description": "title of the sheet as the book lists it",
+        "type": "string"
       },
       "wire_origin": {
         "allOf": [

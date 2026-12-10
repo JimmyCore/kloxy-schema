@@ -4,6 +4,10 @@
 //!   (none)        formatting, Clippy, docs, layers, all tests, TypeScript, UI tests: before every commit
 //!   --deep        also the deep probes (`tief_…`); before merging into main, records the pass for the gate
 //!   --fast        formatting, Clippy, docs, layers and TypeScript, without tests
+//!   --all         also the parts unchanged since main (TypeScript and UI tests, xtask)
+//!
+//! A full or deep check waits its turn in the machine-wide queue (`queue.rs`). On a branch it skips the frontend and the
+//! xtask steps when nothing in them changed since main: main only holds code that passed them.
 
 use crate::util::{self, Args};
 use std::collections::{BTreeMap, VecDeque};
@@ -15,10 +19,14 @@ pub fn run(args: &mut Args) -> Result<(), String> {
     let crates: Vec<String> = args.value("--crate").map(|v| v.split(',').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect()).unwrap_or_default();
     let deep = args.flag("--deep");
     let fast = args.flag("--fast");
+    let all = args.flag("--all");
     args.done()?;
 
     let root = util::root();
     let repo = util::repo();
+    let branch = util::git_out(&repo, &["rev-parse", "--abbrev-ref", "HEAD"]).unwrap_or_default();
+    let _turn = if crates.is_empty() && !fast { Some(crate::queue::Turn::wait(&format!("check{} {branch}", if deep { " --deep" } else { "" }))?) } else { None };
+    let parts = if all { Parts::ALL } else { Parts::of(changed_since_main(&repo, &branch).as_deref()) };
     // the gate trusts a deep run only for a committed, clean state
     let pass_tree = if deep && crates.is_empty() { clean_head_tree(&repo) } else { None };
 
@@ -46,18 +54,30 @@ pub fn run(args: &mut Args) -> Result<(), String> {
 
     if crates.is_empty() {
         let desktop = root.join("desktop");
-        if !desktop.join("node_modules").exists() {
-            steps.run("npm ci", || util::status(util::cmd("npm").current_dir(&desktop).args(["ci", "--silent"])));
+        if parts.frontend {
+            if !desktop.join("node_modules").exists() {
+                steps.run("npm ci", || util::status(util::cmd("npm").current_dir(&desktop).args(["ci", "--silent"])));
+            }
+            steps.run("typescript", || util::status(util::cmd("npx").current_dir(&desktop).args(["tsc", "--noEmit"])));
+            steps.run("ui tests", || util::status(util::cmd("node").current_dir(&desktop).args(["--test", "tests/*.test.ts"])));
         }
-        steps.run("typescript", || util::status(util::cmd("npx").current_dir(&desktop).args(["tsc", "--noEmit"])));
-        steps.run("ui tests", || util::status(util::cmd("node").current_dir(&desktop).args(["--test", "tests/*.test.ts"])));
         // the tooling itself; its own workspace, so not part of the steps above
-        let xtask = root.join("xtask");
-        steps.run("xtask", || {
-            util::status(util::cmd("cargo").current_dir(&xtask).args(["fmt", "--check"]))?;
-            util::status(util::cmd("cargo").current_dir(&xtask).args(["clippy", "--all-targets", "--quiet", "--", "-D", "warnings"]))?;
-            util::status(util::cmd("cargo").current_dir(&xtask).args(["test", "--quiet"]))
-        });
+        if parts.xtask {
+            let xtask = root.join("xtask");
+            steps.run("xtask", || {
+                util::status(util::cmd("cargo").current_dir(&xtask).args(["fmt", "--check"]))?;
+                util::status(util::cmd("cargo").current_dir(&xtask).args(["clippy", "--all-targets", "--quiet", "--", "-D", "warnings"]))?;
+                util::status(util::cmd("cargo").current_dir(&xtask).args(["test", "--quiet"]))
+            });
+        }
+        let skipped = parts.skipped();
+        if !skipped.is_empty() {
+            println!(
+                "
+unchanged since main, skipped: {} (`--all` runs them)",
+                skipped.join(", ")
+            );
+        }
     }
 
     steps.print();
@@ -78,6 +98,39 @@ pub fn run(args: &mut Args) -> Result<(), String> {
         println!("All passed.");
     }
     Ok(())
+}
+
+/// Parts of the check that run only when something in them changed.
+#[derive(Debug, PartialEq)]
+struct Parts {
+    frontend: bool,
+    xtask: bool,
+}
+
+impl Parts {
+    const ALL: Parts = Parts { frontend: true, xtask: true };
+
+    /// From the files changed since main; without them (on main, in CI) everything runs.
+    fn of(changed: Option<&[String]>) -> Parts {
+        let Some(files) = changed else { return Parts::ALL };
+        Parts { frontend: files.iter().any(|f| f.starts_with("kloxy/desktop/") && !f.starts_with("kloxy/desktop/src-tauri/")), xtask: files.iter().any(|f| f.starts_with("kloxy/xtask/")) }
+    }
+
+    fn skipped(&self) -> Vec<&'static str> {
+        [(!self.frontend).then_some("typescript, ui tests"), (!self.xtask).then_some("xtask")].into_iter().flatten().collect()
+    }
+}
+
+/// Files changed against the last common commit with main, committed or not; none on main itself, on a detached HEAD
+/// or without a local main.
+fn changed_since_main(repo: &Path, branch: &str) -> Option<Vec<String>> {
+    if branch.is_empty() || branch == "main" || branch == "HEAD" {
+        return None;
+    }
+    let base = util::git_out(repo, &["merge-base", "HEAD", "main"]).ok()?;
+    let mut files: Vec<String> = util::git_out(repo, &["diff", "--name-only", &base]).ok()?.lines().map(str::to_string).collect();
+    files.extend(util::git_out(repo, &["ls-files", "--others", "--exclude-standard"]).ok()?.lines().map(str::to_string));
+    Some(files)
 }
 
 /// Tree id of HEAD when nothing is changed or untracked.
@@ -325,6 +378,18 @@ fn summary(text: &str) -> (u64, u64) {
 
 #[cfg(test)]
 mod tests {
+    use super::Parts;
+
+    #[test]
+    fn only_changed_parts_run_on_a_branch() {
+        let files = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        assert_eq!(Parts::of(None), Parts::ALL, "on main everything runs");
+        assert_eq!(Parts::of(Some(&files(&["kloxy/crates/kxmodel/src/lib.rs", "kloxy/desktop/src-tauri/src/main.rs"]))), Parts { frontend: false, xtask: false });
+        assert_eq!(Parts::of(Some(&files(&["kloxy/desktop/src/app.tsx"]))), Parts { frontend: true, xtask: false });
+        assert_eq!(Parts::of(Some(&files(&["kloxy/xtask/src/check.rs"]))), Parts { frontend: false, xtask: true });
+        assert_eq!(Parts::of(Some(&[])).skipped(), vec!["typescript, ui tests", "xtask"]);
+    }
+
     #[test]
     fn summary_counts_passed_and_failed() {
         let text = "test result: ok. 12 passed; 0 failed; 1 ignored; 0 measured\ntest result: FAILED. 3 passed; 2 failed; 0 ignored";

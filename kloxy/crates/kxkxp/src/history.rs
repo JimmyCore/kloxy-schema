@@ -1,10 +1,11 @@
 //! Undo for a kloxy project: what changed between two states, by id. Per sheet only the items that are new, gone or
 //! different, the order of the items and the drawing order; in the device register only the devices and placements that
-//! are new, gone or different, and so the definitions of the symbols in use. `revert` takes the change back, `apply` brings it again. Both merge with what someone else did
+//! are new, gone or different, and so the definitions of the symbols in use; in the book the sheets that came or went,
+//! the list of sheets and the project texts. `revert` takes the change back, `apply` brings it again. Both merge with what someone else did
 //! since, with the same rules as an EWF project: only this change goes, what both changed stays as it is now and is
 //! counted, and ids never come back for something new.
 
-use crate::file::{DeviceRec, Item, Part, PlacementRec, SheetFile, SheetHead, SymbolRec};
+use crate::file::{DeviceRec, Item, Part, PlacementRec, SheetEntry, SheetFile, SheetHead, SymbolRec};
 use crate::model;
 use crate::store::Project;
 use kxmodel::edit::{merge_order, History, Undo};
@@ -12,8 +13,10 @@ use kxmodel::op::{self, Change};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::hash::Hash;
 
-/// The state of a project at one moment: the read sheets, the register and the symbols in use.
+/// The state of a project at one moment: the book, the read sheets, the register and the symbols in use.
 pub struct Mark {
+    book: Vec<SheetEntry>,
+    texts: [String; 3],
     sheets: BTreeMap<u32, SheetFile>,
     placements: Vec<PlacementRec>,
     devices: Vec<DeviceRec>,
@@ -94,6 +97,15 @@ struct SheetStep {
 
 /// A change of a kloxy project between two marks.
 pub struct Step {
+    /// the list of sheets of the book
+    book: Keyed<u32, SheetEntry>,
+    /// sheets added and deleted, whole
+    came: Vec<SheetFile>,
+    gone: Vec<SheetFile>,
+    /// the project texts before, after, when they changed
+    texts: Option<Box<([String; 3], [String; 3])>>,
+    /// the id the next new sheet gets, after the change; ids are never given again
+    next_sheet: u32,
     sheets: Vec<SheetStep>,
     placements: Keyed<i64, PlacementRec>,
     devices: Keyed<i64, DeviceRec>,
@@ -153,6 +165,24 @@ impl SheetStep {
 impl Project {
     fn run_step(&mut self, step: &Step, back: bool) -> usize {
         let mut conflicts = 0;
+        let (drop, bring) = if back { (&step.came, &step.gone) } else { (&step.gone, &step.came) };
+        for f in drop {
+            self.folder.drop_sheet(f.head.id);
+        }
+        for f in bring {
+            self.folder.put_sheet(f.clone());
+        }
+        let project = &mut self.folder.data.project;
+        conflicts += step.book.run(&mut project.sheets, |s| s.id, back).2;
+        if let Some(t) = &step.texts {
+            let (from, to) = if back { (&t.1, &t.0) } else { (&t.0, &t.1) };
+            if project.texts == *from {
+                project.texts = to.clone();
+            } else {
+                conflicts += 1;
+            }
+        }
+        project.next_sheet = project.next_sheet.max(step.next_sheet);
         for s in &step.sheets {
             if let Ok(f) = self.folder.sheet(s.sheet) {
                 conflicts += s.run(f, back);
@@ -174,13 +204,28 @@ impl History for Project {
 
     fn mark(&self) -> Mark {
         let data = &self.folder.data;
-        Mark { sheets: self.folder.loaded_sheets().map(|f| (f.head.id, f.clone())).collect(), placements: data.placements.clone(), devices: data.devices.clone(), symbols: data.symbols.clone() }
+        Mark {
+            book: data.project.sheets.clone(),
+            texts: data.project.texts.clone(),
+            sheets: self.folder.loaded_sheets().map(|f| (f.head.id, f.clone())).collect(),
+            placements: data.placements.clone(),
+            devices: data.devices.clone(),
+            symbols: data.symbols.clone(),
+        }
     }
 
     fn since(&self, mark: &Mark) -> Step {
+        let project = &self.folder.data.project;
+        let was: HashMap<u32, &SheetEntry> = mark.book.iter().map(|s| (s.id, s)).collect();
+        let is: HashMap<u32, &SheetEntry> = project.sheets.iter().map(|s| (s.id, s)).collect();
+        let came: Vec<SheetFile> = project.sheets.iter().filter(|s| !was.contains_key(&s.id)).filter_map(|s| self.folder.loaded(s.id).cloned()).collect();
+        let gone: Vec<SheetFile> = mark.book.iter().filter(|s| !is.contains_key(&s.id)).filter_map(|s| mark.sheets.get(&s.id).cloned().or_else(|| self.folder.stored(s.id))).collect();
+        let mut changes: Vec<Change> = Vec::new();
+        changes.extend(gone.iter().map(|f| Change::RemovePage { page: was[&f.head.id].number, title: f.head.title.clone() }));
+        changes.extend(came.iter().map(|f| Change::AddPage { page: is[&f.head.id].number, title: f.head.title.clone() }));
         let mut sheets = Vec::new();
         let mut pairs: Vec<(SheetFile, &SheetFile)> = Vec::new();
-        for b in self.folder.loaded_sheets() {
+        for b in self.folder.loaded_sheets().filter(|b| was.contains_key(&b.head.id)) {
             // read after the mark: compare with the file as it is stored
             let a = match mark.sheets.get(&b.head.id) {
                 Some(a) => a.clone(),
@@ -202,14 +247,13 @@ impl History for Project {
         before.placements = mark.placements.clone();
         before.devices = mark.devices.clone();
         before.symbols = mark.symbols.clone();
-        let changes = pairs
-            .iter()
-            .filter_map(|(a, b)| {
-                let ops = op::diff(&model::sheet(a, &before), &model::sheet(b, &self.folder.data));
-                (!ops.is_empty()).then_some(Change::Page { page: b.head.number, ops })
-            })
-            .collect();
-        Step { sheets, placements, devices, symbols, changes }
+        changes.extend(pairs.iter().filter_map(|(a, b)| {
+            let ops = op::diff(&model::sheet(a, &before), &model::sheet(b, &self.folder.data));
+            (!ops.is_empty()).then_some(Change::Page { page: b.head.number, ops })
+        }));
+        let book = Keyed::between(&mark.book, &project.sheets, |s| s.id);
+        let texts = (mark.texts != project.texts).then(|| Box::new((mark.texts.clone(), project.texts.clone())));
+        Step { book, came, gone, texts, next_sheet: project.next_sheet, sheets, placements, devices, symbols, changes }
     }
 }
 
@@ -227,6 +271,6 @@ impl Undo<Project> for Step {
     }
 
     fn is_empty(&self) -> bool {
-        self.sheets.is_empty() && self.placements.is_empty() && self.devices.is_empty() && self.symbols.is_empty()
+        self.book.is_empty() && self.texts.is_none() && self.sheets.is_empty() && self.placements.is_empty() && self.devices.is_empty() && self.symbols.is_empty()
     }
 }

@@ -55,8 +55,8 @@ fn create(main: &Path, dir: &Path, name: &str) -> Result<(), String> {
     }
     crate::gate::ensure();
     println!("\nWorktree ready: {} (branch {name})", dir.display());
-    println!("Check:  cd {}/kloxy && cargo xtask check", dir.display());
-    println!("Done:   cargo xtask check --deep there, fast-forward main, then cargo xtask worktree remove {name}");
+    println!("Check:  cd {}/kloxy && cargo xtask check --crate <crates>", dir.display());
+    println!("Done:   commit, cargo xtask merge {name}, then cargo xtask worktree remove {name}");
     Ok(())
 }
 
