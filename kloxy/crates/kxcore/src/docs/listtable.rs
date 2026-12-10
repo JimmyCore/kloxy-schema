@@ -80,6 +80,21 @@ impl Document {
         self.session.as_ref().map(|s| s.terminal_order == TerminalOrder::Strip).unwrap_or(true)
     }
 
+    /// Devices the open AI proposal changed by its own tools (not what the user did beside it): the grid shows their
+    /// rows in the AI colour.
+    pub fn proposal_placements(&self) -> Vec<PlacementId> {
+        let (Some(p), Some(s)) = (self.proposal.current.as_ref(), self.session.as_ref()) else { return vec![] };
+        let mut out: Vec<PlacementId> = Vec::new();
+        for (page, id) in p.ai.iter().flat_map(|d| d.touched()) {
+            let Some(m) = s.model(page) else { continue };
+            let placement = m.device_of(id).and_then(|d| d.placement).or_else(|| m.loose_texts.iter().find(|t| t.id == id).and_then(|t| t.placement));
+            if let Some(pl) = placement.filter(|pl| !out.contains(pl)) {
+                out.push(pl);
+            }
+        }
+        out
+    }
+
     /// Sets a value in rows of a list (one cell of the grid, or the AI); see [`Document::list_set_cells`].
     pub fn list_set(&mut self, field: ListField, syms: &[PlacementId], value: &str) -> Result<String, String> {
         let out = self.list_set_cells(&[CellSet { field, syms: syms.to_vec(), value: value.to_string() }], false)?;

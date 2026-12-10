@@ -168,14 +168,14 @@ pub(crate) fn tools<'w>() -> Vec<Spec<'w, Call<'w>>> {
         // lists: what changes the schematic goes into the proposal
         Spec::new(
             "read_list",
-            "Liest die Listen des Projekts. Ohne 'kind': Listenarten, Listenblätter und ob deren Zeilen für alle Einträge reichen. Mit 'kind' (geraete, stueck, klemmen, kabel, eingabe, bauteile, anlagen): Kopf, welche Spalten sich ändern lassen ('editable' mit 'field') und die Zeilen mit 'syms' (die Geräte der Zeile) und Blatt. 'query' filtert nach Wörtern in den Zellen (höchstens 60 Zeilen).",
+            "Liest die Listen des Projekts. Ohne 'kind': Listenarten, Listenblätter und ob deren Zeilen für alle Einträge reichen. Mit 'kind' (geraete, stueck, klemmen, kabel, eingabe, bauteile, anlagen): Kopf, welche Spalten sich ändern lassen ('editable' mit 'field') und die Zeilen mit 'syms' (die Geräte der Zeile) und Blatt. 'query' filtert nach Wörtern in den Zellen (höchstens 60 Zeilen). 'definition': true gibt dazu die Definition der Liste (Quelle, Filter, Gruppen, Sortierung, Spalten).",
             Need::Read,
             |c: &mut Call, a: ReadList| c.w.doc.ai_read_list(a),
         )
         .word("Liste lesen"),
         Spec::new(
             "set_list_cells",
-            "Setzt in Zeilen einer Liste einen Wert, wie im Reiter Listen: 'typ' (Artikel: Geräteliste, Stückliste mit allen Geräten des Typs, Klemmenplan), 'bezeichnung' (Geräteliste) oder 'klemme' (Klemmennummer im Klemmenplan). Alle Geräte aus 'syms' bekommen denselben Wert; die Listenblätter folgen. Geht in den Vorschlag.",
+            "Setzt in Zeilen einer Liste einen Wert, wie im Reiter Listen: 'typ' (Artikel: Geräteliste, Stückliste mit allen Geräten des Typs, Klemmenplan), 'bezeichnung' (Geräteliste) oder 'klemme' (Klemmennummer im Klemmenplan). Alle Geräte aus 'syms' bekommen denselben Wert. Verschiedene Werte je Zeile in einem Aufruf: 'cells' mit je field, syms, value (z. B. alle fehlenden Artikel). Lässt sich eine Zelle nicht setzen, ändert sich nichts und die Antwort nennt sie. Die Listenblätter folgen. Geht in den Vorschlag.",
             Need::Draw,
             |c: &mut Call, a: SetListCells| c.w.ai_set_list_cells(c.si, a),
         )

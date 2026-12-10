@@ -2,7 +2,7 @@
 id: LIST
 title: Lists defined by the company, edited like a spreadsheet
 status: active
-branch: list4
+branch: list8
 ---
 
 ## Goal
@@ -50,7 +50,7 @@ The grid (a tab like a sheet tab, opened from the top bar for the list of the cu
 | LIST-5 | Rows: add and delete rows only where the object can exist without a drawing (cables, cores, data points, articles in kloxy projects); elsewhere blocked with the reason; deleting is a proposal that shows what it touches | adding a cable in the cable list of a kloxy project gives a cable the sheet can use; the same row in an EWF project is blocked with the reason | open |
 | LIST-6 | List editor: company and project definitions, live preview on the open project, computed columns from a small typed expression set (join, if, count, sum, lookup), presets from standards (IEC 62027 parts list, ISO 16484-3 GA function list); a definition with an unknown field is flagged, never dropped | a planner makes a "Kabelliste mit Aderfarben" in under five minutes without help, and it appears in the top bar | open |
 | LIST-7 | Output: list areas of forms ([FORM](forms.md)) filled from a definition, page break per group, header repeat, reserve rows; CSV, Excel and PDF from the same definition; in EWF the four list object families stay list objects, other lists become table sheets | the same definition gives the sheet, the Excel file and the PDF with the same rows | open |
-| LIST-8 | Agents and SDK: agents read lists and write cells through the same path, as a proposal; definitions in the public interface | an agent fills missing article numbers from the grid as one proposal | open |
+| LIST-8 | Agents and SDK: agents read lists and write cells through the same path, as a proposal; definitions in the public interface | an agent fills missing article numbers from the grid as one proposal | done |
 
 ## Notes
 

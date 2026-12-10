@@ -257,6 +257,7 @@ fn main() {
             cmds_project::list_table,
             cmds_project::list_set,
             cmds_project::list_set_cells,
+            cmds_project::list_ai_syms,
             cmds_project::list_fill,
             cmds_project::list_export_xlsx,
             cmds_project::list_terminal_order,

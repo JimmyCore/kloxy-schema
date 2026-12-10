@@ -2,7 +2,7 @@
 // copy into Excel, and a double click that jumps to the device of the row on the sheet. Bound cells are edited like a
 // spreadsheet (type, paste from Excel, fill down, replace, delete); each action is one step in the core, checked by
 // the rules, and cells it cannot write are marked with the reason. The grid reads the list again after every change of
-// the schematic and keeps the chosen cells on the same devices.
+// the schematic and keeps the chosen cells on the same devices; rows the open AI proposal changed show in the AI colour.
 
 import { ArrowsClockwise, CaretDown, CaretUp, Copy, MagnifyingGlass, Table, X } from "@phosphor-icons/react";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -46,6 +46,8 @@ export function ListGrid({ list, active, show }: { list: string; active: boolean
   const [ask, setAsk] = useState<Ask | null>(null);
   const [swap, setSwap] = useState<{ find: string; by: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  // devices the open AI proposal changed
+  const [ai, setAi] = useState<Set<number>>(new Set());
   // the cell being typed in as of now: leaving it by key and by blur must write it once
   const typingNow = useRef(typing);
   typingNow.current = typing;
@@ -63,7 +65,8 @@ export function ListGrid({ list, active, show }: { list: string; active: boolean
   now.current = { filters, sort };
   const load = async () => {
     try {
-      const d = await proj.listTable(list);
+      const [d, aiSyms] = await Promise.all([proj.listTable(list), proj.listAiSyms().catch(() => [] as number[])]);
+      setAi(new Set(aiSyms));
       const prev = last.current;
       const nowShown = visibleRows(d.rows, now.current.filters, now.current.sort);
       setErr("");
@@ -416,7 +419,7 @@ export function ListGrid({ list, active, show }: { list: string; active: boolean
             {shown.slice(win.from, win.to).map((r, k) => {
               const at = win.from + k;
               return (
-                <div key={r} className="lg-row" role="row" aria-rowindex={at + 3} style={{ top: (at + 2) * ROW_H, gridTemplateColumns: template }}>
+                <div key={r} className={`lg-row${data.refs[r]?.syms.some((x) => ai.has(x)) ? " is-ai" : ""}`} role="row" aria-rowindex={at + 3} style={{ top: (at + 2) * ROW_H, gridTemplateColumns: template }}>
                   {data.rows[r].map((v, c) => {
                     const on = inRange(range, at, c);
                     const cur = range?.cursor.row === at && range.cursor.col === c;

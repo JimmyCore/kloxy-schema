@@ -310,6 +310,7 @@ export const proj = {
   listWrite: (kind: string) => invoke<TableOut>("list_write", { kind }),
   listTable: (kind: string) => invoke<ListData>("list_table", { kind }),
   listSet: (field: ListField, syms: number[], value: string) => invoke<ListSetOut>("list_set", { field, syms, value }),
+  listAiSyms: () => invoke<number[]>("list_ai_syms"),
   listSetCells: (cells: CellSet[], validOnly: boolean) => invoke<CellsSetOut>("list_set_cells", { cells, validOnly }),
   listFill: (kind?: string) => invoke<SheetOut>("list_fill", { kind }),
   listExportXlsx: (kinds: string[], path: string) => invoke<number>("list_export_xlsx", { kinds, path }),

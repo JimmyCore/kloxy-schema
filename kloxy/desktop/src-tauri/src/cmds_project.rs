@@ -335,6 +335,12 @@ pub async fn list_set(core: State<'_, CoreHandle>, field: ListField, syms: Vec<k
     .await
 }
 
+/// Devices the open AI proposal changed: the grid shows their rows in the AI colour.
+#[tauri::command]
+pub async fn list_ai_syms(core: State<'_, CoreHandle>) -> Result<Vec<kxmodel::PlacementId>, String> {
+    core.call(move |c| c.doc.proposal_placements()).await
+}
+
 #[derive(Serialize)]
 pub struct CellsSetOut {
     #[serde(flatten)]
