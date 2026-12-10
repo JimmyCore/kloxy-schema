@@ -1,6 +1,7 @@
-// Views of a device in the inspector: where each of its connections is drawn (a click jumps there), a further
-// connection dragged onto the sheet as a device terminal, and for a loose part symbol the devices it can join. A PLC
-// card shows its channels instead: terminals, channel row and boxes; a channel without a box is dragged onto the sheet.
+// Views of a device in the inspector: its device type and options, where each of its connections is drawn (a click
+// jumps there), a connection not drawn yet or a further one dragged onto the sheet as a device terminal, and for a loose
+// part symbol the devices it can join. A PLC card shows its channels instead: terminals, channel row and boxes; a
+// channel without a box is dragged onto the sheet.
 
 import { HandGrabbing } from "@phosphor-icons/react";
 import { useState } from "react";
@@ -10,8 +11,8 @@ import { showSymbol } from "../../plant/DeviceTree";
 import { view } from "../../state";
 import { dragToPlace } from "../../symbols/dragPlace";
 import { loadSymbol } from "../../symbols/SymbolPicker";
-import { linkTarget } from "./inspectorLogic";
-import { Field, Sec } from "./layout";
+import { connTip, linkTarget } from "./inspectorLogic";
+import { Field, ReadRow, Sec } from "./layout";
 import { run } from "./run";
 
 /** A tag typed at a part symbol that names a device it can join links it there (one undo step); otherwise the
@@ -87,9 +88,30 @@ export function DeviceViews({ v }: { v: ViewsDetail }) {
   if (v.channels?.length) return <CardChannels v={v} />;
   return (
     <Sec id="views" title="Ansichten" count={v.conns.length}>
+      {v.device_type && <ReadRow label="Typ" value={v.device_type} />}
+      {v.options.length > 0 && (
+        <Field label="Optionen">
+          <div className="sg-seg" role="group" aria-label="Optionen">
+            {v.options.map((o) => (
+              <span key={o.key} role="button" className={`sg-toggle${o.on ? " is-on" : ""}`} aria-pressed={o.on} onClick={() => run("dev.option", o.key)}>
+                {o.label}
+              </span>
+            ))}
+          </div>
+        </Field>
+      )}
       {v.conns.map((c) => (
-        <Field key={c.name} label={c.name} mono tip={`Anschluss ${c.name}: wo er gezeichnet ist`}>
-          <Places at={c.at} />
+        <Field key={c.name} label={c.name} mono tip={connTip(c)}>
+          {c.at.length ? (
+            <Places at={c.at} />
+          ) : (
+            <div className="sg-pair">
+              <span className="sg-muted">{c.option || c.role}</span>
+              <button type="button" className="sg-btn sg-btn--icon" aria-label={`Anschluss ${c.name} setzen`} title="Aufs Blatt ziehen" onPointerDown={(e) => dragToPlace(e, () => armTerminal(v, c.name))} onClick={() => void armTerminal(v, c.name)}>
+                <HandGrabbing size={14} />
+              </button>
+            </div>
+          )}
         </Field>
       ))}
       <Field label="Weiterer" tip="Anschluss eingeben und aufs Blatt ziehen (oder klicken, dann ins Blatt): eine Geräteklemme dieses Geräts">

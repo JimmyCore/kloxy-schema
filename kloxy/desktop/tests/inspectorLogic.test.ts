@@ -6,6 +6,7 @@ import {
   clamp,
   coilText,
   linkTarget,
+  connTip,
   dragStart,
   dragValue,
   fieldTip,
@@ -155,6 +156,12 @@ test("sheet bar texts", () => {
   assert.equal(sheetLine("Einspeisung", "=A1"), "Einspeisung, =A1");
   assert.equal(sheetLine("", "=A1"), "=A1");
   assert.equal(sheetLine("", ""), "");
+});
+
+test("a connection's tip says what it is and where it comes from", () => {
+  const c = { name: "14", at: [], role: "Schliesser", option: "Störmeldung", drawn_only: false, estimated: true };
+  assert.equal(connTip(c), "Anschluss 14, Schliesser, Option Störmeldung, geschätzt");
+  assert.equal(connTip({ ...c, role: "", option: "", estimated: false, drawn_only: true }), "Anschluss 14, nicht im Gerätetyp");
 });
 
 test("a tag typed at a part symbol links it to a device it can join", () => {

@@ -6,6 +6,8 @@ mod artikelstamm;
 mod einfuegen;
 mod fremdlieferung;
 mod geraetebaum;
+mod geraetetyp;
+mod hilfe;
 mod inspektor;
 mod katalog;
 mod klemmen;

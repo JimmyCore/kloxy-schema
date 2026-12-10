@@ -4,7 +4,8 @@ use super::inspect::selected_device;
 use super::{done, failed, CommandOut};
 use crate::base::args::{bare, get, parse_args};
 use crate::workspace::Workspace;
-use kxmodel::{DeviceId, ElementId, PlacementId};
+use kxcatalog::DeviceType;
+use kxmodel::{DeviceId, Devices, ElementId, PlacementId};
 use kxsdk::devices::link_candidates;
 
 /// The device of the selected symbol; further terminals of a strip and contacts give the device of their main symbol.
@@ -38,6 +39,56 @@ pub(super) fn set_foreign(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     }
     let _ = crate::plant::io::save_kp(w);
     done(w, if on { format!("{label} ist Fremdlieferung: geprüft wird nur, was gezeichnet ist; nicht in der Stückliste.") } else { format!("{label} ist wieder eigene Lieferung.") }, vec![])
+}
+
+/// The device type of a device (company catalog first, then the PLC module data) and the options chosen for it.
+pub(crate) fn type_and_options(w: &Workspace, devs: &Devices, dev: DeviceId) -> (Option<DeviceType>, Vec<String>) {
+    let ty = match kxsdk::devices::article_of(devs, dev) {
+        Some(_) => kxsdk::devices::type_of(devs, dev, &kxcatalog::store::device_types(&crate::base::settings::catalog_dir()), |a| crate::plant::plc::plc_catalog().get(a).cloned()),
+        None => None,
+    };
+    let chosen = w.doc.kp.as_ref().map(|k| k.options_of(dev).to_vec()).unwrap_or_default();
+    (ty, chosen)
+}
+
+/// `dev.option`: chooses an option of the selected device's type (`stoermeldung`), takes it away (`stoermeldung aus`)
+/// or toggles it (key alone). Choosing one option of a choice takes the others away.
+pub(super) fn set_option(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
+    let Some((dev, tag)) = selected_register_device(w) else { return failed(w, "Kein Gerät mit Kennzeichen gewählt.") };
+    if w.doc.kp.is_none() {
+        return failed(w, "Das gibt es nur in Projekten.");
+    }
+    let mut words = arg.unwrap_or("").split_whitespace();
+    let key = words.next().unwrap_or("").to_string();
+    let mode = words.next().unwrap_or("");
+    let label = shown(&tag);
+    let devs = w.doc.session.as_ref().map(|s| s.devices()).unwrap_or_default();
+    let (ty, chosen) = type_and_options(w, &devs, dev);
+    let Some(ty) = ty else { return failed(w, format!("{label} hat keinen Gerätetyp: zuerst den Artikel setzen.")) };
+    let Some(o) = ty.option(&key) else {
+        let all: Vec<&str> = ty.options.iter().map(|o| o.key.as_str()).collect();
+        let offer = if all.is_empty() { "keine".to_string() } else { all.join(", ") };
+        return failed(w, format!("{} kennt die Option „{key}“ nicht. Optionen: {offer}.", ty.typ));
+    };
+    let now = chosen.iter().any(|k| k.eq_ignore_ascii_case(&o.key));
+    let on = match mode {
+        "" => !now,
+        "an" | "ja" | "1" => true,
+        "aus" | "nein" | "0" => false,
+        other => return failed(w, format!("„{other}“ verstehe ich nicht: an oder aus.")),
+    };
+    if on == now {
+        return done(w, format!("{label}: {} ist {}gewählt.", o.label, if on { "schon " } else { "nicht " }), vec![]);
+    }
+    let others: Vec<String> = ty.options.iter().filter(|x| !o.choice.is_empty() && x.choice == o.choice && x.key != o.key).map(|x| x.key.clone()).collect();
+    let (key, what) = (o.key.clone(), format!("{} ({})", o.label, o.connections.iter().map(|c| c.name.as_str()).collect::<Vec<_>>().join(", ")));
+    w.doc.checkpoint();
+    w.doc.mark_side();
+    if let Some(kp) = w.doc.kp.as_mut() {
+        kp.set_option(dev, &key, on, &others);
+    }
+    let _ = crate::plant::io::save_kp(w);
+    done(w, if on { format!("{label}: Option {what} gewählt.") } else { format!("{label}: Option {what} abgewählt.") }, vec![])
 }
 
 /// The selected symbols that can be views of a device, with their placement.

@@ -11,7 +11,7 @@ use kxsdk::wiring::linemode::LineMode;
 use serde::Serialize;
 
 mod arrange;
-mod devices;
+pub(crate) mod devices;
 mod inspect;
 mod register;
 mod tags;
@@ -204,6 +204,7 @@ fn exec_core(w: &mut Workspace, id: &str, arg: Option<&str>) -> CommandOut {
         },
         "dev.tag" => set_tag(w, arg.unwrap_or("")),
         "dev.foreign" => devices::set_foreign(w, arg),
+        "dev.option" => devices::set_option(w, arg),
         "dev.link" => devices::link(w, arg),
         "dev.view" => devices::add_view(w, arg),
         "dev.frame" => devices::frame(w),
