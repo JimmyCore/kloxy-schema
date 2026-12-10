@@ -1,11 +1,14 @@
-//! The same operations on an EWF project and on its kloxy copy give the same model after every step, and the same
-//! answer (the ids of what is new, or a refusal).
+//! The same operations on an EWF project and on its kloxy copy give the same model after every step, the same look of
+//! every element (what the draw list is made of), and the same answer (the ids of what is new, or a refusal).
 
 use super::{differences, open};
 use kxewf::session::Session;
-use kxmodel::edit::{Edit, Figure, Fill, Look, Rgb, Store, Stroke, Turn, Wires};
+use kxkxp::file::{Item, Part};
+use kxkxp::map;
+use kxmodel::edit::{Appearance, Edit, Figure, Fill, Look, Rgb, Store, Stroke, TextLook, Turn, Wires};
 use kxmodel::{ElementId, Field, SheetId, P};
 use kxsdk::convert;
+use std::collections::BTreeMap;
 
 pub(super) const PAGE: i64 = 102;
 
@@ -54,12 +57,114 @@ pub(super) fn compare(s: &Session, k: &kxkxp::store::Project, sheet: SheetId, wh
         );
     }
     assert_eq!(ra.devices(), rb.devices(), "devices after {what}");
+    let (la, lb) = looks(s, k, sheet);
+    if let Some(id) = lb.keys().find(|id| la.get(*id) != lb.get(*id)) {
+        panic!(
+            "look of element {id} after {what}:
+  ewf    {:?}
+  kloxy  {:?}",
+            la.get(id),
+            lb.get(id)
+        );
+    }
+}
+
+/// What decides how an element is drawn, besides its place in the model: the stroke of wires and lines, stroke, fill
+/// and figure of shapes, the look of texts and the box a device text is set in.
+#[derive(Debug, PartialEq)]
+struct Drawn {
+    stroke: Option<Stroke>,
+    fill: Option<Fill>,
+    figure: Option<Figure>,
+    text: Option<TextLook>,
+    text_box: Option<[i64; 4]>,
+}
+
+/// A box in hundredths of a point, so the two stores compare without float noise.
+fn hundredths(r: kxmodel::Rect) -> [i64; 4] {
+    r.map(|v| (v * 100.0).round() as i64)
+}
+
+/// A text look with the alignment EWF assumes where none is stated.
+fn text_look(mut t: TextLook) -> TextLook {
+    t.align = t.align.or(Some(kxmodel::Align::Left));
+    t
+}
+
+/// The look of every drawn element of the sheet on both stores, by id; the EWF side takes the same properties the
+/// kloxy item has.
+fn looks(s: &Session, k: &kxkxp::store::Project, sheet: SheetId) -> (BTreeMap<u32, Drawn>, BTreeMap<u32, Drawn>) {
+    let num = s.sheet_num(sheet).expect("sheet");
+    let f = k.folder.loaded(sheet.as_u32()).expect("sheet loaded");
+    let ewf = s.appearances(num);
+    let mut kloxy = BTreeMap::new();
+    let none = || Drawn { stroke: None, fill: None, figure: None, text: None, text_box: None };
+    let text = |t: &kxkxp::file::TextLook, b: Option<kxmodel::Rect>| Drawn { text: Some(text_look(map::text_look(t))), text_box: b.map(hundredths), ..none() };
+    for i in &f.items {
+        match i {
+            Item::Wire { id, stroke, .. } | Item::Line { id, stroke, .. } => {
+                kloxy.insert(*id, Drawn { stroke: Some(map::stroke(stroke)), ..none() });
+            }
+            Item::Shape { id, figure, stroke, fill, .. } => {
+                kloxy.insert(*id, Drawn { stroke: Some(map::stroke(stroke)), fill: Some(map::fill(fill)), figure: Some(map::figure(figure)), ..none() });
+            }
+            Item::Text { id, look, .. } | Item::DeviceText { id, look, .. } => {
+                kloxy.insert(*id, text(look, None));
+            }
+            Item::Device(d) if !d.locked => {
+                for p in &d.parts {
+                    match p {
+                        Part::Text { id, look, outline, .. } => kloxy.insert(*id, text(look, *outline)),
+                        Part::Pin { id, label: Some(l), .. } | Part::Port { id, label: Some(l), .. } => kloxy.insert(*id, text(&l.look, l.area)),
+                        _ => None,
+                    };
+                }
+            }
+            _ => {}
+        }
+    }
+    let ewf = kloxy
+        .iter()
+        .map(|(id, want)| {
+            let a: Appearance = ewf.get(&ElementId::from_u32(*id)).cloned().unwrap_or_default();
+            let drawn_by_ewf = a.stroke.is_some();
+            let drawn = Drawn {
+                stroke: want.stroke.as_ref().and(a.stroke),
+                fill: want.fill.as_ref().map(|_| a.fill),
+                // EWF names only the figures the operations draw
+                figure: want.figure.as_ref().and(a.figure).or_else(|| want.figure.clone().filter(|_| drawn_by_ewf)),
+                text: want.text.as_ref().and(a.text).map(text_look),
+                text_box: want.text_box.and(a.text_box).map(hundredths),
+            };
+            (*id, drawn)
+        })
+        .collect();
+    (ewf, kloxy)
 }
 
 /// A point in the free right part of the frame.
 pub(super) fn spot(s: &Session, dx: f64, dy: f64) -> P {
     let f = s.model(PAGE).unwrap().header.frame;
     [(f[0] + f[2] * 0.7 / 10.0).round() * 10.0 + dx, (f[1] + f[3] * 0.5 / 10.0).round() * 10.0 + dy]
+}
+
+#[test]
+fn the_look_of_every_element_is_compared_and_a_change_on_one_side_shows() {
+    let (s, mut k, sheet, _p) = both("looks");
+    let (la, lb) = looks(&s, &k, sheet);
+    assert_eq!(la, lb, "the converted sheet looks the same");
+    let count = |f: &dyn Fn(&Drawn) -> bool| lb.values().filter(|d| f(d)).count();
+    assert!(count(&|d| d.stroke.is_some()) > 20, "wires and lines");
+    assert!(count(&|d| d.text.is_some()) > 20, "texts");
+    assert!(count(&|d| d.text_box.is_some()) > 20, "boxes of device texts");
+    // a look changed only on the kloxy side is seen
+    let m = Store::sheet(&k, sheet).unwrap();
+    let (wire, text) = (m.wires[0].id, m.devices[0].texts[0].id);
+    k.apply(&Edit::Restyle { sheet, ids: vec![wire], look: Look::LineColor(Rgb(1, 2, 3)) }).unwrap();
+    k.apply(&Edit::Restyle { sheet, ids: vec![text], look: Look::Italic(true) }).unwrap();
+    let (la, lb) = looks(&s, &k, sheet);
+    let differ: Vec<u32> = lb.keys().filter(|id| la.get(*id) != lb.get(*id)).copied().collect();
+    assert_eq!(differ, [wire.as_u32().min(text.as_u32()), wire.as_u32().max(text.as_u32())]);
 }
 
 #[test]
