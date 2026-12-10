@@ -1,9 +1,10 @@
-// Speichern unter: Namen wählen (ein .ewf ist ein Ordner), Kern schreibt die Kopie und öffnet sie.
+// Save as: pick a name (an .ewf is a folder), the core writes the copy and opens it.
 
 import { save } from "@tauri-apps/plugin-dialog";
 import { core } from "../ipc";
 import { store } from "../state";
 import { execKernel } from "./registry";
+import { docName } from "./docName";
 
 export async function saveAs() {
   const name = store.get().docName;
@@ -14,7 +15,7 @@ export async function saveAs() {
     const r = await execKernel("file.saveas", path);
     if (r.ok) {
       const w = await core.workspace();
-      store.set({ docName: w.path ? w.path.split(/[\/]/).pop()!.replace(/\.ewf$/i, "") : name });
+      store.set({ docName: docName(w.path) || name });
     }
   } catch (e) {
     store.set({ message: String(e) });

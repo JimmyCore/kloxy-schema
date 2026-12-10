@@ -6,10 +6,12 @@
 //! - [`model`]: the model of a sheet and the device register, built from the files.
 //! - [`store`]: the project as a store of model operations.
 //! - [`history`]: undo steps of the project, merged with what someone else did since.
+//! - [`drawing`]: elements kept apart from any sheet, to be placed again (macros, typicals).
 //!
 //! This crate knows no other format; converting from and to EWF is done above it.
 
 pub mod draw;
+pub mod drawing;
 pub mod file;
 mod folder;
 pub mod history;

@@ -10,20 +10,25 @@ pub fn target(ewf: &Path) -> PathBuf {
     ewf.with_extension("kxs")
 }
 
-/// `file.tokloxy`: converts the open project, unsaved changes included; an existing `.kxs` is never overwritten.
-pub fn to_kloxy(w: &mut Workspace) -> CommandOut {
-    let Some(s) = w.doc.session.as_mut() else { return no(w, "Kein Schema geöffnet.") };
-    let Some(dir) = s.project().map(|p| p.dir.clone()) else { return no(w, "Nur ganze Projekte lassen sich umwandeln, kein einzelnes Blatt.") };
+/// Converts the open project, unsaved changes included, and gives the new folder with the report; an existing `.kxs`
+/// is never overwritten.
+pub fn convert(w: &mut Workspace) -> Result<(PathBuf, String), String> {
+    let s = w.doc.session.as_mut().ok_or("Kein Schema geöffnet.")?;
+    let dir = s.project().map(|p| p.dir.clone()).ok_or("Nur ganze Projekte lassen sich umwandeln, kein einzelnes Blatt.")?;
     let to = target(&dir);
-    match kxsdk::convert::write_kxs(s, &to) {
-        Ok(r) => {
-            let mut msg = format!("In kloxy umgewandelt: {} Blätter, {} Geräte, {} Symbole, {} Potentiale → {}", r.sheets, r.devices, r.symbols, r.potentials, to.display());
-            for n in &r.notes {
-                msg.push('\n');
-                msg.push_str(n);
-            }
-            ok(w, msg, vec![])
-        }
+    let r = kxsdk::convert::write_kxs(s, &to)?;
+    let mut msg = format!("In kloxy umgewandelt: {} Blätter, {} Geräte, {} Symbole, {} Potentiale → {}", r.sheets, r.devices, r.symbols, r.potentials, to.display());
+    for n in &r.notes {
+        msg.push('\n');
+        msg.push_str(n);
+    }
+    Ok((to, msg))
+}
+
+/// `file.tokloxy`: [`convert`] as a command; the open project stays open.
+pub fn to_kloxy(w: &mut Workspace) -> CommandOut {
+    match convert(w) {
+        Ok((_, msg)) => ok(w, msg, vec![]),
         Err(e) => no(w, e),
     }
 }
