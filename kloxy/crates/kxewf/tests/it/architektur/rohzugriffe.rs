@@ -71,7 +71,7 @@ const WRITE_PATHS: [&str; 15] = [
 ];
 
 /// Most functions above the format that take `&mut Session` (without tests and probes).
-const SESSION_WRITERS: usize = 101;
+const SESSION_WRITERS: usize = 98;
 
 /// The domain logic and the features above the format.
 const ABOVE: [&str; 7] = ["kxsdk/src", "kxdocs/src", "kxagents/src", "kxplant/src", "kxrender/src", "kxcore/src", "../desktop/src-tauri/src"];
