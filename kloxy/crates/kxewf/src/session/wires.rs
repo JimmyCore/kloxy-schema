@@ -152,7 +152,7 @@ impl Session {
             return;
         }
         let Some(doc) = self.doc(num) else { return };
-        let (slots, lines): (Vec<usize>, Vec<(kxmodel::P, kxmodel::P)>) =(0..doc.objects.len()).filter_map(|i| line_of(doc, i).map(|v| (i, ([v[0], v[1]], [v[2], v[3]])))).unzip();
+        let (slots, lines): (Vec<usize>, Vec<(kxmodel::P, kxmodel::P)>) = (0..doc.objects.len()).filter_map(|i| line_of(doc, i).map(|v| (i, ([v[0], v[1]], [v[2], v[3]])))).unzip();
         let joins = kxmodel::graph::gap_joins(&lines, pins_removed);
         if joins.is_empty() {
             return;
