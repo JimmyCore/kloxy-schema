@@ -23,9 +23,16 @@ Scopes, resolved top to bottom; the window shows one scope at a time and marks w
 | Scope | Who | Stored | Example |
 |---|---|---|---|
 | Default | the program | code (registry) | path grid 10 mm |
+| Standard profile | shipped with kloxy, chosen by the company | profile files, versioned | IEC 81346-2:2020 letters, IEC 60445 colours, VDI 3814 data point codes |
 | Company | standard manager; may lock values | company folder or database, versioned | tag pattern `{sheet}{letter}{path}`, MP-Bus addresses from 1 |
-| Project | planner, where not locked | with the project | customer wants IEC 81346-2:2020 letters |
+| Client profile | chosen per project, shipped or made by the company | profile files, versioned | AKS Kanton Bern, UZH sheet order and title block |
+| Project | planner, where not locked | with the project | one exception agreed with the client |
 | User | each person, never changes a drawing | user profile | theme, snap radius, shortcuts |
+
+A profile is a named set of setting values (and references to master data such as a letter table or a list
+definition), not a scope of its own to edit in: it is chosen, and its values show their origin ("IEC 81346-2:2020",
+"AKS Bern"). Where a client profile meets a company lock is decided in
+[standard and client profiles](../decisions/2026-12-10-standard-and-client-profiles.md).
 
 Areas of the settings window (tree on the left, same order in every scope; a scope shows only what it may set):
 
@@ -70,11 +77,15 @@ Rules for the window (layout rules of the app apply: stable, fixed heights, noth
 | SET-5 | Effect and apply: preview for drawing-related settings; settings that touch existing sheets show what they touch and apply as one proposal (regeneration where the plan GEN is in place) | changing the tag pattern shows the number of affected tags and applies as one undo step | open |
 | SET-6 | Company administration: company standard versioned with change log and author, locks, projects follow a version and are offered updates with a diff, export and import of a whole standard, setup assistant for a new company (few questions, sensible Swiss defaults) | a second company is set up from the assistant in under 15 minutes; a project shows a newer standard and its differences | open |
 | SET-7 | Settings for agents and the SDK: agents read settings and may propose changes as a proposal, never set company values silently; settings in the public interface; extensions register their own settings in their namespace | an agent proposes a changed numbering rule the planner accepts; a sample extension's setting appears in the window and search | open |
+| SET-8 | Standard and client profiles: profile format (values plus master data references, version, source); shipped standard profiles (IEC 81346-2:2009, :2020, IEC 81346-12, single letters after DIN 40719, IEC 60445 and EN 60204-1 colours, VDI 3814 / ISO 16484-3 codes); client profiles from public specifications (AKS Kanton Bern, UZH), each checked against its source; profile choice in the window with origin per value; a check run reports where a project breaks its client profile | a project switched from the company standard to "AKS Bern" shows every changed value and the affected objects, and applies as one proposal | open |
 
 ## Notes
 
 - The company scope goes behind the repositories of [DATA](master-data.md) like other company data (folder or SQL
   Server).
 - [GEN](generation.md) reads every generator rule from here; its typicals, plant types and bus kinds are master data.
+- List definitions and the list grid are [LIST](lists.md), sheet layouts are [FORM](forms.md); both are master
+  data the window links to (areas "Lists and output" and "Sheets and forms").
+- The background on standards is in [schema norms](../reference/schema-norms.md).
 - The registry follows the [command registry](../decisions/2026-11-25-one-command-registry.md): one definition, many
   clients (window, search, AI, SDK, reference).
