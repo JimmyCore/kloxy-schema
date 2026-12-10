@@ -335,6 +335,37 @@ pub trait Store {
     fn sheet(&self, sheet: SheetId) -> Option<std::sync::Arc<Sheet>>;
 }
 
+/// A store that keeps undo steps: a mark of its state, and what changed since a mark.
+pub trait History {
+    type Mark;
+    type Step: Undo<Self>;
+    fn mark(&self) -> Self::Mark;
+    /// What changed from `mark` to now.
+    fn since(&self, mark: &Self::Mark) -> Self::Step;
+}
+
+/// What changed between two states of a store, by id. `revert` goes back, `apply` forward. Both keep what someone else
+/// did since (the AI proposal next to the user's work): only this change goes or comes; what both changed stays as it is
+/// now, and the count of such pieces is returned.
+pub trait Undo<S: ?Sized> {
+    fn revert(&self, store: &mut S) -> usize;
+    fn apply(&self, store: &mut S) -> usize;
+    /// What the change did, as operations of the model.
+    fn changes(&self) -> Vec<crate::op::Change>;
+    fn is_empty(&self) -> bool;
+}
+
+/// Drawing order after a merge: the order now without `drop`; what `bring` brings back goes behind its nearest
+/// predecessor in `to` that is still there (else to the front).
+pub fn merge_order<K: Copy + Eq + std::hash::Hash>(cur: &[K], drop: &std::collections::HashSet<K>, bring: &std::collections::HashSet<K>, to: &[K]) -> Vec<K> {
+    let mut out: Vec<K> = cur.iter().copied().filter(|i| !drop.contains(i) && !bring.contains(i)).collect();
+    for (k, id) in to.iter().enumerate().filter(|(_, i)| bring.contains(i)) {
+        let at = to[..k].iter().rev().find_map(|p| out.iter().position(|x| x == p)).map(|i| i + 1).unwrap_or(0);
+        out.insert(at, *id);
+    }
+    out
+}
+
 /// The plain L-shape for a following wire, without knowledge of the sheet: the longer leg first.
 pub fn plain_follow(a: P, c: P, axis: bool) -> Vec<P> {
     if !axis || crate::same(a, c) || (a[0] - c[0]).abs() < 0.01 || (a[1] - c[1]).abs() < 0.01 {
@@ -347,6 +378,17 @@ pub fn plain_follow(a: P, c: P, axis: bool) -> Vec<P> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::collections::HashSet;
+
+    #[test]
+    fn merge_order_keeps_the_others_and_brings_back_at_the_old_neighbour() {
+        let bring: HashSet<u32> = [2].into();
+        let drop: HashSet<u32> = [7].into();
+        // before 1 2 3, the change deleted 2 and added 7; someone else added 9
+        assert_eq!(merge_order(&[1, 3, 7, 9], &drop, &bring, &[1, 2, 3]), vec![1, 2, 3, 9]);
+        // without a predecessor to the front
+        assert_eq!(merge_order(&[3, 9], &HashSet::new(), &[1].into(), &[1, 3]), vec![1, 3, 9]);
+    }
 
     #[test]
     fn every_operation_names_its_sheet() {

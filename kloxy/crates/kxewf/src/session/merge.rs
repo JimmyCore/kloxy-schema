@@ -1,30 +1,21 @@
-//! Zusammenführen: eine Änderung zurücknehmen oder wiederholen, auch wenn seither ein anderer am
-//! selben Blatt oder an der Projektdatei gearbeitet hat. Der Vorschlag der KI liegt neben der Arbeit des Nutzers:
-//! Verwerfen nimmt nur die Änderungen der KI zurück, Rückgängig nur die des Nutzers.
+//! Merging: take a change back or bring it again, also when someone else worked on the same sheet or the project file
+//! since. The AI proposal lies next to the user's work: discarding takes back only the AI's changes, undo only the
+//! user's.
 //!
-//! Die Regel ist überall dieselbe: Was die Änderung von `from` nach `to` geführt hat, wird nachgeführt, wo der jetzige
-//! Stand noch `from` ist. Hat ein anderer dasselbe Stück seither anders geändert, bleibt seines (ein Widerspruch, gezählt).
-//! Zähler, die das Programm laufend nachführt (`used`, `cnt` in der Projektdatei), bekommen beide Änderungen.
+//! The rule is the same everywhere: what the change took from `from` to `to` is carried over where the current state is
+//! still `from`. If someone else changed the same piece differently since, theirs stays (a conflict, counted). Counters
+//! the program keeps up (`used`, `cnt` in the project file) get both changes.
 
 use crate::raw::{Entry, Item, Line, RawFile, Record, Section};
 use std::collections::{HashMap, HashSet};
 
-/// Zeilen der Projektdatei, die mitzählen (Verwendungen eines Kennzeichens, Geräte im Schrank).
+/// Lines of the project file that count (uses of a tag, devices in the cabinet).
 const COUNTERS: &[&[u8]] = &[b"used", b"cnt"];
 
-/// Zeichenreihenfolge nach dem Zusammenführen: der jetzige Stand ohne `drop`; was `bring` zurückbringt, kommt hinter
-/// seinen nächsten Vorgänger in `to`, der noch da ist (sonst nach vorn).
-pub(super) fn order(cur: &[u32], drop: &HashSet<u32>, bring: &HashSet<u32>, to: &[u32]) -> Vec<u32> {
-    let mut out: Vec<u32> = cur.iter().copied().filter(|i| !drop.contains(i) && !bring.contains(i)).collect();
-    for (k, id) in to.iter().enumerate().filter(|(_, i)| bring.contains(i)) {
-        let at = to[..k].iter().rev().find_map(|p| out.iter().position(|x| x == p)).map(|i| i + 1).unwrap_or(0);
-        out.insert(at, *id);
-    }
-    out
-}
+pub(super) use kxmodel::edit::merge_order as order;
 
-/// Zeile für Zeile: was nur eine Seite geändert hat, gilt; Zähler bekommen beide Änderungen. `None` bei einem
-/// Widerspruch (dieselbe Zeile auf beiden Seiten anders, oder eine andere Zahl Zeilen).
+/// Line by line: what only one side changed holds; counters get both changes. `None` on a conflict (the same line
+/// different on both sides, or another number of lines).
 fn lines(cur: &[Line], from: &[Line], to: &[Line]) -> Option<Vec<Line>> {
     if cur.len() != from.len() || from.len() != to.len() {
         return None;
@@ -68,10 +59,10 @@ fn loose_lines(s: &Section) -> Vec<Line> {
         .collect()
 }
 
-/// Ein Abschnitt der Projektdatei, Datensatz für Datensatz (nach Kopfzeile, z. B. `Sym 12`). Liefert die Widersprüche.
+/// A section of the project file, record by record (by head line, e.g. `Sym 12`). Gives the number of conflicts.
 fn section(cur: &mut Section, from: &Section, to: &Section) -> usize {
     let mut conflicts = 0;
-    // lose Zeilen (selten): an ihrer Stelle
+    // loose lines (rare): in their place
     let (lc, lf, lt) = (loose_lines(cur), loose_lines(from), loose_lines(to));
     if lf != lt {
         match lines(&lc, &lf, &lt) {
@@ -79,7 +70,7 @@ fn section(cur: &mut Section, from: &Section, to: &Section) -> usize {
                 let mut it = new.into_iter();
                 for e in cur.entries.iter_mut() {
                     if let Entry::Line(l) = e {
-                        *l = it.next().expect("gleich viele Zeilen");
+                        *l = it.next().expect("as many lines");
                     }
                 }
             }
@@ -108,7 +99,7 @@ fn section(cur: &mut Section, from: &Section, to: &Section) -> usize {
                     cur.entries.remove(i);
                 }
                 (None, Some(t)) => {
-                    // hinter den nächsten Vorgänger in `to`, der noch da ist
+                    // behind the nearest predecessor in `to` that is still there
                     let k_at = to_keys.iter().position(|x| *x == k.as_slice()).unwrap_or(0);
                     let after = to_keys[..k_at].iter().rev().find_map(|p| cur.entries.iter().position(|e| matches!(e, Entry::Record(r) if r.head.text == *p)));
                     let i = after.map(|i| i + 1).unwrap_or_else(|| cur.entries.iter().position(|e| matches!(e, Entry::Record(_))).unwrap_or(cur.entries.len()));
@@ -120,13 +111,13 @@ fn section(cur: &mut Section, from: &Section, to: &Section) -> usize {
         }
         match (c, f, t) {
             (Some(c), Some(f), Some(t)) => match record(c, f, t) {
-                Some(r) => cur.entries[at.expect("c kommt von at")] = Entry::Record(r),
+                Some(r) => cur.entries[at.expect("c comes from at")] = Entry::Record(r),
                 None => conflicts += 1,
             },
             _ => conflicts += 1,
         }
     }
-    // die Zahl im Kopf (`SYMBOLS 34`) folgt den Datensätzen
+    // the number in the head (`SYMBOLS 34`) follows the records
     if cur.head.value().split(|b| *b == b' ').next().is_some_and(|v| std::str::from_utf8(v).ok().and_then(|v| v.trim().parse::<usize>().ok()).is_some()) {
         let n = cur.records().count();
         cur.set_count(n);
@@ -154,7 +145,7 @@ fn top_lines(f: &RawFile) -> Vec<Line> {
         .collect()
 }
 
-/// Die Projektdatei von `from` nach `to` führen, wo `cur` noch `from` ist. Liefert die Widersprüche.
+/// Takes the project file from `from` to `to` where `cur` is still `from`. Gives the number of conflicts.
 pub(super) fn raw(cur: &mut RawFile, from: &RawFile, to: &RawFile) -> usize {
     let mut conflicts = 0;
     if from.header != to.header {
@@ -171,7 +162,7 @@ pub(super) fn raw(cur: &mut RawFile, from: &RawFile, to: &RawFile) -> usize {
                 let mut it = new.into_iter();
                 for i in cur.items.iter_mut() {
                     if let Item::Line(l) = i {
-                        *l = it.next().expect("gleich viele Zeilen");
+                        *l = it.next().expect("as many lines");
                     }
                 }
             }
@@ -194,7 +185,7 @@ pub(super) fn raw(cur: &mut RawFile, from: &RawFile, to: &RawFile) -> usize {
                     conflicts += section(c, f, t);
                 }
             }
-            // ein ganzer Abschnitt kam oder ging
+            // a whole section came or went
             (Some(i), Some(f), None) => {
                 if matches!(&cur.items[i], Item::Section(c) if c == f) {
                     cur.items.remove(i);
@@ -233,25 +224,15 @@ mod tests {
     }
 
     #[test]
-    fn order_keeps_the_others_and_brings_back_at_the_old_neighbour() {
-        let bring: HashSet<u32> = [2].into();
-        let drop: HashSet<u32> = [7].into();
-        // vorher 1 2 3, die Änderung löschte 2 und setzte 7; ein anderer setzte 9 dazu
-        assert_eq!(order(&[1, 3, 7, 9], &drop, &bring, &[1, 2, 3]), vec![1, 2, 3, 9]);
-        // ohne Vorgänger nach vorn
-        assert_eq!(order(&[3, 9], &HashSet::new(), &[1].into(), &[1, 3]), vec![1, 3, 9]);
-    }
-
-    #[test]
     fn records_merge_and_counters_add_up() {
-        // die KI setzte Sym 3 und verwendete Ken 1 einmal mehr, der Nutzer setzte Sym 4 und verwendete Ken 1 auch
+        // the AI placed Sym 3 and used Ken 1 once more, the user placed Sym 4 and used Ken 1 too
         let base = sec("SYMBOLS", vec![rec("Ken 1", &["used 2", "txt K1"]), rec("Sym 2", &["ken 1"])]);
         let ai = sec("SYMBOLS", vec![rec("Ken 1", &["used 3", "txt K1"]), rec("Sym 2", &["ken 1"]), rec("Sym 3", &["ken 1"])]);
         let mut cur = sec("SYMBOLS", vec![rec("Ken 1", &["used 4", "txt K1"]), rec("Sym 2", &["ken 1"]), rec("Sym 3", &["ken 1"]), rec("Sym 4", &["ken 1"])]);
-        // die Änderung der KI zurücknehmen (von `ai` nach `base`)
+        // take back the AI's change (from `ai` to `base`)
         assert_eq!(section(&mut cur, &ai, &base), 0);
         let want = sec("SYMBOLS", vec![rec("Ken 1", &["used 3", "txt K1"]), rec("Sym 2", &["ken 1"]), rec("Sym 4", &["ken 1"])]);
-        assert_eq!(cur, want, "Sym 3 weg, Sym 4 bleibt, Ken 1 zählt nur noch die Verwendung des Nutzers dazu");
+        assert_eq!(cur, want, "Sym 3 gone, Sym 4 stays, Ken 1 counts only the use of the user on top");
     }
 
     #[test]

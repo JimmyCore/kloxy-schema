@@ -7,10 +7,10 @@ use kxmodel::edit::{Edit, Figure, Fill, Look, Rgb, Store, Stroke, Wires};
 use kxmodel::{ElementId, SheetId, P};
 use kxsdk::convert;
 
-const PAGE: i64 = 102;
+pub(super) const PAGE: i64 = 102;
 
 /// The EWF session and a kloxy store of the same project.
-fn both(tag: &str) -> (Session, kxkxp::store::Project, SheetId, kxtest::Projekt) {
+pub(super) fn both(tag: &str) -> (Session, kxkxp::store::Project, SheetId, kxtest::Projekt) {
     let (mut s, p) = open(&format!("parity-{tag}"));
     let c = convert::to_kloxy(&mut s);
     let mut folder = kxkxp::Folder::create(&p.dir().join("copy.kxp"), c.data);
@@ -22,18 +22,24 @@ fn both(tag: &str) -> (Session, kxkxp::store::Project, SheetId, kxtest::Projekt)
 }
 
 /// Runs `edit` on both and compares answer, sheet model and device register.
-fn step(s: &mut Session, k: &mut kxkxp::store::Project, sheet: SheetId, edit: &Edit) -> Vec<ElementId> {
+pub(super) fn step(s: &mut Session, k: &mut kxkxp::store::Project, sheet: SheetId, edit: &Edit) -> Vec<ElementId> {
     let a = s.apply(edit);
     let b = k.apply(edit);
     assert_eq!(a, b, "answer to {edit:?}");
+    compare(s, k, sheet, &format!("{edit:?}"));
+    a.map(|x| x.new).unwrap_or_default()
+}
+
+/// Compares the sheet model and the device register of both after `what`.
+pub(super) fn compare(s: &Session, k: &kxkxp::store::Project, sheet: SheetId, what: &str) {
     let (ma, mb) = (Store::sheet(s, sheet).unwrap(), Store::sheet(k, sheet).unwrap());
     let d = differences(&ma, &mb);
-    assert!(d.is_empty(), "after {edit:?}:\n{}", d.join("\n"));
+    assert!(d.is_empty(), "after {what}:\n{}", d.join("\n"));
     let (ra, rb) = (s.devices(), kxkxp::model::devices(&k.folder.data));
     let (pa, pb) = (ra.placements(), rb.placements());
     if let Some(i) = (0..pa.len().max(pb.len())).find(|i| pa.get(*i) != pb.get(*i)) {
         panic!(
-            "register after {edit:?} ({} / {} placements), first at {i}:
+            "register after {what} ({} / {} placements), first at {i}:
   ewf    {:?}
   kloxy  {:?}",
             pa.len(),
@@ -42,12 +48,11 @@ fn step(s: &mut Session, k: &mut kxkxp::store::Project, sheet: SheetId, edit: &E
             pb.get(i)
         );
     }
-    assert_eq!(ra.devices(), rb.devices(), "devices after {edit:?}");
-    a.map(|x| x.new).unwrap_or_default()
+    assert_eq!(ra.devices(), rb.devices(), "devices after {what}");
 }
 
 /// A point in the free right part of the frame.
-fn spot(s: &Session, dx: f64, dy: f64) -> P {
+pub(super) fn spot(s: &Session, dx: f64, dy: f64) -> P {
     let f = s.model(PAGE).unwrap().header.frame;
     [(f[0] + f[2] * 0.7 / 10.0).round() * 10.0 + dx, (f[1] + f[3] * 0.5 / 10.0).round() * 10.0 + dy]
 }

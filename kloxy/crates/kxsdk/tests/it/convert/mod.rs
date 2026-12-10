@@ -2,6 +2,7 @@
 
 mod kloxy;
 mod parity;
+mod undo;
 
 use kxewf::session::Session;
 use kxmodel::Sheet;

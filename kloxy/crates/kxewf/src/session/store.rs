@@ -8,7 +8,7 @@
 use super::{default_line_style, Session, Transform};
 use crate::library::SymbolFile;
 use crate::style::{Attr, Style};
-use kxmodel::edit::{plain_follow, Applied, Edit, EditError, Figure, Fill, Look, Rgb, Store, Stroke, Symbol, SymbolBody, SymbolDef, Turn, Wires};
+use kxmodel::edit::{plain_follow, Applied, Edit, EditError, Figure, Fill, History, Look, Rgb, Store, Stroke, Symbol, SymbolBody, SymbolDef, Turn, Undo, Wires};
 use kxmodel::{Align, DevPart, ElementId, Field, Sheet, SheetId, What, P};
 use std::sync::Arc;
 
@@ -280,6 +280,38 @@ impl Session {
             }
         }
         Ok(())
+    }
+}
+
+/// Undo steps of a session are its snapshots and the deltas between them.
+impl History for Session {
+    type Mark = super::Snapshot;
+    type Step = super::Delta;
+
+    fn mark(&self) -> super::Snapshot {
+        self.snapshot()
+    }
+
+    fn since(&self, mark: &super::Snapshot) -> super::Delta {
+        super::Delta::between(mark, &self.snapshot())
+    }
+}
+
+impl Undo<Session> for super::Delta {
+    fn revert(&self, s: &mut Session) -> usize {
+        super::Delta::revert(self, s)
+    }
+
+    fn apply(&self, s: &mut Session) -> usize {
+        super::Delta::apply(self, s)
+    }
+
+    fn changes(&self) -> Vec<kxmodel::op::Change> {
+        super::Delta::changes(self)
+    }
+
+    fn is_empty(&self) -> bool {
+        super::Delta::is_empty(self)
     }
 }
 

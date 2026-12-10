@@ -19,7 +19,7 @@ pub fn to_kloxy(w: &mut Workspace) -> CommandOut {
         Ok(r) => {
             let mut msg = format!("In kloxy umgewandelt: {} Blätter, {} Geräte, {} Symbole, {} Potentiale → {}", r.sheets, r.devices, r.symbols, r.potentials, to.display());
             for n in &r.notes {
-                msg.push_str("\n");
+                msg.push('\n');
                 msg.push_str(n);
             }
             ok(w, msg, vec![])

@@ -259,6 +259,11 @@ impl Project {
         Ok(())
     }
 
+    /// Drops every cached model (the register changed, which every sheet reads).
+    pub(crate) fn forget_all(&self) {
+        self.models.lock().unwrap_or_else(|e| e.into_inner()).clear();
+    }
+
     fn forget(&self, sheet: u32) {
         self.models.lock().unwrap_or_else(|e| e.into_inner()).remove(&sheet);
     }
