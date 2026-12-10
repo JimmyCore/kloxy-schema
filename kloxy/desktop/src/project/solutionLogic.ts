@@ -1,0 +1,73 @@
+// The open schematic in its project (.kxp): what the status bar field says. Pure functions, tested in node.
+
+/** A project fact, sent back unchanged with the choice (`{ attribute: "Bauherr" }`, `{ plant_name: "L01" }`). */
+export type Fact = { attribute: string } | { plant_name: string } | { plant_function: string } | { place_within: string };
+
+export type Choice = "into_project" | "use_project" | "later";
+
+export interface SchematicRow {
+  name: string;
+  path: string;
+  this: boolean;
+  found: boolean;
+}
+
+export interface DeviationRow {
+  fact: Fact;
+  label: string;
+  schematic: string;
+  project: string | null;
+  received: string | null;
+}
+
+export interface ProjectState {
+  open: boolean;
+  file: string | null;
+  name: string;
+  error: string | null;
+  schematics: SchematicRow[];
+  deviations: DeviationRow[];
+  was_in_project: boolean;
+  taken: number;
+}
+
+/** Text of the status bar field. */
+export function fieldLabel(st: ProjectState | null): string {
+  if (!st?.open) return "";
+  if (st.error) return "Projekt nicht lesbar";
+  if (!st.file) return "ohne Projekt";
+  const n = st.deviations.length;
+  return n === 0 ? st.name : `${st.name}: ${n === 1 ? "1 Abweichung" : `${n} Abweichungen`}`;
+}
+
+/** Tooltip of the field: the project file, or why there is none. */
+export function fieldTip(st: ProjectState | null): string {
+  if (!st?.open) return "";
+  if (st.error) return st.error;
+  if (st.file) return `Projekt ${st.file}`;
+  return st.was_in_project ? "Das Projekt dieses Schemas wurde nicht gefunden: Änderungen an Projektfeldern weichen vom Projekt ab." : "Das Schema gehört zu keinem Projekt.";
+}
+
+/** The field needs attention: deviations, an unreadable project, or a lost one. */
+export function fieldWarns(st: ProjectState | null): boolean {
+  return !!st?.open && (!!st.error || st.deviations.length > 0 || (!st.file && st.was_in_project));
+}
+
+/** The project value of a deviation; a plant or place the project does not know yet says so. */
+export function projectValue(d: DeviationRow): string {
+  return d.project ?? "fehlt im Projekt";
+}
+
+/** The project changed too since the schematic last received it: both sides were edited. */
+export function bothChanged(d: DeviationRow): boolean {
+  return d.received !== null && d.received !== d.project;
+}
+
+/** Message after opening when project values came in. */
+export function takenMessage(st: ProjectState | null): string {
+  if (!st?.file || !st.taken) return "";
+  return `${st.taken === 1 ? "1 Projektwert" : `${st.taken} Projektwerte`} ins Schema übernommen (Rückgängig: Strg+Z).`;
+}
+
+/** Same fact, for finding a row after a refresh. */
+export const sameFact = (a: Fact, b: Fact) => JSON.stringify(a) === JSON.stringify(b);
