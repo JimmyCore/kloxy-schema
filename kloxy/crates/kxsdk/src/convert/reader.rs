@@ -29,6 +29,11 @@ impl EwfSymbols {
         EwfSymbols { lookup: s.symbol_lookup.clone(), profile: s.tag_profile }
     }
 
+    /// The libraries `lookup` finds symbols in, with the default tag profile.
+    pub fn new(lookup: Option<SymbolLookupFn>) -> Self {
+        EwfSymbols { lookup, profile: Profile::default() }
+    }
+
     fn not_a_device(def: &SymbolDef) -> EditError {
         EditError::Refused(format!("Das Symbol «{}» ergibt kein Gerät.", def.name))
     }

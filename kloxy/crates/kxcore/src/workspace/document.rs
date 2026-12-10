@@ -14,7 +14,10 @@ use std::sync::Arc;
 
 #[derive(Default)]
 pub struct Document {
+    /// the open EWF project; `None` on a kloxy project
     pub session: Option<Session>,
+    /// the open kloxy project; `None` on an EWF project
+    pub kloxy: Option<kxkxp::store::Project>,
     pub path: Option<PathBuf>,
     pub open_ms: f64,
     pub error: Option<String>,
@@ -61,11 +64,49 @@ pub struct Document {
 impl Document {
     /// Numbers of all pages of the project in page order (empty without a schematic).
     pub fn page_nums(&self) -> Vec<i64> {
-        self.session.as_ref().map(|s| s.page_nums()).unwrap_or_default()
+        match (&self.session, &self.kloxy) {
+            (Some(s), _) => s.page_nums(),
+            (None, Some(k)) => k.folder.data.project.sheets.iter().map(|e| e.number).collect(),
+            _ => Vec::new(),
+        }
     }
 
-    /// Numbers of the pages loaded in the session, ascending.
+    /// Numbers of the pages loaded, ascending (a kloxy project reads all when it opens).
     pub fn loaded_pages(&self) -> Vec<i64> {
-        self.session.as_ref().map(|s| s.pages.keys().copied().collect()).unwrap_or_default()
+        match (&self.session, &self.kloxy) {
+            (Some(s), _) => s.pages.keys().copied().collect(),
+            (None, Some(_)) => {
+                let mut n = self.page_nums();
+                n.sort();
+                n
+            }
+            _ => Vec::new(),
+        }
+    }
+
+    /// The open project as a book of sheets, on either store.
+    pub fn book(&self) -> Option<&dyn kxmodel::edit::Book> {
+        match (&self.session, &self.kloxy) {
+            (Some(s), _) => Some(s),
+            (None, Some(k)) => Some(k),
+            _ => None,
+        }
+    }
+
+    /// The model of page `num`, on either store.
+    pub fn model(&self, num: i64) -> Option<Arc<kxmodel::Sheet>> {
+        match (&self.session, &self.kloxy) {
+            (Some(s), _) => s.model(num),
+            (None, Some(k)) => kxmodel::edit::Store::sheet(k, k.sheet_numbered(num)?),
+            _ => None,
+        }
+    }
+
+    /// The head of page `num` (paper, frame, paths, zero point, grid), on either store.
+    pub fn header(&self, num: i64) -> Option<kxmodel::PageHeader> {
+        match &self.session {
+            Some(s) => s.doc(num).map(|d| d.header()),
+            None => self.model(num).map(|m| m.header.clone()),
+        }
     }
 }

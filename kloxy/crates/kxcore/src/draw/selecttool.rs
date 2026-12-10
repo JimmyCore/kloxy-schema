@@ -91,7 +91,7 @@ impl Workspace {
                 let (items, grid) = self.doc.page_hits(ev.page);
                 // the same choice as the hover and the wire grip (`pick`)
                 let found = self.doc.pick(ev.page, p, ev.tol).map(|x| x.0);
-                let is_line = |w: &Self, o: kxmodel::ElementId| w.doc.session.as_ref().and_then(|s| s.model(ev.page)).is_some_and(|m| m.is_line(o));
+                let is_line = |w: &Self, o: kxmodel::ElementId| w.doc.model(ev.page).is_some_and(|m| m.is_line(o));
                 match found {
                     Some(o) => {
                         // a wire: the whole run as with an ordinary click (`wire_grab`), also with Shift

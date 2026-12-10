@@ -56,7 +56,12 @@ pub struct CommandSpec {
     pub on_view: bool,
     /// may the AI call it (`run_command`)?
     pub ai: Option<AiUse>,
+    /// works on a kloxy project too (it uses only the store interfaces)
+    pub kloxy: bool,
 }
+
+/// The answer of a command that still needs the EWF session, on a kloxy project.
+pub const EWF_ONLY: &str = "Das geht bisher nur bei EWF-Projekten, bei kloxy-Projekten noch nicht.";
 
 /// A command the AI may call with `run_command`. Never file, export, delete or settings commands.
 #[derive(Clone, Copy, Debug, Serialize)]
@@ -71,7 +76,7 @@ pub struct AiUse {
 
 impl CommandSpec {
     const fn new(id: &'static str, scope: Scope) -> Self {
-        CommandSpec { id, scope, caller: Caller::Menu, on_view: false, ai: None }
+        CommandSpec { id, scope, caller: Caller::Menu, on_view: false, ai: None, kloxy: false }
     }
     const fn page(id: &'static str) -> Self {
         Self::new(id, Scope::Page)
@@ -84,6 +89,11 @@ impl CommandSpec {
     }
     const fn inner(mut self) -> Self {
         self.caller = Caller::Inner;
+        self
+    }
+    /// works on a kloxy project too
+    const fn kloxy(mut self) -> Self {
+        self.kloxy = true;
         self
     }
     const fn on_view(mut self) -> Self {
@@ -150,6 +160,10 @@ fn exec_core(w: &mut Workspace, id: &str, arg: Option<&str>) -> CommandOut {
     }
     if !w.doc.is_open() {
         return failed(w, "Kein Schema geöffnet.");
+    }
+    // a kloxy project does what moved to the store interfaces so far
+    if w.doc.session.is_none() && !spec.is_some_and(|c| c.kloxy) {
+        return failed(w, EWF_ONLY);
     }
     let page = w.view.sel_page();
     // an open AI proposal lies next to the user's work: drawing and changing on the pages go on, discarding takes back

@@ -183,6 +183,6 @@ impl Document {
     }
 
     fn page_has_strip(&self, page: i64) -> bool {
-        self.session.as_ref().and_then(|s| s.model(page)).is_some_and(|m| m.devices.iter().any(|d| d.class == kxmodel::Class::Terminal))
+        self.model(page).is_some_and(|m| m.devices.iter().any(|d| d.class == kxmodel::Class::Terminal))
     }
 }

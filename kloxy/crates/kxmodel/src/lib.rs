@@ -27,6 +27,7 @@ pub mod op;
 pub mod placing;
 mod sheet;
 mod signal;
+pub mod words;
 
 pub use attr::{volts_in, CableAttrs, ChannelAttrs, ConductorAttrs, CoreColor, Known, Origin, Potential, PotentialKind, SheetBands, SheetKind, TerminalKind};
 pub use conductor::{joined_pins, Conductor, End, Net};

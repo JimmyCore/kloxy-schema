@@ -1,4 +1,4 @@
-//! Adding and deleting sheets and changing their heads through `Book` gives the same book on an EWF project and on its
+//! Adding, copying and deleting sheets and changing their heads through `Book` gives the same book on an EWF project and on its
 //! kloxy copy: the same new sheet, the same head and data fields on every sheet, the same register, and undo brings the
 //! book back on both.
 
@@ -35,6 +35,7 @@ fn label(edit: &SheetEdit) -> String {
         SheetEdit::Add { number, title, .. } => format!("adding sheet {number} «{title}»"),
         SheetEdit::Delete { sheet } => format!("deleting {sheet:?}"),
         SheetEdit::SetHead { sheet, head } => format!("setting the head of {sheet:?} to {head:?}"),
+        SheetEdit::Copy { sheet, number, swaps, .. } => format!("copying {sheet:?} to {number} with {swaps:?}"),
     }
 }
 
@@ -153,4 +154,37 @@ fn apply_err(s: &mut Session, k: &mut kxkxp::store::Project, sheet: SheetId) -> 
     let edit = SheetEdit::SetHead { sheet, head: HeadData::default() };
     let (a, b) = (s.apply_sheet(&edit), k.apply_sheet(&edit));
     a.is_err() && a == b
+}
+
+#[test]
+fn a_sheet_copied_with_its_devices_gives_the_same_book_on_both_stores() {
+    let (mut s, mut k, sheet, _p) = both("book-copy");
+    k.load_all().unwrap();
+    let before = Book::sheets(&s);
+    let last = before.last().unwrap().number;
+    let devices = s.model(PAGE).unwrap().devices.iter().filter(|d| d.placement.is_some()).count();
+    assert!(devices > 0, "the sample sheet has devices");
+    let register = |s: &Session| (s.devices().devices().len(), s.devices().placements().len());
+    let places0 = register(&s).1;
+    let (ms, mk) = (s.mark(), k.mark());
+
+    // as it is; the copy takes the plant of the sheet before it, and its tags are resolved there
+    let plain = apply(&mut s, &mut k, &SheetEdit::Copy { sheet, number: last + 1, title: "Kopie".into(), swaps: vec![] }).expect("the copy");
+    assert_eq!(s.model(last + 1).unwrap().devices.iter().filter(|d| d.placement.is_some()).count(), devices, "every device copied along");
+    let (devs1, places1) = register(&s);
+    assert_eq!(places1, places0 + devices, "every device placed anew");
+    // for another plant: the words of the plant change in every text, so the tags are new devices
+    let plant = s.head(sheet).unwrap().plant;
+    let words =
+        s.model(PAGE).unwrap().texts.iter().map(|t| t.text.clone()).chain([plant.clone()]).find(|t| !t.trim().is_empty() && t.chars().all(|c| c.is_ascii_alphanumeric())).expect("a word on the sheet");
+    let swaps = vec![(words.clone(), format!("{words}X"))];
+    apply(&mut s, &mut k, &SheetEdit::Copy { sheet, number: last + 2, title: "Kopie anders".into(), swaps });
+    assert!(register(&s).0 > devs1, "tags with the word swapped are new devices");
+    // a taken number is refused on both
+    apply_refused(&mut s, &mut k, &SheetEdit::Copy { sheet: plain, number: last + 1, title: "Doppelt".into(), swaps: vec![] });
+
+    let (ds, dk) = (s.since(&ms), k.since(&mk));
+    assert_eq!((ds.revert(&mut s), dk.revert(&mut k)), (0, 0));
+    assert_eq!(Book::sheets(&k), before, "the book as it was");
+    same_book(&mut s, &mut k, "undo");
 }

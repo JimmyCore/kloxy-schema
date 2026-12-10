@@ -21,7 +21,7 @@ fn dash_lengths(code: &str) -> Vec<f64> {
 /// Objects of the selection that a look property acts on.
 fn style_targets(w: &Workspace, attr: Attr) -> Vec<ElementId> {
     let page = w.view.sel_page();
-    let Some(m) = w.doc.session.as_ref().and_then(|s| s.model(page)) else { return vec![] };
+    let Some(m) = w.doc.model(page) else { return vec![] };
     let ok = w.doc.selectable(page);
     w.sel_ids()
         .into_iter()

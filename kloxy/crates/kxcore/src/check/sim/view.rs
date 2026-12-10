@@ -50,7 +50,7 @@ impl Workspace {
         let mut pages = Vec::new();
         for page in nums {
             let g = &pot.graphs[&page];
-            let model = self.doc.session.as_ref().and_then(|s| s.model(page));
+            let model = self.doc.model(page);
             let mut by_pot: BTreeMap<usize, Vec<ElementId>> = BTreeMap::new();
             for (k, net) in g.nets.iter().enumerate() {
                 if let Some(&id) = pot.of_net.get(&(page, k)) {
@@ -140,7 +140,7 @@ impl Workspace {
     pub fn sim_devices(&mut self, page: i64, area: Option<[f64; 4]>) -> Result<Vec<SimDevice>, String> {
         let (pot, r) = self.sim_result()?;
         let state = self.doc.chk.sim.state.clone();
-        let Some(m) = self.doc.session.as_ref().and_then(|s| s.model(page)) else { return Ok(vec![]) };
+        let Some(m) = self.doc.model(page) else { return Ok(vec![]) };
         let mut syms: Vec<kxmodel::PlacementId> = Vec::new();
         for d in &m.devices {
             let Some(id) = d.placement else { continue };
