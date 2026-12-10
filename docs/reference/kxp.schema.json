@@ -2020,6 +2020,13 @@
           "fill": {
             "$ref": "#/definitions/Fill"
           },
+          "fill_color": {
+            "description": "the colour the area is filled with when it is filled, kept while it is not",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "id": {
             "format": "uint32",
             "minimum": 0.0,

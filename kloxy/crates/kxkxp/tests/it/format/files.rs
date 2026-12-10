@@ -90,7 +90,14 @@ fn sheet(id: u32, number: i64) -> SheetFile {
         },
         Item::Device(device),
         Item::Text { id: 6, at: [100.0, 100.0], text: "Zuleitung «Halle»\n2. Zeile".into(), look: look(), placement: None },
-        Item::Shape { id: 7, figure: Figure::Polygon { points: vec![[0.0, 0.0], [10.0, 0.0], [5.0, -0.0]] }, stroke: stroke(0.25), fill: Fill::Paper, outline: None },
+        Item::Shape {
+            id: 7,
+            figure: Figure::Polygon { points: vec![[0.0, 0.0], [10.0, 0.0], [5.0, -0.0]] },
+            stroke: stroke(0.25),
+            fill: Fill::Paper,
+            fill_color: Some("#0066cc".into()),
+            outline: None,
+        },
     ];
     SheetFile { head, items }
 }

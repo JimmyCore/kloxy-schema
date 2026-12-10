@@ -206,7 +206,7 @@ fn sheet_items(m: &Sheet, doc: &kxewf::doc::Doc, app: &dyn Fn(ElementId) -> Opti
                             (true, file::Fill::None) => file::Fill::Paper,
                             (true, f) => f,
                         };
-                        Item::Shape { id: n, figure, stroke: stroke_of(a.as_ref(), width), fill, outline: s.bbox }
+                        Item::Shape { id: n, figure, stroke: stroke_of(a.as_ref(), width), fill, fill_color: None, outline: s.bbox }
                     }
                     None => {
                         lost.add(match s.kind {

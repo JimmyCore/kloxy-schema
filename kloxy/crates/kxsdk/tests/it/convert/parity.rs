@@ -254,3 +254,62 @@ fn turning_drawn_elements_gives_the_same_model_on_both_stores() {
     assert!(k.apply(&Edit::Turn { sheet, ids: vec![text], turn: Turn::Left }).is_err());
     step(&mut s, &mut k, sheet, &Edit::Turn { sheet, ids: vec![ElementId::from_u32(99_999)], turn: Turn::Left });
 }
+
+#[test]
+fn parts_of_a_device_move_alone_the_same_on_both_stores() {
+    let (mut s, mut k, sheet, _p) = both("parts");
+    let q = device_of(&s, kxmodel::Class::Protection);
+    let motor = device_of(&s, kxmodel::Class::Field(kxmodel::FieldKind::Motor));
+    let tag = q.text(&Field::Tag).unwrap().id;
+    let go = |s: &mut Session, k: &mut kxkxp::store::Project, ids: Vec<ElementId>, by: P| {
+        step(s, k, sheet, &Edit::MoveParts { sheet, ids, by, wires: Wires::Stay });
+    };
+    // a text, a pin, the drawing of the symbol, a text of a form-free device beside it
+    go(&mut s, &mut k, vec![tag], [10.0, -5.0]);
+    go(&mut s, &mut k, vec![q.pins[0].id, q.pins[1].id], [0.0, 10.0]);
+    go(&mut s, &mut k, vec![q.symbol], [20.0, 0.0]);
+    go(&mut s, &mut k, vec![motor.symbol, motor.text(&Field::Tag).unwrap().id], [-30.0, 10.0]);
+    // every part: the same as moving the device
+    go(&mut s, &mut k, q.members.clone(), [100.0, 0.0]);
+    // a free text by name moves as one element, a missing one is refused alike
+    let at = spot(&s, 0.0, 0.0);
+    let text = step(&mut s, &mut k, sheet, &Edit::AddText { sheet, at, text: "x".into(), size: 3.5 })[0];
+    go(&mut s, &mut k, vec![text], [10.0, 10.0]);
+    go(&mut s, &mut k, vec![ElementId::from_u32(99_999)], [10.0, 10.0]);
+}
+
+#[test]
+fn wires_drawn_like_another_wire_and_fills_change_the_same_on_both_stores() {
+    let (mut s, mut k, sheet, _p) = both("like");
+    let o = spot(&s, 0.0, 0.0);
+    let at = |dx: f64, dy: f64| [o[0] + dx, o[1] + dy];
+    let thick = Stroke { width: 2.0, color: Rgb(0, 0x66, 0xCC), dash: vec![4.0, 1.0] };
+    let wire = step(&mut s, &mut k, sheet, &Edit::AddWire { sheet, from: at(0.0, 0.0), to: at(40.0, 0.0), stroke: Some(thick) })[0];
+    step(&mut s, &mut k, sheet, &Edit::AddWiresLike { sheet, pieces: vec![(at(40.0, 0.0), at(40.0, 30.0)), (at(40.0, 30.0), at(80.0, 30.0))], like: wire, junctions: true });
+    step(&mut s, &mut k, sheet, &Edit::AddWiresLike { sheet, pieces: vec![(at(20.0, 0.0), at(20.0, -30.0))], like: wire, junctions: false });
+    let dot = step(&mut s, &mut k, sheet, &Edit::AddJunction { sheet, at: at(200.0, 0.0) })[0];
+    step(&mut s, &mut k, sheet, &Edit::AddWiresLike { sheet, pieces: vec![(at(0.0, 50.0), at(40.0, 50.0))], like: dot, junctions: true });
+    step(&mut s, &mut k, sheet, &Edit::AddWiresLike { sheet, pieces: vec![(at(0.0, 50.0), at(40.0, 50.0))], like: ElementId::from_u32(99_999), junctions: true });
+    // fills: the colour on its own, the fill with the colour it has, switched off and on again
+    let red = Stroke { width: 0.5, color: Rgb(0xC0, 0, 0), dash: vec![] };
+    let mut shapes = Vec::new();
+    for (figure, fill) in [
+        (Figure::Rect { a: at(100.0, 0.0), b: at(140.0, 20.0) }, Fill::None),
+        (Figure::Oval { a: at(100.0, 60.0), b: at(130.0, 75.0) }, Fill::Color(Rgb(0, 0x66, 0xCC))),
+        (Figure::Arrow { from: at(150.0, 40.0), to: at(190.0, 40.0) }, Fill::None),
+        (Figure::Arc { from: at(170.0, 70.0), to: at(190.0, 50.0) }, Fill::Paper),
+    ] {
+        shapes.extend(step(&mut s, &mut k, sheet, &Edit::AddShape { sheet, figure, stroke: red.clone(), fill }));
+    }
+    let all = |look: Look| Edit::Restyle { sheet, ids: shapes.clone(), look };
+    step(&mut s, &mut k, sheet, &all(Look::FillColor(Rgb(0, 0x99, 0))));
+    step(&mut s, &mut k, sheet, &all(Look::FillOwnColor));
+    step(&mut s, &mut k, sheet, &all(Look::Fill(Fill::None)));
+    step(&mut s, &mut k, sheet, &all(Look::FillOwnColor));
+    step(&mut s, &mut k, sheet, &all(Look::Fill(Fill::Paper)));
+    step(&mut s, &mut k, sheet, &all(Look::FillColor(Rgb(1, 2, 3))));
+    step(&mut s, &mut k, sheet, &all(Look::Fill(Fill::Color(Rgb(9, 9, 9)))));
+    step(&mut s, &mut k, sheet, &all(Look::Fill(Fill::Paper)));
+    // lines and texts take no fill
+    step(&mut s, &mut k, sheet, &Edit::Restyle { sheet, ids: vec![wire, dot], look: Look::FillOwnColor });
+}

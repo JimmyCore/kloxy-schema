@@ -478,6 +478,9 @@ pub enum Item {
         figure: Figure,
         stroke: Stroke,
         fill: Fill,
+        /// the colour the area is filled with when it is filled, kept while it is not
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        fill_color: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         outline: Option<Rect>,
     },

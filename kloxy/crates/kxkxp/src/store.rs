@@ -9,7 +9,7 @@ use crate::{map, model, Folder};
 use kxmodel::edit::{Applied, Edit, EditError, Figure, Look, Store, Stroke, Wires};
 use kxmodel::graph::{junction_points, unkey, PageGraph};
 use kxmodel::{ElementId, Sheet, SheetId, P};
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 
 /// The font a new free text gets.
@@ -97,12 +97,29 @@ fn shift_part(p: &mut Part, by: P) {
         }
         Part::Pin { at, label, outline, .. } | Part::Port { at, label, outline, .. } => {
             shift(at, by);
-            if let Some(a) = label.as_mut().and_then(|l| l.at.as_mut()) {
-                shift(a, by);
+            if let Some(l) = label {
+                if let Some(a) = l.at.as_mut() {
+                    shift(a, by);
+                }
+                shift_rect(&mut l.area, by);
             }
             shift_rect(outline, by);
         }
     }
+}
+
+/// The place in the register of a device that moved follows it.
+fn relocate(f: &SheetFile, reg: &mut Register, k: usize) {
+    if let Item::Device(d) = &f.items[k] {
+        if let Some(p) = d.placement.and_then(|id| reg.placements.iter_mut().find(|p| p.id == id)) {
+            p.location = format!("{}.{}", f.head.number, map::header(&f.head.header).path_at(d.at[0]));
+        }
+    }
+}
+
+/// The stroke a new wire gets when none is given: that of the wires of the project.
+fn wire_stroke(s: Option<&Stroke>) -> file::Stroke {
+    map::stroke_rec(&s.cloned().unwrap_or_default())
 }
 
 fn shift_item(i: &mut Item, by: P) {
@@ -229,18 +246,41 @@ fn restyle_text(t: &mut file::TextLook, look: &Look) -> bool {
     true
 }
 
+/// A fill that is switched off keeps its colour for when it is switched on again.
+fn keep_color(fill: &file::Fill, kept: &mut Option<String>) {
+    if let file::Fill::Color(c) = fill {
+        *kept = Some(c.clone());
+    }
+}
+
 fn restyle_item(i: &mut Item, look: &Look) {
     match i {
         Item::Wire { stroke, .. } | Item::Line { stroke, .. } => {
             restyle_stroke(stroke, look);
         }
-        Item::Shape { stroke, fill, .. } => {
-            if let Look::Fill(f) = look {
-                *fill = map::fill_rec(*f);
-            } else {
+        Item::Shape { figure, stroke, fill, fill_color, .. } => match look {
+            // an arrow is a line: it takes no fill
+            Look::Fill(_) | Look::FillColor(_) | Look::FillOwnColor if matches!(figure, file::Figure::Arrow { .. }) => {}
+            Look::Fill(new) => {
+                keep_color(fill, fill_color);
+                *fill = map::fill_rec(*new);
+                if matches!(fill, file::Fill::Color(_)) {
+                    *fill_color = None;
+                }
+            }
+            Look::FillColor(c) => match fill {
+                file::Fill::Color(own) => *own = map::color_rec(*c),
+                _ => *fill_color = Some(map::color_rec(*c)),
+            },
+            Look::FillOwnColor => {
+                if !matches!(fill, file::Fill::Color(_)) {
+                    *fill = file::Fill::Color(fill_color.take().unwrap_or_else(|| map::color_rec(Default::default())));
+                }
+            }
+            _ => {
                 restyle_stroke(stroke, look);
             }
-        }
+        },
         Item::Text { look: t, .. } | Item::DeviceText { look: t, .. } => {
             restyle_text(t, look);
         }
@@ -281,8 +321,8 @@ impl Project {
 
     fn run(f: &mut SheetFile, reg: &mut Register, model: Option<&Sheet>, edit: &Edit) -> Result<(), EditError> {
         match edit {
-            Edit::AddWire { from, to, stroke, .. } => Self::wires(f, &[(*from, *to)], stroke.as_ref(), true),
-            Edit::AddWires { pieces, stroke, junctions, .. } => Self::wires(f, pieces, stroke.as_ref(), *junctions),
+            Edit::AddWire { from, to, stroke, .. } => Self::wires(f, &[(*from, *to)], wire_stroke(stroke.as_ref()), true),
+            Edit::AddWires { pieces, stroke, junctions, .. } => Self::wires(f, pieces, wire_stroke(stroke.as_ref()), *junctions),
             Edit::AddLine { from, to, stroke, .. } => {
                 let (a, b, stroke) = (*from, *to, map::stroke_rec(stroke));
                 add(f, |id| Item::Line { id, a, b, stroke, outline: Some(corners(a, b)) });
@@ -303,26 +343,33 @@ impl Project {
                     return Err(EditError::Refused("Die Figur braucht mindestens zwei Punkte.".into()));
                 }
                 let (outline, figure, stroke, fill) = (outline(figure), map::figure_rec(figure), map::stroke_rec(stroke), map::fill_rec(*fill));
-                add(f, |id| Item::Shape { id, figure, stroke, fill, outline });
+                add(f, |id| Item::Shape { id, figure, stroke, fill, fill_color: None, outline });
                 Ok(())
             }
             Edit::Move { ids, by, wires, .. } => {
                 if !matches!(wires, Wires::Stay) {
                     return Err(refused("Leitungen beim Verschieben mitziehen"));
                 }
-                let items = Index::of(f).items(ids)?;
-                let number = f.head.number;
-                let header = map::header(&f.head.header);
-                for k in items {
+                for k in Index::of(f).items(ids)? {
                     shift_item(&mut f.items[k], *by);
-                    // a placement moved: its location in the register follows
-                    if let Item::Device(d) = &f.items[k] {
-                        if let Some(p) = d.placement.and_then(|id| reg.placements.iter_mut().find(|p| p.id == id)) {
-                            p.location = format!("{number}.{}", header.path_at(d.at[0]));
-                        }
-                    }
+                    relocate(f, reg, k);
                 }
                 Ok(())
+            }
+            Edit::MoveParts { ids, by, wires, .. } => {
+                if !matches!(wires, Wires::Stay) {
+                    return Err(refused("Leitungen beim Verschieben mitziehen"));
+                }
+                Self::move_parts(f, reg, ids, *by)
+            }
+            Edit::AddWiresLike { pieces, like, junctions, .. } => {
+                let index = Index::of(f);
+                let &(k, _) = index.at.get(&like.as_u32()).ok_or(EditError::NoElement(*like))?;
+                let stroke = match &f.items[k] {
+                    Item::Wire { stroke, .. } | Item::Line { stroke, .. } => stroke.clone(),
+                    _ => return Err(EditError::WrongElement(*like, "keine Leitung")),
+                };
+                Self::wires(f, pieces, stroke, *junctions)
             }
             Edit::Restyle { ids, look, .. } => {
                 for k in Index::of(f).items(ids)? {
@@ -395,9 +442,40 @@ impl Project {
         }
     }
 
+    /// Moves exactly the named elements: a part of a device alone, the device staying where it is.
+    fn move_parts(f: &mut SheetFile, reg: &mut Register, ids: &[ElementId], by: P) -> Result<(), EditError> {
+        let index = Index::of(f);
+        let mut whole = BTreeSet::new();
+        let mut parts: BTreeMap<usize, HashSet<u32>> = BTreeMap::new();
+        for id in ids {
+            let &(k, in_device) = index.at.get(&id.as_u32()).ok_or(EditError::NoElement(*id))?;
+            if in_device {
+                parts.entry(k).or_default().insert(id.as_u32());
+            } else {
+                whole.insert(k);
+            }
+        }
+        for k in whole {
+            shift_item(&mut f.items[k], by);
+        }
+        for (k, named) in parts {
+            let Item::Device(d) = &mut f.items[k] else { continue };
+            for p in d.parts.iter_mut().filter(|p| named.contains(&p.id())) {
+                // the insertion point and the frame of the symbol are those of its drawing
+                if matches!(p, Part::Symbol { .. }) {
+                    shift(&mut d.at, by);
+                    shift_rect(&mut d.frame, by);
+                }
+                shift_part(p, by);
+            }
+            text::refresh_outline(d);
+            relocate(f, reg, k);
+        }
+        Ok(())
+    }
+
     /// Wire pieces in order; with `junctions` the dots for all of them after the last, by the rule of the nets.
-    fn wires(f: &mut SheetFile, pieces: &[(P, P)], stroke: Option<&Stroke>, junctions: bool) -> Result<(), EditError> {
-        let stroke = map::stroke_rec(&stroke.cloned().unwrap_or_default());
+    fn wires(f: &mut SheetFile, pieces: &[(P, P)], stroke: file::Stroke, junctions: bool) -> Result<(), EditError> {
         let mut new = Vec::new();
         for (a, b) in pieces {
             let (a, b, stroke) = (*a, *b, stroke.clone());
@@ -446,5 +524,61 @@ impl Store for Project {
         let m = Arc::new(model::sheet(self.folder.loaded(id)?, &self.folder.data));
         models.insert(id, m.clone());
         Some(m)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use kxmodel::edit::{Fill, Rgb};
+
+    fn shape(figure: file::Figure, fill: file::Fill) -> Item {
+        Item::Shape { id: 1, figure, stroke: map::stroke_rec(&Stroke::default()), fill, fill_color: None, outline: None }
+    }
+
+    fn fills(i: &Item) -> (file::Fill, Option<String>) {
+        match i {
+            Item::Shape { fill, fill_color, .. } => (fill.clone(), fill_color.clone()),
+            _ => unreachable!(),
+        }
+    }
+
+    #[test]
+    fn a_fill_switched_off_keeps_its_colour_for_when_it_is_switched_on_again() {
+        let mut s = shape(file::Figure::Rect { a: [0.0, 0.0], b: [1.0, 1.0] }, file::Fill::Color("#0066cc".into()));
+        restyle_item(&mut s, &Look::Fill(Fill::None));
+        assert_eq!(fills(&s), (file::Fill::None, Some("#0066cc".into())));
+        restyle_item(&mut s, &Look::FillColor(Rgb(1, 2, 3)));
+        assert_eq!(fills(&s), (file::Fill::None, Some("#010203".into())));
+        restyle_item(&mut s, &Look::FillOwnColor);
+        assert_eq!(fills(&s), (file::Fill::Color("#010203".into()), None));
+        restyle_item(&mut s, &Look::FillColor(Rgb(255, 0, 0)));
+        assert_eq!(fills(&s), (file::Fill::Color("#ff0000".into()), None));
+    }
+
+    #[test]
+    fn a_shape_without_colour_fills_black_and_an_arrow_takes_no_fill() {
+        let mut s = shape(file::Figure::Oval { a: [0.0, 0.0], b: [1.0, 1.0] }, file::Fill::Paper);
+        restyle_item(&mut s, &Look::FillOwnColor);
+        assert_eq!(fills(&s), (file::Fill::Color("#000000".into()), None));
+        let mut arrow = shape(file::Figure::Arrow { from: [0.0, 0.0], to: [1.0, 1.0] }, file::Fill::None);
+        restyle_item(&mut arrow, &Look::Fill(Fill::Paper));
+        assert_eq!(fills(&arrow), (file::Fill::None, None));
+    }
+
+    #[test]
+    fn a_moved_pin_takes_the_box_of_its_label_along() {
+        let look = text_look(10.0);
+        let mut p = Part::Pin {
+            id: 1,
+            name: "1".into(),
+            at: [10.0, 10.0],
+            label: Some(file::PinLabel { text: "1".into(), at: Some([10.0, 10.0]), area: Some([13.0, 6.0, 20.0, 18.0]), look }),
+            outline: Some([10.0, 6.0, 20.0, 18.0]),
+        };
+        shift_part(&mut p, [5.0, -1.0]);
+        let Part::Pin { at, label, outline, .. } = p else { unreachable!() };
+        assert_eq!((at, outline), ([15.0, 9.0], Some([15.0, 5.0, 25.0, 17.0])));
+        assert_eq!(label.map(|l| (l.at, l.area)), Some((Some([15.0, 9.0]), Some([18.0, 5.0, 25.0, 17.0]))));
     }
 }
