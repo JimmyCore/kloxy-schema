@@ -32,6 +32,10 @@ decided: [`docs/STATUS.md`](docs/STATUS.md), rules for docs: [`docs/README.md`](
   `cargo xtask gate install`) lets `main` move only to a commit whose tree passed `cargo xtask check --deep`, or that
   changes only Markdown files. After `main` moved, the hook pushes it to `origin`. CI
   (`.github/workflows/check.yml`) runs only when the user starts it; never start it yourself. Never bypass the gate.
+- **Into main only with `cargo xtask merge <branch>`** (from any folder, branch committed): it waits its turn in the
+  machine-wide queue, merges main in, runs `check --deep` unless the gate already lets the commit pass, and
+  fast-forwards main. Full and deep checks queue too, so only one heavy job runs at a time. Merge once per finished
+  stage, not per commit; keep working while it waits. Tell the other sessions when main moved.
 - **Never switch branches in the main folder**: other sessions work there and the user's app runs from it. Work in
   your own worktree: `cargo xtask worktree new <name>`.
 - **Remove a worktree only with `cargo xtask worktree remove <name>`, never with `git worktree remove`**: the
@@ -48,11 +52,12 @@ decided: [`docs/STATUS.md`](docs/STATUS.md), rules for docs: [`docs/README.md`](
 
 ## Checking
 
-- `cargo xtask check` in levels ([`docs/guides/testing.md`](docs/guides/testing.md)): while working
-  `--crate kxsdk` (only these crates, under 1 min); before every commit without options (formatting, Clippy, docs,
-  all tests, TypeScript, about 3 min); before merging into main, after committing, `--deep` (plus the deep probes
-  `tief_…`; records the pass for the gate). `--fast` without tests. Something is done only when the pre-commit level
-  passes. Missing test data: `cargo xtask testdata`.
+- `cargo xtask check` in levels ([`docs/guides/testing.md`](docs/guides/testing.md)): while working and before a
+  commit `--crate kxsdk` (only these crates, under 1 min, never queued) for the crates you touched and those that use
+  them, plus `--fast` (formatting, Clippy, docs, TypeScript, no tests); the full and deep levels run in
+  `cargo xtask merge`, not by hand before it. On a branch they skip TypeScript, UI tests and xtask when nothing there
+  changed since main (`--all` runs them). Something is done only when `cargo xtask merge` passed. Missing test data:
+  `cargo xtask testdata`.
 - **Whoever writes or changes tests reads [`docs/guides/testing.md`](docs/guides/testing.md) first.** In short: search
   whether the test exists; one test binary per crate (`tests/it/<area>/<topic>.rs`), files by function, never by round
   (`review…`, `bugjagd`, `loop…`); all tests of a binary share one process, so no global state: settings only with

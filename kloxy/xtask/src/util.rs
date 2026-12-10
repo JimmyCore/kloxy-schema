@@ -102,6 +102,31 @@ pub fn worktrees() -> Result<Vec<PathBuf>, String> {
     Ok(list.lines().filter_map(|l| l.strip_prefix("worktree ")).map(native).collect())
 }
 
+/// The worktree that has this branch checked out.
+pub fn worktree_of(branch: &str) -> Result<Option<PathBuf>, String> {
+    let list = git_out(&repo(), &["worktree", "list", "--porcelain"])?;
+    Ok(branch_folder(&list, branch))
+}
+
+fn branch_folder(porcelain: &str, branch: &str) -> Option<PathBuf> {
+    let want = format!("branch refs/heads/{branch}");
+    porcelain
+        .split(
+            "
+
+",
+        )
+        .find(|block| block.lines().any(|l| l.trim_end() == want))?
+        .lines()
+        .find_map(|l| l.strip_prefix("worktree "))
+        .map(|p| native(p.trim_end()))
+}
+
+/// Whether commit `a` is an ancestor of `b` (or the same).
+pub fn is_ancestor(dir: &Path, a: &str, b: &str) -> bool {
+    git_out(dir, &["merge-base", "--is-ancestor", a, b]).is_ok()
+}
+
 /// Bytes in a folder, without following links.
 pub fn dir_size(dir: &Path) -> u64 {
     let Ok(entries) = std::fs::read_dir(dir) else { return 0 };
@@ -147,6 +172,24 @@ pub fn now_label() -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_folder_of_a_branch_comes_from_its_worktree_block() {
+        let list = "worktree C:/repo
+HEAD 1
+branch refs/heads/main
+
+worktree C:/wt/kxa
+HEAD 2
+branch refs/heads/kxa
+
+worktree C:/wt/x
+HEAD 3
+detached
+";
+        assert_eq!(super::branch_folder(list, "kxa"), Some(super::native("C:/wt/kxa")));
+        assert_eq!(super::branch_folder(list, "kx"), None);
+    }
+
     #[test]
     fn now_label_has_date_and_time() {
         let l = super::now_label();
