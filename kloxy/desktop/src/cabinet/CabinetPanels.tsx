@@ -1,29 +1,20 @@
-// Fenster „Schaltschrank“ (cab.view) und „Makros“ (insert.macro.save). Die Fachlogik liegt im
-// Kern (`kxcore::cabinet`, `kxcore::macros`); hier stehen nur Eingaben und Anzeige. Das Ziehen von
-// Geräten mit der Maus auf dem Blatt steht in `sheet/cabinetDrag.ts`; dieses Fenster ist der Weg über Listen und Zahlen.
+// Windows "Schaltschrank" (cab.view) and "Makros" (insert.macro.save). The domain logic is in the core
+// (`kxcore::cabinet`, `kxcore::macros`); here are only inputs and display. Dragging devices with the mouse on the sheet
+// is in `sheet/cabinetDrag.ts`; this window is the way over lists and numbers. The macro window is in `MacroPanel`.
 
 import { Archive, ListMagnifyingGlass, Stack as StackIcon } from "@phosphor-icons/react";
 import { useEffect, useMemo, useState } from "react";
-import { execKernel } from "../commands/registry";
-import { cab, macros, type CabinetOverview, type CabRailInfo, type CabViewInfo, type HousingInfo, type MacroInfo, type MovePlan } from "./ipc";
-import { useUi, view } from "../state";
+import { cab, type CabinetOverview, type CabViewInfo, type HousingInfo, type MovePlan } from "./ipc";
+import { view } from "../state";
 import { Row } from "../project/PageDialogs";
 import { ICONS } from "../shell/icons";
 import { closePanel } from "../shell/panels/index";
 import { afterChange, Btn, Note, Section, useAction, Win } from "../project/projectUi";
+import { mm, slots } from "./cabinetLogic";
+import { MacroPanel } from "./MacroPanel";
+import { cell } from "./panelStyle";
 
 Object.assign(ICONS, { "cab.view": Archive, "eval.lists": ListMagnifyingGlass, "insert.macro.save": StackIcon });
-
-const mm = (v: number) => `${Math.round(v)} mm`;
-const cell = { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } as const;
-
-// ================================================================== Schaltschrank
-
-/** Plätze zum Einsetzen auf einer Schiene, ohne das gewählte Gerät mitzuzählen. */
-function slots(rail: CabRailInfo | undefined, sym: number | null) {
-  const others = (rail?.groups ?? []).filter((g) => g.sym !== sym).length;
-  return others + 1;
-}
 
 export function CabinetPanel() {
   const [ov, setOv] = useState<CabinetOverview | null>(null);
@@ -69,7 +60,7 @@ export function CabinetPanel() {
     }
   };
 
-  // Vorschau: wie sähen die Schienen nach dem Verschieben aus (der Kern rechnet es durch und stellt es wieder her)
+  // Preview: how the rails would look after the move (the core computes it and restores the state)
   useEffect(() => {
     if (!v || sel === null || !here) {
       setPlan(null);
@@ -226,94 +217,6 @@ export function CabinetPanel() {
           </div>
         </>
       )}
-    </Win>
-  );
-}
-
-// ================================================================== Makros
-
-export function MacroPanel() {
-  const selected = useUi((s) => s.selection);
-  const [list, setList] = useState<MacroInfo[]>([]);
-  const [name, setName] = useState("");
-  const [kind, setKind] = useState<"makro" | "netz">("makro");
-  const [confirm, setConfirm] = useState("");
-  const [note, setNote] = useState("");
-  const { err, setErr, busy, run } = useAction();
-  const reload = async () => setList(await macros.list());
-  useEffect(() => {
-    void run(reload);
-  }, []);
-  const safe = name.replace(/[;=]/g, "").trim();
-  const clash = list.some((m) => m.kind === kind && m.name.toLowerCase() === safe.toLowerCase());
-  const saveIt = () =>
-    run(async () => {
-      const r = await execKernel("insert.macro.save", `name=${safe};art=${kind}`);
-      if (!r.ok) {
-        setErr(r.message);
-        return;
-      }
-      setNote(r.message);
-      setName("");
-      await reload();
-    });
-  const remove = (m: MacroInfo) =>
-    run(async () => {
-      setNote(await macros.remove(m.kind, m.name));
-      setConfirm("");
-      await reload();
-    });
-
-  return (
-    <Win
-      title="Makros und Netze"
-      width={560}
-      height={440}
-      hint={note || undefined}
-      error={err}
-      onClose={closePanel}
-      footer={<Btn onClick={closePanel}>Schliessen</Btn>}
-    >
-      <Section>Speichern</Section>
-      <Row label="Art">
-        <select className="sg-input" value={kind} aria-label="Art" onChange={(e) => setKind(e.target.value as "makro" | "netz")}>
-          <option value="makro">Makro (die Auswahl)</option>
-          <option value="netz">Netz (die Auswahl, sonst das ganze Blatt ohne Formular)</option>
-        </select>
-      </Row>
-      <Row label="Name"><input className="sg-input" value={name} autoFocus placeholder="z. B. Motorabgang 3 kW" aria-label="Name" onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === "Enter" && safe && void saveIt()} /></Row>
-      <Note under>
-        {kind === "makro" ? (selected > 0 ? `${selected} Objekte gewählt.` : "Erst die Objekte wählen, die als Makro gespeichert werden sollen.") : selected > 0 ? `${selected} Objekte gewählt.` : "Nichts gewählt: das ganze Blatt ohne Formular wird als Netz gespeichert."}
-        {clash ? " Ein gleichnamiger Eintrag wird ersetzt." : ""}
-      </Note>
-      <div className="sg-note is-under" style={{ marginTop: 4 }}>
-        <Btn primary disabled={busy || !safe || (kind === "makro" && selected === 0)} onClick={() => void saveIt()} title="Das Schema bleibt unverändert; eingefügt wird mit Makro oder Netz im Menüband">Speichern</Btn>
-      </div>
-
-      <Section>Gespeichert</Section>
-      <table className="sg-table" style={{ tableLayout: "fixed" }}>
-        <colgroup><col /><col style={{ width: 70 }} /><col style={{ width: 80 }} /><col style={{ width: 130 }} /></colgroup>
-        <tbody>
-          {list.map((m) => {
-            const key = `${m.kind}:${m.name}`;
-            return (
-              <tr key={key}>
-                <td style={{ ...cell, paddingLeft: "var(--form-pad)" }} title={m.file}>{m.name}</td>
-                <td>{m.kind === "makro" ? "Makro" : "Netz"}</td>
-                <td className="mono">{`${Math.max(1, Math.round(m.bytes / 1024))} kB`}</td>
-                <td style={{ paddingRight: "var(--form-pad)", textAlign: "right" }}>
-                  {confirm === key ? (
-                    <Btn danger disabled={busy} onClick={() => void remove(m)}>Wirklich löschen</Btn>
-                  ) : (
-                    <Btn disabled={busy} onClick={() => setConfirm(key)}>Löschen</Btn>
-                  )}
-                </td>
-              </tr>
-            );
-          })}
-          {list.length === 0 && <tr><td colSpan={4} className="sg-muted" style={{ paddingLeft: "var(--form-pad)" }}>Noch nichts gespeichert.</td></tr>}
-        </tbody>
-      </table>
     </Win>
   );
 }
