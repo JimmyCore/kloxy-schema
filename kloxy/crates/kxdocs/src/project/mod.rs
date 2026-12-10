@@ -1,0 +1,13 @@
+//! Project data, settings, company profile and translation tables: what the dialogs „Projektdaten“, „Einstellungen“,
+//! „Firmenprofil“ and „Übersetzen“ read, and the checked plans they apply. Works on a `Session`, the sidecar
+//! (`KProject`) and folders; undo steps, the tag rule and saving the sidecar are the caller's.
+
+mod company;
+mod data;
+mod settings;
+mod translate;
+
+pub use company::{company_summary, copy_logo, load_company, save_company, set_logo};
+pub use data::{attribute_list, attributes, check_targets, find_attr, project_data, FieldChoice, ProjectData};
+pub use settings::{plan_settings, settings, settings_summary, ProjectSettings, RuleSwitch, SettingsPlan, OPTION_WORDS};
+pub use translate::{find_table, table_roots, tables_in, translated_items, TransResult, TransTable};
