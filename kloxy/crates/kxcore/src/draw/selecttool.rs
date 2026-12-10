@@ -7,7 +7,7 @@ use kxewf::draw::P;
 
 impl Workspace {
     pub(crate) fn expand(&self, page: i64, ids: &[kxmodel::ElementId]) -> Vec<kxmodel::ElementId> {
-        let v = self.doc.session.as_ref().map(|s| s.expand_groups(page, ids)).unwrap_or_default();
+        let v = self.doc.model(page).map(|m| m.expand_groups(ids)).unwrap_or_default();
         crate::plant::plcnatdraw::with_rows(self, page, v)
     }
 
@@ -95,7 +95,7 @@ impl Workspace {
                 match found {
                     Some(o) => {
                         // a wire: the whole run as with an ordinary click (`wire_grab`), also with Shift
-                        let group = if is_line(self, o) { self.doc.session.as_ref().map(|s| s.wire_chain(ev.page, o)).unwrap_or_else(|| vec![o]) } else { self.expand(ev.page, &[o]) };
+                        let group = if is_line(self, o) { self.doc.wire_chain(ev.page, o) } else { self.expand(ev.page, &[o]) };
                         // without Shift the hit object is enough: a mixed selection (device and a piece of a run) stays
                         // whole when dragging; with Shift the whole group toggles
                         let already = self.view.sel_page() == ev.page && if ev.shift { group.iter().all(|i| self.view.selection().contains(i)) } else { self.view.selection().contains(&o) };
@@ -115,6 +115,10 @@ impl Workspace {
                         } else {
                             if !already {
                                 self.select_ids(ev.page, group);
+                            }
+                            // dragging moves through the EWF session so far
+                            if self.doc.session.is_none() {
+                                return;
                             }
                             let sel = self.sel_ids();
                             let anchor = self.doc.drag_anchor(ev.page, &sel);

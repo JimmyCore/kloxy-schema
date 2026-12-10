@@ -299,13 +299,8 @@ impl Workspace {
         if old == text.trim_end() {
             return Err("Der Text ist unverändert.".into());
         }
-        self.doc.checkpoint();
-        if let Err(e) = kxsdk::ops::set_text(self.doc.session.as_mut().expect("Schema offen: weiter oben in dieser Funktion geprüft"), page, idx, text.trim_end()) {
-            self.doc.drop_checkpoint();
-            return Err(e.to_string());
-        }
+        self.doc.edit(page, |s| kxsdk::ops::set_text(s, page, idx, text.trim_end()))?;
         self.select_ids(page, vec![idx]);
-        self.doc.touch(page);
         Ok(page)
     }
 

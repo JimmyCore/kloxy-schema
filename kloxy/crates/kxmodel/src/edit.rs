@@ -428,7 +428,14 @@ pub trait Book {
     fn break_points(&self) -> Vec<crate::breaks::BreakPoint>;
     /// Applies `edit`; gives the new sheet of [`SheetEdit::Add`].
     fn apply_sheet(&mut self, edit: &SheetEdit) -> Result<Option<SheetId>, EditError>;
+    /// The devices of the project with all their placements.
+    fn devices(&self) -> std::sync::Arc<crate::Devices>;
 }
+
+/// A whole schematic: its book of sheets and the store that changes them.
+pub trait Schematic: Store + Book {}
+
+impl<T: Store + Book + ?Sized> Schematic for T {}
 
 /// A store that keeps undo steps: a mark of its state, and what changed since a mark.
 pub trait History {

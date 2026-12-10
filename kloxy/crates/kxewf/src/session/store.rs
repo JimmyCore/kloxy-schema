@@ -311,6 +311,10 @@ impl Session {
 
 /// The book of an EWF project: its pages, through the page functions of the session.
 impl Book for Session {
+    fn devices(&self) -> Arc<kxmodel::Devices> {
+        Session::devices(self)
+    }
+
     fn sheets(&self) -> Vec<SheetInfo> {
         self.page_list().into_iter().map(|(number, title)| SheetInfo { number, title }).collect()
     }

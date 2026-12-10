@@ -1,0 +1,86 @@
+//! Edits on either store: an operation runs as one undo step on the EWF session or on the kloxy project.
+
+use super::{Document, Workspace};
+use kxmodel::edit::{EditError, History, Schematic, Undo};
+
+/// Undo and redo steps of a kloxy project, as its store records them.
+#[derive(Default)]
+pub(crate) struct KloxySteps {
+    undo: Vec<kxkxp::history::Step>,
+    redo: Vec<kxkxp::history::Step>,
+}
+
+/// What an edit gave, and how many elements it changed.
+pub struct Edited<T> {
+    pub value: T,
+    pub changed: usize,
+}
+
+impl Document {
+    /// Runs `f` on the open schematic as one undo step for page `page`. A refused edit, or one that changed nothing,
+    /// leaves no step; a refused edit on kloxy is taken back whole.
+    pub fn edit<T>(&mut self, page: i64, f: impl FnOnce(&mut dyn Schematic) -> Result<T, EditError>) -> Result<Edited<T>, EditError> {
+        if self.session.is_some() {
+            return self.edit_ewf(page, f);
+        }
+        let k = self.kloxy.as_mut().ok_or_else(|| EditError::Refused(crate::commands::EWF_ONLY.into()))?;
+        let mark = k.mark();
+        let done = f(k);
+        let step = k.since(&mark);
+        let changed = step.changes().len();
+        match done {
+            Ok(value) => {
+                if !step.is_empty() {
+                    self.kloxy_steps.undo.push(step);
+                    self.kloxy_steps.redo.clear();
+                    // an edit may reach other sheets (a renamed device)
+                    self.touch_all();
+                }
+                Ok(Edited { value, changed })
+            }
+            Err(e) => {
+                step.revert(k);
+                Err(e)
+            }
+        }
+    }
+
+    /// [`Document::edit`] on the EWF session: the step is a checkpoint, what changed is what the transaction saw.
+    fn edit_ewf<T>(&mut self, page: i64, f: impl FnOnce(&mut dyn Schematic) -> Result<T, EditError>) -> Result<Edited<T>, EditError> {
+        self.checkpoint();
+        let Some(s) = self.session.as_mut() else { return Err(EditError::Refused("Kein Schema geöffnet.".into())) };
+        let tx = s.begin();
+        let done = f(s);
+        let changed = tx.page_ops(s, page).len();
+        match done {
+            Ok(value) if changed > 0 => {
+                self.touch(page);
+                Ok(Edited { value, changed })
+            }
+            done => {
+                self.drop_checkpoint();
+                done.map(|value| Edited { value, changed })
+            }
+        }
+    }
+}
+
+impl Workspace {
+    /// Undo (`back`) or redo of the last step on a kloxy project.
+    pub(super) fn kloxy_step(&mut self, back: bool) -> bool {
+        let Some(k) = self.doc.kloxy.as_mut() else { return false };
+        let steps = &mut self.doc.kloxy_steps;
+        let (from, to) = if back { (&mut steps.undo, &mut steps.redo) } else { (&mut steps.redo, &mut steps.undo) };
+        let Some(step) = from.pop() else { return false };
+        if back {
+            step.revert(k);
+        } else {
+            step.apply(k);
+        }
+        to.push(step);
+        self.doc.navs += 1;
+        self.view.clear_selection();
+        self.doc.touch_all();
+        true
+    }
+}

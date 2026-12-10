@@ -29,6 +29,8 @@ pub struct Document {
     pub(super) hit_grids: HashMap<i64, (Arc<Vec<Item>>, Rc<kxmodel::Grid>)>,
     pub(super) undo: Vec<Step>,
     pub(super) redo: Vec<Step>,
+    /// undo and redo on a kloxy project
+    pub(super) kloxy_steps: super::edit::KloxySteps,
     /// redo list set aside by `checkpoint`, handed back by `drop_checkpoint`
     pub(super) saved_redo: Option<Vec<Step>>,
     /// rises with undo, redo and rollback (so the follow-up tells change from navigation)
@@ -100,6 +102,21 @@ impl Document {
             (None, Some(k)) => kxmodel::edit::Store::sheet(k, k.sheet_numbered(num)?),
             _ => None,
         }
+    }
+
+    /// The wire run line `id` belongs to (pieces joined at plain bends), in drawing order; empty for no line.
+    pub fn wire_chain(&self, num: i64, id: kxmodel::ElementId) -> Vec<kxmodel::ElementId> {
+        if let Some(s) = &self.session {
+            return s.wire_chain(num, id);
+        }
+        let Some(m) = self.model(num) else { return Vec::new() };
+        let mut wires = match m.conductor_of(id) {
+            Some(c) => c.wires.clone(),
+            None if m.is_line(id) => vec![id],
+            None => Vec::new(),
+        };
+        wires.sort_by_key(|i| m.pos_of(*i));
+        wires
     }
 
     /// The head of page `num` (paper, frame, paths, zero point, grid), on either store.

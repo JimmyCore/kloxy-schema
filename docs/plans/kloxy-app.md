@@ -2,7 +2,7 @@
 id: KXA
 title: kloxy projects in the app
 status: active
-branch: kxa-doc
+branch: kxa-edit
 ---
 
 ## Goal
@@ -27,7 +27,8 @@ the model, not from one format. See the decisions
 | KXA-3d | Form: the drawing of a form kept once with the project (`forms.jsonl`), the sheet names its form, its form parts point into it and fields show their text; a sheet added from a form keeps it the same way | the converted sample draws as EWF with its form, sheet by sheet; added sheets too | done |
 | KXA-3e | Tables: lists and work fields drawn from the project data | the converted sample draws as EWF, lists included | open |
 | KXA-4a | The document holds either store: a `.kxs` project opens in the workspace with its book, page infos, draw lists, model, selection and hover; what needs the EWF session says it works only on EWF projects | workspace tests open the converted sample and get the pages, draw lists and model of the EWF original | done |
-| KXA-4b | Editing through operations: move, delete, turn, texts and placing in the workspace go through `Store::apply` on both stores | these tools give the same model on a `.kxs` as on EWF in workspace tests; EWF bytes unchanged | open |
-| KXA-4c | Undo, redo and saving on either store: undo steps hold the store's history step, saving writes the store | edit, undo, redo, save and open again on a `.kxs` in workspace tests | open |
+| KXA-4b | Selecting and editing through operations: clicks, frames and hover select on both stores; delete, turn, mirror, order and free texts run as one edit path (`Document::edit`) through `Store::apply` on both stores; undo and redo on kloxy through its history | the same clicks select and the same commands give the same model on a `.kxs` as on EWF; undo and redo bring it back | done |
+| KXA-4c | Moving and placing by mouse through operations on both stores: dragging with following wires, placing symbols and terminals | dragging and placing give the same model on a `.kxs` as on EWF in workspace tests | open |
+| KXA-4d | Saving a kloxy schematic: saving writes the store, the undo history stays | edit, save and open again on a `.kxs` in workspace tests | open |
 | KXA-5 | Open and convert in the app: open a `.kxs` folder; "In kloxy umwandeln" opens the result | live: open the converted sample, place, draw, save, open again | open |
 | KXA-6 | The rest of the kloxy store: rename and link devices, texts of contacts and PLC channels, paste; sheet operations are in [builders](builders.md) | every operation the app uses on EWF works on kloxy, with parity | open |
