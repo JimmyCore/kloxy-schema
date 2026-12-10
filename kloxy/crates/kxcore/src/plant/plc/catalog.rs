@@ -1,0 +1,49 @@
+//! Read-only PLC data: module catalog, data points that need a channel, overview of the open project.
+
+use super::selection;
+use crate::workspace::Workspace;
+use kxplant::plc::native::{derive, Derived};
+use kxplant::plc::view::{self as pv, ModuleSummary, PlcOverview};
+use kxplc::{Catalog, Demand, ModuleType};
+
+/// PLC data derived from the drawing of the open project.
+pub(crate) fn derived(w: &Workspace, cat: &Catalog) -> Option<Derived> {
+    derive(w.doc.session.as_ref()?, cat)
+}
+
+/// Folder of the company's own module data: `<company>/SPS`.
+pub fn company_plc_dir() -> std::path::PathBuf {
+    crate::base::settings::company_dir().join("SPS")
+}
+
+/// Shipped manufacturer data plus the company's own (the same order number replaces).
+pub fn plc_catalog() -> Catalog {
+    Catalog::with_company(&company_plc_dir()).0
+}
+
+/// Search in the module catalog. `family` limits to what fits into a station of that family.
+pub fn catalog_search(query: &str, family_id: Option<&str>, kind: Option<&str>, class: Option<&str>, signal: Option<&str>, with_old: bool) -> Vec<ModuleSummary> {
+    pv::search(&plc_catalog(), query, family_id, kind, class, signal, with_old)
+}
+
+/// A model with all data (terminals, channels, settings, rules, source).
+pub fn module_detail(typ: &str) -> Option<ModuleType> {
+    plc_catalog().get(typ).cloned()
+}
+
+/// Data points of the plant model that need a channel, with the signal from the product catalog.
+pub fn demands(w: &Workspace) -> Vec<Demand> {
+    let Some(kp) = w.doc.kp.as_ref() else { return Vec::new() };
+    if kp.plant.aggregates.is_empty() {
+        return Vec::new();
+    }
+    let (_, cat) = crate::plant::principle::open_catalog(None);
+    pv::demands(&kp.plant, &cat)
+}
+
+/// Everything for the "Steuerung" tab of the open project.
+pub fn overview(w: &Workspace) -> PlcOverview {
+    let plc = w.doc.kp.as_ref().map(|k| k.plc.clone()).unwrap_or_default();
+    let types = kxsdk::library::plc::symbol_types(&crate::base::settings::company_dir());
+    pv::overview(w.doc.session.as_ref(), &plc, &demands(w), &plc_catalog(), &types, selection(w))
+}

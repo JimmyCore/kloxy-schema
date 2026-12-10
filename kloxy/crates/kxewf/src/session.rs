@@ -156,6 +156,7 @@ pub mod sim;
 pub mod structure;
 pub mod swap;
 pub mod tables;
+mod terminalnum;
 mod terminals;
 pub mod titleblock;
 pub use cabview_edit::{CabGroup, CabMove, CabRail};
