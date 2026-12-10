@@ -6,7 +6,23 @@ use crate::commands::CommandOut;
 use crate::out::{no, ok};
 use crate::workspace::Workspace;
 use kxewf::session::Session;
+use kxkxp::drawing::Drawing;
+use kxmodel::edit::{Book, EditError};
 use std::path::Path;
+
+/// Is the file a kept drawing (`.kxd`) rather than an EWF document?
+fn is_drawing(path: &Path) -> bool {
+    path.extension().is_some_and(|e| e.eq_ignore_ascii_case(kxkxp::drawing::EXTENSION))
+}
+
+/// The drawing a macro file holds.
+fn load_drawing(path: &Path) -> Result<Drawing, String> {
+    if is_drawing(path) {
+        Drawing::from_text(&std::fs::read_to_string(path).map_err(|e| e.to_string())?)
+    } else {
+        kxsdk::convert::macro_drawing(path)
+    }
+}
 
 /// Counterpart of `insert.net` (own:) and `insert.macro`: saves the selection (for nets without a selection the sheet without
 /// form) as `.ewd`. `dir` = `net_dir()` or `macro_dir()`. No undo step, the schematic stays unchanged.
@@ -31,8 +47,11 @@ pub fn save_objects_with(w: &mut Workspace, dir: &Path, name: &str, whole_page_i
     if reserved_name(&safe_name(name)) || safe_name(name).ends_with(['.', ' ']) || safe_name(name).chars().any(|c| c.is_control()) || safe_name(name).chars().count() > 100 {
         return no(w, format!("Der Name „{}“ ist als Dateiname nicht möglich (Windows-Gerätename, Punkt oder Leerzeichen am Ende, Steuerzeichen oder zu lang).", safe_name(name)));
     }
+    let kloxy = w.doc.session.is_none();
     let objs: Vec<kxmodel::ElementId> = if !w.view.selection().is_empty() {
         w.sel_ids()
+    } else if whole_page_if_empty && kloxy {
+        w.doc.model(page).map(|m| m.order.iter().copied().filter(|id| !m.form.contains(id)).collect()).unwrap_or_default()
     } else if whole_page_if_empty {
         let s = w.doc.session.as_ref();
         s.and_then(|s| s.doc(page).zip(s.model(page))).map(|(d, m)| d.objects.iter().zip(&m.order).filter(|(o, _)| !o.is_locked()).map(|(_, id)| *id).collect()).unwrap_or_default()
@@ -42,11 +61,18 @@ pub fn save_objects_with(w: &mut Workspace, dir: &Path, name: &str, whole_page_i
     if objs.is_empty() {
         return no(w, "Erst die Objekte wählen, die gespeichert werden sollen.");
     }
-    let path = dir.join(format!("{}.ewd", safe_name(name)));
+    let path = dir.join(format!("{}.{}", safe_name(name), if kloxy { kxkxp::drawing::EXTENSION } else { "ewd" }));
     if path.exists() && !overwrite {
         return no(w, format!("„{}“ gibt es schon. Zum Ersetzen ueberschreiben=ja angeben (oder einen anderen Namen wählen).", safe_name(name)));
     }
-    let r = std::fs::create_dir_all(dir).and_then(|_| w.doc.session.as_ref().map(|s| s.save_macro(page, &objs, &path)).unwrap_or(Ok(0)));
+    let r = std::fs::create_dir_all(dir).and_then(|_| match (w.doc.session.as_ref(), w.doc.kloxy.as_mut()) {
+        (Some(s), _) => s.save_macro(page, &objs, &path),
+        (None, Some(k)) => {
+            let drawing = k.open_sheet(page).and_then(|sheet| Drawing::capture(k, sheet, &objs)).ok_or_else(|| std::io::Error::other("Blatt nicht gefunden"))?;
+            std::fs::write(&path, drawing.to_text()).map(|_| drawing.items.len())
+        }
+        _ => Ok(0),
+    });
     match r {
         Ok(n) => ok(w, format!("„{}“ gespeichert ({n} Objekte).", safe_name(name)), vec![]),
         Err(e) => no(w, format!("Speichern fehlgeschlagen: {e}")),
@@ -84,6 +110,10 @@ pub fn insert_macro(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
 /// fresh tags, terminals the next numbers. One undo step.
 pub fn apply_macro_at(w: &mut Workspace, page: i64, path: &Path, at: Option<P>) -> CommandOut {
     let name = path.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
+    // a kloxy schematic and a kept drawing go through the operations of the model; an EWF document takes an `.ewd` as before
+    if w.doc.session.is_none() || is_drawing(path) {
+        return apply_drawing_at(w, page, path, at, &name);
+    }
     let clip = match Session::macro_clipboard(path) {
         Ok(c) => c,
         Err(e) => return no(w, format!("Makro konnte nicht geladen werden: {e}")),
@@ -113,6 +143,45 @@ pub fn apply_macro_at(w: &mut Workspace, page: i64, path: &Path, at: Option<P>) 
     }
     if terms > 0 {
         m.push_str(&format!(", {terms} Klemme(n) nummeriert"));
+    }
+    m.push('.');
+    ok(w, m, w.doc.page_nums())
+}
+
+/// [`apply_macro_at`] for a drawing: placed through the operations of the model, so it lands the same on either store.
+fn apply_drawing_at(w: &mut Workspace, page: i64, path: &Path, at: Option<P>, name: &str) -> CommandOut {
+    let drawing = match load_drawing(path) {
+        Ok(d) => d,
+        Err(e) => return no(w, format!("Makro konnte nicht geladen werden: {e}")),
+    };
+    let Some(bbox) = drawing.bbox() else { return no(w, "Das Makro ist leer.") };
+    let by = match at {
+        Some(p) => {
+            let (g, _) = w.doc.grid_of(page);
+            let g = g.max(1.0);
+            let snap = |v: f64| (v / g).round() * g;
+            [snap(p[0]) - bbox[0], snap(p[1]) - bbox[1]]
+        }
+        None => [0.0, 0.0],
+    };
+    let done = w.doc.edit(page, |s| {
+        let sheet = s.open_sheet(page).ok_or_else(|| EditError::Refused(format!("Das Blatt {page} gibt es nicht.")))?;
+        Ok(kxsdk::wiring::drawing::place_drawing(s, sheet, &drawing, by))
+    });
+    let placed = match done {
+        Ok(d) => d.value,
+        Err(e) => return no(w, e.to_string()),
+    };
+    if placed.objects.is_empty() {
+        return no(w, "Einfügen nicht möglich.");
+    }
+    w.select_ids(page, placed.objects.iter().copied());
+    let mut m = format!("Makro {name} eingesetzt");
+    if placed.renewed > 0 {
+        m.push_str(&format!(", {} Gerät(e) mit neuem Kennzeichen", placed.renewed));
+    }
+    if !placed.left_out.is_empty() {
+        m.push_str(&format!(", {} Teil(e) nicht gesetzt", placed.left_out.len()));
     }
     m.push('.');
     ok(w, m, w.doc.page_nums())

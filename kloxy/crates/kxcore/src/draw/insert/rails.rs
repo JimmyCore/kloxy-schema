@@ -19,15 +19,15 @@ pub fn net_dir() -> PathBuf {
     crate::base::settings::company_dir().join("Netze")
 }
 
-/// All `.ewd` files of a folder, sorted by name.
+/// All macro files of a folder (`.ewd` and `.kxd`), sorted by name.
 pub fn ewd_files(dir: &Path) -> Vec<PathBuf> {
-    let mut v: Vec<PathBuf> =
-        std::fs::read_dir(dir).map(|r| r.flatten().map(|e| e.path()).filter(|p| p.extension().map(|e| e.eq_ignore_ascii_case("ewd")).unwrap_or(false)).collect()).unwrap_or_default();
+    let is_macro = |p: &PathBuf| p.extension().map(|e| e.eq_ignore_ascii_case("ewd") || e.eq_ignore_ascii_case(kxkxp::drawing::EXTENSION)).unwrap_or(false);
+    let mut v: Vec<PathBuf> = std::fs::read_dir(dir).map(|r| r.flatten().map(|e| e.path()).filter(is_macro).collect()).unwrap_or_default();
     v.sort();
     v
 }
 
-/// File for a name: an existing path counts, else `<dir>/<name>.ewd`.
+/// File for a name: an existing path counts, else `<dir>/<name>.ewd`, else `<dir>/<name>.kxd`.
 pub(super) fn resolve_file(dir: &Path, name: &str) -> Option<PathBuf> {
     let name = name.trim();
     if name.is_empty() {
@@ -37,8 +37,8 @@ pub(super) fn resolve_file(dir: &Path, name: &str) -> Option<PathBuf> {
     if direct.is_file() {
         return Some(direct.to_path_buf());
     }
-    let with_ext = if name.to_lowercase().ends_with(".ewd") { dir.join(name) } else { dir.join(format!("{name}.ewd")) };
-    with_ext.is_file().then_some(with_ext)
+    let named = |ext: &str| if name.to_lowercase().ends_with(&format!(".{ext}")) { dir.join(name) } else { dir.join(format!("{name}.{ext}")) };
+    [named("ewd"), named(kxkxp::drawing::EXTENSION)].into_iter().find(|p| p.is_file())
 }
 
 pub(super) fn safe_name(name: &str) -> String {
