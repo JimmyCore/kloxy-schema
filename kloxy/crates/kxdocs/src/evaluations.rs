@@ -1,18 +1,13 @@
-//! Evaluations: tables (header, rows) from the project for the window, CSV and, for the parts list, a table sheet.
-//!
-//! * From [`crate::lists::data`]: device list, bill of materials, terminals, cables, plants.
-//! * Cable list with cores (`adern`), connection list (`verbindungen`), data point list (`datenpunkte`, the controllers
-//!   come from the plant model).
-//! * Parts per cabinet with prices (`bauteile`): the EWF article data and the article master give price, supplier,
-//!   article number, width and mass.
+//! Evaluations: lists that have no list sheet of their own (cores, connections, data points) besides the lists with
+//! tables, all from their definitions ([`crate::lists::shipped`]); and the parts per cabinet with totals for the cabinet
+//! view. The EWF article data and the article master give price, supplier, article number, width and mass.
 
 use crate::articles::{articles_data, price_map, ArtPaths};
 use crate::lists::ListData;
 use kxewf::session::cabinet::CabinetParts;
 use kxewf::session::tables::TableSpec;
-use kxewf::session::wirelist::Numbering;
 use kxewf::session::Session;
-use kxsdk::project::sidecar::{core_overrides, io_patterns, KProject};
+use kxsdk::project::sidecar::KProject;
 use serde::Serialize;
 
 pub const NOT_A_PROJECT: &str = "Auswertungen gibt es nur für Projekte (.ewf).";
@@ -40,16 +35,6 @@ pub fn eval_kinds() -> Vec<EvalKind> {
         k("datenpunkte", "Datenpunktliste", "Datenpunkte je Steuergerät und Kanal (Steuergeräte: Befehl MODUL)", false),
         k("bauteile", "Bauteilliste", "Bauteile je Schaltschrank mit Preisen, Breite und Masse", true),
     ]
-}
-
-fn money(v: f64) -> String {
-    format!("{v:.2}")
-}
-
-/// A list with the headers of its columns.
-pub(crate) fn data(id: &str, title: &str, rows: Vec<Vec<String>>) -> ListData {
-    let headers = crate::lists::headers(id);
-    ListData { kind: id.to_string(), title: title.to_string(), widths: vec![1.0; headers.len()], headers, rows, ..Default::default() }
 }
 
 // ================================================================== parts per cabinet
@@ -138,47 +123,6 @@ fn cabinets_of(list: Vec<CabinetParts>) -> Vec<PartsCabinet> {
         .collect()
 }
 
-/// Table rows of the parts list (cabinet, count, type, name, maker, supplier, price, total, width,
-/// mass, tags, ETIM, article number) with a total row per cabinet.
-pub fn parts_rows(cabs: &[PartsCabinet]) -> Vec<Vec<String>> {
-    let mut rows = Vec::new();
-    for c in cabs {
-        for p in &c.parts {
-            rows.push(vec![
-                c.label.clone(),
-                p.qty.to_string(),
-                p.typ.clone(),
-                p.name.clone(),
-                p.maker.clone(),
-                p.supplier.clone(),
-                p.price.map(money).unwrap_or_default(),
-                p.total.map(money).unwrap_or_default(),
-                p.width.map(|w| format!("{w:.0}")).unwrap_or_default(),
-                p.mass.map(|m| format!("{m:.2}")).unwrap_or_default(),
-                p.tags.join(" "),
-                p.etim.clone(),
-                p.article_no.clone(),
-            ]);
-        }
-        rows.push(vec![
-            c.label.clone(),
-            String::new(),
-            "Summe".into(),
-            String::new(),
-            String::new(),
-            String::new(),
-            String::new(),
-            money(c.total_price),
-            format!("{:.0}", c.total_width),
-            format!("{:.2}", c.total_mass),
-            if c.missing_price > 0 { format!("{} ohne Preis", c.missing_price) } else { String::new() },
-            String::new(),
-            String::new(),
-        ]);
-    }
-    rows
-}
-
 fn guard(s: &Session) -> Result<(), String> {
     if s.project().is_none() {
         return Err(NOT_A_PROJECT.into());
@@ -196,13 +140,14 @@ pub fn parts_overview(s: &Session, src: &ArtPaths) -> Result<PartsOverview, Stri
 }
 
 /// Table sheet of the parts list (all cabinets one below the other).
-pub fn parts_table_spec(s: &Session, src: &ArtPaths) -> Result<TableSpec, String> {
-    let ov = parts_overview(s, src)?;
-    if ov.cabinets.is_empty() {
+pub fn parts_table_spec(s: &Session, plant: Option<&KProject>, src: &ArtPaths) -> Result<TableSpec, String> {
+    guard(s)?;
+    let def = crate::lists::shipped_def("bauteile").expect("the parts list is shipped");
+    let d = crate::lists::list(s, None, crate::lists::Sources { plant, articles: src }, def)?;
+    if d.rows.is_empty() {
         return Err("Keine Geräte im Projekt.".into());
     }
-    let rows: Vec<Vec<String>> =
-        parts_rows(&ov.cabinets).into_iter().map(|r| vec![r[0].clone(), r[1].clone(), r[2].clone(), r[3].clone(), r[5].clone(), r[6].clone(), r[7].clone(), r[10].clone()]).collect();
+    let rows: Vec<Vec<String>> = d.rows.into_iter().map(|r| [0, 1, 2, 3, 5, 6, 7, 10].iter().map(|i| r[*i].clone()).collect()).collect();
     Ok(TableSpec {
         title: "Bauteilliste".into(),
         headers: ["Schrank", "Anz.", "Typ", "Bezeichnung", "Lieferant", "Preis", "Gesamt", "Kennzeichen"].iter().map(|s| s.to_string()).collect(),
@@ -211,38 +156,11 @@ pub fn parts_table_spec(s: &Session, src: &ArtPaths) -> Result<TableSpec, String
     })
 }
 
-/// One evaluation as a table (header and rows).
+/// One evaluation as a table (header and rows), from its definition.
 pub fn eval_data(s: &mut Session, plant: Option<&KProject>, id: &str, src: &ArtPaths) -> Result<ListData, String> {
     guard(s)?;
-    match id {
-        "geraete" | "stueck" | "klemmen" | "kabel" | "anlagen" => crate::lists::data(s, plant, id, src),
-        "adern" => {
-            let cores = s.cable_cores(&core_overrides(plant)).unwrap_or_default();
-            let rows = cores
-                .iter()
-                .map(|c| vec![c.cable.clone(), c.typ.clone(), c.section.clone(), c.core.clone(), c.color.clone(), c.from.clone(), c.to.clone(), c.potential.clone(), c.page.to_string()])
-                .collect();
-            Ok(data(id, "Kabelliste (Adern)", rows))
-        }
-        "verbindungen" => {
-            let num = match plant.map(|k| &k.numbering) {
-                Some(n) if n.start > 0 => Numbering { prefix: n.prefix.clone(), start: n.start, keep_names: !n.no_names },
-                _ => Numbering::default(),
-            };
-            let conns = s.connections(&num).map_err(|e| format!("Verbindungen konnten nicht gebildet werden: {e}"))?;
-            let rows = conns.iter().map(|c| vec![c.page.to_string(), c.number.clone(), c.potential.clone(), c.from.clone(), c.to.clone(), c.cores.clone()]).collect();
-            Ok(data(id, "Verbindungsliste", rows))
-        }
-        "datenpunkte" => {
-            let pts = s.data_points(&io_patterns(plant)).map_err(|e| format!("Datenpunkte konnten nicht gebildet werden: {e}"))?;
-            let mut all = kxewf::session::datapoints::rows_for_csv(&pts);
-            let head = all.remove(0);
-            Ok(ListData { kind: id.to_string(), title: "Datenpunktliste".into(), widths: vec![1.0; head.len()], headers: head, rows: all, ..Default::default() })
-        }
-        "bauteile" => {
-            let ov = parts_overview(s, src)?;
-            Ok(data(id, "Bauteilliste", parts_rows(&ov.cabinets)))
-        }
-        other => Err(format!("Auswertung „{other}“ gibt es nicht.")),
+    if !eval_kinds().iter().any(|k| k.id == id) {
+        return Err(format!("Auswertung „{id}“ gibt es nicht."));
     }
+    crate::lists::data(s, plant, id, src)
 }

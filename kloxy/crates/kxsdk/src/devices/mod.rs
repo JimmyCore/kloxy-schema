@@ -7,11 +7,15 @@ mod connections;
 mod findings;
 mod linking;
 mod naming;
+pub mod types;
 
 pub use connections::{connections, views, Shown};
 pub use findings::{findings, is_loose, loose_on, DeviceFinding};
 pub use linking::{add_terminal, frame, link, link_candidates, make_view};
 pub use naming::tag_renames_device;
+pub use types::{article_of, type_of, typed_connections, TypedConn};
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod types_tests;

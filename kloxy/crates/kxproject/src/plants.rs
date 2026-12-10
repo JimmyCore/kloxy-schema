@@ -40,18 +40,22 @@ choice! {
 }
 
 /// Who takes a part of the work.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
 pub struct Assignment {
     pub scope: Scope,
     pub party: Id<Party>,
 }
 
 /// A plant (`=H12 Heizgruppe Nord`).
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
 pub struct Plant {
     /// AKS code without prefix (`H12`), unique in the project
     pub code: String,
     pub name: String,
+    /// the higher-level function it belongs to, without prefix (`0100`, printed `==0100`)
+    pub function: String,
     pub trade: Option<Id<Trade>>,
     /// key of the plant type in the company catalog
     pub plant_type: String,
@@ -92,13 +96,23 @@ choice! {
 }
 
 /// One schematic document of the project (a cabinet, a trade).
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
 pub struct Schematic {
     /// unique in the project
     pub name: String,
+    /// where the file lies, relative to the project file and with `/` (`Schrank 1/Anlage.ewf`); unique in the project
+    pub path: String,
     pub format: SchematicFormat,
     pub cabinet: Option<Id<Cabinet>>,
     pub trade: Option<Id<Trade>>,
+}
+
+impl Schematic {
+    /// The path with `/` and without surrounding blanks, as it is compared.
+    pub fn file(&self) -> String {
+        self.path.trim().replace('\\', "/")
+    }
 }
 
 impl Linked for Schematic {

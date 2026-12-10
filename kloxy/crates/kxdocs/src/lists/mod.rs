@@ -3,18 +3,35 @@
 //! lines (device list, I/O list, parts list; replaced when written again). Lists as tables point each row at its
 //! devices; a change in the table goes through the same session functions as the properties on the sheet.
 
-mod columns;
 mod data;
+mod def;
 mod edit;
+mod engine;
 mod export;
 mod kinds;
 mod overview;
+mod records;
 mod sheets;
 
-pub use columns::{columns, headers, unresolved, Column, ListColumns, Source, LISTS};
-pub use data::{data, designation, io_data, table, IoEntry, ListData, RowRef};
+pub use data::{data, designation, io_data, IoEntry, ListData, RowRef};
+pub use def::{shipped, shipped_def, ColumnDef, Cond, DefError, Format, ListDef, SortKey, Subtotal, Test, Total, Value};
 pub use edit::{apply_set, plan_set, ListField, SetPlan};
+pub use engine::{run, Record, Val};
 pub use export::{csv_text, device_spec, io_spec, write_csv, write_xlsx};
 pub use kinds::{kind_by_id, list_kinds, ListKindInfo, NOT_A_PROJECT};
 pub use overview::{overview, FamilyStat, ListObj, ListOverview, ListSheet};
+pub use records::{needs_potentials, numbering, records, Sources};
 pub use sheets::{add_sheet, template_page, templates, SheetSource};
+
+/// The headers of a shipped list; empty for a kind without a definition.
+pub fn headers(kind: &str) -> Vec<String> {
+    shipped_def(kind).map(ListDef::headers).unwrap_or_default()
+}
+
+/// A list from its definition: the records of its subject, filtered, grouped, sorted and written into cells. `pot`:
+/// the potentials of the project, when the subject [`needs_potentials`].
+pub fn list(s: &kxewf::session::Session, pot: Option<&kxewf::session::nets::Potentials>, src: Sources, def: &ListDef) -> Result<ListData, String> {
+    let subject = def.subject().map_err(|e| e.to_string())?;
+    let recs = records(s, pot, src, subject)?;
+    Ok(run(def, &recs))
+}

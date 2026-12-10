@@ -120,25 +120,40 @@ fn object(p: &Project, id: ObjectId, o: ObjectRef<'_>) -> Result<(), EditError> 
                 return broken(format!("{}: eine Auswahl braucht mindestens einen Wert.", p.label(id)));
             }
         }
-        ObjectRef::Location(_) | ObjectRef::Company(_) | ObjectRef::Person(_) | ObjectRef::Trade(_) | ObjectRef::Schematic(_) | ObjectRef::Issue(_) => {}
+        ObjectRef::Location(l) => {
+            if let Some(w) = l.within.and_then(|w| t.locations.get(w)) {
+                if l.level != crate::LocationLevel::Place || w.level != crate::LocationLevel::Higher {
+                    return broken(format!("{}: nur ein Ort (+) liegt in einem übergeordneten Ort (++), nicht in {}.", p.label(id), w.designation()));
+                }
+            }
+        }
+        ObjectRef::Schematic(s) => {
+            let path = s.file();
+            if !path.is_empty() {
+                if let Some((other, _)) = t.schematics.iter().find(|(o, x)| ObjectId::from(*o) != id && x.file().eq_ignore_ascii_case(&path)) {
+                    return broken(format!("{} und {} zeigen auf dieselbe Datei {path}.", p.label(other.into()), p.label(id)));
+                }
+            }
+        }
+        ObjectRef::Company(_) | ObjectRef::Person(_) | ObjectRef::Trade(_) | ObjectRef::Issue(_) => {}
     }
     Ok(())
 }
 
-/// Every attribute value sits on an existing object of the kind its definition names and fits its type.
+/// Every attribute value sits on the project or an existing object, as its definition says, and fits its type.
 fn values(p: &Project) -> Result<(), EditError> {
     for (holder, attr, v) in p.values() {
         let Some(def) = p.objects().attributes.get(attr) else {
-            return Err(EditError::Dangling { from: p.label(holder), to: attr.into() });
+            return Err(EditError::Dangling { from: p.holder_label(holder), to: attr.into() });
         };
-        if !p.objects().contains(holder) {
-            return Err(EditError::Dangling { from: p.label(attr.into()), to: holder });
+        if let Some(o) = holder.object().filter(|o| !p.objects().contains(*o)) {
+            return Err(EditError::Dangling { from: p.label(attr.into()), to: o });
         }
-        if def.applies_to != holder.kind() {
-            return Err(EditError::Broken(format!("Das Merkmal «{}» gilt für {}, nicht für {}.", def.name(), def.applies_to.label(), p.label(holder))));
+        if !def.applies_to.holds(holder) {
+            return Err(EditError::Broken(format!("Das Merkmal «{}» gilt für {}, nicht für {}.", def.name(), def.applies_to.label(), p.holder_label(holder))));
         }
         if !def.value_type.accepts(v) {
-            return Err(EditError::Broken(format!("{}: «{}» erwartet {}.", p.label(holder), def.name(), def.value_type.label())));
+            return Err(EditError::Broken(format!("{}: «{}» erwartet {}.", p.holder_label(holder), def.name(), def.value_type.label())));
         }
         let targets = match v {
             crate::Value::Ref(r) => vec![*r],
@@ -147,7 +162,7 @@ fn values(p: &Project) -> Result<(), EditError> {
         };
         for r in targets {
             if !p.objects().contains(r) {
-                return Err(EditError::Dangling { from: p.label(holder), to: r });
+                return Err(EditError::Dangling { from: p.holder_label(holder), to: r });
             }
         }
     }

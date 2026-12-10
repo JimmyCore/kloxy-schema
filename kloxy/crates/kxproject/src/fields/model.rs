@@ -4,7 +4,7 @@
 use super::project::Values;
 use super::{number, Access, Catalog, Defs, FieldType, Link, ModelWrite, Subject};
 use crate::{ObjectKind, Value};
-use kxmodel::{CableAttrs, ChannelAttrs, Class, ConductorAttrs, CoreColor, Device, Field, FieldKind, IoClass, Potential, PotentialKind, SheetKind, Signal, TerminalKind};
+use kxmodel::{CableAttrs, ChannelAttrs, Class, ConductorAttrs, CoreColor, Device, Field, FieldKind, IoClass, Potential, PotentialKind, Role, SheetKind, Signal, TerminalKind};
 
 const DERIVED: Access = Access::Derived;
 const STORED: Access = Access::Stored;
@@ -44,7 +44,10 @@ pub(super) fn define(c: &mut Catalog) {
         .field("parts", "Teile", FieldType::Integer, DERIVED)
         .text("note", "Bemerkung", text_access(Field::Note))
         .text("point", "Potential / Punkt", text_access(Field::Point))
-        .text("source", "Verweisziel", DERIVED);
+        .text("source", "Verweisziel", DERIVED)
+        .field("role", "Rolle", choice(ROLES.iter().map(|r| (role_code(*r), role_label(*r))).collect()), DERIVED)
+        .text("item", "Artikel oder Symbol", DERIVED)
+        .field("by_others", "Fremdlieferung", FieldType::Bool, STORED);
     for n in 1..=9u8 {
         let (key, label) = NUMBERED[usize::from(n) - 1];
         d = d.text(key, label, Access::Model(ModelWrite::NumberedText(n)));
@@ -54,7 +57,8 @@ pub(super) fn define(c: &mut Catalog) {
         .one("article_data", "Artikeldaten", Subject::Article, Link::Code, Access::Model(ModelWrite::Article))
         .many("pins", "Anschlüsse", Subject::Pin, Link::Part, DERIVED)
         .one("channel", "SPS-Kanal", Subject::Channel, Link::Part, DERIVED)
-        .one("cable", "Kabeldaten", Subject::Cable, Link::Part, DERIVED);
+        .one("cable", "Kabeldaten", Subject::Cable, Link::Part, DERIVED)
+        .one("sheet", "Blatt", Subject::Sheet, Link::Id, DERIVED);
 
     Defs::of(c, Subject::Pin).text("name", "Anschluss", Access::Model(ModelWrite::PinName)).text("label", "Beschriftung", STORED).text("designation", "Gerät:Anschluss", DERIVED).one(
         "device",
@@ -194,6 +198,29 @@ pub fn potential_values(p: &Potential) -> Values {
     vec![("name", text(&name.value)), ("kind", Some(Value::Text(potential_kind_code(kind.value).into()))), ("volts", volts.map(|k| Value::Number(k.value)))]
 }
 
+const ROLES: [Role; 5] = [Role::Main, Role::Part, Role::Linked, Role::LinkedPart, Role::Other];
+
+/// Code of the role of a symbol, as lists filter by it.
+pub fn role_code(r: Role) -> &'static str {
+    match r {
+        Role::Main => "main",
+        Role::Part => "part",
+        Role::Linked => "linked",
+        Role::LinkedPart => "linked-part",
+        Role::Other => "other",
+    }
+}
+
+fn role_label(r: Role) -> &'static str {
+    match r {
+        Role::Main => "Hauptsymbol",
+        Role::Part => "Teilsymbol",
+        Role::Linked => "Darstellung",
+        Role::LinkedPart => "Teil einer Darstellung",
+        Role::Other => "Anderes",
+    }
+}
+
 const CLASSES: [Class; 14] = [
     Class::Terminal,
     Class::Cable,
@@ -211,7 +238,8 @@ const CLASSES: [Class; 14] = [
     Class::Other,
 ];
 
-fn class_code(c: Class) -> &'static str {
+/// Code of a device class, as lists filter by it.
+pub fn class_code(c: Class) -> &'static str {
     match c {
         Class::Terminal => "terminal",
         Class::Cable => "cable",

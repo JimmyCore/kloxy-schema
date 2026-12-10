@@ -25,7 +25,8 @@ impl SpaceKind {
 }
 
 /// A part of the building structure: site, building, floor, room or zone.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
 pub struct Space {
     pub kind: SpaceKind,
     pub parent: Option<Id<Space>>,
@@ -90,7 +91,8 @@ choice! {
 }
 
 /// A location of the reference designation (`++B1.E2`, `+SGK01`).
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
 pub struct Location {
     pub level: LocationLevel,
     /// code without prefix (`SGK01`)
@@ -99,6 +101,8 @@ pub struct Location {
     pub kind: LocationKind,
     /// where it is in the building structure
     pub space: Option<Id<Space>>,
+    /// the higher location a place lies in (`+SGK01` in `++B1.E2`)
+    pub within: Option<Id<Location>>,
 }
 
 impl Location {
@@ -110,7 +114,9 @@ impl Location {
 
 impl Linked for Location {
     fn refs(&self) -> Vec<ObjectId> {
-        self.space.map(ObjectId::from).into_iter().collect()
+        let mut out: Vec<ObjectId> = self.space.map(ObjectId::from).into_iter().collect();
+        out.extend(self.within.map(ObjectId::from));
+        out
     }
 
     fn name(&self) -> String {
@@ -144,7 +150,8 @@ choice! {
 }
 
 /// A control voltage of a cabinet (`24 V DC`).
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
 pub struct Voltage {
     pub volts: f64,
     pub current: Current,
@@ -157,7 +164,8 @@ impl std::fmt::Display for Voltage {
 }
 
 /// A switchgear assembly at a location, with the data EN 61439 asks for.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
 pub struct Cabinet {
     /// its place (`+SGK01`); one cabinet per place
     pub location: Id<Location>,

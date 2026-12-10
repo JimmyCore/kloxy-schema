@@ -1,5 +1,6 @@
 //! The kinds of project objects, listed once: ids, owned objects, borrowed objects and the tables that hold them.
 
+use crate::edit::Holder;
 use crate::id::{Id, Table};
 use crate::{AttributeDef, Cabinet, Company, Document, Issue, Location, Offer, Order, Party, Person, Plant, Schematic, Space, Trade};
 
@@ -34,7 +35,13 @@ macro_rules! kinds {
             pub fn code(self) -> &'static str {
                 match self { $(ObjectKind::$kind => $code,)* }
             }
+
+            pub fn from_code(code: &str) -> Option<ObjectKind> {
+                Self::ALL.iter().copied().find(|k| k.code() == code)
+            }
         }
+
+        crate::id::by_code!(ObjectKind, concat!($($code, " "),*));
 
         /// The id of an object of any kind.
         #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -49,11 +56,48 @@ macro_rules! kinds {
             pub fn number(self) -> u32 {
                 match self { $(ObjectId::$kind(i) => i.as_u32(),)* }
             }
+
+            /// The id of kind `kind` with number `n`; `None` for 0.
+            pub fn of(kind: ObjectKind, n: u32) -> Option<ObjectId> {
+                if n == 0 {
+                    return None;
+                }
+                Some(match kind { $(ObjectKind::$kind => ObjectId::$kind(Id::from_u32(n)),)* })
+            }
+
+            /// `plant:3`, as in files.
+            pub fn code(self) -> String {
+                format!("{}:{}", self.kind().code(), self.number())
+            }
+
+            pub fn from_code(code: &str) -> Option<ObjectId> {
+                let (kind, n) = code.split_once(':')?;
+                ObjectId::of(ObjectKind::from_code(kind)?, n.parse().ok()?)
+            }
+        }
+
+        impl serde::Serialize for ObjectId {
+            fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+                s.serialize_str(&self.code())
+            }
+        }
+
+        impl<'de> serde::Deserialize<'de> for ObjectId {
+            fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+                let code = String::deserialize(d)?;
+                ObjectId::from_code(&code).ok_or_else(|| serde::de::Error::custom(format!("«{code}» ist keine Objekt-Id wie «plant:3»")))
+            }
         }
 
         $(impl From<Id<$kind>> for ObjectId {
             fn from(id: Id<$kind>) -> ObjectId {
                 ObjectId::$kind(id)
+            }
+        }
+
+        impl From<Id<$kind>> for Holder {
+            fn from(id: Id<$kind>) -> Holder {
+                Holder::Object(ObjectId::$kind(id))
             }
         })*
 
@@ -94,7 +138,8 @@ macro_rules! kinds {
         }
 
         /// The objects of a project, one table per kind. Changed only by the project's operations.
-        #[derive(Clone, Debug, Default, PartialEq)]
+        #[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+        #[serde(default)]
         pub struct Tables { $(pub $table: Table<$kind>,)* }
 
         impl Tables {
@@ -135,6 +180,21 @@ macro_rules! kinds {
                 match (id, o) {
                     $((ObjectId::$kind(i), Object::$kind(x)) => self.$table.restore(i, x),)*
                     _ => {}
+                }
+            }
+
+            /// A copy of the object `id`.
+            pub(crate) fn object(&self, id: ObjectId) -> Option<Object> {
+                match id { $(ObjectId::$kind(i) => self.$table.get(i).cloned().map(Object::$kind),)* }
+            }
+
+            /// Puts `o` under `id`, or removes `id` for `None`; the id stays taken either way.
+            pub(crate) fn put(&mut self, id: ObjectId, o: Option<Object>) {
+                match o {
+                    Some(o) => self.restore(id, o),
+                    None => {
+                        self.remove(id);
+                    }
                 }
             }
 

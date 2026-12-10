@@ -7,7 +7,8 @@ use crate::{Address, Id};
 
 /// A company. Companies are kept in the company's address book; a project holds the ones it uses, linked by
 /// `master_key`, so it stays valid offline.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
 pub struct Company {
     pub name: String,
     /// `AG`, `GmbH`, `Einzelfirma`
@@ -40,7 +41,8 @@ impl Linked for Company {
 }
 
 /// A person, mostly someone of a company.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
 pub struct Person {
     pub name: String,
     /// `Projektleiter`, `Bauleiter`
@@ -61,7 +63,8 @@ impl Linked for Person {
 }
 
 /// A trade (`H` Heizung, `E` Elektro), with its BKP or eBKP-H number.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
 pub struct Trade {
     /// letter after AKS (`H`, `L`, `K`, `S`, `E`, `G`)
     pub code: String,
@@ -104,7 +107,8 @@ choice! {
 }
 
 /// A company in a role in this project, with its contacts.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
 pub struct Party {
     pub role: PartyRole,
     pub company: Id<Company>,

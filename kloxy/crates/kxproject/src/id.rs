@@ -1,7 +1,28 @@
 //! Ids per object kind and the table that gives them.
 
+use serde::de::{DeserializeOwned, Error as _};
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use std::collections::BTreeMap;
 use std::marker::PhantomData;
+
+/// Stores a type with `code()` and `from_code()` as its code; `$expected` names the codes in an error.
+macro_rules! by_code {
+    ($name:ty, $expected:expr) => {
+        impl serde::Serialize for $name {
+            fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+                s.serialize_str(self.code())
+            }
+        }
+
+        impl<'de> serde::Deserialize<'de> for $name {
+            fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+                let code = String::deserialize(d)?;
+                <$name>::from_code(&code).ok_or_else(|| serde::de::Error::custom(format!("«{code}» ist keiner von: {}", $expected)))
+            }
+        }
+    };
+}
+pub(crate) use by_code;
 
 /// Id of an object of kind `T`, unique in its project and never given again. Typed, so an id of a plant cannot be
 /// passed where a company is meant.
@@ -63,6 +84,22 @@ impl<T> std::fmt::Debug for Id<T> {
 impl<T> std::fmt::Display for Id<T> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "{}", self.n)
+    }
+}
+
+impl<T> Serialize for Id<T> {
+    fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        s.serialize_u32(self.n)
+    }
+}
+
+impl<'de, T> Deserialize<'de> for Id<T> {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        let n = u32::deserialize(d)?;
+        if n == 0 {
+            return Err(D::Error::custom("Id 0 gibt es nicht"));
+        }
+        Ok(Id::from_u32(n))
     }
 }
 
@@ -136,6 +173,57 @@ impl<T> Table<T> {
         if id.n + 1 == self.next {
             self.next = id.n;
         }
+    }
+}
+
+/// One object in a file: its id beside its fields.
+#[derive(Serialize)]
+struct RowOut<'a, T> {
+    id: u32,
+    #[serde(flatten)]
+    item: &'a T,
+}
+
+#[derive(Deserialize)]
+struct RowIn<T> {
+    id: u32,
+    #[serde(flatten)]
+    item: T,
+}
+
+#[derive(Serialize)]
+struct TableOut<'a, T> {
+    next: u32,
+    rows: Vec<RowOut<'a, T>>,
+}
+
+#[derive(Deserialize)]
+#[serde(bound = "T: DeserializeOwned")]
+struct TableIn<T> {
+    next: u32,
+    rows: Vec<RowIn<T>>,
+}
+
+/// Written as the next free id and the rows in the order of their ids, so the next id survives deleting the newest.
+impl<T: Serialize> Serialize for Table<T> {
+    fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        TableOut { next: self.next, rows: self.items.iter().map(|(id, item)| RowOut { id: id.n, item }).collect() }.serialize(s)
+    }
+}
+
+impl<'de, T: DeserializeOwned> Deserialize<'de> for Table<T> {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        let t = TableIn::<T>::deserialize(d)?;
+        let mut out = Table { items: BTreeMap::new(), next: t.next.max(1) };
+        for r in t.rows {
+            if r.id == 0 || r.id >= out.next {
+                return Err(D::Error::custom(format!("Id {} liegt nicht unter der nächsten freien Id {}", r.id, out.next)));
+            }
+            if out.items.insert(Id::from_u32(r.id), r.item).is_some() {
+                return Err(D::Error::custom(format!("Id {} kommt zweimal vor", r.id)));
+            }
+        }
+        Ok(out)
     }
 }
 

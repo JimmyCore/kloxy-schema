@@ -56,6 +56,7 @@ pub(super) fn define(c: &mut Catalog) {
         .field("kind", "Art", choice(LocationKind::CHOICES), P)
         .text("designation", "Kennzeichnung", Access::Derived)
         .one("space", "Im Gebäude", obj(K::Space), Link::Id, P)
+        .one("within", "Liegt in", obj(K::Location), Link::Code, P)
         .one("cabinet", "Schrank", obj(K::Cabinet), Link::Reverse, Access::Derived);
 
     Defs::of(c, obj(K::Cabinet))
@@ -89,6 +90,7 @@ pub(super) fn define(c: &mut Catalog) {
     let mut d = Defs::of(c, obj(K::Plant))
         .text("code", "Anlagencode", P)
         .text("name", "Name", P)
+        .text("function", "Übergeordnete Funktion", P)
         .text("plant_type", "Anlagentyp", P)
         .field("progress", "Fortschritt", choice(Progress::CHOICES), P)
         .field("status", "Status", choice(PlantStatus::CHOICES), Access::Derived)
@@ -99,13 +101,12 @@ pub(super) fn define(c: &mut Catalog) {
         d = d.one(scope_key(*s), s.label(), obj(K::Party), Link::Id, P);
     }
 
-    Defs::of(c, obj(K::Schematic)).text("name", "Name", P).field("format", "Format", choice(SchematicFormat::CHOICES), P).one("cabinet", "Schrank", obj(K::Cabinet), Link::Id, P).one(
-        "trade",
-        "Gewerk",
-        obj(K::Trade),
-        Link::Id,
-        P,
-    );
+    Defs::of(c, obj(K::Schematic))
+        .text("name", "Name", P)
+        .text("path", "Datei", P)
+        .field("format", "Format", choice(SchematicFormat::CHOICES), P)
+        .one("cabinet", "Schrank", obj(K::Cabinet), Link::Id, P)
+        .one("trade", "Gewerk", obj(K::Trade), Link::Id, P);
 
     Defs::of(c, obj(K::Offer))
         .text("number", "Offertnummer", P)
@@ -162,7 +163,7 @@ pub(super) fn define(c: &mut Catalog) {
 
     Defs::of(c, Subject::IssuedDoc).text("revision", "Index beim Versand", P).one("document", "Dokument", obj(K::Document), Link::Id, P);
 
-    let kinds: Vec<(&'static str, &'static str)> = ObjectKind::ALL.iter().map(|k| (k.code(), k.label())).collect();
+    let kinds: Vec<(&'static str, &'static str)> = crate::AttributeOf::all().into_iter().map(|k| (k.code(), k.label())).collect();
     Defs::of(c, obj(K::AttributeDef)).text("key", "Schlüssel", P).text("label", "Bezeichnung", P).field("applies_to", "Gilt für", FieldType::Choice(kinds), P).text("value_type", "Werttyp", P).field(
         "required",
         "Pflichtfeld",
@@ -251,8 +252,8 @@ pub fn object_values(o: ObjectRef<'_>) -> Values {
             v
         }
         ObjectRef::Location(x) => {
-            let Location { level, code: c, name, kind, space } = x;
-            vec![("level", code(level.code())), ("code", text(c)), ("name", text(name)), ("kind", code(kind.code())), ("space", one(*space))]
+            let Location { level, code: c, name, kind, space, within } = x;
+            vec![("level", code(level.code())), ("code", text(c)), ("name", text(name)), ("kind", code(kind.code())), ("space", one(*space)), ("within", one(*within))]
         }
         ObjectRef::Cabinet(x) => {
             let Cabinet { location, name, network_form, rated_current_a, short_circuit_ka, upstream_protection, control_voltages, ip_rating, builder } = x;
@@ -289,10 +290,11 @@ pub fn object_values(o: ObjectRef<'_>) -> Values {
             vec![("role", code(role.code())), ("company", one(Some(*company))), ("contacts", many(contacts)), ("trade", one(*trade))]
         }
         ObjectRef::Plant(x) => {
-            let Plant { code: c, name, trade, plant_type, serves, cabinet, progress, scopes } = x;
+            let Plant { code: c, name, function, trade, plant_type, serves, cabinet, progress, scopes } = x;
             let mut v = vec![
                 ("code", text(c)),
                 ("name", text(name)),
+                ("function", text(function)),
                 ("trade", one(*trade)),
                 ("plant_type", text(plant_type)),
                 ("serves", many(serves)),
@@ -305,8 +307,8 @@ pub fn object_values(o: ObjectRef<'_>) -> Values {
             v
         }
         ObjectRef::Schematic(x) => {
-            let Schematic { name, format, cabinet, trade } = x;
-            vec![("name", text(name)), ("format", code(format.code())), ("cabinet", one(*cabinet)), ("trade", one(*trade))]
+            let Schematic { name, path, format, cabinet, trade } = x;
+            vec![("name", text(name)), ("path", text(path)), ("format", code(format.code())), ("cabinet", one(*cabinet)), ("trade", one(*trade))]
         }
         ObjectRef::Offer(x) => {
             let Offer { number, version, date: d, valid_until, customer, positions: _, discount, vat, status } = x;

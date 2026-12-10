@@ -2648,6 +2648,9 @@ name = "kxproject"
 version = "0.1.0"
 dependencies = [
  "kxmodel",
+ "kxtest",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -2682,6 +2685,7 @@ dependencies = [
  "kxkxp",
  "kxmodel",
  "kxplc",
+ "kxproject",
  "kxtest",
  "schemars 0.8.22",
  "serde",

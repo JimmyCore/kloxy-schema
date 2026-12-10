@@ -7,8 +7,9 @@
 //! changes only through [`Edit`] operations, and after every operation the invariants hold ([`invariants::check`]);
 //! an operation that would break one changes nothing.
 //!
-//! No files and no UI: stores and adapters sit above this crate. The field catalog ([`fields`]) names every field of
-//! the project and of the schematic model for lists, forms, filters and the SDK.
+//! The project is one file `<Name>.kxp` beside its schematics ([`file`]): it lists them, they do not name it. No UI;
+//! the field catalog ([`fields`]) names every field of the project and of the schematic model for lists, forms,
+//! filters and the SDK.
 
 /// An enum with a stable code for files and the SDK and a German label for the UI.
 macro_rules! choice {
@@ -36,6 +37,8 @@ macro_rules! choice {
                 Self::ALL.iter().copied().find(|x| x.code() == code)
             }
         }
+
+        crate::id::by_code!($name, concat!($($code, " "),*));
     };
 }
 
@@ -44,6 +47,7 @@ mod commerce;
 mod documents;
 mod edit;
 pub mod fields;
+pub mod file;
 mod head;
 mod id;
 pub mod invariants;
@@ -54,10 +58,11 @@ mod project;
 mod structure;
 mod values;
 
-pub use attributes::AttributeDef;
+pub use attributes::{AttributeDef, AttributeOf};
 pub use commerce::{Count, Counted, Offer, OfferPosition, OfferStatus, Order, OrderKind, OrderStatus, Price, Quantity};
 pub use documents::{Document, DocumentKind, Issue, IssuePurpose, IssuedDoc, Release};
-pub use edit::{Applied, Edit, EditError, User};
+pub use edit::{Applied, Delta, Edit, EditError, Holder, Merged, User};
+pub use file::{find_project, FileError, Found};
 pub use head::{Head, Phase, ProjectStatus};
 pub use id::{Id, Table};
 pub use kinds::{Linked, Object, ObjectId, ObjectKind, ObjectRef, Tables};

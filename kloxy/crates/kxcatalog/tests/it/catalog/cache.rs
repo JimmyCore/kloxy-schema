@@ -5,8 +5,10 @@ use kxcatalog::{Catalog, SaveError, SearchOptions};
 
 #[test]
 fn open_cached_keeps_a_copy_and_serves_it_read_only_when_the_folder_is_gone() {
-    let (t, _c) = filled("cache1");
+    let (t, mut c) = filled("cache1");
     let d = t.path();
+    let ty = kxcatalog::DeviceType { meta: kxcatalog::Meta::new("geraet.relais"), typ: "RL-24".into(), ..Default::default() };
+    c.save_device_type(ty, None, &who(), "neu").unwrap();
     let cache = kxtest::Temp::new("cache1-local");
     let live = Catalog::open_cached(d, cache.path());
     assert!(live.offline_since().is_none());
@@ -19,6 +21,7 @@ fn open_cached_keeps_a_copy_and_serves_it_read_only_when_the_folder_is_gone() {
     assert!(off.offline_since().is_some());
     assert_eq!(off.products.len(), 3);
     assert_eq!(off.types.len(), 18);
+    assert_eq!(off.device_type_for("", "RL-24").map(|t| t.meta.id.as_str()), Some("geraet.relais"), "device types offline too");
     assert!(!off.search("grundfos", &SearchOptions::default()).is_empty(), "search works offline");
     // read-only: refused, nothing written
     let ty = off.types[0].clone();
