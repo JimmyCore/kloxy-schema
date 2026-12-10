@@ -373,7 +373,8 @@ impl Project {
 /// Key order of `Pge` records as EWF writes them.
 pub const PGE_ORDER: &[&str] = &["num", "idx", "fmt", "cre", "mod", "anl", "ort", "txt"];
 /// Key order of `Sym` records.
-pub const SYM_ORDER: &[&str] = &["sign", "kind", "lage", "pt", "pge", "sym", "ken", "typ", "txt", "name", "ans", "kle", "abb", "que", "box"];
+pub const SYM_ORDER: &[&str] =
+    &["sign", "kind", "lage", "pt", "pge", "sym", "ken", "typ", "txt", "tx1", "tx2", "tx3", "tx4", "tx5", "tx6", "tx7", "tx8", "tx9", "name", "ans", "kle", "abb", "que", "box"];
 
 /// Datensatz `i` eines Abschnitts. Die Datensätze stehen nach Nummer (EWF schreibt sie so, neue kommen mit der
 /// nächsten Nummer hinten dazu): erst binär suchen, das ist bei 3500 Symbolen und Aufrufen in Schleifen entscheidend;

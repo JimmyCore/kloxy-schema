@@ -163,6 +163,25 @@ zweite Zeile"
     step(&mut s, &mut k, sheet, &Edit::SetDeviceText { sheet, device: q.id, field: Field::Note, text: "x".into() });
 }
 
+#[test]
+fn numbered_texts_of_a_device_change_the_same_on_both_stores() {
+    let (mut s, mut k, sheet, _p) = both("numbered");
+    let q = device_of(&s, kxmodel::Class::Protection);
+    let set = |number: u8, text: &str| Edit::SetNumberedText { sheet, device: q.id, number, text: text.into() };
+    step(&mut s, &mut k, sheet, &set(1, " Gerät A "));
+    step(&mut s, &mut k, sheet, &set(4, "Schrank 2"));
+    step(&mut s, &mut k, sheet, &set(2, "Mitte"));
+    step(&mut s, &mut k, sheet, &set(1, "Gerät A"));
+    step(&mut s, &mut k, sheet, &set(4, ""));
+    let rec = s.devices().placement(q.placement.unwrap()).cloned().expect("in the register");
+    assert_eq!(rec.texts, [(1, "Gerät A".to_string()), (2, "Mitte".to_string())]);
+    // refused the same way on both
+    step(&mut s, &mut k, sheet, &set(0, "x"));
+    step(&mut s, &mut k, sheet, &set(10, "x"));
+    let wire = s.model(PAGE).unwrap().wires[0].id;
+    step(&mut s, &mut k, sheet, &Edit::SetNumberedText { sheet, device: wire, number: 1, text: "x".into() });
+}
+
 /// A device that a contact mirror or a PLC card keeps in the register in ways the kloxy store does not follow yet.
 fn left_to_ewf(d: &kxmodel::Placement) -> bool {
     let contact = matches!(d.role, kxmodel::Role::Linked | kxmodel::Role::LinkedPart) && matches!(d.class, kxmodel::Class::Coil | kxmodel::Class::Switch | kxmodel::Class::Protection);

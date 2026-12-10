@@ -23,7 +23,7 @@ pub const SUB_KIND: &str = "LGer";
 const TEXT_KEYS: [&str; 3] = ["tx1", "tx2", "tx3"];
 
 /// Reihenfolge der Zeilen eines `Sym` (wie EWF).
-const ORDER: &[&str] = &["sign", "kind", "lage", "pt", "pge", "sym", "ken", "typ", "txt", "tx1", "tx2", "tx3", "name", "ans"];
+const ORDER: &[&str] = &["sign", "kind", "lage", "pt", "pge", "sym", "ken", "typ", "txt", "tx1", "tx2", "tx3", "tx4", "tx5", "tx6", "tx7", "tx8", "tx9", "name", "ans"];
 const SYMB_ORDER: &[&str] = &["pt", "kind", "rect", "sym", "ref", "ext", "typ"];
 
 /// Felder, die ein verknüpftes Prinzip-Symbol zeigt, in der Reihenfolge von oben nach unten.

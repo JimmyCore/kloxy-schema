@@ -67,6 +67,11 @@ impl KindCode {
     }
 }
 
+/// Is the form field `key` (the key of a `FormKind::Field`) the title of the sheet?
+pub fn is_title_field(key: &str) -> bool {
+    key == "Pge_tit_0"
+}
+
 /// Field of a device text from its object kind (`sKen` …); `None` if it is none.
 pub fn field_from_kind(kind: &str) -> Option<Field> {
     let k = kind.trim();

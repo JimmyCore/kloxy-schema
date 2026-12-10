@@ -478,6 +478,7 @@ impl Project {
             Edit::SetDeviceText { device, field, text, .. } => text::set_device_text(f, reg, model.ok_or(EditError::NoSheet(edit.sheet()))?, *device, field, text),
             Edit::SetPinName { pin, name, .. } => text::set_pin_name(f, reg, model.ok_or(EditError::NoSheet(edit.sheet()))?, *pin, name),
             Edit::SetText { text, to, .. } => text::set_text(f, reg, model.ok_or(EditError::NoSheet(edit.sheet()))?, *text, to),
+            Edit::SetNumberedText { device, number, text, .. } => text::set_numbered_text(f, reg, model.ok_or(EditError::NoSheet(edit.sheet()))?, *device, *number, text),
             #[allow(unreachable_patterns)]
             _ => Err(refused("Diese Operation")),
         }
@@ -605,7 +606,7 @@ impl Store for Project {
         // the operations on texts look at the model of the sheet as it is
         let follows = |w: &Wires| self.router.is_some() && !matches!(w, Wires::Stay);
         let needs_model = match edit {
-            Edit::SetTag { .. } | Edit::SetArticle { .. } | Edit::SetDeviceText { .. } | Edit::SetPinName { .. } | Edit::SetText { .. } => true,
+            Edit::SetTag { .. } | Edit::SetArticle { .. } | Edit::SetDeviceText { .. } | Edit::SetPinName { .. } | Edit::SetText { .. } | Edit::SetNumberedText { .. } => true,
             Edit::Move { wires, .. } | Edit::MoveParts { wires, .. } => follows(wires),
             _ => false,
         };

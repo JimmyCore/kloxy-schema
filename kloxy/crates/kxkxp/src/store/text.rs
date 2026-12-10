@@ -171,7 +171,8 @@ fn put_text(f: &mut SheetFile, reg: &mut Register, id: ElementId, text: &str) ->
     }
     let (kind, field) = match &d.parts[pi] {
         Part::Text { field, .. } if field == "tag" => (Kind::Tag, field.clone()),
-        Part::Text { field, .. } if field == "type" => (Kind::Article, field.clone()),
+        // the first type text is the article; a further one shows something else (a maker) and changes alone
+        Part::Text { field, .. } if field == "type" && d.parts.iter().position(|p| matches!(p, Part::Text { field, .. } if field == "type")) == Some(pi) => (Kind::Article, field.clone()),
         Part::Text { field, .. } => (Kind::Other, field.clone()),
         Part::Pin { label: Some(_), .. } => (Kind::Pin, "pin".to_string()),
         Part::Port { label: Some(_), .. } => (Kind::Other, "point".to_string()),
@@ -249,6 +250,48 @@ pub(super) fn set_device_text(f: &mut SheetFile, reg: &mut Register, m: &Sheet, 
     }
     let t = device_text(m, device, field)?;
     put_text(f, reg, t, text)
+}
+
+/// The numbered text `number` the register keeps for the device `device` is part of; the text part of that number on the
+/// device shows it too. Unchanged when the register has it already.
+pub(super) fn set_numbered_text(f: &mut SheetFile, reg: &mut Register, m: &Sheet, device: ElementId, number: u8, text: &str) -> Result<(), EditError> {
+    if !(1..=9).contains(&number) {
+        return Err(EditError::Refused("Die Textnummer geht von 1 bis 9.".into()));
+    }
+    let pid = m.device_of(device).and_then(|d| d.placement).ok_or(EditError::WrongElement(device, "kein Teil eines Geräts"))?.as_i64();
+    let value = text.trim();
+    let Some(rec) = reg.placements.iter_mut().find(|p| p.id == pid) else { return Ok(()) };
+    let at = rec.texts.iter().position(|t| t.number == number);
+    if at.map(|i| rec.texts[i].text.trim()).unwrap_or_default() == value {
+        return Ok(());
+    }
+    match (at, value.is_empty()) {
+        (Some(i), true) => {
+            rec.texts.remove(i);
+        }
+        (Some(i), false) => rec.texts[i].text = value.to_string(),
+        (None, true) => {}
+        (None, false) => {
+            let i = rec.texts.iter().position(|t| t.number > number).unwrap_or(rec.texts.len());
+            rec.texts.insert(i, file::NumberedText { number, text: value.to_string() });
+        }
+    }
+    let field = format!("text{number}");
+    for k in 0..f.items.len() {
+        let Item::Device(d) = &mut f.items[k] else { continue };
+        if d.placement != Some(pid) {
+            continue;
+        }
+        for p in d.parts.iter_mut().filter(|p| matches!(p, Part::Text { field: x, .. } if *x == field)) {
+            match p {
+                // an emptied text keeps its box, as the sheet does
+                Part::Text { text: t, .. } if value.is_empty() => t.clear(),
+                p => put_part_text(p, value),
+            }
+        }
+        refresh_outline(d);
+    }
+    Ok(())
 }
 
 pub(super) fn set_pin_name(f: &mut SheetFile, reg: &mut Register, m: &Sheet, pin: ElementId, name: &str) -> Result<(), EditError> {
