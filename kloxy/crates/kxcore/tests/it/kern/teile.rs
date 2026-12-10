@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 const OWNERS: [(&str, &str); 3] = [("view", "workspace"), ("tool", "draw"), ("ai", "ai")];
 
 fn rs_files(dir: &Path, out: &mut Vec<PathBuf>) {
-    let Ok(rd) = std::fs::read_dir(dir) else { return };
+    let rd = std::fs::read_dir(dir).unwrap_or_else(|e| panic!("{}: {e}", dir.display()));
     for e in rd.flatten() {
         let p = e.path();
         if p.is_dir() {
