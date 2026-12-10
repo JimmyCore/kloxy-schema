@@ -2,8 +2,8 @@
 //! step, a device shows further terminals on another sheet one per click, and the AI tools do the same by tag. One
 //! file, one test: the company folder holds for the whole flow.
 
-use kxagents::agents::Store;
 use super::hilfe::{ev, free_spot};
+use kxagents::agents::Store;
 use kxcore::{exec, exec_arg, Tool, Workspace};
 use kxmodel::ElementId;
 use serde_json::json;

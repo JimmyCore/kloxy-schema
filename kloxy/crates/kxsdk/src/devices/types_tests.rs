@@ -118,7 +118,12 @@ mod typed {
             meta: Meta::new("geraet.pumpe"),
             typ: "UP 25".into(),
             connections: vec![c("L", ConnRole::L), c("N", ConnRole::N), c("PE", ConnRole::Pe)],
-            options: vec![DevOption { key: "stoermeldung".into(), label: "Störmeldung".into(), connections: vec![c("11", ConnRole::ContactCommon), c("14", ConnRole::ContactMake)], ..Default::default() }],
+            options: vec![DevOption {
+                key: "stoermeldung".into(),
+                label: "Störmeldung".into(),
+                connections: vec![c("11", ConnRole::ContactCommon), c("14", ConnRole::ContactMake)],
+                ..Default::default()
+            }],
             ..Default::default()
         }
     }
@@ -129,7 +134,11 @@ mod typed {
         let plc = |a: &str| kxplc::Catalog::bundled().get(a).cloned();
         let one = DeviceId::from_i64(1);
         assert_eq!(type_of(&pump(vec![view(10, Role::Main, "up 25", &["L"])]), one, &types, plc).map(|t| t.meta.id), Some("geraet.pumpe".into()));
-        assert_eq!(type_of(&pump(vec![view(10, Role::Main, "", &["L"]), view(20, Role::Linked, "UP 25", &["11"])]), one, &types, plc).map(|t| t.meta.id), Some("geraet.pumpe".into()), "any view's article");
+        assert_eq!(
+            type_of(&pump(vec![view(10, Role::Main, "", &["L"]), view(20, Role::Linked, "UP 25", &["11"])]), one, &types, plc).map(|t| t.meta.id),
+            Some("geraet.pumpe".into()),
+            "any view's article"
+        );
         assert_eq!(type_of(&pump(vec![view(10, Role::Main, "PCD2.E110", &[])]), one, &types, plc).map(|t| t.meta.id), Some("plc.pcd2.e110".into()), "a PLC card by its module");
         assert!(type_of(&pump(vec![view(10, Role::Main, "", &["L"])]), one, &types, plc).is_none());
         let own = DeviceType { meta: Meta::new("geraet.e110"), typ: "PCD2.E110".into(), ..Default::default() };

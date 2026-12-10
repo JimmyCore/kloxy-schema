@@ -17,7 +17,9 @@ fn pump_type() -> DeviceType {
         typ: "UP 25-60".into(),
         name: "Umwälzpumpe".into(),
         connections: vec![c("L", ConnRole::L), c("N", ConnRole::N), c("PE", ConnRole::Pe)],
-        options: vec![DevOption { key: "stoermeldung".into(), label: "Störmeldung".into(), connections: vec![c("11", ConnRole::ContactCommon), c("14", ConnRole::ContactMake)], ..Default::default() }],
+        options: vec![DevOption {
+            key: "stoermeldung".into(), label: "Störmeldung".into(), connections: vec![c("11", ConnRole::ContactCommon), c("14", ConnRole::ContactMake)], ..Default::default()
+        }],
         ..Default::default()
     }
 }

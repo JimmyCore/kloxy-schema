@@ -61,7 +61,17 @@ pub fn typed_connections(devs: &Devices, dev: DeviceId, ty: Option<&DeviceType>,
         .collect();
     for s in drawn {
         if !out.iter().any(|c| c.name == s.name) {
-            out.push(TypedConn { name: s.name, label: String::new(), role: ConnRole::Other, kind: ConnKind::Terminal, group: String::new(), option: None, drawn_only: true, origin: Origin::Stored, views: s.views });
+            out.push(TypedConn {
+                name: s.name,
+                label: String::new(),
+                role: ConnRole::Other,
+                kind: ConnKind::Terminal,
+                group: String::new(),
+                option: None,
+                drawn_only: true,
+                origin: Origin::Stored,
+                views: s.views,
+            });
         }
     }
     out
@@ -114,7 +124,15 @@ pub fn from_module(m: &ModuleType) -> DeviceType {
     for ch in &m.channels {
         let limits = Limits { signals: ch.signals.iter().map(|s| s.code().to_string()).collect(), ..Default::default() };
         for t in &ch.terminals {
-            push(Conn { name: t.terminal.clone(), label: label(&t.terminal), role: role_of(t.role, ch.kind), group: ch.name.clone(), limits: limits.clone(), origin: Origin::DataSheet, ..Default::default() });
+            push(Conn {
+                name: t.terminal.clone(),
+                label: label(&t.terminal),
+                role: role_of(t.role, ch.kind),
+                group: ch.name.clone(),
+                limits: limits.clone(),
+                origin: Origin::DataSheet,
+                ..Default::default()
+            });
         }
     }
     for p in &m.ports {
@@ -151,13 +169,5 @@ pub fn from_module(m: &ModuleType) -> DeviceType {
         (_, false) => Status::Draft,
     };
     let successor = Some(m.successor.trim()).filter(|s| !s.is_empty()).map(module_type_id);
-    DeviceType {
-        meta: Meta { status, successor, ..Meta::new(&module_type_id(&m.typ)) },
-        maker: m.maker.clone(),
-        typ: m.typ.clone(),
-        name: m.title.clone(),
-        connections,
-        groups,
-        options,
-    }
+    DeviceType { meta: Meta { status, successor, ..Meta::new(&module_type_id(&m.typ)) }, maker: m.maker.clone(), typ: m.typ.clone(), name: m.title.clone(), connections, groups, options }
 }

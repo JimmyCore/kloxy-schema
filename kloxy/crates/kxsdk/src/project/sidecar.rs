@@ -158,7 +158,9 @@ impl KProject {
             }
         };
         let list = &mut self.device_options[i].options;
-        list.retain(|k| !k.eq_ignore_ascii_case(key) && !(on && others.iter().any(|o| o.eq_ignore_ascii_case(k))));
+        // the key itself goes, and when choosing, the other options of its choice
+        let gone = |k: &String| k.eq_ignore_ascii_case(key) || (on && others.iter().any(|o| o.eq_ignore_ascii_case(k)));
+        list.retain(|k| !gone(k));
         if on {
             list.push(key.to_string());
         }
