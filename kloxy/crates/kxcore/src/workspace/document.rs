@@ -40,6 +40,8 @@ pub struct Document {
     /// number of new steps (`checkpoint`), unlike `step_seq` without redo: from it `enforce` sees whether an
     /// input or command changed something
     pub(super) checkpoints: u64,
+    /// number of changes joined into the last step without a new one (a key held down): `enforce` checks them too
+    pub(crate) joins: u64,
     /// what the last undo or redo step did (`take_step_note`)
     pub(super) step_note: String,
     /// follow-up after changes (`plant::follow`)

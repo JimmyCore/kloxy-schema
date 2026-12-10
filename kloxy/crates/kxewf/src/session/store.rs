@@ -8,7 +8,9 @@
 use super::{default_line_style, Session, Transform};
 use crate::library::SymbolFile;
 use crate::style::{Attr, Style};
-use kxmodel::edit::{plain_follow, Applied, Book, Edit, EditError, Figure, Fill, HeadData, History, Look, Rgb, SheetEdit, SheetInfo, Store, Stroke, Symbol, SymbolBody, SymbolDef, Turn, Undo, Wires};
+use kxmodel::edit::{
+    plain_follow, Applied, Book, Edit, EditError, Figure, Fill, HeadData, History, Look, Rgb, SheetEdit, SheetInfo, Splice, Store, Stroke, Symbol, SymbolBody, SymbolDef, Turn, Undo, Wires,
+};
 use kxmodel::{Align, DevPart, ElementId, Field, Sheet, SheetId, What, P};
 use std::sync::Arc;
 
@@ -425,13 +427,20 @@ impl Store for Session {
             Edit::AddText { at, text, size, .. } => {
                 self.add_text(num, *at, text, *size).ok_or(EditError::NoSheet(sheet))?;
             }
-            Edit::Place { symbol, at, tag, .. } => {
+            Edit::Place { symbol, at, tag, turn, splice, .. } => {
                 let file = match symbol {
                     Symbol::Named(n) => self.symbol_lookup.as_ref().and_then(|f| f(n)).ok_or_else(|| EditError::NoSymbol(n.clone()))?,
                     Symbol::Defined(d) => read_symbol(d)?,
                 };
                 let name = symbol.name();
-                self.place_symbol(num, &file, *at, tag.as_deref()).ok_or_else(|| EditError::Refused(format!("Das Symbol «{name}» liess sich nicht setzen.")))?;
+                let ops: Vec<Transform> = turn.iter().map(|t| transform(*t)).collect();
+                let placed = match splice {
+                    Splice::Cut { keep } if ops.is_empty() && keep.is_empty() => self.place_symbol(num, &file, *at, tag.as_deref()),
+                    // turned first, then cut at the turned pins
+                    Splice::Cut { keep } => self.place_symbol_ops(num, &file, *at, tag.as_deref(), &ops, true, &keep.iter().copied().collect()),
+                    Splice::Lay => self.place_symbol_ops(num, &file, *at, tag.as_deref(), &ops, false, &Default::default()),
+                };
+                placed.ok_or_else(|| EditError::Refused(format!("Das Symbol «{name}» liess sich nicht setzen.")))?;
             }
             Edit::Move { ids, by, wires, .. } => self.moved(num, sheet, ids, *by, *wires, true)?,
             Edit::MoveParts { ids, by, wires, .. } => self.moved(num, sheet, ids, *by, *wires, false)?,

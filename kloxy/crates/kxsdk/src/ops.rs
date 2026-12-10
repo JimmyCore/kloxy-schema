@@ -5,7 +5,7 @@ use kxewf::library::SymbolFile;
 use kxewf::session::store::{definition, reads_as_wire, stroke_of_style, style_of_stroke};
 use kxewf::session::Session;
 use kxewf::style::Style;
-use kxmodel::edit::{Applied, Edit, EditError, Schematic, Symbol};
+use kxmodel::edit::{Applied, Edit, EditError, Schematic, Splice, Symbol};
 use kxmodel::{DevPart, ElementId, Field, SheetId, What, P};
 use std::sync::Arc;
 
@@ -83,7 +83,7 @@ pub fn place(s: &mut Session, page: i64, file: &SymbolFile, at: P, tag: Option<&
     // a sheet nobody opened yet has no id
     let _ = s.ensure_loaded(page);
     let symbol = symbol(file);
-    apply(s, page, |sheet| Edit::Place { sheet, symbol, at, tag: tag.map(str::to_string) }).map(|done| done.new)
+    apply(s, page, |sheet| Edit::Place { sheet, symbol, at, tag: tag.map(str::to_string), turn: vec![], splice: Splice::default() }).map(|done| done.new)
 }
 
 /// The symbol file a caller holds as a symbol for [`Edit::Place`]: its definition goes along, so the project keeps the
