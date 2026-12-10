@@ -13,9 +13,7 @@ pub struct WirePlan {
 
 /// Wires, junction dots and device connections of a page without the nets (one cheap pass; the basis of [`plan_wires_on`]).
 pub fn wire_geometry(doc: &Doc) -> PageGraph {
-    let mut g = PageGraph::default();
-    collect(doc, &mut g);
-    g
+    PageGraph::geometry(collect(doc))
 }
 
 /// What drawing the wires `segs` (in this order, each as `add_wire` with `auto_dots`, else as `add_line`) does to the page
@@ -180,20 +178,5 @@ impl Session {
     pub fn wire_segments(&self, num: i64) -> Vec<[f64; 4]> {
         let Some(doc) = self.doc(num) else { return vec![] };
         doc.objects.iter().filter(|o| is_wire(o)).filter_map(|o| o.raw_nums("line").filter(|v| v.len() >= 4).map(|v| [v[0], v[1], v[2], v[3]])).collect()
-    }
-}
-
-impl PageGraph {
-    /// Wire segments (x0, y0, x1, y1) of net `k`.
-    pub fn net_segments(&self, k: usize) -> Vec<[f64; 4]> {
-        let Some(net) = self.nets.get(k) else { return vec![] };
-        self.segs
-            .iter()
-            .filter(|s| net.wires.contains(&s.id))
-            .map(|s| {
-                let (a, b) = (unkey(s.a), unkey(s.b));
-                [a[0], a[1], b[0], b[1]]
-            })
-            .collect()
     }
 }
