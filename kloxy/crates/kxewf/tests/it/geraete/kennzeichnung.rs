@@ -61,7 +61,7 @@ fn tag_operations() {
         if !kind.starts_with('M') || kind.contains("Kle") || kind.contains("Kab") || kind.contains("Abb") {
             continue;
         }
-        let (l, n) = kxewf::project::split_tag(&r.get_str("txt").unwrap_or_default());
+        let (l, n) = kxmodel::placing::split_tag(&r.get_str("txt").unwrap_or_default());
         if let Some(n) = n {
             if r.get_str("used").map(|u| u.trim() != "0").unwrap_or(true) {
                 per_letter.entry(l).or_default().push(n);

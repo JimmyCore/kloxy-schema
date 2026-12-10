@@ -109,6 +109,7 @@ mod tests {
             article: String::new(),
             class: Class::Equipment,
             role: Role::Main,
+            family: Default::default(),
             at: [0.0, 0.0],
             bbox: None,
             frame: None,

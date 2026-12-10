@@ -227,7 +227,7 @@ impl Project {
         let mut r = Record::new(format!("Ken {idx}"));
         r.lines.push(Line::new("used 0"));
         r.lines.push(Line::new(format!("kind {kind}")));
-        let (_, num) = split_tag(txt);
+        let (_, num) = kxmodel::placing::split_tag(txt);
         r.lines.push(Line::new(format!("num {}", num.unwrap_or(1))));
         if !anl.is_empty() {
             r.lines.push(Line::new(format!("anl {anl}")));
@@ -404,16 +404,4 @@ pub fn rec_index(r: &Record) -> i64 {
 /// Kind family for tag matching (`MGer_M` and `mKon_K` share letter K...).
 fn ken_family(kind: &str) -> String {
     kind.rsplit('_').next().unwrap_or(kind).to_string()
-}
-
-/// Splits a tag like "K12" into ("K", Some(12)).
-pub fn split_tag(t: &str) -> (String, Option<i64>) {
-    let t = t.trim_start_matches(['-', '=', '+']);
-    // Blattnummer vorne („101M2“ nach Pfad, „123K1“ nach Blatt): Buchstabe und Nummer stehen dahinter
-    let lead = t.find(|c: char| !c.is_ascii_digit()).unwrap_or(t.len());
-    let t = if lead > 0 && t[lead..].starts_with(|c: char| c.is_alphabetic()) { &t[lead..] } else { t };
-    let pos = t.find(|c: char| c.is_ascii_digit()).unwrap_or(t.len());
-    let (a, b) = t.split_at(pos);
-    let digits: String = b.chars().take_while(|c| c.is_ascii_digit()).collect();
-    (a.to_string(), digits.parse().ok())
 }

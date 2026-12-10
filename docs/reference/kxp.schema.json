@@ -2083,6 +2083,10 @@
           "class": {
             "$ref": "#/definitions/Class"
           },
+          "family": {
+            "description": "the symbols that make up one device together (`Kle_X`); empty when none",
+            "type": "string"
+          },
           "frame": {
             "description": "outline of the symbol drawing",
             "items": {

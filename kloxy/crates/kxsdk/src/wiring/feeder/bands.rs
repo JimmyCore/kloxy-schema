@@ -204,6 +204,7 @@ mod tests {
             article: String::new(),
             class,
             role: Role::Main,
+            family: Default::default(),
             at,
             bbox: None,
             frame: None,

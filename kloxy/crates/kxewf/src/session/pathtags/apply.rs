@@ -1,9 +1,10 @@
 //! Applying the rule to the whole project.
 
 use super::pattern::*;
-use crate::project::{rec_index, split_tag};
+use crate::project::rec_index;
 use crate::session::xref::master_of;
 use crate::session::Session;
+use kxmodel::placing::split_tag;
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 /// Sheet, column, height from the top, x.

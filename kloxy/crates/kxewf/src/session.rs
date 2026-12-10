@@ -5,7 +5,7 @@ use crate::doc::{write_atomic, Doc, Obj};
 use crate::draw::text_width;
 use crate::library::SymbolFile;
 use crate::num::{fmt_nums, key_nums, parse_nums};
-use crate::project::{page_file_name, rec_index, split_tag, Project};
+use crate::project::{page_file_name, rec_index, Project};
 use crate::raw::{Entry, Line, Record};
 use crate::style::{self, Attr, Style};
 use std::collections::{BTreeMap, BTreeSet, HashMap};

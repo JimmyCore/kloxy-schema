@@ -585,6 +585,9 @@ pub struct Device {
     pub article: String,
     pub class: Class,
     pub role: Role,
+    /// the symbols that make up one device together (`Kle_X`); empty when none
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub family: String,
     /// insertion point
     pub at: P,
     /// quarter turns counter-clockwise from the symbol as defined, after mirroring left and right

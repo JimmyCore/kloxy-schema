@@ -139,6 +139,7 @@ mod tests {
             article: String::new(),
             class: Class::Coil,
             role: Role::Main,
+            family: Default::default(),
             at,
             bbox: None,
             frame: None,

@@ -14,8 +14,9 @@
 
 use super::xref::que_slots;
 use super::Session;
-use crate::project::{rec_index, split_tag};
+use crate::project::rec_index;
 use crate::raw::Record;
+use kxmodel::placing::split_tag;
 use std::collections::BTreeMap;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]

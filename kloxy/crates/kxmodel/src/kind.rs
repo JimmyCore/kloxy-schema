@@ -1,67 +1,86 @@
-//! Was ein Gerät ist: seine Klasse (Klemme, Motor, Schutz …), mit der die Fachlogik arbeitet, seine Rolle als
-//! Darstellung, und welche Texte ein Gerät haben kann. Wie ein Format diese Werte schreibt (EWF: Symbolart `MGer_M`,
-//! Objektart `sKen`), weiss nur sein Adapter (`kxewf::model`).
+//! What a device is: its class (terminal, motor, protection …) the domain logic works with, its role as a placement,
+//! the family its symbols share, and which texts a device can have. How a format writes these values (EWF: symbol kind
+//! `MGer_M`, object kind `sKen`) only its adapter knows (`kxewf::model`).
 
-/// Rolle einer Darstellung im Gerät.
+/// Role of a placement in its device.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum Role {
-    /// Hauptsymbol, trägt das Kennzeichen (die erste Klemme einer Leiste, die Spule, der Motor)
+    /// main symbol, carries the tag (the first terminal of a strip, the coil, the motor)
     Main,
-    /// Teilsymbol desselben Geräts (weitere Klemmen einer Leiste, weitere Adern eines Kabels)
+    /// part symbol of the same device (further terminals of a strip, further cores of a cable)
     Part,
-    /// Darstellung eines Geräts an anderer Stelle (Kontakt eines Schützes, Kasten im Prinzipschema, SPS-Box)
+    /// the device shown elsewhere (contact of a contactor, box in the principle diagram, PLC box)
     Linked,
-    /// Teil einer Darstellung (Verweise der Schienen, Kanalzeilen einer SPS-Karte)
+    /// part of such a view (references of the rails, channel rows of a PLC card)
     LinkedPart,
-    /// alles andere
+    /// everything else
     #[default]
     Other,
 }
 
 impl Role {
-    /// Teil eines Geräts, das sein Kennzeichen beim Hauptsymbol hat.
+    /// Part of a device that has its tag at the main symbol.
     pub fn is_part(self) -> bool {
         matches!(self, Role::Part | Role::LinkedPart)
     }
 }
 
-/// Art eines Feldgeräts.
+/// The symbols that make up one device together: a main symbol and its part symbols share the family (the terminals of
+/// a strip, the cores of a cable). Empty when the format names none.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
+pub struct Family(String);
+
+impl Family {
+    pub fn new(name: impl Into<String>) -> Family {
+        Family(name.into())
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+}
+
+/// Kind of a field device.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum FieldKind {
-    /// Motor, Pumpe, Ventilator
+    /// motor, pump, fan
     Motor,
-    /// Fühler, Wächter, Messwiderstand
+    /// sensor, switch, measuring resistor
     Sensor,
-    /// Ventil, Stellantrieb, Klappe
+    /// valve, actuator, damper
     Actuator,
-    /// Heizung, Leuchte
+    /// heater, light
     Heater,
 }
 
-/// Wozu ein Gerät da ist: die Einteilung, mit der Blattaufbau, Feldabgang, Prüfungen und KI arbeiten.
+/// What a device is for: the classes sheet layout, field outlets, checks and AI work with.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum Class {
-    /// Klemme
+    /// terminal
     Terminal,
-    /// Kabel oder Kabelader
+    /// cable or cable core
     Cable,
-    /// Sicherung, Leitungsschutz, Motorschutz
+    /// fuse, circuit breaker, motor protection
     Protection,
-    /// Spule eines Schützes oder Relais
+    /// coil of a contactor or relay
     Coil,
-    /// Schalter, Taster, Kontakt
+    /// switch, push button, contact
     Switch,
-    /// Feldgerät
+    /// field device
     Field(FieldKind),
-    /// Ein- oder Ausgang einer SPS im Feldschema
+    /// input or output of a PLC in the field diagram
     PlcChannel,
-    /// SPS-Karte, CPU, Kanalzeile einer Karte
+    /// PLC card, CPU, channel row of a card
     PlcModule,
-    /// Unterbrechungsstelle, Verweis auf ein anderes Blatt
+    /// break, reference to another sheet
     Break,
-    /// anderes Gerät: Hauptschalter, Netzteil, Kasten, Träger
+    /// other device: main switch, power supply, box, rail
     Equipment,
-    /// alles andere (Zusatz, Grafik mit Symbolart …)
+    /// everything else (accessory, graphic with a symbol kind …)
     #[default]
     Other,
 }
@@ -71,13 +90,13 @@ impl Class {
         matches!(self, Class::Field(_))
     }
 
-    /// Verweis (SPS-Kanal oder Unterbrechungsstelle): zeigt ein Signal oder eine Leitung, die anderswo weitergeht.
+    /// Reference (PLC channel or break): shows a signal or a wire that goes on elsewhere.
     pub fn is_reference(self) -> bool {
         matches!(self, Class::PlcChannel | Class::Break)
     }
 }
 
-/// Ausrichtung eines Texts in seinem Rahmen.
+/// Justification of a text in its frame.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Align {
     Left,
@@ -85,31 +104,31 @@ pub enum Align {
     Right,
 }
 
-/// Text eines Geräts.
+/// Text of a device.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Field {
-    /// Kennzeichen
+    /// tag
     Tag,
-    /// Typ / Artikel
+    /// type / article
     Type,
-    /// Bezeichnung
+    /// description
     Desc,
-    /// Text 1 (AKS), Text 2, Text 3 …
+    /// text 1 (AKS), text 2, text 3 …
     Text(u8),
-    /// Ort
+    /// place
     Place,
-    /// Lage / Querverweis
+    /// location / cross reference
     Location,
-    /// Anschluss
+    /// pin
     Pin,
-    /// Bemerkung
+    /// note
     Note,
-    /// Quelle / Verweisziel
+    /// source / reference target
     Source,
-    /// Potential / Punkt
+    /// potential / point
     Point,
-    /// gewöhnlicher Text im Symbol (ohne Textart), z. B. die Beschriftung eines Anschlusses
+    /// ordinary text in the symbol (without a text kind), e.g. the label of a pin
     Label,
-    /// eine andere Textart, Name wie gelesen
+    /// another text kind, named as read
     Other(String),
 }

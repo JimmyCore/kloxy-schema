@@ -54,6 +54,7 @@ fn placement(d: &file::Device) -> Placement {
         article: d.article.clone(),
         class: map::class(d.class),
         role: map::role(d.role),
+        family: kxmodel::Family::new(d.family.as_str()),
         at: d.at,
         bbox: d.outline,
         frame: d.frame,

@@ -126,7 +126,7 @@ fn device(doc: &Doc, ids: &[ElementId], first: usize, last: usize, ewf: &mut Ewf
     // the id of the library symbol is in the reference to the drawing (`Ext n` with `symbol FHP008`)
     let symbol_name = sy.raw_int("ext").and_then(|e| doc.ext(e)).and_then(|x| x.get_str("symbol")).or_else(|| sy.raw_get("symbol")).map(|s| s.trim().to_string()).unwrap_or_default();
     let article = sy.raw_get("typ").map(|s| s.trim().to_string()).unwrap_or_default();
-    let (class, role) = (code.class(), code.role);
+    let (class, role, family) = (code.class(), code.role, code.family());
     ewf.devices.insert(id(first), EwfDevice { code, ext: sy.raw_int("ext"), bound });
     Some(Placement {
         id: id(first),
@@ -136,6 +136,7 @@ fn device(doc: &Doc, ids: &[ElementId], first: usize, last: usize, ewf: &mut Ewf
         article,
         class,
         role,
+        family,
         at,
         bbox,
         frame: rect4(sy).map(|r| [r[0].min(r[0] + r[2]), r[1].min(r[1] + r[3]), r[0].max(r[0] + r[2]), r[1].max(r[1] + r[3])]),

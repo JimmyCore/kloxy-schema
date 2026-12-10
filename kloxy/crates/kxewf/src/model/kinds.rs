@@ -1,14 +1,14 @@
 //! The EWF vocabulary: symbol kinds and their classes, object kinds of device texts and lists.
 
 use crate::doc::Doc;
-use kxmodel::{Class, DevPart, ElementId, Field, FieldKind, FormKind, ListOf, Role, ShapeKind, Sheet, What};
+use kxmodel::{Class, DevPart, ElementId, Family, Field, FieldKind, FormKind, ListOf, Role, ShapeKind, Sheet, What};
 
-/// Symbol kind in its parts: `MGer_M` = role `Main`, family `Ger`, letter `M`.
+/// Symbol kind in its parts: `MGer_M` = role `Main`, group `Ger`, letter `M`.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 pub struct KindCode {
     pub role: Role,
     /// `Ger`, `Kon`, `Kle`, `Kab`, `Abb`, `Mod`, `Zus` …
-    pub family: String,
+    pub group: String,
     /// after the underscore: `M`, `X`, `K`, `inp`, `nxt` …
     pub letter: String,
     /// the symbol kind as it is on the sheet (without spaces)
@@ -27,16 +27,21 @@ impl KindCode {
             _ => Role::Other,
         };
         let rest: &str = if role == Role::Other { &raw } else { &raw[1..] };
-        let (family, letter) = match rest.split_once('_') {
+        let (group, letter) = match rest.split_once('_') {
             Some((f, l)) => (f.to_string(), l.to_string()),
             None => (rest.to_string(), String::new()),
         };
-        KindCode { role, family, letter, raw }
+        KindCode { role, group, letter, raw }
+    }
+
+    /// Family of the symbol: the kind without its role (`mKle_X` and `MKle_X` are `Kle_X`).
+    pub fn family(&self) -> Family {
+        Family::new(if self.role == Role::Other { &self.raw } else { &self.raw[1..] })
     }
 
     /// Class of the device.
     pub fn class(&self) -> Class {
-        match (self.family.as_str(), self.letter.as_str()) {
+        match (self.group.as_str(), self.letter.as_str()) {
             ("Kle", _) => Class::Terminal,
             ("Kab", _) => Class::Cable,
             ("Ger", "F") | ("Kon", "Q") | ("Kon", "F") => Class::Protection,
@@ -188,7 +193,8 @@ mod tests {
         assert_eq!(c("MGer_T"), Class::Equipment);
         assert_eq!(c("MZus"), Class::Other);
         let k = KindCode::parse("mKab_W");
-        assert_eq!((k.role, k.family.as_str(), k.letter.as_str(), k.role.is_part()), (Role::Part, "Kab", "W", true));
+        assert_eq!((k.role, k.group.as_str(), k.letter.as_str(), k.role.is_part()), (Role::Part, "Kab", "W", true));
+        assert_eq!((k.family(), KindCode::parse("MKab_W").family(), KindCode::parse("MZus").family()), (Family::new("Kab_W"), Family::new("Kab_W"), Family::new("Zus")));
     }
 
     #[test]

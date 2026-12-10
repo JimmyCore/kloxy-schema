@@ -10,7 +10,8 @@
 //!   with prefix, upper case, DIN) or `man` (manual).
 
 use super::Session;
-use crate::project::{rec_index, split_tag, SYM_ORDER};
+use crate::project::{rec_index, SYM_ORDER};
+use kxmodel::placing::split_tag;
 use std::collections::{BTreeMap, HashMap};
 
 /// Key order of `Symb` objects on pages.

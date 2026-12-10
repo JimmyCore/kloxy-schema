@@ -64,6 +64,7 @@ fn sheet(id: u32, number: i64) -> SheetFile {
         article: "A9F".into(),
         class: Class::Protection,
         role: Role::Main,
+        family: "Ger_F".into(),
         at: [300.0, 600.0],
         turn: 1,
         mirror: true,

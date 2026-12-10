@@ -99,6 +99,7 @@ fn break_point(p: PlacementId, pin: ElementId) -> Placement {
         article: String::new(),
         class: Class::Break,
         role: Role::Main,
+        family: Default::default(),
         at: [0.0, 0.0],
         bbox: None,
         frame: None,

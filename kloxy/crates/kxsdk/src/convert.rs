@@ -99,6 +99,7 @@ fn device(d: &Placement, locked: bool, side: &HashSet<ElementId>, links: &HashMa
         article: d.article.clone(),
         class: map::class_rec(d.class),
         role: map::role_rec(d.role),
+        family: d.family.as_str().to_string(),
         at: d.at,
         turn: 0,
         mirror: false,

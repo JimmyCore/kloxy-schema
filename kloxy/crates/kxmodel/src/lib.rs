@@ -22,6 +22,7 @@ pub mod invariants;
 mod kind;
 mod metrics;
 pub mod op;
+pub mod placing;
 mod sheet;
 mod signal;
 
@@ -32,7 +33,7 @@ pub use grid::Grid;
 pub use header::{fits, PageHeader};
 pub use id::{DeviceId, ElementId, PlacementId, SheetId};
 pub use index::{DevAt, ProjectIndex};
-pub use kind::{Align, Class, Field, FieldKind, Role};
+pub use kind::{Align, Class, Family, Field, FieldKind, Role};
 pub use metrics::{fitted_width, text_width};
 pub use sheet::{DevPart, DevText, FormItem, FormKind, FreeText, Junction, ListOf, Pin, Placement, Shape, ShapeKind, Sheet, Table, TableKind, What, Wire};
 pub use signal::{IoClass, Signal};

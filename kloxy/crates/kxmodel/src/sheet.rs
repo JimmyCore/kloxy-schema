@@ -4,7 +4,7 @@
 //! (`members`) and its id in the project (`PlacementId`), which its texts carry too. Which device it shows is told
 //! by the project's device register (`crate::Devices`).
 
-use crate::{Align, Class, ElementId, Field, Known, Origin, PageHeader, PlacementId, Rect, Role, SheetBands, SheetKind, P};
+use crate::{Align, Class, ElementId, Family, Field, Known, Origin, PageHeader, PlacementId, Rect, Role, SheetBands, SheetKind, P};
 
 /// Pin of a device.
 #[derive(Clone, Debug, PartialEq)]
@@ -49,6 +49,8 @@ pub struct Placement {
     pub class: Class,
     /// role of this placement in the device (main, part, placement elsewhere)
     pub role: Role,
+    /// family of the symbol: a part symbol belongs to the main symbol of the same family
+    pub family: Family,
     /// insertion point
     pub at: P,
     /// outline of all parts of the device (symbol, texts, pins), x0, y0, x1, y1
@@ -657,6 +659,7 @@ mod tests {
             article: String::new(),
             class,
             role,
+            family: Default::default(),
             at,
             bbox: None,
             frame: None,

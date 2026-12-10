@@ -1,6 +1,8 @@
 //! Placing library symbols: placement, main device, terminal numbers and device tags.
 
 use super::*;
+use crate::model::KindCode;
+use kxmodel::placing;
 
 impl Session {
     // ------------------------------------------------------------ symbols
@@ -8,14 +10,14 @@ impl Session {
     /// The device tag a new `sym` gets on page `num` (a main device the next free number of its letter, a contact the tag of the last
     /// device of that letter): what [`Session::place_symbol`] writes, without changing anything (preview of placing).
     pub fn default_tag(&self, num: i64, sym: &SymbolFile) -> Option<String> {
-        let kind = sym.kind();
         if !sym.is_device() {
             return None;
         }
+        let kind = sym.kind();
         if kind.starts_with('M') {
             self.tag_letters(sym).map(|l| self.tag_text(&format!("{}{}", l, self.next_tag_number(num, &l))))
         } else {
-            self.last_tag_for_letter(num, kind_letter(&kind))
+            placing::last_tag(&*self.model(num)?, kind_letter(&kind)?).map(str::to_string)
         }
     }
 
@@ -47,8 +49,14 @@ impl Session {
 
         // Sym id + Ken (projects only)
         let sym_id = if is_project && device { self.project().unwrap().next_sym_index() } else { 0 };
-        // terminals: next number on the same terminal strip
-        let term_no = if kind.ends_with("Kle_X") { Some(self.next_terminal_number(num, tag.as_deref(), &kind, at)) } else { None };
+        let part = kind.starts_with('m');
+        let main = if part && is_project { self.model(num).and_then(|m| placing::main_symbol(&m, &self.devices(), &KindCode::parse(&kind).family(), at)) } else { None };
+        // terminals: the next number on their strip, which a part symbol finds through its main symbol
+        let term_no = kind.ends_with("Kle_X").then(|| {
+            let devices = self.devices();
+            let strip = if part { main.and_then(|m| m.device) } else { tag.as_deref().and_then(|t| devices.by_tag(t)).map(|d| d.id) };
+            strip.map_or(1, |s| placing::next_terminal_number(&devices, s))
+        });
 
         let doc = self.doc_mut(num)?;
         let ext_n = doc.intern_ext(xref::ext_with_pins(sym));
@@ -87,7 +95,7 @@ impl Session {
         }
 
         // device group
-        let term_text = term_no.filter(|_| kind.ends_with("Kle_X")).map(|n| n.to_string());
+        let term_text = term_no.map(|n| n.to_string());
         let group = device_group(sym, sym_id, ext_n, at, enc, &|k, _| match k {
             "sKen" => tag.clone(),
             "sAns" => term_text.clone(),
@@ -106,10 +114,9 @@ impl Session {
             let lage = Project::lage(&self.pages[&num].doc, num, at[0]);
             let ph = Project::paper_height(&self.pages[&num].doc);
             let (pge, anl, ort) = self.pge_of(num).unwrap_or((0, String::new(), String::new()));
-            let master = if kind.starts_with('m') { self.find_master(num, &kind, at) } else { None };
             let p = self.project_mut().unwrap();
-            let ken = match (&master, &tag) {
-                (Some((_, k)), _) => Some(*k),
+            let ken = match (&main, &tag) {
+                (Some(m), _) => m.device.map(|d| d.as_i64()),
                 (None, Some(t)) => Some(p.intern_ken(t.trim_start_matches(['-', '=', '+']), &kind, &anl, &ort)),
                 _ => None,
             };
@@ -119,8 +126,8 @@ impl Session {
             r.lines.push(Line::new(format!("lage {lage}")));
             r.lines.push(Line::new(format!("pt {}", fmt_nums(&[at[0], ph - at[1]]))));
             r.lines.push(Line::new(format!("pge {pge}")));
-            if let Some((m, _)) = master {
-                r.lines.push(Line::new(format!("sym {m}")));
+            if let Some(m) = main {
+                r.lines.push(Line::new(format!("sym {}", m.placement.as_i64())));
             }
             if let Some(k) = ken {
                 r.lines.push(Line::new(format!("ken {k}")));
@@ -156,63 +163,6 @@ impl Session {
         Some(start..end)
     }
 
-    /// Master device for a sub symbol (`mKle_X` etc.): nearest symbol with
-    /// the same letter and upper case kind to the left on the same height.
-    pub(super) fn find_master(&self, num: i64, kind: &str, at: [f64; 2]) -> Option<(i64, i64)> {
-        let p = self.project()?;
-        let (pge, _, _) = self.pge_of(num)?;
-        let fam = kind.get(1..)?;
-        let ph = Project::paper_height(self.doc(num)?);
-        let y_main = ph - at[1];
-        let mut best: Option<(f64, i64, i64)> = None;
-        for r in p.symbols() {
-            let k = r.get_str("kind").unwrap_or_default();
-            if r.get_str("pge").and_then(|v| v.trim().parse::<i64>().ok()) != Some(pge) || k.get(1..) != Some(fam) {
-                continue;
-            }
-            let pt = r.get("pt").map(|l| parse_nums(l.value())).unwrap_or_default();
-            if pt.len() < 2 || (pt[1] - y_main).abs() > 1.0 || pt[0] >= at[0] {
-                continue;
-            }
-            // master is the upper-case one; for a sub symbol take its master
-            let id = rec_index(r);
-            let master = if k.starts_with('M') { id } else { r.get_str("sym").and_then(|v| v.trim().parse().ok()).unwrap_or(id) };
-            let ken = r.get_str("ken").and_then(|v| v.trim().parse().ok()).unwrap_or(0);
-            let d = at[0] - pt[0];
-            if best.map(|b| d < b.0).unwrap_or(true) {
-                best = Some((d, master, ken));
-            }
-        }
-        best.map(|b| (b.1, b.2))
-    }
-
-    /// Highest numeric terminal name on the strip + 1.
-    pub(super) fn next_terminal_number(&self, num: i64, tag: Option<&str>, kind: &str, at: [f64; 2]) -> i64 {
-        let mut max = 0;
-        if let Some(p) = self.project() {
-            let ken = if kind.starts_with('m') {
-                self.find_master(num, kind, at).map(|(_, k)| k)
-            } else {
-                tag.and_then(|t| {
-                    let t = t.trim_start_matches(['-', '=', '+']);
-                    p.kens().find(|r| r.get_str("txt").as_deref() == Some(t)).map(rec_index)
-                })
-            };
-            if let Some(k) = ken {
-                for r in p.symbols() {
-                    if r.get_str("ken").and_then(|v| v.trim().parse::<i64>().ok()) == Some(k) {
-                        for a in r.get_all("ans") {
-                            if let Ok(n) = a.value_str().trim().parse::<i64>() {
-                                max = max.max(n);
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        max + 1
-    }
-
     /// Letters a new device tag starts with: the single letter of the symbol
     /// kind (EWF) or the code of the chosen profile (IEC 81346-2).
     pub(super) fn tag_letters(&self, sym: &SymbolFile) -> Option<String> {
@@ -229,37 +179,15 @@ impl Session {
         }
     }
 
-    pub(super) fn next_tag_number(&self, num: i64, letter: &str) -> i64 {
-        let mut max = 0;
-        match self.project() {
-            Some(p) => {
-                for r in p.kens() {
-                    let (pre, n) = split_tag(&r.get_str("txt").unwrap_or_default());
-                    if pre.ends_with(letter) {
-                        max = max.max(n.unwrap_or(0));
-                    }
-                }
-            }
-            None => {
-                if let Some(d) = self.doc(num) {
-                    for o in &d.objects {
-                        if o.raw_kind() == "sKen" || o.raw_kind() == "Text" {
-                            let (pre, n) = split_tag(&o.text().unwrap_or_default());
-                            if pre == letter {
-                                max = max.max(n.unwrap_or(0));
-                            }
-                        }
-                    }
-                }
-            }
+    /// The number a new device with `letters` gets on page `num`: counted over the tags of the project, or of a single
+    /// sheet with its free texts (a sheet without symbols writes tags as free texts).
+    pub(super) fn next_tag_number(&self, num: i64, letters: &str) -> i64 {
+        if self.project().is_some() {
+            return placing::next_tag_number(self.devices().devices().iter().map(|d| d.tag.as_str()), letters);
         }
-        max + 1
-    }
-
-    pub(super) fn last_tag_for_letter(&self, num: i64, letter: Option<char>) -> Option<String> {
-        let letter = letter?;
-        let d = self.doc(num)?;
-        d.objects.iter().rev().filter(|o| o.raw_kind() == "sKen").filter_map(|o| o.text()).find(|t| split_tag(t).0.ends_with(letter))
+        let Some(m) = self.model(num) else { return 1 };
+        let tags = m.dev_texts().filter(|t| t.field == kxmodel::Field::Tag).map(|t| t.text.as_str());
+        placing::next_tag_number(tags.chain(m.texts.iter().map(|t| t.text.as_str())), letters)
     }
 
     /// Changes the device tag of a placed symbol (updates Ken assignment).

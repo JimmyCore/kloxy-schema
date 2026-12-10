@@ -10,7 +10,8 @@
 use super::xref::{master_of, que_slots};
 use super::Session;
 use crate::library::SymbolFile;
-use crate::project::{rec_index, split_tag, SYM_ORDER};
+use crate::project::{rec_index, SYM_ORDER};
+use kxmodel::placing::split_tag;
 use std::collections::{BTreeMap, BTreeSet};
 
 const TEXT_KINDS: &[&str] = &["sAns", "sBez", "sTx1", "sTx2", "sTx3", "sTx4", "sOrt"];

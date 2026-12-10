@@ -276,6 +276,7 @@ mod tests {
             article: String::new(),
             class: Class::Other,
             role: Role::Main,
+            family: Default::default(),
             at: [frame[0], frame[1]],
             bbox: None,
             frame: Some(frame),

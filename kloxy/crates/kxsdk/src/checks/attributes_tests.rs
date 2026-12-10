@@ -25,6 +25,7 @@ fn placed(first: u32, p: i64, class: Class, pins: &[(u32, &str)]) -> Placement {
         article: String::new(),
         class,
         role: Role::Main,
+        family: Default::default(),
         at: [0.0, 0.0],
         bbox: None,
         frame: None,
