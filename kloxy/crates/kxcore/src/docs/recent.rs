@@ -1,4 +1,4 @@
-//! Recently opened projects: the list in the user folder (`%APPDATA%\SchemaGPT\zuletzt.json`).
+//! Recently opened projects: the list in the user folder (`%APPDATA%\kloxy\zuletzt.json`).
 
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -19,7 +19,7 @@ pub struct Recent {
 const RECENT_MAX: usize = 12;
 static RECENT_FILE: Mutex<Option<PathBuf>> = Mutex::new(None);
 
-/// Changes where the list is kept, for tests and special cases (`None`: `%APPDATA%\SchemaGPT\zuletzt.json`).
+/// Changes where the list is kept, for tests and special cases (`None`: `%APPDATA%\kloxy\zuletzt.json`).
 pub fn set_recent_file(file: Option<PathBuf>) {
     *RECENT_FILE.lock().unwrap_or_else(|e| e.into_inner()) = file;
 }
@@ -28,7 +28,7 @@ fn recent_file() -> Option<PathBuf> {
     if let Some(f) = RECENT_FILE.lock().unwrap_or_else(|e| e.into_inner()).clone() {
         return Some(f);
     }
-    std::env::var_os("APPDATA").map(|a| PathBuf::from(a).join("SchemaGPT").join("zuletzt.json"))
+    kxsdk::files::user_dir().map(|d| d.join("zuletzt.json"))
 }
 
 fn same_path(a: &str, b: &str) -> bool {

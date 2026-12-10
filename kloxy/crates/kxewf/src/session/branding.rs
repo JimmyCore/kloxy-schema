@@ -14,9 +14,13 @@ use crate::raw::{Entry, Line, Record};
 use std::collections::HashMap;
 use std::path::Path;
 
+/// Subject of a logo picture written by kloxy.ai: "kloxy-logo x y w h id" with the original area.
+const LOGO_SUBJECT: &str = "kloxy-logo";
+/// The same subject in pictures written under the former product name.
+const FORMER_LOGO_SUBJECT: &str = "schemagpt-logo";
+
 /// Logo places of a page: (object index, logo area, ext of a kloxy.ai picture).
-/// `Logo_lck` objects, and `Pict_lck` pictures written by kloxy.ai (their PDF
-/// carries the original area as subject "schemagpt-logo x y w h id" (older: "kloxy-logo")).
+/// `Logo_lck` objects, and `Pict_lck` pictures written by kloxy.ai (their PDF subject carries the original area).
 fn logo_targets(doc: &Doc) -> Vec<(usize, [f64; 4], Option<i64>)> {
     let mut v = Vec::new();
     for (i, o) in doc.objects.iter().enumerate() {
@@ -28,7 +32,7 @@ fn logo_targets(doc: &Doc) -> Vec<(usize, [f64; 4], Option<i64>)> {
         } else if k == "Pict_lck" {
             let Some(e) = o.raw_int("ext") else { continue };
             let subj = doc.ext(e).and_then(|r| r.get("data")).and_then(|l| l.payload.as_ref()).and_then(|p| crate::image::pdf_subject(p));
-            if let Some(s) = subj.filter(|s| s.starts_with("schemagpt-logo ") || s.starts_with("kloxy-logo ")) {
+            if let Some(s) = subj.filter(|s| [LOGO_SUBJECT, FORMER_LOGO_SUBJECT].iter().any(|p| s.strip_prefix(p).is_some_and(|r| r.starts_with(' ')))) {
                 let n: Vec<f64> = s.split_whitespace().skip(1).take(4).filter_map(|x| x.parse().ok()).collect();
                 if n.len() == 4 {
                     v.push((i, [n[0], n[1], n[2], n[3]], Some(e)));
@@ -139,7 +143,7 @@ impl Session {
                 let s = (aw / raster.w as f64).min(ah / raster.h as f64);
                 let (w, h) = ((raster.w as f64 * s).round(), (raster.h as f64 * s).round());
                 let rect = [area[0] + (area[2] - w) / 2.0, area[1] + (area[3] - h) / 2.0, w, h];
-                let subject = format!("schemagpt-logo {} {} {} {} {}", fmt_num(area[0]), fmt_num(area[1]), fmt_num(area[2]), fmt_num(area[3]), id);
+                let subject = format!("{LOGO_SUBJECT} {} {} {} {} {}", fmt_num(area[0]), fmt_num(area[1]), fmt_num(area[2]), fmt_num(area[3]), id);
                 let pdf = crate::image::raster_to_pdf(&raster, w, h, &subject);
                 let doc = &self.pages[&n].doc;
                 let same = ext.and_then(|e| doc.ext(e)).and_then(|r| r.get("data")).and_then(|l| l.payload.as_ref()).map(|p| *p == pdf).unwrap_or(false)

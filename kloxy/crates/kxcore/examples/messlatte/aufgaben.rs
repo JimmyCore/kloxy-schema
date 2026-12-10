@@ -44,9 +44,9 @@ pub fn fresh_project(dir: &Path) -> PathBuf {
     std::fs::create_dir_all(dir).unwrap();
     let src = project_source();
     copy_dir(&src.join(format!("{PROJECT_NAME}.ewf")), &dir.join(format!("{PROJECT_NAME}.ewf")));
-    let side = src.join(format!("{PROJECT_NAME}.schemagpt.json"));
+    let side = src.join(format!("{PROJECT_NAME}.kx.json"));
     if side.exists() {
-        std::fs::copy(&side, dir.join(format!("{PROJECT_NAME}.schemagpt.json"))).unwrap();
+        std::fs::copy(&side, dir.join(format!("{PROJECT_NAME}.kx.json"))).unwrap();
     }
     dir.join(format!("{PROJECT_NAME}.ewf"))
 }

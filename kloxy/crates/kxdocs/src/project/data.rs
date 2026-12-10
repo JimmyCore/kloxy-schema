@@ -20,7 +20,7 @@ pub struct FieldChoice {
 pub struct ProjectData {
     /// project (.ewf) with a project header, otherwise a single sheet (then there are no targets „Projektkopf“)
     pub is_project: bool,
-    /// path of the file `<name>.schemagpt.json`
+    /// path of the file `<name>.kx.json`
     pub sidecar: Option<String>,
     /// the file exists (otherwise these are the defaults, saved on the first apply)
     pub saved: bool,

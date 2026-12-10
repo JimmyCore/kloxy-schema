@@ -1,4 +1,4 @@
-//! Daily sum and daily limit of AI costs, over all tasks and projects, in `%APPDATA%\SchemaGPTuftraege\heute.json`.
+//! Daily sum and daily limit of AI costs, over all tasks and projects, in `%APPDATA%\kloxy\auftraege\heute.json`.
 //! A day starts at local midnight; the caller passes the offset to UTC, this crate has no time zone of its own.
 
 use serde::{Deserialize, Serialize};

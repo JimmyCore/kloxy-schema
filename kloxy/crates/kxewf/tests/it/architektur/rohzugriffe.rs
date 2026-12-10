@@ -15,7 +15,7 @@
 //! - Direct writes through the session's drawing paths (`add_line`, `place_symbol`, `set_object_text` …): the domain
 //!   changes the model through operations (`kxmodel::edit::Edit` on `Store::apply`), which any store can take.
 //! - Functions that take the EWF session to change it (`&mut Session`): a builder that writes through `Store` works on
-//!   an EWF and a kloxy project alike.
+//!   an EWF and a kloxy schematic alike.
 
 use std::path::{Path, PathBuf};
 

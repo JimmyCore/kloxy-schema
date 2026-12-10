@@ -1,6 +1,6 @@
 //! Converting an EWF project into the kloxy format (`kxkxp`): every sheet with its elements, devices with their parts,
 //! the device register, the definitions of the symbols in use and the potentials of the nets. What kloxy cannot hold
-//! yet is kept as an element without type and named in the report. The other way, [`to_ewf`], writes a kloxy project as a new
+//! yet is kept as an element without type and named in the report. The other way, [`to_ewf`], writes a kloxy schematic as a new
 //! EWF project through model operations.
 
 use kxewf::session::{PageSettings, Session};
@@ -431,8 +431,8 @@ pub fn to_kloxy(s: &mut Session) -> Converted {
     Converted { data: ProjectData { project, devices, placements, potentials, symbols, forms }, sheets, report }
 }
 
-/// Converts the project and writes it as a `.kxp` folder at `dir`, which must not exist yet.
-pub fn write_kxp(s: &mut Session, dir: &Path) -> Result<Report, String> {
+/// Converts the project and writes it as a `.kxs` folder at `dir`, which must not exist yet.
+pub fn write_kxs(s: &mut Session, dir: &Path) -> Result<Report, String> {
     if dir.exists() {
         return Err(format!("{} gibt es schon.", dir.display()));
     }
@@ -441,6 +441,6 @@ pub fn write_kxp(s: &mut Session, dir: &Path) -> Result<Report, String> {
     for sheet in c.sheets {
         folder.put_sheet(sheet);
     }
-    folder.save().map_err(|e| format!("Das kloxy-Projekt liess sich nicht schreiben: {e}"))?;
+    folder.save().map_err(|e| format!("Das kloxy-Schema liess sich nicht schreiben: {e}"))?;
     Ok(c.report)
 }

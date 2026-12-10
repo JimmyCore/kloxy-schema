@@ -5,7 +5,7 @@
 //! - Recognition: `SttJob` checks the recording (too short, silent, no speech) before sending it to the provider. It
 //!   blocks, so it never runs on the core thread.
 //! - Output: `speakable`/`speech_chunks` cut an answer into short spoken pieces; `TtsJob` fetches one piece as WAV.
-//! - Settings: `%APPDATA%\SchemaGPT\sprache.json`.
+//! - Settings: `%APPDATA%\kloxy\sprache.json`.
 
 pub use kxai::voice::{Audio, VoiceConfig};
 use kxai::voice::{EndpointStt, EndpointTts, SpeechToText, TTS_SAMPLE_RATE};
@@ -251,7 +251,7 @@ impl TtsJob {
 
 /// Datei der Spracheinstellung.
 pub fn voice_file() -> Option<PathBuf> {
-    std::env::var_os("APPDATA").map(|a| PathBuf::from(a).join("SchemaGPT").join("sprache.json"))
+    kxsdk::files::user_dir().map(|d| d.join("sprache.json"))
 }
 
 #[derive(Serialize, Deserialize)]

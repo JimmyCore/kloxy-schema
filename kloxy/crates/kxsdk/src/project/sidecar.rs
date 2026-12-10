@@ -1,6 +1,6 @@
 //! kloxy.ai project: data around the EWF schema (project attributes).
 //!
-//! Stored next to the schema as `<Name>.schemagpt.json` (formerly `.kloxy.json`, taken over automatically), never inside the
+//! Stored next to the schema as `<Name>.kx.json` (files of former names are taken over), never inside the
 //! `.ewf` folder. Attributes reach the schema only through EWF's own
 //! mechanisms (project header `txt/tx1/tx2` and free form fields), so the
 //! schema stays a normal EWF project.
@@ -211,18 +211,9 @@ pub struct NumberingCfg {
     pub no_names: bool,
 }
 
-/// `<parent>/<name>.schemagpt.json` for `<parent>/<name>.ewf` (or a document).
+/// `<parent>/<name>.kx.json` for `<parent>/<name>.ewf` (or a document).
 pub fn sidecar_path(schema: &Path) -> PathBuf {
-    let name = schema.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| "Schema".into());
-    let stem = name.trim_end_matches(".ewf").to_string();
-    let dir = schema.parent().unwrap_or(Path::new("."));
-    let new = dir.join(format!("{stem}.schemagpt.json"));
-    // take over the file of the former name (kloxy.ai)
-    let old = dir.join(format!("{stem}.kloxy.json"));
-    if !new.exists() && old.exists() {
-        let _ = std::fs::rename(&old, &new);
-    }
-    new
+    crate::files::companion_file(schema)
 }
 
 pub fn schema_path(s: &Session) -> Option<PathBuf> {
@@ -349,11 +340,11 @@ mod tests {
     #[test]
     fn save_and_load_roundtrip_in_a_temp_folder() {
         let d = temp("roundtrip");
-        let path = d.join("Anlage.schemagpt.json");
+        let path = d.join("Anlage.kx.json");
         let kp = sample();
         kp.save(&path).unwrap();
         assert!(path.exists());
-        assert!(!d.join("Anlage.schemagpt.json.tmp~").exists(), "temp file is renamed away");
+        assert!(!d.join("Anlage.kx.json.tmp~").exists(), "temp file is renamed away");
         assert!(!path.with_extension("json.tmp~").exists());
         assert_eq!(KProject::load(&path), Some(kp.clone()));
         // saving again replaces the file
@@ -377,38 +368,12 @@ mod tests {
     #[test]
     fn old_files_without_the_newer_fields_still_load() {
         let d = temp("old");
-        let path = d.join("alt.schemagpt.json");
+        let path = d.join("alt.kx.json");
         std::fs::write(&path, r#"{"version":1,"schema":"X.ewf","attributes":[{"label":"Kunde","value":"K"}]}"#).unwrap();
         let kp = KProject::load(&path).unwrap();
         assert_eq!(kp.attributes[0].target, Target::None, "target defaults to none");
         assert!(kp.anlagen.is_empty() && kp.controllers.is_empty() && kp.table_pages.is_empty());
         assert_eq!(kp.numbering, NumberingCfg::default());
-        let _ = std::fs::remove_dir_all(&d);
-    }
-
-    #[test]
-    fn sidecar_sits_next_to_the_schema_and_takes_over_the_old_name() {
-        let d = temp("sidecar");
-        let ewf = d.join("Anlage.ewf");
-        assert_eq!(sidecar_path(&ewf), d.join("Anlage.schemagpt.json"));
-        // file of the former name (kloxy.ai) is renamed on first access
-        std::fs::write(d.join("Alt.kloxy.json"), "{}").unwrap();
-        let p = sidecar_path(&d.join("Alt.ewf"));
-        assert_eq!(p, d.join("Alt.schemagpt.json"));
-        assert!(p.exists() && !d.join("Alt.kloxy.json").exists());
-        // a document file keeps its name as the stem
-        assert_eq!(sidecar_path(&d.join("Blatt.ewd")), d.join("Blatt.ewd.schemagpt.json"));
-        let _ = std::fs::remove_dir_all(&d);
-    }
-
-    #[test]
-    fn existing_new_file_wins_over_the_old_one() {
-        let d = temp("both");
-        std::fs::write(d.join("A.kloxy.json"), "alt").unwrap();
-        std::fs::write(d.join("A.schemagpt.json"), "neu").unwrap();
-        let p = sidecar_path(&d.join("A.ewf"));
-        assert_eq!(std::fs::read_to_string(&p).unwrap(), "neu");
-        assert!(d.join("A.kloxy.json").exists(), "old file is left alone");
         let _ = std::fs::remove_dir_all(&d);
     }
 

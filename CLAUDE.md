@@ -122,7 +122,7 @@ decided: [`docs/STATUS.md`](docs/STATUS.md), rules for docs: [`docs/README.md`](
 
 - Edit the customer schematic (`Desktop\wetransfer_schema_…\2601-01 2454.ewf`) only as a copy in the scratchpad; never
   show it, never use it in recordings, website or external services. Never show `Schema_A3` in recordings.
-- The user's AI tasks are in `%APPDATA%\SchemaGPT\auftraege\` (field `conversation` = all tool calls): a good source to
+- The user's AI tasks are in `%APPDATA%\kloxy\auftraege\` (field `conversation` = all tool calls): a good source to
   trace agent errors. Read only.
 
 ## Building

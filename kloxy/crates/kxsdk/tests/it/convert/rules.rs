@@ -143,7 +143,7 @@ fn random_edit(r: &mut Rng, sheet: SheetId, m: &Sheet, symbols: &[Symbol]) -> Ed
 
 /// Did the kloxy store refuse because it cannot do this yet (not because the operation is wrong)?
 fn not_yet(e: &EditError) -> bool {
-    matches!(e, EditError::Refused(t) if t.contains("kann ein kloxy-Projekt noch nicht"))
+    matches!(e, EditError::Refused(t) if t.contains("kann ein kloxy-Schema noch nicht"))
 }
 
 /// Per kind of operation: done on both, refused on both, left out (the kloxy store cannot do it yet).

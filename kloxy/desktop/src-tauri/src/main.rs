@@ -26,6 +26,9 @@ mod voice_rec;
 fn main() {
     let cli = startup::Cli::parse();
     let is_bench = cli.is_bench();
+    if !is_bench {
+        startup::take_over_webview_data();
+    }
     startup::init_settings(is_bench);
     let (bench, start, dev) = startup::states(&cli);
     let (core, cell) = startup::spawn_core(cli.project);

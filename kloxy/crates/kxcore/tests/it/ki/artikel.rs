@@ -32,7 +32,7 @@ fn the_agent_keeps_the_article_master_take_search_edit_add_delete_and_export() {
     let dir = std::env::temp_dir().join(format!("kxcore-ai-articles-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     copy_dir(&src.join("Mehrzweckhalle_Nord.ewf"), &dir.join("Mehrzweckhalle_Nord.ewf"));
-    std::fs::copy(src.join("Mehrzweckhalle_Nord.schemagpt.json"), dir.join("Mehrzweckhalle_Nord.schemagpt.json")).unwrap();
+    std::fs::copy(src.join("Mehrzweckhalle_Nord.kx.json"), dir.join("Mehrzweckhalle_Nord.kx.json")).unwrap();
     let firma = dir.join("Firma");
     std::fs::create_dir_all(&firma).unwrap();
     let _firma = kxcore::projdata::CompanyDirHere::enter(&firma);

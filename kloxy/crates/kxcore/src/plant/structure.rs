@@ -8,7 +8,7 @@
 //! * `sheet.kind` (Blattart): automatic, electrical, principle; `sheet.template` (save a page as a template).
 //!
 //! Changes to the schematic are one undo step (`checkpoint`, `rollback` on error). Levels, page kind and plant names
-//! are in the plant model (`<Name>.schemagpt.json`) and not part of the history.
+//! are in the plant model (`<Name>.kx.json`) and not part of the history.
 //! Command arguments are text: `key=value` separated by `;`, lists within a value with `|`.
 
 use crate::base::args::{get, parse_args};

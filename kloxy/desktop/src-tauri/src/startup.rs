@@ -52,12 +52,25 @@ impl Cli {
 /// Wegwerf-Datei und lesen weder die echten Einstellungen noch die alte app.ron.
 pub fn init_settings(is_bench: bool) {
     if is_bench {
-        kxcore::settings::set_file(Some(std::env::temp_dir().join(format!("schemagpt-pruefstand-{}", std::process::id())).join("einstellungen.json")));
-        kxcore::settings::set_legacy_file(Some(std::env::temp_dir().join("schemagpt-gibt-es-nicht.ron")));
+        kxcore::settings::set_file(Some(std::env::temp_dir().join(format!("kloxy-pruefstand-{}", std::process::id())).join("einstellungen.json")));
+        kxcore::settings::set_legacy_file(Some(std::env::temp_dir().join("kloxy-gibt-es-nicht.ron")));
     }
     kxcore::settings::init();
     // eigene Elektro-Symbole in den Firmenordner (vor dem ersten Laden der Bibliotheken)
     kxcore::symbols::ensure_own_libraries();
+}
+
+/// The app identifier (`tauri.conf.json`); WebView2 keeps the app's local storage (layout, tabs, favourites) in
+/// `%LOCALAPPDATA%\<identifier>`.
+const IDENTIFIER: &str = "ai.kloxy.desktop";
+/// The identifier under the former product name.
+const FORMER_IDENTIFIER: &str = "ch.schemagpt.desktop";
+
+/// Moves the WebView data of the former identifier to the current one, before the first window opens.
+pub fn take_over_webview_data() {
+    if let Some(base) = std::env::var_os("LOCALAPPDATA").map(PathBuf::from) {
+        kxsdk::files::take_over(&base.join(FORMER_IDENTIFIER), &base.join(IDENTIFIER));
+    }
 }
 
 /// Kern-Thread starten. Der Griff zum Fenster wird erst in `setup` gesetzt; Ereignisse des Kerns gehen bis dahin verloren.
@@ -158,6 +171,13 @@ mod tests {
         assert!(!s.contains("__KEY__"));
         assert!(s.contains("__TAURI_INVOKE_KEY__: key"));
         assert!(s.contains("window.ipc.postMessage"));
+    }
+
+    /// The identifier the WebView data is moved to is the one the app runs with.
+    #[test]
+    fn webview_data_moves_to_the_app_identifier() {
+        let conf: serde_json::Value = serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+        assert_eq!(conf["identifier"], super::IDENTIFIER);
     }
 
     /// Gelöste Reiter docken an, gelöste Blatt-Tabs gehen zu; das Hauptfenster meldet nichts an sich selbst.

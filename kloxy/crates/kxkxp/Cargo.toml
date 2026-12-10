@@ -1,6 +1,6 @@
 [package]
 name = "kxkxp"
-description = "kloxy project format (.kxp folder of JSON Lines): files as types, canonical reading and writing, the store of model operations"
+description = "kloxy schematic format (.kxs folder of JSON Lines): files as types, canonical reading and writing, the store of model operations"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true

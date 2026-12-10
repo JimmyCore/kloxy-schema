@@ -54,7 +54,7 @@ pub(super) fn in_scope<R>(f: impl FnOnce(&mut Scope) -> R) -> Option<R> {
     HERE.with(|h| h.borrow_mut().as_mut().map(f))
 }
 
-/// Changes where the file is (tests, special cases). `None`: `%APPDATA%\SchemaGPT\einstellungen.json`, in a thread
+/// Changes where the file is (tests, special cases). `None`: `%APPDATA%\kloxy\einstellungen.json`, in a thread
 /// with [`SettingsHere`] no file.
 pub fn set_file(file: Option<PathBuf>) {
     let Some(file) = in_scope(|sc| sc.file = file.clone()).map_or(Some(file), |_| None) else { return };
@@ -76,7 +76,7 @@ pub fn settings_file() -> Option<PathBuf> {
     if let Some(f) = FILE.lock().unwrap_or_else(|e| e.into_inner()).clone() {
         return Some(f);
     }
-    std::env::var_os("APPDATA").map(|a| PathBuf::from(a).join("SchemaGPT").join("einstellungen.json"))
+    kxsdk::files::user_dir().map(|d| d.join("einstellungen.json"))
 }
 
 pub(super) fn legacy_file() -> Option<PathBuf> {

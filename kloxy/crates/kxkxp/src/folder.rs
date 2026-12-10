@@ -1,4 +1,4 @@
-//! A `.kxp` folder on disk: the project-wide files read when it opens, sheets read when first asked, and saving that
+//! A `.kxs` folder on disk: the project-wide files read when it opens, sheets read when first asked, and saving that
 //! touches only what changed. A sheet file is named by the sheet's number; when a number changes, the file of a sheet
 //! that was not loaded is renamed instead of read and written.
 

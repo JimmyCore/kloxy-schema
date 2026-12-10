@@ -13,7 +13,7 @@ impl RevisionFolder {
         RevisionFolder { dir }
     }
 
-    /// The folder beside the project file `schema` (`<name>.schemagpt`).
+    /// The folder beside the project file `schema` (`<name>.kx`).
     pub fn beside(schema: &Path) -> Option<Self> {
         Some(RevisionFolder::new(kxsdk::editing::locks::locks_path(schema).parent()?.to_path_buf()))
     }
@@ -73,7 +73,7 @@ impl RevisionFolder {
     pub fn old_project(&self, id: &str) -> Result<(Project, PathBuf), String> {
         let snap = self.snapshots().join(id);
         let key = self.dir.to_string_lossy().bytes().fold(0u64, |a, b| a.wrapping_mul(31).wrapping_add(b as u64));
-        let tmp = std::env::temp_dir().join(format!("schemagpt-rev-{key:x}-{id}-{}", std::process::id()));
+        let tmp = std::env::temp_dir().join(format!("kloxy-rev-{key:x}-{id}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&tmp);
         extract_snapshot(&snap, &tmp).map_err(|e| format!("Stand {id} nicht lesbar: {e}"))?;
         match Project::open(&tmp) {

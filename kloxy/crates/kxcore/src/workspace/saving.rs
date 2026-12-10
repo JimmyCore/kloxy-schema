@@ -41,7 +41,7 @@ impl Workspace {
                 warn.push(e);
             }
         }
-        // `<Name>.schemagpt.json` and `<Name>.schemagpt/` are shared by `.ewd` and `.ewf` of the same name: if the target already has
+        // `<Name>.kx.json` and `<Name>.kx/` are shared by `.ewd` and `.ewf` of the same name: if the target already has
         // the other kind, its files stay untouched
         let shared = {
             let other = match target.extension().and_then(|e| e.to_str()).map(|e| e.to_ascii_lowercase()).as_deref() {
@@ -62,7 +62,7 @@ impl Workspace {
                     warn.push(format!("Anlagenmodell konnte nicht kopiert werden: {e}"));
                 }
             }
-            // the folder `<Name>.schemagpt/` (locks, project folders, …) belongs to it; leftovers at the target disappear
+            // the folder `<Name>.kx/` (locks, project folders, …) belongs to it; leftovers at the target disappear
             if let (Some(od), Some(nd)) = (od, nd) {
                 let _ = std::fs::remove_dir_all(&nd);
                 if od.is_dir() {

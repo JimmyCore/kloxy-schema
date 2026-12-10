@@ -1,6 +1,6 @@
 //! Folders of the drafter: an own tree over the pages, independent of their order.
 //!
-//! Stored in `<Name>.schemagpt/ordner.json` next to the schematic, never in the `.ewf`. A page may lie in
+//! Stored in `<Name>.kx/ordner.json` next to the schematic, never in the `.ewf`. A page may lie in
 //! several folders (collections). An entry remembers number **and** title of the page:
 //! when a page is renumbered (in kloxy.ai, by undo or in EWF),
 //! [`Folders::reconcile`] finds it again by its title. Smart folders store no pages
@@ -114,11 +114,9 @@ pub struct Folders {
 /// Proposal for an empty folder list (until the company standard brings its own templates).
 pub const DEFAULT_TREE: [&str; 5] = ["01 Leistung", "02 Steuerung", "03 SPS", "04 Feld", "05 Listen"];
 
-/// `<folder>/<Name>.schemagpt/ordner.json` next to the schematic.
+/// `<folder>/<Name>.kx/ordner.json` next to the schematic.
 pub fn folders_path(schema: &Path) -> PathBuf {
-    let name = schema.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| "Schema".into());
-    let stem = name.trim_end_matches(".ewf").trim_end_matches(".ewd").to_string();
-    schema.parent().unwrap_or(Path::new(".")).join(format!("{stem}.schemagpt")).join("ordner.json")
+    crate::files::companion_dir(schema).join("ordner.json")
 }
 
 impl Folders {
@@ -474,7 +472,7 @@ mod tests {
     fn save_load_roundtrip_and_cleanup() {
         let dir = std::env::temp_dir().join(format!("sg-folders-{}", std::process::id()));
         let path = folders_path(&dir.join("Projekt.ewf"));
-        assert!(path.ends_with("Projekt.schemagpt/ordner.json"));
+        assert!(path.ends_with("Projekt.kx/ordner.json"));
         let mut f = Folders::default();
         let a = f.add("A", None, None);
         f.add_page(a, 3, "Drei", None);

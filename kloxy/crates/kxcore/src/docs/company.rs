@@ -31,7 +31,7 @@ pub fn set_company_dir(dir: Option<PathBuf>) {
     }
 }
 
-/// The company folder: the thread's ([`CompanyDirHere`]), otherwise the one set, otherwise `%APPDATA%\SchemaGPT\Firma`
+/// The company folder: the thread's ([`CompanyDirHere`]), otherwise the one set, otherwise `%APPDATA%\kloxy\Firma`
 /// (`kxsdk::standard::company::default_dir`).
 pub fn company_dir() -> PathBuf {
     COMPANY_DIR_HERE.with(|c| c.borrow().clone()).or_else(|| COMPANY_DIR.lock().ok().and_then(|g| g.clone())).unwrap_or_else(company::default_dir)

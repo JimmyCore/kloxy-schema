@@ -2,7 +2,7 @@
 // sheets. Each window is one file in `panels/`; the domain logic is in the core (`kxcore::{settings, plantcmd}`) and in
 // `settingsLogic.ts`.
 //
-// Settings apply at once (no save button) and live in `%APPDATA%\SchemaGPT\einstellungen.json`.
+// Settings apply at once (no save button) and live in `%APPDATA%\kloxy\einstellungen.json`.
 
 import { FolderSimple, GearSix, Keyboard, PencilSimpleLine, Stack } from "@phosphor-icons/react";
 import { ICONS } from "../shell/icons";
