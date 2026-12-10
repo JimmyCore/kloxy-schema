@@ -105,6 +105,39 @@ pub(super) fn link(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     done(w, format!("{linked} Symbol(e) mit {} verknüpft.{more}", tags.join(", ")), vec![page])
 }
 
+/// `dev.frame`: a dashed frame around the selected symbols of one device with its tag once at the corner. One undo
+/// step; the new frame and name are selected.
+pub(super) fn frame(w: &mut Workspace) -> CommandOut {
+    let views = selected_views(w);
+    let Some(s) = w.doc.session.as_ref() else { return failed(w, "Kein Schema geöffnet.") };
+    let devs = s.devices();
+    let mut device = None;
+    for (_, p) in &views {
+        match (devs.device_of(*p).map(|d| d.id), device) {
+            (None, _) => return failed(w, "Ein gewähltes Symbol gehört zu keinem Gerät: erst verknüpfen."),
+            (Some(d), Some(e)) if d != e => return failed(w, "Die gewählten Symbole gehören zu verschiedenen Geräten."),
+            (d, _) => device = d,
+        }
+    }
+    let Some(dev) = device else { return failed(w, "Erst die Symbole eines Geräts wählen.") };
+    let tag = devs.device(dev).map(|d| shown(&d.tag)).unwrap_or_default();
+    let page = w.view.sel_page();
+    let ids: Vec<ElementId> = views.iter().map(|v| v.0).collect();
+    w.doc.checkpoint();
+    let s = w.doc.session.as_mut().expect("schematic open: checked above");
+    match kxsdk::devices::frame(s, page, &ids, dev) {
+        Ok(new) => {
+            w.doc.touch(page);
+            w.select_ids(page, new);
+            done(w, format!("{tag} umrahmt."), vec![page])
+        }
+        Err(e) => {
+            w.doc.rollback();
+            failed(w, e.to_string())
+        }
+    }
+}
+
 /// `dev.view`: places views of the selected device (or `geraet=`), one device terminal per click, named in order by
 /// `anschluss=` (several separated by spaces or commas); the tool ends after the last.
 pub(super) fn add_view(w: &mut Workspace, arg: Option<&str>) -> CommandOut {

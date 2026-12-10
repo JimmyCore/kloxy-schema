@@ -85,3 +85,48 @@ fn a_terminal_placed_between_others_changes_no_number_and_follows_the_company_ru
     let w2 = Workspace::open(p.path());
     assert_eq!(w2.doc.session.as_ref().unwrap().terminal_insert, TerminalInsert::Between);
 }
+
+#[test]
+fn a_dashed_frame_names_the_device_once_and_follows_a_rename() {
+    let _einst = kxcore::settings::SettingsHere::enter();
+    let p = kxtest::Projekt::mehrzweckhalle("umrahmen");
+    let mut w = Workspace::open(p.path());
+    assert!(w.doc.is_open(), "{:?}", w.doc.error);
+    let (page, strip, at) = gap(&mut w);
+    let s = w.doc.session.as_ref().unwrap();
+    let m = s.model(page).unwrap();
+    let devs = s.devices();
+    let row: Vec<_> = m.devices.iter().filter(|d| (d.at[1] - at[1]).abs() <= 1.0 && d.placement.and_then(|p| devs.device_of(p)).map(|d| d.id) == Some(strip)).map(|d| d.symbol).collect();
+    let main = m.devices.iter().find(|d| d.role == Role::Main && d.placement.and_then(|p| devs.device_of(p)).map(|d| d.id) == Some(strip)).map(|d| d.symbol);
+    let tag = devs.device(strip).unwrap().tag.clone();
+    let before = w.doc.page_bytes(page).0;
+
+    w.select_ids(page, row.clone());
+    let r = kxcore::exec(&mut w, "dev.frame");
+    assert!(r.ok, "{}", r.message);
+    let s = w.doc.session.as_ref().unwrap();
+    let m = s.model(page).unwrap();
+    let new = w.sel_ids();
+    assert!(new.len() >= 2, "frame and name are selected: {new:?}");
+    let name = m.device_of(new[1]).expect("the name is a view");
+    assert_eq!(s.devices().device_of(name.placement.unwrap()).map(|d| d.id), Some(strip), "linked to the strip");
+    assert!(name.tag().ends_with(tag.trim_start_matches('-')), "{} shows {tag}", name.tag());
+    assert!(name.pins.is_empty());
+    let f = m.extent(new[0]).unwrap();
+    assert!(row.iter().all(|v| m.extent(*v).is_some_and(|e| e[0] > f[0] && e[1] > f[1] && e[2] < f[2] && e[3] < f[3])), "the frame encloses the views");
+    assert!(!w.doc.loose_marks(page).iter().any(|e| Some(*e) == m.extent(name.symbol)), "the name is no loose symbol");
+
+    // renaming the device renames the name at the frame
+    if let Some(main) = main {
+        w.doc.checkpoint();
+        let s = w.doc.session.as_mut().unwrap();
+        kxsdk::ops::apply(s, page, |sheet| kxmodel::edit::Edit::RenameDevice { sheet, device: main, tag: "X77".into() }).unwrap();
+        let m = s.model(page).unwrap();
+        assert!(m.device_of(new[1]).unwrap().tag().ends_with("X77"), "{}", m.device_of(new[1]).unwrap().tag());
+        assert!(w.undo());
+    }
+
+    // one undo step takes frame and name away
+    assert!(w.undo());
+    assert_eq!(w.doc.page_bytes(page).0, before);
+}

@@ -99,6 +99,7 @@ export const COMMANDS: Command[] = [
   { id: "dev.foreign", label: "Fremdlieferung", cmd: "FREMDLIEFERUNG", desc: "Das gewählte Gerät liefern andere: geprüft wird nur, was gezeichnet ist, nicht in der Stückliste", stage: T4 },
   { id: "dev.link", label: "Mit Gerät verknüpfen", cmd: "VERKNÜPFEN", desc: "Die gewählten Symbole werden Teil eines Geräts: weitere Klemme zur Leiste, Kontakt zur Spule, ohne Angabe das naheliegende Gerät", stage: T4 },
   { id: "dev.view", label: "Anschluss zeigen", cmd: "ANSCHLUSSZEIGEN", desc: "Weitere Anschlüsse des gewählten Geräts als Geräteklemmen setzen, einer pro Klick", stage: T4 },
+  { id: "dev.frame", label: "Gerät umrahmen", cmd: "UMRAHMEN", desc: "Gestrichelter Rahmen um die gewählten Symbole eines Geräts, sein Kennzeichen einmal oben links", stage: T4 },
   { id: "auto.page", label: "Alles anschliessen", cmd: "ALLESANSCHLIESSEN", keys: "Strg+Umschalt+W", desc: "Gerade Verbindungen für alle freien Anschlüsse des Blatts vorschlagen (auch als Abzweig auf eine Schiene); Enter zieht sie, Esc verwirft" },
   { id: "auto.accept", label: "Verbindungen ziehen", cmd: "AUTOVERBINDEN", desc: "Die vorgeschlagenen Leitungen nach Verschieben oder Setzen ziehen (Enter)" },
   { id: "tool.point", label: "Punkt", cmd: "PUNKT", alias: "P", desc: "Verbindungspunkt", stage: T2 },

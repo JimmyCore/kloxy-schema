@@ -1,5 +1,5 @@
 use kxewf::session::Session;
-use kxmodel::edit::{Edit, EditError};
+use kxmodel::edit::{Edit, EditError, Figure, Fill, Stroke};
 use kxmodel::{Class, DeviceId, Devices, ElementId, Field, PlacementId, Role, P};
 
 /// Devices a view can be linked to, the likeliest first: a further terminal or part goes to a device with a main
@@ -39,6 +39,29 @@ pub fn make_view(s: &mut Session, page: i64, view: ElementId, device: DeviceId, 
         crate::ops::apply(s, page, |sheet| Edit::SetPinName { sheet, pin: t, name: name.to_string() })?;
     }
     link(s, page, view, device)
+}
+
+/// Space between the views and the dashed frame around them, in pt.
+const FRAME_MARGIN: f64 = 8.0;
+
+/// Draws a dashed frame around the symbols `views` on `page` and names `device` once above its upper left corner, with a
+/// device name linked to it (so a rename follows). Gives the new elements: the frame, then the name.
+pub fn frame(s: &mut Session, page: i64, views: &[ElementId], device: DeviceId) -> Result<Vec<ElementId>, EditError> {
+    let m = s.model(page).ok_or_else(|| EditError::Refused(format!("Blatt {page} ist nicht geladen.")))?;
+    let mut area: Option<[f64; 4]> = None;
+    for v in views {
+        let e = m.extent(*v).ok_or(EditError::WrongElement(*v, "ein Element auf dem Blatt"))?;
+        area = Some(area.map_or(e, |a| [a[0].min(e[0]), a[1].min(e[1]), a[2].max(e[2]), a[3].max(e[3])]));
+    }
+    let a = area.ok_or_else(|| EditError::Refused("Keine Symbole zum Umrahmen.".into()))?;
+    let (x0, y0, x1, y1) = (a[0] - FRAME_MARGIN, a[1] - FRAME_MARGIN, a[2] + FRAME_MARGIN, a[3] + FRAME_MARGIN);
+    let stroke = Stroke { width: 0.5, dash: vec![6.0, 3.0], ..Default::default() };
+    let mut new = crate::ops::apply(s, page, |sheet| Edit::AddShape { sheet, figure: Figure::Rect { a: [x0, y0], b: [x1, y1] }, stroke, fill: Fill::None })?.new;
+    let placed = crate::ops::place(s, page, &crate::library::electrical::device_name(), [x0, y1], None)?;
+    let name = placed.first().and_then(|i| s.model(page)?.device_of(*i).map(|d| d.symbol)).ok_or_else(|| EditError::Refused("Der Gerätename liess sich nicht setzen.".into()))?;
+    link(s, page, name, device)?;
+    new.extend(placed);
+    Ok(new)
 }
 
 /// Shows connection `pin` of `device` at `at` as a device terminal. Gives the new symbol.
