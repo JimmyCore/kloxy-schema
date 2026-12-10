@@ -258,6 +258,47 @@ fn figures_are_drawn_with_their_stroke_and_fill() {
 }
 
 #[test]
+fn the_appearance_reads_back_what_the_operations_drew() {
+    let (mut s, sheet, _p) = open("appearance");
+    let o = free_spot(&model(&s));
+    let red = Stroke { width: 0.5, color: Rgb(0xC0, 0, 0), dash: vec![13.0, 3.0] };
+    let mut figures: Vec<(Figure, Fill)> = vec![
+        (Figure::Rect { a: o, b: [o[0] + 40.0, o[1] + 20.0] }, Fill::Paper),
+        (Figure::RoundRect { a: [o[0], o[1] + 30.0], b: [o[0] + 40.0, o[1] + 50.0] }, Fill::None),
+        (Figure::Oval { a: [o[0], o[1] + 60.0], b: [o[0] + 30.0, o[1] + 75.0] }, Fill::Color(Rgb(0, 0x66, 0xCC))),
+        (Figure::Polygon(vec![o, [o[0] + 40.0, o[1]], [o[0] + 20.0, o[1] + 30.0], o]), Fill::None),
+        (Figure::Arrow { from: [o[0], o[1] + 100.0], to: [o[0] + 80.0, o[1] + 100.0] }, Fill::None),
+    ];
+    // the four quarter circles
+    for (dx, dy) in [(20.0, 20.0), (20.0, -20.0), (-20.0, -20.0), (-20.0, 20.0)] {
+        let c = [o[0] + 120.0, o[1] + 120.0];
+        figures.push((Figure::Arc { from: [c[0], c[1] + dy], to: [c[0] + dx, c[1]] }, Fill::None));
+    }
+    for (figure, fill) in figures {
+        let id = s.apply(&Edit::AddShape { sheet, figure: figure.clone(), stroke: red.clone(), fill }).unwrap().new[0];
+        let a = s.appearance(PAGE, id).expect("drawn");
+        assert_eq!((a.figure.as_ref(), a.fill), (Some(&figure), fill));
+        assert_eq!(a.stroke.as_ref(), Some(&red), "{figure:?}");
+    }
+    let t = s.apply(&Edit::AddText { sheet, at: [o[0], o[1] + 160.0], text: "Titel".into(), size: 3.5 }).unwrap().new[0];
+    s.apply(&Edit::Restyle { sheet, ids: vec![t], look: Look::Italic(true) }).unwrap();
+    s.apply(&Edit::Restyle { sheet, ids: vec![t], look: Look::TextColor(Rgb(0, 0x80, 0)) }).unwrap();
+    s.apply(&Edit::Restyle { sheet, ids: vec![t], look: Look::Align(Align::Right) }).unwrap();
+    let look = s.appearance(PAGE, t).and_then(|a| a.text).expect("a text look");
+    assert_eq!((look.size, look.bold, look.italic, look.color, look.align), (3.5, false, true, Rgb(0, 0x80, 0), Some(Align::Right)));
+    let wire = s.apply(&Edit::AddWire { sheet, from: [o[0], o[1] + 180.0], to: [o[0] + 60.0, o[1] + 180.0], stroke: None }).unwrap().new[0];
+    let a = s.appearance(PAGE, wire).unwrap();
+    assert_eq!((a.figure, a.text, a.stroke.map(|st| st.width)), (None, None, Some(1.0)));
+    assert!(s.appearance(PAGE, ElementId::from_u32(u32::MAX)).is_none());
+    // all at once gives the same, for every element
+    let all = s.appearances(PAGE);
+    assert_eq!(all.len(), model(&s).order.len());
+    for id in [t, wire] {
+        assert_eq!(all.get(&id), s.appearance(PAGE, id).as_ref());
+    }
+}
+
+#[test]
 fn a_look_changes_what_an_element_takes_and_keeps_the_rest() {
     let (mut s, sheet, _p) = open("look");
     let o = free_spot(&model(&s));

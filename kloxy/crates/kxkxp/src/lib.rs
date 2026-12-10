@@ -1,0 +1,34 @@
+//! The kloxy project format: a folder `<name>.kxp` of JSON Lines text files.
+//!
+//! - [`file`]: what the files hold, one type per kind of line.
+//! - [`io`]: canonical text (the same data gives the same bytes) and safe writing.
+//! - [`Folder`]: a project on disk, sheets read on demand, saving only what changed.
+//!
+//! This crate knows no other format; converting from and to EWF is done above it.
+
+pub mod file;
+mod folder;
+pub mod io;
+pub mod map;
+pub mod model;
+mod nets;
+
+pub use folder::{Folder, Saved};
+
+/// The JSON schema of all files of a project, generated from the types: one entry per file kind.
+pub fn schema() -> String {
+    use schemars::schema_for;
+    let files = serde_json::json!({
+        "$comment": "kloxy project (.kxp): one schema per file; .jsonl files hold one object per line",
+        "project.json": schema_for!(file::ProjectFile),
+        "devices.jsonl": schema_for!(file::DeviceRec),
+        "placements.jsonl": schema_for!(file::PlacementRec),
+        "potentials.jsonl": schema_for!(file::PotentialRec),
+        "symbols.jsonl": schema_for!(file::SymbolRec),
+        "sheets/<number>.jsonl, first line": schema_for!(file::SheetHead),
+        "sheets/<number>.jsonl, other lines": schema_for!(file::Item),
+    });
+    let mut out = serde_json::to_string_pretty(&files).expect("schemas serialize");
+    out.push('\n');
+    out
+}

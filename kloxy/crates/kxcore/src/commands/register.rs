@@ -179,5 +179,6 @@ pub const COMMANDS: &[CommandSpec] = &[
     CommandSpec::page("sim.reset"),
     CommandSpec::page("out.svg"),
     CommandSpec::page("out.revpdf"),
+    CommandSpec::project("file.tokloxy"),
     CommandSpec::page("ver.save"),
 ];

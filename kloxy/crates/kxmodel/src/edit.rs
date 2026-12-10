@@ -141,6 +141,30 @@ pub enum Look {
     Align(Align),
 }
 
+/// How a text is drawn.
+#[derive(Clone, Debug, PartialEq)]
+pub struct TextLook {
+    /// height in pt
+    pub size: f64,
+    pub font: String,
+    pub bold: bool,
+    pub italic: bool,
+    pub color: Rgb,
+    pub align: Option<Align>,
+}
+
+/// How an element is drawn, in the terms of the operations: the stroke and fill of a wire, a line or a figure, the
+/// figure itself, the look of a text. A store answers what it knows; an element has only what fits it.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Appearance {
+    pub stroke: Option<Stroke>,
+    pub fill: Fill,
+    pub figure: Option<Figure>,
+    pub text: Option<TextLook>,
+    /// the box it covers on the sheet, x0, y0, x1, y1
+    pub outline: Option<crate::Rect>,
+}
+
 /// Turning and mirroring: devices about their insertion point, other drawn elements about the middle of their common
 /// box.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -1,0 +1,112 @@
+//! A `.kxp` folder on disk: the project-wide files read when it opens, sheets read when first asked, and saving that
+//! touches only what changed. A sheet file is named by the sheet's number; when a number changes, the file of a sheet
+//! that was not loaded is renamed instead of read and written.
+
+use crate::file::{ProjectData, SheetFile};
+use crate::io::{self, ReadError};
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+/// What a save did, as paths relative to the folder.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Saved {
+    pub written: Vec<String>,
+    pub renamed: Vec<(String, String)>,
+    pub removed: Vec<String>,
+}
+
+pub struct Folder {
+    dir: PathBuf,
+    pub data: ProjectData,
+    /// sheets read or made so far, by sheet id
+    sheets: BTreeMap<u32, SheetFile>,
+    /// file of each sheet as it is on disk now, by sheet id
+    on_disk: BTreeMap<u32, String>,
+}
+
+impl Folder {
+    /// A new project at `dir`; nothing is on disk until it is saved.
+    pub fn create(dir: &Path, data: ProjectData) -> Folder {
+        Folder { dir: dir.to_path_buf(), data, sheets: BTreeMap::new(), on_disk: BTreeMap::new() }
+    }
+
+    /// Opens a project folder; sheets are read when first asked.
+    pub fn open(dir: &Path) -> Result<Folder, ReadError> {
+        let data = io::read_project(dir)?;
+        let on_disk = data.project.sheets.iter().map(|s| (s.id, io::sheet_file(s.number))).collect();
+        Ok(Folder { dir: dir.to_path_buf(), data, sheets: BTreeMap::new(), on_disk })
+    }
+
+    pub fn dir(&self) -> &Path {
+        &self.dir
+    }
+
+    /// The sheet `id`, read from disk the first time.
+    pub fn sheet(&mut self, id: u32) -> Result<&mut SheetFile, ReadError> {
+        if !self.sheets.contains_key(&id) {
+            let name = self.on_disk.get(&id).cloned().ok_or_else(|| ReadError::NotKloxy(format!("Das Blatt {id} gibt es im Projekt nicht.")))?;
+            let sheet = io::read_sheet_file(&self.dir, &name)?;
+            self.sheets.insert(id, sheet);
+        }
+        Ok(self.sheets.get_mut(&id).expect("just read"))
+    }
+
+    /// Is the sheet read already?
+    pub fn is_loaded(&self, id: u32) -> bool {
+        self.sheets.contains_key(&id)
+    }
+
+    /// Puts a sheet in (new or replaced); it is written with the next save.
+    pub fn put_sheet(&mut self, sheet: SheetFile) {
+        self.sheets.insert(sheet.head.id, sheet);
+    }
+
+    /// Takes a sheet out; its file goes with the next save if it is no longer in the book.
+    pub fn drop_sheet(&mut self, id: u32) {
+        self.sheets.remove(&id);
+    }
+
+    /// Writes what changed: renamed sheets first (through temporary names, so two sheets may swap numbers), then the
+    /// read sheets, then the project-wide files with `project.json` last; files of sheets no longer in the book go.
+    pub fn save(&mut self) -> std::io::Result<Saved> {
+        let mut saved = Saved::default();
+        let targets: BTreeMap<u32, String> = self.data.project.sheets.iter().map(|s| (s.id, io::sheet_file(s.number))).collect();
+        let numbers: BTreeMap<u32, i64> = self.data.project.sheets.iter().map(|s| (s.id, s.number)).collect();
+        // unread sheets whose number changed: away to a temporary name, then to the new one
+        let moving: Vec<(u32, String, String)> =
+            targets.iter().filter(|(id, _)| !self.sheets.contains_key(id)).filter_map(|(id, to)| self.on_disk.get(id).filter(|from| *from != to).map(|from| (*id, from.clone(), to.clone()))).collect();
+        for (id, from, _) in &moving {
+            std::fs::rename(self.dir.join(from), self.dir.join(format!("{}/.{id}.moving", io::SHEETS)))?;
+        }
+        for (id, from, to) in &moving {
+            std::fs::create_dir_all(self.dir.join(io::SHEETS))?;
+            std::fs::rename(self.dir.join(format!("{}/.{id}.moving", io::SHEETS)), self.dir.join(to))?;
+            saved.renamed.push((from.clone(), to.clone()));
+        }
+        for (id, sheet) in self.sheets.iter_mut() {
+            let Some(to) = targets.get(id) else { continue };
+            sheet.head.number = numbers[id];
+            if io::write_if_changed(&self.dir.join(to), &io::sheet_text(sheet))? {
+                saved.written.push(to.clone());
+            }
+        }
+        for (name, text) in io::project_texts(&self.data).into_iter().rev() {
+            if io::write_if_changed(&self.dir.join(name), &text)? {
+                saved.written.push(name.to_string());
+            }
+        }
+        // files of sheets that left the book, and old names of renamed read sheets
+        let keep: std::collections::BTreeSet<&String> = targets.values().collect();
+        if let Ok(rd) = std::fs::read_dir(self.dir.join(io::SHEETS)) {
+            let mut gone: Vec<String> = rd.flatten().filter_map(|e| e.file_name().to_str().map(|n| format!("{}/{n}", io::SHEETS))).filter(|n| n.ends_with(".jsonl") && !keep.contains(n)).collect();
+            gone.sort();
+            for n in gone {
+                std::fs::remove_file(self.dir.join(&n))?;
+                saved.removed.push(n);
+            }
+        }
+        self.sheets.retain(|id, _| targets.contains_key(id));
+        self.on_disk = targets;
+        Ok(saved)
+    }
+}

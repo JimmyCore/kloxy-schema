@@ -1,0 +1,358 @@
+//! Converting an EWF project into the kloxy format (`kxkxp`): every sheet with its elements, devices with their parts,
+//! the device register, the definitions of the symbols in use and the potentials of the nets. What kloxy cannot hold
+//! yet is kept as an element without type and named in the report.
+
+use kxewf::session::Session;
+use kxkxp::file::{self, Item, Part, PinLabel, ProjectData, ProjectFile, SheetEntry, SheetFile, SheetHead};
+use kxkxp::map;
+use kxmodel::edit::{Appearance, Rgb, TextLook};
+use kxmodel::{DevText, ElementId, Field, Placement, Potential, Sheet, What};
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::path::Path;
+
+/// What a conversion did and what it could not carry over.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Report {
+    pub sheets: usize,
+    pub elements: usize,
+    pub devices: usize,
+    pub symbols: usize,
+    pub potentials: usize,
+    /// what was lost or only estimated, one German line each
+    pub notes: Vec<String>,
+}
+
+/// A project in the kloxy format, not yet on disk.
+#[derive(Clone, Debug)]
+pub struct Converted {
+    pub data: ProjectData,
+    pub sheets: Vec<SheetFile>,
+    pub report: Report,
+}
+
+/// Counts of things lost on a sheet, by German description.
+#[derive(Default)]
+struct Losses(BTreeMap<String, usize>);
+
+impl Losses {
+    fn add(&mut self, what: &str) {
+        *self.0.entry(what.to_string()).or_default() += 1;
+    }
+}
+
+fn look_of(t: Option<&TextLook>, size: f64, bold: bool, font: &str, align: Option<kxmodel::Align>) -> file::TextLook {
+    let base = t.cloned().unwrap_or(TextLook { size, font: font.to_string(), bold, italic: false, color: Rgb::default(), align });
+    // size, weight, font and alignment as the model reads them, colour and italics from the drawing
+    map::text_look_rec(&TextLook { size, bold, font: font.to_string(), align, ..base })
+}
+
+fn dev_look(t: &DevText, app: Option<&Appearance>) -> file::TextLook {
+    look_of(app.and_then(|a| a.text.as_ref()), t.size, t.bold, &t.font, t.align)
+}
+
+fn stroke_of(app: Option<&Appearance>, width: f64) -> file::Stroke {
+    let mut s = app.and_then(|a| a.stroke.clone()).unwrap_or_default();
+    s.width = width;
+    map::stroke_rec(&s)
+}
+
+/// The parts of a placed symbol, in drawing order.
+fn parts(d: &Placement, side: &HashSet<ElementId>, links: &HashMap<ElementId, ElementId>, app: &dyn Fn(ElementId) -> Option<Appearance>) -> Vec<Part> {
+    let (first, last) = (d.id, d.last());
+    let mut out = Vec::new();
+    for m in &d.members {
+        let a = app(*m);
+        let outline = a.as_ref().and_then(|a| a.outline);
+        let text = d.texts.iter().find(|t| t.id == *m);
+        let pin = d.pins.iter().find(|p| p.id == *m);
+        let label = |t: &DevText| PinLabel { text: t.text.clone(), at: t.at, look: dev_look(t, a.as_ref()) };
+        let part = if *m == d.symbol {
+            Part::Symbol { id: m.as_u32(), outline }
+        } else if let Some(p) = pin {
+            Part::Pin { id: m.as_u32(), name: p.name.clone(), at: p.at, label: text.map(label), outline }
+        } else if let Some(t) = text.filter(|t| t.field == Field::Point && t.at.is_some()) {
+            Part::Port { id: m.as_u32(), at: t.at.unwrap_or_default(), side: side.contains(m), link: links.get(m).map(|l| l.as_u32()), label: Some(label(t)), outline }
+        } else if let Some(t) = text {
+            Part::Text { id: m.as_u32(), field: map::field_rec(&t.field), text: t.text.clone(), at: t.at, look: dev_look(t, a.as_ref()), outline }
+        } else if *m == first || *m == last {
+            Part::Frame { id: m.as_u32(), outline }
+        } else {
+            Part::Other { id: m.as_u32(), outline }
+        };
+        out.push(part);
+    }
+    out
+}
+
+fn device(d: &Placement, locked: bool, side: &HashSet<ElementId>, links: &HashMap<ElementId, ElementId>, app: &dyn Fn(ElementId) -> Option<Appearance>) -> file::Device {
+    file::Device {
+        id: d.id.as_u32(),
+        placement: d.placement.map(|p| p.as_i64()),
+        master: d.master.map(|p| p.as_i64()),
+        symbol: d.symbol_name.clone(),
+        article: d.article.clone(),
+        class: map::class_rec(d.class),
+        role: map::role_rec(d.role),
+        at: d.at,
+        outline: d.bbox,
+        frame: d.frame,
+        locked,
+        parts: parts(d, side, links, app),
+    }
+}
+
+/// Ports of the pass-through points and the second sides of terminals on a sheet, as the nets read them.
+fn ports(doc: &kxewf::doc::Doc) -> (HashSet<ElementId>, HashMap<ElementId, ElementId>) {
+    let g = kxewf::session::nets::page_graph(doc);
+    let side: HashSet<ElementId> = g.pins.values().flatten().filter(|p| p.side).map(|p| p.obj).collect();
+    let mut links = HashMap::new();
+    for (a, b) in &g.links {
+        if let (Some(x), Some(y)) = (g.ports.get(a), g.ports.get(b)) {
+            links.insert(*x, *y);
+            links.insert(*y, *x);
+        }
+    }
+    (side, links)
+}
+
+/// The elements of one sheet. Potentials are put on the first wire piece of their net; `potentials` collects them.
+fn sheet_items(m: &Sheet, doc: &kxewf::doc::Doc, app: &dyn Fn(ElementId) -> Option<Appearance>, potentials: &mut Vec<Potential>, lost: &mut Losses) -> Vec<Item> {
+    let (side, links) = ports(doc);
+    let mut items = Vec::new();
+    for d in &m.devices {
+        items.push(Item::Device(device(d, false, &side, &links, app)));
+    }
+    for d in &m.locked_devices {
+        items.push(Item::Device(device(d, true, &side, &links, app)));
+    }
+    let in_device: HashSet<ElementId> = m.devices.iter().chain(&m.locked_devices).flat_map(|d| d.members.iter().copied()).collect();
+    let mut net_potential: HashMap<ElementId, u32> = HashMap::new();
+    for net in &m.nets {
+        let (Some(p), Some(first)) = (&net.potential, net.wires.first()) else {
+            if net.potential.is_some() {
+                lost.add("Potential eines Netzes ohne Leitung");
+            }
+            continue;
+        };
+        let id = match potentials.iter().position(|x| x == p) {
+            Some(i) => i as u32 + 1,
+            None => {
+                potentials.push(p.clone());
+                potentials.len() as u32
+            }
+        };
+        net_potential.insert(*first, id);
+    }
+    let conductor_attrs: HashMap<ElementId, &kxmodel::ConductorAttrs> = m.conductors.iter().map(|c| (c.id, &c.attrs)).collect();
+    for (pos, id) in m.order.iter().enumerate() {
+        if in_device.contains(id) {
+            continue;
+        }
+        let n = id.as_u32();
+        let a = app(*id);
+        let outline = a.as_ref().and_then(|a| a.outline);
+        let table = m.tables.iter().find(|t| t.id == *id);
+        let item = match (&m.what[pos], table) {
+            (What::Form, Some(t)) | (What::Table, Some(t)) => {
+                Item::Table { id: n, table: map::table_kind_rec(t.kind), first: t.first, rows: t.rows, filled: t.filled, place: t.place.clone(), locked: m.what[pos] == What::Form, outline }
+            }
+            (What::Form, None) => {
+                let f = m.form_items.iter().find(|f| f.id == *id);
+                Item::Form { id: n, form: f.map(|f| map::form_kind_rec(&f.kind)).unwrap_or(file::FormKind::Other), text: f.and_then(|f| f.text.clone()), outline }
+            }
+            (What::Wire(i), _) => {
+                let w = &m.wires[*i];
+                Item::Wire {
+                    id: n,
+                    a: w.a,
+                    b: w.b,
+                    stroke: stroke_of(a.as_ref(), w.width),
+                    potential: net_potential.get(id).copied(),
+                    conductor: conductor_attrs.get(id).and_then(|c| map::conductor_rec(c)),
+                }
+            }
+            (What::Line(i), _) => {
+                let s = &m.shapes[*i];
+                let (from, to) = s.ends.unwrap_or_default();
+                let width = a.as_ref().and_then(|a| a.stroke.as_ref()).map(|s| s.width).unwrap_or(0.0);
+                Item::Line { id: n, a: from, b: to, stroke: stroke_of(a.as_ref(), width), outline: s.bbox }
+            }
+            (What::Junction(i), _) => Item::Junction { id: n, at: m.junctions[*i].at },
+            (What::Text(i), _) => {
+                let t = &m.texts[*i];
+                let drawn = a.as_ref().and_then(|a| a.text.as_ref());
+                Item::Text { id: n, at: t.at, text: t.text.clone(), look: look_of(drawn, t.size, t.bold, &t.font, drawn.and_then(|d| d.align)), placement: t.placement.map(|p| p.as_i64()) }
+            }
+            (What::Loose(i), _) => {
+                let t = &m.loose_texts[*i];
+                Item::DeviceText { id: n, field: map::field_rec(&t.field), text: t.text.clone(), at: t.at, look: dev_look(t, a.as_ref()), placement: t.placement.map(|p| p.as_i64()) }
+            }
+            (What::Shape(i), _) => {
+                let s = &m.shapes[*i];
+                let figure = match (&s.kind, a.as_ref().and_then(|a| a.figure.as_ref())) {
+                    (kxmodel::ShapeKind::Poly, _) => Some(file::Figure::Polygon { points: s.points.clone() }),
+                    (kxmodel::ShapeKind::Arrow, _) => s.ends.map(|(from, to)| file::Figure::Arrow { from, to }),
+                    (_, f) => f.map(map::figure_rec),
+                };
+                match figure {
+                    Some(figure) => {
+                        let width = a.as_ref().and_then(|a| a.stroke.as_ref()).map(|s| s.width).unwrap_or(0.0);
+                        let fill = a.as_ref().map(|a| map::fill_rec(a.fill.clone())).unwrap_or(file::Fill::None);
+                        // the model counts a figure as filled exactly when the file says so
+                        let fill = match (s.filled, fill) {
+                            (false, _) => file::Fill::None,
+                            (true, file::Fill::None) => file::Fill::Paper,
+                            (true, f) => f,
+                        };
+                        Item::Shape { id: n, figure, stroke: stroke_of(a.as_ref(), width), fill, outline: s.bbox }
+                    }
+                    None => {
+                        lost.add(match s.kind {
+                            kxmodel::ShapeKind::Arc => "Bogen, der kein Viertelkreis ist",
+                            _ => "Figur ohne lesbare Form",
+                        });
+                        Item::Other { id: n }
+                    }
+                }
+            }
+            (What::Device { .. }, _) | (What::Table, None) | (What::Other, _) => {
+                if m.what[pos] == What::Other {
+                    lost.add("Element ohne Typ (z. B. Gruppe ohne Symbol)");
+                }
+                Item::Other { id: n }
+            }
+        };
+        items.push(item);
+    }
+    items
+}
+
+fn sheet_head(m: &Sheet, number: i64) -> SheetHead {
+    SheetHead {
+        id: m.id.as_u32(),
+        number,
+        next_id: m.next_id.as_u32(),
+        header: map::header_rec(&m.header),
+        kind: map::known_rec(&m.kind, |k| map::sheet_kind_rec(*k)),
+        terminal_line_pt: m.terminal_line.as_ref().map(|k| map::known_rec(k, |x| *x)),
+        bands: m.bands.as_ref().map(|k| map::known_rec(k, map::bands_rec)),
+        wire_origin: map::origin_rec(m.wire_origin),
+        order: m.order.iter().map(|i| i.as_u32()).collect(),
+    }
+}
+
+/// The definition of every symbol in use, by name, from its first placement.
+fn symbols(s: &Session, pages: &[i64], lost: &mut Losses) -> Vec<file::SymbolRec> {
+    let mut out: BTreeMap<String, file::SymbolRec> = BTreeMap::new();
+    for page in pages {
+        let (Some(doc), Some(m)) = (s.doc(*page), s.model(*page)) else { continue };
+        for d in m.devices.iter().chain(&m.locked_devices) {
+            if d.symbol_name.is_empty() || out.contains_key(&d.symbol_name) {
+                continue;
+            }
+            let Some(body) = kxewf::symio::symbol_definition(doc, d) else {
+                lost.add("Symbol ohne lesbare Zeichnung");
+                continue;
+            };
+            let library = kxewf::symio::device_symbol(doc, d).map(|(lib, _)| lib).filter(|l| !l.is_empty());
+            out.insert(d.symbol_name.clone(), file::SymbolRec { name: d.symbol_name.clone(), library, format: "ewf".into(), body: body.iter().map(|b| *b as char).collect() });
+        }
+    }
+    out.into_values().collect()
+}
+
+/// The device register as records; placements name their sheet by id.
+fn register(s: &Session, numbers: &HashMap<i64, u32>) -> (Vec<file::DeviceRec>, Vec<file::PlacementRec>) {
+    let reg = s.devices();
+    let devices = reg.devices().iter().map(|d| file::DeviceRec { id: d.id.as_i64(), tag: d.tag.clone(), class: map::class_rec(d.class), plant: d.plant.clone(), place: d.place.clone() }).collect();
+    let placements = reg
+        .placements()
+        .iter()
+        .map(|p| file::PlacementRec {
+            id: p.id.as_i64(),
+            device: p.device.map(|d| d.as_i64()),
+            sheet: numbers.get(&p.page).copied().unwrap_or(0),
+            location: p.location.clone(),
+            class: map::class_rec(p.class),
+            role: map::role_rec(p.role),
+            letter: p.letter.clone(),
+            symbol: p.symbol.clone(),
+            title: p.name.clone(),
+            article: p.article.clone(),
+            pins: p.pins.clone(),
+            master: p.master.map(|m| m.as_i64()),
+            partner: p.partner.map(|m| m.as_i64()),
+            card: p.card.map(|m| m.as_i64()),
+            slots: p.slots.iter().map(|(kind, pl)| file::Slot { kind: kind.clone(), placement: pl.map(|x| x.as_i64()) }).collect(),
+            texts: p.texts.iter().map(|(number, text)| file::NumberedText { number: *number, text: text.clone() }).collect(),
+            terminal: p.terminal.as_ref().map(|k| map::known_rec(k, |t| map::terminal_rec(*t))),
+            cable: p.cable.as_ref().map(map::cable_rec),
+            channel: p.channel.as_ref().map(map::channel_rec),
+        })
+        .collect();
+    (devices, placements)
+}
+
+/// The project name without the extension of its folder.
+fn project_name(s: &Session) -> String {
+    let t = s.title();
+    match t.rsplit_once('.') {
+        Some((name, ext)) if ext.eq_ignore_ascii_case("ewf") => name.to_string(),
+        _ => t,
+    }
+}
+
+/// The whole project in the kloxy format. Every sheet is read.
+pub fn to_kloxy(s: &mut Session) -> Converted {
+    let pages = s.page_nums();
+    for p in &pages {
+        let _ = s.ensure_loaded(*p);
+    }
+    let mut lost = Losses::default();
+    let mut potentials: Vec<Potential> = Vec::new();
+    let mut sheets = Vec::new();
+    let mut entries = Vec::new();
+    let mut numbers = HashMap::new();
+    for page in &pages {
+        let (Some(doc), Some(m)) = (s.doc(*page), s.model(*page)) else { continue };
+        let looks = s.appearances(*page);
+        let app = |id: ElementId| looks.get(&id).cloned();
+        let items = sheet_items(&m, doc, &app, &mut potentials, &mut lost);
+        entries.push(SheetEntry { id: m.id.as_u32(), number: *page });
+        numbers.insert(*page, m.id.as_u32());
+        sheets.push(SheetFile { head: sheet_head(&m, *page), items });
+    }
+    let symbols = symbols(s, &pages, &mut lost);
+    let (devices, placements) = register(s, &numbers);
+    let potentials: Vec<file::PotentialRec> = potentials.iter().enumerate().map(|(i, p)| map::potential_rec(i as u32 + 1, p)).collect();
+    let project = ProjectFile {
+        format: file::FORMAT.into(),
+        version: file::VERSION,
+        name: project_name(s),
+        next_sheet: entries.iter().map(|e| e.id).max().unwrap_or(0) + 1,
+        next_placement: placements.iter().map(|p| p.id).max().unwrap_or(0) + 1,
+        next_device: devices.iter().map(|d| d.id).max().unwrap_or(0) + 1,
+        next_potential: potentials.len() as u32 + 1,
+        sheets: entries,
+    };
+    let mut notes: Vec<String> = lost.0.iter().map(|(what, n)| format!("{n} × {what}: als Element ohne Typ behalten")).collect();
+    if sheets.iter().any(|f| f.head.wire_origin == file::Origin::Estimated) {
+        notes.push("Leitungen und Linien nach Strichstärke unterschieden (geschätzt)".into());
+    }
+    let report = Report { sheets: sheets.len(), elements: sheets.iter().map(|f| f.head.order.len()).sum(), devices: devices.len(), symbols: symbols.len(), potentials: potentials.len(), notes };
+    Converted { data: ProjectData { project, devices, placements, potentials, symbols }, sheets, report }
+}
+
+/// Converts the project and writes it as a `.kxp` folder at `dir`, which must not exist yet.
+pub fn write_kxp(s: &mut Session, dir: &Path) -> Result<Report, String> {
+    if dir.exists() {
+        return Err(format!("{} gibt es schon.", dir.display()));
+    }
+    let c = to_kloxy(s);
+    let mut folder = kxkxp::Folder::create(dir, c.data);
+    for sheet in c.sheets {
+        folder.put_sheet(sheet);
+    }
+    folder.save().map_err(|e| format!("Das kloxy-Projekt liess sich nicht schreiben: {e}"))?;
+    Ok(c.report)
+}

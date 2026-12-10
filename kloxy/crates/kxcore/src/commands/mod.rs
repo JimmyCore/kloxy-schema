@@ -446,6 +446,7 @@ fn exec_core(w: &mut Workspace, id: &str, arg: Option<&str>) -> CommandOut {
         "sim.toggle" | "sim.reset" => crate::check::sim::command(w, id, arg),
         "out.svg" => crate::docs::revview::out_svg_cmd(w, arg),
         "out.revpdf" => crate::docs::revview::out_revpdf_cmd(w, arg),
+        "file.tokloxy" => crate::docs::kloxy::to_kloxy(w),
         "mod.move" => match w.start_move() {
             Ok(m) => done(w, m, vec![]),
             Err(e) => failed(w, e),

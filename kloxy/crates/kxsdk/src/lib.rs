@@ -12,7 +12,9 @@
 //! - [`standard`]  company standard: drawing rules and check, sheet layout, own forms, company profile
 //! - [`project`]   project data around the EWF schema: sidecar attributes, sheet kind, folders
 //! - [`geom`]      small geometry helpers shared by the planning modules
+//! - [`convert`]   an EWF project into the kloxy format, with a report of what could not be carried over
 
+pub mod convert;
 pub mod editing;
 pub mod geom;
 pub mod library;

@@ -7,6 +7,7 @@ mod einstellungen;
 mod kennzeichnung;
 mod kennzeichnung_last;
 mod kennzeichnung_referenz;
+mod kloxy;
 mod kontextmenue;
 mod pruefungen;
 mod sheet_layout;

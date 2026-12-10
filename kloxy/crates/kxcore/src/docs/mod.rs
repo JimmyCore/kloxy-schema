@@ -4,6 +4,7 @@
 pub mod articles;
 pub mod cabinet;
 pub mod evaluations;
+pub mod kloxy;
 pub mod lists;
 pub mod listtable;
 pub mod macros;

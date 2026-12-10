@@ -80,6 +80,7 @@ export const COMMANDS: Command[] = [
   { id: "file.print", label: "Drucken", cmd: "DRUCKEN", keys: "Strg+P", desc: "Alle Blätter: PDF im Standardprogramm öffnen", own: true, run: () => void printPdf(true) },
   { id: "file.pdf", label: "PDF", cmd: "PDF", keys: "Strg+E", desc: "Alle Blätter als PDF", own: true, run: () => void exportPdf(true) },
   { id: "file.pdf1", label: "Blatt als PDF", cmd: "PDFBLATT", desc: "Das Blatt in der Mitte der Ansicht als PDF", own: true, run: () => void exportPdf(false) },
+  { id: "file.tokloxy", label: "In kloxy umwandeln", cmd: "INKLOXY", desc: "Das Projekt als kloxy-Projekt (Ordner .kxp) daneben ablegen; die Meldung nennt, was nicht mitkommt", stage: "E5 (kloxy-Format)" },
   { id: "file.dxf", label: "DXF", cmd: "DXF", desc: "Blatt als DXF (R12, mm)", own: true, run: () => void exportDxf() },
   { id: "edit.undo", label: "Rückgängig", cmd: "ZURÜCK", alias: "Z", keys: "Strg+Z", stage: T4 },
   { id: "edit.redo", label: "Wiederholen", cmd: "WIEDERHOLEN", keys: "Strg+Y", stage: T4 },

@@ -98,6 +98,93 @@ pub fn stroke_of_style(st: &Style) -> Stroke {
     Stroke { width: st.lsize(), color: Rgb(c.0, c.1, c.2), dash: crate::draw::dash_of(st.lkind()) }
 }
 
+/// Fill of an EWF style: kind 0 or none is no fill, 8 the paper, every other kind its colour.
+fn fill_of_style(st: &Style) -> Fill {
+    match st.get(Attr::Fkind).map(str::trim) {
+        None | Some("") | Some("0") => Fill::None,
+        Some("8") => Fill::Paper,
+        Some(_) => {
+            let c = st.get(Attr::Fcolor).map(crate::draw::Color::parse).unwrap_or(crate::draw::Color::BLACK);
+            Fill::Color(Rgb(c.0, c.1, c.2))
+        }
+    }
+}
+
+/// The figure of a drawn object: the counterpart of [`figure`]. An arc is a figure only as the quarter circle the
+/// operations draw; other arcs and kinds have none.
+fn figure_of(o: &crate::doc::Obj) -> Option<Figure> {
+    let kind = o.raw_kind();
+    let rect = o.raw_nums("rect").filter(|v| v.len() >= 4).map(|v| [v[0], v[1], v[2], v[3]]);
+    let corners = |r: [f64; 4]| ([r[0], r[1]], [r[0] + r[2], r[1] + r[3]]);
+    match crate::style::base_kind(&kind) {
+        "Line" if kind.ends_with("_arr") => o.raw_nums("line").filter(|v| v.len() >= 4).map(|v| Figure::Arrow { from: [v[0], v[1]], to: [v[2], v[3]] }),
+        "Rect" => rect.map(corners).map(|(a, b)| Figure::Rect { a, b }),
+        "RRect" => rect.map(corners).map(|(a, b)| Figure::RoundRect { a, b }),
+        "Oval" => rect.map(corners).map(|(a, b)| Figure::Oval { a, b }),
+        "Poly" => {
+            let pts: Vec<P> = o.rec.lines.iter().filter(|l| l.key() == b"pt").filter_map(|l| crate::num::parse_nums(l.value()).get(..2).map(|v| [v[0], v[1]])).collect();
+            (pts.len() >= 2).then_some(Figure::Polygon(pts))
+        }
+        "Arc" => {
+            let r = rect?;
+            if o.raw_int("arc") != Some(90) {
+                return None;
+            }
+            let start = o.raw_int("ang")?;
+            let (rx, ry) = (r[2] / 2.0, r[3] / 2.0);
+            let c = [r[0] + rx, r[1] + ry];
+            // the corners `add_shape` takes for a quarter circle: `from` above or below the centre, `to` beside it
+            let (dy, dx) = match start {
+                0 => (ry, rx),
+                90 => (-ry, rx),
+                180 => (-ry, -rx),
+                270 => (ry, -rx),
+                _ => return None,
+            };
+            Some(Figure::Arc { from: [c[0], c[1] + dy], to: [c[0] + dx, c[1]] })
+        }
+        _ => None,
+    }
+}
+
+impl Session {
+    /// How element `id` of sheet `num` is drawn: stroke and fill of lines, wires and figures, the figure, the look of
+    /// texts. `None` when the element is not there.
+    pub fn appearance(&self, num: i64, id: ElementId) -> Option<kxmodel::edit::Appearance> {
+        Some(appearance_of(self.doc(num)?.obj(id)?))
+    }
+
+    /// The look of every element of sheet `num`, in one pass.
+    pub fn appearances(&self, num: i64) -> std::collections::HashMap<ElementId, kxmodel::edit::Appearance> {
+        let Some(doc) = self.doc(num) else { return Default::default() };
+        doc.ids().into_iter().zip(&doc.objects).map(|(id, o)| (ElementId::from_u32(id), appearance_of(o))).collect()
+    }
+}
+
+fn appearance_of(o: &crate::doc::Obj) -> kxmodel::edit::Appearance {
+    let st = &o.style;
+    let kind = o.raw_kind();
+    let base = crate::style::base_kind(&kind);
+    let drawn = matches!(base, "Line" | "Rect" | "RRect" | "Oval" | "Poly" | "Arc");
+    let text = (o.text().is_some() || st.get(Attr::Tsize).is_some()).then(|| {
+        let c = st.get(Attr::Tcolor).map(crate::draw::Color::parse).unwrap_or(crate::draw::Color::BLACK);
+        kxmodel::edit::TextLook {
+            size: st.tsize(),
+            font: st.get(Attr::Tfont).unwrap_or("").trim().to_string(),
+            bold: st.tface() & 1 == 1,
+            italic: st.tface() & 2 == 2,
+            color: Rgb(c.0, c.1, c.2),
+            align: match st.get(Attr::Tjust).and_then(|v| v.trim().parse::<i64>().ok()).or_else(|| o.raw_int("tjust")) {
+                Some(0) => Some(Align::Left),
+                Some(1) => Some(Align::Center),
+                Some(2) => Some(Align::Right),
+                _ => None,
+            },
+        }
+    });
+    kxmodel::edit::Appearance { stroke: drawn.then(|| stroke_of_style(st)), fill: if drawn { fill_of_style(st) } else { Fill::None }, figure: figure_of(o), text, outline: o.bbox() }
+}
+
 /// The definition of a symbol file, from library `library` (none for one the project made).
 pub fn definition(file: &SymbolFile, library: Option<&str>) -> SymbolDef {
     SymbolDef { name: file.id(), library: library.map(str::to_string), body: SymbolBody::Ewf(file.raw.to_bytes()) }

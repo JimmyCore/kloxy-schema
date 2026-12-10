@@ -22,7 +22,7 @@ export const MENUS: Record<string, string[]> = {
   "tool.line": ["linemode.90", "linemode.auto", "linemode.45", "linemode.frei", "-", "tool.multi"],
   "tool.shapes": ["tool.rect", "tool.rrect", "tool.oval", "tool.arc", "tool.poly", "tool.curve", "tool.arrow"],
   "mod.rotate": ["mod.rotate", "mod.rotate.left", "mod.rotate.180", "-", "mod.mirror", "mod.flip", "-", "mod.front", "mod.back"],
-  "file.pdf": ["file.pdf", "file.pdf1", "file.dxf", "out.svg", "out.revpdf"],
+  "file.pdf": ["file.pdf", "file.pdf1", "file.dxf", "out.svg", "out.revpdf", "-", "file.tokloxy"],
   "sim.toggle": ["sim.toggle", "sim.area", "sim.reset"],
   "check.connections": ["check.connections", "-", "check.texts", "check.pipes", "check.standard.rules"],
   "proj.revisions": ["proj.revisions", "-", "rev.marks", "rev.view", "rev.compare"],

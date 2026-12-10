@@ -1,0 +1,2328 @@
+{
+  "$comment": "kloxy project (.kxp): one schema per file; .jsonl files hold one object per line",
+  "devices.jsonl": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "additionalProperties": false,
+    "definitions": {
+      "Class": {
+        "description": "What a device is for.",
+        "enum": [
+          "terminal",
+          "cable",
+          "protection",
+          "coil",
+          "switch",
+          "motor",
+          "sensor",
+          "actuator",
+          "heater",
+          "plc_channel",
+          "plc_module",
+          "break",
+          "equipment",
+          "other"
+        ],
+        "type": "string"
+      }
+    },
+    "description": "`devices.jsonl`: a device is a tag with all its placements.",
+    "properties": {
+      "class": {
+        "$ref": "#/definitions/Class"
+      },
+      "id": {
+        "format": "int64",
+        "type": "integer"
+      },
+      "place": {
+        "type": "string"
+      },
+      "plant": {
+        "type": "string"
+      },
+      "tag": {
+        "description": "tag without prefix, plant and place (`101Q1`)",
+        "type": "string"
+      }
+    },
+    "required": [
+      "class",
+      "id",
+      "tag"
+    ],
+    "title": "DeviceRec",
+    "type": "object"
+  },
+  "placements.jsonl": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "additionalProperties": false,
+    "definitions": {
+      "CableRec": {
+        "additionalProperties": false,
+        "description": "Attributes of a cable at its main symbol.",
+        "properties": {
+          "article": {
+            "anyOf": [
+              {
+                "$ref": "#/definitions/Known_for_String"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "cores": {
+            "anyOf": [
+              {
+                "$ref": "#/definitions/Known_for_uint32"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "cross_section_mm2": {
+            "anyOf": [
+              {
+                "$ref": "#/definitions/Known_for_double"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "shielded": {
+            "anyOf": [
+              {
+                "$ref": "#/definitions/Known_for_Boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "text": {
+            "anyOf": [
+              {
+                "$ref": "#/definitions/Known_for_String"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "ChannelRec": {
+        "additionalProperties": false,
+        "description": "Attributes of a PLC channel. Class and signal by their codes (`DI`, `AI`; `4-20mA`, `Pt1000`).",
+        "properties": {
+          "address": {
+            "anyOf": [
+              {
+                "$ref": "#/definitions/Known_for_String"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "class": {
+            "anyOf": [
+              {
+                "$ref": "#/definitions/Known_for_String"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "signal": {
+            "anyOf": [
+              {
+                "$ref": "#/definitions/Known_for_String"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "Class": {
+        "description": "What a device is for.",
+        "enum": [
+          "terminal",
+          "cable",
+          "protection",
+          "coil",
+          "switch",
+          "motor",
+          "sensor",
+          "actuator",
+          "heater",
+          "plc_channel",
+          "plc_module",
+          "break",
+          "equipment",
+          "other"
+        ],
+        "type": "string"
+      },
+      "Known_for_Boolean": {
+        "additionalProperties": false,
+        "description": "A value with its origin.",
+        "properties": {
+          "origin": {
+            "$ref": "#/definitions/Origin"
+          },
+          "value": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "origin",
+          "value"
+        ],
+        "type": "object"
+      },
+      "Known_for_String": {
+        "additionalProperties": false,
+        "description": "A value with its origin.",
+        "properties": {
+          "origin": {
+            "$ref": "#/definitions/Origin"
+          },
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "origin",
+          "value"
+        ],
+        "type": "object"
+      },
+      "Known_for_TerminalKind": {
+        "additionalProperties": false,
+        "description": "A value with its origin.",
+        "properties": {
+          "origin": {
+            "$ref": "#/definitions/Origin"
+          },
+          "value": {
+            "$ref": "#/definitions/TerminalKind"
+          }
+        },
+        "required": [
+          "origin",
+          "value"
+        ],
+        "type": "object"
+      },
+      "Known_for_double": {
+        "additionalProperties": false,
+        "description": "A value with its origin.",
+        "properties": {
+          "origin": {
+            "$ref": "#/definitions/Origin"
+          },
+          "value": {
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "origin",
+          "value"
+        ],
+        "type": "object"
+      },
+      "Known_for_uint32": {
+        "additionalProperties": false,
+        "description": "A value with its origin.",
+        "properties": {
+          "origin": {
+            "$ref": "#/definitions/Origin"
+          },
+          "value": {
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "origin",
+          "value"
+        ],
+        "type": "object"
+      },
+      "NumberedText": {
+        "additionalProperties": false,
+        "properties": {
+          "number": {
+            "format": "uint8",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "number",
+          "text"
+        ],
+        "type": "object"
+      },
+      "Origin": {
+        "description": "Where a value comes from, from the strongest claim to the weakest.",
+        "oneOf": [
+          {
+            "description": "set by the user or a tool",
+            "enum": [
+              "set"
+            ],
+            "type": "string"
+          },
+          {
+            "description": "read as stored in the file it was converted from",
+            "enum": [
+              "stored"
+            ],
+            "type": "string"
+          },
+          {
+            "description": "followed from a fixed rule of the format it was converted from",
+            "enum": [
+              "rule"
+            ],
+            "type": "string"
+          },
+          {
+            "description": "estimated; may be wrong",
+            "enum": [
+              "estimated"
+            ],
+            "type": "string"
+          }
+        ]
+      },
+      "Role": {
+        "description": "Role of a placement in its device.",
+        "enum": [
+          "main",
+          "part",
+          "linked",
+          "linked_part",
+          "other"
+        ],
+        "type": "string"
+      },
+      "Slot": {
+        "additionalProperties": false,
+        "description": "A slot for a part symbol and the placement that takes it.",
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "placement": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "type": "object"
+      },
+      "TerminalKind": {
+        "enum": [
+          "through",
+          "disconnect",
+          "fuse",
+          "pe",
+          "n"
+        ],
+        "type": "string"
+      }
+    },
+    "description": "`placements.jsonl`: a placement of a device on a sheet, as the project knows it.",
+    "properties": {
+      "article": {
+        "type": "string"
+      },
+      "cable": {
+        "anyOf": [
+          {
+            "$ref": "#/definitions/CableRec"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "card": {
+        "description": "card of a PLC channel row",
+        "format": "int64",
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "channel": {
+        "anyOf": [
+          {
+            "$ref": "#/definitions/ChannelRec"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "class": {
+        "$ref": "#/definitions/Class"
+      },
+      "device": {
+        "format": "int64",
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "id": {
+        "format": "int64",
+        "type": "integer"
+      },
+      "letter": {
+        "description": "letter of the kind (`K`, `M`, `X`)",
+        "type": "string"
+      },
+      "location": {
+        "description": "sheet and path as printed (`101.3`); the store keeps it when the placement moves",
+        "type": "string"
+      },
+      "master": {
+        "description": "main symbol of a part symbol, target of a reference",
+        "format": "int64",
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "partner": {
+        "description": "counterpart of a sheet reference",
+        "format": "int64",
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "pins": {
+        "description": "pin names in the order of the symbol",
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "role": {
+        "$ref": "#/definitions/Role"
+      },
+      "sheet": {
+        "description": "id of the sheet; 0 when it lies on none",
+        "format": "uint32",
+        "minimum": 0.0,
+        "type": "integer"
+      },
+      "slots": {
+        "description": "slots for part symbols (contact mirror, channels)",
+        "items": {
+          "$ref": "#/definitions/Slot"
+        },
+        "type": "array"
+      },
+      "symbol": {
+        "description": "name of the symbol (`symbols.jsonl`)",
+        "type": "string"
+      },
+      "terminal": {
+        "anyOf": [
+          {
+            "$ref": "#/definitions/Known_for_TerminalKind"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "texts": {
+        "description": "free texts of the symbol by number",
+        "items": {
+          "$ref": "#/definitions/NumberedText"
+        },
+        "type": "array"
+      },
+      "title": {
+        "description": "title of the symbol",
+        "type": "string"
+      }
+    },
+    "required": [
+      "class",
+      "id",
+      "role",
+      "sheet"
+    ],
+    "title": "PlacementRec",
+    "type": "object"
+  },
+  "potentials.jsonl": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "additionalProperties": false,
+    "definitions": {
+      "Known_for_PotentialKind": {
+        "additionalProperties": false,
+        "description": "A value with its origin.",
+        "properties": {
+          "origin": {
+            "$ref": "#/definitions/Origin"
+          },
+          "value": {
+            "$ref": "#/definitions/PotentialKind"
+          }
+        },
+        "required": [
+          "origin",
+          "value"
+        ],
+        "type": "object"
+      },
+      "Known_for_String": {
+        "additionalProperties": false,
+        "description": "A value with its origin.",
+        "properties": {
+          "origin": {
+            "$ref": "#/definitions/Origin"
+          },
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "origin",
+          "value"
+        ],
+        "type": "object"
+      },
+      "Known_for_double": {
+        "additionalProperties": false,
+        "description": "A value with its origin.",
+        "properties": {
+          "origin": {
+            "$ref": "#/definitions/Origin"
+          },
+          "value": {
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "origin",
+          "value"
+        ],
+        "type": "object"
+      },
+      "Origin": {
+        "description": "Where a value comes from, from the strongest claim to the weakest.",
+        "oneOf": [
+          {
+            "description": "set by the user or a tool",
+            "enum": [
+              "set"
+            ],
+            "type": "string"
+          },
+          {
+            "description": "read as stored in the file it was converted from",
+            "enum": [
+              "stored"
+            ],
+            "type": "string"
+          },
+          {
+            "description": "followed from a fixed rule of the format it was converted from",
+            "enum": [
+              "rule"
+            ],
+            "type": "string"
+          },
+          {
+            "description": "estimated; may be wrong",
+            "enum": [
+              "estimated"
+            ],
+            "type": "string"
+          }
+        ]
+      },
+      "PotentialKind": {
+        "enum": [
+          "l1",
+          "l2",
+          "l3",
+          "n",
+          "pe",
+          "pen",
+          "dc_plus",
+          "dc_zero",
+          "other"
+        ],
+        "type": "string"
+      }
+    },
+    "description": "`potentials.jsonl`: a potential, set once at its source (a wire piece names it) and carried through the net.",
+    "properties": {
+      "id": {
+        "format": "uint32",
+        "minimum": 0.0,
+        "type": "integer"
+      },
+      "kind": {
+        "$ref": "#/definitions/Known_for_PotentialKind"
+      },
+      "name": {
+        "$ref": "#/definitions/Known_for_String"
+      },
+      "volts": {
+        "anyOf": [
+          {
+            "$ref": "#/definitions/Known_for_double"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      }
+    },
+    "required": [
+      "id",
+      "kind",
+      "name"
+    ],
+    "title": "PotentialRec",
+    "type": "object"
+  },
+  "project.json": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "additionalProperties": false,
+    "definitions": {
+      "SheetEntry": {
+        "additionalProperties": false,
+        "description": "A sheet in the book: its id stays, its number is what it is called and names its file.",
+        "properties": {
+          "id": {
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "number": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "number"
+        ],
+        "type": "object"
+      }
+    },
+    "description": "`project.json`.",
+    "properties": {
+      "format": {
+        "description": "always `kloxy`",
+        "type": "string"
+      },
+      "name": {
+        "type": "string"
+      },
+      "next_device": {
+        "format": "int64",
+        "type": "integer"
+      },
+      "next_placement": {
+        "format": "int64",
+        "type": "integer"
+      },
+      "next_potential": {
+        "format": "uint32",
+        "minimum": 0.0,
+        "type": "integer"
+      },
+      "next_sheet": {
+        "description": "the id the next new sheet gets; ids are never given again",
+        "format": "uint32",
+        "minimum": 0.0,
+        "type": "integer"
+      },
+      "sheets": {
+        "description": "the sheets in the order of the book",
+        "items": {
+          "$ref": "#/definitions/SheetEntry"
+        },
+        "type": "array"
+      },
+      "version": {
+        "format": "uint32",
+        "minimum": 0.0,
+        "type": "integer"
+      }
+    },
+    "required": [
+      "format",
+      "name",
+      "next_device",
+      "next_placement",
+      "next_potential",
+      "next_sheet",
+      "sheets",
+      "version"
+    ],
+    "title": "ProjectFile",
+    "type": "object"
+  },
+  "sheets/<number>.jsonl, first line": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "additionalProperties": false,
+    "definitions": {
+      "Bands": {
+        "additionalProperties": false,
+        "description": "Distances below the terminal line.",
+        "properties": {
+          "cable_pt": {
+            "format": "double",
+            "type": "number"
+          },
+          "device_pt": {
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "cable_pt",
+          "device_pt"
+        ],
+        "type": "object"
+      },
+      "Header": {
+        "additionalProperties": false,
+        "description": "Paper, drawing frame, paths, zero point and grid of a sheet.",
+        "properties": {
+          "format": {
+            "description": "paper format (`A3`)",
+            "type": "string"
+          },
+          "frame": {
+            "description": "x, y, width, height",
+            "items": {
+              "format": "double",
+              "type": "number"
+            },
+            "maxItems": 4,
+            "minItems": 4,
+            "type": "array"
+          },
+          "grid_pt": {
+            "format": "double",
+            "type": "number"
+          },
+          "number": {
+            "description": "number as printed",
+            "type": "string"
+          },
+          "paper": {
+            "description": "x, y, width, height",
+            "items": {
+              "format": "double",
+              "type": "number"
+            },
+            "maxItems": 4,
+            "minItems": 4,
+            "type": "array"
+          },
+          "paths": {
+            "description": "x0, y0, dx, dy of the path grid",
+            "items": {
+              "format": "double",
+              "type": "number"
+            },
+            "maxItems": 4,
+            "minItems": 4,
+            "type": "array"
+          },
+          "zero": {
+            "items": {
+              "format": "double",
+              "type": "number"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "type": "array"
+          }
+        },
+        "required": [
+          "format",
+          "frame",
+          "grid_pt",
+          "number",
+          "paper",
+          "paths",
+          "zero"
+        ],
+        "type": "object"
+      },
+      "Known_for_Bands": {
+        "additionalProperties": false,
+        "description": "A value with its origin.",
+        "properties": {
+          "origin": {
+            "$ref": "#/definitions/Origin"
+          },
+          "value": {
+            "$ref": "#/definitions/Bands"
+          }
+        },
+        "required": [
+          "origin",
+          "value"
+        ],
+        "type": "object"
+      },
+      "Known_for_SheetKind": {
+        "additionalProperties": false,
+        "description": "A value with its origin.",
+        "properties": {
+          "origin": {
+            "$ref": "#/definitions/Origin"
+          },
+          "value": {
+            "$ref": "#/definitions/SheetKind"
+          }
+        },
+        "required": [
+          "origin",
+          "value"
+        ],
+        "type": "object"
+      },
+      "Known_for_double": {
+        "additionalProperties": false,
+        "description": "A value with its origin.",
+        "properties": {
+          "origin": {
+            "$ref": "#/definitions/Origin"
+          },
+          "value": {
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "origin",
+          "value"
+        ],
+        "type": "object"
+      },
+      "Origin": {
+        "description": "Where a value comes from, from the strongest claim to the weakest.",
+        "oneOf": [
+          {
+            "description": "set by the user or a tool",
+            "enum": [
+              "set"
+            ],
+            "type": "string"
+          },
+          {
+            "description": "read as stored in the file it was converted from",
+            "enum": [
+              "stored"
+            ],
+            "type": "string"
+          },
+          {
+            "description": "followed from a fixed rule of the format it was converted from",
+            "enum": [
+              "rule"
+            ],
+            "type": "string"
+          },
+          {
+            "description": "estimated; may be wrong",
+            "enum": [
+              "estimated"
+            ],
+            "type": "string"
+          }
+        ]
+      },
+      "SheetKind": {
+        "description": "What a sheet is.",
+        "enum": [
+          "electrical",
+          "principle",
+          "list"
+        ],
+        "type": "string"
+      }
+    },
+    "description": "First line of a sheet file.",
+    "properties": {
+      "bands": {
+        "anyOf": [
+          {
+            "$ref": "#/definitions/Known_for_Bands"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "header": {
+        "$ref": "#/definitions/Header"
+      },
+      "id": {
+        "format": "uint32",
+        "minimum": 0.0,
+        "type": "integer"
+      },
+      "kind": {
+        "$ref": "#/definitions/Known_for_SheetKind"
+      },
+      "next_id": {
+        "description": "the id the next new element gets; ids of deleted elements are never given again",
+        "format": "uint32",
+        "minimum": 0.0,
+        "type": "integer"
+      },
+      "number": {
+        "format": "int64",
+        "type": "integer"
+      },
+      "order": {
+        "description": "all elements in drawing order, the first at the bottom",
+        "items": {
+          "format": "uint32",
+          "minimum": 0.0,
+          "type": "integer"
+        },
+        "type": "array"
+      },
+      "terminal_line_pt": {
+        "anyOf": [
+          {
+            "$ref": "#/definitions/Known_for_double"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "wire_origin": {
+        "allOf": [
+          {
+            "$ref": "#/definitions/Origin"
+          }
+        ],
+        "description": "how wires were told apart from drawn lines"
+      }
+    },
+    "required": [
+      "header",
+      "id",
+      "kind",
+      "next_id",
+      "number",
+      "order",
+      "wire_origin"
+    ],
+    "title": "SheetHead",
+    "type": "object"
+  },
+  "sheets/<number>.jsonl, other lines": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "definitions": {
+      "Align": {
+        "enum": [
+          "left",
+          "center",
+          "right"
+        ],
+        "type": "string"
+      },
+      "Class": {
+        "description": "What a device is for.",
+        "enum": [
+          "terminal",
+          "cable",
+          "protection",
+          "coil",
+          "switch",
+          "motor",
+          "sensor",
+          "actuator",
+          "heater",
+          "plc_channel",
+          "plc_module",
+          "break",
+          "equipment",
+          "other"
+        ],
+        "type": "string"
+      },
+      "ConductorRec": {
+        "additionalProperties": false,
+        "description": "Attributes of a conductor, on its first wire piece.",
+        "properties": {
+          "color": {
+            "anyOf": [
+              {
+                "$ref": "#/definitions/Known_for_String"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "IEC 60757 code (`BU`, `GNYE`)"
+          },
+          "cross_section_mm2": {
+            "anyOf": [
+              {
+                "$ref": "#/definitions/Known_for_double"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "Figure": {
+        "description": "A drawn figure; `a` and `b` are opposite corners of its box.",
+        "oneOf": [
+          {
+            "additionalProperties": false,
+            "properties": {
+              "a": {
+                "items": {
+                  "format": "double",
+                  "type": "number"
+                },
+                "maxItems": 2,
+                "minItems": 2,
+                "type": "array"
+              },
+              "b": {
+                "items": {
+                  "format": "double",
+                  "type": "number"
+                },
+                "maxItems": 2,
+                "minItems": 2,
+                "type": "array"
+              },
+              "figure": {
+                "enum": [
+                  "rect"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "a",
+              "b",
+              "figure"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "a": {
+                "items": {
+                  "format": "double",
+                  "type": "number"
+                },
+                "maxItems": 2,
+                "minItems": 2,
+                "type": "array"
+              },
+              "b": {
+                "items": {
+                  "format": "double",
+                  "type": "number"
+                },
+                "maxItems": 2,
+                "minItems": 2,
+                "type": "array"
+              },
+              "figure": {
+                "enum": [
+                  "round_rect"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "a",
+              "b",
+              "figure"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "a": {
+                "items": {
+                  "format": "double",
+                  "type": "number"
+                },
+                "maxItems": 2,
+                "minItems": 2,
+                "type": "array"
+              },
+              "b": {
+                "items": {
+                  "format": "double",
+                  "type": "number"
+                },
+                "maxItems": 2,
+                "minItems": 2,
+                "type": "array"
+              },
+              "figure": {
+                "enum": [
+                  "oval"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "a",
+              "b",
+              "figure"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "description": "quarter circle",
+            "properties": {
+              "figure": {
+                "enum": [
+                  "arc"
+                ],
+                "type": "string"
+              },
+              "from": {
+                "items": {
+                  "format": "double",
+                  "type": "number"
+                },
+                "maxItems": 2,
+                "minItems": 2,
+                "type": "array"
+              },
+              "to": {
+                "items": {
+                  "format": "double",
+                  "type": "number"
+                },
+                "maxItems": 2,
+                "minItems": 2,
+                "type": "array"
+              }
+            },
+            "required": [
+              "figure",
+              "from",
+              "to"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "figure": {
+                "enum": [
+                  "polygon"
+                ],
+                "type": "string"
+              },
+              "points": {
+                "items": {
+                  "items": {
+                    "format": "double",
+                    "type": "number"
+                  },
+                  "maxItems": 2,
+                  "minItems": 2,
+                  "type": "array"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "figure",
+              "points"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "figure": {
+                "enum": [
+                  "arrow"
+                ],
+                "type": "string"
+              },
+              "from": {
+                "items": {
+                  "format": "double",
+                  "type": "number"
+                },
+                "maxItems": 2,
+                "minItems": 2,
+                "type": "array"
+              },
+              "to": {
+                "items": {
+                  "format": "double",
+                  "type": "number"
+                },
+                "maxItems": 2,
+                "minItems": 2,
+                "type": "array"
+              }
+            },
+            "required": [
+              "figure",
+              "from",
+              "to"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "Fill": {
+        "description": "What an area is filled with.",
+        "oneOf": [
+          {
+            "enum": [
+              "none"
+            ],
+            "type": "string"
+          },
+          {
+            "description": "the colour of the paper",
+            "enum": [
+              "paper"
+            ],
+            "type": "string"
+          },
+          {
+            "additionalProperties": false,
+            "description": "`#rrggbb`",
+            "properties": {
+              "color": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "color"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "FormKind": {
+        "description": "Kind of a form part.",
+        "oneOf": [
+          {
+            "enum": [
+              "logo",
+              "other"
+            ],
+            "type": "string"
+          },
+          {
+            "additionalProperties": false,
+            "description": "data field with its key (project name, sheet number …)",
+            "properties": {
+              "field": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "field"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "Known_for_String": {
+        "additionalProperties": false,
+        "description": "A value with its origin.",
+        "properties": {
+          "origin": {
+            "$ref": "#/definitions/Origin"
+          },
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "origin",
+          "value"
+        ],
+        "type": "object"
+      },
+      "Known_for_double": {
+        "additionalProperties": false,
+        "description": "A value with its origin.",
+        "properties": {
+          "origin": {
+            "$ref": "#/definitions/Origin"
+          },
+          "value": {
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "origin",
+          "value"
+        ],
+        "type": "object"
+      },
+      "Origin": {
+        "description": "Where a value comes from, from the strongest claim to the weakest.",
+        "oneOf": [
+          {
+            "description": "set by the user or a tool",
+            "enum": [
+              "set"
+            ],
+            "type": "string"
+          },
+          {
+            "description": "read as stored in the file it was converted from",
+            "enum": [
+              "stored"
+            ],
+            "type": "string"
+          },
+          {
+            "description": "followed from a fixed rule of the format it was converted from",
+            "enum": [
+              "rule"
+            ],
+            "type": "string"
+          },
+          {
+            "description": "estimated; may be wrong",
+            "enum": [
+              "estimated"
+            ],
+            "type": "string"
+          }
+        ]
+      },
+      "Part": {
+        "description": "A part of a placed symbol. `outline` is its box on the sheet, where it has one.",
+        "oneOf": [
+          {
+            "additionalProperties": false,
+            "description": "start or end of the group",
+            "properties": {
+              "id": {
+                "format": "uint32",
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              "outline": {
+                "items": {
+                  "format": "double",
+                  "type": "number"
+                },
+                "maxItems": 4,
+                "minItems": 4,
+                "type": [
+                  "array",
+                  "null"
+                ]
+              },
+              "part": {
+                "enum": [
+                  "frame"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "part"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "description": "the symbol drawing",
+            "properties": {
+              "id": {
+                "format": "uint32",
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              "outline": {
+                "items": {
+                  "format": "double",
+                  "type": "number"
+                },
+                "maxItems": 4,
+                "minItems": 4,
+                "type": [
+                  "array",
+                  "null"
+                ]
+              },
+              "part": {
+                "enum": [
+                  "symbol"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "part"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "description": "a text of the device (`tag`, `type`, `desc`, `text1` …, `other:<name>`)",
+            "properties": {
+              "at": {
+                "items": {
+                  "format": "double",
+                  "type": "number"
+                },
+                "maxItems": 2,
+                "minItems": 2,
+                "type": [
+                  "array",
+                  "null"
+                ]
+              },
+              "field": {
+                "type": "string"
+              },
+              "id": {
+                "format": "uint32",
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              "look": {
+                "$ref": "#/definitions/TextLook"
+              },
+              "outline": {
+                "items": {
+                  "format": "double",
+                  "type": "number"
+                },
+                "maxItems": 4,
+                "minItems": 4,
+                "type": [
+                  "array",
+                  "null"
+                ]
+              },
+              "part": {
+                "enum": [
+                  "text"
+                ],
+                "type": "string"
+              },
+              "text": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "field",
+              "id",
+              "look",
+              "part",
+              "text"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "description": "a pin with the text that names it",
+            "properties": {
+              "at": {
+                "items": {
+                  "format": "double",
+                  "type": "number"
+                },
+                "maxItems": 2,
+                "minItems": 2,
+                "type": "array"
+              },
+              "id": {
+                "format": "uint32",
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              "label": {
+                "anyOf": [
+                  {
+                    "$ref": "#/definitions/PinLabel"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "name": {
+                "type": "string"
+              },
+              "outline": {
+                "items": {
+                  "format": "double",
+                  "type": "number"
+                },
+                "maxItems": 4,
+                "minItems": 4,
+                "type": [
+                  "array",
+                  "null"
+                ]
+              },
+              "part": {
+                "enum": [
+                  "pin"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "at",
+              "id",
+              "name",
+              "part"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "description": "a point a wire ends on without ending open: the second side of a terminal (`side`), or a pass-through where the wire continues at the linked point behind the symbol",
+            "properties": {
+              "at": {
+                "items": {
+                  "format": "double",
+                  "type": "number"
+                },
+                "maxItems": 2,
+                "minItems": 2,
+                "type": "array"
+              },
+              "id": {
+                "format": "uint32",
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              "label": {
+                "anyOf": [
+                  {
+                    "$ref": "#/definitions/PinLabel"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "link": {
+                "format": "uint32",
+                "minimum": 0.0,
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "outline": {
+                "items": {
+                  "format": "double",
+                  "type": "number"
+                },
+                "maxItems": 4,
+                "minItems": 4,
+                "type": [
+                  "array",
+                  "null"
+                ]
+              },
+              "part": {
+                "enum": [
+                  "port"
+                ],
+                "type": "string"
+              },
+              "side": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "at",
+              "id",
+              "part"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "format": "uint32",
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              "outline": {
+                "items": {
+                  "format": "double",
+                  "type": "number"
+                },
+                "maxItems": 4,
+                "minItems": 4,
+                "type": [
+                  "array",
+                  "null"
+                ]
+              },
+              "part": {
+                "enum": [
+                  "other"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "part"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "PinLabel": {
+        "additionalProperties": false,
+        "description": "The text of a pin as drawn.",
+        "properties": {
+          "at": {
+            "items": {
+              "format": "double",
+              "type": "number"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "look": {
+            "$ref": "#/definitions/TextLook"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "look",
+          "text"
+        ],
+        "type": "object"
+      },
+      "Role": {
+        "description": "Role of a placement in its device.",
+        "enum": [
+          "main",
+          "part",
+          "linked",
+          "linked_part",
+          "other"
+        ],
+        "type": "string"
+      },
+      "Stroke": {
+        "additionalProperties": false,
+        "description": "How a line, a wire or an outline is drawn.",
+        "properties": {
+          "color": {
+            "type": "string"
+          },
+          "dash_pt": {
+            "description": "dash and gap in pt, alternating; empty for solid",
+            "items": {
+              "format": "double",
+              "type": "number"
+            },
+            "type": "array"
+          },
+          "width_pt": {
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "color",
+          "width_pt"
+        ],
+        "type": "object"
+      },
+      "TableKind": {
+        "description": "Kind of a list or work field.",
+        "oneOf": [
+          {
+            "enum": [
+              "pages",
+              "parts",
+              "terminals",
+              "cables",
+              "cabinet",
+              "other_list"
+            ],
+            "type": "string"
+          },
+          {
+            "description": "cabinet view of a place",
+            "enum": [
+              "work"
+            ],
+            "type": "string"
+          }
+        ]
+      },
+      "TextLook": {
+        "additionalProperties": false,
+        "description": "How a text is drawn.",
+        "properties": {
+          "align": {
+            "anyOf": [
+              {
+                "$ref": "#/definitions/Align"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "bold": {
+            "type": "boolean"
+          },
+          "color": {
+            "type": "string"
+          },
+          "font": {
+            "type": "string"
+          },
+          "italic": {
+            "type": "boolean"
+          },
+          "size_pt": {
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "color",
+          "size_pt"
+        ],
+        "type": "object"
+      }
+    },
+    "description": "One element of a sheet, a line of the sheet file.",
+    "oneOf": [
+      {
+        "additionalProperties": false,
+        "description": "a piece of a conductor",
+        "properties": {
+          "a": {
+            "items": {
+              "format": "double",
+              "type": "number"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "type": "array"
+          },
+          "b": {
+            "items": {
+              "format": "double",
+              "type": "number"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "type": "array"
+          },
+          "conductor": {
+            "anyOf": [
+              {
+                "$ref": "#/definitions/ConductorRec"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "id": {
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "potential": {
+            "description": "the potential this piece carries from its source (`potentials.jsonl`)",
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "stroke": {
+            "$ref": "#/definitions/Stroke"
+          },
+          "type": {
+            "enum": [
+              "wire"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "a",
+          "b",
+          "id",
+          "stroke",
+          "type"
+        ],
+        "type": "object"
+      },
+      {
+        "additionalProperties": false,
+        "description": "a drawn line, no conductor",
+        "properties": {
+          "a": {
+            "items": {
+              "format": "double",
+              "type": "number"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "type": "array"
+          },
+          "b": {
+            "items": {
+              "format": "double",
+              "type": "number"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "type": "array"
+          },
+          "id": {
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "outline": {
+            "items": {
+              "format": "double",
+              "type": "number"
+            },
+            "maxItems": 4,
+            "minItems": 4,
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "stroke": {
+            "$ref": "#/definitions/Stroke"
+          },
+          "type": {
+            "enum": [
+              "line"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "a",
+          "b",
+          "id",
+          "stroke",
+          "type"
+        ],
+        "type": "object"
+      },
+      {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "items": {
+              "format": "double",
+              "type": "number"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "type": "array"
+          },
+          "id": {
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "type": {
+            "enum": [
+              "junction"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "at",
+          "id",
+          "type"
+        ],
+        "type": "object"
+      },
+      {
+        "additionalProperties": false,
+        "description": "a free text, `at` the corner of its frame",
+        "properties": {
+          "at": {
+            "items": {
+              "format": "double",
+              "type": "number"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "type": "array"
+          },
+          "id": {
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "look": {
+            "$ref": "#/definitions/TextLook"
+          },
+          "placement": {
+            "description": "placement the text belongs to (a label in the principle diagram)",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "text": {
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "text"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "at",
+          "id",
+          "look",
+          "text",
+          "type"
+        ],
+        "type": "object"
+      },
+      {
+        "additionalProperties": false,
+        "properties": {
+          "figure": {
+            "$ref": "#/definitions/Figure"
+          },
+          "fill": {
+            "$ref": "#/definitions/Fill"
+          },
+          "id": {
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "outline": {
+            "items": {
+              "format": "double",
+              "type": "number"
+            },
+            "maxItems": 4,
+            "minItems": 4,
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "stroke": {
+            "$ref": "#/definitions/Stroke"
+          },
+          "type": {
+            "enum": [
+              "shape"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "figure",
+          "fill",
+          "id",
+          "stroke",
+          "type"
+        ],
+        "type": "object"
+      },
+      {
+        "additionalProperties": false,
+        "description": "a placed symbol with its parts",
+        "properties": {
+          "article": {
+            "type": "string"
+          },
+          "at": {
+            "description": "insertion point",
+            "items": {
+              "format": "double",
+              "type": "number"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "type": "array"
+          },
+          "class": {
+            "$ref": "#/definitions/Class"
+          },
+          "frame": {
+            "description": "outline of the symbol drawing",
+            "items": {
+              "format": "double",
+              "type": "number"
+            },
+            "maxItems": 4,
+            "minItems": 4,
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "id": {
+            "description": "the first of its parts",
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "locked": {
+            "description": "locked with the form (e.g. the channel rows of a PLC card)",
+            "type": "boolean"
+          },
+          "master": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "outline": {
+            "description": "outline of all parts",
+            "items": {
+              "format": "double",
+              "type": "number"
+            },
+            "maxItems": 4,
+            "minItems": 4,
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "parts": {
+            "description": "all parts in drawing order",
+            "items": {
+              "$ref": "#/definitions/Part"
+            },
+            "type": "array"
+          },
+          "placement": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "role": {
+            "$ref": "#/definitions/Role"
+          },
+          "symbol": {
+            "description": "name of the symbol (`symbols.jsonl`); empty when there is none",
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "device"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "at",
+          "class",
+          "id",
+          "parts",
+          "role",
+          "type"
+        ],
+        "type": "object"
+      },
+      {
+        "additionalProperties": false,
+        "description": "a text of a device outside its group",
+        "properties": {
+          "at": {
+            "items": {
+              "format": "double",
+              "type": "number"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "field": {
+            "type": "string"
+          },
+          "id": {
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "look": {
+            "$ref": "#/definitions/TextLook"
+          },
+          "placement": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "text": {
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "device_text"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "field",
+          "id",
+          "look",
+          "text",
+          "type"
+        ],
+        "type": "object"
+      },
+      {
+        "additionalProperties": false,
+        "description": "a part of the form (frame, title block)",
+        "properties": {
+          "form": {
+            "$ref": "#/definitions/FormKind"
+          },
+          "id": {
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "outline": {
+            "items": {
+              "format": "double",
+              "type": "number"
+            },
+            "maxItems": 4,
+            "minItems": 4,
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "text": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "type": {
+            "enum": [
+              "form"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "form",
+          "id",
+          "type"
+        ],
+        "type": "object"
+      },
+      {
+        "additionalProperties": false,
+        "description": "a list or work field",
+        "properties": {
+          "filled": {
+            "format": "uint",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "first": {
+            "format": "uint",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "id": {
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "locked": {
+            "description": "locked with the form",
+            "type": "boolean"
+          },
+          "outline": {
+            "items": {
+              "format": "double",
+              "type": "number"
+            },
+            "maxItems": 4,
+            "minItems": 4,
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "place": {
+            "type": "string"
+          },
+          "rows": {
+            "format": "uint",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "table": {
+            "$ref": "#/definitions/TableKind"
+          },
+          "type": {
+            "enum": [
+              "table"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "filled",
+          "first",
+          "id",
+          "rows",
+          "table",
+          "type"
+        ],
+        "type": "object"
+      },
+      {
+        "additionalProperties": false,
+        "description": "anything the converter met that has no type yet; kept so the drawing order stays whole",
+        "properties": {
+          "id": {
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "type": {
+            "enum": [
+              "other"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "type"
+        ],
+        "type": "object"
+      }
+    ],
+    "title": "Item"
+  },
+  "symbols.jsonl": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "additionalProperties": false,
+    "description": "`symbols.jsonl`: the definition of a symbol the project uses, so the project reads without libraries.",
+    "properties": {
+      "body": {
+        "type": "string"
+      },
+      "format": {
+        "description": "the format of `body`; `ewf`: an EWF symbol file, one character per byte",
+        "type": "string"
+      },
+      "library": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "name": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "body",
+      "format",
+      "name"
+    ],
+    "title": "SymbolRec",
+    "type": "object"
+  }
+}
