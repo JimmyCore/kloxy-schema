@@ -197,7 +197,7 @@ fn sheet_items(m: &Sheet, doc: &kxewf::doc::Doc, app: &dyn Fn(ElementId) -> Opti
                 match figure {
                     Some(figure) => {
                         let width = a.as_ref().and_then(|a| a.stroke.as_ref()).map(|s| s.width).unwrap_or(0.0);
-                        let fill = a.as_ref().map(|a| map::fill_rec(a.fill.clone())).unwrap_or(file::Fill::None);
+                        let fill = a.as_ref().map(|a| map::fill_rec(a.fill)).unwrap_or(file::Fill::None);
                         // the model counts a figure as filled exactly when the file says so
                         let fill = match (s.filled, fill) {
                             (false, _) => file::Fill::None,

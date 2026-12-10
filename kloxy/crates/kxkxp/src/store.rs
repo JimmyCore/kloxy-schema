@@ -291,7 +291,7 @@ impl Project {
                 Ok(())
             }
             Edit::Move { ids, by, wires, .. } => {
-                if *wires == Wires::Follow {
+                if !matches!(wires, Wires::Stay) {
                     return Err(refused("Leitungen beim Verschieben mitziehen"));
                 }
                 let items = Index::of(f).items(ids)?;
