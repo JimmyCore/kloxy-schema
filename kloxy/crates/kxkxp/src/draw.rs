@@ -1,6 +1,5 @@
 //! The picture of a kloxy sheet: the drawing primitives of its elements, set as EWF sets the same elements, so both
-//! stores give the same picture. Symbol drawings come from the caller, who reads the definitions; the form from outside
-//! the file.
+//! stores give the same picture. Symbol and form drawings come from the caller, who reads the definitions.
 
 use crate::file::{self, Device, Figure, Item, Part, SheetFile};
 use crate::map;
@@ -11,8 +10,8 @@ use std::collections::HashMap;
 
 /// The primitives of the wires, lines, junctions, figures, symbols and texts of a sheet, tagged with their element:
 /// wires first, then the rest in drawing order, so a device drawn later covers a wire with its fill. `symbol` draws the
-/// symbol of a device where it stands.
-pub fn sheet_items(f: &SheetFile, symbol: &dyn Fn(&Device) -> Vec<Prim>) -> Vec<Drawn> {
+/// symbol of a device where it stands, `form` holds the primitives of each part of the sheet's form by position.
+pub fn sheet_items(f: &SheetFile, symbol: &dyn Fn(&Device) -> Vec<Prim>, form: &[Vec<Prim>]) -> Vec<Drawn> {
     let mut items: HashMap<u32, &Item> = HashMap::new();
     let mut parts: HashMap<u32, (&Part, &Device)> = HashMap::new();
     for i in &f.items {
@@ -28,6 +27,7 @@ pub fn sheet_items(f: &SheetFile, symbol: &dyn Fn(&Device) -> Vec<Prim>) -> Vec<
             match (items.get(id), parts.get(id)) {
                 (Some(i @ Item::Wire { .. }), _) if wires => item_prims(i, &mut prims),
                 (Some(Item::Wire { .. }), _) => {}
+                (Some(Item::Form { part: Some(k), .. }), _) if !wires => prims = form.get(*k as usize).cloned().unwrap_or_default(),
                 (Some(i), _) if !wires => item_prims(i, &mut prims),
                 (_, Some((Part::Symbol { .. }, d))) if !wires => prims = symbol(d),
                 (_, Some((p, _))) if !wires => part_prims(p, &mut prims),
@@ -37,6 +37,17 @@ pub fn sheet_items(f: &SheetFile, symbol: &dyn Fn(&Device) -> Vec<Prim>) -> Vec<
         }
     }
     out
+}
+
+/// The texts of the fields of a sheet by their position in its form, as a form reader takes them.
+pub fn field_texts(f: &SheetFile) -> Vec<(usize, String)> {
+    f.items
+        .iter()
+        .filter_map(|i| match i {
+            Item::Form { form: file::FormKind::Field(_), part: Some(k), text, .. } => Some((*k as usize, text.clone().unwrap_or_default())),
+            _ => None,
+        })
+        .collect()
 }
 
 fn color(hex: &str) -> Color {

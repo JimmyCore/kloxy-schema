@@ -1,0 +1,66 @@
+//! The form of a sheet as a definition of its own: the form objects of a sheet (frame, title block, fields, logo) with
+//! empty fields under the head of the sheet without number and dates, so every sheet with the same form gives the same
+//! bytes; and the picture of a form with the field texts of one sheet.
+
+use crate::doc::Doc;
+use crate::draw::{object_prims, LogoResolver, Prim};
+use crate::raw::{Item, ParseError};
+use kxmodel::ElementId;
+
+/// The objects `ids` of `doc` in sheet order, fields emptied, in a document with only the head of `doc` (without
+/// number and dates) and these objects.
+pub fn form_definition(doc: &Doc, ids: &[ElementId]) -> Vec<u8> {
+    let mut form = doc.clone();
+    let enc = form.enc;
+    form.objects = doc
+        .objs(ids)
+        .into_iter()
+        .cloned()
+        .map(|mut o| {
+            if o.raw_kind().starts_with("Feld") {
+                o.set_text("", enc);
+            }
+            o
+        })
+        .collect();
+    form.exts.clear();
+    form.raw.items.retain(|i| matches!(i, Item::Section(s) if matches!(s.name(), "HEADER" | "OBJECTS")));
+    form.raw.clear_tail();
+    if !form.raw.header.is_empty() {
+        form.raw.header = head();
+    }
+    for key in ["number", "create", "modify"] {
+        form.set_header(key, "");
+    }
+    form.to_bytes()
+}
+
+/// The binary head of a form: fixed, so who wrote a sheet with which program does not tell its form apart.
+fn head() -> Vec<u8> {
+    let mut h = vec![0u8, 0, 1, 0];
+    h.extend_from_slice(b"xDocv100STRP\n01.01.2000 00:00:00\n0000-P01\nkloxy.ai\nkloxy.ai Formular\nkloxy.ai\n-\nkloxy.ai\n");
+    h.resize(255, 0);
+    h.push(b'\n');
+    h
+}
+
+/// The primitives of every object of the form `body`, in its order; the field at position `k` shows `texts[k]` where
+/// given. Logos come from `logos`.
+pub fn form_prims(body: &[u8], texts: &[(usize, String)], logos: &dyn LogoResolver) -> Result<Vec<Vec<Prim>>, ParseError> {
+    let mut doc = Doc::parse(body)?;
+    let enc = doc.enc;
+    for (k, t) in texts {
+        if let Some(o) = doc.objects.get_mut(*k) {
+            o.set_text(t, enc);
+        }
+    }
+    Ok(doc
+        .objects
+        .iter()
+        .map(|o| {
+            let mut out = Vec::new();
+            object_prims(&doc, o, logos, &mut out);
+            out
+        })
+        .collect())
+}

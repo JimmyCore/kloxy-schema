@@ -1,14 +1,14 @@
 //! Reads EWF symbols and forms for a kloxy project: the device a symbol makes and the sheet a form makes are built as
 //! EWF builds them and converted like a converted sheet, so placing and adding sheets give the same on both stores.
 
-use super::{device, placement_rec, ports, sheet_head, sheet_items, symbol_rec, Losses};
+use super::{device, form_rec, placement_rec, ports, sheet_head, sheet_items, symbol_rec, Losses};
 use kxewf::library::SymbolFile;
 use kxewf::session::designation::Profile;
 use kxewf::session::store::{appearances, definition, read_symbol};
 use kxewf::session::xref::library_slots;
 use kxewf::session::{form_sheet, graphic_ops, group_alone, ops_of, pose_of, symbol_kind, PageSettings, Session, SymbolLookupFn};
 use kxkxp::file::SheetFile;
-use kxkxp::store::FormReader;
+use kxkxp::store::{FormReader, MadeSheet};
 use kxkxp::store::{Made, SymbolReader, Written};
 use kxmodel::draw::Prim;
 use kxmodel::edit::{EditError, FormDef, SymbolBody, SymbolDef};
@@ -81,7 +81,7 @@ impl SymbolReader for EwfSymbols {
 pub struct EwfForms;
 
 impl FormReader for EwfForms {
-    fn sheet(&self, form: &FormDef, id: u32, number: i64, day: &str) -> Result<SheetFile, EditError> {
+    fn sheet(&self, form: &FormDef, id: u32, number: i64, day: &str) -> Result<MadeSheet, EditError> {
         let SymbolBody::Ewf(bytes) = &form.body;
         let mut doc = kxewf::doc::Doc::parse(bytes).map_err(|e| EditError::Refused(format!("Das Formular «{}» ist nicht lesbar: {e}", form.name)))?;
         form_sheet(&mut doc, number, day);
@@ -91,6 +91,13 @@ impl FormReader for EwfForms {
         let items = sheet_items(&m, &doc, &|id| looks.get(&id).cloned(), &|_| Some((0, false)), &mut Vec::new(), &mut Default::default(), &mut Losses::default());
         let mut head = sheet_head(&m, number, PageSettings::default(), String::new());
         head.id = id;
-        Ok(SheetFile { head, items })
+        let kept = form_rec(&m, &doc, &form.name).ok_or_else(|| EditError::Refused(format!("Das Formular «{}» hat keine Formularteile.", form.name)))?;
+        Ok(MadeSheet { sheet: SheetFile { head, items }, form: kept })
+    }
+
+    fn drawing(&self, form: &FormDef, texts: &[(usize, String)]) -> Vec<Vec<Prim>> {
+        let SymbolBody::Ewf(bytes) = &form.body;
+        // company logos are not kept with the project
+        kxewf::formdef::form_prims(bytes, texts, &()).unwrap_or_default()
     }
 }

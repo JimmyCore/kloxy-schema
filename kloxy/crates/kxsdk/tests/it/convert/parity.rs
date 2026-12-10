@@ -25,7 +25,8 @@ fn both_on(tag: &str, page: i64) -> (Session, kxkxp::store::Project, SheetId, kx
     (s, k, sheet, p)
 }
 
-/// A kloxy store of the project of `s` as it is now, with the symbol libraries of `s`; nothing is written to `dir`.
+/// A kloxy store of the project of `s` as it is now, with the symbol libraries of `s` and the EWF form reader; nothing
+/// is written to `dir`.
 pub(super) fn kloxy_copy(s: &mut Session, dir: &std::path::Path) -> kxkxp::store::Project {
     let c = convert::to_kloxy(s);
     let mut folder = kxkxp::Folder::create(dir, c.data);
@@ -34,6 +35,7 @@ pub(super) fn kloxy_copy(s: &mut Session, dir: &std::path::Path) -> kxkxp::store
     }
     let mut k = kxkxp::store::Project::new(folder);
     k.set_symbols(Some(std::sync::Arc::new(convert::EwfSymbols::of(s))));
+    k.set_forms(Some(std::sync::Arc::new(convert::EwfForms)));
     k
 }
 

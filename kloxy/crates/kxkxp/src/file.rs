@@ -2,7 +2,8 @@
 //!
 //! A project is a folder `<name>.kxp`:
 //! - `project.json`: format, version, name, the next ids and the sheets in the order of the book
-//! - `devices.jsonl`, `placements.jsonl`, `potentials.jsonl`, `symbols.jsonl`: one object per line, sorted by id
+//! - `devices.jsonl`, `placements.jsonl`, `potentials.jsonl`, `symbols.jsonl`, `forms.jsonl`: one object per line,
+//!   sorted by id (symbols and forms by name)
 //! - `sheets/<number>.jsonl`: the head of the sheet in the first line, then one element per line, sorted by id
 //!
 //! Keys are English and carry their unit (`width_pt`, `cross_section_mm2`). Points are `[x, y]` in pt, y up. Colours
@@ -286,6 +287,36 @@ pub struct SymbolRec {
     pub body: String,
 }
 
+/// `forms.jsonl`: the drawing of a form (frame, title block, fields empty), kept once for all sheets drawn on it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct FormRec {
+    pub name: String,
+    /// the format of `body`; `ewf`: an EWF sheet with only the form, one character per byte
+    pub format: String,
+    pub body: String,
+}
+
+impl FormRec {
+    /// Keeps `self` in `forms` once: the name of the kept form with the same drawing, else `self` is added, numbered
+    /// on when its name is taken.
+    pub fn keep(self, forms: &mut Vec<FormRec>) -> String {
+        if let Some(f) = forms.iter().find(|f| f.format == self.format && f.body == self.body) {
+            return f.name.clone();
+        }
+        let taken = |n: &str| forms.iter().any(|f| f.name == n);
+        let name = if taken(&self.name) { (2..).map(|i| format!("{} {i}", self.name)).find(|n| !taken(n)).expect("a free name") } else { self.name.clone() };
+        forms.push(FormRec { name: name.clone(), ..self });
+        name
+    }
+
+    /// The definition as a form reader takes it; `None` for a format no reader knows.
+    pub fn definition(&self) -> Option<kxmodel::edit::FormDef> {
+        let body = self.body.chars().map(|c| c as u32 as u8).collect();
+        (self.format == "ewf").then(|| kxmodel::edit::FormDef { name: self.name.clone(), body: kxmodel::edit::SymbolBody::Ewf(body) })
+    }
+}
+
 impl SymbolRec {
     /// The definition as operations take it; `None` for a format no reader knows.
     pub fn definition(&self) -> Option<kxmodel::edit::SymbolDef> {
@@ -359,6 +390,9 @@ pub struct SheetHead {
     /// day the sheet was made, `yyyy-mm-dd`
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub created: String,
+    /// the form the sheet is drawn on (`forms.jsonl`)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub form: Option<String>,
     /// all elements in drawing order, the first at the bottom
     pub order: Vec<u32>,
 }
@@ -552,6 +586,9 @@ pub enum Item {
     Form {
         id: u32,
         form: FormKind,
+        /// its object in the form of the sheet, by position
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        part: Option<u32>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         text: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -760,4 +797,5 @@ pub struct ProjectData {
     pub placements: Vec<PlacementRec>,
     pub potentials: Vec<PotentialRec>,
     pub symbols: Vec<SymbolRec>,
+    pub forms: Vec<FormRec>,
 }

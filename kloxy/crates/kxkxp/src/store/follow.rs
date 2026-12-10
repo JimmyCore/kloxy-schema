@@ -206,6 +206,7 @@ mod tests {
             title: String::new(),
             index: String::new(),
             created: String::new(),
+            form: None,
             order,
         };
         SheetFile { head, items }

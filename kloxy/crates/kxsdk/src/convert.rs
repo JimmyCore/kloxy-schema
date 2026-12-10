@@ -151,6 +151,7 @@ fn sheet_items(
         items.push(Item::Device(device(d, locked, pose, &side, &links, app)));
     }
     let in_device: HashSet<ElementId> = m.devices.iter().chain(&m.locked_devices).flat_map(|d| d.members.iter().copied()).collect();
+    let part: HashMap<ElementId, u32> = form_parts(m).into_iter().enumerate().map(|(k, id)| (id, k as u32)).collect();
     let mut net_potential: HashMap<ElementId, u32> = HashMap::new();
     let derived = m.break_potentials();
     for (net, derived) in m.nets.iter().zip(derived) {
@@ -190,7 +191,7 @@ fn sheet_items(
             }
             (What::Form, None) => {
                 let f = m.form_items.iter().find(|f| f.id == *id);
-                Item::Form { id: n, form: f.map(|f| map::form_kind_rec(&f.kind)).unwrap_or(file::FormKind::Other), text: f.and_then(|f| f.text.clone()), outline }
+                Item::Form { id: n, form: f.map(|f| map::form_kind_rec(&f.kind)).unwrap_or(file::FormKind::Other), part: part.get(id).copied(), text: f.and_then(|f| f.text.clone()), outline }
             }
             (What::Wire(i), _) => {
                 let w = &m.wires[*i];
@@ -274,6 +275,20 @@ fn sheet_items(
     items
 }
 
+/// The elements of a sheet that are parts of its form (not tables, not in a locked device), in drawing order.
+fn form_parts(m: &Sheet) -> Vec<ElementId> {
+    let in_device: HashSet<ElementId> = m.locked_devices.iter().flat_map(|d| d.members.iter().copied()).collect();
+    m.order.iter().zip(&m.what).filter(|(id, w)| **w == What::Form && !in_device.contains(id) && !m.tables.iter().any(|t| t.id == **id)).map(|(id, _)| *id).collect()
+}
+
+/// The form of a sheet as the project keeps it, named after the paper format; `None` when the sheet has none.
+fn form_rec(m: &Sheet, doc: &kxewf::doc::Doc, name: &str) -> Option<file::FormRec> {
+    let parts = form_parts(m);
+    let body = kxewf::formdef::form_definition(doc, &parts);
+    let name = if name.trim().is_empty() { "Formular" } else { name.trim() };
+    (!parts.is_empty()).then(|| file::FormRec { name: name.to_string(), format: "ewf".into(), body: body.iter().map(|b| *b as char).collect() })
+}
+
 fn sheet_head(m: &Sheet, number: i64, settings: PageSettings, created: String) -> SheetHead {
     SheetHead {
         id: m.id.as_u32(),
@@ -289,6 +304,7 @@ fn sheet_head(m: &Sheet, number: i64, settings: PageSettings, created: String) -
         title: settings.title,
         index: settings.idx,
         created,
+        form: None,
         order: m.order.iter().map(|i| i.as_u32()).collect(),
     }
 }
@@ -374,6 +390,7 @@ pub fn to_kloxy(s: &mut Session) -> Converted {
     let mut sheets = Vec::new();
     let mut entries = Vec::new();
     let mut numbers = HashMap::new();
+    let mut forms = Vec::new();
     let symbols = symbols(s, &pages, &mut lost);
     let defs: HashMap<&str, kxewf::library::SymbolFile> = symbols.iter().filter_map(|r| Some((r.name.as_str(), kxewf::session::store::read_symbol(&r.definition()?).ok()?))).collect();
     for page in &pages {
@@ -388,7 +405,9 @@ pub fn to_kloxy(s: &mut Session) -> Converted {
         entries.push(SheetEntry { id: m.id.as_u32(), number: *page });
         numbers.insert(*page, m.id.as_u32());
         let settings = s.page_settings(*page).unwrap_or_default();
-        sheets.push(SheetFile { head: sheet_head(&m, *page, settings, s.page_created(*page).unwrap_or_default()), items });
+        let mut head = sheet_head(&m, *page, settings, s.page_created(*page).unwrap_or_default());
+        head.form = form_rec(&m, doc, &m.header.format).map(|f| f.keep(&mut forms));
+        sheets.push(SheetFile { head, items });
     }
     let (devices, placements) = register(s, &numbers);
     let potentials: Vec<file::PotentialRec> = potentials.iter().enumerate().map(|(i, p)| map::potential_rec(i as u32 + 1, p)).collect();
@@ -409,7 +428,7 @@ pub fn to_kloxy(s: &mut Session) -> Converted {
         notes.push("Leitungen und Linien nach Strichstärke unterschieden (geschätzt)".into());
     }
     let report = Report { sheets: sheets.len(), elements: sheets.iter().map(|f| f.head.order.len()).sum(), devices: devices.len(), symbols: symbols.len(), potentials: named.len(), notes };
-    Converted { data: ProjectData { project, devices, placements, potentials, symbols }, sheets, report }
+    Converted { data: ProjectData { project, devices, placements, potentials, symbols, forms }, sheets, report }
 }
 
 /// Converts the project and writes it as a `.kxp` folder at `dir`, which must not exist yet.

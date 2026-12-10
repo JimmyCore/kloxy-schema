@@ -53,6 +53,30 @@
     "title": "DeviceRec",
     "type": "object"
   },
+  "forms.jsonl": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "additionalProperties": false,
+    "description": "`forms.jsonl`: the drawing of a form (frame, title block, fields empty), kept once for all sheets drawn on it.",
+    "properties": {
+      "body": {
+        "type": "string"
+      },
+      "format": {
+        "description": "the format of `body`; `ewf`: an EWF sheet with only the form, one character per byte",
+        "type": "string"
+      },
+      "name": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "body",
+      "format",
+      "name"
+    ],
+    "title": "FormRec",
+    "type": "object"
+  },
   "placements.jsonl": {
     "$schema": "http://json-schema.org/draft-07/schema#",
     "additionalProperties": false,
@@ -932,6 +956,13 @@
       "created": {
         "description": "day the sheet was made, `yyyy-mm-dd`",
         "type": "string"
+      },
+      "form": {
+        "description": "the form the sheet is drawn on (`forms.jsonl`)",
+        "type": [
+          "string",
+          "null"
+        ]
       },
       "header": {
         "$ref": "#/definitions/Header"
@@ -2314,6 +2345,15 @@
             "minItems": 4,
             "type": [
               "array",
+              "null"
+            ]
+          },
+          "part": {
+            "description": "its object in the form of the sheet, by position",
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": [
+              "integer",
               "null"
             ]
           },

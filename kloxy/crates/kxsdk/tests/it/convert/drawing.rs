@@ -1,6 +1,6 @@
 //! A converted sheet draws as its EWF original: the primitives the kloxy store gives (wires, lines, junctions, figures,
-//! texts, and symbols from the definitions the project keeps) equal those EWF draws for the same elements, in the same
-//! order, also after turning on both stores.
+//! texts, and symbols and forms from the definitions the project keeps) equal those EWF draws for the same elements, in
+//! the same order, also after turning on both stores.
 
 use super::open;
 use super::parity::{both, kloxy_copy, spot, step};
@@ -45,12 +45,16 @@ fn same(a: &Prim, b: &Prim) -> bool {
 }
 
 /// The number of primitives the kloxy store draws for sheet `sheet`, and where its picture first differs from EWF's.
-fn picture(s: &Session, k: &mut kxkxp::store::Project, sheet: SheetId) -> (usize, Option<String>) {
+pub(super) fn picture(s: &Session, k: &mut kxkxp::store::Project, sheet: SheetId) -> (usize, Option<String>) {
     let num = s.sheet_num(sheet).expect("sheet");
     let m = s.model(num).expect("model");
     let by_store = |i: &&Item| {
         i.obj.is_some_and(|id| {
-            matches!(m.what(id), What::Wire(_) | What::Line(_) | What::Junction(_) | What::Shape(_) | What::Text(_) | What::Loose(_) | What::Device { part: DevPart::Text(_) | DevPart::Symbol, .. })
+            let table = m.tables.iter().any(|t| t.id == id);
+            match m.what(id) {
+                What::Form => !table,
+                w => matches!(w, What::Wire(_) | What::Line(_) | What::Junction(_) | What::Shape(_) | What::Text(_) | What::Loose(_) | What::Device { part: DevPart::Text(_) | DevPart::Symbol, .. }),
+            }
         })
     };
     let ewf = kxewf::draw::doc_items(s.doc(num).expect("doc"), &());
@@ -65,9 +69,10 @@ fn picture(s: &Session, k: &mut kxkxp::store::Project, sheet: SheetId) -> (usize
 }
 
 #[test]
-fn a_converted_sheet_draws_its_elements_and_symbols_as_ewf() {
+fn a_converted_sheet_draws_its_elements_symbols_and_form_as_ewf() {
     let (mut s, p) = open("drawing");
     let mut k = kloxy_copy(&mut s, &p.dir().join("copy.kxp"));
+    assert_eq!(k.folder.data.forms.len(), 1, "every sheet of the sample is drawn on the same form, kept once");
     let (mut drawn, mut wrong) = (0, Vec::new());
     for sheet in s.page_nums().into_iter().filter_map(|n| s.sheet_id(n)) {
         let (n, first) = picture(&s, &mut k, sheet);
@@ -75,7 +80,7 @@ fn a_converted_sheet_draws_its_elements_and_symbols_as_ewf() {
         wrong.extend(first);
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
-    assert!(drawn > 600, "the sample draws {drawn} primitives");
+    assert!(drawn > 1200, "the sample draws {drawn} primitives");
 }
 
 #[test]

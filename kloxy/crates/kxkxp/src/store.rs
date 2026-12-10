@@ -7,7 +7,7 @@ mod place;
 mod text;
 mod turn;
 
-pub use book::FormReader;
+pub use book::{FormReader, MadeSheet};
 pub use place::{Made, SymbolReader, Written};
 
 use crate::file::{self, Item, Part, SheetFile};
@@ -372,8 +372,8 @@ impl Project {
         self.symbols = symbols;
     }
 
-    /// The picture of sheet `id` (see [`crate::draw::sheet_items`]), its symbols drawn from the definitions the project
-    /// keeps; without a symbol reader they draw nothing.
+    /// The picture of sheet `id` (see [`crate::draw::sheet_items`]), its symbols and its form drawn from the definitions
+    /// the project keeps; without a symbol or form reader they draw nothing.
     pub fn draw(&mut self, id: SheetId) -> Result<Vec<kxmodel::draw::Item>, crate::io::ReadError> {
         self.folder.sheet(id.as_u32())?;
         let f = self.folder.loaded(id.as_u32()).expect("just read");
@@ -383,7 +383,12 @@ impl Project {
             (Some(r), Some(def)) => r.drawing(&def, d.at, d.turn, d.mirror),
             _ => Vec::new(),
         };
-        Ok(crate::draw::sheet_items(f, &symbol))
+        let kept = f.head.form.as_ref().and_then(|n| self.folder.data.forms.iter().find(|r| &r.name == n)).and_then(file::FormRec::definition);
+        let form = match (self.forms.as_deref(), kept) {
+            (Some(r), Some(def)) => r.drawing(&def, &crate::draw::field_texts(f)),
+            _ => Vec::new(),
+        };
+        Ok(crate::draw::sheet_items(f, &symbol, &form))
     }
 
     /// Reads every sheet, so [`Store::sheet`] answers for all of them.

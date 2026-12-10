@@ -2,7 +2,7 @@
 id: KXA
 title: kloxy projects in the app
 status: active
-branch: kxa-draw
+branch: kxa-form
 ---
 
 ## Goal
@@ -23,7 +23,8 @@ the model, not from one format. See the decisions
 | KXA-3a | Drawing primitives and text layout in the model (`kxmodel::draw`): paths, texts, pictures, the element they belong to; EWF draws with them | EWF draw lists unchanged | done |
 | KXA-3b | Draw list of a kloxy sheet from the file: wires, lines, junctions, figures, free and device texts, pin labels; texts keep the box, turn, line and character spacing they are set with | the converted sample gives the same primitives for these as EWF | done |
 | KXA-3c | Symbols from their definitions: conversion keeps how each device stands against its symbol's definition, the reader gives the drawing of a symbol as turned and mirrored on the sheet, placing stands a library symbol against a definition kept turned | devices of the converted sample draw as on EWF, also after turning on both stores | done |
-| KXA-3d | Form and tables: the drawing of the form kept with the project and drawn on every sheet that uses it, lists and work fields from the project data | the converted sample draws as EWF, sheet by sheet | open |
+| KXA-3d | Form: the drawing of a form kept once with the project (`forms.jsonl`), the sheet names its form, its form parts point into it and fields show their text; a sheet added from a form keeps it the same way | the converted sample draws as EWF with its form, sheet by sheet; added sheets too | done |
+| KXA-3e | Tables: lists and work fields drawn from the project data | the converted sample draws as EWF, lists included | open |
 | KXA-4 | One document over either store: the workspace holds an EWF session or a kloxy project behind the model, the operations, undo and saving; what only EWF has says so | drawing, editing, undo and saving work on a `.kxp` project in the workspace tests | open |
 | KXA-5 | Open and convert in the app: open a `.kxp` folder; "In kloxy umwandeln" opens the result | live: open the converted sample, place, draw, save, open again | open |
 | KXA-6 | The rest of the kloxy store: rename and link devices, texts of contacts and PLC channels, paste; sheet operations are in [builders](builders.md) | every operation the app uses on EWF works on kloxy, with parity | open |
