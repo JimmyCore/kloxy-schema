@@ -30,7 +30,7 @@ in the converter).
 | BLD-2e | Copy a sheet through `Book` on both stores | parity of the copy and its devices | done |
 | BLD-3 | Field feeders and cables through operations (`wiring::feeder`) | feeder tests give the same EWF bytes; the same feeder on the kloxy store gives the same model | done |
 | BLD-4a | Kits under the rails through operations: kit and field feeder share one way to place what hangs in a path; rails are read from the model, where new rails go from `Book` and `Store` | kit placing gives the same EWF bytes; the same kits on the kloxy store give the same model | done |
-| BLD-4b | New rails through operations: the rail wires and their break points, paired with the neighbour sheets through the model | insert tests unchanged; parity of the rails and their cross references on kloxy | open |
+| BLD-4b | New rails through operations: the rail wires and their break points, paired with the neighbour sheets by one rule of the model (`kxmodel::breaks`, `SheetEdit::LinkBreaks`) | insert tests unchanged; parity of the rails and their cross references on kloxy | done |
 | BLD-4c | Macros and own nets as captured drawings placed through operations, the format of typicals | insert tests unchanged; a macro placed on both stores gives the same model | open |
 | BLD-5 | Electrical typicals and unit chains through operations (`build_typicals`, chains) | a heating group in one call on both stores | open |
 | BLD-6 | Principle builder through operations (media, pipe network, flow arrows, labels) | principle tests unchanged; parity on kloxy | open |

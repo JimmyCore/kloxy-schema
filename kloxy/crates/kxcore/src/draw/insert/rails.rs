@@ -5,7 +5,7 @@ use crate::out::{no, ok};
 use crate::workspace::{Document, Workspace};
 use kxewf::library::SymbolFile;
 use kxewf::session::Session;
-use kxsdk::wiring::kits::{busy_heights, crossed_by, plan_missing, rail_geometry, rails_of, Rail, RAIL_SETS};
+use kxsdk::wiring::kits::{crossed_by, goes_on, missing_rails, put_rails, rails_of, BreakSyms, Rail, RAIL_SETS};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
@@ -55,41 +55,13 @@ impl Document {
     /// Draws the missing rails of `set` into the sheet (no undo step, the caller makes it).
     pub(super) fn put_rails(&mut self, page: i64, set: usize) -> Result<Vec<Rail>, String> {
         self.rails_allowed(page)?;
-        let have = self.page_rails(page);
-        let g = rail_geometry(self.session.as_mut().ok_or("Kein Schema offen.")?, page);
-        let (bx0, bx1) = if have.is_empty() { (g.0, g.1) } else { (have.iter().map(|r| r.x0).fold(f64::MAX, f64::min), have.iter().map(|r| r.x1).fold(f64::MIN, f64::max)) };
-        let busy = self.model(page).map(|m| busy_heights(&m, bx0, bx1)).unwrap_or_default();
-        let missing = plan_missing(set, &have, g, &busy);
+        let missing = missing_rails(self.session.as_mut().ok_or("Kein Schema offen.")?, page, set);
         if missing.is_empty() {
             return Ok(missing);
         }
-        let (sp, sn) = self.break_symbols().ok_or("Keine Unterbrechungsstellen (Verweis < / >) in der Bibliothek gefunden.")?;
-        // ask first: the new places of this sheet would already count otherwise
-        let onward: Vec<bool> = missing.iter().map(|r| self.later_carrier(page, &r.name)).collect();
-        for r in &missing {
-            self.extend_earlier(page, &r.name, &sn);
-        }
-        let s = self.session.as_mut().ok_or("Kein Schema offen.")?;
-        for (r, onward) in missing.iter().zip(onward) {
-            kxsdk::ops::add_wires(s, page, &[([r.x0, r.y], [r.x1, r.y])], None, false);
-            for (sym, x, next) in [(&sp, r.x0, false), (&sn, r.x1, true)] {
-                if next && !onward {
-                    continue;
-                }
-                // the tag of the counterpart on the neighbour sheet, so that the places pair up
-                let tag = s.break_tag_for(page, &r.name, next);
-                if let Ok(range) = kxsdk::ops::place(s, page, sym, [x, r.y], tag.as_deref()) {
-                    // the name of the break point is in its pin (or a text in the symbol)
-                    let pin = s.model(page).and_then(|m| m.device_of(*range.first()?)?.texts.iter().find(|t| t.field == kxmodel::Field::Pin || t.field == kxmodel::Field::Label).map(|t| t.id));
-                    if let Some(i) = pin {
-                        let _ = kxsdk::ops::set_text(s, page, i, &r.name);
-                    }
-                }
-            }
-        }
-        // connect the break points with the neighbour sheets
-        let _ = s.reassign_breaks();
-        let _ = s.refresh_cross_refs();
+        let (back, onward) = self.break_symbols().ok_or("Keine Unterbrechungsstellen (Verweis < / >) in der Bibliothek gefunden.")?;
+        let y = BreakSyms { back: kxsdk::ops::symbol(&back), onward: kxsdk::ops::symbol(&onward) };
+        put_rails(self.session.as_mut().ok_or("Kein Schema offen.")?, page, &missing, &y)?;
         Ok(missing)
     }
 
@@ -107,37 +79,6 @@ impl Document {
             return Err("Auf einem Prinzip-Blatt gibt es keine Netzschienen und Pakete – bitte ein Elektro-Blatt wählen.".into());
         }
         Ok(())
-    }
-
-    /// Does a later sheet carry the rail `name` (has it a break point of this potential)? Only then does the rail
-    /// continue to the right; otherwise the place would have no counterpart.
-    fn later_carrier(&self, page: i64, name: &str) -> bool {
-        self.session.as_ref().is_some_and(|s| s.break_pages(name).iter().any(|(p, _)| *p > page))
-    }
-
-    /// The nearest earlier sheet with the rail `name` that does not yet continue to the right (so far it was the
-    /// last one with this net): it gets its break point to the right where the rail ends free.
-    fn extend_earlier(&mut self, page: i64, name: &str, sn: &Rc<SymbolFile>) {
-        let Some(s) = self.session.as_mut() else { return };
-        let pts = s.break_pages(name);
-        let Some(e) = pts.iter().filter(|(p, _)| *p < page).map(|(p, _)| *p).max() else { return };
-        if pts.contains(&(e, true)) || s.ensure_loaded(e).is_err() {
-            return;
-        }
-        let Some(r) = s.model(e).map(|m| rails_of(&m)).and_then(|v| v.into_iter().find(|r| r.name == name)) else { return };
-        let end = [r.x1, r.y];
-        // free: no device connection at the end of the rail
-        let taken = s.model(e).is_some_and(|m| m.devices.iter().any(|d| d.pins.iter().any(|p| kxmodel::same(p.at, end))));
-        if taken {
-            return;
-        }
-        let tag = s.break_tag_for(e, name, true);
-        if let Ok(range) = kxsdk::ops::place(s, e, sn, end, tag.as_deref()) {
-            let pin = s.model(e).and_then(|m| m.device_of(*range.first()?)?.texts.iter().find(|t| t.field == kxmodel::Field::Pin || t.field == kxmodel::Field::Label).map(|t| t.id));
-            if let Some(i) = pin {
-                let _ = kxsdk::ops::set_text(s, e, i, name);
-            }
-        }
     }
 }
 
@@ -186,8 +127,11 @@ pub fn insert_net(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
             w.doc.touch_all();
             let crossed = w.doc.session.as_ref().and_then(|s| s.doc(page)).map(|d| crossed_by(d, &new)).unwrap_or(0);
             let names: Vec<&str> = new.iter().map(|r| r.name.as_str()).collect();
-            let refs =
-                if new.iter().all(|r| w.doc.later_carrier(page, &r.name)) { "mit Verweisen auf die Nachbarblätter" } else { "ohne Weiterführung nach rechts: kein späteres Blatt hat dieses Netz" };
+            let refs = if new.iter().all(|r| w.doc.session.as_ref().is_some_and(|s| goes_on(s, page, &r.name))) {
+                "mit Verweisen auf die Nachbarblätter"
+            } else {
+                "ohne Weiterführung nach rechts: kein späteres Blatt hat dieses Netz"
+            };
             let mut m = format!("Netz {}: {} eingefügt ({refs}).", RAIL_SETS[set].0, names.join(" "));
             if crossed > 0 {
                 m.push_str(&format!(" Achtung: Die neuen Schienen laufen durch {crossed} Objekte (Geräte, Texte, Zeichnungen) – Rückgängig nimmt sie zurück."));

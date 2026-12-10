@@ -2,7 +2,7 @@
 
 use super::parity::{both, compare, spot, PAGE};
 use kxewf::library::{Library, SymbolFile};
-use kxmodel::edit::Store;
+use kxmodel::edit::{Book, Store};
 use kxsdk::wiring::feeder::{self, Bands, FieldSyms};
 use kxsdk::wiring::kits::{self, KitSyms, KITS};
 use std::collections::BTreeMap;
@@ -86,4 +86,30 @@ fn kits_under_the_rails_give_the_same_model_on_both_stores() {
         compare(&s, &k, sheet, kit.name);
         x += 20.0 * (g.terms.len() + 2) as f64;
     }
+}
+
+#[test]
+fn new_rails_and_their_break_points_give_the_same_project_on_both_stores() {
+    let (mut s, mut k, _, p) = both("rails");
+    k.load_all().unwrap();
+    let lib = Library::open(&kxsdk::library::electrical::create_electro_library(&p.dir().join("firma")).unwrap());
+    let index = kxsdk::tools::build_sym_index(std::slice::from_ref(&lib));
+    let sym = |kind: &str| kxsdk::ops::symbol(&SymbolFile::load(&index.iter().find(|i| i.kind.trim() == kind).unwrap_or_else(|| panic!("{kind}")).path).unwrap());
+    let y = kits::BreakSyms { back: sym("lAbb_prv"), onward: sym("lAbb_nxt") };
+    let bare: Vec<i64> = Book::sheets(&s).iter().map(|i| i.number).filter(|n| *n > PAGE && kits::missing_rails(&mut s, *n, 0).len() == 5).collect();
+    assert!(bare.len() >= 2, "two sheets without rails after the sample sheet: {bare:?}");
+    // the second one makes the first go on to it
+    for page in &bare[..2] {
+        let missing = kits::missing_rails(&mut s, *page, 0);
+        assert_eq!(format!("{missing:?}"), format!("{:?}", kits::missing_rails(&mut k, *page, 0)), "the same rails are missing on sheet {page}");
+        kits::put_rails(&mut s, *page, &missing, &y).unwrap();
+        kits::put_rails(&mut k, *page, &missing, &y).unwrap();
+        for info in Book::sheets(&s) {
+            let id = s.open_sheet(info.number).unwrap();
+            compare(&s, &k, id, &format!("rails on sheet {page}, sheet {}", info.number));
+        }
+        assert!(kits::missing_rails(&mut k, *page, 0).is_empty(), "the rails are there");
+    }
+    let onward = |b: &[kxmodel::breaks::BreakPoint]| b.iter().filter(|p| p.page == bare[0] && p.onward && ["L1", "L2", "L3", "N", "PE"].contains(&p.potential.as_str())).count();
+    assert_eq!(onward(&Book::break_points(&k)), 5, "the first sheet goes on to the second: {:?}", Book::break_points(&k));
 }

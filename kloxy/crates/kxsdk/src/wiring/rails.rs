@@ -3,7 +3,9 @@
 
 use crate::geom::{same, P};
 use kxewf::doc::Doc;
-use kxmodel::edit::{Book, Store};
+use kxmodel::breaks;
+use kxmodel::edit::{Book, Edit, Schematic, SheetEdit, Store, Symbol};
+use kxmodel::{Field, SheetId};
 
 /// Rail sets: name, potentials from top to bottom.
 pub const RAIL_SETS: &[(&str, &[&str])] =
@@ -160,6 +162,84 @@ pub fn plan_missing(set: usize, have: &[Rail], geometry: (f64, f64, f64), busy: 
     }
     out.sort_by(|a, b| b.y.total_cmp(&a.y));
     out
+}
+
+/// The rails of set `set` that sheet `page` misses, where they go (see [`plan_missing`]).
+pub fn missing_rails<S: Schematic + ?Sized>(s: &mut S, page: i64, set: usize) -> Vec<Rail> {
+    let Some(m) = s.open_sheet(page).and_then(|id| s.sheet(id)) else { return Vec::new() };
+    let have = rails_of(&m);
+    let g = rail_geometry(s, page);
+    let (x0, x1) = if have.is_empty() { (g.0, g.1) } else { (have.iter().map(|r| r.x0).fold(f64::MAX, f64::min), have.iter().map(|r| r.x1).fold(f64::MIN, f64::max)) };
+    plan_missing(set, &have, g, &busy_heights(&m, x0, x1))
+}
+
+/// The break point symbols of rails: `<` where a rail comes from the sheet before, `>` where it goes on.
+#[derive(Clone, Debug)]
+pub struct BreakSyms {
+    pub back: Symbol,
+    pub onward: Symbol,
+}
+
+/// Does a sheet after `page` carry the rail `name` (has it a break point of this potential)? Only then does a rail of
+/// `page` go on to the right; otherwise its break point would have no counterpart.
+pub fn goes_on<S: Schematic + ?Sized>(s: &S, page: i64, name: &str) -> bool {
+    breaks::pages(&s.break_points(), name).iter().any(|(p, _)| *p > page)
+}
+
+/// Draws `missing` rails on sheet `page`: the wire of each between a `<` on the left and, where a later sheet carries
+/// the rail, a `>` on the right. The nearest earlier sheet with a rail that ended there free gets its `>`. Every new
+/// point takes the tag of its counterpart and the name of its rail, then all points are paired again. The caller makes
+/// the undo step.
+pub fn put_rails<S: Schematic + ?Sized>(s: &mut S, page: i64, missing: &[Rail], y: &BreakSyms) -> Result<(), String> {
+    let sheet = s.open_sheet(page).ok_or("Kein Blatt gewählt.")?;
+    // ask first: the new points of this sheet would already count otherwise
+    let onward: Vec<bool> = missing.iter().map(|r| goes_on(s, page, &r.name)).collect();
+    for r in missing {
+        extend_earlier(s, page, &r.name, &y.onward);
+    }
+    for (r, onward) in missing.iter().zip(onward) {
+        let _ = s.apply(&Edit::AddWires { sheet, pieces: vec![([r.x0, r.y], [r.x1, r.y])], stroke: None, junctions: false });
+        for (sym, x, next) in [(&y.back, r.x0, false), (&y.onward, r.x1, true)] {
+            if next && !onward {
+                continue;
+            }
+            put_break(s, (page, sheet), sym, [x, r.y], &r.name, next);
+        }
+    }
+    // pairing reads the whole project; what it cannot read stays unpaired, as before
+    let _ = s.apply_sheet(&SheetEdit::LinkBreaks);
+    Ok(())
+}
+
+/// Places break point `sym` of rail `name` at `at`, with the tag of its counterpart, and names its connection.
+fn put_break<S: Schematic + ?Sized>(s: &mut S, (page, sheet): (i64, SheetId), sym: &Symbol, at: P, name: &str, onward: bool) {
+    let points = s.break_points();
+    let tag = breaks::tag_source(&points, page, name, onward).map(|p| p.tag.clone()).filter(|t| !t.is_empty());
+    let Ok(done) = s.apply(&Edit::Place { sheet, symbol: sym.clone(), at, tag }) else { return };
+    // the name of the break point is in its pin (or a text in the symbol)
+    let text = s.sheet(sheet).and_then(|m| m.device_of(*done.new.first()?)?.texts.iter().find(|t| t.field == Field::Pin || t.field == Field::Label).map(|t| t.id));
+    if let Some(i) = text {
+        let _ = crate::ops::set_text(s, page, i, name);
+    }
+}
+
+/// The nearest sheet before `page` with the rail `name` that does not go on to the right yet (so far it was the last one
+/// with this net) gets its `>` where the rail ends free.
+fn extend_earlier<S: Schematic + ?Sized>(s: &mut S, page: i64, name: &str, sym: &Symbol) {
+    let pts = breaks::pages(&s.break_points(), name);
+    let Some(e) = pts.iter().filter(|(p, _)| *p < page).map(|(p, _)| *p).max() else { return };
+    if pts.contains(&(e, true)) {
+        return;
+    }
+    let Some(sheet) = s.open_sheet(e) else { return };
+    let Some(m) = s.sheet(sheet) else { return };
+    let Some(r) = rails_of(&m).into_iter().find(|r| r.name == name) else { return };
+    let end = [r.x1, r.y];
+    // free: no device connection at the end of the rail
+    if m.devices.iter().any(|d| d.pins.iter().any(|p| same(p.at, end))) {
+        return;
+    }
+    put_break(s, (e, sheet), sym, end, name, true);
 }
 
 /// Heights of horizontal wires that run along a stretch of `[x0, x1]` (more than a quarter of it).
