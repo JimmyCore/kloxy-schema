@@ -133,32 +133,62 @@ fn place_cable_into<S: Store + ?Sized>(s: &mut S, sheet: SheetId, cores: &[P], f
     Some(master)
 }
 
+/// The terminals a feeder or kit places: the first of a strip, the following ones, own ones for PE and N.
+pub struct Terminals<'a> {
+    pub first: &'a Symbol,
+    pub next: &'a Symbol,
+    pub pe: Option<&'a Symbol>,
+    pub n: Option<&'a Symbol>,
+}
+
+/// What hangs in one path: wires, devices, a cable (`cores`, first and following core) and terminals with their
+/// conductor names.
+pub struct Hanging<'a> {
+    pub wires: &'a [(P, P)],
+    pub devices: &'a [(&'a Symbol, P)],
+    pub cores: &'a [P],
+    pub cable: Option<(&'a Symbol, &'a Symbol)>,
+    pub terms: &'a [(&'a str, P)],
+}
+
 /// Draws the feeder after `pl`: wires, device, cable (cores numbered 1…n), finally the terminals on
 /// the wires (they continue the sheet's strip, the first starts a section with the
 /// sheet's strip tag). `names`: pin name per core, PE and N get their own terminals. `new_strip`: the feeder
 /// starts its own strip with terminal 1 (tags by path: one strip per path like `-260X1` in the reference project).
 pub fn place<S: Store + ?Sized>(s: &mut S, sheet: SheetId, pl: &Plan, names: &[String], y: &FieldSyms, auto_dots: bool, new_strip: bool) -> Placed {
+    let terms: Vec<(&str, P)> = pl.terms.iter().enumerate().map(|(n, at)| (names.get(n).map(|x| x.as_str()).unwrap_or(""), *at)).collect();
+    let parts = Hanging { wires: &pl.wires, devices: &[(&y.device, pl.device)], cores: &pl.cores, cable: Some((&y.cab_first, &y.cab_next)), terms: &terms };
+    let t = Terminals { first: &y.term_first, next: &y.term_next, pe: y.term_pe.as_ref(), n: y.term_n.as_ref() };
+    place_hanging(s, sheet, &parts, &t, auto_dots, new_strip)
+}
+
+/// Draws what hangs in one path, in this order: wires, devices, cable, then the terminals onto the wires (one to the
+/// left at the same height continues it; the first of a new section carries the sheet's strip tag). `new_strip`: the
+/// terminals start their own strip.
+pub fn place_hanging<S: Store + ?Sized>(s: &mut S, sheet: SheetId, parts: &Hanging, t: &Terminals, auto_dots: bool, new_strip: bool) -> Placed {
     let mut new = Vec::new();
     // with dots the junctions are set once after the last wire; without, none
-    if let Ok(done) = s.apply(&Edit::AddWires { sheet, pieces: pl.wires.clone(), stroke: None, junctions: auto_dots }) {
+    if let Ok(done) = s.apply(&Edit::AddWires { sheet, pieces: parts.wires.to_vec(), stroke: None, junctions: auto_dots }) {
         new.extend(done.new);
     }
-    let dev_range = place_one(s, sheet, &y.device, pl.device, None, &mut new);
-    let master = place_cable_into(s, sheet, &pl.cores, &y.cab_first, &y.cab_next, &mut new);
+    let dev_range = parts.devices.iter().map(|(sym, at)| place_one(s, sheet, sym, *at, None, &mut new)).collect::<Vec<_>>().into_iter().next().flatten();
+    let master = match parts.cable {
+        Some((first, next)) if !parts.cores.is_empty() => place_cable_into(s, sheet, parts.cores, first, next, &mut new),
+        _ => None,
+    };
     let mut out = Placed::default();
-    for (n, at) in pl.terms.iter().enumerate() {
+    for (n, (cond, at)) in parts.terms.iter().enumerate() {
         let (left, strip_tag) = if new_strip { (false, None) } else { s.sheet(sheet).map(|m| crate::wiring::kits::strip_context(&m, *at)).unwrap_or((false, None)) };
         let follow = left || n > 0;
-        let cond = names.get(n).map(|x| x.as_str()).unwrap_or("");
         let (sym, bmk) = if follow {
-            let special = match cond {
-                "PE" => y.term_pe.as_ref(),
-                "N" => y.term_n.as_ref(),
+            let special = match *cond {
+                "PE" => t.pe,
+                "N" => t.n,
                 _ => None,
             };
-            (special.unwrap_or(&y.term_next), None)
+            (special.unwrap_or(t.next), None)
         } else {
-            (&y.term_first, strip_tag)
+            (t.first, strip_tag)
         };
         if let Some(r) = place_one(s, sheet, sym, *at, bmk, &mut new) {
             if let Some(m) = s.sheet(sheet) {

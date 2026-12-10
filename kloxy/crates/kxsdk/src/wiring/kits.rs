@@ -10,7 +10,10 @@
 //! A package hangs from the rails: [`kit_geometry`] computes where its wires,
 //! devices and terminals go; the editor looks up the library symbols and draws.
 
+use super::feeder::{place_hanging, Hanging, Placed, Terminals};
 use crate::geom::P;
+use kxmodel::edit::{Store, Symbol};
+use kxmodel::SheetId;
 
 pub use super::rails::{busy_heights, crossed_by, plan_missing, plan_rails, rail_geometry, rails_of, strip_context, Rail, RAIL_SETS, RAIL_STEP};
 
@@ -93,6 +96,29 @@ pub struct KitGeometry {
     pub load: (&'static str, &'static str, P),
     /// cable cores between terminals and load, one per conductor from left to right (the first carries the cable)
     pub cores: Vec<P>,
+}
+
+/// The symbols a kit places: its protective device and load, the terminals, and the cable cores when the load sits in
+/// the field.
+#[derive(Clone, Debug)]
+pub struct KitSyms {
+    pub protect: Symbol,
+    pub load: Symbol,
+    pub term_first: Symbol,
+    pub term_next: Symbol,
+    pub term_pe: Option<Symbol>,
+    pub term_n: Option<Symbol>,
+    pub cable: Option<(Symbol, Symbol)>,
+}
+
+/// Draws kit geometry `g` on `sheet`: the wires with dots at the rails, protective device and load, the cable, then the
+/// terminals onto the wires (one to the left at the same height continues it; the first of a new section carries the
+/// strip tag of the sheet).
+pub fn place_kit<S: Store + ?Sized>(s: &mut S, sheet: SheetId, g: &KitGeometry, y: &KitSyms) -> Placed {
+    let terms: Vec<(&str, P)> = g.terms.iter().map(|(c, at)| (c.as_str(), *at)).collect();
+    let parts = Hanging { wires: &g.wires, devices: &[(&y.protect, g.protect.2), (&y.load, g.load.2)], cores: &g.cores, cable: y.cable.as_ref().map(|(a, b)| (a, b)), terms: &terms };
+    let t = Terminals { first: &y.term_first, next: &y.term_next, pe: y.term_pe.as_ref(), n: y.term_n.as_ref() };
+    place_hanging(s, sheet, &parts, &t, true, false)
 }
 
 /// Geometry of package `k` hanging from `rails`, its first conductor at `x0`.

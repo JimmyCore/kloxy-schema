@@ -1,8 +1,10 @@
 //! A builder writes through `Store`, so it draws the same on an EWF project and on its kloxy copy.
 
-use super::parity::{both, compare, spot};
+use super::parity::{both, compare, spot, PAGE};
 use kxewf::library::{Library, SymbolFile};
+use kxmodel::edit::Store;
 use kxsdk::wiring::feeder::{self, Bands, FieldSyms};
+use kxsdk::wiring::kits::{self, KitSyms, KITS};
 use std::collections::BTreeMap;
 
 #[test]
@@ -41,5 +43,47 @@ fn a_field_feeder_gives_the_same_model_on_both_stores() {
         }
         last = numbers.last().copied();
         compare(&s, &k, sheet, &format!("a field feeder (new strip: {new_strip})"));
+    }
+}
+
+#[test]
+fn kits_under_the_rails_give_the_same_model_on_both_stores() {
+    let (mut s, mut k, sheet, p) = both("kits");
+    let lib = Library::open(&kxsdk::library::electrical::create_electro_library(&p.dir().join("firma")).unwrap());
+    let index = kxsdk::tools::build_sym_index(std::slice::from_ref(&lib));
+    let sym = |path: &std::path::Path| kxsdk::ops::symbol(&SymbolFile::load(path).unwrap());
+    let named = |name: &str, kind: &str| sym(&index.iter().find(|i| i.name.trim() == name && i.kind.trim() == kind).unwrap_or_else(|| panic!("{name} ({kind}) in the company library")).path);
+    // terminals and cable cores of the company standard, as the field feeder takes them
+    let motor = feeder::field_devices(&index).into_iter().find(|d| d.kind.trim().starts_with("MGer_M")).expect("a motor").name.clone();
+    let fp = feeder::resolve(&index, &BTreeMap::new(), &motor).unwrap();
+
+    // both stores read the same rails, and put new ones at the same place
+    let rails = kits::rails_of(&Store::sheet(&s, sheet).unwrap());
+    assert!(rails.iter().any(|r| r.name == "L1"), "the sheet has rails: {rails:?}");
+    let names = |r: &[kits::Rail]| r.iter().map(|r| (r.name.clone(), r.y, r.x0, r.x1)).collect::<Vec<_>>();
+    assert_eq!(names(&rails), names(&kits::rails_of(&Store::sheet(&k, sheet).unwrap())));
+    for page in [PAGE, PAGE + 1] {
+        assert_eq!(kits::rail_geometry(&mut s, page), kits::rail_geometry(&mut k, page), "where new rails go on sheet {page}");
+    }
+
+    let mut x = (spot(&s, 0.0, 0.0)[0] / 2.0 / 10.0).round() * 10.0;
+    for (n, kit) in KITS.iter().enumerate() {
+        let g = kits::kit_geometry(n, &rails, x).unwrap_or_else(|e| panic!("{e}"));
+        let y = KitSyms {
+            protect: named(g.protect.0, g.protect.1),
+            load: named(g.load.0, g.load.1),
+            term_first: sym(&fp.term_first),
+            term_next: sym(&fp.term_next),
+            term_pe: fp.term_pe.as_deref().map(sym),
+            term_n: fp.term_n.as_deref().map(sym),
+            cable: kit.cable.then(|| (sym(&fp.cab_first), sym(&fp.cab_next))),
+        };
+        let a = kits::place_kit(&mut s, sheet, &g, &y);
+        let b = kits::place_kit(&mut k, sheet, &g, &y);
+        assert_eq!(a, b, "what {} reports", kit.name);
+        assert_eq!(a.terminals.len(), g.terms.len(), "{}: one terminal per conductor: {a:?}", kit.name);
+        assert_eq!(a.cable_tag.is_empty(), !kit.cable, "{}: a cable only to the field: {a:?}", kit.name);
+        compare(&s, &k, sheet, kit.name);
+        x += 20.0 * (g.terms.len() + 2) as f64;
     }
 }
