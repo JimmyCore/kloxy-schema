@@ -1,142 +1,11 @@
-//! From the EWF sheet to the model (`kxmodel::Sheet`). The only place where domain logic gets its view of a sheet from
-//! the raw lines: object kinds (`Symb`, `sAns`, `Line` …), keys (`pt`, `line`, `rect`, `kind`, `sym`) and groups
-//! (`SBeg` … `SEnd`) are read here, above only the model. What EWF does not store is estimated in `crate::estimate`.
-//!
-//! What is EWF stays here: symbol kind (`KindCode`) and its class, names of the object kinds (`kind_name`,
-//! `field_kind`), frames as in the file and references to drawings are in the page table `Ewf` of a sheet, not in the
-//! model. Whoever needs them writes EWF; domain logic asks `Class` and
-//! `Role`.
+//! Reading a sheet: the model (`kxmodel::Sheet`) and the EWF page table from the raw lines.
 
+use super::kinds::{field_from_kind, list_of, KindCode};
 use crate::devices::placement_id;
 use crate::doc::{Doc, Obj};
 use crate::style::{self, Attr};
-use kxmodel::{
-    Align, Class, DevPart, DevText, ElementId, Field, FieldKind, FormItem, FormKind, FreeText, Junction, ListOf, Pin, Placement, Role, Shape, ShapeKind, Sheet, Table, TableKind, What, Wire,
-};
+use kxmodel::{Align, DevPart, DevText, ElementId, Field, FormItem, FormKind, FreeText, Junction, Pin, Placement, Shape, ShapeKind, Sheet, Table, TableKind, What, Wire};
 use std::collections::HashMap;
-
-/// Symbol kind in its parts: `MGer_M` = role `Main`, family `Ger`, letter `M`.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
-pub struct KindCode {
-    pub role: Role,
-    /// `Ger`, `Kon`, `Kle`, `Kab`, `Abb`, `Mod`, `Zus` …
-    pub family: String,
-    /// after the underscore: `M`, `X`, `K`, `inp`, `nxt` …
-    pub letter: String,
-    /// the symbol kind as it is on the sheet (without spaces)
-    pub raw: String,
-}
-
-impl KindCode {
-    pub fn parse(kind: &str) -> KindCode {
-        let raw = kind.trim().to_string();
-        let mut chars = raw.chars();
-        let role = match chars.next() {
-            Some('M') => Role::Main,
-            Some('m') => Role::Part,
-            Some('L') => Role::Linked,
-            Some('l') => Role::LinkedPart,
-            _ => Role::Other,
-        };
-        let rest: &str = if role == Role::Other { &raw } else { &raw[1..] };
-        let (family, letter) = match rest.split_once('_') {
-            Some((f, l)) => (f.to_string(), l.to_string()),
-            None => (rest.to_string(), String::new()),
-        };
-        KindCode { role, family, letter, raw }
-    }
-
-    /// Class of the device.
-    pub fn class(&self) -> Class {
-        match (self.family.as_str(), self.letter.as_str()) {
-            ("Kle", _) => Class::Terminal,
-            ("Kab", _) => Class::Cable,
-            ("Ger", "F") | ("Kon", "Q") | ("Kon", "F") => Class::Protection,
-            ("Kon", "K") => Class::Coil,
-            ("Kon", _) => Class::Switch,
-            ("Ger", "M") => Class::Field(FieldKind::Motor),
-            ("Ger", "B") | ("Ger", "R") => Class::Field(FieldKind::Sensor),
-            ("Ger", "Y") => Class::Field(FieldKind::Actuator),
-            ("Ger", "E") => Class::Field(FieldKind::Heater),
-            ("Ger", _) => Class::Equipment,
-            ("Abb", "inp") | ("Abb", "out") => Class::PlcChannel,
-            ("Abb", _) => Class::Break,
-            ("Mod", _) => Class::PlcModule,
-            _ => Class::Other,
-        }
-    }
-}
-
-/// Is the form field `key` (the key of a `FormKind::Field`) the title of the sheet?
-pub fn is_title_field(key: &str) -> bool {
-    key == "Pge_tit_0"
-}
-
-/// Field of a device text from its object kind (`sKen` …); `None` if it is none.
-pub fn field_from_kind(kind: &str) -> Option<Field> {
-    let k = kind.trim();
-    if k == "Text" {
-        return Some(Field::Label);
-    }
-    if !(k.len() == 4 && k.starts_with('s')) {
-        return None;
-    }
-    Some(match k {
-        "sKen" => Field::Tag,
-        "sTyp" => Field::Type,
-        "sBez" => Field::Desc,
-        "sOrt" => Field::Place,
-        "sLge" => Field::Location,
-        "sAns" => Field::Pin,
-        "sBem" => Field::Note,
-        "sQue" => Field::Source,
-        "sPnt" => Field::Point,
-        other => match other.strip_prefix("sTx").and_then(|n| n.parse::<u8>().ok()) {
-            Some(n) => Field::Text(n),
-            None => Field::Other(other.to_string()),
-        },
-    })
-}
-
-/// Object kind of a field in EWF (`sKen` …), for write paths that still need raw lines.
-pub fn field_kind(f: &Field) -> String {
-    match f {
-        Field::Tag => "sKen".into(),
-        Field::Type => "sTyp".into(),
-        Field::Desc => "sBez".into(),
-        Field::Text(n) => format!("sTx{n}"),
-        Field::Place => "sOrt".into(),
-        Field::Location => "sLge".into(),
-        Field::Pin => "sAns".into(),
-        Field::Note => "sBem".into(),
-        Field::Source => "sQue".into(),
-        Field::Point => "sPnt".into(),
-        Field::Label => "Text".into(),
-        Field::Other(s) => s.clone(),
-    }
-}
-
-/// What a list enumerates, from the family of its kind (`Kle_box_col_row` → `Kle`).
-pub fn list_of(kind: &str) -> ListOf {
-    match kind.trim().split('_').next().unwrap_or("") {
-        "Pge" => ListOf::Pages,
-        "Stk" => ListOf::Parts,
-        "Kle" => ListOf::Terminals,
-        "Kab" => ListOf::Cables,
-        "Dev" => ListOf::Cabinet,
-        _ => ListOf::Other,
-    }
-}
-
-/// Renumbers list objects of kind `of`: the first shows entry `first`, every further one continues.
-pub fn renumber_lists(doc: &mut Doc, of: ListOf, first: usize) {
-    let mut next = first;
-    for o in doc.objects.iter_mut().filter(|o| o.raw_kind() == "List" && list_of(&o.raw_get("kind").unwrap_or_default()) == of) {
-        let rows = o.rec.lines.iter().filter(|l| l.key() == b"row").count();
-        o.rec.set("first", &next.to_string());
-        next += rows;
-    }
-}
 
 fn table(o: &Obj, id: ElementId, work: bool) -> Table {
     let rows: Vec<i64> = o.rec.lines.iter().filter(|l| l.key() == b"row").map(|l| l.value_str().trim().parse().unwrap_or(0)).collect();
@@ -182,64 +51,6 @@ impl Ewf {
     /// Frame of an object as in the file: x, y, width, height (texts, symbols, form parts).
     pub fn rect(&self, id: ElementId) -> Option<[f64; 4]> {
         self.rects.get(&id).copied()
-    }
-}
-
-/// Id of an object of the file: in EWF a number per object, given on loading and on inserting (`Obj::id`).
-pub fn element_id(o: &Obj) -> ElementId {
-    ElementId::from_u32(o.id)
-}
-
-/// Place of element `id` in the object list of the sheet.
-pub fn slot_of(doc: &Doc, id: ElementId) -> Option<usize> {
-    doc.slot_of(id.as_u32())
-}
-
-/// Id the AI and the UI see as the handle of an element (a number).
-pub fn handle(id: ElementId) -> u64 {
-    id.as_u32() as u64
-}
-
-/// Element of a handle of the AI or the UI (counterpart of `handle`).
-pub fn from_handle(h: u64) -> Option<ElementId> {
-    u32::try_from(h).ok().filter(|h| *h != 0).map(ElementId::from_u32)
-}
-
-/// Place in the object list for a handle; `None` if the element does not exist (any more).
-pub fn slot_of_handle(doc: &Doc, h: u64) -> Option<usize> {
-    from_handle(h).and_then(|id| slot_of(doc, id))
-}
-
-/// Handle of the object at place `slot` of the object list.
-pub fn handle_at(doc: &Doc, slot: usize) -> Option<u64> {
-    doc.ids().get(slot).map(|i| *i as u64)
-}
-
-/// Conversion between handle (list place, as tools, selection and UI carry it) and id on the model of the sheet:
-/// `h.eid(&m)`, `id.slot_in(&m)`. Only while tools carry list places; every use is one to move to ids
-/// (`tests/it/architektur/rohzugriffe.rs` counts them).
-pub trait Slot: Copy {
-    /// id of the element (one that does not exist when the place is empty)
-    fn eid(self, m: &Sheet) -> ElementId;
-    /// place in the object list of the sheet (`usize::MAX` when the element does not exist)
-    fn slot_in(self, m: &Sheet) -> usize;
-}
-
-impl Slot for usize {
-    fn eid(self, m: &Sheet) -> ElementId {
-        m.at_pos(self).unwrap_or_default()
-    }
-    fn slot_in(self, _: &Sheet) -> usize {
-        self
-    }
-}
-
-impl Slot for ElementId {
-    fn eid(self, _: &Sheet) -> ElementId {
-        self
-    }
-    fn slot_in(self, m: &Sheet) -> usize {
-        m.pos_of(self).unwrap_or(usize::MAX)
     }
 }
 
@@ -477,45 +288,12 @@ pub fn read(doc: &Doc) -> (Sheet, Ewf) {
     (s, ewf)
 }
 
-/// Name of the object kind in EWF, stable over reading and writing (for hit lists, jump marks and the AI tools):
-/// `Symb`, `SBeg`, `SEnd`, the field of a device text (`sKen` …), `Line`, `Point`, `Text`, `Feld`,
-/// `Logo`, `Form` …
-pub fn kind_name(m: &Sheet, id: ElementId) -> String {
-    match m.what(id) {
-        What::Form => match m.form_items.iter().find(|f| f.id == id).map(|f| &f.kind) {
-            Some(FormKind::Field(_)) => "Feld".into(),
-            Some(FormKind::Logo) => "Logo".into(),
-            _ => "Form".into(),
-        },
-        What::Device { dev, part } => match part {
-            DevPart::Symbol => "Symb".into(),
-            DevPart::Text(f) => field_kind(f),
-            DevPart::Frame if m.devices.get(*dev).is_some_and(|d| d.last() == id) => "SEnd".into(),
-            DevPart::Frame => "SBeg".into(),
-            DevPart::Other => "Teil".into(),
-        },
-        What::Wire(_) | What::Line(_) => "Line".into(),
-        What::Junction(_) => "Point".into(),
-        What::Text(_) => "Text".into(),
-        What::Loose(i) => m.loose_texts.get(*i).map(|t| field_kind(&t.field)).unwrap_or_default(),
-        What::Shape(i) => match m.shapes.get(*i).map(|s| &s.kind) {
-            Some(ShapeKind::Rect) => "Rect".into(),
-            Some(ShapeKind::RoundRect) => "RRect".into(),
-            Some(ShapeKind::Oval) => "Oval".into(),
-            Some(ShapeKind::Poly) => "Poly".into(),
-            Some(ShapeKind::Arc) => "Arc".into(),
-            Some(ShapeKind::Arrow) => "Line_arr".into(),
-            _ => "Shape".into(),
-        },
-        What::Table => "List".into(),
-        What::Other => String::new(),
-    }
-}
-
 #[cfg(test)]
 mod tests {
+    use super::super::ids::element_id;
+    use super::super::kinds::renumber_lists;
     use super::*;
-    use kxmodel::FieldKind;
+    use kxmodel::{Class, FieldKind, ListOf, Role};
 
     fn sample(page: i64) -> Option<Doc> {
         let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../marketing/demo-aufnahmen/projekt/stand-3/Mehrzweckhalle_Nord.ewf");
@@ -563,42 +341,6 @@ mod tests {
         }
         assert!(m.form.iter().all(|i| m.what(*i) == &What::Form));
         assert_eq!(m.lines().len(), m.wires.len() + m.shapes.iter().filter(|s| s.kind == ShapeKind::Line).count());
-    }
-
-    #[test]
-    fn ids_stay_with_their_objects_when_others_are_removed_or_copied() {
-        let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../marketing/demo-aufnahmen/projekt/stand-3/Mehrzweckhalle_Nord.ewf");
-        let mut s = crate::session::Session::open(&p).expect("Beispielprojekt");
-        s.ensure_loaded(102).unwrap();
-        let m = s.model(102).unwrap();
-        let q = m.devices.iter().find(|d| d.tag() == "-102Q2").expect("-102Q2").clone();
-        let first = m.devices.iter().find(|d| d.id != q.id && m.pos_of(d.id) < m.pos_of(q.id)).expect("ein Gerät davor").clone();
-        let before = m.pos_of(q.id).unwrap();
-        // delete a device before it: -102Q2 moves forward but keeps its id
-        let (a, b) = (m.pos_of(first.id).unwrap(), m.pos_of(first.last()).unwrap());
-        s.doc_mut(102).unwrap().objects.drain(a..=b);
-        let m = s.model(102).unwrap();
-        let q2 = m.devices.iter().find(|d| d.tag() == "-102Q2").unwrap();
-        assert_eq!((q2.id, q2.symbol), (q.id, q.symbol));
-        assert_eq!(m.pos_of(q.id), Some(before - (b - a + 1)));
-        assert!(!m.has(first.id), "die Kennung des gelöschten Geräts gibt es nicht mehr");
-        assert_eq!(slot_of(s.doc(102).unwrap(), q.symbol), m.pos_of(q.symbol));
-        // a copy gets a new id, already before the sheet is changed the next time
-        let copy = s.doc(102).unwrap().objects[m.pos_of(q.symbol).unwrap()].clone();
-        s.doc_mut(102).unwrap().objects.push(copy);
-        let doc = s.doc(102).unwrap();
-        let ids = doc.ids();
-        let mut seen = ids.clone();
-        seen.sort_unstable();
-        seen.dedup();
-        assert_eq!(seen.len(), ids.len(), "jede Kennung einmal");
-        let new = ElementId::from_u32(*ids.last().unwrap());
-        assert!(new != q.symbol && slot_of(doc, new) == Some(doc.objects.len() - 1));
-        assert_eq!(handle_at(doc, doc.objects.len() - 1), Some(handle(new)));
-        assert_eq!(slot_of_handle(doc, handle(q.symbol)), slot_of(doc, q.symbol));
-        // the next change fixes the ids, the same ones
-        s.doc_mut(102).unwrap();
-        assert_eq!(s.doc(102).unwrap().objects.iter().map(|o| o.id).collect::<Vec<_>>(), ids);
     }
 
     #[test]
@@ -701,44 +443,5 @@ mod tests {
         renumber_lists(&mut doc, ListOf::Terminals, 11);
         assert_eq!(sheet(&doc).lists().map(|(t, _)| t.first).collect::<Vec<_>>(), vec![11, 14]);
         assert_eq!((list_of("Pge_box_col"), list_of("Stk_box_col"), list_of("Kab_box_col_row"), list_of("Xyz")), (ListOf::Pages, ListOf::Parts, ListOf::Cables, ListOf::Other));
-    }
-
-    #[test]
-    fn symbol_kinds_become_classes() {
-        let c = |k: &str| KindCode::parse(k).class();
-        assert_eq!(c("MKle_X"), Class::Terminal);
-        assert_eq!(c("mKle_X"), Class::Terminal);
-        assert_eq!(c("MKab_W"), Class::Cable);
-        assert_eq!(c(" MGer_M "), Class::Field(FieldKind::Motor));
-        assert_eq!(c("MGer_R"), Class::Field(FieldKind::Sensor));
-        assert_eq!(c("MGer_B"), Class::Field(FieldKind::Sensor));
-        assert_eq!(c("MGer_Y"), Class::Field(FieldKind::Actuator));
-        assert_eq!(c("MGer_E"), Class::Field(FieldKind::Heater));
-        assert_eq!(c("MGer_F"), Class::Protection);
-        assert_eq!(c("mGer_F"), Class::Protection);
-        assert_eq!(c("MKon_Q"), Class::Protection);
-        assert_eq!(c("MKon_K"), Class::Coil);
-        assert_eq!(c("LKon_NS"), Class::Switch);
-        assert_eq!(c("LAbb_inp"), Class::PlcChannel);
-        assert_eq!(c("lAbb_nxt"), Class::Break);
-        assert_eq!(c("MMod_D"), Class::PlcModule);
-        assert_eq!(c("LGer"), Class::Equipment);
-        assert_eq!(c("MGer_T"), Class::Equipment);
-        assert_eq!(c("MZus"), Class::Other);
-        let k = KindCode::parse("mKab_W");
-        assert_eq!((k.role, k.family.as_str(), k.letter.as_str(), k.role.is_part()), (Role::Part, "Kab", "W", true));
-    }
-
-    #[test]
-    fn device_texts_have_a_field() {
-        assert_eq!(field_from_kind("sKen"), Some(Field::Tag));
-        assert_eq!(field_from_kind("sTx2"), Some(Field::Text(2)));
-        assert_eq!(field_from_kind("sTx4"), Some(Field::Text(4)));
-        assert_eq!(field_from_kind("sXyz"), Some(Field::Other("sXyz".into())));
-        assert_eq!(field_from_kind("Text"), Some(Field::Label));
-        assert_eq!(field_from_kind("Symb"), None);
-        for f in ["sKen", "sTyp", "sBez", "sTx1", "sTx4", "sOrt", "sLge", "sAns", "sBem", "sQue", "sPnt", "Text"] {
-            assert_eq!(field_kind(&field_from_kind(f).unwrap()), f);
-        }
     }
 }
