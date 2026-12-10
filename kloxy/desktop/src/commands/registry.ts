@@ -4,7 +4,7 @@
 import { core, type CommandOut } from "../ipc";
 import { applyFlags, refreshSheets, setPanels, store, view, type Workspace } from "../state";
 import { closeSheetTab, detachAtCursor, openSheetTab, stepSheetTab } from "../shell/sheetTabs";
-import { applyPages, openDocument } from "./open";
+import { applyPages, convertToKloxy, openDocument } from "./open";
 import { saveAs } from "./saveas";
 import { focusChat } from "../ai/Chat";
 import { syncAi } from "../ai/sync";
@@ -74,13 +74,13 @@ function focusSheetOnly() {
 export const COMMANDS: Command[] = [
   // File
   { id: "file.new", label: "Neu", cmd: "NEU", keys: "Strg+N", desc: "Neues Projekt aus einer Vorlage", own: true, run: () => store.set({ dialog: "project-new" }) },
-  { id: "file.open", label: "Öffnen", cmd: "ÖFFNEN", keys: "Strg+O", desc: "Schema öffnen (Ordner .ewf)", own: true, run: () => void openDocument() },
+  { id: "file.open", label: "Öffnen", cmd: "ÖFFNEN", keys: "Strg+O", desc: "Schema öffnen (Ordner .ewf oder .kxs)", own: true, run: () => void openDocument() },
   { id: "file.save", label: "Speichern", cmd: "SPEICHERN", keys: "Strg+S", stage: T4 },
   { id: "file.saveas", label: "Speichern unter", cmd: "SPEICHERNUNTER", keys: "Strg+Umschalt+S", desc: "Kopie des Schemas unter neuem Namen speichern; die Kopie wird das offene Schema", own: true, run: () => void saveAs() },
   { id: "file.print", label: "Drucken", cmd: "DRUCKEN", keys: "Strg+P", desc: "Alle Blätter: PDF im Standardprogramm öffnen", own: true, run: () => void printPdf(true) },
   { id: "file.pdf", label: "PDF", cmd: "PDF", keys: "Strg+E", desc: "Alle Blätter als PDF", own: true, run: () => void exportPdf(true) },
   { id: "file.pdf1", label: "Blatt als PDF", cmd: "PDFBLATT", desc: "Das Blatt in der Mitte der Ansicht als PDF", own: true, run: () => void exportPdf(false) },
-  { id: "file.tokloxy", label: "In kloxy umwandeln", cmd: "INKLOXY", desc: "Das Projekt als kloxy-Schema (Ordner .kxs) daneben ablegen; die Meldung nennt, was nicht mitkommt", stage: "E5 (kloxy-Format)" },
+  { id: "file.tokloxy", label: "In kloxy umwandeln", cmd: "INKLOXY", desc: "Das Projekt als kloxy-Schema (Ordner .kxs) daneben ablegen und öffnen; die Meldung nennt, was nicht mitkommt", own: true, run: () => void convertToKloxy() },
   { id: "file.dxf", label: "DXF", cmd: "DXF", desc: "Blatt als DXF (R12, mm)", own: true, run: () => void exportDxf() },
   { id: "edit.undo", label: "Rückgängig", cmd: "ZURÜCK", alias: "Z", keys: "Strg+Z", stage: T4 },
   { id: "edit.redo", label: "Wiederholen", cmd: "WIEDERHOLEN", keys: "Strg+Y", stage: T4 },

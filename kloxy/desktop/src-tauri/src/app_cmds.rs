@@ -257,6 +257,27 @@ pub async fn open_project(core: State<'_, CoreHandle>, path: String, discard: Op
     .await
 }
 
+/// The new kloxy schematic of [`to_kloxy`] and the report of the conversion.
+#[derive(serde::Serialize)]
+pub struct Converted {
+    path: String,
+    message: String,
+}
+
+/// Converts the open EWF project into a kloxy schematic next to it; the app then opens it like any other schematic.
+#[tauri::command]
+pub async fn to_kloxy(core: State<'_, CoreHandle>) -> Result<Converted, String> {
+    core.call_r(|c| {
+        // the app switches to the result: not while an AI proposal or request belongs to this schematic
+        if let Some(why) = c.switch_blocker() {
+            return Err(why);
+        }
+        let (path, message) = kxcore::kloxy::convert(c)?;
+        Ok(Converted { path: path.to_string_lossy().into_owned(), message })
+    })
+    .await
+}
+
 /// Ids of the commands the core can run.
 #[tauri::command]
 pub fn implemented() -> Vec<&'static str> {

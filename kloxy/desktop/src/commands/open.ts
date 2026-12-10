@@ -1,14 +1,15 @@
-// Schema öffnen: Ordnerwahl (ein .ewf ist ein Ordner), Kern öffnet, Oberfläche lädt neu.
+// Opening a schematic: pick a folder (an .ewf or .kxs is a folder), the core opens it, the UI reloads.
 
 import { open } from "@tauri-apps/plugin-dialog";
 import { core, type Workspace } from "../ipc";
 import { loadProject } from "../project/sync";
 import { afterOpen } from "./check";
+import { docName } from "./docName";
 import { applyFlags, store, view } from "../state";
 
-/** Zustand aus einem geöffneten Schema übernehmen (beim Start und nach „Öffnen“). */
+/** Takes over the state of an opened schematic (at start and after opening). */
 export function showWorkspace(w: Workspace) {
-  const name = w.path ? w.path.split(/[\\/]/).pop()!.replace(/\.ewf$/i, "") : "";
+  const name = docName(w.path);
   applyFlags(w.flags);
   store.set({ pages: w.pages, docName: name, docPath: w.path ?? "", page: 0, selection: 0, message: w.error ?? (name ? `${name} geöffnet: ${w.pages.length} Blätter` : "Kein Schema geöffnet") });
   for (const c of view.all) {
@@ -21,11 +22,11 @@ export function showWorkspace(w: Workspace) {
     } else c.fitPage();
   }
   void loadProject();
-  // Simulation und Marken zurücksetzen; ein freigegebenes Schema fragt, ob eine Revision beginnt
+  // reset simulation and marks; a released schematic asks whether a revision begins
   void afterOpen();
 }
 
-/** Blattliste nach einer Blattänderung (neu, verschoben, entfernt, Rückgängig) übernehmen und zu `goto` springen. */
+/** Takes over the sheet list after a sheet change (new, moved, removed, undo) and jumps to `goto`. */
 export function applyPages(w: Workspace, goto: number, message?: string) {
   applyFlags(w.flags);
   store.set({ pages: w.pages, selection: 0, ...(message ? { message } : {}) });
@@ -38,14 +39,14 @@ export function applyPages(w: Workspace, goto: number, message?: string) {
   void loadProject();
 }
 
-/** Was nach der Entscheidung im Dialog „Ungespeichertes“ geschieht (`discard`: Änderungen verwerfen). */
+/** What happens after the choice in the dialog for unsaved changes (`discard`: throw the changes away). */
 let afterUnsaved: ((discard: boolean) => Promise<void>) | null = null;
 export const unsavedAction = () => afterUnsaved;
 export const clearUnsaved = () => {
   afterUnsaved = null;
 };
 
-/** Führt `proceed` aus; gibt es Ungespeichertes, fragt der Dialog erst: speichern, verwerfen oder abbrechen. */
+/** Runs `proceed`; with unsaved changes the dialog asks first: save, discard or cancel. */
 export function guardUnsaved(proceed: (discard: boolean) => Promise<void>) {
   if (!store.get().dirty) return void proceed(false).catch((e) => store.set({ message: String(e) }));
   afterUnsaved = proceed;
@@ -54,7 +55,7 @@ export function guardUnsaved(proceed: (discard: boolean) => Promise<void>) {
 
 export async function openDocument() {
   try {
-    const picked = await open({ directory: true, multiple: false, title: "Schema öffnen (Ordner .ewf)" });
+    const picked = await open({ directory: true, multiple: false, title: "Schema öffnen (Ordner .ewf oder .kxs)" });
     if (!picked || Array.isArray(picked)) return;
     guardUnsaved(async (discard) => {
       try {
@@ -62,6 +63,21 @@ export async function openDocument() {
       } catch (e) {
         store.set({ message: String(e) });
       }
+    });
+  } catch (e) {
+    store.set({ message: String(e) });
+  }
+}
+
+/** "In kloxy umwandeln": the core writes the `.kxs` next to the project, then it opens like any other schematic. */
+export async function convertToKloxy() {
+  try {
+    const r = await core.toKloxy();
+    store.set({ message: r.message });
+    guardUnsaved(async (discard) => {
+      showWorkspace(await core.openProject(r.path, discard));
+      // the report says what did not come along
+      store.set({ message: r.message });
     });
   } catch (e) {
     store.set({ message: String(e) });

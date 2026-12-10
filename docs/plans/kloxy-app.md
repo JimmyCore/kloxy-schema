@@ -2,7 +2,7 @@
 id: KXA
 title: kloxy projects in the app
 status: active
-branch: kxa-move
+branch: kxa-app
 ---
 
 ## Goal
@@ -32,5 +32,5 @@ the model, not from one format. See the decisions
 | KXA-4d | Saving a kloxy schematic: saving writes the store, the undo history stays | edit, save and open again on a `.kxs` in workspace tests | done |
 | KXA-4e | The rules on a kloxy schematic: `kxsdk::rules::check` compares the state before a step with the current one from the model, so mouse input and commands on kloxy are checked and taken back like on EWF | a turn that would join two nets is refused on both stores in workspace tests | done |
 | KXA-4f | Placing by mouse on a kloxy schematic: symbols and terminals, grabbing wire ends, arrow keys and the move command | placing and these moves give the same model on a `.kxs` as on EWF in workspace tests | open |
-| KXA-5 | Open and convert in the app: open a `.kxs` folder; "In kloxy umwandeln" opens the result | live: open the converted sample, place, draw, save, open again | open |
+| KXA-5 | Open and convert in the app: open a `.kxs` folder; "In kloxy umwandeln" opens the result | live: convert the sample and open it, drag, undo, delete, save, open again from the command line | done |
 | KXA-6 | The rest of the kloxy store: rename and link devices, texts of contacts and PLC channels, paste; sheet operations are in [builders](builders.md) | every operation the app uses on EWF works on kloxy, with parity | open |
