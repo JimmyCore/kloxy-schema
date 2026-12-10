@@ -215,7 +215,7 @@ fn build() {
     let firm = PathBuf::from(std::env::var("VORLAGEN_FIRMA").expect("VORLAGEN_FIRMA"));
     let form = std::env::var("VORLAGEN_FORMULAR").expect("VORLAGEN_FORMULAR");
     let out = PathBuf::from(std::env::var("VORLAGEN_PROJEKT").expect("VORLAGEN_PROJEKT"));
-    crate::docs::projdata::set_company_dir(Some(firm.clone()));
+    let _firma = crate::docs::projdata::CompanyDirHere::enter(firm.clone());
     // the own electrical library must exist before opening (library list)
     kxsdk::library::electrical::create_electro_library(&firm).unwrap();
     let nur: Option<Vec<i64>> = std::env::var("VORLAGEN_NUR").ok().map(|v| v.split(',').filter_map(|n| n.trim().parse().ok()).collect());
@@ -271,7 +271,7 @@ fn insert_check() {
     let firm = PathBuf::from(std::env::var("VORLAGEN_FIRMA").expect("VORLAGEN_FIRMA"));
     let target = PathBuf::from(std::env::var("VORLAGEN_ZIEL").expect("VORLAGEN_ZIEL"));
     let out = PathBuf::from(std::env::var("VORLAGEN_PROJEKT").expect("VORLAGEN_PROJEKT")).join("einsetzen");
-    crate::docs::projdata::set_company_dir(Some(firm));
+    let _firma = crate::docs::projdata::CompanyDirHere::enter(firm);
     let _ = std::fs::remove_dir_all(&out);
     let proj = out.join("Ziel.ewf");
     fn copy(src: &Path, dst: &Path) {
