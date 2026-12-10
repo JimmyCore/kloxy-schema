@@ -32,5 +32,5 @@ live only inside their adapter crate.
 ## Notes
 
 - Choice of SQL Server driver and whether to use an ORM: [open decision](../decisions/2026-12-08-sql-server-access.md).
-- The adapter crates sit beside `kxcatalog` in the leaf layer of [ARCH](architecture.md); only `kxdesk` (and later
+- The adapter crates sit beside `kxcatalog` in the leaf layer of [ARCH](../archive/architecture.md); only `kxdesk` (and later
   the CLI) chooses the adapter from the company settings.
