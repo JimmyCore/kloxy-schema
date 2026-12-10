@@ -7,6 +7,9 @@
 //! (log in `.git/kloxy/push.log`); CI runs only when started by hand.
 
 use crate::util::{self, Args};
+use std::io::Write;
+use std::path::Path;
+use std::process::{Command, Stdio};
 
 const HOOK: &str = r#"#!/bin/sh
 # Installed by `cargo xtask gate install`; source: kloxy/xtask/src/gate.rs.
@@ -101,6 +104,24 @@ pub fn record_pass(tree: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// Whether the gate lets main move from `old` to `new`. Asks the hook itself in a transaction that is prepared and
+/// then aborted: nothing moves and no file is checked out, unlike a refused `merge --ff-only`, which leaves the new
+/// files staged in the main folder.
+pub fn lets_main_move(dir: &Path, old: &str, new: &str) -> bool {
+    let Ok(mut git) = Command::new("git").arg("-C").arg(dir).args(["update-ref", "--stdin"]).stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::null()).spawn() else {
+        return false;
+    };
+    let script = format!(
+        "start
+update refs/heads/main {new} {old}
+prepare
+abort
+"
+    );
+    let sent = git.stdin.take().is_some_and(|mut i| i.write_all(script.as_bytes()).is_ok());
+    git.wait().is_ok_and(|s| s.success()) && sent
+}
+
 /// Installs or updates the hook quietly when it is missing or outdated; called by other tasks so a fresh clone or a
 /// changed hook takes effect without anyone remembering it.
 pub fn ensure() {
@@ -156,8 +177,14 @@ mod tests {
 
         assert!(git(&dir, &["checkout", "-q", "feat"]) && commit(&dir, "a.rs", "code2"));
         assert!(git(&dir, &["checkout", "-q", "main"]));
+        let (main, feat) = (crate::util::git_out(&dir, &["rev-parse", "main"]).unwrap(), crate::util::git_out(&dir, &["rev-parse", "feat"]).unwrap());
+        assert!(!super::lets_main_move(&dir, &main, &feat), "the dry run sees the refusal");
         assert!(!git(&dir, &["merge", "-q", "--ff-only", "feat"]), "new code without a pass is blocked");
+        assert!(!crate::util::git_out(&dir, &["status", "--porcelain"]).unwrap().is_empty(), "a refused fast-forward leaves the new files staged");
+        assert!(git(&dir, &["checkout", "-q", "HEAD", "--", "."]));
         pass_head_of(&dir, "feat");
+        assert!(super::lets_main_move(&dir, &main, &feat), "the dry run sees the pass");
+        assert_eq!(crate::util::git_out(&dir, &["rev-parse", "main"]).unwrap(), main, "the dry run moves nothing");
         assert!(git(&dir, &["merge", "-q", "--ff-only", "feat"]), "passed code may go");
         assert!(git(&dir, &["reset", "-q", "--hard", "HEAD~1"]), "moving main back is allowed");
         let _ = std::fs::remove_dir_all(&dir);
