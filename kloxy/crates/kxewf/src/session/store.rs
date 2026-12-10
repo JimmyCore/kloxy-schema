@@ -8,7 +8,7 @@
 use super::{default_line_style, Session, Transform};
 use crate::library::SymbolFile;
 use crate::style::{Attr, Style};
-use kxmodel::edit::{plain_follow, Applied, Edit, EditError, Figure, Fill, History, Look, Rgb, Store, Stroke, Symbol, SymbolBody, SymbolDef, Turn, Undo, Wires};
+use kxmodel::edit::{plain_follow, Applied, Book, Edit, EditError, Figure, Fill, History, Look, Rgb, SheetEdit, SheetInfo, Store, Stroke, Symbol, SymbolBody, SymbolDef, Turn, Undo, Wires};
 use kxmodel::{Align, DevPart, ElementId, Field, Sheet, SheetId, What, P};
 use std::sync::Arc;
 
@@ -306,6 +306,35 @@ impl Session {
             }
         }
         Ok(())
+    }
+}
+
+/// The book of an EWF project: its pages, through the page functions of the session.
+impl Book for Session {
+    fn sheets(&self) -> Vec<SheetInfo> {
+        self.page_list().into_iter().map(|(number, title)| SheetInfo { number, title }).collect()
+    }
+
+    fn open_sheet(&mut self, number: i64) -> Option<SheetId> {
+        self.ensure_loaded(number).ok()?;
+        self.sheet_id(number)
+    }
+
+    fn apply_sheet(&mut self, edit: &SheetEdit) -> Result<Option<SheetId>, EditError> {
+        let refused = |e: std::io::Error| EditError::Refused(e.to_string());
+        match edit {
+            SheetEdit::Add { number, title, form } => {
+                let SymbolBody::Ewf(bytes) = &form.body;
+                let doc = crate::doc::Doc::parse(bytes).map_err(|e| EditError::Refused(format!("Das Formular «{}» ist nicht lesbar: {e}", form.name)))?;
+                self.add_page_doc(*number, doc, title).map_err(refused)?;
+                Ok(self.sheet_id(*number))
+            }
+            SheetEdit::Delete { sheet } => {
+                let num = self.sheet_num(*sheet).ok_or(EditError::NoSheet(*sheet))?;
+                self.remove_page(num).map_err(refused)?;
+                Ok(None)
+            }
+        }
     }
 }
 

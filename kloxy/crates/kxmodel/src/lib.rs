@@ -14,6 +14,7 @@ mod devices;
 pub mod draw;
 pub mod edit;
 pub mod follow;
+pub mod form;
 pub mod graph;
 mod grid;
 mod header;

@@ -54,6 +54,9 @@ fn sheet(id: u32, number: i64) -> SheetFile {
         wire_origin: Origin::Rule,
         plant: "L01".into(),
         place: String::new(),
+        title: "Steuerung".into(),
+        index: "a".into(),
+        created: "2026-12-10".into(),
         order: vec![1, 8, 2, 5, 6, 7],
     };
     let device = Device {
@@ -122,6 +125,7 @@ fn project() -> ProjectData {
             next_potential: 2,
             sheets: vec![SheetEntry { id: 1, number: 101 }, SheetEntry { id: 2, number: 102 }],
             tag_rule: TagRule { prefix: false, upper: true },
+            texts: ["Mehrzweckhalle".into(), String::new(), "Nord".into()],
         },
         devices: vec![DeviceRec { id: 1, tag: "102F1".into(), class: Class::Protection, plant: String::new(), place: String::new() }],
         placements: vec![PlacementRec {
@@ -218,6 +222,34 @@ fn saving_writes_only_what_changed_and_renames_sheets_that_got_another_number() 
     let sheet = io::read_sheet("101", &text_of(d.path(), "sheets/101.jsonl")).unwrap();
     assert_eq!((sheet.head.id, sheet.head.number, sheet.items.len()), (2, 101, 6), "the head carries its number");
     assert!(!d.path().join("sheets/101.tmp").exists());
+}
+
+#[test]
+fn the_facts_of_the_forms_are_written_when_known_and_files_without_them_still_read() {
+    let d = Dir::new("facts");
+    let mut f = Folder::create(d.path(), project());
+    f.put_sheet(sheet(1, 101));
+    f.save().unwrap();
+    assert!(text_of(d.path(), "project.json").contains(r#""texts":["Mehrzweckhalle","","Nord"]"#));
+    assert!(text_of(d.path(), "sheets/101.jsonl").lines().next().unwrap().contains(r#""title":"Steuerung","index":"a","created":"2026-12-10""#));
+    // a project and a sheet without them: no keys written, read back empty
+    let mut data = project();
+    data.project.texts = Default::default();
+    let mut s = sheet(1, 101);
+    (s.head.title, s.head.index, s.head.created) = (String::new(), String::new(), String::new());
+    let e = Dir::new("facts-none");
+    let mut g = Folder::create(e.path(), data.clone());
+    g.put_sheet(s.clone());
+    g.save().unwrap();
+    let (pj, sh) = (text_of(e.path(), "project.json"), text_of(e.path(), "sheets/101.jsonl"));
+    assert!(
+        !pj.contains("texts") && !sh.contains("title") && !sh.contains("created"),
+        "{pj}
+{sh}"
+    );
+    let mut h = Folder::open(e.path()).unwrap();
+    assert_eq!(h.data, data);
+    assert_eq!(h.sheet(1).unwrap().head, s.head);
 }
 
 #[test]

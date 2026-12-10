@@ -37,6 +37,13 @@ pub struct ProjectFile {
     /// how device tags are typed and shown
     #[serde(default, skip_serializing_if = "TagRule::is_default")]
     pub tag_rule: TagRule,
+    /// the three project texts the forms show (project name, its second and third line)
+    #[serde(default, skip_serializing_if = "no_texts")]
+    pub texts: [String; 3],
+}
+
+fn no_texts(t: &[String; 3]) -> bool {
+    t.iter().all(String::is_empty)
 }
 
 /// How a device tag typed by the user is read and how it is shown on the sheet.
@@ -335,6 +342,15 @@ pub struct SheetHead {
     pub plant: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub place: String,
+    /// title of the sheet as the book lists it
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub title: String,
+    /// revision index (`-` before the first revision)
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub index: String,
+    /// day the sheet was made, `yyyy-mm-dd`
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub created: String,
     /// all elements in drawing order, the first at the bottom
     pub order: Vec<u32>,
 }
