@@ -5,7 +5,7 @@ import type { KeyboardEvent, PointerEvent } from "react";
 import { core, type AiAgent } from "../../ipc";
 import { syncAi } from "../sync";
 import { stopSpeaking } from "../speech";
-import { modeLabel } from "../Cards";
+import { modeLabel } from "./ModeMenu";
 import type { ChatChoice, ChatOptions, ChatSession } from "../ipc_chat";
 import { EFFORT_NAME, shortModel } from "./status";
 
