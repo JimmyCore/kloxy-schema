@@ -48,6 +48,14 @@ pub fn device_terminal() -> kxewf::library::SymbolFile {
     kxewf::library::SymbolFile::parse(&kxewf::symwrite::symbol_bytes(&terminals::geraeteklemme())).expect("the device terminal reads back")
 }
 
+/// The device name: the tag of a device at its dashed frame.
+pub const DEVICE_NAME: &str = "FEX008";
+
+/// The device name as a symbol, from its description.
+pub fn device_name() -> kxewf::library::SymbolFile {
+    kxewf::library::SymbolFile::parse(&kxewf::symwrite::symbol_bytes(&terminals::geraetename())).expect("the device name reads back")
+}
+
 /// Writes (or renews) the library in `<Firma>/Symbole/` and returns its folder.
 pub fn create_electro_library(company_dir: &Path) -> std::io::Result<PathBuf> {
     write_library(&company_dir.join("Symbole"), LIB_NAME, SECTOR, &groups())

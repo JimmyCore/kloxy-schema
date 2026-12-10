@@ -54,9 +54,9 @@ pub(super) fn place_field_feeder(ctx: &mut ToolCtx, a: args::PlaceFieldFeeder) -
     // terminal line: the page layout's; another height only with free=true (a deliberate second row) or without a layout
     let line_y = lay.as_ref().map(|l| l.y(&head, crate::standard::sheet_layout::Band::Terminals));
     let k = match (line_y, y_in) {
-        (Some(l), Some(y)) if free => s.doc(page).map(|d| crate::wiring::feeder::snap_line(d, [lx, snap(y, zero[1])])).unwrap_or(l),
+        (Some(l), Some(y)) if free => s.model(page).map(|m| crate::wiring::feeder::snap_line(&m, [lx, snap(y, zero[1])])).unwrap_or(l),
         (Some(l), _) => l,
-        (None, Some(y)) => s.doc(page).map(|d| crate::wiring::feeder::snap_line(d, [lx, snap(y, zero[1])])).ok_or("Blatt nicht gefunden")?,
+        (None, Some(y)) => s.model(page).map(|m| crate::wiring::feeder::snap_line(&m, [lx, snap(y, zero[1])])).ok_or("Blatt nicht gefunden")?,
         (None, None) => return Err("Parameter 'y' fehlt (Höhe der Klemmenlinie)".into()),
     };
     // bands: company standard, else the page layout, else as drawn in the schematic (this page or its neighbours)
@@ -76,8 +76,18 @@ pub(super) fn place_field_feeder(ctx: &mut ToolCtx, a: args::PlaceFieldFeeder) -
     within_paper(Some(&*s), page, lx, k + crate::wiring::feeder::STUB)?;
     within_paper(Some(&*s), page, lx, lowest)?;
     let names: Vec<String> = pl.xs.iter().map(|px| fp.pins.iter().find(|p| ((pl.device[0] + p.1[0]) - px).abs() < 0.01).map(|p| p.0.trim().to_string()).unwrap_or_default()).collect();
-    let syms = crate::wiring::feeder::FieldSyms { device: &sym_device, term_first: &sf, term_next: &sn, term_pe: sp.as_deref(), term_n: sno.as_deref(), cab_first: &cf, cab_next: &cn };
-    let placed = crate::wiring::feeder::place(s, page, &pl, &names, &syms, true, false);
+    let sym = crate::ops::symbol;
+    let syms = crate::wiring::feeder::FieldSyms {
+        device: sym(&sym_device),
+        term_first: sym(&sf),
+        term_next: sym(&sn),
+        term_pe: sp.as_deref().map(sym),
+        term_n: sno.as_deref().map(sym),
+        cab_first: sym(&cf),
+        cab_next: sym(&cn),
+    };
+    let sheet = crate::ops::sheet_id(s, page).map_err(|e| e.to_string())?;
+    let placed = crate::wiring::feeder::place(s, sheet, &pl, &names, &syms, true, false);
     let handle = placed.objects.first().map(|id| kxewf::model::handle(*id));
     ctx.changed = true;
     let conductors: Vec<Value> = pl.xs.iter().zip(&names).map(|(px, n)| json!({"name": n, "x": r1(*px), "stub_top_y": r1(k + crate::wiring::feeder::STUB)})).collect();

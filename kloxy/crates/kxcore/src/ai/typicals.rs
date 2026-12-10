@@ -178,7 +178,7 @@ impl Workspace {
         let Some(s) = self.doc.session.as_mut() else { return Vec::new() };
         let mut nums: Vec<i64> = s.page_list().iter().map(|p| p.0).filter(|n| *n != page && before.as_ref().is_none_or(|b| b.contains(n))).collect();
         nums.sort_by_key(|n| ((*n - page).abs(), *n > page));
-        nums.into_iter().take(60).filter(|n| s.ensure_loaded(*n).is_ok() && s.doc(*n).is_some_and(|d| !kxsdk::wiring::feeder::terminal_rows(d).is_empty())).take(12).collect()
+        nums.into_iter().take(60).filter(|n| s.ensure_loaded(*n).is_ok() && s.model(*n).is_some_and(|m| !m.terminal_rows().is_empty())).take(12).collect()
     }
 
     /// `list_typicals`: what there is (own, delivered, field devices).

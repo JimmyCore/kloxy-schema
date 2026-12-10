@@ -184,7 +184,7 @@ pub fn check_page(
     }
     // ---- field feeders: cables below the terminal line
     if std.check_bands {
-        for f in crate::wiring::feeder::check_bands(doc, &std.bands) {
+        for f in crate::wiring::feeder::check_bands(m, &std.bands) {
             out.push(StdFinding { rule: StdRule::Band, page, objs: f.objs, at: Some(f.at), text: f.text, fix: Some(StdFix::Moves { page, moves: f.moves }) });
         }
     }

@@ -163,12 +163,14 @@ pub fn apply_kit_at(w: &mut Workspace, page: i64, pt: P, k: usize) -> CommandOut
             let _ = kxsdk::ops::place(s, page, sym, *at, None);
         }
         if let Some((first, next)) = &cable {
-            kxsdk::wiring::feeder::place_cable(s, page, &plan.cores, first, next);
+            if let Ok(sheet) = kxsdk::ops::sheet_id(s, page) {
+                kxsdk::wiring::feeder::place_cable(s, sheet, &plan.cores, &kxsdk::ops::symbol(first), &kxsdk::ops::symbol(next));
+            }
         }
     }
     // terminals: one to the left at the same height continues it; the first of a new group carries the tag of the strip
     for (n, (cond, at)) in plan.terms.iter().enumerate() {
-        let (left, strip_tag) = w.doc.session.as_ref().and_then(|s| s.doc(page)).map(|d| strip_context(d, *at)).unwrap_or((false, None));
+        let (left, strip_tag) = w.doc.session.as_ref().and_then(|s| s.model(page)).map(|m| strip_context(&m, *at)).unwrap_or((false, None));
         let follow = left || n > 0;
         let (sym, bmk) = if follow { (w.doc.terminal_for(cond, true), None) } else { (w.doc.terminal_syms().map(|t| t.0), strip_tag) };
         let Some(sym) = sym else { continue };

@@ -1,7 +1,7 @@
 //! Rules for placing a symbol: the tag a new device gets, the main symbol a part symbol belongs to, the number of a new
 //! terminal. They read the sheet model and the device register, so every store places the same way.
 
-use crate::{DeviceId, Devices, Family, Field, PlacementId, Role, Sheet, P};
+use crate::{DeviceId, Devices, Family, Field, PlacementId, PlacementInfo, Role, Sheet, P};
 
 /// What a symbol is, as far as placing it needs to know.
 #[derive(Clone, Debug, PartialEq)]
@@ -69,6 +69,40 @@ pub fn next_terminal_number(devices: &Devices, device: DeviceId) -> i64 {
     devices.placements_of(device).flat_map(|p| &p.pins).filter_map(|n| n.trim().parse::<i64>().ok()).max().unwrap_or(0) + 1
 }
 
+/// How a terminal placed between two terminals of its strip is numbered; existing numbers never change.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize), serde(rename_all = "lowercase"))]
+pub enum TerminalInsert {
+    /// the next free number of the strip
+    #[default]
+    Next,
+    /// an intermediate number after the terminal to its left (`4.1`)
+    Between,
+}
+
+/// The number of a new terminal of `device` placed at `at`. With [`TerminalInsert::Between`] a terminal that has
+/// terminals of its strip on both sides in the same row takes an intermediate number after its left neighbour;
+/// otherwise it takes the next free number.
+pub fn new_terminal_number(sheet: &Sheet, devices: &Devices, device: DeviceId, at: P, rule: TerminalInsert) -> String {
+    let next = || next_terminal_number(devices, device).to_string();
+    if rule == TerminalInsert::Next {
+        return next();
+    }
+    let row = sheet.devices.iter().filter(|d| (d.at[1] - at[1]).abs() <= 1.0).filter_map(|d| devices.placement(d.placement?).filter(|i| i.device == Some(device)).map(|i| (d.at[0], i)));
+    let (mut left, mut right) = (None::<(f64, &PlacementInfo)>, false);
+    for (x, info) in row {
+        if x < at[0] && left.is_none_or(|l| x > l.0) {
+            left = Some((x, info));
+        }
+        right |= x > at[0];
+    }
+    let Some((_, left)) = left.filter(|_| right) else { return next() };
+    let Some(num) = left.pins.iter().map(|p| p.trim()).find(|p| p.starts_with(|c: char| c.is_ascii_digit())) else { return next() };
+    let (base, sub) = num.split_once('.').map_or((num, 0), |(b, s)| (b, s.parse::<u32>().unwrap_or(0)));
+    let used: std::collections::HashSet<&str> = devices.placements_of(device).flat_map(|p| &p.pins).map(|p| p.trim()).collect();
+    (sub + 1..).map(|k| format!("{base}.{k}")).find(|n| !used.contains(n.as_str())).unwrap_or_else(next)
+}
+
 /// Slot type of a PLC station: one slot per card position, linked to the card overview.
 pub const CARD_SLOT: &str = "SK";
 
@@ -125,7 +159,7 @@ pub fn mirror_texts(devices: &Devices, coil: PlacementId) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{Class, DevText, Device, ElementId, Placement, PlacementInfo};
+    use crate::{Class, DevText, Device, ElementId, Placement};
 
     fn tag(id: u32, text: &str) -> DevText {
         DevText { id: ElementId::from_u32(id), field: Field::Tag, text: text.into(), size: 2.5, bold: false, font: String::new(), placement: None, align: None, at: None }
@@ -278,5 +312,30 @@ mod tests {
         let reg = Devices::new(vec![k(7), k(8)], vec![info(1, Some(7), None, &["1", "1"]), info(2, Some(7), Some(1), &["4", "PE"]), info(3, Some(8), None, &["12"])]);
         assert_eq!(next_terminal_number(&reg, DeviceId::from_i64(7)), 5);
         assert_eq!(next_terminal_number(&reg, DeviceId::from_i64(9)), 1);
+    }
+
+    #[test]
+    fn a_terminal_between_two_others_takes_an_intermediate_number_when_the_company_wants_it() {
+        let s = sheet(
+            vec![
+                placed(1, 1, "Kle_X", Role::Main, [100.0, 50.0], vec![]),
+                placed(2, 2, "Kle_X", Role::Part, [110.0, 50.0], vec![]),
+                placed(3, 3, "Kle_X", Role::Part, [120.0, 50.0], vec![]),
+                placed(4, 4, "Kle_X", Role::Part, [115.0, 90.0], vec![]),
+            ],
+            vec![],
+        );
+        let strip = Device { id: DeviceId::from_i64(7), tag: "X1".into(), class: Class::Terminal, plant: String::new(), place: String::new(), placements: vec![] };
+        let reg = |more: &[&str]| {
+            Devices::new(vec![strip.clone()], vec![info(1, Some(7), None, &["1", "1"]), info(2, Some(7), Some(1), &["2", "2"]), info(3, Some(7), Some(1), &["3"]), info(4, Some(7), Some(1), more)])
+        };
+        let x1 = DeviceId::from_i64(7);
+        let between = TerminalInsert::Between;
+        assert_eq!(new_terminal_number(&s, &reg(&[]), x1, [115.0, 50.0], TerminalInsert::Next), "4", "the default keeps counting");
+        assert_eq!(new_terminal_number(&s, &reg(&[]), x1, [115.0, 50.0], between), "2.1");
+        assert_eq!(new_terminal_number(&s, &reg(&["2.1"]), x1, [115.0, 50.0], between), "2.2", "a used intermediate number is skipped");
+        assert_eq!(new_terminal_number(&s, &reg(&[]), x1, [130.0, 50.0], between), "4", "at the end of the row it is not between");
+        assert_eq!(new_terminal_number(&s, &reg(&[]), x1, [90.0, 50.0], between), "4", "nothing to the left");
+        assert_eq!(new_terminal_number(&s, &reg(&[]), x1, [115.0, 70.0], between), "4", "another row");
     }
 }

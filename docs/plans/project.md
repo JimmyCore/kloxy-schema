@@ -1,0 +1,71 @@
+---
+id: PRJ
+title: The whole project, not only the schematic
+status: idea
+---
+
+## Goal
+
+A project is more than its schematic: several plants of several trades, the companies involved, offers and orders,
+the device list, documents and their issue to others. Each fact is entered once, at the object that owns it, and
+everything else refers to that object by id ([one source per fact](../decisions/2026-12-10-one-source-per-fact.md)).
+A title block, a list column, an offer line or an export reads a field through the field catalog ([LIST-1](lists.md));
+renaming a company or a plant changes it everywhere, and deleting something that is still used is refused with what
+uses it.
+
+Today a project has three header lines, free attributes, plant codes with names and settings in the sidecar. What is
+missing, by object (project data stored with the project unless marked as company master data):
+
+| Object | Fields | Refers to |
+|---|---|---|
+| Project | number, name, short name, ERP number, phase (SIA 112), status, dates (start, handover, warranty end), language, currency, VAT rate, standard and client profile, company standard version | site, parties, people |
+| Site and buildings | site (address, postcode, place, canton, country, parcel and EGRID), buildings (name, EGID, address), floors, rooms (number, name, use), zones | IFC GUID where imported |
+| Location | `++`/`+` code, kind (building, floor, room, cabinet, field), position in the building structure | site and buildings |
+| Company (master data) | name, legal form, UID / VAT id, address, phone, e-mail, web, IBAN, trades, logo, ERP customer or supplier number | people |
+| Person (master data) | name, function, e-mail, phone, company | company |
+| Project party | role (client, client representative, architect, specialist planner HLKS / electrical, electrical installer, heating, ventilation, sanitary, refrigeration, building automation, supplier, utility, fire safety, operator, own company), contact persons, trade, contract | company, persons, order |
+| Trade | code (H, L, K, S, E, G after AKS), BKP / eBKP-H number, name | profile |
+| Plant | AKS code, name, trade, plant type, buildings and zones served, cabinet, automation station, status (planned, offered, ordered, in progress, commissioned), responsible party per scope | plant type (catalog), location, order |
+| Cabinet | location, feed (network form, rated current, short-circuit current, upstream protection), control voltages, form, IP rating, rated data after EN 61439, manufacturer party | location, plants |
+| Device / aggregate | tag (derived, read-only), function, article, quantity, location, plant; scope split: who supplies, mounts, wires and commissions (party per scope) | article (catalog), plant, location, parties |
+| Offer | number, version, date, valid until, customer, positions, discount, VAT, status (draft, sent, accepted, declined); frozen when sent | customer party, plants |
+| Offer position | text, NPK or own position number, unit, quantity (from the model or by hand), unit price (from the article master or by hand), source of quantity and price | plants, devices, articles |
+| Order | number, customer, kind (contract, time and material, change order), scope (plants, offer positions), amount, dates, status; change orders linked to an offer version | offer, plants, party |
+| Document | sheet, list, PDF, revision, sheet type and DCC, state (draft, checked, released) | plant, order |
+| Issue | which documents in which revision went to which party, when, why (for approval, for execution, as-built) | documents, parties |
+| Task | AI and planner tasks (exist) linked to the objects they touch | any object |
+| Custom attribute | defined by the company per object kind: key, label, type, unit, choices, required, default, or derived from a field path | field catalog |
+
+Fields from data models: every object kind and its relations are fields in one catalog with a path
+(`plant.cabinet.location.code`, `offer.customer.company.uid`, `device.article.manufacturer.name`). Lists, title
+blocks, offers, filters, exports and the SDK read the same paths. External models (master data, ERP, IFC, Excel,
+BMEcat and ETIM features, AKS lists) come in through mappings onto catalog fields. They are either **linked** (kept by
+key and source, shown live, missing ones flagged) or **frozen** (stored with source and time, compared on demand,
+never refreshed silently: offer prices, issued revisions).
+
+Architecture stays as it is: the project model is plain typed data with ids, operations and invariants, without
+files or UI; stores and adapters below the ports of [DATA](master-data.md); rules in `kxsdk::rules`; undo and the AI
+proposal as id deltas of every store ([undo](../decisions/2026-12-10-undo-as-id-deltas-of-every-store.md)). The model
+lives in the new crate `kxproject` (format and data layer), and a project holds several schematics
+([place of the project model](../decisions/2026-12-10-place-of-the-project-model.md)).
+
+## Stages
+
+| Id | Stage | Done when | Status |
+|---|---|---|---|
+| PRJ-1 | Project model in `kxproject` (layer entry first): typed objects above with ids, references by id, operations, invariants (no dangling reference, no delete while in use, one owner per fact); no files, no UI | invariant tests: deleting a used party is refused with its uses, renaming a company shows in every reference; the layer check passes | open |
+| PRJ-2 | Store and migration: kloxy project files per object kind; a project lists its schematics (EWF or kloxy), the EWF sidecar becomes the link to its schematic; today's header, attributes, plant names, functions and locations move into the project without loss; undo and proposal on the project store | an existing EWF project opens with all its data in the new model, a second schematic is added to it, and both save back unchanged | open |
+| PRJ-3 | Companies and people as company master data behind a repository (address book), project parties as links; import from vCard, CSV and Excel | a company used in five projects is changed once and shows in all five | open |
+| PRJ-4 | Field catalog over the project model and custom attributes per object kind (company standard); title blocks and lists read project fields | the title block shows client and installer from the parties; a company attribute "Garantie bis" appears in a list and a form | open |
+| PRJ-5 | Building structure and plants: site, buildings, floors, rooms, zones; plants with trade, status and served areas; locations from the structure; IFC import of the structure | the structure of a sample IFC is imported and its rooms serve as locations | open |
+| PRJ-6 | Scope split per device and plant (supply, mounting, wiring, commissioning by party) and the interface list | the interface list per trade is a list definition and matches the device list | open |
+| PRJ-7 | Offers: positions with quantities from the model and prices from the article master, NPK numbers, frozen when sent, difference to the current model as basis for a change order | changing the sample project after sending shows the changed quantities against the sent offer | open |
+| PRJ-8 | Orders and change orders: scope by plants and positions, status, link to offers; ERP adapter behind a port (read customers, write orders), Excel as the first adapter | an accepted offer becomes an order in one step; plants show "beauftragt" | open |
+| PRJ-9 | Documents and issue: sheet types with DCC, release states, issue to parties with revision and reason; the issue list as a list definition | the issue list shows which party has which revision of each sheet | open |
+| PRJ-10 | Project window: one tree (structure, plants, parties, offers, orders, documents) and tables from the list engine, links in both directions (from a plant to its sheets, offer positions, order, parties) | every object is reached in two clicks from the plant it belongs to | open |
+
+## Notes
+
+- Plants, cabinets, stations and buses as the source of the generator are in [GEN](generation.md); this plan adds
+  the commercial and organisational side and shares the same objects.
+- Tags stay derived from the sheet ([tags in the list grid](../decisions/2026-12-10-tags-in-the-list-grid.md)).

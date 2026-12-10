@@ -114,6 +114,12 @@ export function StandardRulesPanel() {
         <Check label="Klemmen einer Leiste auf einer Linie" checked={s.check_terminals} onChange={(v) => upStd({ check_terminals: v })} />
         <Note check>Klemmenlinie = häufigste Höhe je Blatt und Leiste.</Note>
         <Row label="Toleranz pt"><input className="sg-input sg-mono" style={{ width: 84 }} value={f.tol} aria-label="Klemmen-Toleranz" onChange={(e) => upd({ tol: e.target.value })} /></Row>
+        <Row label="Eingefügte Klemme">
+          <select className="sg-input" value={s.terminal_insert} aria-label="Nummer einer eingefügten Klemme" onChange={(e) => upStd({ terminal_insert: e.target.value as "next" | "between" })}>
+            <option value="next">nächste freie Nummer</option>
+            <option value="between">Zwischennummer (4.1)</option>
+          </select>
+        </Row>
         <Section>Feldabgänge</Section>
         <Check label="Mehradrige Kabel in festem Abstand unter der Klemmenlinie" checked={s.check_bands} onChange={(v) => upStd({ check_bands: v })} />
         <Note check>Klemmen, darunter Kabel, darunter Feldgerät.</Note>

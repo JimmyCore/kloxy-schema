@@ -78,8 +78,20 @@ pub fn add_wires_like(s: &mut Session, page: i64, pieces: &[(P, P)], like: Optio
 pub fn place(s: &mut Session, page: i64, file: &SymbolFile, at: P, tag: Option<&str>) -> Result<Vec<ElementId>, EditError> {
     // a sheet nobody opened yet has no id
     let _ = s.ensure_loaded(page);
-    let symbol = Symbol::Defined(Arc::new(definition(file, None)));
+    let symbol = symbol(file);
     apply(s, page, |sheet| Edit::Place { sheet, symbol, at, tag: tag.map(str::to_string) }).map(|done| done.new)
+}
+
+/// The symbol file a caller holds as a symbol for [`Edit::Place`]: its definition goes along, so the project keeps the
+/// symbol without the library.
+pub fn symbol(file: &SymbolFile) -> Symbol {
+    Symbol::Defined(Arc::new(definition(file, None)))
+}
+
+/// The id of sheet `page`, loading it first (a sheet nobody opened yet has no id).
+pub fn sheet_id(s: &mut Session, page: i64) -> Result<SheetId, EditError> {
+    let _ = s.ensure_loaded(page);
+    s.sheet_id(page).ok_or_else(|| EditError::Refused(format!("Das Blatt {page} gibt es nicht oder es ist nicht geladen.")))
 }
 
 /// Deletes the elements that are still there (a device with all its parts); one that is gone is skipped.
