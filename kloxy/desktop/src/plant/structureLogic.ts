@@ -14,7 +14,7 @@ export const titleRows = (text: string): string[] =>
     .filter(Boolean);
 
 /** Note under the title list: how many sheets will be made. */
-export const sheetCountNote = (n: number): string => `Ein Blatt je Zeile: ${n} Blatt${n === 1 ? "" : "er"}.`;
+export const sheetCountNote = (n: number): string => `Ein Blatt je Zeile: ${n} ${n === 1 ? "Blatt" : "Blätter"}.`;
 
 /** The plant's first letter follows the trade as long as the designation is short (H12 becomes L12). */
 export const plantForTrade = (anl: string, letter: string): string => (anl.length <= 3 ? `${letter}${anl.replace(/^[A-Za-z]+/, "")}` : anl);

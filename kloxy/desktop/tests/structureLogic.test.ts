@@ -51,7 +51,7 @@ test("page numbers and title rows come from typed text", () => {
   assert.deepEqual(titleRows("Speisung\n  Steuerung  \n\n"), ["Speisung", "Steuerung"]);
   assert.deepEqual(titleRows(""), []);
   assert.equal(sheetCountNote(1), "Ein Blatt je Zeile: 1 Blatt.");
-  assert.equal(sheetCountNote(3), "Ein Blatt je Zeile: 3 Blatter.");
+  assert.equal(sheetCountNote(3), "Ein Blatt je Zeile: 3 Blätter.");
 });
 
 test("the plant letter follows the trade while the designation is short", () => {
