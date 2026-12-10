@@ -8,6 +8,8 @@ use kxmodel::edit::{EditError, History, Schematic, Undo};
 pub(crate) struct KloxySteps {
     undo: Vec<kxkxp::history::Step>,
     redo: Vec<kxkxp::history::Step>,
+    /// changed since the last save (an undo back to the saved state counts as a change)
+    dirty: bool,
 }
 
 /// What an edit gave, and how many elements it changed.
@@ -17,6 +19,33 @@ pub struct Edited<T> {
 }
 
 impl Document {
+    /// Is there a step to undo, on either store?
+    pub fn can_undo(&self) -> bool {
+        !self.undo.is_empty() || !self.kloxy_steps.undo.is_empty()
+    }
+
+    /// Is there a step to redo, on either store?
+    pub fn can_redo(&self) -> bool {
+        !self.redo.is_empty() || !self.kloxy_steps.redo.is_empty()
+    }
+
+    /// Has the open schematic changed since it was opened or saved?
+    pub fn is_dirty(&self) -> bool {
+        match &self.session {
+            Some(s) => s.is_dirty(),
+            None => self.kloxy_steps.dirty,
+        }
+    }
+
+    /// Writes the kloxy project; the undo history stays.
+    pub(super) fn save_kloxy(&mut self) -> Result<(), String> {
+        let k = self.kloxy.as_mut().ok_or("Kein Schema geöffnet")?;
+        k.folder.save().map_err(|e| e.to_string())?;
+        self.kloxy_steps.dirty = false;
+        self.gen += 1;
+        Ok(())
+    }
+
     /// Runs `f` on the open schematic as one undo step for page `page`. A refused edit, or one that changed nothing,
     /// leaves no step; a refused edit on kloxy is taken back whole.
     pub fn edit<T>(&mut self, page: i64, f: impl FnOnce(&mut dyn Schematic) -> Result<T, EditError>) -> Result<Edited<T>, EditError> {
@@ -33,6 +62,7 @@ impl Document {
                 if !step.is_empty() {
                     self.kloxy_steps.undo.push(step);
                     self.kloxy_steps.redo.clear();
+                    self.kloxy_steps.dirty = true;
                     // an edit may reach other sheets (a renamed device)
                     self.touch_all();
                 }
@@ -78,6 +108,7 @@ impl Workspace {
             step.apply(k);
         }
         to.push(step);
+        steps.dirty = true;
         self.doc.navs += 1;
         self.view.clear_selection();
         self.doc.touch_all();

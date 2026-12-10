@@ -170,9 +170,9 @@ impl Workspace {
             gen: self.doc.gen,
             open_ms: self.doc.open_ms,
             error: self.doc.error.clone(),
-            dirty: self.doc.session.as_ref().map(|s| s.is_dirty()).unwrap_or(false),
-            can_undo: !self.doc.undo.is_empty(),
-            can_redo: !self.doc.redo.is_empty(),
+            dirty: self.doc.is_dirty(),
+            can_undo: self.doc.can_undo(),
+            can_redo: self.doc.can_redo(),
             flags: self.flags(),
         }
     }
@@ -213,9 +213,9 @@ impl Workspace {
     /// State for the ribbon: unsaved changes, undo and redo possible.
     pub fn flags(&self) -> Flags {
         Flags {
-            dirty: self.doc.session.as_ref().map(|s| s.is_dirty()).unwrap_or(false),
-            can_undo: !self.doc.undo.is_empty(),
-            can_redo: !self.doc.redo.is_empty(),
+            dirty: self.doc.is_dirty(),
+            can_undo: self.doc.can_undo(),
+            can_redo: self.doc.can_redo(),
             grid_snap: self.grid_snap(),
             track: self.track(),
             show_grid: self.show_grid(),
