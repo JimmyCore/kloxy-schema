@@ -1,0 +1,28 @@
+//! PLC hardware as commands: create stations, plug modules, assign channels, set jumpers,
+//! assign automatically. Data and checks come from `kxplc`; here they are only read, compared and saved in the sidecar
+//! (`KProject::plc`).
+//!
+//! Principle: wrong assignments are **rejected**, not reported later (data point AO on an AI channel, Pt1000 on
+//! 0–10 V, double use, analogue module on base address 240 …). `trotzdem=ja` allows a rejected change; it
+//! then shows as a finding. Every command is one undo step (the sidecar part belongs to the step).
+//!
+//! Parameters come as `key=value;…` (see each function). `station=` takes the number or the tag.
+
+mod args;
+mod assign;
+mod catalog;
+mod edit;
+mod module;
+mod settings;
+mod station;
+
+pub(crate) use args::{slot_arg, station_id};
+pub use assign::{assign, auto};
+pub(crate) use catalog::derived;
+pub use catalog::{catalog_search, company_plc_dir, demands, module_detail, overview, plc_catalog};
+pub use module::module;
+pub use settings::{config, setting};
+pub use station::station;
+
+pub(crate) use super::plcdraw::apply_bind;
+pub use super::plcdraw::{card, ensure_symbols_now, link, load_principle, on_open, place, plug_selected, refresh, selection, sheet, sync, unlink_selected};
