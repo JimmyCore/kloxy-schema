@@ -12,6 +12,7 @@
 use super::xref::master_of;
 use super::{default_text_style, fit_rect, Session};
 use crate::doc::Obj;
+use crate::project::rec_index;
 use crate::raw::Line;
 use crate::style::Attr;
 
@@ -33,6 +34,21 @@ fn num(r: &crate::raw::Record, key: &str) -> Option<i64> {
 }
 
 impl Session {
+    /// A part symbol placed with the tag of a device becomes a view of the device's main symbol, as a contact goes to
+    /// its coil. Gives the main symbol.
+    pub(crate) fn link_to_tag_device(&mut self, sub: i64) -> Option<i64> {
+        let p = self.project()?;
+        let r = p.sym(sub)?;
+        if master_of(r).is_some() {
+            return None;
+        }
+        let ken = num(r, "ken")?;
+        let main = p.symbols().find(|m| rec_index(m) != sub && num(m, "ken") == Some(ken) && m.get_str("kind").is_some_and(|k| k.trim().starts_with('M')))?;
+        let main = rec_index(main);
+        self.link_sub(crate::devices::placement_id(sub), crate::devices::placement_id(main), None).ok()?;
+        Some(main)
+    }
+
     /// Macht das Symbol `sub` zum Teilsymbol des Hauptsymbols `master`: Art `LGer` (falls es keine hat), `sym`, `ken`
     /// und die Texte `tx1`–`tx3` des Geräts; `aks` kommt in `tx3`, wenn das Gerät dort nichts hat (bei Gerät und
     /// Teilsymbol, wie im Referenzprojekt tragen beide dieselben Texte). Auf dem Blatt `Symb ref` und die Texte der

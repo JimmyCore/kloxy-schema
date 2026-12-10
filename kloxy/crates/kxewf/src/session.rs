@@ -168,6 +168,7 @@ pub mod wirelist;
 pub use attrs::{same_rect, FreeField};
 pub use branding::TextLogo;
 pub use terminals::TerminalLinks;
+mod devlink;
 pub mod sublink;
 pub mod xref;
 pub use pages::PageSettings;

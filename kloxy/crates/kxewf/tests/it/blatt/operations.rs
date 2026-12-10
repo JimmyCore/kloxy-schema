@@ -229,6 +229,60 @@ fn texts_are_set_by_what_they_are() {
     assert!(matches!(s.apply(&Edit::SetDeviceText { sheet, device: dev.id, field: Field::Tag, text: "-K1".into() }), Err(EditError::Refused(_))));
 }
 
+/// Renaming a device renames all of its views on every sheet and keeps the device; setting the tag of a view assigns
+/// that view only.
+#[test]
+fn renaming_a_device_renames_all_its_views() {
+    let (mut s, sheet, _p) = open("rename");
+    let devs = s.devices();
+    // a device of sheet 102 that is shown on more than one place (coil and contacts, a strip)
+    let dev = devs.devices().iter().find(|d| d.placements.len() > 1 && d.placements.iter().any(|p| devs.placement(*p).is_some_and(|x| x.page == PAGE))).expect("a device with several views").clone();
+    let pages: Vec<i64> = dev.placements.iter().filter_map(|p| devs.placement(*p)).map(|x| x.page).collect();
+    for p in &pages {
+        s.ensure_loaded(*p).unwrap();
+    }
+    let view = model(&s).devices.iter().find(|d| d.placement.is_some_and(|p| dev.placements.contains(&p))).unwrap().id;
+    let other = devs.devices().iter().find(|d| d.id != dev.id && !d.tag.is_empty() && d.plant == dev.plant && d.place == dev.place).unwrap().tag.clone();
+
+    s.apply(&Edit::RenameDevice { sheet, device: view, tag: "-Q99".into() }).unwrap();
+    let after = s.devices();
+    let renamed = after.device(dev.id).expect("the device stays");
+    assert_eq!(renamed.tag.trim(), "Q99");
+    assert_eq!(renamed.placements, dev.placements, "every view stays with it");
+    for p in &pages {
+        let m = s.model(*p).unwrap();
+        for d in m.devices.iter().filter(|d| d.placement.is_some_and(|x| dev.placements.contains(&x))) {
+            if let Some(t) = d.text(&Field::Tag).filter(|t| !t.text.trim().is_empty()) {
+                assert!(t.text.ends_with("Q99"), "view on sheet {p} shows {}", t.text);
+            }
+        }
+    }
+
+    assert!(matches!(s.apply(&Edit::RenameDevice { sheet, device: view, tag: format!("-{other}") }), Err(EditError::Refused(m)) if m.contains("gibt es schon")));
+    assert!(matches!(s.apply(&Edit::RenameDevice { sheet, device: view, tag: "=A1-Q98".into() }), Err(EditError::Refused(_))));
+    assert!(matches!(s.apply(&Edit::RenameDevice { sheet, device: view, tag: " ".into() }), Err(EditError::Refused(_))));
+}
+
+/// A further terminal without its strip is linked to a strip; a main symbol and a free text are refused.
+#[test]
+fn a_terminal_is_linked_to_a_strip() {
+    let (mut s, _, _p) = open("link");
+    s.ensure_loaded(101).unwrap();
+    let sheet = s.sheet_id(101).unwrap();
+    let devs = s.devices();
+    let strip = devs.by_tag("101X1").expect("strip 101X1").id;
+    let loose = devs.placements().iter().find(|p| p.page == 101 && p.role == kxmodel::Role::Part && devs.device_of(p.id).is_none()).expect("a loose terminal").id;
+    let m = s.model(101).unwrap();
+    let view = m.devices.iter().find(|d| d.placement == Some(loose)).unwrap().symbol;
+    s.apply(&Edit::Link { sheet, view, device: strip }).unwrap();
+    assert_eq!(s.devices().device_of(loose).map(|d| d.id), Some(strip));
+    let main = m.devices.iter().find(|d| d.placement.is_some_and(|p| devs.placement(p).is_some_and(|x| x.role == kxmodel::Role::Main && x.device == Some(strip)))).unwrap().symbol;
+    assert!(matches!(s.apply(&Edit::Link { sheet, view: main, device: strip }), Err(EditError::Refused(_))));
+    if let Some(t) = m.texts.first() {
+        assert!(matches!(s.apply(&Edit::Link { sheet, view: t.id, device: strip }), Err(EditError::WrongElement(..))));
+    }
+}
+
 fn style(s: &Session, id: ElementId) -> kxewf::style::Style {
     s.doc(PAGE).unwrap().obj(id).unwrap().style.clone()
 }

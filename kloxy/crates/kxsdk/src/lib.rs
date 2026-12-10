@@ -13,6 +13,7 @@
 //! - [`project`]   project data around the EWF schema: sidecar attributes, sheet kind, folders
 //! - [`geom`]      small geometry helpers shared by the planning modules
 
+pub mod devices;
 pub mod editing;
 pub mod geom;
 pub mod library;

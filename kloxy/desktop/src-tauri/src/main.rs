@@ -62,6 +62,7 @@ fn main() {
             cmds_check::chan_check,
             cmds_check::chan_fix,
             cmds_check::pipe_check,
+            cmds_check::device_check,
             cmds_check::std_info,
             cmds_check::std_run,
             cmds_check::std_fix,

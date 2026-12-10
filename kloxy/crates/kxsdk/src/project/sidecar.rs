@@ -103,9 +103,30 @@ pub struct KProject {
     /// Terminal plan in the order of insertion (like EWF) instead of by strip and number
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub terminals_ewf_order: bool,
+    /// devices supplied by others ("Fremdlieferung"): checked only for what is drawn, not ordered
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub foreign: Vec<kxmodel::DeviceId>,
 }
 
 impl KProject {
+    /// Whether the device is supplied by others.
+    pub fn is_foreign(&self, d: kxmodel::DeviceId) -> bool {
+        self.foreign.contains(&d)
+    }
+
+    /// Marks the device as supplied by others or not; returns whether that changed anything.
+    pub fn set_foreign(&mut self, d: kxmodel::DeviceId, on: bool) -> bool {
+        if on == self.is_foreign(d) {
+            return false;
+        }
+        if on {
+            self.foreign.push(d);
+        } else {
+            self.foreign.retain(|x| *x != d);
+        }
+        true
+    }
+
     /// Full reference designation in the order of IEC 81346:
     /// `==function =plant ++location +place -tag`.
     pub fn full_designation(&self, anl: &str, ort: &str, tag: &str) -> String {
@@ -208,29 +229,7 @@ impl KProject {
                 }
             }
         }
-        KProject {
-            version: 1,
-            anlagen: Default::default(),
-            controllers: Vec::new(),
-            tag_profile: String::new(),
-            core_colors: Default::default(),
-            numbering: Default::default(),
-            functions: Default::default(),
-            locations: Default::default(),
-            table_pages: Default::default(),
-            plant: Default::default(),
-            sheet_kinds: Default::default(),
-            tag_rule: String::new(),
-            fixed_tags: Vec::new(),
-            tag_pattern: String::new(),
-            tag_reorder: false,
-            tag_split_strips: false,
-            tag_cables_serial: false,
-            plc: Default::default(),
-            terminals_ewf_order: false,
-            schema: schema_path(s).and_then(|p| p.file_name().map(|n| n.to_string_lossy().to_string())).unwrap_or_default(),
-            attributes,
-        }
+        KProject { version: 1, schema: schema_path(s).and_then(|p| p.file_name().map(|n| n.to_string_lossy().to_string())).unwrap_or_default(), attributes, ..Default::default() }
     }
 
     /// Writes all attributes into the schema. Returns changed texts.

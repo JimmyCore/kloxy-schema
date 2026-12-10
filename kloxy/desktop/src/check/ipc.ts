@@ -235,6 +235,7 @@ export const check = {
   chanCheck: () => invoke<Findings>("chan_check"),
   chanFix: (gen: number, idx?: number) => invoke<CommandOut>("chan_fix", { gen, idx }),
   pipeCheck: () => invoke<Findings>("pipe_check"),
+  deviceCheck: () => invoke<Findings>("device_check"),
 
   stdInfo: () => invoke<StdInfo>("std_info"),
   stdRun: () => invoke<StdRun>("std_run"),

@@ -148,6 +148,10 @@ impl Session {
             if kind.starts_with('L') && kind.contains("Kon") {
                 self.assign_contact(sym_id);
             }
+            // a part symbol with the tag of a device is a view of it
+            if kind.starts_with('L') && kind.contains("Ger") {
+                self.link_to_tag_device(sym_id);
+            }
         }
         Some(start..end)
     }

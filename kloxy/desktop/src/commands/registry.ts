@@ -15,7 +15,7 @@ import { quickInsertOrExplorer } from "../symbols/QuickInsert";
 import { openPanel } from "../shell/panels/index";
 import { openCurrentPageProps, savePageTemplate } from "../plant/StructurePanels";
 import { firstLastPage, pasteAtPointer, renameSelection, takeGoto } from "./edit";
-import { areaCheck, exportRevPdf, exportSvg, runPipes, runStd, runTexts, simReset, toggleRevMarks, toggleSim } from "./check";
+import { areaCheck, exportRevPdf, exportSvg, runDevices, runPipes, runStd, runTexts, simReset, toggleRevMarks, toggleSim } from "./check";
 import { checkUi, effectiveTheme, getSheetPref, SHEET_THEMES } from "../sheet";
 import { getSettings, togglePaper, togglePaths } from "./settings";
 import { remote } from "../dock/bridge";
@@ -95,6 +95,9 @@ export const COMMANDS: Command[] = [
   { id: "tool.place.variant.back", label: "Vorige Variante", cmd: "VARIANTEZURÜCK", keys: "Umschalt+Tab", desc: "Das schwebende Symbol gegen die vorige Variante seiner Familie tauschen", own: true, run: () => void turnPlace("tool.place.variant.back") },
   { id: "tool.feeder", label: "Feldabgang", cmd: "FELDABGANG", alias: "FA", desc: "Klemmen, Kabel und Feldgerät setzen (Gerät in „Zu platzieren“ wählen)", stage: T6, on: () => store.get().tool === "feeder" },
   { id: "dev.tag", label: "Kennzeichen ändern", cmd: "KENNZEICHEN", stage: T4 },
+  { id: "dev.foreign", label: "Fremdlieferung", cmd: "FREMDLIEFERUNG", desc: "Das gewählte Gerät liefern andere: geprüft wird nur, was gezeichnet ist, nicht in der Stückliste", stage: T4 },
+  { id: "dev.link", label: "Mit Gerät verknüpfen", cmd: "VERKNÜPFEN", desc: "Die gewählten Symbole werden Teil eines Geräts: weitere Klemme zur Leiste, Kontakt zur Spule, ohne Angabe das naheliegende Gerät", stage: T4 },
+  { id: "dev.view", label: "Anschluss zeigen", cmd: "ANSCHLUSSZEIGEN", desc: "Weitere Anschlüsse des gewählten Geräts als Geräteklemmen setzen, einer pro Klick", stage: T4 },
   { id: "auto.page", label: "Alles anschliessen", cmd: "ALLESANSCHLIESSEN", keys: "Strg+Umschalt+W", desc: "Gerade Verbindungen für alle freien Anschlüsse des Blatts vorschlagen (auch als Abzweig auf eine Schiene); Enter zieht sie, Esc verwirft" },
   { id: "auto.accept", label: "Verbindungen ziehen", cmd: "AUTOVERBINDEN", desc: "Die vorgeschlagenen Leitungen nach Verschieben oder Setzen ziehen (Enter)" },
   { id: "tool.point", label: "Punkt", cmd: "PUNKT", alias: "P", desc: "Verbindungspunkt", stage: T2 },
@@ -277,6 +280,7 @@ COMMANDS.push(
   { id: "check.standard", label: "Standard prüfen", cmd: "STANDARDPRÜFEN", desc: "Schema gegen den Firmenstandard prüfen: Befunde je Blatt, einzeln oder alle korrigieren", own: true, run: () => void runStd() },
   { id: "check.standard.rules", label: "Firmenstandard", cmd: "FIRMENSTANDARD", desc: "Regeln des Firmenstandards ansehen und bearbeiten", own: true, run: () => openPanel("check.standard.rules") },
   { id: "check.texts", label: "Texte prüfen", cmd: "TEXTEPRÜFEN", desc: "Kanaltexte der E/A-Boxen gegen das angeschlossene Gerät prüfen und nachführen", own: true, run: () => void runTexts() },
+  { id: "check.devices", label: "Geräte prüfen", cmd: "GERÄTEPRÜFEN", desc: "Anschlüsse, die an zwei Stellen gezeichnet sind, und Teilsymbole ohne Gerät", own: true, run: () => void runDevices() },
   { id: "check.pipes", label: "Rohrnetz prüfen", cmd: "ROHRNETZ", desc: "Rohre der Prinzipblätter prüfen: offene Anschlüsse, Medien, Abgleich mit dem Anlagenmodell", own: true, run: () => void runPipes() },
   { id: "sim.toggle", label: "Schema einschalten", cmd: "EINSCHALTEN", alias: "E", desc: "Leitungen nach Spannung färben; Klick auf Taster, Schalter und Sicherungen schaltet; Klick auf eine Leitung zeigt ihr Potential über alle Blätter", own: true, run: () => void toggleSim(), on: () => checkUi.get().simOn },
   { id: "sim.area", label: "Bereich prüfen", cmd: "BEREICHPRÜFEN", alias: "B", desc: "Den markierten Bereich (z. B. eine Spulenschaltung) schalten: Geräte und Ablauf im Fenster", own: true, run: () => void areaCheck() },
