@@ -15,7 +15,7 @@ mod sheets;
 
 pub use data::{data, designation, io_data, IoEntry, ListData, RowRef};
 pub use def::{shipped, shipped_def, ColumnDef, Cond, DefError, Format, ListDef, SortKey, Subtotal, Test, Total, Value};
-pub use edit::{apply_set, plan_set, ListField, SetPlan};
+pub use edit::{apply_cells, apply_set, plan_cells, plan_set, CellRefusal, CellSet, ListField, SetPlan};
 pub use engine::{run, Record, Val};
 pub use export::{csv_text, device_spec, io_spec, write_csv, write_xlsx};
 pub use kinds::{kind_by_id, list_kinds, ListKindInfo, NOT_A_PROJECT};

@@ -2,7 +2,7 @@
 id: LIST
 title: Lists defined by the company, edited like a spreadsheet
 status: active
-branch: list3
+branch: list4
 ---
 
 ## Goal
@@ -46,7 +46,7 @@ The grid (a tab like a sheet tab, opened from the top bar for the list of the cu
 | LIST-1 | Field catalog: every attribute of the model's objects and their relations, named, typed, with unit, writable or derived, and the operation that writes it; shared by lists, forms, filters and the SDK | every column of today's lists is a catalog field; a test fails when a model attribute has no catalog entry | done |
 | LIST-2 | List engine: definitions as data (source, scope, filter, group, sort, columns, output); today's lists rebuilt as shipped definitions | parity test: every shipped definition gives the same rows as today's list on the sample project | done |
 | LIST-3 | Grid, read-only: button in the top bar, tab per list, sort, filter, find, copy to Excel, live update by ids, jump from a derived cell to its source | the terminal plan of the sample project opens in one click and follows a wire drawn on the sheet without reopening | done |
-| LIST-4 | Grid, editing: bound cells, ranges, paste from Excel, fill down, find and replace; one transaction per action, rules, undo shared with the sheet; blocked cells with reason; grouped rows with their count | pasting 40 article numbers from Excel is one undo step; a paste that breaks a rule changes nothing and marks the cells | open |
+| LIST-4 | Grid, editing: bound cells, ranges, paste from Excel, fill down, find and replace; one transaction per action, rules, undo shared with the sheet; blocked cells with reason; grouped rows with their count | pasting 40 article numbers from Excel is one undo step; a paste that breaks a rule changes nothing and marks the cells | done |
 | LIST-5 | Rows: add and delete rows only where the object can exist without a drawing (cables, cores, data points, articles in kloxy projects); elsewhere blocked with the reason; deleting is a proposal that shows what it touches | adding a cable in the cable list of a kloxy project gives a cable the sheet can use; the same row in an EWF project is blocked with the reason | open |
 | LIST-6 | List editor: company and project definitions, live preview on the open project, computed columns from a small typed expression set (join, if, count, sum, lookup), presets from standards (IEC 62027 parts list, ISO 16484-3 GA function list); a definition with an unknown field is flagged, never dropped | a planner makes a "Kabelliste mit Aderfarben" in under five minutes without help, and it appears in the top bar | open |
 | LIST-7 | Output: list areas of forms ([FORM](forms.md)) filled from a definition, page break per group, header repeat, reserve rows; CSV, Excel and PDF from the same definition; in EWF the four list object families stay list objects, other lists become table sheets | the same definition gives the sheet, the Excel file and the PDF with the same rows | open |

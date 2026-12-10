@@ -1,7 +1,8 @@
 //! A list read as a grid follows the schematic: read again after a change, it shows what the change did, by the same
-//! row references.
+//! row references. Cells set in the grid are one step, checked like an input on the sheet.
 
 use kxcore::Workspace;
+use kxdocs::lists::{CellSet, ListField};
 use kxmodel::{Class, End, PlacementId, P};
 
 /// A conductor from a pin of a terminal whose row shows a target straight to a pin of another device: its sheet, the
@@ -50,4 +51,64 @@ fn the_terminal_plan_follows_a_wire_drawn_on_the_sheet() {
     assert_eq!(again.rows[row(&again)], wired_row, "the row of the terminal shows its target again");
     assert!(w.undo());
     assert_eq!(w.doc.table_data("klemmen").unwrap().rows[row(&loose)], loose_row, "and follows undo");
+}
+
+/// The cells of a paste: one value per row of the device list in the column of `field`.
+fn column_paste(d: &kxdocs::lists::ListData, field: ListField, values: impl Fn(usize) -> String, rows: usize) -> Vec<CellSet> {
+    assert!(d.edit.contains(&Some(field)), "the list has the column");
+    d.refs.iter().filter(|r| !r.syms.is_empty()).take(rows).enumerate().map(|(i, r)| CellSet { field, syms: r.syms.clone(), value: values(i) }).collect()
+}
+
+#[test]
+fn pasting_forty_article_numbers_is_one_undo_step() {
+    let p = kxtest::Projekt::mehrzweckhalle("kxcore-grid-paste");
+    let mut w = Workspace::open(p.path());
+    // the sample has a dozen devices: its device sheets copied until the list has 40 rows
+    let sheets: Vec<i64> = w.doc.table_data("geraete").unwrap().refs.iter().map(|r| r.page).collect::<std::collections::BTreeSet<_>>().into_iter().collect();
+    for round in 0..4 {
+        if w.doc.table_data("geraete").unwrap().refs.iter().filter(|r| !r.syms.is_empty()).count() >= 40 {
+            break;
+        }
+        w.pages_copy(&sheets, None, &[("L01".into(), format!("L1{round}"))]).unwrap();
+    }
+    let before = w.doc.table_data("geraete").unwrap();
+    let col = before.edit.iter().position(|e| *e == Some(ListField::Typ)).unwrap();
+    let cells = column_paste(&before, ListField::Typ, |i| format!("KX-P-{i:02}"), 40);
+    assert_eq!(cells.len(), 40, "{} rows", before.rows.len());
+    let out = w.list_set_cells(&cells, false).unwrap();
+    assert_eq!((out.set, out.refused.len()), (40, 0), "{}", out.message);
+    let after = w.doc.table_data("geraete").unwrap();
+    for c in &cells {
+        let row = after.refs.iter().position(|r| r.syms == c.syms).unwrap();
+        assert_eq!(after.rows[row][col], c.value);
+    }
+    assert!(w.undo());
+    assert_eq!(w.doc.table_data("geraete").unwrap().rows, before.rows, "one undo takes back all 40 cells");
+}
+
+#[test]
+fn a_paste_with_a_cell_that_cannot_be_set_changes_nothing_and_names_the_cell() {
+    let p = kxtest::Projekt::mehrzweckhalle("kxcore-grid-refuse");
+    let mut w = Workspace::open(p.path());
+    let before = w.doc.table_data("klemmen").unwrap();
+    // an empty terminal number among valid ones
+    let mut cells = column_paste(&before, ListField::Klemme, |i| format!("{}", 70 + i), 5);
+    cells[2].value = " ".into();
+    let out = w.list_set_cells(&cells, false).unwrap();
+    assert_eq!(out.set, 0);
+    assert_eq!(out.refused.iter().map(|r| r.index).collect::<Vec<_>>(), vec![2]);
+    assert!(out.refused[0].reason.contains("leer"), "{}", out.refused[0].reason);
+    assert_eq!(w.doc.table_data("klemmen").unwrap().rows, before.rows, "nothing changed");
+    assert!(!w.doc.can_undo(), "and no undo step");
+
+    // only the valid ones: a new step with the other four
+    let out = w.list_set_cells(&cells, true).unwrap();
+    assert_eq!((out.set, out.refused.len()), (4, 1), "{}", out.message);
+    let after = w.doc.table_data("klemmen").unwrap();
+    for (i, c) in cells.iter().enumerate().filter(|(i, _)| *i != 2) {
+        let row = after.refs.iter().position(|r| r.syms == c.syms).unwrap();
+        assert_eq!(after.rows[row][1], c.value, "cell {i}");
+    }
+    assert!(w.undo());
+    assert_eq!(w.doc.table_data("klemmen").unwrap().rows, before.rows);
 }
