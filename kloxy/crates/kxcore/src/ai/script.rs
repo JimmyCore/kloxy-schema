@@ -1,10 +1,10 @@
-//! Skripte der KI: `run_script` führt ein TypeScript-Skript aus (`kxscript`). Jedes Werkzeug, das der
-//! Agent hat und das im Vorschlag bleibt (`Reach::Sheet`), ist darin `kx.<name>(args)` und geht denselben Weg wie ein
-//! einzelner Aufruf (`run_ruled`: Modus, Bereich, Regeln). Das ganze Skript ist ein Schritt des Vorschlags: bricht es
-//! ab, ist nichts geändert, und die Meldung nennt die Zeile.
+//! AI scripts: `run_script` runs a TypeScript script (`kxscript`). Every tool the
+//! agent has and that stays in the proposal (`Reach::Sheet`) is `kx.<name>(args)` in it and takes the same way as a
+//! single call (`run_ruled`: mode, area, rules). The whole script is one step of the proposal: if it aborts,
+//! nothing is changed, and the message names the line.
 //!
-//! Wozu: Was über viele Blätter, Geräte oder Verbindungen gleich geht, kostet über das Modell eine Runde je Aufruf;
-//! im Skript ist es eine Schleife.
+//! Why: what is the same over many sheets, devices or connections costs one round per call through the model;
+//! in the script it is a loop.
 
 use super::register;
 use crate::workspace::Workspace;
@@ -13,10 +13,10 @@ use schemars::JsonSchema;
 use serde::Deserialize;
 use serde_json::{json, Value};
 
-/// Wie viele Zeilen der einzelnen Aufrufe das Ergebnis nennt.
+/// How many lines of the single calls the result names.
 const STEP_LINES: usize = 60;
 
-/// Eingabe von `run_script`.
+/// Input of `run_script`.
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct RunScript {
@@ -26,12 +26,12 @@ pub(crate) struct RunScript {
     pub code: String,
 }
 
-/// Darf ein Skript das Werkzeug `name` nehmen? Nur was im Vorschlag bleibt; Skripte verschachteln sich nicht.
+/// May a script take the tool `name`? Only what stays in the proposal; scripts do not nest.
 pub(crate) fn in_scripts(name: &str) -> bool {
     name != "run_script" && register::info(name).is_some_and(|i| i.reach == Reach::Sheet)
 }
 
-/// Die Typdatei der Skripte (`docs/reference/kloxy.d.ts`) für alle Werkzeuge, die ein Skript nehmen kann.
+/// The type file of the scripts for all tools a script can take.
 pub fn script_types() -> String {
     let specs: Vec<(&'static str, String, Value)> = kxsdk::tools::tools()
         .iter()
@@ -44,19 +44,19 @@ pub fn script_types() -> String {
 }
 
 impl Workspace {
-    /// Namen der Werkzeuge, die ein Skript dieses Auftrags aufrufen kann: die des Agenten, die im Vorschlag bleiben.
+    /// Names of the tools a script of this task can call: the agent's, those that stay in the proposal.
     fn script_tools(&self, si: usize) -> Vec<String> {
         let Some(a) = self.ai.agents.get(self.ai.sessions[si].agent) else { return vec![] };
         super::prompt::tool_specs(&a.perms, super::prompt::Role::Solo).into_iter().map(|t| t.name).filter(|n| in_scripts(n)).collect()
     }
 
-    /// `run_script`: das Skript als ein Schritt; bricht es ab, nimmt es alles zurück.
+    /// `run_script`: the script as one step; if it aborts, it takes everything back.
     pub(crate) fn ai_run_script(&mut self, si: usize, a: RunScript) -> ToolResult {
         let names = self.script_tools(si);
         let refs: Vec<&str> = names.iter().map(String::as_str).collect();
         let tx = self.doc.session.as_ref().map(|s| s.begin());
         let had_proposal = self.doc.proposal.current.is_some();
-        // ein abgebrochenes Skript lässt den Auftrag auch auf seinem Blatt (open_page, add_page)
+        // an aborted script also leaves the task on its sheet (open_page, add_page)
         let page = self.ai.sessions[si].ctx_page;
         let mut steps: Vec<String> = Vec::new();
         let r = kxscript::run(&a.code, &refs, &kxscript::Limits::default(), |name, args| {

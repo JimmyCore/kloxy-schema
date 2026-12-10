@@ -1,13 +1,13 @@
-//! Unteraufträge und Schreibrecht.
+//! Subtasks and write right.
 //!
-//! - **`run_agents`**: Ein Agent mit dem Recht „Unteraufträge vergeben“ (der Leiter) startet 1–4 andere Agenten als
-//!   Unteraufträge. Er hält an (Karte „wartet auf Unteraufträge“), bis alle fertig sind, und bekommt dann ihre Berichte und
-//!   die neuen Befunde des Prüf-Tors als Ergebnis. Unteraufträge sind gewöhnliche Aufträge mit `parent`; sie stehen
-//!   eingerückt in der Liste, man kann ihren Verlauf öffnen.
-//! - **Ein Vorschlag**: Unteraufträge schreiben in den Vorschlag ihres Auftrags (`owner_of`). Zeichnen mehrere gleichzeitig,
-//!   bekommt jeder einen eigenen Bereich und darf darin nur hinzufügen (`check_area_call`, wie die Helfer der egui-App).
-//! - **Schreibrecht**: Will ein Auftrag zeichnen, während der Vorschlag eines anderen offen ist, wartet er (Karte „wartet
-//!   auf Schreibrecht“) statt einen Fehler zu bekommen; nach Übernehmen oder Verwerfen laufen seine Aufrufe weiter.
+//! - **`run_agents`**: an agent with the right "Unteraufträge vergeben" (the lead) starts 1–4 other agents as
+//!   subtasks. It stops (card "wartet auf Unteraufträge") until all are done, and then gets their reports and
+//!   the new findings of the check gate as the result. Subtasks are ordinary tasks with `parent`; they stand
+//!   indented in the list, their history can be opened.
+//! - **One proposal**: subtasks write into the proposal of their task (`owner_of`). If several draw at the same time,
+//!   each gets its own area and may only add to it (`check_area_call`).
+//! - **Write right**: if a task wants to draw while the proposal of another is open, it waits (card "wartet
+//!   auf Schreibrecht") instead of getting an error; after accepting or discarding its calls go on.
 
 use super::register;
 use crate::workspace::Workspace;
@@ -16,12 +16,12 @@ use kxagents::flow::{Card, Mode};
 use kxai::{Message, Part};
 use serde_json::{json, Value};
 
-/// Höchstens so viele Unteraufträge in einem Aufruf.
+/// At most this many subtasks in one call.
 pub(crate) const MAX_CHILDREN: usize = 4;
-/// Platz eines Feldabgangs um seine Klemmenlinie: links, unten, rechts, oben (aus der egui-App).
+/// Space of a field feeder around its terminal line: left, below, right, above.
 const FEEDER_SPACE: [f64; 4] = [40.0, 150.0, 170.0, 30.0];
 
-/// Ein Unterauftrag aus `run_agents`.
+/// A subtask from `run_agents`.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Sub {
     pub agent: u64,
@@ -30,18 +30,18 @@ pub(crate) struct Sub {
     pub page: Option<i64>,
 }
 
-/// Werkzeuge, die das Schema nicht ändern und den Ablauf nicht anhalten.
+/// Tools that do not change the schematic and do not stop the flow.
 pub(crate) fn writes(name: &str) -> bool {
     !register::reads(name) && name != "run_agents" && !super::dispatch::is_tool(name)
 }
 
-/// Ein Aufruf eines Unterauftrags mit Bereich: nur lesen und hinzufügen (`Team::Add` im Register; `connect` nennt
-/// keine Koordinaten, sein Weg bleibt nahe an den beiden Anschlüssen und meidet, was schon steht), nur im Bereich.
+/// A call of a subtask with an area: only read and add (`Team::Add` in the register; `connect` gives
+/// no coordinates, its route stays near the two connections and avoids what already stands), only in the area.
 pub(crate) fn check_area_call(area: [f64; 4], name: &str, input: &Value) -> Result<(), String> {
     if !register::in_area(name) {
         return Err("Mit eigenem Bereich darfst du nur lesen und hinzufügen. Löschen, Verschieben, Befehle und neue Blätter macht der Auftraggeber; schreib es in deinen Bericht.".into());
     }
-    // ein Pfad allein lässt sich hier nicht gegen den Bereich prüfen
+    // a path alone cannot be checked against the area here
     if input.get("path").is_some_and(|p| !p.is_null()) && input.get("x").is_none_or(|x| x.is_null()) {
         return Err("Mit eigenem Bereich nenne x (in deinem Bereich) statt 'path'.".into());
     }
@@ -81,25 +81,25 @@ pub(crate) fn check_area_call(area: [f64; 4], name: &str, input: &Value) -> Resu
 }
 
 impl Workspace {
-    /// Wem der Vorschlag gehört, in den dieser Auftrag schreibt: dem Auftraggeber eines Unterauftrags, sonst ihm selbst.
+    /// Whose proposal this task writes into: the client of a subtask, else its own.
     pub(crate) fn owner_of(&self, i: usize) -> u64 {
         let s = &self.ai.sessions[i];
         s.parent.unwrap_or(s.id)
     }
 
-    /// Ein schreibender Aufruf müsste warten: der offene Vorschlag gehört einem anderen Auftrag.
+    /// A writing call would have to wait: the open proposal belongs to another task.
     pub(crate) fn write_blocked(&self, i: usize) -> Option<String> {
         let p = self.doc.proposal.current.as_ref()?;
         (p.session_id != self.owner_of(i)).then(|| p.agent.clone())
     }
 
-    /// Kosten eines Auftrags samt seinen Unteraufträgen.
+    /// Costs of a task with its subtasks.
     pub(crate) fn tree_cost(&self, i: usize) -> f64 {
         let id = self.ai.sessions[i].id;
         self.ai.sessions[i].cost + self.ai.sessions.iter().filter(|s| s.parent == Some(id)).map(|s| s.cost).sum::<f64>()
     }
 
-    /// Text für den Systemprompt des Auftraggebers: die Agenten, die er einsetzen kann, mit „Wann einsetzen“.
+    /// Text for the system prompt of the client: the agents it can use, with "Wann einsetzen".
     pub(crate) fn team_text(&self, lead_agent: u64) -> String {
         let key = self.doc.path.as_ref().map(|p| p.to_string_lossy().to_string());
         self.ai
@@ -123,8 +123,8 @@ impl Workspace {
             .join("\n")
     }
 
-    /// Liest `run_agents {tasks: [{agent, task, area?, page?}]}`: 1–4, Agenten nach Namen, schreibende mit eigenem Bereich,
-    /// wenn mehrere zugleich zeichnen; Bereiche überschneiden sich nicht und liegen im Zeichenrahmen.
+    /// Reads `run_agents {tasks: [{agent, task, area?, page?}]}`: 1–4, agents by name, writing ones with their own area,
+    /// if several draw at the same time; areas do not overlap and lie within the drawing frame.
     pub(crate) fn parse_subs(&mut self, lead_i: usize, input: &Value) -> Result<Vec<Sub>, String> {
         let arr = input.get("tasks").and_then(|t| t.as_array()).ok_or("Parameter 'tasks' fehlt (Liste von Unteraufträgen)")?;
         if arr.is_empty() || arr.len() > MAX_CHILDREN {
@@ -152,7 +152,7 @@ impl Workspace {
             }
             let task = t.get("task").and_then(|v| v.as_str()).map(str::trim).filter(|s| !s.is_empty()).ok_or_else(|| format!("Unterauftrag {} ({}): 'task' fehlt", n + 1, agent.name))?.to_string();
             let page = t.get("page").and_then(|v| v.as_i64());
-            // Pfade [von, bis] = Bereich über die ganze Höhe des Zeichenrahmens (so teilt man ein Stromlaufblatt)
+            // paths [from, to] = area over the full height of the drawing frame (this is how a circuit sheet is divided)
             let lane = match t.get("paths").and_then(|v| v.as_array()) {
                 None => None,
                 Some(p) => {
@@ -201,7 +201,7 @@ impl Workspace {
             }
             subs.push(Sub { agent: agent.id, task, area, page });
         }
-        // nur wer mit einem anderen auf demselben Blatt zeichnet, braucht eigene Pfade; auf verschiedenen Blättern stört keiner
+        // only whoever draws on the same sheet as another needs own paths; on different sheets nobody disturbs
         let writers: Vec<&Sub> = subs.iter().filter(|s| self.ai.agents.get(s.agent).is_some_and(|a| a.perms.draw || a.perms.tag)).collect();
         for w in &writers {
             let pg = w.page.unwrap_or(lead_page);
@@ -215,14 +215,14 @@ impl Workspace {
         Ok(subs)
     }
 
-    /// Nur für Tests: `run_agents` lesen und prüfen; liefert die Zahl der Unteraufträge.
+    /// Only for tests: reads and checks `run_agents`; returns the number of subtasks.
     #[doc(hidden)]
     pub fn ai_parse_subs_for_test(&mut self, lead_i: usize, input: &Value) -> Result<usize, String> {
         self.parse_subs(lead_i, input).map(|v| v.len())
     }
 
-    /// Startet die Unteraufträge des Auftrags an Stelle `lead_i`; liefert ihre ids. Jeder bekommt seinen Auftrag als erste
-    /// Nachricht, mit dem Rahmen (wer beauftragt, Bereich, nicht nachfragen, Bericht am Schluss).
+    /// Starts the subtasks of the task at index `lead_i`; returns their ids. Each gets its task as the first
+    /// message, with the frame (who commissions, area, do not ask back, report at the end).
     pub(crate) fn start_children(&mut self, lead_i: usize, subs: Vec<Sub>) -> Vec<u64> {
         let lead = &self.ai.sessions[lead_i];
         let (lead_id, lead_page, project, project_title) = (lead.id, lead.ctx_page, lead.project.clone(), lead.project_title.clone());
@@ -253,7 +253,7 @@ impl Workspace {
         ids
     }
 
-    /// Sind alle Unteraufträge eines wartenden Auftrags fertig, bekommt er ihre Berichte und läuft weiter.
+    /// If all subtasks of a waiting task are done, it gets their reports and goes on.
     pub(crate) fn check_children(&mut self) {
         loop {
             let ready = self.ai.sessions.iter().position(|s| match &s.card {
@@ -291,8 +291,8 @@ impl Workspace {
         }
     }
 
-    /// Ein Vorschlag ist übernommen oder verworfen: wartende Aufträge laufen weiter (einer nach dem anderen; wer danach
-    /// wieder auf einen fremden Vorschlag trifft, wartet weiter).
+    /// A proposal is accepted or discarded: waiting tasks go on (one after the other; whoever meets
+    /// a foreign proposal again waits on).
     pub(crate) fn release_write_waiters(&mut self) {
         let waiting: Vec<u64> = self.ai.sessions.iter().filter(|s| matches!(s.card, Some(Card::Lock { .. }))).map(|s| s.id).collect();
         for id in waiting {
@@ -307,7 +307,7 @@ impl Workspace {
         }
     }
 
-    /// Führt Werkzeugaufrufe einer Antwort aus (nach dem Warten auf Schreibrecht) und schickt die Ergebnisse weiter.
+    /// Runs the tool calls of an answer (after waiting for write right) and sends the results on.
     fn run_calls(&mut self, i: usize, calls: Vec<(String, String, Value)>, mut items: Vec<kxagents::agents::Item>) {
         let mut results = std::mem::take(&mut self.ai.sessions[i].held);
         for (k, (id, name, input)) in calls.iter().enumerate() {
@@ -332,8 +332,8 @@ impl Workspace {
         self.send_round(i);
     }
 
-    /// Beim Laden: eine Karte, die auf Laufendes wartete (Unteraufträge, Schreibrecht), gibt es nach dem Neustart nicht
-    /// mehr. Ihre Aufrufe bekommen ein Ergebnis (das Gespräch bleibt gültig), der Auftrag ist unterbrochen.
+    /// On loading: a card that waited for something running (subtasks, write right) does not exist any more after the
+    /// restart. Its calls get a result (the conversation stays valid), the task is interrupted.
     pub(crate) fn settle_after_restart(s: &mut ChatSession) -> bool {
         let ids: Vec<String> = match &s.card {
             Some(Card::Children { id, .. }) => vec![id.clone()],
@@ -360,7 +360,7 @@ mod tests {
         assert!(check_area_call(area, "place_symbol", &json!({"x": 200, "y": 300})).is_ok());
         assert!(check_area_call(area, "place_symbol", &json!({"x": 500, "y": 300})).unwrap_err().contains("ausserhalb"));
         assert!(check_area_call(area, "draw_wire", &json!({"points": [[200, 300], [200, 700]]})).is_err());
-        // ein Pfad allein lässt sich nicht gegen den Bereich prüfen; mit x schon
+        // a path alone cannot be checked against the area; with x it can
         assert!(check_area_call(area, "place_symbol", &json!({"symbol_id": "X", "path": 3})).unwrap_err().contains("statt 'path'"));
         assert!(check_area_call(area, "connect", &json!({"links": [{"from": "-K1:13", "to": "-X1:5"}]})).is_ok());
         assert!(check_area_call(area, "place_field_feeder", &json!({"x": 120, "y": 300})).unwrap_err().contains("Abgang"));

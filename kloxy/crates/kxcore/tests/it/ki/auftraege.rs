@@ -1,5 +1,5 @@
-//! Aufträge bleiben. Speichern, Liste, Neustart, Fortsetzen, Umbenennen, Anheften,
-//! Löschen. Anfragen gehen an einen Mini-Server auf 127.0.0.1; die Ablage ist ein Wegwerf-Ordner.
+//! Tasks persist. Saving, list, restart, resuming, renaming, pinning,
+//! deleting. Requests go to a mini server on 127.0.0.1; the storage is a throwaway folder.
 
 use kxagents::agents::{Agent, Perms, Status, Store, Who};
 use kxagents::tasks::project_folder;
@@ -17,7 +17,7 @@ fn temp_dir(tag: &str) -> PathBuf {
     dir
 }
 
-/// Mini-Server: eine Verbindung, feste Antwort; liefert die Adresse und den Rumpf der Anfrage.
+/// Mini server: one connection, fixed answer; returns the address and the body of the request.
 fn serve_once(text: &str) -> (String, std::thread::JoinHandle<Value>) {
     let body = json!({"choices": [{"message": {"content": text}, "finish_reason": "stop"}], "usage": {"prompt_tokens": 20, "completion_tokens": 4}}).to_string().into_bytes();
     let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
@@ -47,7 +47,7 @@ fn serve_once(text: &str) -> (String, std::thread::JoinHandle<Value>) {
     (base, h)
 }
 
-/// Kern ohne Dokument mit Ablage in `dir` und einem Agenten „Fragen“ (id immer gleich, auch nach dem „Neustart“).
+/// Core without document with storage in `dir` and an agent "Fragen" (id always the same, also after the "restart").
 fn kern(dir: &std::path::Path, base: &str) -> (Workspace, u64) {
     let mut w = Workspace::default();
     w.ai.agents = Store::default();
@@ -82,7 +82,7 @@ fn ask(w: &mut Workspace, sid: u64, q: &str, a: &str) -> Value {
     h.join().unwrap()
 }
 
-/// Rollen der Nachrichten einer Anfrage (ohne Systemprompt).
+/// Roles of the messages of a request (without system prompt).
 fn roles(req: &Value) -> Vec<String> {
     req["messages"].as_array().unwrap().iter().map(|m| m["role"].as_str().unwrap().to_string()).filter(|r| r != "system").collect()
 }
@@ -92,7 +92,7 @@ fn tasks_survive_a_restart_and_continue_the_conversation() {
     let dir = temp_dir("restart");
     let (mut w, agent) = kern(&dir, "http://127.0.0.1:9/v1");
     let sid = w.ai_session_for(agent).unwrap();
-    // ein leerer Auftrag erscheint nicht und wird nicht gespeichert
+    // an empty task does not appear and is not saved
     assert!(w.ai_tasks().is_empty());
     assert!(w.ai_persist().is_empty());
     assert!(!dir.join(project_folder(None)).exists());
@@ -106,7 +106,7 @@ fn tasks_survive_a_restart_and_continue_the_conversation() {
     assert_eq!((list[0].id, list[0].title.as_str(), list[0].status.as_str()), (sid, "Was ist ein Schütz?", "fertig"));
     assert!(list[0].last.contains("elektrisch"));
 
-    // unverändert: nichts wird neu geschrieben
+    // unchanged: nothing is rewritten
     std::fs::remove_file(folder.join(format!("{sid}.json"))).unwrap();
     w.ai_persist();
     assert!(!folder.join(format!("{sid}.json")).exists());
@@ -114,19 +114,19 @@ fn tasks_survive_a_restart_and_continue_the_conversation() {
     w.ai_persist();
     assert!(folder.join(format!("{sid}.json")).exists(), "geändert: wird geschrieben");
 
-    // „Neustart“: neuer Kern, gleiche Ablage. Die Liste kommt aus dem Index, der Auftrag erst beim Öffnen.
+    // "restart": new core, same storage. The list comes from the index, the task only when opened.
     drop(w);
     let (mut w, agent) = kern(&dir, "http://127.0.0.1:9/v1");
     assert!(w.ai.sessions.is_empty());
     let list = w.ai_tasks();
     assert_eq!((list.len(), list[0].id, list[0].title.as_str(), list[0].loaded), (1, sid, "Schütz", false));
-    // die Agentenwahl zeigt den letzten Auftrag des Agenten, wie früher seine Sitzung
+    // the agent choice shows the last task of the agent, as its session used to
     assert_eq!(w.ai_session_for(agent), Some(sid));
     let s = &w.ai.sessions[0];
     assert_eq!((s.msgs.len(), s.status, s.conversation.len()), (2, Status::Done, 2));
     assert_eq!(s.msgs[0].who, Who::User);
 
-    // weiterfragen: das Modell bekommt das ganze Gespräch von vorher
+    // ask on: the model gets the whole earlier conversation
     let req = ask(&mut w, sid, "Und ein Relais?", "Ein kleiner Schalter.");
     let all = req.to_string();
     assert!(all.contains("Was ist ein Schütz?") && all.contains("elektrisch betätigter") && all.contains("Und ein Relais?"), "{all}");
@@ -139,7 +139,7 @@ fn an_interrupted_task_resumes_with_a_hint() {
     let (mut w, agent) = kern(&dir, "http://127.0.0.1:9/v1");
     let sid = w.ai_session_for(agent).unwrap();
     ask(&mut w, sid, "Erste Frage", "Erste Antwort");
-    // wie beim Schliessen mitten in einer Anfrage: Nachricht im Gespräch, Antwort fehlt
+    // as when closing in the middle of a request: message in the conversation, answer missing
     let s = &mut w.ai.sessions[0];
     s.push(Who::User, "Zweite Frage", vec![]);
     s.conversation.push(kxai::Message::user_text("Zweite Frage"));
@@ -154,7 +154,7 @@ fn an_interrupted_task_resumes_with_a_hint() {
     assert_eq!(s.status, Status::Interrupted);
     assert!(s.msgs.last().unwrap().text.starts_with("Unterbrochen"));
     assert_eq!(w.ai_tasks()[0].status, "unterbrochen");
-    // Fortsetzen: Hinweis an das Modell, und die Rollen wechseln sich trotz offener Nutzer-Nachricht ab
+    // resume: hint to the model, and the roles alternate despite an open user message
     let req = ask(&mut w, sid, "Bitte mach weiter.", "Weiter.");
     assert!(req.to_string().contains("neu gestartet"));
     assert_eq!(roles(&req), ["user", "assistant", "user"]);
@@ -167,7 +167,7 @@ fn new_rename_pin_and_delete() {
     let (mut w, agent) = kern(&dir, "http://127.0.0.1:9/v1");
     let first = w.ai_session_for(agent).unwrap();
     ask(&mut w, first, "Alpha", "a");
-    // „+“: neuer Auftrag, der alte bleibt; ein leerer wird nicht verdoppelt
+    // "+": new task, the old one stays; an empty one is not doubled
     let second = w.ai_new_task(agent).unwrap();
     assert_ne!(first, second);
     assert_eq!(w.ai_new_task(agent), Some(second));
@@ -185,7 +185,7 @@ fn new_rename_pin_and_delete() {
     assert_eq!((t.title.as_str(), t.pinned), ("Erster Auftrag", true));
     w.ai_persist();
 
-    // ein arbeitender Auftrag lässt sich nicht löschen
+    // a working task cannot be deleted
     let i = w.ai.sessions.iter().position(|s| s.id == second).unwrap();
     w.ai.sessions[i].status = Status::Running;
     assert!(w.ai_task_delete(second).unwrap_err().contains("arbeitet"));

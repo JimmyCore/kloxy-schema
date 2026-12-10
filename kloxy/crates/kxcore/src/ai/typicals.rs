@@ -1,14 +1,14 @@
-//! Elektro-Typicals: eine Gruppe in einem Werkzeugaufruf statt Symbol für Symbol.
+//! Electrical typicals: a group in one tool call instead of symbol by symbol.
 //!
-//! - **Typical** = benanntes Rezept aus Teilen: ein Paket unter den Schienen (`insert.kit`: Schutz, Klemmen, Verbraucher)
-//!   und/oder ein Feldabgang (Klemmen, Kabel, Feldgerät in den Bändern des Firmenstandards). Mitgeliefert sind die
-//!   üblichen Abgänge (Pumpe/Motor/Ventilator 3~, Heizung 3~, Abgang 1~/3~); jedes Feldgerät der Bibliothek (Fühler PT100,
-//!   Stellantrieb …) gilt zusätzlich als Typical. Eigene liegen im Firmenordner unter `Typicals/*.json`
+//! - **Typical** = named recipe of parts: a package under the rails (`insert.kit`: protection, terminals, load)
+//!   and/or a field feeder (terminals, cable, field device in the bands of the company standard). Delivered are the
+//!   usual feeders (pump/motor/fan 3~, heater 3~, feeder 1~/3~); every field device of the library (sensor PT100,
+//!   actuator …) also counts as a typical. Own ones lie in the company folder under `Typicals/*.json`
 //!   (`{ "name": "Pumpe Biral 1~", "beschreibung": "…", "alias": ["…"], "teile": [{ "paket": "Abgang 1~" }, { "feldgeraet": "Motor 1~" }] }`)
-//!   und gehen vor.
-//! - **`build_typicals`** setzt eine Liste von Typicals von links nach rechts in freie Pfade (auf Wunsch zuerst ein neues
-//!   Blatt), legt fehlende Schienen an, setzt Feldabgänge auf die Klemmenreihe der Pakete und liefert alles als einen
-//!   Vorschlag. Was nicht mehr aufs Blatt passt, steht im Ergebnis (der Agent nimmt ein weiteres Blatt).
+//!   and take precedence.
+//! - **`build_typicals`** places a list of typicals from left to right on free paths (on request a new
+//!   sheet first), creates missing rails, puts field feeders on the terminal row of the packages and returns everything as one
+//!   proposal. What no longer fits on the sheet is in the result (the agent takes a further sheet).
 
 use crate::workspace::Workspace;
 use kxsdk::wiring::kits::{rails_of, KITS, RAIL_STEP};
@@ -25,7 +25,7 @@ pub struct Typical {
     pub teile: Vec<Part>,
 }
 
-/// Ein Teil: genau eines von beiden.
+/// A part: exactly one of the two.
 #[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
 #[serde(default)]
 pub struct Part {
@@ -35,7 +35,7 @@ pub struct Part {
     pub feldgeraet: String,
 }
 
-/// Eingabe von `build_typicals`.
+/// Input of `build_typicals`.
 #[derive(Deserialize, schemars::JsonSchema)]
 pub(crate) struct BuildTypicals {
     #[schemars(with = "Vec<ItemSchema>", length(min = 1, max = 16))]
@@ -48,7 +48,7 @@ pub(crate) struct BuildTypicals {
     pub page: Option<i64>,
 }
 
-/// Ein Typical der Liste: nur der Name oder mit Zweck (Modelle schreiben beides).
+/// A typical of the list: just the name or with a purpose (models write both).
 #[derive(Deserialize)]
 #[serde(untagged)]
 pub(crate) enum ItemIn {
@@ -60,9 +60,9 @@ pub(crate) enum ItemIn {
     },
 }
 
-// So sieht das Modell ein Typical der Liste. (nur Schema; Kommentar mit // geht nicht ins Schema)
+// How the model sees a typical of the list; schema only.
 #[derive(schemars::JsonSchema)]
-#[allow(dead_code)] // nur Schema
+#[allow(dead_code)] // schema only
 struct ItemSchema {
     /// Name aus list_typicals, z. B. 'Pumpe 3~' oder 'Fühler PT100'; ein Feldgerät auch nach Rolle ('Stellventil', 'Frostschutzthermostat')
     typical: String,
@@ -74,7 +74,7 @@ fn t(name: &str, desc: &str, alias: &[&str], kit: &str) -> Typical {
     Typical { name: name.into(), beschreibung: desc.into(), alias: alias.iter().map(|a| a.to_string()).collect(), teile: vec![Part { paket: kit.into(), feldgeraet: String::new() }] }
 }
 
-/// Mitgelieferte Typicals.
+/// Delivered typicals.
 pub fn builtin() -> Vec<Typical> {
     vec![
         t(
@@ -89,7 +89,7 @@ pub fn builtin() -> Vec<Typical> {
     ]
 }
 
-/// Eigene Typicals im Ordner (`*.json`, je Datei eines oder eine Liste); defekte Dateien zählen nicht.
+/// Own typicals in the folder (`*.json`, one or a list per file); broken files do not count.
 pub fn company(dir: &Path) -> Vec<Typical> {
     let mut out = Vec::new();
     let Ok(rd) = std::fs::read_dir(dir) else { return out };
@@ -107,12 +107,12 @@ pub fn company(dir: &Path) -> Vec<Typical> {
     out
 }
 
-/// Ordner der eigenen Typicals: `<Firma>/Typicals`.
+/// Folder of the own typicals: `<company>/Typicals`.
 pub fn company_typicals_dir() -> std::path::PathBuf {
     crate::base::settings::company_dir().join("Typicals")
 }
 
-/// Eigene vor mitgelieferten (gleicher Name: das eigene gilt).
+/// Own before delivered (same name: the own one wins).
 pub fn all_in(dir: &Path) -> Vec<Typical> {
     let mut v = company(dir);
     for b in builtin() {
@@ -127,14 +127,14 @@ fn norm(s: &str) -> String {
     s.to_lowercase().replace(['-', '_', '/'], " ").split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-/// Typical zu einem Namen: genau (Name oder Alias), dann enthalten.
+/// Typical for a name: exact (name or alias), then contained.
 pub fn find<'a>(list: &'a [Typical], want: &str) -> Option<&'a Typical> {
     let w = norm(want);
     let names = |t: &'a Typical| std::iter::once(t.name.as_str()).chain(t.alias.iter().map(|a| a.as_str())).map(norm);
     list.iter().find(|t| names(t).any(|n| n == w)).or_else(|| list.iter().find(|t| names(t).any(|n| w.contains(&n) || n.contains(&w))))
 }
 
-/// Feldgerät zu einem Wunsch: genau, enthalten, sonst das mit den meisten gemeinsamen Wörtern.
+/// Field device for a request: exact, contained, else the one with the most words in common.
 pub fn best_device<'a>(devices: &'a [String], want: &str) -> Option<&'a String> {
     let w = norm(want);
     if let Some(d) = devices.iter().find(|d| norm(d) == w).or_else(|| devices.iter().find(|d| norm(d).contains(&w) || w.contains(&norm(d)))) {
@@ -144,11 +144,11 @@ pub fn best_device<'a>(devices: &'a [String], want: &str) -> Option<&'a String> 
     devices.iter().map(|d| (words.iter().filter(|x| norm(d).contains(**x)).count(), d)).filter(|(n, _)| *n > 0).max_by_key(|(n, _)| *n).map(|(_, d)| d)
 }
 
-/// Breite eines Pakets: seine Adern im Schienenraster und Luft bis zum nächsten.
+/// Width of a package: its cores in the rail grid and air up to the next.
 fn kit_width(k: usize) -> f64 {
     RAIL_STEP * (KITS[k].phases.len() + KITS[k].extras.len()) as f64 + 40.0
 }
-/// Platz eines Feldabgangs um seine linke Ader (`team::FEEDER_SPACE`): 40 links, 170 rechts, dazu Luft.
+/// Space of a field feeder around its left core (`team::FEEDER_SPACE`): 40 left, 170 right, plus air.
 const FEEDER_LEFT: f64 = 40.0;
 const FEEDER_WIDTH: f64 = 230.0;
 
@@ -162,7 +162,7 @@ impl Workspace {
         self.field_devices_kinds(si).into_iter().map(|(n, _)| n).collect()
     }
 
-    /// Feldgeräte der Bibliotheken mit ihrer Art (für die Wahl nach Rolle).
+    /// Field devices of the libraries with their kind (for the choice by role).
     fn field_devices_kinds(&mut self, si: usize) -> Vec<(String, String)> {
         self.run_tool(si, "list_field_devices", &json!({}))
             .ok()
@@ -170,9 +170,9 @@ impl Workspace {
             .unwrap_or_default()
     }
 
-    /// Vorbilder für die Schrift neuer Symbole auf Blatt `page`: die bis zu zwölf nächsten Stromlaufblätter, die schon vor
-    /// dem Vorschlag da waren (nicht das Blatt selbst). Mehrere, damit ein einzelnes verzeichnetes Blatt nicht den Ton
-    /// angibt: es gilt je Textart der häufigste Stil über alle. Leer: das Projekt hat keine.
+    /// Models for the font of new symbols on sheet `page`: the up to twelve nearest circuit sheets that already existed before
+    /// the proposal (not the sheet itself). Several, so that a single odd sheet does not set the tone:
+    /// per text kind the most frequent style over all applies. Empty: the project has none.
     fn style_model(&mut self, page: i64) -> Vec<i64> {
         let before: Option<Vec<i64>> = self.doc.proposal.current.as_ref().map(|p| p.tx.base_pages().collect());
         let Some(s) = self.doc.session.as_mut() else { return Vec::new() };
@@ -181,7 +181,7 @@ impl Workspace {
         nums.into_iter().take(60).filter(|n| s.ensure_loaded(*n).is_ok() && s.doc(*n).is_some_and(|d| !kxsdk::wiring::feeder::terminal_rows(d).is_empty())).take(12).collect()
     }
 
-    /// `list_typicals`: was es gibt (eigene, mitgelieferte, Feldgeräte).
+    /// `list_typicals`: what there is (own, delivered, field devices).
     pub(crate) fn ai_list_typicals(&mut self, si: usize) -> Result<(Value, String), String> {
         let list = all_in(&company_typicals_dir());
         let devices = self.field_device_names(si);
@@ -193,7 +193,7 @@ impl Workspace {
         ))
     }
 
-    /// `build_typicals`: siehe Modulkopf.
+    /// `build_typicals`: see module header.
     pub(crate) fn ai_build_typicals(&mut self, si: usize, a: BuildTypicals) -> Result<(Value, String), String> {
         let items: Vec<(String, String)> = a
             .items
@@ -207,12 +207,12 @@ impl Workspace {
         if items.is_empty() || items.len() > 16 {
             return Err("1 bis 16 Typicals angeben.".into());
         }
-        // alles auflösen, bevor etwas gezeichnet wird
+        // resolve everything before anything is drawn
         let list = all_in(&company_typicals_dir());
         let kinds = self.field_devices_kinds(si);
         let devices: Vec<String> = kinds.iter().map(|(n, _)| n.clone()).collect();
         let pairs: Vec<(&str, &str)> = kinds.iter().map(|(n, k)| (n.as_str(), k.as_str())).collect();
-        // ein Feldgerät nach Namen, sonst nach der Rolle, die das Wort meint („Stellventil“ → das Ventil der Bibliothek)
+        // a field device by name, else by the role the word means ("Stellventil" → the valve of the library)
         let device = |want: &str| best_device(&devices, want).cloned().or_else(|| kxsdk::wiring::feeder::by_role(&pairs, want).map(str::to_string));
         let mut plan: Vec<(String, Vec<Step>)> = Vec::new();
         let mut unknown = Vec::new();
@@ -225,7 +225,7 @@ impl Workspace {
                     .collect(),
                 None => device(want).map(|d| vec![Step::Feeder(d)]),
             };
-            // nach Rolle gewählt: sagen, welches Gerät es wurde
+            // chosen by role: say which device it became
             let chosen = match steps.as_deref() {
                 Some([Step::Feeder(d)]) if find(&list, want).is_none() && !d.eq_ignore_ascii_case(want) => format!(" → {d}"),
                 _ => String::new(),
@@ -243,7 +243,7 @@ impl Workspace {
                 devices.join(", ")
             ));
         }
-        // neues Blatt (Formular wie das Blatt des Auftrags)
+        // new sheet (form like the sheet of the task)
         let mut lines: Vec<String> = Vec::new();
         if let Some(title) = a.new_page.as_deref().map(str::trim).filter(|t| !t.is_empty()) {
             let (_, l) = self.run_tool(si, "add_page", &json!({ "title": title }))?;
@@ -260,7 +260,7 @@ impl Workspace {
             s.ensure_loaded(page).map_err(|e| e.to_string())?;
             let doc = s.doc(page).ok_or("Blatt nicht gefunden")?;
             let f = doc.header().frame;
-            // rechts vom Bestehenden im Zeichenrahmen anfangen (Formular und Schienen zählen nicht)
+            // start right of what exists in the drawing frame (form and rails do not count)
             let rails: Vec<f64> = rails_of(doc).iter().map(|r| r.y).collect();
             let used = doc
                 .objects
@@ -268,17 +268,17 @@ impl Workspace {
                 .filter(|o| !o.is_locked())
                 .filter_map(|o| o.bbox())
                 .filter(|b| b[0] >= f[0] - 1.0 && b[2] <= f[0] + f[2] + 1.0 && b[1] >= f[1] - 1.0 && b[3] <= f[1] + f[3] + 1.0)
-                // waagrechte Schienen über die ganze Breite zählen nicht als belegt
+                // horizontal rails over the full width do not count as occupied
                 .filter(|b| !((b[3] - b[1]).abs() < 0.5 && rails.iter().any(|y| (y - b[1]).abs() < 0.5)))
                 .map(|b| b[2])
                 .fold(f64::MIN, f64::max);
             let start = if used > f64::MIN { used + 40.0 } else { f[0] + 60.0 };
-            // Pakete hängen an den Schienen: nicht links von deren Anfang (vorhandene oder die, die das erste Paket anlegt)
+            // packages hang on the rails: not left of their start (existing ones or those the first package creates)
             let rail_x0 = rails_of(doc).iter().map(|r| r.x0).fold(f64::MAX, f64::min);
             let rail_x0 = if rail_x0 < f64::MAX { rail_x0 } else { kxsdk::wiring::kits::rail_geometry(s, page).0 };
             let start = start.max(rail_x0 + 20.0);
-            // Pfad 0 ist der Rand (Verweise der Schienen): Geräte erst ab dem ersten nummerierten Pfad, sonst bekommen sie
-            // kein Kennzeichen nach Pfad
+            // path 0 is the margin (references of the rails): devices only from the first numbered path, otherwise they get
+            // no tag by path
             let h = s.doc(page).ok_or("Blatt nicht gefunden")?.header();
             let start = if h.path_at(start) <= 0 { start.max(h.zero[0] + h.path_width() * (1 - h.first_path()) as f64 + 20.0) } else { start };
             (f, (start / 10.0).ceil() * 10.0)
@@ -310,7 +310,7 @@ impl Workspace {
                         x += kit_width(k);
                     }
                     Step::Feeder(dev) => {
-                        // auf die Klemmenlinie des Blattaufbaus (unten im Blatt, Feldgeräte darunter): das Werkzeug kennt sie
+                        // onto the terminal line of the sheet layout (low in the sheet, field devices below): the tool knows it
                         match self.run_tool(si, "place_field_feeder", &json!({ "device": dev, "x": x + FEEDER_LEFT, "stub": false })) {
                             Ok((v, l)) => {
                                 done.push(l);
@@ -326,8 +326,8 @@ impl Workspace {
             }
             placed.push(json!({ "typical": name, "done": done }));
         }
-        // Schrift wie im Projekt: Neue Symbole bringen die Schrift der Bibliothek mit (oft grösser und in anderer Schriftart
-        // als die Blätter des Projekts). Das Neue bekommt darum gleich den Stil des nächsten bestehenden Stromlaufblatts.
+        // font like in the project: new symbols bring the font of the library (often larger and in another typeface
+        // than the sheets of the project). So the new things get the style of the nearest existing circuit sheet at once.
         let mut styled = String::new();
         if !placed.is_empty() {
             let likes = self.style_model(page);

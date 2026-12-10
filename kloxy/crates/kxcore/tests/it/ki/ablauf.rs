@@ -1,5 +1,5 @@
-//! Modi, Rückfrage- und Plan-Karte, Kostengrenze, Warteschlange, Automatisch.
-//! Anfragen gehen an einen Mini-Server auf 127.0.0.1, der nacheinander feste Antworten gibt und die Anfragen zurückmeldet.
+//! Modes, question and plan card, cost limit, queue, automatic.
+//! Requests go to a mini server on 127.0.0.1 that gives fixed answers one after the other and reports the requests back.
 
 use kxagents::agents::{Agent, Perms, Status, Store, Who};
 use kxagents::flow::{Answer, Card, Mode};
@@ -17,17 +17,17 @@ fn temp_dir(tag: &str) -> PathBuf {
     dir
 }
 
-/// Antwort mit Text.
+/// Answer with text.
 fn text(t: &str) -> Value {
     json!({"choices": [{"message": {"content": t}, "finish_reason": "stop"}], "usage": {"prompt_tokens": 20, "completion_tokens": 4}})
 }
 
-/// Antwort mit einem Werkzeugaufruf.
+/// Answer with a tool call.
 fn call(id: &str, name: &str, args: Value) -> Value {
     json!({"choices": [{"message": {"content": "", "tool_calls": [{"id": id, "type": "function", "function": {"name": name, "arguments": args.to_string()}}]}, "finish_reason": "tool_calls"}], "usage": {"prompt_tokens": 20, "completion_tokens": 4}})
 }
 
-/// Mini-Server: beantwortet die Verbindungen der Reihe nach mit `replies`; `delay` vor der ersten Antwort.
+/// Mini server: answers the connections in order with `replies`; `delay` before the first answer.
 fn serve(replies: Vec<Value>, delay: Duration) -> (String, std::thread::JoinHandle<Vec<Value>>) {
     let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let base = format!("http://{}/v1", l.local_addr().unwrap());
@@ -78,7 +78,7 @@ fn setup(w: &mut Workspace, base: &str) {
     w.ai.config = AiConfig { providers: vec![p], default_provider: "lokal".into(), ..AiConfig::default() };
 }
 
-/// Kern mit einer Kopie des Beispielschemas; der Agent „Leiter“ (id 7) darf zeichnen.
+/// Core with a copy of the sample schematic; the agent "Leiter" (id 7) may draw.
 fn kern(base: &str) -> (Workspace, u64, kxtest::Projekt) {
     let (mut w, p) = open_copy(&format!("k{}", base.len() * 1000 + base.bytes().map(|b| b as usize).sum::<usize>()));
     setup(&mut w, base);
@@ -100,7 +100,7 @@ fn sess(w: &Workspace, id: u64) -> &kxagents::agents::ChatSession {
     w.ai.sessions.iter().find(|s| s.id == id).unwrap()
 }
 
-/// Inhalte aller Werkzeugergebnisse einer Anfrage (OpenAI: Rolle „tool“).
+/// Contents of all tool results of a request (OpenAI: role "tool").
 fn tool_results(req: &Value) -> Vec<String> {
     req["messages"].as_array().unwrap().iter().filter(|m| m["role"] == "tool").map(|m| m["content"].as_str().unwrap_or("").to_string()).collect()
 }
@@ -116,7 +116,7 @@ fn a_question_waits_for_the_answer_and_continues() {
     assert!(matches!(&s.card, Some(Card::Question { question, options, .. }) if question == "Pumpe 1~ oder 3~?" && options.len() == 2), "{:?}", s.card);
     assert!(!w.ai_busy(), "eine Rückfrage hält die Schleife an");
     assert_eq!(w.ai_tasks()[0].need, "Rückfrage");
-    // Antwort über das Eingabefeld (ai_send) ist dasselbe wie der Knopf
+    // answering through the input field (ai_send) is the same as the button
     w.ai_send(sid, "3~", 0).unwrap();
     wait_idle(&mut w);
     let s = sess(&w, sid);
@@ -135,11 +135,11 @@ fn reading_modes_refuse_drawing_tools() {
     assert!(e.contains("Modus „Fragen“"), "{e}");
     w.ai_set_mode(sid, "planen").unwrap();
     assert!(w.ai_tool(sid, "draw_wire", &json!({})).unwrap_err().contains("make_plan"));
-    // Plan schreiben geht
+    // writing a plan works
     w.ai_tool(sid, "make_plan", &json!({"steps": [{"text": "A", "page": 12}, "B"]})).unwrap();
     assert_eq!(sess(&w, sid).plan_pages, [Some(12), None]);
     assert!(w.ai_set_mode(sid, "gibts-nicht").is_err());
-    // ein Agent ohne Zeichenrecht kennt nur Fragen und Planen
+    // an agent without the right to draw knows only questions and planning
     let id = w.agent_create(Agent { name: "Leser".into(), prompt: "Lies.".into(), perms: Perms { draw: false, ..Perms::default() }, ..Agent::default() }).unwrap();
     let r = w.ai_new_task(id).unwrap();
     assert_eq!(sess(&w, r).mode, Mode::Ask);
@@ -164,7 +164,7 @@ fn a_plan_in_plan_mode_is_approved_before_drawing() {
     let r = tool_results(&reqs[1]);
     assert!(r[0].contains("\"approved\":true"), "{r:?}");
 
-    // Verwerfen: kein weiterer Aufruf, das Ergebnis steht trotzdem im Gespräch
+    // discard: no further call, the result still stands in the conversation
     let (base, h) = serve(vec![call("p2", "make_plan", plan)], Duration::ZERO);
     w.ai.config.providers[0].base_url = base;
     let sid = w.ai_new_task(7).unwrap();
@@ -178,7 +178,7 @@ fn a_plan_in_plan_mode_is_approved_before_drawing() {
     assert!(s.card.is_none() && s.plan.is_empty() && s.status == Status::Done);
     assert!(matches!(s.conversation.last().unwrap().parts[0], kxai::Part::ToolResult { .. }));
     h.join().unwrap();
-    // eine Antwort, die nicht passt
+    // an answer that does not fit
     assert!(w.ai_answer(sid, Answer::Run, 0).is_err());
 }
 
@@ -204,7 +204,7 @@ fn the_cost_limit_stops_and_can_be_raised() {
     let (mut w, sid, _p) = kern(&base);
     w.ai_set_limit(sid, 1.0).unwrap();
     w.ai_send(sid, "Lies", 0).unwrap();
-    // die Kosten (der Test-Server hat keinen Preis) setzt der Test selbst
+    // the test sets the costs itself (the test server has no price)
     w.ai.sessions.iter_mut().find(|s| s.id == sid).unwrap().cost = 1.5;
     wait_idle(&mut w);
     let s = sess(&w, sid);
@@ -215,7 +215,7 @@ fn the_cost_limit_stops_and_can_be_raised() {
     wait_idle(&mut w);
     assert_eq!(sess(&w, sid).status, Status::Done);
     h.join().unwrap();
-    // ohne Karte, aber über der Grenze: Senden wird abgelehnt
+    // without a card, but over the limit: sending is refused
     w.ai.sessions.iter_mut().find(|s| s.id == sid).unwrap().cost = 3.0;
     assert!(w.ai_send(sid, "x", 0).unwrap_err().contains("anheben"));
     w.ai_set_limit(sid, 0.0).unwrap();
@@ -231,11 +231,11 @@ fn messages_sent_while_working_wait_in_the_queue() {
     w.ai_send(sid, "Zweite Frage", 0).unwrap();
     w.ai_send(sid, "Dritte Frage", 0).unwrap();
     assert_eq!(sess(&w, sid).queue, ["Zweite Frage", "Dritte Frage"]);
-    // eine wieder herausnehmen
+    // take one out again
     assert_eq!(w.ai_queue_remove(sid, 1).unwrap(), "Dritte Frage");
     assert!(w.ai_queue_remove(sid, 5).is_err());
     wait_idle(&mut w);
-    // nach der ersten Antwort geht die zweite Frage hinaus
+    // after the first answer the second question goes out
     let t = Instant::now();
     while sess(&w, sid).msgs.iter().filter(|m| m.who == Who::Agent).count() < 2 {
         w.poll_ai();
@@ -247,7 +247,7 @@ fn messages_sent_while_working_wait_in_the_queue() {
     assert!(reqs[1].to_string().contains("Zweite Frage"));
 }
 
-/// Kern mit einer Arbeitskopie der Mehrzweckhalle Nord (als `_p` halten: beim Drop wird sie gelöscht).
+/// Core with a working copy of Mehrzweckhalle Nord (hold it as `_p`: it is deleted on drop).
 fn open_copy(tag: &str) -> (Workspace, kxtest::Projekt) {
     let p = kxtest::Projekt::mehrzweckhalle(&format!("flow-{tag}"));
     let w = Workspace::open(p.path());
@@ -285,7 +285,7 @@ fn an_open_question_survives_a_restart() {
     w.ai_persist();
     h.join().unwrap();
     drop(w);
-    // gleicher Schemapfad wie vorher (die Aufträge hängen am Projekt)
+    // same schematic path as before (the tasks belong to the project)
     let mut w = Workspace::open(proj.path());
     setup(&mut w, "http://127.0.0.1:9/v1");
     w.ai.tasks_dir = Some(dir);

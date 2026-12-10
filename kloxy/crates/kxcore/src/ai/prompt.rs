@@ -1,5 +1,5 @@
-//! Was die Agenten wissen und dürfen: Systemprompt und Werkzeugliste.
-//! Anbieterneutral (`kxai::ToolSpec`); jeder Adapter übersetzt sie selbst.
+//! What the agents know and may do: system prompt and tool list.
+//! Provider neutral (`kxai::ToolSpec`); each adapter translates it itself.
 
 use kxagents::agents::Perms;
 use kxai::ToolSpec;
@@ -10,11 +10,11 @@ use serde_json::{json, Value};
 /// What the agent can do beyond the drawing tools (fixed per conversation).
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Abilities {
-    /// Websuche / Seitenabruf beim Anbieter
+    /// web search / page fetch at the provider
     pub web: bool,
-    /// Dateien des Nutzers (PDF, Bilder) liest der Anbieter selbst
+    /// the provider reads the user's files (PDF, images) itself
     pub reads_pdf: bool,
-    /// darf zeichnen (neue Blätter, Links)
+    /// may draw (new sheets, links)
     pub draw: bool,
 }
 
@@ -23,13 +23,13 @@ pub struct Abilities {
 pub enum Role<'a> {
     /// draws alone
     Solo,
-    /// may hand parts to other agents (`run_agents`, K3); `team` = the agents with „Wann einsetzen“
+    /// may hand parts to other agents (`run_agents`); `team` = the agents with "Wann einsetzen"
     Lead { team: &'a str },
     /// helper of a parallel task: its name, its area, the agent that delegated
     Helper { name: &'a str, area: [f64; 4], lead: &'a str },
 }
 
-/// `brief` = Auftragsmappe des Gesprächs (`brief.rs`: Blattaufbau und Bausteine), leer für Agenten, die nicht zeichnen.
+/// `brief` = task brief of the conversation (`brief.rs`: sheet layout and building blocks), empty for agents that do not draw.
 pub fn system_prompt(agent_prompt: &str, project_title: &str, page: i64, a: Abilities, role: Role, brief: &str) -> String {
     let mut extra = String::new();
     extra.push_str("Anhänge: Der Nutzer kann Dateien anhängen (Datenblätter als PDF, Fotos, Listen). ");
@@ -131,10 +131,10 @@ pub fn tool_specs(p: &Perms, role: Role) -> Vec<ToolSpec> {
 }
 
 fn base_tool_specs(p: &Perms) -> Vec<ToolSpec> {
-    // Werkzeuge auf dem Schema und der Laufzeit: Name, Beschreibung, Recht und Argumente aus den Registern
+    // tools on the schematic and the runtime: name, description, permission and arguments from the registers
     let mut v: Vec<ToolSpec> = kxsdk::tools::tools().iter().filter(|t| t.allowed(p.read, p.draw, p.tag)).map(registered).collect();
     v.extend(super::register::tools().iter().filter(|t| t.allowed(p.read, p.draw, p.tag)).map(registered));
-    // Befehle: welche, hängt vom Recht ab (zeichnen oder nur Nummern)
+    // commands: which ones depends on the permission (draw or numbers only)
     if let Some(t) = v.iter_mut().find(|t| t.name == "run_command") {
         t.description = super::commands::tool_description(p.draw);
         t.parameters["properties"]["id"]["enum"] = json!(super::commands::allowed_for(p.draw).iter().map(|(k, _)| *k).collect::<Vec<_>>());
@@ -142,7 +142,7 @@ fn base_tool_specs(p: &Perms) -> Vec<ToolSpec> {
     v
 }
 
-/// Ein Werkzeug des Registers, wie die Anbieter es erwarten.
+/// A tool of the register, as the providers expect it.
 pub fn registered<C: ?Sized>(t: &kxsdk::tools::registry::Spec<'_, C>) -> ToolSpec {
     let s = t.schema();
     let required: Vec<&str> = s["required"].as_array().map(|a| a.iter().filter_map(|x| x.as_str()).collect()).unwrap_or_default();

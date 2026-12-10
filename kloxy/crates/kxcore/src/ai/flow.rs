@@ -7,7 +7,7 @@ use kxai::{Message, Part};
 use serde_json::{json, Value};
 
 impl Workspace {
-    /// Modus eines Auftrags ändern. Automatisch nur, wenn die Einstellungen es erlauben.
+    /// Changes the mode of a task. Automatically only if the settings allow it.
     pub fn ai_set_mode(&mut self, session: u64, mode: &str) -> Result<(), String> {
         let m = Mode::from_key(mode).ok_or_else(|| format!("Modus „{mode}“ gibt es nicht."))?;
         if m == Mode::Auto && !crate::base::settings::with(|s| s.tasks.allow_auto) {
@@ -23,7 +23,7 @@ impl Workspace {
         Ok(())
     }
 
-    /// Kostengrenze eines Auftrags in Dollar (0 = keine).
+    /// Cost limit of a task in dollars (0 = none).
     pub fn ai_set_limit(&mut self, session: u64, limit: f64) -> Result<(), String> {
         let i = self.session_index(session).ok_or("Den Auftrag gibt es nicht mehr.")?;
         if !limit.is_finite() || limit < 0.0 {
@@ -34,7 +34,7 @@ impl Workspace {
         Ok(())
     }
 
-    /// Eine vorgemerkte Nachricht aus der Warteschlange nehmen; liefert ihren Text (zum Bearbeiten).
+    /// Takes a queued message out of the queue; returns its text (for editing).
     pub fn ai_queue_remove(&mut self, session: u64, index: usize) -> Result<String, String> {
         let i = self.session_index(session).ok_or("Den Auftrag gibt es nicht mehr.")?;
         let q = &mut self.ai.sessions[i].queue;
@@ -46,7 +46,7 @@ impl Workspace {
         Ok(t)
     }
 
-    /// Antwort auf die offene Karte eines Auftrags.
+    /// Answer to the open card of a task.
     pub fn ai_answer(&mut self, session: u64, answer: Answer, page: i64) -> Result<(), String> {
         let i = self.session_index(session).ok_or("Den Auftrag gibt es nicht mehr.")?;
         let card = self.ai.sessions[i].card.clone().ok_or("Es wartet nichts auf eine Antwort.")?;
@@ -83,7 +83,7 @@ impl Workspace {
                 s.plan.clear();
                 s.plan_pages.clear();
                 s.push(Who::System, "Plan verworfen.", vec![]);
-                // das Ergebnis gehört ins Gespräch (jeder Aufruf braucht eines), eine weitere Anfrage braucht es nicht
+                // the result belongs in the conversation (every call needs one), a further request does not need it
                 let mut held = std::mem::take(&mut s.held);
                 held.push(Part::ToolResult { id, content: json!({ "approved": false, "discarded": true, "next": "Plan verworfen. Zeichne nichts." }).to_string(), is_error: false });
                 s.conversation.push(Message::tool_results(held));
@@ -120,7 +120,7 @@ impl Workspace {
                 self.ai.bump();
             }
             (Card::Children { children, .. }, Answer::Stop) => {
-                // alle Unteraufträge anhalten; die Berichte gehen danach wie gewohnt an den Auftrag
+                // stop all subtasks; the reports then go to the task as usual
                 for c in children {
                     self.ai_stop(c);
                 }
@@ -144,7 +144,7 @@ impl Workspace {
         Ok(())
     }
 
-    /// Ergebnis für den angehaltenen Werkzeugaufruf `id`, zusammen mit den wartenden Ergebnissen, und weiter.
+    /// Result for the paused tool call `id`, together with the waiting results, and carry on.
     pub(crate) fn resume_with(&mut self, i: usize, id: &str, result: Value) {
         let s = &mut self.ai.sessions[i];
         let mut held = std::mem::take(&mut s.held);
@@ -157,7 +157,7 @@ impl Workspace {
         self.send_round(i);
     }
 
-    /// Nächste Nachricht der Warteschlange senden (nach dem Ende einer Runde ohne offene Karte).
+    /// Sends the next message of the queue (after the end of a round without an open card).
     pub(crate) fn drain_queue(&mut self, i: usize) {
         let s = &mut self.ai.sessions[i];
         if s.card.is_some() || s.pending.is_some() || s.queue.is_empty() {
