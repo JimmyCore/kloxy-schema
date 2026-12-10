@@ -10,7 +10,7 @@ const LAYERS: &[(&str, &[&str])] = &[
     ("core", &["kxcore"]),
     ("features", &["kxagents", "kxdocs", "kxplant", "kxrender"]),
     ("domain", &["kxsdk"]),
-    ("format and data", &["kxewf", "kxkxp", "kxplc"]),
+    ("format and data", &["kxewf", "kxkxp", "kxplc", "kxproject"]),
     ("base", &["kxmodel", "kxcatalog", "kxai", "kxscript"]),
 ];
 

@@ -1,0 +1,118 @@
+//! Plants of the project and the schematics that draw them.
+
+use crate::kinds::{Linked, ObjectId};
+use crate::structure::join;
+use crate::{Cabinet, Id, Party, Space, Trade};
+
+choice! {
+    /// How far the work on a plant is, as the planner sets it. Whether it is offered or ordered follows from offers and
+    /// orders ([`PlantStatus`]).
+    Progress {
+        #[default]
+        Planned = "planned", "Geplant";
+        InProgress = "in-progress", "In Ausführung";
+        Commissioned = "commissioned", "In Betrieb";
+    }
+}
+
+choice! {
+    /// Status of a plant: its progress, or what offers and orders say about it.
+    PlantStatus {
+        #[default]
+        Planned = "planned", "Geplant";
+        Offered = "offered", "Offeriert";
+        Ordered = "ordered", "Beauftragt";
+        InProgress = "in-progress", "In Ausführung";
+        Commissioned = "commissioned", "In Betrieb";
+    }
+}
+
+choice! {
+    /// A part of the work on a plant that one party takes.
+    Scope {
+        Planning = "planning", "Planung";
+        #[default]
+        Supply = "supply", "Lieferung";
+        Mounting = "mounting", "Montage";
+        Wiring = "wiring", "Verdrahtung";
+        Commissioning = "commissioning", "Inbetriebnahme";
+    }
+}
+
+/// Who takes a part of the work.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Assignment {
+    pub scope: Scope,
+    pub party: Id<Party>,
+}
+
+/// A plant (`=H12 Heizgruppe Nord`).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Plant {
+    /// AKS code without prefix (`H12`), unique in the project
+    pub code: String,
+    pub name: String,
+    pub trade: Option<Id<Trade>>,
+    /// key of the plant type in the company catalog
+    pub plant_type: String,
+    /// rooms, zones or buildings it serves
+    pub serves: Vec<Id<Space>>,
+    pub cabinet: Option<Id<Cabinet>>,
+    pub progress: Progress,
+    /// who plans, supplies, mounts, wires and commissions it; each scope at most once
+    pub scopes: Vec<Assignment>,
+}
+
+impl Linked for Plant {
+    fn refs(&self) -> Vec<ObjectId> {
+        let mut out: Vec<ObjectId> = self.trade.map(ObjectId::from).into_iter().collect();
+        out.extend(self.serves.iter().map(|s| ObjectId::from(*s)));
+        out.extend(self.cabinet.map(ObjectId::from));
+        out.extend(self.scopes.iter().map(|a| ObjectId::from(a.party)));
+        out
+    }
+
+    fn name(&self) -> String {
+        let code = if self.code.is_empty() { String::new() } else { format!("={}", self.code) };
+        join(&code, &self.name)
+    }
+
+    fn unique_key(&self) -> Option<String> {
+        (!self.code.is_empty()).then(|| self.code.clone())
+    }
+}
+
+choice! {
+    /// The format a schematic is stored in.
+    SchematicFormat {
+        #[default]
+        Ewf = "ewf", "EWF";
+        Kloxy = "kloxy", "kloxy";
+    }
+}
+
+/// One schematic document of the project (a cabinet, a trade).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Schematic {
+    /// unique in the project
+    pub name: String,
+    pub format: SchematicFormat,
+    pub cabinet: Option<Id<Cabinet>>,
+    pub trade: Option<Id<Trade>>,
+}
+
+impl Linked for Schematic {
+    fn refs(&self) -> Vec<ObjectId> {
+        let mut out: Vec<ObjectId> = self.cabinet.map(ObjectId::from).into_iter().collect();
+        out.extend(self.trade.map(ObjectId::from));
+        out
+    }
+
+    fn name(&self) -> String {
+        self.name.clone()
+    }
+
+    fn unique_key(&self) -> Option<String> {
+        (!self.name.is_empty()).then(|| self.name.clone())
+    }
+}

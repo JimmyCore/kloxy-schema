@@ -1,0 +1,9 @@
+[package]
+name = "kxproject"
+description = "Model of a whole project beside its schematics: building structure, parties, plants, cabinets, offers, orders, documents; references by id, operations, invariants, and the field catalog"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+kxmodel = { path = "../kxmodel" }

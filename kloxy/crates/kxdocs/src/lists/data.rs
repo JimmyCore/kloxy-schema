@@ -1,5 +1,6 @@
 //! The data of a list: header, widths, rows and what each row points at.
 
+use super::columns::headers;
 use super::edit::ListField;
 use super::kinds::{kind_by_id, ListKindInfo, NOT_A_PROJECT};
 use crate::articles::ArtPaths;
@@ -72,7 +73,6 @@ fn descriptions(s: &Session) -> HashMap<PlacementId, String> {
 pub fn table(s: &Session, plant: Option<&KProject>, kind: &str, title: &str) -> Option<ListData> {
     let p = s.project()?;
     let devs = s.devices();
-    let h = |v: &[&str]| v.iter().map(|x| x.to_string()).collect::<Vec<String>>();
     let mut rows: Vec<Vec<String>> = Vec::new();
     let mut refs: Vec<RowRef> = Vec::new();
     let (headers, edit): (Vec<String>, Vec<Option<ListField>>) = match kind {
@@ -94,7 +94,7 @@ pub fn table(s: &Session, plant: Option<&KProject>, kind: &str, title: &str) -> 
                 rows.push(vec![label(&d.tag), d.plant.clone(), d.place.clone(), desc, m.article.clone(), lagen.join(", "), m.name.clone(), list.len().to_string()]);
                 refs.push(row_ref(&devs, ids));
             }
-            (h(&["Kennzeichen", "Anlage", "Ort", "Bezeichnung", "Artikel", "Lage", "Symbol", "Teile"]), vec![None, None, None, Some(ListField::Bezeichnung), Some(ListField::Typ), None, None, None])
+            (headers(kind), vec![None, None, None, Some(ListField::Bezeichnung), Some(ListField::Typ), None, None, None])
         }
         "stueck" => {
             let mut by_typ: BTreeMap<String, (String, Vec<PlacementId>, Vec<String>)> = BTreeMap::new();
@@ -113,7 +113,7 @@ pub fn table(s: &Session, plant: Option<&KProject>, kind: &str, title: &str) -> 
                 rows.push(vec![typ, ids.len().to_string(), name, tags.join(", ")]);
                 refs.push(row_ref(&devs, ids));
             }
-            (h(&["Artikel", "Anzahl", "Benennung", "Kennzeichen"]), vec![Some(ListField::Typ), None, None, None])
+            (headers(kind), vec![Some(ListField::Typ), None, None, None])
         }
         "klemmen" => {
             let lists = ProjectLists::new(p, &[]);
@@ -131,10 +131,7 @@ pub fn table(s: &Session, plant: Option<&KProject>, kind: &str, title: &str) -> 
                 rows.push(row);
                 refs.push(row_ref(&devs, terminal_placement(p, i).into_iter().collect()));
             }
-            (
-                h(&["Leiste", "Klemme", "Typ", "Ziel innen", "Anschluss", "Ziel aussen", "Anschluss", "Kabel", "Ader", "Lage"]),
-                vec![None, Some(ListField::Klemme), Some(ListField::Typ), None, None, None, None, None, None, None],
-            )
+            (headers(kind), vec![None, Some(ListField::Klemme), Some(ListField::Typ), None, None, None, None, None, None, None])
         }
         _ => return None,
     };
@@ -189,7 +186,7 @@ impl From<&kxewf::session::datapoints::DataPoint> for IoEntry {
 /// The I/O list from its data points.
 pub fn io_data(plant: Option<&KProject>, points: &[IoEntry]) -> ListData {
     let k = kind_by_id("eingabe").expect("the I/O list is a kind");
-    let mut all: Vec<Vec<String>> = vec![["Anlage", "Aggregat", "Datenpunkt", "Funktion", "Gerät", "Kanal", "Blatt"].iter().map(|s| s.to_string()).collect()];
+    let mut all: Vec<Vec<String>> = vec![headers(k.id)];
     all.extend(points.iter().map(|p| {
         vec![p.anl.clone(), p.aggregate.clone(), p.code.clone(), p.function.clone(), designation(plant, &p.anl, "", &p.device), format!("{} {}", p.channel, p.controller), p.page.to_string()]
     }));
@@ -207,7 +204,7 @@ pub fn data(s: &mut Session, plant: Option<&KProject>, kind: &str, src: &ArtPath
         "geraete" | "stueck" | "klemmen" | "kabel" => table(s, plant, k.id, k.title).ok_or_else(|| NOT_A_PROJECT.to_string()),
         "anlagen" => {
             let names = plant.map(|k| k.anlagen.clone()).unwrap_or_default();
-            let mut rows: Vec<Vec<String>> = vec![["Anlage", "Bezeichnung", "Ort", "Blatt", "Blatttitel", "Spalte", "Funktion / Aggregat"].iter().map(|x| x.to_string()).collect()];
+            let mut rows: Vec<Vec<String>> = vec![headers(k.id)];
             for g in s.page_groups() {
                 for (n, t) in &g.pages {
                     let fns = s.page_functions(*n);

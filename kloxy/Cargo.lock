@@ -2579,6 +2579,7 @@ dependencies = [
  "kxcatalog",
  "kxewf",
  "kxmodel",
+ "kxproject",
  "kxsdk",
  "kxtest",
  "miniz_oxide 0.8.9",
@@ -2640,6 +2641,13 @@ dependencies = [
  "kxmodel",
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "kxproject"
+version = "0.1.0"
+dependencies = [
+ "kxmodel",
 ]
 
 [[package]]
