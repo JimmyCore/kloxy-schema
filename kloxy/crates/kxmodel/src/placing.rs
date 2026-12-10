@@ -69,6 +69,59 @@ pub fn next_terminal_number(devices: &Devices, device: DeviceId) -> i64 {
     devices.placements_of(device).flat_map(|p| &p.pins).filter_map(|n| n.trim().parse::<i64>().ok()).max().unwrap_or(0) + 1
 }
 
+/// Slot type of a PLC station: one slot per card position, linked to the card overview.
+pub const CARD_SLOT: &str = "SK";
+
+/// The type of a contact slot: its kind without the running number (`NO_3` is `NO`).
+pub fn slot_type(slot: &str) -> &str {
+    slot.split('_').next().unwrap_or(slot)
+}
+
+/// The contact type of a linked symbol of `family` (`Kon_NO` is `NO`, `Kon_3L` the three main contacts); `None` for
+/// what is no contact.
+pub fn contact_type(family: &Family) -> Option<&str> {
+    family.as_str().strip_prefix("Kon_")
+}
+
+/// The coil a contact of type `ctype` with the tag of `device` goes to, and the slots it takes there: the first other
+/// placement of the device with a free slot of every slot type the contact needs (`3L` needs `L1`, `L2` and `L3`).
+/// `pick` asks for one slot by its index instead of the first free one.
+pub fn coil_for(devices: &Devices, contact: PlacementId, device: DeviceId, ctype: &str, pick: Option<usize>) -> Option<(PlacementId, Vec<usize>)> {
+    let wanted: Vec<&str> = if ctype == "3L" { vec!["L1", "L2", "L3"] } else { vec![ctype] };
+    let free = |s: &(String, Option<PlacementId>), w: &str| slot_type(&s.0) == w && s.1.is_none();
+    let coil = devices.placements_of(device).find(|p| {
+        p.id != contact
+            && match pick {
+                Some(i) => wanted.len() == 1 && p.slots.get(i).is_some_and(|s| free(s, wanted[0])),
+                None => wanted.iter().all(|w| p.slots.iter().any(|s| free(s, w))),
+            }
+    })?;
+    let taken = match pick {
+        Some(i) => vec![i],
+        None => wanted.iter().map(|w| coil.slots.iter().position(|s| free(s, w))).collect::<Option<Vec<_>>>()?,
+    };
+    Some((coil.id, taken))
+}
+
+/// The contact mirror of `coil`, one text per slot: `/location` of the contact in it, empty for a free slot. A card slot
+/// of a PLC station shows the card too (`-A3 PCD3.E110  /104.2`).
+pub fn mirror_texts(devices: &Devices, coil: PlacementId) -> Vec<String> {
+    let Some(c) = devices.placement(coil) else { return Vec::new() };
+    c.slots
+        .iter()
+        .map(|(kind, target)| {
+            let Some(t) = target.and_then(|t| devices.placement(t)) else { return String::new() };
+            let at = format!("/{}", t.location);
+            if slot_type(kind) != CARD_SLOT {
+                return at;
+            }
+            let tag = devices.device_of(t.id).map(|d| d.tag.as_str()).unwrap_or_default();
+            let typ = t.name.split(':').next().unwrap_or("").trim();
+            format!("-{tag} {typ}  {at}")
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -177,6 +230,46 @@ mod tests {
         assert_eq!(main_symbol(&s, &reg, &x, [100.0, 50.0]), None, "only to the left");
         assert_eq!(main_symbol(&s, &reg, &x, [120.0, 60.0]), None, "only at the same height");
         assert_eq!(main_symbol(&s, &reg, &Family::new("Kab_W"), [120.0, 50.0]), None);
+    }
+
+    fn coil(id: i64, device: i64, slots: &[(&str, Option<i64>)]) -> PlacementInfo {
+        PlacementInfo {
+            class: Class::Coil,
+            location: format!("10{id}.1"),
+            slots: slots.iter().map(|(k, p)| (k.to_string(), p.map(PlacementId::from_i64))).collect(),
+            ..info(id, Some(device), None, &[])
+        }
+    }
+
+    #[test]
+    fn a_contact_goes_to_the_first_coil_of_its_tag_with_free_slots_of_its_type() {
+        let d = |n| Device { id: DeviceId::from_i64(n), tag: format!("K{n}"), class: Class::Coil, plant: String::new(), place: String::new(), placements: vec![] };
+        let (k1, k2) = (DeviceId::from_i64(1), DeviceId::from_i64(2));
+        let reg = Devices::new(
+            vec![d(1), d(2)],
+            vec![coil(10, 1, &[("NO_1", Some(99)), ("NC_2", None)]), coil(11, 1, &[("NO_1", None), ("NO_2", None), ("L1_0", None), ("L2_0", None), ("L3_0", None)]), coil(12, 2, &[("NO_1", None)])],
+        );
+        let new = PlacementId::from_i64(50);
+        let p = PlacementId::from_i64;
+        assert_eq!(coil_for(&reg, new, k1, "NC", None), Some((p(10), vec![1])));
+        assert_eq!(coil_for(&reg, new, k1, "NO", None), Some((p(11), vec![0])), "the first coil has no free NO");
+        assert_eq!(coil_for(&reg, new, k1, "3L", None), Some((p(11), vec![2, 3, 4])));
+        assert_eq!(coil_for(&reg, new, k1, "NO", Some(1)), Some((p(11), vec![1])));
+        assert_eq!(coil_for(&reg, new, k1, "NC", Some(0)), None, "the picked slot is of another type");
+        assert_eq!(coil_for(&reg, new, k2, "NC", None), None);
+        assert_eq!(coil_for(&reg, p(11), k1, "NO", None), None, "not its own coil");
+        assert_eq!(contact_type(&Family::new("Kon_3L")), Some("3L"));
+        assert_eq!(contact_type(&Family::new("Ger_M")), None);
+    }
+
+    #[test]
+    fn the_contact_mirror_shows_where_the_contacts_are() {
+        let k = Device { id: DeviceId::from_i64(1), tag: "K1".into(), class: Class::Coil, plant: String::new(), place: String::new(), placements: vec![] };
+        let a = Device { id: DeviceId::from_i64(2), tag: "A3".into(), class: Class::PlcModule, plant: String::new(), place: String::new(), placements: vec![] };
+        let card = PlacementInfo { name: "PCD3.E110: 8 Eingänge".into(), ..coil(21, 2, &[]) };
+        let reg = Devices::new(vec![k, a], vec![coil(10, 1, &[("NO_1", Some(20)), ("NC_2", None), ("SK_3", Some(21))]), coil(20, 1, &[]), card]);
+        assert_eq!(mirror_texts(&reg, PlacementId::from_i64(10)), vec!["/1020.1".to_string(), String::new(), "-A3 PCD3.E110  /1021.1".to_string()]);
+        assert!(mirror_texts(&reg, PlacementId::from_i64(99)).is_empty());
     }
 
     #[test]

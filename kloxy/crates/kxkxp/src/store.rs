@@ -38,6 +38,8 @@ struct Register {
     next_device: i64,
     next_placement: i64,
     rule: file::TagRule,
+    /// a contact went to a coil: the contact mirrors of the coils follow
+    mirror: bool,
 }
 
 /// What an operation reads beside the sheet file: the model of the sheet and the register as they were before (for the
@@ -655,6 +657,7 @@ impl Store for Project {
             next_device: data.project.next_device,
             next_placement: data.project.next_placement,
             rule: data.project.tag_rule,
+            mirror: false,
         };
         let cx = Context { model: model.as_deref(), devices: devices.as_ref(), router: router.as_deref(), symbols: symbols.as_deref() };
         Self::run(&mut work, &mut register, &cx, edit)?;
@@ -667,6 +670,10 @@ impl Store for Project {
         data.project.next_device = register.next_device;
         data.project.next_placement = register.next_placement;
         self.forget(id);
+        if register.mirror {
+            place::refresh_mirrors(&mut self.folder);
+            self.forget_all();
+        }
         Ok(Applied { new })
     }
 

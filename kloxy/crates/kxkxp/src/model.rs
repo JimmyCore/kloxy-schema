@@ -34,7 +34,12 @@ fn placement(d: &file::Device) -> Placement {
     let mut texts = Vec::new();
     for p in &d.parts {
         match p {
-            Part::Text { id, field, text, at, look, .. } => texts.push(text_of(look, *id, map::field(field), text, *at, d.placement)),
+            Part::Text { id, field, text, at, look, .. } => {
+                let field = map::field(field);
+                // a contact mirror text belongs to a slot of the coil, not to its placement
+                let placement = d.placement.filter(|_| field != kxmodel::Field::Source);
+                texts.push(text_of(look, *id, field, text, *at, placement));
+            }
             Part::Pin { id, name, at, label, .. } => {
                 pins.push(Pin { id: e(*id), name: name.clone(), at: *at });
                 if let Some(l) = label {

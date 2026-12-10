@@ -1,13 +1,15 @@
 //! Placing a symbol: the store decides tag, main symbol and terminal number by the rules of the model
 //! (`kxmodel::placing`), a symbol reader plugged in by the layer that knows the symbol's format makes the device, and the
-//! store keeps the sheet, the cut wires and the register.
+//! store keeps the sheet, the cut wires and the register. A contact goes to the coil of its tag, a view to the device of
+//! its tag.
 
+use super::text::{put_part_text, refresh_outline, shown_tag};
 use super::{location, refused, Register};
-use crate::file::{self, Item, Part, SheetFile};
+use crate::file::{self, Device, Item, Part, PlacementRec, SheetFile};
 use kxmodel::edit::{EditError, Symbol, SymbolDef};
 use kxmodel::graph::plan_break_wires;
 use kxmodel::placing::{self, MainSymbol, SymbolKind};
-use kxmodel::{Devices, Role, Sheet, P};
+use kxmodel::{DeviceId, Devices, PlacementId, Role, Sheet, P};
 use std::sync::Arc;
 
 /// What placing writes into the symbol (`None` keeps the definition's).
@@ -35,6 +37,8 @@ pub trait SymbolReader: Send + Sync {
     fn kind(&self, def: &SymbolDef) -> Result<SymbolKind, EditError>;
     /// The device `def` makes at `at` as placement `placement`, with `written` written in.
     fn make(&self, def: &SymbolDef, at: P, placement: i64, written: &Written) -> Result<Made, EditError>;
+    /// The pin names of every contact slot of the library symbol `name`, in slot order; empty when it is not found.
+    fn slot_pins(&self, name: &str) -> Vec<Vec<String>>;
 }
 
 /// What placing reads beside the sheet file: the model of the sheet and the register as they were before.
@@ -113,6 +117,112 @@ fn cut_wires(f: &mut SheetFile, pins: &[P]) {
     }
 }
 
+/// The parts of a device that show a pin name, in drawing order.
+fn pin_texts(d: &mut Device) -> impl Iterator<Item = &mut Part> {
+    d.parts.iter_mut().filter(|p| matches!(p, Part::Pin { label: Some(_), .. }) || matches!(p, Part::Text { field, .. } if field == "pin"))
+}
+
+/// Sets the text of every part of `field` without refitting its box, as a cross reference is written.
+fn put_field(d: &mut Device, field: &str, text: &str) {
+    for p in d.parts.iter_mut() {
+        if let Part::Text { field: f, text: t, .. } = p {
+            if f == field {
+                *t = text.to_string();
+            }
+        }
+    }
+}
+
+/// A new contact goes to the first coil of its tag with free slots of its type: the coil keeps it in those slots, the
+/// contact takes the pin names of the slots from the coil's library symbol and shows where the coil is. Gives whether it
+/// found a coil.
+fn assign_contact(d: &mut Device, rec: &mut PlacementRec, reg: &mut Register, before: &Before, reader: &dyn SymbolReader, ctype: &str) -> bool {
+    let Some(device) = rec.device else { return false };
+    let Some((coil, taken)) = placing::coil_for(before.devices, PlacementId::from_i64(rec.id), DeviceId::from_i64(device), ctype, None) else { return false };
+    let Some(c) = reg.placements.iter_mut().find(|p| p.id == coil.as_i64()) else { return false };
+    for i in &taken {
+        c.slots[*i].placement = Some(rec.id);
+    }
+    let lib = reader.slot_pins(&c.symbol);
+    let pins: Vec<String> = taken.iter().flat_map(|i| lib.get(*i).cloned().unwrap_or_default()).collect();
+    rec.master = Some(c.id);
+    d.master = Some(c.id);
+    for (p, n) in rec.pins.iter_mut().zip(&pins) {
+        *p = n.trim().to_string();
+    }
+    for (p, n) in pin_texts(d).zip(&pins) {
+        put_part_text(p, n);
+    }
+    put_field(d, "location", &format!("/{}", c.location));
+    refresh_outline(d);
+    true
+}
+
+/// A new view goes to the main symbol of the device of its tag: it takes the texts 1 to 3 of it and shows its tag,
+/// location and article.
+fn link_view(d: &mut Device, rec: &mut PlacementRec, reg: &Register, before: &Before, page: (&str, &str)) {
+    let Some(device) = rec.device else { return };
+    let Some(main) = before.devices.placements_of(DeviceId::from_i64(device)).find(|p| p.role == Role::Main && p.id.as_i64() != rec.id) else { return };
+    rec.master = Some(main.id.as_i64());
+    d.master = rec.master;
+    rec.texts.retain(|t| t.number > 3);
+    rec.texts.extend((1..=3u8).map(|n| file::NumberedText { number: n, text: main.text(n).trim().to_string() }).filter(|t| !t.text.is_empty()));
+    rec.texts.sort_by_key(|t| t.number);
+    let tag = reg.devices.iter().find(|x| x.id == device).map(|x| shown_tag(reg.rule, &x.tag, &x.plant, &x.place, page.0, page.1).replace('\n', "")).unwrap_or_default();
+    let at = if main.location.is_empty() { String::new() } else { format!("/{}", main.location) };
+    let text = |n: u8| rec.texts.iter().find(|t| t.number == n).map(|t| t.text.clone()).unwrap_or_default();
+    let mut article_done = false;
+    for p in d.parts.iter_mut() {
+        let Part::Text { field, text: t, .. } = p else { continue };
+        let want = match field.as_str() {
+            "tag" => tag.clone(),
+            "location" => at.clone(),
+            // the first type text shows the article, a further one something else
+            "type" if !article_done => {
+                article_done = true;
+                main.article.clone()
+            }
+            "text1" => text(1),
+            "text2" => text(2),
+            "text3" => text(3),
+            _ => continue,
+        };
+        if *t == want {
+            continue;
+        }
+        // an emptied field keeps its box
+        if want.is_empty() {
+            t.clear();
+            continue;
+        }
+        put_part_text(p, &want);
+    }
+    refresh_outline(d);
+}
+
+/// Writes the contact mirror of every coil on its sheet, as the register says (see [`placing::mirror_texts`]).
+pub(super) fn refresh_mirrors(folder: &mut crate::Folder) {
+    let devices = crate::model::devices(&folder.data);
+    let coils: Vec<(u32, i64, Vec<String>)> =
+        folder.data.placements.iter().filter(|p| !p.slots.is_empty()).map(|p| (p.sheet, p.id, placing::mirror_texts(&devices, PlacementId::from_i64(p.id)))).collect();
+    for (sheet, id, texts) in coils {
+        let Ok(f) = folder.sheet(sheet) else { continue };
+        for item in f.items.iter_mut() {
+            let Item::Device(d) = item else { continue };
+            if d.placement != Some(id) {
+                continue;
+            }
+            let sources = d.parts.iter_mut().filter_map(|p| match p {
+                Part::Text { field, text, .. } if field == "source" => Some(text),
+                _ => None,
+            });
+            for (t, want) in sources.zip(&texts) {
+                t.clone_from(want);
+            }
+        }
+    }
+}
+
 /// Places `symbol` at `at` with tag `tag` (`None`: the tag by the rules).
 pub(super) fn place(f: &mut SheetFile, reg: &mut Register, before: &Before, reader: &dyn SymbolReader, symbol: &Symbol, at: P, tag: Option<&str>) -> Result<(), EditError> {
     let def = match symbol {
@@ -123,9 +233,6 @@ pub(super) fn place(f: &mut SheetFile, reg: &mut Register, before: &Before, read
     if !kind.device {
         return Err(refused("Grafiksymbole setzen"));
     }
-    if matches!(kind.role, Role::Linked | Role::LinkedPart) {
-        return Err(refused("Kontakte und Ansichten setzen"));
-    }
     let tag = tag.map(str::to_string).or_else(|| default_tag(&kind, before, reg.rule));
     let part = kind.role == Role::Part;
     let main = if part { placing::main_symbol(before.model, before.devices, &kind.family, at) } else { None };
@@ -134,14 +241,12 @@ pub(super) fn place(f: &mut SheetFile, reg: &mut Register, before: &Before, read
     let id = reg.placements.iter().map(|p| p.id).max().unwrap_or(0) + 1;
     let made = reader.make(&def, at, id, &Written { tag: tag.clone(), pins: number.map(|n| n.to_string()) })?;
 
-    let device = renumbered(made.device, f.head.next_id);
+    let mut device = renumbered(made.device, f.head.next_id);
     let parts: Vec<u32> = device.parts.iter().map(Part::id).collect();
     let pins: Vec<P> = device.parts.iter().filter_map(|p| if let Part::Pin { at, .. } = p { Some(*at) } else { None }).collect();
     let (class, plant, place) = (device.class, f.head.plant.clone(), f.head.place.clone());
     f.head.next_id = parts.iter().chain([&device.id]).max().map_or(f.head.next_id, |m| m + 1);
     f.head.order.extend(&parts);
-    f.items.push(Item::Device(device));
-    cut_wires(f, &pins);
 
     let mut rec = made.placement;
     rec.id = id;
@@ -153,6 +258,16 @@ pub(super) fn place(f: &mut SheetFile, reg: &mut Register, before: &Before, read
         (None, Some(t)) => Some(super::text::device_for(reg, t.trim_start_matches(['-', '=', '+']), &plant, &place, class)),
         (None, None) => None,
     };
+    // as in EWF: a linked symbol of a contact kind goes to its coil, of a device kind to the device
+    if kind.role == Role::Linked {
+        if let Some(ctype) = placing::contact_type(&kind.family) {
+            reg.mirror |= assign_contact(&mut device, &mut rec, reg, before, reader, ctype);
+        } else if kind.family.as_str().contains("Ger") {
+            link_view(&mut device, &mut rec, reg, before, (&plant, &place));
+        }
+    }
+    f.items.push(Item::Device(device));
+    cut_wires(f, &pins);
     reg.placements.push(rec);
     reg.placements.sort_by_key(|p| p.id);
     reg.next_placement = reg.next_placement.max(id + 1);
