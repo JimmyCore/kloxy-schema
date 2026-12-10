@@ -1,7 +1,7 @@
 //! Edits on either store: an operation runs as one undo step on the EWF session or on the kloxy project.
 
 use super::{Document, Workspace};
-use kxmodel::edit::{EditError, History, Schematic, Undo};
+use kxmodel::edit::{Book, EditError, History, Schematic, Store, Undo};
 
 /// Undo and redo steps of a kloxy project, as its store records them.
 #[derive(Default)]
@@ -54,7 +54,9 @@ impl Document {
         }
         let k = self.kloxy.as_mut().ok_or_else(|| EditError::Refused(crate::commands::EWF_ONLY.into()))?;
         let mark = k.mark();
-        let done = f(k);
+        let sheet = k.open_sheet(page);
+        let was = sheet.and_then(|id| k.sheet(id));
+        let done = f(k).and_then(|value| kloxy_rules(k, page, sheet, was.as_deref()).map(|_| value));
         let step = k.since(&mark);
         let changed = step.changes().len();
         match done {
@@ -93,6 +95,13 @@ impl Document {
             }
         }
     }
+}
+
+/// The rules of the sheet the edit was for, from its state before to now (`kxsdk::rules::check_sheet`).
+fn kloxy_rules(k: &kxkxp::store::Project, page: i64, sheet: Option<kxmodel::SheetId>, was: Option<&kxmodel::Sheet>) -> Result<(), EditError> {
+    let Some(now) = sheet.and_then(|id| k.sheet(id)) else { return Ok(()) };
+    let strip_tag = |p: kxmodel::PlacementId| k.devices().device_of(p).map(|d| format!("-{}", d.tag));
+    kxsdk::rules::check_sheet(page, was, &now, &strip_tag).map_err(|r| EditError::Refused(r.text))
 }
 
 impl Workspace {

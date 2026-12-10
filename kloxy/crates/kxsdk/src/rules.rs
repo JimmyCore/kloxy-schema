@@ -10,7 +10,7 @@
 use crate::editing::locks::Locks;
 use kxewf::session::{Before, Session};
 use kxmodel::op::{self, Act, Elem};
-use kxmodel::{ElementId, Placement, Sheet};
+use kxmodel::{ElementId, Placement, PlacementId, Sheet};
 use std::collections::HashSet;
 
 /// A rule of the schematic.
@@ -60,11 +60,29 @@ pub fn check(s: &Session, before: &Before, locks: &Locks) -> Result<(), Refusal>
         if let Some(r) = overlap(page, &was, &now) {
             return Err(r);
         }
-        if let Some(r) = was().and_then(|w| joins_nets(s, page, w, &now)) {
+        let strip_tag = |p: PlacementId| s.devices().device_of(p).map(|x| s.device_tag(x.id, page));
+        if let Some(r) = was().and_then(|w| joins_nets(page, w, &now, &strip_tag)) {
             return Err(r);
         }
     }
     Ok(())
+}
+
+/// The rules one sheet keeps from `was` (the sheet before the step, `None` when it is new) to `now`, without locks:
+/// nothing beside the page, no wire on top of another, no joined nets. `strip_tag` names the device a placement without
+/// a tag of its own belongs to (a terminal of a strip).
+pub fn check_sheet(page: i64, was: Option<&Sheet>, now: &Sheet, strip_tag: &dyn Fn(PlacementId) -> Option<String>) -> Result<(), Refusal> {
+    let was_fn = || was;
+    if let Some(r) = off_sheet(page, &was_fn, now) {
+        return Err(r);
+    }
+    if let Some(r) = overlap(page, &was_fn, now) {
+        return Err(r);
+    }
+    match was.and_then(|w| joins_nets(page, w, now, strip_tag)) {
+        Some(r) => Err(r),
+        None => Ok(()),
+    }
 }
 
 /// The first element the step put beside the page (new, moved or grown).
@@ -118,7 +136,7 @@ fn overlap<'a>(page: i64, was: &dyn Fn() -> Option<&'a Sheet>, now: &Sheet) -> O
 
 /// Nets the step joined while it moved, turned or mirrored a device: a pin landed on a foreign pin or wire, or a
 /// following wire ran over one. Drawing a wire or placing a symbol on one connects on purpose and stays allowed.
-fn joins_nets(s: &Session, page: i64, was: &Sheet, now: &Sheet) -> Option<Refusal> {
+fn joins_nets(page: i64, was: &Sheet, now: &Sheet, strip_tag: &dyn Fn(PlacementId) -> Option<String>) -> Option<Refusal> {
     let pins_moved =
         now.devices.iter().any(|d| was.devices.iter().find(|o| o.id == d.id).is_some_and(|o| o.pins.len() == d.pins.len() && o.pins.iter().zip(&d.pins).any(|(a, b)| !kxmodel::same(a.at, b.at))));
     if !pins_moved {
@@ -131,7 +149,7 @@ fn joins_nets(s: &Session, page: i64, was: &Sheet, now: &Sheet) -> Option<Refusa
             .find_map(|d| {
                 let p = d.pins.iter().find(|p| p.id == id)?;
                 // a terminal of a strip has no tag of its own: the device it belongs to has
-                let tag = Some(d.tag()).filter(|t| !t.is_empty()).or_else(|| s.devices().device_of(d.placement?).map(|x| s.device_tag(x.id, page))).unwrap_or_default();
+                let tag = Some(d.tag()).filter(|t| !t.is_empty()).or_else(|| strip_tag(d.placement?)).unwrap_or_default();
                 Some(if tag.is_empty() { format!("Anschluss {}", p.name.trim()) } else { format!("{tag}:{}", p.name.trim()) })
             })
             .unwrap_or_else(|| "ein Anschluss".into())
@@ -288,6 +306,11 @@ mod tests {
         assert_eq!((r.rule, r.page), (Rule::JoinsNets, page));
         assert!(r.ids.contains(&l1.id) && r.ids.contains(&l2.id), "{r:?}");
         assert!(r.text.contains("-101X1:L1") && r.text.contains("L2") && r.text.ends_with("Verbinden geht mit dem Leitungswerkzeug."), "{}", r.text);
+        // the model rules alone, as a store without the EWF session checks them, refuse the same
+        let now = s.model(page).unwrap();
+        let tag = |p: kxmodel::PlacementId| s.devices().device_of(p).map(|x| s.device_tag(x.id, page));
+        assert_eq!(check_sheet(page, Some(&m), &now, &tag), Err(r));
+        assert_eq!(check_sheet(page, Some(&m), &m, &tag), Ok(()), "nothing changed");
         before.restore_pages(&mut s);
 
         // moved where nothing foreign is: fine
