@@ -35,9 +35,10 @@ export interface CheckUi {
   std: StdRun | null;
   texts: Findings | null;
   pipes: Findings | null;
-  stale: { std: boolean; texts: boolean; pipes: boolean };
-  busy: { std: boolean; texts: boolean; pipes: boolean };
-  error: { std: string; texts: string; pipes: string };
+  devices: Findings | null;
+  stale: { std: boolean; texts: boolean; pipes: boolean; devices: boolean };
+  busy: { std: boolean; texts: boolean; pipes: boolean; devices: boolean };
+  error: { std: string; texts: string; pipes: string; devices: string };
 }
 
 const initial: CheckUi = {
@@ -53,9 +54,10 @@ const initial: CheckUi = {
   std: null,
   texts: null,
   pipes: null,
-  stale: { std: false, texts: false, pipes: false },
-  busy: { std: false, texts: false, pipes: false },
-  error: { std: "", texts: "", pipes: "" },
+  devices: null,
+  stale: { std: false, texts: false, pipes: false, devices: false },
+  busy: { std: false, texts: false, pipes: false, devices: false },
+  error: { std: "", texts: "", pipes: "", devices: "" },
 };
 
 type Listener = () => void;

@@ -16,8 +16,9 @@ pub fn apply(s: &mut Session, page: i64, make: impl FnOnce(SheetId) -> Edit) -> 
 }
 
 /// Sets the text of one text element with the operation that fits what it is: a free text, a pin name, the tag, the
-/// article or another field of a device; any other text (a second text of the same field, a text outside a device
-/// group) is set as it is.
+/// article or another field of a device. A tag renames the device when the view carries it and it has more views
+/// ([`crate::devices::tag_renames_device`]); otherwise it gives the view to the device of that name. Any other text
+/// (a second text of the same field, a text outside a device group) is set as it is.
 pub fn set_text(s: &mut Session, page: i64, id: ElementId, text: &str) -> Result<(), EditError> {
     let sheet = s.sheet_id(page).ok_or_else(|| EditError::Refused(format!("Das Blatt {page} gibt es nicht oder es ist nicht geladen.")))?;
     let m = s.model(page).ok_or(EditError::NoSheet(sheet))?;
@@ -27,6 +28,7 @@ pub fn set_text(s: &mut Session, page: i64, id: ElementId, text: &str) -> Result
         What::Text(_) => Some(Edit::SetFreeText { sheet, text: id, to: text.clone() }),
         What::Device { part: DevPart::Text(Field::Pin), .. } => Some(Edit::SetPinName { sheet, pin: id, name: text.clone() }),
         What::Device { part: DevPart::Text(field), .. } if first_of_field(field) => Some(match field {
+            Field::Tag if m.device_of(id).and_then(|d| d.placement).is_some_and(|p| crate::devices::tag_renames_device(&s.devices(), p)) => Edit::RenameDevice { sheet, device: id, tag: text.clone() },
             Field::Tag => Edit::SetTag { sheet, device: id, tag: text.clone() },
             Field::Type => Edit::SetArticle { sheet, device: id, article: text.clone() },
             f => Edit::SetDeviceText { sheet, device: id, field: f.clone(), text: text.clone() },

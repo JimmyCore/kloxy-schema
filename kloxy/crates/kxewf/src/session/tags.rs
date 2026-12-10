@@ -116,6 +116,29 @@ impl Session {
         parts.join("\n")
     }
 
+    /// Renames the device a placement shows: its tag record gets the new name and keeps its number, every view on
+    /// every sheet shows it. Plant and place stay; a tag another device has is refused.
+    pub(super) fn rename_device(&mut self, place: kxmodel::PlacementId, input: &str) -> Result<(), String> {
+        let (anl, ort, txt) = self.parse_tag_input(input);
+        if anl.is_some() || ort.is_some() {
+            return Err("Anlage und Ort kommen vom Blatt; umbenennen ändert nur das Kennzeichen.".into());
+        }
+        if txt.is_empty() {
+            return Err("Kennzeichen darf nicht leer sein.".into());
+        }
+        let devs = self.devices();
+        let dev = devs.device_of(place).ok_or("Das Symbol gehört zu keinem Gerät.")?;
+        if devs.devices().iter().any(|d| d.id != dev.id && d.tag.eq_ignore_ascii_case(&txt) && d.plant == dev.plant && d.place == dev.place) {
+            return Err(format!("-{txt} gibt es schon. Um diese Ansicht jenem Gerät zuzuordnen, das Kennzeichen am Symbol ändern."));
+        }
+        let pages: Vec<i64> = dev.placements.iter().filter_map(|p| devs.placement(*p)).map(|x| x.page).collect();
+        for p in pages {
+            self.ensure_loaded(p).map_err(|e| e.to_string())?;
+        }
+        let n = split_tag(&txt).1.unwrap_or(1);
+        self.apply_ken_renames(&[(dev.id.as_i64(), txt, n)]).map_err(|e| e.to_string())
+    }
+
     /// Splits tag input like "=LA21.G2-K1", "+R1F1", "-K3", "K3".
     pub fn parse_tag_input(&self, input: &str) -> (Option<String>, Option<String>, String) {
         let s: String = input.split_whitespace().collect::<Vec<_>>().join("");
@@ -223,7 +246,9 @@ impl Session {
         let nums: Vec<i64> = self.page_list().iter().map(|x| x.0).collect();
         for n in nums {
             let p = self.project().unwrap();
-            let hits: Vec<(usize, String)> = self.pages[&n]
+            // a sheet not loaded shows no view of the renamed devices (callers load those)
+            let Some(page) = self.pages.get(&n) else { continue };
+            let hits: Vec<(usize, String)> = page
                 .doc
                 .objects
                 .iter()

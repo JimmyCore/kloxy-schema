@@ -155,6 +155,20 @@ fn attribute_check_in_an_ewf_project_answers_with_the_hint_and_changes_nothing()
     assert!(!w.info().dirty);
 }
 
+/// Device check on the sample project: the further terminals of strip 101X1 lack the reference to the first one, so
+/// they belong to no device; each finding points at its symbol.
+#[test]
+fn device_check_finds_part_symbols_without_a_device() {
+    let (mut w, _p) = open("devices");
+    let f = w.doc.device_check().expect("Geräte");
+    assert!(f.note.is_empty(), "{}", f.note);
+    assert_eq!(f.items.len(), 4, "{:?}", f.items);
+    assert!(f.items.iter().all(|x| x.rule == "Teilsymbol lose" && x.page == 101 && x.objs.len() == 1), "{:?}", f.items);
+    let r = exec(&mut w, "check.devices");
+    assert!(r.ok && r.message.starts_with("Geräte: 4 Befunde"), "{}", r.message);
+    assert!(!w.info().dirty);
+}
+
 // ------------------------------------------------------------------ Revisionen auf dem Blatt
 
 /// Revisionsverwaltung starten, eine Änderung machen, neue Revision öffnen.

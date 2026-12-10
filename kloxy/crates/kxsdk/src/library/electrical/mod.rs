@@ -40,6 +40,14 @@ pub(crate) use templates::vorlage;
 pub const LIB_NAME: &str = "Firma Elektro";
 pub const SECTOR: (&str, &str) = ("FE", "Firma Elektro");
 
+/// The device terminal: one terminal of a device drawn elsewhere.
+pub const DEVICE_TERMINAL: &str = "FEX007";
+
+/// The device terminal as a symbol, from its description (the same bytes the library holds).
+pub fn device_terminal() -> kxewf::library::SymbolFile {
+    kxewf::library::SymbolFile::parse(&kxewf::symwrite::symbol_bytes(&terminals::geraeteklemme())).expect("the device terminal reads back")
+}
+
 /// Writes (or renews) the library in `<Firma>/Symbole/` and returns its folder.
 pub fn create_electro_library(company_dir: &Path) -> std::io::Result<PathBuf> {
     write_library(&company_dir.join("Symbole"), LIB_NAME, SECTOR, &groups())

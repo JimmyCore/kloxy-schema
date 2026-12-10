@@ -146,9 +146,9 @@ pub(super) fn set_device_tag(ctx: &mut ToolCtx, a: args::SetDeviceTag) -> ToolRe
     let doc = s.doc(page).ok_or("Blatt nicht gefunden")?;
     let m = kxewf::model::sheet(doc);
     let dev = kxewf::model::from_handle(a.handle).and_then(|id| m.device_of(id)).ok_or("Handle ist kein Gerät")?;
-    dev.text(&kxmodel::Field::Tag).ok_or("Gerät hat kein Kennzeichenfeld")?;
-    let device = dev.id;
-    crate::ops::apply(s, page, |sheet| Edit::SetTag { sheet, device, tag: tag.clone() })?;
+    let field = dev.text(&kxmodel::Field::Tag).ok_or("Gerät hat kein Kennzeichenfeld")?.id;
+    // as F2: renames the device when this view carries it, else gives the view to the device of that name
+    crate::ops::set_text(s, page, field, &tag)?;
     ctx.changed = true;
     Ok((json!({"ok": true}), format!("Kennzeichen {tag}")))
 }
@@ -192,4 +192,43 @@ pub(super) fn set_text(ctx: &mut ToolCtx, a: args::SetText) -> ToolResult {
     crate::ops::set_text(s, page, id, &text)?;
     ctx.changed = true;
     Ok((json!({"ok": true}), format!("Text geändert: „{}“", text.replace('\n', " "))))
+}
+
+/// The device of a tag the model gives (`-P3`, `P3`).
+fn device_of_tag(s: &Session, tag: &str) -> Result<kxmodel::DeviceId, String> {
+    let t = tag.trim().rsplit('-').next().unwrap_or_default();
+    s.devices().by_tag(t).map(|d| d.id).ok_or_else(|| format!("Ein Gerät -{t} gibt es nicht. Kennzeichen aus get_page oder read_list (geraete)."))
+}
+
+pub(super) fn link_to_device(ctx: &mut ToolCtx, a: args::LinkToDevice) -> ToolResult {
+    ctx.ensure_proposal()?;
+    let page = ctx.page;
+    let handles = ids_of(ctx.session.as_ref(), page, &a.handles)?;
+    let s = ctx.session.as_mut().ok_or("Kein Dokument geöffnet")?;
+    let dev = device_of_tag(s, &a.tag)?;
+    for h in &handles {
+        crate::devices::link(s, page, *h, dev)?;
+    }
+    ctx.changed = true;
+    let tag = s.devices().device(dev).map(|d| d.tag.clone()).unwrap_or_default();
+    Ok((json!({"linked": handles.len(), "tag": format!("-{tag}")}), format!("{} Symbol(e) mit -{tag} verknüpft", handles.len())))
+}
+
+pub(super) fn add_device_terminals(ctx: &mut ToolCtx, a: args::AddDeviceTerminals) -> ToolResult {
+    ctx.ensure_proposal()?;
+    let page = ctx.page;
+    for i in 0..a.pins.len() {
+        ctx.within_paper(a.x + 40.0 * i as f64, a.y)?;
+    }
+    let s = ctx.session.as_mut().ok_or("Kein Dokument geöffnet")?;
+    let dev = device_of_tag(s, &a.tag)?;
+    let mut out = Vec::new();
+    for (i, pin) in a.pins.iter().enumerate() {
+        let at = [a.x + 40.0 * i as f64, a.y];
+        let view = crate::devices::add_terminal(s, page, at, dev, Some(pin.trim()))?;
+        out.push(json!({"handle": kxewf::model::handle(view), "pin": pin.trim(), "x": r1(at[0]), "y": r1(at[1])}));
+    }
+    ctx.changed = true;
+    let tag = s.devices().device(dev).map(|d| d.tag.clone()).unwrap_or_default();
+    Ok((json!({"terminals": out, "tag": format!("-{tag}")}), format!("Anschlüsse {} von -{tag} gesetzt", a.pins.join(", "))))
 }

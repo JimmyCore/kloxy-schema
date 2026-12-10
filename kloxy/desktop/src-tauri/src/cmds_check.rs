@@ -33,6 +33,11 @@ pub async fn chan_fix(core: State<'_, CoreHandle>, gen: u64, idx: Option<usize>)
 }
 
 #[tauri::command]
+pub async fn device_check(core: State<'_, CoreHandle>) -> Result<Findings, String> {
+    core.call_r(|c| c.doc.device_check()).await
+}
+
+#[tauri::command]
 pub async fn pipe_check(core: State<'_, CoreHandle>) -> Result<Findings, String> {
     core.call_r(|c| c.doc.pipe_check()).await
 }

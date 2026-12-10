@@ -17,6 +17,7 @@
 
 pub mod checks;
 pub mod convert;
+pub mod devices;
 pub mod editing;
 pub mod geom;
 pub mod library;

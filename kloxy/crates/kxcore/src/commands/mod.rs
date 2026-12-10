@@ -11,12 +11,14 @@ use kxsdk::wiring::linemode::LineMode;
 use serde::Serialize;
 
 mod arrange;
+mod devices;
 mod inspect;
 mod register;
 mod tags;
 
 use crate::workspace::PROPOSAL_OPEN;
 use arrange::{align, distribute, to_grid};
+pub(crate) use devices::{selected_register_device, view_placed};
 pub use inspect::{inspect, DeviceInfo, Inspect};
 pub use register::COMMANDS;
 pub(crate) use tags::set_tag_mode_header;
@@ -201,6 +203,9 @@ fn exec_core(w: &mut Workspace, id: &str, arg: Option<&str>) -> CommandOut {
             None => failed(w, "Kein Feldgerät angegeben. Links unter „Zu platzieren“ ein Gerät wählen."),
         },
         "dev.tag" => set_tag(w, arg.unwrap_or("")),
+        "dev.foreign" => devices::set_foreign(w, arg),
+        "dev.link" => devices::link(w, arg),
+        "dev.view" => devices::add_view(w, arg),
         "file.saveas" => match arg.filter(|a| !a.trim().is_empty()).map(|a| crate::docs::projdata::path_guard(w, a).and_then(|_| w.save_as(std::path::Path::new(a)))) {
             Some(Ok(p)) => {
                 let warn = w.take_message();
@@ -444,6 +449,7 @@ fn exec_core(w: &mut Workspace, id: &str, arg: Option<&str>) -> CommandOut {
         "check.texts" => crate::check::checks::check_texts_cmd(w, arg),
         "check.pipes" => crate::check::checks::check_pipes_cmd(w),
         "check.attributes" => crate::check::checks::check_attributes_cmd(w),
+        "check.devices" => crate::check::checks::check_devices_cmd(w),
         "sim.toggle" | "sim.reset" => crate::check::sim::command(w, id, arg),
         "out.svg" => crate::docs::revview::out_svg_cmd(w, arg),
         "out.revpdf" => crate::docs::revview::out_revpdf_cmd(w, arg),
