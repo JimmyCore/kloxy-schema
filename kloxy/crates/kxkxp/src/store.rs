@@ -2,6 +2,7 @@
 //! (`crate::model`). What the store cannot do yet it refuses with a German message.
 
 mod book;
+mod breaks;
 mod follow;
 mod place;
 mod text;

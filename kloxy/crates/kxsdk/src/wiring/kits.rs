@@ -15,7 +15,7 @@ use crate::geom::P;
 use kxmodel::edit::{Store, Symbol};
 use kxmodel::SheetId;
 
-pub use super::rails::{busy_heights, crossed_by, plan_missing, plan_rails, rail_geometry, rails_of, strip_context, Rail, RAIL_SETS, RAIL_STEP};
+pub use super::rails::{busy_heights, crossed_by, goes_on, missing_rails, plan_missing, plan_rails, put_rails, rail_geometry, rails_of, strip_context, BreakSyms, Rail, RAIL_SETS, RAIL_STEP};
 
 /// A ready-made circuit hanging from the rails.
 pub struct Kit {

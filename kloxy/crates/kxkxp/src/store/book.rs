@@ -28,7 +28,7 @@ pub trait FormReader: Send + Sync {
     fn drawing(&self, form: &FormDef, texts: &[(usize, String)]) -> Vec<Vec<Prim>>;
 }
 
-fn read_error(e: crate::io::ReadError) -> EditError {
+pub(super) fn read_error(e: crate::io::ReadError) -> EditError {
     EditError::Refused(e.to_string())
 }
 
@@ -357,6 +357,10 @@ impl Book for Project {
         Some(SheetId::from_u32(id))
     }
 
+    fn break_points(&self) -> Vec<kxmodel::breaks::BreakPoint> {
+        self.break_points_now()
+    }
+
     fn head(&self, sheet: SheetId) -> Option<HeadData> {
         let e = self.folder.data.project.sheets.iter().find(|s| s.id == sheet.as_u32())?;
         let facts = match self.folder.loaded(e.id) {
@@ -372,6 +376,7 @@ impl Book for Project {
             SheetEdit::Delete { sheet } => self.delete_sheet(*sheet).map(|_| None),
             SheetEdit::SetHead { sheet, head } => self.set_head(*sheet, head).map(|_| None),
             SheetEdit::Copy { sheet, number, title, swaps } => self.copy_sheet(*sheet, *number, title, swaps).map(Some),
+            SheetEdit::LinkBreaks => self.link_breaks().map(|_| None),
         }
     }
 }

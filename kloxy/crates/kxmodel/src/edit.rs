@@ -404,6 +404,9 @@ pub enum SheetEdit {
     /// number of the sheet takes the new one. The devices are placed anew: a tag of a device already in the project is
     /// that device, links go only to devices copied along.
     Copy { sheet: SheetId, number: i64, title: String, swaps: Vec<(String, String)> },
+    /// Pairs all break points of the project again ([`crate::breaks::pair`]) and writes on each the location of its
+    /// counterpart on the other sheet.
+    LinkBreaks,
 }
 
 /// A sheet of the book.
@@ -421,6 +424,8 @@ pub trait Book {
     fn open_sheet(&mut self, number: i64) -> Option<SheetId>;
     /// The head data of a sheet.
     fn head(&self, sheet: SheetId) -> Option<HeadData>;
+    /// The break points of the project on its sheets.
+    fn break_points(&self) -> Vec<crate::breaks::BreakPoint>;
     /// Applies `edit`; gives the new sheet of [`SheetEdit::Add`].
     fn apply_sheet(&mut self, edit: &SheetEdit) -> Result<Option<SheetId>, EditError>;
     /// The devices of the project with all their placements.

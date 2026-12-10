@@ -3,10 +3,12 @@
 //! book back on both.
 
 use super::drawing::picture;
-use super::parity::{both, compare, PAGE};
+use super::parity::{both, compare, spot, PAGE};
+use kxewf::library::{Library, SymbolFile};
 use kxewf::session::Session;
-use kxmodel::edit::{Book, FormDef, HeadData, History, SheetEdit, SymbolBody, Undo};
-use kxmodel::SheetId;
+use kxmodel::breaks::BreakPoint;
+use kxmodel::edit::{Book, Edit, FormDef, HeadData, History, SheetEdit, Store, SymbolBody, Undo};
+use kxmodel::{Field, SheetId};
 use std::sync::Arc;
 
 /// The form of the sample sheet: its locked elements.
@@ -36,6 +38,7 @@ fn label(edit: &SheetEdit) -> String {
         SheetEdit::Delete { sheet } => format!("deleting {sheet:?}"),
         SheetEdit::SetHead { sheet, head } => format!("setting the head of {sheet:?} to {head:?}"),
         SheetEdit::Copy { sheet, number, swaps, .. } => format!("copying {sheet:?} to {number} with {swaps:?}"),
+        SheetEdit::LinkBreaks => "pairing the break points".into(),
     }
 }
 
@@ -187,4 +190,55 @@ fn a_sheet_copied_with_its_devices_gives_the_same_book_on_both_stores() {
     assert_eq!((ds.revert(&mut s), dk.revert(&mut k)), (0, 0));
     assert_eq!(Book::sheets(&k), before, "the book as it was");
     same_book(&mut s, &mut k, "undo");
+}
+
+/// Places a break point of `kind` with potential `potential` on `sheet` of either store; gives its placement.
+fn put_break<S: Store + ?Sized>(st: &mut S, sheet: SheetId, symbol: &kxmodel::edit::Symbol, at: kxmodel::P, potential: &str) -> kxmodel::PlacementId {
+    let new = st.apply(&Edit::Place { sheet, symbol: symbol.clone(), at, tag: Some("-W9".into()) }).expect("placed").new;
+    let m = st.sheet(sheet).unwrap();
+    let d = m.device_of(new[0]).expect("the break point");
+    let pin = d.pins[0].id;
+    st.apply(&Edit::SetPinName { sheet, pin, name: potential.into() }).expect("named");
+    d.placement.expect("a placement")
+}
+
+#[test]
+fn break_points_are_paired_the_same_on_both_stores() {
+    let (mut s, mut k, sheet, p) = both("book-breaks");
+    k.load_all().unwrap();
+    let sorted = |mut v: Vec<BreakPoint>| {
+        v.sort_by_key(|b| b.id);
+        v
+    };
+    let points = sorted(Book::break_points(&s));
+    assert!(points.len() > 4, "the sample has break points: {points:?}");
+    assert_eq!(points, sorted(Book::break_points(&k)), "both stores read the same break points");
+    // paired as the sample is: the same on both
+    apply(&mut s, &mut k, &SheetEdit::LinkBreaks);
+
+    // a rail that ends on the sample sheet and goes on two sheets later, of a new potential
+    let lib = Library::open(&kxsdk::library::electrical::create_electro_library(&p.dir().join("firma")).unwrap());
+    let index = kxsdk::tools::build_sym_index(std::slice::from_ref(&lib));
+    let sym = |kind: &str| kxsdk::ops::symbol(&SymbolFile::load(&index.iter().find(|i| i.kind.trim() == kind).unwrap_or_else(|| panic!("{kind}")).path).unwrap());
+    let later = Book::sheets(&s).iter().map(|i| i.number).find(|n| *n > PAGE + 1).expect("a later sheet");
+    let later = s.open_sheet(later).zip(k.open_sheet(later)).map(|(a, _)| a).unwrap();
+    let (ms, mk) = (s.mark(), k.mark());
+    let at = spot(&s, 0.0, -200.0);
+    let (onward, back) = (sym("lAbb_nxt"), sym("lAbb_prv"));
+    let a = (put_break(&mut s, sheet, &onward, at, "Z9"), put_break(&mut s, later, &back, at, "Z9"));
+    let b = (put_break(&mut k, sheet, &onward, at, "Z9"), put_break(&mut k, later, &back, at, "Z9"));
+    assert_eq!(a, b, "the same placements");
+    apply(&mut s, &mut k, &SheetEdit::LinkBreaks);
+    for (what, register) in [("ewf", s.devices()), ("kloxy", Arc::new(kxkxp::model::devices(&k.folder.data)))] {
+        assert_eq!(register.placement(a.0).and_then(|p| p.master), Some(a.1), "{what}: the end goes on at its continuation");
+        assert_eq!(register.placement(a.1).and_then(|p| p.master), Some(a.0), "{what}: and back");
+    }
+    let shown = |st: &dyn Store| st.sheet(sheet).unwrap().devices.iter().find(|d| d.placement == Some(a.0)).and_then(|d| d.text(&Field::Location)).map(|t| t.text.clone());
+    let want = format!("/{}", s.devices().placement(a.1).unwrap().location);
+    assert_eq!((shown(&s), shown(&k)), (Some(want.clone()), Some(want)), "the end shows where the rail goes on");
+
+    let (ds, dk) = (s.since(&ms), k.since(&mk));
+    assert_eq!((ds.revert(&mut s), dk.revert(&mut k)), (0, 0));
+    same_book(&mut s, &mut k, "undo");
+    assert_eq!(sorted(Book::break_points(&k)), points, "the break points as they were");
 }

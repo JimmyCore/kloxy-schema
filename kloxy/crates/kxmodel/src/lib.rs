@@ -9,6 +9,7 @@
 //! `kind() == "Symb"`). A test in `kxewf` counts the remaining raw accesses.
 
 mod attr;
+pub mod breaks;
 mod conductor;
 mod devices;
 pub mod draw;
