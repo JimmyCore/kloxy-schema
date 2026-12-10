@@ -112,7 +112,7 @@ impl Workspace {
         }
         if self.ai.sessions[i].conversation.is_empty() {
             // a page that does not exist (0: the UI has not reported one yet) would be the place of all tools:
-            // then the last selected or the first page
+            // then the last selected or the first page; set before the access is checked, so the task has it either way
             self.ai.sessions[i].ctx_page = self.valid_page(page);
         }
         // the user's choice for this session (model, effort, internet) overrides the agent

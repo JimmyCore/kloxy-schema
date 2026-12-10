@@ -32,6 +32,7 @@ impl Session {
         })
     }
 
+    /// Sets title, plant, place and index of page `num` and updates the form fields. An emptied index is written `-`.
     pub fn set_page_settings(&mut self, num: i64, s: &PageSettings) {
         let Some(old) = self.page_settings(num) else { return };
         if old == *s {
@@ -59,12 +60,12 @@ impl Session {
         let _ = self.update_fields();
     }
 
-    /// Sets the creation date of page `num` (`iso` = yyyy-mm-dd) and updates the form fields. `false` if unchanged or no project.
     /// The day sheet `num` was made, `yyyy-mm-dd` as the project keeps it.
     pub fn page_created(&self, num: i64) -> Option<String> {
         self.pge_record(num)?.get_str("cre")
     }
 
+    /// Sets the creation date of page `num` (`iso` = yyyy-mm-dd) and updates the form fields. `false` if unchanged or no project.
     pub fn set_page_created(&mut self, num: i64, iso: &str) -> bool {
         let Some(r) = self.pge_record(num) else { return false };
         if r.get_str("cre").unwrap_or_default() == iso {

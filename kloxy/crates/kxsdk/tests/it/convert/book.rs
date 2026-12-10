@@ -1,9 +1,10 @@
-//! Adding and deleting sheets through `Book` gives the same book on an EWF project and on its kloxy copy: the same new
-//! sheet, the same data fields on every sheet, the same register, and undo brings the book back on both.
+//! Adding and deleting sheets and changing their heads through `Book` gives the same book on an EWF project and on its
+//! kloxy copy: the same new sheet, the same head and data fields on every sheet, the same register, and undo brings the
+//! book back on both.
 
 use super::parity::{both, compare, PAGE};
 use kxewf::session::Session;
-use kxmodel::edit::{Book, FormDef, History, SheetEdit, SymbolBody, Undo};
+use kxmodel::edit::{Book, FormDef, HeadData, History, SheetEdit, SymbolBody, Undo};
 use kxmodel::SheetId;
 use kxsdk::convert::EwfForms;
 use std::sync::Arc;
@@ -16,13 +17,14 @@ fn form(s: &mut Session) -> Arc<FormDef> {
     Arc::new(FormDef { name: "Formular".into(), body: SymbolBody::Ewf(doc.to_bytes()) })
 }
 
-/// Both books list the same sheets, and every sheet has the same model, register and look.
+/// Both books list the same sheets, and every sheet has the same head, model, register and look.
 fn same_book(s: &mut Session, k: &mut kxkxp::store::Project, what: &str) {
     let (a, b) = (Book::sheets(s), Book::sheets(k));
     assert_eq!(a, b, "the sheets of the book after {what}");
     for info in a {
         let (x, y) = (s.open_sheet(info.number), k.open_sheet(info.number));
         assert_eq!(x, y, "the id of sheet {} after {what}", info.number);
+        assert_eq!(s.head(x.unwrap()), k.head(x.unwrap()), "the head of sheet {} after {what}", info.number);
         compare(s, k, x.expect("sheet"), &format!("{what}, sheet {}", info.number));
     }
 }
@@ -32,6 +34,7 @@ fn label(edit: &SheetEdit) -> String {
     match edit {
         SheetEdit::Add { number, title, .. } => format!("adding sheet {number} «{title}»"),
         SheetEdit::Delete { sheet } => format!("deleting {sheet:?}"),
+        SheetEdit::SetHead { sheet, head } => format!("setting the head of {sheet:?} to {head:?}"),
     }
 }
 
@@ -108,4 +111,37 @@ fn without_a_form_reader_the_kloxy_store_refuses_a_new_sheet() {
     let r = k.apply_sheet(&SheetEdit::Add { number: 9000, title: "Neu".into(), form });
     assert!(matches!(r, Err(kxmodel::edit::EditError::Refused(_))), "{r:?}");
     assert!(Book::sheets(&k).iter().all(|i| i.number != 9000));
+}
+
+#[test]
+fn the_head_of_a_sheet_changes_the_same_on_both_stores() {
+    let (mut s, mut k, sheet, _p) = both("book-head");
+    k.load_all().unwrap();
+    let before = s.head(sheet).expect("the head of the sample sheet");
+    let (ms, mk) = (s.mark(), k.mark());
+    let head = |title: &str, plant: &str, place: &str, index: &str| HeadData { title: title.into(), plant: plant.into(), place: place.into(), index: index.into() };
+
+    apply(&mut s, &mut k, &SheetEdit::SetHead { sheet, head: head("Neuer Titel", "A9", "S1", "b") });
+    assert_eq!(k.head(sheet), Some(head("Neuer Titel", "A9", "S1", "b")));
+    let shown = fields(&k, sheet);
+    for (key, want) in [("Pge_tit_0", "Neuer Titel"), ("Pge_anl", "=A9"), ("Pge_ort", "+S1"), ("Pge_idx", "b")] {
+        assert!(shown.iter().any(|(k, t)| k == key && t == want), "{key} shows {want}: {shown:?}");
+    }
+    assert!(Book::sheets(&k).iter().any(|i| i.number == PAGE && i.title == "Neuer Titel"), "the book lists the new title");
+    // an emptied index is the index before the first revision; emptied texts are empty
+    apply(&mut s, &mut k, &SheetEdit::SetHead { sheet, head: head("", "", "", "") });
+    assert_eq!(k.head(sheet), Some(head("", "", "", "-")));
+
+    let (ds, dk) = (s.since(&ms), k.since(&mk));
+    assert_eq!((ds.revert(&mut s), dk.revert(&mut k)), (0, 0));
+    same_book(&mut s, &mut k, "undo");
+    assert_eq!(k.head(sheet), Some(before), "the head as it was");
+    assert!(apply_err(&mut s, &mut k, SheetId::from_u32(9999)), "a sheet that is not there is refused on both");
+}
+
+/// Setting the head of `sheet` is refused on both stores the same way.
+fn apply_err(s: &mut Session, k: &mut kxkxp::store::Project, sheet: SheetId) -> bool {
+    let edit = SheetEdit::SetHead { sheet, head: HeadData::default() };
+    let (a, b) = (s.apply_sheet(&edit), k.apply_sheet(&edit));
+    a.is_err() && a == b
 }

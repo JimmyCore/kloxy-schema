@@ -372,7 +372,18 @@ pub struct FormDef {
     pub body: SymbolBody,
 }
 
-/// A change of the book of a project: sheets come and go. The data fields of every form follow
+/// What the head of a sheet says about it, as the book lists it and its form shows it.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct HeadData {
+    pub title: String,
+    /// plant (`=`) and place (`+`) without their sign
+    pub plant: String,
+    pub place: String,
+    /// revision index; empty is written as `-`, the index before the first revision
+    pub index: String,
+}
+
+/// A change of the book of a project: sheets come and go, their heads change. The data fields of every form follow
 /// ([`crate::form::field_text`]).
 #[derive(Clone, Debug, PartialEq)]
 pub enum SheetEdit {
@@ -380,6 +391,8 @@ pub enum SheetEdit {
     Add { number: i64, title: String, form: std::sync::Arc<FormDef> },
     /// Deletes a sheet with the devices on it; references to them from other sheets are cleared.
     Delete { sheet: SheetId },
+    /// Sets the head data of a sheet.
+    SetHead { sheet: SheetId, head: HeadData },
 }
 
 /// A sheet of the book.
@@ -395,6 +408,8 @@ pub trait Book {
     fn sheets(&self) -> Vec<SheetInfo>;
     /// The id of sheet `number`, read first when it was not read yet.
     fn open_sheet(&mut self, number: i64) -> Option<SheetId>;
+    /// The head data of a sheet.
+    fn head(&self, sheet: SheetId) -> Option<HeadData>;
     /// Applies `edit`; gives the new sheet of [`SheetEdit::Add`].
     fn apply_sheet(&mut self, edit: &SheetEdit) -> Result<Option<SheetId>, EditError>;
 }
