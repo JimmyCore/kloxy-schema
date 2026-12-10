@@ -4,6 +4,7 @@ use super::parity::{both, compare, spot, PAGE};
 use kxewf::library::{Library, SymbolFile};
 use kxmodel::edit::{Book, Store};
 use kxsdk::wiring::feeder::{self, Bands, FieldSyms};
+use kxsdk::wiring::group;
 use kxsdk::wiring::kits::{self, KitSyms, KITS};
 use std::collections::BTreeMap;
 
@@ -112,4 +113,86 @@ fn new_rails_and_their_break_points_give_the_same_project_on_both_stores() {
     }
     let onward = |b: &[kxmodel::breaks::BreakPoint]| b.iter().filter(|p| p.page == bare[0] && p.onward && ["L1", "L2", "L3", "N", "PE"].contains(&p.potential.as_str())).count();
     assert_eq!(onward(&Book::break_points(&k)), 5, "the first sheet goes on to the second: {:?}", Book::break_points(&k));
+}
+
+/// Library symbols of the company library, as the group builder asks for them.
+struct Company {
+    index: Vec<kxsdk::tools::SymInfo>,
+}
+
+impl Company {
+    fn sym(path: &std::path::Path) -> kxmodel::edit::Symbol {
+        kxsdk::ops::symbol(&SymbolFile::load(path).unwrap())
+    }
+    fn named(&self, name: &str, kind: &str) -> Result<kxmodel::edit::Symbol, String> {
+        let i = self.index.iter().find(|i| i.name.trim() == name && i.kind.trim() == kind).ok_or_else(|| format!("{name} ({kind}) fehlt"))?;
+        Ok(Self::sym(&i.path))
+    }
+    fn paths(&self, device: &str) -> Result<feeder::FieldPaths, String> {
+        feeder::resolve(&self.index, &BTreeMap::new(), device)
+    }
+}
+
+impl group::Symbols for Company {
+    fn kit(&mut self, k: usize, g: &kits::KitGeometry) -> Result<KitSyms, String> {
+        let motor = feeder::field_devices(&self.index).into_iter().find(|d| d.kind.trim().starts_with("MGer_M")).map(|d| d.name.clone()).ok_or("kein Motor")?;
+        let fp = self.paths(&motor)?;
+        Ok(KitSyms {
+            protect: self.named(g.protect.0, g.protect.1)?,
+            load: self.named(g.load.0, g.load.1)?,
+            term_first: Self::sym(&fp.term_first),
+            term_next: Self::sym(&fp.term_next),
+            term_pe: fp.term_pe.as_deref().map(Self::sym),
+            term_n: fp.term_n.as_deref().map(Self::sym),
+            cable: KITS[k].cable.then(|| (Self::sym(&fp.cab_first), Self::sym(&fp.cab_next))),
+        })
+    }
+    fn feeder(&mut self, device: &str) -> Result<(Vec<(String, kxsdk::geom::P)>, FieldSyms), String> {
+        let fp = self.paths(device)?;
+        let syms = FieldSyms {
+            device: Self::sym(&fp.device),
+            term_first: Self::sym(&fp.term_first),
+            term_next: Self::sym(&fp.term_next),
+            term_pe: fp.term_pe.as_deref().map(Self::sym),
+            term_n: fp.term_n.as_deref().map(Self::sym),
+            cab_first: Self::sym(&fp.cab_first),
+            cab_next: Self::sym(&fp.cab_next),
+        };
+        Ok((fp.pins.clone(), syms))
+    }
+    fn breaks(&mut self) -> Result<kits::BreakSyms, String> {
+        let kind = |k: &str| self.index.iter().find(|i| i.kind.trim() == k).map(|i| Self::sym(&i.path)).ok_or_else(|| format!("{k} fehlt"));
+        Ok(kits::BreakSyms { back: kind("lAbb_prv")?, onward: kind("lAbb_nxt")? })
+    }
+}
+
+#[test]
+fn a_group_of_typicals_in_one_call_gives_the_same_model_on_both_stores() {
+    let (mut s, mut k, sheet, p) = both("group");
+    let lib = Library::open(&kxsdk::library::electrical::create_electro_library(&p.dir().join("firma")).unwrap());
+    let index = kxsdk::tools::build_sym_index(std::slice::from_ref(&lib));
+    let motor = feeder::field_devices(&index).into_iter().find(|d| d.kind.trim().starts_with("MGer_M")).expect("a motor").name.clone();
+    let heating = KITS.iter().position(|k| k.name == "Heizung 3~").unwrap();
+    let list = vec![
+        group::Typical { name: "Heizung".into(), parts: vec![group::Part::Kit(heating)] },
+        group::Typical { name: "Pumpe".into(), parts: vec![group::Part::Feeder(motor.clone())] },
+        group::Typical { name: "Heizung mit Pumpe".into(), parts: vec![group::Part::Kit(heating), group::Part::Feeder(motor)] },
+        group::Typical { name: "Zu viel".into(), parts: vec![group::Part::Feeder("x".into()); 40] },
+    ];
+    let page = PAGE;
+    let o = spot(&s, 0.0, 0.0);
+    let layout = group::Layout { line: o[1], bands: Bands::default(), protect: None, x: (o[0] / 2.0 / 10.0).round() * 10.0, right: o[0] + 600.0 };
+    let mut c = Company { index };
+    let a = group::build_group(&mut s, page, &layout, &list, &mut c).unwrap();
+    let b = group::build_group(&mut k, page, &layout, &list, &mut c).unwrap();
+    assert_eq!(a, b, "what the group reports");
+    assert!(a.errors.is_empty(), "{:?}", a.errors);
+    let names: Vec<&str> = a.placed.iter().map(|p| p.0.as_str()).collect();
+    assert_eq!(names, ["Heizung", "Pumpe", "Heizung mit Pumpe"], "{a:?}");
+    assert_eq!(a.no_room, ["Zu viel"]);
+    // a package reports its terminals and cable, a feeder its device
+    assert!(a.placed[0].1[0].cable_tag.starts_with("-W"), "{:?}", a.placed[0]);
+    assert!(a.placed[1].1[0].device_tag.starts_with("-M"), "{:?}", a.placed[1]);
+    assert_eq!(a.placed[2].1.len(), 2);
+    compare(&s, &k, sheet, "a group of typicals");
 }

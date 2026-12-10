@@ -32,7 +32,7 @@ in the converter).
 | BLD-4a | Kits under the rails through operations: kit and field feeder share one way to place what hangs in a path; rails are read from the model, where new rails go from `Book` and `Store` | kit placing gives the same EWF bytes; the same kits on the kloxy store give the same model | done |
 | BLD-4b | New rails through operations: the rail wires and their break points, paired with the neighbour sheets by one rule of the model (`kxmodel::breaks`, `SheetEdit::LinkBreaks`) | insert tests unchanged; parity of the rails and their cross references on kloxy | done |
 | BLD-4c | Macros and own nets as captured drawings placed through operations, the format of typicals | insert tests unchanged; a macro placed on both stores gives the same model | open |
-| BLD-5 | Electrical typicals and unit chains through operations (`build_typicals`, chains) | a heating group in one call on both stores | open |
+| BLD-5 | Electrical typicals through operations: a list of packages and field feeders drawn side by side from explicit heights and library symbols (`wiring::group`); the AI tool keeps its own path so that each tool is recorded for the proposal | a heating group in one call on both stores | done |
 | BLD-6 | Principle builder through operations (media, pipe network, flow arrows, labels) | principle tests unchanged; parity on kloxy | open |
 | BLD-7 | Company template and form as model objects: a new project from the company template in either store | a new project from the template opens on both stores with the same sheets | open |
 | BLD-8 | "Neues Projekt" asks for the format; features EWF cannot keep are shown disabled with "Nur in kloxy-Projekten" | live: create both, draw a feeder and a typical, save, open again | open |
