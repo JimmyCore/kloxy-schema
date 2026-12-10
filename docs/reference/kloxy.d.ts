@@ -308,7 +308,38 @@ declare const kx: {
     y: number;
   }): any;
   /**
-   * Setzt das Kennzeichen eines Geräts (auch vorhandener Geräte, Handle aus get_page).
+   * Macht Symbole zu Ansichten eines vorhandenen Geräts: weitere Klemmen gehören danach zur Leiste, Kontakte zur Spule, Teilsymbole zeigen das Kennzeichen des Geräts. Für Symbole ohne Gerät (Befund «Teilsymbol lose») oder um eine Ansicht einem anderen Gerät zuzuordnen.
+   */
+  link_to_device(args: {
+    /**
+     * Handles der Symbole aus get_page: weitere Klemmen einer Leiste, Kontakte, Teilsymbole
+     */
+    handles: number[];
+    /**
+     * Kennzeichen des Geräts, z. B. -X1 oder -P3
+     */
+    tag: string;
+  }): any;
+  /**
+   * Zeigt Anschlüsse eines vorhandenen Geräts (auch von einem anderen Blatt) auf diesem Blatt als Geräteklemmen, etwa die Störmeldung 11/14 einer Pumpe. Jede Klemme trägt das Kennzeichen des Geräts und gehört zu ihm; gibt die Anschlusspunkte zurück.
+   */
+  add_device_terminals(args: {
+    /**
+     * Namen der Anschlüsse, z. B. ["11", "14"]; je einer wird eine Geräteklemme
+     */
+    pins: string[];
+    /**
+     * Kennzeichen des vorhandenen Geräts, z. B. -P3 (auch auf einem anderen Blatt)
+     */
+    tag: string;
+    /**
+     * x der ersten Klemme; die weiteren folgen je 40 pt nach rechts
+     */
+    x: number;
+    y: number;
+  }): any;
+  /**
+   * Setzt das Kennzeichen eines Geräts (auch vorhandener Geräte, Handle aus get_page). Trägt das Symbol ein Gerät mit weiteren Ansichten (Teilsymbole auf anderen Blättern), heissen alle danach so; an einem Kontakt oder Teilsymbol ordnet es nur dieses dem Gerät mit diesem Kennzeichen zu.
    */
   set_device_tag(args: {
     handle: number;
