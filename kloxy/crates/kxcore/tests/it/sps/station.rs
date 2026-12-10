@@ -115,8 +115,8 @@ fn assignment_table_edits_single_fields() {
     assert_eq!(ch(&w, "E5"), None);
 }
 
-/// A box of an earlier library with the terminals at the top becomes the I/O box on opening: mirrored, the terminal
-/// where it was, the wire and the link to its channel row kept.
+/// A box of an earlier library with the terminals at the top becomes the I/O box on opening: mirrored, so it hangs on
+/// the same side, the terminal where it was, the wire and the link to its channel row kept.
 #[test]
 fn old_up_boxes_become_the_mirrored_io_box() {
     let (mut w, _p, _firm, page, form) = open_sample("oldbox");
@@ -128,6 +128,10 @@ fn old_up_boxes_become_the_mirrored_io_box() {
     let s = w.doc.session.as_mut().unwrap();
     let r = kxsdk::ops::place(s, page, &old, [800.0, 500.0], None).unwrap();
     let bx = s.model(page).unwrap().placement_of(r.iter().copied()).unwrap();
+    // the old box had its outline below the terminal
+    let sym = s.model(page).unwrap().devices.iter().find(|d| d.placement == Some(bx)).unwrap().symbol;
+    kxsdk::ops::apply(s, page, |sheet| kxmodel::edit::Edit::Turn { sheet, ids: vec![sym], turn: kxmodel::edit::Turn::MirrorY }).unwrap();
+    assert_eq!(kxplant::plc::ewf::box_side(&s.model(page).unwrap(), bx), Some(-1.0));
     kxsdk::ops::add_wire(s, page, [800.0, 500.0], [800.0, 400.0], None).unwrap();
     s.plc_link(bx, row).unwrap();
     let wires = |w: &Workspace| w.doc.session.as_ref().unwrap().model(page).unwrap().wires.len();

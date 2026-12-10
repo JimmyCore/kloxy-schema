@@ -1,32 +1,21 @@
-//! Drawing the PLC in EWF's own representation:
-//!
-//! * placing a card = card page: card body `MMod_D` and one channel row `lMod_NNN` per channel (`mod` = card, address
-//!   `AS<Station>.Slot<nn>.<DI|DO|AI|AO><nn>`, terminals), library "Firma SPS" (groups M and Z);
-//! * a box `LAbb_*` from the library is linked with a channel row through "Kanal ▸ Karte ▸ Kanal"
-//!   (`Session::plc_link`): tag of the card, address, texts, terminals and references come along.
-//!
-//! The PLC data follows the drawing (`kxplant::plc::native::derive`).
+//! The PLC commands that draw (`kxplant::plc::draw`): card page, linking a box with a channel, data changes written
+//! into the drawing. The PLC data follows the drawing (`kxplant::plc::native::derive`).
 
 use crate::base::args::{get, parse_args};
 use crate::commands::CommandOut;
 use crate::out::out;
 use crate::plant::plc::{derived, plc_catalog, slot_arg};
 use crate::workspace::Workspace;
-use kxplant::plc::ewf::{self as ew, address};
+use kxplant::plc::draw;
+use kxplant::plc::ewf as ew;
 use kxplant::plc::native::Derived;
-use kxplant::plc::view::{ChannelChoice, PlcSelection};
-use kxplc::layout::layout;
-use kxplc::{Catalog, Channel, ModuleKind, ModuleType};
+use kxplant::plc::view::PlcSelection;
+use kxplc::{Catalog, ModuleKind};
 use kxsdk::library::plc as ps;
 
 /// Whether `sym` is a box (`LAbb_*`).
 pub fn is_box(w: &Workspace, sym: kxmodel::PlacementId) -> bool {
-    w.doc.session.as_ref().and_then(|s| s.devices().placement(sym).map(super::plcdraw::native_box)).unwrap_or(false)
-}
-
-/// Channel row of a card overview (`lMod_*`).
-fn is_row(p: &kxmodel::PlacementInfo) -> bool {
-    p.role == kxmodel::Role::LinkedPart && p.class == kxmodel::Class::PlcModule
+    w.doc.session.as_ref().and_then(|s| s.devices().placement(sym).map(draw::is_linked_box)).unwrap_or(false)
 }
 
 /// Selected box or channel row: (page, symbol). Also channel rows in locked groups.
@@ -36,7 +25,7 @@ fn selected(w: &Workspace) -> Option<(i64, kxmodel::PlacementId)> {
     let sym = m.group_of(*w.view.selection().first()?)?.placement?;
     let devs = s.devices();
     let p = devs.placement(sym)?;
-    (super::plcdraw::native_box(p) || is_row(p)).then_some((w.view.sel_page(), sym))
+    (draw::is_linked_box(p) || draw::is_row(p)).then_some((w.view.sel_page(), sym))
 }
 
 /// The selected box: (page, symbol).
@@ -46,21 +35,7 @@ pub fn selected_box(w: &Workspace) -> Option<(i64, kxmodel::PlacementId)> {
 
 /// Station from `station=1`, `station=AS1` or the tag; without a value the only one (or AS1 if there is none yet).
 fn station_arg(d: Option<&Derived>, args: &[(String, String)]) -> Result<u32, String> {
-    let stations: Vec<u32> = d.map(|d| d.proj.stations.iter().map(|s| s.id).collect()).unwrap_or_default();
-    match get(args, &["station", "as"]).map(str::trim).filter(|s| !s.is_empty()) {
-        None => match stations.len() {
-            0 => Ok(1),
-            1 => Ok(stations[0]),
-            _ => Err("Station angeben (station=AS1).".into()),
-        },
-        Some(s) => {
-            let up = s.to_ascii_uppercase();
-            if let Ok(n) = up.trim_start_matches("AS").parse::<u32>() {
-                return Ok(n);
-            }
-            d.and_then(|d| d.proj.station_by_tag(s)).map(|st| st.id).ok_or_else(|| format!("Station {s} gibt es nicht."))
-        }
-    }
+    draw::station_of(d, get(args, &["station", "as"]))
 }
 
 // ------------------------------------------------------------------ Card page
@@ -91,7 +66,7 @@ pub fn card_sheet(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     };
     let slot = match slot_arg(&args, &["steckplatz", "slot", "platz"]) {
         Ok(Some(s)) => s,
-        Ok(None) => next_slot(&cat, d.as_ref(), station),
+        Ok(None) => draw::next_slot(&cat, d.as_ref(), station),
         Err(e) => return out(w, false, e, vec![]),
     };
     if let Some(at) = d.as_ref().and_then(|d| d.cards.get(&(station, slot))) {
@@ -109,38 +84,18 @@ pub fn card_sheet(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
         return out(w, false, e, vec![]);
     }
     w.doc.mark_side();
-    let Some(h) = w.doc.session.as_ref().and_then(|s| s.doc(num)).map(|d| d.header()) else { return out(w, false, "Blatt nicht geladen.", vec![]) };
-    let [fx, fy, _, fh] = h.frame;
-    // card body on the left (tag and type are left of it), rows from top to bottom
-    let at = [fx + 160.0, fy + fh - 80.0];
-    fn load(w: &mut Workspace, id: &str) -> Option<std::rc::Rc<kxewf::library::SymbolFile>> {
-        let path = w.doc.book.find(id)?.path.clone();
-        w.doc.book.symbol(&path)
-    }
-    let Some(file) = load(w, &card_id) else { return out(w, false, format!("Symbol {card_id} nicht gefunden."), vec![num]) };
-    let Some(range) = w.doc.session.as_mut().and_then(|s| kxsdk::ops::place(s, num, &file, at, None).ok()) else { return out(w, false, "Karte konnte nicht gesetzt werden.", vec![num]) };
-    let card = w.doc.session.as_ref().and_then(|s| s.model(num)).and_then(|d| d.placement_of(range.iter().copied()));
-    let Some(card) = card else { return out(w, false, "Karte ohne Symbolnummer (kein Projekt?).", vec![num]) };
-    let tag = w.doc.session.as_ref().and_then(|s| s.devices().device_of(card).map(|d| d.tag.clone())).unwrap_or_default();
-    if let Some(s) = w.doc.session.as_mut() {
-        s.plc_setup_card(card, &m.typ);
-    }
-    let mut rows = 0;
-    let mut chans: Vec<&Channel> = m.channels.iter().collect();
-    chans.sort_by_key(|c| c.index);
-    for (k, c) in chans.iter().enumerate() {
-        let ans = ps::row_terminals(&m, c);
-        let Ok(file) = kxewf::library::SymbolFile::parse(&kxewf::symwrite::symbol_bytes(&ps::row_symbol(ans.len()))) else { continue };
-        let pt = [at[0] + 40.0, at[1] - ps::ROW_H * k as f64];
-        let bmk = (!tag.is_empty()).then_some(tag.as_str());
-        let Some(r) = w.doc.session.as_mut().and_then(|s| kxsdk::ops::place(s, num, &file, pt, bmk).ok()) else { continue };
-        let row = w.doc.session.as_ref().and_then(|s| s.model(num)).and_then(|d| d.placement_of(r.iter().copied()));
-        if let (Some(row), Some(s)) = (row, w.doc.session.as_mut()) {
-            s.plc_setup_row(row, card, k as u16, &address(station, slot, &m, c), &ans);
-            rows += 1;
-        }
-    }
-    supply(w, num, card, &m, h.frame);
+    let Some(file) = w.doc.book.find(&card_id).map(|e| e.path.clone()).and_then(|p| w.doc.book.symbol(&p)) else {
+        return out(w, false, format!("Symbol {card_id} nicht gefunden."), vec![num]);
+    };
+    let breaks = w.doc.break_symbols();
+    let drawn = match w.doc.session.as_mut() {
+        Some(s) => draw::card_page(s, num, &file, &m, station, slot, breaks.as_ref().map(|(a, b)| (&**a, &**b))),
+        None => Err("Kein Schema geöffnet.".into()),
+    };
+    let draw::CardPage { tag, rows, .. } = match drawn {
+        Ok(c) => c,
+        Err(e) => return out(w, false, e, vec![num]),
+    };
     sync_slot_refs(w);
     w.doc.touch_all();
     w.view.set_page(num);
@@ -170,18 +125,6 @@ pub fn card_or_cpu(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     o
 }
 
-/// Next free slot of the station (by CPU and holders, else after the highest used number).
-fn next_slot(cat: &Catalog, d: Option<&Derived>, station: u32) -> u16 {
-    let used: Vec<u16> = d.map(|d| d.cards.keys().filter(|(s, _)| *s == station).map(|(_, x)| *x).collect()).unwrap_or_default();
-    if let Some(st) = d.and_then(|d| d.proj.station(station)) {
-        let l = layout(cat, st);
-        if let Some(s) = l.slots.iter().map(|s| s.slot).find(|s| !used.contains(s)) {
-            return s;
-        }
-    }
-    used.iter().max().map(|m| m + 1).unwrap_or(0)
-}
-
 // ------------------------------------------------------------------ Linking a box
 
 /// Choice for the context menu and channel choice when a box is selected: all channels of all drawn cards.
@@ -189,46 +132,7 @@ pub fn selection(w: &Workspace) -> Option<PlcSelection> {
     let (page, sym) = selected_box(w)?;
     let cat = plc_catalog();
     let d = derived(w, &cat);
-    let devs = w.doc.session.as_ref()?.devices();
-    let r = devs.placement(sym)?;
-    let row_of_box = r.master;
-    let here = r.location.clone();
-    let mut choices = Vec::new();
-    let (mut tag, mut channel, mut station, mut slot) = (String::new(), String::new(), None, None);
-    if let Some(d) = &d {
-        for st in &d.proj.stations {
-            for pm in &st.modules {
-                let Some(m) = cat.get(&pm.typ) else { continue };
-                let mut chans: Vec<&Channel> = m.channels.iter().collect();
-                chans.sort_by_key(|c| c.index);
-                for c in chans {
-                    let key = (st.id, pm.slot, c.name.to_ascii_uppercase());
-                    let Some(&row) = d.rows.get(&key) else { continue };
-                    let rr = devs.placement(row);
-                    let current = row_of_box == Some(row);
-                    if current {
-                        (tag, channel, station, slot) = (pm.tag.clone(), c.name.clone(), Some(st.id), Some(pm.slot));
-                    }
-                    let drawn = d.boxes.get(&key).cloned().unwrap_or_default();
-                    choices.push(ChannelChoice {
-                        station: st.id,
-                        slot: pm.slot,
-                        card: pm.tag.clone(),
-                        typ: pm.typ.clone(),
-                        channel: c.name.clone(),
-                        kind: c.kind.code().into(),
-                        terminals: rr.map(|x| x.pins.join(", ")).unwrap_or_default(),
-                        address: None,
-                        dp: rr.map(|x| x.text(1).to_string()).unwrap_or_default(),
-                        drawn: if current && drawn == here { String::new() } else { drawn },
-                        fits: true,
-                        current,
-                    });
-                }
-            }
-        }
-    }
-    Some(PlcSelection { role: "kanal".into(), page, tag, channel, station, slot, linked: row_of_box.is_some(), shape: String::new(), choices })
+    draw::selection(&w.doc.session.as_ref()?.devices(), &cat, d.as_ref(), page, sym)
 }
 
 /// `plc.link` for a box: link with the channel row `station=1;steckplatz=5;kanal=AI0`. If the channel needs another
@@ -260,30 +164,17 @@ pub fn link(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     }
     let devs = w.doc.session.as_ref().map(|s| s.devices()).unwrap_or_default();
     let want = devs.placement(row).map(|r| r.pins.len()).unwrap_or(1);
-    let sign = devs.placement(bx).map(|r| r.symbol.clone()).unwrap_or_default();
-    let target = ps::box_for(want);
-    let swap_to = (sign.trim() != target && (ps::BOXES.contains(&sign.trim()) || ps::OLD_UP.iter().any(|(o, _)| *o == sign.trim()))).then_some(target);
-    // own texts of the box (e.g. "Betrieb" from a template) survive the swap
-    let own: Vec<(&str, String)> =
-        devs.placement(bx).map(|p| p.texts.iter().filter(|(n, _)| (1..=3).contains(n)).map(|(n, v)| (["tx1", "tx2", "tx3"][*n as usize - 1], v.clone())).collect()).unwrap_or_default();
+    let swap_to = devs.placement(bx).and_then(|r| draw::swap_for(&r.symbol, want));
+    let file = match swap_to {
+        Some(id) => match w.doc.book.find(id).map(|e| e.path.clone()).and_then(|p| w.doc.book.symbol(&p)) {
+            Some(f) => Some(f),
+            None => return out(w, false, format!("Symbol {id} fehlt in den Bibliotheken."), vec![]),
+        },
+        None => None,
+    };
     w.doc.checkpoint();
     w.doc.mark_side();
-    let mut bx = bx;
-    if let Some(id) = swap_to {
-        match swap_box(w, bx, id) {
-            Ok(n) => bx = n,
-            Err(e) => {
-                w.rollback();
-                return out(w, false, format!("Box konnte nicht getauscht werden: {e}"), vec![]);
-            }
-        }
-        if let Some(s) = w.doc.session.as_mut() {
-            for (k, v) in &own {
-                s.plc_set_text(bx, k, v);
-            }
-        }
-    }
-    let res = w.doc.session.as_mut().map(|s| s.plc_link(bx, row)).unwrap_or(Err("Kein Schema.".into()));
+    let res = w.doc.session.as_mut().map(|s| draw::relink(s, bx, Some(row), file.as_deref())).unwrap_or(Err("Kein Schema.".into()));
     if let Err(e) = res {
         w.rollback();
         return out(w, false, e, vec![]);
@@ -294,52 +185,20 @@ pub fn link(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     out(w, true, format!("Box verknüpft: {tag} {channel}."), vec![])
 }
 
-/// Swaps the box `bx` for the library box `id`, keeping the side it hangs on (a box mirrored below the wires stays
-/// mirrored) and its wires. Returns the new box.
-pub(crate) fn swap_box(w: &mut Workspace, bx: kxmodel::PlacementId, id: &str) -> Result<kxmodel::PlacementId, String> {
-    let path = w.doc.book.find(id).map(|e| e.path.clone()).ok_or_else(|| format!("Symbol {id} fehlt in den Bibliotheken."))?;
-    let file = w.doc.book.symbol(&path).ok_or_else(|| format!("Symbol {id} ist defekt."))?;
-    let s = w.doc.session.as_mut().ok_or("Kein Schema.")?;
-    let (page, _) = s.locate(bx).ok_or("Box nicht gefunden.")?;
-    let m = s.model(page).ok_or("Blatt nicht geladen.")?;
-    let before = ew::box_side(&m, bx).unwrap_or(1.0);
-    let elem = m.devices.iter().find(|d| d.placement == Some(bx)).map(|d| d.symbol).ok_or("Box nicht gefunden.")?;
-    let range = s.swap_symbol(page, elem, &file)?;
-    let m = s.model(page).ok_or("Blatt nicht geladen.")?;
-    let new = m.placement_of(range.iter().copied()).ok_or("Box ohne Symbolnummer.")?;
-    if ew::box_side(&m, new).unwrap_or(1.0) != before {
-        let ids = m.devices.iter().find(|d| d.placement == Some(new)).map(|d| vec![d.symbol]).unwrap_or_default();
-        kxsdk::ops::apply(s, page, |sheet| kxmodel::edit::Edit::Turn { sheet, ids, turn: kxmodel::edit::Turn::MirrorY }).map_err(|e| e.to_string())?;
-    }
-    w.doc.touch(page);
-    Ok(new)
-}
-
 /// Boxes of an earlier library with the terminals at the top become the I/O box, mirrored: same look, same wires,
 /// same link. Returns how many.
 pub(crate) fn convert_old_boxes(w: &mut Workspace) -> usize {
-    let old: Vec<(kxmodel::PlacementId, &str, Option<kxmodel::PlacementId>)> = w
-        .doc
-        .session
-        .as_ref()
-        .map(|s| s.devices().placements().iter().filter_map(|p| ps::OLD_UP.iter().find(|(o, _)| *o == p.symbol.trim()).map(|(_, to)| (p.id, *to, p.master))).collect())
-        .unwrap_or_default();
+    let old = w.doc.session.as_ref().map(|s| draw::old_boxes(&s.devices())).unwrap_or_default();
     let mut n = 0;
     for (bx, to, row) in old {
         let file = w.doc.book.find(to).map(|e| e.path.clone()).and_then(|p| w.doc.book.symbol(&p));
         let (Some(file), Some(s)) = (file, w.doc.session.as_mut()) else { continue };
-        let Some((page, _)) = s.locate(bx) else { continue };
-        let Some(elem) = s.model(page).and_then(|m| m.devices.iter().find(|d| d.placement == Some(bx)).map(|d| d.symbol)) else { continue };
-        let Ok(range) = s.swap_symbol(page, elem, &file) else { continue };
-        let Some((elem, new)) = s.model(page).and_then(|m| m.devices.iter().find(|d| range.contains(&d.symbol)).map(|d| (d.symbol, d.placement))) else { continue };
-        if kxsdk::ops::apply(s, page, |sheet| kxmodel::edit::Edit::Turn { sheet, ids: vec![elem], turn: kxmodel::edit::Turn::MirrorY }).is_ok() {
+        if draw::relink(s, bx, row, Some(&file)).is_ok() {
             n += 1;
         }
-        // the swap starts a fresh box: the link to its channel row is made again
-        if let (Some(new), Some(row)) = (new, row) {
-            let _ = s.plc_link(new, row);
-        }
-        w.doc.touch(page);
+    }
+    if n > 0 {
+        w.doc.touch_all();
     }
     n
 }
@@ -384,11 +243,4 @@ pub fn sync_slot_refs(w: &mut Workspace) -> usize {
     let file = w.doc.book.find(ps::SLOT_REF).map(|e| e.path.clone()).and_then(|p| w.doc.book.symbol(&p));
     let Some(s) = w.doc.session.as_mut() else { return 0 };
     ew::sync_slot_refs(s, &cat, &d, file.as_deref())
-}
-
-/// Supply of the card below it (`kxplant::plc::ewf::card_supply`). Returns the number of wires.
-fn supply(w: &mut Workspace, page: i64, card: kxmodel::PlacementId, m: &ModuleType, frame: [f64; 4]) -> usize {
-    let breaks = w.doc.break_symbols();
-    let Some(s) = w.doc.session.as_mut() else { return 0 };
-    ew::card_supply(s, page, card, m, frame, breaks.as_ref().map(|(a, b)| (&**a, &**b)))
 }

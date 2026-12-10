@@ -2,6 +2,7 @@
 //! view for the UI.
 
 pub mod device;
+pub mod draw;
 pub mod ewf;
 pub mod follow;
 pub mod native;

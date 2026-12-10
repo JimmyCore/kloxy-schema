@@ -77,11 +77,6 @@ pub fn unlink_selected(w: &mut Workspace, _arg: Option<&str>) -> CommandOut {
     nat::unlink(w)
 }
 
-/// Box of an EWF channel row (`LAbb_*`): linked representation of a reference or channel.
-pub(crate) fn native_box(p: &kxmodel::PlacementInfo) -> bool {
-    p.role == kxmodel::Role::Linked && matches!(p.class, kxmodel::Class::PlcChannel | kxmodel::Class::Break)
-}
-
 /// Double click: if a box is under the pointer it is selected and `true` returned (the UI then opens the channel
 /// choice).
 pub(crate) fn pick_box_at(w: &mut Workspace, ev: &crate::draw::tools::InputEv) -> bool {
@@ -92,7 +87,7 @@ pub(crate) fn pick_box_at(w: &mut Workspace, ev: &crate::draw::tools::InputEv) -
         let devs = s.devices();
         let as_box = |o: ElementId| {
             let d = m.device_of(o)?;
-            native_box(devs.placement(d.placement?)?).then(|| d.members.clone())
+            kxplant::plc::draw::is_linked_box(devs.placement(d.placement?)?).then(|| d.members.clone())
         };
         // on a line or text of the box, else anywhere in its frame (one clicks into the middle)
         let inside = || {
@@ -172,7 +167,7 @@ pub(crate) fn box_placed(w: &mut Workspace, page: i64, range: &[ElementId], b: &
     let Some(d) = derived(w, &cat) else { return String::new() };
     let Some(&row) = d.rows.get(&(b.station, slot, ch.clone())) else { return format!("Kanalzeile {ch} gibt es nicht mehr.") };
     let Some(bx) = w.doc.session.as_ref().and_then(|s| s.model(page)).and_then(|m| m.placement_of(range.iter().copied())) else { return String::new() };
-    let r = w.doc.session.as_mut().map(|s| s.plc_link(bx, row)).unwrap_or(Err("Kein Schema.".into()));
+    let r = w.doc.session.as_mut().map(|s| kxplant::plc::draw::relink(s, bx, Some(row), None)).unwrap_or(Err("Kein Schema.".into()));
     w.doc.touch_all();
     w.follow_reset();
     match r {

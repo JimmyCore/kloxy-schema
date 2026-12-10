@@ -1,8 +1,8 @@
-//! The PLC in EWF's own representation: addresses, writing changes into the drawing, rows with their card, card
-//! references and the card supply.
+//! The PLC in EWF's own representation: addresses, writing changes into the drawing, rows with their card and card
+//! references.
 
 use kxewf::session::Session;
-use kxplant::plc::ewf::{address, apply, card_supply, sync_slot_refs, with_rows};
+use kxplant::plc::ewf::{address, apply, sync_slot_refs, with_rows};
 use kxplant::plc::native::Derived;
 use kxplc::{Catalog, PlcProject, Station};
 
@@ -42,19 +42,4 @@ fn without_card_pages_nothing_moves_along_and_nothing_is_placed() {
     let sel: Vec<_> = s.model(page).map(|m| m.devices.iter().take(2).map(|d| d.symbol).collect()).unwrap_or_default();
     assert_eq!(with_rows(&s, page, sel.clone()), sel);
     assert_eq!(sync_slot_refs(&mut s, Catalog::bundled(), &Derived::default(), None), 0);
-}
-
-#[test]
-fn a_card_without_supply_terminals_gets_no_supply() {
-    let (_p, mut s) = open("plc-ewf-supply");
-    let devices = s.devices();
-    let p = devices.placements().iter().find(|p| p.class != kxmodel::Class::PlcModule && !kxplant::plc::view::is_box(p)).expect("a device that is no PLC symbol");
-    let (page, sym) = (p.page, p.id);
-    // a module without terminal labels: no "+" and no "-"
-    let mut m = Catalog::bundled().get("PCD3.W340").unwrap().clone();
-    m.terminals.clear();
-    let wires = |s: &Session| s.model(page).map(|m| m.wires.len()).unwrap_or(0);
-    let before = wires(&s);
-    assert_eq!(card_supply(&mut s, page, sym, &m, [0.0, 0.0, 4000.0, 2800.0], None), 0);
-    assert_eq!(wires(&s), before);
 }
