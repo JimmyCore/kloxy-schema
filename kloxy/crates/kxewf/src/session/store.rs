@@ -325,6 +325,10 @@ impl Book for Session {
         Some(HeadData { title: p.title, plant: p.anl, place: p.ort, index: p.idx })
     }
 
+    fn break_points(&self) -> Vec<kxmodel::breaks::BreakPoint> {
+        self.break_records().into_iter().filter(|(_, known)| *known).map(|(b, _)| b).collect()
+    }
+
     fn apply_sheet(&mut self, edit: &SheetEdit) -> Result<Option<SheetId>, EditError> {
         let refused = |e: std::io::Error| EditError::Refused(e.to_string());
         match edit {
@@ -349,6 +353,11 @@ impl Book for Session {
                 let num = self.sheet_num(*sheet).ok_or(EditError::NoSheet(*sheet))?;
                 self.copy_page(num, *number, title, swaps, &[]).map_err(refused)?;
                 Ok(self.sheet_id(*number))
+            }
+            SheetEdit::LinkBreaks => {
+                self.reassign_breaks().map_err(refused)?;
+                self.refresh_cross_refs().map_err(refused)?;
+                Ok(None)
             }
         }
     }

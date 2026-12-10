@@ -1,10 +1,33 @@
 //! Interruption points: pairing of `nxt` and `prv` across pages.
 
+use crate::devices::{device_id, placement_id};
 use crate::project::{rec_index, SYM_ORDER};
 use crate::session::Session;
+use kxmodel::breaks::{self, BreakPoint};
 use std::collections::HashMap;
 
 impl Session {
+    /// The break points of the project from the symbol records, without loading pages. With each: whether its page is
+    /// known.
+    pub(crate) fn break_records(&self) -> Vec<(BreakPoint, bool)> {
+        let Some(p) = self.project() else { return Vec::new() };
+        let page_num: HashMap<i64, i64> = p.pages.iter().map(|x| (x.index, x.num)).collect();
+        p.symbols()
+            .filter_map(|s| {
+                let onward = match s.get_str("kind").unwrap_or_default().trim().to_ascii_lowercase().as_str() {
+                    "labb_nxt" => true,
+                    "labb_prv" => false,
+                    _ => return None,
+                };
+                let page = s.get_str("pge").and_then(|v| v.trim().parse::<i64>().ok()).and_then(|i| page_num.get(&i).copied());
+                let potential = s.get_all("ans").next().map(|l| l.value_str().trim().to_string()).unwrap_or_default();
+                let ken = s.get_str("ken").and_then(|v| v.trim().parse::<i64>().ok()).filter(|k| *k > 0);
+                let tag = ken.and_then(|k| p.ken(k)).and_then(|k| k.get_str("txt")).map(|t| t.trim().to_string()).unwrap_or_default();
+                Some((BreakPoint { id: placement_id(rec_index(s)), onward, page: page.unwrap_or(0), potential, device: ken.map(device_id), tag }, page.is_some()))
+            })
+            .collect()
+    }
+
     /// "Abbruchstellen neu zuweisen": links interruption points (`lAbb_nxt`
     /// / `lAbb_prv`, also `LAbb_*`) like EWF does (verified on all 24
     /// points of the sample):
@@ -24,53 +47,16 @@ impl Session {
     /// nearest following page, for `<` the `>` on the nearest page before.
     /// Else the tag of another point of that potential, else of any point on the page.
     pub fn break_tag_for(&self, num: i64, ans: &str, next: bool) -> Option<String> {
-        let p = self.project()?;
-        let page_num: HashMap<i64, i64> = p.pages.iter().map(|x| (x.index, x.num)).collect();
-        let pts: Vec<(bool, i64, String, i64)> = p
-            .symbols()
-            .filter_map(|s| {
-                let k = s.get_str("kind").unwrap_or_default().trim().to_ascii_lowercase();
-                let nx = match k.as_str() {
-                    "labb_nxt" => true,
-                    "labb_prv" => false,
-                    _ => return None,
-                };
-                let page = s.get_str("pge").and_then(|v| v.trim().parse::<i64>().ok()).and_then(|i| page_num.get(&i).copied())?;
-                let a = s.get_all("ans").next().map(|l| l.value_str().trim().to_string()).unwrap_or_default();
-                let ken = s.get_str("ken").and_then(|v| v.trim().parse::<i64>().ok())?;
-                Some((nx, page, a, ken))
-            })
-            .collect();
-        let ans = ans.trim();
-        let pick = if next { pts.iter().filter(|x| !x.0 && x.2 == ans && x.1 > num).min_by_key(|x| x.1) } else { pts.iter().filter(|x| x.0 && x.2 == ans && x.1 < num).max_by_key(|x| x.1) }
-            .or_else(|| pts.iter().filter(|x| x.2 == ans).min_by_key(|x| (x.1 - num).abs()))
-            .or_else(|| pts.iter().find(|x| x.1 == num))?;
-        let txt = p.ken(pick.3)?.get_str("txt")?.trim().to_string();
-        (!txt.is_empty()).then_some(txt)
+        let pts: Vec<BreakPoint> = self.break_records().into_iter().filter(|(_, known)| *known).map(|(b, _)| b).collect();
+        let pick = breaks::tag_source(&pts, num, ans, next)?;
+        (!pick.tag.is_empty()).then(|| pick.tag.clone())
     }
 
     /// Interruption points of the potential `ans` in the whole project: (page, towards the right `>`), ordered by page.
     /// Read from the project file, without loading pages.
     pub fn break_pages(&self, ans: &str) -> Vec<(i64, bool)> {
-        let Some(p) = self.project() else { return Vec::new() };
-        let page_num: HashMap<i64, i64> = p.pages.iter().map(|x| (x.index, x.num)).collect();
-        let ans = ans.trim();
-        let mut out: Vec<(i64, bool)> = p
-            .symbols()
-            .filter_map(|s| {
-                let next = match s.get_str("kind").unwrap_or_default().trim().to_ascii_lowercase().as_str() {
-                    "labb_nxt" => true,
-                    "labb_prv" => false,
-                    _ => return None,
-                };
-                let page = s.get_str("pge").and_then(|v| v.trim().parse::<i64>().ok()).and_then(|i| page_num.get(&i).copied())?;
-                let a = s.get_all("ans").next().map(|l| l.value_str().trim().to_string()).unwrap_or_default();
-                (a == ans).then_some((page, next))
-            })
-            .collect();
-        out.sort();
-        out.dedup();
-        out
+        let pts: Vec<BreakPoint> = self.break_records().into_iter().filter(|(_, known)| *known).map(|(b, _)| b).collect();
+        breaks::pages(&pts, ans)
     }
 
     /// Interruption points that came onto page `num` with the objects
@@ -150,48 +136,13 @@ impl Session {
     }
 
     fn reassign_breaks_inner(&mut self) -> std::io::Result<usize> {
-        let Some(p) = self.project() else { return Ok(0) };
-        let page_num: HashMap<i64, i64> = p.pages.iter().map(|x| (x.index, x.num)).collect();
-        struct Pt {
-            id: i64,
-            next: bool,
-            page: i64,
-            ans: String,
-            ken: String,
-        }
-        let mut pts = Vec::new();
-        for s in p.symbols() {
-            let kind = s.get_str("kind").unwrap_or_default();
-            let k = kind.trim().to_ascii_lowercase();
-            let next = match k.as_str() {
-                "labb_nxt" => true,
-                "labb_prv" => false,
-                _ => continue,
-            };
-            pts.push(Pt {
-                id: rec_index(s),
-                next,
-                page: s.get_str("pge").and_then(|v| v.trim().parse::<i64>().ok()).and_then(|i| page_num.get(&i).copied()).unwrap_or(0),
-                ans: s.get_all("ans").next().map(|l| l.value_str().trim().to_string()).unwrap_or_default(),
-                ken: s.get_str("ken").unwrap_or_default().trim().to_string(),
-            });
-        }
-        let mut partner: HashMap<i64, i64> = HashMap::new();
-        let mut same: HashMap<i64, i64> = HashMap::new();
-        for a in pts.iter().filter(|a| a.next) {
-            let b = pts.iter().filter(|b| !b.next && b.ans == a.ans && b.ken == a.ken && b.page > a.page).min_by_key(|b| (b.page, b.id));
-            if let Some(b) = b {
-                partner.insert(a.id, b.id);
-                partner.insert(b.id, a.id);
-            }
-            if let Some(b) = pts.iter().find(|b| !b.next && b.ans == a.ans && b.ken == a.ken && b.page == a.page) {
-                same.insert(a.id, b.id);
-                same.insert(b.id, a.id);
-            }
-        }
-        let ids: Vec<i64> = pts.iter().map(|x| x.id).collect();
+        let pts: Vec<BreakPoint> = self.break_records().into_iter().map(|(b, _)| b).collect();
+        let links = breaks::pair(&pts);
+        let partner: HashMap<i64, i64> = links.iter().filter_map(|l| Some((l.id.as_i64(), l.across?.as_i64()))).collect();
+        let same: HashMap<i64, i64> = links.iter().filter_map(|l| Some((l.id.as_i64(), l.here?.as_i64()))).collect();
+        let ids: Vec<i64> = pts.iter().map(|x| x.id.as_i64()).collect();
         let mut changed = 0;
-        let p = self.project_mut().unwrap();
+        let Some(p) = self.project_mut() else { return Ok(0) };
         for id in &ids {
             let Some(mut r) = p.sym(*id).cloned() else { continue };
             let before = r.clone();
