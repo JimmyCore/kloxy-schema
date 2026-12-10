@@ -110,6 +110,11 @@ impl Workspace {
             self.ai.bump();
             return Ok(());
         }
+        if self.ai.sessions[i].conversation.is_empty() {
+            // a page that does not exist (0: the UI has not reported one yet) would be the place of all tools:
+            // then the last selected or the first page; set before the access is checked, so the task has it either way
+            self.ai.sessions[i].ctx_page = self.valid_page(page);
+        }
         // the user's choice for this session (model, effort, internet) overrides the agent
         let agent = self.effective_agent(i).unwrap_or(agent);
         if let Err(e) = self.ai_access(&agent) {
@@ -121,11 +126,6 @@ impl Workspace {
             self.ai.sessions[i].push(Who::System, "Kein Dokument geöffnet.", vec![]);
             self.ai.bump();
             return Err("Kein Dokument geöffnet.".into());
-        }
-        if self.ai.sessions[i].conversation.is_empty() {
-            // a page that does not exist (0: the UI has not reported one yet) would be the place of all tools:
-            // then the last selected or the first page
-            self.ai.sessions[i].ctx_page = self.valid_page(page);
         }
         // after a restart: the model should know that the state of back then no longer holds
         let resumed = self.ai.sessions[i].status == Status::Interrupted;
