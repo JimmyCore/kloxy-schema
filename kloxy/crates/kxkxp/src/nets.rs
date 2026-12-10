@@ -13,7 +13,7 @@ fn e(n: u32) -> ElementId {
 }
 
 /// The raw geometry of a sheet file.
-fn input(f: &SheetFile) -> GraphInput {
+pub(crate) fn input(f: &SheetFile) -> GraphInput {
     let mut input = GraphInput::default();
     let items: HashMap<u32, &Item> = f.items.iter().map(|i| (i.id(), i)).collect();
     // pins of devices by part id, with the placement of their device

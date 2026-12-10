@@ -13,7 +13,7 @@
 //! Points are compared with 0.1 pt precision ([`key`]).
 
 use crate::{Conductor, ElementId, End, Net, PlacementId, P};
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 
 /// A point in key units (0.1 pt): equal keys are the same point.
 pub type Pt = (i64, i64);
@@ -301,6 +301,40 @@ impl PageGraph {
             }
         }
     }
+}
+
+/// Junction points for the wires `new` among the wires of the graph plus `extra` (sorted, without doubles); the rule
+/// behind `auto_junctions`. `extra_dots`: dots set in the meantime.
+pub fn junction_points(g: &PageGraph, extra: &[Seg], extra_dots: &HashSet<Pt>, new: &[ElementId]) -> Vec<Pt> {
+    let all = || g.segs.iter().chain(extra.iter());
+    // wire ends at a point (counted only for the few ends of the new wires, no map of the whole page)
+    let ends_at = |p: Pt| all().filter(|s| s.a != s.b && (s.a == p || s.b == p)).count();
+    let free = |p: &Pt| !g.dots.contains_key(p) && !extra_dots.contains(p) && !g.pins.contains_key(p);
+    let mut add: Vec<Pt> = Vec::new();
+    for &Seg { id: i, a, b, .. } in all().filter(|s| new.contains(&s.id)) {
+        if a == b {
+            continue;
+        }
+        for e in [a, b] {
+            let t = all().any(|s| s.id != i && on_segment(e, s.a, s.b));
+            if free(&e) && (t || ends_at(e) >= 3) {
+                add.push(e);
+            }
+        }
+        for &Seg { id: j, a: c, b: d, .. } in all() {
+            if j == i {
+                continue;
+            }
+            for e in [c, d] {
+                if free(&e) && on_segment(e, a, b) {
+                    add.push(e);
+                }
+            }
+        }
+    }
+    add.sort();
+    add.dedup();
+    add
 }
 
 /// Conductors and nets of a sheet from its graph: the pieces of a conductor meet at smooth bends (exactly two ends, no

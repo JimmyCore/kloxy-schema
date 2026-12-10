@@ -51,6 +51,17 @@ impl Folder {
         Ok(self.sheets.get_mut(&id).expect("just read"))
     }
 
+    /// The sheet `id`, read from disk the first time, together with the project-wide data.
+    pub fn sheet_and_data(&mut self, id: u32) -> Result<(&mut SheetFile, &mut ProjectData), ReadError> {
+        self.sheet(id)?;
+        Ok((self.sheets.get_mut(&id).expect("just read"), &mut self.data))
+    }
+
+    /// The sheet `id` if it is read already.
+    pub fn loaded(&self, id: u32) -> Option<&SheetFile> {
+        self.sheets.get(&id)
+    }
+
     /// Is the sheet read already?
     pub fn is_loaded(&self, id: u32) -> bool {
         self.sheets.contains_key(&id)

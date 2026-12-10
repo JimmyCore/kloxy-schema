@@ -34,7 +34,7 @@ pub use potentials::Potentials;
 pub use wiring::{plan_wires_on, wire_geometry, WirePlan};
 
 // the geometry rules live in `kxmodel::graph`; the nets read EWF only in `collect`
-pub(crate) use kxmodel::graph::{key, near_segment, on_segment, pair_ports, unkey, Dsu, GraphInput, Pt, Seg, WirePiece};
+pub(crate) use kxmodel::graph::{junction_points, key, near_segment, on_segment, pair_ports, unkey, Dsu, GraphInput, Pt, Seg, WirePiece};
 pub use kxmodel::graph::{PageGraph, PageNet, PinRef};
 
 pub use crate::estimate::is_wire;

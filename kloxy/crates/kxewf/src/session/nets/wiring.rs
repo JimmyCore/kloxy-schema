@@ -49,40 +49,6 @@ pub fn plan_wires_on(g: &PageGraph, segs: &[[f64; 4]], auto_dots: bool) -> WireP
     plan
 }
 
-/// Junction points for the wires `new` among the wires of the graph plus `extra` (sorted, without doubles); the rule
-/// behind `auto_junctions`. `extra_dots`: dots set in the meantime.
-pub(super) fn junction_points(g: &PageGraph, extra: &[Seg], extra_dots: &HashSet<Pt>, new: &[ElementId]) -> Vec<Pt> {
-    let all = || g.segs.iter().chain(extra.iter());
-    // wire ends at a point (counted only for the few ends of the new wires, no map of the whole page)
-    let ends_at = |p: Pt| all().filter(|s| s.a != s.b && (s.a == p || s.b == p)).count();
-    let free = |p: &Pt| !g.dots.contains_key(p) && !extra_dots.contains(p) && !g.pins.contains_key(p);
-    let mut add: Vec<Pt> = Vec::new();
-    for &Seg { id: i, a, b, .. } in all().filter(|s| new.contains(&s.id)) {
-        if a == b {
-            continue;
-        }
-        for e in [a, b] {
-            let t = all().any(|s| s.id != i && on_segment(e, s.a, s.b));
-            if free(&e) && (t || ends_at(e) >= 3) {
-                add.push(e);
-            }
-        }
-        for &Seg { id: j, a: c, b: d, .. } in all() {
-            if j == i {
-                continue;
-            }
-            for e in [c, d] {
-                if free(&e) && on_segment(e, a, b) {
-                    add.push(e);
-                }
-            }
-        }
-    }
-    add.sort();
-    add.dedup();
-    add
-}
-
 /// Where the segment a–b crosses wires (of the graph and `extra`) in the inside of both (no end touches the other wire) and
 /// nothing connects there (no dot, no device connection).
 pub(super) fn crossings_of(g: &PageGraph, extra: &[Seg], extra_dots: &HashSet<Pt>, a: Pt, b: Pt) -> Vec<[f64; 2]> {

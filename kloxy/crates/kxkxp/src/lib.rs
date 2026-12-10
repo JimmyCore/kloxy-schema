@@ -3,6 +3,8 @@
 //! - [`file`]: what the files hold, one type per kind of line.
 //! - [`io`]: canonical text (the same data gives the same bytes) and safe writing.
 //! - [`Folder`]: a project on disk, sheets read on demand, saving only what changed.
+//! - [`model`]: the model of a sheet and the device register, built from the files.
+//! - [`store`]: the project as a store of model operations.
 //!
 //! This crate knows no other format; converting from and to EWF is done above it.
 
@@ -12,6 +14,7 @@ pub mod io;
 pub mod map;
 pub mod model;
 mod nets;
+pub mod store;
 
 pub use folder::{Folder, Saved};
 
