@@ -128,15 +128,20 @@ fn retag(f: &mut SheetFile, reg: &mut Register, k: usize, input: &str) -> Option
     }
     let (plant, place) = (plant.unwrap_or(page_plant.clone()), place.unwrap_or(page_place.clone()));
     let class = reg.placements[at].class;
-    let found = reg.devices.iter().find(|d| d.tag == tag && d.plant == plant && d.place == place && (!tag.is_empty() || d.class == class)).map(|d| d.id);
-    let id = found.unwrap_or_else(|| {
-        let id = reg.next_device;
-        reg.next_device += 1;
-        reg.devices.push(file::DeviceRec { id, tag: tag.clone(), class, plant: plant.clone(), place: place.clone() });
-        id
-    });
-    reg.placements[at].device = Some(id);
+    reg.placements[at].device = Some(device_for(reg, &tag, &plant, &place, class));
     Some(shown_tag(reg.rule, &tag, &plant, &place, &page_plant, &page_place))
+}
+
+/// The device of `tag` at `plant` and `place`, made when there is none; devices without a tag are told apart by their
+/// class. A new one takes, as in EWF, the id one above the highest.
+pub(super) fn device_for(reg: &mut Register, tag: &str, plant: &str, place: &str, class: file::Class) -> i64 {
+    if let Some(d) = reg.devices.iter().find(|d| d.tag == tag && d.plant == plant && d.place == place && (!tag.is_empty() || d.class == class)) {
+        return d.id;
+    }
+    let id = reg.devices.iter().map(|d| d.id).max().unwrap_or(0) + 1;
+    reg.next_device = reg.next_device.max(id + 1);
+    reg.devices.push(file::DeviceRec { id, tag: tag.to_string(), class, plant: plant.to_string(), place: place.to_string() });
+    id
 }
 
 /// Sets the text of element `id` as the sheet does for a text object: the tag, the article and the names of the pins

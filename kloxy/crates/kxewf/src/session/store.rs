@@ -158,8 +158,7 @@ impl Session {
 
     /// The look of every element of sheet `num`, in one pass.
     pub fn appearances(&self, num: i64) -> std::collections::HashMap<ElementId, kxmodel::edit::Appearance> {
-        let Some(doc) = self.doc(num) else { return Default::default() };
-        doc.ids().into_iter().zip(&doc.objects).map(|(id, o)| (ElementId::from_u32(id), appearance_of(o))).collect()
+        self.doc(num).map(appearances).unwrap_or_default()
     }
 }
 
@@ -196,6 +195,18 @@ fn appearance_of(o: &crate::doc::Obj) -> kxmodel::edit::Appearance {
         text,
         outline: o.bbox(),
         text_box: rect4(o),
+    }
+}
+
+/// The look of every element of a sheet, by id.
+pub fn appearances(doc: &crate::doc::Doc) -> std::collections::HashMap<ElementId, kxmodel::edit::Appearance> {
+    doc.ids().into_iter().zip(&doc.objects).map(|(id, o)| (ElementId::from_u32(id), appearance_of(o))).collect()
+}
+
+/// The symbol file of a definition; refuses one that does not read.
+pub fn read_symbol(def: &SymbolDef) -> Result<SymbolFile, EditError> {
+    match &def.body {
+        SymbolBody::Ewf(bytes) => SymbolFile::parse(bytes).map_err(|e| EditError::Refused(format!("Das Symbol «{}» ist nicht lesbar: {e}", def.name))),
     }
 }
 
@@ -356,9 +367,7 @@ impl Store for Session {
             Edit::Place { symbol, at, tag, .. } => {
                 let file = match symbol {
                     Symbol::Named(n) => self.symbol_lookup.as_ref().and_then(|f| f(n)).ok_or_else(|| EditError::NoSymbol(n.clone()))?,
-                    Symbol::Defined(d) => match &d.body {
-                        SymbolBody::Ewf(bytes) => SymbolFile::parse(bytes).map_err(|e| EditError::Refused(format!("Das Symbol «{}» ist nicht lesbar: {e}", d.name)))?,
-                    },
+                    Symbol::Defined(d) => read_symbol(d)?,
                 };
                 let name = symbol.name();
                 self.place_symbol(num, &file, *at, tag.as_deref()).ok_or_else(|| EditError::Refused(format!("Das Symbol «{name}» liess sich nicht setzen.")))?;

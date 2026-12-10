@@ -1,10 +1,10 @@
 //! Undo for a kloxy project: what changed between two states, by id. Per sheet only the items that are new, gone or
-//! different, the order of the items and the drawing order; in the device register only the placements that are new,
-//! gone or different. `revert` takes the change back, `apply` brings it again. Both merge with what someone else did
+//! different, the order of the items and the drawing order; in the device register only the devices and placements that
+//! are new, gone or different, and so the definitions of the symbols in use. `revert` takes the change back, `apply` brings it again. Both merge with what someone else did
 //! since, with the same rules as an EWF project: only this change goes, what both changed stays as it is now and is
 //! counted, and ids never come back for something new.
 
-use crate::file::{Item, Part, PlacementRec, SheetFile, SheetHead};
+use crate::file::{DeviceRec, Item, Part, PlacementRec, SheetFile, SheetHead, SymbolRec};
 use crate::model;
 use crate::store::Project;
 use kxmodel::edit::{merge_order, History, Undo};
@@ -12,10 +12,12 @@ use kxmodel::op::{self, Change};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::hash::Hash;
 
-/// The state of a project at one moment: the read sheets and the placements.
+/// The state of a project at one moment: the read sheets, the register and the symbols in use.
 pub struct Mark {
     sheets: BTreeMap<u32, SheetFile>,
     placements: Vec<PlacementRec>,
+    devices: Vec<DeviceRec>,
+    symbols: Vec<SymbolRec>,
 }
 
 /// Keyed things before and after: their order, what is gone, new or different.
@@ -26,10 +28,11 @@ struct Keyed<K, T> {
     changed: Vec<(T, T)>,
 }
 
-impl<K: Copy + Eq + Hash, T: Clone + PartialEq> Keyed<K, T> {
+impl<K: Clone + Eq + Hash, T: Clone + PartialEq> Keyed<K, T> {
     fn between(a: &[T], b: &[T], key: impl Fn(&T) -> K) -> Self {
         let ia: HashMap<K, &T> = a.iter().map(|t| (key(t), t)).collect();
         let ib: HashMap<K, &T> = b.iter().map(|t| (key(t), t)).collect();
+        let (ia, ib) = (&ia, &ib);
         Keyed {
             seq: (a.iter().map(&key).collect(), b.iter().map(&key).collect()),
             gone: a.iter().filter(|t| !ib.contains_key(&key(t))).cloned().collect(),
@@ -68,7 +71,7 @@ impl<K: Copy + Eq + Hash, T: Clone + PartialEq> Keyed<K, T> {
         let mut brought = HashSet::new();
         for t in bring {
             let k = key(t);
-            if let std::collections::hash_map::Entry::Vacant(e) = pool.entry(k) {
+            if let std::collections::hash_map::Entry::Vacant(e) = pool.entry(k.clone()) {
                 e.insert(t.clone());
                 brought.insert(k);
             }
@@ -93,6 +96,8 @@ struct SheetStep {
 pub struct Step {
     sheets: Vec<SheetStep>,
     placements: Keyed<i64, PlacementRec>,
+    devices: Keyed<i64, DeviceRec>,
+    symbols: Keyed<String, SymbolRec>,
     /// what the change did, as operations of the model
     changes: Vec<Change>,
 }
@@ -153,7 +158,10 @@ impl Project {
                 conflicts += s.run(f, back);
             }
         }
-        conflicts += step.placements.run(&mut self.folder.data.placements, |p| p.id, back).2;
+        let data = &mut self.folder.data;
+        conflicts += step.placements.run(&mut data.placements, |p| p.id, back).2;
+        conflicts += step.devices.run(&mut data.devices, |d| d.id, back).2;
+        conflicts += step.symbols.run(&mut data.symbols, |s| s.name.clone(), back).2;
         // the register feeds the models of every sheet
         self.forget_all();
         conflicts
@@ -165,7 +173,8 @@ impl History for Project {
     type Step = Step;
 
     fn mark(&self) -> Mark {
-        Mark { sheets: self.folder.loaded_sheets().map(|f| (f.head.id, f.clone())).collect(), placements: self.folder.data.placements.clone() }
+        let data = &self.folder.data;
+        Mark { sheets: self.folder.loaded_sheets().map(|f| (f.head.id, f.clone())).collect(), placements: data.placements.clone(), devices: data.devices.clone(), symbols: data.symbols.clone() }
     }
 
     fn since(&self, mark: &Mark) -> Step {
@@ -186,9 +195,13 @@ impl History for Project {
             }
         }
         let placements = Keyed::between(&mark.placements, &self.folder.data.placements, |p| p.id);
+        let devices = Keyed::between(&mark.devices, &self.folder.data.devices, |d| d.id);
+        let symbols = Keyed::between(&mark.symbols, &self.folder.data.symbols, |s| s.name.clone());
         // the models before need the register as it was
         let mut before = self.folder.data.clone();
         before.placements = mark.placements.clone();
+        before.devices = mark.devices.clone();
+        before.symbols = mark.symbols.clone();
         let changes = pairs
             .iter()
             .filter_map(|(a, b)| {
@@ -196,7 +209,7 @@ impl History for Project {
                 (!ops.is_empty()).then_some(Change::Page { page: b.head.number, ops })
             })
             .collect();
-        Step { sheets, placements, changes }
+        Step { sheets, placements, devices, symbols, changes }
     }
 }
 
@@ -214,6 +227,6 @@ impl Undo<Project> for Step {
     }
 
     fn is_empty(&self) -> bool {
-        self.sheets.is_empty() && self.placements.is_empty()
+        self.sheets.is_empty() && self.placements.is_empty() && self.devices.is_empty() && self.symbols.is_empty()
     }
 }

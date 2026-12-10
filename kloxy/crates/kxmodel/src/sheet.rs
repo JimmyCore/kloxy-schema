@@ -564,6 +564,17 @@ impl Sheet {
         rows
     }
 
+    /// Sheet kind from the content: lists make a list sheet (by rule); else at least two symbols without kind, more than
+    /// those with one, make a principle diagram (a single one, a logo or a stamp, does not); else a wiring diagram.
+    pub fn estimated_kind(&self) -> Known<SheetKind> {
+        if !self.tables.is_empty() {
+            return Known::rule(SheetKind::List);
+        }
+        let plain = self.devices.iter().chain(&self.locked_devices).filter(|d| d.family.is_empty()).count();
+        let kinded = self.devices.len() + self.locked_devices.len() - plain;
+        Known::estimated(if plain >= 2 && plain > kinded { SheetKind::Principle } else { SheetKind::Electrical })
+    }
+
     /// Terminal line as estimated: the row with the most terminals (at least two), the lowest one on a tie.
     pub fn estimated_terminal_line(&self) -> Option<Known<f64>> {
         let rows = self.terminal_rows();
@@ -692,6 +703,17 @@ mod tests {
         let w = Wire { id: e(20), a: [100.0, 434.0], b: [100.0, 274.0], width: 1.0 };
         assert!(w.vertical() && !w.horizontal() && w.ends_at([100.0, 274.0]));
         assert!(Class::Break.is_reference() && Class::PlcChannel.is_reference() && !Class::Equipment.is_reference());
+    }
+
+    #[test]
+    fn symbols_without_kind_make_a_principle_diagram_when_they_are_more() {
+        let plain = |first: u32| dev(first, Class::Other, Role::Other, [0.0, 0.0]);
+        let kinded = |first: u32| Placement { family: Family::new("Ger_M"), ..dev(first, Class::Field(FieldKind::Motor), Role::Main, [0.0, 0.0]) };
+        let kind = |devices: Vec<Placement>| Sheet { devices, ..Default::default() }.estimated_kind();
+        assert_eq!(kind(vec![plain(0), plain(3)]), Known::estimated(SheetKind::Principle));
+        assert_eq!(kind(vec![plain(0)]), Known::estimated(SheetKind::Electrical), "a single one is a logo");
+        assert_eq!(kind(vec![plain(0), plain(3), kinded(6), kinded(9)]), Known::estimated(SheetKind::Electrical), "not more than devices");
+        assert_eq!(kind(vec![]), Known::estimated(SheetKind::Electrical));
     }
 
     #[test]
