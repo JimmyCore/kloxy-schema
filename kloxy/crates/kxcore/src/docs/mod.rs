@@ -3,6 +3,7 @@
 
 pub mod articles;
 pub mod cabinet;
+mod company;
 pub mod evaluations;
 pub mod kloxy;
 pub mod lists;
@@ -11,7 +12,9 @@ pub mod macros;
 pub mod output;
 pub(crate) mod pathguard;
 pub mod projdata;
+mod projsettings;
 pub mod projtrans;
+pub mod recent;
 pub mod revisions;
 pub(crate) mod revrelease;
 pub mod revview;

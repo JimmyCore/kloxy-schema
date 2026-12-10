@@ -62,6 +62,16 @@ impl Folder {
         self.sheets.get(&id)
     }
 
+    /// The sheets read so far.
+    pub fn loaded_sheets(&self) -> impl Iterator<Item = &SheetFile> {
+        self.sheets.values()
+    }
+
+    /// The sheet `id` as its file is on disk now, read again; `None` if it has no file.
+    pub fn stored(&self, id: u32) -> Option<SheetFile> {
+        io::read_sheet_file(&self.dir, self.on_disk.get(&id)?).ok()
+    }
+
     /// Is the sheet read already?
     pub fn is_loaded(&self, id: u32) -> bool {
         self.sheets.contains_key(&id)

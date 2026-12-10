@@ -152,42 +152,16 @@ impl Session {
             return;
         }
         let Some(doc) = self.doc(num) else { return };
-        // wires ending on a removed pin: (index, far end, pin)
-        let mut ends: Vec<(usize, [f64; 2], [f64; 2])> = Vec::new();
-        for i in 0..doc.objects.len() {
-            let Some(v) = line_of(doc, i) else { continue };
-            let (a, b) = ([v[0], v[1]], [v[2], v[3]]);
-            if let Some(p) = pins_removed.iter().find(|p| same(**p, a)) {
-                ends.push((i, b, *p));
-            } else if let Some(p) = pins_removed.iter().find(|p| same(**p, b)) {
-                ends.push((i, a, *p));
-            }
-        }
-        let mut joins: Vec<(usize, usize, [f64; 4])> = Vec::new();
-        let mut used = std::collections::HashSet::new();
-        for (x, (i, fi, pi)) in ends.iter().enumerate() {
-            for (j, fj, pj) in ends.iter().skip(x + 1) {
-                if used.contains(i) || used.contains(j) || same(*pi, *pj) {
-                    continue;
-                }
-                // all four points on one axis, wires on opposite sides
-                let vertical = [fi, pi, pj, fj].iter().all(|p| (p[0] - fi[0]).abs() < EPS);
-                let horizontal = [fi, pi, pj, fj].iter().all(|p| (p[1] - fi[1]).abs() < EPS);
-                if (vertical || horizontal) && inside(*pi, *fi, *fj) && inside(*pj, *fi, *fj) {
-                    joins.push((*i, *j, [fi[0], fi[1], fj[0], fj[1]]));
-                    used.insert(*i);
-                    used.insert(*j);
-                }
-            }
-        }
+        let (slots, lines): (Vec<usize>, Vec<(kxmodel::P, kxmodel::P)>) = (0..doc.objects.len()).filter_map(|i| line_of(doc, i).map(|v| (i, ([v[0], v[1]], [v[2], v[3]])))).unzip();
+        let joins = kxmodel::graph::gap_joins(&lines, pins_removed);
         if joins.is_empty() {
             return;
         }
         let doc = self.doc_mut(num).unwrap();
         let mut remove = Vec::new();
-        for (i, j, v) in joins {
-            set_line(doc, i, v);
-            remove.push(j);
+        for (i, j, (a, b)) in joins {
+            set_line(doc, slots[i], [a[0], a[1], b[0], b[1]]);
+            remove.push(slots[j]);
         }
         remove.sort();
         for j in remove.into_iter().rev() {

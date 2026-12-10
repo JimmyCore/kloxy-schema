@@ -8,7 +8,7 @@
 use super::{default_line_style, Session, Transform};
 use crate::library::SymbolFile;
 use crate::style::{Attr, Style};
-use kxmodel::edit::{plain_follow, Applied, Edit, EditError, Figure, Fill, Look, Rgb, Store, Stroke, Symbol, SymbolBody, SymbolDef, Turn, Wires};
+use kxmodel::edit::{plain_follow, Applied, Edit, EditError, Figure, Fill, History, Look, Rgb, Store, Stroke, Symbol, SymbolBody, SymbolDef, Turn, Undo, Wires};
 use kxmodel::{Align, DevPart, ElementId, Field, Sheet, SheetId, What, P};
 use std::sync::Arc;
 
@@ -252,7 +252,7 @@ impl Session {
     /// Wire pieces of style `st`.
     fn wires_styled(&mut self, num: i64, sheet: SheetId, pieces: &[(P, P)], st: Style, junctions: bool) -> Result<(), EditError> {
         if !reads_as_wire(&st) {
-            return Err(EditError::Refused("Eine Leitung ist in EWF mindestens 1 pt breit und nicht gestrichelt (5_3); dünner wäre sie nur eine Linie.".into()));
+            return Err(kxmodel::edit::thin_wire());
         }
         let mut ids = Vec::with_capacity(pieces.len());
         for (a, b) in pieces {
@@ -295,6 +295,38 @@ impl Session {
     }
 }
 
+/// Undo steps of a session are its snapshots and the deltas between them.
+impl History for Session {
+    type Mark = super::Snapshot;
+    type Step = super::Delta;
+
+    fn mark(&self) -> super::Snapshot {
+        self.snapshot()
+    }
+
+    fn since(&self, mark: &super::Snapshot) -> super::Delta {
+        super::Delta::between(mark, &self.snapshot())
+    }
+}
+
+impl Undo<Session> for super::Delta {
+    fn revert(&self, s: &mut Session) -> usize {
+        super::Delta::revert(self, s)
+    }
+
+    fn apply(&self, s: &mut Session) -> usize {
+        super::Delta::apply(self, s)
+    }
+
+    fn changes(&self) -> Vec<kxmodel::op::Change> {
+        super::Delta::changes(self)
+    }
+
+    fn is_empty(&self) -> bool {
+        super::Delta::is_empty(self)
+    }
+}
+
 impl Store for Session {
     fn apply(&mut self, edit: &Edit) -> Result<Applied, EditError> {
         let sheet = edit.sheet();
@@ -311,7 +343,7 @@ impl Store for Session {
             Edit::AddLine { from: a, to: b, stroke, .. } => {
                 let st = style_of_stroke(stroke);
                 if reads_as_wire(&st) {
-                    return Err(EditError::Refused("Eine Linie ab 1 pt Breite ist in EWF eine Leitung. Für eine Zeichenlinie eine dünnere Breite wählen.".into()));
+                    return Err(kxmodel::edit::thick_line());
                 }
                 self.add_line(num, *a, *b, &st).ok_or(EditError::NoSheet(sheet))?;
             }
@@ -353,7 +385,15 @@ impl Store for Session {
                 for id in ids {
                     let o = doc.obj(*id).ok_or(EditError::NoElement(*id))?;
                     let takes = crate::style::relevant(&o.raw_kind());
-                    set.extend(look_values(look, &o.style).into_iter().filter(|(a, _)| takes.contains(a)).map(|(a, v)| (*id, a, v)));
+                    let values: Vec<(Attr, String)> = look_values(look, &o.style).into_iter().filter(|(a, _)| takes.contains(a)).collect();
+                    if o.raw_kind() == "Line" {
+                        let mut after = o.style.clone();
+                        values.iter().for_each(|(a, v)| after.set(*a, v));
+                        if reads_as_wire(&o.style) != reads_as_wire(&after) {
+                            return Err(kxmodel::edit::wire_kind_change());
+                        }
+                    }
+                    set.extend(values.into_iter().map(|(a, v)| (*id, a, v)));
                 }
                 for (id, a, v) in set {
                     self.set_obj_style(num, id, a, &v);

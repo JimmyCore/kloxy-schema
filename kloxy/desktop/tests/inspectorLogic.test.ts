@@ -1,0 +1,157 @@
+// Logic of the inspector (src/shell/inspector/inspectorLogic.ts). Run: `node --test "tests/*.test.ts"` in the desktop folder.
+
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import {
+  clamp,
+  coilText,
+  dragStart,
+  dragValue,
+  fieldTip,
+  fieldValue,
+  fillIsColor,
+  fillModeOn,
+  fmt,
+  headSub,
+  headTitle,
+  isCustomDash,
+  isMonoField,
+  parseNumberInput,
+  pinRows,
+  positionArg,
+  positionOf,
+  selSig,
+  sheetLine,
+  sheetWhere,
+  shownNumber,
+  sizeArg,
+  styleArg,
+  textArg,
+} from "../src/shell/inspector/inspectorLogic.ts";
+
+test("fmt rounds and drops trailing zeros", () => {
+  assert.equal(fmt(1.5, 2), "1.5");
+  assert.equal(fmt(2, 2), "2");
+  assert.equal(fmt(1.005, 1), "1");
+  assert.equal(fmt(-0.001, 2), "0");
+  assert.equal(fmt(10, 0), "10");
+  assert.equal(fmt(-12.3456, 4), "-12.3456");
+});
+
+test("shownNumber is empty for mixed values", () => {
+  assert.equal(shownNumber(3.25, 2), "3.25");
+  assert.equal(shownNumber(3.25, 2, true), "");
+});
+
+test("clamp keeps the value inside the limits", () => {
+  assert.equal(clamp(5, 0, 3), 3);
+  assert.equal(clamp(-5, 0, 3), 0);
+  assert.equal(clamp(2, 0, 3), 2);
+});
+
+test("parseNumberInput commits changed numbers only", () => {
+  assert.equal(parseNumberInput(" 4,5 ", 2, 0, 10, "3"), 4.5);
+  assert.equal(parseNumberInput("20", 2, 0, 10, "3"), 10);
+  assert.equal(parseNumberInput("-4", 2, 0, 10, "3"), 0);
+  assert.equal(parseNumberInput("3.0", 2, 0, 10, "3"), null);
+  assert.equal(parseNumberInput("abc", 2, 0, 10, "3"), null);
+  assert.equal(parseNumberInput("", 2, 0, 10, "3"), null);
+});
+
+test("drag value follows the pointer, shift is ten times faster", () => {
+  assert.equal(dragStart(Number.NaN), 0);
+  assert.equal(dragStart(7), 7);
+  assert.equal(dragValue(10, 4, 0.5, false, -100, 100), 12);
+  assert.equal(dragValue(10, 4, 0.5, true, -100, 100), 30);
+  assert.equal(dragValue(10, 400, 0.5, false, -100, 100), 100);
+  assert.equal(dragValue(10, -400, 0.5, false, 1, 100), 1);
+});
+
+test("command arguments carry the selection signature and sorted ids", () => {
+  assert.equal(selSig({ page: 3, sel: [9, 2, 11] }), "obj=2,9,11;seite=3");
+  assert.equal(textArg(12, 3, "a\nb"), "12;seite=3\na\nb");
+  assert.equal(styleArg({ page: 3, sel: [5] }, "lsize", "1.5"), "obj=5;seite=3;attr=lsize;wert=1.5");
+  assert.equal(styleArg({ page: 3, sel: [5] }, "fkind", 8), "obj=5;seite=3;attr=fkind;wert=8");
+  assert.equal(sizeArg(7, 2, "b", 12.34567), "obj=7;seite=2;b=12.3457");
+  assert.equal(sizeArg(7, 2, "h", 4), "obj=7;seite=2;h=4");
+});
+
+test("position comes from the point, else the outline", () => {
+  assert.deepEqual(positionOf({ bbox: [1, 2, 5, 6], point: null }), { x: 1, y: 2 });
+  assert.deepEqual(positionOf({ bbox: [1, 2, 5, 6], point: [3, 4] }), { x: 3, y: 4 });
+  assert.deepEqual(positionOf({ bbox: null, point: null }), { x: 0, y: 0 });
+});
+
+test("position argument shifts a point to its outline corner", () => {
+  const sheet = { page: 1, sel: [4], bbox: [10, 20, 30, 40] as [number, number, number, number], point: null };
+  assert.equal(positionArg(sheet, 5, undefined), "obj=4;seite=1;x=5");
+  assert.equal(positionArg(sheet, undefined, 7.5), "obj=4;seite=1;y=7.5");
+  assert.equal(positionArg(sheet, 1, 2), "obj=4;seite=1;x=1;y=2");
+  const point = { ...sheet, point: [12, 22] as [number, number] };
+  assert.equal(positionArg(point, 100, 200), "obj=4;seite=1;x=98;y=198");
+  assert.equal(positionArg({ ...sheet, bbox: null }, 1, 1), null);
+});
+
+test("device fields: tag in one line, tips and mono flags", () => {
+  assert.equal(fieldValue("Kennzeichen", "-K1\nx"), "-K1 x");
+  assert.equal(fieldValue("Ort", "a\nb"), "a\nb");
+  assert.equal(fieldTip("Kennzeichen"), "z. B. -K1");
+  assert.equal(fieldTip("Ort"), "z. B. +E2");
+  assert.equal(fieldTip("Funktion"), undefined);
+  assert.equal(isMonoField("Verweislage"), true);
+  assert.equal(isMonoField("Funktion"), false);
+});
+
+test("coil text", () => {
+  assert.equal(coilText({ Ok: "K1:3" }), "K1:3");
+  assert.equal(coilText({ Err: [] }), "keine");
+});
+
+test("pin rows pair the connections", () => {
+  const pins = [1, 2, 3, 4, 5].map((obj) => ({ obj, text: String(obj) }));
+  const rows = pinRows(pins);
+  assert.deepEqual(rows.map((r) => [r.first, r.label, r.pins.map((p) => p.obj)]), [
+    [0, "1, 2", [1, 2]],
+    [2, "3, 4", [3, 4]],
+    [4, "5", [5]],
+  ]);
+  assert.deepEqual(pinRows([]), []);
+});
+
+test("fill modes: colour covers everything but none and white", () => {
+  assert.equal(fillIsColor(null), false);
+  assert.equal(fillIsColor(0), false);
+  assert.equal(fillIsColor(8), false);
+  assert.equal(fillIsColor(3), true);
+  assert.equal(fillModeOn(1, 3), true);
+  assert.equal(fillModeOn(1, 8), false);
+  assert.equal(fillModeOn(0, 0), true);
+  assert.equal(fillModeOn(8, 8), true);
+  assert.equal(fillModeOn(0, null), false);
+});
+
+test("custom dash is a set type outside the palette", () => {
+  const dashes: [string, string][] = [["0", "Voll"], ["1", "Strich"]];
+  assert.equal(isCustomDash(null, dashes), false);
+  assert.equal(isCustomDash("1", dashes), false);
+  assert.equal(isCustomDash("7", dashes), true);
+});
+
+test("header texts", () => {
+  assert.equal(headTitle("-K1", 1), "-K1");
+  assert.equal(headTitle(undefined, 1), "1 Objekt");
+  assert.equal(headTitle(undefined, 4), "4 Objekte");
+  assert.equal(headSub("Schütz, 3 Pole", 5), "Schütz, 3 Pole, Blatt 5");
+  assert.equal(headSub(undefined, 5), "Blatt 5");
+  assert.equal(headSub("", 5), "Blatt 5");
+});
+
+test("sheet bar texts", () => {
+  assert.equal(sheetWhere(null), "");
+  assert.equal(sheetWhere({ anl: "A1", ort: "E2" }), "=A1 +E2");
+  assert.equal(sheetWhere({ anl: "", ort: "E2" }), "+E2");
+  assert.equal(sheetWhere({ anl: "", ort: "" }), "");
+  assert.equal(sheetLine("Einspeisung", "=A1"), "Einspeisung, =A1");
+  assert.equal(sheetLine("", "=A1"), "=A1");
+  assert.equal(sheetLine("", ""), "");
+});

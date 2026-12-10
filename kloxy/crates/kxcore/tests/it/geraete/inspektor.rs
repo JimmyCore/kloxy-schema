@@ -237,11 +237,15 @@ fn wires_show_geometry_and_take_line_style_for_the_whole_selection() {
     let st = d.stroke.expect("Darstellung");
     assert!(!st.fill, "Leitungen haben keine Füllung");
     let before = bytes(&mut w, 102);
-    assert!(exec_arg(&mut w, "obj.style", Some("attr=lsize;wert=0,5")).ok);
+    assert!(exec_arg(&mut w, "obj.style", Some("attr=lsize;wert=2")).ok);
     assert!(exec_arg(&mut w, "obj.style", Some("attr=lcolor;wert=&00C00000")).ok);
     assert!(exec_arg(&mut w, "obj.style", Some("attr=lkind;wert=13_3")).ok);
     let st = inspect_full(&mut w).detail.unwrap().stroke.unwrap();
-    assert_eq!((st.lsize, st.lcolor.as_deref(), st.lkind.as_deref()), (Some(0.5), Some("&00C00000"), Some("13_3")));
+    assert_eq!((st.lsize, st.lcolor.as_deref(), st.lkind.as_deref()), (Some(2.0), Some("&00C00000"), Some("13_3")));
+    // thinner than 1 pt or short-dashed it would be a drawing line, out of the net
+    let r = exec_arg(&mut w, "obj.style", Some("attr=lsize;wert=0,5"));
+    assert!(!r.ok && r.message.contains("Leitung"), "{}", r.message);
+    assert!(!exec_arg(&mut w, "obj.style", Some("attr=lkind;wert=5_3")).ok);
     // wires have no fill
     assert!(!exec_arg(&mut w, "obj.style", Some("attr=fkind;wert=8")).ok);
     assert!(!exec_arg(&mut w, "obj.style", Some("attr=lcolor;wert=pink")).ok);

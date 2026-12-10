@@ -68,17 +68,23 @@ pub(crate) fn input(f: &SheetFile) -> GraphInput {
 }
 
 /// Fills conductors and nets of `s` from the file: the graph, then the potential of each net from the first of its
-/// wire pieces that names one, and the attributes of each conductor from its first piece.
+/// wire pieces that names one, else from the interruption points on it, and the attributes of each conductor from its
+/// first piece.
 pub fn apply(s: &mut Sheet, f: &SheetFile, data: &ProjectData) {
     let g = PageGraph::build(input(f));
     (s.conductors, s.nets, s.net_index) = conductors(&g);
     let wires: HashMap<ElementId, &Item> = f.items.iter().filter(|i| matches!(i, Item::Wire { .. })).map(|i| (e(i.id()), i)).collect();
     let potentials: HashMap<u32, kxmodel::Potential> = data.potentials.iter().map(|p| (p.id, map::potential(p))).collect();
-    for net in s.nets.iter_mut() {
-        net.potential = net.wires.iter().find_map(|w| match wires.get(w) {
-            Some(Item::Wire { potential: Some(p), .. }) => potentials.get(p).cloned(),
-            _ => None,
-        });
+    let breaks = s.break_potentials();
+    for (net, from_breaks) in s.nets.iter_mut().zip(breaks) {
+        net.potential = net
+            .wires
+            .iter()
+            .find_map(|w| match wires.get(w) {
+                Some(Item::Wire { potential: Some(p), .. }) => potentials.get(p).cloned(),
+                _ => None,
+            })
+            .or(from_breaks);
     }
     for c in s.conductors.iter_mut() {
         if let Some(Item::Wire { conductor: Some(rec), .. }) = wires.get(&c.id) {

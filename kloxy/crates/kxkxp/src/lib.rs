@@ -5,11 +5,13 @@
 //! - [`Folder`]: a project on disk, sheets read on demand, saving only what changed.
 //! - [`model`]: the model of a sheet and the device register, built from the files.
 //! - [`store`]: the project as a store of model operations.
+//! - [`history`]: undo steps of the project, merged with what someone else did since.
 //!
 //! This crate knows no other format; converting from and to EWF is done above it.
 
 pub mod file;
 mod folder;
+pub mod history;
 pub mod io;
 pub mod map;
 pub mod model;

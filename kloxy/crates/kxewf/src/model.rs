@@ -431,11 +431,12 @@ pub fn read(doc: &Doc) -> (Sheet, Ewf) {
                 }
             }
             "Text" => {
-                let (Some(t), Some(r)) = (o.text(), o.raw_nums("rect").filter(|v| v.len() >= 2)) else { continue };
+                // an empty text is still a text on the sheet
+                let Some(r) = o.raw_nums("rect").filter(|v| v.len() >= 2) else { continue };
                 s.what[i] = What::Text(s.texts.len());
                 s.texts.push(FreeText {
                     id: id(i),
-                    text: t,
+                    text: o.text().unwrap_or_default(),
                     at: [r[0], r[1]],
                     size: o.style.tsize(),
                     bold: o.style.tface() & 1 == 1,

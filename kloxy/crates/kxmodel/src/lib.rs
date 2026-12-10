@@ -18,6 +18,7 @@ mod grid;
 mod header;
 mod id;
 mod index;
+pub mod invariants;
 mod kind;
 mod metrics;
 pub mod op;

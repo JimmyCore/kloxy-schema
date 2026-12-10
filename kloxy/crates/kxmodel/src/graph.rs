@@ -451,9 +451,73 @@ pub fn conductors(g: &PageGraph) -> (Vec<Conductor>, Vec<Net>, HashMap<ElementId
     (out, nets, g.net_of_obj.clone())
 }
 
+/// Is `p` strictly inside the axis-parallel piece `a`-`b`?
+fn strictly_inside(p: P, a: P, b: P) -> bool {
+    const EPS: f64 = 0.01;
+    if (a[0] - b[0]).abs() < EPS && (p[0] - a[0]).abs() < EPS {
+        let (lo, hi) = (a[1].min(b[1]), a[1].max(b[1]));
+        return p[1] > lo + EPS && p[1] < hi - EPS;
+    }
+    if (a[1] - b[1]).abs() < EPS && (p[1] - a[1]).abs() < EPS {
+        let (lo, hi) = (a[0].min(b[0]), a[0].max(b[0]));
+        return p[0] > lo + EPS && p[0] < hi - EPS;
+    }
+    false
+}
+
+/// Line pieces to join when a device in a wire goes: two pieces (`lines`, in drawing order) that end on two different
+/// removed pins, all four points on one axis, the pins between the far ends. The first of a pair gets both far ends,
+/// the second goes. Gives (first, second, new ends) by place in `lines`.
+pub fn gap_joins(lines: &[(P, P)], removed_pins: &[P]) -> Vec<(usize, usize, (P, P))> {
+    if removed_pins.len() < 2 {
+        return Vec::new();
+    }
+    const EPS: f64 = 0.01;
+    // pieces ending on a removed pin: (place, far end, pin)
+    let ends: Vec<(usize, P, P)> = lines
+        .iter()
+        .enumerate()
+        .filter_map(
+            |(i, (a, b))| {
+                if let Some(p) = removed_pins.iter().find(|p| crate::same(**p, *a)) {
+                    Some((i, *b, *p))
+                } else {
+                    removed_pins.iter().find(|p| crate::same(**p, *b)).map(|p| (i, *a, *p))
+                }
+            },
+        )
+        .collect();
+    let mut joins = Vec::new();
+    let mut used = HashSet::new();
+    for (x, (i, fi, pi)) in ends.iter().enumerate() {
+        for (j, fj, pj) in ends.iter().skip(x + 1) {
+            if used.contains(i) || used.contains(j) || crate::same(*pi, *pj) {
+                continue;
+            }
+            let vertical = [fi, pi, pj, fj].iter().all(|p| (p[0] - fi[0]).abs() < EPS);
+            let horizontal = [fi, pi, pj, fj].iter().all(|p| (p[1] - fi[1]).abs() < EPS);
+            if (vertical || horizontal) && strictly_inside(*pi, *fi, *fj) && strictly_inside(*pj, *fi, *fj) {
+                joins.push((*i, *j, (*fi, *fj)));
+                used.insert(*i);
+                used.insert(*j);
+            }
+        }
+    }
+    joins
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_gap_left_by_a_device_closes_only_on_one_axis() {
+        // a device with pins at y 40 and 60 sat in a vertical wire; a third piece leaves sideways
+        let lines = [([0.0, 0.0], [0.0, 40.0]), ([0.0, 100.0], [0.0, 60.0]), ([0.0, 60.0], [30.0, 60.0])];
+        let joins = gap_joins(&lines, &[[0.0, 40.0], [0.0, 60.0]]);
+        assert_eq!(joins, vec![(0, 1, ([0.0, 0.0], [0.0, 100.0]))]);
+        assert!(gap_joins(&lines, &[[0.0, 40.0]]).is_empty(), "one pin closes nothing");
+    }
 
     fn id(n: u32) -> ElementId {
         ElementId::from_u32(n)

@@ -5,7 +5,7 @@
 //! stores them and needs none of this.
 
 use crate::doc::{Doc, Obj};
-use kxmodel::{CableAttrs, ChannelAttrs, Class, IoClass, Known, Origin, Placement, Potential, Role, Sheet, SheetBands, SheetKind, Signal, TerminalKind};
+use kxmodel::{CableAttrs, ChannelAttrs, IoClass, Known, Origin, Sheet, SheetBands, SheetKind, Signal, TerminalKind};
 
 /// Wires are lines of at least 1 pt (solid, dashed or dash-dotted like PE); short-dashed lines (`5_3`, mechanical
 /// links) and thin drawing lines are not. Checked on the sample: every line that touches a connection is ≥ 1 pt and not
@@ -43,48 +43,12 @@ pub fn sheet_kind(s: &Sheet, doc: &Doc) -> Known<SheetKind> {
 
 /// Terminal line: the row with the most terminals (at least two), the lowest one on a tie.
 pub fn terminal_line(s: &Sheet) -> Option<Known<f64>> {
-    let rows = s.terminal_rows();
-    rows.iter().filter(|r| r.1.len() >= 2).max_by(|a, b| a.1.len().cmp(&b.1.len()).then(b.0.total_cmp(&a.0))).map(|r| Known::estimated(r.0))
+    s.estimated_terminal_line()
 }
 
-/// Bands below the terminal line as drawn: per terminal of the line the nearest cable (same x) and field device (same
-/// x, below the cable); per band the distance most terminals share. `None` when a band is missing or the device does
-/// not lie below the cable.
+/// Bands below the terminal line as drawn ([`Sheet::estimated_bands`]).
 pub fn bands(s: &Sheet) -> Option<Known<SheetBands>> {
-    let k = s.terminal_line?.value;
-    let mut cab: Vec<f64> = Vec::new();
-    let mut dev: Vec<f64> = Vec::new();
-    for x in s.terminal_line_xs() {
-        let below = |want: &dyn Fn(&Placement) -> bool| {
-            s.devices.iter().filter(|d| want(d) && (d.at[0] - x).abs() < 0.5 && d.at[1] < k - 0.5 && d.at[1] > k - 400.0).map(|d| k - d.at[1]).fold(f64::MAX, f64::min)
-        };
-        let c = below(&|d| d.class == Class::Cable);
-        // field device: a device (except protection) or a switching device as main symbol, or a box as representation
-        let d = below(&|d| (d.role == Role::Main && matches!(d.class, Class::Field(_) | Class::Equipment | Class::Coil | Class::Switch)) || (d.role == Role::Linked && d.class == Class::Equipment));
-        if c < f64::MAX {
-            cab.push(c);
-        }
-        if d < f64::MAX && (c == f64::MAX || d > c) {
-            dev.push(d);
-        }
-    }
-    match (most_shared(&mut cab), most_shared(&mut dev)) {
-        (Some(cable), Some(device)) if device > cable => Some(Known::estimated(SheetBands { cable, device })),
-        _ => None,
-    }
-}
-
-/// The value most others lie on (within 0.5), the smallest on a tie.
-fn most_shared(v: &mut [f64]) -> Option<f64> {
-    v.sort_by(f64::total_cmp);
-    let mut best: Option<(f64, usize)> = None;
-    for x in v.iter() {
-        let n = v.iter().filter(|y| (*y - x).abs() < 0.5).count();
-        if best.is_none_or(|b| n > b.1) {
-            best = Some((*x, n));
-        }
-    }
-    best.map(|b| b.0)
+    s.estimated_bands()
 }
 
 /// Kind of a terminal from its library name and its number: "Trenn…" and "Sicherung…" in the name make a disconnect or
@@ -197,17 +161,9 @@ pub fn sheet_kind_of_title(title: &str) -> Option<Known<SheetKind>> {
 /// Potentials of the nets from the names of interruption points on the sheet (`L1`, `N`, `PE`, `+24V`): the name is
 /// stored, kind and voltage are estimated from it. A net with several names takes the first in sort order.
 pub fn net_potentials(s: &mut Sheet) {
-    let mut names: Vec<Vec<String>> = vec![Vec::new(); s.nets.len()];
-    for d in s.devices.iter().filter(|d| d.class == Class::Break) {
-        for p in d.pins.iter().filter(|p| !p.name.trim().is_empty()) {
-            if let Some(n) = s.net_of(p.id).and_then(|n| names.get_mut(n)) {
-                n.push(p.name.trim().to_string());
-            }
-        }
-    }
-    for (net, mut ns) in s.nets.iter_mut().zip(names) {
-        ns.sort();
-        net.potential = ns.first().and_then(|n| Potential::from_stored_name(n));
+    let found = s.break_potentials();
+    for (net, p) in s.nets.iter_mut().zip(found) {
+        net.potential = p;
     }
 }
 

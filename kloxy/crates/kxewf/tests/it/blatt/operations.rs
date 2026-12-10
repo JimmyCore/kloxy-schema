@@ -97,7 +97,7 @@ fn a_wire_is_at_least_one_point_wide_and_a_drawn_line_thinner() {
     let e = s.apply(&Edit::AddWire { sheet, from: o, to: [o[0] + 100.0, o[1]], stroke: Some(thin.clone()) }).unwrap_err();
     assert!(e.to_string().contains("mindestens 1 pt"), "{e}");
     let e = s.apply(&Edit::AddLine { sheet, from: o, to: [o[0] + 100.0, o[1]], stroke: Stroke::default() }).unwrap_err();
-    assert!(e.to_string().contains("ist in EWF eine Leitung"), "{e}");
+    assert!(e.to_string().contains("ist eine Leitung"), "{e}");
     assert_eq!(model(&s).wires, before.wires, "a refused operation changes nothing");
 
     let red = Stroke { width: 0.5, color: Rgb(200, 30, 30), dash: vec![4.0, 2.0] };

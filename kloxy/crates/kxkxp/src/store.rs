@@ -256,6 +256,19 @@ fn keep_color(fill: &file::Fill, kept: &mut Option<String>) {
     }
 }
 
+/// A part of a device takes the looks of a text: its own text, or the name at a pin or port.
+fn restyle_part(p: &mut Part, look: &Look) {
+    match p {
+        Part::Text { look: t, .. } => {
+            restyle_text(t, look);
+        }
+        Part::Pin { label: Some(l), .. } | Part::Port { label: Some(l), .. } => {
+            restyle_text(&mut l.look, look);
+        }
+        _ => {}
+    }
+}
+
 fn restyle_item(i: &mut Item, look: &Look) {
     match i {
         Item::Wire { stroke, .. } | Item::Line { stroke, .. } => {
@@ -287,19 +300,7 @@ fn restyle_item(i: &mut Item, look: &Look) {
         Item::Text { look: t, .. } | Item::DeviceText { look: t, .. } => {
             restyle_text(t, look);
         }
-        Item::Device(d) => {
-            for p in d.parts.iter_mut() {
-                match p {
-                    Part::Text { look: t, .. } => {
-                        restyle_text(t, look);
-                    }
-                    Part::Pin { label: Some(l), .. } | Part::Port { label: Some(l), .. } => {
-                        restyle_text(&mut l.look, look);
-                    }
-                    _ => {}
-                }
-            }
-        }
+        Item::Device(d) => d.parts.iter_mut().for_each(|p| restyle_part(p, look)),
         Item::Junction { .. } | Item::Form { .. } | Item::Table { .. } | Item::Other { .. } => {}
     }
 }
@@ -323,6 +324,11 @@ impl Project {
         Ok(())
     }
 
+    /// Drops every cached model (the register changed, which every sheet reads).
+    pub(crate) fn forget_all(&self) {
+        self.models.lock().unwrap_or_else(|e| e.into_inner()).clear();
+    }
+
     fn forget(&self, sheet: u32) {
         self.models.lock().unwrap_or_else(|e| e.into_inner()).remove(&sheet);
     }
@@ -332,6 +338,9 @@ impl Project {
             Edit::AddWire { from, to, stroke, .. } => Self::wires(f, &[(*from, *to)], wire_stroke(stroke.as_ref()), true),
             Edit::AddWires { pieces, stroke, junctions, .. } => Self::wires(f, pieces, wire_stroke(stroke.as_ref()), *junctions),
             Edit::AddLine { from, to, stroke, .. } => {
+                if stroke.reads_as_wire() {
+                    return Err(kxmodel::edit::thick_line());
+                }
                 let (a, b, stroke) = (*from, *to, map::stroke_rec(stroke));
                 add(f, |id| Item::Line { id, a, b, stroke, outline: Some(corners(a, b)) });
                 Ok(())
@@ -380,8 +389,24 @@ impl Project {
                 Self::wires(f, pieces, stroke, *junctions)
             }
             Edit::Restyle { ids, look, .. } => {
-                for k in Index::of(f).items(ids)? {
-                    restyle_item(&mut f.items[k], look);
+                // a part of a device changes alone, as in EWF, not the whole device
+                let named: HashSet<u32> = ids.iter().map(|i| i.as_u32()).collect();
+                let items = Index::of(f).items(ids)?;
+                for k in &items {
+                    if let Item::Wire { stroke, .. } | Item::Line { stroke, .. } = &f.items[*k] {
+                        let mut after = stroke.clone();
+                        restyle_stroke(&mut after, look);
+                        let wire = |s: &file::Stroke| map::stroke(s).reads_as_wire();
+                        if matches!(f.items[*k], Item::Wire { .. }) != wire(&after) {
+                            return Err(kxmodel::edit::wire_kind_change());
+                        }
+                    }
+                }
+                for k in items {
+                    match &mut f.items[k] {
+                        Item::Device(d) => d.parts.iter_mut().filter(|p| named.contains(&p.id())).for_each(|p| restyle_part(p, look)),
+                        i => restyle_item(i, look),
+                    }
                 }
                 Ok(())
             }
@@ -405,10 +430,16 @@ impl Project {
                 let items = Index::of(f).items(ids)?;
                 let gone: HashSet<u32> = items.iter().flat_map(|k| ids_of(&f.items[*k])).collect();
                 let placements: HashSet<i64> = items.iter().filter_map(|k| if let Item::Device(d) = &f.items[*k] { d.placement } else { None }).collect();
+                let pins: Vec<P> = items
+                    .iter()
+                    .filter_map(|k| if let Item::Device(d) = &f.items[*k] { Some(d) } else { None })
+                    .flat_map(|d| d.parts.iter().filter_map(|p| if let Part::Pin { at, .. } = p { Some(*at) } else { None }))
+                    .collect();
                 for k in items.iter().rev() {
                     f.items.remove(*k);
                 }
                 f.head.order.retain(|id| !gone.contains(id));
+                Self::close_gaps(f, &pins);
                 if !placements.is_empty() {
                     register.retain(|p| !placements.contains(&p.id));
                     // every link to a deleted placement goes with it
@@ -516,8 +547,40 @@ impl Project {
         Ok(())
     }
 
+    /// A device that sat in a wire leaves no gap: the pieces on both sides of its removed `pins` join into one.
+    fn close_gaps(f: &mut SheetFile, pins: &[P]) {
+        let at: HashMap<u32, usize> = f.items.iter().enumerate().map(|(k, i)| (i.id(), k)).collect();
+        let (slots, ends): (Vec<usize>, Vec<(P, P)>) = f
+            .head
+            .order
+            .iter()
+            .filter_map(|id| at.get(id))
+            .filter_map(|k| match &f.items[*k] {
+                Item::Wire { a, b, .. } | Item::Line { a, b, .. } => Some((*k, (*a, *b))),
+                _ => None,
+            })
+            .unzip();
+        let mut gone = HashSet::new();
+        for (i, j, (a, b)) in kxmodel::graph::gap_joins(&ends, pins) {
+            match &mut f.items[slots[i]] {
+                Item::Wire { a: x, b: y, .. } => (*x, *y) = (a, b),
+                Item::Line { a: x, b: y, outline, .. } => {
+                    (*x, *y) = (a, b);
+                    *outline = Some(corners(a, b));
+                }
+                _ => {}
+            }
+            gone.insert(f.items[slots[j]].id());
+        }
+        f.items.retain(|i| !gone.contains(&i.id()));
+        f.head.order.retain(|id| !gone.contains(id));
+    }
+
     /// Wire pieces in order; with `junctions` the dots for all of them after the last, by the rule of the nets.
     fn wires(f: &mut SheetFile, pieces: &[(P, P)], stroke: file::Stroke, junctions: bool) -> Result<(), EditError> {
+        if !map::stroke(&stroke).reads_as_wire() {
+            return Err(kxmodel::edit::thin_wire());
+        }
         let mut new = Vec::new();
         for (a, b) in pieces {
             let (a, b, stroke) = (*a, *b, stroke.clone());
