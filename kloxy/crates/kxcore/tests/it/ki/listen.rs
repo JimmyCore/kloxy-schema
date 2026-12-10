@@ -1,7 +1,7 @@
-//! Werkzeuge der KI für Listen, ohne Modell, am Beispielprojekt Mehrzweckhalle Nord (eigenes Projekt): Übersicht und
-//! Tabellen lesen, Artikel, Bezeichnung und Klemmennummer im Vorschlag setzen (verwerfen nimmt alles zurück), Blätter
-//! ergänzen, als Excel ausgeben, und im Modus „Fragen“ nur lesen. Eine Datei, ein Test: der Firmenordner gilt für den
-//! ganzen Ablauf.
+//! AI tools for lists, without a model, on the sample project Mehrzweckhalle Nord (own project): read overview and
+//! tables, set article, designation and terminal number in the proposal (discarding takes everything back), add sheets,
+//! output as Excel, and in mode "Fragen" only read. One file, one test: the company folder applies to the whole
+//! flow.
 
 use kxagents::agents::Store;
 use kxagents::flow::Mode;
@@ -23,16 +23,16 @@ fn the_agent_reads_and_edits_lists_in_its_proposal_and_exports_them() {
     w.ai.store_path = None;
     w.ai.tasks_dir = Some(dir.join("auftraege"));
     let z = w.ai_new_task(1).unwrap();
-    // der Auftrag arbeitet auf dem ersten Blatt (dort liegt der Ausgangsstand des Vorschlags)
+    // the task works on the first sheet (the starting state of the proposal is there)
     let (pages, _) = w.ai_tool(z, "list_pages", &json!({})).unwrap();
     w.ai.sessions.iter_mut().find(|s| s.id == z).unwrap().ctx_page = pages[0]["page"].as_i64().unwrap();
 
-    // Übersicht: Arten und Blätter
+    // overview: kinds and sheets
     let (ov, _) = w.ai_tool(z, "read_list", &json!({})).unwrap();
     assert!(ov["kinds"].as_array().unwrap().iter().any(|k| k["kind"] == "klemmen"), "{ov}");
     assert!(w.ai_tool(z, "read_list", &json!({ "kind": "gibtsnicht" })).unwrap_err().contains("stueck"));
 
-    // Stückliste: Artikel eines Typs für alle Geräte setzen, im Vorschlag, verwerfen nimmt es zurück
+    // parts list: set the article of a type for all devices, in the proposal, discarding takes it back
     let (stk, _) = w.ai_tool(z, "read_list", &json!({ "kind": "stueck" })).unwrap();
     assert_eq!(stk["editable"][0]["field"], "typ", "{stk}");
     let row = rows(&stk).iter().find(|r| r["syms"].as_array().unwrap().len() > 1).unwrap_or(&rows(&stk)[0]).clone();
@@ -49,8 +49,8 @@ fn the_agent_reads_and_edits_lists_in_its_proposal_and_exports_them() {
     let (gone, _) = w.ai_tool(z, "read_list", &json!({ "kind": "stueck", "query": "PROBE-TYP-1" })).unwrap();
     assert_eq!(gone["found"], 0);
 
-    // Geräteliste: die Symbole des Beispiels haben kein Feld Bezeichnung; es entsteht unter dem Kennzeichen, im
-    // Vorschlag, verwerfen nimmt es zurück (Messlatte: viermal «kein Gerät mit diesem Feld», dann freie Texte)
+    // device list: the sample's symbols have no field Bezeichnung; it arises under the tag, in the
+    // proposal, discarding takes it back
     let (dev, _) = w.ai_tool(z, "read_list", &json!({ "kind": "geraete" })).unwrap();
     let d = rows(&dev)[0].clone();
     assert_eq!(d["cells"][3], "", "{d}");
@@ -60,7 +60,7 @@ fn the_agent_reads_and_edits_lists_in_its_proposal_and_exports_them() {
     let (hit, _) = w.ai_tool(z, "read_list", &json!({ "kind": "geraete", "query": "Probe Bezeichnung" })).unwrap();
     assert_eq!(hit["found"], 1, "{hit}");
     assert_eq!(rows(&hit)[0]["cells"][0], d["cells"][0]);
-    // ein zweites Mal setzt dasselbe Feld, kein zweites
+    // a second time sets the same field, no second one
     w.ai_tool(z, "set_list_cells", &json!({ "field": "bezeichnung", "syms": d["syms"], "value": "Probe neu" })).unwrap();
     let (hit, _) = w.ai_tool(z, "read_list", &json!({ "kind": "geraete", "query": "Probe" })).unwrap();
     assert_eq!(hit["found"], 1, "{hit}");
@@ -68,7 +68,7 @@ fn the_agent_reads_and_edits_lists_in_its_proposal_and_exports_them() {
     w.discard_proposal();
     let (gone, _) = w.ai_tool(z, "read_list", &json!({ "kind": "geraete", "query": "Probe" })).unwrap();
     assert_eq!(gone["found"], 0, "verworfen: {gone}");
-    // ein Fühler der Firma HLK hat das Feld Bezeichnung: setzen (im Vorschlag), lesen, verwerfen nimmt es zurück
+    // a sensor of the company HLK has the field Bezeichnung: set (in the proposal), read, discarding takes it back
     let hlk = kxsdk::library::field::create_company_library(&firma).unwrap();
     let mut libs = kxcore::symbols::library_paths();
     libs.push(hlk);
@@ -92,14 +92,14 @@ fn the_agent_reads_and_edits_lists_in_its_proposal_and_exports_them() {
     let (gone, _) = w.ai_tool(z, "read_list", &json!({ "kind": "geraete", "query": "Aussenfühler Nord" })).unwrap();
     assert_eq!(gone["found"], 0, "verworfen");
     w.ai.sessions.iter_mut().find(|s| s.id == z).unwrap().ctx_page = ctx;
-    // Artikel eines Geräts setzen und übernehmen
+    // set the article of a device and accept
     let tag = d["cells"][0].as_str().unwrap().to_string();
     w.ai_tool(z, "set_list_cells", &json!({ "field": "typ", "syms": d["syms"], "value": "PROBE-TYP-2" })).unwrap();
     w.accept_proposal().unwrap();
     let (dev, _) = w.ai_tool(z, "read_list", &json!({ "kind": "geraete", "query": tag })).unwrap();
     assert!(rows(&dev).iter().any(|r| r["cells"][0] == tag.as_str() && r["cells"][4] == "PROBE-TYP-2"), "{dev}");
 
-    // Klemmenplan: Klemmennummer
+    // terminal plan: terminal number
     let (kle, _) = w.ai_tool(z, "read_list", &json!({ "kind": "klemmen" })).unwrap();
     if let Some(k) = rows(&kle).first() {
         w.ai_tool(z, "set_list_cells", &json!({ "field": "klemme", "syms": k["syms"], "value": "99" })).unwrap();
@@ -111,7 +111,7 @@ fn the_agent_reads_and_edits_lists_in_its_proposal_and_exports_them() {
     assert!(w.ai_tool(z, "set_list_cells", &json!({ "field": "farbe", "syms": [1], "value": "x" })).unwrap_err().contains("bezeichnung"));
     assert!(w.ai_tool(z, "set_list_cells", &json!({ "field": "typ", "syms": [], "value": "x" })).unwrap_err().contains("syms"));
 
-    // Listenblatt anlegen, im Vorschlag
+    // create a list sheet, in the proposal
     let pages_before = w.ai_tool(z, "read_list", &json!({})).unwrap().0["sheets"].as_array().unwrap().len();
     let (r, _) = w.ai_tool(z, "add_list_sheets", &json!({ "kind": "kabel", "title": "Kabel Probe" })).unwrap();
     assert!(r["page"].as_i64().unwrap() > 0, "{r}");
@@ -122,7 +122,7 @@ fn the_agent_reads_and_edits_lists_in_its_proposal_and_exports_them() {
     assert!(r["message"].is_string(), "{r}");
     w.accept_proposal().unwrap();
 
-    // Excel, nie überschreiben, nur im Projekt- oder Firmenordner
+    // Excel, never overwrite, only in the project or company folder
     let to = dir.join("aus").join("Listen.xlsx");
     std::fs::create_dir_all(to.parent().unwrap()).unwrap();
     let (r, _) = w.ai_tool(z, "export_lists", &json!({ "kinds": ["stueck", "klemmen"], "to": to.display().to_string() })).unwrap();
@@ -131,7 +131,7 @@ fn the_agent_reads_and_edits_lists_in_its_proposal_and_exports_them() {
     assert!(w.ai_tool(z, "export_lists", &json!({ "kinds": ["stueck"], "to": to.display().to_string() })).unwrap_err().contains("gibt es schon"));
     assert!(w.ai_tool(z, "export_lists", &json!({ "kinds": ["stueck"], "to": "Listen.xlsx" })).unwrap_err().contains("ganzer Pfad"));
 
-    // im Modus „Fragen“: lesen ja, ändern nein
+    // in mode "Fragen": read yes, change no
     w.ai.sessions.iter_mut().find(|s| s.id == z).unwrap().mode = Mode::Ask;
     assert!(w.ai_tool(z, "read_list", &json!({ "kind": "stueck" })).is_ok());
     assert!(w.ai_tool(z, "set_list_cells", &json!({ "field": "typ", "syms": row["syms"], "value": "X" })).unwrap_err().contains("wird nichts gezeichnet"));

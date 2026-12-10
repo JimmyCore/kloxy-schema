@@ -1,5 +1,5 @@
-//! Tests der Agentenverwaltung und des Agenten-Zeigers ohne Fenster und ohne Netzwerk.
-//! Die Agenten liegen in einer Wegwerf-Datei, nie in den echten Einstellungen des Nutzers.
+//! Tests of the agent management and the agent pointer without window and without network.
+//! The agents live in a throwaway file, never in the user's real settings.
 
 use kxagents::agents::{Agent, Memory, Perms, Scope, Status, Store};
 use kxagents::runtime::{load_agents_file, save_agents_file};
@@ -16,7 +16,7 @@ fn temp_dir(tag: &str) -> PathBuf {
     dir
 }
 
-/// Kern ohne Dokument mit den mitgelieferten Agenten, gespeichert in einem Wegwerf-Ordner.
+/// Core without document with the delivered agents, saved in a throwaway folder.
 fn fresh(tag: &str) -> (Workspace, PathBuf) {
     let file = temp_dir(tag).join("agenten.json");
     let mut w = Workspace::default();
@@ -24,7 +24,7 @@ fn fresh(tag: &str) -> (Workspace, PathBuf) {
     w.ai.config = AiConfig::default();
     w.ai.legacy_key = String::new();
     w.ai.store_path = Some(file.clone());
-    // nie die echten Aufträge des Nutzers lesen
+    // never read the user's real tasks
     w.ai.tasks_dir = None;
     (w, file)
 }
@@ -37,7 +37,7 @@ fn names(w: &Workspace) -> Vec<String> {
     w.ai.agents.agents.iter().map(|a| a.name.clone()).collect()
 }
 
-// ------------------------------------------------------------------ Verwalten
+// ------------------------------------------------------------------ Managing
 
 #[test]
 fn the_overview_lists_the_standard_agents() {
@@ -45,14 +45,14 @@ fn the_overview_lists_the_standard_agents() {
     let o = w.agents_overview();
     assert_eq!(o.agents.len(), 8);
     assert!(o.agents.iter().all(|r| r.usable && r.standard));
-    // zuoberst die Zentrale kloxy (Gespräch, verteilt Aufträge, zeichnet nie)
+    // on top the dispatcher kloxy (conversation, distributes tasks, never draws)
     assert!(o.agents[0].agent.perms.dispatch && !o.agents[0].agent.perms.draw);
     let zeichner = o.agents.iter().find(|r| r.agent.id == 1).unwrap();
     assert_eq!(zeichner.agent.name, "Zeichner");
     assert!(zeichner.agent.perms.draw);
     assert_eq!(o.providers[0].id, "anthropic");
     assert_eq!(o.default_provider, "anthropic");
-    // der Prüfer arbeitet ohne KI: kein Schlüsselproblem
+    // the checker works without AI: no key problem
     let pruefer = o.agents.iter().find(|r| r.agent.builtin.is_some()).unwrap();
     assert!(pruefer.problem.is_none());
 }
@@ -76,12 +76,12 @@ fn create_update_duplicate_delete_and_order_are_saved() {
     let a = w.ai.agents.get(id).unwrap().clone();
     assert_eq!((a.name.as_str(), a.prompt.as_str(), a.effort.as_str()), ("Klemmenprüfer", "Prüfe alle Klemmen.", "low"));
     assert!(file.exists());
-    // die Datei enthält den Agenten und wird wieder gelesen
+    // the file contains the agent and is read again
     let back = load_agents_file(&file).expect("gespeicherte Agenten lesbar");
     assert_eq!(back.get(id).map(|a| a.name.as_str()), Some("Klemmenprüfer"));
     assert_eq!(back.agents.len(), 9);
 
-    // ändern
+    // change
     w.agent_update(Agent {
         name: "Klemmen 2".into(),
         desc: "neu".into(),
@@ -95,7 +95,7 @@ fn create_update_duplicate_delete_and_order_are_saved() {
     assert!(b.perms.read, "Zeichnen setzt Lesen voraus");
     assert_eq!(load_agents_file(&file).unwrap().get(id).unwrap().name, "Klemmen 2");
 
-    // duplizieren: Kopie direkt dahinter, eindeutiger Name
+    // duplicate: copy right behind the original, unique name
     let copy = w.agent_duplicate(id).unwrap();
     let copy2 = w.agent_duplicate(id).unwrap();
     assert_eq!(w.ai.agents.get(copy).unwrap().name, "Klemmen 2 Kopie");
@@ -103,28 +103,28 @@ fn create_update_duplicate_delete_and_order_are_saved() {
     assert_eq!(w.ai.agents.get(copy).unwrap().prompt, w.ai.agents.get(id).unwrap().prompt);
     let at = |x: u64| w.ai.agents.index_of(x).unwrap();
     assert_eq!((at(copy2), at(copy)), (at(id) + 1, at(id) + 2), "Kopien stehen direkt hinter dem Original");
-    // die Kopie des Prüfers ist ein KI-Agent mit seiner Anweisung, nicht ein zweiter eingebauter Prüfer
+    // the copy of the checker is an AI agent with its instruction, not a second built-in checker
     let pruefer = w.ai.agents.agents.iter().find(|a| a.builtin.is_some()).unwrap().id;
     let pc = w.agent_duplicate(pruefer).unwrap();
     assert!(w.ai.agents.get(pc).unwrap().builtin.is_none());
 
-    // Reihenfolge
+    // order
     w.agent_move(id, 0).unwrap();
     assert_eq!(w.ai.agents.agents[0].id, id);
     w.agent_move(id, 1000).unwrap();
     assert_eq!(w.ai.agents.agents.last().unwrap().id, id);
     assert_eq!(load_agents_file(&file).unwrap().agents.last().unwrap().id, id, "Reihenfolge gespeichert");
 
-    // löschen
+    // delete
     let n = w.ai.agents.agents.len();
     w.agent_delete(copy).unwrap();
     assert_eq!(w.ai.agents.agents.len(), n - 1);
     assert!(w.ai.agents.get(copy).is_none());
     assert_eq!(load_agents_file(&file).unwrap().agents.len(), n - 1);
-    // ids werden nicht wiederverwendet
+    // ids are not reused
     let again = w.agent_create(draft("Neu")).unwrap();
     assert!(again > copy2.max(pc));
-    // jede Änderung meldet sich der Oberfläche über den Zähler
+    // every change reports to the UI through the counter
     let rev = w.ai.rev;
     w.agent_move(again, 0).unwrap();
     assert!(w.ai.rev > rev);
@@ -141,19 +141,19 @@ fn input_is_checked_and_cleaned() {
     assert!(err(&mut w, Agent { effort: "ultra".into(), ..draft("Stufe") }).contains("Denkstufe"));
     assert!(err(&mut w, Agent { provider: "gibts-nicht".into(), ..draft("Anbieter") }).contains("gibt es nicht"));
     assert!(err(&mut w, Agent { prompt: "x".repeat(8001), ..draft("Lang") }).contains("zu lang"));
-    // Projekt-Agent ohne passendes Projekt
+    // project agent without a matching project
     assert!(err(&mut w, Agent { scope: Scope::Project("C:/a.ewf".into()), ..draft("Proj") }).contains("geöffnete Projekt"));
     assert_eq!(w.ai.agents.agents.len(), 8, "nichts angelegt");
-    // ein eingebauter Prüfer braucht keine Anweisung und behält seine Funktion
+    // a built-in checker needs no instruction and keeps its function
     let p = w.ai.agents.agents.iter().find(|a| a.builtin.is_some()).unwrap().clone();
     w.agent_update(Agent { prompt: String::new(), desc: "Prüft ohne KI".into(), builtin: None, ..p.clone() }).unwrap();
     let p2 = w.ai.agents.get(p.id).unwrap();
     assert_eq!((p2.builtin.as_deref(), p2.desc.as_str()), (Some("check"), "Prüft ohne KI"));
-    // Grenzen werden eingehalten statt abgelehnt
+    // limits are kept instead of rejected
     let id = w.agent_create(Agent { reset_min: 0, max_sessions: 99, ..draft("Grenzen") }).unwrap();
     let g = w.ai.agents.get(id).unwrap();
     assert_eq!((g.reset_min, g.max_sessions), (1, 8));
-    // der eigene Name ist beim Ändern kein Doppel
+    // the own name is no duplicate when changing
     w.agent_update(Agent { desc: "x".into(), ..w.ai.agents.get(id).unwrap().clone() }).unwrap();
     assert!(w.agent_update(Agent { id: 4242, ..draft("Weg") }).is_err());
 }
@@ -161,7 +161,7 @@ fn input_is_checked_and_cleaned() {
 #[test]
 fn delete_keeps_the_last_agent_and_running_ones() {
     let (mut w, _) = fresh("delete");
-    // ein arbeitender Agent bleibt
+    // a working agent stays
     let sid = w.ai_session_for(1).unwrap();
     w.ai.sessions.iter_mut().find(|s| s.id == sid).unwrap().status = Status::Running;
     assert!(w.agent_busy(1));
@@ -170,15 +170,15 @@ fn delete_keeps_the_last_agent_and_running_ones() {
     let row = |w: &Workspace| w.agents_overview().agents.into_iter().find(|r| r.agent.id == 1).unwrap();
     assert_eq!(row(&w).keep.as_deref(), Some(e.as_str()));
     assert!(row(&w).status == "arbeitet");
-    // wartet er auf die Freigabe eines Vorschlags, bleibt er auch
+    // if it waits for the approval of a proposal, it stays too
     w.ai.sessions[0].status = Status::Waiting;
     assert!(w.agent_delete(1).is_err());
-    // fertig: weg, samt Sitzung
+    // done: gone, with its session
     w.ai.sessions[0].status = Status::Done;
     w.agent_delete(1).unwrap();
     assert!(w.ai.sessions.is_empty());
     assert!(w.agent_delete(1).is_err(), "gibt es nicht mehr");
-    // bis auf einen löschen: der letzte bleibt
+    // delete all but one: the last one stays
     let ids: Vec<u64> = w.ai.agents.agents.iter().map(|a| a.id).collect();
     for id in &ids[..ids.len() - 1] {
         w.agent_delete(*id).unwrap();
@@ -186,7 +186,7 @@ fn delete_keeps_the_last_agent_and_running_ones() {
     assert_eq!(w.ai.agents.agents.len(), 1);
     let last = w.ai.agents.agents[0].id;
     assert!(w.agent_delete(last).unwrap_err().contains("letzte"));
-    // und auch der einzige globale bleibt, wenn es Projekt-Agenten gibt
+    // and the only global one stays too if there are project agents
     w.doc.path = Some(PathBuf::from("C:/proj/A.ewf"));
     w.agent_create(Agent { scope: Scope::Project("C:/proj/A.ewf".into()), ..draft("Nur hier") }).unwrap();
     assert!(w.agent_delete(last).unwrap_err().contains("alle Schemas"));
@@ -212,10 +212,10 @@ fn provider_and_model_per_agent() {
     let prov = o.providers.iter().find(|p| p.id == id).unwrap();
     assert!(prov.models.contains(&"llama-gross".to_string()) && prov.models.contains(&"llama-klein".to_string()));
     assert_eq!(prov.tiers[0], "llama-klein");
-    // Klasse bei festem Anbieter
+    // class with a fixed provider
     let b = w.agent_create(Agent { provider: id.clone(), tier: Some(Tier::Fast), ..draft("Lokal schnell") }).unwrap();
     assert_eq!(w.agents_overview().agents.iter().find(|r| r.agent.id == b).unwrap().model, "Ollama Büro / llama-klein");
-    // wird der Anbieter ausgeschaltet, meldet der Agent das, statt zu fehlen
+    // if the provider is switched off, the agent reports that instead of missing
     w.ai.config.providers.iter_mut().find(|p| p.id == id).unwrap().enabled = false;
     let row = w.agents_overview().agents.into_iter().find(|r| r.agent.id == a).unwrap();
     assert!(row.problem.unwrap().contains("ausgeschaltet"));
@@ -232,7 +232,7 @@ fn project_agents_are_visible_only_in_their_project() {
     assert!(!w.ai_snapshot().agents.iter().any(|a| a.id == id), "im anderen Projekt nicht wählbar");
     assert!(!w.agents_overview().agents.iter().find(|r| r.agent.id == id).unwrap().usable, "aber in der Verwaltung sichtbar");
     assert_eq!(w.ai_snapshot().agents.len(), 8);
-    // global machen geht immer
+    // making it global always works
     let mut a = w.ai.agents.get(id).unwrap().clone();
     a.scope = Scope::Global;
     w.agent_update(a).unwrap();
@@ -248,13 +248,13 @@ fn restore_standard_brings_back_deleted_ones_only() {
     assert_eq!(w.ai.agents.get(5).unwrap().name, "Listen");
     assert_eq!(w.ai.agents.get(1).unwrap().desc, "meine", "Bestehendes bleibt");
     assert_eq!(w.agents_restore_standard().unwrap(), 0);
-    // ein selbst angelegter Agent mit dem Namen blockiert die Rückkehr nicht durch Doppel
+    // an agent created by hand with that name does not block the return by being a duplicate
     w.agent_delete(5).unwrap();
     w.agent_create(draft("Listen")).unwrap();
     assert_eq!(w.agents_restore_standard().unwrap(), 0);
 }
 
-// ------------------------------------------------------------------ Speichern
+// ------------------------------------------------------------------ Saving
 
 #[test]
 fn saving_never_writes_keys_and_survives_reload() {
@@ -264,14 +264,14 @@ fn saving_never_writes_keys_and_survives_reload() {
     let text = std::fs::read_to_string(&file).unwrap();
     assert!(!text.contains("sk-ant-geheim-123"));
     assert!(!text.to_lowercase().contains("api_key") && !text.contains("legacy_key"));
-    // lesen, ändern, schreiben: gleiche Agenten
+    // read, change, write: same agents
     let store = load_agents_file(&file).unwrap();
     assert_eq!(store.agents.len(), 9);
     let other = file.with_file_name("zweite.json");
     save_agents_file(&other, &store).unwrap();
     assert_eq!(load_agents_file(&other).unwrap().agents.iter().map(|a| a.name.clone()).collect::<Vec<_>>(), names(&w));
     assert!(!file.with_extension("json.tmp").exists(), "keine Zwischendatei bleibt liegen");
-    // defekte oder fehlende Datei: kein Absturz
+    // broken or missing file: no crash
     std::fs::write(&other, "{ kaputt").unwrap();
     assert!(load_agents_file(&other).is_none());
     assert!(load_agents_file(Path::new("Z:/gibt/es/nicht.json")).is_none());
@@ -284,7 +284,7 @@ fn without_a_storage_place_changes_still_apply() {
     w.agent_create(draft("Flüchtig")).unwrap();
     assert!(!file.exists());
     assert!(names(&w).contains(&"Flüchtig".to_string()));
-    // nicht beschreibbar: die Änderung gilt, der Fehler wird gemeldet
+    // not writable: the change applies, the error is reported
     w.ai.store_path = Some(file.join("nicht/möglich/a.json"));
     std::fs::write(&file, "x").unwrap();
     let e = w.agent_create(draft("Zweiter")).unwrap_err();
@@ -292,11 +292,11 @@ fn without_a_storage_place_changes_still_apply() {
     assert!(names(&w).contains(&"Zweiter".to_string()));
 }
 
-// ------------------------------------------------------------------ Gedächtnis
+// ------------------------------------------------------------------ Memory
 
 #[test]
 fn finished_sessions_stay() {
-    // seit K1 leert kein Agent mehr sein Gespräch, auch nicht mit dem alten Wert „nach jeder Aufgabe zurücksetzen“
+    // no agent clears its conversation any more, not even with the old value "reset after every task"
     let (mut w, _) = fresh("stay");
     assert_eq!(w.ai.agents.get(1).unwrap().memory, Memory::Reset);
     w.ai_session_for(1).unwrap();
@@ -307,7 +307,7 @@ fn finished_sessions_stay() {
     assert_eq!(w.ai.sessions[0].msgs.len(), 1);
 }
 
-// ------------------------------------------------------------------ Agenten-Zeiger
+// ------------------------------------------------------------------ Agent pointer
 
 fn open_copy(tag: &str) -> (Workspace, kxtest::Projekt) {
     let proj = kxtest::Projekt::mehrzweckhalle(&format!("agents-{tag}"));
@@ -317,7 +317,7 @@ fn open_copy(tag: &str) -> (Workspace, kxtest::Projekt) {
     (w, proj)
 }
 
-/// Arbeitskopie der Mehrzweckhalle Nord; als `proj` halten, beim Drop wird sie gelöscht.
+/// Working copy of Mehrzweckhalle Nord; hold it as `proj`, it is deleted on drop.
 fn work_copy(tag: &str) -> kxtest::Projekt {
     kxtest::Projekt::mehrzweckhalle(&format!("review-fixes2-{tag}"))
 }
@@ -335,17 +335,17 @@ fn the_pointer_follows_the_tool_calls_of_a_working_agent() {
     let sid = w.ai_session_for(1).unwrap();
     w.ai.sessions[0].ctx_page = 102;
     assert!(w.ai_snapshot().pointers.is_empty(), "ohne Werkzeug kein Zeiger");
-    // lesen bewegt den Zeiger nicht
+    // reading does not move the pointer
     w.ai_tool(sid, "get_page", &json!({"page": 102})).unwrap();
     assert!(w.ai.sessions[0].pointer.steps.is_empty());
-    // setzen: Blatt, Rahmen um das Symbol, Punkt der Einfügestelle
+    // set: sheet, frame around the symbol, point of the insertion position
     let sym = w.doc.book.search("schütz -11", false, 3).first().unwrap().id.clone();
     w.ai_tool(sid, "place_symbol", &json!({"symbol_id": sym, "x": 300, "y": 400})).unwrap();
     w.ai_tool(sid, "draw_wire", &json!({"points": [[300, 400], [300, 500], [340, 500]]})).unwrap();
     w.ai_tool(sid, "add_text", &json!({"x": 350, "y": 520, "text": "Pumpe"})).unwrap();
-    // ein misslungener Aufruf hinterlässt keinen Schritt
+    // a failed call leaves no step
     assert!(w.ai_tool(sid, "place_symbol", &json!({"symbol_id": "NOPE", "x": 300, "y": 400})).is_err());
-    // nicht arbeitend und gerade erst fertig: bleibt kurz stehen, damit die Oberfläche ausblenden kann
+    // not working and just finished: stays for a moment so that the UI can fade it out
     let snap = w.ai_snapshot();
     assert_eq!(snap.pointers.len(), 1);
     let p = &snap.pointers[0];
@@ -360,14 +360,14 @@ fn the_pointer_follows_the_tool_calls_of_a_working_agent() {
     assert_eq!(wire.path.len(), 3);
     assert_eq!(wire.rect, [300.0, 400.0, 340.0, 500.0]);
     assert!(p.steps[2].path.is_empty());
-    // arbeitet die Sitzung, ist der Zeiger aktiv; „denkt“, solange eine Anfrage läuft
+    // while the session works, the pointer is active; "thinking" as long as a request runs
     w.ai.sessions[0].status = Status::Running;
     assert!(w.ai_snapshot().pointers[0].active);
-    // länger her: der Zeiger verschwindet aus dem Zustandsbild
+    // longer ago: the pointer disappears from the state picture
     w.ai.sessions[0].status = Status::Done;
     w.ai.sessions[0].pointer.at = Instant::now().checked_sub(Duration::from_secs(60));
     assert!(w.ai_snapshot().pointers.is_empty());
-    // Neues Gespräch löscht die Schritte
+    // a new conversation clears the steps
     w.ai_reset(sid);
     assert!(w.ai.sessions[0].pointer.steps.is_empty());
 }
@@ -386,7 +386,7 @@ fn the_pointer_marks_deleted_and_moved_objects() {
     assert_eq!(steps.len(), 3);
     let (placed, moved, deleted) = (&steps[0], &steps[1], &steps[2]);
     assert!(moved.rect[0] > placed.rect[0], "verschoben: {:?} → {:?}", placed.rect, moved.rect);
-    // gelöscht: der Rahmen stammt von vorher (danach gibt es das Objekt nicht mehr)
+    // deleted: the frame is from before (afterwards the object no longer exists)
     assert!(deleted.rect[2] > deleted.rect[0] && deleted.rect[3] > deleted.rect[1], "{:?}", deleted.rect);
     assert!(w.ai.sessions[0].pointer.shown(true));
 }
@@ -398,18 +398,18 @@ fn a_duplicate_of_the_checker_can_be_saved_and_project_agents_follow_save_as() {
     let orig = proj.path().to_path_buf();
     let mut w = Workspace::open(&orig);
     w.ai.store_path = Some(temp("agents-store").join("agenten.json"));
-    // der Prüfer hat (aus einem älteren Speicherstand) keinen Auftrag
+    // the checker has no instruction (from an older save)
     let pruefer = w.ai.agents.agents.iter().position(|a| a.builtin.is_some()).unwrap();
     w.ai.agents.agents[pruefer].prompt = String::new();
     let id = w.ai.agents.agents[pruefer].id;
     let dup = w.agent_duplicate(id).unwrap();
     let a = w.ai.agents.get(dup).unwrap().clone();
     assert!(a.builtin.is_none() && !a.prompt.trim().is_empty(), "das Duplikat hat einen Auftrag: {:?}", a.prompt);
-    // und lässt sich speichern
+    // and can be saved
     let mut edited = a.clone();
     edited.desc = "geändert".into();
     w.agent_update(edited).unwrap();
-    // ein Projekt-Agent folgt dem Schema nach „Speichern unter“
+    // a project agent follows the schematic after "Save as"
     let key = orig.to_string_lossy().to_string();
     let pid = w.agent_create(kxagents::agents::Agent { name: "Nur hier".into(), prompt: "Prüfe.".into(), scope: Scope::Project(key.clone()), ..Default::default() }).unwrap();
     let target = orig.parent().unwrap().join("AgentenKopie.ewf");

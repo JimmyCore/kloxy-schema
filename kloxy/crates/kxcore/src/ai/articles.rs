@@ -1,16 +1,16 @@
-//! Der Artikelstamm als Werkzeuge der KI. Dieselben Funktionen wie der
-//! Reiter „Artikel“ (`crate::articles`); hier nur Eingabe und Antwort.
+//! The article master as AI tools. The same functions as the
+//! tab "Artikel" (`crate::articles`); only input and answer are here.
 //!
-//! - `search_article_master`: Artikel des Katalogs und der Artikeldaten nach Wörtern suchen (liest nur).
-//! - `add_article`, `edit_article`: anlegen und Felder ändern; ein Artikel der Artikeldaten wird dabei in den Katalog
-//!   übernommen, wie beim Doppelklick in der Tabelle.
-//! - `delete_articles`: löschen; im offenen Projekt verwendete werden abgekündigt.
-//! - `take_project_articles`: die Typen des Projekts, die der Katalog nicht kennt, als Artikel übernehmen.
-//! - `export_articles`: als Excel, CSV oder BMEcat ausgeben, überschreibt nie.
-//! - `preview_price_list`, `import_price_list`: eine Preisliste (Excel, CSV, BMEcat) einlesen wie der Import-Assistent:
-//!   erst ansehen (Spalten mit Beispielwerten, was je Zeile geschähe), dann mit der Zuordnung der Spalten übernehmen.
+//! - `search_article_master`: search articles of the catalog and the article data by words (read only).
+//! - `add_article`, `edit_article`: create and change fields; an article of the article data is taken into the catalog
+//!   in the process, like a double click in the table.
+//! - `delete_articles`: delete; articles used in the open project are marked discontinued.
+//! - `take_project_articles`: take the project's types the catalog does not know as articles.
+//! - `export_articles`: output as Excel, CSV or BMEcat, never overwrites.
+//! - `preview_price_list`, `import_price_list`: read a price list (Excel, CSV, BMEcat) like the import assistant:
+//!   first look (columns with example values, what would happen per row), then take over with the column mapping.
 //!
-//! Der Katalog ist keine Blattänderung: alles ausser der Suche schreibt gleich (kein Vorschlag zum Übernehmen).
+//! The catalog is not a sheet change: everything except the search writes at once (no proposal to accept).
 
 use crate::articles::ArtSources;
 use crate::catalog_edit::{self as ce, ImportPreview, ImportRequest};
@@ -22,7 +22,7 @@ use serde_json::{json, Map, Value};
 use std::collections::BTreeMap;
 use std::path::Path;
 
-/// Eingabe von `search_article_master`.
+/// Input of `search_article_master`.
 #[derive(Deserialize, JsonSchema)]
 pub(crate) struct SearchArticles {
     /// z. B. 'Siemens 3RT', 'Schütz', 'Belimo NV24'
@@ -30,7 +30,7 @@ pub(crate) struct SearchArticles {
     pub query: String,
 }
 
-/// Eingabe von `add_article`.
+/// Input of `add_article`.
 #[derive(Deserialize, JsonSchema)]
 pub(crate) struct AddArticle {
     /// Hersteller
@@ -43,7 +43,7 @@ pub(crate) struct AddArticle {
     pub set: Map<String, Value>,
 }
 
-/// Eingabe von `edit_article`.
+/// Input of `edit_article`.
 #[derive(Deserialize, JsonSchema)]
 pub(crate) struct EditArticle {
     /// 'id' aus search_article_master, sonst der Typ
@@ -52,7 +52,7 @@ pub(crate) struct EditArticle {
     pub set: Map<String, Value>,
 }
 
-/// Eingabe von `delete_articles`.
+/// Input of `delete_articles`.
 #[derive(Deserialize, JsonSchema)]
 pub(crate) struct DeleteArticles {
     /// 'id' aus search_article_master
@@ -60,7 +60,7 @@ pub(crate) struct DeleteArticles {
     pub ids: Vec<String>,
 }
 
-/// Eingabe von `export_articles`.
+/// Input of `export_articles`.
 #[derive(Deserialize, JsonSchema)]
 pub(crate) struct ExportArticles {
     /// ganzer Pfad der neuen Datei
@@ -70,7 +70,7 @@ pub(crate) struct ExportArticles {
     pub ids: Vec<String>,
 }
 
-/// Eingabe von `preview_price_list` und `import_price_list` (gleich, damit die Vorschau genau das zeigt, was übernommen wird).
+/// Input of `preview_price_list` and `import_price_list` (the same, so that the preview shows exactly what is taken over).
 #[derive(Deserialize, JsonSchema)]
 pub(crate) struct PriceList {
     /// ganzer Pfad der Preisliste
@@ -95,10 +95,10 @@ pub(crate) struct PriceList {
     pub skip_rows: Vec<usize>,
 }
 
-/// so viele Treffer liefert die Suche höchstens
+/// at most this many hits the search returns
 const MAX_HITS: usize = 40;
 
-/// so viele Zeilen der Preisliste zeigt die Vorschau
+/// this many rows of the price list the preview shows
 const MAX_PREVIEW: usize = 30;
 
 fn row(a: &ArticleItem) -> Value {
@@ -113,7 +113,7 @@ fn row(a: &ArticleItem) -> Value {
     })
 }
 
-/// Der Artikel zu einer Kennung des Katalogs, sonst zu einem Typ (eindeutig).
+/// The article for an id of the catalog, else for a type (unique).
 fn find(items: &[ArticleItem], key: &str) -> Result<ArticleItem, String> {
     if let Some(a) = items.iter().find(|a| a.origin == ArtOrigin::Katalog && a.id.eq_ignore_ascii_case(key)) {
         return Ok(a.clone());
@@ -126,7 +126,7 @@ fn find(items: &[ArticleItem], key: &str) -> Result<ArticleItem, String> {
     }
 }
 
-/// Felder aus `set` ({"price": 12.5, "name": "…"}) in der Reihenfolge der Eingabe.
+/// Fields from `set` ({"price": 12.5, "name": "…"}) in the order of the input.
 fn fields_of(set: &Map<String, Value>) -> Result<Vec<(ArtField, String)>, String> {
     set.iter()
         .map(|(k, v)| {
@@ -142,7 +142,7 @@ fn fields_of(set: &Map<String, Value>) -> Result<Vec<(ArtField, String)>, String
         .collect()
 }
 
-/// Setzt die Felder nacheinander; liefert den Artikel danach (im Katalog).
+/// Sets the fields one after the other; returns the article afterwards (in the catalog).
 fn apply(src: &ArtSources, mut a: ArticleItem, fields: &[(ArtField, String)]) -> Result<ArticleItem, String> {
     for (f, v) in fields {
         a = art::article_set(&src.paths(), a.origin, &a.id, a.version, *f, v)?;
@@ -150,7 +150,7 @@ fn apply(src: &ArtSources, mut a: ArticleItem, fields: &[(ArtField, String)]) ->
     Ok(a)
 }
 
-/// Die Anfrage an den Import aus der Eingabe: Datei (ganzer Pfad), Blatt, Kopfzeile, Spalten, Datum, ausgelassene Zeilen.
+/// The request to the import from the input: file (whole path), sheet, header row, columns, date, skipped rows.
 fn price_request(a: &PriceList) -> Result<ImportRequest, String> {
     let file = a.file.trim();
     if !Path::new(file).is_absolute() {
@@ -179,7 +179,7 @@ fn price_request(a: &PriceList) -> Result<ImportRequest, String> {
     })
 }
 
-/// Unbekannte Bedeutungen in `columns` sind ein Fehler (der Import überginge sie still).
+/// Unknown meanings in `columns` are an error (the import would silently skip them).
 fn check_columns(req: &ImportRequest, p: &ImportPreview) -> Result<(), String> {
     let Some(cols) = &req.columns else { return Ok(()) };
     for (i, k) in cols {
@@ -193,7 +193,7 @@ fn check_columns(req: &ImportRequest, p: &ImportPreview) -> Result<(), String> {
     Ok(())
 }
 
-/// Die Vorschau knapp für das Modell: Spalten mit Bedeutung und Beispielwerten, Zählung, die ersten Zeilen.
+/// The preview in short form for the model: columns with meaning and example values, count, the first rows.
 fn preview_json(p: &ImportPreview) -> Value {
     let columns: Vec<Value> = p
         .headers
@@ -214,7 +214,7 @@ fn preview_json(p: &ImportPreview) -> Value {
 }
 
 impl Workspace {
-    /// `search_article_master`: Katalog und Artikeldaten nach Wörtern.
+    /// `search_article_master`: catalog and article data by words.
     pub(crate) fn ai_search_articles(&mut self, a: SearchArticles) -> Result<(Value, String), String> {
         let t = art::article_table(&ArtSources::default().paths());
         let words: Vec<String> = a.query.trim().to_lowercase().split_whitespace().map(str::to_string).collect();
@@ -234,7 +234,7 @@ impl Workspace {
         ))
     }
 
-    /// `add_article`: anlegen und Felder setzen.
+    /// `add_article`: create and set fields.
     pub(crate) fn ai_add_article(&mut self, a: AddArticle) -> Result<(Value, String), String> {
         let src = ArtSources::default();
         let fields = fields_of(&a.set)?;
@@ -244,7 +244,7 @@ impl Workspace {
         Ok((json!({ "ok": true, "article": row(&art) }), line.replace("  ", " ")))
     }
 
-    /// `edit_article`: Felder ändern; ein Artikel der Artikeldaten kommt dabei in den Katalog.
+    /// `edit_article`: change fields; an article of the article data goes into the catalog.
     pub(crate) fn ai_edit_article(&mut self, a: EditArticle) -> Result<(Value, String), String> {
         let src = ArtSources::default();
         let fields = fields_of(&a.set)?;
@@ -259,7 +259,7 @@ impl Workspace {
         Ok((json!({ "ok": true, "article": row(&art), "note": note }), format!("Artikel {} geändert", art.typ)))
     }
 
-    /// `export_articles`: als Excel, CSV oder BMEcat; überschreibt nie.
+    /// `export_articles`: as Excel, CSV or BMEcat; never overwrites.
     pub(crate) fn ai_export_articles(&mut self, a: ExportArticles) -> Result<(Value, String), String> {
         let src = ArtSources::default();
         let to = Path::new(a.to.trim());
@@ -279,7 +279,7 @@ impl Workspace {
         Ok((json!({ "ok": true, "articles": n, "path": to.display().to_string(), "message": m }), m))
     }
 
-    /// `preview_price_list`: was ein Import täte, ohne zu schreiben.
+    /// `preview_price_list`: what an import would do, without writing.
     pub(crate) fn ai_preview_price_list(&mut self, a: PriceList) -> Result<(Value, String), String> {
         let req = price_request(&a)?;
         let p = ce::import_preview(None, &req)?;
@@ -289,7 +289,7 @@ impl Workspace {
         Ok((preview_json(&p), line))
     }
 
-    /// `import_price_list`: übernehmen wie die letzte Vorschau.
+    /// `import_price_list`: take over like the last preview.
     pub(crate) fn ai_import_price_list(&mut self, a: PriceList) -> Result<(Value, String), String> {
         let req = price_request(&a)?;
         let p = ce::import_preview(None, &req)?;
@@ -304,7 +304,7 @@ impl Workspace {
 }
 
 impl Document {
-    /// `delete_articles`: löschen; im Projekt verwendete werden abgekündigt.
+    /// `delete_articles`: delete; articles used in the project are marked discontinued.
     pub(crate) fn ai_delete_articles(&mut self, a: DeleteArticles) -> Result<(Value, String), String> {
         let src = ArtSources::default();
         let t = art::article_table(&src.paths());
@@ -324,7 +324,7 @@ impl Document {
         Ok((json!({ "ok": true, "deleted": r.deleted, "deprecated": r.deprecated, "message": r.message }), r.message))
     }
 
-    /// `take_project_articles`: die Typen des Projekts, die der Katalog nicht kennt.
+    /// `take_project_articles`: the project's types the catalog does not know.
     pub(crate) fn ai_take_project_articles(&mut self) -> Result<(Value, String), String> {
         let n = art::article_take_project(self.session.as_ref().ok_or(kxdocs::evaluations::NOT_A_PROJECT)?, &ArtSources::default().paths())?;
         let m = if n == 0 { "Alle Typen des Projekts stehen schon im Artikelstamm.".to_string() } else { format!("{n} Typen des Projekts als Artikel übernommen.") };

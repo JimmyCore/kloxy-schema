@@ -7,7 +7,7 @@ use kxai::{Attachment, Tier};
 use std::path::Path;
 
 impl Workspace {
-    /// Der Agent der Sitzung `i` mit der Wahl des Nutzers (Modell, Denkstufe, Internet).
+    /// The agent of session `i` with the user's choice (model, thinking level, internet).
     pub fn effective_agent(&self, i: usize) -> Option<Agent> {
         let s = self.ai.sessions.get(i)?;
         let mut a = self.ai.agents.get(s.agent)?.clone();
@@ -22,14 +22,14 @@ impl Workspace {
         }
     }
 
-    /// „Anbieter / Modell“ der nächsten Anfrage dieser Sitzung.
+    /// "Provider / model" of the next request of this session.
     pub fn ai_effective_label(&self, s: &ChatSession) -> String {
         let Some(mut a) = self.ai.agents.get(s.agent).cloned() else { return String::new() };
         apply_choice(&mut a, &s.choice);
         self.agent_label(&a)
     }
 
-    /// Die Chips der Sitzung, mit Hinweis, wo das Modell eine Datei nicht lesen kann.
+    /// The chips of the session, with a hint where the model cannot read a file.
     pub fn ai_file_infos(&self, s: &ChatSession) -> Vec<FileInfo> {
         let kind = self.ai.agents.get(s.agent).and_then(|a| {
             let mut a = a.clone();
@@ -48,9 +48,9 @@ impl Workspace {
             .collect()
     }
 
-    // ------------------------------------------------------------ Anhänge
+    // ------------------------------------------------------------ Attachments
 
-    /// Sitzung, an die angehängt werden darf; Fehlertexte für die Anzeige.
+    /// Session a file may be attached to; error texts for the display.
     fn attach_target(&self, session_id: u64) -> Result<usize, String> {
         let i = self.session_index(session_id).ok_or("Sitzung gibt es nicht mehr.")?;
         let agent = self.ai.agents.get(self.ai.sessions[i].agent).ok_or("Agent gibt es nicht mehr.")?;
@@ -81,7 +81,7 @@ impl Workspace {
         Ok(self.ai_file_infos(s).pop().expect("eben angehängt"))
     }
 
-    /// Datei aus dem Speicher anhängen (Einfügen aus der Zwischenablage, gezogene Datei).
+    /// Attaches a file from memory (paste from the clipboard, dragged file).
     pub fn ai_attach_bytes(&mut self, session_id: u64, name: &str, bytes: &[u8]) -> Result<FileInfo, String> {
         let i = self.attach_target(session_id)?;
         let name = Path::new(name).file_name().map(|n| n.to_string_lossy().to_string()).filter(|n| !n.is_empty()).unwrap_or_else(|| "Datei".into());
@@ -89,7 +89,7 @@ impl Workspace {
         self.push_attachment(i, a)
     }
 
-    /// Datei von der Platte anhängen (Dateidialog, Ziehen ins Fenster). Zu grosse Dateien werden nicht erst gelesen.
+    /// Attaches a file from disk (file dialog, dragging into the window). Files that are too large are not even read.
     pub fn ai_attach_path(&mut self, session_id: u64, path: &Path) -> Result<FileInfo, String> {
         let i = self.attach_target(session_id)?;
         let name = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| "Datei".into());
@@ -105,7 +105,7 @@ impl Workspace {
         self.push_attachment(i, a)
     }
 
-    /// Anhang Nummer `index` (ab 0) wieder entfernen.
+    /// Removes attachment number `index` (from 0).
     pub fn ai_detach(&mut self, session_id: u64, index: usize) -> Result<(), String> {
         let i = self.session_index(session_id).ok_or("Sitzung gibt es nicht mehr.")?;
         let s = &mut self.ai.sessions[i];
@@ -117,9 +117,9 @@ impl Workspace {
         Ok(())
     }
 
-    // ------------------------------------------------------------ Wahl für die Sitzung
+    // ------------------------------------------------------------ Choice for the session
 
-    /// Was der Chat zur Wahl anbietet und was gerade gilt.
+    /// What the chat offers to choose and what applies now.
     pub fn ai_chat_options(&self, session_id: u64) -> Result<ChatOptions, String> {
         let i = self.session_index(session_id).ok_or("Sitzung gibt es nicht mehr.")?;
         let s = &self.ai.sessions[i];
@@ -139,7 +139,7 @@ impl Workspace {
                 })
             })
             .collect();
-        // Internet: Recht des Agenten, Fähigkeit des Anbieters, Einstellung, und ob das Gespräch schon läuft
+        // internet: right of the agent, ability of the provider, setting, and whether the conversation already runs
         let resolved = self.ai.config.resolve(&eff.provider, eff.tier, &eff.model);
         let started = !s.conversation.is_empty();
         let w = &self.ai.config.web;
@@ -172,7 +172,7 @@ impl Workspace {
         })
     }
 
-    /// Wahl der Sitzung setzen; gilt ab der nächsten Anfrage. Ein leeres `ChatChoice` stellt den Agenten wieder her.
+    /// Sets the choice of the session; applies from the next request. An empty `ChatChoice` restores the agent.
     pub fn ai_chat_set(&mut self, session_id: u64, mut choice: ChatChoice) -> Result<(), String> {
         let i = self.session_index(session_id).ok_or("Sitzung gibt es nicht mehr.")?;
         let s = &self.ai.sessions[i];
@@ -197,7 +197,7 @@ impl Workspace {
         if !choice.effort.is_empty() && !EFFORTS.contains(&choice.effort.as_str()) {
             return Err(format!("Denkstufe „{}“ gibt es nicht ({}).", choice.effort, EFFORTS.join(", ")));
         }
-        // Internet an ist der Normalfall (Recht des Agenten), nur „aus“ ist eine Wahl
+        // internet on is the normal case (right of the agent), only "off" is a choice
         if choice.web == Some(true) {
             choice.web = None;
         }

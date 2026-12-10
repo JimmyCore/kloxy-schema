@@ -1,16 +1,16 @@
-//! Befehle als Werkzeug der KI: `run_command` ruft dieselben Befehle des Registers auf
-//! wie Menüband, Befehlszeile und Strg+K (Entscheid E5), aber nur die, die im Register für die KI freigegeben sind
-//! (`crate::commands::COMMANDS`, `AiUse`). Wenige Aufrufe statt hunderte, und das Ergebnis ist das der geprüften Befehle,
-//! nicht von Hand gezeichnet.
+//! Commands as an AI tool: `run_command` calls the same commands of the register
+//! as the ribbon, command line and Ctrl+K, but only those released for the AI in the register
+//! (`crate::commands::COMMANDS`, `AiUse`). A few calls instead of hundreds, and the result is that of the checked commands,
+//! not drawn by hand.
 //!
-//! Regeln:
-//! - Die Angaben sind getippt (`RunCommand`): Ziel, Startnummer, Stelle … statt `leiste=-X1;start=1`. Eine
-//!   Angabe, die der Befehl nicht kennt, ist ein Fehler, der sagt, was er nimmt.
-//! - Der Befehl läuft im Vorschlag des Auftrags (gibt es keinen, wird er angelegt). Seine Rückgängig-Schritte gehen darin
-//!   auf: Übernehmen ist weiter ein Schritt, Verwerfen nimmt alles zurück.
-//! - Ändert ein Befehl Projektdaten neben dem Schema (Sperren, Blattarten, Anlagen …), deckt das der Vorschlag nicht ab:
-//!   dann wird er sofort zurückgenommen und die KI bekommt einen Fehler (`Workspace::fold_steps_since`).
-//! - Er läuft auf dem Blatt des Auftrags, mit der Auswahl, die die KI angibt (`handles`), und mit `AiOrigin` (Pfadschutz).
+//! Rules:
+//! - The arguments are typed (`RunCommand`): target, start number, position … instead of `leiste=-X1;start=1`. An
+//!   argument the command does not know is an error that says what it takes.
+//! - The command runs in the task's proposal (created if there is none). Its undo steps merge into it:
+//!   accepting is still one step, discarding takes everything back.
+//! - If a command changes project data beside the schematic (locks, sheet kinds, plants …), the proposal does not cover it:
+//!   it is taken back at once and the AI gets an error (`Workspace::fold_steps_since`).
+//! - It runs on the task's sheet, with the selection the AI gives (`handles`), and with `AiOrigin` (path protection).
 
 use crate::commands::{CommandSpec, COMMANDS};
 use crate::workspace::Workspace;
@@ -19,7 +19,7 @@ use schemars::JsonSchema;
 use serde::Deserialize;
 use serde_json::{json, Value};
 
-/// Eingabe von `run_command`.
+/// Input of `run_command`.
 #[derive(Deserialize, JsonSchema, Default)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct RunCommand {
@@ -58,7 +58,7 @@ pub(crate) struct RunCommand {
 }
 
 impl RunCommand {
-    /// Die gesetzten Angaben (ausser Befehl und Auswahl).
+    /// The arguments set (except command and selection).
     fn given(&self) -> Vec<&'static str> {
         let mut v = Vec::new();
         let mut put = |on: bool, name| {
@@ -78,7 +78,7 @@ impl RunCommand {
         v
     }
 
-    /// Das Argument des Befehls (wie es Befehlszeile und Menüband übergeben) aus den getippten Angaben.
+    /// The argument of the command (as command line and ribbon pass it) from the typed arguments.
     fn arg(&self) -> Result<Option<String>, String> {
         let id = self.id.trim();
         let takes: &[&str] = match id {
@@ -103,7 +103,7 @@ impl RunCommand {
                     (Some(_), true) => return Err("Entweder 'target' oder 'all', nicht beides.".into()),
                     (Some(t), false) => parts.push(format!("{key}={t}")),
                     (None, true) => {}
-                    // Nummerieren ohne Ziel trifft alle Leisten oder Kabel des Projekts: die KI muss das ausdrücklich sagen
+                    // numbering without a target hits all strips or cables of the project: the AI must say so explicitly
                     (None, false) => {
                         return Err(format!(
                             "„{id}“ ohne Ziel nummeriert das ganze Projekt neu. Nenne das Ziel in 'target' (Kennzeichen aus get_page) oder setze 'all', wenn der Auftrag wirklich alle verlangt."
@@ -149,22 +149,22 @@ impl RunCommand {
     }
 }
 
-/// Die Befehle der KI im Register.
+/// The AI's commands in the register.
 fn ai_commands() -> impl Iterator<Item = &'static CommandSpec> {
     COMMANDS.iter().filter(|c| c.ai.is_some())
 }
 
-/// Befehle, die ein Agent mit diesen Rechten aufrufen darf: Id und Bedeutung.
+/// Commands an agent with these rights may call: id and meaning.
 pub fn allowed_for(draw: bool) -> Vec<(&'static str, &'static str)> {
     ai_commands().filter_map(|c| c.ai.filter(|a| draw || a.numbering).map(|a| (c.id, a.doc))).collect()
 }
 
-/// Name eines Befehls im Verlauf der KI (wie im Menüband).
+/// Name of a command in the AI's history (as in the ribbon).
 pub fn command_word(id: &str) -> &str {
     crate::commands::spec(id).and_then(|c| c.ai).map(|a| a.word).unwrap_or(id)
 }
 
-/// Beschreibung für die Werkzeugliste.
+/// Description for the tool list.
 pub fn tool_description(draw: bool) -> String {
     let list: Vec<String> = allowed_for(draw).iter().map(|(id, d)| format!("{id}: {d}")).collect();
     format!(
@@ -174,7 +174,7 @@ pub fn tool_description(draw: bool) -> String {
 }
 
 impl Workspace {
-    /// `run_command` für die Sitzung an Stelle `si`.
+    /// `run_command` for the session at index `si`.
     pub(crate) fn ai_run_command(&mut self, si: usize, a: RunCommand) -> Result<(Value, String), String> {
         let id = a.id.trim();
         let Some(ai) = crate::commands::spec(id).and_then(|c| c.ai) else {
@@ -188,7 +188,7 @@ impl Workspace {
         }
         let page = self.ai.sessions[si].ctx_page;
         let Some(s) = self.doc.session.as_mut() else { return Err("Kein Schema geöffnet.".into()) };
-        // Handles sind feste Kennungen (get_page), wie die Auswahl
+        // handles are fixed ids (get_page), like the selection
         let handles: Vec<kxmodel::ElementId> = if a.handles.is_empty() {
             Vec::new()
         } else {
@@ -199,7 +199,7 @@ impl Workspace {
         self.ai_foreign_proposal(si)?;
         let arg = a.arg()?;
         let out = self.ai_in_proposal(si, id, |w| {
-            // Blatt und Auswahl des Auftrags; die Ansicht des Nutzers kommt danach zurück
+            // sheet and selection of the task; the user's view comes back afterwards
             let view = w.view.page();
             w.select_ids(page, handles);
             w.view.set_page(page);
@@ -212,13 +212,13 @@ impl Workspace {
                 Err(if out.message.is_empty() { format!("„{id}“ ging nicht.") } else { out.message })
             }
         })?;
-        // die Meldung des Befehls sagt selbst, was geschah (erster Satz; Bedienhinweise wie „Weiter klicken …“ fallen weg)
+        // the command's message says by itself what happened (first sentence; operating hints like "Weiter klicken …" are dropped)
         let first = out.message.trim().split(". ").next().unwrap_or("").trim().trim_end_matches('.').to_string();
         let line = if first.is_empty() { ai.word.to_string() } else { first };
         Ok((json!({ "ok": true, "command": id, "message": out.message, "next": "Lies das Blatt bei Bedarf neu (neue oder ersetzte Objekte haben neue Handles, die übrigen bleiben gültig)." }), line))
     }
 
-    /// Fehler, wenn der Vorschlag eines anderen Auftrags offen ist (der Nutzer muss ihn erst übernehmen oder verwerfen).
+    /// Error if the proposal of another task is open (the user must accept or discard it first).
     fn ai_foreign_proposal(&self, si: usize) -> Result<(), String> {
         match &self.doc.proposal.current {
             Some(p) if p.session_id != self.owner_of(si) => Err(format!("Ein anderer Vorschlag ({}) ist offen. Der Nutzer muss ihn zuerst übernehmen oder verwerfen.", p.agent)),
@@ -308,7 +308,7 @@ mod tests {
         }
     }
 
-    /// Ein Schritt, der Projektdaten neben dem Schema ändert, geht nicht im Vorschlag auf: alles seit der Marke zurück.
+    /// A step that changes project data beside the schematic does not merge into the proposal: everything since the mark is taken back.
     #[test]
     fn steps_that_change_project_data_are_rolled_back() {
         let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/Schema_A3.ewf");
@@ -316,17 +316,17 @@ mod tests {
         let _ = std::fs::remove_dir_all(dst.parent().unwrap());
         copy_dir(&src, &dst);
         let mut w = Workspace::open(&dst);
-        // ohne Sidecar neben der Kopie: leere Projektdaten
+        // without a sidecar next to the copy: empty project data
         if w.doc.kp.is_none() {
             w.doc.kp = Some(Default::default());
         }
         let kinds = w.doc.kp.as_ref().unwrap().sheet_kinds.clone();
         let mark = w.doc.step_mark();
-        // nur das Schema: geht auf, kein Rückgängig-Schritt bleibt
+        // only the schematic: merges, no undo step remains
         w.doc.checkpoint();
         assert!(w.fold_steps_since(mark));
         assert_eq!(w.doc.step_mark(), mark);
-        // mit Projektdaten (Blattart): zurückgenommen
+        // with project data (sheet kind): taken back
         w.doc.checkpoint();
         w.doc.mark_side();
         w.doc.kp.as_mut().unwrap().sheet_kinds.insert(12, kxsdk::project::sheetkind::SheetKind::Principle);

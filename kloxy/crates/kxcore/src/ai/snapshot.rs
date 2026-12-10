@@ -1,4 +1,4 @@
-//! Zustandsbild der KI für die Oberfläche: Agenten, Sitzungen mit Nachrichten, offener Vorschlag.
+//! State picture of the AI for the UI: agents, sessions with messages, open proposal.
 
 use crate::workspace::Workspace;
 use kxagents::agents::{Status, Who};
@@ -10,13 +10,13 @@ pub struct AgentInfo {
     pub id: u64,
     pub name: String,
     pub desc: String,
-    /// darf ändern: zeichnen oder Kennzeichen (sonst nur lesen/prüfen); bestimmt die wählbaren Modi
+    /// may change: draw or tag (else only read/check); determines the selectable modes
     pub draw: bool,
-    /// Zentrale: Gesprächspartner, der Aufträge verteilt (Sprachmodus spricht mit ihr)
+    /// dispatcher: conversation partner that distributes tasks (voice mode talks to it)
     pub dispatch: bool,
-    /// „Anbieter / Modell“ oder „nicht eingerichtet“
+    /// "Provider / model" or "nicht eingerichtet"
     pub model: String,
-    /// Fehlertext, wenn der Agent nicht starten kann (z. B. kein Schlüssel)
+    /// error text if the agent cannot start (e.g. no key)
     pub problem: Option<String>,
 }
 
@@ -28,13 +28,13 @@ pub struct ItemInfo {
 
 #[derive(Serialize)]
 pub struct MsgInfo {
-    /// "du", "agent" oder "system"
+    /// "du", "agent" or "system"
     pub who: &'static str,
     pub text: String,
     pub items: Vec<ItemInfo>,
-    /// angehängte Dateien („Name (Grösse)“)
+    /// attached files ("Name (Grösse)")
     pub files: Vec<String>,
-    /// Quellen der Antwort (Websuche)
+    /// sources of the answer (web search)
     pub sources: Vec<kxagents::agents::Source>,
 }
 
@@ -43,38 +43,38 @@ pub struct SessionInfo {
     pub id: u64,
     pub agent: u64,
     pub title: String,
-    /// "bereit", "arbeitet", "wartet" (auf Freigabe) oder "fertig"
+    /// "bereit", "arbeitet", "wartet" (for approval) or "fertig"
     pub status: &'static str,
     pub msgs: Vec<MsgInfo>,
-    /// Text, der gerade ankommt (Strom)
+    /// text that is arriving right now (stream)
     pub live: String,
     pub tokens: (u64, u64),
     pub cost: f64,
     pub cost_unknown: bool,
     pub model: String,
-    /// Dateien, die mit der nächsten Nachricht gehen (Chips über der Eingabe)
+    /// files that go with the next message (chips above the input)
     pub files: Vec<kxagents::chat::FileInfo>,
-    /// „Anbieter / Modell“, mit dem die nächste Anfrage geht (Agent, übersteuert durch die Wahl im Chat)
+    /// "Provider / model" the next request goes with (agent, overridden by the choice in the chat)
     pub effective: String,
-    /// der Nutzer hat Modell, Denkstufe oder Internet für diese Sitzung geändert
+    /// the user changed model, thinking level or internet for this session
     pub changed: bool,
     pub pinned: bool,
-    /// Sekunden seit 1970
+    /// seconds since 1970
     pub created: u64,
     pub updated: u64,
-    /// Modus: `fragen`, `planen`, `freigabe`, `automatisch`
+    /// mode: `fragen`, `planen`, `freigabe`, `automatisch`
     pub mode: &'static str,
-    /// offene Karte (Rückfrage, Plan zur Freigabe, Kostengrenze)
+    /// open card (question, plan for approval, cost limit)
     pub card: Option<kxagents::flow::Card>,
-    /// vorgemerkte Nachrichten
+    /// queued messages
     pub queue: Vec<String>,
-    /// Kostengrenze in Dollar (0 = keine)
+    /// cost limit in dollars (0 = none)
     pub limit: f64,
-    /// angehefteter Plan
+    /// pinned plan
     pub plan: Vec<PlanStepInfo>,
-    /// Unterauftrag von diesem Auftrag
+    /// subtask of this task
     pub parent: Option<u64>,
-    /// Bereich eines Unterauftrags [x0, y0, x1, y1]
+    /// area of a subtask [x0, y0, x1, y1]
     pub area: Option<[f64; 4]>,
 }
 
@@ -93,7 +93,7 @@ pub struct ProposalInfo {
     pub new_objects: usize,
     pub removed: usize,
     pub modified: usize,
-    /// was die KI auf `page` neu gesetzt hat (grün zeichnen), als Handles; Neues des Nutzers daneben gehört nicht dazu
+    /// what the AI newly set on `page` (draw green), as handles; new things of the user beside it do not belong to it
     pub new: Vec<u64>,
 }
 
@@ -102,24 +102,24 @@ pub struct AiSnapshot {
     pub rev: u64,
     pub agents: Vec<AgentInfo>,
     pub sessions: Vec<SessionInfo>,
-    /// Liste „Aufträge“ des geöffneten Projekts (geladene und gespeicherte), neueste zuerst
+    /// list "Aufträge" of the open project (loaded and saved), newest first
     pub tasks: Vec<kxagents::tasks::TaskSummary>,
-    /// Tagessumme und Tagesgrenze über alle Aufträge
+    /// day total and daily limit over all tasks
     pub day: kxagents::day::DayInfo,
-    /// Einstellung „Benachrichtigen, wenn ein Auftrag fertig ist oder etwas braucht“
+    /// setting "Benachrichtigen, wenn ein Auftrag fertig ist oder etwas braucht"
     pub notify: bool,
     pub proposal: Option<ProposalInfo>,
-    /// Blätter, die sich seit der letzten Abfrage geändert haben
+    /// sheets that changed since the last query
     pub changed: Vec<i64>,
-    /// Zeiger der Agenten, die gerade arbeiten (oder eben fertig sind)
+    /// pointers of the agents that are working (or just finished)
     pub pointers: Vec<kxagents::pointer::PointerInfo>,
     pub gen: u64,
     pub flags: crate::workspace::Flags,
-    /// Meldungen der Zentrale für das laufende Echtzeit-Gespräch (einmal abgeholt)
+    /// messages of the dispatcher for the running realtime conversation (taken once)
     pub voice_notes: Vec<String>,
-    /// Blatt, das die Zentrale zeigen will (einmal abgeholt)
+    /// sheet the dispatcher wants to show (taken once)
     pub goto: Option<i64>,
-    /// die Blattliste hat sich geändert (neu, kopiert, gelöscht): neu laden
+    /// the sheet list has changed (new, copied, deleted): reload
     pub pages: bool,
 }
 

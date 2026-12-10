@@ -1,12 +1,12 @@
-//! Befehle des Programms als Werkzeug der KI (`run_command`). Sie laufen im Vorschlag:
-//! Übernehmen ist ein Rückgängig-Schritt, Verwerfen stellt alles wieder her. Nur freigegebene Befehle, nur mit Recht.
+//! Commands of the program as an AI tool (`run_command`). They run in the proposal:
+//! accepting is one undo step, discarding restores everything. Only released commands, only with the right.
 
 use kxagents::agents::Store;
 use kxcore::{exec, Workspace};
 use kxtest::Projekt;
 use serde_json::json;
 
-/// Arbeitskopie (als `_p` halten) und der Kern darauf, mit den mitgelieferten Agenten.
+/// Working copy (hold it as `_p`) and the core on it, with the delivered agents.
 fn open_copy(p: Projekt) -> (Projekt, Workspace) {
     let mut w = Workspace::open(p.path());
     assert!(w.doc.is_open(), "{:?}", w.doc.error);
@@ -16,7 +16,7 @@ fn open_copy(p: Projekt) -> (Projekt, Workspace) {
     (p, w)
 }
 
-/// Elektro-Blatt ohne Netzschienen (ein Paket bringt sie mit).
+/// Electrical sheet without net rails (a package brings them).
 fn page_without_rails(w: &Workspace) -> i64 {
     let pages: Vec<i64> = w.info().pages.iter().filter(|p| p.kind == "elektro").map(|p| p.num).collect();
     pages.into_iter().find(|p| w.doc.session.as_ref().unwrap().doc(*p).map(|d| kxsdk::wiring::kits::rails_of(d).is_empty()).unwrap_or(false)).expect("ein Blatt ohne Schienen")
@@ -47,20 +47,20 @@ fn a_command_runs_inside_the_proposal() {
     let p = w.doc.proposal.current.as_ref().expect("ein Vorschlag");
     assert_eq!(p.session_id, sid);
     assert!(!w.info().can_undo, "der Schritt des Befehls geht im Vorschlag auf");
-    // ein zweiter Befehl im selben Vorschlag, dann verwerfen: alles wie vorher
-    // ohne Ziel wäre das ganze Projekt betroffen: das muss die KI ausdrücklich sagen
+    // a second command in the same proposal, then discard: everything as before
+    // without a target the whole project would be affected: the AI must say so explicitly
     assert!(w.ai_tool(sid, "run_command", &json!({"id": "term.number", "start": 1})).unwrap_err().contains("'all'"));
     w.ai_tool(sid, "run_command", &json!({"id": "term.number", "all": true})).unwrap();
     assert!(!w.info().can_undo);
     w.discard_proposal().unwrap();
     assert_eq!(all_bytes(&mut w), before, "Verwerfen nimmt beide Befehle zurück");
 
-    // das Prüf-Tor gilt auch für Befehle: neue Schienen ohne Gegenstück sperren das Übernehmen
+    // the check gate applies to commands too: new rails without a counterpart block accepting
     w.ai_tool(sid, "run_command", &json!({"id": "insert.kit", "target": "Motorabgang 3~", "x": 400})).unwrap();
     assert!(w.accept_proposal().unwrap_err().contains("gesperrt"));
     w.discard_proposal().unwrap();
     assert_eq!(all_bytes(&mut w), before);
-    // der Nutzer entscheidet: trotzdem übernehmen geht, die Meldung nennt die Befunde; Rückgängig ist ein Schritt
+    // the user decides: accepting anyway works, the message names the findings; undo is one step
     w.ai_tool(sid, "run_command", &json!({"id": "insert.kit", "target": "Motorabgang 3~", "x": 400})).unwrap();
     let m = w.accept_proposal_with(true).unwrap();
     assert!(m.contains("Trotz") && m.contains("Befunde"), "{m}");
@@ -68,7 +68,7 @@ fn a_command_runs_inside_the_proposal() {
     assert!(exec(&mut w, "edit.undo").ok);
     assert_eq!(all_bytes(&mut w), before);
 
-    // übernehmen: ein Rückgängig-Schritt für alles
+    // accept: one undo step for everything
     w.ai_tool(sid, "run_command", &json!({"id": "term.number", "all": true})).unwrap();
     w.ai_tool(sid, "run_command", &json!({"id": "sheet.refresh"})).unwrap();
     w.accept_proposal().unwrap();
@@ -89,16 +89,16 @@ fn only_allowed_commands_with_the_right_permission() {
         assert!(e.contains("nicht freigegeben"), "{id}: {e}");
     }
     assert!(w.ai_tool(sid, "run_command", &json!({})).unwrap_err().contains("'id'"));
-    // im Modus Fragen nichts
+    // in mode Fragen nothing
     w.ai_set_mode(sid, "fragen").unwrap();
     assert!(w.ai_tool(sid, "run_command", &json!({"id": "term.number"})).unwrap_err().contains("Modus"));
-    // der Kennzeichner (darf Kennzeichen ändern, nicht zeichnen): Nummern ja, Pakete nein
+    // the tagger (may change tags, not draw): numbers yes, packages no
     let k = w.ai_new_task(3).unwrap();
     assert_eq!(w.ai.sessions.iter().find(|s| s.id == k).unwrap().mode, kxagents::flow::Mode::Approve, "Kennzeichen ändern zählt als Ändern");
     w.ai.sessions.iter_mut().find(|s| s.id == k).unwrap().ctx_page = page;
     assert!(w.ai_tool(k, "run_command", &json!({"id": "insert.kit", "target": "Abgang 1~", "x": 300})).unwrap_err().contains("nur Nummern"));
     w.ai_tool(k, "run_command", &json!({"id": "sheet.refresh"})).unwrap();
-    // ein Vorschlag des Kennzeichners ist offen: ein anderer Auftrag darf keinen Befehl ausführen
+    // a proposal of the tagger is open: another task may not run a command
     w.ai_set_mode(sid, "freigabe").unwrap();
     assert!(w.ai_tool(sid, "run_command", &json!({"id": "term.number"})).unwrap_err().contains("anderer Vorschlag"));
 }
@@ -113,7 +113,7 @@ fn a_failing_command_leaves_no_proposal_behind() {
     assert!(w.ai_tool(sid, "run_command", &json!({"id": "insert.kit", "target": "Gibtsnicht", "x": 400})).is_err());
     assert!(w.doc.proposal.current.is_none(), "ein leerer Vorschlag würde den Nutzer sperren");
     assert_eq!(all_bytes(&mut w), before);
-    // die Auswahl der KI bleibt nicht als Auswahl des Nutzers stehen
+    // the AI's selection does not remain as the user's selection
     assert!(w.view.selection().is_empty());
 }
 
@@ -123,7 +123,7 @@ fn the_tools_offer_commands_by_permission() {
     let tag = kxcore::ai::commands::allowed_for(false);
     assert!(all.len() > tag.len() && tag.iter().all(|(k, _)| kxcore::commands::spec(k).and_then(|c| c.ai).is_some_and(|a| a.numbering)));
     assert!(kxcore::ai::commands::tool_description(false).contains("term.number") && !kxcore::ai::commands::tool_description(false).contains("insert.kit"));
-    // die Werkzeugliste nennt je Recht nur die erlaubten Befehle, mit getippten Angaben statt eines Textarguments
+    // the tool list names only the allowed commands per right, with typed arguments instead of a text argument
     let perms = |draw| kxagents::agents::Perms { read: true, draw, tag: true, ..Default::default() };
     for (draw, n) in [(true, all.len()), (false, tag.len())] {
         let specs = kxcore::ai::prompt::tool_specs(&perms(draw), kxcore::ai::prompt::Role::Solo);
@@ -133,7 +133,7 @@ fn the_tools_offer_commands_by_permission() {
     }
 }
 
-/// Die Angaben sind getippt: was ein Befehl nicht kennt, ist ein Fehler, der sagt, was er nimmt (Mehrzweckhalle Nord).
+/// The arguments are typed: what a command does not know is an error that says what it takes (Mehrzweckhalle Nord).
 #[test]
 fn command_arguments_are_typed() {
     let (_p, mut w) = open_copy(Projekt::mehrzweckhalle("aicmd-typed"));

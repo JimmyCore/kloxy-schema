@@ -1,6 +1,6 @@
-//! Die KI arbeitet mit dem Firmenstandard. Die Werkzeuge `check_standard` und `fix_standard`
-//! kennen ihn, das Prüf-Tor sperrt bei neuen Standard-Befunden, und `get_page` liest sparsam (Übersicht, Ausschnitt).
-//! Der Firmenordner gilt für den ganzen Prozess, darum läuft der Standard-Teil in einem Test.
+//! The AI works with the company standard. The tools `check_standard` and `fix_standard`
+//! know it, the check gate blocks on new standard findings, and `get_page` reads sparingly (overview, section).
+//! The company folder applies to the whole process, so the standard part runs in one test.
 
 use kxagents::agents::Store;
 use kxcore::Workspace;
@@ -30,11 +30,11 @@ fn the_ai_works_with_the_company_standard() {
     let sid = w.ai_session_for(1).unwrap();
     w.ai.sessions[0].ctx_page = 102;
 
-    // ohne Standard: das Werkzeug sagt es, das Tor prüft nur Konsistenz und Verbindungen
+    // without a standard: the tool says so, the gate checks only consistency and connections
     let e = w.ai_tool(sid, "check_standard", &json!({})).unwrap_err();
     assert!(e.contains("Kein Firmenstandard"), "{e}");
 
-    // Standard: nur die Strichstärke (das Beispielschema zeichnet dünner als 2,5 pt)
+    // standard: only the line width (the sample schematic draws thinner than 2.5 pt)
     let mut edit = w.doc.std_get();
     let s = &mut edit.standard;
     (s.check_texts, s.check_grid, s.check_terminals, s.check_bands, s.check_symbols, s.check_tags) = (false, false, false, false, false, false);
@@ -42,19 +42,19 @@ fn the_ai_works_with_the_company_standard() {
     s.wire_width = 2.5;
     w.doc.std_save(s.clone(), "Strichstärke 2,5").unwrap();
 
-    // jetzt kennt das Werkzeug den Standard (vorher übergab der Kern `standard: None`)
+    // now the tool knows the standard (before, the core passed `standard: None`)
     let (v, line) = w.ai_tool(sid, "check_standard", &json!({})).unwrap();
     assert!(v["standard"].as_str().unwrap().contains("Version 1"), "{v}");
     assert!(!v["findings"].as_array().unwrap().is_empty(), "Blatt 102 hat dünnere Leitungen: {line}");
 
-    // eine neue Leitung in der Strichstärke des Blatts ist eine neue Abweichung: das Tor sperrt
+    // a new wire in the line width of the sheet is a new deviation: the gate blocks
     w.ai_tool(sid, "draw_wire", &json!({"points": [[300, 400], [300, 500], [340, 500]]})).unwrap();
     let new = w.gate_state().expect_err("das Tor muss den Standard prüfen");
     assert!(new.iter().any(|f| f.starts_with("Standard")), "{new:?}");
     let e = w.accept_proposal().unwrap_err();
     assert!(e.contains("gesperrt"), "{e}");
 
-    // fix_standard korrigiert im Vorschlag, danach ist das Tor offen und nennt den Standard
+    // fix_standard corrects in the proposal, afterwards the gate is open and names the standard
     w.ai_tool(sid, "fix_standard", &json!({})).unwrap();
     assert!(w.gate_state().is_ok(), "{:?}", w.gate_state());
     let msg = w.accept_proposal().unwrap();
@@ -72,7 +72,7 @@ fn get_page_reads_an_overview_and_an_area() {
     assert!(over.get("wires").is_none() && over["wires_total"] == full["wires_total"]);
     assert!(over.to_string().len() * 2 < full.to_string().len(), "Übersicht {} gegen ganz {} Zeichen", over.to_string().len(), full.to_string().len());
 
-    // Ausschnitt um das erste Gerät: es ist dabei, weit entfernte nicht
+    // section around the first device: it is included, far away ones are not
     let devs = full["devices"].as_array().unwrap();
     let b: Vec<f64> = devs[0]["bbox"].as_array().unwrap().iter().map(|x| x.as_f64().unwrap()).collect();
     let (part, line) = w.ai_tool(sid, "get_page", &json!({"page": 102, "area": [b[0], b[1], b[2], b[3]]})).unwrap();

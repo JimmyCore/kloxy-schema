@@ -1,5 +1,5 @@
-//! Zentrale „kloxy“ ohne Modell und ohne Netz: Aufträge starten, Stand lesen, Meldungen an das Echtzeit-Gespräch,
-//! Sitzung des Echtzeit-Gesprächs (Anweisung und Werkzeuge). Die Ablage ist ein Wegwerf-Ordner.
+//! Dispatcher "kloxy" without model and without network: start tasks, read state, messages to the realtime conversation,
+//! session of the realtime conversation (instruction and tools). The storage is a throwaway folder.
 
 use kxagents::agents::{Status, Store, Who};
 use kxai::AiConfig;
@@ -25,35 +25,35 @@ fn the_dispatcher_starts_tasks_and_hears_back() {
     let d = w.ai_dispatcher().expect("Zentrale vorhanden");
     assert_eq!(w.ai_snapshot().agents[0].id, d, "zuoberst in der Agentenwahl");
     let ds = w.ai_dispatch_session().unwrap();
-    // ein unbekannter Agent: Fehler mit der Liste
+    // an unknown agent: error with the list
     let e = w.ai_dispatch_call("start_task", &json!({ "agent": "Hellseher", "task": "x" })).unwrap_err();
     assert!(e.contains("Zeichner") && e.contains("Leiter"), "{e}");
-    // sich selbst beauftragen geht nicht
+    // commissioning itself does not work
     assert!(w.ai_dispatch_call("start_task", &json!({ "agent": "kloxy", "task": "x" })).is_err());
-    // der Prüfer arbeitet ohne KI: Auftrag läuft sofort (ohne Projekt hält er mit einem Hinweis an)
+    // the checker works without AI: the task runs at once (without a project it stops with a hint)
     w.ai_voice_live(true);
     let v = w.ai_dispatch_call("start_task", &json!({ "agent": "Prüfer", "task": "Prüf das Projekt" })).unwrap();
     let id = v["task_id"].as_u64().unwrap();
     assert_eq!(v["agent"], "Prüfer");
-    // der Gesprächsverlauf zeigt den Schritt
+    // the conversation history shows the step
     let s = w.ai.sessions.iter().find(|s| s.id == ds).unwrap();
     assert!(s.msgs.iter().any(|m| m.items.iter().any(|i| i.text.contains("Auftrag an Prüfer"))));
-    // im Stand steht er, die Zentrale selbst nicht
+    // it is in the state, the dispatcher itself is not
     let list = w.ai_dispatch_call("list_tasks", &json!({})).unwrap();
     let tasks = list["tasks"].as_array().unwrap();
     assert!(tasks.iter().any(|t| t["task_id"] == id));
     assert!(!tasks.iter().any(|t| t["agent"] == "kloxy"));
-    // Meldung ans Echtzeit-Gespräch, genau einmal
+    // message to the realtime conversation, exactly once
     w.poll_ai();
     let notes = w.ai_take_voice_notes();
     assert_eq!(notes.len(), 1, "{notes:?}");
     assert!(notes[0].starts_with("[Meldung]") && notes[0].contains("Prüfer"), "{}", notes[0]);
     w.poll_ai();
     assert!(w.ai_take_voice_notes().is_empty());
-    // Einzelheiten
+    // details
     let det = w.ai_dispatch_call("task_detail", &json!({ "task_id": id })).unwrap();
     assert!(det["notes"].as_array().unwrap().iter().any(|n| n.as_str().unwrap().contains("Kein Projekt")));
-    // ohne Vorschlag gibt es nichts zu übernehmen
+    // without a proposal there is nothing to accept
     assert!(w.ai_dispatch_call("decide_proposal", &json!({ "accept": true })).unwrap_err().contains("Kein Vorschlag"));
 }
 
@@ -67,11 +67,11 @@ fn spoken_words_go_into_the_conversation_and_the_realtime_session_has_the_tools(
     let s = w.ai.sessions.iter().find(|s| s.id == ds).unwrap();
     assert_eq!(s.title, "Zeichne eine Heizgruppe");
     assert_eq!(s.msgs.iter().map(|m| m.who).collect::<Vec<_>>(), vec![Who::User, Who::Agent, Who::Agent]);
-    // im Gespräch für das Textmodell wechseln sich die Rollen ab (Gleiches hängt an)
+    // in the conversation for the text model the roles alternate (the same one appends)
     assert_eq!(s.conversation.len(), 2);
     assert!(s.conversation[1].text().contains("Er meldet sich."));
     assert_eq!(s.status, Status::Ready);
-    // Sitzung des Echtzeit-Gesprächs: Anweisung mit Agenten, Stimme, Werkzeuge
+    // session of the realtime conversation: instruction with agents, voice, tools
     let rt = w.ai_realtime_session();
     let inst = rt["instructions"].as_str().unwrap();
     assert!(inst.contains("kloxy") && inst.contains("Leiter") && inst.contains("Prinzipschemas"));
@@ -98,13 +98,13 @@ fn spoken_words_go_into_the_conversation_and_the_realtime_session_has_the_tools(
             "report_problem"
         ]
     );
-    // ohne Schema: Blatt zeigen und Artikel setzen melden es
+    // without a schematic: show sheet and set article report it
     assert!(w.ai_dispatch_call("show_page", &json!({ "page": 3 })).unwrap_err().contains("gibt es nicht"));
     assert!(w.ai_dispatch_call("set_article", &json!({ "page": 3, "tag": "-M1", "article": "Biral A 401" })).is_err());
-    // Artikelsuche liefert immer eine Antwort (leer mit Hinweis, wenn nichts passt)
+    // the article search always returns an answer (empty with a hint if nothing fits)
     let a = w.ai_dispatch_call("search_articles", &json!({ "query": "gibtsnichtxyz" })).unwrap();
     assert!(a["catalog"].as_array().unwrap().is_empty() && !a["hint"].as_str().unwrap().is_empty());
-    // ein anderer Agent hat die Werkzeuge der Zentrale nicht
+    // another agent does not have the dispatcher's tools
     let z = w.ai_session_for(1).unwrap();
     assert!(w.ai_tool(z, "start_task", &json!({ "agent": "Prüfer", "task": "x" })).unwrap_err().contains("Zentrale"));
 }
@@ -118,7 +118,7 @@ fn the_dispatcher_reads_pages_shows_them_and_sets_an_article_type() {
     w.ai.tasks_dir = Some(proj.dir().join("auftraege"));
     let pages = w.ai_dispatch_call("project_pages", &json!({})).unwrap();
     let list = pages.to_string();
-    // ein Blatt mit Geräten suchen
+    // find a sheet with devices
     let nums: Vec<i64> = w.doc.session.as_ref().unwrap().page_list().iter().map(|p| p.0).collect();
     assert!(!nums.is_empty() && list.contains(&nums[0].to_string()));
     let (page, tag) = nums
@@ -144,10 +144,10 @@ fn a_task_on_page_zero_works_on_a_real_page_and_problems_can_be_reported() {
     w.ai.agents = Store::default();
     w.ai.store_path = None;
     w.ai.tasks_dir = Some(proj.dir().join("auftraege"));
-    // die Oberfläche hat noch kein Blatt gemeldet: der Auftrag nimmt ein vorhandenes, neue Blätter gehen
+    // the UI has not reported a sheet yet: the task takes an existing one, new sheets still work
     w.set_view_page(0);
     let zid = w.ai_new_task(1).unwrap();
-    // ohne Modell: nur den Kontext setzen lassen (ai_send scheitert am fehlenden Zugang, das Blatt ist dann gesetzt)
+    // without a model: only let the context be set (ai_send fails for lack of access, the sheet is then set)
     let _ = w.ai_send(zid, "Neues Blatt", 0);
     let first = w.doc.session.as_ref().unwrap().page_list()[0].0;
     let ctx = w.ai.sessions.iter().find(|s| s.id == zid).unwrap().ctx_page;
@@ -164,7 +164,7 @@ fn the_dispatcher_copies_and_deletes_whole_sheets_in_one_step() {
     w.ai.store_path = None;
     w.ai.tasks_dir = Some(proj.dir().join("auftraege"));
     let pages: Vec<(i64, String)> = w.doc.session.as_ref().unwrap().page_list();
-    // Titel und Texte reichen, die Geräte müssen die Blattnummer nicht tragen
+    // title and texts suffice, the devices need not carry the sheet number
     let (p0, t0) = pages.iter().find(|(n, _)| *n >= 10).cloned().unwrap();
     let word = t0.split_whitespace().find(|w| w.chars().all(|c| c.is_alphabetic()) && w.len() > 3).unwrap_or("Blatt").to_string();
     let before = pages.len();
@@ -175,7 +175,7 @@ fn the_dispatcher_copies_and_deletes_whole_sheets_in_one_step() {
     assert_eq!(now.len(), before + 1);
     let title = now.iter().find(|p| p.0 == to).unwrap().1.clone();
     assert!(t0.contains(&word) && title.contains("Kopiewort") && !title.split_whitespace().any(|x| x == word), "{t0} → {title}");
-    // gleiche Zahl Geräte auf der Kopie
+    // same number of devices on the copy
     let count = |w: &mut Workspace, n: i64| {
         let s = w.doc.session.as_mut().unwrap();
         s.ensure_loaded(n).unwrap();
@@ -184,9 +184,9 @@ fn the_dispatcher_copies_and_deletes_whole_sheets_in_one_step() {
     assert_eq!(count(&mut w, p0), count(&mut w, to));
     let snap = w.ai_snapshot();
     assert!(snap.pages && snap.goto == Some(to));
-    // gespeichert: die Datei des Blatts liegt auf der Platte
+    // saved: the file of the sheet is on disk
     w.doc.session.as_mut().unwrap().save().unwrap();
-    // löschen: erst nachfragen, sofort noch einmal gilt nicht, nach der Antwort schon
+    // delete: ask first, repeating at once does not count, after the answer it does
     let ask = w.ai_dispatch_call("delete_sheets", &json!({ "pages": [to] })).unwrap();
     assert_eq!(ask["needs_confirmation"], true);
     assert!(w.ai_dispatch_call("delete_sheets", &json!({ "pages": [to] })).unwrap()["needs_confirmation"] == true, "nicht im selben Atemzug");
@@ -195,13 +195,13 @@ fn the_dispatcher_copies_and_deletes_whole_sheets_in_one_step() {
     let d = w.ai_dispatch_call("delete_sheets", &json!({ "pages": [to] })).unwrap();
     assert!(d["message"].as_str().unwrap().contains(&to.to_string()), "{d}");
     assert_eq!(w.doc.session.as_ref().unwrap().page_list().len(), before);
-    // die Nummer ist gleich wieder frei, obwohl die Datei bis zum Speichern noch da ist
+    // the number is free again at once, although the file is still there until saving
     let again = w.ai_dispatch_call("copy_sheets", &json!({ "pages": [p0], "start": to })).unwrap();
     assert_eq!(again["copied"][0]["to"].as_i64(), Some(to), "{again}");
     w.doc.session.as_mut().unwrap().save().unwrap();
     assert!(Workspace::open(proj.path()).doc.session.as_ref().unwrap().page_list().iter().any(|p| p.0 == to), "nach dem Speichern da");
     assert!(w.ai_dispatch_call("delete_sheets", &json!({ "pages": [99999] })).unwrap_err().contains("gibt es nicht"));
-    // Anlagen nach Titeln: eine unbekannte nennt die vorhandenen
+    // plants by titles: an unknown one names the existing ones
     let e = w.ai_dispatch_call("copy_plant", &json!({ "from": "Q77", "to": "Q78" })).unwrap_err();
     assert!(e.contains("Q77 gibt es nicht"), "{e}");
 }

@@ -1,11 +1,11 @@
-//! Typicals: eine Gruppe in einem Werkzeugaufruf, an Kopien von Mehrzweckhalle Nord, ohne Modell.
+//! Typicals: a group in one tool call, on copies of Mehrzweckhalle Nord, without a model.
 
 use kxagents::agents::Store;
 use kxcore::Workspace;
 use kxtest::Projekt;
 use serde_json::json;
 
-/// Arbeitskopie (als `_p` halten) und der Kern darauf, mit den mitgelieferten Agenten.
+/// Working copy (hold it as `_p`) and the core on it, with the delivered agents.
 fn open_copy(p: Projekt) -> (Projekt, Workspace) {
     let mut w = Workspace::open(p.path());
     w.ai.agents = Store::default();
@@ -41,7 +41,7 @@ fn a_heating_group_on_a_new_page_in_one_call() {
         Ok(()) => println!("Prüf-Tor: ok"),
         Err(f) => println!("Prüf-Tor: {f:?}"),
     }
-    // unbekannt: Fehler mit der Liste, nichts gezeichnet
+    // unknown: error with the list, nothing drawn
     let e = w.ai_tool(z, "build_typicals", &json!({ "items": ["Kaffeemaschine"] })).unwrap_err();
     assert!(e.contains("Pumpe 3~"), "{e}");
 }
@@ -64,13 +64,13 @@ fn a_drafter_copies_and_deletes_sheets_in_one_call() {
     assert_eq!(w.doc.session.as_ref().unwrap().page_list().len(), pages.len());
     let (pl, _) = w.ai_tool(z, "list_plants", &json!({})).unwrap();
     assert!(pl["plants"].is_array());
-    // verwerfen bringt alles zurück
+    // discarding brings everything back
     w.discard_proposal();
     assert_eq!(w.doc.session.as_ref().unwrap().page_list(), pages);
 }
 
-/// Ein Feldgerät nach Rolle: „Stellventil“ heisst in der Bibliothek anders, build_typicals nimmt das Ventil
-/// und sagt, welches (Messlatte Heizgruppe: bisher 13 Einzelsymbole von Hand).
+/// A field device by role: "Stellventil" is called something else in the library, build_typicals takes the valve
+/// and says which one.
 #[test]
 fn a_field_device_is_found_by_its_role() {
     let (_p, mut w) = open_copy(Projekt::mehrzweckhalle("typicals-rolle"));

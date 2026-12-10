@@ -1,5 +1,5 @@
-//! Skripte der KI: `run_script` an Kopien von Mehrzweckhalle Nord, ohne Modell. Ein Skript liest und
-//! zeichnet in einem Aufruf, ist ein Schritt des Vorschlags, nimmt bei einem Abbruch alles zurück und nennt die Zeile.
+//! AI scripts: `run_script` on copies of Mehrzweckhalle Nord, without a model. A script reads and
+//! draws in one call, is one step of the proposal, takes everything back on an abort and names the line.
 
 use kxagents::agents::Store;
 use kxagents::flow::Mode;
@@ -7,7 +7,7 @@ use kxcore::Workspace;
 use kxtest::Projekt;
 use serde_json::json;
 
-/// Arbeitskopie (als `_p` halten), der Kern darauf und ein Auftrag auf dem letzten Blatt (leer, «Sicherheitskette»).
+/// Working copy (hold it as `_p`), the core on it and a task on the last sheet (empty, "Sicherheitskette").
 fn open(tag: &str) -> (Projekt, Workspace, u64, i64) {
     let p = Projekt::mehrzweckhalle(&format!("script-{tag}"));
     let mut w = Workspace::open(p.path());
@@ -64,11 +64,11 @@ return { schalter: s.tag, relais: k.tag };
     assert_eq!(v["calls"], 4, "{v}");
     assert_eq!(v["steps"].as_array().unwrap().len(), 4, "{v}");
     assert!(v["result"]["relais"].as_str().unwrap().starts_with('-'), "{v}");
-    // was das Skript als Ganzes tat, steht unter changes wie bei jedem Werkzeug
+    // what the script did as a whole stands under changes like with every tool
     assert!(v["changes"].as_array().is_some_and(|c| c.len() > 5), "{v}");
     assert!(w.doc.proposal.current.is_some(), "im Vorschlag");
     assert!(w.gate_state().is_ok(), "Prüf-Tor frei: {:?}", w.gate_state());
-    // Verwerfen nimmt das ganze Skript zurück
+    // discarding takes back the whole script
     let n = objects(&w, last);
     w.discard_proposal();
     assert!(objects(&w, last) < n);
@@ -84,13 +84,13 @@ fn a_failing_script_changes_nothing_and_names_the_line() {
     assert_eq!(objects(&w, last), n, "das gesetzte Relais ist wieder weg");
     assert!(w.doc.proposal.current.is_none(), "kein leerer Vorschlag");
 
-    // eine Regel: neben dem Blatt gibt es keinen Platz; das Werkzeug wirft, das Skript bricht auf seiner Zeile ab
+    // a rule: there is no room beside the sheet; the tool throws, the script aborts on its line
     let code = "kx.place_symbol({ symbol_id: \"ETK001\", x: 300, y: 500 });\nkx.place_symbol({ symbol_id: \"ETK001\", x: 5000, y: 500 });";
     let e = w.ai_tool(z, "run_script", &json!({ "code": code })).unwrap_err();
     assert!(e.contains("Zeile 2: place_symbol: "), "{e}");
     assert_eq!(objects(&w, last), n);
 
-    // ein Fehler im Skript selbst
+    // an error in the script itself
     let e = w.ai_tool(z, "run_script", &json!({ "code": "const a: = 1;" })).unwrap_err();
     assert!(e.contains("Zeile 1: Syntaxfehler"), "{e}");
 }
@@ -110,13 +110,13 @@ fn a_script_walks_several_sheets_with_open_page() {
         let m = w.doc.session.as_ref().unwrap().model(*p).unwrap();
         assert_eq!(m.order.len(), n + 1, "ein Text mehr auf Blatt {p}");
     }
-    // der Auftrag steht danach auf dem Blatt, das das Skript zuletzt geöffnet hat
+    // the task afterwards stands on the sheet the script opened last
     assert_eq!(w.ai.sessions.iter().find(|s| s.id == z).unwrap().ctx_page, 1);
-    // Verwerfen nimmt alle drei Blätter zurück
+    // discarding takes back all three sheets
     w.discard_proposal();
     assert_eq!(pages.iter().map(|p| objects(&w, *p)).collect::<Vec<_>>(), before);
 
-    // ein Blatt, das es nicht gibt: das Skript bricht ab, der Auftrag bleibt, wo er war
+    // a sheet that does not exist: the script aborts, the task stays where it was
     w.ai.sessions.iter_mut().find(|s| s.id == z).unwrap().ctx_page = last;
     let e = w.ai_tool(z, "run_script", &json!({ "code": "kx.open_page({ page: 102 });\nkx.open_page({ page: 9999 });" })).unwrap_err();
     assert!(e.contains("Zeile 2: open_page: Blatt 9999 gibt es nicht"), "{e}");
@@ -129,14 +129,14 @@ fn a_script_only_has_tools_that_stay_in_the_proposal() {
     let code = "return [typeof kx.connect, typeof kx.run_command, typeof kx.import_symbols, typeof kx.export_lists, typeof kx.ask_user, typeof kx.run_script];";
     let (v, _) = w.ai_tool(z, "run_script", &json!({ "code": code })).unwrap();
     assert_eq!(v["result"], json!(["function", "function", "undefined", "undefined", "undefined", "undefined"]));
-    // im Modus Fragen wird nichts gezeichnet, auch nicht über ein Skript
+    // in mode Fragen nothing is drawn, not even through a script
     w.ai.sessions.iter_mut().find(|s| s.id == z).unwrap().mode = Mode::Ask;
     assert!(w.ai_tool(z, "run_script", &json!({ "code": "return 1;" })).unwrap_err().contains("wird nichts gezeichnet"));
     let specs = kxcore::ai::prompt::tool_specs(&w.ai.agents.get(1).unwrap().perms, kxcore::ai::prompt::Role::Solo);
     assert!(specs.iter().any(|s| s.name == "run_script"));
 }
 
-/// Die Typdatei der Skripte steht in `docs/reference/kloxy.d.ts` und folgt den Registern. Neu schreiben:
+/// The type file of the scripts follows the registers. Write it anew with
 /// `KX_TYPEN_SCHREIBEN=1 cargo test -p kxcore --test ai_script`.
 #[test]
 fn the_type_file_follows_the_registers() {

@@ -5,7 +5,7 @@ use kxagents::voice::*;
 use kxai::voice::{DEFAULT_TTS_INSTRUCTIONS, TTS_MODELS, TTS_VOICES};
 
 impl Workspace {
-    /// Einstellung und Bereitschaft der Sprache.
+    /// Setting and readiness of voice.
     pub fn voice_info(&self) -> VoiceInfo {
         let v = &self.ai.config.voice;
         let rt_problem = if !v.realtime { "ausgeschaltet".to_string() } else { v.resolve_realtime(&self.ai.config, &key_of).err().unwrap_or_default() };
@@ -24,20 +24,20 @@ impl Workspace {
         }
     }
 
-    /// Echtzeit-Gespräch aushandeln: Zugang aus der Einstellung, Sitzung der Zentrale (Anweisung, Werkzeuge). Die
-    /// Verbindung selbst (`RealtimeJob::connect`) läuft ausserhalb des Kern-Threads.
+    /// Negotiates the realtime conversation: access from the setting, session of the dispatcher (instruction, tools). The
+    /// connection itself (`RealtimeJob::connect`) runs outside the core thread.
     pub fn voice_realtime_job(&mut self) -> Result<RealtimeJob, String> {
         let v = self.ai.config.voice.clone();
         if !v.realtime {
             return Err("Das Echtzeit-Gespräch ist ausgeschaltet (Einstellungen › KI › Sprache).".into());
         }
         let ep = v.resolve_realtime(&self.ai.config, &key_of)?;
-        // das Gespräch steht im Auftrag der Zentrale
+        // the conversation stands in the task of the dispatcher
         self.ai_dispatch_session().ok_or("Die Zentrale „kloxy“ fehlt in der Agentenliste.")?;
         Ok(RealtimeJob { ep, session: self.ai_realtime_session() })
     }
 
-    /// Spracheinstellung prüfen, übernehmen und speichern.
+    /// Checks, takes over and saves the voice setting.
     pub fn voice_set(&mut self, mut cfg: VoiceConfig) -> Result<(), String> {
         cfg.language = cfg.language.trim().to_string();
         cfg.stt_model = cfg.stt_model.trim().to_string();
@@ -46,7 +46,7 @@ impl Workspace {
             return Err("Sprache als Kürzel angeben, z. B. „de“.".into());
         }
         if cfg.enabled {
-            // vollständig prüfen, mit denselben Fehlertexten wie beim Sprechen (ohne Schlüssel zu verlangen)
+            // check completely, with the same error texts as when speaking (without demanding a key)
             if cfg.stt_provider.is_empty() {
                 return Err("Anbieter für die Spracherkennung wählen.".into());
             }
@@ -67,7 +67,7 @@ impl Workspace {
         Ok(())
     }
 
-    /// Auftrag für eine Erkennung; Fehler wie „kein Schlüssel“ sind fertige Sätze.
+    /// Job for a recognition; errors like "kein Schlüssel" are ready-made sentences.
     pub fn voice_stt_job(&self) -> Result<SttJob, String> {
         let v = &self.ai.config.voice;
         if !v.enabled {
@@ -77,12 +77,12 @@ impl Workspace {
         Ok(SttJob { stt, language: v.language.clone(), hint: v.hint() })
     }
 
-    /// Auftrag für die KI-Stimme; `None`, wenn die Systemstimme sprechen soll.
+    /// Job for the AI voice; `None` if the system voice should speak.
     pub fn voice_tts_job(&self) -> Result<Option<TtsJob>, String> {
         self.voice_tts_job_with(&self.ai.config.voice)
     }
 
-    /// Wie `voice_tts_job`, aber nach einem Entwurf der Einstellung (Probehören vor dem Speichern).
+    /// Like `voice_tts_job`, but from a draft of the setting (trial listening before saving).
     pub fn voice_tts_job_with(&self, v: &VoiceConfig) -> Result<Option<TtsJob>, String> {
         if !v.ai_voice {
             return Ok(None);
@@ -91,14 +91,14 @@ impl Workspace {
     }
 }
 
-/// Verbindung des Echtzeit-Gesprächs (ohne Kern ausführbar, braucht Netz).
+/// Connection of the realtime conversation (runs without the core, needs network).
 pub struct RealtimeJob {
     ep: kxai::voice::EndpointRealtime,
     session: serde_json::Value,
 }
 
 impl RealtimeJob {
-    /// Angebot der Oberfläche (SDP) → Antwort (SDP).
+    /// Offer of the UI (SDP) → answer (SDP).
     pub fn connect(&self, offer_sdp: &str) -> Result<String, String> {
         self.ep.call(offer_sdp, &self.session).map_err(|e| e.to_string())
     }

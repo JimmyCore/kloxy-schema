@@ -1,5 +1,5 @@
-//! Unteraufträge (`run_agents`), Bereiche, ein gemeinsamer Vorschlag, Warten auf
-//! Schreibrecht. Anfragen gehen an einen Mini-Server auf 127.0.0.1, der nacheinander feste Antworten gibt.
+//! Subtasks (`run_agents`), areas, a shared proposal, waiting for
+//! write right. Requests go to a mini server on 127.0.0.1 that gives fixed answers one after the other.
 
 use kxagents::agents::{Status, Store};
 use kxagents::flow::{Answer, Card};
@@ -17,7 +17,7 @@ fn call(id: &str, name: &str, args: Value) -> Value {
     json!({"choices": [{"message": {"content": "", "tool_calls": [{"id": id, "type": "function", "function": {"name": name, "arguments": args.to_string()}}]}, "finish_reason": "tool_calls"}], "usage": {"prompt_tokens": 20, "completion_tokens": 4}})
 }
 
-/// Beantwortet die Verbindungen der Reihe nach; liefert die Anfragen.
+/// Answers the connections in order; returns the requests.
 fn serve(replies: Vec<Value>) -> (String, std::thread::JoinHandle<Vec<Value>>) {
     let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let base = format!("http://{}/v1", l.local_addr().unwrap());
@@ -99,7 +99,7 @@ fn the_lead_waits_for_its_sub_tasks_and_gets_their_reports() {
     let (mut w, _p) = kern("lead", &base);
     let lead = w.ai_new_task(7).unwrap();
     w.ai_send(lead, "Prüfe alles", 102).unwrap();
-    // die erste Antwort des Leiters startet die Unteraufträge
+    // the lead's first answer starts the subtasks
     let t = Instant::now();
     while !matches!(sess(&w, lead).card, Some(Card::Children { .. })) {
         w.poll_ai();
@@ -117,14 +117,14 @@ fn the_lead_waits_for_its_sub_tasks_and_gets_their_reports() {
     let s = sess(&w, lead);
     assert_eq!((s.status, s.card.is_none()), (Status::Done, true), "{:?}", s.msgs.iter().map(|m| &m.text).collect::<Vec<_>>());
     let reqs = h.join().unwrap();
-    // die zweite Anfrage ist die des Standard-Agenten: mit Rahmen des Unterauftrags
+    // the second request is the standard agent's: with the frame of the subtask
     assert!(reqs[1].to_string().contains("[Unterauftrag von Leiter]"));
     let r = tool_results(&reqs[2]);
     assert_eq!(r.len(), 1);
     assert!(r[0].contains("Blatt 102 entspricht dem Standard") && r[0].contains("Blätter geprüft"), "{}", r[0]);
-    // der Leiter hat die Agentenliste mit „Wann einsetzen“ im Systemprompt
+    // the lead has the agent list with "Wann einsetzen" in the system prompt
     assert!(reqs[0].to_string().contains("Agenten, die du einsetzen kannst") && reqs[0].to_string().contains("Firmenstandard prüfen"));
-    // ein Agent ohne das Recht bekommt das Werkzeug nicht
+    // an agent without the right does not get the tool
     assert!(!reqs[1].to_string().contains("\"run_agents\""));
 }
 
@@ -166,7 +166,7 @@ fn a_sub_task_with_an_area_only_adds_inside_it_and_writes_into_the_leads_proposa
     assert!(w.ai_tool(child, "delete_objects", &json!({"handles": [1]})).unwrap_err().contains("hinzufügen"));
     w.ai_tool(child, "add_text", &json!({"x": 200, "y": 300, "text": "Hinweis"})).unwrap();
     assert_eq!(w.doc.proposal.current.as_ref().unwrap().session_id, lead, "der Unterauftrag schreibt in den Vorschlag seines Auftraggebers");
-    // der Auftraggeber zeichnet in denselben Vorschlag weiter
+    // the client keeps drawing in the same proposal
     w.ai_tool(lead, "add_text", &json!({"x": 600, "y": 300, "text": "Leiter"})).unwrap();
 }
 
@@ -174,17 +174,17 @@ fn a_sub_task_with_an_area_only_adds_inside_it_and_writes_into_the_leads_proposa
 fn a_task_waits_for_write_access_and_continues_afterwards() {
     let (base, h) = serve(vec![call("w1", "add_text", json!({"x": 300, "y": 300, "text": "B"})), text("Gesetzt.")]);
     let (mut w, _p) = kern("lock", &base);
-    // A hat einen offenen Vorschlag
+    // A has an open proposal
     let a = w.ai_new_task(1).unwrap();
     w.ai.sessions.iter_mut().find(|s| s.id == a).unwrap().ctx_page = 102;
     w.ai_tool(a, "add_text", &json!({"x": 200, "y": 200, "text": "A"})).unwrap();
-    // B will zeichnen: wartet statt Fehler
+    // B wants to draw: waits instead of an error
     let b = w.ai_new_task(7).unwrap();
     w.ai_send(b, "Setze B", 12).unwrap();
     wait_idle(&mut w);
     assert!(matches!(&sess(&w, b).card, Some(Card::Lock { calls, .. }) if calls.len() == 1));
     assert_eq!(w.ai_tasks().iter().find(|t| t.id == b).unwrap().need, "wartet auf Schreibrecht");
-    // A verwirft: B läuft weiter, führt den Aufruf aus und schreibt in seinen eigenen Vorschlag
+    // A discards: B goes on, runs the call and writes into its own proposal
     w.discard_proposal().unwrap();
     wait_idle(&mut w);
     let s = sess(&w, b);
@@ -194,7 +194,7 @@ fn a_task_waits_for_write_access_and_continues_afterwards() {
     let reqs = h.join().unwrap();
     assert!(!tool_results(&reqs[1])[0].contains("error"), "{:?}", tool_results(&reqs[1]));
 
-    // Abbrechen eines Wartenden: die Aufrufe bekommen ein Ergebnis, nichts geschieht
+    // cancelling a waiting one: the calls get a result, nothing happens
     let (base, h) = serve(vec![call("w2", "add_text", json!({"x": 400, "y": 300, "text": "C"}))]);
     w.ai.config.providers[0].base_url = base;
     let c = w.ai_new_task(6).unwrap();
@@ -231,6 +231,6 @@ fn waiting_for_sub_tasks_does_not_survive_a_restart() {
     w.ai_open_task(lead).unwrap();
     let s = sess(&w, lead);
     assert_eq!((s.status, s.card.is_none()), (Status::Interrupted, true));
-    // jeder Werkzeugaufruf hat ein Ergebnis: das Gespräch bleibt gültig
+    // every tool call has a result: the conversation stays valid
     assert!(matches!(s.conversation.last().unwrap().parts.last(), Some(kxai::Part::ToolResult { .. })));
 }

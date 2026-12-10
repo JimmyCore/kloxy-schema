@@ -35,7 +35,7 @@ impl Workspace {
             .collect()
     }
 
-    /// Anbieter nach einer Änderung speichern und die Oberfläche benachrichtigen.
+    /// Saves the providers after a change and notifies the UI.
     fn providers_changed(&mut self) -> Result<(), String> {
         if let Some(path) = &self.ai.providers_path {
             save_providers_file(path, &self.ai.config)?;
@@ -44,7 +44,7 @@ impl Workspace {
         Ok(())
     }
 
-    /// Neuer Anbieter; ist er der einzige, wird er Standard. Liefert die id.
+    /// New provider; if it is the only one, it becomes the default. Returns the id.
     pub fn ai_provider_add(&mut self, kind: ProviderKind) -> Result<String, String> {
         let id = self.ai.config.add(kind);
         if self.ai.config.default_provider().is_none() || self.ai.config.providers.len() == 1 {
@@ -54,7 +54,7 @@ impl Workspace {
         Ok(id)
     }
 
-    /// Anbieter entfernen (mit seinem Schlüssel). Der Standard geht an den nächsten eingeschalteten.
+    /// Removes a provider (with its key). The default goes to the next enabled one.
     pub fn ai_provider_remove(&mut self, id: &str) -> Result<(), String> {
         let Some(i) = self.ai.config.providers.iter().position(|p| p.id == id) else {
             return Err(format!("Anbieter „{id}“ gibt es nicht."));
@@ -127,7 +127,7 @@ impl Workspace {
         Ok(())
     }
 
-    /// Prüfung der Verbindung zum Mitnehmen; Fehler (Anbieter fehlt, Schlüssel fehlt) sind fertige Sätze.
+    /// Connection test to take along; errors (provider missing, key missing) are ready-made sentences.
     pub fn ai_provider_test_job(&self, id: &str) -> Result<TestJob, String> {
         let p = self.ai.config.provider(id).ok_or_else(|| format!("Anbieter „{id}“ gibt es nicht."))?;
         let key = secrets::key_for(p);
@@ -137,8 +137,8 @@ impl Workspace {
         Ok(TestJob { backend: kxai::connect(p, key), name: p.name.clone() })
     }
 
-    /// Nach einer erfolgreichen Prüfung: die abgerufenen Modelle für die Auswahl merken. Fehlt das Modell der Klasse
-    /// „Stark“ (OpenAI wird nicht geraten), bleibt es leer, bis es eingetragen ist.
+    /// After a successful test: remembers the fetched models for the choice. If the model of the class
+    /// "Stark" is missing (OpenAI is not guessed), it stays empty until it is entered.
     pub fn ai_provider_models(&mut self, id: &str, mut models: Vec<String>) -> Result<(), String> {
         if models.is_empty() {
             return Ok(());
@@ -174,7 +174,7 @@ mod tests {
         let (mut w, path) = ws("add");
         let id = w.ai_provider_add(ProviderKind::OpenAi).unwrap();
         assert_eq!(id, "openai");
-        // Anthropic bleibt Standard, OpenAI kann Sprache
+        // Anthropic stays the default, OpenAI can do voice
         let list = w.ai_providers();
         assert!(list.iter().find(|p| p.id == "anthropic").unwrap().is_default);
         let o = list.iter().find(|p| p.id == "openai").unwrap();
@@ -183,15 +183,15 @@ mod tests {
         assert!(w.ai_provider_update(&id, ProviderPatch { base_url: Some("gw.example.com".into()), ..Default::default() }).unwrap_err().contains("https://"));
         assert!(w.ai_provider_update(&id, ProviderPatch { name: Some("  ".into()), ..Default::default() }).is_err());
         w.ai_provider_default(&id).unwrap();
-        // gespeichert, ohne Schlüssel; neu gelesen gleich
+        // saved without the key; read again the same
         let text = std::fs::read_to_string(&path).unwrap();
         assert!(text.contains("OpenAI Büro") && text.contains("https://gw.example.com/v1\"") && !text.to_lowercase().contains("sk-"));
         let mut back = AiConfig::default();
         assert!(load_providers_file(&path, &mut back));
         assert_eq!(back.providers.len(), 2);
         assert_eq!(back.default_provider, "openai");
-        // entfernen: Standard geht an den nächsten, Sprache verliert den Anbieter. Eigene Kennung, damit das Entfernen
-        // im echten Schlüsselbund keinen Schlüssel „openai“ des Nutzers löscht.
+        // remove: the default goes to the next one, voice loses the provider. Own id, so that removing does not
+        // delete a key "openai" of the user in the real keychain.
         let tid = format!("kloxy-test-{}", std::process::id());
         w.ai.config.providers.iter_mut().find(|p| p.id == id).unwrap().id = tid.clone();
         w.ai.config.default_provider = tid.clone();
@@ -209,7 +209,7 @@ mod tests {
         assert!(w.ai_set_key("anthropic", "sk-ant abc").unwrap_err().contains("Leerzeichen"));
         assert!(w.ai_set_key("anthropic", "   ").unwrap_err().contains("leer"));
         assert!(w.ai_set_key("weg", "sk").unwrap_err().contains("gibt es nicht"));
-        // ein lokaler Server braucht keinen Schlüssel: die Prüfung geht an die Adresse
+        // a local server needs no key: the test goes to the address
         let id = w.ai_provider_add(ProviderKind::OpenAiCompatible).unwrap();
         w.ai_provider_update(&id, ProviderPatch { base_url: Some("http://127.0.0.1:9/v1".into()), ..Default::default() }).unwrap();
         let (t, models) = w.ai_provider_test_job(&id).unwrap().run();

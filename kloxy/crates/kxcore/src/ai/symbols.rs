@@ -1,17 +1,17 @@
-//! Symbole ein- und ausgeben als Werkzeuge der KI. Dieselbe Logik wie das
-//! Fenster „Symbole einlesen“ und das Kontextmenü des Explorers (`crate::symbol_io`); hier nur Eingabe und Antwort.
+//! Import and export of symbols as AI tools. The same logic as the window "Symbole einlesen" and the
+//! context menu of the explorer (`crate::symbol_io`); only input and answer are here.
 //!
-//! - `list_symbol_libraries`: alle geladenen Bibliotheken in ihrer Reihenfolge mit Name, Ordner, Sektoren, Gruppen, Zahl,
-//!   ein/aus, ausgeblendeten Doppeln und ob sie beschreibbar sind (`crate::symlibs`).
-//! - `preview_symbol_import`: was ein Einlesen täte (Zielkennungen, Konflikte), schreibt nichts.
-//! - `import_symbols`: liest ein Paket, einen `.ewl`-Ordner, eine `.ews` oder die Symbole des offenen Projekts ein.
-//!   Ersetzt wird nur, was in `replace` steht; sonst bekommt ein Symbol mit besetzter Kennung die nächste freie Nummer,
-//!   und gleiche Symbole werden übersprungen.
-//! - `export_symbols`: gibt eine Bibliothek, einen Sektor, eine Gruppe oder ein Symbol als Paket oder `.ewl`-Ordner aus,
-//!   überschreibt nie.
+//! - `list_symbol_libraries`: all loaded libraries in their order with name, folder, sectors, groups, count,
+//!   on/off, hidden duplicates and whether they are writable (`crate::symlibs`).
+//! - `preview_symbol_import`: what an import would do (target ids, conflicts), writes nothing.
+//! - `import_symbols`: reads a package, an `.ewl` folder, an `.ews` or the symbols of the open project.
+//!   Only what is in `replace` is replaced; otherwise a symbol with a taken id gets the next free number,
+//!   and equal symbols are skipped.
+//! - `export_symbols`: outputs a library, a sector, a group or a symbol as a package or `.ewl` folder,
+//!   never overwrites.
 //!
-//! Bibliotheken sind keine Blätter: Einlesen ist kein Vorschlag zum Übernehmen, es schreibt gleich. Darum ersetzt das
-//! Werkzeug nie ungefragt.
+//! Libraries are not sheets: importing is no proposal to accept, it writes at once. So the tool never replaces
+//! unasked.
 
 use crate::base::symtree;
 use crate::symbol_io::{self as io, ExportScope, ImportAction, ImportChoice, ImportSource, ImportTarget, PACKAGE_EXT};
@@ -21,7 +21,7 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 
-/// Eingabe von `preview_symbol_import` und `import_symbols` (gleich, damit die Vorschau zeigt, was eingelesen wird).
+/// Input of `preview_symbol_import` and `import_symbols` (the same, so that the preview shows what is imported).
 #[derive(Deserialize, JsonSchema)]
 pub(crate) struct ImportSymbols {
     /// ganzer Pfad zu einem Paket (.kloxysym), einem Bibliotheksordner (.ewl) oder einem Symbol (.ews); 'projekt' = die Symbole, die im offenen Projekt stecken (Kundenschema ohne Bibliothek)
@@ -46,7 +46,7 @@ pub(crate) struct ImportSymbols {
     pub skip: Vec<String>,
 }
 
-/// Eingabe von `export_symbols`.
+/// Input of `export_symbols`.
 #[derive(Deserialize, JsonSchema)]
 pub(crate) struct ExportSymbols {
     /// Name einer geladenen Bibliothek, z. B. 'Firma Elektro'
@@ -72,7 +72,7 @@ fn lib_name(p: &Path) -> String {
     p.file_stem().map(|n| n.to_string_lossy().to_string()).unwrap_or_default()
 }
 
-/// Ordner einer geladenen Bibliothek nach Name („Firma Elektro“, auch mit `.ewl`) oder Ordner.
+/// Folder of a loaded library by name ("Firma Elektro", also with `.ewl`) or a folder.
 fn loaded(w: &Workspace, name: &str) -> Option<PathBuf> {
     let n = name.trim().trim_end_matches(".ewl").trim_end_matches(".EWL");
     w.doc.book.libraries().iter().map(|l| l.root.clone()).find(|r| lib_name(r).eq_ignore_ascii_case(n) || crate::edit::symbol_edit::same_path(r, Path::new(name.trim())))
@@ -104,7 +104,7 @@ fn target_of(w: &Workspace, a: &ImportSymbols) -> ImportTarget {
     ImportTarget { library, group: a.group.trim().to_ascii_uppercase(), group_name: a.group_name.trim().to_string() }
 }
 
-/// Die Wahl je Symbol aus `only`, `replace` und `skip` (Kennungen der Quelle).
+/// The choice per symbol from `only`, `replace` and `skip` (ids of the source).
 fn choices_of(a: &ImportSymbols, all: &[String]) -> Result<Vec<ImportChoice>, String> {
     let only = ids(&a.only);
     let replace = ids(&a.replace);
@@ -137,9 +137,9 @@ fn action_word(a: ImportAction) -> &'static str {
 }
 
 impl Workspace {
-    /// Werkzeuge der KI für Symbolbibliotheken (siehe Modulkopf).
-    /// `search_symbols`: dieselbe Suche wie Explorer und Einfg (`SymbolBook::find_symbols`), mit Firmenordner,
-    /// Begleitdatei und Zählung; Symbole der Blattart des Auftrags zuerst.
+    /// AI tools for symbol libraries (see module header).
+    /// `search_symbols`: the same search as explorer and Insert (`SymbolBook::find_symbols`), with company folder,
+    /// sidecar file and count; symbols of the task's sheet kind first.
     pub(crate) fn ai_search_symbols(&mut self, si: usize, a: kxsdk::tools::args::SearchSymbols) -> Result<(Value, String), String> {
         let terms = a.terms()?;
         if self.doc.book.index().is_empty() {
@@ -152,7 +152,7 @@ impl Workspace {
             let mut hits: Vec<Value> = Vec::new();
             for h in &self.doc.book.find_symbols(q, Some(principle), max) {
                 let Some(s) = idx.iter().find(|s| s.id == h.id) else { continue };
-                // Familie: die übrigen Varianten mit Kennung (Schütz -10/-01/-11)
+                // family: the other variants with id (contactor -10/-01/-11)
                 let fam = self.doc.book.family(&h.id);
                 let variants: Vec<(String, String)> = h.variants.iter().map(|v| (v.id.clone(), v.label.clone())).collect();
                 hits.push(kxsdk::tools::sym_hit_json(s, &h.fach, h.own, fam.as_ref(), &variants));
@@ -161,7 +161,7 @@ impl Workspace {
         }))
     }
 
-    /// `preview_symbol_import`: was `import_symbols` täte, ohne zu schreiben.
+    /// `preview_symbol_import`: what `import_symbols` would do, without writing.
     pub(crate) fn ai_preview_symbol_import(&mut self, input: ImportSymbols) -> Result<(Value, String), String> {
         let (source, target) = (source_of(&input)?, target_of(self, &input));
         let plan = io::import_preview(self, &source, &target)?;
@@ -193,7 +193,7 @@ impl Workspace {
         ))
     }
 
-    /// `import_symbols`: einlesen und gleich schreiben.
+    /// `import_symbols`: import and write at once.
     pub(crate) fn ai_import_symbols(&mut self, input: ImportSymbols) -> Result<(Value, String), String> {
         let (source, target) = (source_of(&input)?, target_of(self, &input));
         let plan = io::import_preview(self, &source, &target)?;
@@ -204,7 +204,7 @@ impl Workspace {
         Ok((json!({ "ok": true, "library": r.library, "written": written, "skipped": r.skipped, "message": r.message }), r.message))
     }
 
-    /// `export_symbols`: als Paket oder `.ewl`-Ordner ausgeben.
+    /// `export_symbols`: output as a package or `.ewl` folder.
     pub(crate) fn ai_export_symbols(&mut self, input: ExportSymbols) -> Result<(Value, String), String> {
         let lib = input.library.trim();
         let root = loaded(self, lib).or_else(|| Some(PathBuf::from(lib)).filter(|p| p.is_absolute() && p.join("_index.txt").is_file())).ok_or_else(|| {

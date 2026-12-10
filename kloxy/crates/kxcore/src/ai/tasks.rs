@@ -11,7 +11,7 @@ impl Workspace {
         self.ai.tasks_dir.as_ref().map(|d| d.join(project_folder(key)))
     }
 
-    /// Index eines Projekts aus der Ablage (einmal gelesen, danach aus dem Zwischenspeicher).
+    /// Index of a project from storage (read once, then from the cache).
     fn task_index(&mut self, key: Option<&str>) -> &mut Vec<TaskSummary> {
         let folder = project_folder(key);
         if !self.ai.task_index.contains_key(&folder) {
@@ -22,7 +22,7 @@ impl Workspace {
         self.ai.task_index.get_mut(&folder).expect("eben eingefügt")
     }
 
-    /// Neue, über Neustarts eindeutige id (Millisekunden, mindestens eins mehr als die letzte).
+    /// New id that is unique across restarts (milliseconds, at least one more than the last).
     pub(crate) fn new_task_id_pub(&mut self) -> u64 {
         self.new_task_id()
     }
@@ -34,8 +34,8 @@ impl Workspace {
         id
     }
 
-    /// Alle Aufträge des geöffneten Projekts: geladene (mit ihrem aktuellen Stand) und gespeicherte, neueste zuerst.
-    /// Helfer-Sitzungen paralleler Arbeit erscheinen nicht.
+    /// All tasks of the open project: loaded (with their current state) and saved, newest first.
+    /// Helper sessions of parallel work do not appear.
     pub fn ai_tasks(&mut self) -> Vec<TaskSummary> {
         let key = self.doc.task_key();
         let mut out: Vec<TaskSummary> = self.ai.sessions.iter().filter(|s| s.project == key && s.worker.is_none()).map(summary_of).collect();
@@ -45,13 +45,13 @@ impl Workspace {
                 out.push(t);
             }
         }
-        // leere, nie benutzte Aufträge zählen nicht
+        // empty, never used tasks do not count
         out.retain(|t| !t.loaded || self.ai.sessions.iter().any(|s| s.id == t.id && (!s.msgs.is_empty() || !s.conversation.is_empty())));
         out.sort_by(|a, b| b.updated.cmp(&a.updated).then(b.id.cmp(&a.id)));
         out
     }
 
-    /// Lädt einen gespeicherten Auftrag in den Speicher (falls nötig). Lief er beim Schliessen, ist er danach unterbrochen.
+    /// Loads a saved task into memory (if needed). If it was running on closing, it is interrupted afterwards.
     pub fn ai_open_task(&mut self, id: u64) -> Result<u64, String> {
         if self.session_index(id).is_some() {
             return Ok(id);
@@ -103,15 +103,15 @@ impl Workspace {
         s.card = f.card;
         s.parent = f.parent;
         s.area = f.area;
-        // auf Laufendes wartete er (Unteraufträge, Schreibrecht): das gibt es nach dem Neustart nicht mehr
+        // it waited for something running (subtasks, write right): that does not exist after the restart
         if Workspace::settle_after_restart(&mut s) {
             f_interrupted = true;
         }
         s.status = match Status::from_key(&f.status) {
             _ if f_interrupted => Status::Interrupted,
-            // eine offene Karte (Rückfrage, Plan, Kostengrenze) gilt auch nach dem Neustart: das Gespräch wartet nur auf die Antwort
+            // an open card (question, plan, cost limit) holds after the restart too: the conversation only waits for the answer
             _ if s.card.is_some() => Status::Waiting,
-            // eine Anfrage oder ein Vorschlag von damals gibt es nicht mehr
+            // a request or a proposal of back then does not exist any more
             Status::Running | Status::Waiting | Status::Interrupted => Status::Interrupted,
             st => st,
         };
@@ -129,15 +129,15 @@ impl Workspace {
             s.web = self.ai_access(&agent).ok().map(|a| self.ai.config.web.tools(a.provider.kind.has_web()));
         }
         self.ai.next_session_id = self.ai.next_session_id.max(id + 1);
-        // so wie geladen gilt er als gespeichert
+        // as loaded, it counts as saved
         self.ai.saved_fp.insert(id, fingerprint(&s));
         self.ai.sessions.push(s);
         self.ai.bump();
         Ok(id)
     }
 
-    /// Der Auftrag, den die Spalte für `agent_id` zeigt: der zuletzt benutzte dieses Agenten im Projekt (wie früher seine
-    /// eine Sitzung); gibt es keinen, ein neuer.
+    /// The task the column shows for `agent_id`: the one this agent used last in the project (as its session used to be);
+    /// if there is none, a new one.
     pub fn ai_session_for(&mut self, agent_id: u64) -> Option<u64> {
         self.ai.agents.get(agent_id)?;
         let latest = self.ai_tasks().into_iter().find(|t| t.agent == agent_id && t.parent.is_none()).map(|t| t.id);
@@ -152,7 +152,7 @@ impl Workspace {
         self.ai_new_task(agent_id)
     }
 
-    /// Neuer Auftrag für `agent_id`. Ist der jüngste Auftrag dieses Agenten noch leer, ist er es (keine leeren Stapel).
+    /// New task for `agent_id`. If the newest task of this agent is still empty, that one is used (no empty stacks).
     pub fn ai_new_task(&mut self, agent_id: u64) -> Option<u64> {
         let agent = self.ai.agents.get(agent_id)?.clone();
         let key = self.doc.task_key();
@@ -171,7 +171,7 @@ impl Workspace {
         Some(id)
     }
 
-    /// Titel eines Auftrags ändern.
+    /// Changes the title of a task.
     pub fn ai_task_rename(&mut self, id: u64, title: &str) -> Result<(), String> {
         let t: String = title.trim().chars().take(80).collect();
         if t.is_empty() {
@@ -184,7 +184,7 @@ impl Workspace {
         Ok(())
     }
 
-    /// Auftrag oben anheften oder lösen.
+    /// Pins a task to the top or unpins it.
     pub fn ai_task_pin(&mut self, id: u64, pinned: bool) -> Result<(), String> {
         self.ai_open_task(id)?;
         let i = self.session_index(id).ok_or("Den Auftrag gibt es nicht mehr.")?;
@@ -193,7 +193,7 @@ impl Workspace {
         Ok(())
     }
 
-    /// Löscht einen Auftrag samt Datei. Nicht, solange er arbeitet oder sein Vorschlag offen ist.
+    /// Deletes a task with its file. Not while it works or its proposal is open.
     pub fn ai_task_delete(&mut self, id: u64) -> Result<(), String> {
         if let Some(i) = self.session_index(id) {
             let s = &self.ai.sessions[i];
@@ -220,8 +220,8 @@ impl Workspace {
         Ok(())
     }
 
-    /// Speichert, was sich seit dem letzten Mal geändert hat. Leere, nie benutzte Aufträge werden nicht gespeichert.
-    /// Liefert Fehlertexte (die KI arbeitet trotzdem weiter).
+    /// Saves what changed since the last time. Empty, never used tasks are not saved.
+    /// Returns error texts (the AI keeps working anyway).
     pub fn ai_persist(&mut self) -> Vec<String> {
         let Some(root) = self.ai.tasks_dir.clone() else { return Vec::new() };
         let mut errors = Vec::new();
@@ -243,7 +243,7 @@ impl Workspace {
             }
         }
         for (folder, sum) in changed {
-            // Index des Projekts laden (falls noch nicht) und die Zeile ersetzen
+            // load the project's index (if not yet) and replace the row
             if !self.ai.task_index.contains_key(&folder) {
                 let list = std::fs::read_to_string(root.join(&folder).join("index.json")).ok().and_then(|t| serde_json::from_str::<IndexFile>(&t).ok()).map(|f| f.tasks).unwrap_or_default();
                 self.ai.task_index.insert(folder.clone(), list);
@@ -267,7 +267,7 @@ impl Workspace {
         errors
     }
 
-    /// „Speichern unter“: die Aufträge des Projekts ziehen in den Ordner des neuen Pfads um.
+    /// "Speichern unter": the project's tasks move to the folder of the new path.
     pub(crate) fn tasks_follow_project(&mut self, old: &str, new: &str) {
         let (from, to) = (project_folder(Some(old)), project_folder(Some(new)));
         if from == to {
@@ -282,7 +282,7 @@ impl Workspace {
             self.ai.task_index.insert(to.clone(), list);
             self.ai.index_dirty.insert(to);
         }
-        // die Dateien tragen den alten Pfad: beim nächsten Speichern neu schreiben
+        // the files carry the old path: write again on the next save
         let ids: Vec<u64> = self.ai.sessions.iter().filter(|s| s.project.as_deref() == Some(new)).map(|s| s.id).collect();
         for id in ids {
             self.ai.saved_fp.remove(&id);

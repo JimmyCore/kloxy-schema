@@ -9,12 +9,12 @@ impl Workspace {
         self.ai.tasks_dir.as_ref().map(|d| d.join(FILE))
     }
 
-    /// Der Zähler, auf heute gestellt (ein neuer Tag beginnt bei 0).
+    /// The counter, set to today (a new day starts at 0).
     pub(crate) fn ledger(&mut self) -> &mut Ledger {
         if !self.ai.day.loaded {
             let tz = self.ai.day.tz_min;
             let mut l = self.ledger_file().and_then(|f| std::fs::read_to_string(f).ok()).and_then(|t| serde_json::from_str::<Ledger>(&t).ok()).unwrap_or_default();
-            // was vor dem Laden schon gezählt wurde, kommt dazu
+            // what was counted before loading is added
             if l.day == today(tz) {
                 l.cost += self.ai.day.cost;
             } else {
@@ -39,7 +39,7 @@ impl Workspace {
         l.dirty = true;
     }
 
-    /// Gültige Tagesgrenze (für heute angehoben oder aus den Einstellungen), 0 = keine.
+    /// Valid daily limit (raised for today or from the settings), 0 = none.
     pub(crate) fn day_limit(&mut self) -> f64 {
         let set = crate::base::settings::with(|x| x.tasks.day_limit);
         let raised = self.ledger().raised;
@@ -50,13 +50,13 @@ impl Workspace {
         }
     }
 
-    /// Tagesgrenze erreicht? Liefert die Grenze.
+    /// Daily limit reached? Returns the limit.
     pub(crate) fn day_hit(&mut self) -> Option<f64> {
         let l = self.day_limit();
         (l > 0.0 && self.ledger().cost >= l).then_some(l)
     }
 
-    /// „Weiter“ an der Tagesgrenze: für heute verdoppeln, bis sie über der Tagessumme liegt.
+    /// "Weiter" at the daily limit: double it for today until it is above the day's total.
     pub(crate) fn raise_day_limit(&mut self) -> f64 {
         let l = self.day_limit();
         let cost = self.ledger().cost;
@@ -72,13 +72,13 @@ impl Workspace {
         DayInfo { cost: self.ledger().cost, limit }
     }
 
-    /// Versatz der Ortszeit zur UTC in Minuten (von der Oberfläche, `-Date.getTimezoneOffset()`).
+    /// Offset of local time to UTC in minutes (from the UI, `-Date.getTimezoneOffset()`).
     pub fn ai_set_clock(&mut self, tz_min: i32) {
         let tz = tz_min.clamp(-14 * 60, 14 * 60);
         if self.ai.day.tz_min != tz {
             self.ai.day.tz_min = tz;
             if self.ai.day.loaded {
-                // der Tag kann sich damit ändern; die Summe bleibt beim Tag, an dem sie entstand
+                // the day can change with it; the total stays with the day it arose on
                 self.ai.day.day = today(tz);
             }
             self.ai.bump();

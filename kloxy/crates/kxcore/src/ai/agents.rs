@@ -9,12 +9,12 @@ pub fn task_defaults() -> TaskDefaults {
 }
 
 impl Workspace {
-    /// Arbeitet eine Sitzung des Agenten (Anfrage unterwegs) oder wartet sie auf die Freigabe eines Vorschlags?
+    /// Is a session of the agent working (request on its way) or waiting for the approval of a proposal?
     pub fn agent_busy(&self, id: u64) -> bool {
         self.ai.sessions.iter().any(|s| s.agent == id && (s.pending.is_some() || matches!(s.status, Status::Running | Status::Waiting)))
     }
 
-    /// Grund, warum `id` nicht gelöscht werden kann.
+    /// Why `id` cannot be deleted.
     fn delete_block(&self, id: u64) -> Option<String> {
         let a = self.ai.agents.get(id)?;
         if self.ai.agents.agents.len() <= 1 {
@@ -81,7 +81,7 @@ impl Workspace {
         }
     }
 
-    /// Prüft und bereinigt die Eingabe der Oberfläche. `own` = der Agent, der geändert wird (sein Name zählt nicht als doppelt).
+    /// Checks and cleans the input of the UI. `own` = the agent being changed (its name does not count as a duplicate).
     fn clean_agent(&self, mut a: Agent, own: Option<u64>) -> Result<Agent, String> {
         a.name = a.name.trim().to_string();
         a.desc = a.desc.trim().to_string();
@@ -116,7 +116,7 @@ impl Workspace {
                 return Err("Ein Projekt-Agent braucht ein geöffnetes Projekt.".into());
             }
         }
-        // zeichnen, Kennzeichen ändern und speichern setzen voraus, dass der Agent das Schema lesen darf
+        // drawing, changing tags and saving require that the agent may read the schematic
         if a.perms.draw || a.perms.tag || a.perms.save {
             a.perms.read = true;
         }
@@ -125,7 +125,7 @@ impl Workspace {
         Ok(a)
     }
 
-    /// Speichert die Agenten; ohne Speicherort (z. B. kein APPDATA) geschieht nichts.
+    /// Saves the agents; without a storage location (e.g. no APPDATA) nothing happens.
     fn agents_changed(&mut self) -> Result<(), String> {
         self.ai.bump();
         match &self.ai.store_path {
@@ -134,7 +134,7 @@ impl Workspace {
         }
     }
 
-    /// Legt einen Agenten an (Entwurf der Oberfläche; `id` und eine eingebaute Funktion werden ignoriert). Liefert die neue id.
+    /// Creates an agent (draft of the UI; `id` and a built-in function are ignored). Returns the new id.
     pub fn agent_create(&mut self, draft: Agent) -> Result<u64, String> {
         let mut a = self.clean_agent(Agent { builtin: None, ..draft }, None)?;
         if let Scope::Project(p) = &a.scope {
@@ -151,12 +151,12 @@ impl Workspace {
         Ok(id)
     }
 
-    /// Ändert einen Agenten. `id` und die eingebaute Funktion („Prüfer“) bleiben, wie sie sind.
+    /// Changes an agent. `id` and the built-in function ("Prüfer") stay as they are.
     pub fn agent_update(&mut self, a: Agent) -> Result<(), String> {
         let i = self.ai.agents.index_of(a.id).ok_or("Agent gibt es nicht mehr.")?;
         let old = self.ai.agents.agents[i].clone();
         let mut a = self.clean_agent(Agent { builtin: old.builtin.clone(), ..a }, Some(old.id))?;
-        // auf ein Projekt beschränken geht nur für das geöffnete; ein Projekt-Agent darf global werden
+        // limiting to a project works only for the open one; a project agent may become global
         if let Scope::Project(new) = &a.scope {
             if a.scope != old.scope && self.doc.project_key().as_ref() != Some(new) {
                 return Err("Ein Agent lässt sich nur auf das geöffnete Projekt beschränken.".into());
@@ -170,7 +170,7 @@ impl Workspace {
         self.agents_changed()
     }
 
-    /// Kopiert einen Agenten (Name „… Kopie“, ohne eingebaute Funktion). Liefert die neue id.
+    /// Copies an agent (name "… Kopie", without built-in function). Returns the new id.
     pub fn agent_duplicate(&mut self, id: u64) -> Result<u64, String> {
         let src = self.ai.agents.get(id).cloned().ok_or("Agent gibt es nicht mehr.")?;
         let taken = |st: &Store, name: &str| st.agents.iter().any(|o| o.name.to_lowercase() == name.to_lowercase());
@@ -184,17 +184,17 @@ impl Workspace {
         let st = &mut self.ai.agents;
         let new_id = st.next_id.max(st.agents.iter().map(|o| o.id + 1).max().unwrap_or(1));
         st.next_id = new_id + 1;
-        // direkt hinter das Original
+        // right behind the original
         let at = st.index_of(id).map(|i| i + 1).unwrap_or(st.agents.len());
-        // der eingebaute Prüfer arbeitet ohne Auftrag; das Duplikat ist ein gewöhnlicher Agent und braucht einen
+        // the built-in checker works without an instruction; the duplicate is an ordinary agent and needs one
         let prompt = if src.builtin.is_some() && src.prompt.trim().is_empty() { PRUEFER_PROMPT.to_string() } else { src.prompt.clone() };
         st.agents.insert(at, Agent { id: new_id, name, builtin: None, prompt, ..src });
         self.agents_changed()?;
         Ok(new_id)
     }
 
-    /// Das Schema hat einen neuen Pfad (Speichern unter): Agenten und Sitzungen, die an das Projekt `old` gebunden sind,
-    /// folgen ihm, sonst gingen sie verloren.
+    /// The schematic has a new path (save as): agents and sessions bound to the project `old`
+    /// follow it, otherwise they would be lost.
     pub(crate) fn agents_follow_project(&mut self, old: &str, new: &str) -> Result<(), String> {
         if old == new {
             return Ok(());
@@ -220,7 +220,7 @@ impl Workspace {
         Ok(())
     }
 
-    /// Löscht einen Agenten samt seinen ruhenden Sitzungen. Nicht den letzten, nicht den letzten globalen, nicht während er arbeitet.
+    /// Deletes an agent with its idle sessions. Not the last one, not the last global one, not while it works.
     pub fn agent_delete(&mut self, id: u64) -> Result<(), String> {
         if self.ai.agents.get(id).is_none() {
             return Err("Agent gibt es nicht mehr.".into());
@@ -233,7 +233,7 @@ impl Workspace {
         self.agents_changed()
     }
 
-    /// Schiebt einen Agenten an die Stelle `to` (0 = ganz oben) der Reihenfolge.
+    /// Moves an agent to position `to` (0 = very top) of the order.
     pub fn agent_move(&mut self, id: u64, to: usize) -> Result<(), String> {
         let st = &mut self.ai.agents;
         let from = st.index_of(id).ok_or("Agent gibt es nicht mehr.")?;
@@ -246,11 +246,11 @@ impl Workspace {
         self.agents_changed()
     }
 
-    /// Holt gelöschte mitgelieferte Agenten zurück (mit ihren Standardeinstellungen); bestehende bleiben unverändert. Liefert die Anzahl.
+    /// Brings back deleted delivered agents (with their default settings); existing ones stay unchanged. Returns the count.
     pub fn agents_restore_standard(&mut self) -> Result<usize, String> {
         let mut n = 0;
         for mut a in Store::default().agents {
-            // die Zentrale: höchstens eine, zuoberst, mit freier id
+            // the dispatcher: at most one, on top, with a free id
             if a.perms.dispatch {
                 if !self.ai.agents.agents.iter().any(|o| o.perms.dispatch) {
                     a.id = self.ai.agents.next_id.max(self.ai.agents.agents.iter().map(|o| o.id + 1).max().unwrap_or(1));
