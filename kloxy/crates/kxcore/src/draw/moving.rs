@@ -132,12 +132,10 @@ pub fn nudge(w: &mut Workspace, arg: Option<&str>) -> crate::commands::CommandOu
     let sel = w.sel_ids();
     let locks = w.doc.has_locks(page);
     let merge = !locks && w.view.nudged().map(|(g, p, s, t)| *g == w.doc.gen && *p == page && *s == sel && t.elapsed() <= crate::workspace::NUDGE_WINDOW).unwrap_or(false);
-    if !merge {
-        w.doc.checkpoint();
+    if let Err(e) = w.doc.drag(page, &sel, d, merge) {
+        return fail(w, &e.to_string());
     }
-    w.doc.move_following(page, &sel, d);
     w.select_ids(page, sel.iter().copied());
-    w.doc.touch(page);
     w.view.set_nudged((w.doc.gen, page, w.sel_ids(), std::time::Instant::now()));
     let n = (sx.abs() + sy.abs()).round() as i64;
     out(w, true, format!("Um {n} Rasterschritt(e) verschoben."), vec![page])

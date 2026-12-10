@@ -6,7 +6,7 @@ use super::{Losses, Report};
 use kxewf::session::Session;
 use kxkxp::file::{self, Item, Part, ProjectData, SheetFile};
 use kxkxp::{map, Folder};
-use kxmodel::edit::{self, Applied, Edit, Figure, Look, Store, Symbol, SymbolDef, Turn, Wires};
+use kxmodel::edit::{self, Applied, Edit, Figure, Look, Splice, Store, Symbol, SymbolDef, Turn, Wires};
 use kxmodel::{ElementId, Field, Placement, SheetId, P};
 use std::collections::HashMap;
 use std::path::Path;
@@ -181,7 +181,7 @@ impl<'a> Builder<'a> {
             Part::Text { field, text, .. } if field == "tag" && !text.trim().is_empty() => Some(text.clone()),
             _ => None,
         });
-        let placed = self.apply(Edit::Place { sheet, symbol: Symbol::Defined(def), at: d.at, tag })?;
+        let placed = self.apply(Edit::Place { sheet, symbol: Symbol::Defined(def), at: d.at, tag, turn: vec![], splice: Splice::default() })?;
         let first = placed.new.first().copied()?;
         self.devices += 1;
         self.used.insert(d.symbol.as_str());

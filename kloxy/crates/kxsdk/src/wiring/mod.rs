@@ -7,6 +7,7 @@ pub mod autolayout;
 pub mod connect;
 pub mod feeder;
 pub mod follow;
+pub mod group;
 pub mod kits;
 pub mod linemode;
 pub mod rails;

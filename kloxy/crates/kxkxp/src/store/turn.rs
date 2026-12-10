@@ -68,6 +68,11 @@ fn orientation(turn: u8, mirror: bool, op: Op) -> (u8, bool) {
     }
 }
 
+/// Turns a device not yet on the sheet about its insertion point (nothing follows it).
+pub(super) fn turn_alone(d: &mut Device, t: Turn) {
+    turn_device(d, op_of(t), &mut Vec::new());
+}
+
 /// Turns one device about its insertion point; the old and new places of its pins go to `pins`.
 fn turn_device(d: &mut Device, op: Op, pins: &mut Vec<(P, P)>) {
     let origin = d.at;

@@ -7,7 +7,7 @@ use super::parity::{both, kloxy_copy, spot, step};
 use super::placing::with_libraries;
 use kxewf::session::Session;
 use kxmodel::draw::{Item, Prim};
-use kxmodel::edit::{Edit, Store, Symbol, Turn};
+use kxmodel::edit::{Edit, Splice, Store, Symbol, Turn};
 use kxmodel::{DevPart, SheetId, What};
 
 /// Equal up to the four decimals an EWF sheet keeps.
@@ -118,7 +118,7 @@ fn a_library_symbol_placed_where_the_project_keeps_it_turned_stands_turned_again
     let mut k = kloxy_copy(&mut s, &p.dir().join("turned.kxs"));
     with_libraries(&mut s, &mut k);
     let at = spot(&s, 0.0, 0.0);
-    let new = step(&mut s, &mut k, sheet, &Edit::Place { sheet, symbol: Symbol::Named(name), at, tag: None });
+    let new = step(&mut s, &mut k, sheet, &Edit::Place { sheet, symbol: Symbol::Named(name), at, tag: None, turn: vec![], splice: Splice::default() });
     let f = k.folder.sheet(sheet.as_u32()).expect("sheet file");
     let placed = f.items.iter().find_map(|i| match i {
         kxkxp::file::Item::Device(d) if new.iter().any(|n| n.as_u32() == d.id) => Some(d),

@@ -56,6 +56,7 @@ enum Part {
 pub(crate) struct Guard {
     seq: u64,
     made: u64,
+    joins: u64,
     before: Option<kxewf::session::Before>,
 }
 
@@ -158,11 +159,11 @@ impl Workspace {
         rolled
     }
 
-    /// Rules in one place: if the input or command created a step since `g`,
+    /// Rules in one place: if the input or command created a step since `g`, or joined a change into the last one,
     /// `kxsdk::rules` checks the new state. On a violation everything since `g` goes back; the domain message is returned.
     /// Undo and redo create no step: they restore states that were checked already.
     pub(crate) fn enforce(&mut self, g: Guard) -> Option<String> {
-        if self.doc.checkpoints == g.made {
+        if self.doc.checkpoints == g.made && self.doc.joins == g.joins {
             return None;
         }
         let before = g.before?;
@@ -517,7 +518,7 @@ impl Document {
 
     /// State before an input or command, for [`Workspace::enforce`]. Costs hardly anything (pointers to the pages).
     pub(crate) fn rule_guard(&self) -> Guard {
-        Guard { seq: self.step_seq, made: self.checkpoints, before: self.session.as_ref().map(|s| s.before()) }
+        Guard { seq: self.step_seq, made: self.checkpoints, joins: self.joins, before: self.session.as_ref().map(|s| s.before()) }
     }
 
     /// What the last undo or redo step did, briefly ("Gerät -K1 verschoben"); empty if it was
