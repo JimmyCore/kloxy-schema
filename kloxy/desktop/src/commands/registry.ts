@@ -279,6 +279,7 @@ COMMANDS.push(
   { id: "check.standard.rules", label: "Firmenstandard", cmd: "FIRMENSTANDARD", desc: "Regeln des Firmenstandards ansehen und bearbeiten", own: true, run: () => openPanel("check.standard.rules") },
   { id: "check.texts", label: "Texte prüfen", cmd: "TEXTEPRÜFEN", desc: "Kanaltexte der E/A-Boxen gegen das angeschlossene Gerät prüfen und nachführen", own: true, run: () => void runTexts() },
   { id: "check.pipes", label: "Rohrnetz prüfen", cmd: "ROHRNETZ", desc: "Rohre der Prinzipblätter prüfen: offene Anschlüsse, Medien, Abgleich mit dem Anlagenmodell", own: true, run: () => void runPipes() },
+  { id: "check.attributes", label: "Attribute prüfen", cmd: "ATTRIBUTEPRÜFEN", desc: "Potentiale, Spannungen und Signale gegen die Attribute der Objekte prüfen (nur in kloxy-Projekten)" },
   { id: "sim.toggle", label: "Schema einschalten", cmd: "EINSCHALTEN", alias: "E", desc: "Leitungen nach Spannung färben; Klick auf Taster, Schalter und Sicherungen schaltet; Klick auf eine Leitung zeigt ihr Potential über alle Blätter", own: true, run: () => void toggleSim(), on: () => checkUi.get().simOn },
   { id: "sim.area", label: "Bereich prüfen", cmd: "BEREICHPRÜFEN", alias: "B", desc: "Den markierten Bereich (z. B. eine Spulenschaltung) schalten: Geräte und Ablauf im Fenster", own: true, run: () => void areaCheck() },
   { id: "sim.reset", label: "Ausgangszustand", cmd: "AUSGANGSZUSTAND", desc: "Alle Taster los, Sicherungen ein, keine erzwungenen Kontakte", own: true, run: () => void simReset() },

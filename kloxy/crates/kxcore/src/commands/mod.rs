@@ -443,6 +443,7 @@ fn exec_core(w: &mut Workspace, id: &str, arg: Option<&str>) -> CommandOut {
         "check.standard" => crate::check::standard::check_standard_cmd(w, arg),
         "check.texts" => crate::check::checks::check_texts_cmd(w, arg),
         "check.pipes" => crate::check::checks::check_pipes_cmd(w),
+        "check.attributes" => crate::check::checks::check_attributes_cmd(w),
         "sim.toggle" | "sim.reset" => crate::check::sim::command(w, id, arg),
         "out.svg" => crate::docs::revview::out_svg_cmd(w, arg),
         "out.revpdf" => crate::docs::revview::out_revpdf_cmd(w, arg),
