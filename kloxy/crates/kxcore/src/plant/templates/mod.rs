@@ -120,4 +120,4 @@ mod tests {
 }
 
 #[cfg(test)]
-mod firm_templates;
+mod firm_templates_tests;
