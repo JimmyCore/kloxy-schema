@@ -309,6 +309,7 @@ export const core = {
   ioExport: (path: string) => invoke<number>("io_export", { path }),
   fieldDevices: () => invoke<FieldDevice[]>("field_devices"),
   openProject: (path: string, discard?: boolean) => invoke<Workspace>("open_project", { path, discard }),
+  toKloxy: () => invoke<{ path: string; message: string }>("to_kloxy"),
   implemented: () => invoke<string[]>("implemented"),
   startPage: () => invoke<number | null>("start_page"),
   ...coreAi,

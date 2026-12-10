@@ -292,6 +292,7 @@ fn main() {
             app_cmds::symbol,
             app_cmds::inspect,
             app_cmds::open_project,
+            app_cmds::to_kloxy,
             app_cmds::implemented,
             app_cmds::page,
             app_cmds::input,
