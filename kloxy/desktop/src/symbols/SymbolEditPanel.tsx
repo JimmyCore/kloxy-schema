@@ -11,12 +11,15 @@ import { ICONS } from "../shell/icons";
 import { closePanel } from "../shell/panels/index";
 import { useSymbolDoc } from "./SymbolCanvas";
 import { Win, useAction } from "../project/projectUi";
+import { DevTypeTab } from "./edit/DevTypeTab";
+import { DrawConns } from "./edit/DrawConns";
 import { DrawTab } from "./edit/DrawTab";
 import { EditFooter } from "./edit/EditFooter";
 import { EditToolbar } from "./edit/EditToolbar";
 import { LibraryTab } from "./edit/LibraryTab";
 import { SelectionTab } from "./edit/SelectionTab";
 import { takeEditWanted } from "./edit/request";
+import { useDevType } from "./edit/useDevType";
 import { SH, SW, type EditTab } from "./edit/types";
 import { canSaveSelection, copyState, drawDirty, drawSaveAsNewInput, drawSaveInput, editInput, editState, libArgOf, replaceArg, saveInput, type DrawFor, type EditState, type SaveState } from "./symbolEditLogic";
 
@@ -48,6 +51,7 @@ export function SymbolEditPanel() {
   // request from the explorer: select this symbol as soon as the list is there
   const want = useRef("");
   const [ask, setAsk] = useState(0);
+  const dt = useDevType(ov?.library ?? null, run, setErr);
 
   const load = (keepTab = true) =>
     sym
@@ -160,9 +164,14 @@ export function SymbolEditPanel() {
       await load();
     });
 
-  /** Opens the drawing surface with symbol `x` (null: an empty new symbol). Unsaved changes are discarded only on the second click. */
-  const openDraw = (x: SymRow | null) =>
+  /**
+   * Opens the drawing surface with symbol `x` (null: an empty new symbol). Unsaved changes are discarded only on the
+   * second click. `part`: the part of the open device type that symbol shows.
+   */
+  const openDraw = (x: Pick<SymRow, "id" | "name"> | null, part: number | null = null) =>
     run(async () => {
+      const p = part === null ? undefined : dt.t?.parts?.[part];
+      dt.setDrawPart(p && part !== null ? { part, base: p, assigned: [] } : null);
       if (drawFor && drawFor.id === (x?.id ?? "")) {
         // the same symbol: back to the drawing, load nothing (changes stay)
         setTab("zeichnen");
@@ -232,6 +241,17 @@ export function SymbolEditPanel() {
       await load();
     });
 
+  /** Opens a part symbol of the open device type on the drawing surface. */
+  const drawPartOf = (part: number) => {
+    const p = dt.t?.parts?.[part];
+    if (p) void openDraw({ id: p.symbol, name: dt.view?.parts[part]?.name || p.symbol }, part);
+  };
+  // the part being drawn follows the pins on the drawing surface
+  const drawsPart = !!dt.drawPart && !!drawFor?.id && drawFor.id === dt.t?.parts?.[dt.drawPart.part]?.symbol;
+  useEffect(() => {
+    if (drawsPart) dt.followDrawing(model.doc.pins);
+  }, [model.doc.pins]);
+
   const s = ov?.selection;
   const canSave = canSaveSelection(sv, s?.kind, !!ov?.editable);
   const fromSource = !!sv.source;
@@ -260,6 +280,8 @@ export function SymbolEditPanel() {
           onSaveDrawAsNew={saveDrawAsNew}
           onSaveDraw={saveDraw}
           onSaveSelection={saveSelection}
+          typeDirty={dt.dirty}
+          onSaveType={dt.save}
         />
       }
     >
@@ -303,10 +325,12 @@ export function SymbolEditPanel() {
       )}
 
       {tab === "zeichnen" && ov && drawFor && (
-        <DrawTab ov={ov} model={model} drawFor={drawFor} setDrawFor={setDrawFor} findings={findings} uses={uses} busy={busy} dirtyDraw={dirtyDraw} replaceInProject={replaceInProject} />
+        <DrawTab ov={ov} model={model} drawFor={drawFor} setDrawFor={setDrawFor} findings={findings} uses={uses} busy={busy} dirtyDraw={dirtyDraw} replaceInProject={replaceInProject} conns={drawsPart && <DrawConns dt={dt} model={model} />} />
       )}
 
       {tab === "auswahl" && ov && <SelectionTab ov={ov} sv={sv} setSv={setSv} />}
+
+      {tab === "geraetetyp" && <DevTypeTab dt={dt} busy={busy} symbol={sel?.id ?? ""} onDraw={drawPartOf} />}
     </Win>
   );
 }

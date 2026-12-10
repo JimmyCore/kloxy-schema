@@ -1,0 +1,144 @@
+//! Device type editor beside the symbol editor: the types of the company catalog, their part symbols with the pins of
+//! the library symbols, the completeness check, and saving with the version the editor started from.
+
+use crate::edit::catalog_edit::author;
+use crate::edit::symbol_draw::load_spec;
+use crate::edit::symbol_edit::guard_library;
+use crate::plant::principle::catalog_dir;
+use crate::workspace::Workspace;
+use kxcatalog::{Catalog, ConnRole, Meta};
+pub use kxcatalog::{DeviceType, PartSymbol};
+use serde::Serialize;
+use std::path::{Path, PathBuf};
+
+fn root(dir: Option<&Path>) -> PathBuf {
+    dir.filter(|d| !d.as_os_str().is_empty()).map(Path::to_path_buf).unwrap_or_else(catalog_dir)
+}
+
+/// A device type in the editor's list.
+#[derive(Serialize, Clone, Debug, PartialEq)]
+pub struct DevTypeRow {
+    pub id: String,
+    pub maker: String,
+    pub typ: String,
+    pub name: String,
+    pub connections: usize,
+    pub parts: usize,
+    pub version: u32,
+}
+
+/// The device types of the catalog, by maker and type.
+pub fn list_types(dir: Option<&Path>) -> Vec<DevTypeRow> {
+    Catalog::open(&root(dir))
+        .device_types
+        .iter()
+        .map(|t| DevTypeRow {
+            id: t.meta.id.clone(),
+            maker: t.maker.clone(),
+            typ: t.typ.clone(),
+            name: t.name.clone(),
+            connections: t.connections.len() + t.options.iter().map(|o| o.connections.len()).sum::<usize>(),
+            parts: t.parts.len(),
+            version: t.meta.version,
+        })
+        .collect()
+}
+
+/// A device type of the catalog by id.
+pub fn load_type(dir: Option<&Path>, id: &str) -> Result<DeviceType, String> {
+    Catalog::open(&root(dir)).device_type(id.trim()).cloned().ok_or_else(|| format!("Gerätetyp „{}“ gibt es nicht.", id.trim()))
+}
+
+/// A new, unsaved device type: id from maker and type designation.
+pub fn new_type(maker: &str, typ: &str, name: &str) -> Result<DeviceType, String> {
+    let (maker, typ) = (maker.trim(), typ.trim());
+    if typ.is_empty() {
+        return Err("Typ angeben.".into());
+    }
+    let id = kxcatalog::import::product_id(maker, typ).replacen("prod.", "geraet.", 1);
+    if !kxcatalog::model::valid_id(&id) || id == "geraet.-" {
+        return Err(format!("Aus „{maker} {typ}“ lässt sich keine Kennung bilden."));
+    }
+    Ok(DeviceType { meta: Meta::new(&id), maker: maker.into(), typ: typ.into(), name: name.trim().into(), ..Default::default() })
+}
+
+/// A part symbol as the editor shows it.
+#[derive(Serialize, Clone, Debug, PartialEq)]
+pub struct PartView {
+    pub symbol: String,
+    pub name: String,
+    /// the symbol is in a library
+    pub found: bool,
+    /// pin names in the symbol's order
+    pub pins: Vec<String>,
+}
+
+/// The part symbols of a type with their library pins, and what the completeness check finds.
+#[derive(Serialize, Clone, Debug, PartialEq)]
+pub struct TypeView {
+    pub parts: Vec<PartView>,
+    pub findings: Vec<String>,
+    /// the roles a connection can have, for the editor's choice
+    pub roles: Vec<RoleRow>,
+}
+
+#[derive(Serialize, Clone, Debug, PartialEq)]
+pub struct RoleRow {
+    pub key: ConnRole,
+    pub label: &'static str,
+}
+
+/// Name and pin names of a library symbol, `None` when no library has it.
+fn symbol_pins(w: &mut Workspace, id: &str, library: Option<&str>) -> Option<(String, Vec<String>)> {
+    load_spec(w, id.trim(), library).ok().map(|s| (s.name, s.pins.into_iter().map(|p| p.name).collect()))
+}
+
+/// The view of a type being edited (saved or not): its part symbols read from the libraries and the check.
+pub fn type_view(w: &mut Workspace, t: &DeviceType, library: Option<&str>) -> Result<TypeView, String> {
+    guard_library(w, library.unwrap_or(""))?;
+    let mut parts = Vec::new();
+    for p in &t.parts {
+        let (name, pins, found) = match symbol_pins(w, &p.symbol, library) {
+            Some((n, pins)) => (n, pins, true),
+            None => (String::new(), Vec::new(), false),
+        };
+        parts.push(PartView { symbol: p.symbol.clone(), name, found, pins });
+    }
+    let pins_of = |s: &str| parts.iter().find(|v| v.symbol == s && v.found).map(|v| v.pins.clone());
+    let label = |i: usize| parts.get(i).map(|v| if v.name.is_empty() { v.symbol.clone() } else { v.name.clone() }).unwrap_or_default();
+    let findings = t.check_parts(pins_of).iter().map(|f| f.text(label)).collect();
+    let roles = ConnRole::ALL.iter().map(|&key| RoleRow { key, label: key.label() }).collect();
+    Ok(TypeView { parts, findings, roles })
+}
+
+/// A part for library symbol `symbol`, its pins matched to the type's connections by name (estimated).
+pub fn add_part(w: &mut Workspace, t: &DeviceType, symbol: &str, library: Option<&str>) -> Result<PartSymbol, String> {
+    guard_library(w, library.unwrap_or(""))?;
+    let (_, pins) = symbol_pins(w, symbol, library).ok_or_else(|| format!("Symbol {} ist in keiner Bibliothek.", symbol.trim()))?;
+    Ok(t.match_by_name(symbol.trim(), &pins))
+}
+
+/// Saves a type: `created` for a new one (fails when the id exists), else against the version it was loaded with.
+/// Returns the new version.
+pub fn save_type(dir: Option<&Path>, mut t: DeviceType, created: bool) -> Result<u32, String> {
+    t.typ = t.typ.trim().to_string();
+    if t.typ.is_empty() {
+        return Err("Typ angeben.".into());
+    }
+    for c in t.connections.iter().chain(t.options.iter().flat_map(|o| o.connections.iter())) {
+        let n = c.name.trim();
+        if n.is_empty() {
+            return Err("Jeder Anschluss braucht einen Namen.".into());
+        }
+        if t.connections.iter().filter(|x| x.name.trim() == n).count() > 1 {
+            return Err(format!("Anschluss {n} gibt es zweimal."));
+        }
+    }
+    let mut cat = Catalog::open(&root(dir));
+    if created && cat.device_type(&t.meta.id).is_some() {
+        return Err(format!("Gerätetyp „{}“ gibt es schon.", t.meta.id));
+    }
+    let expected = (!created).then_some(t.meta.version);
+    let note = if created { "angelegt (Gerätetyp)" } else { "geändert (Gerätetyp)" };
+    cat.save_device_type(t, expected, &author(), note).map_err(|e| e.to_string())
+}

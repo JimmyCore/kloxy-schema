@@ -454,11 +454,6 @@ impl Document {
         Guard { seq: self.step_seq, made: self.checkpoints, before: self.session.as_ref().map(|s| s.before()) }
     }
 
-    /// Is there an undo step?
-    pub fn can_undo(&self) -> bool {
-        !self.undo.is_empty()
-    }
-
     /// What the last undo or redo step did, briefly ("Gerät -K1 verschoben"); empty if it was
     /// nothing on the schematic (only project data).
     pub fn take_step_note(&mut self) -> String {

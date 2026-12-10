@@ -30,7 +30,7 @@ pub mod xlsx_write;
 pub mod zip;
 
 pub use check::{Issue, Severity};
-pub use device_type::{Conn, ConnGroup, ConnKind, ConnRole, Current, DevOption, DeviceType, Limits, Origin};
+pub use device_type::{Conn, ConnGroup, ConnKind, ConnRole, Current, DevOption, DeviceType, Limits, Origin, PartFinding, PartSymbol, PinMap};
 pub use model::{AggregateType, Channel, Condition, Connection, DatapointTemplate, Entry, EtimFeature, ExpectedPoint, Function, Meta, ParamDef, Product, Status, Terminal, SIGNALS};
 pub use search::{Hit, HitKind, SearchOptions};
 pub use store::{Author, Catalog, Change, SaveError};

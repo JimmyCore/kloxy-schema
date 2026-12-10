@@ -6,7 +6,7 @@ import type { DrawFor } from "../symbolEditLogic";
 import type { EditTab } from "./types";
 
 /** Buttons at the bottom of the editor; they depend on the tab. */
-export function EditFooter({ ov, tab, busy, drawFor, dirtyDraw, copyName, setCopyName, canSave, fromSource, onRefresh, onImportDrawing, onSaveDrawAsNew, onSaveDraw, onSaveSelection }: {
+export function EditFooter({ ov, tab, busy, drawFor, dirtyDraw, copyName, setCopyName, canSave, fromSource, onRefresh, onImportDrawing, onSaveDrawAsNew, onSaveDraw, onSaveSelection, typeDirty, onSaveType }: {
   ov: SymOverview | null;
   tab: EditTab;
   busy: boolean;
@@ -21,6 +21,9 @@ export function EditFooter({ ov, tab, busy, drawFor, dirtyDraw, copyName, setCop
   onSaveDrawAsNew: () => void;
   onSaveDraw: () => void;
   onSaveSelection: () => void;
+  /** the open device type has unsaved changes */
+  typeDirty: boolean;
+  onSaveType: () => void;
 }) {
   return (
     <>
@@ -35,6 +38,7 @@ export function EditFooter({ ov, tab, busy, drawFor, dirtyDraw, copyName, setCop
         </>
       )}
       {tab === "auswahl" && <Btn primary disabled={busy || !canSave} onClick={() => void onSaveSelection()} title={!ov?.editable ? "Diese Bibliothek ist nur lesbar: die Firmenbibliothek wählen" : undefined}>{fromSource ? "Kopie speichern" : "Auswahl als Symbol speichern"}</Btn>}
+      {tab === "geraetetyp" && <Btn primary disabled={busy || !typeDirty} onClick={() => void onSaveType()} title="Im Katalog der Firma speichern">Gerätetyp speichern</Btn>}
       <Btn onClick={closePanel}>Schliessen</Btn>
     </>
   );

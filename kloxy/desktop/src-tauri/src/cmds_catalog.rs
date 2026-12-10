@@ -4,6 +4,7 @@
 
 use crate::kern::CoreHandle;
 use kxcore::catalog_edit::{self, CatalogList, ImportDone, ImportPreview, ImportRequest, ProductInput, SaveOut};
+use kxcore::devtype_edit::{self, DevTypeRow, DeviceType, PartSymbol, TypeView};
 use kxcore::symbol_edit::{self, EditInput, SaveInput, SavedSymbol, SymUse, SymbolDraw, SymbolOverview};
 use kxcore::symbol_io::{self, DrawingImport, ExportResult, ExportScope, ImportChoice, ImportPlan, ImportResult, ImportSource, ImportTarget};
 use kxcore::symbols::RoleUse;
@@ -84,6 +85,43 @@ pub async fn sym_draw(core: State<'_, CoreHandle>, id: String, library: Option<S
 #[tauri::command]
 pub async fn sym_template(key: String, letter: String) -> Result<SymbolDraw, String> {
     symbol_edit::template_draw(&key, &letter)
+}
+
+// ---------------------------------------------------------------- Gerätetyp
+
+/// Gerätetypen des Katalogs (`dir` leer = Katalog der Firma).
+#[tauri::command]
+pub async fn devtype_list(dir: Option<String>) -> Result<Vec<DevTypeRow>, String> {
+    Ok(devtype_edit::list_types(dir_of(&dir).as_deref()))
+}
+
+#[tauri::command]
+pub async fn devtype_load(dir: Option<String>, id: String) -> Result<DeviceType, String> {
+    devtype_edit::load_type(dir_of(&dir).as_deref(), &id)
+}
+
+/// Neuer, noch nicht gespeicherter Gerätetyp; die Kennung kommt aus Hersteller und Typ.
+#[tauri::command]
+pub async fn devtype_new(maker: String, typ: String, name: String) -> Result<DeviceType, String> {
+    devtype_edit::new_type(&maker, &typ, &name)
+}
+
+/// Teilsymbole mit ihren Pins aus den Bibliotheken und der Befund der Vollständigkeit.
+#[tauri::command]
+pub async fn devtype_view(core: State<'_, CoreHandle>, device_type: DeviceType, library: Option<String>) -> Result<TypeView, String> {
+    core.call_r(move |c| devtype_edit::type_view(c, &device_type, library.as_deref())).await
+}
+
+/// Teilsymbol aus der Bibliothek, Pins nach Namen zugeordnet (geschätzt).
+#[tauri::command]
+pub async fn devtype_add_part(core: State<'_, CoreHandle>, device_type: DeviceType, symbol: String, library: Option<String>) -> Result<PartSymbol, String> {
+    core.call_r(move |c| devtype_edit::add_part(c, &device_type, &symbol, library.as_deref())).await
+}
+
+/// Speichert den Typ; `created` für einen neuen, sonst gegen die geladene Version. Gibt die neue Version.
+#[tauri::command]
+pub async fn devtype_save(dir: Option<String>, device_type: DeviceType, created: bool) -> Result<u32, String> {
+    devtype_edit::save_type(dir_of(&dir).as_deref(), device_type, created)
 }
 
 /// Wie viele Geräte des offenen Projekts das Symbol benutzen.

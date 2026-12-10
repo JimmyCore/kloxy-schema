@@ -1,13 +1,15 @@
 //! Edits on either store: an operation runs as one undo step on the EWF session or on the kloxy project.
 
 use super::{Document, Workspace};
-use kxmodel::edit::{EditError, History, Schematic, Undo};
+use kxmodel::edit::{Book, EditError, History, Schematic, Store, Undo};
 
 /// Undo and redo steps of a kloxy project, as its store records them.
 #[derive(Default)]
 pub(crate) struct KloxySteps {
     undo: Vec<kxkxp::history::Step>,
     redo: Vec<kxkxp::history::Step>,
+    /// changed since the last save (an undo back to the saved state counts as a change)
+    dirty: bool,
 }
 
 /// What an edit gave, and how many elements it changed.
@@ -17,6 +19,33 @@ pub struct Edited<T> {
 }
 
 impl Document {
+    /// Is there a step to undo, on either store?
+    pub fn can_undo(&self) -> bool {
+        !self.undo.is_empty() || !self.kloxy_steps.undo.is_empty()
+    }
+
+    /// Is there a step to redo, on either store?
+    pub fn can_redo(&self) -> bool {
+        !self.redo.is_empty() || !self.kloxy_steps.redo.is_empty()
+    }
+
+    /// Has the open schematic changed since it was opened or saved?
+    pub fn is_dirty(&self) -> bool {
+        match &self.session {
+            Some(s) => s.is_dirty(),
+            None => self.kloxy_steps.dirty,
+        }
+    }
+
+    /// Writes the kloxy project; the undo history stays.
+    pub(super) fn save_kloxy(&mut self) -> Result<(), String> {
+        let k = self.kloxy.as_mut().ok_or("Kein Schema geöffnet")?;
+        k.folder.save().map_err(|e| e.to_string())?;
+        self.kloxy_steps.dirty = false;
+        self.gen += 1;
+        Ok(())
+    }
+
     /// Runs `f` on the open schematic as one undo step for page `page`. A refused edit, or one that changed nothing,
     /// leaves no step; a refused edit on kloxy is taken back whole.
     pub fn edit<T>(&mut self, page: i64, f: impl FnOnce(&mut dyn Schematic) -> Result<T, EditError>) -> Result<Edited<T>, EditError> {
@@ -25,7 +54,9 @@ impl Document {
         }
         let k = self.kloxy.as_mut().ok_or_else(|| EditError::Refused(crate::commands::EWF_ONLY.into()))?;
         let mark = k.mark();
-        let done = f(k);
+        let sheet = k.open_sheet(page);
+        let was = sheet.and_then(|id| k.sheet(id));
+        let done = f(k).and_then(|value| kloxy_rules(k, page, sheet, was.as_deref()).map(|_| value));
         let step = k.since(&mark);
         let changed = step.changes().len();
         match done {
@@ -33,6 +64,7 @@ impl Document {
                 if !step.is_empty() {
                     self.kloxy_steps.undo.push(step);
                     self.kloxy_steps.redo.clear();
+                    self.kloxy_steps.dirty = true;
                     // an edit may reach other sheets (a renamed device)
                     self.touch_all();
                 }
@@ -65,6 +97,13 @@ impl Document {
     }
 }
 
+/// The rules of the sheet the edit was for, from its state before to now (`kxsdk::rules::check_sheet`).
+fn kloxy_rules(k: &kxkxp::store::Project, page: i64, sheet: Option<kxmodel::SheetId>, was: Option<&kxmodel::Sheet>) -> Result<(), EditError> {
+    let Some(now) = sheet.and_then(|id| k.sheet(id)) else { return Ok(()) };
+    let strip_tag = |p: kxmodel::PlacementId| k.devices().device_of(p).map(|d| format!("-{}", d.tag));
+    kxsdk::rules::check_sheet(page, was, &now, &strip_tag).map_err(|r| EditError::Refused(r.text))
+}
+
 impl Workspace {
     /// Undo (`back`) or redo of the last step on a kloxy project.
     pub(super) fn kloxy_step(&mut self, back: bool) -> bool {
@@ -78,6 +117,7 @@ impl Workspace {
             step.apply(k);
         }
         to.push(step);
+        steps.dirty = true;
         self.doc.navs += 1;
         self.view.clear_selection();
         self.doc.touch_all();

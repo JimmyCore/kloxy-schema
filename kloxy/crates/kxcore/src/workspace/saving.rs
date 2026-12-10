@@ -6,6 +6,9 @@ use std::path::{Path, PathBuf};
 impl Workspace {
     /// Saves. Returns the path of the backup copy of the original if one was made.
     pub fn save(&mut self) -> Result<Option<PathBuf>, String> {
+        if self.doc.kloxy.is_some() {
+            return self.doc.save_kloxy().map(|_| None);
+        }
         let Some(s) = self.doc.session.as_mut() else { return Err("Kein Schema geöffnet".into()) };
         let r = s.save().map_err(|e| e.to_string())?;
         // PLC data names symbols by their number: follow up after renumbering

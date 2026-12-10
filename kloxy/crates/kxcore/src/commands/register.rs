@@ -34,7 +34,7 @@ pub const COMMANDS: &[CommandSpec] = &[
     CommandSpec::page("xlink.goto").inner(),
     CommandSpec::page("nav.back").kloxy(),
     CommandSpec::page("nav.forward").kloxy(),
-    CommandSpec::project("file.save"),
+    CommandSpec::project("file.save").kloxy(),
     CommandSpec::project("file.saveas"),
     CommandSpec::page("edit.undo").kloxy(),
     CommandSpec::page("edit.redo").kloxy(),
