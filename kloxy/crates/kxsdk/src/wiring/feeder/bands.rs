@@ -3,14 +3,8 @@
 
 use super::Bands;
 use crate::geom::P;
-use kxewf::doc::Doc;
 use kxewf::session::Session;
-use kxmodel::Role;
-
-/// Terminal rows of a sheet: height and x of the terminals (symbol kind `…Kle_X`), top to bottom.
-pub fn terminal_rows(doc: &Doc) -> Vec<(f64, Vec<f64>)> {
-    kxewf::model::sheet(doc).terminal_rows()
-}
+use kxmodel::{Role, Sheet};
 
 /// Terminal line and bands of a sheet as the model knows them (`Sheet::terminal_line`, `Sheet::bands`). `None`: no
 /// terminal line.
@@ -71,17 +65,16 @@ pub fn page_layout(s: &mut Session, page: i64) -> Option<(f64, Option<Bands>)> {
 
 /// Terminal line for a sheet without a model: a third above the bottom edge of the drawing frame, room below for cables
 /// and field devices (as usual in a wiring diagram: cabinet on top, field below).
-pub fn default_line(doc: &Doc) -> f64 {
-    let h = doc.header();
-    let (f, z) = (h.frame, h.zero);
+pub fn default_line(m: &Sheet) -> f64 {
+    let (f, z) = (m.header.frame, m.header.zero);
     let k = f[1] + (f[3] * 0.37).max(200.0);
     z[1] + ((k - z[1]) / 10.0).round() * 10.0
 }
 
 /// Terminal line a new feeder at `near` aligns with: the nearest row on the sheet
 /// (at most 60 pt away), else the height of `near`.
-pub fn snap_line(doc: &Doc, near: P) -> f64 {
-    terminal_rows(doc).into_iter().map(|r| r.0).filter(|y| (y - near[1]).abs() <= 60.0).min_by(|a, b| (a - near[1]).abs().total_cmp(&(b - near[1]).abs())).unwrap_or(near[1])
+pub fn snap_line(m: &Sheet, near: P) -> f64 {
+    m.terminal_rows().into_iter().map(|r| r.0).filter(|y| (y - near[1]).abs() <= 60.0).min_by(|a, b| (a - near[1]).abs().total_cmp(&(b - near[1]).abs())).unwrap_or(near[1])
 }
 
 /// A cable band that is off.
@@ -99,10 +92,9 @@ pub struct BandFinding {
 /// 20 pt apart (at least three, cable and cores) belong to one feeder. If such a cable lies
 /// right below terminals (same x, up to 120 pt below), it should lie `b.cable` below the
 /// terminal line. Single-core cables in the control circuit (terminal, cable, terminal in a row) stay free.
-pub fn check_bands(doc: &Doc, b: &Bands) -> Vec<BandFinding> {
-    let rows = terminal_rows(doc);
+pub fn check_bands(m: &Sheet, b: &Bands) -> Vec<BandFinding> {
+    let rows = m.terminal_rows();
     // cable parts by height, then by x into groups of adjacent parts
-    let m = kxewf::model::sheet(doc);
     let mut parts: Vec<(f64, f64, kxmodel::ElementId, kxmodel::ElementId)> = m.devices.iter().filter(|d| d.class == kxmodel::Class::Cable).map(|d| (d.at[1], d.at[0], d.id, d.symbol)).collect();
     parts.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.total_cmp(&b.1)));
     let mut clusters: Vec<Vec<(f64, f64, kxmodel::ElementId, kxmodel::ElementId)>> = Vec::new();
@@ -162,15 +154,15 @@ mod tests {
         for (n, _) in s.page_list() {
             s.ensure_loaded(n).unwrap();
         }
-        let rows = terminal_rows(s.doc(11).unwrap());
+        let rows = s.model(11).unwrap().terminal_rows();
         assert_eq!(rows[0].0, 454.0, "Klemmen von Blatt 11");
         for (n, _) in s.page_list() {
-            let f = check_bands(s.doc(n).unwrap(), &Bands::default());
+            let f = check_bands(&s.model(n).unwrap(), &Bands::default());
             assert!(f.is_empty(), "Blatt {n}: {f:#?}");
         }
         // the row at 454 has two groups of 4 terminals: a new terminal line at 440 snaps there
-        assert_eq!(snap_line(s.doc(11).unwrap(), [500.0, 440.0]), 454.0);
-        assert_eq!(snap_line(s.doc(11).unwrap(), [500.0, 540.0]), 540.0, "weiter als 60 pt: keine Reihe in der Nähe");
+        assert_eq!(snap_line(&s.model(11).unwrap(), [500.0, 440.0]), 454.0);
+        assert_eq!(snap_line(&s.model(11).unwrap(), [500.0, 540.0]), 540.0, "weiter als 60 pt: keine Reihe in der Nähe");
     }
 
     #[test]
@@ -185,13 +177,13 @@ mod tests {
         for d in devs {
             s.move_with_wires(11, &d.members, [0.0, -10.0], &|p, q, _| vec![p, q], false);
         }
-        let f = check_bands(s.doc(11).unwrap(), &Bands::default());
+        let f = check_bands(&s.model(11).unwrap(), &Bands::default());
         assert_eq!(f.len(), 1, "{f:#?}");
         assert!(f[0].text.contains("50 pt statt 40 pt"), "{}", f[0].text);
         let fixes = crate::standard::drawing::StdFix::Moves { page: 11, moves: f[0].moves.clone() };
         s.router = Some(std::sync::Arc::new(crate::wiring::follow::Straight));
         crate::standard::drawing::apply_fixes(&mut s, &[fixes], false).unwrap();
-        assert!(check_bands(s.doc(11).unwrap(), &Bands::default()).is_empty());
+        assert!(check_bands(&s.model(11).unwrap(), &Bands::default()).is_empty());
     }
 
     fn device(n: u32, class: kxmodel::Class, at: P, pins: &[P]) -> kxmodel::Placement {

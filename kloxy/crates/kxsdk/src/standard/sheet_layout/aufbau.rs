@@ -37,7 +37,7 @@ pub(super) fn r10(v: f64) -> f64 {
 
 impl Aufbau {
     /// Default for a sheet without a model: cabinet on top, terminal line a good third above the lower edge, field below
-    /// (the same values as `kits::rail_geometry` and `feldabgang::default_line`).
+    /// (the same values as `kits::rail_geometry` and `feeder::default_line`).
     pub fn default_for(frame_height: f64) -> Aufbau {
         let fh = if frame_height > 200.0 { frame_height } else { 1108.0 };
         let rails = fh - 94.0;
@@ -168,7 +168,7 @@ impl Aufbau {
         }
         let mut want = self.for_page(doc).y(&h, b);
         if b == Band::Terminals {
-            let near = crate::wiring::feeder::terminal_rows(doc).into_iter().map(|r| r.0).filter(|r| (r - y).abs() <= 30.0).min_by(|a, c| (a - y).abs().total_cmp(&(c - y).abs()));
+            let near = kxewf::model::sheet(doc).terminal_rows().into_iter().map(|r| r.0).filter(|r| (r - y).abs() <= 30.0).min_by(|a, c| (a - y).abs().total_cmp(&(c - y).abs()));
             if let Some(r) = near {
                 want = r;
             }

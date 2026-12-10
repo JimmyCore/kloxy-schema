@@ -1,9 +1,12 @@
 //! Contact mirror and the assignment of contacts to coils.
 
 use super::slots::*;
+use crate::devices::placement_id;
+use crate::model::KindCode;
 use crate::project::{rec_index, SYM_ORDER};
 use crate::raw::Line;
 use crate::session::Session;
+use kxmodel::placing;
 use std::collections::HashMap;
 
 impl Session {
@@ -54,30 +57,14 @@ impl Session {
         for n in &nums {
             self.ensure_loaded(*n)?;
         }
-        let p = self.project().unwrap();
-        let slots: HashMap<i64, Vec<(String, Option<i64>)>> = p.symbols().map(|s| (rec_index(s), que_slots(s))).filter(|(_, v)| !v.is_empty()).collect();
-        let lage: HashMap<i64, String> = p.symbols().filter_map(|s| Some((rec_index(s), s.get_str("lage")?.trim().to_string()))).collect();
-        // card slots of a PLC station (`SK`): "<card tag> <type>  /<lage>" (the type is the symbol name up to the colon)
-        let card = |c: i64| {
-            let Some(s) = p.sym(c) else { return String::new() };
-            let tag = s.get_str("ken").and_then(|k| k.trim().parse::<i64>().ok()).and_then(|k| p.ken(k)).and_then(|k| k.get_str("txt")).unwrap_or_default();
-            let name = s.get_str("name").unwrap_or_default();
-            let typ = name.split(':').next().unwrap_or("").trim().to_string();
-            format!("-{} {typ}", tag.trim())
-        };
+        let devices = self.devices();
         let mut wanted: Vec<(i64, Vec<(kxmodel::ElementId, String)>)> = Vec::new();
         for pn in nums {
             let Some(facts) = self.page_facts(pn) else { continue };
             let mut upd: Vec<(kxmodel::ElementId, String)> = Vec::new();
             for g in &facts.groups {
-                let Some(list) = g.sym.and_then(|id| slots.get(&id.as_i64())) else { continue };
-                for ((i, text), (k, c)) in g.que.iter().zip(list.iter()) {
-                    let at = c.and_then(|c| lage.get(&c)).map(|l| format!("/{l}"));
-                    let want = match (at, slot_type(k) == CARD_SLOT) {
-                        (Some(l), true) => format!("{}  {l}", c.map(card).unwrap_or_default()),
-                        (Some(l), false) => l,
-                        (None, _) => String::new(),
-                    };
+                let Some(id) = g.sym else { continue };
+                for ((i, text), want) in g.que.iter().zip(placing::mirror_texts(&devices, id)) {
                     if *text != want {
                         upd.push((*i, want));
                     }
@@ -113,7 +100,7 @@ impl Session {
     pub fn assign_contact_at(&mut self, sym: kxmodel::PlacementId, slot: usize) -> Option<kxmodel::PlacementId> {
         let sym = sym.as_i64();
         self.unassign_contact(sym);
-        self.assign_contact_pick(sym, Some(slot)).map(crate::devices::placement_id)
+        self.assign_contact_pick(sym, Some(slot)).map(placement_id)
     }
 
     /// Links slot `slot` of `coil` to `target` (or frees it) without the tag rule: a PLC station lists the overviews of
@@ -153,8 +140,8 @@ impl Session {
     fn assign_contact_pick(&mut self, sym: i64, pick: Option<usize>) -> Option<i64> {
         let p = self.project()?;
         let c = p.sym(sym)?.clone();
-        let kind = c.get_str("kind")?;
-        let ctype = contact_type(kind.trim())?.to_string();
+        let code = KindCode::parse(&c.get_str("kind")?);
+        let ctype = placing::contact_type(&code.family()).filter(|_| matches!(code.role, kxmodel::Role::Linked | kxmodel::Role::LinkedPart))?.to_string();
         let ken = c.get_str("ken")?.trim().parse::<i64>().ok()?;
         // already assigned to a coil with this tag?
         if let Some(m) = master_of(&c).filter(|_| pick.is_none()) {
@@ -162,30 +149,11 @@ impl Session {
                 return Some(m);
             }
         }
-        let wanted: Vec<&str> = if ctype == "3L" { vec!["L1", "L2", "L3"] } else { vec![ctype.as_str()] };
-        // coil: same tag, has free slots of the wanted type(s)
-        let coil = p.symbols().find(|r| {
-            r.get_str("ken").and_then(|v| v.trim().parse::<i64>().ok()) == Some(ken)
-                && rec_index(r) != sym
-                && match pick {
-                    Some(i) => wanted.len() == 1 && que_slots(r).get(i).is_some_and(|(k, a)| slot_type(k) == wanted[0] && a.is_none()),
-                    None => wanted.iter().all(|w| que_slots(r).iter().any(|(k, a)| slot_type(k) == *w && a.is_none())),
-                }
-        })?;
-        let coil_id = rec_index(coil);
+        let (coil_id, taken) = placing::coil_for(&self.devices(), placement_id(sym), crate::devices::device_id(ken), &ctype, pick)?;
+        let coil_id = coil_id.as_i64();
+        let coil = p.sym(coil_id)?;
         let coil_sign = coil.get_str("sign").unwrap_or_default();
         let coil_lage = coil.get_str("lage").unwrap_or_default();
-        let coil_pge = coil.get_str("pge").and_then(|v| v.trim().parse::<i64>().ok());
-        // which slots (index in que list)
-        let slots = que_slots(coil);
-        let mut taken = Vec::new();
-        if let Some(i) = pick {
-            taken.push(i);
-        }
-        for w in wanted.iter().filter(|_| pick.is_none()) {
-            let i = slots.iter().enumerate().position(|(i, (k, a))| slot_type(k) == *w && a.is_none() && !taken.contains(&i))?;
-            taken.push(i);
-        }
         // pins from the library symbol of the coil
         let pins: Vec<String> = self
             .symbol_lookup
@@ -243,7 +211,6 @@ impl Session {
         // page objects of the contact: Symb ref, sAns pins, sLge
         let cpge = c.get_str("pge").and_then(|v| v.trim().parse::<i64>().ok());
         let cpage = p.pages.iter().find(|x| Some(x.index) == cpge).map(|x| x.num);
-        let _ = coil_pge;
         if let Some(pn) = cpage {
             if self.ensure_loaded(pn).is_ok() {
                 let doc = self.doc_mut(pn)?;

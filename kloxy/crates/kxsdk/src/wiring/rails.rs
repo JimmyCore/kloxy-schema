@@ -200,10 +200,10 @@ pub fn crossed_by(doc: &Doc, rails: &[Rail]) -> usize {
 /// Terminal strip around a new terminal at `at`: is there a terminal to the left on the
 /// same height (then the new one continues it), and the strip tag of the sheet
 /// (the first terminal of a new section carries it).
-pub fn strip_context(d: &Doc, at: P) -> (bool, Option<String>) {
+pub fn strip_context(m: &kxmodel::Sheet, at: P) -> (bool, Option<String>) {
     let mut left = false;
     let mut tag = None;
-    for t in kxewf::model::sheet(d).of_class(kxmodel::Class::Terminal) {
+    for t in m.of_class(kxmodel::Class::Terminal) {
         if (t.at[1] - at[1]).abs() < 0.5 && t.at[0] < at[0] {
             left = true;
         }
@@ -245,9 +245,9 @@ mod tests {
         // a terminal to the left on the same height continues its strip
         if let Some(t) = kxewf::model::sheet(doc).of_class(kxmodel::Class::Terminal).next() {
             let pt = t.at;
-            let (left, _) = strip_context(doc, [pt[0] + 100.0, pt[1]]);
+            let (left, _) = strip_context(&kxewf::model::sheet(doc), [pt[0] + 100.0, pt[1]]);
             assert!(left, "terminal at {pt:?} is left of a point 100 pt to its right");
-            let (left, _) = strip_context(doc, [pt[0] + 100.0, pt[1] + 200.0]);
+            let (left, _) = strip_context(&kxewf::model::sheet(doc), [pt[0] + 100.0, pt[1] + 200.0]);
             let _ = left; // other heights depend on the sheet
         }
     }
