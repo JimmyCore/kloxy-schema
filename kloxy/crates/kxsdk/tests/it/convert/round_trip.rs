@@ -443,8 +443,8 @@ fn what_ewf_cannot_hold_is_named_in_the_report_and_the_rest_is_written() {
 #[test]
 fn a_kloxy_folder_on_disk_becomes_an_ewf_project_that_opens_again() {
     let (mut s, p) = open("folder");
-    let dir = p.dir().join("Mehrzweckhalle_Nord.kxp");
-    convert::write_kxp(&mut s, &dir).expect("written");
+    let dir = p.dir().join("Mehrzweckhalle_Nord.kxs");
+    convert::write_kxs(&mut s, &dir).expect("written");
     let mut folder = kxkxp::Folder::open(&dir).expect("read back");
     let form = form();
     let target = p.dir().join("FromFolder.ewf");

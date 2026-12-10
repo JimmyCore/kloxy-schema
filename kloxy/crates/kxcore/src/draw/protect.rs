@@ -1,5 +1,5 @@
 //! Locks: locked objects can no longer be selected, moved or deleted until they are free again.
-//! The locks live in `<Name>.schemagpt/sperren.json` next to the schematic (see `kxsdk::editing::locks`), the schematic
+//! The locks live in `<Name>.kx/sperren.json` next to the schematic (see `kxsdk::editing::locks`), the schematic
 //! itself stays unchanged. Locks are not part of the undo history; form parts (`_lck`) stay as they are.
 
 use crate::base::geometry::GroupBox;

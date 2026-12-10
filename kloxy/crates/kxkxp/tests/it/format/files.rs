@@ -1,4 +1,4 @@
-//! The files of a `.kxp` folder: canonical, read back to the same data, saved only where something changed.
+//! The files of a `.kxs` folder: canonical, read back to the same data, saved only where something changed.
 
 use kxkxp::file::*;
 use kxkxp::{io, Folder};
@@ -263,7 +263,7 @@ fn a_folder_of_another_format_or_a_broken_line_is_refused_with_the_place() {
     let d = Dir::new("refused");
     std::fs::write(d.path().join("project.json"), r#"{"format":"ewf","version":1,"name":"x","next_sheet":1,"next_placement":1,"next_device":1,"next_potential":1,"sheets":[]}"#).unwrap();
     let e = Folder::open(d.path()).err().unwrap().to_string();
-    assert!(e.starts_with("Kein kloxy-Projekt"), "{e}");
+    assert!(e.starts_with("Kein kloxy-Schema"), "{e}");
 
     let mut f = Folder::create(d.path(), project());
     f.put_sheet(sheet(1, 101));
@@ -274,18 +274,18 @@ fn a_folder_of_another_format_or_a_broken_line_is_refused_with_the_place() {
     assert!(e.starts_with("devices.jsonl, Zeile 2:"), "{e}");
 }
 
-/// The schema of the files is generated from the types and stands in `docs/reference/kxp.schema.json`. Write it anew:
+/// The schema of the files is generated from the types and stands in `docs/reference/kxs.schema.json`. Write it anew:
 /// `KX_WRITE_SCHEMA=1 cargo test -p kxkxp --test it`.
 #[test]
 fn the_schema_file_follows_the_types() {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../docs/reference/kxp.schema.json");
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../docs/reference/kxs.schema.json");
     let now = kxkxp::schema();
     assert!(now.contains("\"project.json\"") && now.contains("cross_section_mm2"), "{now}");
     if std::env::var_os("KX_WRITE_SCHEMA").is_some() {
         std::fs::write(&path, &now).unwrap();
     }
     let file = std::fs::read_to_string(&path).unwrap_or_default().replace("\r\n", "\n");
-    assert!(file == now, "docs/reference/kxp.schema.json ist veraltet: KX_WRITE_SCHEMA=1 cargo test -p kxkxp --test it");
+    assert!(file == now, "docs/reference/kxs.schema.json ist veraltet: KX_WRITE_SCHEMA=1 cargo test -p kxkxp --test it");
 }
 
 #[test]

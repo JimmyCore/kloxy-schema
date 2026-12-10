@@ -1,4 +1,4 @@
-//! Reads EWF symbols and forms for a kloxy project: the device a symbol makes and the sheet a form makes are built as
+//! Reads EWF symbols and forms for a kloxy schematic: the device a symbol makes and the sheet a form makes are built as
 //! EWF builds them and converted like a converted sheet, so placing and adding sheets give the same on both stores.
 
 use super::{device, form_rec, placement_rec, ports, sheet_head, sheet_items, symbol_rec, Losses};
@@ -16,7 +16,7 @@ use kxmodel::placing::SymbolKind;
 use kxmodel::P;
 use std::sync::Arc;
 
-/// The symbol libraries and the tag profile of an EWF session, for placing in a kloxy project.
+/// The symbol libraries and the tag profile of an EWF session, for placing in a kloxy schematic.
 #[derive(Clone)]
 pub struct EwfSymbols {
     lookup: Option<SymbolLookupFn>,
@@ -81,7 +81,7 @@ impl SymbolReader for EwfSymbols {
     }
 }
 
-/// Reads EWF forms for new sheets of a kloxy project.
+/// Reads EWF forms for new sheets of a kloxy schematic.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct EwfForms;
 

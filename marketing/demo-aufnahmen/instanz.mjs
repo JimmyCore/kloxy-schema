@@ -25,8 +25,8 @@ export async function starte(page = 100, frisch = true, quelle = DEMO) {
   // Browser-Speicher der Testinstanz leeren: Standard-Layout (keine gelösten Reiter), Standard-Ansicht
   if (frisch) rmSync(`${S}/app/wv2/EBWebView/Default/Local Storage`, { recursive: true, force: true });
   // alte KI-Aufträge der Testinstanz weg (sonst «1 wartet» in der Titelleiste)
-  if (frisch) rmSync(`${S}/app/appdata/SchemaGPT/auftraege`, { recursive: true, force: true });
-  if (frisch) { rmSync(`${S}/rec/take`, { recursive: true, force: true }); mkdirSync(`${S}/rec/take`, { recursive: true }); cpSync(quelle, take, { recursive: true }); const neben = quelle.replace(/.ewf$/, '.schemagpt.json'); if (neben !== quelle && existsSync(neben)) cpSync(neben, take.replace(/.ewf$/, '.schemagpt.json')); const ordner = quelle.replace(/.ewf$/, '.schemagpt'); if (ordner !== quelle && existsSync(ordner)) cpSync(ordner, take.replace(/.ewf$/, '.schemagpt'), { recursive: true }); }
+  if (frisch) rmSync(`${S}/app/appdata/kloxy/auftraege`, { recursive: true, force: true });
+  if (frisch) { rmSync(`${S}/rec/take`, { recursive: true, force: true }); mkdirSync(`${S}/rec/take`, { recursive: true }); cpSync(quelle, take, { recursive: true }); const neben = quelle.replace(/.ewf$/, '.kx.json'); if (neben !== quelle && existsSync(neben)) cpSync(neben, take.replace(/.ewf$/, '.kx.json')); const ordner = quelle.replace(/.ewf$/, '.kx'); if (ordner !== quelle && existsSync(ordner)) cpSync(ordner, take.replace(/.ewf$/, '.kx'), { recursive: true }); }
   const env = { ...process.env, APPDATA: `${S}/app/appdata`, WEBVIEW2_USER_DATA_FOLDER: `${S}/app/wv2`, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: '--remote-debugging-port=9233' };
   const p = spawn(EXE, [take.replace(/\//g, '\\'), '--page', String(page)], { env, detached: true, stdio: 'ignore' });
   p.unref();

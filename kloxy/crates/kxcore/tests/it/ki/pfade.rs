@@ -38,7 +38,7 @@ fn ai_paths_are_limited_to_the_project_the_app_data_the_company_and_the_catalog_
     assert!(projdata::path_allowed(&w, &projdata::company_dir().join("Logo.png")).is_ok());
     assert!(projdata::path_allowed(&w, &settings::catalog_dir().join("x.csv")).is_ok());
     if let Some(a) = std::env::var_os("APPDATA") {
-        assert!(projdata::path_allowed(&w, &PathBuf::from(a).join("SchemaGPT").join("x.txt")).is_ok());
+        assert!(projdata::path_allowed(&w, &PathBuf::from(a).join("kloxy").join("x.txt")).is_ok());
     }
     // forbidden
     let other = temp("allow-other").join("x.csv");

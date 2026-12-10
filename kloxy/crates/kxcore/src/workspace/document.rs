@@ -44,11 +44,11 @@ pub struct Document {
     pub(crate) follow: crate::plant::follow::FollowState,
     /// result of a follow-up after a job without the command registry, until the UI fetches it
     pub(crate) followed: Option<crate::plant::follow::FollowOut>,
-    /// the user's locks (`<Name>.schemagpt/sperren.json`)
+    /// the user's locks (`<Name>.kx/sperren.json`)
     pub(crate) locks: kxsdk::editing::locks::Locks,
     pub(crate) lock_cache: LockCache,
     pub book: SymbolBook,
-    /// plant model from the sidecar (`<Name>.schemagpt.json`)
+    /// plant model from the sidecar (`<Name>.kx.json`)
     pub kp: Option<kxsdk::project::sidecar::KProject>,
     /// navigator, findings and I/O list per revision
     pub(crate) lists: crate::plant::project::ListsCache,
@@ -84,12 +84,12 @@ impl Document {
         }
     }
 
-    /// Number and title of every page in page order.
-    pub fn page_list(&self) -> Vec<(i64, String)> {
+    /// The open project as a book of sheets, on either store.
+    pub fn book(&self) -> Option<&dyn kxmodel::edit::Book> {
         match (&self.session, &self.kloxy) {
-            (Some(s), _) => s.page_list(),
-            (None, Some(k)) => kxmodel::edit::Book::sheets(k).into_iter().map(|i| (i.number, i.title)).collect(),
-            _ => Vec::new(),
+            (Some(s), _) => Some(s),
+            (None, Some(k)) => Some(k),
+            _ => None,
         }
     }
 

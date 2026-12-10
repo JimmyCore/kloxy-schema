@@ -9,9 +9,9 @@ fn the_project_is_converted_next_to_itself_and_never_over_an_existing_one() {
     assert!(w.doc.is_open(), "{:?}", w.doc.error);
     let r = exec(&mut w, "file.tokloxy");
     assert!(r.ok, "{}", r.message);
-    let dir = p.path().with_extension("kxp");
+    let dir = p.path().with_extension("kxs");
     assert!(r.message.contains("In kloxy umgewandelt"), "{}", r.message);
-    let back = kxkxp::Folder::open(&dir).expect("a kloxy project");
+    let back = kxkxp::Folder::open(&dir).expect("a kloxy schematic");
     assert_eq!(back.data.project.sheets.len(), w.doc.session.as_ref().unwrap().page_nums().len());
     let again = exec(&mut w, "file.tokloxy");
     assert!(!again.ok && again.message.contains("gibt es schon"), "{}", again.message);
@@ -27,10 +27,10 @@ fn pages(w: &Workspace) -> Vec<PageRow> {
 #[test]
 fn a_converted_project_opens_with_the_pages_drawings_and_model_of_its_original() {
     let _einst = kxcore::settings::SettingsHere::enter();
-    let p = kxtest::Projekt::mehrzweckhalle("kxp-open");
+    let p = kxtest::Projekt::mehrzweckhalle("kxs-open");
     let mut ewf = Workspace::open(p.path());
     assert!(exec(&mut ewf, "file.tokloxy").ok);
-    let mut k = Workspace::open(&p.path().with_extension("kxp"));
+    let mut k = Workspace::open(&p.path().with_extension("kxs"));
     assert!(k.doc.is_open() && k.doc.session.is_none() && k.doc.kloxy.is_some(), "{:?}", k.doc.error);
     assert_eq!(pages(&k), pages(&ewf));
     for num in ewf.doc.page_nums() {

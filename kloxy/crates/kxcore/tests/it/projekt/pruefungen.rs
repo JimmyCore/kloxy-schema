@@ -151,7 +151,7 @@ fn pipe_check_reads_the_principle_sheets() {
 fn attribute_check_in_an_ewf_project_answers_with_the_hint_and_changes_nothing() {
     let (mut w, _p) = open("attributes");
     let r = exec(&mut w, "check.attributes");
-    assert!(!r.ok && r.message.starts_with("Nur in kloxy-Projekten") && r.message.contains("In kloxy umwandeln"), "{}", r.message);
+    assert!(!r.ok && r.message.starts_with("Nur in kloxy-Schemas") && r.message.contains("In kloxy umwandeln"), "{}", r.message);
     assert!(!w.info().dirty);
 }
 

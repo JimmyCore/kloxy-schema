@@ -71,7 +71,7 @@ pub(super) fn picture(s: &Session, k: &mut kxkxp::store::Project, sheet: SheetId
 #[test]
 fn a_converted_sheet_draws_its_elements_symbols_and_form_as_ewf() {
     let (mut s, p) = open("drawing");
-    let mut k = kloxy_copy(&mut s, &p.dir().join("copy.kxp"));
+    let mut k = kloxy_copy(&mut s, &p.dir().join("copy.kxs"));
     assert_eq!(k.folder.data.forms.len(), 1, "every sheet of the sample is drawn on the same form, kept once");
     let (mut drawn, mut wrong) = (0, Vec::new());
     for sheet in s.page_nums().into_iter().filter_map(|n| s.sheet_id(n)) {
@@ -96,7 +96,7 @@ fn turned_and_mirrored_symbols_draw_as_ewf_on_both_stores_and_when_converted_aga
         }
     }
     // converted now, a symbol defined by a turned device stands turned in the devices that were not
-    let mut again = kloxy_copy(&mut s, &p.dir().join("again.kxp"));
+    let mut again = kloxy_copy(&mut s, &p.dir().join("again.kxs"));
     let f = again.folder.sheet(sheet.as_u32()).expect("sheet file");
     assert!(f.items.iter().any(|i| matches!(i, kxkxp::file::Item::Device(d) if d.turn != 0 || d.mirror)), "a device stands turned against its definition");
     let (_, wrong) = picture(&s, &mut again, sheet);
@@ -115,7 +115,7 @@ fn a_library_symbol_placed_where_the_project_keeps_it_turned_stands_turned_again
             s.apply(&Edit::Turn { sheet: id, ids: vec![d.id], turn: Turn::Left }).expect("turned");
         }
     }
-    let mut k = kloxy_copy(&mut s, &p.dir().join("turned.kxp"));
+    let mut k = kloxy_copy(&mut s, &p.dir().join("turned.kxs"));
     with_libraries(&mut s, &mut k);
     let at = spot(&s, 0.0, 0.0);
     let new = step(&mut s, &mut k, sheet, &Edit::Place { sheet, symbol: Symbol::Named(name), at, tag: None });

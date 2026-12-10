@@ -1,7 +1,7 @@
 //! The article master: the company catalog (`kxcatalog`) holds aggregates with their aggregate type and electrical
 //! articles without one. Price with date, supplier, article number, name, group and note sit on the product. The EWF
 //! article data (`Artikeldaten/*.txt`) stay a read source: they appear in the table and the search with their origin;
-//! changing a cell takes the article into the catalog. The old company list (`schemagpt-preise.csv`) is taken into the
+//! changing a cell takes the article into the catalog. The old company list of a former version is taken into the
 //! catalog once, the file stays as a backup.
 //!
 //! Every function takes the resolved folders ([`ArtPaths`]); the core fills in the defaults from its settings.
@@ -85,9 +85,9 @@ pub fn articles_data(src: &ArtPaths) -> Arc<Vec<Article>> {
 
 // ================================================================== company list → catalog (once)
 
-/// The company's old article list (`schemagpt-preise.csv` in the company folder).
+/// The company's old article list (in the company folder).
 pub fn price_file(company: &Path) -> PathBuf {
-    company.join("schemagpt-preise.csv")
+    company.join(kxsdk::files::former::PRICE_LIST)
 }
 
 /// Marker in the catalog: the company list has been taken over.

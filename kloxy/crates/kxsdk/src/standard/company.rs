@@ -1,7 +1,7 @@
 //! Company profile (branding): company texts, logo, standard form and
 //! company macros – the same in every schema.
 //!
-//! Stored as `schemagpt-firma.json` (formerly `kloxy-firma.json`) in a company folder (can be a network
+//! Stored as `kloxy-firma.json` in a company folder (can be a network
 //! share used by the whole team); macros are `.ewd` files in `Makros/`.
 //! Everything reaches the schema with EWF's own means (logo drawing
 //! in main.ewm, project header / free form fields, ordinary objects).
@@ -11,9 +11,7 @@ use kxewf::session::{Session, TextLogo};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
-pub const FILE: &str = "schemagpt-firma.json";
-/// file name before the rename (still read)
-pub const OLD_FILE: &str = "kloxy-firma.json";
+pub const FILE: &str = crate::files::COMPANY_FILE;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -62,7 +60,7 @@ impl Default for CompanyProfile {
 
 impl CompanyProfile {
     pub fn load(dir: &Path) -> Option<CompanyProfile> {
-        let text = std::fs::read_to_string(dir.join(FILE)).or_else(|_| std::fs::read_to_string(dir.join(OLD_FILE))).ok()?;
+        let text = std::fs::read_to_string(crate::files::company_file(dir)).ok()?;
         serde_json::from_str(&text).ok()
     }
 
@@ -94,17 +92,9 @@ impl CompanyProfile {
     }
 }
 
-/// Default company folder: %APPDATA%\SchemaGPT\Firma (the former
-/// %APPDATA%\kloxy\Firma is used while it exists and the new one does not).
+/// Default company folder: `%APPDATA%\kloxy\Firma`.
 pub fn default_dir() -> PathBuf {
-    let base = std::env::var_os("APPDATA").map(PathBuf::from).unwrap_or_else(std::env::temp_dir);
-    let new = base.join("SchemaGPT").join("Firma");
-    let old = base.join("kloxy").join("Firma");
-    if !new.exists() && old.exists() {
-        old
-    } else {
-        new
-    }
+    crate::files::user_dir().unwrap_or_else(|| std::env::temp_dir().join(crate::files::USER_DIR)).join("Firma")
 }
 
 #[cfg(test)]
@@ -150,21 +140,6 @@ mod tests {
         assert!(CompanyProfile::load(&d.join("gibt-es-nicht")).is_none());
         std::fs::write(d.join(FILE), "kein json").unwrap();
         assert!(CompanyProfile::load(&d).is_none());
-        let _ = std::fs::remove_dir_all(&d);
-    }
-
-    #[test]
-    fn the_file_of_the_former_name_is_still_read() {
-        let d = temp("oldname");
-        let mut p = CompanyProfile::default();
-        p.attributes[1].value = "Bahnhofstrasse 1".into();
-        std::fs::write(d.join(OLD_FILE), serde_json::to_string(&p).unwrap()).unwrap();
-        assert_eq!(CompanyProfile::load(&d), Some(p));
-        // a file in the new place wins
-        let mut q = CompanyProfile::default();
-        q.attributes[1].value = "Neu".into();
-        q.save(&d).unwrap();
-        assert_eq!(CompanyProfile::load(&d).unwrap().attributes[1].value, "Neu");
         let _ = std::fs::remove_dir_all(&d);
     }
 

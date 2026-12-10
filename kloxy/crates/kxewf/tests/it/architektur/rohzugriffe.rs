@@ -15,7 +15,7 @@
 //! - Direct writes through the session's drawing paths (`add_line`, `place_symbol`, `set_object_text` …): the domain
 //!   changes the model through operations (`kxmodel::edit::Edit` on `Store::apply`), which any store can take.
 //! - Functions that take the EWF session to change it (`&mut Session`): a builder that writes through `Store` works on
-//!   an EWF and a kloxy project alike.
+//!   an EWF and a kloxy schematic alike.
 
 use std::path::{Path, PathBuf};
 
@@ -30,7 +30,7 @@ const LOGIC: [&str; 5] = ["kxsdk/src", "kxdocs/src", "kxagents/src", "kxcore/src
 
 /// Most calls of `page_list` in the domain logic. A loop over all sheets per device made the navigator 3 s slow;
 /// looking up project-wide is `Session::index()`.
-const PAGE_LOOPS: usize = 46;
+const PAGE_LOOPS: usize = 45;
 
 /// `Session` paths that still take positions (the counterpart with `ElementId` has no `_slots`).
 const SLOT_PATHS: [&str; 15] = [

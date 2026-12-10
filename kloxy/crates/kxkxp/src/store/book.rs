@@ -1,4 +1,4 @@
-//! The book of a kloxy project: sheets added from a form and deleted, and the data fields of the forms that follow
+//! The book of a kloxy schematic: sheets added from a form and deleted, and the data fields of the forms that follow
 //! from the book. As in EWF a new sheet takes plant and place of the sheet before it, and deleting a sheet takes its
 //! devices out of the register and the links to them with it.
 

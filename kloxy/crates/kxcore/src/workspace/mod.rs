@@ -83,8 +83,8 @@ pub struct Workspace {
 
 impl Workspace {
     pub fn open(path: &Path) -> Workspace {
-        if kxsdk::convert::is_kxp(path) {
-            return Workspace::open_kxp(path);
+        if kxsdk::convert::is_kxs(path) {
+            return Workspace::open_kxs(path);
         }
         let mut w = Workspace::default();
         let t = Instant::now();
@@ -116,12 +116,12 @@ impl Workspace {
         w
     }
 
-    /// Opens the kloxy project folder `path` (a `.kxp`): what needs the EWF session is not there on it.
-    fn open_kxp(path: &Path) -> Workspace {
+    /// Opens the kloxy schematic folder `path` (a `.kxs`): what needs the EWF session is not there on it.
+    fn open_kxs(path: &Path) -> Workspace {
         let mut w = Workspace::default();
         let t = Instant::now();
         w.doc.book = SymbolBook::load(&library_paths());
-        match kxsdk::convert::open_kxp(path, Some(w.doc.book.lookup())) {
+        match kxsdk::convert::open_kxs(path, Some(w.doc.book.lookup())) {
             Ok(p) => {
                 w.doc.kloxy = Some(p);
                 w.doc.path = Some(path.to_path_buf());
@@ -141,11 +141,10 @@ impl Workspace {
     }
 
     pub fn info(&self) -> WorkspaceInfo {
-        let pages = self
-            .doc
-            .page_list()
+        let sheets = self.doc.book().map(|b| b.sheets()).unwrap_or_default();
+        let pages = sheets
             .into_iter()
-            .map(|(num, title)| {
+            .map(|kxmodel::edit::SheetInfo { number: num, title }| {
                 let header = self.doc.header(num);
                 let model = self.doc.model(num);
                 let principle = match &self.doc.session {

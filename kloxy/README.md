@@ -46,7 +46,7 @@ Ohne `--features tauri/custom-protocol` lädt die exe die Entwicklungsseite (loc
 | KI-Spalte | immer rechts sichtbar; Agenten unter „KI“, Zugang und Schlüssel unter Datei > KI-Zugang |
 
 Arbeitsbereiche (links oben): Prinzip, Elektro, SPS-E/A. Die Daten der Anlage (Aggregate, Rohre, Datenpunkte) liegen
-neben dem Projekt in `<Name>.schemagpt.json` und `<Name>.schemagpt/`, nie in der `.ewf`.
+neben dem Projekt in `<Name>.kx.json` und `<Name>.kx/`, nie in der `.ewf`.
 
 ### KI-Arbeitsplatz
 

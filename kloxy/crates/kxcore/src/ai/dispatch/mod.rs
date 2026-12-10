@@ -348,7 +348,7 @@ impl Document {
     }
 }
 
-/// Problem report for the developers: `%APPDATA%\SchemaGPT\fehlerbericht.md` (local only, the user sends it).
+/// Problem report for the developers: `%APPDATA%\kloxy\fehlerbericht.md` (local only, the user sends it).
 pub fn problem_file() -> Option<std::path::PathBuf> {
-    std::env::var_os("APPDATA").map(|a| std::path::PathBuf::from(a).join("SchemaGPT").join("fehlerbericht.md"))
+    kxsdk::files::user_dir().map(|d| d.join("fehlerbericht.md"))
 }

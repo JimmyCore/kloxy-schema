@@ -1,6 +1,6 @@
 //! Program settings: one UI-free structure, one file in the user folder.
 //!
-//! File: `%APPDATA%\SchemaGPT\einstellungen.json` (format 1). Never an API key: those are in the keychain
+//! File: `%APPDATA%\kloxy\einstellungen.json` (format 1). Never an API key: those are in the keychain
 //! (`kxai::secrets`). The file is written through a temporary file (`.json.tmp`, then rename).
 //! When the file is missing, the settings of the old egui program are imported (`%APPDATA%\Schema-Editor\data\app.ron`,
 //! read only, never changed) and written to the new file at once.
@@ -117,7 +117,7 @@ pub struct PathSettings {
     pub catalog_dir: String,
     /// media table (`Medien.json`); empty = the company folder
     pub media_dir: String,
-    /// company folder (profile, macros, networks, standard); empty = `%APPDATA%\SchemaGPT\Firma`
+    /// company folder (profile, macros, networks, standard); empty = `%APPDATA%\kloxy\Firma`
     pub company_dir: String,
     /// maintains the company catalog
     pub catalog_manager: bool,

@@ -1,6 +1,6 @@
 //! Converting an EWF project into the kloxy format (`kxkxp`): every sheet with its elements, devices with their parts,
 //! the device register, the definitions of the symbols in use and the potentials of the nets. What kloxy cannot hold
-//! yet is kept as an element without type and named in the report. The other way, [`to_ewf`], writes a kloxy project as a new
+//! yet is kept as an element without type and named in the report. The other way, [`to_ewf`], writes a kloxy schematic as a new
 //! EWF project through model operations.
 
 use kxewf::session::{PageSettings, Session};
@@ -431,14 +431,14 @@ pub fn to_kloxy(s: &mut Session) -> Converted {
     Converted { data: ProjectData { project, devices, placements, potentials, symbols, forms }, sheets, report }
 }
 
-/// Is `dir` a kloxy project folder (it has a `project.json`)?
-pub fn is_kxp(dir: &Path) -> bool {
+/// Is `dir` a kloxy schematic folder (it has a `project.json`)?
+pub fn is_kxs(dir: &Path) -> bool {
     dir.join(kxkxp::io::PROJECT).is_file()
 }
 
-/// The kloxy project at `dir` opened for work: every sheet read, symbols found in `lookup`'s libraries and drawn from
+/// The kloxy schematic at `dir` opened for work: every sheet read, symbols found in `lookup`'s libraries and drawn from
 /// the kept definitions, forms read and drawn as EWF does, wires that follow a move routed.
-pub fn open_kxp(dir: &Path, lookup: Option<kxewf::session::SymbolLookupFn>) -> Result<kxkxp::store::Project, String> {
+pub fn open_kxs(dir: &Path, lookup: Option<kxewf::session::SymbolLookupFn>) -> Result<kxkxp::store::Project, String> {
     let folder = kxkxp::Folder::open(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     let mut p = kxkxp::store::Project::new(folder);
     p.load_all().map_err(|e| format!("{}: {e}", dir.display()))?;
@@ -448,8 +448,8 @@ pub fn open_kxp(dir: &Path, lookup: Option<kxewf::session::SymbolLookupFn>) -> R
     Ok(p)
 }
 
-/// Converts the project and writes it as a `.kxp` folder at `dir`, which must not exist yet.
-pub fn write_kxp(s: &mut Session, dir: &Path) -> Result<Report, String> {
+/// Converts the project and writes it as a `.kxs` folder at `dir`, which must not exist yet.
+pub fn write_kxs(s: &mut Session, dir: &Path) -> Result<Report, String> {
     if dir.exists() {
         return Err(format!("{} gibt es schon.", dir.display()));
     }
@@ -458,6 +458,6 @@ pub fn write_kxp(s: &mut Session, dir: &Path) -> Result<Report, String> {
     for sheet in c.sheets {
         folder.put_sheet(sheet);
     }
-    folder.save().map_err(|e| format!("Das kloxy-Projekt liess sich nicht schreiben: {e}"))?;
+    folder.save().map_err(|e| format!("Das kloxy-Schema liess sich nicht schreiben: {e}"))?;
     Ok(c.report)
 }

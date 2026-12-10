@@ -1,6 +1,6 @@
-//! The files of a kloxy project as types, one type per kind of line.
+//! The files of a kloxy schematic as types, one type per kind of line.
 //!
-//! A project is a folder `<name>.kxp`:
+//! A schematic is a folder `<name>.kxs`:
 //! - `project.json`: format, version, name, the next ids and the sheets in the order of the book
 //! - `devices.jsonl`, `placements.jsonl`, `potentials.jsonl`, `symbols.jsonl`, `forms.jsonl`: one object per line,
 //!   sorted by id (symbols and forms by name)
