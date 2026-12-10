@@ -89,6 +89,7 @@ impl Workspace {
             Ok(mut s) => {
                 // terminal plan by strip and number; the project file can choose EWF's order (`load_kproject`)
                 s.terminal_order = kxewf::session::listrows::TerminalOrder::Strip;
+                s.terminal_insert = kxsdk::standard::drawing::Standard::load(&crate::docs::projdata::company_dir()).map(|c| c.terminal_insert).unwrap_or_default();
                 let nums: Vec<i64> = s.page_list().iter().map(|(n, _)| *n).collect();
                 for n in nums {
                     if let Err(e) = s.ensure_loaded(n) {

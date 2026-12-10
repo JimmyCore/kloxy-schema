@@ -39,6 +39,7 @@ const std = (o: Partial<Standard> = {}): Standard => ({
   grid: 10,
   check_terminals: true,
   terminal_tolerance: 20,
+  terminal_insert: "next",
   check_bands: true,
   bands: { cable: 40, device: 60 },
   check_tags: true,

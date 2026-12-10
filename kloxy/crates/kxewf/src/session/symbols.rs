@@ -51,11 +51,14 @@ impl Session {
         let sym_id = if is_project && device { self.project().unwrap().next_sym_index() } else { 0 };
         let part = kind.starts_with('m');
         let main = if part && is_project { self.model(num).and_then(|m| placing::main_symbol(&m, &self.devices(), &KindCode::parse(&kind).family(), at)) } else { None };
-        // terminals: the next number on their strip, which a part symbol finds through its main symbol
+        // terminals: numbered on their strip, which a part symbol finds through its main symbol
         let term_no = kind.ends_with("Kle_X").then(|| {
             let devices = self.devices();
             let strip = if part { main.and_then(|m| m.device) } else { tag.as_deref().and_then(|t| devices.by_tag(t)).map(|d| d.id) };
-            strip.map_or(1, |s| placing::next_terminal_number(&devices, s))
+            match (strip, self.model(num)) {
+                (Some(s), Some(m)) => placing::new_terminal_number(&m, &devices, s, at, self.terminal_insert),
+                _ => "1".to_string(),
+            }
         });
 
         let doc = self.doc_mut(num)?;
@@ -95,7 +98,7 @@ impl Session {
         }
 
         // device group
-        let term_text = term_no.map(|n| n.to_string());
+        let term_text = term_no;
         let group = device_group(sym, sym_id, ext_n, at, enc, &|k, _| match k {
             "sKen" => tag.clone(),
             "sAns" => term_text.clone(),
