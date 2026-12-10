@@ -2,6 +2,7 @@
 //! (`crate::model`). What the store cannot do yet it refuses with a German message.
 
 mod text;
+mod turn;
 
 use crate::file::{self, Item, Part, SheetFile};
 use crate::{map, model, Folder};
@@ -383,7 +384,7 @@ impl Project {
                 }
             }
             Edit::Place { .. } => Err(refused("Symbole setzen")),
-            Edit::Turn { .. } => Err(refused("Drehen und Spiegeln")),
+            Edit::Turn { ids, turn, .. } => turn::turn(f, ids, *turn),
             Edit::SetTag { device, tag, .. } => text::set_tag(f, reg, model.ok_or(EditError::NoSheet(edit.sheet()))?, *device, tag),
             Edit::SetArticle { device, article, .. } => text::set_article(f, reg, model.ok_or(EditError::NoSheet(edit.sheet()))?, *device, article),
             Edit::SetDeviceText { device, field, text, .. } => text::set_device_text(f, reg, model.ok_or(EditError::NoSheet(edit.sheet()))?, *device, field, text),

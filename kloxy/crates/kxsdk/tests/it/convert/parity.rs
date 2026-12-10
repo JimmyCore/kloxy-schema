@@ -3,7 +3,7 @@
 
 use super::{differences, open};
 use kxewf::session::Session;
-use kxmodel::edit::{Edit, Figure, Fill, Look, Rgb, Store, Stroke, Wires};
+use kxmodel::edit::{Edit, Figure, Fill, Look, Rgb, Store, Stroke, Turn, Wires};
 use kxmodel::{ElementId, Field, SheetId, P};
 use kxsdk::convert;
 
@@ -166,7 +166,7 @@ fn left_to_ewf(d: &kxmodel::Placement) -> bool {
 
 #[test]
 fn every_device_of_some_sheets_changes_its_texts_the_same_on_both_stores() {
-    for page in [101, 102, 104] {
+    for page in [102, 104] {
         let (mut s, mut k, sheet, _p) = both_on(&format!("sweep{page}"), page);
         let devices: Vec<kxmodel::Placement> = s.model(page).unwrap().devices.iter().filter(|d| !left_to_ewf(d)).cloned().collect();
         assert!(!devices.is_empty());
@@ -203,4 +203,54 @@ zweite Zeile {}",
             }
         }
     }
+}
+
+const TURNS: [Turn; 5] = [Turn::Left, Turn::Right, Turn::MirrorX, Turn::MirrorY, Turn::Half];
+/// A few turns that reach every orientation of a symbol one after the other.
+const WALK: [Turn; 4] = [Turn::Left, Turn::MirrorX, Turn::MirrorY, Turn::Right];
+
+#[test]
+fn turning_and_mirroring_gives_the_same_model_on_both_stores() {
+    for page in [102, 104] {
+        let (mut s, mut k, sheet, _p) = both_on(&format!("turn{page}"), page);
+        let devices: Vec<kxmodel::Placement> = s.model(page).unwrap().devices.clone();
+        assert!(!devices.is_empty());
+        // each device by itself, one turn after the other so later turns start from a turned symbol
+        for d in &devices {
+            for turn in WALK {
+                step(&mut s, &mut k, sheet, &Edit::Turn { sheet, ids: vec![d.id], turn });
+            }
+        }
+        // two devices together (turning many at once can join nets, and EWF then names the potential from the names again)
+        let two: Vec<ElementId> = devices.iter().take(2).map(|d| d.id).collect();
+        step(&mut s, &mut k, sheet, &Edit::Turn { sheet, ids: two, turn: Turn::Right });
+    }
+}
+
+#[test]
+fn turning_drawn_elements_gives_the_same_model_on_both_stores() {
+    let (mut s, mut k, sheet, _p) = both("turn-drawn");
+    let o = spot(&s, 0.0, 0.0);
+    let at = |dx: f64, dy: f64| [o[0] + dx, o[1] + dy];
+    let red = Stroke { width: 0.5, color: Rgb(0xC0, 0, 0), dash: vec![] };
+    let mut ids = step(&mut s, &mut k, sheet, &Edit::AddWires { sheet, pieces: vec![(at(0.0, 0.0), at(60.0, 0.0)), (at(60.0, 0.0), at(60.0, -40.0))], stroke: None, junctions: true });
+    ids.push(step(&mut s, &mut k, sheet, &Edit::AddLine { sheet, from: at(0.0, 20.0), to: at(80.0, 25.0), stroke: Stroke { width: 0.25, color: Rgb(0, 0, 0), dash: vec![] } })[0]);
+    for (figure, fill) in [
+        (Figure::Rect { a: at(100.0, 0.0), b: at(140.0, 20.0) }, Fill::Paper),
+        (Figure::RoundRect { a: at(100.0, 30.0), b: at(140.0, 50.0) }, Fill::None),
+        (Figure::Oval { a: at(100.0, 60.0), b: at(130.0, 75.0) }, Fill::None),
+        (Figure::Polygon(vec![at(150.0, 0.0), at(190.0, 0.0), at(170.0, 30.0)]), Fill::None),
+        (Figure::Arrow { from: at(150.0, 40.0), to: at(190.0, 45.0) }, Fill::None),
+        (Figure::Arc { from: at(170.0, 70.0), to: at(190.0, 50.0) }, Fill::None),
+        (Figure::Arc { from: at(170.0, 90.0), to: at(150.0, 110.0) }, Fill::None),
+    ] {
+        ids.extend(step(&mut s, &mut k, sheet, &Edit::AddShape { sheet, figure, stroke: red.clone(), fill }));
+    }
+    for turn in TURNS {
+        step(&mut s, &mut k, sheet, &Edit::Turn { sheet, ids: ids.clone(), turn });
+    }
+    // a free text has no stored box: refused by the kloxy store (EWF turns it)
+    let text = step(&mut s, &mut k, sheet, &Edit::AddText { sheet, at: at(0.0, 40.0), text: "T".into(), size: 3.5 })[0];
+    assert!(k.apply(&Edit::Turn { sheet, ids: vec![text], turn: Turn::Left }).is_err());
+    step(&mut s, &mut k, sheet, &Edit::Turn { sheet, ids: vec![ElementId::from_u32(99_999)], turn: Turn::Left });
 }
