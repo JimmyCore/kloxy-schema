@@ -1,0 +1,65 @@
+//! Insert and swap as commands: net (rails, own nets), kit (set of parts below the rails), macro,
+//! date and swap symbol. Each command is one undo step; if it does nothing the step is taken back.
+//! The domain logic is in `kxsdk::wiring::kits` and `kxewf::session` (swap, paste, xref); this file only wires it
+//! to the library, the selection and undo.
+//!
+//! Placing with the pointer (kit, macro): the core gives the plan (`kit_plan`) and the application (`apply_kit_at`,
+//! `apply_macro_at`); the tool in `tools.rs` calls them on "move" and "down".
+
+mod date;
+mod kits;
+mod macros;
+mod rails;
+mod swap;
+
+pub use date::{date_text, insert_date};
+pub use kits::{apply_kit_at, insert_kit, kit_index, kit_plan, kits, snap_kit_x, KitPlan};
+pub use macros::{apply_macro_at, insert_macro, save_objects, save_objects_with};
+pub use rails::{ewd_files, insert_net, macro_dir, net_dir, rail_sets};
+pub use swap::{swap, swap_candidates, SwapCandidate};
+
+use crate::workspace::Document;
+use kxewf::library::SymbolFile;
+use std::path::PathBuf;
+use std::rc::Rc;
+
+type P = [f64; 2];
+
+impl Document {
+    fn lib_info(&mut self, name: &str, kind: &str) -> Option<(String, PathBuf)> {
+        let idx = self.book.index();
+        // in the order of the libraries (without a setting: the own ones first), offered before hidden
+        let prep = self.book.prepared();
+        let pick = |f: &dyn Fn(&kxsdk::tools::SymInfo) -> bool| {
+            idx.iter().enumerate().filter(|(_, s)| f(s)).min_by_key(|(i, _)| (prep[*i].off || prep[*i].shadowed_by.is_some(), prep[*i].rank)).map(|(_, s)| s)
+        };
+        pick(&|s| s.name.trim() == name && s.kind.trim() == kind).or_else(|| pick(&|s| s.name.trim() == name)).map(|s| (s.id.clone(), s.path.clone()))
+    }
+
+    /// Symbol of a role (`kxsdk::symbols::roles`) with its file.
+    pub(crate) fn role_symbol(&mut self, key: &str) -> Option<Rc<SymbolFile>> {
+        let info = self.book.role(key)?;
+        self.book.symbol(&info.path)
+    }
+
+    /// Break points "Verweis <" and "Verweis >": the roles, else the first fitting kind (own first).
+    pub(crate) fn break_symbols(&mut self) -> Option<(Rc<SymbolFile>, Rc<SymbolFile>)> {
+        let by_role = (self.book.role("verweis.zurueck"), self.book.role("verweis.vor"));
+        if let (Some(a), Some(b)) = by_role {
+            if a.pins.len() == 1 && b.pins.len() == 1 {
+                return Some((self.book.symbol(&a.path)?, self.book.symbol(&b.path)?));
+            }
+        }
+        let idx = self.book.index();
+        let prep = self.book.prepared();
+        let pick = |k: &str| {
+            let mut c: Vec<_> = idx.iter().enumerate().filter(|(_, s)| s.kind.trim() == k && s.pins.len() == 1).collect();
+            // in the order of the libraries (without a setting: the own ones first)
+            c.sort_by_key(|(i, _)| (prep[*i].off, prep[*i].rank));
+            let c: Vec<_> = c.into_iter().map(|(_, s)| s).collect();
+            c.iter().find(|s| s.frame[3] >= 8.0 && !s.name.contains("Kennz")).or(c.first()).map(|s| s.path.clone())
+        };
+        let (a, b) = (pick("lAbb_prv")?, pick("lAbb_nxt")?);
+        Some((self.book.symbol(&a)?, self.book.symbol(&b)?))
+    }
+}

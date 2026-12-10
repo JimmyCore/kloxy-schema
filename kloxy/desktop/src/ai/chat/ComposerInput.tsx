@@ -3,7 +3,7 @@
 import type { Dispatch, RefObject, SetStateAction } from "react";
 import { core, type AiMode } from "../../ipc";
 import { syncAi } from "../sync";
-import { suggestionsFor, type Suggestion } from "../Cards";
+import { suggestionsFor, type Suggestion } from "./suggestionsLogic";
 import type { ChatSession } from "../ipc_chat";
 import { ATTACH_REFUSED } from "./useAttachments";
 

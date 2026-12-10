@@ -1,4 +1,4 @@
-import type { SymFinding, SymOverview } from "../../catalog/ipc";
+import type { SymFinding, SymOverview } from "../ipcLibrary";
 import { Btn } from "../../project/projectUi";
 import { SymbolCanvas, type SymbolDocModel } from "../SymbolCanvas";
 import { devicesLabel, type DrawFor } from "../symbolEditLogic";

@@ -1,69 +1,9 @@
-// Bausteine der KI-Spalte: angehefteter Plan, zuklappbare Werkzeugschritte,
-// Karten (Rückfrage, Plan zur Freigabe, Kostengrenze), Modus-Menü und Vorschläge für „/“ und „@“.
-// Zustand über Form und Text, keine Farbpunkte; feste Höhen dort, wo etwas auf- und zuklappt.
+// Building blocks of the AI column: pinned plan, foldable tool steps and the cards (question, plan to approve, cost
+// limit). State by shape and text, no colour dots; fixed heights where something folds.
 
 import { CaretDown, CaretRight, Check, Warning } from "@phosphor-icons/react";
-import { useEffect, useRef, useState } from "react";
-import type { AiAnswer, AiCard, AiItem, AiMode, AiSession, AiTask } from "../ipc";
-
-// ---------------------------------------------------------------- Modus
-
-export const MODES: { id: AiMode; label: string; desc: string; draws: boolean }[] = [
-  { id: "fragen", label: "Fragen", desc: "Liest nur. Ändert nie etwas am Schema.", draws: false },
-  { id: "planen", label: "Planen", desc: "Zeigt zuerst einen Plan. Gezeichnet wird erst nach „Ausführen“.", draws: false },
-  { id: "freigabe", label: "Mit Freigabe", desc: "Zeichnet einen Vorschlag. Du übernimmst ihn selbst.", draws: true },
-  { id: "automatisch", label: "Automatisch", desc: "Übernimmt selbst, wenn das Prüf-Tor bestanden ist. Sonst wartet er wie „Mit Freigabe“.", draws: true },
-];
-
-export const modeLabel = (m: AiMode) => MODES.find((x) => x.id === m)?.label ?? m;
-
-/** Modi, die für diesen Agenten und die Einstellungen wählbar sind (Reihenfolge für Umschalt+Tab). */
-export function modesFor(canDraw: boolean, allowAuto: boolean): AiMode[] {
-  return MODES.filter((m) => (canDraw || !m.draws) && (allowAuto || m.id !== "automatisch")).map((m) => m.id);
-}
-
-export function ModeMenu({ mode, modes, limit, cost, locked, onMode, onLimit, onSettings }: { mode: AiMode; modes: AiMode[]; limit: number; cost: number; locked: boolean; onMode: (m: AiMode) => void; onLimit: (l: number) => void; onSettings: () => void }) {
-  const [draft, setDraft] = useState(limit > 0 ? limit.toFixed(2) : "");
-  return (
-    <div className="sg-menu ch-menu" role="menu" onMouseDown={(e) => e.stopPropagation()}>
-      <div className="sec">Modus für diesen Auftrag</div>
-      {MODES.filter((m) => modes.includes(m.id)).map((m) => (
-        <div key={m.id} role="menuitemradio" aria-checked={m.id === mode} className={`sg-mi${m.id === mode ? " is-checked" : ""}`} title={m.desc} onClick={() => onMode(m.id)}>
-          {m.id === mode ? <Check size={16} /> : <span />}
-          <div>{m.label}</div>
-          <span />
-        </div>
-      ))}
-      {locked && <div className="sec">Der Agent arbeitet: der neue Modus gilt ab der nächsten Nachricht.</div>}
-      <div className="sep" />
-      <div className="sec">Kostengrenze</div>
-      <div className="ch-limit">
-        <input
-          className="sg-input"
-          type="number"
-          min={0}
-          step={0.5}
-          value={draft}
-          placeholder="keine"
-          aria-label="Kostengrenze in Dollar"
-          onChange={(e) => setDraft(e.target.value)}
-          onKeyDown={(e) => e.key === "Enter" && onLimit(Math.max(0, parseFloat(draft) || 0))}
-          onBlur={() => onLimit(Math.max(0, parseFloat(draft) || 0))}
-        />
-        <span className="sg-muted">$, bisher {cost.toFixed(2)} $</span>
-      </div>
-      <div className="sep" />
-      <div role="menuitem" className="sg-mi" onClick={onSettings}>
-        <span />
-        <div>Einstellungen › KI …</div>
-        <span />
-      </div>
-      <div className="sec">Umschalten: Umschalt+Tab in der Eingabe</div>
-    </div>
-  );
-}
-
-// ---------------------------------------------------------------- Plan
+import { useState } from "react";
+import type { AiAnswer, AiCard, AiItem, AiSession, AiTask } from "../ipc";
 
 export function PlanBar({ plan }: { plan: AiSession["plan"] }) {
   const [open, setOpen] = useState(false);
@@ -96,14 +36,12 @@ function PlanSteps({ plan }: { plan: AiSession["plan"] }) {
   );
 }
 
-// ---------------------------------------------------------------- Werkzeugschritte
-
-/** Schritte einer Antwort: zugeklappt eine Zeile; Warnungen stehen immer offen da. */
+/** Steps of an answer: folded it is one line; warnings are always open. */
 export function StepItems({ items }: { items: AiItem[] }) {
   const [open, setOpen] = useState(false);
   const warns = items.filter((i) => i.warn);
   const ok = items.filter((i) => !i.warn);
-  // wenige Schritte ohne Warnung: direkt zeigen, da gibt es nichts zu sparen
+  // few steps without a warning: show them directly, nothing to save there
   const fold = ok.length > 2;
   const shown = fold && !open ? [] : ok;
   const sum = ok.slice(0, 2).map((i) => i.text).join(", ");
@@ -125,12 +63,10 @@ export function StepItems({ items }: { items: AiItem[] }) {
   );
 }
 
-// ---------------------------------------------------------------- Karten
-
 const STATE_WORD: Record<string, string> = { bereit: "bereit", arbeitet: "läuft", wartet: "wartet", fertig: "fertig", unterbrochen: "unterbrochen" };
 const STATE_GLYPH: Record<string, string> = { bereit: "·", arbeitet: "⟳", wartet: "◧", fertig: "✓", unterbrochen: "‖" };
 
-/** Unteraufträge eines Auftrags als eingerückte Zeilen; Klick öffnet den Verlauf des Unterauftrags. */
+/** Sub-tasks of a task as indented rows; a click opens the history of the sub-task. */
 export function SubTaskRows({ tasks, agentName, onOpen }: { tasks: AiTask[]; agentName: (id: number) => string; onOpen: (t: AiTask) => void }) {
   if (tasks.length === 0) return null;
   return (
@@ -215,66 +151,6 @@ export function CardView({ card, plan, busy, onAnswer, onWrite }: { card: AiCard
         <button type="button" className="sg-btn sg-btn--primary" disabled={busy} onClick={() => onAnswer({ action: "continue" })}>{card.day ? "Heute weiter" : "Weiter"} bis {(card.limit * 2).toFixed(2)} $</button>
         <button type="button" className="sg-btn" disabled={busy} onClick={() => onAnswer({ action: "stop" })}>Anhalten</button>
       </div>
-    </div>
-  );
-}
-
-// ---------------------------------------------------------------- „/“ und „@“
-
-export interface Suggestion {
-  key: string;
-  label: string;
-  hint: string;
-  /** ersetzt das angefangene Wort */
-  insert: string;
-}
-
-export const SLASH: { cmd: string; hint: string }[] = [
-  { cmd: "/neu", hint: "Neuer Auftrag für diesen Agenten" },
-  { cmd: "/aufträge", hint: "Liste der Aufträge" },
-  { cmd: "/fragen", hint: "Modus Fragen" },
-  { cmd: "/planen", hint: "Modus Planen" },
-  { cmd: "/freigabe", hint: "Modus Mit Freigabe" },
-  { cmd: "/automatisch", hint: "Modus Automatisch" },
-  { cmd: "/kosten", hint: "Kosten und Grenze anzeigen" },
-];
-
-/** Vorschläge für das Wort vor dem Cursor: „/“ am Anfang = Befehle, „@“ = Blätter. */
-export function suggestionsFor(text: string, caret: number, pages: { num: number; title: string }[]): { from: number; items: Suggestion[] } | null {
-  const before = text.slice(0, caret);
-  const m = /(^|\s)([/@])([^\s]*)$/u.exec(before);
-  if (!m) return null;
-  const from = before.length - m[2].length - m[3].length;
-  const q = m[3].toLowerCase();
-  if (m[2] === "/") {
-    if (from !== 0) return null;
-    const items = SLASH.filter((c) => c.cmd.slice(1).startsWith(q)).map((c) => ({ key: c.cmd, label: c.cmd, hint: c.hint, insert: c.cmd }));
-    return items.length ? { from, items } : null;
-  }
-  const items = pages
-    .filter((p) => !q || String(p.num).startsWith(q) || p.title.toLowerCase().includes(q))
-    .slice(0, 8)
-    .map((p) => ({ key: `p${p.num}`, label: `Blatt ${p.num}`, hint: p.title, insert: `Blatt ${p.num} ` }));
-  return items.length ? { from, items } : null;
-}
-
-export function SuggestList({ items, active, onPick }: { items: Suggestion[]; active: number; onPick: (s: Suggestion) => void }) {
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    ref.current?.querySelector(".is-checked")?.scrollIntoView({ block: "nearest" });
-  }, [active]);
-  return (
-    <div ref={ref} className="sg-menu ch-menu ch-suggest" role="listbox" onMouseDown={(e) => e.preventDefault()}>
-      {items.map((s, i) => (
-        <div key={s.key} role="option" aria-selected={i === active} className={`sg-mi${i === active ? " is-checked" : ""}`} onClick={() => onPick(s)}>
-          <span />
-          <div>
-            {s.label}
-            <small>{s.hint}</small>
-          </div>
-          <span />
-        </div>
-      ))}
     </div>
   );
 }

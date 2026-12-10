@@ -1,6 +1,6 @@
 // Zeichnen der Symbolfläche: Raster, Formen, Anschlüsse, Textfelder, Griffe.
 
-import type { DrawField, DrawShape, Pin } from "../../catalog/ipc";
+import type { DrawField, DrawShape, Pin } from "../ipcLibrary";
 import type { Doc } from "./doc";
 import { bboxOf, GRID, Handle, handlesOf, pathOf } from "./geom";
 

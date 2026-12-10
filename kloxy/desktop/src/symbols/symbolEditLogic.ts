@@ -1,7 +1,7 @@
 // Logic of the symbol editor without React or DOM: pins, kinds, the classification form, and the requests the editor
 // sends to the core when it saves.
 
-import type { DrawField, DrawShape, Pin, SymEditInput, SymKind, SymOverview, SymSaveInput, SymRow, SymSelection } from "../catalog/ipc";
+import type { DrawField, DrawShape, Pin, SymEditInput, SymKind, SymOverview, SymSaveInput, SymRow, SymSelection } from "./ipcLibrary";
 import type { SymPlace } from "./ipc";
 
 // ------------------------------------------------------------------ Pins

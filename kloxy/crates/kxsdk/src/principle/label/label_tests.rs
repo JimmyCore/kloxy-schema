@@ -1,8 +1,11 @@
 //! Text groups at principle symbols on a real sheet (copy of the sample project).
 
 use super::*;
+use crate::plant::aggregates::PlantModel;
 use crate::testutil::{setup_a3, vendor, Scratch};
+use kxewf::library::Article;
 use kxewf::library::{Library, SymbolFile};
+use kxewf::session::chantext::{AksRule, ChanReport};
 use std::collections::BTreeMap;
 
 struct Rig {

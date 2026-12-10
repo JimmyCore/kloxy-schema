@@ -1,7 +1,7 @@
 // Eigenschaften der Auswahl im Symbol-Editor (rechte Spalte der Zeichenfläche).
 
 import { useState, type ReactNode } from "react";
-import type { DrawField, Pin } from "../../catalog/ipc";
+import type { DrawField, Pin } from "../ipcLibrary";
 import type { Doc, Sel } from "./doc";
 import { fmt, shapeLabel, toNum } from "./geom";
 

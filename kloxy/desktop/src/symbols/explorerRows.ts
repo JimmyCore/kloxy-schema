@@ -1,6 +1,6 @@
 // Rows of the symbol explorer: sections from the library tree, families, search hits, and the visible row list.
 
-import type { SymExportScope } from "../catalog/ipc";
+import type { SymExportScope } from "./ipcLibrary";
 import type { ArtHit, FachInfo, SymFound, SymLists, SymTree, TreeLib, TreeSym } from "./ipc";
 
 /** The "Bibliotheken" node (the store) */

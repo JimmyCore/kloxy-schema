@@ -1,6 +1,6 @@
-// Kontextmenü im Blatt (Rechtsklick im Auswahl-Werkzeug). Der Kern liefert die Einträge (`kxcore::context`); hier steht nur
-// das Pop-up am Zeiger: Pfeile, Enter, Esc, Untermenüs, Eingabefeld für Einträge mit Rückfrage. Ein Eintrag ruft den Befehl
-// des Registers (ohne Argument) oder den Kernbefehl mit Argument; Einträge `ui.…` sind Handlungen der Oberfläche.
+// Context menu on the sheet (right click in the select tool). The core delivers the entries (`kxcore::context`); here is
+// only the pop-up at the pointer: arrows, Enter, Esc, submenus, input field for entries with a question. An entry calls
+// the command of the registry (without argument) or the core command with argument; entries `ui.…` are actions of the UI.
 
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { command, execKernel, runCommand } from "../commands/registry";
@@ -12,8 +12,9 @@ import { editSymbolInEditor, saveSelectionAsSymbol } from "../symbols/SymbolEdit
 import { openTypical } from "../settings/SettingsPanels";
 import { openQuickInsert } from "../symbols/QuickInsert";
 import { openSheetTab, openWindowAtCursor } from "./sheetTabs";
+import { menuAction, stepCursor, usableIndexes, usableSubIndexes } from "./contextMenuLogic";
 
-// ---------------------------------------------------------------- Zustand (ein Menü zugleich)
+// ---------------------------------------------------------------- State (one menu at a time)
 
 interface Open {
   menu: ContextMenu;
@@ -21,7 +22,7 @@ interface Open {
 }
 
 let state: Open | null = null;
-/** Bildschirmpunkt des letzten Menüs (das Suchfenster «Symbol hier einfügen» öffnet dort) */
+/** Screen point of the last menu (the search window "Symbol hier einfügen" opens there) */
 let lastAt = { x: 0, y: 0 };
 let prompt: { item: MenuItem; p: Prompt } | null = null;
 const subs = new Set<() => void>();
@@ -31,26 +32,26 @@ const subscribe = (f: () => void) => {
   return () => subs.delete(f);
 };
 
-/** Menü am Zeiger öffnen (ersetzt ein offenes). */
+/** Open a menu at the pointer (replaces an open one). */
 export function openContextMenu(menu: ContextMenu, at: { x: number; y: number }) {
   state = menu.items.length ? { menu, at } : null;
   lastAt = at;
   emit();
 }
 
-/** Eintrag eines Menüs, das die Oberfläche selbst baut (Rechtsklick im Symbol-Explorer). */
+/** Entry of a menu the UI builds itself (right click in the symbol explorer). */
 export interface LocalItem {
   label: string;
   run?: () => void;
   enabled?: boolean;
-  /** Trennlinie statt Eintrag */
+  /** Separator line instead of an entry */
   sep?: boolean;
 }
 
-/** Handlungen des offenen Oberflächen-Menüs (Argument des Eintrags `ui.local` = Index) */
+/** Actions of the open UI menu (argument of the entry `ui.local` = index) */
 const locals: (() => void)[] = [];
 
-/** Menü mit Handlungen der Oberfläche am Zeiger öffnen (gleiches Aussehen und gleiche Tasten wie im Blatt). */
+/** Open a menu with UI actions at the pointer (same look and keys as on the sheet). */
 export function openLocalMenu(title: string, entries: LocalItem[], at: { x: number; y: number }) {
   locals.length = 0;
   const items: MenuItem[] = entries.map((e) => {
@@ -68,61 +69,51 @@ function closeContextMenu() {
   }
 }
 
-// ---------------------------------------------------------------- Ausführen
+// ---------------------------------------------------------------- Running
 
-/** Argument `"seite,x,y"` der Oberflächen-Einträge. */
-const parts = (arg: string | null) => (arg ?? "").split(",").map((v) => parseFloat(v));
-
-/** Einen Eintrag ausführen. Rückfrage zuerst; `ui.…` in der Oberfläche; sonst Kernbefehl mit Argument oder Befehl des Registers. */
+/** Run an entry. Question first; `ui.…` in the UI; otherwise core command with argument or command of the registry. */
 function runMenuItem(item: MenuItem) {
-  if (item.prompt) {
-    prompt = { item, p: item.prompt };
-    emit();
-    return;
-  }
-  if (item.cmd === "ui.local") {
-    locals[Number(item.arg)]?.();
-    return;
-  }
-  // Symbol-Editor: Symbol des Geräts (`Kennung|Bibliothek`) oder die Auswahl als neues Symbol
-  if (item.cmd === "ui.symedit") {
-    const [id, lib] = (item.arg ?? "").split("|");
-    editSymbolInEditor(id, lib ?? "");
-    return;
-  }
-  if (item.cmd === "ui.symsave") {
-    saveSelectionAsSymbol();
-    return;
-  }
-  if (item.cmd === "ui.tab") {
-    openSheetTab(Number(item.arg));
-    return;
-  }
-  if (item.cmd === "ui.tabwin") {
-    void openWindowAtCursor(Number(item.arg));
-    return;
-  }
-  if (item.cmd.startsWith("ui.")) {
-    const [page, x, y] = parts(item.arg);
-    if (item.cmd === "ui.typical") openTypical({ page, x, y });
-    else if (item.cmd === "ui.symbol") openQuickInsert(lastAt, { page, x, y });
-    else if (item.cmd === "ui.potential") void showPotentialAt(page, x, y);
-    return;
-  }
-  if (item.arg !== null) {
-    void execKernel(item.cmd, item.arg);
-    return;
-  }
-  try {
-    command(item.cmd);
-    runCommand(item.cmd);
-  } catch {
-    // ein Kernbefehl, den das Register nicht kennt
-    void execKernel(item.cmd);
+  const a = menuAction(item);
+  switch (a.kind) {
+    case "prompt":
+      prompt = { item, p: a.prompt };
+      emit();
+      return;
+    case "local":
+      locals[a.index]?.();
+      return;
+    case "symedit":
+      editSymbolInEditor(a.id, a.lib);
+      return;
+    case "symsave":
+      saveSelectionAsSymbol();
+      return;
+    case "tab":
+      openSheetTab(a.page);
+      return;
+    case "tabwin":
+      void openWindowAtCursor(a.page);
+      return;
+    case "ui":
+      if (a.cmd === "ui.typical") openTypical({ page: a.page, x: a.x, y: a.y });
+      else if (a.cmd === "ui.symbol") openQuickInsert(lastAt, { page: a.page, x: a.x, y: a.y });
+      else if (a.cmd === "ui.potential") void showPotentialAt(a.page, a.x, a.y);
+      return;
+    case "kernel":
+      void execKernel(a.cmd, a.arg);
+      return;
+    case "command":
+      try {
+        command(a.cmd);
+        runCommand(a.cmd);
+      } catch {
+        // a core command the registry does not know
+        void execKernel(a.cmd);
+      }
   }
 }
 
-// ---------------------------------------------------------------- Darstellung
+// ---------------------------------------------------------------- View
 
 const MENU_W = 236;
 
@@ -169,8 +160,8 @@ function Menu({ open }: { open: Open }) {
   const [subOpen, setSubOpen] = useState(-1);
   const [subCur, setSubCur] = useState(-1);
   const items = open.menu.items;
-  const usable = items.map((it, i) => (it.kind === "item" || it.kind === "sub") && it.enabled ? i : -1).filter((i) => i >= 0);
-  // in das Fenster schieben
+  const usable = usableIndexes(items);
+  // push into the window
   useLayoutEffect(() => {
     const r = ref.current?.getBoundingClientRect();
     if (!r) return;
@@ -199,18 +190,15 @@ function Menu({ open }: { open: Open }) {
     runMenuItem(it);
   };
   const move = (d: number) => {
-    // ein offenes Untermenü hat die Pfeile
+    // an open submenu has the arrows
     if (subOpen >= 0) {
-      const list = items[subOpen].items.map((c, i) => (c.kind === "item" && c.enabled ? i : -1)).filter((i) => i >= 0);
+      const list = usableSubIndexes(items[subOpen].items);
       if (!list.length) return;
-      const at = list.indexOf(subCur);
-      setSubCur(list[at < 0 ? (d > 0 ? 0 : list.length - 1) : (at + d + list.length) % list.length]);
+      setSubCur(stepCursor(list, subCur, d));
       return;
     }
     if (!usable.length) return;
-    const at = usable.indexOf(cur);
-    const next = at < 0 ? (d > 0 ? 0 : usable.length - 1) : (at + d + usable.length) % usable.length;
-    setCur(usable[next]);
+    setCur(stepCursor(usable, cur, d));
     setSubOpen(-1);
   };
   return (
@@ -288,7 +276,7 @@ function Menu({ open }: { open: Open }) {
   );
 }
 
-/** Kleines Fenster für Einträge mit Rückfrage („AKS ändern …“). */
+/** Small window for entries with a question ("AKS ändern …"). */
 function PromptDialog({ item, p }: { item: MenuItem; p: Prompt }) {
   const [v, setV] = useState(p.value);
   const [err, setErr] = useState("");
@@ -320,11 +308,11 @@ function PromptDialog({ item, p }: { item: MenuItem; p: Prompt }) {
   );
 }
 
-/** Einhängen in `App`: zeigt das offene Menü und die Rückfrage. */
+/** Mounted in `App`: shows the open menu and the question. */
 export function ContextMenuHost() {
   const open = useSyncExternalStore(subscribe, () => state);
   const ask = useSyncExternalStore(subscribe, () => prompt);
-  // ein anderer Dialog oder ein Fenster schliesst das Menü
+  // another dialog or window closes the menu
   useEffect(() => {
     const off = store.subscribe(() => {
       if (store.get().dialog || store.get().panel) closeContextMenu();

@@ -1,4 +1,4 @@
-import type { SymOverview } from "../../catalog/ipc";
+import type { SymOverview } from "../ipcLibrary";
 import { Row } from "../../project/PageDialogs";
 import { Btn, Section } from "../../project/projectUi";
 import { Check, cell } from "../../shell/form";

@@ -7,7 +7,7 @@ import { useMemo, useState } from "react";
 import { core, type AiSnapshot, type AiTask } from "../ipc";
 import { showTab } from "../dock/actions";
 import { store, useUi } from "../state";
-import { modeLabel } from "./Cards";
+import { modeLabel } from "./chat/ModeMenu";
 import { syncAi } from "./sync";
 import { GLYPH, WORD, needsYou, waitsOnOthers, when } from "./TaskList";
 

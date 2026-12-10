@@ -35,7 +35,7 @@ import {
   type EditState,
   type SaveState,
 } from "../src/symbols/symbolEditLogic.ts";
-import type { DrawField, DrawShape, Pin, SymKind, SymRow } from "../src/catalog/ipc.ts";
+import type { DrawField, DrawShape, Pin, SymKind, SymRow } from "../src/symbols/ipcLibrary.ts";
 import type { SymPlace } from "../src/symbols/ipc.ts";
 
 const pin = (name: string, x = 0, y = 0): Pin => ({ name, x, y });
