@@ -1,12 +1,13 @@
 //! A kloxy project as a store of model operations: the operations change the sheet files, the model follows from them
 //! (`crate::model`). What the store cannot do yet it refuses with a German message.
 
+mod follow;
 mod text;
 mod turn;
 
 use crate::file::{self, Item, Part, SheetFile};
 use crate::{map, model, Folder};
-use kxmodel::edit::{Applied, Edit, EditError, Figure, Look, Store, Stroke, Wires};
+use kxmodel::edit::{plain_follow, Applied, Edit, EditError, Figure, FollowFn, Look, Router, Store, Stroke, Wires};
 use kxmodel::graph::{junction_points, unkey, PageGraph};
 use kxmodel::{ElementId, Sheet, SheetId, P};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
@@ -19,6 +20,8 @@ pub struct Project {
     pub folder: Folder,
     /// models of the sheets as they are now, by sheet id
     models: Mutex<HashMap<u32, Arc<Sheet>>>,
+    /// finds the ways of the wires that follow a move; without one they take the plain L-shape
+    router: Option<Arc<dyn Router>>,
 }
 
 /// What an operation may change beside the sheet: the device register and the rule for tags.
@@ -303,7 +306,12 @@ fn restyle_item(i: &mut Item, look: &Look) {
 
 impl Project {
     pub fn new(folder: Folder) -> Project {
-        Project { folder, models: Mutex::new(HashMap::new()) }
+        Project { folder, models: Mutex::new(HashMap::new()), router: None }
+    }
+
+    /// Plugs in the router for wires that follow a move.
+    pub fn set_router(&mut self, router: Option<Arc<dyn Router>>) {
+        self.router = router;
     }
 
     /// Reads every sheet, so [`Store::sheet`] answers for all of them.
@@ -319,7 +327,7 @@ impl Project {
         self.models.lock().unwrap_or_else(|e| e.into_inner()).remove(&sheet);
     }
 
-    fn run(f: &mut SheetFile, reg: &mut Register, model: Option<&Sheet>, edit: &Edit) -> Result<(), EditError> {
+    fn run(f: &mut SheetFile, reg: &mut Register, model: Option<&Sheet>, router: Option<&dyn Router>, edit: &Edit) -> Result<(), EditError> {
         match edit {
             Edit::AddWire { from, to, stroke, .. } => Self::wires(f, &[(*from, *to)], wire_stroke(stroke.as_ref()), true),
             Edit::AddWires { pieces, stroke, junctions, .. } => Self::wires(f, pieces, wire_stroke(stroke.as_ref()), *junctions),
@@ -347,20 +355,20 @@ impl Project {
                 Ok(())
             }
             Edit::Move { ids, by, wires, .. } => {
-                if !matches!(wires, Wires::Stay) {
-                    return Err(refused("Leitungen beim Verschieben mitziehen"));
-                }
-                for k in Index::of(f).items(ids)? {
-                    shift_item(&mut f.items[k], *by);
-                    relocate(f, reg, k);
-                }
-                Ok(())
+                let items = Index::of(f).items(ids)?;
+                let moved = items.iter().flat_map(|k| ids_of(&f.items[*k])).collect();
+                Self::following(f, moved, *by, wires, model, router, |f| {
+                    for k in &items {
+                        shift_item(&mut f.items[*k], *by);
+                        relocate(f, reg, *k);
+                    }
+                    Ok(())
+                })
             }
             Edit::MoveParts { ids, by, wires, .. } => {
-                if !matches!(wires, Wires::Stay) {
-                    return Err(refused("Leitungen beim Verschieben mitziehen"));
-                }
-                Self::move_parts(f, reg, ids, *by)
+                let index = Index::of(f);
+                let moved = ids.iter().map(|id| index.at.get(&id.as_u32()).map(|_| id.as_u32()).ok_or(EditError::NoElement(*id))).collect::<Result<Vec<u32>, _>>()?;
+                Self::following(f, moved, *by, wires, model, router, |f| Self::move_parts(f, reg, ids, *by))
             }
             Edit::AddWiresLike { pieces, like, junctions, .. } => {
                 let index = Index::of(f);
@@ -442,6 +450,38 @@ impl Project {
         }
     }
 
+    /// Does `mover` and lets the wires attached to `moved` follow as `wires` says: the plan is made before, applied after.
+    fn following(
+        f: &mut SheetFile,
+        moved: Vec<u32>,
+        by: P,
+        wires: &Wires,
+        model: Option<&Sheet>,
+        router: Option<&dyn Router>,
+        mover: impl FnOnce(&mut SheetFile) -> Result<(), EditError>,
+    ) -> Result<(), EditError> {
+        let (grid, dots) = match wires {
+            Wires::Stay => return mover(f),
+            Wires::Follow => (None, true),
+            Wires::FollowOn { grid, dots } => (Some(*grid), *dots),
+        };
+        let grid = grid.unwrap_or(if f.head.header.grid_pt > 0.0 { f.head.header.grid_pt } else { 10.0 });
+        let ids: Vec<ElementId> = {
+            let at: HashMap<u32, usize> = f.head.order.iter().enumerate().map(|(k, id)| (*id, k)).collect();
+            let mut v = moved.clone();
+            v.sort_by_key(|id| at.get(id).copied().unwrap_or(usize::MAX));
+            v.into_iter().map(ElementId::from_u32).collect()
+        };
+        let route: FollowFn = match (router, model) {
+            (Some(r), Some(m)) => r.follow(m, &ids, by, grid),
+            _ => Box::new(plain_follow),
+        };
+        let plan = kxmodel::follow::plan_move(&follow::fabric(f), &ids.iter().copied().collect(), by, &*route);
+        mover(f)?;
+        follow::apply(f, &plan, dots);
+        Ok(())
+    }
+
     /// Moves exactly the named elements: a part of a device alone, the device staying where it is.
     fn move_parts(f: &mut SheetFile, reg: &mut Register, ids: &[ElementId], by: P) -> Result<(), EditError> {
         let index = Index::of(f);
@@ -498,13 +538,19 @@ impl Store for Project {
         let id = sheet.as_u32();
         self.folder.sheet_and_data(id).map_err(|_| EditError::NoSheet(sheet))?;
         // the operations on texts look at the model of the sheet as it is
-        let model =
-            if matches!(edit, Edit::SetTag { .. } | Edit::SetArticle { .. } | Edit::SetDeviceText { .. } | Edit::SetPinName { .. } | Edit::SetText { .. }) { Store::sheet(self, sheet) } else { None };
+        let follows = |w: &Wires| self.router.is_some() && !matches!(w, Wires::Stay);
+        let needs_model = match edit {
+            Edit::SetTag { .. } | Edit::SetArticle { .. } | Edit::SetDeviceText { .. } | Edit::SetPinName { .. } | Edit::SetText { .. } => true,
+            Edit::Move { wires, .. } | Edit::MoveParts { wires, .. } => follows(wires),
+            _ => false,
+        };
+        let model = if needs_model { Store::sheet(self, sheet) } else { None };
+        let router = self.router.clone();
         let (f, data) = self.folder.sheet_and_data(id).map_err(|_| EditError::NoSheet(sheet))?;
         // work on copies: a refused operation leaves the project as it was
         let mut work = f.clone();
         let mut register = Register { placements: data.placements.clone(), devices: data.devices.clone(), next_device: data.project.next_device, rule: data.project.tag_rule };
-        Self::run(&mut work, &mut register, model.as_deref(), edit)?;
+        Self::run(&mut work, &mut register, model.as_deref(), router.as_deref(), edit)?;
         let from = f.head.next_id;
         let new = work.head.order.iter().filter(|i| **i >= from).map(|i| ElementId::from_u32(*i)).collect();
         *f = work;

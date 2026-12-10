@@ -1,7 +1,7 @@
 //! Applying a wire edit: changing, removing and adding lines, splitting and tidying.
 
 use super::geometry::*;
-use super::plan::WireEdit;
+use super::plan::{slots, WireEdit};
 use crate::num::fmt_nums;
 use crate::session::Session;
 use std::collections::{HashMap, HashSet};
@@ -17,7 +17,7 @@ impl Session {
     /// index of before the edit ends up (None = removed).
     pub(crate) fn apply_wire_edit_map(&mut self, num: i64, e: &WireEdit, auto_dots: bool) -> (Vec<Option<usize>>, Vec<kxmodel::ElementId>) {
         let Some(doc) = self.doc(num) else { return (vec![], vec![]) };
-        let e = &e.slots(doc);
+        let e = &slots(e, doc);
         let n0 = doc.objects.len();
         let mut map: Vec<Option<usize>> = (0..n0).map(Some).collect();
         let fallback = e.style_from.and_then(|i| doc.objects.get(i)).map(|o| o.style.clone()).unwrap_or_else(crate::session::default_line_style);

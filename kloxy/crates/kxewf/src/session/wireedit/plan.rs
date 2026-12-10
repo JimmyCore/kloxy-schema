@@ -6,22 +6,7 @@ use crate::session::Session;
 use kxmodel::ElementId;
 use std::collections::{BTreeMap, HashMap};
 
-/// A planned change of the wires on one page.
-#[derive(Default, Clone, Debug, PartialEq)]
-pub struct WireEdit {
-    /// existing lines with new geometry
-    pub change: Vec<(ElementId, [f64; 4])>,
-    /// lines to delete
-    pub remove: Vec<ElementId>,
-    /// new segments
-    pub add: Vec<[f64; 4]>,
-    /// junction dots to move
-    pub dots: Vec<(ElementId, P)>,
-    /// the new segments take the style of this line
-    pub style_from: Option<ElementId>,
-    /// per new segment: the line whose style it takes (falls back to `style_from`)
-    pub add_from: Vec<ElementId>,
-}
+pub use kxmodel::follow::WireEdit;
 
 /// The same plan with places in the object list (the planning walks the list).
 #[derive(Default, Clone, Debug)]
@@ -49,20 +34,18 @@ impl SlotEdit {
     }
 }
 
-impl WireEdit {
-    /// The plan in places of `doc` (what is no longer there falls away; a style taken from such a line falls back to
-    /// `style_from`).
-    pub(super) fn slots(&self, doc: &Doc) -> SlotEdit {
-        let at: HashMap<u32, usize> = doc.ids().into_iter().enumerate().map(|(i, id)| (id, i)).collect();
-        let slot = |id: &ElementId| at.get(&id.as_u32()).copied();
-        SlotEdit {
-            change: self.change.iter().filter_map(|(i, l)| Some((slot(i)?, *l))).collect(),
-            remove: self.remove.iter().filter_map(slot).collect(),
-            add: self.add.clone(),
-            dots: self.dots.iter().filter_map(|(i, p)| Some((slot(i)?, *p))).collect(),
-            style_from: self.style_from.as_ref().and_then(slot),
-            add_from: self.add_from.iter().map(|i| slot(i).unwrap_or(usize::MAX)).collect(),
-        }
+/// The plan in places of `doc` (what is no longer there falls away; a style taken from such a line falls back to
+/// `style_from`).
+pub(super) fn slots(e: &WireEdit, doc: &Doc) -> SlotEdit {
+    let at: HashMap<u32, usize> = doc.ids().into_iter().enumerate().map(|(i, id)| (id, i)).collect();
+    let slot = |id: &ElementId| at.get(&id.as_u32()).copied();
+    SlotEdit {
+        change: e.change.iter().filter_map(|(i, l)| Some((slot(i)?, *l))).collect(),
+        remove: e.remove.iter().filter_map(slot).collect(),
+        add: e.add.clone(),
+        dots: e.dots.iter().filter_map(|(i, p)| Some((slot(i)?, *p))).collect(),
+        style_from: e.style_from.as_ref().and_then(slot),
+        add_from: e.add_from.iter().map(|i| slot(i).unwrap_or(usize::MAX)).collect(),
     }
 }
 

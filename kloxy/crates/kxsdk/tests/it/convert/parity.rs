@@ -313,3 +313,51 @@ fn wires_drawn_like_another_wire_and_fills_change_the_same_on_both_stores() {
     // lines and texts take no fill
     step(&mut s, &mut k, sheet, &Edit::Restyle { sheet, ids: vec![wire, dot], look: Look::FillOwnColor });
 }
+
+/// Moves with the wires following: the same plan, the same pieces and ids on both stores, with the plain L-shape and
+/// with the router of the editor plugged into both.
+fn following_moves_the_same_wires(tag: &str, routed: bool) {
+    let (mut s, mut k, sheet, _p) = both(tag);
+    if routed {
+        s.router = Some(std::sync::Arc::new(kxsdk::wiring::follow::Routing));
+        k.set_router(Some(std::sync::Arc::new(kxsdk::wiring::follow::Routing)));
+    }
+    let q = device_of(&s, kxmodel::Class::Protection);
+    let motor = device_of(&s, kxmodel::Class::Field(kxmodel::FieldKind::Motor));
+    // a whole device with its wires, on the grid of the sheet and on a finer one, with and without dots
+    let before = Store::sheet(&k, sheet).unwrap().wires.clone();
+    step(&mut s, &mut k, sheet, &Edit::Move { sheet, ids: vec![q.id], by: [0.0, 10.0], wires: Wires::Follow });
+    assert_ne!(Store::sheet(&k, sheet).unwrap().wires, before, "the wires of the device follow it");
+    step(&mut s, &mut k, sheet, &Edit::Move { sheet, ids: vec![q.id], by: [20.0, 0.0], wires: Wires::FollowOn { grid: 2.5, dots: true } });
+    step(&mut s, &mut k, sheet, &Edit::Move { sheet, ids: vec![q.id], by: [-10.0, -15.0], wires: Wires::FollowOn { grid: 5.0, dots: false } });
+    // the pins of a device alone, and the drawing of a symbol alone
+    step(&mut s, &mut k, sheet, &Edit::MoveParts { sheet, ids: vec![motor.pins[0].id], by: [0.0, 5.0], wires: Wires::FollowOn { grid: 2.5, dots: true } });
+    step(&mut s, &mut k, sheet, &Edit::MoveParts { sheet, ids: motor.members.clone(), by: [30.0, 10.0], wires: Wires::Follow });
+    // wires drawn here move with and against others: a run, a branch on its middle, a free line
+    let o = spot(&s, 0.0, 0.0);
+    let at = |dx: f64, dy: f64| [o[0] + dx, o[1] + dy];
+    let run = step(&mut s, &mut k, sheet, &Edit::AddWires { sheet, pieces: vec![(at(0.0, 0.0), at(60.0, 0.0)), (at(60.0, 0.0), at(60.0, 40.0))], stroke: None, junctions: true });
+    let branch = step(&mut s, &mut k, sheet, &Edit::AddWire { sheet, from: at(30.0, 0.0), to: at(30.0, 20.0), stroke: None });
+    let free = step(&mut s, &mut k, sheet, &Edit::AddLine { sheet, from: at(80.0, 0.0), to: at(80.0, 30.0), stroke: Stroke { width: 0.25, color: Rgb(0, 0, 0), dash: vec![] } });
+    for (ids, by) in [
+        (vec![run[1]], [20.0, 0.0]),
+        (vec![run[0]], [0.0, 10.0]),
+        (vec![branch[0]], [10.0, 0.0]),
+        (vec![run[0], run[1]], [0.0, -10.0]),
+        (vec![free[0]], [-30.0, 0.0]),
+        (vec![ElementId::from_u32(99_999)], [10.0, 0.0]),
+    ] {
+        step(&mut s, &mut k, sheet, &Edit::MoveParts { sheet, ids: ids.clone(), by, wires: Wires::FollowOn { grid: 2.5, dots: true } });
+        step(&mut s, &mut k, sheet, &Edit::Move { sheet, ids, by: [-by[0], -by[1]], wires: Wires::Follow });
+    }
+}
+
+#[test]
+fn wires_follow_a_move_the_same_on_both_stores() {
+    following_moves_the_same_wires("follow", false);
+}
+
+#[test]
+fn wires_follow_a_move_around_other_nets_the_same_on_both_stores() {
+    following_moves_the_same_wires("follow-routed", true);
+}
