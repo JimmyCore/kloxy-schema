@@ -193,6 +193,12 @@ fn main() {
             cmds_catalog::sym_import_drawing,
             cmds_catalog::sym_template,
             cmds_catalog::sym_uses,
+            cmds_catalog::devtype_list,
+            cmds_catalog::devtype_load,
+            cmds_catalog::devtype_new,
+            cmds_catalog::devtype_view,
+            cmds_catalog::devtype_add_part,
+            cmds_catalog::devtype_save,
             // cmds_agents: Agenten
             cmds_agents::agents_overview,
             cmds_agents::agent_create,

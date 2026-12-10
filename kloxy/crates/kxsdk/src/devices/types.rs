@@ -169,5 +169,14 @@ pub fn from_module(m: &ModuleType) -> DeviceType {
         (_, false) => Status::Draft,
     };
     let successor = Some(m.successor.trim()).filter(|s| !s.is_empty()).map(module_type_id);
-    DeviceType { meta: Meta { status, successor, ..Meta::new(&module_type_id(&m.typ)) }, maker: m.maker.clone(), typ: m.typ.clone(), name: m.title.clone(), connections, groups, options, parts: vec![] }
+    DeviceType {
+        meta: Meta { status, successor, ..Meta::new(&module_type_id(&m.typ)) },
+        maker: m.maker.clone(),
+        typ: m.typ.clone(),
+        name: m.title.clone(),
+        connections,
+        groups,
+        options,
+        parts: vec![],
+    }
 }

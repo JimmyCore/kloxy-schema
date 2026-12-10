@@ -87,6 +87,25 @@ pub enum ConnRole {
 }
 
 impl ConnRole {
+    pub const ALL: [ConnRole; 16] = [
+        ConnRole::Other,
+        ConnRole::L,
+        ConnRole::N,
+        ConnRole::Pe,
+        ConnRole::Plus,
+        ConnRole::Zero,
+        ConnRole::SignalIn,
+        ConnRole::SignalOut,
+        ConnRole::Reference,
+        ConnRole::CoilA1,
+        ConnRole::CoilA2,
+        ConnRole::ContactCommon,
+        ConnRole::ContactMake,
+        ConnRole::ContactBreak,
+        ConnRole::Bus,
+        ConnRole::Shield,
+    ];
+
     pub fn label(self) -> &'static str {
         match self {
             ConnRole::Other => "",
@@ -268,7 +287,9 @@ impl PartFinding {
         match self {
             PartFinding::NotShown { conn, option: None } => format!("Anschluss {conn} zeigt kein Symbol."),
             PartFinding::NotShown { conn, option: Some(o) } => format!("Anschluss {conn} (Option {o}) zeigt kein Symbol."),
-            PartFinding::ShownTwice { conn, at } => format!("Anschluss {conn} ist mehrfach gezeigt: {}.", at.iter().map(|(p, pin)| format!("{} Pin {}", symbol(*p), pin + 1)).collect::<Vec<_>>().join(", ")),
+            PartFinding::ShownTwice { conn, at } => {
+                format!("Anschluss {conn} ist mehrfach gezeigt: {}.", at.iter().map(|(p, pin)| format!("{} Pin {}", symbol(*p), pin + 1)).collect::<Vec<_>>().join(", "))
+            }
             PartFinding::UnknownConn { part, pin, conn } => format!("{} Pin {}: den Anschluss {conn} hat der Typ nicht.", symbol(*part), pin + 1),
             PartFinding::NoSuchPin { part, pin } => format!("{} hat keinen Pin {}.", symbol(*part), pin + 1),
             PartFinding::NoSuchSymbol { symbol: s, .. } => format!("Symbol {s} fehlt in den Bibliotheken."),

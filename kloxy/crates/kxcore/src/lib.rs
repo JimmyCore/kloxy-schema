@@ -20,7 +20,7 @@ pub use check::{checks, sim, standard};
 pub use docs::{articles, cabinet, evaluations, lists, listtable, macros, output, projdata, projtrans, revisions, revview, terms, versions};
 pub use draw::pagejob::{PageJob, PageOut};
 pub use draw::{array, autoconnect, clipboard, insert, modify, moving, protect, search, shapes, snap, terminals, tools, wire, wires, xlink};
-pub use edit::{catalog_edit, symbol_edit, symbol_io};
+pub use edit::{catalog_edit, devtype_edit, symbol_edit, symbol_io};
 pub use plant::follow::{Ahead, AheadJob, FollowOut};
 pub use plant::project::{Lists, ListsJob};
 pub use plant::{context, devtree, inspector, io, pages, plantcmd, plc, principle, project, structure, templates};

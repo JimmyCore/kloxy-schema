@@ -31,7 +31,8 @@ export function EditToolbar({ ov, tab, goTab, q, setQ, drawFor, dirtyDraw, onLib
       {tab === "bibliothek" && <input className="sg-input" style={{ flex: 1 }} autoFocus value={q} placeholder="Suchen: Kennung, Name, Gruppe" aria-label="Symbol suchen" onChange={(e) => setQ(e.target.value)} />}
       {tab === "auswahl" && <span className="sg-muted" style={{ flex: 1, ...cell }} title={s?.text}>{s?.text}</span>}
       {tab === "zeichnen" && <span className="sg-muted" style={{ flex: 1, ...cell }}>{drawTitle(drawFor, dirtyDraw, ov?.kinds ?? [])}</span>}
-      <Seg value={tab} onChange={goTab} items={[["bibliothek", `Bibliothek ${ov?.total ?? 0}`], ["auswahl", "Auswahl speichern"], ["zeichnen", "Zeichnen"]]} />
+      {tab === "geraetetyp" && <span style={{ flex: 1 }} />}
+      <Seg value={tab} onChange={goTab} items={[["bibliothek", `Bibliothek ${ov?.total ?? 0}`], ["auswahl", "Auswahl speichern"], ["zeichnen", "Zeichnen"], ["geraetetyp", "Gerätetyp"]]} />
     </Toolbar>
   );
 }

@@ -106,7 +106,11 @@ fn a_contactor_shows_coil_main_and_auxiliary_contacts_as_part_symbols() {
     assert!(t.parts[0].main && !t.parts[1].main, "the first is the main symbol");
     assert_eq!(t.parts[1].pins.iter().map(|m| (m.pin, m.conn.as_str(), m.origin)).collect::<Vec<_>>()[..2], [(0, "1", Origin::Estimated), (1, "2", Origin::Estimated)]);
     // a make contact symbol without names: its pins are assigned by hand
-    t.parts.push(PartSymbol { symbol: "SCHLIESSER".into(), pins: vec![PinMap { pin: 0, conn: "13".into(), origin: Origin::Stored }, PinMap { pin: 1, conn: "14".into(), origin: Origin::Stored }], ..Default::default() });
+    t.parts.push(PartSymbol {
+        symbol: "SCHLIESSER".into(),
+        pins: vec![PinMap { pin: 0, conn: "13".into(), origin: Origin::Stored }, PinMap { pin: 1, conn: "14".into(), origin: Origin::Stored }],
+        ..Default::default()
+    });
     let name = |i: usize| t.parts[i].symbol.clone();
     let texts: Vec<String> = t.check_parts(pins_of).iter().map(|f| f.text(name)).collect();
     assert_eq!(texts, ["Anschluss 21 zeigt kein Symbol.", "Anschluss 22 zeigt kein Symbol."], "the break contact is missing");
