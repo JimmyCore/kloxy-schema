@@ -187,7 +187,7 @@ impl Workspace {
 
     pub fn undo(&mut self) -> bool {
         if self.doc.session.is_none() {
-            return false;
+            return self.kloxy_step(true);
         }
         let Some(mut step) = self.doc.undo.pop() else { return false };
         self.doc.navs += 1;
@@ -223,7 +223,7 @@ impl Workspace {
 
     pub fn redo(&mut self) -> bool {
         if self.doc.session.is_none() {
-            return false;
+            return self.kloxy_step(false);
         }
         let Some(mut step) = self.doc.redo.pop() else { return false };
         self.doc.navs += 1;
@@ -452,11 +452,6 @@ impl Document {
     /// State before an input or command, for [`Workspace::enforce`]. Costs hardly anything (pointers to the pages).
     pub(crate) fn rule_guard(&self) -> Guard {
         Guard { seq: self.step_seq, made: self.checkpoints, before: self.session.as_ref().map(|s| s.before()) }
-    }
-
-    /// Is there an undo step?
-    pub fn can_undo(&self) -> bool {
-        !self.undo.is_empty()
     }
 
     /// What the last undo or redo step did, briefly ("Gerät -K1 verschoben"); empty if it was

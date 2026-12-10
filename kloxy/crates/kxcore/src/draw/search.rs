@@ -174,7 +174,7 @@ impl Workspace {
 
     /// What F2 changes: the tag of the first selected device, else the first selected free text.
     pub fn rename_target(&self) -> Option<RenameTarget> {
-        let m = self.doc.session.as_ref()?.model(self.view.sel_page())?;
+        let m = self.doc.model(self.view.sel_page())?;
         let mut text = None;
         for i in self.sel_ids() {
             match m.what(i) {

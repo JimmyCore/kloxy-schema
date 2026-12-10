@@ -112,10 +112,6 @@ impl Document {
             _ => None,
         }
     }
-
-    fn is_dirty(&self) -> bool {
-        self.session.as_ref().map(|s| s.is_dirty()).unwrap_or(false)
-    }
 }
 
 /// `ver.save`: record a version. Argument: the text (empty = „Stand festgehalten“).

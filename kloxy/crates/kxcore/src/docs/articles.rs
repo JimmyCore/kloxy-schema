@@ -171,7 +171,7 @@ impl Document {
 
     /// Type for a device just placed (objects `ids` of the sheet). The message, or `None` without a device.
     pub(crate) fn type_placed(&mut self, page: i64, ids: &[kxmodel::ElementId], typ: &str, src: &ArtSources) -> Option<String> {
-        let m = self.session.as_ref()?.model(page)?;
+        let m = self.model(page)?;
         let d = m.devices.iter().find(|d| ids.contains(&d.symbol) && d.placement.is_some())?;
         let (sym, obj) = (d.placement?, d.symbol);
         Some(self.type_apply(page, sym, obj, typ, src))

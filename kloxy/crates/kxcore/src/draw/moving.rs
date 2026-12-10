@@ -74,7 +74,7 @@ impl Document {
     /// linke untere Ecke der Umrisse; `None`, wenn die Objekte keine Geometrie haben. Dieser Punkt landet beim Ziehen auf dem Raster.
     pub(crate) fn drag_anchor(&self, page: i64, ids: &[kxmodel::ElementId]) -> Option<P> {
         let s = self.session.as_ref()?;
-        let m = self.session.as_ref()?.model(page)?;
+        let m = self.model(page)?;
         let mut ids = ids.to_vec();
         m.sort_by_order(&mut ids);
         let mut lo: Option<P> = None;

@@ -190,7 +190,7 @@ impl Workspace {
             }
         }
         if let Some((o, wire)) = self.doc.pick(ev.page, p, ev.tol) {
-            out.hover = if wire { self.doc.session.as_ref().map(|s| s.wire_chain(ev.page, o)).unwrap_or_else(|| vec![o]) } else { self.expand(ev.page, &[o]) };
+            out.hover = if wire { self.doc.wire_chain(ev.page, o) } else { self.expand(ev.page, &[o]) };
             (out.hover_marks, out.hover_text) = self.hover_info(ev.page, &out.hover);
             out.cursor = if !editing {
                 None

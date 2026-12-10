@@ -61,21 +61,11 @@ pub fn transform(w: &mut Workspace, turn: Turn, what: &str) -> CommandOut {
         return no(w, "Nichts gewählt.");
     }
     let sel = w.sel_ids();
-    w.doc.checkpoint();
-    let s = w.doc.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl");
-    let tx = s.begin();
-    let done = kxsdk::ops::apply(s, page, |sheet| Edit::Turn { sheet, ids: sel, turn });
-    let n = tx.page_ops(s, page).len();
-    if let Err(e) = done {
-        w.doc.drop_checkpoint();
-        return no(w, e.to_string());
+    match w.doc.edit(page, |s| kxsdk::ops::apply(s, page, |sheet| Edit::Turn { sheet, ids: sel, turn })) {
+        Err(e) => no(w, e.to_string()),
+        Ok(done) if done.changed == 0 => no(w, "Die Auswahl lässt sich nicht so ändern."),
+        Ok(done) => ok(w, format!("{what}: {} Objekte.", done.changed), page),
     }
-    if n == 0 {
-        w.doc.drop_checkpoint();
-        return no(w, "Die Auswahl lässt sich nicht so ändern.");
-    }
-    w.doc.touch(page);
-    ok(w, format!("{what}: {n} Objekte."), page)
 }
 
 /// Brings the selection to the front or sends it to the back of the drawing order.
@@ -85,14 +75,10 @@ pub fn order(w: &mut Workspace, front: bool) -> CommandOut {
         return no(w, "Nichts gewählt.");
     }
     let sel = w.sel_ids();
-    w.doc.checkpoint();
     // the ids stay, only the places in the drawing order change: the selection still holds
-    let s = w.doc.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl");
-    if let Err(e) = kxsdk::ops::apply(s, page, |sheet| Edit::Order { sheet, ids: sel, front }) {
-        w.doc.drop_checkpoint();
+    if let Err(e) = w.doc.edit(page, |s| kxsdk::ops::apply(s, page, |sheet| Edit::Order { sheet, ids: sel, front })) {
         return no(w, e.to_string());
     }
-    w.doc.touch(page);
     ok(w, if front { "Nach vorne gebracht." } else { "Nach hinten gestellt." }, page)
 }
 

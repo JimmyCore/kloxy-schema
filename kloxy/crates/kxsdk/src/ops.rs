@@ -5,23 +5,27 @@ use kxewf::library::SymbolFile;
 use kxewf::session::store::{definition, reads_as_wire, stroke_of_style, style_of_stroke};
 use kxewf::session::Session;
 use kxewf::style::Style;
-use kxmodel::edit::{Applied, Edit, EditError, Store, Symbol};
+use kxmodel::edit::{Applied, Edit, EditError, Schematic, Symbol};
 use kxmodel::{DevPart, ElementId, Field, SheetId, What, P};
 use std::sync::Arc;
 
-/// Applies the operation that `make` builds for sheet `page`.
-pub fn apply(s: &mut Session, page: i64, make: impl FnOnce(SheetId) -> Edit) -> Result<Applied, EditError> {
-    let sheet = s.sheet_id(page).ok_or_else(|| EditError::Refused(format!("Das Blatt {page} gibt es nicht oder es ist nicht geladen.")))?;
+/// Applies the operation that `make` builds for sheet `page`, on either store.
+pub fn apply<S: Schematic + ?Sized>(s: &mut S, page: i64, make: impl FnOnce(SheetId) -> Edit) -> Result<Applied, EditError> {
+    let sheet = s.open_sheet(page).ok_or_else(|| no_sheet(page))?;
     s.apply(&make(sheet))
+}
+
+fn no_sheet(page: i64) -> EditError {
+    EditError::Refused(format!("Das Blatt {page} gibt es nicht oder es ist nicht geladen."))
 }
 
 /// Sets the text of one text element with the operation that fits what it is: a free text, a pin name, the tag, the
 /// article or another field of a device. A tag renames the device when the view carries it and it has more views
 /// ([`crate::devices::tag_renames_device`]); otherwise it gives the view to the device of that name. Any other text
 /// (a second text of the same field, a text outside a device group) is set as it is.
-pub fn set_text(s: &mut Session, page: i64, id: ElementId, text: &str) -> Result<(), EditError> {
-    let sheet = s.sheet_id(page).ok_or_else(|| EditError::Refused(format!("Das Blatt {page} gibt es nicht oder es ist nicht geladen.")))?;
-    let m = s.model(page).ok_or(EditError::NoSheet(sheet))?;
+pub fn set_text<S: Schematic + ?Sized>(s: &mut S, page: i64, id: ElementId, text: &str) -> Result<(), EditError> {
+    let sheet = s.open_sheet(page).ok_or_else(|| no_sheet(page))?;
+    let m = s.sheet(sheet).ok_or(EditError::NoSheet(sheet))?;
     let text = text.to_string();
     let first_of_field = |field: &Field| m.device_of(id).and_then(|d| d.text(field)).is_some_and(|t| t.id == id);
     let edit = match m.what(id) {
@@ -95,10 +99,11 @@ pub fn sheet_id(s: &mut Session, page: i64) -> Result<SheetId, EditError> {
 }
 
 /// Deletes the elements that are still there (a device with all its parts); one that is gone is skipped.
-pub fn delete(s: &mut Session, page: i64, ids: &[ElementId]) -> Result<Applied, EditError> {
-    let here: Vec<ElementId> = match s.doc(page) {
-        Some(d) => ids.iter().copied().filter(|i| d.obj(*i).is_some()).collect(),
+pub fn delete<S: Schematic + ?Sized>(s: &mut S, page: i64, ids: &[ElementId]) -> Result<Applied, EditError> {
+    let sheet = s.open_sheet(page).ok_or_else(|| no_sheet(page))?;
+    let here: Vec<ElementId> = match s.sheet(sheet) {
+        Some(m) => ids.iter().copied().filter(|i| m.pos_of(*i).is_some()).collect(),
         None => Vec::new(),
     };
-    apply(s, page, |sheet| Edit::Delete { sheet, ids: here })
+    s.apply(&Edit::Delete { sheet, ids: here })
 }

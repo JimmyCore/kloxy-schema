@@ -615,7 +615,8 @@ impl Workspace {
     fn input_core(&mut self, ev: InputEv) -> InputOut {
         let t = Instant::now();
         let mut out = InputOut { page: ev.page, sel_page: self.view.sel_page(), ..Default::default() };
-        if self.doc.session.is_none() {
+        // a kloxy project selects; the other tools still need the EWF session
+        if self.doc.session.is_none() && !(self.doc.kloxy.is_some() && self.tool.tool == Tool::Select) {
             return out;
         }
         // non-finite coordinates (NaN, inf) never get into the document: reject the input, the running operation stays

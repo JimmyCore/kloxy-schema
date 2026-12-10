@@ -48,7 +48,155 @@ fn a_converted_project_opens_with_the_pages_drawings_and_model_of_its_original()
     }
     // what still needs the EWF session says so; view commands work
     k.select_ids(102, [k.doc.model(102).unwrap().devices[0].symbol]);
-    let r = exec(&mut k, "mod.delete");
+    let r = exec(&mut k, "mod.copy");
     assert!(!r.ok && r.message == kxcore::commands::EWF_ONLY, "{}", r.message);
     assert!(exec(&mut k, "view.grid").ok);
+}
+
+fn ev(kind: &str, page: i64, at: [f64; 2]) -> kxcore::InputEv {
+    kxcore::InputEv { kind: kind.into(), page, x: at[0], y: at[1], tol: 3.0, shift: false, alt: false, ctrl: false }
+}
+
+#[test]
+fn clicks_and_frames_select_on_a_kloxy_schematic_as_on_its_original() {
+    let _einst = kxcore::settings::SettingsHere::enter();
+    let p = kxtest::Projekt::mehrzweckhalle("kxs-select");
+    let mut ewf = Workspace::open(p.path());
+    assert!(exec(&mut ewf, "file.tokloxy").ok);
+    let mut k = Workspace::open(&p.path().with_extension("kxs"));
+    let mut selected = 0;
+    for num in ewf.doc.page_nums() {
+        let m = ewf.doc.model(num).unwrap();
+        let spots: Vec<[f64; 2]> = m.devices.iter().filter_map(|d| d.pins.first()).map(|p| p.at).take(6).collect();
+        for at in spots {
+            for w in [&mut ewf, &mut k] {
+                w.input(ev("move", num, at));
+                w.input(ev("down", num, at));
+                w.input(ev("up", num, at));
+            }
+            let (a, b) = (ewf.input(ev("move", num, at)), k.input(ev("move", num, at)));
+            assert_eq!(a.hover, b.hover, "the hover at {at:?} on sheet {num}");
+            assert_eq!(ewf.sel_ids(), k.sel_ids(), "a click at {at:?} on sheet {num}");
+            selected += usize::from(!k.sel_ids().is_empty());
+        }
+        let paper = ewf.doc.header(num).unwrap().paper;
+        for w in [&mut ewf, &mut k] {
+            w.input(ev("down", num, [paper[0] + 1.0, paper[1] + 1.0]));
+            w.input(ev("move", num, [paper[0] + paper[2] / 2.0, paper[1] + paper[3] / 2.0]));
+            w.input(ev("up", num, [paper[0] + paper[2] / 2.0, paper[1] + paper[3] / 2.0]));
+        }
+        assert_eq!(ewf.sel_ids(), k.sel_ids(), "a frame over a quarter of sheet {num}");
+    }
+    assert!(selected > 20, "clicks hit something: {selected}");
+}
+
+/// Pins of every device on the sheet, by element, rounded to what EWF keeps.
+fn pins(w: &Workspace, num: i64) -> Vec<(kxmodel::ElementId, [i64; 2])> {
+    let m = w.doc.model(num).unwrap();
+    m.devices.iter().flat_map(|d| d.pins.iter()).map(|p| (p.id, [(p.at[0] * 100.0).round() as i64, (p.at[1] * 100.0).round() as i64])).collect()
+}
+
+/// A device with two pins on a sheet `keep` takes, that EWF lets turn without breaking a rule: the sheet and its parts.
+fn turnable(ewf: &mut Workspace, keep: impl Fn(&kxmodel::Sheet) -> bool) -> (i64, Vec<kxmodel::ElementId>) {
+    let sheets: Vec<(i64, std::sync::Arc<kxmodel::Sheet>)> = ewf.doc.page_nums().into_iter().filter_map(|n| ewf.doc.model(n).filter(|m| keep(m)).map(|m| (n, m))).collect();
+    let mut turns = |num: i64, d: &kxmodel::Placement| {
+        ewf.select_ids(num, d.members.iter().copied());
+        exec(ewf, "mod.rotate").ok && exec(ewf, "edit.undo").ok
+    };
+    sheets.iter().find_map(|(n, m)| m.devices.iter().filter(|d| d.pins.len() > 1).find(|d| turns(*n, d)).map(|d| (*n, d.members.clone()))).expect("a device that turns")
+}
+
+/// What both stores must agree on after a step: drawing order, pins, free texts.
+type State = (Vec<kxmodel::ElementId>, Vec<(kxmodel::ElementId, [i64; 2])>, Vec<String>);
+
+fn state(w: &Workspace, num: i64) -> State {
+    let m = w.doc.model(num).unwrap();
+    (m.order.clone(), pins(w, num), m.texts.iter().map(|t| t.text.clone()).collect())
+}
+
+#[test]
+fn turning_ordering_texts_and_deleting_work_on_a_kloxy_schematic_as_on_its_original_with_undo() {
+    let _einst = kxcore::settings::SettingsHere::enter();
+    let p = kxtest::Projekt::mehrzweckhalle("kxs-edit");
+    let mut ewf = Workspace::open(p.path());
+    assert!(exec(&mut ewf, "file.tokloxy").ok);
+    let mut k = Workspace::open(&p.path().with_extension("kxs"));
+    let (num, device) = turnable(&mut ewf, |m| !m.texts.is_empty());
+    let start = state(&k, num);
+    assert_eq!(start, state(&ewf, num));
+    let m = k.doc.model(num).unwrap();
+    let text = m.texts[0].id;
+    let steps: [(&str, Vec<kxmodel::ElementId>, Option<String>); 5] = [
+        ("mod.rotate", device.clone(), None),
+        ("mod.mirror", device.clone(), None),
+        ("mod.back", device.clone(), None),
+        ("text.set", vec![text], Some(format!("{}\nGeändert", text.as_u32()))),
+        ("mod.delete", device.clone(), None),
+    ];
+    for (cmd, sel, arg) in &steps {
+        for w in [&mut ewf, &mut k] {
+            w.select_ids(num, sel.iter().copied());
+            let r = kxcore::exec_arg(w, cmd, arg.as_deref());
+            assert!(r.ok, "{cmd}: {}", r.message);
+        }
+        assert_eq!(state(&k, num), state(&ewf, num), "after {cmd}");
+        assert_ne!(state(&k, num), start, "{cmd} changed the sheet");
+    }
+    assert!(k.doc.model(num).unwrap().pos_of(device[0]).is_none(), "the device is deleted");
+    for _ in &steps {
+        assert!(exec(&mut k, "edit.undo").ok);
+    }
+    assert_eq!(state(&k, num), start, "undo brings every step back");
+    assert!(!exec(&mut k, "edit.undo").ok, "nothing more to undo");
+    for _ in &steps {
+        assert!(exec(&mut k, "edit.redo").ok);
+    }
+    assert_eq!(state(&k, num), state(&ewf, num), "redo does every step again");
+}
+
+#[test]
+fn a_kloxy_schematic_saves_its_edits_and_opens_with_them_again() {
+    let _einst = kxcore::settings::SettingsHere::enter();
+    let p = kxtest::Projekt::mehrzweckhalle("kxs-save");
+    let mut ewf = Workspace::open(p.path());
+    assert!(exec(&mut ewf, "file.tokloxy").ok);
+    let dir = p.path().with_extension("kxs");
+    let mut k = Workspace::open(&dir);
+    let (num, device) = turnable(&mut ewf, |_| true);
+    assert!(!k.flags().dirty && !k.flags().can_undo);
+    k.select_ids(num, device.iter().copied());
+    assert!(exec(&mut k, "mod.rotate").ok);
+    assert!(k.flags().dirty && k.flags().can_undo);
+    let r = exec(&mut k, "file.save");
+    assert!(r.ok, "{}", r.message);
+    assert!(!k.flags().dirty, "saved");
+    assert!(k.flags().can_undo, "the undo history stays");
+    let edited = state(&k, num);
+    let again = Workspace::open(&dir);
+    assert_eq!(state(&again, num), edited, "opened again with the turn");
+    assert_ne!(state(&ewf, num), edited, "the turn changed the sheet");
+}
+
+#[test]
+fn a_turn_that_joins_two_nets_is_refused_on_a_kloxy_schematic_as_on_its_original() {
+    let _einst = kxcore::settings::SettingsHere::enter();
+    let p = kxtest::Projekt::mehrzweckhalle("kxs-rules");
+    let mut ewf = Workspace::open(p.path());
+    assert!(exec(&mut ewf, "file.tokloxy").ok);
+    let mut k = Workspace::open(&p.path().with_extension("kxs"));
+    let refused = |w: &mut Workspace, num: i64, d: &kxmodel::Placement| {
+        w.select_ids(num, d.members.iter().copied());
+        let r = exec(w, "mod.rotate");
+        (!r.ok).then_some(r.message)
+    };
+    let sheets: Vec<(i64, std::sync::Arc<kxmodel::Sheet>)> = ewf.doc.page_nums().into_iter().filter_map(|n| ewf.doc.model(n).map(|m| (n, m))).collect();
+    let (num, device, message) = sheets
+        .iter()
+        .find_map(|(n, m)| m.devices.iter().find_map(|d| refused(&mut ewf, *n, d).filter(|t| t.contains("verbände")).map(|t| (*n, d.clone(), t))))
+        .expect("a turn EWF refuses because it joins two nets");
+    let start = state(&k, num);
+    let r = refused(&mut k, num, &device).expect("refused on kloxy too");
+    assert_eq!(r, message);
+    assert_eq!(state(&k, num), start, "the turn is taken back");
+    assert!(!k.flags().can_undo && !k.flags().dirty, "no step is left");
 }
