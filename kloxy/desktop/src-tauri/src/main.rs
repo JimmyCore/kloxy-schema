@@ -196,6 +196,7 @@ fn main() {
             cmds_catalog::devtype_list,
             cmds_catalog::devtype_load,
             cmds_catalog::devtype_new,
+            cmds_catalog::devtype_from_article,
             cmds_catalog::devtype_view,
             cmds_catalog::devtype_add_part,
             cmds_catalog::devtype_save,

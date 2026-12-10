@@ -10,6 +10,7 @@
 //! - [`check`] consistency check of the whole catalog
 //! - [`import`] product lists (Excel or CSV): plan first, then apply
 //! - [`xlsx`]   cell values of an Excel workbook ([`xlsx_write`] writes one, [`bmecat_write`] a BMEcat file)
+//! - [`type_from`] draft device types from an article's connection picture (manufacturer data, ETIM)
 //! - [`search`] words in any order, umlauts and case ignored, best first
 //! - [`cache`]  local read copy for work without the network drive (read-only while offline)
 //! - [`zip`]    ZIP archives (read by name, write deflated)
@@ -25,6 +26,7 @@ pub mod model;
 pub mod search;
 pub mod seed;
 pub mod store;
+pub mod type_from;
 pub mod xlsx;
 pub mod xlsx_write;
 pub mod zip;
