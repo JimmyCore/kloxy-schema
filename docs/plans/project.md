@@ -1,7 +1,8 @@
 ---
 id: PRJ
 title: The whole project, not only the schematic
-status: idea
+status: active
+branch: prj-1
 ---
 
 ## Goal
@@ -53,7 +54,7 @@ lives in the new crate `kxproject` (format and data layer), and a project holds 
 
 | Id | Stage | Done when | Status |
 |---|---|---|---|
-| PRJ-1 | Project model in `kxproject` (layer entry first): typed objects above with ids, references by id, operations, invariants (no dangling reference, no delete while in use, one owner per fact); no files, no UI | invariant tests: deleting a used party is refused with its uses, renaming a company shows in every reference; the layer check passes | open |
+| PRJ-1 | Project model in `kxproject` (layer entry first): typed objects above with ids, references by id, operations, invariants (no dangling reference, no delete while in use, one owner per fact); no files, no UI | invariant tests: deleting a used party is refused with its uses, renaming a company shows in every reference; the layer check passes | done |
 | PRJ-2 | Store and migration: kloxy project files per object kind; a project lists its schematics (EWF or kloxy), the EWF sidecar becomes the link to its schematic; today's header, attributes, plant names, functions and locations move into the project without loss; undo and proposal on the project store | an existing EWF project opens with all its data in the new model, a second schematic is added to it, and both save back unchanged | open |
 | PRJ-3 | Companies and people as company master data behind a repository (address book), project parties as links; import from vCard, CSV and Excel | a company used in five projects is changed once and shows in all five | open |
 | PRJ-4 | Field catalog over the project model and custom attributes per object kind (company standard); title blocks and lists read project fields | the title block shows client and installer from the parties; a company attribute "Garantie bis" appears in a list and a form | open |

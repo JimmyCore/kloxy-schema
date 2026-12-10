@@ -1,0 +1,393 @@
+//! Fields of the project head and the project objects, and their stored values.
+
+use super::{number, Access, Catalog, Defs, FieldType, Link, Subject};
+use crate::kinds::{ObjectId, ObjectRef};
+use crate::{
+    Address, AttributeDef, Cabinet, Company, Counted, Date, Document, DocumentKind, Head, Id, Issue, IssuePurpose, IssuedDoc, Location, LocationKind, LocationLevel, NetworkForm, ObjectKind, Offer,
+    OfferPosition, OfferStatus, Order, OrderKind, OrderStatus, Party, PartyRole, Person, Phase, Plant, PlantStatus, Price, Progress, ProjectStatus, Quantity, Release, Schematic, SchematicFormat,
+    Scope, Space, SpaceKind, Trade, Value,
+};
+
+/// Stored values by field or relation key. Parts (offer positions, issued documents) have their own reader and stand
+/// here with no value.
+pub type Values = Vec<(&'static str, Option<Value>)>;
+
+const P: Access = Access::Project;
+
+fn obj(k: ObjectKind) -> Subject {
+    Subject::Object(k)
+}
+
+fn choice(c: &[(&'static str, &'static str)]) -> FieldType {
+    FieldType::Choice(c.to_vec())
+}
+
+fn address(d: Defs<'_>) -> Defs<'_> {
+    d.text("street", "Strasse", P).text("postcode", "PLZ", P).text("place", "Ort", P).text("region", "Kanton, Region", P).text("country", "Land", P)
+}
+
+pub(super) fn define(c: &mut Catalog) {
+    use ObjectKind as K;
+    Defs::of(c, Subject::Head)
+        .text("number", "Projektnummer", P)
+        .text("name", "Projektname", P)
+        .text("short_name", "Kurzname", P)
+        .text("erp_number", "ERP-Nummer", P)
+        .field("phase", "Phase SIA 112", choice(Phase::CHOICES), P)
+        .field("status", "Projektstatus", choice(ProjectStatus::CHOICES), P)
+        .field("start", "Beginn", FieldType::Date, P)
+        .field("handover", "Übergabe", FieldType::Date, P)
+        .field("warranty_end", "Garantie bis", FieldType::Date, P)
+        .text("language", "Sprache", P)
+        .text("currency", "Währung", P)
+        .field("vat", "MWST-Satz", FieldType::Rate, P)
+        .text("standard_profile", "Normprofil", P)
+        .text("client_profile", "Bauherrenprofil", P)
+        .text("standard_version", "Version Firmenstandard", P)
+        .one("site", "Areal", obj(K::Space), Link::Id, P);
+
+    let d = Defs::of(c, obj(K::Space)).field("kind", "Art", choice(SpaceKind::CHOICES), P).text("code", "Code", P).text("name", "Name", P);
+    address(d).text("register_id", "EGRID / EGID", P).text("usage", "Nutzung", P).text("ifc_guid", "IFC-GUID", P).one("parent", "Liegt in", obj(K::Space), Link::Id, P);
+
+    Defs::of(c, obj(K::Location))
+        .field("level", "Ebene", choice(LocationLevel::CHOICES), P)
+        .text("code", "Code", P)
+        .text("name", "Name", P)
+        .field("kind", "Art", choice(LocationKind::CHOICES), P)
+        .text("designation", "Kennzeichnung", Access::Derived)
+        .one("space", "Im Gebäude", obj(K::Space), Link::Id, P)
+        .one("cabinet", "Schrank", obj(K::Cabinet), Link::Reverse, Access::Derived);
+
+    Defs::of(c, obj(K::Cabinet))
+        .text("name", "Name", P)
+        .field("network_form", "Netzform", choice(NetworkForm::CHOICES), P)
+        .field("rated_current_a", "Bemessungsstrom", number("A"), P)
+        .field("short_circuit_ka", "Kurzschlussstrom", number("kA"), P)
+        .text("upstream_protection", "Vorsicherung", P)
+        .text("control_voltages", "Steuerspannungen", P)
+        .text("ip_rating", "Schutzart", P)
+        .one("location", "Ort", obj(K::Location), Link::Id, P)
+        .one("builder", "Schaltanlagenbauer", obj(K::Party), Link::Id, P);
+
+    let d = Defs::of(c, obj(K::Company)).text("name", "Name", P).text("legal_form", "Rechtsform", P).text("uid", "UID / MWST-Nr.", P);
+    address(d).text("phone", "Telefon", P).text("email", "E-Mail", P).text("web", "Web", P).text("iban", "IBAN", P).text("erp_number", "ERP-Nummer", P).text(
+        "master_key",
+        "Adressbuch-Schlüssel",
+        Access::Derived,
+    );
+
+    Defs::of(c, obj(K::Person)).text("name", "Name", P).text("function", "Funktion", P).text("email", "E-Mail", P).text("phone", "Telefon", P).one("company", "Firma", obj(K::Company), Link::Id, P);
+
+    Defs::of(c, obj(K::Trade)).text("code", "Code", P).text("name", "Name", P).text("bkp", "BKP / eBKP-H", P);
+
+    Defs::of(c, obj(K::Party))
+        .field("role", "Rolle", choice(PartyRole::CHOICES), P)
+        .one("company", "Firma", obj(K::Company), Link::Id, P)
+        .many("contacts", "Kontakte", obj(K::Person), Link::Id, P)
+        .one("trade", "Gewerk", obj(K::Trade), Link::Id, P);
+
+    let mut d = Defs::of(c, obj(K::Plant))
+        .text("code", "Anlagencode", P)
+        .text("name", "Name", P)
+        .text("plant_type", "Anlagentyp", P)
+        .field("progress", "Fortschritt", choice(Progress::CHOICES), P)
+        .field("status", "Status", choice(PlantStatus::CHOICES), Access::Derived)
+        .one("trade", "Gewerk", obj(K::Trade), Link::Id, P)
+        .many("serves", "Versorgt", obj(K::Space), Link::Id, P)
+        .one("cabinet", "Schrank", obj(K::Cabinet), Link::Id, P);
+    for s in Scope::ALL {
+        d = d.one(scope_key(*s), s.label(), obj(K::Party), Link::Id, P);
+    }
+
+    Defs::of(c, obj(K::Schematic)).text("name", "Name", P).field("format", "Format", choice(SchematicFormat::CHOICES), P).one("cabinet", "Schrank", obj(K::Cabinet), Link::Id, P).one(
+        "trade",
+        "Gewerk",
+        obj(K::Trade),
+        Link::Id,
+        P,
+    );
+
+    Defs::of(c, obj(K::Offer))
+        .text("number", "Offertnummer", P)
+        .field("version", "Version", FieldType::Integer, P)
+        .field("date", "Datum", FieldType::Date, P)
+        .field("valid_until", "Gültig bis", FieldType::Date, P)
+        .field("discount", "Rabatt", FieldType::Rate, P)
+        .field("vat", "MWST-Satz", FieldType::Rate, P)
+        .field("status", "Status", choice(OfferStatus::CHOICES), P)
+        .one("customer", "Kunde", obj(K::Party), Link::Id, P)
+        .many("positions", "Positionen", Subject::OfferPosition, Link::Part, P);
+
+    Defs::of(c, Subject::OfferPosition)
+        .text("number", "Position", P)
+        .text("text", "Text", P)
+        .text("unit", "Einheit", P)
+        .field("quantity", "Menge", number(""), P)
+        .field("counted", "Menge aus dem Modell", choice(Counted::CHOICES), P)
+        .text("count_article", "Gezählter Artikel", P)
+        .field("price", "Einheitspreis", FieldType::Money, P)
+        .text("price_article", "Preis aus Artikel", P)
+        .one("plant", "Anlage", obj(K::Plant), Link::Id, P)
+        .one("count_plant", "Gezählte Anlage", obj(K::Plant), Link::Id, P);
+
+    Defs::of(c, obj(K::Order))
+        .text("number", "Auftragsnummer", P)
+        .field("kind", "Art", choice(OrderKind::CHOICES), P)
+        .field("amount", "Betrag", FieldType::Money, P)
+        .field("date", "Datum", FieldType::Date, P)
+        .field("status", "Status", choice(OrderStatus::CHOICES), P)
+        .one("customer", "Kunde", obj(K::Party), Link::Id, P)
+        .one("offer", "Offerte", obj(K::Offer), Link::Id, P)
+        .one("parent", "Hauptauftrag", obj(K::Order), Link::Id, P)
+        .many("plants", "Anlagen", obj(K::Plant), Link::Id, P);
+
+    Defs::of(c, obj(K::Document))
+        .text("number", "Dokumentnummer", P)
+        .text("title", "Titel", P)
+        .field("kind", "Art", choice(DocumentKind::CHOICES), P)
+        .text("dcc", "Dokumentart (DCC)", P)
+        .text("revision", "Index", P)
+        .field("release", "Freigabe", choice(Release::CHOICES), P)
+        .one("schematic", "Schema", obj(K::Schematic), Link::Id, P)
+        .one("sheet", "Blatt", Subject::Sheet, Link::Id, P)
+        .one("plant", "Anlage", obj(K::Plant), Link::Id, P);
+
+    Defs::of(c, obj(K::Issue)).field("date", "Datum", FieldType::Date, P).field("purpose", "Zweck", choice(IssuePurpose::CHOICES), P).one("to", "Empfänger", obj(K::Party), Link::Id, P).many(
+        "items",
+        "Dokumente",
+        Subject::IssuedDoc,
+        Link::Part,
+        P,
+    );
+
+    Defs::of(c, Subject::IssuedDoc).text("revision", "Index beim Versand", P).one("document", "Dokument", obj(K::Document), Link::Id, P);
+
+    let kinds: Vec<(&'static str, &'static str)> = ObjectKind::ALL.iter().map(|k| (k.code(), k.label())).collect();
+    Defs::of(c, obj(K::AttributeDef)).text("key", "Schlüssel", P).text("label", "Bezeichnung", P).field("applies_to", "Gilt für", FieldType::Choice(kinds), P).text("value_type", "Werttyp", P).field(
+        "required",
+        "Pflichtfeld",
+        FieldType::Bool,
+        P,
+    );
+}
+
+/// The relation key of a scope on a plant.
+pub fn scope_key(s: Scope) -> &'static str {
+    match s {
+        Scope::Planning => "planning",
+        Scope::Supply => "supply",
+        Scope::Mounting => "mounting",
+        Scope::Wiring => "wiring",
+        Scope::Commissioning => "commissioning",
+    }
+}
+
+fn text(s: &str) -> Option<Value> {
+    (!s.is_empty()).then(|| Value::Text(s.to_string()))
+}
+
+fn code(c: &'static str) -> Option<Value> {
+    Some(Value::Text(c.to_string()))
+}
+
+fn num(x: Option<f64>) -> Option<Value> {
+    x.map(Value::Number)
+}
+
+fn date(x: Option<Date>) -> Option<Value> {
+    x.map(Value::Date)
+}
+
+fn one<T>(x: Option<Id<T>>) -> Option<Value>
+where
+    ObjectId: From<Id<T>>,
+{
+    x.map(|i| Value::Ref(i.into()))
+}
+
+fn many<T>(xs: &[Id<T>]) -> Option<Value>
+where
+    ObjectId: From<Id<T>>,
+{
+    (!xs.is_empty()).then(|| Value::Refs(xs.iter().map(|i| ObjectId::from(*i)).collect()))
+}
+
+fn address_values(a: &Address) -> Values {
+    let Address { street, postcode, place, region, country } = a;
+    vec![("street", text(street)), ("postcode", text(postcode)), ("place", text(place)), ("region", text(region)), ("country", text(country))]
+}
+
+/// Stored values of the head.
+pub fn head_values(h: &Head) -> Values {
+    let Head { number, name, short_name, erp_number, phase, status, start, handover, warranty_end, language, currency, vat, site, standard_profile, client_profile, standard_version } = h;
+    vec![
+        ("number", text(number)),
+        ("name", text(name)),
+        ("short_name", text(short_name)),
+        ("erp_number", text(erp_number)),
+        ("phase", code(phase.code())),
+        ("status", code(status.code())),
+        ("start", date(*start)),
+        ("handover", date(*handover)),
+        ("warranty_end", date(*warranty_end)),
+        ("language", text(language)),
+        ("currency", text(currency)),
+        ("vat", Some(Value::Rate(*vat))),
+        ("site", one(*site)),
+        ("standard_profile", text(standard_profile)),
+        ("client_profile", text(client_profile)),
+        ("standard_version", text(standard_version)),
+    ]
+}
+
+/// Stored values of an object.
+pub fn object_values(o: ObjectRef<'_>) -> Values {
+    match o {
+        ObjectRef::Space(x) => {
+            let Space { kind, parent, code: c, name, address, register_id, usage, ifc_guid } = x;
+            let mut v = vec![("kind", code(kind.code())), ("parent", one(*parent)), ("code", text(c)), ("name", text(name))];
+            v.extend(address_values(address));
+            v.extend([("register_id", text(register_id)), ("usage", text(usage)), ("ifc_guid", text(ifc_guid))]);
+            v
+        }
+        ObjectRef::Location(x) => {
+            let Location { level, code: c, name, kind, space } = x;
+            vec![("level", code(level.code())), ("code", text(c)), ("name", text(name)), ("kind", code(kind.code())), ("space", one(*space))]
+        }
+        ObjectRef::Cabinet(x) => {
+            let Cabinet { location, name, network_form, rated_current_a, short_circuit_ka, upstream_protection, control_voltages, ip_rating, builder } = x;
+            let voltages: Vec<String> = control_voltages.iter().map(|v| v.to_string()).collect();
+            vec![
+                ("location", one(Some(*location))),
+                ("name", text(name)),
+                ("network_form", network_form.and_then(|n| code(n.code()))),
+                ("rated_current_a", num(*rated_current_a)),
+                ("short_circuit_ka", num(*short_circuit_ka)),
+                ("upstream_protection", text(upstream_protection)),
+                ("control_voltages", text(&voltages.join(", "))),
+                ("ip_rating", text(ip_rating)),
+                ("builder", one(*builder)),
+            ]
+        }
+        ObjectRef::Company(x) => {
+            let Company { name, legal_form, uid, address, phone, email, web, iban, erp_number, master_key } = x;
+            let mut v = vec![("name", text(name)), ("legal_form", text(legal_form)), ("uid", text(uid))];
+            v.extend(address_values(address));
+            v.extend([("phone", text(phone)), ("email", text(email)), ("web", text(web)), ("iban", text(iban)), ("erp_number", text(erp_number)), ("master_key", text(master_key))]);
+            v
+        }
+        ObjectRef::Person(x) => {
+            let Person { name, function, email, phone, company } = x;
+            vec![("name", text(name)), ("function", text(function)), ("email", text(email)), ("phone", text(phone)), ("company", one(*company))]
+        }
+        ObjectRef::Trade(x) => {
+            let Trade { code: c, name, bkp } = x;
+            vec![("code", text(c)), ("name", text(name)), ("bkp", text(bkp))]
+        }
+        ObjectRef::Party(x) => {
+            let Party { role, company, contacts, trade } = x;
+            vec![("role", code(role.code())), ("company", one(Some(*company))), ("contacts", many(contacts)), ("trade", one(*trade))]
+        }
+        ObjectRef::Plant(x) => {
+            let Plant { code: c, name, trade, plant_type, serves, cabinet, progress, scopes } = x;
+            let mut v = vec![
+                ("code", text(c)),
+                ("name", text(name)),
+                ("trade", one(*trade)),
+                ("plant_type", text(plant_type)),
+                ("serves", many(serves)),
+                ("cabinet", one(*cabinet)),
+                ("progress", code(progress.code())),
+            ];
+            for s in Scope::ALL {
+                v.push((scope_key(*s), one(scopes.iter().find(|a| a.scope == *s).map(|a| a.party))));
+            }
+            v
+        }
+        ObjectRef::Schematic(x) => {
+            let Schematic { name, format, cabinet, trade } = x;
+            vec![("name", text(name)), ("format", code(format.code())), ("cabinet", one(*cabinet)), ("trade", one(*trade))]
+        }
+        ObjectRef::Offer(x) => {
+            let Offer { number, version, date: d, valid_until, customer, positions: _, discount, vat, status } = x;
+            vec![
+                ("number", text(number)),
+                ("version", Some(Value::Number(f64::from(*version)))),
+                ("date", date(*d)),
+                ("valid_until", date(*valid_until)),
+                ("customer", one(Some(*customer))),
+                ("positions", None),
+                ("discount", Some(Value::Rate(*discount))),
+                ("vat", Some(Value::Rate(*vat))),
+                ("status", code(status.code())),
+            ]
+        }
+        ObjectRef::Order(x) => {
+            let Order { number, kind, customer, offer, parent, plants, amount, date: d, status } = x;
+            vec![
+                ("number", text(number)),
+                ("kind", code(kind.code())),
+                ("customer", one(Some(*customer))),
+                ("offer", one(*offer)),
+                ("parent", one(*parent)),
+                ("plants", many(plants)),
+                ("amount", amount.map(Value::Money)),
+                ("date", date(*d)),
+                ("status", code(status.code())),
+            ]
+        }
+        ObjectRef::Document(x) => {
+            let Document { number, title, kind, dcc, schematic, sheet, plant, revision, release } = x;
+            vec![
+                ("number", text(number)),
+                ("title", text(title)),
+                ("kind", code(kind.code())),
+                ("dcc", text(dcc)),
+                ("schematic", one(*schematic)),
+                ("sheet", sheet.map(|s| Value::Number(f64::from(s.as_u32())))),
+                ("plant", one(*plant)),
+                ("revision", text(revision)),
+                ("release", code(release.code())),
+            ]
+        }
+        ObjectRef::Issue(x) => {
+            let Issue { date: d, to, purpose, items: _ } = x;
+            vec![("date", date(*d)), ("to", one(Some(*to))), ("purpose", code(purpose.code())), ("items", None)]
+        }
+        ObjectRef::AttributeDef(x) => {
+            let AttributeDef { key, label, applies_to, value_type, required } = x;
+            vec![("key", text(key)), ("label", text(label)), ("applies_to", code(applies_to.code())), ("value_type", text(&value_type.label())), ("required", Some(Value::Bool(*required)))]
+        }
+    }
+}
+
+/// Stored values of an offer position: the stated quantity and price, and where they come from.
+pub fn position_values(p: &OfferPosition) -> Values {
+    let OfferPosition { number, text: t, unit, quantity, price, plant } = p;
+    let (counted, count_article, count_plant) = match quantity {
+        Quantity::Counted { count, .. } => (code(count.what.code()), text(&count.article), one(count.plant)),
+        Quantity::Manual(_) => (None, None, None),
+    };
+    let price_article = match price {
+        Price::Article { number, .. } => text(number),
+        Price::Manual(_) => None,
+    };
+    vec![
+        ("number", text(number)),
+        ("text", text(t)),
+        ("unit", text(unit)),
+        ("quantity", num(quantity.stated())),
+        ("counted", counted),
+        ("count_article", count_article),
+        ("count_plant", count_plant),
+        ("price", price.stated().map(Value::Money)),
+        ("price_article", price_article),
+        ("plant", one(*plant)),
+    ]
+}
+
+/// Stored values of a document in an issue.
+pub fn issued_values(d: &IssuedDoc) -> Values {
+    let IssuedDoc { document, revision } = d;
+    vec![("document", one(Some(*document))), ("revision", text(revision))]
+}
