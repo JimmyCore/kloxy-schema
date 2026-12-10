@@ -10,7 +10,7 @@ mod master;
 mod model;
 pub mod project;
 
-pub use model::{cable_values, channel_values, conductor_values, device_text_key, device_values, potential_values, terminal_kind_code};
+pub use model::{cable_values, channel_values, class_code, conductor_values, device_text_key, device_values, potential_values, role_code, terminal_kind_code};
 
 use crate::ObjectKind;
 use kxmodel::Field;
