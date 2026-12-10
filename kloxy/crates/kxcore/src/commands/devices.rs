@@ -51,6 +51,24 @@ pub(crate) fn type_and_options(w: &Workspace, devs: &Devices, dev: DeviceId) -> 
     (ty, chosen)
 }
 
+/// What the wiring rules know of each device beyond the sheets: its type with the chosen options (company catalog
+/// first, then the PLC module data) and the power of its article.
+pub(crate) fn facts_of(kp: Option<&kxsdk::project::sidecar::KProject>, devs: &Devices) -> kxsdk::rules::wiring::FactsOf {
+    let root = crate::base::settings::catalog_dir();
+    let cat = kxcatalog::Catalog::open(&root);
+    let plc = crate::plant::plc::plc_catalog();
+    devs.devices()
+        .iter()
+        .filter_map(|d| {
+            let article = kxsdk::devices::article_of(devs, d.id)?;
+            let ty = kxsdk::devices::type_of(devs, d.id, &cat.device_types, |a| plc.get(a).cloned());
+            let va = cat.products.iter().find(|p| p.typ.trim().eq_ignore_ascii_case(article)).and_then(|p| p.connection.as_ref()).and_then(|c| c.va);
+            let chosen = kp.map(|k| k.options_of(d.id).to_vec()).unwrap_or_default();
+            (ty.is_some() || va.is_some()).then_some((d.id, kxsdk::rules::wiring::DeviceFacts { ty, chosen, va }))
+        })
+        .collect()
+}
+
 /// `dev.option`: chooses an option of the selected device's type (`stoermeldung`), takes it away (`stoermeldung aus`)
 /// or toggles it (key alone). Choosing one option of a choice takes the others away.
 pub(super) fn set_option(w: &mut Workspace, arg: Option<&str>) -> CommandOut {

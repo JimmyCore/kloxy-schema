@@ -308,8 +308,31 @@ impl Document {
         Ok(Findings { gen: self.gen, items, note })
     }
 
-    /// Checks the devices of the project: a connection shown on two views, a part symbol that belongs to no device.
+    /// The wiring rules over all sheets: connections of the devices against what their types say. Loads all sheets.
+    fn wiring_check(&mut self) -> Result<Vec<kxsdk::rules::wiring::WiringFinding>, String> {
+        let Some(s) = self.session.as_mut().filter(|s| s.project().is_some()) else { return Ok(vec![]) };
+        let devs = s.devices();
+        let facts = crate::commands::devices::facts_of(self.kp.as_ref(), &devs);
+        if facts.is_empty() {
+            return Ok(vec![]);
+        }
+        let s = self.session.as_mut().ok_or("Kein Schema geöffnet.")?;
+        let mut models = Vec::new();
+        for page in s.page_nums() {
+            s.ensure_loaded(page).map_err(|e| e.to_string())?;
+            if let (Some(id), Some(sheet)) = (s.sheet_id(page), s.model(page)) {
+                models.push((id, page, sheet));
+            }
+        }
+        let views: Vec<kxsdk::checks::attributes::SheetView> = models.iter().map(|(id, page, sheet)| kxsdk::checks::attributes::SheetView { id: *id, page: *page, sheet }).collect();
+        let report = kxsdk::checks::attributes::check(&views, &devs);
+        Ok(kxsdk::rules::wiring::check(&views, &devs, &report, &facts))
+    }
+
+    /// Checks the devices of the project: a connection shown on two views, a part symbol that belongs to no device, and
+    /// the wiring rules.
     pub fn device_check(&mut self) -> Result<Findings, String> {
+        let wiring = self.wiring_check()?;
         let s = self.session.as_mut().ok_or("Kein Schema geöffnet.")?;
         if s.project().is_none() {
             return Ok(Findings { gen: self.gen, items: vec![], note: "Geräte gibt es nur in Projekten.".into() });
@@ -334,6 +357,12 @@ impl Document {
             let _ = s.ensure_loaded(page);
             let objs = s.model(page).map(|m| m.devices.iter().filter(|d| d.placement.is_some_and(|p| views.contains(&p))).map(|d| d.symbol).collect()).unwrap_or_default();
             items.push(Finding { idx: items.len(), rule: rule.into(), severity: "warnung", page, objs, at: None, text, fix: None });
+        }
+        for f in wiring {
+            let page = f.objs.first().map(|o| o.page).unwrap_or(0);
+            let objs = f.objs.iter().filter(|o| o.page == page).map(|o| o.id).collect();
+            let severity = if f.severity == kxewf::session::nets::Severity::Error { "fehler" } else { "warnung" };
+            items.push(Finding { idx: items.len(), rule: f.rule.label().into(), severity, page, objs, at: None, text: f.text, fix: None });
         }
         Ok(Findings { gen: self.gen, items, note: String::new() })
     }
@@ -407,7 +436,7 @@ pub fn check_texts_cmd(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     }
 }
 
-/// `check.devices`: checks the devices (connections drawn twice, part symbols without a device).
+/// `check.devices`: checks the devices (connections drawn twice, part symbols without a device, the wiring rules).
 pub fn check_devices_cmd(w: &mut Workspace) -> CommandOut {
     match w.doc.device_check() {
         Ok(f) => out(w, true, findings_msg("Geräte", &f), vec![]),
