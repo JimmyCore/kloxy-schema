@@ -2685,6 +2685,7 @@ dependencies = [
  "kxkxp",
  "kxmodel",
  "kxplc",
+ "kxproject",
  "kxtest",
  "schemars 0.8.22",
  "serde",

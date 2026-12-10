@@ -106,6 +106,9 @@ pub struct KProject {
     /// devices supplied by others ("Fremdlieferung"): checked only for what is drawn, not ordered
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub foreign: Vec<kxmodel::DeviceId>,
+    /// the project values this schematic last received from its project, to tell its own changes from the project's
+    #[serde(default, skip_serializing_if = "super::solution::Received::is_empty")]
+    pub received: super::solution::Received,
 }
 
 impl KProject {
