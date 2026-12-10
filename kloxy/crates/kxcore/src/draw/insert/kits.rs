@@ -4,7 +4,7 @@ use super::P;
 use crate::commands::CommandOut;
 use crate::out::{no, ok};
 use crate::workspace::Workspace;
-use kxsdk::wiring::kits::{rail_geometry, strip_context, KITS};
+use kxsdk::wiring::kits::{place_kit, rail_geometry, KitGeometry, KitSyms, KITS};
 use serde::Serialize;
 
 /// What a kit draws at a place (for the shadow image and for placing).
@@ -22,6 +22,9 @@ pub struct KitPlan {
     pub new_rails: Option<usize>,
     /// rails that come into being: name, height, left, right
     pub rails_preview: Vec<(String, f64, f64, f64)>,
+    /// what is placed
+    #[serde(skip)]
+    pub geometry: KitGeometry,
 }
 
 /// Kits for the selection: (name, hint).
@@ -63,9 +66,10 @@ pub fn kit_plan(w: &mut Workspace, page: i64, k: usize, x0: f64) -> Result<KitPl
     let line = w.terminal_line(page);
     let protect = w.protect_line(page);
     let g = kxsdk::wiring::kits::kit_geometry_at(k, &rails, x0, line, protect)?;
-    plan.wires = g.wires;
-    plan.terms = g.terms;
-    plan.cores = g.cores;
+    plan.wires = g.wires.clone();
+    plan.terms = g.terms.clone();
+    plan.cores = g.cores.clone();
+    plan.geometry = g.clone();
     let (pname, pkind, pat) = g.protect;
     let p = w.doc.lib_info(pname, pkind).ok_or_else(|| format!("Symbol „{pname}“ nicht in der Bibliothek."))?;
     plan.syms.push((p.0, pat));
@@ -132,20 +136,9 @@ pub fn apply_kit_at(w: &mut Workspace, page: i64, pt: P, k: usize) -> CommandOut
         return no(w, format!("{} steht dort schon. Weiter nach rechts oder links klicken.", KITS[k].name));
     }
     // load the symbols first, so that nothing is drawn halfway
-    let mut syms = Vec::new();
-    for (id, at) in &plan.syms {
-        let Some(info) = w.doc.book.find(id) else { return no(w, format!("Symbol „{id}“ nicht gefunden.")) };
-        let Some(sym) = w.doc.book.symbol(&info.path) else { return no(w, format!("Symbol „{id}“ ist defekt.")) };
-        syms.push((sym, *at));
-    }
-    // the cable to the consumer in the field: the same cores as with the field feeder (roles of the company standard)
-    let cable = if plan.cores.is_empty() {
-        None
-    } else {
-        match (w.doc.role_symbol("leiter.erste"), w.doc.role_symbol("leiter.folgende")) {
-            (Some(a), Some(b)) => Some((a, b)),
-            _ => return no(w, format!("{}: kein Kabelsymbol (Rollen «leiter.erste» und «leiter.folgende») in den Bibliotheken.", KITS[k].name)),
-        }
+    let syms = match kit_syms(w, k, &plan) {
+        Ok(y) => y,
+        Err(e) => return no(w, e),
     };
     w.doc.checkpoint();
     if let Some(set) = plan.new_rails {
@@ -154,32 +147,48 @@ pub fn apply_kit_at(w: &mut Workspace, page: i64, pt: P, k: usize) -> CommandOut
             return no(w, e);
         }
     }
-    let start = w.doc.session.as_ref().map(|s| s.next_id(page)).unwrap_or(kxmodel::ElementId::from_u32(1));
-    // first the wires (with dots at the rails), then the devices, then the terminals onto the wires
-    {
-        let s = w.doc.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl");
-        kxsdk::ops::add_wires(s, page, &plan.wires, None, true);
-        for (sym, at) in &syms {
-            let _ = kxsdk::ops::place(s, page, sym, *at, None);
+    let s = w.doc.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl");
+    let sheet = match kxsdk::ops::sheet_id(s, page) {
+        Ok(id) => id,
+        Err(e) => {
+            w.doc.drop_checkpoint();
+            return no(w, e.to_string());
         }
-        if let Some((first, next)) = &cable {
-            if let Ok(sheet) = kxsdk::ops::sheet_id(s, page) {
-                kxsdk::wiring::feeder::place_cable(s, sheet, &plan.cores, &kxsdk::ops::symbol(first), &kxsdk::ops::symbol(next));
-            }
-        }
-    }
-    // terminals: one to the left at the same height continues it; the first of a new group carries the tag of the strip
-    for (n, (cond, at)) in plan.terms.iter().enumerate() {
-        let (left, strip_tag) = w.doc.model(page).map(|m| strip_context(&m, *at)).unwrap_or((false, None));
-        let follow = left || n > 0;
-        let (sym, bmk) = if follow { (w.doc.terminal_for(cond, true), None) } else { (w.doc.terminal_syms().map(|t| t.0), strip_tag) };
-        let Some(sym) = sym else { continue };
-        let _ = kxsdk::ops::place(w.doc.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl"), page, &sym, *at, bmk.as_deref());
-    }
-    let new = w.doc.session.as_ref().map(|s| s.added_since(page, start)).unwrap_or_default();
-    w.select_ids(page, new);
+    };
+    let placed = place_kit(s, sheet, &plan.geometry, &syms);
+    w.select_ids(page, placed.objects);
     w.doc.touch_all();
     ok(w, format!("{} gesetzt. Weiter klicken setzt den nächsten, Esc beendet.", KITS[k].name), w.doc.page_nums())
+}
+
+/// The symbols kit `k` places, from the libraries and the roles of the company standard; the error names what is missing.
+fn kit_syms(w: &mut Workspace, k: usize, plan: &KitPlan) -> Result<KitSyms, String> {
+    let mut devices = Vec::new();
+    for (id, _) in &plan.syms {
+        let info = w.doc.book.find(id).ok_or_else(|| format!("Symbol „{id}“ nicht gefunden."))?;
+        let sym = w.doc.book.symbol(&info.path).ok_or_else(|| format!("Symbol „{id}“ ist defekt."))?;
+        devices.push(kxsdk::ops::symbol(&sym));
+    }
+    let [protect, load] = <[_; 2]>::try_from(devices).map_err(|_| format!("{}: Schutzgerät und Verbraucher fehlen.", KITS[k].name))?;
+    let (first, next) = w.doc.terminal_syms().ok_or_else(|| format!("{}: keine Klemmen (Rollen «klemme.erste» und «klemme.folgende») in den Bibliotheken.", KITS[k].name))?;
+    // the cable to the consumer in the field: the same cores as with the field feeder (roles of the company standard)
+    let cable = if plan.cores.is_empty() {
+        None
+    } else {
+        match (w.doc.role_symbol("leiter.erste"), w.doc.role_symbol("leiter.folgende")) {
+            (Some(a), Some(b)) => Some((kxsdk::ops::symbol(&a), kxsdk::ops::symbol(&b))),
+            _ => return Err(format!("{}: kein Kabelsymbol (Rollen «leiter.erste» und «leiter.folgende») in den Bibliotheken.", KITS[k].name)),
+        }
+    };
+    Ok(KitSyms {
+        protect,
+        load,
+        term_first: kxsdk::ops::symbol(&first),
+        term_next: kxsdk::ops::symbol(&next),
+        term_pe: w.doc.role_symbol("klemme.pe").map(|s| kxsdk::ops::symbol(&s)),
+        term_n: w.doc.role_symbol("klemme.n").map(|s| kxsdk::ops::symbol(&s)),
+        cable,
+    })
 }
 
 impl Workspace {

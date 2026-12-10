@@ -125,7 +125,7 @@ struct Target {
 /// unchanged.
 pub fn connect(s: &mut Session, page: i64, from: &str, to: &str, style: &kxewf::style::Style, grid: f64) -> Result<Drawn, String> {
     let m = s.model(page).ok_or("Blatt nicht gefunden")?;
-    let rails = s.doc(page).map(crate::wiring::kits::rails_of).unwrap_or_default();
+    let rails = crate::wiring::kits::rails_of(&m);
     let (ea, ec) = (named(s, page, &m, &rails, from)?, named(s, page, &m, &rails, to)?);
     // (pin, targets, target listed first?)
     let (pins, targets, flipped): (Vec<PinAt>, Vec<Target>, bool) = match (ea, ec) {

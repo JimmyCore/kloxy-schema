@@ -21,7 +21,7 @@ fn elektro_pages(w: &Workspace) -> Vec<i64> {
 }
 
 fn has_rails(w: &Workspace, page: i64) -> bool {
-    w.doc.session.as_ref().unwrap().doc(page).map(|d| !kxsdk::wiring::kits::rails_of(d).is_empty()).unwrap_or(false)
+    w.doc.model(page).map(|m| !kxsdk::wiring::kits::rails_of(&m).is_empty()).unwrap_or(false)
 }
 
 /// Blatt ohne Schienen, auf dem ein Netz geht.
@@ -56,7 +56,7 @@ fn net_inserts_rails_with_one_undo_step_and_refuses_a_second_time() {
     assert!(r.ok, "{}", r.message);
     assert!(r.changed.contains(&page), "das Blatt und die Nachbarblaetter melden sich: {:?}", r.changed);
     assert!(count(&w, page) > n0);
-    let rails = kxsdk::wiring::kits::rails_of(w.doc.session.as_ref().unwrap().doc(page).unwrap());
+    let rails = kxsdk::wiring::kits::rails_of(&w.doc.model(page).unwrap());
     let names: Vec<&str> = rails.iter().map(|r| r.name.as_str()).collect();
     for n in ["L1", "L2", "L3", "N", "PE"] {
         assert!(names.contains(&n), "{n} fehlt: {names:?}");

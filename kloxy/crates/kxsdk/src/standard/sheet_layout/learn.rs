@@ -31,7 +31,11 @@ pub(super) fn sample(doc: &Doc, h: &PageHeader) -> Vec<(Band, f64)> {
         out.push((band, p[1] - base));
     }
     let wide = h.frame[2] * 0.4;
-    let top = crate::wiring::kits::rails_of(doc).into_iter().filter(|r| r.x1 - r.x0 >= wide && matches!(r.name.as_str(), "L1" | "L2" | "L3" | "L" | "N" | "PE")).map(|r| r.y).fold(f64::MIN, f64::max);
+    let top = crate::wiring::kits::rails_of(&model::sheet(doc))
+        .into_iter()
+        .filter(|r| r.x1 - r.x0 >= wide && matches!(r.name.as_str(), "L1" | "L2" | "L3" | "L" | "N" | "PE"))
+        .map(|r| r.y)
+        .fold(f64::MIN, f64::max);
     if top > f64::MIN {
         out.push((Band::Rails, top - base));
     }

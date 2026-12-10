@@ -65,7 +65,7 @@ fn connect_draws_by_names_and_checks_the_ends() {
 fn connect_reaches_a_rail_with_a_junction() {
     let page = 103;
     let mut fx = Fx::sample("connect-rail", page);
-    let rails: Vec<String> = kxsdk::wiring::kits::rails_of(fx.session.as_ref().unwrap().doc(page).unwrap()).into_iter().map(|r| format!("{} y {} x {}..{}", r.name, r.y, r.x0, r.x1)).collect();
+    let rails: Vec<String> = kxsdk::wiring::kits::rails_of(&fx.session.as_ref().unwrap().model(page).unwrap()).into_iter().map(|r| format!("{} y {} x {}..{}", r.name, r.y, r.x0, r.x1)).collect();
     let (v, line) = fx.call("connect", json!({"links": [{"from": "-103A2:21", "to": "M"}]})).unwrap_or_else(|e| panic!("{e}; Schienen {rails:?}"));
     assert_eq!(line, "1 verbunden");
     let path = v["connected"][0]["path"].as_array().unwrap().clone();
