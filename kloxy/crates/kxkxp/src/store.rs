@@ -372,6 +372,20 @@ impl Project {
         self.symbols = symbols;
     }
 
+    /// The picture of sheet `id` (see [`crate::draw::sheet_items`]), its symbols drawn from the definitions the project
+    /// keeps; without a symbol reader they draw nothing.
+    pub fn draw(&mut self, id: SheetId) -> Result<Vec<kxmodel::draw::Item>, crate::io::ReadError> {
+        self.folder.sheet(id.as_u32())?;
+        let f = self.folder.loaded(id.as_u32()).expect("just read");
+        let defs: HashMap<&str, &file::SymbolRec> = self.folder.data.symbols.iter().map(|s| (s.name.as_str(), s)).collect();
+        let reader = self.symbols.as_deref();
+        let symbol = |d: &file::Device| match (reader, defs.get(d.symbol.as_str()).and_then(|s| s.definition())) {
+            (Some(r), Some(def)) => r.drawing(&def, d.at, d.turn, d.mirror),
+            _ => Vec::new(),
+        };
+        Ok(crate::draw::sheet_items(f, &symbol))
+    }
+
     /// Reads every sheet, so [`Store::sheet`] answers for all of them.
     pub fn load_all(&mut self) -> Result<(), crate::io::ReadError> {
         let ids: Vec<u32> = self.folder.data.project.sheets.iter().map(|s| s.id).collect();

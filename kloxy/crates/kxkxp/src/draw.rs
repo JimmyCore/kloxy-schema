@@ -1,22 +1,24 @@
 //! The picture of a kloxy sheet: the drawing primitives of its elements, set as EWF sets the same elements, so both
-//! stores give the same picture. Symbol drawings and the form come from outside the file.
+//! stores give the same picture. Symbol drawings come from the caller, who reads the definitions; the form from outside
+//! the file.
 
-use crate::file::{self, Figure, Item, Part, SheetFile};
+use crate::file::{self, Device, Figure, Item, Part, SheetFile};
 use crate::map;
 use kxmodel::draw::shapes::{arc_pts, arrow_head, dot_radius, ellipse_pts, line_width, rect_pts, rrect_pts};
 use kxmodel::draw::{text_prim, Color, Fill, Item as Drawn, Prim, Stroke, TextStyle};
 use kxmodel::{ElementId, P};
 use std::collections::HashMap;
 
-/// The primitives of the wires, lines, junctions, figures and texts of a sheet, tagged with their element: wires first,
-/// then the rest in drawing order, so a device drawn later covers a wire with its fill.
-pub fn sheet_items(f: &SheetFile) -> Vec<Drawn> {
+/// The primitives of the wires, lines, junctions, figures, symbols and texts of a sheet, tagged with their element:
+/// wires first, then the rest in drawing order, so a device drawn later covers a wire with its fill. `symbol` draws the
+/// symbol of a device where it stands.
+pub fn sheet_items(f: &SheetFile, symbol: &dyn Fn(&Device) -> Vec<Prim>) -> Vec<Drawn> {
     let mut items: HashMap<u32, &Item> = HashMap::new();
-    let mut parts: HashMap<u32, &Part> = HashMap::new();
+    let mut parts: HashMap<u32, (&Part, &Device)> = HashMap::new();
     for i in &f.items {
         items.insert(i.id(), i);
         if let Item::Device(d) = i {
-            parts.extend(d.parts.iter().map(|p| (p.id(), p)));
+            parts.extend(d.parts.iter().map(|p| (p.id(), (p, d))));
         }
     }
     let mut out = Vec::new();
@@ -27,7 +29,8 @@ pub fn sheet_items(f: &SheetFile) -> Vec<Drawn> {
                 (Some(i @ Item::Wire { .. }), _) if wires => item_prims(i, &mut prims),
                 (Some(Item::Wire { .. }), _) => {}
                 (Some(i), _) if !wires => item_prims(i, &mut prims),
-                (_, Some(p)) if !wires => part_prims(p, &mut prims),
+                (_, Some((Part::Symbol { .. }, d))) if !wires => prims = symbol(d),
+                (_, Some((p, _))) if !wires => part_prims(p, &mut prims),
                 _ => {}
             }
             out.extend(prims.into_iter().map(|prim| Drawn { prim, obj: Some(ElementId::from_u32(*id)) }));

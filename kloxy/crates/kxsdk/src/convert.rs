@@ -92,7 +92,8 @@ fn parts(d: &Placement, side: &HashSet<ElementId>, links: &HashMap<ElementId, El
     out
 }
 
-fn device(d: &Placement, locked: bool, side: &HashSet<ElementId>, links: &HashMap<ElementId, ElementId>, app: &dyn Fn(ElementId) -> Option<Appearance>) -> file::Device {
+/// Device `d` as the project keeps it; `pose` is how it stands against the definition of its symbol.
+fn device(d: &Placement, locked: bool, pose: (u8, bool), side: &HashSet<ElementId>, links: &HashMap<ElementId, ElementId>, app: &dyn Fn(ElementId) -> Option<Appearance>) -> file::Device {
     file::Device {
         id: d.id.as_u32(),
         placement: d.placement.map(|p| p.as_i64()),
@@ -103,8 +104,8 @@ fn device(d: &Placement, locked: bool, side: &HashSet<ElementId>, links: &HashMa
         role: map::role_rec(d.role),
         family: d.family.as_str().to_string(),
         at: d.at,
-        turn: 0,
-        mirror: false,
+        turn: pose.0,
+        mirror: pose.1,
         outline: d.bbox,
         frame: d.frame,
         locked,
@@ -126,16 +127,28 @@ fn ports(doc: &kxewf::doc::Doc) -> (HashSet<ElementId>, HashMap<ElementId, Eleme
     (side, links)
 }
 
+/// How a device stands against the definition of its symbol; `None` when its drawing is no turn of it.
+type PoseFn<'a> = dyn Fn(&Placement) -> Option<(u8, bool)> + 'a;
+
 /// The elements of one sheet. A potential that does not follow from the interruption points of its net is put on the
 /// first wire piece of the net; `potentials` collects those, `named` the names of all.
-fn sheet_items(m: &Sheet, doc: &kxewf::doc::Doc, app: &dyn Fn(ElementId) -> Option<Appearance>, potentials: &mut Vec<Potential>, named: &mut HashSet<String>, lost: &mut Losses) -> Vec<Item> {
+fn sheet_items(
+    m: &Sheet,
+    doc: &kxewf::doc::Doc,
+    app: &dyn Fn(ElementId) -> Option<Appearance>,
+    pose: &PoseFn,
+    potentials: &mut Vec<Potential>,
+    named: &mut HashSet<String>,
+    lost: &mut Losses,
+) -> Vec<Item> {
     let (side, links) = ports(doc);
     let mut items = Vec::new();
-    for d in &m.devices {
-        items.push(Item::Device(device(d, false, &side, &links, app)));
-    }
-    for d in &m.locked_devices {
-        items.push(Item::Device(device(d, true, &side, &links, app)));
+    for (d, locked) in m.devices.iter().map(|d| (d, false)).chain(m.locked_devices.iter().map(|d| (d, true))) {
+        let pose = pose(d).unwrap_or_else(|| {
+            lost.add("Symbol, dessen Zeichnung keine Drehung seiner Definition ist");
+            (0, false)
+        });
+        items.push(Item::Device(device(d, locked, pose, &side, &links, app)));
     }
     let in_device: HashSet<ElementId> = m.devices.iter().chain(&m.locked_devices).flat_map(|d| d.members.iter().copied()).collect();
     let mut net_potential: HashMap<ElementId, u32> = HashMap::new();
@@ -361,17 +374,22 @@ pub fn to_kloxy(s: &mut Session) -> Converted {
     let mut sheets = Vec::new();
     let mut entries = Vec::new();
     let mut numbers = HashMap::new();
+    let symbols = symbols(s, &pages, &mut lost);
+    let defs: HashMap<&str, kxewf::library::SymbolFile> = symbols.iter().filter_map(|r| Some((r.name.as_str(), kxewf::session::store::read_symbol(&r.definition()?).ok()?))).collect();
     for page in &pages {
         let (Some(doc), Some(m)) = (s.doc(*page), s.model(*page)) else { continue };
         let looks = s.appearances(*page);
         let app = |id: ElementId| looks.get(&id).cloned();
-        let items = sheet_items(&m, doc, &app, &mut potentials, &mut named, &mut lost);
+        let pose = |d: &Placement| match defs.get(d.symbol_name.as_str()) {
+            Some(def) => kxewf::symio::placed_pose(doc, d, def),
+            None => Some((0, false)),
+        };
+        let items = sheet_items(&m, doc, &app, &pose, &mut potentials, &mut named, &mut lost);
         entries.push(SheetEntry { id: m.id.as_u32(), number: *page });
         numbers.insert(*page, m.id.as_u32());
         let settings = s.page_settings(*page).unwrap_or_default();
         sheets.push(SheetFile { head: sheet_head(&m, *page, settings, s.page_created(*page).unwrap_or_default()), items });
     }
-    let symbols = symbols(s, &pages, &mut lost);
     let (devices, placements) = register(s, &numbers);
     let potentials: Vec<file::PotentialRec> = potentials.iter().enumerate().map(|(i, p)| map::potential_rec(i as u32 + 1, p)).collect();
     let project = ProjectFile {

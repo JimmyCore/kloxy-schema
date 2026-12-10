@@ -6,10 +6,11 @@ use kxewf::library::SymbolFile;
 use kxewf::session::designation::Profile;
 use kxewf::session::store::{appearances, definition, read_symbol};
 use kxewf::session::xref::library_slots;
-use kxewf::session::{form_sheet, group_alone, symbol_kind, PageSettings, Session, SymbolLookupFn};
+use kxewf::session::{form_sheet, graphic_ops, group_alone, ops_of, pose_of, symbol_kind, PageSettings, Session, SymbolLookupFn};
 use kxkxp::file::SheetFile;
 use kxkxp::store::FormReader;
 use kxkxp::store::{Made, SymbolReader, Written};
+use kxmodel::draw::Prim;
 use kxmodel::edit::{EditError, FormDef, SymbolBody, SymbolDef};
 use kxmodel::placing::SymbolKind;
 use kxmodel::P;
@@ -50,7 +51,8 @@ impl SymbolReader for EwfSymbols {
         let d = m.devices.first().ok_or_else(|| Self::not_a_device(def))?;
         let (side, links) = ports(&doc);
         let looks = appearances(&doc);
-        let device = device(d, false, &side, &links, &|id| looks.get(&id).cloned());
+        // made from its own definition: the plain pose
+        let device = device(d, false, (0, false), &side, &links, &|id| looks.get(&id).cloned());
         let symbol = symbol_rec(&doc, d).ok_or_else(|| Self::not_a_device(def))?;
         let placement = placement_rec(&kxewf::devices::unplaced(&sym, &pins), 0);
         Ok(Made { device, placement, symbol })
@@ -59,6 +61,18 @@ impl SymbolReader for EwfSymbols {
     fn slot_pins(&self, name: &str) -> Vec<Vec<String>> {
         let lib = self.lookup.as_ref().and_then(|f| f(name.trim()));
         lib.map(|s| library_slots(&s).into_iter().map(|(_, pins)| pins).collect()).unwrap_or_default()
+    }
+
+    fn drawing(&self, def: &SymbolDef, at: P, turn: u8, mirror: bool) -> Vec<Prim> {
+        let mut out = Vec::new();
+        if let Ok(sym) = read_symbol(def) {
+            kxewf::draw::stream_prims(&graphic_ops(&sym.graphic, &ops_of(turn, mirror)), at, &mut out);
+        }
+        out
+    }
+
+    fn pose(&self, def: &SymbolDef, drawn: &SymbolDef) -> Option<(u8, bool)> {
+        pose_of(&read_symbol(def).ok()?.graphic, &read_symbol(drawn).ok()?.graphic)
     }
 }
 
@@ -74,7 +88,7 @@ impl FormReader for EwfForms {
         let m = kxewf::model::sheet(&doc);
         let looks = appearances(&doc);
         // a form has no nets: no potentials to keep
-        let items = sheet_items(&m, &doc, &|id| looks.get(&id).cloned(), &mut Vec::new(), &mut Default::default(), &mut Losses::default());
+        let items = sheet_items(&m, &doc, &|id| looks.get(&id).cloned(), &|_| Some((0, false)), &mut Vec::new(), &mut Default::default(), &mut Losses::default());
         let mut head = sheet_head(&m, number, PageSettings::default(), String::new());
         head.id = id;
         Ok(SheetFile { head, items })

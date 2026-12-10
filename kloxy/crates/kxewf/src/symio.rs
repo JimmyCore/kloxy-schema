@@ -105,6 +105,12 @@ pub fn symbol_from_device(doc: &Doc, dev: &kxmodel::Placement) -> Option<Vec<u8>
     rebuild(doc, dev, &now().1)
 }
 
+/// How device `dev` stands on its sheet against the definition `def` of its symbol (see `session::pose_of`).
+pub fn placed_pose(doc: &Doc, dev: &kxmodel::Placement, def: &SymbolFile) -> Option<(u8, bool)> {
+    let ext = doc.ext(doc.objects[doc.slot_of(dev.symbol.as_u32())?].raw_int("ext")?)?;
+    crate::session::pose_of(&def.graphic, &ext.lines)
+}
+
 /// Like [`symbol_from_device`], with a fixed date in the header: the same device always gives the same bytes, for a
 /// project that keeps the definitions of its symbols.
 pub fn symbol_definition(doc: &Doc, dev: &kxmodel::Placement) -> Option<Vec<u8>> {

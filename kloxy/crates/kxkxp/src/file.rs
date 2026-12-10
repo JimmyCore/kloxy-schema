@@ -286,6 +286,14 @@ pub struct SymbolRec {
     pub body: String,
 }
 
+impl SymbolRec {
+    /// The definition as operations take it; `None` for a format no reader knows.
+    pub fn definition(&self) -> Option<kxmodel::edit::SymbolDef> {
+        let body = self.body.chars().map(|c| c as u32 as u8).collect();
+        (self.format == "ewf").then(|| kxmodel::edit::SymbolDef { name: self.name.clone(), library: self.library.clone(), body: kxmodel::edit::SymbolBody::Ewf(body) })
+    }
+}
+
 /// What a sheet is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]

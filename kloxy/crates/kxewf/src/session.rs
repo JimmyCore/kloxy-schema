@@ -134,7 +134,7 @@ mod textsearch;
 mod tx;
 mod undo;
 pub use delta::Delta;
-pub use rotate::{box_centre_ops, graphic_ops, ops_of, transform_point};
+pub use rotate::{box_centre_ops, graphic_ops, ops_of, pose_of, transform_point};
 pub use tx::{Before, Tx};
 mod attrs;
 mod branding;

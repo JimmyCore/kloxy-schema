@@ -6,7 +6,7 @@ use super::{Losses, Report};
 use kxewf::session::Session;
 use kxkxp::file::{self, Item, Part, ProjectData, SheetFile};
 use kxkxp::{map, Folder};
-use kxmodel::edit::{self, Applied, Edit, Figure, Look, Store, Symbol, SymbolBody, SymbolDef, Turn, Wires};
+use kxmodel::edit::{self, Applied, Edit, Figure, Look, Store, Symbol, SymbolDef, Turn, Wires};
 use kxmodel::{ElementId, Field, Placement, SheetId, P};
 use std::collections::HashMap;
 use std::path::Path;
@@ -458,12 +458,12 @@ fn unstorable(data: &ProjectData, sheets: &[SheetFile], lost: &mut Losses) {
 fn definitions<'a>(data: &'a ProjectData, lost: &mut Losses) -> HashMap<&'a str, Arc<SymbolDef>> {
     let mut out = HashMap::new();
     for s in &data.symbols {
-        if s.format != "ewf" {
-            lost.add("Symbol in einem Format, das EWF nicht liest");
-            continue;
+        match s.definition() {
+            Some(def) => {
+                out.insert(s.name.as_str(), Arc::new(def));
+            }
+            None => lost.add("Symbol in einem Format, das EWF nicht liest"),
         }
-        let body: Vec<u8> = s.body.chars().map(|c| c as u32 as u8).collect();
-        out.insert(s.name.as_str(), Arc::new(SymbolDef { name: s.name.clone(), library: s.library.clone(), body: SymbolBody::Ewf(body) }));
     }
     out
 }
