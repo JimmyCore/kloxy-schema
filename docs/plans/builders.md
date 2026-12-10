@@ -24,7 +24,7 @@ in the converter).
 |---|---|---|---|
 | BLD-1 | Ratchet on writes: count the write paths on `&mut Session` outside `kxewf` (builders, tools, commands); the count may only fall | the count is in the architecture test and fails when it rises | done |
 | BLD-2 | Sheet operations: add a sheet with a form, copy and delete sheets, sheet head data, as operations on both stores | a new sheet with form gives the same EWF bytes and the same model on kloxy | open |
-| BLD-3 | Field feeders and cables through operations (`wiring::feeder`) | feeder tests give the same EWF bytes; the same feeder on the kloxy store gives the same model | active |
+| BLD-3 | Field feeders and cables through operations (`wiring::feeder`) | feeder tests give the same EWF bytes; the same feeder on the kloxy store gives the same model | done |
 | BLD-4 | Kits under the rails and macros through operations (insert, rails, kits, macros) | insert tests unchanged; parity on kloxy | open |
 | BLD-5 | Electrical typicals and unit chains through operations (`build_typicals`, chains) | a heating group in one call on both stores | open |
 | BLD-6 | Principle builder through operations (media, pipe network, flow arrows, labels) | principle tests unchanged; parity on kloxy | open |
