@@ -11,6 +11,7 @@ pub mod output;
 pub(crate) mod pathguard;
 pub mod projdata;
 pub mod projtrans;
+pub mod recent;
 pub mod revisions;
 pub(crate) mod revrelease;
 pub mod revview;
