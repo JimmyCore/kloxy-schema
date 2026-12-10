@@ -64,8 +64,8 @@ pub struct ToolState {
     pub(crate) line_from: Option<(i64, P)>,
     /// start of the running wire (page, point): a ring in the preview
     pub(crate) line_begin: Option<(i64, P)>,
-    /// style of the running wire if it started at the end or branch of an existing one (else the default style)
-    pub(crate) line_style: Option<kxewf::style::Style>,
+    /// the wire the running wire continues if it started at the end or branch of an existing one (else the default style)
+    pub(crate) line_like: Option<kxmodel::ElementId>,
     /// placed pieces of the running wire for backspace: page, point before, number of the undo step
     pub(crate) line_trail: Vec<(i64, P, u64)>,
     /// the last two clicks of the running wire: pointer spot (raw) and number of the undo step the click created (0 = none);
@@ -151,7 +151,7 @@ impl Default for ToolState {
             rubber: None,
             line_from: None,
             line_begin: None,
-            line_style: None,
+            line_like: None,
             line_trail: vec![],
             line_downs: vec![],
             place: None,
@@ -225,7 +225,7 @@ impl ToolState {
         self.rubber = None;
         self.line_from = None;
         self.line_begin = None;
-        self.line_style = None;
+        self.line_like = None;
         self.line_trail.clear();
         self.line_downs.clear();
         self.text_at = None;

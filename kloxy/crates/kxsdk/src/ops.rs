@@ -1,9 +1,8 @@
 //! Model operations for callers that address a sheet by its number: the sheet id lookup, placing a symbol file the
-//! caller holds, and the few writes where a caller holds something no operation names yet (a second text of a field, a
-//! wire style that a stroke cannot carry).
+//! caller holds, and wires drawn in a style the caller holds.
 
 use kxewf::library::SymbolFile;
-use kxewf::session::store::{definition, stroke_of_style, style_of_stroke};
+use kxewf::session::store::{definition, reads_as_wire, stroke_of_style, style_of_stroke};
 use kxewf::session::Session;
 use kxewf::style::Style;
 use kxmodel::edit::{Applied, Edit, EditError, Store, Symbol};
@@ -17,8 +16,8 @@ pub fn apply(s: &mut Session, page: i64, make: impl FnOnce(SheetId) -> Edit) -> 
 }
 
 /// Sets the text of one text element with the operation that fits what it is: a free text, a pin name, the tag, the
-/// article or another field of a device. A text no operation names (a second text of the same field, a text outside a
-/// device group) is set as it is.
+/// article or another field of a device; any other text (a second text of the same field, a text outside a device
+/// group) is set as it is.
 pub fn set_text(s: &mut Session, page: i64, id: ElementId, text: &str) -> Result<(), EditError> {
     let sheet = s.sheet_id(page).ok_or_else(|| EditError::Refused(format!("Das Blatt {page} gibt es nicht oder es ist nicht geladen.")))?;
     let m = s.model(page).ok_or(EditError::NoSheet(sheet))?;
@@ -34,40 +33,42 @@ pub fn set_text(s: &mut Session, page: i64, id: ElementId, text: &str) -> Result
         }),
         _ => None,
     };
-    match edit {
-        Some(e) => s.apply(&e).map(|_| ()),
-        None => {
-            s.set_object_text(page, id, &text);
-            Ok(())
-        }
-    }
+    s.apply(&edit.unwrap_or(Edit::SetText { sheet, text: id, to: text })).map(|_| ())
 }
 
-/// Draws a wire with its junctions; `style` `None` is the wire style of the project. A style that is no wire in EWF or
-/// that a stroke cannot carry (other caps or joins) is drawn by the session as it is.
+/// Draws a wire with its junctions; `style` `None` is the wire style of the project.
 pub fn add_wire(s: &mut Session, page: i64, a: P, b: P, style: Option<&Style>) -> Option<ElementId> {
     add_wires(s, page, &[(a, b)], style, true).first().copied()
 }
 
 /// Draws wire pieces in order and, with `junctions`, the dots for all of them after the last. Returns what is new (the
-/// pieces, then the dots). A style that is no wire in EWF (a thin pipe of a principle diagram) or that a stroke cannot
-/// carry is drawn by the session as it is.
+/// pieces, then the dots). The style counts as its stroke (width, colour, dash). A style EWF would not read as a wire
+/// (thinner than 1 pt, or dashed `5_3`: the thin pipe of a principle diagram) draws plain lines, which have no dots.
 pub fn add_wires(s: &mut Session, page: i64, pieces: &[(P, P)], style: Option<&Style>, junctions: bool) -> Vec<ElementId> {
-    let stroke = style.filter(|st| style_of_stroke(&stroke_of_style(st)) == **st).map(stroke_of_style);
-    if style.is_none() || stroke.is_some() {
-        match apply(s, page, |sheet| Edit::AddWires { sheet, pieces: pieces.to_vec(), stroke, junctions }) {
-            Ok(done) => return done.new,
-            Err(EditError::Refused(_)) => {}
-            Err(_) => return Vec::new(),
+    match style.map(stroke_of_style) {
+        Some(stroke) if !reads_as_wire(&style_of_stroke(&stroke)) => {
+            let mut new = Vec::new();
+            for (a, b) in pieces {
+                match apply(s, page, |sheet| Edit::AddLine { sheet, from: *a, to: *b, stroke: stroke.clone() }) {
+                    Ok(done) => new.extend(done.new),
+                    Err(_) => break,
+                }
+            }
+            new
+        }
+        stroke => apply(s, page, |sheet| Edit::AddWires { sheet, pieces: pieces.to_vec(), stroke, junctions }).map(|done| done.new).unwrap_or_default(),
+    }
+}
+
+/// Draws wire pieces like the wire `like` (a continuation takes every trait of its line); without it, or when it is
+/// gone, like the wires of the project.
+pub fn add_wires_like(s: &mut Session, page: i64, pieces: &[(P, P)], like: Option<ElementId>, junctions: bool) -> Vec<ElementId> {
+    if let Some(like) = like {
+        if let Ok(done) = apply(s, page, |sheet| Edit::AddWiresLike { sheet, pieces: pieces.to_vec(), like, junctions }) {
+            return done.new;
         }
     }
-    let st = style.cloned().unwrap_or_else(kxewf::session::default_line_style);
-    let from = s.next_id(page);
-    let lines: Vec<ElementId> = pieces.iter().filter_map(|(a, b)| s.add_line(page, *a, *b, &st)).collect();
-    if junctions {
-        s.auto_junctions(page, &lines);
-    }
-    s.added_since(page, from)
+    add_wires(s, page, pieces, None, junctions)
 }
 
 /// Places a device from the symbol file the caller holds. Its definition goes along with the operation, so the project
