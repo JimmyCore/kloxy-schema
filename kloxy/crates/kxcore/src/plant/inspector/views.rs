@@ -1,6 +1,7 @@
-//! The views section of a device in the inspector: where each of its connections is drawn (for a PLC card: its
-//! channels), and the devices a part symbol can be linked to.
+//! The views section of a device in the inspector: its connections by its device type and options, where each is
+//! drawn (for a PLC card: its channels), and the devices a part symbol can be linked to.
 
+use kxcatalog::{DeviceType, Origin};
 use kxmodel::{Devices, PlacementId, Role};
 use serde::Serialize;
 
@@ -20,6 +21,22 @@ pub struct ViewRef {
 pub struct ConnRow {
     pub name: String,
     pub at: Vec<ViewRef>,
+    /// what it carries (`L`, `Schliesser`), empty when not known
+    pub role: &'static str,
+    /// label of the option that brings it, empty when the type always has it
+    pub option: String,
+    /// drawn, but the device type does not know it
+    pub drawn_only: bool,
+    /// the type's value is estimated, to be confirmed
+    pub estimated: bool,
+}
+
+/// An option of the device type and whether it is chosen.
+#[derive(Serialize, Clone, Debug)]
+pub struct OptionRow {
+    pub key: String,
+    pub label: String,
+    pub on: bool,
 }
 
 /// A channel of a PLC card: its terminals, the channel row and the boxes that show it.
@@ -42,6 +59,10 @@ pub struct ChannelRow {
 pub struct ViewsDetail {
     /// tag of the device; empty when the symbol belongs to no device
     pub tag: String,
+    /// device type (`Yonos PICO 25/1-6`), empty when the device has none
+    pub device_type: String,
+    /// options of the device type
+    pub options: Vec<OptionRow>,
     /// connections of the device as drawn
     pub conns: Vec<ConnRow>,
     /// a part symbol: tags of the devices it can be linked to, the likeliest first
@@ -58,7 +79,8 @@ pub struct ViewsDetail {
 const OFFER: usize = 30;
 
 /// The views section for the symbol `view`; none for symbols that are no part of a device (graphics, references).
-pub(super) fn views(devs: &Devices, view: PlacementId) -> Option<ViewsDetail> {
+/// `ty` is the type of its device with the options `chosen`.
+pub(super) fn views(devs: &Devices, view: PlacementId, ty: Option<&DeviceType>, chosen: &[String]) -> Option<ViewsDetail> {
     let p = devs.placement(view)?;
     if matches!(p.role, Role::Other) {
         return None;
@@ -69,13 +91,21 @@ pub(super) fn views(devs: &Devices, view: PlacementId) -> Option<ViewsDetail> {
     }
     if let Some(d) = devs.device_of(view) {
         out.tag = shown(&d.tag);
-        out.conns = kxsdk::devices::connections(devs, d.id)
+        out.conns = kxsdk::devices::typed_connections(devs, d.id, ty, chosen)
             .into_iter()
             .map(|c| ConnRow {
                 at: c.views.iter().filter_map(|v| devs.placement(*v)).map(|v| ViewRef { label: format!("/{}", v.location), page: v.page, sym: v.id, here: v.id == view }).collect(),
+                role: c.role.label(),
+                option: c.option.map(|o| o.1).unwrap_or_default(),
+                drawn_only: c.drawn_only && ty.is_some(),
+                estimated: c.origin == Origin::Estimated,
                 name: c.name,
             })
             .collect();
+        if let Some(t) = ty {
+            out.device_type = if t.name.is_empty() { t.typ.clone() } else { format!("{} {}", t.typ, t.name) };
+            out.options = t.options.iter().map(|o| OptionRow { key: o.key.clone(), label: o.label.clone(), on: chosen.iter().any(|k| k.eq_ignore_ascii_case(&o.key)) }).collect();
+        }
     }
     Some(out)
 }

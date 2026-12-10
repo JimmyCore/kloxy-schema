@@ -46,17 +46,6 @@ pub(super) fn safe_name(name: &str) -> String {
 }
 
 impl Document {
-    /// Terminal symbol for a conductor: N and PE have their own terminals (roles `klemme.n`, `klemme.pe`), the others the
-    /// ordinary one.
-    pub(super) fn terminal_for(&mut self, conductor: &str, strip: bool) -> Option<Rc<SymbolFile>> {
-        let own = match conductor {
-            "N" if strip => self.role_symbol("klemme.n"),
-            "PE" if strip => self.role_symbol("klemme.pe"),
-            _ => None,
-        };
-        own.or_else(|| self.terminal_syms().map(|(first, next)| if strip { next } else { first }))
-    }
-
     /// First terminal of a strip (`MKle_X`) and the following ones (`mKle_X`): the roles `klemme.erste` and `klemme.folgende`.
     pub(super) fn terminal_syms(&mut self) -> Option<(Rc<SymbolFile>, Rc<SymbolFile>)> {
         let (first, next) = self.terminal_infos()?;
@@ -69,7 +58,7 @@ impl Document {
         let have = self.page_rails(page);
         let g = rail_geometry(self.session.as_mut().ok_or("Kein Schema offen.")?, page);
         let (bx0, bx1) = if have.is_empty() { (g.0, g.1) } else { (have.iter().map(|r| r.x0).fold(f64::MAX, f64::min), have.iter().map(|r| r.x1).fold(f64::MIN, f64::max)) };
-        let busy = self.session.as_ref().and_then(|s| s.doc(page)).map(|d| busy_heights(d, bx0, bx1)).unwrap_or_default();
+        let busy = self.model(page).map(|m| busy_heights(&m, bx0, bx1)).unwrap_or_default();
         let missing = plan_missing(set, &have, g, &busy);
         if missing.is_empty() {
             return Ok(missing);
@@ -105,7 +94,7 @@ impl Document {
     }
 
     pub(super) fn page_rails(&self, page: i64) -> Vec<Rail> {
-        self.session.as_ref().and_then(|s| s.doc(page)).map(rails_of).unwrap_or_default()
+        self.model(page).map(|m| rails_of(&m)).unwrap_or_default()
     }
 
     /// Net and kits make no sense on a cabinet sheet (they would run through the picture).
@@ -135,7 +124,7 @@ impl Document {
         if pts.contains(&(e, true)) || s.ensure_loaded(e).is_err() {
             return;
         }
-        let Some(r) = s.doc(e).map(rails_of).and_then(|v| v.into_iter().find(|r| r.name == name)) else { return };
+        let Some(r) = s.model(e).map(|m| rails_of(&m)).and_then(|v| v.into_iter().find(|r| r.name == name)) else { return };
         let end = [r.x1, r.y];
         // free: no device connection at the end of the rail
         let taken = s.model(e).is_some_and(|m| m.devices.iter().any(|d| d.pins.iter().any(|p| kxmodel::same(p.at, end))));
@@ -230,7 +219,7 @@ fn insert_own_net(w: &mut Workspace, page: i64, name_or_path: &str) -> CommandOu
     };
     // the same rails twice on one sheet would lie on top of each other
     let have = w.doc.page_rails(page);
-    let twice: Vec<String> = rails_of(&net).into_iter().filter(|r| have.iter().any(|h| h.name == r.name)).map(|r| r.name).collect();
+    let twice: Vec<String> = rails_of(&kxewf::model::sheet(&net)).into_iter().filter(|r| have.iter().any(|h| h.name == r.name)).map(|r| r.name).collect();
     if !twice.is_empty() {
         return no(w, format!("Netz „{name}“: Das Blatt hat schon die Schienen {} – bitte auf einem Blatt ohne Netz einsetzen.", twice.join(" ")));
     }

@@ -26,7 +26,8 @@ choice! {
 }
 
 /// A document: a sheet of a schematic, a list, a report.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
 pub struct Document {
     /// document number, unique when set
     pub number: String,
@@ -71,7 +72,8 @@ choice! {
 }
 
 /// A document in an issue, with the revision it had then.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
 pub struct IssuedDoc {
     pub document: Id<Document>,
     /// the revision index at the moment of the issue
@@ -79,7 +81,8 @@ pub struct IssuedDoc {
 }
 
 /// Documents sent to a party.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
 pub struct Issue {
     pub date: Option<Date>,
     pub to: Id<Party>,

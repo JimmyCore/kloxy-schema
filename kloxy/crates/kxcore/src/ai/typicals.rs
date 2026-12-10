@@ -258,10 +258,11 @@ impl Workspace {
         let (frame, mut x) = {
             let s = self.doc.session.as_mut().ok_or("Kein Schema geöffnet.")?;
             s.ensure_loaded(page).map_err(|e| e.to_string())?;
+            let on_sheet = rails_of(&*s.model(page).ok_or("Blatt nicht gefunden")?);
             let doc = s.doc(page).ok_or("Blatt nicht gefunden")?;
             let f = doc.header().frame;
             // start right of what exists in the drawing frame (form and rails do not count)
-            let rails: Vec<f64> = rails_of(doc).iter().map(|r| r.y).collect();
+            let rails: Vec<f64> = on_sheet.iter().map(|r| r.y).collect();
             let used = doc
                 .objects
                 .iter()
@@ -274,7 +275,7 @@ impl Workspace {
                 .fold(f64::MIN, f64::max);
             let start = if used > f64::MIN { used + 40.0 } else { f[0] + 60.0 };
             // packages hang on the rails: not left of their start (existing ones or those the first package creates)
-            let rail_x0 = rails_of(doc).iter().map(|r| r.x0).fold(f64::MAX, f64::min);
+            let rail_x0 = on_sheet.iter().map(|r| r.x0).fold(f64::MAX, f64::min);
             let rail_x0 = if rail_x0 < f64::MAX { rail_x0 } else { kxsdk::wiring::kits::rail_geometry(s, page).0 };
             let start = start.max(rail_x0 + 20.0);
             // path 0 is the margin (references of the rails): devices only from the first numbered path, otherwise they get

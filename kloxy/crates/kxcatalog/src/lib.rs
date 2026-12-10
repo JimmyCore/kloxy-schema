@@ -5,6 +5,7 @@
 //! Projects link to entries by id.
 //!
 //! - [`model`] entries, parameters, data point templates
+//! - [`device_type`] device types: connections, groups and options of the real hardware
 //! - [`store`] folder, atomic saving, change log (no delete, only deprecate)
 //! - [`check`] consistency check of the whole catalog
 //! - [`import`] product lists (Excel or CSV): plan first, then apply
@@ -17,6 +18,7 @@
 pub mod bmecat_write;
 pub mod cache;
 pub mod check;
+pub mod device_type;
 pub mod etim;
 pub mod import;
 pub mod model;
@@ -28,6 +30,7 @@ pub mod xlsx_write;
 pub mod zip;
 
 pub use check::{Issue, Severity};
+pub use device_type::{Conn, ConnGroup, ConnKind, ConnRole, Current, DevOption, DeviceType, Limits, Origin};
 pub use model::{AggregateType, Channel, Condition, Connection, DatapointTemplate, Entry, EtimFeature, ExpectedPoint, Function, Meta, ParamDef, Product, Status, Terminal, SIGNALS};
 pub use search::{Hit, HitKind, SearchOptions};
 pub use store::{Author, Catalog, Change, SaveError};

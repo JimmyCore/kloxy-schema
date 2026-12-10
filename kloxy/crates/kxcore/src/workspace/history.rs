@@ -30,6 +30,8 @@ pub(crate) struct Side {
     fixed_tags: Vec<kxmodel::DeviceId>,
     /// devices supplied by others
     foreign: Vec<kxmodel::DeviceId>,
+    /// options chosen per device
+    device_options: Vec<kxsdk::project::sidecar::DeviceOptions>,
     /// PLC hardware (stations, modules, channel assignment)
     plc: kxplc::PlcProject,
 }
@@ -269,6 +271,7 @@ impl Document {
             (kp.tag_reorder, kp.tag_split_strips, kp.tag_cables_serial) = side.tag_opts;
             kp.fixed_tags = side.fixed_tags;
             kp.foreign = side.foreign;
+            kp.device_options = side.device_options;
             kp.plc = side.plc;
             self.lists.clear();
             if let Some(s) = self.session.as_mut() {
@@ -428,6 +431,7 @@ impl Document {
             tag_opts: self.kp.as_ref().map(|k| (k.tag_reorder, k.tag_split_strips, k.tag_cables_serial)).unwrap_or_default(),
             fixed_tags: self.kp.as_ref().map(|k| k.fixed_tags.clone()).unwrap_or_default(),
             foreign: self.kp.as_ref().map(|k| k.foreign.clone()).unwrap_or_default(),
+            device_options: self.kp.as_ref().map(|k| k.device_options.clone()).unwrap_or_default(),
             plc: self.kp.as_ref().map(|k| k.plc.clone()).unwrap_or_default(),
         }
     }

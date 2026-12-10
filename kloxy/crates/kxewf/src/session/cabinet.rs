@@ -98,8 +98,30 @@ fn field(a: Option<&Article>, col: &str) -> String {
     a.and_then(|a| a.fields.iter().find(|(k, _)| k == col).map(|(_, v)| v.clone())).unwrap_or_default()
 }
 
+/// The data of a part of type `typ` from the article data and the article master, with the symbol name `name` when
+/// neither names it; quantity and tags still empty.
+pub fn part_data(typ: &str, name: &str, art: Option<&Article>, pe: Option<&PriceEntry>) -> Part {
+    Part {
+        typ: typ.to_string(),
+        name: art.map(|a| a.name.clone()).filter(|n| !n.is_empty()).or_else(|| pe.map(|e| e.name.clone()).filter(|n| !n.is_empty())).unwrap_or_else(|| name.to_string()),
+        maker: art.map(|a| a.maker.clone()).filter(|m| !m.is_empty()).or_else(|| pe.map(|e| e.maker.clone())).unwrap_or_default(),
+        supplier: pe.map(|e| e.supplier.clone()).filter(|x| !x.is_empty()).unwrap_or_else(|| field(art, "Lieferant")),
+        etim: pe.map(|e| e.etim.clone()).filter(|x| !x.is_empty()).unwrap_or_else(|| field(art, "ETIM")),
+        article_no: pe.map(|e| e.article_no.clone()).unwrap_or_default(),
+        qty: 0,
+        price: pe.and_then(|e| e.price).or_else(|| num(art, "Preis")),
+        width: num(art, "B [mm]"),
+        height: num(art, "H [mm]"),
+        depth: num(art, "T [mm]"),
+        mass: num(art, "m [kg]"),
+        mount: field(art, "Montage"),
+        tags: vec![],
+        unknown: art.is_none() && !typ.is_empty(),
+    }
+}
+
 impl Session {
-    /// Die Schrankliste (Kopf des Abschnitts `CABINET`), in der die Darstellung `p` oder ihr Hauptsymbol steht.
+    /// The cabinet listing (head of the `CABINET` section) that holds placement `p` or its main symbol.
     pub fn cabinet_listing(&self, p: kxmodel::PlacementId) -> Option<String> {
         let pr = self.project()?;
         let master = self.devices().placement(p).and_then(|x| x.master).unwrap_or(p).as_i64();
@@ -140,26 +162,7 @@ impl Session {
             let key = if typ.is_empty() { format!("({name})") } else { typ.clone() };
             let tag = ken.and_then(|k| k.get_str("txt")).map(|t| t.trim().to_string()).filter(|t| !t.is_empty()).map(|t| self.tag_text(&t)).unwrap_or_default();
             let art = by_typ.get(typ.as_str()).copied();
-            let entry = out.entry(ort).or_default().entry(key).or_insert_with(|| {
-                let pe = prices.get(typ.as_str());
-                Part {
-                    typ: typ.clone(),
-                    name: art.map(|a| a.name.clone()).filter(|n| !n.is_empty()).or_else(|| pe.map(|e| e.name.clone()).filter(|n| !n.is_empty())).unwrap_or(name),
-                    maker: art.map(|a| a.maker.clone()).filter(|m| !m.is_empty()).or_else(|| pe.map(|e| e.maker.clone())).unwrap_or_default(),
-                    supplier: pe.map(|e| e.supplier.clone()).filter(|x| !x.is_empty()).unwrap_or_else(|| field(art, "Lieferant")),
-                    etim: pe.map(|e| e.etim.clone()).filter(|x| !x.is_empty()).unwrap_or_else(|| field(art, "ETIM")),
-                    article_no: pe.map(|e| e.article_no.clone()).unwrap_or_default(),
-                    qty: 0,
-                    price: pe.and_then(|e| e.price).or_else(|| num(art, "Preis")),
-                    width: num(art, "B [mm]"),
-                    height: num(art, "H [mm]"),
-                    depth: num(art, "T [mm]"),
-                    mass: num(art, "m [kg]"),
-                    mount: field(art, "Montage"),
-                    tags: vec![],
-                    unknown: art.is_none() && !typ.is_empty(),
-                }
-            });
+            let entry = out.entry(ort).or_default().entry(key).or_insert_with(|| part_data(&typ, &name, art, prices.get(typ.as_str())));
             entry.qty += 1;
             if !tag.is_empty() && !entry.tags.contains(&tag) {
                 entry.tags.push(tag);

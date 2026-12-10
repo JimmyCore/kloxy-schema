@@ -29,7 +29,9 @@ in the converter).
 | BLD-2d | Head data of a sheet (title, plant, place, index) through `Book` on both stores | parity of the head and the fields | done |
 | BLD-2e | Copy a sheet through `Book` on both stores | parity of the copy and its devices | done |
 | BLD-3 | Field feeders and cables through operations (`wiring::feeder`) | feeder tests give the same EWF bytes; the same feeder on the kloxy store gives the same model | done |
-| BLD-4 | Kits under the rails and macros through operations (insert, rails, kits, macros) | insert tests unchanged; parity on kloxy | open |
+| BLD-4a | Kits under the rails through operations: kit and field feeder share one way to place what hangs in a path; rails are read from the model, where new rails go from `Book` and `Store` | kit placing gives the same EWF bytes; the same kits on the kloxy store give the same model | done |
+| BLD-4b | New rails through operations: the rail wires and their break points, paired with the neighbour sheets through the model | insert tests unchanged; parity of the rails and their cross references on kloxy | open |
+| BLD-4c | Macros and own nets as captured drawings placed through operations, the format of typicals | insert tests unchanged; a macro placed on both stores gives the same model | open |
 | BLD-5 | Electrical typicals and unit chains through operations (`build_typicals`, chains) | a heating group in one call on both stores | open |
 | BLD-6 | Principle builder through operations (media, pipe network, flow arrows, labels) | principle tests unchanged; parity on kloxy | open |
 | BLD-7 | Company template and form as model objects: a new project from the company template in either store | a new project from the template opens on both stores with the same sheets | open |
@@ -39,10 +41,10 @@ in the converter).
 
 - Decisions: [one engine, two formats](../decisions/2026-12-04-one-engine-two-formats.md),
   [EWF does what EWF can](../decisions/2026-12-09-ewf-does-what-ewf-can.md),
-  [kloxy in the app](../decisions/2026-12-10-kloxy-in-the-app.md); open:
-  [format of a typical](../decisions/2026-12-09-typical-format.md),
-  [format of a new project](../decisions/2026-12-10-format-of-a-new-project.md). Sheet operations:
-  [sheet operations on both stores](../decisions/2026-12-10-sheet-operations.md).
+  [kloxy in the app](../decisions/2026-12-10-kloxy-in-the-app.md),
+  [sheet operations on both stores](../decisions/2026-12-10-sheet-operations.md),
+  [format of a new schematic](../decisions/2026-12-10-format-of-a-new-schematic.md),
+  [typicals are drawings bound to catalog fields](../decisions/2026-12-10-typicals-are-drawings-bound-to-catalog-fields.md).
 - Opening and editing a kloxy project in the app is [KXA](kloxy-app.md) (KXA-4, KXA-5); BLD-8 needs them. Sheet
   operations moved here from KXA-6.
 - The kloxy store side of new operations (BLD-2 and later) starts after KXA-2 is in main: new operations go through

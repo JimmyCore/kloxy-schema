@@ -57,7 +57,7 @@ fn principle_page(w: &Workspace) -> i64 {
 fn page_without_rails(w: &mut Workspace) -> i64 {
     let cands: Vec<i64> = w.info().pages.iter().filter(|p| p.kind == "elektro").map(|p| p.num).collect();
     for p in cands {
-        if kxsdk::wiring::kits::rails_of(w.doc.session.as_ref().unwrap().doc(p).unwrap()).is_empty() {
+        if kxsdk::wiring::kits::rails_of(&w.doc.model(p).unwrap()).is_empty() {
             w.view.set_sel_page(p);
             return p;
         }

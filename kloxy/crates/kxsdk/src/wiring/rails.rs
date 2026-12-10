@@ -3,7 +3,7 @@
 
 use crate::geom::{same, P};
 use kxewf::doc::Doc;
-use kxewf::session::Session;
+use kxmodel::edit::{Book, Store};
 
 /// Rail sets: name, potentials from top to bottom.
 pub const RAIL_SETS: &[(&str, &[&str])] =
@@ -27,12 +27,11 @@ fn horizontal_lines(m: &kxmodel::Sheet) -> Vec<[f64; 4]> {
     wires.chain(thin).filter(|(a, b)| (a[1] - b[1]).abs() < 0.01).map(|(a, b)| [a[0], a[1], b[0], b[1]]).collect()
 }
 
-/// Rails of a page: interruption points with a named connection and the
+/// Rails of a sheet: interruption points with a named connection and the
 /// horizontal wire that ends there.
-pub fn rails_of(doc: &kxewf::doc::Doc) -> Vec<Rail> {
+pub fn rails_of(m: &kxmodel::Sheet) -> Vec<Rail> {
     let mut out: Vec<Rail> = Vec::new();
-    let m = kxewf::model::sheet(doc);
-    let lines = horizontal_lines(&m);
+    let lines = horizontal_lines(m);
     // interruption points (and PLC channels, which are references too) with a named connection
     for d in m.devices.iter().filter(|d| d.class.is_reference()) {
         for p in &d.pins {
@@ -72,25 +71,23 @@ pub fn rails_of(doc: &kxewf::doc::Doc) -> Vec<Rail> {
     out
 }
 
-/// Where new rails go: like on the nearest sheet before that has rails,
+/// Where new rails go on sheet `page`: like on the nearest sheet before that has rails,
 /// else below the top edge of the drawing frame. Returns (x0, x1, y of the first rail).
-pub fn rail_geometry(s: &mut Session, page: i64) -> (f64, f64, f64) {
-    let mut nums: Vec<i64> = s.page_list().iter().map(|p| p.0).filter(|n| *n != page).collect();
+pub fn rail_geometry<B: Book + Store + ?Sized>(b: &mut B, page: i64) -> (f64, f64, f64) {
+    let h = b.open_sheet(page).and_then(|id| b.sheet(id)).map(|m| m.header.clone());
+    let mut nums: Vec<i64> = b.sheets().iter().map(|p| p.number).filter(|n| *n != page).collect();
     nums.sort_by_key(|n| ((*n - page).abs(), *n > page));
+    // only rails across the sheet count (short stubs would give tiny rails)
+    let wide = h.as_ref().map(|h| h.frame[2]).filter(|w| *w > 200.0).unwrap_or(1400.0) * 0.4;
     for n in nums.into_iter().take(6) {
-        if s.ensure_loaded(n).is_err() {
-            continue;
-        }
-        // only rails across the sheet count (short stubs would give tiny rails)
-        let wide = s.doc(page).map(|d| d.header().frame[2]).filter(|w| *w > 200.0).unwrap_or(1400.0) * 0.4;
-        let rails: Vec<Rail> = s.doc(n).map(rails_of).unwrap_or_default().into_iter().filter(|r| r.x1 - r.x0 >= wide).collect();
+        let Some(m) = b.open_sheet(n).and_then(|id| b.sheet(id)) else { continue };
+        let rails: Vec<Rail> = rails_of(&m).into_iter().filter(|r| r.x1 - r.x0 >= wide).collect();
         if let Some(r) = rails.first() {
             let x0 = rails.iter().map(|r| r.x0).fold(f64::MAX, f64::min);
             let x1 = rails.iter().map(|r| r.x1).fold(f64::MIN, f64::max);
             return (x0, x1, r.y);
         }
     }
-    let h = s.doc(page).map(|d| d.header());
     match h {
         Some(h) if h.frame[2] > 200.0 => {
             let f = h.frame;
@@ -166,9 +163,9 @@ pub fn plan_missing(set: usize, have: &[Rail], geometry: (f64, f64, f64), busy: 
 }
 
 /// Heights of horizontal wires that run along a stretch of `[x0, x1]` (more than a quarter of it).
-pub fn busy_heights(doc: &Doc, x0: f64, x1: f64) -> Vec<f64> {
+pub fn busy_heights(m: &kxmodel::Sheet, x0: f64, x1: f64) -> Vec<f64> {
     let need = (x1 - x0).abs() * 0.25;
-    horizontal_lines(&kxewf::model::sheet(doc)).into_iter().filter(|v| v[0].max(v[2]).min(x1) - v[0].min(v[2]).max(x0) > need).map(|v| v[1]).collect()
+    horizontal_lines(m).into_iter().filter(|v| v[0].max(v[2]).min(x1) - v[0].min(v[2]).max(x0) > need).map(|v| v[1]).collect()
 }
 
 /// Devices, texts and shapes that the rails run through (wires and the
@@ -238,7 +235,7 @@ mod tests {
     fn sample_sheet_rails_and_strips_are_read_without_trouble() {
         let (_b, s) = crate::testutil::open_a3("kits_sheet");
         let doc = s.doc(11).unwrap();
-        let rails = rails_of(doc);
+        let rails = rails_of(&kxewf::model::sheet(doc));
         // sorted from top to bottom
         assert!(rails.windows(2).all(|w| w[0].y >= w[1].y));
         assert!(rails.iter().all(|r| r.x0 <= r.x1 && !r.name.is_empty()));
@@ -285,7 +282,7 @@ mod tests {
     fn rails_continue_over_junctions_in_the_sample() {
         let (_b, mut s) = crate::testutil::open_sample("kits_junctions");
         s.ensure_loaded(102).unwrap();
-        let rails = rails_of(s.doc(102).unwrap());
+        let rails = rails_of(&s.model(102).unwrap());
         assert!(!rails.is_empty());
         // EWF splits the rail at every junction: still one rail across the sheet
         // (N on this sheet really is a short piece that bends down)

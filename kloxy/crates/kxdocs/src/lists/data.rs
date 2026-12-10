@@ -1,16 +1,16 @@
 //! The data of a list: header, widths, rows and what each row points at.
 
-use super::columns::headers;
+use super::def::shipped_def;
 use super::edit::ListField;
-use super::kinds::{kind_by_id, ListKindInfo, NOT_A_PROJECT};
+use super::engine::{run, Record};
+use super::kinds::{kind_by_id, NOT_A_PROJECT};
+use super::list;
+use super::records::{needs_potentials, Sources};
 use crate::articles::ArtPaths;
-use kxewf::lists::{ListSource, ProjectLists};
-use kxewf::session::listrows::{terminal_entries, terminal_placement};
 use kxewf::session::Session;
-use kxmodel::{Class, Devices, Field, PlacementId, Role};
+use kxmodel::{Devices, PlacementId};
 use kxsdk::project::sidecar::KProject;
-use serde::Serialize;
-use std::collections::{BTreeMap, HashMap};
+use serde::{Deserialize, Serialize};
 
 /// Data of a list (header, relative column widths, rows) for display, CSV and table sheet.
 #[derive(Serialize, Clone, Debug, Default)]
@@ -27,7 +27,7 @@ pub struct ListData {
 }
 
 /// Where a row points: its devices (main device first) and the sheet of the first.
-#[derive(Serialize, Clone, Debug, Default, PartialEq)]
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
 pub struct RowRef {
     pub syms: Vec<PlacementId>,
     pub page: i64,
@@ -36,114 +36,6 @@ pub struct RowRef {
 /// Sheet of a placement (0 when the register does not know it).
 pub(super) fn sym_page(devs: &Devices, sym: PlacementId) -> i64 {
     devs.placement(sym).map(|p| p.page).unwrap_or(0)
-}
-
-fn row_ref(devs: &Devices, syms: Vec<PlacementId>) -> RowRef {
-    let page = syms.first().map(|s| sym_page(devs, *s)).unwrap_or(0);
-    RowRef { syms, page }
-}
-
-fn label(txt: &str) -> String {
-    if txt.is_empty() {
-        String::new()
-    } else {
-        format!("-{txt}")
-    }
-}
-
-/// Description (`sBez`) per device from the sheet models.
-fn descriptions(s: &Session) -> HashMap<PlacementId, String> {
-    let mut out = HashMap::new();
-    for (num, _) in s.page_list() {
-        let Some(m) = s.model(num) else { continue };
-        for d in &m.devices {
-            if let (Some(id), Some(t)) = (d.placement, d.text(&Field::Desc)) {
-                let t = t.text.trim().replace('\n', " ");
-                if !t.is_empty() {
-                    out.insert(id, t);
-                }
-            }
-        }
-    }
-    out
-}
-
-/// Table of a list with references: `geraete`, `kabel`, `stueck`, `klemmen`. The parts list leaves out devices supplied
-/// by others.
-pub fn table(s: &Session, plant: Option<&KProject>, kind: &str, title: &str) -> Option<ListData> {
-    let p = s.project()?;
-    let devs = s.devices();
-    let mut rows: Vec<Vec<String>> = Vec::new();
-    let mut refs: Vec<RowRef> = Vec::new();
-    let (headers, edit): (Vec<String>, Vec<Option<ListField>>) = match kind {
-        "geraete" | "kabel" => {
-            let want_cables = kind == "kabel";
-            let bez = descriptions(s);
-            for d in devs.devices() {
-                // terminals have their own plan, cables their own list
-                if (d.class == Class::Cable) != want_cables || d.class == Class::Terminal {
-                    continue;
-                }
-                let list: Vec<&kxmodel::PlacementInfo> = d.placements.iter().filter_map(|x| devs.placement(*x)).collect();
-                let Some(first) = list.first() else { continue };
-                let m = list.iter().find(|x| x.role == Role::Main).unwrap_or(first);
-                let mut ids: Vec<PlacementId> = list.iter().map(|x| x.id).filter(|i| *i != m.id).collect();
-                ids.insert(0, m.id);
-                let lagen: Vec<&str> = list.iter().map(|x| x.location.as_str()).filter(|l| !l.is_empty()).collect();
-                let desc = ids.iter().find_map(|i| bez.get(i).cloned()).unwrap_or_default();
-                rows.push(vec![label(&d.tag), d.plant.clone(), d.place.clone(), desc, m.article.clone(), lagen.join(", "), m.name.clone(), list.len().to_string()]);
-                refs.push(row_ref(&devs, ids));
-            }
-            (headers(kind), vec![None, None, None, Some(ListField::Bezeichnung), Some(ListField::Typ), None, None, None])
-        }
-        "stueck" => {
-            let mut by_typ: BTreeMap<String, (String, Vec<PlacementId>, Vec<String>)> = BTreeMap::new();
-            let foreign = |x: &kxmodel::PlacementInfo| x.device.zip(plant).is_some_and(|(d, k)| k.is_foreign(d));
-            for x in devs.placements().iter().filter(|x| x.role == Role::Main && !x.article.is_empty() && !foreign(x)) {
-                let e = by_typ.entry(x.article.clone()).or_insert((x.name.clone(), Vec::new(), Vec::new()));
-                e.1.push(x.id);
-                if let Some(d) = x.device.and_then(|k| devs.device(k)) {
-                    let l = label(&d.tag);
-                    if !l.is_empty() && !e.2.contains(&l) {
-                        e.2.push(l);
-                    }
-                }
-            }
-            for (typ, (name, ids, tags)) in by_typ {
-                rows.push(vec![typ, ids.len().to_string(), name, tags.join(", ")]);
-                refs.push(row_ref(&devs, ids));
-            }
-            (headers(kind), vec![Some(ListField::Typ), None, None, None])
-        }
-        "klemmen" => {
-            let lists = ProjectLists::new(p, &[]);
-            let cols = ["kle_ken", "kle_ans", "kle_typ", "int_ken", "int_ans", "ext_ken", "ext_ans", "kab_ken", "kab_ans", "kle_lge"];
-            // following terminals without a tag of their own show the strip of the terminal before (the cell stays empty on the
-            // sheet as in EWF): so they can be chosen by strip
-            let mut strip = String::new();
-            for i in terminal_entries(p, s.terminal_order) {
-                let mut row: Vec<String> = cols.iter().map(|c| lists.cell("Kle_box", i, c).unwrap_or_default()).collect();
-                if row[0].is_empty() {
-                    row[0].clone_from(&strip);
-                } else {
-                    strip.clone_from(&row[0]);
-                }
-                rows.push(row);
-                refs.push(row_ref(&devs, terminal_placement(p, i).into_iter().collect()));
-            }
-            (headers(kind), vec![None, Some(ListField::Klemme), Some(ListField::Typ), None, None, None, None, None, None, None])
-        }
-        _ => return None,
-    };
-    let n = headers.len();
-    Some(ListData { kind: kind.to_string(), title: title.to_string(), headers, widths: vec![1.0; n], rows, refs, edit })
-}
-
-/// Header first: the first row becomes `headers`.
-fn with_head(k: &ListKindInfo, rows: Vec<Vec<String>>, widths: Vec<f64>) -> ListData {
-    let mut it = rows.into_iter();
-    let headers = it.next().unwrap_or_default();
-    ListData { kind: k.id.to_string(), title: k.title.to_string(), headers, widths, rows: it.collect(), ..Default::default() }
 }
 
 /// Reference designation with plant function and location from the plant model (==function =plant ++location +place
@@ -185,45 +77,33 @@ impl From<&kxewf::session::datapoints::DataPoint> for IoEntry {
 
 /// The I/O list from its data points.
 pub fn io_data(plant: Option<&KProject>, points: &[IoEntry]) -> ListData {
-    let k = kind_by_id("eingabe").expect("the I/O list is a kind");
-    let mut all: Vec<Vec<String>> = vec![headers(k.id)];
-    all.extend(points.iter().map(|p| {
-        vec![p.anl.clone(), p.aggregate.clone(), p.code.clone(), p.function.clone(), designation(plant, &p.anl, "", &p.device), format!("{} {}", p.channel, p.controller), p.page.to_string()]
-    }));
-    with_head(&k, all, vec![1.5, 3.0, 1.5, 2.0, 3.0, 3.0, 1.0])
+    let def = shipped_def("eingabe").expect("the I/O list is shipped");
+    let recs: Vec<Record> = points.iter().map(|p| io_record(plant, p)).collect();
+    run(def, &recs)
 }
 
-/// Data of a list: `geraete`, `stueck`, `klemmen`, `kabel`, `anlagen`, `eingabe` (I/O list, read fresh from the
-/// sheets), `bauteile`. Header in `headers`, rows without it.
+/// The record of a data point as the I/O list reads it.
+pub(super) fn io_record(plant: Option<&KProject>, p: &IoEntry) -> Record {
+    let mut r = Record::new(true);
+    r.page = p.page;
+    r.text("plant.code", &p.anl).text("aggregate", &p.aggregate).text("code", &p.code).text("function", &p.function).text("device.tag", &p.device);
+    r.text("device.designation", designation(plant, &p.anl, "", &p.device)).text("sheet.number", p.page.to_string()).text("channel", &p.channel).text("controller_pin", &p.controller);
+    r
+}
+
+/// Data of a list with a table (`geraete`, `stueck`, `klemmen`, `kabel`, `anlagen`, `eingabe`, `bauteile`) or of an
+/// evaluation (`adern`, `verbindungen`, `datenpunkte`), from its definition. Header in `headers`, rows without it.
 pub fn data(s: &mut Session, plant: Option<&KProject>, kind: &str, src: &ArtPaths) -> Result<ListData, String> {
-    let k = kind_by_id(kind).ok_or_else(|| format!("Listenart „{kind}“ gibt es nicht."))?;
+    let def = match kind_by_id(kind) {
+        Some(k) => shipped_def(k.id).filter(|_| k.has_data).ok_or_else(|| format!("Für „{}“ gibt es keine Daten (Listenobjekt: die Zeilen folgen dem Projekt).", k.title))?,
+        None => shipped_def(kind.trim()).filter(|d| crate::evaluations::eval_kinds().iter().any(|k| k.id == d.id)).ok_or_else(|| format!("Listenart „{kind}“ gibt es nicht."))?,
+    };
     if s.project().is_none() {
         return Err(NOT_A_PROJECT.into());
     }
-    match k.id {
-        "geraete" | "stueck" | "klemmen" | "kabel" => table(s, plant, k.id, k.title).ok_or_else(|| NOT_A_PROJECT.to_string()),
-        "anlagen" => {
-            let names = plant.map(|k| k.anlagen.clone()).unwrap_or_default();
-            let mut rows: Vec<Vec<String>> = vec![headers(k.id)];
-            for g in s.page_groups() {
-                for (n, t) in &g.pages {
-                    let fns = s.page_functions(*n);
-                    let base = vec![g.anl.clone(), names.get(&g.anl).cloned().unwrap_or_default(), g.ort.clone(), n.to_string(), t.clone()];
-                    if fns.is_empty() {
-                        rows.push([base.clone(), vec![String::new(), String::new()]].concat());
-                    }
-                    for f in fns {
-                        rows.push([base.clone(), vec![f.column.to_string(), f.title]].concat());
-                    }
-                }
-            }
-            Ok(with_head(&k, rows, vec![1.0; 7]))
-        }
-        "eingabe" => {
-            let pts = s.data_points(&kxsdk::project::sidecar::io_patterns(plant)).unwrap_or_default();
-            Ok(io_data(plant, &pts.iter().map(IoEntry::from).collect::<Vec<_>>()))
-        }
-        "bauteile" => crate::evaluations::eval_data(s, plant, "bauteile", src),
-        _ => Err(format!("Für „{}“ gibt es keine Daten (Listenobjekt: die Zeilen folgen dem Projekt).", k.title)),
-    }
+    let pot = match def.subject() {
+        Ok(subject) if needs_potentials(subject) => Some(s.potentials().map_err(|e| format!("Die Netze konnten nicht gebildet werden: {e}"))?),
+        _ => None,
+    };
+    list(s, pot.as_deref(), Sources { plant, articles: src }, def)
 }

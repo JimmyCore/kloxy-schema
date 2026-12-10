@@ -92,7 +92,7 @@ pub fn page_state(doc: &Doc) -> String {
             }
         }
     }
-    let rails: Vec<String> = crate::wiring::kits::rails_of(doc).into_iter().filter(|r| r.x1 - r.x0 >= f[2] * 0.4).map(|r| r.name).collect();
+    let rails: Vec<String> = crate::wiring::kits::rails_of(&model::sheet(doc)).into_iter().filter(|r| r.x1 - r.x0 >= f[2] * 0.4).map(|r| r.name).collect();
     let ranges = |want: bool| -> String {
         let mut out: Vec<String> = Vec::new();
         let mut i = 0;
