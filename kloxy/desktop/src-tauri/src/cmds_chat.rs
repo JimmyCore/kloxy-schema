@@ -182,7 +182,7 @@ pub async fn voice_plan(core: State<'_, CoreHandle>, text: String) -> Result<Spe
             Ok(j) => (j.is_some(), String::new()),
             Err(e) => (false, e),
         };
-        SpeakPlan { chunks: kvoice::voice_chunks(&text), ai_voice: ai, language: c.ai.config.voice.language.clone(), problem, fx: c.ai.config.voice.tts_fx.clone() }
+        SpeakPlan { chunks: kvoice::voice_chunks(&text), ai_voice: ai, language: c.ai.voice_config().language.clone(), problem, fx: c.ai.voice_config().tts_fx.clone() }
     })
     .await
 }

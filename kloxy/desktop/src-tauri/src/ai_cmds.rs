@@ -172,9 +172,7 @@ pub async fn ai_tool_dev(core: State<'_, CoreHandle>, dev: State<'_, DevMode>, s
     }
     let input: serde_json::Value = serde_json::from_str(&input).map_err(|e| e.to_string())?;
     core.call_r(move |c| {
-        if let Some(s) = c.ai.sessions.iter_mut().find(|s| s.id == session) {
-            s.ctx_page = page;
-        }
+        c.ai.set_ctx_page(session, page);
         c.ai_tool(session, &name, &input).map(|(v, l)| format!("{l} {v}"))
     })
     .await

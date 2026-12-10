@@ -142,30 +142,6 @@ impl Workspace {
             }
         }
     }
-
-    /// Rebuilds the rows of all list objects (bill of materials, terminal plan, cable list follow the project) and tells
-    /// whether the rows suffice. If nothing changes, no undo step stays.
-    pub fn list_rebuild(&mut self) -> Result<(usize, ListOverview), String> {
-        if self.doc.session.as_ref().map(|s| s.project().is_none()).unwrap_or(true) {
-            return Err("Listen gibt es nur in Projekten (.ewf).".into());
-        }
-        self.doc.proposal.guard()?;
-        self.doc.checkpoint();
-        match self.doc.session.as_mut().expect("project open: checked above").refresh_lists() {
-            Ok(0) => {
-                self.doc.drop_checkpoint();
-                Ok((0, self.doc.list_overview()))
-            }
-            Ok(n) => {
-                self.doc.touch_all();
-                Ok((n, self.doc.list_overview()))
-            }
-            Err(e) => {
-                self.rollback();
-                Err(format!("Listen konnten nicht aufgebaut werden: {e}"))
-            }
-        }
-    }
 }
 
 impl Document {
@@ -223,6 +199,30 @@ impl Document {
     /// Possible templates for a list sheet of the family (see `kxdocs::lists::templates`).
     pub fn list_templates(&self, family: &str) -> Vec<PathBuf> {
         li::templates(self.path.as_deref(), &crate::docs::projdata::company_dir(), family)
+    }
+
+    /// Rebuilds the rows of all list objects (bill of materials, terminal plan, cable list follow the project) and tells
+    /// whether the rows suffice. If nothing changes, no undo step stays.
+    pub fn list_rebuild(&mut self) -> Result<(usize, ListOverview), String> {
+        if self.session.as_ref().map(|s| s.project().is_none()).unwrap_or(true) {
+            return Err("Listen gibt es nur in Projekten (.ewf).".into());
+        }
+        self.proposal.guard()?;
+        self.checkpoint();
+        match self.session.as_mut().expect("project open: checked above").refresh_lists() {
+            Ok(0) => {
+                self.drop_checkpoint();
+                Ok((0, self.list_overview()))
+            }
+            Ok(n) => {
+                self.touch_all();
+                Ok((n, self.list_overview()))
+            }
+            Err(e) => {
+                self.rollback();
+                Err(format!("Listen konnten nicht aufgebaut werden: {e}"))
+            }
+        }
     }
 }
 
@@ -292,7 +292,7 @@ pub fn lists(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
         };
     }
     if bare == "aufbauen" || bare == "neuaufbau" {
-        return match w.list_rebuild() {
+        return match w.doc.list_rebuild() {
             Ok((0, ov)) => out(w, true, format!("Listen sind schon aktuell.{}", ov.overflow_note()), vec![]),
             Ok((n, ov)) => {
                 let ch = w.doc.page_nums();

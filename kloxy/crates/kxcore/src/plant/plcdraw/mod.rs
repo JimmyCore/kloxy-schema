@@ -130,7 +130,7 @@ pub fn card(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     let Some(sym) = ps::overview_id(&crate::base::settings::company_dir(), &m.typ) else { return out(w, false, format!("Für {} gibt es kein Symbol.", m.typ), vec![]) };
     let mut o = crate::commands::exec_arg(w, "tool.place", Some(&sym));
     if o.ok {
-        w.tool.plc_bind = Some(PlcBind { station: target.unwrap_or(0), slot: None, channel: None, plug: Some(Plug { typ: m.typ.clone(), station: target }) });
+        w.tool.bind_plc(PlcBind { station: target.unwrap_or(0), slot: None, channel: None, plug: Some(Plug { typ: m.typ.clone(), station: target }) });
         o.message = format!("{note}: Klick ins Blatt setzt sie.");
     }
     o
@@ -196,7 +196,7 @@ pub fn place(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
         Ok((sym, what, bind)) => {
             let mut o = crate::commands::exec_arg(w, "tool.place", Some(&sym));
             if o.ok {
-                w.tool.plc_bind = Some(bind);
+                w.tool.bind_plc(bind);
                 o.message = format!("{what} am Zeiger: Klick ins Blatt setzt es, Esc bricht ab.");
             }
             o

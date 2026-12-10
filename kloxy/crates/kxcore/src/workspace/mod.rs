@@ -116,7 +116,7 @@ impl Workspace {
     /// How often the media table was really read from disk since the start (check hook for tests).
     #[doc(hidden)]
     pub fn media_loads(&self) -> u32 {
-        self.tool.media.loads()
+        self.tool.media().loads()
     }
 
     pub fn info(&self) -> WorkspaceInfo {

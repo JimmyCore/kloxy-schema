@@ -1,0 +1,98 @@
+//! Point lists of rectangles, ellipses, arcs and curves.
+
+use super::prim::P;
+
+pub(crate) fn rect_pts(x: f64, y: f64, w: f64, h: f64) -> Vec<P> {
+    vec![[x, y], [x + w, y], [x + w, y + h], [x, y + h]]
+}
+
+pub(super) fn ellipse_pts(x: f64, y: f64, w: f64, h: f64) -> Vec<P> {
+    let (cx, cy, rx, ry) = (x + w / 2.0, y + h / 2.0, w.abs() / 2.0, h.abs() / 2.0);
+    let n = ((rx.max(ry) * 1.5) as usize).clamp(16, 96);
+    (0..n)
+        .map(|i| {
+            let a = i as f64 / n as f64 * std::f64::consts::TAU;
+            [cx + rx * a.cos(), cy + ry * a.sin()]
+        })
+        .collect()
+}
+
+/// QuickDraw arc convention: 0° = 12 o'clock, positive = clockwise.
+pub(super) fn arc_pts(x: f64, y: f64, w: f64, h: f64, start: f64, sweep: f64) -> Vec<P> {
+    let (cx, cy, rx, ry) = (x + w / 2.0, y + h / 2.0, w.abs() / 2.0, h.abs() / 2.0);
+    let n = ((sweep.abs() / 6.0) as usize).clamp(4, 90);
+    (0..=n)
+        .map(|i| {
+            let deg = start + sweep * i as f64 / n as f64;
+            let a = deg.to_radians();
+            [cx + rx * a.sin(), cy + ry * a.cos()]
+        })
+        .collect()
+}
+
+pub(super) fn rrect_pts(x: f64, y: f64, w: f64, h: f64, r: f64) -> Vec<P> {
+    let (x0, x1) = (x.min(x + w), x.max(x + w));
+    let (y0, y1) = (y.min(y + h), y.max(y + h));
+    let r = r.min((x1 - x0) / 2.0).min((y1 - y0) / 2.0).max(0.0);
+    let mut out = Vec::new();
+    let corners = [(x1 - r, y0 + r, 270.0), (x1 - r, y1 - r, 0.0), (x0 + r, y1 - r, 90.0), (x0 + r, y0 + r, 180.0)];
+    for (cx, cy, a0) in corners {
+        for i in 0..=6 {
+            let a = (a0 + 90.0 * i as f64 / 6.0).to_radians();
+            out.push([cx + r * a.cos(), cy + r * a.sin()]);
+        }
+    }
+    out
+}
+
+pub(super) fn bezier_pts(pts: &[P]) -> Vec<P> {
+    if pts.len() < 4 {
+        return pts.to_vec();
+    }
+    let mut out = vec![pts[0]];
+    let mut i = 0;
+    while i + 3 < pts.len() {
+        let (p0, p1, p2, p3) = (pts[i], pts[i + 1], pts[i + 2], pts[i + 3]);
+        for k in 1..=8 {
+            let t = k as f64 / 8.0;
+            let u = 1.0 - t;
+            let b = |a: f64, b: f64, c: f64, d: f64| u * u * u * a + 3.0 * u * u * t * b + 3.0 * u * t * t * c + t * t * t * d;
+            out.push([b(p0[0], p1[0], p2[0], p3[0]), b(p0[1], p1[1], p2[1], p3[1])]);
+        }
+        i += 3;
+    }
+    out
+}
+
+/// Closed quadratic spline through midpoints (TrueType style).
+pub(super) fn qpath_pts(pts: &[P]) -> Vec<P> {
+    let n = pts.len();
+    if n < 3 {
+        return pts.to_vec();
+    }
+    let mid = |a: P, b: P| [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0];
+    let mut out = Vec::new();
+    for i in 0..n {
+        let (a, c, b) = (mid(pts[i], pts[(i + 1) % n]), pts[(i + 1) % n], mid(pts[(i + 1) % n], pts[(i + 2) % n]));
+        for k in 0..6 {
+            let t = k as f64 / 6.0;
+            let u = 1.0 - t;
+            out.push([u * u * a[0] + 2.0 * u * t * c[0] + t * t * b[0], u * u * a[1] + 2.0 * u * t * c[1] + t * t * b[1]]);
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn arc_quickdraw() {
+        // 0° = top, 90° sweep clockwise ends at the right
+        let p = arc_pts(-1.0, -1.0, 2.0, 2.0, 0.0, 90.0);
+        let (a, b) = (p[0], *p.last().unwrap());
+        assert!((a[0]).abs() < 1e-9 && (a[1] - 1.0).abs() < 1e-9);
+        assert!((b[0] - 1.0).abs() < 1e-9 && b[1].abs() < 1e-9);
+    }
+}

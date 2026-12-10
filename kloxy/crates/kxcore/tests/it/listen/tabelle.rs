@@ -46,14 +46,14 @@ fn the_terminal_table_is_sorted_by_strip_and_number_and_every_row_points_to_its_
     }
     assert!(d.refs.iter().all(|r| r.page > 0 && r.syms.len() == 1), "jede Zeile hat ihr Blatt");
     // wie eingefügt (EWF): andere Reihenfolge, gleiche Zeilen; die Wahl steht in der Projektdatei
-    w.list_set_terminal_order(true).unwrap();
+    w.doc.list_set_terminal_order(true).unwrap();
     let e = w.doc.list_data("klemmen").unwrap();
     let (mut a, mut b) = (d.rows.clone(), e.rows.clone());
     a.sort();
     b.sort();
     assert_eq!(a, b);
     assert!(!w.doc.list_terminals_sorted());
-    w.list_set_terminal_order(false).unwrap();
+    w.doc.list_set_terminal_order(false).unwrap();
     assert_eq!(w.doc.list_data("klemmen").unwrap().rows, d.rows);
 }
 
