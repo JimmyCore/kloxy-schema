@@ -1,0 +1,115 @@
+// AI session, task and provider calls into the core (Tauri) and their types. Spread into `core` (ipc.ts).
+
+import { invoke } from "@tauri-apps/api/core";
+import type { Flags } from "../ipc";
+
+export interface AiProvider {
+  id: string;
+  name: string;
+  kind: string;
+  url: string;
+  key: "schluesselbund" | "umgebung" | "fehlt" | "nicht noetig";
+  env: string;
+  needs_key: boolean;
+  is_default: boolean;
+  kind_id: AiProviderKind;
+  /** entered address, empty = default of the kind (`url`) */
+  base_url: string;
+  enabled: boolean;
+  /** can recognise and speak speech */
+  voice: boolean;
+  /** model of the "strong" class; empty = the provider takes no tasks */
+  strong_model: string;
+}
+
+export type AiProviderKind = "Anthropic" | "OpenAi" | "OpenAiCompatible";
+
+export interface AiProviderPatch {
+  name?: string;
+  base_url?: string;
+  enabled?: boolean;
+  strong_model?: string;
+}
+
+export interface AiAgent { id: number; name: string; desc: string; draw: boolean; dispatch: boolean; model: string; problem: string | null }
+export interface AiItem { warn: boolean; text: string }
+export interface AiMsg { who: "du" | "agent" | "system"; text: string; items: AiItem[] }
+export interface AiSession {
+  id: number;
+  agent: number;
+  title: string;
+  status: AiStatus;
+  msgs: AiMsg[];
+  live: string;
+  tokens: [number, number];
+  cost: number;
+  cost_unknown: boolean;
+  model: string;
+  pinned: boolean;
+  /** seconds since 1970 */
+  created: number;
+  updated: number;
+  mode: AiMode;
+  /** open card waiting for the user */
+  card: AiCard | null;
+  /** queued messages */
+  queue: string[];
+  /** cost limit in dollars, 0 = none */
+  limit: number;
+  plan: { text: string; done: boolean; page: number | null }[];
+  /** sub-task of this task */
+  parent: number | null;
+  area: [number, number, number, number] | null;
+}
+export type AiMode = "fragen" | "planen" | "freigabe" | "automatisch";
+export type AiCard =
+  | { kind: "question"; id: string; question: string; options: string[]; multi: boolean }
+  | { kind: "plan"; id: string }
+  | { kind: "budget"; limit: number; day: boolean }
+  | { kind: "children"; id: string; children: number[] }
+  | { kind: "lock"; calls: unknown[]; owner: string };
+export type AiAnswer =
+  | { action: "reply"; text: string }
+  | { action: "run" }
+  | { action: "change"; text: string }
+  | { action: "discard" }
+  | { action: "continue" }
+  | { action: "stop" };
+export type AiStatus = "bereit" | "arbeitet" | "wartet" | "fertig" | "unterbrochen";
+/** One row of the task list (`kxcore::ai::tasks::TaskSummary`). */
+export interface AiTask { id: number; agent: number; title: string; status: AiStatus; pinned: boolean; created: number; updated: number; cost: number; last: string; need: string; parent: number | null; mode: AiMode; steps: [number, number]; pages: string }
+export interface AiProposal { session: number; agent: string; page: number; new_objects: number; removed: number; modified: number; new: number[] }
+/** A place where an agent worked with a tool (sheet coordinates, y up). */
+export interface AiPointerStep { seq: number; page: number; rect: [number, number, number, number]; point: [number, number]; path: [number, number][]; tool: string }
+/** Pointer of an agent that is working or just finished. */
+export interface AiPointer { session: number; agent: number; name: string; color: number; active: boolean; thinking: boolean; steps: AiPointerStep[] }
+export interface AiSnapshot { rev: number; agents: AiAgent[]; sessions: AiSession[]; tasks: AiTask[]; day: { cost: number; limit: number }; notify: boolean; proposal: AiProposal | null; changed: number[]; pointers: AiPointer[]; gen: number; flags: Flags; voice_notes: string[]; goto: number | null; pages: boolean }
+
+export const coreAi = {
+  aiProviders: () => invoke<AiProvider[]>("ai_providers"),
+  aiSetKey: (provider: string, key: string) => invoke<void>("ai_set_key", { provider, key }),
+  aiRemoveKey: (provider: string) => invoke<void>("ai_remove_key", { provider }),
+  aiProviderAdd: (kind: AiProviderKind) => invoke<string>("ai_provider_add", { kind }),
+  aiProviderRemove: (id: string) => invoke<void>("ai_provider_remove", { id }),
+  aiProviderDefault: (id: string) => invoke<void>("ai_provider_default", { id }),
+  aiProviderUpdate: (id: string, patch: AiProviderPatch) => invoke<void>("ai_provider_update", { id, patch }),
+  /** Test the connection; `ok` and a finished sentence */
+  aiProviderTest: (id: string) => invoke<{ ok: boolean; message: string }>("ai_provider_test", { id }),
+  aiSnapshot: () => invoke<AiSnapshot>("ai_snapshot"),
+  aiSession: (agent: number) => invoke<number>("ai_session", { agent }),
+  aiNewTask: (agent: number) => invoke<number>("ai_new_task", { agent }),
+  aiOpenTask: (id: number) => invoke<number>("ai_open_task", { id }),
+  aiTaskRename: (id: number, title: string) => invoke<void>("ai_task_rename", { id, title }),
+  aiTaskPin: (id: number, pinned: boolean) => invoke<void>("ai_task_pin", { id, pinned }),
+  aiTaskDelete: (id: number) => invoke<void>("ai_task_delete", { id }),
+  aiSetMode: (session: number, mode: AiMode) => invoke<void>("ai_set_mode", { session, mode }),
+  aiSetLimit: (session: number, limit: number) => invoke<void>("ai_set_limit", { session, limit }),
+  aiQueueRemove: (session: number, index: number) => invoke<string>("ai_queue_remove", { session, index }),
+  aiAnswer: (session: number, answer: AiAnswer, page: number) => invoke<void>("ai_answer", { session, answer, page }),
+  aiSend: (session: number, text: string, page: number) => invoke<void>("ai_send", { session, text, page }),
+  aiSetClock: (tzMin: number) => invoke<void>("ai_set_clock", { tzMin }),
+  aiNotify: (title: string, body: string) => invoke<void>("ai_notify", { title, body }),
+  aiStop: (session: number) => invoke<void>("ai_stop", { session }),
+  aiReset: (session: number) => invoke<void>("ai_reset", { session }),
+  aiDecide: (accept: boolean, force?: boolean) => invoke<string>("ai_decide", { accept, force: force ?? null }),
+};

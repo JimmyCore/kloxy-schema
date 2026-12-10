@@ -1,11 +1,13 @@
 // Messlauf (Prüfstand): Laden, Zeichnen, Rundlauf Zeiger → Overlay, Ziehen, Scrollen, Bilder.
 // Start: `kloxy <Schema.ewf> --bench <ergebnis.json>`; schreibt die Datei und beendet das Programm.
 
-import { core, pageTransport, type InputEv, type Workspace } from "./ipc";
+import { coreBench } from "./benchIpc";
+import { core, type InputEv, type Workspace } from "./ipc";
+import { pageTransport } from "./transport";
 import type { SheetController } from "./sheet";
 import { decodePage, prepareImages, renderPage } from "./sheet";
 
-const log = (m: string) => core.benchLog(`${Math.round(performance.now())} ms  ${m}`);
+const log = (m: string) => coreBench.benchLog(`${Math.round(performance.now())} ms  ${m}`);
 const frame = () => new Promise<number>((r) => requestAnimationFrame((t) => r(t)));
 
 function stats(v: number[]) {
@@ -17,7 +19,7 @@ function stats(v: number[]) {
 }
 
 async function save(name: string, blob: Blob) {
-  await core.benchSave(name, new Uint8Array(await blob.arrayBuffer()));
+  await coreBench.benchSave(name, new Uint8Array(await blob.arrayBuffer()));
 }
 
 export async function runBench(ctl: SheetController, ws: Workspace) {
@@ -126,7 +128,7 @@ export async function runBench(ctl: SheetController, ws: Workspace) {
 
   await log("Ziehen");
   // 3. Gerät ziehen (Leitungen folgen), loslassen, neuer Stand sichtbar
-  const target = await core.benchTarget(wnum);
+  const target = await coreBench.benchTarget(wnum);
   if (target) {
     const drag = { rtt: [] as number[], core: [] as number[], overlay: [] as number[], toPixels: [] as number[] };
     let baseRerender = 0;
@@ -295,7 +297,7 @@ export async function runBench(ctl: SheetController, ws: Workspace) {
   report.jsHeapMB = mem ? Math.round(mem.usedJSHeapSize / 1048576) : null;
   report.cacheMB = Math.round((ctl.cachePx * 4) / 1048576);
   await log("fertig");
-  await core.benchDone(JSON.stringify(report, null, 2));
+  await coreBench.benchDone(JSON.stringify(report, null, 2));
 }
 
 /** Grundebene und Overlay zusammen als PNG */

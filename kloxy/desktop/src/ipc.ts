@@ -1,6 +1,29 @@
 // Calls into the core (Tauri), written by hand; the names match the `#[tauri::command]` in `src-tauri/src`.
 
 import { invoke } from "@tauri-apps/api/core";
+import { coreAi } from "./ai/ipcSession";
+import { coreBench } from "./benchIpc";
+import { input, pageBytes, quick } from "./transport";
+
+export type {
+  AiAgent,
+  AiAnswer,
+  AiCard,
+  AiItem,
+  AiMode,
+  AiMsg,
+  AiPointer,
+  AiPointerStep,
+  AiProposal,
+  AiProvider,
+  AiProviderKind,
+  AiProviderPatch,
+  AiSession,
+  AiSnapshot,
+  AiStatus,
+  AiTask,
+} from "./ai/ipcSession";
+export { pageTransport } from "./transport";
 
 export interface PageInfo {
   num: number;
@@ -48,34 +71,6 @@ export interface IoRow {
   channel: "DI" | "DO" | "AI" | "AO";
   controller: string;
   terminals: string;
-}
-
-export interface AiProvider {
-  id: string;
-  name: string;
-  kind: string;
-  url: string;
-  key: "schluesselbund" | "umgebung" | "fehlt" | "nicht noetig";
-  env: string;
-  needs_key: boolean;
-  is_default: boolean;
-  kind_id: AiProviderKind;
-  /** entered address, empty = default of the kind (`url`) */
-  base_url: string;
-  enabled: boolean;
-  /** can recognise and speak speech */
-  voice: boolean;
-  /** model of the "strong" class; empty = the provider takes no tasks */
-  strong_model: string;
-}
-
-export type AiProviderKind = "Anthropic" | "OpenAi" | "OpenAiCompatible";
-
-export interface AiProviderPatch {
-  name?: string;
-  base_url?: string;
-  enabled?: boolean;
-  strong_model?: string;
 }
 
 export interface FormInfo {
@@ -159,60 +154,6 @@ export interface Inspect {
   page: number;
   device: { tag: string; handle: number; parts: number } | null;
 }
-
-export interface AiAgent { id: number; name: string; desc: string; draw: boolean; dispatch: boolean; model: string; problem: string | null }
-export interface AiItem { warn: boolean; text: string }
-export interface AiMsg { who: "du" | "agent" | "system"; text: string; items: AiItem[] }
-export interface AiSession {
-  id: number;
-  agent: number;
-  title: string;
-  status: AiStatus;
-  msgs: AiMsg[];
-  live: string;
-  tokens: [number, number];
-  cost: number;
-  cost_unknown: boolean;
-  model: string;
-  pinned: boolean;
-  /** seconds since 1970 */
-  created: number;
-  updated: number;
-  mode: AiMode;
-  /** open card waiting for the user */
-  card: AiCard | null;
-  /** queued messages */
-  queue: string[];
-  /** cost limit in dollars, 0 = none */
-  limit: number;
-  plan: { text: string; done: boolean; page: number | null }[];
-  /** sub-task of this task */
-  parent: number | null;
-  area: [number, number, number, number] | null;
-}
-export type AiMode = "fragen" | "planen" | "freigabe" | "automatisch";
-export type AiCard =
-  | { kind: "question"; id: string; question: string; options: string[]; multi: boolean }
-  | { kind: "plan"; id: string }
-  | { kind: "budget"; limit: number; day: boolean }
-  | { kind: "children"; id: string; children: number[] }
-  | { kind: "lock"; calls: unknown[]; owner: string };
-export type AiAnswer =
-  | { action: "reply"; text: string }
-  | { action: "run" }
-  | { action: "change"; text: string }
-  | { action: "discard" }
-  | { action: "continue" }
-  | { action: "stop" };
-export type AiStatus = "bereit" | "arbeitet" | "wartet" | "fertig" | "unterbrochen";
-/** One row of the task list (`kxcore::ai::tasks::TaskSummary`). */
-export interface AiTask { id: number; agent: number; title: string; status: AiStatus; pinned: boolean; created: number; updated: number; cost: number; last: string; need: string; parent: number | null; mode: AiMode; steps: [number, number]; pages: string }
-export interface AiProposal { session: number; agent: string; page: number; new_objects: number; removed: number; modified: number; new: number[] }
-/** A place where an agent worked with a tool (sheet coordinates, y up). */
-export interface AiPointerStep { seq: number; page: number; rect: [number, number, number, number]; point: [number, number]; path: [number, number][]; tool: string }
-/** Pointer of an agent that is working or just finished. */
-export interface AiPointer { session: number; agent: number; name: string; color: number; active: boolean; thinking: boolean; steps: AiPointerStep[] }
-export interface AiSnapshot { rev: number; agents: AiAgent[]; sessions: AiSession[]; tasks: AiTask[]; day: { cost: number; limit: number }; notify: boolean; proposal: AiProposal | null; changed: number[]; pointers: AiPointer[]; gen: number; flags: Flags; voice_notes: string[]; goto: number | null; pages: boolean }
 
 export interface InputEv {
   kind: "move" | "down" | "up" | "double" | "follow" | "finish" | "digit" | "cancel" | "flip" | "leave" | "dwell";
@@ -328,68 +269,6 @@ export interface InputOut {
   flags: Flags | null;
 }
 
-/** How the binary answer arrived (ArrayBuffer = fast IPC channel, Array = JSON fallback). */
-export let pageTransport = "";
-
-async function pageBytes(num: number): Promise<ArrayBuffer> {
-  const r = await invoke<ArrayBuffer | Uint8Array | number[]>("page", { num });
-  if (r instanceof ArrayBuffer) {
-    pageTransport = "ArrayBuffer";
-    return r;
-  }
-  if (r instanceof Uint8Array) {
-    pageTransport = "Uint8Array";
-    return r.buffer.slice(r.byteOffset, r.byteOffset + r.byteLength) as ArrayBuffer;
-  }
-  pageTransport = Array.isArray(r) ? "JSON-Array" : typeof r;
-  return new Uint8Array(r as number[]).buffer;
-}
-
-/**
- * Fast lane for small, frequent calls: `window.__kxPost` from the main window's start script (`startup.rs`),
- * ~0.5 instead of ~3 ms per call. When it is missing (detached window) or does not answer the first call within a
- * second, everything goes through `invoke`. Large answers stay with `invoke`, where Tauri is faster.
- */
-type Post = <T>(cmd: string, args: Record<string, unknown>) => Promise<T>;
-let fastLane: Promise<Post | null> | null = null;
-
-function probeFastLane(): Promise<Post | null> {
-  const post = (window as unknown as { __kxPost?: Post }).__kxPost;
-  if (!post) return Promise.resolve(null);
-  const late = new Promise<null>((res) => setTimeout(() => res(null), 1000));
-  return Promise.race([post<boolean>("bench_mode", {}).then(() => post, () => null), late]);
-}
-
-async function quick<T>(cmd: string, args: Record<string, unknown>): Promise<T> {
-  if (!fastLane) fastLane = probeFastLane();
-  const post = await fastLane;
-  return post ? post<T>(cmd, args) : invoke<T>(cmd, args);
-}
-
-/**
- * Answer to an input over the bridge (`kxcore::draw::wire::InputWire`): large fields equal to the last answer come
- * empty and are listed in `same`. They are filled in here from the last answer, so the UI always sees the whole
- * answer. The core leaves fields out only when `have` is its last answer.
- */
-type InputWire = InputOut & { seq: number; same: string[] };
-let lastInput: InputWire | null = null;
-
-async function input(ev: InputEv): Promise<InputOut> {
-  // fill in from exactly the answer whose number was sent (even if another came in the meantime)
-  const prev = lastInput;
-  const r = await quick<InputWire>("input", { ev, have: prev?.seq ?? 0 });
-  if (prev) {
-    for (const f of r.same) {
-      if (f === "selection") r.selection = prev.selection;
-      else if (f === "grips") r.grips = prev.grips;
-      else if (f === "handles") r.handles = prev.handles;
-      else if (f === "drag.hidden" && r.drag && prev.drag) r.drag.hidden = prev.drag.hidden;
-    }
-  }
-  if (!lastInput || r.seq > lastInput.seq) lastInput = r;
-  return r;
-}
-
 export const core = {
   workspace: () => invoke<Workspace>("workspace"),
   /** Result of the follow-up after the "follow" event (linked texts, references on other sheets). */
@@ -412,15 +291,6 @@ export const core = {
   inspect: () => invoke<Inspect>("inspect"),
   navRows: () => invoke<NavInfo[]>("nav_rows"),
   problems: () => invoke<Problem[]>("problems"),
-  aiProviders: () => invoke<AiProvider[]>("ai_providers"),
-  aiSetKey: (provider: string, key: string) => invoke<void>("ai_set_key", { provider, key }),
-  aiRemoveKey: (provider: string) => invoke<void>("ai_remove_key", { provider }),
-  aiProviderAdd: (kind: AiProviderKind) => invoke<string>("ai_provider_add", { kind }),
-  aiProviderRemove: (id: string) => invoke<void>("ai_provider_remove", { id }),
-  aiProviderDefault: (id: string) => invoke<void>("ai_provider_default", { id }),
-  aiProviderUpdate: (id: string, patch: AiProviderPatch) => invoke<void>("ai_provider_update", { id, patch }),
-  /** Test the connection; `ok` and a finished sentence */
-  aiProviderTest: (id: string) => invoke<{ ok: boolean; message: string }>("ai_provider_test", { id }),
   pageDefaults: () => invoke<[FormInfo[], number]>("page_defaults"),
   pageNew: (num: number, title: string, form: string) => invoke<PageOut>("page_new", { num, title, form }),
   pageMove: (from: number, to: number) => invoke<PageOut>("page_move", { from, to }),
@@ -436,29 +306,9 @@ export const core = {
   ioRows: () => invoke<IoRow[]>("io_rows"),
   ioExport: (path: string) => invoke<number>("io_export", { path }),
   fieldDevices: () => invoke<FieldDevice[]>("field_devices"),
-  aiSnapshot: () => invoke<AiSnapshot>("ai_snapshot"),
-  aiSession: (agent: number) => invoke<number>("ai_session", { agent }),
-  aiNewTask: (agent: number) => invoke<number>("ai_new_task", { agent }),
-  aiOpenTask: (id: number) => invoke<number>("ai_open_task", { id }),
-  aiTaskRename: (id: number, title: string) => invoke<void>("ai_task_rename", { id, title }),
-  aiTaskPin: (id: number, pinned: boolean) => invoke<void>("ai_task_pin", { id, pinned }),
-  aiTaskDelete: (id: number) => invoke<void>("ai_task_delete", { id }),
-  aiSetMode: (session: number, mode: AiMode) => invoke<void>("ai_set_mode", { session, mode }),
-  aiSetLimit: (session: number, limit: number) => invoke<void>("ai_set_limit", { session, limit }),
-  aiQueueRemove: (session: number, index: number) => invoke<string>("ai_queue_remove", { session, index }),
-  aiAnswer: (session: number, answer: AiAnswer, page: number) => invoke<void>("ai_answer", { session, answer, page }),
-  aiSend: (session: number, text: string, page: number) => invoke<void>("ai_send", { session, text, page }),
-  aiSetClock: (tzMin: number) => invoke<void>("ai_set_clock", { tzMin }),
-  aiNotify: (title: string, body: string) => invoke<void>("ai_notify", { title, body }),
-  aiStop: (session: number) => invoke<void>("ai_stop", { session }),
-  aiReset: (session: number) => invoke<void>("ai_reset", { session }),
-  aiDecide: (accept: boolean, force?: boolean) => invoke<string>("ai_decide", { accept, force: force ?? null }),
   openProject: (path: string, discard?: boolean) => invoke<Workspace>("open_project", { path, discard }),
   implemented: () => invoke<string[]>("implemented"),
-  benchTarget: (page: number) => invoke<[number, number] | null>("bench_target", { page }),
-  benchMode: () => invoke<boolean>("bench_mode"),
   startPage: () => invoke<number | null>("start_page"),
-  benchSave: (name: string, data: Uint8Array) => invoke<void>("bench_save", data, { headers: { "x-name": name } }),
-  benchLog: (line: string) => invoke<void>("bench_log", { line }),
-  benchDone: (report: string) => invoke<void>("bench_done", { report }),
+  ...coreAi,
+  ...coreBench,
 };
