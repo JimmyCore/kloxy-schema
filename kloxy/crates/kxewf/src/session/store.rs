@@ -373,7 +373,15 @@ impl Store for Session {
                 for id in ids {
                     let o = doc.obj(*id).ok_or(EditError::NoElement(*id))?;
                     let takes = crate::style::relevant(&o.raw_kind());
-                    set.extend(look_values(look, &o.style).into_iter().filter(|(a, _)| takes.contains(a)).map(|(a, v)| (*id, a, v)));
+                    let values: Vec<(Attr, String)> = look_values(look, &o.style).into_iter().filter(|(a, _)| takes.contains(a)).collect();
+                    if o.raw_kind() == "Line" {
+                        let mut after = o.style.clone();
+                        values.iter().for_each(|(a, v)| after.set(*a, v));
+                        if reads_as_wire(&o.style) != reads_as_wire(&after) {
+                            return Err(kxmodel::edit::wire_kind_change());
+                        }
+                    }
+                    set.extend(values.into_iter().map(|(a, v)| (*id, a, v)));
                 }
                 for (id, a, v) in set {
                     self.set_obj_style(num, id, a, &v);

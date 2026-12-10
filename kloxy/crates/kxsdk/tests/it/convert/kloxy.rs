@@ -39,16 +39,15 @@ fn the_device_register_and_the_symbols_in_use_come_along() {
 }
 
 #[test]
-fn the_potentials_of_the_nets_stand_on_their_first_wire_piece() {
+fn potentials_that_follow_from_the_interruption_points_are_not_stored_twice() {
     let (mut s, _p) = open("potentials");
     let c = convert::to_kloxy(&mut s);
     let carrying: usize = c.sheets.iter().map(|f| s.model(f.head.number).unwrap().nets.iter().filter(|n| n.potential.is_some()).count()).sum();
     assert!(carrying > 0, "the sample names potentials");
-    assert!(!c.data.potentials.is_empty());
-    let names: Vec<&str> = c.data.potentials.iter().map(|p| p.name.value.as_str()).collect();
-    let mut unique = names.clone();
-    unique.dedup();
-    assert_eq!(names.len(), unique.len(), "each potential once: {names:?}");
+    assert!(c.report.potentials > 0, "the report names them");
+    // in EWF every potential comes from an interruption point, and the kloxy model reads it from there too
+    assert!(c.data.potentials.is_empty(), "{:?}", c.data.potentials);
+    assert!(c.sheets.iter().flat_map(|f| &f.items).all(|i| !matches!(i, kxkxp::file::Item::Wire { potential: Some(_), .. })));
 }
 
 /// The same text, else the first line that differs.

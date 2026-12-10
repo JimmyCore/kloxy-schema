@@ -2,6 +2,7 @@
 
 mod kloxy;
 mod parity;
+mod rules;
 mod undo;
 
 use kxewf::session::Session;

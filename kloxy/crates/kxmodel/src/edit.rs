@@ -26,6 +26,19 @@ pub struct Stroke {
     pub dash: Vec<f64>,
 }
 
+impl Stroke {
+    /// Is this the stroke of a wire? At least 1 pt and not the short dash of a mechanical link; thinner or short-dashed
+    /// strokes are drawn lines.
+    pub fn reads_as_wire(&self) -> bool {
+        self.width >= 0.99 && self.dash != [5.0, 3.0]
+    }
+}
+
+/// Refusal of a look that would turn a wire into a drawn line or back (which would join or cut nets unseen).
+pub fn wire_kind_change() -> EditError {
+    EditError::Refused("Dieses Aussehen würde aus einer Leitung eine Linie machen oder umgekehrt; Leitungen sind mindestens 1 pt dick und nicht kurz gestrichelt.".into())
+}
+
 impl Default for Stroke {
     /// A solid black line of 1 pt, the width of a wire.
     fn default() -> Stroke {
@@ -379,6 +392,14 @@ pub fn plain_follow(a: P, c: P, axis: bool) -> Vec<P> {
 mod tests {
     use super::*;
     use std::collections::HashSet;
+
+    #[test]
+    fn a_wire_stroke_is_at_least_one_point_and_not_short_dashed() {
+        assert!(Stroke::default().reads_as_wire());
+        assert!(!Stroke { width: 0.5, ..Stroke::default() }.reads_as_wire());
+        assert!(!Stroke { dash: vec![5.0, 3.0], ..Stroke::default() }.reads_as_wire());
+        assert!(Stroke { dash: vec![4.0, 2.0], ..Stroke::default() }.reads_as_wire());
+    }
 
     #[test]
     fn merge_order_keeps_the_others_and_brings_back_at_the_old_neighbour() {

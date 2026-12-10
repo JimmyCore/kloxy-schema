@@ -381,6 +381,26 @@ impl Sheet {
         self.net_index.get(&id).copied()
     }
 
+    /// The potential each net gets from the names of the interruption points on it (`L1`, `N`, `PE`, `+24V`), in the
+    /// order of `nets`; a net with several names takes the first in sort order.
+    pub fn break_potentials(&self) -> Vec<Option<crate::Potential>> {
+        let mut names: Vec<Vec<String>> = vec![Vec::new(); self.nets.len()];
+        for d in self.devices.iter().filter(|d| d.class == Class::Break) {
+            for p in d.pins.iter().filter(|p| !p.name.trim().is_empty()) {
+                if let Some(n) = self.net_of(p.id).and_then(|n| names.get_mut(n)) {
+                    n.push(p.name.trim().to_string());
+                }
+            }
+        }
+        names
+            .into_iter()
+            .map(|mut ns| {
+                ns.sort();
+                ns.first().and_then(|n| crate::Potential::from_stored_name(n))
+            })
+            .collect()
+    }
+
     /// The conductor a wire piece belongs to.
     pub fn conductor_of(&self, wire: ElementId) -> Option<&crate::Conductor> {
         let net = self.nets.get(self.net_of(wire)?)?;
@@ -542,6 +562,40 @@ impl Sheet {
         rows
     }
 
+    /// Terminal line as estimated: the row with the most terminals (at least two), the lowest one on a tie.
+    pub fn estimated_terminal_line(&self) -> Option<Known<f64>> {
+        let rows = self.terminal_rows();
+        rows.iter().filter(|r| r.1.len() >= 2).max_by(|a, b| a.1.len().cmp(&b.1.len()).then(b.0.total_cmp(&a.0))).map(|r| Known::estimated(r.0))
+    }
+
+    /// Bands below the terminal line as drawn: per terminal of the line the nearest cable (same x) and field device (same
+    /// x, below the cable); per band the distance most terminals share. `None` when a band is missing or the device does
+    /// not lie below the cable.
+    pub fn estimated_bands(&self) -> Option<Known<SheetBands>> {
+        let k = self.terminal_line?.value;
+        let mut cab: Vec<f64> = Vec::new();
+        let mut dev: Vec<f64> = Vec::new();
+        for x in self.terminal_line_xs() {
+            let below = |want: &dyn Fn(&Placement) -> bool| {
+                self.devices.iter().filter(|d| want(d) && (d.at[0] - x).abs() < 0.5 && d.at[1] < k - 0.5 && d.at[1] > k - 400.0).map(|d| k - d.at[1]).fold(f64::MAX, f64::min)
+            };
+            let c = below(&|d| d.class == Class::Cable);
+            // field device: a device (except protection) or a switching device as main symbol, or a box as representation
+            let d =
+                below(&|d| (d.role == Role::Main && matches!(d.class, Class::Field(_) | Class::Equipment | Class::Coil | Class::Switch)) || (d.role == Role::Linked && d.class == Class::Equipment));
+            if c < f64::MAX {
+                cab.push(c);
+            }
+            if d < f64::MAX && (c == f64::MAX || d > c) {
+                dev.push(d);
+            }
+        }
+        match (most_shared_value(&mut cab), most_shared_value(&mut dev)) {
+            (Some(cable), Some(device)) if device > cable => Some(Known::estimated(SheetBands { cable, device })),
+            _ => None,
+        }
+    }
+
     /// The x of the terminals on the terminal line, left to right; empty without a terminal line.
     pub fn terminal_line_xs(&self) -> Vec<f64> {
         let Some(k) = self.terminal_line else { return vec![] };
@@ -570,6 +624,19 @@ impl Sheet {
     pub fn is_form(&self, id: ElementId) -> bool {
         self.form.binary_search(&id).is_ok()
     }
+}
+
+/// The value most others lie on (within 0.5), the smallest on a tie.
+fn most_shared_value(v: &mut [f64]) -> Option<f64> {
+    v.sort_by(f64::total_cmp);
+    let mut best: Option<(f64, usize)> = None;
+    for x in v.iter() {
+        let n = v.iter().filter(|y| (*y - x).abs() < 0.5).count();
+        if best.is_none_or(|b| n > b.1) {
+            best = Some((*x, n));
+        }
+    }
+    best.map(|b| b.0)
 }
 
 #[cfg(test)]

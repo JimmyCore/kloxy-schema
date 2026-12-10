@@ -250,8 +250,9 @@ fn rect4(o: &Obj) -> Option<[f64; 4]> {
     o.raw_nums("rect").filter(|v| v.len() >= 4).map(|v| [v[0], v[1], v[2], v[3]])
 }
 
+/// Alignment of a text as it is drawn: the style in effect (EWF writes a style line only where it changes).
 fn align(o: &Obj) -> Option<Align> {
-    match o.raw_int("tjust")? {
+    match o.style.get(crate::style::Attr::Tjust).and_then(|v| v.trim().parse::<i64>().ok()).or_else(|| o.raw_int("tjust"))? {
         0 => Some(Align::Left),
         1 => Some(Align::Center),
         2 => Some(Align::Right),
@@ -430,11 +431,12 @@ pub fn read(doc: &Doc) -> (Sheet, Ewf) {
                 }
             }
             "Text" => {
-                let (Some(t), Some(r)) = (o.text(), o.raw_nums("rect").filter(|v| v.len() >= 2)) else { continue };
+                // an empty text is still a text on the sheet
+                let Some(r) = o.raw_nums("rect").filter(|v| v.len() >= 2) else { continue };
                 s.what[i] = What::Text(s.texts.len());
                 s.texts.push(FreeText {
                     id: id(i),
-                    text: t,
+                    text: o.text().unwrap_or_default(),
                     at: [r[0], r[1]],
                     size: o.style.tsize(),
                     bold: o.style.tface() & 1 == 1,

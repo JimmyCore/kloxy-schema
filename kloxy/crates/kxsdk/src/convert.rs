@@ -17,6 +17,7 @@ pub struct Report {
     pub elements: usize,
     pub devices: usize,
     pub symbols: usize,
+    /// potentials named in the project (most follow from the interruption points and are not stored)
     pub potentials: usize,
     /// what was lost or only estimated, one German line each
     pub notes: Vec<String>,
@@ -115,8 +116,9 @@ fn ports(doc: &kxewf::doc::Doc) -> (HashSet<ElementId>, HashMap<ElementId, Eleme
     (side, links)
 }
 
-/// The elements of one sheet. Potentials are put on the first wire piece of their net; `potentials` collects them.
-fn sheet_items(m: &Sheet, doc: &kxewf::doc::Doc, app: &dyn Fn(ElementId) -> Option<Appearance>, potentials: &mut Vec<Potential>, lost: &mut Losses) -> Vec<Item> {
+/// The elements of one sheet. A potential that does not follow from the interruption points of its net is put on the
+/// first wire piece of the net; `potentials` collects those, `named` the names of all.
+fn sheet_items(m: &Sheet, doc: &kxewf::doc::Doc, app: &dyn Fn(ElementId) -> Option<Appearance>, potentials: &mut Vec<Potential>, named: &mut HashSet<String>, lost: &mut Losses) -> Vec<Item> {
     let (side, links) = ports(doc);
     let mut items = Vec::new();
     for d in &m.devices {
@@ -127,7 +129,14 @@ fn sheet_items(m: &Sheet, doc: &kxewf::doc::Doc, app: &dyn Fn(ElementId) -> Opti
     }
     let in_device: HashSet<ElementId> = m.devices.iter().chain(&m.locked_devices).flat_map(|d| d.members.iter().copied()).collect();
     let mut net_potential: HashMap<ElementId, u32> = HashMap::new();
-    for net in &m.nets {
+    let derived = m.break_potentials();
+    for (net, derived) in m.nets.iter().zip(derived) {
+        if let Some(p) = &net.potential {
+            named.insert(p.name.value.clone());
+        }
+        if net.potential == derived {
+            continue;
+        }
         let (Some(p), Some(first)) = (&net.potential, net.wires.first()) else {
             if net.potential.is_some() {
                 lost.add("Potential eines Netzes ohne Leitung");
@@ -310,6 +319,7 @@ pub fn to_kloxy(s: &mut Session) -> Converted {
     }
     let mut lost = Losses::default();
     let mut potentials: Vec<Potential> = Vec::new();
+    let mut named = HashSet::new();
     let mut sheets = Vec::new();
     let mut entries = Vec::new();
     let mut numbers = HashMap::new();
@@ -317,7 +327,7 @@ pub fn to_kloxy(s: &mut Session) -> Converted {
         let (Some(doc), Some(m)) = (s.doc(*page), s.model(*page)) else { continue };
         let looks = s.appearances(*page);
         let app = |id: ElementId| looks.get(&id).cloned();
-        let items = sheet_items(&m, doc, &app, &mut potentials, &mut lost);
+        let items = sheet_items(&m, doc, &app, &mut potentials, &mut named, &mut lost);
         entries.push(SheetEntry { id: m.id.as_u32(), number: *page });
         numbers.insert(*page, m.id.as_u32());
         sheets.push(SheetFile { head: sheet_head(&m, *page), items });
@@ -339,7 +349,7 @@ pub fn to_kloxy(s: &mut Session) -> Converted {
     if sheets.iter().any(|f| f.head.wire_origin == file::Origin::Estimated) {
         notes.push("Leitungen und Linien nach Strichstärke unterschieden (geschätzt)".into());
     }
-    let report = Report { sheets: sheets.len(), elements: sheets.iter().map(|f| f.head.order.len()).sum(), devices: devices.len(), symbols: symbols.len(), potentials: potentials.len(), notes };
+    let report = Report { sheets: sheets.len(), elements: sheets.iter().map(|f| f.head.order.len()).sum(), devices: devices.len(), symbols: symbols.len(), potentials: named.len(), notes };
     Converted { data: ProjectData { project, devices, placements, potentials, symbols }, sheets, report }
 }
 
