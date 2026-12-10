@@ -160,18 +160,18 @@ fn levels_are_saved_in_the_plant_model_and_survive_reopening() {
     assert_eq!(lv.example, "=LC31.D2+3E2-K1");
 
     let plant = |name: &str, f: &str| PlantLevel { anl: "LC31.D2".into(), name: name.into(), function: f.into() };
-    let m = w.levels_set(&[plant("Lüftung", "0100")], &[PlaceLevel { ort: "3E2".into(), parent: "B1.E2".into() }]).unwrap();
+    let m = w.doc.levels_set(&[plant("Lüftung", "0100")], &[PlaceLevel { ort: "3E2".into(), parent: "B1.E2".into() }]).unwrap();
     assert!(m.contains("gespeichert"), "{m}");
     assert_eq!(w.doc.levels().example, "==0100=LC31.D2++B1.E2+3E2-K1");
     assert_eq!(w.doc.levels().plants[0].name, "Lüftung");
     // the same values again: unchanged
-    assert!(w.levels_set(&[plant("Lüftung", "0100")], &[]).unwrap().contains("unverändert"));
+    assert!(w.doc.levels_set(&[plant("Lüftung", "0100")], &[]).unwrap().contains("unverändert"));
     // levels are no undo step of the schematic
     assert!(!w.info().can_undo && !w.info().dirty);
 
     // errors: semicolon in the text, invalid code
-    assert!(w.levels_set(&[plant("a;b", "")], &[]).is_err());
-    assert!(w.levels_set(&[PlantLevel { anl: "H 12".into(), name: String::new(), function: String::new() }], &[]).is_err());
+    assert!(w.doc.levels_set(&[plant("a;b", "")], &[]).is_err());
+    assert!(w.doc.levels_set(&[PlantLevel { anl: "H 12".into(), name: String::new(), function: String::new() }], &[]).is_err());
 
     // command with an argument
     let o = exec_arg(&mut w, "proj.levels", Some("fn:LC31.D2=0200;ort:3E2=B2"));

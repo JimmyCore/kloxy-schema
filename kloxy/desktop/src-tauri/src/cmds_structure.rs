@@ -33,7 +33,7 @@ pub async fn levels(core: State<'_, CoreHandle>) -> Result<LevelsInfo, String> {
 
 #[tauri::command]
 pub async fn levels_set(core: State<'_, CoreHandle>, plants: Vec<PlantLevel>, places: Vec<PlaceLevel>) -> Result<String, String> {
-    core.call_r(move |c| c.levels_set(&plants, &places)).await
+    core.call_r(move |c| c.doc.levels_set(&plants, &places)).await
 }
 
 #[tauri::command]
