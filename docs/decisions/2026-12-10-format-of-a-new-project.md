@@ -1,6 +1,7 @@
 ---
 title: Format of a new project
-status: open
+status: superseded
+superseded-by: 2026-12-10-format-of-a-new-schematic.md
 ---
 
 ## Context

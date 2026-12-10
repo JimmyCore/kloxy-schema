@@ -1,6 +1,7 @@
 ---
 title: Format of a typical
-status: open
+status: superseded
+superseded-by: 2026-12-10-typicals-are-drawings-bound-to-catalog-fields.md
 ---
 
 ## Context
