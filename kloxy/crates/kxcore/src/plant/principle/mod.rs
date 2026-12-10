@@ -1,7 +1,7 @@
-//! Principle diagram as commands: unit from the catalog, pipe, data points at the symbol, catalog (data for the UI)
-//! and the reconciliation principle ↔ circuit diagram ↔ catalog. Domain logic in `kxplant::principle` and
-//! `kxsdk` (`plant`, `reconcile`, `princlabel`,
-//! `dpmarks`, `media`, `pipearrow`). Parameters come as text in `arg`: `key=value` separated by `;`.
+//! Principle diagram as commands: unit from the catalog, data points at the symbol and the catalog (data for the UI).
+//! Domain logic in `kxplant::principle` and `kxsdk` (`plant`, `principle::label`, `principle::marks`). The pipe commands
+//! and the reconciliation principle <-> circuit diagram <-> catalog are in `pipecmd` and `recon`, re-exported here.
+//! Parameters come as text in `arg`: `key=value` separated by `;`.
 //!
 //! The plant model is in the project file (`Workspace::kp`, `<Name>.schemagpt.json`) and is saved right after every
 //! change. The core's undo store knows only the schematic: a command that changes schematic and model
@@ -12,13 +12,21 @@
 //! The catalog is in the company folder (`<company>/Katalog`, `kxsdk::standard::company::default_dir`); `katalog=<folder>` in `arg`
 //! overrides that, as does `firma=<folder>` for the media table.
 
+mod catalog;
+mod datapoint;
+
+pub(crate) use catalog::open_catalog;
+pub use catalog::{aggregate_choices, catalog, catalog_dir, catalog_overview, AggregateChoice, CatalogOverview};
+pub(crate) use datapoint::xy_pair;
+pub use datapoint::{aks_levels, datapoint, datapoint_targets};
+
+use catalog::choices_of;
+
 use crate::base::args::{bare, get, parse_args};
 use crate::commands::CommandOut;
 use crate::out::out;
 use crate::plant::io::{invalidate, save_kp};
 use crate::workspace::Workspace;
-use kxcatalog::{AggregateType, Author, Catalog, ParamDef, Product};
-use kxewf::session::chantext::{parse_aks, AksRule};
 use kxewf::session::Session;
 use kxplant::principle::{dirty, Fail, Touch};
 use kxsdk::plant::aggregates::{self, plant_key, PlantModel};
@@ -28,122 +36,6 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 pub(crate) type P = [f64; 2];
-
-// ------------------------------------------------------------------ Catalog
-
-/// Catalog folder: `<company>/Katalog`.
-pub fn catalog_dir() -> PathBuf {
-    crate::base::settings::catalog_dir()
-}
-
-pub(crate) fn open_catalog(katalog: Option<&str>) -> (PathBuf, Catalog) {
-    let dir = katalog.map(str::trim).filter(|k| !k.is_empty()).map(PathBuf::from).unwrap_or_else(catalog_dir);
-    let cat = Catalog::open(&dir);
-    (dir, cat)
-}
-
-/// The catalog for the UI: all unit types and products with their data (parameters, required data points,
-/// connection picture). The types are `Serialize`, the UI shows list, search and "Als Aggregat einfügen" from them.
-#[derive(Serialize, Clone, Debug)]
-pub struct CatalogOverview {
-    pub dir: String,
-    /// the folder exists (else the catalog is empty, `Startkatalog anlegen` is offered)
-    pub exists: bool,
-    /// time of the local copy if the folder was not reachable (read only)
-    pub offline: Option<String>,
-    pub types: Vec<AggregateType>,
-    pub products: Vec<Product>,
-    /// files that could not be read
-    pub problems: Vec<String>,
-}
-
-/// Reads the catalog (`None` = the company's catalog folder).
-pub fn catalog_overview(dir: Option<&Path>) -> CatalogOverview {
-    let (d, cat) = open_catalog(dir.map(|p| p.to_str().unwrap_or("")));
-    CatalogOverview {
-        exists: d.is_dir(),
-        dir: d.display().to_string(),
-        offline: cat.offline_since().map(str::to_string),
-        types: cat.types.clone(),
-        products: cat.products.clone(),
-        problems: cat.problems.clone(),
-    }
-}
-
-/// A unit type the dialog "Aggregat" offers: from the catalog, else from the built-in list (without type binding).
-#[derive(Serialize, Clone, Debug, PartialEq)]
-pub struct AggregateChoice {
-    pub code: String,
-    pub name: String,
-    /// catalog entry (`None` = built-in list)
-    pub type_id: Option<String>,
-    pub version: u32,
-    pub params: Vec<ParamDef>,
-    /// principle symbol of the type (library id), if the catalog names one
-    pub symbol: Option<String>,
-}
-
-fn rank(code: &str) -> usize {
-    kxcatalog::seed::default_types().iter().position(|t| t.code == code).unwrap_or(usize::MAX)
-}
-
-/// Types for new units: the released ones of the catalog (without release the drafts), in the usual order
-/// (pump, fan, damper …); without a catalog the 18 built-in codes. Second value: from the catalog.
-pub fn aggregate_choices(dir: Option<&Path>) -> (Vec<AggregateChoice>, bool) {
-    let (_, cat) = open_catalog(dir.map(|p| p.to_str().unwrap_or("")));
-    choices_of(&cat)
-}
-
-fn choices_of(cat: &Catalog) -> (Vec<AggregateChoice>, bool) {
-    let mut v: Vec<AggregateChoice> = cat
-        .offered_types()
-        .into_iter()
-        .map(|t| AggregateChoice { code: t.code.clone(), name: t.name.clone(), type_id: Some(t.meta.id.clone()), version: t.meta.version, params: t.params.clone(), symbol: t.symbol.clone() })
-        .collect();
-    v.sort_by(|a, b| (rank(&a.code), a.code.as_str(), a.name.as_str()).cmp(&(rank(&b.code), b.code.as_str(), b.name.as_str())));
-    if v.is_empty() {
-        let b = kxcatalog::seed::default_types().into_iter().map(|t| AggregateChoice { code: t.code, name: t.name, type_id: None, version: 0, params: Vec::new(), symbol: None }).collect();
-        return (b, false);
-    }
-    (v, true)
-}
-
-/// `pr.catalog` (open the catalog): the catalog itself is a UI action; the core delivers the data
-/// (`catalog_overview`, `aggregate_choices`) and this overview as a message. `arg`: `katalog=<folder>`, `suche=<text>`
-/// (words in any order, umlauts and case do not matter), `aktion=startkatalog` (creates the folder with the 18
-/// unit types as drafts, only if there are no types yet). Does not change the schematic.
-pub fn catalog(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
-    let args = parse_args(arg);
-    let (dir, mut cat) = open_catalog(get(&args, &["katalog", "dir", "ordner"]));
-    let act = get(&args, &["aktion", "action"]).unwrap_or("").to_lowercase();
-    if act == "startkatalog" {
-        let who = Author(std::env::var("USERNAME").unwrap_or_else(|_| "kloxy.ai".into()));
-        return match Catalog::init_with_seed(&dir, &who) {
-            Ok(0) => out(w, true, format!("Der Katalog in {} hat schon Aggregattypen, nichts angelegt.", dir.display()), vec![]),
-            Ok(n) => out(w, true, format!("Startkatalog angelegt: {n} Aggregattypen als Entwurf in {}.", dir.display()), vec![]),
-            Err(e) => out(w, false, format!("Katalog konnte nicht angelegt werden: {e:?}"), vec![]),
-        };
-    }
-    if !act.is_empty() {
-        return out(w, false, format!("Unbekannte Aktion „{act}“ (startkatalog)."), vec![]);
-    }
-    cat.reload();
-    if cat.types.is_empty() && cat.products.is_empty() {
-        return out(w, true, format!("Kein Katalog in {}. „Startkatalog anlegen“ legt die 18 Aggregattypen als Entwurf an.", dir.display()), vec![]);
-    }
-    let q = get(&args, &["suche", "q", "filter"]).or_else(|| bare(&args)).unwrap_or("").trim().to_string();
-    if !q.is_empty() {
-        let hits = cat.search(&q, &kxcatalog::SearchOptions::default());
-        let list: Vec<String> = hits.iter().take(6).map(|h| h.title.clone()).collect();
-        let more = if hits.len() > 6 { format!(" … und {} weitere", hits.len() - 6) } else { String::new() };
-        return out(w, true, format!("{} Treffer für „{q}“: {}{more}.", hits.len(), if list.is_empty() { "keine".to_string() } else { list.join("; ") }), vec![]);
-    }
-    let released = cat.types.iter().filter(|t| t.meta.status == kxcatalog::Status::Released).count();
-    let drafts = cat.types.iter().filter(|t| t.meta.status == kxcatalog::Status::Draft).count();
-    let off = cat.offline_since().map(|t| format!(", lokale Kopie vom {t}, nur lesbar")).unwrap_or_default();
-    let prob = if cat.problems.is_empty() { String::new() } else { format!(", {} Datei(en) nicht lesbar", cat.problems.len()) };
-    out(w, true, format!("Katalog {}: {} Aggregattypen ({released} freigegeben, {drafts} Entwurf), {} Produkte{off}{prob}.", dir.display(), cat.types.len(), cat.products.len()), vec![])
-}
 
 // ------------------------------------------------------------------ Changes to the plant model
 
@@ -465,97 +357,5 @@ pub fn aggregate(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     })
 }
 
-pub(crate) fn xy_pair(args: &[(String, String)]) -> Result<Option<P>, String> {
-    let (x, y) = (get(args, &["x"]), get(args, &["y"]));
-    match (x, y) {
-        (None, None) => xy(args, &["stelle", "at", "pos"]),
-        (Some(x), Some(y)) => match (crate::base::num::parse_f64(x), crate::base::num::parse_f64(y)) {
-            (Some(x), Some(y)) => Ok(Some([x, y])),
-            _ => Err(format!("Stelle x={x};y={y} verstehe ich nicht (Zahlen in Punkten).")),
-        },
-        _ => Err("Stelle: x und y angeben.".into()),
-    }
-}
-
-// ------------------------------------------------------------------ Data points at the symbol
-
-/// Required data points (short code, text) of the unit with this AKS, from the catalog type and the unit's parameters.
-pub fn datapoint_targets(w: &Workspace, aks: &str, katalog: Option<&Path>) -> Vec<(String, String)> {
-    let (_, cat) = open_catalog(katalog.map(|p| p.to_str().unwrap_or("")));
-    w.doc.kp.as_ref().map(|k| marks::wanted(&k.plant, &cat, aks)).unwrap_or_default()
-}
-
-/// `pr.datapoint` (data point): shows the required data points of a unit as small circles with short code (`B01`, `S01` …)
-/// below its principle symbol, or hides them. The circles follow the symbol and the unit (`dpmarks`, noted in the
-/// model). One undo step for the schematic.
-///
-/// `arg`: `aktion=zeigen|ausblenden|umschalten` (default `umschalten`); the symbol from the selection on the selection's page
-/// or `blatt=24;symbol=<symbol number>`; `aks=<AKS>` (else the one of the symbol's text group), `katalog=<folder>`.
-/// The symbol needs a text group with AKS (or `aks=`) and the unit a catalog type with data points.
-pub fn datapoint(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
-    if !w.doc.is_open() {
-        return out(w, false, "Kein Schema geöffnet.", vec![]);
-    }
-    let args = parse_args(arg);
-    let act = get(&args, &["aktion", "action"]).or_else(|| bare(&args)).unwrap_or("umschalten").to_lowercase();
-    if !matches!(act.as_str(), "zeigen" | "ausblenden" | "umschalten") {
-        return out(w, false, format!("Unbekannte Aktion „{act}“ (zeigen, ausblenden, umschalten)."), vec![]);
-    }
-    let page = match page_arg(w, &args) {
-        Ok(p) => p.unwrap_or(w.view.sel_page()),
-        Err(e) => return out(w, false, e, vec![]),
-    };
-    let sym = match get(&args, &["symbol", "sym"]).map(str::trim).filter(|s| !s.is_empty()) {
-        Some(s) => match s.parse::<kxmodel::PlacementId>() {
-            Ok(n) => Some(n),
-            Err(_) => return out(w, false, format!("Symbolnummer „{s}“ ist keine Zahl."), vec![]),
-        },
-        None => w.sel_ids().into_iter().find_map(|i| w.doc.session.as_ref().and_then(|s| s.placement_of_object(page, i))),
-    };
-    let Some(sym) = sym else { return out(w, false, "Zuerst ein Symbol im Prinzipschema wählen.", vec![]) };
-    if w.doc.ensure_kp().is_none() {
-        return out(w, false, "Das braucht ein geöffnetes Schema.", vec![]);
-    }
-    let plant = &w.doc.kp.as_ref().expect("Anlagenmodell vorhanden: ensure_kp weiter oben").plant;
-    let shown = plant.dp_marks.iter().any(|d| d.page == page && d.sym == sym);
-    let aks = get(&args, &["aks"])
-        .map(str::trim)
-        .filter(|a| !a.is_empty())
-        .map(str::to_string)
-        .or_else(|| plant.princ_labels.iter().find(|l| l.page == page && l.sym == sym).map(|l| l.aks.clone()).filter(|a| !a.is_empty()));
-    let hide = act == "ausblenden" || (act == "umschalten" && shown);
-    if hide {
-        if !shown {
-            return out(w, true, "Am Symbol stehen keine Datenpunkte.", vec![]);
-        }
-        return plant_edit(w, move |s, m| {
-            let Some(i) = m.dp_marks.iter().position(|d| d.page == page && d.sym == sym) else { return Err("Keine Datenpunkte am Symbol.".into()) };
-            let old = m.dp_marks.remove(i);
-            let n = marks::remove(s, &old);
-            Ok((format!("Datenpunkte {} ausgeblendet ({n} Objekte).", old.aks), Touch::Pages(vec![page])))
-        });
-    }
-    if shown {
-        return out(w, true, "Die Datenpunkte stehen schon am Symbol.", vec![]);
-    }
-    let Some(aks) = aks else { return out(w, false, "Das Symbol hat noch keine Beschriftung mit AKS (Aggregat zuweisen) – oder aks=… angeben.", vec![]) };
-    let (_, cat) = open_catalog(get(&args, &["katalog", "dir"]));
-    let want = marks::wanted(&w.doc.kp.as_ref().expect("Anlagenmodell vorhanden: ensure_kp weiter oben").plant, &cat, &aks);
-    if want.is_empty() {
-        return out(w, false, format!("Zu {aks} gibt es keine Soll-Datenpunkte: das Aggregat braucht einen Katalogtyp mit Datenpunkten."), vec![]);
-    }
-    plant_edit(w, move |s, m| {
-        let mk = marks::create(s, page, sym, &aks, &want).map_err(dirty)?;
-        let n = mk.codes.len();
-        m.dp_marks.push(mk);
-        Ok((format!("Datenpunkte {aks} angezeigt ({n} Kreise). Sie folgen dem Symbol und dem Aggregat."), Touch::Pages(vec![page])))
-    })
-}
-
 pub use crate::plant::pipecmd::*;
 pub use crate::plant::recon::*;
-
-/// AKS parts of a text like `H12.PU001` (help for UIs): levels, or empty if it is no AKS.
-pub fn aks_levels(aks: &str) -> Vec<String> {
-    parse_aks(aks, &AksRule::default()).map(|a| a.levels).unwrap_or_default()
-}
