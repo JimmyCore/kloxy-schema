@@ -131,7 +131,7 @@ fn draw_of(k: usize, s: &Shape) -> DrawShape {
 }
 
 /// Spezifikation eines Symbols: aus der genannten Bibliothek, sonst aus allen.
-fn load_spec(w: &mut Workspace, id: &str, library: Option<&str>) -> Result<SymbolSpec, String> {
+pub(crate) fn load_spec(w: &mut Workspace, id: &str, library: Option<&str>) -> Result<SymbolSpec, String> {
     if let Some(root) = library.map(str::trim).filter(|l| !l.is_empty()) {
         if let Some(path) = Library::open(Path::new(root)).find(id) {
             return SymbolFile::load(&path).map(|s| spec_from_file(&s)).map_err(|e| format!("Symbol {id} nicht lesbar: {e}"));

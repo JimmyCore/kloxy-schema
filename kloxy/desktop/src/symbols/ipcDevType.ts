@@ -1,0 +1,83 @@
+// Calls of the device type editor in the symbol editor. Types match `kxcatalog::DeviceType` and the Serialize structs in
+// `crates/kxcore/src/edit/devtype_edit.rs`; the Tauri side is in `src-tauri/src/cmds_catalog.rs`.
+
+import { invoke } from "@tauri-apps/api/core";
+
+export type Origin = "stored" | "estimated" | "data_sheet";
+
+/** A connection of the device type; fields the editor does not show travel along unchanged. */
+export interface DevConn {
+  name: string;
+  role?: string;
+  group?: string;
+  origin?: Origin;
+  [k: string]: unknown;
+}
+
+export interface DevOption {
+  key: string;
+  label: string;
+  connections: DevConn[];
+  [k: string]: unknown;
+}
+
+/** Pin `pin` (from 0, in the symbol's order) shows connection `conn`. */
+export interface PinMap {
+  pin: number;
+  conn: string;
+  origin?: Origin;
+}
+
+export interface PartSymbol {
+  symbol: string;
+  main?: boolean;
+  pins: PinMap[];
+}
+
+export interface DeviceType {
+  id: string;
+  version: number;
+  maker: string;
+  typ: string;
+  name?: string;
+  connections: DevConn[];
+  options?: DevOption[];
+  parts?: PartSymbol[];
+  [k: string]: unknown;
+}
+
+export interface DevTypeRow {
+  id: string;
+  maker: string;
+  typ: string;
+  name: string;
+  connections: number;
+  parts: number;
+  version: number;
+}
+
+export interface PartView {
+  symbol: string;
+  name: string;
+  found: boolean;
+  pins: string[];
+}
+
+export interface TypeView {
+  parts: PartView[];
+  findings: string[];
+  roles: { key: string; label: string }[];
+}
+
+export const devType = {
+  list: () => invoke<DevTypeRow[]>("devtype_list", { dir: null }),
+  load: (id: string) => invoke<DeviceType>("devtype_load", { dir: null, id }),
+  /** A new, unsaved type: id from maker and type */
+  create: (maker: string, typ: string, name: string) => invoke<DeviceType>("devtype_new", { maker, typ, name }),
+  /** Part symbols with their library pins and the completeness check of the type as it is being edited */
+  view: (deviceType: DeviceType, library: string | null) => invoke<TypeView>("devtype_view", { deviceType, library }),
+  /** A part for a library symbol, pins matched by name (estimated) */
+  addPart: (deviceType: DeviceType, symbol: string, library: string | null) => invoke<PartSymbol>("devtype_add_part", { deviceType, symbol, library }),
+  /** Saves; `created` for a new type, else against the loaded version. Gives the new version. */
+  save: (deviceType: DeviceType, created: boolean) => invoke<number>("devtype_save", { dir: null, deviceType, created }),
+};
