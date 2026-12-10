@@ -7,7 +7,7 @@ use super::parity::{both, compare, spot, PAGE};
 use kxewf::library::{Library, SymbolFile};
 use kxewf::session::Session;
 use kxmodel::breaks::BreakPoint;
-use kxmodel::edit::{Book, Edit, FormDef, HeadData, History, SheetEdit, Store, SymbolBody, Undo};
+use kxmodel::edit::{Book, Edit, FormDef, HeadData, History, SheetEdit, Splice, Store, SymbolBody, Undo};
 use kxmodel::{Field, SheetId};
 use std::sync::Arc;
 
@@ -194,7 +194,7 @@ fn a_sheet_copied_with_its_devices_gives_the_same_book_on_both_stores() {
 
 /// Places a break point of `kind` with potential `potential` on `sheet` of either store; gives its placement.
 fn put_break<S: Store + ?Sized>(st: &mut S, sheet: SheetId, symbol: &kxmodel::edit::Symbol, at: kxmodel::P, potential: &str) -> kxmodel::PlacementId {
-    let new = st.apply(&Edit::Place { sheet, symbol: symbol.clone(), at, tag: Some("-W9".into()) }).expect("placed").new;
+    let new = st.apply(&Edit::Place { sheet, symbol: symbol.clone(), at, tag: Some("-W9".into()), turn: vec![], splice: Splice::default() }).expect("placed").new;
     let m = st.sheet(sheet).unwrap();
     let d = m.device_of(new[0]).expect("the break point");
     let pin = d.pins[0].id;
