@@ -55,6 +55,17 @@ impl Session {
         }
     }
 
+    /// Sets the text of one object and fits its frame, nothing else: no tag record, article or connection name follows.
+    pub fn set_text_alone(&mut self, num: i64, id: kxmodel::ElementId, text: &str) {
+        let Some(i) = self.doc(num).and_then(|d| d.slot_of(id.as_u32())) else { return };
+        let Some(doc) = self.doc_mut(num) else { return };
+        let enc = doc.enc;
+        if let Some(o) = doc.objects.get_mut(i) {
+            o.set_text(text, enc);
+            fit_rect(o, text);
+        }
+    }
+
     /// Wie `set_object_text`, mit dem Platz eines eben gesetzten Objekts (bis das Setzen Kennungen liefert).
     pub fn set_object_text_slots(&mut self, num: i64, idx: usize, text: &str) {
         let Some(doc) = self.doc_mut(num) else { return };

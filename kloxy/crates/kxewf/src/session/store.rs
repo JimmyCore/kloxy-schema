@@ -406,7 +406,21 @@ impl Store for Session {
                 if matches!(m.what(*text), What::Wire(_) | What::Line(_) | What::Junction(_) | What::Shape(_)) {
                     return Err(EditError::WrongElement(*text, "kein Text"));
                 }
-                self.set_object_text(num, *text, to);
+                // the first type text is the article of the device; a further one shows something else (a maker) and is set alone
+                let further_type = m.field_of(*text) == Some(&Field::Type) && m.device_of(*text).and_then(|d| d.text(&Field::Type)).is_some_and(|t| t.id != *text);
+                if further_type {
+                    self.set_text_alone(num, *text, to);
+                } else {
+                    self.set_object_text(num, *text, to);
+                }
+            }
+            Edit::SetNumberedText { device, number, text, .. } => {
+                if !(1..=9).contains(number) {
+                    return Err(EditError::Refused("Die Textnummer geht von 1 bis 9.".into()));
+                }
+                let m = self.model_of(num, sheet)?;
+                let place = m.device_of(*device).and_then(|d| d.placement).ok_or(EditError::WrongElement(*device, "kein Teil eines Geräts"))?;
+                self.set_sym_text(place, &format!("tx{number}"), text);
             }
         }
         Ok(Applied { new: self.added_since(num, from) })

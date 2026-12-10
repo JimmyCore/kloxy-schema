@@ -2,6 +2,7 @@
 
 mod kloxy;
 mod parity;
+mod round_trip;
 
 use kxewf::session::Session;
 use kxmodel::Sheet;

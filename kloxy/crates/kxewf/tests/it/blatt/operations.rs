@@ -444,6 +444,50 @@ fn any_text_is_set_like_the_session_does_and_a_wire_is_no_text() {
     assert_eq!(s.apply(&Edit::SetText { sheet, text: gone, to: "x".into() }), Err(EditError::NoElement(gone)));
 }
 
+/// A PLC card shows its article and, as a second type text, its maker: the second is set alone.
+#[test]
+fn a_further_type_text_is_set_alone_and_the_first_stays_the_article() {
+    let (mut s, _, _p) = open("types");
+    s.ensure_loaded(103).unwrap();
+    let sheet = s.sheet_id(103).unwrap();
+    let card_types = |s: &Session| -> (Vec<(ElementId, String)>, String) {
+        let m = s.model(103).unwrap();
+        let card = m.devices.iter().find(|d| d.tag() == "-103A2").expect("PLC card -103A2");
+        (card.texts.iter().filter(|t| t.field == Field::Type).map(|t| (t.id, t.text.clone())).collect(), card.article.clone())
+    };
+    let (types, article) = card_types(&s);
+    assert!(types.len() >= 2, "the card has two type texts: {types:?}");
+    s.apply(&Edit::SetText { sheet, text: types[1].0, to: "Maker".into() }).unwrap();
+    let (now, same) = card_types(&s);
+    assert_eq!(now[1].1, "Maker");
+    assert_eq!(now[0].1, types[0].1, "the first type text is left alone");
+    assert_eq!(same, article, "the article stays");
+    s.apply(&Edit::SetText { sheet, text: types[0].0, to: "PCD2.M5540".into() }).unwrap();
+    assert_eq!(card_types(&s).1, "PCD2.M5540", "the first type text is the article");
+}
+
+/// The numbered texts of a device are kept in the project file for the lists; the field on the symbol shows them.
+#[test]
+fn a_numbered_text_goes_to_the_project_record_and_to_the_field_that_shows_it() {
+    let (mut s, _, _p) = open("numbered");
+    s.ensure_loaded(104).unwrap();
+    let sheet = s.sheet_id(104).unwrap();
+    let m = s.model(104).unwrap();
+    let dev = m.devices.iter().find(|d| d.text(&Field::Text(1)).is_some() && d.placement.is_some()).expect("a device with a first text field").clone();
+    let place = dev.placement.unwrap();
+    s.apply(&Edit::SetNumberedText { sheet, device: dev.symbol, number: 1, text: "Halle Süd".into() }).unwrap();
+    let kept = s.devices().placement(place).map(|p| p.texts.clone()).unwrap_or_default();
+    assert!(kept.contains(&(1, "Halle Süd".to_string())), "{kept:?}");
+    let shown = s.model(104).unwrap().devices.iter().find(|d| d.id == dev.id).and_then(|d| d.text(&Field::Text(1)).map(|t| t.text.clone()));
+    assert_eq!(shown.as_deref(), Some("Halle Süd"), "the field shows it");
+    s.apply(&Edit::SetNumberedText { sheet, device: dev.symbol, number: 1, text: String::new() }).unwrap();
+    assert!(s.devices().placement(place).is_some_and(|p| p.texts.iter().all(|t| t.0 != 1)), "an empty text removes it");
+    assert!(matches!(s.apply(&Edit::SetNumberedText { sheet, device: dev.symbol, number: 0, text: "x".into() }), Err(EditError::Refused(_))));
+    assert!(matches!(s.apply(&Edit::SetNumberedText { sheet, device: dev.symbol, number: 10, text: "x".into() }), Err(EditError::Refused(_))));
+    let gone = ElementId::from_u32(m.next_id.as_u32() + 50);
+    assert!(matches!(s.apply(&Edit::SetNumberedText { sheet, device: gone, number: 1, text: "x".into() }), Err(EditError::WrongElement(..))));
+}
+
 #[test]
 fn wires_like_another_wire_take_every_trait_of_its_line() {
     let (mut s, sheet, _p) = open("like");

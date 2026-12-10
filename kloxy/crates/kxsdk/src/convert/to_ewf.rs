@@ -1,0 +1,495 @@
+//! Converting a kloxy project into an EWF project: a new project with one sheet per kloxy sheet, every element written
+//! through model operations. The form (frame, title block) comes from the company form; what EWF cannot hold is named
+//! in the report.
+
+use super::{Losses, Report};
+use kxewf::session::Session;
+use kxkxp::file::{self, Item, Part, ProjectData, SheetFile};
+use kxkxp::{map, Folder};
+use kxmodel::edit::{self, Applied, Edit, Figure, Look, Store, Symbol, SymbolBody, SymbolDef, Turn, Wires};
+use kxmodel::{ElementId, Field, Placement, SheetId, P};
+use std::collections::HashMap;
+use std::path::Path;
+use std::sync::Arc;
+
+/// Two lengths in pt that are the same point on a sheet.
+fn near(a: f64, b: f64) -> bool {
+    (a - b).abs() < 0.06
+}
+
+fn near_pt(a: P, b: P) -> bool {
+    near(a[0], b[0]) && near(a[1], b[1])
+}
+
+fn near_rect(a: Option<file::Rect>, b: Option<file::Rect>) -> bool {
+    match (a, b) {
+        (Some(a), Some(b)) => a.iter().zip(&b).all(|(x, y)| near(*x, *y)),
+        (None, None) => true,
+        _ => false,
+    }
+}
+
+/// The pins of a device as the file has them, in the order of the symbol.
+fn pins_of(d: &file::Device) -> Vec<&Part> {
+    d.parts.iter().filter(|p| matches!(p, Part::Pin { .. })).collect()
+}
+
+/// Does the placed device stand like the one in the file: its pins and the frame of its drawing.
+fn same_pose(placed: &Placement, d: &file::Device) -> bool {
+    let want = pins_of(d);
+    want.len() == placed.pins.len() && want.iter().zip(&placed.pins).all(|(w, p)| matches!(w, Part::Pin { at, .. } if near_pt(*at, p.at))) && near_rect(placed.frame, d.frame)
+}
+
+/// The records of the register by id, for the lookups while writing.
+struct Register<'a> {
+    placements: HashMap<i64, &'a file::PlacementRec>,
+    devices: HashMap<i64, &'a file::DeviceRec>,
+}
+
+impl<'a> Register<'a> {
+    fn of(data: &'a ProjectData) -> Register<'a> {
+        Register { placements: data.placements.iter().map(|p| (p.id, p)).collect(), devices: data.devices.iter().map(|d| (d.id, d)).collect() }
+    }
+
+    /// The device a placement belongs to.
+    fn device_of(&self, placement: Option<i64>) -> Option<&'a file::DeviceRec> {
+        let device = self.placements.get(&placement?)?.device?;
+        self.devices.get(&device).copied()
+    }
+}
+
+struct Builder<'a> {
+    s: Session,
+    register: Register<'a>,
+    defs: HashMap<&'a str, Arc<SymbolDef>>,
+    /// views of a device on another sheet: sheet, the view, the tag of the device
+    links: Vec<(SheetId, ElementId, String)>,
+    lost: Losses,
+    elements: usize,
+    devices: usize,
+    used: std::collections::BTreeSet<&'a str>,
+}
+
+impl<'a> Builder<'a> {
+    /// Applies an operation; a refusal is counted as lost under its message.
+    fn apply(&mut self, edit: Edit) -> Option<Applied> {
+        match self.s.apply(&edit) {
+            Ok(a) => Some(a),
+            Err(e) => {
+                self.lost.add(&e.to_string());
+                None
+            }
+        }
+    }
+
+    fn model(&self, num: i64) -> Option<Arc<kxmodel::Sheet>> {
+        self.s.model(num)
+    }
+
+    /// Sets the properties of the look of a text that differ from what it has.
+    fn restyle_text(&mut self, num: i64, sheet: SheetId, id: ElementId, want: &file::TextLook) {
+        let want = map::text_look(want);
+        let have = self.s.appearance(num, id).and_then(|a| a.text).unwrap_or(edit::TextLook { size: 0.0, font: String::new(), bold: false, italic: false, color: edit::Rgb::default(), align: None });
+        let mut looks = Vec::new();
+        if !near(have.size, want.size) {
+            looks.push(Look::TextSize(want.size));
+        }
+        if !want.font.is_empty() && have.font != want.font {
+            looks.push(Look::Font(want.font.clone()));
+        }
+        if have.bold != want.bold {
+            looks.push(Look::Bold(want.bold));
+        }
+        if have.italic != want.italic {
+            looks.push(Look::Italic(want.italic));
+        }
+        if have.color != want.color {
+            looks.push(Look::TextColor(want.color));
+        }
+        if want.align.is_some() && have.align != want.align {
+            looks.extend(want.align.map(Look::Align));
+        }
+        for look in looks {
+            self.apply(Edit::Restyle { sheet, ids: vec![id], look });
+        }
+    }
+
+    /// Turns the placed device until it stands like the one in the file: the four turns, then the same mirrored.
+    fn pose(&mut self, num: i64, sheet: SheetId, first: ElementId, d: &file::Device) {
+        let stands = |b: &Builder| b.model(num).and_then(|m| m.device_of(first).map(|p| same_pose(p, d))).unwrap_or(false);
+        if stands(self) {
+            return;
+        }
+        for mirrored in [false, true] {
+            if mirrored {
+                self.apply(Edit::Turn { sheet, ids: vec![first], turn: Turn::MirrorX });
+                if stands(self) {
+                    return;
+                }
+            }
+            for _ in 0..3 {
+                self.apply(Edit::Turn { sheet, ids: vec![first], turn: Turn::Left });
+                if stands(self) {
+                    return;
+                }
+            }
+            self.apply(Edit::Turn { sheet, ids: vec![first], turn: Turn::Left });
+        }
+        // no turn fits: back to the symbol as drawn
+        self.apply(Edit::Turn { sheet, ids: vec![first], turn: Turn::MirrorX });
+        self.lost.add("Lage eines Geräts, die EWF nicht nachbildet");
+    }
+
+    /// The tag of the device whose main symbol a placement is a view of.
+    fn tag_of_master(&self, d: &file::Device) -> Option<String> {
+        self.register.device_of(d.master).map(|x| x.tag.clone())
+    }
+
+    /// Makes the views of devices views, now that every main symbol is there.
+    fn link_views(&mut self) {
+        for (sheet, view, tag) in std::mem::take(&mut self.links) {
+            let device = self.s.devices().devices().iter().find(|d| d.tag == tag).map(|d| d.id);
+            match device {
+                Some(device) => {
+                    self.apply(Edit::Link { sheet, view, device });
+                }
+                None => self.lost.add("Darstellung eines Geräts, dessen Hauptsymbol fehlt"),
+            }
+        }
+    }
+
+    /// Places a device with its tag, article, texts and the pose it has in the file.
+    fn device(&mut self, num: i64, sheet: SheetId, d: &'a file::Device) -> Option<ElementId> {
+        let Some(def) = self.defs.get(d.symbol.as_str()).cloned() else {
+            self.lost.add("Gerät ohne Symbolzeichnung");
+            return None;
+        };
+        let tag = d.parts.iter().find_map(|p| match p {
+            Part::Text { field, text, .. } if field == "tag" && !text.trim().is_empty() => Some(text.clone()),
+            _ => None,
+        });
+        let placed = self.apply(Edit::Place { sheet, symbol: Symbol::Defined(def), at: d.at, tag })?;
+        let first = placed.new.first().copied()?;
+        self.devices += 1;
+        self.used.insert(d.symbol.as_str());
+        if let (file::Role::Linked, Some(tag)) = (d.role, self.tag_of_master(d)) {
+            self.links.push((sheet, first, tag));
+        }
+        self.pose(num, sheet, first, d);
+
+        // texts by field in order of appearance, pins and their names by position
+        let m = self.model(num)?;
+        let Some(now) = m.device_of(first) else {
+            self.lost.add("Gerät, das nach dem Setzen nicht mehr da ist");
+            return None;
+        };
+        let record = d.placement.and_then(|p| self.register.placements.get(&p).copied());
+        let had_master = record.is_some_and(|p| p.master.is_some());
+        if !had_master && now.placement.and_then(|p| self.s.devices().placement(p).and_then(|i| i.master)).is_some() {
+            self.lost.add("Teilsymbol ohne Hauptsymbol (EWF hängt es beim Setzen an das nächste Hauptsymbol links)");
+        }
+        let mut seen: HashMap<String, usize> = HashMap::new();
+        let mut pin_no = 0;
+        let mut moves: Vec<(ElementId, P)> = Vec::new();
+        for part in &d.parts {
+            match part {
+                Part::Text { field, text, at, look, .. } => {
+                    let k = seen.entry(field.clone()).or_default();
+                    let f = map::field(field);
+                    let Some(t) = now.texts.iter().filter(|t| t.field == f).nth(*k) else {
+                        self.lost.add("Text eines Geräts, den das Symbol nicht hat");
+                        continue;
+                    };
+                    // tag and article name the first text of their field, a second one is an ordinary text
+                    let first_of_field = *k == 0;
+                    *k += 1;
+                    let id = t.id;
+                    if t.text != *text {
+                        let e = match f {
+                            Field::Tag if first_of_field => Edit::SetTag { sheet, device: first, tag: text.clone() },
+                            Field::Type if first_of_field => Edit::SetArticle { sheet, device: first, article: text.clone() },
+                            _ => Edit::SetText { sheet, text: id, to: text.clone() },
+                        };
+                        self.apply(e);
+                    }
+                    self.restyle_text(num, sheet, id, look);
+                    if let Some(to) = at {
+                        moves.push((id, *to));
+                    }
+                }
+                Part::Pin { name, label, .. } => {
+                    let Some(pin) = now.pins.get(pin_no) else {
+                        self.lost.add("Anschluss, den das Symbol nicht hat");
+                        continue;
+                    };
+                    pin_no += 1;
+                    let wanted = label.as_ref().map(|l| l.text.as_str()).unwrap_or(name);
+                    if pin.name != wanted {
+                        self.apply(Edit::SetPinName { sheet, pin: pin.id, name: wanted.to_string() });
+                    }
+                    if let Some(l) = label {
+                        self.restyle_text(num, sheet, pin.id, &l.look);
+                    }
+                }
+                Part::Port { label: Some(l), .. } => {
+                    let k = seen.entry("point".into()).or_default();
+                    if let Some(t) = now.texts.iter().filter(|t| t.field == Field::Point).nth(*k) {
+                        let id = t.id;
+                        if t.text != l.text {
+                            self.apply(Edit::SetText { sheet, text: id, to: l.text.clone() });
+                        }
+                        self.restyle_text(num, sheet, id, &l.look);
+                    }
+                    *k += 1;
+                }
+                _ => {}
+            }
+        }
+        // the numbered texts the project keeps for the device
+        for t in record.map(|p| p.texts.as_slice()).unwrap_or_default() {
+            self.apply(Edit::SetNumberedText { sheet, device: first, number: t.number, text: t.text.clone() });
+        }
+        // text positions after the texts are set: setting a text fits its frame
+        let current: HashMap<ElementId, P> = self.model(num).and_then(|m| m.device_of(first).map(|p| p.texts.iter().filter_map(|t| t.at.map(|a| (t.id, a))).collect())).unwrap_or_default();
+        for (id, to) in moves {
+            let Some(from) = current.get(&id) else { continue };
+            let by = [to[0] - from[0], to[1] - from[1]];
+            if !near_pt(by, [0.0, 0.0]) {
+                self.apply(Edit::MoveParts { sheet, ids: vec![id], by, wires: Wires::Stay });
+            }
+        }
+        Some(first)
+    }
+
+    /// The elements of one sheet in drawing order.
+    fn sheet(&mut self, num: i64, sheet: SheetId, f: &'a SheetFile) {
+        let items: HashMap<u32, &Item> = f.items.iter().map(|i| (i.id(), i)).collect();
+        let parts: std::collections::HashSet<u32> = f.items.iter().filter_map(|i| if let Item::Device(d) = i { Some(d) } else { None }).flat_map(|d| d.parts.iter().map(Part::id)).collect();
+        let mut order: Vec<&'a Item> = Vec::new();
+        for id in &f.head.order {
+            match items.get(id) {
+                Some(item) => order.push(item),
+                None if !parts.contains(id) => self.lost.add("Element ohne Inhalt"),
+                None => {}
+            }
+        }
+        // devices first: turning a device drags the wires on its pins along, so the wires come after the turns
+        let mut written: Vec<(usize, ElementId)> = Vec::new();
+        for pass in [true, false] {
+            for (at, item) in order.iter().enumerate() {
+                if matches!(item, Item::Device(d) if !d.locked) == pass {
+                    if let Some(id) = self.item(num, sheet, item) {
+                        written.push((at, id));
+                    }
+                }
+            }
+        }
+        // back to the drawing order of the file, where the passes changed it
+        if written.windows(2).any(|w| w[0].0 > w[1].0) {
+            written.sort_by_key(|(at, _)| *at);
+            for (_, id) in written {
+                self.apply(Edit::Order { sheet, ids: vec![id], front: true });
+            }
+        }
+    }
+
+    /// Writes one item of a sheet; the id of what it made, where it made something that draws.
+    fn item(&mut self, num: i64, sheet: SheetId, item: &'a Item) -> Option<ElementId> {
+        self.elements += 1;
+        match item {
+            Item::Wire { a, b, stroke, .. } => self.apply(Edit::AddWires { sheet, pieces: vec![(*a, *b)], stroke: Some(map::stroke(stroke)), junctions: false }).and_then(|a| a.new.first().copied()),
+            Item::Line { a, b, stroke, .. } => self.apply(Edit::AddLine { sheet, from: *a, to: *b, stroke: map::stroke(stroke) }).and_then(|a| a.new.first().copied()),
+            Item::Junction { at, .. } => self.apply(Edit::AddJunction { sheet, at: *at }).and_then(|a| a.new.first().copied()),
+            Item::Text { at, text, look, .. } => {
+                let new = self.apply(Edit::AddText { sheet, at: *at, text: text.clone(), size: look.size_pt })?.new;
+                for id in &new {
+                    self.restyle_text(num, sheet, *id, look);
+                }
+                new.first().copied()
+            }
+            Item::Shape { figure, stroke, fill, .. } => {
+                let figure: Figure = map::figure(figure);
+                self.apply(Edit::AddShape { sheet, figure, stroke: map::stroke(stroke), fill: map::fill(fill) }).and_then(|a| a.new.first().copied())
+            }
+            Item::Device(d) if d.locked => {
+                self.lost.add("Gesperrtes Gerät des Formulars");
+                None
+            }
+            Item::Device(d) => self.device(num, sheet, d),
+            Item::DeviceText { .. } => {
+                self.lost.add("Gerätetext ohne Gerät");
+                None
+            }
+            Item::Form { .. } | Item::Table { locked: true, .. } => {
+                self.elements -= 1;
+                None
+            }
+            Item::Table { .. } => {
+                self.lost.add("Liste oder Arbeitsfeld");
+                None
+            }
+            Item::Other { .. } => {
+                self.lost.add("Element ohne Typ");
+                None
+            }
+        }
+    }
+}
+
+/// Plant and place of a sheet: those of most of its devices. EWF gives a device the plant and place of its sheet.
+fn plant_and_place(register: &Register, f: &SheetFile) -> (String, String) {
+    let mut count: HashMap<(&str, &str), usize> = HashMap::new();
+    for i in &f.items {
+        let Item::Device(d) = i else { continue };
+        let Some(device) = register.device_of(d.placement) else { continue };
+        *count.entry((device.plant.as_str(), device.place.as_str())).or_default() += 1;
+    }
+    count.into_iter().max_by_key(|(k, n)| (*n, k.0.len() + k.1.len())).map(|((a, o), _)| (a.to_string(), o.to_string())).unwrap_or_default()
+}
+
+/// The sheets in the order they are written: a sheet with views of devices after the sheets with their main symbols,
+/// because EWF takes the kind of a device from the symbol that names it first.
+fn placing_order<'a>(register: &Register, book: &[&'a SheetFile]) -> Vec<&'a SheetFile> {
+    let sheet_of = |placement: i64| register.placements.get(&placement).map(|p| p.sheet);
+    let needs = |f: &SheetFile| -> Vec<u32> {
+        f.items
+            .iter()
+            .filter_map(|i| if let Item::Device(d) = i { Some(d) } else { None })
+            .filter(|d| d.role == file::Role::Linked)
+            .filter_map(|d| d.master.and_then(sheet_of))
+            .filter(|s| *s != f.head.id)
+            .collect()
+    };
+    fn visit<'a>(f: &'a SheetFile, book: &[&'a SheetFile], needs: &dyn Fn(&SheetFile) -> Vec<u32>, done: &mut Vec<u32>, out: &mut Vec<&'a SheetFile>) {
+        if done.contains(&f.head.id) {
+            return;
+        }
+        done.push(f.head.id);
+        for id in needs(f) {
+            if let Some(g) = book.iter().find(|g| g.head.id == id) {
+                visit(g, book, needs, done, out);
+            }
+        }
+        out.push(f);
+    }
+    let (mut out, mut done) = (Vec::new(), Vec::new());
+    for f in book {
+        visit(f, book, &needs, &mut done, &mut out);
+    }
+    out
+}
+
+/// The title of a sheet: the text of the title field of its form.
+fn title_of(f: &SheetFile) -> String {
+    f.items
+        .iter()
+        .find_map(|i| match i {
+            Item::Form { form: file::FormKind::Field(key), text: Some(t), .. } if kxewf::model::is_title_field(key) => Some(t.clone()),
+            _ => None,
+        })
+        .unwrap_or_default()
+}
+
+/// Values the format could not take: what the user set in the kloxy project has no place in EWF.
+fn unstorable(data: &ProjectData, sheets: &[SheetFile], lost: &mut Losses) {
+    let set = |o: file::Origin| o == file::Origin::Set;
+    for p in &data.placements {
+        if p.cable.as_ref().is_some_and(|c| {
+            [
+                c.article.as_ref().map(|k| k.origin),
+                c.text.as_ref().map(|k| k.origin),
+                c.cores.as_ref().map(|k| k.origin),
+                c.cross_section_mm2.as_ref().map(|k| k.origin),
+                c.shielded.as_ref().map(|k| k.origin),
+            ]
+            .into_iter()
+            .flatten()
+            .any(set)
+        }) || p.terminal.as_ref().is_some_and(|k| set(k.origin))
+            || p.channel.as_ref().is_some_and(|c| [c.address.as_ref().map(|k| k.origin), c.class.as_ref().map(|k| k.origin), c.signal.as_ref().map(|k| k.origin)].into_iter().flatten().any(set))
+        {
+            lost.add("Kabel-, Klemmen- oder Kanalangabe, die im kloxy-Projekt gesetzt wurde");
+        }
+    }
+    for f in sheets {
+        for i in &f.items {
+            if let Item::Wire { conductor: Some(c), .. } = i {
+                if c.cross_section_mm2.as_ref().is_some_and(|k| set(k.origin)) || c.color.as_ref().is_some_and(|k| set(k.origin)) {
+                    lost.add("Aderquerschnitt oder Aderfarbe, die im kloxy-Projekt gesetzt wurde");
+                }
+            }
+        }
+    }
+    if data.potentials.iter().any(|p| set(p.name.origin) || set(p.kind.origin)) {
+        lost.add("Potential, das im kloxy-Projekt gesetzt wurde");
+    }
+}
+
+/// The definitions of the symbols as operations take them.
+fn definitions<'a>(data: &'a ProjectData, lost: &mut Losses) -> HashMap<&'a str, Arc<SymbolDef>> {
+    let mut out = HashMap::new();
+    for s in &data.symbols {
+        if s.format != "ewf" {
+            lost.add("Symbol in einem Format, das EWF nicht liest");
+            continue;
+        }
+        let body: Vec<u8> = s.body.chars().map(|c| c as u32 as u8).collect();
+        out.insert(s.name.as_str(), Arc::new(SymbolDef { name: s.name.clone(), library: s.library.clone(), body: SymbolBody::Ewf(body) }));
+    }
+    out
+}
+
+/// The notes of a report: what was lost, one German line each.
+fn notes(lost: &Losses, devices: usize) -> Vec<String> {
+    let mut notes = vec!["Das Formular (Rahmen, Schriftfeld) kommt aus dem Firmenformular, nicht aus dem kloxy-Projekt.".to_string()];
+    if devices > 0 {
+        notes.push("EWF setzt den Rahmen jeder Gerätegruppe und die Breite der Textrahmen beim Setzen neu; eine Textausrichtung, die das Projekt nicht nannte, steht dann als «links» da.".to_string());
+    }
+    notes.extend(lost.0.iter().map(|(what, n)| format!("{n} × {what}: nicht übernommen")));
+    notes
+}
+
+/// A kloxy project written as a new EWF project at `target`: the header data, logo and settings of `template` (an
+/// existing `.ewf` folder), the sheets on `form`. Returns the open project, saved, and what was lost.
+pub fn to_ewf(data: &ProjectData, sheets: &[SheetFile], template: &Path, form: &Path, target: &Path) -> Result<(Session, Report), String> {
+    let mut lost = Losses::default();
+    let defs = definitions(data, &mut lost);
+    let register = Register::of(data);
+    unstorable(data, sheets, &mut lost);
+    let book: Vec<&SheetFile> = data.project.sheets.iter().filter_map(|e| sheets.iter().find(|f| f.head.id == e.id)).collect();
+    let Some(first) = book.first() else { return Err("Das kloxy-Projekt hat kein Blatt.".into()) };
+    let mut s = Session::new_project(template, target, form, first.head.number, &title_of(first)).map_err(|e| format!("Das EWF-Projekt liess sich nicht anlegen: {e}"))?;
+    for f in &book[1..] {
+        s.add_page(f.head.number, form, &title_of(f)).map_err(|e| format!("Das Blatt {} liess sich nicht anlegen: {e}", f.head.number))?;
+    }
+    for f in &book {
+        let num = f.head.number;
+        let (plant, place) = plant_and_place(&register, f);
+        if let Some(mut settings) = s.page_settings(num) {
+            (settings.anl, settings.ort) = (plant, place);
+            s.set_page_settings(num, &settings);
+        }
+    }
+    let mut b = Builder { s, register, defs, links: Vec::new(), lost, elements: 0, devices: 0, used: Default::default() };
+    for f in placing_order(&b.register, &book) {
+        let num = f.head.number;
+        let sheet = b.s.sheet_id(num).ok_or_else(|| format!("Das Blatt {num} ist nicht geladen."))?;
+        b.sheet(num, sheet, f);
+    }
+    b.link_views();
+    // interruption points pair across the sheets once all of them are there
+    b.s.reassign_breaks().map_err(|e| format!("Die Verweise zwischen den Blättern liessen sich nicht setzen: {e}"))?;
+    b.s.save().map_err(|e| format!("Das EWF-Projekt liess sich nicht speichern: {e}"))?;
+    let report = Report { sheets: book.len(), elements: b.elements, devices: b.devices, symbols: b.used.len(), potentials: 0, notes: notes(&b.lost, b.devices) };
+    Ok((b.s, report))
+}
+
+/// Like [`to_ewf`] for a project folder; every sheet is read.
+pub fn folder_to_ewf(folder: &mut Folder, template: &Path, form: &Path, target: &Path) -> Result<(Session, Report), String> {
+    let ids: Vec<u32> = folder.data.project.sheets.iter().map(|e| e.id).collect();
+    let mut sheets = Vec::new();
+    for id in ids {
+        sheets.push(folder.sheet(id).map_err(|e| format!("Das Blatt {id} liess sich nicht lesen: {e}"))?.clone());
+    }
+    to_ewf(&folder.data, &sheets, template, form, target)
+}

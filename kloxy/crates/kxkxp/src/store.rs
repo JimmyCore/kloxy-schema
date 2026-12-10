@@ -369,7 +369,7 @@ impl Project {
             }
             Edit::Place { .. } => Err(refused("Symbole setzen")),
             Edit::Turn { .. } => Err(refused("Drehen und Spiegeln")),
-            Edit::SetTag { .. } | Edit::SetArticle { .. } | Edit::SetPinName { .. } | Edit::SetDeviceText { .. } => Err(refused("Gerätetexte ändern")),
+            Edit::SetTag { .. } | Edit::SetArticle { .. } | Edit::SetPinName { .. } | Edit::SetDeviceText { .. } | Edit::SetNumberedText { .. } => Err(refused("Gerätetexte ändern")),
             #[allow(unreachable_patterns)]
             _ => Err(refused("Diese Operation")),
         }

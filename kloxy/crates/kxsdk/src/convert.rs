@@ -1,6 +1,7 @@
 //! Converting an EWF project into the kloxy format (`kxkxp`): every sheet with its elements, devices with their parts,
 //! the device register, the definitions of the symbols in use and the potentials of the nets. What kloxy cannot hold
-//! yet is kept as an element without type and named in the report.
+//! yet is kept as an element without type and named in the report. The other way, [`to_ewf`], writes a kloxy project as a new
+//! EWF project through model operations.
 
 use kxewf::session::Session;
 use kxkxp::file::{self, Item, Part, PinLabel, ProjectData, ProjectFile, SheetEntry, SheetFile, SheetHead};
@@ -9,6 +10,10 @@ use kxmodel::edit::{Appearance, Rgb, TextLook};
 use kxmodel::{DevText, ElementId, Field, Placement, Potential, Sheet, What};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
+
+mod to_ewf;
+
+pub use to_ewf::{folder_to_ewf, to_ewf};
 
 /// What a conversion did and what it could not carry over.
 #[derive(Clone, Debug, Default, PartialEq)]
