@@ -104,7 +104,7 @@ pub fn pipe_plan(w: &mut Workspace, page: i64, from: P, to: P, medium: Option<&s
     if s.doc(page).is_none() {
         return Err(format!("Blatt {page} gibt es nicht."));
     }
-    let table = w.tool.media.table(firma);
+    let table = w.tool.media().table(firma);
     let m = pick_medium(&table, medium.unwrap_or(""))?;
     let ports = s.port_points(page);
     let snap = |p: P| ports.iter().find(|(q, _)| (q[0] - p[0]).abs() <= 2.0 && (q[1] - p[1]).abs() <= 2.0).map(|(q, sym)| (*q, *sym));
@@ -142,7 +142,7 @@ pub fn apply_pipe(w: &mut Workspace, plan: &PipePlan, arrow: Option<bool>, label
     if plan.path.len() < 2 {
         return out(w, false, "Das Rohr hat keinen Weg.", vec![]);
     }
-    let table = w.tool.media.table(firma);
+    let table = w.tool.media().table(firma);
     let medium = match pick_medium(&table, plan.medium.as_deref().unwrap_or("")) {
         Ok(m) => m,
         Err(e) => return out(w, false, e, vec![]),
@@ -234,7 +234,7 @@ pub fn pipe(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     if !has_from && !has_to {
         if let Some(medium) = get(&args, &["medium"]) {
             // switch the pointer tool on
-            let table = w.tool.media.table(firma.as_deref());
+            let table = w.tool.media().table(firma.as_deref());
             let picked = match pick_medium(&table, medium) {
                 Ok(m) => m,
                 Err(e) => return out(w, false, e, vec![]),
@@ -244,7 +244,7 @@ pub fn pipe(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
             }
             let what = picked.map(|m| m.name.to_string()).unwrap_or_else(|| "Leitung".into());
             w.set_tool(crate::draw::tools::Tool::Pipe);
-            w.tool.pipe = Some(PipeTool { medium: medium.trim().to_string(), arrow, label, firma, from: None });
+            w.tool.start_pipe(PipeTool { medium: medium.trim().to_string(), arrow, label, firma, from: None });
             return out(w, true, format!("Rohr {what}: Anfang klicken, dann Ende klicken, weiter klicken zeichnet das nächste, Esc beendet."), vec![]);
         }
     }
@@ -286,7 +286,7 @@ impl Workspace {
     /// Pipe tool: preview of the route under the pointer, the first click sets the start, the second draws the pipe
     /// (one undo step), Esc ends.
     pub(crate) fn input_pipe(&mut self, ev: &crate::draw::tools::InputEv, out: &mut crate::draw::tools::InputOut) {
-        let Some(tool) = self.tool.pipe.clone() else { return };
+        let Some(tool) = self.tool.pipe().cloned() else { return };
         let on_principle = self.doc.session.as_ref().map(|s| s.is_principle_sheet(ev.page)).unwrap_or(false);
         match ev.kind.as_str() {
             "move" => {
@@ -316,18 +316,14 @@ impl Workspace {
                             let r = apply_pipe(self, &plan, tool.arrow, tool.label, tool.firma.as_deref());
                             if r.ok {
                                 out.committed = Some(self.doc.gen);
-                                if let Some(t) = self.tool.pipe.as_mut() {
-                                    t.from = None;
-                                }
+                                self.tool.set_pipe_start(None);
                             }
                             self.set_message(r.message);
                         }
                         Err(e) => self.set_message(e),
                     },
                     _ => {
-                        if let Some(t) = self.tool.pipe.as_mut() {
-                            t.from = Some((ev.page, at));
-                        }
+                        self.tool.set_pipe_start(Some((ev.page, at)));
                         self.set_message("Rohr: Ende klicken (Esc beendet).");
                     }
                 }

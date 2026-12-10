@@ -218,6 +218,73 @@ impl ToolState {
         self.locked_click = click;
     }
 
+    /// Field device the field branch tool places.
+    pub(crate) fn feeder(&self) -> Option<&str> {
+        self.feeder.as_deref()
+    }
+
+    /// The next field branch becomes a device of this principle symbol (`pr.chain`).
+    pub(crate) fn start_chain(&mut self, src: kxplant::chain::ChainSrc) {
+        self.chain = Some(src);
+    }
+
+    /// The prepared unit chain, if any.
+    pub(crate) fn chain(&self) -> Option<&kxplant::chain::ChainSrc> {
+        self.chain.as_ref()
+    }
+
+    /// The unit chain is placed or failed: no chain, no field device, back to the select tool.
+    pub(crate) fn end_chain(&mut self) {
+        self.chain = None;
+        self.feeder = None;
+        self.feeder_paths = None;
+        self.tool = Tool::Select;
+    }
+
+    /// Pipe tool: medium and options, without a start yet.
+    pub(crate) fn start_pipe(&mut self, pipe: crate::plant::principle::PipeTool) {
+        self.pipe = Some(pipe);
+    }
+
+    /// The running pipe tool, if any.
+    pub(crate) fn pipe(&self) -> Option<&crate::plant::principle::PipeTool> {
+        self.pipe.as_ref()
+    }
+
+    /// Start of the next pipe (page, point), or none after a pipe was placed.
+    pub(crate) fn set_pipe_start(&mut self, from: Option<(i64, P)>) {
+        if let Some(t) = self.pipe.as_mut() {
+            t.from = from;
+        }
+    }
+
+    /// Media tables of the pipe tool (cached per company folder).
+    pub(crate) fn media(&self) -> &crate::plant::pipecmd::MediaCache {
+        &self.media
+    }
+
+    /// Typical the typical tool places (id, optionally `;anlage=…`).
+    pub(crate) fn start_typical(&mut self, spec: String) {
+        self.typical = Some(spec);
+    }
+
+    /// The typical the typical tool places, if any.
+    pub(crate) fn typical(&self) -> Option<&str> {
+        self.typical.as_deref()
+    }
+
+    /// The typical tool ends: back to the select tool.
+    pub(crate) fn end_typical(&mut self) {
+        self.cancel();
+        self.tool = Tool::Select;
+        self.typical = None;
+    }
+
+    /// The next placed symbol is labelled from this PLC channel or card overview.
+    pub(crate) fn bind_plc(&mut self, bind: kxplant::plc::plug::PlcBind) {
+        self.plc_bind = Some(bind);
+    }
+
     pub(crate) fn cancel(&mut self) {
         self.plc_bind = None;
         self.place_typ = None;

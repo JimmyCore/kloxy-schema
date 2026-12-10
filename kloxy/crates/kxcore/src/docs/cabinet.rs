@@ -42,56 +42,6 @@ impl Workspace {
             }
         }
     }
-
-    /// Updates the cabinet: missing devices of the places (`ort`, default all views) go onto the rails. If nothing
-    /// changes, no undo step stays.
-    pub fn cabinet_update(&mut self, ort: Option<&str>) -> Result<CabinetOut, String> {
-        self.doc.cab_guard()?;
-        let orts = match ort.map(clean_ort).filter(|o| !o.is_empty()) {
-            Some(o) => vec![o],
-            None => self.doc.session.as_mut().expect("schema open: cab_guard above").cabinet_orts(),
-        };
-        if orts.is_empty() {
-            return Err("Das Projekt hat keine Schaltschrank-Ansicht (Blatt „Schaltkasten“).".into());
-        }
-        self.doc.checkpoint();
-        match cab::update(self.doc.session.as_mut().expect("schema open: cab_guard above"), &orts) {
-            Ok((0, msg)) => {
-                self.doc.drop_checkpoint();
-                Ok(self.doc.cab_out(msg, vec![], None))
-            }
-            Ok((_, msg)) => {
-                self.doc.touch_all();
-                let ch = self.doc.page_nums();
-                Ok(self.doc.cab_out(msg, ch, None))
-            }
-            Err(e) => {
-                self.rollback();
-                Err(e)
-            }
-        }
-    }
-
-    /// Moves a device to another position or rail. One undo step.
-    pub fn cabinet_move(&mut self, req: &MoveReq) -> Result<CabinetOut, String> {
-        self.doc.cab_guard()?;
-        let ort = clean_ort(&req.ort);
-        let mv = req.mv()?;
-        let tag = cab::tag_of(self.doc.session.as_mut().expect("schema open: cab_guard above"), &ort, req.sym);
-        let page = self.doc.cabinet_page(&ort);
-        self.doc.checkpoint();
-        match self.doc.session.as_mut().expect("schema open: cab_guard above").move_cabinet_device(&ort, req.sym, mv) {
-            Ok(()) => {
-                self.doc.touch_all();
-                let ch = page.map(|p| vec![p]).unwrap_or_else(|| self.doc.page_nums());
-                Ok(self.doc.cab_out(cab::moved_message(&tag, mv), ch, None))
-            }
-            Err(e) => {
-                self.rollback();
-                Err(e)
-            }
-        }
-    }
 }
 
 impl Document {
@@ -152,6 +102,56 @@ impl Document {
         }
         cab::plan_move(self.session.as_mut().expect("schema open: cab_guard above"), req)
     }
+
+    /// Updates the cabinet: missing devices of the places (`ort`, default all views) go onto the rails. If nothing
+    /// changes, no undo step stays.
+    pub fn cabinet_update(&mut self, ort: Option<&str>) -> Result<CabinetOut, String> {
+        self.cab_guard()?;
+        let orts = match ort.map(clean_ort).filter(|o| !o.is_empty()) {
+            Some(o) => vec![o],
+            None => self.session.as_mut().expect("schema open: cab_guard above").cabinet_orts(),
+        };
+        if orts.is_empty() {
+            return Err("Das Projekt hat keine Schaltschrank-Ansicht (Blatt „Schaltkasten“).".into());
+        }
+        self.checkpoint();
+        match cab::update(self.session.as_mut().expect("schema open: cab_guard above"), &orts) {
+            Ok((0, msg)) => {
+                self.drop_checkpoint();
+                Ok(self.cab_out(msg, vec![], None))
+            }
+            Ok((_, msg)) => {
+                self.touch_all();
+                let ch = self.page_nums();
+                Ok(self.cab_out(msg, ch, None))
+            }
+            Err(e) => {
+                self.rollback();
+                Err(e)
+            }
+        }
+    }
+
+    /// Moves a device to another position or rail. One undo step.
+    pub fn cabinet_move(&mut self, req: &MoveReq) -> Result<CabinetOut, String> {
+        self.cab_guard()?;
+        let ort = clean_ort(&req.ort);
+        let mv = req.mv()?;
+        let tag = cab::tag_of(self.session.as_mut().expect("schema open: cab_guard above"), &ort, req.sym);
+        let page = self.cabinet_page(&ort);
+        self.checkpoint();
+        match self.session.as_mut().expect("schema open: cab_guard above").move_cabinet_device(&ort, req.sym, mv) {
+            Ok(()) => {
+                self.touch_all();
+                let ch = page.map(|p| vec![p]).unwrap_or_else(|| self.page_nums());
+                Ok(self.cab_out(cab::moved_message(&tag, mv), ch, None))
+            }
+            Err(e) => {
+                self.rollback();
+                Err(e)
+            }
+        }
+    }
 }
 
 // ================================================================== commands
@@ -195,7 +195,7 @@ pub fn cab_new(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
 pub fn cab_update(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     let args = parse_args(arg);
     let ort = get(&args, &["ort", "schrank"]).or_else(|| args.iter().find(|(k, _)| k.is_empty()).map(|(_, v)| v.as_str())).map(str::to_string);
-    let r = w.cabinet_update(ort.as_deref());
+    let r = w.doc.cabinet_update(ort.as_deref());
     cab_result(w, r)
 }
 
@@ -250,6 +250,6 @@ pub fn cab_move(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
             _ => return out(w, false, "Wohin? links, rechts oder schiene=<n> (dazu platz=<i>).", vec![]),
         }
     };
-    let r = w.cabinet_move(&MoveReq { ort, sym, mode: mode.into(), rail, index });
+    let r = w.doc.cabinet_move(&MoveReq { ort, sym, mode: mode.into(), rail, index });
     cab_result(w, r)
 }

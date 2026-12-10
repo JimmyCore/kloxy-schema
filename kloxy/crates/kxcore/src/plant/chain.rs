@@ -113,17 +113,17 @@ impl Workspace {
         };
         let what = if aks.is_empty() { r.name.clone() } else { aks.clone() };
         let (_, ghost) = self.start_feeder(&device)?;
-        let device = self.tool.feeder.clone().unwrap_or(device);
+        let device = self.tool.feeder().map(str::to_string).unwrap_or(device);
         let plc = !get(&args, &["sps", "plc"]).is_some_and(|v| matches!(v.trim().to_lowercase().as_str(), "nein" | "no" | "0" | "aus" | "false"));
         let channel = get(&args, &["kanal", "channel"]).map(|v| v.trim().to_string()).filter(|v| !v.is_empty());
-        self.tool.chain = Some(ChainSrc { page, sym, aks: aks.clone(), texts: [tx1, tx2, aks], device: device.clone(), plc, channel });
+        self.tool.start_chain(ChainSrc { page, sym, aks: aks.clone(), texts: [tx1, tx2, aks], device: device.clone(), plc, channel });
         Ok((format!("KETTE {what}: {device}, auf dem Elektroblatt die Klemmenlinie wählen und klicken (Esc beendet)"), ghost))
     }
 
     /// Places the prepared chain at `at` on page `page`: field branch, texts on the device, principle symbol as part symbol of the
     /// device. One undo step; afterwards the select tool is active again.
     pub(crate) fn place_chain(&mut self, page: i64, at: P) -> Result<String, String> {
-        let src = self.tool.chain.clone().ok_or("Keine Kette vorbereitet.")?;
+        let src = self.tool.chain().cloned().ok_or("Keine Kette vorbereitet.")?;
         if self.doc.session.as_ref().is_some_and(|s| s.is_principle_sheet(page)) {
             return Err("Auf einem Blatt des Stromlaufplans klicken, nicht im Prinzipschema.".into());
         }
@@ -144,10 +144,7 @@ impl Workspace {
         let res = self.chain_steps(page, at, &src);
         match res {
             Ok(msg) => {
-                self.tool.chain = None;
-                self.tool.feeder = None;
-                self.tool.feeder_paths = None;
-                self.tool.tool = crate::draw::tools::Tool::Select;
+                self.tool.end_chain();
                 if let Err(e) = crate::plant::io::save_kp(self) {
                     self.set_message(e);
                 }
@@ -224,9 +221,7 @@ pub fn command(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
         return match w.place_chain(page, [x, y]) {
             Ok(m) => out(w, true, m, vec![page]),
             Err(e) => {
-                w.tool.chain = None;
-                w.tool.feeder = None;
-                w.tool.tool = crate::draw::tools::Tool::Select;
+                w.tool.end_chain();
                 out(w, false, e, vec![])
             }
         };

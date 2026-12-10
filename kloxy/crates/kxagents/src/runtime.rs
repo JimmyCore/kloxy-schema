@@ -151,6 +151,23 @@ impl AiRuntime {
         self.rev += 1;
     }
 
+    /// Change count: rises with every visible change, the UI fetches the state when it moves.
+    pub fn rev(&self) -> u64 {
+        self.rev
+    }
+
+    /// Voice settings (language, reading aloud).
+    pub fn voice_config(&self) -> &kxai::voice::VoiceConfig {
+        &self.config.voice
+    }
+
+    /// The page task `session` works on; unknown tasks are ignored.
+    pub fn set_ctx_page(&mut self, session: u64, page: i64) {
+        if let Some(s) = self.sessions.iter_mut().find(|s| s.id == session) {
+            s.ctx_page = page;
+        }
+    }
+
     /// A task runs or waits for the user.
     pub fn task_active(&self) -> bool {
         self.sessions.iter().any(|s| matches!(s.status, Status::Running | Status::Waiting))

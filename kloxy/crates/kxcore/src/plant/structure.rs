@@ -98,19 +98,6 @@ impl Workspace {
         }
     }
 
-    /// Sets the levels: empty values remove the entry. Plant model, no undo step.
-    pub fn levels_set(&mut self, plants: &[PlantLevel], places: &[PlaceLevel]) -> Result<String, String> {
-        self.doc.guard()?;
-        st::check_levels(plants, places)?;
-        let Some(kp) = self.doc.ensure_kp() else { return Err("Kein Schema geöffnet.".into()) };
-        if !st::set_levels(kp, plants, places) {
-            return Ok("Ebenen unverändert.".into());
-        }
-        sidecar_save(&self.doc)?;
-        self.doc.gen += 1;
-        Ok("Ebenen gespeichert: erscheinen in Geräteliste, Bauteilliste und Datenpunktliste.".into())
-    }
-
     /// Changes title, `=plant`, `+place` and index of a page (one undo step). If plant or place change, the tags of
     /// the devices on the page follow.
     pub fn page_props_set(&mut self, num: i64, patch: &PagePatch) -> Result<StructOut, String> {
@@ -150,39 +137,6 @@ impl Workspace {
         sidecar_save(&self.doc)?;
         self.doc.touch(num);
         Ok(self.done_out(format!("Blatt {num}: Blattart {}.", k.label()), vec![num], vec![num]))
-    }
-
-    /// The chosen page kind moves with the page (`to`) or is dropped (`None`, page removed).
-    pub(crate) fn sheet_kind_follow(&mut self, from: i64, to: Option<i64>) {
-        let Some(kp) = self.doc.kp.as_mut() else { return };
-        let Some(k) = kp.sheet_kinds.remove(&from) else { return };
-        if let Some(t) = to {
-            kp.sheet_kinds.insert(t, k);
-        }
-        if let Some(s) = self.doc.session.as_mut() {
-            sheetkind::apply(kp, s);
-        }
-        let _ = sidecar_save(&self.doc);
-    }
-
-    /// The copy of a page gets the same page kind as the original (if set by hand there).
-    pub(crate) fn sheet_kind_copy(&mut self, from: i64, to: i64) {
-        let Some(kp) = self.doc.kp.as_mut() else { return };
-        let Some(k) = kp.sheet_kinds.get(&from).cloned() else { return };
-        kp.sheet_kinds.insert(to, k);
-        if let Some(s) = self.doc.session.as_mut() {
-            sheetkind::apply(kp, s);
-        }
-        let _ = sidecar_save(&self.doc);
-    }
-
-    /// Page numbers of the plant model follow a moved (`to`) or removed (`None`) page. Belongs to the same undo step
-    /// (`mark_side`).
-    pub(crate) fn plant_pages_follow(&mut self, from: i64, to: Option<i64>) {
-        let Some(kp) = self.doc.kp.as_mut() else { return };
-        if st::pages_follow(kp, from, to) {
-            let _ = sidecar_save(&self.doc);
-        }
     }
 }
 
@@ -235,6 +189,52 @@ impl Document {
             return Err("Anlagen und Orte gibt es nur in Projekten (.ewf), nicht im Einzelblatt.".into());
         }
         Ok(())
+    }
+
+    /// Sets the levels: empty values remove the entry. Plant model, no undo step.
+    pub fn levels_set(&mut self, plants: &[PlantLevel], places: &[PlaceLevel]) -> Result<String, String> {
+        self.guard()?;
+        st::check_levels(plants, places)?;
+        let Some(kp) = self.ensure_kp() else { return Err("Kein Schema geöffnet.".into()) };
+        if !st::set_levels(kp, plants, places) {
+            return Ok("Ebenen unverändert.".into());
+        }
+        sidecar_save(self)?;
+        self.gen += 1;
+        Ok("Ebenen gespeichert: erscheinen in Geräteliste, Bauteilliste und Datenpunktliste.".into())
+    }
+
+    /// The chosen page kind moves with the page (`to`) or is dropped (`None`, page removed).
+    pub(crate) fn sheet_kind_follow(&mut self, from: i64, to: Option<i64>) {
+        let Some(kp) = self.kp.as_mut() else { return };
+        let Some(k) = kp.sheet_kinds.remove(&from) else { return };
+        if let Some(t) = to {
+            kp.sheet_kinds.insert(t, k);
+        }
+        if let Some(s) = self.session.as_mut() {
+            sheetkind::apply(kp, s);
+        }
+        let _ = sidecar_save(self);
+    }
+
+    /// Page numbers of the plant model follow a moved (`to`) or removed (`None`) page. Belongs to the same undo step
+    /// (`mark_side`).
+    pub(crate) fn plant_pages_follow(&mut self, from: i64, to: Option<i64>) {
+        let Some(kp) = self.kp.as_mut() else { return };
+        if st::pages_follow(kp, from, to) {
+            let _ = sidecar_save(self);
+        }
+    }
+
+    /// The copy of a page gets the same page kind as the original (if set by hand there).
+    pub(crate) fn sheet_kind_copy(&mut self, from: i64, to: i64) {
+        let Some(kp) = self.kp.as_mut() else { return };
+        let Some(k) = kp.sheet_kinds.get(&from).cloned() else { return };
+        kp.sheet_kinds.insert(to, k);
+        if let Some(s) = self.session.as_mut() {
+            sheetkind::apply(kp, s);
+        }
+        let _ = sidecar_save(self);
     }
 }
 
@@ -338,7 +338,7 @@ pub fn levels_cmd(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
             other => return out(w, false, format!("„{other}“ kennt der Befehl nicht (name, fn, ort)."), vec![]),
         }
     }
-    match w.levels_set(&plants, &places) {
+    match w.doc.levels_set(&plants, &places) {
         Ok(m) => out(w, true, m, vec![]),
         Err(e) => out(w, false, e, vec![]),
     }

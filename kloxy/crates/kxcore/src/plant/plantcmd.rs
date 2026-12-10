@@ -178,7 +178,7 @@ pub fn tool_typical(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     };
     let anlage = get(&args, &["anlage", "anl"]).map(str::trim).filter(|a| !a.is_empty()).map(str::to_string);
     w.set_tool(crate::draw::tools::Tool::Typical);
-    w.tool.typical = Some(match anlage {
+    w.tool.start_typical(match anlage {
         Some(a) => format!("{id};anlage={a}"),
         None => id,
     });
@@ -188,7 +188,7 @@ pub fn tool_typical(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
 impl Workspace {
     /// Typical tool: preview (outlines of the units and the pipes) at the pointer, a click places, Esc ends.
     pub(crate) fn input_typical(&mut self, ev: &crate::draw::tools::InputEv, out: &mut crate::draw::tools::InputOut) {
-        let Some(spec) = self.tool.typical.clone() else { return };
+        let Some(spec) = self.tool.typical().map(str::to_string) else { return };
         let id = spec.split(';').next().unwrap_or("").to_string();
         let Some(t) = typical::all().into_iter().find(|t| t.id == id) else { return };
         let on_principle = self.doc.session.as_ref().map(|s| s.is_principle_sheet(ev.page)).unwrap_or(false);
@@ -224,9 +224,7 @@ impl Workspace {
                 self.set_message(r.message);
             }
             "cancel" => {
-                self.tool.cancel();
-                self.tool.tool = crate::draw::tools::Tool::Select;
-                self.tool.typical = None;
+                self.tool.end_typical();
                 self.set_message("*Abbruch*");
             }
             _ => {}

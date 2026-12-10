@@ -47,7 +47,7 @@ feature cannot be tested or used from the SDK without the whole core.
 | ARCH-4b | `kxdocs` out of the core: lists, articles, revisions, versions, terms, cabinet, output on the session instead of the workspace | the docs logic takes a session and paths, the core only wires commands | done |
 | ARCH-4c | `kxplant` out of the core: plant, structure, principle and PLC drawing | as ARCH-4b for plant and PLC | done |
 | ARCH-4d | `kxrender` out of the core: draw list, overlays, PDF/SVG/DXF output | the core hands a session to the renderer | done |
-| ARCH-5 | Split the workspace into parts by responsibility | no field of the workspace is used by more than one feature area without an accessor | active |
+| ARCH-5 | Split the workspace into parts by responsibility | no field of the workspace is used by more than one feature area without an accessor | done |
 | ARCH-6 | Mixed files: split files that mix concerns by responsibility, largest and most mixed first | each module has one responsibility; files that mix concerns are split by responsibility, not by size | active |
 | ARCH-7 | Frontend by feature: `desktop/src` with the same rules (`Chat.tsx`, `controller.ts`, catalog panels, symbol explorer) | folders by feature with small entry modules | active |
 
@@ -69,8 +69,10 @@ feature cannot be tested or used from the SDK without the whole core.
 - Each stage is a refactoring without new behaviour: tests stay green at every commit, and no stage changes the
   EWF bytes (corpus tests).
 - The program is already called `kloxy.exe` ([program name](../decisions/2026-12-08-program-named-kloxy.md)).
-- ARCH-5: the open AI proposal and its guards are part of the document (`workspace::ProposalSlot`), so workspace
-  methods that only need the document can move to `Document`.
+- ARCH-5: the open AI proposal and its guards are part of the document (`workspace::ProposalSlot`), rolling back a
+  failed step is document-side (`Document::rollback`), and the methods that need only the document live on
+  `Document`. What stays on `Workspace` is wiring: commands that answer with the view's flags, selection and tool.
+  The test `kxcore` `kern::teile` keeps the fields of view, tool and AI inside their own area.
 - ARCH-5 follows [the document part visible in the core](../decisions/2026-12-09-document-part-visible-in-core.md); ARCH-7 splits large components
   [logic first](../decisions/2026-12-09-frontend-logic-before-components.md); comments of the public interfaces
   follow [English public docs first](../decisions/2026-12-09-english-public-docs-first.md).

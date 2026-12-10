@@ -1,0 +1,91 @@
+// Command buttons of the ribbon: large with a name, small in a stack, small without a name (symbol grid).
+
+import { command, runCommand } from "../../commands/registry";
+import { CmdIcon } from "../icons";
+import { MENUS } from "../ribbonLayout";
+import { tip } from "../ribbonLogic";
+import { MenuPop } from "./MenuPop";
+import { Caret, usePop } from "./popup";
+
+export function Big({ id, menu }: { id: string; menu?: boolean }) {
+  const c = command(id);
+  const on = !c.stage && c.on?.();
+  const m = usePop();
+  const ids = MENUS[id];
+  if (menu && ids) {
+    return (
+      <div data-ribbon-split className={`sg-rbig is-split${on ? " is-active" : ""}${c.stage ? " is-disabled" : ""}`} title={tip(c)}>
+        <button type="button" aria-label={c.label} onClick={() => runCommand(id)}>
+          <CmdIcon id={id} size={28} />
+        </button>
+        <button type="button" aria-haspopup="menu" aria-expanded={!!m.at} aria-label={`${c.label}: Varianten`} onClick={m.toggle}>
+          <span>{c.label}</span>
+          <Caret />
+        </button>
+        {m.at && <MenuPop ids={ids} at={m.at} onClose={m.close} />}
+      </div>
+    );
+  }
+  return (
+    <button type="button" className={`sg-rbig${on ? " is-active" : ""}${c.stage ? " is-disabled" : ""}`} aria-disabled={!!c.stage} title={tip(c)} onClick={() => runCommand(id)}>
+      <CmdIcon id={id} size={28} />
+      <span>{c.label}</span>
+    </button>
+  );
+}
+
+export function Small({ id }: { id: string }) {
+  const c = command(id);
+  const on = !c.stage && c.on?.();
+  const m = usePop();
+  const ids = MENUS[id];
+  if (ids) {
+    return (
+      <div data-ribbon-split className="sg-rsplit">
+        <button type="button" className={`sg-rsmall${on ? " is-active" : ""}`} title={tip(c)} onClick={() => runCommand(id)}>
+          <CmdIcon id={id} />
+          {c.label}
+        </button>
+        <button type="button" className="sg-rsmall" aria-haspopup="menu" aria-expanded={!!m.at} aria-label={`${c.label}: Varianten`} onClick={m.toggle}>
+          <Caret />
+        </button>
+        {m.at && <MenuPop ids={ids} at={m.at} onClose={m.close} />}
+      </div>
+    );
+  }
+  return (
+    <button type="button" className={`sg-rsmall${on ? " is-active" : ""}`} aria-disabled={!!c.stage} title={tip(c)} style={c.stage ? { color: "var(--ink-disabled)" } : undefined} onClick={() => runCommand(id)}>
+      <CmdIcon id={id} />
+      {c.label}
+    </button>
+  );
+}
+
+/** Small button without a name (symbol grid); with variants a right click opens the menu. */
+export function IconBtn({ id }: { id: string }) {
+  const c = command(id);
+  const on = !c.stage && c.on?.();
+  const m = usePop();
+  const ids = MENUS[id];
+  return (
+    <>
+      <button
+        type="button"
+        data-ribbon-split
+        className={`sg-ricon${on ? " is-active" : ""}${c.stage ? " is-disabled" : ""}`}
+        aria-label={c.label}
+        aria-disabled={!!c.stage}
+        title={tip(c) + (ids ? "\nRechtsklick: Varianten" : "")}
+        onClick={() => runCommand(id)}
+        onContextMenu={(e) => {
+          if (!ids) return;
+          e.preventDefault();
+          m.toggle(e);
+        }}
+      >
+        <CmdIcon id={id} />
+      </button>
+      {m.at && ids && <MenuPop ids={ids} at={m.at} onClose={m.close} />}
+    </>
+  );
+}
