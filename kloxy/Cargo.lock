@@ -2538,6 +2538,7 @@ dependencies = [
  "kxmodel",
  "kxplant",
  "kxplc",
+ "kxproject",
  "kxrender",
  "kxscript",
  "kxsdk",

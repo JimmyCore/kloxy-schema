@@ -12,6 +12,7 @@ kxsdk = { path = "../kxsdk" }
 kxkxp = { path = "../kxkxp" }
 kxcatalog = { path = "../kxcatalog" }
 kxplc = { path = "../kxplc" }
+kxproject = { path = "../kxproject" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 kxscript = { path = "../kxscript" }

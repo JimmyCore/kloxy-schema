@@ -18,5 +18,6 @@ pub mod recent;
 pub mod revisions;
 pub(crate) mod revrelease;
 pub mod revview;
+pub mod solution;
 pub mod terms;
 pub mod versions;

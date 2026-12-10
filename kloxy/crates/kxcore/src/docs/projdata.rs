@@ -40,7 +40,8 @@ impl Workspace {
     }
 
     /// Replaces the attributes (the dialog „Projektdaten“ sends the whole table), saves them in the sidecar and, with
-    /// `apply`, writes them into the schema (one undo step; „nothing changed“ makes no step).
+    /// `apply`, writes them into the schema. One undo step, also without `apply` (the sidecar and the project file go
+    /// back with it); „nothing changed“ makes no step.
     pub fn project_data_set(&mut self, attributes: Vec<Attribute>, apply: bool) -> CommandOut {
         if self.doc.session.is_none() {
             return out(self, false, "Kein Schema geöffnet.", vec![]);
@@ -54,27 +55,47 @@ impl Workspace {
         }
         let Some(kp) = self.doc.ensure_kp() else { return out(self, false, "Kein Schema geöffnet.", vec![]) };
         let changed_kp = kp.attributes != attributes;
-        kp.attributes = attributes;
+        // labels whose value changed: a project field among them changes the project or deviates from it
+        let changed: Vec<String> =
+            attributes.iter().filter(|a| !kp.attributes.iter().any(|b| b.label.trim() == a.label.trim() && b.value.trim() == a.value.trim())).map(|a| a.label.trim().to_string()).collect();
+        // one undo step for the attributes, the title blocks and the project file
+        self.doc.checkpoint();
+        if changed_kp {
+            self.doc.mark_side();
+        }
+        if let Some(kp) = self.doc.kp.as_mut() {
+            kp.attributes = attributes;
+        }
         if let Err(e) = sidecar_save(&self.doc) {
+            self.rollback();
             return out(self, false, e, vec![]);
         }
         if !apply {
-            return out(self, true, if changed_kp { "Projektdaten gespeichert (noch nicht ins Schema geschrieben)." } else { "Projektdaten unverändert." }, vec![]);
+            // a header text not yet in the schematic is no change of the schematic, so it does not reach the project
+            let in_project = self.project_fields_changed(&changed);
+            if !changed_kp {
+                self.doc.drop_checkpoint();
+            }
+            let m = if changed_kp { "Projektdaten gespeichert (noch nicht ins Schema geschrieben)." } else { "Projektdaten unverändert." };
+            return out(self, true, format!("{m}{in_project}"), vec![]);
         }
-        self.doc.checkpoint();
         let r = {
             let kp = self.doc.kp.clone().unwrap_or_default();
             kp.apply(self.doc.session.as_mut().expect("schema open: checked above in this function"))
         };
         match r {
             Ok(0) => {
-                self.doc.drop_checkpoint();
-                out(self, true, "Projektdaten gespeichert; im Schema stand schon alles so.", vec![])
+                let in_project = self.project_fields_changed(&changed);
+                if !changed_kp {
+                    self.doc.drop_checkpoint();
+                }
+                out(self, true, format!("Projektdaten gespeichert; im Schema stand schon alles so.{in_project}"), vec![])
             }
             Ok(n) => {
                 self.doc.touch_all();
+                let in_project = self.project_fields_changed(&changed);
                 let ch = self.doc.page_nums();
-                out(self, true, format!("Projektdaten übernommen ({n} Texte geändert). Mit Speichern ins Schema schreiben."), ch)
+                out(self, true, format!("Projektdaten übernommen ({n} Texte geändert). Mit Speichern ins Schema schreiben.{in_project}"), ch)
             }
             Err(e) => {
                 self.rollback();

@@ -146,7 +146,7 @@ fn project_data_rejects_unknown_labels_and_can_add_new_ones() {
     let r = projdata::proj_data(&mut w, Some("+Auftrag=A-77"));
     assert!(r.ok && r.message.contains("Auftrag"), "{}", r.message);
     assert!(w.project_data().attributes.iter().any(|a| a.label == "Auftrag" && a.value == "A-77"));
-    assert!(!w.flags().can_undo, "ein Attribut ohne Ziel ändert das Schema nicht");
+    assert!(w.flags().can_undo, "a new attribute without a target changes only the sidecar, as an undo step");
     // doppelt anlegen geht nicht
     assert!(!projdata::proj_data(&mut w, Some("+auftrag=1")).ok);
 }
@@ -157,8 +157,8 @@ fn project_data_apply_no_only_saves() {
     let before = header(&w);
     let r = projdata::proj_data(&mut w, Some("projektnummer=X-1;anwenden=nein"));
     assert!(r.ok && r.changed.is_empty(), "{}", r.message);
-    assert_eq!(header(&w), before, "Schema bleibt");
-    assert!(!w.flags().can_undo);
+    assert_eq!(header(&w), before, "the schematic stays");
+    assert!(w.flags().can_undo, "saving in the sidecar alone is an undo step");
     assert_eq!(w.project_data().attributes[0].value, "X-1");
     // später übernehmen: der Wert aus dem Sidecar geht ins Schema
     let r = projdata::proj_data(&mut w, Some("name=Zwei"));
