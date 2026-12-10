@@ -43,6 +43,41 @@ pub enum Wires {
     Stay,
 }
 
+/// How a symbol is drawn and what it brings (pins, text fields, kind), in the format it was made in. The project keeps
+/// the definitions of the symbols it uses, so it reads without the libraries.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum SymbolBody {
+    /// a symbol file of EWF (`.ews`), as EWF copies it into the sheet
+    Ewf(Vec<u8>),
+}
+
+/// The definition of a symbol: its name, the library it comes from (none for a symbol the project made itself, a PLC
+/// card or a typical part) and its body.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SymbolDef {
+    pub name: String,
+    pub library: Option<String>,
+    pub body: SymbolBody,
+}
+
+/// The symbol of a device to place.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Symbol {
+    /// by its name in the libraries the store knows (`ETR016`); the first library that has it
+    Named(String),
+    /// a definition the caller brings along
+    Defined(std::sync::Arc<SymbolDef>),
+}
+
+impl Symbol {
+    pub fn name(&self) -> &str {
+        match self {
+            Symbol::Named(n) => n,
+            Symbol::Defined(d) => &d.name,
+        }
+    }
+}
+
 /// What the area of a figure is filled with.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
@@ -137,9 +172,8 @@ pub enum Edit {
     AddJunction { sheet: SheetId, at: P },
     /// A free text, `at` its lower left corner; lines split at `\n`.
     AddText { sheet: SheetId, at: P, text: String, size: f64 },
-    /// A device from the symbol libraries (`symbol` as the libraries name it, e.g. `ETR016`), its insertion point at
-    /// `at`. Without `tag` it gets the next free one.
-    Place { sheet: SheetId, symbol: String, at: P, tag: Option<String> },
+    /// A device of symbol `symbol`, its insertion point at `at`. Without `tag` it gets the next free one.
+    Place { sheet: SheetId, symbol: Symbol, at: P, tag: Option<String> },
     /// Moves elements by `by`; a device moves as a whole when one of its parts is named.
     Move { sheet: SheetId, ids: Vec<ElementId>, by: P, wires: Wires },
     /// A drawn figure.
@@ -274,7 +308,7 @@ mod tests {
             Edit::AddLine { sheet: s, from: [0.0, 0.0], to: [10.0, 0.0], stroke: Stroke::default() },
             Edit::AddJunction { sheet: s, at: [0.0, 0.0] },
             Edit::AddText { sheet: s, at: [0.0, 0.0], text: "a".into(), size: 3.5 },
-            Edit::Place { sheet: s, symbol: "ETR016".into(), at: [0.0, 0.0], tag: None },
+            Edit::Place { sheet: s, symbol: Symbol::Named("ETR016".into()), at: [0.0, 0.0], tag: None },
             Edit::Move { sheet: s, ids: vec![e], by: [10.0, 0.0], wires: Wires::Follow },
             Edit::AddShape { sheet: s, figure: Figure::Oval { a: [0.0, 0.0], b: [10.0, 5.0] }, stroke: Stroke::default(), fill: Fill::None },
             Edit::Turn { sheet: s, ids: vec![e], turn: Turn::Left },

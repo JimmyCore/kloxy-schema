@@ -14,7 +14,7 @@ impl Workspace {
 
     /// What the gate says before accepting: `Ok` = nothing new, `Err` = the new findings.
     pub fn gate_state(&mut self) -> Result<(), Vec<String>> {
-        let std = self.std_load();
+        let std = self.doc.std_load();
         let libs = self.doc.book.libraries();
         let new = match (&self.doc.proposal.current, self.doc.session.as_mut()) {
             (Some(p), Some(s)) => p.new_findings(s, std.as_ref(), libs),
@@ -30,7 +30,7 @@ impl Workspace {
     pub(crate) fn gate_note(&mut self, session: usize) -> String {
         let plan = kxagents::plan::progress(&self.ai.sessions[session].plan);
         let plan_line = if plan.1 > 0 && plan.0 < plan.1 { format!(" Vom Plan sind {} von {} Schritten erledigt.", plan.0, plan.1) } else { String::new() };
-        let std_part = if self.std_load().is_some() { ", Firmenstandard" } else { "" };
+        let std_part = if self.doc.std_load().is_some() { ", Firmenstandard" } else { "" };
         match self.gate_state() {
             Ok(()) => format!("Prüf-Tor: keine neuen Befunde (Konsistenz, Verbindungen{std_part}). Bereit zum Übernehmen.{plan_line}"),
             Err(new) => {
@@ -54,7 +54,7 @@ impl Workspace {
     /// then stand in the history and in the check).
     pub fn accept_proposal_with(&mut self, force: bool) -> Result<String, String> {
         let Some(p) = self.doc.proposal.current.take() else { return Err("Kein Vorschlag offen.".into()) };
-        let std = self.std_load();
+        let std = self.doc.std_load();
         let libs = self.doc.book.libraries();
         let new: Vec<String> = self.doc.session.as_mut().map(|s| p.new_findings(s, std.as_ref(), libs)).unwrap_or_default();
         let forced = if force && !new.is_empty() { format!(" Trotz {} neuer Befunde übernommen (z. B. {}); sie stehen in der Prüfung.", new.len(), new[0]) } else { String::new() };
@@ -72,7 +72,7 @@ impl Workspace {
         let (agent, session_id) = (p.agent.clone(), p.session_id);
         self.doc.push_done(p.ai);
         // tags by path (when on and not frozen): the new things get them at once, in the same step
-        if self.apply_tag_rule().is_some_and(|r| !r.renamed.is_empty()) {
+        if self.doc.apply_tag_rule().is_some_and(|r| !r.renamed.is_empty()) {
             self.doc.touch_all();
         }
         let n = c.added;

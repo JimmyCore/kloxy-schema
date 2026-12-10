@@ -400,7 +400,7 @@ fn the_plan_stays_after_the_click_and_the_release() {
 fn guides_show_the_same_height_and_pull_to_an_off_grid_row() {
     let mut w = open_a3();
     start(&mut w, "schliesser");
-    let (grid, zero) = w.grid_of(PAGE);
+    let (grid, zero) = w.doc.grid_of(PAGE);
     let row = |v: f64, z: f64| z + ((v - z) / grid).round() * grid;
     let base = [row(FAR[0], zero[0]), row(FAR[1], zero[1])];
     // erstes Gerät mit Alt (ohne Fang) 3 pt über der Rasterzeile
@@ -433,7 +433,7 @@ fn guides_show_the_same_height_and_pull_to_an_off_grid_row() {
 fn guides_never_pull_a_device_off_a_connection() {
     let mut w = open_a3();
     start(&mut w, "schliesser");
-    let (grid, zero) = w.grid_of(PAGE);
+    let (grid, zero) = w.doc.grid_of(PAGE);
     let row = |v: f64, z: f64| z + ((v - z) / grid).round() * grid;
     let base = [row(FAR[0], zero[0]), row(FAR[1], zero[1])];
     let rel = w.ensure_place_geom().expect("Geometrie").pins[0];

@@ -119,7 +119,7 @@ impl Workspace {
         let page = s.ctx_page;
         let agent = self.ai.agents.get(s.agent).map(|a| a.name.clone()).unwrap_or_default();
         // company standard: bands of the field feeder, check_standard/fix_standard and the base state of the check gate
-        let standard = self.std_load();
+        let standard = self.doc.std_load();
         // page layout: the tools put terminals, cables, field devices, protection and contactors at the height of their kind
         let layout = matches!(name, "place_symbol" | "place_field_feeder" | "check_consistency").then(|| self.sheet_layout(page));
         let mut ctx = ToolCtx {

@@ -40,7 +40,7 @@ fn the_ai_works_with_the_company_standard() {
     (s.check_texts, s.check_grid, s.check_terminals, s.check_bands, s.check_symbols, s.check_tags) = (false, false, false, false, false, false);
     s.check_wires = true;
     s.wire_width = 2.5;
-    w.std_save(s.clone(), "Strichstärke 2,5").unwrap();
+    w.doc.std_save(s.clone(), "Strichstärke 2,5").unwrap();
 
     // jetzt kennt das Werkzeug den Standard (vorher übergab der Kern `standard: None`)
     let (v, line) = w.ai_tool(sid, "check_standard", &json!({})).unwrap();

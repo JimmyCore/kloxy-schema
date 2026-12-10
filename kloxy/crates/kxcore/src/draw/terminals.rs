@@ -126,7 +126,7 @@ impl Workspace {
         let (a, b) = if pins.len() >= 2 { (pins[0].1, pins[1].1) } else { (pins[0].1, pins[0].1) };
         let single = pins.len() < 2;
         let vertical = (b[0] - a[0]).abs() < 1e-6;
-        let (grid, zero) = self.grid_of(page);
+        let (grid, zero) = self.doc.grid_of(page);
         let segs = self.doc.session.as_ref().map(|s| s.wire_segments(page)).unwrap_or_default();
         let Some(on) = attach(&segs, raw, tol * 8.0, Some((grid, zero))) else { return Ok(None) };
         let wire_vertical = segs.iter().any(|s| (s[0] - s[2]).abs() < 1e-6 && (s[0] - on[0]).abs() < 0.05 && on[1] >= s[1].min(s[3]) - 0.05 && on[1] <= s[1].max(s[3]) + 0.05);
@@ -158,8 +158,8 @@ impl Workspace {
             "down" => match self.terminal_plan(ev.page, raw, ev.tol, ev.shift) {
                 Ok(Some((sym, at, bmk))) => {
                     self.doc.checkpoint();
-                    match self.doc.session.as_mut().expect("Schema offen: input() prüft die Sitzung vor jedem Werkzeug").place_symbol(ev.page, &sym, at, bmk.as_deref()) {
-                        Some(range) => {
+                    match kxsdk::ops::place(self.doc.session.as_mut().expect("Schema offen: input() prüft die Sitzung vor jedem Werkzeug"), ev.page, &sym, at, bmk.as_deref()) {
+                        Ok(range) => {
                             let tag = self
                                 .doc
                                 .session
@@ -174,7 +174,7 @@ impl Workspace {
                             out.snap = Some(at);
                             self.set_message(format!("Klemme {} gesetzt. Weiter klicken = nächste Klemme, Umschalt+Klick = neue Leiste, Esc beendet.", tag.trim()));
                         }
-                        None => {
+                        Err(_) => {
                             self.doc.drop_checkpoint();
                             self.set_message("Klemme konnte nicht gesetzt werden.");
                         }
@@ -194,31 +194,6 @@ impl Workspace {
 
     // ---------------------------------------------------------------- Multi-wire
 
-    /// Free pins and open wire ends in the rectangle `r`.
-    fn multi_points_in(&self, page: i64, r: [f64; 4]) -> Vec<P> {
-        let inside = |p: P| p[0] >= r[0] && p[0] <= r[2] && p[1] >= r[1] && p[1] <= r[3];
-        let marks = self.doc.pin_marks(page);
-        let segs = self.doc.session.as_ref().map(|s| s.wire_segments(page)).unwrap_or_default();
-        let mut free: Vec<P> = marks.iter().filter(|m| !m.1 && inside(m.0)).map(|m| m.0).collect();
-        for s in &segs {
-            for p in [[s[0], s[1]], [s[2], s[3]]] {
-                if !inside(p) {
-                    continue;
-                }
-                let n = segs.iter().filter(|w| same([w[0], w[1]], p) || same([w[2], w[3]], p)).count();
-                if n == 1 && !marks.iter().any(|m| same(m.0, p)) {
-                    free.push(p);
-                }
-            }
-        }
-        if free.is_empty() {
-            free = marks.iter().filter(|m| inside(m.0)).map(|m| m.0).collect();
-        }
-        free.sort_by(|a, b| a[0].total_cmp(&b[0]).then(a[1].total_cmp(&b[1])));
-        free.dedup_by(|a, b| same(*a, *b));
-        free
-    }
-
     pub fn start_multi(&mut self) -> String {
         self.tool.cancel();
         self.tool.multi.clear();
@@ -227,7 +202,7 @@ impl Workspace {
     }
 
     fn multi_target(&self, page: i64, raw: P, tol: f64) -> P {
-        let (grid, zero) = self.grid_of(page);
+        let (grid, zero) = self.doc.grid_of(page);
         let segs = self.doc.session.as_ref().map(|s| s.wire_segments(page)).unwrap_or_default();
         if self.tool.snap_free.get() {
             return raw;
@@ -293,7 +268,7 @@ impl Workspace {
                     if r[2] - r[0] <= ev.tol && r[3] - r[1] <= ev.tol {
                         return;
                     }
-                    let found = self.multi_points_in(page, r);
+                    let found = self.doc.multi_points_in(page, r);
                     if found.is_empty() {
                         self.set_message("Im Rahmen liegen keine Anschlüsse.");
                     } else {
@@ -331,5 +306,30 @@ impl Document {
 
     fn page_has_strip(&self, page: i64) -> bool {
         self.session.as_ref().and_then(|s| s.model(page)).is_some_and(|m| m.devices.iter().any(|d| d.class == kxmodel::Class::Terminal))
+    }
+
+    /// Free pins and open wire ends in the rectangle `r`.
+    fn multi_points_in(&self, page: i64, r: [f64; 4]) -> Vec<P> {
+        let inside = |p: P| p[0] >= r[0] && p[0] <= r[2] && p[1] >= r[1] && p[1] <= r[3];
+        let marks = self.pin_marks(page);
+        let segs = self.session.as_ref().map(|s| s.wire_segments(page)).unwrap_or_default();
+        let mut free: Vec<P> = marks.iter().filter(|m| !m.1 && inside(m.0)).map(|m| m.0).collect();
+        for s in &segs {
+            for p in [[s[0], s[1]], [s[2], s[3]]] {
+                if !inside(p) {
+                    continue;
+                }
+                let n = segs.iter().filter(|w| same([w[0], w[1]], p) || same([w[2], w[3]], p)).count();
+                if n == 1 && !marks.iter().any(|m| same(m.0, p)) {
+                    free.push(p);
+                }
+            }
+        }
+        if free.is_empty() {
+            free = marks.iter().filter(|m| inside(m.0)).map(|m| m.0).collect();
+        }
+        free.sort_by(|a, b| a[0].total_cmp(&b[0]).then(a[1].total_cmp(&b[1])));
+        free.dedup_by(|a, b| same(*a, *b));
+        free
     }
 }

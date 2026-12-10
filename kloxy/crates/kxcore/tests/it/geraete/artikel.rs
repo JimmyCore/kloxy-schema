@@ -152,8 +152,8 @@ fn an_article_of_the_catalog_gives_the_device_its_type_and_terminal_labels() {
     let (mut w, _p) = open("assign");
     let r = exec_arg(&mut w, "dev.article", Some(&format!("produkt={id}")));
     assert!(!r.ok, "ohne Auswahl");
-    assert_eq!(w.article_products("schneider", 10, &src).len(), 1);
-    assert!(w.article_products("gibtsnicht", 10, &src).is_empty());
+    assert_eq!(w.doc.article_products("schneider", 10, &src).len(), 1);
+    assert!(w.doc.article_products("gibtsnicht", 10, &src).is_empty());
     select(&mut w, PAGE, DEV);
     let plan = w.article_plan(&id, &src).unwrap();
     assert!(plan.rows.iter().any(|r| r.0 == "Artikel" && r.2.contains("GV2-TEST9")), "{:?}", plan.rows);

@@ -1,19 +1,6 @@
 //! The tag rule of the project: numbering kind, path pattern and options, whether it applies now.
 
-use crate::workspace::{Document, Workspace};
-
-impl Workspace {
-    /// When tagging by path is on and nothing is released yet, it applies now (without an own step).
-    /// `None`: rule off or frozen.
-    pub(crate) fn apply_tag_rule(&mut self) -> Option<kxewf::session::pathtags::PathTagReport> {
-        if !self.doc.tag_rule_live() {
-            return None;
-        }
-        let fixed: std::collections::HashSet<kxmodel::DeviceId> = self.doc.kp.as_ref().map(|k| k.fixed_tags.iter().copied().collect()).unwrap_or_default();
-        let opts = self.doc.tag_options();
-        self.doc.session.as_mut()?.apply_path_tags(&fixed, &opts).ok()
-    }
-}
+use crate::workspace::Document;
 
 impl Document {
     /// On and not frozen: after a revision index is released kloxy.ai no longer numbers by itself
@@ -60,5 +47,16 @@ impl Document {
             split_strips: k.is_some_and(|k| k.tag_split_strips),
             cables: !k.is_some_and(|k| k.tag_cables_serial),
         }
+    }
+
+    /// When tagging by path is on and nothing is released yet, it applies now (without an own step).
+    /// `None`: rule off or frozen.
+    pub(crate) fn apply_tag_rule(&mut self) -> Option<kxewf::session::pathtags::PathTagReport> {
+        if !self.tag_rule_live() {
+            return None;
+        }
+        let fixed: std::collections::HashSet<kxmodel::DeviceId> = self.kp.as_ref().map(|k| k.fixed_tags.iter().copied().collect()).unwrap_or_default();
+        let opts = self.tag_options();
+        self.session.as_mut()?.apply_path_tags(&fixed, &opts).ok()
     }
 }

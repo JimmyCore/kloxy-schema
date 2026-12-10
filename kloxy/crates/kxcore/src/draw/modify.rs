@@ -213,7 +213,7 @@ pub fn arrange_devices(w: &mut Workspace) -> CommandOut {
     // the ids of the devices stay, even when wires before them are laid again
     for (dev, d) in &moves {
         let Some(ids) = w.doc.session.as_ref().and_then(|s| s.model(page)).and_then(|m| m.device_of(*dev).map(|x| x.members.clone())) else { continue };
-        w.move_following(page, &ids, *d);
+        w.doc.move_following(page, &ids, *d);
     }
     w.view.clear_selection();
     w.doc.touch(page);

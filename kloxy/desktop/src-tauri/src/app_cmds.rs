@@ -26,7 +26,7 @@ pub async fn exec_arg(core: State<'_, CoreHandle>, id: String, arg: String) -> R
 /// Frames of the objects the user locked on a page (for marking them in the picture).
 #[tauri::command]
 pub async fn locked_frames(core: State<'_, CoreHandle>, num: i64) -> Result<Vec<[f64; 4]>, String> {
-    core.call(move |c| c.locked_frames(num)).await
+    core.call(move |c| c.doc.locked_frames(num)).await
 }
 
 #[derive(serde::Serialize)]
@@ -159,7 +159,7 @@ pub async fn page_insert(core: State<'_, CoreHandle>, num: i64, src: String, src
 /// Pages of another schematic (for inserting).
 #[tauri::command]
 pub async fn pages_of(path: String) -> Result<Vec<(i64, String)>, String> {
-    kxcore::Workspace::pages_of(std::path::Path::new(&path))
+    kxcore::pages::pages_of(std::path::Path::new(&path))
 }
 
 /// Creates and opens a new project. With unsaved changes it does not switch.

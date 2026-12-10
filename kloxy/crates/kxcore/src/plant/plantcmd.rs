@@ -113,7 +113,7 @@ pub fn typical_cmd(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
         return out(w, false, "Welche Anlage? Die Aggregate bekommen ihre Nummern in einer Anlage (anlage=H12).", vec![]);
     }
     // the spot: origin or middle, put on the grid
-    let (grid, zero) = w.grid_of(page);
+    let (grid, zero) = w.doc.grid_of(page);
     // a given but unreadable spot (text, nan, inf) is rejected, not replaced by the default
     for k in ["x", "y"] {
         if let Some(v) = get(&args, &[k]).map(str::trim).filter(|v| !v.is_empty()) {
@@ -159,7 +159,7 @@ pub fn typical_cmd(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
 
 /// Spot (origin) of the typical if its middle is at `m`, put on the grid.
 fn typical_origin(w: &Workspace, page: i64, t: &typical::Typical, m: [f64; 2]) -> [f64; 2] {
-    let (grid, zero) = w.grid_of(page);
+    let (grid, zero) = w.doc.grid_of(page);
     let b = typical::preview(t).bounds;
     let mid = [(b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0];
     crate::base::geometry::snap_grid([m[0] - mid[0], m[1] - mid[1]], zero, grid)

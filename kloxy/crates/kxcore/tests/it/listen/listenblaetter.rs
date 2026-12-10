@@ -66,7 +66,7 @@ fn revisions_start_new_refresh_release() {
     let info = w.doc.revisions();
     assert!(info.available && !info.tracking && info.revisions.is_empty());
     // Neue Revision ohne laufende Verwaltung: Fehler
-    assert!(w.rev_new("x", None, None).is_err());
+    assert!(w.doc.rev_new("x", None, None).is_err());
 
     let o = w.rev_start().unwrap();
     assert!(o.info.tracking && o.info.revisions.len() == 1 && o.info.revisions[0].frozen && o.info.revisions[0].index == "-");
@@ -75,36 +75,36 @@ fn revisions_start_new_refresh_release() {
     assert!(w.rev_start().is_err(), "läuft schon");
 
     // neue Revision mit Text, Datum, Name
-    let o = w.rev_new("Lampen ergänzt", Some("2026-11-25"), Some("andrin.witschi")).unwrap();
+    let o = w.doc.rev_new("Lampen ergänzt", Some("2026-11-25"), Some("andrin.witschi")).unwrap();
     assert_eq!(o.info.open.as_deref(), Some("r002"));
     assert_eq!(o.info.next_index, "A");
     let r = o.info.revisions.last().unwrap();
     assert_eq!((r.index.as_str(), r.title.as_str(), r.date.as_str(), r.author.as_str(), r.status.as_str(), r.frozen), ("A", "Lampen ergänzt", "2026-11-25", "andrin.witschi", "In Arbeit", false));
-    assert!(w.rev_new("zweite", None, None).is_err(), "nur eine offene Revision");
+    assert!(w.doc.rev_new("zweite", None, None).is_err(), "nur eine offene Revision");
     // die Datei hat dasselbe Format wie im alten Programm
     let raw: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(rev_dir(&w).join("revisions.json")).unwrap()).unwrap();
     assert_eq!(raw["revisions"][1]["index"], "A");
     assert_eq!(raw["settings"]["scheme"], "letters");
 
     // ohne Änderung: nichts erfasst
-    let o = w.rev_refresh().unwrap();
+    let o = w.doc.rev_refresh().unwrap();
     assert!(o.message.starts_with("0 Änderungen"), "{}", o.message);
 
     // eine Änderung auf Blatt 12 und ein Handeintrag
     edit_page(&mut w, 12, "Neu eingebaut");
-    let o = w.rev_refresh().unwrap();
+    let o = w.doc.rev_refresh().unwrap();
     let entries = w.doc.rev_entries("r002");
     assert!(!entries.is_empty() && entries.iter().all(|c| c.page == 12), "{entries:?} / {}", o.message);
-    w.rev_add_manual(0, "Dokumentation ergänzt", None).unwrap();
-    assert!(w.rev_add_manual(999, "x", None).is_err() && w.rev_add_manual(12, " ", None).is_err());
+    w.doc.rev_add_manual(0, "Dokumentation ergänzt", None).unwrap();
+    assert!(w.doc.rev_add_manual(999, "x", None).is_err() && w.doc.rev_add_manual(12, " ", None).is_err());
     // Aktualisieren behält den Handeintrag
-    w.rev_refresh().unwrap();
+    w.doc.rev_refresh().unwrap();
     assert!(w.doc.rev_entries("r002").iter().any(|c| c.manual && c.what == "Dokumentation ergänzt"));
 
     // Stufen
-    assert_eq!(w.rev_advance().unwrap().info.revisions.last().unwrap().status, "Zur Prüfung");
-    assert_eq!(w.rev_advance().unwrap().info.revisions.last().unwrap().status, "Freigegeben");
-    assert!(w.rev_advance().is_err(), "die letzte Stufe gibt frei");
+    assert_eq!(w.doc.rev_advance().unwrap().info.revisions.last().unwrap().status, "Zur Prüfung");
+    assert_eq!(w.doc.rev_advance().unwrap().info.revisions.last().unwrap().status, "Freigegeben");
+    assert!(w.doc.rev_advance().is_err(), "die letzte Stufe gibt frei");
 
     // freigeben: Index, Änderungsblatt, Schriftfeld, Stand gesichert; ein Rückgängig-Schritt im Schema
     let page_count = pages(&w).len();
@@ -137,11 +137,11 @@ fn revisions_start_new_refresh_release() {
 fn revisions_second_revision_edit_and_reopen() {
     let (mut w, _p) = open_a3("rev2");
     w.rev_start().unwrap();
-    w.rev_new("Erste", Some("2026-01-05"), Some("AW")).unwrap();
+    w.doc.rev_new("Erste", Some("2026-01-05"), Some("AW")).unwrap();
     edit_page(&mut w, 12, "Erste Änderung");
     w.rev_release().unwrap();
     // B beginnen, Änderung auf Blatt 11, freigeben: Blatt 12 behält A, Blatt 11 bekommt B, Schriftfeld von 12 zeigt A
-    let o = w.rev_new("Zweite", Some("2026-02-06"), Some("andrin.witschi")).unwrap();
+    let o = w.doc.rev_new("Zweite", Some("2026-02-06"), Some("andrin.witschi")).unwrap();
     assert_eq!(o.info.next_index, "B");
     edit_page(&mut w, 11, "Zweite Änderung");
     let o = w.rev_release().unwrap();
@@ -168,9 +168,9 @@ fn revisions_second_revision_edit_and_reopen() {
     assert!(field_texts(&w, 12).iter().any(|t| t == "A – Erste"), "Rückgängig stellt das Schriftfeld her");
 
     // letzte Revision wieder öffnen
-    let o = w.rev_reopen().unwrap();
+    let o = w.doc.rev_reopen().unwrap();
     assert_eq!(o.info.open.as_deref(), Some("r003"));
-    assert!(w.rev_reopen().is_err(), "schon eine offen");
+    assert!(w.doc.rev_reopen().is_err(), "schon eine offen");
     // Stufe vorher: die vorletzte
     assert_eq!(o.info.revisions.last().unwrap().status, "Zur Prüfung");
     // und wieder freigeben
@@ -188,8 +188,8 @@ fn revisions_number_scheme_and_settings() {
     st.statuses = vec!["offen".into(), "frei".into()];
     st.title_block = false;
     st.sheet_enabled = false;
-    w.rev_settings_set(st.clone()).unwrap();
-    let o = w.rev_new("Zahl", None, None).unwrap();
+    w.doc.rev_settings_set(st.clone()).unwrap();
+    let o = w.doc.rev_new("Zahl", None, None).unwrap();
     assert_eq!(o.info.next_index, "01");
     edit_page(&mut w, 102, "x");
     let o = w.rev_release().unwrap();
@@ -198,14 +198,14 @@ fn revisions_number_scheme_and_settings() {
     assert!(!field_texts(&w, 102).iter().any(|t| t.starts_with("01 –")), "Schriftfeld ausgeschaltet");
     let mut bad = st;
     bad.statuses.clear();
-    assert!(w.rev_settings_set(bad).is_err());
+    assert!(w.doc.rev_settings_set(bad).is_err());
 }
 
 #[test]
 fn revisions_write_fields_on_demand() {
     let (mut w, _p) = open("rev-fields");
     w.rev_start().unwrap();
-    w.rev_new("Feldtest", Some("2026-03-04"), Some("andrin.witschi")).unwrap();
+    w.doc.rev_new("Feldtest", Some("2026-03-04"), Some("andrin.witschi")).unwrap();
     edit_page(&mut w, 102, "Feld");
     // nur freigegebene: nichts einzutragen
     let o = w.rev_write_fields(false).unwrap();

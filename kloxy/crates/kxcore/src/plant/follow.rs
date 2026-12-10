@@ -346,7 +346,7 @@ impl Workspace {
             let mut changed = false;
             let mut names: Vec<String> = Vec::new();
             // tags by page and path (first: references and labels show the new tags afterwards)
-            if let Some(rep) = self.apply_tag_rule() {
+            if let Some(rep) = self.doc.apply_tag_rule() {
                 if !rep.renamed.is_empty() {
                     changed = true;
                     let shown: Vec<String> = rep.renamed.iter().take(2).map(|(a, b)| format!("{a} → {b}")).collect();
