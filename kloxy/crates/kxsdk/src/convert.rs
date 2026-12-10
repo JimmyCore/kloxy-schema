@@ -4,6 +4,7 @@
 //! EWF project through model operations.
 
 use kxewf::session::{PageSettings, Session};
+use kxkxp::drawing::Drawing;
 use kxkxp::file::{self, Item, Part, PinLabel, ProjectData, ProjectFile, SheetEntry, SheetFile, SheetHead};
 use kxkxp::map;
 use kxmodel::edit::{Appearance, Rgb, TextLook};
@@ -429,6 +430,45 @@ pub fn to_kloxy(s: &mut Session) -> Converted {
     }
     let report = Report { sheets: sheets.len(), elements: sheets.iter().map(|f| f.head.order.len()).sum(), devices: devices.len(), symbols: symbols.len(), potentials: named.len(), notes };
     Converted { data: ProjectData { project, devices, placements, potentials, symbols, forms }, sheets, report }
+}
+
+/// The elements `ids` of sheet `page` as a drawing ([`kxkxp::drawing::Drawing::of`]), read as the conversion reads the
+/// sheet; `None` when the sheet is not there.
+pub fn capture(s: &mut Session, page: i64, ids: &[ElementId]) -> Option<Drawing> {
+    s.ensure_loaded(page).ok()?;
+    // a symbol is defined by its first placement in the project, as the conversion keeps it
+    let pages = s.page_nums();
+    for p in &pages {
+        let _ = s.ensure_loaded(*p);
+    }
+    let mut lost = Losses::default();
+    let mut symbols = symbols(s, &pages, &mut lost);
+    let defs: HashMap<&str, kxewf::library::SymbolFile> = symbols.iter().filter_map(|r| Some((r.name.as_str(), kxewf::session::store::read_symbol(&r.definition()?).ok()?))).collect();
+    let (doc, m) = (s.doc(page)?, s.model(page)?);
+    let looks = s.appearances(page);
+    let app = |id: ElementId| looks.get(&id).cloned();
+    let pose = |d: &Placement| match defs.get(d.symbol_name.as_str()) {
+        Some(def) => kxewf::symio::placed_pose(doc, d, def),
+        None => Some((0, false)),
+    };
+    let items = sheet_items(&m, doc, &app, &pose, &mut Vec::new(), &mut HashSet::new(), &mut lost);
+    let f = SheetFile { head: sheet_head(&m, page, PageSettings::default(), String::new()), items };
+    let (devices, placements) = register(s, &HashMap::from([(page, m.id.as_u32())]));
+    let used: HashSet<&str> = m.devices.iter().map(|d| d.symbol_name.as_str()).collect();
+    symbols.retain(|r| used.contains(r.name.as_str()));
+    let project = ProjectFile {
+        format: file::FORMAT.into(),
+        version: file::VERSION,
+        name: String::new(),
+        next_sheet: 0,
+        next_placement: 0,
+        next_device: 0,
+        next_potential: 0,
+        sheets: Vec::new(),
+        tag_rule: file::TagRule { prefix: s.tag_format().prefix, upper: s.tag_format().upper },
+        texts: Default::default(),
+    };
+    Some(Drawing::of(&f, &ProjectData { project, devices, placements, potentials: Vec::new(), symbols, forms: Vec::new() }, ids))
 }
 
 /// Is `dir` a kloxy schematic folder (it has a `project.json`)?
