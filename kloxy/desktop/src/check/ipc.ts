@@ -81,6 +81,7 @@ export interface Standard {
   grid: number;
   check_terminals: boolean;
   terminal_tolerance: number;
+  terminal_insert: "next" | "between";
   check_bands: boolean;
   bands: { cable: number; device: number };
   check_tags: boolean;

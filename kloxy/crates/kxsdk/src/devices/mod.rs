@@ -10,7 +10,7 @@ mod naming;
 
 pub use connections::{connections, views, Shown};
 pub use findings::{findings, is_loose, loose_on, DeviceFinding};
-pub use linking::{add_terminal, link, link_candidates, make_view};
+pub use linking::{add_terminal, frame, link, link_candidates, make_view};
 pub use naming::tag_renames_device;
 
 #[cfg(test)]

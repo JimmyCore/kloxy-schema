@@ -206,6 +206,7 @@ fn exec_core(w: &mut Workspace, id: &str, arg: Option<&str>) -> CommandOut {
         "dev.foreign" => devices::set_foreign(w, arg),
         "dev.link" => devices::link(w, arg),
         "dev.view" => devices::add_view(w, arg),
+        "dev.frame" => devices::frame(w),
         "file.saveas" => match arg.filter(|a| !a.trim().is_empty()).map(|a| crate::docs::projdata::path_guard(w, a).and_then(|_| w.save_as(std::path::Path::new(a)))) {
             Some(Ok(p)) => {
                 let warn = w.take_message();

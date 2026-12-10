@@ -3,6 +3,7 @@
 mod ansichten;
 mod artikel;
 mod artikelstamm;
+mod einfuegen;
 mod fremdlieferung;
 mod geraetebaum;
 mod inspektor;

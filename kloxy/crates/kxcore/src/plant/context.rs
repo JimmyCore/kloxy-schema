@@ -230,6 +230,7 @@ impl Workspace {
             v.push(MenuItem::item("Mit Gerät verknüpfen …", "dev.link", "").asks("Mit Gerät verknüpfen", "geraet", "Kennzeichen (z.B. -K1)", "", "Verknüpfen"));
         }
         if devs.device_of(place).is_some() {
+            v.push(MenuItem::item("Gerät umrahmen", "dev.frame", ""));
             v.push(MenuItem::item("Anschluss zeigen …", "dev.view", "").asks("Anschluss des Geräts an anderer Stelle zeigen", "anschluss", "Anschlüsse (z.B. 11 14)", "", "Setzen"));
         }
         v

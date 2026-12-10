@@ -19,6 +19,13 @@ pub(crate) fn geraeteklemme() -> SymbolSpec {
     spec(super::DEVICE_TERMINAL, "Geräteklemme", "LGer", "", stream, vec![], fields, vec![pin("1", [0.0, 0.0], [5.0, -7.0, 15.0, 12.0])], [-4.0, -4.0, 8.0, 8.0])
 }
 
+/// Device name: only the tag, set at the corner of a dashed device frame. Linked to the device it shows its tag and
+/// follows a rename like any other view.
+pub(crate) fn geraetename() -> SymbolSpec {
+    let fields = vec![feld("sKen", [0.0, 2.0, 80.0, 18.0], 18.0, 0)];
+    spec(super::DEVICE_NAME, "Gerätename", "LGer", "", vec![], vec![], fields, vec![], [0.0, 2.0, 80.0, 18.0])
+}
+
 /// Disconnect terminal: terminal with a bar across the circle.
 pub(super) fn trennklemme() -> SymbolSpec {
     let mut s = klemme("FEX005", "Trennklemme", "mKle_X", "<XT>", "00", false);
