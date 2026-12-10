@@ -34,6 +34,11 @@ pub(crate) struct Side {
     device_options: Vec<kxsdk::project::sidecar::DeviceOptions>,
     /// PLC hardware (stations, modules, channel assignment)
     plc: kxplc::PlcProject,
+    /// project values in the sidecar and what the schematic last received from its project
+    attributes: Vec<kxsdk::project::sidecar::Attribute>,
+    functions: std::collections::BTreeMap<String, String>,
+    locations: std::collections::BTreeMap<String, String>,
+    received: kxsdk::project::solution::Received,
 }
 
 /// Part of an undo step: open while the step runs (the state before), afterwards the
@@ -48,6 +53,7 @@ enum Part {
 pub(crate) struct Guard {
     seq: u64,
     made: u64,
+    joins: u64,
     before: Option<kxewf::session::Before>,
 }
 
@@ -57,6 +63,8 @@ pub(crate) struct Step {
     id: u64,
     parts: Vec<Part>,
     side: Option<Side>,
+    /// changes of the project file (`<Name>.kxp`) in this step, oldest first
+    project: Vec<kxproject::Delta>,
 }
 
 /// Briefly, what the parts of a step did to the schematic (`kxmodel::op::summary`).
@@ -99,7 +107,7 @@ impl Workspace {
             popped.extend(self.doc.undo.pop());
         }
         self.doc.saved_redo = None;
-        if !popped.iter().any(|s| s.side.is_some()) {
+        if !popped.iter().any(|s| s.side.is_some() || !s.project.is_empty()) {
             return true;
         }
         // the earliest remembered state of the project data (the oldest step is taken out last)
@@ -148,7 +156,7 @@ impl Workspace {
         rolled
     }
 
-    /// Rules in one place: if the input or command created a step since `g`,
+    /// Rules in one place: if the input or command created a step since `g`, or joined a change into the last one,
     /// `kxsdk::rules` checks the new state. On a violation everything since `g` goes back; the domain message is returned.
     /// Undo and redo create no step: they restore states that were checked already.
     pub(crate) fn enforce(&mut self, g: Guard) -> Option<String> {
@@ -157,9 +165,9 @@ impl Workspace {
         Some(refusal.text)
     }
 
-    /// The first rule the step since `g` broke; `None` when it kept them all or made no step.
+    /// The first rule the step since `g` broke; `None` when it kept them all or made or joined no step.
     pub(crate) fn breach(&self, g: &Guard) -> Option<kxsdk::rules::Refusal> {
-        if self.doc.checkpoints == g.made {
+        if self.doc.checkpoints == g.made && self.doc.joins == g.joins {
             return None;
         }
         kxsdk::rules::check(self.doc.session.as_ref()?, g.before.as_ref()?, &self.doc.locks).err()
@@ -210,6 +218,7 @@ impl Workspace {
             }
         }
         self.doc.step_note = step_note(&step.parts);
+        self.doc.merge_project(&step.project, false);
         let side = std::mem::replace(&mut step.side, cur_side);
         self.doc.redo.push(step);
         if let Some(side) = side {
@@ -248,6 +257,7 @@ impl Workspace {
             }
         }
         self.doc.step_note = step_note(&step.parts);
+        self.doc.merge_project(&step.project, true);
         let side = std::mem::replace(&mut step.side, cur_side);
         self.doc.step_seq += 1;
         step.id = self.doc.step_seq;
@@ -282,6 +292,10 @@ impl Document {
             kp.foreign = side.foreign;
             kp.device_options = side.device_options;
             kp.plc = side.plc;
+            kp.attributes = side.attributes;
+            kp.functions = side.functions;
+            kp.locations = side.locations;
+            kp.received = side.received;
             self.lists.clear();
             if let Some(s) = self.session.as_mut() {
                 kxsdk::project::sheetkind::apply(kp, s);
@@ -343,7 +357,7 @@ impl Document {
         self.step_seq += 1;
         let mut parts: Vec<Part> = done.into_iter().map(Part::Closed).collect();
         parts.push(Part::Open(snap));
-        self.undo.push(Step { id: self.step_seq, parts, side: None });
+        self.undo.push(Step { id: self.step_seq, parts, side: None, project: Vec::new() });
         if self.undo.len() > UNDO_LIMIT {
             self.undo.remove(0);
         }
@@ -376,7 +390,7 @@ impl Document {
 
     fn new_step(&mut self, snap: Snapshot) -> Step {
         self.step_seq += 1;
-        Step { id: self.step_seq, parts: vec![Part::Open(snap)], side: None }
+        Step { id: self.step_seq, parts: vec![Part::Open(snap)], side: None, project: Vec::new() }
     }
 
     /// The top step is done, its state after is `end`: condense the open part into the change.
@@ -402,8 +416,12 @@ impl Document {
 
     /// Takes back the steps, newest first: the session is then in the state before the oldest.
     fn unwind(&mut self, steps: Vec<Step>) {
-        let Some(s) = self.session.as_mut() else { return };
+        if self.session.is_none() {
+            return;
+        }
         for step in steps {
+            self.merge_project(&step.project, false);
+            let s = self.session.as_mut().expect("checked above");
             for part in step.parts.into_iter().rev() {
                 match part {
                     Part::Open(snap) => s.restore(snap),
@@ -442,6 +460,48 @@ impl Document {
             foreign: self.kp.as_ref().map(|k| k.foreign.clone()).unwrap_or_default(),
             device_options: self.kp.as_ref().map(|k| k.device_options.clone()).unwrap_or_default(),
             plc: self.kp.as_ref().map(|k| k.plc.clone()).unwrap_or_default(),
+            attributes: self.kp.as_ref().map(|k| k.attributes.clone()).unwrap_or_default(),
+            functions: self.kp.as_ref().map(|k| k.functions.clone()).unwrap_or_default(),
+            locations: self.kp.as_ref().map(|k| k.locations.clone()).unwrap_or_default(),
+            received: self.kp.as_ref().map(|k| k.received.clone()).unwrap_or_default(),
+        }
+    }
+
+    /// The last step (after `checkpoint`) changed the project file: undo and redo take these changes along.
+    pub(crate) fn record_project(&mut self, deltas: impl IntoIterator<Item = kxproject::Delta>) {
+        if let Some(step) = self.undo.last_mut() {
+            step.project.extend(deltas);
+        }
+    }
+
+    /// Takes back (`again` false, newest first) or does again the project changes of a step and saves the project
+    /// file. What another schematic changed since stays. A schematic whose own entry went back leaves the project.
+    fn merge_project(&mut self, deltas: &[kxproject::Delta], again: bool) {
+        if deltas.is_empty() {
+            return;
+        }
+        if again && self.project.is_none() {
+            self.project = self.project_left.take();
+        }
+        let Some(link) = self.project.as_mut() else { return };
+        let mut failed = false;
+        if again {
+            for d in deltas {
+                failed |= link.project.reapply(d).is_err();
+            }
+        } else {
+            for d in deltas.iter().rev() {
+                failed |= link.project.revert(d).is_err();
+            }
+        }
+        if failed {
+            self.notes.push("Die Projektdatei hat sich seither so geändert, dass nicht alles zurückgenommen werden konnte.".into());
+        }
+        if let Err(e) = link.project.save(&link.file) {
+            self.notes.push(format!("Die Projektdatei {} konnte nicht gespeichert werden: {e}", link.file.display()));
+        }
+        if link.project.objects().schematics.get(link.schematic).is_none() {
+            self.project_left = self.project.take();
         }
     }
 
@@ -460,7 +520,7 @@ impl Document {
 
     /// State before an input or command, for [`Workspace::enforce`]. Costs hardly anything (pointers to the pages).
     pub(crate) fn rule_guard(&self) -> Guard {
-        Guard { seq: self.step_seq, made: self.checkpoints, before: self.session.as_ref().map(|s| s.before()) }
+        Guard { seq: self.step_seq, made: self.checkpoints, joins: self.joins, before: self.session.as_ref().map(|s| s.before()) }
     }
 
     /// What the last undo or redo step did, briefly ("Gerät -K1 verschoben"); empty if it was

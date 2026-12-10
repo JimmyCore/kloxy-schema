@@ -6,15 +6,15 @@ use kxmodel::{ChannelAttrs, Class, Devices, ElementId, IoClass, Known, Placement
 use kxsdk::checks::attributes::*;
 
 /// The models and the device register of a working copy, which a test may change before it checks.
-struct Sample {
+pub(super) struct Sample {
     _p: kxtest::Projekt,
     session: Session,
     sheets: Vec<(SheetId, i64, Sheet)>,
-    reg: Devices,
+    pub(super) reg: Devices,
 }
 
 impl Sample {
-    fn open(tag: &str) -> Sample {
+    pub(super) fn open(tag: &str) -> Sample {
         let p = kxtest::Projekt::mehrzweckhalle(&format!("kxsdk-attr-{tag}"));
         let mut session = Session::open(p.path()).expect("open the sample project");
         let mut sheets = Vec::new();
@@ -26,41 +26,44 @@ impl Sample {
         Sample { _p: p, session, sheets, reg }
     }
 
-    fn sheet(&mut self, page: i64) -> &mut Sheet {
+    pub(super) fn sheet(&mut self, page: i64) -> &mut Sheet {
         &mut self.sheets.iter_mut().find(|s| s.1 == page).expect("sheet").2
     }
 
-    fn model(&self, page: i64) -> &Sheet {
+    pub(super) fn model(&self, page: i64) -> &Sheet {
         &self.sheets.iter().find(|s| s.1 == page).expect("sheet").2
     }
 
-    fn id(&self, page: i64) -> SheetId {
+    pub(super) fn id(&self, page: i64) -> SheetId {
         self.sheets.iter().find(|s| s.1 == page).expect("sheet").0
     }
 
-    fn run(&self) -> AttrReport {
-        let views: Vec<SheetView> = self.sheets.iter().map(|(id, page, sheet)| SheetView { id: *id, page: *page, sheet }).collect();
-        check(&views, &self.reg)
+    pub(super) fn views(&self) -> Vec<SheetView<'_>> {
+        self.sheets.iter().map(|(id, page, sheet)| SheetView { id: *id, page: *page, sheet }).collect()
+    }
+
+    pub(super) fn run(&self) -> AttrReport {
+        check(&self.views(), &self.reg)
     }
 
     /// The net of a sheet that the import named `name` (a break point on it says so).
-    fn net_named(&self, page: i64, name: &str) -> usize {
+    pub(super) fn net_named(&self, page: i64, name: &str) -> usize {
         self.model(page).nets.iter().position(|n| n.potential.as_ref().is_some_and(|p| p.name.value == name)).unwrap_or_else(|| panic!("a net {name} on sheet {page}"))
     }
 
     /// The placement of the device with this tag.
-    fn placement_by_tag(&self, page: i64, tag: &str) -> PlacementId {
+    pub(super) fn placement_by_tag(&self, page: i64, tag: &str) -> PlacementId {
         self.model(page).devices.iter().find(|d| d.tag() == tag).and_then(|d| d.placement).unwrap_or_else(|| panic!("device {tag} on sheet {page}"))
     }
 
     /// The placement of the terminal with this pin name.
-    fn terminal_with_pin(&self, page: i64, pin: &str) -> PlacementId {
+    pub(super) fn terminal_with_pin(&self, page: i64, pin: &str) -> PlacementId {
         let found = self.model(page).devices.iter().find(|d| d.class == Class::Terminal && d.pins.iter().any(|p| p.name == pin));
         found.and_then(|d| d.placement).unwrap_or_else(|| panic!("terminal {pin} on sheet {page}"))
     }
 
     /// The net of a pin of the device `p` (the first or the last one).
-    fn net_of_pin(&self, page: i64, p: PlacementId, first: bool) -> usize {
+    pub(super) fn net_of_pin(&self, page: i64, p: PlacementId, first: bool) -> usize {
         let m = self.model(page);
         let d = m.devices.iter().find(|d| d.placement == Some(p)).expect("device on the sheet");
         let pin = if first { d.pins.first() } else { d.pins.last() };
@@ -68,14 +71,14 @@ impl Sample {
     }
 
     /// Changes the register entry of a placement.
-    fn edit(&mut self, p: PlacementId, f: impl FnOnce(&mut PlacementInfo)) {
+    pub(super) fn edit(&mut self, p: PlacementId, f: impl FnOnce(&mut PlacementInfo)) {
         let mut placements = self.reg.placements().to_vec();
         f(placements.iter_mut().find(|i| i.id == p).expect("placement in the register"));
         self.reg = Devices::new(self.reg.devices().to_vec(), placements);
     }
 
     /// Wires net `a` of one sheet to net `b` of another the way a break point pair does.
-    fn link(&mut self, (page_a, net_a): (i64, usize), (page_b, net_b): (i64, usize), tag: i64) {
+    pub(super) fn link(&mut self, (page_a, net_a): (i64, usize), (page_b, net_b): (i64, usize), tag: i64) {
         let (pa, pb) = (PlacementId::from_i64(tag), PlacementId::from_i64(tag + 1));
         for (page, net, own, partner) in [(page_a, net_a, pa, Some(pb)), (page_b, net_b, pb, None)] {
             let pin = ElementId::from_u32(900_000 + own.as_i64() as u32);
@@ -134,11 +137,11 @@ fn register_entry(p: PlacementId, class: Class) -> PlacementInfo {
     }
 }
 
-fn set_potential(s: &mut Sheet, net: usize, p: Potential) {
+pub(super) fn set_potential(s: &mut Sheet, net: usize, p: Potential) {
     s.nets[net].potential = Some(p);
 }
 
-fn named(name: &str, kind: PotentialKind, volts: Option<f64>) -> Potential {
+pub(super) fn named(name: &str, kind: PotentialKind, volts: Option<f64>) -> Potential {
     Potential { name: Known::set(name.into()), kind: Known::set(kind), volts: volts.map(Known::set) }
 }
 

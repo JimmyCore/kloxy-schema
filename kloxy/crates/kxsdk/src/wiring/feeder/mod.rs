@@ -14,7 +14,7 @@
 //! ([`Bands`], adjustable in the company standard).
 
 use crate::geom::P;
-use kxmodel::edit::{Edit, Store, Symbol};
+use kxmodel::edit::{Edit, Splice, Store, Symbol};
 use kxmodel::{ElementId, Sheet, SheetId};
 use serde::{Deserialize, Serialize};
 
@@ -106,7 +106,7 @@ fn pin_in(m: &Sheet, r: &[ElementId]) -> String {
 
 /// Places `symbol` at `at`; the parts of the new device, or `None` when the store refuses.
 fn place_one<S: Store + ?Sized>(s: &mut S, sheet: SheetId, symbol: &Symbol, at: P, tag: Option<String>, new: &mut Vec<ElementId>) -> Option<Vec<ElementId>> {
-    let done = s.apply(&Edit::Place { sheet, symbol: symbol.clone(), at, tag }).ok()?;
+    let done = s.apply(&Edit::Place { sheet, symbol: symbol.clone(), at, tag, turn: vec![], splice: Splice::default() }).ok()?;
     new.extend(&done.new);
     Some(done.new)
 }

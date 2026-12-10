@@ -4,7 +4,7 @@
 use crate::geom::{same, P};
 use kxewf::doc::Doc;
 use kxmodel::breaks;
-use kxmodel::edit::{Book, Edit, Schematic, SheetEdit, Store, Symbol};
+use kxmodel::edit::{Book, Edit, Schematic, SheetEdit, Splice, Store, Symbol};
 use kxmodel::{Field, SheetId};
 
 /// Rail sets: name, potentials from top to bottom.
@@ -215,7 +215,7 @@ pub fn put_rails<S: Schematic + ?Sized>(s: &mut S, page: i64, missing: &[Rail], 
 fn put_break<S: Schematic + ?Sized>(s: &mut S, (page, sheet): (i64, SheetId), sym: &Symbol, at: P, name: &str, onward: bool) {
     let points = s.break_points();
     let tag = breaks::tag_source(&points, page, name, onward).map(|p| p.tag.clone()).filter(|t| !t.is_empty());
-    let Ok(done) = s.apply(&Edit::Place { sheet, symbol: sym.clone(), at, tag }) else { return };
+    let Ok(done) = s.apply(&Edit::Place { sheet, symbol: sym.clone(), at, tag, turn: vec![], splice: Splice::default() }) else { return };
     // the name of the break point is in its pin (or a text in the symbol)
     let text = s.sheet(sheet).and_then(|m| m.device_of(*done.new.first()?)?.texts.iter().find(|t| t.field == Field::Pin || t.field == Field::Label).map(|t| t.id));
     if let Some(i) = text {

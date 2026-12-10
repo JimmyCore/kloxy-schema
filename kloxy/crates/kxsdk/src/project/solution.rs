@@ -195,7 +195,8 @@ pub fn reconcile(p: &Project, k: &KProject, s: Option<&Session>) -> Reconcile {
 }
 
 /// What the drafter chose for a deviation.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Choice {
     /// the schematic's value goes into the project and so to every schematic
     IntoProject,
