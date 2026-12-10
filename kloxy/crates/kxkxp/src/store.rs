@@ -12,6 +12,7 @@ use crate::file::{self, Item, Part, SheetFile};
 use crate::{map, model, Folder};
 use kxmodel::edit::{plain_follow, Applied, Edit, EditError, Figure, FollowFn, Look, Router, Store, Stroke, Wires};
 use kxmodel::graph::{junction_points, unkey, PageGraph};
+use kxmodel::placing::TerminalInsert;
 use kxmodel::{Devices, ElementId, Sheet, SheetId, P};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::{Arc, Mutex};
@@ -27,6 +28,8 @@ pub struct Project {
     router: Option<Arc<dyn Router>>,
     /// reads the symbols to place; without one placing is refused
     symbols: Option<Arc<dyn SymbolReader>>,
+    /// how a terminal placed between two of its strip is numbered (a company rule)
+    pub terminal_insert: TerminalInsert,
 }
 
 /// What an operation may change beside the sheet: the device register, the definitions of the symbols in use and the
@@ -38,6 +41,8 @@ struct Register {
     next_device: i64,
     next_placement: i64,
     rule: file::TagRule,
+    /// a contact went to a coil: the contact mirrors of the coils follow
+    mirror: bool,
 }
 
 /// What an operation reads beside the sheet file: the model of the sheet and the register as they were before (for the
@@ -48,6 +53,7 @@ struct Context<'a> {
     devices: Option<&'a Devices>,
     router: Option<&'a dyn Router>,
     symbols: Option<&'a dyn SymbolReader>,
+    terminal_insert: TerminalInsert,
 }
 
 fn refused(what: &str) -> EditError {
@@ -331,7 +337,7 @@ fn restyle_item(i: &mut Item, look: &Look) {
 
 impl Project {
     pub fn new(folder: Folder) -> Project {
-        Project { folder, models: Mutex::new(HashMap::new()), router: None, symbols: None }
+        Project { folder, models: Mutex::new(HashMap::new()), router: None, symbols: None, terminal_insert: TerminalInsert::default() }
     }
 
     /// Plugs in the router for wires that follow a move.
@@ -500,7 +506,7 @@ impl Project {
                 }
             }
             Edit::Place { symbol, at, tag, .. } => match (cx.symbols, model, cx.devices) {
-                (Some(reader), Some(model), Some(devices)) => place::place(f, reg, &place::Before { model, devices }, reader, symbol, *at, tag.as_deref()),
+                (Some(reader), Some(model), Some(devices)) => place::place(f, reg, &place::Before { model, devices, terminal_insert: cx.terminal_insert }, reader, symbol, *at, tag.as_deref()),
                 _ => Err(refused("Symbole setzen")),
             },
             Edit::Turn { ids, turn, .. } => turn::turn(f, ids, *turn),
@@ -655,8 +661,9 @@ impl Store for Project {
             next_device: data.project.next_device,
             next_placement: data.project.next_placement,
             rule: data.project.tag_rule,
+            mirror: false,
         };
-        let cx = Context { model: model.as_deref(), devices: devices.as_ref(), router: router.as_deref(), symbols: symbols.as_deref() };
+        let cx = Context { model: model.as_deref(), devices: devices.as_ref(), router: router.as_deref(), symbols: symbols.as_deref(), terminal_insert: self.terminal_insert };
         Self::run(&mut work, &mut register, &cx, edit)?;
         let from = f.head.next_id;
         let new = work.head.order.iter().filter(|i| **i >= from).map(|i| ElementId::from_u32(*i)).collect();
@@ -667,6 +674,10 @@ impl Store for Project {
         data.project.next_device = register.next_device;
         data.project.next_placement = register.next_placement;
         self.forget(id);
+        if register.mirror {
+            place::refresh_mirrors(&mut self.folder);
+            self.forget_all();
+        }
         Ok(Applied { new })
     }
 

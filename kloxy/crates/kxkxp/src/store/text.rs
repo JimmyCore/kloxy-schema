@@ -19,7 +19,7 @@ fn refit(old: Rect, size: f64, align: Option<file::Align>, text: &str) -> Rect {
 }
 
 /// Sets the text of a text part and refits its box; `at` is the corner of the box unless the part has a point of its own.
-fn put_part_text(p: &mut Part, text: &str) {
+pub(super) fn put_part_text(p: &mut Part, text: &str) {
     match p {
         Part::Text { text: t, at, look, outline, .. } => {
             *t = text.to_string();
@@ -84,7 +84,7 @@ pub(super) fn parse_tag(input: &str, rule: TagRule) -> (Option<String>, Option<S
 
 /// What a device shows for its tag on a sheet of plant `page_plant` and place `page_place`: plant and place only where
 /// they differ from the sheet's, one per line.
-fn shown_tag(rule: TagRule, tag: &str, plant: &str, place: &str, page_plant: &str, page_place: &str) -> String {
+pub(super) fn shown_tag(rule: TagRule, tag: &str, plant: &str, place: &str, page_plant: &str, page_place: &str) -> String {
     let mut lines = Vec::new();
     if !plant.is_empty() && plant != page_plant {
         lines.push(format!("={plant}"));

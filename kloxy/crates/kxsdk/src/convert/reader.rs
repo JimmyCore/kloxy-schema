@@ -5,6 +5,7 @@ use super::{device, placement_rec, ports, symbol_rec};
 use kxewf::library::SymbolFile;
 use kxewf::session::designation::Profile;
 use kxewf::session::store::{appearances, definition, read_symbol};
+use kxewf::session::xref::library_slots;
 use kxewf::session::{group_alone, symbol_kind, Session, SymbolLookupFn};
 use kxkxp::store::{Made, SymbolReader, Written};
 use kxmodel::edit::{EditError, SymbolDef};
@@ -51,5 +52,10 @@ impl SymbolReader for EwfSymbols {
         let symbol = symbol_rec(&doc, d).ok_or_else(|| Self::not_a_device(def))?;
         let placement = placement_rec(&kxewf::devices::unplaced(&sym, &pins), 0);
         Ok(Made { device, placement, symbol })
+    }
+
+    fn slot_pins(&self, name: &str) -> Vec<Vec<String>> {
+        let lib = self.lookup.as_ref().and_then(|f| f(name.trim()));
+        lib.map(|s| library_slots(&s).into_iter().map(|(_, pins)| pins).collect()).unwrap_or_default()
     }
 }
