@@ -131,7 +131,7 @@ pub struct Found {
 /// file on the way that cannot be read is reported with its error, so the schematic does not open as if it had no
 /// project.
 pub fn find_project(schematic: &Path) -> Result<Option<Found>, FileError> {
-    let start = schematic.canonicalize().unwrap_or_else(|_| schematic.to_path_buf());
+    let start = plain(schematic.canonicalize().unwrap_or_else(|_| schematic.to_path_buf()));
     for dir in start.ancestors().skip(1) {
         let Ok(entries) = std::fs::read_dir(dir) else { continue };
         let mut files: Vec<PathBuf> = entries.flatten().map(|e| e.path()).filter(|p| p.is_file() && p.extension().is_some_and(|x| x.eq_ignore_ascii_case(EXTENSION))).collect();
@@ -144,6 +144,15 @@ pub fn find_project(schematic: &Path) -> Result<Option<Found>, FileError> {
         }
     }
     Ok(None)
+}
+
+/// A path without the `\\?\` prefix Windows gives a canonical path, as the user knows it.
+fn plain(p: PathBuf) -> PathBuf {
+    let s = p.to_string_lossy();
+    match s.strip_prefix(r"\\?\") {
+        Some(rest) if !rest.starts_with("UNC") => PathBuf::from(rest),
+        _ => p,
+    }
 }
 
 /// A key that is the same for two spellings of one file: the real path when it exists, else the path with `/` and in

@@ -397,6 +397,15 @@ impl Project {
         Some(crate::draw::sheet_items(f, &symbol, &form))
     }
 
+    /// The tag a device of `symbol` placed on sheet `id` would get by the rules, without placing it.
+    pub fn default_tag(&self, id: SheetId, symbol: &kxmodel::edit::Symbol) -> Option<String> {
+        let reader = self.symbols.as_deref()?;
+        let model = Store::sheet(self, id)?;
+        let devices = model::devices(&self.folder.data);
+        let before = place::Before { model: &model, devices: &devices, terminal_insert: self.terminal_insert };
+        place::tag_of(&before, reader, symbol, self.folder.data.project.tag_rule)
+    }
+
     /// The sheet numbered `number`.
     pub fn sheet_numbered(&self, number: i64) -> Option<SheetId> {
         self.folder.data.project.sheets.iter().find(|s| s.number == number).map(|s| SheetId::from_u32(s.id))
@@ -550,8 +559,11 @@ impl Project {
                     Some(_) => Err(EditError::WrongElement(*text, "kein freier Text")),
                 }
             }
-            Edit::Place { symbol, at, tag, .. } => match (cx.symbols, model, cx.devices) {
-                (Some(reader), Some(model), Some(devices)) => place::place(f, reg, &place::Before { model, devices, terminal_insert: cx.terminal_insert }, reader, symbol, *at, tag.as_deref()),
+            Edit::Place { symbol, at, tag, turn, splice, .. } => match (cx.symbols, model, cx.devices) {
+                (Some(reader), Some(model), Some(devices)) => {
+                    let before = place::Before { model, devices, terminal_insert: cx.terminal_insert };
+                    place::place(f, reg, &before, reader, &place::New { symbol, at: *at, tag: tag.as_deref(), turn, splice })
+                }
                 _ => Err(refused("Symbole setzen")),
             },
             Edit::Turn { ids, turn, .. } => turn::turn(f, ids, *turn),

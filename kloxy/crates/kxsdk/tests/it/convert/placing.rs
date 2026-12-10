@@ -6,7 +6,7 @@ use super::parity::{both, compare, spot, step, PAGE};
 use kxewf::library::{Library, SymbolFile};
 use kxewf::session::Session;
 use kxkxp::store::SymbolReader;
-use kxmodel::edit::{Edit, EditError, History, Store, Symbol, SymbolDef, Undo};
+use kxmodel::edit::{Edit, EditError, History, Splice, Store, Symbol, SymbolDef, Turn, Undo};
 use kxmodel::placing::SymbolKind;
 use kxmodel::{Class, ElementId, PlacementId, PlacementInfo, Role, SheetId, P};
 use kxsdk::convert::EwfSymbols;
@@ -51,7 +51,7 @@ fn first(all: &[(Arc<SymbolDef>, SymbolKind)], want: impl Fn(&SymbolKind) -> boo
 }
 
 fn place(s: &mut Session, k: &mut kxkxp::store::Project, sheet: SheetId, symbol: &Symbol, at: P, tag: Option<&str>) -> Vec<ElementId> {
-    step(s, k, sheet, &Edit::Place { sheet, symbol: symbol.clone(), at, tag: tag.map(str::to_string) })
+    step(s, k, sheet, &Edit::Place { sheet, symbol: symbol.clone(), at, tag: tag.map(str::to_string), turn: vec![], splice: Splice::default() })
 }
 
 #[test]
@@ -80,8 +80,10 @@ fn placing_devices_and_terminals_gives_the_same_model_on_both_stores() {
     let pin = |p: PlacementId| s.devices().placement(p).and_then(|i| i.pins.first().cloned()).unwrap_or_default();
     assert_eq!((pin(between), pin(third)), (format!("{}.1", pin(third).parse::<i64>().unwrap() - 1), pin(third)));
     // the same symbol by name: the libraries are not open in tests, so it is unknown on both
-    let (m, n) =
-        (s.apply(&Edit::Place { sheet, symbol: Symbol::Named("GIBTSNICHT".into()), at: a, tag: None }), k.apply(&Edit::Place { sheet, symbol: Symbol::Named("GIBTSNICHT".into()), at: a, tag: None }));
+    let (m, n) = (
+        s.apply(&Edit::Place { sheet, symbol: Symbol::Named("GIBTSNICHT".into()), at: a, tag: None, turn: vec![], splice: Splice::default() }),
+        k.apply(&Edit::Place { sheet, symbol: Symbol::Named("GIBTSNICHT".into()), at: a, tag: None, turn: vec![], splice: Splice::default() }),
+    );
     assert!(matches!(m, Err(EditError::NoSymbol(_))));
     assert_eq!(m, n);
     let model = Store::sheet(&k, sheet).unwrap();
@@ -111,6 +113,36 @@ fn a_device_placed_on_a_wire_cuts_it_the_same_on_both_stores() {
     let m = Store::sheet(&k, sheet).unwrap();
     assert_eq!(m.wires.len(), wires + 1, "the wire is cut in two");
     assert!(m.wires.iter().any(|w| new.contains(&w.id)), "the second piece is new");
+}
+
+#[test]
+fn a_turned_device_cuts_at_its_turned_pins_and_a_laid_or_kept_wire_stays_whole_on_both_stores() {
+    let (mut s, mut k, sheet, _p) = both("place-turned");
+    let all = symbols(&s, &k);
+    let coil = first(&all, |x| x.role == Role::Main && !x.numbered && x.letters.is_some());
+    let a = spot(&s, 0.0, 0.0);
+    let turned = |splice: Splice| Edit::Place { sheet, symbol: coil.clone(), at: a, tag: None, turn: Turn::pose(1, true), splice };
+    // where the turned pins lie, by placing it once and taking it away again
+    let new = step(&mut s, &mut k, sheet, &turned(Splice::default()));
+    let m = Store::sheet(&k, sheet).unwrap();
+    let dev = m.devices.iter().find(|d| new.contains(&d.id)).expect("the new device");
+    let (p, q) = (dev.pins[0].at, dev.pins[1].at);
+    let id = dev.id;
+    step(&mut s, &mut k, sheet, &Edit::Delete { sheet, ids: vec![id] });
+    let len = ((q[0] - p[0]).powi(2) + (q[1] - p[1]).powi(2)).sqrt();
+    let u = [(q[0] - p[0]) / len * 20.0, (q[1] - p[1]) / len * 20.0];
+    let wire = step(&mut s, &mut k, sheet, &Edit::AddWire { sheet, from: [p[0] - u[0], p[1] - u[1]], to: [q[0] + u[0], q[1] + u[1]], stroke: None });
+    let wires = |k: &kxkxp::store::Project| Store::sheet(k, sheet).unwrap().wires.len();
+    let before = wires(&k);
+    // laid on top or with the wire kept, nothing is cut
+    for splice in [Splice::Lay, Splice::Cut { keep: wire.clone() }] {
+        let new = step(&mut s, &mut k, sheet, &turned(splice));
+        assert_eq!(wires(&k), before, "the wire stays whole");
+        let id = Store::sheet(&k, sheet).unwrap().devices.iter().find(|d| new.contains(&d.id)).unwrap().id;
+        step(&mut s, &mut k, sheet, &Edit::Delete { sheet, ids: vec![id] });
+    }
+    step(&mut s, &mut k, sheet, &turned(Splice::default()));
+    assert_eq!(wires(&k), before + 1, "the wire is cut at the turned pins");
 }
 
 #[test]

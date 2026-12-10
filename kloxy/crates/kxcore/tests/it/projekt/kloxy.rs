@@ -261,3 +261,151 @@ fn dragging_a_device_moves_it_and_its_wires_on_a_kloxy_schematic_as_on_its_origi
     assert!(dragged >= 5, "drags that moved something: {dragged}");
     assert!(k.flags().can_undo && exec(&mut k, "edit.undo").ok);
 }
+
+/// Tags of the devices of the sheet, in drawing order.
+fn tags(w: &Workspace, num: i64) -> Vec<String> {
+    w.doc.model(num).unwrap().devices.iter().map(|d| d.tag().to_string()).collect()
+}
+
+/// What only the first and only the second of two lists has.
+type OnlyIn<T> = (Vec<T>, Vec<T>);
+
+/// What only one of two workspaces has on a sheet: kloxy first, then EWF.
+#[derive(Debug, Default, PartialEq)]
+struct Apart {
+    order: OnlyIn<kxmodel::ElementId>,
+    pins: OnlyIn<(kxmodel::ElementId, [i64; 2])>,
+    wires: OnlyIn<(kxmodel::ElementId, [i64; 4])>,
+    tags: OnlyIn<String>,
+}
+
+fn apart(k: &Workspace, ewf: &Workspace, num: i64) -> Apart {
+    fn only<T: Clone + PartialEq>(a: &[T], b: &[T]) -> OnlyIn<T> {
+        (a.iter().filter(|x| !b.contains(x)).cloned().collect(), b.iter().filter(|x| !a.contains(x)).cloned().collect())
+    }
+    let (sk, se) = (state(k, num), state(ewf, num));
+    Apart { order: only(&sk.0, &se.0), pins: only(&sk.1, &se.1), wires: only(&wires(k, num), &wires(ewf, num)), tags: only(&tags(k, num), &tags(ewf, num)) }
+}
+
+/// A converted sample next to its original, both open.
+fn pair(tag: &str) -> (Workspace, Workspace, kxtest::Projekt) {
+    pair_with(tag, |_| {})
+}
+
+/// Like [`pair`], with `prepare` run on the original before it is converted.
+fn pair_with(tag: &str, prepare: impl FnOnce(&mut Workspace)) -> (Workspace, Workspace, kxtest::Projekt) {
+    let p = kxtest::Projekt::mehrzweckhalle(tag);
+    let mut ewf = Workspace::open(p.path());
+    prepare(&mut ewf);
+    assert!(exec(&mut ewf, "file.tokloxy").ok);
+    let k = Workspace::open(&p.path().with_extension("kxs"));
+    (ewf, k, p)
+}
+
+#[test]
+fn placing_symbols_by_mouse_gives_the_same_sheet_on_a_kloxy_schematic_as_on_its_original() {
+    let _einst = kxcore::settings::SettingsHere::enter();
+    // tags by path follow on the EWF session only so far: consecutive tags here
+    let (mut ewf, mut k, _p) = pair_with("kxs-place", |w| assert!(kxcore::exec_arg(w, "proj.tagrule", Some("nummer")).ok));
+    let num = 102;
+    let m = ewf.doc.model(num).unwrap();
+    // the middles of vertical wires pull a device into the wire, a free spot does not
+    let mut spots: Vec<[f64; 2]> = m.wires.iter().filter(|w| (w.a[0] - w.b[0]).abs() < 0.01 && (w.a[1] - w.b[1]).abs() > 60.0).map(|w| [w.a[0], (w.a[1] + w.b[1]) / 2.0]).take(3).collect();
+    let paper = ewf.doc.header(num).unwrap().paper;
+    spots.push([paper[0] + paper[2] * 0.3, paper[1] + paper[3] * 0.3]);
+    spots.push([paper[0] + paper[2] * 0.6, paper[1] + paper[3] * 0.25]);
+    let mut placed = 0;
+    for (n, name) in ["schliesser", "schütz", "klemme", "motor"].iter().enumerate() {
+        let id = ewf.doc.book.search(name, false, 5).first().unwrap_or_else(|| panic!("a symbol {name}")).id.clone();
+        for (i, at) in spots.iter().enumerate() {
+            // turned every other time, laid without cutting (Alt) once per symbol
+            let (turn, alt) = ((i + n) % 2 == 1, i == n);
+            for w in [&mut ewf, &mut k] {
+                assert!(kxcore::exec_arg(w, "tool.place", Some(&id)).ok);
+                if turn {
+                    assert!(exec(w, "tool.place.rotate").ok);
+                }
+                let e = |kind: &str| kxcore::InputEv { alt, ..ev(kind, num, *at) };
+                w.input(e("move"));
+                let out = w.input(e("down"));
+                assert!(out.message.is_empty() || !out.message.contains("nur bei EWF"), "{}", out.message);
+                exec(w, "tool.select");
+            }
+            assert_eq!(apart(&k, &ewf, num), Apart::default(), "{name} at {at:?}, turned {turn}, alt {alt}");
+            placed += 1;
+        }
+    }
+    assert!(placed >= 16 && tags(&k, num).len() > m.devices.len() + 10, "devices placed: {}", tags(&k, num).len() - m.devices.len());
+    // every click is one undo step
+    for _ in 0..placed {
+        assert!(exec(&mut k, "edit.undo").ok);
+    }
+    assert_eq!(tags(&k, num), m.devices.iter().map(|d| d.tag().to_string()).collect::<Vec<_>>());
+}
+
+#[test]
+fn arrow_keys_and_the_move_command_move_on_a_kloxy_schematic_as_on_its_original() {
+    let _einst = kxcore::settings::SettingsHere::enter();
+    let (mut ewf, mut k, _p) = pair("kxs-nudge");
+    let (num, device) = turnable(&mut ewf, |m| !m.wires.is_empty());
+    let start = state(&k, num);
+    // a way the rules let it go two steps
+    ewf.select_ids(num, device.iter().copied());
+    let step = ["dx=1;dy=0", "dx=-1;dy=0", "dx=0;dy=1", "dx=0;dy=-1"]
+        .into_iter()
+        .find(|a| {
+            let ok = (0..2).all(|_| kxcore::exec_arg(&mut ewf, "edit.nudge", Some(a)).ok);
+            while ewf.flags().can_undo {
+                exec(&mut ewf, "edit.undo");
+            }
+            ewf.select_ids(num, device.iter().copied());
+            ok
+        })
+        .expect("a way to nudge");
+    // two key presses in a row are one step
+    for w in [&mut ewf, &mut k] {
+        w.select_ids(num, device.iter().copied());
+        for _ in 0..2 {
+            let r = kxcore::exec_arg(w, "edit.nudge", Some(step));
+            assert!(r.ok, "{step} on {}: {}", if w.doc.session.is_some() { "EWF" } else { "kloxy" }, r.message);
+        }
+    }
+    assert_eq!((state(&k, num), wires(&k, num)), (state(&ewf, num), wires(&ewf, num)), "after two steps right");
+    assert_ne!(state(&k, num), start);
+    assert!(exec(&mut k, "edit.undo").ok);
+    assert_eq!(state(&k, num), start, "one undo takes both steps back");
+    assert!(exec(&mut ewf, "edit.undo").ok);
+    // the move command: base point, then target point
+    let m = k.doc.model(num).unwrap();
+    let base = m.pin_at(device[0]).map(|p| p.at).or_else(|| m.devices.iter().find(|d| d.members.contains(&device[0])).and_then(|d| d.pins.first()).map(|p| p.at)).expect("a pin");
+    for w in [&mut ewf, &mut k] {
+        w.select_ids(num, device.iter().copied());
+        let r = exec(w, "mod.move");
+        assert!(r.ok, "{}", r.message);
+        w.input(ev("down", num, base));
+        w.input(ev("move", num, [base[0], base[1] - 20.0]));
+        w.input(ev("down", num, [base[0], base[1] - 20.0]));
+    }
+    assert_eq!((state(&k, num), wires(&k, num)), (state(&ewf, num), wires(&ewf, num)), "after the move command");
+    assert_ne!(state(&k, num), start, "the move command moved");
+}
+
+#[test]
+fn a_held_arrow_key_stops_where_the_next_step_would_join_two_nets_on_both_stores() {
+    let _einst = kxcore::settings::SettingsHere::enter();
+    let (mut ewf, mut k, _p) = pair("kxs-nudge-rule");
+    let (num, device) = turnable(&mut ewf, |m| !m.wires.is_empty());
+    let mut answers: [Vec<(bool, String)>; 2] = Default::default();
+    for (n, w) in [&mut ewf, &mut k].into_iter().enumerate() {
+        w.select_ids(num, device.iter().copied());
+        for _ in 0..3 {
+            let was = w.doc.model(num).unwrap();
+            let r = kxcore::exec_arg(w, "edit.nudge", Some("dx=1;dy=0"));
+            assert!(kxmodel::joined_pins(&was, &w.doc.model(num).unwrap()).is_empty(), "a step joined two nets: {}", r.message);
+            answers[n].push((r.ok, r.message));
+        }
+    }
+    assert_eq!(answers[0], answers[1]);
+    assert!(answers[0].iter().any(|(ok, m)| !ok && m.contains("verbände")), "{:?}", answers[0]);
+    assert_eq!((state(&k, num), wires(&k, num)), (state(&ewf, num), wires(&ewf, num)));
+}
