@@ -221,7 +221,7 @@ fn pin_in(doc: &Doc, r: &[kxmodel::ElementId]) -> String {
 pub fn place_cable(s: &mut Session, page: i64, cores: &[P], first: &SymbolFile, next: &SymbolFile) -> Option<Vec<kxmodel::ElementId>> {
     let mut master = None;
     for (n, at) in cores.iter().enumerate() {
-        let r = s.place_symbol(page, if n == 0 { first } else { next }, *at, None);
+        let r = crate::ops::place(s, page, if n == 0 { first } else { next }, *at, None).ok();
         if n == 0 {
             master = r;
         }
@@ -245,7 +245,7 @@ pub fn place(s: &mut Session, page: i64, pl: &Plan, names: &[String], y: &FieldS
     let from = s.next_id(page);
     // with dots the junctions are set once after the last wire; without, none
     crate::ops::add_wires(s, page, &pl.wires, None, auto_dots);
-    let dev_range = s.place_symbol(page, y.device, pl.device, None);
+    let dev_range = crate::ops::place(s, page, y.device, pl.device, None).ok();
     let master = place_cable(s, page, &pl.cores, y.cab_first, y.cab_next);
     let mut out = Placed::default();
     for (n, at) in pl.terms.iter().enumerate() {
@@ -262,7 +262,7 @@ pub fn place(s: &mut Session, page: i64, pl: &Plan, names: &[String], y: &FieldS
         } else {
             (y.term_first, strip_tag)
         };
-        if let Some(r) = s.place_symbol(page, sym, *at, bmk.as_deref()) {
+        if let Ok(r) = crate::ops::place(s, page, sym, *at, bmk.as_deref()) {
             if let Some(d) = s.doc(page) {
                 if out.strip_tag.is_empty() {
                     out.strip_tag = tag_in(d, &r);
