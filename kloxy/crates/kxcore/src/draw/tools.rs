@@ -1,7 +1,7 @@
 //! Tools as state machines. Input: pointer in page coordinates; output: a change
 //! and/or an overlay (preview, snap point, drag frame). The UI draws only what comes out here.
 
-use crate::workspace::Workspace;
+use crate::workspace::{Document, Workspace};
 use kxewf::draw::P;
 use kxewf::session::wireedit::WireEdit;
 use kxsdk::wiring::linemode::{self, LineMode};
@@ -420,11 +420,11 @@ pub fn follow_route(a: P, c: P, axis: bool) -> Vec<P> {
     }
 }
 
-impl Workspace {
+impl Document {
     /// Router for the wires that follow a move of `moved` by `d` on `page`: around the other nets of the sheet as it is now.
     pub(crate) fn follow_router(&self, page: i64, moved: &[kxmodel::ElementId], d: P) -> kxsdk::wiring::follow::FollowRouter {
         let grid = self.grid_of(page).0;
-        match self.doc.session.as_ref() {
+        match self.session.as_ref() {
             Some(s) => kxsdk::wiring::follow::FollowRouter::of_session(s, page, moved, d, grid),
             None => kxsdk::wiring::follow::FollowRouter::new(&kxmodel::Sheet::default(), moved, d, grid),
         }
@@ -433,10 +433,12 @@ impl Workspace {
     /// Moves `moved` by `d`; the wires attached to them follow around the other nets.
     pub(crate) fn move_following(&mut self, page: i64, moved: &[kxmodel::ElementId], d: P) {
         let grid = self.grid_of(page).0;
-        let s = self.doc.session.as_mut().expect("Schema offen: der Aufrufer prüft die Sitzung");
+        let s = self.session.as_mut().expect("Schema offen: der Aufrufer prüft die Sitzung");
         kxsdk::wiring::follow::move_following(s, page, moved, d, grid, true);
     }
+}
 
+impl Workspace {
     pub fn tool(&self) -> Tool {
         self.tool.tool
     }

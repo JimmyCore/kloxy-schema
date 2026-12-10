@@ -252,11 +252,6 @@ pub fn cable_cable(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     out(w, true, format!("{} Kabel, {} Adern: {}{more}{tail}", cables.len(), cores.len(), list.join("; ")), vec![])
 }
 
-fn sidecar_save(w: &mut Workspace) {
-    let (Some(kp), Some(path)) = (w.doc.kp.as_ref(), w.doc.path.as_ref()) else { return };
-    let _ = kp.save(&kxsdk::project::sidecar::sidecar_path(path));
-}
-
 /// `cable.wirenums` (Leiternummern): writes numbers as blue texts (size 7) next to the wires, one per wire and page;
 /// old numbers are replaced. `arg`: `setzen` (default) or `entfernen`, plus `vorsatz=W;start=1;namen=ja`
 /// (`namen=ja`: potentials like L1, N, PE keep their name). Missing values come from the project settings (sidecar),
@@ -283,7 +278,7 @@ pub fn cable_wirenums(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
         if let Some(kp) = w.doc.kp.as_mut() {
             kp.numbering = kxsdk::project::sidecar::NumberingCfg { prefix: num.prefix.clone(), start: num.start, no_names: !num.keep_names };
         }
-        sidecar_save(w);
+        let _ = crate::docs::projdata::sidecar_save(&w.doc);
     }
     run_change(w, if remove { "Es gibt keine Leiternummern zu entfernen." } else { "Keine Leitung bekam eine Nummer." }, |w| {
         let s = w.doc.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl");

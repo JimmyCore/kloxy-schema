@@ -35,7 +35,7 @@ impl Workspace {
                 if self.tool.wdrag.is_some() {
                     self.wire_drag_move(ev, out);
                 } else if let Some(dr) = &self.tool.drag {
-                    let (grid, zero) = self.grid_of(dr.page);
+                    let (grid, zero) = self.doc.grid_of(dr.page);
                     let raw = [p[0] - dr.start[0], p[1] - dr.start[1]];
                     // the selection moves only after more than the snap tolerance (a jitter when clicking moves nothing)
                     let exceeded = dr.active || raw[0].hypot(raw[1]) > ev.tol;
@@ -65,7 +65,7 @@ impl Workspace {
                         d = [r6(d[0] + al.shift[0]), r6(d[1] + al.shift[1])];
                         out.guides = al.guides;
                     }
-                    let router = self.follow_router(page, &moved, d);
+                    let router = self.doc.follow_router(page, &moved, d);
                     let s = self.doc.session.as_ref().expect("Schema offen: input() prüft die Sitzung vor jedem Werkzeug");
                     let plan = s.plan_move_attached(page, &moved, d, &|a, c, axis| router.route(a, c, axis));
                     out.drag = Some(DragOut::of_plan(d, &moved, &plan, false));
@@ -118,7 +118,7 @@ impl Workspace {
                             }
                             let sel = self.sel_ids();
                             let anchor = self.doc.drag_anchor(ev.page, &sel);
-                            let (pins, frame) = self.drag_pins(ev.page, &sel);
+                            let (pins, frame) = self.doc.drag_pins(ev.page, &sel);
                             self.tool.drag = Some(Drag { page: ev.page, start: p, moved: sel, d: [0.0, 0.0], anchor, active: false, exact: false, pins, frame });
                         }
                     }
@@ -151,7 +151,7 @@ impl Workspace {
                     out.page = dr.page;
                     if dr.d[0].abs() > 1e-9 || dr.d[1].abs() > 1e-9 {
                         self.doc.checkpoint();
-                        self.move_following(dr.page, &dr.moved, dr.d);
+                        self.doc.move_following(dr.page, &dr.moved, dr.d);
                         // ids stay when moving: so does the selection
                         self.select_ids(dr.page, dr.moved.iter().copied());
                         self.doc.touch(dr.page);

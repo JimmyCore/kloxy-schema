@@ -324,10 +324,10 @@ fn project_files(w: &Workspace) -> Vec<(String, Vec<u8>)> {
 fn revision_freigabe_ist_atomar_bei_fehler_bleibt_alles_wie_es_war() {
     let (mut w, _p) = open("rev-atomic");
     w.rev_start().unwrap();
-    w.rev_new("Test", Some("2026-01-05"), Some("AW")).unwrap();
+    w.doc.rev_new("Test", Some("2026-01-05"), Some("AW")).unwrap();
     w.doc.session.as_mut().unwrap().add_text(102, [120.0, 60.0], "Änderung", 9.0).expect("Text");
     w.doc.touch(102);
-    w.rev_refresh().unwrap();
+    w.doc.rev_refresh().unwrap();
     let files0 = project_files(&w);
     let store0 = std::fs::read_to_string(rev_dir(&w).join("revisions.json")).unwrap();
     let mem0 = all_bytes(&mut w);
@@ -366,7 +366,7 @@ fn revision_freigabe_ist_atomar_bei_fehler_bleibt_alles_wie_es_war() {
 fn revision_freigabe_ohne_sicherungsordner_aendert_nichts() {
     let (mut w, _p) = open("rev-nosnap");
     w.rev_start().unwrap();
-    w.rev_new("Test", None, None).unwrap();
+    w.doc.rev_new("Test", None, None).unwrap();
     w.doc.session.as_mut().unwrap().add_text(102, [120.0, 60.0], "x", 9.0).unwrap();
     w.doc.touch(102);
     let files0 = project_files(&w);
@@ -390,7 +390,7 @@ fn revision_freigabe_ohne_sicherungsordner_aendert_nichts() {
 fn unterbrochene_freigabe_wird_nicht_ueberschrieben_und_laesst_sich_wiederherstellen() {
     let (mut w, _p) = open("rev-recover");
     w.rev_start().unwrap();
-    w.rev_new("Test", Some("2026-01-05"), Some("AW")).unwrap();
+    w.doc.rev_new("Test", Some("2026-01-05"), Some("AW")).unwrap();
     let proj_dir = w.doc.session.as_ref().unwrap().project().unwrap().dir.clone();
     let snaps = rev_dir(&w).join("snapshots");
     let files0 = project_files(&w);
@@ -433,7 +433,7 @@ fn unterbrochene_freigabe_wird_nicht_ueberschrieben_und_laesst_sich_wiederherste
     // Rest einer abgeschlossenen Freigabe (Revision ist freigegeben) ist harmlos und wird weggeräumt
     std::fs::create_dir_all(snaps.join("r002.vor~")).unwrap();
     assert!(!w.doc.revisions().interrupted);
-    w.rev_new("Zwei", None, None).unwrap();
+    w.doc.rev_new("Zwei", None, None).unwrap();
     w.doc.session.as_mut().unwrap().add_text(102, [140.0, 60.0], "Zwei", 9.0).expect("Text");
     w.doc.touch(102);
     w.rev_release().expect("zweite Freigabe trotz altem Rest");
@@ -444,7 +444,7 @@ fn unterbrochene_freigabe_wird_nicht_ueberschrieben_und_laesst_sich_wiederherste
 fn unvollstaendige_sicherung_einer_unterbrochenen_freigabe_spielt_nichts_zurueck() {
     let (mut w, _p) = open("rev-recover-partial");
     w.rev_start().unwrap();
-    w.rev_new("Test", None, None).unwrap();
+    w.doc.rev_new("Test", None, None).unwrap();
     let proj_dir = w.doc.session.as_ref().unwrap().project().unwrap().dir.clone();
     let snaps = rev_dir(&w).join("snapshots");
     let files0 = project_files(&w);

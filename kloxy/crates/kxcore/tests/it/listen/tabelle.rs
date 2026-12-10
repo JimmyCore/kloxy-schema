@@ -63,7 +63,7 @@ fn changing_a_terminal_number_in_the_table_changes_the_sheet_and_is_one_undo_ste
     let d = w.doc.list_data("klemmen").unwrap();
     let i = d.rows.iter().position(|r| r[1] != "99").unwrap();
     let r = d.refs[i].clone();
-    let msg = w.list_set(ListField::Klemme, &r.syms, "99").unwrap();
+    let msg = w.doc.list_set(ListField::Klemme, &r.syms, "99").unwrap();
     assert!(msg.contains("1 Geräten"), "{msg}");
     let after = w.doc.list_data("klemmen").unwrap();
     let j = after.refs.iter().position(|x| x == &r).unwrap();
@@ -74,7 +74,7 @@ fn changing_a_terminal_number_in_the_table_changes_the_sheet_and_is_one_undo_ste
     assert_eq!(dev.pins[0].name, "99");
     w.undo();
     assert_eq!(w.doc.list_data("klemmen").unwrap().rows, d.rows, "ein Rückgängig-Schritt");
-    assert!(w.list_set(ListField::Klemme, &r.syms, " ").is_err(), "leere Nummer abgewiesen");
+    assert!(w.doc.list_set(ListField::Klemme, &r.syms, " ").is_err(), "leere Nummer abgewiesen");
 }
 
 #[test]
@@ -84,13 +84,13 @@ fn setting_the_article_of_several_devices_at_once_updates_device_list_and_parts_
     assert_eq!(d.edit[4], Some(ListField::Typ));
     let syms: Vec<kxmodel::PlacementId> = d.refs.iter().take(3).map(|r| r.syms[0]).collect();
     assert_eq!(syms.len(), 3);
-    w.list_set(ListField::Typ, &syms, "KX-TEST-1").unwrap();
+    w.doc.list_set(ListField::Typ, &syms, "KX-TEST-1").unwrap();
     let st = w.doc.list_data("stueck").unwrap();
     let row = st.rows.iter().position(|r| r[0] == "KX-TEST-1").expect("Stückliste kennt den Typ");
     assert_eq!(st.rows[row][1], "3");
     // in der Stückliste umbenennen: alle drei Geräte bekommen den neuen Typ
     let all = st.refs[row].syms.clone();
-    w.list_set(ListField::Typ, &all, "KX-TEST-2").unwrap();
+    w.doc.list_set(ListField::Typ, &all, "KX-TEST-2").unwrap();
     let st = w.doc.list_data("stueck").unwrap();
     assert!(!st.rows.iter().any(|r| r[0] == "KX-TEST-1"));
     assert_eq!(st.rows.iter().find(|r| r[0] == "KX-TEST-2").unwrap()[1], "3");

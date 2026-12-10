@@ -270,10 +270,10 @@ impl Workspace {
         let g = self.ensure_place_geom()?;
         let ix = self.snap_index(page)?;
         let binds = self.doc.session.as_ref()?.place_binds(page, &g.sym);
-        let (grid, zero) = self.grid_of(page);
+        let (grid, zero) = self.doc.grid_of(page);
         let c = if alt || !self.tool.grid_snap { raw } else { snap_grid(raw, zero, grid) };
         let bind = binds && !alt;
-        let reach = self.snap_reach(tol);
+        let reach = self.doc.snap_reach(tol);
         let locked = self.doc.locked_set(page);
         let (mut shift, mut ev) = if alt { ([0.0, 0.0], eval(&ix, &g.pins.iter().map(|r| add(c, *r)).collect::<Vec<_>>(), false, &locked)) } else { best_shift(&ix, c, &g.pins, reach, bind, &locked) };
         // Hilfslinien: gleiche Höhe wie andere Geräte, Pfadmitte. Ziehen dürfen sie nur, wenn kein Magnet auf eine Leitung oder einen

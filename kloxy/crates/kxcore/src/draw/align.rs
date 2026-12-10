@@ -1,39 +1,39 @@
-//! Hilfslinien beim Setzen und Verschieben von Geräten: ein Anschluss liegt auf **gleicher Höhe** oder in **gleicher Flucht**
-//! wie ein Anschluss eines anderen Geräts, oder das Gerät steht in der **Mitte eines Pfads** (Spalte des Formulars).
+//! Guide lines when placing and moving devices: a connection lies at the **same height** or in the **same alignment**
+//! as a connection of another device, or the device stands in the **middle of a path** (column of the form).
 //!
-//! Der Kern entscheidet und meldet die Linien (`InputOut::guides`), die Oberfläche zeichnet sie nur. Die Hilfslinien rasten
-//! kräftig ein (drei Viertel einer Rasterweite um den Zeiger); Alt setzt frei. Vorschau
-//! und Klick rechnen mit derselben Funktion.
+//! The core decides and reports the lines (`InputOut::guides`); the UI only draws them. The guide lines snap
+//! strongly (three quarters of a grid step around the pointer); Alt releases. Preview
+//! and click use the same function.
 
 use crate::draw::snap::SnapIndex;
-use crate::workspace::Workspace;
+use crate::workspace::{Document, Workspace};
 use kxewf::draw::P;
 use std::collections::HashSet;
 
-/// Genauigkeit, mit der zwei Anschlüsse auf gleicher Höhe liegen.
+/// Accuracy with which two connections lie at the same height.
 const EPS: f64 = 0.01;
-/// So viele Anschlüsse des bewegten Geräts prüft die Suche höchstens.
+/// At most this many connections of the moved device are searched.
 const MAX_PINS: usize = 32;
-/// So viele Kandidaten je Anschluss und Richtung (dicht besetzte Reihen).
+/// This many candidates per connection and direction (densely filled rows).
 const MAX_CANDS: usize = 400;
-/// So weit längs (pt) darf der andere Anschluss höchstens weg sein (etwa ein A3-Blatt: vom Motor unten zur Sicherung oben).
+/// At most this far along (pt) the other connection may be (about one A3 sheet: from the motor at the bottom to the fuse at the top).
 const ALONG: f64 = 2000.0;
-/// Beim Ziehen einer Auswahl mit mehr Anschlüssen als das (ein Block aus mehreren Geräten) ziehen die Hilfslinien nicht.
+/// When dragging a selection with more connections than this (a block of several devices) the guide lines do not pull.
 pub(crate) const PULL_MAX_PINS: usize = 12;
-/// Fangbereich der Hilfslinien mit Raster, in Rasterweiten: so nah am Zeiger rastet eine Flucht, Höhe oder Pfadmitte ein.
-/// Unter einer Rasterweite: die Rasterstelle neben einer Flucht bleibt erreichbar (der Zeiger muss nur näher an ihr sein).
+/// Snap range of the guide lines with grid, in grid steps: this close to the pointer an alignment, height or path middle snaps.
+/// Under one grid step: the grid point next to an alignment stays reachable (the pointer only has to be closer to it).
 const CATCH: f64 = 0.75;
-/// Überstand der Pfad-Mittellinie über den Rahmen des Geräts hinaus.
+/// How far the path centre line extends beyond the frame of the device.
 const PATH_OVER: f64 = 30.0;
 
-/// Ergebnis: Verschiebung, die die Ausrichtung herstellt (null, wenn schon ausgerichtet oder nichts in Reichweite), und die Linien.
+/// Result: the shift that creates the alignment (zero if already aligned or nothing in reach), and the lines.
 #[derive(Default, Debug, Clone, PartialEq)]
 pub(crate) struct Align {
     pub shift: P,
     pub guides: Vec<[f64; 4]>,
 }
 
-/// Bester Kandidat einer Richtung: Abstand quer (das, was die Verschiebung ausgleicht), Kandidat und bewegter Anschluss.
+/// Best candidate of a direction: distance across (what the shift compensates), candidate and moved connection.
 #[derive(Clone, Copy)]
 struct Best {
     d: f64,
@@ -49,21 +49,21 @@ fn better(b: &Option<Best>, d: f64, along: f64) -> bool {
     }
 }
 
-/// Schlüssel einer Lage auf 0,01 genau (für die Menge der eigenen Anschlüsse).
+/// Key of a position to 0.01 (for the set of own connections).
 fn key(p: P) -> (i64, i64) {
     ((p[0] / EPS).round() as i64, (p[1] / EPS).round() as i64)
 }
 
-/// Eigene Anschlüsse (die bewegten Geräte an ihrer alten Stelle) als Menge: je Kandidat ein Nachschlagen statt einer Suche.
+/// Own connections (the moved devices at their old place) as a set: one lookup per candidate instead of a search.
 pub(crate) fn own_set(own: &[P]) -> HashSet<(i64, i64)> {
     own.iter().map(|p| key(*p)).collect()
 }
 
-/// Der nächste fremde Anschluss quer zur Richtung `axis` (1: gleiche Höhe, 0: gleiche Flucht) in `reach` um einen der `pins`,
-/// längs höchstens `ALONG` entfernt. Die Kandidaten werden von der Querlage des Anschlusses nach aussen geprüft (die genau
-/// passende Reihe fällt auch bei dicht besetzten Blättern nicht aus der Begrenzung).
+/// The nearest foreign connection across the direction `axis` (1: same height, 0: same alignment) within `reach` of one of the `pins`,
+/// at most `ALONG` away along it. The candidates are checked from the cross position of the connection outwards (the exactly
+/// matching row is not cut off by the limit even on densely filled sheets).
 fn nearest_row(ix: &SnapIndex, pins: &[P], own: &HashSet<(i64, i64)>, axis: usize, reach: f64) -> Option<Best> {
-    // pins_by_y hält (y, x), pins_by_x hält (x, y): der erste Wert ist die Querlage
+    // pins_by_y holds (y, x), pins_by_x holds (x, y): the first value is the cross position
     let list = if axis == 1 { &ix.pins_by_y } else { &ix.pins_by_x };
     let other = 1 - axis;
     let mut best: Option<Best> = None;
@@ -72,7 +72,7 @@ fn nearest_row(ix: &SnapIndex, pins: &[P], own: &HashSet<(i64, i64)>, axis: usiz
         let mid = list.partition_point(|c| c[0] < q);
         let (mut lo, mut hi) = (mid, mid);
         for _ in 0..MAX_CANDS {
-            // der nähere der beiden Nachbarn zuerst
+            // the nearer of the two neighbours first
             let dl = if lo > 0 { q - list[lo - 1][0] } else { f64::INFINITY };
             let dh = if hi < list.len() { list[hi][0] - q } else { f64::INFINITY };
             let c = if dl <= dh {
@@ -89,7 +89,7 @@ fn nearest_row(ix: &SnapIndex, pins: &[P], own: &HashSet<(i64, i64)>, axis: usiz
                 list[hi - 1]
             };
             let cand = if axis == 1 { [c[1], c[0]] } else { [c[0], c[1]] };
-            // derselbe Punkt ist eine Verbindung, kein Ausrichten; eigene Anschlüsse (vor dem Verschieben) zählen nicht
+            // the same point is a connection, not an alignment; own connections (before the move) do not count
             if (cand[0] - p[0]).abs() < EPS && (cand[1] - p[1]).abs() < EPS || own.contains(&key(cand)) {
                 continue;
             }
@@ -106,22 +106,22 @@ fn nearest_row(ix: &SnapIndex, pins: &[P], own: &HashSet<(i64, i64)>, axis: usiz
     best
 }
 
-impl Workspace {
-    /// Anschlüsse und Rahmen der Objekte `ids` (für das Verschieben; ohne Anschlüsse keine Hilfslinien). Höchstens ein paar
-    /// Tausend Objekte, sonst nichts (eine riesige Auswahl richtet man nicht an einem Anschluss aus).
+impl Document {
+    /// Connections and frame of the objects `ids` (for moving; without connections no guide lines). At most a few
+    /// thousand objects, otherwise nothing (nobody aligns a huge selection to a connection).
     pub(crate) fn drag_pins(&mut self, page: i64, ids: &[kxmodel::ElementId]) -> (Vec<P>, Option<[f64; 4]>) {
         if ids.is_empty() || ids.len() > 3000 || !crate::base::settings::align_guides() {
             return (vec![], None);
         }
         let set: std::collections::HashSet<kxmodel::ElementId> = ids.iter().copied().collect();
         let pins: Vec<P> = {
-            let Some(m) = self.doc.session.as_ref().and_then(|s| s.model(page)) else { return (vec![], None) };
+            let Some(m) = self.session.as_ref().and_then(|s| s.model(page)) else { return (vec![], None) };
             ids.iter().filter_map(|i| m.pin_at(*i)).map(|p| p.at).filter(|p| p[0].is_finite() && p[1].is_finite()).collect()
         };
         if pins.is_empty() {
             return (vec![], None);
         }
-        let items = self.doc.page_items(page);
+        let items = self.page_items(page);
         let mut f = [f64::MAX, f64::MAX, f64::MIN, f64::MIN];
         for it in items.iter().filter(|it| it.obj.is_some_and(|o| set.contains(&o))) {
             let b = kxsdk::geom::prim_bbox(&it.prim);
@@ -131,15 +131,17 @@ impl Workspace {
         }
         (pins, (f[0] <= f[2]).then_some(f))
     }
+}
 
-    /// Hilfslinien für ein Gerät, dessen Anschlüsse (absolut, gerastet, vor der Ausrichtung) `pins` sind und dessen Rahmen
-    /// `frame` ist. `own`: Anschlusslagen, die kein Ziel sind (die bewegten Geräte an ihrer alten Stelle). `pull`: darf die Lage
-    /// verschoben werden (aus bei Alt, wenn schon ein Magnet gezogen oder ein Anschluss verbunden hat, und bei gefangenem
-    /// Zielpunkt). `raw_off`: wo der Zeiger gegenüber der gerasterten Lage steht.
+impl Workspace {
+    /// Guide lines for a device whose connections (absolute, snapped, before the alignment) are `pins` and whose frame
+    /// is `frame`. `own`: connection positions that are no target (the moved devices at their old place). `pull`: may the position
+    /// be shifted (off with Alt, when a magnet already pulled or a connection joined, and with a caught
+    /// target point). `raw_off`: where the pointer stands relative to the snapped position.
     ///
-    /// Gezogen wird nach dem Zeiger: liegt ein Anschluss (am Zeiger, ungerastet) höchstens `catch` von der Flucht oder Höhe eines
-    /// anderen Anschlusses weg (mit Raster drei Viertel einer Rasterweite), rastet das Gerät dort ein; ebenso
-    /// die Mitte seiner Anschlüsse auf die Mitte eines Pfads (Kanal). Weiter weg gilt wieder das Raster.
+    /// Pulling follows the pointer: if a connection (at the pointer, unsnapped) is at most `catch` from the alignment or height of
+    /// another connection (with grid three quarters of a grid step), the device snaps there; likewise
+    /// the middle of its connections onto the middle of a path (channel). Further away the grid applies again.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn align_guides(&self, page: i64, pins: &[P], frame: Option<[f64; 4]>, own: &HashSet<(i64, i64)>, tol: f64, pull: bool, raw_off: P) -> Align {
         let mut out = Align::default();
@@ -147,23 +149,23 @@ impl Workspace {
             return out;
         }
         let Some(ix) = self.snap_index(page) else { return out };
-        let (grid, _) = self.grid_of(page);
-        let reach = self.snap_reach(tol);
+        let (grid, _) = self.doc.grid_of(page);
+        let reach = self.doc.snap_reach(tol);
         let snapping = self.tool.grid_snap;
-        // mit Raster unabhängig vom Zoom unter einer Rasterweite (beim Auszoomen wüchse der Fangradius sonst über das Raster)
+        // with grid below one grid step regardless of zoom (zooming out would otherwise grow the snap radius beyond the grid)
         let catch = if snapping { grid * CATCH } else { reach };
-        // Anschlüsse am Zeiger (ungerastet): nach ihnen richtet sich, was einrastet
+        // connections at the pointer (unsnapped): what snaps follows them
         let raw: Vec<P> = pins.iter().map(|p| [p[0] + raw_off[0], p[1] + raw_off[1]]).collect();
         let near = if pull { [nearest_row(&ix, &raw, own, 0, catch), nearest_row(&ix, &raw, own, 1, catch)] } else { [None, None] };
-        // schon genau ausgerichtet (ohne Ziehen): nur für die Linien
+        // already exactly aligned (without pulling): only for the lines
         let exact = [nearest_row(&ix, pins, own, 0, EPS), nearest_row(&ix, pins, own, 1, EPS)];
-        // Mitte eines Pfads: die Mitte der Anschlüsse (bei einem dreipoligen Gerät der mittlere) auf der Mitte einer Spalte
+        // middle of a path: the middle of the connections (the middle one for a three-pole device) on the middle of a column
         let (pmin, pmax) = pins.iter().fold((f64::MAX, f64::MIN), |(lo, hi), p| (lo.min(p[0]), hi.max(p[0])));
         let pm = (pmin + pmax) / 2.0;
         let col = (|| {
             let (x0, dx, n) = self.doc.session.as_ref()?.columns(page)?;
             let pw = self.doc.session.as_ref()?.doc(page)?.header().paths[2];
-            // ohne Pfadeinteilung (Breite 0 oder keine Zahl) keine Pfadmitte
+            // without a path division (width 0 or not a number) no path middle
             if dx <= 0.0 || n <= 0 || pw.is_nan() || pw <= 0.0 {
                 return None;
             }
@@ -172,7 +174,7 @@ impl Workspace {
             Some(x0 + (k + 0.5) * dx)
         })();
         let mut shift = [0.0, 0.0];
-        // je Richtung der nächste Kandidat am Zeiger; senkrecht konkurriert die Pfadmitte mit der Flucht eines Anschlusses
+        // per direction the nearest candidate at the pointer; vertically the path middle competes with the alignment of a connection
         let mut from: [Option<Best>; 2] = [None, None];
         for axis in 0..2 {
             if let Some(b) = near[axis] {
@@ -189,14 +191,14 @@ impl Workspace {
                 centered = true;
             }
         }
-        // kleine Rundungsreste weg (eine Verschiebung von 1e-12 ist keine)
+        // drop small rounding remainders (a shift of 1e-12 is none)
         for v in shift.iter_mut() {
             if v.abs() < 1e-9 {
                 *v = 0.0;
             }
         }
         out.shift = shift;
-        // Linien für die Lage nach der Verschiebung: nur, was dann genau passt
+        // lines for the position after the shift: only what then fits exactly
         for axis in 0..2 {
             let line = |cand: P, pin: P| if axis == 1 { [cand[0], cand[1], pin[0], cand[1]] } else { [cand[0], cand[1], cand[0], pin[1]] };
             if let Some(b) = from[axis] {
@@ -253,7 +255,7 @@ mod tests {
     fn far_rows_do_not_count_and_dense_rows_find_the_exact_one() {
         let ix = ix_with(&[[3000.0, 200.0]]);
         assert!(nearest_row(&ix, &[[100.0, 202.0]], &own_set(&[]), 1, 5.0).is_none(), "2900 pt längs: zu weit");
-        // 1000 Anschlüsse knapp unter der Höhe, die genau passende Reihe darüber
+        // 1000 connections just below the height, the exactly matching row above
         let mut pins: Vec<P> = (0..1000).map(|i| [100.0 + i as f64 * 0.1, 196.0 + (i % 3) as f64]).collect();
         pins.push([300.0, 200.0]);
         let ix = ix_with(&pins);

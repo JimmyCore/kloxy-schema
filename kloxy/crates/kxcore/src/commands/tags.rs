@@ -47,7 +47,7 @@ pub(super) fn tag_rule(w: &mut Workspace, arg: &str) -> CommandOut {
     if want == "pfad" {
         if w.doc.tags_frozen() {
             msg.push_str(" Ein Stand ist schon freigegeben: bestehende Kennzeichen bleiben, bis die Regel nach einer neuen Revision gilt.");
-        } else if let Some(rep) = w.apply_tag_rule() {
+        } else if let Some(rep) = w.doc.apply_tag_rule() {
             let shown: Vec<String> = rep.renamed.iter().take(3).map(|(a, b)| format!("{a} → {b}")).collect();
             msg = format!(
                 "Kennzeichnung nach Blatt und Pfad: {} Kennzeichen umbenannt ({}{}), {} Klemmen neu nummeriert. Rückgängig mit Strg+Z.",
@@ -94,7 +94,7 @@ fn tag_pattern(w: &mut Workspace, pattern: &str) -> CommandOut {
     }
     let example = kxewf::session::pathtags::path_base(&w.doc.tag_pattern(), "M", 101, 2);
     let mut msg = format!("Muster der Kennzeichnung nach Pfad: {} (Motor auf Blatt 101, Pfad 2: -{example}).", w.doc.tag_pattern());
-    if let Some(rep) = w.apply_tag_rule() {
+    if let Some(rep) = w.doc.apply_tag_rule() {
         msg.push_str(&format!(" {} Kennzeichen umbenannt. Rückgängig mit Strg+Z.", rep.renamed.len()));
     }
     if let Err(e) = crate::plant::io::save_kp(w) {
@@ -166,7 +166,7 @@ fn tag_option(w: &mut Workspace, key: &str, val: &str) -> CommandOut {
         _ => "Kabel fortlaufend",
     };
     let mut msg = format!("Kennzeichnung: {what}.");
-    if let Some(rep) = w.apply_tag_rule() {
+    if let Some(rep) = w.doc.apply_tag_rule() {
         if !rep.renamed.is_empty() {
             msg.push_str(&format!(" {} Kennzeichen umbenannt. Rückgängig mit Strg+Z.", rep.renamed.len()));
         }

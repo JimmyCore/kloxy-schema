@@ -76,61 +76,11 @@ fn step_note(parts: &[Part]) -> String {
 }
 
 impl Workspace {
-    /// Restores the sidecar parts of a step and writes the files again. Errors go into the message.
-    fn restore_side(&mut self, side: Side) {
-        self.doc.locks = side.locks;
-        *self.doc.lock_cache.borrow_mut() = None;
-        self.tool.set_locked_click(None);
-        if let Some(kp) = self.doc.kp.as_mut() {
-            kp.sheet_kinds = side.sheet_kinds;
-            kp.anlagen = side.anlagen;
-            kp.tag_profile = side.tag_profile;
-            kp.table_pages = side.table_pages;
-            kp.plant.princ_labels = side.princ_labels;
-            kp.plant.dp_marks = side.dp_marks;
-            kp.plant.elec_refs = side.elec_refs;
-            kp.tag_rule = side.tag_rule;
-            kp.tag_pattern = side.tag_pattern;
-            (kp.tag_reorder, kp.tag_split_strips, kp.tag_cables_serial) = side.tag_opts;
-            kp.fixed_tags = side.fixed_tags;
-            kp.foreign = side.foreign;
-            kp.plc = side.plc;
-            self.doc.lists.clear();
-            if let Some(s) = self.doc.session.as_mut() {
-                kxsdk::project::sheetkind::apply(kp, s);
-            }
-        }
-        if let (Some(id), Some(s)) = (side.profile_id.as_deref(), self.doc.session.as_mut()) {
-            s.tag_profile = kxewf::session::designation::Profile::from_id(id);
-        }
-        let mut errs: Vec<String> = Vec::new();
-        if let Err(e) = self.doc.save_locks() {
-            errs.push(format!("Sperren konnten nicht gespeichert werden: {e}"));
-        }
-        if let Err(e) = crate::docs::projdata::sidecar_save(self) {
-            errs.push(e);
-        }
-        if !errs.is_empty() {
-            self.view.set_message(errs.join(" "));
-        }
-    }
-
-    /// The last step failed: restore the state from the snapshot, without a redo entry.
+    /// The last step failed: restore the state from the snapshot, without a redo entry. A click on a locked
+    /// object no longer counts.
     pub(crate) fn rollback(&mut self) {
-        if self.doc.session.is_none() {
-            return;
-        }
-        let Some(mut step) = self.doc.undo.pop() else { return };
-        self.doc.navs += 1;
-        let side = step.side.take();
-        self.doc.unwind(vec![step]);
-        if let Some(side) = side {
-            self.restore_side(side);
-        }
-        if let Some(r) = self.doc.saved_redo.take() {
-            self.doc.redo = r;
-        }
-        self.doc.touch_all();
+        self.doc.rollback();
+        self.tool.set_locked_click(None);
     }
 
     /// Test hook: the last arrow step is `age` old, whatever the machine took for the steps since.
@@ -155,7 +105,8 @@ impl Workspace {
         // take back newest first: afterwards the state before the command applies
         self.doc.unwind(popped);
         if let Some(side) = side {
-            self.restore_side(side);
+            self.doc.restore_side(side);
+            self.tool.set_locked_click(None);
         }
         self.doc.touch_all();
         false
@@ -183,7 +134,8 @@ impl Workspace {
         let side = popped.last_mut().and_then(|s| s.side.take());
         self.doc.unwind(popped);
         if let Some(side) = side {
-            self.restore_side(side);
+            self.doc.restore_side(side);
+            self.tool.set_locked_click(None);
         }
         if let Some(r) = self.doc.saved_redo.take() {
             if self.doc.redo.is_empty() {
@@ -250,7 +202,8 @@ impl Workspace {
         let side = std::mem::replace(&mut step.side, cur_side);
         self.doc.redo.push(step);
         if let Some(side) = side {
-            self.restore_side(side);
+            self.doc.restore_side(side);
+            self.tool.set_locked_click(None);
         }
         self.view.clear_selection();
         self.doc.touch_all();
@@ -289,7 +242,8 @@ impl Workspace {
         step.id = self.doc.step_seq;
         self.doc.undo.push(step);
         if let Some(side) = side {
-            self.restore_side(side);
+            self.doc.restore_side(side);
+            self.tool.set_locked_click(None);
         }
         self.view.clear_selection();
         self.doc.touch_all();
@@ -298,6 +252,62 @@ impl Workspace {
 }
 
 impl Document {
+    /// Restores the sidecar parts of a step and writes the files again. Errors become notes for the user (`notes`).
+    pub(super) fn restore_side(&mut self, side: Side) {
+        self.locks = side.locks;
+        *self.lock_cache.borrow_mut() = None;
+        if let Some(kp) = self.kp.as_mut() {
+            kp.sheet_kinds = side.sheet_kinds;
+            kp.anlagen = side.anlagen;
+            kp.tag_profile = side.tag_profile;
+            kp.table_pages = side.table_pages;
+            kp.plant.princ_labels = side.princ_labels;
+            kp.plant.dp_marks = side.dp_marks;
+            kp.plant.elec_refs = side.elec_refs;
+            kp.tag_rule = side.tag_rule;
+            kp.tag_pattern = side.tag_pattern;
+            (kp.tag_reorder, kp.tag_split_strips, kp.tag_cables_serial) = side.tag_opts;
+            kp.fixed_tags = side.fixed_tags;
+            kp.foreign = side.foreign;
+            kp.plc = side.plc;
+            self.lists.clear();
+            if let Some(s) = self.session.as_mut() {
+                kxsdk::project::sheetkind::apply(kp, s);
+            }
+        }
+        if let (Some(id), Some(s)) = (side.profile_id.as_deref(), self.session.as_mut()) {
+            s.tag_profile = kxewf::session::designation::Profile::from_id(id);
+        }
+        let mut errs: Vec<String> = Vec::new();
+        if let Err(e) = self.save_locks() {
+            errs.push(format!("Sperren konnten nicht gespeichert werden: {e}"));
+        }
+        if let Err(e) = crate::docs::projdata::sidecar_save(self) {
+            errs.push(e);
+        }
+        if !errs.is_empty() {
+            self.notes.push(errs.join(" "));
+        }
+    }
+
+    /// The last step failed: restore the state from the snapshot, without a redo entry.
+    pub(crate) fn rollback(&mut self) {
+        if self.session.is_none() {
+            return;
+        }
+        let Some(mut step) = self.undo.pop() else { return };
+        self.navs += 1;
+        let side = step.side.take();
+        self.unwind(vec![step]);
+        if let Some(side) = side {
+            self.restore_side(side);
+        }
+        if let Some(r) = self.saved_redo.take() {
+            self.redo = r;
+        }
+        self.touch_all();
+    }
+
     /// An undo step before a change. Clears the redo list.
     pub fn checkpoint(&mut self) {
         if let Some(snap) = self.session.as_ref().map(|s| s.snapshot()) {

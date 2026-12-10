@@ -10,7 +10,7 @@ use tauri::State;
 /// Treffer von `query` auf allen Blättern.
 #[tauri::command]
 pub async fn search_find(core: State<'_, CoreHandle>, query: SearchQuery) -> Result<SearchResult, String> {
-    core.call(move |c| c.search(&query)).await
+    core.call(move |c| c.doc.search(&query)).await
 }
 
 /// Was F2 ändert (freier Text oder Kennzeichen), `None` = nichts Passendes gewählt.

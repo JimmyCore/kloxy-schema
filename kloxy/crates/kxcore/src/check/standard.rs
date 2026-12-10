@@ -78,35 +78,6 @@ fn to_finding(i: usize, f: &StdFinding) -> Finding {
 }
 
 impl Workspace {
-    /// The company standard from the company folder; `None` when none is set up. Also for the AI (tools, check gate).
-    pub(crate) fn std_load(&self) -> Option<Standard> {
-        Standard::load(&crate::docs::projdata::company_dir())
-    }
-
-    /// Checks the schematic against the company standard; notes the checked version in the project.
-    pub fn std_run(&mut self) -> Result<StdRun, String> {
-        let Some(std) = self.std_load() else { return Ok(StdRun { info: self.doc.std_info(), gen: self.doc.gen, ..Default::default() }) };
-        let found = self.doc.std_findings(&std)?;
-        if let Some(path) = self.doc.std_stamp_path() {
-            let mut st = ProjectStamp::load(&path);
-            if st.checked != std.version {
-                st.checked = std.version;
-                st.date = kxewf::session::today();
-                let _ = st.save(&path);
-            }
-        }
-        let findings: Vec<Finding> = found.iter().enumerate().map(|(i, f)| to_finding(i, f)).collect();
-        let fixable = found.iter().filter(|f| matches!(f.fix, Some(StdFix::Styles { .. }) | Some(StdFix::Moves { .. }) | Some(StdFix::SymbolStyle { .. }))).count();
-        let mut by_rule: Vec<(String, usize)> = Vec::new();
-        for r in [StdRule::Text, StdRule::Wire, StdRule::Grid, StdRule::Terminal, StdRule::Band, StdRule::Symbol, StdRule::Tag] {
-            let n = found.iter().filter(|x| x.rule == r).count();
-            if n > 0 {
-                by_rule.push((r.name().to_string(), n));
-            }
-        }
-        Ok(StdRun { info: self.doc.std_info(), gen: self.doc.gen, findings, fixable, by_rule })
-    }
-
     /// Corrects findings: one (`idx`) or all except the designation letters. One undo step.
     pub fn std_fix(&mut self, gen: u64, idx: Option<usize>) -> CommandOut {
         if self.doc.session.is_none() {
@@ -118,7 +89,7 @@ impl Workspace {
         if gen != self.doc.gen {
             return out(self, false, "Das Schema wurde seither geändert: erst erneut prüfen.", vec![]);
         }
-        let Some(std) = self.std_load() else { return out(self, false, "Kein Firmenstandard: Regeln im Fenster „Firmenstandard“ anlegen.", vec![]) };
+        let Some(std) = self.doc.std_load() else { return out(self, false, "Kein Firmenstandard: Regeln im Fenster „Firmenstandard“ anlegen.", vec![]) };
         let found = match self.doc.std_findings(&std) {
             Ok(f) => f,
             Err(e) => return out(self, false, e, vec![]),
@@ -155,34 +126,6 @@ impl Workspace {
                 out(self, false, format!("Korrektur nicht möglich: {e}"), vec![])
             }
         }
-    }
-
-    // -------------------------------------------------------------- edit rules
-
-    /// Saves the rules as a new version with a note. `std.version` is the version read when loading: when someone else
-    /// saved meanwhile, it is rejected.
-    pub fn std_save(&mut self, mut std: Standard, note: &str) -> Result<StdEdit, String> {
-        if std.wire_width < 1.0 {
-            return Err("Strichstärke mindestens 1 pt – dünnere Linien gelten nicht als Leitung.".into());
-        }
-        if std.grid <= 0.0 || std.terminal_tolerance <= 0.0 {
-            return Err("Raster und Klemmen-Toleranz müssen grösser als 0 sein.".into());
-        }
-        if std.bands.device <= std.bands.cable {
-            return Err("Das Feldgerät muss unter dem Kabel liegen: Geräteabstand grösser als Kabelabstand.".into());
-        }
-        std.folders = std.folders.iter().map(|l| l.trim().to_string()).filter(|l| !l.is_empty()).collect();
-        std.symbol_map.retain(|m| !m.from.trim().is_empty() && !m.to.trim().is_empty());
-        for m in std.symbol_map.iter_mut() {
-            m.from = m.from.trim().to_uppercase();
-            m.to = m.to.trim().to_uppercase();
-        }
-        // roles: only known ones, an empty choice = default
-        std.symbol_roles = std.symbol_roles.iter().filter(|(k, v)| kxsdk::symbols::roles::def(k).is_some() && !v.trim().is_empty()).map(|(k, v)| (k.clone(), v.trim().to_uppercase())).collect();
-        let expected = std.version;
-        std.save_new_version(&crate::docs::projdata::company_dir(), expected, note, &kxewf::session::today()).map_err(|e| e.to_string())?;
-        self.doc.book.set_roles(std.symbol_roles.clone());
-        Ok(self.doc.std_get())
     }
 }
 
@@ -238,6 +181,63 @@ impl Document {
             profiles: kxewf::session::designation::Profile::ALL.iter().map(|p| (p.id().to_string(), p.name().to_string())).collect(),
         }
     }
+
+    /// The company standard from the company folder; `None` when none is set up. Also for the AI (tools, check gate).
+    pub(crate) fn std_load(&self) -> Option<Standard> {
+        Standard::load(&crate::docs::projdata::company_dir())
+    }
+
+    /// Checks the schematic against the company standard; notes the checked version in the project.
+    pub fn std_run(&mut self) -> Result<StdRun, String> {
+        let Some(std) = self.std_load() else { return Ok(StdRun { info: self.std_info(), gen: self.gen, ..Default::default() }) };
+        let found = self.std_findings(&std)?;
+        if let Some(path) = self.std_stamp_path() {
+            let mut st = ProjectStamp::load(&path);
+            if st.checked != std.version {
+                st.checked = std.version;
+                st.date = kxewf::session::today();
+                let _ = st.save(&path);
+            }
+        }
+        let findings: Vec<Finding> = found.iter().enumerate().map(|(i, f)| to_finding(i, f)).collect();
+        let fixable = found.iter().filter(|f| matches!(f.fix, Some(StdFix::Styles { .. }) | Some(StdFix::Moves { .. }) | Some(StdFix::SymbolStyle { .. }))).count();
+        let mut by_rule: Vec<(String, usize)> = Vec::new();
+        for r in [StdRule::Text, StdRule::Wire, StdRule::Grid, StdRule::Terminal, StdRule::Band, StdRule::Symbol, StdRule::Tag] {
+            let n = found.iter().filter(|x| x.rule == r).count();
+            if n > 0 {
+                by_rule.push((r.name().to_string(), n));
+            }
+        }
+        Ok(StdRun { info: self.std_info(), gen: self.gen, findings, fixable, by_rule })
+    }
+
+    // -------------------------------------------------------------- edit rules
+
+    /// Saves the rules as a new version with a note. `std.version` is the version read when loading: when someone else
+    /// saved meanwhile, it is rejected.
+    pub fn std_save(&mut self, mut std: Standard, note: &str) -> Result<StdEdit, String> {
+        if std.wire_width < 1.0 {
+            return Err("Strichstärke mindestens 1 pt – dünnere Linien gelten nicht als Leitung.".into());
+        }
+        if std.grid <= 0.0 || std.terminal_tolerance <= 0.0 {
+            return Err("Raster und Klemmen-Toleranz müssen grösser als 0 sein.".into());
+        }
+        if std.bands.device <= std.bands.cable {
+            return Err("Das Feldgerät muss unter dem Kabel liegen: Geräteabstand grösser als Kabelabstand.".into());
+        }
+        std.folders = std.folders.iter().map(|l| l.trim().to_string()).filter(|l| !l.is_empty()).collect();
+        std.symbol_map.retain(|m| !m.from.trim().is_empty() && !m.to.trim().is_empty());
+        for m in std.symbol_map.iter_mut() {
+            m.from = m.from.trim().to_uppercase();
+            m.to = m.to.trim().to_uppercase();
+        }
+        // roles: only known ones, an empty choice = default
+        std.symbol_roles = std.symbol_roles.iter().filter(|(k, v)| kxsdk::symbols::roles::def(k).is_some() && !v.trim().is_empty()).map(|(k, v)| (k.clone(), v.trim().to_uppercase())).collect();
+        let expected = std.version;
+        std.save_new_version(&crate::docs::projdata::company_dir(), expected, note, &kxewf::session::today()).map_err(|e| e.to_string())?;
+        self.book.set_roles(std.symbol_roles.clone());
+        Ok(self.std_get())
+    }
 }
 
 /// `check.standard`: without an argument check (message with the number of findings), with `korrigieren` correct all
@@ -247,7 +247,7 @@ pub fn check_standard_cmd(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
         return out(w, false, "Kein Schema geöffnet.", vec![]);
     }
     let fix = arg.map(|a| a.trim().eq_ignore_ascii_case("korrigieren")).unwrap_or(false);
-    let run = match w.std_run() {
+    let run = match w.doc.std_run() {
         Ok(r) => r,
         Err(e) => return out(w, false, e, vec![]),
     };

@@ -11,23 +11,6 @@ use kxmodel::PlacementId;
 use std::path::Path;
 
 impl Workspace {
-    /// Sets a value in rows of a list: per device the same function as in the properties, all in one undo step; then the
-    /// list sheets follow. Returns the message.
-    pub fn list_set(&mut self, field: ListField, syms: &[PlacementId], value: &str) -> Result<String, String> {
-        let s = self.doc.session.as_ref().ok_or_else(|| li::NOT_A_PROJECT.to_string())?;
-        if s.project().is_none() {
-            return Err(li::NOT_A_PROJECT.into());
-        }
-        // the AI changes lists inside its proposal, the user only after accepting it
-        self.doc.proposal.project_guard()?;
-        let plan = li::plan_set(s, field, syms, value)?;
-        self.doc.checkpoint();
-        let paths = default_paths();
-        let msg = li::apply_set(self.doc.session.as_mut().expect("project open: checked above"), &plan, value, &paths);
-        self.doc.touch_all();
-        Ok(msg)
-    }
-
     /// Adds list sheets until the rows suffice for all entries (bill of materials, terminal plan, cable list); `kind`
     /// empty: all kinds that have a sheet already. One undo step per new sheet.
     pub fn list_fill(&mut self, kind: Option<&str>) -> Result<SheetOut, String> {
@@ -65,7 +48,7 @@ impl Workspace {
         if let Some(s) = self.doc.session.as_mut() {
             s.terminal_order = if ewf { TerminalOrder::Ewf } else { TerminalOrder::Strip };
         }
-        crate::docs::projdata::sidecar_save(self)?;
+        crate::docs::projdata::sidecar_save(&self.doc)?;
         let (n, _) = self.list_rebuild()?;
         let how = if ewf { "wie eingefügt" } else { "nach Leiste und Nummer" };
         Ok(if n > 0 { format!("Klemmenplan {how}; {n} Listen neu aufgebaut.") } else { format!("Klemmenplan {how}.") })
@@ -82,5 +65,22 @@ impl Document {
     /// Terminal plan by strip and number (else as inserted)?
     pub fn list_terminals_sorted(&self) -> bool {
         self.session.as_ref().map(|s| s.terminal_order == TerminalOrder::Strip).unwrap_or(true)
+    }
+
+    /// Sets a value in rows of a list: per device the same function as in the properties, all in one undo step; then the
+    /// list sheets follow. Returns the message.
+    pub fn list_set(&mut self, field: ListField, syms: &[PlacementId], value: &str) -> Result<String, String> {
+        let s = self.session.as_ref().ok_or_else(|| li::NOT_A_PROJECT.to_string())?;
+        if s.project().is_none() {
+            return Err(li::NOT_A_PROJECT.into());
+        }
+        // the AI changes lists inside its proposal, the user only after accepting it
+        self.proposal.project_guard()?;
+        let plan = li::plan_set(s, field, syms, value)?;
+        self.checkpoint();
+        let paths = default_paths();
+        let msg = li::apply_set(self.session.as_mut().expect("project open: checked above"), &plan, value, &paths);
+        self.touch_all();
+        Ok(msg)
     }
 }

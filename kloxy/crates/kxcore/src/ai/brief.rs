@@ -29,7 +29,7 @@ impl Workspace {
             // a project with uniform wiring sheets is its own model
             Some(a) if a.sheets >= 2 && a.is_learned(kxsdk::standard::sheet_layout::Band::Terminals) => a,
             // else the layout of the company standard, else what could be learned (or the default)
-            other => self.std_load().and_then(|s| s.layout).or(other).unwrap_or_default(),
+            other => self.doc.std_load().and_then(|s| s.layout).or(other).unwrap_or_default(),
         };
         self.ai.layout = Some((key, a.clone()));
         a

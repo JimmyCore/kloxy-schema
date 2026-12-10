@@ -73,7 +73,7 @@ impl Workspace {
             }
             // write plant model and locks from memory too (in case copying failed)
             if self.doc.kp.is_some() {
-                if let Err(e) = crate::docs::projdata::sidecar_save(self) {
+                if let Err(e) = crate::docs::projdata::sidecar_save(&self.doc) {
                     warn.push(e);
                 }
             }

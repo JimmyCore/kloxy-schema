@@ -92,14 +92,6 @@ impl Workspace {
             }
         }
     }
-
-    /// Preview of the rails after a move; changes nothing.
-    pub fn cabinet_plan_move(&mut self, req: &MoveReq) -> MovePlan {
-        if let Err(e) = self.doc.cab_guard() {
-            return MovePlan { ok: false, error: e, tag: String::new(), from_rail: 0, to_rail: 0, position: 0, same: false, overfull: false, rails: vec![] };
-        }
-        cab::plan_move(self.doc.session.as_mut().expect("schema open: cab_guard above"), req)
-    }
 }
 
 impl Document {
@@ -151,6 +143,14 @@ impl Document {
 
     fn cab_out(&mut self, message: impl Into<String>, changed: Vec<i64>, page: Option<i64>) -> CabinetOut {
         CabinetOut { message: message.into(), changed, page, overview: self.cabinet_overview() }
+    }
+
+    /// Preview of the rails after a move; changes nothing.
+    pub fn cabinet_plan_move(&mut self, req: &MoveReq) -> MovePlan {
+        if let Err(e) = self.cab_guard() {
+            return MovePlan { ok: false, error: e, tag: String::new(), from_rail: 0, to_rail: 0, position: 0, same: false, overfull: false, rails: vec![] };
+        }
+        cab::plan_move(self.session.as_mut().expect("schema open: cab_guard above"), req)
     }
 }
 
