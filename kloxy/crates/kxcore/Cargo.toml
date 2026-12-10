@@ -9,6 +9,7 @@ publish = false
 kxmodel = { path = "../kxmodel", features = ["serde"] }
 kxewf = { path = "../kxewf" }
 kxsdk = { path = "../kxsdk" }
+kxkxp = { path = "../kxkxp" }
 kxcatalog = { path = "../kxcatalog" }
 kxplc = { path = "../kxplc" }
 serde = { version = "1", features = ["derive"] }
@@ -24,5 +25,4 @@ ron = "0.8"
 miniz_oxide = "0.8"
 
 [dev-dependencies]
-kxkxp = { path = "../kxkxp" }
 kxtest = { path = "../kxtest" }

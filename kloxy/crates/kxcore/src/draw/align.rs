@@ -115,7 +115,7 @@ impl Document {
         }
         let set: std::collections::HashSet<kxmodel::ElementId> = ids.iter().copied().collect();
         let pins: Vec<P> = {
-            let Some(m) = self.session.as_ref().and_then(|s| s.model(page)) else { return (vec![], None) };
+            let Some(m) = self.model(page) else { return (vec![], None) };
             ids.iter().filter_map(|i| m.pin_at(*i)).map(|p| p.at).filter(|p| p[0].is_finite() && p[1].is_finite()).collect()
         };
         if pins.is_empty() {

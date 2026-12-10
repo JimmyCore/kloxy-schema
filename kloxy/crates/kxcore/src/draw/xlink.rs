@@ -83,7 +83,7 @@ impl Workspace {
     /// The place the jump starts from (page and selection there).
     fn here(&self, page: i64) -> NavPoint {
         let selection: Vec<ElementId> = if self.view.sel_page() == page { self.sel_ids() } else { vec![] };
-        let m = self.doc.session.as_ref().and_then(|s| s.model(page));
+        let m = self.doc.model(page);
         let kinds = selection.iter().map(|i| m.as_ref().map(|m| kxewf::model::kind_name(m, *i)).unwrap_or_default()).collect();
         NavPoint { page, selection, kinds }
     }
@@ -232,7 +232,7 @@ impl Workspace {
         let mut found: Option<(NavPoint, Vec<ElementId>)> = None;
         let mut dropped = false;
         while let Some(p) = if back { self.view.nav_mut().back.pop() } else { self.view.nav_mut().fwd.pop() } {
-            let Some(m) = self.doc.session.as_ref().and_then(|s| s.model(p.page)) else {
+            let Some(m) = self.doc.model(p.page) else {
                 dropped = true;
                 continue;
             };

@@ -113,7 +113,7 @@ fn kit_already_there(w: &Workspace, page: i64, plan: &KitPlan) -> bool {
     if plan.wires.is_empty() {
         return false;
     }
-    let Some(m) = w.doc.session.as_ref().and_then(|s| s.model(page)) else { return false };
+    let Some(m) = w.doc.model(page) else { return false };
     let lines: Vec<[f64; 4]> = m.lines().into_iter().map(|(_, a, b)| [a[0], a[1], b[0], b[1]]).collect();
     let near = |a: P, b: P| (a[0] - b[0]).abs() < 0.01 && (a[1] - b[1]).abs() < 0.01;
     plan.wires.iter().all(|(a, b)| lines.iter().any(|l| (near(*a, [l[0], l[1]]) && near(*b, [l[2], l[3]])) || (near(*a, [l[2], l[3]]) && near(*b, [l[0], l[1]]))))
@@ -170,7 +170,7 @@ pub fn apply_kit_at(w: &mut Workspace, page: i64, pt: P, k: usize) -> CommandOut
     }
     // terminals: one to the left at the same height continues it; the first of a new group carries the tag of the strip
     for (n, (cond, at)) in plan.terms.iter().enumerate() {
-        let (left, strip_tag) = w.doc.session.as_ref().and_then(|s| s.model(page)).map(|m| strip_context(&m, *at)).unwrap_or((false, None));
+        let (left, strip_tag) = w.doc.model(page).map(|m| strip_context(&m, *at)).unwrap_or((false, None));
         let follow = left || n > 0;
         let (sym, bmk) = if follow { (w.doc.terminal_for(cond, true), None) } else { (w.doc.terminal_syms().map(|t| t.0), strip_tag) };
         let Some(sym) = sym else { continue };

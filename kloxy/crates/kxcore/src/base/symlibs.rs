@@ -170,13 +170,15 @@ pub fn remove(w: &mut Workspace, dir: &Path) -> Result<LibList, String> {
 }
 
 impl Document {
-    /// Bibliotheken neu laden (Zuletzt, Zählung, Rollen und Einstellung der Bibliotheken bleiben); die Sitzung sucht
-    /// Symbole (Kontaktplätze, Klemmen der Übersicht) in denselben Bibliotheken.
+    /// Loads the libraries anew (recent, count, roles and library settings stay); the project finds symbols (contact
+    /// slots, terminals of the overview, symbols to place) in the same libraries.
     pub fn reload_libraries(&mut self, paths: &[PathBuf]) {
         self.book.reload(paths);
-        let libs: Vec<kxewf::library::Library> = self.book.libraries().to_vec();
         if let Some(s) = self.session.as_mut() {
-            s.symbol_lookup = Some(std::sync::Arc::new(move |id: &str| libs.iter().find_map(|l| l.find(id)).and_then(|p| kxewf::library::SymbolFile::load(&p).ok())));
+            s.symbol_lookup = Some(self.book.lookup());
+        }
+        if let Some(k) = self.kloxy.as_mut() {
+            k.set_symbols(Some(std::sync::Arc::new(kxsdk::convert::EwfSymbols::new(Some(self.book.lookup())))));
         }
     }
 }

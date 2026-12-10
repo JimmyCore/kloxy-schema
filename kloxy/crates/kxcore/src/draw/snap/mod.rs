@@ -115,7 +115,7 @@ impl Workspace {
             }
         }
         // from the model in the session's cache (the same that drawing and checking built already)
-        let m = self.doc.session.as_ref().and_then(|s| s.model(page))?;
+        let m = self.doc.model(page)?;
         let ix = Rc::new(SnapIndex::build_from(&m));
         let mut cache = self.tool.caches.snap.borrow_mut();
         if cache.len() > 64 {

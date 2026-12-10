@@ -14,8 +14,12 @@ pub(crate) type ItemsGen = (u64, u64);
 
 /// Job for the picture of a page.
 pub struct PageJob {
+    /// read copy of an EWF session
     pub(crate) view: Option<Session>,
+    /// draw list of a kloxy sheet, computed with the job
+    pub(crate) kloxy: Option<Arc<Vec<Item>>>,
     pub(crate) num: i64,
+    pub(crate) header: kxmodel::PageHeader,
     /// revision at the time of the job
     pub(crate) gen: ItemsGen,
     /// the draw list from the cache if it fits the revision
@@ -37,10 +41,11 @@ pub struct PageOut {
 impl PageJob {
     /// The draw list: from the cache or computed anew.
     pub(crate) fn items(&self) -> Arc<Vec<Item>> {
-        match (&self.items, &self.view) {
-            (Some(it), _) => it.clone(),
-            (None, Some(s)) => Arc::new(items_of(s, self.num)),
-            (None, None) => Arc::new(vec![]),
+        match (&self.items, &self.view, &self.kloxy) {
+            (Some(it), _, _) => it.clone(),
+            (None, Some(s), _) => Arc::new(items_of(s, self.num)),
+            (None, None, Some(it)) => it.clone(),
+            (None, None, None) => Arc::new(vec![]),
         }
     }
 
@@ -51,7 +56,7 @@ impl PageJob {
         let built = self.items.is_none().then(|| items.clone());
         // empty fields of the PLC symbols: grey hints, on screen only (not in the draw list, so not in the PDF)
         let hints = self.view.as_ref().map(|s| kxplant::plc::view::hints(s, self.num)).unwrap_or_default();
-        let bytes = kxrender::picture::page_picture(self.view.as_ref(), self.num, &items, hints);
+        let bytes = kxrender::picture::page_picture(&self.header, &items, hints);
         PageOut { bytes, us: t.elapsed().as_micros() as u64, num: self.num, gen: self.gen, built }
     }
 }

@@ -258,7 +258,7 @@ impl Workspace {
 
     fn grips_compute(&mut self, page: i64) -> Vec<(P, u8)> {
         let items = self.doc.page_items(page);
-        let Some(m) = self.doc.session.as_ref().and_then(|s| s.model(page)) else { return vec![] };
+        let Some(m) = self.doc.model(page) else { return vec![] };
         let sel: std::collections::HashSet<kxmodel::ElementId> = self.sel_ids().into_iter().collect();
         let mut out: Vec<(P, u8)> = Vec::new();
         for d in m.devices.iter().filter(|d| d.members.iter().any(|i| sel.contains(i))).take(MAX_GROUPS) {
