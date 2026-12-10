@@ -10,7 +10,7 @@ use kxkxp::drawing::Drawing;
 use kxkxp::file::{self, Device, Item, Part};
 use kxkxp::map;
 use kxmodel::breaks;
-use kxmodel::edit::{Edit, Figure, Look, Schematic, SheetEdit, Symbol, Turn};
+use kxmodel::edit::{Edit, Figure, Look, Schematic, SheetEdit, Splice, Symbol, Turn};
 use kxmodel::{ElementId, Field, SheetId};
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -96,7 +96,8 @@ impl<S: Schematic + ?Sized> Ctx<'_, S> {
             shown.clone()
         };
         let at = shifted(d.at, self.by);
-        let Some(new) = self.apply(Edit::Place { sheet: self.sheet, symbol, at, tag }) else { return };
+        let turn: Vec<Turn> = d.mirror.then_some(Turn::MirrorX).into_iter().chain((0..d.turn % 4).map(|_| Turn::Left)).collect();
+        let Some(new) = self.apply(Edit::Place { sheet: self.sheet, symbol, at, tag, turn, splice: Splice::default() }) else { return };
         let Some(first) = new.first().copied() else { return };
         if d.role == file::Role::Main && taken {
             let now = self.s.sheet(self.sheet).and_then(|m| m.device_of(first).map(|p| p.tag()));
@@ -104,7 +105,6 @@ impl<S: Schematic + ?Sized> Ctx<'_, S> {
                 self.renewed.insert(old, now);
             }
         }
-        self.pose(first, d);
         self.texts(first, d, rec, class);
     }
 
@@ -120,16 +120,6 @@ impl<S: Schematic + ?Sized> Ctx<'_, S> {
         let potential = d.parts.iter().find_map(|p| if let Part::Pin { name, .. } = p { Some(name.trim().to_string()) } else { None }).unwrap_or_default();
         let points = self.s.break_points();
         breaks::tag_source(&points, page, &potential, onward).map(|p| p.tag.clone()).filter(|t| !t.is_empty()).or_else(|| shown_tag(d))
-    }
-
-    fn pose(&mut self, first: ElementId, d: &Device) {
-        let mut turns = |t: Turn| self.s.apply(&Edit::Turn { sheet: self.sheet, ids: vec![first], turn: t });
-        if d.mirror {
-            let _ = turns(Turn::MirrorX);
-        }
-        for _ in 0..d.turn % 4 {
-            let _ = turns(Turn::Left);
-        }
     }
 
     /// The article, the numbered texts, the free fields and the pin names of the device as the drawing had them.

@@ -111,6 +111,8 @@ pub struct AttrReport {
     /// the groups of nets in which at least one source sets a potential
     pub groups: Vec<PotentialGroup>,
     pub findings: Vec<AttrFinding>,
+    /// every net of every sheet with the joined net it belongs to: nets with the same number are conductively one
+    pub roots: HashMap<(SheetId, usize), usize>,
 }
 
 impl AttrReport {
@@ -184,6 +186,9 @@ pub fn check(sheets: &[SheetView], devices: &Devices) -> AttrReport {
         by_root.entry(dsu.find(n)).or_default().push(n);
     }
     let mut report = AttrReport::default();
+    for (n, (si, net)) in nodes.iter().enumerate() {
+        report.roots.insert((sheets[*si].id, *net), dsu.find(n));
+    }
     for (root, members) in by_root {
         let group_sources: Vec<Source> = members.iter().flat_map(|n| sources[*n].iter().cloned()).collect();
         if !group_sources.is_empty() {

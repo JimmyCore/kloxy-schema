@@ -2,13 +2,15 @@
 // Wie AutoCAD: ein Klick auf einen Schalter schaltet, der kleine Pfeil daneben (oder Rechtsklick) öffnet seine Einstellungen.
 // Eingeschaltet = gefüllte Fläche mit feiner Kante, kein Unterstrich, keine Erklärkarten. Feste Breiten: nichts springt.
 
-import { CaretDown, CheckCircle, SidebarSimple, SquareHalfBottom, Warning } from "@phosphor-icons/react";
+import { CaretDown, CheckCircle, FolderSimple, SidebarSimple, SquareHalfBottom, Warning } from "@phosphor-icons/react";
 import { showTab } from "../dock/actions";
 import { useEffect, useState, type ReactNode } from "react";
 import { command, runCommand } from "../commands/registry";
 import { store, useUi, view, type LineMode } from "../state";
 import { GridControls, type GridPart } from "../settings/GridControls";
 import { Seg } from "../settings/controls";
+import { ProjectControls, useProjectState } from "../project/ProjectField";
+import { fieldLabel, fieldTip, fieldWarns } from "../project/solutionLogic";
 
 const MODES: { id: LineMode; label: string; tip: string }[] = [
   { id: "90", label: "90°", tip: "Rechtwinklig, ein Knick (Tab wechselt den Knick)" },
@@ -17,7 +19,7 @@ const MODES: { id: LineMode; label: string; tip: string }[] = [
   { id: "frei", label: "Frei", tip: "Beliebiger Winkel" },
 ];
 
-type Pop = GridPart | "zoom" | null;
+type Pop = GridPart | "zoom" | "projekt" | null;
 
 /** Einstellungen eines Felds über der Statusleiste, links am Feld ausgerichtet. Schliesst mit Esc und Klick daneben. */
 function Popover({ anchor, title, onClose, children, width = 380 }: { anchor: DOMRect; title: string; onClose: () => void; children: ReactNode; width?: number }) {
@@ -103,6 +105,7 @@ export function StatusBar() {
   const problems = useUi((s) => s.problems.length);
   const ws = useUi((s) => s.workspace);
   useUi((s) => s.ready);
+  const [prj, reloadPrj] = useProjectState();
   const [pop, setPop] = useState<Pop>(null);
   const [anchor, setAnchor] = useState<DOMRect | null>(null);
   const open = (which: Exclude<Pop, null>) => {
@@ -111,12 +114,32 @@ export function StatusBar() {
     setAnchor(el ? el.getBoundingClientRect() : null);
     setPop(which);
   };
-  const titles: Record<Exclude<Pop, null>, string> = { raster: "Raster", fang: "Fangen", spur: "Fang-Spur und Hilfslinien", zoom: "Zoom" };
+  const titles: Record<Exclude<Pop, null>, string> = { raster: "Raster", fang: "Fangen", spur: "Fang-Spur und Hilfslinien", zoom: "Zoom", projekt: prj?.name ? `Projekt ${prj.name}` : "Projekt" };
   return (
     <footer className="sg-status">
       <span className="sg-mono sg-muted sg-spos">{p ? `x ${Math.round(p.x)}  y ${Math.round(p.y)}` : "x –  y –"}</span>
       <span className="sg-mono sg-muted sg-spage">{p ? `Blatt ${p.page}` : ""}</span>
       <span style={{ flex: 1, minWidth: 0 }} />
+      {prj?.open && (
+        <>
+          <button
+            type="button"
+            data-sfield="projekt"
+            className={`sg-sbtn sg-sproj${pop === "projekt" ? " is-open" : ""}`}
+            aria-haspopup="dialog"
+            aria-expanded={pop === "projekt"}
+            title={fieldTip(prj)}
+            onClick={() => {
+              if (pop !== "projekt") void reloadPrj();
+              open("projekt");
+            }}
+          >
+            {fieldWarns(prj) ? <Warning size={14} weight="bold" /> : <FolderSimple size={14} />}
+            <span>{fieldLabel(prj)}</span>
+          </button>
+          <span className="sg-sep" style={{ height: 14 }} />
+        </>
+      )}
       <button
         type="button"
         className={`sg-sbtn sg-scount${bottom ? " is-open" : ""}`}
@@ -158,8 +181,8 @@ export function StatusBar() {
         ))}
       </span>
       {pop && anchor && (
-        <Popover anchor={anchor} title={titles[pop]} onClose={() => setPop(null)} width={pop === "zoom" ? 300 : 380}>
-          {pop === "zoom" ? <ZoomControls close={() => setPop(null)} /> : <GridControls part={pop} />}
+        <Popover anchor={anchor} title={titles[pop]} onClose={() => setPop(null)} width={pop === "zoom" ? 300 : pop === "projekt" ? 440 : 380}>
+          {pop === "zoom" ? <ZoomControls close={() => setPop(null)} /> : pop === "projekt" ? <ProjectControls st={prj} reload={reloadPrj} /> : <GridControls part={pop} />}
         </Popover>
       )}
     </footer>

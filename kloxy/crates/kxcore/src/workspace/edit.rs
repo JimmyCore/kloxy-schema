@@ -49,11 +49,24 @@ impl Document {
     /// Runs `f` on the open schematic as one undo step for page `page`. A refused edit, or one that changed nothing,
     /// leaves no step; a refused edit on kloxy is taken back whole.
     pub fn edit<T>(&mut self, page: i64, f: impl FnOnce(&mut dyn Schematic) -> Result<T, EditError>) -> Result<Edited<T>, EditError> {
+        self.edit_joined(page, false, f)
+    }
+
+    /// [`Document::edit`]; with `join` the edit becomes part of the last undo step (a key held down).
+    pub fn edit_joined<T>(&mut self, page: i64, join: bool, f: impl FnOnce(&mut dyn Schematic) -> Result<T, EditError>) -> Result<Edited<T>, EditError> {
         if self.session.is_some() {
-            return self.edit_ewf(page, f);
+            return self.edit_ewf(page, join, f);
         }
         let k = self.kloxy.as_mut().ok_or_else(|| EditError::Refused(crate::commands::EWF_ONLY.into()))?;
+        // the joined step is taken back for the mark and brought again: the new step holds both
+        let joined = if join { self.kloxy_steps.undo.pop() } else { None };
+        if let Some(prev) = &joined {
+            prev.revert(k);
+        }
         let mark = k.mark();
+        if let Some(prev) = &joined {
+            prev.apply(k);
+        }
         let sheet = k.open_sheet(page);
         let was = sheet.and_then(|id| k.sheet(id));
         let done = f(k).and_then(|value| kloxy_rules(k, page, sheet, was.as_deref()).map(|_| value));
@@ -67,30 +80,44 @@ impl Document {
                     self.kloxy_steps.dirty = true;
                     // an edit may reach other sheets (a renamed device)
                     self.touch_all();
+                } else if let Some(prev) = joined {
+                    self.kloxy_steps.undo.push(prev);
                 }
                 Ok(Edited { value, changed })
             }
             Err(e) => {
                 step.revert(k);
+                if let Some(prev) = joined {
+                    prev.apply(k);
+                    self.kloxy_steps.undo.push(prev);
+                }
                 Err(e)
             }
         }
     }
 
-    /// [`Document::edit`] on the EWF session: the step is a checkpoint, what changed is what the transaction saw.
-    fn edit_ewf<T>(&mut self, page: i64, f: impl FnOnce(&mut dyn Schematic) -> Result<T, EditError>) -> Result<Edited<T>, EditError> {
-        self.checkpoint();
+    /// [`Document::edit`] on the EWF session: the step is a checkpoint (none when `join`), what changed is what the
+    /// transaction saw.
+    fn edit_ewf<T>(&mut self, page: i64, join: bool, f: impl FnOnce(&mut dyn Schematic) -> Result<T, EditError>) -> Result<Edited<T>, EditError> {
+        if !join {
+            self.checkpoint();
+        }
         let Some(s) = self.session.as_mut() else { return Err(EditError::Refused("Kein Schema geöffnet.".into())) };
         let tx = s.begin();
         let done = f(s);
         let changed = tx.page_ops(s, page).len();
         match done {
             Ok(value) if changed > 0 => {
+                if join {
+                    self.joins += 1;
+                }
                 self.touch(page);
                 Ok(Edited { value, changed })
             }
             done => {
-                self.drop_checkpoint();
+                if !join {
+                    self.drop_checkpoint();
+                }
                 done.map(|value| Edited { value, changed })
             }
         }

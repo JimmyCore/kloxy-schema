@@ -8,6 +8,7 @@ pub mod connect;
 pub mod drawing;
 pub mod feeder;
 pub mod follow;
+pub mod group;
 pub mod kits;
 pub mod linemode;
 pub mod rails;

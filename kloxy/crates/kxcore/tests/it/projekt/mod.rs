@@ -12,6 +12,7 @@ mod kloxy_makro;
 mod kontextmenue;
 mod pruefungen;
 mod sheet_layout;
+mod solution;
 mod struktur;
 mod suche;
 mod verweise;

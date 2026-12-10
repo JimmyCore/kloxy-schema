@@ -5,7 +5,7 @@ use kxewf::library::{Library, SymbolFile};
 use kxewf::session::store::definition;
 use kxewf::session::Session;
 use kxewf::style::Attr;
-use kxmodel::edit::{Edit, EditError, Figure, Fill, Look, Rgb, Router, Store, Stroke, Symbol, SymbolBody, SymbolDef, Turn, Wires};
+use kxmodel::edit::{Edit, EditError, Figure, Fill, Look, Rgb, Router, Splice, Store, Stroke, Symbol, SymbolBody, SymbolDef, Turn, Wires};
 use kxmodel::{Align, Class, ElementId, Field, Rect, ShapeKind, Sheet, SheetId, What, P};
 use std::sync::{Arc, Mutex};
 
@@ -113,14 +113,14 @@ fn a_placed_device_comes_with_its_parts_and_a_tag() {
     let (mut s, sheet, _p) = open("place");
     let o = free_spot(&model(&s));
     let at = [o[0] + 100.0, o[1] + 100.0];
-    let r = s.apply(&Edit::Place { sheet, symbol: Symbol::Named("ETR016".into()), at, tag: Some("-102K9".into()) }).unwrap();
+    let r = s.apply(&Edit::Place { sheet, symbol: Symbol::Named("ETR016".into()), at, tag: Some("-102K9".into()), turn: vec![], splice: Splice::default() }).unwrap();
     let m = model(&s);
     let d = m.device_of(r.new[0]).expect("a device");
     assert!(r.new.iter().all(|id| d.contains(*id)), "only the parts of the device are new");
     assert_eq!(d.tag(), "-102K9");
     assert_ne!(d.class, Class::Other);
 
-    let e = s.apply(&Edit::Place { sheet, symbol: Symbol::Named("GIBTSNICHT".into()), at, tag: None }).unwrap_err();
+    let e = s.apply(&Edit::Place { sheet, symbol: Symbol::Named("GIBTSNICHT".into()), at, tag: None, turn: vec![], splice: Splice::default() }).unwrap_err();
     assert_eq!(e, EditError::NoSymbol("GIBTSNICHT".into()));
 }
 
@@ -135,13 +135,13 @@ fn a_device_brought_with_its_definition_is_placed_like_the_session_places_the_fi
     s.symbol_lookup = None;
     let def = Arc::new(definition(&file, Some("Elektrotechnik")));
     assert_eq!((def.name.as_str(), def.library.as_deref()), ("ETR016", Some("Elektrotechnik")));
-    let r = s.apply(&Edit::Place { sheet, symbol: Symbol::Defined(def), at: o, tag: Some("-102K8".into()) }).unwrap();
+    let r = s.apply(&Edit::Place { sheet, symbol: Symbol::Defined(def), at: o, tag: Some("-102K8".into()), turn: vec![], splice: Splice::default() }).unwrap();
     twin.place_symbol(PAGE, &file, o, Some("-102K8")).unwrap();
     assert_eq!(s.doc(PAGE).unwrap().to_bytes(), twin.doc(PAGE).unwrap().to_bytes(), "same bytes as placing the file");
     assert_eq!(model(&s).device_of(r.new[0]).map(|d| d.tag()), Some("-102K8".to_string()));
 
     let broken = Arc::new(SymbolDef { name: "KAPUTT".into(), library: None, body: SymbolBody::Ewf(b"kein Symbol".to_vec()) });
-    assert!(matches!(s.apply(&Edit::Place { sheet, symbol: Symbol::Defined(broken), at: o, tag: None }), Err(EditError::Refused(_))));
+    assert!(matches!(s.apply(&Edit::Place { sheet, symbol: Symbol::Defined(broken), at: o, tag: None, turn: vec![], splice: Splice::default() }), Err(EditError::Refused(_))));
 }
 
 /// A router that records what it was asked and lays every wire straight.
