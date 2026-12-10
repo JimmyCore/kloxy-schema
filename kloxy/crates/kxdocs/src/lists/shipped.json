@@ -1,0 +1,201 @@
+[
+  {
+    "id": "inhalt",
+    "title": "Inhaltsverzeichnis",
+    "subject": "sheet",
+    "columns": [
+      { "header": "Blatt", "value": { "field": "number" } },
+      { "header": "Index", "value": { "field": "revision" } },
+      { "header": "Anlage", "value": { "field": "plant.code" } },
+      { "header": "Ort", "value": { "field": "location.code" } },
+      { "header": "Titel", "value": { "field": "title" } }
+    ]
+  },
+  {
+    "id": "geraete",
+    "title": "Geräteliste",
+    "subject": "device",
+    "filter": [
+      { "path": "tag", "set": true },
+      { "path": "class", "not_in": ["terminal", "cable"] }
+    ],
+    "group": [{ "field": "plant.code" }, { "field": "place.code" }, { "field": "tag" }],
+    "sort": [
+      { "value": { "field": "plant.code" }, "natural": true },
+      { "value": { "field": "place.code" }, "natural": true },
+      { "value": { "field": "tag" }, "natural": true }
+    ],
+    "columns": [
+      { "header": "Kennzeichen", "value": { "field": "tag" }, "format": { "prefix": "-" } },
+      { "header": "Anlage", "value": { "field": "plant.code" } },
+      { "header": "Ort", "value": { "field": "place.code" } },
+      { "header": "Bezeichnung", "value": { "field": "description" } },
+      { "header": "Artikel", "value": { "field": "article" } },
+      { "header": "Lage", "value": { "field": "locations" } },
+      { "header": "Symbol", "value": { "field": "symbol" } },
+      { "header": "Teile", "value": { "field": "parts" } }
+    ]
+  },
+  {
+    "id": "kabel",
+    "title": "Kabelliste",
+    "subject": "device",
+    "filter": [
+      { "path": "tag", "set": true },
+      { "path": "class", "in": ["cable"] }
+    ],
+    "group": [{ "field": "plant.code" }, { "field": "place.code" }, { "field": "tag" }],
+    "sort": [
+      { "value": { "field": "plant.code" }, "natural": true },
+      { "value": { "field": "place.code" }, "natural": true },
+      { "value": { "field": "tag" }, "natural": true }
+    ],
+    "columns": [
+      { "header": "Kennzeichen", "value": { "field": "tag" }, "format": { "prefix": "-" } },
+      { "header": "Anlage", "value": { "field": "plant.code" } },
+      { "header": "Ort", "value": { "field": "place.code" } },
+      { "header": "Bezeichnung", "value": { "field": "description" } },
+      { "header": "Artikel", "value": { "field": "article" } },
+      { "header": "Lage", "value": { "field": "locations" } },
+      { "header": "Symbol", "value": { "field": "symbol" } },
+      { "header": "Teile", "value": { "field": "parts" } }
+    ]
+  },
+  {
+    "id": "stueck",
+    "title": "Stückliste",
+    "subject": "device",
+    "filter": [
+      { "path": "role", "in": ["main"] },
+      { "path": "article", "set": true },
+      { "path": "by_others", "not_in": ["true"] }
+    ],
+    "group": [{ "field": "article" }],
+    "sort": [{ "value": { "field": "article" } }],
+    "columns": [
+      { "header": "Artikel", "value": { "field": "article" } },
+      { "header": "Anzahl", "value": "count" },
+      { "header": "Benennung", "value": { "field": "symbol" } },
+      { "header": "Kennzeichen", "value": { "join": "tag" }, "format": { "prefix": "-" } }
+    ]
+  },
+  {
+    "id": "klemmen",
+    "title": "Klemmenplan",
+    "subject": "terminal",
+    "columns": [
+      { "header": "Leiste", "value": { "field": "strip.tag" } },
+      { "header": "Klemme", "value": { "field": "number" } },
+      { "header": "Typ", "value": { "field": "article" } },
+      { "header": "Ziel innen", "value": { "field": "inner.device.tag" } },
+      { "header": "Anschluss", "value": { "field": "inner.name" } },
+      { "header": "Ziel aussen", "value": { "field": "outer.device.tag" } },
+      { "header": "Anschluss", "value": { "field": "outer.name" } },
+      { "header": "Kabel", "value": { "field": "cable.tag" } },
+      { "header": "Ader", "value": { "field": "core.name" } },
+      { "header": "Lage", "value": { "field": "location" } }
+    ]
+  },
+  {
+    "id": "eingabe",
+    "title": "E/A-Liste",
+    "subject": "data_point",
+    "columns": [
+      { "header": "Anlage", "value": { "field": "plant.code" }, "width": 1.5 },
+      { "header": "Aggregat", "value": { "field": "aggregate" }, "width": 3.0 },
+      { "header": "Datenpunkt", "value": { "field": "code" }, "width": 1.5 },
+      { "header": "Funktion", "value": { "field": "function" }, "width": 2.0 },
+      { "header": "Gerät", "value": { "field": "device.designation" }, "width": 3.0 },
+      { "header": "Kanal", "value": { "fields": ["channel", "controller_pin"] }, "width": 3.0 },
+      { "header": "Blatt", "value": { "field": "sheet.number" } }
+    ]
+  },
+  {
+    "id": "anlagen",
+    "title": "Anlagenliste",
+    "subject": "sheet_function",
+    "columns": [
+      { "header": "Anlage", "value": { "field": "sheet.plant.code" } },
+      { "header": "Bezeichnung", "value": { "field": "sheet.plant.name" } },
+      { "header": "Ort", "value": { "field": "sheet.location.code" } },
+      { "header": "Blatt", "value": { "field": "sheet.number" } },
+      { "header": "Blatttitel", "value": { "field": "sheet.title" } },
+      { "header": "Spalte", "value": { "field": "column" } },
+      { "header": "Funktion / Aggregat", "value": { "field": "title" } }
+    ]
+  },
+  {
+    "id": "bauteile",
+    "title": "Bauteilliste",
+    "subject": "device",
+    "filter": [
+      { "path": "role", "in": ["main"] },
+      { "path": "class", "not_in": ["cable", "plc-channel", "break"] }
+    ],
+    "group": [{ "first": ["place.code", "sheet.location.code"] }, { "field": "item" }],
+    "sort": [{ "value": { "first": ["place.code", "sheet.location.code"] } }, { "value": { "field": "item" } }],
+    "subtotal": { "by": 1 },
+    "columns": [
+      { "header": "Schrank", "value": { "first": ["place.code", "sheet.location.code"] }, "format": { "prefix": "+", "empty": "(ohne Ort)" }, "total": "same" },
+      { "header": "Anzahl", "value": "count" },
+      { "header": "Typ", "value": { "field": "article" }, "total": { "text": "Summe" } },
+      { "header": "Bezeichnung", "value": { "first": ["article_data.name", "symbol"] } },
+      { "header": "Hersteller", "value": { "field": "article_data.maker" } },
+      { "header": "Lieferant", "value": { "field": "article_data.supplier" } },
+      { "header": "Preis", "value": { "field": "article_data.price" }, "format": { "decimals": 2 } },
+      { "header": "Gesamt", "value": { "sum": "article_data.price" }, "format": { "decimals": 2 }, "total": "sum" },
+      { "header": "Breite mm", "value": { "field": "article_data.width_mm" }, "format": { "decimals": 0 }, "total": "sum" },
+      { "header": "Masse kg", "value": { "field": "article_data.mass_kg" }, "format": { "decimals": 2 }, "total": "sum" },
+      { "header": "Kennzeichen", "value": { "join": "tag" }, "format": { "prefix": "-", "sep": " " }, "total": { "rows_without": { "path": "article_data.price", "text": "{} ohne Preis" } } },
+      { "header": "ETIM", "value": { "field": "article_data.etim" } },
+      { "header": "Artikelnr.", "value": { "field": "article_data.order_number" } }
+    ]
+  },
+  {
+    "id": "adern",
+    "title": "Kabelliste (Adern)",
+    "subject": "core",
+    "columns": [
+      { "header": "Kabel", "value": { "field": "cable.tag" } },
+      { "header": "Typ", "value": { "field": "cable.article" } },
+      { "header": "Querschnitt", "value": { "field": "cross_section_mm2" } },
+      { "header": "Ader", "value": { "field": "name" } },
+      { "header": "Farbe", "value": { "field": "color" } },
+      { "header": "Von", "value": { "field": "from.designation" } },
+      { "header": "Nach", "value": { "field": "to.designation" } },
+      { "header": "Potential", "value": { "field": "potential.name" } },
+      { "header": "Blatt", "value": { "field": "sheet.number" } }
+    ]
+  },
+  {
+    "id": "verbindungen",
+    "title": "Verbindungsliste",
+    "subject": "conductor",
+    "columns": [
+      { "header": "Blatt", "value": { "field": "sheet.number" } },
+      { "header": "Nr.", "value": { "field": "number" } },
+      { "header": "Potential", "value": { "field": "potential.name" } },
+      { "header": "Von", "value": { "field": "from.designation" } },
+      { "header": "Nach", "value": { "field": "to.designation" } },
+      { "header": "Adern", "value": { "field": "cores" } }
+    ]
+  },
+  {
+    "id": "datenpunkte",
+    "title": "Datenpunktliste",
+    "subject": "data_point",
+    "columns": [
+      { "header": "Anlage", "value": { "field": "plant.code" } },
+      { "header": "Ort", "value": { "field": "location.code" } },
+      { "header": "Aggregat", "value": { "field": "aggregate" } },
+      { "header": "Datenpunkt", "value": { "field": "code" } },
+      { "header": "Funktion", "value": { "field": "function" } },
+      { "header": "Gerät", "value": { "field": "device.tag" } },
+      { "header": "Benennung", "value": { "field": "device.description" } },
+      { "header": "Blatt", "value": { "field": "sheet.number" } },
+      { "header": "Kanal", "value": { "field": "channel" } },
+      { "header": "Steuergerät:Anschluss", "value": { "field": "controller_pin" } },
+      { "header": "Klemmen", "value": { "field": "terminals" } }
+    ]
+  }
+]

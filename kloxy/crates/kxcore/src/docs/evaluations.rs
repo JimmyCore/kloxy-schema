@@ -27,7 +27,7 @@ impl Document {
 
     /// Table sheet of the parts list (all cabinets one below the other).
     pub fn parts_table_spec(&self, src: &ArtSources) -> Result<TableSpec, String> {
-        ev::parts_table_spec(self.eval_session()?, &src.paths())
+        ev::parts_table_spec(self.eval_session()?, self.kp.as_ref(), &src.paths())
     }
 
     /// Writes an evaluation as CSV (semicolon, UTF-8 with BOM). Returns the number of data rows.

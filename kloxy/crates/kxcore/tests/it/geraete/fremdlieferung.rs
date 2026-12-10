@@ -2,9 +2,8 @@
 
 use kxcore::{exec, exec_arg, Workspace};
 
-fn parts_tags(w: &Workspace) -> Vec<String> {
-    let s = w.doc.session.as_ref().unwrap();
-    let t = kxdocs::lists::table(s, w.doc.kp.as_ref(), "stueck", "Stückliste").unwrap();
+fn parts_tags(w: &mut Workspace) -> Vec<String> {
+    let t = w.doc.list_data("stueck").unwrap();
     t.rows.iter().map(|r| r[3].clone()).collect()
 }
 
@@ -23,19 +22,19 @@ fn a_device_supplied_by_others_leaves_the_parts_list_and_undo_brings_it_back() {
     w.doc.session.as_mut().unwrap().ensure_loaded(page).unwrap();
     let symbol = w.doc.session.as_ref().unwrap().model(page).unwrap().devices.iter().find(|d| d.placement == Some(sym)).unwrap().symbol;
     w.select_ids(page, [symbol]);
-    assert!(parts_tags(&w).iter().any(|t| t.contains(&tag)), "{tag} in the parts list");
+    assert!(parts_tags(&mut w).iter().any(|t| t.contains(&tag)), "{tag} in the parts list");
 
     let r = exec(&mut w, "dev.foreign");
     assert!(r.ok, "{}", r.message);
     assert!(r.message.contains("Fremdlieferung"), "{}", r.message);
-    assert!(!parts_tags(&w).iter().any(|t| t.contains(&tag)), "{tag} supplied by others is not ordered");
+    assert!(!parts_tags(&mut w).iter().any(|t| t.contains(&tag)), "{tag} supplied by others is not ordered");
     // stored in the project file next to the schematic
     let file = std::fs::read_to_string(kxsdk::project::sidecar::sidecar_path(_p.path())).unwrap();
     assert!(file.contains("\"foreign\""), "{file}");
 
     assert!(exec(&mut w, "edit.undo").ok);
     assert!(w.doc.kp.as_ref().unwrap().foreign.is_empty());
-    assert!(parts_tags(&w).iter().any(|t| t.contains(&tag)));
+    assert!(parts_tags(&mut w).iter().any(|t| t.contains(&tag)));
 
     w.select_ids(page, [symbol]);
     assert!(exec_arg(&mut w, "dev.foreign", Some("an")).ok);
