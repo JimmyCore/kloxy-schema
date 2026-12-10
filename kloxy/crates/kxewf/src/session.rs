@@ -124,6 +124,7 @@ mod delta;
 mod merge;
 mod objects;
 mod pagenew;
+pub use pagenew::form_sheet;
 pub mod pages;
 pub(crate) mod rotate;
 mod save;
@@ -178,31 +179,13 @@ pub use pages::PageSettings;
 pub use save::copy_dir;
 pub use tags::TagFormat;
 
-/// Today as `YYYY-MM-DD` (UTC, no external crates).
-pub fn today() -> String {
-    let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0) as i64;
-    let (y, m, d) = civil_from_days(secs.div_euclid(86400));
-    format!("{y:04}-{m:02}-{d:02}")
-}
+pub use kxmodel::form::today;
 
 pub fn now_stamp() -> String {
     let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0) as i64;
-    let (y, m, d) = civil_from_days(secs.div_euclid(86400));
+    let (y, m, d) = kxmodel::form::civil_from_days(secs.div_euclid(86400));
     let s = secs.rem_euclid(86400);
     format!("{y:04}{m:02}{d:02}-{:02}{:02}{:02}", s / 3600, (s / 60) % 60, s % 60)
-}
-
-fn civil_from_days(z: i64) -> (i64, u32, u32) {
-    let z = z + 719468;
-    let era = z.div_euclid(146097);
-    let doe = z.rem_euclid(146097);
-    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
-    let y = yoe + era * 400;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let d = (doy - (153 * mp + 2) / 5 + 1) as u32;
-    let m = if mp < 10 { mp + 3 } else { mp - 9 } as u32;
-    (if m <= 2 { y + 1 } else { y }, m, d)
 }
 
 /// Default style for new drawing objects.
@@ -569,29 +552,9 @@ pub fn fit_rect(o: &mut Obj, text: &str) {
     o.raw_set_nums("rect", &[x, r[1], w, r[3]]);
 }
 
-fn format_date(iso: &str, fmt: &str) -> String {
-    let p: Vec<&str> = iso.split('-').collect();
-    if p.len() != 3 {
-        return iso.into();
-    }
-    let (y, m, d) = (p[0], p[1], p[2]);
-    let mi: u32 = m.parse().unwrap_or(1);
-    let di: u32 = d.parse().unwrap_or(1);
-    fmt.replace("yyyy", y).replace("yy", y.get(2..).unwrap_or(y)).replace("dd", &format!("{di:02}")).replace("MM", &format!("{mi:02}")).replace('d', &di.to_string()).replace('M', &mi.to_string())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    #[test]
-    fn dates() {
-        assert_eq!(civil_from_days(0), (1970, 1, 1));
-        assert_eq!(civil_from_days(20404), (2025, 11, 12));
-        assert_eq!(civil_from_days(19782), (2024, 2, 29));
-        assert_eq!(format_date("2026-03-07", "dd.MM.yyyy"), "07.03.2026");
-        assert_eq!(format_date("2026-03-07", "d.M.yy"), "7.3.26");
-    }
-
     #[test]
     fn the_index_follows_the_sheets() {
         let p = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../marketing/demo-aufnahmen/projekt/stand-3/Mehrzweckhalle_Nord.ewf");
