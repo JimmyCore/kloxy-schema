@@ -37,6 +37,12 @@ pub async fn device_check(core: State<'_, CoreHandle>) -> Result<Findings, Strin
     core.call_r(|c| c.doc.device_check()).await
 }
 
+/// Frames of the symbols on a page that belong to no device.
+#[tauri::command]
+pub async fn loose_marks(core: State<'_, CoreHandle>, num: i64) -> Result<Vec<[f64; 4]>, String> {
+    core.call(move |c| c.doc.loose_marks(num)).await
+}
+
 #[tauri::command]
 pub async fn pipe_check(core: State<'_, CoreHandle>) -> Result<Findings, String> {
     core.call_r(|c| c.doc.pipe_check()).await

@@ -10,6 +10,8 @@ export interface Loaded {
   loading: boolean;
   /** frames of the locked objects (marked with a lock) */
   locks: [number, number, number, number][];
+  /** frames of the symbols that belong to no device (marked with "?") */
+  loose: [number, number, number, number][];
   /** pins (setting "always show"): open or connected */
   pins: { pt: [number, number]; connected: boolean }[];
   /** counter of the load requests: an older request must not overwrite a newer one */

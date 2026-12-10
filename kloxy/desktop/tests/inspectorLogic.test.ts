@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import {
   clamp,
   coilText,
+  linkTarget,
   dragStart,
   dragValue,
   fieldTip,
@@ -154,4 +155,14 @@ test("sheet bar texts", () => {
   assert.equal(sheetLine("Einspeisung", "=A1"), "Einspeisung, =A1");
   assert.equal(sheetLine("", "=A1"), "=A1");
   assert.equal(sheetLine("", ""), "");
+});
+
+test("a tag typed at a part symbol links it to a device it can join", () => {
+  const v = { tag: "", conns: [], offer: ["-101X1", "-102Q4"], part: true, terminal: "FEX007" };
+  assert.equal(linkTarget(v, "Kennzeichen", "101x1"), "-101X1");
+  assert.equal(linkTarget(v, "Kennzeichen", " -102Q4 "), "-102Q4");
+  assert.equal(linkTarget(v, "Kennzeichen", "-ZZ9"), null, "no such device: the text is set as typed");
+  assert.equal(linkTarget(v, "Bezeichnung", "-101X1"), null, "only the tag field");
+  assert.equal(linkTarget({ ...v, part: false }, "Kennzeichen", "-101X1"), null, "a main symbol is renamed, not linked");
+  assert.equal(linkTarget(null, "Kennzeichen", "-101X1"), null);
 });

@@ -338,6 +338,17 @@ impl Document {
         Ok(Findings { gen: self.gen, items, note: String::new() })
     }
 
+    /// Frames of the symbols on `page` that belong to no device, for the `?` on the sheet.
+    pub fn loose_marks(&mut self, page: i64) -> Vec<[f64; 4]> {
+        let Some(s) = self.session.as_mut().filter(|s| s.project().is_some()) else { return vec![] };
+        let views = kxsdk::devices::loose_on(&s.devices(), page);
+        if views.is_empty() || s.ensure_loaded(page).is_err() {
+            return vec![];
+        }
+        let Some(m) = s.model(page) else { return vec![] };
+        m.devices.iter().filter(|d| d.placement.is_some_and(|p| views.contains(&p))).filter_map(|d| m.extent(d.symbol)).collect()
+    }
+
     fn chan_report(&mut self) -> Result<std::sync::Arc<kxewf::session::chantext::ChanReport>, String> {
         let s = self.session.as_mut().ok_or("Kein Schema geöffnet.")?;
         s.channel_report().map_err(|e| format!("Potentiale konnten nicht berechnet werden: {e}"))

@@ -280,6 +280,8 @@ export const core = {
   setPage: (num: number) => invoke<void>("set_page", { num }),
   pinOverlay: (page: number) => quick<{ pt: [number, number]; connected: boolean }[]>("pin_overlay", { page }),
   lockedFrames: (num: number) => quick<[number, number, number, number][]>("locked_frames", { num }),
+  /** frames of the symbols on a page that belong to no device */
+  looseMarks: (num: number) => quick<[number, number, number, number][]>("loose_marks", { num }),
   execArg: (id: string, arg: string) => invoke<CommandOut>("exec_arg", { id, arg }),
   symbols: (query: string, page: number) => invoke<SymHit[]>("symbols", { query, page }),
   symbol: async (id: string): Promise<ArrayBuffer> => {

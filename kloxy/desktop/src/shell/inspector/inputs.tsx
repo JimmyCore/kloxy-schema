@@ -1,10 +1,12 @@
 // Input boxes of the inspector: single-line text, multi-line text and numbers. Each commits on blur or Enter, Esc discards.
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { dragStart, dragValue, fmt, parseNumberInput, shownNumber } from "./inspectorLogic";
 
-/** Text box: commits on blur or Enter, Esc discards. A reload does not overwrite anything while the user is typing. */
-export function TextBox({ value, onCommit, mono, placeholder, label, disabled }: { value: string; onCommit: (v: string) => void; mono?: boolean; placeholder?: string; label: string; disabled?: boolean }) {
+/** Text box: commits on blur or Enter, Esc discards. A reload does not overwrite anything while the user is typing.
+ * `list` offers values to pick from while typing. */
+export function TextBox({ value, onCommit, mono, placeholder, label, disabled, list }: { value: string; onCommit: (v: string) => void; mono?: boolean; placeholder?: string; label: string; disabled?: boolean; list?: string[] }) {
+  const listId = useId();
   const [d, setD] = useState(value);
   const focus = useRef(false);
   const cancel = useRef(false);
@@ -14,9 +16,10 @@ export function TextBox({ value, onCommit, mono, placeholder, label, disabled }:
   useEffect(() => {
     if (!focus.current) setD(value);
   }, [value]);
-  return (
+  const input = (
     <input
       className={`sg-input${mono ? " sg-mono" : ""}`}
+      list={list?.length ? listId : undefined}
       value={d}
       disabled={disabled}
       spellCheck={false}
@@ -42,6 +45,17 @@ export function TextBox({ value, onCommit, mono, placeholder, label, disabled }:
         }
       }}
     />
+  );
+  if (!list?.length) return input;
+  return (
+    <>
+      {input}
+      <datalist id={listId}>
+        {list.map((t) => (
+          <option key={t} value={t} />
+        ))}
+      </datalist>
+    </>
   );
 }
 

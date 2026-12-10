@@ -52,6 +52,8 @@ pub struct DevDetail {
     pub coil: Option<Result<String, ()>>,
     /// project (.ewf): the article type can be changed
     pub project: bool,
+    /// connections of the device and where they are drawn; devices a part symbol can be linked to
+    pub views: Option<super::views::ViewsDetail>,
 }
 
 #[derive(Serialize, Clone, Debug)]

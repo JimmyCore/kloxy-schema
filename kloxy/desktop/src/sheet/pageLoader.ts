@@ -16,6 +16,7 @@ export async function loadPage(c: SheetController, num: number, force: boolean):
     const t1 = performance.now();
     const data = decodePage(buf);
     const locks = await core.lockedFrames(num).catch(() => []);
+    const loose = await core.looseMarks(num).catch(() => []);
     const pins = c.pinsAlways ? await core.pinOverlay(num).catch(() => []) : [];
     await prepareImages(data);
     // a newer request (or "refresh") overtook us: drop the result
@@ -24,6 +25,7 @@ export async function loadPage(c: SheetController, num: number, force: boolean):
     p.fetchMs = t1 - t0;
     p.data = data;
     p.locks = locks;
+    p.loose = loose;
     p.pins = pins;
     // an image made during loading with the new revision but the old data is stale
     if (force) c.cache.drop(num);

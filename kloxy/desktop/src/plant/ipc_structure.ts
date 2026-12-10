@@ -132,6 +132,19 @@ export interface DevDetail {
   /** { Ok: Lage } oder { Err: [] } (keine Spule zugeordnet) */
   coil: { Ok: string } | { Err: unknown } | null;
   project: boolean;
+  views: ViewsDetail | null;
+}
+
+/** Connections of a device and where they are drawn; devices a part symbol can be linked to. */
+export interface ViewsDetail {
+  /** tag of the device ("-K1"); empty when the symbol belongs to no device */
+  tag: string;
+  conns: { name: string; at: { label: string; page: number; sym: number; here: boolean }[] }[];
+  /** part symbol: tags it can be linked to, the likeliest first */
+  offer: string[];
+  part: boolean;
+  /** symbol id of the device terminal */
+  terminal: string;
 }
 
 export interface StrokeDetail {

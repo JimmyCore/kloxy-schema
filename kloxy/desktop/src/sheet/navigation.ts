@@ -45,7 +45,7 @@ export function setPagesView(c: SheetController, pages: PageInfo[]) {
   c.cam.cancel();
   c.catalog = pages;
   const shown = c.only === null ? pages : pages.filter((p) => p.num === c.only);
-  c.pages = shown.map((info) => ({ info, data: null, locks: [], pins: [], tok: 0, loading: false, fetchMs: 0, decodeMs: 0 }));
+  c.pages = shown.map((info) => ({ info, data: null, locks: [], loose: [], pins: [], tok: 0, loading: false, fetchMs: 0, decodeMs: 0 }));
   c.clampScroll();
   c.dirty = true;
   c.kick();

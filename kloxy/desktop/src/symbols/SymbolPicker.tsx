@@ -7,6 +7,7 @@ import { execKernel } from "../commands/registry";
 import { core, type SymHit } from "../ipc";
 import { decodePage, drawItems, type PageData } from "../sheet";
 import { store, useUi, view } from "../state";
+import { dragToPlace } from "./dragPlace";
 import { onSymbolsChanged } from "./symbolCache";
 
 const cache = new Map<string, Promise<PageData | null>>();
@@ -105,32 +106,8 @@ export function SymbolPicker() {
     await execKernel("tool.place", h.id);
     void loadSymbol(h.id).then((d) => view.sheet?.seedGhost(h.id, d?.items ?? null));
   };
-  // Ziehen: ein Symbol aus der Liste aufs Blatt ziehen. Ab 8 Pixel Bewegung schliesst der Wähler, das Werkzeug ist scharf und das
-  // Schattenbild folgt dem Zeiger (wie nach der Wahl); Loslassen über dem Blatt setzt das Symbol, daneben bleibt das Werkzeug scharf.
-  const startDrag = (e: React.PointerEvent, h: SymHit) => {
-    if (e.button !== 0) return;
-    const [x0, y0] = [e.clientX, e.clientY];
-    let armed: Promise<void> | null = null;
-    const onMove = (m: PointerEvent) => {
-      if (!armed && Math.hypot(m.clientX - x0, m.clientY - y0) > 8) armed = pick(h);
-    };
-    const end = (u: PointerEvent) => {
-      window.removeEventListener("pointermove", onMove, true);
-      window.removeEventListener("pointerup", end, true);
-      window.removeEventListener("pointercancel", end, true);
-      if (armed && u.type === "pointerup") {
-        const c = view.sheet;
-        // das Werkzeug wird gerade scharf gestellt: erst danach klicken. Esc oder Rechtsklick während des Ziehens haben es beendet:
-        // dann wird nichts gesetzt (und kein Klick im Auswahl-Werkzeug daraus)
-        void armed.then(() => {
-          if (store.get().tool === "place") c?.clickAtClient(u.clientX, u.clientY, u.altKey);
-        });
-      }
-    };
-    window.addEventListener("pointermove", onMove, true);
-    window.addEventListener("pointerup", end, true);
-    window.addEventListener("pointercancel", end, true);
-  };
+  // Ziehen: ein Symbol aus der Liste aufs Blatt ziehen; der Wähler schliesst, sobald das Werkzeug scharf ist
+  const startDrag = (e: React.PointerEvent, h: SymHit) => dragToPlace(e, () => pick(h));
   const onKey = (e: React.KeyboardEvent) => {
     if (e.key === "Escape") {
       e.preventDefault();

@@ -6,7 +6,7 @@ import type { SheetController } from "./controller";
 import { drawAgents } from "./overlayAgents";
 import { drawPointer } from "./overlayCursor";
 import { drawGuides, drawTracks, drawWirePreview } from "./overlayGuides";
-import { drawAcquired, drawAreaBox, drawColumns, drawGrid, drawLineMarks, drawLocalGrid, drawLocks, drawPins, drawRevMarks, drawSim, makePaint } from "./overlayLayers";
+import { drawAcquired, drawAreaBox, drawColumns, drawGrid, drawLineMarks, drawLocalGrid, drawLocks, drawLoose, drawPins, drawRevMarks, drawSim, makePaint } from "./overlayLayers";
 import { calmTarget, POINTER_LIVE_MS } from "./overlayLogic";
 import { drawAutoLinks, drawPlaceTool } from "./overlayPlace";
 import { drawArrayCopies, drawDrag, drawFlash, drawFormField, drawGrips, drawMultiMarks, drawProposal, drawRubber, drawSelectionAndHover } from "./overlaySelection";
@@ -30,6 +30,7 @@ export function drawOverlay(c: SheetController) {
   drawGrid(c, slots);
   drawColumns(c, slots);
   drawLocks(c, slots, paint);
+  drawLoose(c, slots, paint);
   drawPins(c, slots, paint);
   drawSim(c, slots, paint);
   drawRevMarks(c, slots, paint);

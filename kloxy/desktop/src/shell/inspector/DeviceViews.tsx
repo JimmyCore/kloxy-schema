@@ -1,0 +1,71 @@
+// Views of a device in the inspector: where each of its connections is drawn (a click jumps there), a further
+// connection dragged onto the sheet as a device terminal, and for a loose part symbol the devices it can join.
+
+import { HandGrabbing } from "@phosphor-icons/react";
+import { useState } from "react";
+import { execKernel } from "../../commands/registry";
+import type { ViewsDetail } from "../../plant/ipc_structure";
+import { showSymbol } from "../../plant/DeviceTree";
+import { view } from "../../state";
+import { dragToPlace } from "../../symbols/dragPlace";
+import { loadSymbol } from "../../symbols/SymbolPicker";
+import { linkTarget } from "./inspectorLogic";
+import { Field, Sec } from "./layout";
+import { run } from "./run";
+
+/** A tag typed at a part symbol that names a device it can join links it there (one undo step); otherwise the
+ * caller sets the text. Gives whether it linked. */
+export function linkByTag(v: ViewsDetail | null | undefined, label: string, typed: string): boolean {
+  const hit = linkTarget(v, label, typed);
+  if (hit) run("dev.link", `geraet=${hit}`);
+  return !!hit;
+}
+
+/** Arms the place tool for a device terminal of the selected device, named `pin`. */
+async function armTerminal(v: ViewsDetail, pin: string) {
+  await execKernel("dev.view", pin ? `anschluss=${pin}` : "");
+  void loadSymbol(v.terminal).then((d) => view.sheet?.seedGhost(v.terminal, d?.items ?? null));
+}
+
+export function DeviceViews({ v }: { v: ViewsDetail }) {
+  const [pin, setPin] = useState("");
+  const name = pin.trim();
+  const drawn = name ? v.conns.find((c) => c.name === name) : undefined;
+  if (!v.tag) {
+    if (!v.offer.length) return null;
+    return (
+      <Sec id="join" title="Gehört zu keinem Gerät">
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 4, padding: "4px 12px" }}>
+          {v.offer.slice(0, 6).map((t) => (
+            <button key={t} type="button" className="sg-btn sg-mono" title={`Mit ${t} verknüpfen`} onClick={() => run("dev.link", `geraet=${t}`)}>
+              {t}
+            </button>
+          ))}
+        </div>
+      </Sec>
+    );
+  }
+  return (
+    <Sec id="views" title="Ansichten" count={v.conns.length}>
+      {v.conns.map((c) => (
+        <Field key={c.name} label={c.name} mono tip={`Anschluss ${c.name}: wo er gezeichnet ist`}>
+          <span className="sg-mono" style={{ display: "flex", gap: 8, overflow: "hidden" }}>
+            {c.at.map((a) => (
+              <span key={a.sym} role="button" className={a.here ? "sg-muted" : undefined} title={a.here ? "Dieses Symbol" : `Springen: ${a.label}`} onClick={() => !a.here && void showSymbol(a.page, a.sym)}>
+                {a.label}
+              </span>
+            ))}
+          </span>
+        </Field>
+      ))}
+      <Field label="Weiterer" tip="Anschluss eingeben und aufs Blatt ziehen (oder klicken, dann ins Blatt): eine Geräteklemme dieses Geräts">
+        <div className="sg-pair">
+          <input className="sg-input sg-mono" value={pin} placeholder="z. B. 14" spellCheck={false} aria-label="Weiterer Anschluss" onChange={(e) => setPin(e.target.value)} onKeyDown={(e) => e.key === "Enter" && void armTerminal(v, name)} />
+          <button type="button" className="sg-btn" title={drawn ? `Anschluss ${name} ist schon auf ${drawn.at.map((a) => a.label).join(", ")}` : "Aufs Blatt ziehen"} onPointerDown={(e) => dragToPlace(e, () => armTerminal(v, name))} onClick={() => void armTerminal(v, name)}>
+            <HandGrabbing size={14} /> {drawn ? "Nochmals" : "Setzen"}
+          </button>
+        </div>
+      </Field>
+    </Sec>
+  );
+}

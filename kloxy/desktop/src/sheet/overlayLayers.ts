@@ -72,6 +72,23 @@ export function drawLocks(c: SheetController, slots: Slot[], paint: Paint) {
   }
 }
 
+/** Symbols that belong to no device: a "?" at the upper right corner. */
+export function drawLoose(c: SheetController, slots: Slot[], paint: Paint) {
+  const ctx = c.octx;
+  for (const s of slots) {
+    const p = c.pages.find((q) => q.info.num === s.num);
+    if (!p?.loose.length || !pageVisible(s.top - c.scrollY, s.h, c.vh)) continue;
+    paint(s.num, (_items, cam) => {
+      ctx.setTransform(c.dpr, 0, 0, c.dpr, 0, 0);
+      ctx.fillStyle = c.theme.accent;
+      ctx.font = `700 13px ${c.theme.font}`;
+      ctx.textAlign = "left";
+      ctx.textBaseline = "bottom";
+      for (const b of p.loose) ctx.fillText("?", cam.ox + b[2] * cam.zoom + 2, cam.oy + (cam.paperH - b[3]) * cam.zoom);
+    });
+  }
+}
+
 /** Always show connection points: free orange, occupied green. */
 export function drawPins(c: SheetController, slots: Slot[], paint: Paint) {
   const ctx = c.octx;

@@ -22,6 +22,7 @@ mod detail;
 mod edit;
 mod geometry;
 mod style;
+mod views;
 
 pub(crate) use args::{obj_of, stale};
 pub use data::{DevDetail, FieldRow, InspectDetail, LineDetail, LinkRow, Palette, PinRow, StrokeDetail, TextDetail, WireDetail};
@@ -30,3 +31,4 @@ pub use detail::inspect_full;
 pub use edit::{obj_text, sel_set};
 pub use geometry::{obj_pos, obj_size};
 pub use style::obj_style;
+pub use views::{ConnRow, ViewRef, ViewsDetail};

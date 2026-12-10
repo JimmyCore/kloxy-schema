@@ -2,6 +2,7 @@
 
 import type { InspectDetail } from "../../plant/ipc_structure";
 import { showSymbol } from "../../plant/DeviceTree";
+import { DeviceViews, linkByTag } from "./DeviceViews";
 import { TextBox } from "./inputs";
 import { coilText, fieldTip, fieldValue, isMonoField, pinRows, textArg } from "./inspectorLogic";
 import { Field, Pair, ReadRow, Sec } from "./layout";
@@ -13,7 +14,7 @@ export function DeviceSections({ d, page }: { d: NonNullable<InspectDetail["devi
       <Sec id="device" title="Gerät">
         {d.fields.map((f) => (
           <Field key={f.obj} label={f.label} tip={fieldTip(f.label)}>
-            <TextBox label={f.label} mono={isMonoField(f.label)} value={fieldValue(f.label, f.text)} onCommit={(v) => run("obj.text", textArg(f.obj, page, v))} />
+            <TextBox label={f.label} mono={isMonoField(f.label)} value={fieldValue(f.label, f.text)} list={f.label === "Kennzeichen" && d.views?.part ? d.views.offer : undefined} onCommit={(v) => linkByTag(d.views, f.label, v) || run("obj.text", textArg(f.obj, page, v))} />
           </Field>
         ))}
         {d.project && (
@@ -24,6 +25,7 @@ export function DeviceSections({ d, page }: { d: NonNullable<InspectDetail["devi
         {d.lage && <ReadRow label="Lage" value={d.lage} mono />}
         {d.coil && <ReadRow label="Spule" value={coilText(d.coil)} mono />}
       </Sec>
+      {d.views && <DeviceViews v={d.views} />}
       {d.pins.length > 0 && (
         <Sec id="pins" title="Anschlüsse" count={d.pins.length}>
           {pinRows(d.pins).map(({ first, label, pins }) => (

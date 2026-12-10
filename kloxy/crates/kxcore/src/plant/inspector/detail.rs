@@ -156,6 +156,7 @@ pub(crate) fn detail(w: &mut Workspace) -> Option<InspectDetail> {
                 if r.role == kxmodel::Role::Linked && matches!(r.class, kxmodel::Class::Coil | kxmodel::Class::Switch | kxmodel::Class::Protection) {
                     dev.coil = Some(r.master.and_then(|m| devs.placement(m)).map(|m| format!("/{}", m.location)).ok_or(()));
                 }
+                dev.views = super::views::views(&devs, r.id);
             }
             dev.links = sess.link_targets(page, group.id).iter().map(LinkRow::from).collect();
         }

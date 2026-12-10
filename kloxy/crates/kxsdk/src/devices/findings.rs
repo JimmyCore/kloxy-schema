@@ -1,7 +1,7 @@
 //! What is wrong with the views of devices.
 
 use super::connections::{connections, shows_connections};
-use kxmodel::{DeviceId, Devices, PlacementId};
+use kxmodel::{DeviceId, Devices, PlacementId, PlacementInfo};
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum DeviceFinding {
@@ -19,10 +19,16 @@ pub fn findings(devs: &Devices) -> Vec<DeviceFinding> {
             out.push(DeviceFinding::ShownTwice { device: d.id, name: s.name, views: s.views });
         }
     }
-    for p in devs.placements().iter().filter(|p| p.role != kxmodel::Role::Main && p.role != kxmodel::Role::Other && shows_connections(p)) {
-        if devs.device_of(p.id).is_none() {
-            out.push(DeviceFinding::Loose { view: p.id });
-        }
-    }
+    out.extend(devs.placements().iter().filter(|p| is_loose(devs, p)).map(|p| DeviceFinding::Loose { view: p.id }));
     out
+}
+
+/// A part or view symbol that belongs to no device.
+pub fn is_loose(devs: &Devices, p: &PlacementInfo) -> bool {
+    p.role != kxmodel::Role::Main && p.role != kxmodel::Role::Other && shows_connections(p) && devs.device_of(p.id).is_none()
+}
+
+/// The loose views drawn on `page`.
+pub fn loose_on(devs: &Devices, page: i64) -> Vec<PlacementId> {
+    devs.placements().iter().filter(|p| p.page == page && is_loose(devs, p)).map(|p| p.id).collect()
 }

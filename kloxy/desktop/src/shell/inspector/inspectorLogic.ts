@@ -1,7 +1,7 @@
 // Logic of the inspector without React or DOM: number formatting and parsing of the input boxes, the argument strings
 // of the change commands, and the derived texts and flags of the sections.
 
-import type { DevDetail, InspectDetail, PageProps, StrokeDetail } from "../../plant/ipc_structure";
+import type { DevDetail, InspectDetail, PageProps, StrokeDetail, ViewsDetail } from "../../plant/ipc_structure";
 
 // ---------------------------------------------------------------- numbers
 
@@ -110,3 +110,14 @@ export const sheetWhere = (props: Pick<PageProps, "anl" | "ort"> | null) => (pro
 
 /** Line of the sheet bar: title and where, separated by a comma. */
 export const sheetLine = (title: string, where: string) => [title, where].filter(Boolean).join(", ");
+
+// ---------------------------------------------------------------- views of a device
+
+const bareTag = (tag: string) => tag.trim().replace(/^-+/, "").toUpperCase();
+
+/** The device a tag typed at a part symbol names, from the devices it can be linked to; none for other fields, main
+ * symbols and tags of no such device (then the text is set as typed). */
+export function linkTarget(v: ViewsDetail | null | undefined, label: string, typed: string): string | null {
+  if (label !== "Kennzeichen" || !v?.part || !typed.trim()) return null;
+  return v.offer.find((t) => bareTag(t) === bareTag(typed)) ?? null;
+}
