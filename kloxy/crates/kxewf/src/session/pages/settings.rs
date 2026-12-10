@@ -3,6 +3,7 @@
 use crate::project::rec_index;
 use crate::raw::{Entry, Line, Record};
 use crate::session::Session;
+use kxmodel::form::{self, BookFacts, SheetFacts};
 use std::collections::HashMap;
 
 /// Editable page data (Schemablatt-Einstellungen).
@@ -110,42 +111,18 @@ impl Session {
         p.reload_pages();
     }
 
-    /// Value of a form field kind for a page (None = unknown kind, untouched).
-    fn field_value(&self, num: i64, kind: &str) -> Option<String> {
+    /// The facts of the book the form fields show: the sheets in their order and the project texts.
+    fn book_facts(&self) -> Option<BookFacts> {
         let p = self.project()?;
+        let text = |k: &str| p.header(k).unwrap_or_default();
+        Some(BookFacts { numbers: p.pages.iter().map(|x| x.num).collect(), project: [text("txt"), text("tx1"), text("tx2")] })
+    }
+
+    /// The facts of sheet `num` its form fields show, from its `PAGES` record.
+    fn sheet_facts(&self, num: i64) -> Option<SheetFacts> {
         let r = self.pge_record(num)?;
-        let nums: Vec<i64> = p.pages.iter().map(|x| x.num).collect();
-        let pos = nums.iter().position(|n| *n == num)?;
         let g = |k: &str| r.get_str(k).unwrap_or_default();
-        Some(match kind {
-            "Pge_num" => num.to_string(),
-            "Pge_lst" => nums.last().copied().unwrap_or(num).to_string(),
-            "Pge_nxt" => nums.get(pos + 1).map(|n| n.to_string()).unwrap_or_default(),
-            "Pge_prv" => pos.checked_sub(1).and_then(|i| nums.get(i)).map(|n| n.to_string()).unwrap_or_default(),
-            "Pge_tit_0" => g("txt"),
-            "Pge_anl" => {
-                let a = g("anl");
-                if a.is_empty() {
-                    String::new()
-                } else {
-                    format!("={a}")
-                }
-            }
-            "Pge_ort" => {
-                let o = g("ort");
-                if o.is_empty() {
-                    String::new()
-                } else {
-                    format!("+{o}")
-                }
-            }
-            "Pge_idx" => g("idx"),
-            "Pro_0" => p.header("txt").unwrap_or_default(),
-            "Pro_1" => p.header("tx1").unwrap_or_default(),
-            "Pro_2" => p.header("tx2").unwrap_or_default(),
-            k if k.starts_with("Pge_cre_") => crate::session::format_date(&g("cre"), &k["Pge_cre_".len()..]),
-            _ => return None,
-        })
+        Some(SheetFacts { number: num, title: g("txt"), plant: g("anl"), place: g("ort"), index: g("idx"), created: g("cre") })
     }
 
     /// Updates all form fields on all pages (only where the text differs).
@@ -154,9 +131,11 @@ impl Session {
             return Ok(0);
         }
         let nums: Vec<i64> = self.page_list().iter().map(|p| p.0).collect();
+        let Some(book) = self.book_facts() else { return Ok(0) };
         let mut changed = 0;
         for n in nums {
             self.ensure_loaded(n)?;
+            let sheet = self.sheet_facts(n);
             let updates: Vec<(usize, String)> = self.pages[&n]
                 .doc
                 .objects
@@ -168,9 +147,9 @@ impl Session {
                     // path number above the path: "sheet.path" from the middle of the field (follows sheet number and division)
                     let v = if k.trim() == "Pge_path" {
                         let r = o.raw_nums("rect").filter(|r| r.len() >= 4)?;
-                        format!("{n}.{}", self.pages[&n].doc.header().path_at(r[0] + r[2] / 2.0))
+                        form::path_text(n, &self.pages[&n].doc.header(), r[0] + r[2] / 2.0)
                     } else {
-                        self.field_value(n, k.trim())?
+                        form::field_text(k.trim(), sheet.as_ref()?, &book)?
                     };
                     (o.text().unwrap_or_default() != v).then_some((i, v))
                 })

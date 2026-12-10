@@ -569,17 +569,6 @@ pub fn fit_rect(o: &mut Obj, text: &str) {
     o.raw_set_nums("rect", &[x, r[1], w, r[3]]);
 }
 
-fn format_date(iso: &str, fmt: &str) -> String {
-    let p: Vec<&str> = iso.split('-').collect();
-    if p.len() != 3 {
-        return iso.into();
-    }
-    let (y, m, d) = (p[0], p[1], p[2]);
-    let mi: u32 = m.parse().unwrap_or(1);
-    let di: u32 = d.parse().unwrap_or(1);
-    fmt.replace("yyyy", y).replace("yy", y.get(2..).unwrap_or(y)).replace("dd", &format!("{di:02}")).replace("MM", &format!("{mi:02}")).replace('d', &di.to_string()).replace('M', &mi.to_string())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -588,8 +577,6 @@ mod tests {
         assert_eq!(civil_from_days(0), (1970, 1, 1));
         assert_eq!(civil_from_days(20404), (2025, 11, 12));
         assert_eq!(civil_from_days(19782), (2024, 2, 29));
-        assert_eq!(format_date("2026-03-07", "dd.MM.yyyy"), "07.03.2026");
-        assert_eq!(format_date("2026-03-07", "d.M.yy"), "7.3.26");
     }
 
     #[test]
