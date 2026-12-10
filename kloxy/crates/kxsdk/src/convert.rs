@@ -14,7 +14,7 @@ use std::path::Path;
 mod reader;
 mod to_ewf;
 
-pub use reader::EwfSymbols;
+pub use reader::{EwfForms, EwfSymbols};
 pub use to_ewf::{folder_to_ewf, to_ewf};
 
 /// What a conversion did and what it could not carry over.

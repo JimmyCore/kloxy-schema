@@ -1,11 +1,13 @@
 //! A kloxy project as a store of model operations: the operations change the sheet files, the model follows from them
 //! (`crate::model`). What the store cannot do yet it refuses with a German message.
 
+mod book;
 mod follow;
 mod place;
 mod text;
 mod turn;
 
+pub use book::FormReader;
 pub use place::{Made, SymbolReader, Written};
 
 use crate::file::{self, Item, Part, SheetFile};
@@ -28,6 +30,8 @@ pub struct Project {
     router: Option<Arc<dyn Router>>,
     /// reads the symbols to place; without one placing is refused
     symbols: Option<Arc<dyn SymbolReader>>,
+    /// reads the forms of new sheets; without one adding a sheet is refused
+    forms: Option<Arc<dyn FormReader>>,
     /// how a terminal placed between two of its strip is numbered (a company rule)
     pub terminal_insert: TerminalInsert,
 }
@@ -58,6 +62,19 @@ struct Context<'a> {
 
 fn refused(what: &str) -> EditError {
     EditError::Refused(format!("{what} kann ein kloxy-Projekt noch nicht."))
+}
+
+/// Every link to a deleted placement goes with it.
+fn unlink(register: &mut [file::PlacementRec], gone: &HashSet<i64>) {
+    let keep = |x: &i64| !gone.contains(x);
+    for p in register.iter_mut() {
+        p.partner = p.partner.filter(keep);
+        p.master = p.master.filter(keep);
+        p.card = p.card.filter(keep);
+        for s in p.slots.iter_mut() {
+            s.placement = s.placement.filter(keep);
+        }
+    }
 }
 
 /// Box of two corners, x0, y0, x1, y1.
@@ -337,7 +354,7 @@ fn restyle_item(i: &mut Item, look: &Look) {
 
 impl Project {
     pub fn new(folder: Folder) -> Project {
-        Project { folder, models: Mutex::new(HashMap::new()), router: None, symbols: None, terminal_insert: TerminalInsert::default() }
+        Project { folder, models: Mutex::new(HashMap::new()), router: None, symbols: None, forms: None, terminal_insert: TerminalInsert::default() }
     }
 
     /// Plugs in the router for wires that follow a move.
@@ -478,16 +495,7 @@ impl Project {
                 Self::close_gaps(f, &pins);
                 if !placements.is_empty() {
                     register.retain(|p| !placements.contains(&p.id));
-                    // every link to a deleted placement goes with it
-                    let keep = |x: &i64| !placements.contains(x);
-                    for p in register.iter_mut() {
-                        p.partner = p.partner.filter(keep);
-                        p.master = p.master.filter(keep);
-                        p.card = p.card.filter(keep);
-                        for s in p.slots.iter_mut() {
-                            s.placement = s.placement.filter(keep);
-                        }
-                    }
+                    unlink(register, &placements);
                 }
                 Ok(())
             }
