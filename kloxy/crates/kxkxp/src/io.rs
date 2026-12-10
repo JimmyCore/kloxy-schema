@@ -2,7 +2,7 @@
 //! numbers rounded to 0.0001 and written the shortest way), a file is replaced only when its text changed, and always
 //! through a temporary file, so a crash leaves the old or the new file, never half of one.
 
-use crate::file::{DeviceRec, PlacementRec, PotentialRec, ProjectData, ProjectFile, SheetFile, SheetHead, SymbolRec, FORMAT, VERSION};
+use crate::file::{DeviceRec, FormRec, PlacementRec, PotentialRec, ProjectData, ProjectFile, SheetFile, SheetHead, SymbolRec, FORMAT, VERSION};
 use serde::de::DeserializeOwned;
 use serde::Serialize;
 use std::path::Path;
@@ -21,7 +21,7 @@ impl std::fmt::Display for ReadError {
         match self {
             ReadError::Io(file, e) => write!(f, "{file} lässt sich nicht lesen: {e}"),
             ReadError::Bad(file, line, what) => write!(f, "{file}, Zeile {line}: {what}"),
-            ReadError::NotKloxy(what) => write!(f, "Kein kloxy-Projekt: {what}"),
+            ReadError::NotKloxy(what) => write!(f, "Kein kloxy-Schema: {what}"),
         }
     }
 }
@@ -129,6 +129,7 @@ pub const DEVICES: &str = "devices.jsonl";
 pub const PLACEMENTS: &str = "placements.jsonl";
 pub const POTENTIALS: &str = "potentials.jsonl";
 pub const SYMBOLS: &str = "symbols.jsonl";
+pub const FORMS: &str = "forms.jsonl";
 pub const SHEETS: &str = "sheets";
 
 /// File of a sheet in the folder, by its number.
@@ -136,7 +137,7 @@ pub fn sheet_file(number: i64) -> String {
     format!("{SHEETS}/{number}.jsonl")
 }
 
-/// The texts of the project-wide files, rows sorted by id (symbols by name).
+/// The texts of the project-wide files, rows sorted by id (symbols and forms by name).
 pub fn project_texts(data: &ProjectData) -> Vec<(&'static str, String)> {
     let mut devices = data.devices.clone();
     devices.sort_by_key(|d| d.id);
@@ -146,7 +147,16 @@ pub fn project_texts(data: &ProjectData) -> Vec<(&'static str, String)> {
     potentials.sort_by_key(|p| p.id);
     let mut symbols = data.symbols.clone();
     symbols.sort_by(|a, b| a.name.cmp(&b.name).then(a.library.cmp(&b.library)));
-    vec![(PROJECT, format!("{}\n", canonical(&data.project))), (DEVICES, lines(&devices)), (PLACEMENTS, lines(&placements)), (POTENTIALS, lines(&potentials)), (SYMBOLS, lines(&symbols))]
+    let mut forms = data.forms.clone();
+    forms.sort_by(|a, b| a.name.cmp(&b.name));
+    vec![
+        (PROJECT, format!("{}\n", canonical(&data.project))),
+        (DEVICES, lines(&devices)),
+        (PLACEMENTS, lines(&placements)),
+        (POTENTIALS, lines(&potentials)),
+        (SYMBOLS, lines(&symbols)),
+        (FORMS, lines(&forms)),
+    ]
 }
 
 fn read_text(dir: &Path, name: &str) -> Result<String, ReadError> {
@@ -176,7 +186,8 @@ pub fn read_project(dir: &Path) -> Result<ProjectData, ReadError> {
     let placements: Vec<PlacementRec> = read_rows(dir, PLACEMENTS)?;
     let potentials: Vec<PotentialRec> = read_rows(dir, POTENTIALS)?;
     let symbols: Vec<SymbolRec> = read_rows(dir, SYMBOLS)?;
-    Ok(ProjectData { project, devices, placements, potentials, symbols })
+    let forms: Vec<FormRec> = read_rows(dir, FORMS)?;
+    Ok(ProjectData { project, devices, placements, potentials, symbols, forms })
 }
 
 /// Reads the sheet file `name` (relative to the folder).

@@ -23,7 +23,7 @@ fn demo(tag: &str) -> (Workspace, PathBuf) {
     let dir = std::env::temp_dir().join(format!("kxcore-listen-{tag}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     copy_dir(&src.join("Mehrzweckhalle_Nord.ewf"), &dir.join("Mehrzweckhalle_Nord.ewf"));
-    std::fs::copy(src.join("Mehrzweckhalle_Nord.schemagpt.json"), dir.join("Mehrzweckhalle_Nord.schemagpt.json")).unwrap();
+    std::fs::copy(src.join("Mehrzweckhalle_Nord.kx.json"), dir.join("Mehrzweckhalle_Nord.kx.json")).unwrap();
     let w = Workspace::open(&dir.join("Mehrzweckhalle_Nord.ewf"));
     assert!(w.doc.is_open(), "{:?}", w.doc.error);
     (w, dir)

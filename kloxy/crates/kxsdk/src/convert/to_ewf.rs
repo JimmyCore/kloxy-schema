@@ -1,4 +1,4 @@
-//! Converting a kloxy project into an EWF project: a new project with one sheet per kloxy sheet, every element written
+//! Converting a kloxy schematic into an EWF project: a new project with one sheet per kloxy sheet, every element written
 //! through model operations. The form (frame, title block) comes from the company form; what EWF cannot hold is named
 //! in the report.
 
@@ -6,7 +6,7 @@ use super::{Losses, Report};
 use kxewf::session::Session;
 use kxkxp::file::{self, Item, Part, ProjectData, SheetFile};
 use kxkxp::{map, Folder};
-use kxmodel::edit::{self, Applied, Edit, Figure, Look, Store, Symbol, SymbolBody, SymbolDef, Turn, Wires};
+use kxmodel::edit::{self, Applied, Edit, Figure, Look, Store, Symbol, SymbolDef, Turn, Wires};
 use kxmodel::{ElementId, Field, Placement, SheetId, P};
 use std::collections::HashMap;
 use std::path::Path;
@@ -89,7 +89,20 @@ impl<'a> Builder<'a> {
     /// Sets the properties of the look of a text that differ from what it has.
     fn restyle_text(&mut self, num: i64, sheet: SheetId, id: ElementId, want: &file::TextLook) {
         let want = map::text_look(want);
-        let have = self.s.appearance(num, id).and_then(|a| a.text).unwrap_or(edit::TextLook { size: 0.0, font: String::new(), bold: false, italic: false, color: edit::Rgb::default(), align: None });
+        let have = self.s.appearance(num, id).and_then(|a| a.text).unwrap_or(edit::TextLook {
+            size: 0.0,
+            font: String::new(),
+            bold: false,
+            italic: false,
+            color: edit::Rgb::default(),
+            align: None,
+            turn: 0.0,
+            line: 1.0,
+            spacing: 0.0,
+        });
+        if !near(have.turn, want.turn) || !near(have.line, want.line) || !near(have.spacing, want.spacing) {
+            self.lost.add("Drehung, Zeilen- oder Zeichenabstand eines Texts");
+        }
         let mut looks = Vec::new();
         if !near(have.size, want.size) {
             looks.push(Look::TextSize(want.size));
@@ -345,8 +358,12 @@ impl<'a> Builder<'a> {
     }
 }
 
-/// Plant and place of a sheet: those of most of its devices. EWF gives a device the plant and place of its sheet.
+/// Plant and place of a sheet: as its head names them, else those of most of its devices. EWF gives a device the plant
+/// and place of its sheet.
 fn plant_and_place(register: &Register, f: &SheetFile) -> (String, String) {
+    if !f.head.plant.is_empty() || !f.head.place.is_empty() {
+        return (f.head.plant.clone(), f.head.place.clone());
+    }
     let mut count: HashMap<(&str, &str), usize> = HashMap::new();
     for i in &f.items {
         let Item::Device(d) = i else { continue };
@@ -388,8 +405,11 @@ fn placing_order<'a>(register: &Register, book: &[&'a SheetFile]) -> Vec<&'a She
     out
 }
 
-/// The title of a sheet: the text of the title field of its form.
+/// The title of a sheet as the book lists it; in a file written before it was kept, the text of the title field.
 fn title_of(f: &SheetFile) -> String {
+    if !f.head.title.is_empty() {
+        return f.head.title.clone();
+    }
     f.items
         .iter()
         .find_map(|i| match i {
@@ -399,7 +419,7 @@ fn title_of(f: &SheetFile) -> String {
         .unwrap_or_default()
 }
 
-/// Values the format could not take: what the user set in the kloxy project has no place in EWF.
+/// Values the format could not take: what the user set in the kloxy schematic has no place in EWF.
 fn unstorable(data: &ProjectData, sheets: &[SheetFile], lost: &mut Losses) {
     let set = |o: file::Origin| o == file::Origin::Set;
     for p in &data.placements {
@@ -417,20 +437,20 @@ fn unstorable(data: &ProjectData, sheets: &[SheetFile], lost: &mut Losses) {
         }) || p.terminal.as_ref().is_some_and(|k| set(k.origin))
             || p.channel.as_ref().is_some_and(|c| [c.address.as_ref().map(|k| k.origin), c.class.as_ref().map(|k| k.origin), c.signal.as_ref().map(|k| k.origin)].into_iter().flatten().any(set))
         {
-            lost.add("Kabel-, Klemmen- oder Kanalangabe, die im kloxy-Projekt gesetzt wurde");
+            lost.add("Kabel-, Klemmen- oder Kanalangabe, die im kloxy-Schema gesetzt wurde");
         }
     }
     for f in sheets {
         for i in &f.items {
             if let Item::Wire { conductor: Some(c), .. } = i {
                 if c.cross_section_mm2.as_ref().is_some_and(|k| set(k.origin)) || c.color.as_ref().is_some_and(|k| set(k.origin)) {
-                    lost.add("Aderquerschnitt oder Aderfarbe, die im kloxy-Projekt gesetzt wurde");
+                    lost.add("Aderquerschnitt oder Aderfarbe, die im kloxy-Schema gesetzt wurde");
                 }
             }
         }
     }
     if data.potentials.iter().any(|p| set(p.name.origin) || set(p.kind.origin)) {
-        lost.add("Potential, das im kloxy-Projekt gesetzt wurde");
+        lost.add("Potential, das im kloxy-Schema gesetzt wurde");
     }
 }
 
@@ -438,19 +458,19 @@ fn unstorable(data: &ProjectData, sheets: &[SheetFile], lost: &mut Losses) {
 fn definitions<'a>(data: &'a ProjectData, lost: &mut Losses) -> HashMap<&'a str, Arc<SymbolDef>> {
     let mut out = HashMap::new();
     for s in &data.symbols {
-        if s.format != "ewf" {
-            lost.add("Symbol in einem Format, das EWF nicht liest");
-            continue;
+        match s.definition() {
+            Some(def) => {
+                out.insert(s.name.as_str(), Arc::new(def));
+            }
+            None => lost.add("Symbol in einem Format, das EWF nicht liest"),
         }
-        let body: Vec<u8> = s.body.chars().map(|c| c as u32 as u8).collect();
-        out.insert(s.name.as_str(), Arc::new(SymbolDef { name: s.name.clone(), library: s.library.clone(), body: SymbolBody::Ewf(body) }));
     }
     out
 }
 
 /// The notes of a report: what was lost, one German line each.
 fn notes(lost: &Losses, devices: usize) -> Vec<String> {
-    let mut notes = vec!["Das Formular (Rahmen, Schriftfeld) kommt aus dem Firmenformular, nicht aus dem kloxy-Projekt.".to_string()];
+    let mut notes = vec!["Das Formular (Rahmen, Schriftfeld) kommt aus dem Firmenformular, nicht aus dem kloxy-Schema.".to_string()];
     if devices > 0 {
         notes.push("EWF setzt den Rahmen jeder Gerätegruppe und die Breite der Textrahmen beim Setzen neu; eine Textausrichtung, die das Projekt nicht nannte, steht dann als «links» da.".to_string());
     }
@@ -458,7 +478,7 @@ fn notes(lost: &Losses, devices: usize) -> Vec<String> {
     notes
 }
 
-/// A kloxy project written as a new EWF project at `target`: the header data, logo and settings of `template` (an
+/// A kloxy schematic written as a new EWF project at `target`: the header data, logo and settings of `template` (an
 /// existing `.ewf` folder), the sheets on `form`. Returns the open project, saved, and what was lost.
 pub fn to_ewf(data: &ProjectData, sheets: &[SheetFile], template: &Path, form: &Path, target: &Path) -> Result<(Session, Report), String> {
     let mut lost = Losses::default();
@@ -466,7 +486,7 @@ pub fn to_ewf(data: &ProjectData, sheets: &[SheetFile], template: &Path, form: &
     let register = Register::of(data);
     unstorable(data, sheets, &mut lost);
     let book: Vec<&SheetFile> = data.project.sheets.iter().filter_map(|e| sheets.iter().find(|f| f.head.id == e.id)).collect();
-    let Some(first) = book.first() else { return Err("Das kloxy-Projekt hat kein Blatt.".into()) };
+    let Some(first) = book.first() else { return Err("Das kloxy-Schema hat kein Blatt.".into()) };
     let mut s = Session::new_project(template, target, form, first.head.number, &title_of(first)).map_err(|e| format!("Das EWF-Projekt liess sich nicht anlegen: {e}"))?;
     for f in &book[1..] {
         s.add_page(f.head.number, form, &title_of(f)).map_err(|e| format!("Das Blatt {} liess sich nicht anlegen: {e}", f.head.number))?;
@@ -476,7 +496,19 @@ pub fn to_ewf(data: &ProjectData, sheets: &[SheetFile], template: &Path, form: &
         let (plant, place) = plant_and_place(&register, f);
         if let Some(mut settings) = s.page_settings(num) {
             (settings.anl, settings.ort) = (plant, place);
+            if !f.head.index.is_empty() {
+                settings.idx = f.head.index.clone();
+            }
             s.set_page_settings(num, &settings);
+        }
+        if !f.head.created.is_empty() {
+            s.set_page_created(num, &f.head.created);
+        }
+    }
+    // the project texts the forms show; a file written before they were kept leaves those of the template
+    if data.project.texts.iter().any(|x| !x.is_empty()) {
+        for (i, text) in data.project.texts.iter().enumerate() {
+            s.set_project_header(i, text).map_err(|e| format!("Die Projekttexte liessen sich nicht setzen: {e}"))?;
         }
     }
     let mut b = Builder { s, register, defs, links: Vec::new(), lost, elements: 0, devices: 0, used: Default::default() };

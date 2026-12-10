@@ -48,16 +48,29 @@ impl Sheet<'_> {
             self.w.doc.session.as_mut().unwrap().add_wire(self.page, w[0], w[1], &st);
         }
     }
-    /// PLC box (without channel) with a description; when linking, an empty channel row takes it.
-    fn box_with(&mut self, id: &str, p: P, what: &str) -> Pins {
-        let pins = self.sym(id, p, None);
+    /// PLC box (without channel) with `pins` terminals and a description, mirrored when it hangs below wires from
+    /// above (`up`); when linking, an empty channel row takes the description.
+    fn box_with(&mut self, pins: usize, p: P, up: bool, what: &str) -> Pins {
+        let id = kxsdk::library::plc::box_for(pins);
+        let path = self.w.doc.book.find(id).unwrap_or_else(|| panic!("symbol {id} missing")).path;
+        let f = self.w.doc.book.symbol(&path).unwrap();
+        let page = self.page;
         let s = self.w.doc.session.as_mut().unwrap();
-        let d = s.doc(self.page).unwrap();
-        let pin = pins[0].2;
-        let (a, z) = d.group_of(pin).unwrap();
-        let f = (a..=z).find(|i| d.objects[*i].raw_kind() == "sTx3").expect("description field");
-        s.set_object_text_slots(self.page, f, what);
-        pins
+        let r = kxsdk::ops::place(s, page, &f, p, None).expect("box placed");
+        if up {
+            let ids = r.clone();
+            kxsdk::ops::apply(s, page, |sheet| kxmodel::edit::Edit::Turn { sheet, ids, turn: kxmodel::edit::Turn::MirrorY }).expect("mirror");
+        }
+        let d = s.doc(page).unwrap();
+        let slots: Vec<usize> = r.iter().filter_map(|i| d.slot_of(i.as_u32())).collect();
+        let f = slots.iter().copied().find(|i| d.objects[*i].raw_kind() == "sTx3").expect("description field");
+        s.set_object_text_slots(page, f, what);
+        let d = s.doc(page).unwrap();
+        slots
+            .into_iter()
+            .filter(|i| d.objects[*i].raw_kind() == "sAns")
+            .map(|i| (d.objects[i].text().unwrap_or_default().trim().to_string(), d.objects[i].raw_nums("pt").map(|v| [v[0], v[1]]).unwrap(), i))
+            .collect()
     }
     fn text(&mut self, p: P, t: &str, size: f64) {
         self.w.doc.session.as_mut().unwrap().add_text(self.page, p, t, size);
@@ -193,7 +206,7 @@ fn feldabgang(b: &mut Sheet) {
         b.wire(&[xs[k], at(&m, n)]);
     }
     // control: enable through a relay output of the PLC (box on top, 2 terminals) onto the contactor coil
-    let r = b.box_with(kxsdk::library::plc::BOX_UP_TWO, [720.0, 880.0], "Freigabe");
+    let r = b.box_with(2, [720.0, 880.0], true, "Freigabe");
     b.wire(&[[at(&r, "0")[0], 934.0], at(&r, "0")]);
     let (no, a1) = (at(&r, "1"), at(&coil, "A1"));
     b.wire(&[no, [no[0], 904.0], [a1[0], 904.0], a1]);
@@ -203,7 +216,7 @@ fn feldabgang(b: &mut Sheet) {
     for (x, id, tag, what) in [(1020.0, "schliesser", "-K1", "Betrieb"), (1220.0, "hilfskontakt.ueberstrom", "-Q1", "Störung")] {
         let c = b.sym(id, [x, 880.0], Some(tag));
         b.wire(&[[x, 934.0], c[0].1]);
-        let di = b.box_with(kxsdk::library::plc::BOX_UP, [x, 800.0], what);
+        let di = b.box_with(1, [x, 800.0], true, what);
         b.wire(&[c[1].1, at(&di, "0")]);
     }
     b.finish();
@@ -286,9 +299,9 @@ fn insert_check() {
         }
     }
     copy(&target, &proj);
-    let side = target.with_extension("schemagpt.json");
+    let side = target.with_extension("kx.json");
     if side.exists() {
-        std::fs::copy(&side, proj.with_extension("schemagpt.json")).unwrap();
+        std::fs::copy(&side, proj.with_extension("kx.json")).unwrap();
     }
     let mut w = Workspace::open(&proj);
     assert!(w.doc.is_open(), "{:?}", w.doc.error);

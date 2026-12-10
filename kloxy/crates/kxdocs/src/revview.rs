@@ -121,7 +121,7 @@ impl OldState {
         // own folder: `RevisionFolder::old_project` removes its folder after use
         let rdir = folder.dir();
         let key = rdir.to_string_lossy().bytes().fold(0u64, |a, b| a.wrapping_mul(31).wrapping_add(b as u64));
-        let dir = std::env::temp_dir().join(format!("schemagpt-revview-{key:x}-{id}-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("kloxy-revview-{key:x}-{id}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         extract_snapshot(&rdir.join("snapshots").join(id), &dir).map_err(|e| format!("Stand {id} nicht lesbar: {e}"))?;
         let project = match Project::open(&dir) {

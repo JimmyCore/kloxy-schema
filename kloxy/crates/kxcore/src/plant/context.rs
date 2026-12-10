@@ -250,7 +250,7 @@ impl Workspace {
         } else {
             // PLC: assign a channel box to a channel, plug a card into a PLC (all here, without a tab)
             if let Some(sel) = crate::plant::plcdraw::selection(self) {
-                let plc = self.plc_menu(&sel, dv.as_ref().map(|d| d.sym));
+                let plc = self.plc_menu(&sel);
                 if !plc.is_empty() {
                     v.extend(plc);
                     v.push(MenuItem::sep());
@@ -315,97 +315,42 @@ impl Workspace {
         v
     }
 
-    /// Entries for a PLC symbol: channel (box), plug into PLC / move / take out of PLC (card).
-    fn plc_menu(&self, sel: &kxplant::plc::view::PlcSelection, sym: Option<kxmodel::PlacementId>) -> Vec<MenuItem> {
+    /// Entries for a PLC box: the channels to link it with, unlink.
+    fn plc_menu(&self, sel: &kxplant::plc::view::PlcSelection) -> Vec<MenuItem> {
         let mut v = Vec::new();
-        match sel.role.as_str() {
-            "kanal" => {
-                let fit: Vec<&kxplant::plc::view::ChannelChoice> = sel.choices.iter().filter(|c| c.fits || c.current).collect();
-                let item = |c: &kxplant::plc::view::ChannelChoice| {
-                    let what = if c.current {
-                        "diese Box".to_string()
-                    } else if !c.drawn.is_empty() {
-                        format!("/{}", c.drawn)
-                    } else {
-                        c.dp.clone()
-                    };
-                    let label = format!("{}{}   Kl {}   {what}", if c.current { "✓ " } else { "" }, c.channel, c.terminals);
-                    MenuItem::with_arg(label.trim_end(), "plc.link", format!("station={};steckplatz={};kanal={}", c.station, c.slot, c.channel)).off_if(c.current || !c.drawn.is_empty())
-                };
-                let mut cards: Vec<(String, Vec<MenuItem>)> = Vec::new();
-                for c in &fit {
-                    let head = format!("{} {}", c.card, c.typ);
-                    match cards.iter_mut().find(|(h, _)| *h == head) {
-                        Some((_, list)) => list.push(item(c)),
-                        None => cards.push((head, vec![item(c)])),
-                    }
-                }
-                match cards.len() {
-                    0 => {
-                        // drawn cards not plugged into any PLC: say why
-                        let open: Vec<String> = crate::plant::plcdraw::loose(self).into_iter().filter(|b| b.card).map(|b| format!("{} {}: {}", b.tag, b.typ, b.why)).collect();
-                        if open.is_empty() {
-                            v.push(MenuItem::note("Keine passende Karte"));
-                        } else {
-                            for o in open {
-                                v.push(MenuItem::note(o));
-                            }
-                        }
-                    }
-                    1 => {
-                        let (head, list) = cards.remove(0);
-                        v.push(MenuItem::sub(format!("Kanal  {head}"), list));
-                    }
-                    _ => v.push(MenuItem::sub("Kanal", cards.into_iter().map(|(h, l)| MenuItem::sub(h, l)).collect())),
-                }
-                if !sel.channel.is_empty() {
-                    v.push(MenuItem::with_arg("Kanal lösen", "plc.unlink", ""));
-                }
+        if sel.role != "kanal" {
+            return v;
+        }
+        let fit: Vec<&kxplant::plc::view::ChannelChoice> = sel.choices.iter().filter(|c| c.fits || c.current).collect();
+        let item = |c: &kxplant::plc::view::ChannelChoice| {
+            let what = if c.current {
+                "diese Box".to_string()
+            } else if !c.drawn.is_empty() {
+                format!("/{}", c.drawn)
+            } else {
+                c.dp.clone()
+            };
+            let label = format!("{}{}   Kl {}   {what}", if c.current { "✓ " } else { "" }, c.channel, c.terminals);
+            MenuItem::with_arg(label.trim_end(), "plc.link", format!("station={};steckplatz={};kanal={}", c.station, c.slot, c.channel)).off_if(c.current || !c.drawn.is_empty())
+        };
+        let mut cards: Vec<(String, Vec<MenuItem>)> = Vec::new();
+        for c in &fit {
+            let head = format!("{} {}", c.card, c.typ);
+            match cards.iter_mut().find(|(h, _)| *h == head) {
+                Some((_, list)) => list.push(item(c)),
+                None => cards.push((head, vec![item(c)])),
             }
-            "karte" => match (sel.station, sel.slot) {
-                (Some(st), Some(slot)) => {
-                    let stag = self.doc.kp.as_ref().and_then(|k| k.plc.station(st)).map(|s| s.tag.clone()).unwrap_or_default();
-                    v.push(MenuItem::note(format!("{} in {stag}, Steckplatz {slot}", sel.tag)));
-                    let free = crate::plant::plcdraw::free_slots(self, st, slot);
-                    if !free.is_empty() {
-                        v.push(MenuItem::sub(
-                            "Umstecken",
-                            free.into_iter().map(|s| MenuItem::with_arg(format!("Steckplatz {s}"), "plc.module", format!("aktion=umstecken;station={st};steckplatz={slot};nach={s}"))).collect(),
-                        ));
-                    }
-                    // into another fitting PLC (the assignment moves along); taking out means: delete the symbol
-                    let other: Vec<MenuItem> = sym
-                        .map(|s| crate::plant::plcdraw::plug_targets(self, s))
-                        .unwrap_or_default()
-                        .into_iter()
-                        .filter(|t| t.station != st && t.slot.is_some())
-                        .map(|t| MenuItem::with_arg(format!("{}   Steckplatz {}", t.label, t.slot.unwrap_or(0)), "plc.plug", format!("station={}", t.station)))
-                        .collect();
-                    if !other.is_empty() {
-                        v.push(MenuItem::sub("In andere SPS", other));
-                    }
-                }
-                _ => {
-                    let targets = sym.map(|s| crate::plant::plcdraw::plug_targets(self, s)).unwrap_or_default();
-                    if targets.is_empty() {
-                        v.push(MenuItem::note("Keine SPS im Schema: zuerst ein SPS-Symbol setzen"));
-                    } else {
-                        let list = targets
-                            .into_iter()
-                            .map(|t| match t.slot {
-                                Some(s) => MenuItem::with_arg(
-                                    format!("{}   Steckplatz {s}{}", t.label, t.holder.map(|h| format!(" (+ {h})")).unwrap_or_default()),
-                                    "plc.plug",
-                                    format!("station={}", t.station),
-                                ),
-                                None => MenuItem::with_arg(format!("{}   {}", t.label, t.why), "plc.plug", format!("station={}", t.station)).off(),
-                            })
-                            .collect();
-                        v.push(MenuItem::sub("In SPS stecken", list));
-                    }
-                }
-            },
-            _ => {}
+        }
+        match cards.len() {
+            0 => v.push(MenuItem::note("Keine passende Karte")),
+            1 => {
+                let (head, list) = cards.remove(0);
+                v.push(MenuItem::sub(format!("Kanal  {head}"), list));
+            }
+            _ => v.push(MenuItem::sub("Kanal", cards.into_iter().map(|(h, l)| MenuItem::sub(h, l)).collect())),
+        }
+        if !sel.channel.is_empty() {
+            v.push(MenuItem::with_arg("Kanal lösen", "plc.unlink", ""));
         }
         v
     }

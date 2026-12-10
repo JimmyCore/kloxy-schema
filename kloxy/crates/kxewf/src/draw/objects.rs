@@ -2,13 +2,13 @@
 
 use super::lists::list_prims;
 use super::prim::{fill_of, point_radius, stroke_of, stroke_shape, Color, Fill, Item, Prim, P};
-use super::shapes::{arc_pts, ellipse_pts, rect_pts, rrect_pts};
 use super::stream::stream_prims;
 use super::texts::text_prim;
 use crate::doc::{Doc, Obj};
 use crate::num::parse_nums;
 use crate::raw::Record;
 use crate::style::Style;
+use kxmodel::draw::shapes::{arc_pts, arrow_head, ellipse_pts, rect_pts, rrect_pts};
 
 fn frame_of(rec: &Record) -> Option<[f64; 4]> {
     let v = parse_nums(rec.get("frame")?.value());
@@ -132,21 +132,9 @@ pub fn object_prims_with(doc: &Doc, o: &Obj, logos: &dyn LogoResolver, lists: &d
 }
 
 fn arrow(v: &[f64], st: &Style, out: &mut Vec<Prim>) {
-    let (dx, dy) = (v[2] - v[0], v[3] - v[1]);
-    let len = (dx * dx + dy * dy).sqrt();
-    if len < 1e-6 {
-        return;
+    if let Some(pts) = arrow_head([v[0], v[1]], [v[2], v[3]]) {
+        out.push(Prim::Path { pts, closed: true, stroke: Some(stroke_of(st)), fill: Some(Fill::Solid(Color::BLACK)) });
     }
-    let (ux, uy) = (dx / len, dy / len);
-    let (l, w) = (8.0, 3.0);
-    let tip = [v[2], v[3]];
-    let base = [tip[0] - ux * l, tip[1] - uy * l];
-    out.push(Prim::Path {
-        pts: vec![tip, [base[0] - uy * w, base[1] + ux * w], [base[0] + uy * w, base[1] - ux * w]],
-        closed: true,
-        stroke: Some(stroke_of(st)),
-        fill: Some(Fill::Solid(Color::BLACK)),
-    });
 }
 
 /// All primitives of a document, tagged with the fixed id of their object.

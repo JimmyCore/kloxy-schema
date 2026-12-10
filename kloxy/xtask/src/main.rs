@@ -1,6 +1,8 @@
 //! Project tasks, run from `kloxy/` as `cargo xtask <task>`.
 //!
-//!   check [--crate a,b] [--deep] [--fast]   formatting, Clippy, docs, tests, TypeScript
+//!   check [--crate a,b] [--deep] [--fast] [--all]
+//!                                           formatting, Clippy, docs, tests, TypeScript
+//!   merge <branch>                          merge main in, check --deep if needed, fast-forward main; queued
 //!   worktree new <name>                     own branch and folder next to the main folder
 //!   worktree remove <name> [--force]        unlink shared data first, then remove
 //!   clean [--dry-run] [--release] [--idle <min>] [--auto]
@@ -14,6 +16,8 @@ mod check;
 mod clean;
 mod gate;
 mod layers;
+mod merge;
+mod queue;
 mod testdata;
 mod util;
 mod worktree;
@@ -21,8 +25,9 @@ mod worktree;
 use std::process::ExitCode;
 use util::Args;
 
-const USAGE: &str = "usage: cargo xtask <check|worktree|clean|testdata|gate|benchmark> [options]
-  check [--crate a,b] [--deep] [--fast]
+const USAGE: &str = "usage: cargo xtask <check|merge|worktree|clean|testdata|gate|benchmark> [options]
+  check [--crate a,b] [--deep] [--fast] [--all]
+  merge <branch>
   worktree new <name> | worktree remove <name> [--force]
   clean [--dry-run] [--release] [--idle <minutes>] [--auto]
   testdata
@@ -33,6 +38,7 @@ fn main() -> ExitCode {
     let mut args = Args::new(std::env::args().skip(1).collect());
     let result = match args.next().as_deref() {
         Some("check") => check::run(&mut args),
+        Some("merge") => merge::run(&mut args),
         Some("worktree") => worktree::run(&mut args),
         Some("clean") => clean::run(&mut args),
         Some("testdata") => testdata::run(&mut args),

@@ -3,7 +3,7 @@
 //! and the reconciliation principle <-> circuit diagram <-> catalog are in `pipecmd` and `recon`, re-exported here.
 //! Parameters come as text in `arg`: `key=value` separated by `;`.
 //!
-//! The plant model is in the project file (`Workspace::kp`, `<Name>.schemagpt.json`) and is saved right after every
+//! The plant model is in the project file (`Workspace::kp`, `<Name>.kx.json`) and is saved right after every
 //! change. The core's undo store knows only the schematic: a command that changes schematic and model
 //! creates a step that takes back the schematic; the model stays (the reconciliation then shows "Ansicht
 //! fehlt"). A command that only changes the model creates no step. If a command fails, schematic and model

@@ -1,19 +1,22 @@
-//! Reads EWF symbols for placing them in a kloxy project: the device a symbol makes is built as EWF builds it and
-//! converted like a converted sheet, so placing gives the same on both stores.
+//! Reads EWF symbols and forms for a kloxy schematic: the device a symbol makes and the sheet a form makes are built as
+//! EWF builds them and converted like a converted sheet, so placing and adding sheets give the same on both stores.
 
-use super::{device, placement_rec, ports, symbol_rec};
+use super::{device, form_rec, placement_rec, ports, sheet_head, sheet_items, symbol_rec, Losses};
 use kxewf::library::SymbolFile;
 use kxewf::session::designation::Profile;
 use kxewf::session::store::{appearances, definition, read_symbol};
 use kxewf::session::xref::library_slots;
-use kxewf::session::{group_alone, symbol_kind, Session, SymbolLookupFn};
+use kxewf::session::{form_sheet, graphic_ops, group_alone, ops_of, pose_of, symbol_kind, PageSettings, Session, SymbolLookupFn};
+use kxkxp::file::SheetFile;
+use kxkxp::store::{FormReader, MadeSheet};
 use kxkxp::store::{Made, SymbolReader, Written};
-use kxmodel::edit::{EditError, SymbolDef};
+use kxmodel::draw::Prim;
+use kxmodel::edit::{EditError, FormDef, SymbolBody, SymbolDef};
 use kxmodel::placing::SymbolKind;
 use kxmodel::P;
 use std::sync::Arc;
 
-/// The symbol libraries and the tag profile of an EWF session, for placing in a kloxy project.
+/// The symbol libraries and the tag profile of an EWF session, for placing in a kloxy schematic.
 #[derive(Clone)]
 pub struct EwfSymbols {
     lookup: Option<SymbolLookupFn>,
@@ -48,7 +51,8 @@ impl SymbolReader for EwfSymbols {
         let d = m.devices.first().ok_or_else(|| Self::not_a_device(def))?;
         let (side, links) = ports(&doc);
         let looks = appearances(&doc);
-        let device = device(d, false, &side, &links, &|id| looks.get(&id).cloned());
+        // made from its own definition: the plain pose
+        let device = device(d, false, (0, false), &side, &links, &|id| looks.get(&id).cloned());
         let symbol = symbol_rec(&doc, d).ok_or_else(|| Self::not_a_device(def))?;
         let placement = placement_rec(&kxewf::devices::unplaced(&sym, &pins), 0);
         Ok(Made { device, placement, symbol })
@@ -57,5 +61,43 @@ impl SymbolReader for EwfSymbols {
     fn slot_pins(&self, name: &str) -> Vec<Vec<String>> {
         let lib = self.lookup.as_ref().and_then(|f| f(name.trim()));
         lib.map(|s| library_slots(&s).into_iter().map(|(_, pins)| pins).collect()).unwrap_or_default()
+    }
+
+    fn drawing(&self, def: &SymbolDef, at: P, turn: u8, mirror: bool) -> Vec<Prim> {
+        let mut out = Vec::new();
+        if let Ok(sym) = read_symbol(def) {
+            kxewf::draw::stream_prims(&graphic_ops(&sym.graphic, &ops_of(turn, mirror)), at, &mut out);
+        }
+        out
+    }
+
+    fn pose(&self, def: &SymbolDef, drawn: &SymbolDef) -> Option<(u8, bool)> {
+        pose_of(&read_symbol(def).ok()?.graphic, &read_symbol(drawn).ok()?.graphic)
+    }
+}
+
+/// Reads EWF forms for new sheets of a kloxy schematic.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct EwfForms;
+
+impl FormReader for EwfForms {
+    fn sheet(&self, form: &FormDef, id: u32, number: i64, day: &str) -> Result<MadeSheet, EditError> {
+        let SymbolBody::Ewf(bytes) = &form.body;
+        let mut doc = kxewf::doc::Doc::parse(bytes).map_err(|e| EditError::Refused(format!("Das Formular «{}» ist nicht lesbar: {e}", form.name)))?;
+        form_sheet(&mut doc, number, day);
+        let m = kxewf::model::sheet(&doc);
+        let looks = appearances(&doc);
+        // a form has no nets: no potentials to keep
+        let items = sheet_items(&m, &doc, &|id| looks.get(&id).cloned(), &|_| Some((0, false)), &mut Vec::new(), &mut Default::default(), &mut Losses::default());
+        let mut head = sheet_head(&m, number, PageSettings::default(), String::new());
+        head.id = id;
+        let kept = form_rec(&m, &doc, &form.name).ok_or_else(|| EditError::Refused(format!("Das Formular «{}» hat keine Formularteile.", form.name)))?;
+        Ok(MadeSheet { sheet: SheetFile { head, items }, form: kept })
+    }
+
+    fn drawing(&self, form: &FormDef, texts: &[(usize, String)]) -> Vec<Vec<Prim>> {
+        let SymbolBody::Ewf(bytes) = &form.body;
+        // company logos are not kept with the project
+        kxewf::formdef::form_prims(bytes, texts, &()).unwrap_or_default()
     }
 }

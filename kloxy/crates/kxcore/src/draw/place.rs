@@ -420,12 +420,7 @@ impl Workspace {
                         let tags = if self.tool.places_view() { 0 } else { s.retag_pasted(ev.page, &range) };
                         let terms = s.number_pasted_terminals(ev.page, &range);
                         // PLC channel or card overview: card tag, terminal numbers, texts of the data point
-                        let plc_note = match self.tool.plc_bind.take() {
-                            Some(b) => Some(crate::plant::plc::apply_bind(self, ev.page, &range, &b)),
-                            // station or card from the library: the symbol is the device, the data follows
-                            None if kxsdk::library::plc::is_plc_symbol(&id) => crate::plant::plcdraw::adopt_placed(self),
-                            None => None,
-                        };
+                        let plc_note = self.tool.plc_bind.take().map(|b| crate::plant::plcdraw::box_placed(self, ev.page, &range, &b));
                         // "place device from article": type and pin names of the article, in the same step
                         let typ_note = self.tool.place_typ.clone().and_then(|(t, src)| self.doc.type_placed(ev.page, &range, &t, &src));
                         let typ_note = crate::commands::view_placed(self, ev.page, &range).or(typ_note);

@@ -1,12 +1,12 @@
-// Kanal wählen: Doppelklick auf eine SPS-Kanal-Box (oder „Kanal wählen“) öffnet diese Liste beim Zeiger. Alle Kanäle
-// aller Karten, die zur Form der Box passen; ein Klick verknüpft (Kennzeichen, Klemmen, Texte und Verweis kommen mit).
-// Hängt sich selbst ins Fenster (eigene Wurzel), damit es aus jedem Arbeitsbereich geht.
+// Pick a channel: a double click on a PLC box (or „Kanal wählen“) opens this list at the pointer. All channels of all
+// cards; a click links (tag, terminals, texts and reference come along). Mounts itself in the window (own root), so it
+// works from every workspace.
 
 import { X } from "@phosphor-icons/react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { argVal, plc, type ChannelChoice, type ModuleSummary } from "./ipc";
-import { plcStore, refresh, run, usePlc } from "./store";
+import { refresh, run, usePlc } from "./store";
 import "./plc.css";
 
 let root: Root | null = null;
@@ -14,11 +14,9 @@ let host: HTMLDivElement | null = null;
 const last = { x: 400, y: 300 };
 window.addEventListener("pointermove", (e) => ((last.x = e.clientX), (last.y = e.clientY)), { capture: true, passive: true });
 
-/** Liste beim Zeiger (oder an der Stelle) öffnen. Holt vorher die Auswahl des Kerns. */
+/** Opens the list at the pointer (or at the place). Reads the core's selection first. */
 export async function openPick(at?: { x: number; y: number }) {
   await refresh();
-  // Karten, die nur im Schema stehen (aus der Bibliothek gesetzt): erst übernehmen, damit sie in der Liste sind
-  if (plcStore.get().ov?.orphans) await run("plc.refresh", "");
   if (!host) {
     host = document.createElement("div");
     document.body.appendChild(host);
@@ -56,7 +54,7 @@ function Pick({ at, onClose }: { at: { x: number; y: number }; onClose: () => vo
   const take = async (c: ChannelChoice) => {
     if (c.drawn || c.current) return;
     onClose();
-    // die Antwort des Kerns steht in der Befehlszeile und im Reiter „SPS“
+    // the core's answer shows in the command line and in the PLC tab
     await run("plc.link", `station=${c.station};steckplatz=${c.slot};kanal=${argVal(c.channel)}`);
   };
   const key = (e: React.KeyboardEvent) => {
@@ -122,8 +120,8 @@ function Pick({ at, onClose }: { at: { x: number; y: number }; onClose: () => vo
   );
 }
 
-/** Unten im Fenster: fehlt die Karte (z.B. kein DO), hier suchen und in die Station stecken. Die Liste zeigt danach
- *  ihre Kanäle; die Kartenübersicht lässt sich später im Reiter „SPS“ mit dem Fadenkreuz zeichnen. */
+/** At the bottom: a missing card (e.g. no DO) is searched here and plugged into the station; the list then shows
+ *  its channels. */
 function AddCard({ onAdded }: { onAdded: () => void }) {
   const ov = usePlc((s) => s.ov);
   const sel = usePlc((s) => s.sel);
@@ -135,7 +133,7 @@ function AddCard({ onAdded }: { onAdded: () => void }) {
       setHits([]);
       return;
     }
-    // nur Karten, die in diese Station passen (PCD1 nimmt PCD2-Karten)
+    // only cards that fit this station (PCD1 takes PCD2 cards)
     const t = setTimeout(() => void plc.catalog({ query: q, family: st?.family }).then((h) => setHits(h.filter((m) => m.kind === "ea").slice(0, 6))), 80);
     return () => clearTimeout(t);
   }, [q, st?.family]);

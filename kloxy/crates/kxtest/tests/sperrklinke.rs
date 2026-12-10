@@ -20,7 +20,7 @@ const COPY_DIR: usize = 11;
 /// Most calls of `set_company_dir` in tests.
 const COMPANY_GLOBAL: usize = 2;
 /// Most calls `…_a3(` (tests on `Schema_A3`) outside `kxewf`.
-const FOREIGN: usize = 294;
+const FOREIGN: usize = 276;
 
 /// All test files: `crates/*/tests/**/*.rs` and `crates/*/src/**/*_tests.rs` (without `kxtest` itself).
 fn test_files() -> Vec<PathBuf> {

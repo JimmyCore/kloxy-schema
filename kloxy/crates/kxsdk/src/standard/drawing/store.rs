@@ -11,11 +11,9 @@ pub fn standard_dir(company: &Path) -> PathBuf {
     company.join(DIR)
 }
 
-/// `<Name>.schemagpt/standard.json`: with which version the project was checked.
+/// `<Name>.kx/standard.json`: with which version the project was checked.
 pub fn project_stamp_path(schema: &Path) -> PathBuf {
-    let name = schema.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| "Schema".into());
-    let stem = name.trim_end_matches(".ewf").trim_end_matches(".ewd").to_string();
-    schema.parent().unwrap_or(Path::new(".")).join(format!("{stem}.schemagpt")).join("standard.json")
+    crate::files::companion_dir(schema).join("standard.json")
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]

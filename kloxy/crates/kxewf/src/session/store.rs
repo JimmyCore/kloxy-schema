@@ -8,7 +8,7 @@
 use super::{default_line_style, Session, Transform};
 use crate::library::SymbolFile;
 use crate::style::{Attr, Style};
-use kxmodel::edit::{plain_follow, Applied, Edit, EditError, Figure, Fill, History, Look, Rgb, Store, Stroke, Symbol, SymbolBody, SymbolDef, Turn, Undo, Wires};
+use kxmodel::edit::{plain_follow, Applied, Book, Edit, EditError, Figure, Fill, HeadData, History, Look, Rgb, SheetEdit, SheetInfo, Store, Stroke, Symbol, SymbolBody, SymbolDef, Turn, Undo, Wires};
 use kxmodel::{Align, DevPart, ElementId, Field, Sheet, SheetId, What, P};
 use std::sync::Arc;
 
@@ -96,7 +96,7 @@ fn look_values(look: &Look, st: &Style) -> Vec<(Attr, String)> {
 
 /// Stroke of an EWF style.
 pub fn stroke_of_style(st: &Style) -> Stroke {
-    let c = st.get(Attr::Lcolor).map(crate::draw::Color::parse).unwrap_or(crate::draw::Color::BLACK);
+    let c = st.get(Attr::Lcolor).map(crate::draw::parse_color).unwrap_or(crate::draw::Color::BLACK);
     Stroke { width: st.lsize(), color: Rgb(c.0, c.1, c.2), dash: crate::draw::dash_of(st.lkind()) }
 }
 
@@ -106,7 +106,7 @@ fn fill_of_style(st: &Style) -> Fill {
         None | Some("") | Some("0") => Fill::None,
         Some("8") => Fill::Paper,
         Some(_) => {
-            let c = st.get(Attr::Fcolor).map(crate::draw::Color::parse).unwrap_or(crate::draw::Color::BLACK);
+            let c = st.get(Attr::Fcolor).map(crate::draw::parse_color).unwrap_or(crate::draw::Color::BLACK);
             Fill::Color(Rgb(c.0, c.1, c.2))
         }
     }
@@ -173,7 +173,7 @@ fn appearance_of(o: &crate::doc::Obj) -> kxmodel::edit::Appearance {
     let base = crate::style::base_kind(&kind);
     let drawn = matches!(base, "Line" | "Rect" | "RRect" | "Oval" | "Poly" | "Arc");
     let text = (o.text().is_some() || st.get(Attr::Tsize).is_some()).then(|| {
-        let c = st.get(Attr::Tcolor).map(crate::draw::Color::parse).unwrap_or(crate::draw::Color::BLACK);
+        let c = st.get(Attr::Tcolor).map(crate::draw::parse_color).unwrap_or(crate::draw::Color::BLACK);
         kxmodel::edit::TextLook {
             size: st.tsize(),
             font: st.get(Attr::Tfont).unwrap_or("").trim().to_string(),
@@ -186,6 +186,9 @@ fn appearance_of(o: &crate::doc::Obj) -> kxmodel::edit::Appearance {
                 Some(2) => Some(Align::Right),
                 _ => None,
             },
+            turn: st.rotate(),
+            line: st.tline(),
+            spacing: st.tkern(),
         }
     });
     kxmodel::edit::Appearance {
@@ -303,6 +306,46 @@ impl Session {
             }
         }
         Ok(())
+    }
+}
+
+/// The book of an EWF project: its pages, through the page functions of the session.
+impl Book for Session {
+    fn sheets(&self) -> Vec<SheetInfo> {
+        self.page_list().into_iter().map(|(number, title)| SheetInfo { number, title }).collect()
+    }
+
+    fn open_sheet(&mut self, number: i64) -> Option<SheetId> {
+        self.ensure_loaded(number).ok()?;
+        self.sheet_id(number)
+    }
+
+    fn head(&self, sheet: SheetId) -> Option<HeadData> {
+        let p = self.page_settings(self.sheet_num(sheet)?)?;
+        Some(HeadData { title: p.title, plant: p.anl, place: p.ort, index: p.idx })
+    }
+
+    fn apply_sheet(&mut self, edit: &SheetEdit) -> Result<Option<SheetId>, EditError> {
+        let refused = |e: std::io::Error| EditError::Refused(e.to_string());
+        match edit {
+            SheetEdit::Add { number, title, form } => {
+                let SymbolBody::Ewf(bytes) = &form.body;
+                let doc = crate::doc::Doc::parse(bytes).map_err(|e| EditError::Refused(format!("Das Formular «{}» ist nicht lesbar: {e}", form.name)))?;
+                self.add_page_doc(*number, doc, title).map_err(refused)?;
+                Ok(self.sheet_id(*number))
+            }
+            SheetEdit::Delete { sheet } => {
+                let num = self.sheet_num(*sheet).ok_or(EditError::NoSheet(*sheet))?;
+                self.remove_page(num).map_err(refused)?;
+                Ok(None)
+            }
+            SheetEdit::SetHead { sheet, head } => {
+                let num = self.sheet_num(*sheet).ok_or(EditError::NoSheet(*sheet))?;
+                let h = head.clone();
+                self.set_page_settings(num, &super::PageSettings { title: h.title, anl: h.plant, ort: h.place, idx: h.index });
+                Ok(None)
+            }
+        }
     }
 }
 

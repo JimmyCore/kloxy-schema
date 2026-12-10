@@ -1,12 +1,12 @@
 //! Point lists of rectangles, ellipses, arcs and curves.
 
-use super::prim::P;
+use crate::P;
 
-pub(crate) fn rect_pts(x: f64, y: f64, w: f64, h: f64) -> Vec<P> {
+pub fn rect_pts(x: f64, y: f64, w: f64, h: f64) -> Vec<P> {
     vec![[x, y], [x + w, y], [x + w, y + h], [x, y + h]]
 }
 
-pub(super) fn ellipse_pts(x: f64, y: f64, w: f64, h: f64) -> Vec<P> {
+pub fn ellipse_pts(x: f64, y: f64, w: f64, h: f64) -> Vec<P> {
     let (cx, cy, rx, ry) = (x + w / 2.0, y + h / 2.0, w.abs() / 2.0, h.abs() / 2.0);
     let n = ((rx.max(ry) * 1.5) as usize).clamp(16, 96);
     (0..n)
@@ -18,7 +18,7 @@ pub(super) fn ellipse_pts(x: f64, y: f64, w: f64, h: f64) -> Vec<P> {
 }
 
 /// QuickDraw arc convention: 0° = 12 o'clock, positive = clockwise.
-pub(super) fn arc_pts(x: f64, y: f64, w: f64, h: f64, start: f64, sweep: f64) -> Vec<P> {
+pub fn arc_pts(x: f64, y: f64, w: f64, h: f64, start: f64, sweep: f64) -> Vec<P> {
     let (cx, cy, rx, ry) = (x + w / 2.0, y + h / 2.0, w.abs() / 2.0, h.abs() / 2.0);
     let n = ((sweep.abs() / 6.0) as usize).clamp(4, 90);
     (0..=n)
@@ -30,7 +30,7 @@ pub(super) fn arc_pts(x: f64, y: f64, w: f64, h: f64, start: f64, sweep: f64) ->
         .collect()
 }
 
-pub(super) fn rrect_pts(x: f64, y: f64, w: f64, h: f64, r: f64) -> Vec<P> {
+pub fn rrect_pts(x: f64, y: f64, w: f64, h: f64, r: f64) -> Vec<P> {
     let (x0, x1) = (x.min(x + w), x.max(x + w));
     let (y0, y1) = (y.min(y + h), y.max(y + h));
     let r = r.min((x1 - x0) / 2.0).min((y1 - y0) / 2.0).max(0.0);
@@ -45,7 +45,34 @@ pub(super) fn rrect_pts(x: f64, y: f64, w: f64, h: f64, r: f64) -> Vec<P> {
     out
 }
 
-pub(super) fn bezier_pts(pts: &[P]) -> Vec<P> {
+/// The head of an arrow from `from` to `to`: a triangle at `to`; none for a line without length.
+pub fn arrow_head(from: P, to: P) -> Option<Vec<P>> {
+    let (dx, dy) = (to[0] - from[0], to[1] - from[1]);
+    let len = (dx * dx + dy * dy).sqrt();
+    if len < 1e-6 {
+        return None;
+    }
+    let (ux, uy) = (dx / len, dy / len);
+    let (l, w) = (8.0, 3.0);
+    let base = [to[0] - ux * l, to[1] - uy * l];
+    Some(vec![to, [base[0] - uy * w, base[1] + ux * w], [base[0] + uy * w, base[1] - ux * w]])
+}
+
+/// Radius of a junction dot drawn with line width `w`.
+pub fn dot_radius(w: f64) -> f64 {
+    (w * 0.75).max(2.0)
+}
+
+/// The width a line is drawn with: a width of 0 or less is the thinnest line.
+pub fn line_width(w: f64) -> f64 {
+    if w <= 0.0 {
+        0.25
+    } else {
+        w
+    }
+}
+
+pub fn bezier_pts(pts: &[P]) -> Vec<P> {
     if pts.len() < 4 {
         return pts.to_vec();
     }
@@ -65,7 +92,7 @@ pub(super) fn bezier_pts(pts: &[P]) -> Vec<P> {
 }
 
 /// Closed quadratic spline through midpoints (TrueType style).
-pub(super) fn qpath_pts(pts: &[P]) -> Vec<P> {
+pub fn qpath_pts(pts: &[P]) -> Vec<P> {
     let n = pts.len();
     if n < 3 {
         return pts.to_vec();

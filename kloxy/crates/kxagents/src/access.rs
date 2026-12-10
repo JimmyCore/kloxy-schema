@@ -1,7 +1,7 @@
 //! AI access: which providers exist, where their key comes from, adding, changing and removing providers, setting
 //! and removing keys, testing a connection. Keys live only in the operating system's keychain, never in files.
 //!
-//! Providers are stored in `%APPDATA%\SchemaGPTnbieter.json`; without that file the providers of the old `app.ron`
+//! Providers are stored in `%APPDATA%\kloxy\anbieter.json`; without that file the providers of the old `app.ron`
 //! apply (read only), and the first change writes the own file.
 
 pub use kxai::ProviderKind;
@@ -36,7 +36,7 @@ pub struct ProviderInfo {
 
 /// Datei der Anbieter.
 pub fn providers_file() -> Option<PathBuf> {
-    std::env::var_os("APPDATA").map(|a| PathBuf::from(a).join("SchemaGPT").join("anbieter.json"))
+    kxsdk::files::user_dir().map(|d| d.join("anbieter.json"))
 }
 
 #[derive(Serialize, Deserialize)]

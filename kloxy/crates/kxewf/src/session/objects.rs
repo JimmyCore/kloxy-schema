@@ -40,9 +40,8 @@ impl Session {
         let enc = doc.enc;
         let st = default_text_style(size);
         let mut o = Obj::new("Text", st);
-        let w = text.split('\n').map(|l| text_width(l, size)).fold(0.0, f64::max).ceil() + 2.0;
-        let n = text.split('\n').count() as f64;
-        o.rec.lines.push(Line::new(key_nums("rect", &[at[0], at[1], w, (size * n).ceil()])));
+        let (w, h) = kxmodel::new_text_box(text, size);
+        o.rec.lines.push(Line::new(key_nums("rect", &[at[0], at[1], w, h])));
         o.set_text(text, enc);
         Some(doc.push_obj(o))
     }

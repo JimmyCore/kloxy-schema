@@ -4,7 +4,7 @@
 //! AI agent) and time. Restoring an older version and working on starts a branch; nothing is lost. A discarded AI
 //! proposal stays as its own branch.
 //!
-//! Stored beside the schema in `<Name>.schemagpt/versionen/`: `versionen.json` (tree and head) and
+//! Stored beside the schema in `<Name>.kx/versionen/`: `versionen.json` (tree and head) and
 //! `objekte/<checksum>.z` (packed files by content, like git objects). Unchanged sheets share one object, so a version
 //! costs only the sheets that changed.
 
@@ -16,7 +16,7 @@ use std::path::{Path, PathBuf};
 pub const DIR: &str = "versionen";
 const FILE: &str = "versionen.json";
 const OBJECTS: &str = "objekte";
-/// Name of the plant model (`<Name>.schemagpt.json`) inside a version
+/// Name of the plant model (`<Name>.kx.json`) inside a version
 pub const SIDECAR: &str = "projekt.json";
 
 #[derive(Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Debug, Default)]
@@ -251,7 +251,7 @@ impl VersionFolder {
         VersionFolder { dir }
     }
 
-    /// The folder inside the project's sidecar folder (`<Name>.schemagpt/`).
+    /// The folder inside the project's sidecar folder (`<Name>.kx/`).
     pub fn inside(sidecar_dir: &Path) -> VersionFolder {
         VersionFolder { dir: sidecar_dir.join(DIR) }
     }

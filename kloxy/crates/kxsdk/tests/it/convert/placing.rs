@@ -6,7 +6,7 @@ use super::parity::{both, compare, spot, step, PAGE};
 use kxewf::library::{Library, SymbolFile};
 use kxewf::session::Session;
 use kxkxp::store::SymbolReader;
-use kxmodel::edit::{Edit, EditError, History, Store, Symbol, SymbolBody, SymbolDef, Undo};
+use kxmodel::edit::{Edit, EditError, History, Store, Symbol, SymbolDef, Undo};
 use kxmodel::placing::SymbolKind;
 use kxmodel::{Class, ElementId, PlacementId, PlacementInfo, Role, SheetId, P};
 use kxsdk::convert::EwfSymbols;
@@ -15,13 +15,7 @@ use std::sync::Arc;
 /// The symbols the project keeps, as placing takes them, with what each is.
 pub(super) fn symbols(s: &Session, k: &kxkxp::store::Project) -> Vec<(Arc<SymbolDef>, SymbolKind)> {
     let reader = EwfSymbols::of(s);
-    k.folder
-        .data
-        .symbols
-        .iter()
-        .map(|r| Arc::new(SymbolDef { name: r.name.clone(), library: r.library.clone(), body: SymbolBody::Ewf(r.body.chars().map(|c| c as u32 as u8).collect()) }))
-        .filter_map(|d| reader.kind(&d).ok().map(|kind| (d, kind)))
-        .collect()
+    k.folder.data.symbols.iter().filter_map(|r| r.definition().map(Arc::new)).filter_map(|d| reader.kind(&d).ok().map(|kind| (d, kind))).collect()
 }
 
 /// Lets the EWF session and the kloxy store find the symbols of the vendor library by name.

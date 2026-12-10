@@ -147,7 +147,7 @@ pub(super) fn list_prims(o: &Obj, lists: &dyn crate::lists::ListSource, out: &mu
             italic: face & 2 != 0,
             line: st.tline(),
             rotate: rot,
-            color: st.get(Attr::Tcolor).map(Color::parse).unwrap_or(Color::BLACK),
+            color: st.get(Attr::Tcolor).map(super::prim::parse_color).unwrap_or(Color::BLACK),
             font: st.get(Attr::Tfont).unwrap_or("Helvetica").to_string(),
             kern: st.tkern(),
         });

@@ -41,11 +41,11 @@ pub struct Document {
     pub(crate) follow: crate::plant::follow::FollowState,
     /// result of a follow-up after a job without the command registry, until the UI fetches it
     pub(crate) followed: Option<crate::plant::follow::FollowOut>,
-    /// the user's locks (`<Name>.schemagpt/sperren.json`)
+    /// the user's locks (`<Name>.kx/sperren.json`)
     pub(crate) locks: kxsdk::editing::locks::Locks,
     pub(crate) lock_cache: LockCache,
     pub book: SymbolBook,
-    /// plant model from the sidecar (`<Name>.schemagpt.json`)
+    /// plant model from the sidecar (`<Name>.kx.json`)
     pub kp: Option<kxsdk::project::sidecar::KProject>,
     /// navigator, findings and I/O list per revision
     pub(crate) lists: crate::plant::project::ListsCache,

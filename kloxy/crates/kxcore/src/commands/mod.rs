@@ -431,7 +431,6 @@ fn exec_core(w: &mut Workspace, id: &str, arg: Option<&str>) -> CommandOut {
         "plc.refresh" => crate::plant::plc::refresh(w, arg),
         "plc.card" => crate::plant::plcdraw::card(w, arg),
         "plc.select" => crate::plant::plcdraw::select(w, arg),
-        "plc.plug" => crate::plant::plcdraw::plug_selected(w, arg),
         "plc.unlink" => crate::plant::plcdraw::unlink_selected(w, arg),
         "tpl.save" => crate::plant::templates::save(w, arg),
         "io.assign" => crate::plant::io::io_assign(w, arg),

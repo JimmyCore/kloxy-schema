@@ -93,7 +93,7 @@ fn parse_comps(o: &Obj) -> Vec<Comp> {
                         c.rect = [v[0], v[1], v[2], v[3]];
                     }
                 }
-                b"color" => c.color = Color::parse(&l.value_str()),
+                b"color" => c.color = crate::draw::parse_color(&l.value_str()),
                 b"first" => c.first = l.value_str().trim().parse().unwrap_or(1),
                 b"count" => c.count = l.value_str().trim().parse().unwrap_or(0),
                 _ => {}

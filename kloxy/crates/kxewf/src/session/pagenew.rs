@@ -2,6 +2,17 @@
 
 use super::*;
 
+/// A form made into sheet `num` on `day`: its device groups dropped, number and dates in the header.
+pub fn form_sheet(doc: &mut Doc, num: i64, day: &str) {
+    for (s, e) in doc.groups().into_iter().rev() {
+        doc.objects.drain(s..=e);
+    }
+    doc.set_header("number", &num.to_string());
+    doc.set_header("create", day);
+    doc.set_header("modify", day);
+    doc.touch();
+}
+
 impl Session {
     // ------------------------------------------------------------ pages
 
@@ -24,10 +35,7 @@ impl Session {
             return Err(std::io::Error::other("Blattnummer 1…9999"));
         }
         let today = today();
-        let groups = doc.groups();
-        for (s, e) in groups.into_iter().rev() {
-            doc.objects.drain(s..=e);
-        }
+        form_sheet(&mut doc, num, &today);
         // Anlage/Ort like the page before the new one (or the first page)
         let prev = p.pages.iter().rfind(|x| x.num < num).or(p.pages.first()).map(|x| x.index);
         let (anl, ort) = p
@@ -38,10 +46,6 @@ impl Session {
             .unwrap_or_default();
         let fmt = doc.header().format;
         p.add_page(num, &fmt, title, &anl, &ort, &today);
-        doc.set_header("number", &num.to_string());
-        doc.set_header("create", &today);
-        doc.set_header("modify", &today);
-        doc.touch();
         let id = self.new_sheet_id();
         doc.set_sheet_id(id);
         self.pages.insert(num, PageState { doc: std::sync::Arc::new(doc), dirty: true });

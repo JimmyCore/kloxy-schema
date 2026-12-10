@@ -6,6 +6,7 @@
 use super::text::{put_part_text, refresh_outline, shown_tag};
 use super::{location, refused, Register};
 use crate::file::{self, Device, Item, Part, PlacementRec, SheetFile};
+use kxmodel::draw::Prim;
 use kxmodel::edit::{EditError, Symbol, SymbolDef};
 use kxmodel::graph::plan_break_wires;
 use kxmodel::placing::{self, MainSymbol, SymbolKind};
@@ -39,6 +40,12 @@ pub trait SymbolReader: Send + Sync {
     fn make(&self, def: &SymbolDef, at: P, placement: i64, written: &Written) -> Result<Made, EditError>;
     /// The pin names of every contact slot of the library symbol `name`, in slot order; empty when it is not found.
     fn slot_pins(&self, name: &str) -> Vec<Vec<String>>;
+    /// The drawing of `def` with its insertion point at `at`, mirrored when `mirror`, then turned `turn` quarter turns
+    /// counter-clockwise.
+    fn drawing(&self, def: &SymbolDef, at: P, turn: u8, mirror: bool) -> Vec<Prim>;
+    /// How the drawing of `drawn` stands against that of `def` (two definitions of one symbol) as `(turn, mirror)`;
+    /// `None` when no turn makes one the other.
+    fn pose(&self, def: &SymbolDef, drawn: &SymbolDef) -> Option<(u8, bool)>;
 }
 
 /// What placing reads beside the sheet file: the model of the sheet and the register as they were before.
@@ -244,6 +251,10 @@ pub(super) fn place(f: &mut SheetFile, reg: &mut Register, before: &Before, read
     let made = reader.make(&def, at, id, &Written { tag: tag.clone(), pins: number })?;
 
     let mut device = renumbered(made.device, f.head.next_id);
+    // the definition the project keeps may be drawn turned: the new device stands against it as the library's drawing
+    if let Some((kept, new)) = reg.symbols.iter().find(|s| s.name == made.symbol.name).and_then(|k| k.definition().zip(made.symbol.definition())) {
+        (device.turn, device.mirror) = reader.pose(&kept, &new).unwrap_or((0, false));
+    }
     let parts: Vec<u32> = device.parts.iter().map(Part::id).collect();
     let pins: Vec<P> = device.parts.iter().filter_map(|p| if let Part::Pin { at, .. } = p { Some(*at) } else { None }).collect();
     let (class, plant, place) = (device.class, f.head.plant.clone(), f.head.place.clone());

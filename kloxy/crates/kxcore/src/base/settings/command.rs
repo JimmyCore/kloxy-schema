@@ -171,7 +171,7 @@ pub fn command(w: &crate::workspace::Workspace, arg: Option<&str>) -> CommandOut
     if args.is_empty() {
         return mk(true, summary(&current()));
     }
-    // AI calls may set folders only to allowed places (project folder, %APPDATA%\SchemaGPT, company, catalog)
+    // AI calls may set folders only to allowed places (project folder, %APPDATA%\kloxy, company, catalog)
     if crate::docs::projdata::ai_origin() {
         for (k, v) in &args {
             if PATH_KEYS.contains(&k.as_str()) && !v.trim().is_empty() {

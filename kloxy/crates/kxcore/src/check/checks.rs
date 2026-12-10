@@ -427,7 +427,7 @@ pub fn check_pipes_cmd(w: &mut Workspace) -> CommandOut {
 }
 
 /// Answer of `check.attributes` in a project whose format stores no attributes.
-pub const ATTRIBUTES_ONLY_IN_KLOXY: &str = "Nur in kloxy-Projekten. Das EWF-Format speichert keine Potentiale und Signale; mit «In kloxy umwandeln» lassen sie sich setzen und prüfen.";
+pub const ATTRIBUTES_ONLY_IN_KLOXY: &str = "Nur in kloxy-Schemas. Das EWF-Format speichert keine Potentiale und Signale; mit «In kloxy umwandeln» lassen sie sich setzen und prüfen.";
 
 /// `check.attributes`: potentials, voltages and signals against the attributes of the objects. Checking changes
 /// nothing. A format that stores no attributes (EWF) answers with the hint instead.

@@ -9,7 +9,7 @@ export function onDrop(t: HTMLElement, p: Payload) {
   void run(cmd, arg);
 }
 
-/** Hangs a station, card overview or channel box on the pointer; the click into the sheet places the symbol. */
+/** Hangs the box of a channel on the pointer (the click places and links it); a station or card jumps to its symbol. */
 export function placeSymbol(st: StationView, slot?: number, channel?: string) {
   void run("plc.place", placeArg(st.id, slot, channel));
 }

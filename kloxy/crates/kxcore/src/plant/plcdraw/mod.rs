@@ -1,146 +1,31 @@
-//! PLC in the schematic, shown like distributed devices after IEC 61082-1:
-//!
-//! - **Station** (`SPC…`): main representation of the CPU with one row per slot. Each row points to the
-//!   card overview of the plugged card ("-A1.3 PCD3.W340  /31.2").
-//! - **Card overview** (`SPU…`): main representation of a card with all terminals. One contact slot per channel whose
-//!   text is the place where the channel is drawn ("/12.3").
-//! - **Channel box** (`SPK…`): secondary representation of a channel where the field device is connected. Same
-//!   tag as the card (with plant and place of the card, IEC 81346): the box goes into the slot of its channel,
-//!   takes the terminal numbers from there and shows the place of the overview.
-//!
-//! The drawing rules: PLC and card are bound to their symbol (`Station::sym`, `Placed::sym`), their
-//! tag comes from the page (also by path), their type from the symbol (swapping in the schematic). A deleted
-//! symbol takes its card along; a new one (placed, pasted, undone) is adopted ([`follow_drawing`] after
-//! every change, [`on_open`] on opening). A card plugs itself only into the single fitting PLC; a PLC never
-//! comes about without its symbol. Channel boxes hang on their card through the contact slot of the card overview.
-//!
-//! The link is in the schematic itself (tags, contact slots, fields): EWF compatible. [`sync`] updates
-//! all PLC symbols to the PLC data (after every hardware change, by hand with `plc.refresh`).
+//! PLC in the schematic, drawn in EWF's own representation (`super::plcnatdraw`): the commands that hang PLC symbols
+//! on the pointer, select and refresh them, and keep the library "Firma SPS" up to date.
 
 use crate::base::args::{get, parse_args};
 use crate::commands::CommandOut;
 use crate::out::out;
-use crate::plant::plc::{plc_catalog, slot_arg, station_id};
+use crate::plant::plc::{derived, plc_catalog, slot_arg, station_id};
+use crate::plant::plcnatdraw as nat;
 use crate::workspace::Workspace;
-use kxmodel::{ElementId, Field};
-use kxplant::plc::drawn::{self as pdr, already_msg, full_tag, home, plain_tag, takes, Drawn, LooseBox};
-use kxplant::plc::follow as pf;
-use kxplant::plc::plug::{plan_plug, plug, plug_auto, symbol_for, PlcBind, Plug};
-use kxplant::plc::view::{self as pv, PlcSelection};
-use kxplc::layout::layout;
-use kxplc::{Catalog, ModuleType, PlcProject, Station};
-use kxsdk::library::plc::{self as ps, PlcRole};
-use std::collections::HashMap;
+use kxmodel::ElementId;
+use kxplant::plc::plug::PlcBind;
+use kxplant::plc::view::PlcSelection;
+use kxsdk::library::plc as ps;
 
-mod follow;
-mod link;
-mod pages;
-mod plug;
-
-pub use follow::*;
-pub use link::*;
-pub use pages::*;
-pub use plug::*;
-
-// Adapters for the open project: without a session there is nothing drawn.
-
-fn drawn(w: &Workspace) -> Vec<Drawn> {
-    w.doc.session.as_ref().map(pdr::drawn).unwrap_or_default()
-}
-
-fn parts(w: &Workspace, page: i64, sym: kxmodel::PlacementId) -> (HashMap<Field, ElementId>, Vec<ElementId>) {
-    w.doc.session.as_ref().map(|s| pdr::parts(s, page, sym)).unwrap_or_default()
-}
-
-fn already(w: &Workspace, st: &Station, b: &PlcBind, skip: Option<kxmodel::PlacementId>) -> Option<String> {
-    pdr::already(w.doc.session.as_ref()?, st, b, skip)
-}
-
-pub(crate) fn loose(w: &Workspace) -> Vec<LooseBox> {
-    let proj = w.doc.kp.as_ref().map(|k| k.plc.clone()).unwrap_or_default();
-    w.doc.session.as_ref().map(|s| pdr::loose(s, &plc_catalog(), &proj, &symbol_types())).unwrap_or_default()
-}
-
-/// On the click into the page: a CPU becomes a new PLC, an E-Line module a station of its own, a card goes into the
-/// first fitting slot of the planned PLC. Returns the binding for the new symbol.
-fn do_plug(w: &mut Workspace, p: &Plug) -> Result<PlcBind, String> {
-    let cat = plc_catalog();
-    if w.doc.ensure_kp().is_none() {
-        return Err("Keine Projektdatei.".into());
-    }
-    w.doc.mark_side();
-    let mut proj = w.doc.kp.as_ref().expect("ensure_kp").plc.clone();
-    let m = cat.get(&p.typ).ok_or_else(|| format!("{} ist im Katalog nicht bekannt.", p.typ))?.clone();
-    if m.kind == kxplc::ModuleKind::Cpu {
-        let id = proj.next_id();
-        proj.stations.push(Station { id, tag: proj.next_tag(), family: m.family.clone(), head: m.typ.clone(), ..Default::default() });
-        w.doc.kp.as_mut().expect("ensure_kp").plc = proj;
-        crate::plant::io::save_kp(w)?;
-        return Ok(PlcBind { station: id, slot: None, channel: None, plug: None });
-    }
-    let (station, slot) = if m.kind == kxplc::ModuleKind::Rio {
-        let id = proj.next_id();
-        proj.stations.push(Station { id, tag: proj.next_tag(), family: m.family.clone(), head: m.typ.clone(), ..Default::default() });
-        (id, 0)
-    } else {
-        let id = p.station.filter(|id| proj.station(*id).is_some()).ok_or_else(|| format!("Keine passende SPS für {}.", m.typ))?;
-        (id, plug_auto(&cat, &mut proj, id, &m.typ)?.0)
-    };
-    w.doc.kp.as_mut().expect("ensure_kp").plc = proj;
-    crate::plant::io::save_kp(w)?;
-    Ok(PlcBind { station, slot: Some(slot), channel: None, plug: None })
-}
-
-/// `plc.card`: CPU or card from the catalog on the pointer (`typ=PCD3.E110`, optionally `station=-A1`). Only the
-/// click into the page creates the PLC or plugs the card; Esc leaves nothing behind. Without a fitting PLC an error.
-pub fn card(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
-    let args = parse_args(arg);
-    if super::plcnatdraw::is_native(w) {
-        return super::plcnatdraw::card_or_cpu(w, arg);
-    }
-    if !w.doc.is_open() {
-        return out(w, false, "Kein Schema geöffnet.", vec![]);
-    }
-    if let Err(e) = ensure_symbols(w) {
-        return out(w, false, e, vec![]);
-    }
-    let cat = plc_catalog();
-    let proj = w.doc.kp.as_ref().map(|k| k.plc.clone()).unwrap_or_default();
-    let Some(typ) = get(&args, &["typ", "modul", "karte"]).map(str::trim).filter(|s| !s.is_empty()).map(str::to_string) else {
-        return out(w, false, "Karte angeben (typ=PCD3.E110).", vec![]);
-    };
-    let Some(m) = cat.get(&typ).cloned() else { return out(w, false, format!("{typ} ist im Katalog nicht bekannt."), vec![]) };
-    let want = match get(&args, &["station"]).map(str::trim).filter(|s| !s.is_empty()) {
-        Some(_) => match station_id(&proj, &args) {
-            Ok(id) => Some(id),
-            Err(e) => return out(w, false, e, vec![]),
-        },
-        None => None,
-    };
-    // where the card goes (a CPU becomes a PLC itself): check now, plug only on the click into the page,
-    // Esc leaves nothing behind
-    let (target, note) = if m.kind == kxplc::ModuleKind::Cpu {
-        (None, format!("SPS {} {}", proj.next_tag(), m.typ))
-    } else {
-        match plan_plug(&cat, &proj, &m.typ, want) {
-            Ok(x) => x,
-            Err(e) => return out(w, false, e, vec![]),
-        }
-    };
-    let Some(sym) = ps::overview_id(&crate::base::settings::company_dir(), &m.typ) else { return out(w, false, format!("Für {} gibt es kein Symbol.", m.typ), vec![]) };
-    let mut o = crate::commands::exec_arg(w, "tool.place", Some(&sym));
-    if o.ok {
-        w.tool.bind_plc(PlcBind { station: target.unwrap_or(0), slot: None, channel: None, plug: Some(Plug { typ: m.typ.clone(), station: target }) });
-        o.message = format!("{note}: Klick ins Blatt setzt sie.");
-    }
-    o
-}
-
-/// On opening a project (app): bring the library "Firma SPS" up to date. Errors stay silent (the
-/// PLC commands report them then).
+/// On opening a project (app): bring the library "Firma SPS" up to date. Errors stay silent (the PLC commands report
+/// them then).
 pub fn ensure_symbols_now(w: &mut Workspace) {
     if w.doc.is_open() {
         let _ = ensure_symbols(w);
+    }
+}
+
+/// On opening: the library is up to date and boxes of an earlier library are the I/O box.
+pub fn on_open(w: &mut Workspace) {
+    ensure_symbols_now(w);
+    let n = nat::convert_old_boxes(w);
+    if n > 0 {
+        w.set_message(format!("{n} SPS-Boxen auf die SPS-E/A-Box umgestellt (gespiegelt, Drähte und Verweise bleiben)."));
     }
 }
 
@@ -148,32 +33,87 @@ pub fn ensure_symbols_now(w: &mut Workspace) {
 pub(crate) fn ensure_symbols(w: &mut Workspace) -> Result<(), String> {
     let cat = plc_catalog();
     let (_, written) = ps::ensure_library(&crate::base::settings::company_dir(), &cat).map_err(|e| format!("SPS-Symbole konnten nicht angelegt werden: {e}"))?;
-    if written || w.doc.book.find(ps::TILE_ONE).is_none() {
+    if written || w.doc.book.find(ps::BOX_ONE).is_none() {
         w.doc.reload_libraries(&crate::base::symbols::library_paths());
     }
     Ok(())
 }
 
-fn bind_args(proj: &PlcProject, cat: &Catalog, args: &[(String, String)]) -> Result<PlcBind, String> {
-    let id = station_id(proj, args)?;
-    let st = proj.station(id).expect("station_id prüft");
-    let slot = slot_arg(args, &["steckplatz", "slot"])?;
-    let channel = get(args, &["kanal", "channel"]).map(str::trim).filter(|s| !s.is_empty()).map(str::to_string);
-    if channel.is_some() && slot.is_none() {
-        return Err("Zum Kanal den Steckplatz angeben (steckplatz=2).".into());
+/// After saving: if it renumbered the symbols, the jumpers and settings kept in the project file point to their
+/// symbol again.
+pub(crate) fn follow_renumbering(w: &mut Workspace) {
+    let Some(map) = w.doc.session.as_mut().and_then(|s| s.sym_renumbered.take()) else { return };
+    let Some(kp) = w.doc.kp.as_mut() else { return };
+    if kxplant::plc::follow::renumber(&mut kp.plc, &map) {
+        let _ = crate::plant::io::save_kp(w);
     }
-    let channel = match (&channel, slot) {
-        (Some(c), Some(s)) => {
-            let m = kxplc::assign::module_type(cat, st, &layout(cat, st), s).ok_or_else(|| format!("In Steckplatz {s} steckt kein Modul."))?;
-            Some(m.channel(c).map(|c| c.name.clone()).ok_or_else(|| format!("{} hat keinen Kanal {c}.", m.typ))?)
-        }
-        _ => None,
-    };
-    Ok(PlcBind { station: id, slot, channel, plug: None })
 }
 
-/// `plc.place`: hang a symbol on the pointer: `station=-A1` the station, with `steckplatz=2` the card overview, with
-/// `kanal=E3` the channel box. The click places it; [`apply_bind`] fills in tag, terminals, texts and references.
+/// `plc.card`: an I/O card gets its card page, a CPU or holder hangs on the pointer.
+pub fn card(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
+    nat::card_or_cpu(w, arg)
+}
+
+/// `plc.sheet`: card page of a card (`typ=…`, `station=…`, `steckplatz=…`).
+pub fn sheet(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
+    nat::card_sheet(w, arg)
+}
+
+/// The selected PLC box with the channels it can show.
+pub fn selection(w: &Workspace) -> Option<PlcSelection> {
+    nat::selection(w)
+}
+
+/// `plc.link`: link the selected box with a channel (`station=1;steckplatz=5;kanal=AI0`).
+pub fn link(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
+    if !w.doc.is_open() {
+        return out(w, false, "Kein Schema geöffnet.", vec![]);
+    }
+    nat::link(w, arg)
+}
+
+/// `plc.unlink`: unlink the selected box or channel row from its channel.
+pub fn unlink_selected(w: &mut Workspace, _arg: Option<&str>) -> CommandOut {
+    nat::unlink(w)
+}
+
+/// Double click: if a box is under the pointer it is selected and `true` returned (the UI then opens the channel
+/// choice).
+pub(crate) fn pick_box_at(w: &mut Workspace, ev: &crate::draw::tools::InputEv) -> bool {
+    let items = w.doc.page_items(ev.page);
+    let found = {
+        let Some(s) = w.doc.session.as_ref() else { return false };
+        let Some(m) = s.model(ev.page) else { return false };
+        let devs = s.devices();
+        let as_box = |o: ElementId| {
+            let d = m.device_of(o)?;
+            kxplant::plc::draw::is_linked_box(devs.placement(d.placement?)?).then(|| d.members.clone())
+        };
+        // on a line or text of the box, else anywhere in its frame (one clicks into the middle)
+        let inside = || {
+            items.iter().find_map(|it| match (&it.prim, it.obj) {
+                (kxewf::draw::Prim::Path { pts, closed: true, .. }, Some(o)) if pts.len() >= 3 => {
+                    let (x0, x1) = pts.iter().fold((f64::MAX, f64::MIN), |a, p| (a.0.min(p[0]), a.1.max(p[0])));
+                    let (y0, y1) = pts.iter().fold((f64::MAX, f64::MIN), |a, p| (a.0.min(p[1]), a.1.max(p[1])));
+                    let on = (x0..=x1).contains(&ev.x) && (y0..=y1).contains(&ev.y);
+                    (on && m.device_of(o).is_some_and(|d| d.symbol == o)).then_some(o)
+                }
+                _ => None,
+            })
+        };
+        crate::base::geometry::hit(&items, [ev.x, ev.y], ev.tol * 1.5, |o| m.has(o)).and_then(as_box).or_else(|| inside().and_then(as_box))
+    };
+    match found {
+        Some(ids) => {
+            w.select_ids(ev.page, ids);
+            true
+        }
+        None => false,
+    }
+}
+
+/// `plc.place`: from the PLC tab. `station=…;steckplatz=…;kanal=…` hangs a box for that channel on the pointer (the
+/// click places and links it); a card or station jumps to where it is drawn, or draws it.
 pub fn place(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     let args = parse_args(arg);
     if !w.doc.is_open() {
@@ -183,32 +123,111 @@ pub fn place(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
         return out(w, false, e, vec![]);
     }
     let cat = plc_catalog();
-    let proj = w.doc.kp.as_ref().map(|k| k.plc.clone()).unwrap_or_default();
-    let r = bind_args(&proj, &cat, &args).and_then(|b| {
-        let st = proj.station(b.station).expect("bind_args prüft");
-        if let Some(l) = already(w, st, &b, None) {
-            return Err(already_msg(st, &b, &l));
-        }
-        symbol_for(&crate::base::settings::company_dir(), &cat, st, &b).map(|(sym, what)| (sym, what, b))
-    });
-    match r {
-        Err(e) => out(w, false, e, vec![]),
-        Ok((sym, what, bind)) => {
-            let mut o = crate::commands::exec_arg(w, "tool.place", Some(&sym));
+    let Some(d) = derived(w, &cat) else { return out(w, false, "Kein Schema geöffnet.", vec![]) };
+    let station = match station_id(&d.proj, &args) {
+        Ok(s) => s,
+        Err(e) => return out(w, false, e, vec![]),
+    };
+    let slot = match slot_arg(&args, &["steckplatz", "slot"]) {
+        Ok(s) => s,
+        Err(e) => return out(w, false, e, vec![]),
+    };
+    let channel = get(&args, &["kanal", "channel"]).map(str::trim).filter(|c| !c.is_empty()).map(str::to_ascii_uppercase);
+    let st = d.proj.station(station).cloned().unwrap_or_default();
+    match (slot, channel) {
+        (Some(slot), Some(ch)) => {
+            let key = (station, slot, ch.clone());
+            let Some(&row) = d.rows.get(&key) else { return out(w, false, format!("{} hat keine Kanalzeile {ch}: zuerst das Kartenblatt zeichnen.", st.module_tag(slot)), vec![]) };
+            if let Some(at) = d.boxes.get(&key) {
+                return out(w, false, format!("{ch} ist schon gezeichnet (/{at})."), vec![]);
+            }
+            let pins = w.doc.session.as_ref().and_then(|s| s.devices().placement(row).map(|r| r.pins.len())).unwrap_or(1);
+            let mut o = crate::commands::exec_arg(w, "tool.place", Some(ps::box_for(pins)));
             if o.ok {
-                w.tool.bind_plc(bind);
-                o.message = format!("{what} am Zeiger: Klick ins Blatt setzt es, Esc bricht ab.");
+                w.tool.bind_plc(PlcBind { station, slot, channel: ch.clone() });
+                o.message = format!("{} {ch} am Zeiger: Klick ins Blatt setzt die Box, Esc bricht ab.", st.module_tag(slot));
             }
             o
         }
+        (Some(slot), None) => match st.modules.iter().find(|m| m.slot == slot).and_then(|m| m.sym) {
+            Some(sym) => go_to(w, sym),
+            None => out(w, false, format!("In Steckplatz {slot} steckt keine Karte."), vec![]),
+        },
+        (None, _) => match st.sym {
+            Some(sym) => go_to(w, sym),
+            None => out(w, false, "Die Station hat noch keine CPU im Schema: CPU aus dem Katalog setzen.", vec![]),
+        },
     }
 }
 
-/// Sets a text only if it differs. Returns whether something changed.
-fn put(w: &mut Workspace, page: i64, i: Option<ElementId>, t: &str) -> bool {
-    let changed = w.doc.session.as_mut().is_some_and(|s| pf::put(s, page, i, t));
-    if changed {
-        w.doc.touch(page);
+/// After the click of [`place`]: the new box is linked with its channel row. Returns the message.
+pub(crate) fn box_placed(w: &mut Workspace, page: i64, range: &[ElementId], b: &PlcBind) -> String {
+    let cat = plc_catalog();
+    let (slot, ch) = (b.slot, b.channel.clone());
+    let Some(d) = derived(w, &cat) else { return String::new() };
+    let Some(&row) = d.rows.get(&(b.station, slot, ch.clone())) else { return format!("Kanalzeile {ch} gibt es nicht mehr.") };
+    let Some(bx) = w.doc.session.as_ref().and_then(|s| s.model(page)).and_then(|m| m.placement_of(range.iter().copied())) else { return String::new() };
+    let r = w.doc.session.as_mut().map(|s| kxplant::plc::draw::relink(s, bx, Some(row), None)).unwrap_or(Err("Kein Schema.".into()));
+    w.doc.touch_all();
+    w.follow_reset();
+    match r {
+        Ok(_) => format!("Box mit {} {ch} verknüpft.", d.proj.station(b.station).map(|st| st.module_tag(slot)).unwrap_or_default()),
+        Err(e) => format!("Box nicht verknüpft: {e}"),
     }
-    changed
+}
+
+/// Selects a placed symbol and jumps to it.
+fn go_to(w: &mut Workspace, sym: kxmodel::PlacementId) -> CommandOut {
+    let Some(page) = w.doc.session.as_ref().and_then(|s| s.devices().placement(sym).map(|p| p.page)) else { return out(w, false, "Symbol nicht gefunden.", vec![]) };
+    let _ = w.doc.session.as_mut().map(|s| s.ensure_loaded(page));
+    let Some(m) = w.doc.session.as_ref().and_then(|s| s.model(page)) else { return out(w, false, "Symbol nicht gefunden.", vec![]) };
+    let Some(dev) = m.placement(sym) else { return out(w, false, "Symbol nicht gefunden.", vec![]) };
+    let sel = dev.members.clone();
+    let bb = sel.iter().filter_map(|i| m.extent(*i)).fold([f64::MAX, f64::MAX, f64::MIN, f64::MIN], |a, e| [a[0].min(e[0]), a[1].min(e[1]), a[2].max(e[2]), a[3].max(e[3])]);
+    let lage = w.doc.session.as_ref().and_then(|s| s.devices().placement(sym).map(|p| p.location.clone())).unwrap_or_default();
+    w.select_ids(page, sel.clone());
+    let focus = (bb[0] < bb[2]).then(|| [(bb[0] + bb[2]) / 2.0, (bb[1] + bb[3]) / 2.0]);
+    w.view.go_to(crate::draw::xlink::Goto { page, selection: sel, focus, flash: focus.map(|_| bb), scroll: true, ..Default::default() });
+    out(w, true, format!("/{lage}"), vec![])
+}
+
+/// `plc.select`: select a PLC symbol (`sym=…`) and jump to it.
+pub fn select(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
+    let args = parse_args(arg);
+    let Some(sym) = get(&args, &["sym"]).and_then(|s| s.parse::<kxmodel::PlacementId>().ok()) else { return out(w, false, "sym fehlt.", vec![]) };
+    go_to(w, sym)
+}
+
+/// `plc.refresh`: channel rows and boxes with an old text on the page show their `Sym` record again, card
+/// references in the CPU slots follow. One undo step.
+pub fn refresh(w: &mut Workspace, _arg: Option<&str>) -> CommandOut {
+    if !w.doc.is_open() {
+        return out(w, false, "Kein Schema geöffnet.", vec![]);
+    }
+    let Some(d) = derived(w, &plc_catalog()) else { return out(w, false, "Kein Schema geöffnet.", vec![]) };
+    w.doc.checkpoint();
+    let refs = nat::sync_slot_refs(w);
+    if d.mismatches.is_empty() && refs == 0 {
+        w.doc.drop_checkpoint();
+        return out(w, true, "SPS aktuell.", vec![]);
+    }
+    let n: usize = w.doc.session.as_mut().map(|s| d.mismatches.iter().map(|m| s.plc_show_sym_texts(m.sym)).sum()).unwrap_or(0);
+    w.doc.touch_all();
+    // only displays brought up to the data: what becomes visible is a finding, not a result of a change
+    w.follow_reset();
+    let msg = match (n, refs) {
+        (n, 0) => format!("{n} Texte nachgeführt."),
+        (0, r) => format!("{r} Kartenverweise nachgeführt."),
+        (n, r) => format!("{n} Texte und {r} Kartenverweise nachgeführt."),
+    };
+    out(w, true, msg, vec![])
+}
+
+/// Loads principle pages (by title or choice) so that the principle follow-up sees them. Loads each only once.
+pub fn load_principle(w: &mut Workspace) {
+    let Some(s) = w.doc.session.as_mut() else { return };
+    let want: Vec<i64> = s.page_list().iter().map(|p| p.0).filter(|n| s.doc(*n).is_none() && s.is_principle_sheet(*n)).collect();
+    for n in want {
+        let _ = s.ensure_loaded(n);
+    }
 }

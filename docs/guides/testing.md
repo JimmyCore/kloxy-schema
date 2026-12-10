@@ -20,24 +20,28 @@ harm than good.
 
 ### While working
 
-- `cargo xtask check --crate <crate>` in `kloxy/` (level 1, under 1 min).
-  Several crates with commas: `--crate kxewf,kxsdk`. Never enough for a commit: dependent crates do not run.
+- `cargo xtask check --crate <crate>` in `kloxy/` (level 1, under 1 min, never queued).
+  Several crates with commas: `--crate kxewf,kxsdk`. Name the crates you touched and those that use them.
 - Single tests by hand only with an own, empty `APPDATA` (section 4.5).
 
 ### Before every commit
 
-- `cargo xtask check` (level 2, about 3–4 min): formatting, Clippy, all tests, TypeScript, UI tests, docs.
-- Only "All passed." means done. Red is red, even if the failure seems "not mine": find the cause, tell the user,
-  do not commit.
+- Level 1 for the touched crates and their users, plus `cargo xtask check --fast` (formatting, Clippy, docs, layers,
+  TypeScript, no tests).
+- Red is red, even if the failure seems "not mine": find the cause, tell the user, do not commit.
 - A test that flickers under load (timing) is rerun alone and named in the report. It is not set to `#[ignore]` and
   its expectation is not weakened to get green.
 
-### Before merging into main
+### Into main
 
-- Commit, then `cargo xtask check --deep` (level 3): level 2 plus the deep probes `tief_…`. On a clean, committed
-  worktree it records the pass; the merge gate lets main move only to such a commit.
-- Read the output. Only then, in a **separate** command, `git merge --ff-only <branch>` in the main folder. Never chain
-  check and merge in one command.
+- Commit, then `cargo xtask merge <branch>`, once per finished stage. It takes a ticket in the machine-wide queue
+  (`.git/kloxy/queue/`; full and deep checks queue there too, so only one heavy job runs at a time), merges main in,
+  runs `cargo xtask check --deep` (level 3: all tests, TypeScript, UI tests, xtask, the deep probes `tief_…`) unless
+  the gate already lets the commit pass, and fast-forwards main in the main folder.
+- Do not run the full or deep check by hand before it: that only waits twice. Keep working while the merge waits.
+- On a branch the full and deep levels skip TypeScript, UI tests and xtask when nothing in `kloxy/desktop/` (outside
+  `src-tauri/`) or `kloxy/xtask/` changed since main; `--all` runs them anyway. On main and in CI everything runs.
+- Something is done only when the merge passed. If the deep check fails, fix it on the branch, commit, merge again.
 
 ### After touching a test file
 
@@ -156,11 +160,13 @@ if !path.exists() { return; }
 
 ### 4.5 User profile
 
-Tests never run with the real `APPDATA`. `cargo xtask check` gives every test binary its own empty profile. Running
-`cargo test` by hand, set one first:
+Tests never run with the real `APPDATA` and never touch the user's API keys. `cargo xtask check` gives every test
+binary its own empty profile, a keychain in memory (`KLOXY_KEYRING=off`) and no API keys from the environment. Running
+`cargo test` by hand, set both first:
 
 ```powershell
 $env:APPDATA = "$env:TEMP\kx-profil-$PID"; New-Item -ItemType Directory -Force $env:APPDATA | Out-Null
+$env:KLOXY_KEYRING = "off"
 cargo test -p kxcore --test it zeichnen::zwischenablage
 ```
 

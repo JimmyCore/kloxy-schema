@@ -1,6 +1,6 @@
 //! Tasks: sessions stay until the user deletes them, also across a restart.
 //!
-//! Stored only locally: `%APPDATA%\SchemaGPTuftraege\<project folder>\` with `index.json` (what the list needs) and
+//! Stored only locally: `%APPDATA%\kloxy\auftraege\<project folder>\` with `index.json` (what the list needs) and
 //! `<id>.json` per task (history, conversation for the model, plan, cost, choice); never in the `.ewf` folder. A task is
 //! written only when its fingerprint changed; the list is read from the index, a task only when it is opened.
 
@@ -124,7 +124,7 @@ pub struct TaskFile {
 
 /// Wurzel der Ablage im Benutzerprofil; `None` ohne APPDATA.
 pub fn tasks_root() -> Option<PathBuf> {
-    std::env::var_os("APPDATA").map(|a| PathBuf::from(a).join("SchemaGPT").join("auftraege"))
+    kxsdk::files::user_dir().map(|d| d.join("auftraege"))
 }
 
 /// Ordnername eines Projekts: lesbarer Name plus Prüfsumme des Pfads (zwei Schemas gleichen Namens bleiben getrennt).

@@ -5,9 +5,9 @@ import { writeFileSync, mkdirSync } from 'node:fs';
 
 export async function verbinde(port = 9233) {
   const list = await (await fetch(`http://127.0.0.1:${port}/json`)).json();
-  // Hauptfenster (Titel nur «SchemaGPT»); gelöste Reiter laufen in eigenen Fenstern mit Zusatz im Titel
+  // Hauptfenster (Titel nur «kloxy.ai»); gelöste Reiter laufen in eigenen Fenstern mit Zusatz im Titel
   const seiten = list.filter((t) => t.type === 'page' && !t.url.includes('devtools'));
-  const page = seiten.find((t) => t.title === 'SchemaGPT') || seiten.find((t) => !/[·/]/.test(t.title)) || seiten[0];
+  const page = seiten.find((t) => t.title === 'kloxy.ai') || seiten.find((t) => !/[·/]/.test(t.title)) || seiten[0];
   const ws = new WebSocket(page.webSocketDebuggerUrl);
   let id = 0; const pend = new Map(); const hoerer = [];
   ws.onmessage = (m) => { const d = JSON.parse(m.data); if (d.id && pend.has(d.id)) { pend.get(d.id)(d); pend.delete(d.id); } else hoerer.forEach((h) => h(d)); };

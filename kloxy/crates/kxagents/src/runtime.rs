@@ -78,7 +78,7 @@ pub fn load_user_settings() -> (Option<kxai::AiConfig>, String, Option<Store>) {
 
 /// The own file of the agents; the old `app.ron` stays untouched.
 pub fn agents_file() -> Option<PathBuf> {
-    std::env::var_os("APPDATA").map(|a| PathBuf::from(a).join("SchemaGPT").join("agenten.json"))
+    kxsdk::files::user_dir().map(|d| d.join("agenten.json"))
 }
 
 #[derive(serde::Serialize, Deserialize)]

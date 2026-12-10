@@ -1,0 +1,156 @@
+//! Adding and deleting sheets and changing their heads through `Book` gives the same book on an EWF project and on its
+//! kloxy copy: the same new sheet, the same head and data fields on every sheet, the same register, and undo brings the
+//! book back on both.
+
+use super::drawing::picture;
+use super::parity::{both, compare, PAGE};
+use kxewf::session::Session;
+use kxmodel::edit::{Book, FormDef, HeadData, History, SheetEdit, SymbolBody, Undo};
+use kxmodel::SheetId;
+use std::sync::Arc;
+
+/// The form of the sample sheet: its locked elements.
+fn form(s: &mut Session) -> Arc<FormDef> {
+    s.ensure_loaded(PAGE).unwrap();
+    let mut doc = s.doc(PAGE).unwrap().clone();
+    doc.objects.retain(|o| o.is_locked());
+    Arc::new(FormDef { name: "Formular".into(), body: SymbolBody::Ewf(doc.to_bytes()) })
+}
+
+/// Both books list the same sheets, and every sheet has the same head, model, register and look.
+fn same_book(s: &mut Session, k: &mut kxkxp::store::Project, what: &str) {
+    let (a, b) = (Book::sheets(s), Book::sheets(k));
+    assert_eq!(a, b, "the sheets of the book after {what}");
+    for info in a {
+        let (x, y) = (s.open_sheet(info.number), k.open_sheet(info.number));
+        assert_eq!(x, y, "the id of sheet {} after {what}", info.number);
+        assert_eq!(s.head(x.unwrap()), k.head(x.unwrap()), "the head of sheet {} after {what}", info.number);
+        compare(s, k, x.expect("sheet"), &format!("{what}, sheet {}", info.number));
+    }
+}
+
+/// The operation without the bytes of its form.
+fn label(edit: &SheetEdit) -> String {
+    match edit {
+        SheetEdit::Add { number, title, .. } => format!("adding sheet {number} «{title}»"),
+        SheetEdit::Delete { sheet } => format!("deleting {sheet:?}"),
+        SheetEdit::SetHead { sheet, head } => format!("setting the head of {sheet:?} to {head:?}"),
+    }
+}
+
+fn apply(s: &mut Session, k: &mut kxkxp::store::Project, edit: &SheetEdit) -> Option<SheetId> {
+    let (a, b) = (s.apply_sheet(edit), k.apply_sheet(edit));
+    assert_eq!(a, b, "answer to {}", label(edit));
+    same_book(s, k, &label(edit));
+    a.unwrap()
+}
+
+/// The data fields the form shows on sheet `sheet`, as key and text.
+fn fields(k: &kxkxp::store::Project, sheet: SheetId) -> Vec<(String, String)> {
+    let f = k.folder.loaded(sheet.as_u32()).expect("sheet");
+    f.items
+        .iter()
+        .filter_map(|i| match i {
+            kxkxp::file::Item::Form { form: kxkxp::file::FormKind::Field(key), text, .. } => Some((key.trim().to_string(), text.clone().unwrap_or_default())),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn sheets_added_and_deleted_give_the_same_book_on_both_stores() {
+    let (mut s, mut k, _, _p) = both("book");
+    k.load_all().unwrap();
+    let form = form(&mut s);
+    let before = Book::sheets(&s);
+    let (ms, mk) = (s.mark(), k.mark());
+    let numbers: Vec<i64> = before.iter().map(|i| i.number).collect();
+    let last = *numbers.last().unwrap();
+    let middle = (numbers[0] + 1..last).find(|n| !numbers.contains(n)).expect("a free number between the sheets");
+
+    let end = apply(&mut s, &mut k, &SheetEdit::Add { number: last + 1, title: "Ende".into(), form: form.clone() }).expect("a new sheet");
+    let between = apply(&mut s, &mut k, &SheetEdit::Add { number: middle, title: "Dazwischen".into(), form: form.clone() }).expect("a new sheet");
+    // made from the sample's form, the new sheets are drawn on the form the conversion kept
+    let on = |k: &mut kxkxp::store::Project, sheet: SheetId| k.folder.sheet(sheet.as_u32()).unwrap().head.form.clone();
+    let sample = s.sheet_id(PAGE).unwrap();
+    assert_eq!((on(&mut k, end), on(&mut k, between)), (on(&mut k, sample), on(&mut k, sample)));
+    assert_eq!(k.folder.data.forms.len(), 1, "the form is kept once");
+    for sheet in [end, between] {
+        let (_, wrong) = picture(&s, &mut k, sheet);
+        assert!(wrong.is_none(), "{}", wrong.unwrap_or_default());
+    }
+    let shown = fields(&k, end);
+    let field = |key: &str| shown.iter().find(|(k, _)| k == key).map(|(_, t)| t.as_str());
+    assert_eq!(field("Pge_num"), Some((last + 1).to_string().as_str()), "the new sheet shows its number: {shown:?}");
+    assert_eq!(field("Pge_tit_0"), Some("Ende"), "and its title: {shown:?}");
+    assert!(fields(&k, s.sheet_id(last).unwrap()).contains(&("Pge_nxt".into(), (last + 1).to_string())), "the sheet before shows the new one as next");
+
+    // a number that is taken is refused on both
+    apply_refused(&mut s, &mut k, &SheetEdit::Add { number: middle, title: "Doppelt".into(), form: form.clone() });
+
+    apply(&mut s, &mut k, &SheetEdit::Delete { sheet: between });
+    // a sheet with devices: their placements leave the register, links to them go
+    let with_devices = numbers.iter().rev().copied().find(|n| *n != PAGE && s.model(*n).is_some_and(|m| !m.devices.is_empty())).expect("a sheet with devices");
+    let gone = s.sheet_id(with_devices).unwrap();
+    apply(&mut s, &mut k, &SheetEdit::Delete { sheet: gone });
+    apply(&mut s, &mut k, &SheetEdit::Delete { sheet: end });
+    assert!(Book::sheets(&k).iter().all(|i| i.number != with_devices));
+
+    // undo brings the book back on both, redo takes it away again
+    let (ds, dk) = (s.since(&ms), k.since(&mk));
+    assert_eq!(kxmodel::op::count(&ds.changes()).pages, kxmodel::op::count(&dk.changes()).pages, "the same sheets came and went");
+    assert_eq!((ds.revert(&mut s), dk.revert(&mut k)), (0, 0));
+    assert_eq!(Book::sheets(&k), before, "the book as it was");
+    same_book(&mut s, &mut k, "undo");
+    assert_eq!((ds.apply(&mut s), dk.apply(&mut k)), (0, 0));
+    same_book(&mut s, &mut k, "redo");
+    assert!(Book::sheets(&k).iter().all(|i| i.number != with_devices));
+}
+
+fn apply_refused(s: &mut Session, k: &mut kxkxp::store::Project, edit: &SheetEdit) {
+    let (a, b) = (s.apply_sheet(edit), k.apply_sheet(edit));
+    assert!(a.is_err() && a == b, "{} refused on both: {a:?} / {b:?}", label(edit));
+}
+
+#[test]
+fn without_a_form_reader_the_kloxy_store_refuses_a_new_sheet() {
+    let (mut s, mut k, _, _p) = both("book-refused");
+    k.set_forms(None);
+    let form = form(&mut s);
+    let r = k.apply_sheet(&SheetEdit::Add { number: 9000, title: "Neu".into(), form });
+    assert!(matches!(r, Err(kxmodel::edit::EditError::Refused(_))), "{r:?}");
+    assert!(Book::sheets(&k).iter().all(|i| i.number != 9000));
+}
+
+#[test]
+fn the_head_of_a_sheet_changes_the_same_on_both_stores() {
+    let (mut s, mut k, sheet, _p) = both("book-head");
+    k.load_all().unwrap();
+    let before = s.head(sheet).expect("the head of the sample sheet");
+    let (ms, mk) = (s.mark(), k.mark());
+    let head = |title: &str, plant: &str, place: &str, index: &str| HeadData { title: title.into(), plant: plant.into(), place: place.into(), index: index.into() };
+
+    apply(&mut s, &mut k, &SheetEdit::SetHead { sheet, head: head("Neuer Titel", "A9", "S1", "b") });
+    assert_eq!(k.head(sheet), Some(head("Neuer Titel", "A9", "S1", "b")));
+    let shown = fields(&k, sheet);
+    for (key, want) in [("Pge_tit_0", "Neuer Titel"), ("Pge_anl", "=A9"), ("Pge_ort", "+S1"), ("Pge_idx", "b")] {
+        assert!(shown.iter().any(|(k, t)| k == key && t == want), "{key} shows {want}: {shown:?}");
+    }
+    assert!(Book::sheets(&k).iter().any(|i| i.number == PAGE && i.title == "Neuer Titel"), "the book lists the new title");
+    // an emptied index is the index before the first revision; emptied texts are empty
+    apply(&mut s, &mut k, &SheetEdit::SetHead { sheet, head: head("", "", "", "") });
+    assert_eq!(k.head(sheet), Some(head("", "", "", "-")));
+
+    let (ds, dk) = (s.since(&ms), k.since(&mk));
+    assert_eq!((ds.revert(&mut s), dk.revert(&mut k)), (0, 0));
+    same_book(&mut s, &mut k, "undo");
+    assert_eq!(k.head(sheet), Some(before), "the head as it was");
+    assert!(apply_err(&mut s, &mut k, SheetId::from_u32(9999)), "a sheet that is not there is refused on both");
+}
+
+/// Setting the head of `sheet` is refused on both stores the same way.
+fn apply_err(s: &mut Session, k: &mut kxkxp::store::Project, sheet: SheetId) -> bool {
+    let edit = SheetEdit::SetHead { sheet, head: HeadData::default() };
+    let (a, b) = (s.apply_sheet(&edit), k.apply_sheet(&edit));
+    a.is_err() && a == b
+}

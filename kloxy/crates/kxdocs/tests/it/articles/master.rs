@@ -10,7 +10,7 @@ fn paths(t: &kxtest::Temp) -> ArtPaths {
 fn an_unreadable_company_list_is_never_taken_over_and_stays_as_it_is() {
     let t = kxtest::Temp::new("kxdocs-art-guard");
     let src = paths(&t);
-    let file = t.join("schemagpt-preise.csv");
+    let file = t.join(kxsdk::files::former::PRICE_LIST);
     // the list is broken (no type column): nothing taken over, nothing marked, the table says so
     let broken = "Name;Wert\r\nx;1\r\n";
     std::fs::write(&file, broken).unwrap();
@@ -82,7 +82,7 @@ fn the_company_list_is_taken_over_once_with_line_breaks_quotes_and_windows_chara
     bytes.extend_from_slice(b"Typ;Preis;Lieferant;ETIM;Bezeichnung;Hersteller;Bemerkung\r\n");
     bytes.extend_from_slice(b"GV2P05;12,50;Elektro AG;ec42;\"Motorschutz\r\nschalter\";Schneider;\r\n");
     bytes.extend_from_slice(b"'-K1;1'250.50;;;Sch\xfctz 9 A;;Preis in \x80\r\n");
-    std::fs::write(t.join("schemagpt-preise.csv"), &bytes).unwrap();
+    std::fs::write(t.join(kxsdk::files::former::PRICE_LIST), &bytes).unwrap();
     let table = article_table(&src);
     assert!(table.migrated.as_deref().unwrap_or("").contains("2 neu"), "{:?} {:?}", table.migrated, table.error);
     let item = |typ: &str| table.items.iter().find(|i| i.typ == typ).unwrap_or_else(|| panic!("{typ} missing")).clone();
@@ -93,7 +93,7 @@ fn the_company_list_is_taken_over_once_with_line_breaks_quotes_and_windows_chara
     assert_eq!((k1.price, k1.name.as_str(), k1.note.as_str(), k1.aggregate.as_str()), (Some(1250.5), "Schütz 9 A", "Preis in €", ""));
     assert_eq!(k1.status, kxcatalog::Status::Released, "the list was in use");
     assert!(t.join("Katalog").join(MIGRATED).is_file());
-    assert_eq!(std::fs::read(t.join("schemagpt-preise.csv")).unwrap(), bytes, "the file stays as a backup");
+    assert_eq!(std::fs::read(t.join(kxsdk::files::former::PRICE_LIST)).unwrap(), bytes, "the file stays as a backup");
     // a second time: nothing
     let again = article_table(&src);
     assert!(again.migrated.is_none());

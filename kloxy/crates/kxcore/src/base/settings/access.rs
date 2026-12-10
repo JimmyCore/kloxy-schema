@@ -105,7 +105,7 @@ fn dir_of(v: &str) -> Option<PathBuf> {
     (!v.is_empty()).then(|| PathBuf::from(v))
 }
 
-/// The company folder: chosen, else `%APPDATA%\SchemaGPT\Firma`.
+/// The company folder: chosen, else `%APPDATA%\kloxy\Firma`.
 pub fn company_dir() -> PathBuf {
     crate::docs::projdata::company_dir()
 }
