@@ -416,7 +416,8 @@ impl Workspace {
                 match s.place_symbol_ops(ev.page, &g.sym, plan.at, None, &g.ops, bind, &locked) {
                     Some(range) => {
                         // neues Gerät bekommt das nächste freie Kennzeichen, neue Klemmen die nächste Nummer
-                        let tags = s.retag_pasted(ev.page, &range);
+                        // a view of an existing device takes that device's tag
+                        let tags = if self.tool.places_view() { 0 } else { s.retag_pasted(ev.page, &range) };
                         let terms = s.number_pasted_terminals(ev.page, &range);
                         // SPS-Kanal oder Kartenübersicht: Kennzeichen der Karte, Klemmennummern, Texte des Datenpunkts
                         let plc_note = match self.tool.plc_bind.take() {
@@ -427,6 +428,7 @@ impl Workspace {
                         };
                         // «Gerät setzen aus Artikel»: Typ und Anschlussnamen des Artikels, im selben Schritt
                         let typ_note = self.tool.place_typ.clone().and_then(|(t, src)| self.doc.type_placed(ev.page, &range, &t, &src));
+                        let typ_note = crate::commands::view_placed(self, ev.page, &range).or(typ_note);
                         self.select_ids(ev.page, range);
                         self.doc.touch(ev.page);
                         self.doc.book.remember(&id);

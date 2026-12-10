@@ -8,7 +8,7 @@
 //! Rules (nothing beside the sheet, no nets joined by moving …) are not checked here: the layer above checks the whole
 //! step after it ran and rolls it back.
 
-use crate::{Align, ElementId, Field, Sheet, SheetId, P};
+use crate::{Align, DeviceId, ElementId, Field, Sheet, SheetId, P};
 
 /// Colour as red, green, blue.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -191,6 +191,9 @@ pub enum Edit {
     /// Renames the device that `device` (any of its parts) shows: the device keeps its identity, every view of it on
     /// every sheet shows the new tag. A tag another device has is refused.
     RenameDevice { sheet: SheetId, device: ElementId, tag: String },
+    /// Makes the symbol `view` (any of its parts) a view of `device`: a further terminal joins the device's strip, a
+    /// contact goes to it and its contact mirror, another part symbol shows its tag.
+    Link { sheet: SheetId, view: ElementId, device: DeviceId },
     /// The article (type) of a device.
     SetArticle { sheet: SheetId, device: ElementId, article: String },
     /// The name of a pin (`1`, `13`, `L1`), as lists and cross references read it.
@@ -219,6 +222,7 @@ impl Edit {
             | Edit::Delete { sheet, .. }
             | Edit::SetTag { sheet, .. }
             | Edit::RenameDevice { sheet, .. }
+            | Edit::Link { sheet, .. }
             | Edit::SetArticle { sheet, .. }
             | Edit::SetPinName { sheet, .. }
             | Edit::SetDeviceText { sheet, .. }
@@ -321,6 +325,7 @@ mod tests {
             Edit::Delete { sheet: s, ids: vec![e] },
             Edit::SetTag { sheet: s, device: e, tag: "-K1".into() },
             Edit::RenameDevice { sheet: s, device: e, tag: "-K2".into() },
+            Edit::Link { sheet: s, view: e, device: DeviceId::from_i64(1) },
             Edit::SetArticle { sheet: s, device: e, article: "A9F".into() },
             Edit::SetPinName { sheet: s, pin: e, name: "13".into() },
             Edit::SetDeviceText { sheet: s, device: e, field: Field::Desc, text: "Pumpe".into() },

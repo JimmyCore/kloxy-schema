@@ -8,3 +8,4 @@ mod inspektor;
 mod katalog;
 mod klemmen;
 mod schrank;
+mod verknuepfen;

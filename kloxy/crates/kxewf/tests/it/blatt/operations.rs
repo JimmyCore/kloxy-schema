@@ -263,6 +263,26 @@ fn renaming_a_device_renames_all_its_views() {
     assert!(matches!(s.apply(&Edit::RenameDevice { sheet, device: view, tag: " ".into() }), Err(EditError::Refused(_))));
 }
 
+/// A further terminal without its strip is linked to a strip; a main symbol and a free text are refused.
+#[test]
+fn a_terminal_is_linked_to_a_strip() {
+    let (mut s, _, _p) = open("link");
+    s.ensure_loaded(101).unwrap();
+    let sheet = s.sheet_id(101).unwrap();
+    let devs = s.devices();
+    let strip = devs.by_tag("101X1").expect("strip 101X1").id;
+    let loose = devs.placements().iter().find(|p| p.page == 101 && p.role == kxmodel::Role::Part && devs.device_of(p.id).is_none()).expect("a loose terminal").id;
+    let m = s.model(101).unwrap();
+    let view = m.devices.iter().find(|d| d.placement == Some(loose)).unwrap().symbol;
+    s.apply(&Edit::Link { sheet, view, device: strip }).unwrap();
+    assert_eq!(s.devices().device_of(loose).map(|d| d.id), Some(strip));
+    let main = m.devices.iter().find(|d| d.placement.is_some_and(|p| devs.placement(p).is_some_and(|x| x.role == kxmodel::Role::Main && x.device == Some(strip)))).unwrap().symbol;
+    assert!(matches!(s.apply(&Edit::Link { sheet, view: main, device: strip }), Err(EditError::Refused(_))));
+    if let Some(t) = m.texts.first() {
+        assert!(matches!(s.apply(&Edit::Link { sheet, view: t.id, device: strip }), Err(EditError::WrongElement(..))));
+    }
+}
+
 fn style(s: &Session, id: ElementId) -> kxewf::style::Style {
     s.doc(PAGE).unwrap().obj(id).unwrap().style.clone()
 }

@@ -112,17 +112,12 @@ fn a_tag_typed_at_the_view_carrying_the_device_renames_it() {
     assert!(!tag_renames_device(&single, p(9)));
 }
 
-/// Looks symbols of Firma Elektro up from their description, without writing the library.
-fn electro_symbols(s: &mut kxewf::session::Session) {
-    s.symbol_lookup = Some(std::sync::Arc::new(|id: &str| {
-        let spec = crate::library::electrical::groups().into_iter().flat_map(|g| g.symbols).map(|(_, x)| x).find(|x| x.id == id)?;
-        kxewf::library::SymbolFile::parse(&kxewf::symwrite::symbol_bytes(&spec)).ok()
-    }));
-}
-
-/// Places a symbol of Firma Elektro with a tag and gives its placement on the sheet.
+/// Places a symbol of Firma Elektro (built from its description, without writing the library) with a tag and gives its
+/// placement on the sheet.
 fn place(s: &mut kxewf::session::Session, id: &str, page: i64, at: [f64; 2], tag: &str) -> kxmodel::ElementId {
-    let new = crate::ops::apply(s, page, |sheet| kxmodel::edit::Edit::Place { sheet, symbol: id.into(), at, tag: Some(tag.into()) }).unwrap().new;
+    let spec = crate::library::electrical::groups().into_iter().flat_map(|g| g.symbols).map(|(_, x)| x).find(|x| x.id == id).unwrap();
+    let file = kxewf::library::SymbolFile::parse(&kxewf::symwrite::symbol_bytes(&spec)).unwrap();
+    let new = crate::ops::place(s, page, &file, at, Some(tag)).unwrap();
     s.model(page).unwrap().device_of(new[0]).unwrap().id
 }
 
@@ -146,7 +141,6 @@ fn shown(s: &kxewf::session::Session, tag: &str) -> Vec<String> {
 #[test]
 fn a_heat_pump_shown_in_parts_on_two_sheets_is_one_device() {
     let (b, mut s) = crate::testutil::open_sample("devices-heat-pump");
-    electro_symbols(&mut s);
     s.ensure_loaded(103).unwrap();
     let supply = place(&mut s, "FEL003", 102, [1500.0, 300.0], "-WP1");
     name_pins(&mut s, 102, supply, &["L", "N", "PE"]);
@@ -170,4 +164,49 @@ fn a_heat_pump_shown_in_parts_on_two_sheets_is_one_device() {
     s.save().unwrap();
     let again = kxewf::session::Session::open(b.path()).unwrap();
     assert_eq!(shown(&again, "WP2"), vec!["L", "N", "PE", "11", "14"]);
+}
+
+#[test]
+fn a_loose_terminal_is_offered_the_strip_on_its_sheet_first() {
+    let d = Devices::new(
+        vec![dev(1, "X1", Class::Terminal), dev(2, "X2", Class::Terminal), dev(3, "K1", Class::Coil)],
+        vec![
+            view(1, Some(1), Class::Terminal, Role::Main, None, 103, &["1"]),
+            view(2, Some(2), Class::Terminal, Role::Main, None, 101, &["1"]),
+            view(3, Some(3), Class::Coil, Role::Main, None, 101, &["A1", "A2"]),
+            view(9, None, Class::Terminal, Role::Part, None, 101, &["2"]),
+            view(10, None, Class::Switch, Role::Linked, None, 101, &["13", "14"]),
+        ],
+    );
+    let ids = |v: Vec<DeviceId>| v.into_iter().map(|d| d.as_i64()).collect::<Vec<_>>();
+    assert_eq!(ids(link_candidates(&d, p(9))), vec![2, 1], "only strips, the one on the same sheet first");
+    assert_eq!(ids(link_candidates(&d, p(10)))[0], 3, "a contact goes to a coil first");
+    assert!(link_candidates(&d, p(1)).is_empty(), "a main symbol is not linked");
+}
+
+/// The four loose terminals of strip 101X1 on the sample project are linked to it: the device check is clean, the
+/// strip has all its terminals, and the EWF file round-trips.
+#[test]
+fn linking_repairs_the_loose_terminals_of_the_sample_project() {
+    let (b, mut s) = crate::testutil::open_sample("devices-link");
+    s.ensure_loaded(101).unwrap();
+    let devs = s.devices();
+    let loose: Vec<PlacementId> = findings(&devs).into_iter().filter_map(|f| if let DeviceFinding::Loose { view } = f { Some(view) } else { None }).collect();
+    assert_eq!(loose.len(), 4);
+    let strip = devs.by_tag("101X1").expect("strip 101X1").id;
+    for v in &loose {
+        assert_eq!(link_candidates(&devs, *v).first(), Some(&strip), "101X1 first for {v:?}");
+        let el = s.model(101).unwrap().devices.iter().find(|d| d.placement == Some(*v)).unwrap().symbol;
+        link(&mut s, 101, el, strip).unwrap();
+    }
+    let after = s.devices();
+    assert!(findings(&after).is_empty(), "{:?}", findings(&after));
+    let names: Vec<String> = connections(&after, strip).into_iter().map(|c| c.name).collect();
+    assert_eq!(names.len(), 5, "{names:?}");
+    // a main symbol is not linked
+    let main = s.model(101).unwrap().devices.iter().find(|d| d.placement.is_some_and(|p| after.placement(p).is_some_and(|x| x.role == Role::Main && x.device == Some(strip)))).unwrap().symbol;
+    assert!(link(&mut s, 101, main, strip).is_err());
+    s.save().unwrap();
+    let again = kxewf::session::Session::open(b.path()).unwrap();
+    assert!(findings(&again.devices()).is_empty());
 }

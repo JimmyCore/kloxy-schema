@@ -75,6 +75,8 @@ pub struct ToolState {
     pub place: Option<String>,
     /// article type every placed device gets («Gerät setzen aus Artikel»)
     pub(crate) place_typ: Option<(String, crate::articles::ArtSources)>,
+    /// device and pin names: each symbol placed next becomes a view of the device with the next pin name
+    place_view: Option<(kxmodel::DeviceId, Vec<String>)>,
     /// field device the field branch places
     pub feeder: Option<String>,
     /// terminal tool: chosen strip (tag, e.g. "-X2") and whether its first terminal is already placed in this tool run
@@ -156,6 +158,7 @@ impl Default for ToolState {
             line_downs: vec![],
             place: None,
             place_typ: None,
+            place_view: None,
             feeder: None,
             term_strip: None,
             term_started: false,
@@ -218,9 +221,38 @@ impl ToolState {
         self.locked_click = click;
     }
 
+    /// Each symbol placed next becomes a view of `device`, named by the next of `pins`; after the last the tool ends.
+    pub(crate) fn set_place_view(&mut self, device: kxmodel::DeviceId, pins: Vec<String>) {
+        self.place_view = Some((device, pins));
+    }
+
+    /// Whether the symbol placed next becomes a view of a device (then it gets no tag of its own).
+    pub(crate) fn places_view(&self) -> bool {
+        self.place_view.is_some()
+    }
+
+    /// The device and pin name for the symbol just placed, and whether it was the last one.
+    pub(crate) fn take_place_view(&mut self) -> Option<(kxmodel::DeviceId, Option<String>, bool)> {
+        let (dev, pins) = self.place_view.as_mut()?;
+        let dev = *dev;
+        let pin = (!pins.is_empty()).then(|| pins.remove(0));
+        let last = pins.is_empty();
+        if last {
+            self.place_view = None;
+        }
+        Some((dev, pin, last))
+    }
+
+    /// Ends the place tool (back to selecting).
+    pub(crate) fn finish_place(&mut self) {
+        self.place = None;
+        self.tool = Tool::Select;
+    }
+
     pub(crate) fn cancel(&mut self) {
         self.plc_bind = None;
         self.place_typ = None;
+        self.place_view = None;
         self.drag = None;
         self.rubber = None;
         self.line_from = None;

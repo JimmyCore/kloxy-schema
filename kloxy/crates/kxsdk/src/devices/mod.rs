@@ -5,10 +5,12 @@
 
 mod connections;
 mod findings;
+mod linking;
 mod naming;
 
 pub use connections::{connections, views, Shown};
 pub use findings::{findings, DeviceFinding};
+pub use linking::{add_terminal, link, link_candidates, make_view};
 pub use naming::tag_renames_device;
 
 #[cfg(test)]

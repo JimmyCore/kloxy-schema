@@ -18,7 +18,7 @@ mod tags;
 
 use crate::workspace::PROPOSAL_OPEN;
 use arrange::{align, distribute, to_grid};
-pub(crate) use devices::selected_register_device;
+pub(crate) use devices::{selected_register_device, view_placed};
 pub use inspect::{inspect, DeviceInfo, Inspect};
 pub use register::COMMANDS;
 pub(crate) use tags::set_tag_mode_header;
@@ -204,6 +204,8 @@ fn exec_core(w: &mut Workspace, id: &str, arg: Option<&str>) -> CommandOut {
         },
         "dev.tag" => set_tag(w, arg.unwrap_or("")),
         "dev.foreign" => devices::set_foreign(w, arg),
+        "dev.link" => devices::link(w, arg),
+        "dev.view" => devices::add_view(w, arg),
         "file.saveas" => match arg.filter(|a| !a.trim().is_empty()).map(|a| crate::docs::projdata::path_guard(w, a).and_then(|_| w.save_as(std::path::Path::new(a)))) {
             Some(Ok(p)) => {
                 let warn = w.take_message();

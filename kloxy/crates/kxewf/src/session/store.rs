@@ -262,6 +262,11 @@ impl Store for Session {
                 let place = m.device_of(*device).and_then(|d| d.placement).ok_or(EditError::WrongElement(*device, "kein Teil eines Geräts"))?;
                 self.rename_device(place, tag).map_err(EditError::Refused)?;
             }
+            Edit::Link { view, device, .. } => {
+                let m = self.model_of(num, sheet)?;
+                let place = m.device_of(*view).and_then(|d| d.placement).ok_or(EditError::WrongElement(*view, "kein Teil eines Geräts"))?;
+                self.link_view(place, *device).map_err(EditError::Refused)?;
+            }
             Edit::SetArticle { device, article, .. } => {
                 let m = self.model_of(num, sheet)?;
                 let t = Self::device_text(&m, *device, &Field::Type)?;

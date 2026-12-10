@@ -157,6 +157,27 @@ pub struct SetDeviceTag {
 }
 
 #[derive(Deserialize, JsonSchema)]
+pub struct LinkToDevice {
+    #[schemars(description = "Handles der Symbole aus get_page: weitere Klemmen einer Leiste, Kontakte, Teilsymbole")]
+    #[schemars(length(min = 1))]
+    pub handles: Vec<u64>,
+    #[schemars(description = "Kennzeichen des Geräts, z. B. -X1 oder -P3")]
+    pub tag: String,
+}
+
+#[derive(Deserialize, JsonSchema)]
+pub struct AddDeviceTerminals {
+    #[schemars(description = "Kennzeichen des vorhandenen Geräts, z. B. -P3 (auch auf einem anderen Blatt)")]
+    pub tag: String,
+    #[schemars(description = "Namen der Anschlüsse, z. B. [\"11\", \"14\"]; je einer wird eine Geräteklemme")]
+    #[schemars(length(min = 1))]
+    pub pins: Vec<String>,
+    #[schemars(description = "x der ersten Klemme; die weiteren folgen je 40 pt nach rechts")]
+    pub x: f64,
+    pub y: f64,
+}
+
+#[derive(Deserialize, JsonSchema)]
 pub struct Objects {
     #[schemars(description = "Handles aus get_page (Gerät, Leitung, Text, Verbindungspunkt)")]
     #[schemars(length(min = 1))]
