@@ -29,7 +29,6 @@ fn horizontal_lines(m: &kxmodel::Sheet) -> Vec<[f64; 4]> {
 
 /// Rails of a page: interruption points with a named connection and the
 /// horizontal wire that ends there.
-
 pub fn rails_of(doc: &kxewf::doc::Doc) -> Vec<Rail> {
     let mut out: Vec<Rail> = Vec::new();
     let m = kxewf::model::sheet(doc);
