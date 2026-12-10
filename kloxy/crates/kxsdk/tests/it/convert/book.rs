@@ -2,11 +2,11 @@
 //! kloxy copy: the same new sheet, the same head and data fields on every sheet, the same register, and undo brings the
 //! book back on both.
 
+use super::drawing::picture;
 use super::parity::{both, compare, PAGE};
 use kxewf::session::Session;
 use kxmodel::edit::{Book, FormDef, HeadData, History, SheetEdit, SymbolBody, Undo};
 use kxmodel::SheetId;
-use kxsdk::convert::EwfForms;
 use std::sync::Arc;
 
 /// The form of the sample sheet: its locked elements.
@@ -60,7 +60,6 @@ fn fields(k: &kxkxp::store::Project, sheet: SheetId) -> Vec<(String, String)> {
 #[test]
 fn sheets_added_and_deleted_give_the_same_book_on_both_stores() {
     let (mut s, mut k, _, _p) = both("book");
-    k.set_forms(Some(Arc::new(EwfForms)));
     k.load_all().unwrap();
     let form = form(&mut s);
     let before = Book::sheets(&s);
@@ -71,6 +70,15 @@ fn sheets_added_and_deleted_give_the_same_book_on_both_stores() {
 
     let end = apply(&mut s, &mut k, &SheetEdit::Add { number: last + 1, title: "Ende".into(), form: form.clone() }).expect("a new sheet");
     let between = apply(&mut s, &mut k, &SheetEdit::Add { number: middle, title: "Dazwischen".into(), form: form.clone() }).expect("a new sheet");
+    // made from the sample's form, the new sheets are drawn on the form the conversion kept
+    let on = |k: &mut kxkxp::store::Project, sheet: SheetId| k.folder.sheet(sheet.as_u32()).unwrap().head.form.clone();
+    let sample = s.sheet_id(PAGE).unwrap();
+    assert_eq!((on(&mut k, end), on(&mut k, between)), (on(&mut k, sample), on(&mut k, sample)));
+    assert_eq!(k.folder.data.forms.len(), 1, "the form is kept once");
+    for sheet in [end, between] {
+        let (_, wrong) = picture(&s, &mut k, sheet);
+        assert!(wrong.is_none(), "{}", wrong.unwrap_or_default());
+    }
     let shown = fields(&k, end);
     let field = |key: &str| shown.iter().find(|(k, _)| k == key).map(|(_, t)| t.as_str());
     assert_eq!(field("Pge_num"), Some((last + 1).to_string().as_str()), "the new sheet shows its number: {shown:?}");
@@ -107,6 +115,7 @@ fn apply_refused(s: &mut Session, k: &mut kxkxp::store::Project, edit: &SheetEdi
 #[test]
 fn without_a_form_reader_the_kloxy_store_refuses_a_new_sheet() {
     let (mut s, mut k, _, _p) = both("book-refused");
+    k.set_forms(None);
     let form = form(&mut s);
     let r = k.apply_sheet(&SheetEdit::Add { number: 9000, title: "Neu".into(), form });
     assert!(matches!(r, Err(kxmodel::edit::EditError::Refused(_))), "{r:?}");

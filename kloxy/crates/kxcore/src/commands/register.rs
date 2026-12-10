@@ -151,7 +151,6 @@ pub const COMMANDS: &[CommandSpec] = &[
     CommandSpec::page("plc.refresh"),
     CommandSpec::page("plc.card").inner(),
     CommandSpec::page("plc.select").inner(),
-    CommandSpec::page("plc.plug").inner(),
     CommandSpec::page("plc.unlink").inner(),
     CommandSpec::page("tpl.save").inner(),
     CommandSpec::project("mod.move"),

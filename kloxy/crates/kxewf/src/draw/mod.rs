@@ -4,13 +4,12 @@
 mod lists;
 mod objects;
 mod prim;
-mod shapes;
 mod stream;
 mod texts;
 
+pub(crate) use kxmodel::draw::shapes::rect_pts;
 pub use objects::{doc_items, doc_items_with, object_prims, object_prims_with, LogoResolver};
 pub(crate) use prim::dash_of;
-pub use prim::{Color, Fill, Item, Prim, Stroke, P};
-pub(crate) use shapes::rect_pts;
+pub use prim::{parse_color, Color, Fill, Item, Prim, Stroke, P};
 pub use stream::{stream_prims, symbol_prims, symbol_prims_ops};
-pub use texts::{hint_prim, text_width, text_width_set, wrap_text, wrap_text_set};
+pub use texts::{hint_prim, text_width, text_width_set, wrap_text, wrap_text_set, TextStyle};

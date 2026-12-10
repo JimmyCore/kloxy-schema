@@ -26,30 +26,13 @@ export function PlcStations() {
   return (
     <>
       <CardSearch ov={ov} />
-      {ov.loose
-        .filter((b) => b.card)
-        .map((b) => (
-          <div key={b.sym} className="sps-card is-loose" title="Steckt in keiner SPS. Rechtsklick auf die Karte: In SPS stecken" onClick={() => void go(b.sym)}>
-            <Warning size={12} className="plc-icon" />
-            <span className="sg-mono sps-tag">{b.tag}</span>
-            <span className="sps-ell">
-              <span className="sg-mono">{b.typ}</span> <span className="sg-muted">{b.why}</span>
-            </span>
-            <span />
-            <span />
-            <span className="sg-mono sg-muted sps-at">/{b.lage}</span>
-            <span />
-          </div>
-        ))}
-      {(ov.loose.some((b) => !b.card) || ov.on_principle.length > 0) && (
+      {(ov.loose.length > 0 || ov.on_principle.length > 0) && (
         <div className="sps-chips">
-          {ov.loose
-            .filter((b) => !b.card)
-            .map((b) => (
-              <button key={b.sym} type="button" className="sps-chip" title="Kanal-Box ohne Kanal (Rechtsklick: Kanal)" onClick={() => void go(b.sym)}>
-                <Square size={12} /> /{b.lage}
-              </button>
-            ))}
+          {ov.loose.map((b) => (
+            <button key={b.sym} type="button" className="sps-chip" title="Box ohne Kanal (Rechtsklick: Kanal)" onClick={() => void go(b.sym)}>
+              <Square size={12} /> /{b.lage}
+            </button>
+          ))}
           {ov.on_principle.map((p) => (
             <span key={p} className="sps-chip is-warn" title="Prinzipschema: SPS-Symbole hier sind keine Geräte">
               <Warning size={12} /> {p}

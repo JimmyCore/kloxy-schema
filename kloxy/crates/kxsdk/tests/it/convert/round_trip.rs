@@ -319,10 +319,7 @@ fn the_sample_reads_the_same_after_going_to_ewf_and_back() {
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n\n"));
-    let notes = report.notes.join(
-        "
-",
-    );
+    let notes = report.notes.join("\n");
     for named in ["Formular", "Rahmen jeder Gerätegruppe", "4 × Teilsymbol ohne Hauptsymbol"] {
         assert!(
             notes.contains(named),
@@ -413,7 +410,19 @@ fn what_ewf_cannot_hold_is_named_in_the_report_and_the_rest_is_written() {
             field: "tag".into(),
             text: "-X".into(),
             at: None,
-            look: kxkxp::file::TextLook { size_pt: 9.0, font: String::new(), bold: false, italic: false, color: "#000000".into(), align: None },
+            look: kxkxp::file::TextLook { size_pt: 9.0, font: String::new(), bold: false, italic: false, color: "#000000".into(), align: None, turn_deg: 0.0, line_spacing: 1.0, char_spacing: 0.0 },
+            area: None,
+            placement: None,
+        },
+        Item::Text {
+            id: 9004,
+            at: [100.0, 100.0],
+            text: "gedreht".into(),
+            look: kxkxp::file::TextLook {
+                turn_deg: 90.0,
+                ..kxkxp::file::TextLook { size_pt: 9.0, font: String::new(), bold: false, italic: false, color: "#000000".into(), align: None, turn_deg: 0.0, line_spacing: 1.0, char_spacing: 0.0 }
+            },
+            area: None,
             placement: None,
         },
     ];
@@ -423,16 +432,9 @@ fn what_ewf_cannot_hold_is_named_in_the_report_and_the_rest_is_written() {
     let without: usize = c.sheets.iter().flat_map(|f| &f.items).filter(|i| matches!(i, Item::Device(d) if !d.locked && d.symbol == gone)).count();
     assert!(without > 0, "the sample uses {gone}");
     let (_back, report) = convert::to_ewf(&c.data, &c.sheets, project.path(), &form, &project.dir().join("Lost.ewf")).expect("written");
-    let notes = report.notes.join(
-        "
-",
-    );
-    for what in ["Formular", "Aderquerschnitt", "Element ohne Typ", "Liste oder Arbeitsfeld", "Gerätetext ohne Gerät", "Gerät ohne Symbolzeichnung"] {
-        assert!(
-            notes.contains(what),
-            "{what} is named in:
-{notes}"
-        );
+    let notes = report.notes.join("\n");
+    for what in ["Formular", "Aderquerschnitt", "Element ohne Typ", "Liste oder Arbeitsfeld", "Gerätetext ohne Gerät", "Gerät ohne Symbolzeichnung", "Drehung"] {
+        assert!(notes.contains(what), "{what} is named in:\n{notes}");
     }
     assert!(notes.contains(&format!("{without} × Gerät ohne Symbolzeichnung")), "{notes}");
     assert!(report.devices > 0, "the other devices are written");

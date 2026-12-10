@@ -177,14 +177,10 @@ export interface PlcOverview {
   errors: number;
   warnings: number;
   selected: PlcSelection | null;
-  /** drawn stations and cards without PLC data */
-  orphans: number;
   /** principle sheets with PLC symbols (no devices there) */
   on_principle: number[];
-  /** channel boxes in the schematic without a channel */
-  loose: { sym: number; page: number; lage: string; card: boolean; tag: string; typ: string; why: string }[];
-  /** PLC read from card sheets: device, signal and jumper are not in the drawing */
-  native: boolean;
+  /** boxes in the schematic without a channel */
+  loose: { sym: number; page: number; lage: string }[];
 }
 
 export interface TerminalDef {

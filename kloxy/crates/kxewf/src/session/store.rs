@@ -96,7 +96,7 @@ fn look_values(look: &Look, st: &Style) -> Vec<(Attr, String)> {
 
 /// Stroke of an EWF style.
 pub fn stroke_of_style(st: &Style) -> Stroke {
-    let c = st.get(Attr::Lcolor).map(crate::draw::Color::parse).unwrap_or(crate::draw::Color::BLACK);
+    let c = st.get(Attr::Lcolor).map(crate::draw::parse_color).unwrap_or(crate::draw::Color::BLACK);
     Stroke { width: st.lsize(), color: Rgb(c.0, c.1, c.2), dash: crate::draw::dash_of(st.lkind()) }
 }
 
@@ -106,7 +106,7 @@ fn fill_of_style(st: &Style) -> Fill {
         None | Some("") | Some("0") => Fill::None,
         Some("8") => Fill::Paper,
         Some(_) => {
-            let c = st.get(Attr::Fcolor).map(crate::draw::Color::parse).unwrap_or(crate::draw::Color::BLACK);
+            let c = st.get(Attr::Fcolor).map(crate::draw::parse_color).unwrap_or(crate::draw::Color::BLACK);
             Fill::Color(Rgb(c.0, c.1, c.2))
         }
     }
@@ -173,7 +173,7 @@ fn appearance_of(o: &crate::doc::Obj) -> kxmodel::edit::Appearance {
     let base = crate::style::base_kind(&kind);
     let drawn = matches!(base, "Line" | "Rect" | "RRect" | "Oval" | "Poly" | "Arc");
     let text = (o.text().is_some() || st.get(Attr::Tsize).is_some()).then(|| {
-        let c = st.get(Attr::Tcolor).map(crate::draw::Color::parse).unwrap_or(crate::draw::Color::BLACK);
+        let c = st.get(Attr::Tcolor).map(crate::draw::parse_color).unwrap_or(crate::draw::Color::BLACK);
         kxmodel::edit::TextLook {
             size: st.tsize(),
             font: st.get(Attr::Tfont).unwrap_or("").trim().to_string(),
@@ -186,6 +186,9 @@ fn appearance_of(o: &crate::doc::Obj) -> kxmodel::edit::Appearance {
                 Some(2) => Some(Align::Right),
                 _ => None,
             },
+            turn: st.rotate(),
+            line: st.tline(),
+            spacing: st.tkern(),
         }
     });
     kxmodel::edit::Appearance {

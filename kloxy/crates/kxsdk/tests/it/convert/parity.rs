@@ -20,15 +20,23 @@ pub(super) fn both(tag: &str) -> (Session, kxkxp::store::Project, SheetId, kxtes
 /// Like [`both`], with the sheet of page `page`.
 fn both_on(tag: &str, page: i64) -> (Session, kxkxp::store::Project, SheetId, kxtest::Projekt) {
     let (mut s, p) = open(&format!("parity-{tag}"));
-    let c = convert::to_kloxy(&mut s);
-    let mut folder = kxkxp::Folder::create(&p.dir().join("copy.kxp"), c.data);
+    let k = kloxy_copy(&mut s, &p.dir().join("copy.kxp"));
+    let sheet = s.sheet_id(page).expect("sheet");
+    (s, k, sheet, p)
+}
+
+/// A kloxy store of the project of `s` as it is now, with the symbol libraries of `s` and the EWF form reader; nothing
+/// is written to `dir`.
+pub(super) fn kloxy_copy(s: &mut Session, dir: &std::path::Path) -> kxkxp::store::Project {
+    let c = convert::to_kloxy(s);
+    let mut folder = kxkxp::Folder::create(dir, c.data);
     for f in c.sheets {
         folder.put_sheet(f);
     }
-    let sheet = s.sheet_id(page).expect("sheet");
     let mut k = kxkxp::store::Project::new(folder);
-    k.set_symbols(Some(std::sync::Arc::new(convert::EwfSymbols::of(&s))));
-    (s, k, sheet, p)
+    k.set_symbols(Some(std::sync::Arc::new(convert::EwfSymbols::of(s))));
+    k.set_forms(Some(std::sync::Arc::new(convert::EwfForms)));
+    k
 }
 
 /// Runs `edit` on both and compares answer, sheet model and device register.
@@ -110,8 +118,8 @@ fn looks(s: &Session, k: &kxkxp::store::Project, sheet: SheetId) -> (BTreeMap<u3
             Item::Shape { id, figure, stroke, fill, .. } => {
                 kloxy.insert(*id, Drawn { stroke: Some(map::stroke(stroke)), fill: Some(map::fill(fill)), figure: Some(map::figure(figure)), ..none() });
             }
-            Item::Text { id, look, .. } | Item::DeviceText { id, look, .. } => {
-                kloxy.insert(*id, text(look, None));
+            Item::Text { id, look, area, .. } | Item::DeviceText { id, look, area, .. } => {
+                kloxy.insert(*id, text(look, *area));
             }
             Item::Device(d) if !d.locked => {
                 for p in &d.parts {

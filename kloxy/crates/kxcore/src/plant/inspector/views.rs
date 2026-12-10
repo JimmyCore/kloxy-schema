@@ -1,5 +1,5 @@
-//! The views section of a device in the inspector: where each of its connections is drawn, and the devices a part
-//! symbol can be linked to.
+//! The views section of a device in the inspector: where each of its connections is drawn (for a PLC card: its
+//! channels), and the devices a part symbol can be linked to.
 
 use kxmodel::{Devices, PlacementId, Role};
 use serde::Serialize;
@@ -22,6 +22,22 @@ pub struct ConnRow {
     pub at: Vec<ViewRef>,
 }
 
+/// A channel of a PLC card: its terminals, the channel row and the boxes that show it.
+#[derive(Serialize, Clone, Debug)]
+pub struct ChannelRow {
+    /// channel name (`E0`)
+    pub name: String,
+    /// main class (`DI`, `AO` …)
+    pub kind: String,
+    /// terminals as printed (`X0.0, X0.1`)
+    pub terminals: String,
+    pub at: Vec<ViewRef>,
+    /// argument of `plc.place` that hangs a box of this channel on the pointer
+    pub place: String,
+    /// the box that `plc.place` hangs on the pointer
+    pub symbol: &'static str,
+}
+
 #[derive(Serialize, Clone, Debug, Default)]
 pub struct ViewsDetail {
     /// tag of the device; empty when the symbol belongs to no device
@@ -34,6 +50,8 @@ pub struct ViewsDetail {
     pub part: bool,
     /// symbol that shows a further connection (device terminal)
     pub terminal: &'static str,
+    /// a PLC card (or one of its rows or boxes): the channels of the card, in channel order
+    pub channels: Vec<ChannelRow>,
 }
 
 /// How many devices the tag field offers.
@@ -60,6 +78,29 @@ pub(super) fn views(devs: &Devices, view: PlacementId) -> Option<ViewsDetail> {
             .collect();
     }
     Some(out)
+}
+
+/// The channels of the PLC card that `view` belongs to (the card, a channel row or a box); empty for other symbols.
+pub(super) fn plc_channels(w: &crate::workspace::Workspace, devs: &Devices, view: PlacementId) -> Vec<ChannelRow> {
+    let plc = devs.placement(view).is_some_and(|p| matches!(p.class, kxmodel::Class::PlcModule | kxmodel::Class::PlcChannel));
+    if !plc {
+        return vec![];
+    }
+    let cat = crate::plant::plc::plc_catalog();
+    let Some(d) = crate::plant::plc::derived(w, &cat) else { return vec![] };
+    let Some((station, slot)) = kxplant::plc::device::card_of(&d, devs, view) else { return vec![] };
+    let at = |p: PlacementId| devs.placement(p).map(|v| ViewRef { label: format!("/{}", v.location), page: v.page, sym: v.id, here: v.id == view });
+    kxplant::plc::device::channels(&d, devs, &cat, station, slot)
+        .into_iter()
+        .map(|c| ChannelRow {
+            at: c.row.into_iter().chain(c.boxes.iter().copied()).filter_map(at).collect(),
+            place: format!("station={station};steckplatz={slot};kanal={}", c.channel),
+            symbol: kxsdk::library::plc::box_for(c.terminals.len()),
+            terminals: c.terminals.join(", "),
+            kind: c.kind,
+            name: c.channel,
+        })
+        .collect()
 }
 
 fn shown(tag: &str) -> String {

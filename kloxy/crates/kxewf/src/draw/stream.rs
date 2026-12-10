@@ -1,12 +1,12 @@
 //! Drawing streams (symbol graphics, library previews).
 
 use super::prim::{fill_of, point_radius, stroke_of, stroke_shape, Color, Fill, Prim, Stroke, P};
-use super::shapes::{arc_pts, bezier_pts, ellipse_pts, qpath_pts, rect_pts, rrect_pts};
 use super::texts::{payload_text, text_prim};
 use crate::num::parse_nums;
 use crate::raw::Line;
 use crate::style::{Attr, Style};
 use crate::text;
+use kxmodel::draw::shapes::{arc_pts, bezier_pts, ellipse_pts, qpath_pts, rect_pts, rrect_pts};
 
 /// Draws an Ext / GRAPHIC drawing stream with origin `at`.
 pub fn stream_prims(rec_lines: &[Line], at: P, out: &mut Vec<Prim>) {

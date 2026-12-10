@@ -2,13 +2,14 @@
 
 use super::selection;
 use crate::workspace::Workspace;
-use kxplant::plc::native::{derive, Derived};
+use kxplant::plc::native::{derive_with, Derived};
 use kxplant::plc::view::{self as pv, ModuleSummary, PlcOverview};
 use kxplc::{Catalog, Demand, ModuleType};
 
-/// PLC data derived from the drawing of the open project.
+/// PLC data of the open project: from the drawing, with jumpers, settings and signals from the project file.
 pub(crate) fn derived(w: &Workspace, cat: &Catalog) -> Option<Derived> {
-    derive(w.doc.session.as_ref()?, cat)
+    let stored = w.doc.kp.as_ref().map(|k| k.plc.clone()).unwrap_or_default();
+    Some(derive_with(w.doc.session.as_ref()?, cat, &stored))
 }
 
 /// Folder of the company's own module data: `<company>/SPS`.
@@ -43,7 +44,7 @@ pub fn demands(w: &Workspace) -> Vec<Demand> {
 
 /// Everything for the "Steuerung" tab of the open project.
 pub fn overview(w: &Workspace) -> PlcOverview {
-    let plc = w.doc.kp.as_ref().map(|k| k.plc.clone()).unwrap_or_default();
-    let types = kxsdk::library::plc::symbol_types(&crate::base::settings::company_dir());
-    pv::overview(w.doc.session.as_ref(), &plc, &demands(w), &plc_catalog(), &types, selection(w))
+    let cat = plc_catalog();
+    let d = derived(w, &cat).unwrap_or_default();
+    pv::overview(w.doc.session.as_ref(), &d, &demands(w), &cat, selection(w))
 }

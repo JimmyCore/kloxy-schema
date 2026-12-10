@@ -53,6 +53,30 @@
     "title": "DeviceRec",
     "type": "object"
   },
+  "forms.jsonl": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "additionalProperties": false,
+    "description": "`forms.jsonl`: the drawing of a form (frame, title block, fields empty), kept once for all sheets drawn on it.",
+    "properties": {
+      "body": {
+        "type": "string"
+      },
+      "format": {
+        "description": "the format of `body`; `ewf`: an EWF sheet with only the form, one character per byte",
+        "type": "string"
+      },
+      "name": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "body",
+      "format",
+      "name"
+    ],
+    "title": "FormRec",
+    "type": "object"
+  },
   "placements.jsonl": {
     "$schema": "http://json-schema.org/draft-07/schema#",
     "additionalProperties": false,
@@ -933,6 +957,13 @@
         "description": "day the sheet was made, `yyyy-mm-dd`",
         "type": "string"
       },
+      "form": {
+        "description": "the form the sheet is drawn on (`forms.jsonl`)",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
       "header": {
         "$ref": "#/definitions/Header"
       },
@@ -1807,6 +1838,11 @@
           "bold": {
             "type": "boolean"
           },
+          "char_spacing": {
+            "description": "as a fraction of the size",
+            "format": "double",
+            "type": "number"
+          },
           "color": {
             "type": "string"
           },
@@ -1816,7 +1852,17 @@
           "italic": {
             "type": "boolean"
           },
+          "line_spacing": {
+            "description": "1 for single",
+            "format": "double",
+            "type": "number"
+          },
           "size_pt": {
+            "format": "double",
+            "type": "number"
+          },
+          "turn_deg": {
+            "description": "counter-clockwise",
             "format": "double",
             "type": "number"
           }
@@ -1988,6 +2034,19 @@
         "additionalProperties": false,
         "description": "a free text, `at` the corner of its frame",
         "properties": {
+          "area": {
+            "description": "the box the text is set in",
+            "items": {
+              "format": "double",
+              "type": "number"
+            },
+            "maxItems": 4,
+            "minItems": 4,
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "at": {
             "items": {
               "format": "double",
@@ -2203,6 +2262,19 @@
         "additionalProperties": false,
         "description": "a text of a device outside its group",
         "properties": {
+          "area": {
+            "description": "the box the text is set in",
+            "items": {
+              "format": "double",
+              "type": "number"
+            },
+            "maxItems": 4,
+            "minItems": 4,
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "at": {
             "items": {
               "format": "double",
@@ -2273,6 +2345,15 @@
             "minItems": 4,
             "type": [
               "array",
+              "null"
+            ]
+          },
+          "part": {
+            "description": "its object in the form of the sheet, by position",
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": [
+              "integer",
               "null"
             ]
           },

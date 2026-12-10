@@ -41,9 +41,6 @@ pub struct FollowState {
     navs: u64,
     /// switched off (for tests that want to see the raw state)
     pub off: bool,
-    /// PLC: state and undo counter at the last follow (own rhythm: also the first change after opening)
-    plc_gen: u64,
-    plc_navs: u64,
     /// state and undo counter after the last full run (`None`: none since opening)
     ran: Option<(u64, u64)>,
     /// state and undo counter for which a worker computes the reports ahead
@@ -284,22 +281,11 @@ fn follow_articles(cat: Option<&kxcatalog::Catalog>) -> std::sync::Arc<Vec<kxewf
 
 impl Workspace {
     /// Follow-up after an input or a command (see the module description). Changes only when a change (no undo/redo)
-    /// happened since the last run. The PLC comes last (after the path rule: tags follow).
+    /// happened since the last run.
     pub fn follow_after(&mut self) -> Followed {
-        let mut res = self.follow_texts();
+        let res = self.follow_texts();
         if self.doc.follow.off || self.proposal_open() || self.tool.dragging() {
             return res;
-        }
-        // PLC: the data follow the drawing after every change (deleted, pasted, moved, swapped), also
-        // the first after opening; not after undo/redo (the step brings its PLC data along)
-        if self.doc.follow.plc_gen != self.doc.gen {
-            let nav = self.doc.follow.plc_navs != self.doc.navs;
-            self.doc.follow.plc_navs = self.doc.navs;
-            if !nav && self.doc.can_undo() && crate::plant::plcdraw::follow_drawing(self) > 0 {
-                self.doc.touch_all();
-                res.pages = self.doc.all_page_nums();
-            }
-            self.doc.follow.plc_gen = self.doc.gen;
         }
         self.doc.follow.ran = Some((self.doc.gen, self.doc.navs));
         res

@@ -129,6 +129,78 @@ pub fn write_library(dir: &Path, name: &str, sector: (&str, &str), groups: &[Gro
     Ok(root)
 }
 
+/// Removes groups the program wrote and no longer brings. A group goes only when every symbol in it is still as the
+/// program wrote it (see [`MANIFEST`]); a group with a changed or added symbol stays. Returns the removed codes.
+pub fn drop_groups(root: &Path, sector: &str, codes: &[&str]) -> std::io::Result<Vec<String>> {
+    let sec = root.join(sector);
+    let mut manifest = read_manifest(root);
+    let mut gone = Vec::new();
+    for code in codes {
+        let gd = sec.join(code);
+        if !gd.is_dir() {
+            continue;
+        }
+        let ours = read_items(&gd).iter().all(|item| {
+            let id = format!("{sector}{code}{item}");
+            let known = manifest.iter().find(|(i, _)| *i == id).map(|(_, h)| *h);
+            std::fs::read(gd.join(format!("{item}.ews"))).ok().is_some_and(|b| known == Some(fnv(&b)))
+        });
+        if !ours {
+            continue;
+        }
+        std::fs::remove_dir_all(&gd)?;
+        manifest.retain(|(i, _)| !i.starts_with(&format!("{sector}{code}")));
+        gone.push(code.to_string());
+    }
+    if !gone.is_empty() {
+        let all: Vec<(String, String)> = read_groups(root, sector).into_iter().filter(|g| !gone.contains(&g.0)).collect();
+        std::fs::write(
+            sec.join("_index.txt"),
+            format!(
+                "GROUPS {}
+{}END
+EOF
+",
+                all.len(),
+                all.iter()
+                    .map(|g| format!(
+                        "name {} {}
+",
+                        g.0, g.1
+                    ))
+                    .collect::<String>()
+            ),
+        )?;
+        write_manifest(root, &manifest)?;
+    }
+    Ok(gone)
+}
+
+/// Removes single symbols of a group the program wrote and no longer brings, each only when it is still as the
+/// program wrote it. Returns the removed items.
+pub fn drop_items(root: &Path, sector: &str, code: &str, items: &[&str]) -> std::io::Result<Vec<String>> {
+    let gd = root.join(sector).join(code);
+    let mut manifest = read_manifest(root);
+    let mut gone = Vec::new();
+    for item in items {
+        let file = gd.join(format!("{item}.ews"));
+        let id = format!("{sector}{code}{item}");
+        let known = manifest.iter().find(|(i, _)| *i == id).map(|(_, h)| *h);
+        if std::fs::read(&file).ok().is_none_or(|b| known != Some(fnv(&b))) {
+            continue;
+        }
+        std::fs::remove_file(&file)?;
+        manifest.retain(|(i, _)| *i != id);
+        gone.push(item.to_string());
+    }
+    if !gone.is_empty() {
+        let left: Vec<String> = read_items(&gd).into_iter().filter(|i| !gone.contains(i)).collect();
+        std::fs::write(gd.join("_index.txt"), format!("SYMBOLS {}\n{}END\nEOF\n", left.len(), left.iter().map(|i| format!("item {i}\n")).collect::<String>()))?;
+        write_manifest(root, &manifest)?;
+    }
+    Ok(gone)
+}
+
 fn write_symbol(gd: &Path, item: &str, spec: &SymbolSpec) -> std::io::Result<()> {
     let tmp = gd.join(format!("{item}.ews.tmp"));
     std::fs::write(&tmp, symbol_bytes(spec))?;

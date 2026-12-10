@@ -49,7 +49,7 @@ impl Losses {
 }
 
 fn look_of(t: Option<&TextLook>, size: f64, bold: bool, font: &str, align: Option<kxmodel::Align>) -> file::TextLook {
-    let base = t.cloned().unwrap_or(TextLook { size, font: font.to_string(), bold, italic: false, color: Rgb::default(), align });
+    let base = t.cloned().unwrap_or(TextLook { size, font: font.to_string(), bold, italic: false, color: Rgb::default(), align, turn: 0.0, line: 1.0, spacing: 0.0 });
     // size, weight, font and alignment as the model reads them, colour and italics from the drawing
     map::text_look_rec(&TextLook { size, bold, font: font.to_string(), align, ..base })
 }
@@ -92,7 +92,8 @@ fn parts(d: &Placement, side: &HashSet<ElementId>, links: &HashMap<ElementId, El
     out
 }
 
-fn device(d: &Placement, locked: bool, side: &HashSet<ElementId>, links: &HashMap<ElementId, ElementId>, app: &dyn Fn(ElementId) -> Option<Appearance>) -> file::Device {
+/// Device `d` as the project keeps it; `pose` is how it stands against the definition of its symbol.
+fn device(d: &Placement, locked: bool, pose: (u8, bool), side: &HashSet<ElementId>, links: &HashMap<ElementId, ElementId>, app: &dyn Fn(ElementId) -> Option<Appearance>) -> file::Device {
     file::Device {
         id: d.id.as_u32(),
         placement: d.placement.map(|p| p.as_i64()),
@@ -103,8 +104,8 @@ fn device(d: &Placement, locked: bool, side: &HashSet<ElementId>, links: &HashMa
         role: map::role_rec(d.role),
         family: d.family.as_str().to_string(),
         at: d.at,
-        turn: 0,
-        mirror: false,
+        turn: pose.0,
+        mirror: pose.1,
         outline: d.bbox,
         frame: d.frame,
         locked,
@@ -126,18 +127,31 @@ fn ports(doc: &kxewf::doc::Doc) -> (HashSet<ElementId>, HashMap<ElementId, Eleme
     (side, links)
 }
 
+/// How a device stands against the definition of its symbol; `None` when its drawing is no turn of it.
+type PoseFn<'a> = dyn Fn(&Placement) -> Option<(u8, bool)> + 'a;
+
 /// The elements of one sheet. A potential that does not follow from the interruption points of its net is put on the
 /// first wire piece of the net; `potentials` collects those, `named` the names of all.
-fn sheet_items(m: &Sheet, doc: &kxewf::doc::Doc, app: &dyn Fn(ElementId) -> Option<Appearance>, potentials: &mut Vec<Potential>, named: &mut HashSet<String>, lost: &mut Losses) -> Vec<Item> {
+fn sheet_items(
+    m: &Sheet,
+    doc: &kxewf::doc::Doc,
+    app: &dyn Fn(ElementId) -> Option<Appearance>,
+    pose: &PoseFn,
+    potentials: &mut Vec<Potential>,
+    named: &mut HashSet<String>,
+    lost: &mut Losses,
+) -> Vec<Item> {
     let (side, links) = ports(doc);
     let mut items = Vec::new();
-    for d in &m.devices {
-        items.push(Item::Device(device(d, false, &side, &links, app)));
-    }
-    for d in &m.locked_devices {
-        items.push(Item::Device(device(d, true, &side, &links, app)));
+    for (d, locked) in m.devices.iter().map(|d| (d, false)).chain(m.locked_devices.iter().map(|d| (d, true))) {
+        let pose = pose(d).unwrap_or_else(|| {
+            lost.add("Symbol, dessen Zeichnung keine Drehung seiner Definition ist");
+            (0, false)
+        });
+        items.push(Item::Device(device(d, locked, pose, &side, &links, app)));
     }
     let in_device: HashSet<ElementId> = m.devices.iter().chain(&m.locked_devices).flat_map(|d| d.members.iter().copied()).collect();
+    let part: HashMap<ElementId, u32> = form_parts(m).into_iter().enumerate().map(|(k, id)| (id, k as u32)).collect();
     let mut net_potential: HashMap<ElementId, u32> = HashMap::new();
     let derived = m.break_potentials();
     for (net, derived) in m.nets.iter().zip(derived) {
@@ -177,7 +191,7 @@ fn sheet_items(m: &Sheet, doc: &kxewf::doc::Doc, app: &dyn Fn(ElementId) -> Opti
             }
             (What::Form, None) => {
                 let f = m.form_items.iter().find(|f| f.id == *id);
-                Item::Form { id: n, form: f.map(|f| map::form_kind_rec(&f.kind)).unwrap_or(file::FormKind::Other), text: f.and_then(|f| f.text.clone()), outline }
+                Item::Form { id: n, form: f.map(|f| map::form_kind_rec(&f.kind)).unwrap_or(file::FormKind::Other), part: part.get(id).copied(), text: f.and_then(|f| f.text.clone()), outline }
             }
             (What::Wire(i), _) => {
                 let w = &m.wires[*i];
@@ -200,11 +214,26 @@ fn sheet_items(m: &Sheet, doc: &kxewf::doc::Doc, app: &dyn Fn(ElementId) -> Opti
             (What::Text(i), _) => {
                 let t = &m.texts[*i];
                 let drawn = a.as_ref().and_then(|a| a.text.as_ref());
-                Item::Text { id: n, at: t.at, text: t.text.clone(), look: look_of(drawn, t.size, t.bold, &t.font, drawn.and_then(|d| d.align)), placement: t.placement.map(|p| p.as_i64()) }
+                Item::Text {
+                    id: n,
+                    at: t.at,
+                    text: t.text.clone(),
+                    look: look_of(drawn, t.size, t.bold, &t.font, drawn.and_then(|d| d.align)),
+                    area: a.as_ref().and_then(|a| a.text_box),
+                    placement: t.placement.map(|p| p.as_i64()),
+                }
             }
             (What::Loose(i), _) => {
                 let t = &m.loose_texts[*i];
-                Item::DeviceText { id: n, field: map::field_rec(&t.field), text: t.text.clone(), at: t.at, look: dev_look(t, a.as_ref()), placement: t.placement.map(|p| p.as_i64()) }
+                Item::DeviceText {
+                    id: n,
+                    field: map::field_rec(&t.field),
+                    text: t.text.clone(),
+                    at: t.at,
+                    look: dev_look(t, a.as_ref()),
+                    area: a.as_ref().and_then(|a| a.text_box),
+                    placement: t.placement.map(|p| p.as_i64()),
+                }
             }
             (What::Shape(i), _) => {
                 let s = &m.shapes[*i];
@@ -246,6 +275,20 @@ fn sheet_items(m: &Sheet, doc: &kxewf::doc::Doc, app: &dyn Fn(ElementId) -> Opti
     items
 }
 
+/// The elements of a sheet that are parts of its form (not tables, not in a locked device), in drawing order.
+fn form_parts(m: &Sheet) -> Vec<ElementId> {
+    let in_device: HashSet<ElementId> = m.locked_devices.iter().flat_map(|d| d.members.iter().copied()).collect();
+    m.order.iter().zip(&m.what).filter(|(id, w)| **w == What::Form && !in_device.contains(id) && !m.tables.iter().any(|t| t.id == **id)).map(|(id, _)| *id).collect()
+}
+
+/// The form of a sheet as the project keeps it, named after the paper format; `None` when the sheet has none.
+fn form_rec(m: &Sheet, doc: &kxewf::doc::Doc, name: &str) -> Option<file::FormRec> {
+    let parts = form_parts(m);
+    let body = kxewf::formdef::form_definition(doc, &parts);
+    let name = if name.trim().is_empty() { "Formular" } else { name.trim() };
+    (!parts.is_empty()).then(|| file::FormRec { name: name.to_string(), format: "ewf".into(), body: body.iter().map(|b| *b as char).collect() })
+}
+
 fn sheet_head(m: &Sheet, number: i64, settings: PageSettings, created: String) -> SheetHead {
     SheetHead {
         id: m.id.as_u32(),
@@ -261,6 +304,7 @@ fn sheet_head(m: &Sheet, number: i64, settings: PageSettings, created: String) -
         title: settings.title,
         index: settings.idx,
         created,
+        form: None,
         order: m.order.iter().map(|i| i.as_u32()).collect(),
     }
 }
@@ -346,17 +390,25 @@ pub fn to_kloxy(s: &mut Session) -> Converted {
     let mut sheets = Vec::new();
     let mut entries = Vec::new();
     let mut numbers = HashMap::new();
+    let mut forms = Vec::new();
+    let symbols = symbols(s, &pages, &mut lost);
+    let defs: HashMap<&str, kxewf::library::SymbolFile> = symbols.iter().filter_map(|r| Some((r.name.as_str(), kxewf::session::store::read_symbol(&r.definition()?).ok()?))).collect();
     for page in &pages {
         let (Some(doc), Some(m)) = (s.doc(*page), s.model(*page)) else { continue };
         let looks = s.appearances(*page);
         let app = |id: ElementId| looks.get(&id).cloned();
-        let items = sheet_items(&m, doc, &app, &mut potentials, &mut named, &mut lost);
+        let pose = |d: &Placement| match defs.get(d.symbol_name.as_str()) {
+            Some(def) => kxewf::symio::placed_pose(doc, d, def),
+            None => Some((0, false)),
+        };
+        let items = sheet_items(&m, doc, &app, &pose, &mut potentials, &mut named, &mut lost);
         entries.push(SheetEntry { id: m.id.as_u32(), number: *page });
         numbers.insert(*page, m.id.as_u32());
         let settings = s.page_settings(*page).unwrap_or_default();
-        sheets.push(SheetFile { head: sheet_head(&m, *page, settings, s.page_created(*page).unwrap_or_default()), items });
+        let mut head = sheet_head(&m, *page, settings, s.page_created(*page).unwrap_or_default());
+        head.form = form_rec(&m, doc, &m.header.format).map(|f| f.keep(&mut forms));
+        sheets.push(SheetFile { head, items });
     }
-    let symbols = symbols(s, &pages, &mut lost);
     let (devices, placements) = register(s, &numbers);
     let potentials: Vec<file::PotentialRec> = potentials.iter().enumerate().map(|(i, p)| map::potential_rec(i as u32 + 1, p)).collect();
     let project = ProjectFile {
@@ -376,7 +428,7 @@ pub fn to_kloxy(s: &mut Session) -> Converted {
         notes.push("Leitungen und Linien nach Strichstärke unterschieden (geschätzt)".into());
     }
     let report = Report { sheets: sheets.len(), elements: sheets.iter().map(|f| f.head.order.len()).sum(), devices: devices.len(), symbols: symbols.len(), potentials: named.len(), notes };
-    Converted { data: ProjectData { project, devices, placements, potentials, symbols }, sheets, report }
+    Converted { data: ProjectData { project, devices, placements, potentials, symbols, forms }, sheets, report }
 }
 
 /// Converts the project and writes it as a `.kxp` folder at `dir`, which must not exist yet.

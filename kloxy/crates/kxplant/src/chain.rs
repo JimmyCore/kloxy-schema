@@ -257,7 +257,7 @@ pub fn plc_box(
         return Ok(format!("; keine freie SPS-Kanalzeile {ckind}, Box nicht gesetzt"));
     };
     let pins = devs.placement(ch.row).map(|p| p.pins.len()).unwrap_or(1).max(1);
-    let id = if pins >= 2 { ps::BOX_DOWN_TWO } else { ps::BOX_DOWN };
+    let id = ps::box_for(pins);
     let file = box_symbol(id).ok_or("SPS-Box fehlt in den Bibliotheken.")?;
     let bpins = file.pins();
     let p0 = bpins.iter().find(|q| q.0.trim() == "0").or(bpins.first()).map(|q| q.1).unwrap_or([0.0, 0.0]);

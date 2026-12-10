@@ -26,7 +26,7 @@ impl Drop for Dir {
 }
 
 fn look() -> TextLook {
-    TextLook { size_pt: 10.0, font: "Arial".into(), bold: false, italic: false, color: "#000000".into(), align: None }
+    TextLook { size_pt: 10.0, font: "Arial".into(), bold: false, italic: false, color: "#000000".into(), align: None, turn_deg: 0.0, line_spacing: 1.0, char_spacing: 0.0 }
 }
 
 fn stroke(w: f64) -> Stroke {
@@ -57,6 +57,7 @@ fn sheet(id: u32, number: i64) -> SheetFile {
         title: "Steuerung".into(),
         index: "a".into(),
         created: "2026-12-10".into(),
+        form: Some("A3 quer".into()),
         order: vec![1, 8, 2, 5, 6, 7],
     };
     let device = Device {
@@ -93,7 +94,14 @@ fn sheet(id: u32, number: i64) -> SheetFile {
             conductor: Some(ConductorRec { cross_section_mm2: Some(Known { value: 1.5, origin: Origin::Set }), color: None }),
         },
         Item::Device(device),
-        Item::Text { id: 6, at: [100.0, 100.0], text: "Zuleitung «Halle»\n2. Zeile".into(), look: look(), placement: None },
+        Item::Text {
+            id: 6,
+            at: [100.0, 100.0],
+            text: "Zuleitung «Halle»\n2. Zeile".into(),
+            look: TextLook { turn_deg: 90.0, line_spacing: 1.5, char_spacing: -0.05, ..look() },
+            area: Some([100.0, 100.0, 180.0, 124.0]),
+            placement: None,
+        },
         Item::Shape {
             id: 7,
             figure: Figure::Polygon { points: vec![[0.0, 0.0], [10.0, 0.0], [5.0, -0.0]] },
@@ -149,6 +157,7 @@ fn project() -> ProjectData {
             volts: Some(Known { value: 230.0, origin: Origin::Estimated }),
         }],
         symbols: vec![SymbolRec { name: "ETR016".into(), library: Some("Elektrotechnik".into()), format: "ewf".into(), body: "GRAPHIC\r\nEnd\r\n".into() }],
+        forms: vec![FormRec { name: "A3 quer".into(), format: "ewf".into(), body: "OBJECTS 0\r\nEND\r\n".into() }],
     }
 }
 
@@ -163,8 +172,10 @@ fn writing_reading_and_writing_again_gives_the_same_bytes() {
     f.put_sheet(sheet(1, 101));
     f.put_sheet(sheet(2, 102));
     f.save().unwrap();
-    let first: Vec<String> =
-        ["project.json", "devices.jsonl", "placements.jsonl", "potentials.jsonl", "symbols.jsonl", "sheets/101.jsonl", "sheets/102.jsonl"].iter().map(|n| text_of(d.path(), n)).collect();
+    let first: Vec<String> = ["project.json", "devices.jsonl", "placements.jsonl", "potentials.jsonl", "symbols.jsonl", "forms.jsonl", "sheets/101.jsonl", "sheets/102.jsonl"]
+        .iter()
+        .map(|n| text_of(d.path(), n))
+        .collect();
 
     let mut g = Folder::open(d.path()).unwrap();
     assert_eq!(g.data, project());
@@ -176,11 +187,13 @@ fn writing_reading_and_writing_again_gives_the_same_bytes() {
     h.put_sheet(g.sheet(1).unwrap().clone());
     h.put_sheet(s);
     h.save().unwrap();
-    let again: Vec<String> =
-        ["project.json", "devices.jsonl", "placements.jsonl", "potentials.jsonl", "symbols.jsonl", "sheets/101.jsonl", "sheets/102.jsonl"].iter().map(|n| text_of(other.path(), n)).collect();
+    let again: Vec<String> = ["project.json", "devices.jsonl", "placements.jsonl", "potentials.jsonl", "symbols.jsonl", "forms.jsonl", "sheets/101.jsonl", "sheets/102.jsonl"]
+        .iter()
+        .map(|n| text_of(other.path(), n))
+        .collect();
     assert_eq!(first, again);
 
-    let sheet_text = &first[6];
+    let sheet_text = &first[7];
     assert!(sheet_text.lines().next().unwrap().starts_with(r#"{"id":2,"number":102,"next_id":9,"#), "head first, keys in the order of the type: {sheet_text}");
     assert!(sheet_text.contains(r#"{"type":"wire","id":1,"a":[300,640],"b":[300,700],"#), "{sheet_text}");
     assert!(sheet_text.contains(r#""points":[[0,0],[10,0],[5,0]]"#), "no -0: {sheet_text}");
@@ -193,7 +206,7 @@ fn saving_writes_only_what_changed_and_renames_sheets_that_got_another_number() 
     let mut f = Folder::create(d.path(), project());
     f.put_sheet(sheet(1, 101));
     f.put_sheet(sheet(2, 102));
-    assert_eq!(f.save().unwrap().written.len(), 7);
+    assert_eq!(f.save().unwrap().written.len(), 8);
     assert_eq!(f.save().unwrap(), kxkxp::Saved::default(), "nothing changed, nothing written");
 
     // the two sheets swap their numbers; neither is read
@@ -273,4 +286,18 @@ fn the_schema_file_follows_the_types() {
     }
     let file = std::fs::read_to_string(&path).unwrap_or_default().replace("\r\n", "\n");
     assert!(file == now, "docs/reference/kxp.schema.json ist veraltet: KX_WRITE_SCHEMA=1 cargo test -p kxkxp --test it");
+}
+
+#[test]
+fn a_form_is_kept_once_for_all_its_sheets() {
+    let mut data = project();
+    let body = "OBJECTS 0\r\nEND\r\n".to_string();
+    let form = |name: &str, body: &str| FormRec { name: name.into(), format: "ewf".into(), body: body.into() };
+    assert_eq!(form("Firma", &body).keep(&mut data.forms), "A3 quer", "the same drawing is the kept form");
+    assert_eq!(form("A3 quer", "OBJECTS 1\r\n").keep(&mut data.forms), "A3 quer 2", "another drawing under a taken name");
+    assert_eq!(form("A4", "OBJECTS 2\r\n").keep(&mut data.forms), "A4");
+    assert_eq!(data.forms.len(), 3);
+    let def = data.forms[0].definition().expect("an EWF form");
+    assert_eq!(def.body, kxmodel::edit::SymbolBody::Ewf(body.into_bytes()));
+    assert!(FormRec { format: "dxf".into(), ..data.forms[0].clone() }.definition().is_none(), "a format no reader knows");
 }

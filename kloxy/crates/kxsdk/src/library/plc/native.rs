@@ -6,14 +6,17 @@ use super::*;
 // Box `LAbb_inp`, channel row `lMod_000`, card `MMod_D`, card reference `LGer`, CPU/holder `MMod_K`/`MGer_K`.
 // Coordinates as there: y up, origin of the box = terminal bottom middle, of the channel row = top left corner.
 
-/// Boxes (group B): down/up, 1 or 2 terminals.
-pub const BOX_DOWN: &str = "SPB001";
-pub const BOX_DOWN_TWO: &str = "SPB002";
-pub const BOX_UP: &str = "SPB003";
-pub const BOX_UP_TWO: &str = "SPB004";
-/// Channel rows (group Z): 1 or 2 terminals.
+/// The I/O box (group B "SPS-E/A"): one symbol per number of terminals; up is the same box mirrored.
+pub const BOX_ONE: &str = "SPB001";
+pub const BOX_TWO: &str = "SPB002";
+pub const BOX_CHANGEOVER: &str = "SPB005";
+pub const BOXES: [&str; 3] = [BOX_ONE, BOX_TWO, BOX_CHANGEOVER];
+/// Boxes of an earlier library with the terminals at the top: drawings using them get the box mirrored.
+pub const OLD_UP: [(&str, &str); 2] = [("SPB003", BOX_ONE), ("SPB004", BOX_TWO)];
+/// Channel rows of the card page: not in the library, the card page draws them.
 pub const ROW_ONE: &str = "SPZ001";
 pub const ROW_TWO: &str = "SPZ002";
+pub const ROW_THREE: &str = "SPZ003";
 /// Card reference in the slot (group V).
 pub const SLOT_REF: &str = "SPV001";
 /// Dimensions of the box and the channel row.
@@ -46,53 +49,69 @@ pub(super) fn typ_field(sub: &str, rect: [f64; 4], size: f64, just: i32, text: &
     )
 }
 
-/// Box in the field schematic (`LAbb_inp`, also for outputs). `up`: terminals at the top (wires going up), else at the bottom;
-/// `two`: two terminals side by side. Rows away from the terminal: terminal, address, reference + tag of the card,
-/// data point, plant, description.
-pub fn native_box(id: &str, name: &str, up: bool, two: bool) -> SymbolSpec {
-    // y measured from the terminal side; mirrored at the top
-    let y = |v: f64| if up { -v } else { v };
-    let r = |x: f64, y0: f64, w: f64, h: f64| if up { [x, -y0 - h, w, h] } else { [x, y0, w, h] };
-    let (hw, top) = (BOX_W / 2.0, BOX_H);
-    let mut stream = vec!["lcaps 2".into(), "ljoin 1".into(), "lsize 1".into()];
-    stream.push(format!("Rect {} {} {} {}", n(-hw), n(if up { -top } else { 0.0 }), n(BOX_W), n(top)));
-    let cells: Vec<f64> = if two { vec![-20.0, 0.0] } else { vec![-10.0] };
-    for x in &cells {
-        stream.push(format!("Rect {} {} 20 20", n(*x), n(if up { -20.0 } else { 0.0 })));
+/// The box for a channel with `pins` terminals (1, 2, 3 = changeover).
+pub fn box_for(pins: usize) -> &'static str {
+    match pins {
+        0 | 1 => BOX_ONE,
+        2 => BOX_TWO,
+        _ => BOX_CHANGEOVER,
+    }
+}
+
+/// The channel row for a channel with `pins` terminals.
+pub fn row_for(pins: usize) -> &'static str {
+    match pins {
+        0 | 1 => ROW_ONE,
+        2 => ROW_TWO,
+        _ => ROW_THREE,
+    }
+}
+
+/// Terminal cells of a box: x of their left edge, side by side around the middle.
+fn cells(pins: usize) -> Vec<f64> {
+    let start = -10.0 * pins as f64;
+    (0..pins).map(|i| start + 20.0 * i as f64).collect()
+}
+
+/// I/O box in the circuit (`LAbb_inp`, inputs and outputs): terminals at the bottom (the origin is the middle of the
+/// terminal side), the box above; mirrored it hangs below wires coming from above. Rows away from the terminals:
+/// terminals, address, reference and tag of the card, data point, plant, description.
+pub fn native_box(id: &str, name: &str, pins: usize) -> SymbolSpec {
+    let pins = pins.clamp(1, 3);
+    let hw = BOX_W / 2.0;
+    let mut stream = vec!["lcaps 2".into(), "ljoin 1".into(), "lsize 1".into(), format!("Rect {} 0 {} {}", n(-hw), n(BOX_W), n(BOX_H))];
+    let xs = cells(pins);
+    for x in &xs {
+        stream.push(format!("Rect {} 0 20 20", n(*x)));
     }
     stream.push("lsize 0.5".into());
     for v in [20.0, 40.0, 60.0, 75.0] {
-        stream.push(format!("Line {} {} {} {}", n(-hw), n(y(v)), n(hw), n(y(v))));
+        stream.push(format!("Line {} {} {} {}", n(-hw), n(v), n(hw), n(v)));
     }
-    let pins = if two {
-        vec![hpin("0", [-10.0, 0.0], r(-17.5, 4.0, 15.0, 11.0), 11.0), hpin("1", [10.0, 0.0], r(2.5, 4.0, 15.0, 11.0), 11.0)]
-    } else {
-        vec![hpin("0", [0.0, 0.0], r(-7.5, 4.0, 15.0, 11.0), 11.0)]
-    };
-    let klemme_x = if two { -64.0 } else { -55.0 };
+    let pin_list = xs.iter().enumerate().map(|(i, x)| hpin(&i.to_string(), [x + 10.0, 0.0], [x + 2.5, 4.0, 15.0, 11.0], 11.0)).collect();
     SymbolSpec {
         id: id.into(),
         name: name.into(),
         kind: "LAbb_inp".into(),
-        frame: if up { [-hw - 2.0, -top - 2.0, BOX_W + 4.0, top + 4.0] } else { [-hw - 2.0, -2.0, BOX_W + 4.0, top + 4.0] },
+        frame: [-hw - 2.0, -2.0, BOX_W + 4.0, BOX_H + 4.0],
         stream,
-        texts: vec![text(r(klemme_x, 4.0, 42.0, 11.0), 11.0, "Klemme")],
+        texts: vec![text([xs[0] - 44.0, 4.0, 42.0, 11.0], 11.0, "Klemme")],
         fields: vec![
-            hfield("sKen", r(-20.0, 44.0, 60.0, 11.0), 11.0, 0),
-            hfield("sLge", r(-64.0, 45.0, 40.0, 9.0), 9.0, 2),
-            hfield("sBez", r(-hw, 24.0, BOX_W, 11.0), 11.0, 1),
-            hfield("sTx1", r(-hw, 64.0, BOX_W, 9.0), 9.0, 1),
-            hfield("sTx2", r(-hw, 76.0, BOX_W, 9.0), 9.0, 1),
-            hfield("sTx3", r(-hw, 86.0, BOX_W, 9.0), 9.0, 1),
+            hfield("sKen", [-20.0, 44.0, 60.0, 11.0], 11.0, 0),
+            hfield("sLge", [-64.0, 45.0, 40.0, 9.0], 9.0, 2),
+            hfield("sBez", [-hw, 24.0, BOX_W, 11.0], 11.0, 1),
+            hfield("sTx1", [-hw, 64.0, BOX_W, 9.0], 9.0, 1),
+            hfield("sTx2", [-hw, 76.0, BOX_W, 9.0], 9.0, 1),
+            hfield("sTx3", [-hw, 86.0, BOX_W, 9.0], 9.0, 1),
         ],
-        pins,
+        pins: pin_list,
         ..Default::default()
     }
 }
 
 /// Channel row on the card page (`lMod_000`; drawing sets the number per channel). Columns: reference to the box,
 /// address, data point, terminal (pin on the left in the terminal column), plant, description.
-pub fn native_row(id: &str, name: &str, two: bool) -> SymbolSpec {
+pub fn native_row(id: &str, name: &str, pins: usize) -> SymbolSpec {
     let mut stream: Vec<String> = vec!["lcaps 2".into(), "ljoin 1".into(), "lsize 0.25".into()];
     for x in [40.0, 120.0, 300.0, 320.0] {
         stream.push(format!("Line {} 0 {}-{}", n(x), n(x), n(ROW_H)));
@@ -104,10 +123,10 @@ pub fn native_row(id: &str, name: &str, two: bool) -> SymbolSpec {
         format!("Line 320 0 {} 0", n(ROW_W)),
         format!("Line 320-{} {}-{}", n(ROW_H), n(ROW_W), n(ROW_H)),
     ]);
-    let pins = if two {
-        vec![hpin("0", [300.0, -6.0], [302.0, -10.0, 17.0, 8.0], 7.0), hpin("1", [300.0, -15.0], [302.0, -19.0, 17.0, 8.0], 7.0)]
-    } else {
-        vec![hpin("0", [300.0, -10.0], [302.0, -15.0, 17.0, 9.0], 9.0)]
+    let pins = match pins {
+        0 | 1 => vec![hpin("0", [300.0, -10.0], [302.0, -15.0, 17.0, 9.0], 9.0)],
+        2 => vec![hpin("0", [300.0, -6.0], [302.0, -10.0, 17.0, 8.0], 7.0), hpin("1", [300.0, -15.0], [302.0, -19.0, 17.0, 8.0], 7.0)],
+        _ => vec![hpin("0", [300.0, -4.0], [302.0, -7.0, 17.0, 6.0], 5.0), hpin("1", [300.0, -10.0], [302.0, -13.0, 17.0, 6.0], 5.0), hpin("2", [300.0, -16.0], [302.0, -19.0, 17.0, 6.0], 5.0)],
     };
     SymbolSpec {
         id: id.into(),
@@ -295,16 +314,21 @@ pub fn native_station(id: &str, m: &ModuleType) -> SymbolSpec {
 /// Symbols of a group: (path in the library, symbol).
 pub type SymbolSet = Vec<(String, SymbolSpec)>;
 
-/// The fixed new symbols (boxes, channel rows, card reference).
-pub fn native_fixed() -> (SymbolSet, SymbolSet, SymbolSet) {
+/// The fixed symbols of the library: the I/O boxes and the card reference.
+pub fn native_fixed() -> (SymbolSet, SymbolSet) {
     (
         vec![
-            ("001".into(), native_box(BOX_DOWN, "SPS unten", false, false)),
-            ("002".into(), native_box(BOX_DOWN_TWO, "SPS unten, 2 Klemmen", false, true)),
-            ("003".into(), native_box(BOX_UP, "SPS oben", true, false)),
-            ("004".into(), native_box(BOX_UP_TWO, "SPS oben, 2 Klemmen", true, true)),
+            ("001".into(), native_box(BOX_ONE, "SPS-E/A, 1 Klemme", 1)),
+            ("002".into(), native_box(BOX_TWO, "SPS-E/A, 2 Klemmen", 2)),
+            ("005".into(), native_box(BOX_CHANGEOVER, "SPS-E/A, Wechsler", 3)),
         ],
-        vec![("001".into(), native_row(ROW_ONE, "Kanalzeile", false)), ("002".into(), native_row(ROW_TWO, "Kanalzeile, 2 Klemmen", true))],
         vec![("001".into(), slot_ref())],
     )
+}
+
+/// The channel row with `pins` terminals, for the card page.
+pub fn row_symbol(pins: usize) -> SymbolSpec {
+    let names = ["Kanalzeile", "Kanalzeile, 2 Klemmen", "Kanalzeile, Wechsler"];
+    let pins = pins.clamp(1, 3);
+    native_row(row_for(pins), names[pins - 1], pins)
 }

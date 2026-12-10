@@ -157,6 +157,9 @@ pub(crate) fn detail(w: &mut Workspace) -> Option<InspectDetail> {
                     dev.coil = Some(r.master.and_then(|m| devs.placement(m)).map(|m| format!("/{}", m.location)).ok_or(()));
                 }
                 dev.views = super::views::views(&devs, r.id);
+                if let Some(v) = dev.views.as_mut() {
+                    v.channels = super::views::plc_channels(w, &devs, r.id);
+                }
             }
             dev.links = sess.link_targets(page, group.id).iter().map(LinkRow::from).collect();
         }

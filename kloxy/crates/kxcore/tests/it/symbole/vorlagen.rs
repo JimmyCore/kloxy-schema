@@ -37,7 +37,7 @@ fn pins_dump() {
     kxcore::plc::ensure_symbols_now(&mut w);
     for id in [
         "ET1008", "ET1009", "ET1010", "ET1017", "ETQ002", "ETF005", "ETF008", "ETF007", "ETT017", "ETX001", "ETX002", "ETX003", "ETX004", "ETQ007", "ETK001", "ET1007", "ET1001", "ETM005", "ETS007",
-        "SPK001", "SPK005", "SPK003",
+        "SPB001", "SPB002", "SPB005",
     ] {
         match w.doc.book.find(id) {
             Some(e) => {
@@ -49,7 +49,7 @@ fn pins_dump() {
     }
     let lib = kxcore::projdata::company_dir();
     for t in ["PCD2.M5560", "PCD2.E110", "PCD2.A400", "PCD2.A200", "PCD2.W340", "PCD2.W610", "PCD2.W605"] {
-        match kxsdk::library::plc::overview_id(&lib, t).and_then(|id| w.doc.book.find(&id).map(|e| (id, e.path.clone()))) {
+        match kxsdk::library::plc::native_id(&lib, t).and_then(|id| w.doc.book.find(&id).map(|e| (id, e.path.clone()))) {
             Some((id, p)) => {
                 let f = w.doc.book.symbol(&p).unwrap();
                 println!("SPS {t} {id} frame {:?} pins {:?}", f.frame(), f.pins());

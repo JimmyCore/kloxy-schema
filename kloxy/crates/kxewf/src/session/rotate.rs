@@ -65,6 +65,32 @@ pub fn graphic_ops(lines: &[Line], ops: &[Transform]) -> Vec<Line> {
     g
 }
 
+/// How a drawing stands against the drawing `def` of its symbol: the quarter turns (counter-clockwise) and mirror that
+/// turn `def` into `placed`, the plain pose first. None when no turn does.
+pub fn pose_of(def: &[Line], placed: &[Line]) -> Option<(u8, bool)> {
+    let placed = stream_lines(placed);
+    [false, true].into_iter().flat_map(|m| (0..4u8).map(move |q| (q, m))).find(|(q, m)| same_stream(&stream_lines(&graphic_ops(def, &ops_of(*q, *m))), &placed))
+}
+
+/// The lines of a drawing stream after `stream`: key and numbers, or the whole line where it holds no numbers.
+fn stream_lines(lines: &[Line]) -> Vec<(Vec<u8>, Vec<f64>, Vec<u8>)> {
+    lines
+        .iter()
+        .skip_while(|l| l.key() != b"stream")
+        .filter(|l| l.key() != b"cnt")
+        .map(|l| {
+            let v = parse_nums(l.value());
+            let text = if v.is_empty() { l.text.clone() } else { Vec::new() };
+            (l.key().to_vec(), v, text)
+        })
+        .collect()
+}
+
+/// Equal streams up to the rounding of written numbers.
+fn same_stream(a: &[(Vec<u8>, Vec<f64>, Vec<u8>)], b: &[(Vec<u8>, Vec<f64>, Vec<u8>)]) -> bool {
+    a.len() == b.len() && a.iter().zip(b).all(|(x, y)| x.0 == y.0 && x.2 == y.2 && x.1.len() == y.1.len() && x.1.iter().zip(&y.1).all(|(p, q)| (p - q).abs() < 0.01))
+}
+
 /// Bounding rect `[x y w h]` of a rect whose corners are moved.
 fn map_rect(f: &dyn Fn(P) -> P, v: &[f64]) -> [f64; 4] {
     let cs = [f([v[0], v[1]]), f([v[0] + v[2], v[1]]), f([v[0], v[1] + v[3]]), f([v[0] + v[2], v[1] + v[3]])];
@@ -331,5 +357,39 @@ impl Session {
             }
         }
         units.len()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::library::SymbolFile;
+    use crate::symwrite::{symbol_bytes, SymbolSpec};
+
+    fn drawing(stream: &[&str]) -> Vec<Line> {
+        let spec = SymbolSpec {
+            id: "FEX900".into(),
+            name: "Probe".into(),
+            kind: "MGer_M".into(),
+            frame: [-20.0, -20.0, 40.0, 40.0],
+            stream: stream.iter().map(|s| s.to_string()).collect(),
+            ..Default::default()
+        };
+        SymbolFile::parse(&symbol_bytes(&spec)).unwrap().graphic
+    }
+
+    #[test]
+    fn the_pose_of_a_drawing_is_the_turn_that_makes_it_from_its_definition() {
+        // an L with arms of different length: every pose looks different
+        let def = drawing(&["Line 0 0 10 0", "Line 0 0 0 4"]);
+        for mirror in [false, true] {
+            for q in 0..4u8 {
+                assert_eq!(pose_of(&def, &graphic_ops(&def, &ops_of(q, mirror))), Some((q, mirror)));
+            }
+        }
+        assert_eq!(pose_of(&def, &drawing(&["Line 0 0 10 0"])), None, "another drawing is no pose");
+        // a drawing the mirror leaves as it is takes the plain pose
+        let bar = drawing(&["Line 0-5 0 5"]);
+        assert_eq!(pose_of(&bar, &graphic_ops(&bar, &ops_of(0, true))), Some((0, false)));
     }
 }

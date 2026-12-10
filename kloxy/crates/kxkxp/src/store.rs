@@ -7,7 +7,7 @@ mod place;
 mod text;
 mod turn;
 
-pub use book::FormReader;
+pub use book::{FormReader, MadeSheet};
 pub use place::{Made, SymbolReader, Written};
 
 use crate::file::{self, Item, Part, SheetFile};
@@ -183,15 +183,20 @@ fn shift_item(i: &mut Item, by: P) {
             shift(b, by);
             shift_rect(outline, by);
         }
-        Item::Junction { at, .. } | Item::Text { at, .. } => shift(at, by),
+        Item::Junction { at, .. } => shift(at, by),
+        Item::Text { at, area, .. } => {
+            shift(at, by);
+            shift_rect(area, by);
+        }
         Item::Shape { figure, outline, .. } => {
             shift_figure(figure, by);
             shift_rect(outline, by);
         }
-        Item::DeviceText { at, .. } => {
+        Item::DeviceText { at, area, .. } => {
             if let Some(a) = at {
                 shift(a, by);
             }
+            shift_rect(area, by);
         }
         Item::Form { outline, .. } | Item::Table { outline, .. } => shift_rect(outline, by),
         Item::Device(d) => {
@@ -268,7 +273,7 @@ fn add(f: &mut SheetFile, make: impl FnOnce(u32) -> Item) -> u32 {
 }
 
 fn text_look(size: f64) -> file::TextLook {
-    file::TextLook { size_pt: size, font: TEXT_FONT.into(), bold: false, italic: false, color: "#000000".into(), align: None }
+    file::TextLook { size_pt: size, font: TEXT_FONT.into(), bold: false, italic: false, color: "#000000".into(), align: None, turn_deg: 0.0, line_spacing: 1.0, char_spacing: 0.0 }
 }
 
 /// Changes a stroke by a look; `false` when the look is not one of a line.
@@ -367,6 +372,25 @@ impl Project {
         self.symbols = symbols;
     }
 
+    /// The picture of sheet `id` (see [`crate::draw::sheet_items`]), its symbols and its form drawn from the definitions
+    /// the project keeps; without a symbol or form reader they draw nothing.
+    pub fn draw(&mut self, id: SheetId) -> Result<Vec<kxmodel::draw::Item>, crate::io::ReadError> {
+        self.folder.sheet(id.as_u32())?;
+        let f = self.folder.loaded(id.as_u32()).expect("just read");
+        let defs: HashMap<&str, &file::SymbolRec> = self.folder.data.symbols.iter().map(|s| (s.name.as_str(), s)).collect();
+        let reader = self.symbols.as_deref();
+        let symbol = |d: &file::Device| match (reader, defs.get(d.symbol.as_str()).and_then(|s| s.definition())) {
+            (Some(r), Some(def)) => r.drawing(&def, d.at, d.turn, d.mirror),
+            _ => Vec::new(),
+        };
+        let kept = f.head.form.as_ref().and_then(|n| self.folder.data.forms.iter().find(|r| &r.name == n)).and_then(file::FormRec::definition);
+        let form = match (self.forms.as_deref(), kept) {
+            (Some(r), Some(def)) => r.drawing(&def, &crate::draw::field_texts(f)),
+            _ => Vec::new(),
+        };
+        Ok(crate::draw::sheet_items(f, &symbol, &form))
+    }
+
     /// Reads every sheet, so [`Store::sheet`] answers for all of them.
     pub fn load_all(&mut self) -> Result<(), crate::io::ReadError> {
         let ids: Vec<u32> = self.folder.data.project.sheets.iter().map(|s| s.id).collect();
@@ -405,7 +429,9 @@ impl Project {
             }
             Edit::AddText { at, text, size, .. } => {
                 let (at, text, look) = (*at, text.clone(), text_look(*size));
-                add(f, |id| Item::Text { id, at, text, look, placement: None });
+                let (w, h) = kxmodel::new_text_box(&text, *size);
+                let area = Some([at[0], at[1], at[0] + w, at[1] + h]);
+                add(f, |id| Item::Text { id, at, text, look, area, placement: None });
                 Ok(())
             }
             Edit::AddShape { figure, stroke, fill, .. } => {
@@ -504,8 +530,8 @@ impl Project {
                 match index.at.get(&text.as_u32()) {
                     None => Err(EditError::NoElement(*text)),
                     Some((k, false)) => match &mut f.items[*k] {
-                        Item::Text { text: t, .. } => {
-                            *t = to.clone();
+                        Item::Text { .. } => {
+                            text::put_free_text(&mut f.items[*k], to);
                             Ok(())
                         }
                         _ => Err(EditError::WrongElement(*text, "kein freier Text")),

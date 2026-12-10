@@ -3,18 +3,28 @@
 //! devices out of the register and the links to them with it.
 
 use super::{refused, unlink, Project};
-use crate::file::{FormKind, Item, Part, SheetEntry, SheetFile};
+use crate::file::{FormKind, FormRec, Item, Part, SheetEntry, SheetFile};
 use crate::map;
+use kxmodel::draw::Prim;
 use kxmodel::edit::{Book, EditError, FormDef, HeadData, SheetEdit, SheetInfo};
 use kxmodel::form::{self, BookFacts, SheetFacts};
 use kxmodel::{Field, SheetId};
 use std::collections::HashSet;
 
-/// Reads forms for new sheets; the layer that knows their format plugs it into the store.
+/// A sheet made from a form, and the drawing of its form as the project keeps it (its form parts point into it).
+#[derive(Clone, Debug, PartialEq)]
+pub struct MadeSheet {
+    pub sheet: SheetFile,
+    pub form: FormRec,
+}
+
+/// Reads forms for new sheets and draws them; the layer that knows their format plugs it into the store.
 pub trait FormReader: Send + Sync {
     /// Sheet `id` numbered `number` made from `form` on `day` (`yyyy-mm-dd`): its head and elements as the form has
     /// them, without the devices of the form.
-    fn sheet(&self, form: &FormDef, id: u32, number: i64, day: &str) -> Result<SheetFile, EditError>;
+    fn sheet(&self, form: &FormDef, id: u32, number: i64, day: &str) -> Result<MadeSheet, EditError>;
+    /// The primitives of every part of the kept form `form`, by position; the field at position `k` shows `texts[k]`.
+    fn drawing(&self, form: &FormDef, texts: &[(usize, String)]) -> Vec<Vec<Prim>>;
 }
 
 fn read_error(e: crate::io::ReadError) -> EditError {
@@ -113,7 +123,8 @@ impl Project {
         };
         let day = form::today();
         let id = self.folder.data.project.next_sheet;
-        let mut f = reader.sheet(form, id, number, &day)?;
+        let MadeSheet { sheet: mut f, form: kept } = reader.sheet(form, id, number, &day)?;
+        f.head.form = Some(kept.keep(&mut self.folder.data.forms));
         f.head.title = title.to_string();
         f.head.index = "-".into();
         f.head.created = day;
@@ -221,7 +232,8 @@ mod tests {
     use crate::file::{Header, Known, Origin, SheetHead, SheetKind};
 
     fn sheet(title: &str, index: &str, created: &str, fields: &[(&str, &str)]) -> SheetFile {
-        let items: Vec<Item> = fields.iter().enumerate().map(|(i, (k, t))| Item::Form { id: i as u32 + 1, form: FormKind::Field((*k).into()), text: Some((*t).into()), outline: None }).collect();
+        let items: Vec<Item> =
+            fields.iter().enumerate().map(|(i, (k, t))| Item::Form { id: i as u32 + 1, form: FormKind::Field((*k).into()), part: None, text: Some((*t).into()), outline: None }).collect();
         let header = Header { number: "7".into(), format: "A3".into(), paper: [0.0; 4], frame: [0.0; 4], paths: [0.0; 4], zero: [0.0, 0.0], grid_pt: 10.0 };
         let head = SheetHead {
             id: 1,
@@ -237,6 +249,7 @@ mod tests {
             title: title.into(),
             index: index.into(),
             created: created.into(),
+            form: None,
             order: items.iter().map(Item::id).collect(),
         };
         SheetFile { head, items }

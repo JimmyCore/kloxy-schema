@@ -2,6 +2,7 @@
 
 mod book;
 mod builders;
+mod drawing;
 mod kloxy;
 mod parity;
 mod placing;

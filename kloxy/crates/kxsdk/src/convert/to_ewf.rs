@@ -6,7 +6,7 @@ use super::{Losses, Report};
 use kxewf::session::Session;
 use kxkxp::file::{self, Item, Part, ProjectData, SheetFile};
 use kxkxp::{map, Folder};
-use kxmodel::edit::{self, Applied, Edit, Figure, Look, Store, Symbol, SymbolBody, SymbolDef, Turn, Wires};
+use kxmodel::edit::{self, Applied, Edit, Figure, Look, Store, Symbol, SymbolDef, Turn, Wires};
 use kxmodel::{ElementId, Field, Placement, SheetId, P};
 use std::collections::HashMap;
 use std::path::Path;
@@ -89,7 +89,20 @@ impl<'a> Builder<'a> {
     /// Sets the properties of the look of a text that differ from what it has.
     fn restyle_text(&mut self, num: i64, sheet: SheetId, id: ElementId, want: &file::TextLook) {
         let want = map::text_look(want);
-        let have = self.s.appearance(num, id).and_then(|a| a.text).unwrap_or(edit::TextLook { size: 0.0, font: String::new(), bold: false, italic: false, color: edit::Rgb::default(), align: None });
+        let have = self.s.appearance(num, id).and_then(|a| a.text).unwrap_or(edit::TextLook {
+            size: 0.0,
+            font: String::new(),
+            bold: false,
+            italic: false,
+            color: edit::Rgb::default(),
+            align: None,
+            turn: 0.0,
+            line: 1.0,
+            spacing: 0.0,
+        });
+        if !near(have.turn, want.turn) || !near(have.line, want.line) || !near(have.spacing, want.spacing) {
+            self.lost.add("Drehung, Zeilen- oder Zeichenabstand eines Texts");
+        }
         let mut looks = Vec::new();
         if !near(have.size, want.size) {
             looks.push(Look::TextSize(want.size));
@@ -445,12 +458,12 @@ fn unstorable(data: &ProjectData, sheets: &[SheetFile], lost: &mut Losses) {
 fn definitions<'a>(data: &'a ProjectData, lost: &mut Losses) -> HashMap<&'a str, Arc<SymbolDef>> {
     let mut out = HashMap::new();
     for s in &data.symbols {
-        if s.format != "ewf" {
-            lost.add("Symbol in einem Format, das EWF nicht liest");
-            continue;
+        match s.definition() {
+            Some(def) => {
+                out.insert(s.name.as_str(), Arc::new(def));
+            }
+            None => lost.add("Symbol in einem Format, das EWF nicht liest"),
         }
-        let body: Vec<u8> = s.body.chars().map(|c| c as u32 as u8).collect();
-        out.insert(s.name.as_str(), Arc::new(SymbolDef { name: s.name.clone(), library: s.library.clone(), body: SymbolBody::Ewf(body) }));
     }
     out
 }

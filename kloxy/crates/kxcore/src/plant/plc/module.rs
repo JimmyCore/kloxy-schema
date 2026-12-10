@@ -5,7 +5,7 @@ use super::edit::edit;
 use crate::base::args::{get, parse_args};
 use crate::commands::CommandOut;
 use crate::workspace::Workspace;
-use kxplant::plc::plug::{plug, station_errors, PLUG_CHECKS};
+use kxplant::plc::plug::{station_errors, PLUG_CHECKS};
 use kxplc::check::Severity;
 use kxplc::check_use;
 use kxplc::layout::layout;
@@ -15,8 +15,8 @@ use kxplc::layout::layout;
 pub fn module(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     let args = parse_args(arg);
     let action = get(&args, &["aktion", "action"]).unwrap_or("stecken").to_lowercase();
-    // schematic with card pages: plugging a card means drawing its card page
-    if action == "stecken" && crate::plant::plcnatdraw::is_native(w) {
+    // plugging a card means drawing its card page
+    if matches!(action.as_str(), "stecken" | "neu") {
         return crate::plant::plcnatdraw::card_sheet(w, arg);
     }
     edit(w, |cat, proj| {
@@ -28,10 +28,6 @@ pub fn module(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
         let slot = slot_arg(&args, &["steckplatz", "slot", "platz"])?;
         let checks = PLUG_CHECKS;
         match action.as_str() {
-            "stecken" | "neu" => {
-                let typ = get(&args, &["typ", "modul"]).map(str::trim).filter(|s| !s.is_empty()).ok_or("Modul angeben (typ=PCD3.W340).")?;
-                plug(cat, proj, id, typ, slot, get(&args, &["kennzeichen", "tag"]).unwrap_or(""), forced(&args)).map(|(_, msg)| msg)
-            }
             "entfernen" | "loeschen" | "löschen" => {
                 let slot = slot.ok_or("Steckplatz angeben.")?;
                 let st = proj.station_mut(id).expect("station_id checks");

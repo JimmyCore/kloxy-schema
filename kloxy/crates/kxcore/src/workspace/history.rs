@@ -432,21 +432,6 @@ impl Document {
         }
     }
 
-    /// Folds the last step into the one before: a command that calls another command with a step of its own stays
-    /// one undo step (the older snapshot applies).
-    pub(crate) fn fold_last_step(&mut self) {
-        if self.undo.len() < 2 {
-            return;
-        }
-        let last = self.undo.pop().expect("Länge geprüft");
-        if let Some(prev) = self.undo.last_mut() {
-            prev.parts.extend(last.parts);
-            if prev.side.is_none() {
-                prev.side = last.side;
-            }
-        }
-    }
-
     /// The last step was no change after all: drop the snapshot again.
     pub fn drop_checkpoint(&mut self) {
         self.undo.pop();
