@@ -4,7 +4,7 @@
 
 import { ListDashes, Package, PlugsConnected, Tag } from "@phosphor-icons/react";
 import { useEffect, useState } from "react";
-import { art, type ArtPlan, type DeviceDetail, type MasterCand, type ProductChoice, type TypeCand } from "../cabinet/ipc";
+import { art, type ArtPlan, type DeviceDetail, type MasterCand, type ProductChoice, type TypeCand } from "./ipcArticles";
 import { Row } from "../project/PageDialogs";
 import { ICONS } from "../shell/icons";
 import { closePanel } from "../shell/panels/index";

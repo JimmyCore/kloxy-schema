@@ -1,27 +1,26 @@
-// Befehle der Fenster Schaltschrank, Artikel, Auswertungen und Makros. Typen entsprechen den Serialize-Strukturen in
-// `crates/kxcore/src/{cabinet,articles,evaluations,macros}.rs`; die Tauri-Seite steht in `src-tauri/src/cmds_cabinet.rs`.
+// Calls of the cabinet, evaluation and macro windows. Types match the Serialize structs in
+// `crates/kxcore/src/{cabinet,evaluations,macros}.rs`; the Tauri side is in `src-tauri/src/cmds_cabinet.rs`.
 
 import { invoke } from "@tauri-apps/api/core";
-import type { CommandOut } from "../ipc";
 import type { Stamp } from "../project/ipc";
 
-/** Was sich in einer Spalte einer Liste bearbeiten lässt (wie `listtable::ListField`). */
+/** What can be edited in a column of a list (as `listtable::ListField`). */
 export type ListField = "typ" | "bezeichnung" | "klemme";
 
-/** Eine Auswertung als Tabelle (wie `lists::ListData`). */
+/** An evaluation as a table (as `lists::ListData`). */
 export interface ListData {
   kind: string;
   title: string;
   headers: string[];
   widths: number[];
   rows: string[][];
-  /** je Zeile die Geräte (Sym, Hauptgerät zuerst) und das Blatt des ersten; leer bei Listen ohne Geräte */
+  /** per row the devices (sym, main device first) and the sheet of the first; empty for lists without devices */
   refs: { syms: number[]; page: number }[];
-  /** je Spalte, was sich bearbeiten lässt */
+  /** per column, what can be edited */
   edit: (ListField | null)[];
 }
 
-// ---------------------------------------------------------------- Schaltschrank
+// ---------------------------------------------------------------- Cabinet
 
 export interface CabGroupInfo {
   sym: number;
@@ -63,7 +62,7 @@ export interface HousingInfo {
 export interface MoveReq {
   ort: string;
   sym: number;
-  /** "left", "right", "rail" (ans Ende der Schiene) oder "at" (an Stelle `index` der Schiene) */
+  /** "left", "right", "rail" (to the end of the rail) or "at" (at position `index` of the rail) */
   mode: "left" | "right" | "rail" | "at";
   rail?: number;
   index?: number;
@@ -110,111 +109,7 @@ export interface CabTarget {
   rail_rect: [number, number, number, number];
 }
 
-// ---------------------------------------------------------------- Artikel
-
-/** Herkunft einer Zeile der Artikeltabelle: Katalog (Artikelstamm) oder Artikeldaten von EWF (nur lesen). */
-export type ArtOrigin = "katalog" | "artikeldaten";
-
-/** Feld einer Zeile, das sich in der Tabelle ändern lässt. */
-export type ArtField = "maker" | "typ" | "article_no" | "name" | "group" | "price" | "price_date" | "supplier" | "etim" | "note" | "status";
-
-export interface ArticleItem {
-  /** Kennung des Produkts; bei Artikeldaten der Typ */
-  id: string;
-  origin: ArtOrigin;
-  maker: string;
-  typ: string;
-  article_no: string;
-  name: string;
-  group: string;
-  price: number | null;
-  price_date: string;
-  supplier: string;
-  etim: string;
-  note: string;
-  status: "draft" | "released" | "deprecated";
-  /** AKS-Code und Name, leer bei Elektroartikeln */
-  aggregate: string;
-  version: number;
-}
-
-/** Ein Artikel vor dem Löschen. */
-export interface ArtDeleteRow {
-  id: string;
-  maker: string;
-  typ: string;
-  /** so oft steckt der Typ im offenen Projekt */
-  used: number;
-  action: "loeschen" | "abkuendigen";
-}
-
-export interface ArtDeleteOut {
-  deleted: string[];
-  deprecated: string[];
-  message: string;
-}
-
-export interface ArticleTable {
-  items: ArticleItem[];
-  catalog: string;
-  /** Meldung der einmaligen Übernahme der Firmenliste */
-  migrated: string | null;
-  error: string | null;
-  read_only: boolean;
-}
-
-export interface DeviceDetail {
-  page: number;
-  sym: number;
-  obj: number;
-  tag: string;
-  kind: string;
-  typ: string;
-  name: string;
-  group: string | null;
-  aux: boolean;
-  master: number | null;
-}
-
-export interface TypeCand {
-  typ: string;
-  name: string;
-  maker: string;
-  group: string;
-  source: "artikeldaten" | "katalog";
-  price: number | null;
-}
-
-export interface ProductChoice {
-  id: string;
-  maker: string;
-  typ: string;
-  article_no: string;
-  price: number | null;
-  released: boolean;
-  summary: string;
-}
-
-export interface ArtPlan {
-  rows: [string, string, string][];
-  pins: [number, string, string][];
-  warnings: string[];
-}
-
-export interface MasterCand {
-  sym: number;
-  tag: string;
-  page: number;
-}
-
-// ---------------------------------------------------------------- Auswertungen und Makros
-
-export interface EvalKind {
-  id: string;
-  title: string;
-  description: string;
-  sheet: boolean;
-}
+// ---------------------------------------------------------------- Evaluations and macros
 
 export interface PartInfo {
   typ: string;
@@ -222,7 +117,7 @@ export interface PartInfo {
   maker: string;
   supplier: string;
   etim: string;
-  /** Artikelnummer des Artikelstamms */
+  /** Article number of the article master */
   article_no: string;
   qty: number;
   price: number | null;
@@ -268,28 +163,6 @@ export const cab = {
   hit: (page: number, x: number, y: number) => invoke<CabHit | null>("cabinet_hit", { page, x, y }),
   target: (page: number, ort: string, master: number, x: number, y: number) => invoke<CabTarget | null>("cabinet_target", { page, ort, master, x, y }),
 };
-
-export const art = {
-  table: () => invoke<ArticleTable>("article_table"),
-  set: (origin: ArtOrigin, id: string, version: number, field: ArtField, value: string) => invoke<ArticleItem>("article_set", { origin, id, version, field, value }),
-  add: (maker: string, typ: string) => invoke<ArticleItem>("article_add", { maker, typ }),
-  /** `.csv`, `.xlsx` oder `.xml` (BMEcat); `ids` leer = alle des Katalogs */
-  export: (path: string, ids: string[]) => invoke<number>("article_export", { path, ids }),
-  takeProject: () => invoke<number>("article_take_project"),
-  /** was Löschen täte: im offenen Projekt verwendete werden abgekündigt statt gelöscht */
-  deleteCheck: (ids: string[]) => invoke<ArtDeleteRow[]>("article_delete_check", { ids }),
-  remove: (ids: string[]) => invoke<ArtDeleteOut>("article_delete", { ids }),
-
-  device: () => invoke<DeviceDetail | null>("device_detail"),
-  typeCandidates: (query: string, onlyGroup: string | null, limit: number) => invoke<TypeCand[]>("type_candidates", { query, onlyGroup, limit }),
-  setType: (typ: string, at?: [number, number]) => invoke<CommandOut>("device_set_type", { typ, at }),
-  products: (query: string, limit: number) => invoke<ProductChoice[]>("article_products", { query, limit }),
-  plan: (product: string) => invoke<ArtPlan>("article_plan", { product }),
-  assign: (product: string, at?: [number, number]) => invoke<CommandOut>("device_assign_article", { product, at }),
-  auxCandidates: () => invoke<MasterCand[]>("aux_candidates"),
-  assignMaster: (master: string, at?: [number, number]) => invoke<CommandOut>("device_assign_master", { master, at }),
-};
-
 
 export const macros = {
   list: () => invoke<MacroInfo[]>("macro_list"),

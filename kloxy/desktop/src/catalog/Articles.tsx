@@ -7,7 +7,7 @@ import { CaretDown, CaretUp } from "@phosphor-icons/react";
 import { save } from "@tauri-apps/plugin-dialog";
 import { useEffect, useMemo, useState } from "react";
 import { execKernel } from "../commands/registry";
-import { art, type ArtDeleteRow, type ArtField, type ArticleItem, type ArticleTable, type ArtOrigin } from "../cabinet/ipc";
+import { art, type ArtDeleteRow, type ArtField, type ArticleItem, type ArticleTable, type ArtOrigin } from "./ipcArticles";
 import { store, useUi } from "../state";
 import { CellInput } from "../lists/Lists";
 import { ImportWizard } from "./CatalogPanels";
