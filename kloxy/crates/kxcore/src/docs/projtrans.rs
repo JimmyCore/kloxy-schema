@@ -18,31 +18,6 @@ impl Workspace {
         let path = (Path::new(q).is_file() && path_guard(self, q).is_ok()).then(|| Path::new(q));
         pd::find_table(q, path, &crate::docs::projtrans::translation_tables())
     }
-
-    /// Replaces fixed texts (`Text`, `Text_lck`) with the table; `back` translates back with the reversed table.
-    /// One undo step; without a hit none.
-    pub fn translate_apply(&mut self, table: &Translation, back: bool) -> Result<TransResult, String> {
-        if self.doc.session.is_none() {
-            return Err("Kein Schema geöffnet.".into());
-        }
-        self.doc.proposal.guard()?;
-        let tr = if back { table.reversed() } else { table.clone() };
-        self.doc.checkpoint();
-        match self.doc.session.as_mut().expect("Schema offen: weiter oben in dieser Funktion geprüft").translate_texts(&tr) {
-            Ok((0, unknown)) => {
-                self.doc.drop_checkpoint();
-                Ok(TransResult::new(0, unknown))
-            }
-            Ok((n, unknown)) => {
-                self.doc.touch_all();
-                Ok(TransResult::new(n, unknown))
-            }
-            Err(e) => {
-                self.rollback();
-                Err(format!("Übersetzen fehlgeschlagen: {e}"))
-            }
-        }
-    }
 }
 
 impl Document {
@@ -63,6 +38,31 @@ impl Document {
         }
         std::fs::write(to, kxewf::pdf::to_pdf(&pages)).map_err(|e| format!("PDF konnte nicht geschrieben werden: {e}"))?;
         Ok(pages.len())
+    }
+
+    /// Replaces fixed texts (`Text`, `Text_lck`) with the table; `back` translates back with the reversed table.
+    /// One undo step; without a hit none.
+    pub fn translate_apply(&mut self, table: &Translation, back: bool) -> Result<TransResult, String> {
+        if self.session.is_none() {
+            return Err("Kein Schema geöffnet.".into());
+        }
+        self.proposal.guard()?;
+        let tr = if back { table.reversed() } else { table.clone() };
+        self.checkpoint();
+        match self.session.as_mut().expect("Schema offen: weiter oben in dieser Funktion geprüft").translate_texts(&tr) {
+            Ok((0, unknown)) => {
+                self.drop_checkpoint();
+                Ok(TransResult::new(0, unknown))
+            }
+            Ok((n, unknown)) => {
+                self.touch_all();
+                Ok(TransResult::new(n, unknown))
+            }
+            Err(e) => {
+                self.rollback();
+                Err(format!("Übersetzen fehlgeschlagen: {e}"))
+            }
+        }
     }
 }
 
@@ -121,7 +121,7 @@ pub fn proj_translate(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     match action.as_str() {
         "" | "ersetzen" | "zurück" | "zurueck" => {
             let back = action.starts_with("zur");
-            match w.translate_apply(&table, back) {
+            match w.doc.translate_apply(&table, back) {
                 Ok(r) if r.replaced == 0 => out(w, true, format!("Übersetzen ({}): nichts zu ersetzen, {} Texte unbekannt.", info.language, r.unknown), vec![]),
                 Ok(r) => {
                     let ch = w.doc.page_nums();

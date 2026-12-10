@@ -117,7 +117,7 @@ pub async fn translate_run(core: State<'_, CoreHandle>, which: String, action: S
         match action.as_str() {
             "ersetzen" | "zurueck" => {
                 let back = action == "zurueck";
-                let r = c.translate_apply(&table, back)?;
+                let r = c.doc.translate_apply(&table, back)?;
                 o.replaced = r.replaced;
                 o.unknown = r.unknown;
                 o.unknown_sample = r.unknown_sample;
@@ -242,7 +242,7 @@ pub async fn rev_release(core: State<'_, CoreHandle>) -> Result<Out<RevOut>, Str
 
 #[tauri::command]
 pub async fn rev_write_fields(core: State<'_, CoreHandle>, include_open: bool) -> Result<Out<RevOut>, String> {
-    core.call_r(move |c| rev(c, |c| c.rev_write_fields(include_open))).await
+    core.call_r(move |c| rev(c, |c| c.doc.rev_write_fields(include_open))).await
 }
 
 #[tauri::command]
@@ -252,7 +252,7 @@ pub async fn rev_add_manual(core: State<'_, CoreHandle>, page: i64, text: String
 
 #[tauri::command]
 pub async fn rev_edit(core: State<'_, CoreHandle>, id: String, edit: RevEdit) -> Result<Out<RevOut>, String> {
-    core.call_r(move |c| rev(c, |c| c.rev_edit(&id, edit))).await
+    core.call_r(move |c| rev(c, |c| c.doc.rev_edit(&id, edit))).await
 }
 
 #[tauri::command]
@@ -282,7 +282,7 @@ pub struct RebuildOut {
 #[tauri::command]
 pub async fn list_rebuild(core: State<'_, CoreHandle>) -> Result<Out<RebuildOut>, String> {
     core.call_r(|c| -> Result<Out<RebuildOut>, String> {
-        let (n, overview) = c.list_rebuild()?;
+        let (n, overview) = c.doc.list_rebuild()?;
         let changed = if n > 0 { c.doc.page_nums() } else { vec![] };
         let message = if n > 0 { format!("Listen neu aufgebaut ({n} Änderungen).") } else { "Listen: die Zeilen stimmen schon.".to_string() };
         Ok(stamp(c, RebuildOut { message, changed, overview }))
@@ -351,7 +351,7 @@ pub async fn list_export_xlsx(core: State<'_, CoreHandle>, kinds: Vec<String>, p
 #[tauri::command]
 pub async fn list_terminal_order(core: State<'_, CoreHandle>, ewf: bool) -> Result<Out<ListSetOut>, String> {
     core.call_r(move |c| -> Result<Out<ListSetOut>, String> {
-        let message = c.list_set_terminal_order(ewf)?;
+        let message = c.doc.list_set_terminal_order(ewf)?;
         Ok(stamp(c, ListSetOut { message, changed: c.doc.page_nums() }))
     })
     .await

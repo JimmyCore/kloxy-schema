@@ -19,72 +19,6 @@ impl Workspace {
         f.start(&self.doc.rev_project_dir()?)?;
         Ok(self.doc.rev_out("Revisionsverwaltung gestartet: der aktuelle Stand ist der Ausgangsstand.", vec![]))
     }
-
-    /// Changes a revision (text, date, name, entries), also a released one. With a change sheet, it is written again
-    /// together with the title block rows (one undo step).
-    pub fn rev_edit(&mut self, id: &str, edit: RevEdit) -> Result<RevOut, String> {
-        let f = self.doc.rev_guard()?;
-        let mut st = f.store()?;
-        rev::apply_edit(&mut st, id, edit)?;
-        // first the schema in memory, then the store once: a failure in between leaves both as they were
-        let form = if st.settings.sheet_enabled && st.settings.sheet_page.is_some() { Some(self.doc.default_form().ok_or(rev::NO_FORM)?) } else { None };
-        self.doc.checkpoint();
-        let s = self.doc.session.as_mut().expect("schema open: rev_guard above");
-        let r: Result<bool, String> = (|| {
-            let mut touched = false;
-            if let Some(form) = &form {
-                rev::regen_sheet(s, &mut st, None, form)?;
-                touched = true;
-            }
-            if rev::write_title_blocks(s, &st, None)? > 0 {
-                touched = true;
-            }
-            Ok(touched)
-        })();
-        let touched = match r.and_then(|t| f.write(&st).map(|_| t)) {
-            Ok(t) => t,
-            Err(e) => {
-                self.rollback();
-                return Err(e);
-            }
-        };
-        if touched {
-            self.doc.touch_all();
-        } else {
-            self.doc.drop_checkpoint();
-        }
-        let ch = if touched { self.doc.page_nums() } else { vec![] };
-        Ok(self.doc.rev_out("Revision geändert, Änderungsblatt und Schriftfeld erneuert.", ch))
-    }
-
-    /// Title block: writes the changes of each sheet into its rows "Änderung / Datum / Visum" (all released revisions,
-    /// with `include_open` also the open one with what it recorded so far). One undo step.
-    pub fn rev_write_fields(&mut self, include_open: bool) -> Result<RevOut, String> {
-        let f = self.doc.rev_guard()?;
-        let mut st = f.store()?;
-        if include_open && open_index(&st).is_some() {
-            self.doc.rev_refresh_in(&mut st)?;
-            f.write(&st)?;
-        }
-        let cur = if include_open { open_index(&st).map(|i| st.revisions[i].clone()) } else { None };
-        self.doc.checkpoint();
-        let s = self.doc.session.as_mut().expect("schema open: rev_guard above");
-        match rev::write_title_blocks_forced(s, &st, cur.as_ref()) {
-            Ok(0) => {
-                self.doc.drop_checkpoint();
-                Ok(self.doc.rev_out("Schriftfeld: nichts einzutragen (keine Änderungen oder das Formular hat keine Änderungstabelle).", vec![]))
-            }
-            Ok(n) => {
-                self.doc.touch_all();
-                let ch = self.doc.page_nums();
-                Ok(self.doc.rev_out(format!("Schriftfeld: Änderungen auf {n} Blättern eingetragen."), ch))
-            }
-            Err(e) => {
-                self.rollback();
-                Err(e)
-            }
-        }
-    }
 }
 
 impl Document {
@@ -192,6 +126,72 @@ impl Document {
         f.add_manual(self.session.as_ref().expect("schema open: rev_guard above"), page, text, bbox)?;
         Ok(self.rev_out(format!("Änderung eingetragen{}.", if page > 0 { format!(" (Blatt {page})") } else { String::new() }), vec![]))
     }
+
+    /// Changes a revision (text, date, name, entries), also a released one. With a change sheet, it is written again
+    /// together with the title block rows (one undo step).
+    pub fn rev_edit(&mut self, id: &str, edit: RevEdit) -> Result<RevOut, String> {
+        let f = self.rev_guard()?;
+        let mut st = f.store()?;
+        rev::apply_edit(&mut st, id, edit)?;
+        // first the schema in memory, then the store once: a failure in between leaves both as they were
+        let form = if st.settings.sheet_enabled && st.settings.sheet_page.is_some() { Some(self.default_form().ok_or(rev::NO_FORM)?) } else { None };
+        self.checkpoint();
+        let s = self.session.as_mut().expect("schema open: rev_guard above");
+        let r: Result<bool, String> = (|| {
+            let mut touched = false;
+            if let Some(form) = &form {
+                rev::regen_sheet(s, &mut st, None, form)?;
+                touched = true;
+            }
+            if rev::write_title_blocks(s, &st, None)? > 0 {
+                touched = true;
+            }
+            Ok(touched)
+        })();
+        let touched = match r.and_then(|t| f.write(&st).map(|_| t)) {
+            Ok(t) => t,
+            Err(e) => {
+                self.rollback();
+                return Err(e);
+            }
+        };
+        if touched {
+            self.touch_all();
+        } else {
+            self.drop_checkpoint();
+        }
+        let ch = if touched { self.page_nums() } else { vec![] };
+        Ok(self.rev_out("Revision geändert, Änderungsblatt und Schriftfeld erneuert.", ch))
+    }
+
+    /// Title block: writes the changes of each sheet into its rows "Änderung / Datum / Visum" (all released revisions,
+    /// with `include_open` also the open one with what it recorded so far). One undo step.
+    pub fn rev_write_fields(&mut self, include_open: bool) -> Result<RevOut, String> {
+        let f = self.rev_guard()?;
+        let mut st = f.store()?;
+        if include_open && open_index(&st).is_some() {
+            self.rev_refresh_in(&mut st)?;
+            f.write(&st)?;
+        }
+        let cur = if include_open { open_index(&st).map(|i| st.revisions[i].clone()) } else { None };
+        self.checkpoint();
+        let s = self.session.as_mut().expect("schema open: rev_guard above");
+        match rev::write_title_blocks_forced(s, &st, cur.as_ref()) {
+            Ok(0) => {
+                self.drop_checkpoint();
+                Ok(self.rev_out("Schriftfeld: nichts einzutragen (keine Änderungen oder das Formular hat keine Änderungstabelle).", vec![]))
+            }
+            Ok(n) => {
+                self.touch_all();
+                let ch = self.page_nums();
+                Ok(self.rev_out(format!("Schriftfeld: Änderungen auf {n} Blättern eingetragen."), ch))
+            }
+            Err(e) => {
+                self.rollback();
+                Err(e)
+            }
+        }
+    }
 }
 
 fn rev_result(w: &Workspace, r: Result<RevOut, String>) -> CommandOut {
@@ -281,7 +281,7 @@ pub fn revision(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
         }
         "schriftfeld" | "schriftfelder" => {
             let open = get(&args, &["offen", "mit_offener"]).map(|v| matches!(v.to_lowercase().as_str(), "ja" | "j" | "1" | "true")).unwrap_or(false);
-            let r = w.rev_write_fields(open);
+            let r = w.doc.rev_write_fields(open);
             rev_result(w, r)
         }
         "manuell" | "eintrag" => {
@@ -302,7 +302,7 @@ pub fn revision(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
                 },
             };
             let edit = RevEdit { title: get(&args, &["text", "titel", "beschreibung"]).map(str::to_string), date: date.map(str::to_string), author: name.map(str::to_string), entries: None };
-            let r = w.rev_edit(&id, edit);
+            let r = w.doc.rev_edit(&id, edit);
             rev_result(w, r)
         }
         other => out(w, false, format!("Unbekannte Revisions-Aktion „{other}“: start, neu, aktualisieren, weiter, freigeben, wiederherstellen, öffnen, schriftfeld, manuell, ändern."), vec![]),
