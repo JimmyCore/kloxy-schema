@@ -438,6 +438,8 @@ impl Project {
                     Some(_) => Err(EditError::WrongElement(*text, "kein freier Text")),
                 }
             }
+            // a symbol body is an EWF symbol file: reading its pins, texts and kind needs the EWF reader, which this crate
+            // must not depend on, and the libraries of the project are not known here
             Edit::Place { .. } => Err(refused("Symbole setzen")),
             Edit::Turn { ids, turn, .. } => turn::turn(f, ids, *turn),
             Edit::SetTag { device, tag, .. } => text::set_tag(f, reg, model.ok_or(EditError::NoSheet(edit.sheet()))?, *device, tag),

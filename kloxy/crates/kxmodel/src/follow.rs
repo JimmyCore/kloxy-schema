@@ -33,6 +33,9 @@ pub struct Fabric {
     pub dots: Vec<(ElementId, P)>,
 }
 
+/// Lines with their ids.
+type Lines = Vec<(ElementId, [f64; 4])>;
+
 fn same(a: P, b: P) -> bool {
     (a[0] - b[0]).abs() < EPS && (a[1] - b[1]).abs() < EPS
 }
@@ -70,7 +73,7 @@ pub fn plan_move(fabric: &Fabric, moved: &HashSet<ElementId>, d: P, route: &dyn 
         return e;
     }
     let shift = |p: P| [p[0] + d[0], p[1] + d[1]];
-    let (moved_lines, fixed_lines): (Vec<(ElementId, [f64; 4])>, Vec<(ElementId, [f64; 4])>) = fabric.lines.iter().copied().partition(|(i, _)| moved.contains(i));
+    let (moved_lines, fixed_lines): (Lines, Lines) = fabric.lines.iter().copied().partition(|(i, _)| moved.contains(i));
     let moved_pins: Vec<P> = fabric.pins.iter().filter(|(i, _)| moved.contains(i)).map(|(_, p)| *p).collect();
     let fixed_pins: Vec<P> = fabric.pins.iter().filter(|(i, _)| !moved.contains(i)).map(|(_, p)| *p).collect();
     let on_fixed_pin = |p: P| fixed_pins.iter().any(|q| same(*q, p));
@@ -91,7 +94,7 @@ pub fn plan_move(fabric: &Fabric, moved: &HashSet<ElementId>, d: P, route: &dyn 
             // does not change (none of its ends moves)
             let stub_clear =
                 !fabric.lines.iter().any(|(k, o)| k != i && (interior([o[0], o[1]], l) || interior([o[2], o[3]], l))) && !fabric.pins.iter().chain(&fabric.dots).any(|(_, p)| interior(*p, l));
-            let rails: Vec<(ElementId, [f64; 4])> = fixed_lines.iter().filter(|(_, r)| !moving([r[0], r[1]]) && !moving([r[2], r[3]])).copied().collect();
+            let rails: Lines = fixed_lines.iter().filter(|(_, r)| !moving([r[0], r[1]]) && !moving([r[2], r[3]])).copied().collect();
             if let Some(nf) = stub_clear.then(|| slide_on_rail(&rails, *i, far, near, d)).flatten() {
                 if fixed_lines.iter().filter(|(_, f)| same([f[0], f[1]], far) || same([f[2], f[3]], far)).count() == 1 && !on_fixed_pin(far) {
                     let nn = shift(near);
