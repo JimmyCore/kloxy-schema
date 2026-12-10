@@ -39,10 +39,10 @@ in the converter).
 
 - Decisions: [one engine, two formats](../decisions/2026-12-04-one-engine-two-formats.md),
   [EWF does what EWF can](../decisions/2026-12-09-ewf-does-what-ewf-can.md),
-  [kloxy in the app](../decisions/2026-12-10-kloxy-in-the-app.md); open:
-  [format of a typical](../decisions/2026-12-09-typical-format.md),
-  [format of a new project](../decisions/2026-12-10-format-of-a-new-project.md). Sheet operations:
-  [sheet operations on both stores](../decisions/2026-12-10-sheet-operations.md).
+  [kloxy in the app](../decisions/2026-12-10-kloxy-in-the-app.md),
+  [sheet operations on both stores](../decisions/2026-12-10-sheet-operations.md),
+  [format of a new schematic](../decisions/2026-12-10-format-of-a-new-schematic.md),
+  [typicals are drawings bound to catalog fields](../decisions/2026-12-10-typicals-are-drawings-bound-to-catalog-fields.md).
 - Opening and editing a kloxy project in the app is [KXA](kloxy-app.md) (KXA-4, KXA-5); BLD-8 needs them. Sheet
   operations moved here from KXA-6.
 - The kloxy store side of new operations (BLD-2 and later) starts after KXA-2 is in main: new operations go through

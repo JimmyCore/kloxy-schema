@@ -117,6 +117,16 @@ const bareTag = (tag: string) => tag.trim().replace(/^-+/, "").toUpperCase();
 
 /** The device a tag typed at a part symbol names, from the devices it can be linked to; none for other fields, main
  * symbols and tags of no such device (then the text is set as typed). */
+/** What a connection of a device is, for its tip: role, the option that brings it, whether the type knows it. */
+export function connTip(c: ViewsDetail["conns"][number]): string {
+  const parts = [`Anschluss ${c.name}`];
+  if (c.role) parts.push(c.role);
+  if (c.option) parts.push(`Option ${c.option}`);
+  if (c.drawn_only) parts.push("nicht im Gerätetyp");
+  if (c.estimated) parts.push("geschätzt");
+  return parts.join(", ");
+}
+
 export function linkTarget(v: ViewsDetail | null | undefined, label: string, typed: string): string | null {
   if (label !== "Kennzeichen" || !v?.part || !typed.trim()) return null;
   return v.offer.find((t) => bareTag(t) === bareTag(typed)) ?? null;

@@ -97,6 +97,7 @@ export const COMMANDS: Command[] = [
   { id: "tool.feeder", label: "Feldabgang", cmd: "FELDABGANG", alias: "FA", desc: "Klemmen, Kabel und Feldgerät setzen (Gerät in „Zu platzieren“ wählen)", stage: T6, on: () => store.get().tool === "feeder" },
   { id: "dev.tag", label: "Kennzeichen ändern", cmd: "KENNZEICHEN", stage: T4 },
   { id: "dev.foreign", label: "Fremdlieferung", cmd: "FREMDLIEFERUNG", desc: "Das gewählte Gerät liefern andere: geprüft wird nur, was gezeichnet ist, nicht in der Stückliste", stage: T4 },
+  { id: "dev.option", label: "Geräteoption", cmd: "GERÄTEOPTION", desc: "Option des Gerätetyps wählen oder abwählen (z. B. Störmeldung): ihre Anschlüsse gehören dann zum Gerät", stage: T4 },
   { id: "dev.link", label: "Mit Gerät verknüpfen", cmd: "VERKNÜPFEN", desc: "Die gewählten Symbole werden Teil eines Geräts: weitere Klemme zur Leiste, Kontakt zur Spule, ohne Angabe das naheliegende Gerät", stage: T4 },
   { id: "dev.view", label: "Anschluss zeigen", cmd: "ANSCHLUSSZEIGEN", desc: "Weitere Anschlüsse des gewählten Geräts als Geräteklemmen setzen, einer pro Klick", stage: T4 },
   { id: "dev.frame", label: "Gerät umrahmen", cmd: "UMRAHMEN", desc: "Gestrichelter Rahmen um die gewählten Symbole eines Geräts, sein Kennzeichen einmal oben links", stage: T4 },

@@ -156,7 +156,11 @@ pub(crate) fn detail(w: &mut Workspace) -> Option<InspectDetail> {
                 if r.role == kxmodel::Role::Linked && matches!(r.class, kxmodel::Class::Coil | kxmodel::Class::Switch | kxmodel::Class::Protection) {
                     dev.coil = Some(r.master.and_then(|m| devs.placement(m)).map(|m| format!("/{}", m.location)).ok_or(()));
                 }
-                dev.views = super::views::views(&devs, r.id);
+                let (ty, chosen) = match devs.device_of(r.id) {
+                    Some(d) => crate::commands::devices::type_and_options(w, &devs, d.id),
+                    None => (None, vec![]),
+                };
+                dev.views = super::views::views(&devs, r.id, ty.as_ref(), &chosen);
                 if let Some(v) = dev.views.as_mut() {
                     v.channels = super::views::plc_channels(w, &devs, r.id);
                 }

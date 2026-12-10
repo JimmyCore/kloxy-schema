@@ -139,7 +139,12 @@ export interface DevDetail {
 export interface ViewsDetail {
   /** tag of the device ("-K1"); empty when the symbol belongs to no device */
   tag: string;
-  conns: { name: string; at: { label: string; page: number; sym: number; here: boolean }[] }[];
+  /** device type ("Yonos PICO 25/1-6 Umwälzpumpe"), empty when the device has none */
+  device_type: string;
+  /** options of the device type; a chosen one brings its connections */
+  options: { key: string; label: string; on: boolean }[];
+  /** connections by the device type and its options, then those only drawn; `at` is where each is drawn */
+  conns: { name: string; at: { label: string; page: number; sym: number; here: boolean }[]; role: string; option: string; drawn_only: boolean; estimated: boolean }[];
   /** part symbol: tags it can be linked to, the likeliest first */
   offer: string[];
   part: boolean;
