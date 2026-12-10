@@ -11,6 +11,15 @@ use kxplc::{Catalog, Channel, ModuleType, PlcProject};
 use kxsdk::library::plc as ps;
 use std::collections::HashMap;
 
+/// The side of its terminals a box on sheet `page` lies on: `1.0` when its outline is above the terminals, `-1.0`
+/// below (the box is mirrored). `None` when it is not there.
+pub fn box_side(m: &kxmodel::Sheet, sym: kxmodel::PlacementId) -> Option<f64> {
+    let p = m.devices.iter().find(|d| d.placement == Some(sym))?;
+    let r = p.frame.or(p.bbox)?;
+    let pin = p.pins.first().map(|q| q.at[1]).unwrap_or(p.at[1]);
+    Some(((r[1] + r[3]) / 2.0 - pin).signum())
+}
+
 /// A unit of a station as it is drawn: type, symbol, insertion point, slot.
 type PlacedUnit<'a> = (&'a ModuleType, i64, [f64; 2], u16);
 

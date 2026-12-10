@@ -20,16 +20,20 @@ pub fn ensure_symbols_now(w: &mut Workspace) {
     }
 }
 
-/// On opening: the library is up to date.
+/// On opening: the library is up to date and boxes of an earlier library are the I/O box.
 pub fn on_open(w: &mut Workspace) {
     ensure_symbols_now(w);
+    let n = nat::convert_old_boxes(w);
+    if n > 0 {
+        w.set_message(format!("{n} SPS-Boxen auf die SPS-E/A-Box umgestellt (gespiegelt, Drähte und Verweise bleiben)."));
+    }
 }
 
 /// Creates or renews the library "Firma SPS" and reloads the symbols if needed.
 pub(crate) fn ensure_symbols(w: &mut Workspace) -> Result<(), String> {
     let cat = plc_catalog();
     let (_, written) = ps::ensure_library(&crate::base::settings::company_dir(), &cat).map_err(|e| format!("SPS-Symbole konnten nicht angelegt werden: {e}"))?;
-    if written || w.doc.book.find(ps::BOX_DOWN).is_none() {
+    if written || w.doc.book.find(ps::BOX_ONE).is_none() {
         w.doc.reload_libraries(&crate::base::symbols::library_paths());
     }
     Ok(())
@@ -142,8 +146,8 @@ pub fn place(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
             if let Some(at) = d.boxes.get(&key) {
                 return out(w, false, format!("{ch} ist schon gezeichnet (/{at})."), vec![]);
             }
-            let two = w.doc.session.as_ref().and_then(|s| s.devices().placement(row).map(|r| r.pins.len() >= 2)).unwrap_or(false);
-            let mut o = crate::commands::exec_arg(w, "tool.place", Some(if two { ps::BOX_DOWN_TWO } else { ps::BOX_DOWN }));
+            let pins = w.doc.session.as_ref().and_then(|s| s.devices().placement(row).map(|r| r.pins.len())).unwrap_or(1);
+            let mut o = crate::commands::exec_arg(w, "tool.place", Some(ps::box_for(pins)));
             if o.ok {
                 w.tool.bind_plc(PlcBind { station, slot, channel: ch.clone() });
                 o.message = format!("{} {ch} am Zeiger: Klick ins Blatt setzt die Box, Esc bricht ab.", st.module_tag(slot));

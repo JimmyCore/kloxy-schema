@@ -115,6 +115,35 @@ fn assignment_table_edits_single_fields() {
     assert_eq!(ch(&w, "E5"), None);
 }
 
+/// A box of an earlier library with the terminals at the top becomes the I/O box on opening: mirrored, the terminal
+/// where it was, the wire and the link to its channel row kept.
+#[test]
+fn old_up_boxes_become_the_mirrored_io_box() {
+    let (mut w, _p, _firm, page, form) = open_sample("oldbox");
+    let cpu = kxsdk::library::plc::native_id(&kxcore::projdata::company_dir(), "PCD2.M4560").unwrap();
+    put_on(&mut w, page, &cpu, 300.0, 600.0);
+    assert!(exec_arg(&mut w, "plc.module", Some(&format!("aktion=stecken;station=1;steckplatz=0;typ=PCD2.E110;blatt=990;formular={form}"))).ok);
+    let row = w.doc.session.as_ref().unwrap().native_plc().cards[0].channels[0].row;
+    let old = kxewf::library::SymbolFile::parse(&kxewf::symwrite::symbol_bytes(&kxsdk::library::plc::native_box("SPB003", "SPS oben", 1))).unwrap();
+    let s = w.doc.session.as_mut().unwrap();
+    let r = kxsdk::ops::place(s, page, &old, [800.0, 500.0], None).unwrap();
+    let bx = s.model(page).unwrap().placement_of(r.iter().copied()).unwrap();
+    kxsdk::ops::add_wire(s, page, [800.0, 500.0], [800.0, 400.0], None).unwrap();
+    s.plc_link(bx, row).unwrap();
+    let wires = |w: &Workspace| w.doc.session.as_ref().unwrap().model(page).unwrap().wires.len();
+    let before = wires(&w);
+    kxcore::plc::on_open(&mut w);
+    let s = w.doc.session.as_ref().unwrap();
+    let devs = s.devices();
+    let nb = devs.placements().iter().find(|p| p.master == Some(row)).expect("the box still shows the channel");
+    assert_eq!(nb.symbol.trim(), kxsdk::library::plc::BOX_ONE);
+    let m = s.model(page).unwrap();
+    assert_eq!(kxplant::plc::ewf::box_side(&m, nb.id), Some(-1.0), "mirrored");
+    let pin = m.devices.iter().find(|d| d.placement == Some(nb.id)).unwrap().pins[0].at;
+    assert_eq!(pin, [800.0, 500.0], "the terminal stays where the wire ends");
+    assert_eq!(wires(&w), before);
+}
+
 /// The catalog search and the module detail work without a drawing.
 #[test]
 fn catalog_search_and_module_detail() {
@@ -403,7 +432,7 @@ fn native_card_sheet_and_box_link() {
     let st = &o.stations[0];
     assert_eq!(st.slots.iter().filter(|s| s.module.is_some()).count(), 2);
     // place a box (1 terminal) and link it with the first W380 channel: it becomes the box with 2 terminals
-    let bx = put_lib(&mut w, kxsdk::library::plc::BOX_DOWN, 400.0, 300.0);
+    let bx = put_lib(&mut w, kxsdk::library::plc::BOX_ONE, 400.0, 300.0);
     let sel = |w: &mut Workspace, sym: kxmodel::PlacementId| {
         let d = w.doc.session.as_ref().unwrap().doc(12).unwrap();
         let i = d.objects.iter().position(|o| o.raw_kind() == "Symb" && o.raw_int("sym").map(kxewf::devices::placement_id) == Some(sym)).unwrap();
@@ -431,7 +460,7 @@ fn native_card_sheet_and_box_link() {
         .max()
         .map(kxewf::devices::placement_id)
         .unwrap();
-    assert_eq!(sym_field(&w, nb, "sign"), kxsdk::library::plc::BOX_DOWN_TWO, "getauscht auf 2 Klemmen");
+    assert_eq!(sym_field(&w, nb, "sign"), kxsdk::library::plc::BOX_TWO, "swapped to 2 terminals");
     assert_eq!(sym_field(&w, nb, "sym"), row.to_string());
     assert_eq!(sym_field(&w, row, "sym"), nb.to_string());
     assert_eq!(sym_field(&w, nb, "txt"), "AS1.Slot01.AI00");
@@ -509,7 +538,7 @@ fn native_commands_write_into_the_drawing() {
     assert_eq!((sym_field(&w, e0, "tx1"), sym_field(&w, e0, "tx3")), ("L01.VE21.SM01".into(), "Störung".into()));
     assert_eq!(field_text(&w, 990, e0, "sTx1"), "L01.VE21.SM01");
     // link a box, then move the card: address on row and box
-    let bx = put_lib(&mut w, kxsdk::library::plc::BOX_DOWN, 400.0, 300.0);
+    let bx = put_lib(&mut w, kxsdk::library::plc::BOX_ONE, 400.0, 300.0);
     let d = w.doc.session.as_ref().unwrap().doc(12).unwrap();
     let i = d.objects.iter().position(|o| o.raw_kind() == "Symb" && o.raw_int("sym").map(kxewf::devices::placement_id) == Some(bx)).unwrap();
     let (a, b) = d.group_of(i).unwrap();
@@ -539,7 +568,7 @@ fn native_commands_write_into_the_drawing() {
 }
 
 /// A box from a template already carries its description („Betrieb“). Linked with a free channel, the channel row
-/// takes it, also when the box is swapped to the other terminal count.
+/// takes it, also when the box is swapped to the other terminal count; a box mirrored below the wires stays mirrored.
 #[test]
 fn native_box_text_fills_an_empty_channel() {
     let (mut w, p) = open_copy_a3("native-boxtext");
@@ -548,7 +577,7 @@ fn native_box_text_fills_an_empty_channel() {
     w.doc.save_template(12, &form).expect("Formular aus Blatt 12");
     assert!(exec_arg(&mut w, "plc.sheet", Some(&format!("typ=PCD2.E110;steckplatz=0;blatt=990;formular={}", form.display()))).ok);
     let row = w.doc.session.as_ref().unwrap().native_plc().cards[0].channels[0].row;
-    let bx = put_lib(&mut w, kxsdk::library::plc::BOX_UP_TWO, 400.0, 500.0);
+    let bx = put_lib(&mut w, kxsdk::library::plc::BOX_TWO, 400.0, 500.0);
     let i = w
         .doc
         .session
@@ -566,12 +595,16 @@ fn native_box_text_fills_an_empty_channel() {
     let (a, b) = d.group_of(k).unwrap();
     w.view.set_sel_page(12);
     w.set_sel((a..=b).collect::<Vec<usize>>());
+    assert!(exec(&mut w, "mod.flip").ok);
+    let side = |w: &Workspace, b| kxplant::plc::ewf::box_side(&w.doc.session.as_ref().unwrap().model(12).unwrap(), b);
+    assert_eq!(side(&w, bx), Some(-1.0), "mirrored: the box hangs below its terminals");
     let r = exec_arg(&mut w, "plc.link", Some("station=1;steckplatz=0;kanal=E0"));
     assert!(r.ok, "{}", r.message);
     assert_eq!(sym_field(&w, row, "tx3"), "Betrieb");
     assert_eq!(field_text(&w, 990, row, "sTx3"), "Betrieb");
     let nb: kxmodel::PlacementId = sym_field(&w, row, "sym").parse().unwrap();
-    assert_eq!(sym_field(&w, nb, "sign"), kxsdk::library::plc::BOX_UP, "auf 1 Klemme getauscht");
+    assert_eq!(sym_field(&w, nb, "sign"), kxsdk::library::plc::BOX_ONE, "swapped to 1 terminal");
+    assert_eq!(side(&w, nb), Some(-1.0), "still mirrored");
     assert_eq!(field_text(&w, 12, nb, "sTx3"), "Betrieb");
     assert_eq!(field_text(&w, 12, nb, "sBez"), "AS1.Slot00.DI00");
 }

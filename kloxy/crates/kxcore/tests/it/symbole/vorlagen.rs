@@ -37,7 +37,7 @@ fn pins_dump() {
     kxcore::plc::ensure_symbols_now(&mut w);
     for id in [
         "ET1008", "ET1009", "ET1010", "ET1017", "ETQ002", "ETF005", "ETF008", "ETF007", "ETT017", "ETX001", "ETX002", "ETX003", "ETX004", "ETQ007", "ETK001", "ET1007", "ET1001", "ETM005", "ETS007",
-        "SPB001", "SPB002", "SPB003",
+        "SPB001", "SPB002", "SPB005",
     ] {
         match w.doc.book.find(id) {
             Some(e) => {

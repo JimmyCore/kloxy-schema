@@ -1,6 +1,7 @@
 ---
 title: Every view of a PLC channel is the same I/O box
-status: accepted
+status: superseded
+superseded-by: 2026-12-10-plc-io-box-card-rows.md
 ---
 
 ## Context

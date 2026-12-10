@@ -1,12 +1,13 @@
 //! Company library „Firma SPS“: PLC symbols generated from the manufacturer records (`kxplc`), drawn as in the
-//! EWF format: a card symbol per module type with a row per channel, channel rows, the I/O boxes where a channel is
-//! used, CPU and holder symbols with their slot references, and the supply.
+//! EWF format: the I/O box where a channel is used (one per number of terminals), a card symbol per module type, CPU
+//! and holder symbols with their slot references, and the supply. The channel rows of a card page are drawn by the
+//! card page, not taken from the library.
 //!
 //! Symbol ids are stable: cards and CPUs keep their number in `<library>/ids_native.json` (new types are appended),
 //! so drawings that use a symbol never point to another module after an update.
 
 use kxewf::raw::{Line, Record};
-use kxewf::symwrite::{drop_groups, write_library, DrawText, FieldSpec, GroupSpec, PinSpec, SymbolSpec};
+use kxewf::symwrite::{drop_groups, drop_items, write_library, DrawText, FieldSpec, GroupSpec, PinSpec, SymbolSpec};
 use kxplc::model::{Channel, ModuleKind, ModuleType};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -20,7 +21,7 @@ pub use native::*;
 pub const LIB_NAME: &str = "Firma SPS";
 pub const SECTOR: (&str, &str) = ("SP", "SPS");
 /// Bump when the drawing of the generated symbols changes: the library is written again.
-pub const GENERATION: u32 = 12;
+pub const GENERATION: u32 = 13;
 
 /// Does a library id belong to this library?
 pub fn is_plc_symbol(id: &str) -> bool {
@@ -119,18 +120,18 @@ pub fn ensure_library(company_dir: &Path, cat: &kxplc::Catalog) -> std::io::Resu
             ncards.push((id[3..].to_string(), native_card(&id, m)));
         }
     }
-    let (boxes, rows, refs) = native_fixed();
+    let (boxes, refs) = native_fixed();
     let groups = vec![
-        GroupSpec { code: "B".into(), name: "SPS-Boxen".into(), symbols: boxes },
-        GroupSpec { code: "Z".into(), name: "SPS-Kanalzeilen".into(), symbols: rows },
+        GroupSpec { code: "B".into(), name: "SPS-E/A".into(), symbols: boxes },
         GroupSpec { code: "M".into(), name: "SPS-Karten".into(), symbols: ncards },
         GroupSpec { code: "R".into(), name: "SPS-CPU und Träger".into(), symbols: nstations },
         GroupSpec { code: "V".into(), name: "SPS-Kartenverweis".into(), symbols: refs },
         GroupSpec { code: "N".into(), name: "Speisung".into(), symbols: vec![("001".into(), supply())] },
     ];
     let root = write_library(&company_dir.join("Symbole"), LIB_NAME, SECTOR, &groups)?;
-    // station, card overview and channel tiles of an older generation
-    drop_groups(&root, SECTOR.0, &["C", "U", "K"])?;
+    // station, card overview, channel tiles, channel rows and the up boxes of an older generation
+    drop_groups(&root, SECTOR.0, &["C", "U", "K", "Z"])?;
+    drop_items(&root, SECTOR.0, "B", &["003", "004"])?;
     let _ = std::fs::remove_file(root.join("ids.json"));
     std::fs::write(root.join("ids_native.json"), serde_json::to_string_pretty(&nids).map_err(std::io::Error::other)?)?;
     std::fs::write(root.join("generation.txt"), stamp)?;
@@ -156,14 +157,19 @@ mod tests {
             assert_eq!(s.raw.to_bytes(), std::fs::read(&p).unwrap(), "round trip {id}");
             s
         };
-        for (id, pins) in [(BOX_DOWN, 1), (BOX_DOWN_TWO, 2), (BOX_UP, 1), (BOX_UP_TWO, 2)] {
+        for (id, pins) in [(BOX_ONE, 1), (BOX_TWO, 2), (BOX_CHANGEOVER, 3)] {
             let b = load(id);
             assert_eq!(b.kind(), "LAbb_inp");
             assert_eq!(b.pins().len(), pins, "{id}");
+            assert_eq!(box_for(pins), id);
         }
-        assert_eq!(load(BOX_DOWN).pins()[0].1, [0.0, 0.0], "Box unten: Klemme im Ursprung");
-        assert_eq!(load(ROW_ONE).kind(), "lMod_000");
-        assert_eq!(load(ROW_TWO).pins().len(), 2);
+        assert_eq!(load(BOX_ONE).pins()[0].1, [0.0, 0.0], "terminal in the origin");
+        assert_eq!(kxewf::symwrite::read_groups(&root, SECTOR.0).iter().filter(|g| g.0 == "B").count(), 1);
+        assert_eq!(kxewf::symwrite::read_items(&root.join(SECTOR.0).join("B")), ["001", "002", "005"]);
+        for pins in 1..=3 {
+            let row = SymbolFile::parse(&kxewf::symwrite::symbol_bytes(&row_symbol(pins))).unwrap();
+            assert_eq!((row.kind(), row.pins().len()), ("lMod_000".to_string(), pins));
+        }
         assert_eq!(load(SLOT_REF).kind(), "LGer");
         // card W380: channel row with signal and own GND, at the bottom the four common GND
         let w380 = cat.get("PCD2.W380").unwrap();
@@ -195,7 +201,8 @@ mod tests {
         let cat = kxplc::Catalog::bundled();
         let (root, _) = ensure_library(&dir, cat).unwrap();
         let old = |code: &str| GroupSpec { code: code.into(), name: code.into(), symbols: vec![("001".into(), supply())] };
-        write_library(&dir.join("Symbole"), LIB_NAME, SECTOR, &[old("K"), old("U")]).unwrap();
+        let up = GroupSpec { code: "B".into(), name: "SPS-E/A".into(), symbols: vec![("003".into(), supply())] };
+        write_library(&dir.join("Symbole"), LIB_NAME, SECTOR, &[old("K"), old("U"), up]).unwrap();
         std::fs::write(root.join(SECTOR.0).join("U").join("001.ews"), b"changed").unwrap();
         std::fs::remove_file(root.join("generation.txt")).unwrap();
         ensure_library(&dir, cat).unwrap();
@@ -203,12 +210,13 @@ mod tests {
         assert!(!groups.contains(&"K".to_string()) && !root.join(SECTOR.0).join("K").exists(), "{groups:?}");
         assert!(groups.contains(&"U".to_string()), "{groups:?}");
         assert!(groups.contains(&"B".to_string()));
+        assert_eq!(kxewf::symwrite::read_items(&root.join(SECTOR.0).join("B")), ["001", "002", "005"], "the old up box goes");
         let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
     fn hints_name_the_box_fields() {
-        assert!(is_plc_symbol(BOX_DOWN) && !is_plc_symbol("SPK001"));
+        assert!(is_plc_symbol(BOX_ONE) && !is_plc_symbol("SPK001"));
         assert_eq!(hint(PlcRole::Channel, &kxmodel::Field::Text(2)), Some("Funktionstext"));
         assert_eq!(hint(PlcRole::Channel, &kxewf::model::field_from_kind("sTx4").unwrap()), Some("Adresse"));
     }

@@ -176,6 +176,31 @@ EOF
     Ok(gone)
 }
 
+/// Removes single symbols of a group the program wrote and no longer brings, each only when it is still as the
+/// program wrote it. Returns the removed items.
+pub fn drop_items(root: &Path, sector: &str, code: &str, items: &[&str]) -> std::io::Result<Vec<String>> {
+    let gd = root.join(sector).join(code);
+    let mut manifest = read_manifest(root);
+    let mut gone = Vec::new();
+    for item in items {
+        let file = gd.join(format!("{item}.ews"));
+        let id = format!("{sector}{code}{item}");
+        let known = manifest.iter().find(|(i, _)| *i == id).map(|(_, h)| *h);
+        if std::fs::read(&file).ok().is_none_or(|b| known != Some(fnv(&b))) {
+            continue;
+        }
+        std::fs::remove_file(&file)?;
+        manifest.retain(|(i, _)| *i != id);
+        gone.push(item.to_string());
+    }
+    if !gone.is_empty() {
+        let left: Vec<String> = read_items(&gd).into_iter().filter(|i| !gone.contains(i)).collect();
+        std::fs::write(gd.join("_index.txt"), format!("SYMBOLS {}\n{}END\nEOF\n", left.len(), left.iter().map(|i| format!("item {i}\n")).collect::<String>()))?;
+        write_manifest(root, &manifest)?;
+    }
+    Ok(gone)
+}
+
 fn write_symbol(gd: &Path, item: &str, spec: &SymbolSpec) -> std::io::Result<()> {
     let tmp = gd.join(format!("{item}.ews.tmp"));
     std::fs::write(&tmp, symbol_bytes(spec))?;
