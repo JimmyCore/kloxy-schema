@@ -14,7 +14,7 @@ pub fn check(aufbau: &Aufbau, doc: &Doc, from: kxmodel::ElementId) -> Vec<(kxmod
     if h.frame[3] <= 200.0 {
         return Vec::new();
     }
-    let rows: Vec<f64> = crate::wiring::feeder::terminal_rows(doc).into_iter().filter(|r| r.1.len() >= 2).map(|r| r.0).collect();
+    let rows: Vec<f64> = kxewf::model::sheet(doc).terminal_rows().into_iter().filter(|r| r.1.len() >= 2).map(|r| r.0).collect();
     let page = aufbau.for_page(doc);
     let mut out = Vec::new();
     let m = model::sheet(doc);

@@ -46,8 +46,10 @@ fn money(v: f64) -> String {
     format!("{v:.2}")
 }
 
-pub(crate) fn data(id: &str, title: &str, headers: &[&str], rows: Vec<Vec<String>>) -> ListData {
-    ListData { kind: id.to_string(), title: title.to_string(), headers: headers.iter().map(|s| s.to_string()).collect(), widths: vec![1.0; headers.len()], rows, ..Default::default() }
+/// A list with the headers of its columns.
+pub(crate) fn data(id: &str, title: &str, rows: Vec<Vec<String>>) -> ListData {
+    let headers = crate::lists::headers(id);
+    ListData { kind: id.to_string(), title: title.to_string(), widths: vec![1.0; headers.len()], headers, rows, ..Default::default() }
 }
 
 // ================================================================== parts per cabinet
@@ -177,8 +179,6 @@ pub fn parts_rows(cabs: &[PartsCabinet]) -> Vec<Vec<String>> {
     rows
 }
 
-pub const PARTS_HEAD: [&str; 13] = ["Schrank", "Anzahl", "Typ", "Bezeichnung", "Hersteller", "Lieferant", "Preis", "Gesamt", "Breite mm", "Masse kg", "Kennzeichen", "ETIM", "Artikelnr."];
-
 fn guard(s: &Session) -> Result<(), String> {
     if s.project().is_none() {
         return Err(NOT_A_PROJECT.into());
@@ -222,7 +222,7 @@ pub fn eval_data(s: &mut Session, plant: Option<&KProject>, id: &str, src: &ArtP
                 .iter()
                 .map(|c| vec![c.cable.clone(), c.typ.clone(), c.section.clone(), c.core.clone(), c.color.clone(), c.from.clone(), c.to.clone(), c.potential.clone(), c.page.to_string()])
                 .collect();
-            Ok(data(id, "Kabelliste (Adern)", &["Kabel", "Typ", "Querschnitt", "Ader", "Farbe", "Von", "Nach", "Potential", "Blatt"], rows))
+            Ok(data(id, "Kabelliste (Adern)", rows))
         }
         "verbindungen" => {
             let num = match plant.map(|k| &k.numbering) {
@@ -231,7 +231,7 @@ pub fn eval_data(s: &mut Session, plant: Option<&KProject>, id: &str, src: &ArtP
             };
             let conns = s.connections(&num).map_err(|e| format!("Verbindungen konnten nicht gebildet werden: {e}"))?;
             let rows = conns.iter().map(|c| vec![c.page.to_string(), c.number.clone(), c.potential.clone(), c.from.clone(), c.to.clone(), c.cores.clone()]).collect();
-            Ok(data(id, "Verbindungsliste", &["Blatt", "Nr.", "Potential", "Von", "Nach", "Adern"], rows))
+            Ok(data(id, "Verbindungsliste", rows))
         }
         "datenpunkte" => {
             let pts = s.data_points(&io_patterns(plant)).map_err(|e| format!("Datenpunkte konnten nicht gebildet werden: {e}"))?;
@@ -241,7 +241,7 @@ pub fn eval_data(s: &mut Session, plant: Option<&KProject>, id: &str, src: &ArtP
         }
         "bauteile" => {
             let ov = parts_overview(s, src)?;
-            Ok(data(id, "Bauteilliste", &PARTS_HEAD, parts_rows(&ov.cabinets)))
+            Ok(data(id, "Bauteilliste", parts_rows(&ov.cabinets)))
         }
         other => Err(format!("Auswertung „{other}“ gibt es nicht.")),
     }

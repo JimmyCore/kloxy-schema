@@ -1,25 +1,20 @@
 ---
-title: May tags be edited in the list grid?
-status: open
+title: Tags stay read-only in the list grid
+status: accepted
 ---
 
 ## Context
 
-[Tags are not edited in list tables](2026-12-08-edit-sheet-values-in-lists.md): the sheet is the only source for
-tags. With lists edited like a spreadsheet, planners will want to fix tags in a column (rename `-K3` to `-KF3` in
-twenty rows). Renaming already exists as one command that changes the coil, its contacts, the cross references and
-the lists in one undo step.
+Lists become tables edited like a spreadsheet. Planners may want to fix tags in a column. The earlier rule
+[tags are not edited in list tables](2026-12-08-edit-sheet-values-in-lists.md) keeps the sheet the only source for
+tags. Options were: keep read-only, edit through the rename command, or free edit.
 
-## Options
+## Decision
 
-- **Keep read-only:** the tag cell is derived; the grid offers "Umbenennen" which opens the rename dialog. Simple,
-  but no paste or fill for tags.
-- **Edit through rename:** typing or pasting a tag in the grid runs the rename command per device in one
-  transaction. The sheet stays the source (the rename writes there), duplicates and tag rules are checked first.
-  Tags made by the path rule (`120M1`) stay derived and read-only.
-- **Free edit:** the cell writes the tag text. Breaks the single source; rejected in advance.
+Tags are not editable in the grid, also not through rename. The tag cell is derived and read-only like every derived
+cell; it leads to the device on the sheet.
 
-## Recommendation
+## Consequences
 
-Edit through rename. The rule "the sheet is the source" holds, because the grid writes nothing the rename command
-would not write.
+- Paste, fill and find and replace skip tag columns and say so.
+- Renaming stays a sheet action (rename dialog, one undo step).

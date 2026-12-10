@@ -1,0 +1,68 @@
+//! The model of a whole project beside its schematics: building structure, locations, cabinets, companies and people,
+//! the parties of the project, trades, plants, schematics, offers, orders, documents and their issue, and the
+//! attributes a company defines.
+//!
+//! Each fact has one owner object; everything else refers to it by a typed id and reads it from there. An object that
+//! is still referenced cannot be deleted, and renaming changes it everywhere because nothing holds a copy. The project
+//! changes only through [`Edit`] operations, and after every operation the invariants hold ([`invariants::check`]);
+//! an operation that would break one changes nothing.
+//!
+//! No files and no UI: stores and adapters sit above this crate. The field catalog ([`fields`]) names every field of
+//! the project and of the schematic model for lists, forms, filters and the SDK.
+
+/// An enum with a stable code for files and the SDK and a German label for the UI.
+macro_rules! choice {
+    ($(#[$m:meta])* $name:ident { $($(#[$vm:meta])* $v:ident = $code:literal, $label:literal;)* }) => {
+        $(#[$m])*
+        #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
+        pub enum $name { $($(#[$vm])* $v,)* }
+
+        impl $name {
+            pub const ALL: &'static [$name] = &[$($name::$v,)*];
+            /// Code and label of every value, in order.
+            pub const CHOICES: &'static [(&'static str, &'static str)] = &[$(($code, $label),)*];
+
+            /// Stable key for files and the SDK.
+            pub fn code(self) -> &'static str {
+                match self { $($name::$v => $code,)* }
+            }
+
+            /// German, for the UI.
+            pub fn label(self) -> &'static str {
+                match self { $($name::$v => $label,)* }
+            }
+
+            pub fn from_code(code: &str) -> Option<$name> {
+                Self::ALL.iter().copied().find(|x| x.code() == code)
+            }
+        }
+    };
+}
+
+mod attributes;
+mod commerce;
+mod documents;
+mod edit;
+pub mod fields;
+mod head;
+mod id;
+pub mod invariants;
+mod kinds;
+mod parties;
+mod plants;
+mod project;
+mod structure;
+mod values;
+
+pub use attributes::AttributeDef;
+pub use commerce::{Count, Counted, Offer, OfferPosition, OfferStatus, Order, OrderKind, OrderStatus, Price, Quantity};
+pub use documents::{Document, DocumentKind, Issue, IssuePurpose, IssuedDoc, Release};
+pub use edit::{Applied, Edit, EditError, User};
+pub use head::{Head, Phase, ProjectStatus};
+pub use id::{Id, Table};
+pub use kinds::{Linked, Object, ObjectId, ObjectKind, ObjectRef, Tables};
+pub use parties::{Company, Party, PartyRole, Person, Trade};
+pub use plants::{Assignment, Plant, PlantStatus, Progress, Schematic, SchematicFormat, Scope};
+pub use project::Project;
+pub use structure::{Cabinet, Current, Location, LocationKind, LocationLevel, NetworkForm, Space, SpaceKind, Voltage};
+pub use values::{Address, Date, Money, Rate, Value, ValueType};

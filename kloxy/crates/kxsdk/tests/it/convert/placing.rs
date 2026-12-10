@@ -1,12 +1,14 @@
 //! Placing symbols gives the same model, register and answer on an EWF project and on its kloxy copy: tags, main
-//! symbols, terminal numbers and cut wires are decided by the same rules.
+//! symbols, terminal numbers, cut wires, contacts on their coil with the contact mirror and views on their device are
+//! decided by the same rules.
 
-use super::parity::{both, compare, spot, step};
+use super::parity::{both, compare, spot, step, PAGE};
+use kxewf::library::{Library, SymbolFile};
 use kxewf::session::Session;
 use kxkxp::store::SymbolReader;
 use kxmodel::edit::{Edit, EditError, History, Store, Symbol, SymbolBody, SymbolDef, Undo};
 use kxmodel::placing::SymbolKind;
-use kxmodel::{Class, ElementId, Role, SheetId, P};
+use kxmodel::{Class, ElementId, PlacementId, PlacementInfo, Role, SheetId, P};
 use kxsdk::convert::EwfSymbols;
 use std::sync::Arc;
 
@@ -20,6 +22,32 @@ pub(super) fn symbols(s: &Session, k: &kxkxp::store::Project) -> Vec<(Arc<Symbol
         .map(|r| Arc::new(SymbolDef { name: r.name.clone(), library: r.library.clone(), body: SymbolBody::Ewf(r.body.chars().map(|c| c as u32 as u8).collect()) }))
         .filter_map(|d| reader.kind(&d).ok().map(|kind| (d, kind)))
         .collect()
+}
+
+/// Lets the EWF session and the kloxy store find the symbols of the vendor library by name.
+pub(super) fn with_libraries(s: &mut Session, k: &mut kxkxp::store::Project) {
+    let lib = kxtest::vendor("MacSchema_Data/Symbols.ewl");
+    s.symbol_lookup = Some(Arc::new(move |id: &str| Library::open(&lib).find(id).and_then(|f| SymbolFile::load(&f).ok())));
+    k.set_symbols(Some(Arc::new(EwfSymbols::of(s))));
+}
+
+/// The tag a placement shows when its device is at the plant and place of the sheet `PAGE`.
+fn tag_here(s: &Session, p: &PlacementInfo) -> Option<String> {
+    let page = s.page_settings(PAGE).unwrap_or_default();
+    let d = s.devices().device_of(p.id).cloned()?;
+    (!d.tag.is_empty() && d.plant == page.anl && d.place == page.ort).then(|| format!("-{}", d.tag))
+}
+
+/// A free point on the sheet of `page`.
+fn spot_on(s: &Session, page: i64, dx: f64) -> P {
+    let f = s.model(page).unwrap().header.frame;
+    [(f[0] + f[2] * 0.7 / 10.0).round() * 10.0 + dx, (f[1] + f[3] * 0.5 / 10.0).round() * 10.0]
+}
+
+/// Places on both and gives the placement of the new device.
+fn place_one(s: &mut Session, k: &mut kxkxp::store::Project, sheet: SheetId, symbol: &Symbol, at: P, tag: Option<&str>) -> PlacementId {
+    let new = place(s, k, sheet, symbol, at, tag);
+    Store::sheet(k, sheet).unwrap().devices.iter().find(|d| new.contains(&d.id)).and_then(|d| d.placement).expect("a new device")
 }
 
 /// The first symbol that makes a device and fits `want`.
@@ -50,7 +78,13 @@ fn placing_devices_and_terminals_gives_the_same_model_on_both_stores() {
     let (c, d, e) = (at(0.0, 60.0), at(20.0, 60.0), at(30.0, 60.0));
     place(&mut s, &mut k, sheet, &strip, c, None);
     place(&mut s, &mut k, sheet, &terminal, d, None);
-    place(&mut s, &mut k, sheet, &terminal, e, None);
+    let third = place_one(&mut s, &mut k, sheet, &terminal, e, None);
+    // by the company rule a terminal between two takes an intermediate number after the left one
+    s.terminal_insert = kxmodel::placing::TerminalInsert::Between;
+    k.terminal_insert = kxmodel::placing::TerminalInsert::Between;
+    let between = place_one(&mut s, &mut k, sheet, &terminal, at(25.0, 60.0), None);
+    let pin = |p: PlacementId| s.devices().placement(p).and_then(|i| i.pins.first().cloned()).unwrap_or_default();
+    assert_eq!((pin(between), pin(third)), (format!("{}.1", pin(third).parse::<i64>().unwrap() - 1), pin(third)));
     // the same symbol by name: the libraries are not open in tests, so it is unknown on both
     let (m, n) =
         (s.apply(&Edit::Place { sheet, symbol: Symbol::Named("GIBTSNICHT".into()), at: a, tag: None }), k.apply(&Edit::Place { sheet, symbol: Symbol::Named("GIBTSNICHT".into()), at: a, tag: None }));
@@ -102,4 +136,77 @@ fn undo_of_placing_gives_the_same_model_and_register_on_both_stores() {
     compare(&s, &k, sheet, "redo of placing");
     // the next device takes the next tag again on both
     place(&mut s, &mut k, sheet, &coil, c, None);
+}
+
+#[test]
+fn a_contact_goes_to_its_coil_with_the_pins_of_the_slot_and_the_mirror_follows_on_both_stores() {
+    let (mut s, mut k, sheet, _p) = both("contact");
+    with_libraries(&mut s, &mut k);
+    let named = |n: &str| Symbol::Named(n.into());
+    // the coil on another sheet of the same plant and place, its contacts here: the mirror is written there
+    let site = |n: i64| s.page_settings(n).map(|p| (p.anl, p.ort));
+    let other = s.page_nums().into_iter().find(|n| *n != PAGE && site(*n) == site(PAGE) && s.model(*n).is_some_and(|m| m.tables.is_empty())).expect("another sheet");
+    let there = s.sheet_id(other).unwrap();
+    let at = spot_on(&s, other, 0.0);
+    let coil = place_one(&mut s, &mut k, there, &named("ETK003"), at, Some("-K20"));
+    let (a, b, c) = (spot(&s, 0.0, 0.0), spot(&s, 40.0, 0.0), spot(&s, 80.0, 0.0));
+    let no = place_one(&mut s, &mut k, sheet, &named("ET1002"), a, Some("-K20"));
+    compare(&s, &k, there, "the mirror after a normally open contact");
+    let main = place_one(&mut s, &mut k, sheet, &named("ET1007"), b, Some("-K20"));
+    compare(&s, &k, there, "the mirror after a main contact");
+    // a contact whose tag has no coil stays alone
+    place(&mut s, &mut k, sheet, &named("ET1002"), c, Some("-K99"));
+
+    let reg = s.devices();
+    let slots = &reg.placement(coil).unwrap().slots;
+    for (contact, wanted) in [(no, 1), (main, 3)] {
+        let info = reg.placement(contact).unwrap();
+        assert_eq!(info.master, Some(coil), "the contact is on its coil");
+        let taken: Vec<usize> = slots.iter().enumerate().filter(|(_, s)| s.1 == Some(contact)).map(|(i, _)| i).collect();
+        assert_eq!(taken.len(), wanted, "{slots:?}");
+        // the pins of the slots from the library symbol of the coil
+        let lib = EwfSymbols::of(&s).slot_pins(&reg.placement(coil).unwrap().symbol);
+        let want: Vec<String> = taken.iter().flat_map(|i| lib[*i].clone()).collect();
+        assert!(!want.is_empty() && info.pins.iter().zip(&want).all(|(a, b)| a == b.trim()), "{:?} / {want:?}", info.pins);
+        // the mirror shows where the contact is
+        let m = Store::sheet(&k, there).unwrap();
+        let mirror: Vec<String> = m.devices.iter().filter(|d| d.placement == Some(coil)).flat_map(|d| &d.texts).filter(|t| t.field == kxmodel::Field::Source).map(|t| t.text.clone()).collect();
+        assert!(taken.iter().all(|i| mirror.get(*i) == Some(&format!("/{}", info.location))), "{mirror:?}");
+    }
+}
+
+#[test]
+fn a_view_goes_to_the_device_of_its_tag_on_both_stores() {
+    let (mut s, mut k, sheet, _p) = both("view");
+    let all = symbols(&s, &k);
+    let view = first(&all, |x| x.role == Role::Linked && x.family.as_str().contains("Ger"));
+    let reg = s.devices();
+    let (main, tag) = reg.placements().iter().filter(|p| p.role == Role::Main).find_map(|p| Some((p.clone(), tag_here(&s, p)?))).expect("a device with a tag");
+    let (a, b) = (spot(&s, 0.0, 0.0), spot(&s, 40.0, 0.0));
+    let new = place(&mut s, &mut k, sheet, &view, a, Some(&tag));
+    let m = Store::sheet(&k, sheet).unwrap();
+    let placed = m.devices.iter().find(|d| new.contains(&d.id)).expect("the new view");
+    assert_eq!(placed.master, Some(main.id), "the view shows the device");
+    // without a device of its tag it stays alone, alike
+    place(&mut s, &mut k, sheet, &view, b, Some("-ZZ99"));
+}
+
+#[test]
+fn undo_of_a_contact_takes_it_off_its_coil_on_both_stores() {
+    let (mut s, mut k, sheet, _p) = both("contact-undo");
+    with_libraries(&mut s, &mut k);
+    let named = |n: &str| Symbol::Named(n.into());
+    let (a, b) = (spot(&s, 0.0, 0.0), spot(&s, 60.0, 0.0));
+    let coil = place_one(&mut s, &mut k, sheet, &named("ETK003"), a, Some("-K20"));
+    let free = s.devices().placement(coil).unwrap().slots.clone();
+    let (ms, mk) = (s.mark(), k.mark());
+    let contact = place_one(&mut s, &mut k, sheet, &named("ET1002"), b, Some("-K20"));
+    assert_ne!(s.devices().placement(coil).unwrap().slots, free, "the contact is in a slot");
+    let (ds, dk) = (s.since(&ms), k.since(&mk));
+    assert_eq!((ds.revert(&mut s), dk.revert(&mut k)), (0, 0));
+    compare(&s, &k, sheet, "undo of the contact");
+    assert_eq!(s.devices().placement(coil).unwrap().slots, free, "the slot is free again");
+    assert_eq!((ds.apply(&mut s), dk.apply(&mut k)), (0, 0));
+    compare(&s, &k, sheet, "redo of the contact");
+    assert_eq!(s.devices().placement(contact).and_then(|c| c.master), Some(coil));
 }

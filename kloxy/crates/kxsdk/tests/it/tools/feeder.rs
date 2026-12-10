@@ -30,9 +30,9 @@ fn the_feeder_tool_draws_terminals_cable_and_device_in_their_bands() {
     assert!(v["cable"].as_str().unwrap().starts_with("-W") && v["device_tag"].as_str().unwrap().starts_with("-M"), "{v}");
     // the bands: terminals 704, cable 664, device pins 644
     let s = fx.session.as_ref().unwrap();
-    let rows = kxsdk::wiring::feeder::terminal_rows(s.doc(11).unwrap());
+    let rows = s.model(11).unwrap().terminal_rows();
     assert!(rows.iter().any(|r| r.0 == 704.0 && r.1.len() == 4 && r.1[0] == 1480.0), "{rows:?}");
-    assert!(kxsdk::wiring::feeder::check_bands(s.doc(11).unwrap(), &Default::default()).is_empty());
+    assert!(kxsdk::wiring::feeder::check_bands(&s.model(11).unwrap(), &Default::default()).is_empty());
     assert!(fx.proposal.is_some(), "the feeder is part of a proposal");
     // not on the sheet
     assert!(fx.err("place_field_feeder", json!({"device": "Pumpe 3~", "x": 5000, "y": 704})).contains("ausserhalb"));

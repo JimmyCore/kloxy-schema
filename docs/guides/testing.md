@@ -71,6 +71,7 @@ would be a binary of its own to build and start). Exception: `kxtest/tests/sperr
 | `kxewf` | `korpus`, `netze`, `leitungen`, `geraete`, `blatt`, `listen`, `architektur`; shared helpers in `common.rs` |
 | `kxsdk` | `tools` (helper `Fx` in `fx.rs`) |
 | `kxcatalog` | `catalog`, `types`, `import`, `search`; shared helpers in `common.rs` |
+| `kxproject` | `project` (helper `sample()`, `ok`, `refused` in `fixture.rs`), `fields` |
 
 **By function, never by origin.** The file is named after what it checks: `zeichnen/einfuegen.rs`,
 `zeichnen/griffe.rs`, `geraete/artikel.rs`, `sps/station.rs`, `projekt/csv.rs`.

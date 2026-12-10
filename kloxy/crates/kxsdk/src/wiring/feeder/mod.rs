@@ -14,15 +14,14 @@
 //! ([`Bands`], adjustable in the company standard).
 
 use crate::geom::P;
-use kxewf::doc::Doc;
-use kxewf::library::SymbolFile;
-use kxewf::session::Session;
+use kxmodel::edit::{Edit, Store, Symbol};
+use kxmodel::{ElementId, Sheet, SheetId};
 use serde::{Deserialize, Serialize};
 
 mod bands;
 mod fielddev;
 
-pub use bands::{above_terminal_line, check_bands, default_line, layout_of, page_layout, snap_line, terminal_rows, AboveLine, BandFinding};
+pub use bands::{above_terminal_line, check_bands, default_line, layout_of, page_layout, snap_line, AboveLine, BandFinding};
 pub use fielddev::{by_role, field_devices, resolve, FieldPaths, FieldSyms};
 
 /// Distance terminal line → cable.
@@ -92,82 +91,95 @@ pub struct Placed {
     pub terminals: Vec<String>,
 }
 
-/// The device just placed (objects `r`) from the sheet model.
-fn placed(doc: &Doc, r: &[kxmodel::ElementId]) -> Option<kxmodel::Placement> {
-    let m = kxewf::model::sheet(doc);
-    m.devices.iter().find(|d| r.first() == Some(&d.id)).cloned()
+/// The device whose first part is `r[0]` (objects just placed).
+fn placed<'a>(m: &'a Sheet, r: &[ElementId]) -> Option<&'a kxmodel::Placement> {
+    m.devices.iter().find(|d| r.first() == Some(&d.id))
 }
 
-fn tag_in(doc: &Doc, r: &[kxmodel::ElementId]) -> String {
-    placed(doc, r).map(|d| d.tag()).unwrap_or_default()
+fn tag_in(m: &Sheet, r: &[ElementId]) -> String {
+    placed(m, r).map(|d| d.tag()).unwrap_or_default()
 }
 
-fn pin_in(doc: &Doc, r: &[kxmodel::ElementId]) -> String {
-    placed(doc, r).and_then(|d| d.pins.first().map(|p| p.name.clone())).unwrap_or_default()
+fn pin_in(m: &Sheet, r: &[ElementId]) -> String {
+    placed(m, r).and_then(|d| d.pins.first().map(|p| p.name.clone())).unwrap_or_default()
+}
+
+/// Places `symbol` at `at`; the parts of the new device, or `None` when the store refuses.
+fn place_one<S: Store + ?Sized>(s: &mut S, sheet: SheetId, symbol: &Symbol, at: P, tag: Option<String>, new: &mut Vec<ElementId>) -> Option<Vec<ElementId>> {
+    let done = s.apply(&Edit::Place { sheet, symbol: symbol.clone(), at, tag }).ok()?;
+    new.extend(&done.new);
+    Some(done.new)
 }
 
 /// Places a cable with one core per point in `cores` (the first, `first`, carries the cable, the others are part
-/// symbols `next`) and numbers the cores 1…n. Returns the objects of the first core. For field feeders and kits.
-pub fn place_cable(s: &mut Session, page: i64, cores: &[P], first: &SymbolFile, next: &SymbolFile) -> Option<Vec<kxmodel::ElementId>> {
-    let mut master = None;
-    for (n, at) in cores.iter().enumerate() {
-        let r = crate::ops::place(s, page, if n == 0 { first } else { next }, *at, None).ok();
-        if n == 0 {
-            master = r;
+/// symbols `next`) and numbers the cores 1…n from left to right. Returns the objects of the first core. For field
+/// feeders and kits.
+pub fn place_cable<S: Store + ?Sized>(s: &mut S, sheet: SheetId, cores: &[P], first: &Symbol, next: &Symbol) -> Option<Vec<ElementId>> {
+    place_cable_into(s, sheet, cores, first, next, &mut Vec::new())
+}
+
+fn place_cable_into<S: Store + ?Sized>(s: &mut S, sheet: SheetId, cores: &[P], first: &Symbol, next: &Symbol, new: &mut Vec<ElementId>) -> Option<Vec<ElementId>> {
+    let placed_cores: Vec<Option<Vec<ElementId>>> = cores.iter().enumerate().map(|(n, at)| place_one(s, sheet, if n == 0 { first } else { next }, *at, None, new)).collect();
+    let master = placed_cores.first().cloned().flatten()?;
+    let m = s.sheet(sheet)?;
+    // the cores of the new cable, left to right as placed
+    let names: Vec<(ElementId, String)> = placed_cores.iter().flatten().filter_map(|r| placed(&m, r)?.pins.first().map(|p| (p.id, p.name.trim().to_string()))).collect();
+    for (n, (pin, name)) in names.into_iter().enumerate() {
+        let want = (n + 1).to_string();
+        if name != want {
+            let _ = s.apply(&Edit::SetPinName { sheet, pin, name: want });
         }
     }
-    let ken = master.clone().and_then(|r| {
-        let d = s.doc(page)?;
-        let sym_id = placed(d, &r)?.placement?;
-        s.devices().placement(sym_id)?.device
-    });
-    if let Some(k) = ken {
-        let _ = s.number_terminals("Kab_W", Some(k), 1, false, "");
-    }
-    master
+    Some(master)
 }
 
 /// Draws the feeder after `pl`: wires, device, cable (cores numbered 1…n), finally the terminals on
 /// the wires (they continue the sheet's strip, the first starts a section with the
 /// sheet's strip tag). `names`: pin name per core, PE and N get their own terminals. `new_strip`: the feeder
 /// starts its own strip with terminal 1 (tags by path: one strip per path like `-260X1` in the reference project).
-pub fn place(s: &mut Session, page: i64, pl: &Plan, names: &[String], y: &FieldSyms, auto_dots: bool, new_strip: bool) -> Placed {
-    let from = s.next_id(page);
+pub fn place<S: Store + ?Sized>(s: &mut S, sheet: SheetId, pl: &Plan, names: &[String], y: &FieldSyms, auto_dots: bool, new_strip: bool) -> Placed {
+    let mut new = Vec::new();
     // with dots the junctions are set once after the last wire; without, none
-    crate::ops::add_wires(s, page, &pl.wires, None, auto_dots);
-    let dev_range = crate::ops::place(s, page, y.device, pl.device, None).ok();
-    let master = place_cable(s, page, &pl.cores, y.cab_first, y.cab_next);
+    if let Ok(done) = s.apply(&Edit::AddWires { sheet, pieces: pl.wires.clone(), stroke: None, junctions: auto_dots }) {
+        new.extend(done.new);
+    }
+    let dev_range = place_one(s, sheet, &y.device, pl.device, None, &mut new);
+    let master = place_cable_into(s, sheet, &pl.cores, &y.cab_first, &y.cab_next, &mut new);
     let mut out = Placed::default();
     for (n, at) in pl.terms.iter().enumerate() {
-        let (left, strip_tag) = if new_strip { (false, None) } else { s.doc(page).map(|d| crate::wiring::kits::strip_context(d, *at)).unwrap_or((false, None)) };
+        let (left, strip_tag) = if new_strip { (false, None) } else { s.sheet(sheet).map(|m| crate::wiring::kits::strip_context(&m, *at)).unwrap_or((false, None)) };
         let follow = left || n > 0;
         let cond = names.get(n).map(|x| x.as_str()).unwrap_or("");
         let (sym, bmk) = if follow {
             let special = match cond {
-                "PE" => y.term_pe,
-                "N" => y.term_n,
+                "PE" => y.term_pe.as_ref(),
+                "N" => y.term_n.as_ref(),
                 _ => None,
             };
-            (special.unwrap_or(y.term_next), None)
+            (special.unwrap_or(&y.term_next), None)
         } else {
-            (y.term_first, strip_tag)
+            (&y.term_first, strip_tag)
         };
-        if let Ok(r) = crate::ops::place(s, page, sym, *at, bmk.as_deref()) {
-            if let Some(d) = s.doc(page) {
+        if let Some(r) = place_one(s, sheet, sym, *at, bmk, &mut new) {
+            if let Some(m) = s.sheet(sheet) {
                 if out.strip_tag.is_empty() {
-                    out.strip_tag = tag_in(d, &r);
+                    out.strip_tag = tag_in(&m, &r);
                 }
-                out.terminals.push(pin_in(d, &r));
+                out.terminals.push(pin_in(&m, &r));
             }
         }
     }
-    out.objects = s.added_since(page, from);
-    if let Some(d) = s.doc(page) {
+    if let Some(m) = s.sheet(sheet) {
+        // what is still there, in drawing order (placing a terminal on a wire splits it)
+        let mut objects: Vec<(usize, ElementId)> = new.iter().filter_map(|id| Some((m.pos_of(*id)?, *id))).collect();
+        objects.sort_unstable();
+        objects.dedup();
+        out.objects = objects.into_iter().map(|x| x.1).collect();
         if let Some(r) = &dev_range {
-            out.device_tag = tag_in(d, r);
+            out.device_tag = tag_in(&m, r);
         }
         if let Some(r) = &master {
-            out.cable_tag = tag_in(d, r);
+            out.cable_tag = tag_in(&m, r);
         }
     }
     out

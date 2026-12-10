@@ -1,0 +1,155 @@
+//! What must hold for every project after every operation: every reference points at an object of the right kind,
+//! keys name one object, the building structure nests, a sent offer states all its values, an order rests on an
+//! accepted offer, attribute values fit their definition. [`crate::Project::apply`] runs it and rolls back a step that
+//! breaks it, so it is the one place for these rules.
+
+use crate::kinds::{Linked as _, ObjectId, ObjectKind, ObjectRef};
+use crate::{EditError, OfferStatus, OrderKind, Project, SpaceKind, ValueType};
+use std::collections::HashMap;
+
+/// The first broken rule.
+pub fn check(p: &Project) -> Result<(), EditError> {
+    for r in p.head().refs() {
+        if !p.objects().contains(r) {
+            return Err(EditError::Dangling { from: "Der Projektkopf".into(), to: r });
+        }
+    }
+    if let Some(site) = p.head().site.and_then(|s| p.objects().spaces.get(s)) {
+        if site.kind != SpaceKind::Site {
+            return Err(EditError::Broken(format!("Das Areal des Projekts muss ein Areal sein, «{}» ist ein {}.", site.code, site.kind.label())));
+        }
+    }
+    let mut keys: HashMap<(ObjectKind, String), ObjectId> = HashMap::new();
+    for (id, o) in p.objects().all() {
+        for r in o.refs() {
+            if !p.objects().contains(r) {
+                return Err(EditError::Dangling { from: p.label(id), to: r });
+            }
+        }
+        object(p, id, o)?;
+        if let Some(key) = o.unique_key() {
+            if let Some(prev) = keys.insert((id.kind(), key), id) {
+                return Err(duplicate(p, id, prev, o));
+            }
+        }
+    }
+    values(p)
+}
+
+fn duplicate(p: &Project, id: ObjectId, prev: ObjectId, o: ObjectRef<'_>) -> EditError {
+    if let ObjectRef::Cabinet(c) = o {
+        let place = p.objects().locations.get(c.location).map(|l| l.designation()).unwrap_or_default();
+        return EditError::Broken(format!("Am Ort {place} steht schon {}.", p.label(prev)));
+    }
+    EditError::Duplicate { name: p.label(id), existing: p.label(prev) }
+}
+
+/// Rules of one object against the rest of the project.
+fn object(p: &Project, id: ObjectId, o: ObjectRef<'_>) -> Result<(), EditError> {
+    let t = p.objects();
+    let broken = |text: String| Err(EditError::Broken(text));
+    match o {
+        ObjectRef::Space(s) => {
+            let parent = s.parent.and_then(|x| t.spaces.get(x)).map(|x| x.kind);
+            if !s.kind.may_lie_in(parent) {
+                let where_ = match (s.parent, parent) {
+                    (Some(x), Some(k)) => format!("in {} ({})", p.label(x.into()), k.label()),
+                    _ => "zuoberst".into(),
+                };
+                return broken(format!("{} ({}) kann nicht {where_} liegen.", p.label(id), s.kind.label()));
+            }
+        }
+        ObjectRef::Cabinet(c) => {
+            if let Some(l) = t.locations.get(c.location) {
+                if l.level != crate::LocationLevel::Place {
+                    return broken(format!("{} steht an einem Ort (+), nicht an {}.", p.label(id), l.designation()));
+                }
+            }
+        }
+        ObjectRef::Party(x) => {
+            for c in &x.contacts {
+                if let Some(person) = t.people.get(*c) {
+                    if person.company.is_some_and(|pc| pc != x.company) {
+                        return broken(format!("{} gehört nicht zu {}.", p.label((*c).into()), p.label(x.company.into())));
+                    }
+                }
+            }
+        }
+        ObjectRef::Plant(x) => {
+            for (i, a) in x.scopes.iter().enumerate() {
+                if x.scopes[..i].iter().any(|b| b.scope == a.scope) {
+                    return broken(format!("{}: «{}» ist zweimal vergeben.", p.label(id), a.scope.label()));
+                }
+            }
+        }
+        ObjectRef::Offer(x) => {
+            if x.status != OfferStatus::Draft && !x.is_frozen() {
+                return broken(format!("{} ist {}, aber nicht alle Mengen und Preise sind festgehalten.", p.label(id), x.status.label().to_lowercase()));
+            }
+        }
+        ObjectRef::Order(x) => {
+            if (x.kind == OrderKind::ChangeOrder) != x.parent.is_some() {
+                let text = if x.parent.is_some() { "Nur ein Nachtrag gehört zu einem anderen Auftrag." } else { "Ein Nachtrag gehört zu einem Auftrag." };
+                return broken(format!("{}: {text}", p.label(id)));
+            }
+            let mut seen = 0;
+            let mut up = x.parent;
+            while let Some(u) = up {
+                seen += 1;
+                if ObjectId::from(u) == id || seen > t.orders.len() {
+                    return broken(format!("{}: die Nachträge bilden einen Kreis.", p.label(id)));
+                }
+                up = t.orders.get(u).and_then(|o| o.parent);
+            }
+            if let Some(offer) = x.offer.and_then(|o| t.offers.get(o).map(|v| (o, v))) {
+                if offer.1.status != OfferStatus::Accepted {
+                    return broken(format!("{} beruht auf {}, die nicht angenommen ist.", p.label(id), p.label(offer.0.into())));
+                }
+                if offer.1.customer != x.customer {
+                    return broken(format!("{} hat einen anderen Kunden als {}.", p.label(id), p.label(offer.0.into())));
+                }
+            }
+        }
+        ObjectRef::Document(x) => {
+            if x.sheet.is_some() && x.schematic.is_none() {
+                return broken(format!("{}: ein Blatt gehört zu einem Schema.", p.label(id)));
+            }
+        }
+        ObjectRef::AttributeDef(x) => {
+            if matches!(&x.value_type, ValueType::Choice(o) if o.is_empty()) {
+                return broken(format!("{}: eine Auswahl braucht mindestens einen Wert.", p.label(id)));
+            }
+        }
+        ObjectRef::Location(_) | ObjectRef::Company(_) | ObjectRef::Person(_) | ObjectRef::Trade(_) | ObjectRef::Schematic(_) | ObjectRef::Issue(_) => {}
+    }
+    Ok(())
+}
+
+/// Every attribute value sits on an existing object of the kind its definition names and fits its type.
+fn values(p: &Project) -> Result<(), EditError> {
+    for (holder, attr, v) in p.values() {
+        let Some(def) = p.objects().attributes.get(attr) else {
+            return Err(EditError::Dangling { from: p.label(holder), to: attr.into() });
+        };
+        if !p.objects().contains(holder) {
+            return Err(EditError::Dangling { from: p.label(attr.into()), to: holder });
+        }
+        if def.applies_to != holder.kind() {
+            return Err(EditError::Broken(format!("Das Merkmal «{}» gilt für {}, nicht für {}.", def.name(), def.applies_to.label(), p.label(holder))));
+        }
+        if !def.value_type.accepts(v) {
+            return Err(EditError::Broken(format!("{}: «{}» erwartet {}.", p.label(holder), def.name(), def.value_type.label())));
+        }
+        let targets = match v {
+            crate::Value::Ref(r) => vec![*r],
+            crate::Value::Refs(rs) => rs.clone(),
+            _ => Vec::new(),
+        };
+        for r in targets {
+            if !p.objects().contains(r) {
+                return Err(EditError::Dangling { from: p.label(holder), to: r });
+            }
+        }
+    }
+    Ok(())
+}

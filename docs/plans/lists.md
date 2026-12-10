@@ -1,7 +1,8 @@
 ---
 id: LIST
 title: Lists defined by the company, edited like a spreadsheet
-status: idea
+status: active
+branch: prj-1
 ---
 
 ## Goal
@@ -42,7 +43,7 @@ The grid (a tab like a sheet tab, opened from the top bar for the list of the cu
 
 | Id | Stage | Done when | Status |
 |---|---|---|---|
-| LIST-1 | Field catalog: every attribute of the model's objects and their relations, named, typed, with unit, writable or derived, and the operation that writes it; shared by lists, forms, filters and the SDK | every column of today's lists is a catalog field; a test fails when a model attribute has no catalog entry | open |
+| LIST-1 | Field catalog: every attribute of the model's objects and their relations, named, typed, with unit, writable or derived, and the operation that writes it; shared by lists, forms, filters and the SDK | every column of today's lists is a catalog field; a test fails when a model attribute has no catalog entry | done |
 | LIST-2 | List engine: definitions as data (source, scope, filter, group, sort, columns, output); today's lists rebuilt as shipped definitions | parity test: every shipped definition gives the same rows as today's list on the sample project | open |
 | LIST-3 | Grid, read-only: button in the top bar, tab per list, sort, filter, find, copy to Excel, live update by ids, jump from a derived cell to its source | the terminal plan of the sample project opens in one click and follows a wire drawn on the sheet without reopening | open |
 | LIST-4 | Grid, editing: bound cells, ranges, paste from Excel, fill down, find and replace; one transaction per action, rules, undo shared with the sheet; blocked cells with reason; grouped rows with their count | pasting 40 article numbers from Excel is one undo step; a paste that breaks a rule changes nothing and marks the cells | open |
@@ -53,7 +54,7 @@ The grid (a tab like a sheet tab, opened from the top bar for the list of the cu
 
 ## Notes
 
-- Whether tags may be edited in the grid is open: [tags in the list grid](../decisions/2026-12-10-tags-in-the-list-grid.md).
+- Tags stay read-only in the grid: [tags in the list grid](../decisions/2026-12-10-tags-in-the-list-grid.md).
 - Free columns ("Bemerkung") are attributes the company defines on the object kind
   ([objects with attributes](../decisions/2026-12-09-objects-with-attributes.md)), so they travel with the object
   and never live only in the list.

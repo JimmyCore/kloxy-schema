@@ -152,7 +152,10 @@ type Stats = BTreeMap<String, [usize; 3]>;
 /// Runs `steps` random operations on both stores; the first difference or broken invariant panics with seed and step.
 fn run(seed: u64, steps: usize) -> Stats {
     let (mut s, mut k, sheet, _p) = both(&format!("rules-{seed}"));
-    let symbols: Vec<Symbol> = super::placing::symbols(&s, &k).into_iter().map(|(d, _)| Symbol::Defined(d)).collect();
+    // the symbols of the project, and a coil with its contacts from the library
+    super::placing::with_libraries(&mut s, &mut k);
+    let mut symbols: Vec<Symbol> = super::placing::symbols(&s, &k).into_iter().map(|(d, _)| Symbol::Defined(d)).collect();
+    symbols.extend(["ETK003", "ET1002", "ET1007"].map(|n| Symbol::Named(n.into())));
     let mut r = Rng::new(seed);
     let mut stats = Stats::new();
     for step in 0..steps {

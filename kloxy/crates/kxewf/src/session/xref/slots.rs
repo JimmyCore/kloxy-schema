@@ -2,6 +2,7 @@
 
 use crate::library::SymbolFile;
 use crate::raw::{Line, Record};
+pub use kxmodel::placing::{slot_type, CARD_SLOT};
 
 /// Slot list of a coil Sym: (slot kind, assigned contact).
 pub fn que_slots(r: &Record) -> Vec<(String, Option<i64>)> {
@@ -38,18 +39,6 @@ pub fn master_of(r: &Record) -> Option<i64> {
         }
     }
     None
-}
-
-/// Contact type of a contact kind (`LKon_NO` -> "NO", `LKon_3L` -> "3L").
-pub(super) fn contact_type(kind: &str) -> Option<&str> {
-    kind.strip_prefix("LKon_").or_else(|| kind.strip_prefix("lKon_"))
-}
-
-/// Slot type of a PLC station symbol: one slot per card position, linked to the card overview.
-pub const CARD_SLOT: &str = "SK";
-
-pub fn slot_type(slot: &str) -> &str {
-    slot.split('_').next().unwrap_or(slot)
 }
 
 /// Contact slots and their terminal numbers from a library coil symbol.

@@ -4,3 +4,4 @@ mod checks;
 mod convert;
 mod ops;
 mod tools;
+mod wiring;
