@@ -5,7 +5,7 @@
 use super::{refused, unlink, Project};
 use crate::file::{FormKind, Item, Part, SheetEntry, SheetFile};
 use crate::map;
-use kxmodel::edit::{Book, EditError, FormDef, SheetEdit, SheetInfo};
+use kxmodel::edit::{Book, EditError, FormDef, HeadData, SheetEdit, SheetInfo};
 use kxmodel::form::{self, BookFacts, SheetFacts};
 use kxmodel::{Field, SheetId};
 use std::collections::HashSet;
@@ -52,23 +52,14 @@ impl Project {
         self.forms = forms;
     }
 
-    /// The three project texts; a project written before they were kept has them from the fields of its first sheet
-    /// that shows them.
-    fn project_texts(&self) -> [String; 3] {
-        let own = &self.folder.data.project.texts;
-        if own.iter().any(|t| !t.is_empty()) {
-            return own.clone();
-        }
-        let keys = ["Pro_0", "Pro_1", "Pro_2"];
-        let shows = self.folder.data.project.sheets.iter().filter_map(|s| self.folder.loaded(s.id)).find(|f| keys.iter().any(|k| field_on(f, k).is_some()));
-        shows.map(|f| keys.map(|k| field_on(f, k).unwrap_or_default().to_string())).unwrap_or_default()
-    }
-
-    /// Fills the data fields of every sheet from the book; only fields whose text differs change. Every sheet is read.
-    fn refresh_fields(&mut self) -> Result<(), EditError> {
-        self.load_all().map_err(read_error)?;
-        let book = BookFacts { numbers: self.folder.data.project.sheets.iter().map(|s| s.number).collect(), project: self.project_texts() };
-        let entries = self.folder.data.project.sheets.clone();
+    /// Fills the data fields of the sheets from the book, of every sheet or only of `only`; only fields whose text
+    /// differs change. The sheets are read.
+    fn refresh_fields(&mut self, only: Option<u32>) -> Result<(), EditError> {
+        let project = &self.folder.data.project;
+        let book = BookFacts { numbers: project.sheets.iter().map(|s| s.number).collect(), project: project.texts.clone() };
+        // a project written before it kept its texts keeps the texts its fields show
+        let no_texts = book.project.iter().all(String::is_empty);
+        let entries: Vec<SheetEntry> = project.sheets.iter().filter(|s| only.is_none_or(|o| o == s.id)).cloned().collect();
         for e in entries {
             let f = self.folder.sheet(e.id).map_err(read_error)?;
             let facts = sheet_facts(f, e.number);
@@ -83,6 +74,7 @@ impl Project {
                     },
                     // a sheet without its created date keeps the date its fields show
                     k if k.starts_with("Pge_cre_") && facts.created.is_empty() => continue,
+                    k if k.starts_with("Pro_") && no_texts => continue,
                     k => match form::field_text(k, &facts, &book) {
                         Some(t) => t,
                         None => continue,
@@ -132,7 +124,7 @@ impl Project {
         let at = p.sheets.iter().position(|s| s.number > number).unwrap_or(p.sheets.len());
         p.sheets.insert(at, SheetEntry { id, number });
         self.folder.put_sheet(f);
-        self.refresh_fields()?;
+        self.refresh_fields(None)?;
         Ok(SheetId::from_u32(id))
     }
 
@@ -170,7 +162,23 @@ impl Project {
         unlink(&mut data.placements, &gone);
         data.project.sheets.retain(|s| s.id != id);
         self.folder.drop_sheet(id);
-        self.refresh_fields()
+        self.refresh_fields(None)
+    }
+
+    fn set_head(&mut self, sheet: SheetId, head: &HeadData) -> Result<(), EditError> {
+        let id = sheet.as_u32();
+        if !self.folder.data.project.sheets.iter().any(|s| s.id == id) {
+            return Err(EditError::NoSheet(sheet));
+        }
+        let h = &mut self.folder.sheet(id).map_err(read_error)?.head;
+        // as in EWF: an index emptied is written as the index before the first revision
+        let index = if head.index.is_empty() && h.index != head.index { "-".to_string() } else { head.index.clone() };
+        let (title, plant, place) = (head.title.clone(), head.plant.clone(), head.place.clone());
+        if (&h.title, &h.plant, &h.place, &h.index) == (&title, &plant, &place, &index) {
+            return Ok(());
+        }
+        (h.title, h.plant, h.place, h.index) = (title, plant, place, index);
+        self.refresh_fields(Some(id))
     }
 }
 
@@ -189,10 +197,58 @@ impl Book for Project {
         Some(SheetId::from_u32(id))
     }
 
+    fn head(&self, sheet: SheetId) -> Option<HeadData> {
+        let e = self.folder.data.project.sheets.iter().find(|s| s.id == sheet.as_u32())?;
+        let facts = match self.folder.loaded(e.id) {
+            Some(f) => sheet_facts(f, e.number),
+            None => sheet_facts(&self.folder.stored(e.id)?, e.number),
+        };
+        Some(HeadData { title: facts.title, plant: facts.plant, place: facts.place, index: facts.index })
+    }
+
     fn apply_sheet(&mut self, edit: &SheetEdit) -> Result<Option<SheetId>, EditError> {
         match edit {
             SheetEdit::Add { number, title, form } => self.add_sheet(*number, title, form).map(Some),
             SheetEdit::Delete { sheet } => self.delete_sheet(*sheet).map(|_| None),
+            SheetEdit::SetHead { sheet, head } => self.set_head(*sheet, head).map(|_| None),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::file::{Header, Known, Origin, SheetHead, SheetKind};
+
+    fn sheet(title: &str, index: &str, created: &str, fields: &[(&str, &str)]) -> SheetFile {
+        let items: Vec<Item> = fields.iter().enumerate().map(|(i, (k, t))| Item::Form { id: i as u32 + 1, form: FormKind::Field((*k).into()), text: Some((*t).into()), outline: None }).collect();
+        let header = Header { number: "7".into(), format: "A3".into(), paper: [0.0; 4], frame: [0.0; 4], paths: [0.0; 4], zero: [0.0, 0.0], grid_pt: 10.0 };
+        let head = SheetHead {
+            id: 1,
+            number: 7,
+            next_id: items.len() as u32 + 1,
+            header,
+            kind: Known { value: SheetKind::Electrical, origin: Origin::Rule },
+            terminal_line_pt: None,
+            bands: None,
+            wire_origin: Origin::Rule,
+            plant: "H1".into(),
+            place: String::new(),
+            title: title.into(),
+            index: index.into(),
+            created: created.into(),
+            order: items.iter().map(Item::id).collect(),
+        };
+        SheetFile { head, items }
+    }
+
+    #[test]
+    fn a_sheet_written_before_its_head_kept_the_facts_has_title_and_index_from_its_fields() {
+        let fields = [("Pge_tit_0", "Einspeisung"), ("Pge_idx", "a"), ("Pge_anl", "=X9")];
+        let old = sheet_facts(&sheet("", "", "", &fields), 7);
+        assert_eq!((old.title.as_str(), old.index.as_str()), ("Einspeisung", "a"));
+        assert_eq!(old.plant, "H1", "plant and place come from the head only");
+        let new = sheet_facts(&sheet("", "-", "2026-12-10", &fields), 7);
+        assert_eq!((new.title.as_str(), new.index.as_str(), new.created.as_str()), ("", "-", "2026-12-10"), "a head with facts is taken as it is");
     }
 }
