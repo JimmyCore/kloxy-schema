@@ -11,6 +11,31 @@ import { useUi } from "../state";
 import { showSymbol } from "../plant/DeviceTree";
 import { CmdIcon } from "./icons";
 import { openPageProps } from "../plant/StructurePanels";
+import {
+  FILL_MODES,
+  coilText,
+  dragStart,
+  dragValue,
+  fieldTip,
+  fieldValue,
+  fillIsColor,
+  fillModeOn,
+  fmt,
+  headSub,
+  headTitle,
+  isCustomDash,
+  isMonoField,
+  parseNumberInput,
+  pinRows,
+  positionArg,
+  positionOf,
+  sheetLine,
+  sheetWhere,
+  shownNumber,
+  sizeArg,
+  styleArg,
+  textArg,
+} from "./inspector/inspectorLogic";
 
 // ---------------------------------------------------------------- Eingabefelder
 
@@ -56,14 +81,9 @@ function TextBox({ value, onCommit, mono, placeholder, label, disabled }: { valu
   );
 }
 
-const fmt = (v: number, decimals: number) => {
-  const s = (Math.round(v * 10 ** decimals) / 10 ** decimals).toFixed(decimals);
-  return (s.includes(".") ? s.replace(/0+$/, "").replace(/\.$/, "") : s).replace(/^-0$/, "0");
-};
-
 /** Zahlenfeld mit kurzer Beschriftung im Feld; Ziehen an der Beschriftung ändert den Wert (Umschalt = 10-fach). */
 function NumBox({ prefix, value, onCommit, min = -1e6, max = 1e6, step = 1, decimals = 2, suffix, disabled, mixed, label }: { prefix: string; value: number; onCommit: (v: number) => void; min?: number; max?: number; step?: number; decimals?: number; suffix?: string; disabled?: boolean; mixed?: boolean; label: string }) {
-  const shown = mixed ? "" : fmt(value, decimals);
+  const shown = shownNumber(value, decimals, mixed);
   const [d, setD] = useState(shown);
   const focus = useRef(false);
   const cancel = useRef(false);
@@ -75,8 +95,8 @@ function NumBox({ prefix, value, onCommit, min = -1e6, max = 1e6, step = 1, deci
     if (!focus.current && !drag.current) setD(shown);
   }, [shown]);
   const commit = (text: string) => {
-    const v = parseFloat(text.trim().replace(",", "."));
-    if (Number.isFinite(v) && fmt(v, decimals) !== at.current.shown) at.current.commit(Math.min(max, Math.max(min, v)));
+    const v = parseNumberInput(text, decimals, min, max, at.current.shown);
+    if (v !== null) at.current.commit(v);
     else setD(shown);
   };
   return (
@@ -88,13 +108,12 @@ function NumBox({ prefix, value, onCommit, min = -1e6, max = 1e6, step = 1, deci
           if (disabled || !prefix) return;
           e.currentTarget.setPointerCapture(e.pointerId);
           at.current = { commit: onCommit, shown };
-          drag.current = { x: e.clientX, v: Number.isFinite(value) ? value : 0 };
+          drag.current = { x: e.clientX, v: dragStart(value) };
         }}
         onPointerMove={(e) => {
           const g = drag.current;
           if (!g) return;
-          const v = Math.min(max, Math.max(min, g.v + (e.clientX - g.x) * step * (e.shiftKey ? 10 : 1)));
-          setD(fmt(v, decimals));
+          setD(fmt(dragValue(g.v, e.clientX - g.x, step, e.shiftKey, min, max), decimals));
         }}
         onPointerUp={() => {
           if (drag.current) {
@@ -201,9 +220,6 @@ function Sec({ id, title, count, children }: { id: string; title: string; count?
 
 const run = (id: string, arg: string) => void execKernel(id, arg);
 
-/** Auswahl-Signatur (`obj=<ids>;seite=N`): der Kern lehnt den Befehl ab, wenn die Auswahl inzwischen eine andere ist. */
-const selSig = (d: { page: number; sel: number[] }) => `obj=${[...d.sel].sort((a, b) => a - b).join(",")};seite=${d.page}`;
-
 // ---------------------------------------------------------------- Abschnitte
 
 function Arrange({ units }: { units: number }) {
@@ -225,8 +241,8 @@ function DeviceSections({ d, page }: { d: NonNullable<InspectDetail["device"]>; 
     <>
       <Sec id="device" title="Gerät">
         {d.fields.map((f) => (
-          <Field key={f.obj} label={f.label} tip={f.label === "Kennzeichen" ? "z. B. -K1" : f.label === "Ort" ? "z. B. +E2" : undefined}>
-            <TextBox label={f.label} mono={["Kennzeichen", "Ort", "Verweislage"].includes(f.label)} value={f.text.replace(/\n/g, f.label === "Kennzeichen" ? " " : "\n")} onCommit={(v) => run("obj.text", `${f.obj};seite=${page}\n${v}`)} />
+          <Field key={f.obj} label={f.label} tip={fieldTip(f.label)}>
+            <TextBox label={f.label} mono={isMonoField(f.label)} value={fieldValue(f.label, f.text)} onCommit={(v) => run("obj.text", textArg(f.obj, page, v))} />
           </Field>
         ))}
         {d.project && (
@@ -235,20 +251,17 @@ function DeviceSections({ d, page }: { d: NonNullable<InspectDetail["device"]>; 
           </Field>
         )}
         {d.lage && <ReadRow label="Lage" value={d.lage} mono />}
-        {d.coil && ("Ok" in d.coil ? <ReadRow label="Spule" value={d.coil.Ok} mono /> : <ReadRow label="Spule" value="keine" />)}
+        {d.coil && <ReadRow label="Spule" value={coilText(d.coil)} mono />}
       </Sec>
       {d.pins.length > 0 && (
         <Sec id="pins" title="Anschlüsse" count={d.pins.length}>
-          {d.pins
-            .map((p, i) => ({ p, i }))
-            .filter(({ i }) => i % 2 === 0)
-            .map(({ i }) => (
-              <Pair key={d.pins[i].obj} label={i + 1 < d.pins.length ? `${i + 1}, ${i + 2}` : `${i + 1}`} tip="Anschlussnummern in Symbolreihenfolge">
-                {d.pins.slice(i, i + 2).map((p, k) => (
-                  <TextBox key={p.obj} label={`Anschluss ${i + k + 1}`} mono placeholder={String(i + k + 1)} value={p.text} onCommit={(v) => run("obj.text", `${p.obj};seite=${page}\n${v}`)} />
-                ))}
-              </Pair>
-            ))}
+          {pinRows(d.pins).map(({ first, label, pins }) => (
+            <Pair key={d.pins[first].obj} label={label} tip="Anschlussnummern in Symbolreihenfolge">
+              {pins.map((p, k) => (
+                <TextBox key={p.obj} label={`Anschluss ${first + k + 1}`} mono placeholder={String(first + k + 1)} value={p.text} onCommit={(v) => run("obj.text", textArg(p.obj, page, v))} />
+              ))}
+            </Pair>
+          ))}
         </Sec>
       )}
       {d.slots.length > 0 && (
@@ -291,17 +304,11 @@ function Sections({ d }: { d: InspectDetail }) {
   const wireOnly = d.kind === "wire";
   const dev = d.device;
   const sd = d.stroke;
-  const pointPos = d.point;
   const bb = d.bbox;
-  const x = pointPos ? pointPos[0] : bb ? bb[0] : 0;
-  const y = pointPos ? pointPos[1] : bb ? bb[1] : 0;
+  const { x, y } = positionOf(d);
   const setPos = (nx?: number, ny?: number) => {
-    if (!bb) return;
-    // die Kommandozeile setzt die linke untere Ecke des Umrisses; bei einem Punkt zählt sein Mittelpunkt
-    const ox = pointPos ? bb[0] - pointPos[0] : 0;
-    const oy = pointPos ? bb[1] - pointPos[1] : 0;
-    const parts = [nx !== undefined ? `x=${fmt(nx + ox, 4)}` : "", ny !== undefined ? `y=${fmt(ny + oy, 4)}` : ""].filter(Boolean);
-    run("obj.pos", [selSig(d), ...parts].join(";"));
+    const arg = positionArg(d, nx, ny);
+    if (arg !== null) run("obj.pos", arg);
   };
   return (
     <>
@@ -326,13 +333,13 @@ function Sections({ d }: { d: InspectDetail }) {
       {d.text && (
         <Sec id="text" title="Text">
           <Field label="Inhalt" top>
-            <TextArea label="Text" value={d.text.text} onCommit={(v) => run("obj.text", `${d.text!.obj};seite=${d.page}\n${v}`)} />
+            <TextArea label="Text" value={d.text.text} onCommit={(v) => run("obj.text", textArg(d.text!.obj, d.page, v))} />
           </Field>
           <Pair label="Grösse" tip="Schriftgrösse">
-            <NumBox prefix="" label="Schriftgrösse" value={d.text.size} min={4} max={72} step={0.25} decimals={1} suffix="pt" onCommit={(v) => run("obj.style", `${selSig(d)};attr=tsize;wert=${fmt(v, 2)}`)} />
+            <NumBox prefix="" label="Schriftgrösse" value={d.text.size} min={4} max={72} step={0.25} decimals={1} suffix="pt" onCommit={(v) => run("obj.style", styleArg(d, "tsize", fmt(v, 2)))} />
           </Pair>
           <Field label="Ausrichtung">
-            <IconSeg label="Textausrichtung" items={JUST.map(({ v, Icon, tip }) => ({ key: v, tip, icon: <Icon size={16} />, on: d.text!.just === v, run: () => run("obj.style", `${selSig(d)};attr=tjust;wert=${v}`) }))} />
+            <IconSeg label="Textausrichtung" items={JUST.map(({ v, Icon, tip }) => ({ key: v, tip, icon: <Icon size={16} />, on: d.text!.just === v, run: () => run("obj.style", styleArg(d, "tjust", v)) }))} />
           </Field>
         </Sec>
       )}
@@ -345,8 +352,8 @@ function Sections({ d }: { d: InspectDetail }) {
           {d.kind !== "point" &&
             (d.rect ? (
               <Pair label="Grösse">
-                <NumBox prefix="B" label="Breite" value={d.rect[1][2]} min={1} onCommit={(v) => run("obj.size", `obj=${d.rect![0]};seite=${d.page};b=${fmt(v, 4)}`)} />
-                <NumBox prefix="H" label="Höhe" value={d.rect[1][3]} min={1} onCommit={(v) => run("obj.size", `obj=${d.rect![0]};seite=${d.page};h=${fmt(v, 4)}`)} />
+                <NumBox prefix="B" label="Breite" value={d.rect[1][2]} min={1} onCommit={(v) => run("obj.size", sizeArg(d.rect![0], d.page, "b", v))} />
+                <NumBox prefix="H" label="Höhe" value={d.rect[1][3]} min={1} onCommit={(v) => run("obj.size", sizeArg(d.rect![0], d.page, "h", v))} />
               </Pair>
             ) : (
               <Pair label="Grösse">
@@ -359,37 +366,37 @@ function Sections({ d }: { d: InspectDetail }) {
       {sd && (
         <Sec id="stroke" title="Darstellung">
           <Pair label="Stärke" tip="Linienstärke">
-            <NumBox prefix="" label="Linienstärke" value={sd.lsize ?? 1} mixed={sd.lsize === null} min={0.25} max={10} step={0.05} decimals={2} suffix="pt" onCommit={(v) => run("obj.style", `${selSig(d)};attr=lsize;wert=${fmt(v, 2)}`)} />
+            <NumBox prefix="" label="Linienstärke" value={sd.lsize ?? 1} mixed={sd.lsize === null} min={0.25} max={10} step={0.05} decimals={2} suffix="pt" onCommit={(v) => run("obj.style", styleArg(d, "lsize", fmt(v, 2)))} />
           </Pair>
           <Field label="Linientyp">
-            <select className="sg-input" aria-label="Linientyp" value={sd.lkind ?? ""} onChange={(e) => e.target.value && run("obj.style", `${selSig(d)};attr=lkind;wert=${e.target.value}`)}>
+            <select className="sg-input" aria-label="Linientyp" value={sd.lkind ?? ""} onChange={(e) => e.target.value && run("obj.style", styleArg(d, "lkind", e.target.value))}>
               {sd.lkind === null && <option value="">Gemischt</option>}
-              {sd.lkind !== null && !d.palette.dashes.some((x) => x[0] === sd.lkind) && <option value={sd.lkind}>Eigener Typ</option>}
+              {isCustomDash(sd.lkind, d.palette.dashes) && <option value={sd.lkind!}>Eigener Typ</option>}
               {d.palette.dashes.map(([code, name]) => (
                 <option key={code} value={code}>{name}</option>
               ))}
             </select>
           </Field>
           <Field label="Farbe" tip="Aderfarbe / Linienfarbe">
-            <Swatches label="Linienfarbe" colors={d.palette.colors} current={sd.lcolor} onPick={(c) => run("obj.style", `${selSig(d)};attr=lcolor;wert=${c}`)} />
+            <Swatches label="Linienfarbe" colors={d.palette.colors} current={sd.lcolor} onPick={(c) => run("obj.style", styleArg(d, "lcolor", c))} />
           </Field>
           {sd.fill && (
             <>
               <Field label="Füllung">
                 <div className="sg-seg" role="group" aria-label="Füllung">
-                  {([["Keine", 0], ["Weiss", 8], ["Farbe", 1]] as const).map(([name, v]) => {
-                    const on = v === 1 ? sd.fkind !== null && sd.fkind !== 0 && sd.fkind !== 8 : sd.fkind === v;
+                  {FILL_MODES.map(([name, v]) => {
+                    const on = fillModeOn(v, sd.fkind);
                     return (
-                      <span key={v} role="button" className={`sg-toggle${on ? " is-on" : ""}`} aria-pressed={on} onClick={() => run("obj.style", `${selSig(d)};attr=fkind;wert=${v}`)}>
+                      <span key={v} role="button" className={`sg-toggle${on ? " is-on" : ""}`} aria-pressed={on} onClick={() => run("obj.style", styleArg(d, "fkind", v))}>
                         {name}
                       </span>
                     );
                   })}
                 </div>
               </Field>
-              {sd.fkind !== null && sd.fkind !== 0 && sd.fkind !== 8 && (
+              {fillIsColor(sd.fkind) && (
                 <Field label="Füllfarbe">
-                  <Swatches label="Füllfarbe" colors={d.palette.colors} current={sd.fcolor} onPick={(c) => run("obj.style", `${selSig(d)};attr=fcolor;wert=${c}`)} />
+                  <Swatches label="Füllfarbe" colors={d.palette.colors} current={sd.fcolor} onPick={(c) => run("obj.style", styleArg(d, "fcolor", c))} />
                 </Field>
               )}
             </>
@@ -457,12 +464,12 @@ function SheetBar() {
     };
   }, [page, title, message]);
   if (!page) return null;
-  const where = props ? [props.anl && `=${props.anl}`, props.ort && `+${props.ort}`].filter(Boolean).join(" ") : "";
+  const where = sheetWhere(props);
   return (
     <div className="sg-ins-head is-two">
       <div className="t">
         <b>Blatt {page}</b>
-        <span className="what" title={title}>{[title, where].filter(Boolean).join(", ")}</span>
+        <span className="what" title={title}>{sheetLine(title, where)}</span>
       </div>
       <span className="acts">
         <button type="button" className="sg-btn sg-btn--icon" title="Blatteigenschaften" aria-label="Blatteigenschaften" onClick={() => openPageProps(page)}>
@@ -502,8 +509,8 @@ export function Inspector() {
     <div className="sg-insp">
       <div className="sg-ins-head is-two is-sticky">
         <div className="t">
-          <b className={dev ? "sg-mono" : ""} title={d?.title}>{d?.title ?? `${units} ${units === 1 ? "Objekt" : "Objekte"}`}</b>
-          <span className="what" title={d?.sub || undefined}>{[...(d?.sub ?? "").split(",").map((s) => s.trim()), `Blatt ${selPage}`].filter(Boolean).join(", ")}</span>
+          <b className={dev ? "sg-mono" : ""} title={d?.title}>{headTitle(d?.title, units)}</b>
+          <span className="what" title={d?.sub || undefined}>{headSub(d?.sub, selPage)}</span>
         </div>
         <span className="acts">
           <button type="button" className="sg-btn sg-btn--icon" title="Duplizieren (Strg+D)" aria-label="Duplizieren" onClick={() => runCommand("mod.copy")}>
