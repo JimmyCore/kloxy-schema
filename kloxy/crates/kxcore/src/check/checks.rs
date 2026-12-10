@@ -335,6 +335,16 @@ impl Document {
             let objs = s.model(page).map(|m| m.devices.iter().filter(|d| d.placement.is_some_and(|p| views.contains(&p))).map(|d| d.symbol).collect()).unwrap_or_default();
             items.push(Finding { idx: items.len(), rule: rule.into(), severity: "warnung", page, objs, at: None, text, fix: None });
         }
+        // cards in slots: the first device named is where the finding shows
+        if let Some(kp) = self.kp.as_ref() {
+            for f in crate::commands::devices::seat_findings(kp, &devs) {
+                let view = f.devices.first().and_then(|d| devs.placements_of(*d).min_by_key(|p| (p.role != kxmodel::Role::Main, p.id))).map(|p| (p.page, p.id));
+                let Some((page, view)) = view else { continue };
+                let _ = s.ensure_loaded(page);
+                let objs = s.model(page).map(|m| m.devices.iter().filter(|d| d.placement == Some(view)).map(|d| d.symbol).collect()).unwrap_or_default();
+                items.push(Finding { idx: items.len(), rule: "Steckplatz".into(), severity: "fehler", page, objs, at: None, text: f.text, fix: None });
+            }
+        }
         Ok(Findings { gen: self.gen, items, note: String::new() })
     }
 

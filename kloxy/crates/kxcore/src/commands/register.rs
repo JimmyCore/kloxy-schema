@@ -78,6 +78,8 @@ pub const COMMANDS: &[CommandSpec] = &[
     CommandSpec::page("dev.tag"),
     CommandSpec::page("dev.foreign"),
     CommandSpec::page("dev.option"),
+    CommandSpec::page("dev.addon"),
+    CommandSpec::page("dev.seat"),
     CommandSpec::page("dev.link"),
     CommandSpec::page("dev.view"),
     CommandSpec::page("dev.frame"),

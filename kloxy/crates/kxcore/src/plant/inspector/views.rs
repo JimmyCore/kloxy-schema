@@ -104,7 +104,12 @@ pub(super) fn views(devs: &Devices, view: PlacementId, ty: Option<&DeviceType>, 
             .collect();
         if let Some(t) = ty {
             out.device_type = if t.name.is_empty() { t.typ.clone() } else { format!("{} {}", t.typ, t.name) };
-            out.options = t.options.iter().map(|o| OptionRow { key: o.key.clone(), label: o.label.clone(), on: chosen.iter().any(|k| k.eq_ignore_ascii_case(&o.key)) }).collect();
+            out.options = t
+                .options
+                .iter()
+                .filter(|o| !kxsdk::devices::mounting::is_addon_key(&o.key))
+                .map(|o| OptionRow { key: o.key.clone(), label: o.label.clone(), on: chosen.iter().any(|k| k.eq_ignore_ascii_case(&o.key)) })
+                .collect();
         }
     }
     Some(out)

@@ -2,7 +2,7 @@
 id: DEV
 title: Devices as real hardware, shown in parts
 status: active
-branch: dev-8
+branch: dev-9
 ---
 
 ## Goal
@@ -54,7 +54,7 @@ confirmed one an error.
 | DEV-5 | Device type: connections with kind, role and limits, options with their extra terminals; Saia module types become the first source | a pump type with the option "Störmeldung" offers its extra terminals under the pump's tag; all Saia cards load as device types without loss | done |
 | DEV-6 | Symbol editor bound to the device type: table of connections beside the drawing, a pin is drawn by assigning a connection, part symbols share the connections, completeness check (each connection shown at most once per part set); existing symbols matched by pin name, marked estimated | a contactor type gets coil, main contacts and auxiliary contacts as part symbols in the editor, and the check lists what is not shown | done |
 | DEV-8 | Wiring rules in `kxsdk::rules`: voltage or AC/DC against a connection's limits, L on PE, signal the channel cannot read (also after its setting), more contacts drawn than the device has, supply or fuse overloaded | each rule has a test that triggers it on the sample project and its domain message; mouse, AI and generated sheets are checked alike | open |
-| DEV-9 | Add-ons, plugs and slots for every device: "mounts on" with place and count, contacts in the carrier's mirror; plug type, coding and counterpart; slots and bus budget as today for Saia, now general | an auxiliary contact block on `-Q1` shows its 13/14 as contacts of `-Q1`; a third side block is rejected; a card in a slot that does not take it is a finding | open |
+| DEV-9 | Add-ons, plugs and slots for every device: "mounts on" with place and count, contacts in the carrier's mirror; plug type, coding and counterpart; slots and bus budget as today for Saia, now general | an auxiliary contact block on `-Q1` shows its 13/14 as contacts of `-Q1`; a third side block is rejected; a card in a slot that does not take it is a finding | done |
 | DEV-10 | Device types from documents: BMEcat and ETIM, and the AI reading a data sheet PDF into connections and options, each value marked estimated until confirmed | a data sheet of a pump gives a device type whose terminals match the sheet; the user confirms or corrects in the editor | open |
 | DEV-11 | Symbol size per placement: scale in steps that keep the pins on the grid, wires follow as in a move; "Standardgrösse" draws the symbol again from the library at its normal size (as symbol swap does, wires stay); the default size per symbol role is a company setting; one model operation, so mouse, AI and generator share it | a contactor on the sample project scaled to 150 % and back to standard gives the sheet's original bytes; its wires stay connected; the EWF file opens unchanged in structure | unclear |
 
@@ -69,3 +69,5 @@ confirmed one an error.
   `kxsdk::rules`, features in `kxplant`, EWF kinds only in `kxewf`; no new edges in the layer test.
 - Inner connections (bridges, switching paths, sources and loads inside a device) are struck for now
   ([decision](../decisions/2026-12-10-no-inner-connections-for-now.md)).
+- Add-ons and cards in slots are project data at the carrier; plugs are type data only so far
+  ([decision](../decisions/2026-12-10-addons-and-slots-per-project.md)).

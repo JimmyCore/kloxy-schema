@@ -219,6 +219,8 @@ fn exec_core(w: &mut Workspace, id: &str, arg: Option<&str>) -> CommandOut {
         "dev.tag" => set_tag(w, arg.unwrap_or("")),
         "dev.foreign" => devices::set_foreign(w, arg),
         "dev.option" => devices::set_option(w, arg),
+        "dev.addon" => devices::set_addon(w, arg),
+        "dev.seat" => devices::set_seat(w, arg),
         "dev.link" => devices::link(w, arg),
         "dev.view" => devices::add_view(w, arg),
         "dev.frame" => devices::frame(w),

@@ -1,5 +1,6 @@
 //! Devices and their data: articles, catalog, device tree, inspector, cabinet, terminals, supplied by others.
 
+mod anbau;
 mod ansichten;
 mod artikel;
 mod artikelstamm;

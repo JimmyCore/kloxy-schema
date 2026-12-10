@@ -112,6 +112,27 @@ pub struct KProject {
     /// options of the device type chosen per device (fault signal, 0–10 V input), by option key
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub device_options: Vec<DeviceOptions>,
+    /// add-ons mounted on devices (auxiliary contact blocks), by device type id
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub addons: Vec<AddOn>,
+    /// cards plugged into a slot of a carrier device
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub seats: Vec<Seat>,
+}
+
+/// An add-on of the device type `typ` (id) mounted on `carrier`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AddOn {
+    pub carrier: kxmodel::DeviceId,
+    pub typ: String,
+}
+
+/// The device `card` plugged into slot `slot` of the device `carrier`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Seat {
+    pub card: kxmodel::DeviceId,
+    pub carrier: kxmodel::DeviceId,
+    pub slot: String,
 }
 
 /// The options chosen for one device.
@@ -170,6 +191,27 @@ impl KProject {
         if list.is_empty() {
             self.device_options.remove(i);
         }
+        true
+    }
+
+    /// The add-ons mounted on the device, by device type id, in the order they were mounted.
+    pub fn addons_of(&self, d: kxmodel::DeviceId) -> Vec<&str> {
+        self.addons.iter().filter(|a| a.carrier == d).map(|a| a.typ.as_str()).collect()
+    }
+
+    /// Where the card is plugged in.
+    pub fn seat_of(&self, card: kxmodel::DeviceId) -> Option<&Seat> {
+        self.seats.iter().find(|s| s.card == card)
+    }
+
+    /// Plugs the card into a slot, or takes it out (`None`); returns whether that changed anything.
+    pub fn set_seat(&mut self, card: kxmodel::DeviceId, at: Option<(kxmodel::DeviceId, &str)>) -> bool {
+        let new = at.map(|(carrier, slot)| Seat { card, carrier, slot: slot.trim().to_string() });
+        if self.seat_of(card) == new.as_ref() {
+            return false;
+        }
+        self.seats.retain(|s| s.card != card);
+        self.seats.extend(new);
         true
     }
 
