@@ -19,7 +19,10 @@ name has to disappear everywhere, without losing data.
   the same folder ([project like a solution](2026-12-10-project-like-a-solution.md)).
 - Existing data moves once, the first time it is asked for: renamed when only the former name exists. Nothing is
   copied or merged; when both exist, the current name wins and the former one stays untouched. A key in the
-  keychain moves when it is first read.
+  keychain is copied when it is first read and stays under the former name, so an app of an earlier version keeps
+  working.
+- Tests never touch the user's keychain: the check sets `KLOXY_KEYRING=off` (keychain in memory) and removes API keys
+  from the environment of every test binary.
 - Former names appear only in `kxsdk::files::former`, the keychain, the EWF logo subject and the app's takeover of its
   WebView data; a test fails anywhere else.
 - This also replaces the line on `schemagpt` names in [kx names, one folder](2026-12-08-kx-names-one-folder.md).

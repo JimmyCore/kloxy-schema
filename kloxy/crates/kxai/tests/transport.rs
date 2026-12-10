@@ -116,6 +116,21 @@ fn keyring_round_trip() {
     assert_eq!(kxai::secrets::load(id), None);
 }
 
+/// A key stored only under the former product name is copied to the current one and stays where it was, so an older
+/// version of the app keeps working. Runs on the keychain in memory, never on the user's real keys.
+#[test]
+fn a_key_of_the_former_name_is_copied_and_stays() {
+    std::env::set_var("KLOXY_KEYRING", "off");
+    let id = "takeover-test";
+    kxai::secrets::store_former_for_test(id, "sk-alt").unwrap();
+    assert_eq!(kxai::secrets::load(id).as_deref(), Some("sk-alt"));
+    // the copy is found under the current name even after the former entry is gone
+    kxai::secrets::store_former_for_test(id, "").unwrap();
+    assert_eq!(kxai::secrets::load(id).as_deref(), Some("sk-alt"));
+    kxai::secrets::remove(id).unwrap();
+    assert_eq!(kxai::secrets::load(id), None);
+}
+
 // ---------------------------------------------------------------- Streaming
 
 use kxai::{Delta, Streaming};
