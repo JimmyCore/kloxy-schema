@@ -1,5 +1,5 @@
-//! Tagessumme, Tagesgrenze, Angaben je Auftrag für den Leitstand.
-//! Anfragen gehen an einen Mini-Server auf 127.0.0.1, der nacheinander feste Antworten gibt und die Anfragen zurückmeldet.
+//! Day total, daily limit, details per task for the control panel.
+//! Requests go to a mini server on 127.0.0.1 that gives fixed answers one after the other and reports the requests back.
 
 use kxagents::agents::{Status, Store, Who};
 use kxagents::day::Ledger;
@@ -18,17 +18,17 @@ fn temp_dir(tag: &str) -> PathBuf {
     std::fs::create_dir_all(&dir).unwrap();
     dir
 }
-/// Antwort mit Text.
+/// Answer with text.
 fn text(t: &str) -> Value {
     json!({"choices": [{"message": {"content": t}, "finish_reason": "stop"}], "usage": {"prompt_tokens": 20, "completion_tokens": 4}})
 }
 
-/// Antwort mit einem Werkzeugaufruf.
+/// Answer with a tool call.
 fn call(id: &str, name: &str, args: Value) -> Value {
     json!({"choices": [{"message": {"content": "", "tool_calls": [{"id": id, "type": "function", "function": {"name": name, "arguments": args.to_string()}}]}, "finish_reason": "tool_calls"}], "usage": {"prompt_tokens": 20, "completion_tokens": 4}})
 }
 
-/// Mini-Server: beantwortet die Verbindungen der Reihe nach mit `replies`; `delay` vor der ersten Antwort.
+/// Mini server: answers the connections in order with `replies`; `delay` before the first answer.
 fn serve(replies: Vec<Value>, delay: Duration) -> (String, std::thread::JoinHandle<Vec<Value>>) {
     let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let base = format!("http://{}/v1", l.local_addr().unwrap());
@@ -98,7 +98,7 @@ fn wait_idle(w: &mut Workspace) {
 fn sess(w: &Workspace, id: u64) -> &kxagents::agents::ChatSession {
     w.ai.sessions.iter().find(|s| s.id == id).unwrap()
 }
-/// Kern mit einer Arbeitskopie der Mehrzweckhalle Nord (als `_p` halten: beim Drop wird sie gelöscht).
+/// Core with a working copy of Mehrzweckhalle Nord (hold it as `_p`: it is deleted on drop).
 fn open_copy(tag: &str) -> (Workspace, kxtest::Projekt) {
     let p = kxtest::Projekt::mehrzweckhalle(&format!("day-{tag}"));
     let w = Workspace::open(p.path());
@@ -124,7 +124,7 @@ fn the_day_limit_stops_and_can_be_raised_for_today() {
     let (mut w, sid, _p) = kern("limit", &base);
     assert_eq!(w.ai_day().limit, 1.0);
     w.ai_send(sid, "Lies", 0).unwrap();
-    // der Test-Server hat keinen Preis: die Tagessumme setzt der Test (andere Aufträge haben sie verbraucht)
+    // the test server has no price: the test sets the day total (other tasks used it up)
     w.ai.day.cost = 1.5;
     wait_idle(&mut w);
     let s = sess(&w, sid);
@@ -133,19 +133,19 @@ fn the_day_limit_stops_and_can_be_raised_for_today() {
     let t = w.ai_tasks().into_iter().find(|t| t.id == sid).unwrap();
     assert_eq!(t.need, "Tagesgrenze");
     assert!(w.ai_send(sid, "noch was", 0).unwrap_err().contains("Tagesgrenze"));
-    // „Heute weiter“: nur für heute verdoppelt, die Einstellung bleibt
+    // "Heute weiter": doubled for today only, the setting stays
     w.ai_answer(sid, Answer::Continue, 0).unwrap();
     assert_eq!(w.ai_day().limit, 2.0);
     assert_eq!(settings::with(|x| x.tasks.day_limit), 1.0);
     wait_idle(&mut w);
     assert_eq!(sess(&w, sid).status, Status::Done);
     h.join().unwrap();
-    // ein anderer Auftrag darf über der Grenze nicht mehr anfangen
+    // another task may not start over the limit any more
     w.ai.day.cost = 2.5;
     let other = w.ai_new_task(7).unwrap();
     let e = w.ai_send(other, "x", 0).unwrap_err();
     assert!(e.contains("Tagesgrenze") && e.contains("2.50"), "{e}");
-    // ohne Grenze: frei
+    // without a limit: free
     settings::update(&json!({"tasks": {"day_limit": 0}})).unwrap();
     assert_eq!(w.ai_day().limit, 0.0);
     settings::reset_for_tests();
@@ -165,12 +165,12 @@ fn the_day_total_is_kept_and_starts_new_each_day() {
     let file = dir.join("auftraege").join("heute.json");
     let saved: Ledger = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
     assert_eq!(saved.cost, 0.75);
-    // nächster Start am selben Tag: die Summe ist wieder da
+    // next start on the same day: the total is back
     let (mut w2, _p2) = open_copy("ledger2");
     w2.ai.tasks_dir = Some(dir.join("auftraege"));
     w2.ai_set_clock(60);
     assert_eq!(w2.ai_day().cost, 0.75);
-    // ein Zähler von gestern gilt nicht mehr
+    // a counter from yesterday no longer applies
     std::fs::write(&file, json!({"day": saved.day - 1, "cost": 9.0, "raised": 20.0}).to_string()).unwrap();
     let (mut w3, _p3) = open_copy("ledger3");
     w3.ai.tasks_dir = Some(dir.join("auftraege"));
@@ -193,7 +193,7 @@ fn the_list_knows_mode_steps_and_pages() {
     assert_eq!(t.mode, "freigabe");
     assert_eq!(t.steps, (1, 3));
     assert_eq!(t.pages, "12–13");
-    // die Liste im Index liest die neuen Felder auch ohne sie (ältere Dateien)
+    // the list in the index reads the new fields also without them (older files)
     let old: kxagents::tasks::TaskSummary = serde_json::from_value(json!({"id": 1, "agent": 7, "title": "alt"})).unwrap();
     assert_eq!((old.steps, old.pages.as_str()), ((0, 0), ""));
     let _ = Value::Null;

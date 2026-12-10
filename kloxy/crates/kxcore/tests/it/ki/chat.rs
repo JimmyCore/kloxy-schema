@@ -1,6 +1,6 @@
-//! Tests des Chats ohne Fenster und ohne echtes Netz: Anhänge, Wahl für die Sitzung, Quellen und Sprache.
-//! Anfragen gehen an einen Mini-Server auf 127.0.0.1, der eine feste Antwort gibt und die Anfrage zurückmeldet.
-//! Die Einstellungen liegen in Wegwerf-Dateien, nie in den echten Einstellungen des Nutzers.
+//! Tests of the chat without window and without real network: attachments, choice for the session, sources and voice.
+//! Requests go to a mini server on 127.0.0.1 that gives a fixed answer and reports the request back.
+//! The settings live in throwaway files, never in the user's real settings.
 
 use kxagents::agents::{Agent, Perms, Status, Store};
 use kxagents::chat;
@@ -21,7 +21,7 @@ fn temp_dir(tag: &str) -> PathBuf {
     dir
 }
 
-/// Mini-Server: nimmt eine Verbindung an, liest die Anfrage ganz, antwortet fest. Liefert Adresse (bis `/v1`) und die Anfrage.
+/// Mini server: accepts a connection, reads the request completely, answers with a fixed answer. Returns the address (up to `/v1`) and the request.
 fn serve_once(status: u16, content_type: &'static str, body: Vec<u8>) -> (String, std::thread::JoinHandle<(String, Vec<u8>)>) {
     let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let base = format!("http://{}/v1", l.local_addr().unwrap());
@@ -50,7 +50,7 @@ fn serve_once(status: u16, content_type: &'static str, body: Vec<u8>) -> (String
     (base, h)
 }
 
-/// Kern ohne Dokument, ein lokaler Anbieter ohne Schlüssel, ein Agent „Fragen“ (ohne Zeichnen).
+/// Core without document, a local provider without key, an agent "Fragen" (without drawing).
 fn fresh(tag: &str, base: &str) -> (Workspace, u64, u64) {
     let mut w = Workspace::default();
     w.ai.agents = Store::default();
@@ -90,7 +90,7 @@ fn answer(text: &str) -> Vec<u8> {
     json!({"choices": [{"message": {"content": text}, "finish_reason": "stop"}], "usage": {"prompt_tokens": 20, "completion_tokens": 4}}).to_string().into_bytes()
 }
 
-// ------------------------------------------------------------------ Anhänge
+// ------------------------------------------------------------------ Attachments
 
 #[test]
 fn attachments_are_checked_listed_and_removed() {
@@ -100,16 +100,16 @@ fn attachments_are_checked_listed_and_removed() {
     w.ai_attach_bytes(sid, "Liste.csv", "Typ;Preis\nNV24A;120".as_bytes()).unwrap();
     let snap = w.ai_snapshot();
     assert_eq!(snap.sessions[0].files.len(), 2);
-    // ein Pfad darf nicht in den Namen: nur der Dateiname zählt
+    // a path must not enter the name: only the file name counts
     assert_eq!(w.ai_attach_bytes(sid, "C:\\geheim\\Notiz.txt", b"Hallo").unwrap().name, "Notiz.txt");
-    // nicht unterstützt, leer, zu gross, doppelt
+    // unsupported, empty, too large, duplicate
     assert!(w.ai_attach_bytes(sid, "a.docx", b"PK\x03\x04").unwrap_err().contains("nicht unterstützt"));
     assert!(w.ai_attach_bytes(sid, "leer.txt", b"").unwrap_err().contains("leer"));
     assert!(w.ai_attach_bytes(sid, "gross.png", &png(6 * 1024 * 1024)).unwrap_err().contains("zu gross"));
     assert!(w.ai_attach_bytes(sid, "Foto.png", &png(2048)).unwrap_err().contains("schon angehängt"));
-    // eine kaputte Excel-Datei wird verständlich gemeldet
+    // a broken Excel file is reported understandably
     assert!(w.ai_attach_bytes(sid, "Liste.xlsx", b"kein zip").unwrap_err().contains("Excel"));
-    // entfernen
+    // remove
     w.ai_detach(sid, 0).unwrap();
     assert_eq!(w.ai_snapshot().sessions[0].files[0].name, "Liste.csv");
     assert!(w.ai_detach(sid, 9).is_err());
@@ -125,7 +125,7 @@ fn attachment_limits_per_message_are_enforced() {
     assert!(w.ai_attach_bytes(sid, "elf.txt", b"zu viel").unwrap_err().contains("Höchstens 10"));
     w.ai_reset(sid);
     assert!(w.ai_snapshot().sessions[0].files.is_empty(), "ein neues Gespräch beginnt ohne Anhänge");
-    // zusammen höchstens 30 MB: drei Textdateien zu je 11 MB
+    // together at most 30 MB: three text files of 11 MB each
     let big = |n: usize| "a".repeat(n * 1024 * 1024).into_bytes();
     w.ai_attach_bytes(sid, "a.txt", &big(11)).unwrap();
     w.ai_attach_bytes(sid, "b.txt", &{
@@ -162,7 +162,7 @@ fn attachments_can_be_switched_off_and_the_checker_reads_none() {
     assert!(w.ai_attach_bytes(sid, "a.txt", b"x").unwrap_err().contains("ausgeschaltet"));
     assert!(!w.ai_chat_options(sid).unwrap().attachments);
     w.ai.config.attachments = true;
-    // der Prüfer (ohne KI) liest nichts
+    // the checker (without AI) reads nothing
     let check = w.ai.agents.agents.iter().find(|a| a.builtin.is_some()).unwrap().id;
     let cs = w.ai_session_for(check).unwrap();
     assert!(w.ai_attach_bytes(cs, "a.txt", b"x").unwrap_err().contains("ohne KI"));
@@ -175,7 +175,7 @@ fn files_go_with_the_message_and_the_reply_comes_back() {
     let (mut w, _, sid) = fresh("send", &base);
     w.ai_attach_bytes(sid, "Schrank.png", &png(500)).unwrap();
     w.ai_attach_bytes(sid, "Liste.csv", "Typ;Preis\nNV24A;120".as_bytes()).unwrap();
-    // nur Anhänge, kein Text: der Auftrag ist „Siehe Anhang.“
+    // only attachments, no text: the task is "Siehe Anhang."
     w.ai_send(sid, "", 1).unwrap();
     wait_done(&mut w);
     let (_, body) = server.join().unwrap();
@@ -207,7 +207,7 @@ fn a_pdf_for_a_provider_without_pdf_reading_carries_a_note() {
     assert!(f.note.contains("keine PDFs"), "{}", f.note);
 }
 
-// ------------------------------------------------------------------ Wahl für die Sitzung
+// ------------------------------------------------------------------ Choice for the session
 
 #[test]
 fn the_session_choice_overrides_model_and_effort_and_can_be_reset() {
@@ -219,7 +219,7 @@ fn the_session_choice_overrides_model_and_effort_and_can_be_reset() {
     assert!(o.models.iter().any(|m| m.model == "test-schnell" && m.tier == "Schnell"));
     assert!(o.models.iter().any(|m| m.model == "test-modell" && m.tier == "Stark"));
     assert!(o.efforts.contains(&"high"));
-    // Fehler: unbekannter Anbieter, unbekannte Denkstufe
+    // error: unknown provider, unknown thinking level
     assert!(w.ai_chat_set(sid, ChatChoice { provider: "weg".into(), model: "x".into(), ..Default::default() }).unwrap_err().contains("gibt es nicht"));
     assert!(w.ai_chat_set(sid, ChatChoice { effort: "wild".into(), ..Default::default() }).unwrap_err().contains("Denkstufe"));
     w.ai_chat_set(sid, ChatChoice { provider: "lokal".into(), model: " test-schnell ".into(), effort: "low".into(), web: None }).unwrap();
@@ -229,14 +229,14 @@ fn the_session_choice_overrides_model_and_effort_and_can_be_reset() {
     let snap = w.ai_snapshot();
     assert!(snap.sessions[0].changed && snap.sessions[0].effective.ends_with("test-schnell"));
     assert!(snap.agents.iter().any(|a| a.model.ends_with("test-modell")));
-    // die Anfrage geht mit dem gewählten Modell
+    // the request goes with the chosen model
     w.ai_send(sid, "Hallo", 1).unwrap();
-    // während der Arbeit lässt sich nichts ändern
+    // while working nothing can be changed
     assert!(w.ai_chat_set(sid, ChatChoice::default()).unwrap_err().contains("arbeitet"));
     wait_done(&mut w);
     let (_, body) = server.join().unwrap();
     assert_eq!(serde_json::from_slice::<serde_json::Value>(&body).unwrap()["model"], "test-schnell");
-    // zurück zum Agenten
+    // back to the agent
     w.ai_chat_set(sid, ChatChoice::default()).unwrap();
     assert!(w.ai_chat_options(sid).unwrap().effective.ends_with("test-modell"));
     assert!(!w.ai_snapshot().sessions[0].changed);
@@ -245,27 +245,27 @@ fn the_session_choice_overrides_model_and_effort_and_can_be_reset() {
 #[test]
 fn internet_follows_the_agents_right_the_provider_and_the_conversation() {
     let (mut w, id, sid) = fresh("web", "http://127.0.0.1:9/v1");
-    // ein lokaler Anbieter hat keine Websuche
+    // a local provider has no web search
     let o = w.ai_chat_options(sid).unwrap();
     assert!(!o.web.available && !o.web.on && o.web.note.contains("keine eigene Websuche"), "{:?}", o.web);
-    // Anthropic mit Recht: schaltbar, standardmässig an
+    // Anthropic with the right: switchable, on by default
     w.ai.config = AiConfig::default();
     let o = w.ai_chat_options(sid).unwrap();
     assert!(o.web.available && o.web.on, "{:?}", o.web);
     w.ai_chat_set(sid, ChatChoice { web: Some(false), ..Default::default() }).unwrap();
     let o = w.ai_chat_options(sid).unwrap();
     assert!(o.web.available && !o.web.on);
-    // „an“ ist der Normalfall und steht nicht als Wahl da
+    // "on" is the normal case and does not stand there as a choice
     w.ai_chat_set(sid, ChatChoice { web: Some(true), ..Default::default() }).unwrap();
     assert_eq!(w.ai.sessions[0].choice.web, None);
     assert!(w.ai_chat_options(sid).unwrap().web.on);
-    // der Agent hat das Recht nicht (Agentenverwaltung)
+    // the agent does not have the right (agent management)
     let mut a = w.ai.agents.get(id).unwrap().clone();
     a.perms.web = false;
     w.agent_update(a).unwrap();
     let o = w.ai_chat_options(sid).unwrap();
     assert!(!o.web.available && !o.web.on && o.web.note.contains("Recht"), "{:?}", o.web);
-    // Websuche in den Einstellungen aus
+    // web search off in the settings
     let mut a = w.ai.agents.get(id).unwrap().clone();
     a.perms.web = true;
     w.agent_update(a).unwrap();
@@ -273,13 +273,13 @@ fn internet_follows_the_agents_right_the_provider_and_the_conversation() {
     w.ai.config.web.fetch = false;
     assert!(w.ai_chat_options(sid).unwrap().web.note.contains("ausgeschaltet"));
     w.ai.config.web.search = true;
-    // nach der ersten Nachricht gilt es für das ganze Gespräch
+    // after the first message it holds for the whole conversation
     w.ai.sessions[0].conversation.push(Message::user_text("Hallo"));
     w.ai.sessions[0].web = Some(Default::default());
     let o = w.ai_chat_options(sid).unwrap();
     assert!(!o.web.available && !o.web.on && o.web.note.contains("ganze Gespräch"), "{:?}", o.web);
     assert!(w.ai_chat_set(sid, ChatChoice { web: Some(false), ..Default::default() }).unwrap_err().contains("ganze Gespräch"));
-    // ein neues Gespräch gibt es wieder frei
+    // a new conversation frees it again
     w.ai_reset(sid);
     w.ai_chat_set(sid, ChatChoice { web: Some(false), ..Default::default() }).unwrap();
 }
@@ -294,13 +294,13 @@ fn the_choice_survives_a_new_conversation_and_the_checker_has_none() {
     let cs = w.ai_session_for(check).unwrap();
     assert!(w.ai_chat_set(cs, ChatChoice { effort: "high".into(), ..Default::default() }).unwrap_err().contains("ohne KI"));
     assert!(w.ai_chat_set(cs, ChatChoice::default()).is_ok());
-    // apply_choice lässt den Prüfer in Ruhe
+    // apply_choice leaves the checker alone
     let mut a = w.ai.agents.get(check).unwrap().clone();
     chat::apply_choice(&mut a, &ChatChoice { model: "x".into(), provider: "y".into(), effort: "max".into(), web: Some(false) });
     assert!(a.model.is_empty() && a.effort.is_empty());
 }
 
-// ------------------------------------------------------------------ Quellen
+// ------------------------------------------------------------------ Sources
 
 #[test]
 fn sources_come_from_the_citations_without_duplicates() {
@@ -333,7 +333,7 @@ fn sources_come_from_the_citations_without_duplicates() {
     assert!(chat::sources_of(&Message::user_text("x")).is_empty());
 }
 
-// ------------------------------------------------------------------ Sprache: Rechnung
+// ------------------------------------------------------------------ Voice: calculation
 
 fn sine(rate: u32, hz: f32, secs: f32) -> Vec<f32> {
     (0..(rate as f32 * secs) as usize).map(|i| (i as f32 / rate as f32 * hz * std::f32::consts::TAU).sin() * 0.5).collect()
@@ -364,7 +364,7 @@ fn recording_math_mixes_resamples_and_scales_the_level() {
 fn recordings_without_speech_are_not_sent() {
     assert!(kv::recording_problem(&Audio { sample_rate: 16_000, samples: vec![0.1; 1000] }).unwrap().contains("Zu kurz"));
     assert!(kv::recording_problem(&Audio { sample_rate: 16_000, samples: vec![0.0; 32_000] }).unwrap().contains("kein Ton"));
-    // nur Rauschen knapp über der Schwelle, aber ohne lautere Stellen: keine Sprache
+    // only noise just above the threshold, but without louder places: no speech
     assert!(kv::recording_problem(&Audio { sample_rate: 16_000, samples: vec![0.0005; 32_000] }).is_some());
     assert_eq!(
         kv::recording_problem(&{
@@ -390,7 +390,7 @@ fn spoken_text_drops_markdown_and_starts_short() {
     assert!(long.chars().count() <= kv::MAX_SPEECH_CHARS && long.ends_with('.'));
 }
 
-// ------------------------------------------------------------------ Sprache: Einstellung und Aufträge
+// ------------------------------------------------------------------ Voice: setting and tasks
 
 #[test]
 fn the_voice_setting_is_checked_saved_and_reloaded() {
@@ -399,7 +399,7 @@ fn the_voice_setting_is_checked_saved_and_reloaded() {
     assert!(!i.ready && i.problem.contains("ausgeschaltet"));
     assert_eq!(i.providers.len(), 1, "nur Anbieter, die Sprache erkennen");
     assert!(i.voices.contains(&"coral") && i.tts_models.contains(&"tts-1"));
-    // an, aber ohne Anbieter / mit Anthropic / ohne Modell
+    // on, but without provider / with Anthropic / without model
     let on = VoiceConfig { enabled: true, ..VoiceConfig::default() };
     assert!(w.voice_set(on.clone()).unwrap_err().contains("Anbieter"));
     let mut cfg = AiConfig::default();
@@ -410,7 +410,7 @@ fn the_voice_setting_is_checked_saved_and_reloaded() {
     w.ai.config = saved;
     assert!(w.voice_set(VoiceConfig { stt_provider: "lokal".into(), stt_model: " ".into(), ..on.clone() }).unwrap_err().contains("Erkennungsmodell"));
     assert!(w.voice_set(VoiceConfig { stt_provider: "lokal".into(), language: "viel zu lang hier".into(), ..on.clone() }).unwrap_err().contains("Kürzel"));
-    // gültig: übernommen und gespeichert
+    // valid: taken over and saved
     let good = VoiceConfig { stt_provider: "lokal".into(), language: " de ".into(), speak_replies: true, ..on };
     w.voice_set(good).unwrap();
     assert!(w.voice_info().ready, "{}", w.voice_info().problem);
@@ -419,7 +419,7 @@ fn the_voice_setting_is_checked_saved_and_reloaded() {
     let back = kv::load_voice_file(&path).unwrap();
     assert!(back.enabled && back.speak_replies && back.stt_provider == "lokal");
     assert!(!std::fs::read_to_string(&path).unwrap().to_lowercase().contains("key"), "die Datei kennt keine Schlüssel");
-    // ein defekte Datei wird ignoriert
+    // a broken file is ignored
     std::fs::write(&path, "{kaputt").unwrap();
     assert!(kv::load_voice_file(&path).is_none());
     assert!(kv::load_voice_file(&path.with_file_name("nicht-da.json")).is_none());
@@ -429,13 +429,13 @@ fn the_voice_setting_is_checked_saved_and_reloaded() {
 fn recognition_runs_against_the_provider_and_explains_failures() {
     let (base, server) = serve_once(200, "application/json", r#"{"text": " Zeichne ein Schütz -K1 "}"#.as_bytes().to_vec());
     let (mut w, _, _) = fresh("stt", &base);
-    // ausgeschaltet: ein Hinweis
+    // switched off: a hint
     assert!(w.voice_stt_job().err().unwrap().contains("ausgeschaltet"));
     w.voice_set(VoiceConfig { enabled: true, stt_provider: "lokal".into(), ..VoiceConfig::default() }).unwrap();
     let job = w.voice_stt_job().unwrap();
-    // Stille geht nicht ins Netz
+    // silence does not go to the network
     assert!(job.run(Audio { sample_rate: 16_000, samples: vec![0.0; 32_000] }).unwrap_err().contains("kein Ton"));
-    // Sprache: der Text kommt bereinigt zurück, Sprache und Fachwörter gehen mit
+    // speech: the text comes back cleaned, language and technical terms go along
     let mut s = vec![0.0f32; 16_000];
     s.extend(sine(16_000, 220.0, 1.0));
     let text = job.run(Audio { sample_rate: 16_000, samples: s }).unwrap();
@@ -456,7 +456,7 @@ fn recognition_errors_are_german_sentences() {
     let e = w.voice_stt_job().unwrap().run(Audio { sample_rate: 16_000, samples: s }).unwrap_err();
     assert!(e.starts_with("Spracherkennung:"), "{e}");
     server.join().unwrap();
-    // „nichts verstanden“, wenn der Dienst nur Floskeln zurückgibt
+    // "nothing understood" when the service only returns filler phrases
     let (base, server) = serve_once(200, "application/json", br#"{"text": "Untertitel im Auftrag des ZDF"}"#.to_vec());
     let (mut w, _, _) = fresh("stt-empty", &base);
     w.voice_set(VoiceConfig { enabled: true, stt_provider: "lokal".into(), ..VoiceConfig::default() }).unwrap();
@@ -472,14 +472,14 @@ fn the_ai_voice_returns_a_wav_and_falls_back_to_the_system_voice() {
     let pcm: Vec<u8> = (0..2400i16).flat_map(|i| (i * 10).to_le_bytes()).collect();
     let (base, server) = serve_once(200, "audio/pcm", pcm);
     let (mut w, _, _) = fresh("tts", &base);
-    // Systemstimme gewählt: kein Auftrag für die KI-Stimme
+    // system voice chosen: no job for the AI voice
     w.voice_set(VoiceConfig { ai_voice: false, ..VoiceConfig::default() }).unwrap();
     assert!(w.voice_tts_job().unwrap().is_none());
-    // KI-Stimme ohne Anbieter: Hinweis statt Absturz
+    // AI voice without provider: hint instead of a crash
     w.ai.config.voice.ai_voice = true;
     w.ai.config.voice.stt_provider.clear();
     assert!(w.voice_tts_job().err().unwrap().contains("Anbieter"));
-    // Probehören mit dem Entwurf, bevor er gespeichert ist
+    // trial listening with the draft before it is saved
     let draft = VoiceConfig { stt_provider: "lokal".into(), ai_voice: true, ..VoiceConfig::default() };
     let job = w.voice_tts_job_with(&draft).unwrap().unwrap();
     let wav = job.wav("Hallo, das ist ein Test.").unwrap();

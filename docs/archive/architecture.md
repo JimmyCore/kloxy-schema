@@ -1,8 +1,6 @@
 ---
-id: ARCH
-title: Clean layers and small modules
-status: active
-branch: arch-4
+status: archived
+summary: Clean layers and small modules (ARCH): kloxy/ with kx crates, layer test, kxsdk by domain, crates cut out of the core, workspace parts with the field test kern::teile, mixed files and frontend split by responsibility; done.
 ---
 
 ## Goal
@@ -48,8 +46,8 @@ feature cannot be tested or used from the SDK without the whole core.
 | ARCH-4c | `kxplant` out of the core: plant, structure, principle and PLC drawing | as ARCH-4b for plant and PLC | done |
 | ARCH-4d | `kxrender` out of the core: draw list, overlays, PDF/SVG/DXF output | the core hands a session to the renderer | done |
 | ARCH-5 | Split the workspace into parts by responsibility | no field of the workspace is used by more than one feature area without an accessor | done |
-| ARCH-6 | Mixed files: split files that mix concerns by responsibility, largest and most mixed first | each module has one responsibility; files that mix concerns are split by responsibility, not by size | active |
-| ARCH-7 | Frontend by feature: `desktop/src` with the same rules (`Chat.tsx`, `controller.ts`, catalog panels, symbol explorer) | folders by feature with small entry modules | active |
+| ARCH-6 | Mixed files: split files that mix concerns by responsibility, largest and most mixed first | each module has one responsibility; files that mix concerns are split by responsibility, not by size | done |
+| ARCH-7 | Frontend by feature: `desktop/src` with the same rules (`Chat.tsx`, `controller.ts`, catalog panels, symbol explorer) | folders by feature with small entry modules | done |
 
 ## Notes
 

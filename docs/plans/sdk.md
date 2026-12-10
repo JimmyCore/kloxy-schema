@@ -31,7 +31,7 @@ Target, top to bottom: clients (UI, built-in agents, customer agents, scripts, a
 
 ## Notes
 
-- Builds on [ARCH](architecture.md): ARCH-3 (`kxsdk` by domain) before SDK-1, ARCH-4 (`kxagents` out of the core)
+- Builds on [ARCH](../archive/architecture.md): ARCH-3 (`kxsdk` by domain) before SDK-1, ARCH-4 (`kxagents` out of the core)
   before SDK-3.
 - For most planners the agent is the way to automations; the editor in the app is for reading and small changes,
   the external editor for those who program.

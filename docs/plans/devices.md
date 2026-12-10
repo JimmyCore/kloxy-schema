@@ -67,5 +67,5 @@ confirmed one an error.
 - Numbering rules, default symbol sizes and the "Fremdlieferung" default are settings: [SET](settings.md).
 - Linking and the other writes are model operations of [ENG](engine.md) stage ENG-E5.2b; DEV adds the
   operations it needs there instead of writing to the session. The wiring rules extend ENG-E5.5.
-- Layout agreed with [ARCH](architecture.md): domain logic for devices in `kxsdk/devices/`, rules only in
+- Layout agreed with [ARCH](../archive/architecture.md): domain logic for devices in `kxsdk/devices/`, rules only in
   `kxsdk::rules`, features in `kxplant`, EWF kinds only in `kxewf`; no new edges in the layer test.

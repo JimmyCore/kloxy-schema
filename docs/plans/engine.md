@@ -41,7 +41,7 @@ index) and stores (EWF, kloxy) → rendering (draw list, PDF, SVG, DXF).
 | ENG-E5.3 | kloxy store: `.kxp` folder of JSON Lines, canonical, atomic, sheets on demand, generated JSON schema | write, read and write again gives the same bytes | done |
 | ENG-E5.4 | Conversion: EWF → kloxy with a report of the estimates, kloxy → EWF with a list of what is lost; "In kloxy umwandeln" in the app | sample project converts both ways with the same model | done |
 | ENG-E5.5 | Checks on attributes: potentials carried through nets, PE on N, voltage mix, signal on the wrong input; disabled with a hint in EWF projects | each check finds a seeded fault on the sample project | done |
-| ENG-E5.6 | Parity tests (below) | all four tests pass | open |
+| ENG-E5.6 | Parity tests (below) | all four tests pass | done |
 | ENG-E6 | Speed: incremental derived data, parallel readers, generated UI interface (crate cut moves to ARCH-4) | performance budgets met | open (after ENG-E5) |
 
 ## Parity tests

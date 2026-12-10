@@ -98,7 +98,7 @@ impl Workspace {
     }
 
     /// The task brief a drawing task `task` would get for sheet `page`: system prompt part and the line on the
-    /// state of the sheet. For looking it up (probe, later "what the agent knows" in the UI).
+    /// state of the sheet. For looking it up (probe, "what the agent knows" in the UI).
     pub fn ai_brief(&mut self, task: u64, page: i64) -> Option<(String, String)> {
         let i = self.session_index(task)?;
         Some((self.agent_brief(i, page), self.page_state_line(page)))

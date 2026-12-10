@@ -1,7 +1,7 @@
-//! Werkzeuge der KI für den Artikelstamm, ohne Modell, am Beispielprojekt Mehrzweckhalle Nord (eigenes Projekt): Typen
-//! des Projekts übernehmen, suchen, ändern, anlegen, löschen (verwendete nur abkündigen), ausgeben, und im Modus
-//! „Fragen“ nur suchen. Der Firmenordner (und damit der Katalog) ist ein Temp-Ordner; eine Datei, ein Test, weil der
-//! Firmenordner für den ganzen Ablauf gilt.
+//! AI tools for the article master, without a model, on the sample project Mehrzweckhalle Nord (own project): take over
+//! the project's types, search, change, create, delete (used ones are only marked discontinued), output, and in mode
+//! "Fragen" only search. The company folder (and with it the catalog) is a temp folder; one file, one test, because the
+//! company folder applies to the whole flow.
 
 use kxagents::agents::Store;
 use kxagents::flow::Mode;
@@ -42,7 +42,7 @@ fn the_agent_keeps_the_article_master_take_search_edit_add_delete_and_export() {
     w.ai.tasks_dir = Some(dir.join("auftraege"));
     let z = w.ai_new_task(1).unwrap();
 
-    // die Typen des Projekts als Artikel
+    // the project's types as articles
     let (r, _) = w.ai_tool(z, "take_project_articles", &json!({})).unwrap();
     let added = r["added"].as_u64().unwrap();
     assert!(added > 0, "{r}");
@@ -51,7 +51,7 @@ fn the_agent_keeps_the_article_master_take_search_edit_add_delete_and_export() {
     let first = all["articles"][0].clone();
     let typ = first["typ"].as_str().unwrap().to_string();
 
-    // suchen nach Wörtern, ändern per Typ
+    // search by words, change by type
     let (hit, _) = w.ai_tool(z, "search_article_master", &json!({ "query": typ })).unwrap();
     assert!(find(&hit, &typ).is_some(), "{hit}");
     let (r, line) = w.ai_tool(z, "edit_article", &json!({ "id": typ, "set": { "price": 42.5, "supplier": "Grosshandel", "article_no": "A-1" } })).unwrap();
@@ -63,7 +63,7 @@ fn the_agent_keeps_the_article_master_take_search_edit_add_delete_and_export() {
     assert!(w.ai_tool(z, "edit_article", &json!({ "id": typ, "set": { "farbe": "rot" } })).unwrap_err().contains("farbe"));
     assert!(w.ai_tool(z, "edit_article", &json!({ "id": "Gibt es nicht 99", "set": { "price": 1 } })).unwrap_err().contains("search_article_master"));
 
-    // anlegen und wieder löschen; ein Typ des Projekts wird nur abgekündigt
+    // create and delete again; a type of the project is only marked discontinued
     let (r, _) = w.ai_tool(z, "add_article", &json!({ "maker": "Probe AG", "typ": "PX-1", "set": { "name": "Probeartikel", "group": "<Probe>" } })).unwrap();
     assert_eq!(r["article"]["name"], "Probeartikel", "{r}");
     let new_id = r["article"]["id"].as_str().unwrap().to_string();
@@ -76,7 +76,7 @@ fn the_agent_keeps_the_article_master_take_search_edit_add_delete_and_export() {
     let (after, _) = w.ai_tool(z, "search_article_master", &json!({ "query": typ })).unwrap();
     assert_eq!(find(&after, &typ).unwrap()["status"], "abgekündigt", "{after}");
 
-    // ausgeben, nie überschreiben
+    // output, never overwrite
     let to = dir.join("aus").join("Artikel.xlsx");
     let (r, _) = w.ai_tool(z, "export_articles", &json!({ "to": to.display().to_string() })).unwrap();
     assert_eq!(r["articles"].as_u64().unwrap(), added, "{r}");
@@ -84,7 +84,7 @@ fn the_agent_keeps_the_article_master_take_search_edit_add_delete_and_export() {
     assert!(w.ai_tool(z, "export_articles", &json!({ "to": to.display().to_string() })).unwrap_err().contains("gibt es schon"));
     assert!(w.ai_tool(z, "export_articles", &json!({ "to": "Artikel.csv" })).unwrap_err().contains("ganzer Pfad"));
 
-    // Preisliste einlesen: ansehen, Spalten zuordnen, eine Zeile auslassen, übernehmen
+    // read in a price list: look, assign columns, leave out one row, take over
     let pl = dir.join("Preisliste Elektro AG.csv");
     std::fs::write(&pl, "Preisliste Elektro AG 2027\r\nE-Nr;Fabrikat;Teil;Brutto CHF;Netto CHF;Text\r\n101;Probe AG;PL-1;20.00;13.10;Motorschutz\r\n102;Probe AG;PL-2;60.00;48.30;Schütz\r\n103;ABB;S201-C16;12.00;9.90;LS\r\n").unwrap();
     assert!(w.ai_tool(z, "preview_price_list", &json!({ "file": "Preisliste.csv" })).unwrap_err().contains("ganzer Pfad"));
@@ -106,13 +106,13 @@ fn the_agent_keeps_the_article_master_take_search_edit_add_delete_and_export() {
     assert_eq!((a["price"].as_f64(), a["price_date"].as_str(), a["article_no"].as_str()), (Some(13.1), Some("2027-01-15"), Some("101")), "Nettopreis: {hit}");
     let (none, _) = w.ai_tool(z, "search_article_master", &json!({ "query": "S201-C16" })).unwrap();
     assert_eq!(none["found"], 0);
-    // dieselbe Kopfzeile beim nächsten Mal: die Zuordnung ist gemerkt
+    // same header row next time: the assignment is remembered
     let (p, _) = w.ai_tool(z, "preview_price_list", &json!({ "file": pl.display().to_string() })).unwrap();
     assert_eq!((p["remembered"].as_bool(), p["columns"][4]["meaning"].as_str()), (Some(true), Some("preis")), "{p}");
     std::fs::write(dir.join("ohne-typ.csv"), "A;B\r\nx;1\r\n").unwrap();
     assert!(w.ai_tool(z, "import_price_list", &json!({ "file": dir.join("ohne-typ.csv").display().to_string(), "columns": { "0": "skip", "1": "preis" } })).unwrap_err().contains("'typ'"));
 
-    // im Modus „Fragen“: suchen ja, schreiben nein
+    // in mode "Fragen": search yes, write no
     w.ai.sessions.iter_mut().find(|s| s.id == z).unwrap().mode = Mode::Ask;
     assert!(w.ai_tool(z, "search_article_master", &json!({ "query": typ })).is_ok());
     assert!(w.ai_tool(z, "edit_article", &json!({ "id": typ, "set": { "price": 1 } })).unwrap_err().contains("wird nichts gezeichnet"));

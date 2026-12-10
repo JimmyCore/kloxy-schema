@@ -1,4 +1,4 @@
-//! Werkzeuge und Abläufe der KI (ohne Modell und ohne Netz).
+//! Tools and flows of the AI (without model and without network).
 
 /// Guard against a hanging answer from the local test server; generous, because the parallel run can load the machine fully.
 pub(super) const ANSWER_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(120);

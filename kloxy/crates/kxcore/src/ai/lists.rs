@@ -1,13 +1,13 @@
-//! Listen als Werkzeuge der KI. Dieselben Funktionen wie der Reiter
-//! „Listen“ (`crate::lists`, `crate::listtable`); hier nur Eingabe und Antwort.
+//! Lists as AI tools. The same functions as the tab
+//! "Listen" (`crate::lists`, `crate::listtable`); only input and answer are here.
 //!
-//! - `read_list`: ohne Art die Listenarten, Listenblätter und ob ihre Zeilen reichen; mit Art die Tabelle (Kopf, welche
-//!   Spalte sich ändern lässt, Zeilen mit ihren Geräten), auf Wunsch nach Wörtern gefiltert (liest nur).
-//! - `set_list_cells`: Artikel, Bezeichnung oder Klemmennummer der Geräte von Zeilen setzen, wie im Reiter.
-//! - `add_list_sheets`: ein Listenblatt anlegen oder Blätter anhängen, bis die Zeilen reichen.
-//! - `export_lists`: Listen als Excel ausgeben, überschreibt nie.
+//! - `read_list`: without kind the list kinds, list sheets and whether their rows suffice; with kind the table (header, which
+//!   column can be changed, rows with their devices), filtered by words on request (read only).
+//! - `set_list_cells`: set article, designation or terminal number of the devices of rows, as in the tab.
+//! - `add_list_sheets`: create a list sheet or append sheets until the rows suffice.
+//! - `export_lists`: output lists as Excel, never overwrites.
 //!
-//! Was das Schema ändert, geht in den Vorschlag des Auftrags (`ai_in_proposal`): der Nutzer übernimmt oder verwirft.
+//! What changes the schematic goes into the proposal of the task (`ai_in_proposal`): the user accepts or discards it.
 
 use crate::workspace::{Document, Workspace};
 use kxdocs::lists::list_kinds;
@@ -17,7 +17,7 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 use std::path::Path;
 
-/// Eingabe von `read_list`.
+/// Input of `read_list`.
 #[derive(Deserialize, JsonSchema)]
 pub(crate) struct ReadList {
     /// Listenart: geraete, stueck, klemmen, kabel, eingabe, bauteile, anlagen; leer = Übersicht
@@ -28,7 +28,7 @@ pub(crate) struct ReadList {
     pub query: String,
 }
 
-/// Eingabe von `set_list_cells`.
+/// Input of `set_list_cells`.
 #[derive(Deserialize, JsonSchema)]
 pub(crate) struct SetListCells {
     #[schemars(with = "Field")]
@@ -39,17 +39,17 @@ pub(crate) struct SetListCells {
     pub value: String,
 }
 
-// So sieht das Modell `field` (die Spalte, die sich ändern lässt). (nur Schema; Kommentar mit // geht nicht ins Schema)
+// How the model sees `field` (the column that can be changed); schema only.
 #[derive(JsonSchema)]
 #[serde(rename_all = "lowercase")]
-#[allow(dead_code)] // nur Schema
+#[allow(dead_code)] // schema only
 enum Field {
     Typ,
     Bezeichnung,
     Klemme,
 }
 
-/// Eingabe von `add_list_sheets`.
+/// Input of `add_list_sheets`.
 #[derive(Deserialize, JsonSchema)]
 pub(crate) struct AddListSheets {
     /// inhalt, stueck, klemmen oder kabel
@@ -65,7 +65,7 @@ pub(crate) struct AddListSheets {
     pub title: String,
 }
 
-/// Eingabe von `export_lists`.
+/// Input of `export_lists`.
 #[derive(Deserialize, JsonSchema)]
 pub(crate) struct ExportLists {
     /// Listenarten wie bei read_list
@@ -75,7 +75,7 @@ pub(crate) struct ExportLists {
     pub to: String,
 }
 
-/// so viele Zeilen liefert `read_list` höchstens
+/// at most this many rows `read_list` returns
 const MAX_ROWS: usize = 60;
 
 fn field_name(f: ListField) -> &'static str {
@@ -86,13 +86,13 @@ fn field_name(f: ListField) -> &'static str {
     }
 }
 
-/// Listenarten mit Daten, für Meldungen.
+/// List kinds with data, for messages.
 fn data_kinds() -> String {
     list_kinds().iter().filter(|k| k.has_data).map(|k| k.id).collect::<Vec<_>>().join(", ")
 }
 
 impl Workspace {
-    /// `set_list_cells`: Artikel, Bezeichnung oder Klemmennummer der Geräte von Zeilen, als Vorschlag.
+    /// `set_list_cells`: article, designation or terminal number of the devices of rows, as a proposal.
     pub(crate) fn ai_set_list_cells(&mut self, si: usize, a: SetListCells) -> Result<(Value, String), String> {
         self.doc.lists_here()?;
         if a.syms.is_empty() {
@@ -102,7 +102,7 @@ impl Workspace {
         Ok((json!({ "ok": true, "message": m, "next": "Mit read_list prüfen; der Nutzer übernimmt den Vorschlag." }), m))
     }
 
-    /// `add_list_sheets`: ein Listenblatt anlegen oder Blätter anhängen, bis die Zeilen reichen, als Vorschlag.
+    /// `add_list_sheets`: create a list sheet or append sheets until the rows suffice, as a proposal.
     pub(crate) fn ai_add_list_sheets(&mut self, si: usize, a: AddListSheets) -> Result<(Value, String), String> {
         self.doc.lists_here()?;
         let kind = a.kind.trim().to_string();
@@ -122,7 +122,7 @@ impl Workspace {
         Ok((json!({ "ok": true, "page": out.page, "message": out.message }), out.message))
     }
 
-    /// `export_lists`: als Excel, überschreibt nie.
+    /// `export_lists`: as Excel, never overwrites.
     pub(crate) fn ai_export_lists(&mut self, a: ExportLists) -> Result<(Value, String), String> {
         self.doc.lists_here()?;
         let to = Path::new(a.to.trim());
@@ -144,7 +144,7 @@ impl Workspace {
 }
 
 impl Document {
-    /// `read_list`: ohne Art die Übersicht, mit Art die Tabelle.
+    /// `read_list`: the overview without kind, the table with kind.
     pub(crate) fn ai_read_list(&mut self, a: ReadList) -> Result<(Value, String), String> {
         self.lists_here()?;
         let kind = a.kind.trim();

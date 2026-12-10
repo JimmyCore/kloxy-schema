@@ -1,6 +1,6 @@
-//! Selbsttest der Messlatte: Die Musterlösung jedes Auftrags, über die Werkzeuge der Agenten ausgeführt,
-//! muss alle Prüfungen bestehen und das Prüf-Tor passieren. Sonst misst die Messlatte falsch. Ohne Modell, ohne Kosten.
-//! Der Lauf mit echtem Modell: `cargo xtask benchmark`.
+//! Self-test of the benchmark: the model solution of every task, run through the tools of the agents,
+//! must pass all checks and pass the check gate. Otherwise the benchmark measures wrongly. Without a model, without cost.
+//! The run with a real model: `cargo xtask benchmark`.
 
 #[path = "../../../examples/messlatte/aufgaben.rs"]
 mod aufgaben;
@@ -13,7 +13,7 @@ fn every_reference_solution_passes_its_checks_and_the_gate() {
         let Some(reference) = t.reference else { continue };
         let dir = root.join(t.id);
         let (mut w, b) = aufgaben::prepare(&t, &dir).unwrap_or_else(|e| panic!("{}: Vorbereitung: {e}", t.id));
-        // vorher darf die Aufgabe nicht schon gelöst sein, sonst prüft die Prüfung nichts
+        // before it the task must not be solved already, else the check checks nothing
         let pre: Vec<String> = (t.checks)(&mut w, &b).into_iter().filter(|c| !c.ok).map(|c| c.name).collect();
         if pre.is_empty() {
             failed.push(format!("{}: alle Prüfungen bestehen schon vor dem Auftrag", t.id));
