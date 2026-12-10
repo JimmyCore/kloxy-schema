@@ -6,12 +6,14 @@ use crate::kern::CoreHandle;
 use kxcore::lists::{SheetOut, TableOut};
 use kxcore::listtable::CellsOut;
 use kxcore::projdata::CompanyInfo;
+use kxcore::solution::ProjectState;
 use kxcore::{CommandOut, Flags, Workspace};
 use kxdocs::lists::{CellSet, ListData, ListField, ListKindInfo, ListOverview};
 use kxdocs::project::{ProjectData, ProjectSettings, TransTable};
 use kxdocs::revisions::{ChangeRec, RevEdit, RevInfo, RevOut, RevSettings};
 use kxdocs::versions::{VerInfo, VerOut};
 use kxsdk::project::sidecar::Attribute;
+use kxsdk::project::solution::{Choice, Fact};
 use kxsdk::standard::company::CompanyProfile;
 use serde::Serialize;
 use std::path::{Path, PathBuf};
@@ -44,6 +46,28 @@ pub async fn project_data(core: State<'_, CoreHandle>) -> Result<ProjectData, St
 #[tauri::command]
 pub async fn project_data_set(core: State<'_, CoreHandle>, attrs: Vec<Attribute>, apply: bool) -> Result<CommandOut, String> {
     core.call(move |c| c.project_data_set(attrs, apply)).await
+}
+
+// ---------------------------------------------------------------- the project of the schematic (.kxp)
+
+#[tauri::command]
+pub async fn project_state(core: State<'_, CoreHandle>) -> Result<ProjectState, String> {
+    core.call(|c| c.project_state()).await
+}
+
+#[tauri::command]
+pub async fn project_create(core: State<'_, CoreHandle>) -> Result<CommandOut, String> {
+    core.call(|c| c.project_create()).await
+}
+
+#[tauri::command]
+pub async fn project_add_to(core: State<'_, CoreHandle>, file: String) -> Result<CommandOut, String> {
+    core.call(move |c| c.project_add_to(Path::new(&file))).await
+}
+
+#[tauri::command]
+pub async fn project_resolve(core: State<'_, CoreHandle>, fact: Fact, choice: Choice) -> Result<CommandOut, String> {
+    core.call(move |c| c.project_resolve(&fact, choice)).await
 }
 
 // ---------------------------------------------------------------- company profile

@@ -222,6 +222,10 @@ fn main() {
             // cmds_project: Projektdaten, Firma, Übersetzung, Revisionen, Listen
             cmds_project::project_data,
             cmds_project::project_data_set,
+            cmds_project::project_state,
+            cmds_project::project_create,
+            cmds_project::project_add_to,
+            cmds_project::project_resolve,
             cmds_project::company_info,
             cmds_project::company_save,
             cmds_project::company_set_logo,

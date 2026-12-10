@@ -7,7 +7,7 @@ use super::text::{put_part_text, refresh_outline, shown_tag};
 use super::{location, refused, Register};
 use crate::file::{self, Device, Item, Part, PlacementRec, SheetFile};
 use kxmodel::draw::Prim;
-use kxmodel::edit::{EditError, Symbol, SymbolDef};
+use kxmodel::edit::{EditError, Splice, Symbol, SymbolDef, Turn};
 use kxmodel::graph::plan_break_wires;
 use kxmodel::placing::{self, MainSymbol, SymbolKind};
 use kxmodel::{DeviceId, Devices, PlacementId, Role, Sheet, P};
@@ -55,6 +55,16 @@ pub(super) struct Before<'a> {
     pub terminal_insert: placing::TerminalInsert,
 }
 
+/// The tag a device of `symbol` gets when it is placed without one; `None` for a graphic symbol.
+pub(super) fn tag_of(before: &Before, reader: &dyn SymbolReader, symbol: &Symbol, rule: file::TagRule) -> Option<String> {
+    let def = match symbol {
+        Symbol::Named(n) => reader.find(n)?,
+        Symbol::Defined(d) => d.clone(),
+    };
+    let kind = reader.kind(&def).ok().filter(|k| k.device)?;
+    default_tag(&kind, before, rule)
+}
+
 /// The tag of a new device: a main device the next number of its letters, everything else the last tag of its letter on
 /// the sheet.
 fn default_tag(kind: &SymbolKind, before: &Before, rule: file::TagRule) -> Option<String> {
@@ -91,7 +101,7 @@ fn renumbered(mut d: file::Device, next: u32) -> file::Device {
 }
 
 /// Cuts the wires and lines two pins of the new device lie inside: the first part stays the element, the second is new.
-fn cut_wires(f: &mut SheetFile, pins: &[P]) {
+fn cut_wires(f: &mut SheetFile, pins: &[P], keep: &[kxmodel::ElementId]) {
     let index: std::collections::HashMap<u32, usize> = f.items.iter().enumerate().map(|(k, i)| (i.id(), k)).collect();
     let lines: Vec<(usize, [f64; 4])> = f
         .head
@@ -99,7 +109,7 @@ fn cut_wires(f: &mut SheetFile, pins: &[P]) {
         .iter()
         .filter_map(|id| index.get(id))
         .filter_map(|k| match &f.items[*k] {
-            Item::Wire { a, b, .. } | Item::Line { a, b, .. } => Some((*k, [a[0], a[1], b[0], b[1]])),
+            Item::Wire { id, a, b, .. } | Item::Line { id, a, b, .. } if !keep.contains(&kxmodel::ElementId::from_u32(*id)) => Some((*k, [a[0], a[1], b[0], b[1]])),
             _ => None,
         })
         .collect();
@@ -232,8 +242,19 @@ pub(super) fn refresh_mirrors(folder: &mut crate::Folder) {
     }
 }
 
-/// Places `symbol` at `at` with tag `tag` (`None`: the tag by the rules).
-pub(super) fn place(f: &mut SheetFile, reg: &mut Register, before: &Before, reader: &dyn SymbolReader, symbol: &Symbol, at: P, tag: Option<&str>) -> Result<(), EditError> {
+/// The device to place, as [`Edit::Place`](kxmodel::edit::Edit::Place) names it.
+pub(super) struct New<'a> {
+    pub symbol: &'a Symbol,
+    pub at: P,
+    /// `None`: the tag by the rules
+    pub tag: Option<&'a str>,
+    pub turn: &'a [Turn],
+    pub splice: &'a Splice,
+}
+
+/// Places a device: tag, terminal number and links by the rules, turned, then cut into the wires its pins lie on.
+pub(super) fn place(f: &mut SheetFile, reg: &mut Register, before: &Before, reader: &dyn SymbolReader, wanted: &New) -> Result<(), EditError> {
+    let New { symbol, at, tag, turn, splice } = *wanted;
     let def = match symbol {
         Symbol::Named(n) => reader.find(n).ok_or_else(|| EditError::NoSymbol(n.clone()))?,
         Symbol::Defined(d) => d.clone(),
@@ -254,6 +275,9 @@ pub(super) fn place(f: &mut SheetFile, reg: &mut Register, before: &Before, read
     // the definition the project keeps may be drawn turned: the new device stands against it as the library's drawing
     if let Some((kept, new)) = reg.symbols.iter().find(|s| s.name == made.symbol.name).and_then(|k| k.definition().zip(made.symbol.definition())) {
         (device.turn, device.mirror) = reader.pose(&kept, &new).unwrap_or((0, false));
+    }
+    for t in turn {
+        super::turn::turn_alone(&mut device, *t);
     }
     let parts: Vec<u32> = device.parts.iter().map(Part::id).collect();
     let pins: Vec<P> = device.parts.iter().filter_map(|p| if let Part::Pin { at, .. } = p { Some(*at) } else { None }).collect();
@@ -280,7 +304,9 @@ pub(super) fn place(f: &mut SheetFile, reg: &mut Register, before: &Before, read
         }
     }
     f.items.push(Item::Device(device));
-    cut_wires(f, &pins);
+    if let Splice::Cut { keep } = splice {
+        cut_wires(f, &pins, keep);
+    }
     reg.placements.push(rec);
     reg.placements.sort_by_key(|p| p.id);
     reg.next_placement = reg.next_placement.max(id + 1);

@@ -5,6 +5,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { CommandOut, Flags, FormInfo, Workspace } from "../ipc";
 import type { ListData, ListField } from "../cabinet/ipc";
+import type { Choice, Fact, ProjectState } from "./solutionLogic";
 
 /** Stand nach einer Änderung am Schema (wie `CommandOut`). */
 export interface Stamp {
@@ -271,6 +272,11 @@ export type TableOut = Stamp & { message: string; pages: number[]; rows: number;
 export const proj = {
   data: () => invoke<ProjectData>("project_data"),
   dataSet: (attrs: Attribute[], apply: boolean) => invoke<CommandOut>("project_data_set", { attrs, apply }),
+
+  state: () => invoke<ProjectState>("project_state"),
+  create: () => invoke<CommandOut>("project_create"),
+  addTo: (file: string) => invoke<CommandOut>("project_add_to", { file }),
+  resolve: (fact: Fact, choice: Choice) => invoke<CommandOut>("project_resolve", { fact, choice }),
 
   companyInfo: (dir?: string) => invoke<CompanyInfo>("company_info", { dir }),
   companySave: (profile: CompanyProfile, dir?: string) => invoke<void>("company_save", { profile, dir }),

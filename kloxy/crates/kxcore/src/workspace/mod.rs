@@ -108,6 +108,7 @@ impl Workspace {
                 w.doc.path = Some(path.to_path_buf());
                 w.doc.load_kproject(path);
                 w.load_locks();
+                w.link_project();
                 crate::plant::structure::recent_add(path);
             }
             Err(e) => w.doc.error = Some(format!("{}: {e}", path.display())),
@@ -126,6 +127,7 @@ impl Workspace {
             Ok(p) => {
                 w.doc.kloxy = Some(p);
                 w.doc.path = Some(path.to_path_buf());
+                w.link_project();
                 crate::plant::structure::recent_add(path);
             }
             Err(e) => w.doc.error = Some(e),
