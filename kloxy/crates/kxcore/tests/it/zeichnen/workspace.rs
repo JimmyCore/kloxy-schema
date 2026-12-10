@@ -1290,7 +1290,7 @@ fn every_implemented_command_is_reachable_and_a_noop_keeps_the_redo_list() {
     let proj = work_copy_a3("redokeep");
     let mut w = Workspace::open(proj.path());
     // the sample project from EWF is up to date in its terminal order (else sheet.refresh orders the terminal plan)
-    w.list_set_terminal_order(true).unwrap();
+    w.doc.list_set_terminal_order(true).unwrap();
     let p = device_point(&mut w, 12);
     w.input(ev("down", 12, p[0], p[1]));
     w.input(ev("up", 12, p[0], p[1]));

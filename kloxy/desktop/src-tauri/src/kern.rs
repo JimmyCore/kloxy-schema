@@ -149,12 +149,12 @@ pub fn spawn(project: Option<PathBuf>, emit: impl Fn(&'static str) + Send + 'sta
                             w.poll_ai();
                         }
                         // Aufträge bleiben: was sich geändert hat, kommt in die Ablage
-                        if w.ai.rev != seen {
+                        if w.ai.rev() != seen {
                             for e in w.ai_persist() {
                                 eprintln!("{e}");
                             }
                         }
-                        w.ai.rev
+                        w.ai.rev()
                     }));
                     if let Ok(rev) = rev {
                         if rev != seen {

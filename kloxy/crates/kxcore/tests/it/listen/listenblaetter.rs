@@ -160,10 +160,10 @@ fn revisions_second_revision_edit_and_reopen() {
     assert!(pb.is_some() && pa.is_some() && pb < pa, "{texts:?}");
 
     // Revision ändern: Text und Name der ersten, Schriftfeld und Blatt werden erneuert (ein Schritt)
-    let o = w.rev_edit("r002", RevEdit { title: Some("Erste (korrigiert)".into()), author: Some("XY".into()), ..Default::default() }).unwrap();
+    let o = w.doc.rev_edit("r002", RevEdit { title: Some("Erste (korrigiert)".into()), author: Some("XY".into()), ..Default::default() }).unwrap();
     assert!(o.message.contains("erneuert") && !o.changed.is_empty());
     assert!(field_texts(&w, 12).iter().any(|t| t == "A – Erste (korrigiert)"));
-    assert!(w.rev_edit("r999", RevEdit::default()).is_err());
+    assert!(w.doc.rev_edit("r999", RevEdit::default()).is_err());
     assert!(w.undo());
     assert!(field_texts(&w, 12).iter().any(|t| t == "A – Erste"), "Rückgängig stellt das Schriftfeld her");
 
@@ -208,11 +208,11 @@ fn revisions_write_fields_on_demand() {
     w.doc.rev_new("Feldtest", Some("2026-03-04"), Some("andrin.witschi")).unwrap();
     edit_page(&mut w, 102, "Feld");
     // nur freigegebene: nichts einzutragen
-    let o = w.rev_write_fields(false).unwrap();
+    let o = w.doc.rev_write_fields(false).unwrap();
     assert!(o.message.contains("nichts einzutragen"), "{}", o.message);
     assert!(!w.flags().can_undo);
     // mit der offenen Revision: Blatt 12 bekommt die Zeile, ein Schritt
-    let o = w.rev_write_fields(true).unwrap();
+    let o = w.doc.rev_write_fields(true).unwrap();
     assert!(o.message.contains("1 Blättern"), "{}", o.message);
     let f = field_texts(&w, 102);
     assert!(f.iter().any(|t| t == "A – Feldtest") && f.iter().any(|t| t == "04.03.26") && f.iter().any(|t| t == "AW"), "{f:?}");
@@ -399,15 +399,15 @@ fn list_templates_found_for_every_family() {
 fn list_rebuild_follows_the_project_and_is_quiet_when_current() {
     let (mut w, _p) = open_a3("list-rebuild");
     // EWF zeigt den Klemmenplan in der Reihenfolge des Einfügens: so ist das Beispielprojekt aktuell
-    w.list_set_terminal_order(true).unwrap();
-    let (n, ov) = w.list_rebuild().unwrap();
+    w.doc.list_set_terminal_order(true).unwrap();
+    let (n, ov) = w.doc.list_rebuild().unwrap();
     assert_eq!(n, 0, "das Beispielprojekt ist aktuell");
     assert!(!w.flags().can_undo);
     // nach Leiste und Nummer (Vorgabe von kloxy.ai) ändert sich der Klemmenplan, ein Rückgängig-Schritt
-    let m = w.list_set_terminal_order(false).unwrap();
+    let m = w.doc.list_set_terminal_order(false).unwrap();
     assert!(m.contains("neu aufgebaut"), "{m}");
     assert!(w.flags().can_undo);
-    w.list_set_terminal_order(true).unwrap();
+    w.doc.list_set_terminal_order(true).unwrap();
     assert!(ov.stats.iter().all(|s| s.fits));
     // ein neues Blatt mit Liste, danach Gerät umnummeriert: Aufbau zieht die Zeilen nach
     w.list_add_sheet("klemmen", None, None, None).unwrap();
@@ -429,6 +429,6 @@ fn list_rebuild_follows_the_project_and_is_quiet_when_current() {
     assert!(r.ok, "{}", r.message);
     assert!(r.message.contains("neu aufgebaut") || r.message.contains("aktuell"), "{}", r.message);
     let mut e = Workspace::default();
-    assert!(e.list_rebuild().is_err());
+    assert!(e.doc.list_rebuild().is_err());
     let _: CommandOut = lists::lists(&mut e, None);
 }

@@ -34,25 +34,6 @@ impl Workspace {
         let pages = added.iter().map(|p| p.to_string()).collect::<Vec<_>>().join(", ");
         Ok(SheetOut { message: format!("Listenblatt {pages} ergänzt."), page: added[0], changed: self.doc.page_nums(), info: self.info() })
     }
-
-    /// Order of the terminal plan: by strip and number, or as inserted (EWF). Kept in the project file; the list sheets
-    /// follow (one undo step if rows change).
-    pub fn list_set_terminal_order(&mut self, ewf: bool) -> Result<String, String> {
-        if self.doc.session.as_ref().map(|s| s.project().is_none()).unwrap_or(true) {
-            return Err(li::NOT_A_PROJECT.into());
-        }
-        self.doc.ensure_kp();
-        if let Some(kp) = self.doc.kp.as_mut() {
-            kp.terminals_ewf_order = ewf;
-        }
-        if let Some(s) = self.doc.session.as_mut() {
-            s.terminal_order = if ewf { TerminalOrder::Ewf } else { TerminalOrder::Strip };
-        }
-        crate::docs::projdata::sidecar_save(&self.doc)?;
-        let (n, _) = self.list_rebuild()?;
-        let how = if ewf { "wie eingefügt" } else { "nach Leiste und Nummer" };
-        Ok(if n > 0 { format!("Klemmenplan {how}; {n} Listen neu aufgebaut.") } else { format!("Klemmenplan {how}.") })
-    }
 }
 
 impl Document {
@@ -82,5 +63,24 @@ impl Document {
         let msg = li::apply_set(self.session.as_mut().expect("project open: checked above"), &plan, value, &paths);
         self.touch_all();
         Ok(msg)
+    }
+
+    /// Order of the terminal plan: by strip and number, or as inserted (EWF). Kept in the project file; the list sheets
+    /// follow (one undo step if rows change).
+    pub fn list_set_terminal_order(&mut self, ewf: bool) -> Result<String, String> {
+        if self.session.as_ref().map(|s| s.project().is_none()).unwrap_or(true) {
+            return Err(li::NOT_A_PROJECT.into());
+        }
+        self.ensure_kp();
+        if let Some(kp) = self.kp.as_mut() {
+            kp.terminals_ewf_order = ewf;
+        }
+        if let Some(s) = self.session.as_mut() {
+            s.terminal_order = if ewf { TerminalOrder::Ewf } else { TerminalOrder::Strip };
+        }
+        crate::docs::projdata::sidecar_save(self)?;
+        let (n, _) = self.list_rebuild()?;
+        let how = if ewf { "wie eingefügt" } else { "nach Leiste und Nummer" };
+        Ok(if n > 0 { format!("Klemmenplan {how}; {n} Listen neu aufgebaut.") } else { format!("Klemmenplan {how}.") })
     }
 }

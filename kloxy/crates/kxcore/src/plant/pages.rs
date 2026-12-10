@@ -52,8 +52,8 @@ impl Workspace {
             self.doc.mark_side();
             self.doc.locks.renumber(from, to);
             let _ = self.doc.save_locks();
-            self.sheet_kind_follow(from, Some(to));
-            self.plant_pages_follow(from, Some(to));
+            self.doc.sheet_kind_follow(from, Some(to));
+            self.doc.plant_pages_follow(from, Some(to));
         }
         r
     }
@@ -64,8 +64,8 @@ impl Workspace {
             self.doc.mark_side();
             self.doc.locks.clear(num);
             let _ = self.doc.save_locks();
-            self.sheet_kind_follow(num, None);
-            self.plant_pages_follow(num, None);
+            self.doc.sheet_kind_follow(num, None);
+            self.doc.plant_pages_follow(num, None);
         }
         r
     }
@@ -92,8 +92,8 @@ impl Workspace {
         self.doc.mark_side();
         for n in &list {
             self.doc.locks.clear(*n);
-            self.sheet_kind_follow(*n, None);
-            self.plant_pages_follow(*n, None);
+            self.doc.sheet_kind_follow(*n, None);
+            self.doc.plant_pages_follow(*n, None);
         }
         let _ = self.doc.save_locks();
         Ok(PageOut { message: r.message, info: self.info() })
@@ -119,7 +119,7 @@ impl Workspace {
             self.doc.touch_all();
         }
         for (o, n) in &map {
-            self.sheet_kind_copy(*o, *n);
+            self.doc.sheet_kind_copy(*o, *n);
         }
         Ok((PageOut { message: r.message, info: self.info() }, map))
     }

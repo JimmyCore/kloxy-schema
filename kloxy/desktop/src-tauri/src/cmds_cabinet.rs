@@ -64,7 +64,7 @@ pub async fn cabinet_add(core: State<'_, CoreHandle>, ort: String, housing: Stri
 #[tauri::command]
 pub async fn cabinet_update(core: State<'_, CoreHandle>, ort: Option<String>) -> Result<Out<CabinetOut>, String> {
     core.call_r(move |c| -> Result<Out<CabinetOut>, String> {
-        let r = c.cabinet_update(ort.as_deref())?;
+        let r = c.doc.cabinet_update(ort.as_deref())?;
         Ok(stamp(c, r))
     })
     .await
@@ -73,7 +73,7 @@ pub async fn cabinet_update(core: State<'_, CoreHandle>, ort: Option<String>) ->
 #[tauri::command]
 pub async fn cabinet_move(core: State<'_, CoreHandle>, req: MoveReq) -> Result<Out<CabinetOut>, String> {
     core.call_r(move |c| -> Result<Out<CabinetOut>, String> {
-        let r = c.cabinet_move(&req)?;
+        let r = c.doc.cabinet_move(&req)?;
         Ok(stamp(c, r))
     })
     .await

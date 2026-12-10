@@ -97,7 +97,7 @@ fn wire_numbers_set_and_remove() {
 #[test]
 fn plan_breaks_refresh_are_quiet_when_current() {
     let (mut w, _p) = open("quiet");
-    w.list_set_terminal_order(true).unwrap();
+    w.doc.list_set_terminal_order(true).unwrap();
     let steps = [("plan", terms::term_plan as fn(&mut Workspace, Option<&str>) -> kxcore::CommandOut), ("breaks", terms::term_breaks), ("refresh", terms::sheet_refresh)];
     // erster Lauf: bringt Pläne und Verweise auf den Stand
     for (name, f) in steps {
