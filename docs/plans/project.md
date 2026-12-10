@@ -45,15 +45,16 @@ never refreshed silently: offer prices, issued revisions).
 
 Architecture stays as it is: the project model is plain typed data with ids, operations and invariants, without
 files or UI; stores and adapters below the ports of [DATA](master-data.md); rules in `kxsdk::rules`; undo and the AI
-proposal as id deltas of every store ([undo](../decisions/2026-12-10-undo-as-id-deltas-of-every-store.md)). Where the
-model lives is open: [place of the project model](../decisions/2026-12-10-place-of-the-project-model.md).
+proposal as id deltas of every store ([undo](../decisions/2026-12-10-undo-as-id-deltas-of-every-store.md)). The model
+lives in the new crate `kxproject` (format and data layer), and a project holds several schematics
+([place of the project model](../decisions/2026-12-10-place-of-the-project-model.md)).
 
 ## Stages
 
 | Id | Stage | Done when | Status |
 |---|---|---|---|
-| PRJ-1 | Project model: typed objects above with ids, references by id, operations, invariants (no dangling reference, no delete while in use, one owner per fact); no files, no UI | invariant tests: deleting a used party is refused with its uses, renaming a company shows in every reference | open |
-| PRJ-2 | Store and migration: kloxy project files per object kind, sidecar for EWF projects; today's header, attributes, plant names, functions and locations taken over without loss; undo and proposal on the project store | an existing project opens with all its data in the new model and saves back unchanged | open |
+| PRJ-1 | Project model in `kxproject` (layer entry first): typed objects above with ids, references by id, operations, invariants (no dangling reference, no delete while in use, one owner per fact); no files, no UI | invariant tests: deleting a used party is refused with its uses, renaming a company shows in every reference; the layer check passes | open |
+| PRJ-2 | Store and migration: kloxy project files per object kind; a project lists its schematics (EWF or kloxy), the EWF sidecar becomes the link to its schematic; today's header, attributes, plant names, functions and locations move into the project without loss; undo and proposal on the project store | an existing EWF project opens with all its data in the new model, a second schematic is added to it, and both save back unchanged | open |
 | PRJ-3 | Companies and people as company master data behind a repository (address book), project parties as links; import from vCard, CSV and Excel | a company used in five projects is changed once and shows in all five | open |
 | PRJ-4 | Field catalog over the project model and custom attributes per object kind (company standard); title blocks and lists read project fields | the title block shows client and installer from the parties; a company attribute "Garantie bis" appears in a list and a form | open |
 | PRJ-5 | Building structure and plants: site, buildings, floors, rooms, zones; plants with trade, status and served areas; locations from the structure; IFC import of the structure | the structure of a sample IFC is imported and its rooms serve as locations | open |
@@ -65,8 +66,6 @@ model lives is open: [place of the project model](../decisions/2026-12-10-place-
 
 ## Notes
 
-- Several schematic documents per project (one per cabinet or trade) are part of the open question on the
-  [place of the project model](../decisions/2026-12-10-place-of-the-project-model.md).
 - Plants, cabinets, stations and buses as the source of the generator are in [GEN](generation.md); this plan adds
   the commercial and organisational side and shares the same objects.
 - Tags stay derived from the sheet ([tags in the list grid](../decisions/2026-12-10-tags-in-the-list-grid.md)).
