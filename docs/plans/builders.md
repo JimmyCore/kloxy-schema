@@ -1,0 +1,46 @@
+---
+id: BLD
+title: Builders in either format
+status: active
+branch: bld
+---
+
+## Goal
+
+A new schematic can be made as an EWF or a kloxy project, with the same builders and the same app. Everything that
+draws for the planner (field feeders, cables, kits under the rails, macros, electrical typicals, unit chains, principle
+diagrams, new sheets and new projects from the company template) writes only through the operations of the model
+(`kxmodel::edit::Edit` on `Store::apply`) and does not know which store is below. The store keeps what it can: kloxy
+everything, EWF what EWF can, and the builder reports what was left out. This is the ground the schema plan builder
+([AGENT-Z4](ai-schema-builder.md)) and the generator ([GEN](generation.md)) are built on, so they are format-free from
+the start.
+
+Each stage keeps the EWF bytes the builder wrote before and gives the same model on the kloxy store (parity test, as
+in the converter).
+
+## Stages
+
+| Id | Stage | Done when | Status |
+|---|---|---|---|
+| BLD-1 | Ratchet on writes: count the write paths on `&mut Session` outside `kxewf` (builders, tools, commands); the count may only fall | the count is in the architecture test and fails when it rises | open |
+| BLD-2 | Sheet operations: add a sheet with a form, copy and delete sheets, sheet head data, as operations on both stores | a new sheet with form gives the same EWF bytes and the same model on kloxy | open |
+| BLD-3 | Field feeders and cables through operations (`wiring::feeder`) | feeder tests give the same EWF bytes; the same feeder on the kloxy store gives the same model | open |
+| BLD-4 | Kits under the rails and macros through operations (insert, rails, kits, macros) | insert tests unchanged; parity on kloxy | open |
+| BLD-5 | Electrical typicals and unit chains through operations (`build_typicals`, chains) | a heating group in one call on both stores | open |
+| BLD-6 | Principle builder through operations (media, pipe network, flow arrows, labels) | principle tests unchanged; parity on kloxy | open |
+| BLD-7 | Company template and form as model objects: a new project from the company template in either store | a new project from the template opens on both stores with the same sheets | open |
+| BLD-8 | "Neues Projekt" asks for the format; features EWF cannot keep are shown disabled with "Nur in kloxy-Projekten" | live: create both, draw a feeder and a typical, save, open again | open |
+
+## Notes
+
+- Decisions: [one engine, two formats](../decisions/2026-12-04-one-engine-two-formats.md),
+  [EWF does what EWF can](../decisions/2026-12-09-ewf-does-what-ewf-can.md),
+  [kloxy in the app](../decisions/2026-12-10-kloxy-in-the-app.md); open:
+  [format of a typical](../decisions/2026-12-09-typical-format.md),
+  [format of a new project](../decisions/2026-12-10-format-of-a-new-project.md).
+- Opening and editing a kloxy project in the app is [KXA](kloxy-app.md) (KXA-4, KXA-5); BLD-8 needs them. Sheet
+  operations moved here from KXA-6.
+- The kloxy store side of new operations (BLD-2 and later) starts after KXA-2 is in main: new operations go through
+  the store's context and register, and undo covers any new register state.
+- Placing on the kloxy store needs the symbol reader of the EWF library; contacts and views (linked roles) are placed
+  there only after KXA-2b, so parity for builders that place them waits for it.
