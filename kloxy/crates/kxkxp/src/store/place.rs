@@ -45,6 +45,7 @@ pub trait SymbolReader: Send + Sync {
 pub(super) struct Before<'a> {
     pub model: &'a Sheet,
     pub devices: &'a Devices,
+    pub terminal_insert: placing::TerminalInsert,
 }
 
 /// The tag of a new device: a main device the next number of its letters, everything else the last tag of its letter on
@@ -59,10 +60,11 @@ fn default_tag(kind: &SymbolKind, before: &Before, rule: file::TagRule) -> Optio
     }
 }
 
-/// The number the pins of a new terminal take: the next on the strip of its main symbol, or of the device of its tag.
-fn terminal_number(before: &Before, main: Option<MainSymbol>, part: bool, tag: Option<&str>) -> i64 {
+/// The number the pins of a new terminal at `at` take on the strip of its main symbol, or of the device of its tag, by the
+/// company rule; the first of a strip is 1.
+fn terminal_number(before: &Before, main: Option<MainSymbol>, part: bool, tag: Option<&str>, at: P) -> String {
     let strip = if part { main.and_then(|m| m.device) } else { tag.and_then(|t| before.devices.by_tag(t)).map(|d| d.id) };
-    strip.map_or(1, |s| placing::next_terminal_number(before.devices, s))
+    strip.map_or_else(|| "1".to_string(), |s| placing::new_terminal_number(before.model, before.devices, s, at, before.terminal_insert))
 }
 
 /// The device with its ids counted on from `next`: its own, its parts' and the links between its ports.
@@ -236,10 +238,10 @@ pub(super) fn place(f: &mut SheetFile, reg: &mut Register, before: &Before, read
     let tag = tag.map(str::to_string).or_else(|| default_tag(&kind, before, reg.rule));
     let part = kind.role == Role::Part;
     let main = if part { placing::main_symbol(before.model, before.devices, &kind.family, at) } else { None };
-    let number = kind.numbered.then(|| terminal_number(before, main, part, tag.as_deref()));
+    let number = kind.numbered.then(|| terminal_number(before, main, part, tag.as_deref(), at));
     // as in EWF: one above the highest placement of the project
     let id = reg.placements.iter().map(|p| p.id).max().unwrap_or(0) + 1;
-    let made = reader.make(&def, at, id, &Written { tag: tag.clone(), pins: number.map(|n| n.to_string()) })?;
+    let made = reader.make(&def, at, id, &Written { tag: tag.clone(), pins: number })?;
 
     let mut device = renumbered(made.device, f.head.next_id);
     let parts: Vec<u32> = device.parts.iter().map(Part::id).collect();

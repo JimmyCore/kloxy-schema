@@ -78,7 +78,13 @@ fn placing_devices_and_terminals_gives_the_same_model_on_both_stores() {
     let (c, d, e) = (at(0.0, 60.0), at(20.0, 60.0), at(30.0, 60.0));
     place(&mut s, &mut k, sheet, &strip, c, None);
     place(&mut s, &mut k, sheet, &terminal, d, None);
-    place(&mut s, &mut k, sheet, &terminal, e, None);
+    let third = place_one(&mut s, &mut k, sheet, &terminal, e, None);
+    // by the company rule a terminal between two takes an intermediate number after the left one
+    s.terminal_insert = kxmodel::placing::TerminalInsert::Between;
+    k.terminal_insert = kxmodel::placing::TerminalInsert::Between;
+    let between = place_one(&mut s, &mut k, sheet, &terminal, at(25.0, 60.0), None);
+    let pin = |p: PlacementId| s.devices().placement(p).and_then(|i| i.pins.first().cloned()).unwrap_or_default();
+    assert_eq!((pin(between), pin(third)), (format!("{}.1", pin(third).parse::<i64>().unwrap() - 1), pin(third)));
     // the same symbol by name: the libraries are not open in tests, so it is unknown on both
     let (m, n) =
         (s.apply(&Edit::Place { sheet, symbol: Symbol::Named("GIBTSNICHT".into()), at: a, tag: None }), k.apply(&Edit::Place { sheet, symbol: Symbol::Named("GIBTSNICHT".into()), at: a, tag: None }));
