@@ -182,6 +182,7 @@ pub fn direction_of(pts: &[P]) -> Option<P> {
 mod tests {
     use super::*;
     use crate::principle::media::MEDIA;
+    use kxewf::session::Session;
 
     #[test]
     fn an_arrow_points_along_the_line_and_reads_back() {
