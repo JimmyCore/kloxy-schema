@@ -2,6 +2,7 @@
 //! plan (paths, pairs of ends, documents to write) or run a tool, and carry it out with undo steps and status texts.
 //!
 //! - [`tools`]     agent tools on an open document and the registry every tool and command is described in
+//! - [`checks`]    checks on the attributes of the objects: potentials, voltages, signals
 //! - [`rules`]     rules in one place: compare before and after a step, reject with a domain message
 //! - [`wiring`]    line modes, connecting by name, automatic wires, supply rails and circuits, field feeders
 //! - [`editing`]   align and distribute, rows of copies, alignment guides, locked objects
@@ -13,6 +14,7 @@
 //! - [`project`]   project data around the EWF schema: sidecar attributes, sheet kind, folders
 //! - [`geom`]      small geometry helpers shared by the planning modules
 
+pub mod checks;
 pub mod editing;
 pub mod geom;
 pub mod library;

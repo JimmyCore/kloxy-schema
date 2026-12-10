@@ -426,6 +426,12 @@ impl Session {
         kxmodel::SheetId::from_u32(self.last_sheet)
     }
 
+    /// Does the format store the attributes of the objects (potentials, signals, cross-sections)? EWF does not: it
+    /// has only what the import estimates. The edge asks this before it offers a feature that needs them.
+    pub fn stores_attributes(&self) -> bool {
+        false
+    }
+
     /// The id of sheet `num`. It stays with the sheet when the sheet gets another number, through undo and redo; a
     /// copy gets a new one. EWF stores none, so it holds while the project is open.
     pub fn sheet_id(&self, num: i64) -> Option<kxmodel::SheetId> {

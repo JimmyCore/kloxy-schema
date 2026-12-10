@@ -62,7 +62,8 @@ pub struct PlacementInfo {
     pub terminal: Option<Known<TerminalKind>>,
     /// attributes of a cable at its main symbol; `None` for cores and everything that is no cable
     pub cable: Option<CableAttrs>,
-    /// attributes of a PLC channel (channel row or its box); `None` for everything else
+    /// attributes of a PLC channel (channel row or its box), or the signal a field device delivers or needs; `None` for
+    /// everything else
     pub channel: Option<ChannelAttrs>,
 }
 
