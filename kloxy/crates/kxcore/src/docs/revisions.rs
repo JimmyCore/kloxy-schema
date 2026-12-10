@@ -47,7 +47,7 @@ impl Document {
         self.rev_folder().ok_or_else(|| NOT_A_PROJECT.to_string())
     }
 
-    /// Folder `<name>.schemagpt` beside the schema (projects only).
+    /// Folder `<name>.kx` beside the schema (projects only).
     pub(crate) fn rev_dir(&self) -> Option<PathBuf> {
         self.rev_folder().map(|f| f.dir().to_path_buf())
     }

@@ -160,11 +160,13 @@ if !path.exists() { return; }
 
 ### 4.5 User profile
 
-Tests never run with the real `APPDATA`. `cargo xtask check` gives every test binary its own empty profile. Running
-`cargo test` by hand, set one first:
+Tests never run with the real `APPDATA` and never touch the user's API keys. `cargo xtask check` gives every test
+binary its own empty profile, a keychain in memory (`KLOXY_KEYRING=off`) and no API keys from the environment. Running
+`cargo test` by hand, set both first:
 
 ```powershell
 $env:APPDATA = "$env:TEMP\kx-profil-$PID"; New-Item -ItemType Directory -Force $env:APPDATA | Out-Null
+$env:KLOXY_KEYRING = "off"
 cargo test -p kxcore --test it zeichnen::zwischenablage
 ```
 

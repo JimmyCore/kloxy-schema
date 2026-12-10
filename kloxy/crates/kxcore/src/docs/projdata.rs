@@ -12,7 +12,7 @@
 //! `projtrans.rs` on as `kxcore::projdata::…`.
 //!
 //! Changes to the schema are one undo step; when a command changes nothing, the step is taken away again.
-//! Sidecar (`<name>.schemagpt.json`) and company folder are saved at once, without a snapshot. Parameters come as
+//! Sidecar (`<name>.kx.json`) and company folder are saved at once, without a snapshot. Parameters come as
 //! text in `arg`: `key=value` separated by `;`.
 
 use crate::base::args::{get, parse_args};

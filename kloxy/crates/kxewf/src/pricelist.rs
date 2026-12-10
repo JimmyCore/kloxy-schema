@@ -1,7 +1,7 @@
 //! Helpers for article data in tables: ETIM classes and CSV cells that Excel must not read as formulas.
 //!
 //! The company's article master is the catalog (`kxcatalog`); its import reads every table (one reader for CSV, Excel
-//! and BMEcat). The old company list `schemagpt-preise.csv` is taken over into the catalog once (`kxcore::articles`).
+//! and BMEcat). The old company list of a former version is taken over into the catalog once (`kxcore::articles`).
 
 /// Problem with an ETIM class, `None` if it is fine or empty.
 /// ETIM classes are written `EC` and six digits (`EC000042`).

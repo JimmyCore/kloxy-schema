@@ -92,7 +92,7 @@ impl Drop for Temp {
     }
 }
 
-/// Arbeitskopie eines Projekts in einem eigenen Temp-Ordner (mit der Begleitdatei `.schemagpt.json`, wenn es eine gibt).
+/// Arbeitskopie eines Projekts in einem eigenen Temp-Ordner (mit der Begleitdatei `.kx.json`, wenn es eine gibt).
 pub struct Projekt {
     temp: Temp,
     file: PathBuf,
@@ -115,9 +115,9 @@ impl Projekt {
         let name = src.file_name().expect("Projektordner hat einen Namen");
         let file = temp.join(name);
         copy_dir(src, &file);
-        let sidecar = src.with_extension("schemagpt.json");
+        let sidecar = src.with_extension("kx.json");
         if sidecar.is_file() {
-            std::fs::copy(&sidecar, file.with_extension("schemagpt.json")).unwrap_or_else(|e| panic!("{}: {e}", sidecar.display()));
+            std::fs::copy(&sidecar, file.with_extension("kx.json")).unwrap_or_else(|e| panic!("{}: {e}", sidecar.display()));
         }
         Projekt { temp, file }
     }
@@ -151,7 +151,7 @@ mod tests {
             let p = Projekt::mehrzweckhalle("kopie");
             dir = p.dir().to_path_buf();
             assert!(p.path().join("main.ewm").is_file());
-            assert!(p.path().with_extension("schemagpt.json").is_file());
+            assert!(p.path().with_extension("kx.json").is_file());
             assert!(p.firma().is_dir());
             assert_ne!(Projekt::mehrzweckhalle("kopie").dir(), p.dir(), "zwei Kopien mit demselben Namen teilen keinen Ordner");
         }

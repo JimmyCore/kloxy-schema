@@ -340,6 +340,10 @@ fn run_pool(work: Vec<Work>, max: usize) -> Result<Vec<Done>, String> {
                 .args(&w.args)
                 .current_dir(&w.dir)
                 .env("APPDATA", &profile)
+                // never the user's real API keys: keychain in memory, no keys from the environment
+                .env("KLOXY_KEYRING", "off")
+                .env_remove("ANTHROPIC_API_KEY")
+                .env_remove("OPENAI_API_KEY")
                 .env("TEMP", &temp)
                 .env("TMP", &temp)
                 .stdout(file.try_clone().map_err(|e| e.to_string())?)

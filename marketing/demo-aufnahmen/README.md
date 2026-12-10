@@ -12,7 +12,7 @@ Produktvideo gesetzt:
 
 ## Beispielprojekt
 
-`projekt/stand-0` bis `stand-3` sind die Zwischenstände (Schema `.ewf` mit Begleitdatei `.schemagpt.json`):
+`projekt/stand-0` bis `stand-3` sind die Zwischenstände (Schema `.ewf` mit Begleitdatei `.kx.json`):
 
 | Stand | Inhalt |
 |---|---|
@@ -21,7 +21,7 @@ Produktvideo gesetzt:
 | 2 | + drei Motorabgänge auf Blatt 102 |
 | 3 | + zwei Temperaturfühler auf Blatt 104 |
 
-Jeder Stand trägt seine Versionen mit (Ordner `<Name>.schemagpt/versionen`, Reiter «Versionen» im Programm): Formular,
+Jeder Stand trägt seine Versionen mit (Ordner `<Name>.kx/versionen`, Reiter «Versionen» im Programm): Formular,
 Lüftungsgerät, Motorabgänge, ein Zweig «Variante Elektro-Nachheizung», Temperaturfühler.
 
 Das eigene Formular `projekt/kloxy.ai A3 Band 1-8.ewp` erzeugt `cargo run -p kxcore --example formtausch -- <ausgabe.ewp> [<Schema.ewf>]`
@@ -33,11 +33,11 @@ Benötigt werden Node 24, Chrome und ffmpeg aus `imageio-ffmpeg`.
 
 1. **Programm:** Es muss als Release gebaut sein, und `instanz.mjs` muss auf die Datei zeigen (`EXE`). Die Skripte starten
    eine eigene Testinstanz mit eigenen Profilen (APPDATA, WebView2) und DevTools-Port 9233 und beenden nur diese.
-   Die Firmenvorlagen gehören in das Test-APPDATA (`SchemaGPT/Firma`).
+   Die Firmenvorlagen gehören in das Test-APPDATA (`kloxy/Firma`).
 2. **Zwischenstände:** `node staende.mjs` baut sie neu aus dem leeren Projekt.
 3. **Szenen:** `node szene1.mjs s1` bis `node szene9.mjs s9` (`alle.sh` dreht alles ausser Szene 4 neu). Die Szenen 6 bis 9 (Abschnitt «Versionen») teilen Bühne und Kamera aus `baumbuehne.mjs`; 6 und 7 sind echte KI-Aufträge.
    - Szenen 4 und 6 sind echte KI-Aufträge mit Opus 5.5 und kosten etwas.
-   - Der Prüfstand braucht einen Firmenstandard (`SchemaGPT/Firma/Standard/standard.json` im Test-APPDATA).
+   - Der Prüfstand braucht einen Firmenstandard (`kloxy/Firma/Standard/standard.json` im Test-APPDATA).
    - Den Windows-Speicherdialog nie fernsteuern.
 4. **Video:** `BREIT=0.4 node compose.mjs s1 s1.mp4` erzeugt 1920 × 1200 mit 60 fps. `BREIT` verkleinert die
    Kamerafahrten (0,4: höchstens rund 1,25-fach); Szene 6 läuft ohne, weil sie in einer halben Spalte steht.

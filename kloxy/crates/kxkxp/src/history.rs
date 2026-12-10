@@ -1,4 +1,4 @@
-//! Undo for a kloxy project: what changed between two states, by id. Per sheet only the items that are new, gone or
+//! Undo for a kloxy schematic: what changed between two states, by id. Per sheet only the items that are new, gone or
 //! different, the order of the items and the drawing order; in the device register only the devices and placements that
 //! are new, gone or different, and so the definitions of the symbols in use; in the book the sheets that came or went,
 //! the list of sheets and the project texts. `revert` takes the change back, `apply` brings it again. Both merge with what someone else did
@@ -95,7 +95,7 @@ struct SheetStep {
     head: Option<Box<(SheetHead, SheetHead)>>,
 }
 
-/// A change of a kloxy project between two marks.
+/// A change of a kloxy schematic between two marks.
 pub struct Step {
     /// the list of sheets of the book
     book: Keyed<u32, SheetEntry>,

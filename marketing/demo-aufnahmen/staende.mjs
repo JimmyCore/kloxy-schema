@@ -22,8 +22,8 @@ if (process.argv[1].endsWith('staende.mjs')) {
     await schlaf(500);
     rmSync(`${S}/rec/stand/${n}`, { recursive: true, force: true }); mkdirSync(`${S}/rec/stand/${n}`, { recursive: true });
     cpSync(`${S}/rec/take/${NAME}.ewf`, STAND(n), { recursive: true });
-    cpSync(`${S}/rec/take/${NAME}.schemagpt.json`, `${S}/rec/stand/${n}/${NAME}.schemagpt.json`);
-    if (existsSync(`${S}/rec/take/${NAME}.schemagpt`)) cpSync(`${S}/rec/take/${NAME}.schemagpt`, `${S}/rec/stand/${n}/${NAME}.schemagpt`, { recursive: true });
+    cpSync(`${S}/rec/take/${NAME}.kx.json`, `${S}/rec/stand/${n}/${NAME}.kx.json`);
+    if (existsSync(`${S}/rec/take/${NAME}.kx`)) cpSync(`${S}/rec/take/${NAME}.kx`, `${S}/rec/stand/${n}/${NAME}.kx`, { recursive: true });
   };
   // Versionen: jeder Schritt wird festgehalten (Revisionsbaum im Reiter «Versionen»), mit einem Zweig
   const V = (text) => K('ver.save', text).then((m) => console.log('version', text, m));

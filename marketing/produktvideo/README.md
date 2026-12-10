@@ -22,7 +22,7 @@
 | 35–40 s | Sprachassistent: Listen-Agent aktualisiert Klemmenplan und Stückliste |
 | 40–41 s | Modelle: Claude, GPT oder eigener Server |
 | 41–45 s | «Die KI schlägt vor. Du entscheidest.» |
-| 45–50 s | Schluss: Logo, Claim, schemagpt.ch |
+| 45–50 s | Schluss: Logo, Claim, kloxy.ai |
 
 ## Ändern und neu rendern
 

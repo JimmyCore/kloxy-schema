@@ -4,7 +4,7 @@
 //! EWF itself only locks drawing objects (`Line_lck`, `Text_lck` …,
 //! the form); a locked wire would no longer count as wire and devices have
 //! no locked kind at all. So kloxy.ai keeps its locks in its own file
-//! `<Name>.schemagpt/sperren.json` and the schema stays unchanged.
+//! `<Name>.kx/sperren.json` and the schema stays unchanged.
 //!
 //! An object is recognised by what it is and where it lies (kind, place,
 //! text; a device by its symbol and insertion point): a locked object does
@@ -23,11 +23,9 @@ pub struct Locks {
     pub pages: BTreeMap<i64, BTreeSet<String>>,
 }
 
-/// `<folder>/<Name>.schemagpt/sperren.json` next to the schema.
+/// `<folder>/<Name>.kx/sperren.json` next to the schema.
 pub fn locks_path(schema: &Path) -> PathBuf {
-    let name = schema.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| "Schema".into());
-    let stem = name.trim_end_matches(".ewf").trim_end_matches(".ewd").to_string();
-    schema.parent().unwrap_or(Path::new(".")).join(format!("{stem}.schemagpt")).join("sperren.json")
+    crate::files::companion_dir(schema).join("sperren.json")
 }
 
 impl Locks {

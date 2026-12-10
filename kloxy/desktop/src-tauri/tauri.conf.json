@@ -3,7 +3,7 @@
   "productName": "kloxy.ai",
   "mainBinaryName": "kloxy",
   "version": "0.1.0",
-  "identifier": "ch.schemagpt.desktop",
+  "identifier": "ai.kloxy.desktop",
   "build": {
     "beforeDevCommand": "npm run dev",
     "devUrl": "http://localhost:1420",
