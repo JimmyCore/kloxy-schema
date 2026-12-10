@@ -13,6 +13,7 @@
 //! * Entries in use are deprecated, not deleted; an unused product can be removed for good
 //!   (`remove_product`, logged as `v<old>->v0`).
 
+use crate::device_type::DeviceType;
 use crate::model::*;
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -65,6 +66,7 @@ pub struct Catalog {
     pub(crate) root: PathBuf,
     pub types: Vec<AggregateType>,
     pub products: Vec<Product>,
+    pub device_types: Vec<DeviceType>,
     /// files that could not be read (name, reason): shown, never fatal
     pub problems: Vec<String>,
     /// `Some(time of the copy)` when the catalog folder was not reachable and the local copy is shown
@@ -77,7 +79,7 @@ pub struct Catalog {
 impl Catalog {
     /// Reads the catalog at `root`. A missing folder is an empty catalog.
     pub fn open(root: &Path) -> Catalog {
-        let mut c = Catalog { root: root.to_path_buf(), types: Vec::new(), products: Vec::new(), problems: Vec::new(), offline: None, cache_dir: None };
+        let mut c = Catalog { root: root.to_path_buf(), types: Vec::new(), products: Vec::new(), device_types: Vec::new(), problems: Vec::new(), offline: None, cache_dir: None };
         c.load_from_folder();
         c
     }
@@ -113,6 +115,7 @@ impl Catalog {
         self.problems.clear();
         self.types = load_dir::<AggregateType>(&self.root, &mut self.problems);
         self.products = load_dir::<Product>(&self.root, &mut self.problems);
+        self.device_types = load_dir::<DeviceType>(&self.root, &mut self.problems);
     }
 
     pub fn aggregate_type(&self, id: &str) -> Option<&AggregateType> {
@@ -159,6 +162,31 @@ impl Catalog {
 
     pub fn product(&self, id: &str) -> Option<&Product> {
         self.products.iter().find(|p| p.meta.id == id)
+    }
+
+    pub fn device_type(&self, id: &str) -> Option<&DeviceType> {
+        self.device_types.iter().find(|t| t.meta.id == id)
+    }
+
+    /// The device type of an article by its type designation (`maker` narrows when given): released before draft,
+    /// deprecated last.
+    pub fn device_type_for(&self, maker: &str, typ: &str) -> Option<&DeviceType> {
+        crate::device_type::find(&self.device_types, maker, typ)
+    }
+
+    /// Saves a new or changed device type. `expected`: version the editor started from (`None` = new entry).
+    pub fn save_device_type(&mut self, mut t: DeviceType, expected: Option<u32>, who: &Author, note: &str) -> Result<u32, SaveError> {
+        self.writable()?;
+        save_entry(&self.root, &mut t, expected, who, note)?;
+        let v = t.meta.version;
+        match self.device_types.iter_mut().find(|x| x.meta.id == t.meta.id) {
+            Some(x) => *x = t,
+            None => {
+                self.device_types.push(t);
+                self.device_types.sort_by(|a, b| (a.maker.as_str(), a.typ.as_str()).cmp(&(b.maker.as_str(), b.typ.as_str())));
+            }
+        }
+        Ok(v)
     }
 
     /// Saves a new or changed aggregate type. `expected`: version the editor started from (`None` = new entry).
@@ -252,6 +280,11 @@ impl Catalog {
 }
 
 const LOG: &str = "aenderungen.log";
+
+/// Only the device types of the catalog at `root`, for readers that need nothing else. Unreadable files are left out.
+pub fn device_types(root: &Path) -> Vec<DeviceType> {
+    load_dir::<DeviceType>(root, &mut Vec::new())
+}
 
 fn load_dir<T: Entry>(root: &Path, problems: &mut Vec<String>) -> Vec<T> {
     let dir = root.join(T::DIR);

@@ -106,6 +106,16 @@ pub struct KProject {
     /// devices supplied by others ("Fremdlieferung"): checked only for what is drawn, not ordered
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub foreign: Vec<kxmodel::DeviceId>,
+    /// options of the device type chosen per device (fault signal, 0–10 V input), by option key
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub device_options: Vec<DeviceOptions>,
+}
+
+/// The options chosen for one device.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DeviceOptions {
+    pub device: kxmodel::DeviceId,
+    pub options: Vec<String>,
 }
 
 impl KProject {
@@ -123,6 +133,39 @@ impl KProject {
             self.foreign.push(d);
         } else {
             self.foreign.retain(|x| *x != d);
+        }
+        true
+    }
+
+    /// The options chosen for the device.
+    pub fn options_of(&self, d: kxmodel::DeviceId) -> &[String] {
+        self.device_options.iter().find(|o| o.device == d).map(|o| o.options.as_slice()).unwrap_or(&[])
+    }
+
+    /// Chooses option `key` for the device or takes it away; returns whether that changed anything. Choosing an
+    /// option of a choice (`others`: the other keys of its choice) takes those away.
+    pub fn set_option(&mut self, d: kxmodel::DeviceId, key: &str, on: bool, others: &[String]) -> bool {
+        let key = key.trim();
+        let had = self.options_of(d).iter().any(|k| k.eq_ignore_ascii_case(key));
+        if had == on {
+            return false;
+        }
+        let i = match self.device_options.iter().position(|o| o.device == d) {
+            Some(i) => i,
+            None => {
+                self.device_options.push(DeviceOptions { device: d, options: vec![] });
+                self.device_options.len() - 1
+            }
+        };
+        let list = &mut self.device_options[i].options;
+        // the key itself goes, and when choosing, the other options of its choice
+        let gone = |k: &String| k.eq_ignore_ascii_case(key) || (on && others.iter().any(|o| o.eq_ignore_ascii_case(k)));
+        list.retain(|k| !gone(k));
+        if on {
+            list.push(key.to_string());
+        }
+        if list.is_empty() {
+            self.device_options.remove(i);
         }
         true
     }
@@ -375,5 +418,22 @@ mod tests {
         assert_eq!(s.project_header()[1], "Mehrzweckhalle Neu");
         assert_eq!(kp.apply(&mut s).unwrap(), 0, "second time: nothing to change");
         assert_eq!(schema_path(&s).and_then(|p| p.file_name().map(|n| n.to_string_lossy().to_string())).as_deref(), Some("Mehrzweckhalle_Nord.ewf"));
+    }
+
+    #[test]
+    fn options_are_chosen_per_device_and_one_of_a_choice_replaces_the_other() {
+        let (a, b) = (kxmodel::DeviceId::from_i64(1), kxmodel::DeviceId::from_i64(2));
+        let mut kp = KProject::default();
+        assert!(kp.set_option(a, "stoermeldung", true, &[]));
+        assert!(!kp.set_option(a, "Stoermeldung", true, &[]), "already chosen");
+        assert_eq!(kp.options_of(a), ["stoermeldung"]);
+        assert!(kp.options_of(b).is_empty());
+        assert!(kp.set_option(a, "port=rs485", true, &["port=mbus".into()]));
+        assert!(kp.set_option(a, "port=mbus", true, &["port=rs485".into()]));
+        assert_eq!(kp.options_of(a), ["stoermeldung", "port=mbus"]);
+        let back: KProject = serde_json::from_str(&serde_json::to_string(&kp).unwrap()).unwrap();
+        assert_eq!(back.options_of(a), kp.options_of(a));
+        assert!(kp.set_option(a, "stoermeldung", false, &[]) && kp.set_option(a, "port=mbus", false, &[]));
+        assert!(kp.device_options.is_empty(), "nothing left: no entry");
     }
 }
