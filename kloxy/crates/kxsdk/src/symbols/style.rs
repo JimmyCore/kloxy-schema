@@ -237,7 +237,8 @@ mod tests {
         assert!(!sym.is_empty() && sym.iter().all(|x| matches!(x.fix, Some(StdFix::SymbolStyle { .. }))), "{f:#?}");
         assert!(sym[0].text.contains("ETM017 → FAM101"));
         let fixes: Vec<StdFix> = sym.iter().filter_map(|x| x.fix.clone()).collect();
-        let (n, err) = apply_fixes_with(&mut s, &fixes, Some(&|a, b, _| vec![a, b]), false, &find).unwrap();
+        s.router = Some(std::sync::Arc::new(crate::wiring::follow::Straight));
+        let (n, err) = apply_fixes_with(&mut s, &fixes, false, &find).unwrap();
         assert!(n > 0 && err.is_empty(), "{err:?}");
         assert!(check_with(&std, &s, &find).iter().all(|x| x.rule != StdRule::Symbol));
         // ohne Zuordnung keine Befunde

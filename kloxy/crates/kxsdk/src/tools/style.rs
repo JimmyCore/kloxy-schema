@@ -92,7 +92,7 @@ pub(super) fn match_style(ctx: &mut ToolCtx, a: args::MatchStyle) -> ToolResult 
             }
         }
         if texts && !free_model.is_empty() {
-            let mut changes: Vec<(kxmodel::ElementId, kxewf::style::Attr, String)> = Vec::new();
+            let mut changes: Vec<(kxmodel::ElementId, kxmodel::edit::Look)> = Vec::new();
             let (mut n, mut left) = (0, 0);
             for (i, pos, sz, face, font) in free_texts_at(doc) {
                 // counterpart: the nearest free text of the model, at most 60 pt away
@@ -108,13 +108,13 @@ pub(super) fn match_style(ctx: &mut ToolCtx, a: args::MatchStyle) -> ToolResult 
                 };
                 let before = changes.len();
                 if (sz - wsz).abs() > 0.01 {
-                    changes.push((i, kxewf::style::Attr::Tsize, kxewf::num::fmt_num(wsz)));
+                    changes.push((i, kxmodel::edit::Look::TextSize(wsz)));
                 }
                 if face & 1 != wbold {
-                    changes.push((i, kxewf::style::Attr::Tface, ((face & !1) | wbold).to_string()));
+                    changes.push((i, kxmodel::edit::Look::Bold(wbold == 1)));
                 }
                 if !wfont.is_empty() && !font.eq_ignore_ascii_case(&wfont) {
-                    changes.push((i, kxewf::style::Attr::Tfont, wfont));
+                    changes.push((i, kxmodel::edit::Look::Font(wfont)));
                 }
                 if changes.len() > before {
                     n += 1;
@@ -151,7 +151,7 @@ pub(super) fn match_style(ctx: &mut ToolCtx, a: args::MatchStyle) -> ToolResult 
         };
         return Ok((json!({"applied": 0, "model": model, "left": changed, "note": note}), format!("Stil wie Blatt {like}: nichts zu ändern")));
     }
-    let n = crate::standard::drawing::apply_fixes(s, &fixes, None, true).map_err(|e| e.to_string())?;
+    let n = crate::standard::drawing::apply_fixes(s, &fixes, true).map_err(|e| e.to_string())?;
     ctx.changed = true;
     Ok((
         json!({"applied": n, "like_page": like, "pages": targets, "model": model, "changed": changed, "note": "model = was das Vorbild hat, changed = was auf welchem Blatt angeglichen wurde. Nenne dem Nutzer die Grössen."}),

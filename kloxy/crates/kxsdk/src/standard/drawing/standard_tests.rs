@@ -32,7 +32,8 @@ fn learned_standard_fixes_its_own_findings() {
     let f = check(&std, &s);
     assert!(f.iter().any(|x| x.rule == StdRule::Text && x.page == 11 && x.text.contains("Anschlüsse")), "{f:#?}");
     let fixes: Vec<StdFix> = f.iter().filter_map(|x| x.fix.clone()).collect();
-    assert!(apply_fixes(&mut s, &fixes, Some(&straight), false).unwrap() > 0);
+    s.router = Some(std::sync::Arc::new(crate::wiring::follow::Straight));
+    assert!(apply_fixes(&mut s, &fixes, false).unwrap() > 0);
     let again = check(&std, &s);
     assert!(again.iter().all(|x| x.rule != StdRule::Text), "{again:#?}");
     // die Datei bleibt lesbar und zeigt die neuen Grössen
@@ -56,7 +57,8 @@ fn device_off_grid_is_found_and_moved_back() {
     let g: Vec<&StdFinding> = f.iter().filter(|x| x.rule == StdRule::Grid).collect();
     assert_eq!(g.len(), 1, "{f:#?}");
     assert!(g[0].text.starts_with("1 Geräte"));
-    apply_fixes(&mut s, &[g[0].fix.clone().unwrap()], Some(&straight), false).unwrap();
+    s.router = Some(std::sync::Arc::new(crate::wiring::follow::Straight));
+    apply_fixes(&mut s, &[g[0].fix.clone().unwrap()], false).unwrap();
     assert!(check(&std, &s).iter().all(|x| x.rule != StdRule::Grid));
 }
 

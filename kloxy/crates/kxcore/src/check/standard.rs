@@ -135,7 +135,7 @@ impl Workspace {
         }
         let syms = self.doc.std_symbols(&std);
         self.doc.checkpoint();
-        let r = drawing::apply_fixes_with(self.doc.session.as_mut().expect("Schema offen: weiter oben in dieser Funktion geprüft"), &fixes, None, true, &|id| syms.get(id.trim()).cloned());
+        let r = drawing::apply_fixes_with(self.doc.session.as_mut().expect("Schema offen: weiter oben in dieser Funktion geprüft"), &fixes, true, &|id| syms.get(id.trim()).cloned());
         match r {
             Ok((0, errors)) => {
                 self.doc.drop_checkpoint();

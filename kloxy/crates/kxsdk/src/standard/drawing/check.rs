@@ -7,6 +7,7 @@ use kxewf::library::SymbolFile;
 use kxewf::session::nets::is_wire;
 use kxewf::session::Session;
 use kxewf::style::Attr;
+use kxmodel::edit::Look;
 use kxmodel::{Class, ElementId, Field, Placement, Sheet};
 use std::collections::BTreeMap;
 
@@ -36,7 +37,7 @@ pub fn check_page(
     let mut out = Vec::new();
     // ---- texts, grouped per text kind
     if std.check_texts {
-        type TextGroup = (Vec<ElementId>, Vec<(ElementId, Attr, String)>, BTreeMap<String, usize>);
+        type TextGroup = (Vec<ElementId>, Vec<(ElementId, Look)>, BTreeMap<String, usize>);
         let mut by_kind: BTreeMap<&str, TextGroup> = BTreeMap::new();
         for (t, kind) in texts_by_kind(m) {
             let i = t.id;
@@ -50,21 +51,21 @@ pub fn check_page(
             let mut bad = Vec::new();
             if let Some(sz) = want.size {
                 if (o.style.tsize() - sz).abs() > 0.01 {
-                    bad.push((i, Attr::Tsize, num(sz)));
+                    bad.push((i, Look::TextSize(sz)));
                     *e.2.entry(format!("{} pt statt {} pt", num(o.style.tsize()), num(sz))).or_default() += 1;
                 }
             }
             if let Some(f) = want.font.as_ref().filter(|f| !f.trim().is_empty()) {
                 let cur = o.style.get(Attr::Tfont).unwrap_or("").trim().to_string();
                 if !cur.eq_ignore_ascii_case(f.trim()) {
-                    bad.push((i, Attr::Tfont, f.trim().to_string()));
+                    bad.push((i, Look::Font(f.trim().to_string())));
                     *e.2.entry(format!("Schrift {} statt {}", if cur.is_empty() { "Standard" } else { cur.as_str() }, f.trim())).or_default() += 1;
                 }
             }
             if let Some(b) = want.bold {
                 let face = o.style.tface();
                 if (face & 1 == 1) != b {
-                    bad.push((i, Attr::Tface, ((face & !1) | b as i32).to_string()));
+                    bad.push((i, Look::Bold(b)));
                     *e.2.entry(if b { "nicht fett".to_string() } else { "fett".to_string() }).or_default() += 1;
                 }
             }
@@ -95,7 +96,7 @@ pub fn check_page(
         if !objs.is_empty() {
             let at = doc.obj(objs[0]).and_then(|o| o.bbox()).map(|b| [(b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0]);
             let widths = seen.keys().map(|w| format!("{w} pt")).collect::<Vec<_>>().join(", ");
-            let changes = objs.iter().map(|i| (*i, Attr::Lsize, num(std.wire_width))).collect();
+            let changes = objs.iter().map(|i| (*i, Look::LineWidth(std.wire_width))).collect();
             out.push(StdFinding {
                 rule: StdRule::Wire,
                 page,

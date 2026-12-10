@@ -555,44 +555,44 @@ pub fn obj_style(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
         return r;
     }
     let (Some(name), Some(raw)) = (get(&a, &["attr", "eigenschaft"]), get(&a, &["wert", "value"])) else { return out(w, false, "Eigenschaft und Wert fehlen: attr=lsize;wert=0.5.", vec![]) };
-    // `look`: the operation that sets the value; none where it needs the current fill colour of each object
-    let (attr, value, look): (Attr, String, Option<Look>) = match name.trim().to_lowercase().as_str() {
+    // `look`: the operation that sets the value
+    let (attr, value, look): (Attr, String, Look) = match name.trim().to_lowercase().as_str() {
         "lsize" => match num(raw).filter(|v| (0.25..=10.0).contains(v)) {
-            Some(v) => (Attr::Lsize, kxewf::num::fmt_num(v), Some(Look::LineWidth(v))),
+            Some(v) => (Attr::Lsize, kxewf::num::fmt_num(v), Look::LineWidth(v)),
             None => return out(w, false, "Linienstärke: 0,25 bis 10 pt.", vec![]),
         },
         "lkind" => {
             if !DASHES.iter().any(|d| d.0 == raw.trim()) {
                 return out(w, false, "Linientyp: 0, 13_3, 16_3_1_3 oder 5_3.", vec![]);
             }
-            (Attr::Lkind, raw.trim().to_string(), Some(Look::Dash(dash_lengths(raw))))
+            (Attr::Lkind, raw.trim().to_string(), Look::Dash(dash_lengths(raw)))
         }
         "lcolor" | "fcolor" => {
             let r = raw.trim();
             if !COLORS.iter().any(|c| c.0 == r) {
                 return out(w, false, "Farbe: einer der Farbcodes (0, &00C00000, …).", vec![]);
             }
+            let c = kxewf::draw::Color::parse(r);
             if name.trim().eq_ignore_ascii_case("lcolor") {
-                let c = kxewf::draw::Color::parse(r);
-                (Attr::Lcolor, r.to_string(), Some(Look::LineColor(Rgb(c.0, c.1, c.2))))
+                (Attr::Lcolor, r.to_string(), Look::LineColor(Rgb(c.0, c.1, c.2)))
             } else {
-                (Attr::Fcolor, r.to_string(), None)
+                (Attr::Fcolor, r.to_string(), Look::FillColor(Rgb(c.0, c.1, c.2)))
             }
         }
         "fkind" => match raw.trim() {
-            "0" => (Attr::Fkind, "0".to_string(), Some(Look::Fill(Fill::None))),
-            "8" => (Attr::Fkind, "8".to_string(), Some(Look::Fill(Fill::Paper))),
-            "1" => (Attr::Fkind, "1".to_string(), None),
+            "0" => (Attr::Fkind, "0".to_string(), Look::Fill(Fill::None)),
+            "8" => (Attr::Fkind, "8".to_string(), Look::Fill(Fill::Paper)),
+            "1" => (Attr::Fkind, "1".to_string(), Look::FillOwnColor),
             _ => return out(w, false, "Füllung: 0 (keine), 8 (weiss) oder 1 (Farbe).", vec![]),
         },
         "tsize" => match num(raw).filter(|v| (4.0..=72.0).contains(v)) {
-            Some(v) => (Attr::Tsize, kxewf::num::fmt_num(v), Some(Look::TextSize(v))),
+            Some(v) => (Attr::Tsize, kxewf::num::fmt_num(v), Look::TextSize(v)),
             None => return out(w, false, "Schriftgrösse: 4 bis 72 pt.", vec![]),
         },
         "tjust" => match raw.trim() {
-            "0" => (Attr::Tjust, "0".to_string(), Some(Look::Align(Align::Left))),
-            "1" => (Attr::Tjust, "1".to_string(), Some(Look::Align(Align::Center))),
-            "2" => (Attr::Tjust, "2".to_string(), Some(Look::Align(Align::Right))),
+            "0" => (Attr::Tjust, "0".to_string(), Look::Align(Align::Left)),
+            "1" => (Attr::Tjust, "1".to_string(), Look::Align(Align::Center)),
+            "2" => (Attr::Tjust, "2".to_string(), Look::Align(Align::Right)),
             _ => return out(w, false, "Ausrichtung: 0 links, 1 mittig, 2 rechts.", vec![]),
         },
         other => return out(w, false, format!("Eigenschaft „{other}“ kennt der Befehl nicht."), vec![]),
@@ -612,18 +612,9 @@ pub fn obj_style(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     w.doc.checkpoint();
     {
         let s = w.doc.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl");
-        match look {
-            Some(look) => {
-                if let Err(e) = kxsdk::ops::apply(s, page, |sheet| Edit::Restyle { sheet, ids: targets.clone(), look }) {
-                    w.doc.drop_checkpoint();
-                    return out(w, false, e.to_string(), vec![]);
-                }
-            }
-            None => {
-                for i in &targets {
-                    s.set_obj_style(page, *i, attr, &value);
-                }
-            }
+        if let Err(e) = kxsdk::ops::apply(s, page, |sheet| Edit::Restyle { sheet, ids: targets.clone(), look }) {
+            w.doc.drop_checkpoint();
+            return out(w, false, e.to_string(), vec![]);
         }
     }
     w.doc.touch(page);

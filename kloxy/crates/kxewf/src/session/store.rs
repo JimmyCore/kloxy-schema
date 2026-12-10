@@ -75,6 +75,8 @@ fn look_values(look: &Look, st: &Style) -> Vec<(Attr, String)> {
             set_fill(&mut s, *f);
             [Attr::Fkind, Attr::Fcolor].into_iter().filter_map(|a| s.get(a).map(|v| (a, v.to_string()))).collect()
         }
+        Look::FillColor(c) => vec![(Attr::Fcolor, color_code(*c))],
+        Look::FillOwnColor => vec![(Attr::Fkind, "1".to_string())],
         Look::TextSize(z) => vec![(Attr::Tsize, crate::num::fmt_num(*z))],
         Look::TextColor(c) => vec![(Attr::Tcolor, color_code(*c))],
         Look::Font(f) => vec![(Attr::Tfont, f.clone())],
@@ -104,7 +106,7 @@ pub fn definition(file: &SymbolFile, library: Option<&str>) -> SymbolDef {
 }
 
 /// Would EWF read a line of this look as a wire?
-fn reads_as_wire(st: &Style) -> bool {
+pub fn reads_as_wire(st: &Style) -> bool {
     st.lsize() >= 0.99 && st.lkind().trim() != "5_3"
 }
 
@@ -145,7 +147,11 @@ impl Session {
 
     /// Wire pieces in order; with `junctions` the dots for all of them after the last.
     fn wires(&mut self, num: i64, sheet: SheetId, pieces: &[(P, P)], stroke: Option<&Stroke>, junctions: bool) -> Result<(), EditError> {
-        let st = stroke.map(style_of_stroke).unwrap_or_else(default_line_style);
+        self.wires_styled(num, sheet, pieces, stroke.map(style_of_stroke).unwrap_or_else(default_line_style), junctions)
+    }
+
+    /// Wire pieces of style `st`.
+    fn wires_styled(&mut self, num: i64, sheet: SheetId, pieces: &[(P, P)], st: Style, junctions: bool) -> Result<(), EditError> {
         if !reads_as_wire(&st) {
             return Err(EditError::Refused("Eine Leitung ist in EWF mindestens 1 pt breit und nicht gestrichelt (5_3); dünner wäre sie nur eine Linie.".into()));
         }
@@ -159,9 +165,14 @@ impl Session {
         Ok(())
     }
 
-    fn moved(&mut self, num: i64, sheet: SheetId, ids: &[ElementId], by: P, wires: Wires) -> Result<(), EditError> {
+    /// Moves `ids`; with `whole` a named part takes its device along.
+    fn moved(&mut self, num: i64, sheet: SheetId, ids: &[ElementId], by: P, wires: Wires, whole: bool) -> Result<(), EditError> {
         self.all_there(num, ids)?;
-        let all = self.expand_groups(num, ids);
+        let all = if whole { self.expand_groups(num, ids) } else { ids.to_vec() };
+        let (grid, dots) = match wires {
+            Wires::FollowOn { grid, dots } => (Some(grid), dots),
+            _ => (None, true),
+        };
         match wires {
             Wires::Stay => {
                 let follow = self.follow_wires;
@@ -169,15 +180,15 @@ impl Session {
                 self.move_objects(num, &all, by[0], by[1]);
                 self.follow_wires = follow;
             }
-            Wires::Follow => {
+            Wires::Follow | Wires::FollowOn { .. } => {
                 let m = self.model_of(num, sheet)?;
-                let grid = self.doc(num).map(|d| d.header().grid).filter(|g| *g > 0.0).unwrap_or(10.0);
+                let grid = grid.unwrap_or_else(|| self.doc(num).map(|d| d.header().grid).filter(|g| *g > 0.0).unwrap_or(10.0));
                 match self.router.clone() {
                     Some(r) => {
                         let route = r.follow(&m, &all, by, grid);
-                        self.move_with_wires(num, &all, by, &*route, true);
+                        self.move_with_wires(num, &all, by, &*route, dots);
                     }
-                    None => self.move_with_wires(num, &all, by, &plain_follow, true),
+                    None => self.move_with_wires(num, &all, by, &plain_follow, dots),
                 }
             }
         }
@@ -193,6 +204,11 @@ impl Store for Session {
         match edit {
             Edit::AddWire { from: a, to: b, stroke, .. } => self.wires(num, sheet, &[(*a, *b)], stroke.as_ref(), true)?,
             Edit::AddWires { pieces, stroke, junctions, .. } => self.wires(num, sheet, pieces, stroke.as_ref(), *junctions)?,
+            Edit::AddWiresLike { pieces, like, junctions, .. } => {
+                self.all_there(num, &[*like])?;
+                let st = self.doc(num).and_then(|d| d.obj(*like)).filter(|o| o.raw_kind() == "Line").map(|o| o.style.clone()).ok_or(EditError::WrongElement(*like, "keine Leitung"))?;
+                self.wires_styled(num, sheet, pieces, st, *junctions)?
+            }
             Edit::AddLine { from: a, to: b, stroke, .. } => {
                 let st = style_of_stroke(stroke);
                 if reads_as_wire(&st) {
@@ -216,7 +232,8 @@ impl Store for Session {
                 let name = symbol.name();
                 self.place_symbol(num, &file, *at, tag.as_deref()).ok_or_else(|| EditError::Refused(format!("Das Symbol «{name}» liess sich nicht setzen.")))?;
             }
-            Edit::Move { ids, by, wires, .. } => self.moved(num, sheet, ids, *by, *wires)?,
+            Edit::Move { ids, by, wires, .. } => self.moved(num, sheet, ids, *by, *wires, true)?,
+            Edit::MoveParts { ids, by, wires, .. } => self.moved(num, sheet, ids, *by, *wires, false)?,
             Edit::AddShape { figure: f, stroke, fill, .. } => {
                 let (kind, pts) = figure(f);
                 let mut st = style_of_stroke(stroke);
@@ -283,6 +300,14 @@ impl Store for Session {
                 self.all_there(num, &[*text])?;
                 if !matches!(m.what(*text), What::Text(_)) {
                     return Err(EditError::WrongElement(*text, "kein freier Text"));
+                }
+                self.set_object_text(num, *text, to);
+            }
+            Edit::SetText { text, to, .. } => {
+                let m = self.model_of(num, sheet)?;
+                self.all_there(num, &[*text])?;
+                if matches!(m.what(*text), What::Wire(_) | What::Line(_) | What::Junction(_) | What::Shape(_)) {
+                    return Err(EditError::WrongElement(*text, "kein Text"));
                 }
                 self.set_object_text(num, *text, to);
             }
