@@ -166,7 +166,7 @@ pub(crate) fn box_placed(w: &mut Workspace, page: i64, range: &[ElementId], b: &
     let (slot, ch) = (b.slot, b.channel.clone());
     let Some(d) = derived(w, &cat) else { return String::new() };
     let Some(&row) = d.rows.get(&(b.station, slot, ch.clone())) else { return format!("Kanalzeile {ch} gibt es nicht mehr.") };
-    let Some(bx) = w.doc.session.as_ref().and_then(|s| s.model(page)).and_then(|m| m.placement_of(range.iter().copied())) else { return String::new() };
+    let Some(bx) = w.doc.model(page).and_then(|m| m.placement_of(range.iter().copied())) else { return String::new() };
     let r = w.doc.session.as_mut().map(|s| kxplant::plc::draw::relink(s, bx, Some(row), None)).unwrap_or(Err("Kein Schema.".into()));
     w.doc.touch_all();
     w.follow_reset();
@@ -180,7 +180,7 @@ pub(crate) fn box_placed(w: &mut Workspace, page: i64, range: &[ElementId], b: &
 fn go_to(w: &mut Workspace, sym: kxmodel::PlacementId) -> CommandOut {
     let Some(page) = w.doc.session.as_ref().and_then(|s| s.devices().placement(sym).map(|p| p.page)) else { return out(w, false, "Symbol nicht gefunden.", vec![]) };
     let _ = w.doc.session.as_mut().map(|s| s.ensure_loaded(page));
-    let Some(m) = w.doc.session.as_ref().and_then(|s| s.model(page)) else { return out(w, false, "Symbol nicht gefunden.", vec![]) };
+    let Some(m) = w.doc.model(page) else { return out(w, false, "Symbol nicht gefunden.", vec![]) };
     let Some(dev) = m.placement(sym) else { return out(w, false, "Symbol nicht gefunden.", vec![]) };
     let sel = dev.members.clone();
     let bb = sel.iter().filter_map(|i| m.extent(*i)).fold([f64::MAX, f64::MAX, f64::MIN, f64::MIN], |a, e| [a[0].min(e[0]), a[1].min(e[1]), a[2].max(e[2]), a[3].max(e[3])]);

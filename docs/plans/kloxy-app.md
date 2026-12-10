@@ -2,7 +2,7 @@
 id: KXA
 title: kloxy projects in the app
 status: active
-branch: kxa-form
+branch: kxa-doc
 ---
 
 ## Goal
@@ -11,7 +11,8 @@ Work on a kloxy project in the app as on an EWF project: open it, place symbols,
 store does what the EWF store does through the same operations; what a project needs to place and draw comes from
 the model, not from one format. See the decisions
 [kloxy in the app](../decisions/2026-12-10-kloxy-in-the-app.md) and
-[EWF does what EWF can](../decisions/2026-12-09-ewf-does-what-ewf-can.md).
+[EWF does what EWF can](../decisions/2026-12-09-ewf-does-what-ewf-can.md), and how the workspace holds either store:
+[workspace over either store](../decisions/2026-12-10-workspace-over-either-store.md).
 
 ## Stages
 
@@ -25,6 +26,8 @@ the model, not from one format. See the decisions
 | KXA-3c | Symbols from their definitions: conversion keeps how each device stands against its symbol's definition, the reader gives the drawing of a symbol as turned and mirrored on the sheet, placing stands a library symbol against a definition kept turned | devices of the converted sample draw as on EWF, also after turning on both stores | done |
 | KXA-3d | Form: the drawing of a form kept once with the project (`forms.jsonl`), the sheet names its form, its form parts point into it and fields show their text; a sheet added from a form keeps it the same way | the converted sample draws as EWF with its form, sheet by sheet; added sheets too | done |
 | KXA-3e | Tables: lists and work fields drawn from the project data | the converted sample draws as EWF, lists included | open |
-| KXA-4 | One document over either store: the workspace holds an EWF session or a kloxy project behind the model, the operations, undo and saving; what only EWF has says so | drawing, editing, undo and saving work on a `.kxp` project in the workspace tests | open |
+| KXA-4a | The document holds either store: a `.kxp` project opens in the workspace with its book, page infos, draw lists, model, selection and hover; what needs the EWF session says it works only on EWF projects | workspace tests open the converted sample and get the pages, draw lists and model of the EWF original | done |
+| KXA-4b | Editing through operations: move, delete, turn, texts and placing in the workspace go through `Store::apply` on both stores | these tools give the same model on a `.kxp` as on EWF in workspace tests; EWF bytes unchanged | open |
+| KXA-4c | Undo, redo and saving on either store: undo steps hold the store's history step, saving writes the store | edit, undo, redo, save and open again on a `.kxp` in workspace tests | open |
 | KXA-5 | Open and convert in the app: open a `.kxp` folder; "In kloxy umwandeln" opens the result | live: open the converted sample, place, draw, save, open again | open |
 | KXA-6 | The rest of the kloxy store: rename and link devices, texts of contacts and PLC channels, paste; sheet operations are in [builders](builders.md) | every operation the app uses on EWF works on kloxy, with parity | open |

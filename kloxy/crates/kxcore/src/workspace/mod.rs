@@ -83,6 +83,9 @@ pub struct Workspace {
 
 impl Workspace {
     pub fn open(path: &Path) -> Workspace {
+        if kxsdk::convert::is_kxp(path) {
+            return Workspace::open_kxp(path);
+        }
         let mut w = Workspace::default();
         let t = Instant::now();
         match Session::open(path) {
@@ -98,8 +101,7 @@ impl Workspace {
                 }
                 // symbol libraries: drawings with lists and cabinet need them to render
                 w.doc.book = SymbolBook::load(&library_paths());
-                let libs: Vec<kxewf::library::Library> = w.doc.book.libraries().to_vec();
-                s.symbol_lookup = Some(std::sync::Arc::new(move |id: &str| libs.iter().find_map(|l| l.find(id)).and_then(|p| kxewf::library::SymbolFile::load(&p).ok())));
+                s.symbol_lookup = Some(w.doc.book.lookup());
                 s.router = Some(std::sync::Arc::new(kxsdk::wiring::follow::Routing));
                 w.doc.session = Some(s);
                 w.doc.path = Some(path.to_path_buf());
@@ -114,6 +116,24 @@ impl Workspace {
         w
     }
 
+    /// Opens the kloxy project folder `path` (a `.kxp`): what needs the EWF session is not there on it.
+    fn open_kxp(path: &Path) -> Workspace {
+        let mut w = Workspace::default();
+        let t = Instant::now();
+        w.doc.book = SymbolBook::load(&library_paths());
+        match kxsdk::convert::open_kxp(path, Some(w.doc.book.lookup())) {
+            Ok(p) => {
+                w.doc.kloxy = Some(p);
+                w.doc.path = Some(path.to_path_buf());
+                crate::plant::structure::recent_add(path);
+            }
+            Err(e) => w.doc.error = Some(e),
+        }
+        w.doc.open_ms = t.elapsed().as_secs_f64() * 1000.0;
+        w.doc.gen = 1;
+        w
+    }
+
     /// How often the media table was really read from disk since the start (check hook for tests).
     #[doc(hidden)]
     pub fn media_loads(&self) -> u32 {
@@ -121,27 +141,29 @@ impl Workspace {
     }
 
     pub fn info(&self) -> WorkspaceInfo {
-        let pages = match &self.doc.session {
-            Some(s) => s
-                .page_list()
-                .into_iter()
-                .map(|(num, title)| {
-                    let doc = s.doc(num);
-                    let paper = doc.map(|d| d.header().paper).unwrap_or([0.0, 0.0, 1680.0, 1188.0]);
-                    let list = s.model(num).is_some_and(|m| !m.tables.is_empty());
-                    let kind = if s.is_principle_sheet(num) {
-                        "prinzip"
-                    } else if list {
-                        "liste"
-                    } else {
-                        "elektro"
-                    };
-                    let columns = s.columns(num).map(|c| [c.0, c.1, c.2 as f64]);
-                    PageInfo { num, title, paper, gen: self.doc.page_gen.get(&num).copied().unwrap_or(0), kind, columns }
-                })
-                .collect(),
-            None => vec![],
-        };
+        let pages = self
+            .doc
+            .page_list()
+            .into_iter()
+            .map(|(num, title)| {
+                let header = self.doc.header(num);
+                let model = self.doc.model(num);
+                let principle = match &self.doc.session {
+                    Some(s) => s.is_principle_sheet(num),
+                    None => model.as_ref().is_some_and(|m| m.kind.value == kxmodel::SheetKind::Principle),
+                };
+                let kind = if principle {
+                    "prinzip"
+                } else if model.is_some_and(|m| !m.tables.is_empty()) {
+                    "liste"
+                } else {
+                    "elektro"
+                };
+                let paper = header.as_ref().map(|h| h.paper).unwrap_or([0.0, 0.0, 1680.0, 1188.0]);
+                let columns = header.map(|h| h.columns()).map(|c| [c.0, c.1, c.2 as f64]);
+                PageInfo { num, title, paper, gen: self.doc.page_gen.get(&num).copied().unwrap_or(0), kind, columns }
+            })
+            .collect();
         WorkspaceInfo {
             path: self.doc.path.as_ref().map(|p| p.display().to_string()),
             pages,
@@ -230,13 +252,13 @@ impl Workspace {
 impl Document {
     /// Whether an object may be selected: the form (frame, title block) is locked.
     pub fn selectable(&self, page: i64) -> impl Fn(kxmodel::ElementId) -> bool + '_ {
-        let m = self.session.as_ref().and_then(|s| s.model(page));
+        let m = self.model(page);
         let locked = self.locked_set(page);
         move |o| m.as_ref().is_some_and(|m| m.has(o) && !m.is_form(o)) && !locked.contains(&o)
     }
 
     pub fn is_open(&self) -> bool {
-        self.session.is_some()
+        self.session.is_some() || self.kloxy.is_some()
     }
 }
 

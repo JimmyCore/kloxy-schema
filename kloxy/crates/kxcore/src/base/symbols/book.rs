@@ -63,6 +63,12 @@ impl SymbolBook {
         &self.libs
     }
 
+    /// Finds a symbol by its id in these libraries, the first that has it; for a session or a kloxy project.
+    pub fn lookup(&self) -> kxewf::session::SymbolLookupFn {
+        let libs = self.libs.clone();
+        std::sync::Arc::new(move |id: &str| libs.iter().find_map(|l| l.find(id)).and_then(|p| SymbolFile::load(&p).ok()))
+    }
+
     pub fn is_empty(&self) -> bool {
         self.libs.is_empty()
     }

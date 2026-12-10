@@ -132,8 +132,7 @@ impl Workspace {
         let page = self.ai.sessions[i].ctx_page;
         // handles of selected devices help the agent to name them
         let sel = self.sel_ids();
-        let handles: Vec<u64> =
-            self.doc.session.as_ref().and_then(|s| s.model(page)).map(|m| m.devices.iter().filter(|d| sel.contains(&d.id)).map(|d| kxewf::model::handle(d.id)).collect()).unwrap_or_default();
+        let handles: Vec<u64> = self.doc.model(page).map(|m| m.devices.iter().filter(|d| sel.contains(&d.id)).map(|d| kxewf::model::handle(d.id)).collect()).unwrap_or_default();
         let mut ctx = if resumed {
             "[System] kloxy.ai wurde neu gestartet. Ein Vorschlag von vorher ist nicht mehr im Blatt; lies das Blatt neu, bevor du weiterarbeitest.\n".to_string()
         } else {

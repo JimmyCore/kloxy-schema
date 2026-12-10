@@ -270,7 +270,7 @@ impl Document {
 
     /// Das Gerät zum Symbol `sym` auf Blatt `page`: alle Objektnummern der Gruppe (leer, wenn es nicht dort steht).
     pub fn locate_symbol(&self, page: i64, sym: kxmodel::PlacementId) -> Vec<kxmodel::ElementId> {
-        let Some(m) = self.session.as_ref().and_then(|s| s.model(page)) else { return vec![] };
+        let Some(m) = self.model(page) else { return vec![] };
         m.placement(sym).map(|d| d.members.clone()).unwrap_or_default()
     }
 }

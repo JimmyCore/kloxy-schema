@@ -131,7 +131,7 @@ impl Document {
             return vec![];
         }
         let items = self.page_items(page);
-        let Some(model) = self.session.as_ref().and_then(|s| s.model(page)) else { return vec![] };
+        let Some(model) = self.model(page) else { return vec![] };
         let mut boxes: Vec<GroupBox> = Vec::new();
         for it in items.iter() {
             let Some(o) = it.obj else { continue };

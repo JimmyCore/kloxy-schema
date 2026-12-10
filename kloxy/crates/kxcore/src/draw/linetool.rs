@@ -193,7 +193,7 @@ impl Workspace {
         let mode = self.tool.line_mode;
         let obstacles = if mode == LineMode::Auto {
             let items = self.doc.page_items(page);
-            self.doc.session.as_ref().and_then(|s| s.model(page)).map(|m| device_frames(&m, &items)).unwrap_or_default()
+            self.doc.model(page).map(|m| device_frames(&m, &items)).unwrap_or_default()
         } else {
             vec![]
         };

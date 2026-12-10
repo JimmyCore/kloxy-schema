@@ -37,12 +37,7 @@ pub struct PageGroup {
 impl Session {
     /// Column geometry of a page: (x of column 1, column width, number of columns).
     pub fn columns(&self, num: i64) -> Option<(f64, f64, i64)> {
-        let h = self.doc(num)?.header();
-        let dx = if h.paths[2] > 0.0 { h.paths[2] } else { 200.0 };
-        let x0 = h.zero[0];
-        let right = h.frame[0] + h.frame[2];
-        let n = (((right - x0) / dx).round() as i64).max(1);
-        Some((x0, dx, n))
+        Some(self.doc(num)?.header().columns())
     }
 
     /// Functions (column titles) of a page, left to right.

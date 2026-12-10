@@ -54,7 +54,7 @@ impl Workspace {
         if self.view.selection().is_empty() {
             return vec![];
         }
-        let Some(m) = self.doc.session.as_ref().and_then(|s| s.model(self.view.sel_page())) else { return vec![] };
+        let Some(m) = self.doc.model(self.view.sel_page()) else { return vec![] };
         let mut out = Vec::new();
         for i in self.sel_ids() {
             match m.what(i) {
@@ -154,7 +154,7 @@ impl Workspace {
                     Some(l) => {
                         let p = if end == 0 { [l[0], l[1]] } else { [l[2], l[3]] };
                         let at = |q: P| (q[0] - p[0]).abs() < 1e-6 && (q[1] - p[1]).abs() < 1e-6;
-                        let model = self.doc.session.as_ref().and_then(|s| s.model(d.page));
+                        let model = self.doc.model(d.page);
                         let mut v: Vec<ElementId> = model
                             .map(|m| {
                                 let lines = m.lines().into_iter().filter(|(_, a, b)| at(*a) || at(*b)).map(|l| l.0);

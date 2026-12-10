@@ -356,7 +356,7 @@ impl Workspace {
     }
 
     fn selection_has_field(&self, field: &kxmodel::Field) -> bool {
-        self.doc.session.as_ref().and_then(|s| s.model(self.view.sel_page())).is_some_and(|m| self.view.selection().iter().any(|i| m.field_of(*i) == Some(field)))
+        self.doc.model(self.view.sel_page()).is_some_and(|m| self.view.selection().iter().any(|i| m.field_of(*i) == Some(field)))
     }
 
     fn wire_menu(&mut self, page: i64, p: P) -> Vec<MenuItem> {

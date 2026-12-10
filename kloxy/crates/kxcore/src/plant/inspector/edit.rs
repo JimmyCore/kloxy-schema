@@ -13,7 +13,7 @@ fn selected_unit_ids(w: &Workspace, obj: ElementId) -> bool {
     if w.view.selection().contains(&obj) {
         return true;
     }
-    let Some(m) = w.doc.session.as_ref().and_then(|s| s.model(w.view.sel_page())) else { return false };
+    let Some(m) = w.doc.model(w.view.sel_page()) else { return false };
     m.device_of(obj).is_some_and(|g| g.members.iter().any(|i| w.view.selection().contains(i)))
 }
 
@@ -60,7 +60,7 @@ pub fn obj_text(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     let text = text.trim_end_matches(['\r', '\n']).replace("\r\n", "\n");
     let (kind, old) = {
         let Some(o) = w.doc.session.as_ref().and_then(|s| s.doc(page)).and_then(|d| d.obj(obj)) else { return out(w, false, "Objekt gibt es nicht.", vec![]) };
-        let Some(m) = w.doc.session.as_ref().and_then(|s| s.model(page)) else { return out(w, false, "Objekt gibt es nicht.", vec![]) };
+        let Some(m) = w.doc.model(page) else { return out(w, false, "Objekt gibt es nicht.", vec![]) };
         (kxewf::model::kind_name(&m, obj), o.text().unwrap_or_default())
     };
     let editable = matches!(kind.as_str(), "sKen" | "sBez" | "sOrt" | "sTx1" | "sTx2" | "sTx3" | "sTx4" | "sLge" | "sAns") || kind == "Text";

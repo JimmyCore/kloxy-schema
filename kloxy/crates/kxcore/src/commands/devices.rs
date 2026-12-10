@@ -43,7 +43,7 @@ pub(super) fn set_foreign(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
 /// The selected symbols that can be views of a device, with their placement.
 fn selected_views(w: &Workspace) -> Vec<(ElementId, PlacementId)> {
     let page = w.view.sel_page();
-    let Some(m) = w.doc.session.as_ref().and_then(|s| s.model(page)) else { return vec![] };
+    let Some(m) = w.doc.model(page) else { return vec![] };
     let mut out: Vec<(ElementId, PlacementId)> = Vec::new();
     for d in w.sel_ids().into_iter().filter_map(|i| m.device_of(i)) {
         if let Some(p) = d.placement.filter(|p| !out.iter().any(|x| x.1 == *p)) {

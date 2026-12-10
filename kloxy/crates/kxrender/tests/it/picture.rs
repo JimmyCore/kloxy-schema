@@ -34,8 +34,9 @@ fn hints_are_added_to_the_picture_only() {
     let (_p, s, page) = open("render-hints");
     let items = page_items(&s, page, || Arc::new(Vec::new()));
     let hint = items[0].clone();
-    let plain = page_picture(Some(&s), page, &items, vec![]);
-    let with = page_picture(Some(&s), page, &items, vec![hint]);
+    let header = s.doc(page).unwrap().header();
+    let plain = page_picture(&header, &items, vec![]);
+    let with = page_picture(&header, &items, vec![hint]);
     assert_eq!(count(&plain) as usize, items.len());
     assert_eq!(count(&with) as usize, items.len() + 1);
 }

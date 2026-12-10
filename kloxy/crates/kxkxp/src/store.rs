@@ -373,10 +373,10 @@ impl Project {
     }
 
     /// The picture of sheet `id` (see [`crate::draw::sheet_items`]), its symbols and its form drawn from the definitions
-    /// the project keeps; without a symbol or form reader they draw nothing.
-    pub fn draw(&mut self, id: SheetId) -> Result<Vec<kxmodel::draw::Item>, crate::io::ReadError> {
-        self.folder.sheet(id.as_u32())?;
-        let f = self.folder.loaded(id.as_u32()).expect("just read");
+    /// the project keeps; without a symbol or form reader they draw nothing. `None` when the sheet is not read yet
+    /// ([`Project::load_all`]).
+    pub fn draw(&self, id: SheetId) -> Option<Vec<kxmodel::draw::Item>> {
+        let f = self.folder.loaded(id.as_u32())?;
         let defs: HashMap<&str, &file::SymbolRec> = self.folder.data.symbols.iter().map(|s| (s.name.as_str(), s)).collect();
         let reader = self.symbols.as_deref();
         let symbol = |d: &file::Device| match (reader, defs.get(d.symbol.as_str()).and_then(|s| s.definition())) {
@@ -388,7 +388,12 @@ impl Project {
             (Some(r), Some(def)) => r.drawing(&def, &crate::draw::field_texts(f)),
             _ => Vec::new(),
         };
-        Ok(crate::draw::sheet_items(f, &symbol, &form))
+        Some(crate::draw::sheet_items(f, &symbol, &form))
+    }
+
+    /// The sheet numbered `number`.
+    pub fn sheet_numbered(&self, number: i64) -> Option<SheetId> {
+        self.folder.data.project.sheets.iter().find(|s| s.number == number).map(|s| SheetId::from_u32(s.id))
     }
 
     /// Reads every sheet, so [`Store::sheet`] answers for all of them.
