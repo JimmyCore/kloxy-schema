@@ -33,7 +33,8 @@ in the converter).
 | BLD-4b | New rails through operations: the rail wires and their break points, paired with the neighbour sheets by one rule of the model (`kxmodel::breaks`, `SheetEdit::LinkBreaks`) | insert tests unchanged; parity of the rails and their cross references on kloxy | done |
 | BLD-4c | Macros and own nets as captured drawings placed through operations, the format of typicals | insert tests unchanged; a macro placed on both stores gives the same model | open |
 | BLD-5 | Electrical typicals through operations: a list of packages and field feeders drawn side by side from explicit heights and library symbols (`wiring::group`); the AI tool keeps its own path so that each tool is recorded for the proposal | a heating group in one call on both stores | done |
-| BLD-6 | Principle builder through operations (media, pipe network, flow arrows, labels) | principle tests unchanged; parity on kloxy | open |
+| BLD-6a | Principle writers through operations: pipe legs, flow arrows and medium codes write through `Schematic` | a pipe with arrow and code gives the same model on both stores | done |
+| BLD-6b | Principle readers and groups on the model: the pipe network (`graph::build` reads the style of each pipe from the EWF object), the text groups and data point marks of a placed typical, the cross references | principle tests unchanged; a placed principle typical gives the same model on both stores | open |
 | BLD-7 | Company template and form as model objects: a new project from the company template in either store | a new project from the template opens on both stores with the same sheets | open |
 | BLD-8 | "Neues Projekt" asks for the format; features EWF cannot keep are shown disabled with "Nur in kloxy-Projekten" | live: create both, draw a feeder and a typical, save, open again | open |
 

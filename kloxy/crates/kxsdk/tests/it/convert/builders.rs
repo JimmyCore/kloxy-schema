@@ -196,3 +196,27 @@ fn a_group_of_typicals_in_one_call_gives_the_same_model_on_both_stores() {
     assert_eq!(a.placed[2].1.len(), 2);
     compare(&s, &k, sheet, "a group of typicals");
 }
+
+#[test]
+fn pipes_arrows_and_codes_of_a_principle_diagram_give_the_same_model_on_both_stores() {
+    use kxsdk::principle::arrows::{place_arrow, place_label, route_pipe};
+    use kxsdk::principle::media::{style, MEDIA};
+    use kxsdk::wiring::linemode::LineMode;
+    let (mut s, mut k, sheet, _p) = both("pipes");
+    let hv = &MEDIA[0];
+    let from = spot(&s, 0.0, 0.0);
+    let to = [from[0] + 120.0, from[1] - 60.0];
+    let st = style(hv);
+    let a = route_pipe(&mut s, PAGE, from, to, &st, LineMode::Ortho, &[], 10.0);
+    let b = route_pipe(&mut k, PAGE, from, to, &st, LineMode::Ortho, &[], 10.0);
+    assert_eq!(a.len(), b.len(), "the same legs");
+    assert!(!a.is_empty(), "a pipe was drawn");
+    // an arrow and the short code on the first leg
+    let (p, q) = (from, [to[0], from[1]]);
+    let mid = [from[0] + 50.0, from[1]];
+    let arrow = (place_arrow(&mut s, PAGE, hv, p, q, mid, true).is_some(), place_arrow(&mut k, PAGE, hv, p, q, mid, true).is_some());
+    assert_eq!(arrow, (true, true));
+    let code = (place_label(&mut s, PAGE, hv, p, q, mid).is_some(), place_label(&mut k, PAGE, hv, p, q, mid).is_some());
+    assert_eq!(code, (true, true));
+    compare(&s, &k, sheet, "pipe, arrow and code");
+}

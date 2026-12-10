@@ -50,7 +50,7 @@ pub fn add_wire(s: &mut Session, page: i64, a: P, b: P, style: Option<&Style>) -
 /// Draws wire pieces in order and, with `junctions`, the dots for all of them after the last. Returns what is new (the
 /// pieces, then the dots). The style counts as its stroke (width, colour, dash). A style EWF would not read as a wire
 /// (thinner than 1 pt, or dashed `5_3`: the thin pipe of a principle diagram) draws plain lines, which have no dots.
-pub fn add_wires(s: &mut Session, page: i64, pieces: &[(P, P)], style: Option<&Style>, junctions: bool) -> Vec<ElementId> {
+pub fn add_wires<S: Schematic + ?Sized>(s: &mut S, page: i64, pieces: &[(P, P)], style: Option<&Style>, junctions: bool) -> Vec<ElementId> {
     match style.map(stroke_of_style) {
         Some(stroke) if !reads_as_wire(&style_of_stroke(&stroke)) => {
             let mut new = Vec::new();
@@ -68,7 +68,7 @@ pub fn add_wires(s: &mut Session, page: i64, pieces: &[(P, P)], style: Option<&S
 
 /// Draws wire pieces like the wire `like` (a continuation takes every trait of its line); without it, or when it is
 /// gone, like the wires of the project.
-pub fn add_wires_like(s: &mut Session, page: i64, pieces: &[(P, P)], like: Option<ElementId>, junctions: bool) -> Vec<ElementId> {
+pub fn add_wires_like<S: Schematic + ?Sized>(s: &mut S, page: i64, pieces: &[(P, P)], like: Option<ElementId>, junctions: bool) -> Vec<ElementId> {
     if let Some(like) = like {
         if let Ok(done) = apply(s, page, |sheet| Edit::AddWiresLike { sheet, pieces: pieces.to_vec(), like, junctions }) {
             return done.new;

@@ -4,9 +4,9 @@
 //! arrow by whoever needs it (`direction_of`).
 
 use crate::principle::media::Medium;
-use kxewf::session::{default_line_style, Session};
+use kxewf::session::default_line_style;
 use kxewf::style::{Attr, Style};
-use kxmodel::edit::{Edit, Figure, Fill, Rgb, Stroke};
+use kxmodel::edit::{Edit, Figure, Fill, Rgb, Schematic, Stroke};
 
 pub type P = [f64; 2];
 
@@ -55,7 +55,7 @@ pub fn arrow_size(m: &Medium) -> (f64, f64) {
 
 /// Puts a flow arrow on the line segment `a`–`b` at the point nearest to `p`, pointing along `dir`
 /// (`+1` = a→b, `-1` = b→a). Returns the new object.
-pub fn place_arrow(s: &mut Session, page: i64, m: &Medium, a: P, b: P, p: P, along: bool) -> Option<kxmodel::ElementId> {
+pub fn place_arrow<S: Schematic + ?Sized>(s: &mut S, page: i64, m: &Medium, a: P, b: P, p: P, along: bool) -> Option<kxmodel::ElementId> {
     let (foot, d) = project(a, b, p)?;
     let dir = if along { d } else { [-d[0], -d[1]] };
     let (l, w) = arrow_size(m);
@@ -66,7 +66,7 @@ pub fn place_arrow(s: &mut Session, page: i64, m: &Medium, a: P, b: P, p: P, alo
 
 /// Puts the short code of the medium beside the line at the point nearest to `p` (above a
 /// horizontal line, right of a vertical one).
-pub fn place_label(s: &mut Session, page: i64, m: &Medium, a: P, b: P, p: P) -> Option<kxmodel::ElementId> {
+pub fn place_label<S: Schematic + ?Sized>(s: &mut S, page: i64, m: &Medium, a: P, b: P, p: P) -> Option<kxmodel::ElementId> {
     let (foot, d) = project(a, b, p)?;
     let size = 9.0;
     let text = m.short.to_string();
@@ -79,7 +79,7 @@ pub fn place_label(s: &mut Session, page: i64, m: &Medium, a: P, b: P, p: P) -> 
 /// tool does: a path by line mode (`Ortho` = right angles), one `Line` per leg, junction dots where a
 /// leg ends on another line. Returns the new objects.
 #[allow(clippy::too_many_arguments)]
-pub fn route_pipe(s: &mut Session, page: i64, from: P, to: P, style: &Style, mode: crate::wiring::linemode::LineMode, obstacles: &[[f64; 4]], grid: f64) -> Vec<kxmodel::ElementId> {
+pub fn route_pipe<S: Schematic + ?Sized>(s: &mut S, page: i64, from: P, to: P, style: &Style, mode: crate::wiring::linemode::LineMode, obstacles: &[[f64; 4]], grid: f64) -> Vec<kxmodel::ElementId> {
     let path = crate::wiring::linemode::route(mode, false, from, to, obstacles, grid);
     let pieces: Vec<(P, P)> = path.windows(2).filter(|w| w[0] != w[1]).map(|w| (w[0], w[1])).collect();
     crate::ops::add_wires(s, page, &pieces, Some(style), true)
