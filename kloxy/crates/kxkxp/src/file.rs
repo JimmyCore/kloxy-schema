@@ -383,10 +383,31 @@ pub struct TextLook {
     pub color: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub align: Option<Align>,
+    /// counter-clockwise
+    #[serde(default, skip_serializing_if = "is_nought")]
+    pub turn_deg: f64,
+    /// 1 for single
+    #[serde(default = "single", skip_serializing_if = "is_single")]
+    pub line_spacing: f64,
+    /// as a fraction of the size
+    #[serde(default, skip_serializing_if = "is_nought")]
+    pub char_spacing: f64,
 }
 
 fn is_false(b: &bool) -> bool {
     !*b
+}
+
+fn is_nought(v: &f64) -> bool {
+    *v == 0.0
+}
+
+fn single() -> f64 {
+    1.0
+}
+
+fn is_single(v: &f64) -> bool {
+    *v == 1.0
 }
 
 fn is_zero(n: &u8) -> bool {
@@ -469,6 +490,9 @@ pub enum Item {
         at: P,
         text: String,
         look: TextLook,
+        /// the box the text is set in
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        area: Option<Rect>,
         /// placement the text belongs to (a label in the principle diagram)
         #[serde(default, skip_serializing_if = "Option::is_none")]
         placement: Option<i64>,
@@ -494,6 +518,9 @@ pub enum Item {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         at: Option<P>,
         look: TextLook,
+        /// the box the text is set in
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        area: Option<Rect>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         placement: Option<i64>,
     },

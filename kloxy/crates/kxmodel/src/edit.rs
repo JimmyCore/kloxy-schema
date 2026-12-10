@@ -181,6 +181,12 @@ pub struct TextLook {
     pub italic: bool,
     pub color: Rgb,
     pub align: Option<Align>,
+    /// degrees counter-clockwise
+    pub turn: f64,
+    /// line spacing, 1 for single
+    pub line: f64,
+    /// character spacing as a fraction of the size
+    pub spacing: f64,
 }
 
 /// How an element is drawn, in the terms of the operations: the stroke and fill of a wire, a line or a figure, the

@@ -49,7 +49,7 @@ impl Losses {
 }
 
 fn look_of(t: Option<&TextLook>, size: f64, bold: bool, font: &str, align: Option<kxmodel::Align>) -> file::TextLook {
-    let base = t.cloned().unwrap_or(TextLook { size, font: font.to_string(), bold, italic: false, color: Rgb::default(), align });
+    let base = t.cloned().unwrap_or(TextLook { size, font: font.to_string(), bold, italic: false, color: Rgb::default(), align, turn: 0.0, line: 1.0, spacing: 0.0 });
     // size, weight, font and alignment as the model reads them, colour and italics from the drawing
     map::text_look_rec(&TextLook { size, bold, font: font.to_string(), align, ..base })
 }
@@ -200,11 +200,26 @@ fn sheet_items(m: &Sheet, doc: &kxewf::doc::Doc, app: &dyn Fn(ElementId) -> Opti
             (What::Text(i), _) => {
                 let t = &m.texts[*i];
                 let drawn = a.as_ref().and_then(|a| a.text.as_ref());
-                Item::Text { id: n, at: t.at, text: t.text.clone(), look: look_of(drawn, t.size, t.bold, &t.font, drawn.and_then(|d| d.align)), placement: t.placement.map(|p| p.as_i64()) }
+                Item::Text {
+                    id: n,
+                    at: t.at,
+                    text: t.text.clone(),
+                    look: look_of(drawn, t.size, t.bold, &t.font, drawn.and_then(|d| d.align)),
+                    area: a.as_ref().and_then(|a| a.text_box),
+                    placement: t.placement.map(|p| p.as_i64()),
+                }
             }
             (What::Loose(i), _) => {
                 let t = &m.loose_texts[*i];
-                Item::DeviceText { id: n, field: map::field_rec(&t.field), text: t.text.clone(), at: t.at, look: dev_look(t, a.as_ref()), placement: t.placement.map(|p| p.as_i64()) }
+                Item::DeviceText {
+                    id: n,
+                    field: map::field_rec(&t.field),
+                    text: t.text.clone(),
+                    at: t.at,
+                    look: dev_look(t, a.as_ref()),
+                    area: a.as_ref().and_then(|a| a.text_box),
+                    placement: t.placement.map(|p| p.as_i64()),
+                }
             }
             (What::Shape(i), _) => {
                 let s = &m.shapes[*i];

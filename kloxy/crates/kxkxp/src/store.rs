@@ -166,15 +166,20 @@ fn shift_item(i: &mut Item, by: P) {
             shift(b, by);
             shift_rect(outline, by);
         }
-        Item::Junction { at, .. } | Item::Text { at, .. } => shift(at, by),
+        Item::Junction { at, .. } => shift(at, by),
+        Item::Text { at, area, .. } => {
+            shift(at, by);
+            shift_rect(area, by);
+        }
         Item::Shape { figure, outline, .. } => {
             shift_figure(figure, by);
             shift_rect(outline, by);
         }
-        Item::DeviceText { at, .. } => {
+        Item::DeviceText { at, area, .. } => {
             if let Some(a) = at {
                 shift(a, by);
             }
+            shift_rect(area, by);
         }
         Item::Form { outline, .. } | Item::Table { outline, .. } => shift_rect(outline, by),
         Item::Device(d) => {
@@ -251,7 +256,7 @@ fn add(f: &mut SheetFile, make: impl FnOnce(u32) -> Item) -> u32 {
 }
 
 fn text_look(size: f64) -> file::TextLook {
-    file::TextLook { size_pt: size, font: TEXT_FONT.into(), bold: false, italic: false, color: "#000000".into(), align: None }
+    file::TextLook { size_pt: size, font: TEXT_FONT.into(), bold: false, italic: false, color: "#000000".into(), align: None, turn_deg: 0.0, line_spacing: 1.0, char_spacing: 0.0 }
 }
 
 /// Changes a stroke by a look; `false` when the look is not one of a line.
@@ -388,7 +393,9 @@ impl Project {
             }
             Edit::AddText { at, text, size, .. } => {
                 let (at, text, look) = (*at, text.clone(), text_look(*size));
-                add(f, |id| Item::Text { id, at, text, look, placement: None });
+                let (w, h) = kxmodel::new_text_box(&text, *size);
+                let area = Some([at[0], at[1], at[0] + w, at[1] + h]);
+                add(f, |id| Item::Text { id, at, text, look, area, placement: None });
                 Ok(())
             }
             Edit::AddShape { figure, stroke, fill, .. } => {
@@ -496,8 +503,8 @@ impl Project {
                 match index.at.get(&text.as_u32()) {
                     None => Err(EditError::NoElement(*text)),
                     Some((k, false)) => match &mut f.items[*k] {
-                        Item::Text { text: t, .. } => {
-                            *t = to.clone();
+                        Item::Text { .. } => {
+                            text::put_free_text(&mut f.items[*k], to);
                             Ok(())
                         }
                         _ => Err(EditError::WrongElement(*text, "kein freier Text")),

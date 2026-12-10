@@ -1,6 +1,7 @@
 //! Converting projects between formats, and the kloxy store doing what the EWF store does.
 
 mod builders;
+mod drawing;
 mod kloxy;
 mod parity;
 mod placing;

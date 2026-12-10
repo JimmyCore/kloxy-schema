@@ -39,6 +39,25 @@ pub(super) fn put_part_text(p: &mut Part, text: &str) {
     }
 }
 
+/// Sets the text of a free text or a text of a device outside its group; a box it has follows the new width, and the
+/// corner of the box with it.
+pub(super) fn put_free_text(i: &mut Item, text: &str) {
+    let (t, at, look, area) = match i {
+        Item::Text { text, at, look, area, .. } => (text, Some(at), look, area),
+        Item::DeviceText { text, at, look, area, .. } => (text, at.as_mut(), look, area),
+        _ => return,
+    };
+    *t = text.to_string();
+    if let Some(a) = area {
+        let old = *a;
+        *a = refit(old, look.size_pt, look.align, text);
+        // a point of its own (a pin name) stays where it is
+        if let Some(at) = at.filter(|p| **p == [old[0], old[1]]) {
+            *at = [a[0], a[1]];
+        }
+    }
+}
+
 /// A pin or port label: its box follows the text, the outline of the part also covers its point.
 fn refit_label(l: &mut file::PinLabel, at: &P, outline: &mut Option<Rect>, text: &str) {
     l.text = text.to_string();
@@ -151,16 +170,16 @@ fn put_text(f: &mut SheetFile, reg: &mut Register, id: ElementId, text: &str) ->
     let Some(&(k, in_device)) = index.at.get(&id.as_u32()) else { return Err(EditError::NoElement(id)) };
     if !in_device {
         return match &mut f.items[k] {
-            Item::Text { text: t, .. } => {
-                *t = text.to_string();
+            Item::Text { .. } => {
+                put_free_text(&mut f.items[k], text);
                 Ok(())
             }
-            Item::DeviceText { text: t, look, .. } => {
-                // the box of a justified text is not stored, so its corner cannot follow the new width
-                if look.align.is_some_and(|a| a != file::Align::Left) {
+            Item::DeviceText { look, area, .. } => {
+                // without its box the corner of a justified text cannot follow the new width
+                if area.is_none() && look.align.is_some_and(|a| a != file::Align::Left) {
                     return Err(refused("Einen ausgerichteten Text ohne Kasten ändern"));
                 }
-                *t = text.to_string();
+                put_free_text(&mut f.items[k], text);
                 Ok(())
             }
             _ => Err(refused("Diesen Text ändern")),

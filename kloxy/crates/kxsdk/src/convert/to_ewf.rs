@@ -89,7 +89,20 @@ impl<'a> Builder<'a> {
     /// Sets the properties of the look of a text that differ from what it has.
     fn restyle_text(&mut self, num: i64, sheet: SheetId, id: ElementId, want: &file::TextLook) {
         let want = map::text_look(want);
-        let have = self.s.appearance(num, id).and_then(|a| a.text).unwrap_or(edit::TextLook { size: 0.0, font: String::new(), bold: false, italic: false, color: edit::Rgb::default(), align: None });
+        let have = self.s.appearance(num, id).and_then(|a| a.text).unwrap_or(edit::TextLook {
+            size: 0.0,
+            font: String::new(),
+            bold: false,
+            italic: false,
+            color: edit::Rgb::default(),
+            align: None,
+            turn: 0.0,
+            line: 1.0,
+            spacing: 0.0,
+        });
+        if !near(have.turn, want.turn) || !near(have.line, want.line) || !near(have.spacing, want.spacing) {
+            self.lost.add("Drehung, Zeilen- oder Zeichenabstand eines Texts");
+        }
         let mut looks = Vec::new();
         if !near(have.size, want.size) {
             looks.push(Look::TextSize(want.size));

@@ -1786,6 +1786,11 @@
           "bold": {
             "type": "boolean"
           },
+          "char_spacing": {
+            "description": "as a fraction of the size",
+            "format": "double",
+            "type": "number"
+          },
           "color": {
             "type": "string"
           },
@@ -1795,7 +1800,17 @@
           "italic": {
             "type": "boolean"
           },
+          "line_spacing": {
+            "description": "1 for single",
+            "format": "double",
+            "type": "number"
+          },
           "size_pt": {
+            "format": "double",
+            "type": "number"
+          },
+          "turn_deg": {
+            "description": "counter-clockwise",
             "format": "double",
             "type": "number"
           }
@@ -1967,6 +1982,19 @@
         "additionalProperties": false,
         "description": "a free text, `at` the corner of its frame",
         "properties": {
+          "area": {
+            "description": "the box the text is set in",
+            "items": {
+              "format": "double",
+              "type": "number"
+            },
+            "maxItems": 4,
+            "minItems": 4,
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "at": {
             "items": {
               "format": "double",
@@ -2182,6 +2210,19 @@
         "additionalProperties": false,
         "description": "a text of a device outside its group",
         "properties": {
+          "area": {
+            "description": "the box the text is set in",
+            "items": {
+              "format": "double",
+              "type": "number"
+            },
+            "maxItems": 4,
+            "minItems": 4,
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "at": {
             "items": {
               "format": "double",

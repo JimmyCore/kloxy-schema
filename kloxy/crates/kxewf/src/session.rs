@@ -2,7 +2,6 @@
 //! All edits that need to keep `main.ewm` consistent go through here.
 
 use crate::doc::{write_atomic, Doc, Obj};
-use crate::draw::text_width;
 use crate::library::SymbolFile;
 use crate::num::{fmt_nums, key_nums, parse_nums};
 use crate::project::{page_file_name, rec_index, Project};

@@ -320,11 +320,31 @@ pub fn figure_rec(f: &Figure) -> file::Figure {
 }
 
 pub fn text_look(t: &file::TextLook) -> TextLook {
-    TextLook { size: t.size_pt, font: t.font.clone(), bold: t.bold, italic: t.italic, color: color(&t.color), align: t.align.map(align) }
+    TextLook {
+        size: t.size_pt,
+        font: t.font.clone(),
+        bold: t.bold,
+        italic: t.italic,
+        color: color(&t.color),
+        align: t.align.map(align),
+        turn: t.turn_deg,
+        line: t.line_spacing,
+        spacing: t.char_spacing,
+    }
 }
 
 pub fn text_look_rec(t: &TextLook) -> file::TextLook {
-    file::TextLook { size_pt: t.size, font: t.font.clone(), bold: t.bold, italic: t.italic, color: color_rec(t.color), align: t.align.map(align_rec) }
+    file::TextLook {
+        size_pt: t.size,
+        font: t.font.clone(),
+        bold: t.bold,
+        italic: t.italic,
+        color: color_rec(t.color),
+        align: t.align.map(align_rec),
+        turn_deg: t.turn,
+        line_spacing: t.line,
+        char_spacing: t.spacing,
+    }
 }
 
 pub fn header(h: &file::Header) -> PageHeader {

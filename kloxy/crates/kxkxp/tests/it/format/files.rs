@@ -26,7 +26,7 @@ impl Drop for Dir {
 }
 
 fn look() -> TextLook {
-    TextLook { size_pt: 10.0, font: "Arial".into(), bold: false, italic: false, color: "#000000".into(), align: None }
+    TextLook { size_pt: 10.0, font: "Arial".into(), bold: false, italic: false, color: "#000000".into(), align: None, turn_deg: 0.0, line_spacing: 1.0, char_spacing: 0.0 }
 }
 
 fn stroke(w: f64) -> Stroke {
@@ -90,7 +90,14 @@ fn sheet(id: u32, number: i64) -> SheetFile {
             conductor: Some(ConductorRec { cross_section_mm2: Some(Known { value: 1.5, origin: Origin::Set }), color: None }),
         },
         Item::Device(device),
-        Item::Text { id: 6, at: [100.0, 100.0], text: "Zuleitung «Halle»\n2. Zeile".into(), look: look(), placement: None },
+        Item::Text {
+            id: 6,
+            at: [100.0, 100.0],
+            text: "Zuleitung «Halle»\n2. Zeile".into(),
+            look: TextLook { turn_deg: 90.0, line_spacing: 1.5, char_spacing: -0.05, ..look() },
+            area: Some([100.0, 100.0, 180.0, 124.0]),
+            placement: None,
+        },
         Item::Shape {
             id: 7,
             figure: Figure::Polygon { points: vec![[0.0, 0.0], [10.0, 0.0], [5.0, -0.0]] },

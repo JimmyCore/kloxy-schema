@@ -186,6 +186,9 @@ fn appearance_of(o: &crate::doc::Obj) -> kxmodel::edit::Appearance {
                 Some(2) => Some(Align::Right),
                 _ => None,
             },
+            turn: st.rotate(),
+            line: st.tline(),
+            spacing: st.tkern(),
         }
     });
     kxmodel::edit::Appearance {

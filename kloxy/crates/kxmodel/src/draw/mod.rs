@@ -1,6 +1,7 @@
 //! The picture of a sheet as simple primitives (paths, texts, pictures) in page coordinates (points, y up), tagged with
 //! the element they belong to. Every store builds the same list; screen, PDF and SVG draw it.
 
+pub mod shapes;
 mod text;
 
 pub use text::{text_prim, text_width_set, wrap_text, wrap_text_set, TextStyle};

@@ -9,6 +9,7 @@
 //!
 //! This crate knows no other format; converting from and to EWF is done above it.
 
+pub mod draw;
 pub mod file;
 mod folder;
 pub mod history;

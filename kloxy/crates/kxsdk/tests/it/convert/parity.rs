@@ -110,8 +110,8 @@ fn looks(s: &Session, k: &kxkxp::store::Project, sheet: SheetId) -> (BTreeMap<u3
             Item::Shape { id, figure, stroke, fill, .. } => {
                 kloxy.insert(*id, Drawn { stroke: Some(map::stroke(stroke)), fill: Some(map::fill(fill)), figure: Some(map::figure(figure)), ..none() });
             }
-            Item::Text { id, look, .. } | Item::DeviceText { id, look, .. } => {
-                kloxy.insert(*id, text(look, None));
+            Item::Text { id, look, area, .. } | Item::DeviceText { id, look, area, .. } => {
+                kloxy.insert(*id, text(look, *area));
             }
             Item::Device(d) if !d.locked => {
                 for p in &d.parts {

@@ -1,6 +1,7 @@
 //! Drawing primitives and the conversion of EWF styles into strokes and fills.
 
 use crate::style::{Attr, Style};
+use kxmodel::draw::shapes::{dot_radius, line_width};
 
 pub use kxmodel::draw::{Color, Fill, Item, Prim, Stroke};
 pub use kxmodel::P;
@@ -31,8 +32,7 @@ pub(crate) fn dash_of(lkind: &str) -> Vec<f64> {
 }
 
 pub(super) fn stroke_of(st: &Style) -> Stroke {
-    let w = st.lsize();
-    Stroke { width: if w <= 0.0 { 0.25 } else { w }, color: st.get(Attr::Lcolor).map(parse_color).unwrap_or(Color::BLACK), dash: dash_of(st.lkind()) }
+    Stroke { width: line_width(st.lsize()), color: st.get(Attr::Lcolor).map(parse_color).unwrap_or(Color::BLACK), dash: dash_of(st.lkind()) }
 }
 
 /// Outline of an area (rectangle, oval, arc, polygon): `lsize 0` means "no line" in EWF.
@@ -60,8 +60,7 @@ pub(super) fn fill_of(st: &Style) -> Option<Fill> {
 }
 
 pub(super) fn point_radius(st: &Style) -> f64 {
-    let w = st.lsize();
-    (w * 0.75).max(2.0)
+    dot_radius(st.lsize())
 }
 
 #[cfg(test)]
