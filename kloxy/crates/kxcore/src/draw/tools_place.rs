@@ -5,7 +5,6 @@ use crate::base::geometry::hit;
 use crate::draw::tools::*;
 use crate::workspace::Workspace;
 use kxewf::draw::P;
-use kxewf::session::default_line_style;
 use kxmodel::edit::Edit;
 use kxsdk::wiring::linemode::LineMode;
 
@@ -325,9 +324,9 @@ impl Workspace {
         let round = |v: f64| (v * 1000.0).round() / 1000.0;
         let end = [round(a[0] + len * ang.cos()), round(a[1] + len * ang.sin())];
         self.doc.checkpoint();
-        let style = self.tool.line_style.clone().unwrap_or_else(default_line_style);
+        let like = self.tool.line_like;
         let dots = crate::base::settings::auto_dots();
-        kxsdk::ops::add_wires(self.doc.session.as_mut().expect("Schema offen: input() prüft die Sitzung vor jedem Werkzeug"), page, &[(a, end)], Some(&style), dots);
+        kxsdk::ops::add_wires_like(self.doc.session.as_mut().expect("Schema offen: input() prüft die Sitzung vor jedem Werkzeug"), page, &[(a, end)], like, dots);
         self.doc.touch(page);
         out.committed = Some(self.doc.gen);
         self.tool.line_trail.push((page, a, self.doc.step_mark()));

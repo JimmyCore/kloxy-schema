@@ -22,7 +22,7 @@ fn bibliothek_wird_geschrieben_und_gelesen() {
             n += 1;
         }
     }
-    assert_eq!(n, 35);
+    assert_eq!(n, 36);
     let _ = std::fs::remove_dir_all(&dir);
 }
 

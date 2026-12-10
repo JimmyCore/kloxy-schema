@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/kxmodel", "crates/kxscript", "crates/kxtest", "crates/kxewf", "crates/kxai", "crates/kxcatalog", "crates/kxplc", "crates/kxsdk", "crates/kxagents", "crates/kxdocs", "crates/kxplant", "crates/kxrender", "crates/kxcore", "desktop/src-tauri"]
+members = ["crates/kxmodel", "crates/kxscript", "crates/kxtest", "crates/kxewf", "crates/kxai", "crates/kxcatalog", "crates/kxplc", "crates/kxkxp", "crates/kxsdk", "crates/kxagents", "crates/kxdocs", "crates/kxplant", "crates/kxrender", "crates/kxcore", "desktop/src-tauri"]
 
 [workspace.package]
 edition = "2021"
@@ -10,9 +10,9 @@ publish = false
 [profile.release]
 opt-level = 3
 
-# Entwicklungs-Builds: nur Zeilennummern statt voller Debug-Information. Jede Testdatei und jedes Beispiel wird ein
-# eigenes Programm mit dem ganzen Kern; mit voller Debug-Information (PDB) wuchs target\debug auf ~100 GB je Arbeitsbaum.
-# Fehlermeldungen und Backtraces zeigen weiter Datei und Zeile. Aufräumen: cargo xtask clean
+# Development builds: line numbers only instead of full debug information. Every test file and every example is its
+# own program with the whole core; with full debug information (PDB) target\debug grew to ~100 GB per worktree.
+# Error messages and backtraces still show file and line. Cleaning up: cargo xtask clean
 [profile.dev]
 debug = "line-tables-only"
 

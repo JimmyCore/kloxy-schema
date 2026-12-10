@@ -49,10 +49,7 @@ const SLOT_PATHS: [&str; 15] = [
     "locate_sym_slots(",
 ];
 
-/// Most direct calls of the session's drawing paths in the domain logic (without tests and probes).
-const DIRECT_WRITES: usize = 8;
-
-/// The session's drawing paths that an operation (`kxmodel::edit::Edit`) replaces.
+/// The session's drawing paths that an operation (`kxmodel::edit::Edit`) replaces; the domain logic calls none of them.
 const WRITE_PATHS: [&str; 15] = [
     "add_line(",
     "add_wire(",
@@ -228,16 +225,13 @@ fn loops_over_all_sheets_only_go_down() {
 }
 
 #[test]
-fn direct_session_writes_only_go_down() {
+fn domain_logic_makes_no_direct_session_writes() {
     let files = tally_by(&LOGIC, |t| count_of(t, &WRITE_PATHS));
     let total: usize = files.iter().map(|f| f.1).sum();
     let top: Vec<String> = files.iter().take(15).map(|(f, n)| format!("{n:4}  {f}")).collect();
     assert!(
-        total <= DIRECT_WRITES,
-        "{total} direkte Schreibaufrufe auf die Sitzung in der Fachlogik, erlaubt sind {DIRECT_WRITES}. Neue Fachlogik ändert das Modell mit Operationen (kxmodel::edit::Edit, Store::apply). Die meisten:\n{}",
+        total == 0,
+        "{total} direkte Schreibaufrufe auf die Sitzung in der Fachlogik, erlaubt sind keine. Fachlogik ändert das Modell mit Operationen (kxmodel::edit::Edit, Store::apply). Die meisten:\n{}",
         top.join("\n")
     );
-    if total < DIRECT_WRITES {
-        eprintln!("Direkte Schreibaufrufe: {total} (DIRECT_WRITES in kxewf/tests/it/architektur/rohzugriffe.rs auf {total} senken)");
-    }
 }

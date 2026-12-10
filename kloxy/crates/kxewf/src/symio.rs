@@ -102,11 +102,20 @@ pub fn device_symbol(doc: &Doc, dev: &kxmodel::Placement) -> Option<(String, Str
 /// point, with their full style and without what belongs to the placed device (project links, tag, type, texts).
 /// `None` when the device has no drawing or the result is no readable symbol file.
 pub fn symbol_from_device(doc: &Doc, dev: &kxmodel::Placement) -> Option<Vec<u8>> {
+    rebuild(doc, dev, &now().1)
+}
+
+/// Like [`symbol_from_device`], with a fixed date in the header: the same device always gives the same bytes, for a
+/// project that keeps the definitions of its symbols.
+pub fn symbol_definition(doc: &Doc, dev: &kxmodel::Placement) -> Option<Vec<u8>> {
+    rebuild(doc, dev, "01.01.2000 00:00:00")
+}
+
+fn rebuild(doc: &Doc, dev: &kxmodel::Placement, date: &str) -> Option<Vec<u8>> {
     let (first, last) = (doc.slot_of(dev.id.as_u32())?, doc.slot_of(dev.last().as_u32())?);
     let ext = doc.ext(doc.objects[doc.slot_of(dev.symbol.as_u32())?].raw_int("ext")?)?;
     let at = dev.at;
-    let (_, date) = now();
-    let mut out = header(&date);
+    let mut out = header(date);
     out.extend_from_slice(b"PREVIEW pdf\nEND\nGRAPHIC\n");
     for l in ext.lines.iter().filter(|l| l.key() != b"cnt") {
         l.write(&mut out);

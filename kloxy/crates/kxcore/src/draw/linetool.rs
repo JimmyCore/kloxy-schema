@@ -11,9 +11,7 @@ use crate::draw::snap::SnapKind;
 use crate::draw::tools::{InputEv, InputOut};
 use crate::workspace::{Document, Workspace};
 use kxewf::draw::P;
-use kxewf::session::default_line_style;
 use kxewf::session::nets::{plan_wires_on, wire_geometry, PageGraph};
-use kxewf::style::Style;
 use kxsdk::geom::device_frames;
 use kxsdk::wiring::linemode::{self, LineMode};
 
@@ -141,7 +139,7 @@ impl Workspace {
     pub(crate) fn end_line(&mut self) {
         self.tool.line_from = None;
         self.tool.line_begin = None;
-        self.tool.line_style = None;
+        self.tool.line_like = None;
         self.tool.line_trail.clear();
         self.tool.line_downs.clear();
         self.tool.acquired.clear();
@@ -149,14 +147,14 @@ impl Workspace {
 }
 
 impl Document {
-    /// Style for continuing a wire that starts at `p`: the style of the wire that ends there (`End`) or on which
+    /// Wire to continue when a wire starts at `p`: the wire that ends there (`End`) or on which
     /// the point lies (`OnLine`, branch). `None` for everything else (connection, grid): then the default style applies.
-    pub(crate) fn wire_style_at(&self, page: i64, p: P, kind: SnapKind) -> Option<Style> {
+    pub(crate) fn wire_at(&self, page: i64, p: P, kind: SnapKind) -> Option<kxmodel::ElementId> {
         if !matches!(kind, SnapKind::End | SnapKind::OnLine) {
             return None;
         }
         let s = self.session.as_ref()?;
-        let (doc, m) = (s.doc(page)?, s.model(page)?);
+        let m = s.model(page)?;
         for w in &m.wires {
             let (a, b) = (w.a, w.b);
             let hit = match kind {
@@ -164,7 +162,7 @@ impl Document {
                 _ => on_inside(a, b, p),
             };
             if hit {
-                return doc.obj(w.id).map(|o| o.style.clone());
+                return Some(w.id);
             }
         }
         None
@@ -312,11 +310,11 @@ impl Workspace {
                         }
                         self.doc.checkpoint();
                         // a continuation at the end or branch of an existing wire has its style
-                        let style = self.tool.line_style.clone().unwrap_or_else(default_line_style);
+                        let like = self.tool.line_like;
                         let dots = crate::base::settings::auto_dots();
                         let s = self.doc.session.as_mut().expect("schema open: input() checks the session before every tool");
                         for seg in &segs {
-                            kxsdk::ops::add_wires(s, page, &[([seg[0], seg[1]], [seg[2], seg[3]])], Some(&style), dots);
+                            kxsdk::ops::add_wires_like(s, page, &[([seg[0], seg[1]], [seg[2], seg[3]])], like, dots);
                         }
                         self.doc.touch(page);
                         out.committed = Some(self.doc.gen);
@@ -334,7 +332,7 @@ impl Workspace {
                     _ => {
                         self.tool.line_from = Some((ev.page, c));
                         self.tool.line_begin = Some((ev.page, c));
-                        self.tool.line_style = self.doc.wire_style_at(ev.page, c, kind);
+                        self.tool.line_like = self.doc.wire_at(ev.page, c, kind);
                         self.tool.line_trail.clear();
                         self.tool.line_downs.clear();
                         self.note_down(raw, 0);

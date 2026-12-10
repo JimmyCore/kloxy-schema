@@ -209,6 +209,32 @@ impl Workspace {
         v
     }
 
+    /// A symbol as a view of a device: link it (the likeliest devices first, any by tag) or show a further terminal of
+    /// its device on another place.
+    fn view_entries(&self, page: i64) -> Vec<MenuItem> {
+        let Some(s) = self.doc.session.as_ref() else { return vec![] };
+        let Some(m) = s.model(page) else { return vec![] };
+        let Some(place) = self.sel_ids().into_iter().find_map(|i| m.device_of(i).and_then(|d| d.placement)) else { return vec![] };
+        let devs = s.devices();
+        let Some(info) = devs.placement(place) else { return vec![] };
+        let mut v = Vec::new();
+        if info.role != kxmodel::Role::Main {
+            let tag = |d: kxmodel::DeviceId| devs.device(d).map(|x| format!("-{}", x.tag.trim().trim_start_matches('-'))).unwrap_or_default();
+            let cands = kxsdk::devices::link_candidates(&devs, place);
+            if let Some(first) = cands.first() {
+                v.push(MenuItem::with_arg(format!("Verknüpfen mit {}", tag(*first)), "dev.link", tag(*first)));
+            }
+            if cands.len() > 1 {
+                v.push(MenuItem::sub("Verknüpfen mit", cands.iter().skip(1).take(12).map(|d| MenuItem::with_arg(tag(*d), "dev.link", tag(*d))).collect()));
+            }
+            v.push(MenuItem::item("Mit Gerät verknüpfen …", "dev.link", "").asks("Mit Gerät verknüpfen", "geraet", "Kennzeichen (z.B. -K1)", "", "Verknüpfen"));
+        }
+        if devs.device_of(place).is_some() {
+            v.push(MenuItem::item("Anschluss zeigen …", "dev.view", "").asks("Anschluss des Geräts an anderer Stelle zeigen", "anschluss", "Anschlüsse (z.B. 11 14)", "", "Setzen"));
+        }
+        v
+    }
+
     fn device_menu(&mut self, page: i64, principle: bool, has_links: bool) -> Vec<MenuItem> {
         let project = self.doc.session.as_ref().map(|s| s.project().is_some()).unwrap_or(false);
         let dv = self.device_detail();
@@ -234,6 +260,11 @@ impl Workspace {
                 v.push(MenuItem::item("Tauschen …", "mod.swap", "W"));
                 v.push(MenuItem::item("Artikeltyp …", "dev.type", ""));
                 v.push(MenuItem::item("Artikel zuweisen …", "dev.article", ""));
+                if let Some((dev, _)) = crate::commands::selected_register_device(self) {
+                    let on = self.doc.kp.as_ref().is_some_and(|k| k.is_foreign(dev));
+                    v.push(MenuItem::item(if on { "Eigene Lieferung" } else { "Fremdlieferung" }, "dev.foreign", ""));
+                }
+                v.extend(self.view_entries(page));
                 if dv.as_ref().map(|d| d.aux).unwrap_or(false) {
                     v.push(MenuItem::item("Hilfskontakt zuordnen …", "dev.aux", ""));
                 }

@@ -5,6 +5,7 @@ mod bearbeiten;
 mod fakten;
 mod firma;
 mod index;
+mod invariants;
 mod lese_kopie;
 mod model_attributes;
 mod modell_cache;

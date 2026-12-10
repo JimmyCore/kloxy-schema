@@ -8,7 +8,7 @@
 //! Rules (nothing beside the sheet, no nets joined by moving …) are not checked here: the layer above checks the whole
 //! step after it ran and rolls it back.
 
-use crate::{Align, ElementId, Field, Sheet, SheetId, P};
+use crate::{Align, DeviceId, ElementId, Field, Sheet, SheetId, P};
 
 /// Colour as red, green, blue.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -34,11 +34,14 @@ impl Default for Stroke {
 }
 
 /// What the wires attached to moved elements do.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum Wires {
-    /// they follow: laid again from their fixed end to the new place (the store's [`Router`] finds the way)
+    /// they follow: laid again from their fixed end to the new place (the store's [`Router`] finds the way), on the grid
+    /// of the sheet, with junction dots where one ends on another wire
     Follow,
+    /// they follow like [`Wires::Follow`], routed on `grid` (the grid the user works in), with junction dots only if `dots`
+    FollowOn { grid: f64, dots: bool },
     /// they stay where they are and tear off
     Stay,
 }
@@ -132,6 +135,10 @@ pub enum Look {
     /// dash and gap lengths in pt, alternating; empty for solid
     Dash(Vec<f64>),
     Fill(Fill),
+    /// the colour of the fill alone, whether the area is filled or not
+    FillColor(Rgb),
+    /// fills the area with the colour the element already has
+    FillOwnColor,
     /// text height in pt
     TextSize(f64),
     TextColor(Rgb),
@@ -139,6 +146,30 @@ pub enum Look {
     Bold(bool),
     Italic(bool),
     Align(Align),
+}
+
+/// How a text is drawn.
+#[derive(Clone, Debug, PartialEq)]
+pub struct TextLook {
+    /// height in pt
+    pub size: f64,
+    pub font: String,
+    pub bold: bool,
+    pub italic: bool,
+    pub color: Rgb,
+    pub align: Option<Align>,
+}
+
+/// How an element is drawn, in the terms of the operations: the stroke and fill of a wire, a line or a figure, the
+/// figure itself, the look of a text. A store answers what it knows; an element has only what fits it.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Appearance {
+    pub stroke: Option<Stroke>,
+    pub fill: Fill,
+    pub figure: Option<Figure>,
+    pub text: Option<TextLook>,
+    /// the box it covers on the sheet, x0, y0, x1, y1
+    pub outline: Option<crate::Rect>,
 }
 
 /// Turning and mirroring: devices about their insertion point, other drawn elements about the middle of their common
@@ -166,6 +197,9 @@ pub enum Edit {
     /// Several wire pieces, drawn in order (a run with corners, the wires of a feeder). With `junctions` the dots are
     /// set once for all pieces after the last; without, the caller sets them itself or wants none.
     AddWires { sheet: SheetId, pieces: Vec<(P, P)>, stroke: Option<Stroke>, junctions: bool },
+    /// Wire pieces drawn like the wire `like`: every trait of its line, also those a [`Stroke`] does not carry (a
+    /// continuation of a wire).
+    AddWiresLike { sheet: SheetId, pieces: Vec<(P, P)>, like: ElementId, junctions: bool },
     /// A line that is only drawing, not a conductor (a frame, a separator).
     AddLine { sheet: SheetId, from: P, to: P, stroke: Stroke },
     /// A junction dot on a wire.
@@ -176,6 +210,9 @@ pub enum Edit {
     Place { sheet: SheetId, symbol: Symbol, at: P, tag: Option<String> },
     /// Moves elements by `by`; a device moves as a whole when one of its parts is named.
     Move { sheet: SheetId, ids: Vec<ElementId>, by: P, wires: Wires },
+    /// Moves exactly the named elements: a text or a pin name of a device alone, the device staying. A device moves
+    /// only when all its parts are named.
+    MoveParts { sheet: SheetId, ids: Vec<ElementId>, by: P, wires: Wires },
     /// A drawn figure.
     AddShape { sheet: SheetId, figure: Figure, stroke: Stroke, fill: Fill },
     /// Turns or mirrors elements (see [`Turn`]); wires on the pins of a turned device follow.
@@ -188,6 +225,12 @@ pub enum Edit {
     Delete { sheet: SheetId, ids: Vec<ElementId> },
     /// The tag of the device `device` (any of its parts); the store keeps the tag record and the contacts of a coil.
     SetTag { sheet: SheetId, device: ElementId, tag: String },
+    /// Renames the device that `device` (any of its parts) shows: the device keeps its identity, every view of it on
+    /// every sheet shows the new tag. A tag another device has is refused.
+    RenameDevice { sheet: SheetId, device: ElementId, tag: String },
+    /// Makes the symbol `view` (any of its parts) a view of `device`: a further terminal joins the device's strip, a
+    /// contact goes to it and its contact mirror, another part symbol shows its tag.
+    Link { sheet: SheetId, view: ElementId, device: DeviceId },
     /// The article (type) of a device.
     SetArticle { sheet: SheetId, device: ElementId, article: String },
     /// The name of a pin (`1`, `13`, `L1`), as lists and cross references read it.
@@ -196,6 +239,8 @@ pub enum Edit {
     SetDeviceText { sheet: SheetId, device: ElementId, field: Field, text: String },
     /// The text of a free text.
     SetFreeText { sheet: SheetId, text: ElementId, to: String },
+    /// The text of any text element, whatever it belongs to (a second text of a device field, a text outside a group).
+    SetText { sheet: SheetId, text: ElementId, to: String },
 }
 
 impl Edit {
@@ -204,21 +249,26 @@ impl Edit {
         match self {
             Edit::AddWire { sheet, .. }
             | Edit::AddWires { sheet, .. }
+            | Edit::AddWiresLike { sheet, .. }
             | Edit::AddLine { sheet, .. }
             | Edit::AddJunction { sheet, .. }
             | Edit::AddText { sheet, .. }
             | Edit::Place { sheet, .. }
             | Edit::Move { sheet, .. }
+            | Edit::MoveParts { sheet, .. }
             | Edit::AddShape { sheet, .. }
             | Edit::Turn { sheet, .. }
             | Edit::Restyle { sheet, .. }
             | Edit::Order { sheet, .. }
             | Edit::Delete { sheet, .. }
             | Edit::SetTag { sheet, .. }
+            | Edit::RenameDevice { sheet, .. }
+            | Edit::Link { sheet, .. }
             | Edit::SetArticle { sheet, .. }
             | Edit::SetPinName { sheet, .. }
             | Edit::SetDeviceText { sheet, .. }
-            | Edit::SetFreeText { sheet, .. } => *sheet,
+            | Edit::SetFreeText { sheet, .. }
+            | Edit::SetText { sheet, .. } => *sheet,
         }
     }
 }
@@ -285,6 +335,37 @@ pub trait Store {
     fn sheet(&self, sheet: SheetId) -> Option<std::sync::Arc<Sheet>>;
 }
 
+/// A store that keeps undo steps: a mark of its state, and what changed since a mark.
+pub trait History {
+    type Mark;
+    type Step: Undo<Self>;
+    fn mark(&self) -> Self::Mark;
+    /// What changed from `mark` to now.
+    fn since(&self, mark: &Self::Mark) -> Self::Step;
+}
+
+/// What changed between two states of a store, by id. `revert` goes back, `apply` forward. Both keep what someone else
+/// did since (the AI proposal next to the user's work): only this change goes or comes; what both changed stays as it is
+/// now, and the count of such pieces is returned.
+pub trait Undo<S: ?Sized> {
+    fn revert(&self, store: &mut S) -> usize;
+    fn apply(&self, store: &mut S) -> usize;
+    /// What the change did, as operations of the model.
+    fn changes(&self) -> Vec<crate::op::Change>;
+    fn is_empty(&self) -> bool;
+}
+
+/// Drawing order after a merge: the order now without `drop`; what `bring` brings back goes behind its nearest
+/// predecessor in `to` that is still there (else to the front).
+pub fn merge_order<K: Copy + Eq + std::hash::Hash>(cur: &[K], drop: &std::collections::HashSet<K>, bring: &std::collections::HashSet<K>, to: &[K]) -> Vec<K> {
+    let mut out: Vec<K> = cur.iter().copied().filter(|i| !drop.contains(i) && !bring.contains(i)).collect();
+    for (k, id) in to.iter().enumerate().filter(|(_, i)| bring.contains(i)) {
+        let at = to[..k].iter().rev().find_map(|p| out.iter().position(|x| x == p)).map(|i| i + 1).unwrap_or(0);
+        out.insert(at, *id);
+    }
+    out
+}
+
 /// The plain L-shape for a following wire, without knowledge of the sheet: the longer leg first.
 pub fn plain_follow(a: P, c: P, axis: bool) -> Vec<P> {
     if !axis || crate::same(a, c) || (a[0] - c[0]).abs() < 0.01 || (a[1] - c[1]).abs() < 0.01 {
@@ -297,6 +378,17 @@ pub fn plain_follow(a: P, c: P, axis: bool) -> Vec<P> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::collections::HashSet;
+
+    #[test]
+    fn merge_order_keeps_the_others_and_brings_back_at_the_old_neighbour() {
+        let bring: HashSet<u32> = [2].into();
+        let drop: HashSet<u32> = [7].into();
+        // before 1 2 3, the change deleted 2 and added 7; someone else added 9
+        assert_eq!(merge_order(&[1, 3, 7, 9], &drop, &bring, &[1, 2, 3]), vec![1, 2, 3, 9]);
+        // without a predecessor to the front
+        assert_eq!(merge_order(&[3, 9], &HashSet::new(), &[1].into(), &[1, 3]), vec![1, 3, 9]);
+    }
 
     #[test]
     fn every_operation_names_its_sheet() {
@@ -305,21 +397,26 @@ mod tests {
         let all = [
             Edit::AddWire { sheet: s, from: [0.0, 0.0], to: [10.0, 0.0], stroke: None },
             Edit::AddWires { sheet: s, pieces: vec![([0.0, 0.0], [10.0, 0.0])], stroke: None, junctions: false },
+            Edit::AddWiresLike { sheet: s, pieces: vec![([0.0, 0.0], [10.0, 0.0])], like: e, junctions: false },
             Edit::AddLine { sheet: s, from: [0.0, 0.0], to: [10.0, 0.0], stroke: Stroke::default() },
             Edit::AddJunction { sheet: s, at: [0.0, 0.0] },
             Edit::AddText { sheet: s, at: [0.0, 0.0], text: "a".into(), size: 3.5 },
             Edit::Place { sheet: s, symbol: Symbol::Named("ETR016".into()), at: [0.0, 0.0], tag: None },
             Edit::Move { sheet: s, ids: vec![e], by: [10.0, 0.0], wires: Wires::Follow },
+            Edit::MoveParts { sheet: s, ids: vec![e], by: [10.0, 0.0], wires: Wires::FollowOn { grid: 2.5, dots: false } },
             Edit::AddShape { sheet: s, figure: Figure::Oval { a: [0.0, 0.0], b: [10.0, 5.0] }, stroke: Stroke::default(), fill: Fill::None },
             Edit::Turn { sheet: s, ids: vec![e], turn: Turn::Left },
             Edit::Restyle { sheet: s, ids: vec![e], look: Look::Bold(true) },
             Edit::Order { sheet: s, ids: vec![e], front: true },
             Edit::Delete { sheet: s, ids: vec![e] },
             Edit::SetTag { sheet: s, device: e, tag: "-K1".into() },
+            Edit::RenameDevice { sheet: s, device: e, tag: "-K2".into() },
+            Edit::Link { sheet: s, view: e, device: DeviceId::from_i64(1) },
             Edit::SetArticle { sheet: s, device: e, article: "A9F".into() },
             Edit::SetPinName { sheet: s, pin: e, name: "13".into() },
             Edit::SetDeviceText { sheet: s, device: e, field: Field::Desc, text: "Pumpe".into() },
             Edit::SetFreeText { sheet: s, text: e, to: "b".into() },
+            Edit::SetText { sheet: s, text: e, to: "c".into() },
         ];
         assert!(all.iter().all(|x| x.sheet() == s));
     }

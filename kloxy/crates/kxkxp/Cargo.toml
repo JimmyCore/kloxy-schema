@@ -1,0 +1,12 @@
+[package]
+name = "kxkxp"
+description = "kloxy project format (.kxp folder of JSON Lines): files as types, canonical reading and writing, the store of model operations"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+kxmodel = { path = "../kxmodel", features = ["serde"] }
+schemars = { version = "0.8", features = ["derive"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"

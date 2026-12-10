@@ -64,8 +64,8 @@ pub struct ToolState {
     pub(crate) line_from: Option<(i64, P)>,
     /// start of the running wire (page, point): a ring in the preview
     pub(crate) line_begin: Option<(i64, P)>,
-    /// style of the running wire if it started at the end or branch of an existing one (else the default style)
-    pub(crate) line_style: Option<kxewf::style::Style>,
+    /// the wire the running wire continues if it started at the end or branch of an existing one (else the default style)
+    pub(crate) line_like: Option<kxmodel::ElementId>,
     /// placed pieces of the running wire for backspace: page, point before, number of the undo step
     pub(crate) line_trail: Vec<(i64, P, u64)>,
     /// the last two clicks of the running wire: pointer spot (raw) and number of the undo step the click created (0 = none);
@@ -75,6 +75,8 @@ pub struct ToolState {
     pub place: Option<String>,
     /// article type every placed device gets («Gerät setzen aus Artikel»)
     pub(crate) place_typ: Option<(String, crate::articles::ArtSources)>,
+    /// device and pin names: each symbol placed next becomes a view of the device with the next pin name
+    place_view: Option<(kxmodel::DeviceId, Vec<String>)>,
     /// field device the field branch places
     pub feeder: Option<String>,
     /// terminal tool: chosen strip (tag, e.g. "-X2") and whether its first terminal is already placed in this tool run
@@ -151,11 +153,12 @@ impl Default for ToolState {
             rubber: None,
             line_from: None,
             line_begin: None,
-            line_style: None,
+            line_like: None,
             line_trail: vec![],
             line_downs: vec![],
             place: None,
             place_typ: None,
+            place_view: None,
             feeder: None,
             term_strip: None,
             term_started: false,
@@ -216,6 +219,34 @@ impl ToolState {
     /// Remembers the locked object last clicked (page, revision, object), or forgets it.
     pub(crate) fn set_locked_click(&mut self, click: Option<(i64, u64, kxmodel::ElementId)>) {
         self.locked_click = click;
+    }
+
+    /// Each symbol placed next becomes a view of `device`, named by the next of `pins`; after the last the tool ends.
+    pub(crate) fn set_place_view(&mut self, device: kxmodel::DeviceId, pins: Vec<String>) {
+        self.place_view = Some((device, pins));
+    }
+
+    /// Whether the symbol placed next becomes a view of a device (then it gets no tag of its own).
+    pub(crate) fn places_view(&self) -> bool {
+        self.place_view.is_some()
+    }
+
+    /// The device and pin name for the symbol just placed, and whether it was the last one.
+    pub(crate) fn take_place_view(&mut self) -> Option<(kxmodel::DeviceId, Option<String>, bool)> {
+        let (dev, pins) = self.place_view.as_mut()?;
+        let dev = *dev;
+        let pin = (!pins.is_empty()).then(|| pins.remove(0));
+        let last = pins.is_empty();
+        if last {
+            self.place_view = None;
+        }
+        Some((dev, pin, last))
+    }
+
+    /// Ends the place tool (back to selecting).
+    pub(crate) fn finish_place(&mut self) {
+        self.place = None;
+        self.tool = Tool::Select;
     }
 
     /// Field device the field branch tool places.
@@ -288,11 +319,12 @@ impl ToolState {
     pub(crate) fn cancel(&mut self) {
         self.plc_bind = None;
         self.place_typ = None;
+        self.place_view = None;
         self.drag = None;
         self.rubber = None;
         self.line_from = None;
         self.line_begin = None;
-        self.line_style = None;
+        self.line_like = None;
         self.line_trail.clear();
         self.line_downs.clear();
         self.text_at = None;

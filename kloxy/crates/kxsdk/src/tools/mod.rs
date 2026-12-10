@@ -242,7 +242,21 @@ pub fn tools<'a>() -> Vec<Spec<'a, ToolCtx<'a>>> {
             Need::Draw,
             add_link,
         ).word("Verweis").team(Team::Add),
-        Spec::new("set_device_tag", "Setzt das Kennzeichen eines Geräts (auch vorhandener Geräte, Handle aus get_page).", Need::DrawOrTag, set_device_tag).word("Kennzeichen").team(Team::Add),
+        Spec::new(
+            "link_to_device",
+            "Macht Symbole zu Ansichten eines vorhandenen Geräts: weitere Klemmen gehören danach zur Leiste, Kontakte zur Spule, Teilsymbole zeigen das Kennzeichen des Geräts. Für Symbole ohne Gerät (Befund «Teilsymbol lose») oder um eine Ansicht einem anderen Gerät zuzuordnen.",
+            Need::Draw,
+            link_to_device,
+        )
+        .word("Verknüpfen"),
+        Spec::new(
+            "add_device_terminals",
+            "Zeigt Anschlüsse eines vorhandenen Geräts (auch von einem anderen Blatt) auf diesem Blatt als Geräteklemmen, etwa die Störmeldung 11/14 einer Pumpe. Jede Klemme trägt das Kennzeichen des Geräts und gehört zu ihm; gibt die Anschlusspunkte zurück.",
+            Need::Draw,
+            add_device_terminals,
+        )
+        .word("Geräteklemme"),
+        Spec::new("set_device_tag", "Setzt das Kennzeichen eines Geräts (auch vorhandener Geräte, Handle aus get_page). Trägt das Symbol ein Gerät mit weiteren Ansichten (Teilsymbole auf anderen Blättern), heissen alle danach so; an einem Kontakt oder Teilsymbol ordnet es nur dieses dem Gerät mit diesem Kennzeichen zu.", Need::DrawOrTag, set_device_tag).word("Kennzeichen").team(Team::Add),
     ]
 }
 

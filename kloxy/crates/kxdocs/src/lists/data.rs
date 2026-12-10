@@ -67,8 +67,9 @@ fn descriptions(s: &Session) -> HashMap<PlacementId, String> {
     out
 }
 
-/// Table of a list with references: `geraete`, `kabel`, `stueck`, `klemmen`.
-pub fn table(s: &Session, kind: &str, title: &str) -> Option<ListData> {
+/// Table of a list with references: `geraete`, `kabel`, `stueck`, `klemmen`. The parts list leaves out devices supplied
+/// by others.
+pub fn table(s: &Session, plant: Option<&KProject>, kind: &str, title: &str) -> Option<ListData> {
     let p = s.project()?;
     let devs = s.devices();
     let h = |v: &[&str]| v.iter().map(|x| x.to_string()).collect::<Vec<String>>();
@@ -97,7 +98,8 @@ pub fn table(s: &Session, kind: &str, title: &str) -> Option<ListData> {
         }
         "stueck" => {
             let mut by_typ: BTreeMap<String, (String, Vec<PlacementId>, Vec<String>)> = BTreeMap::new();
-            for x in devs.placements().iter().filter(|x| x.role == Role::Main && !x.article.is_empty()) {
+            let foreign = |x: &kxmodel::PlacementInfo| x.device.zip(plant).is_some_and(|(d, k)| k.is_foreign(d));
+            for x in devs.placements().iter().filter(|x| x.role == Role::Main && !x.article.is_empty() && !foreign(x)) {
                 let e = by_typ.entry(x.article.clone()).or_insert((x.name.clone(), Vec::new(), Vec::new()));
                 e.1.push(x.id);
                 if let Some(d) = x.device.and_then(|k| devs.device(k)) {
@@ -202,7 +204,7 @@ pub fn data(s: &mut Session, plant: Option<&KProject>, kind: &str, src: &ArtPath
         return Err(NOT_A_PROJECT.into());
     }
     match k.id {
-        "geraete" | "stueck" | "klemmen" | "kabel" => table(s, k.id, k.title).ok_or_else(|| NOT_A_PROJECT.to_string()),
+        "geraete" | "stueck" | "klemmen" | "kabel" => table(s, plant, k.id, k.title).ok_or_else(|| NOT_A_PROJECT.to_string()),
         "anlagen" => {
             let names = plant.map(|k| k.anlagen.clone()).unwrap_or_default();
             let mut rows: Vec<Vec<String>> = vec![["Anlage", "Bezeichnung", "Ort", "Blatt", "Blatttitel", "Spalte", "Funktion / Aggregat"].iter().map(|x| x.to_string()).collect()];

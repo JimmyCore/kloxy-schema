@@ -169,6 +169,7 @@ pub mod wirelist;
 pub use attrs::{same_rect, FreeField};
 pub use branding::TextLogo;
 pub use terminals::TerminalLinks;
+mod devlink;
 pub mod sublink;
 pub mod xref;
 pub use pages::PageSettings;
@@ -425,6 +426,12 @@ impl Session {
     pub(crate) fn new_sheet_id(&mut self) -> kxmodel::SheetId {
         self.last_sheet += 1;
         kxmodel::SheetId::from_u32(self.last_sheet)
+    }
+
+    /// Does the format store the attributes of the objects (potentials, signals, cross-sections)? EWF does not: it
+    /// has only what the import estimates. The edge asks this before it offers a feature that needs them.
+    pub fn stores_attributes(&self) -> bool {
+        false
     }
 
     /// The id of sheet `num`. It stays with the sheet when the sheet gets another number, through undo and redo; a

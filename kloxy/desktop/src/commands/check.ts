@@ -206,9 +206,9 @@ export async function afterOpen() {
 
 // ================================================================== Prüfansichten unten
 
-type Which = "std" | "texts" | "pipes";
+type Which = "std" | "texts" | "pipes" | "devices";
 
-const TABS: Record<Which, string> = { std: "standard", texts: "texte", pipes: "rohrnetz" };
+const TABS: Record<Which, string> = { std: "standard", texts: "texte", pipes: "rohrnetz", devices: "geraetecheck" };
 
 function busy(w: Which, on: boolean) {
   const u = checkUi.get();
@@ -268,6 +268,21 @@ export async function runPipes(show = true) {
   }
 }
 
+/** Geräte prüfen: doppelt gezeichnete Anschlüsse und Teilsymbole ohne Gerät. */
+export async function runDevices(show = true) {
+  if (!hasDoc()) return say("Kein Schema geöffnet.");
+  if (show) showTab(TABS.devices);
+  busy("devices", true);
+  try {
+    const r = await check.deviceCheck();
+    checkUi.set({ devices: r });
+    fresh("devices");
+    say(r.note || (r.items.length ? `Geräte: ${r.items.length} Befunde.` : "Geräte: keine Befunde."));
+  } catch (e) {
+    fail("devices", e);
+  }
+}
+
 /** Befunde korrigieren (`idx`: einen, sonst alle) und danach neu prüfen. */
 export async function fixFindings(w: "std" | "texts", idx?: number) {
   const u = checkUi.get();
@@ -296,7 +311,7 @@ export function showFinding(f: { page: number; objs: number[]; at: [number, numb
 
 changeHooks.push(() => {
   const u = checkUi.get();
-  checkUi.set({ stale: { std: u.std !== null, texts: u.texts !== null, pipes: u.pipes !== null } });
+  checkUi.set({ stale: { std: u.std !== null, texts: u.texts !== null, pipes: u.pipes !== null, devices: u.devices !== null } });
   void refreshSim();
   void refreshMarks();
 });

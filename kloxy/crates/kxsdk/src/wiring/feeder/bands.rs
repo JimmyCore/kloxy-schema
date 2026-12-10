@@ -189,7 +189,8 @@ mod tests {
         assert_eq!(f.len(), 1, "{f:#?}");
         assert!(f[0].text.contains("50 pt statt 40 pt"), "{}", f[0].text);
         let fixes = crate::standard::drawing::StdFix::Moves { page: 11, moves: f[0].moves.clone() };
-        crate::standard::drawing::apply_fixes(&mut s, &[fixes], Some(&|p, q, _| vec![p, q]), false).unwrap();
+        s.router = Some(std::sync::Arc::new(crate::wiring::follow::Straight));
+        crate::standard::drawing::apply_fixes(&mut s, &[fixes], false).unwrap();
         assert!(check_bands(s.doc(11).unwrap(), &Bands::default()).is_empty());
     }
 

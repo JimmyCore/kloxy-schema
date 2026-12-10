@@ -132,7 +132,7 @@ pub fn run(args: &mut Args) -> Result<(), String> {
 /// Code folder of a worktree; the old name stays for worktrees made before the rename.
 const CODE_DIRS: [&str; 2] = ["kloxy", "macschema-rs"];
 
-const TEST_TEMP_PREFIXES: [&str; 21] = [
+const TEST_TEMP_PREFIXES: [&str; 22] = [
     "kloxy-",
     "kx-",
     "kxtest",
@@ -143,6 +143,7 @@ const TEST_TEMP_PREFIXES: [&str; 21] = [
     "kxsdk-",
     "kxcatalog-",
     "kxplc-",
+    "kxkxp-",
     "kxai-",
     "kxdesk-",
     "sg-",
