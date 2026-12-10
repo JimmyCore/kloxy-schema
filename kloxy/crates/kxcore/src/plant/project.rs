@@ -174,7 +174,7 @@ impl Document {
         now(self.lists.nav.as_ref().map(|c| c.0)) && now(self.lists.problems.as_ref().map(|c| c.0)) && now(self.lists.io.as_ref().map(|c| c.0))
     }
 
-    /// Reads the schematic's sidecar (`<Name>.schemagpt.json`); without one the model stays empty.
+    /// Reads the schematic's sidecar (`<Name>.kx.json`); without one the model stays empty.
     pub(crate) fn load_kproject(&mut self, schema: &Path) {
         self.kp = KProject::load(&sidecar_path(schema));
         // the sheet kind the user chose applies right after opening

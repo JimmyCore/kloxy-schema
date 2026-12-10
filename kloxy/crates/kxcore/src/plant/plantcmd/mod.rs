@@ -6,7 +6,7 @@
 //!   afterwards the typical is selected (movable). Only on principle pages.
 //! * `pr.rename`: `id=<unit>;nummer=5;name=Umwälzpumpe`. One undo step for column titles and model; the old
 //!   number is not given again.
-//! * `proj.folders`: folders of the pages (`<Name>.schemagpt/ordner.json`, not in the schematic, not in the undo history),
+//! * `proj.folders`: folders of the pages (`<Name>.kx/ordner.json`, not in the schematic, not in the undo history),
 //!   `aktion=neu|intelligent|umbenennen|loeschen|verschieben|blatt_dazu|blatt_weg|blatt_umlegen|regel|standard|abgleich`.
 
 mod folders;

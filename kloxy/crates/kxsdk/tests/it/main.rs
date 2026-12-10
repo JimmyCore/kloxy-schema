@@ -2,6 +2,7 @@
 
 mod checks;
 mod convert;
+mod files;
 mod ops;
 mod tools;
 mod wiring;

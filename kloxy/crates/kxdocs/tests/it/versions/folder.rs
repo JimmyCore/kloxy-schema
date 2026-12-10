@@ -82,7 +82,7 @@ fn load_and_put_files_bring_a_version_back() {
     std::fs::write(t.join("proj/2.ewd"), b"new").unwrap();
     assert!(!ver::same_files(&root, &files(&t)));
     let data = f.load(&ver::find(&st, &root.id[..5]).unwrap()).unwrap();
-    let side = t.join("proj.schemagpt.json");
+    let side = t.join("proj.kx.json");
     ver::put_files(&t.join("proj"), &side, &data).unwrap();
     assert_eq!(std::fs::read(t.join("proj/1.ewd")).unwrap(), b"sheet one");
     assert!(!t.join("proj/2.ewd").exists(), "a sheet the version does not have is removed");

@@ -286,9 +286,9 @@ fn insert_check() {
         }
     }
     copy(&target, &proj);
-    let side = target.with_extension("schemagpt.json");
+    let side = target.with_extension("kx.json");
     if side.exists() {
-        std::fs::copy(&side, proj.with_extension("schemagpt.json")).unwrap();
+        std::fs::copy(&side, proj.with_extension("kx.json")).unwrap();
     }
     let mut w = Workspace::open(&proj);
     assert!(w.doc.is_open(), "{:?}", w.doc.error);

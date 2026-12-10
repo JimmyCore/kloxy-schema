@@ -142,7 +142,7 @@ impl PcmDecoder {
     }
 }
 
-pub(super) const BOUNDARY: &str = "----schemagpt-audio-7f3a9c";
+pub(super) const BOUNDARY: &str = "----kloxy-audio-7f3a9c";
 
 /// multipart/form-data for the transcription.
 pub(crate) fn multipart(wav: &[u8], model: &str, language: &str, hint: &str) -> Vec<u8> {

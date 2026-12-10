@@ -76,15 +76,15 @@ fn lower_parts(p: &Path) -> Vec<String> {
     p.components().map(|c| c.as_os_str().to_string_lossy().to_lowercase()).collect()
 }
 
-/// Die Ordner, in denen die KI Dateien lesen und schreiben darf: Projektordner, `%APPDATA%\SchemaGPT`, Firmenordner,
+/// Die Ordner, in denen die KI Dateien lesen und schreiben darf: Projektordner, `%APPDATA%\kloxy`, Firmenordner,
 /// Katalogordner. Ein Laufwerkswurzel-Ordner zählt nicht (sonst wäre alles erlaubt).
 pub fn allowed_roots(w: &Workspace) -> Vec<PathBuf> {
     let mut roots: Vec<PathBuf> = Vec::new();
     if let Some(dir) = w.doc.path.as_ref().and_then(|f| f.parent()) {
         roots.push(dir.to_path_buf());
     }
-    if let Some(a) = std::env::var_os("APPDATA") {
-        roots.push(PathBuf::from(a).join("SchemaGPT"));
+    if let Some(dir) = kxsdk::files::user_dir() {
+        roots.push(dir);
     }
     roots.push(company_dir());
     roots.push(crate::base::settings::catalog_dir());
@@ -92,7 +92,7 @@ pub fn allowed_roots(w: &Workspace) -> Vec<PathBuf> {
 }
 
 /// Darf die KI diesen Pfad benutzen? Erlaubt sind nur absolute Pfade unterhalb des Projektordners, von
-/// `%APPDATA%\SchemaGPT`, des Firmen- oder des Katalogordners. Verboten: relative Pfade, `..`, UNC- und Gerätepfade
+/// `%APPDATA%\kloxy`, des Firmen- oder des Katalogordners. Verboten: relative Pfade, `..`, UNC- und Gerätepfade
 /// (`\\server\…`, `\\?\…`), Datenströme (`datei.txt:strom`). Verknüpfungen (Symlinks, Junctions) werden aufgelöst, bevor
 /// verglichen wird.
 pub fn path_allowed(w: &Workspace, p: &Path) -> Result<(), String> {
@@ -101,7 +101,7 @@ pub fn path_allowed(w: &Workspace, p: &Path) -> Result<(), String> {
     if t.is_empty() {
         return Err("Kein Pfad angegeben.".into());
     }
-    let no = |why: &str| Err(format!("Pfad „{t}“ nicht erlaubt: {why}. Die KI darf nur Dateien im Projektordner, in %APPDATA%\\SchemaGPT, im Firmenordner oder im Katalogordner lesen und schreiben."));
+    let no = |why: &str| Err(format!("Pfad „{t}“ nicht erlaubt: {why}. Die KI darf nur Dateien im Projektordner, in %APPDATA%\\kloxy, im Firmenordner oder im Katalogordner lesen und schreiben."));
     if t.starts_with("\\\\") || t.starts_with("//") {
         return no("Netzwerk- und Gerätepfade sind gesperrt");
     }

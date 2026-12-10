@@ -65,7 +65,7 @@ impl Document {
             None => self.all_page_nums(),
         };
         let bytes = self.pdf_bytes(&nums)?;
-        let path = std::env::temp_dir().join(format!("schemagpt-druck-{}", self.default_output_name(page, "pdf")));
+        let path = std::env::temp_dir().join(format!("kloxy-druck-{}", self.default_output_name(page, "pdf")));
         std::fs::write(&path, bytes).map_err(|e| format!("Druckdatei: {e}"))?;
         ro::open_with_system(&path).map_err(|e| format!("PDF konnte nicht geöffnet werden: {e}"))?;
         Ok(path)

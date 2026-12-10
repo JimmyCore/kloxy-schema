@@ -14,7 +14,7 @@ fn open(tag: &str) -> Option<Workspace> {
     let _ = std::fs::remove_dir_all(&dir);
     let dst = dir.join("Mehrzweckhalle_Nord.ewf");
     copy_dir(&src, &dst);
-    let _ = std::fs::copy(src.with_extension("schemagpt.json"), dst.with_extension("schemagpt.json"));
+    let _ = std::fs::copy(src.with_extension("kx.json"), dst.with_extension("kx.json"));
     Some(Workspace::open(&dst))
 }
 

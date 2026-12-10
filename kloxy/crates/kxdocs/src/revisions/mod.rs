@@ -1,4 +1,4 @@
-//! Revisions: the change history of a project. The data lives beside the schema in `<name>.schemagpt/`
+//! Revisions: the change history of a project. The data lives beside the schema in `<name>.kx/`
 //! (`revisions.json` with a `.bak`, `snapshots/<id>/` with packed copies of the released states). In the schema itself
 //! go only the sheet index, the change sheet, the change rows of the title block and, if wanted, revision clouds.
 //!

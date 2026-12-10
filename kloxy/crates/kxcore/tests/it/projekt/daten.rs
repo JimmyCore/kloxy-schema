@@ -447,7 +447,7 @@ fn save_as_keeps_going_when_the_extras_cannot_be_copied_and_spares_a_sibling_of_
     let parent = orig.parent().unwrap().to_path_buf();
     // Ziel A: am Ort des Zusatzordners liegt eine Datei, das Kopieren der Zusatzdaten schlägt fehl
     let a = parent.join("KopieA.ewf");
-    std::fs::write(parent.join("KopieA.schemagpt"), "im Weg").unwrap();
+    std::fs::write(parent.join("KopieA.kx"), "im Weg").unwrap();
     let r = kxcore::exec_arg(&mut w, "file.saveas", Some(a.to_str().unwrap()));
     assert!(r.ok, "{}", r.message);
     assert!(r.message.contains("Zusatzdaten"), "die Warnung steht in der Meldung: {}", r.message);
@@ -458,7 +458,7 @@ fn save_as_keeps_going_when_the_extras_cannot_be_copied_and_spares_a_sibling_of_
     // Ziel B: neben dem Ziel liegt ein gleichnamiges .ewd mit eigenen Zusatzdaten: die bleiben
     let proj = work_copy("saveas3");
     let (mut w, b) = (Workspace::open(proj.path()), parent.join("KopieB.ewf"));
-    let sibling_dir = parent.join("KopieB.schemagpt");
+    let sibling_dir = parent.join("KopieB.kx");
     std::fs::create_dir_all(&sibling_dir).unwrap();
     std::fs::write(sibling_dir.join("sperren.json"), "{\"pages\":{}}").unwrap();
     std::fs::write(parent.join("KopieB.ewd"), "x").unwrap();

@@ -1,4 +1,4 @@
-"""Tonspur für das SchemaGPT-Produktvideo: Musik (120 BPM, A-Moll) + Sounddesign.
+"""Tonspur für das kloxy.ai-Produktvideo: Musik (120 BPM, A-Moll) + Sounddesign.
 
 Die SFX-Zeitpunkte kommen aus build/cues.json (schreibt render.mjs aus video.html).
 Aufruf:  python audio.py            -> build/audio.wav (48 kHz, Stereo, 16 bit)

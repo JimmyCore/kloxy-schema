@@ -24,7 +24,7 @@ fn project_data_reads_defaults_and_finds_attributes_by_short_name() {
     let d = pd::project_data(Some(&s), None, Some(p.path()), 0);
     assert!(d.is_project);
     let sidecar = d.sidecar.clone().expect("a sidecar path for a project");
-    assert!(sidecar.ends_with(".schemagpt.json"));
+    assert!(sidecar.ends_with(".kx.json"));
     assert_eq!(d.saved, std::path::Path::new(&sidecar).is_file());
     assert!(!d.attributes.is_empty());
     assert_eq!(d.target_texts.len(), d.attributes.len());

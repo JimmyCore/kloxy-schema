@@ -1,7 +1,7 @@
 //! Company standard: check the schematic against the company rules, correct findings one by one or all, edit the
 //! rules. The domain logic is in `kxsdk::standard::drawing`.
 //! The standard is in the company folder (`<company>/Standard/standard.json`, see `projdata::company_dir`). Checking
-//! only reads (and notes the checked version in the project: `<Name>.schemagpt/standard.json`); correcting is one undo
+//! only reads (and notes the checked version in the project: `<Name>.kx/standard.json`); correcting is one undo
 //! step; findings are addressed by the number of the check (`gen` must still match).
 
 use crate::check::checks::{find_symbol, Finding};

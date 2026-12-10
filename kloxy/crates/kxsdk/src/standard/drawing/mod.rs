@@ -2,7 +2,7 @@
 //!
 //! Storage: `<company folder>/Standard/standard.json` (a network drive is fine). Every saved
 //! change raises the version and goes with a note into the change log of the file. The project
-//! remembers in `<Name>.schemagpt/standard.json` which version it was last checked with.
+//! remembers in `<Name>.kx/standard.json` which version it was last checked with.
 //!
 //! Rules (each can be switched off):
 //! - **Texts**: size, font, bold per text kind of the device (BMK, type, designation, AKS …)

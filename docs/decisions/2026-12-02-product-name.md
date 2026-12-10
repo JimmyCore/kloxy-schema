@@ -1,6 +1,7 @@
 ---
 title: Product name kloxy.ai
-status: accepted
+status: superseded
+superseded-by: 2026-12-10-user-data-under-the-product-name.md
 ---
 
 ## Decision

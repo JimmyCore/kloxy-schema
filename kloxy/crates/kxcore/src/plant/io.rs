@@ -3,7 +3,7 @@
 //! `arg`: `key=value` separated by `;` (keys per function).
 //!
 //! Changes to the schema are one undo step (rolled back on error, taken away when nothing changed). Changes only to the
-//! project file (sidecar `<name>.schemagpt.json`) are no step, but are saved at once.
+//! project file (sidecar `<name>.kx.json`) are no step, but are saved at once.
 
 use crate::base::args::{bare, get, parse_args};
 use crate::commands::CommandOut;
