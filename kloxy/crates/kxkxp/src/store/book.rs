@@ -1,15 +1,16 @@
-//! The book of a kloxy project: sheets added from a form and deleted, and the data fields of the forms that follow
-//! from the book. As in EWF a new sheet takes plant and place of the sheet before it, and deleting a sheet takes its
-//! devices out of the register and the links to them with it.
+//! The book of a kloxy project: sheets added from a form, copied and deleted, and the data fields of the forms that
+//! follow from the book. As in EWF a new sheet takes plant and place of the sheet before it, a copy places its devices
+//! anew, and deleting a sheet takes its devices out of the register and the links to them with it.
 
-use super::{refused, unlink, Project};
+use super::{location_at, refused, text::device_for, unlink, Project, Register};
 use crate::file::{FormKind, FormRec, Item, Part, SheetEntry, SheetFile};
 use crate::map;
 use kxmodel::draw::Prim;
 use kxmodel::edit::{Book, EditError, FormDef, HeadData, SheetEdit, SheetInfo};
 use kxmodel::form::{self, BookFacts, SheetFacts};
+use kxmodel::words::{swap_page_prefix, swap_words};
 use kxmodel::{Field, SheetId};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 /// A sheet made from a form, and the drawing of its form as the project keeps it (its form parts point into it).
 #[derive(Clone, Debug, PartialEq)]
@@ -100,27 +101,46 @@ impl Project {
         Ok(())
     }
 
-    fn add_sheet(&mut self, number: i64, title: &str, form: &FormDef) -> Result<SheetId, EditError> {
-        let reader = self.forms.clone().ok_or_else(|| refused("Blätter aus einem Formular anlegen"))?;
-        let sheets = &self.folder.data.project.sheets;
-        if sheets.iter().any(|s| s.number == number) {
+    /// Refuses a number that is taken or out of range; then reads every sheet, as the fields of all of them follow.
+    fn free_number(&mut self, number: i64) -> Result<(), EditError> {
+        if self.folder.data.project.sheets.iter().any(|s| s.number == number) {
             return Err(EditError::Refused(format!("Blatt {number} existiert bereits")));
         }
         if !(1..=9999).contains(&number) {
             return Err(EditError::Refused("Blattnummer 1…9999".into()));
         }
-        // the fields of every sheet follow: read them all before anything changes
-        self.load_all().map_err(read_error)?;
+        self.load_all().map_err(read_error)
+    }
+
+    /// Plant and place of a new sheet `number`: those of the sheet before it (or of the first sheet).
+    fn plant_before(&mut self, number: i64) -> Result<(String, String), EditError> {
         let sheets = &self.folder.data.project.sheets;
-        // plant and place like the sheet before the new one (or the first sheet)
         let before = sheets.iter().filter(|s| s.number < number).max_by_key(|s| s.number).or(sheets.first()).map(|s| (s.id, s.number));
-        let (plant, place) = match before {
+        Ok(match before {
             Some((id, n)) => {
                 let facts = sheet_facts(self.folder.sheet(id).map_err(read_error)?, n);
                 (facts.plant, facts.place)
             }
             None => Default::default(),
-        };
+        })
+    }
+
+    /// Puts the new sheet `f` into the book at its number and fills the fields of every sheet.
+    fn insert_sheet(&mut self, f: SheetFile) -> Result<SheetId, EditError> {
+        let (id, number) = (f.head.id, f.head.number);
+        let p = &mut self.folder.data.project;
+        p.next_sheet = p.next_sheet.max(id + 1);
+        let at = p.sheets.iter().position(|s| s.number > number).unwrap_or(p.sheets.len());
+        p.sheets.insert(at, SheetEntry { id, number });
+        self.folder.put_sheet(f);
+        self.refresh_fields(None)?;
+        Ok(SheetId::from_u32(id))
+    }
+
+    fn add_sheet(&mut self, number: i64, title: &str, form: &FormDef) -> Result<SheetId, EditError> {
+        let reader = self.forms.clone().ok_or_else(|| refused("Blätter aus einem Formular anlegen"))?;
+        self.free_number(number)?;
+        let (plant, place) = self.plant_before(number)?;
         let day = form::today();
         let id = self.folder.data.project.next_sheet;
         let MadeSheet { sheet: mut f, form: kept } = reader.sheet(form, id, number, &day)?;
@@ -130,13 +150,113 @@ impl Project {
         f.head.created = day;
         f.head.plant = plant;
         f.head.place = place;
-        let p = &mut self.folder.data.project;
-        p.next_sheet += 1;
-        let at = p.sheets.iter().position(|s| s.number > number).unwrap_or(p.sheets.len());
-        p.sheets.insert(at, SheetEntry { id, number });
-        self.folder.put_sheet(f);
-        self.refresh_fields(None)?;
-        Ok(SheetId::from_u32(id))
+        self.insert_sheet(f)
+    }
+
+    fn copy_sheet(&mut self, sheet: SheetId, number: i64, title: &str, swaps: &[(String, String)]) -> Result<SheetId, EditError> {
+        let src = sheet.as_u32();
+        let from = self.folder.data.project.sheets.iter().find(|s| s.id == src).ok_or(EditError::NoSheet(sheet))?.number;
+        self.free_number(number)?;
+        let (plant, place) = self.plant_before(number)?;
+        let mut f = self.folder.sheet(src).map_err(read_error)?.clone();
+        let id = self.folder.data.project.next_sheet;
+        let h = &mut f.head;
+        (h.id, h.number, h.header.number) = (id, number, number.to_string());
+        (h.title, h.index, h.created, h.plant, h.place) = (title.to_string(), "-".into(), form::today(), plant, place);
+        let prefix = (from.to_string(), number.to_string());
+        for item in f.items.iter_mut() {
+            swap_item(item, swaps, &prefix);
+        }
+        // as in EWF the devices are pasted onto the copy: they come after everything else in the drawing order
+        let (devices, rest): (Vec<Item>, Vec<Item>) = std::mem::take(&mut f.items).into_iter().partition(|i| matches!(i, Item::Device(d) if !d.locked));
+        let moved: HashSet<u32> = devices.iter().flat_map(|i| if let Item::Device(d) = i { d.parts.iter().map(Part::id).collect() } else { vec![] }).collect();
+        let (pasted, kept): (Vec<u32>, Vec<u32>) = f.head.order.iter().partition(|id| moved.contains(id));
+        f.head.order = kept.into_iter().chain(pasted).collect();
+        f.items = rest.into_iter().chain(devices).collect();
+        self.place_copies(&mut f, swaps);
+        self.insert_sheet(f)
+    }
+
+    /// The devices of the copy `f` get new placements, in the order of the old ones. A device's tag is resolved in the
+    /// project as when it is typed; a part without its own tag follows its main symbol when that was copied along, else
+    /// it keeps its device. Links go only to placements copied along; partners and contact slots do not come along.
+    fn place_copies(&mut self, f: &mut SheetFile, swaps: &[(String, String)]) {
+        let data = &mut self.folder.data;
+        let tags: HashMap<i64, String> = f
+            .items
+            .iter()
+            .filter_map(|i| match i {
+                Item::Device(d) if !d.locked => Some((d.placement?, d.parts.iter().find_map(|p| if let Part::Text { field, text, .. } = p { (field == "tag").then(|| text.clone()) } else { None })?)),
+                _ => None,
+            })
+            .filter(|(_, t)| !t.trim().is_empty())
+            .collect();
+        let mut olds: Vec<i64> = f.items.iter().filter_map(|i| if let Item::Device(d) = i { d.placement.filter(|_| !d.locked) } else { None }).collect();
+        olds.sort();
+        olds.dedup();
+        let next = data.placements.iter().map(|p| p.id).max().unwrap_or(0) + 1;
+        let map: HashMap<i64, i64> = olds.iter().enumerate().map(|(k, o)| (*o, next + k as i64)).collect();
+        let mut reg = Register {
+            placements: std::mem::take(&mut data.placements),
+            devices: std::mem::take(&mut data.devices),
+            symbols: Vec::new(),
+            next_device: data.project.next_device,
+            next_placement: data.project.next_placement,
+            rule: data.project.tag_rule,
+            mirror: false,
+        };
+        let (plant, place) = (f.head.plant.clone(), f.head.place.clone());
+        let ascii: Vec<(String, String)> = swaps.iter().filter(|(a, b)| a.is_ascii() && b.is_ascii()).cloned().collect();
+        let mut device_of: HashMap<i64, i64> = HashMap::new();
+        let mut copies = Vec::new();
+        for old in &olds {
+            let Some(rec) = reg.placements.iter().find(|p| p.id == *old) else { continue };
+            let mut rec = rec.clone();
+            if let Some(t) = tags.get(old) {
+                let d = device_for(&mut reg, t.trim_start_matches(['-', '=', '+']), &plant, &place, rec.class);
+                device_of.insert(*old, d);
+            }
+            rec.id = map[old];
+            copies.push((*old, rec));
+        }
+        for (old, rec) in copies.iter_mut() {
+            let master = rec.master.and_then(|m| map.get(&m).copied());
+            rec.device = match device_of.get(old) {
+                Some(d) => Some(*d),
+                // a part without its own tag follows its main symbol copied along
+                None => match rec.master.and_then(|m| device_of.get(&m)) {
+                    Some(d) => Some(*d),
+                    None => rec.device.filter(|d| reg.devices.iter().any(|x| x.id == *d)),
+                },
+            };
+            rec.master = master;
+            rec.partner = None;
+            rec.slots.clear();
+            rec.sheet = f.head.id;
+            for t in rec.texts.iter_mut().filter(|t| t.number <= 5) {
+                t.text = swap_words(&t.text, &ascii);
+            }
+        }
+        let (number, header) = (f.head.number, f.head.header.clone());
+        for item in f.items.iter_mut() {
+            let Item::Device(d) = item else { continue };
+            if d.locked {
+                continue;
+            }
+            let Some(new) = d.placement.and_then(|p| map.get(&p).copied()) else { continue };
+            d.placement = Some(new);
+            d.master = None;
+            let at = location_at(number, &header, d.at[0]);
+            if let Some((_, rec)) = copies.iter_mut().find(|(_, r)| r.id == new) {
+                rec.location = at;
+            }
+        }
+        reg.placements.extend(copies.into_iter().map(|(_, r)| r));
+        reg.placements.sort_by_key(|p| p.id);
+        data.placements = reg.placements;
+        data.devices = reg.devices;
+        data.project.next_device = reg.next_device;
+        data.project.next_placement = data.project.next_placement.max(next + olds.len() as i64);
     }
 
     fn delete_sheet(&mut self, sheet: SheetId) -> Result<(), EditError> {
@@ -193,6 +313,31 @@ impl Project {
     }
 }
 
+/// Replaces the words of `swaps` in every text of `item`; a tag that starts with the number of the sheet copied
+/// (`prefix.0`) takes the new one.
+fn swap_item(item: &mut Item, swaps: &[(String, String)], prefix: &(String, String)) {
+    let swap = |t: &mut String| *t = swap_words(t, swaps);
+    match item {
+        Item::Text { text, .. } | Item::DeviceText { text, .. } => swap(text),
+        Item::Form { text: Some(t), .. } => swap(t),
+        Item::Device(d) => {
+            for p in d.parts.iter_mut() {
+                match p {
+                    Part::Text { field, text, .. } => {
+                        swap(text);
+                        if field == "tag" {
+                            *text = swap_page_prefix(text, &prefix.0, &prefix.1);
+                        }
+                    }
+                    Part::Pin { label: Some(l), .. } | Part::Port { label: Some(l), .. } => swap(&mut l.text),
+                    _ => {}
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
 impl Book for Project {
     fn sheets(&self) -> Vec<SheetInfo> {
         let title = |e: &SheetEntry| match self.folder.loaded(e.id) {
@@ -222,6 +367,7 @@ impl Book for Project {
             SheetEdit::Add { number, title, form } => self.add_sheet(*number, title, form).map(Some),
             SheetEdit::Delete { sheet } => self.delete_sheet(*sheet).map(|_| None),
             SheetEdit::SetHead { sheet, head } => self.set_head(*sheet, head).map(|_| None),
+            SheetEdit::Copy { sheet, number, title, swaps } => self.copy_sheet(*sheet, *number, title, swaps).map(Some),
         }
     }
 }

@@ -7,6 +7,8 @@ use crate::session::{Clipboard, Session};
 use std::collections::{BTreeSet, HashMap};
 use std::path::Path;
 
+pub use kxmodel::words::{swap_page_prefix, swap_words};
+
 impl Session {
     /// Inserts page `src_num` of another project (or a template document
     /// when `src` is a file) as new page `num`. Devices are registered.
@@ -164,45 +166,6 @@ pub fn copy_targets(existing: &[i64], src: &[i64], start: Option<i64>) -> Result
         None => (1..=999).map(|k| (first / 10 + k) * 10).find(|s| free(*s)).ok_or("Kein freier Zehnerblock für die Kopie.")?,
     };
     Ok(list.iter().map(|n| (*n, start + n - first)).collect())
-}
-
-/// Replaces whole words: `H12` in "H12.PU61" and "H12 Gruppe", not in "H120" or "AH12".
-pub fn swap_words(text: &str, swaps: &[(String, String)]) -> String {
-    let mut out = text.to_string();
-    for (a, b) in swaps {
-        if a.is_empty() || a == b {
-            continue;
-        }
-        let mut res = String::with_capacity(out.len());
-        let mut rest = out.as_str();
-        let mut prev: Option<char> = None;
-        while let Some(i) = rest.find(a.as_str()) {
-            let before = rest[..i].chars().next_back().or(if i == 0 { prev } else { None });
-            let after = rest[i + a.len()..].chars().next();
-            let word = |c: Option<char>| c.is_some_and(|c| c.is_alphanumeric() || c == '_');
-            res.push_str(&rest[..i]);
-            if word(before) || word(after) {
-                res.push_str(a);
-            } else {
-                res.push_str(b);
-            }
-            prev = a.chars().next_back();
-            rest = &rest[i + a.len()..];
-        }
-        res.push_str(rest);
-        out = res;
-    }
-    out
-}
-
-/// Tag `-132K5` on page 132 → `-142K5` on page 142 (only when the page number is followed by a letter).
-pub fn swap_page_prefix(tag: &str, from: &str, to: &str) -> String {
-    let lead: String = tag.chars().take_while(|c| matches!(c, '-' | '=' | '+')).collect();
-    let body = &tag[lead.len()..];
-    match body.strip_prefix(from) {
-        Some(rest) if rest.chars().next().is_some_and(|c| c.is_alphabetic()) => format!("{lead}{to}{rest}"),
-        _ => tag.to_string(),
-    }
 }
 
 /// Clipboard of `idxs` of a document, with Sym records from `syms`.

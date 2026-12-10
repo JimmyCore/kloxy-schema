@@ -154,7 +154,12 @@ fn shift_part(p: &mut Part, by: P) {
 
 /// Sheet and path of the point at `x` as printed (`101.3`).
 fn location(f: &SheetFile, x: f64) -> String {
-    format!("{}.{}", f.head.number, map::header(&f.head.header).path_at(x))
+    location_at(f.head.number, &f.head.header, x)
+}
+
+/// Sheet `number` and the path of `header` at `x` as printed.
+fn location_at(number: i64, header: &file::Header, x: f64) -> String {
+    format!("{number}.{}", map::header(header).path_at(x))
 }
 
 /// The place in the register of a device that moved follows it.
