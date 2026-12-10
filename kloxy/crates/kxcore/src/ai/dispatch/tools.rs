@@ -489,7 +489,8 @@ fn search_articles(c: &mut Call<'_>, a: Query) -> ToolResult {
     let q = trimmed(&a.query, "query")?;
     let src = crate::docs::articles::ArtSources::default();
     let catalog: Vec<Value> =
-        c.w.article_products(&q, 8, &src)
+        c.w.doc
+            .article_products(&q, 8, &src)
             .into_iter()
             .map(|p| json!({ "id": p.id, "maker": p.maker, "type": p.typ, "article_no": p.article_no, "released": p.released, "connection": p.summary }))
             .collect();
@@ -521,7 +522,7 @@ fn set_article(c: &mut Call<'_>, a: SetArticle) -> ToolResult {
     let (sel_page, sel) = w.view.take_selection();
     w.select_ids(p, [obj]);
     let src = crate::docs::articles::ArtSources::default();
-    let in_catalog = !w.article_products(&art, 1, &src).is_empty();
+    let in_catalog = !w.doc.article_products(&art, 1, &src).is_empty();
     let r = if in_catalog { w.device_assign_article(&art, &src) } else { w.device_set_type(&art, &src) };
     w.view.set_selection(sel_page, sel);
     let msg = r?;

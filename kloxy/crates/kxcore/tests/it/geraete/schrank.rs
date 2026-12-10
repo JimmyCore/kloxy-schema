@@ -70,7 +70,7 @@ fn planner_previews_without_changing_anything_and_move_is_one_undo_step() {
     let before = all_bytes(&mut w);
     let gen = w.doc.gen;
     let req = MoveReq { ort: ort.clone(), sym: g.sym, mode: "right".into(), rail: 0, index: 0 };
-    let plan = w.cabinet_plan_move(&req);
+    let plan = w.doc.cabinet_plan_move(&req);
     assert!(plan.ok, "{}", plan.error);
     assert!(!plan.same);
     assert_eq!((plan.from_rail, plan.to_rail), (ri, ri));
@@ -103,7 +103,7 @@ fn move_to_another_rail_and_errors_leave_no_step() {
     let from = v.rails.iter().position(|r| !r.groups.is_empty()).unwrap();
     let to = (from + 1) % v.rails.len();
     let g = v.rails[from].groups[0].clone();
-    let plan = w.cabinet_plan_move(&MoveReq { ort: v.ort.clone(), sym: g.sym, mode: "rail".into(), rail: to, index: 0 });
+    let plan = w.doc.cabinet_plan_move(&MoveReq { ort: v.ort.clone(), sym: g.sym, mode: "rail".into(), rail: to, index: 0 });
     assert!(plan.ok && plan.to_rail == to && plan.rails[to].groups.iter().any(|x| x.sym == g.sym), "{plan:?}");
     assert_eq!(plan.rails[from].groups.len() + 1, v.rails[from].groups.len());
     let o2 = w.cabinet_move(&MoveReq { ort: v.ort.clone(), sym: g.sym, mode: "at".into(), rail: to, index: 0 }).unwrap();
@@ -115,7 +115,7 @@ fn move_to_another_rail_and_errors_leave_no_step() {
     assert!(w.cabinet_move(&MoveReq { ort: v.ort.clone(), sym: g.sym, mode: "rail".into(), rail: 99, index: 0 }).is_err());
     assert!(w.cabinet_move(&MoveReq { ort: "gibtsnicht".into(), sym: g.sym, mode: "left".into(), rail: 0, index: 0 }).is_err());
     assert_eq!(w.flags().can_undo, n);
-    let bad = w.cabinet_plan_move(&MoveReq { ort: v.ort.clone(), sym: kxewf::devices::placement_id(999_999), mode: "left".into(), rail: 0, index: 0 });
+    let bad = w.doc.cabinet_plan_move(&MoveReq { ort: v.ort.clone(), sym: kxewf::devices::placement_id(999_999), mode: "left".into(), rail: 0, index: 0 });
     assert!(!bad.ok && !bad.error.is_empty());
 }
 

@@ -45,7 +45,7 @@ fn choose_probe_terminals(w: &mut Workspace) {
     for (role, id) in [("klemme.erste", "PRX001"), ("klemme.folgende", "PRX002"), ("klemme.n", "PRX003"), ("klemme.pe", "PRX004")] {
         std.symbol_roles.insert(role.into(), id.into());
     }
-    w.std_save(std, "Klemmen Probe").unwrap();
+    w.doc.std_save(std, "Klemmen Probe").unwrap();
 }
 
 /// Frame widths of the terminals placed on the page since object `from`.
@@ -89,7 +89,7 @@ fn terminal_tool_quick_choice_and_ai_feeder_set_the_terminal_of_the_standard() {
     std.symbol_roles.insert("klemme.erste".into(), "prx001".into());
     std.symbol_roles.insert("klemme.folgende".into(), "PRX002".into());
     std.symbol_roles.insert("gibt.es.nicht".into(), "PRX002".into());
-    let saved = w.std_save(std, "Klemmen Probe").unwrap();
+    let saved = w.doc.std_save(std, "Klemmen Probe").unwrap();
     assert_eq!(saved.standard.symbol_roles.get("klemme.erste").map(String::as_str), Some("PRX001"), "saved in upper case");
     assert!(!saved.standard.symbol_roles.contains_key("gibt.es.nicht"), "unknown roles are dropped");
 

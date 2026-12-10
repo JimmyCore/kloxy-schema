@@ -36,7 +36,7 @@ impl Workspace {
     }
 
     fn array_plan_at(&self, a: &ArrayState, hover: P, free: bool) -> (P, usize) {
-        let (grid, zero) = self.grid_of(a.page);
+        let (grid, zero) = self.doc.grid_of(a.page);
         let snap = |p: P| if self.tool.grid_snap { crate::base::geometry::snap_grid(p, zero, grid) } else { p };
         let c = snap([(a.bbox[0] + a.bbox[2]) / 2.0, (a.bbox[1] + a.bbox[3]) / 2.0]);
         let h = snap(hover);

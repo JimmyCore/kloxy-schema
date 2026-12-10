@@ -1,6 +1,6 @@
-//! Sperren: gesperrte Objekte lassen sich nicht mehr wählen, verschieben oder löschen, bis sie wieder frei sind.
-//! Die Sperren liegen in `<Name>.schemagpt/sperren.json` neben dem Schema (Plan: `kxsdk::editing::locks`), das Schema
-//! selbst bleibt unverändert. Sperren gehören nicht zum Rückgängig-Verlauf; Formularteile (`_lck`) bleiben wie sie sind.
+//! Locks: locked objects can no longer be selected, moved or deleted until they are free again.
+//! The locks live in `<Name>.schemagpt/sperren.json` next to the schematic (see `kxsdk::editing::locks`), the schematic
+//! itself stays unchanged. Locks are not part of the undo history; form parts (`_lck`) stay as they are.
 
 use crate::base::geometry::GroupBox;
 use crate::commands::CommandOut;
@@ -20,7 +20,7 @@ impl Workspace {
 }
 
 impl Document {
-    /// Sperren in die Datei schreiben (Fehler werden nicht verschluckt, sondern gemeldet).
+    /// Writes the locks to the file (errors are reported, not swallowed).
     pub(crate) fn save_locks(&mut self) -> Result<(), String> {
         *self.lock_cache.borrow_mut() = None;
         match self.locks_file() {
@@ -33,12 +33,12 @@ impl Document {
         !self.locks.is_empty(page)
     }
 
-    /// Wo die Sperren des offenen Schemas liegen.
+    /// Where the locks of the open schematic live.
     pub(crate) fn locks_file(&self) -> Option<PathBuf> {
         self.session.as_ref().and_then(kxsdk::project::sidecar::schema_path).map(|p| kxsdk::editing::locks::locks_path(&p))
     }
 
-    /// Objekte des Blatts, die der Nutzer gesperrt hat (alle Teile eines gesperrten Geräts).
+    /// Objects of the page the user has locked (all parts of a locked device).
     pub fn locked_set(&self, page: i64) -> Rc<HashSet<ElementId>> {
         if let Some((p, g, s)) = self.lock_cache.borrow().as_ref() {
             if *p == page && *g == self.gen {
@@ -55,7 +55,7 @@ impl Document {
     }
 }
 
-/// Sperren (`on`) oder Entsperren der Auswahl; ohne Auswahl entsperrt es das zuletzt angeklickte gesperrte Objekt.
+/// Locks (`on`) or unlocks the selection; without a selection it unlocks the last clicked locked object.
 pub fn protect(w: &mut Workspace, on: bool) -> CommandOut {
     let page = w.view.sel_page();
     let mut v: Vec<ElementId> = w.sel_ids();
@@ -70,11 +70,11 @@ pub fn protect(w: &mut Workspace, on: bool) -> CommandOut {
     if v.is_empty() {
         return out(w, false, if on { "Erst die Objekte auswählen, die gesperrt werden sollen." } else { "Erst auf ein gesperrtes Objekt klicken, dann entsperren." }, vec![]);
     }
-    // ohne Auswahl gilt das Blatt, auf dem zuletzt geklickt wurde
+    // without a selection the page last clicked on applies
     let page = if w.view.selection().is_empty() { w.tool.locked_click.map(|c| c.0).unwrap_or(page) } else { page };
     let Some(doc) = w.doc.session.as_ref().and_then(|s| s.doc(page)) else { return out(w, false, "Kein Blatt gewählt.", vec![]) };
     let n = w.doc.locks.set(page, doc, &v, on);
-    // Zeichnungsteile, die EWF selbst sperrt (`_lck`, etwa das Formular), werden beim Entsperren ebenfalls frei
+    // drawing parts EWF locks itself (`_lck`, e.g. the form) become free on unlocking too
     let native: Vec<ElementId> = if on { Vec::new() } else { v.iter().copied().filter(|i| doc.obj(*i).is_some_and(|o| o.is_locked())).collect() };
     if !native.is_empty() {
         w.doc.checkpoint();
@@ -83,7 +83,7 @@ pub fn protect(w: &mut Workspace, on: bool) -> CommandOut {
         }
     }
     if let Err(e) = w.doc.save_locks() {
-        // Zustand und Datei sollen nicht auseinanderlaufen: die Änderung zurücknehmen
+        // state and file must not drift apart: take the change back
         w.doc.locks.set(page, w.doc.session.as_ref().and_then(|s| s.doc(page)).expect("Blatt vorhanden: weiter oben gelesen"), &v, !on);
         *w.doc.lock_cache.borrow_mut() = None;
         return out(w, false, format!("Sperren konnten nicht gespeichert werden: {e}"), vec![]);
@@ -117,21 +117,21 @@ pub fn unlock_page(w: &mut Workspace) -> CommandOut {
     out(w, true, format!("Alle Sperren auf Blatt {page} aufgehoben ({n})."), vec![page])
 }
 
-/// Strg+Umschalt+L: Auswahl sperren, ohne Auswahl das zuletzt angeklickte gesperrte Objekt freigeben.
+/// Ctrl+Shift+L: lock the selection, without a selection release the last clicked locked object.
 pub fn toggle(w: &mut Workspace) -> CommandOut {
     let on = !w.view.selection().is_empty();
     protect(w, on)
 }
 
-impl Workspace {
-    /// Rahmen der gesperrten Objekte eines Blatts (ein Gerät mit allen Teilen ein Rahmen), für die Kennzeichnung im Bild.
+impl Document {
+    /// Frames of the locked objects of a page (a device with all its parts is one frame), for marking them in the picture.
     pub fn locked_frames(&mut self, page: i64) -> Vec<[f64; 4]> {
-        let locked = self.doc.locked_set(page);
+        let locked = self.locked_set(page);
         if locked.is_empty() {
             return vec![];
         }
-        let items = self.doc.page_items(page);
-        let Some(model) = self.doc.session.as_ref().and_then(|s| s.model(page)) else { return vec![] };
+        let items = self.page_items(page);
+        let Some(model) = self.session.as_ref().and_then(|s| s.model(page)) else { return vec![] };
         let mut boxes: Vec<GroupBox> = Vec::new();
         for it in items.iter() {
             let Some(o) = it.obj else { continue };
@@ -143,11 +143,11 @@ impl Workspace {
                 continue;
             }
             let g = model.device_of(o).map(|d| d.id);
-            // bei Geräten zählt nur das Symbol selbst, nicht seine Texte und Querverweise
+            // for devices only the symbol counts, not its texts and cross references
             if g.is_some() && !matches!(model.what(o), kxmodel::What::Device { part: kxmodel::DevPart::Symbol, .. }) {
                 continue;
             }
-            // Einzelobjekte (ohne Gruppe) behalten je ihren eigenen Rahmen
+            // single objects (no group) keep their own frame
             match boxes.iter_mut().find(|(k, _)| g.is_some() && *k == g) {
                 Some((_, bb)) => *bb = [bb[0].min(b[0]), bb[1].min(b[1]), bb[2].max(b[2]), bb[3].max(b[3])],
                 None => boxes.push((g, b)),

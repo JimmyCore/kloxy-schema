@@ -115,11 +115,6 @@ impl Workspace {
         Ok(msg)
     }
 
-    /// Catalog products to choose (words of the search in maker, type, article number; drafts and released ones).
-    pub fn article_products(&self, query: &str, limit: usize, src: &ArtSources) -> Vec<ProductChoice> {
-        art::article_products(query, limit, &src.paths())
-    }
-
     /// Before and after, if the selected device got the product.
     pub fn article_plan(&mut self, product: &str, src: &ArtSources) -> Result<ArtPlan, String> {
         let d = self.device_detail().ok_or("Kein Gerät gewählt.")?;
@@ -192,6 +187,11 @@ impl Document {
             return Err(format!("Der Artikel {} nennt weder ein Symbol noch eine Artikelgruppe.", typ.trim()));
         }
         self.book.symbol_of_group(group).ok_or_else(|| format!("Kein Symbol der Artikelgruppe {} in den Bibliotheken.", group.trim()))
+    }
+
+    /// Catalog products to choose (words of the search in maker, type, article number; drafts and released ones).
+    pub fn article_products(&self, query: &str, limit: usize, src: &ArtSources) -> Vec<ProductChoice> {
+        art::article_products(query, limit, &src.paths())
     }
 }
 

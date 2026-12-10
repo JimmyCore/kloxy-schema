@@ -177,7 +177,7 @@ impl Workspace {
         // a grip of the selected wires comes first (the click grabs it too, `wire_grab`)
         if editing && self.view.sel_page() == ev.page {
             if let Some((idx, grab)) = self.wire_handle_at(p, ev.tol) {
-                if let Some(l) = self.line_geom(ev.page, idx) {
+                if let Some(l) = self.doc.line_geom(ev.page, idx) {
                     out.grip_hover = Some(match grab {
                         Grab::End(0) => [l[0], l[1]],
                         Grab::End(_) => [l[2], l[3]],
@@ -196,11 +196,11 @@ impl Workspace {
                 None
             } else if wire && !(self.view.selection().contains(&o) && self.view.sel_page() == ev.page && self.selected_lines().is_empty()) {
                 // a wire: the click grabs an end (reroute) or the piece (sideways), like `wire_grab`
-                let grab = self.grab_on_line(ev.page, o, p, ev.tol);
-                if let (Grab::End(e), Some(l)) = (grab, self.line_geom(ev.page, o)) {
+                let grab = self.doc.grab_on_line(ev.page, o, p, ev.tol);
+                if let (Grab::End(e), Some(l)) = (grab, self.doc.line_geom(ev.page, o)) {
                     out.grip_hover = Some(if e == 0 { [l[0], l[1]] } else { [l[2], l[3]] });
                 }
-                self.line_geom(ev.page, o).map(|l| grab_cursor(grab, l))
+                self.doc.line_geom(ev.page, o).map(|l| grab_cursor(grab, l))
             } else {
                 Some("move")
             };

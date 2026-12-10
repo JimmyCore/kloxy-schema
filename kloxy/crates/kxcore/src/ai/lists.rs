@@ -98,7 +98,7 @@ impl Workspace {
         if a.syms.is_empty() {
             return Err("Parameter 'syms' fehlt: die 'syms' der Zeilen aus read_list.".into());
         }
-        let m = self.ai_in_proposal(si, "Liste ändern", |w| w.list_set(a.field, &a.syms, &a.value))?;
+        let m = self.ai_in_proposal(si, "Liste ändern", |w| w.doc.list_set(a.field, &a.syms, &a.value))?;
         Ok((json!({ "ok": true, "message": m, "next": "Mit read_list prüfen; der Nutzer übernimmt den Vorschlag." }), m))
     }
 

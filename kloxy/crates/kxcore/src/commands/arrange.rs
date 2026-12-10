@@ -13,7 +13,7 @@ fn move_units(w: &mut Workspace, page: i64, moves: Vec<(Vec<kxmodel::ElementId>,
         if dx.abs() < 1e-9 && dy.abs() < 1e-9 {
             continue;
         }
-        w.move_following(page, &ids, [dx, dy]);
+        w.doc.move_following(page, &ids, [dx, dy]);
         moved += 1;
     }
     moved

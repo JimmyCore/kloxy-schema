@@ -38,7 +38,7 @@ fn tags(w: &Workspace, page: i64) -> Vec<String> {
 fn search_lists_hits_over_all_pages_with_options() {
     let proj = work_copy_a3("list");
     let mut w = Workspace::open(proj.path());
-    let all = w.search(&q("motor", false, false));
+    let all = w.doc.search(&q("motor", false, false));
     assert!(all.hits.len() >= 4, "{}", all.hits.len());
     assert!(!all.truncated);
     // geordnet nach Blatt und Objekt, mit Zeichenposition und Blattpunkt
@@ -47,23 +47,23 @@ fn search_lists_hits_over_all_pages_with_options() {
     assert_eq!((h.start, h.len), (6, 5));
     assert!(h.at.is_some());
     // Gross/Klein: nur "Drehstrommotor" enthält kleines "motor"
-    let case = w.search(&q("motor", true, false));
+    let case = w.doc.search(&q("motor", true, false));
     assert!(case.hits.iter().all(|h| h.text.contains("motor")) && !case.hits.is_empty() && case.hits.len() < all.hits.len());
     // ganzer Text
-    assert!(w.search(&q("motor", false, true)).hits.is_empty());
-    let whole = w.search(&q("drehstrommotor", false, true));
+    assert!(w.doc.search(&q("motor", false, true)).hits.is_empty());
+    let whole = w.doc.search(&q("drehstrommotor", false, true));
     assert_eq!(whole.hits.len(), 1, "{:?}", whole.hits.iter().map(|h| &h.text).collect::<Vec<_>>());
     // leerer Suchtext: nichts
-    assert!(w.search(&q("", false, false)).hits.is_empty());
+    assert!(w.doc.search(&q("", false, false)).hits.is_empty());
     // Umlaute und Sonderzeichen sind keine Sonderfälle
-    assert!(w.search(&q("ÄÖÜ-gibtesnicht", false, false)).hits.is_empty());
+    assert!(w.doc.search(&q("ÄÖÜ-gibtesnicht", false, false)).hits.is_empty());
 }
 
 #[test]
 fn find_selects_the_hit_and_asks_the_view_to_jump() {
     let proj = work_copy_a3("find");
     let mut w = Workspace::open(proj.path());
-    let hits = w.search(&q("motor", false, false)).hits;
+    let hits = w.doc.search(&q("motor", false, false)).hits;
     let r = exec_arg(&mut w, "edit.find", Some("suche=motor\nnr=2"));
     assert!(r.ok, "{}", r.message);
     assert!(r.message.contains("Treffer 3 von"), "{}", r.message);
@@ -95,7 +95,7 @@ fn replace_one_and_all_are_single_undo_steps_and_respect_case() {
     let proj = work_copy_a3("replace");
     let mut w = Workspace::open(proj.path());
     let b0 = bytes(&mut w, 23);
-    let hits = w.search(&q("motor", false, false)).hits;
+    let hits = w.doc.search(&q("motor", false, false)).hits;
     // ein Treffer
     let h = hits.iter().find(|h| h.text == "Spez. Motor").unwrap().clone();
     let r = exec_arg(&mut w, "edit.replace", Some(&format!("suche=motor\nersatz=Antrieb\nseite={}\nobjekt={}", h.page, h.obj)));
@@ -113,7 +113,7 @@ fn replace_one_and_all_are_single_undo_steps_and_respect_case() {
     // alle ohne Gross/Klein: jeder Treffer, auch mehrfach im Text
     let r = exec_arg(&mut w, "edit.replace", Some("suche=motor\nersatz=X\n"));
     assert!(r.ok && r.message.contains("Texte ersetzt"), "{}", r.message);
-    assert!(w.search(&q("motor", false, false)).hits.is_empty());
+    assert!(w.doc.search(&q("motor", false, false)).hits.is_empty());
     assert!(!r.changed.is_empty());
     assert!(exec(&mut w, "edit.undo").ok);
     assert_eq!(bytes(&mut w, 23), b0, "ein Schritt zurück stellt alles her");
@@ -154,17 +154,17 @@ fn form_fields_and_locked_objects_are_found_but_not_replaced() {
             })
             .expect("Formularfeld mit Text")
     };
-    let hits = w.search(&q(text.trim(), true, true)).hits;
+    let hits = w.doc.search(&q(text.trim(), true, true)).hits;
     let h = hits.iter().find(|h| h.page == page && h.obj == obj).expect("Feld wird gefunden");
     assert!(!h.replaceable);
     let r = exec_arg(&mut w, "edit.replace", Some(&format!("suche={}\nersatz=Neu\nganz=ja\nseite={page}\nobjekt={obj}", text.trim())));
     assert!(!r.ok, "{}", r.message);
     assert_eq!(text_of(&w, page, obj), text);
     // gesperrte Objekte: Text bleibt
-    let free = w.search(&q("motor", false, false)).hits.into_iter().find(|h| h.text == "Spez. Motor").unwrap();
+    let free = w.doc.search(&q("motor", false, false)).hits.into_iter().find(|h| h.text == "Spez. Motor").unwrap();
     w.select_ids(free.page, vec![free.obj]);
     assert!(exec(&mut w, "mod.lock").ok);
-    let hit = w.search(&q("spez. motor", false, true)).hits.into_iter().find(|x| x.obj == free.obj).expect("gesperrt wird gefunden");
+    let hit = w.doc.search(&q("spez. motor", false, true)).hits.into_iter().find(|x| x.obj == free.obj).expect("gesperrt wird gefunden");
     assert!(!hit.replaceable);
     let r = exec_arg(&mut w, "edit.replace", Some("suche=Spez. Motor\nersatz=Neu"));
     assert!(!r.ok, "{}", r.message);
@@ -176,7 +176,7 @@ fn replacing_a_device_tag_renames_the_device() {
     let proj = work_copy_a3("tag");
     let mut w = Workspace::open(proj.path());
     assert!(tags(&w, 11).iter().any(|t| t == "-M1"));
-    let hit = w.search(&q("-M1", true, true)).hits.into_iter().find(|h| h.page == 11 && h.kind == "sKen").expect("Kennzeichen -M1");
+    let hit = w.doc.search(&q("-M1", true, true)).hits.into_iter().find(|h| h.page == 11 && h.kind == "sKen").expect("Kennzeichen -M1");
     assert!(hit.replaceable);
     let r = exec_arg(&mut w, "edit.replace", Some(&format!("suche=-M1\nersatz=-M7\nganz=ja\nseite=11\nobjekt={}", hit.obj)));
     assert!(r.ok, "{}", r.message);
@@ -204,7 +204,7 @@ fn rename_target_is_the_tag_of_a_device_or_a_free_text() {
     let t = w.rename_target().expect("Kennzeichen über die Gruppe");
     assert_eq!((t.kind, t.text.as_str()), ("tag", "-M1"));
     // freier Text
-    let h = w.search(&q("Spez. Motor", true, true)).hits.into_iter().next().unwrap();
+    let h = w.doc.search(&q("Spez. Motor", true, true)).hits.into_iter().next().unwrap();
     w.select_ids(h.page, vec![h.obj]);
     let t = w.rename_target().expect("Text");
     assert_eq!((t.kind, t.idx, t.text.as_str()), ("text", h.obj, "Spez. Motor"));

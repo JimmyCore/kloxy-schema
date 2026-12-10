@@ -27,7 +27,7 @@ fn ev(kind: &str, x: f64, y: f64, alt: bool) -> InputEv {
 
 /// Ein Rasterpunkt entlang einer Achse, so wie der Fang ihn bildet.
 fn on_grid(w: &Workspace, v: f64, axis: usize) -> f64 {
-    let (g, z) = w.grid_of(PAGE);
+    let (g, z) = w.doc.grid_of(PAGE);
     z[axis] + ((v - z[axis]) / g).round() * g
 }
 
@@ -73,8 +73,8 @@ fn snap_order_end_cross_line_grid() {
 #[test]
 fn reach_follows_the_pixel_radius() {
     let w = open_a3();
-    assert!((w.snap_reach(3.0) - 6.0).abs() < 1e-9, "Vorgabe 10 px = 2 × tol");
-    assert!((w.snap_reach(0.5) - 1.0).abs() < 1e-9);
+    assert!((w.doc.snap_reach(3.0) - 6.0).abs() < 1e-9, "Vorgabe 10 px = 2 × tol");
+    assert!((w.doc.snap_reach(0.5) - 1.0).abs() < 1e-9);
 }
 
 /// Magnet: ein gepackter Punkt hält bis zum 1,5-fachen Radius; ein naher anderer löst ihn erst mit Abstand ab.
@@ -281,7 +281,7 @@ fn dragging_snaps_the_anchor_absolutely_and_keeps_wires_attached() {
     let target = [anchor[0] + d[0], anchor[1] + d[1]];
     assert!((target[0] - on_grid(&w, target[0], 0)).abs() < 1e-6 && (target[1] - on_grid(&w, target[1], 1)).abs() < 1e-6, "Ziel {target:?} liegt nicht im Raster");
     // das Ziel liegt in der Nähe der Zeigerstelle (bis ein halbes Raster daneben)
-    let (g, _) = w.grid_of(PAGE);
+    let (g, _) = w.doc.grid_of(PAGE);
     assert!((target[0] - (anchor[0] + 33.0)).abs() <= g / 2.0 + 1e-6 && (target[1] - (anchor[1] + 21.0)).abs() <= g / 2.0 + 1e-6);
     let out = w.input(ev("up", start[0] + 33.0, start[1] + 21.0, false));
     assert!(out.committed.is_some());
@@ -354,7 +354,7 @@ fn the_start_of_a_line_does_not_hold_the_pointer() {
     let out = w.input(ev("down", 5000.2, 5000.1, false));
     assert_eq!(out.snap, Some([5000.0, 5000.0]));
     // 8 pt daneben (Radius 6, Halt 9): früher hielt das Ende den Zeiger, jetzt rastet er aufs Raster
-    let (g, _) = w.grid_of(PAGE);
+    let (g, _) = w.doc.grid_of(PAGE);
     let out = w.input(ev("move", 5008.0, 5000.2, false));
     assert_eq!(out.snap, Some([on_grid(&w, 5008.0, 0), on_grid(&w, 5000.2, 1)]), "Raster {g}");
     assert_eq!(out.snap_kind, Some(SnapKind::Grid));
@@ -431,7 +431,7 @@ fn the_grid_row_next_to_a_line_stays_reachable_when_zoomed_out() {
     w.set_grid_snap(true);
     w.set_track(false);
     put_line(&mut w, [4000.0, 4000.0], [4200.0, 4000.0]);
-    let (g, _) = w.grid_of(PAGE);
+    let (g, _) = w.doc.grid_of(PAGE);
     // tol = 2 × Rasterweite: der halbe Radius (10 px) wäre eine ganze Rasterweite
     let tol = 2.0 * g;
     let near_next_row = [4053.0, 4000.0 + 0.7 * g];

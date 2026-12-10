@@ -160,13 +160,13 @@ fn attribute_check_in_an_ewf_project_answers_with_the_hint_and_changes_nothing()
 /// Revisionsverwaltung starten, eine Änderung machen, neue Revision öffnen.
 fn with_open_revision(w: &mut Workspace) -> i64 {
     w.rev_start().expect("Verwaltung starten");
-    w.rev_new("Test", None, None).expect("neue Revision");
+    w.doc.rev_new("Test", None, None).expect("neue Revision");
     // eine Änderung auf Blatt 12: ein Text wird eingefügt
     let page = 12;
     w.set_view_page(page);
     w.view.clear_selection();
     w.view.set_sel_page(page);
-    let r = w.rev_add_manual(page, "Handeintrag", Some([100.0, 100.0, 200.0, 160.0])).expect("Handeintrag");
+    let r = w.doc.rev_add_manual(page, "Handeintrag", Some([100.0, 100.0, 200.0, 160.0])).expect("Handeintrag");
     assert!(r.message.contains("eingetragen"));
     page
 }
@@ -248,7 +248,7 @@ fn revision_open_ask_only_when_the_last_revision_is_released() {
     let a = w.doc.rev_open_ask();
     assert!(a.ask, "der Ausgangsstand ist freigegeben");
     assert_eq!((a.last_index.as_str(), a.next_index.as_str(), a.differs), ("-", "A", 0));
-    w.rev_new("Test", None, None).unwrap();
+    w.doc.rev_new("Test", None, None).unwrap();
     assert!(!w.doc.rev_open_ask().ask, "eine offene Revision: nichts zu fragen");
 }
 

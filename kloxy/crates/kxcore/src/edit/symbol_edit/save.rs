@@ -323,6 +323,6 @@ pub fn use_for_roles(w: &mut Workspace, id: &str, keys: &[String]) -> Result<Str
         std.symbol_roles.insert(d.key.to_string(), id.clone());
     }
     let labels = defs.iter().map(|d| format!("«{}»", d.label)).collect::<Vec<_>>().join(", ");
-    w.std_save(std, &format!("Rolle {labels}: {id}"))?;
+    w.doc.std_save(std, &format!("Rolle {labels}: {id}"))?;
     Ok(format!("{id} ist jetzt Symbol der Rolle {labels}."))
 }

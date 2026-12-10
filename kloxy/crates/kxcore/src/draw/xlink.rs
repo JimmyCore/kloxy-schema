@@ -12,7 +12,7 @@ use crate::base::geometry::hit;
 use crate::commands::CommandOut;
 use crate::draw::tools::InputEv;
 use crate::out::{no, out_plain};
-use crate::workspace::Workspace;
+use crate::workspace::{Document, Workspace};
 use kxewf::session::nav::{column_x, LinkTarget};
 use kxmodel::ElementId;
 use serde::Serialize;
@@ -66,16 +66,18 @@ fn ok(w: &Workspace, message: impl Into<String>) -> CommandOut {
     out_plain(w, true, message)
 }
 
+impl Document {
+    /// Middle and frame of the objects `objs` of page `page`.
+    fn box_of(&self, page: i64, objs: &[ElementId]) -> Option<[f64; 4]> {
+        let doc = self.session.as_ref()?.doc(page)?;
+        objs.iter().filter_map(|i| doc.obj(*i)?.bbox()).fold(None, |b: Option<[f64; 4]>, c| Some(b.map_or(c, |b| [b[0].min(c[0]), b[1].min(c[1]), b[2].max(c[2]), b[3].max(c[3])])))
+    }
+}
+
 impl Workspace {
     /// Fetches the jump request (the UI does that after every command and input).
     pub fn take_goto(&mut self) -> Option<Goto> {
         self.view.take_goto()
-    }
-
-    /// Middle and frame of the objects `objs` of page `page`.
-    fn box_of(&self, page: i64, objs: &[ElementId]) -> Option<[f64; 4]> {
-        let doc = self.doc.session.as_ref()?.doc(page)?;
-        objs.iter().filter_map(|i| doc.obj(*i)?.bbox()).fold(None, |b: Option<[f64; 4]>, c| Some(b.map_or(c, |b| [b[0].min(c[0]), b[1].min(c[1]), b[2].max(c[2]), b[3].max(c[3])])))
     }
 
     /// The place the jump starts from (page and selection there).
@@ -97,7 +99,7 @@ impl Workspace {
 
     /// Selection and jump request for `objs` on `page`.
     fn show(&mut self, page: i64, objs: Vec<ElementId>, message: String) {
-        let b = self.box_of(page, &objs);
+        let b = self.doc.box_of(page, &objs);
         self.select_ids(page, objs.clone());
         self.view.go_to(Goto {
             page,
