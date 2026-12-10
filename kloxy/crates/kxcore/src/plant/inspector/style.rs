@@ -63,7 +63,7 @@ pub fn obj_style(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
             if !COLORS.iter().any(|c| c.0 == r) {
                 return out(w, false, "Farbe: einer der Farbcodes (0, &00C00000, …).", vec![]);
             }
-            let c = kxewf::draw::Color::parse(r);
+            let c = kxewf::draw::parse_color(r);
             if name.trim().eq_ignore_ascii_case("lcolor") {
                 (Attr::Lcolor, r.to_string(), Look::LineColor(Rgb(c.0, c.1, c.2)))
             } else {

@@ -8,15 +8,7 @@
 use pdf_writer::{Content, Filter, Finish, Name, Pdf, Rect, Ref, Str, TextStr};
 use std::sync::Arc;
 
-#[derive(Clone, Debug, PartialEq)]
-pub struct Raster {
-    pub w: u32,
-    pub h: u32,
-    /// RGBA, 8 bit, row major
-    pub rgba: Vec<u8>,
-}
-
-pub type SharedRaster = Arc<Raster>;
+pub use kxmodel::draw::{Raster, SharedRaster};
 
 /// Decodes a PNG file into RGBA.
 pub fn decode_png(bytes: &[u8]) -> std::io::Result<Raster> {

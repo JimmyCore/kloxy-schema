@@ -11,6 +11,7 @@
 mod attr;
 mod conductor;
 mod devices;
+pub mod draw;
 pub mod edit;
 pub mod follow;
 pub mod graph;
