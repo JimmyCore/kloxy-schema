@@ -131,7 +131,7 @@ pub fn connect(w: &mut Workspace) -> CommandOut {
     let grid = w.doc.grid_size(page);
     let obstacles = if mode == LineMode::Auto {
         let items = w.doc.page_items(page);
-        w.doc.session.as_ref().and_then(|s| s.model(page)).map(|m| kxsdk::geom::device_frames(&m, &items)).unwrap_or_default()
+        w.doc.model(page).map(|m| kxsdk::geom::device_frames(&m, &items)).unwrap_or_default()
     } else {
         vec![]
     };
@@ -154,7 +154,7 @@ pub fn tidy_wires(w: &mut Workspace) -> CommandOut {
     let page = w.view.sel_page();
     let locked = w.doc.locked_set(page);
     let mut lines: Vec<kxmodel::ElementId> = {
-        let m = w.doc.session.as_ref().and_then(|s| s.model(page));
+        let m = w.doc.model(page);
         m.map(|m| w.sel_ids().into_iter().filter(|i| m.is_line(*i)).collect()).unwrap_or_default()
     };
     // locked wires stay as they are; without a selection only the real wires of the sheet count
@@ -212,7 +212,7 @@ pub fn arrange_devices(w: &mut Workspace) -> CommandOut {
     let n = moves.len();
     // the ids of the devices stay, even when wires before them are laid again
     for (dev, d) in &moves {
-        let Some(ids) = w.doc.session.as_ref().and_then(|s| s.model(page)).and_then(|m| m.device_of(*dev).map(|x| x.members.clone())) else { continue };
+        let Some(ids) = w.doc.model(page).and_then(|m| m.device_of(*dev).map(|x| x.members.clone())) else { continue };
         w.doc.move_following(page, &ids, *d);
     }
     w.view.clear_selection();

@@ -14,6 +14,14 @@ pub struct PageHeader {
 }
 
 impl PageHeader {
+    /// The path columns of the sheet: left edge at the zero point, width, count up to the right edge of the frame.
+    pub fn columns(&self) -> (f64, f64, i64) {
+        let dx = self.path_width();
+        let x0 = self.zero[0];
+        let right = self.frame[0] + self.frame[2];
+        (x0, dx, (((right - x0) / dx).round() as i64).max(1))
+    }
+
     /// Breite eines Pfads (Spalte); ohne Angabe 200.
     pub fn path_width(&self) -> f64 {
         if self.paths[2] > 0.0 {

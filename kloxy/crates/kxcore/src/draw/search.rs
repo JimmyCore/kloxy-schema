@@ -288,7 +288,7 @@ pub fn replace(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     let mut last = None;
     for (p, o) in targets {
         let Some(obj) = w.doc.session.as_ref().and_then(|s| s.doc(p)).and_then(|d| d.obj(o)) else { continue };
-        let kind = w.doc.session.as_ref().and_then(|s| s.model(p)).map(|m| kxewf::model::kind_name(&m, o)).unwrap_or_default();
+        let kind = w.doc.model(p).map(|m| kxewf::model::kind_name(&m, o)).unwrap_or_default();
         // an earlier replace may have changed the text already (tags appear several times)
         let Some(cur) = obj.text() else { continue };
         if !w.doc.text_replaceable(p, o, &kind) {

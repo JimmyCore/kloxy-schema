@@ -187,7 +187,7 @@ pub(super) fn set_tag(w: &mut Workspace, tag: &str) -> CommandOut {
     let Some((page, _, _, k, _)) = selected_device(w) else { return failed(w, "Kein Gerät gewählt.") };
     // with the path rule: a tag set by hand stays (fixed); "auto" gives it back to the rule
     if w.doc.tag_rule_on() {
-        let sym = w.doc.session.as_ref().and_then(|s| s.model(page)).and_then(|m| m.device_of(k).and_then(|d| d.placement));
+        let sym = w.doc.model(page).and_then(|m| m.device_of(k).and_then(|d| d.placement));
         let ken = sym.and_then(|s| kxsdk::principle::xrefs::ken_of_sym(w.doc.session.as_ref()?, s));
         if tag.eq_ignore_ascii_case("auto") {
             let Some(ken) = ken else { return failed(w, "Das Gerät hat kein Kennzeichen.") };

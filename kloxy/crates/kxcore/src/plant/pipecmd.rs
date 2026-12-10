@@ -122,7 +122,7 @@ pub fn pipe_plan(w: &mut Workspace, page: i64, from: P, to: P, medium: Option<&s
         _ => {
             let obstacles = if mode == LineMode::Auto {
                 let items = w.doc.page_items(page);
-                w.doc.session.as_ref().and_then(|s| s.model(page)).map(|m| kxsdk::geom::device_frames(&m, &items)).unwrap_or_default()
+                w.doc.model(page).map(|m| kxsdk::geom::device_frames(&m, &items)).unwrap_or_default()
             } else {
                 Vec::new()
             };

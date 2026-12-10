@@ -32,14 +32,13 @@ pub fn page_items(s: &Session, num: i64, articles: impl FnOnce() -> Arc<Vec<Arti
 }
 
 /// The encoded picture of page `num`: its draw list plus `hints`, which only the screen shows (not the PDF).
-pub fn page_picture(s: Option<&Session>, num: i64, items: &[Item], hints: Vec<Item>) -> Vec<u8> {
-    let header = s.and_then(|s| s.doc(num)).map(|d| d.header()).unwrap_or_default();
+pub fn page_picture(header: &PageHeader, items: &[Item], hints: Vec<Item>) -> Vec<u8> {
     if hints.is_empty() {
-        return encode_page(&header, items);
+        return encode_page(header, items);
     }
     let mut all = items.to_vec();
     all.extend(hints);
-    encode_page(&header, &all)
+    encode_page(header, &all)
 }
 
 struct W(Vec<u8>);

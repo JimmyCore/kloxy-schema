@@ -27,7 +27,7 @@ in the converter).
 | BLD-2b | The kloxy format keeps the facts behind the fields: title, index and created date per sheet, the project texts; the converter takes them from EWF | round trip and parity keep them; old files still read | done |
 | BLD-2c | Add and delete a sheet with a form through `Book` on both stores, the fields of the book refreshed, undo of the sheet list | the same new sheet and the same fields on both stores; undo brings the book back | done |
 | BLD-2d | Head data of a sheet (title, plant, place, index) through `Book` on both stores | parity of the head and the fields | done |
-| BLD-2e | Copy a sheet through `Book` on both stores | parity of the copy and its devices | open |
+| BLD-2e | Copy a sheet through `Book` on both stores | parity of the copy and its devices | done |
 | BLD-3 | Field feeders and cables through operations (`wiring::feeder`) | feeder tests give the same EWF bytes; the same feeder on the kloxy store gives the same model | done |
 | BLD-4 | Kits under the rails and macros through operations (insert, rails, kits, macros) | insert tests unchanged; parity on kloxy | open |
 | BLD-5 | Electrical typicals and unit chains through operations (`build_typicals`, chains) | a heating group in one call on both stores | open |

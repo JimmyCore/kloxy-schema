@@ -265,7 +265,7 @@ impl Workspace {
     pub(crate) fn edit_text_at(&mut self, ev: &InputEv, out: &mut InputOut) -> bool {
         let items = self.doc.page_items(ev.page);
         let found = {
-            let Some(m) = self.doc.session.as_ref().and_then(|s| s.model(ev.page)) else { return false };
+            let Some(m) = self.doc.model(ev.page) else { return false };
             let locked = self.doc.locked_set(ev.page);
             let text_of = |o: kxmodel::ElementId| match m.what(o) {
                 kxmodel::What::Text(k) => m.texts.get(*k).map(|t| t.text.clone()),
@@ -289,7 +289,7 @@ impl Workspace {
             return Err("Der Text ist leer. Zum Entfernen den Text löschen (Entf).".into());
         }
         let old = {
-            let m = self.doc.session.as_ref().and_then(|s| s.model(page)).ok_or("Kein Blatt gewählt.")?;
+            let m = self.doc.model(page).ok_or("Kein Blatt gewählt.")?;
             let t = match m.what(idx) {
                 kxmodel::What::Text(k) if !self.doc.locked_set(page).contains(&idx) => m.texts.get(*k),
                 _ => None,

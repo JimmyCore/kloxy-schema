@@ -345,6 +345,11 @@ impl Book for Session {
                 self.set_page_settings(num, &super::PageSettings { title: h.title, anl: h.plant, ort: h.place, idx: h.index });
                 Ok(None)
             }
+            SheetEdit::Copy { sheet, number, title, swaps } => {
+                let num = self.sheet_num(*sheet).ok_or(EditError::NoSheet(*sheet))?;
+                self.copy_page(num, *number, title, swaps, &[]).map_err(refused)?;
+                Ok(self.sheet_id(*number))
+            }
         }
     }
 }

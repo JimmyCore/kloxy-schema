@@ -185,7 +185,7 @@ pub fn io_assign(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     let (grid, _) = w.doc.grid_of(cpage);
     let obstacles = if mode == LineMode::Auto {
         let items = w.doc.page_items(cpage);
-        w.doc.session.as_ref().and_then(|s| s.model(cpage)).map(|m| kxsdk::geom::device_frames(&m, &items)).unwrap_or_default()
+        w.doc.model(cpage).map(|m| kxsdk::geom::device_frames(&m, &items)).unwrap_or_default()
     } else {
         Vec::new()
     };

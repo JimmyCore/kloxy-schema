@@ -30,7 +30,7 @@ const LOGIC: [&str; 5] = ["kxsdk/src", "kxdocs/src", "kxagents/src", "kxcore/src
 
 /// Most calls of `page_list` in the domain logic. A loop over all sheets per device made the navigator 3 s slow;
 /// looking up project-wide is `Session::index()`.
-const PAGE_LOOPS: usize = 46;
+const PAGE_LOOPS: usize = 45;
 
 /// `Session` paths that still take positions (the counterpart with `ElementId` has no `_slots`).
 const SLOT_PATHS: [&str; 15] = [

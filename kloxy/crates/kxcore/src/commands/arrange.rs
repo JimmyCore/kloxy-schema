@@ -22,7 +22,7 @@ fn move_units(w: &mut Workspace, page: i64, moves: Vec<(Vec<kxmodel::ElementId>,
 fn units_of(w: &mut Workspace, page: i64) -> Vec<kxsdk::editing::arrange::Unit> {
     let items = w.doc.page_items(page);
     let sel: BTreeSet<kxmodel::ElementId> = w.sel_ids().into_iter().collect();
-    match w.doc.session.as_ref().and_then(|s| s.model(page)) {
+    match w.doc.model(page) {
         Some(m) => arrange_units(&m, &items, &sel),
         None => vec![],
     }

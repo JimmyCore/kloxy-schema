@@ -28,7 +28,7 @@ impl Workspace {
     }
 
     fn hover_compute(&self, page: i64, ids: &[kxmodel::ElementId]) -> (Vec<LineMark>, Option<String>) {
-        let (Some(m), Some(g)) = (self.doc.session.as_ref().and_then(|s| s.model(page)), self.wire_geom(page)) else { return (vec![], None) };
+        let (Some(m), Some(g)) = (self.doc.model(page), self.wire_geom(page)) else { return (vec![], None) };
         let mut marks = Vec::new();
         // a wire or a run of wires: the ends of the run (points that touch only one piece of it), open or connected
         // (another wire end, a junction or a connection on it), and the length
@@ -111,7 +111,7 @@ impl Document {
     /// wire tool). First the distance, then the kind: the costly check only for candidates in reach.
     pub(crate) fn device_near(&mut self, page: i64, p: P, reach: f64, texts: bool) -> Option<(kxmodel::ElementId, f64)> {
         let (items, grid) = self.page_hits(page);
-        let m = self.session.as_ref().and_then(|s| s.model(page))?;
+        let m = self.model(page)?;
         let ok = self.selectable(page);
         let mut best: Option<(kxmodel::ElementId, f64)> = None;
         for it in crate::base::geometry::near(&items, &grid, p, reach) {

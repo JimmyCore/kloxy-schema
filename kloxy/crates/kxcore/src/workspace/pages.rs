@@ -49,7 +49,12 @@ impl Document {
     pub fn page_job(&self, num: i64) -> PageJob {
         let gen = self.items_gen(num);
         let items = self.items.get(&num).filter(|(g, _)| *g == gen).map(|(_, it)| it.clone());
-        PageJob { view: self.session.as_ref().map(|s| s.read_view()), num, gen, items }
+        // a kloxy sheet is drawn here: the project has no read copy yet
+        let kloxy = match (&items, &self.kloxy) {
+            (None, Some(k)) => k.sheet_numbered(num).and_then(|id| k.draw(id)).map(Arc::new),
+            _ => None,
+        };
+        PageJob { view: self.session.as_ref().map(|s| s.read_view()), kloxy, num, header: self.header(num).unwrap_or_default(), gen, items }
     }
 
     fn take_items(&mut self, num: i64, gen: ItemsGen, it: Arc<Vec<Item>>) {

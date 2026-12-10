@@ -149,7 +149,7 @@ impl Workspace {
         }
         let items = self.doc.page_items(page);
         let pins = self.doc.pin_marks(page);
-        let Some(m) = self.doc.session.as_ref().and_then(|s| s.model(page)) else { return vec![] };
+        let Some(m) = self.doc.model(page) else { return vec![] };
         // group = position of the device in the model (same order as the groups of the page)
         let group_of = |o: kxmodel::ElementId| match m.what(o) {
             kxmodel::What::Device { dev, .. } => Some(*dev),
@@ -213,7 +213,7 @@ impl Workspace {
             return;
         }
         let pins = self.doc.pin_marks(page);
-        let Some(m) = self.doc.session.as_ref().and_then(|s| s.model(page)) else { return };
+        let Some(m) = self.doc.model(page) else { return };
         // free connections of the selected objects; targets not on the selection itself
         let sel: HashSet<kxmodel::ElementId> = self.sel_ids().into_iter().collect();
         let own: Vec<P> = m.pins().filter(|(_, p)| sel.contains(&p.id)).map(|(_, p)| p.at).collect();
