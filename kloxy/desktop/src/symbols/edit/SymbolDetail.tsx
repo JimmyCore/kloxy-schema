@@ -1,4 +1,4 @@
-import type { SymFinding, SymOverview, SymRow } from "../../catalog/ipc";
+import type { SymFinding, SymOverview, SymRow } from "../ipcLibrary";
 import { Row } from "../../project/PageDialogs";
 import { Btn, Note, Section } from "../../project/projectUi";
 import { devicesLabel, type EditState } from "../symbolEditLogic";

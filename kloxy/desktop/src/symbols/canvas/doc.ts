@@ -1,7 +1,7 @@
 // Zeichnung eines Symbols im Editor mit Rückgängig (Hook `useSymbolDoc`).
 
 import { useMemo, useRef, useState } from "react";
-import type { DrawField, DrawShape, Pin, SymDraw } from "../../catalog/ipc";
+import type { DrawField, DrawShape, Pin, SymDraw } from "../ipcLibrary";
 
 export interface Doc {
   shapes: DrawShape[];

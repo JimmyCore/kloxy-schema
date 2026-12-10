@@ -1,6 +1,6 @@
 // Geometrie der Symbolzeichnung: Rasterung, Umfassungsrechteck, Treffer, Verschieben und Griffe. Koordinaten in pt, y nach oben.
 
-import type { DrawField, DrawShape, Pin } from "../../catalog/ipc";
+import type { DrawField, DrawShape, Pin } from "../ipcLibrary";
 import { cloneShape } from "./doc";
 
 export const GRID = 2.5;

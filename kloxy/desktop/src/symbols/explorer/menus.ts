@@ -1,7 +1,7 @@
 // Right click menus of the explorer: on a symbol, and on a library, group or subgroup.
 
 import type { MouseEvent } from "react";
-import { sym as symEdit, type RoleUse } from "../../catalog/ipc";
+import { sym as symEdit, type RoleUse } from "../ipcLibrary";
 import { showSymbol } from "../../plant/DeviceTree";
 import { openLocalMenu } from "../../shell/ContextMenu";
 import { store } from "../../state";

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { Pin } from "../../catalog/ipc";
+import type { Pin } from "../ipcLibrary";
 import { Btn } from "../../project/projectUi";
 import { toNum } from "../../shell/form";
 import { nextPin, patchPin } from "../symbolEditLogic";

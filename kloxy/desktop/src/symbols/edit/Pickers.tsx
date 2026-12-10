@@ -1,6 +1,6 @@
 // Small pickers shared by the editor tabs: group, kind and article group of a symbol.
 
-import type { SymOverview } from "../../catalog/ipc";
+import type { SymOverview } from "../ipcLibrary";
 import { cleanLetter, concreteKind, kindFromSelect, kindLetter, kindRow, kindSelectValue } from "../symbolEditLogic";
 
 /** Group of the company library: an existing one or a new one (code and name). */

@@ -5,7 +5,7 @@
 // point, y up. The decisions (hits, moves, shapes, keys) are in `canvas/canvasLogic.ts`.
 
 import { useEffect, useRef, useState, type ReactNode, type KeyboardEvent as RKeyEvent, type PointerEvent as RPointerEvent } from "react";
-import type { DrawField, DrawShape, Pin } from "../catalog/ipc";
+import type { DrawField, DrawShape, Pin } from "./ipcLibrary";
 import type { Doc, Sel, SymbolDocModel } from "./canvas/doc";
 import { anchorOfSel, escapeCancels, fitView, hitAny, hitHandle, keyAction, mapShapeAt, moveSel, panView, patchFieldAt, patchPinAt, penPatch, polyClick, polyShape, removeSel, retext, setClosed, setShapeNum, snapMove, snapPoint, spanShape, textShape, turnDoc, withNewField, withNewPin, withPen, worldPoint, zoomView, type Span, type Tool } from "./canvas/canvasLogic";
 import { boundsOf, type View } from "./canvas/draw";

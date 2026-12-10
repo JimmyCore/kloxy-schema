@@ -1,4 +1,4 @@
-import type { SymOverview } from "../../catalog/ipc";
+import type { SymOverview } from "../ipcLibrary";
 import { Seg, Toolbar, cell } from "../../shell/form";
 import { drawTitle, type DrawFor } from "../symbolEditLogic";
 import type { EditTab } from "./types";

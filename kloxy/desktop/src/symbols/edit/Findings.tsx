@@ -1,4 +1,4 @@
-import type { SymFinding } from "../../catalog/ipc";
+import type { SymFinding } from "../ipcLibrary";
 
 /** Result of the check on saving: errors red, hints grey. */
 export function Findings({ list }: { list: SymFinding[] }) {

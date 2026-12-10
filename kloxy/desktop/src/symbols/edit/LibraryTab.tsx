@@ -1,4 +1,4 @@
-import type { SymRow } from "../../catalog/ipc";
+import type { SymRow } from "../ipcLibrary";
 import { cell } from "../../shell/form";
 import { emptyListText, type EditState } from "../symbolEditLogic";
 import { SymbolDetail } from "./SymbolDetail";

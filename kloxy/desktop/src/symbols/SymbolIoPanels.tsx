@@ -6,7 +6,7 @@
 import { DownloadSimple } from "@phosphor-icons/react";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { useEffect, useMemo, useState } from "react";
-import { sym, type SymExportScope, type SymImportAction, type SymImportPlan, type SymImportSource } from "../catalog/ipc";
+import { sym, type SymExportScope, type SymImportAction, type SymImportPlan, type SymImportSource } from "./ipcLibrary";
 import { symbolsIpc, type TreeLib } from "./ipc";
 import { store } from "../state";
 import { Seg } from "../settings/controls";

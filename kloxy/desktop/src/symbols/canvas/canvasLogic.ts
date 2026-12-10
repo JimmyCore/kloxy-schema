@@ -1,7 +1,7 @@
 // Logic of the symbol drawing surface without React or canvas: view (fit, zoom, pan), hit tests, moving, creating shapes,
 // editing the selection and the key map. Coordinates in pt, y up; the view maps them to screen pixels.
 
-import type { DrawField, DrawShape, Pin } from "../../catalog/ipc";
+import type { DrawField, DrawShape, Pin } from "../ipcLibrary";
 import { freePinName, patchPin } from "../symbolEditLogic";
 import type { Doc, Sel } from "./doc";
 import type { View } from "./draw";

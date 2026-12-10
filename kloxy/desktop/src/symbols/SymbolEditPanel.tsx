@@ -5,7 +5,7 @@
 import { PencilRuler } from "@phosphor-icons/react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { useEffect, useRef, useState } from "react";
-import { sym, type SymFinding, type SymOverview, type SymRow, type SymSaved } from "../catalog/ipc";
+import { sym, type SymFinding, type SymOverview, type SymRow, type SymSaved } from "./ipcLibrary";
 import { execKernel } from "../commands/registry";
 import { ICONS } from "../shell/icons";
 import { closePanel } from "../shell/panels/index";
