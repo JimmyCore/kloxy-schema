@@ -82,7 +82,7 @@ fn wait_idle(w: &mut Workspace) {
 fn circuit_page(w: &mut Workspace) -> i64 {
     let nums: Vec<i64> = w.doc.session.as_ref().unwrap().page_list().iter().map(|p| p.0).collect();
     let s = w.doc.session.as_mut().unwrap();
-    nums.into_iter().find(|n| s.ensure_loaded(*n).is_ok() && s.doc(*n).is_some_and(|d| !kxsdk::wiring::feeder::terminal_rows(d).is_empty())).expect("ein Blatt mit Klemmen")
+    nums.into_iter().find(|n| s.ensure_loaded(*n).is_ok() && s.model(*n).is_some_and(|m| !m.terminal_rows().is_empty())).expect("ein Blatt mit Klemmen")
 }
 
 #[test]
@@ -269,7 +269,7 @@ fn what_the_brief_says_is_what_the_tools_draw_on_a_new_sheet() {
     // on a new sheet the tool puts the terminals exactly where the brief says
     let (v, _) = w.ai_tool(z, "build_typicals", &json!({"new_page": "L02 Probe", "items": [{"typical": "Fühler PT100"}]})).unwrap();
     let page = v["page"].as_i64().unwrap();
-    let rows = kxsdk::wiring::feeder::terminal_rows(w.doc.session.as_ref().unwrap().doc(page).unwrap());
+    let rows = w.doc.session.as_ref().unwrap().model(page).unwrap().terminal_rows();
     assert_eq!(rows.iter().map(|r| r.0).collect::<Vec<_>>(), vec![said], "Mappe: Klemmen auf {said}");
     // on an existing sheet the height the context names
     w.discard_proposal();

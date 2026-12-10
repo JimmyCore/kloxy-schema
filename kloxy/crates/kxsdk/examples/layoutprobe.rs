@@ -34,7 +34,7 @@ fn main() {
                 println!("  {k:<10} n={:<3} y={:?}", v.len(), ys);
             }
             println!("  Schienen: {:?}", kxsdk::wiring::kits::rails_of(doc).iter().map(|r| (r.name.clone(), r.y, r.x0, r.x1)).collect::<Vec<_>>());
-            println!("  Klemmenreihen: {:?}", kxsdk::wiring::feeder::terminal_rows(doc).iter().map(|r| (r.0, r.1.len())).collect::<Vec<_>>());
+            println!("  Klemmenreihen: {:?}", kxewf::model::sheet(doc).terminal_rows().iter().map(|r| (r.0, r.1.len())).collect::<Vec<_>>());
             println!("  Aufbau: {:?}", s.model(n).as_deref().and_then(kxsdk::wiring::feeder::layout_of));
         }
     }

@@ -14,6 +14,8 @@
 //! - Loops over all sheets (`page_list`): looking something up project-wide is `Session::index()`.
 //! - Direct writes through the session's drawing paths (`add_line`, `place_symbol`, `set_object_text` …): the domain
 //!   changes the model through operations (`kxmodel::edit::Edit` on `Store::apply`), which any store can take.
+//! - Functions that take the EWF session to change it (`&mut Session`): a builder that writes through `Store` works on
+//!   an EWF and a kloxy project alike.
 
 use std::path::{Path, PathBuf};
 
@@ -67,6 +69,12 @@ const WRITE_PATHS: [&str; 15] = [
     "reorder(",
     "transform_graphics(",
 ];
+
+/// Most functions above the format that take `&mut Session` (without tests and probes).
+const SESSION_WRITERS: usize = 100;
+
+/// The domain logic and the features above the format.
+const ABOVE: [&str; 7] = ["kxsdk/src", "kxdocs/src", "kxagents/src", "kxplant/src", "kxrender/src", "kxcore/src", "../desktop/src-tauri/src"];
 
 /// Crates and folders where there may be no format knowledge at all.
 const NONE_IN: [&str; 3] = ["kxplc/src", "kxcatalog/src", "kxai/src"];
@@ -234,4 +242,27 @@ fn domain_logic_makes_no_direct_session_writes() {
         "{total} direkte Schreibaufrufe auf die Sitzung in der Fachlogik, erlaubt sind keine. Fachlogik ändert das Modell mit Operationen (kxmodel::edit::Edit, Store::apply). Die meisten:\n{}",
         top.join("\n")
     );
+}
+
+/// `&mut Session` in the code of a file (a parameter, not `&mut SessionHere`).
+fn count_session_writers(text: &str) -> usize {
+    let code = text.split("#[cfg(test)]").next().unwrap_or("");
+    code.match_indices("&mut Session").filter(|(i, k)| !code[i + k.len()..].starts_with(|c: char| c.is_alphanumeric() || c == '_')).count()
+}
+
+#[test]
+fn functions_that_change_the_ewf_session_only_go_down() {
+    let files = tally_by(&ABOVE, count_session_writers);
+    let total: usize = files.iter().map(|f| f.1).sum();
+    let top: Vec<String> = files.iter().take(15).map(|(f, n)| format!("{n:4}  {f}")).collect();
+    assert!(
+        total <= SESSION_WRITERS,
+        "{total} Funktionen ausserhalb von kxewf nehmen die EWF-Sitzung zum Ändern (&mut Session), erlaubt sind {SESSION_WRITERS}. Neue Builder schreiben über Store::apply, dann gehen sie für EWF und kloxy. Die meisten:
+{}",
+        top.join("
+")
+    );
+    if total < SESSION_WRITERS {
+        eprintln!("&mut Session: {total} (SESSION_WRITERS in kxewf/tests/it/architektur/rohzugriffe.rs auf {total} senken)");
+    }
 }

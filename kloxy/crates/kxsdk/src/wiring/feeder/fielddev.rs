@@ -1,7 +1,7 @@
 //! Field devices of the libraries: finding a device by name or role and resolving the symbol files of a field feeder.
 
 use crate::geom::P;
-use kxewf::library::SymbolFile;
+use kxmodel::edit::Symbol;
 
 /// Own company libraries («Firma …», e.g. Firma Elektro): their terminals, cables and devices of the same name win.
 fn is_company(p: &std::path::Path) -> bool {
@@ -105,15 +105,16 @@ pub fn resolve(index: &[crate::tools::SymInfo], chosen: &std::collections::BTree
     })
 }
 
-/// The loaded symbols of a field feeder.
-pub struct FieldSyms<'a> {
-    pub device: &'a SymbolFile,
-    pub term_first: &'a SymbolFile,
-    pub term_next: &'a SymbolFile,
-    pub term_pe: Option<&'a SymbolFile>,
-    pub term_n: Option<&'a SymbolFile>,
-    pub cab_first: &'a SymbolFile,
-    pub cab_next: &'a SymbolFile,
+/// The symbols of a field feeder.
+#[derive(Clone, Debug)]
+pub struct FieldSyms {
+    pub device: Symbol,
+    pub term_first: Symbol,
+    pub term_next: Symbol,
+    pub term_pe: Option<Symbol>,
+    pub term_n: Option<Symbol>,
+    pub cab_first: Symbol,
+    pub cab_next: Symbol,
 }
 
 #[cfg(test)]
