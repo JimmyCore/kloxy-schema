@@ -8,3 +8,4 @@ pub mod feeder;
 pub mod follow;
 pub mod kits;
 pub mod linemode;
+pub mod rails;
