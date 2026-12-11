@@ -18,7 +18,7 @@ use kxdocs::project::{ProjectData, ProjectSettings, TransTable};
 use kxdocs::revisions::{ChangeRec, RevEdit, RevInfo, RevOut, RevSettings};
 use kxdocs::versions::{VerInfo, VerOut};
 use kxproject::addressbook::{AddressBook, BookCompany};
-use kxproject::{AttributeDef, AttributeOf, Holder, ObjectId, PartyRole};
+use kxproject::{AttributeDef, AttributeOf, Holder, ObjectId, OrderStatus, PartyRole};
 use kxsdk::project::sidecar::Attribute;
 use kxsdk::project::solution::{Choice, Fact};
 use kxsdk::standard::company::CompanyProfile;
@@ -238,6 +238,42 @@ pub async fn offer_new_version(core: State<'_, CoreHandle>, id: ObjectId) -> Res
 #[tauri::command]
 pub async fn offer_remove(core: State<'_, CoreHandle>, id: ObjectId) -> Result<CommandOut, String> {
     core.call(move |c| c.offer_remove(id)).await
+}
+
+// ---------------------------------------------------------------- orders and ERP
+
+/// Makes an accepted offer an order (one undo step).
+#[tauri::command]
+pub async fn order_from_offer(core: State<'_, CoreHandle>, offer: ObjectId) -> Result<CommandOut, String> {
+    core.call(move |c| c.order_from_offer(offer)).await
+}
+
+/// What changed since the offer of an order was sent, as a change order (one undo step).
+#[tauri::command]
+pub async fn change_order_from_offer(core: State<'_, CoreHandle>, offer: ObjectId) -> Result<CommandOut, String> {
+    core.call(move |c| c.change_order_from_offer(offer)).await
+}
+
+#[tauri::command]
+pub async fn order_status(core: State<'_, CoreHandle>, id: ObjectId, status: OrderStatus) -> Result<CommandOut, String> {
+    core.call(move |c| c.order_status(id, status)).await
+}
+
+#[tauri::command]
+pub async fn order_remove(core: State<'_, CoreHandle>, id: ObjectId) -> Result<CommandOut, String> {
+    core.call(move |c| c.order_remove(id)).await
+}
+
+/// Writes the orders of the project to the ERP folder of the company.
+#[tauri::command]
+pub async fn erp_write_orders(core: State<'_, CoreHandle>) -> Result<String, String> {
+    core.call_r(|c| c.erp_write_orders()).await
+}
+
+/// Takes the customers of the ERP folder into the address book.
+#[tauri::command]
+pub async fn erp_read_customers(core: State<'_, CoreHandle>) -> Result<BookOut, String> {
+    core.call_r(|c| c.erp_read_customers()).await
 }
 
 // ---------------------------------------------------------------- company profile

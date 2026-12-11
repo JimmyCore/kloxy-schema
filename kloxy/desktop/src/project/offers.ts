@@ -13,12 +13,31 @@ export interface OfferRow {
   date: string;
 }
 
+export type OrderStatus = "open" | "running" | "done" | "cancelled";
+
+export interface OrderRow {
+  id: string;
+  number: string;
+  kind: "contract" | "time-and-material" | "change-order";
+  kind_label: string;
+  parent: string;
+  customer: string;
+  offer: string;
+  plants: string;
+  amount: number | null;
+  date: string;
+  status: OrderStatus;
+  status_label: string;
+}
+
 export interface OffersOut {
   has_project: boolean;
   offers: OfferRow[];
   parties: [string, string][];
   plants: [string, string][];
   counted: [Counted, string][];
+  orders: OrderRow[];
+  order_statuses: [OrderStatus, string][];
 }
 
 export interface PositionIn {
@@ -77,6 +96,7 @@ export interface OfferView {
   diffs: PositionDiff[];
   diff_total: number;
   notes: string[];
+  order: string | null;
 }
 
 export interface OfferIn {

@@ -34,6 +34,9 @@ pub struct OffersOut {
     pub plants: Vec<(ObjectId, String)>,
     /// what a quantity can count: code and German name
     pub counted: Vec<(Counted, &'static str)>,
+    pub orders: Vec<crate::docs::orders::OrderRow>,
+    /// what an order's status can be: code and German name
+    pub order_statuses: Vec<(kxproject::OrderStatus, &'static str)>,
 }
 
 /// A position as the window shows and edits it.
@@ -96,6 +99,8 @@ pub struct OfferView {
     pub diff_total: Money,
     /// why values could not be read (a kloxy schematic, no project file)
     pub notes: Vec<String>,
+    /// the order that came from this offer
+    pub order: Option<ObjectId>,
 }
 
 /// The head of an offer as the window edits it.
@@ -206,7 +211,9 @@ impl Workspace {
         offers.sort_by(|a, b| b.name.cmp(&a.name));
         let parties = o.parties.iter().map(|(id, _)| (ObjectId::from(id), party_label(p, id))).collect();
         let plants = o.plants.iter().map(|(id, x)| (ObjectId::from(id), x.name())).collect();
-        OffersOut { has_project: true, offers, parties, plants, counted: Counted::ALL.iter().map(|c| (*c, c.label())).collect() }
+        let orders = crate::docs::orders::order_rows(p);
+        let order_statuses = kxproject::OrderStatus::ALL.iter().map(|s| (*s, s.label())).collect();
+        OffersOut { has_project: true, offers, parties, plants, counted: Counted::ALL.iter().map(|c| (*c, c.label())).collect(), orders, order_statuses }
     }
 
     /// The model's quantity and the master's price of each position now; empty with a note where the schematic
@@ -264,6 +271,7 @@ impl Workspace {
             diffs,
             diff_total,
             notes,
+            order: self.doc.project.as_ref().and_then(|l| crate::docs::orders::order_of_offer(&l.project, oid)).map(ObjectId::from),
         })
     }
 

@@ -47,6 +47,7 @@ mod attributes;
 mod commerce;
 mod documents;
 mod edit;
+pub mod erp;
 pub mod fields;
 pub mod file;
 mod head;

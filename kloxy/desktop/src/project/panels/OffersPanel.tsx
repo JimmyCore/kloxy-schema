@@ -7,7 +7,7 @@ import { useEffect, useState } from "react";
 import type { CommandOut } from "../../ipc";
 import { closePanel } from "../../shell/panels/index";
 import { proj } from "../ipc";
-import { countLabel, emptyPosition, money, offerIn, offerProblem, parseMoney, parsePercent, parseQuantity, percent, type Counted, type OfferIn, type OffersOut, type OfferView, type PositionIn } from "../offers";
+import { countLabel, emptyPosition, money, offerIn, offerProblem, parseMoney, parsePercent, parseQuantity, percent, type Counted, type OfferIn, type OffersOut, type OfferView, type OrderStatus, type PositionIn } from "../offers";
 import { afterChange, Btn, Note, Section, useAction, Win } from "../projectUi";
 import "../addressBook.css";
 import "../buildings.css";
@@ -50,9 +50,15 @@ export function OffersPanel() {
   const load = async (id: string | null) => {
     const d = await proj.offers();
     setData(d);
+    if (!customer && d.parties[0]) setCustomer(d.parties[0][0]);
+    if (id && d.orders.some((o) => o.id === id)) {
+      setCur(id);
+      setView(null);
+      setDraft(null);
+      return;
+    }
     const pick = id && d.offers.some((o) => o.id === id) ? id : (d.offers[0]?.id ?? null);
     setCur(pick);
-    if (!customer && d.parties[0]) setCustomer(d.parties[0][0]);
     if (pick) {
       const v = await proj.offer(pick);
       setView(v);
@@ -93,6 +99,13 @@ export function OffersPanel() {
   const counted = data?.counted ?? [];
   const plants = data?.plants ?? [];
   const diffAt = (i: number) => view?.diffs.find((d) => d.index === i);
+  const order = data?.orders.find((o) => o.id === cur);
+  const erp = (f: () => Promise<string | { message: string }>) =>
+    run(async () => {
+      const r = await f();
+      setNote(typeof r === "string" ? r : r.message);
+      await load(cur);
+    });
 
   const text = (label: string, value: string, on: (v: string) => void, opts?: { mono?: boolean; placeholder?: string }) => (
     <label className="sg-bld-row">
@@ -102,7 +115,7 @@ export function OffersPanel() {
   );
   return (
     <Win
-      title="Offerten"
+      title="Offerten und Aufträge"
       width={1120}
       height={680}
       bare
@@ -120,6 +133,21 @@ export function OffersPanel() {
                 Aus dem Modell
               </Btn>
             </>
+          )}
+          {view && view.status === "accepted" && !view.order && (
+            <Btn primary disabled={busy} title="Nummer, Kunde, Anlagen und Total der Offerte; die Anlagen gelten als beauftragt" onClick={() => void change(() => proj.orderFromOffer(view.id))}>
+              Auftrag erstellen
+            </Btn>
+          )}
+          {view && view.order && view.diffs.length > 0 && (
+            <Btn disabled={busy} title="Was sich im Schema seit dem Versand geändert hat, als Nachtrag zum Auftrag" onClick={() => void change(() => proj.changeOrderFromOffer(view.id))}>
+              Nachtrag erstellen
+            </Btn>
+          )}
+          {order && (
+            <Btn danger disabled={busy} onClick={() => window.confirm(`Auftrag ${order.number} entfernen?`) && void change(() => proj.orderRemove(order.id), null)}>
+              Auftrag entfernen
+            </Btn>
           )}
           {view && view.status === "sent" && (
             <>
@@ -175,10 +203,61 @@ export function OffersPanel() {
             ))}
             {data && !data.has_project && <Note>Das Schema gehört zu keinem Projekt.</Note>}
             {data?.has_project && !data.offers.length && <Note>{data.parties.length ? "Noch keine: Kunde wählen und +." : "Erst den Kunden im Projekt-Popover aus dem Adressbuch aufnehmen."}</Note>}
+            {!!data?.orders.length && <Section>Aufträge</Section>}
+            {data?.orders.map((o) => (
+              <div key={o.id} role="option" aria-selected={cur === o.id} className={`sg-book-row${cur === o.id ? " is-on" : ""}${o.parent ? " is-child" : ""}`} title={`${o.kind_label}, ${o.customer}`} onClick={() => pick(o.id)}>
+                <span>{o.number}</span>
+                <span className="sg-muted">{o.status_label}</span>
+              </div>
+            ))}
           </div>
+          {data?.has_project && (
+            <div className="sg-offer-erp">
+              <Btn disabled={busy} title="Kunden mit Kundennummer aus dem ERP-Ordner der Firma (erp/kunden.xlsx oder .csv) ins Adressbuch" onClick={() => void erp(() => proj.erpReadCustomers())}>
+                Kunden aus ERP
+              </Btn>
+              <Btn disabled={busy || !data.orders.length} title="Die Aufträge des Projekts in erp/auftraege.xlsx im Firmenordner" onClick={() => void erp(() => proj.erpWriteOrders())}>
+                Aufträge ans ERP
+              </Btn>
+            </div>
+          )}
         </div>
         <div className="sg-offer">
-          {!view || !draft ? (
+          {order ? (
+            <>
+              <Section>
+                {order.kind_label} {order.number}
+              </Section>
+              <div className="sg-offer-facts">
+                <span>Kunde</span>
+                <span>{order.customer}</span>
+                {order.parent && (
+                  <>
+                    <span>Zu Auftrag</span>
+                    <span>{order.parent}</span>
+                  </>
+                )}
+                <span>Offerte</span>
+                <span>{order.offer || "–"}</span>
+                <span>Anlagen</span>
+                <span>{order.plants || "–"}</span>
+                <span>Betrag</span>
+                <span>{order.amount === null ? "–" : `CHF ${money(order.amount)}`}</span>
+                <span>Datum</span>
+                <span>{order.date || "–"}</span>
+              </div>
+              <label className="sg-bld-row">
+                <span>Status</span>
+                <select className="sg-input" value={order.status} aria-label="Status" disabled={busy} onChange={(e) => void change(() => proj.orderStatus(order.id, e.target.value as OrderStatus))}>
+                  {data?.order_statuses.map(([k, l]) => (
+                    <option key={k} value={k}>
+                      {l}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </>
+          ) : !view || !draft ? (
             <Note>{data ? "Keine Offerte gewählt." : "Offerten werden geladen …"}</Note>
           ) : (
             <>
