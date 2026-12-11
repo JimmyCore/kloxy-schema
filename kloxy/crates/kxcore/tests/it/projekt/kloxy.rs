@@ -367,6 +367,68 @@ fn the_terminal_tool_sets_terminals_on_a_kloxy_schematic_as_on_its_original() {
     assert_eq!(tags(&k, num), start);
 }
 
+/// Loose part symbols of sheet `num`: their symbols and the devices they show (none while loose).
+fn loose_parts(w: &Workspace, num: i64) -> Vec<(kxmodel::ElementId, Option<kxmodel::DeviceId>)> {
+    let devs = w.doc.book().unwrap().devices();
+    let m = w.doc.model(num).unwrap();
+    let parts = m.devices.iter().filter(|d| d.role == kxmodel::Role::Part);
+    parts.filter_map(|d| Some((d.symbol, devs.device_of(d.placement?).map(|x| x.id)))).collect()
+}
+
+/// Linking the loose terminals of a sheet to their strip is one undo step on a kloxy schematic as on its original.
+#[test]
+fn linking_symbols_to_a_device_works_on_a_kloxy_schematic_as_on_its_original() {
+    let _einst = kxcore::settings::SettingsHere::enter();
+    let (mut ewf, mut k, _p) = pair("kxs-link");
+    let num = 101;
+    let before = loose_parts(&k, num);
+    assert_eq!(before, loose_parts(&ewf, num));
+    let terms: Vec<kxmodel::ElementId> = before.iter().filter(|x| x.1.is_none()).map(|x| x.0).collect();
+    assert!(!terms.is_empty(), "loose terminals on sheet {num}");
+    for w in [&mut ewf, &mut k] {
+        w.select_ids(num, terms.clone());
+        let r = kxcore::exec_arg(w, "dev.link", Some("geraet=-101X1"));
+        assert!(r.ok && r.message.contains("-101X1"), "{}", r.message);
+    }
+    let after = loose_parts(&k, num);
+    assert_eq!(after, loose_parts(&ewf, num));
+    assert!(after.iter().all(|x| x.1.is_some()), "all linked: {after:?}");
+    assert_eq!(apart(&k, &ewf, num), Apart::default());
+    assert!(exec(&mut k, "edit.undo").ok);
+    assert_eq!(loose_parts(&k, num), before, "one undo step takes the links back");
+}
+
+/// Copy, paste and cut work on a kloxy schematic as on its original, each paste and cut one undo step; a clip from the
+/// other format is refused.
+#[test]
+fn copy_paste_and_cut_work_on_a_kloxy_schematic_as_on_its_original() {
+    let _einst = kxcore::settings::SettingsHere::enter();
+    let (mut ewf, mut k, _p) = pair("kxs-clip");
+    let num = 102;
+    let m = ewf.doc.model(num).unwrap();
+    let picked: Vec<kxmodel::ElementId> = m.devices.iter().map(|d| d.id).take(4).chain(m.wires.iter().map(|w| w.id).take(6)).collect();
+    let start = tags(&k, num);
+    for w in [&mut ewf, &mut k] {
+        w.select_ids(num, picked.clone());
+        assert!(exec(w, "edit.copy").ok);
+        let r = kxcore::exec_arg(w, "edit.paste", Some(&format!("seite={num}")));
+        assert!(r.ok, "{}", r.message);
+    }
+    assert_eq!(apart(&k, &ewf, num), Apart::default(), "the same paste");
+    assert_eq!(k.sel_ids(), ewf.sel_ids(), "the copy is selected");
+    for w in [&mut ewf, &mut k] {
+        assert!(exec(w, "edit.undo").ok);
+        assert_eq!(tags(w, num), start, "one undo step takes the paste back");
+    }
+
+    for w in [&mut ewf, &mut k] {
+        w.select_ids(num, picked.clone());
+        let r = exec(w, "edit.cut");
+        assert!(r.ok, "{}", r.message);
+    }
+    assert_eq!(apart(&k, &ewf, num), Apart::default(), "the same cut");
+}
+
 /// Tags of the devices of the sheet, in drawing order.
 fn tags(w: &Workspace, num: i64) -> Vec<String> {
     w.doc.model(num).unwrap().devices.iter().map(|d| d.tag().to_string()).collect()

@@ -57,6 +57,11 @@ impl Document {
         if self.session.is_some() {
             return self.edit_ewf(page, join, f);
         }
+        self.edit_kloxy(page, join, |k| f(k))
+    }
+
+    /// [`Document::edit_joined`] on the kloxy project, for what only it can do (pasting its own clip).
+    pub fn edit_kloxy<T>(&mut self, page: i64, join: bool, f: impl FnOnce(&mut kxkxp::store::Project) -> Result<T, EditError>) -> Result<Edited<T>, EditError> {
         let tags = self.path_rule().filter(|_| !self.tags_frozen());
         let k = self.kloxy.as_mut().ok_or_else(|| EditError::Refused(crate::commands::EWF_ONLY.into()))?;
         // the joined step is taken back for the mark and brought again: the new step holds both
@@ -98,7 +103,8 @@ impl Document {
     }
 
     /// [`Document::edit`] on the EWF session: the step is a checkpoint (none when `join`), what changed is what the
-    /// transaction saw.
+    /// transaction saw on the sheet; a change of the project file alone (a link in the register) counts as one. A
+    /// refused edit is taken back whole, as on kloxy.
     fn edit_ewf<T>(&mut self, page: i64, join: bool, f: impl FnOnce(&mut dyn Schematic) -> Result<T, EditError>) -> Result<Edited<T>, EditError> {
         if !join {
             self.checkpoint();
@@ -106,7 +112,17 @@ impl Document {
         let Some(s) = self.session.as_mut() else { return Err(EditError::Refused("Kein Schema geöffnet.".into())) };
         let tx = s.begin();
         let done = f(s);
-        let changed = tx.page_ops(s, page).len();
+        if done.is_err() {
+            tx.rollback(s);
+            if !join {
+                self.drop_checkpoint();
+            }
+            return done.map(|value| Edited { value, changed: 0 });
+        }
+        let changed = match tx.page_ops(s, page).len() {
+            0 if !tx.delta(s).is_empty() => 1,
+            n => n,
+        };
         match done {
             Ok(value) if changed > 0 => {
                 if join {

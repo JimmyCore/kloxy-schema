@@ -1,5 +1,5 @@
 use kxewf::session::Session;
-use kxmodel::edit::{Edit, EditError, Figure, Fill, Stroke};
+use kxmodel::edit::{Edit, EditError, Figure, Fill, Schematic, Stroke};
 use kxmodel::{Class, DeviceId, Devices, ElementId, Field, PlacementId, Role, P};
 
 /// Devices a view can be linked to, the likeliest first: a further terminal or part goes to a device with a main
@@ -27,7 +27,7 @@ pub fn link_candidates(devs: &Devices, view: PlacementId) -> Vec<DeviceId> {
 }
 
 /// Makes the symbol `view` on `page` (any of its parts) a view of `device`.
-pub fn link(s: &mut Session, page: i64, view: ElementId, device: DeviceId) -> Result<(), EditError> {
+pub fn link<S: Schematic + ?Sized>(s: &mut S, page: i64, view: ElementId, device: DeviceId) -> Result<(), EditError> {
     crate::ops::apply(s, page, |sheet| Edit::Link { sheet, view, device }).map(|_| ())
 }
 
