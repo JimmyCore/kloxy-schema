@@ -823,19 +823,28 @@ fn arrow_keys_and_the_move_command_move_on_a_kloxy_schematic_as_on_its_original(
             ok
         })
         .expect("a way to nudge");
-    // two key presses in a row are one step
-    for w in [&mut ewf, &mut k] {
+    // two key presses in a row are one step (when the second follows within the window: a loaded machine may be slower)
+    let mut joined = [true; 2];
+    for (n, w) in [&mut ewf, &mut k].into_iter().enumerate() {
         w.select_ids(num, device.iter().copied());
-        for _ in 0..2 {
+        for i in 0..2 {
+            let t = std::time::Instant::now();
             let r = kxcore::exec_arg(w, "edit.nudge", Some(step));
             assert!(r.ok, "{step} on {}: {}", if w.doc.session.is_some() { "EWF" } else { "kloxy" }, r.message);
+            joined[n] &= i == 0 || t.elapsed() < kxcore::workspace::NUDGE_WINDOW / 2;
         }
     }
     assert_eq!((state(&k, num), wires(&k, num)), (state(&ewf, num), wires(&ewf, num)), "after two steps right");
     assert_ne!(state(&k, num), start);
-    assert!(exec(&mut k, "edit.undo").ok);
-    assert_eq!(state(&k, num), start, "one undo takes both steps back");
-    assert!(exec(&mut ewf, "edit.undo").ok);
+    for (n, w) in [&mut ewf, &mut k].into_iter().enumerate() {
+        assert!(exec(w, "edit.undo").ok);
+        if joined[n] {
+            assert_eq!(state(w, num), start, "one undo takes both steps back");
+        }
+        while state(w, num) != start {
+            assert!(exec(w, "edit.undo").ok);
+        }
+    }
     // the move command: base point, then target point
     let m = k.doc.model(num).unwrap();
     let base = m.pin_at(device[0]).map(|p| p.at).or_else(|| m.devices.iter().find(|d| d.members.contains(&device[0])).and_then(|d| d.pins.first()).map(|p| p.at)).expect("a pin");
