@@ -313,7 +313,7 @@ impl RevisionFolder {
         };
         // leftovers of an aborted run: an old state moved aside comes back when the new one was never finished
         if f.keep.exists() && !f.fin.exists() {
-            let _ = std::fs::rename(&f.keep, &f.fin);
+            let _ = rename_dir(&f.keep, &f.fin);
         }
         for d in [&f.backup, &f.staging, &f.keep] {
             let _ = std::fs::remove_dir_all(d);
@@ -344,7 +344,7 @@ impl RevisionFolder {
                 // backup incomplete: the release never got past step 1, the schema files are untouched
                 Err(_) => {
                     if keep.is_dir() && !fin.exists() {
-                        let _ = std::fs::rename(&keep, &fin);
+                        let _ = rename_dir(&keep, &fin);
                     }
                 }
                 Ok(mark) => {
@@ -353,7 +353,7 @@ impl RevisionFolder {
                     if keep.is_dir() {
                         // the new state was already in place and the old one aside: swap back
                         let _ = std::fs::remove_dir_all(&fin);
-                        if let Err(e) = std::fs::rename(&keep, &fin) {
+                        if let Err(e) = rename_dir(&keep, &fin) {
                             notes.push(format!("alter Stand {id} nicht zurückgetauscht: {e}"));
                         }
                     } else if !mark.contains("alt=ja") {
@@ -391,10 +391,10 @@ impl ReleaseFiles {
     pub fn swap_in(&mut self) -> Result<(), String> {
         pack(self.format, &self.project_dir, &self.staging).map_err(|e| format!("Stand konnte nicht gesichert werden – Revision bleibt offen: {e}"))?;
         if self.had_old {
-            std::fs::rename(&self.fin, &self.keep).map_err(|e| format!("Alter Stand konnte nicht ausgelagert werden: {e}"))?;
+            rename_dir(&self.fin, &self.keep).map_err(|e| format!("Alter Stand konnte nicht ausgelagert werden: {e}"))?;
         }
         self.swapped = true;
-        std::fs::rename(&self.staging, &self.fin).map_err(|e| format!("Neuer Stand konnte nicht eingesetzt werden: {e}"))
+        rename_dir(&self.staging, &self.fin).map_err(|e| format!("Neuer Stand konnte nicht eingesetzt werden: {e}"))
     }
 
     /// The release went through: the backup and the old state go.
@@ -416,17 +416,49 @@ impl ReleaseFiles {
         if self.swapped {
             let _ = std::fs::remove_dir_all(&self.fin);
             if self.had_old {
-                if let Err(e) = std::fs::rename(&self.keep, &self.fin) {
+                if let Err(e) = rename_dir(&self.keep, &self.fin) {
                     notes.push(format!("alter Stand {} nicht zurückgetauscht: {e}", self.id));
                 }
             }
         } else if self.had_old && !self.fin.exists() && self.keep.exists() {
-            let _ = std::fs::rename(&self.keep, &self.fin);
+            let _ = rename_dir(&self.keep, &self.fin);
         }
         if let Err(e) = unpack(self.format, &self.backup, &self.project_dir) {
             notes.push(format!("Schemadateien nicht zurückgesetzt: {e}"));
         }
         let _ = std::fs::remove_dir_all(&self.backup);
         notes
+    }
+}
+
+/// Renames a folder. On Windows a virus scanner or the search index may still hold a file that was just written
+/// inside it, and the rename fails with "access denied" for a moment: it is tried again for up to about a second.
+fn rename_dir(from: &Path, to: &Path) -> std::io::Result<()> {
+    let mut tries = 0;
+    loop {
+        match std::fs::rename(from, to) {
+            Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied && tries < 20 => {
+                tries += 1;
+                std::thread::sleep(std::time::Duration::from_millis(50));
+            }
+            r => return r,
+        }
+    }
+}
+
+#[cfg(test)]
+mod rename_tests {
+    #[test]
+    fn rename_dir_moves_a_folder_and_reports_a_missing_one_at_once() {
+        let t = kxtest::Temp::new("rename-dir");
+        let (a, b) = (t.join("a"), t.join("b"));
+        std::fs::create_dir_all(a.join("x")).unwrap();
+        std::fs::write(a.join("x").join("f.txt"), "1").unwrap();
+        super::rename_dir(&a, &b).unwrap();
+        assert!(b.join("x").join("f.txt").is_file() && !a.exists());
+        let start = std::time::Instant::now();
+        let e = super::rename_dir(&a, &t.join("c")).unwrap_err();
+        assert_eq!(e.kind(), std::io::ErrorKind::NotFound);
+        assert!(start.elapsed() < std::time::Duration::from_millis(500), "only access denied is tried again");
     }
 }

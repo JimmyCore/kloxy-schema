@@ -73,7 +73,9 @@ harm than good.
 | Deep probe | name `tief_…`, `#[ignore = "tief: <what and how long>"]` | grids, all sheets, all wires | `verify` only |
 | Tool for humans | `#[ignore = "<reason>"]` **without** `tief_` | real customer schematic, keychain, company folder | never automatically |
 
-A test over 5 s is either a domain test (make it faster: fewer sheets, smaller sheet, shared fixture) or a deep probe.
+A test over 5 s is either a domain test (make it faster: fewer sheets, smaller sheet, shared fixture) or a deep probe. Measure a
+test alone (`--test-threads=1`): in a parallel run its time is up to ten times longer, because all tests share the
+cores.
 
 **One scenario, one test, at the lowest layer.** A rule of the model is tested in `kxmodel`/`kxewf`, a tool in
 `kxsdk`, and `kxcore` only tests what the core adds (input, undo steps, commands, proposal). The same scenario is not
