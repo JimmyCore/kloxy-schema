@@ -2,7 +2,7 @@
 id: ADP
 title: EWF as an adapter, kloxy as the working format
 status: active
-branch: adp
+branch: adp2
 ---
 
 ## Goal
