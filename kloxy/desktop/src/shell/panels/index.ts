@@ -19,11 +19,15 @@ import { STRUCTURE_PANELS } from "../../plant/StructurePanels";
 import { SEARCH_PANELS } from "../../search/SearchPanels";
 import { SETTINGS_PANELS } from "../../settings/SettingsPanels";
 import { SYMBOL_IO_PANELS } from "../../symbols/SymbolIoPanels";
+import { LIST_EDITOR_PANELS } from "../../lists/ListEditorPanel";
 
 export const PANELS: Record<string, ComponentType> = {};
 
 // Projekt-Gruppe (ProjectPanels.tsx, RevListPanels.tsx)
 Object.assign(PANELS, { "proj.data": ProjectDataPanel, "proj.company": CompanyPanel, "proj.addressbook": AddressBookPanel, "proj.buildings": BuildingsPanel, "proj.translate": TranslatePanel, "proj.settings": SettingsPanel, "proj.revisions": RevisionsPanel });
+
+// Listen-Editor (ListEditorPanel.tsx)
+Object.assign(PANELS, LIST_EDITOR_PANELS);
 
 // SPS-E/A und Prinzip (IoPrinciplePanels.tsx)
 Object.assign(PANELS, IO_PRINCIPLE_PANELS);

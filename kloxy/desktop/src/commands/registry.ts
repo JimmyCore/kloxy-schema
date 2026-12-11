@@ -4,7 +4,8 @@
 import { core, type CommandOut } from "../ipc";
 import { applyFlags, refreshSheets, setPanels, store, view, type Workspace } from "../state";
 import { closeSheetTab, detachAtCursor, lastList, openListSheetTab, openSheetTab, stepSheetTab } from "../shell/sheetTabs";
-import { listFor, LISTS } from "../lists/listKinds";
+import { editorTarget, listFor, LISTS, type ListKind } from "../lists/listKinds";
+import { MENUS } from "../shell/ribbonLayout";
 import { proj } from "../project/ipc";
 import { applyPages, convertToKloxy, openDocument } from "./open";
 import { saveAs } from "./saveas";
@@ -202,6 +203,10 @@ export const COMMANDS: Command[] = [
   { id: "proj.revisions", label: "Revisionen", cmd: "REVISIONEN", desc: "Änderungsstand: neue Revision, Änderungen erfassen, freigeben, Schriftfeld schreiben", own: true, run: () => openPanel("proj.revisions") },
   { id: "list.open", label: "Liste", cmd: "LISTE", desc: "Liste des aktuellen Listenblatts als Tabelle in einem eigenen Tab: sortieren, filtern, suchen, nach Excel kopieren; folgt dem Schema (Pfeil: alle Listen)", own: true, run: () => void openCurrentList() },
   ...LISTS.map((l) => ({ id: `list.open.${l.id}`, label: l.title, cmd: `LISTE${l.id.toUpperCase()}`, desc: `${l.title} als Tabelle in einem eigenen Tab`, own: true, run: () => openListSheetTab(l.id) })),
+  { id: "lists.editor", label: "Listen-Editor", cmd: "LISTENEDITOR", desc: "Eigene Listen der Firma oder des Projekts: Spalten aus allen Feldern, berechnete Werte, Vorlagen nach IEC 62027 und ISO 16484-3, Vorschau am offenen Projekt", own: true, run: () => {
+    editorTarget.id = "";
+    openPanel("lists.editor");
+  } },
   { id: "lists.manage", label: "Listen", cmd: "LISTEN", desc: "Stückliste, Geräte, Klemmen, Kabel als Tabelle bearbeiten, Listenblätter anlegen und ergänzen, CSV und Excel", own: true, run: () => void showTab("listen") },
   { id: "proj.plant.new", label: "Neue Anlage", cmd: "ANLAGENEU", desc: "Die Blätter einer neuen Anlage (=H12) nach Gewerk anlegen, mit Ort und Bezeichnung", own: true, run: () => openPanel("proj.plant.new") },
   { id: "proj.plant.change", label: "Anlage/Ort ändern", cmd: "ANLAGEÄNDERN", desc: "=Anlage und +Ort für mehrere Blätter ändern; die Kennzeichen der Geräte folgen", own: true, run: () => openPanel("proj.plant.change") },
@@ -321,6 +326,36 @@ COMMANDS.push(
 );
 
 const byId = new Map(COMMANDS.map((c) => [c.id, c]));
+
+const listCommand = (l: ListKind): Command => ({ id: `list.open.${l.id}`, label: l.title, cmd: `LISTE${l.id.toUpperCase()}`, desc: `${l.title} als Tabelle in einem eigenen Tab`, own: true, run: () => openListSheetTab(l.id) });
+
+/** The own lists of company and project in the menu «Liste» and the command line; the ones of the last project go. */
+export function setOwnListCommands(own: ListKind[]) {
+  const shipped = new Set(LISTS.map((l) => `list.open.${l.id}`));
+  for (let i = COMMANDS.length - 1; i >= 0; i--) {
+    const id = COMMANDS[i].id;
+    if (id.startsWith("list.open.") && !shipped.has(id)) {
+      COMMANDS.splice(i, 1);
+      byId.delete(id);
+    }
+  }
+  for (const l of own) {
+    const c = listCommand(l);
+    const have = byId.get(c.id);
+    if (have) have.label = l.title;
+    else {
+      COMMANDS.push(c);
+      byId.set(c.id, c);
+    }
+  }
+  for (const l of LISTS) {
+    const c = byId.get(`list.open.${l.id}`);
+    if (c) c.label = own.find((o) => o.id === l.id)?.title ?? l.title;
+  }
+  const extra = own.filter((o) => !LISTS.some((l) => l.id === o.id)).map((o) => `list.open.${o.id}`);
+  // the menu array is read when it opens: change it in place
+  MENUS["list.open"].splice(0, MENUS["list.open"].length, "list.open", "-", ...LISTS.map((l) => `list.open.${l.id}`), ...(extra.length ? ["-", ...extra] : []), "-", "lists.editor");
+}
 
 /** The core reports which commands it runs: they lose the hint and go through `core.exec`. */
 export function bindKernel(ids: string[]) {

@@ -4,13 +4,15 @@
 // the rules, and cells it cannot write are marked with the reason. The grid reads the list again after every change of
 // the schematic and keeps the chosen cells on the same devices; rows the open AI proposal changed show in the AI colour.
 
-import { ArrowsClockwise, CaretDown, CaretUp, Copy, MagnifyingGlass, Table, X } from "@phosphor-icons/react";
+import { ArrowsClockwise, CaretDown, CaretUp, Copy, MagnifyingGlass, PencilSimple, Table, X } from "@phosphor-icons/react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ListData } from "../cabinet/ipc";
 import { proj } from "../project/ipc";
 import { afterChange } from "../project/projectUi";
 import { changeHooks } from "../project/sync";
 import { ICONS } from "../shell/icons";
+import { openPanel } from "../shell/panels/index";
+import { editorTarget } from "./listKinds";
 import { store, useUi } from "../state";
 import { cellKind, colWidths, copyText, findCells, inRange, keepRange, moveCursor, nextSort, stepHit, visibleRows, wholeView, windowRows, type Range, type Sort } from "./gridLogic";
 import { blockMarks, cellKey, clear, devicesTouched, fillDown, grouped, paste, replace, toCells, typeIn, without, type Block, type Plan } from "./gridEdit";
@@ -341,6 +343,17 @@ export function ListGrid({ list, active, show }: { list: string; active: boolean
         </button>
         <button type="button" className={`sg-btn${swap ? " is-on" : ""}`} disabled={!data?.edit.some(Boolean)} title="Suchen und ersetzen in den änderbaren Zellen (Strg+H)" onClick={() => setSwap((s) => (s ? null : { find, by: "" }))}>
           <ArrowsClockwise size={13} /> Ersetzen
+        </button>
+        <button
+          type="button"
+          className="sg-btn"
+          title="Spalten, Filter und Reihenfolge dieser Liste im Listen-Editor ändern (für die Firma oder das Projekt)"
+          onClick={() => {
+            editorTarget.id = list;
+            openPanel("lists.editor");
+          }}
+        >
+          <PencilSimple size={13} /> Spalten
         </button>
       </div>
       {swap && (

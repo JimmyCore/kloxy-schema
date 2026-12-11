@@ -29,7 +29,7 @@ export const MENUS: Record<string, string[]> = {
   "proj.revisions": ["proj.revisions", "-", "rev.marks", "rev.view", "rev.compare"],
   "view.theme": [...SHEET_THEMES.map((t) => `theme.${t.id}`), "-", "view.theme.more"],
   "view.scheme": SCHEMES.map((s) => `scheme.${s.id}`),
-  "list.open": ["list.open", "-", ...LISTS.map((l) => `list.open.${l.id}`)],
+  "list.open": ["list.open", "-", ...LISTS.map((l) => `list.open.${l.id}`), "-", "lists.editor"],
 };
 
 export interface RibbonGroup {

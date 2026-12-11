@@ -1,0 +1,36 @@
+/* List editor window: lists left, definition right with the preview below. */
+.le { display: grid; grid-template-columns: 230px 1fr; min-height: 0; height: 100%; }
+.le-side { min-height: 0; overflow-y: auto; border-right: 1px solid var(--line); }
+.le-new { position: sticky; top: 0; padding: 8px; background: var(--surface-raised); border-bottom: 1px solid var(--line); }
+.le-new .sg-input { width: 100%; }
+.le-group { padding: 8px 10px 2px; font-size: 11px; color: var(--ink-muted); text-transform: uppercase; letter-spacing: .04em; }
+.le-entry { display: flex; gap: 6px; align-items: center; height: 26px; padding: 0 10px; cursor: default; white-space: nowrap; }
+.le-entry > span:first-child { flex: 1; overflow: hidden; text-overflow: ellipsis; }
+.le-entry:hover { background: var(--surface-2); }
+.le-entry.is-on { background: var(--on-bg); }
+.le-flag { min-width: 16px; padding: 0 4px; text-align: center; color: var(--danger); border: 1px solid var(--danger); }
+.le-main { display: grid; grid-template-rows: minmax(0, 1fr) 260px; min-height: 0; min-width: 0; }
+.le-form { min-height: 0; overflow: auto; padding: 8px var(--form-pad) 12px; display: flex; flex-direction: column; gap: 4px; }
+.le-head { display: grid; grid-template-columns: 1fr 200px 180px; gap: 6px; }
+.le-title { font-weight: 600; }
+.le-col { display: grid; grid-template-columns: 150px 150px minmax(260px, 1fr) 70px 90px auto; gap: 4px; align-items: start; }
+.le-col .sg-input, .le-cond .sg-input { min-width: 0; }
+.le-value { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; min-width: 0; }
+.le-value > .sg-input, .le-value > span > .sg-input { width: 150px; }
+.le-table { width: 220px; resize: vertical; }
+.le-small { width: 100%; }
+.le-acts { display: flex; gap: 2px; }
+.le-cond { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.le-cond > .sg-input { width: 170px; }
+.le-chip { display: inline-flex; gap: 2px; align-items: center; }
+.le-chip .sg-input { width: 170px; }
+.le-lab { width: 100px; }
+.sg-input.is-unknown { border-color: var(--danger); }
+.le-to { width: 170px; }
+.le-preview { display: flex; flex-direction: column; min-height: 0; border-top: 1px solid var(--line); }
+.le-preview-bar { flex: none; display: flex; gap: 10px; align-items: center; height: 28px; padding: 0 var(--form-pad); white-space: nowrap; }
+.le-problems { overflow: hidden; text-overflow: ellipsis; color: var(--danger); }
+.le-preview-table { flex: 1; min-height: 0; overflow: auto; }
+.le-preview-table table { border-collapse: collapse; font-size: 12px; }
+.le-preview-table th, .le-preview-table td { padding: 2px 8px; border-bottom: 1px solid var(--line); text-align: left; white-space: nowrap; max-width: 320px; overflow: hidden; text-overflow: ellipsis; }
+.le-preview-table th { position: sticky; top: 0; background: var(--surface-raised); font-weight: 600; }

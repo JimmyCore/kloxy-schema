@@ -7,6 +7,7 @@ pub mod cabinet;
 mod company;
 pub mod evaluations;
 pub mod kloxy;
+pub mod listdefs;
 pub mod lists;
 pub mod listtable;
 pub mod macros;

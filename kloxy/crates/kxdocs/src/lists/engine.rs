@@ -57,6 +57,11 @@ impl Record {
         self
     }
 
+    /// The paths the record has a value for.
+    pub fn paths(&self) -> impl Iterator<Item = &str> {
+        self.values.keys().map(String::as_str)
+    }
+
     pub fn get(&self, path: &str) -> Option<&Val> {
         self.values.get(path)
     }
@@ -83,8 +88,24 @@ impl Row<'_> {
         self.records.iter().map(|r| r.text_of(path)).find(|t| !t.is_empty()).unwrap_or_default()
     }
 
-    fn raw(&self, v: &Value) -> Raw {
+    fn passes(&self, c: &Cond) -> bool {
+        test(&self.field(&c.path), &c.test)
+    }
+
+    /// The value before it is formatted; `pos`: the running number of the row.
+    fn raw(&self, v: &Value, pos: usize) -> Raw {
         match v {
+            Value::Text(t) => Raw::Text(t.clone()),
+            Value::Position => Raw::Text(if pos == 0 { String::new() } else { pos.to_string() }),
+            Value::CountIf(c) => match self.records.iter().filter(|r| passes(r, c)).count() {
+                0 => Raw::Text(String::new()),
+                n => Raw::Text(n.to_string()),
+            },
+            Value::If(i) => self.raw(if self.passes(&i.when) { &i.then } else { &i.otherwise }, pos),
+            Value::Lookup(l) => {
+                let v = self.field(&l.path);
+                Raw::Text(l.table.get(&v).cloned().unwrap_or(v))
+            }
             Value::Field(p) => Raw::Text(self.field(p)),
             Value::First(ps) => Raw::Text(ps.iter().map(|p| self.field(p)).find(|t| !t.is_empty()).unwrap_or_default()),
             Value::Fields(ps) => Raw::Parts(ps.iter().map(|p| self.field(p)).collect()),
@@ -111,7 +132,7 @@ impl Row<'_> {
     }
 
     fn key(&self, v: &Value) -> String {
-        match self.raw(v) {
+        match self.raw(v, 0) {
             Raw::Text(t) => t,
             Raw::Number(n) => n.to_string(),
             Raw::Parts(ps) | Raw::Many(ps) => ps.join("\u{1f}"),
@@ -164,10 +185,13 @@ fn cell(raw: Raw, f: &Format) -> String {
 }
 
 fn passes(r: &Record, c: &Cond) -> bool {
-    let v = r.text_of(&c.path);
-    match &c.test {
-        Test::In(xs) => xs.contains(&v),
-        Test::NotIn(xs) => !xs.contains(&v),
+    test(&r.text_of(&c.path), &c.test)
+}
+
+fn test(v: &str, t: &Test) -> bool {
+    match t {
+        Test::In(xs) => xs.iter().any(|x| x == v),
+        Test::NotIn(xs) => !xs.iter().any(|x| x == v),
         Test::Set(want) => v.is_empty() != *want,
     }
 }
@@ -272,6 +296,7 @@ pub fn run(def: &ListDef, records: &[Record]) -> ListData {
     };
     let with_refs = records.iter().any(|r| !r.syms.is_empty());
     let mut i = 0;
+    let mut pos = 0;
     while i < rows.len() {
         let end = match &def.subtotal {
             Some(t) => {
@@ -281,7 +306,8 @@ pub fn run(def: &ListDef, records: &[Record]) -> ListData {
             None => rows.len(),
         };
         for row in &rows[i..end] {
-            out.rows.push(def.columns.iter().map(|c| cell(row.raw(&c.value), &c.format)).collect());
+            pos += 1;
+            out.rows.push(def.columns.iter().map(|c| cell(row.raw(&c.value, pos), &c.format)).collect());
             if with_refs {
                 let mut syms: Vec<PlacementId> = Vec::new();
                 for s in row.records.iter().flat_map(|r| r.syms.iter()) {
@@ -307,7 +333,7 @@ fn total_cell(t: Option<&Total>, v: &Value, f: &Format, rows: &[Row]) -> String 
     match t {
         None => String::new(),
         Some(Total::Text(s)) => s.clone(),
-        Some(Total::Same) => rows.first().map(|r| cell(r.raw(v), f)).unwrap_or_default(),
+        Some(Total::Same) => rows.first().map(|r| cell(r.raw(v, 0), f)).unwrap_or_default(),
         Some(Total::Sum) => {
             let sum: f64 = v.paths().iter().flat_map(|p| rows.iter().flat_map(|r| r.records.iter()).filter_map(move |r| r.number_of(p))).sum::<f64>() + 0.0;
             number_text(sum, f)

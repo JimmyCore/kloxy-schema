@@ -109,8 +109,17 @@ fn field_name(f: ListField) -> &'static str {
 }
 
 /// List kinds with data, for messages.
-fn data_kinds() -> String {
-    list_kinds().iter().filter(|k| k.has_data).map(|k| k.id).collect::<Vec<_>>().join(", ")
+impl Document {
+    /// The ids of the lists with data: the kinds of lists, the evaluations and the own lists of company and project.
+    fn data_kinds(&self) -> String {
+        let mut ids: Vec<String> = list_kinds().iter().filter(|k| k.has_data).map(|k| k.id.to_string()).collect();
+        for e in self.list_defs() {
+            if !ids.contains(&e.def.id) && e.def.id != "inhalt" {
+                ids.push(e.def.id);
+            }
+        }
+        ids.join(", ")
+    }
 }
 
 impl Workspace {
@@ -172,7 +181,7 @@ impl Workspace {
         crate::docs::projdata::path_allowed(self, to)?;
         let kinds: Vec<String> = a.kinds.iter().map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect();
         if kinds.is_empty() {
-            return Err(format!("Parameter 'kinds' fehlt: welche Listen ({})?", data_kinds()));
+            return Err(format!("Parameter 'kinds' fehlt: welche Listen ({})?", self.doc.data_kinds()));
         }
         let n = self.doc.list_export_xlsx(&kinds, to)?;
         let m = format!("{} Listen mit {n} Zeilen nach {} ausgegeben.", kinds.len(), to.display());
@@ -192,12 +201,18 @@ impl Document {
             let sheets: Vec<Value> = ov.sheets.iter().map(|s| json!({ "page": s.page, "title": s.title, "kind": s.kind })).collect();
             let stats: Vec<Value> = ov.stats.iter().map(|s| json!({ "kind": s.kind, "needed": s.needed, "capacity": s.capacity, "fits": s.fits })).collect();
             let short = ov.stats.iter().filter(|s| !s.fits).count();
+            let own: Vec<Value> = self
+                .list_defs()
+                .into_iter()
+                .filter(|e| e.origin != kxdocs::lists::Origin::Shipped)
+                .map(|e| json!({ "kind": e.def.id, "title": e.def.title, "of": e.origin.label(), "problems": e.problems }))
+                .collect();
             return Ok((
-                json!({ "kinds": kinds, "sheets": sheets, "rows": stats, "terminals_by_strip": self.list_terminals_sorted() }),
+                json!({ "kinds": kinds, "own_lists": own, "sheets": sheets, "rows": stats, "terminals_by_strip": self.list_terminals_sorted() }),
                 if short > 0 { format!("Listen: {} Blätter, {short} Arten zu kurz", ov.sheets.len()) } else { format!("Listen: {} Blätter", ov.sheets.len()) },
             ));
         }
-        let d = self.list_data(kind).map_err(|e| format!("{e} Arten mit Daten: {}.", data_kinds()))?;
+        let d = self.table_data(kind).map_err(|e| format!("{e} Listen mit Daten: {}.", self.data_kinds()))?;
         let words: Vec<String> = a.query.trim().to_lowercase().split_whitespace().map(str::to_string).collect();
         let hits: Vec<usize> = (0..d.rows.len()).filter(|&i| words.iter().all(|w| d.rows[i].join(" ").to_lowercase().contains(w))).collect();
         let rows: Vec<Value> = hits
@@ -213,7 +228,7 @@ impl Document {
         let note = if n > MAX_ROWS { format!("{n} Zeilen, die ersten {MAX_ROWS}: mit 'query' genauer filtern.") } else { String::new() };
         let mut out = json!({ "kind": d.kind, "title": d.title, "headers": d.headers, "editable": editable, "rows": rows, "found": n, "total": d.rows.len(), "note": note });
         if a.definition {
-            out["definition"] = kxdocs::lists::shipped_def(kind).and_then(|def| serde_json::to_value(def).ok()).unwrap_or(Value::Null);
+            out["definition"] = kxdocs::lists::entry(&self.list_dirs(), kind).and_then(|e| serde_json::to_value(e.def).ok()).unwrap_or(Value::Null);
         }
         Ok((out, format!("{} gelesen ({n})", d.title)))
     }
