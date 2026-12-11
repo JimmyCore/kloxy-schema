@@ -4,6 +4,9 @@
 
 /// Role of a placement in its device.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[cfg_attr(feature = "serde", serde(rename_all = "snake_case"))]
 pub enum Role {
     /// main symbol, carries the tag (the first terminal of a strip, the coil, the motor)
     Main,
@@ -28,6 +31,8 @@ impl Role {
 /// The symbols that make up one device together: a main symbol and its part symbols share the family (the terminals of
 /// a strip, the cores of a cable). Empty when the format names none.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct Family(String);
 
 impl Family {
@@ -116,6 +121,9 @@ pub enum Align {
 
 /// Text of a device.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[cfg_attr(feature = "serde", serde(rename_all = "snake_case"))]
 pub enum Field {
     /// tag
     Tag,

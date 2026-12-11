@@ -36,6 +36,7 @@ pub mod rewire;
 mod sheet;
 mod signal;
 pub mod sim;
+pub mod symbol;
 pub mod symtexts;
 pub mod wirelist;
 pub mod wireplan;

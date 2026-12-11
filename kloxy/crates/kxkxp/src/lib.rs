@@ -7,6 +7,7 @@
 //! - [`store`]: the project as a store of model operations.
 //! - [`history`]: undo steps of the project, merged with what someone else did since.
 //! - [`drawing`]: elements kept apart from any sheet, to be placed again (macros, typicals).
+//! - [`symbol`]: a symbol definition kept as a file of its own (the libraries).
 //!
 //! This crate knows no other format; converting from and to EWF is done above it. It reads files from outside, so it has
 //! no `unsafe` code.
@@ -23,6 +24,7 @@ pub mod map;
 pub mod model;
 mod nets;
 pub mod store;
+pub mod symbol;
 
 pub use folder::{Folder, Saved};
 
@@ -37,6 +39,7 @@ pub fn schema() -> String {
         "potentials.jsonl": schema_for!(file::PotentialRec),
         "symbols.jsonl": schema_for!(file::SymbolRec),
         "forms.jsonl": schema_for!(file::FormRec),
+        "<symbol>.kxsym": schema_for!(kxmodel::symbol::SymbolDefinition),
         "sheets/<number>.jsonl, first line": schema_for!(file::SheetHead),
         "sheets/<number>.jsonl, other lines": schema_for!(file::Item),
     });
