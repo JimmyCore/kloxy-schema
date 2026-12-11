@@ -121,7 +121,7 @@ pub fn project() -> ProjectData {
             name: "Test".into(),
             next_sheet: 3,
             next_placement: 11,
-            next_device: 2,
+            next_device: 3,
             next_potential: 2,
             sheets: vec![SheetEntry { id: 1, number: 101 }, SheetEntry { id: 2, number: 102 }],
             tag_rule: TagRule { prefix: false, upper: true },
@@ -134,6 +134,13 @@ pub fn project() -> ProjectData {
             },
         },
         devices: vec![DeviceRec { id: 1, tag: "102F1".into(), class: Class::Protection, plant: String::new(), place: String::new(), attrs: Default::default() }],
+        cables: vec![CableRec {
+            id: 2,
+            tag: "W1".into(),
+            article: Some(Known { value: "NYM-J 3x1,5".into(), origin: Origin::Stored }),
+            shielded: Some(Known { value: false, origin: Origin::Estimated }),
+            ..Default::default()
+        }],
         placements: vec![PlacementRec {
             id: 10,
             device: Some(1),

@@ -17,7 +17,7 @@ pub(super) fn both(tag: &str) -> (Session, kxkxp::store::Project, SheetId, kxtes
 }
 
 /// Like [`both`], with the sheet of page `page`.
-fn both_on(tag: &str, page: i64) -> (Session, kxkxp::store::Project, SheetId, kxtest::Projekt) {
+pub(super) fn both_on(tag: &str, page: i64) -> (Session, kxkxp::store::Project, SheetId, kxtest::Projekt) {
     let (mut s, p) = open(&format!("parity-{tag}"));
     let k = kloxy_copy(&mut s, &p.dir().join("copy.kxs"));
     let sheet = s.sheet_id(page).expect("sheet");
@@ -66,6 +66,7 @@ pub(super) fn compare(s: &Session, k: &kxkxp::store::Project, sheet: SheetId, wh
         );
     }
     assert_eq!(ra.devices(), rb.devices(), "devices after {what}");
+    assert_eq!(ra.cables(), rb.cables(), "cables after {what}");
     let (la, lb) = looks(s, k, sheet);
     if let Some(id) = lb.keys().find(|id| la.get(*id) != lb.get(*id)) {
         panic!(
@@ -344,12 +345,12 @@ fn linking_a_terminal_to_a_strip_gives_the_same_register_on_both_stores() {
     let symbol_of = |p: kxmodel::PlacementId| m.devices.iter().find(|d| d.placement == Some(p)).map(|d| d.symbol);
     let strip = devs.by_tag("101X1").expect("strip 101X1").id;
     let loose = devs.placements().iter().find(|p| p.page == 101 && p.role == kxmodel::Role::Part && devs.device_of(p.id).is_none()).expect("a loose terminal").id;
-    step(&mut s, &mut k, sheet, &Edit::Link { sheet, view: symbol_of(loose).unwrap(), device: strip });
+    step(&mut s, &mut k, sheet, &Edit::Link { sheet, view: symbol_of(loose).unwrap(), to: kxmodel::TagId::Device(strip) });
     assert_eq!(s.devices().device_of(loose).map(|d| d.id), Some(strip));
     let main = devs.placements().iter().find(|p| p.page == 101 && p.role == kxmodel::Role::Main && p.device == Some(strip)).unwrap().id;
-    step(&mut s, &mut k, sheet, &Edit::Link { sheet, view: symbol_of(main).unwrap(), device: strip });
+    step(&mut s, &mut k, sheet, &Edit::Link { sheet, view: symbol_of(main).unwrap(), to: kxmodel::TagId::Device(strip) });
     let text = m.texts.first().expect("a free text").id;
-    step(&mut s, &mut k, sheet, &Edit::Link { sheet, view: text, device: strip });
+    step(&mut s, &mut k, sheet, &Edit::Link { sheet, view: text, to: kxmodel::TagId::Device(strip) });
 }
 
 /// A channel of a PLC card, whose texts the kloxy store does not keep on its partner yet.

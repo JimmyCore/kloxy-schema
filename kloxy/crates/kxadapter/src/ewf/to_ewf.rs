@@ -9,7 +9,7 @@ use kxkxp::file::{self, Item, Part, ProjectData, SheetFile};
 use kxkxp::{map, Folder};
 use kxmodel::edit::{self, Applied, Edit, Figure, Look, Splice, Store, Symbol, SymbolDef, Turn, Wires};
 use kxmodel::{ElementId, Field, Placement, SheetId, P};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::sync::Arc;
 
@@ -41,21 +41,30 @@ fn same_pose(placed: &Placement, d: &file::Device) -> bool {
     want.len() == placed.pins.len() && want.iter().zip(&placed.pins).all(|(w, p)| matches!(w, Part::Pin { at, .. } if near_pt(*at, p.at))) && near_rect(placed.frame, d.frame)
 }
 
-/// The records of the register by id, for the lookups while writing.
+/// The records of the register by id, for the lookups while writing: tag, plant and place of every device and cable.
 struct Register<'a> {
     placements: HashMap<i64, &'a file::PlacementRec>,
-    devices: HashMap<i64, &'a file::DeviceRec>,
+    tags: HashMap<i64, Tagged<'a>>,
+}
+
+/// Tag, plant and place of a device or cable record.
+struct Tagged<'a> {
+    tag: &'a str,
+    plant: &'a str,
+    place: &'a str,
 }
 
 impl<'a> Register<'a> {
     fn of(data: &'a ProjectData) -> Register<'a> {
-        Register { placements: data.placements.iter().map(|p| (p.id, p)).collect(), devices: data.devices.iter().map(|d| (d.id, d)).collect() }
+        let devices = data.devices.iter().map(|d| (d.id, Tagged { tag: &d.tag, plant: &d.plant, place: &d.place }));
+        let cables = data.cables.iter().map(|c| (c.id, Tagged { tag: &c.tag, plant: &c.plant, place: &c.place }));
+        Register { placements: data.placements.iter().map(|p| (p.id, p)).collect(), tags: devices.chain(cables).collect() }
     }
 
-    /// The device a placement belongs to.
-    fn device_of(&self, placement: Option<i64>) -> Option<&'a file::DeviceRec> {
-        let device = self.placements.get(&placement?)?.device?;
-        self.devices.get(&device).copied()
+    /// The device or cable a placement belongs to.
+    fn device_of(&self, placement: Option<i64>) -> Option<&Tagged<'a>> {
+        let p = self.placements.get(&placement?)?;
+        self.tags.get(&p.device.or(p.cable)?)
     }
 }
 
@@ -156,16 +165,16 @@ impl<'a> Builder<'a> {
 
     /// The tag of the device whose main symbol a placement is a view of.
     fn tag_of_master(&self, d: &file::Device) -> Option<String> {
-        self.register.device_of(d.master).map(|x| x.tag.clone())
+        self.register.device_of(d.master).map(|x| x.tag.to_string())
     }
 
-    /// Makes the views of devices views, now that every main symbol is there.
+    /// Makes the views of devices and cables views, now that every main symbol is there.
     fn link_views(&mut self) {
         for (sheet, view, tag) in std::mem::take(&mut self.links) {
-            let device = self.s.devices().devices().iter().find(|d| d.tag == tag).map(|d| d.id);
-            match device {
-                Some(device) => {
-                    self.apply(Edit::Link { sheet, view, device });
+            let to = self.s.devices().tagged().find(|d| d.tag() == tag).map(|d| d.id());
+            match to {
+                Some(to) => {
+                    self.apply(Edit::Link { sheet, view, to });
                 }
                 None => self.lost.add("Darstellung eines Geräts, dessen Hauptsymbol fehlt"),
             }
@@ -369,7 +378,7 @@ fn plant_and_place(register: &Register, f: &SheetFile) -> (String, String) {
     for i in &f.items {
         let Item::Device(d) = i else { continue };
         let Some(device) = register.device_of(d.placement) else { continue };
-        *count.entry((device.plant.as_str(), device.place.as_str())).or_default() += 1;
+        *count.entry((device.plant, device.place)).or_default() += 1;
     }
     count.into_iter().max_by_key(|(k, n)| (*n, k.0.len() + k.1.len())).map(|((a, o), _)| (a.to_string(), o.to_string())).unwrap_or_default()
 }
@@ -423,22 +432,26 @@ fn title_of(f: &SheetFile) -> String {
 /// Values the format could not take: what the user set in the kloxy schematic has no place in EWF.
 fn unstorable(data: &ProjectData, sheets: &[SheetFile], lost: &mut Losses) {
     let set = |o: file::Origin| o == file::Origin::Set;
+    // the article of a cable is the type of its cable symbol in EWF; the other type data have no place there, and
+    // where a cable runs, how long it is and a cable without a symbol not at all
+    let drawn: HashSet<i64> = data.placements.iter().filter_map(|p| p.cable).collect();
+    for c in &data.cables {
+        if [c.text.as_ref().map(|k| k.origin), c.cores.as_ref().map(|k| k.origin), c.cross_section_mm2.as_ref().map(|k| k.origin), c.shielded.as_ref().map(|k| k.origin)].into_iter().flatten().any(set)
+        {
+            lost.add("Kabelangabe, die im kloxy-Schema gesetzt wurde");
+        }
+        if c.from.is_some() || c.to.is_some() || c.length_m.is_some() || c.laying.is_some() || c.purpose.is_some() {
+            lost.add("Von, Nach, Länge, Verlegeart oder Verwendung eines Kabels");
+        }
+        if !drawn.contains(&c.id) {
+            lost.add("Kabel ohne Symbol auf einem Blatt");
+        }
+    }
     for p in &data.placements {
-        if p.cable.as_ref().is_some_and(|c| {
-            [
-                c.article.as_ref().map(|k| k.origin),
-                c.text.as_ref().map(|k| k.origin),
-                c.cores.as_ref().map(|k| k.origin),
-                c.cross_section_mm2.as_ref().map(|k| k.origin),
-                c.shielded.as_ref().map(|k| k.origin),
-            ]
-            .into_iter()
-            .flatten()
-            .any(set)
-        }) || p.terminal.as_ref().is_some_and(|k| set(k.origin))
+        if p.terminal.as_ref().is_some_and(|k| set(k.origin))
             || p.channel.as_ref().is_some_and(|c| [c.address.as_ref().map(|k| k.origin), c.class.as_ref().map(|k| k.origin), c.signal.as_ref().map(|k| k.origin)].into_iter().flatten().any(set))
         {
-            lost.add("Kabel-, Klemmen- oder Kanalangabe, die im kloxy-Schema gesetzt wurde");
+            lost.add("Klemmen- oder Kanalangabe, die im kloxy-Schema gesetzt wurde");
         }
     }
     for f in sheets {

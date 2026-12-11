@@ -46,11 +46,12 @@ pub struct Project {
     pub terminal_insert: TerminalInsert,
 }
 
-/// What an operation may change beside the sheet: the device register, the definitions of the symbols in use and the
-/// rule for tags.
+/// What an operation may change beside the sheet: the register of devices and cables, the definitions of the symbols in
+/// use and the rule for tags.
 struct Register {
     placements: Vec<file::PlacementRec>,
     devices: Vec<file::DeviceRec>,
+    cables: Vec<file::CableRec>,
     symbols: Vec<file::SymbolRec>,
     next_device: i64,
     next_placement: i64,
@@ -69,6 +70,7 @@ impl Register {
         Register {
             placements: data.placements.clone(),
             devices: data.devices.clone(),
+            cables: data.cables.clone(),
             symbols: data.symbols.clone(),
             next_device: data.project.next_device,
             next_placement: data.project.next_placement,
@@ -83,6 +85,7 @@ impl Register {
     fn write(self, data: &mut file::ProjectData) {
         data.placements = self.placements;
         data.devices = self.devices;
+        data.cables = self.cables;
         data.symbols = self.symbols;
         data.project.next_device = self.next_device;
         data.project.next_placement = self.next_placement;
@@ -90,7 +93,44 @@ impl Register {
 
     /// The register as it is now, for the rules of the model (sheet numbers are not needed there).
     fn devices(&self) -> Devices {
-        model::register(&HashMap::new(), &self.devices, &self.placements)
+        model::register(&HashMap::new(), &self.devices, &self.cables, &self.placements)
+    }
+
+    /// Tag, plant, place and class of the device or cable `id`; a cable has the class cable.
+    fn tag_rec(&self, id: i64) -> Option<(&str, &str, &str, file::Class)> {
+        let device = self.devices.iter().find(|d| d.id == id).map(|d| (d.tag.as_str(), d.plant.as_str(), d.place.as_str(), d.class));
+        device.or_else(|| self.cables.iter().find(|c| c.id == id).map(|c| (c.tag.as_str(), c.plant.as_str(), c.place.as_str(), file::Class::Cable)))
+    }
+
+    /// The tags of every device and cable.
+    fn tags(&self) -> impl Iterator<Item = &str> {
+        self.devices.iter().map(|d| d.tag.as_str()).chain(self.cables.iter().map(|c| c.tag.as_str()))
+    }
+
+    /// The id a new device or cable takes: as in EWF one above the highest.
+    fn new_tag_id(&mut self) -> i64 {
+        let id = self.devices.iter().map(|d| d.id).chain(self.cables.iter().map(|c| c.id)).max().unwrap_or(0) + 1;
+        self.next_device = self.next_device.max(id + 1);
+        id
+    }
+
+    /// Is `id` a device or cable of the register?
+    fn has_tag_rec(&self, id: i64) -> bool {
+        self.tag_rec(id).is_some()
+    }
+}
+
+/// The device or cable a placement names itself (not through its main symbol).
+fn owner(p: &file::PlacementRec) -> Option<i64> {
+    p.device.or(p.cable)
+}
+
+/// Names the device or cable `id` at a placement: a cable symbol names a cable, every other symbol a device.
+fn set_owner(p: &mut file::PlacementRec, id: Option<i64>) {
+    if p.class == file::Class::Cable {
+        (p.device, p.cable) = (None, id);
+    } else {
+        (p.device, p.cable) = (id, None);
     }
 }
 
@@ -642,10 +682,10 @@ impl Project {
                 }
                 _ => Err(refused("Symbole setzen")),
             },
-            Edit::Link { view, device, .. } => match (model, cx.devices) {
+            Edit::Link { view, to, .. } => match (model, cx.devices) {
                 (Some(model), Some(devices)) => {
                     let before = place::Before { model, devices, terminal_insert: cx.terminal_insert };
-                    link::link(f, reg, &before, cx.symbols, *view, *device)
+                    link::link(f, reg, &before, cx.symbols, *view, *to)
                 }
                 _ => Err(EditError::NoSheet(edit.sheet())),
             },

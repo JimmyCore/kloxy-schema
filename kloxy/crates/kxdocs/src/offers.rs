@@ -42,7 +42,8 @@ fn code_of(plant: &str) -> &str {
 }
 
 /// The placements `what` counts in one schematic with the key that tells a device from the same device in another
-/// schematic: one per device (main symbol with a tag) for devices and cables, one per terminal for terminals.
+/// schematic: one per device (main symbol with a tag) for devices, one per terminal for terminals. Cables are counted
+/// from the register ([`cable_keys`]), drawn or not.
 fn hits<'d>(d: &'d Devices, what: Counted, plant: Option<&str>, article: &str) -> Vec<(&'d PlacementInfo, (String, String, String))> {
     let article = article.trim();
     let plant = plant.map(code_of).filter(|c| !c.is_empty());
@@ -53,14 +54,28 @@ fn hits<'d>(d: &'d Devices, what: Counted, plant: Option<&str>, article: &str) -
             let class = dev.map(|x| x.class).unwrap_or(p.class);
             let wanted = match what {
                 Counted::Devices => p.role == Role::Main && !matches!(class, Class::Terminal | Class::Cable) && dev.is_some_and(|x| !x.tag.trim().is_empty()),
-                Counted::Cables => p.role == Role::Main && class == Class::Cable && dev.is_some_and(|x| !x.tag.trim().is_empty()),
                 Counted::Terminals => class == Class::Terminal && matches!(p.role, Role::Main | Role::Part),
-                Counted::Sheets | Counted::DataPoints => false,
+                Counted::Cables | Counted::Sheets | Counted::DataPoints => false,
             };
             let own_plant = dev.map(|x| code_of(&x.plant).to_string()).unwrap_or_default();
             let ok = wanted && plant.is_none_or(|c| c == own_plant) && (article.is_empty() || p.article.trim() == article);
             ok.then(|| (p, (own_plant, dev.map(|x| x.place.trim().to_string()).unwrap_or_default(), dev.map(|x| x.tag.trim().to_string()).unwrap_or_default())))
         })
+        .collect()
+}
+
+/// Plant, place and tag of every cable with a tag in one schematic, drawn or not, of `plant` and `article` when given.
+/// The article is the cable's own, else that of its cable symbol.
+fn cable_keys(d: &Devices, plant: Option<&str>, article: &str) -> Vec<(String, String, String)> {
+    let (article, plant) = (article.trim(), plant.map(code_of).filter(|c| !c.is_empty()));
+    let article_of = |c: &kxmodel::Cable| match c.attrs.article.as_ref().map(|a| a.value.trim().to_string()).filter(|a| !a.is_empty()) {
+        Some(a) => a,
+        None => d.placements_of_cable(c.id).find(|p| p.role == Role::Main).map(|p| p.article.trim().to_string()).unwrap_or_default(),
+    };
+    d.cables()
+        .iter()
+        .filter(|c| !c.tag.trim().is_empty() && plant.is_none_or(|p| p == code_of(&c.plant)) && (article.is_empty() || article_of(c) == article))
+        .map(|c| (code_of(&c.plant).to_string(), c.place.trim().to_string(), c.tag.trim().to_string()))
         .collect()
 }
 
@@ -74,10 +89,13 @@ fn count_in(cache: &mut Vec<(String, Vec<Record>)>, over: &mut Schematics, src: 
     let plant = plant_code(p, c.plant);
     match c.what {
         Counted::Devices | Counted::Cables => {
-            // a device drawn in several schematics counts once
+            // a device or cable in several schematics counts once
             let mut seen: HashSet<(String, String, String)> = HashSet::new();
             for d in &over.devices {
-                seen.extend(hits(d, c.what, plant.as_deref(), &c.article).into_iter().map(|(_, key)| key));
+                match c.what {
+                    Counted::Cables => seen.extend(cable_keys(d, plant.as_deref(), &c.article)),
+                    _ => seen.extend(hits(d, c.what, plant.as_deref(), &c.article).into_iter().map(|(_, key)| key)),
+                }
             }
             Ok(seen.len() as f64)
         }

@@ -3,7 +3,7 @@
 
 use kxmodel::edit::{Edit, EditError, Schematic, SheetEdit};
 use kxmodel::placing::split_tag;
-use kxmodel::{Class, DeviceId, Devices, ElementId, PlacementId, Role, SheetId, P};
+use kxmodel::{CableId, Class, DeviceId, Devices, ElementId, PlacementId, Role, SheetId, P};
 use std::collections::{BTreeMap, HashMap};
 
 /// What gets numbered one by one: the terminals of a strip or the cores of a cable.
@@ -14,7 +14,7 @@ pub enum Numbered {
 }
 
 impl Numbered {
-    /// The class of the devices that are strips or cables.
+    /// The class of the symbols that are terminals or cores.
     fn class(self) -> Class {
         match self {
             Numbered::Terminals => Class::Terminal,
@@ -23,12 +23,19 @@ impl Numbered {
     }
 }
 
+/// A terminal strip (a device) or a cable, whose connections are numbered one by one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Strip {
+    Terminals(DeviceId),
+    Cable(CableId),
+}
+
 /// A symbol of a strip or a cable on its sheet.
 struct Member {
     sheet: SheetId,
     page: i64,
     placement: PlacementId,
-    device: DeviceId,
+    strip: Strip,
     at: P,
     /// the first connection: its text and its name
     pin: Option<(ElementId, String)>,
@@ -44,8 +51,12 @@ fn members<S: Schematic + ?Sized>(s: &mut S, what: Numbered) -> Vec<Member> {
         let Some(m) = s.sheet(sheet) else { continue };
         for d in m.devices.iter().filter(|d| d.class == what.class()) {
             let Some(placement) = d.placement else { continue };
-            let Some(device) = devs.device_of(placement) else { continue };
-            out.push(Member { sheet, page, placement, device: device.id, at: d.at, pin: d.pins.first().map(|p| (p.id, p.name.clone())) });
+            let strip = match what {
+                Numbered::Terminals => devs.device_of(placement).map(|x| Strip::Terminals(x.id)),
+                Numbered::Cores => devs.cable_of(placement).map(|x| Strip::Cable(x.id)),
+            };
+            let Some(strip) = strip else { continue };
+            out.push(Member { sheet, page, placement, strip, at: d.at, pin: d.pins.first().map(|p| (p.id, p.name.clone())) });
         }
     }
     out.sort_by_key(|m| m.placement);
@@ -53,8 +64,11 @@ fn members<S: Schematic + ?Sized>(s: &mut S, what: Numbered) -> Vec<Member> {
 }
 
 /// The strips (terminal strips or cables) of the project with their tags, by tag.
-pub fn strips(devs: &Devices, what: Numbered) -> Vec<(DeviceId, String)> {
-    let mut out: Vec<(DeviceId, String)> = devs.devices().iter().filter(|d| d.class == what.class()).map(|d| (d.id, d.tag.clone())).collect();
+pub fn strips(devs: &Devices, what: Numbered) -> Vec<(Strip, String)> {
+    let mut out: Vec<(Strip, String)> = match what {
+        Numbered::Terminals => devs.devices().iter().filter(|d| d.class == Class::Terminal).map(|d| (Strip::Terminals(d.id), d.tag.clone())).collect(),
+        Numbered::Cores => devs.cables().iter().map(|c| (Strip::Cable(c.id), c.tag.clone())).collect(),
+    };
     out.sort_by(|a, b| a.1.cmp(&b.1));
     out
 }
@@ -62,10 +76,10 @@ pub fn strips(devs: &Devices, what: Numbered) -> Vec<(DeviceId, String)> {
 /// Numbers the connections of the symbols of `what` of one strip or cable, or of all, from `start` in the order of sheet, height and
 /// left to right. With `only_numbered` the names that are no numbers (`N`, `PE`) stay; names equal to `reserve` are counted
 /// but kept. Returns the number of names that changed.
-pub fn number<S: Schematic + ?Sized>(s: &mut S, what: Numbered, strip: Option<DeviceId>, start: i64, only_numbered: bool, reserve: &str) -> Result<usize, EditError> {
-    let mut by_strip: BTreeMap<DeviceId, Vec<Member>> = BTreeMap::new();
-    for m in members(s, what).into_iter().filter(|m| strip.is_none_or(|d| d == m.device)) {
-        by_strip.entry(m.device).or_default().push(m);
+pub fn number<S: Schematic + ?Sized>(s: &mut S, what: Numbered, strip: Option<Strip>, start: i64, only_numbered: bool, reserve: &str) -> Result<usize, EditError> {
+    let mut by_strip: BTreeMap<Strip, Vec<Member>> = BTreeMap::new();
+    for m in members(s, what).into_iter().filter(|m| strip.is_none_or(|d| d == m.strip)) {
+        by_strip.entry(m.strip).or_default().push(m);
     }
     let mut renames: Vec<(SheetId, ElementId, String)> = Vec::new();
     let mut count = 0;

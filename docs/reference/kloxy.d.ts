@@ -308,15 +308,15 @@ declare const kx: {
     y: number;
   }): any;
   /**
-   * Macht Symbole zu Ansichten eines vorhandenen Geräts: weitere Klemmen gehören danach zur Leiste, Kontakte zur Spule, Teilsymbole zeigen das Kennzeichen des Geräts. Für Symbole ohne Gerät (Befund «Teilsymbol lose») oder um eine Ansicht einem anderen Gerät zuzuordnen.
+   * Macht Symbole zu Ansichten eines vorhandenen Geräts oder Kabels: weitere Klemmen gehören danach zur Leiste, Kontakte zur Spule, Adern zum Kabel, Teilsymbole zeigen das Kennzeichen. Kabelsymbole nur mit einem Kabel, alle anderen nur mit einem Gerät. Für Symbole ohne Gerät (Befund «Teilsymbol lose») oder um eine Ansicht einem anderen zuzuordnen.
    */
   link_to_device(args: {
     /**
-     * Handles der Symbole aus get_page: weitere Klemmen einer Leiste, Kontakte, Teilsymbole
+     * Handles der Symbole aus get_page: weitere Klemmen einer Leiste, Kontakte, Kabeladern, Teilsymbole
      */
     handles: number[];
     /**
-     * Kennzeichen des Geräts, z. B. -X1 oder -P3
+     * Kennzeichen des Geräts oder Kabels, z. B. -X1, -P3 oder -W2
      */
     tag: string;
   }): any;

@@ -7,7 +7,7 @@ use kxmodel::{DeviceId, Devices, PlacementId, PlacementInfo};
 pub enum DeviceFinding {
     /// the same connection drawn on more than one view of the device
     ShownTwice { device: DeviceId, name: String, views: Vec<PlacementId> },
-    /// a part or a view that belongs to no device (no tag of its own, no main symbol)
+    /// a part or a view that belongs to no device and no cable (no tag of its own, no main symbol)
     Loose { view: PlacementId },
 }
 
@@ -23,9 +23,9 @@ pub fn findings(devs: &Devices) -> Vec<DeviceFinding> {
     out
 }
 
-/// A part or view symbol that belongs to no device.
+/// A part or view symbol that belongs to no device and no cable.
 pub fn is_loose(devs: &Devices, p: &PlacementInfo) -> bool {
-    p.role != kxmodel::Role::Main && p.role != kxmodel::Role::Other && shows_connections(p) && devs.device_of(p.id).is_none()
+    p.role != kxmodel::Role::Main && p.role != kxmodel::Role::Other && shows_connections(p) && devs.tagged_of(p.id).is_none()
 }
 
 /// The loose views drawn on `page`.

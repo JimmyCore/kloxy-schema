@@ -28,7 +28,7 @@ pub fn eval_kinds() -> Vec<EvalKind> {
         k("geraete", "Geräteliste", "ein Eintrag je Kennzeichen mit Anlage, Ort, Benennung, Artikel und Lage", false),
         k("stueck", "Stückliste", "Artikel mit Anzahl, Benennung und Kennzeichen", false),
         k("klemmen", "Klemmen", "Klemmen je Leiste mit Anschluss, Artikel und Lage", false),
-        k("kabel", "Kabel", "ein Eintrag je Kabel (Gerät) mit Artikel und Lage", false),
+        k("kabel", "Kabel", "ein Eintrag je Kabel mit Artikel, Von, Nach, Länge und Lage", false),
         k("anlagen", "Anlagen", "Anlagen, Orte, Blätter und Funktionen", false),
         k("adern", "Kabelliste (Adern)", "Adern der Kabel mit Farbe, Querschnitt und Von / Nach", false),
         k("verbindungen", "Verbindungsliste", "verdrahtete Geräteanschlüsse mit Leiternummer und Adern", false),

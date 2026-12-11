@@ -251,7 +251,7 @@ fn editable(subject: Subject, v: &Value) -> Option<ListField> {
     }
     match (subject, p.as_str()) {
         (_, "article") => Some(ListField::Typ),
-        (Subject::Device, "description") => Some(ListField::Bezeichnung),
+        (Subject::Device | Subject::Cable, "description") => Some(ListField::Bezeichnung),
         (Subject::Terminal, "number") => Some(ListField::Klemme),
         _ => None,
     }

@@ -381,23 +381,54 @@ pub fn conductor_rec(c: &ConductorAttrs) -> Option<file::ConductorRec> {
     (rec != file::ConductorRec::default()).then_some(rec)
 }
 
-pub fn cable(c: &file::CableRec) -> CableAttrs {
+/// The type data of a cable record.
+pub fn cable_attrs(c: &file::CableRec) -> CableAttrs {
     CableAttrs {
         article: c.article.as_ref().map(|k| known(k, |x| x.clone())),
         text: c.text.as_ref().map(|k| known(k, |x| x.clone())),
         cores: c.cores.as_ref().map(|k| known(k, |x| *x)),
         cross_section_mm2: c.cross_section_mm2.as_ref().map(|k| known(k, |x| *x)),
         shielded: c.shielded.as_ref().map(|k| known(k, |x| *x)),
+        from: c.from.as_ref().map(|k| known(k, cable_end)),
+        to: c.to.as_ref().map(|k| known(k, cable_end)),
+        length_m: c.length_m.as_ref().map(|k| known(k, |x| *x)),
+        laying: c.laying.as_ref().map(|k| known(k, |x| x.clone())),
+        purpose: c.purpose.as_ref().map(|k| known(k, |x| x.clone())),
     }
 }
 
-pub fn cable_rec(c: &CableAttrs) -> file::CableRec {
+fn cable_end(e: &file::CableEnd) -> kxmodel::CableEnd {
+    match e {
+        file::CableEnd::Device(id) => kxmodel::CableEnd::Device(kxmodel::DeviceId::from_i64(*id)),
+        file::CableEnd::Place(code) => kxmodel::CableEnd::Place(code.clone()),
+    }
+}
+
+fn cable_end_rec(e: &kxmodel::CableEnd) -> file::CableEnd {
+    match e {
+        kxmodel::CableEnd::Device(id) => file::CableEnd::Device(id.as_i64()),
+        kxmodel::CableEnd::Place(code) => file::CableEnd::Place(code.clone()),
+    }
+}
+
+/// A cable as its record; its placements name it.
+pub fn cable_rec(cable: &kxmodel::Cable) -> file::CableRec {
+    let c = &cable.attrs;
     file::CableRec {
+        id: cable.id.as_i64(),
+        tag: cable.tag.clone(),
+        plant: cable.plant.clone(),
+        place: cable.place.clone(),
         article: c.article.as_ref().map(|k| known_rec(k, |x| x.clone())),
         text: c.text.as_ref().map(|k| known_rec(k, |x| x.clone())),
         cores: c.cores.as_ref().map(|k| known_rec(k, |x| *x)),
         cross_section_mm2: c.cross_section_mm2.as_ref().map(|k| known_rec(k, |x| *x)),
         shielded: c.shielded.as_ref().map(|k| known_rec(k, |x| *x)),
+        from: c.from.as_ref().map(|k| known_rec(k, cable_end_rec)),
+        to: c.to.as_ref().map(|k| known_rec(k, cable_end_rec)),
+        length_m: c.length_m.as_ref().map(|k| known_rec(k, |x| *x)),
+        laying: c.laying.as_ref().map(|k| known_rec(k, |x| x.clone())),
+        purpose: c.purpose.as_ref().map(|k| known_rec(k, |x| x.clone())),
     }
 }
 

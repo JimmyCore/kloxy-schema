@@ -1,7 +1,7 @@
 //! Rules for placing a symbol: the tag a new device gets, the main symbol a part symbol belongs to, the number of a new
 //! terminal. They read the sheet model and the device register, so every store places the same way.
 
-use crate::{DeviceId, Devices, Family, Field, PlacementId, PlacementInfo, Role, Sheet, P};
+use crate::{CableId, DeviceId, Devices, Family, Field, PlacementId, PlacementInfo, Role, Sheet, P};
 
 /// What a symbol is, as far as placing it needs to know.
 #[derive(Clone, Debug, PartialEq)]
@@ -55,6 +55,8 @@ pub struct MainSymbol {
     pub placement: PlacementId,
     /// the device of the placement next to it, which the part symbol shows too
     pub device: Option<DeviceId>,
+    /// the cable of the placement next to it: a core shows the cable of its cable symbol
+    pub cable: Option<CableId>,
 }
 
 /// The main symbol of a part symbol of `family` placed at `at`: the nearest placement of the same family to the left at
@@ -69,7 +71,7 @@ pub fn main_symbol(sheet: &Sheet, devices: &Devices, family: &Family, at: P) -> 
     let (_, role, id) = next;
     let info = devices.placement(id);
     let placement = if role == Role::Main { id } else { info.and_then(|i| i.master).unwrap_or(id) };
-    Some(MainSymbol { placement, device: info.and_then(|i| i.device) })
+    Some(MainSymbol { placement, device: info.and_then(|i| i.device), cable: info.and_then(|i| i.cable) })
 }
 
 /// The number a new terminal of `device` gets: one above the highest numbered pin of its placements.
@@ -272,10 +274,11 @@ mod tests {
         );
         let reg = Devices::new(
             vec![Device { id: DeviceId::from_i64(7), tag: "X1".into(), class: Class::Terminal, plant: String::new(), place: String::new(), placements: vec![] }],
+            vec![],
             vec![info(1, Some(7), None, &["1"]), info(2, Some(7), Some(1), &["2"]), info(3, None, None, &[]), info(4, None, None, &[])],
         );
         let x = Family::new("Kle_X");
-        let main = MainSymbol { placement: PlacementId::from_i64(1), device: Some(DeviceId::from_i64(7)) };
+        let main = MainSymbol { placement: PlacementId::from_i64(1), device: Some(DeviceId::from_i64(7)), cable: None };
         assert_eq!(main_symbol(&s, &reg, &x, [120.0, 50.0]), Some(main), "the part next to it leads to its main symbol");
         assert_eq!(main_symbol(&s, &reg, &x, [105.0, 50.0]), Some(main));
         assert_eq!(main_symbol(&s, &reg, &x, [100.0, 50.0]), None, "only to the left");
@@ -298,6 +301,7 @@ mod tests {
         let (k1, k2) = (DeviceId::from_i64(1), DeviceId::from_i64(2));
         let reg = Devices::new(
             vec![d(1), d(2)],
+            vec![],
             vec![coil(10, 1, &[("NO_1", Some(99)), ("NC_2", None)]), coil(11, 1, &[("NO_1", None), ("NO_2", None), ("L1_0", None), ("L2_0", None), ("L3_0", None)]), coil(12, 2, &[("NO_1", None)])],
         );
         let new = PlacementId::from_i64(50);
@@ -318,7 +322,7 @@ mod tests {
         let k = Device { id: DeviceId::from_i64(1), tag: "K1".into(), class: Class::Coil, plant: String::new(), place: String::new(), placements: vec![] };
         let a = Device { id: DeviceId::from_i64(2), tag: "A3".into(), class: Class::PlcModule, plant: String::new(), place: String::new(), placements: vec![] };
         let card = PlacementInfo { name: "PCD3.E110: 8 Eingänge".into(), ..coil(21, 2, &[]) };
-        let reg = Devices::new(vec![k, a], vec![coil(10, 1, &[("NO_1", Some(20)), ("NC_2", None), ("SK_3", Some(21))]), coil(20, 1, &[]), card]);
+        let reg = Devices::new(vec![k, a], vec![], vec![coil(10, 1, &[("NO_1", Some(20)), ("NC_2", None), ("SK_3", Some(21))]), coil(20, 1, &[]), card]);
         assert_eq!(mirror_texts(&reg, PlacementId::from_i64(10)), vec!["/1020.1".to_string(), String::new(), "-A3 PCD3.E110  /1021.1".to_string()]);
         assert!(mirror_texts(&reg, PlacementId::from_i64(99)).is_empty());
     }
@@ -326,7 +330,7 @@ mod tests {
     #[test]
     fn a_new_terminal_takes_the_next_number_of_its_strip() {
         let k = |n| Device { id: DeviceId::from_i64(n), tag: format!("X{n}"), class: Class::Terminal, plant: String::new(), place: String::new(), placements: vec![] };
-        let reg = Devices::new(vec![k(7), k(8)], vec![info(1, Some(7), None, &["1", "1"]), info(2, Some(7), Some(1), &["4", "PE"]), info(3, Some(8), None, &["12"])]);
+        let reg = Devices::new(vec![k(7), k(8)], vec![], vec![info(1, Some(7), None, &["1", "1"]), info(2, Some(7), Some(1), &["4", "PE"]), info(3, Some(8), None, &["12"])]);
         assert_eq!(next_terminal_number(&reg, DeviceId::from_i64(7)), 5);
         assert_eq!(next_terminal_number(&reg, DeviceId::from_i64(9)), 1);
     }
@@ -344,7 +348,11 @@ mod tests {
         );
         let strip = Device { id: DeviceId::from_i64(7), tag: "X1".into(), class: Class::Terminal, plant: String::new(), place: String::new(), placements: vec![] };
         let reg = |more: &[&str]| {
-            Devices::new(vec![strip.clone()], vec![info(1, Some(7), None, &["1", "1"]), info(2, Some(7), Some(1), &["2", "2"]), info(3, Some(7), Some(1), &["3"]), info(4, Some(7), Some(1), more)])
+            Devices::new(
+                vec![strip.clone()],
+                vec![],
+                vec![info(1, Some(7), None, &["1", "1"]), info(2, Some(7), Some(1), &["2", "2"]), info(3, Some(7), Some(1), &["3"]), info(4, Some(7), Some(1), more)],
+            )
         };
         let x1 = DeviceId::from_i64(7);
         let between = TerminalInsert::Between;

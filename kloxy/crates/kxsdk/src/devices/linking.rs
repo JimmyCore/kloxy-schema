@@ -1,33 +1,35 @@
 use kxmodel::edit::{Edit, EditError, Figure, Fill, Schematic, Stroke};
-use kxmodel::{Class, DeviceId, Devices, ElementId, Field, PlacementId, Role, P};
+use kxmodel::{Class, DeviceId, Devices, ElementId, Field, PlacementId, Role, TagId, Tagged, P};
 
-/// Devices a view can be linked to, the likeliest first: a further terminal or part goes to a device with a main
-/// symbol of its class; a contact or other view to any device with a tag. Devices of the same class, then those on
-/// the view's sheet, nearest column first.
-pub fn link_candidates(devs: &Devices, view: PlacementId) -> Vec<DeviceId> {
+/// Devices or cables a view can be linked to, the likeliest first: a cable symbol goes to a cable, every other symbol
+/// to a device; a further terminal or part goes to one with a main symbol of its class; a contact or other view to
+/// any with a tag. Those of the same class, then those on the view's sheet, nearest column first.
+pub fn link_candidates(devs: &Devices, view: PlacementId) -> Vec<TagId> {
     let Some(v) = devs.placement(view) else { return vec![] };
     if v.role == Role::Main {
         return vec![];
     }
     let column = |loc: &str| loc.split('.').nth(1).and_then(|c| c.trim().parse::<i64>().ok()).unwrap_or(0);
-    let mut out: Vec<(bool, bool, i64, String, DeviceId)> = Vec::new();
-    for d in devs.devices().iter().filter(|d| !d.tag.trim().is_empty() && Some(d.id) != v.device) {
-        let views: Vec<_> = d.placements.iter().filter_map(|p| devs.placement(*p)).collect();
+    let own = devs.tagged_of(view).map(|t| t.id());
+    let mut out: Vec<(bool, bool, i64, String, TagId)> = Vec::new();
+    for d in devs.tagged().filter(|d| !d.tag().trim().is_empty() && Some(d.id()) != own && matches!(d, Tagged::Cable(_)) == (v.class == Class::Cable)) {
+        let views: Vec<_> = d.placements().iter().filter_map(|p| devs.placement(*p)).collect();
         let main = views.iter().find(|p| p.role == Role::Main);
         if v.role == Role::Part && main.is_none_or(|m| m.class != v.class) {
             continue;
         }
-        let same_class = views.iter().any(|p| p.class == v.class) || (v.class == Class::Switch && d.class == Class::Coil);
+        let coil = matches!(d, Tagged::Device(x) if x.class == Class::Coil);
+        let same_class = views.iter().any(|p| p.class == v.class) || (v.class == Class::Switch && coil);
         let here = views.iter().filter(|p| p.page == v.page).map(|p| (column(&p.location) - column(&v.location)).abs()).min();
-        out.push((!same_class, here.is_none(), here.unwrap_or(i64::MAX), d.tag.clone(), d.id));
+        out.push((!same_class, here.is_none(), here.unwrap_or(i64::MAX), d.tag().to_string(), d.id()));
     }
     out.sort();
     out.into_iter().map(|x| x.4).collect()
 }
 
-/// Makes the symbol `view` on `page` (any of its parts) a view of `device`.
-pub fn link<S: Schematic + ?Sized>(s: &mut S, page: i64, view: ElementId, device: DeviceId) -> Result<(), EditError> {
-    crate::ops::apply(s, page, |sheet| Edit::Link { sheet, view, device }).map(|_| ())
+/// Makes the symbol `view` on `page` (any of its parts) a view of the device or cable `to`.
+pub fn link<S: Schematic + ?Sized>(s: &mut S, page: i64, view: ElementId, to: TagId) -> Result<(), EditError> {
+    crate::ops::apply(s, page, |sheet| Edit::Link { sheet, view, to }).map(|_| ())
 }
 
 /// The model of sheet `page`, read first.
@@ -43,7 +45,7 @@ pub fn make_view<S: Schematic + ?Sized>(s: &mut S, page: i64, view: ElementId, d
         let t = m.device_of(view).and_then(|d| d.text(&Field::Pin)).map(|t| t.id).ok_or(EditError::WrongElement(view, "ein Symbol ohne Anschlussnamen"))?;
         crate::ops::apply(s, page, |sheet| Edit::SetPinName { sheet, pin: t, name: name.to_string() })?;
     }
-    link(s, page, view, device)
+    link(s, page, view, TagId::Device(device))
 }
 
 /// Space between the views and the dashed frame around them, in pt.
@@ -64,7 +66,7 @@ pub fn frame<S: Schematic + ?Sized>(s: &mut S, page: i64, views: &[ElementId], d
     let mut new = crate::ops::apply(s, page, |sheet| Edit::AddShape { sheet, figure: Figure::Rect { a: [x0, y0], b: [x1, y1] }, stroke, fill: Fill::None })?.new;
     let placed = crate::ops::place(s, page, &crate::library::electrical::device_name(), [x0, y1], None)?;
     let name = placed.first().and_then(|i| sheet_of(s, page).ok()?.device_of(*i).map(|d| d.symbol)).ok_or_else(|| EditError::Refused("Der Gerätename liess sich nicht setzen.".into()))?;
-    link(s, page, name, device)?;
+    link(s, page, name, TagId::Device(device))?;
     new.extend(placed);
     Ok(new)
 }

@@ -1,8 +1,8 @@
 //! Cable list (cores with colour and cross section), connection list and wire numbers ("Leiternummern"), read from the
 //! potentials of the project.
 //!
-//! * Cable cores are the cable symbols; the cable is their master. Type and text (cross-section) are the cable
-//!   attributes of the master (`PlacementInfo::cable`).
+//! * Cable cores are the cable symbols; the cable symbol is their master and shows the cable. Type and text
+//!   (cross-section) are the type data of that cable (`Cable::attrs`).
 //! * Ends of a core: the nearest device connection above and below it on the wire (terminals count, other cable
 //!   cores and interruption points do not).
 //! * Core colour: a hand entry per core is set; else estimated by potential (L1 brown, L2 black, L3 grey, N blue,
@@ -152,7 +152,7 @@ pub fn cable_cores(pot: &Potentials, devices: &Devices, tag_of: TagOf, overrides
         let pins = &pot.sym_pins[&id];
         let Some((page, net, name)) = pins.first().cloned() else { continue };
         let master = pot.root_of(id);
-        let attrs = devices.placement(master).and_then(|p| p.cable.clone()).unwrap_or_default();
+        let attrs = devices.cable_of(master).map(|c| c.attrs.clone()).unwrap_or_default();
         let section = attrs.text.map(|t| t.value).unwrap_or_default();
         let typ = attrs.article.map(|t| t.value).unwrap_or_default();
         let cable = tag_of(master, page);

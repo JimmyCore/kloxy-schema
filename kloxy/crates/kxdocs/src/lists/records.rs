@@ -41,7 +41,7 @@ pub fn needs_potentials(subject: Subject) -> bool {
 
 /// The subjects a list can show: those of the schematic, then the objects of the project.
 pub fn list_subjects() -> Vec<Subject> {
-    let mut out = vec![Subject::Device, Subject::Terminal, Subject::Core, Subject::Conductor, Subject::DataPoint, Subject::Sheet, Subject::SheetFunction];
+    let mut out = vec![Subject::Device, Subject::Cable, Subject::Terminal, Subject::Core, Subject::Conductor, Subject::DataPoint, Subject::Sheet, Subject::SheetFunction];
     out.extend(ObjectKind::ALL.iter().filter(|k| **k != ObjectKind::AttributeDef).map(|k| Subject::Object(*k)));
     out
 }
@@ -61,6 +61,7 @@ pub fn records(s: &Session, pot: Option<&Potentials>, src: Sources, subject: Sub
     Ok(match subject {
         Subject::Object(k) if k != ObjectKind::AttributeDef => project_records(src.project.ok_or(NO_PROJECT_FILE)?, k),
         Subject::Device => devices(s, src),
+        Subject::Cable => cable_records(&s.devices(), &s.index(), src),
         Subject::Terminal => terminals(s),
         Subject::DataPoint => data_points(s, pot()?, src),
         Subject::SheetFunction => sheet_functions(s, src),
@@ -95,16 +96,23 @@ pub fn device_records(devs: &kxmodel::Devices, ix: &kxmodel::ProjectIndex, place
         r.text("item", if x.article.trim().is_empty() { format!("({})", x.name.trim()) } else { x.article.trim().to_string() });
         r.text("sheet.number", x.page.to_string()).text("sheet.location.code", places.get(&x.page).cloned().unwrap_or_default());
         r.text("description", ix.text(x.id, &Field::Desc).map(|t| t.trim().replace('\n', " ")).unwrap_or_default());
-        match x.device.and_then(|d| devs.device(d)) {
+        // a cable symbol shows its cable: tag and place of the cable, class `cable`
+        let own = x.device.and_then(|d| devs.device(d)).map(kxmodel::Tagged::Device).or_else(|| x.cable.and_then(|c| devs.cable(c)).map(kxmodel::Tagged::Cable));
+        match own {
             Some(d) => {
-                let lagen: Vec<&str> = d.placements.iter().filter_map(|p| devs.placement(*p)).map(|p| p.location.as_str()).filter(|l| !l.is_empty()).collect();
-                r.text("tag", &d.tag).text("class", class_code(d.class)).text("plant.code", &d.plant).text("place.code", &d.place).text("locations", lagen.join(", "));
+                let class = match d {
+                    kxmodel::Tagged::Device(d) => d.class,
+                    kxmodel::Tagged::Cable(_) => kxmodel::Class::Cable,
+                };
+                r.text("tag", d.tag()).text("class", class_code(class)).text("plant.code", d.plant()).text("place.code", d.place()).text("locations", locations(devs, d.placements()));
                 if let Some(p) = src.project {
-                    put_plant_of_device(&mut r, p, &d.plant, &d.tag);
+                    put_plant_of_device(&mut r, p, d.plant(), d.tag());
                 }
-                r.number("parts", Some(d.placements.len() as f64));
-                if src.plant.is_some_and(|k| k.is_foreign(d.id)) {
-                    r.text("by_others", "true");
+                r.number("parts", Some(d.placements().len() as f64));
+                if let kxmodel::Tagged::Device(d) = d {
+                    if src.plant.is_some_and(|k| k.is_foreign(d.id)) {
+                        r.text("by_others", "true");
+                    }
                 }
             }
             None => {
@@ -121,6 +129,59 @@ pub fn device_records(devs: &kxmodel::Devices, ix: &kxmodel::ProjectIndex, place
         out.push(r);
     }
     out
+}
+
+/// The locations of the placements, joined (`102.3, 104.1`).
+fn locations(devs: &kxmodel::Devices, placements: &[kxmodel::PlacementId]) -> String {
+    let lagen: Vec<&str> = placements.iter().filter_map(|p| devs.placement(*p)).map(|p| p.location.as_str()).filter(|l| !l.is_empty()).collect();
+    lagen.join(", ")
+}
+
+/// One record per cable of the register, drawn or not: its attributes, and of its main symbol the description, the
+/// symbol and the article when the cable has none of its own. `ix` gives the texts of the symbols.
+pub fn cable_records(devs: &kxmodel::Devices, ix: &kxmodel::ProjectIndex, src: Sources) -> Vec<Record> {
+    let tag_of = |d: kxmodel::DeviceId| devs.device(d).map(|d| d.tag.clone()).unwrap_or_default();
+    devs.cables()
+        .iter()
+        .map(|c| {
+            let mut r = Record::new(true);
+            // the main symbol first: a cell edits it
+            let main = devs.placements_of_cable(c.id).find(|p| p.role == kxmodel::Role::Main);
+            r.syms = main.map(|m| m.id).into_iter().chain(c.placements.iter().copied().filter(|p| Some(*p) != main.map(|m| m.id))).collect();
+            r.page = main.or_else(|| devs.placements_of_cable(c.id).next()).map(|p| p.page).unwrap_or(0);
+            for (key, v) in kxproject::fields::cable_values(c, &tag_of) {
+                let path = match key {
+                    "plant" => "plant.code",
+                    "place" => "place.code",
+                    k => k,
+                };
+                if let Some(v) = v {
+                    put_plain(&mut r, path, &v);
+                }
+            }
+            r.text("locations", locations(devs, &c.placements));
+            if let Some(m) = main {
+                r.text("symbol", m.name.trim()).text("description", ix.text(m.id, &Field::Desc).map(|t| t.trim().replace('\n', " ")).unwrap_or_default());
+                if c.attrs.article.is_none() {
+                    r.text("article", m.article.trim());
+                }
+            }
+            if let Some(p) = src.project {
+                put_plant_of_device(&mut r, p, &c.plant, &c.tag);
+            }
+            r
+        })
+        .collect()
+}
+
+/// A value of the model in a record; the model holds no references.
+fn put_plain(r: &mut Record, path: &str, v: &kxproject::Value) {
+    match v {
+        kxproject::Value::Number(n) => r.number(path, Some(*n)),
+        kxproject::Value::Bool(b) => r.text(path, if *b { "true" } else { "false" }),
+        kxproject::Value::Text(t) => r.text(path, t.as_str()),
+        _ => r,
+    };
 }
 
 /// One record per terminal, in the order of the terminal plan. A terminal without a tag of its own belongs to the

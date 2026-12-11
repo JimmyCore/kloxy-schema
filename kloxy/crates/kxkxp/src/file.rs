@@ -2,8 +2,8 @@
 //!
 //! A schematic is a folder `<name>.kxs`:
 //! - `project.json`: format, version, name, the next ids and the sheets in the order of the book
-//! - `devices.jsonl`, `placements.jsonl`, `potentials.jsonl`, `symbols.jsonl`, `forms.jsonl`: one object per line,
-//!   sorted by id (symbols and forms by name)
+//! - `devices.jsonl`, `cables.jsonl`, `placements.jsonl`, `potentials.jsonl`, `symbols.jsonl`, `forms.jsonl`: one
+//!   object per line, sorted by id (symbols and forms by name)
 //! - `sheets/<number>.jsonl`: the head of the sheet in the first line, then one element per line, sorted by id
 //!
 //! Keys are English and carry their unit (`width_pt`, `cross_section_mm2`). Points are `[x, y]` in pt, y up. Colours
@@ -18,8 +18,8 @@ pub type Rect = [f64; 4];
 
 /// The value of `format` in `project.json`.
 pub const FORMAT: &str = "kloxy";
-/// The version this crate writes and reads.
-pub const VERSION: u32 = 1;
+/// The version this crate writes; older versions are read and brought up to it.
+pub const VERSION: u32 = 2;
 
 /// `project.json`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -32,6 +32,7 @@ pub struct ProjectFile {
     /// the id the next new sheet gets; ids are never given again
     pub next_sheet: u32,
     pub next_placement: i64,
+    /// the id the next device or cable gets; both take their ids from this one counter
     pub next_device: i64,
     pub next_potential: u32,
     /// the sheets in the order of the book
@@ -283,8 +284,9 @@ pub struct PlacementRec {
     pub texts: Vec<NumberedText>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub terminal: Option<Known<TerminalKind>>,
+    /// the cable a cable symbol shows; cores find it through their main symbol
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub cable: Option<CableRec>,
+    pub cable: Option<i64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub channel: Option<ChannelRec>,
 }
@@ -315,10 +317,17 @@ pub enum TerminalKind {
     N,
 }
 
-/// Attributes of a cable at its main symbol.
+/// `cables.jsonl`: a cable is a tag with its type data and all its placements; it may have none.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct CableRec {
+    pub id: i64,
+    /// tag without prefix, plant and place (`W1`)
+    pub tag: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub plant: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub place: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub article: Option<Known<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -329,6 +338,26 @@ pub struct CableRec {
     pub cross_section_mm2: Option<Known<f64>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub shielded: Option<Known<bool>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from: Option<Known<CableEnd>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub to: Option<Known<CableEnd>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub length_m: Option<Known<f64>>,
+    /// how it is laid (`Kabeltrasse`)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub laying: Option<Known<String>>,
+    /// what it is for (`Speisung`)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub purpose: Option<Known<String>>,
+}
+
+/// Where a cable starts or ends: `{"device": 7}` or `{"place": "UV1"}`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+pub enum CableEnd {
+    Device(i64),
+    Place(String),
 }
 
 /// Attributes of a PLC channel. Class and signal by their codes (`DI`, `AI`; `4-20mA`, `Pt1000`).
@@ -887,6 +916,7 @@ pub struct SheetFile {
 pub struct ProjectData {
     pub project: ProjectFile,
     pub devices: Vec<DeviceRec>,
+    pub cables: Vec<CableRec>,
     pub placements: Vec<PlacementRec>,
     pub potentials: Vec<PotentialRec>,
     pub symbols: Vec<SymbolRec>,

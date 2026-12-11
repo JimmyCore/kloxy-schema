@@ -111,7 +111,7 @@ impl Session {
             let (pge, anl, ort) = self.pge_of(num).unwrap_or((0, String::new(), String::new()));
             let p = self.project_mut().unwrap();
             let ken = match (&main, &tag) {
-                (Some(m), _) => m.device.map(|d| d.as_i64()),
+                (Some(m), _) => m.device.map(|d| d.as_i64()).or(m.cable.map(|c| c.as_i64())),
                 (None, Some(t)) => Some(p.intern_ken(t.trim_start_matches(['-', '=', '+']), &kind, &anl, &ort)),
                 _ => None,
             };
@@ -167,7 +167,7 @@ impl Session {
     /// sheet with its free texts (a sheet without symbols writes tags as free texts).
     pub(super) fn next_tag_number(&self, num: i64, letters: &str) -> i64 {
         if self.project().is_some() {
-            return placing::next_tag_number(self.devices().devices().iter().map(|d| d.tag.as_str()), letters);
+            return placing::next_tag_number(self.devices().tagged().map(|t| t.tag()), letters);
         }
         let Some(m) = self.model(num) else { return 1 };
         let tags = m.dev_texts().filter(|t| t.field == kxmodel::Field::Tag).map(|t| t.text.as_str());

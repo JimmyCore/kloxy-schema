@@ -1,12 +1,12 @@
-//! Gerätebaum und Objektliste für die linke Spalte (Logik aus `msedit`: shell/devices.rs):
+//! Device tree and object list for the left column:
 //!
-//! * `device_tree`: die Geräte des Projekts nach Art, dann nach Kennzeichen, darunter ihre Symbole mit Lage
-//!   (nur lesend, aus den Abschnitten KENNZEICHEN und SYMBOLS von `main.ewm`).
-//! * `page_objects`: die Objekte eines Blatts nach Typ (Geräte, Leitungen, Texte, Formen, Punkte); jede Zeile nennt
-//!   die Objektnummern, die ein Klick wählt, und die Stelle auf dem Blatt.
-//! * `locate_symbol`: Blatt und Objektnummern des Geräts zu einem Symbol des Projekts.
+//! * `device_tree`: the devices and cables of the project by kind, then by tag, below them their symbols with location
+//!   (read only, from the register of the project).
+//! * `page_objects`: the objects of a sheet by type (devices, wires, texts, shapes, points); each row names the
+//!   elements a click selects and the spot on the sheet.
+//! * `locate_symbol`: the elements of the device of a symbol of the project.
 //!
-//! Die AKS-Sicht (Navigator) liefert `Workspace::nav_rows` (`kxcore::project`).
+//! The plant view (navigator) is `Workspace::nav_rows` (`kxcore::project`).
 
 use crate::workspace::Document;
 
@@ -14,7 +14,7 @@ use kxewf::style::base_kind;
 use serde::Serialize;
 use std::collections::BTreeSet;
 
-/// Ein Symbol eines Geräts im Baum.
+/// A symbol of a device or cable in the tree.
 #[derive(Serialize, Clone, Debug)]
 pub struct DevRow {
     pub sym: kxmodel::PlacementId,
@@ -25,11 +25,11 @@ pub struct DevRow {
     pub page: Option<i64>,
 }
 
-/// Ein Kennzeichen mit seinen Symbolen.
+/// A tag with its symbols.
 #[derive(Serialize, Clone, Debug)]
 pub struct DevTag {
     pub label: String,
-    /// `=Anlage +Ort`
+    /// `=plant +place`
     pub place: String,
     pub rows: Vec<DevRow>,
 }
@@ -42,27 +42,29 @@ pub struct DevGroup {
 
 #[derive(Serialize, Clone, Debug)]
 pub struct DevTree {
-    /// der Baum gilt nur für Projekte (.ewf)
+    /// the tree is for projects only (.ewf)
     pub is_project: bool,
     pub groups: Vec<DevGroup>,
-    /// Zahl der Kennzeichen insgesamt
+    /// number of tags in all
     pub total: usize,
 }
 
 const TITLES: [&str; 5] = ["Geräte", "Abgänge", "Klemmen", "Kabel", "Weitere"];
 
-fn category(class: kxmodel::Class) -> usize {
-    use kxmodel::Class;
-    match class {
-        Class::Field(_) | Class::Equipment | Class::Protection => 0,
-        Class::Break | Class::PlcChannel => 1,
-        Class::Terminal => 2,
-        Class::Cable => 3,
-        _ => 4,
+fn category(t: &kxmodel::Tagged) -> usize {
+    use kxmodel::{Class, Tagged};
+    match t {
+        Tagged::Cable(_) => 3,
+        Tagged::Device(d) => match d.class {
+            Class::Field(_) | Class::Equipment | Class::Protection => 0,
+            Class::Break | Class::PlcChannel => 1,
+            Class::Terminal => 2,
+            _ => 4,
+        },
     }
 }
 
-/// Sortiert „Q2“ vor „Q10“.
+/// Sorts `Q2` before `Q10`.
 fn natural_key(s: &str) -> (String, u64, String) {
     let letters: String = s.chars().take_while(|c| !c.is_ascii_digit()).collect();
     let rest = &s[letters.len()..];
@@ -71,24 +73,24 @@ fn natural_key(s: &str) -> (String, u64, String) {
     (letters.to_lowercase(), digits.parse().unwrap_or(0), tail)
 }
 
-/// Eine Zeile der Objektliste.
+/// A row of the object list.
 #[derive(Serialize, Clone, Debug)]
 pub struct ObjRow {
-    /// Objektnummern, die ein Klick wählt (ein Gerät mit allen Teilen, eine Leitung mit allen Stücken)
+    /// the elements a click selects (a device with all its parts, a wire with all its pieces)
     pub ids: Vec<kxmodel::ElementId>,
     pub label: String,
     pub sub: String,
-    /// Mitte des Objekts auf dem Blatt
+    /// centre of the object on the sheet
     pub at: [f64; 2],
 }
 
-/// Objekte einer Art.
+/// Objects of one kind.
 #[derive(Serialize, Clone, Debug)]
 pub struct ObjGroup {
     /// `device`, `wire`, `text`, `shape`, `point`
     pub kind: &'static str,
     pub title: &'static str,
-    /// Zahl der Objekte (mehr als `rows`, wenn die Liste gekürzt ist)
+    /// number of objects (more than `rows` when the list is cut)
     pub total: usize,
     pub rows: Vec<ObjRow>,
 }
@@ -99,7 +101,7 @@ pub struct PageObjects {
     pub groups: Vec<ObjGroup>,
 }
 
-/// Mehr Zeilen je Art zeigt die Liste nicht.
+/// The list shows no more rows per kind.
 const ROWS_MAX: usize = 300;
 
 fn centre(b: [f64; 4]) -> [f64; 2] {
@@ -114,7 +116,7 @@ fn union(a: Option<[f64; 4]>, b: [f64; 4]) -> Option<[f64; 4]> {
 }
 
 impl Document {
-    /// Objekte des Blatts nach Typ. Formularteile (gesperrte Rahmen, Schriftfeld) fehlen.
+    /// The objects of the sheet by type, without form parts (locked frames, title block).
     pub fn page_objects(&self, page: i64) -> PageObjects {
         let mut res = PageObjects { page, groups: vec![] };
         let Some(s) = self.session.as_ref() else { return res };
@@ -127,7 +129,7 @@ impl Document {
         let mut text = ObjGroup { kind: "text", title: "Texte", total: 0, rows: vec![] };
         let mut shape = ObjGroup { kind: "shape", title: "Formen", total: 0, rows: vec![] };
         let mut point = ObjGroup { kind: "point", title: "Verbindungspunkte", total: 0, rows: vec![] };
-        // Geräte: jede Gruppe mit Kennzeichen oder Symbol
+        // devices: each group with tag or symbol
         for (a, _) in &groups {
             let Some(dv) = m.at_pos(*a).and_then(|id| m.device_of(id)) else { continue };
             let tag = dv.tag();
@@ -144,7 +146,7 @@ impl Document {
                 });
             }
         }
-        // einzelne Objekte ausserhalb der Gruppen
+        // single objects outside the groups
         let mut seen: BTreeSet<kxmodel::ElementId> = BTreeSet::new();
         for ((i, o), &id) in doc.objects.iter().enumerate().zip(&m.order) {
             if in_group(i) || seen.contains(&id) || o.is_locked() {
@@ -216,7 +218,7 @@ impl Document {
                 _ => {}
             }
         }
-        // geordnet von oben nach unten, dann links nach rechts (y wächst nach oben)
+        // top to bottom, then left to right (y grows upwards)
         for g in [&mut dev, &mut wire, &mut text, &mut shape, &mut point] {
             g.rows.sort_by(|a, b| b.at[1].round().total_cmp(&a.at[1].round()).then(a.at[0].total_cmp(&b.at[0])));
         }
@@ -224,27 +226,29 @@ impl Document {
         res
     }
 
-    /// Gerätebaum des Projekts: Art › Kennzeichen › Symbole. Einzelblätter haben keinen.
+    /// The device tree of the project: kind, tag, symbols. A single sheet has none.
     pub fn device_tree(&self) -> DevTree {
         let Some(s) = self.session.as_ref().filter(|s| s.project().is_some()) else { return DevTree { is_project: false, groups: vec![], total: 0 } };
         let devs = s.devices();
         let mut groups: Vec<DevGroup> = TITLES.iter().map(|t| DevGroup { title: t, tags: Vec::new() }).collect();
-        for d in devs.devices() {
+        for d in devs.tagged() {
             let mut place = String::new();
-            if !d.plant.is_empty() {
+            if !d.plant().is_empty() {
                 place.push('=');
-                place.push_str(&d.plant);
+                place.push_str(d.plant());
             }
-            if !d.place.is_empty() {
+            if !d.place().is_empty() {
                 if !place.is_empty() {
                     place.push(' ');
                 }
                 place.push('+');
-                place.push_str(&d.place);
+                place.push_str(d.place());
             }
-            let label = if d.tag.is_empty() { "(ohne Kennz.)".to_string() } else { format!("-{}", d.tag) };
-            let rows = devs
-                .placements_of(d.id)
+            let label = if d.tag().is_empty() { "(ohne Kennz.)".to_string() } else { format!("-{}", d.tag()) };
+            let rows = d
+                .placements()
+                .iter()
+                .filter_map(|p| devs.placement(*p))
                 .map(|p| DevRow {
                     sym: p.id,
                     name: p.name.clone(),
@@ -254,7 +258,7 @@ impl Document {
                     page: p.location.split('.').next().and_then(|n| n.trim().parse::<i64>().ok()).filter(|n| *n > 0),
                 })
                 .collect();
-            groups[category(d.class)].tags.push(DevTag { label, place, rows });
+            groups[category(&d)].tags.push(DevTag { label, place, rows });
         }
         for g in &mut groups {
             g.tags.retain(|t| !t.rows.is_empty());
@@ -268,7 +272,7 @@ impl Document {
         DevTree { is_project: true, groups, total }
     }
 
-    /// Das Gerät zum Symbol `sym` auf Blatt `page`: alle Objektnummern der Gruppe (leer, wenn es nicht dort steht).
+    /// The device of symbol `sym` on sheet `page`: all elements of its group (empty when it is not there).
     pub fn locate_symbol(&self, page: i64, sym: kxmodel::PlacementId) -> Vec<kxmodel::ElementId> {
         let Some(m) = self.model(page) else { return vec![] };
         m.placement(sym).map(|d| d.members.clone()).unwrap_or_default()

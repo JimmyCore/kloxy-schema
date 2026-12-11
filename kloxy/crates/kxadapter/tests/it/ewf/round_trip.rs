@@ -234,6 +234,7 @@ fn register(data: &ProjectData, sheets: &[SheetFile]) -> Vec<String> {
     }
     let number: HashMap<i64, usize> = order.iter().enumerate().map(|(i, p)| (*p, i)).collect();
     let tags: HashMap<i64, &str> = data.devices.iter().map(|d| (d.id, d.tag.as_str())).collect();
+    let cables: HashMap<i64, &str> = data.cables.iter().map(|c| (c.id, c.tag.as_str())).collect();
     let sheet_numbers: HashMap<u32, i64> = data.project.sheets.iter().map(|e| (e.id, e.number)).collect();
     let link = |v: &mut Value, key: &str| {
         if let Some(id) = v.get(key).and_then(Value::as_i64) {
@@ -249,6 +250,7 @@ fn register(data: &ProjectData, sheets: &[SheetFile]) -> Vec<String> {
             v["id"] = Value::from(at);
             v["sheet"] = Value::from(sheet_numbers.get(&p.sheet).copied().unwrap_or(0));
             v["device"] = p.device.and_then(|d| tags.get(&d)).map_or(Value::Null, |t| Value::from(*t));
+            v["cable"] = p.cable.and_then(|c| cables.get(&c)).map_or(Value::Null, |t| Value::from(*t));
             for k in ["master", "partner", "card"] {
                 link(&mut v, k);
             }

@@ -127,7 +127,7 @@ const RULE_OFF: &str = "Die Kennzeichnung nach Pfad ist aus (erst „pfad“ ein
 /// Sets the path rule of a kloxy schematic as one undo step; the tags follow it in the same step. `say` makes the
 /// message from the number of renamed devices.
 fn kloxy_rule(w: &mut Workspace, rule: Option<kxkxp::file::PathTags>, say: impl FnOnce(usize) -> String) -> CommandOut {
-    let tags = |w: &Workspace| -> std::collections::HashMap<kxmodel::DeviceId, String> { w.doc.devices().devices().iter().map(|d| (d.id, d.tag.clone())).collect() };
+    let tags = |w: &Workspace| -> std::collections::HashMap<kxmodel::TagId, String> { w.doc.devices().tagged().map(|d| (d.id(), d.tag().to_string())).collect() };
     let before = tags(w);
     let page = w.doc.page_nums().first().copied().unwrap_or(0);
     match w.doc.edit_kloxy(page, false, |k| Ok(k.set_path_rule(rule))) {

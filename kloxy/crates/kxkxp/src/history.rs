@@ -1,12 +1,12 @@
 //! Undo for a kloxy schematic: what changed between two states, by id. Per sheet only the items that are new, gone or
-//! different, the order of the items and the drawing order; in the device register only the devices and placements that
-//! are new, gone or different, and so the definitions of the symbols in use; in the book the sheets that came or went,
+//! different, the order of the items and the drawing order; in the register only the devices, cables and placements
+//! that are new, gone or different, and so the definitions of the symbols in use; in the book the sheets that came or went,
 //! the list of sheets, the project texts, the path rule and the names of plants and places. `revert` takes the change
 //! back, `apply` brings it again. Both merge with what someone else did since, with the same rules as an EWF project:
 //! only this change goes, what both changed stays as it is now and is counted, and ids never come back for something
 //! new.
 
-use crate::file::{DeviceRec, Item, Levels, Part, PathTags, PlacementRec, SheetEntry, SheetFile, SheetHead, SymbolRec};
+use crate::file::{CableRec, DeviceRec, Item, Levels, Part, PathTags, PlacementRec, SheetEntry, SheetFile, SheetHead, SymbolRec};
 use crate::model;
 use crate::store::Project;
 use kxmodel::edit::{merge_order, History, Undo};
@@ -24,6 +24,7 @@ pub struct Mark {
     sheets: BTreeMap<u32, SheetFile>,
     placements: Vec<PlacementRec>,
     devices: Vec<DeviceRec>,
+    cables: Vec<CableRec>,
     symbols: Vec<SymbolRec>,
 }
 
@@ -117,6 +118,7 @@ pub struct Step {
     sheets: Vec<SheetStep>,
     placements: Keyed<i64, PlacementRec>,
     devices: Keyed<i64, DeviceRec>,
+    cables: Keyed<i64, CableRec>,
     symbols: Keyed<String, SymbolRec>,
     /// what the change did, as operations of the model
     changes: Vec<Change>,
@@ -215,6 +217,7 @@ impl Project {
         let data = &mut self.folder.data;
         conflicts += step.placements.run(&mut data.placements, |p| p.id, back).2;
         conflicts += step.devices.run(&mut data.devices, |d| d.id, back).2;
+        conflicts += step.cables.run(&mut data.cables, |c| c.id, back).2;
         conflicts += step.symbols.run(&mut data.symbols, |s| s.name.clone(), back).2;
         // the register feeds the models of every sheet
         self.forget_all();
@@ -236,6 +239,7 @@ impl History for Project {
             sheets: self.folder.loaded_sheets().map(|f| (f.head.id, f.clone())).collect(),
             placements: data.placements.clone(),
             devices: data.devices.clone(),
+            cables: data.cables.clone(),
             symbols: data.symbols.clone(),
         }
     }
@@ -267,11 +271,13 @@ impl History for Project {
         }
         let placements = Keyed::between(&mark.placements, &self.folder.data.placements, |p| p.id);
         let devices = Keyed::between(&mark.devices, &self.folder.data.devices, |d| d.id);
+        let cables = Keyed::between(&mark.cables, &self.folder.data.cables, |c| c.id);
         let symbols = Keyed::between(&mark.symbols, &self.folder.data.symbols, |s| s.name.clone());
         // the models before need the register as it was
         let mut before = self.folder.data.clone();
         before.placements = mark.placements.clone();
         before.devices = mark.devices.clone();
+        before.cables = mark.cables.clone();
         before.symbols = mark.symbols.clone();
         changes.extend(pairs.iter().filter_map(|(a, b)| {
             let ops = op::diff(&model::sheet(a, &before), &model::sheet(b, &self.folder.data));
@@ -281,7 +287,7 @@ impl History for Project {
         let texts = (mark.texts != project.texts).then(|| Box::new((mark.texts.clone(), project.texts.clone())));
         let rule = (mark.rule != project.path_tags).then(|| Box::new((mark.rule.clone(), project.path_tags.clone())));
         let levels = (mark.levels != project.levels).then(|| Box::new((mark.levels.clone(), project.levels.clone())));
-        Step { book, came, gone, texts, rule, levels, next_sheet: project.next_sheet, sheets, placements, devices, symbols, changes }
+        Step { book, came, gone, texts, rule, levels, next_sheet: project.next_sheet, sheets, placements, devices, cables, symbols, changes }
     }
 }
 
@@ -306,6 +312,7 @@ impl Undo<Project> for Step {
             && self.sheets.is_empty()
             && self.placements.is_empty()
             && self.devices.is_empty()
+            && self.cables.is_empty()
             && self.symbols.is_empty()
     }
 }
