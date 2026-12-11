@@ -1,6 +1,7 @@
 //! What the project keeps of a device besides its sheets: the attributes set by hand and the tags the path rule leaves.
 
 use super::Project;
+use crate::file::PathTags;
 use crate::map;
 use kxmodel::edit::EditError;
 use kxmodel::{DeviceAttrs, DeviceId};
@@ -22,6 +23,20 @@ impl Project {
         let rec = self.folder.data.devices.iter_mut().find(|d| d.id == device.as_i64()).ok_or_else(|| EditError::Refused("Das Gerät gibt es im Projekt nicht.".into()))?;
         let new = map::attrs_rec(attrs);
         Ok(std::mem::replace(&mut rec.attrs, new.clone()) != new)
+    }
+
+    /// The path rule of the project, `None` = tags numbered on.
+    pub fn path_rule(&self) -> Option<&PathTags> {
+        self.folder.data.project.path_tags.as_ref()
+    }
+
+    /// Sets the path rule (`None` = number on); the tags marked as given by hand stay marked. Returns whether that
+    /// changed anything. The tags follow the new rule with the next edit that applies it.
+    pub fn set_path_rule(&mut self, rule: Option<PathTags>) -> bool {
+        let project = &mut self.folder.data.project;
+        let fixed = project.path_tags.as_ref().map(|r| r.fixed.clone()).unwrap_or_default();
+        let new = rule.map(|r| PathTags { fixed: if r.fixed.is_empty() { fixed } else { r.fixed }, ..r });
+        std::mem::replace(&mut project.path_tags, new.clone()) != new
     }
 
     /// Marks the tag of a device as given by hand, so the path rule leaves it (`on`), or gives it back to the rule;

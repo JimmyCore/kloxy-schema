@@ -20,6 +20,16 @@ pub(super) fn tag_rule(w: &mut Workspace, arg: &str) -> CommandOut {
         "nummer" | "fortlaufend" | "" => "",
         other => return failed(w, format!("Regel „{other}“ unbekannt: pfad oder nummer.")),
     };
+    if w.doc.session.is_none() {
+        let rule = (want == "pfad").then(|| w.doc.kloxy.as_ref().and_then(|k| k.path_rule().cloned()).unwrap_or_default());
+        return kloxy_rule(w, rule, |n| {
+            if want.is_empty() {
+                "Kennzeichnung fortlaufend: die Kennzeichen bleiben, wie sie sind.".into()
+            } else {
+                format!("Kennzeichnung nach Blatt und Pfad: {n} Kennzeichen umbenannt.")
+            }
+        });
+    }
     if w.doc.session.as_ref().and_then(|s| s.project()).is_none() {
         return failed(w, "Das braucht ein Projekt mit Blättern.");
     }
@@ -75,6 +85,13 @@ fn tag_pattern(w: &mut Workspace, pattern: &str) -> CommandOut {
             return failed(w, e);
         }
     }
+    if w.doc.session.is_none() {
+        let Some(rule) = w.doc.kloxy.as_ref().and_then(|k| k.path_rule().cloned()) else { return failed(w, RULE_OFF) };
+        let example = kxmodel::pathtags::path_base(if value.is_empty() { std } else { value }, "M", 101, 2);
+        return kloxy_rule(w, Some(kxkxp::file::PathTags { pattern: value.to_string(), ..rule }), |n| {
+            format!("Muster der Kennzeichnung nach Pfad: -{example} für einen Motor auf Blatt 101, Pfad 2; {n} Kennzeichen umbenannt.")
+        });
+    }
     if w.doc.session.as_ref().and_then(|s| s.project()).is_none() {
         return failed(w, "Das braucht ein Projekt mit Blättern.");
     }
@@ -103,6 +120,26 @@ fn tag_pattern(w: &mut Workspace, pattern: &str) -> CommandOut {
     w.doc.touch_all();
     let pages = w.doc.loaded_pages();
     done(w, msg, pages)
+}
+
+const RULE_OFF: &str = "Die Kennzeichnung nach Pfad ist aus (erst „pfad“ einschalten).";
+
+/// Sets the path rule of a kloxy schematic as one undo step; the tags follow it in the same step. `say` makes the
+/// message from the number of renamed devices.
+fn kloxy_rule(w: &mut Workspace, rule: Option<kxkxp::file::PathTags>, say: impl FnOnce(usize) -> String) -> CommandOut {
+    let tags = |w: &Workspace| -> std::collections::HashMap<kxmodel::DeviceId, String> { w.doc.devices().devices().iter().map(|d| (d.id, d.tag.clone())).collect() };
+    let before = tags(w);
+    let page = w.doc.page_nums().first().copied().unwrap_or(0);
+    match w.doc.edit_kloxy(page, false, |k| Ok(k.set_path_rule(rule))) {
+        Ok(done) if !done.value => self::done(w, "Kennzeichnung: schon so eingestellt.", vec![]),
+        Ok(_) => {
+            let after = tags(w);
+            let renamed = after.iter().filter(|(id, tag)| before.get(id).is_some_and(|b| b != *tag)).count();
+            let pages = w.doc.loaded_pages();
+            self::done(w, say(renamed), pages)
+        }
+        Err(e) => failed(w, e.to_string()),
+    }
 }
 
 /// Sets the numbering kind in the header `bmk` (first part; additions like `_pre_upr` stay). `false`: nothing changed.
@@ -138,6 +175,15 @@ fn tag_option(w: &mut Workspace, key: &str, val: &str) -> CommandOut {
         ("kabel", "fortlaufend" | "nummer") => (2, true),
         _ => return failed(w, format!("„{key}={val}“ unbekannt: index=stabil|neu, leisten=ganz|aufteilen, kabel=pfad|fortlaufend.")),
     };
+    if w.doc.session.is_none() {
+        let Some(rule) = w.doc.kloxy.as_ref().and_then(|k| k.path_rule().cloned()) else { return failed(w, RULE_OFF) };
+        let rule = match field {
+            0 => kxkxp::file::PathTags { reorder: on, ..rule },
+            2 => kxkxp::file::PathTags { running_cables: on, ..rule },
+            _ => return failed(w, crate::commands::EWF_ONLY),
+        };
+        return kloxy_rule(w, Some(rule), |n| format!("Kennzeichnung eingestellt, {n} Kennzeichen umbenannt."));
+    }
     if w.doc.session.as_ref().and_then(|s| s.project()).is_none() {
         return failed(w, "Das braucht ein Projekt mit Blättern.");
     }

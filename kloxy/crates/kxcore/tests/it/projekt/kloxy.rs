@@ -1487,3 +1487,30 @@ fn options_add_ons_and_slots_work_on_a_kloxy_schematic_as_on_its_original() {
     }
     assert_eq!((option(&k), addons(&k), seat(&k)), (vec![], vec![], None));
 }
+
+/// Switching the tag rule, its pattern and its index option works on a kloxy schematic as on its original: the same
+/// tags, each switch one undo step.
+#[test]
+fn the_tag_rule_switches_on_a_kloxy_schematic_as_on_its_original() {
+    let _einst = kxcore::settings::SettingsHere::enter();
+    let (mut ewf, mut k, _p) = pair_with("kxs-tagrule", |w| assert!(kxcore::exec_arg(w, "proj.tagrule", Some("nummer")).ok));
+    let num = 102;
+    let start = tags(&k, num);
+    assert_eq!(start, tags(&ewf, num));
+    for arg in ["pfad", "muster={bk}{blatt}{pfad}", "index=neu"] {
+        for w in [&mut ewf, &mut k] {
+            let r = kxcore::exec_arg(w, "proj.tagrule", Some(arg));
+            assert!(r.ok, "{arg}: {}", r.message);
+        }
+        assert_eq!(apart(&k, &ewf, num), Apart::default(), "the same tags after {arg}");
+    }
+    assert_ne!(tags(&k, num), start, "the rule renamed");
+    assert!(!kxcore::exec_arg(&mut k, "proj.tagrule", Some("leisten=aufteilen")).ok, "split strips need EWF");
+    for w in [&mut ewf, &mut k] {
+        assert!(kxcore::exec_arg(w, "proj.tagrule", Some("nummer")).ok);
+        for _ in 0..4 {
+            assert!(exec(w, "edit.undo").ok);
+        }
+        assert_eq!(tags(w, num), start, "four undo steps back to the start");
+    }
+}

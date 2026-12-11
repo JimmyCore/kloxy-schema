@@ -5,7 +5,7 @@
 //! since, with the same rules as an EWF project: only this change goes, what both changed stays as it is now and is
 //! counted, and ids never come back for something new.
 
-use crate::file::{DeviceRec, Item, Part, PlacementRec, SheetEntry, SheetFile, SheetHead, SymbolRec};
+use crate::file::{DeviceRec, Item, Part, PathTags, PlacementRec, SheetEntry, SheetFile, SheetHead, SymbolRec};
 use crate::model;
 use crate::store::Project;
 use kxmodel::edit::{merge_order, History, Undo};
@@ -17,8 +17,8 @@ use std::hash::Hash;
 pub struct Mark {
     book: Vec<SheetEntry>,
     texts: [String; 3],
-    /// the devices whose tags the path rule leaves
-    fixed: Vec<i64>,
+    /// the path rule with the devices whose tags it leaves
+    rule: Option<PathTags>,
     sheets: BTreeMap<u32, SheetFile>,
     placements: Vec<PlacementRec>,
     devices: Vec<DeviceRec>,
@@ -106,8 +106,8 @@ pub struct Step {
     gone: Vec<SheetFile>,
     /// the project texts before, after, when they changed
     texts: Option<Box<([String; 3], [String; 3])>>,
-    /// the devices whose tags the path rule leaves, before and after, when they changed
-    fixed: Option<Box<(Vec<i64>, Vec<i64>)>>,
+    /// the path rule (with the devices whose tags it leaves) before and after, when it changed
+    rule: Option<Box<(Option<PathTags>, Option<PathTags>)>>,
     /// the id the next new sheet gets, after the change; ids are never given again
     next_sheet: u32,
     sheets: Vec<SheetStep>,
@@ -186,10 +186,10 @@ impl Project {
                 conflicts += 1;
             }
         }
-        if let (Some(t), Some(rule)) = (&step.fixed, project.path_tags.as_mut()) {
+        if let Some(t) = &step.rule {
             let (from, to) = if back { (&t.1, &t.0) } else { (&t.0, &t.1) };
-            if rule.fixed == *from {
-                rule.fixed = to.clone();
+            if project.path_tags == *from {
+                project.path_tags = to.clone();
             } else {
                 conflicts += 1;
             }
@@ -219,7 +219,7 @@ impl History for Project {
         Mark {
             book: data.project.sheets.clone(),
             texts: data.project.texts.clone(),
-            fixed: data.project.path_tags.as_ref().map(|r| r.fixed.clone()).unwrap_or_default(),
+            rule: data.project.path_tags.clone(),
             sheets: self.folder.loaded_sheets().map(|f| (f.head.id, f.clone())).collect(),
             placements: data.placements.clone(),
             devices: data.devices.clone(),
@@ -266,9 +266,8 @@ impl History for Project {
         }));
         let book = Keyed::between(&mark.book, &project.sheets, |s| s.id);
         let texts = (mark.texts != project.texts).then(|| Box::new((mark.texts.clone(), project.texts.clone())));
-        let now = project.path_tags.as_ref().map(|r| r.fixed.clone()).unwrap_or_default();
-        let fixed = (mark.fixed != now).then(|| Box::new((mark.fixed.clone(), now)));
-        Step { book, came, gone, texts, fixed, next_sheet: project.next_sheet, sheets, placements, devices, symbols, changes }
+        let rule = (mark.rule != project.path_tags).then(|| Box::new((mark.rule.clone(), project.path_tags.clone())));
+        Step { book, came, gone, texts, rule, next_sheet: project.next_sheet, sheets, placements, devices, symbols, changes }
     }
 }
 
@@ -286,6 +285,6 @@ impl Undo<Project> for Step {
     }
 
     fn is_empty(&self) -> bool {
-        self.book.is_empty() && self.texts.is_none() && self.fixed.is_none() && self.sheets.is_empty() && self.placements.is_empty() && self.devices.is_empty() && self.symbols.is_empty()
+        self.book.is_empty() && self.texts.is_none() && self.rule.is_none() && self.sheets.is_empty() && self.placements.is_empty() && self.devices.is_empty() && self.symbols.is_empty()
     }
 }

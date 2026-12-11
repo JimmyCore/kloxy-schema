@@ -179,7 +179,7 @@ pub const COMMANDS: &[CommandSpec] = &[
     CommandSpec::project("pr.label").inner(),
     CommandSpec::project("pr.link").inner(),
     CommandSpec::project("pr.chain").inner(),
-    CommandSpec::project("proj.tagrule"),
+    CommandSpec::project("proj.tagrule").kloxy(),
     CommandSpec::page("check.designations").kloxy(),
     CommandSpec::project("proj.designations.apply"),
     CommandSpec::page("check.standard").kloxy(),
