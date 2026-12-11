@@ -143,7 +143,7 @@ pub fn parts_overview(s: &Session, src: &ArtPaths) -> Result<PartsOverview, Stri
 pub fn parts_table_spec(s: &Session, plant: Option<&KProject>, src: &ArtPaths) -> Result<TableSpec, String> {
     guard(s)?;
     let def = crate::lists::shipped_def("bauteile").expect("the parts list is shipped");
-    let d = crate::lists::list(s, None, crate::lists::Sources { plant, articles: src }, def)?;
+    let d = crate::lists::list(s, None, crate::lists::Sources { plant, articles: src, project: None }, def)?;
     if d.rows.is_empty() {
         return Err("Keine Geräte im Projekt.".into());
     }

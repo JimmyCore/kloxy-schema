@@ -102,16 +102,16 @@ pub fn data(s: &mut Session, plant: Option<&KProject>, kind: &str, src: &ArtPath
         Some(k) => shipped_def(k.id).filter(|_| k.has_data).ok_or_else(|| format!("Für „{}“ gibt es keine Daten (Listenobjekt: die Zeilen folgen dem Projekt).", k.title))?,
         None => shipped_def(kind.trim()).filter(|d| crate::evaluations::eval_kinds().iter().any(|k| k.id == d.id)).ok_or_else(|| format!("Listenart „{kind}“ gibt es nicht."))?,
     };
-    data_of(s, plant, def, src)
+    data_of(s, Sources { plant, articles: src, project: None }, def)
 }
 
 /// Data of any list definition, shipped or not.
-pub fn data_of(s: &mut Session, plant: Option<&KProject>, def: &ListDef, src: &ArtPaths) -> Result<ListData, String> {
-    Ok(run(def, &records_of(s, plant, def, src)?))
+pub fn data_of(s: &mut Session, src: Sources, def: &ListDef) -> Result<ListData, String> {
+    Ok(run(def, &records_of(s, src, def)?))
 }
 
 /// The records a definition reads, with what its subject needs loaded first.
-fn records_of(s: &mut Session, plant: Option<&KProject>, def: &ListDef, src: &ArtPaths) -> Result<Vec<Record>, String> {
+fn records_of(s: &mut Session, src: Sources, def: &ListDef) -> Result<Vec<Record>, String> {
     if s.project().is_none() {
         return Err(NOT_A_PROJECT.into());
     }
@@ -120,7 +120,7 @@ fn records_of(s: &mut Session, plant: Option<&KProject>, def: &ListDef, src: &Ar
         s.load_terminal_pages().map_err(|e| format!("Die Blätter mit Klemmen konnten nicht gelesen werden: {e}"))?;
     }
     let pot = if needs_potentials(subject) { Some(s.potentials().map_err(|e| format!("Die Netze konnten nicht gebildet werden: {e}"))?) } else { None };
-    records(s, pot.as_deref(), Sources { plant, articles: src }, subject)
+    records(s, pot.as_deref(), src, subject)
 }
 
 /// A definition run on the open project while it is edited: its rows, its problems and how many records have a value
@@ -136,12 +136,13 @@ pub struct Preview {
 }
 
 /// Runs `def` on the project. A definition with problems still runs: unknown fields stay empty.
-pub fn preview(s: &mut Session, plant: Option<&KProject>, def: &ListDef, src: &ArtPaths) -> Result<Preview, String> {
-    let problems = super::library::problems(def);
+pub fn preview(s: &mut Session, src: Sources, def: &ListDef) -> Result<Preview, String> {
+    let mut problems = super::library::problems(def);
+    problems.extend(super::library::unknown_attributes(def, src.project));
     if def.subject().is_err() || problems.iter().any(|p| p.starts_with("Listen über")) {
         return Ok(Preview { problems, ..Default::default() });
     }
-    let recs = records_of(s, plant, def, src)?;
+    let recs = records_of(s, src, def)?;
     let mut counts: std::collections::HashMap<&str, usize> = std::collections::HashMap::new();
     for r in &recs {
         for p in r.paths() {

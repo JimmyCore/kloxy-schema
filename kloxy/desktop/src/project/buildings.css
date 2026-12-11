@@ -1,0 +1,16 @@
+/* Window «Gebäude und Anlagen»: list or tree left, the form of the chosen entry right. */
+.sg-bld { display: grid; grid-template-columns: 380px 1fr; min-height: 0; height: 100%; }
+.sg-bld-list { display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--line); }
+.sg-bld-tabs { flex: none; display: flex; gap: 4px; padding: 8px; border-bottom: 1px solid var(--line); }
+.sg-bld-rows { flex: 1; min-height: 0; overflow: auto; }
+.sg-bld-item { display: flex; gap: 8px; align-items: center; height: 26px; padding-right: 10px; cursor: default; white-space: nowrap; }
+.sg-bld-item:hover { background: var(--surface-2); }
+.sg-bld-item.is-on { background: var(--on-bg); }
+.sg-bld-item > span:nth-of-type(2) { flex: 1; overflow: hidden; text-overflow: ellipsis; }
+.sg-bld-item > .sg-muted:first-of-type { width: 64px; flex: none; }
+.sg-bld-form { min-height: 0; overflow-y: auto; }
+.sg-bld-row { display: grid; grid-template-columns: var(--form-label) 1fr; gap: 8px; align-items: center; min-height: var(--form-row); padding: 0 var(--form-pad); }
+.sg-bld-row .sg-input { min-width: 0; }
+.sg-bld-pair { display: grid; grid-template-columns: 90px 1fr; gap: 6px; }
+.sg-bld-serves { display: flex; flex-direction: column; gap: 2px; padding: 0 var(--form-pad); max-height: 220px; overflow-y: auto; }
+.sg-bld-acts { display: flex; gap: 6px; padding: 12px var(--form-pad); }

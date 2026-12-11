@@ -62,3 +62,32 @@ fn a_company_list_from_a_preset_shows_like_a_shipped_one_and_the_project_can_rep
     assert!(w.doc.list_def_remove("geraete", Origin::Company).unwrap_err().contains("gibt es"));
     assert!(w.doc.list_def_save(&parts, Origin::Shipped).unwrap_err().contains("nicht ändern"));
 }
+
+#[test]
+fn a_company_attribute_of_plants_appears_in_an_own_list() {
+    use kxproject::{AttributeDef, AttributeOf, Date, Edit, Holder, Object, ObjectId, ObjectKind, Value, ValueType};
+    let p = kxtest::Projekt::mehrzweckhalle("kxcore-own-lists-attr");
+    let firma = p.firma();
+    let _firma = kxcore::projdata::CompanyDirHere::enter(&firma);
+    let mut w = Workspace::open(p.path());
+    assert!(w.project_create().ok);
+    let project = &mut w.doc.project.as_mut().expect("a project").project;
+    let plant = project.objects().plants.iter().next().map(|(id, _)| ObjectId::from(id)).expect("the sample has plants");
+    let def = AttributeDef { key: "warranty_until".into(), label: "Garantie bis".into(), applies_to: AttributeOf::Objects(ObjectKind::Plant), value_type: ValueType::Date, required: false };
+    let Some(ObjectId::AttributeDef(attr)) = project.apply(&Edit::Add(Object::AttributeDef(def))).unwrap().new else { unreachable!() };
+    project.apply(&Edit::SetValue { on: Holder::Object(plant), attribute: attr, value: Some(Value::Date(Date::new(2029, 3, 31).unwrap())) }).unwrap();
+
+    let lib = w.doc.list_library();
+    let plants = lib.subjects.iter().find(|s| s.key == "plant").expect("plants are a subject");
+    assert!(plants.fields.iter().any(|f| f.path == "attr.warranty_until"));
+    let def: li::ListDef = serde_json::from_value(json!({
+        "id": "garantien", "title": "Garantien", "subject": "plant",
+        "filter": [{ "path": "attr.warranty_until", "set": true }],
+        "columns": [{ "header": "Anlage", "value": { "field": "code" } }, { "header": "Garantie bis", "value": { "field": "attr.warranty_until" } }]
+    }))
+    .unwrap();
+    w.doc.list_def_save(&def, Origin::Company).unwrap();
+    let t = w.doc.table_data("garantien").unwrap();
+    assert_eq!(t.rows.len(), 1);
+    assert_eq!(t.rows[0][1], "31.03.2029");
+}

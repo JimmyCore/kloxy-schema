@@ -93,6 +93,7 @@ export const ICONS: Record<string, Icon> = {
   "proj.data": IdentificationCard,
   "proj.company": Buildings,
   "proj.addressbook": AddressBook,
+  "proj.buildings": Buildings,
   "proj.number": ListNumbers,
   "proj.tagrule": Path,
   "proj.translate": Translate,
