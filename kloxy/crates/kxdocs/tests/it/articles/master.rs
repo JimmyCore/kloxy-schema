@@ -67,9 +67,11 @@ fn a_type_is_set_on_a_device_of_the_session() {
     s.ensure_loaded(page).unwrap();
     let d = s.model(page).unwrap().devices.iter().find(|d| d.placement.is_some()).cloned().expect("a device on sheet 102");
     let sym = d.placement.unwrap();
-    assert_eq!(apply_type(&mut s, page, sym, d.symbol, "XY-1", &src), "Artikeltyp XY-1 gesetzt.");
-    assert_eq!(kxsdk::plant::article::typ_of(&s, page, sym), "XY-1");
-    assert_eq!(apply_type(&mut s, page, sym, d.symbol, "", &src), "Artikeltyp entfernt.");
+    let typ = |s: &kxewf::session::Session| s.model(page).unwrap().placement(sym).map(|d| d.article.clone()).unwrap_or_default();
+    assert_eq!(apply_type(&mut s, page, d.symbol, "XY-1", &src).as_deref(), Ok("Artikeltyp XY-1 gesetzt."));
+    assert_eq!(typ(&s), "XY-1");
+    assert_eq!(apply_type(&mut s, page, d.symbol, "", &src).as_deref(), Ok("Artikeltyp entfernt."));
+    assert_eq!(typ(&s), "");
 }
 
 #[test]

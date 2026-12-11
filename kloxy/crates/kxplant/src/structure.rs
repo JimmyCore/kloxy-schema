@@ -493,16 +493,32 @@ impl PropsChange {
 
 /// Checks a patch against the current properties.
 pub fn plan_props(cur: &PageProps, patch: &PagePatch) -> Result<PropsChange, String> {
+    let (title, idx) = check_title_index(patch)?;
+    let (anl, ort) = check_codes(patch.anl.as_deref(), patch.ort.as_deref())?;
+    Ok(PropsChange { title: title.filter(|t| *t != cur.title), anl: anl.filter(|a| *a != cur.anl), ort: ort.filter(|o| *o != cur.ort), idx: idx.filter(|i| *i != cur.idx) })
+}
+
+/// The title and index of a patch as one line each; a title may not be empty, an index has at most 12 characters.
+fn check_title_index(patch: &PagePatch) -> Result<(Option<String>, Option<String>), String> {
     let title = patch.title.as_ref().map(|t| one_line(t));
     if title.as_deref() == Some("") {
         return Err("Der Titel darf nicht leer sein.".into());
     }
-    let (anl, ort) = check_codes(patch.anl.as_deref(), patch.ort.as_deref())?;
     let idx = patch.idx.as_ref().map(|i| one_line(i));
     if idx.as_deref().is_some_and(|i| i.chars().count() > 12) {
         return Err("Index: höchstens 12 Zeichen.".into());
     }
-    Ok(PropsChange { title: title.filter(|t| *t != cur.title), anl: anl.filter(|a| *a != cur.anl), ort: ort.filter(|o| *o != cur.ort), idx: idx.filter(|i| *i != cur.idx) })
+    Ok((title, idx))
+}
+
+/// The head of a sheet with the title and index of `patch` (plant and place of a patch are not looked at, they move the
+/// tags of the devices). `None` when nothing changes.
+pub fn plan_head(cur: &kxmodel::edit::HeadData, patch: &PagePatch) -> Result<Option<kxmodel::edit::HeadData>, String> {
+    let (title, idx) = check_title_index(patch)?;
+    let mut head = cur.clone();
+    head.title = title.unwrap_or_else(|| cur.title.clone());
+    head.index = idx.unwrap_or_else(|| cur.index.clone());
+    Ok((head != *cur).then_some(head))
 }
 
 /// Applies a page change through the book; devices follow a new plant or place.

@@ -137,7 +137,7 @@ fn apply_plan(s: &mut Session, plan: &SetPlan, value: &str, src: &ArtPaths) -> u
         match (plan.field, target) {
             // the type as in the field „Artikel“ of the properties (also without a visible type field)
             (ListField::Typ, _) => {
-                apply_type(s, *page, *id, *first, value, src);
+                let _ = apply_type(s, *page, *first, value, src);
             }
             // description and terminal number as a text on the sheet (the terminal number goes into the project data)
             (field, Some(obj)) => {

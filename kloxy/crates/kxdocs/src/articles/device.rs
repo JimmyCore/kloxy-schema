@@ -1,6 +1,7 @@
 //! An article on a device: setting its type, what a product would change, symbol and group for placing.
 
 use super::*;
+use kxmodel::edit::{Edit, EditError, Schematic};
 
 /// What assigning a product to the device would change.
 #[derive(Serialize, Clone, Debug)]
@@ -17,32 +18,25 @@ pub fn find_product(src: &ArtPaths, id_or_typ: &str) -> Option<Product> {
     cat.product(id_or_typ.trim()).cloned().or_else(|| article::find_product(&cat, id_or_typ).cloned())
 }
 
-/// Sets the article type of a device (`obj`: an object of its group). If the catalog knows the type with a connection
-/// pattern, the pins get the terminal names of the article. Returns the message.
-pub fn apply_type(s: &mut Session, page: i64, sym: PlacementId, obj: ElementId, typ: &str, src: &ArtPaths) -> String {
+/// Sets the article type of a device (`obj`: an object of its group), on either store. If the catalog knows the type with
+/// a connection pattern, the pins get the terminal names of the article. Returns the message.
+pub fn apply_type<S: Schematic + ?Sized>(s: &mut S, page: i64, obj: ElementId, typ: &str, src: &ArtPaths) -> Result<String, EditError> {
     let typ = typ.trim();
     let product = if typ.is_empty() { None } else { article::find_product(&catalog_of(src), typ).cloned().filter(|p| p.connection.is_some()) };
-    match product {
-        Some(p) => article::apply(s, page, sym, &p).text(typ),
-        None => {
-            s.set_device_type(page, obj, typ);
-            if typ.is_empty() {
-                "Artikeltyp entfernt.".to_string()
-            } else {
-                format!("Artikeltyp {typ} gesetzt.")
-            }
-        }
+    if let Some(p) = product {
+        let done = article::apply(s, page, obj, &p);
+        return if done.found { Ok(done.text(typ)) } else { Err(EditError::NoElement(obj)) };
     }
+    kxsdk::ops::apply(s, page, |sheet| Edit::SetArticle { sheet, device: obj, article: typ.to_string() })?;
+    Ok(if typ.is_empty() { "Artikeltyp entfernt.".to_string() } else { format!("Artikeltyp {typ} gesetzt.") })
 }
 
-/// Before and after, if the device `sym` (type `typ_now`) got `product`.
-pub fn plan_for(s: &Session, page: i64, sym: PlacementId, typ_now: &str, product: &str, src: &ArtPaths) -> Result<ArtPlan, String> {
+/// Before and after, if the device `d` got `product`.
+pub fn plan_for(d: &kxmodel::Placement, product: &str, src: &ArtPaths) -> Result<ArtPlan, String> {
     let new = find_product(src, product).ok_or_else(|| format!("Produkt „{product}“ gibt es im Katalog nicht."))?;
     let cat = catalog_of(src);
-    let old = article::find_product(&cat, typ_now).cloned();
-    let pins = article::pin_texts(s, page, sym);
-    let sign = article::sign_of(s, sym);
-    let p = article::plan(old.as_ref(), typ_now, &new, &pins, &sign, 0);
+    let old = article::find_product(&cat, &d.article).cloned();
+    let p = article::plan(old.as_ref(), &d.article, &new, &article::pin_texts(d), &d.symbol_name, 0);
     Ok(ArtPlan { rows: p.rows.iter().map(|r| (r.what.to_string(), r.from.clone(), r.to.clone())).collect(), pins: p.pins, warnings: p.warnings })
 }
 

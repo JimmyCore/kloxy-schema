@@ -6,6 +6,7 @@ use crate::commands::CommandOut;
 use crate::out::{no, out};
 use crate::workspace::Workspace;
 use kxewf::draw::Prim;
+use kxmodel::edit::EditError;
 use kxsdk::geom::{dist, foot, prim_bbox, same};
 use kxsdk::wiring::autoconnect::propose_links_with;
 use std::collections::HashSet;
@@ -267,11 +268,12 @@ pub fn accept(w: &mut Workspace) -> CommandOut {
     if gen != w.doc.gen {
         return fail(w, "Das Blatt hat sich geändert, die Vorschläge sind verfallen.");
     }
-    match w.doc.edit(page, |s| Ok(kxsdk::ops::add_wires(s, page, &links, None, true))) {
-        Ok(done) if !done.value.is_empty() => {}
-        Ok(_) => return fail(w, "Es konnte keine Verbindung gezogen werden."),
-        Err(e) => return fail(w, &e.to_string()),
+    let drawn = w.doc.edit(page, |s| match kxsdk::ops::add_wires(s, page, &links, None, true) {
+        wires if wires.is_empty() => Err(EditError::Refused("Es konnte keine Verbindung gezogen werden.".into())),
+        wires => Ok(wires),
+    });
+    match drawn {
+        Ok(_) => out(w, true, format!("{} Verbindung(en) gezogen.", links.len()), vec![page]),
+        Err(e) => fail(w, &e.to_string()),
     }
-    w.doc.touch(page);
-    out(w, true, format!("{} Verbindung(en) gezogen.", links.len()), vec![page])
 }

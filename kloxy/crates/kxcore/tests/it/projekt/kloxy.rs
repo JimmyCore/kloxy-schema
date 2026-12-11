@@ -2031,3 +2031,291 @@ fn page_properties_and_kind_work_on_a_kloxy_schematic_as_on_its_original() {
     let r = kxcore::exec_arg(&mut k, "sheet.template", Some(&target.display().to_string()));
     assert!(!r.ok && r.message == kxcore::commands::EWF_ONLY, "{}", r.message);
 }
+
+/// A catalog with one product (two terminals) in a folder of `t`; its folder and the id of the product.
+fn article_catalog(t: &kxtest::Temp, symbol: &str) -> (std::path::PathBuf, String) {
+    let dir = t.join("Katalog");
+    kxcatalog::Catalog::init_with_seed(&dir, &kxcatalog::Author("Test".into())).unwrap();
+    let input = kxcore::catalog_edit::ProductInput {
+        maker: "Schneider".into(),
+        typ: "GV2-TEST9".into(),
+        aggregate_type: "aggr.pu".into(),
+        article_no: "A-1".into(),
+        signal: "Kontakt".into(),
+        terminals: "A1, A2".into(),
+        symbol: symbol.into(),
+        ..Default::default()
+    };
+    let id = kxcore::catalog_edit::save_product(Some(&dir), &input).unwrap().id;
+    (dir, id)
+}
+
+/// Tag, article and pin names of the devices of a sheet, in drawing order.
+fn articles(w: &Workspace, num: i64) -> Vec<(String, String, Vec<String>)> {
+    w.doc.model(num).unwrap().devices.iter().map(|d| (d.tag().to_string(), d.article.clone(), d.pins.iter().map(|p| p.name.clone()).collect())).collect()
+}
+
+/// Runs `cmd arg` in both workspaces; the answers must be the same.
+fn run_both(ewf: &mut Workspace, k: &mut Workspace, cmd: &str, arg: &str) -> kxcore::CommandOut {
+    let a = kxcore::exec_arg(ewf, cmd, Some(arg));
+    let b = kxcore::exec_arg(k, cmd, Some(arg));
+    assert_eq!((a.ok, &a.message), (b.ok, &b.message), "{cmd} {arg}");
+    a
+}
+
+/// The type of a device and the pin names its article gives are set the same on both stores, each one undo step.
+#[test]
+fn the_article_commands_set_type_and_pin_names_on_a_kloxy_schematic_as_on_its_original() {
+    let _einst = kxcore::settings::SettingsHere::enter();
+    let t = kxtest::Temp::new("kxs-article");
+    let (cat, id) = article_catalog(&t, "");
+    let (mut ewf, mut k, _p) = pair("kxs-article");
+    let num = 102;
+    // nothing selected, or a product the catalog lacks: refused the same, no step
+    run_both(&mut ewf, &mut k, "dev.type", "typ=X1");
+    let q4 = symbol_of(&k, num, "-102Q4");
+    for w in [&mut ewf, &mut k] {
+        w.select_ids(num, [q4]);
+    }
+    let r = run_both(&mut ewf, &mut k, "dev.article", &format!("produkt=gibtsnicht;katalog={}", cat.display()));
+    assert!(!r.ok && !k.flags().can_undo);
+    let start = articles(&k, num);
+    assert_eq!(start, articles(&ewf, num));
+    let mut seen = vec![start];
+    let steps = [
+        ("dev.article", format!("produkt={id};katalog={}", cat.display())),
+        ("dev.type", "typ=XY-1".to_string()),
+        ("dev.type", format!("typ=GV2-TEST9;katalog={}", cat.display())),
+        ("dev.type", "typ=".to_string()),
+    ];
+    for (cmd, arg) in &steps {
+        let r = run_both(&mut ewf, &mut k, cmd, arg);
+        assert!(r.ok, "{cmd} {arg}: {}", r.message);
+        assert_eq!(articles(&k, num), articles(&ewf, num), "{cmd} {arg}");
+        assert_ne!(Some(&articles(&k, num)), seen.last(), "{cmd} {arg} changed the sheet");
+        seen.push(articles(&k, num));
+    }
+    // the product wrote its type and its two terminal names on the first pins
+    assert_eq!(seen[1][seen[1].iter().position(|d| d.0 == "-102Q4").unwrap()].1, "GV2-TEST9");
+    let q4_pins = |s: &Vec<(String, String, Vec<String>)>| s.iter().find(|d| d.0 == "-102Q4").unwrap().2.clone();
+    assert_eq!(&q4_pins(&seen[1])[..2], ["A1", "A2"]);
+    // undo takes the steps back one by one
+    for want in seen.iter().rev().skip(1) {
+        assert!(exec(&mut k, "edit.undo").ok);
+        assert_eq!(&articles(&k, num), want);
+    }
+    assert!(!k.flags().can_undo, "one step for each command");
+}
+
+/// A device placed from an article carries its type and terminal names, in the step of placing.
+#[test]
+fn placing_a_device_from_an_article_works_on_a_kloxy_schematic_as_on_its_original() {
+    let _einst = kxcore::settings::SettingsHere::enter();
+    let t = kxtest::Temp::new("kxs-place-article");
+    let (mut ewf, mut k, _p) = pair_with("kxs-place-article", |w| assert!(kxcore::exec_arg(w, "proj.tagrule", Some("nummer")).ok));
+    let symbol = ewf.doc.book.search("schütz", false, 5).first().expect("a contactor symbol").id.clone();
+    article_catalog(&t, &symbol);
+    kxcore::settings::update(&serde_json::json!({ "paths": { "company_dir": t.path().display().to_string() } })).unwrap();
+    let num = 102;
+    let paper = ewf.doc.header(num).unwrap().paper;
+    let at = [paper[0] + paper[2] * 0.3, paper[1] + paper[3] * 0.3];
+    let start = articles(&k, num);
+    for w in [&mut ewf, &mut k] {
+        let r = kxcore::exec_arg(w, "tool.place.article", Some("GV2-TEST9"));
+        assert!(r.ok, "{}", r.message);
+        w.input(ev("move", num, at));
+        let out = w.input(ev("down", num, at));
+        assert!(out.committed.is_some(), "{}", out.message);
+    }
+    assert_eq!(apart(&k, &ewf, num), Apart::default());
+    assert_eq!(articles(&k, num), articles(&ewf, num));
+    let placed = articles(&k, num).into_iter().find(|d| d.1 == "GV2-TEST9").expect("the new device has the article");
+    assert_eq!(&placed.2[..2], ["A1", "A2"]);
+    assert_eq!(articles(&k, num).len(), start.len() + 1);
+    // the type belongs to the step of placing
+    assert!(exec(&mut k, "edit.undo").ok);
+    assert_eq!(articles(&k, num), start);
+}
+
+/// A further terminal goes to the main terminal of another strip: the same register and sheet on both stores.
+#[test]
+fn a_part_symbol_is_handed_to_another_main_device_on_a_kloxy_schematic_as_on_its_original() {
+    let _einst = kxcore::settings::SettingsHere::enter();
+    let (mut ewf, mut k, _p) = pair("kxs-aux");
+    let num = 102;
+    let m = ewf.doc.model(num).unwrap();
+    let part = m.devices.iter().find(|d| d.role == kxmodel::Role::Part && d.class == kxmodel::Class::Terminal).expect("a further terminal").clone();
+    let sym = part.symbol;
+    // a main device is no part symbol
+    let main = m.devices.iter().find(|d| d.role == kxmodel::Role::Main).unwrap().symbol;
+    for w in [&mut ewf, &mut k] {
+        w.select_ids(num, [main]);
+    }
+    let r = run_both(&mut ewf, &mut k, "dev.aux", "master=1");
+    assert!(!r.ok && r.message.contains("kein Teilsymbol"), "{}", r.message);
+    for w in [&mut ewf, &mut k] {
+        w.select_ids(num, [sym]);
+    }
+    // without a name the command lists the strips it could go to
+    let r = kxcore::exec_arg(&mut ewf, "dev.aux", None);
+    let r2 = kxcore::exec_arg(&mut k, "dev.aux", None);
+    assert!(!r.ok && r.message.contains("Zu welchem Gerät"), "{}", r.message);
+    assert_eq!(r.message, r2.message);
+    let register = |w: &Workspace| (views_of(w), tags(w, num), w.doc.book().unwrap().devices().placement(part.placement.unwrap()).map(|p| p.master));
+    let start = register(&k);
+    assert_eq!(start, register(&ewf));
+    let own = start.2.flatten().expect("the part belongs to a main device");
+    let cands = k.aux_candidates().unwrap();
+    let listed = |c: &[kxcore::articles::MasterCand]| c.iter().map(|m| (m.sym, m.tag.clone(), m.page)).collect::<Vec<_>>();
+    assert_eq!(listed(&cands), listed(&ewf.aux_candidates().unwrap()));
+    // the same main device again: nothing to do
+    let r = run_both(&mut ewf, &mut k, "dev.aux", &format!("master={own}"));
+    assert!(r.ok && r.message.contains("gehört schon"), "{}", r.message);
+    assert!(!k.flags().can_undo);
+    let own_tag = cands.iter().find(|c| c.sym == own).map(|c| c.tag.clone()).unwrap_or_default();
+    let other = cands.iter().find(|c| c.sym != own && c.tag != own_tag).expect("a second main device").tag.clone();
+    let r = run_both(&mut ewf, &mut k, "dev.aux", &format!("master={}", other.trim()));
+    assert!(r.ok && r.message.contains("gehört jetzt zu"), "{}", r.message);
+    assert_eq!(register(&k), register(&ewf));
+    assert_ne!(register(&k), start);
+    assert!(!run_both(&mut ewf, &mut k, "dev.aux", "master=-NIX9").ok);
+    assert!(exec(&mut k, "edit.undo").ok);
+    assert_eq!(register(&k), start);
+    assert!(!k.flags().can_undo);
+}
+
+/// A field feeder set by a click is the same on both stores, one undo step.
+#[test]
+fn the_feeder_tool_sets_a_field_feeder_on_a_kloxy_schematic_as_on_its_original() {
+    let _einst = kxcore::settings::SettingsHere::enter();
+    let (mut ewf, mut k, _p) = pair("kxs-feeder");
+    let num = 102;
+    let name = ewf.doc.field_devices().first().map(|d| d.name.clone()).expect("field devices in the libraries");
+    let paper = ewf.doc.header(num).unwrap().paper;
+    let at = [paper[0] + paper[2] * 0.75, paper[1] + paper[3] * 0.4];
+    let start = (state(&k, num), tags(&k, num));
+    let mut previews = Vec::new();
+    for w in [&mut ewf, &mut k] {
+        let r = kxcore::exec_arg(w, "tool.feeder", Some(&name));
+        assert!(r.ok && r.ghost.is_some(), "{}", r.message);
+        let mv = w.input(ev("move", num, at));
+        previews.push((mv.feeder.clone(), mv.preview.clone()));
+        let out = w.input(ev("down", num, at));
+        assert!(out.committed.is_some(), "{}", out.message);
+    }
+    assert!(previews[0].0.is_some() && !previews[0].1.is_empty(), "a preview");
+    assert_eq!(previews[0], previews[1]);
+    assert_eq!(apart(&k, &ewf, num), Apart::default());
+    assert!(tags(&k, num).len() > start.1.len() + 3, "the device, the cable and the terminals");
+    assert_eq!(k.view.selection().len(), ewf.view.selection().len());
+    assert!(!kxcore::exec_arg(&mut k, "tool.feeder", Some("Gibt es nicht")).ok);
+    assert!(exec(&mut k, "edit.undo").ok);
+    assert_eq!((state(&k, num), tags(&k, num)), start, "one step takes the whole feeder back");
+    assert!(!k.flags().can_undo);
+}
+
+/// Proposed straight connections for a sheet, and drawing them with Enter, are the same on both stores.
+#[test]
+fn connection_proposals_are_drawn_on_a_kloxy_schematic_as_on_its_original() {
+    let _einst = kxcore::settings::SettingsHere::enter();
+    let (mut ewf, mut k, _p) = pair("kxs-auto");
+    // a sheet with proposals: a device with free pins, set down at a free spot
+    let num = 102;
+    let paper = ewf.doc.header(num).unwrap().paper;
+    let id = ewf.doc.book.search("schliesser", false, 5).first().expect("a symbol").id.clone();
+    let at = [paper[0] + paper[2] * 0.3, paper[1] + paper[3] * 0.3];
+    let height = |w: &Workspace| {
+        let d = w.doc.model(num).unwrap().devices.last().unwrap().clone();
+        let ys: Vec<f64> = d.pins.iter().map(|p| p.at[1]).collect();
+        ys.iter().cloned().fold(f64::MIN, f64::max) - ys.iter().cloned().fold(f64::MAX, f64::min)
+    };
+    // a second device right above the first: their pins are in line
+    for w in [&mut ewf, &mut k] {
+        assert!(kxcore::exec_arg(w, "tool.place", Some(&id)).ok);
+        w.input(ev("move", num, at));
+        assert!(w.input(ev("down", num, at)).committed.is_some());
+        let up = [at[0], at[1] + height(w) * 2.0];
+        w.input(ev("move", num, up));
+        assert!(w.input(ev("down", num, up)).committed.is_some());
+        exec(w, "tool.select");
+    }
+    let placed = state(&k, num);
+    let (a, b) = (exec(&mut ewf, "auto.page"), exec(&mut k, "auto.page"));
+    assert!(a.ok, "{}", a.message);
+    assert_eq!((a.ok, &a.message), (b.ok, &b.message));
+    let links = ewf.auto_links().expect("proposals");
+    assert_eq!(Some(&links), k.auto_links().as_ref());
+    let (a, b) = (exec(&mut ewf, "auto.accept"), exec(&mut k, "auto.accept"));
+    assert!(a.ok && a.message.contains("Verbindung(en) gezogen"), "{}", a.message);
+    assert_eq!((a.ok, &a.message), (b.ok, &b.message));
+    assert_eq!(apart(&k, &ewf, num), Apart::default());
+    assert_ne!(wires(&k, num).len(), 0);
+    assert!(exec(&mut k, "edit.undo").ok);
+    assert_eq!(state(&k, num), placed, "one step takes the connections back");
+    // nothing proposed: Enter says so
+    let (a, b) = (exec(&mut ewf, "auto.accept"), exec(&mut k, "auto.accept"));
+    assert!(!a.ok && a.message.contains("Keine Verbindungen"), "{}", a.message);
+    assert_eq!((a.ok, &a.message), (b.ok, &b.message));
+}
+
+/// Title and index of a sheet are changed from its form field the same on both stores; the rest of the fields stay
+/// with EWF.
+#[test]
+fn form_fields_change_the_title_and_index_on_a_kloxy_schematic_as_on_its_original() {
+    let _einst = kxcore::settings::SettingsHere::enter();
+    let (mut ewf, mut k, _p) = pair("kxs-field");
+    let num = 102;
+    let heads = |w: &Workspace| w.info().pages.into_iter().map(|p| (p.num, p.title)).collect::<Vec<_>>();
+    let index = |w: &Workspace| w.doc.book().unwrap().head(w.doc.sheet_id(num).unwrap()).unwrap().index;
+    let start = heads(&k);
+    assert_eq!(start, heads(&ewf));
+    let r = run_both(&mut ewf, &mut k, "form.field", &format!("blatt={num};feld=Pge_tit_0;wert=Lüfter neu"));
+    assert!(r.ok && r.message.contains("geändert"), "{}", r.message);
+    assert_eq!(heads(&k), heads(&ewf));
+    assert!(heads(&k).contains(&(num, "Lüfter neu".to_string())));
+    let r = run_both(&mut ewf, &mut k, "form.field", &format!("blatt={num};feld=Pge_idx;wert=B"));
+    assert!(r.ok, "{}", r.message);
+    assert_eq!((index(&k), index(&ewf)), ("B".to_string(), "B".to_string()));
+    // unchanged and refused values leave no step
+    let r = run_both(&mut ewf, &mut k, "form.field", &format!("blatt={num};feld=Pge_idx;wert=B"));
+    assert!(r.ok && r.message.contains("unverändert"), "{}", r.message);
+    assert!(!run_both(&mut ewf, &mut k, "form.field", &format!("blatt={num};feld=Pge_tit_0;wert=")).ok);
+    assert!(!run_both(&mut ewf, &mut k, "form.field", &format!("blatt={num};feld=Pge_idx;wert=ein viel zu langer Index")).ok);
+    // plant, place and the free fields move more than the head: EWF only
+    let r = kxcore::exec_arg(&mut k, "form.field", Some(&format!("blatt={num};feld=Pro_0;wert=1")));
+    assert!(!r.ok && r.message.contains("nur für den Titel und den Index"), "{}", r.message);
+    assert!(exec(&mut k, "edit.undo").ok && exec(&mut k, "edit.undo").ok);
+    assert_eq!(heads(&k), start);
+    assert_eq!(index(&k), "-");
+    assert!(!k.flags().can_undo);
+}
+
+/// Rails and a package under them on an electrical sheet without rails are the same on both stores, each one undo step.
+#[test]
+fn rails_and_packages_are_set_on_a_kloxy_schematic_as_on_its_original() {
+    let _einst = kxcore::settings::SettingsHere::enter();
+    let (mut ewf, mut k, _p) = pair_with("kxs-insert", |w| assert!(kxcore::exec_arg(w, "proj.tagrule", Some("nummer")).ok));
+    let has_rails = |w: &Workspace, p: i64| w.doc.model(p).is_some_and(|m| !kxsdk::wiring::kits::rails_of(&m).is_empty());
+    // the sheet layout of a project is learned from EWF drawings only: a kloxy sheet takes the terminal row it shows
+    let has_row = |w: &Workspace, p: i64| w.doc.model(p).is_some_and(|m| kxsdk::wiring::feeder::layout_of(&m).is_some());
+    let num = k.info().pages.iter().filter(|p| p.kind == "elektro").map(|p| p.num).find(|p| !has_rails(&k, *p) && has_row(&k, *p)).expect("an electrical sheet without rails and with a terminal row");
+    for w in [&mut ewf, &mut k] {
+        w.view.set_sel_page(num);
+    }
+    let start = (state(&k, num), tags(&k, num));
+    let r = run_both(&mut ewf, &mut k, "insert.net", "");
+    assert!(r.ok, "{}", r.message);
+    assert!(has_rails(&k, num));
+    assert_eq!(apart(&k, &ewf, num), Apart::default());
+    let rails = (state(&k, num), tags(&k, num));
+    assert!(!run_both(&mut ewf, &mut k, "insert.net", "").ok, "the rails are there already");
+    let r = run_both(&mut ewf, &mut k, "insert.kit", "Motorabgang 3~@400");
+    assert!(r.ok, "{}", r.message);
+    assert_eq!(apart(&k, &ewf, num), Apart::default());
+    assert!(tags(&k, num).len() > rails.1.len(), "the package has devices");
+    assert!(exec(&mut k, "edit.undo").ok);
+    assert_eq!((state(&k, num), tags(&k, num)), rails);
+    assert!(exec(&mut k, "edit.undo").ok);
+    assert_eq!((state(&k, num), tags(&k, num)), start);
+    assert!(!k.flags().can_undo);
+}

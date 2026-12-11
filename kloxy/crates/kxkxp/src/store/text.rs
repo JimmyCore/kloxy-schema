@@ -219,17 +219,7 @@ fn put_text(f: &mut SheetFile, reg: &mut Register, id: ElementId, text: &str) ->
                 }
             }
         }
-        Kind::Article => {
-            let typ = text.trim();
-            let d = device_mut(f, k);
-            for p in d.parts.iter_mut().filter(|p| matches!(p, Part::Text { field, .. } if field == "type")) {
-                put_part_text(p, typ);
-            }
-            d.article = typ.to_string();
-            if let Some(i) = placement {
-                reg.placements[i].article = typ.to_string();
-            }
-        }
+        Kind::Article => put_article(f, reg, k, text),
         Kind::Pin => {
             let d = device_mut(f, k);
             // the pin names of the register run in the order of the pins on the sheet
@@ -267,9 +257,32 @@ pub(super) fn set_tag(f: &mut SheetFile, reg: &mut Register, m: &Sheet, device: 
     put_text(f, reg, t, tag)
 }
 
+/// Sets the article of the device at item `k`: the type texts show it, the register keeps it.
+fn put_article(f: &mut SheetFile, reg: &mut Register, k: usize, article: &str) {
+    let typ = article.trim();
+    let d = device_mut(f, k);
+    for p in d.parts.iter_mut().filter(|p| matches!(p, Part::Text { field, .. } if field == "type")) {
+        put_part_text(p, typ);
+    }
+    d.article = typ.to_string();
+    let pid = d.placement;
+    if let Some(i) = pid.and_then(|pid| reg.placements.iter().position(|p| p.id == pid)) {
+        reg.placements[i].article = typ.to_string();
+    }
+    refresh_outline(device_mut(f, k));
+}
+
+/// The article of the device `device` is part of; a device without a type text keeps it all the same.
 pub(super) fn set_article(f: &mut SheetFile, reg: &mut Register, m: &Sheet, device: ElementId, article: &str) -> Result<(), EditError> {
-    let t = device_text(m, device, &Field::Type)?;
-    put_text(f, reg, t, article)
+    let dev = m.device_of(device).ok_or(EditError::WrongElement(device, "kein Teil eines Geräts"))?;
+    match dev.text(&Field::Type) {
+        Some(t) => put_text(f, reg, t.id, article),
+        None => {
+            let &(k, _) = Index::of(f).at.get(&dev.symbol.as_u32()).ok_or(EditError::NoElement(dev.symbol))?;
+            put_article(f, reg, k, article);
+            Ok(())
+        }
+    }
 }
 
 pub(super) fn set_device_text(f: &mut SheetFile, reg: &mut Register, m: &Sheet, device: ElementId, field: &Field, text: &str) -> Result<(), EditError> {
