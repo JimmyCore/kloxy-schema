@@ -6,6 +6,7 @@ mod breaks;
 mod clip;
 mod follow;
 mod link;
+mod look;
 mod place;
 mod text;
 mod turn;
@@ -127,6 +128,26 @@ fn bbox(points: &[P]) -> Option<file::Rect> {
 }
 
 /// The box a figure covers: an arc the whole ellipse it is a quarter of.
+/// A figure as EWF keeps it: a box figure with its lower left corner first.
+fn ordered(f: &Figure) -> Figure {
+    let low = |a: P, b: P| ([a[0].min(b[0]), a[1].min(b[1])], [a[0].max(b[0]), a[1].max(b[1])]);
+    match f {
+        Figure::Rect { a, b } => {
+            let (a, b) = low(*a, *b);
+            Figure::Rect { a, b }
+        }
+        Figure::RoundRect { a, b } => {
+            let (a, b) = low(*a, *b);
+            Figure::RoundRect { a, b }
+        }
+        Figure::Oval { a, b } => {
+            let (a, b) = low(*a, *b);
+            Figure::Oval { a, b }
+        }
+        other => other.clone(),
+    }
+}
+
 fn outline(f: &Figure) -> Option<file::Rect> {
     match f {
         Figure::Rect { a, b } | Figure::RoundRect { a, b } | Figure::Oval { a, b } | Figure::Arrow { from: a, to: b } => Some(corners(*a, *b)),
@@ -490,6 +511,7 @@ impl Project {
                 Ok(())
             }
             Edit::SplitWire { wire, at, .. } => follow::split(f, *wire, *at),
+            Edit::Resize { id, size, .. } => look::resize(f, *id, *size),
             Edit::AddJunction { at, .. } => {
                 let at = *at;
                 add(f, |id| Item::Junction { id, at });
@@ -506,6 +528,7 @@ impl Project {
                 if matches!(figure, Figure::Polygon(p) if p.len() < 2) {
                     return Err(EditError::Refused("Die Figur braucht mindestens zwei Punkte.".into()));
                 }
+                let figure = &ordered(figure);
                 let (outline, figure, stroke, fill) = (outline(figure), map::figure_rec(figure), map::stroke_rec(stroke), map::fill_rec(*fill));
                 add(f, |id| Item::Shape { id, figure, stroke, fill, fill_color: None, outline });
                 Ok(())

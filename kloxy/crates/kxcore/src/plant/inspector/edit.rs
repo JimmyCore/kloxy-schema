@@ -1,12 +1,13 @@
 //! Commands `sel.set` and `obj.text`: change the selection and edit the text of an object.
 
 use super::args::{obj_of, stale};
+use super::detail::field_label;
 use crate::base::args::{get, parse_args};
 use crate::commands::CommandOut;
 use crate::draw::tools::Tool;
 use crate::out::out;
 use crate::workspace::Workspace;
-use kxmodel::ElementId;
+use kxmodel::{ElementId, Field};
 
 fn selected_unit_ids(w: &Workspace, obj: ElementId) -> bool {
     // the object belongs to the selection (itself or through its device)
@@ -24,11 +25,9 @@ pub fn sel_set(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     let ids: Vec<ElementId> = if let Some(sym) = get(&a, &["sym"]).and_then(|v| v.parse::<kxmodel::PlacementId>().ok()) {
         w.doc.locate_symbol(page, sym)
     } else {
-        if w.doc.session.as_ref().and_then(|s| s.doc(page)).is_none() {
-            return out(w, false, format!("Blatt {page} gibt es nicht."), vec![]);
-        }
+        let Some(m) = w.doc.model(page) else { return out(w, false, format!("Blatt {page} gibt es nicht."), vec![]) };
         let raw: Vec<ElementId> = get(&a, &["ids"]).unwrap_or("").split(',').filter_map(obj_of).collect();
-        w.doc.session.as_ref().map(|s| s.expand_groups(page, &raw)).unwrap_or_default()
+        m.expand_groups(&raw)
     };
     let ids: Vec<ElementId> = {
         let ok = w.doc.selectable(page);
@@ -58,37 +57,36 @@ pub fn obj_text(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
         return out(w, false, "Dieses Objekt ist nicht gewählt.", vec![]);
     }
     let text = text.trim_end_matches(['\r', '\n']).replace("\r\n", "\n");
-    let (kind, old) = {
-        let Some(o) = w.doc.session.as_ref().and_then(|s| s.doc(page)).and_then(|d| d.obj(obj)) else { return out(w, false, "Objekt gibt es nicht.", vec![]) };
-        let Some(m) = w.doc.model(page) else { return out(w, false, "Objekt gibt es nicht.", vec![]) };
-        (kxewf::model::kind_name(&m, obj), o.text().unwrap_or_default())
+    let Some(m) = w.doc.model(page) else { return out(w, false, "Objekt gibt es nicht.", vec![]) };
+    // a free text, or a field or pin text of a device
+    let (free, field, old) = match m.what(obj) {
+        kxmodel::What::Text(k) => (true, None, m.texts.get(*k).map(|t| t.text.clone())),
+        _ => {
+            let t = m.device_of(obj).and_then(|d| d.texts.iter().find(|t| t.id == obj)).filter(|t| t.field == Field::Pin || field_label(&t.field).is_some());
+            (false, t.map(|t| t.field.clone()), t.map(|t| t.text.clone()))
+        }
     };
-    let editable = matches!(kind.as_str(), "sKen" | "sBez" | "sOrt" | "sTx1" | "sTx2" | "sTx3" | "sTx4" | "sLge" | "sAns") || kind == "Text";
-    if !editable {
-        return out(w, false, "Dieser Text lässt sich hier nicht ändern.", vec![]);
-    }
-    if !w.doc.selectable(page)(obj) && kind == "Text" {
+    let Some(old) = old else { return out(w, false, "Dieser Text lässt sich hier nicht ändern.", vec![]) };
+    if free && !w.doc.selectable(page)(obj) {
         return out(w, false, "Gesperrt (Strg+Umschalt+L entsperrt)", vec![]);
     }
-    let mut text = if kind == "sKen" { text.replace('\n', " ").trim().to_string() } else { text };
-    if kind == "sKen" {
+    let tag = field == Some(Field::Tag);
+    let mut text = if tag { text.replace('\n', " ").trim().to_string() } else { text };
+    if tag {
         if text.is_empty() {
             return out(w, false, "Kennzeichen darf nicht leer sein.", vec![]);
         }
         if !text.starts_with(['-', '=', '+']) {
-            text = w.doc.session.as_ref().expect("sheet open: exec_arg checks is_open before every command").tag_text(&text);
+            text = w.doc.tag_text(&text);
         }
-    } else if kind == "Text" && text.trim().is_empty() {
+    } else if free && text.trim().is_empty() {
         return out(w, false, "Der Text darf nicht leer sein (Löschen: Entf).", vec![]);
     }
     if text == old {
         return out(w, true, "Text unverändert.", vec![]);
     }
-    w.doc.checkpoint();
-    if let Err(e) = kxsdk::ops::set_text(w.doc.session.as_mut().expect("sheet open: exec_arg checks is_open before every command"), page, obj, &text) {
-        w.doc.drop_checkpoint();
+    if let Err(e) = w.doc.edit(page, |s| kxsdk::ops::set_text(s, page, obj, &text)) {
         return out(w, false, e.to_string(), vec![]);
     }
-    w.doc.touch(page);
-    out(w, true, if kind == "sKen" { format!("Kennzeichen {text}") } else { "Text geändert.".to_string() }, vec![page])
+    out(w, true, if tag { format!("Kennzeichen {text}") } else { "Text geändert.".to_string() }, vec![page])
 }
