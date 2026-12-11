@@ -9,7 +9,8 @@ use crate::base::geometry::hit_near;
 use crate::draw::tools::{DragOut, InputEv, InputOut};
 use crate::workspace::{Document, Workspace};
 use kxewf::draw::P;
-use kxewf::session::wireedit::WireEdit;
+use kxmodel::edit::Edit;
+use kxmodel::follow::WireEdit;
 use kxmodel::ElementId;
 use kxsdk::wiring::linemode::{self, LineMode};
 
@@ -198,18 +199,18 @@ impl Workspace {
             }
             _ => d.to,
         };
-        self.doc.checkpoint();
-        self.doc.session.as_mut().expect("Schema offen: input() prüft die Sitzung vor jedem Werkzeug").apply_wire_edit(d.page, &plan, true);
+        if let Err(e) = self.doc.rewire(d.page, plan) {
+            self.set_message(e.to_string());
+            return;
+        }
         self.reselect_run(d.page, pick);
-        self.doc.touch(d.page);
         out.committed = Some(self.doc.gen);
     }
 
     /// The edited run stays selected.
     fn reselect_run(&mut self, page: i64, pick: P) {
-        let s = self.doc.session.as_ref().expect("Schema offen: input() prüft die Sitzung vor jedem Werkzeug");
-        let first = s.lines_through(page, pick).into_iter().next();
-        self.select_ids(page, first.map(|i| s.wire_chain(page, i)).unwrap_or_default());
+        let first = self.doc.fabric(page).and_then(|f| f.lines_through(pick).into_iter().next());
+        self.select_ids(page, first.map(|i| self.doc.wire_chain(page, i)).unwrap_or_default());
     }
 
     /// Double click: flip the bend or insert a bend.
@@ -246,20 +247,17 @@ impl Workspace {
         if ((p[0] - q[0]).powi(2) + (p[1] - q[1]).powi(2)).sqrt() > tol * 3.0 {
             return;
         }
-        self.doc.checkpoint();
-        if self.doc.session.as_mut().and_then(|s| s.split_wire(page, idx, q)).is_some() {
+        let split = self.doc.edit(page, |s| kxsdk::ops::apply(s, page, |sheet| Edit::SplitWire { sheet, wire: idx, at: q }));
+        if split.is_ok() {
             self.select_ids(page, self.doc.wire_chain(page, idx));
-            self.doc.touch(page);
             out.committed = Some(self.doc.gen);
             self.set_message("Knick eingefügt, am Griff ziehen.");
-        } else {
-            self.doc.drop_checkpoint();
         }
     }
 
     /// Moves a right-angle bend to the opposite corner of its rectangle.
     fn flip_corner(&mut self, page: i64, idx: ElementId, end: usize, out: &mut InputOut) {
-        let Some(partner) = self.doc.session.as_ref().and_then(|s| s.wire_corner_partner(page, idx, end)) else {
+        let Some(partner) = self.doc.fabric(page).and_then(|f| f.corner_partner(idx, end)) else {
             self.set_message("Nur ein Knick zwischen zwei Leitungen lässt sich umlegen.");
             return;
         };
@@ -274,11 +272,12 @@ impl Workspace {
         }
         let q = [a[0] + b[0] - p[0], a[1] + b[1] - p[1]];
         let straight = |x: P, y: P| vec![x, y];
-        let Some(plan) = self.doc.session.as_ref().and_then(|s| s.plan_wire_end(page, idx, end, q, &straight)) else { return };
-        self.doc.checkpoint();
-        self.doc.session.as_mut().expect("Schema offen: input() prüft die Sitzung vor jedem Werkzeug").apply_wire_edit(page, &plan, true);
+        let Some(plan) = self.doc.fabric(page).and_then(|f| f.plan_end(idx, end, q, &straight)) else { return };
+        if let Err(e) = self.doc.rewire(page, plan) {
+            self.set_message(e.to_string());
+            return;
+        }
         self.reselect_run(page, q);
-        self.doc.touch(page);
         out.committed = Some(self.doc.gen);
         self.set_message("Knick umgelegt.");
     }
@@ -344,19 +343,29 @@ impl Document {
 
     fn wire_plan(&self, d: &WireDrag, shift: bool) -> Option<WireEdit> {
         let l = self.line_geom(d.page, d.idx)?;
-        let s = self.session.as_ref()?;
+        let f = self.fabric(d.page)?;
         match d.grab {
             Grab::End(end) => {
                 let mode = if shift { LineMode::Free } else { self.chain_style(d.page, d.idx) };
                 let (grid, _) = self.grid_of(d.page);
                 let route = move |a: P, c: P| linemode::route(mode, false, a, c, &[], grid);
-                s.plan_wire_end(d.page, d.idx, end, d.to, &route)
+                f.plan_end(d.idx, end, d.to, &route)
             }
-            Grab::Mid => s.plan_wire_mid(d.page, d.idx, mid_translation(l, d.start, d.to)),
+            Grab::Mid => f.plan_mid(d.idx, mid_translation(l, d.start, d.to)),
         }
     }
 
-    fn wire_end_ok(&self, page: i64, idx: ElementId, end: usize) -> bool {
-        self.session.as_ref().map(|s| s.wire_end_free(page, idx, end)).unwrap_or(false)
+    pub(crate) fn wire_end_ok(&self, page: i64, idx: ElementId, end: usize) -> bool {
+        self.fabric(page).is_some_and(|f| f.end_free(idx, end))
+    }
+
+    /// Lines, connections and dots of page `page`, as the wire grips plan on them.
+    pub fn fabric(&self, page: i64) -> Option<kxmodel::follow::Fabric> {
+        Some(kxmodel::follow::Fabric::of(&*self.model(page)?))
+    }
+
+    /// Changes the wires of page `page` as `plan` says, as one undo step; new pieces get their dots.
+    pub(crate) fn rewire(&mut self, page: i64, plan: WireEdit) -> Result<(), kxmodel::edit::EditError> {
+        self.edit(page, |s| kxsdk::ops::apply(s, page, |sheet| Edit::Rewire { sheet, plan, junctions: true })).map(|_| ())
     }
 }

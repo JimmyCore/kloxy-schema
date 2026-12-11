@@ -444,6 +444,11 @@ impl Project {
                 add(f, |id| Item::Line { id, a, b, stroke, outline: Some(corners(a, b)) });
                 Ok(())
             }
+            Edit::Rewire { plan, junctions, .. } => {
+                follow::apply(f, plan, *junctions);
+                Ok(())
+            }
+            Edit::SplitWire { wire, at, .. } => follow::split(f, *wire, *at),
             Edit::AddJunction { at, .. } => {
                 let at = *at;
                 add(f, |id| Item::Junction { id, at });

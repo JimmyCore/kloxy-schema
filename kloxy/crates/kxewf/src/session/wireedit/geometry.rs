@@ -57,11 +57,3 @@ pub(super) fn on_segment(p: P, a: P, b: P, tol: f64) -> bool {
     let (cx, cy) = (a[0] + t * dx, a[1] + t * dy);
     ((p[0] - cx).powi(2) + (p[1] - cy).powi(2)).sqrt() <= tol
 }
-
-/// A plain bend: exactly two line ends, no connection, no dot, nothing passing through.
-pub(super) fn plain_bend(doc: &Doc, p: P) -> bool {
-    if ends_at(doc, p, None).len() != 2 || on_pin(doc, p) || !dots_at(doc, p).is_empty() {
-        return false;
-    }
-    !(0..doc.objects.len()).any(|i| line_of(doc, i).map(|l| on_segment(p, [l[0], l[1]], [l[2], l[3]], EPS) && !same(p, [l[0], l[1]]) && !same(p, [l[2], l[3]])).unwrap_or(false))
-}
