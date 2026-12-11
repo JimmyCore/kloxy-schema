@@ -955,3 +955,387 @@ fn arrays_and_multi_wires_work_on_a_kloxy_schematic_as_on_its_original() {
     assert_eq!(apart(&k, &ewf, num), Apart::default(), "the same copies: {}", k.take_message());
     assert_eq!(k.doc.model(num).unwrap().devices.len(), devices + 3, "{}", k.take_message());
 }
+
+/// Where the references of every element lead: the same on both stores, and the places the EWF session finds by its raw
+/// lines.
+#[test]
+fn references_lead_to_the_same_places_on_a_kloxy_schematic_as_on_its_original() {
+    let _einst = kxcore::settings::SettingsHere::enter();
+    let (ewf, k, _p) = pair("kxs-xlinks");
+    let mut counted = 0;
+    for num in ewf.doc.page_nums() {
+        let m = ewf.doc.model(num).unwrap();
+        for id in m.order.iter().copied() {
+            let (a, b) = (ewf.doc.link_targets(num, id), k.doc.link_targets(num, id));
+            assert_eq!(a, b, "the targets of element {id} on sheet {num}");
+            let raw: Vec<_> = ewf.doc.session.as_ref().unwrap().link_targets(num, id).iter().map(|t| (t.page, t.placement)).collect();
+            assert_eq!(a.iter().map(|t| (t.page, t.placement)).collect::<Vec<_>>(), raw, "the places of element {id} on sheet {num}");
+            counted += usize::from(!a.is_empty());
+        }
+    }
+    assert!(counted > 5, "the sample has references: {counted}");
+}
+
+/// The first element of the sample with `n` targets (`n` or more when `more`): sheet and element.
+fn leading_to(w: &Workspace, n: usize, more: bool) -> (i64, kxmodel::ElementId) {
+    w.doc
+        .page_nums()
+        .into_iter()
+        .find_map(|num| {
+            let m = w.doc.model(num)?;
+            m.order.iter().copied().find(|id| w.doc.link_targets(num, *id).len() == n || (more && w.doc.link_targets(num, *id).len() > n)).map(|id| (num, id))
+        })
+        .unwrap_or_else(|| panic!("an element with {n} targets"))
+}
+
+/// Following a reference with J, the choice among several targets and the way back give the same jump on both stores.
+#[test]
+fn following_references_jumps_the_same_on_a_kloxy_schematic_as_on_its_original() {
+    let _einst = kxcore::settings::SettingsHere::enter();
+    let (mut ewf, mut k, _p) = pair("kxs-follow");
+    assert!(!exec(&mut k, "xlink.follow").ok, "nothing selected");
+    for (num, id) in [leading_to(&ewf, 1, false), leading_to(&ewf, 2, true)] {
+        for w in [&mut ewf, &mut k] {
+            w.select_ids(num, [id]);
+        }
+        let depth = ewf.nav_depth();
+        let (a, b) = (exec(&mut ewf, "xlink.follow"), exec(&mut k, "xlink.follow"));
+        assert!(a.ok, "{}", a.message);
+        assert_eq!((a.ok, &a.message), (b.ok, &b.message));
+        let (ga, gb) = (ewf.take_goto().expect("a jump request"), k.take_goto().expect("a jump request"));
+        assert_eq!(ga, gb, "the jump from {id} on sheet {num}");
+        assert_eq!((ewf.view.sel_page(), ewf.sel_ids()), (k.view.sel_page(), k.sel_ids()));
+        if let Some(pick) = ga.choices.get(1) {
+            assert_eq!(ewf.nav_depth(), depth, "not jumped yet");
+            let arg = format!("sym={}", pick.sym);
+            let (a, b) = (kxcore::exec_arg(&mut ewf, "xlink.goto", Some(&arg)), kxcore::exec_arg(&mut k, "xlink.goto", Some(&arg)));
+            assert_eq!((a.ok, &a.message), (b.ok, &b.message));
+            assert_eq!(ewf.take_goto(), k.take_goto(), "the jump to the chosen target");
+        }
+        assert_eq!(ewf.nav_depth(), k.nav_depth());
+        assert!(ewf.nav_depth().0 > depth.0, "jumped");
+        let (a, b) = (exec(&mut ewf, "nav.back"), exec(&mut k, "nav.back"));
+        assert_eq!((a.ok, &a.message), (b.ok, &b.message));
+        assert_eq!((ewf.view.sel_page(), ewf.sel_ids()), (num, vec![id]));
+        assert_eq!((k.view.sel_page(), k.sel_ids()), (num, vec![id]));
+        assert_eq!(ewf.take_goto(), k.take_goto());
+    }
+    // a target that is not there, and a wire that leads nowhere
+    assert!(!kxcore::exec_arg(&mut k, "xlink.goto", Some("sym=99999999")).ok);
+    assert!(!kxcore::exec_arg(&mut k, "xlink.goto", Some("sym=abc")).ok);
+    let wire = k.doc.model(102).unwrap().wires[0].id;
+    k.select_ids(102, [wire]);
+    let r = exec(&mut k, "xlink.follow");
+    assert!(!r.ok && r.message.contains("keinen Verweis"), "{}", r.message);
+}
+
+/// What the register says of every placement: sheet, place, tag, pins.
+type Views = Vec<(kxmodel::PlacementId, i64, String, String, Vec<String>)>;
+
+fn views_of(w: &Workspace) -> Views {
+    let devs = w.doc.book().unwrap().devices();
+    devs.placements().iter().map(|p| (p.id, p.page, p.location.clone(), devs.device_of(p.id).map(|d| d.tag.clone()).unwrap_or_default(), p.pins.clone())).collect()
+}
+
+/// The symbol of the device `tag` on sheet `num`.
+fn symbol_of(w: &Workspace, num: i64, tag: &str) -> kxmodel::ElementId {
+    w.doc.model(num).unwrap().devices.iter().find(|d| d.tag() == tag).unwrap_or_else(|| panic!("{tag} on sheet {num}")).symbol
+}
+
+/// Device types for the company catalog: a main switch with two places at the side, an auxiliary block for it, a pump with
+/// a fault contact as option and an I/O card.
+fn firm_types() -> Vec<kxcatalog::DeviceType> {
+    use kxcatalog::{BusAmount, Conn, ConnRole, DevOption, DeviceType, Meta, Mount, Place};
+    let conn = |n: &str, role| Conn { name: n.into(), role, ..Default::default() };
+    vec![
+        DeviceType {
+            meta: Meta::new("geraet.qs40"),
+            typ: "QS40".into(),
+            connections: ["1", "2", "3", "4", "5", "6"].iter().map(|n| conn(n, ConnRole::Other)).collect(),
+            places: vec![Place { name: "seitlich".into(), count: 2 }],
+            ..Default::default()
+        },
+        DeviceType {
+            meta: Meta::new("geraet.hn11"),
+            typ: "HN11".into(),
+            connections: vec![conn("13", ConnRole::ContactCommon), conn("14", ConnRole::ContactMake)],
+            mounts_on: Some(Mount { carriers: vec!["QS40".into()], place: "seitlich".into() }),
+            ..Default::default()
+        },
+        DeviceType {
+            meta: Meta::new("geraet.up25"),
+            typ: "UP 25-60".into(),
+            connections: vec![conn("L", ConnRole::L), conn("N", ConnRole::N), conn("PE", ConnRole::Pe)],
+            options: vec![DevOption {
+                key: "stoermeldung".into(),
+                label: "Störmeldung".into(),
+                connections: vec![conn("11", ConnRole::ContactCommon), conn("14", ConnRole::ContactMake)],
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+        DeviceType { meta: Meta::new("geraet.ea8"), typ: "EA8".into(), card_kind: "E/A".into(), bus_load: vec![BusAmount { bus: "+5V".into(), ma: 50 }], ..Default::default() },
+    ]
+}
+
+/// A pair of the sample with a company folder that has the electrical library and the device `types` in its catalog;
+/// `prepare` runs on the original before it is converted.
+fn pair_firm(tag: &str, types: Vec<kxcatalog::DeviceType>, prepare: impl FnOnce(&mut Workspace)) -> (Workspace, Workspace, kxtest::Projekt) {
+    let p = kxtest::Projekt::mehrzweckhalle(tag);
+    let firma = p.firma();
+    kxcore::settings::update(&serde_json::json!({ "paths": { "company_dir": firma.display().to_string() } })).unwrap();
+    kxsdk::library::electrical::create_electro_library(&firma).unwrap();
+    let mut cat = kxcatalog::Catalog::open(&firma.join("Katalog"));
+    for t in types {
+        cat.save_device_type(t, None, &kxcatalog::Author("Test".into()), "neu").unwrap();
+    }
+    let mut ewf = Workspace::open(p.path());
+    prepare(&mut ewf);
+    assert!(exec(&mut ewf, "file.tokloxy").ok);
+    let k = Workspace::open(&p.path().with_extension("kxs"));
+    (ewf, k, p)
+}
+
+/// A frame around a device and views of a device placed by clicks are the same on both stores, each one undo step.
+#[test]
+fn views_and_frames_of_a_device_work_on_a_kloxy_schematic_as_on_its_original() {
+    let _einst = kxcore::settings::SettingsHere::enter();
+    let (mut ewf, mut k, _p) = pair_firm("kxs-views", vec![], |_| {});
+    let num = 102;
+    let (start, register) = (state(&k, num), views_of(&k));
+    assert_eq!((&start, &register), (&state(&ewf, num), &views_of(&ewf)));
+    let q2 = symbol_of(&k, num, "-102Q2");
+    // a frame with the tag once at its corner
+    for w in [&mut ewf, &mut k] {
+        w.select_ids(num, [q2]);
+        let r = exec(w, "dev.frame");
+        assert!(r.ok && r.message.contains("-102Q2 umrahmt"), "{}", r.message);
+    }
+    assert_eq!(ewf.sel_ids(), k.sel_ids(), "the frame and the name are selected");
+    assert_eq!(apart(&k, &ewf, num), Apart::default());
+    assert_eq!(views_of(&k), views_of(&ewf));
+    assert!(k.doc.model(num).unwrap().devices.len() > ewf.doc.model(num).unwrap().devices.len() - 1);
+    for w in [&mut ewf, &mut k] {
+        assert!(exec(w, "edit.undo").ok);
+    }
+    assert_eq!((state(&k, num), views_of(&k)), (start.clone(), register.clone()), "one undo step takes the frame back");
+    assert_eq!(state(&ewf, num), start);
+    for w in [&mut ewf, &mut k] {
+        w.select_ids(num, []);
+        assert!(!exec(w, "dev.frame").ok, "nothing selected");
+    }
+    // views of the contactor, placed one click each
+    for w in [&mut ewf, &mut k] {
+        w.select_ids(num, [q2]);
+        let r = kxcore::exec_arg(w, "dev.view", Some("anschluss=13 14"));
+        assert!(r.ok, "{}", r.message);
+    }
+    let paper = ewf.doc.header(num).unwrap().paper;
+    for at in [[paper[0] + paper[2] * 0.3, paper[1] + paper[3] * 0.3], [paper[0] + paper[2] * 0.6, paper[1] + paper[3] * 0.25]] {
+        for w in [&mut ewf, &mut k] {
+            w.input(ev("move", num, at));
+            w.input(ev("down", num, at));
+        }
+    }
+    assert_eq!(apart(&k, &ewf, num), Apart::default());
+    assert_eq!(views_of(&k), views_of(&ewf));
+    let after = views_of(&k);
+    assert_eq!(after.len(), register.len() + 2, "two more views");
+    assert!(after.iter().filter(|v| v.3 == "102Q2").count() >= 2, "{after:?}");
+    for _ in 0..2 {
+        assert!(exec(&mut k, "edit.undo").ok);
+    }
+    assert_eq!((state(&k, num), views_of(&k)), (start, register), "each view is one undo step");
+}
+
+/// A tag typed by hand: with the path rule it stays fixed until it is given back to the rule, without the rule it is
+/// just a tag; the same on both stores, in one undo step each.
+#[test]
+fn a_tag_set_by_hand_stays_fixed_under_the_path_rule_on_a_kloxy_schematic_as_on_its_original() {
+    let _einst = kxcore::settings::SettingsHere::enter();
+    let (mut ewf, mut k, _p) = pair("kxs-tag");
+    assert!(ewf.doc.tag_rule_on() && k.doc.tag_rule_on());
+    ewf.follow_pending();
+    let num = 102;
+    let motor = k.doc.model(num).unwrap().devices.iter().find(|d| d.tag().starts_with("-102M")).map(|d| (d.symbol, d.members.clone(), d.tag())).unwrap();
+    let start = tags(&k, num);
+    let step = |ewf: &mut Workspace, k: &mut Workspace, cmd: &str, arg: &str| {
+        for w in [&mut *ewf, &mut *k] {
+            w.select_ids(num, [motor.0]);
+        }
+        let (a, b) = (kxcore::exec_arg(ewf, cmd, Some(arg)), kxcore::exec_arg(k, cmd, Some(arg)));
+        ewf.follow_pending();
+        // the original adds what its follow-up renamed; the kloxy schematic renames in the same step
+        assert!(a.ok == b.ok && a.message.starts_with(&b.message), "{cmd} {arg}: {} / {}", a.message, b.message);
+        a
+    };
+    let r = step(&mut ewf, &mut k, "dev.tag", "M99");
+    assert!(r.ok && r.message.contains("-M99") && r.message.contains("bleibt fest"), "{}", r.message);
+    assert_eq!(apart(&k, &ewf, num).tags, Default::default());
+    assert!(tags(&k, num).contains(&"-M99".to_string()), "{:?}", tags(&k, num));
+    // it is not renamed by the rule when it moves into the next path
+    let width = k.doc.header(num).unwrap().path_width();
+    for w in [&mut ewf, &mut k] {
+        w.select_ids(num, motor.1.iter().copied());
+        assert!(kxcore::exec_arg(w, "edit.nudge", Some(&format!("dx={};dy=0", width / 10.0))).ok);
+    }
+    ewf.follow_pending();
+    assert_eq!(apart(&k, &ewf, num).tags, Default::default());
+    assert!(tags(&k, num).contains(&"-M99".to_string()), "fixed: {:?}", tags(&k, num));
+    // given back to the rule
+    let r = step(&mut ewf, &mut k, "dev.tag", "auto");
+    assert!(r.ok && r.message.contains("automatisch"), "{}", r.message);
+    assert_eq!(apart(&k, &ewf, num).tags, Default::default());
+    assert!(!tags(&k, num).contains(&"-M99".to_string()), "{:?}", tags(&k, num));
+    // every step is one undo step on both
+    assert!(exec(&mut k, "edit.undo").ok);
+    assert!(tags(&k, num).contains(&"-M99".to_string()), "the rule's step is taken back");
+    for _ in 0..2 {
+        assert!(exec(&mut k, "edit.undo").ok);
+    }
+    assert_eq!(tags(&k, num), start);
+    // a device that has no tag to set, or an empty tag
+    assert!(!step(&mut ewf, &mut k, "dev.tag", "  ").ok);
+}
+
+/// Without the path rule a tag is just set.
+#[test]
+fn a_tag_is_set_on_a_kloxy_schematic_without_the_path_rule_as_on_its_original() {
+    let _einst = kxcore::settings::SettingsHere::enter();
+    let (mut ewf, mut k, _p) = pair_with("kxs-tag-plain", |w| assert!(kxcore::exec_arg(w, "proj.tagrule", Some("nummer")).ok));
+    assert!(!ewf.doc.tag_rule_on() && !k.doc.tag_rule_on());
+    let num = 102;
+    let motor = symbol_of(&k, num, "-102M2");
+    let start = tags(&k, num);
+    for w in [&mut ewf, &mut k] {
+        w.select_ids(num, [motor]);
+        let r = kxcore::exec_arg(w, "dev.tag", Some("M42"));
+        assert!(r.ok && r.message == "Kennzeichen -M42", "{}", r.message);
+    }
+    assert_eq!(apart(&k, &ewf, num), Apart::default());
+    assert!(tags(&k, num).contains(&"-M42".to_string()));
+    assert!(exec(&mut k, "edit.undo").ok);
+    assert_eq!(tags(&k, num), start);
+}
+
+/// Supplied by others: switched, said and kept on both stores; the converted project takes it along; undo and a reopened
+/// schematic agree.
+#[test]
+fn a_device_supplied_by_others_is_kept_on_a_kloxy_schematic_as_on_its_original() {
+    let _einst = kxcore::settings::SettingsHere::enter();
+    let num = 102;
+    // the contactor is already supplied by others in the original: the conversion takes that along
+    let (mut ewf, mut k, p) = pair_with("kxs-foreign", |w| {
+        w.select_ids(102, [w.doc.model(102).unwrap().devices.iter().find(|d| d.tag() == "-102Q4").unwrap().symbol]);
+        assert!(exec(w, "dev.foreign").ok);
+    });
+    let (q4, q2) = (symbol_of(&k, num, "-102Q4"), symbol_of(&k, num, "-102Q2"));
+    let attrs = |w: &Workspace, sym: kxmodel::ElementId| {
+        let dev = w.doc.model(num).unwrap().device_of(sym).and_then(|d| d.placement).and_then(|p| w.doc.book().unwrap().devices().device_of(p).map(|d| d.id)).unwrap();
+        w.doc.device_attrs(dev)
+    };
+    assert!(attrs(&ewf, q4).foreign && attrs(&k, q4).foreign, "the conversion carries it");
+    assert!(!attrs(&k, q2).foreign);
+    for w in [&mut ewf, &mut k] {
+        w.select_ids(num, [q2]);
+    }
+    let (a, b) = (exec(&mut ewf, "dev.foreign"), exec(&mut k, "dev.foreign"));
+    assert!(a.ok && a.message.contains("Fremdlieferung"), "{}", a.message);
+    assert_eq!((a.ok, &a.message), (b.ok, &b.message));
+    assert_eq!(attrs(&k, q2), attrs(&ewf, q2));
+    assert!(attrs(&k, q2).foreign);
+    for (cmd_arg, said) in [("an", "schon"), ("aus", "eigene Lieferung")] {
+        let (a, b) = (kxcore::exec_arg(&mut ewf, "dev.foreign", Some(cmd_arg)), kxcore::exec_arg(&mut k, "dev.foreign", Some(cmd_arg)));
+        assert_eq!((a.ok, &a.message), (b.ok, &b.message));
+        assert!(a.message.contains(said), "{}", a.message);
+    }
+    assert!(!kxcore::exec_arg(&mut k, "dev.foreign", Some("vielleicht")).ok);
+    assert!(!attrs(&k, q2).foreign);
+    // undo takes the last step back, and what was saved opens again
+    assert!(exec(&mut k, "edit.undo").ok);
+    assert!(attrs(&k, q2).foreign, "undo of the last step");
+    assert!(exec(&mut k, "file.save").ok);
+    let again = Workspace::open(&p.path().with_extension("kxs"));
+    assert!(attrs(&again, q2).foreign && attrs(&again, q4).foreign, "kept in the file");
+    assert!(exec(&mut k, "edit.undo").ok);
+    assert!(!attrs(&k, q2).foreign, "back where it started");
+}
+
+/// The attributes of the device `tag`, which has a symbol on sheet `num`.
+fn attrs_of(w: &Workspace, num: i64, tag: &str) -> kxmodel::DeviceAttrs {
+    let sym = w.doc.model(num).unwrap().device_of(symbol_of(w, num, tag)).and_then(|d| d.placement).unwrap();
+    w.doc.device_attrs(w.doc.book().unwrap().devices().device_of(sym).map(|d| d.id).unwrap())
+}
+
+/// Runs `cmd arg` on device `tag` of sheet `page` in both workspaces; the answers and the attributes must be the same.
+fn run_on_both(ewf: &mut Workspace, k: &mut Workspace, page: i64, tag: &str, cmd: &str, arg: &str) -> kxcore::CommandOut {
+    let sym = symbol_of(k, page, tag);
+    let mut out = Vec::new();
+    for w in [&mut *ewf, &mut *k] {
+        w.select_ids(page, [sym]);
+        out.push(kxcore::exec_arg(w, cmd, Some(arg)));
+    }
+    let (b, a) = (out.pop().unwrap(), out.pop().unwrap());
+    assert_eq!((a.ok, &a.message), (b.ok, &b.message), "{cmd} {arg}");
+    assert_eq!(attrs_of(k, page, tag), attrs_of(ewf, page, tag), "{cmd} {arg}");
+    a
+}
+
+/// Options, add-ons and the slot of a card: chosen, refused and said the same on both stores, each one undo step, kept
+/// in the saved schematic.
+#[test]
+fn options_add_ons_and_slots_work_on_a_kloxy_schematic_as_on_its_original() {
+    let _einst = kxcore::settings::SettingsHere::enter();
+    let (mut ewf, mut k, p) = pair_firm("kxs-attrs", firm_types(), |w| {
+        for (page, tag, typ) in [(101, "-101Q1", "QS40"), (102, "-102M2", "UP 25-60"), (104, "-104R2", "EA8")] {
+            let sym = w.doc.model(page).unwrap().devices.iter().find(|d| d.tag() == tag).unwrap().symbol;
+            w.select_ids(page, [sym]);
+            assert!(kxcore::exec_arg(w, "dev.type", Some(&format!("typ={typ}"))).ok);
+        }
+    });
+    macro_rules! step {
+        ($page:expr, $tag:expr, $cmd:expr, $arg:expr) => {
+            run_on_both(&mut ewf, &mut k, $page, $tag, $cmd, $arg)
+        };
+    }
+    // add-ons: two fit, a third does not, one comes off
+    let r = step!(101, "-101Q1", "dev.addon", "HN11");
+    assert_eq!(r.message, "-101Q1: Anbau HN11 gesetzt (13, 14).");
+    assert!(step!(101, "-101Q1", "dev.addon", "HN11").ok);
+    let r = step!(101, "-101Q1", "dev.addon", "HN11");
+    assert!(!r.ok && r.message.contains("voll"), "{}", r.message);
+    assert_eq!(attrs_of(&k, 101, "-101Q1").addons, ["geraet.hn11", "geraet.hn11"]);
+    assert!(step!(101, "-101Q1", "dev.addon", "HN11 weg").ok);
+    assert!(!step!(101, "-101Q1", "dev.addon", "XX99").ok);
+    assert!(!step!(102, "-102M2", "dev.addon", "HN11").ok, "a pump takes no add-on");
+    // the option of a type
+    let r = step!(102, "-102M2", "dev.option", "stoermeldung");
+    assert!(r.ok && r.message.contains("Störmeldung (11, 14)"), "{}", r.message);
+    assert_eq!(attrs_of(&k, 102, "-102M2").options, ["stoermeldung"]);
+    assert!(step!(102, "-102M2", "dev.option", "stoermeldung an").message.contains("schon"));
+    assert!(!step!(102, "-102M2", "dev.option", "gibtsnicht").ok);
+    // a card in a slot its carrier lacks is said, then slot 0 and out again
+    let r = step!(104, "-104R2", "dev.seat", "-103A2 99");
+    assert!(r.ok && r.message.contains("Achtung"), "{}", r.message);
+    assert_eq!(attrs_of(&k, 104, "-104R2").seat.map(|s| s.1), Some("99".to_string()));
+    assert!(step!(104, "-104R2", "dev.seat", "geraet=-103A2;platz=0").ok);
+    assert!(step!(104, "-104R2", "dev.seat", "-103A2 0").message.contains("schon"));
+    assert!(!step!(104, "-104R2", "dev.seat", "-104R2 1").ok, "not into itself");
+    let r = step!(104, "-104R2", "dev.seat", "weg");
+    assert!(r.ok && r.message.contains("keinem Steckplatz"), "{}", r.message);
+    // each step above that changed something is one undo step: the last is the slot taken out
+    let (seat, option, addons) = (|w: &Workspace| attrs_of(w, 104, "-104R2").seat, |w: &Workspace| attrs_of(w, 102, "-102M2").options, |w: &Workspace| attrs_of(w, 101, "-101Q1").addons);
+    assert!(seat(&k).is_none());
+    assert!(exec(&mut k, "edit.undo").ok);
+    assert!(seat(&k).is_some_and(|s| s.1 == "0"), "one undo puts the card back");
+    // saved, it opens again with all of it
+    assert!(exec(&mut k, "file.save").ok);
+    let again = Workspace::open(&p.path().with_extension("kxs"));
+    assert_eq!((option(&again), addons(&again), seat(&again)), (option(&k), addons(&k), seat(&k)));
+    assert_eq!(option(&again), ["stoermeldung"]);
+    // undo all the way takes everything back
+    for _ in 0..9 {
+        let _ = exec(&mut k, "edit.undo");
+    }
+    assert_eq!((option(&k), addons(&k), seat(&k)), (vec![], vec![], None));
+}

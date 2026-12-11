@@ -143,6 +143,33 @@ pub struct DeviceOptions {
 }
 
 impl KProject {
+    /// What the project keeps of the device besides its tag, in the terms of the model.
+    pub fn attrs_of(&self, d: kxmodel::DeviceId) -> kxmodel::DeviceAttrs {
+        kxmodel::DeviceAttrs {
+            foreign: self.is_foreign(d),
+            options: self.options_of(d).to_vec(),
+            addons: self.addons_of(d).into_iter().map(String::from).collect(),
+            seat: self.seat_of(d).map(|s| (s.carrier, s.slot.clone())),
+        }
+    }
+
+    /// Replaces what the project keeps of the device besides its tag; returns whether that changed anything.
+    pub fn set_attrs(&mut self, d: kxmodel::DeviceId, a: &kxmodel::DeviceAttrs) -> bool {
+        let was = self.attrs_of(d);
+        if was == *a {
+            return false;
+        }
+        self.set_foreign(d, a.foreign);
+        self.device_options.retain(|o| o.device != d);
+        if !a.options.is_empty() {
+            self.device_options.push(DeviceOptions { device: d, options: a.options.clone() });
+        }
+        self.addons.retain(|x| x.carrier != d);
+        self.addons.extend(a.addons.iter().map(|typ| AddOn { carrier: d, typ: typ.clone() }));
+        self.set_seat(d, a.seat.as_ref().map(|(c, s)| (*c, s.as_str())));
+        true
+    }
+
     /// Whether the device is supplied by others.
     pub fn is_foreign(&self, d: kxmodel::DeviceId) -> bool {
         self.foreign.contains(&d)

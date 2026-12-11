@@ -76,7 +76,7 @@ impl Document {
 
     /// [`Document::edit_joined`] on the kloxy project, for what only it can do (pasting its own clip).
     pub fn edit_kloxy<T>(&mut self, page: i64, join: bool, f: impl FnOnce(&mut kxkxp::store::Project) -> Result<T, EditError>) -> Result<Edited<T>, EditError> {
-        let tags = self.path_rule().filter(|_| !self.tags_frozen());
+        let frozen = self.tags_frozen();
         let k = self.kloxy.as_mut().ok_or_else(|| EditError::Refused(crate::commands::EWF_ONLY.into()))?;
         // the joined step is taken back for the mark and brought again: the new step holds both
         let joined = if join { self.kloxy_steps.undo.pop() } else { None };
@@ -89,7 +89,13 @@ impl Document {
         }
         let sheet = k.open_sheet(page);
         let was = sheet.and_then(|id| k.sheet(id));
-        let done = f(k).and_then(|value| tag_by_path(k, tags.as_ref()).map(|_| value)).and_then(|value| kloxy_rules(k, page, sheet, was.as_deref()).map(|_| value));
+        // the rule as the edit leaves it (an edit may mark a tag as fixed)
+        let done = f(k)
+            .and_then(|value| {
+                let rule = k.folder.data.project.path_tags.clone().filter(|_| !frozen);
+                tag_by_path(k, rule.as_ref()).map(|_| value)
+            })
+            .and_then(|value| kloxy_rules(k, page, sheet, was.as_deref()).map(|_| value));
         let step = k.since(&mark);
         let changed = step.changes().len();
         match done {

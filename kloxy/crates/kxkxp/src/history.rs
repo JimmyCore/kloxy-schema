@@ -17,6 +17,8 @@ use std::hash::Hash;
 pub struct Mark {
     book: Vec<SheetEntry>,
     texts: [String; 3],
+    /// the devices whose tags the path rule leaves
+    fixed: Vec<i64>,
     sheets: BTreeMap<u32, SheetFile>,
     placements: Vec<PlacementRec>,
     devices: Vec<DeviceRec>,
@@ -104,6 +106,8 @@ pub struct Step {
     gone: Vec<SheetFile>,
     /// the project texts before, after, when they changed
     texts: Option<Box<([String; 3], [String; 3])>>,
+    /// the devices whose tags the path rule leaves, before and after, when they changed
+    fixed: Option<Box<(Vec<i64>, Vec<i64>)>>,
     /// the id the next new sheet gets, after the change; ids are never given again
     next_sheet: u32,
     sheets: Vec<SheetStep>,
@@ -182,6 +186,14 @@ impl Project {
                 conflicts += 1;
             }
         }
+        if let (Some(t), Some(rule)) = (&step.fixed, project.path_tags.as_mut()) {
+            let (from, to) = if back { (&t.1, &t.0) } else { (&t.0, &t.1) };
+            if rule.fixed == *from {
+                rule.fixed = to.clone();
+            } else {
+                conflicts += 1;
+            }
+        }
         project.next_sheet = project.next_sheet.max(step.next_sheet);
         for s in &step.sheets {
             if let Ok(f) = self.folder.sheet(s.sheet) {
@@ -207,6 +219,7 @@ impl History for Project {
         Mark {
             book: data.project.sheets.clone(),
             texts: data.project.texts.clone(),
+            fixed: data.project.path_tags.as_ref().map(|r| r.fixed.clone()).unwrap_or_default(),
             sheets: self.folder.loaded_sheets().map(|f| (f.head.id, f.clone())).collect(),
             placements: data.placements.clone(),
             devices: data.devices.clone(),
@@ -253,7 +266,9 @@ impl History for Project {
         }));
         let book = Keyed::between(&mark.book, &project.sheets, |s| s.id);
         let texts = (mark.texts != project.texts).then(|| Box::new((mark.texts.clone(), project.texts.clone())));
-        Step { book, came, gone, texts, next_sheet: project.next_sheet, sheets, placements, devices, symbols, changes }
+        let now = project.path_tags.as_ref().map(|r| r.fixed.clone()).unwrap_or_default();
+        let fixed = (mark.fixed != now).then(|| Box::new((mark.fixed.clone(), now)));
+        Step { book, came, gone, texts, fixed, next_sheet: project.next_sheet, sheets, placements, devices, symbols, changes }
     }
 }
 
@@ -271,6 +286,6 @@ impl Undo<Project> for Step {
     }
 
     fn is_empty(&self) -> bool {
-        self.book.is_empty() && self.texts.is_none() && self.sheets.is_empty() && self.placements.is_empty() && self.devices.is_empty() && self.symbols.is_empty()
+        self.book.is_empty() && self.texts.is_none() && self.fixed.is_none() && self.sheets.is_empty() && self.placements.is_empty() && self.devices.is_empty() && self.symbols.is_empty()
     }
 }

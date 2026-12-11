@@ -366,7 +366,7 @@ impl Document {
         }
         // cards in slots: the first device named is where the finding shows
         if let Some(kp) = self.kp.as_ref() {
-            for f in crate::commands::devices::seat_findings(kp, &devs) {
+            for f in crate::commands::devices::seat_findings(&kp.seats, &devs) {
                 let view = f.devices.first().and_then(|d| devs.placements_of(*d).min_by_key(|p| (p.role != kxmodel::Role::Main, p.id))).map(|p| (p.page, p.id));
                 let Some((page, view)) = view else { continue };
                 let _ = s.ensure_loaded(page);

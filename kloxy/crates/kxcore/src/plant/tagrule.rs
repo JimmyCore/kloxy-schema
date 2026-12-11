@@ -1,6 +1,8 @@
 //! The tag rule of the project: numbering kind, path pattern and options, whether it applies now.
 
 use crate::workspace::Document;
+use kxmodel::edit::{Book, EditError, Schematic};
+use kxmodel::DeviceId;
 
 impl Document {
     /// On and not frozen: after a revision index is released kloxy.ai no longer numbers by itself
@@ -63,6 +65,37 @@ impl Document {
             split_strips: k.is_some_and(|k| k.tag_split_strips),
             cables: !k.is_some_and(|k| k.tag_cables_serial),
         }
+    }
+
+    /// Runs `change` as one undo step and then marks (`on`) or frees the tag of the device `who` names, as set by hand for
+    /// the path rule. An EWF project keeps the mark in its project file, which the caller saves.
+    pub fn edit_fixing(&mut self, page: i64, change: impl FnOnce(&mut dyn Schematic) -> Result<(), EditError>, who: impl FnOnce(&dyn Book) -> Option<DeviceId>, on: bool) -> Result<(), EditError> {
+        if self.session.is_none() {
+            return self
+                .edit_kloxy(page, false, |k| {
+                    change(k)?;
+                    if let Some(d) = who(k) {
+                        k.set_tag_fixed(d, on);
+                    }
+                    Ok(())
+                })
+                .map(|_| ());
+        }
+        self.checkpoint();
+        self.mark_side();
+        let Some(s) = self.session.as_mut() else { return Err(EditError::Refused("Kein Schema geöffnet.".into())) };
+        if let Err(e) = change(s) {
+            self.drop_checkpoint();
+            return Err(e);
+        }
+        if let (Some(d), Some(kp)) = (who(s), self.kp.as_mut()) {
+            kp.fixed_tags.retain(|x| *x != d);
+            if on {
+                kp.fixed_tags.push(d);
+            }
+        }
+        self.touch(page);
+        Ok(())
     }
 
     /// When tagging by path is on and nothing is released yet, it applies now (without an own step). `None`: rule off or

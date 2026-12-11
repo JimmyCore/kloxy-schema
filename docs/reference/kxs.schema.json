@@ -23,10 +23,72 @@
           "other"
         ],
         "type": "string"
+      },
+      "DeviceAttrs": {
+        "additionalProperties": false,
+        "description": "What the project keeps of a device besides its tag and its placements: set by hand, not drawn on a sheet.",
+        "properties": {
+          "addons": {
+            "description": "add-ons mounted on it, by device type id, in the order they were mounted",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "foreign": {
+            "description": "supplied by others: checked for what is drawn, not ordered",
+            "type": "boolean"
+          },
+          "options": {
+            "description": "options of its device type, by option key",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "seat": {
+            "anyOf": [
+              {
+                "$ref": "#/definitions/SeatRec"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "the carrier it is plugged into and the slot there"
+          }
+        },
+        "type": "object"
+      },
+      "SeatRec": {
+        "additionalProperties": false,
+        "description": "The slot of a carrier device a card is plugged into.",
+        "properties": {
+          "carrier": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "slot": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "carrier",
+          "slot"
+        ],
+        "type": "object"
       }
     },
     "description": "`devices.jsonl`: a device is a tag with all its placements.",
     "properties": {
+      "attrs": {
+        "allOf": [
+          {
+            "$ref": "#/definitions/DeviceAttrs"
+          }
+        ],
+        "description": "what the project keeps of the device besides its tag"
+      },
       "class": {
         "$ref": "#/definitions/Class"
       },

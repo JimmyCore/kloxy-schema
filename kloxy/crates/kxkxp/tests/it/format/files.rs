@@ -129,7 +129,7 @@ fn project() -> ProjectData {
             path_tags: Some(PathTags { pattern: "{bk}{blatt}{pfad}".into(), reorder: true, running_cables: false, fixed: vec![1] }),
             texts: ["Mehrzweckhalle".into(), String::new(), "Nord".into()],
         },
-        devices: vec![DeviceRec { id: 1, tag: "102F1".into(), class: Class::Protection, plant: String::new(), place: String::new() }],
+        devices: vec![DeviceRec { id: 1, tag: "102F1".into(), class: Class::Protection, plant: String::new(), place: String::new(), attrs: Default::default() }],
         placements: vec![PlacementRec {
             id: 10,
             device: Some(1),
