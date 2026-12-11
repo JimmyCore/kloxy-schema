@@ -1,6 +1,7 @@
 //! The project as a whole: data, settings, structure, tags, search, references, checks, sheet layout.
 
 mod addressbook;
+mod attributes;
 mod csv;
 mod daten;
 mod einschalten;

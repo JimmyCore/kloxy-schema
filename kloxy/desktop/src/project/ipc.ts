@@ -6,6 +6,7 @@ import { invoke } from "@tauri-apps/api/core";
 import type { CommandOut, Flags, FormInfo, Workspace } from "../ipc";
 import type { ListData, ListField } from "../cabinet/ipc";
 import type { DefEntry, ListDef, ListLibrary, Origin, Preview } from "../lists/listDefs";
+import type { AttributeDef, AttributesOut, ValueRow } from "./attributes";
 import type { PlantIn, SpaceIn, StructureOut } from "./buildings";
 import type { AddressBook, BookCompany, BookOut, PartyRow } from "./addressBook";
 import type { Choice, Fact, ProjectState } from "./solutionLogic";
@@ -295,6 +296,12 @@ export const proj = {
   bookSet: (key: string, company: BookCompany) => invoke<BookOut>("address_book_set", { key, company }),
   bookRemove: (key: string) => invoke<BookOut>("address_book_remove", { key }),
   bookImport: (file: string) => invoke<BookOut>("address_book_import", { file }),
+
+  attributes: () => invoke<AttributesOut>("company_attributes"),
+  attributeSet: (old: [string, string] | null, def: AttributeDef) => invoke<AttributesOut>("company_attribute_set", { old, def }),
+  attributeRemove: (of: string, key: string) => invoke<AttributesOut>("company_attribute_remove", { of, key }),
+  values: (holder: string) => invoke<ValueRow[]>("attribute_values", { holder }),
+  valueSet: (holder: string, attribute: string, text: string) => invoke<CommandOut>("attribute_value_set", { holder, attribute, text }),
 
   companyInfo: (dir?: string) => invoke<CompanyInfo>("company_info", { dir }),
   companySave: (profile: CompanyProfile, dir?: string) => invoke<void>("company_save", { profile, dir }),
