@@ -3,13 +3,14 @@
 //! `CommandOut`), so the UI updates its sheets and status bar.
 
 use crate::kern::CoreHandle;
+use kxcore::listdefs::ListLibrary;
 use kxcore::lists::{SheetOut, TableOut};
 use kxcore::listtable::CellsOut;
 use kxcore::parties::{BookOut, PartyRow};
 use kxcore::projdata::CompanyInfo;
 use kxcore::solution::ProjectState;
 use kxcore::{CommandOut, Flags, Workspace};
-use kxdocs::lists::{CellSet, ListData, ListField, ListKindInfo, ListOverview};
+use kxdocs::lists::{CellSet, DefEntry, ListData, ListDef, ListField, ListKindInfo, ListOverview, Origin, Preview};
 use kxdocs::project::{ProjectData, ProjectSettings, TransTable};
 use kxdocs::revisions::{ChangeRec, RevEdit, RevInfo, RevOut, RevSettings};
 use kxdocs::versions::{VerInfo, VerOut};
@@ -403,6 +404,30 @@ pub async fn list_set(core: State<'_, CoreHandle>, field: ListField, syms: Vec<k
 }
 
 /// Devices the open AI proposal changed: the grid shows their rows in the AI colour.
+/// The lists the project sees, presets and fields, for the list editor.
+#[tauri::command]
+pub async fn list_library(core: State<'_, CoreHandle>) -> Result<ListLibrary, String> {
+    core.call(move |c| c.doc.list_library()).await
+}
+
+/// A definition being edited, run on the open project.
+#[tauri::command]
+pub async fn list_preview(core: State<'_, CoreHandle>, def: ListDef) -> Result<Preview, String> {
+    core.call_r(move |c| c.doc.list_preview(&def)).await
+}
+
+/// Saves a list definition for the company or the project.
+#[tauri::command]
+pub async fn list_def_save(core: State<'_, CoreHandle>, def: ListDef, origin: Origin) -> Result<Vec<DefEntry>, String> {
+    core.call_r(move |c| c.doc.list_def_save(&def, origin)).await
+}
+
+/// Removes a list definition of the company or the project.
+#[tauri::command]
+pub async fn list_def_remove(core: State<'_, CoreHandle>, id: String, origin: Origin) -> Result<Vec<DefEntry>, String> {
+    core.call_r(move |c| c.doc.list_def_remove(&id, origin)).await
+}
+
 #[tauri::command]
 pub async fn list_ai_syms(core: State<'_, CoreHandle>) -> Result<Vec<kxmodel::PlacementId>, String> {
     core.call(move |c| c.doc.proposal_placements()).await

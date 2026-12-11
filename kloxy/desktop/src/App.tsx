@@ -33,6 +33,7 @@ import { store, useUi, view } from "./state";
 import { SheetArea } from "./shell/SheetArea";
 import { sheetKey } from "./shell/keys";
 import { startSheetTabs } from "./shell/sheetTabs";
+import { startOwnLists } from "./lists/ownLists";
 import { startSheetWindows } from "./shell/sheetWindows";
 import { speak } from "./ai/speech";
 
@@ -50,6 +51,7 @@ function boot(c: SheetController): () => void {
     await loadSettings();
     if (bench) c.autoLoad = false;
     startSheetTabs();
+    startOwnLists();
     showWorkspace(w);
     store.set({ ready: true });
     void startAiSync();

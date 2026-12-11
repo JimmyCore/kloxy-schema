@@ -62,6 +62,7 @@ export const ICONS: Record<string, Icon> = {
   "align.vdist": ArrowsVertical,
   "term.number": ListNumbers,
   "term.plan": Table,
+  "lists.editor": ListChecks,
   "term.breaks": Scissors,
   "term.standard": Swap,
   "cable.cable": PlugsConnected,

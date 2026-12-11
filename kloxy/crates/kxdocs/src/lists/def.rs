@@ -1,6 +1,6 @@
 //! List definitions: a list is data, not code. A definition names the subject its rows come from, which of them to
 //! show, how to group and sort them and what each column shows, all as paths of the field catalog. The lists kloxy
-//! ships are definitions of the same kind (`shipped.json`); companies and projects will add their own.
+//! ships are definitions of the same kind (`shipped.json`); companies and projects add their own ([`super::library`]).
 
 use kxproject::fields::{catalog, PathError, Subject};
 use serde::{Deserialize, Serialize};
@@ -45,15 +45,55 @@ pub enum Value {
     Sum(String),
     /// the distinct values of a field over the records of the row, in their order, separated by `sep` (", " by default)
     Join(String),
+    /// a fixed text
+    Text(String),
+    /// the running number of the row, from 1 (total rows do not count)
+    Position,
+    /// the number of records in the row that meet the condition; empty when none does
+    CountIf(Cond),
+    /// `then` when the row meets the condition, else `otherwise`
+    If(Box<IfValue>),
+    /// a field whose value is replaced by its entry in the table; a value without an entry stays
+    Lookup(Lookup),
+}
+
+/// A value chosen by a condition.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct IfValue {
+    pub when: Cond,
+    pub then: Value,
+    #[serde(rename = "else", default = "nothing", skip_serializing_if = "is_nothing")]
+    pub otherwise: Value,
+}
+
+fn nothing() -> Value {
+    Value::Text(String::new())
+}
+
+fn is_nothing(v: &Value) -> bool {
+    *v == nothing()
+}
+
+/// A field translated by a table (`BK` → `schwarz`).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Lookup {
+    pub path: String,
+    pub table: std::collections::BTreeMap<String, String>,
 }
 
 impl Value {
     /// The catalog paths the value reads.
     pub fn paths(&self) -> Vec<&str> {
         match self {
-            Value::Field(p) | Value::Sum(p) | Value::Join(p) => vec![p.as_str()],
+            Value::Field(p) | Value::Sum(p) | Value::Join(p) | Value::Lookup(Lookup { path: p, .. }) | Value::CountIf(Cond { path: p, .. }) => vec![p.as_str()],
             Value::First(ps) | Value::Fields(ps) => ps.iter().map(String::as_str).collect(),
-            Value::Count => Vec::new(),
+            Value::Count | Value::Text(_) | Value::Position => Vec::new(),
+            Value::If(i) => {
+                let mut out = vec![i.when.path.as_str()];
+                out.extend(i.then.paths());
+                out.extend(i.otherwise.paths());
+                out
+            }
         }
     }
 }
