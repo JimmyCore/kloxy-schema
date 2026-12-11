@@ -109,10 +109,7 @@ impl Document {
 
     fn points(&mut self) -> Vec<DataPoint> {
         let pats = self.patterns();
-        match self.session.as_mut().map(|s| s.data_points(&pats)) {
-            Some(Ok(p)) => p,
-            _ => vec![],
-        }
+        self.data_points(&pats).unwrap_or_default()
     }
 
     /// I/O list of the project (data points by controller and channel). Cached per state.
@@ -123,7 +120,7 @@ impl Document {
             }
         }
         let pats = self.patterns();
-        let rows = self.session.as_mut().map(|s| lists::io_rows(s, &pats)).unwrap_or_default();
+        let rows: Vec<IoRow> = self.data_points(&pats).map(|p| p.iter().map(IoRow::from).collect()).unwrap_or_default();
         self.lists.io = Some((self.gen, rows.clone()));
         rows
     }

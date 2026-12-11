@@ -1,6 +1,6 @@
 //! AKS addresses: the rule that tells them apart and their parsing.
 
-use crate::session::datapoints::Channel;
+use crate::IoClass as Channel;
 
 /// How AKS addresses look.
 #[derive(Clone, Debug, PartialEq)]
@@ -88,7 +88,7 @@ pub fn parse_aks(token: &str, rule: &AksRule) -> Option<Aks> {
 }
 
 /// First AKS-like token of a text (`want_point`: only data point addresses).
-pub(super) fn find_aks(text: &str, rule: &AksRule, want_point: bool) -> Option<(Aks, String)> {
+pub fn find_aks(text: &str, rule: &AksRule, want_point: bool) -> Option<(Aks, String)> {
     text.split(|c: char| c.is_whitespace() || c == ',' || c == ';').find_map(|tok| {
         let a = parse_aks(tok, rule)?;
         (!want_point || a.point.is_some()).then(|| (a, tok.trim_matches(|c: char| !c.is_ascii_alphanumeric()).to_string()))
@@ -96,7 +96,7 @@ pub(super) fn find_aks(text: &str, rule: &AksRule, want_point: bool) -> Option<(
 }
 
 /// Same address when the shorter one is the end of the longer (`H.L01.TF21` = `L01.TF21`).
-pub(super) fn same_prefix(a: &[String], b: &[String]) -> bool {
+pub fn same_prefix(a: &[String], b: &[String]) -> bool {
     let n = a.len().min(b.len());
     n > 0 && a[a.len() - n..].iter().zip(&b[b.len() - n..]).all(|(x, y)| x.eq_ignore_ascii_case(y))
 }

@@ -41,6 +41,57 @@ impl Document {
         Ok(pot)
     }
 
+    /// The symbols and texts of every placement of the project, on either store.
+    pub fn sym_texts(&self) -> Arc<kxmodel::symtexts::SymTexts> {
+        if let Some(s) = &self.session {
+            return s.sym_texts();
+        }
+        let sheets: Vec<(i64, Arc<kxmodel::Sheet>)> = self.page_nums().into_iter().filter_map(|n| self.model(n).map(|m| (n, m))).collect();
+        Arc::new(kxmodel::symtexts::SymTexts::of_sheets(sheets.iter().map(|(n, m)| (*n, m.as_ref()))))
+    }
+
+    /// The channel texts of the project (data point text of every I/O box against the device wired to it), on either store.
+    /// An EWF project caches it per state; a kloxy project once per change counter.
+    pub fn chan_report(&mut self) -> Result<Arc<kxmodel::chantext::ChanReport>, String> {
+        if let Some(s) = self.session.as_mut() {
+            return s.channel_report().map_err(|e| format!("Potentiale konnten nicht berechnet werden: {e}"));
+        }
+        if let Some((gen, report)) = &self.chk.chan {
+            if *gen == self.gen {
+                return Ok(report.clone());
+            }
+        }
+        let pot = self.potentials()?;
+        let texts = self.sym_texts();
+        let devices = self.devices();
+        let tag_of = |s: PlacementId, page: i64| self.tag_of(s, page);
+        let place_of = |s: PlacementId| devices.placement(s).map(|p| p.location.clone()).filter(|l| !l.is_empty());
+        let report = Arc::new(kxmodel::chantext::channel_report(&kxmodel::chantext::ChanSources { pot: &pot, syms: &texts, tag_of: &tag_of, place_of: &place_of }, &Default::default()));
+        self.chk.chan = Some((self.gen, report.clone()));
+        Ok(report)
+    }
+
+    /// The data points of the project (every device wired to a channel of a controller), on either store. `patterns`: names or
+    /// tags of the controllers.
+    pub fn data_points(&mut self, patterns: &[String]) -> Result<Vec<kxmodel::datapoints::DataPoint>, String> {
+        use kxmodel::datapoints::{column_titles, data_points, DataSources, PageData};
+        if let Some(s) = self.session.as_mut() {
+            return s.data_points(patterns).map_err(|e| format!("Potentiale konnten nicht berechnet werden: {e}"));
+        }
+        let pot = self.potentials()?;
+        let devices = self.devices();
+        let tag_of = |s: PlacementId, page: i64| self.tag_of(s, page);
+        let page = |num: i64| {
+            let head = self.page_head(num);
+            let columns = match (self.model(num), self.header(num)) {
+                (Some(m), Some(h)) => column_titles(&m, &h),
+                _ => Vec::new(),
+            };
+            PageData { plant: head.plant, place: head.place, title: head.title, columns }
+        };
+        Ok(data_points(&DataSources { pot: &pot, devices: &devices, tag_of: &tag_of, page: &page }, patterns))
+    }
+
     /// The connection check over all sheets, on either store: open ends, branches without a junction, bridged contacts,
     /// overlapping wires, interruption points without counterpart, unconnected pins.
     pub fn connection_findings(&mut self) -> Result<Vec<Finding>, String> {

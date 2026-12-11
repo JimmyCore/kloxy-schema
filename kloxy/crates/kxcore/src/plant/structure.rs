@@ -176,7 +176,7 @@ impl Document {
     }
 
     /// The head of page `num` as the book keeps it, on either store (an EWF page need not be loaded).
-    fn page_head(&self, num: i64) -> kxmodel::edit::HeadData {
+    pub(crate) fn page_head(&self, num: i64) -> kxmodel::edit::HeadData {
         match (&self.session, &self.kloxy) {
             (Some(s), _) => s.page_settings(num).map(|p| kxmodel::edit::HeadData { title: p.title, plant: p.anl, place: p.ort, index: p.idx }).unwrap_or_default(),
             (None, Some(k)) => k.sheet_numbered(num).and_then(|id| Book::head(k, id)).unwrap_or_default(),

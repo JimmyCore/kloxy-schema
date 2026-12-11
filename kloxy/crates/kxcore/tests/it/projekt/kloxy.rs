@@ -2796,3 +2796,240 @@ fn the_plant_model_commands_still_need_an_ewf_project() {
     assert_eq!(k.doc.model(100).unwrap().order, start);
     assert!(!k.flags().can_undo);
 }
+
+/// Puts the sheet objects of a symbol onto a sheet of an EWF session: a group with the symbol, its texts (kind, text) and its
+/// connections (name, point). The ids are the symbol and the symbol it is linked to. A row of a PLC card is locked.
+fn put_group(s: &mut kxewf::session::Session, page: i64, (id, partner): (i64, i64), kind: &str, at: [f64; 2], texts: &[(&str, &str)], pins: &[(&str, [f64; 2])]) {
+    use kxewf::doc::Obj;
+    use kxewf::style::Style;
+    let doc = s.doc_mut(page).expect("sheet");
+    let enc = doc.enc;
+    let mut b = Obj::new(if kind.starts_with("lMod") { "SBeg_lck" } else { "SBeg" }, Style::initial());
+    b.raw_set_nums("bound", &[at[0], at[1], 136.0, 100.0]);
+    doc.objects.push(b);
+    let mut y = Obj::new("Symb", Style::initial());
+    y.raw_set_nums("pt", &at);
+    y.rec.set("kind", kind);
+    y.raw_set_nums("rect", &[at[0], at[1], 136.0, 100.0]);
+    y.rec.set("sym", &id.to_string());
+    y.rec.set("ref", &partner.to_string());
+    doc.objects.push(y);
+    for (n, (k, t)) in texts.iter().enumerate() {
+        let mut o = Obj::new(k, Style::initial());
+        o.rec.set("sym", &id.to_string());
+        o.raw_set_nums("rect", &[at[0], at[1] + 20.0 * n as f64, 136.0, 9.0]);
+        o.set_text(t, enc);
+        doc.objects.push(o);
+    }
+    for (name, pt) in pins {
+        let mut o = Obj::new("sAns", Style::initial());
+        o.rec.set("sym", &id.to_string());
+        o.raw_set_nums("pt", pt);
+        o.raw_set_nums("rect", &[pt[0] + 3.0, pt[1] - 4.0, 8.0, 12.0]);
+        o.set_text(name, enc);
+        doc.objects.push(o);
+    }
+    doc.objects.push(Obj::new("SEnd", Style::initial()));
+}
+
+/// Puts PLC I/O boxes onto the sample: three boxes on sheet 104, each with a row on the card sheet 103. The first two are
+/// wired to the sensors -104R4 (AKS L01.TF01) and -104R2 (L01.TF02); the first names the wrong sensor, the second has no text, the
+/// third has a text and a digital address but nothing wired.
+fn add_io_boxes(w: &mut Workspace) {
+    use kxewf::raw::Record;
+    let (card_page, box_page) = (103, 104);
+    let s = w.doc.session.as_mut().expect("EWF project");
+    let (ci, bi) = {
+        let p = s.project().expect("project");
+        (p.page_by_num(card_page).expect("card sheet").index, p.page_by_num(box_page).expect("box sheet").index)
+    };
+    // (x of the box connection, address, data point text, wired up to the line of the sensor)
+    let boxes = [(780.0, "AE1.1", "L01.TF02.MW01", true), (380.0, "AE1.2", "", true), (1100.0, "DE1.1", "L01.PU01.MW01", false)];
+    let first = s.project().expect("project").next_sym_index();
+    let card = first;
+    let rows_and_boxes: Vec<(i64, i64)> = (0..boxes.len() as i64).map(|k| (first + 1 + 2 * k, first + 2 + 2 * k)).collect();
+    let p = s.project_mut().expect("project");
+    let sym = |id: i64, lines: &[(&str, String)]| {
+        let mut r = Record::new(format!("Sym {id}"));
+        for (k, v) in lines {
+            r.set(k, v);
+        }
+        r
+    };
+    p.put_sym(sym(card, &[("kind", "MMod_D".into()), ("lage", format!("{card_page}.9")), ("pge", ci.to_string()), ("typ", "PCD2.E165".into())]));
+    for (k, ((row, bx), (_, address, text, _))) in rows_and_boxes.iter().zip(&boxes).enumerate() {
+        let texts = vec![("txt", address.to_string()), ("tx1", text.to_string())];
+        let mut rl = vec![("kind", format!("lMod_{k:03}")), ("lage", format!("{card_page}.9")), ("pge", ci.to_string()), ("sym", bx.to_string()), ("mod", card.to_string()), ("ans", "0".into())];
+        rl.extend(texts.clone());
+        p.put_sym(sym(*row, &rl));
+        let mut bl = vec![("kind", "LAbb_inp".to_string()), ("lage", format!("{box_page}.9")), ("pge", bi.to_string()), ("sym", row.to_string()), ("ans", "0".into())];
+        bl.extend(texts);
+        p.put_sym(sym(*bx, &bl));
+    }
+    let style = kxewf::session::default_line_style();
+    for (k, ((row, bx), (x, address, text, wired))) in rows_and_boxes.iter().zip(&boxes).enumerate() {
+        put_group(s, card_page, (*row, *bx), &format!("lMod_{k:03}"), [1000.0, 300.0 + 120.0 * k as f64], &[("sBez", address), ("sTx1", text)], &[]);
+        let at = [*x, 900.0];
+        put_group(s, box_page, (*bx, *row), "LAbb_inp", at, &[("sBez", address), ("sTx1", text)], &[("1", at)]);
+        if *wired {
+            s.add_line(box_page, [*x, 784.0], at, &style).expect("a wire to the sensor line");
+        }
+    }
+    w.doc.touch_all();
+}
+
+/// What the channel check found, as comparable lines: severity, kind, sheet, place, text, objects and the repair.
+fn chan_lines(w: &mut Workspace) -> Vec<String> {
+    let r = w.doc.chan_report().expect("channel report");
+    r.findings.iter().map(|f| format!("{:?} {:?} {} {:?} {} {:?} {:?} {:?}", f.severity, f.kind, f.page, f.at.map(|p| [p[0].round(), p[1].round()]), f.text, f.objs, f.fix, f.token)).collect()
+}
+
+/// The texts of the PLC boxes (data point text of every channel), by element.
+fn chan_texts(w: &Workspace, num: i64) -> Vec<(kxmodel::ElementId, String)> {
+    let m = w.doc.model(num).unwrap();
+    m.devices.iter().filter(|d| d.class == kxmodel::Class::PlcChannel).flat_map(|d| d.texts.iter().filter(|t| t.field == kxmodel::Field::Text(1)).map(|t| (t.id, t.text.clone()))).collect()
+}
+
+/// The texts of the PLC channels are checked and repaired the same on a kloxy schematic as on its original: the same
+/// findings, one undo step for the repair, and the repaired findings are gone.
+#[test]
+fn the_texts_of_plc_channels_are_checked_on_a_kloxy_schematic_as_on_its_original() {
+    use kxmodel::chantext::ChanKind;
+    let _einst = kxcore::settings::SettingsHere::enter();
+    let (mut ewf, mut k, _p) = pair_with("kxs-chantext", add_io_boxes);
+    // the symbols and texts of every placement are read from the model as from the EWF objects
+    let (a, b) = (ewf.doc.sym_texts(), k.doc.sym_texts());
+    let fields = |t: &kxmodel::symtexts::SymTexts| -> std::collections::BTreeMap<kxmodel::PlacementId, Vec<(kxmodel::ElementId, String)>> {
+        let wanted = [kxmodel::Field::Text(1), kxmodel::Field::Text(2), kxmodel::Field::Text(3), kxmodel::Field::Text(4), kxmodel::Field::Desc, kxmodel::Field::Note];
+        t.texts.iter().map(|(p, v)| (*p, v.iter().filter(|x| wanted.contains(&x.field)).map(|x| (x.obj, x.text.clone())).collect::<Vec<_>>())).filter(|(_, v)| !v.is_empty()).collect()
+    };
+    assert!(fields(&a).len() > 3, "the sample has texts: {}", fields(&a).len());
+    assert_eq!(fields(&b), fields(&a), "the texts of the placements");
+    let symbols =
+        |t: &kxmodel::symtexts::SymTexts| t.symb.iter().map(|(p, s)| (*p, (s.0, s.1, s.2.map(|at| [(at[0] * 10.0).round(), (at[1] * 10.0).round()])))).collect::<std::collections::BTreeMap<_, _>>();
+    assert_eq!(symbols(&b), symbols(&a), "the first symbol of every placement");
+    let found = chan_lines(&mut ewf);
+    let report = ewf.doc.chan_report().unwrap();
+    for kind in [ChanKind::WrongDevice, ChanKind::Missing, ChanKind::NoDevice, ChanKind::CodeMismatch] {
+        assert!(report.findings.iter().any(|f| f.kind == kind), "{kind:?} in {found:#?}");
+    }
+    assert_eq!(chan_lines(&mut k), found);
+    let (rk, re) = (k.doc.chan_report().unwrap(), ewf.doc.chan_report().unwrap());
+    assert_eq!((&rk.tokens, &rk.devices, &rk.wired), (&re.tokens, &re.devices, &re.wired));
+    assert!(std::sync::Arc::ptr_eq(&rk, &k.doc.chan_report().unwrap()), "asked again without a change, the same report");
+    // checking changes nothing
+    let r = same_answer(&mut ewf, &mut k, "check.texts", None);
+    assert!(r.ok && r.message.starts_with("Kanaltexte: 7 Befunde"), "{}", r.message);
+    assert!(!k.flags().can_undo && !k.info().dirty);
+    // repairing: one undo step, the same texts, the repaired findings are gone
+    let start = (chan_texts(&k, 104), state(&k, 104));
+    assert_eq!(start, (chan_texts(&ewf, 104), state(&ewf, 104)));
+    let r = same_answer(&mut ewf, &mut k, "check.texts", Some("korrigieren"));
+    assert!(r.ok && r.message.contains("Texte korrigiert"), "{}", r.message);
+    let fixed = chan_texts(&k, 104);
+    assert_eq!(fixed, chan_texts(&ewf, 104));
+    assert_ne!(fixed, start.0);
+    assert!(fixed.iter().any(|t| t.1 == "L01.TF01.MW01") && fixed.iter().any(|t| t.1 == "L01.TF02.MW02"), "{fixed:?}");
+    assert_eq!(apart(&k, &ewf, 104), Apart::default());
+    assert_eq!(chan_lines(&mut k), chan_lines(&mut ewf));
+    assert!(!report_has(&mut k, ChanKind::WrongDevice) && !report_has(&mut k, ChanKind::Missing));
+    assert!(exec(&mut k, "edit.undo").ok && exec(&mut ewf, "edit.undo").ok);
+    assert_eq!((chan_texts(&k, 104), state(&k, 104)), start);
+    assert_eq!(chan_lines(&mut k), found, "undo brings the findings back");
+    assert!(!k.flags().can_undo, "one step");
+    // a stale check is refused and a repair of one finding repairs only that
+    let gen = k.doc.gen;
+    assert!(!k.chan_fix(gen + 9, None).ok);
+    let (a, b) = (ewf.chan_fix(ewf.doc.gen, Some(0)), k.chan_fix(gen, Some(0)));
+    assert_eq!((a.ok, &a.message), (b.ok, &b.message));
+    assert!(!b.ok || chan_texts(&k, 104) != start.0);
+    assert_eq!(chan_texts(&k, 104), chan_texts(&ewf, 104));
+}
+
+fn report_has(w: &mut Workspace, kind: kxmodel::chantext::ChanKind) -> bool {
+    w.doc.chan_report().unwrap().findings.iter().any(|f| f.kind == kind)
+}
+
+/// Puts a controller with two channel connections (DI0, AI1) onto sheet 104 of the sample and wires them to the sensors -104R4 and
+/// -104R2 (through their terminals and cores), so that both are data points.
+fn add_controller(w: &mut Workspace) {
+    use kxewf::raw::Record;
+    let page = 104;
+    let s = w.doc.session.as_mut().expect("EWF project");
+    let index = s.project().expect("project").page_by_num(page).expect("sheet").index;
+    let id = s.project().expect("project").next_sym_index();
+    let ken = s.project_mut().expect("project").intern_ken("SPS", "MMod_D", "", "");
+    let mut rec = Record::new(format!("Sym {id}"));
+    for (k, v) in [("kind", "MMod_D"), ("lage", "104.9"), ("name", "SPS Test"), ("typ", "PCD2.E165")] {
+        rec.set(k, v);
+    }
+    rec.set("pge", &index.to_string());
+    rec.set("ken", &ken.to_string());
+    s.project_mut().expect("project").put_sym(rec);
+    let pins = [("DI0", [1300.0, 900.0]), ("AI1", [1300.0, 940.0])];
+    put_group(s, page, (id, 0), "MMod_D", [1300.0, 900.0], &[("sKen", "SPS")], &pins);
+    let style = kxewf::session::default_line_style();
+    // the sensor R4 on DI0, the sensor R2 on AI1
+    for (a, b) in [([780.0, 784.0], [780.0, 900.0]), ([780.0, 900.0], pins[0].1), ([380.0, 784.0], [380.0, 940.0]), ([380.0, 940.0], pins[1].1)] {
+        s.add_line(page, a, b, &style).expect("a wire");
+    }
+    w.doc.touch_all();
+}
+
+/// The data point list of a kloxy schematic is that of its original, and the Excel list is written the same.
+#[test]
+fn the_data_points_and_the_excel_list_are_the_same_on_a_kloxy_schematic_as_on_its_original() {
+    let _einst = kxcore::settings::SettingsHere::enter();
+    let (mut ewf, mut k, _p) = pair_with("kxs-datapoints", add_controller);
+    let pats = kxmodel::datapoints::default_patterns();
+    let points = ewf.doc.data_points(&pats).unwrap();
+    assert_eq!(points.len(), 2, "{points:#?}");
+    assert!(points.iter().any(|p| p.controller.ends_with(":DI0") && p.terminals.iter().any(|t| t.contains("104X4"))), "{points:#?}");
+    assert_eq!(k.doc.data_points(&pats).unwrap(), points);
+    assert_eq!(k.doc.io_rows().len(), ewf.doc.io_rows().len());
+    // the same file, written next to the project as the command names it, and nothing in the schematic changes
+    let t = kxtest::Temp::new("kxs-excel");
+    let (a, b) = (t.join("ewf.csv"), t.join("kxs.csv"));
+    let (ra, rb) = (kxcore::exec_arg(&mut ewf, "io.excel", Some(&a.display().to_string())), kxcore::exec_arg(&mut k, "io.excel", Some(&b.display().to_string())));
+    assert!(ra.ok && rb.ok, "{} / {}", ra.message, rb.message);
+    assert_eq!(rb.message.replace(&b.display().to_string(), "<file>"), ra.message.replace(&a.display().to_string(), "<file>"));
+    assert_eq!(std::fs::read(&b).unwrap(), std::fs::read(&a).unwrap());
+    assert!(std::fs::read_to_string(&b).unwrap().contains("-104R4"));
+    assert!(!k.flags().can_undo && !k.info().dirty);
+    // a project without a controller has nothing to export
+    let (mut ewf, mut k, _p) = pair("kxs-datapoints-none");
+    let r = same_answer(&mut ewf, &mut k, "io.excel", Some(&t.join("none.csv").display().to_string()));
+    assert!(!r.ok && r.message.contains("Keine Datenpunkte"), "{}", r.message);
+}
+
+/// The PLC and I/O commands that draw and keep the station data answer on a kloxy schematic that they need an EWF project, and
+/// change nothing: the stations, cards, jumpers and signals live in the project file and in EWF's own PLC symbols.
+#[test]
+fn the_plc_commands_still_need_an_ewf_project() {
+    let _einst = kxcore::settings::SettingsHere::enter();
+    let (_ewf, mut k, _p) = pair("kxs-plc-only");
+    let start = k.doc.model(103).unwrap().order.clone();
+    for cmd in [
+        "io.module",
+        "io.assign",
+        "io.sheets",
+        "plc.station",
+        "plc.module",
+        "plc.assign",
+        "plc.config",
+        "plc.auto",
+        "plc.setting",
+        "plc.place",
+        "plc.sheet",
+        "plc.link",
+        "plc.refresh",
+        "plc.card",
+        "plc.select",
+        "plc.unlink",
+    ] {
+        let r = kxcore::exec_arg(&mut k, cmd, Some("station=-A1"));
+        assert!(!r.ok && r.message == kxcore::commands::EWF_ONLY, "{cmd}: {}", r.message);
+    }
+    assert_eq!(k.doc.model(103).unwrap().order, start);
+    assert!(!k.flags().can_undo && !k.info().dirty);
+}
