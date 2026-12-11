@@ -1720,3 +1720,46 @@ fn inserting_the_date_works_on_a_kloxy_schematic_as_on_its_original() {
     }
     assert_eq!(state(&k, num), start, "one undo step");
 }
+
+/// Switching every device with a library symbol to a copy of it ("replace in project" of the symbol editor) works on
+/// a kloxy schematic as on its original, one undo step; the devices of a symbol are found the same on both.
+#[test]
+fn replacing_a_symbol_in_the_project_works_on_a_kloxy_schematic_as_on_its_original() {
+    use kxcore::symbol_edit as se;
+    let _einst = kxcore::settings::SettingsHere::enter();
+    let (mut ewf, mut k, p) = pair_with("kxs-symswap", |w| assert!(kxcore::exec_arg(w, "proj.tagrule", Some("nummer")).ok));
+    let lib = kxsdk::library::field::create_company_library(&p.dir().join("firma")).unwrap();
+    let mut paths = kxcore::symbols::library_paths();
+    paths.push(lib.clone());
+    for w in [&mut ewf, &mut k] {
+        w.doc.book = kxcore::symbols::SymbolBook::load(&paths);
+    }
+    // a symbol whose devices stand alone (no contacts, no further views): those the kloxy store swaps
+    let devs = ewf.doc.devices();
+    let alone = |sym: &str| {
+        let of: Vec<_> = devs.placements().iter().filter(|p| p.symbol == sym).collect();
+        !of.is_empty() && of.iter().all(|p| p.device.is_some_and(|d| devs.placements_of(d).count() == 1))
+    };
+    let mut symbols: Vec<String> = devs.placements().iter().map(|p| p.symbol.clone()).filter(|s| !s.is_empty()).collect();
+    symbols.sort();
+    symbols.dedup();
+    let old = symbols.iter().find(|s| alone(s) && ewf.doc.book.find(s).is_some()).expect("a symbol of devices standing alone").clone();
+    let old = old.as_str();
+    let found = se::project_devices(&mut ewf, old);
+    assert!(!found.is_empty());
+    assert_eq!(se::project_devices(&mut k, old), found, "the same devices");
+    let copy = se::copy_symbol(&mut ewf, old, Some(&lib.display().to_string())).unwrap();
+    for w in [&mut ewf, &mut k] {
+        w.doc.book = kxcore::symbols::SymbolBook::load(&paths);
+        let msg = se::replace_in_project(w, old, &copy.id).unwrap();
+        assert!(msg.starts_with(&format!("{} Geräte", found.len())), "{msg}");
+    }
+    for num in found.iter().map(|d| d.page).collect::<std::collections::BTreeSet<_>>() {
+        assert_eq!(apart(&k, &ewf, num), Apart::default(), "the same sheet {num}");
+    }
+    assert_eq!(se::project_uses(&mut k, &copy.id), found.len());
+    for w in [&mut ewf, &mut k] {
+        assert!(exec(w, "edit.undo").ok);
+        assert_eq!(se::project_uses(w, old), found.len(), "one undo step");
+    }
+}

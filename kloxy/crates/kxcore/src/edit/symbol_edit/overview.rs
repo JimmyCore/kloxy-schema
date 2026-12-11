@@ -141,9 +141,9 @@ pub(super) fn list_library(root: &Path, query: &str) -> (Vec<SymbolRow>, usize) 
 
 /// Id of the selected device (library id of the symbol in the project).
 pub(super) fn selected_device(w: &Workspace) -> Option<String> {
-    let s = w.doc.session.as_ref()?;
-    let sym = w.sel_ids().into_iter().find_map(|i| s.placement_of_object(w.view.sel_page(), i))?;
-    s.devices().placement(sym).map(|p| p.symbol.clone()).filter(|v| !v.is_empty())
+    let m = w.doc.model(w.view.sel_page())?;
+    let sym = w.sel_ids().into_iter().find_map(|i| m.device_of(i)?.placement)?;
+    w.doc.devices().placement(sym).map(|p| p.symbol.clone()).filter(|v| !v.is_empty())
 }
 
 /// Symbol of the selected device and the library it is in (for "edit symbol" in the context menu).
