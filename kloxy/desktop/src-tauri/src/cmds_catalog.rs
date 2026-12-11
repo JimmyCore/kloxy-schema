@@ -106,6 +106,12 @@ pub async fn devtype_new(maker: String, typ: String, name: String) -> Result<Dev
     devtype_edit::new_type(&maker, &typ, &name)
 }
 
+/// A new, unsaved draft type from an article of the catalog: its terminal picture, all estimated.
+#[tauri::command]
+pub async fn devtype_from_article(article: String) -> Result<DeviceType, String> {
+    devtype_edit::from_article(None, &article)
+}
+
 /// Teilsymbole mit ihren Pins aus den Bibliotheken und der Befund der Vollständigkeit.
 #[tauri::command]
 pub async fn devtype_view(core: State<'_, CoreHandle>, device_type: DeviceType, library: Option<String>) -> Result<TypeView, String> {

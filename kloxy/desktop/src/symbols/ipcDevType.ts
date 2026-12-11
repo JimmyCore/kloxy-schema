@@ -74,6 +74,8 @@ export const devType = {
   load: (id: string) => invoke<DeviceType>("devtype_load", { dir: null, id }),
   /** A new, unsaved type: id from maker and type */
   create: (maker: string, typ: string, name: string) => invoke<DeviceType>("devtype_new", { maker, typ, name }),
+  /** A new, unsaved draft type from an article of the catalog (id or type): its terminal picture, all estimated */
+  fromArticle: (article: string) => invoke<DeviceType>("devtype_from_article", { article }),
   /** Part symbols with their library pins and the completeness check of the type as it is being edited */
   view: (deviceType: DeviceType, library: string | null) => invoke<TypeView>("devtype_view", { deviceType, library }),
   /** A part for a library symbol, pins matched by name (estimated) */

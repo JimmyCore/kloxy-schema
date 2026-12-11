@@ -145,22 +145,41 @@ pub struct TerminalLinks {
 }
 
 impl Session {
-    /// Computes the links of all terminals (by terminal Sym id).
+    /// Computes the links of all terminals (by terminal Sym id), loading the pages with terminals first.
     pub fn compute_terminal_links(&mut self) -> std::io::Result<HashMap<i64, TerminalLinks>> {
-        let Some(p) = self.project() else { return Ok(HashMap::new()) };
-        let kinds: HashMap<i64, String> = p.symbols().map(|r| (rec_index(r), r.get_str("kind").unwrap_or_default().trim().to_string())).collect();
+        self.load_terminal_pages()?;
+        Ok(self.terminal_links())
+    }
+
+    /// Loads the pages with terminals, so `terminal_links` sees all of them.
+    pub fn load_terminal_pages(&mut self) -> std::io::Result<()> {
+        for (_, num) in self.terminal_syms() {
+            self.ensure_loaded(num)?;
+        }
+        Ok(())
+    }
+
+    /// Terminal symbols of the project with the page they are on (Sym id, page number).
+    fn terminal_syms(&self) -> Vec<(i64, i64)> {
+        let Some(p) = self.project() else { return Vec::new() };
         let page_of: HashMap<i64, i64> = p.pages.iter().map(|x| (x.index, x.num)).collect();
-        let terms: Vec<(i64, i64)> = p
-            .symbols()
+        p.symbols()
             .filter(|r| r.get_str("kind").map(|k| k.contains("Kle_X")).unwrap_or(false))
             .filter_map(|r| Some((rec_index(r), *page_of.get(&r.get_str("pge")?.trim().parse::<i64>().ok()?)?)))
-            .collect();
+            .collect()
+    }
+
+    /// The links of the terminals on the loaded pages, traced along the wiring as it is drawn now: the inner and outer
+    /// target and the cable core on the field side.
+    pub fn terminal_links(&self) -> HashMap<i64, TerminalLinks> {
+        let Some(p) = self.project() else { return HashMap::new() };
+        let kinds: HashMap<i64, String> = p.symbols().map(|r| (rec_index(r), r.get_str("kind").unwrap_or_default().trim().to_string())).collect();
         let mut out = HashMap::new();
         let mut graphs: HashMap<i64, Graph> = HashMap::new();
-        for (sym, num) in terms {
-            self.ensure_loaded(num)?;
-            let g = graphs.entry(num).or_insert_with(|| build(&self.pages[&num].doc, &kinds));
-            let Some(pt) = self.pages[&num].doc.objects.iter().find(|o| o.raw_kind() == "sAns" && o.raw_int("sym") == Some(sym)).and_then(|o| o.raw_nums("pt")) else { continue };
+        for (sym, num) in self.terminal_syms() {
+            let Some(page) = self.pages.get(&num) else { continue };
+            let g = graphs.entry(num).or_insert_with(|| build(&page.doc, &kinds));
+            let Some(pt) = page.doc.objects.iter().find(|o| o.raw_kind() == "sAns" && o.raw_int("sym") == Some(sym)).and_then(|o| o.raw_nums("pt")) else { continue };
             let start = key([pt[0], pt[1]]);
             let up = trace(g, start, true, sym);
             let down = trace(g, start, false, sym);
@@ -168,7 +187,7 @@ impl Session {
             let (ext, int) = if up.0.is_empty() || !down.0.is_empty() { (down, up) } else { (up, down) };
             out.insert(sym, TerminalLinks { kab: ext.0.first().map(|c| (c.sym, c.idx)), ext: ext.1.map(|d| (d.sym, d.idx)), int: int.1.map(|d| (d.sym, d.idx)) });
         }
-        Ok(out)
+        out
     }
 
     /// Rewrites `kab`/`ext`/`int` of all KLEMMEN entries. Entries without a

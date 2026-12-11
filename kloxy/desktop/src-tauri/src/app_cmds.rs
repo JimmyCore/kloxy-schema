@@ -164,7 +164,21 @@ pub async fn pages_of(path: String) -> Result<Vec<(i64, String)>, String> {
 
 /// Creates and opens a new project. With unsaved changes it does not switch.
 #[tauri::command]
-pub async fn new_project(core: State<'_, CoreHandle>, name: String, folder: String, template: String, form: String, title: String, discard: Option<bool>) -> Result<WorkspaceInfo, String> {
+#[allow(clippy::too_many_arguments)]
+pub async fn new_project(
+    core: State<'_, CoreHandle>,
+    name: String,
+    folder: String,
+    template: String,
+    form: String,
+    title: String,
+    discard: Option<bool>,
+    format: Option<String>,
+) -> Result<WorkspaceInfo, String> {
+    let format = match format.as_deref() {
+        None | Some("") => kxcore::pages::ProjectFormat::Ewf,
+        Some(f) => kxcore::pages::ProjectFormat::parse(f).ok_or_else(|| format!("Das Format „{f}“ gibt es nicht (ewf oder kloxy)."))?,
+    };
     core.call_r(move |c| {
         // an open AI proposal or a running AI request belongs to the old schematic: do not switch even with "verwerfen"
         if let Some(why) = c.switch_blocker() {
@@ -173,7 +187,7 @@ pub async fn new_project(core: State<'_, CoreHandle>, name: String, folder: Stri
         if c.info().dirty && discard != Some(true) {
             return Err("Es gibt Ungespeichertes: erst speichern (Strg+S).".to_string());
         }
-        let target = kxcore::pages::new_project(&name, std::path::Path::new(&folder), std::path::Path::new(&template), std::path::Path::new(&form), &title)?;
+        let target = kxcore::pages::new_project_as(&name, std::path::Path::new(&folder), std::path::Path::new(&template), std::path::Path::new(&form), &title, format)?;
         let new = kxcore::Workspace::open(&target);
         let info = new.info();
         match &info.error {

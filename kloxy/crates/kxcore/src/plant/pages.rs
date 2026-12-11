@@ -156,19 +156,63 @@ pub fn pages_of(path: &Path) -> Result<Vec<(i64, String)>, String> {
     Session::open(path).map(|s| s.page_list().into_iter().map(|p| (p.0, p.1)).collect()).map_err(|e| format!("{}: {e}", path.display()))
 }
 
+/// The format a new project is created in.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ProjectFormat {
+    #[default]
+    Ewf,
+    Kloxy,
+}
+
+impl ProjectFormat {
+    /// `ewf` or `kloxy`, as the UI names them.
+    pub fn parse(s: &str) -> Option<ProjectFormat> {
+        match s.trim().to_lowercase().as_str() {
+            "ewf" => Some(ProjectFormat::Ewf),
+            "kloxy" => Some(ProjectFormat::Kloxy),
+            _ => None,
+        }
+    }
+}
+
 /// New project: header data, logo and settings from the template (an existing `.ewf`), a first page.
 pub fn new_project(name: &str, folder: &Path, template: &Path, form: &Path, title: &str) -> Result<PathBuf, String> {
-    let n = name.trim().trim_end_matches(".ewf");
+    new_project_as(name, folder, template, form, title, ProjectFormat::Ewf)
+}
+
+/// [`new_project`] in the format `format`: an EWF project folder `<name>.ewf` or a kloxy schematic folder `<name>.kxs`
+/// with the same first sheet.
+pub fn new_project_as(name: &str, folder: &Path, template: &Path, form: &Path, title: &str, format: ProjectFormat) -> Result<PathBuf, String> {
+    let n = name.trim().trim_end_matches(".ewf").trim_end_matches(".kxs");
     if n.is_empty() || n.contains(['/', '\\', ':']) {
         return Err("Der Projektname ist leer oder enthält ungültige Zeichen.".into());
     }
     if !template.join("main.ewm").exists() {
         return Err("Die Vorlage ist kein EWF-Projekt (main.ewm fehlt).".into());
     }
-    let target = folder.join(format!("{n}.ewf"));
-    let mut s = Session::new_project(template, &target, form, 1, title).map_err(|e| e.to_string())?;
-    s.save().map_err(|e| e.to_string())?;
-    Ok(target)
+    match format {
+        ProjectFormat::Ewf => {
+            let target = folder.join(format!("{n}.ewf"));
+            let mut s = Session::new_project(template, &target, form, 1, title).map_err(|e| e.to_string())?;
+            s.save().map_err(|e| e.to_string())?;
+            Ok(target)
+        }
+        ProjectFormat::Kloxy => {
+            let target = folder.join(format!("{n}.kxs"));
+            if target.exists() {
+                return Err(format!("{} gibt es schon.", target.display()));
+            }
+            // the first sheet is made from the template as an EWF project and carried over; the helper is not kept
+            let helper = std::env::temp_dir().join(format!("kloxy-new-{}-{n}.ewf", std::process::id()));
+            let _ = std::fs::remove_dir_all(&helper);
+            let made = Session::new_project(template, &helper, form, 1, title).map_err(|e| e.to_string()).and_then(|mut s| {
+                s.save().map_err(|e| e.to_string())?;
+                kxsdk::convert::write_kxs(&mut s, &target).map(|_| ())
+            });
+            let _ = std::fs::remove_dir_all(&helper);
+            made.map(|_| target)
+        }
+    }
 }
 
 /// Forms next to the symbol libraries (folder "Formulare"), sorted by name.

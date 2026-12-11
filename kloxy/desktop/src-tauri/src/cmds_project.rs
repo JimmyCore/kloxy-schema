@@ -4,11 +4,12 @@
 
 use crate::kern::CoreHandle;
 use kxcore::lists::{SheetOut, TableOut};
+use kxcore::listtable::CellsOut;
 use kxcore::parties::{BookOut, PartyRow};
 use kxcore::projdata::CompanyInfo;
 use kxcore::solution::ProjectState;
 use kxcore::{CommandOut, Flags, Workspace};
-use kxdocs::lists::{ListData, ListField, ListKindInfo, ListOverview};
+use kxdocs::lists::{CellSet, ListData, ListField, ListKindInfo, ListOverview};
 use kxdocs::project::{ProjectData, ProjectSettings, TransTable};
 use kxdocs::revisions::{ChangeRec, RevEdit, RevInfo, RevOut, RevSettings};
 use kxdocs::versions::{VerInfo, VerOut};
@@ -388,12 +389,40 @@ pub struct ListSetOut {
     changed: Vec<i64>,
 }
 
-/// Sets a value in rows of a list (one undo step).
+/// Sets a value in rows of a list (one undo step, checked by the rules).
 #[tauri::command]
 pub async fn list_set(core: State<'_, CoreHandle>, field: ListField, syms: Vec<kxmodel::PlacementId>, value: String) -> Result<Out<ListSetOut>, String> {
     core.call_r(move |c| -> Result<Out<ListSetOut>, String> {
-        let message = c.doc.list_set(field, &syms, &value)?;
-        Ok(stamp(c, ListSetOut { message, changed: c.doc.page_nums() }))
+        let out = c.list_set_cells(&[CellSet { field, syms, value }], false)?;
+        if let Some(r) = out.refused.into_iter().next() {
+            return Err(r.reason);
+        }
+        Ok(stamp(c, ListSetOut { message: out.message, changed: c.doc.page_nums() }))
+    })
+    .await
+}
+
+/// Devices the open AI proposal changed: the grid shows their rows in the AI colour.
+#[tauri::command]
+pub async fn list_ai_syms(core: State<'_, CoreHandle>) -> Result<Vec<kxmodel::PlacementId>, String> {
+    core.call(move |c| c.doc.proposal_placements()).await
+}
+
+#[derive(Serialize)]
+pub struct CellsSetOut {
+    #[serde(flatten)]
+    out: CellsOut,
+    changed: Vec<i64>,
+}
+
+/// Sets cells of the list grid (a typed value, a paste, a fill, a replace): one undo step, checked by the rules. A cell
+/// that cannot be set changes nothing and comes back with the reason, unless `valid_only`.
+#[tauri::command]
+pub async fn list_set_cells(core: State<'_, CoreHandle>, cells: Vec<CellSet>, valid_only: bool) -> Result<Out<CellsSetOut>, String> {
+    core.call_r(move |c| -> Result<Out<CellsSetOut>, String> {
+        let out = c.list_set_cells(&cells, valid_only)?;
+        let changed = if out.set > 0 { c.doc.page_nums() } else { vec![] };
+        Ok(stamp(c, CellsSetOut { out, changed }))
     })
     .await
 }

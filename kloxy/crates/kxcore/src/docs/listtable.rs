@@ -5,10 +5,20 @@
 use crate::docs::articles::default_paths;
 use crate::docs::lists::SheetOut;
 use crate::workspace::{Document, Workspace};
-use kxdocs::lists::{self as li, ListField};
+use kxdocs::lists::{self as li, CellRefusal, CellSet, ListField, SetPlan};
 use kxewf::session::listrows::TerminalOrder;
+use kxewf::session::Session;
 use kxmodel::PlacementId;
+use serde::Serialize;
 use std::path::Path;
+
+/// What setting cells of a list did: the message, how many cells were set, the cells that could not be set.
+#[derive(Serialize, Clone, Debug)]
+pub struct CellsOut {
+    pub message: String,
+    pub set: usize,
+    pub refused: Vec<CellRefusal>,
+}
 
 impl Workspace {
     /// Adds list sheets until the rows suffice for all entries (bill of materials, terminal plan, cable list); `kind`
@@ -34,6 +44,28 @@ impl Workspace {
         let pages = added.iter().map(|p| p.to_string()).collect::<Vec<_>>().join(", ");
         Ok(SheetOut { message: format!("Listenblatt {pages} ergänzt."), page: added[0], changed: self.doc.page_nums(), info: self.info() })
     }
+
+    /// Cells of a list set by the user ([`Document::list_set_cells`]), checked by the rules like an input on the sheet:
+    /// a step that breaks one is taken back completely, and the cells whose devices it concerns are refused with the
+    /// rule's message.
+    pub fn list_set_cells(&mut self, cells: &[CellSet], valid_only: bool) -> Result<CellsOut, String> {
+        let guard = self.doc.rule_guard();
+        let out = self.doc.list_set_cells(cells, valid_only)?;
+        let Some(breach) = self.breach(&guard) else { return Ok(out) };
+        let refused = self.doc.session.as_ref().map(|s| cells_hit(s, cells, &breach)).unwrap_or_default();
+        self.take_back(guard);
+        Ok(CellsOut { message: format!("{} Nichts geändert.", breach.text), set: 0, refused })
+    }
+}
+
+/// The cells whose devices hold an element the rule names; every cell when none does.
+fn cells_hit(s: &Session, cells: &[CellSet], r: &kxsdk::rules::Refusal) -> Vec<CellRefusal> {
+    let hit: Vec<PlacementId> = s
+        .model(r.page)
+        .map(|m| r.ids.iter().filter_map(|id| m.device_of(*id).and_then(|d| d.placement).or_else(|| m.loose_texts.iter().find(|t| t.id == *id).and_then(|t| t.placement))).collect())
+        .unwrap_or_default();
+    let blocked = |c: &CellSet| hit.is_empty() || c.syms.iter().any(|id| hit.contains(id));
+    cells.iter().enumerate().filter(|(_, c)| blocked(c)).map(|(index, _)| CellRefusal { index, reason: r.text.clone() }).collect()
 }
 
 impl Document {
@@ -48,21 +80,56 @@ impl Document {
         self.session.as_ref().map(|s| s.terminal_order == TerminalOrder::Strip).unwrap_or(true)
     }
 
-    /// Sets a value in rows of a list: per device the same function as in the properties, all in one undo step; then the
-    /// list sheets follow. Returns the message.
+    /// Devices the open AI proposal changed by its own tools (not what the user did beside it): the grid shows their
+    /// rows in the AI colour.
+    pub fn proposal_placements(&self) -> Vec<PlacementId> {
+        let (Some(p), Some(s)) = (self.proposal.current.as_ref(), self.session.as_ref()) else { return vec![] };
+        let mut out: Vec<PlacementId> = Vec::new();
+        for (page, id) in p.ai.iter().flat_map(|d| d.touched()) {
+            let Some(m) = s.model(page) else { continue };
+            let placement = m.device_of(id).and_then(|d| d.placement).or_else(|| m.loose_texts.iter().find(|t| t.id == id).and_then(|t| t.placement));
+            if let Some(pl) = placement.filter(|pl| !out.contains(pl)) {
+                out.push(pl);
+            }
+        }
+        out
+    }
+
+    /// Sets a value in rows of a list (one cell of the grid, or the AI); see [`Document::list_set_cells`].
     pub fn list_set(&mut self, field: ListField, syms: &[PlacementId], value: &str) -> Result<String, String> {
+        let out = self.list_set_cells(&[CellSet { field, syms: syms.to_vec(), value: value.to_string() }], false)?;
+        match out.refused.into_iter().next() {
+            Some(r) => Err(r.reason),
+            None => Ok(out.message),
+        }
+    }
+
+    /// Sets cells of a list in one undo step: per device the same function as in the properties, then the list sheets
+    /// follow. When a cell cannot be set nothing changes and the result names the cells with the reason; with
+    /// `valid_only` the others are set.
+    pub fn list_set_cells(&mut self, cells: &[CellSet], valid_only: bool) -> Result<CellsOut, String> {
         let s = self.session.as_ref().ok_or_else(|| li::NOT_A_PROJECT.to_string())?;
         if s.project().is_none() {
             return Err(li::NOT_A_PROJECT.into());
         }
         // the AI changes lists inside its proposal, the user only after accepting it
         self.proposal.project_guard()?;
-        let plan = li::plan_set(s, field, syms, value)?;
+        let (plans, refused) = li::plan_cells(s, cells);
+        if plans.is_empty() || !(refused.is_empty() || valid_only) {
+            let message = match refused.len() {
+                0 => "Nichts zu setzen.".to_string(),
+                1 => format!("{} Nichts geändert.", refused[0].reason),
+                n => format!("{n} Zellen lassen sich nicht setzen. Nichts geändert."),
+            };
+            return Ok(CellsOut { message, set: 0, refused });
+        }
         self.checkpoint();
         let paths = default_paths();
-        let msg = li::apply_set(self.session.as_mut().expect("project open: checked above"), &plan, value, &paths);
+        let todo: Vec<(&SetPlan, &str)> = plans.iter().map(|(i, p)| (p, cells[*i].value.as_str())).collect();
+        let msg = li::apply_cells(self.session.as_mut().expect("project open: checked above"), &todo, &paths);
         self.touch_all();
-        Ok(msg)
+        let message = if refused.is_empty() { msg } else { format!("{msg} {} übersprungen.", refused.len()) };
+        Ok(CellsOut { message, set: plans.len(), refused })
     }
 
     /// Order of the terminal plan: by strip and number, or as inserted (EWF). Kept in the project file; the list sheets
