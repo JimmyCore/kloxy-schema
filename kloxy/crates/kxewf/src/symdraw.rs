@@ -371,7 +371,7 @@ pub fn parse_shapes(raw: &[Line]) -> Vec<Shape> {
                 out.push(Shape { kind, style: cur.clone(), pre: std::mem::take(&mut pre), lines: vec![l.clone()] });
                 i += 1;
             }
-            "Poly" | "CPath" => {
+            "Poly" | "CPath" | "QPath" => {
                 let mut lines = vec![l.clone()];
                 i += 1;
                 while i < raw.len() && raw[i].key_str() == "pt" {
@@ -386,6 +386,11 @@ pub fn parse_shapes(raw: &[Line]) -> Vec<Shape> {
             }
             "rect" if raw.get(i + 1).map(|n| n.key_str() == "Text").unwrap_or(false) => {
                 out.push(Shape { kind: ShapeKind::Text, style: cur.clone(), pre: std::mem::take(&mut pre), lines: vec![l.clone(), raw[i + 1].clone()] });
+                i += 2;
+            }
+            // a cabinet component (`rect` + `Comp rail`)
+            "rect" if raw.get(i + 1).map(|n| n.key_str() == "Comp").unwrap_or(false) => {
+                out.push(Shape { kind: ShapeKind::Other("Comp".into()), style: cur.clone(), pre: std::mem::take(&mut pre), lines: vec![l.clone(), raw[i + 1].clone()] });
                 i += 2;
             }
             _ => {

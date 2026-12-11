@@ -240,7 +240,7 @@ pub struct ConductorAttrs {
     pub color: Option<Known<CoreColor>>,
 }
 
-/// Attributes of a cable, at its main symbol. Empty where the format stores nothing.
+/// Attributes of a cable: type data and where it runs. Empty where the format stores nothing.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct CableAttrs {
     /// article (type designation) as written, e.g. `NYM-J 5x2,5`
@@ -251,6 +251,21 @@ pub struct CableAttrs {
     pub cores: Option<Known<u32>>,
     pub cross_section_mm2: Option<Known<f64>>,
     pub shielded: Option<Known<bool>>,
+    pub from: Option<Known<CableEnd>>,
+    pub to: Option<Known<CableEnd>>,
+    pub length_m: Option<Known<f64>>,
+    /// how it is laid, e.g. `Kabeltrasse`, `UP-Rohr`
+    pub laying: Option<Known<String>>,
+    /// what it is for, e.g. `Speisung`, `Fühler`
+    pub purpose: Option<Known<String>>,
+}
+
+/// Where a cable starts or ends: a device (a terminal strip is one too) or a place of the plant.
+#[derive(Clone, Debug, PartialEq)]
+pub enum CableEnd {
+    Device(crate::DeviceId),
+    /// location code without prefix (`UV1`)
+    Place(String),
 }
 
 #[cfg(test)]

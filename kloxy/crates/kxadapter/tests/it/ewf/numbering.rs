@@ -38,7 +38,12 @@ fn terminals_and_cores_are_numbered_as_the_ewf_session_does_on_both_stores() {
         let kind = if what == Numbered::Terminals { "Kle_X" } else { "Kab_W" };
         let ken = strip.and_then(|t| numbering::strips(&ops.devices(), what).into_iter().find(|(_, x)| x.trim() == t).map(|x| x.0));
         assert_eq!(strip.is_some(), ken.is_some(), "the strip {strip:?} exists");
-        let want = ewf.number_terminals(kind, ken, start, only, reserve).unwrap();
+        // the EWF session numbers by the tag record, which a strip and a cable both have
+        let record = ken.map(|k| match k {
+            numbering::Strip::Terminals(d) => d,
+            numbering::Strip::Cable(c) => kxmodel::DeviceId::from_i64(c.as_i64()),
+        });
+        let want = ewf.number_terminals(kind, record, start, only, reserve).unwrap();
         let got = numbering::number(&mut ops, what, ken, start, only, reserve).unwrap();
         assert_eq!(got, want, "{what:?} {strip:?} from {start}: the count on the EWF store");
         assert_eq!(names(&mut ops), names(&mut ewf), "{what:?} {strip:?} from {start}: on the EWF store");

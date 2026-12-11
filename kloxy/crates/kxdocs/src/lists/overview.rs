@@ -58,11 +58,10 @@ fn entries_needed(s: &Session, family: &str) -> Option<usize> {
         "Stk" => p.main.section("TYPES").map(|t| t.records().filter(|r| r.get_str("cnt").and_then(|v| v.trim().parse::<i64>().ok()).unwrap_or(0) > 0).count()).unwrap_or(0),
         "Kle" => p.main.section("KLEMMEN").map(|t| t.records().count()).unwrap_or(0),
         "Kab" => {
-            // one row per cable: main symbols of the cables by device, without a device each on its own
+            // one row per cable, drawn or not, and per drawn cable symbol without a tag
             let devs = s.devices();
-            let keys: std::collections::BTreeSet<Result<kxmodel::DeviceId, kxmodel::PlacementId>> =
-                devs.placements().iter().filter(|x| x.class == kxmodel::Class::Cable && x.role == kxmodel::Role::Main).map(|x| x.device.ok_or(x.id)).collect();
-            keys.len()
+            let untagged = devs.placements().iter().filter(|x| x.class == kxmodel::Class::Cable && x.role == kxmodel::Role::Main && x.cable.is_none()).count();
+            devs.cables().len() + untagged
         }
         _ => return None,
     })

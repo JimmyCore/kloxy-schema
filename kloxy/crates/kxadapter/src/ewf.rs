@@ -18,6 +18,7 @@ mod loss;
 mod reader;
 mod reread;
 mod template;
+mod symbol;
 mod to_ewf;
 mod twin;
 
@@ -26,6 +27,7 @@ pub use loss::{Loss, LossKind, LossList};
 pub use reader::{EwfForms, EwfSymbols};
 pub use reread::{reread, resolve, Choice, Conflict, Reread, SheetChange, Taken};
 pub use template::{template_from_ewd, template_of, template_to_ewd};
+pub use symbol::{read_symbol, write_symbol};
 pub use to_ewf::{folder_to_ewf, to_ewf};
 pub use twin::{hash_files, hash_twin, losses, open_twin, twin_path, write_back, EwfLink, Twin, TwinState, WriteBack, LINK_FILE};
 
@@ -305,11 +307,15 @@ fn levels_rec(kp: &kxsdk::project::sidecar::KProject) -> file::Levels {
     file::Levels { plant_names: kp.anlagen.clone(), plant_functions: kp.functions.clone(), place_parents: kp.locations.clone() }
 }
 
-/// The definition of the symbol of device `d` as the project keeps it; `None` if its drawing is not readable.
+/// The definition of the symbol of device `d` as the project keeps it: a definition, or the EWF symbol file as it is when
+/// the model has no definition for it; `None` if its drawing is not readable.
 fn symbol_rec(doc: &kxewf::doc::Doc, d: &Placement) -> Option<file::SymbolRec> {
     let body = kxewf::symio::symbol_definition(doc, d)?;
     let library = kxewf::symio::device_symbol(doc, d).map(|(lib, _)| lib).filter(|l| !l.is_empty());
-    Some(file::SymbolRec { name: d.symbol_name.clone(), library, format: "ewf".into(), body: body.iter().map(|b| *b as char).collect() })
+    Some(match read_symbol(&body) {
+        Ok(def) => file::SymbolRec::of(&d.symbol_name, library, def),
+        Err(_) => file::SymbolRec::ewf(&d.symbol_name, library, &body),
+    })
 }
 
 /// The definition of every symbol in use, by name, from its first placement.
@@ -337,6 +343,7 @@ fn placement_rec(p: &kxmodel::PlacementInfo, sheet: u32) -> file::PlacementRec {
     file::PlacementRec {
         id: p.id.as_i64(),
         device: p.device.map(|d| d.as_i64()),
+        cable: p.cable.map(|c| c.as_i64()),
         sheet,
         location: p.location.clone(),
         class: map::class_rec(p.class),
@@ -352,14 +359,16 @@ fn placement_rec(p: &kxmodel::PlacementInfo, sheet: u32) -> file::PlacementRec {
         slots: p.slots.iter().map(|(kind, pl)| file::Slot { kind: kind.clone(), placement: pl.map(|x| x.as_i64()) }).collect(),
         texts: p.texts.iter().map(|(number, text)| file::NumberedText { number: *number, text: text.clone() }).collect(),
         terminal: p.terminal.as_ref().map(|k| map::known_rec(k, |t| map::terminal_rec(*t))),
-        cable: p.cable.as_ref().map(map::cable_rec),
         channel: p.channel.as_ref().map(map::channel_rec),
     }
 }
 
+/// The register of devices, cables and placements as records; placements name their sheet by id.
+type Records = (Vec<file::DeviceRec>, Vec<file::CableRec>, Vec<file::PlacementRec>);
+
 /// The device register as records; placements name their sheet by id.
 /// What the project file next to the schematic keeps of the devices comes along.
-fn register(s: &Session, numbers: &HashMap<i64, u32>, kp: Option<&kxsdk::project::sidecar::KProject>) -> (Vec<file::DeviceRec>, Vec<file::PlacementRec>) {
+fn register(s: &Session, numbers: &HashMap<i64, u32>, kp: Option<&kxsdk::project::sidecar::KProject>) -> Records {
     let reg = s.devices();
     let devices = reg
         .devices()
@@ -373,8 +382,9 @@ fn register(s: &Session, numbers: &HashMap<i64, u32>, kp: Option<&kxsdk::project
             attrs: kp.map(|k| map::attrs_rec(&k.attrs_of(d.id))).unwrap_or_default(),
         })
         .collect();
+    let cables = reg.cables().iter().map(map::cable_rec).collect();
     let placements = reg.placements().iter().map(|p| placement_rec(p, numbers.get(&p.page).copied().unwrap_or(0))).collect();
-    (devices, placements)
+    (devices, cables, placements)
 }
 
 /// The project name without the extension of its folder.
@@ -422,7 +432,7 @@ pub fn to_kloxy(s: &mut Session) -> Converted {
         sheets.push(SheetFile { head, items });
     }
     let kp = kxsdk::project::sidecar::schema_path(s).and_then(|p| kxsdk::project::sidecar::KProject::load(&kxsdk::project::sidecar::sidecar_path(&p)));
-    let (devices, placements) = register(s, &numbers, kp.as_ref());
+    let (devices, cables, placements) = register(s, &numbers, kp.as_ref());
     let potentials: Vec<file::PotentialRec> = potentials.iter().enumerate().map(|(i, p)| map::potential_rec(i as u32 + 1, p)).collect();
     let project = ProjectFile {
         format: file::FORMAT.into(),
@@ -430,7 +440,7 @@ pub fn to_kloxy(s: &mut Session) -> Converted {
         name: project_name(s),
         next_sheet: entries.iter().map(|e| e.id).max().unwrap_or(0) + 1,
         next_placement: placements.iter().map(|p| p.id).max().unwrap_or(0) + 1,
-        next_device: devices.iter().map(|d| d.id).max().unwrap_or(0) + 1,
+        next_device: devices.iter().map(|d| d.id).chain(cables.iter().map(|c| c.id)).max().unwrap_or(0) + 1,
         next_potential: potentials.len() as u32 + 1,
         sheets: entries,
         tag_rule: file::TagRule { prefix: s.tag_format().prefix, upper: s.tag_format().upper },
@@ -443,7 +453,7 @@ pub fn to_kloxy(s: &mut Session) -> Converted {
         notes.push("Leitungen und Linien nach Strichstärke unterschieden (geschätzt)".into());
     }
     let report = Report { sheets: sheets.len(), elements: sheets.iter().map(|f| f.head.order.len()).sum(), devices: devices.len(), symbols: symbols.len(), potentials: named.len(), notes };
-    Converted { data: ProjectData { project, devices, placements, potentials, symbols, forms }, sheets, report }
+    Converted { data: ProjectData { project, devices, cables, placements, potentials, symbols, forms }, sheets, report }
 }
 
 /// The elements `ids` of sheet `page` as a drawing ([`kxkxp::drawing::Drawing::of`]), read as the conversion reads the
@@ -467,7 +477,7 @@ pub fn capture(s: &mut Session, page: i64, ids: &[ElementId]) -> Option<Drawing>
     };
     let items = sheet_items(&m, doc, &app, &pose, &mut Vec::new(), &mut HashSet::new(), &mut lost);
     let f = SheetFile { head: sheet_head(&m, page, PageSettings::default(), String::new()), items };
-    let (devices, placements) = register(s, &HashMap::from([(page, m.id.as_u32())]), None);
+    let (devices, cables, placements) = register(s, &HashMap::from([(page, m.id.as_u32())]), None);
     let used: HashSet<&str> = m.devices.iter().map(|d| d.symbol_name.as_str()).collect();
     symbols.retain(|r| used.contains(r.name.as_str()));
     let project = ProjectFile {
@@ -484,7 +494,7 @@ pub fn capture(s: &mut Session, page: i64, ids: &[ElementId]) -> Option<Drawing>
         texts: Default::default(),
         levels: Default::default(),
     };
-    Some(Drawing::of(&f, &ProjectData { project, devices, placements, potentials: Vec::new(), symbols, forms: Vec::new() }, ids))
+    Some(Drawing::of(&f, &ProjectData { project, devices, cables, placements, potentials: Vec::new(), symbols, forms: Vec::new() }, ids))
 }
 
 /// A saved `.ewd` macro (or any single document) as a drawing: everything in it that is not the form.
@@ -496,30 +506,36 @@ pub fn macro_drawing(path: &Path) -> Result<Drawing, String> {
     let ids: Vec<ElementId> = m.order.iter().copied().filter(|id| !m.form.contains(id)).collect();
     let mut d = capture(&mut s, page, &ids).ok_or_else(|| "Das Makro lässt sich nicht lesen.".to_string())?;
     // a single document has no register of the project: the devices are read off the sheet
-    let (devices, placements) = macro_register(&m, &d);
+    let (devices, cables, placements) = macro_register(&m, &d);
     d.devices = devices;
+    d.cables = cables;
     d.placements = placements;
     Ok(d)
 }
 
-/// The register records of the devices on a sheet that stands alone: a device is its main symbol, its parts follow the
-/// tag of their main.
-fn macro_register(m: &Sheet, d: &Drawing) -> (Vec<file::DeviceRec>, Vec<file::PlacementRec>) {
+/// The register records of the devices and cables on a sheet that stands alone: a device or cable is its main symbol,
+/// its parts follow the tag of their main.
+fn macro_register(m: &Sheet, d: &Drawing) -> Records {
     let wanted: HashSet<i64> = d.items.iter().filter_map(|i| if let Item::Device(x) = i { x.placement } else { None }).collect();
     let by_id: HashMap<i64, &Placement> = m.devices.iter().filter_map(|p| Some((p.placement?.as_i64(), p))).collect();
     let main_of = |p: &Placement| p.master.map(|x| x.as_i64()).filter(|x| by_id.contains_key(x)).or_else(|| p.placement.map(|x| x.as_i64()));
     let mut devices: Vec<file::DeviceRec> = Vec::new();
+    let mut cables: Vec<file::CableRec> = Vec::new();
     let mut placements = Vec::new();
     for (id, p) in by_id.iter().filter(|(id, _)| wanted.contains(id)) {
         let main = main_of(p).unwrap_or(*id);
         // the register keeps a tag without its prefix
         let tag = by_id.get(&main).map(|x| x.tag().trim_start_matches('-').to_string()).unwrap_or_default();
-        if !tag.is_empty() && !devices.iter().any(|x| x.id == main) {
+        let is_cable = p.class == kxmodel::Class::Cable;
+        if !tag.is_empty() && is_cable && !cables.iter().any(|x| x.id == main) {
+            cables.push(file::CableRec { id: main, tag, ..Default::default() });
+        } else if !tag.is_empty() && !is_cable && !devices.iter().any(|x| x.id == main) {
             devices.push(file::DeviceRec { id: main, tag, class: map::class_rec(p.class), plant: String::new(), place: String::new(), attrs: Default::default() });
         }
         placements.push(file::PlacementRec {
             id: *id,
             device: devices.iter().any(|x| x.id == main).then_some(main),
+            cable: cables.iter().any(|x| x.id == main).then_some(main),
             sheet: 0,
             location: String::new(),
             class: map::class_rec(p.class),
@@ -535,13 +551,13 @@ fn macro_register(m: &Sheet, d: &Drawing) -> (Vec<file::DeviceRec>, Vec<file::Pl
             slots: Vec::new(),
             texts: Vec::new(),
             terminal: None,
-            cable: None,
             channel: None,
         });
     }
     devices.sort_by_key(|x| x.id);
+    cables.sort_by_key(|x| x.id);
     placements.sort_by_key(|x| x.id);
-    (devices, placements)
+    (devices, cables, placements)
 }
 
 /// Is `dir` a kloxy schematic folder (it has a `project.json`)?
@@ -549,10 +565,12 @@ pub fn is_kxs(dir: &Path) -> bool {
     dir.join(kxkxp::io::PROJECT).is_file()
 }
 
-/// The kloxy schematic at `dir` opened for work: every sheet read, symbols found in `lookup`'s libraries and drawn from
+/// The kloxy schematic at `dir` opened for work, brought to the current version: every sheet read, symbols found in `lookup`'s libraries and drawn from
 /// the kept definitions, forms read and drawn as EWF does, wires that follow a move routed.
 pub fn open_kxs(dir: &Path, lookup: Option<kxewf::session::SymbolLookupFn>) -> Result<kxkxp::store::Project, String> {
-    let folder = kxkxp::Folder::open(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    let mut folder = kxkxp::Folder::open(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    // a project of version 1 keeps EWF symbol files: they become definitions now, the next save writes them
+    kxkxp::upgrade::symbols_of_v2(&mut folder.data, &read_symbol);
     let mut p = kxkxp::store::Project::new(folder);
     p.load_all().map_err(|e| format!("{}: {e}", dir.display()))?;
     p.set_symbols(Some(std::sync::Arc::new(EwfSymbols::new(lookup))));

@@ -54,7 +54,7 @@ pub fn cable_attrs(article: &str, text: &str) -> CableAttrs {
     let bare = text.as_ref().and_then(|t| t.value.replace(',', ".").parse::<f64>().ok()).filter(|v| *v > 0.0);
     let cross_section_mm2 = sizes.iter().find_map(|z| z.1).or(bare).map(Known::estimated);
     let shielded = (!sources.is_empty()).then(|| Known::estimated(sources.iter().any(|s| is_shielded(s))));
-    CableAttrs { article, text, cores, cross_section_mm2, shielded }
+    CableAttrs { article, text, cores, cross_section_mm2, shielded, ..CableAttrs::default() }
 }
 
 /// Attributes of a PLC channel from its stored address and the library name of its symbol. The address is kept as

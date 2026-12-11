@@ -205,6 +205,7 @@ impl Project {
         let mut reg = Register {
             placements: std::mem::take(&mut data.placements),
             devices: std::mem::take(&mut data.devices),
+            cables: std::mem::take(&mut data.cables),
             symbols: Vec::new(),
             next_device: data.project.next_device,
             next_placement: data.project.next_placement,
@@ -229,14 +230,15 @@ impl Project {
         }
         for (old, rec) in copies.iter_mut() {
             let master = rec.master.and_then(|m| map.get(&m).copied());
-            rec.device = match device_of.get(old) {
+            let owner = match device_of.get(old) {
                 Some(d) => Some(*d),
                 // a part without its own tag follows its main symbol copied along
                 None => match rec.master.and_then(|m| device_of.get(&m)) {
                     Some(d) => Some(*d),
-                    None => rec.device.filter(|d| reg.devices.iter().any(|x| x.id == *d)),
+                    None => super::owner(rec).filter(|d| reg.has_tag_rec(*d)),
                 },
             };
+            super::set_owner(rec, owner);
             rec.master = master;
             rec.partner = None;
             rec.slots.clear();
@@ -263,6 +265,7 @@ impl Project {
         reg.placements.sort_by_key(|p| p.id);
         data.placements = reg.placements;
         data.devices = reg.devices;
+        data.cables = reg.cables;
         data.project.next_device = reg.next_device;
         data.project.next_placement = data.project.next_placement.max(next + olds.len() as i64);
     }
@@ -338,12 +341,13 @@ impl Project {
         }
         let data = &mut self.folder.data;
         let devices: HashSet<i64> = data.placements.iter().filter(|p| ids.contains(&p.sheet)).filter_map(|p| device_of_placement(&data.placements, p.id)).collect();
-        for d in data.devices.iter_mut().filter(|d| devices.contains(&d.id)) {
+        let tagged = data.devices.iter_mut().filter(|d| devices.contains(&d.id)).map(|d| (&mut d.plant, &mut d.place));
+        for (d_plant, d_place) in tagged.chain(data.cables.iter_mut().filter(|c| devices.contains(&c.id)).map(|c| (&mut c.plant, &mut c.place))) {
             if let Some(p) = plant {
-                d.plant = p.to_string();
+                *d_plant = p.to_string();
             }
             if let Some(p) = place {
-                d.place = p.to_string();
+                *d_place = p.to_string();
             }
         }
         self.refresh_fields(None).map(|_| ())

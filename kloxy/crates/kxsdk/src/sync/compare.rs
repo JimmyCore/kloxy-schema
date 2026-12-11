@@ -5,7 +5,7 @@ use super::look::{near_pt, stroke_edits, text_look, text_look_edits, text_shape_
 use super::sheet::{items, move_of_text, same_pose, same_shape, shape_shift, stroke_of};
 use super::{IdMap, SheetLink, SyncStore};
 use kxmodel::edit::{Appearance, Fill};
-use kxmodel::{norm_tag, ElementId, Field, Known, Origin, PlacementId, PlacementInfo, Sheet, SheetId};
+use kxmodel::{norm_tag, Devices, ElementId, Field, Known, Origin, PlacementId, PlacementInfo, Sheet, SheetId, Tagged};
 use std::collections::HashMap;
 
 /// What differs.
@@ -316,10 +316,12 @@ fn lost<V: PartialEq>(source: &Option<Known<V>>, target: &Option<Known<V>>) -> b
     }
 }
 
-/// Does the source hold an attribute of the placement as set that the target does not hold the same?
-fn attributes_lost(s: &PlacementInfo, t: &PlacementInfo) -> bool {
-    let cable = s.cable.as_ref().is_some_and(|c| {
-        let t = t.cable.clone().unwrap_or_default();
+/// Does the source hold an attribute of the placement, or of the cable its cable symbol shows, as set that the target
+/// does not hold the same?
+fn attributes_lost(s: &PlacementInfo, t: &PlacementInfo, src: &Devices, tgt: &Devices) -> bool {
+    let cable = s.cable.and_then(|c| src.cable(c)).is_some_and(|c| {
+        let t = t.cable.and_then(|x| tgt.cable(x)).map(|x| x.attrs.clone()).unwrap_or_default();
+        let c = &c.attrs;
         lost(&c.article, &t.article) || lost(&c.text, &t.text) || lost(&c.cores, &t.cores) || lost(&c.cross_section_mm2, &t.cross_section_mm2) || lost(&c.shielded, &t.shielded)
     });
     let channel = s.channel.as_ref().is_some_and(|c| {
@@ -329,7 +331,7 @@ fn attributes_lost(s: &PlacementInfo, t: &PlacementInfo) -> bool {
     lost(&s.terminal, &t.terminal) || cable || channel
 }
 
-/// Devices of the register: tags, plant, place, numbered texts, views and attributes of the placements.
+/// Devices and cables of the register: tags, plant, place, numbered texts, views and attributes of the placements.
 fn register<S: SyncStore, T: SyncStore>(o: &mut Out, source: &mut S, target: &mut T, map: &IdMap) {
     let (src, tgt) = (source.devices(), target.devices());
     for sp in src.placements() {
@@ -337,11 +339,14 @@ fn register<S: SyncStore, T: SyncStore>(o: &mut Out, source: &mut S, target: &mu
         o.sheet = Some(sp.page);
         // the device on its sheet, for whoever wants to select it
         let element = source.open_sheet(sp.page).and_then(|s| source.sheet(s)).and_then(|m| m.devices.iter().find(|d| d.placement == Some(sp.id)).map(|d| d.id));
-        if let (Some(a), Some(b)) = (src.device_of(sp.id), tgt.device_of(tp.id)) {
-            if norm_tag(&a.tag) != norm_tag(&b.tag) {
-                o.add(DifferenceKind::Register, element, format!("Gerät {} heisst im Ziel {}.", a.tag, b.tag));
-            } else if (a.plant.trim(), a.place.trim()) != (b.plant.trim(), b.place.trim()) {
-                o.add(DifferenceKind::Register, element, format!("Gerät {}: Anlage und Ort sind {:?}, im Ziel {:?}.", a.tag, (&a.plant, &a.place), (&b.plant, &b.place)));
+        if let (Some(a), Some(b)) = (src.tagged_of(sp.id), tgt.tagged_of(tp.id)) {
+            let what = if matches!(a, Tagged::Cable(_)) { "Kabel" } else { "Gerät" };
+            if matches!(a, Tagged::Cable(_)) != matches!(b, Tagged::Cable(_)) {
+                o.add(DifferenceKind::Register, element, format!("{what} {} ist im Ziel kein {what}.", a.tag()));
+            } else if norm_tag(a.tag()) != norm_tag(b.tag()) {
+                o.add(DifferenceKind::Register, element, format!("{what} {} heisst im Ziel {}.", a.tag(), b.tag()));
+            } else if (a.plant().trim(), a.place().trim()) != (b.plant().trim(), b.place().trim()) {
+                o.add(DifferenceKind::Register, element, format!("{what} {}: Anlage und Ort sind {:?}, im Ziel {:?}.", a.tag(), (a.plant(), a.place()), (b.plant(), b.place())));
             }
         }
         for n in sp.texts.iter().chain(&tp.texts).map(|t| t.0) {
@@ -353,7 +358,7 @@ fn register<S: SyncStore, T: SyncStore>(o: &mut Out, source: &mut S, target: &mu
         if master != tp.master.filter(|m| *m != tp.id) {
             o.add(DifferenceKind::Master, element, format!("Platzierung {} gehört im Ziel zu einem anderen Hauptsymbol.", sp.id));
         }
-        if attributes_lost(sp, tp) {
+        if attributes_lost(sp, tp, &src, &tgt) {
             o.add(DifferenceKind::Attribute, element, format!("Eine Angabe zur Platzierung {}, die das Ziel nicht halten kann.", sp.id));
         }
     }

@@ -205,12 +205,16 @@ pub(super) fn link_to_device(ctx: &mut ToolCtx, a: args::LinkToDevice) -> ToolRe
     let page = ctx.page;
     let handles = ids_of(ctx.session.as_ref(), page, &a.handles)?;
     let s = ctx.session.as_mut().ok_or("Kein Dokument geöffnet")?;
-    let dev = device_of_tag(s, &a.tag)?;
+    let t = a.tag.trim().rsplit('-').next().unwrap_or_default();
+    let (to, tag) = s
+        .devices()
+        .tagged_by_tag(t)
+        .map(|x| (x.id(), x.tag().to_string()))
+        .ok_or_else(|| format!("Ein Gerät oder Kabel -{t} gibt es nicht. Kennzeichen aus get_page oder read_list (geraete, kabel)."))?;
     for h in &handles {
-        crate::devices::link(s, page, *h, dev)?;
+        crate::devices::link(s, page, *h, to)?;
     }
     ctx.changed = true;
-    let tag = s.devices().device(dev).map(|d| d.tag.clone()).unwrap_or_default();
     Ok((json!({"linked": handles.len(), "tag": format!("-{tag}")}), format!("{} Symbol(e) mit -{tag} verknüpft", handles.len())))
 }
 

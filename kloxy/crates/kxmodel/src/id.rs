@@ -131,6 +131,37 @@ impl std::str::FromStr for DeviceId {
     }
 }
 
+/// Id of a cable in the project: a tag with its cores and the symbols that show it. Cables and devices take their
+/// numbers from the same counter, so a number names either a device or a cable.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize), serde(transparent))]
+pub struct CableId(i64);
+
+impl CableId {
+    /// Only for the adapter of a format.
+    pub const fn from_i64(n: i64) -> CableId {
+        CableId(n)
+    }
+
+    /// Only for the adapter of a format.
+    pub const fn as_i64(self) -> i64 {
+        self.0
+    }
+}
+
+impl std::fmt::Display for CableId {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}", self.0)
+    }
+}
+
+impl std::str::FromStr for CableId {
+    type Err = std::num::ParseIntError;
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        s.trim().parse().map(CableId)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -140,6 +171,7 @@ mod tests {
         let p = PlacementId::from_i64(12);
         assert_eq!(p.to_string().parse::<PlacementId>(), Ok(p));
         assert_eq!(" 3 ".parse::<DeviceId>(), Ok(DeviceId::from_i64(3)));
+        assert_eq!(CableId::from_i64(5).to_string().parse::<CableId>(), Ok(CableId::from_i64(5)));
         assert_eq!(SheetId::from_u32(7).to_string().parse::<SheetId>(), Ok(SheetId::from_u32(7)));
         assert!("x".parse::<PlacementId>().is_err());
     }

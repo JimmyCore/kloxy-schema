@@ -3,6 +3,7 @@
 mod austausch;
 mod bibliotheken;
 mod book;
+mod definitionen;
 mod editor;
 mod firmenstandard;
 mod rollen;

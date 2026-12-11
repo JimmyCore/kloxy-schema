@@ -109,7 +109,7 @@ mod typed {
     }
 
     fn pump(views: Vec<PlacementInfo>) -> Devices {
-        Devices::new(vec![Device { id: DeviceId::from_i64(1), tag: "M1".into(), class: Class::Equipment, plant: String::new(), place: String::new(), placements: vec![] }], views)
+        Devices::new(vec![Device { id: DeviceId::from_i64(1), tag: "M1".into(), class: Class::Equipment, plant: String::new(), place: String::new(), placements: vec![] }], vec![], views)
     }
 
     fn pump_type() -> DeviceType {

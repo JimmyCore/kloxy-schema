@@ -1,5 +1,5 @@
 use super::*;
-use kxmodel::{Class, Device, DeviceId, Devices, PlacementId, PlacementInfo, Role};
+use kxmodel::{Class, Device, DeviceId, Devices, PlacementId, PlacementInfo, Role, TagId};
 
 fn dev(id: i64, tag: &str, class: Class) -> Device {
     Device { id: DeviceId::from_i64(id), tag: tag.into(), class, plant: String::new(), place: String::new(), placements: vec![] }
@@ -37,6 +37,7 @@ fn p(n: i64) -> PlacementId {
 fn heat_pump() -> Devices {
     Devices::new(
         vec![dev(1, "WP1", Class::Equipment)],
+        vec![],
         vec![view(10, Some(1), Class::Equipment, Role::Main, None, 102, &["L", "N", "PE"]), view(20, Some(1), Class::Equipment, Role::Linked, Some(10), 105, &["11", "14"])],
     )
 }
@@ -53,6 +54,7 @@ fn a_device_shown_in_parts_on_two_sheets_has_all_their_connections() {
 fn a_connection_drawn_on_two_views_is_a_finding() {
     let d = Devices::new(
         vec![dev(1, "WP1", Class::Equipment)],
+        vec![],
         vec![view(10, Some(1), Class::Equipment, Role::Main, None, 102, &["L", "N", "11"]), view(20, Some(1), Class::Equipment, Role::Linked, Some(10), 105, &["11", "14"])],
     );
     assert_eq!(findings(&d), vec![DeviceFinding::ShownTwice { device: DeviceId::from_i64(1), name: "11".into(), views: vec![p(10), p(20)] }]);
@@ -62,6 +64,7 @@ fn a_connection_drawn_on_two_views_is_a_finding() {
 fn further_terminals_of_a_strip_count_for_the_strip_and_a_part_without_main_is_loose() {
     let d = Devices::new(
         vec![dev(1, "X1", Class::Terminal)],
+        vec![],
         vec![
             view(1, Some(1), Class::Terminal, Role::Main, None, 101, &["1"]),
             view(2, None, Class::Terminal, Role::Part, Some(1), 101, &["2"]),
@@ -78,6 +81,7 @@ fn further_terminals_of_a_strip_count_for_the_strip_and_a_part_without_main_is_l
 fn page_references_and_unnamed_pins_are_no_connections() {
     let d = Devices::new(
         vec![dev(1, "R2", Class::Field(kxmodel::FieldKind::Sensor))],
+        vec![],
         vec![view(1, Some(1), Class::Field(kxmodel::FieldKind::Sensor), Role::Main, None, 104, &["", ""]), view(2, None, Class::Break, Role::LinkedPart, None, 104, &["L1"])],
     );
     assert!(connections(&d, DeviceId::from_i64(1)).is_empty());
@@ -107,7 +111,7 @@ fn a_tag_typed_at_the_view_carrying_the_device_renames_it() {
     let d = heat_pump();
     assert!(tag_renames_device(&d, p(10)), "the supply carries -WP1");
     assert!(!tag_renames_device(&d, p(20)), "a view of the main symbol is given to another device");
-    let single = Devices::new(vec![dev(1, "K1", Class::Coil)], vec![view(1, Some(1), Class::Coil, Role::Main, None, 102, &["A1", "A2"])]);
+    let single = Devices::new(vec![dev(1, "K1", Class::Coil)], vec![], vec![view(1, Some(1), Class::Coil, Role::Main, None, 102, &["A1", "A2"])]);
     assert!(!tag_renames_device(&single, p(1)), "a device with one view is simply retagged");
     assert!(!tag_renames_device(&single, p(9)));
 }
@@ -170,6 +174,7 @@ fn a_heat_pump_shown_in_parts_on_two_sheets_is_one_device() {
 fn a_loose_terminal_is_offered_the_strip_on_its_sheet_first() {
     let d = Devices::new(
         vec![dev(1, "X1", Class::Terminal), dev(2, "X2", Class::Terminal), dev(3, "K1", Class::Coil)],
+        vec![],
         vec![
             view(1, Some(1), Class::Terminal, Role::Main, None, 103, &["1"]),
             view(2, Some(2), Class::Terminal, Role::Main, None, 101, &["1"]),
@@ -178,7 +183,14 @@ fn a_loose_terminal_is_offered_the_strip_on_its_sheet_first() {
             view(10, None, Class::Switch, Role::Linked, None, 101, &["13", "14"]),
         ],
     );
-    let ids = |v: Vec<DeviceId>| v.into_iter().map(|d| d.as_i64()).collect::<Vec<_>>();
+    let ids = |v: Vec<TagId>| {
+        v.into_iter()
+            .map(|d| match d {
+                TagId::Device(d) => d.as_i64(),
+                TagId::Cable(c) => panic!("no cable in this register: {c}"),
+            })
+            .collect::<Vec<_>>()
+    };
     assert_eq!(ids(link_candidates(&d, p(9))), vec![2, 1], "only strips, the one on the same sheet first");
     assert_eq!(ids(link_candidates(&d, p(10)))[0], 3, "a contact goes to a coil first");
     assert!(link_candidates(&d, p(1)).is_empty(), "a main symbol is not linked");
@@ -195,9 +207,9 @@ fn linking_repairs_the_loose_terminals_of_the_sample_project() {
     assert_eq!(loose.len(), 4);
     let strip = devs.by_tag("101X1").expect("strip 101X1").id;
     for v in &loose {
-        assert_eq!(link_candidates(&devs, *v).first(), Some(&strip), "101X1 first for {v:?}");
+        assert_eq!(link_candidates(&devs, *v).first(), Some(&TagId::Device(strip)), "101X1 first for {v:?}");
         let el = s.model(101).unwrap().devices.iter().find(|d| d.placement == Some(*v)).unwrap().symbol;
-        link(&mut s, 101, el, strip).unwrap();
+        link(&mut s, 101, el, TagId::Device(strip)).unwrap();
     }
     let after = s.devices();
     assert!(findings(&after).is_empty(), "{:?}", findings(&after));
@@ -205,7 +217,7 @@ fn linking_repairs_the_loose_terminals_of_the_sample_project() {
     assert_eq!(names.len(), 5, "{names:?}");
     // a main symbol is not linked
     let main = s.model(101).unwrap().devices.iter().find(|d| d.placement.is_some_and(|p| after.placement(p).is_some_and(|x| x.role == Role::Main && x.device == Some(strip)))).unwrap().symbol;
-    assert!(link(&mut s, 101, main, strip).is_err());
+    assert!(link(&mut s, 101, main, TagId::Device(strip)).is_err());
     s.save().unwrap();
     let again = kxewf::session::Session::open(b.path()).unwrap();
     assert!(findings(&again.devices()).is_empty());

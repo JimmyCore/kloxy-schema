@@ -33,9 +33,10 @@ fn the_device_register_and_the_symbols_in_use_come_along() {
         c.sheets.iter().flat_map(|f| f.items.iter()).filter_map(|i| if let kxkxp::file::Item::Device(d) = i { Some(d.symbol.as_str()) } else { None }).filter(|n| !n.is_empty()).collect();
     let defined: std::collections::BTreeSet<&str> = c.data.symbols.iter().map(|s| s.name.as_str()).collect();
     assert_eq!(used, defined, "every symbol in use has its definition, and only those");
-    // a definition is an EWF symbol file, one character per byte
-    let body: Vec<u8> = c.data.symbols[0].body.chars().map(|ch| ch as u32 as u8).collect();
-    assert!(kxewf::library::SymbolFile::parse(&body).is_ok(), "{} reads as a symbol file", c.data.symbols[0].name);
+    // a symbol is kept as a definition, which writes a symbol file again
+    let kept = c.data.symbols[0].definition.as_ref().expect("kept as a definition");
+    assert!(c.data.symbols[0].body.is_empty());
+    assert!(kxewf::library::SymbolFile::parse(&convert::write_symbol(kept)).is_ok(), "{} reads as a symbol file", c.data.symbols[0].name);
 }
 
 #[test]

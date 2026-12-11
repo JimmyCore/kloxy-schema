@@ -8,7 +8,7 @@
 //! Rules (nothing beside the sheet, no nets joined by moving …) are not checked here: the layer above checks the whole
 //! step after it ran and rolls it back.
 
-use crate::{Align, DeviceId, ElementId, Field, Sheet, SheetId, P};
+use crate::{Align, ElementId, Field, Sheet, SheetId, TagId, P};
 
 /// Colour as red, green, blue.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -71,15 +71,27 @@ pub enum Wires {
 
 /// How a symbol is drawn and what it brings (pins, text fields, kind), in the format it was made in. The project keeps
 /// the definitions of the symbols it uses, so it reads without the libraries.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum SymbolBody {
     /// a symbol file of EWF (`.ews`), as EWF copies it into the sheet
     Ewf(Vec<u8>),
+    /// the definition of kloxy
+    Own(std::sync::Arc<crate::symbol::SymbolDefinition>),
+}
+
+impl SymbolBody {
+    /// The EWF file of the body; `None` for a body of another format.
+    pub fn ewf(&self) -> Option<&[u8]> {
+        match self {
+            SymbolBody::Ewf(bytes) => Some(bytes),
+            SymbolBody::Own(_) => None,
+        }
+    }
 }
 
 /// The definition of a symbol: its name, the library it comes from (none for a symbol the project made itself, a PLC
 /// card or a typical part) and its body.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct SymbolDef {
     pub name: String,
     pub library: Option<String>,
@@ -306,9 +318,10 @@ pub enum Edit {
     /// kind (family), have its pins where the device has them and no contact mirror, and the device none; otherwise the
     /// operation is refused and the sheet stays as it was. Unlike [`Edit::Swap`] it also takes a device with part symbols.
     Redraw { sheet: SheetId, device: ElementId, symbol: Symbol },
-    /// Makes the symbol `view` (any of its parts) a view of `device`: a further terminal joins the device's strip, a
-    /// contact goes to it and its contact mirror, another part symbol shows its tag.
-    Link { sheet: SheetId, view: ElementId, device: DeviceId },
+    /// Makes the symbol `view` (any of its parts) a view of the device or cable `to`: a further terminal joins the
+    /// device's strip, a contact goes to it and its contact mirror, a core to its cable, another part symbol shows its
+    /// tag. A cable symbol shows only a cable, every other symbol only a device.
+    Link { sheet: SheetId, view: ElementId, to: TagId },
     /// The article (type) of a device.
     SetArticle { sheet: SheetId, device: ElementId, article: String },
     /// The name of a pin (`1`, `13`, `L1`), as lists and cross references read it.
@@ -429,7 +442,7 @@ pub trait Looks {
 }
 
 /// A form: the frame, title block and data fields a new sheet gets, in the format it was made in.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct FormDef {
     pub name: String,
     pub body: SymbolBody,
@@ -583,7 +596,7 @@ mod tests {
             Edit::RenameDevice { sheet: s, device: e, tag: "-K2".into() },
             Edit::Swap { sheet: s, device: e, symbol: Symbol::Named("ETR016".into()) },
             Edit::Redraw { sheet: s, device: e, symbol: Symbol::Named("ETR016".into()) },
-            Edit::Link { sheet: s, view: e, device: DeviceId::from_i64(1) },
+            Edit::Link { sheet: s, view: e, to: TagId::Device(crate::DeviceId::from_i64(1)) },
             Edit::SetArticle { sheet: s, device: e, article: "A9F".into() },
             Edit::SetPinName { sheet: s, pin: e, name: "13".into() },
             Edit::SetDeviceText { sheet: s, device: e, field: Field::Desc, text: "Pumpe".into() },

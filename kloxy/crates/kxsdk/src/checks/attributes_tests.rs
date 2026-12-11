@@ -106,7 +106,7 @@ fn a_potential_is_carried_through_terminal_and_break_point_to_the_other_sheet() 
     let b = sheet(2, vec![net(&[41], &[3], None), net(&[51], &[4], None)], vec![placed(40, 40, Class::Break, &[(41, "L1")]), placed(50, 50, Class::Equipment, &[(51, "1")])]);
     let mut partner = info(30, None, Class::Break);
     partner.partner = Some(pid(40));
-    let reg = Devices::new(vec![], vec![terminal(20, None), partner, info(40, None, Class::Break), info(50, None, Class::Equipment)]);
+    let reg = Devices::new(vec![], vec![], vec![terminal(20, None), partner, info(40, None, Class::Break), info(50, None, Class::Equipment)]);
     let sheets = [a, b];
     let report = check(&views(&sheets), &reg);
 
@@ -122,7 +122,7 @@ fn a_potential_is_carried_through_terminal_and_break_point_to_the_other_sheet() 
 fn pe_meeting_n_in_a_net_is_found_with_both_elements() {
     // net 0 carries N; a terminal of kind PE hangs on it
     let s = sheet(1, vec![net(&[11], &[1], Some(set("N", PotentialKind::N, Some(0.0))))], vec![placed(10, 20, Class::Terminal, &[(11, "PE")])]);
-    let reg = Devices::new(vec![], vec![terminal(20, Some(Known::set(TerminalKind::PE)))]);
+    let reg = Devices::new(vec![], vec![], vec![terminal(20, Some(Known::set(TerminalKind::PE)))]);
     let sheets = [s];
     let report = check(&views(&sheets), &reg);
 
@@ -140,7 +140,7 @@ fn l1_on_n_across_sheets_names_both_sheets() {
     let b = sheet(2, vec![net(&[21], &[2], Some(set("N", PotentialKind::N, None)))], vec![placed(20, 40, Class::Break, &[(21, "N")])]);
     let mut from = info(30, None, Class::Break);
     from.partner = Some(pid(40));
-    let reg = Devices::new(vec![], vec![from, info(40, None, Class::Break)]);
+    let reg = Devices::new(vec![], vec![], vec![from, info(40, None, Class::Break)]);
     let sheets = [a, b];
     let report = check(&views(&sheets), &reg);
 
@@ -158,7 +158,7 @@ fn pen_goes_with_pe_or_n_but_not_with_both() {
         let devices: Vec<Placement> = terminals.iter().enumerate().map(|(i, (name, _))| placed(10 + 10 * i as u32, 20 + i as i64, Class::Terminal, &[(11 + 10 * i as u32, name)])).collect();
         let pins: Vec<u32> = (0..terminals.len() as u32).map(|i| 11 + 10 * i).collect();
         let s = sheet(1, vec![net(&pins, &[1], Some(set("PEN", PotentialKind::PEN, None)))], devices);
-        let reg = Devices::new(vec![], terminals.iter().enumerate().map(|(i, (_, k))| terminal(20 + i as i64, Some(Known::set(*k)))).collect());
+        let reg = Devices::new(vec![], vec![], terminals.iter().enumerate().map(|(i, (_, k))| terminal(20 + i as i64, Some(Known::set(*k)))).collect());
         let sheets = [s];
         check(&views(&sheets), &reg).findings
     };
@@ -175,7 +175,7 @@ fn two_named_potentials_of_the_other_kind_clash_only_when_the_names_differ() {
         let b = sheet(2, vec![net(&[51], &[2], Some(set(second, PotentialKind::Other, None)))], vec![placed(50, 42, Class::Break, &[(51, "S")])]);
         let mut link = info(42, None, Class::Break);
         link.partner = Some(pid(41));
-        let reg = Devices::new(vec![], vec![info(41, None, Class::Break), link]);
+        let reg = Devices::new(vec![], vec![], vec![info(41, None, Class::Break), link]);
         let sheets = [a, b];
         check(&views(&sheets), &reg).findings
     };
@@ -187,7 +187,7 @@ fn different_voltages_in_one_net_are_a_mix_but_a_reference_is_not() {
     let volts = |v: f64| Potential { name: Known::set(format!("{v} V")), kind: Known::estimated(PotentialKind::Other), volts: Some(Known::set(v)) };
     // 24 V and 230 V joined through a terminal
     let s = sheet(1, vec![net(&[11], &[1], Some(volts(24.0))), net(&[12], &[2], Some(volts(230.0)))], vec![placed(10, 20, Class::Terminal, &[(11, "1"), (12, "2")])]);
-    let reg = Devices::new(vec![], vec![terminal(20, None)]);
+    let reg = Devices::new(vec![], vec![], vec![terminal(20, None)]);
     let sheets = [s];
     let report = check(&views(&sheets), &reg);
     assert_eq!(report.findings.len(), 1, "{:?}", report.findings);
@@ -208,7 +208,7 @@ fn estimated_values_never_make_a_finding() {
         vec![net(&[11], &[1], Potential::from_stored_name("L1")), net(&[12], &[2], Potential::from_stored_name("N")), net(&[13], &[3], Potential::from_stored_name("+24V"))],
         vec![placed(10, 20, Class::Terminal, &[(11, "1"), (12, "2"), (13, "3")])],
     );
-    let reg = Devices::new(vec![], vec![terminal(20, Some(Known::estimated(TerminalKind::PE)))]);
+    let reg = Devices::new(vec![], vec![], vec![terminal(20, Some(Known::estimated(TerminalKind::PE)))]);
     let sheets = [s];
     let report = check(&views(&sheets), &reg);
     assert!(report.findings.is_empty(), "{:?}", report.findings);
@@ -224,7 +224,7 @@ fn sensor_on_channel(signal: Option<Known<Signal>>, class: Option<Known<IoClass>
     sensor.channel = Some(ChannelAttrs { signal, ..Default::default() });
     let mut chan = info(21, Some(2), Class::PlcChannel);
     chan.channel = Some(ChannelAttrs { address: Some(Known::stored("AS1.Slot11.DI00".into())), class, signal: channel_signal });
-    let reg = Devices::new(vec![device(1, "104R2", Class::Field(FieldKind::Sensor)), device(2, "103A2", Class::PlcModule)], vec![sensor, chan]);
+    let reg = Devices::new(vec![device(1, "104R2", Class::Field(FieldKind::Sensor)), device(2, "103A2", Class::PlcModule)], vec![], vec![sensor, chan]);
     let sheets = [s];
     check(&views(&sheets), &reg).findings
 }

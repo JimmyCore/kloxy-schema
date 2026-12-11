@@ -50,7 +50,7 @@ impl Document {
         ev::eval_data(s, self.kp.as_ref(), id, &paths)
     }
 
-    /// [`Document::eval_data`] on a kloxy schematic: the evaluations over devices, sheets, cable cores and connections
+    /// [`Document::eval_data`] on a kloxy schematic: the evaluations over devices, cables, sheets, cable cores and connections
     /// read the model. Those over terminals, sheet functions and data points need the EWF session.
     fn eval_data_model(&mut self, id: &str, paths: &kxdocs::articles::ArtPaths) -> Result<ListData, String> {
         if !self.has_project() {
@@ -67,6 +67,10 @@ impl Document {
                 let index = kxmodel::ProjectIndex::build(self.sheet_models().into_iter().map(|(_, n, m)| (n, m)).collect());
                 let places = self.page_nums().into_iter().map(|n| (n, self.plant_and_place(n).1)).collect();
                 lists::device_records(&self.devices(), &index, &places, sources)
+            }
+            Subject::Cable => {
+                let index = kxmodel::ProjectIndex::build(self.sheet_models().into_iter().map(|(_, n, m)| (n, m)).collect());
+                lists::cable_records(&self.devices(), &index, sources)
             }
             Subject::Sheet => {
                 let rows = self.page_nums().into_iter().filter_map(|n| {

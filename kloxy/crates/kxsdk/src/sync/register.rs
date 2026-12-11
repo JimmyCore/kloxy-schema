@@ -1,4 +1,4 @@
-//! The device register: tags of devices, the numbered texts of their placements, and which placement is a view of which
+//! The register: tags of devices and cables, the numbered texts of their placements, and which placement is a view of which
 //! device.
 
 use super::{IdMap, Run, SyncStore, Tally};
@@ -21,16 +21,19 @@ fn place_of<T: SyncStore>(run: &mut Run<T>, placement: PlacementId, sheets: &mut
     Some((sheet, first))
 }
 
-/// Renames the devices of the target whose tag the source has changed: the device stays the same device and every view
+/// Renames the devices and cables of the target whose tag the source has changed: each stays what it is and every view
 /// of it shows the new tag.
 pub(super) fn rename_devices<S: SyncStore, T: SyncStore>(source: &mut S, run: &mut Run<T>, map: &IdMap, pages: Pages) {
     let src = source.devices();
     let mut sheets = HashMap::new();
-    let mut done: HashSet<kxmodel::DeviceId> = HashSet::new();
+    // renamed already, by the first placement of each device or cable of the target
+    let mut done: HashSet<PlacementId> = HashSet::new();
     for sp in src.placements().iter().filter(|p| wanted(pages, p.page)) {
         let Some(tp) = map.placements.to_target(sp.id) else { continue };
-        let (Some(want), Some(have)) = (src.device_of(sp.id).map(|d| d.tag.clone()), run.t.devices().device_of(tp).cloned()) else { continue };
-        if norm_tag(&want) == norm_tag(&have.tag) || want.trim().is_empty() || !done.insert(have.id) {
+        let now = run.t.devices();
+        let (Some(want), Some(have)) = (src.tagged_of(sp.id).map(|d| d.tag().to_string()), now.tagged_of(tp)) else { continue };
+        let first = have.placements().first().copied().unwrap_or(tp);
+        if norm_tag(&want) == norm_tag(have.tag()) || want.trim().is_empty() || !done.insert(first) {
             continue;
         }
         let Some((sheet, device)) = place_of(run, tp, &mut sheets) else { continue };
@@ -50,9 +53,9 @@ pub(super) fn sync_links<S: SyncStore, T: SyncStore>(source: &mut S, run: &mut R
         if now.placement(tp).and_then(|p| p.master) == Some(master) {
             continue;
         }
-        let Some(device) = now.placement(master).and_then(|p| p.device) else { continue };
+        let Some(to) = now.tagged_of(master).map(|t| t.id()) else { continue };
         let Some((sheet, view)) = place_of(run, tp, &mut sheets) else { continue };
-        run.apply(Tally::Link, Edit::Link { sheet, view, device });
+        run.apply(Tally::Link, Edit::Link { sheet, view, to });
     }
 }
 

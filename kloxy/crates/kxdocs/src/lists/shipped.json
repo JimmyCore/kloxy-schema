@@ -39,12 +39,8 @@
   {
     "id": "kabel",
     "title": "Kabelliste",
-    "subject": "device",
-    "filter": [
-      { "path": "tag", "set": true },
-      { "path": "class", "in": ["cable"] }
-    ],
-    "group": [{ "field": "plant.code" }, { "field": "place.code" }, { "field": "tag" }],
+    "subject": "cable",
+    "filter": [{ "path": "tag", "set": true }],
     "sort": [
       { "value": { "field": "plant.code" }, "natural": true },
       { "value": { "field": "place.code" }, "natural": true },
@@ -56,6 +52,9 @@
       { "header": "Ort", "value": { "field": "place.code" } },
       { "header": "Bezeichnung", "value": { "field": "description" } },
       { "header": "Artikel", "value": { "field": "article" } },
+      { "header": "Von", "value": { "field": "from" } },
+      { "header": "Nach", "value": { "field": "to" } },
+      { "header": "Länge", "value": { "field": "length_m" } },
       { "header": "Lage", "value": { "field": "locations" } },
       { "header": "Symbol", "value": { "field": "symbol" } },
       { "header": "Teile", "value": { "field": "parts" } }

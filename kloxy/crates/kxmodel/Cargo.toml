@@ -8,3 +8,9 @@ publish.workspace = true
 [dependencies]
 # for ids and signals: the UI gets ids as numbers, data files store signals by their code
 serde = { version = "1", features = ["derive"], optional = true }
+# the JSON schema of the kloxy files names the types that appear in them
+schemars = { version = "0.8", optional = true }
+
+[features]
+serde = ["dep:serde"]
+schema = ["serde", "dep:schemars"]

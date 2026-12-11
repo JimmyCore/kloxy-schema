@@ -4,7 +4,7 @@
 use super::project::{scope_key, Values};
 use super::{number, Access, Catalog, Defs, FieldType, Link, ModelWrite, Subject};
 use crate::{ObjectKind, Scope, Value};
-use kxmodel::{CableAttrs, ChannelAttrs, Class, ConductorAttrs, CoreColor, Device, Field, FieldKind, IoClass, Potential, PotentialKind, Role, SheetKind, Signal, TerminalKind};
+use kxmodel::{Cable, CableAttrs, CableEnd, ChannelAttrs, Class, ConductorAttrs, CoreColor, Device, Field, FieldKind, IoClass, Potential, PotentialKind, Role, SheetKind, Signal, TerminalKind};
 
 const DERIVED: Access = Access::Derived;
 const STORED: Access = Access::Stored;
@@ -58,7 +58,6 @@ pub(super) fn define(c: &mut Catalog) {
         .one("article_data", "Artikeldaten", Subject::Article, Link::Code, Access::Model(ModelWrite::Article))
         .many("pins", "Anschlüsse", Subject::Pin, Link::Part, DERIVED)
         .one("channel", "SPS-Kanal", Subject::Channel, Link::Part, DERIVED)
-        .one("cable", "Kabeldaten", Subject::Cable, Link::Part, DERIVED)
         .one("sheet", "Blatt", Subject::Sheet, Link::Id, DERIVED);
     // the company that takes each part of the work on the device: its own assignment in the plant, else the plant's
     for s in Scope::ALL {
@@ -91,8 +90,17 @@ pub(super) fn define(c: &mut Catalog) {
         .field("cores", "Anzahl Adern", FieldType::Integer, STORED)
         .field("cross_section_mm2", "Querschnitt", number("mm²"), STORED)
         .field("shielded", "Geschirmt", FieldType::Bool, STORED)
-        .text("location", "Lage", DERIVED)
-        .one("device", "Gerät", Subject::Device, Link::Id, DERIVED)
+        .text("from", "Von", STORED)
+        .text("to", "Nach", STORED)
+        .field("length_m", "Länge", number("m"), STORED)
+        .text("laying", "Verlegeart", STORED)
+        .text("purpose", "Verwendung", STORED)
+        .text("description", "Bezeichnung", text_access(Field::Desc))
+        .text("symbol", "Symbol", DERIVED)
+        .text("locations", "Lage", DERIVED)
+        .field("parts", "Darstellungen", FieldType::Integer, DERIVED)
+        .one("plant", "Anlage", plant, Link::Code, Access::SheetOnly)
+        .one("place", "Ort", location, Link::Code, Access::SheetOnly)
         .many("core_list", "Adern", Subject::Core, Link::Part, DERIVED);
 
     let colors = || choice(CORE_COLORS.iter().map(|k| (k.code(), core_color_label(*k))).collect());
@@ -173,10 +181,26 @@ pub fn device_values(d: &Device) -> Values {
     vec![("tag", text(tag)), ("class", Some(Value::Text(class_code(*class).into()))), ("plant", text(plant)), ("place", text(place)), ("parts", Some(Value::Number(placements.len() as f64)))]
 }
 
-/// Values of the attributes of a cable.
-pub fn cable_values(a: &CableAttrs) -> Values {
-    let CableAttrs { article, text: t, cores, cross_section_mm2, shielded } = a;
+/// Values of a cable of the register; `tag_of` gives the tag of a device it starts or ends at.
+pub fn cable_values(c: &Cable, tag_of: &dyn Fn(kxmodel::DeviceId) -> String) -> Values {
+    let Cable { id: _, tag, plant, place, attrs, placements } = c;
+    let CableAttrs { article, text: t, cores, cross_section_mm2, shielded, from, to, length_m, laying, purpose } = attrs;
+    let end = |e: &Option<kxmodel::Known<CableEnd>>| {
+        e.as_ref().and_then(|k| match &k.value {
+            CableEnd::Device(d) => text(&tag_of(*d)),
+            CableEnd::Place(code) => text(code),
+        })
+    };
     vec![
+        ("tag", text(tag)),
+        ("plant", text(plant)),
+        ("place", text(place)),
+        ("parts", Some(Value::Number(placements.len() as f64))),
+        ("from", end(from)),
+        ("to", end(to)),
+        ("length_m", length_m.map(|k| Value::Number(k.value))),
+        ("laying", laying.as_ref().and_then(|k| text(&k.value))),
+        ("purpose", purpose.as_ref().and_then(|k| text(&k.value))),
         ("article", article.as_ref().and_then(|k| text(&k.value))),
         ("text", t.as_ref().and_then(|k| text(&k.value))),
         ("cores", cores.map(|k| Value::Number(f64::from(k.value)))),

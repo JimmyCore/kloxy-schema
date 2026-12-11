@@ -134,6 +134,7 @@ pub(super) fn remove_files(w: &mut Workspace, root: &Path, sector: &str, group: 
     let gd = root.join(sector).join(group);
     let file = gd.join(format!("{item}.ews"));
     std::fs::remove_file(&file).map_err(|e| format!("Datei {} nicht löschbar: {e}", file.display()))?;
+    kxsdk::library::twin::remove(root, &format!("{sector}{group}{item}"))?;
     let index = gd.join("_index.txt");
     let items: Vec<String> = kxewf::symwrite::read_items(&gd).into_iter().filter(|i| i != item).collect();
     std::fs::write(&index, format!("SYMBOLS {}\n{}END\nEOF\n", items.len(), items.iter().map(|i| format!("item {i}\n")).collect::<String>()))

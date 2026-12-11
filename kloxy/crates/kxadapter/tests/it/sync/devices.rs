@@ -175,7 +175,7 @@ fn linked_terminal<S: SyncStore, T: SyncStore>(mut r: Rig<S, T>) {
     let strip = devs.by_tag("101X1").expect("strip 101X1").id;
     let loose = devs.placements().iter().find(|p| p.page == 101 && p.role == kxmodel::Role::Part && devs.device_of(p.id).is_none()).expect("a loose terminal").id;
     let view = Store::sheet(&r.a, sheet).unwrap().devices.iter().find(|d| d.placement == Some(loose)).unwrap().id;
-    r.step(Edit::Link { sheet, view, device: strip });
+    r.step(Edit::Link { sheet, view, to: kxmodel::TagId::Device(strip) });
     let report = r.sync();
     assert_eq!(report.counts.linked, 1, "{:?}", report.counts);
     assert_eq!(report.touched.len(), 1);

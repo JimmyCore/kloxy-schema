@@ -8,6 +8,9 @@
 //! - [`history`]: undo steps of the project, merged with what someone else did since.
 //! - [`drawing`]: elements kept apart from any sheet, to be placed again (macros, typicals).
 //! - [`template`]: a sheet template, the form and the drawing a new sheet starts from.
+//! - [`upgrade`]: older versions of the files brought up to date when a project is opened.
+//! - [`symbol`]: a symbol definition kept as a file of its own.
+//! - [`library`]: a folder of such files, next to a library of symbol files of another format.
 //!
 //! This crate knows no other format; converting from and to EWF is done above it. It reads files from outside, so it has
 //! no `unsafe` code.
@@ -20,11 +23,14 @@ pub mod file;
 mod folder;
 pub mod history;
 pub mod io;
+pub mod library;
 pub mod map;
 pub mod model;
 mod nets;
 pub mod store;
 pub mod template;
+pub mod symbol;
+pub mod upgrade;
 
 pub use folder::{Folder, Saved};
 
@@ -35,10 +41,12 @@ pub fn schema() -> String {
         "$comment": "kloxy schematic (.kxs): one schema per file; .jsonl files hold one object per line",
         "project.json": schema_for!(file::ProjectFile),
         "devices.jsonl": schema_for!(file::DeviceRec),
+        "cables.jsonl": schema_for!(file::CableRec),
         "placements.jsonl": schema_for!(file::PlacementRec),
         "potentials.jsonl": schema_for!(file::PotentialRec),
         "symbols.jsonl": schema_for!(file::SymbolRec),
         "forms.jsonl": schema_for!(file::FormRec),
+        "<symbol>.kxsym": schema_for!(kxmodel::symbol::SymbolDefinition),
         "sheets/<number>.jsonl, first line": schema_for!(file::SheetHead),
         "sheets/<number>.jsonl, other lines": schema_for!(file::Item),
         "<name>.kxd (macro, typical)": schema_for!(drawing::Drawing),

@@ -29,6 +29,7 @@ export const MENUS: Record<string, string[]> = {
   "proj.revisions": ["proj.revisions", "-", "rev.marks", "rev.view", "rev.compare"],
   "view.theme": [...SHEET_THEMES.map((t) => `theme.${t.id}`), "-", "view.theme.more"],
   "view.scheme": SCHEMES.map((s) => `scheme.${s.id}`),
+  "sym.edit": ["sym.edit", "-", "sym.import", "sym.import.project", "sym.convert"],
   "list.open": ["list.open", "-", ...LISTS.map((l) => `list.open.${l.id}`), "-", "lists.editor"],
 };
 
@@ -153,7 +154,7 @@ const projekt: RibbonTab = {
     { label: "Kennzeichnung", items: [{ big: "proj.tagrule" }, { big: "proj.number" }] },
     { label: "Anlage", items: [{ big: "proj.plant.new" }, { big: "proj.levels" }, { big: "proj.folders" }] },
     { label: "Dokumentation", items: [{ big: "proj.versions" }, { big: "proj.revisions", menu: true }, { big: "proj.documents" }, { big: "list.open", menu: true }, { big: "lists.manage" }] },
-    { label: "Firmenstandard", items: [{ big: "cat.edit" }, { big: "sym.edit" }, { big: "tpl.convert" }, { big: "tpl.export" }] },
+    { label: "Firmenstandard", items: [{ big: "cat.edit" }, { big: "sym.edit", menu: true }, { big: "tpl.convert" }, { big: "tpl.export" }] },
   ],
 };
 

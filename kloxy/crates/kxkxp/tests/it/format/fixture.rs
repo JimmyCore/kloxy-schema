@@ -121,7 +121,7 @@ pub fn project() -> ProjectData {
             name: "Test".into(),
             next_sheet: 3,
             next_placement: 11,
-            next_device: 2,
+            next_device: 3,
             next_potential: 2,
             sheets: vec![SheetEntry { id: 1, number: 101 }, SheetEntry { id: 2, number: 102 }],
             tag_rule: TagRule { prefix: false, upper: true },
@@ -134,6 +134,13 @@ pub fn project() -> ProjectData {
             },
         },
         devices: vec![DeviceRec { id: 1, tag: "102F1".into(), class: Class::Protection, plant: String::new(), place: String::new(), attrs: Default::default() }],
+        cables: vec![CableRec {
+            id: 2,
+            tag: "W1".into(),
+            article: Some(Known { value: "NYM-J 3x1,5".into(), origin: Origin::Stored }),
+            shielded: Some(Known { value: false, origin: Origin::Estimated }),
+            ..Default::default()
+        }],
         placements: vec![PlacementRec {
             id: 10,
             device: Some(1),
@@ -161,7 +168,7 @@ pub fn project() -> ProjectData {
             kind: Known { value: PotentialKind::L1, origin: Origin::Estimated },
             volts: Some(Known { value: 230.0, origin: Origin::Estimated }),
         }],
-        symbols: vec![SymbolRec { name: "ETR016".into(), library: Some("Elektrotechnik".into()), format: "ewf".into(), body: "GRAPHIC\r\nEnd\r\n".into() }],
+        symbols: vec![SymbolRec::ewf("ETR016", Some("Elektrotechnik".into()), b"GRAPHIC\r\nEnd\r\n")],
         forms: vec![FormRec { name: "A3 quer".into(), format: "ewf".into(), body: "OBJECTS 0\r\nEND\r\n".into() }],
     }
 }

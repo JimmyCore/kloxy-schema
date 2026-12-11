@@ -274,12 +274,12 @@ fn a_terminal_is_linked_to_a_strip() {
     let loose = devs.placements().iter().find(|p| p.page == 101 && p.role == kxmodel::Role::Part && devs.device_of(p.id).is_none()).expect("a loose terminal").id;
     let m = s.model(101).unwrap();
     let view = m.devices.iter().find(|d| d.placement == Some(loose)).unwrap().symbol;
-    s.apply(&Edit::Link { sheet, view, device: strip }).unwrap();
+    s.apply(&Edit::Link { sheet, view, to: kxmodel::TagId::Device(strip) }).unwrap();
     assert_eq!(s.devices().device_of(loose).map(|d| d.id), Some(strip));
     let main = m.devices.iter().find(|d| d.placement.is_some_and(|p| devs.placement(p).is_some_and(|x| x.role == kxmodel::Role::Main && x.device == Some(strip)))).unwrap().symbol;
-    assert!(matches!(s.apply(&Edit::Link { sheet, view: main, device: strip }), Err(EditError::Refused(_))));
+    assert!(matches!(s.apply(&Edit::Link { sheet, view: main, to: kxmodel::TagId::Device(strip) }), Err(EditError::Refused(_))));
     if let Some(t) = m.texts.first() {
-        assert!(matches!(s.apply(&Edit::Link { sheet, view: t.id, device: strip }), Err(EditError::WrongElement(..))));
+        assert!(matches!(s.apply(&Edit::Link { sheet, view: t.id, to: kxmodel::TagId::Device(strip) }), Err(EditError::WrongElement(..))));
     }
 }
 

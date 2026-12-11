@@ -98,14 +98,16 @@ fn cable_designations_give_cores_cross_section_and_shield() {
 }
 
 #[test]
-fn cables_carry_attributes_and_cores_a_colour_with_origin() {
+fn cables_are_objects_of_their_own_with_type_data_and_cores_a_colour_with_origin() {
     let (mut s, _p) = open();
     let devices = s.devices();
-    let cables: Vec<_> = devices.placements().iter().filter(|p| p.class == Class::Cable && p.role == Role::Main).collect();
-    assert!(!cables.is_empty(), "the sample has cables");
+    let symbols: Vec<_> = devices.placements().iter().filter(|p| p.class == Class::Cable && p.role == Role::Main).collect();
+    assert!(!symbols.is_empty(), "the sample has cables");
+    assert!(symbols.iter().all(|p| p.device.is_none() && p.cable.is_some_and(|c| devices.cable(c).is_some())), "a cable symbol shows a cable, not a device");
+    assert!(devices.devices().iter().all(|d| d.class != Class::Cable), "no cable is a device");
+    assert_eq!(devices.cables().len(), symbols.iter().filter_map(|p| p.cable).collect::<std::collections::HashSet<_>>().len());
     // the sample stores neither article nor text at its cables: everything stays empty instead of guessed
-    assert!(cables.iter().all(|p| p.cable == Some(CableAttrs::default())), "{:?}", cables.iter().map(|p| &p.cable).collect::<Vec<_>>());
-    assert!(devices.placements().iter().filter(|p| p.class != Class::Cable || p.role != Role::Main).all(|p| p.cable.is_none()));
+    assert!(devices.cables().iter().all(|c| c.attrs == CableAttrs::default()), "{:?}", devices.cables().iter().map(|c| &c.attrs).collect::<Vec<_>>());
 
     let cores = s.cable_cores(&HashMap::new()).unwrap();
     assert!(!cores.is_empty());

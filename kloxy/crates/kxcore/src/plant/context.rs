@@ -219,7 +219,7 @@ impl Workspace {
         let Some(info) = devs.placement(place) else { return vec![] };
         let mut v = Vec::new();
         if info.role != kxmodel::Role::Main {
-            let tag = |d: kxmodel::DeviceId| devs.device(d).map(|x| format!("-{}", x.tag.trim().trim_start_matches('-'))).unwrap_or_default();
+            let tag = |d: kxmodel::TagId| devs.tagged_by_id(d).map(|x| format!("-{}", x.tag().trim().trim_start_matches('-'))).unwrap_or_default();
             let cands = kxsdk::devices::link_candidates(&devs, place);
             if let Some(first) = cands.first() {
                 v.push(MenuItem::with_arg(format!("Verknüpfen mit {}", tag(*first)), "dev.link", tag(*first)));

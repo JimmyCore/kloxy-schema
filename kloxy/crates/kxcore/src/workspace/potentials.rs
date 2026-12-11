@@ -134,7 +134,7 @@ impl Document {
             return s.tag_of(sym, page);
         }
         let devs = self.devices();
-        let shown = devs.placement(sym).and_then(|p| p.device).and_then(|d| devs.device(d)).map(|d| {
+        let shown = devs.tagged_of(sym).filter(|_| devs.placement(sym).is_some_and(|p| p.device.is_some() || p.cable.is_some())).map(|d| {
             let head = |n: i64| self.plant_and_place(n);
             let tag_text = |t: &str| self.tag_text(t);
             kxmodel::links::shown_tag(d, page, &kxmodel::links::LabelRules { head: &head, tag_text: &tag_text })

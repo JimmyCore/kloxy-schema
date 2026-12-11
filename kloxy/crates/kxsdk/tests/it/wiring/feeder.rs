@@ -23,9 +23,10 @@ fn the_cores_of_a_new_cable_are_numbered_from_left_to_right() {
     assert_eq!(placed[0].id, first[0]);
     let names: Vec<&str> = placed.iter().map(|d| d.pins[0].name.as_str()).collect();
     assert_eq!(names, ["1", "2", "3"]);
-    // the cores are one cable: the parts belong to the device of the first
+    // the cores are one cable, not a device
     assert!(placed[0].tag().starts_with("-W"), "{}", placed[0].tag());
     let devices = s.devices();
-    let cable: Vec<_> = placed.iter().map(|d| d.placement.and_then(|p| devices.placement(p)?.device)).collect();
+    let cable: Vec<_> = placed.iter().map(|d| d.placement.and_then(|p| devices.placement(p)?.cable)).collect();
     assert!(cable[0].is_some() && cable.iter().all(|c| *c == cable[0]), "{cable:?}");
+    assert!(placed.iter().all(|d| d.placement.and_then(|p| devices.device_of(p)).is_none()), "no core belongs to a device");
 }

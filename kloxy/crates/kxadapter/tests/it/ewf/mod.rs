@@ -2,6 +2,7 @@
 
 mod book;
 mod builders;
+mod cables;
 mod captured;
 mod drawing;
 mod kloxy;
@@ -14,6 +15,7 @@ mod placing;
 mod round_trip;
 mod rules;
 mod template;
+mod symbols;
 mod undo;
 
 use kxewf::session::Session;

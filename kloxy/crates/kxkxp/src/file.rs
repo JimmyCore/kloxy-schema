@@ -2,8 +2,8 @@
 //!
 //! A schematic is a folder `<name>.kxs`:
 //! - `project.json`: format, version, name, the next ids and the sheets in the order of the book
-//! - `devices.jsonl`, `placements.jsonl`, `potentials.jsonl`, `symbols.jsonl`, `forms.jsonl`: one object per line,
-//!   sorted by id (symbols and forms by name)
+//! - `devices.jsonl`, `cables.jsonl`, `placements.jsonl`, `potentials.jsonl`, `symbols.jsonl`, `forms.jsonl`: one
+//!   object per line, sorted by id (symbols and forms by name)
 //! - `sheets/<number>.jsonl`: the head of the sheet in the first line, then one element per line, sorted by id
 //!
 //! Keys are English and carry their unit (`width_pt`, `cross_section_mm2`). Points are `[x, y]` in pt, y up. Colours
@@ -18,8 +18,8 @@ pub type Rect = [f64; 4];
 
 /// The value of `format` in `project.json`.
 pub const FORMAT: &str = "kloxy";
-/// The version this crate writes and reads.
-pub const VERSION: u32 = 1;
+/// The version this crate writes; older versions are read and brought up to it.
+pub const VERSION: u32 = 3;
 
 /// `project.json`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -32,6 +32,7 @@ pub struct ProjectFile {
     /// the id the next new sheet gets; ids are never given again
     pub next_sheet: u32,
     pub next_placement: i64,
+    /// the id the next device or cable gets; both take their ids from this one counter
     pub next_device: i64,
     pub next_potential: u32,
     /// the sheets in the order of the book
@@ -283,8 +284,9 @@ pub struct PlacementRec {
     pub texts: Vec<NumberedText>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub terminal: Option<Known<TerminalKind>>,
+    /// the cable a cable symbol shows; cores find it through their main symbol
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub cable: Option<CableRec>,
+    pub cable: Option<i64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub channel: Option<ChannelRec>,
 }
@@ -315,10 +317,17 @@ pub enum TerminalKind {
     N,
 }
 
-/// Attributes of a cable at its main symbol.
+/// `cables.jsonl`: a cable is a tag with its type data and all its placements; it may have none.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct CableRec {
+    pub id: i64,
+    /// tag without prefix, plant and place (`W1`)
+    pub tag: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub plant: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub place: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub article: Option<Known<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -329,6 +338,26 @@ pub struct CableRec {
     pub cross_section_mm2: Option<Known<f64>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub shielded: Option<Known<bool>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from: Option<Known<CableEnd>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub to: Option<Known<CableEnd>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub length_m: Option<Known<f64>>,
+    /// how it is laid (`Kabeltrasse`)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub laying: Option<Known<String>>,
+    /// what it is for (`Speisung`)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub purpose: Option<Known<String>>,
+}
+
+/// Where a cable starts or ends: `{"device": 7}` or `{"place": "UV1"}`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+pub enum CableEnd {
+    Device(i64),
+    Place(String),
 }
 
 /// Attributes of a PLC channel. Class and signal by their codes (`DI`, `AI`; `4-20mA`, `Pt1000`).
@@ -369,14 +398,21 @@ pub struct PotentialRec {
 }
 
 /// `symbols.jsonl`: the definition of a symbol the project uses, so the project reads without libraries.
+///
+/// Before version 2 the row held an EWF symbol file (`format` `ewf`, `body`); such a row is read as it is and turned into a
+/// definition when the project is opened ([`crate::upgrade`]).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct SymbolRec {
     pub name: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub library: Option<String>,
-    /// the format of `body`; `ewf`: an EWF symbol file, one character per byte
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub definition: Option<kxmodel::symbol::SymbolDefinition>,
+    /// version 1: the format of `body`; `ewf`: an EWF symbol file, one character per byte
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     pub format: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     pub body: String,
 }
 
@@ -411,10 +447,29 @@ impl FormRec {
 }
 
 impl SymbolRec {
+    /// A row that keeps `definition`.
+    pub fn of(name: &str, library: Option<String>, definition: kxmodel::symbol::SymbolDefinition) -> SymbolRec {
+        SymbolRec { name: name.to_string(), library, definition: Some(definition), format: String::new(), body: String::new() }
+    }
+
+    /// A row that keeps an EWF symbol file as it is (for a symbol the model has no definition for).
+    pub fn ewf(name: &str, library: Option<String>, bytes: &[u8]) -> SymbolRec {
+        SymbolRec { name: name.to_string(), library, definition: None, format: "ewf".into(), body: bytes.iter().map(|b| *b as char).collect() }
+    }
+
+    /// The EWF symbol file of a version 1 row.
+    pub fn ewf_bytes(&self) -> Option<Vec<u8>> {
+        (self.format == "ewf").then(|| self.body.chars().map(|c| c as u32 as u8).collect())
+    }
+
     /// The definition as operations take it; `None` for a format no reader knows.
     pub fn definition(&self) -> Option<kxmodel::edit::SymbolDef> {
-        let body = self.body.chars().map(|c| c as u32 as u8).collect();
-        (self.format == "ewf").then(|| kxmodel::edit::SymbolDef { name: self.name.clone(), library: self.library.clone(), body: kxmodel::edit::SymbolBody::Ewf(body) })
+        let body = match (&self.definition, self.ewf_bytes()) {
+            (Some(d), _) => kxmodel::edit::SymbolBody::Own(std::sync::Arc::new(d.clone())),
+            (None, Some(bytes)) => kxmodel::edit::SymbolBody::Ewf(bytes),
+            _ => return None,
+        };
+        Some(kxmodel::edit::SymbolDef { name: self.name.clone(), library: self.library.clone(), body })
     }
 }
 
@@ -887,6 +942,7 @@ pub struct SheetFile {
 pub struct ProjectData {
     pub project: ProjectFile,
     pub devices: Vec<DeviceRec>,
+    pub cables: Vec<CableRec>,
     pub placements: Vec<PlacementRec>,
     pub potentials: Vec<PotentialRec>,
     pub symbols: Vec<SymbolRec>,

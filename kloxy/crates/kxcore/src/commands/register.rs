@@ -175,6 +175,7 @@ pub const COMMANDS: &[CommandSpec] = &[
     CommandSpec::project("pr.reconcile"),
     CommandSpec::page("cat.edit").kloxy(),
     CommandSpec::page("sym.edit").kloxy(),
+    CommandSpec::page("sym.convert").kloxy(),
     CommandSpec::app("app.settings"),
     CommandSpec::project("pr.typical"),
     CommandSpec::project("tool.typical").inner(),

@@ -87,7 +87,7 @@ pub(super) fn views(devs: &Devices, view: PlacementId, ty: Option<&DeviceType>, 
     }
     let mut out = ViewsDetail { part: p.role != Role::Main, terminal: kxsdk::library::electrical::DEVICE_TERMINAL, ..Default::default() };
     if out.part {
-        out.offer = kxsdk::devices::link_candidates(devs, view).into_iter().take(OFFER).filter_map(|d| devs.device(d)).map(|d| shown(&d.tag)).collect();
+        out.offer = kxsdk::devices::link_candidates(devs, view).into_iter().take(OFFER).filter_map(|d| devs.tagged_by_id(d)).map(|d| shown(d.tag())).collect();
     }
     if let Some(d) = devs.device_of(view) {
         out.tag = shown(&d.tag);

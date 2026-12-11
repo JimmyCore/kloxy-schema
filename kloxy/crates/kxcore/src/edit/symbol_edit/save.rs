@@ -127,7 +127,10 @@ pub(super) fn spec_of_shapes(mut shapes: Vec<Shape>, anchor: &str) -> SymbolSpec
 pub(super) fn write_symbol(w: &mut Workspace, root: &Path, group: &str, group_name: &str, item: Option<&str>, spec: &SymbolSpec) -> Result<String, String> {
     let (sector, _) = sector_of(root)?;
     let id = save_symbol(root, &sector, (group, group_name), item, spec).map_err(|e| format!("Symbol konnte nicht gespeichert werden: {e}"))?;
+    // the definition next to the library follows the symbol file
+    let kept = kxsdk::library::twin::sync(root, std::slice::from_ref(&id), true);
     refresh_library(w, root);
+    kept.map_err(|e| format!("Symbol {id} gespeichert. {e}"))?;
     Ok(id)
 }
 

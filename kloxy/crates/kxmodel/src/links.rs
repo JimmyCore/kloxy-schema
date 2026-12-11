@@ -83,7 +83,7 @@ pub fn label(devs: &Devices, p: PlacementId, rules: &LabelRules) -> String {
     if matches!(role.as_str(), "Verweis" | "Symbol") && !info.name.trim().is_empty() {
         role = info.name.trim().to_string();
     }
-    let tag = devs.device_of(p).map(|d| shown_tag(d, info.page, rules)).unwrap_or_default();
+    let tag = devs.tagged_of(p).map(|d| shown_tag(d, info.page, rules)).unwrap_or_default();
     let mut s = role;
     if !tag.is_empty() {
         s.push(' ');
@@ -98,18 +98,19 @@ pub fn label(devs: &Devices, p: PlacementId, rules: &LabelRules) -> String {
     s
 }
 
-/// A device tag as a sheet shows it: plant and place only where they differ from the sheet's.
-pub fn shown_tag(d: &crate::Device, page: i64, rules: &LabelRules) -> String {
+/// The tag of a device or cable as a sheet shows it: plant and place only where they differ from the sheet's.
+pub fn shown_tag(d: crate::Tagged, page: i64, rules: &LabelRules) -> String {
     let (plant, place) = (rules.head)(page);
+    let (tag, d_plant, d_place) = (d.tag(), d.plant(), d.place());
     let mut parts = Vec::new();
-    if !d.plant.is_empty() && d.plant != plant {
-        parts.push(format!("={}", d.plant));
+    if !d_plant.is_empty() && d_plant != plant {
+        parts.push(format!("={d_plant}"));
     }
-    if !d.place.is_empty() && (d.place != place || d.tag.is_empty()) {
-        parts.push(format!("+{}", d.place));
+    if !d_place.is_empty() && (d_place != place || tag.is_empty()) {
+        parts.push(format!("+{d_place}"));
     }
-    if !d.tag.is_empty() {
-        parts.push((rules.tag_text)(&d.tag));
+    if !tag.is_empty() {
+        parts.push((rules.tag_text)(tag));
     }
     parts.join("")
 }

@@ -11,7 +11,7 @@ use kxkxp::file::SheetFile;
 use kxkxp::store::{FormReader, MadeSheet};
 use kxkxp::store::{Made, SymbolReader, Written};
 use kxmodel::draw::Prim;
-use kxmodel::edit::{EditError, FormDef, SymbolBody, SymbolDef};
+use kxmodel::edit::{EditError, FormDef, SymbolDef};
 use kxmodel::placing::SymbolKind;
 use kxmodel::P;
 use std::sync::Arc;
@@ -87,7 +87,7 @@ pub struct EwfForms;
 
 impl FormReader for EwfForms {
     fn sheet(&self, form: &FormDef, id: u32, number: i64, day: &str) -> Result<MadeSheet, EditError> {
-        let SymbolBody::Ewf(bytes) = &form.body;
+        let bytes = form.body.ewf().ok_or_else(|| EditError::Refused(format!("Das Formular «{}» ist kein EWF-Formular.", form.name)))?;
         let mut doc = kxewf::doc::Doc::parse(bytes).map_err(|e| EditError::Refused(format!("Das Formular «{}» ist nicht lesbar: {e}", form.name)))?;
         form_sheet(&mut doc, number, day);
         let m = kxewf::model::sheet(&doc);
@@ -101,8 +101,7 @@ impl FormReader for EwfForms {
     }
 
     fn drawing(&self, form: &FormDef, texts: &[(usize, String)]) -> Vec<Vec<Prim>> {
-        let SymbolBody::Ewf(bytes) = &form.body;
         // company logos are not kept with the project
-        kxewf::formdef::form_prims(bytes, texts, &()).unwrap_or_default()
+        form.body.ewf().and_then(|bytes| kxewf::formdef::form_prims(bytes, texts, &()).ok()).unwrap_or_default()
     }
 }
