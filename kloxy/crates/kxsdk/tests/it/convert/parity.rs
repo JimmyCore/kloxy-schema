@@ -3,12 +3,11 @@
 
 use super::{differences, open};
 use kxewf::session::Session;
-use kxkxp::file::{Item, Part};
-use kxkxp::map;
+use kxkxp::file::Item;
 use kxmodel::edit::{Appearance, Edit, Figure, Fill, Look, Rgb, Store, Stroke, TextLook, Turn, Wires};
 use kxmodel::{ElementId, Field, SheetId, P};
 use kxsdk::convert;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 
 pub(super) const PAGE: i64 = 102;
 
@@ -107,32 +106,18 @@ fn looks(s: &Session, k: &kxkxp::store::Project, sheet: SheetId) -> (BTreeMap<u3
     let num = s.sheet_num(sheet).expect("sheet");
     let f = k.folder.loaded(sheet.as_u32()).expect("sheet loaded");
     let ewf = s.appearances(num);
-    let mut kloxy = BTreeMap::new();
-    let none = || Drawn { stroke: None, fill: None, figure: None, text: None, text_box: None };
-    let text = |t: &kxkxp::file::TextLook, b: Option<kxmodel::Rect>| Drawn { text: Some(text_look(map::text_look(t))), text_box: b.map(hundredths), ..none() };
-    for i in &f.items {
-        match i {
-            Item::Wire { id, stroke, .. } | Item::Line { id, stroke, .. } => {
-                kloxy.insert(*id, Drawn { stroke: Some(map::stroke(stroke)), ..none() });
-            }
-            Item::Shape { id, figure, stroke, fill, .. } => {
-                kloxy.insert(*id, Drawn { stroke: Some(map::stroke(stroke)), fill: Some(map::fill(fill)), figure: Some(map::figure(figure)), ..none() });
-            }
-            Item::Text { id, look, area, .. } | Item::DeviceText { id, look, area, .. } => {
-                kloxy.insert(*id, text(look, *area));
-            }
-            Item::Device(d) if !d.locked => {
-                for p in &d.parts {
-                    match p {
-                        Part::Text { id, look, outline, .. } => kloxy.insert(*id, text(look, *outline)),
-                        Part::Pin { id, label: Some(l), .. } | Part::Port { id, label: Some(l), .. } => kloxy.insert(*id, text(&l.look, l.area)),
-                        _ => None,
-                    };
-                }
-            }
-            _ => {}
-        }
-    }
+    // the parts of locked devices are kept as they are, not compared
+    let locked: HashSet<ElementId> =
+        f.items.iter().filter_map(|i| if let Item::Device(d) = i { d.locked.then_some(d) } else { None }).flat_map(|d| d.parts.iter().map(|p| ElementId::from_u32(p.id()))).collect();
+    let kloxy: BTreeMap<u32, Drawn> = k
+        .appearances(sheet)
+        .into_iter()
+        .filter(|(id, _)| !locked.contains(id))
+        .map(|(id, a)| {
+            let fill = a.figure.as_ref().map(|_| a.fill);
+            (id.as_u32(), Drawn { stroke: a.stroke, fill, figure: a.figure, text: a.text.map(text_look), text_box: a.text_box.map(hundredths) })
+        })
+        .collect();
     let ewf = kloxy
         .iter()
         .map(|(id, want)| {
@@ -461,6 +446,43 @@ fn turning_drawn_elements_gives_the_same_model_on_both_stores() {
     let text = step(&mut s, &mut k, sheet, &Edit::AddText { sheet, at: at(0.0, 40.0), text: "T".into(), size: 3.5 })[0];
     assert!(k.apply(&Edit::Turn { sheet, ids: vec![text], turn: Turn::Left }).is_err());
     step(&mut s, &mut k, sheet, &Edit::Turn { sheet, ids: vec![ElementId::from_u32(99_999)], turn: Turn::Left });
+}
+
+/// Frames of figures and texts read and change the same on both stores; what has no frame is refused alike.
+#[test]
+fn resizing_frames_gives_the_same_model_on_both_stores() {
+    let (mut s, mut k, sheet, _p) = both("resize");
+    let num = s.sheet_num(sheet).unwrap();
+    let o = spot(&s, 0.0, 0.0);
+    let at = |dx: f64, dy: f64| [o[0] + dx, o[1] + dy];
+    let mut ids = Vec::new();
+    for figure in [
+        Figure::Rect { a: at(100.0, 0.0), b: at(140.0, 20.0) },
+        Figure::RoundRect { a: at(100.0, 50.0), b: at(140.0, 30.0) },
+        Figure::Oval { a: at(100.0, 60.0), b: at(130.0, 75.0) },
+        Figure::Arc { from: at(170.0, 70.0), to: at(190.0, 50.0) },
+        Figure::Arc { from: at(170.0, 90.0), to: at(150.0, 110.0) },
+    ] {
+        ids.extend(step(&mut s, &mut k, sheet, &Edit::AddShape { sheet, figure, stroke: Stroke::default(), fill: Fill::None }));
+    }
+    ids.extend(step(&mut s, &mut k, sheet, &Edit::AddText { sheet, at: at(0.0, 40.0), text: "Rahmen".into(), size: 3.5 }));
+    type Frames = Vec<Option<[i64; 4]>>;
+    let frames = |s: &Session, k: &kxkxp::store::Project| -> (Frames, Frames) {
+        (ids.iter().map(|i| s.obj_rect(num, *i).map(hundredths)).collect(), ids.iter().map(|i| k.frame(sheet, *i).map(hundredths)).collect())
+    };
+    let (a, b) = frames(&s, &k);
+    assert!(a.iter().all(Option::is_some), "every element has a frame: {a:?}");
+    assert_eq!(a, b, "the same frames");
+    for (i, id) in ids.iter().enumerate() {
+        step(&mut s, &mut k, sheet, &Edit::Resize { sheet, id: *id, size: [30.0 + i as f64 * 5.0, 12.0] });
+    }
+    let (a, b) = frames(&s, &k);
+    assert_eq!(a, b, "the same frames after resizing");
+    assert_eq!(a[0].map(|r| [r[2], r[3]]), Some([3000, 1200]));
+    // a wire has no frame; a missing element is refused alike
+    let wire = Store::sheet(&k, sheet).unwrap().wires[0].id;
+    step(&mut s, &mut k, sheet, &Edit::Resize { sheet, id: wire, size: [10.0, 10.0] });
+    step(&mut s, &mut k, sheet, &Edit::Resize { sheet, id: ElementId::from_u32(99_999), size: [10.0, 10.0] });
 }
 
 #[test]

@@ -417,6 +417,11 @@ impl Store for Session {
             Edit::Rewire { plan, junctions, .. } => {
                 self.apply_wire_edit(num, plan, *junctions);
             }
+            Edit::Resize { id, size, .. } => {
+                self.all_there(num, &[*id])?;
+                let r = self.obj_rect(num, *id).ok_or(EditError::WrongElement(*id, "ohne Rahmen"))?;
+                self.set_obj_rect(num, *id, [r[0], r[1], size[0], size[1]]);
+            }
             Edit::SplitWire { wire, at, .. } => {
                 self.all_there(num, &[*wire])?;
                 if !self.model_of(num, sheet)?.is_line(*wire) {

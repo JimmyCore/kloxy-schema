@@ -114,6 +114,48 @@ impl Document {
         }
     }
 
+    /// How the elements of page `num` are drawn (stroke, fill, figure, text look), by id, on either store.
+    pub fn appearances(&self, num: i64) -> HashMap<kxmodel::ElementId, kxmodel::edit::Appearance> {
+        match (&self.session, &self.kloxy) {
+            (Some(s), _) => s.appearances(num),
+            (None, Some(k)) => k.sheet_numbered(num).map(|id| k.appearances(id)).unwrap_or_default(),
+            _ => HashMap::new(),
+        }
+    }
+
+    /// A project with a device register is open: an EWF schematic with its project file, or a kloxy project.
+    pub fn has_project(&self) -> bool {
+        match &self.session {
+            Some(s) => s.project().is_some(),
+            None => self.kloxy.is_some(),
+        }
+    }
+
+    /// Where the references of the device `id` on page `num` lead (its coil, contacts, other views). Only an EWF
+    /// project follows references so far.
+    pub fn link_targets(&self, num: i64, id: kxmodel::ElementId) -> Vec<kxewf::session::nav::LinkTarget> {
+        self.session.as_ref().map(|s| s.link_targets(num, id)).unwrap_or_default()
+    }
+
+    /// The frame (x, y, width, height) of a rectangle, oval, arc or free text, which `Edit::Resize` changes; on either
+    /// store.
+    pub fn obj_rect(&self, num: i64, id: kxmodel::ElementId) -> Option<[f64; 4]> {
+        match (&self.session, &self.kloxy) {
+            (Some(s), _) => s.obj_rect(num, id),
+            (None, Some(k)) => k.frame(k.sheet_numbered(num)?, id),
+            _ => None,
+        }
+    }
+
+    /// The tag text of `letter_and_num` (`K1`) as the schematic shows tags: with the sign `-` unless an EWF project
+    /// writes tags without it.
+    pub fn tag_text(&self, letter_and_num: &str) -> String {
+        match &self.session {
+            Some(s) => s.tag_text(letter_and_num),
+            None => format!("-{letter_and_num}"),
+        }
+    }
+
     /// The wire run line `id` belongs to (pieces joined at plain bends), in drawing order; empty for no line.
     pub fn wire_chain(&self, num: i64, id: kxmodel::ElementId) -> Vec<kxmodel::ElementId> {
         self.fabric(num).map(|f| f.chain(id)).unwrap_or_default()

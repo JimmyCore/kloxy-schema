@@ -140,3 +140,40 @@ pub(super) const COLORS: &[(&str, &str, &str)] = &[
     ("&00008040", "Grün", "#008040"),
     ("&00E07000", "Orange", "#e07000"),
 ];
+
+/// The colour code of the palette for `c` (`0` black, else `&00RRGGBB`).
+pub(super) fn color_code(c: kxmodel::edit::Rgb) -> String {
+    if c == kxmodel::edit::Rgb(0, 0, 0) {
+        "0".to_string()
+    } else {
+        format!("&00{:02X}{:02X}{:02X}", c.0, c.1, c.2)
+    }
+}
+
+/// The colour of a palette code.
+pub(super) fn code_color(code: &str) -> Option<kxmodel::edit::Rgb> {
+    let code = code.trim();
+    if code == "0" {
+        return Some(kxmodel::edit::Rgb(0, 0, 0));
+    }
+    let hex = code.strip_prefix("&00").filter(|h| h.len() == 6)?;
+    let byte = |i: usize| u8::from_str_radix(&hex[i..i + 2], 16).ok();
+    Some(kxmodel::edit::Rgb(byte(0)?, byte(2)?, byte(4)?))
+}
+
+/// The dash code of the palette for dash and gap lengths (`0` solid, else `13_3`).
+pub(super) fn dash_code(dash: &[f64]) -> String {
+    if dash.is_empty() {
+        return "0".to_string();
+    }
+    dash.iter().map(|v| v.to_string()).collect::<Vec<_>>().join("_")
+}
+
+/// The fill code: 0 none, 8 white (paper), 1 its colour.
+pub(super) fn fill_code(f: &kxmodel::edit::Fill) -> i32 {
+    match f {
+        kxmodel::edit::Fill::None => 0,
+        kxmodel::edit::Fill::Paper => 8,
+        _ => 1,
+    }
+}
