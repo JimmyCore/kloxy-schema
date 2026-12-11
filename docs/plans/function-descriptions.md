@@ -38,7 +38,7 @@ PRJ-4), typicals bound to catalog fields
 | FUNC-7 | Function model: operating modes, interlocks, alarms with priority, setpoints with limits, control loops and schedules as plant objects bound to data points; text blocks read them; data point and alarm lists from the same objects | the interlock "Pumpe aus bei Frostgefahr" of the heating group shows in the text, the alarm list and the data point list | open |
 | FUNC-8 | Checks on the function model: an interlock or alarm names a data point that does not exist, an alarm without priority, a data point without a function, a placeholder that points nowhere | each check finds a seeded fault on the sample project | open |
 | FUNC-9 | Presets from standards: function lists after VDI 3814 and ISO 16484-3 as shipped blocks and list definitions the company copies and changes | a new company folder has a working set of blocks for heating, ventilation and lighting | open |
-| FUNC-10 | AI: an agent drafts blocks from free text or a supplier description and writes a chapter for a plant without a typical, always as a proposal; it reads the function model | a chapter drafted by an agent is accepted or discarded as one proposal | open |
+| FUNC-10 | AI: an agent drafts blocks from free text or a client's or supplier's description and writes a chapter for a plant without a typical, always as a proposal; it reads the function model; each drafted paragraph cites and links its source passage ([SRC](sources.md)) | a chapter drafted by an agent from the sample specification cites its pages and is accepted or discarded as one proposal | open |
 
 ## Notes
 
