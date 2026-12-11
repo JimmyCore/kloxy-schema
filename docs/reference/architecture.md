@@ -4,7 +4,7 @@ Crates in `kloxy/` and how they depend on each other. Dependencies point down on
 layers above it. Decisions behind this: [Tauri UI](../decisions/2026-11-25-tauri-ui.md),
 [core thread owns state](../decisions/2026-11-25-core-thread-owns-state.md),
 [one engine, two formats](../decisions/2026-12-04-one-engine-two-formats.md),
-[model rules](../decisions/2026-12-04-model-rules.md). Where this is going: [plans/engine.md](../plans/engine.md).
+[model rules](../decisions/2026-12-04-model-rules.md). Where this is going: [archive/engine.md](../archive/engine.md) and [plans/tempo.md](../plans/tempo.md).
 
 ## Layers
 

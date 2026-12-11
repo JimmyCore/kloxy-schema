@@ -85,7 +85,7 @@ Levels of automation a company climbs, one per typical it adds:
   [typical format](../decisions/2026-12-09-typical-format.md),
   [scope against AGENT and GA](../decisions/2026-12-09-generation-scope.md).
 - Order: GEN-1 to GEN-5 need only today's engine and can start beside ENG-E5. GEN-7 and GEN-8 need potentials, cables
-  and signals as attributes ([ENG](engine.md) E5.1); GEN-9 needs persistent ids and origins stored with the project
+  and signals as attributes ([ENG](../archive/engine.md) E5.1); GEN-9 needs persistent ids and origins stored with the project
   (E5.2, E5.3).
 - Plant types, bus kinds, device profiles, typicals and the sheet structure are company master data and go behind
   the repositories of [DATA](master-data.md); generator and typicals are part of the public interface of

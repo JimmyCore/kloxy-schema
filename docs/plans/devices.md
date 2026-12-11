@@ -63,7 +63,7 @@ confirmed one an error.
 - Device types and articles are master data: [DATA](master-data.md), stage DATA-1.
 - Generated schematics place views of devices the same way: [GEN](generation.md).
 - Numbering rules, default symbol sizes and the "Fremdlieferung" default are settings: [SET](settings.md).
-- Linking and the other writes are model operations of [ENG](engine.md) stage ENG-E5.2b; DEV adds the
+- Linking and the other writes are model operations of [ENG](../archive/engine.md) stage ENG-E5.2b; DEV adds the
   operations it needs there instead of writing to the session. The wiring rules extend ENG-E5.5.
 - Layout agreed with [ARCH](../archive/architecture.md): domain logic for devices in `kxsdk/devices/`, rules only in
   `kxsdk::rules`, features in `kxplant`, EWF kinds only in `kxewf`; no new edges in the layer test.
