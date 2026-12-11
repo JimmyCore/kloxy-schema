@@ -5,7 +5,7 @@
 //! states what the definition says for every object, so no object depends on the one before it.
 //!
 //! What a definition does not keep: the date in the header, the number of the preview, the length counts the format
-//! derives itself (`Poly 11`, `OBJECTS 36`), the order of the objects and of the style lines, and numbers beyond four
+//! derives itself (`Poly 11`, `OBJECTS 36`), the order of the style lines, and numbers beyond four
 //! decimals. A symbol that has a part the model has no type for in a place where it needs one is refused with a message.
 
 use crate::library::SymbolFile;
@@ -16,7 +16,7 @@ use crate::style::{self, Attr, Style};
 use crate::symdraw::{parse_shapes, shape_lines, Shape, ShapeKind};
 use crate::symwrite::{header, FIELD_KINDS};
 use crate::text::{decode, display_to_payload, payload_to_display};
-use kxmodel::symbol::{Area, Component, Filling, Form, Graphic, Lettering, Look, Paint, Slot, SlotPart, SlotText, SymbolDefinition, SymbolPin, TextField, Unmodelled};
+use kxmodel::symbol::{Area, Component, Filling, Form, Graphic, Lettering, Look, Member, Paint, Slot, SlotPart, SlotText, SymbolDefinition, SymbolPin, SymbolPort, TextField, Unmodelled};
 use kxmodel::{Family, Role, P};
 
 /// The date every written symbol file carries in its header: the same definition always gives the same bytes.
@@ -259,9 +259,19 @@ pub fn definition_of(sym: &SymbolFile) -> Result<SymbolDefinition, String> {
         let text_of = || -> Result<Lettering, String> { lettering(r, &st) };
         match k.as_str() {
             "Symb" => def.article_group = r.get_str("typ").map(|t| t.trim().to_string()).unwrap_or_default(),
-            "sPnt" => def.ports.push(at("pt").unwrap_or([0.0, 0.0])),
-            "sAns" => def.pins.push(SymbolPin { name: record_text(r), at: at("pt").unwrap_or([0.0, 0.0]), lettering: text_of()? }),
-            "sQue" => def.slots.push(Slot { contact: r.get_str("kind").unwrap_or_default().trim().to_string(), lettering: text_of()?, parts: Vec::new() }),
+            "sPnt" => {
+                def.order.push(Member::Port(def.ports.len() as u32));
+                let look = if r.lines.iter().any(|l| Attr::from_key(l.key()).is_some()) { Some(look_of(&st, Use::Text)?) } else { None };
+                def.ports.push(SymbolPort { at: at("pt").unwrap_or([0.0, 0.0]), look });
+            }
+            "sAns" => {
+                def.order.push(Member::Pin(def.pins.len() as u32));
+                def.pins.push(SymbolPin { name: record_text(r), at: at("pt").unwrap_or([0.0, 0.0]), lettering: text_of()? });
+            }
+            "sQue" => {
+                def.order.push(Member::Slot(def.slots.len() as u32));
+                def.slots.push(Slot { contact: r.get_str("kind").unwrap_or_default().trim().to_string(), lettering: text_of()?, parts: Vec::new() });
+            }
             "qPin" | "qBez" => {
                 let index = r.get_str("kind").and_then(|v| v.trim().parse().ok()).unwrap_or(0);
                 let part = SlotText { index, lettering: text_of()?, text: record_text(r) };
@@ -276,6 +286,7 @@ pub fn definition_of(sym: &SymbolFile) -> Result<SymbolDefinition, String> {
             }
             f if FIELD_KINDS.contains(&f) => {
                 let field = field_from_kind(f).ok_or_else(|| format!("{}: Feld {f} nicht abgebildet", sym.id()))?;
+                def.order.push(Member::Field(def.fields.len() as u32));
                 def.fields.push(TextField { field, lettering: text_of()?, sample: record_text(r) });
             }
             other => return Err(format!("{}: Objekt {other} nicht abgebildet", sym.id())),
@@ -385,11 +396,6 @@ pub fn definition_bytes(def: &SymbolDefinition) -> Vec<u8> {
         }
         objects.push(r);
     }
-    for p in &def.ports {
-        let mut r = Record::new("Obj sPnt");
-        r.lines.push(Line::new(key_nums("pt", p)));
-        objects.push(r);
-    }
     let field = |f: &TextField| {
         let key = field_kind(&f.field);
         let key_kind = match key.as_str() {
@@ -399,18 +405,33 @@ pub fn definition_bytes(def: &SymbolDefinition) -> Vec<u8> {
         };
         object(&key, &f.lettering, &f.sample, None, key_kind)
     };
-    objects.extend(def.fields.iter().map(field));
-    for (k, p) in def.pins.iter().enumerate() {
-        objects.push(object("sAns", &p.lettering, &p.name, Some(p.at), Some(k.to_string())));
-    }
-    for s in &def.slots {
-        objects.push(object("sQue", &s.lettering, "", None, Some(s.contact.clone())));
-        for part in &s.parts {
-            let (key, t) = match part {
-                SlotPart::Pin(t) => ("qPin", t),
-                SlotPart::Label(t) => ("qBez", t),
-            };
-            objects.push(object(key, &t.lettering, &t.text, None, Some(t.index.to_string())));
+    for m in def.members() {
+        match m {
+            Member::Port(i) => {
+                let port = &def.ports[i as usize];
+                let mut r = Record::new("Obj sPnt");
+                if let Some(look) = &port.look {
+                    text_lines(&mut r, &Lettering { area: [0.0; 4], look: look.clone() });
+                }
+                r.lines.push(Line::new(key_nums("pt", &port.at)));
+                objects.push(r);
+            }
+            Member::Field(i) => objects.push(field(&def.fields[i as usize])),
+            Member::Pin(i) => {
+                let p = &def.pins[i as usize];
+                objects.push(object("sAns", &p.lettering, &p.name, Some(p.at), Some(i.to_string())));
+            }
+            Member::Slot(i) => {
+                let s = &def.slots[i as usize];
+                objects.push(object("sQue", &s.lettering, "", None, Some(s.contact.clone())));
+                for part in &s.parts {
+                    let (key, t) = match part {
+                        SlotPart::Pin(t) => ("qPin", t),
+                        SlotPart::Label(t) => ("qBez", t),
+                    };
+                    objects.push(object(key, &t.lettering, &t.text, None, Some(t.index.to_string())));
+                }
+            }
         }
     }
     line(&mut out, &format!("OBJECTS {}", objects.len()));
@@ -466,6 +487,30 @@ mod tests {
         let back = symbol_file_of(&def).unwrap();
         assert_eq!(definition_of(&back).unwrap(), def);
         assert_eq!((back.kind(), back.pins(), back.frame()), ("MGer_B".to_string(), vec![("1".to_string(), [0.0, 0.0])], [-12.0, -42.0, 44.0, 44.0]));
+    }
+
+    #[test]
+    fn the_order_of_fields_and_pins_is_kept() {
+        let field = |kind: &str| FieldSpec { kind: kind.into(), rect: [-120.0, -18.0, 108.0, 18.0], size: 18.0, ..Default::default() };
+        let spec =
+            SymbolSpec { id: "FHB002".into(), kind: "MGer_B".into(), fields: vec![field("sKen"), field("sTyp")], pins: vec![PinSpec { name: "1".into(), ..Default::default() }], ..Default::default() };
+        let mut def = definition_of(&SymbolFile::parse(&symbol_bytes(&spec)).unwrap()).unwrap();
+        // fields around the pin, as many library symbols have them
+        def.order = vec![Member::Field(0), Member::Pin(0), Member::Field(1)];
+        let back = definition_of(&symbol_file_of(&def).unwrap()).unwrap();
+        assert_eq!(back.order, def.order);
+        assert_eq!(back.members(), def.order);
+    }
+
+    #[test]
+    fn a_port_keeps_the_text_look_it_states() {
+        let mut def = SymbolDefinition { id: "FHP040".into(), role: Role::Part, device: true, frame: [-10.0, -10.0, 20.0, 20.0], ..Default::default() };
+        let look = Look { font: Some("Helvetica".into()), size: Some(9.0), just: Some(1), ..Default::default() };
+        def.ports = vec![SymbolPort { at: [1.0, 2.0], look: Some(look.clone()) }, SymbolPort { at: [3.0, 4.0], look: None }];
+        let back = definition_of(&symbol_file_of(&def).unwrap()).unwrap();
+        assert_eq!(back.ports[0].at, [1.0, 2.0]);
+        assert_eq!(back.ports[0].look.as_ref().map(|l| (l.font.clone(), l.size, l.just)), Some((Some("Helvetica".to_string()), Some(9.0), Some(1))));
+        assert_eq!(back.ports[1], def.ports[1]);
     }
 
     #[test]

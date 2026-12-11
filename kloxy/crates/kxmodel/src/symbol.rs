@@ -247,6 +247,30 @@ pub struct Unmodelled {
     pub lines: Vec<String>,
 }
 
+/// A connection point of pipes and ducts. Some symbols state a text look with it, which the texts after it go on with
+/// and which gives the placed device an empty text of its own.
+#[derive(Clone, Debug, Default, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[cfg_attr(feature = "serde", serde(deny_unknown_fields))]
+pub struct SymbolPort {
+    pub at: P,
+    #[cfg_attr(feature = "serde", serde(default, skip_serializing_if = "Option::is_none"))]
+    pub look: Option<Look>,
+}
+
+/// A part of a symbol by its place in the lists of the definition.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[cfg_attr(feature = "serde", serde(rename_all = "snake_case"))]
+pub enum Member {
+    Port(u32),
+    Field(u32),
+    Pin(u32),
+    Slot(u32),
+}
+
 /// The definition of a symbol.
 #[derive(Clone, Debug, Default, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
@@ -277,9 +301,13 @@ pub struct SymbolDefinition {
     pub pins: Vec<SymbolPin>,
     /// connection points of pipes and ducts (principle symbols)
     #[cfg_attr(feature = "serde", serde(default, skip_serializing_if = "Vec::is_empty"))]
-    pub ports: Vec<P>,
+    pub ports: Vec<SymbolPort>,
     #[cfg_attr(feature = "serde", serde(default, skip_serializing_if = "Vec::is_empty"))]
     pub slots: Vec<Slot>,
+    /// the order of ports, fields, pins and slots in the symbol; it decides the order of the texts of a placed
+    /// device. Empty: ports, fields, pins, slots.
+    #[cfg_attr(feature = "serde", serde(default, skip_serializing_if = "Vec::is_empty"))]
+    pub order: Vec<Member>,
     #[cfg_attr(feature = "serde", serde(default, skip_serializing_if = "Vec::is_empty"))]
     pub unmodelled: Vec<Unmodelled>,
 }
@@ -290,8 +318,61 @@ fn is_zero(n: &u64) -> bool {
 }
 
 impl SymbolDefinition {
+    /// The parts in the order the symbol states them: `order` when it names every part once, else ports, fields, pins,
+    /// slots.
+    pub fn members(&self) -> Vec<Member> {
+        let all = || {
+            let n = |v: usize| 0..v as u32;
+            n(self.ports.len()).map(Member::Port).chain(n(self.fields.len()).map(Member::Field)).chain(n(self.pins.len()).map(Member::Pin)).chain(n(self.slots.len()).map(Member::Slot))
+        };
+        let mut sorted: Vec<Member> = all().collect();
+        let mut stated = self.order.clone();
+        let key = |m: &Member| match m {
+            Member::Port(i) => (0, *i),
+            Member::Field(i) => (1, *i),
+            Member::Pin(i) => (2, *i),
+            Member::Slot(i) => (3, *i),
+        };
+        sorted.sort_by_key(key);
+        stated.sort_by_key(key);
+        if stated == sorted {
+            self.order.clone()
+        } else {
+            all().collect()
+        }
+    }
+
     /// Pins as (name, point), like the index of the libraries lists them.
     pub fn pin_list(&self) -> Vec<(String, P)> {
         self.pins.iter().map(|p| (p.name.clone(), p.at)).collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn pin(name: &str) -> SymbolPin {
+        SymbolPin { name: name.into(), at: [0.0, 0.0], lettering: Lettering { area: [0.0, 0.0, 10.0, 10.0], look: Look::default() } }
+    }
+
+    #[test]
+    fn the_parts_come_in_the_stated_order_or_by_kind() {
+        let mut def = SymbolDefinition { pins: vec![pin("1"), pin("2")], ports: vec![SymbolPort { at: [1.0, 2.0], look: None }], ..Default::default() };
+        assert_eq!(def.members(), vec![Member::Port(0), Member::Pin(0), Member::Pin(1)]);
+        def.order = vec![Member::Pin(1), Member::Port(0), Member::Pin(0)];
+        assert_eq!(def.members(), def.order);
+        // an order that misses a part or names one twice is not followed
+        def.order = vec![Member::Pin(1), Member::Port(0)];
+        assert_eq!(def.members(), vec![Member::Port(0), Member::Pin(0), Member::Pin(1)]);
+        def.order = vec![Member::Pin(1), Member::Pin(1), Member::Port(0)];
+        assert_eq!(def.members(), vec![Member::Port(0), Member::Pin(0), Member::Pin(1)]);
+    }
+
+    #[test]
+    fn pins_are_listed_with_their_points() {
+        let mut def = SymbolDefinition { pins: vec![pin("A1")], ..Default::default() };
+        def.pins[0].at = [3.0, 4.0];
+        assert_eq!(def.pin_list(), vec![("A1".to_string(), [3.0, 4.0])]);
     }
 }

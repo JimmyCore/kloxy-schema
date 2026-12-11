@@ -7,6 +7,7 @@
 //! - [`store`]: the project as a store of model operations.
 //! - [`history`]: undo steps of the project, merged with what someone else did since.
 //! - [`drawing`]: elements kept apart from any sheet, to be placed again (macros, typicals).
+//! - [`upgrade`]: older versions of the files brought up to date when a project is opened.
 //! - [`symbol`]: a symbol definition kept as a file of its own (the libraries).
 //!
 //! This crate knows no other format; converting from and to EWF is done above it. It reads files from outside, so it has
@@ -25,6 +26,7 @@ pub mod model;
 mod nets;
 pub mod store;
 pub mod symbol;
+pub mod upgrade;
 
 pub use folder::{Folder, Saved};
 

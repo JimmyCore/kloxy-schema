@@ -212,6 +212,7 @@ pub fn appearances(doc: &crate::doc::Doc) -> std::collections::HashMap<ElementId
 pub fn read_symbol(def: &SymbolDef) -> Result<SymbolFile, EditError> {
     match &def.body {
         SymbolBody::Ewf(bytes) => SymbolFile::parse(bytes).map_err(|e| EditError::Refused(format!("Das Symbol «{}» ist nicht lesbar: {e}", def.name))),
+        SymbolBody::Own(own) => crate::symdef::symbol_file_of(own).map_err(|e| EditError::Refused(format!("Das Symbol «{}» ist nicht lesbar: {e}", def.name))),
     }
 }
 
@@ -347,7 +348,7 @@ impl Book for Session {
         let refused = |e: std::io::Error| EditError::Refused(e.to_string());
         match edit {
             SheetEdit::Add { number, title, form } => {
-                let SymbolBody::Ewf(bytes) = &form.body;
+                let bytes = form.body.ewf().ok_or_else(|| EditError::Refused(format!("Das Formular «{}» ist kein EWF-Formular.", form.name)))?;
                 let doc = crate::doc::Doc::parse(bytes).map_err(|e| EditError::Refused(format!("Das Formular «{}» ist nicht lesbar: {e}", form.name)))?;
                 self.add_page_doc(*number, doc, title).map_err(refused)?;
                 Ok(self.sheet_id(*number))

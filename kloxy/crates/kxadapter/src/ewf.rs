@@ -305,11 +305,15 @@ fn levels_rec(kp: &kxsdk::project::sidecar::KProject) -> file::Levels {
     file::Levels { plant_names: kp.anlagen.clone(), plant_functions: kp.functions.clone(), place_parents: kp.locations.clone() }
 }
 
-/// The definition of the symbol of device `d` as the project keeps it; `None` if its drawing is not readable.
+/// The definition of the symbol of device `d` as the project keeps it: a definition, or the EWF symbol file as it is when
+/// the model has no definition for it; `None` if its drawing is not readable.
 fn symbol_rec(doc: &kxewf::doc::Doc, d: &Placement) -> Option<file::SymbolRec> {
     let body = kxewf::symio::symbol_definition(doc, d)?;
     let library = kxewf::symio::device_symbol(doc, d).map(|(lib, _)| lib).filter(|l| !l.is_empty());
-    Some(file::SymbolRec { name: d.symbol_name.clone(), library, format: "ewf".into(), body: body.iter().map(|b| *b as char).collect() })
+    Some(match read_symbol(&body) {
+        Ok(def) => file::SymbolRec::of(&d.symbol_name, library, def),
+        Err(_) => file::SymbolRec::ewf(&d.symbol_name, library, &body),
+    })
 }
 
 /// The definition of every symbol in use, by name, from its first placement.
@@ -548,10 +552,12 @@ pub fn is_kxs(dir: &Path) -> bool {
     dir.join(kxkxp::io::PROJECT).is_file()
 }
 
-/// The kloxy schematic at `dir` opened for work: every sheet read, symbols found in `lookup`'s libraries and drawn from
+/// The kloxy schematic at `dir` opened for work, brought to the current version: every sheet read, symbols found in `lookup`'s libraries and drawn from
 /// the kept definitions, forms read and drawn as EWF does, wires that follow a move routed.
 pub fn open_kxs(dir: &Path, lookup: Option<kxewf::session::SymbolLookupFn>) -> Result<kxkxp::store::Project, String> {
-    let folder = kxkxp::Folder::open(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    let mut folder = kxkxp::Folder::open(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    // a project of version 1 keeps EWF symbol files: they become definitions now, the next save writes them
+    kxkxp::upgrade::upgrade(&mut folder.data, &read_symbol);
     let mut p = kxkxp::store::Project::new(folder);
     p.load_all().map_err(|e| format!("{}: {e}", dir.display()))?;
     p.set_symbols(Some(std::sync::Arc::new(EwfSymbols::new(lookup))));

@@ -12,6 +12,7 @@ use super::{Session, Transform};
 use crate::doc::{Doc, Obj};
 use crate::num::{key_nums, parse_nums};
 use crate::raw::{Line, Record};
+use crate::symdraw::{parse_shapes, shape_lines};
 
 type P = [f64; 2];
 
@@ -72,12 +73,12 @@ pub fn pose_of(def: &[Line], placed: &[Line]) -> Option<(u8, bool)> {
     [false, true].into_iter().flat_map(|m| (0..4u8).map(move |q| (q, m))).find(|(q, m)| same_stream(&stream_lines(&graphic_ops(def, &ops_of(*q, *m))), &placed))
 }
 
-/// The lines of a drawing stream after `stream`: key and numbers, or the whole line where it holds no numbers.
+/// The lines of a drawing stream after `stream`, with the style stated the same way for every drawing (style lines
+/// that change nothing are dropped): key and numbers, or the whole line where it holds no numbers.
 fn stream_lines(lines: &[Line]) -> Vec<(Vec<u8>, Vec<f64>, Vec<u8>)> {
-    lines
+    let stream: Vec<Line> = lines.iter().skip_while(|l| l.key() != b"stream").skip(1).filter(|l| l.key() != b"cnt").cloned().collect();
+    shape_lines(&parse_shapes(&stream))
         .iter()
-        .skip_while(|l| l.key() != b"stream")
-        .filter(|l| l.key() != b"cnt")
         .map(|l| {
             let v = parse_nums(l.value());
             let text = if v.is_empty() { l.text.clone() } else { Vec::new() };
@@ -391,5 +392,13 @@ mod tests {
         // a drawing the mirror leaves as it is takes the plain pose
         let bar = drawing(&["Line 0-5 0 5"]);
         assert_eq!(pose_of(&bar, &graphic_ops(&bar, &ops_of(0, true))), Some((0, false)));
+    }
+
+    #[test]
+    fn style_lines_that_change_nothing_do_not_change_the_pose() {
+        let plain = drawing(&["Line 0 0 10 0", "Line 0 0 0 4"]);
+        let stated = drawing(&["lsize 1", "Line 0 0 10 0", "lsize 1", "Line 0 0 0 4"]);
+        assert_eq!(pose_of(&plain, &stated), Some((0, false)));
+        assert_eq!(pose_of(&stated, &graphic_ops(&plain, &ops_of(1, false))), Some((1, false)));
     }
 }

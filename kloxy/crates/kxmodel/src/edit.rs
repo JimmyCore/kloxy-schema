@@ -71,15 +71,27 @@ pub enum Wires {
 
 /// How a symbol is drawn and what it brings (pins, text fields, kind), in the format it was made in. The project keeps
 /// the definitions of the symbols it uses, so it reads without the libraries.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum SymbolBody {
     /// a symbol file of EWF (`.ews`), as EWF copies it into the sheet
     Ewf(Vec<u8>),
+    /// the definition of kloxy
+    Own(std::sync::Arc<crate::symbol::SymbolDefinition>),
+}
+
+impl SymbolBody {
+    /// The EWF file of the body; `None` for a body of another format.
+    pub fn ewf(&self) -> Option<&[u8]> {
+        match self {
+            SymbolBody::Ewf(bytes) => Some(bytes),
+            SymbolBody::Own(_) => None,
+        }
+    }
 }
 
 /// The definition of a symbol: its name, the library it comes from (none for a symbol the project made itself, a PLC
 /// card or a typical part) and its body.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct SymbolDef {
     pub name: String,
     pub library: Option<String>,
@@ -429,7 +441,7 @@ pub trait Looks {
 }
 
 /// A form: the frame, title block and data fields a new sheet gets, in the format it was made in.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct FormDef {
     pub name: String,
     pub body: SymbolBody,

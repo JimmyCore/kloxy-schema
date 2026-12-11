@@ -161,7 +161,7 @@ pub fn project() -> ProjectData {
             kind: Known { value: PotentialKind::L1, origin: Origin::Estimated },
             volts: Some(Known { value: 230.0, origin: Origin::Estimated }),
         }],
-        symbols: vec![SymbolRec { name: "ETR016".into(), library: Some("Elektrotechnik".into()), format: "ewf".into(), body: "GRAPHIC\r\nEnd\r\n".into() }],
+        symbols: vec![SymbolRec::ewf("ETR016", Some("Elektrotechnik".into()), b"GRAPHIC\r\nEnd\r\n")],
         forms: vec![FormRec { name: "A3 quer".into(), format: "ewf".into(), body: "OBJECTS 0\r\nEND\r\n".into() }],
     }
 }

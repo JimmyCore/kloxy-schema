@@ -19,7 +19,7 @@ pub type Rect = [f64; 4];
 /// The value of `format` in `project.json`.
 pub const FORMAT: &str = "kloxy";
 /// The version this crate writes and reads.
-pub const VERSION: u32 = 1;
+pub const VERSION: u32 = 2;
 
 /// `project.json`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -369,14 +369,21 @@ pub struct PotentialRec {
 }
 
 /// `symbols.jsonl`: the definition of a symbol the project uses, so the project reads without libraries.
+///
+/// Before version 2 the row held an EWF symbol file (`format` `ewf`, `body`); such a row is read as it is and turned into a
+/// definition when the project is opened ([`crate::upgrade`]).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct SymbolRec {
     pub name: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub library: Option<String>,
-    /// the format of `body`; `ewf`: an EWF symbol file, one character per byte
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub definition: Option<kxmodel::symbol::SymbolDefinition>,
+    /// version 1: the format of `body`; `ewf`: an EWF symbol file, one character per byte
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     pub format: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     pub body: String,
 }
 
@@ -411,10 +418,29 @@ impl FormRec {
 }
 
 impl SymbolRec {
+    /// A row that keeps `definition`.
+    pub fn of(name: &str, library: Option<String>, definition: kxmodel::symbol::SymbolDefinition) -> SymbolRec {
+        SymbolRec { name: name.to_string(), library, definition: Some(definition), format: String::new(), body: String::new() }
+    }
+
+    /// A row that keeps an EWF symbol file as it is (for a symbol the model has no definition for).
+    pub fn ewf(name: &str, library: Option<String>, bytes: &[u8]) -> SymbolRec {
+        SymbolRec { name: name.to_string(), library, definition: None, format: "ewf".into(), body: bytes.iter().map(|b| *b as char).collect() }
+    }
+
+    /// The EWF symbol file of a version 1 row.
+    pub fn ewf_bytes(&self) -> Option<Vec<u8>> {
+        (self.format == "ewf").then(|| self.body.chars().map(|c| c as u32 as u8).collect())
+    }
+
     /// The definition as operations take it; `None` for a format no reader knows.
     pub fn definition(&self) -> Option<kxmodel::edit::SymbolDef> {
-        let body = self.body.chars().map(|c| c as u32 as u8).collect();
-        (self.format == "ewf").then(|| kxmodel::edit::SymbolDef { name: self.name.clone(), library: self.library.clone(), body: kxmodel::edit::SymbolBody::Ewf(body) })
+        let body = match (&self.definition, self.ewf_bytes()) {
+            (Some(d), _) => kxmodel::edit::SymbolBody::Own(std::sync::Arc::new(d.clone())),
+            (None, Some(bytes)) => kxmodel::edit::SymbolBody::Ewf(bytes),
+            _ => return None,
+        };
+        Some(kxmodel::edit::SymbolDef { name: self.name.clone(), library: self.library.clone(), body })
     }
 }
 

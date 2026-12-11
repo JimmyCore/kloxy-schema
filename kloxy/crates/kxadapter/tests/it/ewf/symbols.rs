@@ -132,3 +132,78 @@ fn every_symbol_of_the_sample_project_round_trips() {
     }
     assert!(n > 20, "{n} symbols of the sample project");
 }
+
+mod project {
+    use super::super::parity::{both, compare, spot, PAGE};
+    use kxadapter::ewf::{open_kxs, read_symbol, write_kxs, write_symbol};
+    use kxewf::library::{Library, SymbolFile};
+    use kxewf::session::Session;
+    use kxkxp::file::SymbolRec;
+    use kxmodel::edit::{Edit, Splice, Store, Symbol, SymbolBody, SymbolDef};
+    use std::sync::Arc;
+
+    #[test]
+    fn a_converted_project_keeps_definitions_not_symbol_files() {
+        let p = kxtest::Projekt::mehrzweckhalle("symdef-convert");
+        let mut s = Session::open(p.path()).expect("sample project");
+        let dir = p.dir().join("sample.kxs");
+        write_kxs(&mut s, &dir).expect("converted");
+        let folder = kxkxp::Folder::open(&dir).expect("opens");
+        assert_eq!(folder.data.project.version, kxkxp::file::VERSION);
+        assert!(folder.data.symbols.len() > 5, "{} symbols kept", folder.data.symbols.len());
+        for r in &folder.data.symbols {
+            assert!(r.definition.is_some() && r.format.is_empty() && r.body.is_empty(), "{} is kept as a definition", r.name);
+        }
+        let text = std::fs::read_to_string(dir.join("symbols.jsonl")).unwrap();
+        assert!(!text.contains("\"format\""), "no EWF symbol file in symbols.jsonl");
+    }
+
+    #[test]
+    fn a_project_of_version_one_is_upgraded_when_it_opens() {
+        let p = kxtest::Projekt::mehrzweckhalle("symdef-upgrade");
+        let mut s = Session::open(p.path()).expect("sample project");
+        let dir = p.dir().join("old.kxs");
+        write_kxs(&mut s, &dir).expect("converted");
+        // the project as version 1 wrote it: every symbol an EWF file
+        let mut old = kxkxp::Folder::open(&dir).unwrap();
+        let defs: Vec<_> = old.data.symbols.iter().map(|r| (r.name.clone(), r.library.clone(), r.definition.clone().unwrap())).collect();
+        old.data.symbols = defs.iter().map(|(n, l, d)| SymbolRec::ewf(n, l.clone(), &write_symbol(d))).collect();
+        old.data.project.version = 1;
+        old.save().unwrap();
+        assert!(std::fs::read_to_string(dir.join("symbols.jsonl")).unwrap().contains("\"format\":\"ewf\""));
+        let mut k = open_kxs(&dir, None).expect("opens");
+        assert!(k.folder.data.symbols.iter().all(|r| r.definition.is_some() && r.body.is_empty()));
+        assert_eq!(k.folder.data.project.version, kxkxp::file::VERSION);
+        // what the project keeps reads as before
+        for ((name, _, def), r) in defs.iter().zip(&k.folder.data.symbols) {
+            assert_eq!(&r.name, name);
+            assert_eq!(r.definition.as_ref().unwrap(), &read_symbol(&write_symbol(def)).unwrap(), "{name}");
+        }
+        k.folder.save().unwrap();
+        let text = std::fs::read_to_string(dir.join("symbols.jsonl")).unwrap();
+        assert!(!text.contains("\"format\""), "saved as definitions");
+        assert!(std::fs::read_to_string(dir.join("project.json")).unwrap().contains(&format!("\"version\":{}", kxkxp::file::VERSION)));
+    }
+
+    #[test]
+    fn placing_from_a_definition_and_from_the_ewf_file_gives_the_same_sheet() {
+        let (mut s, mut k, sheet, _p) = both("symdef-place");
+        let lib = Library::open(&kxtest::vendor("MacSchema_Data/Symbols.ewl"));
+        let o = spot(&s, 0.0, 0.0);
+        for (n, id) in ["ETK001", "ETX001", "ETX002", "ETM005"].into_iter().enumerate() {
+            let file = SymbolFile::load(&lib.find(id).unwrap_or_else(|| panic!("{id} in the vendor library"))).unwrap();
+            let ewf = Arc::new(kxewf::session::store::definition(&file, None));
+            let own = Arc::new(SymbolDef { name: id.into(), library: None, body: SymbolBody::Own(Arc::new(read_symbol(&file.raw.to_bytes()).unwrap())) });
+            let at = [o[0] + 40.0 * n as f64, o[1]];
+            // the EWF store from the file and the kloxy store from the definition, then the other way round
+            for (a, b, dy) in [(&ewf, &own, 0.0), (&own, &ewf, 60.0)] {
+                let place = |d: &Arc<SymbolDef>| Edit::Place { sheet, symbol: Symbol::Defined(d.clone()), at: [at[0], at[1] + dy], tag: None, turn: vec![], splice: Splice::default() };
+                let (x, y) = (s.apply(&place(a)), k.apply(&place(b)));
+                assert_eq!(x, y, "the answer for {id}");
+                compare(&s, &k, sheet, &format!("placing {id}"));
+            }
+        }
+        assert_eq!(PAGE, 102);
+        assert!(Store::sheet(&k, sheet).unwrap().devices.len() > 8);
+    }
+}
