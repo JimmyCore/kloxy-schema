@@ -1,6 +1,6 @@
 ---
 title: Documents from outside are read, indexed and searched locally, with full text and meaning together, and always cited
-status: accepted
+status: rejected
 ---
 
 ## Context

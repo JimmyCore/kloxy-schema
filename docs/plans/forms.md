@@ -1,7 +1,7 @@
 ---
 id: FORM
 title: Own sheet layouts
-status: idea
+status: ready
 ---
 
 ## Goal
