@@ -1,11 +1,10 @@
 //! The data of a list: header, widths, rows and what each row points at.
 
-use super::def::shipped_def;
+use super::def::{shipped_def, ListDef};
 use super::edit::ListField;
 use super::engine::{run, Record};
 use super::kinds::{kind_by_id, NOT_A_PROJECT};
-use super::list;
-use super::records::{needs_potentials, Sources};
+use super::records::{needs_potentials, records, Sources};
 use crate::articles::ArtPaths;
 use kxewf::session::Session;
 use kxmodel::{Devices, PlacementId};
@@ -78,7 +77,11 @@ impl From<&kxewf::session::datapoints::DataPoint> for IoEntry {
 
 /// The I/O list from its data points.
 pub fn io_data(plant: Option<&KProject>, points: &[IoEntry]) -> ListData {
-    let def = shipped_def("eingabe").expect("the I/O list is shipped");
+    io_data_with(shipped_def("eingabe").expect("the I/O list is shipped"), plant, points)
+}
+
+/// A list over data points from data points already read (the I/O list of the project is cached).
+pub fn io_data_with(def: &ListDef, plant: Option<&KProject>, points: &[IoEntry]) -> ListData {
     let recs: Vec<Record> = points.iter().map(|p| io_record(plant, p)).collect();
     run(def, &recs)
 }
@@ -93,21 +96,59 @@ pub(super) fn io_record(plant: Option<&KProject>, p: &IoEntry) -> Record {
 }
 
 /// Data of a list with a table (`geraete`, `stueck`, `klemmen`, `kabel`, `anlagen`, `eingabe`, `bauteile`) or of an
-/// evaluation (`adern`, `verbindungen`, `datenpunkte`), from its definition. Header in `headers`, rows without it.
+/// evaluation (`adern`, `verbindungen`, `datenpunkte`), from its shipped definition. Header in `headers`, rows without it.
 pub fn data(s: &mut Session, plant: Option<&KProject>, kind: &str, src: &ArtPaths) -> Result<ListData, String> {
     let def = match kind_by_id(kind) {
         Some(k) => shipped_def(k.id).filter(|_| k.has_data).ok_or_else(|| format!("Für „{}“ gibt es keine Daten (Listenobjekt: die Zeilen folgen dem Projekt).", k.title))?,
         None => shipped_def(kind.trim()).filter(|d| crate::evaluations::eval_kinds().iter().any(|k| k.id == d.id)).ok_or_else(|| format!("Listenart „{kind}“ gibt es nicht."))?,
     };
+    data_of(s, plant, def, src)
+}
+
+/// Data of any list definition, shipped or not.
+pub fn data_of(s: &mut Session, plant: Option<&KProject>, def: &ListDef, src: &ArtPaths) -> Result<ListData, String> {
+    Ok(run(def, &records_of(s, plant, def, src)?))
+}
+
+/// The records a definition reads, with what its subject needs loaded first.
+fn records_of(s: &mut Session, plant: Option<&KProject>, def: &ListDef, src: &ArtPaths) -> Result<Vec<Record>, String> {
     if s.project().is_none() {
         return Err(NOT_A_PROJECT.into());
     }
-    if matches!(def.subject(), Ok(Subject::Terminal)) {
+    let subject = def.subject().map_err(|e| e.to_string())?;
+    if subject == Subject::Terminal {
         s.load_terminal_pages().map_err(|e| format!("Die Blätter mit Klemmen konnten nicht gelesen werden: {e}"))?;
     }
-    let pot = match def.subject() {
-        Ok(subject) if needs_potentials(subject) => Some(s.potentials().map_err(|e| format!("Die Netze konnten nicht gebildet werden: {e}"))?),
-        _ => None,
-    };
-    list(s, pot.as_deref(), Sources { plant, articles: src }, def)
+    let pot = if needs_potentials(subject) { Some(s.potentials().map_err(|e| format!("Die Netze konnten nicht gebildet werden: {e}"))?) } else { None };
+    records(s, pot.as_deref(), Sources { plant, articles: src }, subject)
+}
+
+/// A definition run on the open project while it is edited: its rows, its problems and how many records have a value
+/// in each field, so the field picker shows what the project fills.
+#[derive(Serialize, Clone, Debug, Default)]
+pub struct Preview {
+    pub data: ListData,
+    /// records of the subject before the filter
+    pub records: usize,
+    /// per path the number of records with a value, most filled first
+    pub filled: Vec<(String, usize)>,
+    pub problems: Vec<String>,
+}
+
+/// Runs `def` on the project. A definition with problems still runs: unknown fields stay empty.
+pub fn preview(s: &mut Session, plant: Option<&KProject>, def: &ListDef, src: &ArtPaths) -> Result<Preview, String> {
+    let problems = super::library::problems(def);
+    if def.subject().is_err() || problems.iter().any(|p| p.starts_with("Listen über")) {
+        return Ok(Preview { problems, ..Default::default() });
+    }
+    let recs = records_of(s, plant, def, src)?;
+    let mut counts: std::collections::HashMap<&str, usize> = std::collections::HashMap::new();
+    for r in &recs {
+        for p in r.paths() {
+            *counts.entry(p).or_default() += 1;
+        }
+    }
+    let mut filled: Vec<(String, usize)> = counts.into_iter().map(|(p, n)| (p.to_string(), n)).collect();
+    filled.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+    Ok(Preview { data: run(def, &recs), records: recs.len(), filled, problems })
 }

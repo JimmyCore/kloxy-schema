@@ -1,0 +1,84 @@
+[
+  {
+    "id": "stueckliste_iec62027",
+    "title": "Stückliste nach IEC 62027",
+    "subject": "device",
+    "filter": [
+      { "path": "role", "in": ["main"] },
+      { "path": "article", "set": true },
+      { "path": "by_others", "not_in": ["true"] }
+    ],
+    "group": [{ "field": "article" }],
+    "sort": [{ "value": { "field": "article" }, "natural": true }],
+    "columns": [
+      { "header": "Pos.", "value": "position", "width": 0.6 },
+      { "header": "Menge", "value": "count", "width": 0.7 },
+      { "header": "Einheit", "value": { "text": "Stk" }, "width": 0.7 },
+      { "header": "Benennung", "value": { "first": ["article_data.name", "symbol"] }, "width": 2.5 },
+      { "header": "Typ", "value": { "field": "article" }, "width": 1.5 },
+      { "header": "Hersteller", "value": { "field": "article_data.maker" } },
+      { "header": "Bestellnummer", "value": { "field": "article_data.order_number" }, "width": 1.5 },
+      { "header": "Kennzeichen", "value": { "join": "tag" }, "format": { "prefix": "-", "sep": " " }, "width": 2.5 }
+    ]
+  },
+  {
+    "id": "funktionsliste_iso16484",
+    "title": "GA-Funktionsliste nach ISO 16484-3",
+    "subject": "data_point",
+    "group": [{ "field": "plant.code" }, { "field": "aggregate" }, { "field": "device.tag" }],
+    "sort": [
+      { "value": { "field": "plant.code" }, "natural": true },
+      { "value": { "field": "aggregate" }, "natural": true },
+      { "value": { "field": "device.tag" }, "natural": true }
+    ],
+    "columns": [
+      { "header": "Anlage", "value": { "field": "plant.code" } },
+      { "header": "Aggregat", "value": { "field": "aggregate" }, "width": 2.5 },
+      { "header": "Gerät", "value": { "field": "device.designation" }, "width": 2.0 },
+      { "header": "Benennung", "value": { "field": "device.description" }, "width": 2.5 },
+      { "header": "Schalten (BA)", "value": { "count_if": { "path": "channel", "in": ["DO"] } }, "width": 0.8 },
+      { "header": "Melden (BE)", "value": { "count_if": { "path": "channel", "in": ["DI"] } }, "width": 0.8 },
+      { "header": "Stellen (AA)", "value": { "count_if": { "path": "channel", "in": ["AO"] } }, "width": 0.8 },
+      { "header": "Messen (AE)", "value": { "count_if": { "path": "channel", "in": ["AI"] } }, "width": 0.8 },
+      { "header": "Kommunikation", "value": { "count_if": { "path": "channel", "in": ["BUS"] } }, "width": 0.8 },
+      { "header": "Datenpunkte", "value": { "join": "code" }, "format": { "sep": " " }, "width": 2.0 },
+      { "header": "Blatt", "value": { "join": "sheet.number" }, "width": 0.8 }
+    ]
+  },
+  {
+    "id": "kabel_aderfarben",
+    "title": "Kabel mit Aderfarben",
+    "subject": "core",
+    "filter": [{ "path": "cable.tag", "set": true }],
+    "group": [{ "field": "cable.tag" }],
+    "sort": [{ "value": { "field": "cable.tag" }, "natural": true }],
+    "columns": [
+      { "header": "Kabel", "value": { "field": "cable.tag" }, "format": { "prefix": "-" } },
+      { "header": "Typ", "value": { "field": "cable.article" }, "width": 1.5 },
+      { "header": "Adern", "value": "count", "width": 0.6 },
+      { "header": "Querschnitt", "value": { "join": "cross_section_mm2" } },
+      { "header": "Aderfarben", "value": { "join": "color" }, "format": { "sep": " / ", "empty": "(ohne Farbe)" }, "width": 2.0 },
+      { "header": "Von", "value": { "join": "from.designation" }, "width": 2.0 },
+      { "header": "Nach", "value": { "join": "to.designation" }, "width": 2.0 }
+    ]
+  },
+  {
+    "id": "geraete_artikel",
+    "title": "Geräte mit Artikelstand",
+    "subject": "device",
+    "filter": [
+      { "path": "role", "in": ["main"] },
+      { "path": "tag", "set": true },
+      { "path": "class", "not_in": ["terminal", "cable"] }
+    ],
+    "group": [{ "field": "tag" }],
+    "sort": [{ "value": { "field": "tag" }, "natural": true }],
+    "columns": [
+      { "header": "Kennzeichen", "value": { "field": "tag" }, "format": { "prefix": "-" } },
+      { "header": "Bezeichnung", "value": { "field": "description" }, "width": 2.5 },
+      { "header": "Artikel", "value": { "field": "article" }, "width": 1.5 },
+      { "header": "Stand", "value": { "if": { "when": { "path": "article", "set": true }, "then": { "text": "ok" }, "else": { "text": "Artikel fehlt" } } } },
+      { "header": "Blatt", "value": { "field": "sheet.number" }, "width": 0.6 }
+    ]
+  }
+]

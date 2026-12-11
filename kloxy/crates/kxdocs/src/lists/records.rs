@@ -34,6 +34,9 @@ pub fn needs_potentials(subject: Subject) -> bool {
     matches!(subject, Subject::DataPoint | Subject::Core | Subject::Conductor)
 }
 
+/// The subjects a list can show.
+pub const LIST_SUBJECTS: [Subject; 7] = [Subject::Device, Subject::Terminal, Subject::Core, Subject::Conductor, Subject::DataPoint, Subject::Sheet, Subject::SheetFunction];
+
 /// The records of `subject`, in the order of the project. `pot`: the potentials, when [`needs_potentials`].
 pub fn records(s: &Session, pot: Option<&Potentials>, src: Sources, subject: Subject) -> Result<Vec<Record>, String> {
     if s.project().is_none() {
