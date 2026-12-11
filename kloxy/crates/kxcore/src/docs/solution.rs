@@ -116,7 +116,7 @@ impl Workspace {
     /// the dialog.
     pub(crate) fn link_project(&mut self) {
         self.doc.find_link();
-        let followed = self.project_follow_book();
+        let followed = [self.project_follow_book(), self.project_follow_attributes()].join(" ").trim().to_string();
         if !followed.is_empty() {
             self.set_message(followed);
         }

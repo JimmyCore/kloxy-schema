@@ -2,6 +2,7 @@
 //! data from the project (lists, revisions, macros, cabinet, articles, terms, output).
 
 pub mod articles;
+pub mod attributes;
 pub mod buildings;
 pub mod cabinet;
 mod company;
