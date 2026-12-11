@@ -37,7 +37,7 @@ pub struct Choice {
 }
 
 /// Choice lists for insert and swap: `kit` (kits), `net` (rail sets and own nets),
-/// `macro` (company macros), `swap` (symbols to swap, with search text).
+/// `macro` (company macros), `swap` (symbols to swap, with search text), `twin` (sheets changed in MacSchema and in kloxy).
 #[tauri::command]
 pub async fn choices(core: State<'_, CoreHandle>, kind: String, query: Option<String>) -> Result<Vec<Choice>, String> {
     use kxcore::insert;
@@ -57,6 +57,7 @@ pub async fn choices(core: State<'_, CoreHandle>, kind: String, query: Option<St
             let q = query.unwrap_or_default();
             core.call(move |c| c.terminal_strip_choices(&q)).await?.into_iter().map(|(arg, label, hint)| Choice { arg, label, hint }).collect()
         }
+        "twin" => core.call(|c| c.twin_conflict_choices()).await?.into_iter().map(|(arg, label, hint)| Choice { arg, label, hint }).collect(),
         "cable" => {
             core.call(|c| c.doc.session.as_ref().map(|s| s.strips("Kab_W")).unwrap_or_default()).await?.into_iter().map(|(_, t)| Choice { arg: t.clone(), label: t, hint: String::new() }).collect()
         }

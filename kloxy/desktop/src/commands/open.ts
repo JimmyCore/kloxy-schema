@@ -24,6 +24,8 @@ export function showWorkspace(w: Workspace) {
   void loadProject();
   // reset simulation and marks; a released schematic asks whether a revision begins
   void afterOpen();
+  // sheets changed in MacSchema and in kloxy: one choice per sheet
+  if (w.twin_conflicts > 0) store.set({ dialog: "choose", choice: { title: "In MacSchema und in kloxy geändert", cmd: "twin.resolve", kind: "twin", again: true } });
 }
 
 /** Takes over the sheet list after a sheet change (new, moved, removed, undo) and jumps to `goto`. */

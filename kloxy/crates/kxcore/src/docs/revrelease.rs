@@ -154,10 +154,12 @@ impl Workspace {
         let f = self.doc.rev_guard()?;
         let st = f.store()?;
         let proj_dir = self.doc.rev_project_dir()?;
-        let path = self.doc.path.clone().ok_or("Kein Schema geöffnet.")?;
+        if self.doc.path.is_none() {
+            return Err("Kein Schema geöffnet.".into());
+        }
         let (ids, files) = f.recover(&st, &proj_dir)?;
         // the schema in memory no longer matches the restored files
-        let fresh = Workspace::open(&path);
+        let fresh = self.reopen();
         if !fresh.doc.is_open() {
             return Err(format!("Stand zurückgespielt, das Schema liess sich aber nicht neu laden: {}", fresh.doc.error.clone().unwrap_or_default()));
         }

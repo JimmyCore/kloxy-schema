@@ -10,7 +10,7 @@ pub(crate) struct KloxySteps {
     pub(super) undo: Vec<(u64, kxkxp::history::Step)>,
     pub(super) redo: Vec<(u64, kxkxp::history::Step)>,
     /// changed since the last save (an undo back to the saved state counts as a change)
-    dirty: bool,
+    pub(super) dirty: bool,
     /// the changes of the project file that belong to a step, by its number
     pub(super) project: std::collections::HashMap<u64, Vec<kxproject::Delta>>,
 }

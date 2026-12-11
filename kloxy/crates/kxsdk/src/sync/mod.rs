@@ -14,14 +14,17 @@ mod book;
 mod compare;
 mod idmap;
 mod look;
+mod pair;
 mod register;
 mod sheet;
 
 pub use compare::{differences, Difference, DifferenceKind};
 pub use idmap::{IdMap, Pairs, SheetLink};
+pub use pair::{fingerprints, rematch};
 
 use kxmodel::edit::{Applied, Edit, EditError, FormDef, Looks, Schematic, Symbol};
 use kxmodel::SheetId;
+use std::collections::HashSet;
 use std::sync::Arc;
 
 /// A store the sync reads from or writes to: its operations, its book and how it draws.
@@ -37,6 +40,16 @@ type FindSymbol<'a> = Box<dyn Fn(&str) -> Option<Symbol> + 'a>;
 pub struct Options<'a> {
     symbols: Option<FindSymbol<'a>>,
     form: Option<Arc<FormDef>>,
+    scope: Option<Scope>,
+}
+
+/// The sheets a sync is limited to: the rest of both stores is left as it is.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Scope {
+    /// sheets of the source that are made equal in the target (added there when it has no counterpart)
+    pub take: Vec<SheetId>,
+    /// sheets of the target that are deleted when the source has no counterpart
+    pub drop: Vec<SheetId>,
 }
 
 impl<'a> Options<'a> {
@@ -56,6 +69,22 @@ impl<'a> Options<'a> {
     pub fn with_form(mut self, form: Arc<FormDef>) -> Self {
         self.form = Some(form);
         self
+    }
+
+    /// Limits the sync to the sheets of `scope`.
+    pub fn with_scope(mut self, scope: Scope) -> Self {
+        self.scope = Some(scope);
+        self
+    }
+
+    /// May the sheet of the source be synced?
+    pub(crate) fn takes(&self, source: SheetId) -> bool {
+        self.scope.as_ref().is_none_or(|s| s.take.contains(&source))
+    }
+
+    /// May the sheet of the target be deleted when the source has no counterpart?
+    pub(crate) fn drops(&self, target: SheetId) -> bool {
+        self.scope.as_ref().is_none_or(|s| s.drop.contains(&target))
     }
 
     fn symbol(&self, name: &str) -> Symbol {
@@ -218,7 +247,11 @@ pub fn sync<S: SyncStore, T: SyncStore>(source: &mut S, target: &mut T, map: IdM
     let mut map = map;
     let mut run = Run { t: target, o: options, r: Report::default(), breaks: false };
     let pairs = book::sync_book(source, &mut run, &mut map);
-    register::rename_devices(source, &mut run, &map);
+    // the register is synced for the sheets in scope only
+    let pages: Option<HashSet<i64>> =
+        options.scope.as_ref().map(|sc| source.sheets().iter().filter(|i| source.open_sheet(i.number).is_some_and(|id| sc.take.contains(&id))).map(|i| i.number).collect());
+    let pages = pages.as_ref();
+    register::rename_devices(source, &mut run, &map, pages);
     for p in &pairs {
         let (Some(a), la) = (source.sheet(p.source), source.appearances(p.source)) else { continue };
         let link = map.sheet_mut(p.source, p.target).clone();
@@ -226,14 +259,17 @@ pub fn sync<S: SyncStore, T: SyncStore>(source: &mut S, target: &mut T, map: IdM
         sheet::sync_sheet(&mut run, &a, &la, &mut link, &mut map.placements);
         *map.sheet_mut(p.source, p.target) = link;
     }
-    register::sync_links(source, &mut run, &map);
-    register::sync_numbered_texts(source, &mut run, &map);
+    register::sync_links(source, &mut run, &map, pages);
+    register::sync_numbered_texts(source, &mut run, &map, pages);
     if run.breaks {
         run.apply_sheet(Tally::Other, kxmodel::edit::SheetEdit::LinkBreaks);
     }
     let mut report = run.r;
     prune(&mut map, run.t);
     report.remaining = differences(source, run.t, &map);
+    if let Some(pages) = pages {
+        report.remaining.retain(|d| d.sheet.is_none_or(|n| pages.contains(&n)));
+    }
     (map, report)
 }
 
