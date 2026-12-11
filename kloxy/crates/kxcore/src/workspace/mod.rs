@@ -17,10 +17,12 @@ mod potentials;
 mod proposal_slot;
 mod saving;
 mod selection;
+mod twin;
 mod view;
 
 pub use document::Document;
 pub use proposal_slot::{ProposalSlot, PROPOSAL_OPEN};
+pub use twin::TwinLink;
 pub use view::View;
 
 /// Arrow key steps closer together than this stay one undo step (held key).
@@ -45,6 +47,8 @@ pub struct WorkspaceInfo {
     pub gen: u64,
     pub open_ms: f64,
     pub error: Option<String>,
+    /// something to tell the user about how the document opened (not an error)
+    pub notice: Option<String>,
     pub dirty: bool,
     pub can_undo: bool,
     pub can_redo: bool,
@@ -88,7 +92,16 @@ impl Workspace {
         if kxadapter::ewf::is_kxs(path) {
             return Workspace::open_kxs(path);
         }
+        // with the switch on an EWF project opens as its twin; when that cannot be, it opens as EWF and says why
+        let mut twin_error = None;
+        if crate::settings::work_on_kloxy() && path.is_dir() && path.extension().is_some_and(|e| e.eq_ignore_ascii_case("ewf")) {
+            match Workspace::open_twin(path) {
+                Ok(w) => return w,
+                Err(e) => twin_error = Some(format!("Der kloxy-Zwilling liess sich nicht öffnen, das EWF-Projekt ist direkt geöffnet: {e}")),
+            }
+        }
         let mut w = Workspace::default();
+        w.doc.open_notice = twin_error;
         let t = Instant::now();
         match Session::open(path) {
             Ok(mut s) => {
@@ -164,11 +177,13 @@ impl Workspace {
             })
             .collect();
         WorkspaceInfo {
-            path: self.doc.path.as_ref().map(|p| p.display().to_string()),
+            // a twin shows as the EWF project the user opened
+            path: self.doc.twin.as_ref().map(|t| &t.ewf).or(self.doc.path.as_ref()).map(|p| p.display().to_string()),
             pages,
             gen: self.doc.gen,
             open_ms: self.doc.open_ms,
             error: self.doc.error.clone(),
+            notice: self.doc.open_notice.clone(),
             dirty: self.doc.is_dirty(),
             can_undo: self.doc.can_undo(),
             can_redo: self.doc.can_redo(),

@@ -10,7 +10,9 @@ impl Workspace {
     /// Saves. Returns the path of the backup copy of the original if one was made.
     pub fn save(&mut self) -> Result<Option<PathBuf>, String> {
         if self.doc.kloxy.is_some() {
-            return self.doc.save_kloxy().map(|_| None);
+            self.doc.save_kloxy()?;
+            self.write_back_twin();
+            return Ok(None);
         }
         let Some(s) = self.doc.session.as_mut() else { return Err("Kein Schema geöffnet".into()) };
         let r = s.save().map_err(|e| e.to_string())?;
@@ -35,6 +37,8 @@ impl Workspace {
     /// folder beside the schematic (versions, revisions) goes along.
     pub fn save_as(&mut self, target: &Path) -> Result<PathBuf, String> {
         let (old, target) = if self.doc.kloxy.is_some() { self.save_as_kloxy(target)? } else { self.save_as_ewf(target)? };
+        // the copy is a kloxy project of its own
+        self.doc.twin = None;
         crate::plant::plcdraw::follow_renumbering(self);
         // From here the copy is the open schematic: path, plant model and locks point to it first (what is in memory
         // rules); errors with the side data become a warning, not a failure.

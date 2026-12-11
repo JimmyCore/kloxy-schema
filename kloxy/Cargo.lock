@@ -2498,6 +2498,7 @@ dependencies = [
  "kxmodel",
  "kxsdk",
  "kxtest",
+ "serde",
  "serde_json",
 ]
 

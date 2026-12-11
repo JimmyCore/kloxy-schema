@@ -111,6 +111,8 @@ export interface Workspace {
   gen: number;
   open_ms: number;
   error: string | null;
+  /** was zum Öffnen zu sagen ist, kein Fehler (z. B. das EWF-Projekt wurde ausserhalb geändert) */
+  notice: string | null;
   flags: Flags;
 }
 

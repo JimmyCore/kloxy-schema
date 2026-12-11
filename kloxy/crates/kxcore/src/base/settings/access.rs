@@ -39,6 +39,11 @@ pub fn align_guides() -> bool {
     with(|s| s.sheet.align_guides)
 }
 
+/// An EWF project opens as its kloxy twin (`sheet.work_on_kloxy`).
+pub fn work_on_kloxy() -> bool {
+    with(|s| s.sheet.work_on_kloxy)
+}
+
 /// Always show pin points (`sheet.pins_always`; switch A in the old program).
 pub fn pins_always() -> bool {
     with(|s| s.sheet.pins_always)

@@ -11,7 +11,7 @@ import { applyFlags, store, view } from "../state";
 export function showWorkspace(w: Workspace) {
   const name = docName(w.path);
   applyFlags(w.flags);
-  store.set({ pages: w.pages, docName: name, docPath: w.path ?? "", page: 0, selection: 0, message: w.error ?? (name ? `${name} geöffnet: ${w.pages.length} Blätter` : "Kein Schema geöffnet") });
+  store.set({ pages: w.pages, docName: name, docPath: w.path ?? "", page: 0, selection: 0, message: w.error ?? w.notice ?? (name ? `${name} geöffnet: ${w.pages.length} Blätter` : "Kein Schema geöffnet") });
   for (const c of view.all) {
     c.clearCache();
     c.setPages(w.pages);
