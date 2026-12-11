@@ -14,3 +14,6 @@
 .sg-bld-pair { display: grid; grid-template-columns: 90px 1fr; gap: 6px; }
 .sg-bld-serves { display: flex; flex-direction: column; gap: 2px; padding: 0 var(--form-pad); max-height: 220px; overflow-y: auto; }
 .sg-bld-acts { display: flex; gap: 6px; padding: 12px var(--form-pad); }
+.sg-bld-pairs { display: flex; flex-direction: column; gap: 4px; padding: 0 var(--form-pad); }
+.sg-bld-pair-row { display: grid; grid-template-columns: 90px 130px 1fr 28px; gap: 4px; }
+.sg-bld-pair-row .sg-input { min-width: 0; }

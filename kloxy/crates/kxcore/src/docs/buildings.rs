@@ -3,7 +3,7 @@
 
 use crate::commands::CommandOut;
 use crate::workspace::Workspace;
-use kxproject::{ifc, Address, Edit, Id, Object, ObjectId, Plant, Progress, Space, SpaceKind, Trade};
+use kxproject::{ifc, Address, Assignment, DeviceScopes, Edit, Id, Object, ObjectId, Party, Plant, Progress, Scope, Space, SpaceKind, Trade};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 
@@ -37,6 +37,28 @@ pub struct PlantRow {
     /// what offers and orders say, else the progress (German)
     pub status: String,
     pub serves: Vec<ObjectId>,
+    /// who takes which part of the work on the plant
+    pub scopes: Vec<ScopeIn>,
+    /// devices where another party takes a part of the work
+    pub devices: Vec<DeviceScopesIn>,
+    /// the tags of the open schematic's devices of this plant (`M1`), sorted
+    pub device_tags: Vec<String>,
+}
+
+/// A part of the work and the party that takes it.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct ScopeIn {
+    pub scope: Scope,
+    pub party: ObjectId,
+}
+
+/// A device of a plant with its own parties for some parts of the work.
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
+#[serde(default)]
+pub struct DeviceScopesIn {
+    /// the device tag without prefix (`Y1`)
+    pub tag: String,
+    pub scopes: Vec<ScopeIn>,
 }
 
 /// The structure and plants of the open project.
@@ -48,6 +70,10 @@ pub struct StructureOut {
     pub plants: Vec<PlantRow>,
     /// the trades of the project: id and name
     pub trades: Vec<(ObjectId, String)>,
+    /// the parties of the project: id and `role: company`
+    pub parties: Vec<(ObjectId, String)>,
+    /// the parts of the work: code and German name
+    pub scope_kinds: Vec<(Scope, &'static str)>,
 }
 
 /// A part of the structure as the window edits it.
@@ -63,7 +89,7 @@ pub struct SpaceIn {
     pub register_id: String,
 }
 
-/// A plant as the window edits it; cabinet, plant type and scopes stay as they are.
+/// A plant as the window edits it; cabinet and plant type stay as they are.
 #[derive(Deserialize, Clone, Debug, Default)]
 #[serde(default)]
 pub struct PlantIn {
@@ -73,6 +99,21 @@ pub struct PlantIn {
     pub trade: Option<ObjectId>,
     pub progress: Progress,
     pub serves: Vec<ObjectId>,
+    pub scopes: Vec<ScopeIn>,
+    pub devices: Vec<DeviceScopesIn>,
+}
+
+fn scopes_out(a: &[Assignment]) -> Vec<ScopeIn> {
+    a.iter().map(|a| ScopeIn { scope: a.scope, party: a.party.into() }).collect()
+}
+
+fn scopes_in(a: &[ScopeIn]) -> Result<Vec<Assignment>, String> {
+    a.iter()
+        .map(|x| match x.party {
+            ObjectId::Party(party) => Ok(Assignment { scope: x.scope, party }),
+            _ => Err("Eine Leistung übernimmt ein Beteiligter des Projekts.".to_string()),
+        })
+        .collect()
 }
 
 fn space_id(id: ObjectId) -> Result<Id<Space>, String> {
@@ -118,6 +159,7 @@ impl Workspace {
                 location: o.locations.iter().find(|(_, l)| l.space == Some(id)).map(|(_, l)| l.designation()).unwrap_or_default(),
             })
             .collect();
+        let devices = self.doc.book().map(|b| b.devices()).unwrap_or_default();
         let plants = o
             .plants
             .iter()
@@ -130,10 +172,14 @@ impl Workspace {
                 progress: x.progress,
                 status: p.plant_status(id).map(|s| s.label().to_string()).unwrap_or_default(),
                 serves: x.serves.iter().map(|s| ObjectId::from(*s)).collect(),
+                scopes: scopes_out(&x.scopes),
+                devices: x.devices.iter().map(|d| DeviceScopesIn { tag: d.tag.clone(), scopes: scopes_out(&d.scopes) }).collect(),
+                device_tags: tags_of(&devices, &x.code),
             })
             .collect();
         let trades = o.trades.iter().map(|(id, _)| (ObjectId::from(id), p.label(id.into()).trim().to_string())).collect();
-        StructureOut { has_project: true, spaces, plants, trades }
+        let parties = o.parties.iter().map(|(id, x)| (ObjectId::from(id), party_label(p, x))).collect();
+        StructureOut { has_project: true, spaces, plants, trades, parties, scope_kinds: Scope::ALL.iter().map(|s| (*s, s.label())).collect() }
     }
 
     /// Adds a part of the structure (`id` none) or changes one; one undo step. A part imported from IFC keeps its
@@ -217,6 +263,13 @@ impl Workspace {
             plant.trade = x.trade.map(trade_id).transpose()?;
             plant.progress = x.progress;
             plant.serves = x.serves.iter().map(|s| space_id(*s)).collect::<Result<Vec<_>, _>>()?;
+            plant.scopes = scopes_in(&x.scopes)?;
+            plant.devices = x
+                .devices
+                .iter()
+                .filter(|d| !d.scopes.is_empty())
+                .map(|d| Ok(DeviceScopes { tag: d.tag.trim().trim_start_matches('-').to_string(), scopes: scopes_in(&d.scopes)? }))
+                .collect::<Result<Vec<_>, String>>()?;
             let label = kxproject::Linked::name(&plant);
             let edit = match id {
                 Some(id) => Edit::Set(id, Object::Plant(plant)),
@@ -231,6 +284,24 @@ impl Workspace {
     pub fn project_plant_remove(&mut self, id: ObjectId) -> CommandOut {
         self.project_remove(id)
     }
+}
+
+/// The tags of the devices of plant `code` in the schematic, without prefix, in natural order.
+fn tags_of(devices: &kxmodel::Devices, code: &str) -> Vec<String> {
+    if code.is_empty() {
+        return Vec::new();
+    }
+    let mut tags: Vec<String> =
+        devices.devices().iter().filter(|d| d.plant.trim().trim_start_matches('=') == code && !d.tag.trim().is_empty()).map(|d| d.tag.trim().trim_start_matches('-').to_string()).collect();
+    tags.sort_by_key(|t| kxewf::session::listrows::natural_key(t));
+    tags.dedup();
+    tags
+}
+
+/// `Rolle: Firma` of a party.
+fn party_label(p: &kxproject::Project, x: &Party) -> String {
+    let company = p.objects().companies.get(x.company).map(|c| c.name.as_str()).unwrap_or_default();
+    format!("{}: {company}", x.role.label())
 }
 
 /// `code name` of a part.

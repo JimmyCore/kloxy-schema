@@ -65,6 +65,27 @@ pub struct Plant {
     pub progress: Progress,
     /// who plans, supplies, mounts, wires and commissions it; each scope at most once
     pub scopes: Vec<Assignment>,
+    /// devices of the plant where another party takes a part of the work (the valve the heating installer supplies)
+    pub devices: Vec<DeviceScopes>,
+}
+
+/// The parts of the work on one device of a plant that differ from the plant's.
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub struct DeviceScopes {
+    /// the device tag without prefix (`M1`), as in the schematic; unique in the plant
+    pub tag: String,
+    /// each scope at most once
+    pub scopes: Vec<Assignment>,
+}
+
+impl Plant {
+    /// Who takes `scope` on the device `tag` of this plant: its own assignment, else the plant's.
+    pub fn party_for(&self, tag: &str, scope: Scope) -> Option<Id<Party>> {
+        let tag = tag.trim().trim_start_matches('-');
+        let own = self.devices.iter().find(|d| d.tag == tag).and_then(|d| d.scopes.iter().find(|a| a.scope == scope));
+        own.or_else(|| self.scopes.iter().find(|a| a.scope == scope)).map(|a| a.party)
+    }
 }
 
 impl Linked for Plant {
@@ -72,7 +93,7 @@ impl Linked for Plant {
         let mut out: Vec<ObjectId> = self.trade.map(ObjectId::from).into_iter().collect();
         out.extend(self.serves.iter().map(|s| ObjectId::from(*s)));
         out.extend(self.cabinet.map(ObjectId::from));
-        out.extend(self.scopes.iter().map(|a| ObjectId::from(a.party)));
+        out.extend(self.scopes.iter().chain(self.devices.iter().flat_map(|d| &d.scopes)).map(|a| ObjectId::from(a.party)));
         out
     }
 

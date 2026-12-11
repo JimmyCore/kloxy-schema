@@ -3,10 +3,11 @@
 // parts they serve. Every change is one undo step with the project file.
 
 import { open } from "@tauri-apps/plugin-dialog";
+import { Trash } from "@phosphor-icons/react";
 import { useEffect, useMemo, useState } from "react";
 import type { CommandOut } from "../../ipc";
 import { closePanel } from "../../shell/panels/index";
-import { childKind, emptyAddress, mayLieIn, parentChoices, plantIn, plantProblem, PROGRESS, SPACE_KINDS, spaceIn, spaceLabel, spaceProblem, tree, type PlantIn, type Progress, type SpaceIn, type SpaceKind, type StructureOut } from "../buildings";
+import { childKind, emptyAddress, mayLieIn, parentChoices, partyFor, plantIn, plantOut, plantProblem, PROGRESS, SPACE_KINDS, spaceIn, spaceLabel, spaceProblem, tree, withParty, type DevicePair, type PlantIn, type Progress, type SpaceIn, type SpaceKind, type StructureOut } from "../buildings";
 import { AttributeValues } from "../AttributeValues";
 import { proj } from "../ipc";
 import { afterChange, Btn, Note, Section, useAction, Win } from "../projectUi";
@@ -73,7 +74,7 @@ export function BuildingsPanel() {
     setTab("spaces");
   };
   const saveSpace = (e: Extract<Edit, { what: "space" }>) => change(() => proj.spaceSet(e.id, e.v), { what: "space", id: e.id, code: e.v.code.trim() });
-  const savePlant = (e: Extract<Edit, { what: "plant" }>) => change(() => proj.plantSet(e.id, e.v), { what: "plant", id: e.id, code: e.v.code.trim() });
+  const savePlant = (e: Extract<Edit, { what: "plant" }>) => change(() => proj.plantSet(e.id, plantOut(e.v)), { what: "plant", id: e.id, code: e.v.code.trim() });
 
   const text = (label: string, value: string, on: (v: string) => void, mono?: boolean) => (
     <label className="sg-bld-row">
@@ -146,6 +147,10 @@ export function BuildingsPanel() {
 
   const plantForm = (e: Extract<Edit, { what: "plant" }>) => {
     const set = (patch: Partial<PlantIn>) => setCur({ ...e, v: { ...e.v, ...patch } });
+    const setPair = (i: number, patch: Partial<DevicePair>) => set({ pairs: e.v.pairs.map((x, j) => (j === i ? { ...x, ...patch } : x)) });
+    const row = e.id ? plants.find((x) => x.id === e.id) : undefined;
+    const kinds = st?.scope_kinds ?? [];
+    const parties = st?.parties ?? [];
     const serves = new Set(e.v.serves);
     return (
       <>
@@ -187,6 +192,57 @@ export function BuildingsPanel() {
           {!rows.length && <Note>Noch keine Gebäudestruktur.</Note>}
         </div>
         {e.id && <AttributeValues holder={e.id} onMessage={message} />}
+        <Section>Leistungen</Section>
+        {kinds.map(([k, l]) => (
+          <label key={k} className="sg-bld-row">
+            <span>{l}</span>
+            <select className="sg-input" value={partyFor(e.v.scopes, k)} aria-label={l} onChange={(x) => set({ scopes: withParty(e.v.scopes, k, x.target.value, kinds.map((y) => y[0])) })}>
+              <option value="">–</option>
+              {parties.map(([id, label]) => (
+                <option key={id} value={id}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </label>
+        ))}
+        {!parties.length && <Note>Beteiligte im Projekt-Popover aus dem Adressbuch aufnehmen.</Note>}
+        <Section>Geräte mit eigener Leistung</Section>
+        <div className="sg-bld-pairs" role="group" aria-label="Geräte mit eigener Leistung">
+          <datalist id="sg-bld-tags">
+            {(row?.device_tags ?? []).map((t) => (
+              <option key={t} value={t} />
+            ))}
+          </datalist>
+          {e.v.pairs.map((x, i) => (
+            <div key={i} className="sg-bld-pair-row">
+              <input className="sg-input sg-mono" list="sg-bld-tags" value={x.tag} placeholder="Kennzeichen" aria-label="Kennzeichen" onChange={(y) => setPair(i, { tag: y.target.value })} />
+              <select className="sg-input" value={x.scope} aria-label="Leistung" onChange={(y) => setPair(i, { scope: y.target.value as DevicePair["scope"] })}>
+                {kinds.map(([k, l]) => (
+                  <option key={k} value={k}>
+                    {l}
+                  </option>
+                ))}
+              </select>
+              <select className="sg-input" value={x.party} aria-label="Beteiligter" onChange={(y) => setPair(i, { party: y.target.value })}>
+                <option value="">–</option>
+                {parties.map(([id, label]) => (
+                  <option key={id} value={id}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+              <button type="button" className="sg-btn sg-btn--icon" aria-label={`-${x.tag} entfernen`} onClick={() => set({ pairs: e.v.pairs.filter((_, j) => j !== i) })}>
+                <Trash size={13} />
+              </button>
+            </div>
+          ))}
+          <div>
+            <Btn disabled={!parties.length} title="Ein Gerät dieser Anlage, das ein anderer Beteiligter liefert, montiert, verdrahtet oder in Betrieb nimmt" onClick={() => set({ pairs: [...e.v.pairs, { tag: "", scope: "supply", party: "" }] })}>
+              Gerät hinzufügen
+            </Btn>
+          </div>
+        </div>
         <div className="sg-bld-acts">
           {e.id && (
             <Btn danger disabled={busy} onClick={() => void change(() => proj.plantRemove(e.id as string))}>
@@ -268,7 +324,7 @@ export function BuildingsPanel() {
                 type="button"
                 className="sg-btn"
                 disabled={busy}
-                onClick={() => (tab === "spaces" ? newSpace() : setCur({ what: "plant", id: null, v: { code: "", name: "", function: "", trade: null, progress: "planned", serves: [] } }))}
+                onClick={() => (tab === "spaces" ? newSpace() : setCur({ what: "plant", id: null, v: { code: "", name: "", function: "", trade: null, progress: "planned", serves: [], scopes: [], pairs: [] } }))}
               >
                 Neu
               </button>
