@@ -236,7 +236,11 @@ fn exec_core(w: &mut Workspace, id: &str, arg: Option<&str>) -> CommandOut {
         "ver.save" => crate::docs::versions::ver_save_cmd(w, arg),
         "file.save" => match w.save() {
             Ok(Some(b)) => done(w, format!("Gespeichert. Sicherungskopie des Originals: {}", b.display()), vec![]),
-            Ok(None) => done(w, "Gespeichert.", vec![]),
+            Ok(None) => {
+                // what the write-back to an EWF project has to say
+                let notes: Vec<String> = w.doc.notes.drain(..).collect();
+                done(w, format!("Gespeichert. {}", notes.join(" ")).trim_end().to_string(), vec![])
+            }
             Err(e) => failed(w, format!("Speichern fehlgeschlagen: {e}")),
         },
         "edit.undo" => {

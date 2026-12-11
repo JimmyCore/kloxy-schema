@@ -22,6 +22,10 @@ pub struct Document {
     /// the open kloxy project; `None` on an EWF project
     pub kloxy: Option<kxkxp::store::Project>,
     pub path: Option<PathBuf>,
+    /// the EWF project the open kloxy project is the twin of (saving writes it back)
+    pub twin: Option<super::twin::TwinLink>,
+    /// what the user should read when the document opened (`WorkspaceInfo::notice`)
+    pub open_notice: Option<String>,
     pub open_ms: f64,
     pub error: Option<String>,
     /// change counter: rises with every change

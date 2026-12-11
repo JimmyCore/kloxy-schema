@@ -41,6 +41,8 @@ export interface SheetSettings {
   crossing_select: boolean;
   /** Hilfslinien beim Setzen und Verschieben von Geräten */
   align_guides: boolean;
+  /** Ein EWF-Projekt öffnet als sein kloxy-Zwilling (`<Name>.kxs` daneben), Speichern schreibt das EWF-Projekt zurück */
+  work_on_kloxy: boolean;
 }
 
 export interface PathSettings {

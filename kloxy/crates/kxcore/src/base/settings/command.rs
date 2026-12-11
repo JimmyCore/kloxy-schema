@@ -14,7 +14,7 @@ fn truth(v: &str) -> Result<bool, String> {
 
 /// Maps keys of `app.settings` to a patch. Keys: `theme` (system|hell|dunkel), `farbschema` (standard|feldbus|dracula), `blatt` (hell|dunkel|wie),
 /// `scrollen` (fliessend|seite), `raster` (points, 0 = page), `rasterform` (punkte|kreuze|linien), `fadenkreuz` (klein|ganz|aus), `fangradius` (4 to 30 pixels), `rasterfleck` (ja/nein), `anschluesse`, `punkte`,
-/// `spur`, `pfade`, `anschlusspunkte`, `kennzeichen`, `kreuzend`, `hilfslinien` (each ja/nein), `bibliothek` (adds a folder), `formulare`, `katalog`, `medien`,
+/// `spur`, `pfade`, `anschlusspunkte`, `kennzeichen`, `kreuzend`, `hilfslinien`, `kloxy` (each ja/nein), `bibliothek` (adds a folder), `formulare`, `katalog`, `medien`,
 /// `firma`, `artikeldaten`, `vorlage` (folders, empty = default).
 pub fn args_to_patch(args: &[(String, String)]) -> Result<Value, String> {
     let mut ui = serde_json::Map::new();
@@ -109,6 +109,9 @@ pub fn args_to_patch(args: &[(String, String)]) -> Result<Value, String> {
             }
             "hilfslinien" | "ausrichten" => {
                 sheet.insert("align_guides".into(), truth(v)?.into());
+            }
+            "kloxy" | "mitkloxy" => {
+                sheet.insert("work_on_kloxy".into(), truth(v)?.into());
             }
             "formulare" => {
                 paths.insert("forms_dir".into(), v.into());

@@ -16,10 +16,12 @@ use std::path::Path;
 mod adapter;
 mod reader;
 mod to_ewf;
+mod twin;
 
 pub use adapter::EwfAdapter;
 pub use reader::{EwfForms, EwfSymbols};
 pub use to_ewf::{folder_to_ewf, to_ewf};
+pub use twin::{hash_files, open_twin, twin_path, write_back, EwfLink, Twin, TwinState, WriteBack, LINK_FILE};
 
 /// Counts of things lost on a sheet, by German description.
 #[derive(Default)]
