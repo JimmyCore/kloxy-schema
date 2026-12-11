@@ -1130,6 +1130,288 @@
     "title": "SymbolDefinition",
     "type": "object"
   },
+  "cables.jsonl": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "additionalProperties": false,
+    "definitions": {
+      "CableEnd": {
+        "description": "Where a cable starts or ends: `{\"device\": 7}` or `{\"place\": \"UV1\"}`.",
+        "oneOf": [
+          {
+            "additionalProperties": false,
+            "properties": {
+              "device": {
+                "format": "int64",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "device"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "place": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "place"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "Known_for_Boolean": {
+        "additionalProperties": false,
+        "description": "A value with its origin.",
+        "properties": {
+          "origin": {
+            "$ref": "#/definitions/Origin"
+          },
+          "value": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "origin",
+          "value"
+        ],
+        "type": "object"
+      },
+      "Known_for_CableEnd": {
+        "additionalProperties": false,
+        "description": "A value with its origin.",
+        "properties": {
+          "origin": {
+            "$ref": "#/definitions/Origin"
+          },
+          "value": {
+            "$ref": "#/definitions/CableEnd"
+          }
+        },
+        "required": [
+          "origin",
+          "value"
+        ],
+        "type": "object"
+      },
+      "Known_for_String": {
+        "additionalProperties": false,
+        "description": "A value with its origin.",
+        "properties": {
+          "origin": {
+            "$ref": "#/definitions/Origin"
+          },
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "origin",
+          "value"
+        ],
+        "type": "object"
+      },
+      "Known_for_double": {
+        "additionalProperties": false,
+        "description": "A value with its origin.",
+        "properties": {
+          "origin": {
+            "$ref": "#/definitions/Origin"
+          },
+          "value": {
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "origin",
+          "value"
+        ],
+        "type": "object"
+      },
+      "Known_for_uint32": {
+        "additionalProperties": false,
+        "description": "A value with its origin.",
+        "properties": {
+          "origin": {
+            "$ref": "#/definitions/Origin"
+          },
+          "value": {
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "origin",
+          "value"
+        ],
+        "type": "object"
+      },
+      "Origin": {
+        "description": "Where a value comes from, from the strongest claim to the weakest.",
+        "oneOf": [
+          {
+            "description": "set by the user or a tool",
+            "enum": [
+              "set"
+            ],
+            "type": "string"
+          },
+          {
+            "description": "read as stored in the file it was converted from",
+            "enum": [
+              "stored"
+            ],
+            "type": "string"
+          },
+          {
+            "description": "followed from a fixed rule of the format it was converted from",
+            "enum": [
+              "rule"
+            ],
+            "type": "string"
+          },
+          {
+            "description": "estimated; may be wrong",
+            "enum": [
+              "estimated"
+            ],
+            "type": "string"
+          }
+        ]
+      }
+    },
+    "description": "`cables.jsonl`: a cable is a tag with its type data and all its placements; it may have none.",
+    "properties": {
+      "article": {
+        "anyOf": [
+          {
+            "$ref": "#/definitions/Known_for_String"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "cores": {
+        "anyOf": [
+          {
+            "$ref": "#/definitions/Known_for_uint32"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "cross_section_mm2": {
+        "anyOf": [
+          {
+            "$ref": "#/definitions/Known_for_double"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "from": {
+        "anyOf": [
+          {
+            "$ref": "#/definitions/Known_for_CableEnd"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "id": {
+        "format": "int64",
+        "type": "integer"
+      },
+      "laying": {
+        "anyOf": [
+          {
+            "$ref": "#/definitions/Known_for_String"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "description": "how it is laid (`Kabeltrasse`)"
+      },
+      "length_m": {
+        "anyOf": [
+          {
+            "$ref": "#/definitions/Known_for_double"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "place": {
+        "type": "string"
+      },
+      "plant": {
+        "type": "string"
+      },
+      "purpose": {
+        "anyOf": [
+          {
+            "$ref": "#/definitions/Known_for_String"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "description": "what it is for (`Speisung`)"
+      },
+      "shielded": {
+        "anyOf": [
+          {
+            "$ref": "#/definitions/Known_for_Boolean"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "tag": {
+        "description": "tag without prefix, plant and place (`W1`)",
+        "type": "string"
+      },
+      "text": {
+        "anyOf": [
+          {
+            "$ref": "#/definitions/Known_for_String"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "to": {
+        "anyOf": [
+          {
+            "$ref": "#/definitions/Known_for_CableEnd"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      }
+    },
+    "required": [
+      "id",
+      "tag"
+    ],
+    "title": "CableRec",
+    "type": "object"
+  },
   "devices.jsonl": {
     "$schema": "http://json-schema.org/draft-07/schema#",
     "additionalProperties": false,
@@ -1273,63 +1555,6 @@
     "$schema": "http://json-schema.org/draft-07/schema#",
     "additionalProperties": false,
     "definitions": {
-      "CableRec": {
-        "additionalProperties": false,
-        "description": "Attributes of a cable at its main symbol.",
-        "properties": {
-          "article": {
-            "anyOf": [
-              {
-                "$ref": "#/definitions/Known_for_String"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "cores": {
-            "anyOf": [
-              {
-                "$ref": "#/definitions/Known_for_uint32"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "cross_section_mm2": {
-            "anyOf": [
-              {
-                "$ref": "#/definitions/Known_for_double"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "shielded": {
-            "anyOf": [
-              {
-                "$ref": "#/definitions/Known_for_Boolean"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "text": {
-            "anyOf": [
-              {
-                "$ref": "#/definitions/Known_for_String"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          }
-        },
-        "type": "object"
-      },
       "ChannelRec": {
         "additionalProperties": false,
         "description": "Attributes of a PLC channel. Class and signal by their codes (`DI`, `AI`; `4-20mA`, `Pt1000`).",
@@ -1387,23 +1612,6 @@
         ],
         "type": "string"
       },
-      "Known_for_Boolean": {
-        "additionalProperties": false,
-        "description": "A value with its origin.",
-        "properties": {
-          "origin": {
-            "$ref": "#/definitions/Origin"
-          },
-          "value": {
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "origin",
-          "value"
-        ],
-        "type": "object"
-      },
       "Known_for_String": {
         "additionalProperties": false,
         "description": "A value with its origin.",
@@ -1430,43 +1638,6 @@
           },
           "value": {
             "$ref": "#/definitions/TerminalKind"
-          }
-        },
-        "required": [
-          "origin",
-          "value"
-        ],
-        "type": "object"
-      },
-      "Known_for_double": {
-        "additionalProperties": false,
-        "description": "A value with its origin.",
-        "properties": {
-          "origin": {
-            "$ref": "#/definitions/Origin"
-          },
-          "value": {
-            "format": "double",
-            "type": "number"
-          }
-        },
-        "required": [
-          "origin",
-          "value"
-        ],
-        "type": "object"
-      },
-      "Known_for_uint32": {
-        "additionalProperties": false,
-        "description": "A value with its origin.",
-        "properties": {
-          "origin": {
-            "$ref": "#/definitions/Origin"
-          },
-          "value": {
-            "format": "uint32",
-            "minimum": 0.0,
-            "type": "integer"
           }
         },
         "required": [
@@ -1574,13 +1745,11 @@
         "type": "string"
       },
       "cable": {
-        "anyOf": [
-          {
-            "$ref": "#/definitions/CableRec"
-          },
-          {
-            "type": "null"
-          }
+        "description": "the cable a cable symbol shows; cores find it through their main symbol",
+        "format": "int64",
+        "type": [
+          "integer",
+          "null"
         ]
       },
       "card": {
@@ -1950,6 +2119,7 @@
         "type": "string"
       },
       "next_device": {
+        "description": "the id the next device or cable gets; both take their ids from this one counter",
         "format": "int64",
         "type": "integer"
       },

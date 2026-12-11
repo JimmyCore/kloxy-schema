@@ -73,7 +73,7 @@ impl Sample {
     pub(super) fn edit(&mut self, p: PlacementId, f: impl FnOnce(&mut PlacementInfo)) {
         let mut placements = self.reg.placements().to_vec();
         f(placements.iter_mut().find(|i| i.id == p).expect("placement in the register"));
-        self.reg = Devices::new(self.reg.devices().to_vec(), placements);
+        self.reg = Devices::new(self.reg.devices().to_vec(), vec![], placements);
     }
 
     /// Wires net `a` of one sheet to net `b` of another the way a break point pair does.
@@ -87,7 +87,7 @@ impl Sample {
             s.nets[net].pins.push(pin);
             let mut placements = self.reg.placements().to_vec();
             placements.push(PlacementInfo { partner, ..register_entry(own, Class::Break) });
-            self.reg = Devices::new(self.reg.devices().to_vec(), placements);
+            self.reg = Devices::new(self.reg.devices().to_vec(), vec![], placements);
         }
     }
 }

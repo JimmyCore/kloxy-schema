@@ -230,11 +230,11 @@ pub fn sheet(f: &SheetFile, data: &ProjectData) -> Sheet {
 /// The device register of the project: devices and placements, each placement on the sheet number its sheet has now.
 pub fn devices(data: &ProjectData) -> Devices {
     let numbers: HashMap<u32, i64> = data.project.sheets.iter().map(|s| (s.id, s.number)).collect();
-    register(&numbers, &data.devices, &data.placements)
+    register(&numbers, &data.devices, &data.cables, &data.placements)
 }
 
-/// The device register of `devices` and `placements`; `numbers` gives the sheet number of a sheet id.
-pub(crate) fn register(numbers: &HashMap<u32, i64>, devices: &[crate::file::DeviceRec], placements: &[crate::file::PlacementRec]) -> Devices {
+/// The device register of `devices`, `cables` and `placements`; `numbers` gives the sheet number of a sheet id.
+pub(crate) fn register(numbers: &HashMap<u32, i64>, devices: &[crate::file::DeviceRec], cables: &[crate::file::CableRec], placements: &[crate::file::PlacementRec]) -> Devices {
     let devices = devices
         .iter()
         .map(|d| Device { id: DeviceId::from_i64(d.id), tag: d.tag.clone(), class: map::class(d.class), plant: d.plant.clone(), place: d.place.clone(), placements: Vec::new() })
@@ -244,6 +244,7 @@ pub(crate) fn register(numbers: &HashMap<u32, i64>, devices: &[crate::file::Devi
         .map(|p| PlacementInfo {
             id: PlacementId::from_i64(p.id),
             device: p.device.map(DeviceId::from_i64),
+            cable: p.cable.map(kxmodel::CableId::from_i64),
             page: numbers.get(&p.sheet).copied().unwrap_or(0),
             location: p.location.clone(),
             class: map::class(p.class),
@@ -259,9 +260,12 @@ pub(crate) fn register(numbers: &HashMap<u32, i64>, devices: &[crate::file::Devi
             texts: p.texts.iter().map(|t| (t.number, t.text.clone())).collect(),
             card: p.card.map(PlacementId::from_i64),
             terminal: p.terminal.as_ref().map(|k| map::known(k, |t| map::terminal(*t))),
-            cable: p.cable.as_ref().map(map::cable),
             channel: p.channel.as_ref().map(map::channel),
         })
         .collect();
-    Devices::new(devices, placements)
+    let cables = cables
+        .iter()
+        .map(|c| kxmodel::Cable { id: kxmodel::CableId::from_i64(c.id), tag: c.tag.clone(), plant: c.plant.clone(), place: c.place.clone(), attrs: map::cable_attrs(c), placements: Vec::new() })
+        .collect();
+    Devices::new(devices, cables, placements)
 }

@@ -250,7 +250,7 @@ fn linking_a_contact_and_a_view_to_another_device_gives_the_same_register_on_bot
     let device = |p: PlacementId| s.devices().placement(p).and_then(|x| x.device).expect("a device");
     let (k20, k21) = (device(first_coil), device(second_coil));
     let view = Store::sheet(&k, sheet).unwrap().devices.iter().find(|d| d.placement == Some(contact)).unwrap().symbol;
-    step(&mut s, &mut k, sheet, &Edit::Link { sheet, view, device: k21 });
+    step(&mut s, &mut k, sheet, &Edit::Link { sheet, view, to: kxmodel::TagId::Device(k21) });
     compare(&s, &k, there, "the mirrors after linking a contact");
     let info = s.devices().placement(contact).cloned().unwrap();
     assert_eq!((info.device, info.master), (Some(k21), Some(second_coil)), "the contact is on the other coil");
@@ -260,7 +260,7 @@ fn linking_a_contact_and_a_view_to_another_device_gives_the_same_register_on_bot
     let ger = first(&all, |x| x.role == Role::Linked && x.family.as_str().contains("Ger"));
     let placed = place(&mut s, &mut k, sheet, &ger, b, Some("-K20"));
     let view = Store::sheet(&k, sheet).unwrap().devices.iter().find(|d| placed.contains(&d.id)).unwrap().symbol;
-    step(&mut s, &mut k, sheet, &Edit::Link { sheet, view, device: k20 });
+    step(&mut s, &mut k, sheet, &Edit::Link { sheet, view, to: kxmodel::TagId::Device(k20) });
 }
 
 #[test]

@@ -10,7 +10,7 @@ use kxkxp::file::PathTags;
 use kxmodel::edit::{Edit, EditError, Schematic};
 use kxmodel::pathtags::{self, mode_pattern, tag_key, PathTagOptions, PathTagReport, TagKey, Unit, DEFAULT_PATTERN};
 use kxmodel::placing::split_tag;
-use kxmodel::{Class, DeviceId, ElementId, Role, SheetId, SheetKind};
+use kxmodel::{Class, DeviceId, ElementId, Role, SheetId, SheetKind, Tagged};
 use std::collections::{HashMap, HashSet};
 
 /// Where a device can be named: a part of one of its views.
@@ -37,21 +37,27 @@ pub fn apply(s: &mut dyn Schematic, fixed: &HashSet<DeviceId>, opts: &PathTagOpt
         }
     }
     let principle: HashSet<i64> = models.iter().filter(|(_, m)| m.kind.value == SheetKind::Principle).map(|(n, _)| *n).collect();
+    // devices and cables share their numbers, so the fixed tags name either
+    let fixed: HashSet<i64> = fixed.iter().map(|d| d.as_i64()).collect();
     let mut mains: Vec<(Unit, Handle)> = Vec::new();
     for p in devs.placements() {
-        let (Some(id), Some((h, at))) = (p.device, handle.get(&p.id)) else { continue };
-        let Some(dev) = devs.device(id) else { continue };
+        let Some((h, at)) = handle.get(&p.id) else { continue };
+        let (number, dev, class) = match (p.device.and_then(|d| devs.device(d)), p.cable.and_then(|c| devs.cable(c))) {
+            (Some(d), _) => (d.id.as_i64(), Tagged::Device(d), d.class),
+            (None, Some(c)) => (c.id.as_i64(), Tagged::Cable(c), Class::Cable),
+            (None, None) => continue,
+        };
         let col: i64 = p.location.split('.').nth(1).and_then(|c| c.trim().parse().ok()).unwrap_or(0);
-        if p.role != Role::Main || fixed.contains(&id) || dev.class == Class::Break || (dev.class == Class::Cable && !opts.cables) || principle.contains(&p.page) || p.page == 0 || col == 0 {
+        if p.role != Role::Main || fixed.contains(&number) || class == Class::Break || (class == Class::Cable && !opts.cables) || principle.contains(&p.page) || p.page == 0 || col == 0 {
             continue;
         }
-        let (letter, _) = split_tag(&dev.tag);
+        let (letter, _) = split_tag(dev.tag());
         if letter.is_empty() || !letter.chars().all(|c| c.is_ascii_alphabetic()) {
             continue;
         }
         // reading order: from the top
         let key = (p.page, col, -at[1], at[0]);
-        let unit = Unit { device: id.as_i64(), age: p.id.as_i64(), letter, plant: dev.plant.clone(), place: dev.place.clone(), key, current: dev.tag.trim().to_string() };
+        let unit = Unit { device: number, age: p.id.as_i64(), letter, plant: dev.plant().to_string(), place: dev.place().to_string(), key, current: dev.tag().trim().to_string() };
         mains.push((unit, *h));
     }
     // the first main symbol of a device counts
@@ -61,7 +67,9 @@ pub fn apply(s: &mut dyn Schematic, fixed: &HashSet<DeviceId>, opts: &PathTagOpt
     let (units, handles): (Vec<Unit>, Vec<Handle>) = mains.into_iter().unzip();
     let taking: HashSet<i64> = units.iter().map(|u| u.device).collect();
     // breaks carry the tag of their source device and occupy nothing
-    let reserved: HashSet<TagKey> = devs.devices().iter().filter(|d| !taking.contains(&d.id.as_i64()) && d.class != Class::Break).map(|d| tag_key(&d.tag, &d.plant, &d.place)).collect();
+    let devices = devs.devices().iter().filter(|d| !taking.contains(&d.id.as_i64()) && d.class != Class::Break).map(|d| tag_key(&d.tag, &d.plant, &d.place));
+    let cables = devs.cables().iter().filter(|c| !taking.contains(&c.id.as_i64())).map(|c| tag_key(&c.tag, &c.plant, &c.place));
+    let reserved: HashSet<TagKey> = devices.chain(cables).collect();
     let naming = pathtags::names(&units, &reserved, opts);
     let changes: Vec<usize> = naming.changes(&units).collect();
     let mut rep = PathTagReport::default();

@@ -50,7 +50,7 @@ fn saving_writes_only_what_changed_and_renames_sheets_that_got_another_number() 
     let mut f = Folder::create(d.path(), project());
     f.put_sheet(sheet(1, 101));
     f.put_sheet(sheet(2, 102));
-    assert_eq!(f.save().unwrap().written.len(), 8);
+    assert_eq!(f.save().unwrap().written.len(), 9);
     assert_eq!(f.save().unwrap(), kxkxp::Saved::default(), "nothing changed, nothing written");
 
     // the two sheets swap their numbers; neither is read
@@ -159,7 +159,7 @@ fn the_files_of_a_folder_are_listed_and_put_back_exactly() {
     let files = io::folder_files(d.path()).unwrap();
     assert_eq!(
         files.keys().map(String::as_str).collect::<Vec<_>>(),
-        ["devices.jsonl", "forms.jsonl", "placements.jsonl", "potentials.jsonl", "project.json", "sheets/101.jsonl", "sheets/102.jsonl", "symbols.jsonl"]
+        ["cables.jsonl", "devices.jsonl", "forms.jsonl", "placements.jsonl", "potentials.jsonl", "project.json", "sheets/101.jsonl", "sheets/102.jsonl", "symbols.jsonl"]
     );
     assert_eq!(files["sheets/102.jsonl"], text_of(d.path(), "sheets/102.jsonl").into_bytes());
     assert_eq!((io::sheet_number("sheets/102.jsonl"), io::sheet_number("sheets/x.jsonl"), io::sheet_number("102.jsonl")), (Some(102), None, None));
@@ -192,7 +192,7 @@ fn saving_as_writes_the_whole_project_elsewhere_and_leaves_the_old_folder_alone(
     g.sheet(1).unwrap().items.push(Item::Junction { id: 9, at: [0.0, 0.0] });
     let second = d.path().join("b.kxs");
     let saved = g.save_as(&second).unwrap();
-    assert_eq!(saved.written.len(), 8);
+    assert_eq!(saved.written.len(), 9);
     assert_eq!(g.dir(), second);
     let (a, b) = (io::folder_files(&first).unwrap(), io::folder_files(&second).unwrap());
     assert_eq!(a.keys().collect::<Vec<_>>(), b.keys().collect::<Vec<_>>());

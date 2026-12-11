@@ -70,7 +70,7 @@ pub(super) fn tag_of(before: &Before, reader: &dyn SymbolReader, symbol: &Symbol
 fn default_tag(kind: &SymbolKind, before: &Before, rule: file::TagRule) -> Option<String> {
     if kind.role == Role::Main {
         let letters = kind.letters.as_deref()?;
-        let n = placing::next_tag_number(before.devices.devices().iter().map(|d| d.tag.as_str()), letters);
+        let n = placing::next_tag_number(before.devices.tagged().map(|t| t.tag()), letters);
         Some(if rule.prefix { format!("-{letters}{n}") } else { format!("{letters}{n}") })
     } else {
         placing::last_tag(before.model, kind.letter?).map(str::to_string)
@@ -316,11 +316,12 @@ pub(super) fn place(f: &mut SheetFile, reg: &mut Register, before: &Before, read
     rec.sheet = f.head.id;
     rec.location = location(f, at[0]);
     rec.master = main.map(|m| m.placement.as_i64());
-    rec.device = match (main, &tag) {
-        (Some(m), _) => m.device.map(|d| d.as_i64()),
+    let owner = match (main, &tag) {
+        (Some(m), _) => m.device.map(|d| d.as_i64()).or(m.cable.map(|c| c.as_i64())),
         (None, Some(t)) => Some(super::text::device_for(reg, t.trim_start_matches(['-', '=', '+']), &plant, &place, class)),
         (None, None) => None,
     };
+    super::set_owner(&mut rec, owner);
     // as in EWF: a linked symbol of a contact kind goes to its coil, of a device kind to the device
     if kind.role == Role::Linked {
         if let Some(ctype) = placing::contact_type(&kind.family) {

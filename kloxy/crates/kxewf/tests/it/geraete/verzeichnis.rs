@@ -1,6 +1,6 @@
-//! Gerät und Darstellung getrennt. Das Geräteverzeichnis des Projekts (`Session::devices`) und
-//! die Modelle der Blätter erzählen dieselbe Geschichte: Jede Darstellung auf einem Blatt steht im Verzeichnis, auf
-//! diesem Blatt; jedes Gerät hat so viele Darstellungen mit Kennzeichen, wie EWF zählt (`used`).
+//! Device and placement apart. The register of the project (`Session::devices`) and the models of the sheets tell the
+//! same story: every placement on a sheet is in the register, on that sheet; every device or cable has as many tagged
+//! placements as EWF counts (`used`).
 
 use crate::common::*;
 use kxewf::session::Session;
@@ -12,20 +12,24 @@ fn demo() -> std::path::PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../marketing/demo-aufnahmen/projekt/stand-3/Mehrzweckhalle_Nord.ewf")
 }
 
-/// Verzeichnis und Blätter stimmen überein; liefert (Geräte, Darstellungen).
+/// Register and sheets agree; gives (devices and cables, placements).
 fn agree(dir: &Path, name: &str) -> (usize, usize) {
     let mut s = Session::open(dir).unwrap();
     let d = s.devices();
-    // EWF zählt je Kennzeichen die Symbole, die es tragen
+    // EWF counts per tag record the symbols that carry it; a tag record is a device or a cable
     for k in s.project().unwrap().kens() {
-        let id = kxewf::devices::device_id(kxewf::project::rec_index(k));
+        let n = kxewf::project::rec_index(k);
         let used: usize = k.get_str("used").and_then(|u| u.trim().parse().ok()).unwrap_or(0);
-        let dev = d.device(id).unwrap_or_else(|| panic!("{name}: Kennzeichen {id:?} fehlt"));
-        if dev.placements.is_empty() {
-            // verwaistes Kennzeichen, das EWF stehen liess (Schema_A3: sechsmal F2 mit `used 1`, ohne Symbol)
+        let (tag, placements) = match (d.device(kxewf::devices::device_id(n)), d.cable(kxewf::devices::cable_id(n))) {
+            (Some(dev), None) => (&dev.tag, &dev.placements),
+            (None, Some(c)) => (&c.tag, &c.placements),
+            other => panic!("{name}: tag record {n} is {other:?}"),
+        };
+        if placements.is_empty() {
+            // orphaned tag record EWF left behind (Schema_A3: six times F2 with `used 1`, no symbol)
             continue;
         }
-        assert_eq!(dev.placements.len(), used, "{name}: {} hat {} Darstellungen, EWF zählt {used}", dev.tag, dev.placements.len());
+        assert_eq!(placements.len(), used, "{name}: {tag} has {} placements, EWF counts {used}", placements.len());
     }
     let nums: Vec<i64> = s.page_list().iter().map(|p| p.0).collect();
     for n in nums {
@@ -38,18 +42,17 @@ fn agree(dir: &Path, name: &str) -> (usize, usize) {
             assert_eq!(info.page, n, "{name}: {pid:?} steht auf Blatt {n}, das Verzeichnis sagt {}", info.page);
             assert_eq!((info.class, info.role), (g.class, g.role), "{name} Blatt {n}: {pid:?}");
             if !g.tag().is_empty() && g.role == Role::Main {
-                let dev = d.device_of(pid).unwrap_or_else(|| panic!("{name} Blatt {n}: {} ohne Gerät", g.tag()));
-                assert!(g.tag().ends_with(&dev.tag), "{name} Blatt {n}: Blatt zeigt {}, Gerät heisst {}", g.tag(), dev.tag);
+                let owner = d.tagged_of(pid).unwrap_or_else(|| panic!("{name} sheet {n}: {} without device or cable", g.tag()));
+                assert!(g.tag().ends_with(owner.tag()), "{name} sheet {n}: sheet shows {}, register says {}", g.tag(), owner.tag());
             }
         }
-        // was nicht als Symbolgruppe steht (Schrankteile `MCom` in einer Schaltschrank-Ansicht), trägt seine Kennung an
-        // einem Objekt des Blatts
+        // what is no symbol group (cabinet parts `MCom` in a cabinet view) carries its id on an object of the sheet
         let carried: BTreeSet<_> = s.doc(n).unwrap().objects.iter().filter_map(|o| o.raw_int("sym")).filter(|x| *x > 0).map(kxewf::devices::placement_id).collect();
         let listed: BTreeSet<_> = d.on_page(n).map(|p| p.id).collect();
         let missing: Vec<_> = listed.iter().filter(|p| !on_sheet.contains(p) && !carried.contains(p)).collect();
         assert!(missing.is_empty(), "{name} Blatt {n}: im Verzeichnis, aber nicht auf dem Blatt: {missing:?}");
     }
-    (d.devices().len(), d.placements().len())
+    (d.devices().len() + d.cables().len(), d.placements().len())
 }
 
 #[test]
@@ -70,27 +73,27 @@ fn a_sensor_is_one_device_in_the_principle_diagram_and_the_schematic() {
     let d = s.devices();
     let r = d.by_tag("-104R2").expect("Fühler 104R2");
     assert_eq!(r.class, Class::Field(kxmodel::FieldKind::Sensor));
-    // wie es auf den Blättern steht: im eigenen Blatt ohne Anlage und Ort, Kennbuchstabe und Art der Hauptdarstellung
+    // as the sheets show it: on its own sheet without plant and place, letter and kind of the main placement
     assert_eq!(s.device_tag(r.id, 104), "-104R2");
     let main = d.placements_of(r.id).find(|p| p.role == Role::Main).expect("Hauptdarstellung");
     assert_eq!((main.letter.as_str(), s.kind_label(main.id).as_str()), ("R", "MGer_R"));
     assert_eq!(s.device_tag(kxmodel::DeviceId::from_i64(-1), 104), "");
     let pages: BTreeSet<i64> = d.placements_of(r.id).map(|p| p.page).collect();
     assert_eq!(pages, BTreeSet::from([100, 104]), "Prinzipschema und Stromlaufplan");
-    // das Prinzipsymbol verweist auf die Darstellung im Stromlaufplan, beide zeigen dasselbe Gerät
+    // the principle symbol refers to the placement in the schematic, both show the same device
     let box_ = d.placements_of(r.id).find(|p| p.page == 100).unwrap();
     assert_eq!(box_.text(2), "Aussenlufttemperatur");
     let master = box_.master.expect("Verweis ins Stromlaufschema");
     assert_eq!((d.placement(master).map(|p| p.page), d.device_of(master).map(|x| x.id)), (Some(104), Some(r.id)));
     assert!(d.parts_of(master).any(|p| p.id == box_.id));
-    // die Klemmen einer Leiste: nur die erste trägt das Kennzeichen, die anderen gehören über sie zum Gerät
+    // the terminals of a strip: only the first carries the tag, the others belong to the device through it
     let x1 = d.by_tag("101X1").unwrap();
     let first = x1.placements[0];
     let strip: Vec<_> = d.on_page(101).filter(|p| p.class == Class::Terminal).collect();
     assert_eq!(strip.len(), 5);
     assert_eq!(strip.iter().filter(|p| p.device == Some(x1.id)).count(), 1);
     assert_eq!(d.placement(first).map(|p| p.pins.clone()), Some(vec!["L1".to_string()]));
-    // Seitenverweise kennen ihr Gegenstück
+    // page references know their counterpart
     let arrow = d.on_page(103).find(|p| p.class == Class::Break && p.partner.is_some()).expect("Verweis mit Gegenstück");
     assert_eq!(d.placement(arrow.partner.unwrap()).map(|p| p.page), Some(103));
 }

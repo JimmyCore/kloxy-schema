@@ -1,7 +1,8 @@
 ---
 id: LIST
 title: Lists defined by the company, edited like a spreadsheet
-status: ready
+status: active
+branch: cables
 ---
 
 ## Goal

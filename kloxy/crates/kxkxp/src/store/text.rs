@@ -142,23 +142,31 @@ fn retag(f: &mut SheetFile, reg: &mut Register, k: usize, input: &str) -> Option
     let at = reg.placements.iter().position(|p| p.id == pid)?;
     let (plant, place, tag) = parse_tag(input, reg.rule);
     if tag.is_empty() && place.is_none() {
-        reg.placements[at].device = None;
+        super::set_owner(&mut reg.placements[at], None);
         return Some(String::new());
     }
     let (plant, place) = (plant.unwrap_or(page_plant.clone()), place.unwrap_or(page_place.clone()));
     let class = reg.placements[at].class;
-    reg.placements[at].device = Some(device_for(reg, &tag, &plant, &place, class));
+    let id = device_for(reg, &tag, &plant, &place, class);
+    super::set_owner(&mut reg.placements[at], Some(id));
     Some(shown_tag(reg.rule, &tag, &plant, &place, &page_plant, &page_place))
 }
 
-/// The device of `tag` at `plant` and `place`, made when there is none; devices without a tag are told apart by their
-/// class. A new one takes, as in EWF, the id one above the highest.
+/// The device of `tag` at `plant` and `place`, or the cable when `class` is the cable class; made when there is none.
+/// Devices without a tag are told apart by their class. A new one takes, as in EWF, the id one above the highest.
 pub(super) fn device_for(reg: &mut Register, tag: &str, plant: &str, place: &str, class: file::Class) -> i64 {
+    if class == file::Class::Cable {
+        if let Some(c) = reg.cables.iter().find(|c| c.tag == tag && c.plant == plant && c.place == place) {
+            return c.id;
+        }
+        let id = reg.new_tag_id();
+        reg.cables.push(file::CableRec { id, tag: tag.to_string(), plant: plant.to_string(), place: place.to_string(), ..Default::default() });
+        return id;
+    }
     if let Some(d) = reg.devices.iter().find(|d| d.tag == tag && d.plant == plant && d.place == place && (!tag.is_empty() || d.class == class)) {
         return d.id;
     }
-    let id = reg.devices.iter().map(|d| d.id).max().unwrap_or(0) + 1;
-    reg.next_device = reg.next_device.max(id + 1);
+    let id = reg.new_tag_id();
     reg.devices.push(file::DeviceRec { id, tag: tag.to_string(), class, plant: plant.to_string(), place: place.to_string(), attrs: Default::default() });
     id
 }
@@ -268,6 +276,10 @@ fn put_article(f: &mut SheetFile, reg: &mut Register, k: usize, article: &str) {
     let pid = d.placement;
     if let Some(i) = pid.and_then(|pid| reg.placements.iter().position(|p| p.id == pid)) {
         reg.placements[i].article = typ.to_string();
+        // the article of a cable symbol is the article of its cable
+        if let Some(c) = reg.placements[i].cable.and_then(|id| reg.cables.iter_mut().find(|c| c.id == id)) {
+            c.article = (!typ.is_empty()).then(|| file::Known { value: typ.to_string(), origin: file::Origin::Set });
+        }
     }
     refresh_outline(device_mut(f, k));
 }
@@ -367,29 +379,36 @@ pub(super) fn rename_device(reg: &mut Register, m: &Sheet, device: ElementId, in
     if tag.is_empty() {
         return Err(EditError::Refused("Kennzeichen darf nicht leer sein.".into()));
     }
-    let id = device_of_placement(&reg.placements, pid).ok_or_else(|| EditError::Refused("Das Symbol gehört zu keinem Gerät.".into()))?;
-    let at = reg.devices.iter().position(|d| d.id == id).ok_or_else(|| EditError::Refused("Das Symbol gehört zu keinem Gerät.".into()))?;
-    let me = &reg.devices[at];
-    // a break carries the tag of its source and occupies nothing
-    let taken = |d: &file::DeviceRec| d.id != id && d.class != file::Class::Break && d.tag.eq_ignore_ascii_case(&tag) && d.plant == me.plant && d.place == me.place;
-    if me.class != file::Class::Break && reg.devices.iter().any(taken) {
+    let none = || EditError::Refused("Das Symbol gehört zu keinem Gerät und keinem Kabel.".into());
+    let id = device_of_placement(&reg.placements, pid).ok_or_else(none)?;
+    let (_, plant, place, class) = reg.tag_rec(id).ok_or_else(none)?;
+    let (plant, place) = (plant.to_string(), place.to_string());
+    // a break carries the tag of its source and occupies nothing; devices and cables share the tags
+    let devices = reg.devices.iter().filter(|d| d.class != file::Class::Break).map(|d| (d.id, &d.tag, &d.plant, &d.place));
+    let mut others = devices.chain(reg.cables.iter().map(|c| (c.id, &c.tag, &c.plant, &c.place)));
+    if class != file::Class::Break && others.any(|(i, t, pl, pc)| i != id && t.eq_ignore_ascii_case(&tag) && *pl == plant && *pc == place) {
         return Err(EditError::Refused(format!("-{tag} gibt es schon. Um diese Ansicht jenem Gerät zuzuordnen, das Kennzeichen am Symbol ändern.")));
     }
-    reg.devices[at].tag = tag;
+    match reg.devices.iter_mut().find(|d| d.id == id) {
+        Some(d) => d.tag = tag,
+        None => reg.cables.iter_mut().filter(|c| c.id == id).for_each(|c| c.tag = tag.clone()),
+    }
     reg.renamed.push(id);
     Ok(())
 }
 
-/// The device a placement shows: its own, else that of its main symbol.
+/// The device or cable a placement shows: its own, else that of its main symbol.
 pub(super) fn device_of_placement(placements: &[PlacementRec], pid: i64) -> Option<i64> {
     let p = placements.iter().find(|p| p.id == pid)?;
-    p.device.or_else(|| placements.iter().find(|m| Some(m.id) == p.master).and_then(|m| m.device))
+    super::owner(p).or_else(|| placements.iter().find(|m| Some(m.id) == p.master).and_then(super::owner))
 }
 
-/// Every view of the devices `ids` on every sheet shows the tag its device has now.
+/// Every view of the devices and cables `ids` on every sheet shows the tag it has now.
 pub(super) fn show_tags(folder: &mut crate::Folder, ids: &[i64]) {
     let rule = folder.data.project.tag_rule;
-    let devices: std::collections::HashMap<i64, file::DeviceRec> = folder.data.devices.iter().filter(|d| ids.contains(&d.id)).map(|d| (d.id, d.clone())).collect();
+    let named = |id: i64, tag: &str, plant: &str, place: &str| ids.contains(&id).then(|| (id, (tag.to_string(), plant.to_string(), place.to_string())));
+    let devices: std::collections::HashMap<i64, (String, String, String)> =
+        folder.data.devices.iter().filter_map(|d| named(d.id, &d.tag, &d.plant, &d.place)).chain(folder.data.cables.iter().filter_map(|c| named(c.id, &c.tag, &c.plant, &c.place))).collect();
     let shows: std::collections::HashMap<i64, i64> =
         folder.data.placements.iter().filter_map(|p| device_of_placement(&folder.data.placements, p.id).filter(|d| devices.contains_key(d)).map(|d| (p.id, d))).collect();
     let sheets: Vec<u32> = folder.data.project.sheets.iter().map(|s| s.id).collect();
@@ -398,8 +417,8 @@ pub(super) fn show_tags(folder: &mut crate::Folder, ids: &[i64]) {
         let (page_plant, page_place) = (f.head.plant.clone(), f.head.place.clone());
         for item in f.items.iter_mut() {
             let Item::Device(d) = item else { continue };
-            let Some(dev) = d.placement.and_then(|p| shows.get(&p)).and_then(|id| devices.get(id)) else { continue };
-            let shown = shown_tag(rule, &dev.tag, &dev.plant, &dev.place, &page_plant, &page_place);
+            let Some((tag, plant, place)) = d.placement.and_then(|p| shows.get(&p)).and_then(|id| devices.get(id)) else { continue };
+            let shown = shown_tag(rule, tag, plant, place, &page_plant, &page_place);
             let mut changed = false;
             for p in d.parts.iter_mut() {
                 if matches!(p, Part::Text { field, text, .. } if field == "tag" && !text.trim().is_empty() && *text != shown) {

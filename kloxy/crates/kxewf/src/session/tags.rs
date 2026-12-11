@@ -12,6 +12,7 @@
 use super::Session;
 use crate::project::{rec_index, SYM_ORDER};
 use kxmodel::placing::split_tag;
+use kxmodel::Tagged;
 use std::collections::{BTreeMap, HashMap};
 
 /// Key order of `Symb` objects on pages.
@@ -115,8 +116,8 @@ impl Session {
         parts.join("\n")
     }
 
-    /// Renames the device a placement shows: its tag record gets the new name and keeps its number, every view on
-    /// every sheet shows it. Plant and place stay; a tag another device has is refused.
+    /// Renames the device or cable a placement shows: its tag record gets the new name and keeps its number, every view
+    /// on every sheet shows it. Plant and place stay; a tag another device or cable has is refused.
     pub(super) fn rename_device(&mut self, place: kxmodel::PlacementId, input: &str) -> Result<(), String> {
         let (anl, ort, txt) = self.parse_tag_input(input);
         if anl.is_some() || ort.is_some() {
@@ -126,19 +127,23 @@ impl Session {
             return Err("Kennzeichen darf nicht leer sein.".into());
         }
         let devs = self.devices();
-        let dev = devs.device_of(place).ok_or("Das Symbol gehört zu keinem Gerät.")?;
+        let dev = devs.tagged_of(place).ok_or("Das Symbol gehört zu keinem Gerät und keinem Kabel.")?;
         // a break carries the tag of its source and occupies nothing
-        if dev.class != kxmodel::Class::Break
-            && devs.devices().iter().any(|d| d.id != dev.id && d.class != kxmodel::Class::Break && d.tag.eq_ignore_ascii_case(&txt) && d.plant == dev.plant && d.place == dev.place)
-        {
+        let is_break = |t: &Tagged| matches!(t, Tagged::Device(d) if d.class == kxmodel::Class::Break);
+        if !is_break(&dev) && devs.tagged().any(|t| t != dev && !is_break(&t) && t.tag().eq_ignore_ascii_case(&txt) && t.plant() == dev.plant() && t.place() == dev.place()) {
             return Err(format!("-{txt} gibt es schon. Um diese Ansicht jenem Gerät zuzuordnen, das Kennzeichen am Symbol ändern."));
         }
-        let pages: Vec<i64> = dev.placements.iter().filter_map(|p| devs.placement(*p)).map(|x| x.page).collect();
+        let pages: Vec<i64> = dev.placements().iter().filter_map(|p| devs.placement(*p)).map(|x| x.page).collect();
+        // devices and cables are both tag records of EWF
+        let ken = match dev {
+            Tagged::Device(d) => d.id.as_i64(),
+            Tagged::Cable(c) => c.id.as_i64(),
+        };
         for p in pages {
             self.ensure_loaded(p).map_err(|e| e.to_string())?;
         }
         let n = split_tag(&txt).1.unwrap_or(1);
-        self.apply_ken_renames(&[(dev.id.as_i64(), txt, n)]).map_err(|e| e.to_string())
+        self.apply_ken_renames(&[(ken, txt, n)]).map_err(|e| e.to_string())
     }
 
     /// Splits tag input like "=LA21.G2-K1", "+R1F1", "-K3", "K3".

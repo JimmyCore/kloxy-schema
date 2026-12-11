@@ -1,5 +1,6 @@
-//! Device register of an EWF project: tags (`KENNZEICHEN`, `Ken i`) become devices, symbol records (`SYMBOLS`,
-//! `Sym i`) their placements. What EWF needs to know for it (keys `ken`, `sym`, `abb`, `que`, `lage`, `pge` …) is only
+//! Device register of an EWF project: tags (`KENNZEICHEN`, `Ken i`) become devices or cables, symbol records
+//! (`SYMBOLS`, `Sym i`) their placements. A tag is a cable when it or its main symbol is of the cable kind; its type
+//! data are the type and text of that main symbol. What EWF needs to know for it (keys `ken`, `sym`, `abb`, `que`, `lage`, `pge` …) is only
 //! here; domain logic asks `kxmodel::Devices`.
 
 use crate::library::SymbolFile;
@@ -7,7 +8,8 @@ use crate::model::KindCode;
 use crate::project::{rec_index, Project};
 use crate::raw::{Line, Record};
 use crate::session::xref::{self, master_of, que_slots};
-use kxmodel::{Class, Device, DeviceId, Devices, PlacementId, PlacementInfo, Role};
+use kxmodel::{Cable, CableAttrs, CableId, Class, Device, DeviceId, Devices, PlacementId, PlacementInfo, Role};
+use std::collections::HashMap;
 
 /// Placement of symbol record `sym` (as the objects of a sheet carry it).
 pub fn placement_id(sym: i64) -> PlacementId {
@@ -19,11 +21,43 @@ pub fn device_id(ken: i64) -> DeviceId {
     DeviceId::from_i64(ken)
 }
 
+/// Cable of tag record `ken`.
+pub fn cable_id(ken: i64) -> CableId {
+    CableId::from_i64(ken)
+}
+
 /// The device register of a project.
 pub fn read(p: &Project) -> Devices {
-    let devices = p.kens().map(device).collect();
-    let placements = p.symbols().map(|r| placement(p, r)).collect();
-    Devices::new(devices, placements)
+    let mut placements: Vec<PlacementInfo> = Vec::new();
+    // type data of each cable tag, from its first main symbol
+    let mut cable_attrs: HashMap<i64, CableAttrs> = HashMap::new();
+    for r in p.symbols() {
+        let info = placement(p, r);
+        if let (Some(ken), Class::Cable, Role::Main) = (info.device, info.class, info.role) {
+            cable_attrs.entry(ken.as_i64()).or_insert_with(|| crate::estimate::cable_attrs(&trimmed(r, "typ"), &trimmed(r, "txt")));
+        }
+        placements.push(info);
+    }
+    let mut devices = Vec::new();
+    let mut cables = Vec::new();
+    for r in p.kens() {
+        let d = device(r);
+        let ken = d.id.as_i64();
+        if d.class == Class::Cable || cable_attrs.contains_key(&ken) {
+            let attrs = cable_attrs.remove(&ken).unwrap_or_default();
+            cables.push(Cable { id: cable_id(ken), tag: d.tag, plant: d.plant, place: d.place, attrs, placements: Vec::new() });
+        } else {
+            devices.push(d);
+        }
+    }
+    let is_cable: std::collections::HashSet<CableId> = cables.iter().map(|c: &Cable| c.id).collect();
+    for pl in &mut placements {
+        if let Some(c) = pl.device.map(|d| cable_id(d.as_i64())).filter(|c| is_cable.contains(c)) {
+            pl.device = None;
+            pl.cable = Some(c);
+        }
+    }
+    Devices::new(devices, cables, placements)
 }
 
 fn trimmed(r: &Record, key: &str) -> String {
@@ -75,11 +109,11 @@ fn of_record(r: &Record) -> PlacementInfo {
     let pins: Vec<String> = r.get_all("ans").map(|l| l.value_str().trim().to_string()).collect();
     let class = code.class();
     let terminal = (class == Class::Terminal).then(|| crate::estimate::terminal_kind(&name, pins.first().map(String::as_str).unwrap_or("")));
-    let cable = (class == Class::Cable && code.role == Role::Main).then(|| crate::estimate::cable_attrs(&trimmed(r, "typ"), &trimmed(r, "txt")));
     let channel = (class == Class::PlcChannel || code_is_row(r)).then(|| crate::estimate::channel_attrs(&trimmed(r, "txt"), &name));
     PlacementInfo {
         id: placement_id(rec_index(r)),
         device: num(r, "ken").filter(|k| *k > 0).map(device_id),
+        cable: None,
         page: 0,
         location,
         class,
@@ -95,7 +129,6 @@ fn of_record(r: &Record) -> PlacementInfo {
         texts,
         card: num(r, "mod").filter(|c| *c > 0 && code_is_row(r)).map(placement_id),
         terminal,
-        cable,
         channel,
     }
 }

@@ -90,7 +90,7 @@ impl Workspace {
             Some(d.symbol_name.clone()).filter(|n| !n.is_empty()).and_then(|id| self.doc.book.find(&id)).and_then(|info| self.doc.book.symbol(&info.path)).and_then(|f| symbol_article_group(&f));
         let devs = self.doc.book()?.devices();
         let info = devs.placement(sym);
-        let tag = devs.device_of(sym).map(|d| format!("-{}", d.tag.trim_start_matches('-'))).unwrap_or_else(|| format!("Sym {sym}"));
+        let tag = devs.tagged_of(sym).map(|d| format!("-{}", d.tag().trim_start_matches('-'))).unwrap_or_else(|| format!("Sym {sym}"));
         let kind = self.doc.session.as_ref().map(|s| s.kind_label(sym)).unwrap_or_default();
         Some(DeviceDetail {
             page,
@@ -215,7 +215,7 @@ impl Workspace {
             let Some(m) = self.doc.model(page) else { continue };
             for p in m.devices.iter().filter(|p| p.role == kxmodel::Role::Main && p.family == family) {
                 let Some(sym) = p.placement.filter(|s| *s != d.sym) else { continue };
-                let tag = devs.device_of(sym).map(|x| format!("-{}", x.tag.trim_start_matches('-'))).unwrap_or_else(|| format!("Sym {sym}"));
+                let tag = devs.tagged_of(sym).map(|x| format!("-{}", x.tag().trim_start_matches('-'))).unwrap_or_else(|| format!("Sym {sym}"));
                 out.push(MasterCand { sym, tag, page });
             }
         }
@@ -245,7 +245,7 @@ impl Workspace {
             self.doc.checkpoint();
             self.doc.session.as_mut().expect("checked above").assign_master(d.sym, hit.sym).map_err(|e| e.to_string())
         } else {
-            let device = self.doc.book().and_then(|b| b.devices().device_of(hit.sym).map(|x| x.id)).ok_or("Das Hauptgerät gehört zu keinem Gerät.")?;
+            let device = self.doc.book().and_then(|b| b.devices().device_of(hit.sym).map(|x| kxmodel::TagId::Device(x.id))).ok_or("Das Hauptgerät gehört zu keinem Gerät.")?;
             self.doc.edit(d.page, |s| kxsdk::devices::link(s, d.page, d.obj, device)).map(|_| ()).map_err(|e| e.to_string())
         };
         match done {

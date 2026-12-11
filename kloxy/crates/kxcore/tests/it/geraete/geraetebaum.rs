@@ -15,7 +15,12 @@ fn device_tree_is_grouped_by_kind_then_tag_and_sorted_naturally() {
     assert!(t.is_project && t.total > 0);
     let titles: Vec<&str> = t.groups.iter().map(|g| g.title).collect();
     assert!(titles.contains(&"Geräte"), "{titles:?}");
-    assert!(t.groups.iter().all(|g| !g.tags.is_empty()), "leere Arten fehlen");
+    // the cables of the register are a group of their own, and no cable is under the devices
+    let cables: Vec<&str> = t.groups.iter().filter(|g| g.title == "Kabel").flat_map(|g| &g.tags).map(|t| t.label.as_str()).collect();
+    assert_eq!(cables.len(), w.doc.session.as_ref().unwrap().devices().cables().iter().filter(|c| !c.placements.is_empty()).count(), "{cables:?}");
+    assert!(cables.contains(&"-104W2"), "{cables:?}");
+    assert!(t.groups.iter().filter(|g| g.title != "Kabel").flat_map(|g| &g.tags).all(|t| !cables.contains(&t.label.as_str())));
+    assert!(t.groups.iter().all(|g| !g.tags.is_empty()), "empty kinds are left out");
     assert_eq!(t.total, t.groups.iter().map(|g| g.tags.len()).sum::<usize>());
     for g in &t.groups {
         assert!(g.tags.iter().all(|tag| !tag.rows.is_empty()));

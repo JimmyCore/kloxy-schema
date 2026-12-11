@@ -158,10 +158,10 @@ pub struct SetDeviceTag {
 
 #[derive(Deserialize, JsonSchema)]
 pub struct LinkToDevice {
-    #[schemars(description = "Handles der Symbole aus get_page: weitere Klemmen einer Leiste, Kontakte, Teilsymbole")]
+    #[schemars(description = "Handles der Symbole aus get_page: weitere Klemmen einer Leiste, Kontakte, Kabeladern, Teilsymbole")]
     #[schemars(length(min = 1))]
     pub handles: Vec<u64>,
-    #[schemars(description = "Kennzeichen des Geräts, z. B. -X1 oder -P3")]
+    #[schemars(description = "Kennzeichen des Geräts oder Kabels, z. B. -X1, -P3 oder -W2")]
     pub tag: String,
 }
 

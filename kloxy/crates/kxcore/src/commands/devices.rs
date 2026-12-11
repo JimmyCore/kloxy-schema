@@ -261,12 +261,18 @@ fn device_by_tag(w: &Workspace, tag: &str) -> Option<DeviceId> {
     w.doc.book()?.devices().by_tag(t).map(|d| d.id)
 }
 
+/// The device or cable with this tag.
+fn tagged_by_tag(w: &Workspace, tag: &str) -> Option<kxmodel::TagId> {
+    let t = tag.trim().rsplit('-').next().unwrap_or_default();
+    w.doc.book()?.devices().tagged_by_tag(t).map(|d| d.id())
+}
+
 fn shown(tag: &str) -> String {
     format!("-{}", tag.trim().trim_start_matches('-'))
 }
 
-/// `dev.link`: links the selected symbols to the device with the tag in `geraet=` (or bare); without one each to its
-/// likeliest device (`kxsdk::devices::link_candidates`). One undo step.
+/// `dev.link`: links the selected symbols to the device or cable with the tag in `geraet=` (or bare); without one each
+/// to its likeliest (`kxsdk::devices::link_candidates`). One undo step.
 pub(super) fn link(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     let args = parse_args(arg);
     let views = selected_views(w);
@@ -274,9 +280,9 @@ pub(super) fn link(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
         return failed(w, "Erst die Symbole wählen, die zu einem Gerät gehören sollen.");
     }
     let target = match get(&args, &["geraet", "gerät"]).or_else(|| bare(&args)).filter(|t| !t.trim().is_empty()) {
-        Some(t) => match device_by_tag(w, t) {
+        Some(t) => match tagged_by_tag(w, t) {
             Some(d) => Some(d),
-            None => return failed(w, format!("Ein Gerät {} gibt es nicht.", shown(t))),
+            None => return failed(w, format!("Ein Gerät oder Kabel {} gibt es nicht.", shown(t))),
         },
         None => None,
     };
@@ -287,12 +293,12 @@ pub(super) fn link(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
         for (el, p) in views {
             let Some(dev) = target.or_else(|| link_candidates(&devs, p).first().copied()) else { continue };
             match kxsdk::devices::link(s, page, el, dev) {
-                Ok(()) => tags.push(devs.device(dev).map(|d| shown(&d.tag)).unwrap_or_default()),
+                Ok(()) => tags.push(devs.tagged_by_id(dev).map(|d| shown(d.tag())).unwrap_or_default()),
                 Err(e) => error = Some(e.to_string()),
             }
         }
         if tags.is_empty() {
-            return Err(EditError::Refused(error.unwrap_or_else(|| "Kein passendes Gerät gefunden.".into())));
+            return Err(EditError::Refused(error.unwrap_or_else(|| "Kein passendes Gerät oder Kabel gefunden.".into())));
         }
         Ok((tags, error))
     });

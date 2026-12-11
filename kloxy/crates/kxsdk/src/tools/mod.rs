@@ -244,7 +244,7 @@ pub fn tools<'a>() -> Vec<Spec<'a, ToolCtx<'a>>> {
         ).word("Verweis").team(Team::Add),
         Spec::new(
             "link_to_device",
-            "Macht Symbole zu Ansichten eines vorhandenen Geräts: weitere Klemmen gehören danach zur Leiste, Kontakte zur Spule, Teilsymbole zeigen das Kennzeichen des Geräts. Für Symbole ohne Gerät (Befund «Teilsymbol lose») oder um eine Ansicht einem anderen Gerät zuzuordnen.",
+            "Macht Symbole zu Ansichten eines vorhandenen Geräts oder Kabels: weitere Klemmen gehören danach zur Leiste, Kontakte zur Spule, Adern zum Kabel, Teilsymbole zeigen das Kennzeichen. Kabelsymbole nur mit einem Kabel, alle anderen nur mit einem Gerät. Für Symbole ohne Gerät (Befund «Teilsymbol lose») oder um eine Ansicht einem anderen zuzuordnen.",
             Need::Draw,
             link_to_device,
         )

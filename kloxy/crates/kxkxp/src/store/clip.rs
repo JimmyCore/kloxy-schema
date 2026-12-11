@@ -185,7 +185,7 @@ fn devices_of(f: &file::SheetFile, reg: &mut Register, clip: &Clip, pmap: &HashM
         if out.contains_key(&p.id) {
             continue;
         }
-        let device = p.master.and_then(|m| out.get(&m).copied()).or_else(|| p.device.filter(|d| reg.devices.iter().any(|x| x.id == *d)));
+        let device = p.master.and_then(|m| out.get(&m).copied()).or_else(|| super::owner(p).filter(|d| reg.has_tag_rec(*d)));
         if let Some(d) = device {
             out.insert(p.id, d);
         }
@@ -193,15 +193,15 @@ fn devices_of(f: &file::SheetFile, reg: &mut Register, clip: &Clip, pmap: &HashM
     out
 }
 
-/// The register record of a pasted placement: on this sheet at its new place, of `device`, links only to what was
-/// copied along.
+/// The register record of a pasted placement: on this sheet at its new place, of `device` (a device or a cable), links
+/// only to what was copied along.
 fn placement(f: &file::SheetFile, p: &PlacementRec, pmap: &HashMap<i64, i64>, device: Option<i64>) -> PlacementRec {
     let new = pmap[&p.id];
     let keep = |x: Option<i64>| x.and_then(|x| pmap.get(&x).copied());
     let mut rec = p.clone();
     rec.id = new;
     rec.sheet = f.head.id;
-    rec.device = device;
+    super::set_owner(&mut rec, device);
     rec.master = keep(p.master);
     rec.card = keep(p.card);
     rec.partner = None;
@@ -235,7 +235,7 @@ fn retag(f: &mut file::SheetFile, reg: &mut Register, pasted: &[i64]) -> usize {
             continue;
         }
         let letters = split_tag(&rec.tag).0;
-        let tag = format!("{letters}{}", next_tag_number(reg.devices.iter().map(|d| d.tag.as_str()), &letters));
+        let tag = format!("{letters}{}", next_tag_number(reg.tags(), &letters));
         let new = super::text::device_for(reg, &tag, &rec.plant, &rec.place, rec.class);
         let shown = shown_tag(reg.rule, &tag, &rec.plant, &rec.place, &page_plant, &page_place);
         for p in reg.placements.iter_mut().filter(|p| views.contains(&p.id)) {

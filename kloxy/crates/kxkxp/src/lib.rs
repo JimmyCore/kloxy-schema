@@ -37,6 +37,7 @@ pub fn schema() -> String {
         "$comment": "kloxy schematic (.kxs): one schema per file; .jsonl files hold one object per line",
         "project.json": schema_for!(file::ProjectFile),
         "devices.jsonl": schema_for!(file::DeviceRec),
+        "cables.jsonl": schema_for!(file::CableRec),
         "placements.jsonl": schema_for!(file::PlacementRec),
         "potentials.jsonl": schema_for!(file::PotentialRec),
         "symbols.jsonl": schema_for!(file::SymbolRec),

@@ -5,7 +5,7 @@
 //! The files may come from outside: a reader refuses what is over a limit ([`MAX_FILE_BYTES`], [`MAX_ROWS`],
 //! [`MAX_LINE_BYTES`], [`MAX_DEPTH`]) with an error that names it, and never panics.
 
-use crate::file::{DeviceRec, FormRec, PlacementRec, PotentialRec, ProjectData, ProjectFile, SheetFile, SheetHead, SymbolRec, FORMAT, VERSION};
+use crate::file::{CableRec, DeviceRec, FormRec, PlacementRec, PotentialRec, ProjectData, ProjectFile, SheetFile, SheetHead, SymbolRec, FORMAT, VERSION};
 use serde::de::DeserializeOwned;
 use serde::Serialize;
 use std::path::Path;
@@ -199,6 +199,7 @@ pub fn read_sheet(file: &str, text: &str) -> Result<SheetFile, ReadError> {
 /// File names of the project-wide files.
 pub const PROJECT: &str = "project.json";
 pub const DEVICES: &str = "devices.jsonl";
+pub const CABLES: &str = "cables.jsonl";
 pub const PLACEMENTS: &str = "placements.jsonl";
 pub const POTENTIALS: &str = "potentials.jsonl";
 pub const SYMBOLS: &str = "symbols.jsonl";
@@ -214,6 +215,8 @@ pub fn sheet_file(number: i64) -> String {
 pub fn project_texts(data: &ProjectData) -> Vec<(&'static str, String)> {
     let mut devices = data.devices.clone();
     devices.sort_by_key(|d| d.id);
+    let mut cables = data.cables.clone();
+    cables.sort_by_key(|c| c.id);
     let mut placements = data.placements.clone();
     placements.sort_by_key(|p| p.id);
     let mut potentials = data.potentials.clone();
@@ -225,6 +228,7 @@ pub fn project_texts(data: &ProjectData) -> Vec<(&'static str, String)> {
     vec![
         (PROJECT, format!("{}\n", canonical(&data.project))),
         (DEVICES, lines(&devices)),
+        (CABLES, lines(&cables)),
         (PLACEMENTS, lines(&placements)),
         (POTENTIALS, lines(&potentials)),
         (SYMBOLS, lines(&symbols)),
@@ -257,7 +261,7 @@ fn read_text(dir: &Path, name: &str) -> Result<String, ReadError> {
 }
 
 /// A project-wide file that may be missing (no devices yet).
-fn read_rows<T: DeserializeOwned>(dir: &Path, name: &str) -> Result<Vec<T>, ReadError> {
+pub(crate) fn read_rows<T: DeserializeOwned>(dir: &Path, name: &str) -> Result<Vec<T>, ReadError> {
     match read_text(dir, name) {
         Ok(t) => parse_lines(name, &t),
         Err(ReadError::Io(_, e)) if e.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
@@ -275,12 +279,16 @@ pub fn read_project(dir: &Path) -> Result<ProjectData, ReadError> {
     if project.version > VERSION {
         return Err(ReadError::NotKloxy(format!("Version {} ist neuer als dieses Programm (bis {VERSION}).", project.version)));
     }
+    if project.version < 2 {
+        return crate::upgrade::read_v1(dir, project);
+    }
     let devices: Vec<DeviceRec> = read_rows(dir, DEVICES)?;
+    let cables: Vec<CableRec> = read_rows(dir, CABLES)?;
     let placements: Vec<PlacementRec> = read_rows(dir, PLACEMENTS)?;
     let potentials: Vec<PotentialRec> = read_rows(dir, POTENTIALS)?;
     let symbols: Vec<SymbolRec> = read_rows(dir, SYMBOLS)?;
     let forms: Vec<FormRec> = read_rows(dir, FORMS)?;
-    Ok(ProjectData { project, devices, placements, potentials, symbols, forms })
+    Ok(ProjectData { project, devices, cables, placements, potentials, symbols, forms })
 }
 
 /// Reads the sheet file `name` (relative to the folder).
@@ -306,7 +314,7 @@ pub fn write_if_changed(path: &Path, text: &str) -> std::io::Result<bool> {
 pub type Files = std::collections::BTreeMap<String, Vec<u8>>;
 
 /// Names of the project-wide files, in the order they are written.
-const PROJECT_FILES: [&str; 6] = [PROJECT, DEVICES, PLACEMENTS, POTENTIALS, SYMBOLS, FORMS];
+const PROJECT_FILES: [&str; 7] = [PROJECT, DEVICES, CABLES, PLACEMENTS, POTENTIALS, SYMBOLS, FORMS];
 
 /// Does `name` (relative to the folder, `/` as separator) belong to a schematic: a project-wide file or a sheet file?
 pub fn is_format_file(name: &str) -> bool {
