@@ -444,6 +444,9 @@ pub enum SheetEdit {
     Delete { sheet: SheetId },
     /// Sets the head data of a sheet.
     SetHead { sheet: SheetId, head: HeadData },
+    /// Sets plant and/or place (`None` keeps the value, an empty one removes it) of `sheets`; the devices that have a
+    /// placement on them take the same plant and place.
+    SetPlace { sheets: Vec<SheetId>, plant: Option<String>, place: Option<String> },
     /// Copies a sheet with its devices as new sheet `number` named `title`. `swaps` replace whole words in every text of
     /// the copy and in the numbered texts of its devices ([`crate::words::swap_words`]); a tag that starts with the
     /// number of the sheet takes the new one. The devices are placed anew: a tag of a device already in the project is

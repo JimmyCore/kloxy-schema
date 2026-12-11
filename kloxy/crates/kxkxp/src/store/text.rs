@@ -368,7 +368,7 @@ pub(super) fn rename_device(reg: &mut Register, m: &Sheet, device: ElementId, in
 }
 
 /// The device a placement shows: its own, else that of its main symbol.
-fn device_of_placement(placements: &[PlacementRec], pid: i64) -> Option<i64> {
+pub(super) fn device_of_placement(placements: &[PlacementRec], pid: i64) -> Option<i64> {
     let p = placements.iter().find(|p| p.id == pid)?;
     p.device.or_else(|| placements.iter().find(|m| Some(m.id) == p.master).and_then(|m| m.device))
 }

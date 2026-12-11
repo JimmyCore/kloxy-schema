@@ -363,6 +363,13 @@ impl Book for Session {
                 self.set_page_settings(num, &super::PageSettings { title: h.title, anl: h.plant, ort: h.place, idx: h.index });
                 Ok(None)
             }
+            SheetEdit::SetPlace { sheets, plant, place } => {
+                for sheet in sheets {
+                    let num = self.sheet_num(*sheet).ok_or(EditError::NoSheet(*sheet))?;
+                    self.change_anl_ort(num, num, plant.as_deref(), place.as_deref()).map_err(refused)?;
+                }
+                Ok(None)
+            }
             SheetEdit::Copy { sheet, number, title, swaps } => {
                 let num = self.sheet_num(*sheet).ok_or(EditError::NoSheet(*sheet))?;
                 self.copy_page(num, *number, title, swaps, &[]).map_err(refused)?;

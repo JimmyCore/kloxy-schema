@@ -1763,3 +1763,140 @@ fn replacing_a_symbol_in_the_project_works_on_a_kloxy_schematic_as_on_its_origin
         assert_eq!(se::project_uses(w, old), found.len(), "one undo step");
     }
 }
+
+/// What the structure dialogs and the page list show: the groups of plants, the properties of every page and the plant
+/// and place of every device.
+fn structure_state(w: &Workspace) -> (String, Vec<String>, Vec<(String, String, String)>) {
+    let props = w.doc.page_nums().into_iter().filter_map(|n| w.doc.page_props(n)).map(|p| format!("{p:?}")).collect();
+    let mut devices: Vec<(String, String, String)> = w.doc.devices().devices().iter().map(|d| (d.tag.clone(), d.plant.clone(), d.place.clone())).collect();
+    devices.sort();
+    (format!("{:?}", w.doc.structure_info().groups), props, devices)
+}
+
+/// New plants, changing plant and place of pages, and the levels work on a kloxy schematic as on its original; each
+/// change is one undo step and a saved schematic keeps it.
+#[test]
+fn plants_and_levels_work_on_a_kloxy_schematic_as_on_its_original() {
+    let _einst = kxcore::settings::SettingsHere::enter();
+    let (mut ewf, mut k, p) = pair("kxs-plants");
+    let form = p.dir().join("form.ewd");
+    ewf.doc.save_template(102, &form).expect("a form");
+    let start = structure_state(&k);
+    assert_eq!(start, structure_state(&ewf));
+    let pages = k.info().pages.len();
+
+    let new = format!("anl=H12;ort=SGK01;name=Heizgruppe Nord;erstes=300;blaetter=Erstes|Zweites|Drittes;formular={}", form.display());
+    for w in [&mut ewf, &mut k] {
+        let r = kxcore::exec_arg(w, "proj.plant.new", Some(&new));
+        assert!(r.ok, "{}", r.message);
+        assert!(r.changed.contains(&300) && r.changed.contains(&302), "{:?}", r.changed);
+    }
+    assert_eq!(structure_state(&k), structure_state(&ewf));
+    assert_eq!(k.info().pages.len(), pages + 3);
+    assert!(k.doc.structure_info().groups.iter().any(|g| g.anl == "H12" && g.ort == "SGK01" && g.name == "Heizgruppe Nord" && g.pages.len() == 3));
+
+    // plant and place of a page with devices: the devices follow
+    for w in [&mut ewf, &mut k] {
+        let r = kxcore::exec_arg(w, "proj.plant.change", Some("von=102;bis=102;anl=H77;ort=SGK09"));
+        assert!(r.ok && r.message.contains("geändert"), "{}", r.message);
+    }
+    assert_eq!(structure_state(&k), structure_state(&ewf));
+    assert!(k.doc.devices().devices().iter().any(|d| d.plant == "H77" && d.place == "SGK09"), "devices on the page took plant and place");
+    for w in [&mut ewf, &mut k] {
+        let r = kxcore::exec_arg(w, "proj.plant.change", Some("von=102;bis=102;anl=H77"));
+        assert!(r.ok && r.message.contains("schon so"), "{}", r.message);
+        assert!(!kxcore::exec_arg(w, "proj.plant.change", Some("von=102;bis=102")).ok, "nothing to change");
+        assert!(!kxcore::exec_arg(w, "proj.plant.change", Some("von=900;bis=999;anl=H1")).ok, "no such pages");
+    }
+
+    // the levels: an own record on kloxy, the plant model on EWF
+    for w in [&mut ewf, &mut k] {
+        let r = kxcore::exec_arg(w, "proj.levels", Some("fn:H12=0100;ort:SGK01=B1.E2"));
+        assert!(r.ok, "{}", r.message);
+        assert!(!kxcore::exec_arg(w, "proj.levels", Some("fn:H99=1")).ok);
+    }
+    let (a, b) = (k.doc.levels(), ewf.doc.levels());
+    assert_eq!((format!("{:?}", a.plants), format!("{:?}", a.places), a.example), (format!("{:?}", b.plants), format!("{:?}", b.places), b.example));
+    assert!(a.plants.iter().any(|p| p.anl == "H12" && p.function == "0100" && p.name == "Heizgruppe Nord"));
+
+    // a saved schematic keeps all of it
+    assert!(exec(&mut k, "file.save").ok);
+    let again = Workspace::open(&p.path().with_extension("kxs"));
+    assert_eq!(structure_state(&again), structure_state(&k));
+    assert_eq!(again.doc.levels().example, k.doc.levels().example);
+
+    // levels, plant change and new plant are three undo steps on kloxy: each takes back only itself
+    assert!(exec(&mut k, "edit.undo").ok);
+    assert!(k.doc.levels().plants.iter().all(|p| p.function.is_empty()), "the levels are back");
+    assert!(k.doc.levels().plants.iter().any(|p| p.anl == "H12" && p.name == "Heizgruppe Nord"), "the plant name stays");
+    assert!(exec(&mut k, "edit.undo").ok);
+    assert!(k.doc.devices().devices().iter().all(|d| d.plant != "H77"));
+    assert!(exec(&mut k, "edit.undo").ok);
+    assert_eq!(structure_state(&k), start);
+    assert!(k.doc.levels().plants.iter().all(|p| p.anl != "H12"), "the name went with the sheets");
+    assert!(exec(&mut k, "edit.redo").ok);
+    assert!(k.doc.structure_info().groups.iter().any(|g| g.anl == "H12" && g.name == "Heizgruppe Nord"));
+}
+
+/// The properties and the kind of a page work on a kloxy schematic as on its original; a template is made of an EWF
+/// page only.
+#[test]
+fn page_properties_and_kind_work_on_a_kloxy_schematic_as_on_its_original() {
+    let _einst = kxcore::settings::SettingsHere::enter();
+    let (mut ewf, mut k, p) = pair("kxs-props");
+    let num = 102;
+    let start = structure_state(&k);
+    assert_eq!(start, structure_state(&ewf));
+    for w in [&mut ewf, &mut k] {
+        let r = kxcore::exec_arg(w, "sheet.props", Some("blatt=102;titel=Neuer Titel;index=b;anl=H5;ort=E1"));
+        assert!(r.ok, "{}", r.message);
+        let again = kxcore::exec_arg(w, "sheet.props", Some("blatt=102;titel=Neuer Titel"));
+        assert!(again.message.contains("unverändert"), "{}", again.message);
+        assert!(!kxcore::exec_arg(w, "sheet.props", Some("blatt=102;titel=  ")).ok);
+        assert!(!kxcore::exec_arg(w, "sheet.props", Some("blatt=102;anl=H 5")).ok);
+        assert!(!kxcore::exec_arg(w, "sheet.props", Some("blatt=999;titel=x")).ok);
+    }
+    assert_eq!(structure_state(&k), structure_state(&ewf));
+    let props = k.doc.page_props(num).unwrap();
+    assert_eq!((props.title.as_str(), props.idx.as_str(), props.anl.as_str(), props.ort.as_str()), ("Neuer Titel", "b", "H5", "E1"));
+    assert_eq!(k.info().pages.iter().find(|p| p.num == num).unwrap().title, "Neuer Titel");
+    for w in [&mut ewf, &mut k] {
+        assert!(exec(w, "edit.undo").ok);
+    }
+    assert_eq!(structure_state(&k), start);
+    assert_eq!(structure_state(&ewf), start);
+
+    // the kind: chosen, shown in the page list, kept by saving; on kloxy one undo step
+    let kind = |w: &Workspace| (w.doc.page_props(num).unwrap().kind, w.info().pages.iter().find(|p| p.num == num).unwrap().kind, w.doc.is_principle_sheet(num));
+    assert_eq!(kind(&k), kind(&ewf));
+    assert_eq!(kind(&k), ("auto", "elektro", false));
+    for w in [&mut ewf, &mut k] {
+        let r = kxcore::exec_arg(w, "sheet.kind", Some("blatt=102;art=prinzip"));
+        assert!(r.ok, "{}", r.message);
+        assert!(kxcore::exec_arg(w, "sheet.kind", Some("blatt=102;art=prinzip")).message.contains("schon"));
+        assert!(!kxcore::exec_arg(w, "sheet.kind", Some("blatt=102;art=quatsch")).ok);
+        assert!(!kxcore::exec_arg(w, "sheet.kind", Some("blatt=999;art=auto")).ok);
+    }
+    assert_eq!(kind(&k), kind(&ewf));
+    assert_eq!(kind(&k), ("prinzip", "prinzip", true));
+    assert!(exec(&mut k, "file.save").ok);
+    assert_eq!(kind(&Workspace::open(&p.path().with_extension("kxs"))), ("prinzip", "prinzip", true), "saved with the sheet");
+    assert!(exec(&mut k, "edit.undo").ok);
+    assert_eq!(kind(&k), ("auto", "elektro", false), "one undo step");
+    assert!(exec(&mut k, "edit.redo").ok);
+    for w in [&mut ewf, &mut k] {
+        assert!(kxcore::exec_arg(w, "sheet.kind", Some("blatt=102;art=elektro")).ok);
+    }
+    assert_eq!(kind(&k), kind(&ewf));
+    assert_eq!(kind(&k), ("elektro", "elektro", false));
+    for w in [&mut ewf, &mut k] {
+        assert!(kxcore::exec_arg(w, "sheet.kind", Some("blatt=102;art=auto")).ok);
+    }
+    assert_eq!(kind(&k), ("auto", "elektro", false));
+    assert_eq!(kind(&k), kind(&ewf));
+
+    // a template is an EWF document: a kloxy sheet has no writer for one
+    let target = p.dir().join("vorlage.ewd");
+    let r = kxcore::exec_arg(&mut k, "sheet.template", Some(&target.display().to_string()));
+    assert!(!r.ok && r.message == kxcore::commands::EWF_ONLY, "{}", r.message);
+}

@@ -37,6 +37,7 @@ fn label(edit: &SheetEdit) -> String {
         SheetEdit::Add { number, title, .. } => format!("adding sheet {number} «{title}»"),
         SheetEdit::Delete { sheet } => format!("deleting {sheet:?}"),
         SheetEdit::SetHead { sheet, head } => format!("setting the head of {sheet:?} to {head:?}"),
+        SheetEdit::SetPlace { sheets, plant, place } => format!("setting plant {plant:?} and place {place:?} of {sheets:?}"),
         SheetEdit::Copy { sheet, number, swaps, .. } => format!("copying {sheet:?} to {number} with {swaps:?}"),
         SheetEdit::LinkBreaks => "pairing the break points".into(),
     }
@@ -150,6 +151,36 @@ fn the_head_of_a_sheet_changes_the_same_on_both_stores() {
     same_book(&mut s, &mut k, "undo");
     assert_eq!(k.head(sheet), Some(before), "the head as it was");
     assert!(apply_err(&mut s, &mut k, SheetId::from_u32(9999)), "a sheet that is not there is refused on both");
+}
+
+#[test]
+fn plant_and_place_of_a_sheet_change_with_its_devices_the_same_on_both_stores() {
+    let (mut s, mut k, sheet, _p) = both("book-place");
+    k.load_all().unwrap();
+    let (ms, mk) = (s.mark(), k.mark());
+    let before = Book::head(&s, sheet).expect("the head of the sample sheet");
+    let moved = |s: &Session| Book::devices(s).devices().iter().filter(|d| (d.plant.as_str(), d.place.as_str()) == ("A9", "S1")).count();
+
+    apply(&mut s, &mut k, &SheetEdit::SetPlace { sheets: vec![sheet], plant: Some("A9".into()), place: Some("S1".into()) });
+    let head = k.head(sheet).unwrap();
+    assert_eq!((head.plant.as_str(), head.place.as_str()), ("A9", "S1"));
+    assert_eq!(head.title, before.title, "the rest of the head stays");
+    assert!(moved(&s) > 0, "the devices on the sheet took plant and place");
+    let shown = fields(&k, sheet);
+    assert!(shown.iter().any(|(key, t)| key == "Pge_anl" && t == "=A9"), "{shown:?}");
+    // a part left out stays; an empty one is removed
+    apply(&mut s, &mut k, &SheetEdit::SetPlace { sheets: vec![sheet], plant: None, place: Some(String::new()) });
+    assert_eq!(k.head(sheet).map(|h| (h.plant, h.place)), Some(("A9".into(), String::new())));
+    let ghost = SheetId::from_u32(9999);
+    let edit = SheetEdit::SetPlace { sheets: vec![ghost], plant: Some("X".into()), place: None };
+    let (a, b) = (s.apply_sheet(&edit), k.apply_sheet(&edit));
+    assert!(a.is_err() && a == b, "a sheet that is not there is refused on both");
+
+    let (ds, dk) = (s.since(&ms), k.since(&mk));
+    assert_eq!((ds.revert(&mut s), dk.revert(&mut k)), (0, 0));
+    same_book(&mut s, &mut k, "undo");
+    assert_eq!(k.head(sheet), Some(before), "the head as it was");
+    assert_eq!(moved(&s), 0);
 }
 
 /// Setting the head of `sheet` is refused on both stores the same way.

@@ -707,6 +707,34 @@
     "$schema": "http://json-schema.org/draft-07/schema#",
     "additionalProperties": false,
     "definitions": {
+      "Levels": {
+        "additionalProperties": false,
+        "description": "The names a designation shows above the tag (`==function =plant ++parent +place`), by the code of the plant or place.",
+        "properties": {
+          "place_parents": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "the place a place belongs to (`++parent`)",
+            "type": "object"
+          },
+          "plant_functions": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "the function a plant belongs to (`==function`)",
+            "type": "object"
+          },
+          "plant_names": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "name of a plant",
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
       "PathTags": {
         "additionalProperties": false,
         "description": "How tagging by path names the devices.",
@@ -779,6 +807,14 @@
       "format": {
         "description": "always `kloxy`",
         "type": "string"
+      },
+      "levels": {
+        "allOf": [
+          {
+            "$ref": "#/definitions/Levels"
+          }
+        ],
+        "description": "what the project calls its plants and places"
       },
       "name": {
         "type": "string"

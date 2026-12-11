@@ -4,11 +4,11 @@ use super::CommandSpec;
 
 /// Commands the core can run. The UI shows everything else as disabled.
 pub const COMMANDS: &[CommandSpec] = &[
-    CommandSpec::project("proj.plant.new"),
-    CommandSpec::project("proj.plant.change"),
-    CommandSpec::page("proj.levels"),
-    CommandSpec::project("sheet.props"),
-    CommandSpec::project("sheet.kind"),
+    CommandSpec::project("proj.plant.new").kloxy(),
+    CommandSpec::project("proj.plant.change").kloxy(),
+    CommandSpec::page("proj.levels").kloxy(),
+    CommandSpec::project("sheet.props").kloxy(),
+    CommandSpec::project("sheet.kind").kloxy(),
     CommandSpec::page("sheet.template"),
     CommandSpec::page("sel.set").inner().kloxy(),
     CommandSpec::page("obj.text").inner().kloxy(),

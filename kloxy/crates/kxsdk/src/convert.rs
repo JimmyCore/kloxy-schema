@@ -310,6 +310,11 @@ fn sheet_head(m: &Sheet, number: i64, settings: PageSettings, created: String) -
     }
 }
 
+/// The names the sidecar keeps for plants and places.
+fn levels_rec(kp: &crate::project::sidecar::KProject) -> file::Levels {
+    file::Levels { plant_names: kp.anlagen.clone(), plant_functions: kp.functions.clone(), place_parents: kp.locations.clone() }
+}
+
 /// The definition of the symbol of device `d` as the project keeps it; `None` if its drawing is not readable.
 fn symbol_rec(doc: &kxewf::doc::Doc, d: &Placement) -> Option<file::SymbolRec> {
     let body = kxewf::symio::symbol_definition(doc, d)?;
@@ -419,6 +424,10 @@ pub fn to_kloxy(s: &mut Session) -> Converted {
         numbers.insert(*page, m.id.as_u32());
         let settings = s.page_settings(*page).unwrap_or_default();
         let mut head = sheet_head(&m, *page, settings, s.page_created(*page).unwrap_or_default());
+        // the person's choice of the kind is set, not estimated
+        if let Some(kind) = s.sheet_kind_override.get(page) {
+            head.kind = map::known_rec(&kxmodel::Known::set(*kind), |k| map::sheet_kind_rec(*k));
+        }
         head.form = form_rec(&m, doc, &m.header.format).map(|f| f.keep(&mut forms));
         sheets.push(SheetFile { head, items });
     }
@@ -437,6 +446,7 @@ pub fn to_kloxy(s: &mut Session) -> Converted {
         tag_rule: file::TagRule { prefix: s.tag_format().prefix, upper: s.tag_format().upper },
         path_tags: crate::pathtags::rule_of(s),
         texts: s.project_header(),
+        levels: kp.as_ref().map(levels_rec).unwrap_or_default(),
     };
     let mut notes: Vec<String> = lost.0.iter().map(|(what, n)| format!("{n} × {what}: als Element ohne Typ behalten")).collect();
     if sheets.iter().any(|f| f.head.wire_origin == file::Origin::Estimated) {
@@ -482,6 +492,7 @@ pub fn capture(s: &mut Session, page: i64, ids: &[ElementId]) -> Option<Drawing>
         tag_rule: file::TagRule { prefix: s.tag_format().prefix, upper: s.tag_format().upper },
         path_tags: None,
         texts: Default::default(),
+        levels: Default::default(),
     };
     Some(Drawing::of(&f, &ProjectData { project, devices, placements, potentials: Vec::new(), symbols, forms: Vec::new() }, ids))
 }

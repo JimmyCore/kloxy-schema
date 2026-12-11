@@ -2,7 +2,11 @@
 //! follow from the book. As in EWF a new sheet takes plant and place of the sheet before it, a copy places its devices
 //! anew, and deleting a sheet takes its devices out of the register and the links to them with it.
 
-use super::{location_at, refused, text::device_for, unlink, Project, Register};
+use super::{
+    location_at, refused,
+    text::{device_for, device_of_placement},
+    unlink, Project, Register,
+};
 use crate::file::{FormKind, FormRec, Item, Part, SheetEntry, SheetFile};
 use crate::map;
 use kxmodel::draw::Prim;
@@ -313,6 +317,35 @@ impl Project {
         (h.title, h.plant, h.place, h.index) = (title, plant, place, index);
         self.refresh_fields(Some(id))
     }
+
+    /// Sets plant and place of `sheets` and of every device that has a placement on one of them. A part left `None`
+    /// stays; an empty one is removed.
+    fn set_place(&mut self, sheets: &[SheetId], plant: Option<&str>, place: Option<&str>) -> Result<(), EditError> {
+        let ids: HashSet<u32> = sheets.iter().map(|s| s.as_u32()).collect();
+        if let Some(missing) = sheets.iter().find(|s| !self.folder.data.project.sheets.iter().any(|e| e.id == s.as_u32())) {
+            return Err(EditError::NoSheet(*missing));
+        }
+        for id in &ids {
+            let h = &mut self.folder.sheet(*id).map_err(read_error)?.head;
+            if let Some(p) = plant {
+                h.plant = p.to_string();
+            }
+            if let Some(p) = place {
+                h.place = p.to_string();
+            }
+        }
+        let data = &mut self.folder.data;
+        let devices: HashSet<i64> = data.placements.iter().filter(|p| ids.contains(&p.sheet)).filter_map(|p| device_of_placement(&data.placements, p.id)).collect();
+        for d in data.devices.iter_mut().filter(|d| devices.contains(&d.id)) {
+            if let Some(p) = plant {
+                d.plant = p.to_string();
+            }
+            if let Some(p) = place {
+                d.place = p.to_string();
+            }
+        }
+        self.refresh_fields(None)
+    }
 }
 
 /// Replaces the words of `swaps` in every text of `item`; a tag that starts with the number of the sheet copied
@@ -377,6 +410,7 @@ impl Book for Project {
             SheetEdit::Add { number, title, form } => self.add_sheet(*number, title, form).map(Some),
             SheetEdit::Delete { sheet } => self.delete_sheet(*sheet).map(|_| None),
             SheetEdit::SetHead { sheet, head } => self.set_head(*sheet, head).map(|_| None),
+            SheetEdit::SetPlace { sheets, plant, place } => self.set_place(sheets, plant.as_deref(), place.as_deref()).map(|_| None),
             SheetEdit::Copy { sheet, number, title, swaps } => self.copy_sheet(*sheet, *number, title, swaps).map(Some),
             SheetEdit::LinkBreaks => self.link_breaks().map(|_| None),
         }
