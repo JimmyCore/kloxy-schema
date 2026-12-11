@@ -1,16 +1,16 @@
 //! Switching simulation on a project: simtry <project.ewf>
-use kxewf::session::sim::{simulate, SimState};
 use kxewf::session::Session;
+use kxmodel::sim::{simulate, SimState};
 fn main() {
     let a: Vec<String> = std::env::args().collect();
     let mut s = Session::open(std::path::Path::new(&a[1])).unwrap();
     let pot = s.potentials().unwrap();
-    let name = |s: &Session, id: kxmodel::PlacementId| format!("{}({})", s.tag_of(id, 12), pot.kinds.get(&id).cloned().unwrap_or_default());
+    let name = |s: &Session, id: kxmodel::PlacementId| format!("{}({})", s.tag_of(id, 12), pot.fact(id).map(|f| f.family.as_str()).unwrap_or_default());
     let mut st = SimState::default();
     let r = simulate(&pot, &st);
     println!("idle: stable {} energized {:?}", r.stable, r.energized.iter().map(|x| name(&s, *x)).collect::<Vec<_>>());
     st.coils_on = r.coils_on.clone();
-    let mut manual: Vec<kxmodel::PlacementId> = pot.kinds.iter().filter(|(_, k)| k.contains("Kon_S")).map(|(i, _)| *i).collect();
+    let mut manual: Vec<kxmodel::PlacementId> = pot.facts.iter().filter(|(_, f)| f.family.as_str() == "Kon_S").map(|(i, _)| *i).collect();
     manual.sort();
     for m in manual {
         let mut t = st.clone();

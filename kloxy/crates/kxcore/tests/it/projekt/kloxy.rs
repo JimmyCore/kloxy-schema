@@ -2319,3 +2319,209 @@ fn rails_and_packages_are_set_on_a_kloxy_schematic_as_on_its_original() {
     assert_eq!((state(&k, num), tags(&k, num)), start);
     assert!(!k.flags().can_undo);
 }
+
+/// The potentials as a comparable value: per potential its page nets (sheet, wires, junctions, pin elements and names)
+/// and the names the interruption points give it.
+fn potential_shapes(w: &mut Workspace) -> std::collections::BTreeSet<String> {
+    let pot = w.doc.potentials().expect("potentials");
+    let mut by: std::collections::BTreeMap<usize, Vec<String>> = Default::default();
+    for ((page, k), id) in &pot.of_net {
+        let net = &pot.graphs[page].nets[*k];
+        let pins: std::collections::BTreeSet<_> = net.pins.iter().map(|p| (p.obj, p.sym, p.name.clone())).collect();
+        by.entry(*id).or_default().push(format!("{page}:{:?}{:?}{pins:?}", net.wires, net.dots));
+    }
+    by.into_iter()
+        .map(|(id, mut nets)| {
+            nets.sort();
+            format!("{nets:?} {}", pot.name(id))
+        })
+        .collect()
+}
+
+/// The potentials of a kloxy schematic are those of its original: the same joined nets with the same names, and the same
+/// facts about every placement.
+#[test]
+fn the_potentials_of_a_kloxy_schematic_are_those_of_its_original() {
+    let _einst = kxcore::settings::SettingsHere::enter();
+    let (mut ewf, mut k, _p) = pair("kxs-potentials");
+    let (a, b) = (potential_shapes(&mut ewf), potential_shapes(&mut k));
+    assert!(a.len() > 20, "the sample has potentials: {}", a.len());
+    assert_eq!(b, a);
+    let (pa, pb) = (ewf.doc.potentials().unwrap(), k.doc.potentials().unwrap());
+    assert!(pa.names.values().any(|n| n.contains("L1")), "named potentials: {:?}", pa.names);
+    assert_eq!(pb.names, pa.names);
+    assert_eq!(pb.of_net, pa.of_net, "the same potential numbers");
+    assert_eq!(pb.sym_pins.len(), pa.sym_pins.len());
+    // only the contacts read the library name (make or break), only they and the interruption points the main symbol (a contact
+    // follows its coil, a break joins its counterpart); the other placements say them differently in the two formats
+    // (an EWF file keeps a tag as name of a terminal, a kloxy file names the main symbol of more parts); all else must be equal
+    let plain = |f: &kxmodel::PlacementFacts| {
+        let reads = f.family.group() == "Kon" || f.class.is_reference();
+        kxmodel::PlacementFacts {
+            name: if f.family.group() == "Kon" && f.role == kxmodel::Role::Part { f.name.clone() } else { String::new() },
+            master: if reads { f.master } else { None },
+            ..f.clone()
+        }
+    };
+    for (sym, fact) in &pa.facts {
+        assert_eq!(pb.facts.get(sym).map(plain), Some(plain(fact)), "what {sym:?} is");
+    }
+    // asked again without a change, the same potentials
+    assert!(std::sync::Arc::ptr_eq(&pb, &k.doc.potentials().unwrap()));
+    // a change builds them anew, and they stay the same on both stores: an interruption point named otherwise
+    for w in [&mut ewf, &mut k] {
+        let devs = w.doc.devices();
+        let b = devs.placements().iter().find(|p| p.class == kxmodel::Class::Break && p.master.is_some() && !p.pins.is_empty()).expect("a paired break");
+        let (page, id) = (b.page, b.id);
+        let pin = w.doc.model(page).unwrap().devices.iter().find(|d| d.placement == Some(id)).unwrap().pins[0].id;
+        let renamed = w.doc.edit(page, |s| kxsdk::ops::apply(s, page, |sheet| kxmodel::edit::Edit::SetPinName { sheet, pin, name: "ZZ".into() }).map(|_| ()));
+        assert!(renamed.is_ok(), "{:?}", renamed.err());
+    }
+    let (a, b) = (potential_shapes(&mut ewf), potential_shapes(&mut k));
+    assert!(a.iter().any(|s| s.ends_with("ZZ")), "the new name shows");
+    assert_eq!(b, a);
+}
+
+/// Takes a wire away from the original, so that the connection check finds open ends and unconnected pins.
+fn cut_a_wire(w: &mut Workspace) {
+    let m = w.doc.model(102).unwrap();
+    let wire = m.wires.iter().find(|x| x.horizontal() && (x.b[0] - x.a[0]).abs() > 30.0).expect("a wire on sheet 102").id;
+    w.select_ids(102, [wire]);
+    assert!(exec(w, "mod.delete").ok);
+}
+
+/// What the connection check found, as comparable lines.
+fn finding_lines(w: &mut Workspace) -> Vec<String> {
+    let mut v: Vec<String> = w
+        .doc
+        .connection_findings()
+        .expect("findings")
+        .iter()
+        .map(|f| format!("{:?} {} {:?} {:?} {}", f.severity, f.page, f.objs, f.at.map(|p| [(p[0] * 10.0).round(), (p[1] * 10.0).round()]), f.text))
+        .collect();
+    v.sort();
+    v
+}
+
+/// The connection check finds the same on a kloxy schematic as on its original, and the command answers the same.
+#[test]
+fn the_connection_check_finds_the_same_on_a_kloxy_schematic_as_on_its_original() {
+    let _einst = kxcore::settings::SettingsHere::enter();
+    let (mut ewf, mut k, _p) = pair_with("kxs-connections", cut_a_wire);
+    let found = finding_lines(&mut ewf);
+    assert!(found.iter().any(|l| l.starts_with("Warning") || l.starts_with("Error")), "the cut wire shows: {found:?}");
+    assert!(found.iter().any(|l| l.contains("nicht angeschlossen")), "an open pin: {found:?}");
+    assert_eq!(finding_lines(&mut k), found);
+    let r = same_answer(&mut ewf, &mut k, "check.connections", None);
+    assert!(r.ok && r.message.contains("Verbindungen geprüft") && r.changed.is_empty(), "{}", r.message);
+    assert!(!k.flags().can_undo || ewf.flags().can_undo, "checking is no step");
+}
+
+/// The cable list is the same on a kloxy schematic as on its original, and the command names the same cables.
+#[test]
+fn the_cable_list_is_the_same_on_a_kloxy_schematic_as_on_its_original() {
+    let _einst = kxcore::settings::SettingsHere::enter();
+    let (mut ewf, mut k, _p) = pair("kxs-cables");
+    let cores = |w: &mut Workspace| kxcore::terms::cable_cores(w).into_iter().map(|c| (c.cable, c.typ, c.section, c.core, c.color, c.from, c.to, c.potential, c.page, c.sym)).collect::<Vec<_>>();
+    let list = cores(&mut ewf);
+    assert!(list.len() >= 4 && list.iter().any(|c| !c.5.is_empty() && !c.6.is_empty()), "cores with both ends: {list:?}");
+    assert_eq!(cores(&mut k), list);
+    let r = same_answer(&mut ewf, &mut k, "cable.cable", None);
+    assert!(r.ok && r.message.contains("Adern"), "{}", r.message);
+    let r = same_answer(&mut ewf, &mut k, "cable.cable", Some("W4"));
+    assert!(r.ok, "{}", r.message);
+    assert!(!same_answer(&mut ewf, &mut k, "cable.cable", Some("gibtesnicht")).message.contains("Adern,"), "a filter without a hit");
+}
+
+/// What the switched-on sheet shows, as a value that does not depend on the store (the change counter does).
+fn sim_picture(w: &mut Workspace) -> serde_json::Value {
+    let mut v = serde_json::to_value(w.sim_view().expect("view")).unwrap();
+    v.as_object_mut().unwrap().remove("gen");
+    v
+}
+
+/// Switching on, tripping a protective device and resetting give the same on a kloxy schematic as on its original.
+#[test]
+fn switching_the_schematic_on_works_on_a_kloxy_schematic_as_on_its_original() {
+    let _einst = kxcore::settings::SettingsHere::enter();
+    let (mut ewf, mut k, _p) = pair("kxs-sim");
+    for w in [&mut ewf, &mut k] {
+        assert!(!w.doc.sim_on());
+    }
+    let r = same_answer(&mut ewf, &mut k, "sim.toggle", Some("ein"));
+    assert!(r.ok && r.message.contains("eingeschaltet"), "{}", r.message);
+    assert!(ewf.doc.sim_on() && k.doc.sim_on());
+    let idle = sim_picture(&mut k);
+    assert_eq!(idle, sim_picture(&mut ewf));
+    let live = idle["pages"].as_array().unwrap().iter().flat_map(|p| p["wires"].as_array().unwrap()).filter(|g| !g["live"].as_array().unwrap().is_empty()).count();
+    assert!(live > 0, "the supply reaches wires");
+    // the devices a person can operate are the same; trip the first protective device
+    let devices = |w: &mut Workspace| -> Vec<(i64, kxmodel::PlacementId, String, String)> {
+        (101..=105).flat_map(|p| w.sim_devices(p, None).unwrap().into_iter().map(|d| (d.page, d.sym, d.tag, d.state)).collect::<Vec<_>>()).collect()
+    };
+    let before = devices(&mut ewf);
+    assert!(before.len() > 3, "devices to operate: {before:?}");
+    assert_eq!(devices(&mut k), before);
+    let (page, sym, ..) = before.iter().find(|d| d.3 == "ein").cloned().unwrap_or_else(|| panic!("a protective device that is on: {before:?}"));
+    let (a, b) = (ewf.sim_operate(sym, page, false).unwrap(), k.sim_operate(sym, page, false).unwrap());
+    assert!(a.handled && a.message.contains("ausgelöst"), "{}", a.message);
+    assert_eq!(b.message, a.message);
+    let (pressed, other) = (sim_picture(&mut k), sim_picture(&mut ewf));
+    assert_eq!(pressed, other);
+    assert_ne!(pressed, idle, "tripping changes the picture");
+    assert_eq!(devices(&mut k), devices(&mut ewf));
+    // reset: the first picture again, and neither store changed the schematic
+    let r = same_answer(&mut ewf, &mut k, "sim.reset", None);
+    assert!(r.ok, "{}", r.message);
+    assert_eq!(sim_picture(&mut k), idle);
+    assert_eq!(sim_picture(&mut ewf), idle);
+    assert!(!k.info().dirty && !k.flags().can_undo, "switching changes nothing");
+    let r = same_answer(&mut ewf, &mut k, "sim.toggle", Some("aus"));
+    assert!(r.ok && !k.doc.sim_on());
+}
+
+/// The wire numbers written on a sheet, as comparable values: page, text, corner.
+fn wire_number_texts(w: &mut Workspace) -> Vec<(i64, String, i64, i64)> {
+    let mut v = Vec::new();
+    for page in w.doc.page_nums() {
+        let Some(m) = w.doc.model(page) else { continue };
+        for t in m.texts.iter().filter(|t| t.placement.is_none() && (t.size - kxmodel::wirelist::WIRE_NUMBER_SIZE).abs() < 0.01) {
+            v.push((page, t.text.clone(), (t.at[0] * 10.0).round() as i64, (t.at[1] * 10.0).round() as i64));
+        }
+    }
+    v.sort();
+    v
+}
+
+/// Wire numbers are written and removed the same on a kloxy schematic as on its original, each as one undo step, and a second
+/// run replaces the numbers of the first.
+#[test]
+fn wire_numbers_are_written_on_a_kloxy_schematic_as_on_its_original() {
+    let _einst = kxcore::settings::SettingsHere::enter();
+    let (mut ewf, mut k, _p) = pair("kxs-wirenums");
+    let none = wire_number_texts(&mut ewf);
+    assert_eq!(wire_number_texts(&mut k), none);
+    let r = same_answer(&mut ewf, &mut k, "cable.wirenums", Some("vorsatz=W;start=1"));
+    assert!(r.ok && r.message.contains("Leiternummern gesetzt"), "{}", r.message);
+    let written = wire_number_texts(&mut ewf);
+    assert!(written.len() > none.len() + 5, "numbers are written: {}", written.len());
+    assert_eq!(wire_number_texts(&mut k), written);
+    // a second run with another start replaces the old numbers instead of adding to them
+    let r = same_answer(&mut ewf, &mut k, "cable.wirenums", Some("vorsatz=X;start=50"));
+    assert!(r.ok, "{}", r.message);
+    let again = wire_number_texts(&mut ewf);
+    assert_eq!(again.len(), written.len());
+    assert!(again.iter().any(|t| t.1 == "X50") && !again.iter().any(|t| t.1 == "W1"), "numbers of the first run are gone: {again:?}");
+    assert_eq!(wire_number_texts(&mut k), again);
+    // one undo step takes the second run back
+    assert!(ewf.undo() && k.undo());
+    assert_eq!(wire_number_texts(&mut k), wire_number_texts(&mut ewf));
+    assert_eq!(wire_number_texts(&mut k), written);
+    // removing leaves none
+    let r = same_answer(&mut ewf, &mut k, "cable.wirenums", Some("entfernen"));
+    assert!(r.ok && r.message.contains("entfernt"), "{}", r.message);
+    assert_eq!(wire_number_texts(&mut k), none);
+    assert_eq!(wire_number_texts(&mut ewf), none);
+    let r = same_answer(&mut ewf, &mut k, "cable.wirenums", Some("entfernen"));
+    assert!(r.ok && r.message.contains("keine"), "nothing left to remove: {}", r.message);
+}

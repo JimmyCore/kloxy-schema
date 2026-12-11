@@ -17,6 +17,8 @@ use serde::Serialize;
 pub struct CheckRt {
     pub(crate) sim: crate::check::sim::SimRt,
     pub(crate) rev: kxdocs::revview::RevView,
+    /// potentials of a kloxy project and the change counter they are built at
+    pub(crate) potentials: Option<(u64, std::sync::Arc<kxmodel::Potentials>)>,
 }
 
 /// A finding of a check. `idx` is the number in the list (for „Korrigieren“), `fix` the label of the button.

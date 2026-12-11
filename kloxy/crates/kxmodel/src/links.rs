@@ -29,7 +29,7 @@ pub fn text_of(sheet: &Sheet, id: ElementId) -> Option<&str> {
 }
 
 /// The placement of the symbol group an element belongs to (a loose device text belongs to the placement it names).
-fn placement_at(sheet: &Sheet, id: ElementId) -> Option<PlacementId> {
+pub fn placement_at(sheet: &Sheet, id: ElementId) -> Option<PlacementId> {
     sheet.group_of(id).and_then(|g| g.placement).or_else(|| sheet.dev_texts().find(|t| t.id == id).and_then(|t| t.placement))
 }
 
@@ -99,7 +99,7 @@ pub fn label(devs: &Devices, p: PlacementId, rules: &LabelRules) -> String {
 }
 
 /// A device tag as a sheet shows it: plant and place only where they differ from the sheet's.
-fn shown_tag(d: &crate::Device, page: i64, rules: &LabelRules) -> String {
+pub fn shown_tag(d: &crate::Device, page: i64, rules: &LabelRules) -> String {
     let (plant, place) = (rules.head)(page);
     let mut parts = Vec::new();
     if !d.plant.is_empty() && d.plant != plant {

@@ -20,7 +20,7 @@ use super::Session;
 use crate::doc::Doc;
 use crate::project::rec_index;
 use kxmodel::ElementId;
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 mod check;
@@ -29,12 +29,12 @@ mod wiring;
 
 pub use check::{Finding, Severity};
 pub use kxmodel::graph::conductors;
+pub use kxmodel::Potentials;
 pub(crate) use potentials::NetCache;
-pub use potentials::Potentials;
 pub use wiring::{plan_wires_on, wire_geometry, WirePlan};
 
 // the geometry rules live in `kxmodel::graph`; the nets read EWF only in `collect`
-pub(crate) use kxmodel::graph::{junction_points, key, near_segment, on_segment, pair_ports, unkey, Dsu, GraphInput, Pt, Seg, WirePiece};
+pub(crate) use kxmodel::graph::{junction_points, key, pair_ports, unkey, GraphInput, Pt, WirePiece};
 pub use kxmodel::graph::{PageGraph, PageNet, PinRef};
 
 pub use crate::estimate::is_wire;

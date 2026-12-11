@@ -45,9 +45,8 @@ pub struct DataPoint {
     pub terminals: Vec<String>,
 }
 
-fn function_of(ch: Channel, partner_kind: &str) -> (&'static str, &'static str) {
-    let letter = partner_kind.rsplit('_').next().unwrap_or("");
-    let group = partner_kind.get(1..4).unwrap_or("");
+fn function_of(ch: Channel, partner: &kxmodel::Family) -> (&'static str, &'static str) {
+    let (group, letter) = (partner.group(), partner.letter());
     match ch {
         Channel::Di => match (group, letter) {
             ("Kon", "F") | ("Kon", "Q") | ("Ger", "F") | ("Ger", "Q") | ("Ger", "B") | ("Kon", "B") => ("A", "Alarm / Störung"),
@@ -103,8 +102,7 @@ impl Session {
                 if !pot.sym_pins[s].iter().any(|p| channel_of(&p.2).is_some()) {
                     return false;
                 }
-                let name = pot.sym_names.get(s).map(|n| n.as_str()).unwrap_or("");
-                is_controller(name, &self.tag_of(*s, page_of(*s)), patterns)
+                is_controller(pot.name_of(*s), &self.tag_of(*s, page_of(*s)), patterns)
             })
             .collect();
         controllers.sort();
@@ -123,14 +121,14 @@ impl Session {
                     if *sym == c {
                         continue;
                     }
-                    let kind = pot.kinds.get(sym).map(|k| k.as_str()).unwrap_or("");
-                    if kind.contains("Kle") {
+                    let fact = pot.fact(*sym).cloned().unwrap_or_default();
+                    if fact.is_terminal() {
                         terminals.push(format!("{}:{}", self.tag_of(*sym, page_of(*sym)), name));
-                    } else if kind.contains("Kab") || kind.to_ascii_lowercase().contains("abb") || (pot.sym_pins[sym].iter().any(|q| channel_of(&q.2).is_some()) && controllers.contains(sym)) {
+                    } else if fact.is_core() || fact.class.is_reference() || (pot.sym_pins[sym].iter().any(|q| channel_of(&q.2).is_some()) && controllers.contains(sym)) {
                         // skipped: cables, representations and other controllers (neither terminal nor partner)
                     } else {
                         // a sensor / actuator: use its main symbol
-                        let root = super::sim::root_of(pot, *sym);
+                        let root = pot.root_of(*sym);
                         if !partners.contains(&root) {
                             partners.push(root);
                         }
@@ -140,8 +138,7 @@ impl Session {
                 terminals.dedup();
                 for d in partners {
                     let dpage = page_of(d);
-                    let kind = pot.kinds.get(&d).map(|k| k.as_str()).unwrap_or("");
-                    let (code, function) = function_of(ch, kind);
+                    let (code, function) = function_of(ch, &pot.fact(d).map(|f| f.family.clone()).unwrap_or_default());
                     let ps = self.page_settings(dpage).unwrap_or_default();
                     let column = devs.placement(d).and_then(|p| p.location.rsplit('.').next().and_then(|c| c.parse::<i64>().ok())).unwrap_or(0);
                     let fns = self.page_functions(dpage);
@@ -158,7 +155,7 @@ impl Session {
                         code: code.to_string(),
                         function,
                         device: self.tag_of(d, dpage),
-                        device_name: pot.sym_names.get(&d).cloned().unwrap_or_default(),
+                        device_name: pot.name_of(d).to_string(),
                         page: dpage,
                         channel: ch,
                         controller: format!("{ctag}:{pin}"),
@@ -224,7 +221,7 @@ mod tests {
         assert_eq!(channel_of("A2"), Some(Channel::Do));
         assert_eq!(channel_of("L"), None);
         assert_eq!(channel_of("24V"), None);
-        assert_eq!(function_of(Channel::Di, "MKon_F").0, "A");
-        assert_eq!(function_of(Channel::Do, "MKon_K").0, "S");
+        assert_eq!(function_of(Channel::Di, &kxmodel::Family::new("Kon_F")).0, "A");
+        assert_eq!(function_of(Channel::Do, &kxmodel::Family::new("Kon_K")).0, "S");
     }
 }

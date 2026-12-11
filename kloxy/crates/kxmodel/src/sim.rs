@@ -7,21 +7,22 @@
 //! * Contact type: from the library name of the symbol ("Schliesser",
 //!   "Öffner", "Umschalter", "Hauptkontakt", "Schaltglied NC"), else from the
 //!   connection numbers (IEC 60947: x1–x2 / x5–x6 break, x3–x4 / x7–x8 make,
-//!   single digit 1–2, 3–4, 5–6 main poles). EWF's own kind letters
-//!   are not used: in the sample `LKon_NC` is a make contact ("Schliesser").
+//!   single digit 1–2, 3–4, 5–6 main poles). The letter of the symbol family
+//!   is not used for that: in the sample `LKon_NC` is a make contact ("Schliesser").
 //! * Who operates a contact: the root of its master chain (contact →
 //!   auxiliary block → coil, contact → cross reference block → switch).
-//!   Coils (`…Kon_K`) by their state; protective devices (`…_Q`, `…_F`)
+//!   Coils (family `Kon_K`) by their state; protective devices (letter `Q`, `F`)
 //!   are switched on (main poles closed; aux contacts of a circuit breaker
 //!   actuated while on, those of an overload relay only when tripped);
 //!   everything else (push buttons, switches, sensors) by hand.
 //! * A contact can be forced to the other state by hand (`forced`).
-//! * Coils and loads (`…Ger_M/H/E/R/Y`) are energized when their
+//! * Coils and loads (family `Ger_M/H/E/R/Y`) are energized when their
 //!   connections see a phase and a return (or two different phases).
 //! * Coil states are iterated to a fixed point starting from the previous
 //!   state, so self-holding circuits keep holding.
 
-use super::nets::Potentials;
+use crate::potentials::{PlacementFacts, Potentials};
+use crate::PlacementId;
 use std::collections::{BTreeSet, HashMap, HashSet};
 
 /// Kind of a time relay, from the library name of its coil
@@ -94,17 +95,17 @@ pub fn source_side(name: &str) -> Option<Side> {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct SimState {
     /// manually operated devices that are pressed / switched (root symbols)
-    pub actuated: HashSet<kxmodel::PlacementId>,
+    pub actuated: HashSet<PlacementId>,
     /// protective devices that are off / tripped
-    pub tripped: HashSet<kxmodel::PlacementId>,
+    pub tripped: HashSet<PlacementId>,
     /// contacts forced to the other state
-    pub forced: HashSet<kxmodel::PlacementId>,
+    pub forced: HashSet<PlacementId>,
     /// position of selector switches (1-0-2): 0 = middle, 1, 2
-    pub position: HashMap<kxmodel::PlacementId, u8>,
+    pub position: HashMap<PlacementId, u8>,
     /// coils energized after the last run
-    pub coils_on: HashSet<kxmodel::PlacementId>,
+    pub coils_on: HashSet<PlacementId>,
     /// state of the time relays (by coil)
-    pub timers: HashMap<kxmodel::PlacementId, Phase>,
+    pub timers: HashMap<PlacementId, Phase>,
 }
 
 /// A short circuit: sources of different potentials (a phase and a return, or two phases) are joined by closed contacts.
@@ -115,7 +116,7 @@ pub struct Short {
     /// names of the sources that meet, e.g. {"L+", "0V"}
     pub potentials: Vec<String>,
     /// closed contact paths inside the group: (sym, from, to)
-    pub contacts: Vec<(kxmodel::PlacementId, String, String)>,
+    pub contacts: Vec<(PlacementId, String, String)>,
 }
 
 /// Sources in one group that must never meet: a phase side and a return side, or two different phases L1/L2/L3.
@@ -135,13 +136,13 @@ pub struct SimResult {
     /// source names reaching each group, e.g. {"L1"} or {"N"}
     pub live: HashMap<usize, BTreeSet<String>>,
     /// energized coils and loads
-    pub energized: HashSet<kxmodel::PlacementId>,
-    pub coils_on: HashSet<kxmodel::PlacementId>,
-    pub timers: HashMap<kxmodel::PlacementId, Phase>,
+    pub energized: HashSet<PlacementId>,
+    pub coils_on: HashSet<PlacementId>,
+    pub timers: HashMap<PlacementId, Phase>,
     /// false if the coils kept switching (oscillating circuit)
     pub stable: bool,
     /// closed contact paths: (sym, from, to, potential a, potential b)
-    pub closed: Vec<(kxmodel::PlacementId, String, String, usize, usize)>,
+    pub closed: Vec<(PlacementId, String, String, usize, usize)>,
     /// short circuits: groups in which a phase and a return (or two phases) are joined
     pub shorts: Vec<Short>,
 }
@@ -164,18 +165,9 @@ pub enum Operator {
     Manual,
 }
 
-/// Kind parts: prefix letter, group ("Kon", "Ger" …), letter after '_'.
-fn parts(kind: &str) -> (char, &str, &str) {
-    let k = kind.trim();
-    let pre = k.chars().next().unwrap_or(' ');
-    let rest = k.get(1..).unwrap_or("");
-    let (grp, letter) = rest.split_once('_').unwrap_or((rest, ""));
-    (pre, grp, letter)
-}
-
-pub fn operator_of(kind: &str) -> Option<Operator> {
-    let (_, g, l) = parts(kind);
-    match (g, l) {
+/// How the family of a symbol is operated; `None` for a family that carries no switching state.
+pub fn operator_of(f: &PlacementFacts) -> Option<Operator> {
+    match (f.family.group(), f.family.letter()) {
         ("Kon", "K") => Some(Operator::Coil),
         ("Kon", "Q") => Some(Operator::Breaker),
         ("Kon", "F") => Some(Operator::Overload),
@@ -185,13 +177,12 @@ pub fn operator_of(kind: &str) -> Option<Operator> {
     }
 }
 
-fn is_coil(kind: &str) -> bool {
-    operator_of(kind) == Some(Operator::Coil)
+fn is_coil(f: &PlacementFacts) -> bool {
+    operator_of(f) == Some(Operator::Coil)
 }
 
-fn is_load(kind: &str) -> bool {
-    let (_, g, l) = parts(kind);
-    g == "Ger" && matches!(l, "M" | "H" | "E" | "R" | "Y")
+fn is_load(f: &PlacementFacts) -> bool {
+    f.family.group() == "Ger" && matches!(f.family.letter(), "M" | "H" | "E" | "R" | "Y")
 }
 
 /// Contact type from the library name.
@@ -268,18 +259,6 @@ pub fn paths(names: &[String], lib_name: &str) -> Vec<(usize, usize, bool, bool)
     v
 }
 
-/// Root of the master chain (contact → block → coil).
-pub fn root_of(pot: &Potentials, sym: kxmodel::PlacementId) -> kxmodel::PlacementId {
-    let mut s = sym;
-    for _ in 0..6 {
-        match pot.masters.get(&s) {
-            Some(&m) if m != s && pot.kinds.contains_key(&m) => s = m,
-            _ => break,
-        }
-    }
-    s
-}
-
 struct Dsu(Vec<usize>);
 impl Dsu {
     fn find(&mut self, x: usize) -> usize {
@@ -303,16 +282,18 @@ pub fn simulate(pot: &Potentials, state: &SimState) -> SimResult {
     let ids: Vec<usize> = pot.of_net.values().copied().collect::<BTreeSet<_>>().into_iter().collect();
     let idx: HashMap<usize, usize> = ids.iter().enumerate().map(|(i, p)| (*p, i)).collect();
     let pot_of = |page: i64, net: usize| pot.of_net.get(&(page, net)).and_then(|p| idx.get(p)).copied();
-    let mut syms: Vec<kxmodel::PlacementId> = pot.sym_pins.keys().copied().collect();
+    let mut syms: Vec<PlacementId> = pot.sym_pins.keys().copied().collect();
     syms.sort();
+    let unknown = PlacementFacts::default();
+    let fact = |s: PlacementId| pot.facts.get(&s).unwrap_or(&unknown);
     // static part: paths and their operator per symbol
     struct Path {
-        sym: kxmodel::PlacementId,
+        sym: PlacementId,
         a: usize,
         b: usize,
         no: bool,
         main: bool,
-        op: kxmodel::PlacementId,
+        op: PlacementId,
         how: Operator,
         /// selector switch: closed in this position
         pos: Option<u8>,
@@ -322,21 +303,21 @@ pub fn simulate(pot: &Potentials, state: &SimState) -> SimResult {
     }
     let mut all: Vec<Path> = Vec::new();
     for &s in &syms {
-        let kind = pot.kinds.get(&s).map(|k| k.as_str()).unwrap_or("");
-        if kind.contains("Kle") || kind.contains("Kab") || kind.to_ascii_lowercase().contains("abb") || is_coil(kind) || is_load(kind) {
+        let me = fact(s);
+        if me.is_terminal() || me.is_core() || me.class.is_reference() || is_coil(me) || is_load(me) {
             continue;
         }
-        let op = root_of(pot, s);
-        let Some(how) = operator_of(pot.kinds.get(&op).map(|k| k.as_str()).unwrap_or(kind)) else { continue };
+        let op = pot.root_of(s);
+        let Some(how) = operator_of(if pot.facts.contains_key(&op) { fact(op) } else { me }) else { continue };
         let pins = &pot.sym_pins[&s];
         let names: Vec<String> = pins.iter().map(|p| p.2.clone()).collect();
-        let lib = pot.sym_names.get(&s).map(|n| n.as_str()).unwrap_or("");
+        let lib = me.name.as_str();
         // selector switch (1-0-2): three connections, first = common,
         // second = position 1, third = position 2
-        if how == Operator::Manual && names.len() == 3 && parts(kind).2 == "S" {
+        if how == Operator::Manual && names.len() == 3 && me.family.letter() == "S" {
             // each pole (symbol) of the switch belongs to one position, in
             // the order of the symbols: first pole = position 1, second = 2
-            let ordinal = syms.iter().filter(|o| **o < s && root_of(pot, **o) == op && pot.sym_pins[*o].len() == 3 && parts(pot.kinds.get(*o).map(|k| k.as_str()).unwrap_or("")).2 == "S").count();
+            let ordinal = syms.iter().filter(|o| **o < s && pot.root_of(**o) == op && pot.sym_pins[*o].len() == 3 && fact(**o).family.letter() == "S").count();
             let pos = (ordinal as u8 + 1).min(2);
             for b in [1usize, 2] {
                 if let (Some(x), Some(y)) = (pot_of(pins[0].0, pins[0].1), pot_of(pins[b].0, pins[b].1)) {
@@ -384,9 +365,8 @@ pub fn simulate(pot: &Potentials, state: &SimState) -> SimResult {
     let sources: Vec<(String, usize)> = by_name.into_iter().filter_map(|(n, (_, p))| Some((n, *idx.get(&p)?))).collect();
     let mut coils_on = state.coils_on.clone();
     // time relays: coils whose library name says so
-    let timer_kinds: HashMap<kxmodel::PlacementId, TimerKind> =
-        syms.iter().filter(|s| is_coil(pot.kinds.get(s).map(|k| k.as_str()).unwrap_or(""))).filter_map(|s| Some((*s, timer_kind(pot.sym_names.get(s)?)?))).collect();
-    let mut phases: HashMap<kxmodel::PlacementId, Phase> = timer_kinds.keys().map(|c| (*c, state.timers.get(c).copied().unwrap_or(Phase::Idle))).collect();
+    let timer_kinds: HashMap<PlacementId, TimerKind> = syms.iter().filter(|s| is_coil(fact(**s))).filter_map(|s| Some((*s, timer_kind(&pot.fact(*s)?.name)?))).collect();
+    let mut phases: HashMap<PlacementId, Phase> = timer_kinds.keys().map(|c| (*c, state.timers.get(c).copied().unwrap_or(Phase::Idle))).collect();
     let mut out = SimResult::default();
     let mut stable = false;
     for _round in 0..30 {
@@ -440,10 +420,9 @@ pub fn simulate(pot: &Potentials, state: &SimState) -> SimResult {
             .collect();
         shorts.sort_by_key(|s| s.group);
         let short_roots: HashSet<usize> = shorts.iter().map(|s| s.group).collect();
-        let mut energized: HashSet<kxmodel::PlacementId> = HashSet::new();
+        let mut energized: HashSet<PlacementId> = HashSet::new();
         for &s in &syms {
-            let kind = pot.kinds.get(&s).map(|k| k.as_str()).unwrap_or("");
-            if !is_coil(kind) && !is_load(kind) {
+            if !is_coil(fact(s)) && !is_load(fact(s)) {
                 continue;
             }
             // a coil or load needs its connections on different potentials: a phase on one side, a return (or another
@@ -466,7 +445,7 @@ pub fn simulate(pot: &Potentials, state: &SimState) -> SimResult {
                 energized.insert(s);
             }
         }
-        let new_coils: HashSet<kxmodel::PlacementId> = energized.iter().copied().filter(|s| is_coil(pot.kinds.get(s).map(|k| k.as_str()).unwrap_or(""))).collect();
+        let new_coils: HashSet<PlacementId> = energized.iter().copied().filter(|s| is_coil(fact(*s))).collect();
         // time relays follow their coil
         let mut new_phases = phases.clone();
         for (c, kind) in &timer_kinds {

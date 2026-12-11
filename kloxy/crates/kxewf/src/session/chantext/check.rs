@@ -11,12 +11,6 @@ use std::sync::Arc;
 /// Text fields of a symbol that can hold an AKS (the sheet text objects with `sym`).
 const FIELDS: &[kxmodel::Field] = &[kxmodel::Field::Text(1), kxmodel::Field::Text(2), kxmodel::Field::Text(3), kxmodel::Field::Text(4), kxmodel::Field::Desc, kxmodel::Field::Note];
 
-/// Is this symbol kind an I/O box (channel)?
-pub fn is_channel_kind(kind: &str) -> bool {
-    let k = kind.trim().to_ascii_lowercase();
-    k.starts_with("lmod") || k.starts_with("labb_inp") || k.starts_with("labb_out")
-}
-
 /// A text field of a placed symbol (from the sheet facts).
 use crate::session::facts::SymText as Field;
 
@@ -75,7 +69,8 @@ impl Session {
                 (!v.is_empty()).then_some((*s, v))
             })
             .collect();
-        let kind_of = |s: kxmodel::PlacementId| pot.kinds.get(&s).map(|k| k.as_str()).unwrap_or("");
+        let unknown = kxmodel::PlacementFacts::default();
+        let fact_of = |s: kxmodel::PlacementId| pot.fact(s).unwrap_or(&unknown);
         // who is on which potential
         let mut by_pot: HashMap<usize, Vec<kxmodel::PlacementId>> = HashMap::new();
         for (sym, pins) in &pot.sym_pins {
@@ -87,8 +82,8 @@ impl Session {
         }
         // the AKS of a device: its own fields, then those of its sub-symbols
         let mut subs: HashMap<kxmodel::PlacementId, Vec<kxmodel::PlacementId>> = HashMap::new();
-        for s in pot.kinds.keys() {
-            let r = crate::session::sim::root_of(pot, *s);
+        for s in pot.facts.keys() {
+            let r = pot.root_of(*s);
             if r != *s {
                 subs.entry(r).or_default().push(*s);
             }
@@ -105,14 +100,14 @@ impl Session {
         };
 
         // the channels
-        let mut chans: Vec<kxmodel::PlacementId> = pot.kinds.iter().filter(|(_, k)| is_channel_kind(k)).map(|(s, _)| *s).collect();
+        let mut chans: Vec<kxmodel::PlacementId> = pot.facts.iter().filter(|(_, f)| f.is_channel()).map(|(s, _)| *s).collect();
         chans.sort();
         let mut infos: Vec<ChannelInfo> = Vec::new();
         for c in chans {
             let Some(&(page, obj, at)) = symb.get(&c) else { continue };
             let fs = fields.get(&c).cloned().unwrap_or_default();
             let channel = fs.iter().filter(|f| f.field == kxmodel::Field::Desc).find_map(|f| f.text.split_whitespace().next().and_then(channel_of));
-            let k = kind_of(c).to_ascii_lowercase();
+            let k = fact_of(c).family.letter().to_ascii_lowercase();
             let input = channel.map(|ch| matches!(ch, Channel::Di | Channel::Ai)).or(if k.contains("inp") {
                 Some(true)
             } else if k.contains("out") {
@@ -127,13 +122,12 @@ impl Session {
             for (pg, net, _) in pot.sym_pins.get(&c).into_iter().flatten() {
                 let Some(p) = pot.of_net.get(&(*pg, *net)) else { continue };
                 for s in by_pot.get(p).into_iter().flatten() {
-                    let ks = kind_of(*s);
-                    let kl = ks.to_ascii_lowercase();
-                    if *s == c || ks.contains("Kle") || ks.contains("Kab") || kl.starts_with("labb") || is_channel_kind(ks) || kl.contains("mod_") {
+                    let f = fact_of(*s);
+                    if *s == c || f.is_terminal() || f.is_core() || f.is_break() || f.is_channel() || f.class == kxmodel::Class::PlcModule {
                         continue;
                     }
-                    let root = crate::session::sim::root_of(pot, *s);
-                    if is_channel_kind(kind_of(root)) || kind_of(root).to_ascii_lowercase().contains("mod_") {
+                    let root = pot.root_of(*s);
+                    if fact_of(root).is_channel() || fact_of(root).class == kxmodel::Class::PlcModule {
                         continue;
                     }
                     if !devices.contains(&root) {
@@ -292,7 +286,7 @@ impl Session {
         let tokens = infos.iter().map(|i| (i.sym, i.point.as_ref().map(|p| p.2.clone()))).collect();
         let mut devices = HashMap::new();
         for s in fields.keys() {
-            if crate::session::sim::root_of(pot, *s) == *s && !is_channel_kind(kind_of(*s)) {
+            if pot.root_of(*s) == *s && !fact_of(*s).is_channel() {
                 if let Some(a) = device_aks(*s) {
                     devices.insert(*s, a.prefix(sep));
                 }
