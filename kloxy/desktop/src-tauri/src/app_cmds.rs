@@ -152,6 +152,12 @@ pub async fn pages_remove(core: State<'_, CoreHandle>, nums: Vec<i64>) -> Result
     core.call_r(move |c| c.pages_remove(&nums)).await
 }
 
+/// Adds a sheet from a sheet template (`.kxt`, or an old `.ewd` page of the company).
+#[tauri::command]
+pub async fn page_from_template(core: State<'_, CoreHandle>, num: i64, path: String, title: String) -> Result<kxcore::pages::PageOut, String> {
+    core.call_r(move |c| c.page_from_template(num, std::path::Path::new(&path), &title)).await
+}
+
 #[tauri::command]
 pub async fn page_insert(core: State<'_, CoreHandle>, num: i64, src: String, src_num: i64, title: String) -> Result<kxcore::pages::PageOut, String> {
     core.call_r(move |c| c.page_insert(num, &src, src_num, &title)).await

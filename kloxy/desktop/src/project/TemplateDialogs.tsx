@@ -73,7 +73,7 @@ export function NewSheet() {
         applyPages(r.info, target, r.message);
       } else if (src === "vorlage") {
         const name = rows.find((r) => r.n.path === tpl)?.n.name ?? "";
-        const r = await core.pageInsert(target, tpl, 0, title.trim() || name);
+        const r = await core.pageFromTemplate(target, tpl, title.trim() || name);
         applyPages(r.info, target, r.message);
       } else if (st && (card || whole)) {
         const parts = [`station=${st.id}`, whole ? "art=station" : `steckplatz=${card?.slot}`, `blatt=${target}`, `formular=${argVal(form)}`];

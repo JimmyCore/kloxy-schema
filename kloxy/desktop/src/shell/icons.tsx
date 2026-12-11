@@ -95,6 +95,7 @@ export const ICONS: Record<string, Icon> = {
   "ver.save": GitCommit,
   "proj.data": IdentificationCard,
   "proj.company": Buildings,
+  "tpl.convert": FileArrowUp,
   "proj.addressbook": AddressBook,
   "proj.create": FilePlus,
   "proj.join": FileArrowUp,

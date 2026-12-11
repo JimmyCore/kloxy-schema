@@ -28,5 +28,6 @@ mod sheet_layout;
 mod solution;
 mod struktur;
 mod suche;
+mod templates;
 mod twin;
 mod verweise;

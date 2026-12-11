@@ -324,6 +324,7 @@ fn main() {
             app_cmds::page_remove,
             app_cmds::pages_remove,
             app_cmds::page_insert,
+            app_cmds::page_from_template,
             app_cmds::pages_of,
             app_cmds::new_project,
             app_cmds::output_name,

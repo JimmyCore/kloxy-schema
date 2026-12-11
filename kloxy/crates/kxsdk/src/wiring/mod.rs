@@ -12,3 +12,4 @@ pub mod group;
 pub mod kits;
 pub mod linemode;
 pub mod rails;
+pub mod template;

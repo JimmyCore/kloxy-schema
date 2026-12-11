@@ -7,6 +7,7 @@
 //! - [`store`]: the project as a store of model operations.
 //! - [`history`]: undo steps of the project, merged with what someone else did since.
 //! - [`drawing`]: elements kept apart from any sheet, to be placed again (macros, typicals).
+//! - [`template`]: a sheet template, the form and the drawing a new sheet starts from.
 //!
 //! This crate knows no other format; converting from and to EWF is done above it. It reads files from outside, so it has
 //! no `unsafe` code.
@@ -23,6 +24,7 @@ pub mod map;
 pub mod model;
 mod nets;
 pub mod store;
+pub mod template;
 
 pub use folder::{Folder, Saved};
 
@@ -39,6 +41,8 @@ pub fn schema() -> String {
         "forms.jsonl": schema_for!(file::FormRec),
         "sheets/<number>.jsonl, first line": schema_for!(file::SheetHead),
         "sheets/<number>.jsonl, other lines": schema_for!(file::Item),
+        "<name>.kxd (macro, typical)": schema_for!(drawing::Drawing),
+        "<name>.kxt (sheet template)": schema_for!(template::SheetTemplate),
     });
     let mut out = serde_json::to_string_pretty(&files).expect("schemas serialize");
     out.push('\n');

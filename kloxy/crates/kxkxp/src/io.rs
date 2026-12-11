@@ -232,6 +232,18 @@ pub fn project_texts(data: &ProjectData) -> Vec<(&'static str, String)> {
     ]
 }
 
+/// The text of a whole-file JSON document (a drawing, a template) within the limits: refused with a message that names
+/// the limit when it is too large or nested too deep. `what` is the German name of the document.
+pub fn check_text(text: &str, what: &str) -> Result<(), String> {
+    if text.len() > MAX_FILE_BYTES {
+        return Err(format!("Die {what} ist zu gross: {} MB, erlaubt sind höchstens {} MB.", text.len().div_ceil(1024 * 1024), MAX_FILE_BYTES / (1024 * 1024)));
+    }
+    if depth(text) > MAX_DEPTH {
+        return Err(format!("Die {what} ist zu tief verschachtelt, erlaubt sind höchstens {MAX_DEPTH} Ebenen."));
+    }
+    Ok(())
+}
+
 /// The bytes of a file, refused with `InvalidData` before reading when it is over [`MAX_FILE_BYTES`].
 pub fn read_limited(path: &Path) -> std::io::Result<Vec<u8>> {
     use std::io::Read;

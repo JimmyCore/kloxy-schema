@@ -154,9 +154,12 @@ pub fn exec_arg(w: &mut Workspace, id: &str, arg: Option<&str>) -> CommandOut {
 
 fn exec_core(w: &mut Workspace, id: &str, arg: Option<&str>) -> CommandOut {
     let spec = spec(id);
-    // program settings belong to no schematic: also without an open one (today only `app.settings`)
+    // program settings and the company folder belong to no schematic: also without an open one
     if spec.is_some_and(|c| c.scope == Scope::App) {
-        return crate::base::settings::command(w, arg);
+        return match id {
+            "tpl.convert" => crate::plant::templates::convert_cmd(w, arg),
+            _ => crate::base::settings::command(w, arg),
+        };
     }
     if !w.doc.is_open() {
         return failed(w, "Kein Schema geöffnet.");

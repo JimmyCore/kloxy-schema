@@ -124,8 +124,11 @@ impl Workspace {
         Ok((PageOut { message: r.message, info: self.info() }, map))
     }
 
-    /// Inserts page `src_num` of schematic `src` as page `num`.
+    /// Inserts page `src_num` of schematic `src` as page `num`. A sheet template (`.kxt`) is added as a template is.
     pub fn page_insert(&mut self, num: i64, src: &str, src_num: i64, title: &str) -> Result<PageOut, String> {
+        if crate::plant::templates::is_kloxy(Path::new(src)) {
+            return self.page_from_template(num, Path::new(src), title);
+        }
         let (p, t) = (PathBuf::from(src), title.to_string());
         let out = self.page_op(format!("Blatt {src_num} als Blatt {num} eingesetzt."), move |s| s.insert_page_from(num, &p, Some(src_num), &t))?;
         // a template from an earlier library: its boxes become the I/O box in the same step

@@ -5,10 +5,11 @@ use crate::file::{DeviceRec, Item, PlacementRec, ProjectData, Rect, SheetFile, S
 use crate::store::Project;
 use kxmodel::ElementId;
 use kxmodel::SheetId;
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeSet, HashMap, HashSet};
 
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Drawing {
     /// in drawing order, with the ids they had on their sheet
     pub items: Vec<Item>,
@@ -29,12 +30,7 @@ impl Drawing {
     /// The drawing of a file's text. Text over the limits of the files ([`crate::io::MAX_FILE_BYTES`],
     /// [`crate::io::MAX_DEPTH`]) is refused with a message that names the limit.
     pub fn from_text(text: &str) -> Result<Drawing, String> {
-        if text.len() > crate::io::MAX_FILE_BYTES {
-            return Err(format!("Die Zeichnung ist zu gross: {} MB, erlaubt sind höchstens {} MB.", text.len().div_ceil(1024 * 1024), crate::io::MAX_FILE_BYTES / (1024 * 1024)));
-        }
-        if crate::io::depth(text) > crate::io::MAX_DEPTH {
-            return Err(format!("Die Zeichnung ist zu tief verschachtelt, erlaubt sind höchstens {} Ebenen.", crate::io::MAX_DEPTH));
-        }
+        crate::io::check_text(text, "Zeichnung")?;
         serde_json::from_str(text).map_err(|e| e.to_string())
     }
 

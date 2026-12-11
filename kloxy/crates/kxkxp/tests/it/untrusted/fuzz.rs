@@ -4,6 +4,7 @@
 use crate::format::fixture::{project, sheet, Dir};
 use kxkxp::drawing::Drawing;
 use kxkxp::store::Project;
+use kxkxp::template::SheetTemplate;
 use kxkxp::Folder;
 use kxmodel::edit::Store;
 use kxmodel::{ElementId, SheetId};
@@ -96,6 +97,17 @@ fn a_damaged_drawing_is_read_or_refused() {
 }
 
 #[test]
+fn a_damaged_template_is_read_or_refused() {
+    let template = SheetTemplate { title: "Steuerung".into(), form: project().forms.first().cloned(), drawing: Drawing::from_text(&drawing_text()).unwrap(), ..Default::default() };
+    let found = fuzz::run("kxt", &[template.to_text().into_bytes()], 0, 300, 8, LIMIT, |data| {
+        if let Ok(t) = SheetTemplate::from_text(&String::from_utf8_lossy(data)) {
+            let _ = (t.drawing.bbox(), t.to_text());
+        }
+    });
+    found.assert_none("kxt", 8);
+}
+
+#[test]
 #[ignore = "tief: 5000 damaged inputs per file of a project and per drawing, a few minutes"]
 fn tief_damaged_files_never_panic() {
     let env = |k: &str, d: u64| std::env::var(k).ok().and_then(|v| v.parse().ok()).unwrap_or(d);
@@ -104,6 +116,9 @@ fn tief_damaged_files_never_panic() {
     for (n, file) in ["project.json", "devices.jsonl", "placements.jsonl", "potentials.jsonl", "symbols.jsonl", "forms.jsonl", "sheets/101.jsonl", "sheets/102.jsonl"].iter().enumerate() {
         found.merge(damaged_file(file, cases, seed + n as u64));
     }
+    found.merge(fuzz::run("kxt-deep", &[SheetTemplate::default().to_text().into_bytes()], 0, cases, seed, LIMIT, |data| {
+        let _ = SheetTemplate::from_text(&String::from_utf8_lossy(data));
+    }));
     found.merge(fuzz::run("kxd-deep", &[drawing_text().into_bytes()], 0, cases, seed, LIMIT, |data| {
         let _ = Drawing::from_text(&String::from_utf8_lossy(data));
     }));

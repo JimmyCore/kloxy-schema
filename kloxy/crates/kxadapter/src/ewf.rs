@@ -17,6 +17,7 @@ mod adapter;
 mod loss;
 mod reader;
 mod reread;
+mod template;
 mod to_ewf;
 mod twin;
 
@@ -24,6 +25,7 @@ pub use adapter::EwfAdapter;
 pub use loss::{Loss, LossKind, LossList};
 pub use reader::{EwfForms, EwfSymbols};
 pub use reread::{reread, resolve, Choice, Conflict, Reread, SheetChange, Taken};
+pub use template::{template_from_ewd, template_of};
 pub use to_ewf::{folder_to_ewf, to_ewf};
 pub use twin::{hash_files, hash_twin, losses, open_twin, twin_path, write_back, EwfLink, Twin, TwinState, WriteBack, LINK_FILE};
 
@@ -510,7 +512,8 @@ fn macro_register(m: &Sheet, d: &Drawing) -> (Vec<file::DeviceRec>, Vec<file::Pl
     let mut placements = Vec::new();
     for (id, p) in by_id.iter().filter(|(id, _)| wanted.contains(id)) {
         let main = main_of(p).unwrap_or(*id);
-        let tag = by_id.get(&main).map(|x| x.tag()).unwrap_or_default();
+        // the register keeps a tag without its prefix
+        let tag = by_id.get(&main).map(|x| x.tag().trim_start_matches('-').to_string()).unwrap_or_default();
         if !tag.is_empty() && !devices.iter().any(|x| x.id == main) {
             devices.push(file::DeviceRec { id: main, tag, class: map::class_rec(p.class), plant: String::new(), place: String::new(), attrs: Default::default() });
         }

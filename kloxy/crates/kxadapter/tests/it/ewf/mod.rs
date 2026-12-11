@@ -13,6 +13,7 @@ mod placed;
 mod placing;
 mod round_trip;
 mod rules;
+mod template;
 mod undo;
 
 use kxewf::session::Session;

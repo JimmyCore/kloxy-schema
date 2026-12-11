@@ -5,8 +5,8 @@
 //! * `proj.plant.change` (Anlage/Ort ändern): `=plant` and `+place` for pages from to; the devices follow.
 //! * `proj.levels` (Ebenen): `==function` per plant and `++place` per place after IEC 81346 (plant model only).
 //! * `sheet.props` (Blatt-Eigenschaften): title, `=plant`, `+place`, index of a page.
-//! * `sheet.kind` (Blattart): automatic, electrical, principle; `sheet.template` (save a page as a template, EWF only:
-//!   a template is an EWF document and a kloxy sheet has no writer for one sheet).
+//! * `sheet.kind` (Blattart): automatic, electrical, principle; `sheet.template` (save a page as an EWF document, EWF
+//!   only: a kloxy sheet is saved as a template of the company with `tpl.save`).
 //!
 //! Changes to the schematic are one undo step. Where a kloxy project keeps its own record (names of plants and
 //! places, kind of a sheet) the change is part of that step. On EWF the levels, the page kind and the plant names are
@@ -196,6 +196,15 @@ impl Document {
         book.sheets().into_iter().map(|info| PageRow { head: self.page_head(info.number), info }).collect()
     }
 
+    /// The kind the person chose for page `num`; `None` while it is estimated from the drawing.
+    pub(crate) fn chosen_kind(&self, num: i64) -> Option<kxmodel::SheetKind> {
+        match self.sheet_choice(num) {
+            SheetKind::Auto => None,
+            SheetKind::Electrical => Some(kxmodel::SheetKind::Electrical),
+            SheetKind::Principle => Some(kxmodel::SheetKind::Principle),
+        }
+    }
+
     /// The kind the user chose for page `num`; `Auto` while it is estimated from the drawing.
     fn sheet_choice(&self, num: i64) -> SheetKind {
         match &self.session {
@@ -250,7 +259,7 @@ impl Document {
         st::structure_info(rows.as_deref(), self.has_project(), &self.level_names().anlagen, forms, default_form)
     }
 
-    fn guard(&self) -> Result<(), String> {
+    pub(crate) fn guard(&self) -> Result<(), String> {
         if !self.is_open() {
             return Err("Kein Schema geöffnet.".into());
         }
@@ -258,7 +267,7 @@ impl Document {
         Ok(())
     }
 
-    fn guard_project(&self) -> Result<(), String> {
+    pub(crate) fn guard_project(&self) -> Result<(), String> {
         self.guard()?;
         if self.session.as_ref().is_some_and(|s| s.project().is_none()) {
             return Err("Anlagen und Orte gibt es nur in Projekten (.ewf), nicht im Einzelblatt.".into());

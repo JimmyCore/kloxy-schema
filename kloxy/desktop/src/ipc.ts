@@ -303,6 +303,7 @@ export const core = {
   pageRemove: (num: number) => invoke<PageOut>("page_remove", { num }),
   pagesRemove: (nums: number[]) => invoke<PageOut>("pages_remove", { nums }),
   pageInsert: (num: number, src: string, srcNum: number, title: string) => invoke<PageOut>("page_insert", { num, src, srcNum, title }),
+  pageFromTemplate: (num: number, path: string, title: string) => invoke<PageOut>("page_from_template", { num, path, title }),
   pagesOf: (path: string) => invoke<[number, string][]>("pages_of", { path }),
   newProject: (name: string, folder: string, template: string, form: string, title: string, discard?: boolean, format?: string) => invoke<Workspace>("new_project", { name, folder, template, form, title, discard, format }),
   outputName: (page: number, ext: string) => invoke<string>("output_name", { page, ext }),
