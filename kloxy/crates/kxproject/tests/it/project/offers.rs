@@ -112,3 +112,43 @@ fn the_status_of_a_plant_follows_offers_orders_and_progress() {
     ok(&mut s.p, Edit::Set(s.plant.into(), Object::Plant(started)));
     assert_eq!(s.p.plant_status(s.plant), Some(PlantStatus::InProgress));
 }
+
+#[test]
+fn an_offer_sums_its_positions_with_discount_vat_and_rappen_rounding() {
+    let mut s = sample();
+    let id = draft(&mut s);
+    let mut o = get(&s, id);
+    o.positions.push(OfferPosition {
+        number: "531.900".into(),
+        text: "Inbetriebnahme".into(),
+        unit: "psch".into(),
+        quantity: Quantity::Manual(1.0),
+        price: Price::Manual(Money(120_033)),
+        plant: None,
+    });
+    o.discount = Rate(300);
+    o.vat = Rate(810);
+    // 24 × 85.00 + 1'200.33 = 3'240.33; less 3 % = 97.21; plus 8.1 % of 3'143.12 = 254.59; 3'397.71 → 3'397.70
+    let t = o.totals(&[(24.0, Money(8_500)), (1.0, Money(120_033))]);
+    assert_eq!(o.totals_of(Money(-10_000)).gross, Money(-10_485), "a difference keeps its sign");
+    assert_eq!((t.net, t.discount, t.vat, t.gross), (Money(324_033), Money(9_721), Money(25_459), Money(339_770)));
+    assert_eq!(line_amount(2.5, Money(1_001)), Money(2_503));
+}
+
+#[test]
+fn freezing_states_the_model_values_and_a_new_version_follows_the_model_again() {
+    let mut s = sample();
+    let id = draft(&mut s);
+    let mut o = get(&s, id);
+    let e = o.freeze(&[(24.0, None)]).unwrap_err();
+    assert!(e.contains("531.100"), "{e}");
+    o.freeze(&[(24.0, Some(Money(8_500)))]).unwrap();
+    assert!(o.is_frozen());
+    assert_eq!((o.positions[0].quantity.stated(), o.positions[0].price.stated()), (Some(24.0), Some(Money(8_500))));
+    o.status = OfferStatus::Sent;
+    ok(&mut s.p, Edit::Set(id.into(), Object::Offer(o.clone())));
+
+    let next = o.next_version();
+    assert_eq!((next.version, next.status, next.positions[0].quantity.stated()), (2, OfferStatus::Draft, None));
+    add(&mut s.p, Object::Offer(next), offer);
+}

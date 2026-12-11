@@ -193,6 +193,7 @@ export const COMMANDS: Command[] = [
   { id: "proj.data", label: "Projektdaten", cmd: "PROJEKTDATEN", desc: "Projektnummer, Kunde, Bearbeiter … und ihr Ziel im Schriftfeld", own: true, run: () => openPanel("proj.data") },
   { id: "proj.company", label: "Firmenprofil", cmd: "FIRMENPROFIL", desc: "Firmentexte, Logo und Standardformular im Firmenordner", own: true, run: () => openPanel("proj.company") },
   { id: "proj.buildings", label: "Gebäude und Anlagen", cmd: "GEBAEUDE", desc: "Areal, Gebäude, Geschosse, Räume und Zonen des Projekts, aus IFC eingelesen oder von Hand; Räume als Orte (++); Anlagen mit Gewerk, Stand und versorgten Räumen", own: true, run: () => openPanel("proj.buildings") },
+  { id: "proj.offers", label: "Offerten", cmd: "OFFERTEN", desc: "Offerten des Projekts: Mengen im Schema gezählt, Preise aus dem Artikelstamm, beim Versand festgehalten; zeigt, was sich seither im Schema geändert hat", own: true, run: () => openPanel("proj.offers") },
   { id: "proj.attributes", label: "Merkmale", cmd: "MERKMALE", desc: "Eigene Merkmale der Firma für Projekt, Anlagen, Räume und andere Objekte (z. B. Garantie bis); erscheinen in jedem Projekt, in Listen und bei den Objekten", own: true, run: () => openPanel("proj.attributes") },
   { id: "proj.addressbook", label: "Adressbuch", cmd: "ADRESSBUCH", desc: "Firmen und Personen für alle Projekte, Einlesen aus vCard, CSV und Excel", own: true, run: () => openPanel("proj.addressbook") },
   { id: "proj.number", label: "Nummerieren", cmd: "NUMMERIEREN", stage: T4 },

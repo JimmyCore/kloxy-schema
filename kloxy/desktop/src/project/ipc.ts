@@ -7,6 +7,7 @@ import type { CommandOut, Flags, FormInfo, Workspace } from "../ipc";
 import type { ListData, ListField } from "../cabinet/ipc";
 import type { DefEntry, ListDef, ListLibrary, Origin, Preview } from "../lists/listDefs";
 import type { AttributeDef, AttributesOut, ValueRow } from "./attributes";
+import type { OfferIn, OffersOut, OfferView } from "./offers";
 import type { PlantOut, SpaceIn, StructureOut } from "./buildings";
 import type { AddressBook, BookCompany, BookOut, PartyRow } from "./addressBook";
 import type { Choice, Fact, ProjectState } from "./solutionLogic";
@@ -296,6 +297,16 @@ export const proj = {
   bookSet: (key: string, company: BookCompany) => invoke<BookOut>("address_book_set", { key, company }),
   bookRemove: (key: string) => invoke<BookOut>("address_book_remove", { key }),
   bookImport: (file: string) => invoke<BookOut>("address_book_import", { file }),
+
+  offers: () => invoke<OffersOut>("offers"),
+  offer: (id: string) => invoke<OfferView>("offer", { id }),
+  offerNew: (customer: string) => invoke<CommandOut>("offer_new", { customer }),
+  offerSet: (id: string, offer: OfferIn) => invoke<CommandOut>("offer_set", { id, offer }),
+  offerFromModel: (id: string) => invoke<CommandOut>("offer_from_model", { id }),
+  offerSend: (id: string) => invoke<CommandOut>("offer_send", { id }),
+  offerDecide: (id: string, accepted: boolean) => invoke<CommandOut>("offer_decide", { id, accepted }),
+  offerNewVersion: (id: string) => invoke<CommandOut>("offer_new_version", { id }),
+  offerRemove: (id: string) => invoke<CommandOut>("offer_remove", { id }),
 
   attributes: () => invoke<AttributesOut>("company_attributes"),
   attributeSet: (old: [string, string] | null, def: AttributeDef) => invoke<AttributesOut>("company_attribute_set", { old, def }),

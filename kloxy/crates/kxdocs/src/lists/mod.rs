@@ -3,7 +3,7 @@
 //! lines (device list, I/O list, parts list; replaced when written again). Lists as tables point each row at its
 //! devices; a change in the table goes through the same session functions as the properties on the sheet.
 
-mod data;
+pub(crate) mod data;
 mod def;
 mod edit;
 mod engine;

@@ -5,6 +5,7 @@ pub mod articles;
 pub mod cabinet;
 pub mod evaluations;
 pub mod lists;
+pub mod offers;
 pub mod project;
 pub mod revisions;
 pub mod revview;

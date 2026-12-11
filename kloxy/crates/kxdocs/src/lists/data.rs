@@ -111,7 +111,7 @@ pub fn data_of(s: &mut Session, src: Sources, def: &ListDef) -> Result<ListData,
 }
 
 /// The records a definition reads, with what its subject needs loaded first.
-fn records_of(s: &mut Session, src: Sources, def: &ListDef) -> Result<Vec<Record>, String> {
+pub(crate) fn records_of(s: &mut Session, src: Sources, def: &ListDef) -> Result<Vec<Record>, String> {
     if s.project().is_none() {
         return Err(NOT_A_PROJECT.into());
     }

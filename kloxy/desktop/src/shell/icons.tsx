@@ -3,6 +3,7 @@
 import type { Icon } from "@phosphor-icons/react";
 import {
   Tag,
+  Receipt,
   AlignBottom, AlignCenterHorizontal, ArrowSquareOut, SquaresFour as LayoutReset, AlignCenterVertical, AlignLeft, AlignRight, AlignTop, ArrowArcRight,
   ArrowClockwise, ArrowCounterClockwise, ArrowsClockwise, ArrowsDownUp, ArrowsHorizontal, ArrowsLeftRight,
   ArrowsOutCardinal, ArrowsVertical, AddressBook, Books, Columns, Broom, Buildings, CalendarBlank, CaretDown, CaretUp, ChatCenteredText,
@@ -96,6 +97,7 @@ export const ICONS: Record<string, Icon> = {
   "proj.addressbook": AddressBook,
   "proj.buildings": Buildings,
   "proj.attributes": Tag,
+  "proj.offers": Receipt,
   "proj.number": ListNumbers,
   "proj.tagrule": Path,
   "proj.translate": Translate,
