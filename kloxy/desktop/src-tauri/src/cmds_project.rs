@@ -8,6 +8,7 @@ use kxcore::buildings::{PlantIn, SpaceIn, StructureOut};
 use kxcore::listdefs::ListLibrary;
 use kxcore::lists::{SheetOut, TableOut};
 use kxcore::listtable::CellsOut;
+use kxcore::offers::{OfferIn, OfferView, OffersOut};
 use kxcore::parties::{BookOut, PartyRow};
 use kxcore::projdata::CompanyInfo;
 use kxcore::solution::ProjectState;
@@ -185,6 +186,58 @@ pub async fn attribute_values(core: State<'_, CoreHandle>, holder: Holder) -> Re
 #[tauri::command]
 pub async fn attribute_value_set(core: State<'_, CoreHandle>, holder: Holder, attribute: ObjectId, text: String) -> Result<CommandOut, String> {
     core.call(move |c| c.attribute_value_set(holder, attribute, &text)).await
+}
+
+// ---------------------------------------------------------------- offers
+
+/// The offers of the open project and what a position can refer to.
+#[tauri::command]
+pub async fn offers(core: State<'_, CoreHandle>) -> Result<OffersOut, String> {
+    core.call(|c| c.offers()).await
+}
+
+/// One offer with its values now, sums and differences to the schematic.
+#[tauri::command]
+pub async fn offer(core: State<'_, CoreHandle>, id: ObjectId) -> Result<OfferView, String> {
+    core.call_r(move |c| c.offer(id)).await
+}
+
+#[tauri::command]
+pub async fn offer_new(core: State<'_, CoreHandle>, customer: ObjectId) -> Result<CommandOut, String> {
+    core.call(move |c| c.offer_new(customer)).await
+}
+
+/// Changes the head and positions of a draft (one undo step).
+#[tauri::command]
+pub async fn offer_set(core: State<'_, CoreHandle>, id: ObjectId, offer: OfferIn) -> Result<CommandOut, String> {
+    core.call(move |c| c.offer_set(id, offer)).await
+}
+
+/// Adds a position per plant and article of the schematic the draft does not have yet.
+#[tauri::command]
+pub async fn offer_from_model(core: State<'_, CoreHandle>, id: ObjectId) -> Result<CommandOut, String> {
+    core.call(move |c| c.offer_from_model(id)).await
+}
+
+/// Sends a draft: quantities and prices are frozen.
+#[tauri::command]
+pub async fn offer_send(core: State<'_, CoreHandle>, id: ObjectId) -> Result<CommandOut, String> {
+    core.call(move |c| c.offer_send(id)).await
+}
+
+#[tauri::command]
+pub async fn offer_decide(core: State<'_, CoreHandle>, id: ObjectId, accepted: bool) -> Result<CommandOut, String> {
+    core.call(move |c| c.offer_decide(id, accepted)).await
+}
+
+#[tauri::command]
+pub async fn offer_new_version(core: State<'_, CoreHandle>, id: ObjectId) -> Result<CommandOut, String> {
+    core.call(move |c| c.offer_new_version(id)).await
+}
+
+#[tauri::command]
+pub async fn offer_remove(core: State<'_, CoreHandle>, id: ObjectId) -> Result<CommandOut, String> {
+    core.call(move |c| c.offer_remove(id)).await
 }
 
 // ---------------------------------------------------------------- company profile

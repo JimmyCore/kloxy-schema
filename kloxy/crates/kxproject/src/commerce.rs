@@ -129,7 +129,81 @@ pub struct Offer {
     pub status: OfferStatus,
 }
 
+/// The sums of an offer.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize)]
+pub struct Totals {
+    /// sum of the positions
+    pub net: Money,
+    pub discount: Money,
+    pub vat: Money,
+    /// net less discount plus VAT, rounded to 5 Rappen
+    pub gross: Money,
+}
+
+/// `quantity × price`, rounded to the Rappen.
+pub fn line_amount(quantity: f64, price: Money) -> Money {
+    Money((quantity * price.0 as f64).round() as i64)
+}
+
+/// `amount × rate`, rounded to the Rappen.
+fn part(amount: Money, rate: Rate) -> Money {
+    Money((amount.0 as f64 * f64::from(rate.0) / 10_000.0).round() as i64)
+}
+
 impl Offer {
+    /// The sums, with the quantity and price of each position in `values` (the stated ones, or the model's while they
+    /// still follow it).
+    pub fn totals(&self, values: &[(f64, Money)]) -> Totals {
+        let net = Money(values.iter().take(self.positions.len()).map(|(q, pr)| line_amount(*q, *pr).0).sum());
+        self.totals_of(net)
+    }
+
+    /// Discount, VAT and the rounded total of the net amount `net` under this offer's rates.
+    pub fn totals_of(&self, net: Money) -> Totals {
+        let discount = part(net, self.discount);
+        let vat = part(Money(net.0 - discount.0), self.vat);
+        let raw = net.0 - discount.0 + vat.0;
+        Totals { net, discount, vat, gross: Money((raw as f64 / 5.0).round() as i64 * 5) }
+    }
+
+    /// States every quantity and price that still follows the model or the article master, as sending needs:
+    /// `values` holds per position the model's quantity and the master's price. Refused with the positions that have
+    /// no price.
+    pub fn freeze(&mut self, values: &[(f64, Option<Money>)]) -> Result<(), String> {
+        if values.len() != self.positions.len() {
+            return Err("Die Werte passen nicht zu den Positionen.".into());
+        }
+        let missing: Vec<String> =
+            self.positions.iter().zip(values).filter(|(p, v)| p.price.stated().is_none() && v.1.is_none()).map(|(p, _)| if p.number.is_empty() { p.text.clone() } else { p.number.clone() }).collect();
+        if !missing.is_empty() {
+            return Err(format!("Ohne Preis im Artikelstamm: {}. Preis von Hand setzen oder im Artikelstamm nachtragen.", missing.join(", ")));
+        }
+        for (p, (q, pr)) in self.positions.iter_mut().zip(values) {
+            if let Quantity::Counted { frozen: f @ None, .. } = &mut p.quantity {
+                *f = Some(*q);
+            }
+            if let Price::Article { frozen: f @ None, .. } = &mut p.price {
+                *f = *pr;
+            }
+        }
+        Ok(())
+    }
+
+    /// The next version of this offer: a draft with the same number whose counted quantities and article prices
+    /// follow the model again.
+    pub fn next_version(&self) -> Offer {
+        let mut o = Offer { version: self.version + 1, status: OfferStatus::Draft, date: None, ..self.clone() };
+        for p in &mut o.positions {
+            if let Quantity::Counted { frozen, .. } = &mut p.quantity {
+                *frozen = None;
+            }
+            if let Price::Article { frozen, .. } = &mut p.price {
+                *frozen = None;
+            }
+        }
+        o
+    }
+
     /// Are all quantities and prices stated, as a sent offer needs them?
     pub fn is_frozen(&self) -> bool {
         self.positions.iter().all(|p| p.quantity.stated().is_some() && p.price.stated().is_some())

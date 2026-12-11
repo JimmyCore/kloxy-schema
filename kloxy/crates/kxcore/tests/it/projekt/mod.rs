@@ -13,6 +13,7 @@ mod kennzeichnung_referenz;
 mod kloxy;
 mod kloxy_makro;
 mod kontextmenue;
+mod offers;
 mod pruefungen;
 mod sheet_layout;
 mod solution;

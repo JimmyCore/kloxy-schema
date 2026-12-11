@@ -12,6 +12,7 @@ pub mod listdefs;
 pub mod lists;
 pub mod listtable;
 pub mod macros;
+pub mod offers;
 pub mod output;
 pub mod parties;
 pub(crate) mod pathguard;

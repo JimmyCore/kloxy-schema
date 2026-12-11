@@ -14,6 +14,7 @@ import { store } from "../../state";
 import { CompanyPanel, ProjectDataPanel, SettingsPanel, TranslatePanel } from "../../project/ProjectPanels";
 import { AddressBookPanel } from "../../project/panels/AddressBookPanel";
 import { AttributesPanel } from "../../project/panels/AttributesPanel";
+import { OffersPanel } from "../../project/panels/OffersPanel";
 import { BuildingsPanel } from "../../project/panels/BuildingsPanel";
 import { RevisionsPanel } from "../../project/RevListPanels";
 import { STRUCTURE_PANELS } from "../../plant/StructurePanels";
@@ -25,7 +26,7 @@ import { LIST_EDITOR_PANELS } from "../../lists/ListEditorPanel";
 export const PANELS: Record<string, ComponentType> = {};
 
 // Projekt-Gruppe (ProjectPanels.tsx, RevListPanels.tsx)
-Object.assign(PANELS, { "proj.data": ProjectDataPanel, "proj.company": CompanyPanel, "proj.addressbook": AddressBookPanel, "proj.buildings": BuildingsPanel, "proj.attributes": AttributesPanel, "proj.translate": TranslatePanel, "proj.settings": SettingsPanel, "proj.revisions": RevisionsPanel });
+Object.assign(PANELS, { "proj.data": ProjectDataPanel, "proj.company": CompanyPanel, "proj.addressbook": AddressBookPanel, "proj.buildings": BuildingsPanel, "proj.attributes": AttributesPanel, "proj.offers": OffersPanel, "proj.translate": TranslatePanel, "proj.settings": SettingsPanel, "proj.revisions": RevisionsPanel });
 
 // Listen-Editor (ListEditorPanel.tsx)
 Object.assign(PANELS, LIST_EDITOR_PANELS);
