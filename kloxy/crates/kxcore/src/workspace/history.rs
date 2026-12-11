@@ -32,6 +32,9 @@ pub(crate) struct Side {
     foreign: Vec<kxmodel::DeviceId>,
     /// options chosen per device
     device_options: Vec<kxsdk::project::sidecar::DeviceOptions>,
+    /// add-ons and cards in slots
+    addons: Vec<kxsdk::project::sidecar::AddOn>,
+    seats: Vec<kxsdk::project::sidecar::Seat>,
     /// PLC hardware (stations, modules, channel assignment)
     plc: kxplc::PlcProject,
     /// project values in the sidecar and what the schematic last received from its project
@@ -282,6 +285,8 @@ impl Document {
             kp.fixed_tags = side.fixed_tags;
             kp.foreign = side.foreign;
             kp.device_options = side.device_options;
+            kp.addons = side.addons;
+            kp.seats = side.seats;
             kp.plc = side.plc;
             kp.attributes = side.attributes;
             kp.functions = side.functions;
@@ -450,6 +455,8 @@ impl Document {
             fixed_tags: self.kp.as_ref().map(|k| k.fixed_tags.clone()).unwrap_or_default(),
             foreign: self.kp.as_ref().map(|k| k.foreign.clone()).unwrap_or_default(),
             device_options: self.kp.as_ref().map(|k| k.device_options.clone()).unwrap_or_default(),
+            addons: self.kp.as_ref().map(|k| k.addons.clone()).unwrap_or_default(),
+            seats: self.kp.as_ref().map(|k| k.seats.clone()).unwrap_or_default(),
             plc: self.kp.as_ref().map(|k| k.plc.clone()).unwrap_or_default(),
             attributes: self.kp.as_ref().map(|k| k.attributes.clone()).unwrap_or_default(),
             functions: self.kp.as_ref().map(|k| k.functions.clone()).unwrap_or_default(),

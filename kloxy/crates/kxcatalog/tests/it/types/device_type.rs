@@ -2,6 +2,7 @@
 //! designation.
 
 use crate::common::who;
+use kxcatalog::{BusAmount, Mount, Place, Plug, SlotDef};
 use kxcatalog::{Catalog, Conn, ConnKind, ConnRole, Current, DevOption, DeviceType, Limits, Meta, Origin, PartFinding, PartSymbol, PinMap, Status};
 
 fn conn(name: &str, role: ConnRole) -> Conn {
@@ -157,4 +158,32 @@ fn a_part_set_is_saved_with_the_type() {
     let mut c = Catalog::open(tmp.path());
     c.save_device_type(t.clone(), None, &who(), "neu").unwrap();
     assert_eq!(Catalog::open(tmp.path()).device_type("geraet.schuetz").unwrap().parts, t.parts);
+}
+
+#[test]
+fn places_mounts_plugs_slots_and_buses_are_saved_with_the_type() {
+    let tmp = kxtest::Temp::new("devtype-mounting");
+    let mut t = contactor();
+    t.places = vec![Place { name: "seitlich".into(), count: 2 }];
+    t.mounts_on = Some(Mount { carriers: vec!["QS40".into()], place: "Front".into() });
+    t.plugs = vec![Plug { name: "X1".into(), typ: "GST18i3 Stecker".into(), poles: 3, coding: "A".into(), mate: "GST18i3 Buchse".into() }];
+    t.slots = vec![SlotDef { name: "0".into(), takes: vec!["E/A".into()] }];
+    t.budgets = vec![BusAmount { bus: "+5V".into(), ma: 600 }];
+    t.bus_load = vec![BusAmount { bus: "V+".into(), ma: 20 }];
+    t.card_kind = "E/A".into();
+    let mut c = Catalog::open(tmp.path());
+    c.save_device_type(t.clone(), None, &who(), "neu").unwrap();
+    let back = Catalog::open(tmp.path()).device_type("geraet.schuetz").unwrap().clone();
+    assert_eq!(DeviceType { meta: t.meta.clone(), ..back }, t, "all but the stamp read back");
+}
+
+#[test]
+fn a_plug_fits_its_counterpart_with_the_same_poles_and_coding() {
+    let plug = |typ: &str, poles: u16, coding: &str, mate: &str| Plug { name: "X1".into(), typ: typ.into(), poles, coding: coding.into(), mate: mate.into() };
+    let male = plug("GST18i3 Stecker", 3, "A", "GST18i3 Buchse");
+    assert_eq!(male.fits(&plug("GST18i3 Buchse", 3, "A", "")), Ok(()));
+    assert_eq!(plug("GST18i3 Buchse", 3, "A", "").fits(&male), Ok(()), "either side may name the counterpart");
+    assert_eq!(male.fits(&plug("RJ45", 8, "", "")), Err("RJ45 ist nicht das Gegenstück zu GST18i3 Stecker".into()));
+    assert_eq!(male.fits(&plug("GST18i3 Buchse", 5, "A", "")), Err("3 gegen 5 Pole".into()));
+    assert_eq!(male.fits(&plug("GST18i3 Buchse", 3, "", "")), Err("Kodierung A gegen keine".into()));
 }
