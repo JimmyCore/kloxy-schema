@@ -6,7 +6,7 @@ use crate::commands::CommandOut;
 use crate::out::out;
 use crate::plant::principle::*;
 use crate::workspace::Workspace;
-use kxewf::session::Session;
+use kxmodel::edit::EditError;
 use kxsdk::principle::media::{self, MediaTable, Medium};
 use kxsdk::wiring::linemode::LineMode;
 use serde::Serialize;
@@ -76,12 +76,12 @@ pub struct PipePort {
 
 /// Pipe connections of the principle symbols on a page (the pipe snaps to them).
 pub fn pipe_ports(w: &Workspace, page: i64) -> Vec<PipePort> {
-    w.doc.session.as_ref().map(|s| s.port_points(page).into_iter().map(|(pt, sym)| PipePort { pt, sym }).collect()).unwrap_or_default()
+    port_points(w, page).into_iter().map(|(pt, sym)| PipePort { pt, sym }).collect()
 }
 
-/// Frame `[x0 y0 x1 y1]` of symbol `sym` on the page.
-fn sym_frame(s: &Session, page: i64, sym: kxmodel::PlacementId) -> Option<[f64; 4]> {
-    s.model(page)?.placement(sym)?.frame
+/// Point and symbol of every pipe connection on the page, on either store.
+fn port_points(w: &Workspace, page: i64) -> Vec<(P, Option<kxmodel::PlacementId>)> {
+    w.doc.model(page).map(|m| kxsdk::principle::ports::points_of(&m).into_iter().map(|(_, pt, sym)| (pt, sym)).collect()).unwrap_or_default()
 }
 
 /// The route of a pipe before it is drawn.
@@ -100,13 +100,10 @@ pub struct PipePlan {
 /// a pipe connection (2 pt) snap to it; between two connections the pipe leaves and reaches the symbols straight
 /// (`pipearrow::route_ports`), else the line mode of the core applies. Changes nothing.
 pub fn pipe_plan(w: &mut Workspace, page: i64, from: P, to: P, medium: Option<&str>, firma: Option<&Path>) -> Result<PipePlan, String> {
-    let s = w.doc.session.as_ref().ok_or("Kein Schema geöffnet.")?;
-    if s.doc(page).is_none() {
-        return Err(format!("Blatt {page} gibt es nicht."));
-    }
+    let sheet = w.doc.model(page).ok_or_else(|| if w.doc.is_open() { format!("Blatt {page} gibt es nicht.") } else { "Kein Schema geöffnet.".to_string() })?;
     let table = w.tool.media().table(firma);
     let m = pick_medium(&table, medium.unwrap_or(""))?;
-    let ports = s.port_points(page);
+    let ports = port_points(w, page);
     let snap = |p: P| ports.iter().find(|(q, _)| (q[0] - p[0]).abs() <= 2.0 && (q[1] - p[1]).abs() <= 2.0).map(|(q, sym)| (*q, *sym));
     let (a, sa) = snap(from).unwrap_or((from, None));
     let (c, sc) = snap(to).unwrap_or((to, None));
@@ -115,8 +112,7 @@ pub fn pipe_plan(w: &mut Workspace, page: i64, from: P, to: P, medium: Option<&s
     }
     let mode = w.line_mode();
     let (grid, _) = w.doc.grid_of(page);
-    let s = w.doc.session.as_ref().expect("Schema offen: weiter oben in dieser Funktion geprüft");
-    let facing = |p: P, sym: Option<kxmodel::PlacementId>| sym.and_then(|sy| sym_frame(s, page, sy)).and_then(|b| kxsdk::principle::arrows::facing_of(b, p, 3.0));
+    let facing = |p: P, sym: Option<kxmodel::PlacementId>| sym.and_then(|sy| sheet.placement(sy)?.frame).and_then(|b| kxsdk::principle::arrows::facing_of(b, p, 3.0));
     let path = match (facing(a, sa), facing(c, sc)) {
         (Some(da), Some(dc)) if mode != LineMode::Free => kxsdk::principle::arrows::route_ports(a, da, c, dc, grid),
         _ => {
@@ -151,28 +147,32 @@ pub fn apply_pipe(w: &mut Workspace, plan: &PipePlan, arrow: Option<bool>, label
         return out(w, false, "Pfeil und Kürzel gehören zu einem Medium (medium=…).", vec![]);
     }
     let style = medium.as_ref().map(media::style);
-    w.doc.checkpoint();
-    let s = w.doc.session.as_mut().expect("Schema offen: weiter oben in dieser Funktion geprüft");
     let pieces: Vec<([f64; 2], [f64; 2])> = plan.path.windows(2).filter(|seg| seg[0] != seg[1]).map(|seg| (seg[0], seg[1])).collect();
-    if pieces.is_empty() || kxsdk::ops::add_wires(s, plan.page, &pieces, style.as_ref(), true).is_empty() {
-        w.doc.drop_checkpoint();
-        return out(w, false, "Es konnte kein Rohr gezeichnet werden.", vec![]);
-    }
-    // the longest straight segment carries arrow and short name
-    let (a, b) = plan.path.windows(2).max_by(|x, y| len2(x[0], x[1]).total_cmp(&len2(y[0], y[1]))).map(|x| (x[0], x[1])).expect("mindestens ein Abschnitt: new war oben nicht leer");
-    let mid = [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0];
-    let mut extra = Vec::new();
-    if let (Some(m), Some(along)) = (medium.as_ref(), arrow) {
-        if kxsdk::principle::arrows::place_arrow(s, plan.page, m, a, b, mid, along).is_some() {
-            extra.push("Fliesspfeil");
+    let page = plan.page;
+    let drawn = w.doc.edit(page, |s| {
+        if pieces.is_empty() || kxsdk::ops::add_wires(s, page, &pieces, style.as_ref(), true).is_empty() {
+            return Err(EditError::Refused("Es konnte kein Rohr gezeichnet werden.".into()));
         }
-    }
-    if let (Some(m), true) = (medium.as_ref(), label) {
-        if kxsdk::principle::arrows::place_label(s, plan.page, m, a, b, mid).is_some() {
-            extra.push("Kürzel");
+        // the longest straight segment carries arrow and short name
+        let (a, b) = plan.path.windows(2).max_by(|x, y| len2(x[0], x[1]).total_cmp(&len2(y[0], y[1]))).map(|x| (x[0], x[1])).expect("a path with pieces has a longest segment");
+        let mid = [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0];
+        let mut extra = Vec::new();
+        if let (Some(m), Some(along)) = (medium.as_ref(), arrow) {
+            if kxsdk::principle::arrows::place_arrow(s, page, m, a, b, mid, along).is_some() {
+                extra.push("Fliesspfeil");
+            }
         }
-    }
-    w.doc.touch(plan.page);
+        if let (Some(m), true) = (medium.as_ref(), label) {
+            if kxsdk::principle::arrows::place_label(s, page, m, a, b, mid).is_some() {
+                extra.push("Kürzel");
+            }
+        }
+        Ok(extra)
+    });
+    let extra = match drawn {
+        Ok(done) => done.value,
+        Err(e) => return out(w, false, e.to_string(), vec![]),
+    };
     w.doc.lists.problems = None;
     let what = plan.medium.clone().unwrap_or_else(|| "Leitung".into());
     out(w, true, format!("Rohr {what} gezeichnet ({} Teilstücke){}.", plan.path.len() - 1, if extra.is_empty() { String::new() } else { format!(", {}", extra.join(" und ")) }), vec![plan.page])
@@ -248,7 +248,7 @@ pub fn pipe(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
             return out(w, true, format!("Rohr {what}: Anfang klicken, dann Ende klicken, weiter klicken zeichnet das nächste, Esc beendet."), vec![]);
         }
     }
-    if w.doc.session.as_ref().map(|s| !s.is_principle_sheet(page)).unwrap_or(true) {
+    if !w.doc.is_principle_sheet(page) {
         return out(w, false, format!("Blatt {page} ist kein Prinzipschema: Rohre gehören auf ein Prinzip-Blatt."), vec![]);
     }
     let (from, to) = match (xy(&args, &["von", "from", "start"]), xy(&args, &["nach", "to", "ende"])) {
@@ -267,16 +267,7 @@ impl Workspace {
     /// Pointer onto a pipe connection within reach (`tol` × 2), else snap and grid of the page.
     fn pipe_point(&self, page: i64, raw: P, tol: f64) -> P {
         let reach = tol * 2.0;
-        let near = self
-            .doc
-            .session
-            .as_ref()
-            .map(|s| s.port_points(page))
-            .unwrap_or_default()
-            .into_iter()
-            .map(|(q, _)| (len2(q, raw), q))
-            .filter(|(d, _)| *d <= reach * reach)
-            .min_by(|a, b| a.0.total_cmp(&b.0));
+        let near = port_points(self, page).into_iter().map(|(q, _)| (len2(q, raw), q)).filter(|(d, _)| *d <= reach * reach).min_by(|a, b| a.0.total_cmp(&b.0));
         match near {
             Some((_, q)) => q,
             None => self.snap_point(page, raw, tol).0,
@@ -287,7 +278,7 @@ impl Workspace {
     /// (one undo step), Esc ends.
     pub(crate) fn input_pipe(&mut self, ev: &crate::draw::tools::InputEv, out: &mut crate::draw::tools::InputOut) {
         let Some(tool) = self.tool.pipe().cloned() else { return };
-        let on_principle = self.doc.session.as_ref().map(|s| s.is_principle_sheet(ev.page)).unwrap_or(false);
+        let on_principle = self.doc.is_principle_sheet(ev.page);
         match ev.kind.as_str() {
             "move" => {
                 if !on_principle {
