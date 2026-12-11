@@ -1,6 +1,5 @@
-//! Die Auswahl: Klick und Ziehen treffen ein Gerät auch im Inneren seines Symbols; die Auswahl hält feste Kennungen:
-//! Wird davor etwas gelöscht, bleibt dasselbe Gerät gewählt, nur seine Plätze in der Zeichenreihenfolge rücken nach.
-//! Am Beispielprojekt Mehrzweckhalle Nord.
+//! The selection: click and drag hit a device also inside its symbol; the selection holds stable ids, so deleting
+//! something before a device keeps the same device selected; clicking, shift click and the rubber band.
 
 use super::hilfe::*;
 use kxcore::{exec, InputEv, Workspace};
@@ -17,7 +16,7 @@ fn ev_at(kind: &str, page: i64, p: [f64; 2]) -> InputEv {
     InputEv { kind: kind.into(), page, x: p[0], y: p[1], tol: 3.0, shift: false, alt: false, ctrl: false }
 }
 
-/// Abstand zum Strich eines Pfads (ohne Inneres), wie ihn der Treffer früher allein kannte.
+/// Distance to the stroke of a path (without its inside), as the hit alone used to know it.
 fn stroke_dist(pts: &[[f64; 2]], p: [f64; 2]) -> f64 {
     let seg = |a: [f64; 2], b: [f64; 2]| {
         let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
@@ -29,8 +28,8 @@ fn stroke_dist(pts: &[[f64; 2]], p: [f64; 2]) -> f64 {
     (0..n).map(|i| seg(pts[i], pts[(i + 1) % n])).fold(f64::MAX, f64::min)
 }
 
-/// Ein Punkt im Inneren einer kleinen geschlossenen Form eines Geräts (Spule, Kästchen, Motorkreis), der weiter als die
-/// Toleranz von jedem Strich und Text liegt: dort traf ein Klick früher nichts.
+/// A point inside a small closed shape of a device (coil, box, motor circle) that is farther than the tolerance from
+/// every stroke and text: a click there used to hit nothing.
 fn inside_point(w: &mut Workspace, page: i64) -> Option<(kxmodel::Placement, [f64; 2])> {
     let m = w.doc.session.as_ref().unwrap().model(page)?;
     let items = w.doc.page_items(page);
@@ -77,9 +76,9 @@ fn a_device_is_grabbed_inside_its_symbol_and_dragged() {
 fn only_small_closed_shapes_hit_inside() {
     let ring = |s: f64| Prim::Path { pts: vec![[0.0, 0.0], [s, 0.0], [s, s / 2.0], [0.0, s / 2.0]], closed: true, stroke: None, fill: None };
     assert_eq!(kxcore::geometry::prim_dist(&ring(30.0), [15.0, 7.5]), 0.0, "Spule: das Innere trifft");
-    // ein Kasten um andere Geräte: im Inneren beginnt der Aufziehrahmen
+    // a box around other devices: inside it the rubber band starts
     assert!(kxcore::geometry::prim_dist(&ring(200.0), [100.0, 50.0]) > 40.0);
-    // offen gezeichnet, aber mit gleichem Anfang und Ende: auch eine Spule
+    // drawn open but with the same start and end: also a coil
     let drawn = Prim::Path { pts: vec![[0.0, 0.0], [30.0, 0.0], [30.0, 15.0], [0.0, 15.0], [0.0, 0.0]], closed: false, stroke: None, fill: None };
     assert_eq!(kxcore::geometry::prim_dist(&drawn, [15.0, 7.5]), 0.0);
 }
@@ -89,7 +88,7 @@ fn selection_stays_on_the_device_when_objects_before_it_are_deleted() {
     let (mut w, _p) = mehrzweckhalle("loeschen");
     let page = 102;
     let m = w.doc.session.as_ref().unwrap().model(page).expect("Blatt 102");
-    // ein Gerät, vor dem eine Leitung liegt
+    // a device with a wire before it
     let (dev, wire) = m
         .devices
         .iter()
@@ -130,8 +129,8 @@ fn deleted_objects_drop_out_of_the_selection() {
     assert_eq!(w.sel().len(), 1, "nur die übrige Leitung bleibt gewählt");
 }
 
-/// Auswahl auf Blatt 102, Zeiger über Blatt 103: der Kern meldet die Auswahl (Nummern von Blatt 102) mit `page` = 103.
-/// Die Oberfläche setzt `selPage = out.page` (pointer.ts applyInput) und zeichnet die Auswahl auf dem falschen Blatt.
+/// Selection on sheet 102, pointer over sheet 103: the core reports the selection (of sheet 102) with `sel_page` 102, so the
+/// UI does not draw it on the wrong sheet.
 #[test]
 fn selection_is_reported_for_the_hovered_page() {
     let (mut w, _p) = open("b2");
@@ -145,7 +144,7 @@ fn selection_is_reported_for_the_hovered_page() {
     assert!(out.selection.is_empty() || out.sel_page == 102, "Auswahl von Blatt 102 wird als Auswahl von Blatt {} gemeldet", out.sel_page);
 }
 
-/// Umschalt+Klick auf eine Leitung nimmt nur das eine Stück auf, ein gewöhnlicher Klick den ganzen Leitungszug.
+/// Shift click on a wire takes one piece only, a plain click the whole run.
 #[test]
 fn shift_click_on_wire_takes_one_piece_only() {
     let (mut w, _p) = open("b3");
@@ -165,8 +164,8 @@ fn shift_click_on_wire_takes_one_piece_only() {
     assert_eq!(w.view.selection().len(), 2, "Umschalt+Klick wählt nur {} Stück(e) des Zugs", w.view.selection().len());
 }
 
-/// Aufziehrahmen über einen Teil von Blatt 102, dann die Auswahl ziehen: keine schrägen Leitungen, keine Stücke der Länge null,
-/// keine deckungsgleich doppelten Stücke, vorher verbundene Anschlüsse bleiben verbunden.
+/// Rubber band over a part of sheet 102, then drag the selection: no slanted wires, no pieces of length zero, no
+/// duplicate pieces, pins that were connected stay connected.
 #[test]
 fn drag_a_rubber_band_selection() {
     let (mut w, _p) = open("b15");
@@ -217,7 +216,7 @@ fn drag_a_rubber_band_selection() {
     assert!(fails.is_empty(), "{fails:#?}");
 }
 
-/// gemischte Auswahl (Gerät + ein Stück eines Zugs), Klick auf das gewählte Stück zum Ziehen
+/// Mixed selection (device and one piece of a run): a click on the selected piece to drag keeps it
 #[test]
 fn click_on_partly_selected_chain_keeps_selection() {
     let (mut w, _p) = open("p5");
@@ -236,4 +235,35 @@ fn click_on_partly_selected_chain_keeps_selection() {
     w.input(ev("up", 6350.0, 6004.0));
     eprintln!("P5 vorher {} nachher {} (Gerät noch drin: {})", sel.len(), now.len(), dev.iter().all(|i| now.contains(i)));
     assert!(dev.iter().all(|i| now.contains(i)), "Klick auf gewähltes Stück verwirft die gemischte Auswahl");
+}
+
+/// A click selects a device, a click into empty space clears the selection, shift click on a selected device takes it away.
+#[test]
+fn click_selects_a_device_and_shift_click_on_it_takes_it_away() {
+    let (mut w, _p) = open("click");
+    let p = device_point(&mut w, PAGE);
+    w.input(ev("down", p[0], p[1]));
+    w.input(ev("up", p[0], p[1]));
+    assert!(!w.view.selection().is_empty());
+    let first = w.sel_ids();
+    // empty space outside the frame clears
+    w.input(ev("down", 2.0, 2.0));
+    w.input(ev("up", 2.0, 2.0));
+    assert!(w.view.selection().is_empty());
+    w.input(ev("down", p[0], p[1]));
+    w.input(ev("up", p[0], p[1]));
+    w.input(ev_shift("down", p[0], p[1]));
+    assert!(w.sel_ids().iter().all(|i| !first.contains(i)) || w.view.selection().is_empty(), "shift on a selected device takes it away");
+}
+
+/// A rubber band over the whole sheet takes everything enclosed, but not the locked form.
+#[test]
+fn a_rubber_band_over_the_whole_sheet_leaves_out_the_locked_form() {
+    let (mut w, _p) = open("rubber");
+    w.input(ev("down", 1.0, 1.0));
+    w.input(ev("move", 1600.0, 1100.0));
+    let out = w.input(ev("up", 1600.0, 1100.0));
+    assert!(out.selection.len() > 20, "window selection: {}", out.selection.len());
+    let ok = w.doc.selectable(PAGE);
+    assert!(w.sel_ids().iter().all(|o| ok(*o)), "the form must not be selected");
 }

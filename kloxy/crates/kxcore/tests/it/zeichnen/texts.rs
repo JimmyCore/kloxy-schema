@@ -1,0 +1,52 @@
+//! Free texts: the text tool asks for the text, a double click changes it; one undo step each.
+
+use super::hilfe::*;
+use kxewf::draw::Prim;
+
+#[test]
+fn text_tool_asks_then_inserts_one_undo_step() {
+    let (mut w, _p) = open("text");
+    assert!(!exec_arg(&mut w, "tool.text.commit", Some("12\nHallo")).ok, "no place chosen yet");
+    assert!(exec(&mut w, "tool.text").ok);
+    let n0 = count(&w);
+    let out = w.input(ev("down", 305.0, 405.0));
+    assert!(out.ask_text.is_some(), "the core asks for the text");
+    assert_eq!(count(&w), n0, "nothing changes until the input");
+    assert!(!exec_arg(&mut w, "tool.text.commit", Some("12\n  ")).ok, "empty text");
+    let r = exec_arg(&mut w, "tool.text.commit", Some("10\nHallo\nWelt"));
+    assert!(r.ok, "{}", r.message);
+    assert_eq!(count(&w), n0 + 1);
+    assert!(exec(&mut w, "edit.undo").ok);
+    assert_eq!(count(&w), n0);
+}
+
+#[test]
+fn double_click_on_free_text_asks_and_changes_it_with_one_undo_step() {
+    let (mut w, _p) = open("textedit");
+    // place a free text
+    assert!(exec(&mut w, "tool.text").ok);
+    w.input(ev("down", 305.0, 405.0));
+    assert!(exec_arg(&mut w, "tool.text.commit", Some("12\nAlt")).ok);
+    assert!(exec(&mut w, "tool.select").ok);
+    // double click in the middle of the text
+    let items = w.doc.page_items(PAGE);
+    let last = items.iter().rev().find(|i| matches!(i.prim, Prim::Text { .. })).expect("text not drawn");
+    let b = kxsdk::geom::prim_bbox(&last.prim);
+    let at = [(b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0];
+    let out = w.input(ev("double", at[0], at[1]));
+    let (id, text) = out.edit_text.expect("no change dialog asked for");
+    assert_eq!(text, "Alt");
+    assert!(w.sel_ids().contains(&id));
+    let before = bytes(&mut w);
+    assert!(!exec_arg(&mut w, "text.set", Some(&format!("{id}\n  "))).ok, "empty text");
+    assert!(!exec_arg(&mut w, "text.set", Some(&format!("{id}\nAlt"))).ok, "unchanged");
+    assert_eq!(bytes(&mut w), before);
+    let r = exec_arg(&mut w, "text.set", Some(&format!("{id}\nNeuer Text\nzweite Zeile")));
+    assert!(r.ok, "{}", r.message);
+    assert_ne!(bytes(&mut w), before);
+    assert!(exec(&mut w, "edit.undo").ok);
+    assert_eq!(bytes(&mut w), before, "undo restores the old text");
+    // a double click into empty space asks nothing
+    let out = w.input(ev("double", 1.0, 1.0));
+    assert!(out.edit_text.is_none());
+}

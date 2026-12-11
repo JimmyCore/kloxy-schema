@@ -1,103 +1,102 @@
 //! Helpers for the drawing tests: a working copy of the Mehrzweckhalle Nord with an enlarged sheet 102, input events,
 //! objects of the test sheet.
 
-pub(super) use kxcore::{exec, exec_arg, InputEv, Workspace};
-pub(super) use kxewf::draw::P;
+pub(crate) use kxcore::{exec, exec_arg, InputEv, Workspace};
+pub(crate) use kxewf::draw::P;
 
-/// Test sheet: Leistungsteil Ventilatoren.
-pub(super) const PAGE: i64 = 102;
+/// Test sheet: fan power section.
+pub(crate) const PAGE: i64 = 102;
 
 /// Far off the form, on the enlarged test page.
-pub(super) const FAR: P = [6000.0, 6000.0];
+pub(crate) const FAR: P = [6000.0, 6000.0];
 
-/// Arbeitskopie der Mehrzweckhalle Nord; als `proj` halten, beim Drop wird sie gelöscht.
-pub(super) fn work_copy(tag: &str) -> kxtest::Projekt {
+/// Working copy of the Mehrzweckhalle Nord; hold it as `_p`, it is deleted on drop.
+pub(crate) fn work_copy(tag: &str) -> kxtest::Projekt {
     kxtest::Projekt::mehrzweckhalle(&format!("zeichnen-{tag}"))
 }
 
-pub(super) fn open(tag: &str) -> (Workspace, kxtest::Projekt) {
+pub(crate) fn open(tag: &str) -> (Workspace, kxtest::Projekt) {
     let proj = work_copy(tag);
     let mut w = Workspace::open(proj.path());
     big_page(&mut w, PAGE);
     (w, proj)
 }
 
-/// Die Fälle zeichnen auch auf einer Testfläche weit neben dem Formular und dicht am Rand. Das Blatt ist die Seite (Regel
-/// `OffSheet` in `kxsdk::rules`, dort an der echten Seite geprüft); das Testblatt bekommt darum eine Seite, die
-/// Formular und Testfläche fasst.
-pub(super) fn big_page(w: &mut Workspace, page: i64) {
+/// The cases also draw on a test area far beside the form and close to the edge. The sheet is the page (rule `OffSheet`
+/// in `kxsdk::rules`, checked there on the real page); the test sheet therefore gets a page that holds form and test area.
+pub(crate) fn big_page(w: &mut Workspace, page: i64) {
     let s = w.doc.session.as_mut().expect("Projekt offen");
     s.ensure_loaded(page).expect("Blatt");
     s.doc_mut(page).expect("Blatt").set_header("paper", "-10000 -10000 30000 30000");
     w.doc.touch(page);
 }
 
-pub(super) fn evp(kind: &str, page: i64, x: f64, y: f64) -> InputEv {
+pub(crate) fn evp(kind: &str, page: i64, x: f64, y: f64) -> InputEv {
     InputEv { kind: kind.into(), page, x, y, tol: 3.0, shift: false, alt: false, ctrl: false }
 }
 
-pub(super) fn ev(kind: &str, x: f64, y: f64) -> InputEv {
+pub(crate) fn ev(kind: &str, x: f64, y: f64) -> InputEv {
     evp(kind, PAGE, x, y)
 }
 
-pub(super) fn ev_shift(kind: &str, x: f64, y: f64) -> InputEv {
+pub(crate) fn ev_shift(kind: &str, x: f64, y: f64) -> InputEv {
     InputEv { shift: true, ..ev(kind, x, y) }
 }
 
-pub(super) fn count(w: &Workspace) -> usize {
+pub(crate) fn count(w: &Workspace) -> usize {
     w.doc.session.as_ref().unwrap().doc(PAGE).unwrap().objects.len()
 }
 
-pub(super) fn kind(w: &Workspace, i: usize) -> String {
+pub(crate) fn kind(w: &Workspace, i: usize) -> String {
     w.doc.session.as_ref().unwrap().doc(PAGE).unwrap().objects[i].raw_kind()
 }
 
-pub(super) fn lines(w: &Workspace) -> Vec<(usize, [f64; 4])> {
+pub(crate) fn lines(w: &Workspace) -> Vec<(usize, [f64; 4])> {
     let doc = w.doc.session.as_ref().unwrap().doc(PAGE).unwrap();
     (0..doc.objects.len()).filter(|i| doc.objects[*i].raw_kind() == "Line").filter_map(|i| doc.objects[i].raw_nums("line").filter(|v| v.len() >= 4).map(|v| (i, [v[0], v[1], v[2], v[3]]))).collect()
 }
 
-pub(super) fn pins_in(w: &Workspace, ids: &[usize]) -> Vec<P> {
+pub(crate) fn pins_in(w: &Workspace, ids: &[usize]) -> Vec<P> {
     let doc = w.doc.session.as_ref().unwrap().doc(PAGE).unwrap();
     ids.iter().filter_map(|i| doc.objects.get(*i)).filter(|o| o.raw_kind() == "sAns").filter_map(|o| o.raw_nums("pt").map(|v| [v[0], v[1]])).collect()
 }
 
-pub(super) fn all_pins(w: &Workspace) -> Vec<P> {
+pub(crate) fn all_pins(w: &Workspace) -> Vec<P> {
     let n = count(w);
     pins_in(w, &(0..n).collect::<Vec<_>>())
 }
 
-pub(super) fn put_line(w: &mut Workspace, a: P, b: P) -> usize {
+pub(crate) fn put_line(w: &mut Workspace, a: P, b: P) -> usize {
     let st = kxewf::session::default_line_style();
     w.doc.session.as_mut().unwrap().add_line(PAGE, a, b, &st).expect("Leitung");
     w.doc.touch(PAGE);
     count(w) - 1
 }
 
-pub(super) fn start_place(w: &mut Workspace, name: &str) -> String {
+pub(crate) fn start_place(w: &mut Workspace, name: &str) -> String {
     let id = w.doc.book.search(name, false, 5).first().unwrap_or_else(|| panic!("Symbol {name}")).id.clone();
     let r = exec_arg(w, "tool.place", Some(&id));
     assert!(r.ok, "{}", r.message);
     id
 }
 
-pub(super) fn near(a: P, b: P, e: f64) -> bool {
+pub(crate) fn near(a: P, b: P, e: f64) -> bool {
     (a[0] - b[0]).abs() < e && (a[1] - b[1]).abs() < e
 }
 
-pub(super) fn bytes(w: &mut Workspace) -> Vec<u8> {
+pub(crate) fn bytes(w: &mut Workspace) -> Vec<u8> {
     w.doc.page_bytes(PAGE).0
 }
 
-pub(super) fn symb_count(w: &Workspace) -> usize {
+pub(crate) fn symb_count(w: &Workspace) -> usize {
     w.doc.session.as_ref().unwrap().doc(PAGE).unwrap().objects.iter().filter(|o| o.raw_kind() == "Symb").count()
 }
 
-pub(super) fn groups(w: &Workspace) -> Vec<(usize, usize)> {
+pub(crate) fn groups(w: &Workspace) -> Vec<(usize, usize)> {
     w.doc.session.as_ref().unwrap().doc(PAGE).unwrap().groups()
 }
 
-pub(super) fn rnd(s: &[f64; 4]) -> [i64; 4] {
+pub(crate) fn rnd(s: &[f64; 4]) -> [i64; 4] {
     let r = |v: f64| (v * 100.0).round() as i64;
     let (a, b) = ([r(s[0]), r(s[1])], [r(s[2]), r(s[3])]);
     if a <= b {
@@ -107,8 +106,8 @@ pub(super) fn rnd(s: &[f64; 4]) -> [i64; 4] {
     }
 }
 
-/// Punkte auf den Leitungen von Blatt 12 (Mitten und Drittel) als Zeigerlagen, leicht daneben.
-pub(super) fn wire_probe_points(w: &Workspace, max: usize) -> Vec<P> {
+/// Points on the wires of the sheet (middles and thirds) as pointer positions, slightly beside them.
+pub(crate) fn wire_probe_points(w: &Workspace, max: usize) -> Vec<P> {
     let mut v = Vec::new();
     for (_, l) in lines(w) {
         let len = ((l[2] - l[0]).powi(2) + (l[3] - l[1]).powi(2)).sqrt();
@@ -123,13 +122,13 @@ pub(super) fn wire_probe_points(w: &Workspace, max: usize) -> Vec<P> {
     v.into_iter().step_by(step).take(max).collect()
 }
 
-/// Platz eines Objekts in der Zeichenreihenfolge (die Prüfungen hier rechnen mit Plätzen).
-pub(super) fn pos(w: &Workspace, id: kxmodel::ElementId) -> usize {
+/// Place of an object in the drawing order (the checks here work with places).
+pub(crate) fn pos(w: &Workspace, id: kxmodel::ElementId) -> usize {
     w.doc.session.as_ref().unwrap().model(PAGE).unwrap().pos_of(id).unwrap_or(usize::MAX)
 }
 
-/// Geräte des Blatts: (erstes Objekt der Gruppe, ein Punkt auf einem Strich des Geräts, mehr als 6 pt von jeder Leitung).
-pub(super) fn devices(w: &mut Workspace, max: usize) -> Vec<(usize, P)> {
+/// Devices of the sheet: (first object of the group, a point on a stroke of the device, more than 6 pt from any wire).
+pub(crate) fn devices(w: &mut Workspace, max: usize) -> Vec<(usize, P)> {
     let items = w.doc.page_items(PAGE);
     let gs = groups(w);
     let ls = lines(w);
@@ -161,24 +160,24 @@ pub(super) fn devices(w: &mut Workspace, max: usize) -> Vec<(usize, P)> {
     out
 }
 
-/// Je Anschluss: liegt ein Leitungsende darauf?
-pub(super) fn pin_links(w: &Workspace, pins: &[P]) -> Vec<bool> {
+/// Per pin: does a wire end lie on it?
+pub(crate) fn pin_links(w: &Workspace, pins: &[P]) -> Vec<bool> {
     let ls = lines(w);
     pins.iter().map(|p| ls.iter().any(|(_, l)| near([l[0], l[1]], *p, 0.01) || near([l[2], l[3]], *p, 0.01))).collect()
 }
 
-pub(super) fn ev_tol(kind: &str, x: f64, y: f64, tol: f64) -> InputEv {
+pub(crate) fn ev_tol(kind: &str, x: f64, y: f64, tol: f64) -> InputEv {
     InputEv { tol, ..ev(kind, x, y) }
 }
 
-/// Raster des Blatts: Weite 10, Nullpunkt (40, 94): Rasterzeilen bei y = …4.
-pub(super) fn on_page_grid(p: P) -> bool {
+/// Grid of the sheet: step 10, origin (40, 94): grid rows at y = …4.
+pub(crate) fn on_page_grid(p: P) -> bool {
     let f = |v: f64, z: f64| (((v - z) / 10.0) - ((v - z) / 10.0).round()).abs() < 1e-6;
     f(p[0], 40.0) && f(p[1], 94.0)
 }
 
-/// Ein Punkt auf einem Strich der Objekte `sel`, der nicht auf `avoid` liegt.
-pub(super) fn stroke_point(w: &mut Workspace, sel: &[usize], avoid: &[P]) -> P {
+/// A point on a stroke of the objects `sel` that is not on `avoid`.
+pub(crate) fn stroke_point(w: &mut Workspace, sel: &[usize], avoid: &[P]) -> P {
     let items = w.doc.page_items(PAGE);
     items
         .iter()
@@ -192,20 +191,53 @@ pub(super) fn stroke_point(w: &mut Workspace, sel: &[usize], avoid: &[P]) -> P {
         .expect("Strich")
 }
 
-/// setzt das Symbol frei (Alt) bei `at`; liefert die Objekte des neuen Geräts
-pub(super) fn place_at(w: &mut Workspace, at: P) -> Vec<usize> {
+/// Places the symbol freely (Alt) at `at`; returns the objects of the new device.
+pub(crate) fn place_at(w: &mut Workspace, at: P) -> Vec<usize> {
     let n0 = count(w);
     w.input(InputEv { alt: true, ..ev("down", at[0], at[1]) });
     w.input(InputEv { alt: true, ..ev("up", at[0], at[1]) });
     (n0..count(w)).collect()
 }
 
-/// Kennung des Objekts an Platz `slot`.
-pub(super) fn id(w: &Workspace, slot: usize) -> kxmodel::ElementId {
+/// Id of the object at place `slot`.
+pub(crate) fn id(w: &Workspace, slot: usize) -> kxmodel::ElementId {
     w.doc.session.as_ref().unwrap().model(PAGE).unwrap().at_pos(slot).unwrap()
 }
 
-pub(super) fn on_seg(p: P, l: &[f64; 4]) -> bool {
+/// A point on a selectable device (closed path with an object) of sheet `page`.
+pub(crate) fn device_point(w: &mut Workspace, page: i64) -> P {
+    let items = w.doc.page_items(page);
+    let ok = w.doc.selectable(page);
+    for it in items.iter() {
+        if let (Some(o), kxewf::draw::Prim::Path { pts, closed: true, .. }) = (it.obj, &it.prim) {
+            if ok(o) && pts.len() >= 4 {
+                return pts[0];
+            }
+        }
+    }
+    panic!("no device on sheet {page}");
+}
+
+/// Places a contactor on the enlarged sheet at `at`, away from the form and the drawing; returns its ids.
+pub(crate) fn place_free(w: &mut Workspace, at: P) -> Vec<kxmodel::ElementId> {
+    let id = w.doc.book.search("schütz", false, 5).first().expect("contactor symbol").id.clone();
+    assert!(exec_arg(w, "tool.place", Some(&id)).ok);
+    w.input(ev("move", at[0], at[1]));
+    let out = w.input(ev("down", at[0], at[1]));
+    assert!(out.committed.is_some(), "{}", out.message);
+    let ids = w.sel_ids();
+    assert!(exec(w, "tool.select").ok);
+    ids
+}
+
+/// Pin positions of the device that `ids` belongs to, relative to its insertion point.
+pub(crate) fn pins_from_insertion(w: &Workspace, ids: &[kxmodel::ElementId]) -> Vec<P> {
+    let m = w.doc.session.as_ref().unwrap().model(PAGE).unwrap();
+    let d = m.device_of(ids[0]).expect("a device");
+    d.pins.iter().map(|p| [p.at[0] - d.at[0], p.at[1] - d.at[1]]).collect()
+}
+
+pub(crate) fn on_seg(p: P, l: &[f64; 4]) -> bool {
     let (a, b) = ([l[0], l[1]], [l[2], l[3]]);
     let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
     let l2 = (dx * dx + dy * dy).max(1e-9);

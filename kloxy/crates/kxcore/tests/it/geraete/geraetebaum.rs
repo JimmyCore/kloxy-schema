@@ -1,9 +1,8 @@
-//! Tests von Gerätebaum und Objektliste. Arbeiten nur lesend mit einer Kopie des Beispielprojekts Schema_A3
-//! (Prinzip 24, Elektro 10–13, 15, Listen 2, 18, 20–23).
+//! Tests of the device tree, the object list and the navigator rows. They only read, on a copy of the sample project.
 
 use kxcore::{exec_arg, Workspace};
 
-/// Arbeitskopie der Mehrzweckhalle Nord; als `proj` halten, beim Drop wird sie gelöscht.
+/// Working copy of the Mehrzweckhalle Nord; hold it as `proj`, it is deleted on drop.
 fn work_copy(tag: &str) -> kxtest::Projekt {
     kxtest::Projekt::mehrzweckhalle(&format!("devtree-{tag}"))
 }
@@ -20,7 +19,7 @@ fn device_tree_is_grouped_by_kind_then_tag_and_sorted_naturally() {
     assert_eq!(t.total, t.groups.iter().map(|g| g.tags.len()).sum::<usize>());
     for g in &t.groups {
         assert!(g.tags.iter().all(|tag| !tag.rows.is_empty()));
-        // in einem Kennzeichen sind die Symbole nach Blatt geordnet
+        // within a tag the symbols are ordered by sheet
         for tag in &g.tags {
             let pages: Vec<Option<i64>> = tag.rows.iter().map(|r| r.page).collect();
             let mut sorted = pages.clone();
@@ -28,7 +27,7 @@ fn device_tree_is_grouped_by_kind_then_tag_and_sorted_naturally() {
             assert_eq!(pages, sorted);
         }
     }
-    // „Q2“ vor „Q10“: natürliche Reihenfolge innerhalb einer Art
+    // "Q2" before "Q10": natural order within a kind
     let geraete = t.groups.iter().find(|g| g.title == "Geräte").unwrap();
     let key = |l: &str| -> (String, u64) {
         let l = l.trim_start_matches('-');
@@ -52,7 +51,7 @@ fn a_symbol_of_the_tree_is_found_on_its_sheet_and_nowhere_else() {
         let page = r.page.unwrap();
         let ids = w.doc.locate_symbol(page, r.sym);
         if ids.is_empty() {
-            continue; // Symbole ohne Gerät auf dem Blatt (z. B. Verweise) haben keine Gruppe
+            continue; // symbols without a device on the sheet (e.g. references) have no group
         }
         checked += 1;
         let doc = w.doc.session.as_ref().unwrap().doc(page).unwrap();
@@ -60,7 +59,7 @@ fn a_symbol_of_the_tree_is_found_on_its_sheet_and_nowhere_else() {
         let pos: Vec<usize> = ids.iter().map(|i| m.pos_of(*i).unwrap()).collect();
         assert!(pos.windows(2).all(|p| p[1] == p[0] + 1), "eine Gruppe liegt am Stück");
         assert!(ids.iter().filter_map(|i| doc.obj(*i)).any(|o| o.raw_kind() == "Symb" && o.raw_int("sym").map(kxewf::devices::placement_id) == Some(r.sym)));
-        // auf einem anderen Blatt gibt es dieses Symbol nicht
+        // this symbol does not exist on another sheet
         let other = w.doc.session.as_ref().unwrap().page_list().iter().map(|p| p.0).find(|n| *n != page).unwrap();
         assert!(w.doc.locate_symbol(other, r.sym).is_empty());
     }
@@ -79,14 +78,14 @@ fn page_objects_list_devices_wires_and_texts_with_clickable_ids() {
     assert!(kinds.contains(&"device") && kinds.contains(&"wire"), "{kinds:?}");
     let dev = o.groups.iter().find(|g| g.kind == "device").unwrap();
     assert!(dev.total >= dev.rows.len() && !dev.rows.is_empty());
-    // jede Zeile nennt ihre Objekte; ein Klick darauf wählt sie
+    // every row names its objects; a click on it selects them
     let m = w.doc.session.as_ref().unwrap().model(102).unwrap();
     for g in &o.groups {
         for r in &g.rows {
             assert!(!r.ids.is_empty() && r.ids.iter().all(|i| m.has(*i)));
             assert!(r.at[0].is_finite() && r.at[1].is_finite());
         }
-        // von oben nach unten (y wächst nach oben): runde y fallen
+        // top to bottom (y grows upwards): rounded y values fall
         let ys: Vec<f64> = g.rows.iter().map(|r| r.at[1].round()).collect();
         assert!(ys.windows(2).all(|p| p[0] >= p[1]), "{}", g.title);
     }
@@ -96,7 +95,7 @@ fn page_objects_list_devices_wires_and_texts_with_clickable_ids() {
     assert!(r.ok, "{}", r.message);
     assert_eq!(w.view.sel_page(), 102);
     assert!(first.ids.iter().all(|i| w.sel_ids().contains(i)));
-    // kein Objekt kommt in zwei Zeilen vor
+    // no object appears in two rows
     let mut all: Vec<kxmodel::ElementId> = o.groups.iter().flat_map(|g| g.rows.iter().flat_map(|r| r.ids.clone())).collect();
     let n = all.len();
     all.sort();
@@ -108,21 +107,21 @@ fn page_objects_list_devices_wires_and_texts_with_clickable_ids() {
 fn page_objects_skip_the_form_and_handle_empty_and_unknown_pages() {
     let proj = work_copy("objects2");
     let w = Workspace::open(proj.path());
-    // Formularteile (Rahmen, Schriftfeld) sind gesperrt und fehlen
+    // form parts (frame, title block) are locked and missing
     let doc = w.doc.session.as_ref().unwrap().doc(102).unwrap();
     let locked: Vec<kxmodel::ElementId> = doc.objects.iter().zip(doc.ids()).filter(|(o, _)| o.is_locked()).map(|(_, i)| kxmodel::ElementId::from_u32(i)).collect();
     assert!(!locked.is_empty());
     let o = w.doc.page_objects(102);
     assert!(o.groups.iter().flat_map(|g| g.rows.iter().flat_map(|r| &r.ids)).all(|i| !locked.contains(i)));
-    // Blatt, das es nicht gibt: leer
+    // a sheet that does not exist: empty
     assert!(w.doc.page_objects(999).groups.is_empty());
-    // Prinzip- und Listenblatt lassen sich ebenso lesen
+    // principle and list sheets can be read the same way
     for n in [24, 2, 20] {
         let o = w.doc.page_objects(n);
         assert_eq!(o.page, n);
         assert!(o.groups.iter().all(|g| g.total >= g.rows.len() && g.rows.len() <= 300));
     }
-    // ohne Schema: nichts
+    // without a schema: nothing
     let empty = Workspace::default();
     assert!(empty.doc.page_objects(1).groups.is_empty());
     assert!(!empty.doc.device_tree().is_project);
@@ -133,10 +132,28 @@ fn nav_rows_give_the_aks_view_and_one_device_per_row() {
     let proj = work_copy("nav");
     let mut w = Workspace::open(proj.path());
     let rows = w.doc.nav_rows();
-    // die Zeilen kommen aus dem Anlagenmodell; hat das Beispiel keines, bleibt die Liste leer, ohne Fehler
+    // the rows come from the plant model; if the sample has none, the list stays empty, without an error
+    let pages: Vec<i64> = w.info().pages.iter().map(|p| p.num).collect();
     for r in &rows {
         assert!(matches!(r.state, "offen" | "platziert" | "abweichend"));
+        for p in r.principle_pages.iter().chain(&r.electrical_pages) {
+            assert!(pages.contains(p), "sheet {p} does not exist");
+        }
         assert!(!r.key.is_empty());
     }
     assert_eq!(rows.len(), w.doc.nav_rows().len(), "zweiter Aufruf liefert dasselbe (Zwischenspeicher)");
+}
+
+#[test]
+fn navigator_lists_model_aggregates_without_devices_as_open() {
+    let proj = work_copy("navagg");
+    let mut w = Workspace::open(proj.path());
+    let agg: kxsdk::plant::aggregates::Aggregate = serde_json::from_value(serde_json::json!({"id": 1, "anl": "H12", "code": "PU", "num": "001", "name": "Heizkreispumpe"})).expect("aggregate");
+    let mut kp = kxsdk::project::sidecar::KProject::default();
+    kp.plant.aggregates.push(agg);
+    w.doc.kp = Some(kp);
+    let rows = w.doc.nav_rows();
+    let r = rows.iter().find(|r| r.title.contains("Heizkreispumpe")).expect("the aggregate is in the list");
+    assert_eq!(r.state, "offen", "without a device in the current path it is open");
+    assert!(r.suggest.contains("PU"), "tag suggestion: {}", r.suggest);
 }
