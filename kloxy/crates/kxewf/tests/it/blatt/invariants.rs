@@ -5,7 +5,7 @@ use kxewf::doc::Doc;
 use kxewf::library::{Library, SymbolFile};
 use kxewf::session::store::definition;
 use kxewf::session::Session;
-use kxmodel::edit::{Edit, Figure, Fill, Look, Rgb, Store, Stroke, Symbol, Turn, Wires};
+use kxmodel::edit::{Edit, Figure, Fill, Look, Rgb, Splice, Store, Stroke, Symbol, Turn, Wires};
 use kxmodel::{Align, ElementId, Field, Placement, Sheet, SheetId, P};
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -156,7 +156,7 @@ fn random_edit(r: &mut Rng, w: &World, m: &Sheet) -> Edit {
             let (name, file) = r.pick(&w.files).unwrap();
             let symbol = if r.chance(50) { Symbol::Named(name) } else { Symbol::Defined(Arc::new(definition(&file, Some("Elektrotechnik")))) };
             let symbol = if r.chance(3) { Symbol::Named("GIBTSNICHT".into()) } else { symbol };
-            Edit::Place { sheet, symbol, at, tag: r.chance(40).then(|| format!("-9{}K{}", r.below(10), r.below(100))) }
+            Edit::Place { sheet, symbol, at, tag: r.chance(40).then(|| format!("-9{}K{}", r.below(10), r.below(100))), turn: vec![], splice: Splice::default() }
         }
         32..=45 => {
             let by = [10.0 * (r.below(9) as f64 - 4.0), 10.0 * (r.below(9) as f64 - 4.0)];
@@ -302,7 +302,7 @@ fn a_refused_operation_leaves_the_sheet_as_it_was() {
     let refused = [
         Edit::AddWire { sheet, from: [100.0, 100.0], to: [200.0, 100.0], stroke: thin },
         Edit::AddLine { sheet, from: [100.0, 100.0], to: [200.0, 100.0], stroke: Stroke::default() },
-        Edit::Place { sheet, symbol: Symbol::Named("GIBTSNICHT".into()), at: [100.0, 100.0], tag: None },
+        Edit::Place { sheet, symbol: Symbol::Named("GIBTSNICHT".into()), at: [100.0, 100.0], tag: None, turn: vec![], splice: Splice::default() },
         Edit::Move { sheet, ids: vec![m.devices[0].id, gone], by: [10.0, 0.0], wires: Wires::Follow },
         Edit::Turn { sheet, ids: vec![gone], turn: Turn::Left },
         Edit::Delete { sheet, ids: vec![m.devices[0].id, gone] },
