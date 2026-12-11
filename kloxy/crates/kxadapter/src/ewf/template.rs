@@ -16,8 +16,9 @@ pub fn template_of(s: &mut Session, page: i64) -> Result<SheetTemplate, String> 
     let ids: Vec<ElementId> = m.order.iter().copied().filter(|id| !m.form.contains(id)).collect();
     let mut drawing = capture(s, page, &ids).ok_or_else(|| format!("Das Blatt {page} lässt sich nicht lesen."))?;
     if s.project().is_none() {
-        let (devices, placements) = macro_register(&m, &drawing);
+        let (devices, cables, placements) = macro_register(&m, &drawing);
         drawing.devices = devices;
+        drawing.cables = cables;
         drawing.placements = placements;
     }
     let form = s.doc(page).and_then(|doc| form_rec(&m, doc, &m.header.format));

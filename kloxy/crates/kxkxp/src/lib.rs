@@ -28,8 +28,8 @@ pub mod map;
 pub mod model;
 mod nets;
 pub mod store;
-pub mod template;
 pub mod symbol;
+pub mod template;
 pub mod upgrade;
 
 pub use folder::{Folder, Saved};
