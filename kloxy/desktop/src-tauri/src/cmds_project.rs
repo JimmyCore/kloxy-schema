@@ -3,9 +3,11 @@
 //! `CommandOut`), so the UI updates its sheets and status bar.
 
 use crate::kern::CoreHandle;
+use kxcore::buildings::{PlantIn, SpaceIn, StructureOut};
 use kxcore::listdefs::ListLibrary;
 use kxcore::lists::{SheetOut, TableOut};
 use kxcore::listtable::CellsOut;
+use kxcore::parties::{BookOut, PartyRow};
 use kxcore::projdata::CompanyInfo;
 use kxcore::solution::ProjectState;
 use kxcore::{CommandOut, Flags, Workspace};
@@ -13,6 +15,8 @@ use kxdocs::lists::{CellSet, DefEntry, ListData, ListDef, ListField, ListKindInf
 use kxdocs::project::{ProjectData, ProjectSettings, TransTable};
 use kxdocs::revisions::{ChangeRec, RevEdit, RevInfo, RevOut, RevSettings};
 use kxdocs::versions::{VerInfo, VerOut};
+use kxproject::addressbook::{AddressBook, BookCompany};
+use kxproject::{ObjectId, PartyRole};
 use kxsdk::project::sidecar::Attribute;
 use kxsdk::project::solution::{Choice, Fact};
 use kxsdk::standard::company::CompanyProfile;
@@ -69,6 +73,86 @@ pub async fn project_add_to(core: State<'_, CoreHandle>, file: String) -> Result
 #[tauri::command]
 pub async fn project_resolve(core: State<'_, CoreHandle>, fact: Fact, choice: Choice) -> Result<CommandOut, String> {
     core.call(move |c| c.project_resolve(&fact, choice)).await
+}
+
+// ---------------------------------------------------------------- address book and parties
+
+#[tauri::command]
+pub async fn address_book(core: State<'_, CoreHandle>) -> Result<AddressBook, String> {
+    core.call_r(|c| c.address_book()).await
+}
+
+/// Adds (`key` empty) or changes a company of the address book; the open project follows.
+#[tauri::command]
+pub async fn address_book_set(core: State<'_, CoreHandle>, key: String, company: BookCompany) -> Result<BookOut, String> {
+    core.call_r(move |c| c.address_book_set(&key, company)).await
+}
+
+#[tauri::command]
+pub async fn address_book_remove(core: State<'_, CoreHandle>, key: String) -> Result<BookOut, String> {
+    core.call_r(move |c| c.address_book_remove(&key)).await
+}
+
+/// Reads companies and people from a vCard, CSV or Excel file into the address book.
+#[tauri::command]
+pub async fn address_book_import(core: State<'_, CoreHandle>, file: String) -> Result<BookOut, String> {
+    core.call_r(move |c| c.address_book_import(Path::new(&file))).await
+}
+
+#[tauri::command]
+pub async fn project_parties(core: State<'_, CoreHandle>) -> Result<Vec<PartyRow>, String> {
+    core.call(|c| c.project_parties()).await
+}
+
+/// Adds a company of the address book in a role to the open project (one undo step).
+#[tauri::command]
+pub async fn project_party_add(core: State<'_, CoreHandle>, role: PartyRole, company: String, contacts: Vec<String>) -> Result<CommandOut, String> {
+    core.call(move |c| c.project_party_add(role, &company, &contacts)).await
+}
+
+#[tauri::command]
+pub async fn project_party_remove(core: State<'_, CoreHandle>, id: ObjectId) -> Result<CommandOut, String> {
+    core.call(move |c| c.project_party_remove(id)).await
+}
+
+/// The building structure, plants and trades of the open project.
+#[tauri::command]
+pub async fn project_structure(core: State<'_, CoreHandle>) -> Result<StructureOut, String> {
+    core.call(|c| c.project_structure()).await
+}
+
+/// Adds or changes a part of the building structure (one undo step).
+#[tauri::command]
+pub async fn project_space_set(core: State<'_, CoreHandle>, id: Option<ObjectId>, space: SpaceIn) -> Result<CommandOut, String> {
+    core.call(move |c| c.project_space_set(id, space)).await
+}
+
+#[tauri::command]
+pub async fn project_space_remove(core: State<'_, CoreHandle>, id: ObjectId) -> Result<CommandOut, String> {
+    core.call(move |c| c.project_space_remove(id)).await
+}
+
+/// Reads the building structure of an IFC file (one undo step).
+#[tauri::command]
+pub async fn project_import_ifc(core: State<'_, CoreHandle>, path: String) -> Result<CommandOut, String> {
+    core.call(move |c| c.project_import_ifc(Path::new(&path))).await
+}
+
+/// Makes buildings, floors and rooms locations `++` (one undo step).
+#[tauri::command]
+pub async fn project_locations_from(core: State<'_, CoreHandle>, spaces: Vec<ObjectId>) -> Result<CommandOut, String> {
+    core.call(move |c| c.project_locations_from(&spaces)).await
+}
+
+/// Adds or changes a plant (one undo step).
+#[tauri::command]
+pub async fn project_plant_set(core: State<'_, CoreHandle>, id: Option<ObjectId>, plant: PlantIn) -> Result<CommandOut, String> {
+    core.call(move |c| c.project_plant_set(id, plant)).await
+}
+
+#[tauri::command]
+pub async fn project_plant_remove(core: State<'_, CoreHandle>, id: ObjectId) -> Result<CommandOut, String> {
+    core.call(move |c| c.project_plant_remove(id)).await
 }
 
 // ---------------------------------------------------------------- company profile

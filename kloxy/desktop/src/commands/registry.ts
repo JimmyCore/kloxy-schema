@@ -192,6 +192,8 @@ export const COMMANDS: Command[] = [
   // Project
   { id: "proj.data", label: "Projektdaten", cmd: "PROJEKTDATEN", desc: "Projektnummer, Kunde, Bearbeiter … und ihr Ziel im Schriftfeld", own: true, run: () => openPanel("proj.data") },
   { id: "proj.company", label: "Firmenprofil", cmd: "FIRMENPROFIL", desc: "Firmentexte, Logo und Standardformular im Firmenordner", own: true, run: () => openPanel("proj.company") },
+  { id: "proj.buildings", label: "Gebäude und Anlagen", cmd: "GEBAEUDE", desc: "Areal, Gebäude, Geschosse, Räume und Zonen des Projekts, aus IFC eingelesen oder von Hand; Räume als Orte (++); Anlagen mit Gewerk, Stand und versorgten Räumen", own: true, run: () => openPanel("proj.buildings") },
+  { id: "proj.addressbook", label: "Adressbuch", cmd: "ADRESSBUCH", desc: "Firmen und Personen für alle Projekte, Einlesen aus vCard, CSV und Excel", own: true, run: () => openPanel("proj.addressbook") },
   { id: "proj.number", label: "Nummerieren", cmd: "NUMMERIEREN", stage: T4 },
   { id: "proj.tagrule", label: "Nach Pfad", cmd: "KENNZEICHENPFAD", desc: "Kennzeichen aus Blatt, Kennbuchstabe und Pfad (Motor auf Blatt 101, Pfad 2: -101M2; mehrere im Pfad -101X2.1, .2), auch Klemmenleisten; folgt beim Verschieben und Löschen. Muster in den Projekt-Einstellungen. Von Hand gesetzte bleiben, „auto“ im Kennzeichen gibt sie zurück.", own: true, on: () => store.get().tagRule, run: () => void execKernel("proj.tagrule", store.get().tagRule ? "nummer" : "pfad") },
   { id: "proj.translate", label: "Übersetzen", cmd: "ÜBERSETZEN", desc: "Feste Texte mit einer Tabelle Texte_xx.txt ersetzen, zurückübersetzen, fehlende Wörter als CSV, PDF", own: true, run: () => openPanel("proj.translate") },

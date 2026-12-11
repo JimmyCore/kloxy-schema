@@ -2,7 +2,7 @@
 id: KXA
 title: kloxy projects in the app
 status: active
-branch: kxa-tags
+branch: kxa-link
 ---
 
 ## Goal
@@ -33,6 +33,7 @@ the model, not from one format. See the decisions
 | KXA-4e | The rules on a kloxy schematic: `kxsdk::rules::check` compares the state before a step with the current one from the model, so mouse input and commands on kloxy are checked and taken back like on EWF | a turn that would join two nets is refused on both stores in workspace tests | done |
 | KXA-4f | Placing symbols by mouse on a kloxy schematic, turned or laid (`Edit::Place` with `turn` and `splice`); arrow keys (a held key one step, checked on both stores) and the move command | placing and these moves give the same model on a `.kxs` as on EWF in workspace tests | done |
 | KXA-4g | Tags by path on a kloxy schematic: the company rule that renames new and moved devices by sheet and path works on the model, both stores rename through the operations | placing and moving with the rule on give the same tags on both stores | done |
-| KXA-4h | The terminal tool and grabbing wire ends on a kloxy schematic | the same clicks give the same model on both stores in workspace tests | open |
+| KXA-4h | The terminal tool and grabbing wire ends on a kloxy schematic | the same clicks give the same model on both stores in workspace tests | done |
 | KXA-5 | Open and convert in the app: open a `.kxs` folder; "In kloxy umwandeln" opens the result | live: convert the sample and open it, drag, undo, delete, save, open again from the command line | done |
-| KXA-6 | The rest of the kloxy store: link devices, texts of contacts and PLC channels, paste; sheet operations are in [builders](builders.md) | every operation the app uses on EWF works on kloxy, with parity | open |
+| KXA-6a | Linking a view to a device (a further terminal joins the strip, a contact goes to a coil of the device), the tag of a contact (it moves to a coil of the new tag), copy, cut and paste on a kloxy schematic with fresh tags and terminals counted on | the same links, tags and pastes give the same model and register on both stores; the commands work on a `.kxs` in workspace tests | done |
+| KXA-6 | The rest of the kloxy store: texts of PLC channels and the PLC commands, the commands that still answer that they need EWF; sheet operations are in [builders](builders.md) | every operation the app uses on EWF works on kloxy, with parity | open |

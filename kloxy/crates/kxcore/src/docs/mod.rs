@@ -2,6 +2,7 @@
 //! data from the project (lists, revisions, macros, cabinet, articles, terms, output).
 
 pub mod articles;
+pub mod buildings;
 pub mod cabinet;
 mod company;
 pub mod evaluations;
@@ -11,6 +12,7 @@ pub mod lists;
 pub mod listtable;
 pub mod macros;
 pub mod output;
+pub mod parties;
 pub(crate) mod pathguard;
 pub mod projdata;
 mod projsettings;

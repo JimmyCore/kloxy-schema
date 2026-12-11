@@ -201,6 +201,68 @@ fn a_contact_goes_to_its_coil_with_the_pins_of_the_slot_and_the_mirror_follows_o
     }
 }
 
+/// Texts, pin names, article and tag of contacts change the same on both stores, and the mirror of their coil follows.
+#[test]
+fn the_texts_of_contacts_change_the_same_on_both_stores() {
+    let (mut s, mut k, sheet, _p) = both("contact-texts");
+    with_libraries(&mut s, &mut k);
+    let named = |n: &str| Symbol::Named(n.into());
+    let site = |n: i64| s.page_settings(n).map(|p| (p.anl, p.ort));
+    let other = s.page_nums().into_iter().find(|n| *n != PAGE && site(*n) == site(PAGE) && s.model(*n).is_some_and(|m| m.tables.is_empty())).expect("another sheet");
+    let there = s.sheet_id(other).unwrap();
+    let (x, a, b) = (spot_on(&s, other, 0.0), spot(&s, 0.0, 0.0), spot(&s, 40.0, 0.0));
+    place_one(&mut s, &mut k, there, &named("ETK003"), x, Some("-K20"));
+    let contacts = [place_one(&mut s, &mut k, sheet, &named("ET1002"), a, Some("-K20")), place_one(&mut s, &mut k, sheet, &named("ET1007"), b, Some("-K20"))];
+    for (n, c) in contacts.into_iter().enumerate() {
+        let d = Store::sheet(&k, sheet).unwrap().devices.iter().find(|d| d.placement == Some(c)).cloned().unwrap();
+        step(&mut s, &mut k, sheet, &Edit::SetArticle { sheet, device: d.id, article: format!("Hilfsschalter {n}") });
+        for (i, pin) in d.pins.iter().enumerate() {
+            step(&mut s, &mut k, sheet, &Edit::SetPinName { sheet, pin: pin.id, name: ["13", "14/lang", ""][i % 3].into() });
+        }
+        for t in d.texts.iter().filter(|t| !matches!(t.field, kxmodel::Field::Tag | kxmodel::Field::Type | kxmodel::Field::Pin)) {
+            step(&mut s, &mut k, sheet, &Edit::SetDeviceText { sheet, device: d.id, field: t.field.clone(), text: format!("Text {n}") });
+            step(&mut s, &mut k, sheet, &Edit::SetText { sheet, text: t.id, to: "k".into() });
+        }
+        compare(&s, &k, there, "the mirror after the texts of a contact");
+    }
+    let d = Store::sheet(&k, sheet).unwrap().devices.iter().find(|d| d.placement == Some(contacts[0])).cloned().unwrap();
+    step(&mut s, &mut k, sheet, &Edit::SetTag { sheet, device: d.id, tag: "-K22".into() });
+    compare(&s, &k, there, "the mirror after a contact took another tag");
+    step(&mut s, &mut k, sheet, &Edit::SetTag { sheet, device: d.id, tag: "-K20".into() });
+    compare(&s, &k, there, "the mirror after a contact came back");
+    assert!(s.devices().placement(contacts[0]).is_some_and(|p| p.master.is_some()), "back on its coil");
+}
+
+/// A contact linked to another device leaves the slots of its coil and takes those of the other one; a device view
+/// linked to another device shows it. Both mirrors follow the same on both stores.
+#[test]
+fn linking_a_contact_and_a_view_to_another_device_gives_the_same_register_on_both_stores() {
+    let (mut s, mut k, sheet, _p) = both("relink");
+    with_libraries(&mut s, &mut k);
+    let named = |n: &str| Symbol::Named(n.into());
+    let site = |n: i64| s.page_settings(n).map(|p| (p.anl, p.ort));
+    let other = s.page_nums().into_iter().find(|n| *n != PAGE && site(*n) == site(PAGE) && s.model(*n).is_some_and(|m| m.tables.is_empty())).expect("another sheet");
+    let there = s.sheet_id(other).unwrap();
+    let (x, y, a, b) = (spot_on(&s, other, 0.0), spot_on(&s, other, 100.0), spot(&s, 0.0, 0.0), spot(&s, 40.0, 0.0));
+    let first_coil = place_one(&mut s, &mut k, there, &named("ETK003"), x, Some("-K20"));
+    let second_coil = place_one(&mut s, &mut k, there, &named("ETK003"), y, Some("-K21"));
+    let contact = place_one(&mut s, &mut k, sheet, &named("ET1002"), a, Some("-K20"));
+    let device = |p: PlacementId| s.devices().placement(p).and_then(|x| x.device).expect("a device");
+    let (k20, k21) = (device(first_coil), device(second_coil));
+    let view = Store::sheet(&k, sheet).unwrap().devices.iter().find(|d| d.placement == Some(contact)).unwrap().symbol;
+    step(&mut s, &mut k, sheet, &Edit::Link { sheet, view, device: k21 });
+    compare(&s, &k, there, "the mirrors after linking a contact");
+    let info = s.devices().placement(contact).cloned().unwrap();
+    assert_eq!((info.device, info.master), (Some(k21), Some(second_coil)), "the contact is on the other coil");
+    assert!(s.devices().placement(first_coil).unwrap().slots.iter().all(|x| x.1 != Some(contact)), "it left the first coil");
+
+    let all = symbols(&s, &k);
+    let ger = first(&all, |x| x.role == Role::Linked && x.family.as_str().contains("Ger"));
+    let placed = place(&mut s, &mut k, sheet, &ger, b, Some("-K20"));
+    let view = Store::sheet(&k, sheet).unwrap().devices.iter().find(|d| placed.contains(&d.id)).unwrap().symbol;
+    step(&mut s, &mut k, sheet, &Edit::Link { sheet, view, device: k20 });
+}
+
 #[test]
 fn a_view_goes_to_the_device_of_its_tag_on_both_stores() {
     let (mut s, mut k, sheet, _p) = both("view");

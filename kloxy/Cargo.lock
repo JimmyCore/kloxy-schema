@@ -2562,6 +2562,7 @@ dependencies = [
  "kxmodel",
  "kxplant",
  "kxplc",
+ "kxproject",
  "kxsdk",
  "serde",
  "serde_json",
@@ -2648,6 +2649,7 @@ dependencies = [
 name = "kxproject"
 version = "0.1.0"
 dependencies = [
+ "kxcatalog",
  "kxmodel",
  "kxtest",
  "serde",

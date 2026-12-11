@@ -414,6 +414,16 @@ impl Store for Session {
                 let st = self.doc(num).and_then(|d| d.obj(*like)).filter(|o| o.raw_kind() == "Line").map(|o| o.style.clone()).ok_or(EditError::WrongElement(*like, "keine Leitung"))?;
                 self.wires_styled(num, sheet, pieces, st, *junctions)?
             }
+            Edit::Rewire { plan, junctions, .. } => {
+                self.apply_wire_edit(num, plan, *junctions);
+            }
+            Edit::SplitWire { wire, at, .. } => {
+                self.all_there(num, &[*wire])?;
+                if !self.model_of(num, sheet)?.is_line(*wire) {
+                    return Err(EditError::WrongElement(*wire, "keine Leitung"));
+                }
+                self.split_wire(num, *wire, *at).ok_or_else(|| EditError::Refused("Die Leitung lässt sich nur zwischen ihren Enden teilen.".into()))?;
+            }
             Edit::AddLine { from: a, to: b, stroke, .. } => {
                 let st = style_of_stroke(stroke);
                 if reads_as_wire(&st) {

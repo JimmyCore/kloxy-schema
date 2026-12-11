@@ -84,9 +84,13 @@ fn terminal_number(before: &Before, main: Option<MainSymbol>, part: bool, tag: O
     strip.map_or_else(|| "1".to_string(), |s| placing::new_terminal_number(before.model, before.devices, s, at, before.terminal_insert))
 }
 
-/// The device with its ids counted on from `next`: its own, its parts' and the links between its ports.
-fn renumbered(mut d: file::Device, next: u32) -> file::Device {
-    let at = |id: u32| id - 1 + next;
+/// The device with its ids counted on from `next` in their order: its own, its parts' and the links between its ports.
+pub(super) fn renumbered(mut d: file::Device, next: u32) -> file::Device {
+    let mut ids: Vec<u32> = d.parts.iter().map(Part::id).chain([d.id]).collect();
+    ids.sort_unstable();
+    ids.dedup();
+    let map: std::collections::HashMap<u32, u32> = ids.iter().enumerate().map(|(k, id)| (*id, next + k as u32)).collect();
+    let at = |id: u32| map.get(&id).copied().unwrap_or(id);
     d.id = at(d.id);
     for p in d.parts.iter_mut() {
         match p {
@@ -154,10 +158,10 @@ fn put_field(d: &mut Device, field: &str, text: &str) {
 
 /// A new contact goes to the first coil of its tag with free slots of its type: the coil keeps it in those slots, the
 /// contact takes the pin names of the slots from the coil's library symbol and shows where the coil is. Gives whether it
-/// found a coil.
-fn assign_contact(d: &mut Device, rec: &mut PlacementRec, reg: &mut Register, before: &Before, reader: &dyn SymbolReader, ctype: &str) -> bool {
+/// found a coil. `devices` is the register as the coils have their slots now.
+pub(super) fn assign_contact(d: &mut Device, rec: &mut PlacementRec, reg: &mut Register, devices: &Devices, reader: &dyn SymbolReader, ctype: &str) -> bool {
     let Some(device) = rec.device else { return false };
-    let Some((coil, taken)) = placing::coil_for(before.devices, PlacementId::from_i64(rec.id), DeviceId::from_i64(device), ctype, None) else { return false };
+    let Some((coil, taken)) = placing::coil_for(devices, PlacementId::from_i64(rec.id), DeviceId::from_i64(device), ctype, None) else { return false };
     let Some(c) = reg.placements.iter_mut().find(|p| p.id == coil.as_i64()) else { return false };
     for i in &taken {
         c.slots[*i].placement = Some(rec.id);
@@ -177,9 +181,25 @@ fn assign_contact(d: &mut Device, rec: &mut PlacementRec, reg: &mut Register, be
     true
 }
 
+/// The contacts in `reg.reassign` took another tag: each goes to a coil of its new device, as a new contact does.
+pub(super) fn reassign_contacts(f: &mut SheetFile, reg: &mut Register, reader: Option<&dyn SymbolReader>) {
+    for pid in std::mem::take(&mut reg.reassign) {
+        reg.mirror = true;
+        let Some(reader) = reader else { continue };
+        let Some(Item::Device(d)) = f.items.iter_mut().find(|i| matches!(i, Item::Device(d) if d.placement == Some(pid))) else { continue };
+        let Some(at) = reg.placements.iter().position(|p| p.id == pid) else { continue };
+        let family = kxmodel::Family::new(d.family.clone());
+        let Some(ctype) = placing::contact_type(&family) else { continue };
+        let mut rec = reg.placements.remove(at);
+        let devices = reg.devices();
+        assign_contact(d, &mut rec, reg, &devices, reader, ctype);
+        reg.placements.insert(at, rec);
+    }
+}
+
 /// A new view goes to the main symbol of the device of its tag: it takes the texts 1 to 3 of it and shows its tag,
 /// location and article.
-fn link_view(d: &mut Device, rec: &mut PlacementRec, reg: &Register, before: &Before, page: (&str, &str)) {
+pub(super) fn link_view(d: &mut Device, rec: &mut PlacementRec, reg: &Register, before: &Before, page: (&str, &str)) {
     let Some(device) = rec.device else { return };
     let Some(main) = before.devices.placements_of(DeviceId::from_i64(device)).find(|p| p.role == Role::Main && p.id.as_i64() != rec.id) else { return };
     rec.master = Some(main.id.as_i64());
@@ -298,7 +318,7 @@ pub(super) fn place(f: &mut SheetFile, reg: &mut Register, before: &Before, read
     // as in EWF: a linked symbol of a contact kind goes to its coil, of a device kind to the device
     if kind.role == Role::Linked {
         if let Some(ctype) = placing::contact_type(&kind.family) {
-            reg.mirror |= assign_contact(&mut device, &mut rec, reg, before, reader, ctype);
+            reg.mirror |= assign_contact(&mut device, &mut rec, reg, before.devices, reader, ctype);
         } else if kind.family.as_str().contains("Ger") {
             link_view(&mut device, &mut rec, reg, before, (&plant, &place));
         }

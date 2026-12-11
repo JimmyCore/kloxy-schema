@@ -262,6 +262,173 @@ fn dragging_a_device_moves_it_and_its_wires_on_a_kloxy_schematic_as_on_its_origi
     assert!(k.flags().can_undo && exec(&mut k, "edit.undo").ok);
 }
 
+/// The wires and dots of the sheet by place only, sorted: after an undo EWF gives the id of a taken back piece again,
+/// kloxy does not.
+fn drawn(w: &Workspace, num: i64) -> (Vec<[i64; 4]>, Vec<[i64; 2]>) {
+    let m = w.doc.model(num).unwrap();
+    let r = |v: f64| (v * 100.0).round() as i64;
+    let mut lines: Vec<[i64; 4]> = m.wires.iter().map(|x| [r(x.a[0]), r(x.a[1]), r(x.b[0]), r(x.b[1])]).collect();
+    let mut dots: Vec<[i64; 2]> = m.junctions.iter().map(|j| [r(j.at[0]), r(j.at[1])]).collect();
+    lines.sort();
+    dots.sort();
+    (lines, dots)
+}
+
+/// Grips on wires: shifting a piece, dragging a free end, inserting a bend give the same wires on a kloxy schematic as on
+/// its original, each one undo step.
+#[test]
+fn wire_grips_edit_wires_on_a_kloxy_schematic_as_on_its_original() {
+    let _einst = kxcore::settings::SettingsHere::enter();
+    let (mut ewf, mut k, _p) = pair("kxs-grips");
+    let input = |w: &mut Workspace, num: i64, steps: &[(&str, [f64; 2])]| {
+        for (kind, at) in steps {
+            w.input(ev(kind, num, *at));
+        }
+    };
+    let (mut shifted, mut ends, mut bends) = (0, 0, 0);
+    for num in ewf.doc.page_nums() {
+        let m = ewf.doc.model(num).unwrap();
+        let long: Vec<(kxmodel::ElementId, [f64; 2], [f64; 2])> = m
+            .wires
+            .iter()
+            .filter(|w| ((w.a[0] - w.b[0]).abs() < 0.01) != ((w.a[1] - w.b[1]).abs() < 0.01) && (w.a[0] - w.b[0]).hypot(w.a[1] - w.b[1]) > 80.0)
+            .map(|w| (w.id, w.a, w.b))
+            .take(3)
+            .collect();
+        for (id, a, b) in long {
+            let vertical = (a[0] - b[0]).abs() < 0.01;
+            let off = if vertical { [20.0, 0.0] } else { [0.0, 20.0] };
+            let mid = [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0];
+            let moved = [mid[0] + off[0], mid[1] + off[1]];
+            // a drag at the middle of a piece shifts it
+            let before = drawn(&k, num);
+            for w in [&mut ewf, &mut k] {
+                input(w, num, &[("move", mid), ("down", mid), ("move", moved), ("up", moved)]);
+            }
+            assert_eq!(drawn(&k, num), drawn(&ewf, num), "shifting {id:?} on sheet {num}");
+            if drawn(&k, num) != before {
+                shifted += 1;
+                assert!(exec(&mut k, "edit.undo").ok && exec(&mut ewf, "edit.undo").ok);
+                assert_eq!(drawn(&k, num), drawn(&ewf, num), "undo takes the shift back");
+            }
+            // a free end follows the pointer
+            if let Some(end) = (0..2).find(|e| k.doc.fabric(num).is_some_and(|f| f.end_free(id, *e))) {
+                let p = if end == 0 { a } else { b };
+                let to = [p[0] + off[0], p[1] + off[1]];
+                for w in [&mut ewf, &mut k] {
+                    input(w, num, &[("move", mid), ("down", mid), ("up", mid), ("move", p), ("down", p), ("move", to), ("up", to)]);
+                }
+                assert_eq!(drawn(&k, num), drawn(&ewf, num), "dragging the end {end} of {id:?} on sheet {num}");
+                ends += usize::from(drawn(&k, num) != before);
+                exec(&mut k, "edit.undo");
+                exec(&mut ewf, "edit.undo");
+            }
+            // a double click inserts a bend, a double click on it flips it
+            let third = [a[0] + (b[0] - a[0]) / 3.0, a[1] + (b[1] - a[1]) / 3.0];
+            for w in [&mut ewf, &mut k] {
+                input(w, num, &[("move", third), ("double", third)]);
+            }
+            assert_eq!(drawn(&k, num), drawn(&ewf, num), "a bend in {id:?} on sheet {num}");
+            if drawn(&k, num) != before {
+                bends += 1;
+                assert!(exec(&mut k, "edit.undo").ok && exec(&mut ewf, "edit.undo").ok);
+                assert_eq!(drawn(&k, num), drawn(&ewf, num), "undo takes the bend back");
+            }
+        }
+    }
+    assert!(shifted >= 3 && bends >= 3 && ends >= 1, "shifted {shifted}, ends {ends}, bends {bends}");
+}
+
+/// The terminal tool sets terminals into wires on a kloxy schematic as on its original, a strip of its own with Shift.
+#[test]
+fn the_terminal_tool_sets_terminals_on_a_kloxy_schematic_as_on_its_original() {
+    let _einst = kxcore::settings::SettingsHere::enter();
+    let (mut ewf, mut k, _p) = pair_with("kxs-terminals", |w| assert!(kxcore::exec_arg(w, "proj.tagrule", Some("nummer")).ok));
+    let num = 102;
+    let m = ewf.doc.model(num).unwrap();
+    let spots: Vec<[f64; 2]> = m.wires.iter().filter(|w| (w.a[0] - w.b[0]).abs() < 0.01 && (w.a[1] - w.b[1]).abs() > 60.0).map(|w| [w.a[0], (w.a[1] + w.b[1]) / 2.0]).take(3).collect();
+    assert_eq!(spots.len(), 3, "vertical wires on sheet {num}");
+    let start = tags(&k, num);
+    for (i, at) in spots.iter().enumerate() {
+        for w in [&mut ewf, &mut k] {
+            let r = exec(w, "tool.terminal");
+            assert!(r.ok, "{}", r.message);
+            let e = |kind: &str| kxcore::InputEv { shift: i == 2, ..ev(kind, num, *at) };
+            w.input(e("move"));
+            w.input(e("down"));
+            exec(w, "tool.select");
+        }
+        assert_eq!(apart(&k, &ewf, num), Apart::default(), "a terminal at {at:?}");
+    }
+    assert!(tags(&k, num).len() > start.len(), "terminals set");
+    for _ in &spots {
+        assert!(exec(&mut k, "edit.undo").ok);
+    }
+    assert_eq!(tags(&k, num), start);
+}
+
+/// Loose part symbols of sheet `num`: their symbols and the devices they show (none while loose).
+fn loose_parts(w: &Workspace, num: i64) -> Vec<(kxmodel::ElementId, Option<kxmodel::DeviceId>)> {
+    let devs = w.doc.book().unwrap().devices();
+    let m = w.doc.model(num).unwrap();
+    let parts = m.devices.iter().filter(|d| d.role == kxmodel::Role::Part);
+    parts.filter_map(|d| Some((d.symbol, devs.device_of(d.placement?).map(|x| x.id)))).collect()
+}
+
+/// Linking the loose terminals of a sheet to their strip is one undo step on a kloxy schematic as on its original.
+#[test]
+fn linking_symbols_to_a_device_works_on_a_kloxy_schematic_as_on_its_original() {
+    let _einst = kxcore::settings::SettingsHere::enter();
+    let (mut ewf, mut k, _p) = pair("kxs-link");
+    let num = 101;
+    let before = loose_parts(&k, num);
+    assert_eq!(before, loose_parts(&ewf, num));
+    let terms: Vec<kxmodel::ElementId> = before.iter().filter(|x| x.1.is_none()).map(|x| x.0).collect();
+    assert!(!terms.is_empty(), "loose terminals on sheet {num}");
+    for w in [&mut ewf, &mut k] {
+        w.select_ids(num, terms.clone());
+        let r = kxcore::exec_arg(w, "dev.link", Some("geraet=-101X1"));
+        assert!(r.ok && r.message.contains("-101X1"), "{}", r.message);
+    }
+    let after = loose_parts(&k, num);
+    assert_eq!(after, loose_parts(&ewf, num));
+    assert!(after.iter().all(|x| x.1.is_some()), "all linked: {after:?}");
+    assert_eq!(apart(&k, &ewf, num), Apart::default());
+    assert!(exec(&mut k, "edit.undo").ok);
+    assert_eq!(loose_parts(&k, num), before, "one undo step takes the links back");
+}
+
+/// Copy, paste and cut work on a kloxy schematic as on its original, each paste and cut one undo step; a clip from the
+/// other format is refused.
+#[test]
+fn copy_paste_and_cut_work_on_a_kloxy_schematic_as_on_its_original() {
+    let _einst = kxcore::settings::SettingsHere::enter();
+    let (mut ewf, mut k, _p) = pair("kxs-clip");
+    let num = 102;
+    let m = ewf.doc.model(num).unwrap();
+    let picked: Vec<kxmodel::ElementId> = m.devices.iter().map(|d| d.id).take(4).chain(m.wires.iter().map(|w| w.id).take(6)).collect();
+    let start = tags(&k, num);
+    for w in [&mut ewf, &mut k] {
+        w.select_ids(num, picked.clone());
+        assert!(exec(w, "edit.copy").ok);
+        let r = kxcore::exec_arg(w, "edit.paste", Some(&format!("seite={num}")));
+        assert!(r.ok, "{}", r.message);
+    }
+    assert_eq!(apart(&k, &ewf, num), Apart::default(), "the same paste");
+    assert_eq!(k.sel_ids(), ewf.sel_ids(), "the copy is selected");
+    for w in [&mut ewf, &mut k] {
+        assert!(exec(w, "edit.undo").ok);
+        assert_eq!(tags(w, num), start, "one undo step takes the paste back");
+    }
+
+    for w in [&mut ewf, &mut k] {
+        w.select_ids(num, picked.clone());
+        let r = exec(w, "edit.cut");
+        assert!(r.ok, "{}", r.message);
+    }
+    assert_eq!(apart(&k, &ewf, num), Apart::default(), "the same cut");
+}
+
 #[test]
 fn a_new_project_from_the_template_opens_the_same_in_either_format() {
     use kxcore::pages::{new_project_as, ProjectFormat};
