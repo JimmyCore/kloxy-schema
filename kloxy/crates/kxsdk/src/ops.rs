@@ -79,9 +79,7 @@ pub fn add_wires_like(s: &mut Session, page: i64, pieces: &[(P, P)], like: Optio
 
 /// Places a device from the symbol file the caller holds. Its definition goes along with the operation, so the project
 /// keeps the symbol without the library. Returns the parts of the new device.
-pub fn place(s: &mut Session, page: i64, file: &SymbolFile, at: P, tag: Option<&str>) -> Result<Vec<ElementId>, EditError> {
-    // a sheet nobody opened yet has no id
-    let _ = s.ensure_loaded(page);
+pub fn place<S: Schematic + ?Sized>(s: &mut S, page: i64, file: &SymbolFile, at: P, tag: Option<&str>) -> Result<Vec<ElementId>, EditError> {
     let symbol = symbol(file);
     apply(s, page, |sheet| Edit::Place { sheet, symbol, at, tag: tag.map(str::to_string), turn: vec![], splice: Splice::default() }).map(|done| done.new)
 }

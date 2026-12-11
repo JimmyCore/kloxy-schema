@@ -278,6 +278,30 @@ zweite Zeile"
     step(&mut s, &mut k, sheet, &Edit::SetDeviceText { sheet, device: q.id, field: Field::Note, text: "x".into() });
 }
 
+/// Splitting a wire and laying wires again by a plan of the grips give the same sheet on both stores; a split at an end
+/// or of something that is no wire is refused the same way.
+#[test]
+fn splitting_and_rewiring_give_the_same_sheet_on_both_stores() {
+    let (mut s, mut k, sheet, _p) = both("rewire");
+    let m = s.model(PAGE).unwrap();
+    let w = m.wires.iter().find(|w| (w.a[0] - w.b[0]).abs() < 0.01 && (w.a[1] - w.b[1]).abs() > 60.0).expect("a long vertical wire").clone();
+    // on the grid, as the grips give it
+    let third = [w.a[0], ((w.a[1] + (w.b[1] - w.a[1]) / 3.0) / 10.0).round() * 10.0];
+    let new = step(&mut s, &mut k, sheet, &Edit::SplitWire { sheet, wire: w.id, at: third });
+    assert_eq!(new.len(), 1, "the second piece is new");
+    step(&mut s, &mut k, sheet, &Edit::SplitWire { sheet, wire: w.id, at: w.a });
+    step(&mut s, &mut k, sheet, &Edit::SplitWire { sheet, wire: m.devices[0].id, at: third });
+    // the bend just made is dragged aside, then a piece is shifted
+    let fabric = kxmodel::follow::Fabric::of(&s.model(PAGE).unwrap());
+    let straight = |a: P, b: P| vec![a, b];
+    let plan = fabric.plan_end(w.id, 1, [third[0] + 30.0, third[1]], &straight).expect("a plan for the bend");
+    step(&mut s, &mut k, sheet, &Edit::Rewire { sheet, plan, junctions: true });
+    let now = s.model(PAGE).unwrap();
+    let piece = now.wires.iter().find(|w| (w.a[1] - w.b[1]).abs() < 0.01 && (w.a[0] - w.b[0]).abs() > 60.0).expect("a long horizontal wire").id;
+    let plan = kxmodel::follow::Fabric::of(&now).plan_mid(piece, [0.0, 20.0]).expect("a plan for the piece");
+    step(&mut s, &mut k, sheet, &Edit::Rewire { sheet, plan, junctions: true });
+}
+
 /// Renaming a device renames every view of it on every sheet the same on both stores; a tag another device has, a plant
 /// or place and an empty tag are refused the same way.
 #[test]
