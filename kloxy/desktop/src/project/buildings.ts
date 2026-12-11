@@ -27,6 +27,27 @@ export interface SpaceRow {
   location: string;
 }
 
+export type Scope = "planning" | "supply" | "mounting" | "wiring" | "commissioning";
+
+/** A part of the work and the party (`party:3`) that takes it. */
+export interface ScopeIn {
+  scope: Scope;
+  party: string;
+}
+
+/** A device of a plant with its own parties for some parts of the work. */
+export interface DeviceScopesIn {
+  tag: string;
+  scopes: ScopeIn[];
+}
+
+/** One own part of the work of one device, as the form lists them. */
+export interface DevicePair {
+  tag: string;
+  scope: Scope;
+  party: string;
+}
+
 export interface PlantRow {
   id: string;
   code: string;
@@ -36,6 +57,9 @@ export interface PlantRow {
   progress: Progress;
   status: string;
   serves: string[];
+  scopes: ScopeIn[];
+  devices: DeviceScopesIn[];
+  device_tags: string[];
 }
 
 export interface StructureOut {
@@ -43,6 +67,8 @@ export interface StructureOut {
   spaces: SpaceRow[];
   plants: PlantRow[];
   trades: [string, string][];
+  parties: [string, string][];
+  scope_kinds: [Scope, string][];
 }
 
 export interface SpaceIn {
@@ -62,6 +88,9 @@ export interface PlantIn {
   trade: string | null;
   progress: Progress;
   serves: string[];
+  scopes: ScopeIn[];
+  /** the devices with own parts of the work, one entry per device and part */
+  pairs: DevicePair[];
 }
 
 /** The kinds of parts with their German names (as `kxproject::SpaceKind`). */
@@ -170,11 +199,58 @@ export function plantProblem(p: PlantIn, plants: PlantRow[], self: string | null
   const code = p.code.trim().replace(/^=+/, "");
   if (!code) return "Die Anlage braucht einen Code (z. B. H12).";
   if (plants.some((x) => x.id !== self && x.code === code)) return `Die Anlage =${code} gibt es schon.`;
+  const tags = p.pairs.map((x) => bareTag(x.tag));
+  if (tags.some((t) => !t)) return "Bei jedem Gerät mit eigener Leistung das Kennzeichen angeben.";
+  const twice = p.pairs.find((x, i) => p.pairs.slice(0, i).some((y) => bareTag(y.tag) === bareTag(x.tag) && y.scope === x.scope));
+  if (twice) return `-${bareTag(twice.tag)}: diese Leistung steht zweimal.`;
+  if (p.pairs.some((x) => !x.party)) return "Bei jedem Gerät mit eigener Leistung den Beteiligten wählen.";
   return "";
+}
+
+const bareTag = (t: string) => t.trim().replace(/^-+/, "");
+
+/** The party that takes `scope`, or "" for none. */
+export const partyFor = (scopes: ScopeIn[], scope: Scope) => scopes.find((s) => s.scope === scope)?.party ?? "";
+
+/** `scopes` with `scope` taken by `party` ("" removes it), in the order of `kinds`. */
+export function withParty(scopes: ScopeIn[], scope: Scope, party: string, kinds: Scope[]): ScopeIn[] {
+  const rest = scopes.filter((s) => s.scope !== scope);
+  const all = party ? [...rest, { scope, party }] : rest;
+  return all.sort((a, b) => kinds.indexOf(a.scope) - kinds.indexOf(b.scope));
+}
+
+/** The devices' own parts as one row each. */
+export const pairsOf = (devices: DeviceScopesIn[]): DevicePair[] => devices.flatMap((d) => d.scopes.map((s) => ({ tag: d.tag, scope: s.scope, party: s.party })));
+
+/** The rows back as devices, in the order they first appear. */
+export function devicesOf(pairs: DevicePair[]): DeviceScopesIn[] {
+  const out: DeviceScopesIn[] = [];
+  for (const p of pairs) {
+    const tag = bareTag(p.tag);
+    const d = out.find((x) => x.tag === tag);
+    if (d) d.scopes.push({ scope: p.scope, party: p.party });
+    else out.push({ tag, scopes: [{ scope: p.scope, party: p.party }] });
+  }
+  return out;
 }
 
 export const emptyAddress = (): Address => ({ street: "", postcode: "", place: "", region: "", country: "" });
 
 export const spaceIn = (s: SpaceRow): SpaceIn => ({ kind: s.kind, parent: s.parent, code: s.code, name: s.name, usage: s.usage, address: { ...s.address }, register_id: s.register_id });
 
-export const plantIn = (p: PlantRow): PlantIn => ({ code: p.code, name: p.name, function: p.function, trade: p.trade, progress: p.progress, serves: [...p.serves] });
+export const plantIn = (p: PlantRow): PlantIn => ({ code: p.code, name: p.name, function: p.function, trade: p.trade, progress: p.progress, serves: [...p.serves], scopes: p.scopes.map((s) => ({ ...s })), pairs: pairsOf(p.devices) });
+
+/** A plant as the core takes it. */
+export interface PlantOut {
+  code: string;
+  name: string;
+  function: string;
+  trade: string | null;
+  progress: Progress;
+  serves: string[];
+  scopes: ScopeIn[];
+  devices: DeviceScopesIn[];
+}
+
+/** What the core takes: the rows of the devices back as devices. */
+export const plantOut = (p: PlantIn): PlantOut => ({ code: p.code, name: p.name, function: p.function, trade: p.trade, progress: p.progress, serves: p.serves, scopes: p.scopes, devices: devicesOf(p.pairs) });

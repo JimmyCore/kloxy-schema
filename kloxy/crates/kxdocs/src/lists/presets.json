@@ -80,5 +80,32 @@
       { "header": "Stand", "value": { "if": { "when": { "path": "article", "set": true }, "then": { "text": "ok" }, "else": { "text": "Artikel fehlt" } } } },
       { "header": "Blatt", "value": { "field": "sheet.number" }, "width": 0.6 }
     ]
+  },
+  {
+    "id": "schnittstellen",
+    "title": "Schnittstellenliste nach Gewerk",
+    "subject": "device",
+    "filter": [
+      { "path": "tag", "set": true },
+      { "path": "class", "not_in": ["terminal", "cable"] }
+    ],
+    "group": [{ "field": "plant.code" }, { "field": "place.code" }, { "field": "tag" }],
+    "sort": [
+      { "value": { "field": "plant.trade.name" }, "natural": true },
+      { "value": { "field": "plant.code" }, "natural": true },
+      { "value": { "field": "place.code" }, "natural": true },
+      { "value": { "field": "tag" }, "natural": true }
+    ],
+    "columns": [
+      { "header": "Gewerk", "value": { "field": "plant.trade.name" }, "format": { "empty": "(ohne Gewerk)" } },
+      { "header": "Anlage", "value": { "field": "plant.code" }, "format": { "prefix": "=" }, "width": 0.8 },
+      { "header": "Kennzeichen", "value": { "field": "tag" }, "format": { "prefix": "-" } },
+      { "header": "Bezeichnung", "value": { "field": "description" }, "width": 2 },
+      { "header": "Artikel", "value": { "field": "article" }, "width": 1.5 },
+      { "header": "Lieferung", "value": { "field": "supply" }, "format": { "empty": "–" }, "width": 1.5 },
+      { "header": "Montage", "value": { "field": "mounting" }, "format": { "empty": "–" }, "width": 1.5 },
+      { "header": "Verdrahtung", "value": { "field": "wiring" }, "format": { "empty": "–" }, "width": 1.5 },
+      { "header": "Inbetriebnahme", "value": { "field": "commissioning" }, "format": { "empty": "–" }, "width": 1.5 }
+    ]
   }
 ]

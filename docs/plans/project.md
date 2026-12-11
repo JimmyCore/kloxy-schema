@@ -2,7 +2,7 @@
 id: PRJ
 title: The whole project, not only the schematic
 status: active
-branch: prj5
+branch: prj6
 ---
 
 ## Goal
@@ -59,7 +59,7 @@ lives in the new crate `kxproject` (format and data layer), and a project holds 
 | PRJ-3 | Companies and people as company master data behind a repository (address book), project parties as links; import from vCard, CSV and Excel | a company used in five projects is changed once and shows in all five | done |
 | PRJ-4 | Field catalog over the project model and custom attributes per object kind (company standard); title blocks and lists read project fields | the title block shows client and installer from the parties; a company attribute "Garantie bis" appears in a list and a form | open |
 | PRJ-5 | Building structure and plants: site, buildings, floors, rooms, zones; plants with trade, status and served areas; locations from the structure; IFC import of the structure | the structure of a sample IFC is imported and its rooms serve as locations | done |
-| PRJ-6 | Scope split per device and plant (supply, mounting, wiring, commissioning by party) and the interface list | the interface list per trade is a list definition and matches the device list | open |
+| PRJ-6 | Scope split per device and plant (supply, mounting, wiring, commissioning by party) and the interface list | the interface list per trade is a list definition and matches the device list | done |
 | PRJ-7 | Offers: positions with quantities from the model and prices from the article master, NPK numbers, frozen when sent, difference to the current model as basis for a change order | changing the sample project after sending shows the changed quantities against the sent offer | open |
 | PRJ-8 | Orders and change orders: scope by plants and positions, status, link to offers; ERP adapter behind a port (read customers, write orders), Excel as the first adapter | an accepted offer becomes an order in one step; plants show "beauftragt" | open |
 | PRJ-9 | Documents and issue: sheet types with DCC, release states, issue to parties with revision and reason; the issue list as a list definition | the issue list shows which party has which revision of each sheet | open |

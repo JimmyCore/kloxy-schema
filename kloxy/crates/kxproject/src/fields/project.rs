@@ -296,7 +296,7 @@ pub fn object_values(o: ObjectRef<'_>) -> Values {
             vec![("role", code(role.code())), ("company", one(Some(*company))), ("contacts", many(contacts)), ("trade", one(*trade))]
         }
         ObjectRef::Plant(x) => {
-            let Plant { code: c, name, function, trade, plant_type, serves, cabinet, progress, scopes } = x;
+            let Plant { code: c, name, function, trade, plant_type, serves, cabinet, progress, scopes, devices: _ } = x;
             let mut v = vec![
                 ("code", text(c)),
                 ("name", text(name)),
