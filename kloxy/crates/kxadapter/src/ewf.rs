@@ -29,7 +29,7 @@ pub use reread::{reread, resolve, Choice, Conflict, Reread, SheetChange, Taken};
 pub use symbol::{read_symbol, write_symbol};
 pub use template::{template_from_ewd, template_of, template_to_ewd};
 pub use to_ewf::{folder_to_ewf, to_ewf};
-pub use twin::{hash_files, hash_twin, losses, open_twin, twin_path, write_back, EwfLink, Twin, TwinState, WriteBack, LINK_FILE};
+pub use twin::{hash_files, hash_twin, losses, open_twin, terminal_plan_stale, twin_path, write_back, write_back_with, EwfLink, Twin, TwinState, WriteBack, LINK_FILE};
 
 /// Counts of things lost on a sheet, by German description.
 #[derive(Default)]
@@ -447,6 +447,7 @@ pub fn to_kloxy(s: &mut Session) -> Converted {
         path_tags: kxsdk::pathtags::rule_of(s),
         texts: s.project_header(),
         levels: kp.as_ref().map(levels_rec).unwrap_or_default(),
+        tag_profile: kp.as_ref().map(|k| k.tag_profile.clone()).unwrap_or_default(),
     };
     let mut notes: Vec<String> = lost.0.iter().map(|(what, n)| format!("{n} × {what}: als Element ohne Typ behalten")).collect();
     if sheets.iter().any(|f| f.head.wire_origin == file::Origin::Estimated) {
@@ -493,6 +494,7 @@ pub fn capture(s: &mut Session, page: i64, ids: &[ElementId]) -> Option<Drawing>
         path_tags: None,
         texts: Default::default(),
         levels: Default::default(),
+        tag_profile: String::new(),
     };
     Some(Drawing::of(&f, &ProjectData { project, devices, cables, placements, potentials: Vec::new(), symbols, forms: Vec::new() }, ids))
 }

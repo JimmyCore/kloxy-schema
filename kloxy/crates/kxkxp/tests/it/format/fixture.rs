@@ -132,6 +132,7 @@ pub fn project() -> ProjectData {
                 plant_functions: Default::default(),
                 place_parents: [("SGK01".to_string(), "B1".to_string())].into(),
             },
+            tag_profile: "81346-2009".into(),
         },
         devices: vec![DeviceRec { id: 1, tag: "102F1".into(), class: Class::Protection, plant: String::new(), place: String::new(), attrs: Default::default() }],
         cables: vec![CableRec {

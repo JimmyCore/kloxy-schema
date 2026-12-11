@@ -21,6 +21,7 @@ pub struct Mark {
     /// the path rule with the devices whose tags it leaves
     rule: Option<PathTags>,
     levels: Levels,
+    tag_profile: String,
     sheets: BTreeMap<u32, SheetFile>,
     placements: Vec<PlacementRec>,
     devices: Vec<DeviceRec>,
@@ -113,6 +114,8 @@ pub struct Step {
     rule: Option<Box<(Option<PathTags>, Option<PathTags>)>>,
     /// the names of plants and places before and after, when they changed
     levels: Option<Box<(Levels, Levels)>>,
+    /// the letter profile before and after, when it changed
+    tag_profile: Option<Box<(String, String)>>,
     /// the id the next new sheet gets, after the change; ids are never given again
     next_sheet: u32,
     sheets: Vec<SheetStep>,
@@ -208,6 +211,14 @@ impl Project {
                 conflicts += 1;
             }
         }
+        if let Some(t) = &step.tag_profile {
+            let (from, to) = if back { (&t.1, &t.0) } else { (&t.0, &t.1) };
+            if project.tag_profile == *from {
+                project.tag_profile = to.clone();
+            } else {
+                conflicts += 1;
+            }
+        }
         project.next_sheet = project.next_sheet.max(step.next_sheet);
         for s in &step.sheets {
             if let Ok(f) = self.folder.sheet(s.sheet) {
@@ -236,6 +247,7 @@ impl History for Project {
             texts: data.project.texts.clone(),
             rule: data.project.path_tags.clone(),
             levels: data.project.levels.clone(),
+            tag_profile: data.project.tag_profile.clone(),
             sheets: self.folder.loaded_sheets().map(|f| (f.head.id, f.clone())).collect(),
             placements: data.placements.clone(),
             devices: data.devices.clone(),
@@ -287,7 +299,8 @@ impl History for Project {
         let texts = (mark.texts != project.texts).then(|| Box::new((mark.texts.clone(), project.texts.clone())));
         let rule = (mark.rule != project.path_tags).then(|| Box::new((mark.rule.clone(), project.path_tags.clone())));
         let levels = (mark.levels != project.levels).then(|| Box::new((mark.levels.clone(), project.levels.clone())));
-        Step { book, came, gone, texts, rule, levels, next_sheet: project.next_sheet, sheets, placements, devices, cables, symbols, changes }
+        let tag_profile = (mark.tag_profile != project.tag_profile).then(|| Box::new((mark.tag_profile.clone(), project.tag_profile.clone())));
+        Step { book, came, gone, texts, rule, levels, tag_profile, next_sheet: project.next_sheet, sheets, placements, devices, cables, symbols, changes }
     }
 }
 
@@ -309,6 +322,7 @@ impl Undo<Project> for Step {
             && self.texts.is_none()
             && self.rule.is_none()
             && self.levels.is_none()
+            && self.tag_profile.is_none()
             && self.sheets.is_empty()
             && self.placements.is_empty()
             && self.devices.is_empty()

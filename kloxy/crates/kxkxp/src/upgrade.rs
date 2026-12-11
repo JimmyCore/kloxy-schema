@@ -119,6 +119,7 @@ mod tests {
             path_tags: None,
             texts: Default::default(),
             levels: Default::default(),
+            tag_profile: String::new(),
         };
         ProjectData {
             project,

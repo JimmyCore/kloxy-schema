@@ -1,0 +1,146 @@
+//! Commands on the kloxy twin of an EWF project: written back with the project, the EWF files read as after the same
+//! command on the EWF project itself.
+
+use super::twin::{changed, snapshot, switch};
+use kxcore::settings::SettingsHere;
+use kxcore::{exec, exec_arg, CommandOut, Workspace};
+use kxmodel::{Class, ElementId, P};
+use std::collections::BTreeMap;
+
+pub(super) const PAGE: i64 = 102;
+
+/// What the command `run` leaves of the sample, saved: the EWF files (main file and sheets) and the answer. The project is
+/// opened as EWF (`twin` false) or as its kloxy twin, which writes the EWF project back when it is saved.
+fn after(tag: &str, twin: bool, run: impl FnOnce(&mut Workspace) -> CommandOut) -> (BTreeMap<String, Vec<u8>>, CommandOut) {
+    switch(twin);
+    let p = kxtest::Projekt::mehrzweckhalle(tag);
+    let mut w = Workspace::open(p.path());
+    assert_eq!(w.doc.twin.is_some(), twin, "{:?}", w.info().error);
+    let r = run(&mut w);
+    assert!(r.ok, "{}", r.message);
+    w.save().expect("saved");
+    let files = snapshot(p.path()).into_iter().filter(|(n, _)| n.ends_with(".ewm") || n.ends_with(".ewd")).map(|(n, b)| (n, without_dates(&b))).collect();
+    (files, r)
+}
+
+/// The file without the lines that carry the day of the last change (the day the test runs, not what the command did).
+fn without_dates(bytes: &[u8]) -> Vec<u8> {
+    bytes.split_inclusive(|b| *b == 10).filter(|l| !l.starts_with(b"mod ") && !l.starts_with(b"modify ")).flatten().copied().collect()
+}
+
+/// The same command on the EWF project and on its twin leaves the same EWF files.
+fn same_files(tag: &str, run: impl Fn(&mut Workspace) -> CommandOut) -> (CommandOut, CommandOut) {
+    let (ewf, a) = after(&format!("{tag}-ewf"), false, &run);
+    let (twin, b) = after(&format!("{tag}-twin"), true, &run);
+    assert_eq!(changed(&ewf, &twin), Vec::<String>::new(), "the EWF files differ");
+    (a, b)
+}
+
+/// A spot on the sheet with nothing around it.
+pub(super) fn free_spot(w: &Workspace) -> P {
+    let m = w.doc.model(PAGE).expect("the sheet");
+    let f = m.header.frame;
+    let busy = |p: P| {
+        let near = |q: P| (q[0] - p[0]).abs() < 130.0 && (q[1] - p[1]).abs() < 90.0;
+        m.devices.iter().any(|d| near(d.at) || d.bbox.is_some_and(|b| near([b[0], b[1]]) || near([b[2], b[3]]))) || m.wires.iter().any(|x| near(x.a) || near(x.b))
+    };
+    let mut y = f[1] + 40.0;
+    while y < f[1] + f[3] - 100.0 {
+        let mut x = f[0] + 40.0;
+        while x < f[0] + f[2] - 160.0 {
+            if !busy([x, y]) {
+                return [x, y];
+            }
+            x += 20.0;
+        }
+        y += 20.0;
+    }
+    panic!("no free spot on the sheet");
+}
+
+/// Crooked, doubled and branching wires from `at`, drawn and selected.
+pub(super) fn draw_untidy_wires(w: &mut Workspace, at: P) {
+    let pieces = [
+        (at, [at[0] + 50.0, at[1] + 3.0]),
+        ([at[0] + 50.0, at[1] + 3.0], [at[0] + 100.0, at[1] + 3.0]),
+        ([at[0] + 100.0, at[1] + 3.0], [at[0] + 50.0, at[1] + 3.0]),
+        ([at[0] + 75.0, at[1] + 3.0], [at[0] + 75.0, at[1] + 60.0]),
+    ];
+    let new: Vec<ElementId> = w.doc.edit(PAGE, |s| Ok(kxsdk::ops::add_wires(s, PAGE, &pieces, None, false))).expect("wires drawn").value;
+    w.view.set_sel_page(PAGE);
+    w.select_ids(PAGE, new);
+}
+
+#[test]
+fn switching_the_designation_letters_is_written_back_as_ewf_does_it() {
+    let _settings = SettingsHere::enter();
+    let (a, b) = same_files("twin-desig", |w| exec_arg(w, "proj.designations.apply", Some("81346-2009")));
+    assert!(a.message.contains("umgestellt") && b.message == a.message, "{} / {}", a.message, b.message);
+}
+
+/// Crooked, doubled and branching wires on a free spot, selected: arranged on both stores to the same wires and dots.
+#[test]
+fn arranged_wires_are_written_back_as_ewf_arranges_them() {
+    let _settings = SettingsHere::enter();
+    let (a, b) = same_files("twin-tidy", |w| {
+        draw_untidy_wires(w, free_spot(w));
+        exec(w, "arr.wires")
+    });
+    assert!(a.message.contains("Leitungen geordnet") && b.message == a.message, "{} / {}", a.message, b.message);
+}
+
+/// A wire taken away from a terminal changes where the terminal leads to: the terminal plan of the EWF project follows when
+/// the twin is written back, as after the command on EWF; without the command EWF keeps the plan as it was.
+#[test]
+fn the_terminal_plan_follows_the_wiring_when_the_twin_is_written_back() {
+    let _settings = SettingsHere::enter();
+    let cut = |w: &mut Workspace, plan: bool| {
+        // the first wire that ends on a pin of a terminal, on whatever sheet
+        let (page, wire) = w
+            .doc
+            .page_nums()
+            .into_iter()
+            .find_map(|page| {
+                let m = w.doc.model(page)?;
+                let ends: Vec<P> = m.devices.iter().filter(|d| d.class == Class::Terminal).flat_map(|d| d.pins.iter().map(|p| p.at)).collect();
+                m.wires.iter().find(|x| ends.iter().any(|e| kxmodel::same(x.a, *e) || kxmodel::same(x.b, *e))).map(|x| (page, x.id))
+            })
+            .expect("a wire on a terminal");
+        w.doc.edit(page, |s| kxsdk::ops::delete(s, page, &[wire]).map(|_| ())).expect("deleted");
+        if plan {
+            exec(w, "term.plan")
+        } else {
+            CommandOut { ok: true, ..Default::default() }
+        }
+    };
+    let (ewf, _) = after("twin-plan-ewf", false, |w| cut(w, true));
+    let (twin, _) = after("twin-plan-twin", true, |w| cut(w, true));
+    assert_eq!(changed(&ewf, &twin), Vec::<String>::new(), "the EWF files differ");
+    let (only_cut, _) = after("twin-plan-cut", false, |w| cut(w, false));
+    assert_eq!(changed(&only_cut, &ewf), vec!["main.ewm".to_string()], "the plan is rebuilt in the main file only");
+}
+
+#[test]
+fn the_ported_commands_answer_on_a_twin_without_a_project_change_when_nothing_is_to_do() {
+    let _settings = SettingsHere::enter();
+    switch(true);
+    let p = kxtest::Projekt::mehrzweckhalle("twin-quiet");
+    let mut w = Workspace::open(p.path());
+    w.view.set_sel_page(PAGE);
+    let r = exec(&mut w, "arr.wires");
+    assert!(r.message.contains("schon sauber") && r.changed.is_empty(), "arr.wires: {}", r.message);
+    assert!(!w.info().dirty && !w.flags().can_undo);
+    // a profile once applied and saved leaves nothing to do the second time
+    let r = exec_arg(&mut w, "proj.designations.apply", Some("81346-2009"));
+    assert!(r.ok && r.message.contains("umgestellt"), "{}", r.message);
+    w.save().expect("saved");
+    let r = exec_arg(&mut w, "proj.designations.apply", Some("81346-2009"));
+    assert!(r.ok && r.changed.is_empty() && !w.info().dirty, "{}", r.message);
+    // the sample keeps a terminal plan that is behind its wiring: the twin takes it over when saved, once
+    let r = exec(&mut w, "term.plan");
+    assert!(r.ok && r.message.contains("beim Speichern"), "{}", r.message);
+    assert!(w.info().dirty);
+    w.save().expect("saved");
+    let r = exec(&mut w, "term.plan");
+    assert!(r.ok && r.message.contains("schon aktuell") && !w.info().dirty, "{}", r.message);
+}

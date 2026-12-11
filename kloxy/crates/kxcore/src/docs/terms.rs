@@ -127,12 +127,27 @@ pub fn proj_number(w: &mut Workspace, _arg: Option<&str>) -> CommandOut {
 /// `term.plan` (Klemmenplan aufbauen): determines the inner/outer targets and cable cores of all terminals from the
 /// wiring, then updates the list pages. No argument.
 pub fn term_plan(w: &mut Workspace, _arg: Option<&str>) -> CommandOut {
+    if w.doc.session.is_none() {
+        return term_plan_kloxy(w);
+    }
     run_change(w, "Klemmenplan ist schon aktuell.", |w| {
         let s = w.doc.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl");
         let n = s.rebuild_terminal_plan()?;
         let l = s.refresh_lists()?;
         Ok((n + l, format!("Klemmenplan neu aufgebaut: {n} Klemmen geändert{}.", if l > 0 { format!(", {l} Listen nachgezogen") } else { String::new() })))
     })
+}
+
+/// `term.plan` on a kloxy schematic: the terminal plan is not kept apart from the wiring (the lists read it from there),
+/// so it is always current. What EWF keeps of it is rebuilt when the project is written back to EWF.
+fn term_plan_kloxy(w: &mut Workspace) -> CommandOut {
+    if !w.doc.has_project() {
+        return out(w, false, "Das braucht ein Projekt mit Geräteliste (Projektschema).", vec![]);
+    }
+    if !w.twin_plan_due() {
+        return out(w, true, "Klemmenplan ist schon aktuell.", vec![]);
+    }
+    out(w, true, "Klemmenplan wird beim Speichern ins EWF-Projekt neu aufgebaut.", vec![])
 }
 
 /// `term.breaks` (Abbruchstellen): assigns the references of the breaks (counterparts of the same potential) anew. No argument.

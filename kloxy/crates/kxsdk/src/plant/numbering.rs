@@ -119,16 +119,10 @@ type View = (SheetId, ElementId);
 /// The devices of one letter, each with the place of its first main symbol.
 type Group = Vec<(DeviceId, Place, View)>;
 
-/// Renumbers the tags of the devices per letter, with `per_plant` also per plant, in the order of sheet, path, height and x of
-/// their first main symbol. Terminals, cables and break points keep their tags. Returns the number of devices that got
-/// another tag.
-pub fn renumber_tags<S: Schematic + ?Sized>(s: &mut S, per_plant: bool) -> Result<usize, EditError> {
-    let numbers: Vec<i64> = s.sheets().iter().map(|i| i.number).collect();
-    let sheets: Vec<(i64, SheetId)> = numbers.into_iter().filter_map(|n| Some((n, s.open_sheet(n)?))).collect();
-    let devs = s.devices();
-    // a part of each placement on its sheet, to name the device by
-    let mut handle: HashMap<PlacementId, (SheetId, ElementId, P)> = HashMap::new();
-    for (_, sheet) in &sheets {
+/// A part of each placement on its sheet, to name the device by: sheet, element and place.
+pub(crate) fn handles<S: Schematic + ?Sized>(s: &S, sheets: &[(i64, SheetId)]) -> HashMap<PlacementId, (SheetId, ElementId, P)> {
+    let mut handle = HashMap::new();
+    for (_, sheet) in sheets {
         let Some(m) = s.sheet(*sheet) else { continue };
         for d in &m.devices {
             if let Some(p) = d.placement {
@@ -136,6 +130,22 @@ pub fn renumber_tags<S: Schematic + ?Sized>(s: &mut S, per_plant: bool) -> Resul
             }
         }
     }
+    handle
+}
+
+/// Opens every sheet of the project: its number and id, in the order of the book.
+pub(crate) fn open_all<S: Schematic + ?Sized>(s: &mut S) -> Vec<(i64, SheetId)> {
+    let numbers: Vec<i64> = s.sheets().iter().map(|i| i.number).collect();
+    numbers.into_iter().filter_map(|n| Some((n, s.open_sheet(n)?))).collect()
+}
+
+/// Renumbers the tags of the devices per letter, with `per_plant` also per plant, in the order of sheet, path, height and x of
+/// their first main symbol. Terminals, cables and break points keep their tags. Returns the number of devices that got
+/// another tag.
+pub fn renumber_tags<S: Schematic + ?Sized>(s: &mut S, per_plant: bool) -> Result<usize, EditError> {
+    let sheets = open_all(s);
+    let devs = s.devices();
+    let handle = handles(s, &sheets);
     // the first main symbol of every device
     let mut first: HashMap<DeviceId, (Place, View)> = HashMap::new();
     for p in devs.placements().iter().filter(|p| p.role == Role::Main && !matches!(p.class, Class::Terminal | Class::Cable | Class::Break)) {

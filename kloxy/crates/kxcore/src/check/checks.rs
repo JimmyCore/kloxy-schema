@@ -91,6 +91,37 @@ fn find_profile(id: &str) -> Option<Profile> {
     Profile::ALL.into_iter().find(|p| p.id() == id || p.name().eq_ignore_ascii_case(id))
 }
 
+impl Document {
+    /// The letter profile the tags of the project follow (an id of `Profile`).
+    pub fn tag_profile(&self) -> String {
+        let id = match (&self.session, &self.kloxy) {
+            (None, Some(k)) => k.tag_profile().to_string(),
+            _ => self.project_settings().tag_profile,
+        };
+        if id.is_empty() {
+            Profile::default().id().to_string()
+        } else {
+            id
+        }
+    }
+
+    /// Remembers the letter profile in the project: on EWF in the session and the sidecar, on kloxy in the project file
+    /// (which is part of the undo step of the edit it is called in).
+    fn remember_tag_profile(&mut self, id: &str) -> Result<(), String> {
+        if let Some(k) = self.kloxy.as_mut().filter(|_| self.session.is_none()) {
+            k.set_tag_profile(id);
+            return Ok(());
+        }
+        if let Some(s) = self.session.as_mut() {
+            s.tag_profile = Profile::from_id(id);
+        }
+        if let Some(kp) = self.ensure_kp() {
+            kp.tag_profile = id.to_string();
+        }
+        crate::docs::projdata::sidecar_save(self)
+    }
+}
+
 impl Workspace {
     /// Switches the designation letters of all devices to the profile and renumbers per letter; remembers the profile in the
     /// project. One undo step; nothing to change means no step.
@@ -98,39 +129,58 @@ impl Workspace {
         let Some(prof) = find_profile(profile) else {
             return out(self, false, format!("Profil „{}“ gibt es nicht. Möglich: {}.", profile.trim(), Profile::ALL.iter().map(|p| p.id()).collect::<Vec<_>>().join(", ")), vec![]);
         };
-        let Some(s) = self.doc.session.as_ref() else { return out(self, false, "Kein Schema geöffnet.", vec![]) };
-        if s.project().is_none() {
+        if !self.doc.is_open() {
+            return out(self, false, "Kein Schema geöffnet.", vec![]);
+        }
+        if !self.doc.has_project() {
             return out(self, false, "Kennbuchstaben gibt es nur in Projekten (.ewf).", vec![]);
         }
         if self.doc.proposal.is_open() {
             return out(self, false, PROPOSAL_OPEN, vec![]);
         }
-        let n_issues = s.check_designations(prof).len();
+        let n_issues = check_register(&self.doc.devices(), prof).len();
         if n_issues == 0 {
-            let r = self.project_settings_set(&[("profil".to_string(), prof.id().to_string())]);
-            return out(self, r.ok, format!("Alle Kennzeichen entsprechen schon dem Profil {}.{}", prof.name(), if r.ok { String::new() } else { format!(" {}", r.message) }), vec![]);
+            let r = self.remember_profile_alone(prof);
+            return out(self, r.is_ok(), format!("Alle Kennzeichen entsprechen schon dem Profil {}.{}", prof.name(), r.err().map(|e| format!(" {e}")).unwrap_or_default()), vec![]);
         }
-        self.doc.checkpoint();
-        self.doc.mark_side();
-        match self.doc.session.as_mut().expect("Schema offen: weiter oben in dieser Funktion geprüft").apply_designation_profile(prof) {
-            Ok(n) => {
-                self.doc.touch_all();
-                let note = {
-                    let r = self.project_settings_set(&[("profil".to_string(), prof.id().to_string())]);
-                    if r.ok {
-                        String::new()
-                    } else {
-                        format!(" Profil im Projekt nicht gemerkt: {}", r.message)
-                    }
+        let per_plant = self.doc.tags_per_plant();
+        let Some(page) = self.doc.page_nums().first().copied() else { return out(self, false, "Kein Schema geöffnet.", vec![]) };
+        let done = if self.doc.session.is_none() {
+            self.doc.edit_kloxy(page, false, |k| {
+                let n = kxsdk::plant::designation::apply_profile(k, prof, per_plant)?;
+                k.set_tag_profile(prof.id());
+                Ok(n)
+            })
+        } else {
+            self.doc.edit(page, |s| kxsdk::plant::designation::apply_profile(s, prof, per_plant))
+        };
+        match done {
+            Ok(e) => {
+                let note = if self.doc.session.is_some() {
+                    self.doc.mark_side();
+                    self.doc.remember_tag_profile(prof.id()).err().map(|e| format!(" Profil im Projekt nicht gemerkt: {e}")).unwrap_or_default()
+                } else {
+                    String::new()
                 };
+                self.doc.touch_all();
                 let ch = self.doc.page_nums();
-                out(self, true, format!("{n} Kennzeichen auf {} umgestellt. Mit Speichern ins Schema schreiben.{note}", prof.name()), ch)
+                out(self, true, format!("{} Kennzeichen auf {} umgestellt. Mit Speichern ins Schema schreiben.{note}", e.value, prof.name()), ch)
             }
-            Err(e) => {
-                self.rollback();
-                out(self, false, format!("Umstellen fehlgeschlagen: {e}"), vec![])
-            }
+            Err(e) => out(self, false, format!("Umstellen fehlgeschlagen: {e}"), vec![]),
         }
+    }
+
+    /// Sets the profile of a project whose tags already follow it. The change of the profile alone is a step on kloxy
+    /// (it is part of the project file) and none on EWF (the sidecar has no history).
+    fn remember_profile_alone(&mut self, prof: Profile) -> Result<(), String> {
+        if self.doc.tag_profile() == prof.id() {
+            return Ok(());
+        }
+        if self.doc.session.is_none() {
+            let page = self.doc.page_nums().first().copied().ok_or("Kein Schema geöffnet.")?;
+            return self.doc.edit_kloxy(page, false, |k| Ok(k.set_tag_profile(prof.id()))).map(|_| ()).map_err(|e| e.to_string());
+        }
+        self.doc.remember_tag_profile(prof.id())
     }
 }
 
@@ -440,7 +490,7 @@ impl Document {
     pub fn designation_check(&self, profile: Option<&str>) -> DesigOut {
         let profiles = Profile::ALL.iter().map(|p| (p.id().to_string(), p.name().to_string())).collect();
         let is_project = self.has_project();
-        let current = Some(self.project_settings().tag_profile).filter(|t| !t.is_empty()).unwrap_or_else(|| Profile::default().id().to_string());
+        let current = self.tag_profile();
         let prof = profile.and_then(find_profile).unwrap_or_else(|| Profile::from_id(&current));
         let issues = check_register(&self.devices(), prof).into_iter().map(|i| DesigIssue { ken: i.ken, tag: i.tag, expected: i.expected, page: i.page, sym: i.sym }).collect();
         DesigOut { is_project, profile: prof.id().to_string(), current, profiles, issues, gen: self.gen }

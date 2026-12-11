@@ -96,7 +96,7 @@ pub const COMMANDS: &[CommandSpec] = &[
     CommandSpec::page("mod.front").kloxy(),
     CommandSpec::page("mod.back").kloxy(),
     CommandSpec::page("arr.connect").kloxy().ai("Verbunden", "Gewählte Geräte untereinander verbinden (freie Anschlüsse in Flucht). Braucht handles."),
-    CommandSpec::page("arr.wires").ai("Leitungen geordnet", "Leitungen der Auswahl ordnen (rechtwinklig, Abstände). Braucht handles."),
+    CommandSpec::page("arr.wires").ai("Leitungen geordnet", "Leitungen der Auswahl ordnen (rechtwinklig, Abstände). Braucht handles.").kloxy(),
     CommandSpec::page("arr.devices").kloxy().ai("Geräte geordnet", "Gewählte Geräte ordnen und verbinden. Braucht handles."),
     CommandSpec::page("auto.accept").kloxy(),
     CommandSpec::page("auto.page").kloxy(),
@@ -111,7 +111,7 @@ pub const COMMANDS: &[CommandSpec] = &[
             "Klemmen einer Leiste durchnummerieren: 'target' = Leiste (z. B. '-X1'), dazu 'start' und 'only_numbers'. Alle Leisten des Projekts nur mit 'all' und nur, wenn der Auftrag das verlangt.",
         )
         .kloxy(),
-    CommandSpec::project("term.plan"),
+    CommandSpec::project("term.plan").kloxy(),
     CommandSpec::project("term.breaks").ai_numbers("Unterbrechungsstellen", "Verweise der Abbruchstellen (Gegenstücke gleichen Potentials) neu zuweisen.").kloxy(),
     CommandSpec::project("term.standard").kloxy().ai(
         "Klemmen umgestellt",
@@ -189,7 +189,7 @@ pub const COMMANDS: &[CommandSpec] = &[
     CommandSpec::project("pr.chain").inner(),
     CommandSpec::project("proj.tagrule").kloxy(),
     CommandSpec::page("check.designations").kloxy(),
-    CommandSpec::project("proj.designations.apply"),
+    CommandSpec::project("proj.designations.apply").kloxy(),
     CommandSpec::page("check.standard").kloxy(),
     CommandSpec::page("check.texts").kloxy(),
     CommandSpec::page("check.pipes").kloxy(),

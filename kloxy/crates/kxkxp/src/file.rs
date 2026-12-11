@@ -49,6 +49,9 @@ pub struct ProjectFile {
     /// what the project calls its plants and places
     #[serde(default, skip_serializing_if = "Levels::is_empty")]
     pub levels: Levels,
+    /// the letter profile the tags follow (`din40719`, `81346-2009`); empty = DIN 40719
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub tag_profile: String,
 }
 
 fn no_texts(t: &[String; 3]) -> bool {

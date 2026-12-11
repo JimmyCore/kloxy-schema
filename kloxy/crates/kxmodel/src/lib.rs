@@ -38,6 +38,8 @@ mod signal;
 pub mod sim;
 pub mod symbol;
 pub mod symtexts;
+pub mod termplan;
+pub mod tidy;
 pub mod wirelist;
 pub mod wireplan;
 pub mod words;

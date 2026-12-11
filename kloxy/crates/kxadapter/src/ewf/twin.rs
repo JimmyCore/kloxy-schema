@@ -209,6 +209,12 @@ fn losses_of(report: &Report, s: &Session) -> LossList {
 /// Syncs the twin `project` into its EWF project and has EWF save it: only the sheets that changed are written, plus
 /// what EWF derives. The link is updated. Nothing is written when the EWF files changed since the last sync.
 pub fn write_back(project: &mut Project, link: &mut EwfLink, lookup: Option<SymbolLookupFn>) -> Result<WriteBack, String> {
+    write_back_with(project, link, lookup, false)
+}
+
+/// As `write_back`; with `plan` the terminal plan of the EWF project is rebuilt from the wiring as well (what the command
+/// `term.plan` does there), also when nothing else changed.
+pub fn write_back_with(project: &mut Project, link: &mut EwfLink, lookup: Option<SymbolLookupFn>, plan: bool) -> Result<WriteBack, String> {
     let kxs = project.folder.dir().to_path_buf();
     if !link.is_current(&kxs) {
         return Ok(WriteBack::Outside);
@@ -217,6 +223,9 @@ pub fn write_back(project: &mut Project, link: &mut EwfLink, lookup: Option<Symb
     let mut s = open_session(&ewf, lookup.clone())?;
     let (ids, report) = sync_into(project, &mut s, &link.ids);
     link.ids = ids;
+    if plan {
+        s.rebuild_terminal_plan().map_err(|e| format!("Der Klemmenplan liess sich nicht aufbauen: {e}"))?;
+    }
     let saved = s.is_dirty();
     let losses = losses_of(&report, &s);
     if saved {
@@ -236,6 +245,15 @@ pub fn write_back(project: &mut Project, link: &mut EwfLink, lookup: Option<Symb
     link.twin_hashes = hash_twin(&kxs);
     link.write(&kxs)?;
     Ok(WriteBack::Done { saved, sheets: report.touched.len(), losses })
+}
+
+/// Whether rebuilding the terminal plan would change the EWF project if the twin were written now, in memory as it stands.
+pub fn terminal_plan_stale(project: &mut Project, link: &EwfLink, lookup: Option<SymbolLookupFn>) -> Result<bool, String> {
+    let ewf = link.ewf_of(project.folder.dir());
+    let mut s = open_session(&ewf, lookup)?;
+    sync_into(project, &mut s, &link.ids);
+    let changed = s.rebuild_terminal_plan().map_err(|e| format!("Der Klemmenplan liess sich nicht aufbauen: {e}"))?;
+    Ok(changed > 0)
 }
 
 /// What the EWF project would not keep if the twin were written now, in memory as it stands: the sync runs against a
