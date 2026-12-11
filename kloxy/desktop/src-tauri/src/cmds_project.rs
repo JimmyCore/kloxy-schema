@@ -3,6 +3,7 @@
 //! `CommandOut`), so the UI updates its sheets and status bar.
 
 use crate::kern::CoreHandle;
+use kxcore::attributes::{AttributesOut, ValueRow};
 use kxcore::buildings::{PlantIn, SpaceIn, StructureOut};
 use kxcore::listdefs::ListLibrary;
 use kxcore::lists::{SheetOut, TableOut};
@@ -16,7 +17,7 @@ use kxdocs::project::{ProjectData, ProjectSettings, TransTable};
 use kxdocs::revisions::{ChangeRec, RevEdit, RevInfo, RevOut, RevSettings};
 use kxdocs::versions::{VerInfo, VerOut};
 use kxproject::addressbook::{AddressBook, BookCompany};
-use kxproject::{ObjectId, PartyRole};
+use kxproject::{AttributeDef, AttributeOf, Holder, ObjectId, PartyRole};
 use kxsdk::project::sidecar::Attribute;
 use kxsdk::project::solution::{Choice, Fact};
 use kxsdk::standard::company::CompanyProfile;
@@ -153,6 +154,37 @@ pub async fn project_plant_set(core: State<'_, CoreHandle>, id: Option<ObjectId>
 #[tauri::command]
 pub async fn project_plant_remove(core: State<'_, CoreHandle>, id: ObjectId) -> Result<CommandOut, String> {
     core.call(move |c| c.project_plant_remove(id)).await
+}
+
+// ---------------------------------------------------------------- attributes
+
+/// The attributes the company defines.
+#[tauri::command]
+pub async fn company_attributes(core: State<'_, CoreHandle>) -> Result<AttributesOut, String> {
+    core.call_r(|c| c.company_attributes()).await
+}
+
+/// Adds (`old` none) or changes an attribute of the company; the open project follows.
+#[tauri::command]
+pub async fn company_attribute_set(core: State<'_, CoreHandle>, old: Option<(AttributeOf, String)>, def: AttributeDef) -> Result<AttributesOut, String> {
+    core.call_r(move |c| c.company_attribute_set(old, def)).await
+}
+
+#[tauri::command]
+pub async fn company_attribute_remove(core: State<'_, CoreHandle>, of: AttributeOf, key: String) -> Result<AttributesOut, String> {
+    core.call_r(move |c| c.company_attribute_remove(of, &key)).await
+}
+
+/// The attributes `holder` (`project` or an object) can hold in the open project, with its values.
+#[tauri::command]
+pub async fn attribute_values(core: State<'_, CoreHandle>, holder: Holder) -> Result<Vec<ValueRow>, String> {
+    core.call(move |c| c.attribute_values(holder)).await
+}
+
+/// Sets a value from what the user typed; empty clears it (one undo step).
+#[tauri::command]
+pub async fn attribute_value_set(core: State<'_, CoreHandle>, holder: Holder, attribute: ObjectId, text: String) -> Result<CommandOut, String> {
+    core.call(move |c| c.attribute_value_set(holder, attribute, &text)).await
 }
 
 // ---------------------------------------------------------------- company profile

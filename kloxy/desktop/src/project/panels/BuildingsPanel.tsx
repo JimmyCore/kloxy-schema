@@ -7,6 +7,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { CommandOut } from "../../ipc";
 import { closePanel } from "../../shell/panels/index";
 import { childKind, emptyAddress, mayLieIn, parentChoices, plantIn, plantProblem, PROGRESS, SPACE_KINDS, spaceIn, spaceLabel, spaceProblem, tree, type PlantIn, type Progress, type SpaceIn, type SpaceKind, type StructureOut } from "../buildings";
+import { AttributeValues } from "../AttributeValues";
 import { proj } from "../ipc";
 import { afterChange, Btn, Note, Section, useAction, Win } from "../projectUi";
 import "../buildings.css";
@@ -54,6 +55,11 @@ export function BuildingsPanel() {
       if (!r.ok) setErr(r.message);
       await load(r.ok ? keep : cur ? { what: cur.what, id: cur.id } : undefined);
     });
+
+  const message = (ok: boolean, m: string) => {
+    setNote(ok ? m : "");
+    setErr(ok ? "" : m);
+  };
 
   const importIfc = async () => {
     const file = await open({ multiple: false, title: "IFC-Modell einlesen", filters: [{ name: "IFC", extensions: ["ifc"] }] });
@@ -122,6 +128,7 @@ export function BuildingsPanel() {
         )}
         {row?.location && <Note>Ort der Kennzeichnung: {row.location}</Note>}
         {row?.from_ifc && <Note>Aus dem IFC-Modell: das nächste Einlesen findet den Teil wieder.</Note>}
+        {e.id && <AttributeValues holder={e.id} onMessage={message} />}
         <div className="sg-bld-acts">
           {e.id && (
             <Btn danger disabled={busy} title="Nur wenn nichts darin liegt, kein Ort und keine Anlage ihn braucht" onClick={() => void change(() => proj.spaceRemove(e.id as string))}>
@@ -179,6 +186,7 @@ export function BuildingsPanel() {
           )}
           {!rows.length && <Note>Noch keine Gebäudestruktur.</Note>}
         </div>
+        {e.id && <AttributeValues holder={e.id} onMessage={message} />}
         <div className="sg-bld-acts">
           {e.id && (
             <Btn danger disabled={busy} onClick={() => void change(() => proj.plantRemove(e.id as string))}>
