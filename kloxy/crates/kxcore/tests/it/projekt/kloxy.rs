@@ -3131,3 +3131,148 @@ fn translating_replaces_the_free_texts_on_a_kloxy_schematic_as_on_its_original()
     assert!(r.ok && r.message.contains("zurückübersetzt"), "{}", r.message);
     assert_eq!(state(&k, num), start);
 }
+
+/// A list as the evaluations show it: kind, headers, rows and the devices each row points at.
+type Listed = (String, Vec<String>, Vec<Vec<String>>, Vec<(Vec<kxmodel::PlacementId>, i64)>);
+
+fn listed(w: &mut Workspace, id: &str) -> Result<Listed, String> {
+    let d = w.doc.eval_data(id, &kxcore::articles::ArtSources::default())?;
+    Ok((d.title, d.headers, d.rows, d.refs.into_iter().map(|r| (r.syms, r.page)).collect()))
+}
+
+/// The evaluations over devices, sheets, cable cores and connections give the same lists, answers and CSV files on both
+/// stores; those over terminals, sheet functions and data points and the table sheet need the EWF session.
+#[test]
+fn evaluations_read_the_model_on_a_kloxy_schematic_as_on_its_original() {
+    let _einst = kxcore::settings::SettingsHere::enter();
+    let (mut ewf, mut k, p) = pair("kxs-eval");
+    let kinds = same_answer(&mut ewf, &mut k, "eval.list", None);
+    assert!(kinds.ok && kinds.message.contains("Bauteilliste"), "{}", kinds.message);
+    for id in ["geraete", "stueck", "kabel", "adern", "verbindungen", "bauteile"] {
+        let (a, b) = (listed(&mut ewf, id), listed(&mut k, id));
+        assert!(a.as_ref().is_ok_and(|d| !d.2.is_empty()), "{id} on EWF: {:?}", a.as_ref().map(|d| d.2.len()));
+        assert_eq!(a, b, "the list {id}");
+        let r = same_answer(&mut ewf, &mut k, "eval.list", Some(&format!("art={id}")));
+        assert!(r.ok && r.message.contains("Zeilen"), "{id}: {}", r.message);
+        let files = [p.dir().join(format!("{id}-ewf.csv")), p.dir().join(format!("{id}-kloxy.csv"))];
+        for (w, f) in [&mut ewf, &mut k].into_iter().zip(&files) {
+            let r = kxcore::exec_arg(w, "eval.list", Some(&format!("art={id};csv={}", f.display())));
+            assert!(r.ok, "{id}: {}", r.message);
+        }
+        assert_eq!(std::fs::read(&files[0]).unwrap(), std::fs::read(&files[1]).unwrap(), "the CSV of {id}");
+    }
+    let sheets = (listed(&mut ewf, "anlagen"), listed(&mut k, "anlagen"));
+    assert!(sheets.0.is_ok() && sheets.1.as_ref().is_err_and(|e| e == kxcore::commands::EWF_ONLY), "{:?}", sheets.1.as_ref().map(|d| d.2.len()));
+    for arg in ["art=klemmen", "art=datenpunkte", "art=bauteile;blatt=ja"] {
+        let (a, b) = (kxcore::exec_arg(&mut ewf, "eval.list", Some(arg)), kxcore::exec_arg(&mut k, "eval.list", Some(arg)));
+        assert!(a.ok, "{arg}: {}", a.message);
+        assert!(!b.ok && b.message == kxcore::commands::EWF_ONLY, "{arg}: {}", b.message);
+    }
+    assert!(!same_answer(&mut ewf, &mut k, "eval.list", Some("art=gibtesnicht")).ok);
+    assert!(!k.flags().can_undo && !k.info().dirty, "evaluations change nothing");
+}
+
+/// The texts a refresh brings up to date: the cross reference of every break point with a counterpart and the contact
+/// mirror of every coil, by sheet and element.
+fn refreshed_texts(w: &Workspace) -> Vec<(i64, kxmodel::ElementId, String)> {
+    let mut out = Vec::new();
+    for n in w.doc.page_nums() {
+        let m = w.doc.model(n).unwrap();
+        for d in m.devices.iter().filter(|d| matches!(d.class, kxmodel::Class::Break) || d.text(&kxmodel::Field::Source).is_some()) {
+            out.extend(d.texts.iter().filter(|t| matches!(t.field, kxmodel::Field::Location | kxmodel::Field::Source)).map(|t| (n, t.id, t.text.clone())));
+        }
+    }
+    out
+}
+
+/// Refreshing brings the references of the break points back on both stores, as one undo step; refreshing again changes
+/// nothing.
+#[test]
+fn refreshing_the_sheets_works_on_a_kloxy_schematic_as_on_its_original() {
+    let _einst = kxcore::settings::SettingsHere::enter();
+    let (mut ewf, mut k, _p) = pair("kxs-refresh");
+    let quiet = same_answer(&mut ewf, &mut k, "sheet.refresh", None);
+    assert!(quiet.ok && quiet.changed.is_empty() && quiet.message.contains("aktuell"), "{}", quiet.message);
+    assert!(!k.flags().can_undo, "nothing to refresh, no step");
+    let start = refreshed_texts(&k);
+    assert_eq!(start, refreshed_texts(&ewf));
+    // a reference gone stale on both stores
+    let (page, device, text) = {
+        let devs = k.doc.devices();
+        let b = devs.placements().iter().find(|p| p.class == kxmodel::Class::Break && p.master.and_then(|m| devs.placement(m)).is_some_and(|m| !m.location.is_empty())).expect("a paired break point");
+        let m = k.doc.model(b.page).unwrap();
+        let d = m.devices.iter().find(|d| d.placement == Some(b.id)).expect("its symbol");
+        (b.page, d.id, d.text(&kxmodel::Field::Location).expect("its reference").id)
+    };
+    let shown = |w: &Workspace| w.doc.model(page).unwrap().dev_texts().find(|t| t.id == text).map(|t| t.text.clone());
+    for w in [&mut ewf, &mut k] {
+        let r = w.doc.edit(page, |s| kxsdk::ops::apply(s, page, |sheet| kxmodel::edit::Edit::SetDeviceText { sheet, device, field: kxmodel::Field::Location, text: "/9.9".into() }).map(|_| ()));
+        assert!(r.is_ok(), "{:?}", r.err());
+        assert_eq!(shown(w).as_deref(), Some("/9.9"));
+    }
+    // an EWF project follows its references up by itself before the command runs: the answers differ, the texts do not
+    let (a, b) = (kxcore::exec_arg(&mut ewf, "sheet.refresh", None), kxcore::exec_arg(&mut k, "sheet.refresh", None));
+    assert!(a.ok && b.ok && !b.changed.is_empty() && b.message.contains("1 Verweise"), "{} / {}", a.message, b.message);
+    assert_eq!(refreshed_texts(&k), start);
+    assert_eq!(refreshed_texts(&k), refreshed_texts(&ewf));
+    assert!(same_answer(&mut ewf, &mut k, "sheet.refresh", None).changed.is_empty(), "current now");
+    // one step takes it back to the stale text
+    assert!(exec(&mut k, "edit.undo").ok);
+    assert_eq!(shown(&k).as_deref(), Some("/9.9"));
+    assert!(exec(&mut k, "edit.redo").ok);
+    assert_eq!(refreshed_texts(&k), start);
+}
+
+/// A saved own net is set on a sheet without rails on both stores, one undo step; the same rails twice are refused.
+#[test]
+fn an_own_net_is_set_on_a_kloxy_schematic_as_on_its_original() {
+    let _einst = kxcore::settings::SettingsHere::enter();
+    let has_rails = |w: &Workspace, p: i64| w.doc.model(p).is_some_and(|m| !kxsdk::wiring::kits::rails_of(&m).is_empty());
+    let nets = kxtest::Temp::new("kxs-ownnet-files");
+    let mut saved = None;
+    let (mut ewf, mut k, _p) = pair_with("kxs-ownnet", |w| {
+        assert!(kxcore::exec_arg(w, "proj.tagrule", Some("nummer")).ok);
+        let bare: Vec<i64> = w.info().pages.iter().filter(|p| p.kind == "elektro").map(|p| p.num).filter(|p| !has_rails(w, *p)).collect();
+        let (from, onto) = (bare[0], bare[1]);
+        w.view.set_sel_page(from);
+        assert!(kxcore::exec_arg(w, "insert.net", Some("")).ok);
+        let dir = nets.join("netze");
+        let r = kxcore::exec_arg(w, "insert.macro.save", Some(&format!("name=Eigen;art=netz;ordner={}", dir.display())));
+        assert!(r.ok, "{}", r.message);
+        assert!(exec(w, "edit.undo").ok);
+        saved = Some((dir.join("Eigen.ewd"), onto));
+    });
+    let (file, num) = saved.unwrap();
+    assert!(file.is_file());
+    for w in [&mut ewf, &mut k] {
+        w.view.set_sel_page(num);
+    }
+    let start = (state(&k, num), tags(&k, num));
+    let arg = format!("own:{}", file.display());
+    let (a, b) = (kxcore::exec_arg(&mut ewf, "insert.net", Some(&arg)), kxcore::exec_arg(&mut k, "insert.net", Some(&arg)));
+    assert!(a.ok && b.ok && b.message.contains("eingesetzt"), "{} / {}", a.message, b.message);
+    assert!(has_rails(&k, num) && has_rails(&ewf, num));
+    assert_eq!(apart(&k, &ewf, num), Apart::default());
+    let names = |w: &Workspace| kxsdk::wiring::kits::rails_of(&w.doc.model(num).unwrap()).into_iter().map(|r| r.name).collect::<Vec<_>>();
+    assert_eq!(names(&k), names(&ewf));
+    let (a, b) = (kxcore::exec_arg(&mut ewf, "insert.net", Some(&arg)), kxcore::exec_arg(&mut k, "insert.net", Some(&arg)));
+    assert!(!a.ok && !b.ok && a.message == b.message, "{} / {}", a.message, b.message);
+    assert!(exec(&mut k, "edit.undo").ok);
+    assert_eq!((state(&k, num), tags(&k, num)), start);
+    assert!(!k.flags().can_undo, "one step");
+}
+
+/// The cabinet views need the `Work` object and the `CABINET` list of an EWF project: the commands say so on a kloxy
+/// schematic and change nothing.
+#[test]
+fn the_cabinet_commands_still_need_an_ewf_project() {
+    let _einst = kxcore::settings::SettingsHere::enter();
+    let (_ewf, mut k, _p) = pair("kxs-cabinet-only");
+    let start: Vec<_> = k.doc.page_nums().into_iter().map(|n| k.doc.model(n).unwrap().order.clone()).collect();
+    for (cmd, arg) in [("cab.new", "ort=3E2"), ("cab.update", ""), ("cab.move", "ort=3E2;geraet=1;links")] {
+        let r = kxcore::exec_arg(&mut k, cmd, Some(arg));
+        assert!(!r.ok && r.message == kxcore::commands::EWF_ONLY, "{cmd}: {}", r.message);
+    }
+    assert_eq!(k.doc.page_nums().into_iter().map(|n| k.doc.model(n).unwrap().order.clone()).collect::<Vec<_>>(), start);
+    assert!(!k.flags().can_undo);
+}

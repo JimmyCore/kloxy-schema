@@ -15,6 +15,7 @@ mod text;
 mod turn;
 
 pub use book::{FormReader, MadeSheet};
+pub use breaks::Refreshed;
 pub use clip::{Clip, Pasted};
 pub use place::{Made, SymbolReader, Written};
 

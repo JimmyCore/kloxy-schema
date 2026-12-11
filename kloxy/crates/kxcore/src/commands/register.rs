@@ -21,7 +21,7 @@ pub const COMMANDS: &[CommandSpec] = &[
     CommandSpec::project("dev.type").kloxy(),
     CommandSpec::project("dev.article").kloxy(),
     CommandSpec::project("dev.aux").kloxy(),
-    CommandSpec::page("eval.list").inner(),
+    CommandSpec::page("eval.list").inner().kloxy(),
     CommandSpec::page("insert.macro.save").kloxy(),
     CommandSpec::page("edit.copy").kloxy(),
     CommandSpec::page("edit.cut").kloxy(),
@@ -130,7 +130,7 @@ pub const COMMANDS: &[CommandSpec] = &[
             "Alle Schaltgeräte je Kennbuchstabe neu nummerieren (-K1, -K2 …), Reihenfolge Blatt, Strompfad, oben nach unten. Nur auf ausdrücklichen Wunsch: bestehende Nummern ändern sich.",
         )
         .kloxy(),
-    CommandSpec::project("sheet.refresh").ai_numbers("Blatt aktualisiert", "Felder, Querverweise, Kontaktspiegel, Unterbrechungsstellen-Nummern und Listenblätter neu berechnen."),
+    CommandSpec::project("sheet.refresh").kloxy().ai_numbers("Blatt aktualisiert", "Felder, Querverweise, Kontaktspiegel, Unterbrechungsstellen-Nummern und Listenblätter neu berechnen."),
     CommandSpec::page("check.connections").kloxy(),
     CommandSpec::project("insert.net")
         .on_view()

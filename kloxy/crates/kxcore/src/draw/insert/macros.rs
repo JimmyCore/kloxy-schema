@@ -16,7 +16,7 @@ fn is_drawing(path: &Path) -> bool {
 }
 
 /// The drawing a macro file holds.
-fn load_drawing(path: &Path) -> Result<Drawing, String> {
+pub(super) fn load_drawing(path: &Path) -> Result<Drawing, String> {
     if is_drawing(path) {
         Drawing::from_text(&std::fs::read_to_string(path).map_err(|e| e.to_string())?)
     } else {
