@@ -1,6 +1,6 @@
 ---
 title: kloxy keeps its own symbol definitions; foreign symbol files are read by their adapter
-status: open
+status: accepted
 ---
 
 ## Context
