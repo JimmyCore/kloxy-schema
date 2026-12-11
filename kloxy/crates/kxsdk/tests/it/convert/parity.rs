@@ -278,6 +278,34 @@ zweite Zeile"
     step(&mut s, &mut k, sheet, &Edit::SetDeviceText { sheet, device: q.id, field: Field::Note, text: "x".into() });
 }
 
+/// Renaming a device renames every view of it on every sheet the same on both stores; a tag another device has, a plant
+/// or place and an empty tag are refused the same way.
+#[test]
+fn renaming_a_device_renames_its_views_on_every_sheet_on_both_stores() {
+    let (mut s, mut k, _, _p) = both("rename");
+    for p in s.page_list().iter().map(|p| p.0).collect::<Vec<_>>() {
+        s.ensure_loaded(p).unwrap();
+    }
+    let devs = s.devices();
+    let pages_of = |d: &kxmodel::Device| d.placements.iter().filter_map(|p| devs.placement(*p)).map(|x| x.page).collect::<std::collections::BTreeSet<i64>>();
+    let dev = devs.devices().iter().find(|d| pages_of(d).len() > 1 && !d.tag.is_empty()).expect("a device with views on two sheets").clone();
+    let pages = pages_of(&dev);
+    let page = *pages.first().unwrap();
+    let sheet = s.sheet_id(page).unwrap();
+    let view = s.model(page).unwrap().devices.iter().find(|d| d.placement.is_some_and(|p| dev.placements.contains(&p))).unwrap().id;
+    let other = devs.devices().iter().find(|d| d.id != dev.id && !d.tag.is_empty() && d.plant == dev.plant && d.place == dev.place).unwrap().tag.clone();
+    step(&mut s, &mut k, sheet, &Edit::RenameDevice { sheet, device: view, tag: "-q99".into() });
+    assert_eq!(s.devices().device(dev.id).unwrap().tag, "Q99");
+    for p in &pages {
+        compare(&s, &k, s.sheet_id(*p).unwrap(), &format!("renaming, sheet {p}"));
+    }
+    step(&mut s, &mut k, sheet, &Edit::RenameDevice { sheet, device: view, tag: format!("-{other}") });
+    step(&mut s, &mut k, sheet, &Edit::RenameDevice { sheet, device: view, tag: "=A1-Q98".into() });
+    step(&mut s, &mut k, sheet, &Edit::RenameDevice { sheet, device: view, tag: " ".into() });
+    let wire = s.model(page).unwrap().wires[0].id;
+    step(&mut s, &mut k, sheet, &Edit::RenameDevice { sheet, device: wire, tag: "K1".into() });
+}
+
 #[test]
 fn numbered_texts_of_a_device_change_the_same_on_both_stores() {
     let (mut s, mut k, sheet, _p) = both("numbered");
