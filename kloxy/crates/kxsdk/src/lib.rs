@@ -9,7 +9,7 @@
 //! - [`symbols`]   roles, domain groups, families, search, libraries, kinds, style, label templates
 //! - [`library`]   company symbol libraries drawn by the program (electrical, field, box style, PLC, principle)
 //! - [`principle`] principle diagrams: media, pipe network, flow arrows, typicals, data point marks, cross references
-//! - [`plant`]     plant model: aggregates, articles on devices, device navigator, reconciliation, renaming
+//! - [`plant`]     plant model: aggregates, articles on devices, device navigator, reconciliation, renaming, numbering
 //! - [`standard`]  company standard: drawing rules and check, sheet layout, own forms, company profile
 //! - [`project`]   project data around the EWF schema: sidecar attributes, sheet kind, folders
 //! - [`files`]     where kloxy keeps its files, and the takeover of files with former names
