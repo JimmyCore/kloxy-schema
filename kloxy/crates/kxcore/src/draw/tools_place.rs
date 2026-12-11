@@ -5,7 +5,7 @@ use crate::base::geometry::hit;
 use crate::draw::tools::*;
 use crate::workspace::Workspace;
 use kxewf::draw::P;
-use kxmodel::edit::Edit;
+use kxmodel::edit::{Edit, EditError};
 use kxsdk::wiring::linemode::LineMode;
 
 /// Layout of a field feeder (see `Workspace::feeder_layout`).
@@ -137,17 +137,15 @@ impl Workspace {
         // (the 2 pt border of the frame does not count: devices with the pins on top stay where they were)
         let above = self.doc.book.symbol(&fp.device).map(|d| d.frame()).map(|f| (f[1] + f[3] - y0 - 2.0).max(0.0)).unwrap_or(0.0);
         let bands = fd::Bands { device: fd::DEVICE_DY + (above / 10.0).ceil() * 10.0, ..fd::Bands::default() };
-        let s = self.doc.session.as_mut().ok_or("Kein Dokument geöffnet")?;
-        s.ensure_loaded(page).map_err(|e| e.to_string())?;
-        let doc = s.doc(page).ok_or("Blatt nicht gefunden")?;
-        let hdr = doc.header();
+        let hdr = self.doc.header(page).ok_or("Blatt nicht gefunden")?;
         // pins of library devices lie on the 10 pt grid from the origin of the sheet
         let snap = |v: f64, z: f64| z + ((v - z) / 10.0).round() * 10.0;
         let minx = fp.pins.iter().map(|p| p.1[0]).fold(f64::MAX, f64::min);
         let lx = snap(at[0], hdr.zero[0]);
         // the same rule as `fd::snap_line` (nearest terminal row at most 60 pt away), the rows are searched only once
         let ly = snap(at[1], hdr.zero[1]);
-        let near = s.model(page).map(|m| m.terminal_rows()).unwrap_or_default().into_iter().map(|r| r.0).filter(|y| (y - ly).abs() <= 60.0).min_by(|a, b| (a - ly).abs().total_cmp(&(b - ly).abs()));
+        let near =
+            self.doc.model(page).map(|m| m.terminal_rows()).unwrap_or_default().into_iter().map(|r| r.0).filter(|y| (y - ly).abs() <= 60.0).min_by(|a, b| (a - ly).abs().total_cmp(&(b - ly).abs()));
         let (k, row) = (near.unwrap_or(ly), near.is_some());
         let pl = fd::plan(&fp.pins, lx - minx, k, &bands)?;
         let p = hdr.paper;
@@ -180,14 +178,16 @@ impl Workspace {
         let sym = kxsdk::ops::symbol;
         let syms =
             fd::FieldSyms { device: sym(&dev), term_first: sym(&sf), term_next: sym(&sn), term_pe: sp.as_deref().map(sym), term_n: sno.as_deref().map(sym), cab_first: sym(&cf), cab_next: sym(&cn) };
-        if checkpoint {
-            self.doc.checkpoint();
-        }
         // tagged by path: every feeder has its own strip (as in the reference project)
         let new_strip = self.doc.tag_rule_on();
-        let s = self.doc.session.as_mut().expect("Schema offen: input() prüft die Sitzung vor jedem Werkzeug");
-        let sheet = kxsdk::ops::sheet_id(s, page).map_err(|e| e.to_string())?;
-        let placed = fd::place(s, sheet, &pl, &names, &syms, true, new_strip);
+        let placed = self
+            .doc
+            .edit_joined(page, !checkpoint, |s| {
+                let sheet = s.open_sheet(page).ok_or_else(|| EditError::Refused(format!("Das Blatt {page} gibt es nicht.")))?;
+                Ok(fd::place(s, sheet, &pl, &names, &syms, true, new_strip))
+            })
+            .map_err(|e| e.to_string())?
+            .value;
         self.select_ids(page, placed.objects.clone());
         Ok((format!("Feldabgang {} gesetzt: Klemmen {} {}, Kabel {}, Gerät {}", fp.name, placed.strip_tag, placed.terminals.join(" "), placed.cable_tag, placed.device_tag), placed))
     }

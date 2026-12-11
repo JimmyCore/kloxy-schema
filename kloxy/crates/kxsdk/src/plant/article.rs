@@ -8,7 +8,8 @@
 
 use kxcatalog::{Catalog, Connection, Product, Status};
 use kxewf::session::Session;
-use kxmodel::PlacementId;
+use kxmodel::edit::{Edit, Schematic};
+use kxmodel::{ElementId, PlacementId};
 
 /// What [`apply`] did.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -51,19 +52,18 @@ impl Applied {
     }
 }
 
-/// The pins (`sAns`) of a device, in the order of the symbol.
-pub fn pins_of(s: &Session, page: i64, sym: PlacementId) -> Vec<kxmodel::ElementId> {
-    s.device_pins(page, sym)
-}
-
-/// Sets the article type of a device and writes the terminal labels of the article on its pins.
-/// One call changes the session only; the caller takes the undo point before.
-pub fn apply(s: &mut Session, page: i64, sym: PlacementId, product: &Product) -> Applied {
+/// Sets the article type of the device `device` (any part of it) and writes the terminal labels of the article on its
+/// pins, on either store. The caller makes the undo step.
+pub fn apply<S: Schematic + ?Sized>(s: &mut S, page: i64, device: ElementId, product: &Product) -> Applied {
     let mut out = Applied::default();
-    let Some(symb) = s.device_symbol(page, sym) else { return out };
+    let pins: Vec<ElementId> = match s.open_sheet(page).and_then(|sheet| s.sheet(sheet)).and_then(|m| m.device_of(device).map(|d| d.pins.iter().map(|p| p.id).collect())) {
+        Some(pins) => pins,
+        None => return out,
+    };
+    if crate::ops::apply(s, page, |sheet| Edit::SetArticle { sheet, device, article: product.typ.trim().to_string() }).is_err() {
+        return out;
+    }
     out.found = true;
-    s.set_device_type(page, symb, product.typ.trim());
-    let pins = pins_of(s, page, sym);
     out.pins = pins.len();
     if let Some(c) = product.connection.as_ref().filter(|c| !c.terminals.is_empty()) {
         out.terminals = c.terminals.len();
@@ -242,19 +242,8 @@ pub fn plan(old: Option<&Product>, old_typ: &str, new: &Product, pins_now: &[Str
 }
 
 /// Labels of the pins of a device, in the order of the symbol.
-pub fn pin_texts(s: &Session, page: i64, sym: PlacementId) -> Vec<String> {
-    let Some(doc) = s.doc(page) else { return vec![] };
-    pins_of(s, page, sym).iter().map(|i| doc.obj(*i).and_then(|o| o.text()).unwrap_or_default()).collect()
-}
-
-/// The article type of a device (`typ` of its symbol), empty if it has none.
-pub fn typ_of(s: &Session, page: i64, sym: PlacementId) -> String {
-    s.model(page).and_then(|m| m.placement(sym).map(|d| d.article.clone())).unwrap_or_default()
-}
-
-/// The library symbol id of a device (`ETR016`).
-pub fn sign_of(s: &Session, sym: PlacementId) -> String {
-    s.devices().placement(sym).map(|p| p.symbol.clone()).unwrap_or_default()
+pub fn pin_texts(d: &kxmodel::Placement) -> Vec<String> {
+    d.pins.iter().map(|p| p.name.clone()).collect()
 }
 
 /// Swaps the article of a device: with `new_symbol` the device first gets that library symbol
@@ -267,7 +256,8 @@ pub fn swap(s: &mut Session, page: i64, sym: PlacementId, new: &Product, new_sym
         let r = s.swap_symbol(page, id, f)?;
         sym = r.first().and_then(|i| s.placement_of_object(page, *i)).unwrap_or(sym);
     }
-    Ok(apply(s, page, sym, new))
+    let device = s.device_symbol(page, sym).ok_or("Gerät nicht gefunden.")?;
+    Ok(apply(s, page, device, new))
 }
 
 #[cfg(test)]

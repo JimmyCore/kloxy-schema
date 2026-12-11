@@ -55,6 +55,34 @@ fn parse_date(s: &str) -> Option<String> {
     ((1..=12).contains(&m) && (1..=31).contains(&d) && (1900..=2200).contains(&y)).then(|| format!("{y:04}-{m:02}-{d:02}"))
 }
 
+/// `form.field` on a kloxy schematic: the title and the index of a sheet go through its head. The other fields need
+/// the EWF session: plant and place move the tags of the devices, created date and project texts have no operation
+/// in the model, free fields are found by their frame in the EWF objects.
+fn form_field_kloxy(w: &mut Workspace, num: i64, key: &str, value: &str) -> crate::commands::CommandOut {
+    use crate::out::out;
+    use kxmodel::edit::{EditError, SheetEdit};
+    let patch = match key {
+        "Pge_tit_0" => kxplant::structure::PagePatch { title: Some(value.to_string()), ..Default::default() },
+        "Pge_idx" => kxplant::structure::PagePatch { idx: Some(value.to_string()), ..Default::default() },
+        _ => return out(w, false, "Das lässt sich in einem kloxy-Projekt bisher nur für den Titel und den Index ändern.", vec![]),
+    };
+    let done = w.doc.edit(num, |s| {
+        let sheet = s.open_sheet(num).ok_or_else(|| EditError::Refused(format!("Blatt {num} gibt es nicht.")))?;
+        let cur = s.head(sheet).ok_or(EditError::NoSheet(sheet))?;
+        let Some(head) = kxplant::structure::plan_head(&cur, &patch).map_err(EditError::Refused)? else { return Ok(false) };
+        s.apply_sheet(&SheetEdit::SetHead { sheet, head })?;
+        Ok(true)
+    });
+    match done {
+        Ok(d) if d.value => {
+            let all = w.doc.page_nums();
+            out(w, true, format!("Blatt {num} geändert."), all)
+        }
+        Ok(_) => out(w, true, "Blatt unverändert.", vec![]),
+        Err(e) => out(w, false, e.to_string(), vec![]),
+    }
+}
+
 /// Command `form.field`: change a field of the title block directly. Argument `blatt=N;feld=<id>;rect=x,y,b,h;wert=…`.
 /// Free fields (id 0) apply on all pages with this field, page values to the page, project values to the project.
 pub fn form_field_cmd(w: &mut Workspace, arg: Option<&str>) -> crate::commands::CommandOut {
@@ -64,6 +92,9 @@ pub fn form_field_cmd(w: &mut Workspace, arg: Option<&str>) -> crate::commands::
     let Some(key) = get("feld") else { return out(w, false, "Kein Feld angegeben.", vec![]) };
     let value = get("wert").unwrap_or_default().trim().to_string();
     let num = get("blatt").and_then(|v| v.trim().parse::<i64>().ok()).unwrap_or(w.view.sel_page());
+    if w.doc.session.is_none() {
+        return form_field_kloxy(w, num, key.trim(), &value);
+    }
     if w.doc.session.as_ref().and_then(|s| s.project()).is_none() {
         return out(w, false, "Felder des Schriftfelds gibt es nur in einem Projekt.", vec![]);
     }

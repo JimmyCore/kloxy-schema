@@ -519,8 +519,9 @@ impl Store for Session {
             }
             Edit::SetArticle { device, article, .. } => {
                 let m = self.model_of(num, sheet)?;
-                let t = Self::device_text(&m, *device, &Field::Type)?;
-                self.set_object_text(num, t, article);
+                let d = m.device_of(*device).ok_or(EditError::WrongElement(*device, "kein Teil eines Geräts"))?;
+                // a device without a type text keeps its article all the same
+                self.set_device_type(num, d.symbol, article);
             }
             Edit::SetDeviceText { device, field, text, .. } => {
                 if matches!(field, Field::Tag | Field::Type | Field::Pin) {
