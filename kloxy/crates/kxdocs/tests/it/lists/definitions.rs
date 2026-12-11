@@ -19,7 +19,7 @@ fn open(tag: &str) -> (kxtest::Projekt, Session, Option<KProject>) {
 /// A shipped list straight from its definition.
 fn list(s: &mut Session, plant: Option<&KProject>, src: &ArtPaths, def: &ListDef) -> li::ListData {
     let pot = s.potentials().unwrap();
-    li::list(s, Some(&pot), Sources { plant, articles: src }, def).unwrap_or_else(|e| panic!("{}: {e}", def.id))
+    li::list(s, Some(&pot), Sources { plant, articles: src, project: None }, def).unwrap_or_else(|e| panic!("{}: {e}", def.id))
 }
 
 /// EWF article data and an empty article master, so the parts list has prices, widths and masses.
