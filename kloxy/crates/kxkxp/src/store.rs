@@ -7,6 +7,7 @@ mod breaks;
 mod clip;
 mod follow;
 mod link;
+mod lock;
 mod look;
 mod place;
 mod redraw;
@@ -548,7 +549,7 @@ impl Project {
                     return Err(kxmodel::edit::thick_line());
                 }
                 let (a, b, stroke) = (*from, *to, map::stroke_rec(stroke));
-                add(f, |id| Item::Line { id, a, b, stroke, outline: Some(corners(a, b)) });
+                add(f, |id| Item::Line { id, a, b, stroke, outline: Some(corners(a, b)), user_lock: false });
                 Ok(())
             }
             Edit::Rewire { plan, junctions, .. } => {
@@ -559,14 +560,14 @@ impl Project {
             Edit::Resize { id, size, .. } => look::resize(f, *id, *size),
             Edit::AddJunction { at, .. } => {
                 let at = *at;
-                add(f, |id| Item::Junction { id, at });
+                add(f, |id| Item::Junction { id, at, user_lock: false });
                 Ok(())
             }
             Edit::AddText { at, text, size, .. } => {
                 let (at, text, look) = (*at, text.clone(), text_look(*size));
                 let (w, h) = kxmodel::new_text_box(&text, *size);
                 let area = Some([at[0], at[1], at[0] + w, at[1] + h]);
-                add(f, |id| Item::Text { id, at, text, look, area, placement: None });
+                add(f, |id| Item::Text { id, at, text, look, area, placement: None, user_lock: false });
                 Ok(())
             }
             Edit::AddShape { figure, stroke, fill, .. } => {
@@ -575,7 +576,7 @@ impl Project {
                 }
                 let figure = &ordered(figure);
                 let (outline, figure, stroke, fill) = (outline(figure), map::figure_rec(figure), map::stroke_rec(stroke), map::fill_rec(*fill));
-                add(f, |id| Item::Shape { id, figure, stroke, fill, fill_color: None, outline });
+                add(f, |id| Item::Shape { id, figure, stroke, fill, fill_color: None, outline, user_lock: false });
                 Ok(())
             }
             Edit::Move { ids, by, wires, .. } => {
@@ -709,6 +710,7 @@ impl Project {
                 Ok(())
             }
             Edit::SetNumberedText { device, number, text, .. } => text::set_numbered_text(f, reg, model.ok_or(EditError::NoSheet(edit.sheet()))?, *device, *number, text),
+            Edit::SetLock { ids, on, .. } => lock::set_lock(f, ids, *on),
             #[allow(unreachable_patterns)]
             _ => Err(refused("Diese Operation")),
         }
@@ -815,13 +817,13 @@ impl Project {
         let mut new = Vec::new();
         for (a, b) in pieces {
             let (a, b, stroke) = (*a, *b, stroke.clone());
-            new.push(ElementId::from_u32(add(f, |id| Item::Wire { id, a, b, stroke, potential: None, conductor: None })));
+            new.push(ElementId::from_u32(add(f, |id| Item::Wire { id, a, b, stroke, potential: None, conductor: None, user_lock: false })));
         }
         if junctions {
             let g = PageGraph::build(crate::nets::input(f));
             for p in junction_points(&g, &[], &HashSet::new(), &new) {
                 let at = unkey(p);
-                add(f, |id| Item::Junction { id, at });
+                add(f, |id| Item::Junction { id, at, user_lock: false });
             }
         }
         Ok(())
@@ -889,7 +891,7 @@ mod tests {
     use kxmodel::edit::{Fill, Rgb};
 
     fn shape(figure: file::Figure, fill: file::Fill) -> Item {
-        Item::Shape { id: 1, figure, stroke: map::stroke_rec(&Stroke::default()), fill, fill_color: None, outline: None }
+        Item::Shape { id: 1, figure, stroke: map::stroke_rec(&Stroke::default()), fill, fill_color: None, outline: None, user_lock: false }
     }
 
     fn fills(i: &Item) -> (file::Fill, Option<String>) {

@@ -16,6 +16,7 @@ impl Workspace {
         }
         let Some(s) = self.doc.session.as_mut() else { return Err("Kein Schema geöffnet".into()) };
         let r = s.save().map_err(|e| e.to_string())?;
+        kxsdk::editing::locks::save_from(s).map_err(|e| format!("Sperren konnten nicht gespeichert werden: {e}"))?;
         // PLC data names symbols by their number: follow up after renumbering
         crate::plant::plcdraw::follow_renumbering(self);
         self.doc.gen += 1;

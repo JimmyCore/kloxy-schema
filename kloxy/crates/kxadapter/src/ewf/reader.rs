@@ -57,7 +57,7 @@ impl SymbolReader for EwfSymbols {
         let (side, links) = ports(&doc);
         let looks = appearances(&doc);
         // made from its own definition: the plain pose
-        let device = device(d, false, (0, false), &side, &links, &|id| looks.get(&id).cloned());
+        let device = device(d, false, false, (0, false), &side, &links, &|id| looks.get(&id).cloned());
         let symbol = symbol_rec(&doc, d).ok_or_else(|| Self::not_a_device(def))?;
         let placement = placement_rec(&kxewf::devices::unplaced(&sym, &pins), 0);
         Ok(Made { device, placement, symbol })

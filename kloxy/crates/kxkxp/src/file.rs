@@ -19,7 +19,7 @@ pub type Rect = [f64; 4];
 /// The value of `format` in `project.json`.
 pub const FORMAT: &str = "kloxy";
 /// The version this crate writes; older versions are read and brought up to it.
-pub const VERSION: u32 = 3;
+pub const VERSION: u32 = 4;
 
 /// `project.json`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -676,6 +676,9 @@ pub enum Item {
         potential: Option<u32>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         conductor: Option<ConductorRec>,
+        /// locked by the user (`Edit::SetLock`)
+        #[serde(default, skip_serializing_if = "is_false")]
+        user_lock: bool,
     },
     /// a drawn line, no conductor
     Line {
@@ -685,10 +688,16 @@ pub enum Item {
         stroke: Stroke,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         outline: Option<Rect>,
+        /// locked by the user (`Edit::SetLock`)
+        #[serde(default, skip_serializing_if = "is_false")]
+        user_lock: bool,
     },
     Junction {
         id: u32,
         at: P,
+        /// locked by the user (`Edit::SetLock`)
+        #[serde(default, skip_serializing_if = "is_false")]
+        user_lock: bool,
     },
     /// a free text, `at` the corner of its frame
     Text {
@@ -702,6 +711,9 @@ pub enum Item {
         /// placement the text belongs to (a label in the principle diagram)
         #[serde(default, skip_serializing_if = "Option::is_none")]
         placement: Option<i64>,
+        /// locked by the user (`Edit::SetLock`)
+        #[serde(default, skip_serializing_if = "is_false")]
+        user_lock: bool,
     },
     Shape {
         id: u32,
@@ -713,6 +725,9 @@ pub enum Item {
         fill_color: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         outline: Option<Rect>,
+        /// locked by the user (`Edit::SetLock`)
+        #[serde(default, skip_serializing_if = "is_false")]
+        user_lock: bool,
     },
     /// a placed symbol with its parts
     Device(Device),
@@ -729,6 +744,9 @@ pub enum Item {
         area: Option<Rect>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         placement: Option<i64>,
+        /// locked by the user (`Edit::SetLock`)
+        #[serde(default, skip_serializing_if = "is_false")]
+        user_lock: bool,
     },
     /// a part of the form (frame, title block)
     Form {
@@ -758,9 +776,7 @@ pub enum Item {
         outline: Option<Rect>,
     },
     /// anything the converter met that has no type yet; kept so the drawing order stays whole
-    Other {
-        id: u32,
-    },
+    Other { id: u32 },
 }
 
 impl Item {
@@ -841,6 +857,9 @@ pub struct Device {
     /// locked with the form (e.g. the channel rows of a PLC card)
     #[serde(default, skip_serializing_if = "is_false")]
     pub locked: bool,
+    /// locked by the user (`Edit::SetLock`), all parts together
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub user_lock: bool,
     /// all parts in drawing order
     pub parts: Vec<Part>,
 }

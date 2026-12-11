@@ -14,6 +14,7 @@ mod kennzeichnung;
 mod kennzeichnung_last;
 mod kennzeichnung_referenz;
 mod kloxy;
+mod kloxy_locks;
 mod kloxy_makro;
 mod kloxy_undo;
 mod kontextmenue;

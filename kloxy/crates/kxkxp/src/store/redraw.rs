@@ -82,6 +82,7 @@ fn drawn_as(old: &Device, mut new: Device, next: &mut u32) -> Device {
     (new.placement, new.master, new.class, new.role) = (old.placement, old.master, old.class, old.role);
     new.article.clone_from(&old.article);
     new.locked = old.locked;
+    new.user_lock = old.user_lock;
     refresh_outline(&mut new);
     new
 }
@@ -168,6 +169,7 @@ mod tests {
             frame: None,
             locked: false,
             parts,
+            user_lock: false,
         }
     }
 

@@ -333,3 +333,29 @@ fn restoring_a_version_of_an_ewf_project_does_not_turn_it_into_a_twin() {
     w.ver_restore(&root).unwrap();
     assert!(w.doc.session.is_some() && w.doc.twin.is_none() && !kxadapter::ewf::twin_path(p.path()).exists());
 }
+
+#[test]
+fn a_lock_set_on_the_twin_is_there_when_the_ewf_project_opens_directly_and_goes_with_undo() {
+    let _settings = SettingsHere::enter();
+    switch(true);
+    let p = kxtest::Projekt::mehrzweckhalle("twin-lock");
+    let mut w = Workspace::open(p.path());
+    let (id, _) = motor(&w);
+    w.select_ids(PAGE, [id]);
+    let r = kxcore::exec(&mut w, "mod.lock");
+    assert!(r.ok, "{}", r.message);
+    let locked = w.doc.locked_set(PAGE).len();
+    assert!(locked > 0 && w.info().dirty);
+    w.save().expect("saved");
+    // the EWF project read directly has the device locked, as a person would see it there
+    switch(false);
+    let plain = Workspace::open(p.path());
+    assert!(plain.doc.session.is_some());
+    assert_eq!(plain.doc.locked_set(PAGE).len(), locked);
+    assert!(plain.doc.locked_set(PAGE).contains(&id));
+    // undo takes the lock back on the twin; the next save removes it from the EWF project too
+    assert!(kxcore::exec(&mut w, "edit.undo").ok);
+    assert!(w.doc.locked_set(PAGE).is_empty());
+    w.save().expect("saved");
+    assert!(Workspace::open(p.path()).doc.locked_set(PAGE).is_empty(), "the lock file went with it");
+}

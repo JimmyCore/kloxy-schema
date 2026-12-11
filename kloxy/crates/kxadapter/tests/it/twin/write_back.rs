@@ -133,3 +133,42 @@ fn a_deleted_device_and_the_moves_after_it_reach_the_right_elements() {
     let again = write_back(&mut t.project, &mut t.link, None).unwrap();
     assert_eq!(again, WriteBack::Done { saved: false, sheets: 0, losses: LossList::default() });
 }
+
+/// The EWF project at `p` opened directly, with its locks.
+fn locked_in_ewf(p: &std::path::Path) -> std::collections::HashSet<ElementId> {
+    let mut s = Session::open(p).unwrap();
+    for n in s.page_nums() {
+        s.ensure_loaded(n).unwrap();
+    }
+    s.apply_lock_keys(&kxsdk::editing::locks::load_from(&s).pages);
+    s.model(PAGE).unwrap().user_locked.clone()
+}
+
+#[test]
+fn a_lock_set_on_the_twin_is_kept_beside_the_ewf_project_and_follows_the_link() {
+    let p = kxtest::Projekt::mehrzweckhalle("twin-lock");
+    let mut t = open_twin(p.path(), None).unwrap();
+    let (sheet, id, _) = motor(&mut t);
+    assert!(locked_in_ewf(p.path()).is_empty());
+    t.project.apply(&Edit::SetLock { sheet, ids: vec![id], on: true }).expect("locked");
+    let WriteBack::Done { saved, losses, .. } = write_back(&mut t.project, &mut t.link, None).expect("written back") else { panic!("written") };
+    assert!(saved && losses.is_empty(), "{:?}", losses.lines());
+    // the project opened directly shows the device locked, with all its parts
+    let locked = locked_in_ewf(p.path());
+    let parts = Store::sheet(&t.project, sheet).unwrap().devices.iter().find(|d| d.id == id).map(|d| d.members.len()).unwrap();
+    assert_eq!(locked.len(), parts, "the device as a whole");
+    assert!(locked.contains(&id));
+    assert!(kxsdk::editing::locks::locks_path(p.path()).is_file());
+    // the link follows the file; written again without a change touches nothing
+    assert_eq!(t.link.hashes, hash_files(p.path()).unwrap());
+    assert!(t.link.is_current(&t.kxs));
+    let before = snapshot(p.path());
+    let again = write_back(&mut t.project, &mut t.link, None).unwrap();
+    assert_eq!(again, WriteBack::Done { saved: false, sheets: 0, losses: LossList::default() });
+    assert_eq!(changed(&before, &snapshot(p.path())), Vec::<String>::new());
+    // unlocked again: the file is gone
+    t.project.apply(&Edit::SetLock { sheet, ids: vec![id], on: false }).expect("unlocked");
+    write_back(&mut t.project, &mut t.link, None).unwrap();
+    assert!(locked_in_ewf(p.path()).is_empty());
+    assert!(!kxsdk::editing::locks::locks_path(p.path()).exists());
+}

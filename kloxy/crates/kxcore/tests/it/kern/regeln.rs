@@ -76,8 +76,10 @@ fn the_mouse_cannot_drag_a_locked_wire_along() {
     assert_eq!(up.message, r.message);
     assert_eq!(model(&w), before, "nichts geändert");
 
-    // the refused attempts leave no undo step
+    // the refused attempts leave no undo step: the only one is the lock itself
+    assert!(exec(&mut w, "edit.undo").ok);
     assert!(!w.info().can_undo);
+    assert!(exec(&mut w, "edit.redo").ok);
     // unlocked it works
     w.view.set_sel_page(PAGE);
     assert!(exec(&mut w, "mod.unlock.page").ok);

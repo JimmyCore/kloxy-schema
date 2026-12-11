@@ -86,7 +86,15 @@ fn parts(d: &Placement, side: &HashSet<ElementId>, links: &HashMap<ElementId, El
 }
 
 /// Device `d` as the project keeps it; `pose` is how it stands against the definition of its symbol.
-fn device(d: &Placement, locked: bool, pose: (u8, bool), side: &HashSet<ElementId>, links: &HashMap<ElementId, ElementId>, app: &dyn Fn(ElementId) -> Option<Appearance>) -> file::Device {
+fn device(
+    d: &Placement,
+    locked: bool,
+    user_lock: bool,
+    pose: (u8, bool),
+    side: &HashSet<ElementId>,
+    links: &HashMap<ElementId, ElementId>,
+    app: &dyn Fn(ElementId) -> Option<Appearance>,
+) -> file::Device {
     file::Device {
         id: d.id.as_u32(),
         placement: d.placement.map(|p| p.as_i64()),
@@ -102,6 +110,7 @@ fn device(d: &Placement, locked: bool, pose: (u8, bool), side: &HashSet<ElementI
         outline: d.bbox,
         frame: d.frame,
         locked,
+        user_lock,
         parts: parts(d, side, links, app),
     }
 }
@@ -141,7 +150,7 @@ fn sheet_items(
             lost.add("Symbol, dessen Zeichnung keine Drehung seiner Definition ist");
             (0, false)
         });
-        items.push(Item::Device(device(d, locked, pose, &side, &links, app)));
+        items.push(Item::Device(device(d, locked, !locked && m.user_locked.contains(&d.id), pose, &side, &links, app)));
     }
     let in_device: HashSet<ElementId> = m.devices.iter().chain(&m.locked_devices).flat_map(|d| d.members.iter().copied()).collect();
     let part: HashMap<ElementId, u32> = form_parts(m).into_iter().enumerate().map(|(k, id)| (id, k as u32)).collect();
@@ -177,6 +186,7 @@ fn sheet_items(
         let n = id.as_u32();
         let a = app(*id);
         let outline = a.as_ref().and_then(|a| a.outline);
+        let user_lock = m.user_locked.contains(id);
         let table = m.tables.iter().find(|t| t.id == *id);
         let item = match (&m.what[pos], table) {
             (What::Form, Some(t)) | (What::Table, Some(t)) => {
@@ -195,15 +205,16 @@ fn sheet_items(
                     stroke: stroke_of(a.as_ref(), w.width),
                     potential: net_potential.get(id).copied(),
                     conductor: conductor_attrs.get(id).and_then(|c| map::conductor_rec(c)),
+                    user_lock,
                 }
             }
             (What::Line(i), _) => {
                 let s = &m.shapes[*i];
                 let (from, to) = s.ends.unwrap_or_default();
                 let width = a.as_ref().and_then(|a| a.stroke.as_ref()).map(|s| s.width).unwrap_or(0.0);
-                Item::Line { id: n, a: from, b: to, stroke: stroke_of(a.as_ref(), width), outline: s.bbox }
+                Item::Line { id: n, a: from, b: to, stroke: stroke_of(a.as_ref(), width), outline: s.bbox, user_lock }
             }
-            (What::Junction(i), _) => Item::Junction { id: n, at: m.junctions[*i].at },
+            (What::Junction(i), _) => Item::Junction { id: n, at: m.junctions[*i].at, user_lock },
             (What::Text(i), _) => {
                 let t = &m.texts[*i];
                 let drawn = a.as_ref().and_then(|a| a.text.as_ref());
@@ -214,6 +225,7 @@ fn sheet_items(
                     look: look_of(drawn, t.size, t.bold, &t.font, drawn.and_then(|d| d.align)),
                     area: a.as_ref().and_then(|a| a.text_box),
                     placement: t.placement.map(|p| p.as_i64()),
+                    user_lock,
                 }
             }
             (What::Loose(i), _) => {
@@ -226,6 +238,7 @@ fn sheet_items(
                     look: dev_look(t, a.as_ref()),
                     area: a.as_ref().and_then(|a| a.text_box),
                     placement: t.placement.map(|p| p.as_i64()),
+                    user_lock,
                 }
             }
             (What::Shape(i), _) => {
@@ -245,7 +258,7 @@ fn sheet_items(
                             (true, file::Fill::None) => file::Fill::Paper,
                             (true, f) => f,
                         };
-                        Item::Shape { id: n, figure, stroke: stroke_of(a.as_ref(), width), fill, fill_color: None, outline: s.bbox }
+                        Item::Shape { id: n, figure, stroke: stroke_of(a.as_ref(), width), fill, fill_color: None, outline: s.bbox, user_lock }
                     }
                     None => {
                         lost.add(match s.kind {
@@ -571,6 +584,7 @@ pub fn open_kxs(dir: &Path, lookup: Option<kxewf::session::SymbolLookupFn>) -> R
     let mut folder = kxkxp::Folder::open(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     // a project of version 1 keeps EWF symbol files: they become definitions now, the next save writes them
     kxkxp::upgrade::symbols_of_v2(&mut folder.data, &read_symbol);
+    kxkxp::upgrade::locks_of_v3(&mut folder.data);
     let mut p = kxkxp::store::Project::new(folder);
     p.load_all().map_err(|e| format!("{}: {e}", dir.display()))?;
     p.set_symbols(Some(std::sync::Arc::new(EwfSymbols::new(lookup))));

@@ -195,23 +195,27 @@ mod tests {
 
     #[test]
     fn a_text_is_set_in_its_box_with_its_turn_and_line_spacing() {
-        let p = prims(Item::Text { id: 1, at: [10.0, 20.0], text: "Pumpe".into(), look: look(), area: Some([10.0, 20.0, 50.0, 32.0]), placement: None });
+        let p = prims(Item::Text { id: 1, at: [10.0, 20.0], text: "Pumpe".into(), look: look(), area: Some([10.0, 20.0, 50.0, 32.0]), placement: None, user_lock: false });
         let [Prim::Text { w, h, rotate, line, just, font, .. }] = p.as_slice() else { panic!("{p:?}") };
         assert_eq!((*w, *h, *rotate, *line), (40.0, 12.0, 90.0, 1.5));
         assert_eq!(*just, 2, "a turned text mirrors its justification");
         assert_eq!(font, "Helvetica", "no font is the font EWF sets");
-        assert!(prims(Item::Text { id: 1, at: [0.0, 0.0], text: String::new(), look: look(), area: None, placement: None }).is_empty(), "an empty text draws nothing");
+        assert!(prims(Item::Text { id: 1, at: [0.0, 0.0], text: String::new(), look: look(), area: None, placement: None, user_lock: false }).is_empty(), "an empty text draws nothing");
     }
 
     #[test]
     fn lines_figures_and_arrows_draw_with_their_strokes() {
-        let p = prims(Item::Line { id: 1, a: [0.0, 0.0], b: [10.0, 0.0], stroke: stroke(0.0), outline: None });
+        let p = prims(Item::Line { id: 1, a: [0.0, 0.0], b: [10.0, 0.0], stroke: stroke(0.0), outline: None, user_lock: false });
         assert!(matches!(&p[..], [Prim::Path { stroke: Some(s), .. }] if s.width == 0.25 && s.color == Color(255, 0, 0)), "a line of width 0 is the thinnest line");
-        let rect = |w| prims(Item::Shape { id: 1, figure: Figure::Rect { a: [0.0, 0.0], b: [10.0, 5.0] }, stroke: stroke(w), fill: file::Fill::Paper, fill_color: None, outline: None });
+        let rect =
+            |w| prims(Item::Shape { id: 1, figure: Figure::Rect { a: [0.0, 0.0], b: [10.0, 5.0] }, stroke: stroke(w), fill: file::Fill::Paper, fill_color: None, outline: None, user_lock: false });
         assert!(matches!(&rect(0.0)[..], [Prim::Path { stroke: None, fill: Some(Fill::Solid(Color::WHITE)), closed: true, .. }]), "an outline of width 0 is none");
-        let arrow = prims(Item::Shape { id: 1, figure: Figure::Arrow { from: [0.0, 0.0], to: [20.0, 0.0] }, stroke: stroke(1.0), fill: file::Fill::None, fill_color: None, outline: None });
+        let arrow =
+            prims(Item::Shape { id: 1, figure: Figure::Arrow { from: [0.0, 0.0], to: [20.0, 0.0] }, stroke: stroke(1.0), fill: file::Fill::None, fill_color: None, outline: None, user_lock: false });
         assert_eq!(arrow.len(), 2, "shaft and head");
-        let poly = |fill| prims(Item::Shape { id: 1, figure: Figure::Polygon { points: vec![[0.0, 0.0], [10.0, 0.0], [5.0, 5.0]] }, stroke: stroke(1.0), fill, fill_color: None, outline: None });
+        let poly = |fill| {
+            prims(Item::Shape { id: 1, figure: Figure::Polygon { points: vec![[0.0, 0.0], [10.0, 0.0], [5.0, 5.0]] }, stroke: stroke(1.0), fill, fill_color: None, outline: None, user_lock: false })
+        };
         assert!(matches!(&poly(file::Fill::None)[..], [Prim::Path { closed: false, .. }]));
         assert!(matches!(&poly(file::Fill::Color("#00ff00".into()))[..], [Prim::Path { closed: true, fill: Some(Fill::Solid(Color(0, 255, 0))), .. }]), "a filled polygon closes");
     }

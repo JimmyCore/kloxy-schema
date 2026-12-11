@@ -1,4 +1,4 @@
-//! The open document and what follows from it: session, plant data, symbol book, locks, change counters, undo
+//! The open document and what follows from it: session, plant data, symbol book, change counters, undo
 //! history and the caches derived from the document.
 
 use super::history::Step;
@@ -55,8 +55,6 @@ pub struct Document {
     pub(crate) follow: crate::plant::follow::FollowState,
     /// result of a follow-up after a job without the command registry, until the UI fetches it
     pub(crate) followed: Option<crate::plant::follow::FollowOut>,
-    /// the user's locks (`<Name>.kx/sperren.json`)
-    pub(crate) locks: kxsdk::editing::locks::Locks,
     pub(crate) lock_cache: LockCache,
     pub book: SymbolBook,
     /// plant model from the sidecar (`<Name>.kx.json`)

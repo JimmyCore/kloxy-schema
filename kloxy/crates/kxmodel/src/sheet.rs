@@ -327,6 +327,9 @@ pub struct Sheet {
     pub what: Vec<What>,
     /// place of every id in `order` (`set_order` builds it)
     pub index: std::collections::HashMap<ElementId, usize>,
+    /// the elements the user locked (`Edit::SetLock`); a locked device has all its parts here. Not the form, which is
+    /// locked by its nature.
+    pub user_locked: std::collections::HashSet<ElementId>,
 }
 
 impl Sheet {
