@@ -176,7 +176,7 @@ impl Workspace {
 
     /// A change of the project file as one undo step: `f` changes a copy and says what it did; the project is saved,
     /// or nothing changes.
-    fn project_change(&mut self, f: impl FnOnce(&mut Project) -> Result<(Vec<Delta>, String), String>) -> CommandOut {
+    pub(crate) fn project_change(&mut self, f: impl FnOnce(&mut Project) -> Result<(Vec<Delta>, String), String>) -> CommandOut {
         if let Some(e) = self.project_guard() {
             return e;
         }

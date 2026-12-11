@@ -86,7 +86,7 @@ fn adr(v: &str) -> Address {
 }
 
 /// `Schweiz`, `Switzerland`, `CH` → `CH`; unknown names stay.
-fn country_code(s: &str) -> String {
+pub(crate) fn country_code(s: &str) -> String {
     match s.trim().to_lowercase().as_str() {
         "schweiz" | "switzerland" | "suisse" | "svizzera" | "ch" => "CH".into(),
         "deutschland" | "germany" | "de" => "DE".into(),

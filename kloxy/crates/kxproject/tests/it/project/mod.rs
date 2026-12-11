@@ -6,4 +6,5 @@ mod keys;
 mod offers;
 mod references;
 mod removal;
+mod structure;
 mod undo;

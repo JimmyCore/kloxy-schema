@@ -5,6 +5,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { CommandOut, Flags, FormInfo, Workspace } from "../ipc";
 import type { ListData, ListField } from "../cabinet/ipc";
+import type { PlantIn, SpaceIn, StructureOut } from "./buildings";
 import type { AddressBook, BookCompany, BookOut, PartyRow } from "./addressBook";
 import type { Choice, Fact, ProjectState } from "./solutionLogic";
 
@@ -267,6 +268,13 @@ export const proj = {
   addTo: (file: string) => invoke<CommandOut>("project_add_to", { file }),
   resolve: (fact: Fact, choice: Choice) => invoke<CommandOut>("project_resolve", { fact, choice }),
   parties: () => invoke<PartyRow[]>("project_parties"),
+  structure: () => invoke<StructureOut>("project_structure"),
+  spaceSet: (id: string | null, space: SpaceIn) => invoke<CommandOut>("project_space_set", { id, space }),
+  spaceRemove: (id: string) => invoke<CommandOut>("project_space_remove", { id }),
+  importIfc: (path: string) => invoke<CommandOut>("project_import_ifc", { path }),
+  locationsFrom: (spaces: string[]) => invoke<CommandOut>("project_locations_from", { spaces }),
+  plantSet: (id: string | null, plant: PlantIn) => invoke<CommandOut>("project_plant_set", { id, plant }),
+  plantRemove: (id: string) => invoke<CommandOut>("project_plant_remove", { id }),
   partyAdd: (role: string, company: string, contacts: string[]) => invoke<CommandOut>("project_party_add", { role, company, contacts }),
   partyRemove: (id: string) => invoke<CommandOut>("project_party_remove", { id }),
 

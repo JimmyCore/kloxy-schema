@@ -5,6 +5,7 @@ mod csv;
 mod daten;
 mod einschalten;
 mod einstellungen;
+mod gebaeude;
 mod kennzeichnung;
 mod kennzeichnung_last;
 mod kennzeichnung_referenz;
