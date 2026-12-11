@@ -5,6 +5,7 @@ use crate::out::{no, ok};
 use crate::workspace::{Document, Workspace};
 use kxewf::library::SymbolFile;
 use kxewf::session::Session;
+use kxmodel::edit::EditError;
 use kxsdk::wiring::kits::{crossed_by, goes_on, missing_rails, put_rails, rails_of, BreakSyms, Rail, RAIL_SETS};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -65,14 +66,20 @@ impl Document {
         Ok(missing)
     }
 
+    /// The break point symbols rails are drawn with.
+    pub(super) fn rail_break_syms(&mut self) -> Result<BreakSyms, String> {
+        let (back, onward) = self.break_symbols().ok_or("Keine Unterbrechungsstellen (Verweis < / >) in der Bibliothek gefunden.")?;
+        Ok(BreakSyms { back: kxsdk::ops::symbol(&back), onward: kxsdk::ops::symbol(&onward) })
+    }
+
     pub(super) fn page_rails(&self, page: i64) -> Vec<Rail> {
         self.model(page).map(|m| rails_of(&m)).unwrap_or_default()
     }
 
     /// Net and kits make no sense on a cabinet sheet (they would run through the picture).
     pub(super) fn rails_allowed(&self, page: i64) -> Result<(), String> {
-        let doc = self.session.as_ref().and_then(|s| s.doc(page)).ok_or("Kein Blatt gewählt.")?;
-        if kxewf::model::sheet(doc).works().next().is_some() {
+        let m = self.model(page).ok_or("Kein Blatt gewählt.")?;
+        if m.works().next().is_some() {
             return Err("Auf einem Schaltschrank-Blatt gibt es keine Netzschienen und Pakete – bitte ein Schema-Blatt wählen.".into());
         }
         if self.session.as_ref().map(|s| s.is_principle_sheet(page)).unwrap_or(false) {
@@ -117,6 +124,9 @@ pub fn insert_net(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     } else {
         return no(w, format!("Netz „{a}“ gibt es nicht. Schienensätze: {}.", RAIL_SETS.iter().map(|s| s.0).collect::<Vec<_>>().join(", ")));
     };
+    if w.doc.session.is_none() {
+        return insert_rail_set(w, page, set);
+    }
     w.doc.checkpoint();
     match w.doc.put_rails(page, set) {
         Ok(r) if r.is_empty() => {
@@ -142,6 +152,35 @@ pub fn insert_net(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
             w.doc.drop_checkpoint();
             no(w, e)
         }
+    }
+}
+
+/// `insert.net` with a rail set on a kloxy schematic: the same rails and break points through the operations of the model,
+/// as one undo step.
+fn insert_rail_set(w: &mut Workspace, page: i64, set: usize) -> CommandOut {
+    if let Err(e) = w.doc.rails_allowed(page) {
+        return no(w, e);
+    }
+    let syms = match w.doc.rail_break_syms() {
+        Ok(y) => y,
+        Err(e) => return no(w, e),
+    };
+    let done = w.doc.edit(page, |s| {
+        let missing = missing_rails(s, page, set);
+        if !missing.is_empty() {
+            put_rails(s, page, &missing, &syms).map_err(EditError::Refused)?;
+        }
+        Ok(missing)
+    });
+    match done {
+        Ok(d) if d.value.is_empty() => no(w, format!("Netz {}: ist auf diesem Blatt schon da.", RAIL_SETS[set].0)),
+        Ok(d) => {
+            let names: Vec<&str> = d.value.iter().map(|r| r.name.as_str()).collect();
+            let onward = w.doc.kloxy.as_ref().is_some_and(|k| d.value.iter().all(|r| goes_on(k, page, &r.name)));
+            let refs = if onward { "mit Verweisen auf die Nachbarblätter" } else { "ohne Weiterführung nach rechts: kein späteres Blatt hat dieses Netz" };
+            ok(w, format!("Netz {}: {} eingefügt ({refs}).", RAIL_SETS[set].0, names.join(" ")), w.doc.page_nums())
+        }
+        Err(e) => no(w, e.to_string()),
     }
 }
 

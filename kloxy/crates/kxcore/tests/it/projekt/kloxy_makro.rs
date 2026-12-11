@@ -77,3 +77,36 @@ fn an_ewd_macro_is_inserted_into_a_kloxy_schematic() {
     assert!(r.ok, "{}", r.message);
     assert_eq!(devices(&k, 102), before + 1, "{}", r.message);
 }
+
+/// An electrical sheet without rails.
+fn bare_sheet(w: &Workspace) -> i64 {
+    let has_rails = |p: i64| w.doc.model(p).is_some_and(|m| !kxsdk::wiring::kits::rails_of(&m).is_empty());
+    w.info().pages.iter().filter(|p| p.kind == "elektro").map(|p| p.num).find(|p| !has_rails(*p)).expect("an electrical sheet without rails")
+}
+
+#[test]
+fn rails_and_a_kit_are_set_on_a_kloxy_schematic_each_as_one_undo_step() {
+    let _einst = kxcore::settings::SettingsHere::enter();
+    let (mut w, _p) = kloxy("kxs-kit");
+    let page = bare_sheet(&w);
+    w.view.set_sel_page(page);
+    let size = |w: &Workspace| w.doc.model(page).unwrap().order.len();
+    let n0 = size(&w);
+
+    let r = kxcore::exec_arg(&mut w, "insert.net", Some(""));
+    assert!(r.ok, "{}", r.message);
+    let rails = kxsdk::wiring::kits::rails_of(&w.doc.model(page).unwrap());
+    assert!(rails.len() >= 3, "the rails of the first set: {rails:?}");
+    assert!(!kxcore::exec_arg(&mut w, "insert.net", Some("")).ok, "the rails are there already");
+    assert!(exec(&mut w, "edit.undo").ok);
+    assert_eq!(size(&w), n0, "one step takes the rails back");
+
+    // a kit brings the rails it hangs from
+    let r = kxcore::exec_arg(&mut w, "insert.kit", Some("Motorabgang 3~@400"));
+    assert!(r.ok, "{}", r.message);
+    let m = w.doc.model(page).unwrap();
+    assert!(!kxsdk::wiring::kits::rails_of(&m).is_empty() && m.devices.len() >= 2, "rails and devices");
+    assert!(!w.view.selection().is_empty());
+    assert!(exec(&mut w, "edit.undo").ok);
+    assert_eq!(size(&w), n0, "one step takes the kit and its rails back");
+}
