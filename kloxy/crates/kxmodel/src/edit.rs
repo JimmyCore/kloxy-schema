@@ -422,6 +422,12 @@ pub trait Store {
     fn sheet(&self, sheet: SheetId) -> Option<std::sync::Arc<Sheet>>;
 }
 
+/// A store that tells how its elements are drawn, in the terms of the operations.
+pub trait Looks {
+    /// The look of every element of `sheet` that has one, by id (see [`Appearance`]); empty for a sheet that is not loaded.
+    fn appearances(&self, sheet: SheetId) -> std::collections::HashMap<ElementId, Appearance>;
+}
+
 /// A form: the frame, title block and data fields a new sheet gets, in the format it was made in.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FormDef {

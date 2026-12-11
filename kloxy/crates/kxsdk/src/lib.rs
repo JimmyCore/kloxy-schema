@@ -14,6 +14,7 @@
 //! - [`project`]   project data around the EWF schema: sidecar attributes, sheet kind, folders
 //! - [`files`]     where kloxy keeps its files, and the takeover of files with former names
 //! - [`geom`]      small geometry helpers shared by the planning modules
+//! - [`sync`]      one store of a project made equal to another (kloxy and its EWF original) by operations
 
 pub mod checks;
 pub mod devices;
@@ -29,6 +30,7 @@ pub mod project;
 pub mod rules;
 pub mod standard;
 pub mod symbols;
+pub mod sync;
 pub mod tools;
 pub mod wiring;
 
