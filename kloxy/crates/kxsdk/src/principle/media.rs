@@ -7,6 +7,7 @@
 
 use kxewf::session::default_line_style;
 use kxewf::style::{Attr, Style};
+use kxmodel::edit::Stroke;
 use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
 use std::path::{Path, PathBuf};
@@ -65,6 +66,16 @@ pub fn style(m: &Medium) -> Style {
 /// The medium a line style belongs to in the built-in list (see [`MediaTable::medium_of`]).
 pub fn medium_of(st: &Style) -> Option<&'static Medium> {
     find_in(&MEDIA, st)
+}
+
+/// The lengths of dash and gap of an EWF dash (`8_4`); empty for a solid line.
+fn dash_lengths(dash: &str) -> Vec<f64> {
+    let v: Vec<f64> = dash.split('_').filter_map(|s| s.trim().parse().ok()).collect();
+    if v.len() >= 2 && v.iter().all(|x| *x > 0.0) {
+        v
+    } else {
+        vec![]
+    }
 }
 
 fn find_in<'a>(list: &'a [Medium], st: &Style) -> Option<&'a Medium> {
@@ -167,6 +178,12 @@ impl MediaTable {
     /// The medium of a line style (colour, thickness and dash).
     pub fn medium_of(&self, st: &Style) -> Option<&Medium> {
         find_in(&self.media, st)
+    }
+
+    /// The medium of a stroke as a store keeps it (colour, thickness and dash lengths).
+    pub fn medium_of_stroke(&self, st: &Stroke) -> Option<&Medium> {
+        let rgb = (u32::from(st.color.0) << 16) | (u32::from(st.color.1) << 8) | u32::from(st.color.2);
+        self.media.iter().find(|m| m.rgb == rgb && (m.size - st.width).abs() < 0.01 && dash_lengths(&m.dash) == st.dash)
     }
 
     /// The groups in the order they first appear.

@@ -24,7 +24,7 @@ mod learn;
 mod standard_tests;
 mod store;
 
-pub use check::{check, check_page, check_with};
+pub use check::{check, check_page, check_pages, check_with, symbol_findings, PageInput};
 pub use config::{text_kind_name, LogEntry, Standard, TextStyle, TEXT_KINDS};
 pub use findings::{StdFinding, StdFix, StdRule};
 pub use fix::{apply_fixes, apply_fixes_with};

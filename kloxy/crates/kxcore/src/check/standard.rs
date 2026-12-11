@@ -9,7 +9,8 @@ use crate::commands::CommandOut;
 use crate::out::out;
 use crate::workspace::{Document, Workspace, PROPOSAL_OPEN};
 use kxewf::library::SymbolFile;
-use kxsdk::standard::drawing::{self, ProjectStamp, Standard, StdFinding, StdFix, StdRule, TEXT_KINDS};
+use kxewf::session::designation::check_register;
+use kxsdk::standard::drawing::{self, PageInput, ProjectStamp, Standard, StdFinding, StdFix, StdRule, TEXT_KINDS};
 use serde::Serialize;
 use std::collections::HashMap;
 
@@ -81,7 +82,7 @@ impl Workspace {
     /// Corrects findings: one (`idx`) or all except the designation letters. One undo step.
     pub fn std_fix(&mut self, gen: u64, idx: Option<usize>) -> CommandOut {
         if self.doc.session.is_none() {
-            return out(self, false, "Kein Schema geöffnet.", vec![]);
+            return out(self, false, if self.doc.is_open() { crate::commands::EWF_ONLY } else { "Kein Schema geöffnet." }, vec![]);
         }
         if self.doc.proposal.is_open() {
             return out(self, false, PROPOSAL_OPEN, vec![]);
@@ -140,13 +141,30 @@ impl Document {
         }
     }
 
+    /// The findings of the standard over all sheets. The style of symbols is checked on EWF only.
     fn std_findings(&mut self, std: &Standard) -> Result<Vec<StdFinding>, String> {
-        let syms = self.std_symbols(std);
-        let s = self.session.as_mut().ok_or("Kein Schema geöffnet.")?;
-        for (n, _) in s.page_list() {
-            s.ensure_loaded(n).map_err(|e| format!("Blatt {n}: {e}"))?;
+        if !self.is_open() {
+            return Err("Kein Schema geöffnet.".into());
         }
-        Ok(drawing::check_with(std, s, &|id| syms.get(id.trim()).cloned()))
+        let syms = self.std_symbols(std);
+        if let Some(s) = self.session.as_mut() {
+            for (n, _) in s.page_list() {
+                s.ensure_loaded(n).map_err(|e| format!("Blatt {n}: {e}"))?;
+            }
+        }
+        let sheets: Vec<(i64, std::sync::Arc<kxmodel::Sheet>, std::collections::HashMap<kxmodel::ElementId, kxmodel::edit::Appearance>)> =
+            self.page_nums().into_iter().filter_map(|n| Some((n, self.model(n)?, self.appearances(n)))).collect();
+        let pages: Vec<PageInput> = sheets
+            .iter()
+            .map(|(n, m, looks)| PageInput { page: *n, sheet: m, outline: Box::new(|id| looks.get(&id).and_then(|a| a.outline).or_else(|| m.extent(id))), principle: self.is_principle_sheet(*n) })
+            .collect();
+        let project = self.has_project();
+        let issues = if std.check_tags && project { check_register(&self.devices(), std.profile()) } else { vec![] };
+        let symbols = |n: i64| match self.session.as_ref().and_then(|s| s.doc(n)) {
+            Some(doc) if std.check_symbols && project => drawing::symbol_findings(std, n, doc, &|id| syms.get(id.trim()).cloned()),
+            _ => vec![],
+        };
+        Ok(drawing::check_pages(std, &pages, &self.devices(), &issues, &symbols))
     }
 
     /// Takes the most common text sizes, fonts and line width of the open schematic into the rules (a proposal only,
@@ -246,10 +264,14 @@ impl Document {
 /// `check.standard`: without an argument check (message with the number of findings), with `korrigieren` correct all
 /// findings (without designation letters).
 pub fn check_standard_cmd(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
-    if w.doc.session.is_none() {
+    if !w.doc.is_open() {
         return out(w, false, "Kein Schema geöffnet.", vec![]);
     }
     let fix = arg.map(|a| a.trim().eq_ignore_ascii_case("korrigieren")).unwrap_or(false);
+    // the corrections move devices with their wires and renumber tags: they still need the EWF session
+    if fix && w.doc.session.is_none() {
+        return out(w, false, crate::commands::EWF_ONLY, vec![]);
+    }
     let run = match w.doc.std_run() {
         Ok(r) => r,
         Err(e) => return out(w, false, e, vec![]),

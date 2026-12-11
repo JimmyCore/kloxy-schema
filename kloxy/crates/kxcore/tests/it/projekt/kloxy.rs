@@ -955,3 +955,125 @@ fn arrays_and_multi_wires_work_on_a_kloxy_schematic_as_on_its_original() {
     assert_eq!(apart(&k, &ewf, num), Apart::default(), "the same copies: {}", k.take_message());
     assert_eq!(k.doc.model(num).unwrap().devices.len(), devices + 3, "{}", k.take_message());
 }
+
+/// What a check found, without its place in the list: rule, severity, sheet, elements and text.
+type Found = Vec<(String, &'static str, i64, Vec<kxmodel::ElementId>, String)>;
+
+fn found(items: &[kxcore::checks::Finding]) -> Found {
+    items.iter().map(|f| (f.rule.clone(), f.severity, f.page, f.objs.clone(), f.text.clone())).collect()
+}
+
+#[test]
+fn the_attribute_check_runs_on_a_kloxy_schematic_and_the_ewf_original_answers_with_the_hint() {
+    let _einst = kxcore::settings::SettingsHere::enter();
+    let (mut ewf, mut k, _p) = pair("kxs-attributes");
+    let hint = exec(&mut ewf, "check.attributes");
+    assert!(!hint.ok && hint.message == kxcore::checks::ATTRIBUTES_ONLY_IN_KLOXY, "{}", hint.message);
+    let r = exec(&mut k, "check.attributes");
+    assert!(r.ok && r.message.starts_with("Attribute geprüft"), "{}", r.message);
+    assert!(!k.info().dirty, "checking changes nothing");
+    // the same sheets and devices give the same report on the model of the original
+    let models = ewf.doc.sheet_models();
+    let views: Vec<_> = models.iter().map(|(id, page, sheet)| kxsdk::checks::attributes::SheetView { id: *id, page: *page, sheet }).collect();
+    let expected = kxsdk::checks::attributes::check(&views, &ewf.doc.devices());
+    let shown = if expected.findings.is_empty() { "Attribute geprüft: keine Befunde.".to_string() } else { format!("Attribute geprüft: {} Befunde", expected.findings.len()) };
+    assert!(r.message.starts_with(&shown), "{} against {shown}", r.message);
+    assert_eq!(k.doc.sheet_models().len(), models.len(), "every sheet is read");
+}
+
+#[test]
+fn the_device_check_finds_the_same_on_a_kloxy_schematic_as_on_its_original() {
+    let _einst = kxcore::settings::SettingsHere::enter();
+    let (mut ewf, mut k, _p) = pair("kxs-devices");
+    let (a, b) = (ewf.doc.device_check().expect("EWF"), k.doc.device_check().expect("kloxy"));
+    assert!(!a.items.is_empty(), "the sample has loose part symbols");
+    assert_eq!(found(&b.items), found(&a.items));
+    assert_eq!(b.note, a.note);
+    let (ra, rb) = (exec(&mut ewf, "check.devices"), exec(&mut k, "check.devices"));
+    assert!(rb.ok && rb.message == ra.message, "{} against {}", rb.message, ra.message);
+    assert!(!k.info().dirty);
+}
+
+#[test]
+fn the_designation_check_finds_the_same_on_a_kloxy_schematic_as_on_its_original() {
+    let _einst = kxcore::settings::SettingsHere::enter();
+    let (mut ewf, mut k, _p) = pair("kxs-designations");
+    for profile in ["din40719", "81346-2009", "81346-2020"] {
+        let (a, b) = (ewf.doc.designation_check(Some(profile)), k.doc.designation_check(Some(profile)));
+        assert!(b.is_project && a.is_project);
+        let issues = |r: &kxcore::checks::DesigOut| r.issues.iter().map(|i| (i.ken, i.tag.clone(), i.expected.clone(), i.page, i.sym)).collect::<Vec<_>>();
+        assert_eq!(issues(&b), issues(&a), "profile {profile}");
+        assert_eq!((b.profile, b.current, b.profiles), (a.profile, a.current, a.profiles), "profile {profile}");
+        let arg = format!("profil={profile}");
+        let (ra, rb) = (kxcore::exec_arg(&mut ewf, "check.designations", Some(&arg)), kxcore::exec_arg(&mut k, "check.designations", Some(&arg)));
+        assert!(rb.ok && rb.message == ra.message, "{} against {}", rb.message, ra.message);
+    }
+    assert!(!ewf.doc.designation_check(Some("81346-2009")).issues.is_empty(), "the sample has devices whose letters differ in IEC 81346");
+    assert!(!kxcore::exec_arg(&mut k, "check.designations", Some("profil=quatsch")).ok);
+    assert!(!k.info().dirty);
+    // switching the letters renumbers by the EWF tag format: it stays with EWF
+    let r = kxcore::exec_arg(&mut k, "proj.designations.apply", Some("81346-2009"));
+    assert!(!r.ok && r.message == kxcore::commands::EWF_ONLY, "{}", r.message);
+}
+
+#[test]
+fn the_pipe_check_reads_the_principle_sheets_of_a_kloxy_schematic_as_those_of_its_original() {
+    let _einst = kxcore::settings::SettingsHere::enter();
+    let (mut ewf, mut k, _p) = pair("kxs-pipes");
+    let (a, b) = (ewf.doc.pipe_check().expect("EWF"), k.doc.pipe_check().expect("kloxy"));
+    assert!(a.note.is_empty(), "the sample has a principle sheet: {}", a.note);
+    assert_eq!(found(&b.items), found(&a.items));
+    assert_eq!(k.doc.principle_pages(), ewf.doc.principle_pages());
+    // the pipe network itself, not only what the check says of it
+    let table = kxsdk::principle::media::MediaTable::default();
+    let ports = kxsdk::principle::ports::PortTable::default();
+    let graph = |w: &Workspace, page: i64| kxsdk::principle::graph::build_from(page, &w.doc.model(page).unwrap(), &w.doc.devices(), &w.doc.appearances(page), &table, &ports, &|_| None);
+    let mut nets = 0;
+    for page in ewf.doc.principle_pages() {
+        let (ga, gb) = (graph(&ewf, page), graph(&k, page));
+        nets += ga.nets.len();
+        assert_eq!(gb, ga, "the pipe network of sheet {page}");
+    }
+    assert!(nets > 0, "the principle sheets have pipes");
+    let (ra, rb) = (exec(&mut ewf, "check.pipes"), exec(&mut k, "check.pipes"));
+    assert!(rb.ok && rb.message == ra.message, "{} against {}", rb.message, ra.message);
+    assert!(!k.info().dirty);
+}
+
+#[test]
+fn the_standard_check_finds_the_same_on_a_kloxy_schematic_as_on_its_original() {
+    let _einst = kxcore::settings::SettingsHere::enter();
+    let (mut ewf, mut k, p) = pair("kxs-standard");
+    let _firm = kxcore::projdata::CompanyDirHere::enter(p.firma());
+    let none = exec(&mut k, "check.standard");
+    assert!(!none.ok && none.message.contains("Noch kein Firmenstandard"), "{}", none.message);
+    // rules that the sample breaks on purpose: tag text, wire width, grid, code letters
+    let mut edit = ewf.doc.std_get();
+    let std = &mut edit.standard;
+    std.check_symbols = false;
+    std.check_tags = true;
+    std.tag_profile = "81346-2009".into();
+    std.wire_width = 2.5;
+    std.grid = 7.0;
+    for t in std.texts.iter_mut().filter(|t| t.kind == "sKen") {
+        (t.size, t.font, t.bold) = (Some(14.0), Some("Arial".into()), Some(true));
+    }
+    ewf.doc.std_save(std.clone(), "rules").expect("saved");
+
+    let (a, b) = (ewf.doc.std_run().expect("EWF"), k.doc.std_run().expect("kloxy"));
+    assert!(a.findings.len() > 3, "the sample breaks the rules: {:?}", a.findings);
+    for rule in ["Texte", "Leitungen", "Raster", "Kennzeichnung"] {
+        assert!(a.findings.iter().any(|f| f.rule == rule), "{rule} is found: {:?}", a.by_rule);
+    }
+    assert_eq!(found(&b.findings), found(&a.findings));
+    // a kloxy sheet keeps no box for some elements: the mark falls back to the extent the model gives, so it is there
+    assert_eq!(b.findings.iter().map(|f| (f.at.is_some(), f.fix.clone())).collect::<Vec<_>>(), a.findings.iter().map(|f| (f.at.is_some(), f.fix.clone())).collect::<Vec<_>>());
+    assert_eq!((b.fixable, b.by_rule.clone(), b.info.rules.clone()), (a.fixable, a.by_rule.clone(), a.info.rules.clone()));
+    let (ra, rb) = (exec(&mut ewf, "check.standard"), exec(&mut k, "check.standard"));
+    assert!(rb.ok && rb.message == ra.message, "{} against {}", rb.message, ra.message);
+    assert!(!k.info().dirty);
+    // correcting moves devices with their wires: it stays with EWF
+    let r = kxcore::exec_arg(&mut k, "check.standard", Some("korrigieren"));
+    assert!(!r.ok && r.message == kxcore::commands::EWF_ONLY, "{}", r.message);
+    assert!(!k.info().dirty);
+}

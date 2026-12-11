@@ -8,7 +8,7 @@ use crate::out::out;
 use crate::workspace::{Document, Workspace, PROPOSAL_OPEN};
 use kxewf::library::SymbolFile;
 use kxewf::session::chantext::ChanKind;
-use kxewf::session::designation::Profile;
+use kxewf::session::designation::{check_register, Profile};
 use kxewf::session::nets::Severity;
 use serde::Serialize;
 
@@ -294,11 +294,15 @@ impl Document {
         let libs = self.book.libraries().to_vec();
         let find = |id: &str| find_symbol(&libs, id);
         let plant = self.kp.as_ref().map(|k| k.plant.clone());
-        let Some(s) = self.session.as_ref() else { return Err("Kein Schema geöffnet.".into()) };
-        let pages = kxsdk::project::sheetkind::principle_pages(s);
+        if !self.is_open() {
+            return Err("Kein Schema geöffnet.".into());
+        }
+        let pages = self.principle_pages();
+        let devs = self.devices();
         let mut items: Vec<Finding> = Vec::new();
         for page in &pages {
-            let g = kxsdk::principle::graph::build(s, *page, &table, &ports, &find);
+            let Some(sheet) = self.model(*page) else { continue };
+            let g = kxsdk::principle::graph::build_from(*page, &sheet, &devs, &self.appearances(*page), &table, &ports, &find);
             let model = plant.as_ref().map(|p| kxsdk::principle::graph::check_model(&g, p)).unwrap_or_default();
             for f in g.findings.into_iter().chain(model) {
                 items.push(Finding { idx: items.len(), rule: "Rohrnetz".into(), severity: sev(f.severity), page: *page, objs: f.objs, at: f.at, text: f.text, fix: None });
@@ -308,36 +312,38 @@ impl Document {
         Ok(Findings { gen: self.gen, items, note })
     }
 
-    /// The wiring rules over all sheets: connections of the devices against what their types say. Loads all sheets.
-    fn wiring_check(&mut self) -> Result<Vec<kxsdk::rules::wiring::WiringFinding>, String> {
-        let Some(s) = self.session.as_mut().filter(|s| s.project().is_some()) else { return Ok(vec![]) };
-        let devs = s.devices();
+    /// The wiring rules over all sheets: connections of the devices against what their types say.
+    fn wiring_check(&self) -> Vec<kxsdk::rules::wiring::WiringFinding> {
+        if !self.has_project() {
+            return vec![];
+        }
+        let devs = self.devices();
         let facts = crate::commands::devices::facts_of(self.kp.as_ref(), &devs);
         if facts.is_empty() {
-            return Ok(vec![]);
+            return vec![];
         }
-        let s = self.session.as_mut().ok_or("Kein Schema geöffnet.")?;
-        let mut models = Vec::new();
-        for page in s.page_nums() {
-            s.ensure_loaded(page).map_err(|e| e.to_string())?;
-            if let (Some(id), Some(sheet)) = (s.sheet_id(page), s.model(page)) {
-                models.push((id, page, sheet));
-            }
-        }
+        let models = self.sheet_models();
         let views: Vec<kxsdk::checks::attributes::SheetView> = models.iter().map(|(id, page, sheet)| kxsdk::checks::attributes::SheetView { id: *id, page: *page, sheet }).collect();
         let report = kxsdk::checks::attributes::check(&views, &devs);
-        Ok(kxsdk::rules::wiring::check(&views, &devs, &report, &facts))
+        kxsdk::rules::wiring::check(&views, &devs, &report, &facts)
+    }
+
+    /// The symbols of the placements `views` on `page`.
+    fn symbols_of_views(&self, page: i64, views: &[kxmodel::PlacementId]) -> Vec<kxmodel::ElementId> {
+        self.model(page).map(|m| m.devices.iter().filter(|d| d.placement.is_some_and(|p| views.contains(&p))).map(|d| d.symbol).collect()).unwrap_or_default()
     }
 
     /// Checks the devices of the project: a connection shown on two views, a part symbol that belongs to no device, and
     /// the wiring rules.
     pub fn device_check(&mut self) -> Result<Findings, String> {
-        let wiring = self.wiring_check()?;
-        let s = self.session.as_mut().ok_or("Kein Schema geöffnet.")?;
-        if s.project().is_none() {
+        if !self.is_open() {
+            return Err("Kein Schema geöffnet.".into());
+        }
+        if !self.has_project() {
             return Ok(Findings { gen: self.gen, items: vec![], note: "Geräte gibt es nur in Projekten.".into() });
         }
-        let devs = s.devices();
+        let wiring = self.wiring_check();
+        let devs = self.devices();
         let found = kxsdk::devices::findings(&devs);
         let mut items = Vec::with_capacity(found.len());
         for f in found {
@@ -354,8 +360,7 @@ impl Document {
                 }
             };
             let page = views.first().and_then(|v| devs.placement(*v)).map(|p| p.page).unwrap_or(0);
-            let _ = s.ensure_loaded(page);
-            let objs = s.model(page).map(|m| m.devices.iter().filter(|d| d.placement.is_some_and(|p| views.contains(&p))).map(|d| d.symbol).collect()).unwrap_or_default();
+            let objs = self.symbols_of_views(page, &views);
             items.push(Finding { idx: items.len(), rule: rule.into(), severity: "warnung", page, objs, at: None, text, fix: None });
         }
         for f in wiring {
@@ -369,8 +374,7 @@ impl Document {
             for f in crate::commands::devices::seat_findings(kp, &devs) {
                 let view = f.devices.first().and_then(|d| devs.placements_of(*d).min_by_key(|p| (p.role != kxmodel::Role::Main, p.id))).map(|p| (p.page, p.id));
                 let Some((page, view)) = view else { continue };
-                let _ = s.ensure_loaded(page);
-                let objs = s.model(page).map(|m| m.devices.iter().filter(|d| d.placement == Some(view)).map(|d| d.symbol).collect()).unwrap_or_default();
+                let objs = self.symbols_of_views(page, &[view]);
                 items.push(Finding { idx: items.len(), rule: "Steckplatz".into(), severity: "fehler", page, objs, at: None, text: f.text, fix: None });
             }
         }
@@ -379,12 +383,14 @@ impl Document {
 
     /// Frames of the symbols on `page` that belong to no device, for the `?` on the sheet.
     pub fn loose_marks(&mut self, page: i64) -> Vec<[f64; 4]> {
-        let Some(s) = self.session.as_mut().filter(|s| s.project().is_some()) else { return vec![] };
-        let views = kxsdk::devices::loose_on(&s.devices(), page);
-        if views.is_empty() || s.ensure_loaded(page).is_err() {
+        if !self.has_project() {
             return vec![];
         }
-        let Some(m) = s.model(page) else { return vec![] };
+        let views = kxsdk::devices::loose_on(&self.devices(), page);
+        if views.is_empty() {
+            return vec![];
+        }
+        let Some(m) = self.model(page) else { return vec![] };
         m.devices.iter().filter(|d| d.placement.is_some_and(|p| views.contains(&p))).filter_map(|d| m.extent(d.symbol)).collect()
     }
 
@@ -408,14 +414,10 @@ impl Document {
     /// Which tags differ from the profile? Without a profile the project's.
     pub fn designation_check(&self, profile: Option<&str>) -> DesigOut {
         let profiles = Profile::ALL.iter().map(|p| (p.id().to_string(), p.name().to_string())).collect();
-        let is_project = self.session.as_ref().map(|s| s.project().is_some()).unwrap_or(false);
+        let is_project = self.has_project();
         let current = Some(self.project_settings().tag_profile).filter(|t| !t.is_empty()).unwrap_or_else(|| Profile::default().id().to_string());
         let prof = profile.and_then(find_profile).unwrap_or_else(|| Profile::from_id(&current));
-        let issues = self
-            .session
-            .as_ref()
-            .map(|s| s.check_designations(prof).into_iter().map(|i| DesigIssue { ken: i.ken, tag: i.tag, expected: i.expected, page: i.page, sym: i.sym }).collect())
-            .unwrap_or_default();
+        let issues = check_register(&self.devices(), prof).into_iter().map(|i| DesigIssue { ken: i.ken, tag: i.tag, expected: i.expected, page: i.page, sym: i.sym }).collect();
         DesigOut { is_project, profile: prof.id().to_string(), current, profiles, issues, gen: self.gen }
     }
 }
@@ -456,7 +458,7 @@ pub fn check_devices_cmd(w: &mut Workspace) -> CommandOut {
 
 /// `check.pipes`: checks the pipe network of the principle sheets.
 pub fn check_pipes_cmd(w: &mut Workspace) -> CommandOut {
-    if w.doc.session.is_none() {
+    if !w.doc.is_open() {
         return out(w, false, "Kein Schema geöffnet.", vec![]);
     }
     match w.doc.pipe_check() {
@@ -471,14 +473,15 @@ pub const ATTRIBUTES_ONLY_IN_KLOXY: &str = "Nur in kloxy-Schemas. Das EWF-Format
 /// `check.attributes`: potentials, voltages and signals against the attributes of the objects. Checking changes
 /// nothing. A format that stores no attributes (EWF) answers with the hint instead.
 pub fn check_attributes_cmd(w: &mut Workspace) -> CommandOut {
-    let Some(s) = w.doc.session.as_mut() else { return out(w, false, "Kein Schema geöffnet.", vec![]) };
-    if !s.stores_attributes() {
+    if !w.doc.is_open() {
+        return out(w, false, "Kein Schema geöffnet.", vec![]);
+    }
+    if !w.doc.stores_attributes() {
         return out(w, false, ATTRIBUTES_ONLY_IN_KLOXY, vec![]);
     }
-    let report = match kxsdk::checks::check_attributes(s) {
-        Ok(r) => r,
-        Err(e) => return out(w, false, format!("Prüfung fehlgeschlagen: {e}"), vec![]),
-    };
+    let models = w.doc.sheet_models();
+    let views: Vec<kxsdk::checks::attributes::SheetView> = models.iter().map(|(id, page, sheet)| kxsdk::checks::attributes::SheetView { id: *id, page: *page, sheet }).collect();
+    let report = kxsdk::checks::attributes::check(&views, &w.doc.devices());
     let found = &report.findings;
     if found.is_empty() {
         return out(w, true, "Attribute geprüft: keine Befunde.", vec![]);
