@@ -8,7 +8,6 @@ use kxsdk::checks::attributes::*;
 /// The models and the device register of a working copy, which a test may change before it checks.
 pub(super) struct Sample {
     _p: kxtest::Projekt,
-    session: Session,
     sheets: Vec<(SheetId, i64, Sheet)>,
     pub(super) reg: Devices,
 }
@@ -23,7 +22,7 @@ impl Sample {
             sheets.push((session.sheet_id(page).expect("sheet id"), page, (*session.model(page).expect("model")).clone()));
         }
         let reg = (*session.devices()).clone();
-        Sample { _p: p, session, sheets, reg }
+        Sample { _p: p, sheets, reg }
     }
 
     pub(super) fn sheet(&mut self, page: i64) -> &mut Sheet {
@@ -158,14 +157,6 @@ fn without_seeds_the_estimates_are_carried_across_sheets_and_nothing_is_found() 
     let carried = group.carried().expect("the carried potential");
     assert_eq!((carried.name.as_str(), carried.kind.map(|k| k.value), carried.kind.map(|k| k.origin)), ("L1", Some(PotentialKind::L1), Some(kxmodel::Origin::Estimated)));
     assert!(report.groups.len() >= 5, "L1, L2, L3, N, PE and the control voltage: {}", report.groups.len());
-}
-
-#[test]
-fn the_session_adapter_reads_the_same_project() {
-    let mut s = Sample::open("session");
-    let by_hand = s.run();
-    let read = kxsdk::checks::check_attributes(&mut s.session).expect("check the project");
-    assert_eq!((read.groups.len(), read.findings.len()), (by_hand.groups.len(), 0));
 }
 
 #[test]

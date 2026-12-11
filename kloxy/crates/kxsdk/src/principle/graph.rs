@@ -24,7 +24,8 @@ use crate::principle::ports::PortTable;
 use kxewf::library::SymbolFile;
 use kxewf::session::nets::Severity;
 use kxewf::session::Session;
-use kxmodel::{ElementId, Field, ShapeKind};
+use kxmodel::edit::{Appearance, Stroke};
+use kxmodel::{Devices, ElementId, Field, ShapeKind, Sheet};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 /// A connection point of a symbol on the sheet.
@@ -143,22 +144,28 @@ fn role(text: &str) -> Option<&'static str> {
     ROLES.iter().copied().find(|r| t.contains(r))
 }
 
-/// The pipe network of a page. `find` gives a library symbol by its id (for the names of its ports).
+/// The pipe network of a page of an EWF session. `find` gives a library symbol by its id (for the names of its ports).
 pub fn build(s: &Session, page: i64, media: &MediaTable, ports: &PortTable, find: &dyn Fn(&str) -> Option<SymbolFile>) -> PGraph {
+    match s.model(page) {
+        Some(m) => build_from(page, &m, &s.devices(), &s.appearances(page), media, ports, find),
+        None => PGraph { page, ..Default::default() },
+    }
+}
+
+/// The pipe network of sheet `m` (number `page`); `looks` says how its elements are drawn, `devs` is the device register.
+pub fn build_from(page: i64, m: &Sheet, devs: &Devices, looks: &HashMap<ElementId, Appearance>, media: &MediaTable, ports: &PortTable, find: &dyn Fn(&str) -> Option<SymbolFile>) -> PGraph {
     let mut g = PGraph { page, ..Default::default() };
-    let (Some(doc), Some(m)) = (s.doc(page), s.model(page)) else { return g };
 
     // pipes and dots
     let lines: Vec<(ElementId, [f64; 2], [f64; 2])> = m.wires.iter().map(|w| (w.id, w.a, w.b)).collect();
     let dots: Vec<[f64; 2]> = m.junctions.iter().map(|j| j.at).collect();
     // the style of a pipe says its medium
     let pipe: std::collections::HashSet<ElementId> = lines.iter().map(|l| l.0).collect();
-    let styles: HashMap<ElementId, &kxewf::style::Style> = doc.ids().into_iter().map(ElementId::from_u32).zip(&doc.objects).filter(|(id, _)| pipe.contains(id)).map(|(id, o)| (id, &o.style)).collect();
+    let strokes: HashMap<ElementId, &Stroke> = looks.iter().filter(|(id, _)| pipe.contains(id)).filter_map(|(id, a)| Some((*id, a.stroke.as_ref()?))).collect();
 
     // connection points with their names: the k-th `sPnt` of a device is the k-th point of its library symbol
     let mut by_sym: BTreeMap<Option<kxmodel::PlacementId>, Vec<usize>> = BTreeMap::new();
     let mut port_objs: Vec<(ElementId, [f64; 2], Option<kxmodel::PlacementId>)> = Vec::new();
-    let devs = s.devices();
     let mut points: Vec<&kxmodel::DevText> = m.dev_texts().filter(|t| t.field == Field::Point).collect();
     points.sort_by_key(|t| (m.pos_of(t.id), t.id));
     for t in points {
@@ -208,7 +215,7 @@ pub fn build(s: &Session, page: i64, media: &MediaTable, ports: &PortTable, find
             g.nets.len() - 1
         });
         g.nets[k].lines.push(line.0);
-        match styles.get(&line.0).and_then(|st| media.medium_of(st)) {
+        match strokes.get(&line.0).and_then(|st| media.medium_of_stroke(st)) {
             Some(m) => {
                 if !g.nets[k].media.iter().any(|x| *x == m.name.as_ref()) {
                     g.nets[k].media.push(m.name.to_string());

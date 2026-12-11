@@ -12,6 +12,9 @@ use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
 
+/// A sheet as the project-wide checks read it: id, number and model.
+pub type SheetModel = (kxmodel::SheetId, i64, Arc<kxmodel::Sheet>);
+
 #[derive(Default)]
 pub struct Document {
     /// the open EWF project; `None` on a kloxy project
@@ -111,6 +114,47 @@ impl Document {
             (Some(s), _) => s.model(num),
             (None, Some(k)) => kxmodel::edit::Store::sheet(k, k.sheet_numbered(num)?),
             _ => None,
+        }
+    }
+
+    /// The id of the sheet numbered `num`, on either store.
+    pub fn sheet_id(&self, num: i64) -> Option<kxmodel::SheetId> {
+        match (&self.session, &self.kloxy) {
+            (Some(s), _) => s.sheet_id(num),
+            (None, Some(k)) => k.sheet_numbered(num),
+            _ => None,
+        }
+    }
+
+    /// Id, number and model of every sheet in page order, on either store (what the project-wide checks read).
+    pub fn sheet_models(&self) -> Vec<SheetModel> {
+        self.page_nums().into_iter().filter_map(|n| Some((self.sheet_id(n)?, n, self.model(n)?))).collect()
+    }
+
+    /// The devices and placements of the project; empty for a single EWF sheet.
+    pub fn devices(&self) -> Arc<kxmodel::Devices> {
+        self.book().map(|b| b.devices()).unwrap_or_default()
+    }
+
+    /// Is sheet `num` a principle diagram (pipes, no wires)? On an EWF project the user's choice counts.
+    pub fn is_principle_sheet(&self, num: i64) -> bool {
+        match &self.session {
+            Some(s) => s.is_principle_sheet(num),
+            None => self.model(num).is_some_and(|m| m.kind.value == kxmodel::SheetKind::Principle),
+        }
+    }
+
+    /// The numbers of the principle diagrams in page order.
+    pub fn principle_pages(&self) -> Vec<i64> {
+        self.page_nums().into_iter().filter(|n| self.is_principle_sheet(*n)).collect()
+    }
+
+    /// Does the format of the open schematic store the typed attributes of its objects (potentials, signals)? EWF
+    /// does not.
+    pub fn stores_attributes(&self) -> bool {
+        match &self.session {
+            Some(s) => s.stores_attributes(),
+            None => self.kloxy.is_some(),
         }
     }
 
