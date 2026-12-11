@@ -43,7 +43,7 @@ pub enum Tool {
 impl Tool {
     /// The tool works on a kloxy schematic too.
     pub fn on_kloxy(self) -> bool {
-        matches!(self, Tool::Select | Tool::Place | Tool::Move)
+        matches!(self, Tool::Select | Tool::Place | Tool::Move | Tool::Terminal)
     }
 }
 

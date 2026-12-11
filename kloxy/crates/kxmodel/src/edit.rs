@@ -259,6 +259,12 @@ pub enum Edit {
     /// Wire pieces drawn like the wire `like`: every trait of its line, also those a [`Stroke`] does not carry (a
     /// continuation of a wire).
     AddWiresLike { sheet: SheetId, pieces: Vec<(P, P)>, like: ElementId, junctions: bool },
+    /// Changes wires and lines as `plan` says: lines changed, removed and added in the style of their model, dots moved.
+    /// With `junctions` dots where a new piece ends on another wire. Pieces that became zero-length or a straight plain
+    /// bend are tidied.
+    Rewire { sheet: SheetId, plan: crate::follow::WireEdit, junctions: bool },
+    /// Splits the wire or line `wire` at `at` (on it, not at an end), a bend to grab: the second piece is new.
+    SplitWire { sheet: SheetId, wire: ElementId, at: P },
     /// A line that is only drawing, not a conductor (a frame, a separator).
     AddLine { sheet: SheetId, from: P, to: P, stroke: Stroke },
     /// A junction dot on a wire.
@@ -316,6 +322,8 @@ impl Edit {
             | Edit::AddLine { sheet, .. }
             | Edit::AddJunction { sheet, .. }
             | Edit::AddText { sheet, .. }
+            | Edit::Rewire { sheet, .. }
+            | Edit::SplitWire { sheet, .. }
             | Edit::Place { sheet, .. }
             | Edit::Move { sheet, .. }
             | Edit::MoveParts { sheet, .. }

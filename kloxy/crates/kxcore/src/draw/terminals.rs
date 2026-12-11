@@ -106,7 +106,7 @@ impl Workspace {
         let single = pins.len() < 2;
         let vertical = (b[0] - a[0]).abs() < 1e-6;
         let (grid, zero) = self.doc.grid_of(page);
-        let segs = self.doc.session.as_ref().map(|s| s.wire_segments(page)).unwrap_or_default();
+        let segs = self.doc.wire_segments(page);
         let Some(on) = attach(&segs, raw, tol * 8.0, Some((grid, zero))) else { return Ok(None) };
         let wire_vertical = segs.iter().any(|s| (s[0] - s[2]).abs() < 1e-6 && (s[0] - on[0]).abs() < 0.05 && on[1] >= s[1].min(s[3]) - 0.05 && on[1] <= s[1].max(s[3]) + 0.05);
         if !single && wire_vertical != vertical {
@@ -136,27 +136,18 @@ impl Workspace {
             },
             "down" => match self.terminal_plan(ev.page, raw, ev.tol, ev.shift) {
                 Ok(Some((sym, at, bmk))) => {
-                    self.doc.checkpoint();
-                    match kxsdk::ops::place(self.doc.session.as_mut().expect("Schema offen: input() prüft die Sitzung vor jedem Werkzeug"), ev.page, &sym, at, bmk.as_deref()) {
-                        Ok(range) => {
-                            let tag = self
-                                .doc
-                                .session
-                                .as_ref()
-                                .and_then(|s| s.model(ev.page))
-                                .and_then(|m| m.device_of(*range.first()?).and_then(|d| d.text(&kxmodel::Field::Tag).map(|t| t.text.clone())))
-                                .unwrap_or_default();
-                            self.select_ids(ev.page, range);
-                            self.doc.touch(ev.page);
+                    let page = ev.page;
+                    match self.doc.edit(page, |s| kxsdk::ops::place(s, page, &sym, at, bmk.as_deref())) {
+                        Ok(done) => {
+                            let range = done.value;
+                            let tag = self.doc.model(page).and_then(|m| m.device_of(*range.first()?).and_then(|d| d.text(&kxmodel::Field::Tag).map(|t| t.text.clone()))).unwrap_or_default();
+                            self.select_ids(page, range);
                             self.tool.term_started = true;
                             out.committed = Some(self.doc.gen);
                             out.snap = Some(at);
                             self.set_message(format!("Klemme {} gesetzt. Weiter klicken = nächste Klemme, Umschalt+Klick = neue Leiste, Esc beendet.", tag.trim()));
                         }
-                        Err(_) => {
-                            self.doc.drop_checkpoint();
-                            self.set_message("Klemme konnte nicht gesetzt werden.");
-                        }
+                        Err(_) => self.set_message("Klemme konnte nicht gesetzt werden."),
                     }
                 }
                 Ok(None) => self.set_message("Die Klemme braucht eine Leitung: auf eine Leitung klicken."),
@@ -173,6 +164,11 @@ impl Workspace {
 }
 
 impl Document {
+    /// The wire pieces of page `page`: both ends of every wire.
+    pub(crate) fn wire_segments(&self, page: i64) -> Vec<[f64; 4]> {
+        self.model(page).map(|m| m.wires.iter().map(|w| [w.a[0], w.a[1], w.b[0], w.b[1]]).collect()).unwrap_or_default()
+    }
+
     /// Symbol of the first terminal of a strip (`MKle_X`) and of the following ones (`mKle_X`): the roles `klemme.erste` and
     /// `klemme.folgende` of the company standard. Terminal tool, net, kits and field feeder set the same family this way.
     /// If the following one is missing, the first one counts.

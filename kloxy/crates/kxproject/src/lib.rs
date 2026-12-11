@@ -42,6 +42,7 @@ macro_rules! choice {
     };
 }
 
+pub mod addressbook;
 mod attributes;
 mod commerce;
 mod documents;
@@ -50,6 +51,7 @@ pub mod fields;
 pub mod file;
 mod head;
 mod id;
+pub mod ifc;
 pub mod invariants;
 mod kinds;
 mod parties;
