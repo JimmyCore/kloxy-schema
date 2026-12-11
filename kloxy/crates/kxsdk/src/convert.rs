@@ -422,6 +422,7 @@ pub fn to_kloxy(s: &mut Session) -> Converted {
         next_potential: potentials.len() as u32 + 1,
         sheets: entries,
         tag_rule: file::TagRule { prefix: s.tag_format().prefix, upper: s.tag_format().upper },
+        path_tags: crate::pathtags::rule_of(s),
         texts: s.project_header(),
     };
     let mut notes: Vec<String> = lost.0.iter().map(|(what, n)| format!("{n} × {what}: als Element ohne Typ behalten")).collect();
@@ -466,6 +467,7 @@ pub fn capture(s: &mut Session, page: i64, ids: &[ElementId]) -> Option<Drawing>
         next_potential: 0,
         sheets: Vec::new(),
         tag_rule: file::TagRule { prefix: s.tag_format().prefix, upper: s.tag_format().upper },
+        path_tags: None,
         texts: Default::default(),
     };
     Some(Drawing::of(&f, &ProjectData { project, devices, placements, potentials: Vec::new(), symbols, forms: Vec::new() }, ids))

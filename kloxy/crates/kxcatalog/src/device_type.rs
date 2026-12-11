@@ -240,6 +240,103 @@ pub struct DeviceType {
     /// the symbols that show a device of this type (main symbol and part symbols) and which pin shows which connection
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub parts: Vec<PartSymbol>,
+    /// places where add-ons mount on a device of this type (side, front) and how many each takes
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub places: Vec<Place>,
+    /// an add-on: the carriers it mounts on and where; its connections join the carrier's
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mounts_on: Option<Mount>,
+    /// plugs of the device with their type, coding and counterpart
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub plugs: Vec<Plug>,
+    /// slots of a carrier (CPU, module holder) for cards
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub slots: Vec<SlotDef>,
+    /// what a carrier supplies to the cards in its slots, per bus (`+5V` in mA)
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub budgets: Vec<BusAmount>,
+    /// what a card draws from the bus of its carrier, per bus
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub bus_load: Vec<BusAmount>,
+    /// what kind of card it is for the slots (`E/A`, `Kommunikation`), empty when it is no card
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub card_kind: String,
+}
+
+/// A place on a carrier where add-ons mount, and how many it takes.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Place {
+    /// as offered (`seitlich`, `Front`)
+    pub name: String,
+    pub count: u8,
+}
+
+/// Where an add-on mounts: on carriers of these types (type designation or id), at this place.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Mount {
+    pub carriers: Vec<String>,
+    pub place: String,
+}
+
+/// A plug of a device.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Plug {
+    /// as on the device (`X1`)
+    pub name: String,
+    /// plug type (`GST18i3`, `RJ45`)
+    pub typ: String,
+    #[serde(default)]
+    pub poles: u16,
+    /// coding (`A`, colour), empty when uncoded
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub coding: String,
+    /// type of the plug that fits it (`GST18i3 Buchse`)
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub mate: String,
+}
+
+impl Plug {
+    /// Whether plug `other` fits this one: its type is the counterpart (either way), the poles and the coding agree.
+    /// `Err` says why not, in German.
+    pub fn fits(&self, other: &Plug) -> Result<(), String> {
+        let same = |a: &str, b: &str| a.trim().eq_ignore_ascii_case(b.trim());
+        let mates = (!self.mate.is_empty() && same(&self.mate, &other.typ)) || (!other.mate.is_empty() && same(&other.mate, &self.typ));
+        if !mates {
+            return Err(format!("{} ist nicht das Gegenstück zu {}", other.typ, self.typ));
+        }
+        if self.poles != 0 && other.poles != 0 && self.poles != other.poles {
+            return Err(format!("{} gegen {} Pole", self.poles, other.poles));
+        }
+        if !same(&self.coding, &other.coding) {
+            return Err(format!("Kodierung {} gegen {}", show(&self.coding), show(&other.coding)));
+        }
+        Ok(())
+    }
+}
+
+fn show(coding: &str) -> &str {
+    if coding.trim().is_empty() {
+        "keine"
+    } else {
+        coding.trim()
+    }
+}
+
+/// A slot of a carrier.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct SlotDef {
+    /// as numbered on the carrier (`0`, `3`)
+    pub name: String,
+    /// the card kinds it takes; empty takes every card
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub takes: Vec<String>,
+}
+
+/// An amount on a bus of a carrier (`+5V`, 500 mA).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct BusAmount {
+    pub bus: String,
+    pub ma: u32,
 }
 
 /// A symbol of a device type's part set: a library symbol and which of its pins shows which connection of the type.
@@ -372,6 +469,16 @@ impl DeviceType {
             .map(|(i, n)| PinMap { pin: i as u16, conn: n.trim().to_string(), origin: Origin::Estimated })
             .collect();
         PartSymbol { symbol: symbol.to_string(), main: self.parts.iter().all(|p| !p.main), pins }
+    }
+
+    /// Whether an add-on of this type mounts on a carrier of type `carrier` (by type designation or id).
+    pub fn mounts(&self, carrier: &DeviceType) -> bool {
+        self.mounts_on.as_ref().is_some_and(|m| m.carriers.iter().any(|c| c.trim().eq_ignore_ascii_case(&carrier.typ) || c.trim() == carrier.meta.id))
+    }
+
+    /// The slot of this name.
+    pub fn slot(&self, name: &str) -> Option<&SlotDef> {
+        self.slots.iter().find(|s| s.name.trim().eq_ignore_ascii_case(name.trim()))
     }
 
     /// The groups of a device of this type with the options `chosen` (a port variant sets its protocol).

@@ -325,7 +325,7 @@ fn pair_with(tag: &str, prepare: impl FnOnce(&mut Workspace)) -> (Workspace, Wor
 #[test]
 fn placing_symbols_by_mouse_gives_the_same_sheet_on_a_kloxy_schematic_as_on_its_original() {
     let _einst = kxcore::settings::SettingsHere::enter();
-    // tags by path follow on the EWF session only so far: consecutive tags here
+    // consecutive tags here: tags by path have their own test
     let (mut ewf, mut k, _p) = pair_with("kxs-place", |w| assert!(kxcore::exec_arg(w, "proj.tagrule", Some("nummer")).ok));
     let num = 102;
     let m = ewf.doc.model(num).unwrap();
@@ -361,6 +361,54 @@ fn placing_symbols_by_mouse_gives_the_same_sheet_on_a_kloxy_schematic_as_on_its_
         assert!(exec(&mut k, "edit.undo").ok);
     }
     assert_eq!(tags(&k, num), m.devices.iter().map(|d| d.tag().to_string()).collect::<Vec<_>>());
+}
+
+/// The sample is tagged by path: the rule goes along to the kloxy schematic, and a placed or moved device gets the tag of
+/// its path there as on the original, in the same undo step.
+#[test]
+fn tags_by_path_follow_on_a_kloxy_schematic_as_on_its_original() {
+    let _einst = kxcore::settings::SettingsHere::enter();
+    let (mut ewf, mut k, _p) = pair("kxs-pathtags");
+    assert!(ewf.doc.tag_rule_on() && k.doc.tag_rule_on(), "the rule goes along");
+    assert_eq!(k.doc.tag_options(), ewf.doc.tag_options());
+    // the follow-up of the original takes its base first
+    ewf.follow_pending();
+    let num = 102;
+    let start = tags(&k, num);
+    let paper = ewf.doc.header(num).unwrap().paper;
+    let spots = [[paper[0] + paper[2] * 0.3, paper[1] + paper[3] * 0.3], [paper[0] + paper[2] * 0.6, paper[1] + paper[3] * 0.25], [paper[0] + paper[2] * 0.62, paper[1] + paper[3] * 0.4]];
+    for name in ["schütz", "motor"] {
+        let id = ewf.doc.book.search(name, false, 5).first().unwrap_or_else(|| panic!("a symbol {name}")).id.clone();
+        for at in spots {
+            for w in [&mut ewf, &mut k] {
+                assert!(kxcore::exec_arg(w, "tool.place", Some(&id)).ok);
+                w.input(ev("move", num, at));
+                w.input(ev("down", num, at));
+                exec(w, "tool.select");
+            }
+            ewf.follow_pending();
+            assert_eq!(apart(&k, &ewf, num).tags, Default::default(), "{name} at {at:?}");
+        }
+    }
+    let placed = tags(&k, num);
+    assert!(placed.iter().any(|t| t.starts_with("-102M")), "{placed:?}");
+    // a device moved into another path takes its tag
+    let moved = k.doc.model(num).unwrap().devices.iter().rev().find(|d| d.tag().starts_with("-102M")).unwrap().members.clone();
+    let width = k.doc.header(num).unwrap().path_width();
+    for w in [&mut ewf, &mut k] {
+        w.select_ids(num, moved.iter().copied());
+        let r = kxcore::exec_arg(w, "edit.nudge", Some(&format!("dx={};dy=0", width / 10.0)));
+        assert!(r.ok, "{}", r.message);
+    }
+    ewf.follow_pending();
+    assert_eq!(apart(&k, &ewf, num).tags, Default::default(), "after moving into the next path");
+    assert_ne!(tags(&k, num), placed);
+    assert!(exec(&mut k, "edit.undo").ok);
+    assert_eq!(tags(&k, num), placed, "undo takes the move and its tag back together");
+    for _ in 0..spots.len() * 2 {
+        assert!(exec(&mut k, "edit.undo").ok);
+    }
+    assert_eq!(tags(&k, num), start);
 }
 
 #[test]

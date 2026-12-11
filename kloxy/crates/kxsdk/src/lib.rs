@@ -24,6 +24,7 @@ pub mod files;
 pub mod geom;
 pub mod library;
 pub mod ops;
+pub mod pathtags;
 pub mod plant;
 pub mod principle;
 pub mod project;

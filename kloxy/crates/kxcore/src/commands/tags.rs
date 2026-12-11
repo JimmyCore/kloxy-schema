@@ -68,10 +68,10 @@ pub(super) fn tag_rule(w: &mut Workspace, arg: &str) -> CommandOut {
 
 /// `proj.tagrule muster=…`: sets the pattern of the path rule; while the rule runs it applies at once.
 fn tag_pattern(w: &mut Workspace, pattern: &str) -> CommandOut {
-    let std = kxewf::session::pathtags::DEFAULT_PATTERN;
+    let std = kxmodel::pathtags::DEFAULT_PATTERN;
     let value = if pattern == std { "" } else { pattern };
     if !value.is_empty() {
-        if let Err(e) = kxewf::session::pathtags::check_pattern(value) {
+        if let Err(e) = kxmodel::pathtags::check_pattern(value) {
             return failed(w, e);
         }
     }
@@ -92,7 +92,7 @@ fn tag_pattern(w: &mut Workspace, pattern: &str) -> CommandOut {
     if w.doc.tag_rule_on() {
         set_tag_mode_header(w, if value.starts_with("{bk}") { "kbs" } else { "bks" });
     }
-    let example = kxewf::session::pathtags::path_base(&w.doc.tag_pattern(), "M", 101, 2);
+    let example = kxmodel::pathtags::path_base(&w.doc.tag_pattern(), "M", 101, 2);
     let mut msg = format!("Muster der Kennzeichnung nach Pfad: {} (Motor auf Blatt 101, Pfad 2: -{example}).", w.doc.tag_pattern());
     if let Some(rep) = w.doc.apply_tag_rule() {
         msg.push_str(&format!(" {} Kennzeichen umbenannt. Rückgängig mit Strg+Z.", rep.renamed.len()));
