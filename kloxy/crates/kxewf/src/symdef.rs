@@ -241,11 +241,16 @@ fn record_text(r: &Record) -> String {
     r.get("text").map(payload_text).unwrap_or_default()
 }
 
+/// The time stamp of a symbol file (`secs`), 0 when it has none.
+pub fn stamp_of(sym: &SymbolFile) -> u64 {
+    sym.graphic.iter().find(|l| l.key() == b"secs").and_then(|l| l.value_str().trim().parse().ok()).unwrap_or(0)
+}
+
 /// The definition of a symbol file.
 pub fn definition_of(sym: &SymbolFile) -> Result<SymbolDefinition, String> {
     let kind = KindCode::parse(&sym.kind());
     let mut def = SymbolDefinition { id: sym.id(), name: sym.name(), role: kind.role, family: kind.family(), device: sym.is_device(), frame: sym.frame(), ..Default::default() };
-    def.stamp = sym.graphic.iter().find(|l| l.key() == b"secs").and_then(|l| l.value_str().trim().parse().ok()).unwrap_or(0);
+    def.stamp = stamp_of(sym);
     let stream: Vec<Line> = sym.graphic.iter().skip_while(|l| !l.is("stream")).skip(1).cloned().collect();
     for s in parse_shapes(&stream) {
         def.drawing.push(graphic(&s).map_err(|e| format!("{}: {e}", sym.id()))?);

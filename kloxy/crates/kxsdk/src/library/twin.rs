@@ -1,0 +1,193 @@
+//! The definitions that sit next to a library of symbol files: `<name>.kxl` beside `<name>.ewl` (see
+//! `kxkxp::library`).
+//!
+//! A definition is the symbol as the program keeps it; the symbol file stays for programs that read only that. A
+//! definition is used before the symbol file of the same id, unless the file was written after the definition was
+//! made from it (its time stamp differs): then the file is newer and wins, so a library that is renewed or filled by
+//! another program never serves an outdated definition.
+
+use kxewf::library::{Library, SymbolFile};
+use kxewf::symdef::{definition_of, stamp_of, symbol_file_of};
+use kxkxp::library::Library as Definitions;
+use std::path::Path;
+
+/// The symbol `id` of `lib` as a symbol file: from the definition next to the library when it has one that is not
+/// outdated, else the symbol file of the library.
+pub fn lookup(lib: &Library, id: &str) -> Option<SymbolFile> {
+    let file = lib.find(id).and_then(|p| SymbolFile::load(&p).ok());
+    let Some(Ok(def)) = Definitions::twin_of(&lib.root).get(id) else { return file };
+    if def.stamp != 0 && file.as_ref().is_some_and(|f| stamp_of(f) != def.stamp) {
+        return file;
+    }
+    symbol_file_of(&def).ok().or(file)
+}
+
+/// Makes the definitions of the symbols `ids` of the library `root` from their symbol files. Without `create` only a
+/// library that has definitions already is touched. A symbol file the model has no place for loses its definition and
+/// is named in the error.
+pub fn sync(root: &Path, ids: &[String], create: bool) -> Result<(), String> {
+    let twin = Definitions::twin_of(root);
+    if !create && !twin.dir.is_dir() {
+        return Ok(());
+    }
+    let lib = Library::open(root);
+    let mut refused = Vec::new();
+    for id in ids {
+        let made = lib.find(id).ok_or_else(|| "kein Symbol dieser Kennung".to_string()).and_then(|p| SymbolFile::load(&p).map_err(|e| e.to_string())).and_then(|f| definition_of(&f));
+        match made {
+            Ok(mut def) => {
+                def.id = id.clone();
+                twin.put(&def)?;
+            }
+            Err(e) => {
+                twin.remove(id)?;
+                refused.push(format!("{id}: {e}"));
+            }
+        }
+    }
+    if refused.is_empty() {
+        Ok(())
+    } else {
+        Err(format!("Als Definition nicht ablegbar: {}", refused.join("; ")))
+    }
+}
+
+/// Takes the definition of the symbol `id` away (its symbol file is gone).
+pub fn remove(root: &Path, id: &str) -> Result<(), String> {
+    Definitions::twin_of(root).remove(id).map(|_| ())
+}
+
+/// What [`convert`] did to a library.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Converted {
+    /// the folder of the definitions
+    pub folder: String,
+    /// the ids that now have a definition
+    pub done: Vec<String>,
+    /// the ids the model has no place for, with the reason; they stay symbol files only
+    pub refused: Vec<(String, String)>,
+}
+
+/// Every symbol file of the library `root` as a definition in the folder next to it; the symbol files stay.
+pub fn convert(root: &Path) -> Result<Converted, String> {
+    let lib = Library::open(root);
+    let twin = Definitions::twin_of(root);
+    let mut out = Converted { folder: twin.dir.display().to_string(), ..Default::default() };
+    for s in &lib.sectors {
+        for g in &s.groups {
+            for item in &g.items {
+                let id = format!("{}{}{item}", s.code, g.code);
+                let made = SymbolFile::load(&lib.path_of(&s.code, &g.code, item)).map_err(|e| e.to_string()).and_then(|f| definition_of(&f));
+                match made {
+                    Ok(mut def) => {
+                        def.id = id.clone();
+                        twin.put(&def)?;
+                        out.done.push(id);
+                    }
+                    Err(e) => {
+                        twin.remove(&id)?;
+                        out.refused.push((id, e));
+                    }
+                }
+            }
+        }
+    }
+    Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use kxewf::symwrite::{write_library, GroupSpec, SymbolSpec};
+
+    fn spec(id: &str, name: &str) -> SymbolSpec {
+        SymbolSpec { id: id.into(), name: name.into(), kind: "MGer_B".into(), frame: [-12.0, -42.0, 44.0, 44.0], stream: vec!["Rect -10-40 40 30".into()], ..Default::default() }
+    }
+
+    /// A library `<dir>/Test.ewl` with the symbols FEK001 and FEK002.
+    fn library(tag: &str) -> (std::path::PathBuf, std::path::PathBuf) {
+        let dir = std::env::temp_dir().join(format!("kxsdk-twin-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let groups = [GroupSpec { code: "K".into(), name: "Kontakte".into(), symbols: vec![("001".into(), spec("FEK001", "Eins")), ("002".into(), spec("FEK002", "Zwei"))] }];
+        let root = write_library(&dir, "Test", ("FE", "Firma Elektro"), &groups).unwrap();
+        (dir, root)
+    }
+
+    #[test]
+    fn a_library_converts_to_definitions_and_the_files_stay() {
+        let (dir, root) = library("convert");
+        let c = convert(&root).unwrap();
+        assert_eq!(c.done, ["FEK001", "FEK002"]);
+        assert!(c.refused.is_empty() && c.folder.ends_with("Test.kxl"), "{c:?}");
+        assert_eq!(Definitions::twin_of(&root).ids(), ["FEK001", "FEK002"]);
+        assert!(root.join("FE/K/001.ews").is_file(), "the symbol files stay");
+        let lib = Library::open(&root);
+        assert_eq!(lookup(&lib, "FEK002").unwrap().name(), "Zwei");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_definition_wins_over_the_symbol_file_of_the_same_id() {
+        let (dir, root) = library("wins");
+        let lib = Library::open(&root);
+        assert_eq!(lookup(&lib, "FEK001").unwrap().name(), "Eins", "no definition: the symbol file");
+        let mut def = definition_of(&lib.find("FEK001").and_then(|p| SymbolFile::load(&p).ok()).unwrap()).unwrap();
+        def.name = "Aus der Definition".into();
+        def.stamp = 0;
+        Definitions::twin_of(&root).put(&def).unwrap();
+        assert_eq!(lookup(&lib, "FEK001").unwrap().name(), "Aus der Definition");
+        assert_eq!(lookup(&lib, "FEK002").unwrap().name(), "Zwei", "other symbols stay as they are");
+        // a definition alone, without a symbol file, is found too
+        def.id = "FEK009".into();
+        Definitions::twin_of(&root).put(&def).unwrap();
+        assert_eq!(lookup(&lib, "FEK009").unwrap().name(), "Aus der Definition");
+        assert!(lookup(&lib, "FEK010").is_none());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_symbol_file_written_after_its_definition_wins() {
+        let (dir, root) = library("outdated");
+        convert(&root).unwrap();
+        let file = root.join("FE/K/001.ews");
+        // another program writes the file again: a new time stamp
+        let mut bytes = std::fs::read(&file).unwrap();
+        let text = String::from_utf8_lossy(&bytes).replace("name Eins", "name Neu").replace("secs ", "secs 9");
+        bytes = text.into_bytes();
+        std::fs::write(&file, bytes).unwrap();
+        let lib = Library::open(&root);
+        assert_eq!(lookup(&lib, "FEK001").unwrap().name(), "Neu");
+        sync(&root, &["FEK001".to_string()], false).unwrap();
+        assert_eq!(Definitions::twin_of(&root).get("FEK001").unwrap().unwrap().name, "Neu", "synced: the definition is current again");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn syncing_creates_the_folder_only_when_asked_and_removing_takes_a_definition_away() {
+        let (dir, root) = library("sync");
+        sync(&root, &["FEK001".to_string()], false).unwrap();
+        assert!(!Definitions::twin_of(&root).dir.exists(), "a library without definitions stays without");
+        sync(&root, &["FEK001".to_string()], true).unwrap();
+        assert_eq!(Definitions::twin_of(&root).ids(), ["FEK001"]);
+        remove(&root, "FEK001").unwrap();
+        assert!(Definitions::twin_of(&root).ids().is_empty());
+        let e = sync(&root, &["FEK404".to_string()], true).unwrap_err();
+        assert!(e.contains("FEK404"), "{e}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_symbol_the_model_has_no_place_for_is_named_and_stays_a_file() {
+        let (dir, root) = library("refused");
+        let bad = SymbolSpec { stream: vec!["Wobble 1 2".into()], ..spec("FEK003", "Fremd") };
+        let groups = [GroupSpec { code: "K".into(), name: "Kontakte".into(), symbols: vec![("003".into(), bad)] }];
+        write_library(&dir, "Test", ("FE", "Firma Elektro"), &groups).unwrap();
+        let c = convert(&root).unwrap();
+        assert_eq!(c.done, ["FEK001", "FEK002"]);
+        assert_eq!(c.refused.len(), 1);
+        assert_eq!(c.refused[0].0, "FEK003");
+        assert!(c.refused[0].1.contains("nicht abgebildet"), "{:?}", c.refused);
+        assert_eq!(lookup(&Library::open(&root), "FEK003").unwrap().name(), "Fremd", "served from its file");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}

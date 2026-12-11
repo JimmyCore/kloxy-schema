@@ -154,6 +154,9 @@ pub fn import_apply(w: &mut Workspace, source: &ImportSource, target: &ImportTar
         written.push((row.id, id));
     }
     if !written.is_empty() {
+        // a library with definitions keeps them current; a symbol the model has no place for stays a symbol file
+        let ids: Vec<String> = written.iter().map(|(_, id)| id.clone()).collect();
+        let _ = kxsdk::library::twin::sync(&root, &ids, false);
         refresh_library(w, &root);
     }
     let name = lib_name(&root);

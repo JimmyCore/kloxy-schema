@@ -63,10 +63,11 @@ impl SymbolBook {
         &self.libs
     }
 
-    /// Finds a symbol by its id in these libraries, the first that has it; for a session or a kloxy project.
+    /// Finds a symbol by its id in these libraries, the first that has it; for a session or a kloxy project. A
+    /// definition next to a library is used before its symbol file (`kxsdk::library::twin`).
     pub fn lookup(&self) -> kxewf::session::SymbolLookupFn {
         let libs = self.libs.clone();
-        std::sync::Arc::new(move |id: &str| libs.iter().find_map(|l| l.find(id)).and_then(|p| SymbolFile::load(&p).ok()))
+        std::sync::Arc::new(move |id: &str| libs.iter().find_map(|l| kxsdk::library::twin::lookup(l, id)))
     }
 
     pub fn is_empty(&self) -> bool {

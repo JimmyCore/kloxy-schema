@@ -233,6 +233,7 @@ export const COMMANDS: Command[] = [
   { id: "sym.edit", label: "Symbol-Editor", cmd: "SYMBOLEDITOR", desc: "Auswahl als Symbol der Firmenbibliothek speichern, Name, Gruppe, Art und Anschlüsse ändern, Symbole löschen", own: true, run: () => openPanel("sym.edit") },
   { id: "sym.import", label: "Symbole einlesen", cmd: "SYMBOLEEINLESEN", desc: "Symbolpaket (.kloxysym), Bibliotheksordner (.ewl), Symbol (.ews) oder die Symbole des offenen Projekts in eine Firmenbibliothek übernehmen, mit Vorschau und Konflikten", own: true, run: () => openSymbolImport() },
   { id: "sym.import.project", label: "Symbole aus Projekt", cmd: "SYMBOLEAUSPROJEKT", desc: "Die Symbole, die im offenen Projekt stecken, als Bibliothek übernehmen (Kundenschema ohne Bibliothek)", own: true, run: () => openSymbolImport("projekt") },
+  { id: "sym.convert", label: "Bibliothek umwandeln", cmd: "BIBLIOTHEKUMWANDELN", desc: "Die Symbole der Firmenbibliotheken zusätzlich als Definitionen in einem Ordner daneben (.kxl) ablegen; die Symboldateien (.ews) bleiben", stage: T4 },
   // View
   { id: "view.zoomin", label: "Vergrössern", cmd: "ZOOMPLUS", keys: "Strg++", run: () => sheet()?.zoomBy(1.25) },
   { id: "view.zoomout", label: "Verkleinern", cmd: "ZOOMMINUS", keys: "Strg+-", run: () => sheet()?.zoomBy(1 / 1.25) },

@@ -33,6 +33,7 @@ use std::path::{Path, PathBuf};
 mod change;
 mod check;
 mod command;
+mod convert;
 mod overview;
 mod save;
 
@@ -40,6 +41,7 @@ pub use crate::edit::symbol_draw::*;
 pub use change::*;
 pub use check::*;
 pub use command::*;
+pub use convert::*;
 pub use overview::*;
 pub use save::*;
 

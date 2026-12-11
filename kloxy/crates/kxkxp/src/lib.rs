@@ -8,7 +8,8 @@
 //! - [`history`]: undo steps of the project, merged with what someone else did since.
 //! - [`drawing`]: elements kept apart from any sheet, to be placed again (macros, typicals).
 //! - [`upgrade`]: older versions of the files brought up to date when a project is opened.
-//! - [`symbol`]: a symbol definition kept as a file of its own (the libraries).
+//! - [`symbol`]: a symbol definition kept as a file of its own.
+//! - [`library`]: a folder of such files, next to a library of symbol files of another format.
 //!
 //! This crate knows no other format; converting from and to EWF is done above it. It reads files from outside, so it has
 //! no `unsafe` code.
@@ -21,6 +22,7 @@ pub mod file;
 mod folder;
 pub mod history;
 pub mod io;
+pub mod library;
 pub mod map;
 pub mod model;
 mod nets;

@@ -443,6 +443,7 @@ fn exec_core(w: &mut Workspace, id: &str, arg: Option<&str>) -> CommandOut {
         "pr.reconcile" => crate::plant::principle::reconcile(w, arg),
         "cat.edit" => crate::edit::catalog_edit::command(w, arg),
         "sym.edit" => crate::edit::symbol_edit::command(w, arg),
+        "sym.convert" => crate::edit::symbol_edit::convert_command(w, arg),
         "check.designations" => crate::check::checks::check_designations_cmd(w, arg),
         "proj.designations.apply" => crate::check::checks::designations_apply_cmd(w, arg),
         "check.standard" => crate::check::standard::check_standard_cmd(w, arg),
