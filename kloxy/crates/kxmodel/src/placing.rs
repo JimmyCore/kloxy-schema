@@ -18,6 +18,14 @@ pub struct SymbolKind {
     pub numbered: bool,
 }
 
+/// Can a symbol of role and family `b` take the place of one of `a`? Same role and the same group (`Ger_M` and `Ger_B`
+/// are one group, `Kon_K` is another); a family without a role is compared by its first four letters.
+pub fn same_group(a: (Role, &Family), b: (Role, &Family)) -> bool {
+    let head = |(role, family): (Role, &Family)| family.as_str().chars().take(if role == Role::Other { 4 } else { 3 }).collect::<String>();
+    let (ha, hb) = (head(a), head(b));
+    a.0 == b.0 && ha.chars().count() >= 3 && ha == hb
+}
+
 /// Letters and number of a tag: `-K12` gives (`K`, 12). A sheet number in front (`101M2` by path, `123K1` by sheet)
 /// does not count.
 pub fn split_tag(t: &str) -> (String, Option<i64>) {
@@ -215,6 +223,15 @@ mod tests {
         order.sort();
         s.set_order(order);
         s
+    }
+
+    #[test]
+    fn symbols_of_one_group_replace_each_other() {
+        let f = |s: &str| Family::new(s);
+        assert!(same_group((Role::Main, &f("Ger_M")), (Role::Main, &f("Ger_B"))));
+        assert!(!same_group((Role::Main, &f("Ger_M")), (Role::Main, &f("Kon_K"))));
+        assert!(!same_group((Role::Main, &f("Ger_M")), (Role::Part, &f("Ger_M"))));
+        assert!(!same_group((Role::Main, &f("")), (Role::Main, &f(""))));
     }
 
     #[test]

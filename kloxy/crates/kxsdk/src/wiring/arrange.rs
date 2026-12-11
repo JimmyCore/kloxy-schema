@@ -1,25 +1,25 @@
-//! Arranging devices ("Geräte ordnen"): the plan that puts devices on the grid and lines up almost-rows. The editor moves
-//! the devices (connected wires follow with `Session::move_with_wires`).
+//! Arranging devices: the plan that puts devices on the grid and lines up almost-rows. The editor moves the devices
+//! (connected wires follow).
 
 use crate::geom::P;
-use kxewf::doc::Doc;
-use std::collections::BTreeSet;
+use kxmodel::edit::Appearance;
+use kxmodel::{ElementId, Sheet};
+use std::collections::{BTreeSet, HashMap};
 
-/// Where "Geräte ordnen" moves devices to: (device, offset).
+/// Where arranging moves devices to: (device, offset).
 pub struct DevicePlan {
     pub moves: Vec<(kxmodel::ElementId, P)>,
     /// the plan covers the selected devices only (at least two were selected)
     pub from_selection: bool,
 }
 
-/// The plan for "Geräte ordnen": devices on the grid, almost-rows lined up, gaps in a row made equal when they are
-/// nearly equal already. Terminals and interruption points stay where they are (they sit on wires).
-/// `None`: no devices to arrange (empty sheet).
-pub fn plan_arrange_devices(doc: &Doc, selection: &BTreeSet<kxmodel::ElementId>) -> Option<DevicePlan> {
+/// The plan for arranging devices: devices on the grid, almost-rows lined up, gaps in a row made equal when they are
+/// nearly equal already. Terminals and interruption points stay where they are (they sit on wires). `looks` tell the
+/// frame of each device group. `None`: no devices to arrange (empty sheet).
+pub fn plan_arrange_devices(m: &Sheet, looks: &HashMap<ElementId, Appearance>, selection: &BTreeSet<ElementId>) -> Option<DevicePlan> {
     // library symbols have their connections on a 10 pt raster, counted
     // from the zero point of the sheet
     let g = 10.0;
-    let (m, x) = kxewf::model::read(doc);
     let zero = m.header.zero;
     let sel = selection;
     struct U {
@@ -36,7 +36,7 @@ pub fn plan_arrange_devices(doc: &Doc, selection: &BTreeSet<kxmodel::ElementId>)
             continue;
         }
         let pt = d.pins.first().map(|p| p.at).unwrap_or(d.at);
-        let frame = x.device(d.id).and_then(|e| e.bound).unwrap_or([pt[0], pt[1], pt[0], pt[1]]);
+        let frame = super::autolayout::group_frame(looks, d.id).unwrap_or([pt[0], pt[1], pt[0], pt[1]]);
         units.push(U { ids: [d.id, d.symbol], pt, frame });
     }
     let picked: Vec<&U> = units.iter().filter(|u| u.ids.iter().any(|i| sel.contains(i))).collect();
@@ -100,13 +100,6 @@ pub fn plan_arrange_devices(doc: &Doc, selection: &BTreeSet<kxmodel::ElementId>)
         }
     }
     let moves: Vec<(kxmodel::ElementId, P)> = units.iter().zip(&target).map(|(u, t)| (u.ids[0], [t[0] - u.pt[0], t[1] - u.pt[1]])).filter(|(_, d)| d[0].abs() > 0.01 || d[1].abs() > 0.01).collect();
-    if std::env::var("MSEDIT_DEBUG").is_ok() {
-        for (st, d) in &moves {
-            let u = units.iter().find(|u| u.ids[0] == *st).unwrap();
-            eprintln!("move group {st:?} pt {:?} by {:?}", u.pt, d);
-        }
-    }
-
     Some(DevicePlan { moves, from_selection: use_sel })
 }
 
@@ -118,26 +111,23 @@ mod tests {
     fn arranging_devices_puts_connections_on_the_raster_and_is_stable() {
         let (_b, mut s) = crate::testutil::open_a3("arrange_devices");
         let none = BTreeSet::new();
-        let Some(plan) = plan_arrange_devices(s.doc(11).unwrap(), &none) else { return };
+        let plan_now = |s: &kxewf::session::Session| plan_arrange_devices(&s.model(11).unwrap(), &s.appearances(11), &none);
+        let Some(plan) = plan_now(&s) else { return };
         assert!(!plan.from_selection);
-        let zero = s.doc(11).unwrap().header().zero;
+        let model = s.model(11).unwrap();
+        let zero = model.header.zero;
         // reference point of a group: first connection, else the insertion point
-        let reference = |doc: &Doc, st: usize| -> P {
-            let (a, b) = doc.group_of(st).unwrap();
-            let pin = (a..=b).map(|i| &doc.objects[i]).find(|o| o.raw_kind() == "sAns").and_then(|o| o.raw_nums("pt"));
-            let v = pin.or_else(|| (a..=b).map(|i| &doc.objects[i]).find(|o| o.raw_kind() == "Symb").and_then(|o| o.raw_nums("pt"))).unwrap();
-            [v[0], v[1]]
+        let reference = |st: kxmodel::ElementId| -> P {
+            let d = model.device_of(st).unwrap();
+            d.pins.first().map(|p| p.at).unwrap_or(d.at)
         };
         // every moved device ends on the 10 pt raster counted from the zero point
-        {
-            let doc = s.doc(11).unwrap();
-            for (st, d) in &plan.moves {
-                let r = reference(doc, doc.slot_of(st.as_u32()).unwrap());
-                for k in 0..2 {
-                    let v = r[k] + d[k];
-                    let snapped = ((v - zero[k]) / 10.0).round() * 10.0 + zero[k];
-                    assert!((v - snapped).abs() < 0.011, "group {st:?} axis {k}: {v} not on raster");
-                }
+        for (st, d) in &plan.moves {
+            let r = reference(*st);
+            for k in 0..2 {
+                let v = r[k] + d[k];
+                let snapped = ((v - zero[k]) / 10.0).round() * 10.0 + zero[k];
+                assert!((v - snapped).abs() < 0.011, "group {st:?} axis {k}: {v} not on raster");
             }
         }
         // move them: a second plan has nothing more to do
@@ -148,7 +138,7 @@ mod tests {
         for (g, d) in groups {
             s.move_objects(11, &g, d[0], d[1]);
         }
-        let again = plan_arrange_devices(s.doc(11).unwrap(), &none).unwrap();
+        let again = plan_now(&s).unwrap();
         assert!(again.moves.len() <= plan.moves.len(), "second pass must not move more than the first");
     }
 }

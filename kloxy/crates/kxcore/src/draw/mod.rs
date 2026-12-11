@@ -54,7 +54,7 @@ pub(crate) struct DrawCaches {
     pub(crate) geom: linetool::GeomCache,
     pub(crate) hover: hover::HoverCache,
     /// net graph of a page (connection proposals, see `autoconnect`)
-    pub(crate) net: std::cell::RefCell<Option<(i64, u64, std::rc::Rc<kxewf::session::nets::PageGraph>)>>,
+    pub(crate) net: std::cell::RefCell<Option<(i64, u64, std::rc::Rc<kxmodel::graph::PageGraph>)>>,
     /// anchor points of the selection per page, revision and selection (see `feedback`)
     pub(crate) grip: feedback::GripCache,
 }

@@ -9,8 +9,9 @@
 
 use crate::geom::{dist, foot, same, P};
 use crate::wiring::linemode::{self, LineMode};
-use kxewf::session::Session;
-use std::collections::BTreeSet;
+use kxmodel::edit::Appearance;
+use kxmodel::{ElementId, Sheet};
+use std::collections::{BTreeSet, HashMap};
 
 pub use super::arrange::{plan_arrange_devices, DevicePlan};
 
@@ -29,16 +30,22 @@ pub struct End {
     pub vertical: bool,
 }
 
+/// The box a device group fills, as its first part (the begin of the group) covers it.
+pub fn group_frame(looks: &HashMap<ElementId, Appearance>, group: ElementId) -> Option<kxmodel::Rect> {
+    looks.get(&group).and_then(|a| a.outline)
+}
+
 /// The things in the selection that can be connected: device groups and wire runs.
-/// `connected` tells whether a connection point already has a wire.
-pub fn connect_units(s: &Session, page: i64, selection: &BTreeSet<kxmodel::ElementId>, connected: &dyn Fn(P) -> bool) -> Vec<ConnUnit> {
-    let (Some(m), Some(x)) = (s.model(page), s.ewf(page)) else { return vec![] };
+/// `looks` tell how the elements of the sheet are drawn (the frame of a device); `connected` tells whether a
+/// connection point already has a wire.
+pub fn connect_units(m: &Sheet, looks: &HashMap<ElementId, Appearance>, selection: &BTreeSet<ElementId>, connected: &dyn Fn(P) -> bool) -> Vec<ConnUnit> {
     let sel = selection;
     let mut units = Vec::new();
     let mut done_groups = BTreeSet::new();
     let mut done_lines = BTreeSet::new();
-    let all_segs: Vec<[f64; 4]> = s.wire_segments(page);
+    let all_segs: Vec<[f64; 4]> = m.wires.iter().map(|w| [w.a[0], w.a[1], w.b[0], w.b[1]]).collect();
     let all_pins: Vec<P> = m.devices.iter().chain(&m.locked_devices).flat_map(|d| d.pins.iter().map(|p| p.at)).collect();
+    let fabric = kxmodel::follow::Fabric::of(m);
     for &i in sel {
         if let Some(d) = m.device_of(i) {
             if !done_groups.insert(d.id) {
@@ -48,7 +55,7 @@ pub fn connect_units(s: &Session, page: i64, selection: &BTreeSet<kxmodel::Eleme
             if pins.is_empty() {
                 continue;
             }
-            let frame = x.device(d.id).and_then(|e| e.bound).unwrap_or_else(|| {
+            let frame = group_frame(looks, d.id).unwrap_or_else(|| {
                 let xs = pins.iter().map(|p| p[0]);
                 let ys = pins.iter().map(|p| p[1]);
                 [xs.clone().fold(f64::MAX, f64::min), ys.clone().fold(f64::MAX, f64::min), xs.fold(f64::MIN, f64::max), ys.fold(f64::MIN, f64::max)]
@@ -60,7 +67,7 @@ pub fn connect_units(s: &Session, page: i64, selection: &BTreeSet<kxmodel::Eleme
         if !m.is_line(i) || done_lines.contains(&i) {
             continue;
         }
-        let chain = s.wire_chain(page, i);
+        let chain = fabric.chain(i);
         done_lines.extend(chain.iter().copied());
         let segs: Vec<[f64; 4]> = chain.iter().filter_map(|k| m.line_ends(*k)).map(|(a, b)| [a[0], a[1], b[0], b[1]]).collect();
         // open ends: one line end only, no connection point, not branching off another wire
@@ -294,7 +301,7 @@ mod tests {
         let Some(&(a, b)) = groups.iter().find(|(a, b)| (*a..=*b).any(|i| doc.objects[i].raw_kind() == "sAns")) else { return };
         let ids = doc.ids();
         let sel: BTreeSet<kxmodel::ElementId> = (a..=b).map(|i| kxmodel::ElementId::from_u32(ids[i])).collect();
-        let units = connect_units(&s, 11, &sel, &|_| false);
+        let units = connect_units(&s.model(11).unwrap(), &s.appearances(11), &sel, &|_| false);
         assert_eq!(units.len(), 1);
         match &units[0] {
             ConnUnit::Device { pins, free, .. } => {
@@ -304,12 +311,12 @@ mod tests {
             _ => panic!("device expected"),
         }
         // everything connected: no free pins left
-        let units = connect_units(&s, 11, &sel, &|_| true);
+        let units = connect_units(&s.model(11).unwrap(), &s.appearances(11), &sel, &|_| true);
         match &units[0] {
             ConnUnit::Device { free, .. } => assert!(free.is_empty()),
             _ => panic!("device expected"),
         }
         // empty selection: nothing
-        assert!(connect_units(&s, 11, &BTreeSet::new(), &|_| false).is_empty());
+        assert!(connect_units(&s.model(11).unwrap(), &s.appearances(11), &BTreeSet::new(), &|_| false).is_empty());
     }
 }

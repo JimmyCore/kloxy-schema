@@ -6,9 +6,13 @@ use crate::out::{no, ok};
 use crate::workspace::Workspace;
 use kxmodel::edit::Edit;
 
-/// Date in the format of the sheet (`date` in the header, else `d.M.yy`).
+/// Date in the format of the sheet (`date` in the header of an EWF sheet, else `d.M.yy`).
 pub fn date_text(w: &Workspace, page: i64) -> String {
-    w.doc.session.as_ref().map(|s| s.date_text(page)).unwrap_or_default()
+    match &w.doc.session {
+        Some(s) => s.date_text(page),
+        None if w.doc.kloxy.is_some() => kxmodel::form::format_date(&kxmodel::form::today(), "d.M.yy"),
+        None => String::new(),
+    }
 }
 
 /// `insert.date`: date as text. Without argument: switches the text tool on; the UI fills the text field with
@@ -33,9 +37,8 @@ pub fn insert_date(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     let (g, _) = w.doc.grid_of(page);
     let g = g.max(1.0);
     let at = [(x / g).round() * g, (y / g).round() * g];
-    w.doc.checkpoint();
-    let Some(i) = w.doc.session.as_mut().and_then(|s| kxsdk::ops::apply(s, page, |sheet| Edit::AddText { sheet, at, text: d.clone(), size: 12.0 }).ok()).and_then(|a| a.new.first().copied()) else {
-        w.doc.drop_checkpoint();
+    let added = w.doc.edit(page, |s| kxsdk::ops::apply(s, page, |sheet| Edit::AddText { sheet, at, text: d.clone(), size: 12.0 }));
+    let Some(i) = added.ok().and_then(|a| a.value.new.first().copied()) else {
         return no(w, "Datum einfügen nicht möglich.");
     };
     w.select_ids(page, [i]);
