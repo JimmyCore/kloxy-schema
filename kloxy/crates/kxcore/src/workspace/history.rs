@@ -163,19 +163,28 @@ impl Workspace {
     /// `kxsdk::rules` checks the new state. On a violation everything since `g` goes back; the domain message is returned.
     /// Undo and redo create no step: they restore states that were checked already.
     pub(crate) fn enforce(&mut self, g: Guard) -> Option<String> {
+        let refusal = self.breach(&g)?;
+        self.take_back(g);
+        Some(refusal.text)
+    }
+
+    /// The first rule the step since `g` broke; `None` when it kept them all or made or joined no step.
+    pub(crate) fn breach(&self, g: &Guard) -> Option<kxsdk::rules::Refusal> {
         if self.doc.checkpoints == g.made && self.doc.joins == g.joins {
             return None;
         }
-        let before = g.before?;
-        let refusal = kxsdk::rules::check(self.doc.session.as_ref()?, &before, &self.doc.locks).err()?;
+        kxsdk::rules::check(self.doc.session.as_ref()?, g.before.as_ref()?, &self.doc.locks).err()
+    }
+
+    /// Takes back everything since `g`.
+    pub(crate) fn take_back(&mut self, g: Guard) {
         if !self.take_back_since(g.seq) {
             // the step is gone already, the change is not: only the pages back
-            if let Some(s) = self.doc.session.as_mut() {
+            if let (Some(s), Some(before)) = (self.doc.session.as_mut(), g.before) {
                 before.restore_pages(s);
             }
             self.doc.touch_all();
         }
-        Some(refusal.text)
     }
 
     /// Runs `f` and catches a panic: instead of crashing a message comes, the half done step is

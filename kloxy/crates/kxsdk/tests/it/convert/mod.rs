@@ -8,6 +8,7 @@ mod kloxy;
 mod parity;
 mod paste;
 mod pathtags;
+mod placed;
 mod placing;
 mod round_trip;
 mod rules;

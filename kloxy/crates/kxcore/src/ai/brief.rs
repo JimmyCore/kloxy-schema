@@ -42,6 +42,11 @@ impl Workspace {
 
     /// Terminal line and distance of the field device below it for sheet `page`, after the sheet layout.
     pub(crate) fn terminal_line(&mut self, page: i64) -> Option<(f64, f64)> {
+        // a kloxy schematic has the terminal row it shows
+        if self.doc.session.is_none() {
+            let (k, b) = kxsdk::wiring::feeder::layout_of(&*self.doc.model(page)?)?;
+            return Some((k, b.map(|b| b.device).unwrap_or(kxsdk::wiring::feeder::DEVICE_DY)));
+        }
         let base = self.sheet_layout(page);
         let s = self.doc.session.as_mut()?;
         s.ensure_loaded(page).ok()?;
@@ -61,6 +66,7 @@ impl Workspace {
 
     /// Height of the protection (insertion point) for sheet `page`, after the sheet layout.
     pub(crate) fn protect_line(&mut self, page: i64) -> Option<f64> {
+        self.doc.session.as_ref()?;
         let base = self.sheet_layout(page);
         // only a learned height: the default stays 60 pt below the rails of the package
         if !base.is_learned(kxsdk::standard::sheet_layout::Band::Protect) {

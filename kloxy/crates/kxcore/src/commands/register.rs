@@ -22,7 +22,7 @@ pub const COMMANDS: &[CommandSpec] = &[
     CommandSpec::project("dev.article"),
     CommandSpec::project("dev.aux"),
     CommandSpec::page("eval.list").inner(),
-    CommandSpec::page("insert.macro.save"),
+    CommandSpec::page("insert.macro.save").kloxy(),
     CommandSpec::page("edit.copy").kloxy(),
     CommandSpec::page("edit.cut").kloxy(),
     CommandSpec::page("edit.paste").kloxy(),
@@ -129,9 +129,13 @@ pub const COMMANDS: &[CommandSpec] = &[
     CommandSpec::page("check.connections"),
     CommandSpec::project("insert.net")
         .on_view()
+        .kloxy()
         .ai("Netzschienen gesetzt", "Netzschienen ins Blatt setzen: 'target' = Nummer oder Name des Schienensatzes (leer = erster); mit 'own' ein Firmennetz dieses Namens."),
-    CommandSpec::project("insert.kit").on_view().ai("Paket gesetzt", "Paket unter die Schienen setzen: 'target' = Paket (Abgang 1~, Abgang 3~, Motorabgang 3~, Heizung 3~), 'x' = Stelle im Blatt."),
-    CommandSpec::project("insert.macro").on_view(),
+    CommandSpec::project("insert.kit")
+        .on_view()
+        .kloxy()
+        .ai("Paket gesetzt", "Paket unter die Schienen setzen: 'target' = Paket (Abgang 1~, Abgang 3~, Motorabgang 3~, Heizung 3~), 'x' = Stelle im Blatt."),
+    CommandSpec::project("insert.macro").on_view().kloxy(),
     CommandSpec::page("insert.date").on_view(),
     CommandSpec::page("mod.swap"),
     CommandSpec::project("proj.data"),

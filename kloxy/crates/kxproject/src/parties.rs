@@ -50,6 +50,8 @@ pub struct Person {
     pub email: String,
     pub phone: String,
     pub company: Option<Id<Company>>,
+    /// key of the contact in the company's address book; empty when the person exists only in this project
+    pub master_key: String,
 }
 
 impl Linked for Person {

@@ -4,7 +4,7 @@ import type { Icon } from "@phosphor-icons/react";
 import {
   AlignBottom, AlignCenterHorizontal, ArrowSquareOut, SquaresFour as LayoutReset, AlignCenterVertical, AlignLeft, AlignRight, AlignTop, ArrowArcRight,
   ArrowClockwise, ArrowCounterClockwise, ArrowsClockwise, ArrowsDownUp, ArrowsHorizontal, ArrowsLeftRight,
-  ArrowsOutCardinal, ArrowsVertical, Books, Columns, Broom, Buildings, CalendarBlank, CaretDown, CaretUp, ChatCenteredText,
+  ArrowsOutCardinal, ArrowsVertical, AddressBook, Books, Columns, Broom, Buildings, CalendarBlank, CaretDown, CaretUp, ChatCenteredText,
   CheckCircle, Circuitry, Copy, CornersOut, Cpu, Crosshair, Cursor, DotOutline, DotsNine, DotsSixVertical, Factory,
   File, FileArrowUp, FileCode, FilePdf, FilePlus, FileText, FileX, FileXls, FlipHorizontal, FloppyDisk, FolderOpen,
   Gauge, GitBranch, GitCommit, GridFour, Hash, IdentificationCard, Key, Layout, Lightning, LineSegment, LineSegments, ListChecks,
@@ -91,6 +91,7 @@ export const ICONS: Record<string, Icon> = {
   "ver.save": GitCommit,
   "proj.data": IdentificationCard,
   "proj.company": Buildings,
+  "proj.addressbook": AddressBook,
   "proj.number": ListNumbers,
   "proj.tagrule": Path,
   "proj.translate": Translate,

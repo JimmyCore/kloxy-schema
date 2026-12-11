@@ -92,7 +92,7 @@ impl Document {
         so::reconcile(&project, &kp, self.session.as_ref())
     }
 
-    fn save_project(&self) -> Result<(), String> {
+    pub(crate) fn save_project(&self) -> Result<(), String> {
         let Some(link) = &self.project else { return Ok(()) };
         link.project.save(&link.file).map_err(|e| format!("Die Projektdatei {} konnte nicht gespeichert werden: {e}", link.file.display()))
     }
@@ -116,6 +116,10 @@ impl Workspace {
     /// the dialog.
     pub(crate) fn link_project(&mut self) {
         self.doc.find_link();
+        let followed = self.project_follow_book();
+        if !followed.is_empty() {
+            self.set_message(followed);
+        }
         if self.doc.project.is_some() {
             let r = self.doc.reconcile();
             if !r.updates.is_empty() {
@@ -151,7 +155,7 @@ impl Workspace {
 
     /// Starts the undo step of a change of project values: the sidecar's project values and the changes of the project
     /// file go with it. `false` on a kloxy schematic, whose history does not hold them yet.
-    fn begin_project_step(&mut self) -> bool {
+    pub(crate) fn begin_project_step(&mut self) -> bool {
         if self.doc.session.is_none() {
             return false;
         }
@@ -375,7 +379,7 @@ impl Workspace {
         format!(" Projektfeld {} ändert das Projekt, betrifft {}.", quoted(&done), schematics(n))
     }
 
-    fn project_guard(&self) -> Option<CommandOut> {
+    pub(crate) fn project_guard(&self) -> Option<CommandOut> {
         if self.doc.path.is_none() || (self.doc.session.is_none() && self.doc.kloxy.is_none()) {
             return Some(out(self, false, "Kein Schema geöffnet.", vec![]));
         }

@@ -3,6 +3,7 @@
 
 import { SHEET_THEMES } from "../sheet";
 import { SCHEMES } from "../commands/scheme";
+import { LISTS } from "../lists/listKinds";
 import type { Workspace } from "../state";
 
 export type RibbonItem =
@@ -28,6 +29,7 @@ export const MENUS: Record<string, string[]> = {
   "proj.revisions": ["proj.revisions", "-", "rev.marks", "rev.view", "rev.compare"],
   "view.theme": [...SHEET_THEMES.map((t) => `theme.${t.id}`), "-", "view.theme.more"],
   "view.scheme": SCHEMES.map((s) => `scheme.${s.id}`),
+  "list.open": ["list.open", "-", ...LISTS.map((l) => `list.open.${l.id}`)],
 };
 
 export interface RibbonGroup {
@@ -112,7 +114,7 @@ const klemmenKabel: RibbonTab = {
     { label: "Klemmen", items: [{ big: "tool.terminal" }, { stack: ["term.number", "term.plan", "term.breaks"] }, { stack: ["term.standard"] }] },
     { label: "Kabel", items: [{ big: "cable.cable" }, { stack: ["cable.number", "cable.wirenums"] }] },
     { label: "Feldabgänge", items: [{ big: "insert.feeder" }, { stack: ["pr.reconcile"] }] },
-    { label: "Auswertung", items: [{ big: "eval.lists" }, { big: "cab.view" }, { big: "art.list" }] },
+    { label: "Auswertung", items: [{ big: "list.open", menu: true }, { big: "eval.lists" }, { big: "cab.view" }, { big: "art.list" }] },
   ],
 };
 
@@ -146,10 +148,10 @@ const projekt: RibbonTab = {
   id: "projekt",
   label: "Projekt",
   groups: [
-    { label: "Projekt", items: [{ big: "proj.data" }, { big: "proj.company" }, { stack: ["proj.translate", "proj.settings"] }] },
+    { label: "Projekt", items: [{ big: "proj.data" }, { big: "proj.company" }, { stack: ["proj.addressbook", "proj.translate", "proj.settings"] }] },
     { label: "Kennzeichnung", items: [{ big: "proj.tagrule" }, { big: "proj.number" }] },
     { label: "Anlage", items: [{ big: "proj.plant.new" }, { big: "proj.levels" }, { big: "proj.folders" }] },
-    { label: "Dokumentation", items: [{ big: "proj.versions" }, { big: "proj.revisions", menu: true }, { big: "lists.manage" }] },
+    { label: "Dokumentation", items: [{ big: "proj.versions" }, { big: "proj.revisions", menu: true }, { big: "list.open", menu: true }, { big: "lists.manage" }] },
     { label: "Firmenstandard", items: [{ big: "cat.edit" }, { big: "sym.edit" }] },
   ],
 };

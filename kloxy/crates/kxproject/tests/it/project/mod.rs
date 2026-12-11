@@ -1,3 +1,4 @@
+mod addressbook;
 mod attributes;
 mod file;
 mod fixture;

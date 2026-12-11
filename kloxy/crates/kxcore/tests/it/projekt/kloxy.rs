@@ -467,6 +467,26 @@ fn the_line_tool_draws_wires_on_a_kloxy_schematic_as_on_its_original() {
     }
 }
 
+#[test]
+fn a_new_project_from_the_template_opens_the_same_in_either_format() {
+    use kxcore::pages::{new_project_as, ProjectFormat};
+    let _einst = kxcore::settings::SettingsHere::enter();
+    let template = kxtest::Projekt::mehrzweckhalle("new-template");
+    let form = kxcore::pages::forms().into_iter().next().expect("a form next to the libraries");
+    let dir = template.dir().join("neu");
+    std::fs::create_dir_all(&dir).unwrap();
+    let ewf = new_project_as("Neu", &dir, template.path(), std::path::Path::new(&form.path), "Deckblatt", ProjectFormat::Ewf).expect("an EWF project");
+    let kloxy = new_project_as("Neu", &dir, template.path(), std::path::Path::new(&form.path), "Deckblatt", ProjectFormat::Kloxy).expect("a kloxy schematic");
+    assert_eq!((ewf.extension().unwrap(), kloxy.extension().unwrap()), ("ewf".as_ref(), "kxs".as_ref()));
+    let (a, b) = (Workspace::open(&ewf), Workspace::open(&kloxy));
+    assert!(a.doc.error.is_none() && b.doc.error.is_none() && b.doc.kloxy.is_some(), "{:?} {:?}", a.doc.error, b.doc.error);
+    assert_eq!(pages(&a), pages(&b), "the same first sheet");
+    assert_eq!(a.doc.header(1), b.doc.header(1), "the same head data from the template");
+    assert!(new_project_as("Neu", &dir, template.path(), std::path::Path::new(&form.path), "x", ProjectFormat::Kloxy).is_err(), "never over an existing one");
+    assert_eq!(ProjectFormat::parse(" Kloxy "), Some(ProjectFormat::Kloxy));
+    assert_eq!(ProjectFormat::parse("pdf"), None);
+}
+
 /// Tags of the devices of the sheet, in drawing order.
 fn tags(w: &Workspace, num: i64) -> Vec<String> {
     w.doc.model(num).unwrap().devices.iter().map(|d| d.tag().to_string()).collect()

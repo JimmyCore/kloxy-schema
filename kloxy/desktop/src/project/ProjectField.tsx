@@ -1,11 +1,13 @@
 // The project of the open schematic in the status bar: its name or «ohne Projekt», and a popover with the schematics,
-// the deviations to settle (into the project, take the project value, later) and making or joining a project.
+// the deviations to settle (into the project, take the project value, later), the parties, and making or joining a
+// project.
 
 import { open as openFile } from "@tauri-apps/plugin-dialog";
 import { useEffect, useState } from "react";
 import type { CommandOut } from "../ipc";
 import { store, useUi } from "../state";
 import { proj } from "./ipc";
+import { Parties } from "./Parties";
 import { afterChange } from "./projectUi";
 import { bothChanged, projectValue, takenMessage, type Choice, type DeviationRow, type ProjectState } from "./solutionLogic";
 import { changeHooks } from "./sync";
@@ -114,6 +116,7 @@ export function ProjectControls({ st, reload }: { st: ProjectState | null; reloa
           {st.deviations.map((d) => (
             <Deviation key={JSON.stringify(d.fact)} d={d} busy={busy} onChoose={(c) => void run(() => proj.resolve(d.fact, c))} />
           ))}
+          <Parties busy={busy} run={run} />
         </>
       ) : (
         <>

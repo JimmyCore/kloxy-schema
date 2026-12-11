@@ -17,7 +17,20 @@ pub struct Drawing {
     pub symbols: Vec<SymbolRec>,
 }
 
+/// Extension of a drawing kept as a file.
+pub const EXTENSION: &str = "kxd";
+
 impl Drawing {
+    /// The drawing as the text of its file.
+    pub fn to_text(&self) -> String {
+        serde_json::to_string_pretty(self).unwrap_or_default()
+    }
+
+    /// The drawing of a file's text.
+    pub fn from_text(text: &str) -> Result<Drawing, String> {
+        serde_json::from_str(text).map_err(|e| e.to_string())
+    }
+
     /// The elements `ids` of sheet `f` (a device whole when one of its parts is named; form parts never), in drawing
     /// order, with what `data` keeps of them. The potentials of wires are the project's: a drawing carries none.
     pub fn of(f: &SheetFile, data: &ProjectData, ids: &[ElementId]) -> Drawing {
@@ -112,6 +125,13 @@ mod tests {
             locked: false,
             parts: vec![Part::Symbol { id: id + 1, outline: None }],
         })
+    }
+
+    #[test]
+    fn a_drawing_reads_back_from_its_text() {
+        let d = Drawing { items: vec![device(1, 7, "A", [10.0, 10.0]), Item::Junction { id: 5, at: [100.0, 0.0] }], ..Default::default() };
+        assert_eq!(Drawing::from_text(&d.to_text()), Ok(d));
+        assert!(Drawing::from_text("no").is_err());
     }
 
     #[test]

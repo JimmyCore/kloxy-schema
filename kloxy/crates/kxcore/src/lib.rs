@@ -17,7 +17,7 @@ pub mod workspace;
 // Public paths stay flat (`kxcore::lists`, `kxcore::io` …), even though the modules live in area folders.
 pub use base::{geometry, num, settings, symbols, symlibs, symtree};
 pub use check::{checks, sim, standard};
-pub use docs::{articles, cabinet, evaluations, kloxy, lists, listtable, macros, output, projdata, projtrans, revisions, revview, solution, terms, versions};
+pub use docs::{articles, cabinet, evaluations, kloxy, lists, listtable, macros, output, parties, projdata, projtrans, revisions, revview, solution, terms, versions};
 pub use draw::pagejob::{PageJob, PageOut};
 pub use draw::{array, autoconnect, clipboard, insert, modify, moving, protect, search, shapes, snap, terminals, tools, wire, wires, xlink};
 pub use edit::{catalog_edit, devtype_edit, symbol_edit, symbol_io};

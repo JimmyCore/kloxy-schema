@@ -75,8 +75,62 @@ pub fn plan_set(s: &Session, field: ListField, syms: &[PlacementId], value: &str
     Ok(SetPlan { field, todo, missing })
 }
 
+/// One cell to set from a list: the field of its column, the devices of its row, the new value.
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct CellSet {
+    pub field: ListField,
+    pub syms: Vec<PlacementId>,
+    pub value: String,
+}
+
+/// A cell that cannot be set: its place among the cells asked for and why, in one line.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct CellRefusal {
+    pub index: usize,
+    pub reason: String,
+}
+
+/// Plans all cells; changes nothing. Returns the plans of the cells that can be set (with their index) and the
+/// refusals of the others.
+pub fn plan_cells(s: &Session, cells: &[CellSet]) -> (Vec<(usize, SetPlan)>, Vec<CellRefusal>) {
+    let mut plans = Vec::new();
+    let mut refused = Vec::new();
+    for (index, c) in cells.iter().enumerate() {
+        match plan_set(s, c.field, &c.syms, &c.value) {
+            Ok(p) => plans.push((index, p)),
+            Err(reason) => refused.push(CellRefusal { index, reason }),
+        }
+    }
+    (plans, refused)
+}
+
+/// Sets planned cells as the properties on the sheet would, then the list sheets follow once. Returns the message.
+pub fn apply_cells(s: &mut Session, plans: &[(&SetPlan, &str)], src: &ArtPaths) -> String {
+    let mut failed = 0usize;
+    for (plan, value) in plans {
+        failed += apply_plan(s, plan, value, src);
+    }
+    let _ = s.refresh_lists();
+    let failed = if failed > 0 { format!(" {failed} liessen sich nicht setzen.") } else { String::new() };
+    match plans {
+        [(plan, value)] => {
+            let skipped = if plan.missing > 0 { format!(" {} ohne dieses Feld übersprungen.", plan.missing) } else { String::new() };
+            format!("{} bei {} Geräten auf „{}“ gesetzt.{skipped}{failed}", plan.field.label(), plan.todo.len(), value.trim())
+        }
+        _ => {
+            let devices: std::collections::HashSet<PlacementId> = plans.iter().flat_map(|(p, _)| p.todo.iter().map(|t| t.0)).collect();
+            format!("{} Zellen gesetzt, {} Geräte.{failed}", plans.len(), devices.len())
+        }
+    }
+}
+
 /// Sets the value as the properties on the sheet would, then the list sheets follow. Returns the message.
 pub fn apply_set(s: &mut Session, plan: &SetPlan, value: &str, src: &ArtPaths) -> String {
+    apply_cells(s, &[(plan, value)], src)
+}
+
+/// Sets one planned value in its devices; returns how many could not be set.
+fn apply_plan(s: &mut Session, plan: &SetPlan, value: &str, src: &ArtPaths) -> usize {
     let value = value.trim();
     let mut failed = 0usize;
     for (id, page, first, target) in &plan.todo {
@@ -102,8 +156,5 @@ pub fn apply_set(s: &mut Session, plan: &SetPlan, value: &str, src: &ArtPaths) -
             (_, None) => {}
         }
     }
-    let _ = s.refresh_lists();
-    let skipped = if plan.missing > 0 { format!(" {} ohne dieses Feld übersprungen.", plan.missing) } else { String::new() };
-    let failed = if failed > 0 { format!(" {failed} liessen sich nicht setzen.") } else { String::new() };
-    format!("{} bei {} Geräten auf „{value}“ gesetzt.{skipped}{failed}", plan.field.label(), plan.todo.len())
+    failed
 }

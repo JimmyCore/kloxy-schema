@@ -4,13 +4,17 @@
 
 use crate::kern::CoreHandle;
 use kxcore::lists::{SheetOut, TableOut};
+use kxcore::listtable::CellsOut;
+use kxcore::parties::{BookOut, PartyRow};
 use kxcore::projdata::CompanyInfo;
 use kxcore::solution::ProjectState;
 use kxcore::{CommandOut, Flags, Workspace};
-use kxdocs::lists::{ListData, ListField, ListKindInfo, ListOverview};
+use kxdocs::lists::{CellSet, ListData, ListField, ListKindInfo, ListOverview};
 use kxdocs::project::{ProjectData, ProjectSettings, TransTable};
 use kxdocs::revisions::{ChangeRec, RevEdit, RevInfo, RevOut, RevSettings};
 use kxdocs::versions::{VerInfo, VerOut};
+use kxproject::addressbook::{AddressBook, BookCompany};
+use kxproject::{ObjectId, PartyRole};
 use kxsdk::project::sidecar::Attribute;
 use kxsdk::project::solution::{Choice, Fact};
 use kxsdk::standard::company::CompanyProfile;
@@ -67,6 +71,46 @@ pub async fn project_add_to(core: State<'_, CoreHandle>, file: String) -> Result
 #[tauri::command]
 pub async fn project_resolve(core: State<'_, CoreHandle>, fact: Fact, choice: Choice) -> Result<CommandOut, String> {
     core.call(move |c| c.project_resolve(&fact, choice)).await
+}
+
+// ---------------------------------------------------------------- address book and parties
+
+#[tauri::command]
+pub async fn address_book(core: State<'_, CoreHandle>) -> Result<AddressBook, String> {
+    core.call_r(|c| c.address_book()).await
+}
+
+/// Adds (`key` empty) or changes a company of the address book; the open project follows.
+#[tauri::command]
+pub async fn address_book_set(core: State<'_, CoreHandle>, key: String, company: BookCompany) -> Result<BookOut, String> {
+    core.call_r(move |c| c.address_book_set(&key, company)).await
+}
+
+#[tauri::command]
+pub async fn address_book_remove(core: State<'_, CoreHandle>, key: String) -> Result<BookOut, String> {
+    core.call_r(move |c| c.address_book_remove(&key)).await
+}
+
+/// Reads companies and people from a vCard, CSV or Excel file into the address book.
+#[tauri::command]
+pub async fn address_book_import(core: State<'_, CoreHandle>, file: String) -> Result<BookOut, String> {
+    core.call_r(move |c| c.address_book_import(Path::new(&file))).await
+}
+
+#[tauri::command]
+pub async fn project_parties(core: State<'_, CoreHandle>) -> Result<Vec<PartyRow>, String> {
+    core.call(|c| c.project_parties()).await
+}
+
+/// Adds a company of the address book in a role to the open project (one undo step).
+#[tauri::command]
+pub async fn project_party_add(core: State<'_, CoreHandle>, role: PartyRole, company: String, contacts: Vec<String>) -> Result<CommandOut, String> {
+    core.call(move |c| c.project_party_add(role, &company, &contacts)).await
+}
+
+#[tauri::command]
+pub async fn project_party_remove(core: State<'_, CoreHandle>, id: ObjectId) -> Result<CommandOut, String> {
+    core.call(move |c| c.project_party_remove(id)).await
 }
 
 // ---------------------------------------------------------------- company profile
@@ -345,12 +389,40 @@ pub struct ListSetOut {
     changed: Vec<i64>,
 }
 
-/// Sets a value in rows of a list (one undo step).
+/// Sets a value in rows of a list (one undo step, checked by the rules).
 #[tauri::command]
 pub async fn list_set(core: State<'_, CoreHandle>, field: ListField, syms: Vec<kxmodel::PlacementId>, value: String) -> Result<Out<ListSetOut>, String> {
     core.call_r(move |c| -> Result<Out<ListSetOut>, String> {
-        let message = c.doc.list_set(field, &syms, &value)?;
-        Ok(stamp(c, ListSetOut { message, changed: c.doc.page_nums() }))
+        let out = c.list_set_cells(&[CellSet { field, syms, value }], false)?;
+        if let Some(r) = out.refused.into_iter().next() {
+            return Err(r.reason);
+        }
+        Ok(stamp(c, ListSetOut { message: out.message, changed: c.doc.page_nums() }))
+    })
+    .await
+}
+
+/// Devices the open AI proposal changed: the grid shows their rows in the AI colour.
+#[tauri::command]
+pub async fn list_ai_syms(core: State<'_, CoreHandle>) -> Result<Vec<kxmodel::PlacementId>, String> {
+    core.call(move |c| c.doc.proposal_placements()).await
+}
+
+#[derive(Serialize)]
+pub struct CellsSetOut {
+    #[serde(flatten)]
+    out: CellsOut,
+    changed: Vec<i64>,
+}
+
+/// Sets cells of the list grid (a typed value, a paste, a fill, a replace): one undo step, checked by the rules. A cell
+/// that cannot be set changes nothing and comes back with the reason, unless `valid_only`.
+#[tauri::command]
+pub async fn list_set_cells(core: State<'_, CoreHandle>, cells: Vec<CellSet>, valid_only: bool) -> Result<Out<CellsSetOut>, String> {
+    core.call_r(move |c| -> Result<Out<CellsSetOut>, String> {
+        let out = c.list_set_cells(&cells, valid_only)?;
+        let changed = if out.set > 0 { c.doc.page_nums() } else { vec![] };
+        Ok(stamp(c, CellsSetOut { out, changed }))
     })
     .await
 }

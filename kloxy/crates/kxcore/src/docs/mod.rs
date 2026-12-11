@@ -10,6 +10,7 @@ pub mod lists;
 pub mod listtable;
 pub mod macros;
 pub mod output;
+pub mod parties;
 pub(crate) mod pathguard;
 pub mod projdata;
 mod projsettings;
