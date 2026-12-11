@@ -1,14 +1,18 @@
 //! `cargo xtask check`: the one way to check the code, locally and in CI.
 //!
-//!   --crate a,b   formatting, Clippy, layers and tests of these crates only, while working (not enough for a commit)
-//!   (none)        formatting, Clippy, docs, layers, all tests, TypeScript, UI tests: before every commit
-//!   --deep        also the deep probes (`tief_…`); before merging into main, records the pass for the gate
-//!   --fast        formatting, Clippy, docs, layers and TypeScript, without tests
-//!   --all         also the parts unchanged since main (TypeScript and UI tests, xtask)
+//!   --crate a,b   formatting, Clippy, layers and tests of these crates only, while working; never queued
+//!   --filter f    with --crate: only the tests whose name contains f (`zeichnen::`, `paste`)
+//!   --fast        formatting, Clippy, docs, layers and TypeScript, without tests; never queued
+//!   (none)        what the branch changed since main: its crates and every crate that uses them, the frontend and
+//!                 xtask when touched; what `merge` runs, records the pass for the gate
+//!   --all         all crates and all parts, without the deep probes
+//!   --deep        all of it plus the deep probes (`tief_…`); what `verify` runs
 //!
-//! A full or deep check waits its turn in the machine-wide queue (`queue.rs`). On a branch it skips the frontend and the
-//! xtask steps when nothing in them changed since main: main only holds code that passed them.
+//! The changed-only level is enough for the gate: every crate it leaves out is byte for byte the same as on main, which
+//! passed. Flaky tests and slow drift are what `verify` is for. Full levels wait their turn in the machine-wide queue
+//! (`queue.rs`).
 
+use crate::affected::{self, Selection};
 use crate::util::{self, Args};
 use std::collections::{BTreeMap, VecDeque};
 use std::path::{Path, PathBuf};
@@ -17,66 +21,102 @@ use std::time::{Duration, Instant};
 
 pub fn run(args: &mut Args) -> Result<(), String> {
     let crates: Vec<String> = args.value("--crate").map(|v| v.split(',').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect()).unwrap_or_default();
+    let filter = args.value("--filter");
     let deep = args.flag("--deep");
     let fast = args.flag("--fast");
-    let all = args.flag("--all");
+    let all = args.flag("--all") || deep;
     args.done()?;
+    if filter.is_some() && crates.is_empty() {
+        return Err("--filter only with --crate".into());
+    }
 
     let root = util::root();
     let repo = util::repo();
     let branch = util::git_out(&repo, &["rev-parse", "--abbrev-ref", "HEAD"]).unwrap_or_default();
-    let _turn = if crates.is_empty() && !fast { Some(crate::queue::Turn::wait(&format!("check{} {branch}", if deep { " --deep" } else { "" }))?) } else { None };
-    let parts = if all { Parts::ALL } else { Parts::of(changed_since_main(&repo, &branch).as_deref()) };
-    // the gate trusts a deep run only for a committed, clean state
-    let pass_tree = if deep && crates.is_empty() { clean_head_tree(&repo) } else { None };
+    let level = if deep {
+        " --deep"
+    } else if all {
+        " --all"
+    } else {
+        ""
+    };
+    let _turn = if crates.is_empty() && !fast { Some(crate::queue::Turn::wait(&format!("check{level} {branch}"))?) } else { None };
+    // the gate trusts a run only for a committed, clean state
+    let pass_tree = if crates.is_empty() && !fast { clean_head_tree(&repo) } else { None };
 
-    let mut pkgs: Vec<String> = Vec::new();
-    for c in &crates {
-        pkgs.extend(["-p".to_string(), c.clone()]);
+    let sel = if !crates.is_empty() {
+        Selection { crates: Some(crates.iter().cloned().collect()), frontend: false, xtask: false, reason: None }
+    } else if all {
+        Selection::all(if deep { "--deep" } else { "--all" })
+    } else {
+        match changed_since_main(&repo, &branch) {
+            None => Selection::all("not on a branch"),
+            Some(files) => {
+                let (members, edges) = crate::layers::workspace(&root, &repo)?;
+                affected::select(&files, &members, &edges)
+            }
+        }
+    };
+    if crates.is_empty() {
+        print_selection(&sel);
     }
-    let scope: Vec<String> = if pkgs.is_empty() { vec!["--workspace".into()] } else { pkgs.clone() };
+
+    let pkgs: Vec<String> = sel.crates.iter().flatten().flat_map(|c| ["-p".to_string(), c.clone()]).collect();
+    let everything = sel.crates.is_none();
+    let any_crate = everything || !pkgs.is_empty();
+    let scope: Vec<String> = if everything { vec!["--workspace".into()] } else { pkgs.clone() };
     let jobs = (cpus() / 2).max(2);
     let mut steps = Steps::default();
 
-    let fmt_scope = if pkgs.is_empty() { vec!["--all".to_string()] } else { pkgs.clone() };
+    let fmt_scope = if everything || crates.is_empty() { vec!["--all".to_string()] } else { pkgs.clone() };
     steps.run("formatting", || util::status(util::cmd("cargo").current_dir(&root).arg("fmt").args(&fmt_scope).arg("--check")));
-    steps.run("clippy", || util::status(util::cmd("cargo").current_dir(&root).arg("clippy").args(&scope).args(["--all-targets", "--quiet", "--", "-D", "warnings"])));
+    if any_crate {
+        steps.run("clippy", || util::status(util::cmd("cargo").current_dir(&root).arg("clippy").args(&scope).args(["--all-targets", "--quiet", "--", "-D", "warnings"])));
+    }
     steps.run("docs", || util::status(util::cmd("node").current_dir(&repo).arg("kloxy/tools/docs.mjs")));
     steps.run("layers", || crate::layers::check(&root));
 
-    if !fast {
+    if !fast && any_crate {
         steps.run("test data", || missing_testdata(&repo));
-        steps.run("tests", || run_tests(&root, &scope, jobs, &["-q"]));
+        let test_args: Vec<&str> = match &filter {
+            Some(f) => vec!["-q", f.as_str()],
+            None => vec!["-q"],
+        };
+        steps.run("tests", || run_tests(&root, &scope, jobs, &test_args, filter.is_some()));
+        // ratchets read the sources of every crate; run them when their crate is not selected anyway
+        if !everything && crates.is_empty() {
+            for (krate, test, only) in affected::SCANS_ALL {
+                if !sel.crates.as_ref().is_some_and(|s| s.contains(*krate)) {
+                    let scope = ["-p".to_string(), krate.to_string(), "--test".into(), test.to_string()];
+                    let args: Vec<&str> = if only.is_empty() { vec!["-q"] } else { vec!["-q", only] };
+                    steps.run(&format!("ratchet {krate}/{test}"), || run_tests(&root, &scope, jobs, &args, true));
+                }
+            }
+        }
         if deep {
-            steps.run("deep probes (tief_)", || run_tests(&root, &scope, jobs, &["-q", "--ignored", "tief_"]));
+            steps.run("deep probes (tief_)", || run_tests(&root, &scope, jobs, &["-q", "--ignored", "tief_"], true));
         }
     }
 
     if crates.is_empty() {
         let desktop = root.join("desktop");
-        if parts.frontend {
+        if sel.frontend {
             if !desktop.join("node_modules").exists() {
                 steps.run("npm ci", || util::status(util::cmd("npm").current_dir(&desktop).args(["ci", "--silent"])));
             }
             steps.run("typescript", || util::status(util::cmd("npx").current_dir(&desktop).args(["tsc", "--noEmit"])));
-            steps.run("ui tests", || util::status(util::cmd("node").current_dir(&desktop).args(["--test", "tests/*.test.ts"])));
+            if !fast {
+                steps.run("ui tests", || util::status(util::cmd("node").current_dir(&desktop).args(["--test", "tests/*.test.ts"])));
+            }
         }
         // the tooling itself; its own workspace, so not part of the steps above
-        if parts.xtask {
+        if sel.xtask && !fast {
             let xtask = root.join("xtask");
             steps.run("xtask", || {
                 util::status(util::cmd("cargo").current_dir(&xtask).args(["fmt", "--check"]))?;
                 util::status(util::cmd("cargo").current_dir(&xtask).args(["clippy", "--all-targets", "--quiet", "--", "-D", "warnings"]))?;
                 util::status(util::cmd("cargo").current_dir(&xtask).args(["test", "--quiet"]))
             });
-        }
-        let skipped = parts.skipped();
-        if !skipped.is_empty() {
-            println!(
-                "
-unchanged since main, skipped: {} (`--all` runs them)",
-                skipped.join(", ")
-            );
         }
     }
 
@@ -85,8 +125,10 @@ unchanged since main, skipped: {} (`--all` runs them)",
         return Err(format!("FAILED: {}", steps.failed().join(", ")));
     }
     if !crates.is_empty() {
-        println!("Crates passed ({}). Before a commit run the full check.", crates.join(","));
-    } else if deep {
+        println!("Crates passed ({}). Before a commit also run `cargo xtask check --fast`.", crates.join(","));
+    } else if fast {
+        println!("All passed (no tests).");
+    } else {
         match pass_tree {
             Some(tree) if clean_head_tree(&repo).as_deref() == Some(tree.as_str()) => {
                 crate::gate::record_pass(&tree)?;
@@ -94,30 +136,19 @@ unchanged since main, skipped: {} (`--all` runs them)",
             }
             _ => println!("All passed. Not recorded for the gate: the worktree had uncommitted changes or HEAD moved."),
         }
-    } else {
-        println!("All passed.");
     }
     Ok(())
 }
 
-/// Parts of the check that run only when something in them changed.
-#[derive(Debug, PartialEq)]
-struct Parts {
-    frontend: bool,
-    xtask: bool,
-}
-
-impl Parts {
-    const ALL: Parts = Parts { frontend: true, xtask: true };
-
-    /// From the files changed since main; without them (on main, in CI) everything runs.
-    fn of(changed: Option<&[String]>) -> Parts {
-        let Some(files) = changed else { return Parts::ALL };
-        Parts { frontend: files.iter().any(|f| f.starts_with("kloxy/desktop/") && !f.starts_with("kloxy/desktop/src-tauri/")), xtask: files.iter().any(|f| f.starts_with("kloxy/xtask/")) }
+fn print_selection(sel: &Selection) {
+    match (&sel.crates, &sel.reason) {
+        (None, reason) => println!("checking all crates ({})", reason.as_deref().unwrap_or("")),
+        (Some(c), _) if c.is_empty() => println!("no crate changed since main: no Rust tests"),
+        (Some(c), _) => println!("changed since main, with the crates using them: {}", c.iter().cloned().collect::<Vec<_>>().join(", ")),
     }
-
-    fn skipped(&self) -> Vec<&'static str> {
-        [(!self.frontend).then_some("typescript, ui tests"), (!self.xtask).then_some("xtask")].into_iter().flatten().collect()
+    let skipped: Vec<&str> = [(!sel.frontend).then_some("typescript, ui tests"), (!sel.xtask).then_some("xtask")].into_iter().flatten().collect();
+    if !skipped.is_empty() {
+        println!("unchanged since main, skipped: {} (`--all` runs everything)", skipped.join(", "));
     }
 }
 
@@ -228,7 +259,8 @@ struct Done {
 /// Builds the test binaries and runs them in parallel, each once with all its tests and its own empty `APPDATA`.
 /// Not one process per test: on Windows a process start costs 0.2–1.5 s, more than most tests. Binaries that took
 /// over 30 s last time are split into up to four processes, slowest first. Times per binary: `target/check-times.json`.
-fn run_tests(root: &Path, scope: &[String], jobs: usize, test_args: &[&str]) -> Result<(), String> {
+/// A `partial` run (filtered, deep probes) is not split and keeps no times.
+fn run_tests(root: &Path, scope: &[String], jobs: usize, test_args: &[&str], partial: bool) -> Result<(), String> {
     let out = util::cmd("cargo")
         .current_dir(root)
         .arg("test")
@@ -255,12 +287,11 @@ fn run_tests(root: &Path, scope: &[String], jobs: usize, test_args: &[&str]) -> 
 
     let times_file = root.join("target").join("check-times.json");
     let mut times: BTreeMap<String, f64> = std::fs::read_to_string(&times_file).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
-    let ignored_run = test_args.contains(&"--ignored");
     let mut work = Vec::new();
     for (key, exe, dir) in bins {
         let t = times.get(&key).copied();
         let mut parts = match t {
-            Some(t) if !ignored_run => ((t / 30.0).ceil() as usize).clamp(1, 4),
+            Some(t) if !partial => ((t / 30.0).ceil() as usize).clamp(1, 4),
             _ => 1,
         };
         let names = if parts > 1 { list_tests(&exe, &dir) } else { Vec::new() };
@@ -283,7 +314,7 @@ fn run_tests(root: &Path, scope: &[String], jobs: usize, test_args: &[&str]) -> 
     for d in &bad {
         println!("\n--- FAILED in {}\n{}", d.key, d.text);
     }
-    if !ignored_run {
+    if !partial {
         let mut sums: BTreeMap<String, f64> = BTreeMap::new();
         for d in &done {
             *sums.entry(d.key.clone()).or_default() += d.secs;
@@ -382,18 +413,6 @@ fn summary(text: &str) -> (u64, u64) {
 
 #[cfg(test)]
 mod tests {
-    use super::Parts;
-
-    #[test]
-    fn only_changed_parts_run_on_a_branch() {
-        let files = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
-        assert_eq!(Parts::of(None), Parts::ALL, "on main everything runs");
-        assert_eq!(Parts::of(Some(&files(&["kloxy/crates/kxmodel/src/lib.rs", "kloxy/desktop/src-tauri/src/main.rs"]))), Parts { frontend: false, xtask: false });
-        assert_eq!(Parts::of(Some(&files(&["kloxy/desktop/src/app.tsx"]))), Parts { frontend: true, xtask: false });
-        assert_eq!(Parts::of(Some(&files(&["kloxy/xtask/src/check.rs"]))), Parts { frontend: false, xtask: true });
-        assert_eq!(Parts::of(Some(&[])).skipped(), vec!["typescript, ui tests", "xtask"]);
-    }
-
     #[test]
     fn summary_counts_passed_and_failed() {
         let text = "test result: ok. 12 passed; 0 failed; 1 ignored; 0 measured\ntest result: FAILED. 3 passed; 2 failed; 0 ignored";

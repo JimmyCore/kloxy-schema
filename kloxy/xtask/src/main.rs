@@ -1,17 +1,19 @@
 //! Project tasks, run from `kloxy/` as `cargo xtask <task>`.
 //!
-//!   check [--crate a,b] [--deep] [--fast] [--all]
-//!                                           formatting, Clippy, docs, tests, TypeScript
-//!   merge <branch>                          merge main in, check --deep if needed, fast-forward main; queued
+//!   check [--crate a,b [--filter f]] [--fast] [--all] [--deep]
+//!                                           formatting, Clippy, docs, tests, TypeScript; by default what changed
+//!   merge <branch>                          merge main in, check if needed, fast-forward main; queued
+//!   verify [--if-new] [--status]            everything incl. deep probes on main, in its own worktree
 //!   worktree new <name>                     own branch and folder next to the main folder
 //!   worktree remove <name> [--force]        unlink shared data first, then remove
 //!   clean [--dry-run] [--release] [--idle <min>] [--auto]
 //!                                           delete idle build folders and merged, idle worktrees
 //!   testdata                                restore vendor/ and Schema_A3 from the public download
-//!   gate install | status                   main only moves to a commit that passed `check --deep`
+//!   gate install | status                   main only moves to a commit that passed `check`
 //!   benchmark [--only a,b] [--limit <usd>] [--max-cost <usd>]
 //!                                           AI benchmark with a real model (costs money)
 
+mod affected;
 mod check;
 mod clean;
 mod gate;
@@ -20,14 +22,16 @@ mod merge;
 mod queue;
 mod testdata;
 mod util;
+mod verify;
 mod worktree;
 
 use std::process::ExitCode;
 use util::Args;
 
-const USAGE: &str = "usage: cargo xtask <check|merge|worktree|clean|testdata|gate|benchmark> [options]
-  check [--crate a,b] [--deep] [--fast] [--all]
+const USAGE: &str = "usage: cargo xtask <check|merge|verify|worktree|clean|testdata|gate|benchmark> [options]
+  check [--crate a,b [--filter f]] [--fast] [--all] [--deep]
   merge <branch>
+  verify [--if-new] [--status]
   worktree new <name> | worktree remove <name> [--force]
   clean [--dry-run] [--release] [--idle <minutes>] [--auto]
   testdata
@@ -39,6 +43,7 @@ fn main() -> ExitCode {
     let result = match args.next().as_deref() {
         Some("check") => check::run(&mut args),
         Some("merge") => merge::run(&mut args),
+        Some("verify") => verify::run(&mut args),
         Some("worktree") => worktree::run(&mut args),
         Some("clean") => clean::run(&mut args),
         Some("testdata") => testdata::run(&mut args),

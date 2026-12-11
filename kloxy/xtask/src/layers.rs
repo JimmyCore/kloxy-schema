@@ -27,11 +27,7 @@ pub struct Edge {
 }
 
 pub fn check(root: &Path) -> Result<(), String> {
-    let out = util::cmd("cargo").current_dir(root).args(["metadata", "--format-version", "1", "--no-deps", "--offline"]).output().map_err(|e| format!("cargo metadata: {e}"))?;
-    if !out.status.success() {
-        return Err(format!("cargo metadata failed: {}", String::from_utf8_lossy(&out.stderr)));
-    }
-    let meta: serde_json::Value = serde_json::from_slice(&out.stdout).map_err(|e| format!("cargo metadata: {e}"))?;
+    let meta = metadata(root)?;
     let (crates, edges) = read_metadata(&meta);
     let problems = violations(&crates, &edges);
     if problems.is_empty() {
@@ -40,6 +36,37 @@ pub fn check(root: &Path) -> Result<(), String> {
     } else {
         Err(format!("{}\nAllowed layers are in kloxy/xtask/src/layers.rs and docs/reference/architecture.md.", problems.join("\n")))
     }
+}
+
+fn metadata(root: &Path) -> Result<serde_json::Value, String> {
+    let out = util::cmd("cargo").current_dir(root).args(["metadata", "--format-version", "1", "--no-deps", "--offline"]).output().map_err(|e| format!("cargo metadata: {e}"))?;
+    if !out.status.success() {
+        return Err(format!("cargo metadata failed: {}", String::from_utf8_lossy(&out.stderr)));
+    }
+    serde_json::from_slice(&out.stdout).map_err(|e| format!("cargo metadata: {e}"))
+}
+
+/// Crate name and its folder relative to the repository (`kloxy/crates/kxewf`).
+pub type Member = (String, String);
+
+/// Workspace crates with their folders, and the edges between them.
+pub fn workspace(root: &Path, repo: &Path) -> Result<(Vec<Member>, Vec<Edge>), String> {
+    let meta = metadata(root)?;
+    let (_, edges) = read_metadata(&meta);
+    let base = slash(repo);
+    let mut members = Vec::new();
+    for p in meta["packages"].as_array().into_iter().flatten() {
+        let (Some(name), Some(manifest)) = (p["name"].as_str(), p["manifest_path"].as_str()) else { continue };
+        let dir = slash(Path::new(manifest).parent().unwrap_or(Path::new("")));
+        let rel = dir.strip_prefix(&base).map_or(dir.clone(), |r| r.trim_start_matches('/').to_string());
+        members.push((name.to_string(), rel));
+    }
+    Ok((members, edges))
+}
+
+/// Lower-case path with forward slashes, for comparing paths from git and cargo on Windows.
+fn slash(p: &Path) -> String {
+    p.to_string_lossy().replace('\\', "/").trim_end_matches('/').to_lowercase()
 }
 
 /// Workspace crates and the edges between them.

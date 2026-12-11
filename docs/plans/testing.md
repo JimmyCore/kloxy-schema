@@ -2,13 +2,14 @@
 id: TEST
 title: Fast, reliable, findable tests
 status: active
-branch: t4-schwer
+branch: test-tiers
 ---
 
 ## Goal
 
-Agents check their work in seconds to a few minutes, no test passes silently on missing data, and every function's
-test is easy to find. How to test is in [guides/testing.md](../guides/testing.md).
+Agents check their work in seconds to a few minutes, a merge tests only what it can affect, main is verified
+completely once a day, no test passes silently on missing data, and every function's test is easy to find and exists
+once. How to test is in [guides/testing.md](../guides/testing.md).
 
 ## Stages
 
@@ -19,3 +20,5 @@ test is easy to find. How to test is in [guides/testing.md](../guides/testing.md
 | TEST-T3 | One test binary per crate, files named and merged by function | duplicates removed | done (96 test binaries → 14, `tests/it/<area>/<topic>.rs`; round files split, left `zeichnen/workspace.rs`) |
 | TEST-T4 | Own data: domain tests on Mehrzweckhalle Nord or sheets in memory; `Schema_A3` only in the `kxewf` corpus | ratchet for foreign data at 0 outside `kxewf` | active (kxcore domain tests moved, 456 → 296 calls; next `sps/station.rs` (30), `kxsdk` `agent_tools_tests.rs` (29, also needs the `vendor/` library), `kxcore` src test modules) |
 | TEST-T5 | Rules in `CLAUDE.md`: where a test goes, no silent skips, no `sleep`, a test over 5 s is a deep probe | rules written and checked | active |
+| TEST-T6 | Levels by change: `--filter` while working, merge checks the changed crates and their users, `cargo xtask verify` runs everything on main daily and before a release | a merge of an upper crate no longer runs all tests; verification logged | active |
+| TEST-T7 | Smaller suite: tests without a check removed, the same scenario tested once at the lowest layer, slow tests made faster or turned into deep probes | no test without an assertion; `kxcore` tests under 4 min CPU | active |
