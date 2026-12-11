@@ -8,7 +8,10 @@
 //! - [`history`]: undo steps of the project, merged with what someone else did since.
 //! - [`drawing`]: elements kept apart from any sheet, to be placed again (macros, typicals).
 //!
-//! This crate knows no other format; converting from and to EWF is done above it.
+//! This crate knows no other format; converting from and to EWF is done above it. It reads files from outside, so it has
+//! no `unsafe` code.
+
+#![forbid(unsafe_code)]
 
 pub mod draw;
 pub mod drawing;

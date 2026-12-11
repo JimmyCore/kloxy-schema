@@ -48,7 +48,7 @@ fn write_manifest(root: &Path, m: &[(String, u64)]) -> std::io::Result<()> {
 
 /// Text of an index file: UTF-8, else MacRoman (like [`crate::library::Library::open`]); `None` if it is missing.
 pub(crate) fn read_text(p: &Path) -> Option<String> {
-    std::fs::read(p).ok().map(|b| crate::text::decode(&b))
+    crate::raw::read_limited(p).ok().map(|b| crate::text::decode(&b))
 }
 
 /// Writes a library folder `<dir>/<name>.ewl` with the sector `sector` (other sectors of the folder stay).

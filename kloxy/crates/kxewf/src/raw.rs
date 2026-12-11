@@ -16,11 +16,44 @@
 //!
 //! Parsing followed by [`RawFile::to_bytes`] reproduces the input byte for
 //! byte. Everything above this layer works on these structures.
+//!
+//! The files come from outside: a reader refuses what is over a limit ([`MAX_FILE_BYTES`], [`MAX_LINES`]) with an
+//! error and never panics.
 
 use std::fmt;
 
 /// Size of the binary file header.
 pub const HEADER_LEN: usize = 256;
+
+/// Largest file a reader takes, in bytes. The largest real files (pages, symbols, a project file) are some 150 KB;
+/// a big project file with pictures stays far below this.
+pub const MAX_FILE_BYTES: usize = 128 * 1024 * 1024;
+
+/// Most lines of one file (a payload counts as one line). A real page has a few thousand; the limit keeps a file of
+/// empty lines from growing into gigabytes of records.
+pub const MAX_LINES: usize = 1_000_000;
+
+/// Reads a file of the format: refused with `InvalidData` before reading when it is over [`MAX_FILE_BYTES`].
+pub fn read_limited(path: &std::path::Path) -> std::io::Result<Vec<u8>> {
+    read_up_to(path, MAX_FILE_BYTES)
+}
+
+fn read_up_to(path: &std::path::Path, limit: usize) -> std::io::Result<Vec<u8>> {
+    use std::io::Read;
+    let file = std::fs::File::open(path)?;
+    let size = file.metadata().map(|m| m.len()).unwrap_or(0);
+    let refused = |size: u64| std::io::Error::new(std::io::ErrorKind::InvalidData, ParseError::too_large(size, limit));
+    if size > limit as u64 {
+        return Err(refused(size));
+    }
+    // a file that grows while it is read is cut at the limit and refused
+    let mut data = Vec::with_capacity(size as usize);
+    file.take(limit as u64 + 1).read_to_end(&mut data)?;
+    if data.len() > limit {
+        return Err(refused(data.len() as u64));
+    }
+    Ok(data)
+}
 
 /// One logical line. `text` excludes the terminating `\n`.
 /// A length-prefixed line (`text N`, `Text N`, `data N`) carries its payload.
@@ -310,6 +343,18 @@ pub struct RawFile {
 pub enum ParseError {
     TooShort,
     NotText(String),
+    /// a limit of the reader is exceeded; the text names it
+    Limit(String),
+}
+
+impl ParseError {
+    fn too_large(size: u64, limit: usize) -> ParseError {
+        ParseError::Limit(format!("Die Datei ist zu gross: {} MB, erlaubt sind höchstens {} MB.", size.div_ceil(1024 * 1024), limit / (1024 * 1024)))
+    }
+
+    fn too_many_lines() -> ParseError {
+        ParseError::Limit(format!("Die Datei hat zu viele Zeilen: erlaubt sind höchstens {MAX_LINES}."))
+    }
 }
 
 impl fmt::Display for ParseError {
@@ -317,6 +362,7 @@ impl fmt::Display for ParseError {
         match self {
             ParseError::TooShort => write!(f, "Datei kürzer als 256 Byte Kopf"),
             ParseError::NotText(m) => write!(f, "kein EWF-Textformat (Kennung {m})"),
+            ParseError::Limit(m) => write!(f, "{m}"),
         }
     }
 }
@@ -400,6 +446,8 @@ fn payload_len(text: &[u8]) -> Option<usize> {
 struct Lexer<'a> {
     data: &'a [u8],
     pos: usize,
+    /// lines read so far
+    lines: usize,
 }
 
 impl<'a> Lexer<'a> {
@@ -424,10 +472,11 @@ impl<'a> Lexer<'a> {
             return None;
         }
         let mut line = Line::new(text.to_vec());
+        self.lines += 1;
         let start = self.pos + adv;
         if let Some(n) = payload_len(text) {
-            // payload + '\n'
-            if start + n < self.data.len() && self.data[start + n] == b'\n' {
+            // payload + newline (a length past the end of the file cannot match)
+            if start.checked_add(n).is_some_and(|end| end < self.data.len() && self.data[end] == b'\n') {
                 line.payload = Some(self.data[start..start + n].to_vec());
                 self.pos = start + n + 1;
                 return Some(line);
@@ -441,6 +490,9 @@ impl<'a> Lexer<'a> {
 
 impl RawFile {
     pub fn parse(data: &[u8]) -> Result<RawFile, ParseError> {
+        if data.len() > MAX_FILE_BYTES {
+            return Err(ParseError::too_large(data.len() as u64, MAX_FILE_BYTES));
+        }
         if data.len() < HEADER_LEN {
             return Err(ParseError::TooShort);
         }
@@ -449,7 +501,7 @@ impl RawFile {
             _ => return Err(ParseError::NotText(String::from_utf8_lossy(&data[4..12.min(data.len())]).into())),
         }
         let header = data[..HEADER_LEN].to_vec();
-        let mut lx = Lexer { data, pos: HEADER_LEN };
+        let mut lx = Lexer { data, pos: HEADER_LEN, lines: 0 };
         let mut items = Vec::new();
         let mut eof = false;
 
@@ -460,6 +512,9 @@ impl RawFile {
                 lx.pos = save;
                 break;
             };
+            if lx.lines > MAX_LINES {
+                return Err(ParseError::too_many_lines());
+            }
             if line.is("EOF") {
                 eof = true;
                 break;
@@ -469,6 +524,9 @@ impl RawFile {
                 let mut sec = Section { head: line, entries: Vec::new(), end: None };
                 let mut cur: Option<Record> = None;
                 while let Some(l) = lx.next_line() {
+                    if lx.lines > MAX_LINES {
+                        return Err(ParseError::too_many_lines());
+                    }
                     if let Some(r) = cur.as_mut() {
                         if l.is("End") {
                             r.end = Some(l);
@@ -580,6 +638,19 @@ mod tests {
         h[2] = 1;
         h[4..12].copy_from_slice(magic);
         h
+    }
+
+    #[test]
+    fn a_file_over_the_limit_is_refused_before_it_is_read() {
+        let dir = std::env::temp_dir().join(format!("kxewf-limit-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let p = dir.join("a.ewd");
+        std::fs::write(&p, vec![b'x'; 3 * 1024 * 1024]).unwrap();
+        assert_eq!(read_up_to(&p, 3 * 1024 * 1024).unwrap().len(), 3 * 1024 * 1024);
+        let e = read_up_to(&p, 2 * 1024 * 1024).unwrap_err();
+        assert_eq!(e.kind(), std::io::ErrorKind::InvalidData);
+        assert!(e.to_string().contains("höchstens 2 MB"), "{e}");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

@@ -1,11 +1,26 @@
 //! Canonical text of the files and safe writing: the same data gives the same bytes (keys in the order of the types,
 //! numbers rounded to 0.0001 and written the shortest way), a file is replaced only when its text changed, and always
 //! through a temporary file, so a crash leaves the old or the new file, never half of one.
+//!
+//! The files may come from outside: a reader refuses what is over a limit ([`MAX_FILE_BYTES`], [`MAX_ROWS`],
+//! [`MAX_LINE_BYTES`], [`MAX_DEPTH`]) with an error that names it, and never panics.
 
 use crate::file::{DeviceRec, FormRec, PlacementRec, PotentialRec, ProjectData, ProjectFile, SheetFile, SheetHead, SymbolRec, FORMAT, VERSION};
 use serde::de::DeserializeOwned;
 use serde::Serialize;
 use std::path::Path;
+
+/// Largest file a reader takes, in bytes. A real sheet file is some 100 KB; a whole big project stays far below this.
+pub const MAX_FILE_BYTES: usize = 128 * 1024 * 1024;
+
+/// Most rows (non-empty lines) of one file. A real file has a few thousand.
+pub const MAX_ROWS: usize = 1_000_000;
+
+/// Longest row, in bytes. A real row (a device with all its parts) is a few KB.
+pub const MAX_LINE_BYTES: usize = 16 * 1024 * 1024;
+
+/// Deepest nesting of arrays and objects in a row. The files nest to about 6.
+pub const MAX_DEPTH: usize = 64;
 
 /// Why a project could not be read. The text is German, for the user.
 #[derive(Debug)]
@@ -14,6 +29,8 @@ pub enum ReadError {
     /// file, line (from 1), what is wrong
     Bad(String, usize, String),
     NotKloxy(String),
+    /// file, which limit is exceeded
+    Limit(String, String),
 }
 
 impl std::fmt::Display for ReadError {
@@ -22,6 +39,7 @@ impl std::fmt::Display for ReadError {
             ReadError::Io(file, e) => write!(f, "{file} lässt sich nicht lesen: {e}"),
             ReadError::Bad(file, line, what) => write!(f, "{file}, Zeile {line}: {what}"),
             ReadError::NotKloxy(what) => write!(f, "Kein kloxy-Schema: {what}"),
+            ReadError::Limit(file, what) => write!(f, "{file}: {what}"),
         }
     }
 }
@@ -44,9 +62,64 @@ pub fn lines<T: Serialize>(rows: &[T]) -> String {
     out
 }
 
+fn too_large(file: &str, size: usize) -> ReadError {
+    ReadError::Limit(file.to_string(), format!("Die Datei ist zu gross: {} MB, erlaubt sind höchstens {} MB.", size.div_ceil(1024 * 1024), MAX_FILE_BYTES / (1024 * 1024)))
+}
+
+/// How deep arrays and objects are nested in `json` (strings skipped); `0` for a plain value.
+pub fn depth(json: &str) -> usize {
+    let (mut now, mut max, mut in_str, mut skip) = (0usize, 0usize, false, false);
+    for b in json.bytes() {
+        if in_str {
+            match (skip, b) {
+                (true, _) => skip = false,
+                (false, b'\\') => skip = true,
+                (false, b'"') => in_str = false,
+                _ => {}
+            }
+            continue;
+        }
+        match b {
+            b'"' => in_str = true,
+            b'[' | b'{' => {
+                now += 1;
+                max = max.max(now);
+            }
+            b']' | b'}' => now = now.saturating_sub(1),
+            _ => {}
+        }
+    }
+    max
+}
+
+/// One value of the text `json` (a row or a whole file): refused with a limit message when it is nested deeper than
+/// [`MAX_DEPTH`], otherwise as `serde_json` reads it.
+fn parse_value<T: DeserializeOwned>(file: &str, line: usize, json: &str) -> Result<T, ReadError> {
+    if depth(json) > MAX_DEPTH {
+        return Err(ReadError::Limit(file.to_string(), format!("Zeile {line}: zu tief verschachtelt, erlaubt sind höchstens {MAX_DEPTH} Ebenen.")));
+    }
+    serde_json::from_str(json).map_err(|e| ReadError::Bad(file.to_string(), line, e.to_string()))
+}
+
+/// The non-empty lines of `text` with their numbers (from 1), after the limits of the file: its size, the number of
+/// rows and the length of a row.
+fn rows<'a>(file: &str, text: &'a str) -> Result<Vec<(usize, &'a str)>, ReadError> {
+    if text.len() > MAX_FILE_BYTES {
+        return Err(too_large(file, text.len()));
+    }
+    let rows: Vec<(usize, &str)> = text.lines().enumerate().filter(|(_, l)| !l.trim().is_empty()).map(|(n, l)| (n + 1, l)).take(MAX_ROWS + 1).collect();
+    if rows.len() > MAX_ROWS {
+        return Err(ReadError::Limit(file.to_string(), format!("Die Datei hat zu viele Zeilen: erlaubt sind höchstens {MAX_ROWS}.")));
+    }
+    if let Some((n, l)) = rows.iter().find(|(_, l)| l.len() > MAX_LINE_BYTES) {
+        return Err(ReadError::Limit(file.to_string(), format!("Zeile {n} ist zu lang: {} MB, erlaubt sind höchstens {} MB.", l.len().div_ceil(1024 * 1024), MAX_LINE_BYTES / (1024 * 1024))));
+    }
+    Ok(rows)
+}
+
 /// Reads JSON Lines; empty lines are skipped.
 pub fn parse_lines<T: DeserializeOwned>(file: &str, text: &str) -> Result<Vec<T>, ReadError> {
-    text.lines().enumerate().filter(|(_, l)| !l.trim().is_empty()).map(|(n, l)| serde_json::from_str(l).map_err(|e| ReadError::Bad(file.to_string(), n + 1, e.to_string()))).collect()
+    rows(file, text)?.into_iter().map(|(n, l)| parse_value(file, n, l)).collect()
 }
 
 /// Rewrites the numbers with a fraction or an exponent: rounded to 0.0001, `-0` as `0`, the shortest form. Whole
@@ -116,10 +189,10 @@ pub fn sheet_text(sheet: &SheetFile) -> String {
 
 /// Reads a sheet file.
 pub fn read_sheet(file: &str, text: &str) -> Result<SheetFile, ReadError> {
-    let mut rows = text.lines().enumerate().filter(|(_, l)| !l.trim().is_empty());
+    let mut rows = rows(file, text)?.into_iter();
     let (n, first) = rows.next().ok_or_else(|| ReadError::Bad(file.to_string(), 1, "Die Datei ist leer.".into()))?;
-    let head: SheetHead = serde_json::from_str(first).map_err(|e| ReadError::Bad(file.to_string(), n + 1, e.to_string()))?;
-    let items = rows.map(|(n, l)| serde_json::from_str(l).map_err(|e| ReadError::Bad(file.to_string(), n + 1, e.to_string()))).collect::<Result<Vec<_>, _>>()?;
+    let head: SheetHead = parse_value(file, n, first)?;
+    let items = rows.map(|(n, l)| parse_value(file, n, l)).collect::<Result<Vec<_>, _>>()?;
     Ok(SheetFile { head, items })
 }
 
@@ -159,23 +232,43 @@ pub fn project_texts(data: &ProjectData) -> Vec<(&'static str, String)> {
     ]
 }
 
+/// The bytes of a file, refused with `InvalidData` before reading when it is over [`MAX_FILE_BYTES`].
+pub fn read_limited(path: &Path) -> std::io::Result<Vec<u8>> {
+    use std::io::Read;
+    let file = std::fs::File::open(path)?;
+    let refused = |size: usize| std::io::Error::new(std::io::ErrorKind::InvalidData, too_large(&path.display().to_string(), size).to_string());
+    let size = file.metadata().map(|m| m.len()).unwrap_or(0);
+    if size > MAX_FILE_BYTES as u64 {
+        return Err(refused(size as usize));
+    }
+    // a file that grows while it is read is cut at the limit and refused
+    let mut data = Vec::with_capacity(size as usize);
+    file.take(MAX_FILE_BYTES as u64 + 1).read_to_end(&mut data)?;
+    if data.len() > MAX_FILE_BYTES {
+        return Err(refused(data.len()));
+    }
+    Ok(data)
+}
+
+/// The text of a file within the limits.
 fn read_text(dir: &Path, name: &str) -> Result<String, ReadError> {
-    std::fs::read_to_string(dir.join(name)).map_err(|e| ReadError::Io(name.to_string(), e))
+    let data = read_limited(&dir.join(name)).map_err(|e| ReadError::Io(name.to_string(), e))?;
+    String::from_utf8(data).map_err(|_| ReadError::Io(name.to_string(), std::io::Error::new(std::io::ErrorKind::InvalidData, "Die Datei ist kein gültiger UTF-8-Text.")))
 }
 
 /// A project-wide file that may be missing (no devices yet).
 fn read_rows<T: DeserializeOwned>(dir: &Path, name: &str) -> Result<Vec<T>, ReadError> {
-    match std::fs::read_to_string(dir.join(name)) {
+    match read_text(dir, name) {
         Ok(t) => parse_lines(name, &t),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
-        Err(e) => Err(ReadError::Io(name.to_string(), e)),
+        Err(ReadError::Io(_, e)) if e.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
+        Err(e) => Err(e),
     }
 }
 
 /// Reads the project-wide files of a folder (the sheets load on demand).
 pub fn read_project(dir: &Path) -> Result<ProjectData, ReadError> {
     let text = read_text(dir, PROJECT)?;
-    let project: ProjectFile = serde_json::from_str(text.trim()).map_err(|e| ReadError::Bad(PROJECT.into(), 1, e.to_string()))?;
+    let project: ProjectFile = parse_value(PROJECT, 1, text.trim())?;
     if project.format != FORMAT {
         return Err(ReadError::NotKloxy(format!("{PROJECT} nennt das Format «{}».", project.format)));
     }
@@ -229,7 +322,7 @@ pub fn sheet_number(name: &str) -> Option<i64> {
 pub fn folder_files(dir: &Path) -> std::io::Result<Files> {
     let mut out = Files::new();
     for name in PROJECT_FILES {
-        match std::fs::read(dir.join(name)) {
+        match read_limited(&dir.join(name)) {
             Ok(data) => {
                 out.insert(name.to_string(), data);
             }
@@ -241,7 +334,7 @@ pub fn folder_files(dir: &Path) -> std::io::Result<Files> {
         for e in rd {
             let name = format!("{SHEETS}/{}", e?.file_name().to_string_lossy());
             if sheet_number(&name).is_some() {
-                out.insert(name.clone(), std::fs::read(dir.join(&name))?);
+                out.insert(name.clone(), read_limited(&dir.join(&name))?);
             }
         }
     }

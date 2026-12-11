@@ -154,7 +154,7 @@ impl Translation {
     }
 
     pub fn load(path: &Path) -> std::io::Result<Translation> {
-        Ok(Translation::parse(&std::fs::read(path)?))
+        Ok(Translation::parse(&crate::raw::read_limited(path)?))
     }
 
     /// Translation of a whole text, if the table knows it.

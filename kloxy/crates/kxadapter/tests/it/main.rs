@@ -4,3 +4,4 @@ mod adapter;
 mod ewf;
 mod sync;
 mod twin;
+mod untrusted;

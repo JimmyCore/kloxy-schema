@@ -296,7 +296,7 @@ impl Session {
         if target.exists() {
             return Err(std::io::Error::other(format!("{} existiert bereits", target.display())));
         }
-        let data = std::fs::read(template_ewf.join("main.ewm"))?;
+        let data = crate::raw::read_limited(&template_ewf.join("main.ewm"))?;
         let mut main = crate::raw::RawFile::parse(&data).map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
         main.clear_tail();
         for name in ["PAGES", "TYPES", "KENNZEICHEN", "SYMBOLS", "KLEMMEN", "CONNECT", "CABINET"] {

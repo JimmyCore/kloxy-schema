@@ -43,8 +43,13 @@ pub fn page_file_name(num: i64) -> String {
 
 impl Project {
     pub fn open(dir: &Path) -> std::io::Result<Project> {
-        let data = std::fs::read(dir.join("main.ewm"))?;
-        let main = RawFile::parse(&data).map_err(|e: ParseError| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
+        let data = crate::raw::read_limited(&dir.join("main.ewm"))?;
+        Project::parse(dir, &data).map_err(|e: ParseError| std::io::Error::new(std::io::ErrorKind::InvalidData, e))
+    }
+
+    /// The project of the bytes of its `main.ewm`; the page files are in `dir`.
+    pub fn parse(dir: &Path, data: &[u8]) -> Result<Project, ParseError> {
+        let main = RawFile::parse(data)?;
         let mut p = Project { dir: dir.to_path_buf(), main: std::sync::Arc::new(main), pages: Vec::new(), main_modified: false };
         p.reload_pages();
         Ok(p)
@@ -119,7 +124,7 @@ impl Project {
     }
 
     pub fn next_sym_index(&self) -> i64 {
-        self.symbols().map(rec_index).max().unwrap_or(0) + 1
+        self.symbols().map(rec_index).max().unwrap_or(0).saturating_add(1)
     }
 
     /// Resets the "changed" flag of main.ewm (used when restoring an unchanged state).
@@ -223,7 +228,7 @@ impl Project {
                 return rec_index(r);
             }
         }
-        let idx = self.kens().map(rec_index).max().unwrap_or(0) + 1;
+        let idx = self.kens().map(rec_index).max().unwrap_or(0).saturating_add(1);
         let mut r = Record::new(format!("Ken {idx}"));
         r.lines.push(Line::new("used 0"));
         r.lines.push(Line::new(format!("kind {kind}")));
@@ -288,7 +293,7 @@ impl Project {
 
     /// Adds a page to PAGES (sorted by num) and returns its Pge index.
     pub fn add_page(&mut self, num: i64, fmt: &str, txt: &str, anl: &str, ort: &str, today: &str) -> i64 {
-        let idx = self.pages.iter().map(|p| p.index).max().unwrap_or(0) + 1;
+        let idx = self.pages.iter().map(|p| p.index).max().unwrap_or(0).saturating_add(1);
         let mut r = Record::new(format!("Pge {idx}"));
         for (k, v) in [("num", num.to_string()), ("idx", "-".into()), ("fmt", fmt.into()), ("cre", today.into()), ("mod", today.into()), ("anl", anl.into()), ("ort", ort.into()), ("txt", txt.into())]
         {

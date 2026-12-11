@@ -26,9 +26,22 @@ impl Drawing {
         serde_json::to_string_pretty(self).unwrap_or_default()
     }
 
-    /// The drawing of a file's text.
+    /// The drawing of a file's text. Text over the limits of the files ([`crate::io::MAX_FILE_BYTES`],
+    /// [`crate::io::MAX_DEPTH`]) is refused with a message that names the limit.
     pub fn from_text(text: &str) -> Result<Drawing, String> {
+        if text.len() > crate::io::MAX_FILE_BYTES {
+            return Err(format!("Die Zeichnung ist zu gross: {} MB, erlaubt sind höchstens {} MB.", text.len().div_ceil(1024 * 1024), crate::io::MAX_FILE_BYTES / (1024 * 1024)));
+        }
+        if crate::io::depth(text) > crate::io::MAX_DEPTH {
+            return Err(format!("Die Zeichnung ist zu tief verschachtelt, erlaubt sind höchstens {} Ebenen.", crate::io::MAX_DEPTH));
+        }
         serde_json::from_str(text).map_err(|e| e.to_string())
+    }
+
+    /// The drawing of a file, read within the limits of the files.
+    pub fn load(path: &std::path::Path) -> Result<Drawing, String> {
+        let data = crate::io::read_limited(path).map_err(|e| e.to_string())?;
+        Drawing::from_text(&String::from_utf8(data).map_err(|_| "Die Zeichnung ist kein gültiger UTF-8-Text.".to_string())?)
     }
 
     /// The elements `ids` of sheet `f` (a device whole when one of its parts is named; form parts never), in drawing

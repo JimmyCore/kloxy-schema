@@ -23,7 +23,7 @@ pub fn write_snapshot(project_dir: &Path, dest: &Path) -> std::io::Result<usize>
     let mut n = 0;
     for f in schema_files(project_dir)? {
         let name = f.file_name().unwrap().to_string_lossy().to_string();
-        let data = std::fs::read(&f)?;
+        let data = crate::raw::read_limited(&f)?;
         let z = miniz_oxide::deflate::compress_to_vec_zlib(&data, 6);
         let tmp = dest.join(format!("{name}.z.tmp~"));
         std::fs::write(&tmp, z)?;
@@ -42,8 +42,10 @@ pub fn extract_snapshot(snapshot: &Path, out: &Path) -> std::io::Result<usize> {
         let p = e?.path();
         let name = p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
         if let Some(orig) = name.strip_suffix(".z") {
-            let z = std::fs::read(&p)?;
-            let data = miniz_oxide::inflate::decompress_to_vec_zlib(&z).map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, format!("{name}: beschädigt ({e:?})")))?;
+            let z = crate::raw::read_limited(&p)?;
+            // a file that unpacks to more than a file may hold is refused (a compression bomb)
+            let data = miniz_oxide::inflate::decompress_to_vec_zlib_with_limit(&z, crate::raw::MAX_FILE_BYTES)
+                .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, format!("{name}: beschädigt ({e:?})")))?;
             std::fs::write(out.join(orig), data)?;
             n += 1;
         }
