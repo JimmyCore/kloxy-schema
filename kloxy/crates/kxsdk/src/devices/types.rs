@@ -2,9 +2,9 @@
 //! data is the first source: every Saia card is a device type whose channels and ports are groups of connections.
 
 use super::connections::connections;
-use kxcatalog::{Conn, ConnGroup, ConnKind, ConnRole, DevOption, DeviceType, Limits, Meta, Origin, Status};
+use kxcatalog::{BusAmount, Conn, ConnGroup, ConnKind, ConnRole, DevOption, DeviceType, Limits, Meta, Origin, SlotDef, Status};
 use kxmodel::{DeviceId, Devices, PlacementId};
-use kxplc::{Kind, Lifecycle, ModuleType, Role};
+use kxplc::{Kind, Lifecycle, ModuleKind, ModuleType, Role};
 
 /// The article of a device: of its main symbol, else of any other view.
 pub fn article_of(devs: &Devices, dev: DeviceId) -> Option<&str> {
@@ -177,6 +177,27 @@ pub fn from_module(m: &ModuleType) -> DeviceType {
         connections,
         groups,
         options,
-        parts: vec![],
+        slots: (0..m.slots).map(|n| SlotDef { name: n.to_string(), takes: vec![] }).collect(),
+        budgets: bus_amounts(m.budget_5v, m.budget_vplus),
+        bus_load: bus_amounts(m.bus_5v, m.bus_vplus),
+        card_kind: if m.kind.slotted() { card_kind(m.kind).into() } else { String::new() },
+        ..Default::default()
+    }
+}
+
+/// The internal buses of a PLC station: +5 V and V+.
+pub const BUS_5V: &str = "+5V";
+pub const BUS_VPLUS: &str = "V+";
+
+fn bus_amounts(five: Option<u32>, vplus: Option<u32>) -> Vec<BusAmount> {
+    [(BUS_5V, five), (BUS_VPLUS, vplus)].into_iter().filter_map(|(bus, ma)| ma.map(|ma| BusAmount { bus: bus.into(), ma })).collect()
+}
+
+/// The card kind of a module that goes into a slot.
+fn card_kind(k: ModuleKind) -> &'static str {
+    match k {
+        ModuleKind::Comm => "Kommunikation",
+        ModuleKind::Memory => "Speicher",
+        _ => "E/A",
     }
 }

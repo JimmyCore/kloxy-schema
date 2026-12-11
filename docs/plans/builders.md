@@ -34,8 +34,9 @@ in the converter).
 | BLD-4c | Capture a drawing: the selected elements as a kloxy sheet keeps them, with the placements, devices and symbol definitions they name, from either store | the same selection captured from an EWF sheet and from its kloxy copy gives the same drawing | done |
 | BLD-4d | Place a drawing through operations on either store: elements at an offset, devices with their pose, texts, pin names and looks, a tag used elsewhere renewed, terminals numbered on, break points tagged after their counterparts and paired | a placed drawing captured again equals the first at its offset; the same on both stores; one undo step | open |
 | BLD-4e | Macros and own nets in the app through capture and place; a saved `.ewd` macro is read into a drawing (its file format is [GEN-4](generation.md)) | insert tests unchanged; a macro inserted into a kloxy schematic | open |
-| BLD-5 | Electrical typicals and unit chains through operations (`build_typicals`, chains) | a heating group in one call on both stores | open |
-| BLD-6 | Principle builder through operations (media, pipe network, flow arrows, labels) | principle tests unchanged; parity on kloxy | open |
+| BLD-5 | Electrical typicals through operations: a list of packages and field feeders drawn side by side from explicit heights and library symbols (`wiring::group`); the AI tool keeps its own path so that each tool is recorded for the proposal | a heating group in one call on both stores | done |
+| BLD-6a | Principle writers through operations: pipe legs, flow arrows and medium codes write through `Schematic` | a pipe with arrow and code gives the same model on both stores | done |
+| BLD-6b | Principle readers and groups on the model: the pipe network (`graph::build` reads the style of each pipe from the EWF object), the text groups and data point marks of a placed typical, the cross references | principle tests unchanged; a placed principle typical gives the same model on both stores | open |
 | BLD-7 | Company template and form as model objects: a new project from the company template in either store | a new project from the template opens on both stores with the same sheets | open |
 | BLD-8 | "Neues Projekt" asks for the format; features EWF cannot keep are shown disabled with "Nur in kloxy-Projekten" | live: create both, draw a feeder and a typical, save, open again | open |
 

@@ -6,6 +6,7 @@
 mod connections;
 mod findings;
 mod linking;
+pub mod mounting;
 mod naming;
 pub mod types;
 

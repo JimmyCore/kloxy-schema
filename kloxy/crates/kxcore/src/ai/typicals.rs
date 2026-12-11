@@ -11,7 +11,8 @@
 //!   proposal. What no longer fits on the sheet is in the result (the agent takes a further sheet).
 
 use crate::workspace::Workspace;
-use kxsdk::wiring::kits::{rails_of, KITS, RAIL_STEP};
+use kxsdk::wiring::group::{kit_width, FEEDER_LEFT, FEEDER_WIDTH};
+use kxsdk::wiring::kits::{rails_of, KITS};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::path::Path;
@@ -143,14 +144,6 @@ pub fn best_device<'a>(devices: &'a [String], want: &str) -> Option<&'a String> 
     let words: Vec<&str> = w.split(' ').filter(|x| x.chars().count() >= 3).collect();
     devices.iter().map(|d| (words.iter().filter(|x| norm(d).contains(**x)).count(), d)).filter(|(n, _)| *n > 0).max_by_key(|(n, _)| *n).map(|(_, d)| d)
 }
-
-/// Width of a package: its cores in the rail grid and air up to the next.
-fn kit_width(k: usize) -> f64 {
-    RAIL_STEP * (KITS[k].phases.len() + KITS[k].extras.len()) as f64 + 40.0
-}
-/// Space of a field feeder around its left core (`team::FEEDER_SPACE`): 40 left, 170 right, plus air.
-const FEEDER_LEFT: f64 = 40.0;
-const FEEDER_WIDTH: f64 = 230.0;
 
 enum Step {
     Kit(usize),
