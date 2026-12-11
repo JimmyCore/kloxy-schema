@@ -7,10 +7,21 @@ use kxmodel::edit::{Book, EditError, History, Schematic, Store, Undo};
 /// [`Document::step_mark`]).
 #[derive(Default)]
 pub(crate) struct KloxySteps {
-    undo: Vec<(u64, kxkxp::history::Step)>,
-    redo: Vec<(u64, kxkxp::history::Step)>,
+    pub(super) undo: Vec<(u64, kxkxp::history::Step)>,
+    pub(super) redo: Vec<(u64, kxkxp::history::Step)>,
     /// changed since the last save (an undo back to the saved state counts as a change)
     dirty: bool,
+    /// the changes of the project file that belong to a step, by its number
+    pub(super) project: std::collections::HashMap<u64, Vec<kxproject::Delta>>,
+}
+
+impl KloxySteps {
+    /// The redo steps go (a new change was made); the project changes they held go with them.
+    pub(super) fn forget_redo(&mut self) {
+        for (id, _) in self.redo.drain(..) {
+            self.project.remove(&id);
+        }
+    }
 }
 
 /// What an edit gave, and how many elements it changed.
@@ -103,7 +114,7 @@ impl Document {
                         }
                     };
                     self.kloxy_steps.undo.push((id, step));
-                    self.kloxy_steps.redo.clear();
+                    self.kloxy_steps.forget_redo();
                     self.kloxy_steps.dirty = true;
                     // an edit may reach other sheets (a renamed device)
                     self.touch_all();
@@ -189,8 +200,11 @@ impl Workspace {
         } else {
             step.1.apply(k);
         }
+        let project = steps.project.get(&step.0).cloned().unwrap_or_default();
         to.push(step);
         steps.dirty = true;
+        // the changes of the project file go and come with the step
+        self.doc.merge_project(&project, !back);
         self.doc.navs += 1;
         self.view.clear_selection();
         self.doc.touch_all();

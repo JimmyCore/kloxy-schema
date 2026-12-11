@@ -148,6 +148,7 @@ const projekt: RibbonTab = {
   id: "projekt",
   label: "Projekt",
   groups: [
+    { label: "Neu", items: [{ big: "file.new" }, { stack: ["proj.create", "proj.join"] }] },
     { label: "Projekt", items: [{ big: "proj.data" }, { big: "proj.company" }, { stack: ["proj.addressbook", "proj.buildings", "proj.translate"] }, { stack: ["proj.offers", "proj.attributes", "proj.settings"] }] },
     { label: "Kennzeichnung", items: [{ big: "proj.tagrule" }, { big: "proj.number" }] },
     { label: "Anlage", items: [{ big: "proj.plant.new" }, { big: "proj.levels" }, { big: "proj.folders" }] },

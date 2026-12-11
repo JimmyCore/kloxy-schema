@@ -203,7 +203,7 @@ impl Workspace {
                 l.project = b;
             }
             if stepped {
-                self.doc.drop_checkpoint();
+                self.doc.drop_project_step();
             }
             return out(self, false, e, vec![]);
         }

@@ -3,6 +3,7 @@
 
 use super::{Document, Workspace};
 use kxewf::session::{Delta, Snapshot};
+use kxmodel::edit::History;
 
 const UNDO_LIMIT: usize = 80;
 
@@ -480,14 +481,55 @@ impl Document {
 
     /// The last step (after `checkpoint`) changed the project file: undo and redo take these changes along.
     pub(crate) fn record_project(&mut self, deltas: impl IntoIterator<Item = kxproject::Delta>) {
+        if self.session.is_none() {
+            if let Some(id) = self.kloxy_steps.undo.last().map(|s| s.0) {
+                self.kloxy_steps.project.entry(id).or_default().extend(deltas);
+                self.kloxy_steps.forget_redo();
+            }
+            return;
+        }
         if let Some(step) = self.undo.last_mut() {
             step.project.extend(deltas);
         }
     }
 
+    /// Starts the undo step of a change of the project file alone, on either store.
+    pub(crate) fn begin_project_step(&mut self) -> bool {
+        if self.session.is_some() {
+            self.checkpoint();
+            self.mark_side();
+            return true;
+        }
+        let Some(k) = self.kloxy.as_ref() else { return false };
+        // an empty step of the schematic that holds the changes of the project file
+        let step = k.since(&k.mark());
+        self.step_seq += 1;
+        self.kloxy_steps.undo.push((self.step_seq, step));
+        true
+    }
+
+    /// Takes the step `begin_project_step` made away again before anything was recorded; the redo list stays.
+    pub(crate) fn drop_project_step(&mut self) {
+        if self.session.is_some() {
+            self.drop_checkpoint();
+        } else if let Some((id, _)) = self.kloxy_steps.undo.pop() {
+            self.kloxy_steps.project.remove(&id);
+        }
+    }
+
+    /// Takes the step `begin_project_step` made back with what it recorded, without a redo entry.
+    pub(crate) fn rollback_project_step(&mut self) {
+        if self.session.is_some() {
+            self.rollback();
+        } else if let Some((id, _)) = self.kloxy_steps.undo.pop() {
+            let deltas = self.kloxy_steps.project.remove(&id).unwrap_or_default();
+            self.merge_project(&deltas, false);
+        }
+    }
+
     /// Takes back (`again` false, newest first) or does again the project changes of a step and saves the project
     /// file. What another schematic changed since stays. A schematic whose own entry went back leaves the project.
-    fn merge_project(&mut self, deltas: &[kxproject::Delta], again: bool) {
+    pub(super) fn merge_project(&mut self, deltas: &[kxproject::Delta], again: bool) {
         if deltas.is_empty() {
             return;
         }

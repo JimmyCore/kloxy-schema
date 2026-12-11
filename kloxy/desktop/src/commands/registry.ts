@@ -13,6 +13,7 @@ import { focusChat } from "../ai/Chat";
 import { syncAi } from "../ai/sync";
 import { exportDxf, exportPdf, printPdf } from "./output";
 import { refreshProject } from "../project/sync";
+import { projectCreate, projectJoin } from "../project/solutionCommands";
 import { loadSymbol } from "../symbols/SymbolPicker";
 import { quickInsertOrExplorer } from "../symbols/QuickInsert";
 import { openPanel } from "../shell/panels/index";
@@ -190,6 +191,8 @@ export const COMMANDS: Command[] = [
   { id: "sheet.refresh", label: "Aktualisieren", cmd: "AKTUALISIEREN", desc: "Querverweise und Kontaktspiegel", stage: T4 },
   { id: "check.connections", label: "Verbindungen prüfen", cmd: "PRÜFEN", keys: "Strg+Umschalt+P", stage: T6 },
   // Project
+  { id: "proj.create", label: "Projekt anlegen", cmd: "PROJEKTANLEGEN", desc: "Projektdatei (.kxp) für das offene Schema anlegen, aus seinen Projektdaten", own: true, run: () => void projectCreate() },
+  { id: "proj.join", label: "Zu Projekt hinzufügen", cmd: "PROJEKTHINZU", desc: "Das offene Schema in ein bestehendes Projekt (.kxp) aufnehmen; es muss im Ordner des Projekts oder darunter liegen", own: true, run: () => void projectJoin() },
   { id: "proj.data", label: "Projektdaten", cmd: "PROJEKTDATEN", desc: "Projektnummer, Kunde, Bearbeiter … und ihr Ziel im Schriftfeld", own: true, run: () => openPanel("proj.data") },
   { id: "proj.company", label: "Firmenprofil", cmd: "FIRMENPROFIL", desc: "Firmentexte, Logo und Standardformular im Firmenordner", own: true, run: () => openPanel("proj.company") },
   { id: "proj.buildings", label: "Gebäude und Anlagen", cmd: "GEBAEUDE", desc: "Areal, Gebäude, Geschosse, Räume und Zonen des Projekts, aus IFC eingelesen oder von Hand; Räume als Orte (++); Anlagen mit Gewerk, Stand und versorgten Räumen", own: true, run: () => openPanel("proj.buildings") },

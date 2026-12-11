@@ -136,7 +136,7 @@ impl Workspace {
         let stepped = self.begin_project_step();
         if let Err(e) = self.take_updates_here(r) {
             if stepped {
-                self.rollback();
+                self.doc.rollback_project_step();
             }
             self.doc.notes.push(e);
         }
@@ -153,15 +153,10 @@ impl Workspace {
         Ok(())
     }
 
-    /// Starts the undo step of a change of project values: the sidecar's project values and the changes of the project
-    /// file go with it. `false` on a kloxy schematic, whose history does not hold them yet.
+    /// Starts the undo step of a change of project values: the changes of the project file and, on EWF, the sidecar's
+    /// project values go with it.
     pub(crate) fn begin_project_step(&mut self) -> bool {
-        if self.doc.session.is_none() {
-            return false;
-        }
-        self.doc.checkpoint();
-        self.doc.mark_side();
-        true
+        self.doc.begin_project_step()
     }
 
     /// Writes the attributes of the sidecar into the title blocks of the schematic, inside the running step.
@@ -268,7 +263,7 @@ impl Workspace {
         if let Err(e) = self.doc.save_project() {
             self.doc.project = None;
             if stepped {
-                self.doc.drop_checkpoint();
+                self.doc.drop_project_step();
             }
             return out(self, false, e, vec![]);
         }
@@ -283,7 +278,7 @@ impl Workspace {
         });
         if let Err(e) = joined {
             if stepped {
-                self.rollback();
+                self.doc.rollback_project_step();
             }
             return out(self, false, e, vec![]);
         }
@@ -311,7 +306,7 @@ impl Workspace {
             Ok(a) => a,
             Err(e) => {
                 if stepped {
-                    self.doc.drop_checkpoint();
+                    self.doc.drop_project_step();
                 }
                 return out(self, false, format!("Nicht möglich: {e}"), vec![]);
             }
@@ -327,7 +322,7 @@ impl Workspace {
         };
         if let Err(e) = done {
             if stepped {
-                self.rollback();
+                self.doc.rollback_project_step();
             }
             return out(self, false, e, vec![]);
         }

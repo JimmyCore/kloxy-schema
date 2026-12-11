@@ -12,6 +12,7 @@ mod kennzeichnung_last;
 mod kennzeichnung_referenz;
 mod kloxy;
 mod kloxy_makro;
+mod kloxy_undo;
 mod kontextmenue;
 mod offers;
 mod orders;
