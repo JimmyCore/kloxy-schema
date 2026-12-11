@@ -9,6 +9,7 @@ use super::records::{needs_potentials, Sources};
 use crate::articles::ArtPaths;
 use kxewf::session::Session;
 use kxmodel::{Devices, PlacementId};
+use kxproject::fields::Subject;
 use kxsdk::project::sidecar::KProject;
 use serde::{Deserialize, Serialize};
 
@@ -100,6 +101,9 @@ pub fn data(s: &mut Session, plant: Option<&KProject>, kind: &str, src: &ArtPath
     };
     if s.project().is_none() {
         return Err(NOT_A_PROJECT.into());
+    }
+    if matches!(def.subject(), Ok(Subject::Terminal)) {
+        s.load_terminal_pages().map_err(|e| format!("Die Blätter mit Klemmen konnten nicht gelesen werden: {e}"))?;
     }
     let pot = match def.subject() {
         Ok(subject) if needs_potentials(subject) => Some(s.potentials().map_err(|e| format!("Die Netze konnten nicht gebildet werden: {e}"))?),

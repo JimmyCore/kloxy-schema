@@ -78,6 +78,8 @@ pub struct ProjectLists<'a> {
     symbols: Option<&'a SymbolLookup<'a>>,
     /// article data stored in the project (`TYPES`: wid, hig, sym, mon …) by type
     type_recs: HashMap<String, Record>,
+    /// links of the terminals traced from the wiring, by terminal Sym id; they take the place of the stored ones
+    links: Option<&'a HashMap<i64, crate::session::TerminalLinks>>,
 }
 
 fn date(iso: &str) -> String {
@@ -105,7 +107,14 @@ impl<'a> ProjectLists<'a> {
                 *cores.entry(k).or_default() += 1;
             }
         }
-        ProjectLists { p, articles: articles.iter().map(|a| (a.typ.clone(), a)).collect(), pages, types, kles, cores, symbols: None, type_recs }
+        ProjectLists { p, articles: articles.iter().map(|a| (a.typ.clone(), a)).collect(), pages, types, kles, cores, symbols: None, type_recs, links: None }
+    }
+
+    /// The terminal plan shows the targets and cores of the wiring as drawn now (`Session::terminal_links`), not those
+    /// stored by the last rebuild; a terminal without a traced result keeps the stored ones, as the rebuild does.
+    pub fn with_terminal_links(mut self, links: &'a HashMap<i64, crate::session::TerminalLinks>) -> Self {
+        self.links = Some(links);
+        self
     }
 
     /// Lets the lists find library symbols (cabinet view pictures).
@@ -139,6 +148,18 @@ impl<'a> ProjectLists<'a> {
 
     /// `(Sym, connection index)` of a KLEMMEN line (`kle|kab|ext|int S c`).
     fn kle_ref(&self, kle: &Record, key: &str) -> Option<(Record, usize)> {
+        if let Some(l) = self.links.and_then(|m| m.get(&(*crate::num::parse_nums(kle.get("kle")?.value()).first()? as i64))) {
+            let traced = match key {
+                "kab" => l.kab,
+                "ext" => l.ext,
+                "int" => l.int,
+                _ => None,
+            };
+            if matches!(key, "kab" | "ext" | "int") {
+                let (sym, c) = traced?;
+                return Some((self.p.sym(sym)?.clone(), c));
+            }
+        }
         let v = crate::num::parse_nums(kle.get(key)?.value());
         let s = self.p.sym(*v.first()? as i64)?.clone();
         Some((s, v.get(1).copied().unwrap_or(0.0) as usize))

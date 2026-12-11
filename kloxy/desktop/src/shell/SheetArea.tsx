@@ -13,7 +13,10 @@ import { applySheetTheme } from "../commands/sheetTheme";
 import { refreshProject } from "../project/sync";
 import { SheetController } from "../sheet";
 import { openFieldEditor } from "../sheet/fieldEditor";
-import { ALL_ID, docked, type SheetTab } from "../sheet/tabs";
+import { ALL_ID, docked, isAll, type SheetTab } from "../sheet/tabs";
+import { ListGrid } from "../lists/ListGrid";
+import { listTitle } from "../lists/listKinds";
+import { showSymbol } from "../plant/DeviceTree";
 import { applyFlags, refreshSheets, store, useUi, view, workspaceOf } from "../state";
 import { openContextMenu, openLocalMenu } from "./ContextMenu";
 import { HScroll } from "./HScroll";
@@ -165,6 +168,14 @@ export function SheetPane({ tab, active, boot, wire }: { tab: SheetTab; active: 
   );
 }
 
+/** Shows a device from a list tab: the sheet tab used last comes to the front (else all sheets), then the device. */
+export function showFromList(page: number, sym: number) {
+  const id = [...panes].find(([, c]) => c === view.sheet)?.[0] ?? ALL_ID;
+  activateSheetTab(id);
+  // the pane must be visible and sized before it scrolls
+  requestAnimationFrame(() => requestAnimationFrame(() => void showSymbol(page, sym)));
+}
+
 /** Die Ansicht des aktiven Tabs der Leiste wieder aktiv machen (das Hauptfenster hat den Fokus zurück). */
 export function activateDocked() {
   const c = panes.get(sheetTabs.get().active);
@@ -195,7 +206,8 @@ function dropAt(bar: HTMLElement, id: string, x: number): { before: string | nul
 function dragTab(e: React.MouseEvent, tab: SheetTab, bar: HTMLElement) {
   if (tab.id === ALL_ID) return;
   const r = bar.getBoundingClientRect();
-  const outside = (y: number) => y < r.top - OUT || y > r.bottom + OUT;
+  // a list tab stays in the bar
+  const outside = (y: number) => !tab.list && (y < r.top - OUT || y > r.bottom + OUT);
   const x0 = e.clientX;
   let moving = false;
   let drop: ReturnType<typeof dropAt> = null;
@@ -232,6 +244,7 @@ export function SheetArea({ boot }: { boot: (c: SheetController) => () => void }
   const bar = useRef<HTMLDivElement>(null);
   const tabs = docked(t);
   const title = (tab: SheetTab) => {
+    if (tab.list) return listTitle(tab.list);
     if (tab.page === null) return "Alle Blätter";
     const p = pages.find((q) => q.num === tab.page);
     return p?.title ? `${tab.page} ${p.title}` : `Blatt ${tab.page}`;
@@ -257,6 +270,7 @@ export function SheetArea({ boot }: { boot: (c: SheetController) => () => void }
   const menu = (e: React.MouseEvent, tab: SheetTab) => {
     e.preventDefault();
     if (tab.id === ALL_ID) return;
+    if (tab.list) return openLocalMenu(title(tab), [{ label: "Schliessen", run: () => closeSheetTab(tab.id) }], { x: e.clientX, y: e.clientY });
     openLocalMenu(
       title(tab),
       [
@@ -280,7 +294,7 @@ export function SheetArea({ boot }: { boot: (c: SheetController) => () => void }
               aria-selected={tab.id === t.active}
               tabIndex={tab.id === t.active ? 0 : -1}
               className={`dk-tab sheet-tab${tab.id === t.active ? " is-active" : ""}`}
-              title={tab.page === null ? "Alle Blätter untereinander" : `${title(tab)} (Mittelklick oder Strg+W schliesst, aus der Leiste ziehen löst)`}
+              title={isAll(tab) ? "Alle Blätter untereinander" : tab.list ? `${title(tab)} als Tabelle (Mittelklick oder Strg+W schliesst)` : `${title(tab)} (Mittelklick oder Strg+W schliesst, aus der Leiste ziehen löst)`}
               onMouseDown={(e) => {
                 if (e.button !== 0) return;
                 activateSheetTab(tab.id);
@@ -306,9 +320,13 @@ export function SheetArea({ boot }: { boot: (c: SheetController) => () => void }
         </HScroll>
       </div>
       <div className="sheet-panes">
-        {tabs.map((tab) => (
-          <SheetPane key={tab.id} tab={tab} active={tab.id === t.active} boot={tab.id === ALL_ID ? boot : undefined} />
-        ))}
+        {tabs.map((tab) =>
+          tab.list ? (
+            <ListGrid key={tab.id} list={tab.list} active={tab.id === t.active} show={showFromList} />
+          ) : (
+            <SheetPane key={tab.id} tab={tab} active={tab.id === t.active} boot={tab.id === ALL_ID ? boot : undefined} />
+          ),
+        )}
       </div>
     </main>
   );
