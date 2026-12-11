@@ -117,14 +117,13 @@ pub const COMMANDS: &[CommandSpec] = &[
         "Klemmen umgestellt",
         "Klemmen aller Blätter mit den Klemmensymbolen des Firmenstandards zeichnen (erste der Leiste, folgende, N, PE). Leiste, Nummern und Leitungen bleiben. Kein Argument.",
     ),
-    CommandSpec::page("cable.cable"),
+    CommandSpec::page("cable.cable").kloxy(),
     CommandSpec::project("cable.number")
         .ai_numbers("Adern nummeriert", "Adern eines Kabels durchnummerieren: 'target' = Kabel (z. B. '-W1'), dazu 'start'. Alle Kabel des Projekts nur mit 'all'.")
         .kloxy(),
-    CommandSpec::project("cable.wirenums").ai_numbers(
-        "Leiternummern",
-        "Leiternummern als Texte neben die Leitungen schreiben: 'prefix' (z. B. 'W'), 'start', 'names' (benannte Leitungen behalten ihren Namen); mit 'remove' entfernen.",
-    ),
+    CommandSpec::project("cable.wirenums")
+        .ai_numbers("Leiternummern", "Leiternummern als Texte neben die Leitungen schreiben: 'prefix' (z. B. 'W'), 'start', 'names' (benannte Leitungen behalten ihren Namen); mit 'remove' entfernen.")
+        .kloxy(),
     CommandSpec::project("proj.number")
         .ai_numbers(
             "Geräte nummeriert",
@@ -132,7 +131,7 @@ pub const COMMANDS: &[CommandSpec] = &[
         )
         .kloxy(),
     CommandSpec::project("sheet.refresh").ai_numbers("Blatt aktualisiert", "Felder, Querverweise, Kontaktspiegel, Unterbrechungsstellen-Nummern und Listenblätter neu berechnen."),
-    CommandSpec::page("check.connections"),
+    CommandSpec::page("check.connections").kloxy(),
     CommandSpec::project("insert.net")
         .on_view()
         .kloxy()
@@ -193,8 +192,8 @@ pub const COMMANDS: &[CommandSpec] = &[
     CommandSpec::page("check.pipes").kloxy(),
     CommandSpec::page("check.attributes").kloxy(),
     CommandSpec::page("check.devices").kloxy(),
-    CommandSpec::page("sim.toggle"),
-    CommandSpec::page("sim.reset"),
+    CommandSpec::page("sim.toggle").kloxy(),
+    CommandSpec::page("sim.reset").kloxy(),
     CommandSpec::page("out.svg").kloxy(),
     CommandSpec::page("out.revpdf"),
     CommandSpec::project("file.tokloxy"),

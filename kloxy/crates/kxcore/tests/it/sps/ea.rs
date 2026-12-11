@@ -194,8 +194,8 @@ fn assign_to_a_device_on_another_sheet_draws_nothing() {
                 .filter_map(|sym| {
                     let pg = pot.sym_pins[sym][0].0;
                     let t = s.tag_of(*sym, pg);
-                    let kind = pot.kinds.get(sym).map(|k| k.as_str()).unwrap_or("");
-                    (!t.starts_with("Sym ") && !kind.contains("Kle") && !kind.contains("Abb") && only.map(|o| o == pg).unwrap_or(true)).then_some((t, pg))
+                    let skipped = pot.fact(*sym).is_some_and(|f| f.is_terminal() || f.class.is_reference());
+                    (!t.starts_with("Sym ") && !skipped && only.map(|o| o == pg).unwrap_or(true)).then_some((t, pg))
                 })
                 .collect()
         };

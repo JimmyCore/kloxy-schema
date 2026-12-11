@@ -13,6 +13,7 @@ mod document;
 mod edit;
 mod history;
 mod pages;
+mod potentials;
 mod proposal_slot;
 mod saving;
 mod selection;

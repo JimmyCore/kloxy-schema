@@ -7,8 +7,8 @@ use crate::commands::CommandOut;
 use crate::out::out;
 use crate::workspace::Workspace;
 use kxewf::session::nets::Severity;
-use kxewf::session::wirelist::{CableCore, Numbering};
 use kxmodel::edit::{EditError, Schematic};
+use kxmodel::wirelist::{CableCore, Numbering};
 use kxsdk::plant::numbering::{self, Numbered};
 use std::collections::HashMap;
 
@@ -233,14 +233,14 @@ fn core_overrides(w: &Workspace) -> HashMap<String, String> {
 /// All cable cores of the project with colour, from/to and potential (colours set by hand in the sidecar count).
 pub fn cable_cores(w: &mut Workspace) -> Vec<CableCore> {
     let ov = core_overrides(w);
-    w.doc.session.as_mut().and_then(|s| s.cable_cores(&ov).ok()).unwrap_or_default()
+    w.doc.cable_cores(&ov)
 }
 
 /// `cable.cable` (Kabel): cable overview as a message (changes nothing): type, cross-section and core count per
 /// cable. The core list itself (cable, type, cross-section, core, colour, from, to, potential, page) comes from
 /// `cable_cores`; the UI shows it as a table. `arg`: optional filter text (cable name, type, from/to).
 pub fn cable_cable(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
-    if w.doc.session.as_ref().map(|s| s.project().is_none()).unwrap_or(true) {
+    if !w.doc.has_project() {
         return out(w, false, "Die Kabelliste braucht ein Projekt mit Geräteliste (Projektschema).", vec![]);
     }
     let q = arg.unwrap_or("").trim().to_lowercase();
@@ -301,11 +301,66 @@ pub fn cable_wirenums(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
         }
         let _ = crate::docs::projdata::sidecar_save(&w.doc);
     }
-    run_change(w, if remove { "Es gibt keine Leiternummern zu entfernen." } else { "Keine Leitung bekam eine Nummer." }, |w| {
+    let nothing = if remove { "Es gibt keine Leiternummern zu entfernen." } else { "Keine Leitung bekam eine Nummer." };
+    if w.doc.session.is_none() {
+        return wire_numbers_in_kloxy(w, &num, remove, nothing);
+    }
+    run_change(w, nothing, |w| {
         let s = w.doc.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl");
         let n = if remove { s.remove_wire_numbers()? } else { s.place_wire_numbers(&num)? };
         Ok((n, if remove { format!("{n} Leiternummern entfernt.") } else { format!("{n} Leiternummern gesetzt (Vorsatz „{}“, ab {}).", num.prefix, num.start) }))
     })
+}
+
+/// The wire numbers of a kloxy project: the old ones (blue, size 7, free texts) go, the new ones are written next to the
+/// wires, in one step.
+fn wire_numbers_in_kloxy(w: &mut Workspace, num: &Numbering, remove: bool, nothing: &str) -> CommandOut {
+    use kxmodel::edit::{Edit, Look, Rgb};
+    use kxmodel::wirelist::{wire_number_places, WIRE_NUMBER_COLOR, WIRE_NUMBER_SIZE};
+    let color = Rgb(WIRE_NUMBER_COLOR[0], WIRE_NUMBER_COLOR[1], WIRE_NUMBER_COLOR[2]);
+    let places = if remove {
+        Vec::new()
+    } else {
+        match w.doc.potentials() {
+            Ok(pot) => wire_number_places(&pot, num),
+            Err(e) => return out(w, false, e, vec![]),
+        }
+    };
+    let mut old: Vec<(i64, Vec<kxmodel::ElementId>)> = Vec::new();
+    for page in w.doc.page_nums() {
+        let (Some(m), looks) = (w.doc.model(page), w.doc.appearances(page)) else { continue };
+        let ids: Vec<kxmodel::ElementId> = m
+            .texts
+            .iter()
+            .filter(|t| t.placement.is_none() && looks.get(&t.id).and_then(|a| a.text.as_ref()).is_some_and(|l| l.color == color && (l.size - WIRE_NUMBER_SIZE).abs() < 0.01))
+            .map(|t| t.id)
+            .collect();
+        if !ids.is_empty() {
+            old.push((page, ids));
+        }
+    }
+    let Some(first) = w.doc.page_nums().first().copied() else { return out(w, false, "Kein Schema geöffnet.", vec![]) };
+    let removed: usize = old.iter().map(|o| o.1.len()).sum();
+    let done = w.doc.edit(first, |s| {
+        for (page, ids) in &old {
+            kxsdk::ops::delete(s, *page, ids)?;
+        }
+        for (page, at, label) in &places {
+            let new = kxsdk::ops::apply(s, *page, |sheet| Edit::AddText { sheet, at: *at, text: label.clone(), size: WIRE_NUMBER_SIZE })?.new;
+            kxsdk::ops::apply(s, *page, |sheet| Edit::Restyle { sheet, ids: new.clone(), look: Look::TextColor(color) })?;
+        }
+        Ok(())
+    });
+    match done {
+        Ok(e) if e.changed == 0 => out(w, true, nothing, vec![]),
+        Ok(_) => {
+            w.doc.touch_all();
+            let ch = w.doc.page_nums();
+            let msg = if remove { format!("{removed} Leiternummern entfernt.") } else { format!("{} Leiternummern gesetzt (Vorsatz „{}“, ab {}).", places.len(), num.prefix, num.start) };
+            out(w, true, msg, ch)
+        }
+        Err(e) => out(w, false, format!("Fehlgeschlagen: {e}"), vec![]),
+    }
 }
 
 // ------------------------------------------------------------------ refresh, check
@@ -329,10 +384,12 @@ pub fn sheet_refresh(w: &mut Workspace, _arg: Option<&str>) -> CommandOut {
 /// contacts, overlapping wires, breaks without counterpart, unconnected pins). Changes nothing; the result is a
 /// message (counts and the first findings). The full list with places comes from `Workspace::problems`.
 pub fn check_connections(w: &mut Workspace, _arg: Option<&str>) -> CommandOut {
-    let Some(s) = w.doc.session.as_mut() else { return out(w, false, "Kein Schema geöffnet.", vec![]) };
-    let found = match s.check_connections() {
+    if !w.doc.is_open() {
+        return out(w, false, "Kein Schema geöffnet.", vec![]);
+    }
+    let found = match w.doc.connection_findings() {
         Ok(f) => f,
-        Err(e) => return out(w, false, format!("Prüfung fehlgeschlagen: {e}"), vec![]),
+        Err(e) => return out(w, false, e, vec![]),
     };
     let count = |sev: Severity| found.iter().filter(|f| f.severity == sev).count();
     let (e, wa, i) = (count(Severity::Error), count(Severity::Warning), count(Severity::Info));

@@ -1,8 +1,8 @@
 //! Simulation state in the core and the cached calculation.
 
 use crate::workspace::{Document, Workspace};
-use kxewf::session::nets::Potentials;
-use kxewf::session::sim::{simulate, SimResult, SimState};
+use kxmodel::sim::{simulate, SimResult, SimState};
+use kxmodel::Potentials;
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -25,8 +25,9 @@ impl Workspace {
             }
         }
         let view = self.view.page();
-        let s = self.doc.session.as_mut().ok_or("Kein Schema geöffnet.")?;
-        let pot = if s.project().is_none() {
+        let single = self.doc.session.as_ref().is_some_and(|s| s.project().is_none());
+        let pot = if single {
+            let s = self.doc.session.as_mut().ok_or("Kein Schema geöffnet.")?;
             let page = if view != 0 && s.doc(view).is_some() { view } else { s.page_list().first().map(|p| p.0).unwrap_or(0) };
             let doc = s.doc(page).ok_or("Kein Blatt geöffnet.")?;
             let g = kxewf::session::nets::page_graph(doc);
@@ -37,7 +38,7 @@ impl Workspace {
             p.graphs.insert(page, Arc::new(g));
             Arc::new(p)
         } else {
-            s.potentials().map_err(|e| format!("Potentiale konnten nicht berechnet werden: {e}"))?
+            self.doc.potentials()?
         };
         self.doc.chk.sim.pot = Some((self.doc.gen, pot.clone()));
         Ok(pot)
@@ -63,7 +64,7 @@ impl Workspace {
     /// Switches the sheet on or off. Switching off forgets the chosen potential, not the switching state.
     pub fn sim_set(&mut self, on: bool) -> Result<(), String> {
         if on {
-            if self.doc.session.is_none() {
+            if !self.doc.is_open() {
                 return Err("Kein Schema geöffnet.".into());
             }
             self.sim_result()?;
@@ -86,6 +87,6 @@ impl Document {
     }
 
     pub(super) fn tag(&self, sym: kxmodel::PlacementId, page: i64) -> String {
-        self.session.as_ref().map(|s| s.tag_of(sym, page)).unwrap_or_default()
+        self.tag_of(sym, page)
     }
 }
