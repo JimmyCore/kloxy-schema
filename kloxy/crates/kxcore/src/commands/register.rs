@@ -105,26 +105,32 @@ pub const COMMANDS: &[CommandSpec] = &[
     CommandSpec::page("mod.unlock"),
     CommandSpec::page("mod.unlock.page"),
     CommandSpec::page("mod.protect"),
-    CommandSpec::project("term.number").ai_numbers(
-        "Klemmen nummeriert",
-        "Klemmen einer Leiste durchnummerieren: 'target' = Leiste (z. B. '-X1'), dazu 'start' und 'only_numbers'. Alle Leisten des Projekts nur mit 'all' und nur, wenn der Auftrag das verlangt.",
-    ),
+    CommandSpec::project("term.number")
+        .ai_numbers(
+            "Klemmen nummeriert",
+            "Klemmen einer Leiste durchnummerieren: 'target' = Leiste (z. B. '-X1'), dazu 'start' und 'only_numbers'. Alle Leisten des Projekts nur mit 'all' und nur, wenn der Auftrag das verlangt.",
+        )
+        .kloxy(),
     CommandSpec::project("term.plan"),
-    CommandSpec::project("term.breaks").ai_numbers("Unterbrechungsstellen", "Verweise der Abbruchstellen (Gegenstücke gleichen Potentials) neu zuweisen."),
+    CommandSpec::project("term.breaks").ai_numbers("Unterbrechungsstellen", "Verweise der Abbruchstellen (Gegenstücke gleichen Potentials) neu zuweisen.").kloxy(),
     CommandSpec::project("term.standard").ai(
         "Klemmen umgestellt",
         "Klemmen aller Blätter mit den Klemmensymbolen des Firmenstandards zeichnen (erste der Leiste, folgende, N, PE). Leiste, Nummern und Leitungen bleiben. Kein Argument.",
     ),
     CommandSpec::page("cable.cable"),
-    CommandSpec::project("cable.number").ai_numbers("Adern nummeriert", "Adern eines Kabels durchnummerieren: 'target' = Kabel (z. B. '-W1'), dazu 'start'. Alle Kabel des Projekts nur mit 'all'."),
+    CommandSpec::project("cable.number")
+        .ai_numbers("Adern nummeriert", "Adern eines Kabels durchnummerieren: 'target' = Kabel (z. B. '-W1'), dazu 'start'. Alle Kabel des Projekts nur mit 'all'.")
+        .kloxy(),
     CommandSpec::project("cable.wirenums").ai_numbers(
         "Leiternummern",
         "Leiternummern als Texte neben die Leitungen schreiben: 'prefix' (z. B. 'W'), 'start', 'names' (benannte Leitungen behalten ihren Namen); mit 'remove' entfernen.",
     ),
-    CommandSpec::project("proj.number").ai_numbers(
-        "Geräte nummeriert",
-        "Alle Schaltgeräte je Kennbuchstabe neu nummerieren (-K1, -K2 …), Reihenfolge Blatt, Strompfad, oben nach unten. Nur auf ausdrücklichen Wunsch: bestehende Nummern ändern sich.",
-    ),
+    CommandSpec::project("proj.number")
+        .ai_numbers(
+            "Geräte nummeriert",
+            "Alle Schaltgeräte je Kennbuchstabe neu nummerieren (-K1, -K2 …), Reihenfolge Blatt, Strompfad, oben nach unten. Nur auf ausdrücklichen Wunsch: bestehende Nummern ändern sich.",
+        )
+        .kloxy(),
     CommandSpec::project("sheet.refresh").ai_numbers("Blatt aktualisiert", "Felder, Querverweise, Kontaktspiegel, Unterbrechungsstellen-Nummern und Listenblätter neu berechnen."),
     CommandSpec::page("check.connections"),
     CommandSpec::project("insert.net")

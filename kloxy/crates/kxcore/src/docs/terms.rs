@@ -8,9 +8,11 @@ use crate::out::out;
 use crate::workspace::Workspace;
 use kxewf::session::nets::Severity;
 use kxewf::session::wirelist::{CableCore, Numbering};
+use kxmodel::edit::{EditError, Schematic};
+use kxsdk::plant::numbering::{self, Numbered};
 use std::collections::HashMap;
 
-/// Common flow: undo point, change, roll back on error, take the point away when nothing changed.
+/// Common flow on the EWF session: undo point, change, roll back on error, take the point away when nothing changed.
 fn run_change(w: &mut Workspace, nothing: &str, f: impl FnOnce(&mut Workspace) -> std::io::Result<(usize, String)>) -> CommandOut {
     if w.doc.session.as_ref().map(|s| s.project().is_none()).unwrap_or(true) {
         return out(w, false, "Das braucht ein Projekt mit Geräteliste (Projektschema).", vec![]);
@@ -33,9 +35,27 @@ fn run_change(w: &mut Workspace, nothing: &str, f: impl FnOnce(&mut Workspace) -
     }
 }
 
+/// Common flow on either store: the change is one undo step, none when it changed nothing. `f` gives the number of changes
+/// and the message for them.
+fn run_edit(w: &mut Workspace, nothing: &str, f: impl FnOnce(&mut dyn Schematic) -> Result<(usize, String), EditError>) -> CommandOut {
+    if w.doc.session.as_ref().is_some_and(|s| s.project().is_none()) {
+        return out(w, false, "Das braucht ein Projekt mit Geräteliste (Projektschema).", vec![]);
+    }
+    let Some(page) = w.doc.page_nums().first().copied() else { return out(w, false, "Das braucht ein Projekt mit Geräteliste (Projektschema).", vec![]) };
+    match w.doc.edit(page, f) {
+        Ok(e) if e.value.0 == 0 && e.changed == 0 => out(w, true, nothing, vec![]),
+        Ok(e) => {
+            w.doc.touch_all();
+            let ch = w.doc.page_nums();
+            out(w, true, e.value.1, ch)
+        }
+        Err(e) => out(w, false, format!("Fehlgeschlagen: {e}"), vec![]),
+    }
+}
+
 // ------------------------------------------------------------------ numbering
 
-fn number_family(w: &mut Workspace, arg: Option<&str>, family: &'static str, what: &str, strip_word: &str) -> CommandOut {
+fn number_family(w: &mut Workspace, arg: Option<&str>, what: Numbered, title: &str, strip_word: &str) -> CommandOut {
     let args = parse_args(arg);
     // `leiste=-X1`, `kabel=-W1` or a single part without key (number = start, else the strip); all = empty, `*`
     let mut strip_txt = get(&args, &["leiste", "kabel", "strip", "auswahl"]).map(str::to_string);
@@ -58,7 +78,7 @@ fn number_family(w: &mut Workspace, arg: Option<&str>, family: &'static str, wha
     };
     let only_num = get(&args, &["nur", "nurnummern", "only"]).map(yes).unwrap_or(true);
     let reserve = get(&args, &["reserve", "reservesymbol"]).unwrap_or("").to_string();
-    let list = w.doc.session.as_ref().map(|s| s.strips(family)).unwrap_or_default();
+    let list = numbering::strips(&w.doc.devices(), what);
     let ken = match strip_txt.as_deref().map(str::trim).filter(|s| !s.is_empty() && *s != "*" && !s.eq_ignore_ascii_case("alle")) {
         None => None,
         Some(t) => match list.iter().find(|(_, x)| norm_tag(x) == norm_tag(t)) {
@@ -73,8 +93,8 @@ fn number_family(w: &mut Workspace, arg: Option<&str>, family: &'static str, wha
         Some(k) => list.iter().find(|(i, _)| *i == k).map(|(_, x)| x.trim().to_string()).unwrap_or_default(),
         None => "alle".to_string(),
     };
-    run_change(w, &format!("{what}: nichts zu ändern ({scope}, ab {start})."), |w| {
-        let n = w.doc.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl").number_terminals(family, ken, start, only_num, &reserve)?;
+    run_edit(w, &format!("{title}: nichts zu ändern ({scope}, ab {start})."), |s| {
+        let n = numbering::number(s, what, ken, start, only_num, &reserve)?;
         Ok((n, format!("{n} Anschlüsse neu nummeriert ({scope}, ab {start}).")))
     })
 }
@@ -83,20 +103,21 @@ fn number_family(w: &mut Workspace, arg: Option<&str>, family: &'static str, wha
 /// right. `arg`: `leiste=-X1;start=1;nur=ja;reserve=R` (all optional; without a strip all strips; `nur=ja` keeps N,
 /// PE …; names equal to `reserve` are counted and kept). Short form: `-X1;5`.
 pub fn term_number(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
-    number_family(w, arg, "Kle_X", "Klemmen nummerieren", "Klemmenleiste")
+    number_family(w, arg, Numbered::Terminals, "Klemmen nummerieren", "Klemmenleiste")
 }
 
 /// `cable.number` (Kabel nummerieren): like `term_number`, for the cores of cables. `arg`: `kabel=-W1;start=1;nur=ja;reserve=`.
 pub fn cable_number(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
-    number_family(w, arg, "Kab_W", "Kabel nummerieren", "Kabel")
+    number_family(w, arg, Numbered::Cores, "Kabel nummerieren", "Kabel")
 }
 
 /// `proj.number` (Nummerieren): renumbers all switching devices per letter (-K1, -K2 …), in the order page → path →
 /// top to bottom. Terminals, cables and breaks stay. No argument. As the old program warned: in existing plants the
 /// labels on site no longer match afterwards (one undo step).
 pub fn proj_number(w: &mut Workspace, _arg: Option<&str>) -> CommandOut {
-    run_change(w, "Alle Kennzeichen sind schon fortlaufend nummeriert.", |w| {
-        let n = w.doc.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl").renumber_tags()?;
+    let per_plant = w.doc.tags_per_plant();
+    run_edit(w, "Alle Kennzeichen sind schon fortlaufend nummeriert.", |s| {
+        let n = numbering::renumber_tags(s, per_plant)?;
         Ok((n, format!("{n} Kennzeichen neu nummeriert.")))
     })
 }
@@ -116,9 +137,9 @@ pub fn term_plan(w: &mut Workspace, _arg: Option<&str>) -> CommandOut {
 
 /// `term.breaks` (Abbruchstellen): assigns the references of the breaks (counterparts of the same potential) anew. No argument.
 pub fn term_breaks(w: &mut Workspace, _arg: Option<&str>) -> CommandOut {
-    run_change(w, "Die Verweise der Abbruchstellen stimmen schon.", |w| {
-        let n = w.doc.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl").reassign_breaks()?;
-        Ok((n, format!("{n} Abbruchstellen-Verweise geändert.")))
+    run_edit(w, "Die Verweise der Abbruchstellen stimmen schon.", |s| {
+        let n = numbering::link_breaks(s)?;
+        Ok((n, if n == 0 { "Verweise der Abbruchstellen aufgefrischt.".to_string() } else { format!("{n} Abbruchstellen-Verweise geändert.") }))
     })
 }
 

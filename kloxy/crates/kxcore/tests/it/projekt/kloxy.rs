@@ -1487,3 +1487,125 @@ fn options_add_ons_and_slots_work_on_a_kloxy_schematic_as_on_its_original() {
     }
     assert_eq!((option(&k), addons(&k), seat(&k)), (vec![], vec![], None));
 }
+
+/// Names of the connections of every terminal and cable symbol, by sheet and element.
+fn connection_names(w: &Workspace) -> Vec<(i64, kxmodel::ElementId, Vec<String>)> {
+    let strips = |m: &kxmodel::Sheet, n: i64| -> Vec<_> {
+        m.devices.iter().filter(|d| matches!(d.class, kxmodel::Class::Terminal | kxmodel::Class::Cable)).map(|d| (n, d.id, d.pins.iter().map(|p| p.name.clone()).collect())).collect()
+    };
+    w.doc.page_nums().into_iter().flat_map(|n| strips(&w.doc.model(n).unwrap(), n)).collect()
+}
+
+/// Id and tag of every device of the project.
+fn device_tags(w: &Workspace) -> Vec<(kxmodel::DeviceId, String)> {
+    w.doc.devices().devices().iter().map(|d| (d.id, d.tag.clone())).collect()
+}
+
+/// Runs `cmd arg` on both stores; the answers must be the same, without the note of what an EWF project follows up in its
+/// principle diagrams. Gives the answer.
+fn same_answer(ewf: &mut Workspace, k: &mut Workspace, cmd: &str, arg: Option<&str>) -> kxcore::CommandOut {
+    let (a, b) = (kxcore::exec_arg(ewf, cmd, arg), kxcore::exec_arg(k, cmd, arg));
+    let said = |m: &str| m.split(" Nachgeführt:").next().unwrap_or_default().to_string();
+    assert_eq!((a.ok, said(&a.message), a.changed.is_empty()), (b.ok, said(&b.message), b.changed.is_empty()), "{cmd} {arg:?}");
+    b
+}
+
+/// Terminals of a strip and cores of a cable are numbered as the user asks, on both stores: the same names, the same answers,
+/// refused input leaves no step, one undo step takes it back.
+#[test]
+fn terminals_and_cores_are_numbered_on_a_kloxy_schematic_as_on_its_original() {
+    let _einst = kxcore::settings::SettingsHere::enter();
+    let (mut ewf, mut k, _p) = pair("kxs-numbers");
+    let start = connection_names(&k);
+    assert_eq!(start, connection_names(&ewf));
+    for (cmd, arg) in [
+        ("term.number", "leiste=104X2;start=200;nur=ja"),
+        ("term.number", "104X2;200"),
+        ("term.number", "start=30"),
+        ("cable.number", "kabel=104W2;start=7"),
+        ("cable.number", "start=50"),
+        ("term.number", "start=1;nur=nein"),
+    ] {
+        let before = connection_names(&k);
+        let r = same_answer(&mut ewf, &mut k, cmd, Some(arg));
+        assert!(r.ok, "{cmd} {arg}: {}", r.message);
+        assert_eq!(connection_names(&k), connection_names(&ewf), "{cmd} {arg}");
+        let done = !r.changed.is_empty();
+        assert_eq!(done, connection_names(&k) != before, "{cmd} {arg}: a step only when a name changed");
+        assert_eq!(ewf.flags().can_undo, k.flags().can_undo);
+    }
+    assert_ne!(connection_names(&k), start);
+    // refused input: the same words, no step
+    let steps = |w: &mut Workspace| (0..40).take_while(|_| w.undo()).count();
+    for (cmd, arg) in [("term.number", "leiste=Y9"), ("term.number", "start=abc"), ("cable.number", "kabel=Y9")] {
+        let r = same_answer(&mut ewf, &mut k, cmd, Some(arg));
+        assert!(!r.ok, "{cmd} {arg}");
+    }
+    // every step that changed something is one undo step, back to the start on both stores
+    let (a, b) = (steps(&mut ewf), steps(&mut k));
+    assert_eq!(a, b, "the same number of undo steps");
+    assert_eq!(connection_names(&k), start);
+    assert_eq!(connection_names(&ewf), start);
+}
+
+/// Consecutive tags: with the path rule on, it would name the devices again after every step.
+fn rule_off(w: &mut Workspace) {
+    assert!(kxcore::exec_arg(w, "proj.tagrule", Some("nummer")).ok);
+}
+
+/// Renumbering the devices per letter gives the same tags on both stores, in one undo step; a second run changes nothing.
+#[test]
+fn devices_are_renumbered_on_a_kloxy_schematic_as_on_its_original() {
+    let _einst = kxcore::settings::SettingsHere::enter();
+    let (mut ewf, mut k, p) = pair_with("kxs-projnum", rule_off);
+    let start = device_tags(&k);
+    assert_eq!(start, device_tags(&ewf));
+    let r = same_answer(&mut ewf, &mut k, "proj.number", None);
+    assert!(r.ok && r.message.contains("Kennzeichen neu nummeriert") && !r.changed.is_empty(), "{}", r.message);
+    assert_ne!(device_tags(&k), start);
+    assert_eq!(device_tags(&k), device_tags(&ewf));
+    for num in ewf.doc.page_nums() {
+        assert_eq!(apart(&k, &ewf, num).tags, Default::default(), "the tags drawn on sheet {num}");
+    }
+    let r = same_answer(&mut ewf, &mut k, "proj.number", None);
+    assert!(r.changed.is_empty(), "{}", r.message);
+    assert!(exec(&mut k, "file.save").ok);
+    assert_eq!(device_tags(&Workspace::open(&p.path().with_extension("kxs"))), device_tags(&k), "kept in the saved schematic");
+    assert!(exec(&mut k, "edit.undo").ok && exec(&mut ewf, "edit.undo").ok);
+    assert_eq!(device_tags(&k), start);
+    assert_eq!(device_tags(&ewf), start);
+    assert!(!k.flags().can_undo, "one step");
+}
+
+/// Break points are paired again on both stores: one that got another tag finds other counterparts, the same on both.
+#[test]
+fn break_points_are_paired_on_a_kloxy_schematic_as_on_its_original() {
+    let _einst = kxcore::settings::SettingsHere::enter();
+    let (mut ewf, mut k, _p) = pair_with("kxs-breaks", rule_off);
+    type Links = Vec<(kxmodel::PlacementId, Option<kxmodel::PlacementId>, Option<kxmodel::PlacementId>)>;
+    let links = |w: &Workspace| -> Links { w.doc.devices().placements().iter().filter(|p| p.class == kxmodel::Class::Break).map(|p| (p.id, p.master, p.partner)).collect() };
+    assert!(!links(&k).is_empty(), "the sample has break points");
+    let quiet = same_answer(&mut ewf, &mut k, "term.breaks", None);
+    assert!(quiet.changed.is_empty(), "paired already: {}", quiet.message);
+    assert_eq!(links(&k), links(&ewf));
+    let paired = links(&k);
+    // a break with another potential name finds other counterparts
+    for w in [&mut ewf, &mut k] {
+        let devs = w.doc.devices();
+        let b = devs.placements().iter().find(|p| p.class == kxmodel::Class::Break && p.master.is_some() && !p.pins.is_empty()).expect("a paired break");
+        let (page, id) = (b.page, b.id);
+        let pin = w.doc.model(page).unwrap().devices.iter().find(|d| d.placement == Some(id)).unwrap().pins[0].id;
+        let renamed = w.doc.edit(page, |s| kxsdk::ops::apply(s, page, |sheet| kxmodel::edit::Edit::SetPinName { sheet, pin, name: "ZZ".into() }).map(|_| ()));
+        assert!(renamed.is_ok(), "{:?}", renamed.err());
+    }
+    assert_eq!(links(&k), links(&ewf));
+    let r = same_answer(&mut ewf, &mut k, "term.breaks", None);
+    assert!(r.ok && r.message.contains("Abbruchstellen-Verweise geändert") && !r.changed.is_empty(), "{}", r.message);
+    assert_ne!(links(&k), paired);
+    assert_eq!(links(&k), links(&ewf));
+    assert!(same_answer(&mut ewf, &mut k, "term.breaks", None).changed.is_empty(), "paired now");
+    // one undo step takes the pairing back, the rename stays
+    assert!(exec(&mut k, "edit.undo").ok && exec(&mut ewf, "edit.undo").ok);
+    assert_eq!(links(&k), links(&ewf));
+    assert_eq!(ewf.flags().can_undo, k.flags().can_undo);
+}

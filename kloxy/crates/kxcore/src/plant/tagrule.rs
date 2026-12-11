@@ -36,6 +36,11 @@ impl Document {
         self.session.as_ref().filter(|s| s.project().is_some()).map(|s| s.tag_format().mode).unwrap_or_default()
     }
 
+    /// Is the numbering of tags per plant (`nrm` in the header `bmk`)? Only an EWF project keeps that kind.
+    pub fn tags_per_plant(&self) -> bool {
+        self.session.as_ref().is_some_and(|s| s.project().is_some() && s.tag_format().per_anl)
+    }
+
     /// Pattern of the path rule as it applies: own pattern from the project, else by the header (`kbs` = M1012), else
     /// the default "{blatt}{bk}{pfad}" (101M2).
     pub fn tag_pattern(&self) -> String {
