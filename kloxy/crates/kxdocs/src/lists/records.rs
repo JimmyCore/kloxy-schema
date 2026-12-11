@@ -137,9 +137,16 @@ fn locations(devs: &kxmodel::Devices, placements: &[kxmodel::PlacementId]) -> St
     lagen.join(", ")
 }
 
-/// One record per cable of the register, drawn or not: its attributes, and of its main symbol the description, the
-/// symbol and the article when the cable has none of its own. `ix` gives the texts of the symbols.
+/// The register with the type data of every cable from the article master ([`kxsdk::cables::typed`]).
+pub fn typed_cables(devs: &kxmodel::Devices, src: Sources) -> kxmodel::Devices {
+    kxsdk::cables::typed(devs, Some(&kxcatalog::Catalog::open(&src.articles.catalog)))
+}
+
+/// One record per cable of the register, drawn or not: its attributes with the type data of its article, and of its
+/// main symbol the description, the symbol and the article when the cable has none of its own. `ix` gives the texts
+/// of the symbols.
 pub fn cable_records(devs: &kxmodel::Devices, ix: &kxmodel::ProjectIndex, src: Sources) -> Vec<Record> {
+    let devs = &typed_cables(devs, src);
     let tag_of = |d: kxmodel::DeviceId| devs.device(d).map(|d| d.tag.clone()).unwrap_or_default();
     devs.cables()
         .iter()
@@ -299,22 +306,50 @@ pub fn sheet_records(rows: impl IntoIterator<Item = SheetRow>) -> Vec<Record> {
 }
 
 fn cores(s: &Session, pot: &Potentials, src: Sources) -> Vec<Record> {
-    core_records(&s.cable_cores_with(pot, &core_overrides(src.plant)))
+    core_records(&s.cable_cores_with(pot, &core_overrides(src.plant)), &typed_cables(&s.devices(), src))
 }
 
-/// One record per cable core.
-pub fn core_records(cores: &[kxmodel::wirelist::CableCore]) -> Vec<Record> {
-    cores
+/// One record per core: each drawn core, then each core of a cable's type that is not drawn. `devs`: the register with
+/// the type data of the cables ([`typed_cables`]); a drawn core takes the colour of its type from the article master
+/// unless it was set by hand.
+pub fn core_records(drawn: &[kxmodel::wirelist::CableCore], devs: &kxmodel::Devices) -> Vec<Record> {
+    use kxmodel::wirelist::color_name;
+    let typed_core = |c: &kxmodel::wirelist::CableCore| devs.cable_of(c.sym).and_then(|k| k.cores.iter().find(|x| x.name == c.core).map(|x| (k.id, x)));
+    let mut out: Vec<Record> = drawn
         .iter()
         .map(|c| {
             let mut r = Record::new(true);
             r.syms = vec![c.sym];
             r.page = c.page;
-            r.text("cable.tag", &c.cable).text("cable.article", &c.typ).text("cross_section_mm2", &c.section).text("name", &c.core).text("color", &c.color);
+            let core = typed_core(c).map(|x| x.1);
+            let by_hand = c.core_color.is_some_and(|k| k.origin == kxmodel::Origin::Set);
+            let color = match core.and_then(|k| k.color).filter(|k| k.origin != kxmodel::Origin::Estimated && !by_hand) {
+                Some(k) => color_name(k.value).to_string(),
+                None => c.color.clone(),
+            };
+            r.text("cable.tag", &c.cable).text("cable.article", &c.typ).text("cross_section_mm2", &c.section).text("name", &c.core).text("color", color);
             r.text("from.designation", &c.from).text("to.designation", &c.to).text("potential.name", &c.potential).text("sheet.number", c.page.to_string());
+            if let Some(u) = core.and_then(|k| k.usage) {
+                r.text("usage", u.value.code());
+            }
             r
         })
-        .collect()
+        .collect();
+    for cable in devs.cables() {
+        let shown = format!("-{}", cable.tag.trim_start_matches('-'));
+        let article = kxsdk::cables::article_of(devs, cable);
+        for k in cable.cores.iter().filter(|k| !drawn.iter().any(|c| c.core == k.name && typed_core(c).is_some_and(|x| x.0 == cable.id))) {
+            let mut r = Record::new(true);
+            r.text("cable.tag", &shown).text("cable.article", &article).text("name", &k.name);
+            r.text("color", k.color.map(|c| color_name(c.value)).unwrap_or("schwarz, nummeriert"));
+            r.number("cross_section_mm2", k.cross_section_mm2.map(|x| x.value));
+            if let Some(u) = k.usage {
+                r.text("usage", u.value.code());
+            }
+            out.push(r);
+        }
+    }
+    out
 }
 
 fn conductors(s: &Session, pot: &Potentials, src: Sources) -> Vec<Record> {

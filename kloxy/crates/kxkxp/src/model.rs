@@ -265,7 +265,15 @@ pub(crate) fn register(numbers: &HashMap<u32, i64>, devices: &[crate::file::Devi
         .collect();
     let cables = cables
         .iter()
-        .map(|c| kxmodel::Cable { id: kxmodel::CableId::from_i64(c.id), tag: c.tag.clone(), plant: c.plant.clone(), place: c.place.clone(), attrs: map::cable_attrs(c), placements: Vec::new() })
+        .map(|c| kxmodel::Cable {
+            id: kxmodel::CableId::from_i64(c.id),
+            tag: c.tag.clone(),
+            plant: c.plant.clone(),
+            place: c.place.clone(),
+            attrs: map::cable_attrs(c),
+            cores: map::cores(c),
+            placements: Vec::new(),
+        })
         .collect();
     Devices::new(devices, cables, placements)
 }

@@ -350,6 +350,27 @@ pub struct CableRec {
     /// what it is for (`Speisung`)
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub purpose: Option<Known<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub outer_diameter_mm: Option<Known<f64>>,
+    /// what was set at single cores; the others follow from the type of the cable
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub core_list: Vec<CoreRec>,
+}
+
+/// A core of a cable: its number and what was set at it.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct CoreRec {
+    /// number of the core in the cable (`1`)
+    pub name: String,
+    /// IEC 60757 code (`BU`, `GNYE`)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<Known<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cross_section_mm2: Option<Known<f64>>,
+    /// `phase`, `neutral`, `pe`, `signal`, `spare`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub usage: Option<Known<String>>,
 }
 
 /// Where a cable starts or ends: `{"device": 7}` or `{"place": "UV1"}`.

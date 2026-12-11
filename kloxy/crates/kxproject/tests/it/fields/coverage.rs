@@ -70,7 +70,8 @@ fn every_stored_field_of_the_project_is_in_the_catalog() {
 #[test]
 fn every_attribute_of_the_schematic_model_is_in_the_catalog() {
     let potential = Potential { name: Known::set("L1".to_string()), kind: Known::set(PotentialKind::L1), volts: None };
-    let cable = kxmodel::Cable { id: kxmodel::CableId::from_i64(2), tag: "W1".into(), plant: String::new(), place: String::new(), attrs: CableAttrs::default(), placements: Vec::new() };
+    let cable =
+        kxmodel::Cable { id: kxmodel::CableId::from_i64(2), tag: "W1".into(), plant: String::new(), place: String::new(), attrs: CableAttrs::default(), cores: Vec::new(), placements: Vec::new() };
     let mut gaps = missing(Subject::Cable, &keys(&fields::cable_values(&cable, &|_| String::new())));
     gaps.extend(missing(Subject::Conductor, &keys(&fields::conductor_values(&ConductorAttrs::default()))));
     gaps.extend(missing(Subject::Core, &keys(&fields::conductor_values(&ConductorAttrs::default()))));

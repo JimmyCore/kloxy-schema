@@ -163,6 +163,47 @@ impl Potential {
     }
 }
 
+/// A core of a cable: its number in the cable and what is known of it.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Core {
+    /// number of the core in the cable (`1`, `2` …)
+    pub name: String,
+    pub color: Option<Known<CoreColor>>,
+    pub cross_section_mm2: Option<Known<f64>>,
+    pub usage: Option<Known<CoreUse>>,
+}
+
+/// What a core is used for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum CoreUse {
+    Phase,
+    Neutral,
+    /// protective earth
+    Protective,
+    Signal,
+    /// not connected, kept in reserve
+    Spare,
+}
+
+impl CoreUse {
+    pub const ALL: [CoreUse; 5] = [CoreUse::Phase, CoreUse::Neutral, CoreUse::Protective, CoreUse::Signal, CoreUse::Spare];
+
+    /// The code a file stores (`phase`, `pe` …).
+    pub fn code(self) -> &'static str {
+        match self {
+            CoreUse::Phase => "phase",
+            CoreUse::Neutral => "neutral",
+            CoreUse::Protective => "pe",
+            CoreUse::Signal => "signal",
+            CoreUse::Spare => "spare",
+        }
+    }
+
+    pub fn from_code(code: &str) -> Option<CoreUse> {
+        CoreUse::ALL.into_iter().find(|u| u.code() == code.trim())
+    }
+}
+
 /// Core colour after IEC 60757.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum CoreColor {
@@ -251,6 +292,7 @@ pub struct CableAttrs {
     pub cores: Option<Known<u32>>,
     pub cross_section_mm2: Option<Known<f64>>,
     pub shielded: Option<Known<bool>>,
+    pub outer_diameter_mm: Option<Known<f64>>,
     pub from: Option<Known<CableEnd>>,
     pub to: Option<Known<CableEnd>>,
     pub length_m: Option<Known<f64>>,

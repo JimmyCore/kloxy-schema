@@ -55,6 +55,13 @@
               }
             ]
           },
+          "core_list": {
+            "description": "what was set at single cores; the others follow from the type of the cable",
+            "items": {
+              "$ref": "#/definitions/CoreRec"
+            },
+            "type": "array"
+          },
           "cores": {
             "anyOf": [
               {
@@ -101,6 +108,16 @@
             "description": "how it is laid (`Kabeltrasse`)"
           },
           "length_m": {
+            "anyOf": [
+              {
+                "$ref": "#/definitions/Known_for_double"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "outer_diameter_mm": {
             "anyOf": [
               {
                 "$ref": "#/definitions/Known_for_double"
@@ -270,6 +287,52 @@
             ]
           }
         },
+        "type": "object"
+      },
+      "CoreRec": {
+        "additionalProperties": false,
+        "description": "A core of a cable: its number and what was set at it.",
+        "properties": {
+          "color": {
+            "anyOf": [
+              {
+                "$ref": "#/definitions/Known_for_String"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "IEC 60757 code (`BU`, `GNYE`)"
+          },
+          "cross_section_mm2": {
+            "anyOf": [
+              {
+                "$ref": "#/definitions/Known_for_double"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "name": {
+            "description": "number of the core in the cable (`1`)",
+            "type": "string"
+          },
+          "usage": {
+            "anyOf": [
+              {
+                "$ref": "#/definitions/Known_for_String"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`phase`, `neutral`, `pe`, `signal`, `spare`"
+          }
+        },
+        "required": [
+          "name"
+        ],
         "type": "object"
       },
       "DeviceAttrs": {
@@ -3216,6 +3279,13 @@
               }
             ]
           },
+          "core_list": {
+            "description": "what was set at single cores; the others follow from the type of the cable",
+            "items": {
+              "$ref": "#/definitions/CoreRec"
+            },
+            "type": "array"
+          },
           "cores": {
             "anyOf": [
               {
@@ -3262,6 +3332,16 @@
             "description": "how it is laid (`Kabeltrasse`)"
           },
           "length_m": {
+            "anyOf": [
+              {
+                "$ref": "#/definitions/Known_for_double"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "outer_diameter_mm": {
             "anyOf": [
               {
                 "$ref": "#/definitions/Known_for_double"
@@ -3431,6 +3511,52 @@
             ]
           }
         },
+        "type": "object"
+      },
+      "CoreRec": {
+        "additionalProperties": false,
+        "description": "A core of a cable: its number and what was set at it.",
+        "properties": {
+          "color": {
+            "anyOf": [
+              {
+                "$ref": "#/definitions/Known_for_String"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "IEC 60757 code (`BU`, `GNYE`)"
+          },
+          "cross_section_mm2": {
+            "anyOf": [
+              {
+                "$ref": "#/definitions/Known_for_double"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "name": {
+            "description": "number of the core in the cable (`1`)",
+            "type": "string"
+          },
+          "usage": {
+            "anyOf": [
+              {
+                "$ref": "#/definitions/Known_for_String"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`phase`, `neutral`, `pe`, `signal`, `spare`"
+          }
+        },
+        "required": [
+          "name"
+        ],
         "type": "object"
       },
       "DeviceAttrs": {
@@ -7570,6 +7696,52 @@
           }
         ]
       },
+      "CoreRec": {
+        "additionalProperties": false,
+        "description": "A core of a cable: its number and what was set at it.",
+        "properties": {
+          "color": {
+            "anyOf": [
+              {
+                "$ref": "#/definitions/Known_for_String"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "IEC 60757 code (`BU`, `GNYE`)"
+          },
+          "cross_section_mm2": {
+            "anyOf": [
+              {
+                "$ref": "#/definitions/Known_for_double"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "name": {
+            "description": "number of the core in the cable (`1`)",
+            "type": "string"
+          },
+          "usage": {
+            "anyOf": [
+              {
+                "$ref": "#/definitions/Known_for_String"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`phase`, `neutral`, `pe`, `signal`, `spare`"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
       "Known_for_Boolean": {
         "additionalProperties": false,
         "description": "A value with its origin.",
@@ -7704,6 +7876,13 @@
           }
         ]
       },
+      "core_list": {
+        "description": "what was set at single cores; the others follow from the type of the cable",
+        "items": {
+          "$ref": "#/definitions/CoreRec"
+        },
+        "type": "array"
+      },
       "cores": {
         "anyOf": [
           {
@@ -7750,6 +7929,16 @@
         "description": "how it is laid (`Kabeltrasse`)"
       },
       "length_m": {
+        "anyOf": [
+          {
+            "$ref": "#/definitions/Known_for_double"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "outer_diameter_mm": {
         "anyOf": [
           {
             "$ref": "#/definitions/Known_for_double"

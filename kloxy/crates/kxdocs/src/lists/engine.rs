@@ -161,8 +161,10 @@ fn one(t: &str, f: &Format) -> String {
     if t.is_empty() {
         return f.empty.clone();
     }
-    let t = match (f.decimals, t.trim().parse::<f64>()) {
-        (Some(_), Ok(n)) => number_text(n, f),
+    let t = match (f.decimals, t.trim().parse::<f64>(), &f.yes_no) {
+        (_, _, Some([yes, _])) if t == "true" => yes.clone(),
+        (_, _, Some([_, no])) if t == "false" => no.clone(),
+        (Some(_), Ok(n), _) => number_text(n, f),
         _ => t.to_string(),
     };
     format!("{}{t}", f.prefix)

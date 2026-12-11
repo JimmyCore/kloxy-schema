@@ -394,6 +394,29 @@ pub fn cable_attrs(c: &file::CableRec) -> CableAttrs {
         length_m: c.length_m.as_ref().map(|k| known(k, |x| *x)),
         laying: c.laying.as_ref().map(|k| known(k, |x| x.clone())),
         purpose: c.purpose.as_ref().map(|k| known(k, |x| x.clone())),
+        outer_diameter_mm: c.outer_diameter_mm.as_ref().map(|k| known(k, |x| *x)),
+    }
+}
+
+/// The cores of a cable record, what was set at each.
+pub fn cores(c: &file::CableRec) -> Vec<kxmodel::Core> {
+    c.core_list
+        .iter()
+        .map(|k| kxmodel::Core {
+            name: k.name.clone(),
+            color: k.color.as_ref().and_then(|x| known_opt(x, |code| CoreColor::from_code(code))),
+            cross_section_mm2: k.cross_section_mm2.as_ref().map(|x| known(x, |v| *v)),
+            usage: k.usage.as_ref().and_then(|x| known_opt(x, |code| kxmodel::CoreUse::from_code(code))),
+        })
+        .collect()
+}
+
+fn core_rec(k: &kxmodel::Core) -> file::CoreRec {
+    file::CoreRec {
+        name: k.name.clone(),
+        color: k.color.as_ref().map(|x| known_rec(x, |c| c.code().to_string())),
+        cross_section_mm2: k.cross_section_mm2.as_ref().map(|x| known_rec(x, |v| *v)),
+        usage: k.usage.as_ref().map(|x| known_rec(x, |u| u.code().to_string())),
     }
 }
 
@@ -429,6 +452,8 @@ pub fn cable_rec(cable: &kxmodel::Cable) -> file::CableRec {
         length_m: c.length_m.as_ref().map(|k| known_rec(k, |x| *x)),
         laying: c.laying.as_ref().map(|k| known_rec(k, |x| x.clone())),
         purpose: c.purpose.as_ref().map(|k| known_rec(k, |x| x.clone())),
+        outer_diameter_mm: c.outer_diameter_mm.as_ref().map(|k| known_rec(k, |x| *x)),
+        core_list: cable.cores.iter().map(core_rec).collect(),
     }
 }
 
@@ -470,5 +495,15 @@ mod tests {
         assert!(conductor_rec(&ConductorAttrs::default()).is_none());
         let ch = ChannelAttrs { address: Some(Known::stored("AS1.DI00".into())), class: Some(Known::estimated(IoClass::Ai)), signal: Some(Known::set(Signal::Ma4to20)) };
         assert_eq!(channel(&channel_rec(&ch)), ch);
+    }
+
+    #[test]
+    fn a_cable_reads_back_its_type_data_and_what_was_set_at_its_cores() {
+        let core = kxmodel::Core { name: "3".into(), color: Some(Known::set(CoreColor::Black)), cross_section_mm2: Some(Known::stored(1.5)), usage: Some(Known::set(kxmodel::CoreUse::Spare)) };
+        let attrs = CableAttrs { article: Some(Known::set("NYM-J 5x1,5".into())), outer_diameter_mm: Some(Known::stored(10.5)), shielded: Some(Known::set(false)), ..CableAttrs::default() };
+        let cable = kxmodel::Cable { id: kxmodel::CableId::from_i64(4), tag: "W4".into(), plant: String::new(), place: String::new(), attrs, cores: vec![core], placements: vec![] };
+        let rec = cable_rec(&cable);
+        assert_eq!((cable_attrs(&rec), cores(&rec)), (cable.attrs.clone(), cable.cores.clone()));
+        assert!(cable_rec(&kxmodel::Cable { cores: vec![], ..cable }).core_list.is_empty(), "a cable without set cores stores none");
     }
 }

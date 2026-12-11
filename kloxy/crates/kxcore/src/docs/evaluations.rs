@@ -79,7 +79,10 @@ impl Document {
                 });
                 lists::sheet_records(rows.collect::<Vec<_>>())
             }
-            Subject::Core => lists::core_records(&self.cable_cores(&kxsdk::project::sidecar::core_overrides(kp.as_ref()))),
+            Subject::Core => {
+                let typed = lists::typed_cables(&self.devices(), sources);
+                lists::core_records(&self.cable_cores(&kxsdk::project::sidecar::core_overrides(kp.as_ref())), &typed)
+            }
             Subject::Conductor => {
                 let pot = self.potentials()?;
                 lists::conductor_records(&kxmodel::wirelist::connections(&pot, &|p, page| self.tag_of(p, page), &lists::numbering(kp.as_ref())))

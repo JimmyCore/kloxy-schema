@@ -45,7 +45,7 @@ pub fn read(p: &Project) -> Devices {
         let ken = d.id.as_i64();
         if d.class == Class::Cable || cable_attrs.contains_key(&ken) {
             let attrs = cable_attrs.remove(&ken).unwrap_or_default();
-            cables.push(Cable { id: cable_id(ken), tag: d.tag, plant: d.plant, place: d.place, attrs, placements: Vec::new() });
+            cables.push(Cable { id: cable_id(ken), tag: d.tag, plant: d.plant, place: d.place, attrs, cores: Vec::new(), placements: Vec::new() });
         } else {
             devices.push(d);
         }

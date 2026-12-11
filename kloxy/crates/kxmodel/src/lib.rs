@@ -10,6 +10,7 @@
 
 mod attr;
 pub mod breaks;
+pub mod cable_type;
 pub mod chantext;
 mod conductor;
 pub mod connections;
@@ -42,7 +43,7 @@ pub mod wirelist;
 pub mod wireplan;
 pub mod words;
 
-pub use attr::{volts_in, CableAttrs, CableEnd, ChannelAttrs, ConductorAttrs, CoreColor, Known, Origin, Potential, PotentialKind, SheetBands, SheetKind, TerminalKind};
+pub use attr::{volts_in, CableAttrs, CableEnd, ChannelAttrs, ConductorAttrs, Core, CoreColor, CoreUse, Known, Origin, Potential, PotentialKind, SheetBands, SheetKind, TerminalKind};
 pub use conductor::{joined_pins, Conductor, End, Net};
 pub use devices::{norm_tag, Cable, Device, DeviceAttrs, Devices, PlacementInfo, TagId, Tagged};
 pub use grid::Grid;

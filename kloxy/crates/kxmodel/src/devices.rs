@@ -36,8 +36,10 @@ pub struct Cable {
     pub plant: String,
     /// place (`+`), empty when none
     pub place: String,
-    /// article, core count, cross-section and shield
+    /// article, type data and where it runs
     pub attrs: CableAttrs,
+    /// what is known of each core, set at the cable or taken from its type ([`Cable::typed`])
+    pub cores: Vec<crate::Core>,
     /// all placements, by id
     pub placements: Vec<PlacementId>,
 }
@@ -388,8 +390,8 @@ mod tests {
 
     #[test]
     fn a_cable_is_found_from_its_symbol_and_its_cores_but_is_no_device() {
-        let w1 = Cable { id: CableId::from_i64(7), tag: "W1".into(), plant: String::new(), place: String::new(), attrs: CableAttrs::default(), placements: vec![] };
-        let w2 = Cable { id: CableId::from_i64(8), tag: "W2".into(), plant: String::new(), place: String::new(), attrs: CableAttrs::default(), placements: vec![] };
+        let w1 = Cable { id: CableId::from_i64(7), tag: "W1".into(), plant: String::new(), place: String::new(), attrs: CableAttrs::default(), cores: vec![], placements: vec![] };
+        let w2 = Cable { id: CableId::from_i64(8), tag: "W2".into(), plant: String::new(), place: String::new(), attrs: CableAttrs::default(), cores: vec![], placements: vec![] };
         let p = PlacementId::from_i64;
         let mut symbol = pl(20, None, Role::Main, None, 101);
         symbol.cable = Some(CableId::from_i64(7));

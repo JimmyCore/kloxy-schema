@@ -4,7 +4,9 @@
 use super::project::{scope_key, Values};
 use super::{number, Access, Catalog, Defs, FieldType, Link, ModelWrite, Subject};
 use crate::{ObjectKind, Scope, Value};
-use kxmodel::{Cable, CableAttrs, CableEnd, ChannelAttrs, Class, ConductorAttrs, CoreColor, Device, Field, FieldKind, IoClass, Potential, PotentialKind, Role, SheetKind, Signal, TerminalKind};
+use kxmodel::{
+    Cable, CableAttrs, CableEnd, ChannelAttrs, Class, ConductorAttrs, CoreColor, CoreUse, Device, Field, FieldKind, IoClass, Potential, PotentialKind, Role, SheetKind, Signal, TerminalKind,
+};
 
 const DERIVED: Access = Access::Derived;
 const STORED: Access = Access::Stored;
@@ -90,6 +92,7 @@ pub(super) fn define(c: &mut Catalog) {
         .field("cores", "Anzahl Adern", FieldType::Integer, STORED)
         .field("cross_section_mm2", "Querschnitt", number("mm²"), STORED)
         .field("shielded", "Geschirmt", FieldType::Bool, STORED)
+        .field("outer_diameter_mm", "Aussendurchmesser", number("mm"), STORED)
         .text("from", "Von", STORED)
         .text("to", "Nach", STORED)
         .field("length_m", "Länge", number("m"), STORED)
@@ -108,6 +111,7 @@ pub(super) fn define(c: &mut Catalog) {
         .text("name", "Ader", Access::Model(ModelWrite::PinName))
         .field("color", "Aderfarbe", colors(), STORED)
         .field("cross_section_mm2", "Querschnitt", number("mm²"), STORED)
+        .field("usage", "Verwendung", choice(CoreUse::ALL.iter().map(|u| (u.code(), core_use_label(*u))).collect()), STORED)
         .one("cable", "Kabel", Subject::Cable, Link::Id, DERIVED)
         .one("from", "Von", Subject::Pin, Link::Id, DERIVED)
         .one("to", "Nach", Subject::Pin, Link::Id, DERIVED)
@@ -183,8 +187,8 @@ pub fn device_values(d: &Device) -> Values {
 
 /// Values of a cable of the register; `tag_of` gives the tag of a device it starts or ends at.
 pub fn cable_values(c: &Cable, tag_of: &dyn Fn(kxmodel::DeviceId) -> String) -> Values {
-    let Cable { id: _, tag, plant, place, attrs, placements } = c;
-    let CableAttrs { article, text: t, cores, cross_section_mm2, shielded, from, to, length_m, laying, purpose } = attrs;
+    let Cable { id: _, tag, plant, place, attrs, cores: _, placements } = c;
+    let CableAttrs { article, text: t, cores, cross_section_mm2, shielded, outer_diameter_mm, from, to, length_m, laying, purpose } = attrs;
     let end = |e: &Option<kxmodel::Known<CableEnd>>| {
         e.as_ref().and_then(|k| match &k.value {
             CableEnd::Device(d) => text(&tag_of(*d)),
@@ -196,6 +200,7 @@ pub fn cable_values(c: &Cable, tag_of: &dyn Fn(kxmodel::DeviceId) -> String) -> 
         ("plant", text(plant)),
         ("place", text(place)),
         ("parts", Some(Value::Number(placements.len() as f64))),
+        ("outer_diameter_mm", outer_diameter_mm.map(|k| Value::Number(k.value))),
         ("from", end(from)),
         ("to", end(to)),
         ("length_m", length_m.map(|k| Value::Number(k.value))),
@@ -395,6 +400,16 @@ fn core_color_label(c: CoreColor) -> &'static str {
         CoreColor::Pink => "rosa",
         CoreColor::Turquoise => "türkis",
         CoreColor::GreenYellow => "grün-gelb",
+    }
+}
+
+fn core_use_label(u: CoreUse) -> &'static str {
+    match u {
+        CoreUse::Phase => "Aussenleiter",
+        CoreUse::Neutral => "Neutralleiter",
+        CoreUse::Protective => "Schutzleiter",
+        CoreUse::Signal => "Signal",
+        CoreUse::Spare => "Reserve",
     }
 }
 
