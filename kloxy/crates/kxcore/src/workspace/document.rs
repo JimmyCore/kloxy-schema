@@ -175,15 +175,6 @@ impl Document {
         }
     }
 
-    /// The id of sheet `num`, on either store.
-    pub fn sheet_id(&self, num: i64) -> Option<kxmodel::SheetId> {
-        match (&self.session, &self.kloxy) {
-            (Some(s), _) => s.sheet_id(num),
-            (None, Some(k)) => k.sheet_numbered(num),
-            _ => None,
-        }
-    }
-
     /// Plant and place of sheet `num` (without signs), empty when it has none.
     pub fn plant_and_place(&self, num: i64) -> (String, String) {
         let head = self.sheet_id(num).and_then(|id| self.book()?.head(id));
