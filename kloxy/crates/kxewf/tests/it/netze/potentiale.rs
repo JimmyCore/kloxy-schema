@@ -76,7 +76,7 @@ fn auto_junctions() {
 
 #[test]
 fn switching_simulation() {
-    use kxewf::session::sim::{simulate, SimState};
+    use kxmodel::sim::{simulate, SimState};
     let Some((_base, dir)) = setup("netssim") else { return };
     let mut s = Session::open(&dir).unwrap();
     let pot = s.potentials().unwrap();
@@ -85,7 +85,7 @@ fn switching_simulation() {
     println!("idle energized {:?}", idle.energized);
     assert!(!idle.energized.is_empty(), "control voltage reaches something");
     // control fuse -F2 (LS 1L) off: nothing on the control side is energized any more
-    let f2 = *pot.kinds.iter().find(|(id, k)| k.as_str() == "MGer_F" && s.tag_of(**id, 12).ends_with("F2")).unwrap().0;
+    let f2 = *pot.facts.iter().find(|(id, f)| f.family.as_str() == "Ger_F" && f.role == kxmodel::Role::Main && s.tag_of(**id, 12).ends_with("F2")).unwrap().0;
     let mut st = SimState::default();
     st.tripped.insert(f2);
     let off = simulate(&pot, &st);
@@ -99,7 +99,7 @@ fn switching_simulation() {
 
 #[test]
 fn selector_switch() {
-    use kxewf::session::sim::{simulate, SimState};
+    use kxmodel::sim::{simulate, SimState};
     let Some((_base, dir)) = setup("netssel") else { return };
     let mut s = Session::open(&dir).unwrap();
     let pot = s.potentials().unwrap();
@@ -187,7 +187,7 @@ fn terminal_on_wire() {
 
 #[test]
 fn time_relay_off_delay() {
-    use kxewf::session::sim::{simulate, Phase, SimState};
+    use kxmodel::sim::{simulate, Phase, SimState};
     let Some((_base, dir)) = setup("netstimer") else { return };
     let mut s = Session::open(&dir).unwrap();
     let pot = s.potentials().unwrap();
@@ -208,7 +208,7 @@ fn time_relay_off_delay() {
     assert!(!r2.coils_on.contains(&sid(115)));
     assert_eq!(r2.timers.get(&sid(115)), Some(&Phase::Releasing), "contacts still switched while the time runs");
     // the contact (Sym 107, 15-16 of the changeover) is still in the switched position
-    let closed_107 = |r: &kxewf::session::sim::SimResult| r.closed.iter().filter(|c| c.0 == sid(107)).map(|c| format!("{}-{}", c.1, c.2)).collect::<Vec<_>>();
+    let closed_107 = |r: &kxmodel::sim::SimResult| r.closed.iter().filter(|c| c.0 == sid(107)).map(|c| format!("{}-{}", c.1, c.2)).collect::<Vec<_>>();
     assert_eq!(closed_107(&r2), closed_107(&r1), "same contact state during Releasing");
     // time is up
     st2.timers = r2.timers.iter().map(|(k, v)| (*k, v.elapsed())).collect();
@@ -218,15 +218,15 @@ fn time_relay_off_delay() {
     assert_ne!(closed_107(&r3), closed_107(&r1), "contacts fell back");
 }
 
-/// Der Plan der Leitungsvorschau (`plan_wires`) ist genau das, was `add_wire` danach tut: dieselben Verbindungspunkte, und
-/// die Kreuzungen sind Stellen, an denen sich zwei Leitungen berühren, ohne verbunden zu sein.
+/// The plan of the wire preview (`plan_wires`) is exactly what `add_wire` does afterwards: the same junctions, and
+/// the crossings are places where two wires touch without being connected.
 #[test]
 fn plan_wires_equals_add_wire() {
     let Some((_base, dir)) = setup("netsplan") else { return };
     let mut s = Session::open(&dir).unwrap();
     s.ensure_loaded(12).unwrap();
     let st = kxewf::session::default_line_style();
-    // ein kleines Gitter aus Leitungen in einem freien Bereich, dann zufällige Wege darüber
+    // a small grid of wires in a free area, then random routes over it
     let (x0, y0) = (6000.0, 6000.0);
     for k in 0..4 {
         let o = k as f64 * 40.0;
@@ -267,7 +267,7 @@ fn plan_wires_equals_add_wire() {
         if !want.is_empty() {
             with_dots += 1;
         }
-        // Kreuzungen: dort liegt nach dem Zeichnen kein Punkt, die Leitungen sind nicht verbunden
+        // crossings: no dot after drawing, the wires are not connected
         let g = kxewf::session::nets::page_graph(doc);
         for c in &plan.crossings {
             assert!(
@@ -277,7 +277,7 @@ fn plan_wires_equals_add_wire() {
             with_cross += 1;
         }
         let _ = g;
-        // zurück zum Ausgangszustand: die neuen Objekte entfernen
+        // back to the initial state: remove the new objects
         let doc = s.doc_mut(12).unwrap();
         doc.objects.truncate(n0);
     }

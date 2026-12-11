@@ -21,5 +21,4 @@ mod types;
 
 pub use aks::{parse_aks, Aks, AksRule};
 pub use baseline::ChanBaseline;
-pub use check::is_channel_kind;
 pub use types::{ChanFinding, ChanKind, ChanReport, TextFix};

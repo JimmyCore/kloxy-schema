@@ -1,83 +1,10 @@
 //! Potentials of the project: page nets joined across terminals, cable cores and interruption points, cached per state.
 
-use super::check::PageCheck;
 use super::*;
-use kxmodel::{Known, SheetKind};
-
-/// Potentials of the whole project: page nets joined across objects and pages.
-#[derive(Clone, Debug, Default)]
-pub struct Potentials {
-    /// page nets per page (shared with the cache; a principle schematic has an empty one)
-    pub graphs: HashMap<i64, Arc<PageGraph>>,
-    /// potential id per (page, page net)
-    pub of_net: HashMap<(i64, usize), usize>,
-    /// names per potential (connection names of interruption points, e.g. "L1")
-    pub names: HashMap<usize, BTreeSet<String>>,
-    /// connections of every symbol: sym -> [(page, page net, connection name)]
-    pub sym_pins: HashMap<kxmodel::PlacementId, Vec<(i64, usize, String)>>,
-    /// symbol kind and master link per sym
-    pub kinds: HashMap<kxmodel::PlacementId, String>,
-    pub masters: HashMap<kxmodel::PlacementId, kxmodel::PlacementId>,
-    /// library name of every symbol ("Schliesser", "Öffner", "Schütz -11" …)
-    pub sym_names: HashMap<kxmodel::PlacementId, String>,
-}
-
-impl Potentials {
-    /// Potential of object `obj` (wire, dot or connection) on page `page`.
-    pub fn of_object(&self, page: i64, obj: ElementId) -> Option<usize> {
-        let n = *self.graphs.get(&page)?.net_of_obj.get(&obj)?;
-        self.of_net.get(&(page, n)).copied()
-    }
-
-    /// Wires and dots of potential `pot` on page `page`.
-    pub fn objects_on(&self, pot: usize, page: i64) -> Vec<ElementId> {
-        let Some(g) = self.graphs.get(&page) else { return vec![] };
-        let mut v = Vec::new();
-        for (n, net) in g.nets.iter().enumerate() {
-            if self.of_net.get(&(page, n)) == Some(&pot) {
-                v.extend(net.wires.iter().copied());
-                v.extend(net.dots.iter().copied());
-            }
-        }
-        // fixed order (the nets of a page come from a HashMap)
-        v.sort_unstable();
-        v
-    }
-
-    /// Pages that potential `pot` touches.
-    pub fn pages_of(&self, pot: usize) -> BTreeSet<i64> {
-        self.of_net.iter().filter(|(_, p)| **p == pot).map(|((pg, _), _)| *pg).collect()
-    }
-
-    /// Display name: "L1", "L1 / X1:3" … or empty.
-    pub fn name(&self, pot: usize) -> String {
-        self.names.get(&pot).map(|s| s.iter().cloned().collect::<Vec<_>>().join(" / ")).unwrap_or_default()
-    }
-}
-
-pub(super) fn conducts_through(kind: &str, pins: usize) -> bool {
-    kind.contains("Kle") || (kind.contains("Kab") && pins == 2)
-}
-
-/// Connection names that belong to one switching path or coil:
-/// 1–2, 3–4, 13–14, 21–22, 95–96, A1–A2 …
-pub(super) fn switch_pair(a: &str, b: &str) -> bool {
-    let (a, b) = (a.trim().to_ascii_uppercase(), b.trim().to_ascii_uppercase());
-    if (a == "A1" && b == "A2") || (a == "A2" && b == "A1") {
-        return true;
-    }
-    match (a.parse::<u32>(), b.parse::<u32>()) {
-        (Ok(x), Ok(y)) => {
-            let (lo, hi) = (x.min(y), x.max(y));
-            hi == lo + 1 && lo % 2 == 1 && lo / 10 == hi / 10
-        }
-        _ => false,
-    }
-}
-
-pub(super) fn is_break(kind: &str) -> bool {
-    kind.to_ascii_lowercase().starts_with("labb")
-}
+use crate::devices::placement_id;
+use crate::model::KindCode;
+use kxmodel::connections::PageCheck;
+use kxmodel::{Known, PlacementFacts, Potentials, SheetKind};
 
 /// Cache of the nets of a session (`Session::potentials`).
 #[derive(Default)]
@@ -143,76 +70,36 @@ impl Session {
             }
             cache.graphs.clone()
         };
-        let mut pot = Potentials::default();
-        for (n, gen, princ) in &stamp.pages {
-            let graph = match known.get(n) {
-                Some((g, p, graph)) if g == gen && p == princ => graph.clone(),
-                _ => Arc::new(if *princ { PageGraph::default() } else { page_graph(&self.pages[n].doc) }),
-            };
-            pot.graphs.insert(*n, graph);
-        }
-        // index all page nets
-        let mut keys: Vec<(i64, usize)> = Vec::new();
-        for n in &nums {
-            for k in 0..pot.graphs[n].nets.len() {
-                keys.push((*n, k));
-            }
-        }
-        let index: HashMap<(i64, usize), usize> = keys.iter().enumerate().map(|(i, k)| (*k, i)).collect();
-        let mut dsu = Dsu::new(keys.len());
-        let kinds: HashMap<kxmodel::PlacementId, String> =
-            self.project().map(|p| p.symbols().map(|s| (crate::devices::placement_id(rec_index(s)), s.get_str("kind").unwrap_or_default().trim().to_string())).collect()).unwrap_or_default();
-        let masters: HashMap<kxmodel::PlacementId, kxmodel::PlacementId> =
-            self.project().map(|p| p.symbols().filter_map(|s| Some((crate::devices::placement_id(rec_index(s)), crate::devices::placement_id(master_of(s)?)))).collect()).unwrap_or_default();
-        // where each symbol's connections are: sym -> [(page, net, name)]
-        let mut sym_pins: HashMap<kxmodel::PlacementId, Vec<(i64, usize, String)>> = HashMap::new();
-        for n in &nums {
-            for (k, net) in pot.graphs[n].nets.iter().enumerate() {
-                for p in &net.pins {
-                    sym_pins.entry(p.sym).or_default().push((*n, k, p.name.clone()));
-                }
-            }
-        }
-        let mut names: HashMap<usize, BTreeSet<String>> = HashMap::new();
-        for (sym, pins) in &sym_pins {
-            let kind = kinds.get(sym).map(|s| s.as_str()).unwrap_or("");
-            if conducts_through(kind, pins.len()) {
-                for w in pins.windows(2) {
-                    dsu.union(index[&(w[0].0, w[0].1)], index[&(w[1].0, w[1].1)]);
-                }
-            }
-            if is_break(kind) {
-                for (pg, k, name) in pins {
-                    if !name.is_empty() {
-                        names.entry(index[&(*pg, *k)]).or_default().insert(name.clone());
-                    }
-                }
-                if let Some(other) = masters.get(sym).and_then(|m| sym_pins.get(m)) {
-                    if let (Some(a), Some(b)) = (pins.first(), other.first()) {
-                        dsu.union(index[&(a.0, a.1)], index[&(b.0, b.1)]);
-                    }
-                }
-            }
-        }
-        let mut root_names: HashMap<usize, BTreeSet<String>> = HashMap::new();
-        for (i, k) in keys.iter().enumerate() {
-            let r = dsu.find(i);
-            pot.of_net.insert(*k, r);
-            if let Some(ns) = names.get(&i) {
-                root_names.entry(r).or_default().extend(ns.iter().cloned());
-            }
-        }
-        pot.names = root_names;
-        pot.sym_pins = sym_pins;
-        pot.kinds = kinds;
-        pot.masters = masters;
-        pot.sym_names =
-            self.project().map(|p| p.symbols().map(|s| (crate::devices::placement_id(rec_index(s)), s.get_str("name").unwrap_or_default().trim().to_string())).collect()).unwrap_or_default();
+        let pages: Vec<(i64, Arc<PageGraph>)> = stamp
+            .pages
+            .iter()
+            .map(|(n, gen, princ)| {
+                let graph = match known.get(n) {
+                    Some((g, p, graph)) if g == gen && p == princ => graph.clone(),
+                    _ => Arc::new(if *princ { PageGraph::default() } else { page_graph(&self.pages[n].doc) }),
+                };
+                (*n, graph)
+            })
+            .collect();
+        let facts = self.project().map(|p| p.symbols().map(|s| (placement_id(rec_index(s)), facts_of(s))).collect()).unwrap_or_default();
+        let pot = Potentials::build(&pages, facts);
         let pot = Arc::new(pot);
         let mut cache = self.nets_cache.lock().unwrap_or_else(|e| e.into_inner());
         // keep only the pages of this state (deleted ones drop out)
         cache.graphs = stamp.pages.iter().map(|(n, gen, princ)| (*n, (*gen, *princ, pot.graphs[n].clone()))).collect();
         cache.pot = Some((stamp, pot.clone()));
         Ok(pot)
+    }
+}
+
+/// What the potentials need to know of a symbol record.
+pub(crate) fn facts_of(s: &crate::raw::Record) -> PlacementFacts {
+    let code = KindCode::parse(&s.get_str("kind").unwrap_or_default());
+    PlacementFacts {
+        class: code.class(),
+        role: code.role,
+        family: code.family(),
+        master: master_of(s).filter(|m| *m > 0).map(placement_id),
+        name: s.get_str("name").unwrap_or_default().trim().to_string(),
     }
 }

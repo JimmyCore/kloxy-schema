@@ -11,6 +11,7 @@
 mod attr;
 pub mod breaks;
 mod conductor;
+pub mod connections;
 mod devices;
 pub mod draw;
 pub mod edit;
@@ -28,9 +29,12 @@ mod metrics;
 pub mod op;
 pub mod pathtags;
 pub mod placing;
+pub mod potentials;
 pub mod rewire;
 mod sheet;
 mod signal;
+pub mod sim;
+pub mod wirelist;
 pub mod wireplan;
 pub mod words;
 
@@ -43,6 +47,7 @@ pub use id::{DeviceId, ElementId, PlacementId, SheetId};
 pub use index::{DevAt, ProjectIndex};
 pub use kind::{Align, Class, Family, Field, FieldKind, Role};
 pub use metrics::{fitted_width, new_text_box, text_width};
+pub use potentials::{PlacementFacts, Potentials};
 pub use sheet::{DevPart, DevText, FormItem, FormKind, FreeText, Junction, ListOf, Pin, Placement, Shape, ShapeKind, Sheet, Table, TableKind, What, Wire};
 pub use signal::{IoClass, Signal};
 
