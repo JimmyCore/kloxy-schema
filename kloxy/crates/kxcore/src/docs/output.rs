@@ -22,22 +22,29 @@ impl Workspace {
     /// The page as DXF (R12, millimetres) for other CAD programs.
     pub fn export_dxf(&mut self, path: &Path, page: i64) -> Result<(), String> {
         crate::docs::projdata::path_guard(self, &path.to_string_lossy())?;
+        let paper = self.doc.header(page).ok_or("Blatt nicht gefunden.")?.paper;
         let items = self.doc.page_items(page);
-        let s = self.doc.session.as_ref().ok_or("Blatt nicht gefunden.")?;
-        let bytes = ro::dxf(s, page, &items)?;
+        let bytes = kxewf::dxf::to_dxf(paper[2], paper[3], &items);
         std::fs::write(path, bytes).map_err(|e| format!("{}: {e}", path.display()))
     }
 }
 
 impl Document {
     pub(crate) fn all_page_nums(&self) -> Vec<i64> {
-        self.session.as_ref().map(|s| s.page_list().iter().map(|p| p.0).collect()).unwrap_or_default()
+        self.page_nums()
+    }
+
+    /// Name of the open schematic: the EWF project folder or file, the kloxy file.
+    pub(crate) fn title(&self) -> String {
+        match &self.session {
+            Some(s) => s.title(),
+            None => self.path.as_ref().and_then(|p| p.file_name()).map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "Schema".into()),
+        }
     }
 
     /// Suggested file name: schematic name, for a single page with the page number.
     pub fn default_output_name(&self, page: Option<i64>, ext: &str) -> String {
-        let t = self.session.as_ref().map(|s| s.title()).unwrap_or_else(|| "Schema".into());
-        ro::output_name(&t, page, ext)
+        ro::output_name(&self.title(), page, ext)
     }
 
     /// PDF bytes of pages `nums`. References (contact mirrors, continuations) are clickable, web addresses open the browser.
@@ -51,11 +58,29 @@ impl Document {
             }
             pages.push((*n, self.page_items(*n)));
         }
+        if self.session.is_none() {
+            return self.pdf_plain(&pages);
+        }
         let loaded: Vec<i64> = pages.iter().filter(|(n, _)| self.session.as_ref().is_some_and(|s| s.doc(*n).is_some())).map(|(n, _)| *n).collect();
         // references principle ↔ electrical: to the symbol on the other side
         let symbols = if loaded.is_empty() { Default::default() } else { self.xref_pdf_links(&loaded) };
         let s = self.session.as_mut().ok_or("Keine Blätter zum Ausgeben.")?;
         ro::pdf(s, &pages, &symbols)
+    }
+
+    /// PDF of drawn pages without links (a kloxy schematic has no references to click yet).
+    fn pdf_plain(&self, pages: &[(i64, std::sync::Arc<Vec<kxewf::draw::Item>>)]) -> Result<Vec<u8>, String> {
+        let sheets: Vec<kxewf::pdf::PdfPage> = pages
+            .iter()
+            .filter_map(|(n, items)| {
+                let paper = self.header(*n)?.paper;
+                Some(kxewf::pdf::PdfPage { width: paper[2], height: paper[3], items: items.as_ref().clone() })
+            })
+            .collect();
+        if sheets.is_empty() {
+            return Err("Keine Blätter zum Ausgeben.".into());
+        }
+        Ok(kxewf::pdf::to_pdf(&sheets))
     }
 
     /// Printing: opens a temporary PDF file in the default program (print there).
