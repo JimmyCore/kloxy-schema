@@ -1,9 +1,9 @@
 //! Fields of the schematic model (sheets, devices, terminals, cables, conductors, potentials, PLC channels, data
 //! points), and the values of its typed attributes.
 
-use super::project::Values;
+use super::project::{scope_key, Values};
 use super::{number, Access, Catalog, Defs, FieldType, Link, ModelWrite, Subject};
-use crate::{ObjectKind, Value};
+use crate::{ObjectKind, Scope, Value};
 use kxmodel::{CableAttrs, ChannelAttrs, Class, ConductorAttrs, CoreColor, Device, Field, FieldKind, IoClass, Potential, PotentialKind, Role, SheetKind, Signal, TerminalKind};
 
 const DERIVED: Access = Access::Derived;
@@ -52,13 +52,18 @@ pub(super) fn define(c: &mut Catalog) {
         let (key, label) = NUMBERED[usize::from(n) - 1];
         d = d.text(key, label, Access::Model(ModelWrite::NumberedText(n)));
     }
-    d.one("plant", "Anlage", plant, Link::Code, Access::SheetOnly)
+    let mut d = d
+        .one("plant", "Anlage", plant, Link::Code, Access::SheetOnly)
         .one("place", "Ort", location, Link::Code, Access::SheetOnly)
         .one("article_data", "Artikeldaten", Subject::Article, Link::Code, Access::Model(ModelWrite::Article))
         .many("pins", "Anschlüsse", Subject::Pin, Link::Part, DERIVED)
         .one("channel", "SPS-Kanal", Subject::Channel, Link::Part, DERIVED)
         .one("cable", "Kabeldaten", Subject::Cable, Link::Part, DERIVED)
         .one("sheet", "Blatt", Subject::Sheet, Link::Id, DERIVED);
+    // the company that takes each part of the work on the device: its own assignment in the plant, else the plant's
+    for s in Scope::ALL {
+        d = d.text(scope_key(*s), s.label(), DERIVED);
+    }
 
     Defs::of(c, Subject::Pin).text("name", "Anschluss", Access::Model(ModelWrite::PinName)).text("label", "Beschriftung", STORED).text("designation", "Gerät:Anschluss", DERIVED).one(
         "device",

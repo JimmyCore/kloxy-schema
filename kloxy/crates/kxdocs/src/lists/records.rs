@@ -11,8 +11,9 @@ use kxewf::session::wirelist::Numbering;
 use kxewf::session::Session;
 use kxmodel::Field;
 use kxproject::fields::project::object_values;
+use kxproject::fields::project::scope_key;
 use kxproject::fields::{class_code, role_code, Subject};
-use kxproject::{AttributeOf, Holder, ObjectId, ObjectKind, Project};
+use kxproject::{AttributeOf, Holder, ObjectId, ObjectKind, Project, Scope};
 use kxsdk::project::sidecar::{core_overrides, io_patterns, KProject};
 use std::collections::HashMap;
 
@@ -96,6 +97,9 @@ fn devices(s: &Session, src: Sources) -> Vec<Record> {
             Some(d) => {
                 let lagen: Vec<&str> = d.placements.iter().filter_map(|p| devs.placement(*p)).map(|p| p.location.as_str()).filter(|l| !l.is_empty()).collect();
                 r.text("tag", &d.tag).text("class", class_code(d.class)).text("plant.code", &d.plant).text("place.code", &d.place).text("locations", lagen.join(", "));
+                if let Some(p) = src.project {
+                    put_plant_of_device(&mut r, p, &d.plant, &d.tag);
+                }
                 r.number("parts", Some(d.placements.len() as f64));
                 if src.plant.is_some_and(|k| k.is_foreign(d.id)) {
                     r.text("by_others", "true");
@@ -244,38 +248,66 @@ fn conductors(s: &Session, pot: &Potentials, src: Sources) -> Vec<Record> {
 /// One record per object of `kind` in the project: its stored fields, the fields of the objects it refers to one
 /// step on (`trade.name`), and the company attributes it holds (`attr.warranty_until`).
 fn project_records(p: &Project, kind: ObjectKind) -> Vec<Record> {
-    let attrs: Vec<_> = p.objects().attributes.iter().filter(|(_, a)| a.applies_to == AttributeOf::Objects(kind)).collect();
     let mut out = Vec::new();
-    for (id, o) in p.objects().all().into_iter().filter(|(id, _)| id.kind() == kind) {
+    for (id, _) in p.objects().all().into_iter().filter(|(id, _)| id.kind() == kind) {
         let mut r = Record::new(true);
-        for (key, v) in object_values(o) {
-            let Some(v) = v else { continue };
-            put(&mut r, p, key, &v);
-            // one step on along a reference
-            if let kxproject::Value::Ref(to) = v {
-                if let Some(t) = p.objects().get(to) {
-                    for (k2, v2) in object_values(t) {
-                        if let Some(v2) = v2 {
-                            put(&mut r, p, &format!("{key}.{k2}"), &v2);
-                        }
-                    }
-                }
-            }
-        }
-        for (aid, a) in &attrs {
-            if let Some(v) = p.value(Holder::Object(id), *aid) {
-                put(&mut r, p, &format!("{ATTRIBUTE}{}", a.key), v);
-            }
-        }
+        put_object(&mut r, p, "", id);
         out.push(r);
     }
     out
 }
 
+/// The fields of the object `id` under `prefix` (`plant.`), those of the objects it refers to one step on, and its
+/// company attributes.
+fn put_object(r: &mut Record, p: &Project, prefix: &str, id: ObjectId) {
+    let Some(o) = p.objects().get(id) else { return };
+    for (key, v) in object_values(o) {
+        if let Some(v) = v {
+            put_deep(r, p, &format!("{prefix}{key}"), &v);
+        }
+    }
+    for (aid, a) in p.objects().attributes.iter().filter(|(_, a)| a.applies_to == AttributeOf::Objects(id.kind())) {
+        if let Some(v) = p.value(Holder::Object(id), aid) {
+            put(r, p, &format!("{prefix}{ATTRIBUTE}{}", a.key), v);
+        }
+    }
+}
+
+/// `v` under `path`, and when it refers to an object, that object's fields one step on (`path.name`).
+fn put_deep(r: &mut Record, p: &Project, path: &str, v: &kxproject::Value) {
+    put(r, p, path, v);
+    if let kxproject::Value::Ref(to) = v {
+        if let Some(t) = p.objects().get(*to) {
+            for (k2, v2) in object_values(t) {
+                if let Some(v2) = v2 {
+                    put(r, p, &format!("{path}.{k2}"), &v2);
+                }
+            }
+        }
+    }
+}
+
+/// The plant `code` of a device under `plant.`, and the company that takes each part of the work on the device: the
+/// device's own assignment, else the plant's.
+fn put_plant_of_device(r: &mut Record, p: &Project, code: &str, tag: &str) {
+    let code = code.trim().trim_start_matches('=');
+    let Some((id, plant)) = p.objects().plants.iter().find(|(_, x)| !code.is_empty() && x.code == code) else { return };
+    put_object(r, p, "plant.", id.into());
+    for s in Scope::ALL {
+        if let Some(party) = plant.party_for(tag, *s) {
+            put(r, p, scope_key(*s), &kxproject::Value::Ref(party.into()));
+        }
+    }
+}
+
 /// A value of the project in a record: numbers stay numbers, a reference shows the name of what it refers to.
 fn put(r: &mut Record, p: &Project, path: &str, v: &kxproject::Value) {
     use kxproject::Value as V;
-    let name = |id: &ObjectId| p.objects().get(*id).map(|o| o.name()).unwrap_or_default();
+    // a party shows its company: the role is in the column header
+    let name = |id: &ObjectId| match (id, p.objects().get(*id)) {
+        (ObjectId::Party(x), _) => p.objects().parties.get(*x).and_then(|x| p.objects().companies.get(x.company)).map(|c| c.name.clone()).unwrap_or_default(),
+        (_, o) => o.map(|o| o.name()).unwrap_or_default(),
+    };
     match v {
         V::Text(t) => r.text(path, t.as_str()),
         V::Number(n) => r.number(path, Some(*n)),

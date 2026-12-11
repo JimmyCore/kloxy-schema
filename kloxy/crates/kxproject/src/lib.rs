@@ -69,7 +69,7 @@ pub use head::{Head, Phase, ProjectStatus};
 pub use id::{Id, Table};
 pub use kinds::{Linked, Object, ObjectId, ObjectKind, ObjectRef, Tables};
 pub use parties::{Company, Party, PartyRole, Person, Trade};
-pub use plants::{Assignment, Plant, PlantStatus, Progress, Schematic, SchematicFormat, Scope};
+pub use plants::{Assignment, DeviceScopes, Plant, PlantStatus, Progress, Schematic, SchematicFormat, Scope};
 pub use project::Project;
 pub use structure::{Cabinet, Current, Location, LocationKind, LocationLevel, NetworkForm, Space, SpaceKind, Voltage};
 pub use values::{Address, Date, Money, Rate, Value, ValueType};
