@@ -200,12 +200,8 @@ impl Workspace {
         match ev.kind.as_str() {
             "move" => out.snap = Some(c),
             "down" => {
-                self.doc.checkpoint();
-                if kxsdk::ops::apply(self.doc.session.as_mut().expect("Schema offen: input() prüft die Sitzung vor jedem Werkzeug"), ev.page, |sheet| Edit::AddJunction { sheet, at: c }).is_ok() {
-                    self.doc.touch(ev.page);
+                if self.doc.edit(ev.page, |s| kxsdk::ops::apply(s, ev.page, |sheet| Edit::AddJunction { sheet, at: c })).is_ok() {
                     out.committed = Some(self.doc.gen);
-                } else {
-                    self.doc.drop_checkpoint();
                 }
                 out.snap = Some(c);
             }
@@ -245,17 +241,9 @@ impl Workspace {
         if text.trim().is_empty() {
             return Err("Der Text ist leer.".into());
         }
-        if self.doc.session.is_none() {
-            return Err("Kein Schema geöffnet.".into());
-        }
-        self.doc.checkpoint();
-        let r = kxsdk::ops::apply(self.doc.session.as_mut().expect("Schema offen: oben geprüft"), page, |sheet| Edit::AddText { sheet, at, text: text.trim_end().to_string(), size });
-        if r.is_err() {
-            self.doc.drop_checkpoint();
-            return Err("Text einfügen nicht möglich.".into());
-        }
+        let text = text.trim_end().to_string();
+        self.doc.edit(page, |s| kxsdk::ops::apply(s, page, |sheet| Edit::AddText { sheet, at, text, size })).map_err(|e| e.to_string())?;
         self.tool.text_at = None;
-        self.doc.touch(page);
         Ok(page)
     }
 
@@ -321,11 +309,12 @@ impl Workspace {
         };
         let round = |v: f64| (v * 1000.0).round() / 1000.0;
         let end = [round(a[0] + len * ang.cos()), round(a[1] + len * ang.sin())];
-        self.doc.checkpoint();
         let like = self.tool.line_like;
         let dots = crate::base::settings::auto_dots();
-        kxsdk::ops::add_wires_like(self.doc.session.as_mut().expect("Schema offen: input() prüft die Sitzung vor jedem Werkzeug"), page, &[(a, end)], like, dots);
-        self.doc.touch(page);
+        if let Err(e) = self.doc.edit(page, |s| Ok(kxsdk::ops::add_wires_like(s, page, &[(a, end)], like, dots))) {
+            self.set_message(e.to_string());
+            return;
+        }
         out.committed = Some(self.doc.gen);
         self.tool.line_trail.push((page, a, self.doc.step_mark()));
         self.tool.line_from = Some((page, end));

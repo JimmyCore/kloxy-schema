@@ -85,18 +85,13 @@ impl Workspace {
             self.set_message("Die Form konnte nicht gesetzt werden.");
             return;
         }
-        self.doc.checkpoint();
-        let s = self.doc.session.as_mut().expect("Schema offen: input() prüft die Sitzung vor jedem Werkzeug");
-        match kxsdk::ops::apply(s, page, |sheet| Edit::AddShape { sheet, figure, stroke: Stroke::default(), fill: Fill::None }).ok().and_then(|r| r.new.first().copied()) {
+        let made = self.doc.edit(page, |s| kxsdk::ops::apply(s, page, |sheet| Edit::AddShape { sheet, figure, stroke: Stroke::default(), fill: Fill::None }));
+        match made.ok().and_then(|r| r.value.new.first().copied()) {
             Some(i) => {
                 self.select_ids(page, [i]);
-                self.doc.touch(page);
                 out.committed = Some(self.doc.gen);
             }
-            None => {
-                self.doc.drop_checkpoint();
-                self.set_message("Die Form konnte nicht gesetzt werden.");
-            }
+            None => self.set_message("Die Form konnte nicht gesetzt werden."),
         }
     }
 
