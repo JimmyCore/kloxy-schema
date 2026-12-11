@@ -2,7 +2,7 @@
 
 use super::hilfe::*;
 
-/// Leitungsende ziehen und an eine senkrechte Leitung anlegen: `attach` rundet ohne Nullpunkt des Blatts (y auf …0 statt …4).
+/// Drag a wire end and attach it to a vertical wire: `attach` rounds without the origin of the sheet (y to …0 instead of …4).
 #[test]
 fn wire_end_drag_attaches_off_the_page_grid() {
     let (mut w, _p) = open("b7");
@@ -10,7 +10,7 @@ fn wire_end_drag_attaches_off_the_page_grid() {
     put_line(&mut w, [x, 6004.0], [x, 6204.0]);
     let i = put_line(&mut w, [5800.0, 6104.0], [5900.0, 6104.0]);
     assert!(on_page_grid([5900.0, 6104.0]));
-    // Leitung wählen, dann am freien Ende ziehen
+    // select the wire, then drag at the free end
     w.input(ev("down", 5850.0, 6104.0));
     w.input(ev("up", 5850.0, 6104.0));
     w.input(ev("down", 5900.0, 6104.0));
@@ -23,11 +23,11 @@ fn wire_end_drag_attaches_off_the_page_grid() {
     assert!(ends.iter().all(|p| on_page_grid(*p)), "Ende neben dem Raster des Blatts: {ends:?}");
 }
 
-/// Doppelklick auf eine senkrechte Leitung fügt einen Knick neben dem Raster des Blatts ein.
+/// A double click on a vertical wire inserts a bend off the grid of the sheet.
 #[test]
 fn insert_bend_off_the_page_grid() {
     let (mut w, _p) = open("b8");
-    // senkrechte Leitung auf dem Raster des Blatts (Nullpunkt 40, 94), Doppelklick zwischen zwei Rasterzeilen
+    // vertical wire on the grid of the sheet (origin 40, 94), double click between two grid rows
     let x = 6000.0;
     put_line(&mut w, [x, 6004.0], [x, 6404.0]);
     let ls0 = lines(&w);
@@ -39,7 +39,7 @@ fn insert_bend_off_the_page_grid() {
     assert!(new_ends.iter().all(|p| on_page_grid(*p)), "Knick neben dem Raster: {new_ends:?}");
 }
 
-/// Ende einer Leitung um eine Rasterzeile quer verschieben (Zoom 100 %: tol 5): das Ende klebt an der eigenen Leitung.
+/// Move the end of a wire one grid row sideways (zoom 100 %: tol 5): the end sticks to its own wire.
 #[test]
 fn wire_end_sticks_to_its_own_wire() {
     let (mut w, _p) = open("b9");
@@ -58,8 +58,8 @@ fn wire_end_sticks_to_its_own_wire() {
     assert!(ends.iter().any(|p| (p[1] - 6114.0).abs() < 0.01), "Ende liess sich nicht eine Rasterzeile nach oben ziehen: {ends:?}");
 }
 
-/// Leitungsende auf einen freien Geräteanschluss ziehen, neben dem eine andere Leitung vorbeiläuft: der Leitungs-Magnet
-/// (`attach`, 3·tol) geht vor dem Anschluss.
+/// Drag a wire end onto a free device pin beside which another wire passes: the wire magnet (`attach`, 3·tol) wins over
+/// the pin.
 #[test]
 fn wire_end_drag_prefers_a_passing_wire_over_a_pin() {
     let (mut w, _p) = open("b10");
@@ -69,7 +69,7 @@ fn wire_end_drag_prefers_a_passing_wire_over_a_pin() {
     let pins = pins_in(&w, &w.sel());
     exec(&mut w, "tool.select");
     let top = *pins.iter().max_by(|a, b| a[1].partial_cmp(&b[1]).unwrap()).unwrap();
-    // eine fremde senkrechte Leitung 6 pt neben dem Anschluss, eine freie waagrechte Leitung, deren Ende wir zum Anschluss ziehen
+    // a foreign vertical wire 6 pt beside the pin, a free horizontal wire whose end we drag to the pin
     put_line(&mut w, [top[0] + 6.0, top[1] - 200.0], [top[0] + 6.0, top[1] + 200.0]);
     let i = put_line(&mut w, [top[0] - 200.0, top[1] + 50.0], [top[0] - 100.0, top[1] + 50.0]);
     w.input(ev("down", top[0] - 150.0, top[1] + 50.0));
@@ -84,8 +84,8 @@ fn wire_end_drag_prefers_a_passing_wire_over_a_pin() {
     assert!(on_pin, "das gezogene Ende landet nicht auf dem Anschluss, sondern bei {:?}", mv.snap);
 }
 
-/// ein Klick mit kleinem Zittern (1 px) auf das freie Ende einer gewählten Leitung legt einen Rückgängig-Schritt an
-/// oder verändert die Leitung.
+/// A click with a small jitter (1 px) on the free end of a selected wire creates no undo step and does not change the
+/// wire.
 #[test]
 fn jitter_click_on_a_wire_handle_changes_nothing() {
     let (mut w, _p) = open("b11");
@@ -94,7 +94,7 @@ fn jitter_click_on_a_wire_handle_changes_nothing() {
     w.input(ev("up", 5850.0, 6104.0));
     assert!(w.sel().contains(&i));
     let before = bytes(&mut w);
-    // in der Mitte (Griff "Mitte") und am Ende (Griff "Ende"): je 1 pt Zittern
+    // in the middle (grip "middle") and at the end (grip "end"): 1 pt of jitter each
     for p in [[5850.0, 6104.0], [5900.0, 6104.0]] {
         w.input(ev("down", p[0] + 0.3, p[1] + 0.2));
         w.input(ev("move", p[0] + 1.3, p[1] + 1.2));
@@ -104,8 +104,8 @@ fn jitter_click_on_a_wire_handle_changes_nothing() {
     assert_eq!(bytes(&mut w), before, "ein Klick mit Zittern hat die Leitung verändert");
 }
 
-/// Leitungsstück an der Mitte quer ziehen (Auswahl-Werkzeug), systematisch über die Leitungen von Blatt 12: keine schrägen
-/// Stücke, keine verlorenen Anschlussverbindungen, Rückgängig stellt her.
+/// Drag a wire piece sideways at its middle (select tool), systematically over the wires of the sheet: no slanted pieces,
+/// no lost pin connections, undo restores.
 #[test]
 #[ignore = "tief: alle Leitungen von Blatt 12"]
 fn tief_drag_wire_middle() {
@@ -158,12 +158,12 @@ fn tief_drag_wire_middle() {
     assert!(fails.is_empty());
 }
 
-/// Kreuzung mit Punkt: Klick genau auf den Punkt und ziehen
+/// Crossing with a dot: click exactly on the dot and drag
 #[test]
 fn drag_on_junction_dot() {
     let (mut w, _p) = open("p6");
     exec(&mut w, "tool.line");
-    // waagrechte Leitung, dann eine senkrechte, die mitten darauf beginnt (Punkt kommt)
+    // a horizontal wire, then a vertical one that starts in its middle (the dot appears)
     let y = 6004.0;
     w.input(ev("down", 6000.0, y));
     w.input(ev("move", 6200.0, y));
@@ -175,21 +175,20 @@ fn drag_on_junction_dot() {
     w.input(ev("down", 6100.0, y + 100.0));
     w.input(ev("cancel", 0.0, 0.0));
     exec(&mut w, "tool.select");
-    let doc = w.doc.session.as_ref().unwrap().doc(PAGE).unwrap();
-    let dots: Vec<P> = doc.objects.iter().filter(|o| o.raw_kind() == "Point").filter_map(|o| o.raw_nums("pt").map(|v| [v[0], v[1]])).filter(|p| p[0] > 5990.0).collect();
-    eprintln!("P6 Punkte {dots:?}");
+    let model = |w: &Workspace| w.doc.session.as_ref().unwrap().model(PAGE).unwrap();
+    let dots = |w: &Workspace| -> Vec<P> { model(w).junctions.iter().map(|j| j.at).filter(|p| p[0] > 5990.0).collect() };
+    eprintln!("P6 Punkte {:?}", dots(&w));
     let hv = w.input(ev("move", 6100.0, y)).hover;
-    let kinds: Vec<String> = hv.iter().map(|i| w.doc.session.as_ref().unwrap().doc(PAGE).unwrap().obj(*i).unwrap().raw_kind()).collect();
+    let m = model(&w);
+    let on_wires = hv.iter().all(|i| m.wires.iter().any(|l| l.id == *i));
     w.input(ev("down", 6100.0, y));
     w.input(ev("move", 6130.0, y + 30.0));
     w.input(ev("up", 6130.0, y + 30.0));
-    let doc = w.doc.session.as_ref().unwrap().doc(PAGE).unwrap();
-    let dots1: Vec<P> = doc.objects.iter().filter(|o| o.raw_kind() == "Point").filter_map(|o| o.raw_nums("pt").map(|v| [v[0], v[1]])).filter(|p| p[0] > 5990.0).collect();
-    assert!(kinds.iter().all(|k| k == "Line"), "auf dem Abzweigpunkt zeigt der Hover die Leitung: {kinds:?}");
-    eprintln!("P6 Hover {kinds:?} Punkte nachher {dots1:?} Leitungen {:?}", lines(&w).into_iter().filter(|(_, l)| l[0] > 5990.0).collect::<Vec<_>>());
+    assert!(on_wires, "on the branch dot the hover shows the wire: {hv:?}");
+    eprintln!("P6 Hover {hv:?} Punkte nachher {:?} Leitungen {:?}", dots(&w), lines(&w).into_iter().filter(|(_, l)| l[0] > 5990.0).collect::<Vec<_>>());
 }
 
-/// Knick ziehen (zwei Leitungen), eine Rasterzeile quer, tol 5
+/// Drag a bend (two wires) one grid row sideways, tol 5
 #[test]
 fn corner_drag_one_grid_line() {
     let (mut w, _p) = open("p7");
@@ -227,4 +226,53 @@ fn cursor_near_end_of_unselected_wire() {
     let ls: Vec<[f64; 4]> = lines(&w).into_iter().map(|(_, l)| l).filter(|l| l[0] > 5900.0 && l[1] > 5900.0).collect();
     assert!(ls.contains(&[6000.0, 6000.0, 6000.0, 6044.0]), "{ls:?}");
     assert!(ls.contains(&[6100.0, 6000.0, 6000.0, 6000.0]) && ls.contains(&[6100.0, 6000.0, 6100.0, 6100.0]), "{ls:?}");
+}
+
+#[test]
+fn wire_handles_select_the_run_and_drag_ends_and_segments_with_undo() {
+    let (mut w, _p) = open("grips");
+    // find a long vertical wire with a free end
+    let (id, l) = {
+        let sess = w.doc.session.as_ref().unwrap();
+        let m = sess.model(PAGE).unwrap();
+        m.wires
+            .iter()
+            .find(|l| l.vertical() && (l.a[1] - l.b[1]).abs() > 60.0 && (sess.wire_end_free(PAGE, l.id, 0) || sess.wire_end_free(PAGE, l.id, 1)))
+            .map(|l| (l.id, [l.a[0], l.a[1], l.b[0], l.b[1]]))
+            .expect("no wire with a free end")
+    };
+    let mid = [l[0], (l[1] + l[3]) / 2.0];
+    // a click selects the run of wires and shows handles
+    w.input(ev("down", mid[0], mid[1]));
+    let out = w.input(ev("up", mid[0], mid[1]));
+    assert!(w.sel_ids().contains(&id), "wire not selected");
+    assert!(!out.handles.is_empty(), "no handles");
+    // drag the middle sideways, to a place where the wire lies on no wire of another net (the rules refuse that)
+    let before = bytes(&mut w);
+    let mut refused = Vec::new();
+    for dx in [40.0, -40.0, 60.0, -60.0, 100.0, -100.0] {
+        w.input(ev("down", mid[0], mid[1]));
+        let out = w.input(ev("move", mid[0] + dx, mid[1]));
+        assert!(out.drag.as_ref().map(|d| d.wire && !d.change.is_empty()).unwrap_or(false), "no preview");
+        let out = w.input(ev("up", mid[0] + dx, mid[1]));
+        assert!(out.committed.is_some(), "nothing taken over");
+        if bytes(&mut w) != before {
+            break;
+        }
+        refused.push(out.message);
+    }
+    assert_ne!(bytes(&mut w), before, "{refused:?}");
+    assert!(exec(&mut w, "edit.undo").ok);
+    assert_eq!(bytes(&mut w), before, "undo does not restore");
+    // a click without dragging changes nothing
+    w.input(ev("down", mid[0], mid[1]));
+    let out = w.input(ev("up", mid[0], mid[1]));
+    assert!(out.committed.is_none());
+    assert_eq!(bytes(&mut w), before);
+    // a double click on the piece inserts a bend
+    let n0 = count(&w);
+    let out = w.input(ev("double", mid[0], mid[1]));
+    assert!(out.committed.is_some() && count(&w) == n0 + 1, "no bend inserted: {}", out.message);
+    assert!(exec(&mut w, "edit.undo").ok);
+    assert_eq!(count(&w), n0);
 }

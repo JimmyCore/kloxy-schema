@@ -1,8 +1,8 @@
-//! Guides while placing and moving.
+//! Guides while placing and moving, the snap kind and the tracking.
 
 use super::hilfe::*;
 
-/// Hilfslinien beim Setzen: wie oft und wie lang? Auf Blatt 12 an Rasterstellen zwischen den Geräten.
+/// Guides while placing: how often and how long? On sheet 102 at grid spots between the devices.
 #[test]
 fn guides_while_placing_are_everywhere_and_long() {
     let (mut w, _p) = open("b14");
@@ -27,16 +27,16 @@ fn guides_while_placing_are_everywhere_and_long() {
         }
     }
     eprintln!("Hilfslinien an {with} von {total} Stellen, längste {longest:.0} pt, {long} länger als 400 pt");
-    // gewollt: die Hilfslinien rasten kräftig ein und reichen übers ganze Blatt (Motor unten,
-    // Sicherung oben); geprüft wird nur noch, dass sie waagrecht oder senkrecht sind und nicht länger als das Blatt
+    // intended: the guides snap strongly and reach over the whole sheet (motor below, fuse above); all that is checked
+    // is that they are horizontal or vertical and not longer than the sheet
     assert!(longest <= 2000.0, "Hilfslinie länger als ein Blatt ({longest:.0} pt, {with}/{total} Stellen, {long} über 400 pt)");
 }
 
-/// Verschieben-Werkzeug: Basispunkt und Zielpunkt gefangen; die Hilfslinien ziehen den Versatz trotzdem vom Zielpunkt weg.
+/// Move tool: base point and target point snapped; the guides still pull the vector away from the target point.
 #[test]
 fn move_tool_vector_is_changed_by_guides() {
     let (mut w, _p) = open("b17");
-    // erstes Gerät 3 pt neben dem Raster (Alt), zweites auf dem Raster daneben
+    // first device 3 pt off the grid (Alt), second on the grid beside it
     start_place(&mut w, "schliesser");
     w.input(InputEv { alt: true, ..ev("down", FAR[0], FAR[1] + 3.0) });
     w.input(ev("down", FAR[0] + 300.0, FAR[1] - 200.0));
@@ -45,7 +45,7 @@ fn move_tool_vector_is_changed_by_guides() {
     exec(&mut w, "tool.select");
     w.select(PAGE, sel.clone());
     assert!(exec(&mut w, "mod.move").ok);
-    // Basispunkt: ein Anschluss; Ziel: 200 nach oben auf den Rasterpunkt
+    // base point: a pin; target: 200 up onto the grid point
     let base = pins0[0];
     let target = [base[0], base[1] + 200.0];
     w.input(ev("move", base[0], base[1]));
@@ -84,4 +84,53 @@ fn grid_step_beside_a_flight() {
     w.input(ev("up", 0.0, 0.0));
     assert_eq!(reached[0], 0.0, "{reached:?}");
     assert!(reached[1..].iter().all(|x| (x - grid).abs() < 0.01), "{reached:?}");
+}
+
+/// Snap track: the pointer is pulled onto the axis of the start point; the view command switches it off.
+#[test]
+fn snap_track_pulls_pointer_onto_axis_of_start_point() {
+    let (mut w, _p) = open("track");
+    assert!(exec(&mut w, "tool.line").ok);
+    let start = w.input(ev("down", 100.0, 100.0)).snap.unwrap();
+    // pointer almost level with the start point, snap off the grid: the track pulls it to the start height
+    w.set_grid_snap(false);
+    // find a place without a connection nearby
+    let x = (0..40).map(|k| 130.0 + k as f64 * 7.0).find(|x| w.input(ev("move", *x, start[1] + 2.0)).snap.map(|p| p[1]) == Some(start[1])).expect("no free place");
+    let out = w.input(ev("move", x, start[1] + 2.0));
+    assert!(!out.tracks.is_empty());
+    // track off: the pointer stays where it is
+    assert!(exec(&mut w, "view.track").ok);
+    let out = w.input(ev("move", x, start[1] + 2.0));
+    assert_eq!(out.snap.map(|p| p[1]), Some(start[1] + 2.0));
+    assert!(out.tracks.is_empty());
+    assert!(!w.flags().track);
+}
+
+#[test]
+fn input_reports_the_kind_of_the_snap_point() {
+    use kxcore::snap::SnapKind;
+    let (mut w, _p) = open("snapkind");
+    assert!(exec(&mut w, "tool.line").ok);
+    // grid: far from everything
+    w.set_grid_snap(true);
+    let out = w.input(ev("move", -4000.0, -4000.0));
+    assert!(out.snap.is_some());
+    assert_eq!(out.snap_kind, Some(SnapKind::Grid));
+    // without grid: free
+    w.set_grid_snap(false);
+    let out = w.input(ev("move", -4000.5, -4000.5));
+    assert_eq!(out.snap_kind, Some(SnapKind::Free));
+    // at a connection
+    w.set_grid_snap(true);
+    let pin = w.doc.pin_marks(PAGE).into_iter().next().expect("pin").0;
+    let out = w.input(ev("move", pin[0] + 0.4, pin[1] - 0.3));
+    assert_eq!(out.snap, Some(pin));
+    assert_eq!(out.snap_kind, Some(SnapKind::Pin));
+    // tool without a snap point: no kind
+    assert!(exec(&mut w, "tool.select").ok);
+    let out = w.input(ev("move", -4000.0, -4000.0));
+    assert!(out.snap.is_none() && out.snap_kind.is_none());
+    // in the answer as text: lower case
+    let json = serde_json::to_string(&w.input(ev("move", 1.0, 1.0))).unwrap();
+    assert!(json.contains("\"snap_kind\":null"), "{json}");
 }

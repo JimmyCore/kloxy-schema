@@ -1,6 +1,7 @@
 //! Dragging devices and wires: what follows, what tears off, preview equals result.
 
 use super::hilfe::*;
+use kxcore::Tool;
 
 /// Two devices placed pin on pin (the plan reports "connected"); dragging one away: no wire follows, the link is
 /// silently gone.
@@ -312,4 +313,69 @@ fn nudging_wires_lays_no_wire_on_another_net() {
     assert!(r.ok || r.message.contains(" läge auf Leitung "), "{}", r.message);
     assert!(foreign_overlaps(&w).is_empty(), "{:?} ({})", foreign_overlaps(&w), r.message);
     assert_eq!(nets_in_area(&w), 2, "the nets stay apart ({})", r.message);
+}
+
+/// Dragging a device is one step with a preview; undo restores the sheet exactly, redo brings the move back.
+#[test]
+fn drag_moves_device_and_undo_restores_exactly() {
+    let (mut w, _p) = open("drag");
+    let before = bytes(&mut w);
+    let p = device_point(&mut w, PAGE);
+    w.input(ev("down", p[0], p[1]));
+    let mv = w.input(ev("move", p[0] + 40.0, p[1] + 20.0));
+    assert!(mv.drag.is_some(), "no drag preview");
+    let up = w.input(ev("up", p[0] + 40.0, p[1] + 20.0));
+    assert!(up.committed.is_some());
+    assert!(w.info().dirty && w.info().can_undo);
+    let after = bytes(&mut w);
+    assert_ne!(before, after, "the sheet did not change");
+    assert!(exec(&mut w, "edit.undo").ok);
+    assert_eq!(bytes(&mut w), before, "undo must restore the sheet");
+    assert!(exec(&mut w, "edit.redo").ok);
+    assert_eq!(bytes(&mut w), after);
+}
+
+#[test]
+fn click_without_movement_changes_nothing() {
+    let (mut w, _p) = open("noop");
+    let p = device_point(&mut w, PAGE);
+    w.input(ev("down", p[0], p[1]));
+    let up = w.input(ev("up", p[0], p[1]));
+    assert!(up.committed.is_none());
+    assert!(!w.info().can_undo, "a click is no undo step");
+}
+
+/// The move command: base point click, preview, target click; one undo step; Esc cancels.
+#[test]
+fn move_command_takes_base_and_target_clicks_and_is_one_undo_step() {
+    let (mut w, _p) = open("movecmd");
+    // refused without a selection
+    assert!(!exec(&mut w, "mod.move").ok);
+    let p = device_point(&mut w, PAGE);
+    w.input(ev("down", p[0], p[1]));
+    w.input(ev("up", p[0], p[1]));
+    assert!(!w.view.selection().is_empty());
+    let before = bytes(&mut w);
+    assert!(exec(&mut w, "mod.move").ok);
+    assert_eq!(w.tool(), Tool::Move);
+    assert!(!w.view.selection().is_empty(), "the selection stays for the move");
+    // base point, then preview, then a target 30 pt further right
+    w.input(ev("down", p[0], p[1]));
+    let out = w.input(ev("move", p[0] + 30.0, p[1]));
+    assert!(out.drag.is_some(), "preview as when dragging");
+    let out = w.input(ev("down", p[0] + 30.0, p[1]));
+    assert!(out.committed.is_some(), "{}", out.message);
+    assert_eq!(w.tool(), Tool::Select);
+    assert_ne!(bytes(&mut w), before);
+    assert!(exec(&mut w, "edit.undo").ok);
+    assert_eq!(bytes(&mut w), before);
+    // Esc cancels, nothing moves
+    w.input(ev("down", p[0], p[1]));
+    w.input(ev("up", p[0], p[1]));
+    assert!(exec(&mut w, "mod.move").ok);
+    w.input(ev("down", p[0], p[1]));
+    w.input(ev("move", p[0] + 30.0, p[1]));
+    w.input(ev("cancel", 0.0, 0.0));
+    assert_eq!(w.tool(), Tool::Select);
+    assert_eq!(bytes(&mut w), before);
 }

@@ -1,7 +1,8 @@
-//! Symbole und Bibliotheken: Editor, Ein- und Ausgabe, Suche, Rollen, Vorlagen, Firmenstandard.
+//! Symbols and libraries: book, editor, import and export, search, roles, templates, company standard.
 
 mod austausch;
 mod bibliotheken;
+mod book;
 mod editor;
 mod firmenstandard;
 mod rollen;
