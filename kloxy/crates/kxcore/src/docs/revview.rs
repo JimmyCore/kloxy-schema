@@ -81,13 +81,19 @@ impl Document {
 
     /// File name proposed for the revision PDF.
     pub fn rev_pdf_name(&self, id: Option<&str>) -> String {
-        let title = self.session.as_ref().map(|s| s.title()).unwrap_or_else(|| "Schema".into());
+        let title = self.title();
         let index = self.rev_folder().and_then(|f| f.read().ok().flatten()).and_then(|st| rv::pick(&st, id).map(|i| st.revisions[i].index.clone()));
         rv::pdf_name(&title, index.as_deref())
     }
 
     /// A sheet as SVG (lists with their content, cabinet and terminal views included).
     pub fn export_svg(&mut self, path: &Path, page: i64) -> Result<(), String> {
+        if self.session.is_none() {
+            let paper = self.header(page).ok_or_else(|| format!("Blatt {page} gibt es nicht."))?.paper;
+            let items = self.page_items(page);
+            let svg = kxewf::svg::items_svg(paper[2], paper[3], items.iter().cloned());
+            return std::fs::write(path, svg).map_err(|e| format!("{}: {e}", path.display()));
+        }
         let s = self.session.as_mut().ok_or("Kein Schema geöffnet.")?;
         s.ensure_loaded(page).map_err(|e| format!("Blatt {page}: {e}"))?;
         let s = self.session.as_ref().expect("schema open: checked above");
@@ -105,7 +111,7 @@ impl Document {
 
 /// `out.svg`: writes a sheet as SVG. `arg`: `datei=<path>;blatt=<no>` (without a sheet the one shown last).
 pub fn out_svg_cmd(w: &mut Workspace, arg: Option<&str>) -> crate::commands::CommandOut {
-    if w.doc.session.is_none() {
+    if !w.doc.is_open() {
         return out(w, false, "Kein Schema geöffnet.", vec![]);
     }
     let a = parse_args(arg);
@@ -119,7 +125,7 @@ pub fn out_svg_cmd(w: &mut Workspace, arg: Option<&str>) -> crate::commands::Com
             if w.view.page() != 0 {
                 w.view.page()
             } else {
-                w.doc.session.as_ref().and_then(|s| s.page_list().first().map(|p| p.0)).unwrap_or(0)
+                w.doc.page_nums().first().copied().unwrap_or(0)
             }
         }
     };

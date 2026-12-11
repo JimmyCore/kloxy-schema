@@ -1,7 +1,7 @@
 //! SVG export of a document (page coordinates flipped to SVG's y down).
 
 use crate::doc::Doc;
-use crate::draw::{doc_items_with, Color, Fill, LogoResolver, Prim};
+use crate::draw::{doc_items_with, Color, Fill, Item, LogoResolver, Prim};
 use std::fmt::Write;
 
 fn col(c: Color) -> String {
@@ -31,14 +31,18 @@ pub fn to_svg(doc: &Doc, logos: &dyn LogoResolver) -> String {
     to_svg_with(doc, logos, &())
 }
 
-/// SVG with list contents (Stückliste, Klemmenplan …) from `lists`.
+/// SVG with list contents (parts list, terminal plan …) from `lists`.
 pub fn to_svg_with(doc: &Doc, logos: &dyn LogoResolver, lists: &dyn crate::lists::ListSource) -> String {
     let h = doc.header();
-    let (pw, ph) = (h.paper[2], h.paper[3]);
+    items_svg(h.paper[2], h.paper[3], doc_items_with(doc, logos, lists))
+}
+
+/// SVG of a drawn sheet of `pw` × `ph` pt: its draw list, whatever format it was drawn from.
+pub fn items_svg(pw: f64, ph: f64, items: impl IntoIterator<Item = Item>) -> String {
     let y = |v: f64| ph - v;
     let mut s = String::new();
     let _ = writeln!(s, r#"<svg xmlns="http://www.w3.org/2000/svg" width="{pw}" height="{ph}" viewBox="0 0 {pw} {ph}"><rect width="100%" height="100%" fill="white"/>"#);
-    for it in doc_items_with(doc, logos, lists) {
+    for it in items {
         match it.prim {
             Prim::Path { pts, closed, stroke, fill } => {
                 if pts.is_empty() {

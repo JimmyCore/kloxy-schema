@@ -955,3 +955,29 @@ fn arrays_and_multi_wires_work_on_a_kloxy_schematic_as_on_its_original() {
     assert_eq!(apart(&k, &ewf, num), Apart::default(), "the same copies: {}", k.take_message());
     assert_eq!(k.doc.model(num).unwrap().devices.len(), devices + 3, "{}", k.take_message());
 }
+
+/// PDF, DXF and SVG come out of a kloxy schematic as out of its original: the same sheets, the file named after the
+/// schematic, the same drawing in the SVG.
+#[test]
+fn pdf_dxf_and_svg_come_out_of_a_kloxy_schematic_as_out_of_its_original() {
+    let _einst = kxcore::settings::SettingsHere::enter();
+    let (mut ewf, mut k, p) = pair("kxs-output");
+    let num = 102;
+    let dir = p.dir().join("ausgabe");
+    std::fs::create_dir_all(&dir).unwrap();
+    assert_eq!(k.doc.page_nums(), ewf.doc.page_nums(), "the sheets a whole PDF holds");
+    assert_eq!(k.export_pdf(&dir.join("k.pdf"), Some(num)), Ok(1));
+    assert!(std::fs::read(dir.join("k.pdf")).unwrap().starts_with(b"%PDF"));
+    assert_eq!(k.doc.default_output_name(Some(num), "pdf").replace(".kxs", ""), ewf.doc.default_output_name(Some(num), "pdf").replace(".ewf", ""));
+    k.export_dxf(&dir.join("k.dxf"), num).unwrap();
+    assert!(std::fs::metadata(dir.join("k.dxf")).unwrap().len() > 1000);
+    let mut svg = Vec::new();
+    for (w, name) in [(&mut ewf, "e.svg"), (&mut k, "k.svg")] {
+        let r = kxcore::exec_arg(w, "out.svg", Some(&format!("datei={};blatt={num}", dir.join(name).display())));
+        assert!(r.ok, "{}", r.message);
+        let s = std::fs::read_to_string(dir.join(name)).unwrap();
+        svg.push((s.matches("<path").count(), s.matches("<text").count()));
+    }
+    assert_eq!(svg[0], svg[1], "the same strokes and texts");
+    assert!(svg[1].0 > 50);
+}

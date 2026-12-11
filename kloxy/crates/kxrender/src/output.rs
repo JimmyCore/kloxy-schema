@@ -54,12 +54,6 @@ pub fn pdf(s: &mut Session, pages: &[(i64, Arc<Vec<Item>>)], symbols: &SymbolLin
     Ok(to_pdf_linked(&out, &links))
 }
 
-/// Page `page` as DXF (R12, millimetres).
-pub fn dxf(s: &Session, page: i64, items: &[Item]) -> Result<Vec<u8>, String> {
-    let h = s.doc(page).map(|d| d.header()).ok_or("Blatt nicht gefunden.")?;
-    Ok(kxewf::dxf::to_dxf(h.paper[2], h.paper[3], items))
-}
-
 /// Page `page` as SVG; list pages with their content (article data from `articles`, only called for them), cabinet
 /// and terminal views included.
 pub fn svg(s: &Session, page: i64, articles: impl FnOnce() -> Arc<Vec<Article>>) -> Result<String, String> {
