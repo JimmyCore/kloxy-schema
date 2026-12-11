@@ -18,8 +18,8 @@ use std::collections::{HashMap, HashSet};
 #[derive(Clone, Debug, Default)]
 pub struct ChanBaseline {
     seen: HashSet<(i64, ChanKind, Option<String>, Option<String>)>,
-    tokens: HashMap<kxmodel::PlacementId, Option<String>>,
-    devices: HashMap<kxmodel::PlacementId, String>,
+    tokens: HashMap<crate::PlacementId, Option<String>>,
+    devices: HashMap<crate::PlacementId, String>,
 }
 
 impl ChanBaseline {

@@ -10,6 +10,7 @@ use kxewf::library::SymbolFile;
 use kxewf::session::chantext::ChanKind;
 use kxewf::session::designation::{check_register, Profile};
 use kxewf::session::nets::Severity;
+use kxmodel::edit::{Edit, EditError, Schematic};
 use serde::Serialize;
 
 /// State of the check and simulation views in the core.
@@ -19,6 +20,8 @@ pub struct CheckRt {
     pub(crate) rev: kxdocs::revview::RevView,
     /// potentials of a kloxy project and the change counter they are built at
     pub(crate) potentials: Option<(u64, std::sync::Arc<kxmodel::Potentials>)>,
+    /// channel report of a kloxy project and the change counter it is built at
+    pub(crate) chan: Option<(u64, std::sync::Arc<kxmodel::chantext::ChanReport>)>,
 }
 
 /// A finding of a check. `idx` is the number in the list (for „Korrigieren“), `fix` the label of the button.
@@ -174,10 +177,25 @@ fn chan_label(k: &ChanKind) -> &'static str {
     }
 }
 
+/// Sets the text of one repair. The data point text of a PLC channel is a numbered text of its placement (a kloxy store keeps
+/// it in the register as well); any other text is set as it is.
+fn set_repaired_text(s: &mut dyn Schematic, channels: &std::collections::HashMap<kxmodel::PlacementId, Option<String>>, fix: &kxewf::session::chantext::TextFix) -> Result<(), EditError> {
+    let sheet = s.open_sheet(fix.page).ok_or(EditError::Refused(format!("Blatt {} gibt es nicht.", fix.page)))?;
+    let m = s.sheet(sheet).ok_or(EditError::NoSheet(sheet))?;
+    let numbered = match (m.device_of(fix.obj).and_then(|d| d.placement), m.field_of(fix.obj)) {
+        (Some(p), Some(kxmodel::Field::Text(n))) if channels.contains_key(&p) => Some(*n),
+        _ => None,
+    };
+    match numbered {
+        Some(number) => s.apply(&Edit::SetNumberedText { sheet, device: fix.obj, number, text: fix.text.clone() }).map(|_| ()),
+        None => kxsdk::ops::set_text(s, fix.page, fix.obj, &fix.text),
+    }
+}
+
 impl Workspace {
     /// Corrects channel texts: one finding (`idx`) or all with a correction. One undo step.
     pub fn chan_fix(&mut self, gen: u64, idx: Option<usize>) -> CommandOut {
-        if self.doc.session.is_none() {
+        if !self.doc.is_open() {
             return out(self, false, "Kein Schema geöffnet.", vec![]);
         }
         if self.doc.proposal.is_open() {
@@ -228,19 +246,18 @@ impl Workspace {
         if fixes.is_empty() {
             return out(self, true, "Kanaltexte: nichts zu korrigieren.", vec![]);
         }
-        self.doc.checkpoint();
-        let n = self.doc.session.as_mut().expect("Schema offen: weiter oben in dieser Funktion geprüft").apply_text_fixes(&fixes);
+        let first = fixes[0].page;
+        let channels = r.tokens.clone();
+        let set = self.doc.edit(first, |s| Ok(fixes.iter().filter(|f| set_repaired_text(s, &channels, f).is_ok()).count()));
+        let n = set.map(|e| e.value).unwrap_or(0);
         if n == 0 {
-            self.doc.drop_checkpoint();
             return out(self, true, "Kanaltexte: nichts geändert.", vec![]);
         }
         let mut pages: Vec<i64> = fixes.iter().map(|f| f.page).collect();
         pages.sort();
         pages.dedup();
-        for p in &pages {
-            self.doc.touch(*p);
-        }
-        out(self, true, format!("Kanaltexte: {n} Texte korrigiert (ein Rückgängig-Schritt)."), pages)
+        let missed = if n < fixes.len() { format!(" {} liessen sich nicht ändern.", fixes.len() - n) } else { String::new() };
+        out(self, true, format!("Kanaltexte: {n} Texte korrigiert (ein Rückgängig-Schritt).{missed}"), pages)
     }
 
     // -------------------------------------------------------------- pipe network
@@ -396,11 +413,6 @@ impl Document {
         m.devices.iter().filter(|d| d.placement.is_some_and(|p| views.contains(&p))).filter_map(|d| m.extent(d.symbol)).collect()
     }
 
-    fn chan_report(&mut self) -> Result<std::sync::Arc<kxewf::session::chantext::ChanReport>, String> {
-        let s = self.session.as_mut().ok_or("Kein Schema geöffnet.")?;
-        s.channel_report().map_err(|e| format!("Potentiale konnten nicht berechnet werden: {e}"))
-    }
-
     /// Findings of the references principle ↔ electrical (`kxsdk::principle::xrefs`), empty without principle labels.
     fn xref_findings(&mut self, chan: &kxewf::session::chantext::ChanReport) -> Vec<kxsdk::principle::xrefs::XrefFinding> {
         let (Some(s), Some(kp)) = (self.session.as_ref(), self.kp.as_ref()) else { return vec![] };
@@ -437,7 +449,7 @@ fn findings_msg(what: &str, f: &Findings) -> String {
 
 /// `check.texts`: checks channel texts; argument `korrigieren` corrects all findings with a correction.
 pub fn check_texts_cmd(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
-    if w.doc.session.is_none() {
+    if !w.doc.is_open() {
         return out(w, false, "Kein Schema geöffnet.", vec![]);
     }
     if arg.map(|a| a.trim().eq_ignore_ascii_case("korrigieren")).unwrap_or(false) {

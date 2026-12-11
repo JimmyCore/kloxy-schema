@@ -10,8 +10,10 @@
 
 mod attr;
 pub mod breaks;
+pub mod chantext;
 mod conductor;
 pub mod connections;
+pub mod datapoints;
 mod devices;
 pub mod draw;
 pub mod edit;
@@ -34,6 +36,7 @@ pub mod rewire;
 mod sheet;
 mod signal;
 pub mod sim;
+pub mod symtexts;
 pub mod wirelist;
 pub mod wireplan;
 pub mod words;

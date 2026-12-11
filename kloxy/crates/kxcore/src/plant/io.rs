@@ -313,7 +313,7 @@ pub fn io_excel(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
             return out(w, false, e, vec![]);
         }
     }
-    let stem = w.doc.path.as_ref().and_then(|p| p.file_name()).map(|n| n.to_string_lossy().trim_end_matches(".ewf").to_string()).unwrap_or_else(|| "Projekt".into());
+    let stem = w.doc.path.as_ref().and_then(|p| p.file_name()).map(|n| n.to_string_lossy().trim_end_matches(".ewf").trim_end_matches(".kxs").to_string()).unwrap_or_else(|| "Projekt".into());
     let dir = w.doc.path.as_ref().and_then(|p| p.parent()).map(Path::to_path_buf).unwrap_or_else(|| PathBuf::from("."));
     let file_name = format!("{stem}_E-A-Liste.csv");
     let mut target = if given.is_empty() { dir.join(&file_name) } else { PathBuf::from(&given) };
