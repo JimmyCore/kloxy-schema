@@ -1,6 +1,7 @@
 ---
 title: A cable is a device with cores, and it may exist before it is drawn
-status: accepted
+status: superseded
+superseded-by: 2026-12-11-cables-are-cables.md
 ---
 
 ## Context
