@@ -18,7 +18,7 @@ fn ok(w: &Workspace, message: impl Into<String>, page: i64) -> CommandOut {
 
 impl Document {
     fn grid_size(&self, page: i64) -> f64 {
-        let g = self.session.as_ref().and_then(|s| s.doc(page)).map(|d| d.header().grid).unwrap_or(0.0);
+        let (g, _) = self.grid_of(page);
         if g > 0.0 {
             g
         } else {
@@ -26,27 +26,25 @@ impl Document {
         }
     }
 
-    /// Connection points of the sheet, with whether something is already attached.
+    /// Connection points of the sheet, with whether something is already attached: pins of devices (attached when a
+    /// wire or a second pin is in their net) and connection points (attached when a wire touches them).
     pub fn pin_marks(&self, page: i64) -> Vec<(P, bool)> {
+        let (Some(m), Some(mut g)) = (self.model(page), self.wire_geometry(page)) else { return vec![] };
+        g.build_nets();
         let mut v = Vec::new();
-        let Some(s) = self.session.as_ref() else { return v };
-        if let Some(doc) = s.doc(page) {
-            let g = kxewf::session::nets::page_graph(doc);
-            for net in &g.nets {
-                let connected = !net.wires.is_empty() || net.pins.len() > 1;
-                for p in &net.pins {
-                    v.push((p.pt, connected));
-                }
-            }
+        for net in &g.nets {
+            let connected = !net.wires.is_empty() || net.pins.len() > 1;
+            v.extend(net.pins.iter().map(|p| (p.pt, connected)));
         }
-        let segs = s.wire_segments(page);
+        let segs = self.wire_segments(page);
         let on = |p: P, w: &[f64; 4]| {
             let (dx, dy) = (w[2] - w[0], w[3] - w[1]);
             let l2 = dx * dx + dy * dy;
             let t = if l2 < 1e-9 { 0.0 } else { (((p[0] - w[0]) * dx + (p[1] - w[1]) * dy) / l2).clamp(0.0, 1.0) };
             ((w[0] + t * dx - p[0]).powi(2) + (w[1] + t * dy - p[1]).powi(2)).sqrt() < 0.6
         };
-        for (pt, _) in s.port_points(page) {
+        let texts = m.devices.iter().chain(&m.locked_devices).flat_map(|d| &d.texts).chain(&m.loose_texts);
+        for pt in texts.filter(|t| t.field == kxmodel::Field::Point).filter_map(|t| t.at) {
             v.push((pt, segs.iter().any(|w| on(pt, w))));
         }
         v

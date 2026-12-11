@@ -1,37 +1,34 @@
-//! Reihe: die Auswahl mehrfach im gleichen Abstand einfügen (Logik aus `msedit::sheet::array`, Plan in `kxsdk::editing::array`).
-//! Zeiger vom Gerät wegziehen zeigt die Kopien, die Entfernung bestimmt die Anzahl, eine getippte Zahl legt sie fest,
-//! Umschalt macht den Abstand frei (der Zeiger ist der Schritt), Klick oder Enter fügt ein. Geräte bekommen neue Kennzeichen,
-//! Klemmen die nächsten Nummern ihrer Leiste.
+//! Array: pastes the selection several times at the same distance (plan in `kxsdk::editing::array`).
+//! Dragging the pointer away from the selection shows the copies, the distance gives their number, a typed number fixes
+//! it, Shift frees the distance (the pointer is the step), a click or Enter pastes. Devices get new tags, terminals the
+//! next numbers of their strip.
 
 use crate::draw::tools::{InputEv, InputOut, Tool};
 use crate::workspace::Workspace;
 use kxewf::draw::P;
 use kxsdk::editing::array::array_plan;
 
-/// Laufende Reihe.
+/// A running array.
 pub struct ArrayState {
     pub page: i64,
-    /// Rahmen der Auswahl beim Start
+    /// box of the selection at the start
     pub bbox: [f64; 4],
-    /// getippte Anzahl (höchstens zwei Ziffern)
+    /// typed count (two digits at most)
     pub typed: String,
-    /// zuletzt gezeigter Plan (für Enter)
+    /// the plan shown last (for Enter)
     pub last: Option<(P, usize)>,
-    /// letzte Zeigerstelle (für die Neuberechnung nach einer getippten Zahl)
+    /// last pointer position (to plan again after a typed number)
     pub hover: P,
     pub free: bool,
 }
 
 impl Workspace {
-    /// Reihe für die aktuelle Auswahl starten.
+    /// Starts an array of the current selection.
     pub fn start_array(&mut self) -> Result<String, String> {
-        let page = self.view.sel_page();
-        let sel = self.sel_ids();
-        let clip = if sel.is_empty() { None } else { self.doc.session.as_ref().and_then(|s| s.copy(page, &sel)) };
-        let Some(clip) = clip else { return Err("Reihe: zuerst Geräte oder Leitungen auswählen.".into()) };
+        let Ok((page, clip)) = self.clip_of_selection() else { return Err("Reihe: zuerst Geräte oder Leitungen auswählen.".into()) };
         self.tool.cancel();
         self.tool.tool = Tool::Array;
-        self.tool.array = Some(ArrayState { page, bbox: clip.bbox, typed: String::new(), last: None, hover: [0.0, 0.0], free: false });
+        self.tool.array = Some(ArrayState { page, bbox: clip.bbox(), typed: String::new(), last: None, hover: [0.0, 0.0], free: false });
         Ok("REIHE Zeiger vom Objekt wegziehen, Zahl tippen = Anzahl, Umschalt = Abstand frei, Klick oder Enter fügt ein, Esc".into())
     }
 
@@ -44,28 +41,22 @@ impl Workspace {
         array_plan(a.bbox, [h[0] - c[0], h[1] - c[1]], grid, count, free)
     }
 
-    /// `n` Kopien der Auswahl im Schritt `step` einfügen (ein Rückgängig-Schritt).
+    /// Pastes `n` copies of the selection at step `step`, as one undo step on either store.
     fn place_array(&mut self, page: i64, step: P, n: usize, out: &mut InputOut) {
-        let sel = self.sel_ids();
-        let clip = if sel.is_empty() || n == 0 { None } else { self.doc.session.as_ref().and_then(|s| s.copy(page, &sel)) };
-        let Some(clip) = clip else { return };
-        self.doc.checkpoint();
-        let mut new = Vec::new();
-        let (mut tags, mut terms) = (0, 0);
-        for k in 1..=n {
-            let s = self.doc.session.as_mut().expect("Schema offen: die Zwischenablage kam oben aus derselben Sitzung");
-            let Some(r) = s.paste(page, &clip, step[0] * k as f64, step[1] * k as f64) else { break };
-            tags += s.retag_pasted(page, &r);
-            terms += s.number_pasted_terminals(page, &r);
-            new.extend(r);
-        }
-        if new.is_empty() {
-            self.doc.drop_checkpoint();
-            self.set_message("Reihe: Einfügen nicht möglich.");
-            return;
-        }
+        let clip = match self.clip_of_selection() {
+            Ok((from, clip)) if from == page && n > 0 => clip,
+            _ => return,
+        };
+        let steps: Vec<P> = (1..=n).map(|k| [step[0] * k as f64, step[1] * k as f64]).collect();
+        let (new, tags, terms) = match crate::draw::clipboard::paste_clip(self, page, &clip, &steps, true) {
+            Ok(made) => made,
+            Err(_) => {
+                self.set_message("Reihe: Einfügen nicht möglich.");
+                return;
+            }
+        };
         self.select_ids(page, new);
-        self.doc.touch(page);
+        self.doc.touch_all();
         out.committed = Some(self.doc.gen);
         let mut m = format!("Reihe: {n} Kopie(n) eingefügt");
         if tags > 0 {
@@ -90,7 +81,7 @@ impl Workspace {
                 a.last = Some(self.array_plan_at(&a, at, ev.shift));
             }
             "digit" => {
-                // die Ziffer steht in `x`
+                // the digit is in `x`
                 if a.typed.len() >= 2 {
                     a.typed.clear();
                 }

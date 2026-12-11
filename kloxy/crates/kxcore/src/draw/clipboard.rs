@@ -27,7 +27,7 @@ impl Clip {
         }
     }
 
-    fn bbox(&self) -> [f64; 4] {
+    pub(crate) fn bbox(&self) -> [f64; 4] {
         match self {
             Clip::Ewf(c) => c.bbox,
             Clip::Kloxy(c) => c.bbox,
@@ -82,7 +82,7 @@ impl Workspace {
     }
 
     /// The selection as a clip, with its sheet; devices come along complete. `Err` = message.
-    fn clip_of_selection(&self) -> Result<(i64, Clip), String> {
+    pub(crate) fn clip_of_selection(&self) -> Result<(i64, Clip), String> {
         if self.view.selection().is_empty() {
             return Err("Nichts gewählt.".into());
         }
@@ -124,10 +124,7 @@ pub fn duplicate(w: &mut Workspace) -> CommandOut {
         Err(e) => return no(w, e),
     };
     let fresh = crate::base::settings::retag();
-    let made = match &clip {
-        Clip::Ewf(clip) => paste_ewf(w, page, clip, [20.0, -20.0], fresh),
-        Clip::Kloxy(clip) => paste_kloxy(w, page, clip, [20.0, -20.0], fresh),
-    };
+    let made = paste_clip(w, page, &clip, &[[20.0, -20.0]], fresh);
     match made {
         Ok((new, _, _)) => {
             w.select_ids(page, new);
@@ -180,10 +177,7 @@ pub fn paste(w: &mut Workspace, arg: Option<&str>, original: bool) -> CommandOut
     };
     // "Neue Kennzeichen beim Einfügen" (setting): off = the copy keeps the tag of the original
     let fresh = crate::base::settings::retag();
-    let pasted = match clip {
-        Clip::Ewf(clip) => paste_ewf(w, page, &clip, [dx, dy], fresh),
-        Clip::Kloxy(clip) => paste_kloxy(w, page, &clip, [dx, dy], fresh),
-    };
+    let pasted = paste_clip(w, page, &clip, &[[dx, dy]], fresh);
     let (new, tags, terms) = match pasted {
         Ok(p) => p,
         Err(e) => return no(w, e),
@@ -206,32 +200,53 @@ pub fn paste(w: &mut Workspace, arg: Option<&str>, original: bool) -> CommandOut
 const OTHER_FORMAT: &str = "Die Zwischenablage stammt aus einem Schema im anderen Format.";
 
 /// What a paste made: the new elements, devices with a new tag, terminals numbered on.
-type Made = (Vec<kxmodel::ElementId>, usize, usize);
+pub(crate) type Made = (Vec<kxmodel::ElementId>, usize, usize);
 
-/// Pastes an EWF clip on the EWF session as one undo step.
-fn paste_ewf(w: &mut Workspace, page: i64, clip: &Clipboard, by: [f64; 2], fresh: bool) -> Result<Made, String> {
+/// Pastes `clip` once for every offset of `at` on page `page`, all in one undo step; with `fresh` the copies of
+/// devices still placed elsewhere get new tags. Terminals are numbered on.
+pub(crate) fn paste_clip(w: &mut Workspace, page: i64, clip: &Clip, at: &[[f64; 2]], fresh: bool) -> Result<Made, String> {
+    match clip {
+        Clip::Ewf(clip) => paste_ewf(w, page, clip, at, fresh),
+        Clip::Kloxy(clip) => paste_kloxy(w, page, clip, at, fresh),
+    }
+}
+
+/// [`paste_clip`] of an EWF clip on the EWF session.
+fn paste_ewf(w: &mut Workspace, page: i64, clip: &Clipboard, at: &[[f64; 2]], fresh: bool) -> Result<Made, String> {
     if w.doc.session.is_none() {
         return Err(OTHER_FORMAT.into());
     }
     w.doc.checkpoint();
     let s = w.doc.session.as_mut().ok_or(OTHER_FORMAT)?;
-    let Some(r) = s.paste(page, clip, by[0], by[1]) else {
+    let (mut new, mut tags, mut terms) = (Vec::new(), 0, 0);
+    for by in at {
+        let Some(r) = s.paste(page, clip, by[0], by[1]) else { break };
+        tags += if fresh { s.retag_pasted(page, &r) } else { 0 };
+        terms += s.number_pasted_terminals(page, &r);
+        new.extend(r);
+    }
+    if new.is_empty() {
         w.doc.drop_checkpoint();
         return Err("Einfügen nicht möglich.".into());
-    };
-    let tags = if fresh { s.retag_pasted(page, &r) } else { 0 };
-    let terms = s.number_pasted_terminals(page, &r);
-    Ok((r, tags, terms))
+    }
+    Ok((new, tags, terms))
 }
 
-/// Pastes a kloxy clip on the kloxy project as one undo step.
-fn paste_kloxy(w: &mut Workspace, page: i64, clip: &kxkxp::store::Clip, by: [f64; 2], fresh: bool) -> Result<Made, String> {
+/// [`paste_clip`] of a kloxy clip on the kloxy project.
+fn paste_kloxy(w: &mut Workspace, page: i64, clip: &kxkxp::store::Clip, at: &[[f64; 2]], fresh: bool) -> Result<Made, String> {
     if w.doc.kloxy.is_none() {
         return Err(OTHER_FORMAT.into());
     }
     let done = w.doc.edit_kloxy(page, false, |k| {
         let sheet = k.sheet_numbered(page).ok_or(kxmodel::edit::EditError::Refused("Kein Blatt zum Einfügen gewählt.".into()))?;
-        k.paste(sheet, clip, by, fresh)
+        let (mut new, mut tags, mut terms) = (Vec::new(), 0, 0);
+        for by in at {
+            let p = k.paste(sheet, clip, *by, fresh)?;
+            new.extend(p.new);
+            tags += p.retagged;
+            terms += p.numbered;
+        }
+        Ok((new, tags, terms))
     });
-    done.map(|d| (d.value.new, d.value.retagged, d.value.numbered)).map_err(|e| e.to_string())
+    done.map(|d| d.value).map_err(|e| e.to_string())
 }

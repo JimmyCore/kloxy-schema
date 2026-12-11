@@ -111,55 +111,87 @@ fn replaced(text: &str, q: &SearchQuery, repl: &str) -> Option<String> {
     Some(out)
 }
 
-/// Hit on a page before evaluation: object, kind, text, start and length of the hit, middle of the object.
-type FoundText = (kxmodel::ElementId, String, String, usize, usize, Option<[f64; 2]>);
+/// A text of a sheet as the search sees it.
+struct PageText {
+    id: kxmodel::ElementId,
+    kind: &'static str,
+    text: String,
+    /// part of the form or of a locked device: never replaced
+    fixed: bool,
+}
+
+/// What a device text is, in the hit list.
+fn field_kind(f: &kxmodel::Field) -> &'static str {
+    match f {
+        kxmodel::Field::Tag => "Kennzeichen",
+        kxmodel::Field::Desc => "Bezeichnung",
+        kxmodel::Field::Type => "Typ",
+        kxmodel::Field::Place => "Ort",
+        kxmodel::Field::Location => "Verweislage",
+        kxmodel::Field::Pin => "Anschluss",
+        _ => "Gerätetext",
+    }
+}
+
+/// Every text of the sheet in drawing order: free texts, texts of devices (locked ones too) with their pins, device
+/// texts outside a group, form fields.
+fn page_texts(m: &kxmodel::Sheet) -> Vec<PageText> {
+    let mut v: Vec<PageText> = m.texts.iter().map(|t| PageText { id: t.id, kind: "Text", text: t.text.clone(), fixed: false }).collect();
+    for (d, fixed) in m.devices.iter().map(|d| (d, false)).chain(m.locked_devices.iter().map(|d| (d, true))) {
+        v.extend(d.texts.iter().map(|t| PageText { id: t.id, kind: field_kind(&t.field), text: t.text.clone(), fixed }));
+    }
+    v.extend(m.loose_texts.iter().map(|t| PageText { id: t.id, kind: field_kind(&t.field), text: t.text.clone(), fixed: false }));
+    v.extend(m.form_items.iter().filter_map(|f| Some(PageText { id: f.id, kind: "Formularfeld", text: f.text.clone()?, fixed: true })));
+    v.sort_by_key(|t| m.pos_of(t.id));
+    v
+}
 
 impl Document {
-    /// Hit list over all pages (order: page, object).
+    /// Hit list over all pages (order: page, then drawing order), on either store.
     pub fn search(&mut self, q: &SearchQuery) -> SearchResult {
         let mut res = SearchResult::default();
-        if q.text.is_empty() || self.session.is_none() {
+        if q.text.is_empty() {
             return res;
         }
-        let nums: Vec<i64> = self.session.as_ref().expect("Schema offen: weiter oben in dieser Funktion geprüft").page_list().iter().map(|p| p.0).collect();
-        'pages: for n in nums {
-            if self.session.as_mut().expect("Schema offen: weiter oben in dieser Funktion geprüft").ensure_loaded(n).is_err() {
+        'pages: for n in self.page_nums() {
+            if let Some(s) = self.session.as_mut() {
+                if s.ensure_loaded(n).is_err() {
+                    continue;
+                }
+            }
+            let Some(m) = self.model(n) else { continue };
+            let found: Vec<(PageText, usize, usize)> = page_texts(&m).into_iter().filter_map(|t| locate(&t.text, q).map(|(start, len)| (t, start, len))).collect();
+            if found.is_empty() {
                 continue;
             }
-            let found: Vec<FoundText> = self
-                .session
-                .as_ref()
-                .and_then(|s| Some((s.doc(n)?, s.model(n)?)))
-                .map(|(d, m)| {
-                    d.objects
-                        .iter()
-                        .zip(&m.order)
-                        .filter_map(|(o, &i)| {
-                            let t = o.text()?;
-                            let (start, len) = locate(&t, q)?;
-                            let at = o.bbox().map(|b| [(b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0]);
-                            Some((i, kxewf::model::kind_name(&m, i), t, start, len, at))
-                        })
-                        .collect()
-                })
-                .unwrap_or_default();
-            for (obj, kind, text, start, len, at) in found {
+            let locked = self.locked_set(n);
+            let looks = self.appearances(n);
+            for (t, start, len) in found {
                 if res.hits.len() >= MAX_HITS {
                     res.truncated = true;
                     break 'pages;
                 }
-                let replaceable = self.text_replaceable(n, obj, &kind);
-                res.hits.push(SearchHit { page: n, obj, kind, text, start, len, at, replaceable });
+                let at = looks.get(&t.id).and_then(|a| a.outline.or(a.text_box)).map(|b| [(b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0]);
+                let replaceable = !t.fixed && !locked.contains(&t.id);
+                res.hits.push(SearchHit { page: n, obj: t.id, kind: t.kind.to_string(), text: t.text, start, len, at, replaceable });
             }
         }
         res
+    }
+
+    /// The text `obj` of page `page` and whether it may be replaced (no form field, not locked).
+    fn page_text(&self, page: i64, obj: kxmodel::ElementId) -> Option<(String, bool)> {
+        let m = self.model(page)?;
+        let t = page_texts(&m).into_iter().find(|t| t.id == obj)?;
+        let replaceable = !t.fixed && !self.locked_set(page).contains(&obj);
+        Some((t.text, replaceable))
     }
 }
 
 impl Workspace {
     /// Selects object `obj` of `page` and asks the view to go there.
     fn show_hit(&mut self, page: i64, obj: kxmodel::ElementId, message: String) {
-        let b = self.doc.session.as_ref().and_then(|s| s.doc(page)).and_then(|d| d.obj(obj)).and_then(|o| o.bbox());
+        let b = self.doc.appearances(page).get(&obj).and_then(|a| a.outline.or(a.text_box));
         self.select_ids(page, vec![obj]);
         self.view.go_to(crate::draw::xlink::Goto {
             page,
@@ -200,12 +232,6 @@ impl Workspace {
     }
 }
 
-impl Document {
-    fn text_replaceable(&self, page: i64, obj: kxmodel::ElementId, kind: &str) -> bool {
-        !kind.starts_with("Feld") && !self.locked_set(page).contains(&obj) && !self.session.as_ref().and_then(|s| s.doc(page)).and_then(|d| d.obj(obj)).map(|o| o.is_locked()).unwrap_or(true)
-    }
-}
-
 /// Arguments of a command: line by line `key=value`.
 #[derive(Default)]
 struct Args {
@@ -242,8 +268,7 @@ pub fn find(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     };
     // exactly this hit
     if let (Some(p), Some(o)) = (a.page, a.obj) {
-        let exists = w.doc.session.as_ref().and_then(|s| s.doc(p)).and_then(|d| d.obj(o)).map(|o| o.text().is_some()).unwrap_or(false);
-        if !exists {
+        if w.doc.page_text(p, o).is_none() {
             return out(w, false, "Der Treffer gibt es nicht mehr.", vec![]);
         }
         w.show_hit(p, o, format!("Blatt {p}, Objekt {}", kxewf::model::handle(o)));
@@ -283,33 +308,33 @@ pub fn replace(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     if targets.is_empty() {
         return out(w, false, "Keine Treffer zum Ersetzen.", vec![]);
     }
-    w.doc.checkpoint();
-    let mut count = 0;
-    let mut last = None;
+    // the new texts first: an earlier replace may change a text again (tags appear several times)
+    let mut plan: Vec<(i64, kxmodel::ElementId, String)> = Vec::new();
     for (p, o) in targets {
-        let Some(obj) = w.doc.session.as_ref().and_then(|s| s.doc(p)).and_then(|d| d.obj(o)) else { continue };
-        let kind = w.doc.model(p).map(|m| kxewf::model::kind_name(&m, o)).unwrap_or_default();
-        // an earlier replace may have changed the text already (tags appear several times)
-        let Some(cur) = obj.text() else { continue };
-        if !w.doc.text_replaceable(p, o, &kind) {
-            continue;
+        let Some((cur, true)) = w.doc.page_text(p, o) else { continue };
+        let cur = plan.iter().rev().find(|x| x.0 == p && x.1 == o).map(|x| x.2.clone()).unwrap_or(cur);
+        match replaced(&cur, &a.query, &a.repl) {
+            Some(new) if new != cur => plan.push((p, o, new)),
+            _ => {}
         }
-        let Some(new) = replaced(&cur, &a.query, &a.repl) else { continue };
-        if new == cur {
-            continue;
-        }
-        if kxsdk::ops::set_text(w.doc.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl"), p, o, &new).is_err() {
-            continue;
-        }
-        count += 1;
-        last = Some((p, o));
     }
+    let Some(&(first, _, _)) = plan.first() else { return out(w, false, "Nichts ersetzt (Formularfelder und gesperrte Objekte bleiben unverändert).", vec![]) };
+    let done = w.doc.edit(first, |s| {
+        let mut done = Vec::new();
+        for (p, o, new) in &plan {
+            if kxsdk::ops::set_text(s, *p, *o, new).is_ok() {
+                done.push((*p, *o));
+            }
+        }
+        Ok(done)
+    });
+    let done = done.map(|d| d.value).unwrap_or_default();
+    let (count, last) = (done.len(), done.last().copied());
     if count == 0 {
-        w.doc.drop_checkpoint();
         return out(w, false, "Nichts ersetzt (Formularfelder und gesperrte Objekte bleiben unverändert).", vec![]);
     }
     w.doc.touch_all();
-    let pages: Vec<i64> = w.doc.session.as_ref().map(|s| s.pages.keys().copied().collect()).unwrap_or_default();
+    let pages = w.doc.page_nums();
     if let (Some((p, o)), true) = (last, a.obj.is_some()) {
         w.show_hit(p, o, "Ersetzt".into());
     } else {
