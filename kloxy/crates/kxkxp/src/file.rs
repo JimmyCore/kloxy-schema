@@ -11,6 +11,7 @@
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 
 pub type P = [f64; 2];
 pub type Rect = [f64; 4];
@@ -44,6 +45,9 @@ pub struct ProjectFile {
     /// the three project texts the forms show (project name, its second and third line)
     #[serde(default, skip_serializing_if = "no_texts")]
     pub texts: [String; 3],
+    /// what the project calls its plants and places
+    #[serde(default, skip_serializing_if = "Levels::is_empty")]
+    pub levels: Levels,
 }
 
 fn no_texts(t: &[String; 3]) -> bool {
@@ -99,6 +103,27 @@ impl PathTags {
     /// The devices the rule leaves.
     pub fn fixed(&self) -> std::collections::HashSet<kxmodel::DeviceId> {
         self.fixed.iter().map(|d| kxmodel::DeviceId::from_i64(*d)).collect()
+    }
+}
+
+/// The names a designation shows above the tag (`==function =plant ++parent +place`), by the code of the plant or place.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Levels {
+    /// name of a plant
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub plant_names: BTreeMap<String, String>,
+    /// the function a plant belongs to (`==function`)
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub plant_functions: BTreeMap<String, String>,
+    /// the place a place belongs to (`++parent`)
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub place_parents: BTreeMap<String, String>,
+}
+
+impl Levels {
+    pub fn is_empty(&self) -> bool {
+        *self == Levels::default()
     }
 }
 

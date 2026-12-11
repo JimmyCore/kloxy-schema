@@ -128,6 +128,11 @@ fn project() -> ProjectData {
             tag_rule: TagRule { prefix: false, upper: true },
             path_tags: Some(PathTags { pattern: "{bk}{blatt}{pfad}".into(), reorder: true, running_cables: false, fixed: vec![1] }),
             texts: ["Mehrzweckhalle".into(), String::new(), "Nord".into()],
+            levels: Levels {
+                plant_names: [("H12".to_string(), "Heizgruppe".to_string())].into(),
+                plant_functions: Default::default(),
+                place_parents: [("SGK01".to_string(), "B1".to_string())].into(),
+            },
         },
         devices: vec![DeviceRec { id: 1, tag: "102F1".into(), class: Class::Protection, plant: String::new(), place: String::new(), attrs: Default::default() }],
         placements: vec![PlacementRec {

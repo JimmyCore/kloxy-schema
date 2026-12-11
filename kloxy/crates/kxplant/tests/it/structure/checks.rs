@@ -1,7 +1,8 @@
 //! Checks before a structure change and what the dialogs show.
 
 use kxewf::session::Session;
-use kxplant::structure::{self as st, PagePatch, PlaceLevel, PlantLevel, PlantNew};
+use kxmodel::edit::{Book, HeadData};
+use kxplant::structure::{self as st, PagePatch, PageProps, PageRow, PageSource, PlaceLevel, PlantLevel, PlantNew};
 use kxsdk::project::sheetkind::SheetKind;
 use kxsdk::project::sidecar::KProject;
 
@@ -12,6 +13,24 @@ fn open(tag: &str) -> (kxtest::Projekt, Session) {
         s.ensure_loaded(n).unwrap();
     }
     (p, s)
+}
+
+/// The sheets of the book with their heads.
+fn rows(s: &Session) -> Vec<PageRow> {
+    Book::sheets(s)
+        .into_iter()
+        .map(|info| {
+            let p = s.page_settings(info.number).unwrap_or_default();
+            PageRow { head: HeadData { title: p.title, plant: p.anl, place: p.ort, index: p.idx }, info }
+        })
+        .collect()
+}
+
+/// The properties of page `num` as the dialog shows them.
+fn props(s: &Session, num: i64) -> PageProps {
+    let row = rows(s).into_iter().find(|r| r.num() == num).unwrap();
+    let header = s.doc(num).unwrap().header();
+    st::page_props(&PageSource { row: &row, header: &header, shown: "elektro", choice: SheetKind::Auto, plant_names: &Default::default(), is_project: true })
 }
 
 #[test]
@@ -60,7 +79,7 @@ fn levels_are_checked_and_empty_values_remove_the_entry() {
 fn page_props_and_a_patch_list_only_real_changes() {
     let (_p, mut s) = open("plant-structure-props");
     let num = s.page_nums()[0];
-    let cur = st::page_props(&s, None, num).unwrap();
+    let cur = props(&s, num);
     assert_eq!(cur.num, num);
     let same = st::plan_props(&cur, &PagePatch { title: Some(cur.title.clone()), ..Default::default() }).unwrap();
     assert!(same.is_empty());
@@ -68,24 +87,25 @@ fn page_props_and_a_patch_list_only_real_changes() {
     assert!(st::plan_props(&cur, &PagePatch { idx: Some("x".repeat(13)), ..Default::default() }).is_err());
     let c = st::plan_props(&cur, &PagePatch { title: Some("Neuer Titel".into()), idx: Some("b".into()), ..Default::default() }).unwrap();
     st::apply_props(&mut s, num, &c).unwrap();
-    let after = st::page_props(&s, None, num).unwrap();
+    let after = props(&s, num);
     assert_eq!((after.title.as_str(), after.idx.as_str()), ("Neuer Titel", "b"));
 }
 
 #[test]
 fn structure_info_suggests_a_free_plant_and_block() {
     let (_p, s) = open("plant-structure-info");
-    let info = st::structure_info(Some(&s), None, vec![], String::new());
+    let rows = rows(&s);
+    let info = st::structure_info(Some(&rows), true, &Default::default(), vec![], String::new());
     assert!(!info.groups.iter().any(|g| g.anl == info.suggest_anl));
     assert!(info.suggest_first > info.last_page);
     assert_eq!(info.suggest_first % 100, 0);
-    let none = st::structure_info(None, None, vec![], String::new());
+    let none = st::structure_info(None, false, &Default::default(), vec![], String::new());
     assert_eq!(none.suggest_anl, "H01");
-    let change = st::check_plant_change(&s, info.first_page, info.last_page, Some("H77"), None).unwrap();
+    let change = st::check_plant_change(&rows, info.first_page, info.last_page, Some("H77"), None).unwrap();
     assert_eq!(change.anl.as_deref(), Some("H77"));
     assert!(!change.targets.is_empty());
-    assert!(st::check_plant_change(&s, 5, 1, Some("H1"), None).is_err());
-    assert!(st::check_plant_change(&s, 1, 5, None, None).is_err());
+    assert!(st::check_plant_change(&rows, 5, 1, Some("H1"), None).is_err());
+    assert!(st::check_plant_change(&rows, 1, 5, None, None).is_err());
 }
 
 #[test]

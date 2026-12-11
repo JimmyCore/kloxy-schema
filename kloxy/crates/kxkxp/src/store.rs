@@ -9,6 +9,7 @@ mod follow;
 mod link;
 mod look;
 mod place;
+mod structure;
 mod swap;
 mod text;
 mod turn;
