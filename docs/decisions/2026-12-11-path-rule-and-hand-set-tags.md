@@ -1,6 +1,6 @@
 ---
 title: How the tag rule by path treats tags set by hand, its pattern and terminal strips
-status: open
+status: accepted
 ---
 
 ## Context
