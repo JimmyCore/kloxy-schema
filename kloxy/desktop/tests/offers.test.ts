@@ -40,7 +40,7 @@ test("a view goes back as the head and positions without the computed values", (
   const v: OfferView = {
     id: "offer:1", number: "2026-001", version: 1, date: "", valid_until: "", customer: "party:1", discount: 0, vat: 810, status: "draft", status_label: "Entwurf", editable: true,
     positions: [{ ...emptyPosition(), text: "x", quantity_used: 3, price_used: 100, amount: 300, follows: true }],
-    totals: { net: 300, discount: 0, vat: 24, gross: 325 }, diffs: [], diff_total: 0, notes: [],
+    totals: { net: 300, discount: 0, vat: 24, gross: 325 }, diffs: [], diff_total: 0, notes: [], order: null,
   };
   assert.deepEqual(offerIn(v).positions, [{ ...emptyPosition(), text: "x" }]);
 });

@@ -12,3 +12,7 @@
 .sg-offer-tr.is-changed > span:last-child { font-weight: 600; }
 .sg-offer-sums { display: flex; gap: 20px; justify-content: flex-end; padding: 8px var(--form-pad); font-variant-numeric: tabular-nums; }
 .sg-input.is-bad { border-color: var(--danger, #b42318); }
+.sg-book-row.is-child > span:first-child { padding-left: 14px; }
+.sg-offer-erp { flex: none; display: flex; gap: 6px; padding: 8px; border-top: 1px solid var(--line); }
+.sg-offer-facts { display: grid; grid-template-columns: var(--form-label) 1fr; gap: 4px 8px; padding: 4px var(--form-pad) 8px; }
+.sg-offer-facts > span:nth-child(odd) { color: var(--muted); }

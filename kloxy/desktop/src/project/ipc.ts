@@ -7,7 +7,7 @@ import type { CommandOut, Flags, FormInfo, Workspace } from "../ipc";
 import type { ListData, ListField } from "../cabinet/ipc";
 import type { DefEntry, ListDef, ListLibrary, Origin, Preview } from "../lists/listDefs";
 import type { AttributeDef, AttributesOut, ValueRow } from "./attributes";
-import type { OfferIn, OffersOut, OfferView } from "./offers";
+import type { OfferIn, OffersOut, OfferView, OrderStatus } from "./offers";
 import type { PlantOut, SpaceIn, StructureOut } from "./buildings";
 import type { AddressBook, BookCompany, BookOut, PartyRow } from "./addressBook";
 import type { Choice, Fact, ProjectState } from "./solutionLogic";
@@ -307,6 +307,12 @@ export const proj = {
   offerDecide: (id: string, accepted: boolean) => invoke<CommandOut>("offer_decide", { id, accepted }),
   offerNewVersion: (id: string) => invoke<CommandOut>("offer_new_version", { id }),
   offerRemove: (id: string) => invoke<CommandOut>("offer_remove", { id }),
+  orderFromOffer: (offer: string) => invoke<CommandOut>("order_from_offer", { offer }),
+  changeOrderFromOffer: (offer: string) => invoke<CommandOut>("change_order_from_offer", { offer }),
+  orderStatus: (id: string, status: OrderStatus) => invoke<CommandOut>("order_status", { id, status }),
+  orderRemove: (id: string) => invoke<CommandOut>("order_remove", { id }),
+  erpWriteOrders: () => invoke<string>("erp_write_orders"),
+  erpReadCustomers: () => invoke<BookOut>("erp_read_customers"),
 
   attributes: () => invoke<AttributesOut>("company_attributes"),
   attributeSet: (old: [string, string] | null, def: AttributeDef) => invoke<AttributesOut>("company_attribute_set", { old, def }),

@@ -81,6 +81,12 @@ impl Workspace {
         let bytes = std::fs::read(file).map_err(|e| format!("{}: {e}", file.display()))?;
         let name = file.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
         let read = ab::import::read_file(&name, &bytes)?;
+        self.address_book_merge(read)
+    }
+
+    /// Takes companies and people read elsewhere (a file, the ERP) into the address book; nothing there is
+    /// overwritten. The open project follows.
+    pub fn address_book_merge(&mut self, read: AddressBook) -> Result<BookOut, String> {
         let st = store();
         let mut book = st.load()?;
         let m = book.merge(read);

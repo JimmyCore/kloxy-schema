@@ -2,7 +2,7 @@
 id: PRJ
 title: The whole project, not only the schematic
 status: active
-branch: prj7
+branch: prj8
 ---
 
 ## Goal
@@ -61,9 +61,14 @@ lives in the new crate `kxproject` (format and data layer), and a project holds 
 | PRJ-5 | Building structure and plants: site, buildings, floors, rooms, zones; plants with trade, status and served areas; locations from the structure; IFC import of the structure | the structure of a sample IFC is imported and its rooms serve as locations | done |
 | PRJ-6 | Scope split per device and plant (supply, mounting, wiring, commissioning by party) and the interface list | the interface list per trade is a list definition and matches the device list | done |
 | PRJ-7 | Offers: positions with quantities from the model and prices from the article master, NPK numbers, frozen when sent, difference to the current model as basis for a change order | changing the sample project after sending shows the changed quantities against the sent offer | done |
-| PRJ-8 | Orders and change orders: scope by plants and positions, status, link to offers; ERP adapter behind a port (read customers, write orders), Excel as the first adapter | an accepted offer becomes an order in one step; plants show "beauftragt" | open |
+| PRJ-8 | Orders and change orders: scope by plants and positions, status, link to offers; ERP adapter behind a port (read customers, write orders), Excel as the first adapter | an accepted offer becomes an order in one step; plants show "beauftragt" | done |
 | PRJ-9 | Documents and issue: sheet types with DCC, release states, issue to parties with revision and reason; the issue list as a list definition | the issue list shows which party has which revision of each sheet | open |
 | PRJ-10 | Project window: one tree (structure, plants, parties, offers, orders, documents) and tables from the list engine, links in both directions (from a plant to its sheets, offer positions, order, parties) | every object is reached in two clicks from the plant it belongs to | open |
+| PRJ-11 | Agents on the project store: AI tools for address book, parties, structure, plants, attributes, offers and orders; their changes join the open proposal and are discarded or accepted with it | an agent adds a party and an offer position, discarding the proposal removes both | open |
+| PRJ-12 | Undo of project changes on kloxy schematics (`.kxs`), as on EWF | a party added while a kloxy schematic is open is undone with Ctrl+Z | open |
+| PRJ-13 | Offer quantities over all schematics of the project, EWF and kloxy; terminals counted per plant | an offer of a project with two schematics counts the devices of both | open |
+| PRJ-14 | Reconcile and keep: plants and locations of the project in step with the EWF sidecar; a renamed device keeps its scope exception; IFC import with geometry and property sets | renaming a device keeps who wires it; a plant renamed in the project shows in the sidecar | open |
+| PRJ-15 | Live test of the project windows in the app (Adressbuch, Gebäude und Anlagen, Merkmale, Offerten und Aufträge, list editor) with its own APPDATA; rules (`kxsdk::rules`) on list cells | each window does its main flow once in the running app without error | open |
 
 ## Notes
 

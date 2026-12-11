@@ -14,6 +14,7 @@ mod kloxy;
 mod kloxy_makro;
 mod kontextmenue;
 mod offers;
+mod orders;
 mod pruefungen;
 mod sheet_layout;
 mod solution;
