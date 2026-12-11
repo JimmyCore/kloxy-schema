@@ -14,7 +14,7 @@ mod overview;
 mod records;
 mod sheets;
 
-pub use data::{data, data_of, designation, io_data, io_data_with, preview, IoEntry, ListData, Preview, RowRef};
+pub use data::{data, data_def, data_of, designation, io_data, io_data_with, preview, IoEntry, ListData, Preview, RowRef};
 pub use def::{shipped, shipped_def, ColumnDef, Cond, DefError, Format, IfValue, ListDef, Lookup, SortKey, Subtotal, Test, Total, Value};
 pub use edit::{apply_cells, apply_set, plan_cells, plan_set, CellRefusal, CellSet, ListField, SetPlan};
 pub use engine::{run, Record, Val};
@@ -22,7 +22,7 @@ pub use export::{csv_text, device_spec, io_spec, write_csv, write_xlsx};
 pub use kinds::{kind_by_id, list_kinds, ListKindInfo, NOT_A_PROJECT};
 pub use library::{entries, entry, fields_of, new_id, presets, problems, remove, save, subjects, unknown_attributes, valid_id, DefDirs, DefEntry, FieldChoice, Origin, SubjectChoice, FOLDER};
 pub use overview::{overview, FamilyStat, ListObj, ListOverview, ListSheet};
-pub use records::{list_subjects, needs_potentials, numbering, records, Sources, ATTRIBUTE, NO_PROJECT_FILE};
+pub use records::{conductor_records, core_records, device_records, list_subjects, needs_potentials, numbering, records, sheet_records, SheetRow, Sources, ATTRIBUTE, NO_PROJECT_FILE};
 pub use sheets::{add_sheet, template_page, templates, SheetSource};
 
 /// The headers of a shipped list; empty for a kind without a definition.

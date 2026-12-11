@@ -7,8 +7,9 @@ use crate::docs::lists::TableOut;
 use crate::out::out;
 use crate::workspace::{Document, Workspace};
 use kxdocs::evaluations::{self as ev, PartsOverview};
-use kxdocs::lists::ListData;
+use kxdocs::lists::{self, ListData};
 use kxewf::session::tables::TableSpec;
+use kxproject::fields::Subject;
 use std::path::Path;
 
 impl Workspace {
@@ -42,8 +43,46 @@ impl Document {
     /// One evaluation as a table (header and rows).
     pub fn eval_data(&mut self, id: &str, src: &ArtSources) -> Result<ListData, String> {
         let paths = src.paths();
+        if self.session.is_none() {
+            return self.eval_data_model(id, &paths);
+        }
         let s = self.session.as_mut().ok_or_else(|| ev::NOT_A_PROJECT.to_string())?;
         ev::eval_data(s, self.kp.as_ref(), id, &paths)
+    }
+
+    /// [`Document::eval_data`] on a kloxy schematic: the evaluations over devices, sheets, cable cores and connections
+    /// read the model. Those over terminals, sheet functions and data points need the EWF session.
+    fn eval_data_model(&mut self, id: &str, paths: &kxdocs::articles::ArtPaths) -> Result<ListData, String> {
+        if !self.has_project() {
+            return Err(ev::NOT_A_PROJECT.into());
+        }
+        if !ev::eval_kinds().iter().any(|k| k.id == id) {
+            return Err(format!("Auswertung „{id}“ gibt es nicht."));
+        }
+        let def = lists::data_def(id)?;
+        let kp = self.kp.clone();
+        let sources = lists::Sources { plant: kp.as_ref(), articles: paths, project: None };
+        let recs = match def.subject().map_err(|e| e.to_string())? {
+            Subject::Device => {
+                let index = kxmodel::ProjectIndex::build(self.sheet_models().into_iter().map(|(_, n, m)| (n, m)).collect());
+                let places = self.page_nums().into_iter().map(|n| (n, self.plant_and_place(n).1)).collect();
+                lists::device_records(&self.devices(), &index, &places, sources)
+            }
+            Subject::Sheet => {
+                let rows = self.page_nums().into_iter().filter_map(|n| {
+                    let head = self.book()?.head(self.sheet_id(n)?)?;
+                    Some(lists::SheetRow { number: n, title: head.title, revision: head.index, plant: head.plant, place: head.place })
+                });
+                lists::sheet_records(rows.collect::<Vec<_>>())
+            }
+            Subject::Core => lists::core_records(&self.cable_cores(&kxsdk::project::sidecar::core_overrides(kp.as_ref()))),
+            Subject::Conductor => {
+                let pot = self.potentials()?;
+                lists::conductor_records(&kxmodel::wirelist::connections(&pot, &|p, page| self.tag_of(p, page), &lists::numbering(kp.as_ref())))
+            }
+            _ => return Err(crate::commands::EWF_ONLY.into()),
+        };
+        Ok(lists::run(def, &recs))
     }
 }
 
@@ -61,6 +100,9 @@ pub fn eval_command(w: &mut Workspace, arg: Option<&str>) -> crate::commands::Co
     if get(&["blatt"]).map(|v| matches!(v.to_lowercase().as_str(), "ja" | "j" | "1" | "true")).unwrap_or(false) {
         if id != "bauteile" {
             return out(w, false, "Als Tabellenblatt lässt sich nur die Bauteilliste schreiben (art=bauteile).", vec![]);
+        }
+        if w.doc.session.is_none() {
+            return out(w, false, crate::commands::EWF_ONLY, vec![]);
         }
         return match w.parts_write_sheet(&src) {
             Ok(o) => out(w, true, o.message, o.changed),

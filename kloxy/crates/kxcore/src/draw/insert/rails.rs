@@ -184,6 +184,43 @@ fn insert_rail_set(w: &mut Workspace, page: i64, set: usize) -> CommandOut {
     }
 }
 
+/// [`insert_own_net`] on a kloxy schematic: the net is placed through the operations of the model as one undo step; the
+/// same rails twice on one sheet are refused and taken back.
+fn insert_own_net_kloxy(w: &mut Workspace, page: i64, path: &Path, name: &str) -> CommandOut {
+    let drawing = match super::macros::load_drawing(path) {
+        Ok(d) => d,
+        Err(e) => return no(w, format!("Netz „{name}“ konnte nicht geladen werden: {e}")),
+    };
+    let have = w.doc.page_rails(page);
+    let done = w.doc.edit(page, |s| {
+        let sheet = s.open_sheet(page).ok_or_else(|| EditError::Refused(format!("Das Blatt {page} gibt es nicht.")))?;
+        let placed = kxsdk::wiring::drawing::place_drawing(s, sheet, &drawing, [0.0, 0.0]);
+        // a break point of the net that names a rail the sheet has already
+        let new: std::collections::HashSet<_> = placed.objects.iter().copied().collect();
+        let named: Vec<String> = s
+            .sheet(sheet)
+            .map(|m| m.devices.iter().filter(|d| d.class.is_reference() && d.members.iter().any(|e| new.contains(e))).flat_map(|d| d.pins.iter().map(|p| p.name.clone())).collect())
+            .unwrap_or_default();
+        let twice: Vec<&str> = have.iter().filter(|r| named.contains(&r.name)).map(|r| r.name.as_str()).collect();
+        if !twice.is_empty() {
+            return Err(EditError::Refused(format!("Netz „{name}“: Das Blatt hat schon die Schienen {} – bitte auf einem Blatt ohne Netz einsetzen.", twice.join(" "))));
+        }
+        Ok(placed)
+    });
+    match done {
+        Ok(d) => {
+            w.select_ids(page, d.value.objects.iter().copied());
+            let mut m = format!("Netz „{name}“ eingesetzt");
+            if d.value.renewed > 0 {
+                m.push_str(&format!(", {} Gerät(e) mit neuem Kennzeichen", d.value.renewed));
+            }
+            m.push('.');
+            ok(w, m, w.doc.page_nums())
+        }
+        Err(e) => no(w, e.to_string()),
+    }
+}
+
 /// Inserts an own net (saved net plant) at the place where it was drawn.
 fn insert_own_net(w: &mut Workspace, page: i64, name_or_path: &str) -> CommandOut {
     if Path::new(name_or_path.trim()).is_absolute() || name_or_path.contains(['/', '\\']) || name_or_path.contains("..") {
@@ -196,6 +233,9 @@ fn insert_own_net(w: &mut Workspace, page: i64, name_or_path: &str) -> CommandOu
     }
     let Some(path) = resolve_file(&net_dir(), name_or_path) else { return no(w, format!("Eigenes Netz „{}“ nicht gefunden (Ordner {}).", name_or_path.trim(), net_dir().display())) };
     let name = path.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
+    if w.doc.session.is_none() {
+        return insert_own_net_kloxy(w, page, &path, &name);
+    }
     let (clip, net) = match (Session::macro_clipboard(&path), kxewf::doc::Doc::load(&path)) {
         (Ok(c), Ok(d)) => (c, d),
         (Err(e), _) | (_, Err(e)) => return no(w, format!("Netz „{name}“ konnte nicht geladen werden: {e}")),

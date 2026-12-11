@@ -368,6 +368,9 @@ fn wire_numbers_in_kloxy(w: &mut Workspace, num: &Numbering, remove: bool, nothi
 /// `sheet.refresh` (Aktualisieren): recomputes fields (title block …), cross references, contact mirrors, break
 /// numbers and list pages. No argument.
 pub fn sheet_refresh(w: &mut Workspace, _arg: Option<&str>) -> CommandOut {
+    if w.doc.session.is_none() {
+        return refresh_kloxy(w);
+    }
     run_change(w, "Alles ist schon aktuell.", |w| {
         let s = w.doc.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl");
         let a = s.update_fields()?;
@@ -378,6 +381,20 @@ pub fn sheet_refresh(w: &mut Workspace, _arg: Option<&str>) -> CommandOut {
         let n = a + r + m + q + l;
         Ok((n, format!("{a} Felder, {} Verweise und {l} Listen aktualisiert.", r + m + q)))
     })
+}
+
+/// `sheet.refresh` on a kloxy schematic: form fields, cross reference texts of the break points and contact mirrors. A
+/// kloxy schematic has no list objects and no slot numbers of its own, so those parts of the EWF command do not exist.
+fn refresh_kloxy(w: &mut Workspace) -> CommandOut {
+    let Some(page) = w.doc.page_nums().first().copied() else { return out(w, false, "Das braucht ein Projekt mit Geräteliste (Projektschema).", vec![]) };
+    match w.doc.edit_kloxy(page, false, |k| k.refresh_texts()) {
+        Ok(e) if e.value == kxkxp::store::Refreshed::default() => out(w, true, "Alles ist schon aktuell.", vec![]),
+        Ok(e) => {
+            let ch = w.doc.page_nums();
+            out(w, true, format!("{} Felder, {} Verweise und 0 Listen aktualisiert.", e.value.fields, e.value.references), ch)
+        }
+        Err(e) => out(w, false, format!("Fehlgeschlagen: {e}"), vec![]),
+    }
 }
 
 /// `check.connections` (Verbindungen prüfen): checks all pages (open wire ends, branches without junction, bridged

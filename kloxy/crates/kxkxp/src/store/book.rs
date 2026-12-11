@@ -68,13 +68,14 @@ impl Project {
     }
 
     /// Fills the data fields of the sheets from the book, of every sheet or only of `only`; only fields whose text
-    /// differs change. The sheets are read.
-    fn refresh_fields(&mut self, only: Option<u32>) -> Result<(), EditError> {
+    /// differs change; gives how many did. The sheets are read.
+    pub(super) fn refresh_fields(&mut self, only: Option<u32>) -> Result<usize, EditError> {
         let project = &self.folder.data.project;
         let book = BookFacts { numbers: project.sheets.iter().map(|s| s.number).collect(), project: project.texts.clone() };
         // a project written before it kept its texts keeps the texts its fields show
         let no_texts = book.project.iter().all(String::is_empty);
         let entries: Vec<SheetEntry> = project.sheets.iter().filter(|s| only.is_none_or(|o| o == s.id)).cloned().collect();
+        let mut changed = 0;
         for e in entries {
             let f = self.folder.sheet(e.id).map_err(read_error)?;
             let facts = sheet_facts(f, e.number);
@@ -98,11 +99,12 @@ impl Project {
                 // an empty field has no text, as in EWF
                 if text.as_deref().unwrap_or_default() != want {
                     *text = (!want.is_empty()).then_some(want);
+                    changed += 1;
                 }
             }
         }
         self.forget_all();
-        Ok(())
+        Ok(changed)
     }
 
     /// Refuses a number that is taken or out of range; then reads every sheet, as the fields of all of them follow.
@@ -299,7 +301,7 @@ impl Project {
         unlink(&mut data.placements, &gone);
         data.project.sheets.retain(|s| s.id != id);
         self.folder.drop_sheet(id);
-        self.refresh_fields(None)
+        self.refresh_fields(None).map(|_| ())
     }
 
     fn set_head(&mut self, sheet: SheetId, head: &HeadData) -> Result<(), EditError> {
@@ -315,7 +317,7 @@ impl Project {
             return Ok(());
         }
         (h.title, h.plant, h.place, h.index) = (title, plant, place, index);
-        self.refresh_fields(Some(id))
+        self.refresh_fields(Some(id)).map(|_| ())
     }
 
     /// Sets plant and place of `sheets` and of every device that has a placement on one of them. A part left `None`
@@ -344,7 +346,7 @@ impl Project {
                 d.place = p.to_string();
             }
         }
-        self.refresh_fields(None)
+        self.refresh_fields(None).map(|_| ())
     }
 }
 
