@@ -349,15 +349,32 @@ fn numbered_texts_of_a_device_change_the_same_on_both_stores() {
     step(&mut s, &mut k, sheet, &Edit::SetNumberedText { sheet, device: wire, number: 1, text: "x".into() });
 }
 
-/// A device that a contact mirror or a PLC card keeps in the register in ways the kloxy store does not follow yet.
+/// Linking a loose terminal to a strip gives the same sheet and register on both stores; a main symbol and a free text
+/// are refused the same way.
+#[test]
+fn linking_a_terminal_to_a_strip_gives_the_same_register_on_both_stores() {
+    let (mut s, mut k, sheet, _p) = both_on("link", 101);
+    let devs = s.devices();
+    let m = s.model(101).unwrap();
+    let symbol_of = |p: kxmodel::PlacementId| m.devices.iter().find(|d| d.placement == Some(p)).map(|d| d.symbol);
+    let strip = devs.by_tag("101X1").expect("strip 101X1").id;
+    let loose = devs.placements().iter().find(|p| p.page == 101 && p.role == kxmodel::Role::Part && devs.device_of(p.id).is_none()).expect("a loose terminal").id;
+    step(&mut s, &mut k, sheet, &Edit::Link { sheet, view: symbol_of(loose).unwrap(), device: strip });
+    assert_eq!(s.devices().device_of(loose).map(|d| d.id), Some(strip));
+    let main = devs.placements().iter().find(|p| p.page == 101 && p.role == kxmodel::Role::Main && p.device == Some(strip)).unwrap().id;
+    step(&mut s, &mut k, sheet, &Edit::Link { sheet, view: symbol_of(main).unwrap(), device: strip });
+    let text = m.texts.first().expect("a free text").id;
+    step(&mut s, &mut k, sheet, &Edit::Link { sheet, view: text, device: strip });
+}
+
+/// A channel of a PLC card, whose texts the kloxy store does not keep on its partner yet.
 fn left_to_ewf(d: &kxmodel::Placement) -> bool {
-    let contact = matches!(d.role, kxmodel::Role::Linked | kxmodel::Role::LinkedPart) && matches!(d.class, kxmodel::Class::Coil | kxmodel::Class::Switch | kxmodel::Class::Protection);
-    contact || matches!(d.class, kxmodel::Class::PlcChannel | kxmodel::Class::PlcModule)
+    d.class == kxmodel::Class::PlcChannel
 }
 
 #[test]
 fn every_device_of_some_sheets_changes_its_texts_the_same_on_both_stores() {
-    for page in [102, 104] {
+    for page in [102, 103, 104] {
         let (mut s, mut k, sheet, _p) = both_on(&format!("sweep{page}"), page);
         let devices: Vec<kxmodel::Placement> = s.model(page).unwrap().devices.iter().filter(|d| !left_to_ewf(d)).cloned().collect();
         assert!(!devices.is_empty());

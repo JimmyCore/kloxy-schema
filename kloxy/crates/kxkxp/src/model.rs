@@ -230,13 +230,16 @@ pub fn sheet(f: &SheetFile, data: &ProjectData) -> Sheet {
 /// The device register of the project: devices and placements, each placement on the sheet number its sheet has now.
 pub fn devices(data: &ProjectData) -> Devices {
     let numbers: HashMap<u32, i64> = data.project.sheets.iter().map(|s| (s.id, s.number)).collect();
-    let devices = data
-        .devices
+    register(&numbers, &data.devices, &data.placements)
+}
+
+/// The device register of `devices` and `placements`; `numbers` gives the sheet number of a sheet id.
+pub(crate) fn register(numbers: &HashMap<u32, i64>, devices: &[crate::file::DeviceRec], placements: &[crate::file::PlacementRec]) -> Devices {
+    let devices = devices
         .iter()
         .map(|d| Device { id: DeviceId::from_i64(d.id), tag: d.tag.clone(), class: map::class(d.class), plant: d.plant.clone(), place: d.place.clone(), placements: Vec::new() })
         .collect();
-    let placements = data
-        .placements
+    let placements = placements
         .iter()
         .map(|p| PlacementInfo {
             id: PlacementId::from_i64(p.id),

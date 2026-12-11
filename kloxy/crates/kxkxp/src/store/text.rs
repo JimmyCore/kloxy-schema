@@ -205,8 +205,12 @@ fn put_text(f: &mut SheetFile, reg: &mut Register, id: ElementId, text: &str) ->
     let placement = d.placement.and_then(|pid| reg.placements.iter().position(|p| p.id == pid));
     match kind {
         Kind::Tag => {
-            if placement.is_some_and(|i| is_contact(&reg.placements[i])) {
-                return Err(refused("Das Kennzeichen eines Kontakts ändern"));
+            // a contact leaves its coil and goes to one of its new tag afterwards
+            if let Some(i) = placement.filter(|i| is_contact(&reg.placements[*i])) {
+                let pid = reg.placements[i].id;
+                super::link::free_slots(&mut reg.placements, pid);
+                reg.placements[i].master = None;
+                reg.reassign.push(pid);
             }
             put_part_text(&mut device_mut(f, k).parts[pi], text);
             if let Some(shown) = retag(f, reg, k, text) {
