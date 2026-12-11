@@ -30,6 +30,7 @@ pub mod placing;
 pub mod rewire;
 mod sheet;
 mod signal;
+pub mod wireplan;
 pub mod words;
 
 pub use attr::{volts_in, CableAttrs, ChannelAttrs, ConductorAttrs, CoreColor, Known, Origin, Potential, PotentialKind, SheetBands, SheetKind, TerminalKind};

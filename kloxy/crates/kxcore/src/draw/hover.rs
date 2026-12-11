@@ -99,7 +99,7 @@ impl Workspace {
     pub(crate) fn device_pins_near(&mut self, page: i64, raw: P, tol: f64) -> Vec<LineMark> {
         let reach = self.doc.snap_reach(tol) * 1.5;
         let Some((o, _)) = self.doc.device_near(page, raw, reach, false) else { return vec![] };
-        let ids = self.doc.session.as_ref().map(|s| s.expand_groups(page, &[o])).unwrap_or_default();
+        let ids = self.doc.model(page).map(|m| m.expand_groups(&[o])).unwrap_or_default();
         let (marks, _) = self.hover_info(page, &ids);
         marks.into_iter().filter(|m| m.kind.starts_with("pin_")).collect()
     }

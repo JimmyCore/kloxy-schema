@@ -435,6 +435,11 @@ impl Project {
         Some(crate::draw::sheet_items(f, &symbol, &form))
     }
 
+    /// Wires, junctions and pins of sheet `id` without the nets, for planning new wires (`kxmodel::wireplan`).
+    pub fn wire_geometry(&self, id: SheetId) -> Option<kxmodel::graph::PageGraph> {
+        Some(kxmodel::graph::PageGraph::geometry(crate::nets::input(self.folder.loaded(id.as_u32())?)))
+    }
+
     /// The tag a device of `symbol` placed on sheet `id` would get by the rules, without placing it.
     pub fn default_tag(&self, id: SheetId, symbol: &kxmodel::edit::Symbol) -> Option<String> {
         let reader = self.symbols.as_deref()?;

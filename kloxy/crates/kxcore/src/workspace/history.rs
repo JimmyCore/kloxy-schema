@@ -228,7 +228,11 @@ impl Workspace {
     pub(crate) fn undo_discard(&mut self) -> bool {
         let done = self.undo();
         if done {
-            self.doc.redo.pop();
+            if self.doc.session.is_some() {
+                self.doc.redo.pop();
+            } else {
+                self.doc.drop_kloxy_redo();
+            }
         }
         done
     }
@@ -513,6 +517,9 @@ impl Document {
 
     /// Mark for `recover_after_panic`: number of the top undo step before a job.
     pub fn step_mark(&self) -> u64 {
+        if self.session.is_none() {
+            return self.kloxy_mark();
+        }
         self.undo.last().map(|s| s.id).unwrap_or(0)
     }
 

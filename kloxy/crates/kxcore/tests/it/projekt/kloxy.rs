@@ -429,6 +429,44 @@ fn copy_paste_and_cut_work_on_a_kloxy_schematic_as_on_its_original() {
     assert_eq!(apart(&k, &ewf, num), Apart::default(), "the same cut");
 }
 
+/// The line tool draws wires by mouse on a kloxy schematic as on its original: a branch from a wire, a typed length,
+/// Backspace takes back the last piece, each piece one undo step.
+#[test]
+fn the_line_tool_draws_wires_on_a_kloxy_schematic_as_on_its_original() {
+    let _einst = kxcore::settings::SettingsHere::enter();
+    let (mut ewf, mut k, _p) = pair("kxs-line");
+    let num = 102;
+    let m = ewf.doc.model(num).unwrap();
+    let w0 = m.wires.iter().find(|w| (w.a[0] - w.b[0]).abs() < 0.01 && (w.a[1] - w.b[1]).abs() > 60.0).expect("a long vertical wire");
+    let start = [w0.a[0], ((w0.a[1] + w0.b[1]) / 2.0).round()];
+    let before = drawn(&k, num);
+    assert_eq!(before, drawn(&ewf, num));
+    for w in [&mut ewf, &mut k] {
+        assert!(exec(w, "tool.line").ok);
+        for at in [start, [start[0] + 40.0, start[1]], [start[0] + 40.0, start[1] + 40.0], [start[0] + 80.0, start[1] + 40.0]] {
+            w.input(ev("move", num, at));
+            w.input(ev("down", num, at));
+        }
+        // Backspace takes back the last piece, a typed length draws one
+        w.input(ev("back", num, [0.0, 0.0]));
+        w.input(ev("move", num, [start[0] + 40.0, start[1] + 90.0]));
+        for d in [2.0, 0.0] {
+            w.input(ev("digit", num, [d, 0.0]));
+        }
+        w.input(ev("finish", num, [0.0, 0.0]));
+        w.input(ev("cancel", num, [0.0, 0.0]));
+    }
+    let after = drawn(&k, num);
+    assert_eq!(after, drawn(&ewf, num), "the same wires and junctions");
+    assert!(after.0.len() >= before.0.len() + 3 && after.1.len() > before.1.len(), "pieces and a branch dot drawn");
+    assert_eq!(apart(&k, &ewf, num), Apart::default());
+    for w in [&mut ewf, &mut k] {
+        while drawn(w, num) != before {
+            assert!(exec(w, "edit.undo").ok, "undo step by step");
+        }
+    }
+}
+
 /// Tags of the devices of the sheet, in drawing order.
 fn tags(w: &Workspace, num: i64) -> Vec<String> {
     w.doc.model(num).unwrap().devices.iter().map(|d| d.tag().to_string()).collect()

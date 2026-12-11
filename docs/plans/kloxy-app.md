@@ -2,7 +2,7 @@
 id: KXA
 title: kloxy projects in the app
 status: active
-branch: kxa-link
+branch: kxa-tools
 ---
 
 ## Goal
@@ -36,4 +36,5 @@ the model, not from one format. See the decisions
 | KXA-4h | The terminal tool and grabbing wire ends on a kloxy schematic | the same clicks give the same model on both stores in workspace tests | done |
 | KXA-5 | Open and convert in the app: open a `.kxs` folder; "In kloxy umwandeln" opens the result | live: convert the sample and open it, drag, undo, delete, save, open again from the command line | done |
 | KXA-6a | Linking a view to a device (a further terminal joins the strip, a contact goes to a coil of the device), the tag of a contact (it moves to a coil of the new tag), copy, cut and paste on a kloxy schematic with fresh tags and terminals counted on | the same links, tags and pastes give the same model and register on both stores; the commands work on a `.kxs` in workspace tests | done |
+| KXA-6b | The line tool on a kloxy schematic: routing around devices, branches with dots, a typed length, Backspace takes back the last piece, each piece one undo step; the wire plan lives in the model | the same clicks give the same wires and junctions on both stores in a workspace test | done |
 | KXA-6 | The rest of the kloxy store: texts of PLC channels and the PLC commands, the commands that still answer that they need EWF; sheet operations are in [builders](builders.md) | every operation the app uses on EWF works on kloxy, with parity | open |

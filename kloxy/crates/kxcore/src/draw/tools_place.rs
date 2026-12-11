@@ -321,11 +321,12 @@ impl Workspace {
         };
         let round = |v: f64| (v * 1000.0).round() / 1000.0;
         let end = [round(a[0] + len * ang.cos()), round(a[1] + len * ang.sin())];
-        self.doc.checkpoint();
         let like = self.tool.line_like;
         let dots = crate::base::settings::auto_dots();
-        kxsdk::ops::add_wires_like(self.doc.session.as_mut().expect("Schema offen: input() prüft die Sitzung vor jedem Werkzeug"), page, &[(a, end)], like, dots);
-        self.doc.touch(page);
+        if let Err(e) = self.doc.edit(page, |s| Ok(kxsdk::ops::add_wires_like(s, page, &[(a, end)], like, dots))) {
+            self.set_message(e.to_string());
+            return;
+        }
         out.committed = Some(self.doc.gen);
         self.tool.line_trail.push((page, a, self.doc.step_mark()));
         self.tool.line_from = Some((page, end));
