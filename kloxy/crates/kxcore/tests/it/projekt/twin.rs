@@ -4,7 +4,7 @@
 use kxcore::settings::SettingsHere;
 use kxcore::Workspace;
 use kxewf::session::Session;
-use kxmodel::edit::{Edit, Wires};
+use kxmodel::edit::{Book, Edit, Store, Wires};
 use kxmodel::{Class, ElementId, FieldKind};
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -142,27 +142,6 @@ fn one_moved_device_changes_its_page_and_the_main_file_and_reads_back_in_ewf() {
 }
 
 #[test]
-fn a_project_changed_outside_opens_with_a_notice_and_is_not_written() {
-    let _settings = SettingsHere::enter();
-    switch(true);
-    let p = kxtest::Projekt::mehrzweckhalle("twin-outside");
-    drop(Workspace::open(p.path()));
-    let main = p.path().join("main.ewm");
-    let mut bytes = std::fs::read(&main).unwrap();
-    bytes.extend_from_slice(b"\r\n");
-    std::fs::write(&main, bytes).unwrap();
-    let mut w = Workspace::open(p.path());
-    assert_eq!(w.doc.twin.as_ref().unwrap().state, kxadapter::ewf::TwinState::ChangedOutside);
-    assert!(w.info().notice.is_some_and(|n| n.contains("ausserhalb geändert")));
-    move_motor(&mut w, [20.0, 0.0]);
-    let before = snapshot(p.path());
-    let out = kxcore::exec(&mut w, "file.save");
-    assert!(out.ok && out.message.contains("bleibt unverändert"), "{}", out.message);
-    assert_eq!(changed(&before, &snapshot(p.path())), Vec::<String>::new());
-    assert!(!w.info().dirty, "the kloxy project itself is saved");
-}
-
-#[test]
 fn what_ewf_cannot_keep_is_named_in_the_save_message() {
     let _settings = SettingsHere::enter();
     switch(true);
@@ -202,4 +181,155 @@ fn a_twin_saved_as_another_folder_is_a_kloxy_project_of_its_own() {
     let before = snapshot(p.path());
     w.save().unwrap();
     assert_eq!(changed(&before, &snapshot(p.path())), Vec::<String>::new(), "the EWF project is not the copy's");
+}
+
+/// The EWF project edited the way MacSchema would: a plain EWF session that saves.
+fn in_macschema(ewf: &Path, by: kxmodel::P) {
+    let mut s = Session::open(ewf).unwrap();
+    s.ensure_loaded(PAGE).unwrap();
+    let sheet = s.open_sheet(PAGE).unwrap();
+    let id = s.sheet(sheet).unwrap().devices.iter().find(|d| d.class == Class::Field(FieldKind::Motor) && d.placement.is_some()).unwrap().id;
+    s.apply(&Edit::Move { sheet, ids: vec![id], by, wires: Wires::Stay }).unwrap();
+    s.save().unwrap();
+}
+
+/// The twin saved on its own, as when the program ended before the EWF project was written.
+fn save_twin_only(w: &mut Workspace) {
+    w.doc.kloxy.as_mut().unwrap().folder.save().unwrap();
+}
+
+#[test]
+fn a_device_moved_in_macschema_is_taken_over_when_the_project_opens() {
+    let _settings = SettingsHere::enter();
+    switch(true);
+    let p = kxtest::Projekt::mehrzweckhalle("twin-reread");
+    let (id, at) = motor(&Workspace::open(p.path()));
+    in_macschema(p.path(), [20.0, 0.0]);
+    let mut w = Workspace::open(p.path());
+    assert_eq!(w.doc.twin.as_ref().unwrap().state, kxadapter::ewf::TwinState::ChangedOutside);
+    let notice = w.info().notice.expect("a notice");
+    assert!(notice.contains("Aus MacSchema übernommen: Blatt 102"), "{notice}");
+    assert_eq!(w.info().twin_conflicts, 0);
+    assert_eq!(motor(&w), (id, [at[0] + 20.0, at[1]]), "the twin shows the move");
+    assert!(w.info().dirty, "what came over is not saved yet");
+    // saving writes the twin and finds nothing to write into the EWF project
+    let before = snapshot(p.path());
+    let out = kxcore::exec(&mut w, "file.save");
+    assert!(out.ok && out.message == "Gespeichert.", "{}", out.message);
+    assert_eq!(changed(&before, &snapshot(p.path())), Vec::<String>::new());
+    assert_eq!(Workspace::open(p.path()).doc.twin.as_ref().unwrap().state, kxadapter::ewf::TwinState::Reused);
+}
+
+/// A sheet that was changed in kloxy (saved in the twin only) and in MacSchema: opened, with the conflict.
+fn conflict(tag: &str) -> (kxtest::Projekt, Workspace, ElementId, kxmodel::P) {
+    let p = kxtest::Projekt::mehrzweckhalle(tag);
+    let mut w = Workspace::open(p.path());
+    let (id, at) = motor(&w);
+    move_motor(&mut w, [0.0, 30.0]);
+    save_twin_only(&mut w);
+    drop(w);
+    in_macschema(p.path(), [20.0, 0.0]);
+    let w = Workspace::open(p.path());
+    (p, w, id, at)
+}
+
+#[test]
+fn a_sheet_changed_in_macschema_and_in_kloxy_waits_for_a_choice_and_the_ewf_project_stays() {
+    let _settings = SettingsHere::enter();
+    switch(true);
+    let (p, mut w, id, at) = conflict("twin-conflict");
+    assert_eq!(w.info().twin_conflicts, 1);
+    assert!(w.info().notice.is_some_and(|n| n.contains("bitte wählen: Blatt 102")));
+    let choices = w.twin_conflict_choices();
+    assert_eq!(choices.iter().map(|c| c.0.as_str()).collect::<Vec<_>>(), ["102 ewf", "102 kloxy"]);
+    assert_eq!(motor(&w), (id, [at[0], at[1] + 30.0]), "the twin keeps its sheet meanwhile");
+    // nothing is written while the choice is open
+    let before = snapshot(p.path());
+    let out = kxcore::exec(&mut w, "file.save");
+    assert!(out.ok && out.message.contains("bleibt unverändert, bis die Blätter 102 gewählt sind"), "{}", out.message);
+    assert_eq!(changed(&before, &snapshot(p.path())), Vec::<String>::new());
+}
+
+#[test]
+fn choosing_the_ewf_sheet_takes_it_over() {
+    let _settings = SettingsHere::enter();
+    switch(true);
+    let (p, mut w, id, at) = conflict("twin-choose-ewf");
+    let out = kxcore::exec_arg(&mut w, "twin.resolve", Some("102 ewf"));
+    assert!(out.ok && out.changed == [102], "{}", out.message);
+    assert_eq!(w.info().twin_conflicts, 0);
+    assert_eq!(motor(&w), (id, [at[0] + 20.0, at[1]]));
+    let before = snapshot(p.path());
+    assert!(kxcore::exec(&mut w, "file.save").ok);
+    assert_eq!(changed(&before, &snapshot(p.path())), Vec::<String>::new(), "the EWF sheet needs no write");
+    assert_eq!(place_in_ewf(p.path(), id), [at[0] + 20.0, at[1]]);
+}
+
+#[test]
+fn choosing_the_kloxy_sheet_writes_it_into_the_ewf_project_with_the_next_save() {
+    let _settings = SettingsHere::enter();
+    switch(true);
+    let (p, mut w, id, at) = conflict("twin-choose-kloxy");
+    let out = kxcore::exec_arg(&mut w, "twin.resolve", Some("102 kloxy"));
+    assert!(out.ok, "{}", out.message);
+    assert_eq!(place_in_ewf(p.path(), id), [at[0] + 20.0, at[1]], "not written yet");
+    assert!(kxcore::exec(&mut w, "file.save").ok);
+    assert_eq!(place_in_ewf(p.path(), id), [at[0], at[1] + 30.0]);
+    // an unknown sheet or side is refused
+    assert!(!kxcore::exec_arg(&mut w, "twin.resolve", Some("102 ewf")).ok);
+    assert!(!kxcore::exec_arg(&mut w, "twin.resolve", Some("102 beide")).ok);
+}
+
+#[test]
+fn what_ewf_cannot_keep_shows_in_the_device_check_with_its_element() {
+    let _settings = SettingsHere::enter();
+    switch(true);
+    let p = kxtest::Projekt::mehrzweckhalle("twin-loss-check");
+    let mut w = Workspace::open(p.path());
+    let before = w.doc.device_check().unwrap();
+    assert!(!before.items.iter().any(|f| f.rule == "Nur in kloxy"), "{:?}", before.items);
+    let term = w.doc.kloxy.as_mut().unwrap().folder.data.placements.iter_mut().find(|x| x.terminal.is_some()).expect("a terminal");
+    term.terminal = Some(kxkxp::file::Known { value: kxkxp::file::TerminalKind::Fuse, origin: kxkxp::file::Origin::Set });
+    let snap = snapshot(p.path());
+    let found = w.doc.device_check().unwrap();
+    let f: Vec<_> = found.items.iter().filter(|f| f.rule == "Nur in kloxy").collect();
+    assert_eq!(f.len(), 1, "{:?}", found.items);
+    assert!(f[0].page > 0 && f[0].objs.len() == 1 && f[0].severity == "hinweis", "{:?}", f[0]);
+    assert_eq!(changed(&snap, &snapshot(p.path())), Vec::<String>::new(), "checking writes nothing");
+}
+
+#[test]
+fn restoring_a_version_of_a_twin_keeps_it_a_twin_that_writes_back() {
+    let _settings = SettingsHere::enter();
+    switch(true);
+    let p = kxtest::Projekt::mehrzweckhalle("twin-version");
+    let mut w = Workspace::open(p.path());
+    let (id, at) = motor(&w);
+    w.ver_save("Ausgang").unwrap();
+    let root = w.doc.versions().rows[0].id.clone();
+    move_motor(&mut w, [20.0, 0.0]);
+    w.ver_save("verschoben").unwrap();
+    assert_eq!(place_in_ewf(p.path(), id), [at[0] + 20.0, at[1]]);
+    w.ver_restore(&root).unwrap();
+    assert!(w.doc.twin.is_some() && w.doc.session.is_none(), "still the twin of the EWF project");
+    assert_eq!(motor(&w), (id, at));
+    // the restored sheet goes into the EWF project with the next save
+    assert!(kxcore::exec(&mut w, "file.save").ok);
+    assert_eq!(place_in_ewf(p.path(), id), at);
+}
+
+#[test]
+fn restoring_a_version_of_an_ewf_project_does_not_turn_it_into_a_twin() {
+    let _settings = SettingsHere::enter();
+    let p = kxtest::Projekt::mehrzweckhalle("twin-version-plain");
+    let mut w = Workspace::open(p.path());
+    assert!(w.doc.session.is_some());
+    w.ver_save("Ausgang").unwrap();
+    let root = w.doc.versions().rows[0].id.clone();
+    move_motor(&mut w, [20.0, 0.0]);
+    w.ver_save("verschoben").unwrap();
+    // the switch goes on while the project is open
+    switch(true);
+    w.ver_restore(&root).unwrap();
+    assert!(w.doc.session.is_some() && w.doc.twin.is_none() && !kxadapter::ewf::twin_path(p.path()).exists());
 }

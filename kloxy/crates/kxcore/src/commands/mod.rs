@@ -233,6 +233,7 @@ fn exec_core(w: &mut Workspace, id: &str, arg: Option<&str>) -> CommandOut {
             Some(Err(e)) => failed(w, format!("Speichern unter fehlgeschlagen: {e}")),
             None => failed(w, "Kein Ziel angegeben."),
         },
+        "twin.resolve" => crate::workspace::twin::resolve_cmd(w, arg),
         "ver.save" => crate::docs::versions::ver_save_cmd(w, arg),
         "file.save" => match w.save() {
             Ok(Some(b)) => done(w, format!("Gespeichert. Sicherungskopie des Originals: {}", b.display()), vec![]),

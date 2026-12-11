@@ -35,7 +35,7 @@ pub(super) fn sync_sheet<T: SyncStore>(run: &mut Run<T>, a: &Sheet, la: &LookMap
 
 /// Pairs the parts of the form that are not paired yet, in the order they have: a sheet made on the same form has the
 /// same parts.
-fn pair_form(a: &Sheet, b: &Sheet, link: &mut SheetLink) {
+pub(super) fn pair_form(a: &Sheet, b: &Sheet, link: &mut SheetLink) {
     let src: Vec<ElementId> = a.form.iter().copied().filter(|e| link.elements.to_target(*e).is_none()).collect();
     let tgt: Vec<ElementId> = b.form.iter().copied().filter(|e| link.elements.to_source(*e).is_none()).collect();
     if src.len() == tgt.len() {
@@ -124,7 +124,7 @@ fn create_device<T: SyncStore>(run: &mut Run<T>, d: &Placement, link: &mut Sheet
 
 /// Pairs the parts of two views of one device: by place when both have the same number of them, else symbol, pins and
 /// texts by what they are.
-fn pair_members(a: &Placement, b: &Placement, link: &mut SheetLink) {
+pub(super) fn pair_members(a: &Placement, b: &Placement, link: &mut SheetLink) {
     if a.members.len() == b.members.len() {
         a.members.iter().zip(&b.members).for_each(|(s, t)| link.elements.insert(*s, *t));
         return;

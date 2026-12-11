@@ -1,6 +1,8 @@
 //! The twin of an EWF project: making it, finding it again and writing it back.
 
+mod losses;
 mod open;
+mod reread;
 mod write_back;
 
 use std::collections::BTreeMap;

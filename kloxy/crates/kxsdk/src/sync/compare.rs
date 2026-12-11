@@ -335,24 +335,26 @@ fn register<S: SyncStore, T: SyncStore>(o: &mut Out, source: &mut S, target: &mu
     for sp in src.placements() {
         let Some(tp) = map.placements.to_target(sp.id).and_then(|t| tgt.placement(t)) else { continue };
         o.sheet = Some(sp.page);
+        // the device on its sheet, for whoever wants to select it
+        let element = source.open_sheet(sp.page).and_then(|s| source.sheet(s)).and_then(|m| m.devices.iter().find(|d| d.placement == Some(sp.id)).map(|d| d.id));
         if let (Some(a), Some(b)) = (src.device_of(sp.id), tgt.device_of(tp.id)) {
             if norm_tag(&a.tag) != norm_tag(&b.tag) {
-                o.add(DifferenceKind::Register, None, format!("Gerät {} heisst im Ziel {}.", a.tag, b.tag));
+                o.add(DifferenceKind::Register, element, format!("Gerät {} heisst im Ziel {}.", a.tag, b.tag));
             } else if (a.plant.trim(), a.place.trim()) != (b.plant.trim(), b.place.trim()) {
-                o.add(DifferenceKind::Register, None, format!("Gerät {}: Anlage und Ort sind {:?}, im Ziel {:?}.", a.tag, (&a.plant, &a.place), (&b.plant, &b.place)));
+                o.add(DifferenceKind::Register, element, format!("Gerät {}: Anlage und Ort sind {:?}, im Ziel {:?}.", a.tag, (&a.plant, &a.place), (&b.plant, &b.place)));
             }
         }
         for n in sp.texts.iter().chain(&tp.texts).map(|t| t.0) {
             if sp.text(n).trim() != tp.text(n).trim() {
-                o.add(DifferenceKind::Text, None, format!("Text {n} der Platzierung {}: «{}», im Ziel «{}».", sp.id, sp.text(n), tp.text(n)));
+                o.add(DifferenceKind::Text, element, format!("Text {n} der Platzierung {}: «{}», im Ziel «{}».", sp.id, sp.text(n), tp.text(n)));
             }
         }
         let master = sp.master.filter(|m| *m != sp.id).and_then(|m| map.placements.to_target(m));
         if master != tp.master.filter(|m| *m != tp.id) {
-            o.add(DifferenceKind::Master, None, format!("Platzierung {} gehört im Ziel zu einem anderen Hauptsymbol.", sp.id));
+            o.add(DifferenceKind::Master, element, format!("Platzierung {} gehört im Ziel zu einem anderen Hauptsymbol.", sp.id));
         }
         if attributes_lost(sp, tp) {
-            o.add(DifferenceKind::Attribute, None, format!("Eine Angabe zur Platzierung {}, die das Ziel nicht halten kann.", sp.id));
+            o.add(DifferenceKind::Attribute, element, format!("Eine Angabe zur Platzierung {}, die das Ziel nicht halten kann.", sp.id));
         }
     }
 }

@@ -58,7 +58,7 @@ export interface UiState {
   /** Blatt, auf das sich der Dialog bezieht */
   dialogPage: number;
   /** Auswahldialog (Paket, Netz, Makro, Tauschen) */
-  choice: { title: string; cmd: string; kind: string; search?: boolean } | null;
+  choice: { title: string; cmd: string; kind: string; search?: boolean; again?: boolean } | null;
   /** Formular für Befehle mit Angaben (Argument `schlüssel=wert;…`) */
   form: FormSpec | null;
   /** Eigenes Fenster (Name in `shell/panels/index.ts`), `null` = keins */

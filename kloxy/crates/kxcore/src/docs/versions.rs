@@ -62,9 +62,11 @@ impl Workspace {
         let data = folder.load(&v)?;
         // record unsaved work (the head moves onto it, then on to the chosen version)
         self.ver_commit(Note::new(VerKind::Auto, "Vor dem Zurückholen gesichert", "Du"))?;
-        let path = self.doc.path.clone().ok_or("Kein Schema geöffnet.")?;
+        if self.doc.path.is_none() {
+            return Err("Kein Schema geöffnet.".into());
+        }
         self.doc.ver_put(&data)?;
-        let fresh = Workspace::open(&path);
+        let fresh = self.reopen();
         if !fresh.doc.is_open() {
             return Err(format!("Version zurückgeholt, das Schema liess sich aber nicht neu laden: {}", fresh.doc.error.clone().unwrap_or_default()));
         }

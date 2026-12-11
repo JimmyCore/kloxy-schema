@@ -17,7 +17,7 @@ mod potentials;
 mod proposal_slot;
 mod saving;
 mod selection;
-mod twin;
+pub(crate) mod twin;
 mod view;
 
 pub use document::Document;
@@ -49,6 +49,8 @@ pub struct WorkspaceInfo {
     pub error: Option<String>,
     /// something to tell the user about how the document opened (not an error)
     pub notice: Option<String>,
+    /// sheets changed in MacSchema and in kloxy that wait for a choice (`twin.resolve`)
+    pub twin_conflicts: usize,
     pub dirty: bool,
     pub can_undo: bool,
     pub can_redo: bool,
@@ -100,8 +102,28 @@ impl Workspace {
                 Err(e) => twin_error = Some(format!("Der kloxy-Zwilling liess sich nicht öffnen, das EWF-Projekt ist direkt geöffnet: {e}")),
             }
         }
+        Workspace::open_session(path, twin_error)
+    }
+
+    /// The document opened again from disk as the kind it is now: a twin stays a twin, an EWF project stays an EWF
+    /// session whatever the switch says, a kloxy project stays one. For restoring versions and revisions.
+    pub(crate) fn reopen(&self) -> Workspace {
+        let Some(path) = self.doc.path.as_deref() else { return Workspace::default() };
+        match (&self.doc.twin, self.doc.session.is_some()) {
+            (Some(t), _) => Workspace::open_twin(&t.ewf).unwrap_or_else(|e| {
+                let mut w = Workspace::default();
+                w.doc.error = Some(e);
+                w
+            }),
+            (None, true) => Workspace::open_session(path, None),
+            (None, false) => Workspace::open(path),
+        }
+    }
+
+    /// Opens the EWF project `path` as an EWF session; `notice` is what the user is told about how it opened.
+    fn open_session(path: &Path, notice: Option<String>) -> Workspace {
         let mut w = Workspace::default();
-        w.doc.open_notice = twin_error;
+        w.doc.open_notice = notice;
         let t = Instant::now();
         match Session::open(path) {
             Ok(mut s) => {
@@ -184,6 +206,7 @@ impl Workspace {
             open_ms: self.doc.open_ms,
             error: self.doc.error.clone(),
             notice: self.doc.open_notice.clone(),
+            twin_conflicts: self.twin_conflicts().len(),
             dirty: self.doc.is_dirty(),
             can_undo: self.doc.can_undo(),
             can_redo: self.doc.can_redo(),

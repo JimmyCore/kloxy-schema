@@ -23,6 +23,12 @@ export function Choose() {
   const pick = async (arg: string) => {
     const r = await execKernel(ch.cmd, arg);
     if (!r.ok) return setErr(r.message);
+    // one choice after the other until the list is empty
+    if (ch.again) {
+      const rest = await core.choices(ch.kind, q);
+      setItems(rest);
+      if (rest.length) return;
+    }
     close();
   };
   return (

@@ -28,8 +28,9 @@ pub(super) fn sync_book<S: SyncStore, T: SyncStore>(source: &mut S, run: &mut Ru
     let src = sheets_of(source);
     let tgt = sheets_of(run.t);
     map.sheets.retain(|l| src.iter().any(|(_, s)| *s == l.source) && tgt.iter().any(|(_, t)| *t == l.target));
+    let taken: Vec<(i64, SheetId)> = src.iter().filter(|(_, s)| run.o.takes(*s)).copied().collect();
     // a sheet nobody knows the pair of is the sheet of its number
-    for (number, s) in &src {
+    for (number, s) in &taken {
         if map.target_of(*s).is_some() {
             continue;
         }
@@ -38,11 +39,12 @@ pub(super) fn sync_book<S: SyncStore, T: SyncStore>(source: &mut S, run: &mut Ru
         }
     }
     // sheets of the target the source lacks go first: their numbers become free
-    for (_, t) in tgt.iter().filter(|(_, t)| map.source_of(*t).is_none()) {
-        run.apply_sheet(Tally::SheetDelete, SheetEdit::Delete { sheet: *t });
+    let gone: Vec<SheetId> = tgt.iter().filter(|(_, t)| map.source_of(*t).is_none() && run.o.drops(*t)).map(|(_, t)| *t).collect();
+    for t in gone {
+        run.apply_sheet(Tally::SheetDelete, SheetEdit::Delete { sheet: t });
     }
     let mut pairs = Vec::new();
-    for (number, s) in &src {
+    for (number, s) in &taken {
         let head = source.head(*s).unwrap_or_default();
         let target = match map.target_of(*s) {
             Some(t) => t,

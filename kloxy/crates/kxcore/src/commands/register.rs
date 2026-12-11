@@ -197,5 +197,6 @@ pub const COMMANDS: &[CommandSpec] = &[
     CommandSpec::page("out.svg").kloxy(),
     CommandSpec::page("out.revpdf").kloxy(),
     CommandSpec::project("file.tokloxy"),
+    CommandSpec::project("twin.resolve").inner().kloxy(),
     CommandSpec::page("ver.save").kloxy(),
 ];

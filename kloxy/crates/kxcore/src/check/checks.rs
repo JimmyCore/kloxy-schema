@@ -397,6 +397,17 @@ impl Document {
                 items.push(Finding { idx: items.len(), rule: "Steckplatz".into(), severity: "fehler", page, objs, at: None, text: f.text, fix: None });
             }
         }
+        // what the EWF project of a twin would not keep, to select it on its sheet
+        if self.twin.is_some() {
+            for l in self.twin_losses()?.entries {
+                let rule = match l.kind {
+                    kxadapter::ewf::LossKind::Attribute => "Nur in kloxy",
+                    kxadapter::ewf::LossKind::Differs => "Anders im EWF-Projekt",
+                    kxadapter::ewf::LossKind::Refused => "Vom EWF-Projekt abgelehnt",
+                };
+                items.push(Finding { idx: items.len(), rule: rule.into(), severity: "hinweis", page: l.sheet.unwrap_or(0), objs: l.element.into_iter().collect(), at: None, text: l.text, fix: None });
+            }
+        }
         Ok(Findings { gen: self.gen, items, note: String::new() })
     }
 

@@ -3,11 +3,12 @@
 //! [`open_twin`] makes the twin when there is none and finds out whether the EWF project changed since; [`write_back`]
 //! syncs the twin into the EWF project and saves it as EWF saves.
 
+use super::loss::LossList;
 use kxewf::session::{Session, SymbolLookupFn};
 use kxkxp::io;
 use kxkxp::store::Project;
 use kxmodel::edit::{FormDef, SymbolDef};
-use kxsdk::sync::{sync, IdMap, Options};
+use kxsdk::sync::{fingerprints, rematch, sync, IdMap, Options, Report};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
@@ -17,7 +18,7 @@ use std::sync::Arc;
 pub const LINK_FILE: &str = "ewf-link.json";
 
 const LINK_FORMAT: &str = "kloxy-ewf-link";
-const LINK_VERSION: u32 = 1;
+const LINK_VERSION: u32 = 2;
 
 /// What ties a twin to its EWF project.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -28,7 +29,15 @@ pub struct EwfLink {
     pub ewf: String,
     /// every EWF file (name relative to the project, `main.ewm`, `0102.ewd` …) as it was at the last sync
     pub hashes: BTreeMap<String, String>,
-    /// the elements of the twin (source) and of the EWF project (target) in pairs
+    /// every sheet file of the twin (`sheets/102.jsonl`) as it was at the last sync; a link of the first version has none
+    #[serde(default)]
+    pub twin_hashes: BTreeMap<String, String>,
+    /// what every sheet of the EWF project read like at the last sync, by sheet number (`kxsdk::sync::fingerprints`): a
+    /// page that EWF only rewrote reads the same and counts as unchanged
+    #[serde(default)]
+    pub ewf_prints: BTreeMap<i64, String>,
+    /// what the elements of the twin (source) and of the EWF project (target) were at the last sync, in pairs; the ids of
+    /// EWF follow the place in the file, so the pairs are made again by what the elements are before they are used
     pub ids: IdMap,
     /// the EWF project was copied before the first write; later writes make no copy
     #[serde(default)]
@@ -61,11 +70,26 @@ pub fn hash_files(ewf: &Path) -> Result<BTreeMap<String, String>, String> {
     Ok(out)
 }
 
+/// The hash of every sheet file of the twin in folder `kxs`, by name relative to it.
+pub fn hash_twin(kxs: &Path) -> BTreeMap<String, String> {
+    let mut out = BTreeMap::new();
+    let Ok(rd) = std::fs::read_dir(kxs.join(kxkxp::io::SHEETS)) else { return out };
+    for e in rd.flatten() {
+        let name = format!("{}/{}", kxkxp::io::SHEETS, e.file_name().to_string_lossy());
+        if kxkxp::io::sheet_number(&name).is_some() {
+            if let Ok(bytes) = std::fs::read(e.path()) {
+                out.insert(name, hash(&bytes));
+            }
+        }
+    }
+    out
+}
+
 impl EwfLink {
     /// The link of a twin whose EWF project is `ewf`: the files as they are now.
     fn new(ewf: &Path, ids: IdMap) -> Result<EwfLink, String> {
         let name = ewf.file_name().ok_or("Das EWF-Projekt hat keinen Namen.")?.to_string_lossy().to_string();
-        Ok(EwfLink { format: LINK_FORMAT.into(), version: LINK_VERSION, ewf: name, hashes: hash_files(ewf)?, ids, backed_up: false })
+        Ok(EwfLink { format: LINK_FORMAT.into(), version: LINK_VERSION, ewf: name, hashes: hash_files(ewf)?, twin_hashes: BTreeMap::new(), ewf_prints: BTreeMap::new(), ids, backed_up: false })
     }
 
     /// The link kept in the twin folder `kxs`; `None` when the folder has none.
@@ -124,7 +148,9 @@ pub fn open_twin(ewf: &Path, lookup: Option<SymbolLookupFn>) -> Result<Twin, Str
         let mut s = Session::open(ewf).map_err(|e| format!("{}: {e}", ewf.display()))?;
         super::write_kxs(&mut s, &kxs)?;
         let mut project = super::open_kxs(&kxs, lookup)?;
-        let link = EwfLink::new(ewf, IdMap::identity(&mut project))?;
+        let mut link = EwfLink::new(ewf, IdMap::identity(&mut project))?;
+        link.twin_hashes = hash_twin(&kxs);
+        link.ewf_prints = fingerprints(&mut s);
         link.write(&kxs)?;
         return Ok(Twin { project, kxs, link, state: TwinState::Made });
     }
@@ -141,9 +167,43 @@ pub fn open_twin(ewf: &Path, lookup: Option<SymbolLookupFn>) -> Result<Twin, Str
 pub enum WriteBack {
     /// the EWF files changed since the last sync: nothing was written
     Outside,
-    /// `saved`: the EWF project was written; `sheets`: how many sheets were touched; `left`: what the EWF project
-    /// cannot keep or refused, one German line each
-    Done { saved: bool, sheets: usize, left: Vec<String> },
+    /// `saved`: the EWF project was written; `sheets`: how many sheets were touched; `losses`: what the EWF project
+    /// cannot keep or refused
+    Done { saved: bool, sheets: usize, losses: LossList },
+}
+
+/// The EWF project at `ewf` opened with every sheet read, the way a sync works on it.
+pub(super) fn open_session(ewf: &Path, lookup: Option<SymbolLookupFn>) -> Result<Session, String> {
+    let mut s = Session::open(ewf).map_err(|e| format!("{}: {e}", ewf.display()))?;
+    s.symbol_lookup = lookup;
+    s.router = Some(Arc::new(kxsdk::wiring::follow::Routing));
+    for n in s.page_nums() {
+        s.ensure_loaded(n).map_err(|e| format!("Blatt {n}: {e}"))?;
+    }
+    Ok(s)
+}
+
+/// What a sync needs of the twin besides the stores: the symbols it keeps and its form.
+pub(super) fn twin_options(project: &Project) -> Options<'static> {
+    let symbols: HashMap<String, Arc<SymbolDef>> = project.folder.data.symbols.iter().filter_map(|r| Some((r.name.clone(), Arc::new(r.definition()?)))).collect();
+    let form: Option<Arc<FormDef>> = project.folder.data.forms.iter().find_map(|f| f.definition()).map(Arc::new);
+    let mut options = Options::new().with_symbols(move |n| symbols.get(n).cloned().map(kxmodel::edit::Symbol::Defined));
+    if let Some(f) = form {
+        options = options.with_form(f);
+    }
+    options
+}
+
+/// Syncs the twin into the session; the pairs are made again first, the ids of the EWF project do not last.
+fn sync_into(project: &mut Project, s: &mut Session, hint: &IdMap) -> (IdMap, Report) {
+    let map = rematch(project, s, hint);
+    let options = twin_options(project);
+    sync(project, s, map, &options)
+}
+
+/// The list of what `report` says the session cannot keep.
+fn losses_of(report: &Report, s: &Session) -> LossList {
+    LossList::of(report, |id| s.sheet_num(id))
 }
 
 /// Syncs the twin `project` into its EWF project and has EWF save it: only the sheets that changed are written, plus
@@ -154,33 +214,37 @@ pub fn write_back(project: &mut Project, link: &mut EwfLink, lookup: Option<Symb
         return Ok(WriteBack::Outside);
     }
     let ewf = link.ewf_of(&kxs);
-    let mut s = Session::open(&ewf).map_err(|e| format!("{}: {e}", ewf.display()))?;
-    s.symbol_lookup = lookup;
-    s.router = Some(Arc::new(kxsdk::wiring::follow::Routing));
-    for n in s.page_nums() {
-        s.ensure_loaded(n).map_err(|e| format!("Blatt {n}: {e}"))?;
-    }
-    let symbols: HashMap<String, Arc<SymbolDef>> = project.folder.data.symbols.iter().filter_map(|r| Some((r.name.clone(), Arc::new(r.definition()?)))).collect();
-    let form: Option<Arc<FormDef>> = project.folder.data.forms.iter().find_map(|f| f.definition()).map(Arc::new);
-    let mut options = Options::new().with_symbols(|n| symbols.get(n).cloned().map(kxmodel::edit::Symbol::Defined));
-    if let Some(f) = form {
-        options = options.with_form(f);
-    }
-    let (ids, report) = sync(project, &mut s, std::mem::take(&mut link.ids), &options);
+    let mut s = open_session(&ewf, lookup.clone())?;
+    let (ids, report) = sync_into(project, &mut s, &link.ids);
     link.ids = ids;
     let saved = s.is_dirty();
+    let losses = losses_of(&report, &s);
     if saved {
         if link.backed_up {
             s.mark_backed_up();
         }
         s.save().map_err(|e| format!("Das EWF-Projekt liess sich nicht speichern: {e}"))?;
         link.backed_up = true;
+        // saving renumbers what EWF numbers by its place in the file
+        let mut fresh = open_session(&ewf, lookup)?;
+        link.ids = rematch(project, &mut fresh, &link.ids);
+        link.ewf_prints = fingerprints(&mut fresh);
+    } else {
+        link.ewf_prints = fingerprints(&mut s);
     }
     link.hashes = hash_files(&ewf)?;
+    link.twin_hashes = hash_twin(&kxs);
     link.write(&kxs)?;
-    let mut left: Vec<String> = report.remaining.iter().map(|d| d.to_string()).collect();
-    left.extend(report.refused.iter().map(|r| format!("{}: {}", r.edit, r.error)));
-    Ok(WriteBack::Done { saved, sheets: report.touched.len(), left })
+    Ok(WriteBack::Done { saved, sheets: report.touched.len(), losses })
+}
+
+/// What the EWF project would not keep if the twin were written now, in memory as it stands: the sync runs against a
+/// session of the EWF project that is never saved.
+pub fn losses(project: &mut Project, link: &EwfLink, lookup: Option<SymbolLookupFn>) -> Result<LossList, String> {
+    let ewf = link.ewf_of(project.folder.dir());
+    let mut s = open_session(&ewf, lookup)?;
+    let (_, report) = sync_into(project, &mut s, &link.ids);
+    Ok(losses_of(&report, &s))
 }
 
 #[cfg(test)]

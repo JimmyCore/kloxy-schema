@@ -1,5 +1,5 @@
 use super::{changed, snapshot};
-use kxadapter::ewf::{hash_files, open_twin, write_back, Twin, WriteBack};
+use kxadapter::ewf::{hash_files, open_twin, write_back, LossKind, LossList, Twin, WriteBack};
 use kxewf::session::Session;
 use kxmodel::edit::{Book, Edit, Store, Wires};
 use kxmodel::{Class, ElementId, FieldKind};
@@ -31,7 +31,7 @@ fn writing_a_twin_back_without_a_change_leaves_every_ewf_file_as_it_is() {
     let mut t = open_twin(p.path(), None).unwrap();
     let before = snapshot(p.path());
     let done = write_back(&mut t.project, &mut t.link, None).expect("written back");
-    assert_eq!(done, WriteBack::Done { saved: false, sheets: 0, left: vec![] });
+    assert_eq!(done, WriteBack::Done { saved: false, sheets: 0, losses: LossList::default() });
     assert_eq!(changed(&before, &snapshot(p.path())), Vec::<String>::new(), "no EWF file changed");
     assert_eq!(backups(&p), 0);
 }
@@ -45,8 +45,8 @@ fn one_moved_device_changes_its_page_and_what_ewf_derives_and_nothing_else() {
     let before = snapshot(p.path());
     t.project.apply(&Edit::Move { sheet, ids: vec![id], by: [20.0, 0.0], wires: Wires::Follow }).expect("moved");
     let done = write_back(&mut t.project, &mut t.link, None).expect("written back");
-    let WriteBack::Done { saved, sheets, left } = done else { panic!("written") };
-    assert!(saved && sheets == 1 && left.is_empty(), "saved {saved}, sheets {sheets}, left {left:?}");
+    let WriteBack::Done { saved, sheets, losses } = done else { panic!("written") };
+    assert!(saved && sheets == 1 && losses.is_empty(), "saved {saved}, sheets {sheets}, losses {:?}", losses.lines());
     // the page and the main file (date of the change, page record); the other pages keep their bytes
     let files = changed(&before, &snapshot(p.path()));
     assert_eq!(files, ["0102.ewd", "main.ewm"].map(String::from), "{files:?}");
@@ -56,7 +56,7 @@ fn one_moved_device_changes_its_page_and_what_ewf_derives_and_nothing_else() {
     assert_eq!(t.link.hashes, hash_files(p.path()).unwrap());
     let before = snapshot(p.path());
     let again = write_back(&mut t.project, &mut t.link, None).unwrap();
-    assert_eq!(again, WriteBack::Done { saved: false, sheets: 0, left: vec![] });
+    assert_eq!(again, WriteBack::Done { saved: false, sheets: 0, losses: LossList::default() });
     assert_eq!(changed(&before, &snapshot(p.path())), Vec::<String>::new());
 }
 
@@ -90,15 +90,46 @@ fn nothing_is_written_when_the_ewf_project_changed_since_the_last_sync() {
 }
 
 #[test]
-fn what_ewf_cannot_keep_is_listed_and_the_rest_is_written() {
+fn what_ewf_cannot_keep_is_listed_with_its_element_and_the_rest_is_written() {
     let p = kxtest::Projekt::mehrzweckhalle("twin-left");
     let mut t = open_twin(p.path(), None).unwrap();
     let (sheet, id, _) = motor(&mut t);
     t.project.apply(&Edit::Move { sheet, ids: vec![id], by: [20.0, 0.0], wires: Wires::Follow }).unwrap();
     // a terminal kind the person set in the kloxy project
     let term = t.project.folder.data.placements.iter_mut().find(|x| x.terminal.is_some()).expect("a terminal");
+    let placement = kxmodel::PlacementId::from_i64(term.id);
     term.terminal = Some(kxkxp::file::Known { value: kxkxp::file::TerminalKind::Fuse, origin: kxkxp::file::Origin::Set });
-    let WriteBack::Done { saved, left, .. } = write_back(&mut t.project, &mut t.link, None).unwrap() else { panic!("written") };
+    let WriteBack::Done { saved, losses, .. } = write_back(&mut t.project, &mut t.link, None).unwrap() else { panic!("written") };
     assert!(saved);
-    assert_eq!(left.len(), 1, "{left:?}");
+    assert_eq!(losses.len(), 1, "{:?}", losses.lines());
+    let l = &losses.entries[0];
+    assert_eq!(l.kind, LossKind::Attribute);
+    // the loss names the terminal on its sheet
+    let on_sheet = t.project.open_sheet(l.sheet.unwrap()).unwrap();
+    let m = Store::sheet(&t.project, on_sheet).unwrap();
+    assert_eq!(m.devices.iter().find(|d| Some(d.id) == l.element).and_then(|d| d.placement), Some(placement), "{l:?}");
+}
+
+#[test]
+fn a_deleted_device_and_the_moves_after_it_reach_the_right_elements() {
+    // EWF numbers elements by their place in the file: after a deletion the numbers of a saved project are not those of
+    // the session that saved it
+    let p = kxtest::Projekt::mehrzweckhalle("twin-delete");
+    let mut t = open_twin(p.path(), None).unwrap();
+    let (sheet, id, at) = motor(&mut t);
+    let q = Store::sheet(&t.project, sheet).unwrap().devices.iter().find(|d| d.class == Class::Protection && d.placement.is_some()).map(|d| (d.id, d.tag())).unwrap();
+    t.project.apply(&Edit::Delete { sheet, ids: vec![q.0] }).expect("deleted");
+    assert!(matches!(write_back(&mut t.project, &mut t.link, None).unwrap(), WriteBack::Done { saved: true, .. }));
+    t.project.apply(&Edit::Move { sheet, ids: vec![id], by: [20.0, 0.0], wires: Wires::Follow }).unwrap();
+    assert!(matches!(write_back(&mut t.project, &mut t.link, None).unwrap(), WriteBack::Done { saved: true, .. }));
+    // the EWF project has the deletion and the move, and the device that moved is the motor
+    let mut s = Session::open(p.path()).unwrap();
+    s.ensure_loaded(PAGE).unwrap();
+    let m = s.model(PAGE).unwrap();
+    assert!(!m.devices.iter().any(|d| d.tag() == q.1), "{} is gone", q.1);
+    let moved = m.devices.iter().find(|d| d.class == Class::Field(FieldKind::Motor) && d.placement.is_some()).unwrap();
+    assert_eq!(moved.at, [at[0] + 20.0, at[1]]);
+    // nothing is left to write
+    let again = write_back(&mut t.project, &mut t.link, None).unwrap();
+    assert_eq!(again, WriteBack::Done { saved: false, sheets: 0, losses: LossList::default() });
 }

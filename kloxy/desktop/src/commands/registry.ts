@@ -429,7 +429,7 @@ async function execKernelNow(id: string, arg?: string): Promise<CommandOut> {
     refreshSheets(r.changed, r.gen);
     refreshProject();
   }
-  if (id === "edit.undo" || id === "edit.redo" || /^(proj\.plant\.|sheet\.(props|kind))/.test(id)) void syncPages();
+  if (id === "edit.undo" || id === "edit.redo" || /^(proj\.plant\.|sheet\.(props|kind)|twin\.)/.test(id)) void syncPages();
   if (r.ghost) void loadSymbol(r.ghost).then((d) => view.sheet?.setGhost(d?.items ?? null));
   for (const c of view.all) c.setSelection(r.selection, store.get().selectionPage);
   store.set({ selection: r.selection.length });

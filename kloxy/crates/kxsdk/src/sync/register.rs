@@ -6,6 +6,13 @@ use kxmodel::edit::Edit;
 use kxmodel::{norm_tag, ElementId, PlacementId, SheetId};
 use std::collections::{HashMap, HashSet};
 
+/// The sheets (by number) the register is synced for; `None`: all.
+type Pages<'a> = Option<&'a HashSet<i64>>;
+
+fn wanted(pages: Pages, page: i64) -> bool {
+    pages.is_none_or(|p| p.contains(&page))
+}
+
 /// The sheet of the target and the first element of the device that is placement `placement` there.
 fn place_of<T: SyncStore>(run: &mut Run<T>, placement: PlacementId, sheets: &mut HashMap<i64, Option<SheetId>>) -> Option<(SheetId, ElementId)> {
     let info = run.t.devices().placement(placement)?.clone();
@@ -16,11 +23,11 @@ fn place_of<T: SyncStore>(run: &mut Run<T>, placement: PlacementId, sheets: &mut
 
 /// Renames the devices of the target whose tag the source has changed: the device stays the same device and every view
 /// of it shows the new tag.
-pub(super) fn rename_devices<S: SyncStore, T: SyncStore>(source: &mut S, run: &mut Run<T>, map: &IdMap) {
+pub(super) fn rename_devices<S: SyncStore, T: SyncStore>(source: &mut S, run: &mut Run<T>, map: &IdMap, pages: Pages) {
     let src = source.devices();
     let mut sheets = HashMap::new();
     let mut done: HashSet<kxmodel::DeviceId> = HashSet::new();
-    for sp in src.placements() {
+    for sp in src.placements().iter().filter(|p| wanted(pages, p.page)) {
         let Some(tp) = map.placements.to_target(sp.id) else { continue };
         let (Some(want), Some(have)) = (src.device_of(sp.id).map(|d| d.tag.clone()), run.t.devices().device_of(tp).cloned()) else { continue };
         if norm_tag(&want) == norm_tag(&have.tag) || want.trim().is_empty() || !done.insert(have.id) {
@@ -33,10 +40,10 @@ pub(super) fn rename_devices<S: SyncStore, T: SyncStore>(source: &mut S, run: &m
 
 /// Makes the views of the target views of what the source's are views of; a view takes its texts from the main symbol it
 /// is joined to, so this comes before [`sync_numbered_texts`].
-pub(super) fn sync_links<S: SyncStore, T: SyncStore>(source: &mut S, run: &mut Run<T>, map: &IdMap) {
+pub(super) fn sync_links<S: SyncStore, T: SyncStore>(source: &mut S, run: &mut Run<T>, map: &IdMap, pages: Pages) {
     let src = source.devices();
     let mut sheets = HashMap::new();
-    for sp in src.placements() {
+    for sp in src.placements().iter().filter(|p| wanted(pages, p.page)) {
         let Some(tp) = map.placements.to_target(sp.id) else { continue };
         let Some(master) = sp.master.filter(|m| *m != sp.id).and_then(|m| map.placements.to_target(m)) else { continue };
         let now = run.t.devices();
@@ -50,10 +57,10 @@ pub(super) fn sync_links<S: SyncStore, T: SyncStore>(source: &mut S, run: &mut R
 }
 
 /// Sets the numbered texts the register keeps of the placements, an emptied one included.
-pub(super) fn sync_numbered_texts<S: SyncStore, T: SyncStore>(source: &mut S, run: &mut Run<T>, map: &IdMap) {
+pub(super) fn sync_numbered_texts<S: SyncStore, T: SyncStore>(source: &mut S, run: &mut Run<T>, map: &IdMap, pages: Pages) {
     let src = source.devices();
     let mut sheets = HashMap::new();
-    for sp in src.placements() {
+    for sp in src.placements().iter().filter(|p| wanted(pages, p.page)) {
         let Some(tp) = map.placements.to_target(sp.id) else { continue };
         let Some(have) = run.t.devices().placement(tp).cloned() else { continue };
         let mut numbers: Vec<u8> = sp.texts.iter().chain(&have.texts).map(|t| t.0).collect::<HashSet<u8>>().into_iter().collect();
