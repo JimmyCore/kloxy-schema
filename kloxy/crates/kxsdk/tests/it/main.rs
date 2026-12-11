@@ -6,5 +6,6 @@ mod devices;
 mod files;
 mod ops;
 mod project;
+mod sync;
 mod tools;
 mod wiring;

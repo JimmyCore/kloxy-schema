@@ -416,6 +416,12 @@ impl Undo<Session> for super::Delta {
     }
 }
 
+impl kxmodel::edit::Looks for Session {
+    fn appearances(&self, sheet: SheetId) -> std::collections::HashMap<ElementId, kxmodel::edit::Appearance> {
+        self.sheet_num(sheet).map(|n| Session::appearances(self, n)).unwrap_or_default()
+    }
+}
+
 impl Store for Session {
     fn apply(&mut self, edit: &Edit) -> Result<Applied, EditError> {
         let sheet = edit.sheet();

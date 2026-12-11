@@ -52,6 +52,12 @@ impl Project {
     }
 }
 
+impl kxmodel::edit::Looks for Project {
+    fn appearances(&self, sheet: SheetId) -> HashMap<ElementId, Appearance> {
+        Project::appearances(self, sheet)
+    }
+}
+
 /// The frame of an item (see [`Project::frame`]).
 fn frame_of(item: &Item) -> Option<[f64; 4]> {
     let of = |r: Rect| [r[0], r[1], r[2] - r[0], r[3] - r[1]];
