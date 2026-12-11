@@ -8,6 +8,7 @@ pub mod brief;
 pub mod chat;
 pub mod commands;
 pub mod day;
+pub mod devtypes;
 pub mod dispatch;
 pub mod flow;
 pub mod lists;

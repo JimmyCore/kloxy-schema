@@ -116,17 +116,7 @@ impl Document {
 
     /// The wire run line `id` belongs to (pieces joined at plain bends), in drawing order; empty for no line.
     pub fn wire_chain(&self, num: i64, id: kxmodel::ElementId) -> Vec<kxmodel::ElementId> {
-        if let Some(s) = &self.session {
-            return s.wire_chain(num, id);
-        }
-        let Some(m) = self.model(num) else { return Vec::new() };
-        let mut wires = match m.conductor_of(id) {
-            Some(c) => c.wires.clone(),
-            None if m.is_line(id) => vec![id],
-            None => Vec::new(),
-        };
-        wires.sort_by_key(|i| m.pos_of(*i));
-        wires
+        self.fabric(num).map(|f| f.chain(id)).unwrap_or_default()
     }
 
     /// The head of page `num` (paper, frame, paths, zero point, grid), on either store.

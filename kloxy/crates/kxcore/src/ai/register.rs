@@ -9,6 +9,7 @@
 
 use super::articles::{AddArticle, DeleteArticles, EditArticle, ExportArticles, PriceList, SearchArticles};
 use super::commands::RunCommand;
+use super::devtypes::DraftDeviceType;
 use super::lists::{AddListSheets, ExportLists, ReadList, SetListCells};
 use super::script::RunScript;
 use super::symbols::{ExportSymbols, ImportSymbols};
@@ -119,6 +120,14 @@ pub(crate) fn tools<'w>() -> Vec<Spec<'w, Call<'w>>> {
         .reach(Reach::Lasting)
         .word("Artikel anlegen"),
         Spec::new(
+            "draft_device_type",
+            "Legt aus einem Datenblatt (PDF-Anhang oder Text) einen Gerätetyp als Entwurf im Firmenkatalog an: alle Anschlüsse in der Reihenfolge des Datenblatts mit Rolle, Spannung, Strom und Signalen, Optionen (z. B. Störmeldung) mit ihren Klemmen. Nur übernehmen, was im Datenblatt steht; alle Werte gelten als geschätzt, bis der Nutzer sie im Symbol-Editor (Reiter Gerätetyp) bestätigt. Ändert keinen bestehenden Gerätetyp.",
+            Need::Draw,
+            |c: &mut Call, a: DraftDeviceType| c.w.ai_draft_device_type(a),
+        )
+        .reach(Reach::Lasting)
+        .word("Gerätetyp anlegen"),
+        Spec::new(
             "edit_article",
             "Ändert Felder eines Artikels (Preis, Bezeichnung, Artikelnummer, Lieferant, Status …) und schreibt gleich. Ein Artikel der Artikeldaten wird dabei in den Katalog übernommen.",
             Need::Draw,
@@ -168,14 +177,14 @@ pub(crate) fn tools<'w>() -> Vec<Spec<'w, Call<'w>>> {
         // lists: what changes the schematic goes into the proposal
         Spec::new(
             "read_list",
-            "Liest die Listen des Projekts. Ohne 'kind': Listenarten, Listenblätter und ob deren Zeilen für alle Einträge reichen. Mit 'kind' (geraete, stueck, klemmen, kabel, eingabe, bauteile, anlagen): Kopf, welche Spalten sich ändern lassen ('editable' mit 'field') und die Zeilen mit 'syms' (die Geräte der Zeile) und Blatt. 'query' filtert nach Wörtern in den Zellen (höchstens 60 Zeilen).",
+            "Liest die Listen des Projekts. Ohne 'kind': Listenarten, Listenblätter und ob deren Zeilen für alle Einträge reichen. Mit 'kind' (geraete, stueck, klemmen, kabel, eingabe, bauteile, anlagen): Kopf, welche Spalten sich ändern lassen ('editable' mit 'field') und die Zeilen mit 'syms' (die Geräte der Zeile) und Blatt. 'query' filtert nach Wörtern in den Zellen (höchstens 60 Zeilen). 'definition': true gibt dazu die Definition der Liste (Quelle, Filter, Gruppen, Sortierung, Spalten).",
             Need::Read,
             |c: &mut Call, a: ReadList| c.w.doc.ai_read_list(a),
         )
         .word("Liste lesen"),
         Spec::new(
             "set_list_cells",
-            "Setzt in Zeilen einer Liste einen Wert, wie im Reiter Listen: 'typ' (Artikel: Geräteliste, Stückliste mit allen Geräten des Typs, Klemmenplan), 'bezeichnung' (Geräteliste) oder 'klemme' (Klemmennummer im Klemmenplan). Alle Geräte aus 'syms' bekommen denselben Wert; die Listenblätter folgen. Geht in den Vorschlag.",
+            "Setzt in Zeilen einer Liste einen Wert, wie im Reiter Listen: 'typ' (Artikel: Geräteliste, Stückliste mit allen Geräten des Typs, Klemmenplan), 'bezeichnung' (Geräteliste) oder 'klemme' (Klemmennummer im Klemmenplan). Alle Geräte aus 'syms' bekommen denselben Wert. Verschiedene Werte je Zeile in einem Aufruf: 'cells' mit je field, syms, value (z. B. alle fehlenden Artikel). Lässt sich eine Zelle nicht setzen, ändert sich nichts und die Antwort nennt sie. Die Listenblätter folgen. Geht in den Vorschlag.",
             Need::Draw,
             |c: &mut Call, a: SetListCells| c.w.ai_set_list_cells(c.si, a),
         )

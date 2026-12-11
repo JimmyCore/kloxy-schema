@@ -465,9 +465,13 @@ declare const kx: {
     skip_rows?: number[];
   }): any;
   /**
-   * Liest die Listen des Projekts. Ohne 'kind': Listenarten, Listenblätter und ob deren Zeilen für alle Einträge reichen. Mit 'kind' (geraete, stueck, klemmen, kabel, eingabe, bauteile, anlagen): Kopf, welche Spalten sich ändern lassen ('editable' mit 'field') und die Zeilen mit 'syms' (die Geräte der Zeile) und Blatt. 'query' filtert nach Wörtern in den Zellen (höchstens 60 Zeilen).
+   * Liest die Listen des Projekts. Ohne 'kind': Listenarten, Listenblätter und ob deren Zeilen für alle Einträge reichen. Mit 'kind' (geraete, stueck, klemmen, kabel, eingabe, bauteile, anlagen): Kopf, welche Spalten sich ändern lassen ('editable' mit 'field') und die Zeilen mit 'syms' (die Geräte der Zeile) und Blatt. 'query' filtert nach Wörtern in den Zellen (höchstens 60 Zeilen). 'definition': true gibt dazu die Definition der Liste (Quelle, Filter, Gruppen, Sortierung, Spalten).
    */
   read_list(args?: {
+    /**
+     * auch die Definition der Liste: Quelle, Bereich, Filter, Gruppen, Sortierung, Spalten
+     */
+    definition?: boolean;
     /**
      * Listenart: geraete, stueck, klemmen, kabel, eingabe, bauteile, anlagen; leer = Übersicht
      */
@@ -478,15 +482,26 @@ declare const kx: {
     query?: string;
   }): any;
   /**
-   * Setzt in Zeilen einer Liste einen Wert, wie im Reiter Listen: 'typ' (Artikel: Geräteliste, Stückliste mit allen Geräten des Typs, Klemmenplan), 'bezeichnung' (Geräteliste) oder 'klemme' (Klemmennummer im Klemmenplan). Alle Geräte aus 'syms' bekommen denselben Wert; die Listenblätter folgen. Geht in den Vorschlag.
+   * Setzt in Zeilen einer Liste einen Wert, wie im Reiter Listen: 'typ' (Artikel: Geräteliste, Stückliste mit allen Geräten des Typs, Klemmenplan), 'bezeichnung' (Geräteliste) oder 'klemme' (Klemmennummer im Klemmenplan). Alle Geräte aus 'syms' bekommen denselben Wert. Verschiedene Werte je Zeile in einem Aufruf: 'cells' mit je field, syms, value (z. B. alle fehlenden Artikel). Lässt sich eine Zelle nicht setzen, ändert sich nichts und die Antwort nennt sie. Die Listenblätter folgen. Geht in den Vorschlag.
    */
-  set_list_cells(args: {
-    field: "typ" | "bezeichnung" | "klemme";
+  set_list_cells(args?: {
+    /**
+     * mehrere Zellen in einem Schritt, jede mit eigenem Wert (statt field/syms/value)
+     */
+    cells?: {
+      field: "typ" | "bezeichnung" | "klemme";
+      /**
+       * 'syms' der Zeile aus read_list
+       */
+      syms: number[];
+      value: string;
+    }[];
+    field?: "typ" | "bezeichnung" | "klemme";
     /**
      * 'syms' der Zeilen aus read_list
      */
-    syms: number[];
-    value: string;
+    syms?: number[];
+    value?: string;
   }): any;
   /**
    * Legt ein Listenblatt an ('kind': inhalt, stueck, klemmen, kabel; mit Vorlage der Firma) oder hängt mit 'fill': true Blätter an, bis die Zeilen aller Listen reichen (read_list ohne 'kind' zeigt, wo sie fehlen). Geht in den Vorschlag.

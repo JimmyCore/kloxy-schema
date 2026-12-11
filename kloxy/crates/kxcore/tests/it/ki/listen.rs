@@ -33,13 +33,16 @@ fn the_agent_reads_and_edits_lists_in_its_proposal_and_exports_them() {
     assert!(w.ai_tool(z, "read_list", &json!({ "kind": "gibtsnicht" })).unwrap_err().contains("stueck"));
 
     // parts list: set the article of a type for all devices, in the proposal, discarding takes it back
-    let (stk, _) = w.ai_tool(z, "read_list", &json!({ "kind": "stueck" })).unwrap();
+    let (stk, _) = w.ai_tool(z, "read_list", &json!({ "kind": "stueck", "definition": true })).unwrap();
+    assert!(stk["definition"]["columns"].as_array().is_some_and(|c| !c.is_empty()), "the definition comes with the table: {}", stk["definition"]);
     assert_eq!(stk["editable"][0]["field"], "typ", "{stk}");
     let row = rows(&stk).iter().find(|r| r["syms"].as_array().unwrap().len() > 1).unwrap_or(&rows(&stk)[0]).clone();
     let (old_typ, n) = (row["cells"][0].as_str().unwrap().to_string(), row["syms"].as_array().unwrap().len());
     let (r, line) = w.ai_tool(z, "set_list_cells", &json!({ "field": "typ", "syms": row["syms"], "value": "PROBE-TYP-1" })).unwrap();
     assert!(line.contains(&format!("{n} Geräten")), "{line} {r}");
     assert!(w.proposal_open(), "Änderung liegt im Vorschlag");
+    let ai = w.doc.proposal_placements();
+    assert!(row["syms"].as_array().unwrap().iter().all(|s| ai.iter().any(|p| p.as_i64() == s.as_i64().unwrap())), "the grid shows the row in the AI colour: {ai:?}");
     let (after, _) = w.ai_tool(z, "read_list", &json!({ "kind": "stueck", "query": "PROBE-TYP-1" })).unwrap();
     assert_eq!(after["found"], 1, "{after}");
     assert_eq!(rows(&after)[0]["cells"][1], n.to_string());
@@ -48,6 +51,24 @@ fn the_agent_reads_and_edits_lists_in_its_proposal_and_exports_them() {
     assert!(rows(&back).iter().any(|r| r["cells"][0] == old_typ.as_str()), "verworfen: {back}");
     let (gone, _) = w.ai_tool(z, "read_list", &json!({ "kind": "stueck", "query": "PROBE-TYP-1" })).unwrap();
     assert_eq!(gone["found"], 0);
+
+    // missing articles of the device list filled in one call, each row its own value, as one proposal
+    let (dev, _) = w.ai_tool(z, "read_list", &json!({ "kind": "geraete" })).unwrap();
+    let cells: Vec<Value> = rows(&dev).iter().take(5).enumerate().map(|(i, r)| json!({ "field": "typ", "syms": r["syms"], "value": format!("PROBE-ART-{i}") })).collect();
+    let (r, _) = w.ai_tool(z, "set_list_cells", &json!({ "cells": cells })).unwrap();
+    assert_eq!(r["set"], 5, "{r}");
+    let (filled, _) = w.ai_tool(z, "read_list", &json!({ "kind": "geraete", "query": "PROBE-ART" })).unwrap();
+    assert_eq!(filled["found"], 5, "{filled}");
+    // a cell that cannot be set: nothing is set and the answer names it
+    let (klm, _) = w.ai_tool(z, "read_list", &json!({ "kind": "klemmen" })).unwrap();
+    let bad = json!([{ "field": "klemme", "syms": rows(&klm)[0]["syms"], "value": "7799" }, { "field": "klemme", "syms": rows(&klm)[1]["syms"], "value": " " }]);
+    let e = w.ai_tool(z, "set_list_cells", &json!({ "cells": bad })).unwrap_err();
+    assert!(e.contains("cells[1]"), "{e}");
+    let (none, _) = w.ai_tool(z, "read_list", &json!({ "kind": "klemmen", "query": "7799" })).unwrap();
+    assert_eq!(none["found"], 0, "nothing set: {none}");
+    w.discard_proposal();
+    let (gone, _) = w.ai_tool(z, "read_list", &json!({ "kind": "geraete", "query": "PROBE-ART" })).unwrap();
+    assert_eq!(gone["found"], 0, "one proposal, discarded: {gone}");
 
     // device list: the sample's symbols have no field Bezeichnung; it arises under the tag, in the
     // proposal, discarding takes it back

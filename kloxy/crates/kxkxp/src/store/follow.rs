@@ -3,6 +3,7 @@
 use super::{add, corners, wire_stroke};
 use crate::file::{self, Item, Part, SheetFile};
 use crate::nets;
+use kxmodel::edit::EditError;
 use kxmodel::follow::{Fabric, WireEdit};
 use kxmodel::graph::{junction_points, unkey, PageGraph};
 use kxmodel::{ElementId, P};
@@ -132,6 +133,23 @@ pub(super) fn apply(f: &mut SheetFile, plan: &WireEdit, junctions: bool) {
         }
     }
     tidy(f, &touched);
+}
+
+/// Splits the line `id` at `at` (on it, not at an end): the first piece keeps the line, the second is a new one like it.
+pub(super) fn split(f: &mut SheetFile, id: ElementId, at: P) -> Result<(), EditError> {
+    let k = line_at(f, id.as_u32()).ok_or(EditError::WrongElement(id, "keine Leitung"))?;
+    let (a, b) = ends(&f.items[k]).ok_or(EditError::WrongElement(id, "keine Leitung"))?;
+    if !kxmodel::rewire::on_segment(at, a, b, 0.5) || same(at, a) || same(at, b) {
+        return Err(EditError::Refused("Die Leitung lässt sich nur zwischen ihren Enden teilen.".into()));
+    }
+    set_ends(&mut f.items[k], a, at);
+    let like = f.items[k].clone();
+    add(f, |id| match like {
+        Item::Line { stroke, .. } => Item::Line { id, a: at, b, stroke, outline: Some(corners(at, b)) },
+        Item::Wire { stroke, .. } => Item::Wire { id, a: at, b, stroke, potential: None, conductor: None },
+        _ => unreachable!("a line has ends"),
+    });
+    Ok(())
 }
 
 /// Removes zero-length lines and merges two collinear lines that meet at a plain vertex (no connection, no dot, no third
