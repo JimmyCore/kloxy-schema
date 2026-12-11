@@ -5,6 +5,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { CommandOut, Flags, FormInfo, Workspace } from "../ipc";
 import type { ListData, ListField } from "../cabinet/ipc";
+import type { DefEntry, ListDef, ListLibrary, Origin, Preview } from "../lists/listDefs";
 import type { Choice, Fact, ProjectState } from "./solutionLogic";
 
 /** Stand nach einer Änderung am Schema (wie `CommandOut`). */
@@ -317,6 +318,10 @@ export const proj = {
   listTable: (kind: string) => invoke<ListData>("list_table", { kind }),
   listSet: (field: ListField, syms: number[], value: string) => invoke<ListSetOut>("list_set", { field, syms, value }),
   listAiSyms: () => invoke<number[]>("list_ai_syms"),
+  listLibrary: () => invoke<ListLibrary>("list_library"),
+  listPreview: (def: ListDef) => invoke<Preview>("list_preview", { def }),
+  listDefSave: (def: ListDef, origin: Origin) => invoke<DefEntry[]>("list_def_save", { def, origin }),
+  listDefRemove: (id: string, origin: Origin) => invoke<DefEntry[]>("list_def_remove", { id, origin }),
   listSetCells: (cells: CellSet[], validOnly: boolean) => invoke<CellsSetOut>("list_set_cells", { cells, validOnly }),
   listFill: (kind?: string) => invoke<SheetOut>("list_fill", { kind }),
   listExportXlsx: (kinds: string[], path: string) => invoke<number>("list_export_xlsx", { kinds, path }),

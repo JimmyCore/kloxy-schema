@@ -150,9 +150,13 @@ impl Document {
         li::write_csv(&self.table_data(kind)?, to)
     }
 
-    /// A list or evaluation as a table (tab «Listen», CSV, Excel): the kinds of lists, and the evaluations without a list
-    /// sheet (cores, connections, data points).
+    /// A list or evaluation as a table (tab «Listen», CSV, Excel): the kinds of lists, the evaluations without a list
+    /// sheet (cores, connections, data points) and the lists of the company and the project, each by the definition the
+    /// project sees.
     pub fn table_data(&mut self, kind: &str) -> Result<ListData, String> {
+        if let Some(own) = self.own_list_data(kind.trim()) {
+            return own;
+        }
         if kind_by_id(kind).is_some() {
             self.list_data(kind)
         } else {
