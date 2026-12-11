@@ -30,6 +30,7 @@ pub mod revision;
 pub mod session;
 pub mod style;
 pub mod svg;
+pub mod symdef;
 pub mod symdraw;
 pub mod symio;
 pub mod symwrite;
