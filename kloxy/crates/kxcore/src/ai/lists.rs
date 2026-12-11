@@ -2,8 +2,10 @@
 //! "Listen" (`crate::lists`, `crate::listtable`); only input and answer are here.
 //!
 //! - `read_list`: without kind the list kinds, list sheets and whether their rows suffice; with kind the table (header, which
-//!   column can be changed, rows with their devices), filtered by words on request (read only).
-//! - `set_list_cells`: set article, designation or terminal number of the devices of rows, as in the tab.
+//!   column can be changed, rows with their devices), filtered by words on request, and on request its definition (read
+//!   only).
+//! - `set_list_cells`: set article, designation or terminal number of the devices of rows, as in the grid: one value for
+//!   all rows, or several cells with their own values in one step.
 //! - `add_list_sheets`: create a list sheet or append sheets until the rows suffice.
 //! - `export_lists`: output lists as Excel, never overwrites.
 //!
@@ -11,7 +13,7 @@
 
 use crate::workspace::{Document, Workspace};
 use kxdocs::lists::list_kinds;
-use kxdocs::lists::ListField;
+use kxdocs::lists::{CellSet, ListField};
 use schemars::JsonSchema;
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -26,14 +28,34 @@ pub(crate) struct ReadList {
     /// z. B. '-X1', 'Schütz', '3RT2015'
     #[serde(default)]
     pub query: String,
+    /// auch die Definition der Liste: Quelle, Bereich, Filter, Gruppen, Sortierung, Spalten
+    #[serde(default)]
+    pub definition: bool,
 }
 
-/// Input of `set_list_cells`.
+/// Input of `set_list_cells`: one value for the devices of `syms`, or `cells` with a value each.
 #[derive(Deserialize, JsonSchema)]
 pub(crate) struct SetListCells {
+    #[serde(default)]
+    #[schemars(with = "Option<Field>")]
+    pub field: Option<ListField>,
+    /// 'syms' der Zeilen aus read_list
+    #[serde(default)]
+    #[schemars(with = "Vec<i64>")]
+    pub syms: Vec<kxmodel::PlacementId>,
+    #[serde(default)]
+    pub value: String,
+    /// mehrere Zellen in einem Schritt, jede mit eigenem Wert (statt field/syms/value)
+    #[serde(default)]
+    pub cells: Vec<CellIn>,
+}
+
+/// One cell of `set_list_cells`.
+#[derive(Deserialize, JsonSchema)]
+pub(crate) struct CellIn {
     #[schemars(with = "Field")]
     pub field: ListField,
-    /// 'syms' der Zeilen aus read_list
+    /// 'syms' der Zeile aus read_list
     #[schemars(with = "Vec<i64>", length(min = 1))]
     pub syms: Vec<kxmodel::PlacementId>,
     pub value: String,
@@ -95,11 +117,26 @@ impl Workspace {
     /// `set_list_cells`: article, designation or terminal number of the devices of rows, as a proposal.
     pub(crate) fn ai_set_list_cells(&mut self, si: usize, a: SetListCells) -> Result<(Value, String), String> {
         self.doc.lists_here()?;
-        if a.syms.is_empty() {
-            return Err("Parameter 'syms' fehlt: die 'syms' der Zeilen aus read_list.".into());
-        }
-        let m = self.ai_in_proposal(si, "Liste ändern", |w| w.doc.list_set(a.field, &a.syms, &a.value))?;
-        Ok((json!({ "ok": true, "message": m, "next": "Mit read_list prüfen; der Nutzer übernimmt den Vorschlag." }), m))
+        let cells: Vec<CellSet> = if a.cells.is_empty() {
+            let Some(field) = a.field else { return Err("Parameter 'field' fehlt (typ, bezeichnung oder klemme), oder 'cells' mit je field, syms und value.".into()) };
+            if a.syms.is_empty() {
+                return Err("Parameter 'syms' fehlt: die 'syms' der Zeilen aus read_list.".into());
+            }
+            vec![CellSet { field, syms: a.syms, value: a.value }]
+        } else {
+            a.cells.into_iter().map(|c| CellSet { field: c.field, syms: c.syms, value: c.value }).collect()
+        };
+        let out = self.ai_in_proposal(si, "Liste ändern", |w| {
+            let out = w.doc.list_set_cells(&cells, false)?;
+            // nothing set when a cell is refused: the model corrects them and sends again
+            match out.refused.as_slice() {
+                [] => Ok(out),
+                [one] if cells.len() == 1 => Err(one.reason.clone()),
+                refused => Err(format!("Nichts gesetzt. {}", refused.iter().map(|r| format!("cells[{}]: {}", r.index, r.reason)).collect::<Vec<_>>().join(" "))),
+            }
+        })?;
+        let m = out.message;
+        Ok((json!({ "ok": true, "set": out.set, "message": m, "next": "Mit read_list prüfen; der Nutzer übernimmt den Vorschlag." }), m))
     }
 
     /// `add_list_sheets`: create a list sheet or append sheets until the rows suffice, as a proposal.
@@ -174,10 +211,11 @@ impl Document {
         let editable: Vec<Value> = d.edit.iter().enumerate().filter_map(|(i, f)| f.map(|f| json!({ "col": i, "title": d.headers[i], "field": field_name(f) }))).collect();
         let n = hits.len();
         let note = if n > MAX_ROWS { format!("{n} Zeilen, die ersten {MAX_ROWS}: mit 'query' genauer filtern.") } else { String::new() };
-        Ok((
-            json!({ "kind": d.kind, "title": d.title, "headers": d.headers, "editable": editable, "rows": rows, "found": n, "total": d.rows.len(), "note": note }),
-            format!("{} gelesen ({n})", d.title),
-        ))
+        let mut out = json!({ "kind": d.kind, "title": d.title, "headers": d.headers, "editable": editable, "rows": rows, "found": n, "total": d.rows.len(), "note": note });
+        if a.definition {
+            out["definition"] = kxdocs::lists::shipped_def(kind).and_then(|def| serde_json::to_value(def).ok()).unwrap_or(Value::Null);
+        }
+        Ok((out, format!("{} gelesen ({n})", d.title)))
     }
 
     fn lists_here(&self) -> Result<(), String> {

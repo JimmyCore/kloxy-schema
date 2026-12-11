@@ -255,6 +255,18 @@ export interface ListOverview {
 export type RebuildOut = Stamp & { message: string; changed: number[]; overview: ListOverview };
 export type SheetOut = Stamp & { message: string; page: number; changed: number[]; info: Workspace };
 export type ListSetOut = Stamp & { message: string; changed: number[] };
+/** A cell of the list grid to set (`kxdocs::lists::CellSet`). */
+export interface CellSet {
+  field: ListField;
+  syms: number[];
+  value: string;
+}
+/** A cell that could not be set: its index among the cells sent, and why. */
+export interface CellRefusal {
+  index: number;
+  reason: string;
+}
+export type CellsSetOut = Stamp & { message: string; set: number; refused: CellRefusal[]; changed: number[] };
 export type TableOut = Stamp & { message: string; pages: number[]; rows: number; changed: number[]; info: Workspace };
 
 export const proj = {
@@ -304,6 +316,8 @@ export const proj = {
   listWrite: (kind: string) => invoke<TableOut>("list_write", { kind }),
   listTable: (kind: string) => invoke<ListData>("list_table", { kind }),
   listSet: (field: ListField, syms: number[], value: string) => invoke<ListSetOut>("list_set", { field, syms, value }),
+  listAiSyms: () => invoke<number[]>("list_ai_syms"),
+  listSetCells: (cells: CellSet[], validOnly: boolean) => invoke<CellsSetOut>("list_set_cells", { cells, validOnly }),
   listFill: (kind?: string) => invoke<SheetOut>("list_fill", { kind }),
   listExportXlsx: (kinds: string[], path: string) => invoke<number>("list_export_xlsx", { kinds, path }),
   listTerminalOrder: (ewf: boolean) => invoke<ListSetOut>("list_terminal_order", { ewf }),

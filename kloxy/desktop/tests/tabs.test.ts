@@ -2,7 +2,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ALL_ID, activateTab, attachTab, closeTab, detachTab, docked, duplicateTab, initialTabs, loadTabs, moveTab, openTab, pruneTabs, retargetTab, saveTabs, setTabRect, stepTab } from "../src/sheet/tabs.ts";
+import { ALL_ID, activateTab, attachTab, closeTab, detachTab, docked, duplicateTab, initialTabs, isAll, loadTabs, moveTab, openListTab, openTab, pruneTabs, retargetTab, saveTabs, setTabRect, stepTab } from "../src/sheet/tabs.ts";
 
 const pages = (s: ReturnType<typeof initialTabs>) => s.tabs.map((t) => t.page);
 const activePage = (s: ReturnType<typeof initialTabs>) => s.tabs.find((t) => t.id === s.active)?.page;
@@ -161,4 +161,34 @@ test("frühere Form (ein Blatt je Tab) lädt weiter", () => {
   assert.deepEqual(s.tabs.map((t) => [t.page, !!t.win]), [[null, false], [4, false], [9, true], [2, false]]);
   assert.deepEqual(s.tabs[2].rect, { x: 1, y: 2, w: 3, h: 4 });
   assert.equal(activePage(s), 2);
+});
+
+test("a list opens once in a tab next to the active one, closes, moves, and is never detached", () => {
+  let s = openTab(initialTabs(), 3);
+  s = openListTab(s, "klemmen");
+  assert.deepEqual(s.tabs.map((t) => t.list ?? t.page), [null, 3, "klemmen"]);
+  const list = s.active;
+  assert.ok(!isAll(s.tabs[2]) && isAll(s.tabs[0]));
+  s = activateTab(s, ALL_ID);
+  s = openListTab(s, "klemmen");
+  assert.equal(s.active, list, "the open list becomes active, no second tab");
+  assert.equal(s.tabs.length, 3);
+  s = moveTab(s, list, s.tabs[1].id);
+  assert.deepEqual(s.tabs.map((t) => t.list ?? t.page), [null, "klemmen", 3]);
+  assert.equal(detachTab(s, list), s);
+  assert.equal(duplicateTab(s, list), s);
+  assert.equal(retargetTab(s, list, 3), s);
+  assert.equal(pruneTabs(s, [3]), s, "a list tab does not hang on a sheet");
+  s = closeTab(s, list);
+  assert.deepEqual(s.tabs.map((t) => t.list ?? t.page), [null, 3]);
+});
+
+test("list tabs are saved and loaded with the sheet tabs", () => {
+  let s = openTab(initialTabs(), 3);
+  s = openListTab(s, "kabel");
+  const saved = saveTabs(s);
+  assert.deepEqual(saved, { tabs: [{ page: 3 }, { page: 0, list: "kabel" }], active: 1 });
+  const back = loadTabs(JSON.parse(JSON.stringify(saved)), [3]);
+  assert.deepEqual(back.tabs.map((t) => t.list ?? t.page), [null, 3, "kabel"]);
+  assert.equal(back.tabs.find((t) => t.id === back.active)?.list, "kabel");
 });

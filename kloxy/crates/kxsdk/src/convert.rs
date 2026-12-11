@@ -473,6 +473,62 @@ pub fn capture(s: &mut Session, page: i64, ids: &[ElementId]) -> Option<Drawing>
     Some(Drawing::of(&f, &ProjectData { project, devices, placements, potentials: Vec::new(), symbols, forms: Vec::new() }, ids))
 }
 
+/// A saved `.ewd` macro (or any single document) as a drawing: everything in it that is not the form.
+pub fn macro_drawing(path: &Path) -> Result<Drawing, String> {
+    let mut s = Session::open(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let page = *s.page_nums().first().ok_or("Das Makro hat kein Blatt.")?;
+    s.ensure_loaded(page).map_err(|e| e.to_string())?;
+    let m = s.model(page).ok_or("Das Makro hat kein Blatt.")?;
+    let ids: Vec<ElementId> = m.order.iter().copied().filter(|id| !m.form.contains(id)).collect();
+    let mut d = capture(&mut s, page, &ids).ok_or_else(|| "Das Makro lässt sich nicht lesen.".to_string())?;
+    // a single document has no register of the project: the devices are read off the sheet
+    let (devices, placements) = macro_register(&m, &d);
+    d.devices = devices;
+    d.placements = placements;
+    Ok(d)
+}
+
+/// The register records of the devices on a sheet that stands alone: a device is its main symbol, its parts follow the
+/// tag of their main.
+fn macro_register(m: &Sheet, d: &Drawing) -> (Vec<file::DeviceRec>, Vec<file::PlacementRec>) {
+    let wanted: HashSet<i64> = d.items.iter().filter_map(|i| if let Item::Device(x) = i { x.placement } else { None }).collect();
+    let by_id: HashMap<i64, &Placement> = m.devices.iter().filter_map(|p| Some((p.placement?.as_i64(), p))).collect();
+    let main_of = |p: &Placement| p.master.map(|x| x.as_i64()).filter(|x| by_id.contains_key(x)).or_else(|| p.placement.map(|x| x.as_i64()));
+    let mut devices: Vec<file::DeviceRec> = Vec::new();
+    let mut placements = Vec::new();
+    for (id, p) in by_id.iter().filter(|(id, _)| wanted.contains(id)) {
+        let main = main_of(p).unwrap_or(*id);
+        let tag = by_id.get(&main).map(|x| x.tag()).unwrap_or_default();
+        if !tag.is_empty() && !devices.iter().any(|x| x.id == main) {
+            devices.push(file::DeviceRec { id: main, tag, class: map::class_rec(p.class), plant: String::new(), place: String::new() });
+        }
+        placements.push(file::PlacementRec {
+            id: *id,
+            device: devices.iter().any(|x| x.id == main).then_some(main),
+            sheet: 0,
+            location: String::new(),
+            class: map::class_rec(p.class),
+            role: map::role_rec(p.role),
+            letter: String::new(),
+            symbol: p.symbol_name.clone(),
+            title: String::new(),
+            article: p.article.clone(),
+            pins: p.pins.iter().map(|x| x.name.clone()).collect(),
+            master: p.master.map(|x| x.as_i64()),
+            partner: None,
+            card: None,
+            slots: Vec::new(),
+            texts: Vec::new(),
+            terminal: None,
+            cable: None,
+            channel: None,
+        });
+    }
+    devices.sort_by_key(|x| x.id);
+    placements.sort_by_key(|x| x.id);
+    (devices, placements)
+}
+
 /// Is `dir` a kloxy schematic folder (it has a `project.json`)?
 pub fn is_kxs(dir: &Path) -> bool {
     dir.join(kxkxp::io::PROJECT).is_file()

@@ -62,6 +62,22 @@ pub fn new_type(maker: &str, typ: &str, name: &str) -> Result<DeviceType, String
     Ok(DeviceType { meta: Meta::new(&id), maker: maker.into(), typ: typ.into(), name: name.trim().into(), ..Default::default() })
 }
 
+/// A new, unsaved draft type from an article of the catalog (by id or type designation): its connection picture,
+/// filled from its ETIM features through the company's assignment, gives the connections, all estimated.
+pub fn from_article(dir: Option<&Path>, article: &str) -> Result<DeviceType, String> {
+    let root = root(dir);
+    let cat = Catalog::open(&root);
+    let a = article.trim();
+    let p = cat.product(a).or_else(|| cat.products.iter().find(|p| p.typ.trim().eq_ignore_ascii_case(a))).ok_or_else(|| format!("Einen Artikel „{a}“ gibt es im Katalog nicht."))?;
+    let mut p = p.clone();
+    p.fill_from_etim(&kxcatalog::etim::EtimMap::load(&root));
+    let t = kxcatalog::type_from::from_product(&p);
+    if t.connections.is_empty() {
+        return Err(format!("Der Artikel {} sagt nichts über seine Anschlüsse (kein Klemmenbild, keine Speisung, kein Signal).", p.typ));
+    }
+    Ok(t)
+}
+
 /// A part symbol as the editor shows it.
 #[derive(Serialize, Clone, Debug, PartialEq)]
 pub struct PartView {
