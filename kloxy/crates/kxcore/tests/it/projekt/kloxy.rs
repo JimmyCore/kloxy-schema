@@ -870,3 +870,88 @@ fn a_held_arrow_key_stops_where_the_next_step_would_join_two_nets_on_both_stores
     assert!(answers[0].iter().any(|(ok, m)| !ok && m.contains("verbände")), "{:?}", answers[0]);
     assert_eq!((state(&k, num), wires(&k, num)), (state(&ewf, num), wires(&ewf, num)));
 }
+
+/// Search hits of a text over all sheets: sheet, element, text and where the hit starts.
+fn hits(w: &mut Workspace, text: &str) -> Vec<(i64, kxmodel::ElementId, String, usize)> {
+    let q = kxcore::search::SearchQuery { text: text.into(), case: false, whole: false };
+    w.doc.search(&q).hits.into_iter().map(|h| (h.page, h.obj, h.text, h.start)).collect()
+}
+
+/// Finding and replacing texts work on a kloxy schematic as on its original, replacing all is one undo step.
+#[test]
+fn find_and_replace_work_on_a_kloxy_schematic_as_on_its_original() {
+    let _einst = kxcore::settings::SettingsHere::enter();
+    let (mut ewf, mut k, _p) = pair_with("kxs-search", |w| assert!(kxcore::exec_arg(w, "proj.tagrule", Some("nummer")).ok));
+    let num = 102;
+    let tag = tags(&ewf, num).into_iter().find(|t| t.len() >= 3).expect("a device with a tag");
+    let found = hits(&mut ewf, &tag);
+    assert!(!found.is_empty());
+    assert_eq!(hits(&mut k, &tag), found, "the same hits");
+    let arg = format!("suche={tag}\nersatz={tag}Z");
+    for w in [&mut ewf, &mut k] {
+        let r = kxcore::exec_arg(w, "edit.find", Some(&format!("suche={tag}")));
+        assert!(r.ok, "{}", r.message);
+        let r = kxcore::exec_arg(w, "edit.replace", Some(&arg));
+        assert!(r.ok, "{}", r.message);
+    }
+    assert_eq!(apart(&k, &ewf, num), Apart::default(), "the same texts after replacing");
+    assert!(tags(&k, num).contains(&format!("{tag}Z")));
+    for w in [&mut ewf, &mut k] {
+        assert!(exec(w, "edit.undo").ok);
+        assert_eq!(hits(w, &tag), found, "one undo step");
+    }
+}
+
+/// The connection points of a sheet, rounded to 0.01, with whether something is attached; sorted.
+fn marks(w: &Workspace, num: i64) -> Vec<([i64; 2], bool)> {
+    let mut v: Vec<([i64; 2], bool)> = w.doc.pin_marks(num).into_iter().map(|(p, c)| (p.map(|v| (v * 100.0).round() as i64), c)).collect();
+    v.sort();
+    v
+}
+
+/// An array of a device and the multi-wire tool work on a kloxy schematic as on its original; the open and used
+/// connection points read the same on both.
+#[test]
+fn arrays_and_multi_wires_work_on_a_kloxy_schematic_as_on_its_original() {
+    let _einst = kxcore::settings::SettingsHere::enter();
+    let (mut ewf, mut k, _p) = pair_with("kxs-array", |w| assert!(kxcore::exec_arg(w, "proj.tagrule", Some("nummer")).ok));
+    for num in ewf.doc.page_nums() {
+        assert_eq!(marks(&k, num), marks(&ewf, num), "the same connection points on sheet {num}");
+    }
+    let num = ewf.doc.page_nums().into_iter().find(|n| marks(&ewf, *n).iter().any(|m| !m.1) && marks(&ewf, *n).iter().any(|m| m.1)).expect("a sheet with open and used pins");
+
+    // a free pin gets a wire from the multi-wire tool
+    let free = ewf.doc.pin_marks(num).into_iter().find(|m| !m.1).expect("a free pin").0;
+    let before = wires(&ewf, num).len();
+    for w in [&mut ewf, &mut k] {
+        assert!(exec(w, "tool.multi").ok);
+        w.input(ev("down", num, [free[0] - 2.0, free[1] - 2.0]));
+        w.input(ev("up", num, [free[0] + 2.0, free[1] + 2.0]));
+        let to = [free[0], free[1] + 30.0];
+        w.input(ev("move", num, to));
+        w.input(ev("down", num, to));
+        w.input(ev("cancel", num, to));
+    }
+    assert_eq!(apart(&k, &ewf, num), Apart::default(), "the same wires");
+    assert_eq!(wires(&k, num).len(), before + 1, "{}", k.take_message());
+    for w in [&mut ewf, &mut k] {
+        assert!(exec(w, "edit.undo").ok);
+        assert_eq!(wires(w, num).len(), before);
+    }
+
+    // three copies of a device in a row
+    let m = ewf.doc.model(num).unwrap();
+    let d = m.devices.iter().find(|d| d.pins.is_empty() && d.bbox.is_some()).or_else(|| m.devices.first()).expect("a device");
+    let b = d.bbox.unwrap();
+    let devices = m.devices.len();
+    for w in [&mut ewf, &mut k] {
+        w.select_ids(num, [d.id]);
+        assert!(exec(w, "mod.array").ok);
+        let to = [(b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0 - 3.0 * (b[3] - b[1] + 20.0)];
+        w.input(ev("move", num, to));
+        w.input(ev("digit", num, [3.0, 0.0]));
+        w.input(ev("finish", num, to));
+    }
+    assert_eq!(apart(&k, &ewf, num), Apart::default(), "the same copies: {}", k.take_message());
+    assert_eq!(k.doc.model(num).unwrap().devices.len(), devices + 3, "{}", k.take_message());
+}

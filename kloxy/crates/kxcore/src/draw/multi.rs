@@ -35,7 +35,7 @@ impl Workspace {
 
     fn multi_target(&self, page: i64, raw: P, tol: f64) -> P {
         let (grid, zero) = self.doc.grid_of(page);
-        let segs = self.doc.session.as_ref().map(|s| s.wire_segments(page)).unwrap_or_default();
+        let segs = self.doc.wire_segments(page);
         if self.tool.snap_free.get() {
             return raw;
         }
@@ -85,9 +85,14 @@ impl Workspace {
                 if paths.is_empty() {
                     return;
                 }
-                self.doc.checkpoint();
-                let s = self.doc.session.as_mut().expect("Schema offen: input() prüft die Sitzung vor jedem Werkzeug");
-                let drawn = kxsdk::ops::add_wires(s, ev.page, &paths, None, true).len().min(paths.len());
+                let page = ev.page;
+                let drawn = match self.doc.edit(page, |s| Ok(kxsdk::ops::add_wires(s, page, &paths, None, true))) {
+                    Ok(done) => done.value.len().min(paths.len()),
+                    Err(e) => {
+                        self.set_message(e.to_string());
+                        return;
+                    }
+                };
                 self.tool.multi.clear();
                 self.doc.touch(ev.page);
                 out.committed = Some(self.doc.gen);
@@ -131,7 +136,7 @@ impl Document {
     fn multi_points_in(&self, page: i64, r: [f64; 4]) -> Vec<P> {
         let inside = |p: P| p[0] >= r[0] && p[0] <= r[2] && p[1] >= r[1] && p[1] <= r[3];
         let marks = self.pin_marks(page);
-        let segs = self.session.as_ref().map(|s| s.wire_segments(page)).unwrap_or_default();
+        let segs = self.wire_segments(page);
         let mut free: Vec<P> = marks.iter().filter(|m| !m.1 && inside(m.0)).map(|m| m.0).collect();
         for s in &segs {
             for p in [[s[0], s[1]], [s[2], s[3]]] {
