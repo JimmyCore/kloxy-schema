@@ -1,6 +1,7 @@
 ---
 title: Foreign formats as adapters behind one interface, one crate each
-status: open
+status: superseded
+superseded-by: 2026-12-11-format-adapters-ewf-first.md
 ---
 
 ## Context
