@@ -285,6 +285,9 @@ pub enum Edit {
     Turn { sheet: SheetId, ids: Vec<ElementId>, turn: Turn },
     /// Changes one property of the look of elements.
     Restyle { sheet: SheetId, ids: Vec<ElementId>, look: Look },
+    /// The frame of a rectangle, rounded rectangle, oval or quarter arc, or the box of a free text, gets the width and
+    /// height `size` (at least 1 pt each); its lower left corner stays.
+    Resize { sheet: SheetId, id: ElementId, size: [f64; 2] },
     /// Brings elements to the front or sends them to the back of the drawing order; a device goes as a whole.
     Order { sheet: SheetId, ids: Vec<ElementId>, front: bool },
     /// Deletes elements; a device goes as a whole when one of its parts is named.
@@ -330,6 +333,7 @@ impl Edit {
             | Edit::AddShape { sheet, .. }
             | Edit::Turn { sheet, .. }
             | Edit::Restyle { sheet, .. }
+            | Edit::Resize { sheet, .. }
             | Edit::Order { sheet, .. }
             | Edit::Delete { sheet, .. }
             | Edit::SetTag { sheet, .. }

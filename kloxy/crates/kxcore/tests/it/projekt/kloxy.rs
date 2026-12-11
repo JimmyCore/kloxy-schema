@@ -571,6 +571,110 @@ Hallo",
     }
 }
 
+/// What the inspector shows for the selection, as the UI gets it.
+fn inspected(w: &mut Workspace) -> serde_json::Value {
+    serde_json::to_value(kxcore::inspector::inspect_full(w).detail).unwrap()
+}
+
+/// The inspector shows the same for a device, a wire, a text, a figure and several elements on a kloxy schematic as on
+/// its original, and its fields change text, look, size and position the same, each one undo step.
+#[test]
+fn the_inspector_reads_and_changes_a_kloxy_schematic_as_its_original() {
+    let _einst = kxcore::settings::SettingsHere::enter();
+    // consecutive tags: a tag set by hand stays (by path the rule would set it back)
+    let (mut ewf, mut k, _p) = pair_with("kxs-inspect", |w| assert!(kxcore::exec_arg(w, "proj.tagrule", Some("nummer")).ok));
+    let num = 102;
+    let m = ewf.doc.model(num).unwrap();
+    let device = m.devices.iter().find(|d| !d.tag().is_empty()).expect("a device with a tag");
+    let (symbol, tag_field) = (device.symbol, device.text(&kxmodel::Field::Tag).unwrap().id);
+    let wire = m.wires[0].id;
+    let paper = ewf.doc.header(num).unwrap().paper;
+    let free = [(paper[0] + paper[2] * 0.5).round(), (paper[1] + paper[3] * 0.5).round()];
+    let mut drawn = Vec::new();
+    for w in [&mut ewf, &mut k] {
+        assert!(exec(w, "tool.text").ok);
+        w.input(ev("down", num, free));
+        assert!(
+            kxcore::exec_arg(
+                w,
+                "tool.text.commit",
+                Some(
+                    "10
+Hallo"
+                )
+            )
+            .ok
+        );
+        assert!(exec(w, "tool.rect").ok);
+        for p in [[free[0], free[1] - 40.0], [free[0] + 60.0, free[1] - 80.0]] {
+            w.input(ev("down", num, p));
+        }
+        exec(w, "tool.select");
+        let text = w.doc.model(num).unwrap().texts.iter().find(|t| t.text == "Hallo").unwrap().id;
+        drawn.push((text, w.sel_ids()[0]));
+    }
+    assert_eq!(drawn[0], drawn[1], "the same ids");
+    let (text, rect) = drawn[0];
+    let picks: [(&str, Vec<kxmodel::ElementId>); 5] = [("device", vec![symbol]), ("wire", vec![wire]), ("text", vec![text]), ("figure", vec![rect]), ("several", vec![symbol, wire, text, rect])];
+    for (what, ids) in &picks {
+        let shown: Vec<serde_json::Value> = [&mut ewf, &mut k]
+            .into_iter()
+            .map(|w| {
+                w.select_ids(num, ids.clone());
+                inspected(w)
+            })
+            .collect();
+        assert!(!shown[0].is_null(), "{what}: a detail");
+        assert_eq!(shown[1], shown[0], "{what}: the same on both");
+    }
+    for w in [&mut ewf, &mut k] {
+        w.select_ids(num, vec![symbol]);
+        let r = kxcore::exec_arg(
+            w,
+            "obj.text",
+            Some(&format!(
+                "{}
+K77",
+                tag_field.as_u32()
+            )),
+        );
+        assert!(r.ok && r.message.contains("-K77"), "{}", r.message);
+        w.select_ids(num, vec![rect]);
+        for (attr, value) in [("lsize", "0.5"), ("lcolor", "&00C00000"), ("fkind", "8")] {
+            let r = kxcore::exec_arg(w, "obj.style", Some(&format!("attr={attr};wert={value}")));
+            assert!(r.ok, "{attr}: {}", r.message);
+        }
+        let r = kxcore::exec_arg(w, "obj.size", Some(&format!("obj={};b=80;h=50", rect.as_u32())));
+        assert!(r.ok, "{}", r.message);
+        w.select_ids(num, vec![text]);
+        let r = kxcore::exec_arg(w, "obj.style", Some("attr=tsize;wert=14"));
+        assert!(r.ok, "{}", r.message);
+        let r = kxcore::exec_arg(w, "obj.pos", Some(&format!("x={};y={}", free[0] + 100.0, free[1])));
+        assert!(r.ok, "{}", r.message);
+    }
+    assert_eq!(apart(&k, &ewf, num), Apart::default(), "the same changes");
+    for (what, ids) in &picks {
+        let shown: Vec<serde_json::Value> = [&mut ewf, &mut k]
+            .into_iter()
+            .map(|w| {
+                w.select_ids(num, ids.clone());
+                inspected(w)
+            })
+            .collect();
+        assert_eq!(shown[1], shown[0], "{what} after the changes: the same on both");
+    }
+    k.select_ids(num, vec![symbol]);
+    assert!(inspected(&mut k).to_string().contains("-K77"), "the new tag shows");
+    k.select_ids(num, vec![rect]);
+    let figure = inspected(&mut k);
+    assert!(figure["stroke"]["lcolor"] == "&00C00000" && figure["rect"][1][2] == 80.0, "{figure}");
+    for _ in 0..7 {
+        assert!(exec(&mut k, "edit.undo").ok);
+    }
+    k.select_ids(num, vec![symbol]);
+    assert!(!inspected(&mut k).to_string().contains("K77"), "undone");
+}
+
 /// Tags of the devices of the sheet, in drawing order.
 fn tags(w: &Workspace, num: i64) -> Vec<String> {
     w.doc.model(num).unwrap().devices.iter().map(|d| d.tag().to_string()).collect()

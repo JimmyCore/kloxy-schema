@@ -49,10 +49,10 @@ pub fn obj_pos(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
         return out(w, false, "Die Position liegt weit ausserhalb des Blatts.", vec![]);
     }
     let moved = w.sel_ids();
-    w.doc.checkpoint();
-    w.doc.move_following(page, &moved, d);
+    if let Err(e) = w.doc.move_units(page, &[(moved.clone(), d)]) {
+        return out(w, false, e.to_string(), vec![]);
+    }
     w.select_ids(page, moved);
-    w.doc.touch(page);
     out(w, true, format!("Verschoben um {} / {} pt.", (d[0] * 100.0).round() / 100.0, (d[1] * 100.0).round() / 100.0), vec![page])
 }
 
@@ -80,16 +80,13 @@ pub fn obj_size(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     if !w.doc.selectable(page)(obj) {
         return out(w, false, "Gesperrt (Strg+Umschalt+L entsperrt)", vec![]);
     }
-    let Some(r) = w.doc.session.as_ref().and_then(|s| s.obj_rect(page, obj)) else { return out(w, false, "Dieses Objekt hat keinen Rahmen.", vec![]) };
-    let new = [r[0], r[1], b.unwrap_or(r[2]), h.unwrap_or(r[3])];
-    if new == r {
+    let Some(r) = w.doc.obj_rect(page, obj) else { return out(w, false, "Dieses Objekt hat keinen Rahmen.", vec![]) };
+    let size = [b.unwrap_or(r[2]), h.unwrap_or(r[3])];
+    if size == [r[2], r[3]] {
         return out(w, true, "Grösse unverändert.", vec![]);
     }
-    w.doc.checkpoint();
-    if !w.doc.session.as_mut().expect("sheet open: exec_arg checks is_open before every command").set_obj_rect(page, obj, new) {
-        w.doc.drop_checkpoint();
-        return out(w, false, "Die Grösse liess sich nicht ändern.", vec![]);
+    if let Err(e) = w.doc.edit(page, |s| kxsdk::ops::apply(s, page, |sheet| kxmodel::edit::Edit::Resize { sheet, id: obj, size })) {
+        return out(w, false, e.to_string(), vec![]);
     }
-    w.doc.touch(page);
     out(w, true, "Grösse geändert.", vec![page])
 }
