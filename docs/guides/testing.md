@@ -25,7 +25,7 @@ harm than good.
 | While working | `cargo xtask check --crate kxcore --filter zeichnen::` | Clippy of the crate, only the tests whose name contains the filter | seconds |
 | Before a commit | `--crate <touched crates>` and `--fast` | all tests of the touched crates; formatting, Clippy, docs, layers, TypeScript | 1–5 min |
 | Merge | `cargo xtask merge <branch>` runs `check` | crates changed since main and every crate using them; the ratchets; TypeScript and UI tests if the frontend changed; xtask if it changed | depends on the change |
-| Daily, before a release | `cargo xtask verify` | everything on main, deep probes `tief_…` included, in its own worktree | 20–30 min |
+| Verification, before a release | GitHub workflow `check` (deep), started by the user; locally `cargo xtask verify` | everything on main, deep probes `tief_…` included | 20–30 min |
 
 - `--filter` is a part of the test name: an area (`zeichnen::`, `tools::`), a file (`zwischenablage::`) or a word
   (`paste`). Tests are named after their place, so the area of the file you changed is the filter.
@@ -49,11 +49,12 @@ harm than good.
 
 ### Verification
 
-- `cargo xtask verify` checks main completely in the worktree `verify-main` and writes one line to
-  `.git/kloxy/verify.log` (output of the last run: `.git/kloxy/verify-last.txt`). `--if-new` skips it when main has
-  not moved; `--status` shows the last result. It runs daily and before every release build.
-- `merge` prints the last verification. When it is red, fixing it comes before new work: what failed there slipped
-  through a merge (a flickering test, a deep probe, an input file missing from `READ_BY_TESTS`).
+- The user starts the GitHub workflow `check` with the deep probes on main by hand (Actions, check, Run workflow),
+  regularly and before every release build. Agents never start it.
+- Locally the same: `cargo xtask verify` checks main completely in the worktree `verify-main` and writes one line to
+  `.git/kloxy/verify.log` (output of the last run: `.git/kloxy/verify-last.txt`); `--status` shows the last result.
+- A red verification is fixed before new work: what failed there slipped through a merge (a flickering test, a deep
+  probe, an input file missing from `READ_BY_TESTS`).
 
 ### After touching a test file
 

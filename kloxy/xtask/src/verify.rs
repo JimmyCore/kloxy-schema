@@ -1,12 +1,13 @@
-//! `cargo xtask verify`: the full verification of main, apart from the daily work.
+//! `cargo xtask verify`: the full verification of main on this machine, apart from the daily work. The usual one is
+//! the GitHub workflow `check` with the deep probes, started by the user; this is the same check locally.
 //!
 //!   verify            `check --deep` (all crates, deep probes, frontend, xtask) on the current main
-//!   verify --if-new   the same, but only when main moved since the last verification; for a scheduled run
-//!   verify --status   the last verification and how far main moved since
+//!   verify --if-new   the same, but only when main moved since the last local verification
+//!   verify --status   the last local verification and how far main moved since
 //!
 //! It runs in a worktree of its own (`<parent>/ki-eplanung-wt/verify-main`, detached at main), so nobody's folder is
 //! switched and its build stays apart. One line per run in `.git/kloxy/verify.log`, the whole output of the last run
-//! in `.git/kloxy/verify-last.txt`. `merge` prints the status, so a red verification of main is seen at once.
+//! in `.git/kloxy/verify-last.txt`.
 
 use crate::util::{self, Args};
 use std::io::{BufRead, BufReader, Write};
@@ -61,7 +62,7 @@ pub fn run(args: &mut Args) -> Result<(), String> {
 pub fn print_status(main: &Path) {
     let Ok(log) = log_file() else { return };
     match last(&log) {
-        None => println!("main was never verified: cargo xtask verify"),
+        None => println!("verify main from time to time and before a release: GitHub, Actions, check, Run workflow (deep)"),
         Some(r) => {
             let since = util::git_out(main, &["rev-list", "--count", &format!("{}..main", r.commit)]).unwrap_or_else(|_| "?".into());
             if r.ok {

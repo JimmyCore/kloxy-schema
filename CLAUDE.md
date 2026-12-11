@@ -57,7 +57,7 @@ decided: [`docs/STATUS.md`](docs/STATUS.md), rules for docs: [`docs/README.md`](
   crates you touched plus `--fast` (formatting, Clippy, docs, TypeScript, no tests). `cargo xtask merge` runs `check`:
   the crates changed since main, every crate that uses them, frontend and xtask only when touched. Never run the full
   levels by hand. Something is done only when `cargo xtask merge` passed. Everything including the deep probes runs in
-  `cargo xtask verify` on main, daily and before a release; `merge` shows its last result, a red one is fixed first.
+  the verification of main: the GitHub workflow `check` (deep), started by the user, or `cargo xtask verify` locally.
   Missing test data: `cargo xtask testdata`.
 - **Whoever writes or changes tests reads [`docs/guides/testing.md`](docs/guides/testing.md) first.** In short: search
   whether the test exists; one test binary per crate (`tests/it/<area>/<topic>.rs`), files by function, never by round
@@ -129,5 +129,5 @@ decided: [`docs/STATUS.md`](docs/STATUS.md), rules for docs: [`docs/README.md`](
 
 ## Building
 
-- Release only from a commit `cargo xtask verify --status` shows as verified: in `kloxy\desktop` run `npx tauri build` (gives `target\release\kloxy.exe` and the MSI). First check
+- Release only from a verified commit: in `kloxy\desktop` run `npx tauri build` (gives `target\release\kloxy.exe` and the MSI). First check
   whether `kloxy` (formerly `kxdesk`) is running; do not close the user's running app without asking.
