@@ -78,6 +78,8 @@ export function useAction() {
 /** Oberfläche nach einer Änderung am Schema nachführen: Flags, Meldung, geänderte Blätter, ggf. neue Blattliste. */
 export async function afterChange(r: { message?: string; changed: number[]; gen: number; flags: Flags }) {
   applyFlags(r.flags);
+  // the project tree and other readers of the project file read again
+  window.dispatchEvent(new Event("kloxy-project"));
   if (r.message) store.set({ message: r.message });
   if (!r.changed.length) return;
   const w = await core.workspace();

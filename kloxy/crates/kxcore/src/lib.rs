@@ -18,8 +18,8 @@ pub mod workspace;
 pub use base::{geometry, num, settings, symbols, symlibs, symtree};
 pub use check::{checks, sim, standard};
 pub use docs::{
-    articles, attributes, buildings, cabinet, documents, evaluations, kloxy, listdefs, lists, listtable, macros, offers, orders, output, parties, projdata, projtrans, revisions, revview, solution,
-    terms, versions,
+    articles, attributes, buildings, cabinet, documents, evaluations, kloxy, listdefs, lists, listtable, macros, offers, orders, output, parties, projdata, projecttree, projtrans, revisions, revview,
+    solution, terms, versions,
 };
 pub use draw::pagejob::{PageJob, PageOut};
 pub use draw::{array, autoconnect, clipboard, insert, modify, moving, protect, search, shapes, snap, terminals, tools, wire, wires, xlink};

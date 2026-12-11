@@ -4,6 +4,7 @@
 //   Stromlaufplan › Blätter
 //   Listen › Blätter (nur wenn es welche gibt)
 //   Anlagen › Anlage › Aggregat/Gerät mit AKS (Zustand: offen, platziert, abweichend)
+//   Projekt › Art › Objekt › Verknüpfungen (→ verweist auf, ← wird verwiesen von); Klick öffnet das Fenster des Objekts
 //   Geräte › Art › Kennzeichen › Symbole
 //
 // Bedienung wie ein Baum: Klick wählt und springt, Pfeil links/rechts klappt zu/auf, hoch/runter wandert, Enter springt,
@@ -16,6 +17,9 @@ import type { NavInfo } from "../ipc";
 import { structure, type DevTree } from "../plant/ipc_structure";
 import { store, useUi, view } from "../state";
 import { showSymbol } from "../plant/DeviceTree";
+import { focusObject, panelOf } from "./focus";
+import { proj } from "./ipc";
+import { filterTree, linkRows, plainLabel, type ObjectLinks, type ProjectTreeOut } from "./objectTree";
 
 export const STATE_LABEL: Record<NavInfo["state"], string> = {
   offen: "offen: im Prinzipschema, noch nicht im Stromlaufplan",
@@ -90,8 +94,16 @@ const jump = (page: number) => {
   if (page > 0) view.sheet?.scrollToPage(page);
 };
 
+/** Das Fenster eines Projektobjekts öffnen, auf dem Objekt. */
+const openObject = (id: string) => {
+  const panel = panelOf(id);
+  if (!panel) return;
+  focusObject(id);
+  store.set({ panel });
+};
+
 /** Alle sichtbaren Zeilen. `needle`: Suche (klein geschrieben), klappt Treffer auf. */
-function buildRows(pages: { num: number; title: string; kind: string }[], cur: number, nav: NavInfo[], dev: DevTree | null, needle: string): Row[] {
+function buildRows(pages: { num: number; title: string; kind: string }[], cur: number, nav: NavInfo[], dev: DevTree | null, needle: string, objs: ProjectTreeOut | null, links: Record<string, ObjectLinks>): Row[] {
   const rows: Row[] = [];
   const hit = (...s: (string | number | undefined)[]) => !needle || s.some((x) => x !== undefined && String(x).toLowerCase().includes(needle));
   const isOpen = (id: string) => !!needle || opened.has(id);
@@ -121,6 +133,29 @@ function buildRows(pages: { num: number; title: string; kind: string }[], cur: n
             for (const r of list) {
               const pages2 = [...r.principle_pages, ...r.electrical_pages];
               rows.push({ id: `n:${r.key}`, level: 3, key: r.aks || r.suggest || "–", label: r.title, end: pages2.map((p) => `B${p}`).join(" "), title: `${r.key}: ${STATE_LABEL[r.state]}`, parent: false, open: false, state: r.state, run: () => jump(r.electrical_pages[0] ?? r.principle_pages[0] ?? 0) });
+            }
+        }
+    }
+  }
+  // Projektobjekte mit ihren Verknüpfungen
+  if (objs?.has_project) {
+    const groups = filterTree(objs, needle);
+    if (groups.length > 0 || !needle) {
+      const open = isOpen("o");
+      rows.push({ id: "o", level: 1, label: "Projekt", end: String(groups.reduce((n, g) => n + g.items.length, 0)), parent: true, open, strong: true });
+      if (open)
+        for (const g of groups) {
+          const gid = `o:${g.kind}`;
+          const gopen = isOpen(gid);
+          rows.push({ id: gid, level: 2, label: g.label, end: String(g.items.length), parent: true, open: gopen });
+          if (gopen)
+            for (const it of g.items) {
+              const oid = `o:${it.id}`;
+              const oopen = !needle && opened.has(oid);
+              rows.push({ id: oid, level: 3, label: plainLabel(it), title: `${it.label}: Fenster öffnen`, parent: true, open: oopen, run: () => openObject(it.id) });
+              if (oopen)
+                for (const { arrow, link } of linkRows(links[it.id] ?? { to: [], from: [] }))
+                  rows.push({ id: `ol:${it.id}:${arrow}:${link.id}`, level: 4, key: arrow, label: `${link.kind_label} ${plainLabel(link)}`, title: `${arrow === "→" ? "verweist auf" : "wird verwiesen von"} ${link.label}`, parent: false, open: false, run: () => openObject(link.id) });
             }
         }
     }
@@ -175,7 +210,40 @@ export function ProjectTree({ onPageMenu }: { onPageMenu: (m: { x: number; y: nu
       alive = false;
     };
   }, [wantDev, nav, pages]);
-  const rows = useMemo(() => buildRows(pages, cur, nav, wantDev ? dev : null, needle), [pages, cur, nav, dev, wantDev, needle, ver]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Projektobjekte laden, wenn sie gebraucht werden; nach jeder Änderung am Projekt neu (Ereignis aus `afterChange`)
+  const wantObjs = opened.has("o") || !!needle;
+  const [objs, setObjs] = useState<ProjectTreeOut | null>(null);
+  const [links, setLinks] = useState<Record<string, ObjectLinks>>({});
+  const [changed, setChanged] = useState(0);
+  useEffect(() => {
+    const f = () => setChanged((n) => n + 1);
+    window.addEventListener("kloxy-project", f);
+    return () => window.removeEventListener("kloxy-project", f);
+  }, []);
+  const openIds = [...opened].filter((k) => k.startsWith("o:") && k.split(":").length === 3).map((k) => k.slice(2));
+  const openKey = openIds.join(",") + `|${ver}`;
+  useEffect(() => {
+    if (!wantObjs || pages.length === 0) return;
+    let alive = true;
+    void (async () => {
+      try {
+        const t = await proj.projectTree();
+        const known = new Set(t.groups.flatMap((g) => g.items.map((i) => i.id)));
+        const want = openIds.filter((id) => known.has(id));
+        const got = await Promise.all(want.map(async (id) => [id, await proj.objectLinks(id)] as const));
+        if (alive) {
+          setObjs(t.has_project ? t : null);
+          setLinks(Object.fromEntries(got));
+        }
+      } catch {
+        if (alive) setObjs(null);
+      }
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [wantObjs, pages, nav, changed, openKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  const rows = useMemo(() => buildRows(pages, cur, nav, wantDev ? dev : null, needle, wantObjs ? objs : null, links), [pages, cur, nav, dev, wantDev, needle, ver, objs, links, wantObjs]); // eslint-disable-line react-hooks/exhaustive-deps
   const box = useRef<HTMLDivElement>(null);
   const fi = Math.max(0, rows.findIndex((r) => r.id === focus));
   // der fokussierte Knoten bleibt sichtbar

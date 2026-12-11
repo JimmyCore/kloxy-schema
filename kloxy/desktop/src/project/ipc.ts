@@ -9,6 +9,7 @@ import type { DefEntry, ListDef, ListLibrary, Origin, Preview } from "../lists/l
 import type { AttributeDef, AttributesOut, ValueRow } from "./attributes";
 import type { OfferIn, OffersOut, OfferView, OrderStatus } from "./offers";
 import type { DocumentIn, DocumentsOut, Purpose } from "./documents";
+import type { ObjectLinks, ProjectTreeOut } from "./objectTree";
 import type { PlantOut, SpaceIn, StructureOut } from "./buildings";
 import type { AddressBook, BookCompany, BookOut, PartyRow } from "./addressBook";
 import type { Choice, Fact, ProjectState } from "./solutionLogic";
@@ -299,6 +300,8 @@ export const proj = {
   bookRemove: (key: string) => invoke<BookOut>("address_book_remove", { key }),
   bookImport: (file: string) => invoke<BookOut>("address_book_import", { file }),
 
+  projectTree: () => invoke<ProjectTreeOut>("project_tree"),
+  objectLinks: (id: string) => invoke<ObjectLinks>("object_links", { id }),
   documents: () => invoke<DocumentsOut>("documents"),
   documentsSync: () => invoke<CommandOut>("documents_sync"),
   documentSet: (id: string, document: DocumentIn) => invoke<CommandOut>("document_set", { id, document }),

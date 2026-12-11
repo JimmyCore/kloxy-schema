@@ -12,6 +12,7 @@ use kxcore::listtable::CellsOut;
 use kxcore::offers::{OfferIn, OfferView, OffersOut};
 use kxcore::parties::{BookOut, PartyRow};
 use kxcore::projdata::CompanyInfo;
+use kxcore::projecttree::{ObjectLinks, ProjectTreeOut};
 use kxcore::solution::ProjectState;
 use kxcore::{CommandOut, Flags, Workspace};
 use kxdocs::lists::{CellSet, DefEntry, ListData, ListDef, ListField, ListKindInfo, ListOverview, Origin, Preview};
@@ -190,6 +191,18 @@ pub async fn attribute_value_set(core: State<'_, CoreHandle>, holder: Holder, at
 }
 
 // ---------------------------------------------------------------- offers
+
+/// The objects of the open project by kind, for the project tree.
+#[tauri::command]
+pub async fn project_tree(core: State<'_, CoreHandle>) -> Result<ProjectTreeOut, String> {
+    core.call(|c| c.project_tree()).await
+}
+
+/// What an object refers to and what refers to it.
+#[tauri::command]
+pub async fn object_links(core: State<'_, CoreHandle>, id: ObjectId) -> Result<ObjectLinks, String> {
+    core.call(move |c| c.object_links(id)).await
+}
 
 /// The documents and issues of the open project.
 #[tauri::command]

@@ -6,6 +6,7 @@ import { Plus, Trash } from "@phosphor-icons/react";
 import { useEffect, useState } from "react";
 import type { CommandOut } from "../../ipc";
 import { closePanel } from "../../shell/panels/index";
+import { onFocus, takeFocus } from "../focus";
 import { proj } from "../ipc";
 import { countLabel, emptyPosition, money, offerIn, offerProblem, parseMoney, parsePercent, parseQuantity, percent, type Counted, type OfferIn, type OffersOut, type OfferView, type OrderStatus, type PositionIn } from "../offers";
 import { afterChange, Btn, Note, Section, useAction, Win } from "../projectUi";
@@ -70,7 +71,8 @@ export function OffersPanel() {
     }
   };
   useEffect(() => {
-    void run(() => load(null));
+    void run(() => load(takeFocus(["offer", "order"])));
+    return onFocus(["offer", "order"], (id) => void run(() => load(id)));
   }, []);
 
   const dirty = !!view && !!draft && JSON.stringify(offerIn(view)) !== JSON.stringify(draft);

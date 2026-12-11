@@ -248,6 +248,8 @@ fn main() {
             cmds_project::attribute_value_set,
             cmds_project::offers,
             cmds_project::offer,
+            cmds_project::project_tree,
+            cmds_project::object_links,
             cmds_project::documents,
             cmds_project::documents_sync,
             cmds_project::document_set,

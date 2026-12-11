@@ -2,6 +2,7 @@
 
 mod addressbook;
 mod attributes;
+mod baum;
 mod csv;
 mod daten;
 mod documents;

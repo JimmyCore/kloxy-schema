@@ -21,6 +21,7 @@ pub mod output;
 pub mod parties;
 pub(crate) mod pathguard;
 pub mod projdata;
+pub mod projecttree;
 mod projsettings;
 pub mod projtrans;
 pub mod recent;

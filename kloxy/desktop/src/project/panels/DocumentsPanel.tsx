@@ -5,6 +5,7 @@
 import { useEffect, useState } from "react";
 import type { CommandOut } from "../../ipc";
 import { closePanel } from "../../shell/panels/index";
+import { onFocus, takeFocus } from "../focus";
 import { documentIn, heldBy, holders, issueProblem, outdatedFor, type DocumentIn, type DocumentsOut, type Purpose } from "../documents";
 import { proj } from "../ipc";
 import { afterChange, Btn, Note, Section, useAction, Win } from "../projectUi";
@@ -33,7 +34,8 @@ export function DocumentsPanel() {
     setChosen((c) => c.filter((id) => d.documents.some((x) => x.id === id)));
   };
   useEffect(() => {
-    void run(() => load(null));
+    void run(() => load(takeFocus(["document", "issue"])));
+    return onFocus(["document", "issue"], (id) => void run(() => load(id)));
   }, []);
 
   const change = (f: () => Promise<CommandOut>, keep: string | null = cur) =>

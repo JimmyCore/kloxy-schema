@@ -5,6 +5,7 @@
 import { open } from "@tauri-apps/plugin-dialog";
 import { Trash } from "@phosphor-icons/react";
 import { useEffect, useMemo, useState } from "react";
+import { kindOf, onFocus, takeFocus } from "../focus";
 import type { CommandOut } from "../../ipc";
 import { closePanel } from "../../shell/panels/index";
 import { childKind, emptyAddress, mayLieIn, parentChoices, partyFor, plantIn, plantOut, plantProblem, PROGRESS, SPACE_KINDS, spaceIn, spaceLabel, spaceProblem, tree, withParty, type DevicePair, type PlantIn, type Progress, type SpaceIn, type SpaceKind, type StructureOut } from "../buildings";
@@ -38,8 +39,15 @@ export function BuildingsPanel() {
       setCur(r ? { what: "plant", id: r.id, v: plantIn(r) } : null);
     }
   };
+  const focusOn = (id: string) => {
+    const what = kindOf(id) === "plant" ? "plant" : "space";
+    setTab(what === "plant" ? "plants" : "spaces");
+    return load({ what, id });
+  };
   useEffect(() => {
-    void run(() => load());
+    const f = takeFocus(["plant", "space"]);
+    void run(() => (f ? focusOn(f) : load()));
+    return onFocus(["plant", "space"], (id) => void run(() => focusOn(id)));
   }, []);
 
   const rows = useMemo(() => (st ? tree(st.spaces) : []), [st]);
