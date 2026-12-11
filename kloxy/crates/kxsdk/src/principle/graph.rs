@@ -25,7 +25,7 @@ use kxewf::library::SymbolFile;
 use kxewf::session::nets::Severity;
 use kxewf::session::Session;
 use kxmodel::edit::{Appearance, Stroke};
-use kxmodel::{Devices, ElementId, Field, ShapeKind, Sheet};
+use kxmodel::{Devices, ElementId, ShapeKind, Sheet};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 /// A connection point of a symbol on the sheet.
@@ -165,14 +165,9 @@ pub fn build_from(page: i64, m: &Sheet, devs: &Devices, looks: &HashMap<ElementI
 
     // connection points with their names: the k-th `sPnt` of a device is the k-th point of its library symbol
     let mut by_sym: BTreeMap<Option<kxmodel::PlacementId>, Vec<usize>> = BTreeMap::new();
-    let mut port_objs: Vec<(ElementId, [f64; 2], Option<kxmodel::PlacementId>)> = Vec::new();
-    let mut points: Vec<&kxmodel::DevText> = m.dev_texts().filter(|t| t.field == Field::Point).collect();
-    points.sort_by_key(|t| (m.pos_of(t.id), t.id));
-    for t in points {
-        let Some(p) = t.at else { continue };
-        let sym = t.placement.or_else(|| m.device_of(t.id).and_then(|d| d.placement));
-        by_sym.entry(sym).or_default().push(port_objs.len());
-        port_objs.push((t.id, p, sym));
+    let port_objs = super::ports::points_of(m);
+    for (k, (_, _, sym)) in port_objs.iter().enumerate() {
+        by_sym.entry(*sym).or_default().push(k);
     }
     let mut named: Vec<PortRef> = Vec::new();
     for (k, (obj, at, sym)) in port_objs.iter().enumerate() {

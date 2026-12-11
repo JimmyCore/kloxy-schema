@@ -1,11 +1,12 @@
 //! Commands on principle pages, each one undo step:
 //! * `pr.assign`: `aks=H12.PU001` labels the selected principle symbol with the unit (the old label is replaced);
 //!   `aktion=entfernen` takes the label away; `ziel=text1;aks=…` writes the AKS into text field 1 of the selected device.
+//!   On a kloxy schematic only the part of a symbol linked with a device is there: its AKS and that of the device.
 //! * `pr.medium`: `medium=<name|code|number|leitung>`: the selected wires (with their run) get colour, width and
 //!   line style of the medium.
 //! * `pr.arrow`: `obj=N;x=..;y=..;weg=1|0`: flow arrow on the wire (with or against its direction).
 //! * `pr.label`: `obj=N;x=..;y=..`: code of the medium next to the wire.
-//! * `pr.link`: `bmk=-B7` links the selected principle symbol with the electrical device (also without AKS); the principle then shows
+//! * `pr.link` (EWF only): `bmk=-B7` links the selected principle symbol with the electrical device (also without AKS); the principle then shows
 //!   "-B7" and "/12.3", the device "/3.4" (`kxsdk::principle::xrefs`). `aktion=entfernen` removes the link.
 
 use crate::base::args::{get, parse_args};
@@ -14,7 +15,7 @@ use crate::out::out;
 use crate::plant::principle::{pick_medium, plant_edit};
 use crate::workspace::Workspace;
 use kxewf::session::chantext::{parse_aks, AksRule};
-use kxmodel::edit::{Edit, Look};
+use kxmodel::edit::{Edit, EditError, Look};
 use kxplant::principle::{dirty, Touch};
 use kxsdk::principle::media::{self, MediaTable};
 use kxsdk::{principle::arrows, principle::label};
@@ -166,22 +167,39 @@ fn drop_elec_ref(s: &mut kxewf::session::Session, m: &mut kxsdk::plant::aggregat
     m.elec_refs.retain(|r| r.sym != dev);
 }
 
+/// The element of placement `sym` on its sheet, with the sheet number.
+fn element_of(w: &Workspace, sym: kxmodel::PlacementId) -> Option<(i64, kxmodel::ElementId)> {
+    let page = w.doc.devices().placement(sym)?.page;
+    let m = w.doc.model(page)?;
+    m.devices.iter().find(|d| d.placement == Some(sym)).map(|d| (page, d.symbol))
+}
+
 /// AKS of a natively linked principle symbol: in `tx3` of part symbol and device (both carry the same texts).
 fn assign_native(w: &mut Workspace, page: i64, sym: kxmodel::PlacementId, master: kxmodel::PlacementId, aks: String) -> CommandOut {
-    plant_edit(w, move |s, _m| {
-        let n = s.set_sym_text(sym, "tx3", &aks) + s.set_sym_text(master, "tx3", &aks);
-        if s.sub_field_text(sym, "sTx3").is_empty() || n == 0 {
-            return Ok((format!("AKS {aks} steht schon da."), Touch::Nothing));
+    let (Some(a), Some(b)) = (element_of(w, sym), element_of(w, master)) else { return out(w, false, "Symbol nicht gefunden.", vec![]) };
+    let done = w.doc.edit(page, |s| {
+        for (at, id) in [a, b] {
+            kxsdk::ops::apply(s, at, |sheet| Edit::SetNumberedText { sheet, device: id, number: 3, text: aks.clone() })?;
         }
-        // a symbol without a field for the AKS gets one
-        let has = s.model(page).is_some_and(|m| m.texts_of(sym).any(|t| t.field == kxmodel::Field::Text(3)));
-        if !has {
-            let fields = vec![("sTx3", aks.clone())];
-            let at = label::native_layout(s, page, sym, &fields);
-            s.add_sub_fields(sym, &at);
+        Ok(())
+    });
+    match done {
+        Err(e) => out(w, false, e.to_string(), vec![]),
+        Ok(d) if d.changed == 0 => out(w, true, format!("AKS {aks} steht schon da."), vec![]),
+        Ok(_) => {
+            // EWF: a symbol without a field for the AKS gets one
+            if let Some(s) = w.doc.session.as_mut() {
+                let has = s.model(page).is_some_and(|m| m.texts_of(sym).any(|t| t.field == kxmodel::Field::Text(3)));
+                if !has {
+                    let at = label::native_layout(s, page, sym, &[("sTx3", aks.clone())]);
+                    s.add_sub_fields(sym, &at);
+                }
+            }
+            w.doc.touch_all();
+            let pages = w.doc.page_nums();
+            out(w, true, format!("AKS {aks} bei Symbol und Gerät eingetragen."), pages)
         }
-        Ok((format!("AKS {aks} bei Symbol und Gerät eingetragen."), Touch::All))
-    })
+    }
 }
 
 fn assign(w: &mut Workspace, args: &[(String, String)]) -> CommandOut {
@@ -194,16 +212,13 @@ fn assign(w: &mut Workspace, args: &[(String, String)]) -> CommandOut {
         let page = w.view.sel_page();
         let at = w.doc.model(page).and_then(|m| w.sel_ids().into_iter().find(|i| m.field_of(*i) == Some(&kxmodel::Field::Text(1))));
         let Some(idx) = at else { return out(w, false, "Dieses Symbol hat kein Textfeld für die AKS (Text 1).", vec![]) };
-        w.doc.checkpoint();
-        if let Err(e) = kxsdk::ops::set_text(w.doc.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl"), page, idx, &aks) {
-            w.doc.drop_checkpoint();
-            return out(w, false, e.to_string(), vec![]);
-        }
-        w.doc.touch(page);
-        return out(w, true, format!("AKS {aks} eingetragen."), vec![page]);
+        return match w.doc.edit(page, |s| kxsdk::ops::set_text(s, page, idx, &aks)) {
+            Ok(_) => out(w, true, format!("AKS {aks} eingetragen."), vec![page]),
+            Err(e) => out(w, false, e.to_string(), vec![]),
+        };
     }
     let Some((page, sym)) = selected_symbol(w) else { return out(w, false, "Kein Prinzip-Symbol gewählt.", vec![]) };
-    if !w.doc.session.as_ref().map(|s| s.is_principle_sheet(page)).unwrap_or(false) {
+    if !w.doc.is_principle_sheet(page) {
         return out(w, false, "Das Symbol steht nicht auf einem Prinzip-Blatt.", vec![]);
     }
     let remove = get(args, &["aktion", "action"]).map(|a| a.eq_ignore_ascii_case("entfernen")).unwrap_or(false);
@@ -215,11 +230,14 @@ fn assign(w: &mut Workspace, args: &[(String, String)]) -> CommandOut {
             return out(w, false, format!("„{aks}“ lässt sich nicht als AKS lesen (z. B. H12.PU001)."), vec![]);
         }
     }
-    if let Some(master) = w.doc.session.as_ref().and_then(|s| s.devices().placement(sym)?.master) {
+    if let Some(master) = w.doc.devices().placement(sym).and_then(|p| p.master) {
         if remove {
             return out(w, false, "Das Symbol ist mit dem Gerät verknüpft: „Verknüpfung lösen“ entfernt Kennzeichen und AKS.", vec![]);
         }
         return assign_native(w, page, sym, master, aks);
+    }
+    if w.doc.session.is_none() {
+        return out(w, false, "Das Symbol ist mit keinem Gerät verknüpft: bei einem kloxy-Projekt trägt nur ein verknüpftes Symbol die AKS.", vec![]);
     }
     let tpls = crate::plant::plantcmd::princ_templates();
     plant_edit(w, move |s, m| {
@@ -267,12 +285,11 @@ fn set_medium(w: &mut Workspace, args: &[(String, String)]) -> CommandOut {
     let page = w.view.sel_page();
     // the selected wires with their run (a pipe consists of several pieces)
     let lines: Vec<kxmodel::ElementId> = {
-        let Some(s) = w.doc.session.as_ref() else { return out(w, false, "Kein Schema geöffnet.", vec![]) };
-        let Some(d) = s.model(page) else { return out(w, false, "Kein Blatt gewählt.", vec![]) };
+        let (Some(d), Some(fabric)) = (w.doc.model(page), w.doc.fabric(page)) else { return out(w, false, "Kein Blatt gewählt.", vec![]) };
         let mut v: Vec<kxmodel::ElementId> = Vec::new();
         for i in w.sel_ids() {
             if d.is_line(i) {
-                for c in s.wire_chain(page, i) {
+                for c in fabric.chain(i) {
                     if d.is_line(c) && !v.contains(&c) {
                         v.push(c);
                     }
@@ -286,16 +303,16 @@ fn set_medium(w: &mut Workspace, args: &[(String, String)]) -> CommandOut {
     if lines.is_empty() {
         return out(w, false, "Keine Leitung gewählt.", vec![]);
     }
-    w.doc.checkpoint();
-    let s = w.doc.session.as_mut().expect("Schema offen: weiter oben in dieser Funktion geprüft");
     let stroke = kxewf::session::store::stroke_of_style(&style);
-    for look in [Look::LineWidth(stroke.width), Look::LineColor(stroke.color), Look::Dash(stroke.dash)] {
-        if let Err(e) = kxsdk::ops::apply(s, page, |sheet| Edit::Restyle { sheet, ids: lines.clone(), look }) {
-            w.doc.drop_checkpoint();
-            return out(w, false, e.to_string(), vec![]);
+    let done = w.doc.edit(page, |s| {
+        for look in [Look::LineWidth(stroke.width), Look::LineColor(stroke.color), Look::Dash(stroke.dash)] {
+            kxsdk::ops::apply(s, page, |sheet| Edit::Restyle { sheet, ids: lines.clone(), look })?;
         }
+        Ok(())
+    });
+    if let Err(e) = done {
+        return out(w, false, e.to_string(), vec![]);
     }
-    w.doc.touch(page);
     let what = medium.as_ref().map(|m| m.name.to_string()).unwrap_or_else(|| "Leitung (Elektro)".into());
     out(w, true, format!("{} Leitungsstück{} als {what} gezeichnet.", lines.len(), if lines.len() == 1 { "" } else { "e" }), vec![page])
 }
@@ -307,18 +324,18 @@ fn decor(w: &mut Workspace, args: &[(String, String)], arrow: bool) -> CommandOu
     let (Some(o), Some(x), Some(y)) = (obj, num("x"), num("y")) else { return out(w, false, "Leitung und Stelle angeben (obj=…;x=…;y=…).", vec![]) };
     let along = get(args, &["weg"]).map(|v| v.trim() != "0").unwrap_or(true);
     let table = MediaTable::load(&crate::base::settings::media_dir());
-    let found = w.doc.session.as_ref().and_then(|s| Some((s.doc(page)?.obj(o)?, s.model(page)?))).and_then(|(ob, m)| {
+    let found = w.doc.model(page).and_then(|m| {
         let (a, b) = m.line_ends(o)?;
-        Some((a, b, table.medium_of(&ob.style).cloned()?))
+        let stroke = w.doc.appearances(page).remove(&o)?.stroke?;
+        Some((a, b, table.medium_of_stroke(&stroke).cloned()?))
     });
     let Some((a, b, medium)) = found else { return out(w, false, "Diese Leitung hat kein Medium (erst „Als Medium zeichnen“).", vec![]) };
-    w.doc.checkpoint();
-    let s = w.doc.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl");
-    let new = if arrow { arrows::place_arrow(s, page, &medium, a, b, [x, y], along) } else { arrows::place_label(s, page, &medium, a, b, [x, y]) };
-    if new.is_none() {
-        w.doc.drop_checkpoint();
-        return out(w, false, "Hier lässt sich nichts setzen.", vec![]);
+    let done = w.doc.edit(page, |s| {
+        let new = if arrow { arrows::place_arrow(s, page, &medium, a, b, [x, y], along) } else { arrows::place_label(s, page, &medium, a, b, [x, y]) };
+        new.map(|_| ()).ok_or_else(|| EditError::Refused("Hier lässt sich nichts setzen.".into()))
+    });
+    match done {
+        Ok(_) => out(w, true, if arrow { "Fliesspfeil gesetzt." } else { "Kürzel gesetzt." }, vec![page]),
+        Err(e) => out(w, false, e.to_string(), vec![]),
     }
-    w.doc.touch(page);
-    out(w, true, if arrow { "Fliesspfeil gesetzt." } else { "Kürzel gesetzt." }, vec![page])
 }

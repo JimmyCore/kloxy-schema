@@ -2525,3 +2525,274 @@ fn wire_numbers_are_written_on_a_kloxy_schematic_as_on_its_original() {
     let r = same_answer(&mut ewf, &mut k, "cable.wirenums", Some("entfernen"));
     assert!(r.ok && r.message.contains("keine"), "nothing left to remove: {}", r.message);
 }
+
+/// Where the principle sheet has room for a short pipe: below its lowest element, at the paper's left edge.
+fn free_stretch(w: &Workspace, num: i64) -> ([f64; 2], [f64; 2]) {
+    let paper = w.doc.header(num).unwrap().paper;
+    let from = [paper[0] + paper[2] * 0.06, paper[1] + paper[3] * 0.06];
+    (from, [from[0] + 60.0, from[1]])
+}
+
+/// What a pipe command leaves on a sheet: drawing order, wires and texts, and what the style of every wire says.
+fn pipework(w: &Workspace, num: i64) -> (State, Vec<(kxmodel::ElementId, Option<String>)>) {
+    let table = kxsdk::principle::media::MediaTable::default();
+    let looks = w.doc.appearances(num);
+    let media = w.doc.model(num).unwrap().wires.iter().map(|x| (x.id, looks.get(&x.id).and_then(|a| a.stroke.as_ref()).and_then(|s| table.medium_of_stroke(s)).map(|m| m.name.to_string()))).collect();
+    (state(w, num), media)
+}
+
+/// A pipe is drawn with a medium, a flow arrow and a short name the same on both stores, each one undo step; refused
+/// input leaves no step.
+#[test]
+fn pipes_are_drawn_on_a_kloxy_schematic_as_on_its_original() {
+    let _einst = kxcore::settings::SettingsHere::enter();
+    let (mut ewf, mut k, _p) = pair("kxs-pipe");
+    let num = 100;
+    let (from, to) = free_stretch(&ewf, num);
+    let ports = |w: &Workspace| kxcore::principle::pipe_ports(w, num).into_iter().map(|p| (p.pt, p.sym)).collect::<Vec<_>>();
+    assert!(!ports(&k).is_empty());
+    assert_eq!(ports(&k), ports(&ewf), "the pipe connections of the sheet");
+    let start = pipework(&k, num);
+    assert_eq!(start, pipework(&ewf, num));
+    let plan = |w: &mut Workspace| kxcore::principle::pipe_plan(w, num, from, [to[0] + 1.0, to[1] + 2.0], Some("HV"), None);
+    assert_eq!(plan(&mut ewf), plan(&mut k));
+    assert_eq!(start, pipework(&k, num), "a plan changes nothing");
+    let arg = format!("blatt={num};medium=Heizung Vorlauf;von={},{};nach={},{};pfeil=vor;kuerzel=ja", from[0], from[1], to[0], to[1]);
+    let r = same_answer(&mut ewf, &mut k, "pr.pipe", Some(&arg));
+    assert!(r.ok && r.message.contains("Heizung Vorlauf") && r.message.contains("Fliesspfeil") && r.message.contains("Kürzel"), "{}", r.message);
+    assert_eq!(apart(&k, &ewf, num), Apart::default());
+    let drawn = pipework(&k, num);
+    assert_eq!(drawn, pipework(&ewf, num));
+    assert!(drawn.1.iter().any(|w| w.1.as_deref() == Some("Heizung Vorlauf")), "the pipe carries its medium");
+    assert!(drawn.0 .2.contains(&"HV".to_string()), "the short name");
+    assert!(exec(&mut k, "edit.undo").ok);
+    assert_eq!(pipework(&k, num), start, "one step takes the pipe back");
+    assert!(!k.flags().can_undo);
+    // refused: not a principle sheet, no end, an unknown medium, an arrow without a medium
+    for arg in ["blatt=102;medium=HV;von=100,100;nach=200,200", "blatt=100", "blatt=100;medium=Zauberwasser;von=100,100;nach=200,200", "blatt=100;von=100,100;nach=200,200;pfeil=vor"] {
+        let r = same_answer(&mut ewf, &mut k, "pr.pipe", Some(arg));
+        assert!(!r.ok, "{arg}: {}", r.message);
+    }
+    assert_eq!(pipework(&k, num), start);
+    assert!(!k.flags().can_undo);
+}
+
+/// The pipe tool previews a route under the pointer and draws it with two clicks, the same on both stores.
+#[test]
+fn the_pipe_tool_draws_on_a_kloxy_schematic_as_on_its_original() {
+    let _einst = kxcore::settings::SettingsHere::enter();
+    let (mut ewf, mut k, _p) = pair("kxs-pipetool");
+    let num = 100;
+    let (from, to) = free_stretch(&ewf, num);
+    let start = pipework(&k, num);
+    for w in [&mut ewf, &mut k] {
+        w.view.set_sel_page(num);
+        assert!(kxcore::exec_arg(w, "pr.pipe", Some("medium=Zuluft;pfeil=vor")).ok);
+    }
+    let (mut previews, mut hints) = (Vec::new(), Vec::new());
+    for w in [&mut ewf, &mut k] {
+        let mv = w.input(ev("move", num, from));
+        assert!(mv.snap.is_some());
+        assert!(w.input(ev("down", num, from)).committed.is_none(), "the first click sets the start");
+        let mv = w.input(ev("move", num, to));
+        previews.push(mv.preview.clone());
+        hints.push(mv.hint.clone());
+        assert!(w.input(ev("down", num, to)).committed.is_some());
+    }
+    assert!(!previews[0].is_empty(), "a preview of the route");
+    assert_eq!((&previews[0], &hints[0]), (&previews[1], &hints[1]));
+    assert_eq!(apart(&k, &ewf, num), Apart::default());
+    assert_eq!(pipework(&k, num), pipework(&ewf, num));
+    assert_ne!(pipework(&k, num), start);
+    assert!(exec(&mut k, "edit.undo").ok);
+    assert_eq!(pipework(&k, num), start);
+    // the tool does not draw on an electrical sheet
+    let out = k.input(ev("down", 102, [100.0, 100.0]));
+    assert!(out.committed.is_none());
+}
+
+/// The selected pipes get the colour, width and dashes of a medium, and a flow arrow and a short name go onto a pipe of a
+/// medium, the same on both stores, each one undo step.
+#[test]
+fn media_arrows_and_short_names_are_set_on_a_kloxy_schematic_as_on_its_original() {
+    let _einst = kxcore::settings::SettingsHere::enter();
+    let (mut ewf, mut k, _p) = pair("kxs-medium");
+    let num = 100;
+    let wire = k.doc.model(num).unwrap().wires[0].id;
+    let start = pipework(&k, num);
+    for w in [&mut ewf, &mut k] {
+        w.select_ids(num, [wire]);
+    }
+    let r = same_answer(&mut ewf, &mut k, "pr.medium", Some("medium=Zuluft"));
+    assert!(r.ok && r.message.contains("als Zuluft gezeichnet"), "{}", r.message);
+    let styled = pipework(&k, num);
+    assert_eq!(styled, pipework(&ewf, num));
+    assert_eq!(styled.1.iter().find(|w| w.0 == wire).unwrap().1.as_deref(), Some("Zuluft"));
+    assert_eq!(apart(&k, &ewf, num), Apart::default());
+    // a flow arrow and the short name on the run, at a spot near its start
+    let (a, _) = k.doc.model(num).unwrap().line_ends(wire).unwrap();
+    let at = format!("obj={};x={};y={}", wire.as_u32(), a[0] + 1.0, a[1] + 1.0);
+    let r = same_answer(&mut ewf, &mut k, "pr.arrow", Some(&format!("{at};weg=1")));
+    assert!(r.ok && r.message.contains("Fliesspfeil"), "{}", r.message);
+    let r = same_answer(&mut ewf, &mut k, "pr.label", Some(&at));
+    assert!(r.ok && r.message.contains("Kürzel"), "{}", r.message);
+    assert_eq!(apart(&k, &ewf, num), Apart::default());
+    assert_eq!(pipework(&k, num), pipework(&ewf, num));
+    assert!(pipework(&k, num).0 .2.contains(&"ZUL".to_string()), "the short name of the medium");
+    assert!(!same_answer(&mut ewf, &mut k, "pr.medium", Some("medium=Zauberwasser")).ok);
+    // every step is one undo step: label, arrow, medium
+    for _ in 0..3 {
+        assert!(exec(&mut k, "edit.undo").ok && exec(&mut ewf, "edit.undo").ok);
+    }
+    assert_eq!(pipework(&k, num), start);
+    assert_eq!(pipework(&ewf, num), start);
+    assert!(!k.flags().can_undo);
+    // a plain line has no medium to put an arrow or a short name beside
+    for w in [&mut ewf, &mut k] {
+        w.select_ids(num, [wire]);
+    }
+    assert!(same_answer(&mut ewf, &mut k, "pr.medium", Some("medium=leitung")).ok);
+    assert_eq!(pipework(&k, num), pipework(&ewf, num));
+    let r = same_answer(&mut ewf, &mut k, "pr.arrow", Some(&at));
+    assert!(!r.ok && r.message.contains("kein Medium"), "{}", r.message);
+}
+
+/// The numbered texts of a placement.
+type Numbered = Vec<(u8, String)>;
+
+/// Texts of a placement by number, and of its main symbol.
+fn aks_of(w: &Workspace, sym: kxmodel::PlacementId) -> (Numbered, Option<Numbered>) {
+    let devs = w.doc.devices();
+    let p = devs.placement(sym).unwrap();
+    (p.texts.clone(), p.master.and_then(|m| devs.placement(m)).map(|m| m.texts.clone()))
+}
+
+/// The AKS goes into the principle symbol and its device the same on both stores, one undo step; a symbol without a device
+/// carries its AKS as a text group on EWF only.
+#[test]
+fn the_aks_of_a_principle_symbol_is_set_on_a_kloxy_schematic_as_on_its_original() {
+    let _einst = kxcore::settings::SettingsHere::enter();
+    let (mut ewf, mut k, _p) = pair("kxs-aks");
+    let num = 100;
+    let m = k.doc.model(num).unwrap();
+    let linked = m.devices.iter().find(|d| d.tag() == "-104R4").expect("the linked sensor");
+    let (sym, element) = (linked.placement.unwrap(), linked.symbol);
+    let start = aks_of(&k, sym);
+    assert_eq!(start, aks_of(&ewf, sym));
+    assert_eq!(start.0.iter().find(|t| t.0 == 3).map(|t| t.1.as_str()), Some("L01.TF01"));
+    for w in [&mut ewf, &mut k] {
+        w.select_ids(num, [element]);
+    }
+    let r = same_answer(&mut ewf, &mut k, "pr.assign", Some("aks=L01.TF09"));
+    assert!(r.ok && r.message.contains("bei Symbol und Gerät eingetragen"), "{}", r.message);
+    let set = aks_of(&k, sym);
+    assert_eq!(set, aks_of(&ewf, sym));
+    assert_eq!(set.0.iter().find(|t| t.0 == 3).map(|t| t.1.as_str()), Some("L01.TF09"));
+    assert_eq!(set.1.as_ref().and_then(|t| t.iter().find(|t| t.0 == 3)).map(|t| t.1.as_str()), Some("L01.TF09"), "the device carries it too");
+    assert_eq!(apart(&k, &ewf, num), Apart::default());
+    // the same AKS again is no step; refused input leaves none either
+    let r = same_answer(&mut ewf, &mut k, "pr.assign", Some("aks=L01.TF09"));
+    assert!(r.ok && r.message.contains("steht schon da"), "{}", r.message);
+    for arg in ["aks=", "aks=kein Kennzeichen", "aktion=entfernen;aks=L01.TF09"] {
+        assert!(!same_answer(&mut ewf, &mut k, "pr.assign", Some(arg)).ok, "{arg}");
+    }
+    assert!(exec(&mut k, "edit.undo").ok);
+    assert_eq!(aks_of(&k, sym), start);
+    assert!(!k.flags().can_undo, "one step");
+    // the text field of the AKS itself
+    let field = m.dev_texts().find(|t| t.field == kxmodel::Field::Text(3) && t.placement == Some(sym)).expect("the AKS field").id;
+    for w in [&mut ewf, &mut k] {
+        w.select_ids(num, [field]);
+    }
+    let r = same_answer(&mut ewf, &mut k, "pr.assign", Some("ziel=text1;aks=L01.XX"));
+    assert_eq!((r.ok, r.message.as_str()), (false, "Dieses Symbol hat kein Textfeld für die AKS (Text 1)."));
+    let text1 = m.dev_texts().find(|t| t.field == kxmodel::Field::Text(1) && t.placement == Some(sym)).map(|t| t.id);
+    if let Some(text1) = text1 {
+        for w in [&mut ewf, &mut k] {
+            w.select_ids(num, [text1]);
+        }
+        let r = same_answer(&mut ewf, &mut k, "pr.assign", Some("ziel=text1;aks=Halle Nord"));
+        assert!(r.ok && r.message.contains("eingetragen"), "{}", r.message);
+        assert_eq!(texts_shown(&k, num), texts_shown(&ewf, num));
+        assert!(texts_shown(&k, num).contains(&"Halle Nord".to_string()));
+        assert!(exec(&mut k, "edit.undo").ok);
+        assert!(!texts_shown(&k, num).contains(&"Halle Nord".to_string()));
+    }
+    // a symbol without a device: a text group on EWF, nothing to hold it on kloxy
+    let bare = m.devices.iter().find(|d| d.tag().is_empty()).expect("a principle symbol without a device").symbol;
+    for w in [&mut ewf, &mut k] {
+        w.select_ids(num, [bare]);
+    }
+    let (a, b) = (kxcore::exec_arg(&mut ewf, "pr.assign", Some("aks=L01.PU01")), kxcore::exec_arg(&mut k, "pr.assign", Some("aks=L01.PU01")));
+    assert!(a.ok, "{}", a.message);
+    assert!(!b.ok && b.message.contains("mit keinem Gerät verknüpft"), "{}", b.message);
+    assert!(!k.flags().can_undo);
+}
+
+/// The text of every device field on a sheet, in drawing order.
+fn texts_shown(w: &Workspace, num: i64) -> Vec<String> {
+    w.doc.model(num).unwrap().dev_texts().map(|t| t.text.clone()).collect()
+}
+
+/// The catalog command reads and starts the company's catalog the same on both stores.
+#[test]
+fn the_catalog_command_answers_on_a_kloxy_schematic_as_on_its_original() {
+    let _einst = kxcore::settings::SettingsHere::enter();
+    let (mut ewf, mut k, _p) = pair("kxs-catalog");
+    let t = kxtest::Temp::new("kxs-catalog-dir");
+    let dir = t.join("Katalog");
+    let at = format!("katalog={}", dir.display());
+    let empty = same_answer(&mut ewf, &mut k, "pr.catalog", Some(&at));
+    assert!(empty.ok && empty.message.contains("Kein Katalog"), "{}", empty.message);
+    // each store starts a catalog of its own: the same answer but for the folder
+    let other = t.join("Katalog2");
+    let (a, b) = (
+        kxcore::exec_arg(&mut ewf, "pr.catalog", Some(&format!("{at};aktion=startkatalog"))),
+        kxcore::exec_arg(&mut k, "pr.catalog", Some(&format!("katalog={};aktion=startkatalog", other.display()))),
+    );
+    assert!(a.ok && a.message.contains("Startkatalog angelegt: 18"), "{}", a.message);
+    assert!(b.ok && b.message.contains("Startkatalog angelegt: 18"), "{}", b.message);
+    assert!(!kxcore::exec_arg(&mut k, "pr.catalog", Some(&format!("{at};aktion=startkatalog"))).message.contains("angelegt: 18"), "an existing catalog is kept");
+    let r = same_answer(&mut ewf, &mut k, "pr.catalog", Some(&at));
+    assert!(r.ok && r.message.contains("Aggregattypen"), "{}", r.message);
+    let r = same_answer(&mut ewf, &mut k, "pr.catalog", Some(&format!("{at};suche=Pumpe")));
+    assert!(r.ok && r.message.contains("Treffer"), "{}", r.message);
+    assert!(!same_answer(&mut ewf, &mut k, "pr.catalog", Some(&format!("{at};aktion=quatsch"))).ok);
+    assert!(!k.info().dirty);
+}
+
+/// The folders of the pages are kept next to a kloxy project as next to an EWF one: the same tree after each command, and
+/// the tree is there again when the project is opened anew.
+#[test]
+fn the_page_folders_work_on_a_kloxy_schematic_as_on_its_original() {
+    let _einst = kxcore::settings::SettingsHere::enter();
+    let (mut ewf, mut k, p) = pair("kxs-folders");
+    let tree = |w: &mut Workspace| serde_json::to_value(w.doc.folders_tree()).unwrap();
+    assert!(tree(&mut k)["available"].as_bool().unwrap());
+    assert_eq!(tree(&mut k), tree(&mut ewf));
+    assert!(same_answer(&mut ewf, &mut k, "proj.folders", Some("aktion=neu;name=Lüftung")).ok);
+    let id = tree(&mut k)["roots"][0]["id"].as_u64().expect("the new folder");
+    assert!(same_answer(&mut ewf, &mut k, "proj.folders", Some(&format!("aktion=blatt_dazu;id={id};blatt=102"))).ok);
+    assert!(same_answer(&mut ewf, &mut k, "proj.folders", Some("aktion=intelligent;anl=L01;name=Anlage L01")).ok);
+    assert!(!same_answer(&mut ewf, &mut k, "proj.folders", Some(&format!("aktion=blatt_dazu;id={id};blatt=999"))).ok);
+    assert_eq!(tree(&mut k), tree(&mut ewf));
+    assert_eq!(tree(&mut k)["roots"][0]["pages"][0]["num"].as_i64(), Some(102));
+    // the tree is not part of the schematic: no undo step, no change to save
+    assert!(!k.flags().can_undo && !k.info().dirty);
+    let mut again = Workspace::open(&p.path().with_extension("kxs"));
+    assert_eq!(tree(&mut again), tree(&mut k));
+}
+
+/// What keeps its data in the plant model of EWF projects says so on a kloxy schematic, and changes nothing.
+#[test]
+fn the_plant_model_commands_still_need_an_ewf_project() {
+    let _einst = kxcore::settings::SettingsHere::enter();
+    let (_ewf, mut k, _p) = pair("kxs-plant-only");
+    let start = k.doc.model(100).unwrap().order.clone();
+    for cmd in ["pr.aggregate", "pr.datapoint", "pr.reconcile", "pr.typical", "tool.typical", "pr.rename", "pr.link", "pr.chain"] {
+        let r = kxcore::exec_arg(&mut k, cmd, Some("blatt=100"));
+        assert!(!r.ok && r.message == kxcore::commands::EWF_ONLY, "{cmd}: {}", r.message);
+    }
+    assert_eq!(k.doc.model(100).unwrap().order, start);
+    assert!(!k.flags().can_undo);
+}
