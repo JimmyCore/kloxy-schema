@@ -62,6 +62,10 @@ pub struct Document {
     pub(crate) project_left: Option<crate::docs::solution::ProjectLink>,
     /// project values taken over when the schematic opened
     pub(crate) project_taken: usize,
+    /// the tags of the devices at the last look (`follow_device_scopes`)
+    pub(crate) seen_tags: Option<crate::docs::devicescopes::SeenTags>,
+    /// the devices of the other schematics of the project by file, for the quantities of offers
+    pub(crate) side_devices: HashMap<PathBuf, crate::docs::offerdevices::SideDevices>,
     /// navigator, findings and I/O list per revision
     pub(crate) lists: crate::plant::project::ListsCache,
     /// check, simulation and revision view

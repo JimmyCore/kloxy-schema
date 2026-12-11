@@ -220,15 +220,21 @@ impl Workspace {
     /// cannot be counted.
     fn offer_values(&mut self, offer: &Offer) -> (Vec<(f64, Option<Money>)>, Vec<String>) {
         let paths = default_paths();
+        let stated = |offer: &Offer| offer.positions.iter().map(|x| (x.quantity.stated().unwrap_or(0.0), x.price.stated())).collect();
+        if self.doc.project.is_none() {
+            return (stated(offer), vec!["Das Schema gehört zu keinem Projekt: es gelten nur die festgehaltenen Werte.".into()]);
+        }
+        let (devices, mut notes) = self.doc.project_devices();
         let d = &mut self.doc;
-        let (Some(s), Some(link)) = (d.session.as_mut(), d.project.as_ref()) else {
-            let fallback = offer.positions.iter().map(|x| (x.quantity.stated().unwrap_or(0.0), x.price.stated())).collect();
-            return (fallback, vec!["Mengen werden in EWF-Schemas gezählt; in diesem Schema gelten nur die festgehaltenen Werte.".into()]);
-        };
+        let Some(link) = d.project.as_ref() else { return (stated(offer), notes) };
         let src = Sources { plant: d.kp.as_ref(), articles: &paths, project: Some(&link.project) };
-        match of::values_now(s, src, &link.project, offer) {
-            Ok(v) => (v, Vec::new()),
-            Err(e) => (offer.positions.iter().map(|x| (x.quantity.stated().unwrap_or(0.0), x.price.stated())).collect(), vec![e]),
+        let mut over = of::Schematics { devices, session: d.session.as_mut() };
+        match of::values_now(&mut over, src, &link.project, offer) {
+            Ok(v) => (v, notes),
+            Err(e) => {
+                notes.push(e);
+                (stated(offer), notes)
+            }
         }
     }
 
@@ -317,17 +323,19 @@ impl Workspace {
             Err(e) => return out(self, false, e, vec![]),
         };
         let paths = default_paths();
+        let (devices, side_notes) = self.doc.project_devices();
         let read = {
             let d = &mut self.doc;
-            match (d.session.as_mut(), d.project.as_ref()) {
-                (Some(s), Some(link)) => of::from_model(s, Sources { plant: d.kp.as_ref(), articles: &paths, project: Some(&link.project) }, &link.project),
-                _ => Err("Positionen aus dem Modell gibt es vorerst nur in EWF-Schemas eines Projekts.".into()),
+            match d.project.as_ref() {
+                Some(link) => of::from_model(&of::Schematics { devices, session: None }, Sources { plant: d.kp.as_ref(), articles: &paths, project: Some(&link.project) }, &link.project),
+                None => Err("Positionen aus dem Modell gibt es nur in einem Projekt.".into()),
             }
         };
-        let (new, notes) = match read {
+        let (new, mut notes) = match read {
             Ok(x) => x,
             Err(e) => return out(self, false, e, vec![]),
         };
+        notes.extend(side_notes);
         self.project_change(|p| {
             let mut o = p.objects().offers.get(oid).cloned().ok_or("Diese Offerte gibt es nicht mehr.")?;
             if o.status != OfferStatus::Draft {

@@ -103,3 +103,41 @@ fn a_plant_says_who_takes_which_part_of_the_work_and_a_device_can_differ() {
     let twice = PlantIn { scopes: vec![supply(installer), supply(installer)], devices: vec![], ..x };
     assert!(!w.project_plant_set(Some(plant.id), twice).ok);
 }
+
+#[test]
+fn a_renamed_device_keeps_its_exception_in_the_scope_split() {
+    use kxcore::buildings::{DeviceScopesIn, ScopeIn};
+    use kxproject::addressbook::BookCompany;
+    use kxproject::{Company, PartyRole, Scope};
+    let p = kxtest::Projekt::mehrzweckhalle("kxcore-scopes-rename");
+    let _here = kxcore::projdata::CompanyDirHere::enter(p.firma());
+    let mut w = Workspace::open(p.path());
+    assert!(w.project_create().ok);
+    let key = w.address_book_set("", BookCompany { company: Company { name: "Elektro Muster AG".into(), ..Company::default() }, ..BookCompany::default() }).unwrap().key;
+    assert!(w.project_party_add(PartyRole::Installer, &key, &[]).ok);
+    let st = w.project_structure();
+    let installer = st.parties[0].0;
+    // a device with several views: typing a tag at its main view renames the device
+    let devices = w.doc.book().unwrap().devices();
+    let several = |t: &String| devices.by_tag(t).is_some_and(|d| d.placements.len() > 1 && devices.placements_of(d.id).any(|p| p.role == kxmodel::Role::Main && p.master.is_none()));
+    let plant = st.plants.iter().find(|x| x.device_tags.iter().any(several)).expect("a plant with a device of several views").clone();
+    let tag = plant.device_tags.iter().find(|t| several(t)).unwrap().clone();
+    let own = |tag: &str| DeviceScopesIn { tag: tag.into(), scopes: vec![ScopeIn { scope: Scope::Commissioning, party: installer }] };
+    let x = PlantIn { code: plant.code.clone(), name: plant.name.clone(), progress: plant.progress, devices: vec![own(&tag)], ..PlantIn::default() };
+    assert!(w.project_plant_set(Some(plant.id), x).ok);
+    let exceptions = |w: &Workspace| w.project_structure().plants.into_iter().find(|y| y.id == plant.id).unwrap().devices;
+
+    // select the device and give it another tag
+    let device = devices.by_tag(&tag).expect("the device");
+    let placement = devices.placements_of(device.id).find(|p| p.role == kxmodel::Role::Main).expect("its main placement").clone();
+    let symbol = w.doc.model(placement.page).unwrap().devices.iter().find(|d| d.placement == Some(placement.id)).expect("its symbol").symbol;
+    w.select_ids(placement.page, [symbol]);
+    let new = format!("{}99", tag.trim_end_matches(|c: char| c.is_ascii_digit()));
+    let r = kxcore::exec_arg(&mut w, "dev.tag", Some(&format!("-{new}")));
+    assert!(r.ok, "{}", r.message);
+    assert_eq!(exceptions(&w), vec![own(&new)], "the exception went with the tag");
+    assert!(w.undo());
+    assert_eq!(exceptions(&w), vec![own(&tag)], "undo brings the old tag back with it");
+    assert!(w.redo());
+    assert_eq!(exceptions(&w), vec![own(&new)]);
+}

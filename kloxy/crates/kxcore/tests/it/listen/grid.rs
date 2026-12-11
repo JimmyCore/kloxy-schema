@@ -112,3 +112,24 @@ fn a_paste_with_a_cell_that_cannot_be_set_changes_nothing_and_names_the_cell() {
     assert!(w.undo());
     assert_eq!(w.doc.table_data("klemmen").unwrap().rows, before.rows);
 }
+
+#[test]
+fn a_cell_of_a_locked_device_changes_its_data_but_not_its_shape() {
+    let p = kxtest::Projekt::mehrzweckhalle("kxcore-grid-locked");
+    let mut w = Workspace::open(p.path());
+    let before = w.doc.table_data("geraete").unwrap();
+    let row = before.refs.iter().find(|r| !r.syms.is_empty()).expect("a device row").clone();
+    let sheet = w.doc.session.as_ref().unwrap().model(row.page).unwrap();
+    let members: Vec<kxmodel::ElementId> = sheet.devices.iter().filter(|d| d.placement.is_some_and(|id| row.syms.contains(&id))).flat_map(|d| d.members.iter().copied()).collect();
+    assert!(!members.is_empty());
+    w.select_ids(row.page, members);
+    assert!(kxcore::exec(&mut w, "mod.lock").ok);
+    w.view.clear_selection();
+
+    // the article is data: a lock on the drawing does not stop it, and the step is checked by the rules all the same
+    let cells = vec![CellSet { field: ListField::Typ, syms: row.syms.clone(), value: "KX-GESPERRT".into() }];
+    let out = w.list_set_cells(&cells, false).unwrap();
+    assert_eq!((out.set, out.refused.len()), (1, 0), "{}", out.message);
+    assert!(w.undo());
+    assert_eq!(w.doc.table_data("geraete").unwrap().rows, before.rows);
+}

@@ -69,3 +69,48 @@ fn a_sent_offer_shows_the_quantity_a_deleted_device_changed() {
     assert!(w.undo());
     assert!(w.offers().offers.iter().all(|o| !o.name.ends_with("V2")));
 }
+
+#[test]
+fn quantities_are_counted_over_every_schematic_of_the_project_and_on_a_kloxy_schematic() {
+    let p = kxtest::Projekt::mehrzweckhalle("kxcore-offers-all");
+    let _here = kxcore::projdata::CompanyDirHere::enter(p.firma());
+    let mut w = Workspace::open(p.path());
+    assert!(w.project_create().ok);
+    let key = w.address_book_set("", BookCompany { company: Company { name: "Gemeinde Nord".into(), ..Company::default() }, ..BookCompany::default() }).unwrap().key;
+    assert!(w.project_party_add(PartyRole::Client, &key, &[]).ok);
+    let client = w.offers().parties[0].0;
+    assert!(w.offer_new(client).ok);
+    let id = w.offers().offers[0].id;
+    assert!(w.offer_from_model(id).ok);
+    let alone = w.offer(id).unwrap();
+    assert!(alone.notes.is_empty(), "{:?}", alone.notes);
+    // a counted position of terminals, which every schematic draws on its own
+    let terminals = kxcore::offers::PositionIn { text: "Klemmen".into(), unit: "St".into(), counted: true, what: kxproject::Counted::Terminals, price: 100, ..Default::default() };
+    let mut x = OfferIn { number: alone.number.clone(), customer: Some(client), vat: alone.vat, ..OfferIn::default() };
+    x.positions = alone.positions.iter().map(|p| p.input.clone()).chain([terminals]).collect();
+    assert!(w.offer_set(id, x).ok);
+    let one = w.offer(id).unwrap();
+    let (devices, terminals_one) = (one.positions[0].quantity_used, one.positions.last().unwrap().quantity_used);
+    assert!(terminals_one > 0.0);
+
+    // the same schematic in kloxy format joins the project: its devices are the same ones, its terminals are more
+    assert!(exec(&mut w, "file.tokloxy").ok);
+    let kxs = p.path().with_extension("kxs");
+    let mut k = Workspace::open(&kxs);
+    assert!(k.doc.kloxy.is_some() && k.doc.session.is_none(), "{:?}", k.doc.error);
+    let r = k.project_add_to(&p.path().with_extension("kxp"));
+    assert!(r.ok, "{}", r.message);
+    // the EWF schematic opens again and finds the second one in its project
+    drop(w);
+    let mut w = Workspace::open(p.path());
+    let both = w.offer(id).unwrap();
+    assert!(both.notes.is_empty(), "{:?}", both.notes);
+    assert_eq!(both.positions[0].quantity_used, devices, "a device drawn twice counts once");
+    assert_eq!(both.positions.last().unwrap().quantity_used, 2.0 * terminals_one, "the terminals of both schematics");
+
+    // the offer opens on the kloxy schematic and counts the same
+    let on_kloxy = k.offer(id).unwrap();
+    assert!(on_kloxy.notes.iter().all(|n| !n.contains("EWF")), "{:?}", on_kloxy.notes);
+    assert_eq!(on_kloxy.positions[0].quantity_used, devices);
+    assert_eq!(on_kloxy.positions.last().unwrap().quantity_used, 2.0 * terminals_one);
+}

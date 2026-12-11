@@ -529,7 +529,7 @@ impl Document {
 
     /// Takes back (`again` false, newest first) or does again the project changes of a step and saves the project
     /// file. What another schematic changed since stays. A schematic whose own entry went back leaves the project.
-    pub(super) fn merge_project(&mut self, deltas: &[kxproject::Delta], again: bool) {
+    pub(crate) fn merge_project(&mut self, deltas: &[kxproject::Delta], again: bool) {
         if deltas.is_empty() {
             return;
         }

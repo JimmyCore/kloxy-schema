@@ -368,7 +368,7 @@ pub fn take_over(k: &mut KProject, s: Option<&Session>, name: &str, path: &str) 
     let mut head = p.head().clone();
     head.name = name.to_string();
     p.apply(&Edit::SetHead(head))?;
-    p.apply(&Edit::Add(Object::Schematic(Schematic { name: name.to_string(), path: path.to_string(), format: SchematicFormat::Ewf, ..Default::default() })))?;
+    p.apply(&Edit::Add(Object::Schematic(Schematic { name: name.to_string(), path: path.to_string(), format: format_of(path), ..Default::default() })))?;
     let mut report = Report::default();
     for (fact, value) in schematic_values(k, s) {
         if matches!(fact, Fact::PlantFunction(_)) && value.is_empty() {
@@ -394,9 +394,18 @@ pub fn mark_received(p: &Project, k: &mut KProject, s: Option<&Session>) {
     k.received.values.sort();
 }
 
+/// The format of the schematic at `path`: a `.kxs` folder is kloxy, everything else EWF.
+fn format_of(path: &str) -> SchematicFormat {
+    if path.trim().trim_end_matches('/').to_lowercase().ends_with(".kxs") {
+        SchematicFormat::Kloxy
+    } else {
+        SchematicFormat::Ewf
+    }
+}
+
 /// Lists another schematic in the project at `path` (relative to the project file, with `/`).
 pub fn add_schematic(p: &mut Project, name: &str, path: &str) -> Result<Applied, EditError> {
-    p.apply(&Edit::Add(Object::Schematic(Schematic { name: name.to_string(), path: path.to_string(), format: SchematicFormat::Ewf, ..Default::default() })))
+    p.apply(&Edit::Add(Object::Schematic(Schematic { name: name.to_string(), path: path.to_string(), format: format_of(path), ..Default::default() })))
 }
 
 #[cfg(test)]

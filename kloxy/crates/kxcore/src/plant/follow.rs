@@ -283,6 +283,7 @@ impl Workspace {
     /// Follow-up after an input or a command (see the module description). Changes only when a change (no undo/redo)
     /// happened since the last run.
     pub fn follow_after(&mut self) -> Followed {
+        self.follow_device_scopes();
         let res = self.follow_texts();
         if self.doc.follow.off || self.proposal_open() || self.tool.dragging() {
             return res;
@@ -301,6 +302,8 @@ impl Workspace {
     /// Runs a pending follow-up now (before a command, before click and release), so it belongs to the step
     /// of its change. Without a base (before the first run) nothing: the first run only sets it.
     pub fn settle_follow(&mut self) {
+        // the first look is the state before the command
+        self.follow_device_scopes();
         if self.doc.follow.chan.is_some() && self.follow_due() {
             self.follow_pending();
         }

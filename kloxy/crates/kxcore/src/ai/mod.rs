@@ -12,6 +12,7 @@ pub mod devtypes;
 pub mod dispatch;
 pub mod flow;
 pub mod lists;
+mod project;
 pub mod prompt;
 mod proposal;
 pub(crate) mod register;

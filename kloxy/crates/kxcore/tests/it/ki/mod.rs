@@ -14,6 +14,7 @@ mod geraetetyp;
 mod listen;
 mod messlatte;
 mod pfade;
+mod projekt;
 mod protokoll;
 mod skripte;
 mod standard;

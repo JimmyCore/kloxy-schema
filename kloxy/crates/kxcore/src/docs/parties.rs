@@ -196,7 +196,9 @@ impl Workspace {
         if deltas.is_empty() {
             return out(self, true, message, vec![]);
         }
-        let stepped = self.begin_project_step();
+        // an AI command works in its proposal: no step of the user, discarding takes the changes back
+        let in_proposal = self.doc.proposal.ai_command;
+        let stepped = !in_proposal && self.begin_project_step();
         let before = self.doc.project.as_mut().map(|l| std::mem::replace(&mut l.project, project));
         if let Err(e) = self.doc.save_project() {
             if let (Some(l), Some(b)) = (self.doc.project.as_mut(), before) {
@@ -207,7 +209,9 @@ impl Workspace {
             }
             return out(self, false, e, vec![]);
         }
-        if stepped {
+        if in_proposal {
+            self.doc.proposal.project.extend(deltas);
+        } else if stepped {
             self.doc.record_project(deltas);
         }
         out(self, true, message, vec![])

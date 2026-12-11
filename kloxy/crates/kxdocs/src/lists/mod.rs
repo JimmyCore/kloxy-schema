@@ -6,7 +6,7 @@
 pub(crate) mod data;
 mod def;
 mod edit;
-mod engine;
+pub(crate) mod engine;
 mod export;
 mod kinds;
 mod library;

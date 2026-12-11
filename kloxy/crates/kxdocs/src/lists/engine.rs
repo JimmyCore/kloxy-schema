@@ -197,7 +197,7 @@ fn test(v: &str, t: &Test) -> bool {
 }
 
 /// Splits text into runs of digits and others, so `X1:10` sorts after `X1:2`.
-fn natural_cmp(a: &str, b: &str) -> Ordering {
+pub(crate) fn natural_cmp(a: &str, b: &str) -> Ordering {
     fn runs(s: &str) -> Vec<(bool, &str)> {
         let mut out = Vec::new();
         let mut start = 0;

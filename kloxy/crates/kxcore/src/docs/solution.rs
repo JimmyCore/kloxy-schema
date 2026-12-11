@@ -378,7 +378,7 @@ impl Workspace {
         if self.doc.path.is_none() || (self.doc.session.is_none() && self.doc.kloxy.is_none()) {
             return Some(out(self, false, "Kein Schema geöffnet.", vec![]));
         }
-        if self.doc.proposal.is_open() {
+        if self.doc.proposal.project_work_waits() {
             return Some(out(self, false, PROPOSAL_OPEN, vec![]));
         }
         None

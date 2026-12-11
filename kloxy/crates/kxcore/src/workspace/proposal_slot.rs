@@ -13,6 +13,9 @@ pub struct ProposalSlot {
     pub current: Option<Proposal>,
     /// an AI command runs (`ai_in_proposal`): it works in the open proposal instead of being held up
     pub(crate) ai_command: bool,
+    /// the changes of the project file the AI made in the proposal: discarding takes them back, accepting keeps them
+    /// in the step of the proposal
+    pub(crate) project: Vec<kxproject::Delta>,
 }
 
 impl ProposalSlot {

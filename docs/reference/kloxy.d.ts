@@ -522,6 +522,84 @@ declare const kx: {
     title?: string;
   }): any;
   /**
+   * Liest das Projekt (die Projektdatei neben dem Schema). Ohne 'what': Nummer, Name und Zahlen. Mit 'what': parties (Beteiligte mit Rolle und Ansprechpartnern, dazu die möglichen Rollen), plants (Anlagen mit Gewerk, Stand und wer welche Leistung übernimmt), spaces (Gebäude, Geschosse, Räume), offers, orders oder attributes (mit 'of': project, =H12 oder Raumcode: die Merkmale der Firma und ihre Werte).
+   */
+  read_project(args?: {
+    /**
+     * bei attributes: woran (project, =Anlagencode wie =H12 oder der Code eines Raums)
+     */
+    of?: string;
+    /**
+     * parties, plants, spaces, offers, orders oder attributes; leer = Übersicht
+     */
+    what?: string;
+  }): any;
+  /**
+   * Nimmt eine Firma des Adressbuchs als Beteiligten ins Projekt auf ('role' wie bei read_project parties, 'company' Name oder Schlüssel, 'contacts' Namen von Personen der Firma). Was nicht im Adressbuch steht, legt der Nutzer dort an. Geht in den Vorschlag.
+   */
+  add_party(args: {
+    /**
+     * Name oder Schlüssel (F0001) der Firma im Adressbuch
+     */
+    company: string;
+    /**
+     * Namen von Personen der Firma, die Ansprechpartner werden
+     */
+    contacts?: string[];
+    /**
+     * Rolle: client, client_rep, architect, planner, installer, supplier, operator oder eine andere aus read_project (parties)
+     */
+    role: string;
+  }): any;
+  /**
+   * Legt eine Anlage des Projekts an oder ändert sie: 'code' (H12), 'name', 'function' (übergeordnete Funktion) und 'progress' (planned, in-progress, commissioned). Was nicht genannt ist, bleibt. Geht in den Vorschlag.
+   */
+  set_plant(args: {
+    /**
+     * Anlagencode ohne Vorzeichen (H12); gibt es ihn nicht, wird die Anlage angelegt
+     */
+    code: string;
+    /**
+     * übergeordnete Funktion ohne Vorzeichen (0100)
+     */
+    function?: string;
+    name?: string;
+    /**
+     * planned, in-progress oder commissioned
+     */
+    progress?: string;
+  }): any;
+  /**
+   * Setzt den Wert eines Merkmals der Firma (z. B. Garantie bis) auf dem Projekt ('of': project), einer Anlage ('of': =H12) oder einem Raum. Die Merkmale und ihre Werte zeigt read_project mit what attributes. Der Wert wie getippt (Datum 31.12.2027); leer löscht ihn. Geht in den Vorschlag.
+   */
+  set_attribute_value(args: {
+    /**
+     * Schlüssel oder Name des Merkmals
+     */
+    attribute: string;
+    /**
+     * project, =Anlagencode (=H12) oder der Code eines Raums
+     */
+    of: string;
+    /**
+     * der Wert, wie ihn der Nutzer tippt (Datum 31.12.2027, Betrag 1'250.50, ja/nein); leer löscht ihn
+     */
+    value: string;
+  }): any;
+  /**
+   * Legt eine Offerte als Entwurf an einen Beteiligten des Projekts an ('customer': Name der Firma); mit 'from_model': true gleich mit den Positionen aus dem Schema (je Anlage und Artikel eine, Menge im Schema gezählt, Preis aus dem Artikelstamm). Versenden, Annehmen und Aufträge macht der Nutzer. Geht in den Vorschlag.
+   */
+  create_offer(args: {
+    /**
+     * Firma eines Beteiligten des Projekts, an die die Offerte geht
+     */
+    customer: string;
+    /**
+     * Positionen aus dem Schema ergänzen: je Anlage und Artikel eine, Menge im Schema gezählt
+     */
+    from_model?: boolean;
+  }): any;
+  /**
    * Führt einen Befehl des Programms aus.
    */
   run_command(args: {

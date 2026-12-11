@@ -11,6 +11,7 @@ use super::articles::{AddArticle, DeleteArticles, EditArticle, ExportArticles, P
 use super::commands::RunCommand;
 use super::devtypes::DraftDeviceType;
 use super::lists::{AddListSheets, ExportLists, ReadList, SetListCells};
+use super::project::{AddParty, CreateOffer, ReadProject, SetAttributeValue, SetPlant};
 use super::script::RunScript;
 use super::symbols::{ExportSymbols, ImportSymbols};
 use super::typicals::BuildTypicals;
@@ -201,6 +202,42 @@ pub(crate) fn tools<'w>() -> Vec<Spec<'w, Call<'w>>> {
         })
         .reach(Reach::Lasting)
         .word("Listen ausgeben"),
+        // the project file: parties, plants, attribute values and offers; changes go into the proposal
+        Spec::new(
+            "read_project",
+            "Liest das Projekt (die Projektdatei neben dem Schema). Ohne 'what': Nummer, Name und Zahlen. Mit 'what': parties (Beteiligte mit Rolle und Ansprechpartnern, dazu die möglichen Rollen), plants (Anlagen mit Gewerk, Stand und wer welche Leistung übernimmt), spaces (Gebäude, Geschosse, Räume), offers, orders oder attributes (mit 'of': project, =H12 oder Raumcode: die Merkmale der Firma und ihre Werte).",
+            Need::Read,
+            |c: &mut Call, a: ReadProject| c.w.ai_read_project(a),
+        )
+        .word("Projekt lesen"),
+        Spec::new(
+            "add_party",
+            "Nimmt eine Firma des Adressbuchs als Beteiligten ins Projekt auf ('role' wie bei read_project parties, 'company' Name oder Schlüssel, 'contacts' Namen von Personen der Firma). Was nicht im Adressbuch steht, legt der Nutzer dort an. Geht in den Vorschlag.",
+            Need::Draw,
+            |c: &mut Call, a: AddParty| c.w.ai_add_party(c.si, a),
+        )
+        .word("Beteiligten aufnehmen"),
+        Spec::new(
+            "set_plant",
+            "Legt eine Anlage des Projekts an oder ändert sie: 'code' (H12), 'name', 'function' (übergeordnete Funktion) und 'progress' (planned, in-progress, commissioned). Was nicht genannt ist, bleibt. Geht in den Vorschlag.",
+            Need::Draw,
+            |c: &mut Call, a: SetPlant| c.w.ai_set_plant(c.si, a),
+        )
+        .word("Anlage ändern"),
+        Spec::new(
+            "set_attribute_value",
+            "Setzt den Wert eines Merkmals der Firma (z. B. Garantie bis) auf dem Projekt ('of': project), einer Anlage ('of': =H12) oder einem Raum. Die Merkmale und ihre Werte zeigt read_project mit what attributes. Der Wert wie getippt (Datum 31.12.2027); leer löscht ihn. Geht in den Vorschlag.",
+            Need::Draw,
+            |c: &mut Call, a: SetAttributeValue| c.w.ai_set_attribute_value(c.si, a),
+        )
+        .word("Merkmal setzen"),
+        Spec::new(
+            "create_offer",
+            "Legt eine Offerte als Entwurf an einen Beteiligten des Projekts an ('customer': Name der Firma); mit 'from_model': true gleich mit den Positionen aus dem Schema (je Anlage und Artikel eine, Menge im Schema gezählt, Preis aus dem Artikelstamm). Versenden, Annehmen und Aufträge macht der Nutzer. Geht in den Vorschlag.",
+            Need::Draw,
+            |c: &mut Call, a: CreateOffer| c.w.ai_create_offer(c.si, a),
+        )
+        .word("Offerte anlegen"),
         // commands of the program; description and allowed ids per permission are set by `prompt::tool_specs`
         Spec::new("run_command", "Führt einen Befehl des Programms aus.", Need::DrawOrTag, |c: &mut Call, a: RunCommand| c.w.ai_run_command(c.si, a)).word("Befehl"),
         // scripts: many similar steps in one call
@@ -305,6 +342,7 @@ mod tests {
             "search_article_master",
             "preview_price_list",
             "read_list",
+            "read_project",
         ]
         .into();
         assert_eq!(read, old_read);

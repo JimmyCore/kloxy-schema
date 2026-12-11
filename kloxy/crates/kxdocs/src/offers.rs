@@ -2,43 +2,31 @@
 //! show), positions come from the devices with an article, prices from the article master, and a sent offer is
 //! compared with the model as it is now.
 
-use crate::articles::price_map;
+use crate::articles::{articles_data, price_map};
 use crate::lists::data::records_of;
-use crate::lists::{data_of, run, ListDef, Record, Sources};
+use crate::lists::engine::natural_cmp;
+use crate::lists::{run, ListDef, Record, Sources};
+use kxewf::session::cabinet::part_data;
 use kxewf::session::Session;
+use kxmodel::{Class, Devices, PlacementInfo, Role};
 use kxproject::{line_amount, Count, Counted, Id, Money, Offer, OfferPosition, Plant, Price, Project, Quantity};
 use serde::Serialize;
 use serde_json::json;
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::sync::Arc;
 
-/// The list definition whose rows are what `what` counts, for the plant `plant` (code without `=`) and the article
-/// `article` where given.
-pub fn count_def(what: Counted, plant: Option<&str>, article: &str) -> ListDef {
-    let mut filter = Vec::new();
-    let (subject, group) = match what {
-        Counted::Devices | Counted::Cables => {
-            filter.push(json!({ "path": "role", "in": ["main"] }));
-            filter.push(json!({ "path": "tag", "set": true }));
-            if what == Counted::Cables {
-                filter.push(json!({ "path": "class", "in": ["cable"] }));
-            } else {
-                filter.push(json!({ "path": "class", "not_in": ["terminal", "cable"] }));
-            }
-            ("device", json!([{ "field": "plant.code" }, { "field": "place.code" }, { "field": "tag" }]))
-        }
-        Counted::Terminals => ("terminal", json!([])),
-        Counted::Sheets => ("sheet", json!([])),
-        Counted::DataPoints => ("data_point", json!([])),
-    };
-    if let Some(code) = plant.filter(|c| !c.is_empty()) {
-        if what != Counted::Terminals {
-            filter.push(json!({ "path": "plant.code", "in": [code] }));
-        }
-    }
-    if !article.trim().is_empty() && matches!(what, Counted::Devices | Counted::Cables | Counted::Terminals) {
-        filter.push(json!({ "path": "article", "in": [article.trim()] }));
-    }
+/// What the counts of an offer run over: the devices of every schematic of the project, the open one included, and
+/// the open EWF schematic for what only its lists know (sheets, data points).
+pub struct Schematics<'a> {
+    pub devices: Vec<Arc<Devices>>,
+    pub session: Option<&'a mut Session>,
+}
+
+/// The list definition whose rows are what `what` counts in an EWF schematic, for sheets and data points.
+fn count_def(what: Counted) -> ListDef {
+    let subject = if what == Counted::Sheets { "sheet" } else { "data_point" };
     serde_json::from_value(json!({
-        "id": "count", "title": "count", "subject": subject, "filter": filter, "group": group,
+        "id": "count", "title": "count", "subject": subject, "filter": [], "group": [],
         "columns": [{ "header": "n", "value": "position" }]
     }))
     .expect("a count definition is valid")
@@ -49,22 +37,66 @@ fn plant_code(p: &Project, plant: Option<Id<Plant>>) -> Option<String> {
     plant.and_then(|id| p.objects().plants.get(id)).map(|x| x.code.clone())
 }
 
-/// How many of what `c` counts the schematic has now.
-pub fn count(s: &mut Session, src: Sources, p: &Project, c: &Count) -> Result<f64, String> {
-    count_in(&mut Vec::new(), s, src, p, c)
+fn code_of(plant: &str) -> &str {
+    plant.trim().trim_start_matches('=')
+}
+
+/// The placements `what` counts in one schematic with the key that tells a device from the same device in another
+/// schematic: one per device (main symbol with a tag) for devices and cables, one per terminal for terminals.
+fn hits<'d>(d: &'d Devices, what: Counted, plant: Option<&str>, article: &str) -> Vec<(&'d PlacementInfo, (String, String, String))> {
+    let article = article.trim();
+    let plant = plant.map(code_of).filter(|c| !c.is_empty());
+    d.placements()
+        .iter()
+        .filter_map(|p| {
+            let dev = d.device_of(p.id);
+            let class = dev.map(|x| x.class).unwrap_or(p.class);
+            let wanted = match what {
+                Counted::Devices => p.role == Role::Main && !matches!(class, Class::Terminal | Class::Cable) && dev.is_some_and(|x| !x.tag.trim().is_empty()),
+                Counted::Cables => p.role == Role::Main && class == Class::Cable && dev.is_some_and(|x| !x.tag.trim().is_empty()),
+                Counted::Terminals => class == Class::Terminal && matches!(p.role, Role::Main | Role::Part),
+                Counted::Sheets | Counted::DataPoints => false,
+            };
+            let own_plant = dev.map(|x| code_of(&x.plant).to_string()).unwrap_or_default();
+            let ok = wanted && plant.is_none_or(|c| c == own_plant) && (article.is_empty() || p.article.trim() == article);
+            ok.then(|| (p, (own_plant, dev.map(|x| x.place.trim().to_string()).unwrap_or_default(), dev.map(|x| x.tag.trim().to_string()).unwrap_or_default())))
+        })
+        .collect()
+}
+
+/// How many of what `c` counts the schematics have now.
+pub fn count(over: &mut Schematics, src: Sources, p: &Project, c: &Count) -> Result<f64, String> {
+    count_in(&mut Vec::new(), over, src, p, c)
 }
 
 /// Like [`count`], reading the records of each subject once into `cache`.
-fn count_in(cache: &mut Vec<(String, Vec<Record>)>, s: &mut Session, src: Sources, p: &Project, c: &Count) -> Result<f64, String> {
-    let def = count_def(c.what, plant_code(p, c.plant).as_deref(), &c.article);
-    let i = match cache.iter().position(|(k, _)| *k == def.subject) {
-        Some(i) => i,
-        None => {
-            cache.push((def.subject.clone(), records_of(s, src, &def)?));
-            cache.len() - 1
+fn count_in(cache: &mut Vec<(String, Vec<Record>)>, over: &mut Schematics, src: Sources, p: &Project, c: &Count) -> Result<f64, String> {
+    let plant = plant_code(p, c.plant);
+    match c.what {
+        Counted::Devices | Counted::Cables => {
+            // a device drawn in several schematics counts once
+            let mut seen: HashSet<(String, String, String)> = HashSet::new();
+            for d in &over.devices {
+                seen.extend(hits(d, c.what, plant.as_deref(), &c.article).into_iter().map(|(_, key)| key));
+            }
+            Ok(seen.len() as f64)
         }
-    };
-    Ok(run(&def, &cache[i].1).rows.len() as f64)
+        Counted::Terminals => Ok(over.devices.iter().map(|d| hits(d, c.what, plant.as_deref(), &c.article).len()).sum::<usize>() as f64),
+        Counted::Sheets | Counted::DataPoints => {
+            let Some(s) = over.session.as_deref_mut() else {
+                return Err("Blätter und Datenpunkte zählt das offene EWF-Schema; in diesem Schema gelten nur die festgehaltenen Werte.".into());
+            };
+            let def = count_def(c.what);
+            let i = match cache.iter().position(|(k, _)| *k == def.subject) {
+                Some(i) => i,
+                None => {
+                    cache.push((def.subject.clone(), records_of(s, src, &def)?));
+                    cache.len() - 1
+                }
+            };
+            Ok(run(&def, &cache[i].1).rows.len() as f64)
+        }
+    }
 }
 
 /// The price of an article in the master, in Rappen.
@@ -74,7 +106,7 @@ pub fn price_of(prices: &std::collections::HashMap<String, kxewf::session::cabin
 
 /// The quantity and price of each position as the model and the article master give them now; a position typed by
 /// hand gives its own. Counts run once per distinct count.
-pub fn values_now(s: &mut Session, src: Sources, p: &Project, offer: &Offer) -> Result<Vec<(f64, Option<Money>)>, String> {
+pub fn values_now(over: &mut Schematics, src: Sources, p: &Project, offer: &Offer) -> Result<Vec<(f64, Option<Money>)>, String> {
     let prices = price_map(src.articles);
     let mut counted: Vec<(Count, f64)> = Vec::new();
     let mut cache = Vec::new();
@@ -85,7 +117,7 @@ pub fn values_now(s: &mut Session, src: Sources, p: &Project, offer: &Offer) -> 
             Quantity::Counted { count: c, .. } => match counted.iter().find(|(x, _)| x == c) {
                 Some((_, n)) => *n,
                 None => {
-                    let n = count_in(&mut cache, s, src, p, c)?;
+                    let n = count_in(&mut cache, over, src, p, c)?;
                     counted.push((c.clone(), n));
                     n
                 }
@@ -101,36 +133,38 @@ pub fn values_now(s: &mut Session, src: Sources, p: &Project, offer: &Offer) -> 
 }
 
 /// Positions for the devices with an article: one per plant of the project and article, the quantity counted in
-/// the model and the price from the article master. Devices of a plant the project does not know are left out and
-/// named in the notes.
-pub fn from_model(s: &mut Session, src: Sources, p: &Project) -> Result<(Vec<OfferPosition>, Vec<String>), String> {
-    let def: ListDef = serde_json::from_value(json!({
-        "id": "offer_model", "title": "offer", "subject": "device",
-        "filter": [
-            { "path": "role", "in": ["main"] }, { "path": "tag", "set": true },
-            { "path": "class", "not_in": ["terminal", "cable"] }, { "path": "article", "set": true }
-        ],
-        "group": [{ "field": "plant.code" }, { "field": "article" }],
-        "sort": [{ "value": { "field": "plant.code" }, "natural": true }, { "value": { "field": "article" }, "natural": true }],
-        "columns": [
-            { "header": "plant", "value": { "field": "plant.code" } },
-            { "header": "article", "value": { "field": "article" } },
-            { "header": "name", "value": { "first": ["article_data.name", "symbol"] } }
-        ]
-    }))
-    .expect("the offer definition is valid");
-    let rows = data_of(s, src, &def)?.rows;
+/// the schematics and the price from the article master. Devices of a plant the project does not know are left out
+/// and named in the notes.
+pub fn from_model(over: &Schematics, src: Sources, p: &Project) -> Result<(Vec<OfferPosition>, Vec<String>), String> {
+    // per plant and article: how many devices, and what the article is called
+    let mut seen: HashSet<(String, String, String)> = HashSet::new();
+    let mut groups: BTreeMap<(String, String), (usize, String)> = BTreeMap::new();
+    for d in &over.devices {
+        for (placement, key) in hits(d, Counted::Devices, None, "") {
+            let article = placement.article.trim();
+            if article.is_empty() || !seen.insert(key.clone()) {
+                continue;
+            }
+            let entry = groups.entry((key.0.clone(), article.to_string())).or_insert((0, placement.name.trim().to_string()));
+            entry.0 += 1;
+        }
+    }
+    let arts = articles_data(src.articles);
+    let by_typ: HashMap<&str, &kxewf::library::Article> = arts.iter().map(|a| (a.typ.trim(), a)).collect();
+    let prices = price_map(src.articles);
+    let mut ordered: Vec<_> = groups.into_iter().collect();
+    ordered.sort_by(|a, b| natural_cmp(&a.0 .0, &b.0 .0).then_with(|| natural_cmp(&a.0 .1, &b.0 .1)));
     let mut out = Vec::new();
     let mut unknown: Vec<String> = Vec::new();
-    for r in rows {
-        let [code, article, name] = [&r[0], &r[1], &r[2]].map(|x| x.trim().to_string());
-        let plant = p.objects().plants.iter().find(|(_, x)| !code.is_empty() && x.code == code.trim_start_matches('=')).map(|(id, _)| id);
+    for ((code, article), (_, symbol)) in ordered {
+        let plant = p.objects().plants.iter().find(|(_, x)| !code.is_empty() && x.code == code).map(|(id, _)| id);
         if plant.is_none() && p.objects().plants.iter().next().is_some() {
             if !unknown.contains(&code) {
                 unknown.push(code);
             }
             continue;
         }
+        let name = part_data(&article, &symbol, by_typ.get(article.as_str()).copied(), prices.get(&article)).name;
         let count = Count { what: Counted::Devices, plant, article: article.clone() };
         let quantity = Quantity::Counted { count, frozen: None };
         let text = if name.is_empty() || name == article { article.clone() } else { format!("{name}, {article}") };
