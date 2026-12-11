@@ -20,10 +20,10 @@ already built; details in [archive/entwicklungsplan-ga-engineering.md](../archiv
 |---|---|---|---|
 | GA-1 | Foundation: project folder, one file per plant, aggregate types, AKS editor | a plant lives in the folder with its data points | unclear |
 | GA-2 | Lists and Excel: project-wide data point list, column templates, Excel round trip, BACnet instances | the planner exports and re-imports the list | unclear |
-| GA-3 | Typicals and function description texts: function types with roles, parameters, text blocks | a function description chapter per plant is generated | open |
+| GA-3 | Typicals and function description texts: function types with roles, parameters, text blocks | a function description chapter per plant is generated | dropped (continues as FUNC-1 to FUNC-5 in [FUNC](function-descriptions.md)) |
 | GA-4 | Principle diagram: pipes with media, flow arrows, data points at aggregates | a heating group drawn and linked to the electrical schematic | unclear |
 | GA-5 | Cabinets and networks: feeds, expected outputs checked against the schematic, automation stations | cabinet list matches the schematic | unclear |
 | GA-6 | Full BACnet export (EDE with COV, limits, trends, schedules, views) | export passes name and uniqueness checks | open |
-| GA-7 | Full function model: operating modes, interlocks, alarms as data, text generated | function description generated from data | open |
+| GA-7 | Full function model: operating modes, interlocks, alarms as data, text generated | function description generated from data | dropped (continues as FUNC-7 in [FUNC](function-descriptions.md)) |
 | GA-8 | HMI export (SVG and bindings) | faceplates per function type | open |
 | GA-9 | Commissioning: test protocols, status return, as-built | protocol generated from the model | open |

@@ -1,8 +1,7 @@
 ---
 id: LIST
 title: Lists defined by the company, edited like a spreadsheet
-status: active
-branch: list6
+status: ready
 ---
 
 ## Goal
@@ -47,7 +46,11 @@ The grid (a tab like a sheet tab, opened from the top bar for the list of the cu
 | LIST-2 | List engine: definitions as data (source, scope, filter, group, sort, columns, output); today's lists rebuilt as shipped definitions | parity test: every shipped definition gives the same rows as today's list on the sample project | done |
 | LIST-3 | Grid, read-only: button in the top bar, tab per list, sort, filter, find, copy to Excel, live update by ids, jump from a derived cell to its source | the terminal plan of the sample project opens in one click and follows a wire drawn on the sheet without reopening | done |
 | LIST-4 | Grid, editing: bound cells, ranges, paste from Excel, fill down, find and replace; one transaction per action, rules, undo shared with the sheet; blocked cells with reason; grouped rows with their count | pasting 40 article numbers from Excel is one undo step; a paste that breaks a rule changes nothing and marks the cells | done |
-| LIST-5 | Rows: add and delete rows only where the object can exist without a drawing (cables, cores, data points, articles in kloxy projects); elsewhere blocked with the reason; deleting is a proposal that shows what it touches | adding a cable in the cable list of a kloxy project gives a cable the sheet can use; the same row in an EWF project is blocked with the reason | open |
+| LIST-5a | Devices without a placement: a kloxy schematic keeps a device that is not drawn yet; lists, checks and the offer count it; placing it later binds the placement to that device instead of making a second one | a cable entered without a drawing is in the cable list and the offer, and drawing it gives no second cable | open |
+| LIST-5b | Cable and cores as objects ([decision](../decisions/2026-12-11-cables-are-devices-with-cores.md)): cores as parts of the cable (number or colour, cross-section, use); type data (shielded, outer diameter, cores, cross-section) from the article master; length, laying and purpose as company attributes; stored in `.kxs` | a cable with article `NYM-J 5x2,5` shows five cores and "geschirmt: nein" without typing them, and saves and opens unchanged | open |
+| LIST-5c | Rows in the cable list: add and delete rows in kloxy projects; in EWF blocked with the reason; deleting is a proposal that shows what it touches (placed cable, cores on wires) | adding a cable in the cable list of a kloxy project gives a cable the sheet can use; the same row in an EWF project is blocked with the reason | open |
+| LIST-5d | Cores on conductors: a core is assigned to a drawn conductor from the list or the sheet; a free core, a core used twice and a conductor between field and cabinet without a core are findings | the cable list shows per core the conductor it carries, and a core used twice is a finding | open |
+| LIST-5e | Other objects without a drawing as rows: data points and project articles (spare parts, glands, small material) | a data point added in a kloxy project is in the data point list and later binds to a PLC channel | open |
 | LIST-6 | List editor: company and project definitions, live preview on the open project, computed columns from a small typed expression set (join, if, count, sum, lookup), presets from standards (IEC 62027 parts list, ISO 16484-3 GA function list); a definition with an unknown field is flagged, never dropped | a planner makes a "Kabelliste mit Aderfarben" in under five minutes without help, and it appears in the top bar | done |
 | LIST-7 | Output: list areas of forms ([FORM](forms.md)) filled from a definition, page break per group, header repeat, reserve rows; CSV, Excel and PDF from the same definition; in EWF the four list object families stay list objects, other lists become table sheets | the same definition gives the sheet, the Excel file and the PDF with the same rows | open |
 | LIST-8 | Agents and SDK: agents read lists and write cells through the same path, as a proposal; definitions in the public interface | an agent fills missing article numbers from the grid as one proposal | done |
