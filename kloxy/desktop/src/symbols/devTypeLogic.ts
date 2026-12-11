@@ -63,11 +63,11 @@ export function addConn(t: DeviceType): DeviceType {
   return { ...t, connections: [...t.connections, { name: String(n), role: "other" }] };
 }
 
-/** Changes a connection of the type; a new name follows into the pins that showed the old one. */
+/** Changes a connection of the type (a correction confirms it); a new name follows into the pins that showed the old one. */
 export function patchConn(t: DeviceType, i: number, patch: Partial<DevConn>): DeviceType {
   const old = t.connections[i];
   if (!old) return t;
-  const connections = t.connections.map((c, k) => (k === i ? { ...c, ...patch } : c));
+  const connections = t.connections.map((c, k) => (k === i ? { ...c, origin: "stored" as const, ...patch } : c));
   const renamed = patch.name !== undefined && patch.name !== old.name;
   const parts = renamed ? (t.parts ?? []).map((p) => ({ ...p, pins: p.pins.map((m) => (m.conn === old.name ? { ...m, conn: patch.name! } : m)) })) : t.parts;
   return { ...t, connections, parts };
@@ -113,4 +113,16 @@ export function unshown(t: DeviceType): string[] {
 /** Text of the type in lists: maker, type and name. */
 export function typeLabel(t: { maker: string; typ: string; name?: string }): string {
   return [t.maker, t.typ, t.name].filter((s) => !!s?.trim()).join(" ");
+}
+
+/** How many connections (with those of options) are still estimated. */
+export function estimatedCount(t: DeviceType): number {
+  return [...t.connections, ...(t.options ?? []).flatMap((o) => o.connections)].filter((c) => c.origin === "estimated").length;
+}
+
+/** Confirms estimated connections: connection `i` of the type, or with `i` undefined all, also those of options. */
+export function confirmConns(t: DeviceType, i?: number): DeviceType {
+  const ok = (c: DevConn, k: number) => (c.origin === "estimated" && (i === undefined || k === i) ? { ...c, origin: "stored" as const } : c);
+  const options = i === undefined ? t.options?.map((o) => ({ ...o, connections: o.connections.map((c) => ok(c, -1)) })) : t.options;
+  return { ...t, connections: t.connections.map(ok), options };
 }
