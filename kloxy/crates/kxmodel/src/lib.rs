@@ -27,6 +27,7 @@ mod metrics;
 pub mod op;
 pub mod pathtags;
 pub mod placing;
+pub mod rewire;
 mod sheet;
 mod signal;
 pub mod words;

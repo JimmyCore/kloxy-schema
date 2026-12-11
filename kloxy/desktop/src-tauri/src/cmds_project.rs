@@ -6,6 +6,7 @@ use crate::kern::CoreHandle;
 use kxcore::listdefs::ListLibrary;
 use kxcore::lists::{SheetOut, TableOut};
 use kxcore::listtable::CellsOut;
+use kxcore::parties::{BookOut, PartyRow};
 use kxcore::projdata::CompanyInfo;
 use kxcore::solution::ProjectState;
 use kxcore::{CommandOut, Flags, Workspace};
@@ -13,6 +14,8 @@ use kxdocs::lists::{CellSet, DefEntry, ListData, ListDef, ListField, ListKindInf
 use kxdocs::project::{ProjectData, ProjectSettings, TransTable};
 use kxdocs::revisions::{ChangeRec, RevEdit, RevInfo, RevOut, RevSettings};
 use kxdocs::versions::{VerInfo, VerOut};
+use kxproject::addressbook::{AddressBook, BookCompany};
+use kxproject::{ObjectId, PartyRole};
 use kxsdk::project::sidecar::Attribute;
 use kxsdk::project::solution::{Choice, Fact};
 use kxsdk::standard::company::CompanyProfile;
@@ -69,6 +72,46 @@ pub async fn project_add_to(core: State<'_, CoreHandle>, file: String) -> Result
 #[tauri::command]
 pub async fn project_resolve(core: State<'_, CoreHandle>, fact: Fact, choice: Choice) -> Result<CommandOut, String> {
     core.call(move |c| c.project_resolve(&fact, choice)).await
+}
+
+// ---------------------------------------------------------------- address book and parties
+
+#[tauri::command]
+pub async fn address_book(core: State<'_, CoreHandle>) -> Result<AddressBook, String> {
+    core.call_r(|c| c.address_book()).await
+}
+
+/// Adds (`key` empty) or changes a company of the address book; the open project follows.
+#[tauri::command]
+pub async fn address_book_set(core: State<'_, CoreHandle>, key: String, company: BookCompany) -> Result<BookOut, String> {
+    core.call_r(move |c| c.address_book_set(&key, company)).await
+}
+
+#[tauri::command]
+pub async fn address_book_remove(core: State<'_, CoreHandle>, key: String) -> Result<BookOut, String> {
+    core.call_r(move |c| c.address_book_remove(&key)).await
+}
+
+/// Reads companies and people from a vCard, CSV or Excel file into the address book.
+#[tauri::command]
+pub async fn address_book_import(core: State<'_, CoreHandle>, file: String) -> Result<BookOut, String> {
+    core.call_r(move |c| c.address_book_import(Path::new(&file))).await
+}
+
+#[tauri::command]
+pub async fn project_parties(core: State<'_, CoreHandle>) -> Result<Vec<PartyRow>, String> {
+    core.call(|c| c.project_parties()).await
+}
+
+/// Adds a company of the address book in a role to the open project (one undo step).
+#[tauri::command]
+pub async fn project_party_add(core: State<'_, CoreHandle>, role: PartyRole, company: String, contacts: Vec<String>) -> Result<CommandOut, String> {
+    core.call(move |c| c.project_party_add(role, &company, &contacts)).await
+}
+
+#[tauri::command]
+pub async fn project_party_remove(core: State<'_, CoreHandle>, id: ObjectId) -> Result<CommandOut, String> {
+    core.call(move |c| c.project_party_remove(id)).await
 }
 
 // ---------------------------------------------------------------- company profile

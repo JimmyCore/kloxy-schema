@@ -77,7 +77,13 @@ pub(super) fn define(c: &mut Catalog) {
         Access::Derived,
     );
 
-    Defs::of(c, obj(K::Person)).text("name", "Name", P).text("function", "Funktion", P).text("email", "E-Mail", P).text("phone", "Telefon", P).one("company", "Firma", obj(K::Company), Link::Id, P);
+    Defs::of(c, obj(K::Person))
+        .text("name", "Name", P)
+        .text("function", "Funktion", P)
+        .text("email", "E-Mail", P)
+        .text("phone", "Telefon", P)
+        .one("company", "Firma", obj(K::Company), Link::Id, P)
+        .text("master_key", "Adressbuch-Schlüssel", Access::Derived);
 
     Defs::of(c, obj(K::Trade)).text("code", "Code", P).text("name", "Name", P).text("bkp", "BKP / eBKP-H", P);
 
@@ -278,8 +284,8 @@ pub fn object_values(o: ObjectRef<'_>) -> Values {
             v
         }
         ObjectRef::Person(x) => {
-            let Person { name, function, email, phone, company } = x;
-            vec![("name", text(name)), ("function", text(function)), ("email", text(email)), ("phone", text(phone)), ("company", one(*company))]
+            let Person { name, function, email, phone, company, master_key } = x;
+            vec![("name", text(name)), ("function", text(function)), ("email", text(email)), ("phone", text(phone)), ("company", one(*company)), ("master_key", text(master_key))]
         }
         ObjectRef::Trade(x) => {
             let Trade { code: c, name, bkp } = x;
