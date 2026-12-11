@@ -301,6 +301,11 @@ pub enum Edit {
     /// tag (for a symbol of the same kind), article, pin names and the texts of its fields stay, and wires stay joined
     /// where the new pins lie on them. A device with part symbols or contacts is refused.
     Swap { sheet: SheetId, device: ElementId, symbol: Symbol },
+    /// Draws the device `device` (any of its parts) with `symbol` where it stands: placement, tag, strip, number, article,
+    /// the texts of its fields, the pin names and the wires stay, only the drawing changes. The symbol must be of the same
+    /// kind (family), have its pins where the device has them and no contact mirror, and the device none; otherwise the
+    /// operation is refused and the sheet stays as it was. Unlike [`Edit::Swap`] it also takes a device with part symbols.
+    Redraw { sheet: SheetId, device: ElementId, symbol: Symbol },
     /// Makes the symbol `view` (any of its parts) a view of `device`: a further terminal joins the device's strip, a
     /// contact goes to it and its contact mirror, another part symbol shows its tag.
     Link { sheet: SheetId, view: ElementId, device: DeviceId },
@@ -333,6 +338,7 @@ impl Edit {
             | Edit::SplitWire { sheet, .. }
             | Edit::Place { sheet, .. }
             | Edit::Swap { sheet, .. }
+            | Edit::Redraw { sheet, .. }
             | Edit::Move { sheet, .. }
             | Edit::MoveParts { sheet, .. }
             | Edit::AddShape { sheet, .. }
@@ -570,6 +576,7 @@ mod tests {
             Edit::SetTag { sheet: s, device: e, tag: "-K1".into() },
             Edit::RenameDevice { sheet: s, device: e, tag: "-K2".into() },
             Edit::Swap { sheet: s, device: e, symbol: Symbol::Named("ETR016".into()) },
+            Edit::Redraw { sheet: s, device: e, symbol: Symbol::Named("ETR016".into()) },
             Edit::Link { sheet: s, view: e, device: DeviceId::from_i64(1) },
             Edit::SetArticle { sheet: s, device: e, article: "A9F".into() },
             Edit::SetPinName { sheet: s, pin: e, name: "13".into() },

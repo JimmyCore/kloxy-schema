@@ -9,6 +9,7 @@ mod follow;
 mod link;
 mod look;
 mod place;
+mod redraw;
 mod structure;
 mod swap;
 mod text;
@@ -647,6 +648,10 @@ impl Project {
                     link::link(f, reg, &before, cx.symbols, *view, *device)
                 }
                 _ => Err(EditError::NoSheet(edit.sheet())),
+            },
+            Edit::Redraw { device, symbol, .. } => match cx.symbols {
+                Some(reader) => redraw::redraw(f, reg, reader, *device, symbol),
+                None => Err(refused("Symbole umzustellen")),
             },
             Edit::Turn { ids, turn, .. } => turn::turn(f, ids, *turn),
             Edit::RenameDevice { device, tag, .. } => text::rename_device(reg, model.ok_or(EditError::NoSheet(edit.sheet()))?, *device, tag),

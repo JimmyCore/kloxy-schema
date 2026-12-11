@@ -154,15 +154,20 @@ const FOLLOWING_ROLES: [&str; 5] = ["klemme.folgende", "klemme.n", "klemme.pe", 
 fn foreign_terminals(w: &mut Workspace) -> std::io::Result<Vec<Restyle>> {
     let first_id = w.doc.book.role("klemme.erste").map(|i| i.id.to_uppercase());
     let following_ids: Vec<String> = FOLLOWING_ROLES.iter().filter_map(|r| w.doc.book.role(r).map(|i| i.id.to_uppercase())).collect();
-    let s = w.doc.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl");
+    let pages = w.doc.page_nums();
+    if let Some(s) = w.doc.session.as_mut() {
+        for page in &pages {
+            s.ensure_loaded(*page)?;
+        }
+    }
+    let devs = w.doc.devices();
     // (placement, page, first of its strip, library symbol, terminal kind, terminal name, tag of the strip)
-    let found: Vec<(kxmodel::PlacementId, i64, bool, String, kxmodel::TerminalKind, String, String)> = s
-        .devices()
+    let found: Vec<(kxmodel::PlacementId, i64, bool, String, kxmodel::TerminalKind, String, String)> = devs
         .placements()
         .iter()
         .filter(|p| p.class == kxmodel::Class::Terminal)
         .map(|p| {
-            let tag = s.devices().device_of(p.id).map(|d| d.tag.clone()).unwrap_or_default();
+            let tag = devs.device_of(p.id).map(|d| d.tag.clone()).unwrap_or_default();
             let kind = p.terminal.map(|k| k.value).unwrap_or_default();
             (p.id, p.page, p.role == kxmodel::Role::Main, p.symbol.clone(), kind, p.pins.first().cloned().unwrap_or_default(), tag)
         })
@@ -192,9 +197,7 @@ fn foreign_terminals(w: &mut Workspace) -> std::io::Result<Vec<Restyle>> {
         if want.eq_ignore_ascii_case(symbol.trim()) {
             continue;
         }
-        let s = w.doc.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl");
-        s.ensure_loaded(page)?;
-        let Some(id) = s.model(page).and_then(|m| m.placement(placement).map(|d| d.symbol)) else { continue };
+        let Some(id) = w.doc.model(page).and_then(|m| m.placement(placement).map(|d| d.symbol)) else { continue };
         let label = if tag.trim().is_empty() { format!("Klemme {number}") } else { format!("-{} {number}", tag.trim()) };
         out.push((page, id, format!("{label} (Blatt {page})"), file.clone()));
     }
@@ -205,13 +208,15 @@ fn foreign_terminals(w: &mut Workspace) -> std::io::Result<Vec<Restyle>> {
 /// terminal symbols (first of a strip, following, N, PE, disconnect, fuse). Strip, number, tag and wires stay; a
 /// terminal whose new symbol has its pin elsewhere stays as it is and is named in the message. No argument.
 pub fn term_standard(w: &mut Workspace, _arg: Option<&str>) -> CommandOut {
-    run_change(w, "Alle Klemmen sind schon im Firmenstandard gezeichnet.", |w| {
-        let todo = foreign_terminals(w)?;
-        let s = w.doc.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl");
+    let todo = match foreign_terminals(w) {
+        Ok(t) => t,
+        Err(e) => return out(w, false, format!("Fehlgeschlagen: {e}"), vec![]),
+    };
+    run_edit(w, "Alle Klemmen sind schon im Firmenstandard gezeichnet.", |s| {
         let mut done = 0;
         let mut kept: Vec<String> = Vec::new();
-        for (page, id, label, sym) in &todo {
-            match s.restyle_symbol(*page, *id, sym) {
+        for (page, device, label, sym) in &todo {
+            match kxsdk::ops::apply(s, *page, |sheet| kxmodel::edit::Edit::Redraw { sheet, device: *device, symbol: kxsdk::ops::symbol(sym) }) {
                 Ok(_) => done += 1,
                 Err(e) => kept.push(format!("{label}: {e}")),
             }

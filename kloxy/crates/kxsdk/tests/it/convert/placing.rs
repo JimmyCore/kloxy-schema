@@ -298,3 +298,34 @@ fn undo_of_a_contact_takes_it_off_its_coil_on_both_stores() {
     compare(&s, &k, sheet, "redo of the contact");
     assert_eq!(s.devices().placement(contact).and_then(|c| c.master), Some(coil));
 }
+
+#[test]
+fn a_device_redrawn_with_another_symbol_of_its_kind_gives_the_same_model_and_undo_on_both_stores() {
+    let (mut s, mut k, sheet, _p) = both("redraw");
+    let all = symbols(&s, &k);
+    let strip = first(&all, |x| x.role == Role::Main && x.numbered);
+    let terminal = first(&all, |x| x.role == Role::Part && x.numbered);
+    let (a, b) = (spot(&s, 0.0, 0.0), spot(&s, 20.0, 0.0));
+    place(&mut s, &mut k, sheet, &strip, a, None);
+    let following = place(&mut s, &mut k, sheet, &terminal, b, None);
+    let (ms, mk) = (s.mark(), k.mark());
+    let mut redrawn = 0;
+    for (def, kind) in all.iter().filter(|(_, kind)| kind.device && kind.numbered) {
+        for device in [following[0], Store::sheet(&k, sheet).unwrap().devices.iter().find(|d| d.role == Role::Main && d.class == Class::Terminal).unwrap().id] {
+            let edit = Edit::Redraw { sheet, device, symbol: Symbol::Defined(def.clone()) };
+            let (x, y) = (s.apply(&edit), k.apply(&edit));
+            assert_eq!(x.is_ok(), y.is_ok(), "{} on {device}: {x:?} / {y:?}", def.name);
+            compare(&s, &k, sheet, &format!("redrawing {device} as {} ({})", def.name, kind.family.as_str()));
+            redrawn += usize::from(y.is_ok());
+        }
+    }
+    assert!(redrawn > 0, "at least one terminal symbol of the project fits");
+    let (ds, dk) = (s.since(&ms), k.since(&mk));
+    assert_eq!((ds.revert(&mut s), dk.revert(&mut k)), (0, 0));
+    compare(&s, &k, sheet, "undo of redrawing");
+    // a device of another kind is refused with the same answer
+    let coil = first(&all, |x| x.role == Role::Main && !x.numbered && x.letters.is_some());
+    let other = Edit::Redraw { sheet, device: following[0], symbol: coil };
+    assert!(matches!(s.apply(&other), Err(EditError::Refused(_))));
+    assert!(matches!(k.apply(&other), Err(EditError::Refused(_))));
+}
