@@ -142,7 +142,7 @@ fn date_text(d: Option<kxproject::Date>) -> String {
     d.map(|d| d.to_string()).unwrap_or_default()
 }
 
-fn date_in(text: &str, p: &Project) -> Result<Option<kxproject::Date>, String> {
+pub(crate) fn date_in(text: &str, p: &Project) -> Result<Option<kxproject::Date>, String> {
     match parse_value(&ValueType::Date, text, p)? {
         Some(kxproject::Value::Date(d)) => Ok(Some(d)),
         _ => Ok(None),

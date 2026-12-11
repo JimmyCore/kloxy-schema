@@ -7,6 +7,7 @@ pub mod buildings;
 pub mod cabinet;
 mod company;
 pub(crate) mod devicescopes;
+pub mod documents;
 pub mod evaluations;
 pub mod kloxy;
 pub mod listdefs;

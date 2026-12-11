@@ -8,6 +8,7 @@ import type { ListData, ListField } from "../cabinet/ipc";
 import type { DefEntry, ListDef, ListLibrary, Origin, Preview } from "../lists/listDefs";
 import type { AttributeDef, AttributesOut, ValueRow } from "./attributes";
 import type { OfferIn, OffersOut, OfferView, OrderStatus } from "./offers";
+import type { DocumentIn, DocumentsOut, Purpose } from "./documents";
 import type { PlantOut, SpaceIn, StructureOut } from "./buildings";
 import type { AddressBook, BookCompany, BookOut, PartyRow } from "./addressBook";
 import type { Choice, Fact, ProjectState } from "./solutionLogic";
@@ -297,6 +298,12 @@ export const proj = {
   bookSet: (key: string, company: BookCompany) => invoke<BookOut>("address_book_set", { key, company }),
   bookRemove: (key: string) => invoke<BookOut>("address_book_remove", { key }),
   bookImport: (file: string) => invoke<BookOut>("address_book_import", { file }),
+
+  documents: () => invoke<DocumentsOut>("documents"),
+  documentsSync: () => invoke<CommandOut>("documents_sync"),
+  documentSet: (id: string, document: DocumentIn) => invoke<CommandOut>("document_set", { id, document }),
+  issueNew: (to: string, purpose: Purpose, documents: string[]) => invoke<CommandOut>("issue_new", { to, purpose, documents }),
+  issueRemove: (id: string) => invoke<CommandOut>("issue_remove", { id }),
 
   offers: () => invoke<OffersOut>("offers"),
   offer: (id: string) => invoke<OfferView>("offer", { id }),

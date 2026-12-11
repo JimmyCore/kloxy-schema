@@ -5,6 +5,7 @@
 use crate::kern::CoreHandle;
 use kxcore::attributes::{AttributesOut, ValueRow};
 use kxcore::buildings::{PlantIn, SpaceIn, StructureOut};
+use kxcore::documents::{DocumentIn, DocumentsOut};
 use kxcore::listdefs::ListLibrary;
 use kxcore::lists::{SheetOut, TableOut};
 use kxcore::listtable::CellsOut;
@@ -18,7 +19,7 @@ use kxdocs::project::{ProjectData, ProjectSettings, TransTable};
 use kxdocs::revisions::{ChangeRec, RevEdit, RevInfo, RevOut, RevSettings};
 use kxdocs::versions::{VerInfo, VerOut};
 use kxproject::addressbook::{AddressBook, BookCompany};
-use kxproject::{AttributeDef, AttributeOf, Holder, ObjectId, OrderStatus, PartyRole};
+use kxproject::{AttributeDef, AttributeOf, Holder, IssuePurpose, ObjectId, OrderStatus, PartyRole};
 use kxsdk::project::sidecar::Attribute;
 use kxsdk::project::solution::{Choice, Fact};
 use kxsdk::standard::company::CompanyProfile;
@@ -189,6 +190,34 @@ pub async fn attribute_value_set(core: State<'_, CoreHandle>, holder: Holder, at
 }
 
 // ---------------------------------------------------------------- offers
+
+/// The documents and issues of the open project.
+#[tauri::command]
+pub async fn documents(core: State<'_, CoreHandle>) -> Result<DocumentsOut, String> {
+    core.call(|c| c.documents()).await
+}
+
+/// A document per sheet of the open schematic, and the others follow their sheet (one undo step).
+#[tauri::command]
+pub async fn documents_sync(core: State<'_, CoreHandle>) -> Result<CommandOut, String> {
+    core.call(|c| c.documents_sync()).await
+}
+
+#[tauri::command]
+pub async fn document_set(core: State<'_, CoreHandle>, id: ObjectId, document: DocumentIn) -> Result<CommandOut, String> {
+    core.call(move |c| c.document_set(id, document)).await
+}
+
+/// Issues documents to a party with the revision they have now (one undo step).
+#[tauri::command]
+pub async fn issue_new(core: State<'_, CoreHandle>, to: ObjectId, purpose: IssuePurpose, documents: Vec<ObjectId>) -> Result<CommandOut, String> {
+    core.call(move |c| c.issue_new(to, purpose, &documents)).await
+}
+
+#[tauri::command]
+pub async fn issue_remove(core: State<'_, CoreHandle>, id: ObjectId) -> Result<CommandOut, String> {
+    core.call(move |c| c.issue_remove(id)).await
+}
 
 /// The offers of the open project and what a position can refer to.
 #[tauri::command]

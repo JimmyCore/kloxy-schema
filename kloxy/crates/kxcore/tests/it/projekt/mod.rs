@@ -4,6 +4,7 @@ mod addressbook;
 mod attributes;
 mod csv;
 mod daten;
+mod documents;
 mod einschalten;
 mod einstellungen;
 mod gebaeude;
