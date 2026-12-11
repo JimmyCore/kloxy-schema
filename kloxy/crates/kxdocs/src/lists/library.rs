@@ -4,8 +4,9 @@
 //! out, so the planner sees what to fix.
 
 use super::def::{shipped, ListDef};
-use super::records::LIST_SUBJECTS;
+use super::records::{list_subjects, ATTRIBUTE};
 use kxproject::fields::{catalog, Subject};
+use kxproject::{AttributeOf, Project};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
@@ -67,11 +68,11 @@ impl DefDirs {
     }
 }
 
-/// Why a definition cannot run.
+/// Why a definition cannot run. Company attributes (`attr.…`) are checked against a project ([`unknown_attributes`]).
 pub fn problems(def: &ListDef) -> Vec<String> {
-    let mut out: Vec<String> = def.unresolved().iter().map(ToString::to_string).collect();
+    let mut out: Vec<String> = def.unresolved().iter().filter(|e| !matches!(e, super::def::DefError::Path(p, _) if p.starts_with(ATTRIBUTE))).map(ToString::to_string).collect();
     if let Ok(s) = def.subject() {
-        if !LIST_SUBJECTS.contains(&s) {
+        if !list_subjects().contains(&s) {
             out.push(format!("Listen über «{}» gibt es noch nicht.", s.label()));
         }
     }
@@ -237,7 +238,35 @@ pub fn fields_of(subject: Subject) -> Vec<FieldChoice> {
     out
 }
 
-/// The subjects a list can show, with their fields.
-pub fn subjects() -> Vec<SubjectChoice> {
-    LIST_SUBJECTS.iter().map(|s| SubjectChoice { key: s.key(), label: s.label(), fields: fields_of(*s) }).collect()
+/// The subjects a list can show, with their fields and the attributes the project defines on them.
+pub fn subjects(project: Option<&Project>) -> Vec<SubjectChoice> {
+    list_subjects()
+        .into_iter()
+        .map(|s| {
+            let mut fields = fields_of(s);
+            fields.extend(attributes_of(s, project).into_iter().map(|(key, label)| FieldChoice { path: format!("{ATTRIBUTE}{key}"), label: format!("Merkmal: {label}") }));
+            SubjectChoice { key: s.key(), label: s.label(), fields }
+        })
+        .collect()
+}
+
+/// The company attributes the project defines on the objects of `subject`: key and label.
+fn attributes_of(subject: Subject, project: Option<&Project>) -> Vec<(String, String)> {
+    let (Subject::Object(kind), Some(p)) = (subject, project) else { return Vec::new() };
+    p.objects().attributes.iter().filter(|(_, a)| a.applies_to == AttributeOf::Objects(kind)).map(|(_, a)| (a.key.clone(), kxproject::Linked::name(a))).collect()
+}
+
+/// The attribute paths of `def` the project does not define (German); none without a project.
+pub fn unknown_attributes(def: &ListDef, project: Option<&Project>) -> Vec<String> {
+    let Some(p) = project else { return Vec::new() };
+    let Ok(subject) = def.subject() else { return Vec::new() };
+    let known: Vec<String> = attributes_of(subject, Some(p)).into_iter().map(|(k, _)| format!("{ATTRIBUTE}{k}")).collect();
+    let mut out: Vec<String> = Vec::new();
+    for path in def.paths().into_iter().filter(|x| x.starts_with(ATTRIBUTE)) {
+        let msg = format!("{path}: das Merkmal ist im Projekt für «{}» nicht festgelegt.", subject.label());
+        if !known.iter().any(|k| k == path) && !out.contains(&msg) {
+            out.push(msg);
+        }
+    }
+    out
 }

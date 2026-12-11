@@ -3,6 +3,7 @@
 //! `CommandOut`), so the UI updates its sheets and status bar.
 
 use crate::kern::CoreHandle;
+use kxcore::buildings::{PlantIn, SpaceIn, StructureOut};
 use kxcore::listdefs::ListLibrary;
 use kxcore::lists::{SheetOut, TableOut};
 use kxcore::listtable::CellsOut;
@@ -112,6 +113,46 @@ pub async fn project_party_add(core: State<'_, CoreHandle>, role: PartyRole, com
 #[tauri::command]
 pub async fn project_party_remove(core: State<'_, CoreHandle>, id: ObjectId) -> Result<CommandOut, String> {
     core.call(move |c| c.project_party_remove(id)).await
+}
+
+/// The building structure, plants and trades of the open project.
+#[tauri::command]
+pub async fn project_structure(core: State<'_, CoreHandle>) -> Result<StructureOut, String> {
+    core.call(|c| c.project_structure()).await
+}
+
+/// Adds or changes a part of the building structure (one undo step).
+#[tauri::command]
+pub async fn project_space_set(core: State<'_, CoreHandle>, id: Option<ObjectId>, space: SpaceIn) -> Result<CommandOut, String> {
+    core.call(move |c| c.project_space_set(id, space)).await
+}
+
+#[tauri::command]
+pub async fn project_space_remove(core: State<'_, CoreHandle>, id: ObjectId) -> Result<CommandOut, String> {
+    core.call(move |c| c.project_space_remove(id)).await
+}
+
+/// Reads the building structure of an IFC file (one undo step).
+#[tauri::command]
+pub async fn project_import_ifc(core: State<'_, CoreHandle>, path: String) -> Result<CommandOut, String> {
+    core.call(move |c| c.project_import_ifc(Path::new(&path))).await
+}
+
+/// Makes buildings, floors and rooms locations `++` (one undo step).
+#[tauri::command]
+pub async fn project_locations_from(core: State<'_, CoreHandle>, spaces: Vec<ObjectId>) -> Result<CommandOut, String> {
+    core.call(move |c| c.project_locations_from(&spaces)).await
+}
+
+/// Adds or changes a plant (one undo step).
+#[tauri::command]
+pub async fn project_plant_set(core: State<'_, CoreHandle>, id: Option<ObjectId>, plant: PlantIn) -> Result<CommandOut, String> {
+    core.call(move |c| c.project_plant_set(id, plant)).await
+}
+
+#[tauri::command]
+pub async fn project_plant_remove(core: State<'_, CoreHandle>, id: ObjectId) -> Result<CommandOut, String> {
+    core.call(move |c| c.project_plant_remove(id)).await
 }
 
 // ---------------------------------------------------------------- company profile

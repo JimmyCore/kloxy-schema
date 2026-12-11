@@ -132,7 +132,7 @@ fn the_field_picker_offers_the_fields_two_relations_deep() {
         assert!(core.iter().any(|f| f.path == path), "{path} missing");
     }
     assert!(core.iter().any(|f| f.path == "cable.tag" && f.label.starts_with("Kabel: ")));
-    assert_eq!(li::subjects().len(), li::LIST_SUBJECTS.len());
+    assert_eq!(li::subjects(None).len(), li::list_subjects().len());
 }
 
 #[test]
@@ -145,7 +145,7 @@ fn the_preview_runs_a_preset_on_the_sample_and_tells_what_the_project_fills() {
     let t = kxtest::Temp::new("kxdocs-listlib-preview");
     let src = ArtPaths { articles: None, catalog: t.join("Katalog"), company: t.path().to_path_buf() };
     let parts = li::presets().iter().find(|d| d.id == "stueckliste_iec62027").unwrap();
-    let pv = li::preview(&mut s, None, parts, &src).unwrap();
+    let pv = li::preview(&mut s, li::Sources { plant: None, articles: &src, project: None }, parts).unwrap();
     assert!(pv.problems.is_empty(), "{:?}", pv.problems);
     assert!(!pv.data.rows.is_empty(), "the sample has articles");
     let positions: Vec<String> = pv.data.rows.iter().map(|r| r[0].clone()).collect();
@@ -156,6 +156,6 @@ fn the_preview_runs_a_preset_on_the_sample_and_tells_what_the_project_fills() {
 
     let mut broken = parts.clone();
     broken.subject = "pin".into();
-    let pv = li::preview(&mut s, None, &broken, &src).unwrap();
+    let pv = li::preview(&mut s, li::Sources { plant: None, articles: &src, project: None }, &broken).unwrap();
     assert!(pv.data.rows.is_empty() && pv.problems.iter().any(|p| p.contains("Anschluss")), "{:?}", pv.problems);
 }

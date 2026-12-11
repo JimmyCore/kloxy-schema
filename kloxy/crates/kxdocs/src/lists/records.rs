@@ -10,7 +10,9 @@ use kxewf::session::nets::Potentials;
 use kxewf::session::wirelist::Numbering;
 use kxewf::session::Session;
 use kxmodel::Field;
+use kxproject::fields::project::object_values;
 use kxproject::fields::{class_code, role_code, Subject};
+use kxproject::{AttributeOf, Holder, ObjectId, ObjectKind, Project};
 use kxsdk::project::sidecar::{core_overrides, io_patterns, KProject};
 use std::collections::HashMap;
 
@@ -19,6 +21,8 @@ use std::collections::HashMap;
 pub struct Sources<'a> {
     pub plant: Option<&'a KProject>,
     pub articles: &'a ArtPaths,
+    /// the project the schematic belongs to, for lists over its objects
+    pub project: Option<&'a Project>,
 }
 
 /// How wires are numbered in the connection list.
@@ -34,8 +38,18 @@ pub fn needs_potentials(subject: Subject) -> bool {
     matches!(subject, Subject::DataPoint | Subject::Core | Subject::Conductor)
 }
 
-/// The subjects a list can show.
-pub const LIST_SUBJECTS: [Subject; 7] = [Subject::Device, Subject::Terminal, Subject::Core, Subject::Conductor, Subject::DataPoint, Subject::Sheet, Subject::SheetFunction];
+/// The subjects a list can show: those of the schematic, then the objects of the project.
+pub fn list_subjects() -> Vec<Subject> {
+    let mut out = vec![Subject::Device, Subject::Terminal, Subject::Core, Subject::Conductor, Subject::DataPoint, Subject::Sheet, Subject::SheetFunction];
+    out.extend(ObjectKind::ALL.iter().filter(|k| **k != ObjectKind::AttributeDef).map(|k| Subject::Object(*k)));
+    out
+}
+
+/// The path of a company attribute in a list (`attr.warranty_until`).
+pub const ATTRIBUTE: &str = "attr.";
+
+/// Why the schematic has no project to list objects from. German, for the user.
+pub const NO_PROJECT_FILE: &str = "Das Schema gehört zu keinem Projekt: Listen über Anlagen, Räume oder Beteiligte lesen die Projektdatei.";
 
 /// The records of `subject`, in the order of the project. `pot`: the potentials, when [`needs_potentials`].
 pub fn records(s: &Session, pot: Option<&Potentials>, src: Sources, subject: Subject) -> Result<Vec<Record>, String> {
@@ -44,6 +58,7 @@ pub fn records(s: &Session, pot: Option<&Potentials>, src: Sources, subject: Sub
     }
     let pot = || pot.ok_or_else(|| "Die Potentiale des Projekts fehlen.".to_string());
     Ok(match subject {
+        Subject::Object(k) if k != ObjectKind::AttributeDef => project_records(src.project.ok_or(NO_PROJECT_FILE)?, k),
         Subject::Device => devices(s, src),
         Subject::Terminal => terminals(s),
         Subject::DataPoint => data_points(s, pot()?, src),
@@ -224,4 +239,51 @@ fn conductors(s: &Session, pot: &Potentials, src: Sources) -> Vec<Record> {
             r
         })
         .collect()
+}
+
+/// One record per object of `kind` in the project: its stored fields, the fields of the objects it refers to one
+/// step on (`trade.name`), and the company attributes it holds (`attr.warranty_until`).
+fn project_records(p: &Project, kind: ObjectKind) -> Vec<Record> {
+    let attrs: Vec<_> = p.objects().attributes.iter().filter(|(_, a)| a.applies_to == AttributeOf::Objects(kind)).collect();
+    let mut out = Vec::new();
+    for (id, o) in p.objects().all().into_iter().filter(|(id, _)| id.kind() == kind) {
+        let mut r = Record::new(true);
+        for (key, v) in object_values(o) {
+            let Some(v) = v else { continue };
+            put(&mut r, p, key, &v);
+            // one step on along a reference
+            if let kxproject::Value::Ref(to) = v {
+                if let Some(t) = p.objects().get(to) {
+                    for (k2, v2) in object_values(t) {
+                        if let Some(v2) = v2 {
+                            put(&mut r, p, &format!("{key}.{k2}"), &v2);
+                        }
+                    }
+                }
+            }
+        }
+        for (aid, a) in &attrs {
+            if let Some(v) = p.value(Holder::Object(id), *aid) {
+                put(&mut r, p, &format!("{ATTRIBUTE}{}", a.key), v);
+            }
+        }
+        out.push(r);
+    }
+    out
+}
+
+/// A value of the project in a record: numbers stay numbers, a reference shows the name of what it refers to.
+fn put(r: &mut Record, p: &Project, path: &str, v: &kxproject::Value) {
+    use kxproject::Value as V;
+    let name = |id: &ObjectId| p.objects().get(*id).map(|o| o.name()).unwrap_or_default();
+    match v {
+        V::Text(t) => r.text(path, t.as_str()),
+        V::Number(n) => r.number(path, Some(*n)),
+        V::Bool(b) => r.text(path, if *b { "true" } else { "false" }),
+        V::Date(d) => r.text(path, d.to_string()),
+        V::Money(m) => r.text(path, m.to_string()),
+        V::Rate(x) => r.text(path, x.to_string()),
+        V::Ref(id) => r.text(path, name(id)),
+        V::Refs(ids) => r.text(path, ids.iter().map(name).filter(|n| !n.is_empty()).collect::<Vec<_>>().join(", ")),
+    };
 }

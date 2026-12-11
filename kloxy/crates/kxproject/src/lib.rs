@@ -51,6 +51,7 @@ pub mod fields;
 pub mod file;
 mod head;
 mod id;
+pub mod ifc;
 pub mod invariants;
 mod kinds;
 mod parties;

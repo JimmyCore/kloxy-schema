@@ -4,7 +4,7 @@
 
 use crate::docs::articles::default_paths;
 use crate::workspace::Document;
-use kxdocs::lists::{self as li, DefDirs, DefEntry, ListData, ListDef, Origin, Preview, SubjectChoice};
+use kxdocs::lists::{self as li, DefDirs, DefEntry, ListData, ListDef, Origin, Preview, Sources, SubjectChoice};
 use serde::Serialize;
 
 /// What the list editor works with: the definitions, presets to start from and the subjects with their fields.
@@ -32,20 +32,25 @@ impl Document {
     /// Definitions, presets and fields for the list editor.
     pub fn list_library(&self) -> ListLibrary {
         let dirs = self.list_dirs();
-        ListLibrary { entries: li::entries(&dirs), presets: li::presets().to_vec(), subjects: li::subjects(), has_project: dirs.project.is_some() }
+        let project = self.project.as_ref().map(|l| &l.project);
+        ListLibrary { entries: li::entries(&dirs), presets: li::presets().to_vec(), subjects: li::subjects(project), has_project: dirs.project.is_some() }
     }
 
     /// The data of an own definition (company or project), or of a shipped one a company or project replaced.
     pub(crate) fn own_list_data(&mut self, kind: &str) -> Option<Result<ListData, String>> {
         let e = li::entry(&self.list_dirs(), kind).filter(|e| e.origin != Origin::Shipped)?;
         let Some(s) = self.session.as_mut() else { return Some(Err(li::NOT_A_PROJECT.into())) };
-        Some(li::data_of(s, self.kp.as_ref(), &e.def, &default_paths()))
+        let paths = default_paths();
+        let src = Sources { plant: self.kp.as_ref(), articles: &paths, project: self.project.as_ref().map(|l| &l.project) };
+        Some(li::data_of(s, src, &e.def))
     }
 
     /// Runs a definition being edited on the open project.
     pub fn list_preview(&mut self, def: &ListDef) -> Result<Preview, String> {
         let s = self.session.as_mut().ok_or_else(|| li::NOT_A_PROJECT.to_string())?;
-        li::preview(s, self.kp.as_ref(), def, &default_paths())
+        let paths = default_paths();
+        let src = Sources { plant: self.kp.as_ref(), articles: &paths, project: self.project.as_ref().map(|l| &l.project) };
+        li::preview(s, src, def)
     }
 
     /// Saves a definition for the company or the project. Returns the lists the project sees now.
