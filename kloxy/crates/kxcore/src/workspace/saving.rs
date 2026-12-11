@@ -17,20 +17,11 @@ impl Workspace {
         Ok(r)
     }
 
-    /// Save as: copy of the schematic with plant model and locks at `target` (an `.ewf` folder, must not
-    /// exist); afterwards the copy is the open schematic, the original stays unchanged.
+    /// Save as: copy of the schematic with plant model and locks at `target` (an `.ewf` folder or a `.kxs` folder for a
+    /// kloxy schematic, must not exist); afterwards the copy is the open schematic, the original stays unchanged. The
+    /// folder beside the schematic (versions, revisions) goes along.
     pub fn save_as(&mut self, target: &Path) -> Result<PathBuf, String> {
-        let mut target = target.to_path_buf();
-        if self.doc.session.as_ref().map(|s| matches!(s.container, kxewf::session::Container::Project(_))).unwrap_or(false)
-            && target.extension().map(|e| !e.eq_ignore_ascii_case("ewf")).unwrap_or(true)
-        {
-            let mut n = target.as_os_str().to_owned();
-            n.push(".ewf");
-            target = PathBuf::from(n);
-        }
-        let old = self.doc.session.as_ref().and_then(kxsdk::project::sidecar::schema_path).ok_or("Kein Schema geöffnet")?;
-        let s = self.doc.session.as_mut().expect("Schema offen: schema_path weiter oben gelesen");
-        s.save_as(&target).map_err(|e| e.to_string())?;
+        let (old, target) = if self.doc.kloxy.is_some() { self.save_as_kloxy(target)? } else { self.save_as_ewf(target)? };
         crate::plant::plcdraw::follow_renumbering(self);
         // From here the copy is the open schematic: path, plant model and locks point to it first (what is in memory
         // rules); errors with the side data become a warning, not a failure.
@@ -90,5 +81,39 @@ impl Workspace {
             self.view.set_message(format!("Gespeichert, aber: {}", warn.join(" ")));
         }
         Ok(target)
+    }
+}
+
+impl Workspace {
+    /// The first part of [`Workspace::save_as`] on an EWF project: writes the copy and gives the old and the new path.
+    fn save_as_ewf(&mut self, target: &Path) -> Result<(PathBuf, PathBuf), String> {
+        let mut target = target.to_path_buf();
+        if self.doc.session.as_ref().map(|s| matches!(s.container, kxewf::session::Container::Project(_))).unwrap_or(false)
+            && target.extension().map(|e| !e.eq_ignore_ascii_case("ewf")).unwrap_or(true)
+        {
+            let mut n = target.as_os_str().to_owned();
+            n.push(".ewf");
+            target = PathBuf::from(n);
+        }
+        let old = self.doc.session.as_ref().and_then(kxsdk::project::sidecar::schema_path).ok_or("Kein Schema geöffnet")?;
+        let s = self.doc.session.as_mut().expect("Schema offen: schema_path weiter oben gelesen");
+        s.save_as(&target).map_err(|e| e.to_string())?;
+        Ok((old, target))
+    }
+
+    /// The first part of [`Workspace::save_as`] on a kloxy schematic: writes the whole schematic into the new folder
+    /// (what is in memory, saved or not); the undo history stays.
+    fn save_as_kloxy(&mut self, target: &Path) -> Result<(PathBuf, PathBuf), String> {
+        let mut target = target.to_path_buf();
+        if target.extension().map(|e| !e.eq_ignore_ascii_case("kxs")).unwrap_or(true) {
+            let mut n = target.as_os_str().to_owned();
+            n.push(".kxs");
+            target = PathBuf::from(n);
+        }
+        let old = self.doc.path.clone().ok_or("Kein Schema geöffnet")?;
+        let k = self.doc.kloxy.as_mut().ok_or("Kein Schema geöffnet")?;
+        k.folder.save_as(&target).map_err(|e| e.to_string())?;
+        self.doc.kloxy_saved();
+        Ok((old, target))
     }
 }

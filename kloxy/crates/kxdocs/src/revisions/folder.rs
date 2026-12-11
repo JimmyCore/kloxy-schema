@@ -2,15 +2,41 @@
 
 use super::*;
 
+/// A packed copy of the schematic files in `project_dir` at `dest`.
+fn pack(format: Format, project_dir: &Path, dest: &Path) -> std::io::Result<usize> {
+    match format {
+        Format::Ewf => write_snapshot(project_dir, dest),
+        Format::Kloxy => kloxy::write_snapshot(project_dir, dest),
+    }
+}
+
+/// Puts the files of a packed copy back into `project_dir`.
+fn unpack(format: Format, snapshot: &Path, project_dir: &Path) -> std::io::Result<usize> {
+    match format {
+        Format::Ewf => restore_snapshot(snapshot, project_dir),
+        Format::Kloxy => kloxy::restore_snapshot(snapshot, project_dir),
+    }
+}
+
 /// The revision folder of a project: the store, its backup and the snapshots of released states.
 #[derive(Clone, Debug)]
 pub struct RevisionFolder {
     dir: PathBuf,
+    format: Format,
 }
 
 impl RevisionFolder {
     pub fn new(dir: PathBuf) -> Self {
-        RevisionFolder { dir }
+        RevisionFolder { dir, format: Format::Ewf }
+    }
+
+    /// The same folder for a kloxy schematic: its snapshots hold the files of the schematic folder.
+    pub fn kloxy(self) -> Self {
+        RevisionFolder { format: Format::Kloxy, ..self }
+    }
+
+    pub fn format(&self) -> Format {
+        self.format
     }
 
     /// The folder beside the project file `schema` (`<name>.kx`).
@@ -85,6 +111,27 @@ impl RevisionFolder {
         }
     }
 
+    /// Unpacks the released state `id` of a kloxy schematic into a temporary folder and opens it, with `symbols` to draw
+    /// it; the caller removes the folder.
+    pub fn old_kloxy(&self, id: &str, symbols: Option<kxewf::session::SymbolLookupFn>) -> Result<(kxkxp::store::Project, PathBuf), String> {
+        let tmp = self.temp_folder("kloxy-rev", id);
+        let _ = std::fs::remove_dir_all(&tmp);
+        let r = kloxy::extract_snapshot(&self.snapshots().join(id), &tmp).map_err(|e| e.to_string()).and_then(|_| kxsdk::convert::open_kxs(&tmp, symbols));
+        match r {
+            Ok(p) => Ok((p, tmp)),
+            Err(e) => {
+                let _ = std::fs::remove_dir_all(&tmp);
+                Err(format!("Stand {id} nicht lesbar: {e}"))
+            }
+        }
+    }
+
+    /// A folder in the temporary directory for this revision folder and state, named `prefix`.
+    fn temp_folder(&self, prefix: &str, id: &str) -> PathBuf {
+        let key = self.dir.to_string_lossy().bytes().fold(0u64, |a, b| a.wrapping_mul(31).wrapping_add(b as u64));
+        std::env::temp_dir().join(format!("{prefix}-{key:x}-{id}-{}", std::process::id()))
+    }
+
     /// First revision: the project as saved in `project_dir` becomes the base state `r001`.
     pub fn start(&self, project_dir: &Path) -> Result<(), String> {
         if self.read()?.is_some() {
@@ -102,7 +149,7 @@ impl RevisionFolder {
             frozen: true,
             changes: vec![],
         });
-        write_snapshot(project_dir, &self.snapshots().join(&id)).map_err(|e| format!("Ausgangsstand konnte nicht gesichert werden: {e}"))?;
+        pack(self.format, project_dir, &self.snapshots().join(&id)).map_err(|e| format!("Ausgangsstand konnte nicht gesichert werden: {e}"))?;
         self.write(&st)
     }
 
@@ -181,28 +228,23 @@ impl RevisionFolder {
         let _ = std::fs::remove_dir_all(&tmp);
         let fresh = r.map_err(|e| format!("Vergleich fehlgeschlagen: {e}"))?;
         let old_changes = std::mem::take(&mut st.revisions[i].changes);
-        let mut merged: Vec<ChangeRec> = Vec::new();
-        for c in fresh {
-            let rec = ChangeRec {
-                page: c.page,
-                kind: c.kind.label().into(),
-                what: c.what.clone(),
-                key: c.key.clone(),
-                new_box: c.new_box,
-                old_box: c.old_box,
-                manual: false,
-                excluded: false,
-                edited: false,
-                new_objs: c.new_objs.clone(),
-                old_objs: c.old_objs.clone(),
-            };
-            match old_changes.iter().find(|o| !o.manual && o.key == c.key) {
-                Some(o) => merged.push(ChangeRec { what: if o.edited { o.what.clone() } else { rec.what.clone() }, excluded: o.excluded, edited: o.edited, ..rec }),
-                None => merged.push(rec),
-            }
-        }
-        merged.extend(old_changes.into_iter().filter(|o| o.manual));
-        merged.sort_by(|a, b| a.page.cmp(&b.page).then(a.kind.cmp(&b.kind)).then(a.what.cmp(&b.what)));
+        let merged = merged_changes(&old_changes, fresh.iter().map(rec_of).collect());
+        let n = merged.len();
+        st.revisions[i].changes = merged;
+        Ok(n)
+    }
+
+    /// Records the changes of the open revision again against the last released state of a kloxy schematic, which `new`
+    /// is the open state of (`symbols` draws the old state); as [`RevisionFolder::refresh_in`]. Returns the number of
+    /// changes.
+    pub fn refresh_in_kloxy(&self, new: &kxkxp::store::Project, st: &mut Store, symbols: Option<kxewf::session::SymbolLookupFn>) -> Result<usize, String> {
+        let i = open_index(st).ok_or("Keine offene Revision.")?;
+        let base = st.revisions[..i].iter().rev().find(|r| r.frozen).map(|r| r.id.clone()).ok_or("Kein freigegebener Stand zum Vergleichen.")?;
+        let (old, tmp) = self.old_kloxy(&base, symbols)?;
+        let skip: Vec<i64> = st.settings.sheet_page.into_iter().collect();
+        let fresh = kloxy::changes(&old, new, &skip);
+        let _ = std::fs::remove_dir_all(&tmp);
+        let merged = merged_changes(&st.revisions[i].changes, fresh);
         let n = merged.len();
         st.revisions[i].changes = merged;
         Ok(n)
@@ -210,13 +252,18 @@ impl RevisionFolder {
 
     /// Adds a change by hand (sheet 0 = general), optionally with an area on the sheet.
     pub fn add_manual(&self, s: &Session, page: i64, text: &str, bbox: Option<[f64; 4]>) -> Result<(), String> {
+        self.add_manual_if(|n| s.project().and_then(|p| p.page_by_num(n)).is_some(), page, text, bbox)
+    }
+
+    /// [`RevisionFolder::add_manual`] for any schematic: `has_page` tells whether a sheet exists.
+    pub fn add_manual_if(&self, has_page: impl Fn(i64) -> bool, page: i64, text: &str, bbox: Option<[f64; 4]>) -> Result<(), String> {
         let mut st = self.store()?;
         let i = open_index(&st).ok_or("Keine offene Revision.")?;
         let text = text.trim();
         if text.is_empty() {
             return Err("Der Text der Änderung fehlt.".into());
         }
-        if page > 0 && s.project().and_then(|p| p.page_by_num(page)).is_none() {
+        if page > 0 && !has_page(page) {
             return Err(format!("Blatt {page} gibt es nicht."));
         }
         let n = st.revisions[i].changes.iter().filter(|c| c.manual).count();
@@ -259,6 +306,7 @@ impl RevisionFolder {
             staging: snaps.join(format!("{id}.neu~")),
             keep: snaps.join(format!("{id}.alt~")),
             project_dir: project_dir.to_path_buf(),
+            format: self.format,
             had_old: false,
             swapped: false,
             id: id.to_string(),
@@ -271,7 +319,7 @@ impl RevisionFolder {
             let _ = std::fs::remove_dir_all(d);
         }
         let had_old = f.fin.is_dir();
-        if let Err(e) = write_snapshot(project_dir, &f.backup).and_then(|_| std::fs::write(f.backup.join(REL_MARK), if had_old { "alt=ja" } else { "alt=nein" })) {
+        if let Err(e) = pack(self.format, project_dir, &f.backup).and_then(|_| std::fs::write(f.backup.join(REL_MARK), if had_old { "alt=ja" } else { "alt=nein" })) {
             let _ = std::fs::remove_dir_all(&f.backup);
             return Err(format!("Der Stand auf der Platte konnte nicht gesichert werden – nichts geändert: {e}"));
         }
@@ -300,7 +348,7 @@ impl RevisionFolder {
                     }
                 }
                 Ok(mark) => {
-                    files += restore_snapshot(&backup, project_dir)
+                    files += unpack(self.format, &backup, project_dir)
                         .map_err(|e| format!("Der Stand vor der Freigabe {id} konnte nicht zurückgespielt werden: {e}. Die Reste in snapshots/{id}.vor~ bleiben erhalten."))?;
                     if keep.is_dir() {
                         // the new state was already in place and the old one aside: swap back
@@ -333,6 +381,7 @@ pub struct ReleaseFiles {
     staging: PathBuf,
     keep: PathBuf,
     project_dir: PathBuf,
+    format: Format,
     had_old: bool,
     swapped: bool,
 }
@@ -340,7 +389,7 @@ pub struct ReleaseFiles {
 impl ReleaseFiles {
     /// Saves the project's new state (already saved to disk by the caller) beside the old one and swaps it in.
     pub fn swap_in(&mut self) -> Result<(), String> {
-        write_snapshot(&self.project_dir, &self.staging).map_err(|e| format!("Stand konnte nicht gesichert werden – Revision bleibt offen: {e}"))?;
+        pack(self.format, &self.project_dir, &self.staging).map_err(|e| format!("Stand konnte nicht gesichert werden – Revision bleibt offen: {e}"))?;
         if self.had_old {
             std::fs::rename(&self.fin, &self.keep).map_err(|e| format!("Alter Stand konnte nicht ausgelagert werden: {e}"))?;
         }
@@ -374,7 +423,7 @@ impl ReleaseFiles {
         } else if self.had_old && !self.fin.exists() && self.keep.exists() {
             let _ = std::fs::rename(&self.keep, &self.fin);
         }
-        if let Err(e) = restore_snapshot(&self.backup, &self.project_dir) {
+        if let Err(e) = unpack(self.format, &self.backup, &self.project_dir) {
             notes.push(format!("Schemadateien nicht zurückgesetzt: {e}"));
         }
         let _ = std::fs::remove_dir_all(&self.backup);

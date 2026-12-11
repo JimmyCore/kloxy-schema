@@ -87,6 +87,24 @@ impl Folder {
         self.sheets.remove(&id);
     }
 
+    /// Writes the whole project to `dir`, which must not exist, and makes it this project's folder: every sheet is read
+    /// first, so none stays behind in the old folder, which is left as it was. When writing fails the project keeps its
+    /// old folder.
+    pub fn save_as(&mut self, dir: &Path) -> std::io::Result<Saved> {
+        if dir.exists() {
+            return Err(std::io::Error::new(std::io::ErrorKind::AlreadyExists, format!("{} gibt es schon.", dir.display())));
+        }
+        let ids: Vec<u32> = self.data.project.sheets.iter().map(|s| s.id).collect();
+        for id in ids {
+            self.sheet(id).map_err(std::io::Error::other)?;
+        }
+        let (old_dir, old_files) = (std::mem::replace(&mut self.dir, dir.to_path_buf()), std::mem::take(&mut self.on_disk));
+        self.save().inspect_err(|_| {
+            self.dir = old_dir;
+            self.on_disk = old_files;
+        })
+    }
+
     /// Writes what changed: renamed sheets first (through temporary names, so two sheets may swap numbers), then the
     /// read sheets, then the project-wide files with `project.json` last; files of sheets no longer in the book go.
     pub fn save(&mut self) -> std::io::Result<Saved> {

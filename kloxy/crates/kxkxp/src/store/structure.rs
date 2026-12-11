@@ -1,5 +1,5 @@
-//! What the project structure keeps besides the sheets' contents: the names of plants and places, and the kind of a
-//! sheet the user chose.
+//! What the project structure keeps besides the sheets' contents: the names of plants and places, the project texts and
+//! the kind of a sheet the user chose.
 
 use super::Project;
 use crate::file::Levels;
@@ -16,6 +16,22 @@ impl Project {
     /// Replaces the names of the plants and places; returns whether that changed anything.
     pub fn set_levels(&mut self, levels: Levels) -> bool {
         std::mem::replace(&mut self.folder.data.project.levels, levels.clone()) != levels
+    }
+
+    /// The three project texts the forms show (project number, name, and addition).
+    pub fn project_texts(&self) -> &[String; 3] {
+        &self.folder.data.project.texts
+    }
+
+    /// Replaces the project texts; the fields of every form show them. Returns whether that changed anything.
+    pub fn set_project_texts(&mut self, texts: [String; 3]) -> Result<bool, EditError> {
+        if self.folder.data.project.texts == texts {
+            return Ok(false);
+        }
+        self.folder.data.project.texts = texts;
+        self.load_all().map_err(super::book::read_error)?;
+        self.refresh_fields(None)?;
+        Ok(true)
     }
 
     /// Sets the kind of `sheet` by choice (`Some`) or leaves it to be estimated from the drawing (`None`); returns

@@ -39,7 +39,7 @@ impl Document {
     }
 
     /// Number of the top undo step of a kloxy project, 0 without one.
-    pub(super) fn kloxy_mark(&self) -> u64 {
+    pub(crate) fn kloxy_mark(&self) -> u64 {
         self.kloxy_steps.undo.last().map(|s| s.0).unwrap_or(0)
     }
 
@@ -48,13 +48,28 @@ impl Document {
         self.kloxy_steps.redo.pop();
     }
 
+    /// Takes back the last step of a kloxy project as if it never happened, without a redo entry: a later part of the
+    /// command that made it failed. The project counts as changed, as the disk may have gone back to an older state.
+    pub(crate) fn rollback_kloxy(&mut self) {
+        let (Some(k), Some((_, step))) = (self.kloxy.as_mut(), self.kloxy_steps.undo.pop()) else { return };
+        step.revert(k);
+        self.kloxy_steps.dirty = true;
+        self.navs += 1;
+        self.touch_all();
+    }
+
     /// Writes the kloxy project; the undo history stays.
     pub(super) fn save_kloxy(&mut self) -> Result<(), String> {
         let k = self.kloxy.as_mut().ok_or("Kein Schema geöffnet")?;
         k.folder.save().map_err(|e| e.to_string())?;
+        self.kloxy_saved();
+        Ok(())
+    }
+
+    /// The kloxy project was written (saving, saving as): nothing is unsaved.
+    pub(super) fn kloxy_saved(&mut self) {
         self.kloxy_steps.dirty = false;
         self.gen += 1;
-        Ok(())
     }
 
     /// Runs `f` on the open schematic as one undo step for page `page`. A refused edit, or one that changed nothing,
