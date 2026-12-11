@@ -12,9 +12,9 @@
 //!   left by EWF when it is placed
 
 use super::open;
+use kxadapter::ewf as convert;
 use kxkxp::file::{Item, ProjectData, SheetFile};
 use kxmodel::Sheet;
-use kxsdk::convert;
 use serde_json::Value;
 use std::collections::HashMap;
 
@@ -268,7 +268,7 @@ fn register(data: &ProjectData, sheets: &[SheetFile]) -> Vec<String> {
 }
 
 /// What the sample is made of, so the comparison cannot pass over an empty project.
-fn assert_substantial(c: &convert::Converted) {
+fn assert_substantial(c: &kxadapter::Converted) {
     let count = |f: &dyn Fn(&Item) -> bool| c.sheets.iter().flat_map(|s| &s.items).filter(|i| f(i)).count();
     assert!(count(&|i| matches!(i, Item::Device(d) if !d.locked)) > 50, "the sample has devices");
     assert!(count(&|i| matches!(i, Item::Wire { .. })) > 50, "and wires");
@@ -282,9 +282,9 @@ type Titles = Vec<(i64, String)>;
 
 /// The sample as kloxy, as a new EWF project and as kloxy again, with the report of the conversion and the sheet lists.
 struct Round {
-    first: convert::Converted,
-    second: convert::Converted,
-    report: convert::Report,
+    first: kxadapter::Converted,
+    second: kxadapter::Converted,
+    report: kxadapter::Report,
     titles: (Titles, Titles),
     project: kxtest::Projekt,
 }
@@ -356,7 +356,7 @@ fn the_device_register_the_titles_and_the_symbols_come_back() {
         wrong.extend(d.into_iter().map(|d| format!("register line {i} ({who}): {d}")));
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
-    let names = |c: &convert::Converted| c.data.symbols.iter().map(|s| s.name.clone()).collect::<Vec<_>>();
+    let names = |c: &kxadapter::Converted| c.data.symbols.iter().map(|s| s.name.clone()).collect::<Vec<_>>();
     assert_eq!(names(&c1), names(&c2), "the symbols in use");
 }
 

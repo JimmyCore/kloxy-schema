@@ -26,7 +26,7 @@ fn wires(d: &Drawing, by: [f64; 2]) -> Vec<String> {
 fn a_captured_drawing_placed_on_both_stores_gives_the_same_model() {
     let (mut s, mut k, sheet, _p) = both("placed");
     let ids = drawn(&s, PAGE);
-    let first = kxsdk::convert::capture(&mut s, PAGE, &ids).expect("the sheet");
+    let first = kxadapter::ewf::capture(&mut s, PAGE, &ids).expect("the sheet");
     // a sheet after the sample sheet, shifted by a whole grid step
     let target = Book::sheets(&s).iter().map(|i| i.number).find(|n| *n > PAGE).expect("a later sheet");
     let (to_s, to_k) = (s.open_sheet(target).unwrap(), k.open_sheet(target).unwrap());
@@ -42,7 +42,7 @@ fn a_captured_drawing_placed_on_both_stores_gives_the_same_model() {
     let _ = sheet;
 
     // what was placed captures as what it came from: the same wires moved by the offset
-    let again = kxsdk::convert::capture(&mut s, target, &a.objects).expect("the sheet");
+    let again = kxadapter::ewf::capture(&mut s, target, &a.objects).expect("the sheet");
     let again_k = Drawing::capture(&mut k, to_k, &b.objects).expect("the sheet");
     assert_eq!(again.items.len(), again_k.items.len());
     assert_eq!(wires(&again, by), wires(&first, [0.0, 0.0]), "the wires keep their form");
@@ -59,8 +59,8 @@ fn a_saved_ewd_macro_reads_into_a_drawing_that_places_on_a_kloxy_sheet() {
     ids.extend(m.wires.iter().take(6).map(|w| w.id));
     let file = p.dir().join("probe.ewd");
     s.save_macro(PAGE, &ids, &file).expect("saved");
-    let d = kxsdk::convert::macro_drawing(&file).expect("read");
-    let direct = kxsdk::convert::capture(&mut s, PAGE, &ids).unwrap();
+    let d = kxadapter::ewf::macro_drawing(&file).expect("read");
+    let direct = kxadapter::ewf::capture(&mut s, PAGE, &ids).unwrap();
     let count = |d: &Drawing, f: fn(&Item) -> bool| d.items.iter().filter(|i| f(i)).count();
     assert_eq!(count(&d, |i| matches!(i, Item::Device(_))), count(&direct, |i| matches!(i, Item::Device(_))), "the devices of the macro");
     assert_eq!(count(&d, |i| matches!(i, Item::Wire { .. })), count(&direct, |i| matches!(i, Item::Wire { .. })), "the wires of the macro");

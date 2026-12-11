@@ -1,0 +1,19 @@
+[package]
+name = "kxadapter"
+description = "Foreign project formats behind one interface: read a file into a kloxy project, write a project back, say what the format cannot keep. EWF is the first adapter"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+# Features layer: the core (kxcore) and the app know the formats through this crate; nothing else depends on it.
+# The adapter builds on the domain (kxsdk), the format (kxewf), the kloxy file format (kxkxp) and the model.
+
+[dependencies]
+kxmodel = { path = "../kxmodel", features = ["serde"] }
+kxewf = { path = "../kxewf" }
+kxkxp = { path = "../kxkxp" }
+kxsdk = { path = "../kxsdk" }
+
+[dev-dependencies]
+kxtest = { path = "../kxtest" }
+serde_json = "1"

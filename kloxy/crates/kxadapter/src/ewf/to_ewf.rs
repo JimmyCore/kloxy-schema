@@ -2,7 +2,8 @@
 //! through model operations. The form (frame, title block) comes from the company form; what EWF cannot hold is named
 //! in the report.
 
-use super::{Losses, Report};
+use super::Losses;
+use crate::Report;
 use kxewf::session::Session;
 use kxkxp::file::{self, Item, Part, ProjectData, SheetFile};
 use kxkxp::{map, Folder};

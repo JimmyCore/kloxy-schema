@@ -14,10 +14,8 @@
 //! - [`project`]   project data around the EWF schema: sidecar attributes, sheet kind, folders
 //! - [`files`]     where kloxy keeps its files, and the takeover of files with former names
 //! - [`geom`]      small geometry helpers shared by the planning modules
-//! - [`convert`]   an EWF project into the kloxy format, with a report of what could not be carried over
 
 pub mod checks;
-pub mod convert;
 pub mod devices;
 pub mod editing;
 pub mod files;

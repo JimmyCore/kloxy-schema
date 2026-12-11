@@ -2490,6 +2490,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "kxadapter"
+version = "0.1.0"
+dependencies = [
+ "kxewf",
+ "kxkxp",
+ "kxmodel",
+ "kxsdk",
+ "kxtest",
+ "serde_json",
+]
+
+[[package]]
 name = "kxagents"
 version = "0.1.0"
 dependencies = [
@@ -2529,6 +2541,7 @@ dependencies = [
 name = "kxcore"
 version = "0.1.0"
 dependencies = [
+ "kxadapter",
  "kxagents",
  "kxai",
  "kxcatalog",

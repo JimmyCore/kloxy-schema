@@ -9,6 +9,7 @@ publish = false
 kxmodel = { path = "../kxmodel", features = ["serde"] }
 kxewf = { path = "../kxewf" }
 kxsdk = { path = "../kxsdk" }
+kxadapter = { path = "../kxadapter" }
 kxkxp = { path = "../kxkxp" }
 kxcatalog = { path = "../kxcatalog" }
 kxplc = { path = "../kxplc" }

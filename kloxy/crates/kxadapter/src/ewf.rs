@@ -1,8 +1,9 @@
-//! Converting an EWF project into the kloxy format (`kxkxp`): every sheet with its elements, devices with their parts,
-//! the device register, the definitions of the symbols in use and the potentials of the nets. What kloxy cannot hold
-//! yet is kept as an element without type and named in the report. The other way, [`to_ewf`], writes a kloxy schematic as a new
-//! EWF project through model operations.
+//! The EWF adapter. Converts an EWF project into the kloxy format (`kxkxp`): every sheet with its elements, devices with
+//! their parts, the device register, the definitions of the symbols in use and the potentials of the nets. What kloxy
+//! cannot hold yet is kept as an element without type and named in the report. The other way, [`to_ewf`], writes a
+//! kloxy schematic as a new EWF project through model operations.
 
+use crate::{Converted, Report};
 use kxewf::session::{PageSettings, Session};
 use kxkxp::drawing::Drawing;
 use kxkxp::file::{self, Item, Part, PinLabel, ProjectData, ProjectFile, SheetEntry, SheetFile, SheetHead};
@@ -12,32 +13,13 @@ use kxmodel::{DevText, ElementId, Field, Placement, Potential, Sheet, What};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
 
+mod adapter;
 mod reader;
 mod to_ewf;
 
+pub use adapter::EwfAdapter;
 pub use reader::{EwfForms, EwfSymbols};
 pub use to_ewf::{folder_to_ewf, to_ewf};
-
-/// What a conversion did and what it could not carry over.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Report {
-    pub sheets: usize,
-    pub elements: usize,
-    pub devices: usize,
-    pub symbols: usize,
-    /// potentials named in the project (most follow from the interruption points and are not stored)
-    pub potentials: usize,
-    /// what was lost or only estimated, one German line each
-    pub notes: Vec<String>,
-}
-
-/// A project in the kloxy format, not yet on disk.
-#[derive(Clone, Debug)]
-pub struct Converted {
-    pub data: ProjectData,
-    pub sheets: Vec<SheetFile>,
-    pub report: Report,
-}
 
 /// Counts of things lost on a sheet, by German description.
 #[derive(Default)]
@@ -311,7 +293,7 @@ fn sheet_head(m: &Sheet, number: i64, settings: PageSettings, created: String) -
 }
 
 /// The names the sidecar keeps for plants and places.
-fn levels_rec(kp: &crate::project::sidecar::KProject) -> file::Levels {
+fn levels_rec(kp: &kxsdk::project::sidecar::KProject) -> file::Levels {
     file::Levels { plant_names: kp.anlagen.clone(), plant_functions: kp.functions.clone(), place_parents: kp.locations.clone() }
 }
 
@@ -369,7 +351,7 @@ fn placement_rec(p: &kxmodel::PlacementInfo, sheet: u32) -> file::PlacementRec {
 
 /// The device register as records; placements name their sheet by id.
 /// What the project file next to the schematic keeps of the devices comes along.
-fn register(s: &Session, numbers: &HashMap<i64, u32>, kp: Option<&crate::project::sidecar::KProject>) -> (Vec<file::DeviceRec>, Vec<file::PlacementRec>) {
+fn register(s: &Session, numbers: &HashMap<i64, u32>, kp: Option<&kxsdk::project::sidecar::KProject>) -> (Vec<file::DeviceRec>, Vec<file::PlacementRec>) {
     let reg = s.devices();
     let devices = reg
         .devices()
@@ -431,7 +413,7 @@ pub fn to_kloxy(s: &mut Session) -> Converted {
         head.form = form_rec(&m, doc, &m.header.format).map(|f| f.keep(&mut forms));
         sheets.push(SheetFile { head, items });
     }
-    let kp = crate::project::sidecar::schema_path(s).and_then(|p| crate::project::sidecar::KProject::load(&crate::project::sidecar::sidecar_path(&p)));
+    let kp = kxsdk::project::sidecar::schema_path(s).and_then(|p| kxsdk::project::sidecar::KProject::load(&kxsdk::project::sidecar::sidecar_path(&p)));
     let (devices, placements) = register(s, &numbers, kp.as_ref());
     let potentials: Vec<file::PotentialRec> = potentials.iter().enumerate().map(|(i, p)| map::potential_rec(i as u32 + 1, p)).collect();
     let project = ProjectFile {
@@ -444,7 +426,7 @@ pub fn to_kloxy(s: &mut Session) -> Converted {
         next_potential: potentials.len() as u32 + 1,
         sheets: entries,
         tag_rule: file::TagRule { prefix: s.tag_format().prefix, upper: s.tag_format().upper },
-        path_tags: crate::pathtags::rule_of(s),
+        path_tags: kxsdk::pathtags::rule_of(s),
         texts: s.project_header(),
         levels: kp.as_ref().map(levels_rec).unwrap_or_default(),
     };
@@ -566,7 +548,7 @@ pub fn open_kxs(dir: &Path, lookup: Option<kxewf::session::SymbolLookupFn>) -> R
     p.load_all().map_err(|e| format!("{}: {e}", dir.display()))?;
     p.set_symbols(Some(std::sync::Arc::new(EwfSymbols::new(lookup))));
     p.set_forms(Some(std::sync::Arc::new(EwfForms)));
-    p.set_router(Some(std::sync::Arc::new(crate::wiring::follow::Routing)));
+    p.set_router(Some(std::sync::Arc::new(kxsdk::wiring::follow::Routing)));
     Ok(p)
 }
 

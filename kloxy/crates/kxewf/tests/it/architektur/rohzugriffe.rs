@@ -23,14 +23,14 @@ use std::path::{Path, PathBuf};
 const BRIDGE_LIMIT: usize = 3;
 
 /// Most EWF terms outside `kxewf` (without tests and probes).
-const EWF_LIMIT: usize = 31;
+const EWF_LIMIT: usize = 20;
 
 /// The domain logic above the format.
 const LOGIC: [&str; 5] = ["kxsdk/src", "kxdocs/src", "kxagents/src", "kxcore/src", "../desktop/src-tauri/src"];
 
 /// Most calls of `page_list` in the domain logic. A loop over all sheets per device made the navigator 3 s slow;
 /// looking up project-wide is `Session::index()`.
-const PAGE_LOOPS: usize = 45;
+const PAGE_LOOPS: usize = 40;
 
 /// `Session` paths that still take positions (the counterpart with `ElementId` has no `_slots`).
 const SLOT_PATHS: [&str; 15] = [
@@ -71,7 +71,7 @@ const WRITE_PATHS: [&str; 15] = [
 ];
 
 /// Most functions above the format that take `&mut Session` (without tests and probes).
-const SESSION_WRITERS: usize = 98;
+const SESSION_WRITERS: usize = 83;
 
 /// The domain logic and the features above the format.
 const ABOVE: [&str; 7] = ["kxsdk/src", "kxdocs/src", "kxagents/src", "kxplant/src", "kxrender/src", "kxcore/src", "../desktop/src-tauri/src"];

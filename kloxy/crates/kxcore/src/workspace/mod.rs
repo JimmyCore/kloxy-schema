@@ -85,7 +85,7 @@ pub struct Workspace {
 
 impl Workspace {
     pub fn open(path: &Path) -> Workspace {
-        if kxsdk::convert::is_kxs(path) {
+        if kxadapter::ewf::is_kxs(path) {
             return Workspace::open_kxs(path);
         }
         let mut w = Workspace::default();
@@ -124,7 +124,7 @@ impl Workspace {
         let mut w = Workspace::default();
         let t = Instant::now();
         w.doc.book = SymbolBook::load(&library_paths());
-        match kxsdk::convert::open_kxs(path, Some(w.doc.book.lookup())) {
+        match kxadapter::ewf::open_kxs(path, Some(w.doc.book.lookup())) {
             Ok(p) => {
                 w.doc.kloxy = Some(p);
                 w.doc.path = Some(path.to_path_buf());

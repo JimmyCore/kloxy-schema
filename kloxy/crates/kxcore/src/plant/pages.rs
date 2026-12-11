@@ -207,7 +207,7 @@ pub fn new_project_as(name: &str, folder: &Path, template: &Path, form: &Path, t
             let _ = std::fs::remove_dir_all(&helper);
             let made = Session::new_project(template, &helper, form, 1, title).map_err(|e| e.to_string()).and_then(|mut s| {
                 s.save().map_err(|e| e.to_string())?;
-                kxsdk::convert::write_kxs(&mut s, &target).map(|_| ())
+                kxadapter::ewf::write_kxs(&mut s, &target).map(|_| ())
             });
             let _ = std::fs::remove_dir_all(&helper);
             made.map(|_| target)

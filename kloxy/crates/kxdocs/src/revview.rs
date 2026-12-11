@@ -4,14 +4,14 @@
 //!
 //! Nothing here changes the schema.
 
-use crate::revisions::{kloxy, merged_changes, open_index, rec_of, ChangeRec, Revision, RevisionFolder, Store, NOT_A_PROJECT};
+use crate::revisions::{kloxy, merged_changes, open_index, rec_of, ChangeRec, OpenKloxy, Revision, RevisionFolder, Store, NOT_A_PROJECT};
 use kxewf::doc::PageHeader;
 use kxewf::draw::{doc_items, Color, Item, Prim};
 use kxewf::pdf::PdfPage;
 use kxewf::project::Project;
 use kxewf::raw::Record;
 use kxewf::revision::{diff_docs, extract_snapshot, ChangeKind};
-use kxewf::session::{Session, SymbolLookupFn};
+use kxewf::session::Session;
 use kxkxp::store::Project as KloxyProject;
 use kxmodel::edit::Store as _;
 use serde::Serialize;
@@ -169,10 +169,10 @@ impl RevView {
     }
 
     /// The state of the released revision `id` of a kloxy schematic, unpacked once until another one is chosen.
-    fn old_kloxy(&mut self, folder: &RevisionFolder, id: &str, symbols: Option<SymbolLookupFn>) -> Result<&OldKloxy, String> {
+    fn old_kloxy(&mut self, folder: &RevisionFolder, id: &str, open: OpenKloxy) -> Result<&OldKloxy, String> {
         if self.old_kloxy.as_ref().map(|o| o.id != id).unwrap_or(true) {
             self.old_kloxy = None;
-            let (project, dir) = folder.old_kloxy(id, symbols)?;
+            let (project, dir) = folder.old_kloxy(id, open)?;
             self.old_kloxy = Some(OldKloxy { id: id.to_string(), dir, project });
         }
         Ok(self.old_kloxy.as_ref().expect("old state loaded above"))
@@ -194,9 +194,9 @@ impl RevView {
         self.marks_with(folder, id, gen, |view, folder, st, i| view.fresh_changes(s, folder, st, i))
     }
 
-    /// [`RevView::marks`] of a kloxy schematic `k` (`symbols` draws the old state).
-    pub fn marks_kloxy(&mut self, k: &KloxyProject, symbols: Option<SymbolLookupFn>, folder: Option<&RevisionFolder>, id: Option<&str>, gen: u64) -> RevMarks {
-        self.marks_with(folder, id, gen, |view, folder, st, i| view.fresh_changes_kloxy(k, symbols, folder, st, i))
+    /// [`RevView::marks`] of a kloxy schematic `k` (`open` opens the old state).
+    pub fn marks_kloxy(&mut self, k: &KloxyProject, open: OpenKloxy, folder: Option<&RevisionFolder>, id: Option<&str>, gen: u64) -> RevMarks {
+        self.marks_with(folder, id, gen, |view, folder, st, i| view.fresh_changes_kloxy(k, open, folder, st, i))
     }
 
     /// The marks, kept per state; `fresh` computes the changes of the open revision `i` against the last released state.
@@ -249,10 +249,10 @@ impl RevView {
     }
 
     /// [`RevView::fresh_changes`] for a kloxy schematic.
-    fn fresh_changes_kloxy(&mut self, new: &KloxyProject, symbols: Option<SymbolLookupFn>, folder: &RevisionFolder, st: &Store, i: usize) -> Result<Vec<ChangeRec>, String> {
+    fn fresh_changes_kloxy(&mut self, new: &KloxyProject, open: OpenKloxy, folder: &RevisionFolder, st: &Store, i: usize) -> Result<Vec<ChangeRec>, String> {
         let base = st.revisions[..i].iter().rev().find(|r| r.frozen).map(|r| r.id.clone()).ok_or("Kein freigegebener Stand zum Vergleichen.")?;
         let skip: Vec<i64> = st.settings.sheet_page.into_iter().collect();
-        let old = self.old_kloxy(folder, &base, symbols)?;
+        let old = self.old_kloxy(folder, &base, open)?;
         Ok(merged_changes(&st.revisions[i].changes, kloxy::changes(&old.project, new, &skip)))
     }
 
@@ -288,8 +288,8 @@ impl RevView {
     }
 
     /// [`RevView::old_page`] of a kloxy schematic.
-    pub fn old_page_kloxy(&mut self, folder: &RevisionFolder, id: &str, page: i64, symbols: Option<SymbolLookupFn>) -> Result<(PageHeader, Vec<Item>), String> {
-        let old = &self.old_kloxy(folder, id, symbols)?.project;
+    pub fn old_page_kloxy(&mut self, folder: &RevisionFolder, id: &str, page: i64, open: OpenKloxy) -> Result<(PageHeader, Vec<Item>), String> {
+        let old = &self.old_kloxy(folder, id, open)?.project;
         let sheet = old.sheet_numbered(page).ok_or_else(|| format!("Das Blatt {page} gab es in diesem Stand noch nicht."))?;
         let model = old.sheet(sheet).ok_or_else(|| format!("Blatt {page}: nicht lesbar."))?;
         let items = old.draw(sheet).ok_or_else(|| format!("Blatt {page}: nicht lesbar."))?;
@@ -297,14 +297,14 @@ impl RevView {
     }
 
     /// [`RevView::compare`] of a kloxy schematic `new`.
-    pub fn compare_kloxy(&mut self, new: &KloxyProject, symbols: Option<SymbolLookupFn>, folder: &RevisionFolder, id: &str, page: i64) -> Result<RevCompare, String> {
+    pub fn compare_kloxy(&mut self, new: &KloxyProject, open: OpenKloxy, folder: &RevisionFolder, id: &str, page: i64) -> Result<RevCompare, String> {
         let (index, date) = {
             let st = folder.store()?;
             let r = st.revisions.iter().find(|r| r.id == id).ok_or_else(|| format!("Revision „{id}“ gibt es nicht."))?;
             (r.index.clone(), r.date.clone())
         };
         let new_sheet = new.sheet_numbered(page).and_then(|s| new.sheet(s)).ok_or_else(|| format!("Blatt {page} gibt es nicht."))?;
-        let old = &self.old_kloxy(folder, id, symbols)?.project;
+        let old = &self.old_kloxy(folder, id, open)?.project;
         let Some(old_sheet) = old.sheet_numbered(page).and_then(|s| old.sheet(s)) else {
             return Ok(RevCompare { id: id.into(), index, date, changes: vec![], existed: false });
         };
@@ -314,7 +314,7 @@ impl RevView {
 }
 
 /// [`open_ask`] for a kloxy schematic `new`.
-pub fn open_ask_kloxy(new: &KloxyProject, symbols: Option<SymbolLookupFn>, folder: &RevisionFolder) -> RevOpenAsk {
+pub fn open_ask_kloxy(new: &KloxyProject, open: OpenKloxy, folder: &RevisionFolder) -> RevOpenAsk {
     let Ok(Some(st)) = folder.read() else { return RevOpenAsk::default() };
     if open_index(&st).is_some() {
         return RevOpenAsk::default();
@@ -322,7 +322,7 @@ pub fn open_ask_kloxy(new: &KloxyProject, symbols: Option<SymbolLookupFn>, folde
     let Some(last) = st.revisions.last().filter(|r| r.frozen) else { return RevOpenAsk::default() };
     let next_index = st.settings.scheme().next(&last.index);
     let skip: Vec<i64> = st.settings.sheet_page.into_iter().collect();
-    let differs = match folder.old_kloxy(&last.id, symbols) {
+    let differs = match folder.old_kloxy(&last.id, open) {
         Ok((old, tmp)) => {
             let n = kloxy::changes(&old, new, &skip).len();
             let _ = std::fs::remove_dir_all(&tmp);

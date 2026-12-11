@@ -178,7 +178,7 @@ impl Document {
             s.symbol_lookup = Some(self.book.lookup());
         }
         if let Some(k) = self.kloxy.as_mut() {
-            k.set_symbols(Some(std::sync::Arc::new(kxsdk::convert::EwfSymbols::new(Some(self.book.lookup())))));
+            k.set_symbols(Some(std::sync::Arc::new(kxadapter::ewf::EwfSymbols::new(Some(self.book.lookup())))));
         }
     }
 }

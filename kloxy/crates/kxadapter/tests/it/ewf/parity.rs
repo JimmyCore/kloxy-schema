@@ -2,11 +2,11 @@
 //! every element (what the draw list is made of), and the same answer (the ids of what is new, or a refusal).
 
 use super::{differences, open};
+use kxadapter::ewf as convert;
 use kxewf::session::Session;
 use kxkxp::file::Item;
 use kxmodel::edit::{Appearance, Edit, Figure, Fill, Look, Rgb, Store, Stroke, TextLook, Turn, Wires};
 use kxmodel::{ElementId, Field, SheetId, P};
-use kxsdk::convert;
 use std::collections::{BTreeMap, HashSet};
 
 pub(super) const PAGE: i64 = 102;

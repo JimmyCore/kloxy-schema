@@ -3,13 +3,13 @@
 //! decided by the same rules.
 
 use super::parity::{both, compare, spot, step, PAGE};
+use kxadapter::ewf::EwfSymbols;
 use kxewf::library::{Library, SymbolFile};
 use kxewf::session::Session;
 use kxkxp::store::SymbolReader;
 use kxmodel::edit::{Edit, EditError, History, Splice, Store, Symbol, SymbolDef, Turn, Undo};
 use kxmodel::placing::SymbolKind;
 use kxmodel::{Class, ElementId, PlacementId, PlacementInfo, Role, SheetId, P};
-use kxsdk::convert::EwfSymbols;
 use std::sync::Arc;
 
 /// The symbols the project keeps, as placing takes them, with what each is.

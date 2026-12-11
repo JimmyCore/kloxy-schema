@@ -12,6 +12,7 @@ layers above it. Decisions behind this: [Tauri UI](../decisions/2026-11-25-tauri
 |---|---|---|---|
 | App | `desktop/` (`kxdesk`) | Tauri shell and React UI; draws sheets from the core's draw list | `kxcore`, `kxagents`, `kxdocs`, `kxplant`, `kxsdk`, `kxewf`, `kxplc`, `kxmodel` |
 | Core | `kxcore` | workspace without UI: document, undo, tools as state machines, command registry, the agent loop and the tools it runs | all crates below |
+| Features | `kxadapter` | foreign project formats behind one interface (read into a kloxy project with what was estimated, write with what the format cannot keep); the registry finds the adapter of a file; EWF is the first adapter | `kxsdk`, `kxewf`, `kxkxp`, `kxmodel` |
 | Features | `kxagents` | AI agents without the workspace: agents and their store, tasks and their files, modes and cards, cost ledger, providers, voice settings | `kxsdk`, `kxcatalog`, `kxai` |
 | Features | `kxdocs` | project documents without the workspace: lists, articles, revisions, versions, terms, cabinet, project data | `kxewf`, `kxmodel`, `kxproject`, `kxsdk`, `kxcatalog` |
 | Features | `kxplant` | plant, structure, principle schematic and PLC drawing on a session: structure checks, reconciliation, unit chains, project lists, PLC overview, plugging and follow-up, EWF card pages | `kxsdk`, `kxewf`, `kxplc`, `kxcatalog`, `kxmodel` |
@@ -31,6 +32,8 @@ layers above it. Decisions behind this: [Tauri UI](../decisions/2026-11-25-tauri
 - A crate depends only on crates in a lower layer, never on one in its own layer. `cargo xtask check` enforces this
   from `cargo metadata` (`kloxy/xtask/src/layers.rs`); a new crate gets a layer there first.
 - One state owner: the core thread. The UI holds copies and sends commands; parallel work runs on read-only copies.
+- Only the core and the app know `kxadapter`; a ratchet counts the crates that depend on `kxewf`
+  (`kxewf/tests/it/architektur/dependants.rs`) and it may only fall.
 - Domain logic reads the typed model, never raw EWF lines; EWF terms stay in `kxewf` (ratchet in
   `kxewf/tests/raw_access.rs`).
 - Every change is a transaction with operations; rules are checked in one place for mouse and AI.

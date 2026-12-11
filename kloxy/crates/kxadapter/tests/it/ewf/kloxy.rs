@@ -2,8 +2,8 @@
 //! nets with their potentials. Written as a folder and read back it is the same data.
 
 use super::{differences, open};
+use kxadapter::ewf as convert;
 use kxkxp::file::ProjectData;
-use kxsdk::convert;
 
 #[test]
 fn every_sheet_of_the_sample_reads_as_the_same_model_after_converting() {

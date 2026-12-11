@@ -8,7 +8,7 @@ use std::path::Path;
 const LAYERS: &[(&str, &[&str])] = &[
     ("app", &["kxdesk"]),
     ("core", &["kxcore"]),
-    ("features", &["kxagents", "kxdocs", "kxplant", "kxrender"]),
+    ("features", &["kxadapter", "kxagents", "kxdocs", "kxplant", "kxrender"]),
     ("domain", &["kxsdk"]),
     ("format and data", &["kxewf", "kxkxp", "kxplc", "kxproject"]),
     ("base", &["kxmodel", "kxcatalog", "kxai", "kxscript"]),

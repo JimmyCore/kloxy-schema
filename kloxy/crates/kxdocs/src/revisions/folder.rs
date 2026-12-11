@@ -2,6 +2,9 @@
 
 use super::*;
 
+/// Opens the unpacked kloxy schematic in a folder as a project; the caller knows how to draw its symbols.
+pub type OpenKloxy<'a> = &'a dyn Fn(&Path) -> Result<kxkxp::store::Project, String>;
+
 /// A packed copy of the schematic files in `project_dir` at `dest`.
 fn pack(format: Format, project_dir: &Path, dest: &Path) -> std::io::Result<usize> {
     match format {
@@ -111,12 +114,12 @@ impl RevisionFolder {
         }
     }
 
-    /// Unpacks the released state `id` of a kloxy schematic into a temporary folder and opens it, with `symbols` to draw
-    /// it; the caller removes the folder.
-    pub fn old_kloxy(&self, id: &str, symbols: Option<kxewf::session::SymbolLookupFn>) -> Result<(kxkxp::store::Project, PathBuf), String> {
+    /// Unpacks the released state `id` of a kloxy schematic into a temporary folder and opens it with `open`; the caller
+    /// removes the folder.
+    pub fn old_kloxy(&self, id: &str, open: OpenKloxy) -> Result<(kxkxp::store::Project, PathBuf), String> {
         let tmp = self.temp_folder("kloxy-rev", id);
         let _ = std::fs::remove_dir_all(&tmp);
-        let r = kloxy::extract_snapshot(&self.snapshots().join(id), &tmp).map_err(|e| e.to_string()).and_then(|_| kxsdk::convert::open_kxs(&tmp, symbols));
+        let r = kloxy::extract_snapshot(&self.snapshots().join(id), &tmp).map_err(|e| e.to_string()).and_then(|_| open(&tmp));
         match r {
             Ok(p) => Ok((p, tmp)),
             Err(e) => {
@@ -235,12 +238,12 @@ impl RevisionFolder {
     }
 
     /// Records the changes of the open revision again against the last released state of a kloxy schematic, which `new`
-    /// is the open state of (`symbols` draws the old state); as [`RevisionFolder::refresh_in`]. Returns the number of
+    /// is the open state of (`open` opens the old state); as [`RevisionFolder::refresh_in`]. Returns the number of
     /// changes.
-    pub fn refresh_in_kloxy(&self, new: &kxkxp::store::Project, st: &mut Store, symbols: Option<kxewf::session::SymbolLookupFn>) -> Result<usize, String> {
+    pub fn refresh_in_kloxy(&self, new: &kxkxp::store::Project, st: &mut Store, open: OpenKloxy) -> Result<usize, String> {
         let i = open_index(st).ok_or("Keine offene Revision.")?;
         let base = st.revisions[..i].iter().rev().find(|r| r.frozen).map(|r| r.id.clone()).ok_or("Kein freigegebener Stand zum Vergleichen.")?;
-        let (old, tmp) = self.old_kloxy(&base, symbols)?;
+        let (old, tmp) = self.old_kloxy(&base, open)?;
         let skip: Vec<i64> = st.settings.sheet_page.into_iter().collect();
         let fresh = kloxy::changes(&old, new, &skip);
         let _ = std::fs::remove_dir_all(&tmp);

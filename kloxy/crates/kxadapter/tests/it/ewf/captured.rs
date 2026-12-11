@@ -36,7 +36,7 @@ fn same(a: &Drawing, b: &Drawing, what: &str) {
 fn a_selection_captured_from_either_store_gives_the_same_drawing() {
     let (mut s, mut k, sheet, _p) = both("capture");
     let ids = drawn(&s);
-    let a = kxsdk::convert::capture(&mut s, PAGE, &ids).expect("the sheet");
+    let a = kxadapter::ewf::capture(&mut s, PAGE, &ids).expect("the sheet");
     let b = Drawing::capture(&mut k, sheet, &ids).expect("the sheet");
     same(&a, &b, "the whole sheet without its form");
     let count = |f: &dyn Fn(&Item) -> bool| a.items.iter().filter(|i| f(i)).count();
@@ -48,7 +48,7 @@ fn a_selection_captured_from_either_store_gives_the_same_drawing() {
     // one part of a device names it whole, with its placement and symbol only
     let m = s.model(PAGE).unwrap();
     let d = m.devices.iter().find(|d| d.placement.is_some() && d.members.len() > 2).expect("a device with parts");
-    let one = kxsdk::convert::capture(&mut s, PAGE, &[d.members[1]]).unwrap();
+    let one = kxadapter::ewf::capture(&mut s, PAGE, &[d.members[1]]).unwrap();
     same(&one, &Drawing::capture(&mut k, sheet, &[d.members[1]]).unwrap(), "one device");
     assert_eq!(one.items.len(), 1, "{one:?}");
     assert_eq!(one.placements.iter().map(|p| p.id).collect::<Vec<_>>(), [d.placement.unwrap().as_i64()]);

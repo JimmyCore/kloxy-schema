@@ -41,7 +41,7 @@ impl Document {
         let f = self.rev_required()?;
         match (self.session.as_mut(), self.kloxy.as_ref()) {
             (Some(s), _) => f.refresh_in(s, st),
-            (None, Some(k)) => f.refresh_in_kloxy(k, st, Some(self.book.lookup())),
+            (None, Some(k)) => f.refresh_in_kloxy(k, st, &|dir| kxadapter::ewf::open_kxs(dir, Some(self.book.lookup()))),
             (None, None) => Err("Kein Schema geöffnet.".into()),
         }
     }

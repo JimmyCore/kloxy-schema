@@ -41,7 +41,7 @@ fn load(path: &Path, format: SchematicFormat) -> Result<Arc<Devices>, String> {
             }
             Ok(Book::devices(&s))
         }
-        SchematicFormat::Kloxy => Ok(Book::devices(&kxsdk::convert::open_kxs(path, None)?)),
+        SchematicFormat::Kloxy => Ok(Book::devices(&kxadapter::ewf::open_kxs(path, None)?)),
     }
 }
 
