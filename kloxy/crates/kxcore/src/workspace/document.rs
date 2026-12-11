@@ -175,10 +175,27 @@ impl Document {
         }
     }
 
-    /// Where the references of the device `id` on page `num` lead (its coil, contacts, other views). Only an EWF
-    /// project follows references so far.
-    pub fn link_targets(&self, num: i64, id: kxmodel::ElementId) -> Vec<kxewf::session::nav::LinkTarget> {
-        self.session.as_ref().map(|s| s.link_targets(num, id)).unwrap_or_default()
+    /// The id of sheet `num`, on either store.
+    pub fn sheet_id(&self, num: i64) -> Option<kxmodel::SheetId> {
+        match (&self.session, &self.kloxy) {
+            (Some(s), _) => s.sheet_id(num),
+            (None, Some(k)) => k.sheet_numbered(num),
+            _ => None,
+        }
+    }
+
+    /// Plant and place of sheet `num` (without signs), empty when it has none.
+    pub fn plant_and_place(&self, num: i64) -> (String, String) {
+        let head = self.sheet_id(num).and_then(|id| self.book()?.head(id));
+        head.map(|h| (h.plant, h.place)).unwrap_or_default()
+    }
+
+    /// Where the references of element `id` on page `num` lead (its coil, contacts, other views), on either store.
+    pub fn link_targets(&self, num: i64, id: kxmodel::ElementId) -> Vec<kxmodel::links::LinkTarget> {
+        let (Some(m), Some(book)) = (self.model(num), self.book()) else { return vec![] };
+        let head = |page: i64| self.plant_and_place(page);
+        let tag_text = |t: &str| self.tag_text(t);
+        kxmodel::links::targets(&book.devices(), &m, id, &kxmodel::links::LabelRules { head: &head, tag_text: &tag_text })
     }
 
     /// The frame (x, y, width, height) of a rectangle, oval, arc or free text, which `Edit::Resize` changes; on either

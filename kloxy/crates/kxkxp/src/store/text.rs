@@ -159,7 +159,7 @@ pub(super) fn device_for(reg: &mut Register, tag: &str, plant: &str, place: &str
     }
     let id = reg.devices.iter().map(|d| d.id).max().unwrap_or(0) + 1;
     reg.next_device = reg.next_device.max(id + 1);
-    reg.devices.push(file::DeviceRec { id, tag: tag.to_string(), class, plant: plant.to_string(), place: place.to_string() });
+    reg.devices.push(file::DeviceRec { id, tag: tag.to_string(), class, plant: plant.to_string(), place: place.to_string(), attrs: Default::default() });
     id
 }
 

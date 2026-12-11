@@ -23,6 +23,7 @@ mod id;
 mod index;
 pub mod invariants;
 mod kind;
+pub mod links;
 mod metrics;
 pub mod op;
 pub mod pathtags;
@@ -35,7 +36,7 @@ pub mod words;
 
 pub use attr::{volts_in, CableAttrs, ChannelAttrs, ConductorAttrs, CoreColor, Known, Origin, Potential, PotentialKind, SheetBands, SheetKind, TerminalKind};
 pub use conductor::{joined_pins, Conductor, End, Net};
-pub use devices::{norm_tag, Device, Devices, PlacementInfo};
+pub use devices::{norm_tag, Device, DeviceAttrs, Devices, PlacementInfo};
 pub use grid::Grid;
 pub use header::{fits, PageHeader};
 pub use id::{DeviceId, ElementId, PlacementId, SheetId};

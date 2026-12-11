@@ -495,7 +495,10 @@ impl Workspace {
         let splice = if bind { Splice::Cut { keep: self.doc.locked_set(page).iter().copied().collect() } } else { Splice::Lay };
         let (symbol, turn, at) = (kxsdk::ops::symbol(&g.sym), Turn::pose(g.rot, g.mirror), plan.at);
         let done = self.doc.edit(page, |s| kxsdk::ops::apply(s, page, |sheet| Edit::Place { sheet, symbol, at, tag: None, turn, splice })).map_err(|e| e.to_string())?;
-        Ok(Placed { ids: done.value.new, plc: None, said: String::new() })
+        let ids = done.value.new;
+        // a view of an existing device takes that device's tag
+        let said = crate::commands::view_placed(self, page, &ids).map(|n| format!(". {n}")).unwrap_or_default();
+        Ok(Placed { ids, plc: None, said })
     }
 }
 

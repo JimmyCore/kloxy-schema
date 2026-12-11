@@ -363,9 +363,21 @@ fn placement_rec(p: &kxmodel::PlacementInfo, sheet: u32) -> file::PlacementRec {
 }
 
 /// The device register as records; placements name their sheet by id.
-fn register(s: &Session, numbers: &HashMap<i64, u32>) -> (Vec<file::DeviceRec>, Vec<file::PlacementRec>) {
+/// What the project file next to the schematic keeps of the devices comes along.
+fn register(s: &Session, numbers: &HashMap<i64, u32>, kp: Option<&crate::project::sidecar::KProject>) -> (Vec<file::DeviceRec>, Vec<file::PlacementRec>) {
     let reg = s.devices();
-    let devices = reg.devices().iter().map(|d| file::DeviceRec { id: d.id.as_i64(), tag: d.tag.clone(), class: map::class_rec(d.class), plant: d.plant.clone(), place: d.place.clone() }).collect();
+    let devices = reg
+        .devices()
+        .iter()
+        .map(|d| file::DeviceRec {
+            id: d.id.as_i64(),
+            tag: d.tag.clone(),
+            class: map::class_rec(d.class),
+            plant: d.plant.clone(),
+            place: d.place.clone(),
+            attrs: kp.map(|k| map::attrs_rec(&k.attrs_of(d.id))).unwrap_or_default(),
+        })
+        .collect();
     let placements = reg.placements().iter().map(|p| placement_rec(p, numbers.get(&p.page).copied().unwrap_or(0))).collect();
     (devices, placements)
 }
@@ -410,7 +422,8 @@ pub fn to_kloxy(s: &mut Session) -> Converted {
         head.form = form_rec(&m, doc, &m.header.format).map(|f| f.keep(&mut forms));
         sheets.push(SheetFile { head, items });
     }
-    let (devices, placements) = register(s, &numbers);
+    let kp = crate::project::sidecar::schema_path(s).and_then(|p| crate::project::sidecar::KProject::load(&crate::project::sidecar::sidecar_path(&p)));
+    let (devices, placements) = register(s, &numbers, kp.as_ref());
     let potentials: Vec<file::PotentialRec> = potentials.iter().enumerate().map(|(i, p)| map::potential_rec(i as u32 + 1, p)).collect();
     let project = ProjectFile {
         format: file::FORMAT.into(),
@@ -454,7 +467,7 @@ pub fn capture(s: &mut Session, page: i64, ids: &[ElementId]) -> Option<Drawing>
     };
     let items = sheet_items(&m, doc, &app, &pose, &mut Vec::new(), &mut HashSet::new(), &mut lost);
     let f = SheetFile { head: sheet_head(&m, page, PageSettings::default(), String::new()), items };
-    let (devices, placements) = register(s, &HashMap::from([(page, m.id.as_u32())]));
+    let (devices, placements) = register(s, &HashMap::from([(page, m.id.as_u32())]), None);
     let used: HashSet<&str> = m.devices.iter().map(|d| d.symbol_name.as_str()).collect();
     symbols.retain(|r| used.contains(r.name.as_str()));
     let project = ProjectFile {
@@ -500,7 +513,7 @@ fn macro_register(m: &Sheet, d: &Drawing) -> (Vec<file::DeviceRec>, Vec<file::Pl
         let main = main_of(p).unwrap_or(*id);
         let tag = by_id.get(&main).map(|x| x.tag()).unwrap_or_default();
         if !tag.is_empty() && !devices.iter().any(|x| x.id == main) {
-            devices.push(file::DeviceRec { id: main, tag, class: map::class_rec(p.class), plant: String::new(), place: String::new() });
+            devices.push(file::DeviceRec { id: main, tag, class: map::class_rec(p.class), plant: String::new(), place: String::new(), attrs: Default::default() });
         }
         placements.push(file::PlacementRec {
             id: *id,

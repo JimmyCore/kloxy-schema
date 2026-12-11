@@ -38,6 +38,14 @@ fn known_opt<T, U>(k: &file::Known<T>, f: impl FnOnce(&T) -> Option<U>) -> Optio
     f(&k.value).map(|v| Known::new(v, origin(k.origin)))
 }
 
+pub fn attrs(a: &file::DeviceAttrs) -> kxmodel::DeviceAttrs {
+    kxmodel::DeviceAttrs { foreign: a.foreign, options: a.options.clone(), addons: a.addons.clone(), seat: a.seat.as_ref().map(|s| (kxmodel::DeviceId::from_i64(s.carrier), s.slot.clone())) }
+}
+
+pub fn attrs_rec(a: &kxmodel::DeviceAttrs) -> file::DeviceAttrs {
+    file::DeviceAttrs { foreign: a.foreign, options: a.options.clone(), addons: a.addons.clone(), seat: a.seat.as_ref().map(|(c, slot)| file::SeatRec { carrier: c.as_i64(), slot: slot.clone() }) }
+}
+
 pub fn class(c: file::Class) -> Class {
     match c {
         file::Class::Terminal => Class::Terminal,

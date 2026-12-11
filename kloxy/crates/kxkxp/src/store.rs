@@ -1,6 +1,7 @@
 //! A kloxy schematic as a store of model operations: the operations change the sheet files, the model follows from them
 //! (`crate::model`). What the store cannot do yet it refuses with a German message.
 
+mod attrs;
 mod book;
 mod breaks;
 mod clip;

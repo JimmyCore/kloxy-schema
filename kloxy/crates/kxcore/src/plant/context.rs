@@ -262,7 +262,7 @@ impl Workspace {
                 v.push(MenuItem::item("Artikeltyp …", "dev.type", ""));
                 v.push(MenuItem::item("Artikel zuweisen …", "dev.article", ""));
                 if let Some((dev, _)) = crate::commands::selected_register_device(self) {
-                    let on = self.doc.kp.as_ref().is_some_and(|k| k.is_foreign(dev));
+                    let on = self.doc.device_attrs(dev).foreign;
                     v.push(MenuItem::item(if on { "Eigene Lieferung" } else { "Fremdlieferung" }, "dev.foreign", ""));
                 }
                 v.extend(self.view_entries(page));

@@ -12,9 +12,8 @@ use kxsdk::devices::link_candidates;
 /// The device of the selected symbol; further terminals of a strip and contacts give the device of their main symbol.
 pub(crate) fn selected_register_device(w: &Workspace) -> Option<(DeviceId, String)> {
     let (page, _, _, tag_text, _) = selected_device(w)?;
-    let s = w.doc.session.as_ref()?;
-    let sym = s.model(page)?.device_of(tag_text)?.placement?;
-    let devs = s.devices();
+    let sym = w.doc.model(page)?.device_of(tag_text)?.placement?;
+    let devs = w.doc.book()?.devices();
     let d = devs.device_of(sym)?;
     Some((d.id, d.tag.clone()))
 }
@@ -22,7 +21,8 @@ pub(crate) fn selected_register_device(w: &Workspace) -> Option<(DeviceId, Strin
 /// `dev.foreign`: the selected device is supplied by others (`an`) or not (`aus`); without an argument it toggles.
 pub(super) fn set_foreign(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     let Some((dev, tag)) = selected_register_device(w) else { return failed(w, "Kein Gerät mit Kennzeichen gewählt.") };
-    let Some(now) = w.doc.kp.as_ref().map(|k| k.is_foreign(dev)) else { return failed(w, "Das gibt es nur in Projekten.") };
+    let mut attrs = w.doc.device_attrs(dev);
+    let now = attrs.foreign;
     let on = match arg.map(str::trim).unwrap_or("") {
         "" => !now,
         "an" | "ja" | "1" => true,
@@ -33,13 +33,19 @@ pub(super) fn set_foreign(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     if on == now {
         return done(w, format!("{label} ist {} Fremdlieferung.", if on { "schon" } else { "keine" }), vec![]);
     }
-    w.doc.checkpoint();
-    w.doc.mark_side();
-    if let Some(kp) = w.doc.kp.as_mut() {
-        kp.set_foreign(dev, on);
+    attrs.foreign = on;
+    if let Err(e) = store_attrs(w, dev, &attrs) {
+        return failed(w, e);
     }
-    let _ = crate::plant::io::save_kp(w);
     done(w, if on { format!("{label} ist Fremdlieferung: geprüft wird nur, was gezeichnet ist; nicht in der Stückliste.") } else { format!("{label} ist wieder eigene Lieferung.") }, vec![])
+}
+
+/// Stores the attributes of a device as one undo step.
+fn store_attrs(w: &mut Workspace, dev: DeviceId, attrs: &kxmodel::DeviceAttrs) -> Result<(), String> {
+    let page = w.view.sel_page();
+    w.doc.set_device_attrs(page, dev, attrs).map_err(|e| e.to_string())?;
+    let _ = crate::plant::io::save_kp(w);
+    Ok(())
 }
 
 /// The device type of a device (company catalog first, then the PLC module data) and the options chosen for it.
@@ -48,8 +54,7 @@ pub(crate) fn type_and_options(w: &Workspace, devs: &Devices, dev: DeviceId) -> 
         Some(_) => kxsdk::devices::type_of(devs, dev, &kxcatalog::store::device_types(&crate::base::settings::catalog_dir()), |a| crate::plant::plc::plc_catalog().get(a).cloned()),
         None => None,
     };
-    let chosen = w.doc.kp.as_ref().map(|k| k.options_of(dev).to_vec()).unwrap_or_default();
-    (ty, chosen)
+    (ty, w.doc.device_attrs(dev).options)
 }
 
 /// What the wiring rules know of each device beyond the sheets: its type with the chosen options (company catalog
@@ -83,14 +88,14 @@ pub(crate) fn facts_of(kp: Option<&kxsdk::project::sidecar::KProject>, devs: &De
 /// or toggles it (key alone). Choosing one option of a choice takes the others away.
 pub(super) fn set_option(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     let Some((dev, tag)) = selected_register_device(w) else { return failed(w, "Kein Gerät mit Kennzeichen gewählt.") };
-    if w.doc.kp.is_none() {
+    if !w.doc.has_project() {
         return failed(w, "Das gibt es nur in Projekten.");
     }
     let mut words = arg.unwrap_or("").split_whitespace();
     let key = words.next().unwrap_or("").to_string();
     let mode = words.next().unwrap_or("");
     let label = shown(&tag);
-    let devs = w.doc.session.as_ref().map(|s| s.devices()).unwrap_or_default();
+    let devs = w.doc.book().map(|b| b.devices()).unwrap_or_default();
     let (ty, chosen) = type_and_options(w, &devs, dev);
     let Some(ty) = ty else { return failed(w, format!("{label} hat keinen Gerätetyp: zuerst den Artikel setzen.")) };
     let Some(o) = ty.option(&key) else {
@@ -110,19 +115,17 @@ pub(super) fn set_option(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     }
     let others: Vec<String> = ty.options.iter().filter(|x| !o.choice.is_empty() && x.choice == o.choice && x.key != o.key).map(|x| x.key.clone()).collect();
     let (key, what) = (o.key.clone(), format!("{} ({})", o.label, o.connections.iter().map(|c| c.name.as_str()).collect::<Vec<_>>().join(", ")));
-    w.doc.checkpoint();
-    w.doc.mark_side();
-    if let Some(kp) = w.doc.kp.as_mut() {
-        kp.set_option(dev, &key, on, &others);
+    let mut attrs = w.doc.device_attrs(dev);
+    attrs.set_option(&key, on, &others);
+    if let Err(e) = store_attrs(w, dev, &attrs) {
+        return failed(w, e);
     }
-    let _ = crate::plant::io::save_kp(w);
     done(w, if on { format!("{label}: Option {what} gewählt.") } else { format!("{label}: Option {what} abgewählt.") }, vec![])
 }
 
 /// The add-ons mounted on a device, as types of the company catalog; add-ons whose type is gone are left out.
 pub(crate) fn addons_of(w: &Workspace, dev: DeviceId, types: &[DeviceType]) -> Vec<DeviceType> {
-    let Some(kp) = w.doc.kp.as_ref() else { return vec![] };
-    kp.addons_of(dev).into_iter().filter_map(|id| types.iter().find(|t| t.meta.id == id).cloned()).collect()
+    w.doc.device_attrs(dev).addons.into_iter().filter_map(|id| types.iter().find(|t| t.meta.id == id).cloned()).collect()
 }
 
 /// The type of a device with its options and add-ons: the add-ons' connections count as connections of the device.
@@ -138,7 +141,7 @@ pub(crate) fn effective_type(w: &Workspace, devs: &Devices, dev: DeviceId) -> (O
 /// that type away (`HN11 weg`). Refused when it does not fit the device or its place is full.
 pub(super) fn set_addon(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     let Some((dev, tag)) = selected_register_device(w) else { return failed(w, "Kein Gerät mit Kennzeichen gewählt.") };
-    if w.doc.kp.is_none() {
+    if !w.doc.has_project() {
         return failed(w, "Das gibt es nur in Projekten.");
     }
     let text = arg.unwrap_or("").trim();
@@ -155,29 +158,26 @@ pub(super) fn set_addon(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
         return failed(w, format!("Einen Gerätetyp „{typ}“ gibt es im Firmenkatalog nicht."));
     };
     let mounted = addons_of(w, dev, &types);
+    let mut attrs = w.doc.device_attrs(dev);
     if remove {
-        let Some(i) = w.doc.kp.as_ref().and_then(|k| k.addons.iter().rposition(|a| a.carrier == dev && a.typ == addon.meta.id)) else {
+        let Some(i) = attrs.addons.iter().rposition(|a| *a == addon.meta.id) else {
             return failed(w, format!("{label} hat kein Anbauteil {}.", addon.typ));
         };
-        w.doc.checkpoint();
-        w.doc.mark_side();
-        if let Some(kp) = w.doc.kp.as_mut() {
-            kp.addons.remove(i);
+        attrs.addons.remove(i);
+        if let Err(e) = store_attrs(w, dev, &attrs) {
+            return failed(w, e);
         }
-        let _ = crate::plant::io::save_kp(w);
         return done(w, format!("{label}: Anbau {} entfernt.", addon.typ), vec![]);
     }
-    let devs = w.doc.session.as_ref().map(|s| s.devices()).unwrap_or_default();
+    let devs = w.doc.book().map(|b| b.devices()).unwrap_or_default();
     let Some(carrier) = type_and_options(w, &devs, dev).0 else { return failed(w, format!("{label} hat keinen Gerätetyp: zuerst den Artikel setzen.")) };
     if let Err(why) = kxsdk::devices::mounting::can_mount(&carrier, &addon, &mounted.iter().collect::<Vec<_>>()) {
         return failed(w, format!("{label}: {why}"));
     }
-    w.doc.checkpoint();
-    w.doc.mark_side();
-    if let Some(kp) = w.doc.kp.as_mut() {
-        kp.addons.push(kxsdk::project::sidecar::AddOn { carrier: dev, typ: addon.meta.id.clone() });
+    attrs.addons.push(addon.meta.id.clone());
+    if let Err(e) = store_attrs(w, dev, &attrs) {
+        return failed(w, e);
     }
-    let _ = crate::plant::io::save_kp(w);
     let conns: Vec<&str> = addon.connections.iter().map(|c| c.name.as_str()).collect();
     done(w, format!("{label}: Anbau {} gesetzt ({}).", addon.typ, conns.join(", ")), vec![])
 }
@@ -186,7 +186,7 @@ pub(super) fn set_addon(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
 /// (`weg`). What does not fit is a finding of the device check, and said right away.
 pub(super) fn set_seat(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     let Some((card, tag)) = selected_register_device(w) else { return failed(w, "Kein Gerät mit Kennzeichen gewählt.") };
-    if w.doc.kp.is_none() {
+    if !w.doc.has_project() {
         return failed(w, "Das gibt es nur in Projekten.");
     }
     let label = shown(&tag);
@@ -207,17 +207,17 @@ pub(super) fn set_seat(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
         }
         Some((c, slot))
     };
-    w.doc.checkpoint();
-    w.doc.mark_side();
-    let changed = w.doc.kp.as_mut().is_some_and(|k| k.set_seat(card, at.as_ref().map(|(c, s)| (*c, s.as_str()))));
-    if !changed {
+    let mut attrs = w.doc.device_attrs(card);
+    if !attrs.set_seat(at.as_ref().map(|(c, s)| (*c, s.as_str()))) {
         return done(w, format!("{label} steckt schon so."), vec![]);
     }
-    let _ = crate::plant::io::save_kp(w);
+    if let Err(e) = store_attrs(w, card, &attrs) {
+        return failed(w, e);
+    }
     let Some((carrier, slot)) = at else { return done(w, format!("{label} steckt in keinem Steckplatz mehr."), vec![]) };
-    let devs = w.doc.session.as_ref().map(|s| s.devices()).unwrap_or_default();
+    let devs = w.doc.book().map(|b| b.devices()).unwrap_or_default();
     let carrier_tag = devs.device(carrier).map(|d| shown(&d.tag)).unwrap_or_default();
-    let problems: Vec<String> = w.doc.kp.as_ref().map(|k| seat_findings(k, &devs)).unwrap_or_default().into_iter().filter(|f| f.devices.contains(&card)).map(|f| f.text).collect();
+    let problems: Vec<String> = seat_findings(&w.doc.seats(), &devs).into_iter().filter(|f| f.devices.contains(&card)).map(|f| f.text).collect();
     let mut msg = format!("{label} steckt in Steckplatz {slot} von {carrier_tag}.");
     if !problems.is_empty() {
         msg = format!("{msg} Achtung: {}", problems.join(" "));
@@ -227,19 +227,19 @@ pub(super) fn set_seat(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
 
 /// The slot findings of the project: cards in slots that do not take them, doubly used slots, buses carrying more
 /// than their carrier supplies.
-pub(crate) fn seat_findings(kp: &kxsdk::project::sidecar::KProject, devs: &Devices) -> Vec<kxsdk::devices::mounting::SeatFinding> {
-    if kp.seats.is_empty() {
+pub(crate) fn seat_findings(seats: &[kxsdk::project::sidecar::Seat], devs: &Devices) -> Vec<kxsdk::devices::mounting::SeatFinding> {
+    if seats.is_empty() {
         return vec![];
     }
     let catalog = kxcatalog::store::device_types(&crate::base::settings::catalog_dir());
     let plc = crate::plant::plc::plc_catalog();
     let mut types = std::collections::HashMap::new();
-    for d in kp.seats.iter().flat_map(|s| [s.card, s.carrier]) {
+    for d in seats.iter().flat_map(|s| [s.card, s.carrier]) {
         if let Some(t) = kxsdk::devices::type_of(devs, d, &catalog, |a| plc.get(a).cloned()) {
             types.insert(d, t);
         }
     }
-    kxsdk::devices::mounting::check_seats(&kp.seats, &types, |d| devs.device(d).map(|x| shown(&x.tag)).unwrap_or_default())
+    kxsdk::devices::mounting::check_seats(seats, &types, |d| devs.device(d).map(|x| shown(&x.tag)).unwrap_or_default())
 }
 
 /// The selected symbols that can be views of a device, with their placement.
@@ -315,8 +315,7 @@ pub(super) fn link(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
 /// step; the new frame and name are selected.
 pub(super) fn frame(w: &mut Workspace) -> CommandOut {
     let views = selected_views(w);
-    let Some(s) = w.doc.session.as_ref() else { return failed(w, "Kein Schema geöffnet.") };
-    let devs = s.devices();
+    let Some(devs) = w.doc.book().map(|b| b.devices()) else { return failed(w, "Kein Schema geöffnet.") };
     let mut device = None;
     for (_, p) in &views {
         match (devs.device_of(*p).map(|d| d.id), device) {
@@ -329,18 +328,12 @@ pub(super) fn frame(w: &mut Workspace) -> CommandOut {
     let tag = devs.device(dev).map(|d| shown(&d.tag)).unwrap_or_default();
     let page = w.view.sel_page();
     let ids: Vec<ElementId> = views.iter().map(|v| v.0).collect();
-    w.doc.checkpoint();
-    let s = w.doc.session.as_mut().expect("schematic open: checked above");
-    match kxsdk::devices::frame(s, page, &ids, dev) {
-        Ok(new) => {
-            w.doc.touch(page);
-            w.select_ids(page, new);
+    match w.doc.edit(page, |s| kxsdk::devices::frame(s, page, &ids, dev)) {
+        Ok(edited) => {
+            w.select_ids(page, edited.value);
             done(w, format!("{tag} umrahmt."), vec![page])
         }
-        Err(e) => {
-            w.doc.rollback();
-            failed(w, e.to_string())
-        }
+        Err(e) => failed(w, e.to_string()),
     }
 }
 
@@ -370,13 +363,12 @@ pub(crate) fn view_placed(w: &mut Workspace, page: i64, new: &[ElementId]) -> Op
     if last {
         w.tool.finish_place();
     }
-    let s = w.doc.session.as_mut()?;
-    let m = s.model(page)?;
-    let d = m.device_of(*new.first()?)?;
-    if let Err(e) = kxsdk::devices::make_view(s, page, d.symbol, dev, pin.as_deref()) {
+    let symbol = w.doc.model(page)?.device_of(*new.first()?)?.symbol;
+    // part of the step that placed the symbol
+    if let Err(e) = w.doc.edit_joined(page, true, |s| kxsdk::devices::make_view(s, page, symbol, dev, pin.as_deref())) {
         return Some(e.to_string());
     }
-    let tag = s.devices().device(dev).map(|d| shown(&d.tag)).unwrap_or_default();
+    let tag = w.doc.book()?.devices().device(dev).map(|d| shown(&d.tag)).unwrap_or_default();
     Some(match pin {
         Some(p) => format!("Anschluss {p} von {tag}"),
         None => format!("Ansicht von {tag}"),
