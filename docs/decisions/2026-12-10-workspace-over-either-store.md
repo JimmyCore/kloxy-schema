@@ -1,6 +1,7 @@
 ---
 title: The workspace holds an EWF session or a kloxy project, and moves to the store interfaces step by step
-status: accepted
+status: superseded
+superseded-by: 2026-12-11-ewf-is-an-adapter.md
 ---
 
 ## Context
