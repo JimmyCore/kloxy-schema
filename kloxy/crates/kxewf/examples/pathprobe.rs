@@ -6,7 +6,7 @@ use std::collections::HashSet;
 
 fn main() {
     let dir = std::env::args().nth(1).expect("Pfad zur .ewf-Kopie");
-    let pat = kxewf::session::pathtags::PathTagOptions::with_pattern(&std::env::args().nth(2).unwrap_or_default());
+    let pat = kxmodel::pathtags::PathTagOptions::with_pattern(&std::env::args().nth(2).unwrap_or_default());
     let t = std::time::Instant::now();
     let mut s = Session::open(std::path::Path::new(&dir)).unwrap();
     println!("geöffnet in {:?}, bmk = {:?}", t.elapsed(), s.project().and_then(|p| p.header("bmk")));

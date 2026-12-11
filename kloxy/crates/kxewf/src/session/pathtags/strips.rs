@@ -1,9 +1,9 @@
 //! Splitting terminal strips whose terminals stand in other paths.
 
-use super::apply::PlaceKey;
 use crate::project::rec_index;
 use crate::session::xref::master_of;
 use crate::session::Session;
+use kxmodel::pathtags::PlaceKey;
 use std::collections::{HashMap, HashSet};
 
 /// Distance (pt) to the previous terminal from which terminals of a strip in another path are a block of their own. Below it

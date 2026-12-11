@@ -157,7 +157,7 @@ pub(crate) fn detail(w: &mut Workspace) -> Option<InspectDetail> {
                     dev.coil = Some(r.master.and_then(|m| devs.placement(m)).map(|m| format!("/{}", m.location)).ok_or(()));
                 }
                 let (ty, chosen) = match devs.device_of(r.id) {
-                    Some(d) => crate::commands::devices::type_and_options(w, &devs, d.id),
+                    Some(d) => crate::commands::devices::effective_type(w, &devs, d.id),
                     None => (None, vec![]),
                 };
                 dev.views = super::views::views(&devs, r.id, ty.as_ref(), &chosen);
