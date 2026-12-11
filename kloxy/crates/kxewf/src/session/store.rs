@@ -474,6 +474,11 @@ impl Store for Session {
                 self.all_there(num, &[*device])?;
                 self.swap_symbol(num, *device, &file).map_err(EditError::Refused)?;
             }
+            Edit::Redraw { device, symbol, .. } => {
+                let file = self.symbol_file(symbol)?;
+                self.all_there(num, &[*device])?;
+                self.restyle_symbol(num, *device, &file).map_err(EditError::Refused)?;
+            }
             Edit::Move { ids, by, wires, .. } => self.moved(num, sheet, ids, *by, *wires, true)?,
             Edit::MoveParts { ids, by, wires, .. } => self.moved(num, sheet, ids, *by, *wires, false)?,
             Edit::AddShape { figure: f, stroke, fill, .. } => {

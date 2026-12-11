@@ -113,7 +113,7 @@ pub const COMMANDS: &[CommandSpec] = &[
         .kloxy(),
     CommandSpec::project("term.plan"),
     CommandSpec::project("term.breaks").ai_numbers("Unterbrechungsstellen", "Verweise der Abbruchstellen (Gegenstücke gleichen Potentials) neu zuweisen.").kloxy(),
-    CommandSpec::project("term.standard").ai(
+    CommandSpec::project("term.standard").kloxy().ai(
         "Klemmen umgestellt",
         "Klemmen aller Blätter mit den Klemmensymbolen des Firmenstandards zeichnen (erste der Leiste, folgende, N, PE). Leiste, Nummern und Leitungen bleiben. Kein Argument.",
     ),
