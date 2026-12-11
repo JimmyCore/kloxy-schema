@@ -81,6 +81,19 @@ fn object(p: &Project, id: ObjectId, o: ObjectRef<'_>) -> Result<(), EditError> 
                     return broken(format!("{}: «{}» ist zweimal vergeben.", p.label(id), a.scope.label()));
                 }
             }
+            for (i, d) in x.devices.iter().enumerate() {
+                if d.tag.trim().is_empty() {
+                    return broken(format!("{}: ein Gerät mit eigenen Leistungen braucht sein Kennzeichen.", p.label(id)));
+                }
+                if x.devices[..i].iter().any(|e| e.tag == d.tag) {
+                    return broken(format!("{}: das Gerät -{} steht zweimal.", p.label(id), d.tag));
+                }
+                for (j, a) in d.scopes.iter().enumerate() {
+                    if d.scopes[..j].iter().any(|b| b.scope == a.scope) {
+                        return broken(format!("{} -{}: «{}» ist zweimal vergeben.", p.label(id), d.tag, a.scope.label()));
+                    }
+                }
+            }
         }
         ObjectRef::Offer(x) => {
             if x.status != OfferStatus::Draft && !x.is_frozen() {

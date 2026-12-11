@@ -77,3 +77,54 @@ fn a_list_over_plants_shows_their_trade_and_a_company_attribute() {
     let err = li::preview(&mut s, Sources { plant: None, articles: &paths, project: None }, &def).unwrap_err();
     assert_eq!(err, li::NO_PROJECT_FILE);
 }
+
+#[test]
+fn the_interface_list_shows_who_takes_the_work_on_each_device_and_has_the_rows_of_the_device_list() {
+    use kxproject::{Assignment, Company, DeviceScopes, Party, PartyRole, Scope};
+    let pr = kxtest::Projekt::mehrzweckhalle("kxdocs-list-interfaces");
+    let mut s = Session::open(pr.path()).unwrap();
+    let t = kxtest::Temp::new("kxdocs-list-interfaces");
+    let paths = ArtPaths { articles: None, catalog: t.join("Katalog"), company: t.path().to_path_buf() };
+
+    // a device of the sample with a plant, from the device list
+    let devices = li::preview(&mut s, Sources { plant: None, articles: &paths, project: None }, li::shipped_def("geraete").unwrap()).unwrap().data;
+    let col = |h: &str| devices.headers.iter().position(|x| x == h).unwrap();
+    let row = devices.rows.iter().find(|r| !r[col("Anlage")].trim_start_matches('=').is_empty()).expect("a device with a plant");
+    let (code, tag) = (row[col("Anlage")].trim_start_matches('=').to_string(), row[col("Kennzeichen")].trim_start_matches('-').to_string());
+
+    // the project: the plant of that device; the installer supplies and wires, the client supplies this one device
+    let mut p = Project::new();
+    let company = |p: &mut Project, name: &str| match add(p, Object::Company(Company { name: name.into(), ..Company::default() })) {
+        ObjectId::Company(c) => c,
+        _ => unreachable!(),
+    };
+    let (muster, client_co) = (company(&mut p, "Elektro Muster AG"), company(&mut p, "Gemeinde Nord"));
+    let ObjectId::Trade(heating) = add(&mut p, Object::Trade(Trade { code: "H".into(), name: "Heizung".into(), bkp: "24".into() })) else { unreachable!() };
+    let ObjectId::Party(installer) = add(&mut p, Object::Party(Party { role: PartyRole::Installer, company: muster, contacts: vec![], trade: None })) else { unreachable!() };
+    let ObjectId::Party(client) = add(&mut p, Object::Party(Party { role: PartyRole::Client, company: client_co, contacts: vec![], trade: None })) else { unreachable!() };
+    add(
+        &mut p,
+        Object::Plant(Plant {
+            code: code.clone(),
+            name: "Heizgruppe".into(),
+            trade: Some(heating),
+            scopes: vec![Assignment { scope: Scope::Supply, party: installer }, Assignment { scope: Scope::Wiring, party: installer }],
+            devices: vec![DeviceScopes { tag: tag.clone(), scopes: vec![Assignment { scope: Scope::Supply, party: client }] }],
+            ..Plant::default()
+        }),
+    );
+
+    let def = li::presets().iter().find(|d| d.id == "schnittstellen").expect("the interface list");
+    assert!(li::problems(def).is_empty(), "{:?}", li::problems(def));
+    let list = li::preview(&mut s, Sources { plant: None, articles: &paths, project: Some(&p) }, def).unwrap().data;
+    assert_eq!(list.rows.len(), devices.rows.len(), "one row per device, as the device list");
+    let col = |h: &str| list.headers.iter().position(|x| x == h).unwrap();
+    let get = |tag_of: &str| list.rows.iter().find(|r| r[col("Anlage")] == format!("={code}") && r[col("Kennzeichen")] == format!("-{tag_of}")).unwrap();
+    let own = get(&tag);
+    assert_eq!((own[col("Gewerk")].as_str(), own[col("Lieferung")].as_str(), own[col("Verdrahtung")].as_str(), own[col("Montage")].as_str()), ("Heizung", "Gemeinde Nord", "Elektro Muster AG", "–"));
+    if let Some(other) = list.rows.iter().find(|r| r[col("Anlage")] == format!("={code}") && r[col("Kennzeichen")] != format!("-{tag}")) {
+        assert_eq!(other[col("Lieferung")], "Elektro Muster AG", "the rest as the plant");
+    }
+    // a device of a plant the project does not know shows that it has no trade
+    assert!(list.rows.iter().all(|r| !r[col("Gewerk")].is_empty()));
+}

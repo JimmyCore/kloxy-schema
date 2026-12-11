@@ -57,3 +57,49 @@ fn an_ifc_model_becomes_the_structure_its_rooms_locations_and_a_plant_serves_the
     // a room cannot lie in a building
     assert!(!w.project_space_set(None, SpaceIn { kind: SpaceKind::Room, parent: Some(building), code: "X".into(), ..SpaceIn::default() }).ok);
 }
+
+#[test]
+fn a_plant_says_who_takes_which_part_of_the_work_and_a_device_can_differ() {
+    use kxcore::buildings::{DeviceScopesIn, ScopeIn};
+    use kxproject::addressbook::BookCompany;
+    use kxproject::{Company, PartyRole, Scope};
+    let p = kxtest::Projekt::mehrzweckhalle("kxcore-scopes");
+    let _here = kxcore::projdata::CompanyDirHere::enter(p.firma());
+    let mut w = Workspace::open(p.path());
+    assert!(w.project_create().ok);
+    let key = w.address_book_set("", BookCompany { company: Company { name: "Elektro Muster AG".into(), ..Company::default() }, ..BookCompany::default() }).unwrap().key;
+    assert!(w.project_party_add(PartyRole::Installer, &key, &[]).ok);
+
+    let st = w.project_structure();
+    let (installer, label) = st.parties.first().cloned().expect("the installer");
+    assert_eq!(label, "Installateur: Elektro Muster AG");
+    assert_eq!(st.scope_kinds.len(), 5);
+    // the plant of the schematic knows its devices
+    let plant = st.plants.iter().find(|x| !x.device_tags.is_empty()).unwrap_or_else(|| panic!("a plant with devices: {:?}", st.plants.iter().map(|x| &x.code).collect::<Vec<_>>())).clone();
+    let tag = plant.device_tags[0].clone();
+
+    let supply = |party| ScopeIn { scope: Scope::Supply, party };
+    let x = PlantIn {
+        code: plant.code.clone(),
+        name: plant.name.clone(),
+        progress: plant.progress,
+        scopes: vec![supply(installer), ScopeIn { scope: Scope::Wiring, party: installer }],
+        devices: vec![DeviceScopesIn { tag: format!("-{tag}"), scopes: vec![ScopeIn { scope: Scope::Commissioning, party: installer }] }, DeviceScopesIn { tag: "X9".into(), scopes: vec![] }],
+        ..PlantIn::default()
+    };
+    let r = w.project_plant_set(Some(plant.id), x.clone());
+    assert!(r.ok, "{}", r.message);
+    let back = w.project_structure().plants.into_iter().find(|y| y.id == plant.id).unwrap();
+    assert_eq!(back.scopes.len(), 2);
+    assert_eq!(
+        back.devices,
+        vec![DeviceScopesIn { tag: tag.clone(), scopes: vec![ScopeIn { scope: Scope::Commissioning, party: installer }] }],
+        "the tag without prefix, a device without own parts dropped"
+    );
+    assert!(w.undo());
+    assert!(w.project_structure().plants.into_iter().find(|y| y.id == plant.id).unwrap().scopes.is_empty());
+
+    // the same part twice on the plant is refused
+    let twice = PlantIn { scopes: vec![supply(installer), supply(installer)], devices: vec![], ..x };
+    assert!(!w.project_plant_set(Some(plant.id), twice).ok);
+}

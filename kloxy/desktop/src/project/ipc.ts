@@ -7,7 +7,7 @@ import type { CommandOut, Flags, FormInfo, Workspace } from "../ipc";
 import type { ListData, ListField } from "../cabinet/ipc";
 import type { DefEntry, ListDef, ListLibrary, Origin, Preview } from "../lists/listDefs";
 import type { AttributeDef, AttributesOut, ValueRow } from "./attributes";
-import type { PlantIn, SpaceIn, StructureOut } from "./buildings";
+import type { PlantOut, SpaceIn, StructureOut } from "./buildings";
 import type { AddressBook, BookCompany, BookOut, PartyRow } from "./addressBook";
 import type { Choice, Fact, ProjectState } from "./solutionLogic";
 
@@ -287,7 +287,7 @@ export const proj = {
   spaceRemove: (id: string) => invoke<CommandOut>("project_space_remove", { id }),
   importIfc: (path: string) => invoke<CommandOut>("project_import_ifc", { path }),
   locationsFrom: (spaces: string[]) => invoke<CommandOut>("project_locations_from", { spaces }),
-  plantSet: (id: string | null, plant: PlantIn) => invoke<CommandOut>("project_plant_set", { id, plant }),
+  plantSet: (id: string | null, plant: PlantOut) => invoke<CommandOut>("project_plant_set", { id, plant }),
   plantRemove: (id: string) => invoke<CommandOut>("project_plant_remove", { id }),
   partyAdd: (role: string, company: string, contacts: string[]) => invoke<CommandOut>("project_party_add", { role, company, contacts }),
   partyRemove: (id: string) => invoke<CommandOut>("project_party_remove", { id }),
