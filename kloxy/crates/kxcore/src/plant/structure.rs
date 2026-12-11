@@ -1,14 +1,16 @@
-//! Plant, page and levels as commands; the checks are in `kxplant::structure`, the domain logic in
-//! `kxewf::session::{structure, tags, pages}` and `kxsdk::project::sheetkind`:
+//! Plant, page and levels as commands, on either store; the checks are in `kxplant::structure`, the sheet operations
+//! in the book of the model (`kxmodel::edit::Book`) and `kxsdk::project::sheetkind`:
 //!
 //! * `proj.plant.new` (Neue Anlage): create the pages of a plant `=H12` (with place `+SGK01`) by trade.
 //! * `proj.plant.change` (Anlage/Ort ändern): `=plant` and `+place` for pages from to; the devices follow.
 //! * `proj.levels` (Ebenen): `==function` per plant and `++place` per place after IEC 81346 (plant model only).
 //! * `sheet.props` (Blatt-Eigenschaften): title, `=plant`, `+place`, index of a page.
-//! * `sheet.kind` (Blattart): automatic, electrical, principle; `sheet.template` (save a page as a template).
+//! * `sheet.kind` (Blattart): automatic, electrical, principle; `sheet.template` (save a page as a template, EWF only:
+//!   a template is an EWF document and a kloxy sheet has no writer for one sheet).
 //!
-//! Changes to the schematic are one undo step (`checkpoint`, `rollback` on error). Levels, page kind and plant names
-//! are in the plant model (`<Name>.kx.json`) and not part of the history.
+//! Changes to the schematic are one undo step. Where a kloxy project keeps its own record (names of plants and
+//! places, kind of a sheet) the change is part of that step. On EWF the levels, the page kind and the plant names are
+//! in the plant model (`<Name>.kx.json`); the levels and the page kind are no undo step there.
 //! Command arguments are text: `key=value` separated by `;`, lists within a value with `|`.
 
 use crate::base::args::{get, parse_args};
@@ -17,8 +19,10 @@ use crate::docs::projdata::{company_dir, sidecar_save};
 use crate::out::{current_page, out};
 use crate::workspace::Document;
 use crate::workspace::{Workspace, WorkspaceInfo};
-use kxplant::structure::{self as st, code, template_target, LevelsInfo, PagePatch, PageProps, PlaceLevel, PlantLevel, PlantNew, StructureInfo};
-use kxsdk::project::sheetkind;
+use kxmodel::edit::{Book, SheetEdit};
+use kxplant::structure::{self as st, code, template_target, LevelsInfo, PagePatch, PageProps, PageRow, PageSource, PlaceLevel, PlantLevel, PlantNew, StructureInfo};
+use kxsdk::project::sheetkind::{self, SheetKind};
+use kxsdk::project::sidecar::KProject;
 use kxsdk::standard::company::CompanyProfile;
 use serde::Serialize;
 use std::path::{Path, PathBuf};
@@ -43,59 +47,61 @@ impl Workspace {
     pub fn plant_new(&mut self, p: PlantNew) -> Result<StructOut, String> {
         self.doc.guard_project()?;
         let p = st::check_plant_new(&p)?;
-        self.doc.checkpoint();
-        match self.doc.session.as_mut().expect("guard_project checked the project").create_plant(&p.anl, &p.ort, p.first, &p.titles, &p.form) {
-            Err(e) => {
-                self.rollback();
-                Err(format!("Anlage konnte nicht angelegt werden: {e}"))
-            }
-            Ok(nums) => {
-                let mut note = String::new();
+        let form = st::read_form(&p.form)?;
+        let added = if self.doc.session.is_none() {
+            // the plant name is part of the same step
+            self.doc.edit_kloxy(p.first, false, |k| {
+                let nums = st::add_plant(k, &p, &form)?;
                 if !p.name.is_empty() {
-                    self.doc.mark_side();
-                    if let Some(kp) = self.doc.ensure_kp() {
-                        kp.anlagen.insert(p.anl.clone(), p.name.clone());
-                    }
-                    if let Err(e) = sidecar_save(&self.doc) {
-                        note = format!(" ({e})");
-                    }
+                    let mut levels = k.levels().clone();
+                    levels.plant_names.insert(p.anl.clone(), p.name.clone());
+                    k.set_levels(levels);
                 }
-                self.view.clear_selection();
-                self.doc.touch_all();
-                let list = nums.iter().map(|n| n.to_string()).collect::<Vec<_>>().join(", ");
-                let place = if p.ort.is_empty() { String::new() } else { format!(" +{}", p.ort) };
-                let ch = self.doc.page_nums();
-                Ok(self.done_out(format!("Anlage ={}{place} angelegt: Blätter {list}.{note}", p.anl), nums, ch))
+                Ok(nums)
+            })
+        } else {
+            self.doc.edit(p.first, |s| st::add_plant(s, &p, &form))
+        };
+        let nums = added.map_err(|e| format!("Anlage konnte nicht angelegt werden: {e}"))?.value;
+        let mut note = String::new();
+        if !p.name.is_empty() && self.doc.session.is_some() {
+            self.doc.mark_side();
+            if let Some(kp) = self.doc.ensure_kp() {
+                kp.anlagen.insert(p.anl.clone(), p.name.clone());
+            }
+            if let Err(e) = sidecar_save(&self.doc) {
+                note = format!(" ({e})");
             }
         }
+        self.view.clear_selection();
+        self.doc.touch_all();
+        let list = nums.iter().map(|n| n.to_string()).collect::<Vec<_>>().join(", ");
+        let place = if p.ort.is_empty() { String::new() } else { format!(" +{}", p.ort) };
+        let ch = self.doc.page_nums();
+        Ok(self.done_out(format!("Anlage ={}{place} angelegt: Blätter {list}.{note}", p.anl), nums, ch))
     }
 
     /// Changes `=plant` and/or `+place` for the pages `from..=to`; the tags of the devices on them follow.
     pub fn plant_change(&mut self, from: i64, to: i64, anl: Option<String>, ort: Option<String>) -> Result<StructOut, String> {
         self.doc.guard_project()?;
-        let s = self.doc.session.as_ref().expect("guard_project checked the project");
-        let c = st::check_plant_change(s, from, to, anl.as_deref(), ort.as_deref())?;
-        let before = st::settings_of(s, &c.targets);
-        self.doc.checkpoint();
-        let r = self.doc.session.as_mut().expect("guard_project checked the project").change_anl_ort(from, to, c.anl.as_deref(), c.ort.as_deref());
-        match r {
-            Err(e) => {
-                self.rollback();
-                Err(format!("Anlage/Ort konnten nicht geändert werden: {e}"))
-            }
-            Ok(tags) => {
-                let after = st::settings_of(self.doc.session.as_ref().expect("guard_project checked the project"), &c.targets);
-                if before == after && tags == 0 {
-                    self.doc.drop_checkpoint();
-                    return Ok(self.done_out("Anlage/Ort: alles stand schon so.", vec![], vec![]));
-                }
-                self.view.clear_selection();
-                self.doc.touch_all();
-                let n = before.iter().zip(&after).filter(|(a, b)| a != b).count();
-                let ch = self.doc.page_nums();
-                Ok(self.done_out(format!("Anlage/Ort geändert: {n} Blätter, {tags} Kennzeichen."), c.targets, ch))
-            }
+        let rows = self.doc.page_rows();
+        let c = st::check_plant_change(&rows, from, to, anl.as_deref(), ort.as_deref())?;
+        let (before, devices) = (st::places_of(&rows, &c.targets), self.doc.devices());
+        let edit = self.doc.edit(c.targets[0], |s| {
+            let sheets = c.targets.iter().filter_map(|n| s.open_sheet(*n)).collect();
+            s.apply_sheet(&SheetEdit::SetPlace { sheets, plant: c.anl.clone(), place: c.ort.clone() })
+        });
+        edit.map_err(|e| format!("Anlage/Ort konnten nicht geändert werden: {e}"))?;
+        let after = st::places_of(&self.doc.page_rows(), &c.targets);
+        let tags = st::devices_moved(&devices, &self.doc.devices());
+        if before == after && tags == 0 {
+            return Ok(self.done_out("Anlage/Ort: alles stand schon so.", vec![], vec![]));
         }
+        self.view.clear_selection();
+        self.doc.touch_all();
+        let n = before.iter().zip(&after).filter(|(a, b)| a != b).count();
+        let ch = self.doc.page_nums();
+        Ok(self.done_out(format!("Anlage/Ort geändert: {n} Blätter, {tags} Kennzeichen."), c.targets, ch))
     }
 
     /// Changes title, `=plant`, `+place` and index of a page (one undo step). If plant or place change, the tags of
@@ -107,37 +113,54 @@ impl Workspace {
         if c.is_empty() {
             return Ok(self.done_out("Blatt unverändert.", vec![num], vec![]));
         }
-        self.doc.checkpoint();
-        match st::apply_props(self.doc.session.as_mut().expect("guard_project checked the project"), num, &c) {
-            Err(e) => {
-                self.rollback();
-                Err(format!("Blatt konnte nicht geändert werden: {e}"))
-            }
-            Ok(()) => {
-                self.doc.touch_all();
-                let ch = self.doc.page_nums();
-                Ok(self.done_out(format!("Blatt {num} geändert."), vec![num], ch))
-            }
-        }
+        self.doc.edit(num, |s| st::apply_props(s, num, &c)).map_err(|e| format!("Blatt konnte nicht geändert werden: {e}"))?;
+        self.doc.touch_all();
+        let ch = self.doc.page_nums();
+        Ok(self.done_out(format!("Blatt {num} geändert."), vec![num], ch))
     }
 
-    /// Chooses the page kind: `auto`, `elektro` or `prinzip`. Kept in the plant model, no undo step.
+    /// Chooses the page kind: `auto`, `elektro` or `prinzip`. A kloxy sheet keeps it in its head, one undo step; on
+    /// EWF it is kept in the plant model, no undo step.
     pub fn sheet_kind_set(&mut self, num: i64, kind: &str) -> Result<StructOut, String> {
         self.doc.guard()?;
         let k = st::parse_kind(kind)?;
-        if self.doc.session.as_ref().and_then(|s| s.doc(num)).is_none() {
+        let exists = match &self.doc.session {
+            Some(s) => s.doc(num).is_some(),
+            None => self.doc.sheet_id(num).is_some(),
+        };
+        if !exists {
             return Err(format!("Blatt {num} gibt es nicht."));
         }
-        let _ = self.doc.ensure_kp();
-        let (Some(kp), Some(s)) = (self.doc.kp.as_mut(), self.doc.session.as_mut()) else { return Err("Kein Schema geöffnet.".into()) };
-        if sheetkind::choice(kp, num) == k {
+        if self.doc.sheet_choice(num) == k {
             return Ok(self.done_out(format!("Blatt {num}: Blattart war schon {}.", k.label()), vec![num], vec![]));
         }
-        sheetkind::set_kind(kp, s, num, k);
-        sidecar_save(&self.doc)?;
-        self.doc.touch(num);
+        if self.doc.session.is_none() {
+            let chosen = match k {
+                SheetKind::Auto => None,
+                SheetKind::Electrical => Some(kxmodel::SheetKind::Electrical),
+                SheetKind::Principle => Some(kxmodel::SheetKind::Principle),
+            };
+            let sheet = self.doc.sheet_id(num).ok_or_else(|| format!("Blatt {num} gibt es nicht."))?;
+            self.doc.edit_kloxy(num, false, |p| p.set_sheet_kind(sheet, chosen)).map_err(|e| e.to_string())?;
+        } else {
+            let _ = self.doc.ensure_kp();
+            let (Some(kp), Some(s)) = (self.doc.kp.as_mut(), self.doc.session.as_mut()) else { return Err("Kein Schema geöffnet.".into()) };
+            sheetkind::set_kind(kp, s, num, k);
+            sidecar_save(&self.doc)?;
+            self.doc.touch(num);
+        }
         Ok(self.done_out(format!("Blatt {num}: Blattart {}.", k.label()), vec![num], vec![num]))
     }
+}
+
+/// The names of a kloxy project as a plant model, to run the rules of the levels on.
+fn names_of(levels: &kxkxp::file::Levels) -> KProject {
+    KProject { anlagen: levels.plant_names.clone(), functions: levels.plant_functions.clone(), locations: levels.place_parents.clone(), ..Default::default() }
+}
+
+/// The names of a plant model as the record of a kloxy project.
+fn levels_of(kp: &KProject) -> kxkxp::file::Levels {
+    kxkxp::file::Levels { plant_names: kp.anlagen.clone(), plant_functions: kp.functions.clone(), place_parents: kp.locations.clone() }
 }
 
 impl Document {
@@ -152,13 +175,64 @@ impl Document {
         Ok(target)
     }
 
+    /// The head of page `num` as the book keeps it, on either store (an EWF page need not be loaded).
+    pub(crate) fn page_head(&self, num: i64) -> kxmodel::edit::HeadData {
+        match (&self.session, &self.kloxy) {
+            (Some(s), _) => s.page_settings(num).map(|p| kxmodel::edit::HeadData { title: p.title, plant: p.anl, place: p.ort, index: p.idx }).unwrap_or_default(),
+            (None, Some(k)) => k.sheet_numbered(num).and_then(|id| Book::head(k, id)).unwrap_or_default(),
+            _ => Default::default(),
+        }
+    }
+
+    /// The sheet `num` of the book with its head.
+    fn page_row(&self, num: i64) -> Option<PageRow> {
+        let info = self.book()?.sheets().into_iter().find(|i| i.number == num)?;
+        Some(PageRow { head: self.page_head(num), info })
+    }
+
+    /// The sheets of the book with their heads, in page order.
+    pub(crate) fn page_rows(&self) -> Vec<PageRow> {
+        let Some(book) = self.book() else { return Vec::new() };
+        book.sheets().into_iter().map(|info| PageRow { head: self.page_head(info.number), info }).collect()
+    }
+
+    /// The kind the user chose for page `num`; `Auto` while it is estimated from the drawing.
+    fn sheet_choice(&self, num: i64) -> SheetKind {
+        match &self.session {
+            Some(_) => self.kp.as_ref().map(|k| sheetkind::choice(k, num)).unwrap_or_default(),
+            None => match self.model(num).map(|m| m.kind) {
+                Some(kxmodel::Known { value: kxmodel::SheetKind::Electrical, origin: kxmodel::Origin::Set }) => SheetKind::Electrical,
+                Some(kxmodel::Known { value: kxmodel::SheetKind::Principle, origin: kxmodel::Origin::Set }) => SheetKind::Principle,
+                _ => SheetKind::Auto,
+            },
+        }
+    }
+
+    /// The names of plants and places: from the plant model on EWF, from the project on kloxy.
+    fn level_names(&self) -> KProject {
+        match &self.kloxy {
+            Some(k) if self.session.is_none() => names_of(k.levels()),
+            _ => self.kp.clone().unwrap_or_default(),
+        }
+    }
+
     /// Plants and places of the schematic with their levels from the plant model.
     pub fn levels(&self) -> LevelsInfo {
-        st::levels(self.session.as_ref(), &self.kp.clone().unwrap_or_default())
+        st::levels(&self.page_rows(), &self.level_names())
     }
 
     pub fn page_props(&self, num: i64) -> Option<PageProps> {
-        st::page_props(self.session.as_ref()?, self.kp.as_ref(), num)
+        let row = self.page_row(num)?;
+        let header = self.header(num)?;
+        let shown = if self.is_principle_sheet(num) {
+            "prinzip"
+        } else if self.model(num).is_some_and(|m| !m.tables.is_empty()) {
+            "liste"
+        } else {
+            "elektro"
+        };
+        let plant_names = self.level_names().anlagen;
+        Some(st::page_props(&PageSource { row: &row, header: &header, shown, choice: self.sheet_choice(num), plant_names: &plant_names, is_project: self.has_project() }))
     }
 
     /// Default form: the company's, else the first `.ewp` of the forms.
@@ -171,12 +245,13 @@ impl Document {
     }
 
     pub fn structure_info(&self) -> StructureInfo {
-        let (forms, default_form) = if self.session.is_some() { (crate::plant::pages::forms(), self.default_form_path()) } else { (vec![], String::new()) };
-        st::structure_info(self.session.as_ref(), self.kp.as_ref(), forms, default_form)
+        let (forms, default_form) = if self.is_open() { (crate::plant::pages::forms(), self.default_form_path()) } else { (vec![], String::new()) };
+        let rows = self.is_open().then(|| self.page_rows());
+        st::structure_info(rows.as_deref(), self.has_project(), &self.level_names().anlagen, forms, default_form)
     }
 
     fn guard(&self) -> Result<(), String> {
-        if self.session.is_none() {
+        if !self.is_open() {
             return Err("Kein Schema geöffnet.".into());
         }
         self.proposal.guard()?;
@@ -185,23 +260,35 @@ impl Document {
 
     fn guard_project(&self) -> Result<(), String> {
         self.guard()?;
-        if self.session.as_ref().and_then(|s| s.project()).is_none() {
+        if self.session.as_ref().is_some_and(|s| s.project().is_none()) {
             return Err("Anlagen und Orte gibt es nur in Projekten (.ewf), nicht im Einzelblatt.".into());
         }
         Ok(())
     }
 
-    /// Sets the levels: empty values remove the entry. Plant model, no undo step.
+    /// Sets the levels: empty values remove the entry. A kloxy project keeps them in its own record, one undo step;
+    /// on EWF they are in the plant model, no undo step.
     pub fn levels_set(&mut self, plants: &[PlantLevel], places: &[PlaceLevel]) -> Result<String, String> {
+        const UNCHANGED: &str = "Ebenen unverändert.";
+        const SAVED: &str = "Ebenen gespeichert: erscheinen in Geräteliste, Bauteilliste und Datenpunktliste.";
         self.guard()?;
         st::check_levels(plants, places)?;
+        if self.session.is_none() {
+            let mut names = self.level_names();
+            if !st::set_levels(&mut names, plants, places) {
+                return Ok(UNCHANGED.into());
+            }
+            let page = self.page_nums().first().copied().unwrap_or(0);
+            self.edit_kloxy(page, false, |k| Ok(k.set_levels(levels_of(&names)))).map_err(|e| e.to_string())?;
+            return Ok(SAVED.into());
+        }
         let Some(kp) = self.ensure_kp() else { return Err("Kein Schema geöffnet.".into()) };
         if !st::set_levels(kp, plants, places) {
-            return Ok("Ebenen unverändert.".into());
+            return Ok(UNCHANGED.into());
         }
         sidecar_save(self)?;
         self.gen += 1;
-        Ok("Ebenen gespeichert: erscheinen in Geräteliste, Bauteilliste und Datenpunktliste.".into())
+        Ok(SAVED.into())
     }
 
     /// The chosen page kind moves with the page (`to`) or is dropped (`None`, page removed).
@@ -296,7 +383,7 @@ pub fn plant_change_cmd(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
 
 /// `proj.levels`: without an argument the levels as a message; else `name:H12=Heizgruppe;fn:H12=0100;ort:SGK01=B1.E2`.
 pub fn levels_cmd(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
-    if w.doc.session.is_none() {
+    if !w.doc.is_open() {
         return out(w, false, "Kein Schema geöffnet.", vec![]);
     }
     let info = w.doc.levels();

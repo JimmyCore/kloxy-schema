@@ -2,7 +2,7 @@
 //! `kxsdk::project::sidecar`, `kxsdk::standard::company` and `kxewf::session`:
 //!
 //! * `proj.data` (project data): read and set the attributes of the project (number, customer, author …) and write
-//!   them into the title block of the schema.
+//!   them into the title block of the schema. A kloxy schematic has the three project texts of its head only.
 //! * `proj.company` (company profile): company texts, logo, default form in the company folder; apply to the schema.
 //! * `proj.translate` (translate): replace fixed texts with a table `Texte_xx.txt` (in `projtrans.rs`).
 //! * `view.grid` (grid): only the switch (`grid_toggle`); the caller holds the state.
@@ -36,6 +36,9 @@ pub(crate) fn sidecar_save(doc: &Document) -> Result<(), String> {
 impl Workspace {
     /// Project data for the dialog: attributes of the sidecar (or the defaults, filled from the schema).
     pub fn project_data(&self) -> ProjectData {
+        if let Some(k) = &self.doc.kloxy {
+            return pd::kloxy_data(k.project_texts());
+        }
         pd::project_data(self.doc.session.as_ref(), self.doc.kp.as_ref(), self.doc.path.as_deref(), self.view.sel_page())
     }
 
@@ -43,11 +46,14 @@ impl Workspace {
     /// `apply`, writes them into the schema. One undo step, also without `apply` (the sidecar and the project file go
     /// back with it); „nothing changed“ makes no step.
     pub fn project_data_set(&mut self, attributes: Vec<Attribute>, apply: bool) -> CommandOut {
-        if self.doc.session.is_none() {
+        if !self.doc.is_open() {
             return out(self, false, "Kein Schema geöffnet.", vec![]);
         }
         if self.doc.proposal.is_open() {
             return out(self, false, PROPOSAL_OPEN, vec![]);
+        }
+        if self.doc.kloxy.is_some() {
+            return self.project_texts_set(&attributes);
         }
         let is_project = self.doc.session.as_ref().is_some_and(|s| s.project().is_some());
         if let Err(e) = pd::check_targets(is_project, &attributes) {
@@ -105,13 +111,33 @@ impl Workspace {
     }
 }
 
+impl Workspace {
+    /// [`Workspace::project_data_set`] on a kloxy schematic: the project texts of its head, which every form shows, in
+    /// one undo step. They are written to the file by saving, so there is no separate „apply“.
+    fn project_texts_set(&mut self, attributes: &[Attribute]) -> CommandOut {
+        let texts = match pd::kloxy_texts(attributes) {
+            Ok(t) => t,
+            Err(e) => return out(self, false, e, vec![]),
+        };
+        let page = self.doc.page_nums().first().copied().unwrap_or(0);
+        match self.doc.edit_kloxy(page, false, |k| k.set_project_texts(texts)) {
+            Ok(e) if e.value => {
+                let ch = self.doc.page_nums();
+                out(self, true, "Projektdaten übernommen. Mit Speichern ins Schema schreiben.", ch)
+            }
+            Ok(_) => out(self, true, "Projektdaten unverändert.", vec![]),
+            Err(e) => out(self, false, format!("Projektdaten konnten nicht übernommen werden: {e}"), vec![]),
+        }
+    }
+}
+
 /// `proj.data` (project data). Without an argument (or `lesen`): the attributes as a message. Otherwise
 /// `attribute=value;…` (label as in the dialog, case ignored, a beginning is enough; short names `nummer`, `name`,
 /// `web`; `+New attribute=value` adds an attribute without a target), then written into the schema (`anwenden=nein`
 /// saves only in the sidecar). The targets (project header, form field) stay as they are; changing them goes through
 /// `Workspace::project_data_set`.
 pub fn proj_data(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
-    if w.doc.session.is_none() {
+    if !w.doc.is_open() {
         return out(w, false, "Kein Schema geöffnet.", vec![]);
     }
     let args = parse_args(arg);

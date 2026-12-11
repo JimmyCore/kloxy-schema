@@ -86,14 +86,14 @@ pub fn connect(w: &mut Workspace) -> CommandOut {
     let marks = w.doc.pin_marks(page);
     let sel: BTreeSet<kxmodel::ElementId> = w.sel_ids().into_iter().collect();
     let connected = |p: P| marks.iter().any(|(pt, c)| same(*pt, p) && *c);
-    let units = w.doc.session.as_ref().map(|s| connect_units(s, page, &sel, &connected)).unwrap_or_default();
+    let units = w.doc.model(page).map(|m| connect_units(&m, &w.doc.appearances(page), &sel, &connected)).unwrap_or_default();
     let pairs = match plan_connections(&units) {
         Ok(p) => p,
         // no selection that fits a direct connection: show proposals (for the selected devices, else the whole sheet);
         // Enter draws them, Esc discards
         Err(issue) => {
             let (n, wo) = if w.view.selection().is_empty() {
-                let page = if w.doc.session.as_ref().and_then(|s| s.doc(w.view.page())).is_some() { w.view.page() } else { page };
+                let page = if w.doc.model(w.view.page()).is_some() { w.view.page() } else { page };
                 (w.propose_page(page), "auf dem Blatt")
             } else {
                 w.propose_autoconnect(page);
@@ -120,11 +120,12 @@ pub fn connect(w: &mut Workspace) -> CommandOut {
         vec![]
     };
     let paths: Vec<Vec<P>> = pairs.iter().map(|(a, b)| connect_path(mode, grid, *a, *b, &obstacles)).collect();
-    w.doc.checkpoint();
-    let s = w.doc.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl");
     let pieces: Vec<(P, P)> = paths.iter().flat_map(|path| path.windows(2).filter(|seg| !same(seg[0], seg[1])).map(|seg| (seg[0], seg[1]))).collect();
     // the pieces come first, the junction dots after them
-    let mut new = kxsdk::ops::add_wires(s, page, &pieces, None, true);
+    let mut new = match w.doc.edit(page, |s| Ok(kxsdk::ops::add_wires(s, page, &pieces, None, true))) {
+        Ok(done) => done.value,
+        Err(e) => return no(w, e.to_string()),
+    };
     new.truncate(pieces.len());
     w.select_ids(page, new);
     w.doc.touch(page);
@@ -182,7 +183,8 @@ pub fn tidy_wires(w: &mut Workspace) -> CommandOut {
 pub fn arrange_devices(w: &mut Workspace) -> CommandOut {
     let page = w.view.sel_page();
     let sel: BTreeSet<kxmodel::ElementId> = w.sel_ids().into_iter().collect();
-    let Some(plan) = w.doc.session.as_ref().and_then(|s| s.doc(page)).and_then(|d| plan_arrange_devices(d, &sel)) else {
+    let Some(m) = w.doc.model(page) else { return no(w, "Geräte ordnen: keine Geräte auf dem Blatt.") };
+    let Some(plan) = plan_arrange_devices(&m, &w.doc.appearances(page), &sel) else {
         return no(w, "Geräte ordnen: keine Geräte auf dem Blatt.");
     };
     let (mut moves, from_sel) = (plan.moves, plan.from_selection);
@@ -192,13 +194,12 @@ pub fn arrange_devices(w: &mut Workspace) -> CommandOut {
     if moves.is_empty() {
         return no(w, "Geräte ordnen: liegt schon sauber.");
     }
-    w.doc.checkpoint();
-    let n = moves.len();
     // the ids of the devices stay, even when wires before them are laid again
-    for (dev, d) in &moves {
-        let Some(ids) = w.doc.model(page).and_then(|m| m.device_of(*dev).map(|x| x.members.clone())) else { continue };
-        w.doc.move_following(page, &ids, *d);
-    }
+    let units: Vec<(Vec<kxmodel::ElementId>, P)> = moves.iter().filter_map(|(dev, d)| m.device_of(*dev).map(|x| (x.members.clone(), *d))).collect();
+    let n = match w.doc.move_units(page, &units) {
+        Ok(n) => n,
+        Err(e) => return no(w, e.to_string()),
+    };
     w.view.clear_selection();
     w.doc.touch(page);
     ok(w, format!("Geräte geordnet: {n} verschoben{}.", if from_sel { " (Auswahl)" } else { "" }), page)

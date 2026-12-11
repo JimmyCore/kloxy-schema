@@ -152,7 +152,6 @@ pub mod nav;
 pub mod nets;
 pub mod pathtags;
 pub mod plcnative;
-pub mod sim;
 pub mod structure;
 pub mod swap;
 pub mod tables;

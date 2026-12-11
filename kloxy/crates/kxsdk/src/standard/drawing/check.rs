@@ -4,11 +4,10 @@ use super::config::{text_kind_name, texts_by_kind, Standard, TEXT_KINDS};
 use super::findings::{StdFinding, StdFix, StdRule};
 use kxewf::doc::Doc;
 use kxewf::library::SymbolFile;
-use kxewf::session::nets::is_wire;
+use kxewf::session::designation::DesignationIssue;
 use kxewf::session::Session;
-use kxewf::style::Attr;
 use kxmodel::edit::Look;
-use kxmodel::{Class, ElementId, Field, Placement, Sheet};
+use kxmodel::{Class, Devices, ElementId, Field, Placement, Sheet};
 use std::collections::BTreeMap;
 
 fn num(v: f64) -> String {
@@ -24,16 +23,20 @@ fn tag_text(d: &Placement) -> Option<String> {
 pub(super) fn ref_point(d: &Placement) -> Option<[f64; 2]> {
     d.pins.first().map(|p| p.at)
 }
-/// Checks a page (`doc` with its model `m`) against the standard (without tagging, which applies to the project).
-/// `strip_of` gives the strip (device) of a terminal (representation), `tag_of` the name of a terminal.
-pub fn check_page(
-    std: &Standard,
-    page: i64,
-    doc: &Doc,
-    m: &Sheet,
-    strip_of: &dyn Fn(kxmodel::PlacementId) -> Option<kxmodel::DeviceId>,
-    tag_of: &dyn Fn(kxmodel::PlacementId) -> String,
-) -> Vec<StdFinding> {
+
+/// How the sheet shows the tag of placement `sym`, in one line; `Sym n` when it shows none.
+fn tag_on_sheet(m: &Sheet, sym: kxmodel::PlacementId) -> String {
+    m.devices.iter().find(|d| d.placement == Some(sym)).and_then(tag_text).map(|t| t.replace('\n', "")).unwrap_or_else(|| format!("Sym {}", sym.as_i64()))
+}
+
+/// The middle of the box of an element.
+fn middle(b: [f64; 4]) -> [f64; 2] {
+    [(b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0]
+}
+
+/// Checks sheet `m` against the standard (without tagging, which applies to the project). `strip_of` gives the strip
+/// (device) of a terminal (representation), `outline` the box of an element for the place of a finding.
+pub fn check_page(std: &Standard, page: i64, m: &Sheet, outline: &dyn Fn(ElementId) -> Option<[f64; 4]>, strip_of: &dyn Fn(kxmodel::PlacementId) -> Option<kxmodel::DeviceId>) -> Vec<StdFinding> {
     let mut out = Vec::new();
     // ---- texts, grouped per text kind
     if std.check_texts {
@@ -41,30 +44,28 @@ pub fn check_page(
         let mut by_kind: BTreeMap<&str, TextGroup> = BTreeMap::new();
         for (t, kind) in texts_by_kind(m) {
             let i = t.id;
-            let Some(o) = doc.obj(i) else { continue };
             let Some(want) = std.text(kind.as_str()) else { continue };
-            if o.is_locked() || o.text().map(|t| t.trim().is_empty()).unwrap_or(true) {
+            if m.is_form(i) || t.text.trim().is_empty() {
                 continue;
             }
             let k = TEXT_KINDS.iter().find(|t| t.0 == kind).map(|t| t.0).unwrap_or("");
             let e = by_kind.entry(k).or_default();
             let mut bad = Vec::new();
             if let Some(sz) = want.size {
-                if (o.style.tsize() - sz).abs() > 0.01 {
+                if (t.size - sz).abs() > 0.01 {
                     bad.push((i, Look::TextSize(sz)));
-                    *e.2.entry(format!("{} pt statt {} pt", num(o.style.tsize()), num(sz))).or_default() += 1;
+                    *e.2.entry(format!("{} pt statt {} pt", num(t.size), num(sz))).or_default() += 1;
                 }
             }
             if let Some(f) = want.font.as_ref().filter(|f| !f.trim().is_empty()) {
-                let cur = o.style.get(Attr::Tfont).unwrap_or("").trim().to_string();
+                let cur = t.font.trim();
                 if !cur.eq_ignore_ascii_case(f.trim()) {
                     bad.push((i, Look::Font(f.trim().to_string())));
-                    *e.2.entry(format!("Schrift {} statt {}", if cur.is_empty() { "Standard" } else { cur.as_str() }, f.trim())).or_default() += 1;
+                    *e.2.entry(format!("Schrift {} statt {}", if cur.is_empty() { "Standard" } else { cur }, f.trim())).or_default() += 1;
                 }
             }
             if let Some(b) = want.bold {
-                let face = o.style.tface();
-                if (face & 1 == 1) != b {
+                if t.bold != b {
                     bad.push((i, Look::Bold(b)));
                     *e.2.entry(if b { "nicht fett".to_string() } else { "fett".to_string() }).or_default() += 1;
                 }
@@ -79,7 +80,7 @@ pub fn check_page(
             why.sort_by(|a, b| b.1.cmp(&a.1));
             let detail = why.iter().take(2).map(|w| w.0.clone()).collect::<Vec<_>>().join(", ");
             let n = objs.len();
-            let at = doc.obj(objs[0]).and_then(|o| o.bbox()).map(|b| [(b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0]);
+            let at = outline(objs[0]).map(middle);
             out.push(StdFinding { rule: StdRule::Text, page, objs, at, text: format!("{n} × {}: {detail}", text_kind_name(kind)), fix: Some(StdFix::Styles { page, changes }) });
         }
     }
@@ -87,14 +88,12 @@ pub fn check_page(
     if std.check_wires && std.wire_width >= 0.99 {
         let mut objs = Vec::new();
         let mut seen: BTreeMap<String, usize> = BTreeMap::new();
-        for (i, o) in doc.ids().into_iter().map(ElementId::from_u32).zip(&doc.objects) {
-            if is_wire(o) && !o.is_locked() && (o.style.lsize() - std.wire_width).abs() > 0.01 {
-                objs.push(i);
-                *seen.entry(num(o.style.lsize())).or_default() += 1;
-            }
+        for w in m.wires.iter().filter(|w| (w.width - std.wire_width).abs() > 0.01) {
+            objs.push(w.id);
+            *seen.entry(num(w.width)).or_default() += 1;
         }
         if !objs.is_empty() {
-            let at = doc.obj(objs[0]).and_then(|o| o.bbox()).map(|b| [(b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0]);
+            let at = outline(objs[0]).map(middle);
             let widths = seen.keys().map(|w| format!("{w} pt")).collect::<Vec<_>>().join(", ");
             let changes = objs.iter().map(|i| (*i, Look::LineWidth(std.wire_width))).collect();
             out.push(StdFinding {
@@ -107,7 +106,7 @@ pub fn check_page(
             });
         }
     }
-    let zero = doc.header().zero;
+    let zero = m.header.zero;
     // ---- grid
     if std.check_grid && std.grid > 0.0 {
         let g = std.grid;
@@ -117,7 +116,7 @@ pub fn check_page(
         let mut moved: Vec<&Placement> = Vec::new();
         for dev in &m.devices {
             // terminals are aligned by the terminal check, references sit at the edge
-            if dev.class == Class::Terminal || dev.class.is_reference() || doc.obj(dev.symbol).is_none_or(|o| o.is_locked()) {
+            if dev.class == Class::Terminal || dev.class.is_reference() || m.is_form(dev.symbol) {
                 continue;
             }
             let Some(p) = ref_point(dev) else { continue };
@@ -145,7 +144,7 @@ pub fn check_page(
         let mut strip_sym: BTreeMap<Strip, kxmodel::PlacementId> = BTreeMap::new();
         for d in m.of_class(Class::Terminal) {
             let si = d.symbol;
-            if doc.obj(si).is_none_or(|o| o.is_locked()) {
+            if m.is_form(si) {
                 continue;
             }
             let strip = d.placement.and_then(strip_of).ok_or(d.id);
@@ -171,7 +170,7 @@ pub fn check_page(
             if off.is_empty() {
                 continue;
             }
-            let tag = strip_sym.get(&strip).map(|p| tag_of(*p)).unwrap_or_default();
+            let tag = strip_sym.get(&strip).map(|p| tag_on_sheet(m, *p)).unwrap_or_default();
             out.push(StdFinding {
                 rule: StdRule::Terminal,
                 page,
@@ -199,7 +198,7 @@ pub fn check(std: &Standard, s: &Session) -> Vec<StdFinding> {
 
 /// Symbol style findings of a page: swappable devices as one finding with a fix, the others
 /// per reason without a fix.
-fn symbol_findings(std: &Standard, page: i64, doc: &Doc, find: &dyn Fn(&str) -> Option<SymbolFile>) -> Vec<StdFinding> {
+pub fn symbol_findings(std: &Standard, page: i64, doc: &Doc, find: &dyn Fn(&str) -> Option<SymbolFile>) -> Vec<StdFinding> {
     let hits = crate::symbols::style::scan_page(doc, page, &std.symbol_map, find);
     let mut out = Vec::new();
     let ok: Vec<&crate::symbols::style::Hit> = hits.iter().filter(|h| h.skip.is_none()).collect();
@@ -232,30 +231,35 @@ fn symbol_findings(std: &Standard, page: i64, doc: &Doc, find: &dyn Fn(&str) -> 
     out
 }
 
-/// Like [`check`], with symbol style: `find` gives a symbol for its id (from the libraries).
-pub fn check_with(std: &Standard, s: &Session, find: &dyn Fn(&str) -> Option<SymbolFile>) -> Vec<StdFinding> {
+/// A sheet as the standard check reads it.
+pub struct PageInput<'a> {
+    pub page: i64,
+    pub sheet: &'a Sheet,
+    /// the box of an element, for the place of a finding
+    pub outline: Box<dyn Fn(ElementId) -> Option<[f64; 4]> + 'a>,
+    /// a principle diagram: its pipes are no wires, the wire width does not apply
+    pub principle: bool,
+}
+
+/// Checks the sheets of a project against the standard, and the tagging by `issues` (the tags that differ from the
+/// profile; none without a project). `extra` adds findings of one sheet that need more than the model (symbol style).
+pub fn check_pages(std: &Standard, pages: &[PageInput], devices: &Devices, issues: &[DesignationIssue], extra: &dyn Fn(i64) -> Vec<StdFinding>) -> Vec<StdFinding> {
     let mut out = Vec::new();
-    for (n, _) in s.page_list() {
-        let Some(doc) = s.doc(n) else { continue };
-        let devs = s.devices();
-        let strip_of = |sym: kxmodel::PlacementId| devs.placement(sym).and_then(|p| p.device);
-        // pipes of a principle diagram are no wires: the wire width does not apply there
+    let strip_of = |sym: kxmodel::PlacementId| devices.placement(sym).and_then(|p| p.device);
+    for p in pages {
         let page_std;
-        let std_here = if std.check_wires && s.is_principle_sheet(n) {
+        let std_here = if std.check_wires && p.principle {
             page_std = Standard { check_wires: false, ..std.clone() };
             &page_std
         } else {
             std
         };
-        let Some(m) = s.model(n) else { continue };
-        out.extend(check_page(std_here, n, doc, &m, &strip_of, &|sym| s.tag_of(sym, n)));
-        if std.check_symbols && s.project().is_some() {
-            out.extend(symbol_findings(std, n, doc, find));
-        }
+        out.extend(check_page(std_here, p.page, p.sheet, &p.outline, &strip_of));
+        out.extend(extra(p.page));
     }
-    if std.check_tags && s.project().is_some() {
+    if std.check_tags {
         let prof = std.profile();
-        for issue in s.check_designations(prof) {
+        for issue in issues {
             out.push(StdFinding {
                 rule: StdRule::Tag,
                 page: issue.page,
@@ -267,4 +271,17 @@ pub fn check_with(std: &Standard, s: &Session, find: &dyn Fn(&str) -> Option<Sym
         }
     }
     out
+}
+
+/// Like [`check`], with symbol style: `find` gives a symbol for its id (from the libraries).
+pub fn check_with(std: &Standard, s: &Session, find: &dyn Fn(&str) -> Option<SymbolFile>) -> Vec<StdFinding> {
+    let sheets: Vec<(i64, std::sync::Arc<Sheet>)> = s.page_list().into_iter().filter_map(|(n, _)| s.doc(n).and(s.model(n)).map(|m| (n, m))).collect();
+    let pages: Vec<PageInput> =
+        sheets.iter().map(|(n, m)| PageInput { page: *n, sheet: m, outline: Box::new(|id| s.doc(*n).and_then(|d| d.obj(id)).and_then(|o| o.bbox())), principle: s.is_principle_sheet(*n) }).collect();
+    let issues = if std.check_tags && s.project().is_some() { s.check_designations(std.profile()) } else { vec![] };
+    let symbols = |n: i64| match s.doc(n) {
+        Some(doc) if std.check_symbols && s.project().is_some() => symbol_findings(std, n, doc, find),
+        _ => vec![],
+    };
+    check_pages(std, &pages, &s.devices(), &issues, &symbols)
 }

@@ -1,8 +1,8 @@
 //! Cable list, connection list, wire numbers.
 
 use crate::common::*;
-use kxewf::session::wirelist::*;
 use kxewf::session::Session;
+use kxmodel::wirelist::*;
 use std::collections::HashMap;
 
 #[test]

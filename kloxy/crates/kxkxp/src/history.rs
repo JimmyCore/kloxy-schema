@@ -1,11 +1,12 @@
 //! Undo for a kloxy schematic: what changed between two states, by id. Per sheet only the items that are new, gone or
 //! different, the order of the items and the drawing order; in the device register only the devices and placements that
 //! are new, gone or different, and so the definitions of the symbols in use; in the book the sheets that came or went,
-//! the list of sheets and the project texts. `revert` takes the change back, `apply` brings it again. Both merge with what someone else did
-//! since, with the same rules as an EWF project: only this change goes, what both changed stays as it is now and is
-//! counted, and ids never come back for something new.
+//! the list of sheets, the project texts, the path rule and the names of plants and places. `revert` takes the change
+//! back, `apply` brings it again. Both merge with what someone else did since, with the same rules as an EWF project:
+//! only this change goes, what both changed stays as it is now and is counted, and ids never come back for something
+//! new.
 
-use crate::file::{DeviceRec, Item, Part, PlacementRec, SheetEntry, SheetFile, SheetHead, SymbolRec};
+use crate::file::{DeviceRec, Item, Levels, Part, PathTags, PlacementRec, SheetEntry, SheetFile, SheetHead, SymbolRec};
 use crate::model;
 use crate::store::Project;
 use kxmodel::edit::{merge_order, History, Undo};
@@ -17,6 +18,9 @@ use std::hash::Hash;
 pub struct Mark {
     book: Vec<SheetEntry>,
     texts: [String; 3],
+    /// the path rule with the devices whose tags it leaves
+    rule: Option<PathTags>,
+    levels: Levels,
     sheets: BTreeMap<u32, SheetFile>,
     placements: Vec<PlacementRec>,
     devices: Vec<DeviceRec>,
@@ -104,6 +108,10 @@ pub struct Step {
     gone: Vec<SheetFile>,
     /// the project texts before, after, when they changed
     texts: Option<Box<([String; 3], [String; 3])>>,
+    /// the path rule (with the devices whose tags it leaves) before and after, when it changed
+    rule: Option<Box<(Option<PathTags>, Option<PathTags>)>>,
+    /// the names of plants and places before and after, when they changed
+    levels: Option<Box<(Levels, Levels)>>,
     /// the id the next new sheet gets, after the change; ids are never given again
     next_sheet: u32,
     sheets: Vec<SheetStep>,
@@ -182,6 +190,22 @@ impl Project {
                 conflicts += 1;
             }
         }
+        if let Some(t) = &step.rule {
+            let (from, to) = if back { (&t.1, &t.0) } else { (&t.0, &t.1) };
+            if project.path_tags == *from {
+                project.path_tags = to.clone();
+            } else {
+                conflicts += 1;
+            }
+        }
+        if let Some(t) = &step.levels {
+            let (from, to) = if back { (&t.1, &t.0) } else { (&t.0, &t.1) };
+            if project.levels == *from {
+                project.levels = to.clone();
+            } else {
+                conflicts += 1;
+            }
+        }
         project.next_sheet = project.next_sheet.max(step.next_sheet);
         for s in &step.sheets {
             if let Ok(f) = self.folder.sheet(s.sheet) {
@@ -207,6 +231,8 @@ impl History for Project {
         Mark {
             book: data.project.sheets.clone(),
             texts: data.project.texts.clone(),
+            rule: data.project.path_tags.clone(),
+            levels: data.project.levels.clone(),
             sheets: self.folder.loaded_sheets().map(|f| (f.head.id, f.clone())).collect(),
             placements: data.placements.clone(),
             devices: data.devices.clone(),
@@ -253,7 +279,9 @@ impl History for Project {
         }));
         let book = Keyed::between(&mark.book, &project.sheets, |s| s.id);
         let texts = (mark.texts != project.texts).then(|| Box::new((mark.texts.clone(), project.texts.clone())));
-        Step { book, came, gone, texts, next_sheet: project.next_sheet, sheets, placements, devices, symbols, changes }
+        let rule = (mark.rule != project.path_tags).then(|| Box::new((mark.rule.clone(), project.path_tags.clone())));
+        let levels = (mark.levels != project.levels).then(|| Box::new((mark.levels.clone(), project.levels.clone())));
+        Step { book, came, gone, texts, rule, levels, next_sheet: project.next_sheet, sheets, placements, devices, symbols, changes }
     }
 }
 
@@ -271,6 +299,13 @@ impl Undo<Project> for Step {
     }
 
     fn is_empty(&self) -> bool {
-        self.book.is_empty() && self.texts.is_none() && self.sheets.is_empty() && self.placements.is_empty() && self.devices.is_empty() && self.symbols.is_empty()
+        self.book.is_empty()
+            && self.texts.is_none()
+            && self.rule.is_none()
+            && self.levels.is_none()
+            && self.sheets.is_empty()
+            && self.placements.is_empty()
+            && self.devices.is_empty()
+            && self.symbols.is_empty()
     }
 }

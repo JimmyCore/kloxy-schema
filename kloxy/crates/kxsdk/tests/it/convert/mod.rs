@@ -5,6 +5,7 @@ mod builders;
 mod captured;
 mod drawing;
 mod kloxy;
+mod numbering;
 mod parity;
 mod paste;
 mod pathtags;

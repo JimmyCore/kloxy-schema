@@ -7,6 +7,23 @@ use kxewf::library::{Library, SymbolFile};
 use kxewf::session::Session;
 use std::collections::BTreeMap;
 
+/// The symbol of a placed device.
+fn dev(s: &Session, id: PlacementId) -> ElementId {
+    s.device_symbol(102, id).expect("the device is on sheet 102")
+}
+
+fn pins_of(s: &Session, id: PlacementId) -> Vec<ElementId> {
+    s.device_pins(102, id)
+}
+
+fn sign_of(s: &Session, id: PlacementId) -> String {
+    s.devices().placement(id).map(|p| p.symbol.clone()).unwrap_or_default()
+}
+
+fn labels_of(s: &Session, id: PlacementId) -> Vec<String> {
+    s.model(102).and_then(|m| m.placement(id).map(pin_texts)).unwrap_or_default()
+}
+
 fn product(typ: &str, terminals: &str) -> Product {
     Product {
         meta: Meta::new("prod.x"),
@@ -37,36 +54,39 @@ fn the_article_writes_its_type_and_terminal_labels_on_the_device() {
         let d = s.doc(102).unwrap();
         d.objs(&r).into_iter().find_map(|o| (o.raw_kind() == "Symb").then(|| o.raw_int("sym")).flatten()).map(kxewf::devices::placement_id).unwrap()
     };
-    let pins = pins_of(&s, 102, id);
+    let pins = pins_of(&s, id);
     assert!(pins.len() >= 2, "{pins:?}");
     let n = pins.len();
 
     // as many terminals as pins: all labelled, type set
     let names: Vec<String> = (0..n).map(|i| format!("T{}", i + 1)).collect();
-    let a = apply(&mut s, 102, id, &product("QAE2120", &names.join(", ")));
+    let device = dev(&s, id);
+    let a = apply(&mut s, 102, device, &product("QAE2120", &names.join(", ")));
     assert_eq!((a.found, a.pins, a.terminals, a.written), (true, n, n, n));
     assert!(a.fits() && a.text("QAE2120").contains("beschriftet"));
     let d = s.doc(102).unwrap();
-    assert_eq!(pins_of(&s, 102, id).iter().map(|i| d.obj(*i).unwrap().text().unwrap_or_default()).collect::<Vec<_>>(), names);
+    assert_eq!(labels_of(&s, id), names);
     let g = s.device_objects(102, id).unwrap();
     assert!(d.objs(&g).into_iter().filter(|o| o.raw_kind() == "sTyp").all(|o| o.text().unwrap_or_default() == "QAE2120"));
 
     // more terminals than pins: the first ones are written and the result says so
     let many: Vec<String> = (0..n + 2).map(|i| format!("M{i}")).collect();
-    let b = apply(&mut s, 102, id, &product("QAE2121", &many.join(",")));
+    let device = dev(&s, id);
+    let b = apply(&mut s, 102, device, &product("QAE2121", &many.join(",")));
     assert_eq!((b.pins, b.terminals, b.written), (n, n + 2, n));
     assert!(!b.fits() && b.text("QAE2121").contains("Pins"), "{}", b.text("QAE2121"));
 
     // an article without a picture only sets the type and keeps the labels
     let mut plain = product("QAE2122", "");
     plain.connection = None;
-    let before: Vec<String> = pins_of(&s, 102, id).iter().map(|i| s.doc(102).unwrap().obj(*i).unwrap().text().unwrap_or_default()).collect();
-    let c = apply(&mut s, 102, id, &plain);
+    let before = labels_of(&s, id);
+    let device = dev(&s, id);
+    let c = apply(&mut s, 102, device, &plain);
     assert_eq!((c.terminals, c.written), (0, 0));
-    let after: Vec<String> = pins_of(&s, 102, id).iter().map(|i| s.doc(102).unwrap().obj(*i).unwrap().text().unwrap_or_default()).collect();
+    let after = labels_of(&s, id);
     assert_eq!(before, after);
     // an unknown device
-    assert!(!apply(&mut s, 102, kxewf::devices::placement_id(999_999), &plain).found);
+    assert!(!apply(&mut s, 102, ElementId::from_u32(999_999), &plain).found);
     let _ = Terminal::default();
 }
 
@@ -152,10 +172,11 @@ fn swapping_the_article_can_swap_the_symbol_and_writes_the_new_labels() {
         d.objs(&r).into_iter().find_map(|o| (o.raw_kind() == "Symb").then(|| o.raw_int("sym")).flatten()).map(kxewf::devices::placement_id).unwrap()
     };
     assert_eq!(sign_of(&s, id), first.id());
-    let a = apply(&mut s, 102, id, &product("QAE2120", "1, 2"));
+    let device = dev(&s, id);
+    let a = apply(&mut s, 102, device, &product("QAE2120", "1, 2"));
     assert!(a.found);
     // swap to the other symbol with the labels of the new article
-    let n = pins_of(&s, 102, id).len();
+    let n = pins_of(&s, id).len();
     let names: Vec<String> = (0..n + 1).map(|i| format!("Z{i}")).collect();
     let b = swap(&mut s, 102, id, &product("QAE9999", &names.join(", ")), Some(&other)).unwrap();
     assert!(b.found && b.terminals == n + 1);
@@ -163,7 +184,7 @@ fn swapping_the_article_can_swap_the_symbol_and_writes_the_new_labels() {
     let d = s.doc(102).unwrap();
     let g = s.device_objects(102, id).unwrap();
     assert!(d.objs(&g).into_iter().filter(|o| o.raw_kind() == "sTyp").all(|o| o.text().unwrap_or_default() == "QAE9999"));
-    let labels = pin_texts(&s, 102, id);
+    let labels = labels_of(&s, id);
     assert!(!labels.is_empty() && labels.iter().enumerate().all(|(i, l)| *l == names[i]), "{labels:?} / {names:?}");
 }
 

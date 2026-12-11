@@ -1,6 +1,7 @@
 //! A kloxy schematic as a store of model operations: the operations change the sheet files, the model follows from them
 //! (`crate::model`). What the store cannot do yet it refuses with a German message.
 
+mod attrs;
 mod book;
 mod breaks;
 mod clip;
@@ -8,10 +9,14 @@ mod follow;
 mod link;
 mod look;
 mod place;
+mod redraw;
+mod structure;
+mod swap;
 mod text;
 mod turn;
 
 pub use book::{FormReader, MadeSheet};
+pub use breaks::Refreshed;
 pub use clip::{Clip, Pasted};
 pub use place::{Made, SymbolReader, Written};
 
@@ -644,6 +649,10 @@ impl Project {
                 }
                 _ => Err(EditError::NoSheet(edit.sheet())),
             },
+            Edit::Redraw { device, symbol, .. } => match cx.symbols {
+                Some(reader) => redraw::redraw(f, reg, reader, *device, symbol),
+                None => Err(refused("Symbole umzustellen")),
+            },
             Edit::Turn { ids, turn, .. } => turn::turn(f, ids, *turn),
             Edit::RenameDevice { device, tag, .. } => text::rename_device(reg, model.ok_or(EditError::NoSheet(edit.sheet()))?, *device, tag),
             Edit::SetTag { device, tag, .. } => {
@@ -784,6 +793,9 @@ impl Store for Project {
         let sheet = edit.sheet();
         let id = sheet.as_u32();
         self.folder.sheet_and_data(id).map_err(|_| EditError::NoSheet(sheet))?;
+        if let Edit::Swap { device, symbol, .. } = edit {
+            return self.swap(sheet, *device, symbol);
+        }
         // the operations on texts look at the model of the sheet as it is
         let follows = |w: &Wires| self.router.is_some() && !matches!(w, Wires::Stay);
         let placing = (matches!(edit, Edit::Place { .. }) && self.symbols.is_some()) || matches!(edit, Edit::Link { .. });

@@ -119,6 +119,39 @@ pub fn project_data(s: Option<&Session>, kp: Option<&KProject>, schema: Option<&
     }
 }
 
+/// What the dialog shows for a kloxy schematic: its three project texts as the attributes that go to the project head.
+/// It has no side file for further attributes or free form fields.
+pub fn kloxy_data(texts: &[String; 3]) -> ProjectData {
+    let attributes: Vec<Attribute> =
+        KLOXY_LABELS.iter().zip(texts).enumerate().map(|(i, (label, value))| Attribute { label: (*label).into(), value: value.clone(), target: Target::Header(i) }).collect();
+    ProjectData {
+        is_project: true,
+        sidecar: None,
+        saved: true,
+        header: texts.clone(),
+        header_names: header_names(),
+        target_texts: attributes.iter().map(|a| a.target.describe()).collect(),
+        attributes,
+        fields: vec![],
+        warnings: vec![],
+    }
+}
+
+const KLOXY_LABELS: [&str; 3] = ["Projektnummer", "Projektname", "Zusatz / Web"];
+
+/// The project texts of a kloxy schematic that the attributes of the dialog set. Only the three attributes for the
+/// project head exist there: another one is refused.
+pub fn kloxy_texts(attrs: &[Attribute]) -> Result<[String; 3], String> {
+    let mut texts: [String; 3] = Default::default();
+    for a in attrs {
+        match a.target {
+            Target::Header(i) if i < texts.len() => texts[i] = a.value.trim().to_string(),
+            _ => return Err(format!("„{}“: bei kloxy-Schemas gibt es nur die drei Projekttexte (Projektkopf), weitere Attribute und freie Felder noch nicht.", a.label)),
+        }
+    }
+    Ok(texts)
+}
+
 /// Targets the attributes may have: the project header only in projects, and only its three texts.
 pub fn check_targets(is_project: bool, attrs: &[Attribute]) -> Result<(), String> {
     if !is_project {

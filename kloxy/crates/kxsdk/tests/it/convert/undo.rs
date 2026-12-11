@@ -79,3 +79,28 @@ fn discarding_the_ai_change_keeps_the_users_work_on_both_stores() {
     let m = Store::sheet(&k, sheet).unwrap();
     assert!(m.has(user) && m.has(ai_wire) && !m.has(removed.id));
 }
+
+/// What a device is besides its drawing (supplied by others, options, a seat) and the tags marked as fixed are part of
+/// a step: undo and redo bring them back and forth.
+#[test]
+fn undo_and_redo_cover_device_attributes_and_fixed_tags_of_a_kloxy_project() {
+    let (_s, mut k, _sheet, _p) = both("attrs");
+    k.folder.data.project.path_tags = Some(kxkxp::file::PathTags::default());
+    let dev = kxmodel::DeviceId::from_i64(k.folder.data.devices[0].id);
+    let was = k.device_attrs(dev);
+    assert!(was.is_empty() && k.folder.data.project.path_tags.as_ref().unwrap().fixed.is_empty());
+
+    let mark = k.mark();
+    let attrs = kxmodel::DeviceAttrs { foreign: true, options: vec!["stoermeldung".into()], ..Default::default() };
+    assert_eq!(k.set_device_attrs(dev, &attrs), Ok(true));
+    assert!(k.set_tag_fixed(dev, true));
+    let step = k.since(&mark);
+    assert!(!step.is_empty(), "the change is a step");
+
+    assert_eq!(step.revert(&mut k), 0);
+    assert_eq!(k.device_attrs(dev), was, "attributes back");
+    assert!(k.folder.data.project.path_tags.as_ref().unwrap().fixed.is_empty(), "tag free again");
+    assert_eq!(step.apply(&mut k), 0);
+    assert_eq!(k.device_attrs(dev), attrs, "attributes again");
+    assert_eq!(k.folder.data.project.path_tags.as_ref().unwrap().fixed, vec![dev.as_i64()], "tag fixed again");
+}

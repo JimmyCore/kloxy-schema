@@ -1,10 +1,10 @@
 //! Versions: the revision tree of a project, like git.
 //!
-//! Every version is a complete saved state (sheets, `main.ewm`, plant model) with parent, text, author (the user or an
-//! AI agent) and time. Restoring an older version and working on starts a branch; nothing is lost. A discarded AI
+//! Every version is a complete saved state with parent, text, author (the user or an AI agent) and time: the sheets,
+//! `main.ewm` and the plant model of an EWF project, or the files of a kloxy schematic folder. Restoring an older version and working on starts a branch; nothing is lost. A discarded AI
 //! proposal stays as its own branch.
 //!
-//! Stored beside the schema in `<Name>.kx/versionen/`: `versionen.json` (tree and head) and
+//! Stored beside the schema in `<Name>.kx/versionen/` (`<Name>.kxs.kx/` for a kloxy schematic): `versionen.json` (tree and head) and
 //! `objekte/<checksum>.z` (packed files by content, like git objects). Unchanged sheets share one object, so a version
 //! costs only the sheets that changed.
 
@@ -124,8 +124,9 @@ fn now() -> u64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
 }
 
+/// The sheet a file holds: an EWF sheet file or a kloxy sheet file.
 fn page_of(name: &str) -> Option<i64> {
-    name.strip_suffix(".ewd").and_then(|n| n.parse().ok())
+    name.strip_suffix(".ewd").and_then(|n| n.parse().ok()).or_else(|| kxkxp::io::sheet_number(name))
 }
 
 fn is_schema_file(name: &str) -> bool {
@@ -362,7 +363,7 @@ impl VersionFolder {
         for (name, h) in &v.files {
             data.insert(name.clone(), self.object(h)?);
         }
-        if !data.keys().any(|n| n == "main.ewm") {
+        if !data.keys().any(|n| n == "main.ewm" || n == kxkxp::io::PROJECT) {
             return Err(format!("Version {} enthält kein Schema.", short(&v.id)));
         }
         Ok(data)
@@ -412,6 +413,16 @@ pub fn disk_files(project_dir: &Path, sidecar: Option<Vec<u8>>) -> Result<Files,
         out.insert(SIDECAR.into(), b);
     }
     Ok(out)
+}
+
+/// The saved state of a kloxy schematic: its project-wide files and its sheet files.
+pub fn kloxy_disk_files(dir: &Path) -> Result<Files, String> {
+    kxkxp::io::folder_files(dir).map_err(|e| format!("{}: {e}", dir.display()))
+}
+
+/// Makes the files of the kloxy schematic folder `dir` exactly those of a version.
+pub fn put_kloxy_files(dir: &Path, data: &Files) -> Result<(), String> {
+    kxkxp::io::put_folder_files(dir, data).map_err(|e| format!("{}: {e}", dir.display()))
 }
 
 /// The files as they stand in memory, without saving: changed sheets and `main.ewm` from the session, the rest from disk.
@@ -547,6 +558,44 @@ mod tests {
         assert_eq!(changes(Some(&a), &b), (vec![101, 102, 105], false));
         b.insert(SIDECAR.into(), "7".into());
         assert!(changes(Some(&a), &b).1);
+    }
+
+    #[test]
+    fn changed_sheets_of_a_kloxy_schematic() {
+        let a: BTreeMap<String, String> =
+            [("project.json", "1"), ("devices.jsonl", "2"), ("sheets/101.jsonl", "3"), ("sheets/102.jsonl", "4")].iter().map(|(a, b)| (a.to_string(), b.to_string())).collect();
+        let mut b = a.clone();
+        b.insert("sheets/102.jsonl".into(), "9".into());
+        b.insert("sheets/105.jsonl".into(), "5".into());
+        assert_eq!(changes(Some(&a), &b), (vec![102, 105], false));
+        b.insert("devices.jsonl".into(), "8".into());
+        assert_eq!(changes(Some(&a), &b), (vec![102, 105], true), "the register is a change of the project");
+    }
+
+    #[test]
+    fn a_kloxy_schematic_is_recorded_and_put_back_file_by_file() {
+        let dir = std::env::temp_dir().join(format!("kxdocs-ver-kloxy-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let (schematic, vers) = (dir.join("a.kxs"), VersionFolder::new(dir.join("a.kxs.kx").join(DIR)));
+        let files: Files = [("project.json", "p"), ("sheets/101.jsonl", "one"), ("sheets/102.jsonl", "two")].iter().map(|(n, d)| (n.to_string(), d.as_bytes().to_vec())).collect();
+        put_kloxy_files(&schematic, &files).unwrap();
+        assert_eq!(kloxy_disk_files(&schematic).unwrap(), files);
+        let mut st = vers.read().unwrap();
+        let root = vers.add_root(&mut st, &files).unwrap();
+        let mut later = files.clone();
+        later.remove("sheets/101.jsonl");
+        later.insert("sheets/102.jsonl".into(), b"changed".to_vec());
+        let v = vers.commit(&mut st, Some(root), Note::new(VerKind::Stand, "later", "Du"), &later).unwrap().unwrap();
+        assert_eq!(v.pages, vec![101, 102]);
+        assert!(!v.project);
+        // the older state comes back whole: a removed sheet file too
+        let first = find(&st, &st.versions[0].id).unwrap();
+        put_kloxy_files(&schematic, &later).unwrap();
+        assert_eq!(kloxy_disk_files(&schematic).unwrap(), later);
+        put_kloxy_files(&schematic, &vers.load(&first).unwrap()).unwrap();
+        assert_eq!(kloxy_disk_files(&schematic).unwrap(), files);
+        assert!(same_files(&first, &kloxy_disk_files(&schematic).unwrap()));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

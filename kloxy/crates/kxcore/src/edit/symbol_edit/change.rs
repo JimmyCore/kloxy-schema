@@ -1,6 +1,7 @@
 //! Changing and deleting symbols, and the devices of the project that use them.
 
 use super::*;
+use kxmodel::edit::{Edit, EditError};
 
 /// Input of "change symbol": only what is set changes.
 #[derive(Deserialize, Serialize, Clone, Debug, Default)]
@@ -143,7 +144,7 @@ pub(super) fn remove_files(w: &mut Workspace, root: &Path, sector: &str, group: 
 
 /// How often the schematic uses the symbol (devices with this library id).
 pub(super) fn used_in_project(w: &Workspace, id: &str) -> usize {
-    w.doc.session.as_ref().map(|s| s.devices().placements().iter().filter(|p| p.symbol == id).count()).unwrap_or(0)
+    w.doc.devices().placements().iter().filter(|p| p.symbol == id).count()
 }
 
 /// How many devices in the project show the library symbol `id`.
@@ -174,14 +175,16 @@ pub(super) fn devices_using(w: &mut Workspace, id: &str) -> Vec<(i64, kxmodel::E
 /// Devices with the library symbol `id`: (page, symbol on the page, device number, tag), by page and place on the page.
 pub(super) fn devices_with(w: &mut Workspace, id: &str) -> Vec<(i64, kxmodel::ElementId, kxmodel::PlacementId, String)> {
     let pages = w.doc.page_nums();
-    let Some(s) = w.doc.session.as_mut() else { return vec![] };
+    if let Some(s) = w.doc.session.as_mut() {
+        for page in &pages {
+            // a page that does not load has no model below and is left out
+            let _ = s.ensure_loaded(*page);
+        }
+    }
+    let devs = w.doc.devices();
     let mut out = Vec::new();
     for page in pages {
-        if s.ensure_loaded(page).is_err() {
-            continue;
-        }
-        let Some(m) = s.model(page) else { continue };
-        let devs = s.devices();
+        let Some(m) = w.doc.model(page) else { continue };
         let mut found: Vec<_> =
             m.devices.iter().filter_map(|d| d.placement.filter(|k| devs.placement(*k).is_some_and(|x| x.symbol.trim().eq_ignore_ascii_case(id.trim()))).map(|k| (d.id, k, d.tag()))).collect();
         found.sort_by_key(|f| (m.pos_of(f.0), f.0));
@@ -191,8 +194,7 @@ pub(super) fn devices_with(w: &mut Workspace, id: &str) -> Vec<(i64, kxmodel::El
 }
 
 /// Switches all devices of the project with the symbol `old` to the symbol `new` (also `old == new`: the devices
-/// get the changed drawing). Tags, texts, contacts and wires stay (`Session::swap_symbol`);
-/// one undo step for everything.
+/// get the changed drawing). Tags, texts, contacts and wires stay (`Edit::Swap`); one undo step for everything.
 pub fn replace_in_project(w: &mut Workspace, old: &str, new: &str) -> Result<String, String> {
     let (old, new) = (old.trim(), new.trim());
     if !w.doc.is_open() {
@@ -204,26 +206,24 @@ pub fn replace_in_project(w: &mut Workspace, old: &str, new: &str) -> Result<Str
     if found.is_empty() {
         return Err(format!("Kein Gerät im Projekt benutzt {old}."));
     }
-    w.doc.checkpoint();
-    let (mut done, mut failed) = (0usize, Vec::new());
-    let mut pages = std::collections::BTreeSet::new();
-    for (page, first) in &found {
-        let r = w.doc.session.as_mut().map(|s| s.swap_symbol(*page, *first, &sym)).unwrap_or_else(|| Err("Kein Schema geöffnet.".into()));
-        match r {
-            Ok(_) => {
-                done += 1;
-                pages.insert(*page);
+    let symbol = kxsdk::ops::symbol(&sym);
+    let swapped = w.doc.edit(found[0].0, |s| {
+        let (mut pages, mut failed) = (std::collections::BTreeSet::new(), Vec::new());
+        for (page, device) in &found {
+            match kxsdk::ops::apply(s, *page, |sheet| Edit::Swap { sheet, device: *device, symbol: symbol.clone() }) {
+                Ok(_) => {
+                    pages.insert(*page);
+                }
+                Err(e) => failed.push(format!("Blatt {page}: {e}")),
             }
-            Err(e) => failed.push(format!("Blatt {page}: {e}")),
         }
-    }
-    if done == 0 {
-        w.rollback();
-        return Err(format!("Kein Gerät liess sich umstellen. {}", failed.join("; ")));
-    }
-    for p in &pages {
-        w.doc.touch(*p);
-    }
+        if pages.is_empty() {
+            return Err(EditError::Refused(format!("Kein Gerät liess sich umstellen. {}", failed.join("; "))));
+        }
+        Ok((pages, failed))
+    });
+    let (pages, failed) = swapped.map_err(|e| e.to_string())?.value;
+    let done = found.len() - failed.len();
     w.view.clear_selection();
     let what = if old.eq_ignore_ascii_case(new) { format!("zeigen jetzt die geänderte Zeichnung von {new}") } else { format!("benutzen jetzt {new} statt {old}") };
     let mut msg = format!("{done} Geräte auf {} Blättern {what}.", pages.len());

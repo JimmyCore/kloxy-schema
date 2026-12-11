@@ -1,6 +1,6 @@
 //! The sections of the inspector for the selection, as sent to the UI.
 
-use kxewf::session::nav::LinkTarget;
+use kxmodel::links::LinkTarget;
 use kxmodel::ElementId;
 use serde::Serialize;
 
@@ -25,9 +25,10 @@ pub struct LinkRow {
     pub at: Option<[f64; 2]>,
 }
 
-impl From<&LinkTarget> for LinkRow {
-    fn from(t: &LinkTarget) -> Self {
-        LinkRow { label: t.label.clone(), page: t.page, sym: t.placement, at: t.pt }
+impl LinkRow {
+    /// The row for a target, `at` its insertion point on its sheet when that is read.
+    pub fn of(t: &LinkTarget, at: Option<[f64; 2]>) -> Self {
+        LinkRow { label: t.label.clone(), page: t.page, sym: t.placement, at }
     }
 }
 

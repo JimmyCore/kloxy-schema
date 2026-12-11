@@ -13,6 +13,7 @@ mod document;
 mod edit;
 mod history;
 mod pages;
+mod potentials;
 mod proposal_slot;
 mod saving;
 mod selection;
@@ -150,11 +151,7 @@ impl Workspace {
             .map(|kxmodel::edit::SheetInfo { number: num, title }| {
                 let header = self.doc.header(num);
                 let model = self.doc.model(num);
-                let principle = match &self.doc.session {
-                    Some(s) => s.is_principle_sheet(num),
-                    None => model.as_ref().is_some_and(|m| m.kind.value == kxmodel::SheetKind::Principle),
-                };
-                let kind = if principle {
+                let kind = if self.doc.is_principle_sheet(num) {
                     "prinzip"
                 } else if model.is_some_and(|m| !m.tables.is_empty()) {
                     "liste"

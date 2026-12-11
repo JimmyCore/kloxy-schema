@@ -12,7 +12,7 @@ use kxcatalog::{Author, Catalog, Meta, Product, Status};
 use kxewf::library::{load_articles, Article};
 use kxewf::pricelist;
 use kxewf::session::Session;
-use kxmodel::{ElementId, PlacementId};
+use kxmodel::ElementId;
 use kxsdk::plant::article;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};

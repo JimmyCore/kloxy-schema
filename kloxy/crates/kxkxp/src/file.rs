@@ -11,6 +11,7 @@
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 
 pub type P = [f64; 2];
 pub type Rect = [f64; 4];
@@ -44,6 +45,9 @@ pub struct ProjectFile {
     /// the three project texts the forms show (project name, its second and third line)
     #[serde(default, skip_serializing_if = "no_texts")]
     pub texts: [String; 3],
+    /// what the project calls its plants and places
+    #[serde(default, skip_serializing_if = "Levels::is_empty")]
+    pub levels: Levels,
 }
 
 fn no_texts(t: &[String; 3]) -> bool {
@@ -102,6 +106,27 @@ impl PathTags {
     }
 }
 
+/// The names a designation shows above the tag (`==function =plant ++parent +place`), by the code of the plant or place.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Levels {
+    /// name of a plant
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub plant_names: BTreeMap<String, String>,
+    /// the function a plant belongs to (`==function`)
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub plant_functions: BTreeMap<String, String>,
+    /// the place a place belongs to (`++parent`)
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub place_parents: BTreeMap<String, String>,
+}
+
+impl Levels {
+    pub fn is_empty(&self) -> bool {
+        *self == Levels::default()
+    }
+}
+
 /// A sheet in the book: its id stays, its number is what it is called and names its file.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -145,6 +170,41 @@ pub struct DeviceRec {
     pub plant: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub place: String,
+    /// what the project keeps of the device besides its tag
+    #[serde(default, skip_serializing_if = "DeviceAttrs::is_empty")]
+    pub attrs: DeviceAttrs,
+}
+
+/// What the project keeps of a device besides its tag and its placements: set by hand, not drawn on a sheet.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct DeviceAttrs {
+    /// supplied by others: checked for what is drawn, not ordered
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub foreign: bool,
+    /// options of its device type, by option key
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub options: Vec<String>,
+    /// add-ons mounted on it, by device type id, in the order they were mounted
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub addons: Vec<String>,
+    /// the carrier it is plugged into and the slot there
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seat: Option<SeatRec>,
+}
+
+impl DeviceAttrs {
+    fn is_empty(&self) -> bool {
+        *self == DeviceAttrs::default()
+    }
+}
+
+/// The slot of a carrier device a card is plugged into.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct SeatRec {
+    pub carrier: i64,
+    pub slot: String,
 }
 
 /// What a device is for.

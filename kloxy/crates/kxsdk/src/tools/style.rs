@@ -85,7 +85,7 @@ pub(super) fn match_style(ctx: &mut ToolCtx, a: args::MatchStyle) -> ToolResult 
     let mut changed: Vec<Value> = Vec::new();
     for t in &targets {
         let (Some(doc), Some(m)) = (s.doc(*t), s.model(*t)) else { continue };
-        for f in crate::standard::drawing::check_page(&std, *t, doc, &m, &|_| None, &|_| String::new()) {
+        for f in crate::standard::drawing::check_page(&std, *t, &m, &|id| doc.obj(id).and_then(|o| o.bbox()), &|_| None) {
             if let Some(fix @ crate::standard::drawing::StdFix::Styles { .. }) = f.fix {
                 changed.push(json!({"page": t, "what": f.text, "objects": f.objs.len()}));
                 fixes.push(fix);

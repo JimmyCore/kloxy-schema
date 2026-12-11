@@ -39,7 +39,7 @@ impl Document {
     }
 
     /// Number of the top undo step of a kloxy project, 0 without one.
-    pub(super) fn kloxy_mark(&self) -> u64 {
+    pub(crate) fn kloxy_mark(&self) -> u64 {
         self.kloxy_steps.undo.last().map(|s| s.0).unwrap_or(0)
     }
 
@@ -48,13 +48,28 @@ impl Document {
         self.kloxy_steps.redo.pop();
     }
 
+    /// Takes back the last step of a kloxy project as if it never happened, without a redo entry: a later part of the
+    /// command that made it failed. The project counts as changed, as the disk may have gone back to an older state.
+    pub(crate) fn rollback_kloxy(&mut self) {
+        let (Some(k), Some((_, step))) = (self.kloxy.as_mut(), self.kloxy_steps.undo.pop()) else { return };
+        step.revert(k);
+        self.kloxy_steps.dirty = true;
+        self.navs += 1;
+        self.touch_all();
+    }
+
     /// Writes the kloxy project; the undo history stays.
     pub(super) fn save_kloxy(&mut self) -> Result<(), String> {
         let k = self.kloxy.as_mut().ok_or("Kein Schema geöffnet")?;
         k.folder.save().map_err(|e| e.to_string())?;
+        self.kloxy_saved();
+        Ok(())
+    }
+
+    /// The kloxy project was written (saving, saving as): nothing is unsaved.
+    pub(super) fn kloxy_saved(&mut self) {
         self.kloxy_steps.dirty = false;
         self.gen += 1;
-        Ok(())
     }
 
     /// Runs `f` on the open schematic as one undo step for page `page`. A refused edit, or one that changed nothing,
@@ -76,7 +91,7 @@ impl Document {
 
     /// [`Document::edit_joined`] on the kloxy project, for what only it can do (pasting its own clip).
     pub fn edit_kloxy<T>(&mut self, page: i64, join: bool, f: impl FnOnce(&mut kxkxp::store::Project) -> Result<T, EditError>) -> Result<Edited<T>, EditError> {
-        let tags = self.path_rule().filter(|_| !self.tags_frozen());
+        let frozen = self.tags_frozen();
         let k = self.kloxy.as_mut().ok_or_else(|| EditError::Refused(crate::commands::EWF_ONLY.into()))?;
         // the joined step is taken back for the mark and brought again: the new step holds both
         let joined = if join { self.kloxy_steps.undo.pop() } else { None };
@@ -89,7 +104,13 @@ impl Document {
         }
         let sheet = k.open_sheet(page);
         let was = sheet.and_then(|id| k.sheet(id));
-        let done = f(k).and_then(|value| tag_by_path(k, tags.as_ref()).map(|_| value)).and_then(|value| kloxy_rules(k, page, sheet, was.as_deref()).map(|_| value));
+        // the rule as the edit leaves it (an edit may mark a tag as fixed)
+        let done = f(k)
+            .and_then(|value| {
+                let rule = k.folder.data.project.path_tags.clone().filter(|_| !frozen);
+                tag_by_path(k, rule.as_ref()).map(|_| value)
+            })
+            .and_then(|value| kloxy_rules(k, page, sheet, was.as_deref()).map(|_| value));
         let step = k.since(&mark);
         let changed = step.changes().len();
         match done {

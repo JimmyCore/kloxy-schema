@@ -20,6 +20,16 @@ pub(super) fn tag_rule(w: &mut Workspace, arg: &str) -> CommandOut {
         "nummer" | "fortlaufend" | "" => "",
         other => return failed(w, format!("Regel „{other}“ unbekannt: pfad oder nummer.")),
     };
+    if w.doc.session.is_none() {
+        let rule = (want == "pfad").then(|| w.doc.kloxy.as_ref().and_then(|k| k.path_rule().cloned()).unwrap_or_default());
+        return kloxy_rule(w, rule, |n| {
+            if want.is_empty() {
+                "Kennzeichnung fortlaufend: die Kennzeichen bleiben, wie sie sind.".into()
+            } else {
+                format!("Kennzeichnung nach Blatt und Pfad: {n} Kennzeichen umbenannt.")
+            }
+        });
+    }
     if w.doc.session.as_ref().and_then(|s| s.project()).is_none() {
         return failed(w, "Das braucht ein Projekt mit Blättern.");
     }
@@ -75,6 +85,13 @@ fn tag_pattern(w: &mut Workspace, pattern: &str) -> CommandOut {
             return failed(w, e);
         }
     }
+    if w.doc.session.is_none() {
+        let Some(rule) = w.doc.kloxy.as_ref().and_then(|k| k.path_rule().cloned()) else { return failed(w, RULE_OFF) };
+        let example = kxmodel::pathtags::path_base(if value.is_empty() { std } else { value }, "M", 101, 2);
+        return kloxy_rule(w, Some(kxkxp::file::PathTags { pattern: value.to_string(), ..rule }), |n| {
+            format!("Muster der Kennzeichnung nach Pfad: -{example} für einen Motor auf Blatt 101, Pfad 2; {n} Kennzeichen umbenannt.")
+        });
+    }
     if w.doc.session.as_ref().and_then(|s| s.project()).is_none() {
         return failed(w, "Das braucht ein Projekt mit Blättern.");
     }
@@ -103,6 +120,26 @@ fn tag_pattern(w: &mut Workspace, pattern: &str) -> CommandOut {
     w.doc.touch_all();
     let pages = w.doc.loaded_pages();
     done(w, msg, pages)
+}
+
+const RULE_OFF: &str = "Die Kennzeichnung nach Pfad ist aus (erst „pfad“ einschalten).";
+
+/// Sets the path rule of a kloxy schematic as one undo step; the tags follow it in the same step. `say` makes the
+/// message from the number of renamed devices.
+fn kloxy_rule(w: &mut Workspace, rule: Option<kxkxp::file::PathTags>, say: impl FnOnce(usize) -> String) -> CommandOut {
+    let tags = |w: &Workspace| -> std::collections::HashMap<kxmodel::DeviceId, String> { w.doc.devices().devices().iter().map(|d| (d.id, d.tag.clone())).collect() };
+    let before = tags(w);
+    let page = w.doc.page_nums().first().copied().unwrap_or(0);
+    match w.doc.edit_kloxy(page, false, |k| Ok(k.set_path_rule(rule))) {
+        Ok(done) if !done.value => self::done(w, "Kennzeichnung: schon so eingestellt.", vec![]),
+        Ok(_) => {
+            let after = tags(w);
+            let renamed = after.iter().filter(|(id, tag)| before.get(id).is_some_and(|b| b != *tag)).count();
+            let pages = w.doc.loaded_pages();
+            self::done(w, say(renamed), pages)
+        }
+        Err(e) => failed(w, e.to_string()),
+    }
 }
 
 /// Sets the numbering kind in the header `bmk` (first part; additions like `_pre_upr` stay). `false`: nothing changed.
@@ -138,6 +175,15 @@ fn tag_option(w: &mut Workspace, key: &str, val: &str) -> CommandOut {
         ("kabel", "fortlaufend" | "nummer") => (2, true),
         _ => return failed(w, format!("„{key}={val}“ unbekannt: index=stabil|neu, leisten=ganz|aufteilen, kabel=pfad|fortlaufend.")),
     };
+    if w.doc.session.is_none() {
+        let Some(rule) = w.doc.kloxy.as_ref().and_then(|k| k.path_rule().cloned()) else { return failed(w, RULE_OFF) };
+        let rule = match field {
+            0 => kxkxp::file::PathTags { reorder: on, ..rule },
+            2 => kxkxp::file::PathTags { running_cables: on, ..rule },
+            _ => return failed(w, crate::commands::EWF_ONLY),
+        };
+        return kloxy_rule(w, Some(rule), |n| format!("Kennzeichnung eingestellt, {n} Kennzeichen umbenannt."));
+    }
     if w.doc.session.as_ref().and_then(|s| s.project()).is_none() {
         return failed(w, "Das braucht ein Projekt mit Blättern.");
     }
@@ -179,52 +225,39 @@ fn tag_option(w: &mut Workspace, key: &str, val: &str) -> CommandOut {
     done(w, msg, pages)
 }
 
+/// `dev.tag`: sets the tag of the selected device. With the path rule on, a tag set by hand stays (fixed) and `auto` gives
+/// it back to the rule. One undo step.
 pub(super) fn set_tag(w: &mut Workspace, tag: &str) -> CommandOut {
     let tag = tag.trim().to_string();
     if tag.is_empty() {
         return failed(w, "Kennzeichen darf nicht leer sein.");
     }
     let Some((page, _, _, k, _)) = selected_device(w) else { return failed(w, "Kein Gerät gewählt.") };
-    // with the path rule: a tag set by hand stays (fixed); "auto" gives it back to the rule
-    if w.doc.tag_rule_on() {
-        let sym = w.doc.model(page).and_then(|m| m.device_of(k).and_then(|d| d.placement));
-        let ken = sym.and_then(|s| kxsdk::principle::xrefs::ken_of_sym(w.doc.session.as_ref()?, s));
-        if tag.eq_ignore_ascii_case("auto") {
-            let Some(ken) = ken else { return failed(w, "Das Gerät hat kein Kennzeichen.") };
-            w.doc.checkpoint();
-            w.doc.mark_side();
-            if let Some(kp) = w.doc.kp.as_mut() {
-                kp.fixed_tags.retain(|x| *x != ken);
-            }
-            let _ = crate::plant::io::save_kp(w);
-            // a small jump of the state, so the follow-up applies the rule at once
-            w.doc.touch(page);
-            return done(w, "Kennzeichen wieder automatisch (nach Pfad).", vec![page]);
-        }
-        w.doc.checkpoint();
-        w.doc.mark_side();
-        let tagtxt = if tag.starts_with(['-', '=', '+']) { tag.clone() } else { w.doc.session.as_ref().expect("schematic open").tag_text(&tag) };
-        if let Err(e) = kxsdk::ops::set_text(w.doc.session.as_mut().expect("schematic open"), page, k, &tagtxt) {
-            w.doc.drop_checkpoint();
+    let sym = w.doc.model(page).and_then(|m| m.device_of(k).and_then(|d| d.placement));
+    // the device the view shows, as the register has it now
+    let device = |book: &dyn kxmodel::edit::Book| sym.and_then(|s| book.devices().placement(s)?.device);
+    let ken = w.doc.book().and_then(device);
+    if !w.doc.tag_rule_on() {
+        let tag = if tag.starts_with(['-', '=', '+']) { tag } else { w.doc.tag_text(&tag) };
+        return match w.doc.edit(page, |s| kxsdk::ops::set_text(s, page, k, &tag)) {
+            Ok(_) => done(w, format!("Kennzeichen {tag}"), vec![page]),
+            Err(e) => failed(w, e.to_string()),
+        };
+    }
+    if tag.eq_ignore_ascii_case("auto") {
+        let Some(ken) = ken else { return failed(w, "Das Gerät hat kein Kennzeichen.") };
+        // the rule applies in this step on a kloxy schematic, at the next follow-up on an EWF one
+        if let Err(e) = w.doc.edit_fixing(page, |_| Ok(()), |_| Some(ken), false) {
             return failed(w, e.to_string());
         }
-        // the record after setting (the device may now belong to another tag)
-        let ken = sym.and_then(|s| kxsdk::principle::xrefs::ken_of_sym(w.doc.session.as_ref()?, s)).or(ken);
-        if let (Some(ken), Some(kp)) = (ken, w.doc.kp.as_mut()) {
-            if !kp.fixed_tags.contains(&ken) {
-                kp.fixed_tags.push(ken);
-            }
-        }
         let _ = crate::plant::io::save_kp(w);
-        w.doc.touch(page);
-        return done(w, format!("Kennzeichen {tagtxt} (von Hand, bleibt fest; „auto“ gibt es der Pfadregel zurück)"), vec![page]);
+        return done(w, "Kennzeichen wieder automatisch (nach Pfad).", vec![page]);
     }
-    let tag = if tag.starts_with(['-', '=', '+']) { tag } else { w.doc.session.as_ref().expect("schematic open: exec_arg checks is_open before every command").tag_text(&tag) };
-    w.doc.checkpoint();
-    if let Err(e) = kxsdk::ops::set_text(w.doc.session.as_mut().expect("schematic open: exec_arg checks is_open before every command"), page, k, &tag) {
-        w.doc.drop_checkpoint();
+    let tagtxt = if tag.starts_with(['-', '=', '+']) { tag.clone() } else { w.doc.tag_text(&tag) };
+    // the record after setting: the device may now belong to another tag
+    if let Err(e) = w.doc.edit_fixing(page, |s| kxsdk::ops::set_text(s, page, k, &tagtxt), |book| device(book).or(ken), true) {
         return failed(w, e.to_string());
     }
-    w.doc.touch(page);
-    done(w, format!("Kennzeichen {tag}"), vec![page])
+    let _ = crate::plant::io::save_kp(w);
+    done(w, format!("Kennzeichen {tagtxt} (von Hand, bleibt fest; „auto“ gibt es der Pfadregel zurück)"), vec![page])
 }

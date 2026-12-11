@@ -42,6 +42,16 @@ impl Family {
     pub fn is_empty(&self) -> bool {
         self.0.is_empty()
     }
+
+    /// The part before the underscore (`Kon` of `Kon_K`): what the symbols are for in general.
+    pub fn group(&self) -> &str {
+        self.0.split_once('_').map_or(self.0.as_str(), |(g, _)| g)
+    }
+
+    /// The part after the underscore (`K` of `Kon_K`), empty when there is none.
+    pub fn letter(&self) -> &str {
+        self.0.split_once('_').map_or("", |(_, l)| l)
+    }
 }
 
 /// Kind of a field device.

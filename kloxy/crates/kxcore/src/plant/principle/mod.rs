@@ -109,7 +109,7 @@ pub(crate) fn page_arg(w: &Workspace, args: &[(String, String)]) -> Result<Optio
         None => Ok(None),
         Some(s) => {
             let n: i64 = s.parse().map_err(|_| format!("Blattnummer „{s}“ ist keine Zahl."))?;
-            if w.doc.session.as_ref().and_then(|x| x.doc(n)).is_none() {
+            if w.doc.model(n).is_none() {
                 return Err(format!("Blatt {n} gibt es nicht."));
             }
             Ok(Some(n))

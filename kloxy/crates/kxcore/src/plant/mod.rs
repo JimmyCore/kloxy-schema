@@ -3,6 +3,7 @@
 
 pub mod chain;
 pub mod context;
+mod devattrs;
 pub mod devtree;
 pub mod follow;
 pub mod inspector;

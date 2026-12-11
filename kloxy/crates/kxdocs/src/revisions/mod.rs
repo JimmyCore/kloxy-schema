@@ -1,5 +1,5 @@
-//! Revisions: the change history of a project. The data lives beside the schema in `<name>.kx/`
-//! (`revisions.json` with a `.bak`, `snapshots/<id>/` with packed copies of the released states). In the schema itself
+//! Revisions: the change history of a project. The data lives beside the schema in `<name>.kx/` (`<name>.kxs.kx/` for a
+//! kloxy schematic): `revisions.json` with a `.bak`, `snapshots/<id>/` with packed copies of the released states. In the schema itself
 //! go only the sheet index, the change sheet, the change rows of the title block and, if wanted, revision clouds.
 //!
 //! [`RevisionFolder`] reads and writes the store and its snapshots; the functions on a [`Session`] write the change
@@ -14,6 +14,7 @@ use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
 mod folder;
+pub mod kloxy;
 mod schematic;
 
 pub use folder::*;
@@ -71,6 +72,15 @@ impl RevSettings {
             _ => IndexScheme::Letters,
         }
     }
+}
+
+/// The format of the schematic a revision folder belongs to: what its snapshots hold.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Format {
+    /// the sheets and `main.ewm` of an EWF project
+    Ewf,
+    /// the files of a kloxy schematic folder
+    Kloxy,
 }
 
 /// One entry of the change list of a revision.
@@ -172,6 +182,38 @@ pub struct RevEdit {
     pub author: Option<String>,
     /// replaces the entries (also those of a released revision)
     pub entries: Option<Vec<ChangeRec>>,
+}
+
+/// The entry of the list for a change `c` found by comparing two states.
+pub fn rec_of(c: &kxewf::revision::Change) -> ChangeRec {
+    ChangeRec {
+        page: c.page,
+        kind: c.kind.label().into(),
+        what: c.what.clone(),
+        key: c.key.clone(),
+        new_box: c.new_box,
+        old_box: c.old_box,
+        manual: false,
+        excluded: false,
+        edited: false,
+        new_objs: c.new_objs.clone(),
+        old_objs: c.old_objs.clone(),
+    }
+}
+
+/// The list of an open revision after a new comparison: what was found, with the exclusions and reworded texts the
+/// old list had for the same change, and the manual entries as they were. Ordered by sheet, kind and text.
+pub fn merged_changes(old: &[ChangeRec], fresh: Vec<ChangeRec>) -> Vec<ChangeRec> {
+    let mut merged: Vec<ChangeRec> = fresh
+        .into_iter()
+        .map(|rec| match old.iter().find(|o| !o.manual && o.key == rec.key) {
+            Some(o) => ChangeRec { what: if o.edited { o.what.clone() } else { rec.what.clone() }, excluded: o.excluded, edited: o.edited, ..rec },
+            None => rec,
+        })
+        .collect();
+    merged.extend(old.iter().filter(|o| o.manual).cloned());
+    merged.sort_by(|a, b| a.page.cmp(&b.page).then(a.kind.cmp(&b.kind)).then(a.what.cmp(&b.what)));
+    merged
 }
 
 /// "2026-11-17" → "17.11.26"

@@ -7,8 +7,8 @@ use kxewf::lists::{ListSource, ProjectLists};
 use kxewf::session::cabinet::part_data;
 use kxewf::session::listrows::{terminal_entries, terminal_placement};
 use kxewf::session::nets::Potentials;
-use kxewf::session::wirelist::Numbering;
 use kxewf::session::Session;
+use kxmodel::wirelist::Numbering;
 use kxmodel::Field;
 use kxproject::fields::project::object_values;
 use kxproject::fields::project::scope_key;
@@ -78,9 +78,11 @@ fn sheet_places(s: &Session) -> HashMap<i64, String> {
 
 /// One record per placement: what is drawn, with the values of its device. A device row groups its placements.
 fn devices(s: &Session, src: Sources) -> Vec<Record> {
-    let devs = s.devices();
-    let ix = s.index();
-    let places = sheet_places(s);
+    device_records(&s.devices(), &s.index(), &sheet_places(s), src)
+}
+
+/// One record per placement of `devs`, as `devices` has it; `ix` gives the texts, `places` the location of each sheet.
+pub fn device_records(devs: &kxmodel::Devices, ix: &kxmodel::ProjectIndex, places: &HashMap<i64, String>, src: Sources) -> Vec<Record> {
     let arts = articles_data(src.articles);
     let by_typ: HashMap<&str, &kxewf::library::Article> = arts.iter().map(|a| (a.typ.trim(), a)).collect();
     let prices = price_map(src.articles);
@@ -202,24 +204,46 @@ fn sheet_functions(s: &Session, src: Sources) -> Vec<Record> {
 }
 
 fn sheets(s: &Session) -> Vec<Record> {
-    s.index()
-        .sheets()
-        .map(|(n, _)| {
-            let ps = s.page_settings(n).unwrap_or_default();
+    let index = s.index();
+    let rows = index.sheets().map(|(n, _)| {
+        let ps = s.page_settings(n).unwrap_or_default();
+        SheetRow { number: n, title: ps.title, revision: ps.idx, plant: ps.anl, place: ps.ort }
+    });
+    sheet_records(rows)
+}
+
+/// What a sheet list shows of a sheet.
+pub struct SheetRow {
+    pub number: i64,
+    pub title: String,
+    pub revision: String,
+    pub plant: String,
+    pub place: String,
+}
+
+/// One record per sheet.
+pub fn sheet_records(rows: impl IntoIterator<Item = SheetRow>) -> Vec<Record> {
+    rows.into_iter()
+        .map(|s| {
             let mut r = Record::new(true);
-            r.page = n;
-            r.text("number", n.to_string())
-                .text("title", ps.title.trim())
-                .text("revision", ps.idx.trim())
-                .text("plant.code", ps.anl.trim().trim_matches('-'))
-                .text("location.code", ps.ort.trim().trim_matches('-'));
+            r.page = s.number;
+            r.text("number", s.number.to_string())
+                .text("title", s.title.trim())
+                .text("revision", s.revision.trim())
+                .text("plant.code", s.plant.trim().trim_matches('-'))
+                .text("location.code", s.place.trim().trim_matches('-'));
             r
         })
         .collect()
 }
 
 fn cores(s: &Session, pot: &Potentials, src: Sources) -> Vec<Record> {
-    s.cable_cores_with(pot, &core_overrides(src.plant))
+    core_records(&s.cable_cores_with(pot, &core_overrides(src.plant)))
+}
+
+/// One record per cable core.
+pub fn core_records(cores: &[kxmodel::wirelist::CableCore]) -> Vec<Record> {
+    cores
         .iter()
         .map(|c| {
             let mut r = Record::new(true);
@@ -233,7 +257,12 @@ fn cores(s: &Session, pot: &Potentials, src: Sources) -> Vec<Record> {
 }
 
 fn conductors(s: &Session, pot: &Potentials, src: Sources) -> Vec<Record> {
-    s.connections_with(pot, &numbering(src.plant))
+    conductor_records(&s.connections_with(pot, &numbering(src.plant)))
+}
+
+/// One record per connection of the connection list.
+pub fn conductor_records(connections: &[kxmodel::wirelist::Connection]) -> Vec<Record> {
+    connections
         .iter()
         .map(|c| {
             let mut r = Record::new(true);

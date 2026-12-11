@@ -1,5 +1,6 @@
 //! Translating (`proj.translate`): replaces fixed texts with a table `Texte_xx.txt`. The tables are
-//! `kxdocs::project`; `projdata` passes the names of this module on.
+//! `kxdocs::project`; `projdata` passes the names of this module on. On a kloxy schematic the free texts of the sheets
+//! are translated; the texts of its forms are drawn from the form kept once and stay.
 
 use crate::base::args::{get, parse_args};
 use crate::commands::CommandOut;
@@ -23,6 +24,11 @@ impl Workspace {
 impl Document {
     /// Texts of the sheets the table does not know (to complete the table).
     pub fn translate_missing(&mut self, table: &Translation) -> Result<Vec<String>, String> {
+        if self.kloxy.is_some() {
+            let mut unknown = pd::plan_translation(self.sheet_models().iter().map(|(_, n, m)| (*n, &**m)), table).unknown;
+            unknown.sort();
+            return Ok(unknown);
+        }
         let s = self.session.as_mut().ok_or("Kein Schema geöffnet.")?;
         s.untranslated_texts(table).map_err(|e| e.to_string())
     }
@@ -43,11 +49,14 @@ impl Document {
     /// Replaces fixed texts (`Text`, `Text_lck`) with the table; `back` translates back with the reversed table.
     /// One undo step; without a hit none.
     pub fn translate_apply(&mut self, table: &Translation, back: bool) -> Result<TransResult, String> {
-        if self.session.is_none() {
+        if !self.is_open() {
             return Err("Kein Schema geöffnet.".into());
         }
         self.proposal.guard()?;
         let tr = if back { table.reversed() } else { table.clone() };
+        if self.session.is_none() {
+            return self.translate_kloxy(&tr);
+        }
         self.checkpoint();
         match self.session.as_mut().expect("Schema offen: weiter oben in dieser Funktion geprüft").translate_texts(&tr) {
             Ok((0, unknown)) => {
@@ -66,6 +75,24 @@ impl Document {
     }
 }
 
+impl Document {
+    /// [`Document::translate_apply`] on a kloxy schematic: the free texts the table knows are set through the
+    /// operations, all of them in one undo step.
+    fn translate_kloxy(&mut self, table: &Translation) -> Result<TransResult, String> {
+        let plan = pd::plan_translation(self.sheet_models().iter().map(|(_, n, m)| (*n, &**m)), table);
+        let Some((first, ..)) = plan.replace.first() else { return Ok(TransResult::new(0, plan.unknown)) };
+        self.edit(*first, |s| {
+            for (page, id, text) in &plan.replace {
+                kxsdk::ops::set_text(s, *page, *id, text)?;
+            }
+            Ok(())
+        })
+        .map_err(|e| format!("Übersetzen fehlgeschlagen: {e}"))?;
+        self.touch_all();
+        Ok(TransResult::new(plan.replace.len(), plan.unknown))
+    }
+}
+
 /// All tables `Texte_*.txt` in the company folder and beside the symbol library (`MacSchema_Package`).
 pub fn translation_tables() -> Vec<TransTable> {
     let lib = crate::base::symbols::library_paths().first().cloned();
@@ -78,7 +105,7 @@ pub fn translation_tables() -> Vec<TransTable> {
 /// know; with `ziel=<file.csv>` as CSV for the translation) or `pdf` (`ziel=<file.pdf>`, the schema stays as it
 /// is). Device tags, articles and connections stay, only fixed texts are replaced.
 pub fn proj_translate(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
-    if w.doc.session.is_none() {
+    if !w.doc.is_open() {
         return out(w, false, "Kein Schema geöffnet.", vec![]);
     }
     let args = parse_args(arg);
