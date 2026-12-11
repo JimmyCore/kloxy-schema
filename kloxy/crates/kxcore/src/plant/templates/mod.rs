@@ -2,7 +2,8 @@
 //! "Leistung", "Feldgeräte"). `tpl.save` turns a sheet into a template; "new sheet" adds a sheet from a template and
 //! places what it holds (`Workspace::page_from_template`, the devices are registered anew as when pasting). A template
 //! made before in MacSchema (`<name>.ewd`) is read through the EWF adapter into the same shape; where both exist for a
-//! name, the kloxy one is used. `tpl.convert` turns the old ones into kloxy templates.
+//! name, the kloxy one is used. `tpl.convert` turns the old ones into kloxy templates, `tpl.export` writes kloxy templates as
+//! MacSchema pages again.
 
 use crate::base::args::{get, parse_args, yes};
 use crate::commands::CommandOut;
@@ -13,9 +14,11 @@ use serde::Serialize;
 use std::path::{Path, PathBuf};
 
 mod convert;
+mod export;
 mod insert;
 
 pub use convert::{convert_cmd, convert_dir, Converted};
+pub use export::{export_cmd, export_dir, Exported};
 
 /// Extension of the template pages MacSchema writes.
 pub const EWF_EXTENSION: &str = "ewd";

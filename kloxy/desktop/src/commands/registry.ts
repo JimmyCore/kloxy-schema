@@ -1,6 +1,7 @@
 // Command register: ribbon, command line, keys and the AI call the same commands.
 // The register lives in the frontend; commands the core runs go through `core.exec` (same ids).
 
+import { open } from "@tauri-apps/plugin-dialog";
 import { core, type CommandOut } from "../ipc";
 import { applyFlags, refreshSheets, setPanels, store, view, type Workspace } from "../state";
 import { closeSheetTab, detachAtCursor, lastList, openListSheetTab, openSheetTab, stepSheetTab } from "../shell/sheetTabs";
@@ -52,6 +53,17 @@ export interface Command {
   kernel?: boolean;
   /** sets its message itself */
   own?: boolean;
+}
+
+/** Asks for a folder, then the core writes every template of the company there as a MacSchema page. */
+async function exportTemplates() {
+  try {
+    const picked = await open({ directory: true, multiple: false, title: "Zielordner für die MacSchema-Vorlagen" });
+    if (!picked || Array.isArray(picked)) return;
+    await execKernel("tpl.export", `ziel=${picked}`);
+  } catch (e) {
+    store.set({ message: String(e) });
+  }
 }
 
 const T2 = "T2 (Werkzeuge im Kern)";
@@ -230,6 +242,7 @@ export const COMMANDS: Command[] = [
   { id: "dev.aux", label: "Hilfskontakt", cmd: "HILFSKONTAKT", desc: "Gewählten Hilfskontaktblock einem anderen Hauptgerät zuordnen", own: true, run: () => openPanel("dev.aux") },
   { id: "insert.macro.save", label: "Makro speichern", cmd: "MAKROSPEICHERN", desc: "Auswahl als Makro oder Netz der Firma speichern; vorhandene Makros löschen", own: true, run: () => openPanel("insert.macro.save") },
   { id: "tpl.convert", label: "Firmenordner umwandeln", cmd: "FIRMENORDNERUMWANDELN", desc: "Die Blattvorlagen des Firmenordners (alte .ewd-Seiten) ins kloxy-Format umwandeln; die alten Dateien bleiben", own: true, run: () => void execKernel("tpl.convert") },
+  { id: "tpl.export", label: "Vorlagen für MacSchema", cmd: "VORLAGENEXPORT", desc: "Die Blattvorlagen des Firmenordners als MacSchema-Seiten (.ewd) in einen Ordner schreiben; Tabellen, lose Gerätetexte und die Blattart gibt es dort nicht", own: true, run: () => void exportTemplates() },
   { id: "cat.edit", label: "Katalog pflegen", cmd: "KATALOGPFLEGE", desc: "Produkte anlegen, ändern, abkündigen; Produktliste (Excel, CSV) und Herstellerdaten (BMEcat) einlesen; Katalog als CSV ausgeben", own: true, run: () => openPanel("cat.edit") },
   { id: "sym.edit", label: "Symbol-Editor", cmd: "SYMBOLEDITOR", desc: "Auswahl als Symbol der Firmenbibliothek speichern, Name, Gruppe, Art und Anschlüsse ändern, Symbole löschen", own: true, run: () => openPanel("sym.edit") },
   { id: "sym.import", label: "Symbole einlesen", cmd: "SYMBOLEEINLESEN", desc: "Symbolpaket (.kloxysym), Bibliotheksordner (.ewl), Symbol (.ews) oder die Symbole des offenen Projekts in eine Firmenbibliothek übernehmen, mit Vorschau und Konflikten", own: true, run: () => openSymbolImport() },

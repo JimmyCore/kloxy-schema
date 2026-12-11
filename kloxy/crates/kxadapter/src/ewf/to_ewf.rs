@@ -49,7 +49,11 @@ struct Register<'a> {
 
 impl<'a> Register<'a> {
     fn of(data: &'a ProjectData) -> Register<'a> {
-        Register { placements: data.placements.iter().map(|p| (p.id, p)).collect(), devices: data.devices.iter().map(|d| (d.id, d)).collect() }
+        Register::from(&data.placements, &data.devices)
+    }
+
+    fn from(placements: &'a [file::PlacementRec], devices: &'a [file::DeviceRec]) -> Register<'a> {
+        Register { placements: placements.iter().map(|p| (p.id, p)).collect(), devices: devices.iter().map(|d| (d.id, d)).collect() }
     }
 
     /// The device a placement belongs to.
@@ -286,12 +290,17 @@ impl<'a> Builder<'a> {
 
     /// The elements of one sheet in drawing order.
     fn sheet(&mut self, num: i64, sheet: SheetId, f: &'a SheetFile) {
-        let items: HashMap<u32, &Item> = f.items.iter().map(|i| (i.id(), i)).collect();
-        let parts: std::collections::HashSet<u32> = f.items.iter().filter_map(|i| if let Item::Device(d) = i { Some(d) } else { None }).flat_map(|d| d.parts.iter().map(Part::id)).collect();
-        let mut order: Vec<&'a Item> = Vec::new();
-        for id in &f.head.order {
+        self.items(num, sheet, &f.items, &f.head.order);
+    }
+
+    /// `all` in the drawing order `order` (ids of the items and of the parts of devices).
+    fn items(&mut self, num: i64, sheet: SheetId, all: &'a [Item], order: &[u32]) {
+        let items: HashMap<u32, &Item> = all.iter().map(|i| (i.id(), i)).collect();
+        let parts: std::collections::HashSet<u32> = all.iter().filter_map(|i| if let Item::Device(d) = i { Some(d) } else { None }).flat_map(|d| d.parts.iter().map(Part::id)).collect();
+        let mut order_items: Vec<&'a Item> = Vec::new();
+        for id in order {
             match items.get(id) {
-                Some(item) => order.push(item),
+                Some(item) => order_items.push(item),
                 None if !parts.contains(id) => self.lost.add("Element ohne Inhalt"),
                 None => {}
             }
@@ -299,7 +308,7 @@ impl<'a> Builder<'a> {
         // devices first: turning a device drags the wires on its pins along, so the wires come after the turns
         let mut written: Vec<(usize, ElementId)> = Vec::new();
         for pass in [true, false] {
-            for (at, item) in order.iter().enumerate() {
+            for (at, item) in order_items.iter().enumerate() {
                 if matches!(item, Item::Device(d) if !d.locked) == pass {
                     if let Some(id) = self.item(num, sheet, item) {
                         written.push((at, id));
@@ -456,9 +465,9 @@ fn unstorable(data: &ProjectData, sheets: &[SheetFile], lost: &mut Losses) {
 }
 
 /// The definitions of the symbols as operations take them.
-fn definitions<'a>(data: &'a ProjectData, lost: &mut Losses) -> HashMap<&'a str, Arc<SymbolDef>> {
+fn definitions<'a>(symbols: &'a [file::SymbolRec], lost: &mut Losses) -> HashMap<&'a str, Arc<SymbolDef>> {
     let mut out = HashMap::new();
-    for s in &data.symbols {
+    for s in symbols {
         match s.definition() {
             Some(def) => {
                 out.insert(s.name.as_str(), Arc::new(def));
@@ -483,7 +492,7 @@ fn notes(lost: &Losses, devices: usize) -> Vec<String> {
 /// existing `.ewf` folder), the sheets on `form`. Returns the open project, saved, and what was lost.
 pub fn to_ewf(data: &ProjectData, sheets: &[SheetFile], template: &Path, form: &Path, target: &Path) -> Result<(Session, Report), String> {
     let mut lost = Losses::default();
-    let defs = definitions(data, &mut lost);
+    let defs = definitions(&data.symbols, &mut lost);
     let register = Register::of(data);
     unstorable(data, sheets, &mut lost);
     let book: Vec<&SheetFile> = data.project.sheets.iter().filter_map(|e| sheets.iter().find(|f| f.head.id == e.id)).collect();
@@ -524,6 +533,29 @@ pub fn to_ewf(data: &ProjectData, sheets: &[SheetFile], template: &Path, form: &
     b.s.save().map_err(|e| format!("Das EWF-Projekt liess sich nicht speichern: {e}"))?;
     let report = Report { sheets: book.len(), elements: b.elements, devices: b.devices, symbols: b.used.len(), potentials: 0, notes: notes(&b.lost, b.devices) };
     Ok((b.s, report))
+}
+
+/// What writing a drawing onto a page of an open project made and could not keep.
+pub(super) struct Written {
+    pub lost: Losses,
+    pub elements: usize,
+    pub devices: usize,
+    pub symbols: usize,
+}
+
+/// `drawing` placed on page `num` of `s`, in its drawing order, without saving.
+pub(super) fn write_drawing(s: Session, num: i64, drawing: &kxkxp::drawing::Drawing) -> Result<(Session, Written), String> {
+    let mut lost = Losses::default();
+    let defs = definitions(&drawing.symbols, &mut lost);
+    let register = Register::from(&drawing.placements, &drawing.devices);
+    let sheet = s.sheet_id(num).ok_or_else(|| format!("Das Blatt {num} ist nicht geladen."))?;
+    let mut b = Builder { s, register, defs, links: Vec::new(), lost, elements: 0, devices: 0, used: Default::default() };
+    let order: Vec<u32> = drawing.items.iter().map(Item::id).collect();
+    b.items(num, sheet, &drawing.items, &order);
+    b.link_views();
+    b.s.reassign_breaks().map_err(|e| format!("Die Verweise zwischen den Blättern liessen sich nicht setzen: {e}"))?;
+    let written = Written { lost: b.lost, elements: b.elements, devices: b.devices, symbols: b.used.len() };
+    Ok((b.s, written))
 }
 
 /// Like [`to_ewf`] for a project folder; every sheet is read.

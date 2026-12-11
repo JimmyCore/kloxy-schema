@@ -25,7 +25,7 @@ pub use adapter::EwfAdapter;
 pub use loss::{Loss, LossKind, LossList};
 pub use reader::{EwfForms, EwfSymbols};
 pub use reread::{reread, resolve, Choice, Conflict, Reread, SheetChange, Taken};
-pub use template::{template_from_ewd, template_of};
+pub use template::{template_from_ewd, template_of, template_to_ewd};
 pub use to_ewf::{folder_to_ewf, to_ewf};
 pub use twin::{hash_files, hash_twin, losses, open_twin, twin_path, write_back, EwfLink, Twin, TwinState, WriteBack, LINK_FILE};
 

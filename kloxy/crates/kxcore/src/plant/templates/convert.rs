@@ -18,7 +18,7 @@ pub struct Converted {
 }
 
 /// Name of a template file for lists and messages: its path below `root` without extension.
-fn name_of(root: &Path, file: &Path) -> String {
+pub(super) fn name_of(root: &Path, file: &Path) -> String {
     file.strip_prefix(root).unwrap_or(file).with_extension("").to_string_lossy().replace('\\', "/")
 }
 

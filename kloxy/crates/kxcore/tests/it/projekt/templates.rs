@@ -195,3 +195,49 @@ fn the_converted_company_folder_gives_the_same_sheets_as_before() {
     let mut none = Workspace::default();
     assert!(exec(&mut none, "tpl.convert").message.contains("schon im kloxy-Format"));
 }
+
+#[test]
+fn kloxy_templates_are_exported_as_macschema_pages_that_give_the_same_sheets() {
+    let _einst = kxcore::settings::SettingsHere::enter();
+    let (ewf, mut w, p) = pair("tpl-export");
+    let firma = p.firma();
+    let _firma = kxcore::projdata::CompanyDirHere::enter(&firma);
+    let olds = old_templates(&ewf, &firma);
+    assert!(exec(&mut w, "tpl.convert").ok);
+    // what the templates give as they are
+    let mut was = Vec::new();
+    for (i, old) in olds.iter().enumerate() {
+        let page = 300 + i as i64;
+        w.page_from_template(page, old, "X").unwrap();
+        was.push((signature(&w, page), listed(&w, page)));
+    }
+
+    let target = p.dir().join("Fuer MacSchema");
+    let arg = format!("ziel={}", target.display());
+    let r = exec_arg(&mut w, "tpl.export", Some(&arg));
+    assert!(r.ok && r.message.starts_with("4 Vorlage(n) exportiert"), "{}", r.message);
+    for (_, name) in SHEETS {
+        assert!(target.join(format!("Alt/{name}.ewd")).is_file(), "{name}");
+    }
+    // the exported pages give the same sheets, on a project of their own as the first ones were
+    let (_, mut after, _q) = pair("tpl-export-b");
+    for (i, (_, name)) in SHEETS.iter().enumerate() {
+        let page = 300 + i as i64;
+        after.page_from_template(page, &target.join(format!("Alt/{name}.ewd")), "X").unwrap();
+        let now = (signature(&after, page), listed(&after, page));
+        assert_eq!(now, was[i], "{name}: the same sheet after the export");
+    }
+
+    // a page that is there stays, unless it is to be replaced; one template by its name; an unknown one fails
+    let again = exec_arg(&mut w, "tpl.export", Some(&arg));
+    assert!(again.ok && again.message.starts_with("0 Vorlage(n) exportiert") && again.message.contains("4 gab es schon"), "{}", again.message);
+    let one = exec_arg(&mut w, "tpl.export", Some(&format!("{arg};name=Alt/Feld;ersetzen=ja")));
+    assert!(one.ok && one.message.starts_with("1 Vorlage(n) exportiert"), "{}", one.message);
+    let unknown = exec_arg(&mut w, "tpl.export", Some(&format!("{arg};name=Gibt/es/nicht")));
+    assert!(!unknown.ok && unknown.message.contains("Gibt/es/nicht"), "{}", unknown.message);
+    let no_target = exec(&mut w, "tpl.export");
+    assert!(!no_target.ok && no_target.message.contains("Zielordner"), "{}", no_target.message);
+    // works without a schematic
+    let mut none = Workspace::default();
+    assert!(exec_arg(&mut none, "tpl.export", Some(&format!("ziel={};ersetzen=ja", target.display()))).ok);
+}

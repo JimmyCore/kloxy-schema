@@ -2,7 +2,8 @@
 
 use super::open;
 use super::parity::{both, compare};
-use kxadapter::ewf::{template_from_ewd, template_of};
+use kxadapter::ewf::{template_from_ewd, template_of, template_to_ewd};
+use kxewf::session::Session;
 use kxkxp::file::{Item, SheetKind};
 use kxkxp::template::SheetTemplate;
 use kxmodel::edit::Book;
@@ -75,4 +76,73 @@ fn a_new_sheet_from_a_template_lands_the_same_on_both_stores_and_needs_a_form() 
     let Err(refused) = add_from_template(&mut k, &bare, 302, "", None) else { panic!("no form") };
     assert!(refused.to_string().contains("kein Formular"), "{refused}");
     assert!(add_from_template(&mut k, &bare, 302, "Mit Formular", Some(&form)).is_ok());
+}
+
+/// What a sheet is, without the ids and the order: its devices, wires, junctions, texts and shapes.
+fn signature(file: &std::path::Path) -> Vec<String> {
+    let mut s = Session::open(file).expect("the template page");
+    let page = s.page_nums()[0];
+    s.ensure_loaded(page).unwrap();
+    let m = s.model(page).expect("the sheet");
+    let mut v: Vec<String> = Vec::new();
+    for d in &m.devices {
+        let pins: Vec<String> = d.pins.iter().map(|p| format!("{}@{:?}", p.name, p.at)).collect();
+        let texts: Vec<String> = d.texts.iter().map(|t| format!("{:?}={}", t.field, t.text)).collect();
+        v.push(format!("device {} {:?} {:?} at {:?} pins {pins:?} texts {texts:?}", d.symbol_name, d.class, d.role, d.at));
+    }
+    v.extend(m.wires.iter().map(|x| format!("wire {:?} {:?}", x.a, x.b)));
+    v.extend(m.junctions.iter().map(|x| format!("junction {:?}", x.at)));
+    v.extend(m.texts.iter().map(|x| format!("text {} {:?}", x.text, x.at)));
+    v.extend(m.shapes.iter().map(|x| format!("shape {:?} {:?}", x.kind, x.bbox)));
+    v.sort();
+    v
+}
+
+#[test]
+fn a_template_is_written_as_a_template_page_that_reads_back_the_same() {
+    let (mut s, p) = open("template-export");
+    s.ensure_loaded(PAGE).unwrap();
+    let old = p.dir().join("Alt.ewd");
+    s.save_page_as_template(PAGE, &old).unwrap();
+    let t = template_from_ewd(&old).expect("the old template page");
+    let new = p.dir().join("Neu.ewd");
+    let report = template_to_ewd(&t, None, &new).expect("exported");
+    assert!(report.devices > 5 && report.elements > 20, "{report:?}");
+    // the same sheet as the page it came from
+    let (a, b) = (signature(&old), signature(&new));
+    assert_eq!(a.len(), b.len(), "{report:?}");
+    assert_eq!(a, b, "what the exported page shows");
+    // and the same template again
+    let back = template_from_ewd(&new).expect("the exported page");
+    assert_eq!(back.title, t.title);
+    assert_eq!(back.form.as_ref().map(|f| &f.body), t.form.as_ref().map(|f| &f.body), "the form is the one of the template");
+    assert_eq!(back.drawing.items.len(), t.drawing.items.len());
+    let tags = |t: &SheetTemplate| {
+        let mut v: Vec<String> = t.drawing.devices.iter().map(|d| d.tag.clone()).collect();
+        v.sort();
+        v
+    };
+    assert_eq!(tags(&back), tags(&t));
+    // written again from what was read back, the page is the same bytes
+    let again = p.dir().join("Nochmal.ewd");
+    template_to_ewd(&back, None, &again).expect("exported again");
+    assert_eq!(std::fs::read(&new).unwrap(), std::fs::read(&again).unwrap(), "the second export is the first");
+}
+
+#[test]
+fn an_export_needs_a_form_takes_the_given_one_and_says_what_it_leaves_out() {
+    let (mut s, p) = open("template-export-form");
+    let t = template_of(&mut s, PAGE).unwrap();
+    let bare = SheetTemplate { form: None, kind: Some(SheetKind::Principle), ..t.clone() };
+    let file = p.dir().join("Ohne.ewd");
+    let Err(refused) = template_to_ewd(&bare, None, &file) else { panic!("no form") };
+    assert!(refused.contains("kein Formular"), "{refused}");
+    assert!(!file.exists());
+    let bytes: Vec<u8> = t.form.as_ref().unwrap().body.chars().map(|c| c as u8).collect();
+    let report = template_to_ewd(&bare, Some(&bytes), &file).expect("with the form given");
+    assert!(report.notes.iter().any(|n| n.contains("Blattart")), "{:?}", report.notes);
+    assert_eq!(template_from_ewd(&file).unwrap().form.map(|f| f.body), t.form.map(|f| f.body));
+    // a form in a format EWF does not read
+    let alien = SheetTemplate { form: Some(kxkxp::file::FormRec { name: "X".into(), format: "svg".into(), body: String::new() }), ..bare };
+    assert!(template_to_ewd(&alien, None, &p.dir().join("Fremd.ewd")).is_err());
 }

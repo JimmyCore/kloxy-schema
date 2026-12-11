@@ -166,6 +166,7 @@ pub const COMMANDS: &[CommandSpec] = &[
     CommandSpec::page("plc.unlink").inner(),
     CommandSpec::page("tpl.save").inner().kloxy(),
     CommandSpec::app("tpl.convert"),
+    CommandSpec::app("tpl.export"),
     CommandSpec::project("mod.move").kloxy(),
     CommandSpec::project("pr.aggregate"),
     CommandSpec::project("pr.pipe").kloxy(),

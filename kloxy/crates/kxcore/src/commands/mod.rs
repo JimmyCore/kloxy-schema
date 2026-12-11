@@ -158,6 +158,7 @@ fn exec_core(w: &mut Workspace, id: &str, arg: Option<&str>) -> CommandOut {
     if spec.is_some_and(|c| c.scope == Scope::App) {
         return match id {
             "tpl.convert" => crate::plant::templates::convert_cmd(w, arg),
+            "tpl.export" => crate::plant::templates::export_cmd(w, arg),
             _ => crate::base::settings::command(w, arg),
         };
     }

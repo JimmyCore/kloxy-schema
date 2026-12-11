@@ -153,7 +153,7 @@ const projekt: RibbonTab = {
     { label: "Kennzeichnung", items: [{ big: "proj.tagrule" }, { big: "proj.number" }] },
     { label: "Anlage", items: [{ big: "proj.plant.new" }, { big: "proj.levels" }, { big: "proj.folders" }] },
     { label: "Dokumentation", items: [{ big: "proj.versions" }, { big: "proj.revisions", menu: true }, { big: "proj.documents" }, { big: "list.open", menu: true }, { big: "lists.manage" }] },
-    { label: "Firmenstandard", items: [{ big: "cat.edit" }, { big: "sym.edit" }, { big: "tpl.convert" }] },
+    { label: "Firmenstandard", items: [{ big: "cat.edit" }, { big: "sym.edit" }, { big: "tpl.convert" }, { big: "tpl.export" }] },
   ],
 };
 
