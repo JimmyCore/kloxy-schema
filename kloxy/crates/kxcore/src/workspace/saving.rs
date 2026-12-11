@@ -3,6 +3,9 @@
 use super::Workspace;
 use std::path::{Path, PathBuf};
 
+/// How often saving follows up the linked texts and writes again; a settled schematic needs one round at most.
+const FOLLOW_ROUNDS: usize = 3;
+
 impl Workspace {
     /// Saves. Returns the path of the backup copy of the original if one was made.
     pub fn save(&mut self) -> Result<Option<PathBuf>, String> {
@@ -14,6 +17,16 @@ impl Workspace {
         // PLC data names symbols by their number: follow up after renumbering
         crate::plant::plcdraw::follow_renumbering(self);
         self.doc.gen += 1;
+        // Saving renumbers symbols and brings derived data up to date, which linked texts follow. Those changes are
+        // written too, or the schematic would be unsaved right after saving.
+        for _ in 0..FOLLOW_ROUNDS {
+            if !self.follow_pending() {
+                break;
+            }
+            let Some(s) = self.doc.session.as_mut() else { break };
+            s.save().map_err(|e| e.to_string())?;
+            self.doc.gen += 1;
+        }
         Ok(r)
     }
 

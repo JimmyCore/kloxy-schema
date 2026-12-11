@@ -120,3 +120,64 @@ fn verworfener_vorschlag_bleibt_als_zweig() {
     assert!(count(&w, page) > n0);
     assert!(exec(&mut w, "file.save").ok);
 }
+
+/// The bytes of a sheet as the session would save them.
+fn sheet_bytes(w: &Workspace, page: i64) -> Vec<u8> {
+    w.doc.session.as_ref().unwrap().doc(page).unwrap().to_bytes()
+}
+
+/// Deletes the first device with several pins that turns without breaking a rule; gives its sheet.
+fn delete_a_device(w: &mut Workspace) -> i64 {
+    let sheets: Vec<(i64, std::sync::Arc<kxmodel::Sheet>)> = w.doc.page_nums().into_iter().filter_map(|n| w.doc.model(n).map(|m| (n, m))).collect();
+    for (num, m) in sheets {
+        for d in m.devices.iter().filter(|d| d.pins.len() > 1) {
+            w.select_ids(num, d.members.iter().copied());
+            if exec(w, "mod.rotate").ok && exec(w, "edit.undo").ok {
+                w.select_ids(num, d.members.iter().copied());
+                assert!(exec(w, "mod.delete").ok);
+                return num;
+            }
+        }
+    }
+    panic!("a device that turns");
+}
+
+#[test]
+fn restoring_with_unsaved_work_gives_the_sheet_of_that_version_and_keeps_the_work() {
+    let (mut w, _p) = open_copy("unsaved");
+    let page = delete_a_device(&mut w);
+    assert!(exec_arg(&mut w, "ver.save", Some("Gerät gelöscht")).ok);
+    let first = w.doc.versions().rows.iter().find(|r| r.message == "Gerät gelöscht").unwrap().id.clone();
+    let saved = sheet_bytes(&w, page);
+    assert!(!w.flags().dirty, "recording a version leaves nothing unsaved");
+    let rows = w.doc.versions().rows.len();
+
+    // more work, not recorded
+    let free = free_page(&w);
+    put_kit(&mut w, free, 700);
+    assert!(w.flags().dirty);
+    let n_dirty = count(&w, free);
+
+    w.ver_restore(&first).unwrap();
+    assert_eq!(sheet_bytes(&w, page), saved, "the sheet is the one of the version");
+    assert!(!w.flags().dirty);
+    assert_eq!(w.doc.versions().head.as_deref(), Some(first.as_str()));
+    let autos: Vec<_> = w.doc.versions().rows.into_iter().filter(|r| r.kind == VerKind::Auto).collect();
+    assert_eq!(autos.len(), 1, "the unsaved work is one automatic version");
+    assert_eq!(w.doc.versions().rows.len(), rows + 1);
+    w.ver_restore(&autos[0].id).unwrap();
+    assert_eq!(count(&w, free), n_dirty, "the unsaved work comes back");
+}
+
+#[test]
+fn recording_twice_without_a_change_records_one_version() {
+    let (mut w, _p) = open_copy("twice");
+    delete_a_device(&mut w);
+    assert!(exec_arg(&mut w, "ver.save", Some("Gerät gelöscht")).ok);
+    assert!(!w.flags().dirty);
+    let rows = w.doc.versions().rows.len();
+    let m = exec_arg(&mut w, "ver.save", Some("nochmal")).message;
+    assert!(m.contains("Keine Änderungen"), "{m}");
+    assert_eq!(w.doc.versions().rows.len(), rows);
+    assert!(!w.flags().dirty);
+}

@@ -2809,6 +2809,12 @@ fn version_id(w: &Workspace, message: &str) -> String {
     w.doc.versions().rows.iter().find(|r| r.message == message).unwrap_or_else(|| panic!("no version {message}")).id.clone()
 }
 
+/// What a sheet shows, without the ids: reopening a schematic numbers its elements anew.
+fn shape(w: &Workspace, num: i64) -> (usize, Vec<[i64; 2]>, Vec<String>) {
+    let (order, pins, texts) = state(w, num);
+    (order.len(), pins.into_iter().map(|p| p.1).collect(), texts)
+}
+
 /// A version holds the saved files; restoring one gives back the earlier sheets, with unsaved work recorded first.
 #[test]
 fn versions_are_recorded_and_restored_on_a_kloxy_schematic_as_on_its_original() {
@@ -2818,6 +2824,7 @@ fn versions_are_recorded_and_restored_on_a_kloxy_schematic_as_on_its_original() 
     let (num, device) = turnable(&mut ewf, |_| true);
     assert!(exec(&mut ewf, "file.save").ok, "the original on disk is the state the copy was made from");
     let start = state(&k, num);
+    let shape_start = shape(&k, num);
     let files = kxkxp::io::folder_files(&dir).expect("files");
     for w in [&mut ewf, &mut k] {
         let r = kxcore::exec_arg(w, "ver.save", Some("Ausgang"));
@@ -2836,16 +2843,19 @@ fn versions_are_recorded_and_restored_on_a_kloxy_schematic_as_on_its_original() 
         assert!(w.doc.kloxy.is_none() || !w.flags().dirty, "recording saves");
     }
     let gone = state(&k, num);
+    let shape_gone = shape(&k, num);
     assert_ne!(gone, start);
     assert_eq!(gone, state(&ewf, num));
     assert_eq!(version_rows(&k), version_rows(&ewf));
     assert_eq!(k.doc.versions().rows.len(), 2);
     assert!(k.doc.versions().rows[0].pages.contains(&num) && ewf.doc.versions().rows[0].pages.contains(&num));
     assert_eq!(version_rows(&k)[0].0, "Gelöscht");
-    // nothing new: no version (an EWF project brings its sheets up to date when it is saved, so only kloxy answers so)
-    let m = k.ver_save("nochmal").unwrap().message;
-    assert!(m.contains("Keine Änderungen"), "{m}");
-    assert_eq!(k.doc.versions().rows.len(), 2);
+    // nothing new: no version
+    for w in [&mut ewf, &mut k] {
+        let m = w.ver_save("nochmal").unwrap().message;
+        assert!(m.contains("Keine Änderungen"), "{m}");
+        assert_eq!(w.doc.versions().rows.len(), 2);
+    }
 
     // back to the start: the sheets are as before and the files are those of the start
     for w in [&mut ewf, &mut k] {
@@ -2863,17 +2873,22 @@ fn versions_are_recorded_and_restored_on_a_kloxy_schematic_as_on_its_original() 
     assert!(k.ver_restore(&root).unwrap().message.contains("schon der aktuelle Stand"));
 
     // unsaved work is recorded before another version is restored
-    k.select_ids(num, device.iter().copied());
-    assert!(exec(&mut k, "mod.rotate").ok && k.flags().dirty);
-    let before = k.doc.versions().rows.len();
-    let deleted = version_id(&k, "Gelöscht");
-    k.ver_restore(&deleted).unwrap();
-    assert_eq!(k.doc.versions().rows.len(), before + 1, "the unsaved turn is a version");
-    // the recorded turn comes back too
-    let id = k.doc.versions().rows.iter().find(|r| r.message == "Vor dem Zurückholen gesichert").expect("the backup version").id.clone();
-    k.ver_restore(&id).unwrap();
-    assert_ne!(state(&k, num), gone, "the recorded turn is back");
-    assert_ne!(state(&k, num), start);
+    for w in [&mut ewf, &mut k] {
+        w.select_ids(num, device.iter().copied());
+        assert!(exec(w, "mod.rotate").ok && w.flags().dirty);
+        let turned = shape(w, num);
+        let before = w.doc.versions().rows.len();
+        let deleted = version_id(w, "Gelöscht");
+        w.ver_restore(&deleted).unwrap();
+        assert_eq!(shape(w, num), shape_gone, "the sheet of the version");
+        assert!(!w.flags().dirty);
+        assert_eq!(w.doc.versions().rows.len(), before + 1, "the unsaved turn is a version");
+        // the recorded turn comes back too
+        let id = w.doc.versions().rows.iter().find(|r| r.message == "Vor dem Zurückholen gesichert").expect("the backup version").id.clone();
+        w.ver_restore(&id).unwrap();
+        assert_eq!(shape(w, num), turned, "the recorded turn is back");
+        assert_ne!(shape(w, num), shape_start);
+    }
     assert!(k.ver_restore("nope").is_err() && ewf.ver_restore("nope").is_err(), "a version that does not exist");
 }
 
