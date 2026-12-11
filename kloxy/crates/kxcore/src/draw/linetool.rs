@@ -1,7 +1,7 @@
 //! Wire tool:
 //!
 //! - the marks of the wire preview (junction, end at a connection, start, crossing): they come from the same rule
-//!   as drawing (`kxewf::session::nets::plan_wires_on`, the rule behind `add_wire`), so the preview is exactly the click;
+//!   as drawing (`kxmodel::wireplan::plan_wires_on`, the rule behind `add_wire`), so the preview is exactly the click;
 //! - Backspace takes back the last piece of the running wire, a double click ends it;
 //! - continuing at the end of a wire takes over its style;
 //!
@@ -11,7 +11,8 @@ use crate::draw::snap::SnapKind;
 use crate::draw::tools::{InputEv, InputOut};
 use crate::workspace::{Document, Workspace};
 use kxewf::draw::P;
-use kxewf::session::nets::{plan_wires_on, wire_geometry, PageGraph};
+use kxmodel::graph::PageGraph;
+use kxmodel::wireplan::plan_wires_on;
 use kxsdk::geom::device_frames;
 use kxsdk::wiring::linemode::{self, LineMode};
 
@@ -40,19 +41,19 @@ pub(super) fn same(a: P, b: P) -> bool {
 impl Workspace {
     /// Wires, junctions and connections of the page without nets (built once per revision like the snap index).
     pub(crate) fn wire_geom(&self, page: i64) -> Option<Rc<PageGraph>> {
-        let doc = self.doc.session.as_ref().and_then(|s| s.doc(page))?;
         let gen = self.doc.page_gen.get(&page).copied().unwrap_or(0);
+        let count = self.doc.model(page)?.order.len();
         if let Some((g, n, geom)) = self.tool.caches.geom.borrow().get(&page) {
-            if *g == gen && *n == doc.objects.len() {
+            if *g == gen && *n == count {
                 return Some(geom.clone());
             }
         }
-        let geom = Rc::new(wire_geometry(doc));
+        let geom = Rc::new(self.doc.wire_geometry(page)?);
         let mut cache = self.tool.caches.geom.borrow_mut();
         if cache.len() > 64 {
             cache.clear();
         }
-        cache.insert(page, (gen, doc.objects.len(), geom.clone()));
+        cache.insert(page, (gen, count, geom.clone()));
         Some(geom)
     }
 
@@ -147,14 +148,22 @@ impl Workspace {
 }
 
 impl Document {
+    /// Wires, junctions and pins of page `page` without the nets, on either store.
+    pub(crate) fn wire_geometry(&self, page: i64) -> Option<PageGraph> {
+        match (&self.session, &self.kloxy) {
+            (Some(s), _) => s.doc(page).map(kxewf::session::nets::wire_geometry),
+            (None, Some(k)) => k.wire_geometry(k.sheet_numbered(page)?),
+            _ => None,
+        }
+    }
+
     /// Wire to continue when a wire starts at `p`: the wire that ends there (`End`) or on which
     /// the point lies (`OnLine`, branch). `None` for everything else (connection, grid): then the default style applies.
     pub(crate) fn wire_at(&self, page: i64, p: P, kind: SnapKind) -> Option<kxmodel::ElementId> {
         if !matches!(kind, SnapKind::End | SnapKind::OnLine) {
             return None;
         }
-        let s = self.session.as_ref()?;
-        let m = s.model(page)?;
+        let m = self.model(page)?;
         for w in &m.wires {
             let (a, b) = (w.a, w.b);
             let hit = match kind {
@@ -308,15 +317,19 @@ impl Workspace {
                             self.note_down(raw, 0);
                             return;
                         }
-                        self.doc.checkpoint();
                         // a continuation at the end or branch of an existing wire has its style
                         let like = self.tool.line_like;
                         let dots = crate::base::settings::auto_dots();
-                        let s = self.doc.session.as_mut().expect("schema open: input() checks the session before every tool");
-                        for seg in &segs {
-                            kxsdk::ops::add_wires_like(s, page, &[([seg[0], seg[1]], [seg[2], seg[3]])], like, dots);
+                        let drawn = self.doc.edit(page, |s| {
+                            for seg in &segs {
+                                kxsdk::ops::add_wires_like(s, page, &[([seg[0], seg[1]], [seg[2], seg[3]])], like, dots);
+                            }
+                            Ok(())
+                        });
+                        if drawn.is_err() {
+                            self.note_down(raw, 0);
+                            return;
                         }
-                        self.doc.touch(page);
                         out.committed = Some(self.doc.gen);
                         self.tool.line_trail.push((page, a, self.doc.step_mark()));
                         // an end at a pin ends the wire, else it goes on from the end point

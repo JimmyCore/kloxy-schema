@@ -371,26 +371,7 @@ fn exec_core(w: &mut Workspace, id: &str, arg: Option<&str>) -> CommandOut {
             w.view.clear_selection();
             done(w, format!("{} Objekte gelöscht.", sel.len()), vec![page])
         }
-        "mod.copy" => {
-            if w.view.selection().is_empty() {
-                return failed(w, "Nichts gewählt.");
-            }
-            let sel = w.sel_ids();
-            let clip = w.doc.session.as_ref().expect("schematic open: exec_arg checks is_open before every command").copy(page, &sel);
-            let Some(clip) = clip else { return failed(w, "Kopieren nicht möglich.") };
-            w.doc.checkpoint();
-            match w.doc.session.as_mut().expect("schematic open: exec_arg checks is_open before every command").paste(page, &clip, 20.0, -20.0) {
-                Some(range) => {
-                    w.select_ids(page, range);
-                    w.doc.touch(page);
-                    done(w, "Kopie eingefügt (20 pt versetzt).", vec![page])
-                }
-                None => {
-                    w.doc.drop_checkpoint();
-                    failed(w, "Einfügen nicht möglich.")
-                }
-            }
-        }
+        "mod.copy" => crate::draw::clipboard::duplicate(w),
         "align.left" => align(w, Align::Left, "Linke Kanten bündig"),
         "align.hcenter" => align(w, Align::CenterH, "Mittig senkrecht ausgerichtet"),
         "align.right" => align(w, Align::Right, "Rechte Kanten bündig"),

@@ -3,11 +3,12 @@
 use super::{Document, Workspace};
 use kxmodel::edit::{Book, EditError, History, Schematic, Store, Undo};
 
-/// Undo and redo steps of a kloxy project, as its store records them.
+/// Undo and redo steps of a kloxy project, as its store records them, each with its number (see
+/// [`Document::step_mark`]).
 #[derive(Default)]
 pub(crate) struct KloxySteps {
-    undo: Vec<kxkxp::history::Step>,
-    redo: Vec<kxkxp::history::Step>,
+    undo: Vec<(u64, kxkxp::history::Step)>,
+    redo: Vec<(u64, kxkxp::history::Step)>,
     /// changed since the last save (an undo back to the saved state counts as a change)
     dirty: bool,
 }
@@ -37,6 +38,16 @@ impl Document {
         }
     }
 
+    /// Number of the top undo step of a kloxy project, 0 without one.
+    pub(super) fn kloxy_mark(&self) -> u64 {
+        self.kloxy_steps.undo.last().map(|s| s.0).unwrap_or(0)
+    }
+
+    /// Forgets the step an undo just put on the redo list of a kloxy project.
+    pub(super) fn drop_kloxy_redo(&mut self) {
+        self.kloxy_steps.redo.pop();
+    }
+
     /// Writes the kloxy project; the undo history stays.
     pub(super) fn save_kloxy(&mut self) -> Result<(), String> {
         let k = self.kloxy.as_mut().ok_or("Kein Schema geöffnet")?;
@@ -57,15 +68,23 @@ impl Document {
         if self.session.is_some() {
             return self.edit_ewf(page, join, f);
         }
+        if self.kloxy.is_none() {
+            return Err(EditError::Refused("Kein Schema geöffnet.".into()));
+        }
+        self.edit_kloxy(page, join, |k| f(k))
+    }
+
+    /// [`Document::edit_joined`] on the kloxy project, for what only it can do (pasting its own clip).
+    pub fn edit_kloxy<T>(&mut self, page: i64, join: bool, f: impl FnOnce(&mut kxkxp::store::Project) -> Result<T, EditError>) -> Result<Edited<T>, EditError> {
         let tags = self.path_rule().filter(|_| !self.tags_frozen());
         let k = self.kloxy.as_mut().ok_or_else(|| EditError::Refused(crate::commands::EWF_ONLY.into()))?;
         // the joined step is taken back for the mark and brought again: the new step holds both
         let joined = if join { self.kloxy_steps.undo.pop() } else { None };
-        if let Some(prev) = &joined {
+        if let Some((_, prev)) = &joined {
             prev.revert(k);
         }
         let mark = k.mark();
-        if let Some(prev) = &joined {
+        if let Some((_, prev)) = &joined {
             prev.apply(k);
         }
         let sheet = k.open_sheet(page);
@@ -76,7 +95,14 @@ impl Document {
         match done {
             Ok(value) => {
                 if !step.is_empty() {
-                    self.kloxy_steps.undo.push(step);
+                    let id = match &joined {
+                        Some((id, _)) => *id,
+                        None => {
+                            self.step_seq += 1;
+                            self.step_seq
+                        }
+                    };
+                    self.kloxy_steps.undo.push((id, step));
                     self.kloxy_steps.redo.clear();
                     self.kloxy_steps.dirty = true;
                     // an edit may reach other sheets (a renamed device)
@@ -89,7 +115,7 @@ impl Document {
             Err(e) => {
                 step.revert(k);
                 if let Some(prev) = joined {
-                    prev.apply(k);
+                    prev.1.apply(k);
                     self.kloxy_steps.undo.push(prev);
                 }
                 Err(e)
@@ -98,7 +124,8 @@ impl Document {
     }
 
     /// [`Document::edit`] on the EWF session: the step is a checkpoint (none when `join`), what changed is what the
-    /// transaction saw.
+    /// transaction saw on the sheet; a change of the project file alone (a link in the register) counts as one. A
+    /// refused edit is taken back whole, as on kloxy.
     fn edit_ewf<T>(&mut self, page: i64, join: bool, f: impl FnOnce(&mut dyn Schematic) -> Result<T, EditError>) -> Result<Edited<T>, EditError> {
         if !join {
             self.checkpoint();
@@ -106,7 +133,17 @@ impl Document {
         let Some(s) = self.session.as_mut() else { return Err(EditError::Refused("Kein Schema geöffnet.".into())) };
         let tx = s.begin();
         let done = f(s);
-        let changed = tx.page_ops(s, page).len();
+        if done.is_err() {
+            tx.rollback(s);
+            if !join {
+                self.drop_checkpoint();
+            }
+            return done.map(|value| Edited { value, changed: 0 });
+        }
+        let changed = match tx.page_ops(s, page).len() {
+            0 if !tx.delta(s).is_empty() => 1,
+            n => n,
+        };
         match done {
             Ok(value) if changed > 0 => {
                 if join {
@@ -125,7 +162,6 @@ impl Document {
     }
 }
 
-/// The rules of the sheet the edit was for, from its state before to now (`kxsdk::rules::check_sheet`).
 /// Tagging by path after an edit on a kloxy project, when the project has the rule.
 fn tag_by_path(k: &mut kxkxp::store::Project, rule: Option<&kxkxp::file::PathTags>) -> Result<(), EditError> {
     match rule {
@@ -134,6 +170,7 @@ fn tag_by_path(k: &mut kxkxp::store::Project, rule: Option<&kxkxp::file::PathTag
     }
 }
 
+/// The rules of the sheet the edit was for, from its state before to now (`kxsdk::rules::check_sheet`).
 fn kloxy_rules(k: &kxkxp::store::Project, page: i64, sheet: Option<kxmodel::SheetId>, was: Option<&kxmodel::Sheet>) -> Result<(), EditError> {
     let Some(now) = sheet.and_then(|id| k.sheet(id)) else { return Ok(()) };
     let strip_tag = |p: kxmodel::PlacementId| k.devices().device_of(p).map(|d| format!("-{}", d.tag));
@@ -148,9 +185,9 @@ impl Workspace {
         let (from, to) = if back { (&mut steps.undo, &mut steps.redo) } else { (&mut steps.redo, &mut steps.undo) };
         let Some(step) = from.pop() else { return false };
         if back {
-            step.revert(k);
+            step.1.revert(k);
         } else {
-            step.apply(k);
+            step.1.apply(k);
         }
         to.push(step);
         steps.dirty = true;
