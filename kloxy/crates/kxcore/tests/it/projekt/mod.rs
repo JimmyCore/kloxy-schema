@@ -8,6 +8,7 @@ mod kennzeichnung;
 mod kennzeichnung_last;
 mod kennzeichnung_referenz;
 mod kloxy;
+mod kloxy_makro;
 mod kontextmenue;
 mod pruefungen;
 mod sheet_layout;

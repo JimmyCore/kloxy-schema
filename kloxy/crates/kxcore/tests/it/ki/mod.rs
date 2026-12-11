@@ -10,6 +10,7 @@ mod aufbau;
 mod auftraege;
 mod befehle;
 mod chat;
+mod geraetetyp;
 mod listen;
 mod messlatte;
 mod pfade;

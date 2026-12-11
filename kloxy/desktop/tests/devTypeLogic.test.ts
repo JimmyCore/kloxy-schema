@@ -2,7 +2,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { addConn, allConns, connOfPin, partFromDrawing, patchConn, removeConn, removePart, setMain, setPinConn, shownAt, typeLabel, unshown } from "../src/symbols/devTypeLogic.ts";
+import { addConn, allConns, confirmConns, connOfPin, estimatedCount, partFromDrawing, patchConn, removeConn, removePart, setMain, setPinConn, shownAt, typeLabel, unshown } from "../src/symbols/devTypeLogic.ts";
 import type { DeviceType } from "../src/symbols/ipcDevType.ts";
 
 const contactor = (): DeviceType => ({
@@ -62,4 +62,25 @@ test("connections assigned on the drawing surface map to the pins of their name"
   ]);
   // nothing assigned: the mappings stay, those of pins that no longer exist go
   assert.deepEqual(partFromDrawing(part, ["a"], []).pins, [{ pin: 0, conn: "13" }]);
+});
+
+test("estimated connections are confirmed one by one, all at once, or by correcting them", () => {
+  const t: DeviceType = {
+    id: "geraet.p",
+    version: 0,
+    maker: "M",
+    typ: "P",
+    connections: [
+      { name: "L", role: "l", origin: "estimated" },
+      { name: "N", role: "n", origin: "estimated" },
+      { name: "PE", role: "pe", origin: "stored" },
+    ],
+    options: [{ key: "st", label: "Störmeldung", connections: [{ name: "11", origin: "estimated" }] }],
+  };
+  assert.equal(estimatedCount(t), 3);
+  const one = confirmConns(t, 0);
+  assert.deepEqual(one.connections.map((c) => c.origin), ["stored", "estimated", "stored"]);
+  assert.equal(one.options?.[0].connections[0].origin, "estimated", "one connection leaves the options alone");
+  assert.equal(estimatedCount(confirmConns(t)), 0);
+  assert.equal(patchConn(t, 1, { role: "l" }).connections[1].origin, "stored", "a correction confirms");
 });

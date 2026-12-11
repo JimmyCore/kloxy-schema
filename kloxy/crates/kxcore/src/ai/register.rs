@@ -9,6 +9,7 @@
 
 use super::articles::{AddArticle, DeleteArticles, EditArticle, ExportArticles, PriceList, SearchArticles};
 use super::commands::RunCommand;
+use super::devtypes::DraftDeviceType;
 use super::lists::{AddListSheets, ExportLists, ReadList, SetListCells};
 use super::script::RunScript;
 use super::symbols::{ExportSymbols, ImportSymbols};
@@ -118,6 +119,14 @@ pub(crate) fn tools<'w>() -> Vec<Spec<'w, Call<'w>>> {
         )
         .reach(Reach::Lasting)
         .word("Artikel anlegen"),
+        Spec::new(
+            "draft_device_type",
+            "Legt aus einem Datenblatt (PDF-Anhang oder Text) einen Gerätetyp als Entwurf im Firmenkatalog an: alle Anschlüsse in der Reihenfolge des Datenblatts mit Rolle, Spannung, Strom und Signalen, Optionen (z. B. Störmeldung) mit ihren Klemmen. Nur übernehmen, was im Datenblatt steht; alle Werte gelten als geschätzt, bis der Nutzer sie im Symbol-Editor (Reiter Gerätetyp) bestätigt. Ändert keinen bestehenden Gerätetyp.",
+            Need::Draw,
+            |c: &mut Call, a: DraftDeviceType| c.w.ai_draft_device_type(a),
+        )
+        .reach(Reach::Lasting)
+        .word("Gerätetyp anlegen"),
         Spec::new(
             "edit_article",
             "Ändert Felder eines Artikels (Preis, Bezeichnung, Artikelnummer, Lieferant, Status …) und schreibt gleich. Ein Artikel der Artikeldaten wird dabei in den Katalog übernommen.",
