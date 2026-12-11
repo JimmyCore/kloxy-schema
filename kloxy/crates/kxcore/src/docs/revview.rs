@@ -1,6 +1,6 @@
 //! Revisions on the sheet in the workspace: marks, comparison and the question on opening from `kxdocs::revview`,
-//! the revision PDF with the sheets as drawn, SVG export per sheet, and the commands `out.svg` and `out.revpdf`.
-//! Nothing here changes the schema or the undo history. The revision PDF refreshes the change list of the open revision
+//! the revision PDF with the sheets as drawn, SVG export per sheet, and the commands `out.svg` and `out.revpdf`, on
+//! an EWF project and on a kloxy schematic. Nothing here changes the schema or the undo history. The revision PDF refreshes the change list of the open revision
 //! in `revisions.json`.
 
 use crate::base::args::{get, parse_args};
@@ -15,7 +15,7 @@ impl Document {
     /// Without `id` the open revision (its change list is refreshed first), otherwise the last released.
     /// Returns the number of pages and the index.
     pub fn rev_pdf(&mut self, path: &Path, id: Option<&str>) -> Result<(usize, String), String> {
-        if self.session.is_none() {
+        if !self.is_open() {
             return Err("Kein Schema geöffnet.".into());
         }
         let folder = self.rev_required()?;
@@ -38,11 +38,11 @@ impl Document {
                 }
             }
             let mut items = self.page_items(*n).as_ref().clone();
-            let Some(h) = self.session.as_ref().and_then(|s| s.doc(*n)).map(|d| d.header()) else { continue };
+            let Some(h) = self.header(*n) else { continue };
             rv::annotate(&mut items, &rev, *n);
             sheets.push(kxewf::pdf::PdfPage { width: h.paper[2], height: h.paper[3], items });
         }
-        let project = self.session.as_ref().map(|s| s.title().trim_end_matches(".ewf").to_string()).unwrap_or_default();
+        let project = self.title().trim_end_matches(".ewf").trim_end_matches(".kxs").to_string();
         let mut all = rv::change_list_pages(&rev, &project);
         all.append(&mut sheets);
         std::fs::write(path, kxewf::pdf::to_pdf(&all)).map_err(|e| format!("{}: {e}", path.display()))?;
@@ -52,31 +52,42 @@ impl Document {
     /// Sheet `page` in the state of revision `id` as a draw list (like `page_bytes`, without the time at the end).
     pub fn rev_old_page_bytes(&mut self, id: &str, page: i64) -> Result<Vec<u8>, String> {
         let folder = self.rev_required()?;
-        let (h, items) = self.chk.rev.old_page(&folder, id, page)?;
+        let (h, items) = match &self.kloxy {
+            Some(_) => self.chk.rev.old_page_kloxy(&folder, id, page, Some(self.book.lookup()))?,
+            None => self.chk.rev.old_page(&folder, id, page)?,
+        };
         Ok(kxrender::picture::encode_page(&h, &items))
     }
 
     /// Changes of sheet `page` between the state `id` and today.
     pub fn rev_compare(&mut self, id: &str, page: i64) -> Result<RevCompare, String> {
         let folder = self.rev_required()?;
-        let s = self.session.as_mut().ok_or("Kein Schema geöffnet.")?;
-        self.chk.rev.compare(s, &folder, id, page)
+        match (self.session.as_mut(), self.kloxy.as_ref()) {
+            (Some(s), _) => self.chk.rev.compare(s, &folder, id, page),
+            (None, Some(k)) => self.chk.rev.compare_kloxy(k, Some(self.book.lookup()), &folder, id, page),
+            (None, None) => Err("Kein Schema geöffnet.".into()),
+        }
     }
 
     /// Colour marks of the changes (see `RevView::marks`).
     pub fn rev_marks(&mut self, id: Option<&str>) -> RevMarks {
         let folder = self.rev_folder();
         let gen = self.gen;
-        match self.session.as_mut() {
-            Some(s) => self.chk.rev.marks(s, folder.as_ref(), id, gen),
-            None => RevMarks::none(gen, "Kein Schema geöffnet."),
+        match (self.session.as_mut(), self.kloxy.as_ref()) {
+            (Some(s), _) => self.chk.rev.marks(s, folder.as_ref(), id, gen),
+            (None, Some(k)) => self.chk.rev.marks_kloxy(k, Some(self.book.lookup()), folder.as_ref(), id, gen),
+            (None, None) => RevMarks::none(gen, "Kein Schema geöffnet."),
         }
     }
 
     /// Question when a released schema is opened (see `kxdocs::revview::open_ask`).
     pub fn rev_open_ask(&mut self) -> RevOpenAsk {
         let Some(folder) = self.rev_folder() else { return RevOpenAsk::default() };
-        self.session.as_mut().map(|s| rv::open_ask(s, &folder)).unwrap_or_default()
+        match (self.session.as_mut(), self.kloxy.as_ref()) {
+            (Some(s), _) => rv::open_ask(s, &folder),
+            (None, Some(k)) => rv::open_ask_kloxy(k, Some(self.book.lookup()), &folder),
+            (None, None) => RevOpenAsk::default(),
+        }
     }
 
     /// File name proposed for the revision PDF.
@@ -137,7 +148,7 @@ pub fn out_svg_cmd(w: &mut Workspace, arg: Option<&str>) -> crate::commands::Com
 
 /// `out.revpdf`: writes the revision PDF. `arg`: `datei=<path>;id=<revision>` (without an id the open one, otherwise the last).
 pub fn out_revpdf_cmd(w: &mut Workspace, arg: Option<&str>) -> crate::commands::CommandOut {
-    if w.doc.session.is_none() {
+    if !w.doc.is_open() {
         return out(w, false, "Kein Schema geöffnet.", vec![]);
     }
     let a = parse_args(arg);

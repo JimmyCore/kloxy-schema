@@ -91,6 +91,37 @@ pub fn find_table(query: &str, path: Option<&Path>, tables: &[TransTable]) -> Re
     Ok((info, t))
 }
 
+/// What translating the free texts of a kloxy schematic does: the new text for each text the table knows, and the texts
+/// it does not know.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct TransPlan {
+    /// sheet, text, translation
+    pub replace: Vec<(i64, kxmodel::ElementId, String)>,
+    /// texts with letters the table has no translation for, in the order they are found
+    pub unknown: Vec<String>,
+}
+
+/// Plans the translation of the free texts of `sheets` (number and model). A form is kept once for the whole
+/// schematic and is not part of a sheet's texts.
+pub fn plan_translation<'a>(sheets: impl IntoIterator<Item = (i64, &'a kxmodel::Sheet)>, table: &Translation) -> TransPlan {
+    let mut plan = TransPlan::default();
+    for (page, sheet) in sheets {
+        for t in &sheet.texts {
+            let text = t.text.replace('\n', " ");
+            match table.get(&text) {
+                Some(v) => plan.replace.push((page, t.id, v.to_string())),
+                None => {
+                    let text = text.trim().to_string();
+                    if text.chars().any(|c| c.is_alphabetic()) && !plan.unknown.contains(&text) {
+                        plan.unknown.push(text);
+                    }
+                }
+            }
+        }
+    }
+    plan
+}
+
 /// Draw items with the texts the table knows translated (for a translated PDF; the schema stays as it is).
 pub fn translated_items(items: &[Item], table: &Translation) -> Vec<Item> {
     items

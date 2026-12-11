@@ -4,14 +4,16 @@
 //!
 //! Nothing here changes the schema.
 
-use crate::revisions::{open_index, ChangeRec, Revision, RevisionFolder, Store, NOT_A_PROJECT};
+use crate::revisions::{kloxy, merged_changes, open_index, rec_of, ChangeRec, Revision, RevisionFolder, Store, NOT_A_PROJECT};
 use kxewf::doc::PageHeader;
 use kxewf::draw::{doc_items, Color, Item, Prim};
 use kxewf::pdf::PdfPage;
 use kxewf::project::Project;
 use kxewf::raw::Record;
 use kxewf::revision::{diff_docs, extract_snapshot, ChangeKind};
-use kxewf::session::Session;
+use kxewf::session::{Session, SymbolLookupFn};
+use kxkxp::store::Project as KloxyProject;
+use kxmodel::edit::Store as _;
 use serde::Serialize;
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -136,18 +138,44 @@ impl OldState {
     }
 }
 
+/// An old state of a kloxy schematic (snapshot of a released revision), unpacked into the temp folder and opened;
+/// removed on drop.
+struct OldKloxy {
+    id: String,
+    dir: PathBuf,
+    project: KloxyProject,
+}
+
+impl Drop for OldKloxy {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.dir);
+    }
+}
+
 /// The revision view of one open schema: the colour marks per state and the unpacked old state, kept between calls.
 #[derive(Default)]
 pub struct RevView {
     marks: Option<(u64, String, RevMarks)>,
     old: Option<OldState>,
+    old_kloxy: Option<OldKloxy>,
 }
 
 impl RevView {
     /// The unpacked old state and the marks are stale (a state was replaced): load them again next time.
     pub fn forget(&mut self) {
         self.old = None;
+        self.old_kloxy = None;
         self.marks = None;
+    }
+
+    /// The state of the released revision `id` of a kloxy schematic, unpacked once until another one is chosen.
+    fn old_kloxy(&mut self, folder: &RevisionFolder, id: &str, symbols: Option<SymbolLookupFn>) -> Result<&OldKloxy, String> {
+        if self.old_kloxy.as_ref().map(|o| o.id != id).unwrap_or(true) {
+            self.old_kloxy = None;
+            let (project, dir) = folder.old_kloxy(id, symbols)?;
+            self.old_kloxy = Some(OldKloxy { id: id.to_string(), dir, project });
+        }
+        Ok(self.old_kloxy.as_ref().expect("old state loaded above"))
     }
 
     /// The state of the released revision `id`, unpacked once until another one is chosen.
@@ -163,6 +191,16 @@ impl RevView {
     /// state (manual entries and exclusions stay); with `id` the stored entries of that revision. Kept per state of the
     /// schema (`gen`) and of `revisions.json`. When there is nothing to show, `message` says why.
     pub fn marks(&mut self, s: &mut Session, folder: Option<&RevisionFolder>, id: Option<&str>, gen: u64) -> RevMarks {
+        self.marks_with(folder, id, gen, |view, folder, st, i| view.fresh_changes(s, folder, st, i))
+    }
+
+    /// [`RevView::marks`] of a kloxy schematic `k` (`symbols` draws the old state).
+    pub fn marks_kloxy(&mut self, k: &KloxyProject, symbols: Option<SymbolLookupFn>, folder: Option<&RevisionFolder>, id: Option<&str>, gen: u64) -> RevMarks {
+        self.marks_with(folder, id, gen, |view, folder, st, i| view.fresh_changes_kloxy(k, symbols, folder, st, i))
+    }
+
+    /// The marks, kept per state; `fresh` computes the changes of the open revision `i` against the last released state.
+    fn marks_with(&mut self, folder: Option<&RevisionFolder>, id: Option<&str>, gen: u64, fresh: impl FnOnce(&mut Self, &RevisionFolder, &Store, usize) -> Result<Vec<ChangeRec>, String>) -> RevMarks {
         let Some(folder) = folder else { return RevMarks::none(gen, NOT_A_PROJECT) };
         // the state of revisions.json belongs to the key: manual entries and new revisions do not change `gen`
         let stamp = std::fs::metadata(folder.dir().join("revisions.json")).ok().map(|m| format!("{}:{:?}", m.len(), m.modified().ok())).unwrap_or_default();
@@ -172,12 +210,12 @@ impl RevView {
                 return m.clone();
             }
         }
-        let m = self.marks_now(s, folder, id, gen);
+        let m = self.marks_now(folder, id, gen, fresh);
         self.marks = Some((gen, key, m.clone()));
         m
     }
 
-    fn marks_now(&mut self, s: &mut Session, folder: &RevisionFolder, id: Option<&str>, gen: u64) -> RevMarks {
+    fn marks_now(&mut self, folder: &RevisionFolder, id: Option<&str>, gen: u64, fresh: impl FnOnce(&mut Self, &RevisionFolder, &Store, usize) -> Result<Vec<ChangeRec>, String>) -> RevMarks {
         let st = match folder.read() {
             Ok(Some(st)) => st,
             Ok(None) => return RevMarks::none(gen, "Die Revisionsverwaltung läuft noch nicht."),
@@ -187,7 +225,7 @@ impl RevView {
         let open = !st.revisions[i].frozen && id.is_none();
         let changes: Vec<ChangeRec> = if open {
             // compute fresh against the remembered old state, but do not write the file: only looking
-            match self.fresh_changes(s, folder, &st, i) {
+            match fresh(self, folder, &st, i) {
                 Ok(c) => c,
                 Err(e) => return RevMarks::none(gen, e),
             }
@@ -207,30 +245,15 @@ impl RevView {
         let skip: Vec<i64> = st.settings.sheet_page.into_iter().collect();
         let old = self.old(folder, &base)?;
         let fresh = s.diff_against_cached(&old.project, &skip, &mut old.docs).map_err(|e| format!("Vergleich fehlgeschlagen: {e}"))?;
-        let old_changes = &st.revisions[i].changes;
-        let mut merged: Vec<ChangeRec> = Vec::new();
-        for c in fresh {
-            let rec = ChangeRec {
-                page: c.page,
-                kind: c.kind.label().into(),
-                what: c.what.clone(),
-                key: c.key.clone(),
-                new_box: c.new_box,
-                old_box: c.old_box,
-                manual: false,
-                excluded: false,
-                edited: false,
-                new_objs: c.new_objs.clone(),
-                old_objs: c.old_objs.clone(),
-            };
-            match old_changes.iter().find(|o| !o.manual && o.key == c.key) {
-                Some(o) => merged.push(ChangeRec { what: if o.edited { o.what.clone() } else { rec.what.clone() }, excluded: o.excluded, edited: o.edited, ..rec }),
-                None => merged.push(rec),
-            }
-        }
-        merged.extend(old_changes.iter().filter(|o| o.manual).cloned());
-        merged.sort_by(|a, b| a.page.cmp(&b.page).then(a.kind.cmp(&b.kind)).then(a.what.cmp(&b.what)));
-        Ok(merged)
+        Ok(merged_changes(&st.revisions[i].changes, fresh.iter().map(rec_of).collect()))
+    }
+
+    /// [`RevView::fresh_changes`] for a kloxy schematic.
+    fn fresh_changes_kloxy(&mut self, new: &KloxyProject, symbols: Option<SymbolLookupFn>, folder: &RevisionFolder, st: &Store, i: usize) -> Result<Vec<ChangeRec>, String> {
+        let base = st.revisions[..i].iter().rev().find(|r| r.frozen).map(|r| r.id.clone()).ok_or("Kein freigegebener Stand zum Vergleichen.")?;
+        let skip: Vec<i64> = st.settings.sheet_page.into_iter().collect();
+        let old = self.old_kloxy(folder, &base, symbols)?;
+        Ok(merged_changes(&st.revisions[i].changes, kloxy::changes(&old.project, new, &skip)))
     }
 
     /// Sheet `page` in the state of revision `id`: its header and draw items.
@@ -263,6 +286,51 @@ impl RevView {
             .collect();
         Ok(RevCompare { id: id.into(), index, date, changes, existed: true })
     }
+
+    /// [`RevView::old_page`] of a kloxy schematic.
+    pub fn old_page_kloxy(&mut self, folder: &RevisionFolder, id: &str, page: i64, symbols: Option<SymbolLookupFn>) -> Result<(PageHeader, Vec<Item>), String> {
+        let old = &self.old_kloxy(folder, id, symbols)?.project;
+        let sheet = old.sheet_numbered(page).ok_or_else(|| format!("Das Blatt {page} gab es in diesem Stand noch nicht."))?;
+        let model = old.sheet(sheet).ok_or_else(|| format!("Blatt {page}: nicht lesbar."))?;
+        let items = old.draw(sheet).ok_or_else(|| format!("Blatt {page}: nicht lesbar."))?;
+        Ok((model.header.clone(), items))
+    }
+
+    /// [`RevView::compare`] of a kloxy schematic `new`.
+    pub fn compare_kloxy(&mut self, new: &KloxyProject, symbols: Option<SymbolLookupFn>, folder: &RevisionFolder, id: &str, page: i64) -> Result<RevCompare, String> {
+        let (index, date) = {
+            let st = folder.store()?;
+            let r = st.revisions.iter().find(|r| r.id == id).ok_or_else(|| format!("Revision „{id}“ gibt es nicht."))?;
+            (r.index.clone(), r.date.clone())
+        };
+        let new_sheet = new.sheet_numbered(page).and_then(|s| new.sheet(s)).ok_or_else(|| format!("Blatt {page} gibt es nicht."))?;
+        let old = &self.old_kloxy(folder, id, symbols)?.project;
+        let Some(old_sheet) = old.sheet_numbered(page).and_then(|s| old.sheet(s)) else {
+            return Ok(RevCompare { id: id.into(), index, date, changes: vec![], existed: false });
+        };
+        let changes = kloxy::sheet_changes(page, &old_sheet, &new_sheet).iter().map(mark_of).collect();
+        Ok(RevCompare { id: id.into(), index, date, changes, existed: true })
+    }
+}
+
+/// [`open_ask`] for a kloxy schematic `new`.
+pub fn open_ask_kloxy(new: &KloxyProject, symbols: Option<SymbolLookupFn>, folder: &RevisionFolder) -> RevOpenAsk {
+    let Ok(Some(st)) = folder.read() else { return RevOpenAsk::default() };
+    if open_index(&st).is_some() {
+        return RevOpenAsk::default();
+    }
+    let Some(last) = st.revisions.last().filter(|r| r.frozen) else { return RevOpenAsk::default() };
+    let next_index = st.settings.scheme().next(&last.index);
+    let skip: Vec<i64> = st.settings.sheet_page.into_iter().collect();
+    let differs = match folder.old_kloxy(&last.id, symbols) {
+        Ok((old, tmp)) => {
+            let n = kloxy::changes(&old, new, &skip).len();
+            let _ = std::fs::remove_dir_all(&tmp);
+            n
+        }
+        Err(_) => 0,
+    };
+    RevOpenAsk { ask: true, last_index: last.index.clone(), last_date: last.date.clone(), next_index, differs }
 }
 
 /// When the schema is released (the last revision is released, none is open), the UI asks whether a new revision
@@ -327,7 +395,7 @@ pub fn annotate(items: &mut Vec<Item>, rev: &Revision, page: i64) {
 
 /// File name proposed for the revision PDF of `title` (a project file name) at `index`.
 pub fn pdf_name(title: &str, index: Option<&str>) -> String {
-    let t = title.trim_end_matches(".ewf").trim_end_matches(".ewd");
+    let t = title.trim_end_matches(".ewf").trim_end_matches(".ewd").trim_end_matches(".kxs");
     match index {
         Some(i) => format!("{t}_Index_{i}.pdf"),
         None => format!("{t}_Revision.pdf"),

@@ -69,7 +69,7 @@ impl Project {
 
     /// Fills the data fields of the sheets from the book, of every sheet or only of `only`; only fields whose text
     /// differs change. The sheets are read.
-    fn refresh_fields(&mut self, only: Option<u32>) -> Result<(), EditError> {
+    pub(super) fn refresh_fields(&mut self, only: Option<u32>) -> Result<(), EditError> {
         let project = &self.folder.data.project;
         let book = BookFacts { numbers: project.sheets.iter().map(|s| s.number).collect(), project: project.texts.clone() };
         // a project written before it kept its texts keeps the texts its fields show

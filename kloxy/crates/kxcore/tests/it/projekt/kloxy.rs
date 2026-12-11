@@ -2031,3 +2031,338 @@ fn page_properties_and_kind_work_on_a_kloxy_schematic_as_on_its_original() {
     let r = kxcore::exec_arg(&mut k, "sheet.template", Some(&target.display().to_string()));
     assert!(!r.ok && r.message == kxcore::commands::EWF_ONLY, "{}", r.message);
 }
+
+// ------------------------------------------------------------------ versions, revisions, saving as, project data
+
+/// The version rows both stores show: text and head mark. (An EWF project names more sheets than it was changed on:
+/// saving it brings its other sheets up to date too.)
+fn version_rows(w: &Workspace) -> Vec<(String, bool)> {
+    w.doc.versions().rows.iter().map(|r| (r.message.clone(), r.head)).collect()
+}
+
+fn version_id(w: &Workspace, message: &str) -> String {
+    w.doc.versions().rows.iter().find(|r| r.message == message).unwrap_or_else(|| panic!("no version {message}")).id.clone()
+}
+
+/// A version holds the saved files; restoring one gives back the earlier sheets, with unsaved work recorded first.
+#[test]
+fn versions_are_recorded_and_restored_on_a_kloxy_schematic_as_on_its_original() {
+    let _einst = kxcore::settings::SettingsHere::enter();
+    let (mut ewf, mut k, p) = pair("kxs-ver");
+    let dir = p.path().with_extension("kxs");
+    let (num, device) = turnable(&mut ewf, |_| true);
+    assert!(exec(&mut ewf, "file.save").ok, "the original on disk is the state the copy was made from");
+    let start = state(&k, num);
+    let files = kxkxp::io::folder_files(&dir).expect("files");
+    for w in [&mut ewf, &mut k] {
+        let r = kxcore::exec_arg(w, "ver.save", Some("Ausgang"));
+        assert!(r.ok, "{}", r.message);
+    }
+    assert_eq!(version_rows(&k), version_rows(&ewf));
+    assert_eq!(k.doc.versions().rows.len(), 1);
+    assert!(k.doc.versions().available);
+
+    // a change is saved with the version and the version names the sheet
+    for w in [&mut ewf, &mut k] {
+        w.select_ids(num, device.iter().copied());
+        assert!(exec(w, "mod.delete").ok);
+        let r = kxcore::exec_arg(w, "ver.save", Some("Gelöscht"));
+        assert!(r.ok, "{}", r.message);
+        assert!(w.doc.kloxy.is_none() || !w.flags().dirty, "recording saves");
+    }
+    let gone = state(&k, num);
+    assert_ne!(gone, start);
+    assert_eq!(gone, state(&ewf, num));
+    assert_eq!(version_rows(&k), version_rows(&ewf));
+    assert_eq!(k.doc.versions().rows.len(), 2);
+    assert!(k.doc.versions().rows[0].pages.contains(&num) && ewf.doc.versions().rows[0].pages.contains(&num));
+    assert_eq!(version_rows(&k)[0].0, "Gelöscht");
+    // nothing new: no version (an EWF project brings its sheets up to date when it is saved, so only kloxy answers so)
+    let m = k.ver_save("nochmal").unwrap().message;
+    assert!(m.contains("Keine Änderungen"), "{m}");
+    assert_eq!(k.doc.versions().rows.len(), 2);
+
+    // back to the start: the sheets are as before and the files are those of the start
+    for w in [&mut ewf, &mut k] {
+        let root = version_id(w, "Ausgang");
+        let o = w.ver_restore(&root).unwrap();
+        assert!(o.message.contains("zurückgeholt"), "{}", o.message);
+        assert_eq!(state(w, num), start);
+        assert!(!w.flags().dirty && !w.flags().can_undo, "reopened");
+        assert!(w.doc.versions().rows.iter().find(|r| r.message == "Ausgang").is_some_and(|r| r.head));
+    }
+    assert_eq!(kxkxp::io::folder_files(&dir).expect("files"), files, "the files of the start are back");
+    assert_eq!(version_rows(&k), [("Gelöscht".to_string(), false), ("Ausgang".to_string(), true)]);
+    // already there
+    let root = version_id(&k, "Ausgang");
+    assert!(k.ver_restore(&root).unwrap().message.contains("schon der aktuelle Stand"));
+
+    // unsaved work is recorded before another version is restored
+    k.select_ids(num, device.iter().copied());
+    assert!(exec(&mut k, "mod.rotate").ok && k.flags().dirty);
+    let before = k.doc.versions().rows.len();
+    let deleted = version_id(&k, "Gelöscht");
+    k.ver_restore(&deleted).unwrap();
+    assert_eq!(k.doc.versions().rows.len(), before + 1, "the unsaved turn is a version");
+    // the recorded turn comes back too
+    let id = k.doc.versions().rows.iter().find(|r| r.message == "Vor dem Zurückholen gesichert").expect("the backup version").id.clone();
+    k.ver_restore(&id).unwrap();
+    assert_ne!(state(&k, num), gone, "the recorded turn is back");
+    assert_ne!(state(&k, num), start);
+    assert!(k.ver_restore("nope").is_err() && ewf.ver_restore("nope").is_err(), "a version that does not exist");
+}
+
+/// What a revision list says on either store: index, status, frozen, number of entries, changed sheets.
+type RevRows = Vec<(String, String, bool, usize, Vec<i64>)>;
+
+fn revision_rows(w: &Workspace) -> RevRows {
+    w.doc.revisions().revisions.iter().map(|r| (r.index.clone(), r.status.clone(), r.frozen, r.changes, r.pages.clone())).collect()
+}
+
+/// The sheets and kinds of change an entry list names, without the manual entries.
+fn changed_kinds(w: &Workspace, id: &str) -> Vec<(i64, String)> {
+    let mut v: Vec<(i64, String)> = w.doc.rev_entries(id).into_iter().filter(|c| !c.manual).map(|c| (c.page, c.kind)).collect();
+    v.sort();
+    v.dedup();
+    v
+}
+
+/// Starting revisions, the change list of the open revision, marks, compare view, the revision PDF and the release
+/// agree on both stores; a release stays one undo step.
+#[test]
+fn revisions_list_the_changes_of_a_kloxy_schematic_as_those_of_its_original() {
+    let _einst = kxcore::settings::SettingsHere::enter();
+    let (mut ewf, mut k, p) = pair("kxs-rev");
+    let (num, device) = turnable(&mut ewf, |m| !m.texts.is_empty());
+    let text = k.doc.model(num).unwrap().texts[0].id;
+    assert!(!k.doc.revisions().tracking && k.doc.revisions().available);
+    assert!(!k.doc.rev_open_ask().ask, "no management, no question");
+    for w in [&mut ewf, &mut k] {
+        w.rev_start().expect("start");
+        w.doc.rev_new("Test", None, None).expect("a new revision");
+    }
+    assert!(p.path().with_extension("kxs.kx").join("revisions.json").exists(), "the revisions lie beside the schematic");
+    assert_eq!(revision_rows(&k).iter().map(|r| (r.0.as_str(), r.2)).collect::<Vec<_>>(), [("-", true), ("A", false)]);
+    assert!(k.rev_start().is_err(), "it runs already");
+    for w in [&mut ewf, &mut k] {
+        assert!(w.doc.rev_entries("r002").is_empty());
+        assert!(w.doc.rev_marks(None).marks.is_empty());
+        // nothing changed: both sheets are drawn as then
+        assert_eq!(w.doc.rev_old_page_bytes("r001", num).unwrap(), w.doc.page_bytes(num).0);
+        assert!(w.doc.rev_compare("r001", num).unwrap().changes.is_empty());
+    }
+
+    // a deleted device and a reworded text
+    for w in [&mut ewf, &mut k] {
+        w.select_ids(num, device.iter().copied());
+        assert!(exec(w, "mod.delete").ok);
+        w.select_ids(num, [text]);
+        assert!(kxcore::exec_arg(w, "text.set", Some(&format!("{}\nNeu gesagt", text.as_u32()))).ok);
+        w.doc.rev_refresh().expect("refresh");
+    }
+    let (a, b) = (changed_kinds(&k, "r002"), changed_kinds(&ewf, "r002"));
+    assert_eq!(a, b, "the same sheets and kinds of change");
+    assert!(a.iter().all(|(page, _)| *page == num) && a.iter().any(|(_, kind)| kind == "entfallen"), "{a:?}");
+    assert_eq!(revision_rows(&k)[1].4, vec![num]);
+    assert_eq!(revision_rows(&k)[1].4, revision_rows(&ewf)[1].4);
+
+    // marks and the compare view of the sheet
+    let marks = k.doc.rev_marks(None);
+    assert!(marks.open && marks.id == "r002" && marks.index == "A", "{marks:?}");
+    assert!(marks.marks.iter().all(|m| m.page == num) && marks.marks.iter().any(|m| m.kind == "entfallen" && m.old_box.is_some()), "{:?}", marks.marks);
+    assert_eq!(k.doc.rev_marks(None), marks, "kept for the same state");
+    let kinds = |w: &mut Workspace| -> Vec<String> {
+        let mut v: Vec<String> = w.doc.rev_compare("r001", num).unwrap().changes.iter().map(|c| c.kind.clone()).collect();
+        v.sort();
+        v.dedup();
+        v
+    };
+    assert_eq!(kinds(&mut k), kinds(&mut ewf));
+    assert_ne!(k.doc.rev_old_page_bytes("r001", num).unwrap(), k.doc.page_bytes(num).0, "the sheet was drawn differently then");
+    assert!(k.doc.rev_old_page_bytes("r001", 9999).is_err() && k.doc.rev_old_page_bytes("r002", num).is_err() && k.doc.rev_compare("x", num).is_err());
+    assert!(!k.flags().dirty || k.flags().can_undo, "looking at the marks changes nothing");
+
+    // a hand-written entry stays, also when the list is made again
+    for w in [&mut ewf, &mut k] {
+        assert!(w.doc.rev_add_manual(num, "Handeintrag", Some([100.0, 100.0, 200.0, 160.0])).expect("manual").message.contains("eingetragen"));
+        w.doc.rev_refresh().unwrap();
+        assert_eq!(w.doc.rev_entries("r002").iter().filter(|c| c.manual).count(), 1);
+    }
+
+    // the revision PDF: the list of changes and the changed sheet
+    let f = p.dir().join("rev.pdf");
+    let r = kxcore::exec_arg(&mut k, "out.revpdf", Some(&format!("datei={}", f.display())));
+    assert!(r.ok && std::fs::read(&f).unwrap().starts_with(b"%PDF"), "{}", r.message);
+    assert!(!kxcore::exec_arg(&mut k, "out.revpdf", None).ok, "no file named");
+
+    // the release: the index goes on the changed sheets, the state is kept, one undo step, a version records it
+    let (idx_of, plain) = (|w: &Workspace, n: i64| w.doc.page_props(n).unwrap().idx, k.doc.page_nums().into_iter().find(|n| *n != num).unwrap());
+    assert_eq!(idx_of(&k, num), idx_of(&ewf, num));
+    let idx_before = idx_of(&k, num);
+    let o = k.rev_release().expect("release");
+    assert!(o.message.contains("Revision A freigegeben"), "{}", o.message);
+    ewf.rev_release().expect("release");
+    assert_eq!(idx_of(&k, num), "A");
+    assert_eq!(idx_of(&k, num), idx_of(&ewf, num));
+    assert_eq!(idx_of(&k, plain), idx_of(&ewf, plain));
+    assert_eq!(revision_rows(&k).iter().map(|r| (r.0.as_str(), r.2)).collect::<Vec<_>>(), [("-", true), ("A", true)]);
+    assert_eq!(changed_kinds(&k, "r002").first().map(|c| c.0), Some(num));
+    assert!(!k.flags().dirty, "the release saves");
+    assert_eq!(Workspace::open(&p.path().with_extension("kxs")).doc.page_props(num).unwrap().idx, "A", "kept in the file");
+    let release = k.doc.versions().rows.iter().find(|r| r.message == "Revision A freigegeben").map(|r| r.tag.clone());
+    assert_eq!(release, Some(Some("A".into())));
+    assert_eq!(ewf.doc.versions().rows.iter().map(|r| r.message.clone()).collect::<Vec<_>>(), k.doc.versions().rows.iter().map(|r| r.message.clone()).collect::<Vec<_>>());
+    assert!(exec(&mut k, "edit.undo").ok);
+    assert_eq!(idx_of(&k, num), idx_before, "one step takes the index back");
+    assert!(exec(&mut k, "edit.redo").ok);
+
+    // the released state is the old one now: no question while nothing differs, a question when it does
+    for w in [&mut ewf, &mut k] {
+        let ask = w.doc.rev_open_ask();
+        assert!(ask.ask && ask.differs == 0 && ask.last_index == "A", "{ask:?}");
+    }
+    for w in [&mut ewf, &mut k] {
+        w.select_ids(num, [text]);
+        assert!(kxcore::exec_arg(w, "text.set", Some(&format!("{}\nNach der Freigabe", text.as_u32()))).ok);
+        assert!(w.doc.rev_open_ask().differs > 0);
+    }
+}
+
+/// Saving under another name writes the whole schematic and the companion folder (versions, revisions) to the new
+/// place and leaves the old one as it was saved.
+#[test]
+fn saving_under_another_name_works_on_a_kloxy_schematic_as_on_its_original() {
+    let _einst = kxcore::settings::SettingsHere::enter();
+    let (mut ewf, mut k, p) = pair("kxs-saveas");
+    let dir = p.path().with_extension("kxs");
+    let (num, device) = turnable(&mut ewf, |_| true);
+    assert!(exec(&mut ewf, "file.save").ok);
+    for w in [&mut ewf, &mut k] {
+        assert!(kxcore::exec_arg(w, "ver.save", Some("Ausgang")).ok);
+        w.select_ids(num, device.iter().copied());
+        assert!(exec(w, "mod.rotate").ok);
+    }
+    let turned = state(&k, num);
+    let saved = kxkxp::io::folder_files(&dir).expect("files");
+    assert!(!kxcore::exec_arg(&mut k, "file.saveas", None).ok, "no name");
+
+    let target = p.dir().join("Kopie.kxs");
+    let r = kxcore::exec_arg(&mut k, "file.saveas", Some(&target.display().to_string()));
+    assert!(r.ok, "{}", r.message);
+    let r = kxcore::exec_arg(&mut ewf, "file.saveas", Some(&p.dir().join("Kopie.ewf").display().to_string()));
+    assert!(r.ok, "{}", r.message);
+    assert_eq!(k.doc.path.as_deref(), Some(target.as_path()));
+    assert!(!k.flags().dirty && !ewf.flags().dirty && k.flags().can_undo == ewf.flags().can_undo);
+    assert_eq!(state(&Workspace::open(&target), num), turned, "the copy has the turn");
+    assert_eq!(kxkxp::io::folder_files(&dir).expect("files"), saved, "the old schematic stays as it was saved");
+    assert_ne!(state(&Workspace::open(&dir), num), turned);
+    // the versions go along; the old folder keeps its own
+    assert!(kxsdk::files::companion_dir(&target).join("versionen").is_dir());
+    assert!(kxsdk::files::companion_dir(&dir).join("versionen").is_dir());
+    assert_eq!(version_rows(&k), version_rows(&ewf));
+    assert!(!k.doc.versions().rows.is_empty());
+    // the open schematic is the copy now: saving again goes there
+    assert!(exec(&mut k, "edit.undo").ok && exec(&mut k, "file.save").ok);
+    assert_ne!(state(&Workspace::open(&target), num), turned);
+    assert_eq!(kxkxp::io::folder_files(&dir).expect("files"), saved);
+    // a target that exists is not overwritten; a name without the ending gets it
+    let r = kxcore::exec_arg(&mut k, "file.saveas", Some(&dir.display().to_string()));
+    assert!(!r.ok, "{}", r.message);
+    assert_eq!(k.doc.path.as_deref(), Some(target.as_path()));
+    let r = kxcore::exec_arg(&mut k, "file.saveas", Some(&p.dir().join("Ohne").display().to_string()));
+    assert!(r.ok && k.doc.path.as_deref() == Some(p.dir().join("Ohne.kxs").as_path()) && p.dir().join("Ohne.kxs").is_dir(), "{}", r.message);
+}
+
+/// The project texts are set by `proj.data`, in one undo step, and are kept by saving.
+#[test]
+fn project_data_sets_the_project_texts_on_a_kloxy_schematic_as_on_its_original() {
+    let _einst = kxcore::settings::SettingsHere::enter();
+    let (mut ewf, mut k, p) = pair("kxs-projdata");
+    let start = k.project_data().header;
+    assert_eq!(start, ewf.project_data().header);
+    for w in [&mut ewf, &mut k] {
+        let r = kxcore::exec_arg(w, "proj.data", Some("nummer=P-77;name=Halle Nord;web=www.test.ch"));
+        assert!(r.ok, "{}", r.message);
+    }
+    let want = ["P-77".to_string(), "Halle Nord".to_string(), "www.test.ch".to_string()];
+    assert_eq!(k.project_data().header, want);
+    assert_eq!(ewf.project_data().header, want);
+    assert!(k.flags().dirty && k.flags().can_undo);
+    let shown = k.project_data();
+    assert_eq!(shown.attributes.iter().map(|a| a.value.as_str()).collect::<Vec<_>>(), ["P-77", "Halle Nord", "www.test.ch"]);
+    // the same again: no change, no step
+    let again = kxcore::exec_arg(&mut k, "proj.data", Some("nummer=P-77"));
+    assert!(again.ok && again.message.contains("unverändert"), "{}", again.message);
+    // an attribute a kloxy schematic cannot keep is refused and changes nothing
+    let r = kxcore::exec_arg(&mut k, "proj.data", Some("+Bauherr=Muster"));
+    assert!(!r.ok, "{}", r.message);
+    assert_eq!(k.project_data().header, want);
+    // one undo step brings every text back, one redo does them again
+    for w in [&mut ewf, &mut k] {
+        assert!(exec(w, "edit.undo").ok);
+        assert_eq!(w.project_data().header, start);
+    }
+    assert!(!k.flags().can_undo, "one step");
+    for w in [&mut ewf, &mut k] {
+        assert!(exec(w, "edit.redo").ok);
+        assert_eq!(w.project_data().header, want);
+    }
+    // saved with the schematic
+    assert!(exec(&mut k, "file.save").ok);
+    assert_eq!(Workspace::open(&p.path().with_extension("kxs")).project_data().header, want);
+}
+
+/// A company profile applied to the open schematic sets its project texts.
+#[test]
+fn applying_the_company_profile_sets_the_project_texts_on_a_kloxy_schematic_as_on_its_original() {
+    let _einst = kxcore::settings::SettingsHere::enter();
+    let (mut ewf, mut k, _p) = pair("kxs-company");
+    let firm = kxtest::Temp::new("kxs-company-dir");
+    let _firm = kxcore::projdata::CompanyDirHere::enter(firm.path());
+    // a profile with a text that goes to the project head
+    let mut profile = kxsdk::standard::company::CompanyProfile::default();
+    profile.attributes.push(kxsdk::project::sidecar::Attribute { label: "Projektname".into(), value: "Aus dem Profil".into(), target: kxsdk::project::sidecar::Target::Header(1) });
+    profile.save(firm.path()).expect("profile saved");
+    let start = k.project_data().header;
+    assert_ne!(start[1], "Aus dem Profil");
+    for w in [&mut ewf, &mut k] {
+        let r = kxcore::exec_arg(w, "proj.company", Some("anwenden"));
+        assert!(r.ok, "{}", r.message);
+    }
+    assert_eq!(k.project_data().header[1], "Aus dem Profil");
+    assert_eq!(k.project_data().header, ewf.project_data().header);
+    assert!(k.flags().can_undo);
+    assert!(exec(&mut k, "edit.undo").ok);
+    assert_eq!(k.project_data().header, start, "one step");
+}
+
+/// Fixed texts are translated with a table, in one undo step.
+#[test]
+fn translating_replaces_the_free_texts_on_a_kloxy_schematic_as_on_its_original() {
+    let _einst = kxcore::settings::SettingsHere::enter();
+    let (mut ewf, mut k, p) = pair("kxs-translate");
+    let (num, _) = turnable(&mut ewf, |m| m.texts.iter().any(|t| !t.text.contains('\n') && t.text.chars().any(char::is_alphabetic)));
+    let word = k.doc.model(num).unwrap().texts.iter().find(|t| !t.text.contains('\n') && t.text.chars().any(char::is_alphabetic)).map(|t| t.text.clone()).unwrap();
+    let table = p.dir().join("Texte_zz.txt");
+    std::fs::write(&table, format!("Zweitsprache\n\n*{word}\n>Translated\n")).unwrap();
+    let start = state(&k, num);
+    let arg = format!("sprache={}", table.display());
+    for w in [&mut ewf, &mut k] {
+        let r = kxcore::exec_arg(w, "proj.translate", Some(&arg));
+        assert!(r.ok && r.message.contains("übersetzt"), "{}", r.message);
+    }
+    assert_eq!(state(&k, num), state(&ewf, num));
+    assert!(k.doc.model(num).unwrap().texts.iter().any(|t| t.text == "Translated"));
+    assert!(!k.doc.model(num).unwrap().texts.iter().any(|t| t.text == word));
+    // nothing more to replace: no step
+    let r = kxcore::exec_arg(&mut k, "proj.translate", Some(&arg));
+    assert!(r.ok && r.message.contains("nichts zu ersetzen"), "{}", r.message);
+    assert!(exec(&mut k, "edit.undo").ok);
+    assert_eq!(state(&k, num), start, "one step brings every text back");
+    assert!(!k.flags().can_undo);
+    // back with the reversed table
+    assert!(exec(&mut k, "edit.redo").ok);
+    let r = kxcore::exec_arg(&mut k, "proj.translate", Some(&format!("{arg};richtung=zurück")));
+    assert!(r.ok && r.message.contains("zurückübersetzt"), "{}", r.message);
+    assert_eq!(state(&k, num), start);
+}
