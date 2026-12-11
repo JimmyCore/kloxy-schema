@@ -91,10 +91,12 @@ would be a binary of its own to build and start). Exception: `kxtest/tests/sperr
 | Crate | Areas under `tests/it/` |
 |---|---|
 | `kxcore` | `ki`, `zeichnen`, `geraete`, `projekt`, `listen`, `symbole`, `prinzip`, `sps`, `kern` |
-| `kxewf` | `korpus`, `netze`, `leitungen`, `geraete`, `blatt`, `listen`, `architektur`; shared helpers in `common.rs` |
+| `kxewf` | `korpus`, `netze`, `leitungen`, `geraete`, `blatt`, `listen`, `architektur`, `untrusted`; shared helpers in `common.rs` |
 | `kxsdk` | `tools` (helper `Fx` in `fx.rs`) |
 | `kxcatalog` | `catalog`, `types`, `import`, `search`; shared helpers in `common.rs` |
 | `kxproject` | `project` (helper `sample()`, `ok`, `refused` in `fixture.rs`), `fields` |
+| `kxkxp` | `format` (fixture in `fixture.rs`), `untrusted` |
+| `kxadapter` | `adapter`, `ewf`, `untrusted` |
 
 **By function, never by origin.** The file is named after what it checks: `zeichnen/einfuegen.rs`,
 `zeichnen/griffe.rs`, `geraete/artikel.rs`, `sps/station.rs`, `projekt/csv.rs`.
@@ -216,6 +218,13 @@ A running app for testing gets its own `APPDATA` and `WEBVIEW2_USER_DATA_FOLDER`
   two calls coming quickly enough.
 - **Messages in `assert!`** say what was expected and show the value: `assert!(r.ok, "{}", r.message)`.
 - **Output is no check.** `println!` for measuring is fine but never replaces an `assert!`.
+
+- **A reader of files from outside** (EWF, kloxy, later DXF and IFC) gets limits as named constants and an area
+  `untrusted` with two kinds of tests. `limits.rs`: a file over each limit is refused with a message that names it, and
+  crafted numbers and nesting give an error. `fuzz.rs`: `kxtest::fuzz` damages real files in a seeded way (cut, flipped,
+  doubled, dropped, huge numbers, deep nesting, invalid UTF-8) and runs the reader on a thread of its own; a panic or a
+  run over the time limit fails the test and names the saved input. A few hundred inputs run in the check, the long run
+  is a deep probe (`tief_…`, `KXFUZZ_CASES` and `KXFUZZ_SEED` change it). A new reader is added to these files.
 
 ## 6. Ratchets
 

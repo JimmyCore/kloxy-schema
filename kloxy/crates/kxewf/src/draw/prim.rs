@@ -10,8 +10,8 @@ pub use kxmodel::P;
 pub fn parse_color(s: &str) -> Color {
     let s = s.trim();
     if let Some(h) = s.strip_prefix('&') {
-        if h.len() >= 6 {
-            let h = &h[h.len() - 6..];
+        // the last six characters; the cut may fall inside a character of a damaged file
+        if let Some(h) = h.len().checked_sub(6).and_then(|from| h.get(from..)) {
             let v = u32::from_str_radix(h, 16).unwrap_or(0);
             return Color((v >> 16) as u8, (v >> 8) as u8, v as u8);
         }
@@ -71,5 +71,13 @@ mod tests {
     fn colors() {
         assert_eq!(parse_color("&00EC1B24"), Color(0xEC, 0x1B, 0x24));
         assert_eq!(parse_color("0"), Color::BLACK);
+    }
+
+    #[test]
+    fn a_damaged_colour_is_black_not_a_panic() {
+        // the sixth character from the end lies inside a letter with two bytes
+        assert_eq!(parse_color("&00707ÄÄÄ070"), Color::BLACK);
+        assert_eq!(parse_color("&Ä"), Color::BLACK);
+        assert_eq!(parse_color("&12345"), Color::BLACK);
     }
 }

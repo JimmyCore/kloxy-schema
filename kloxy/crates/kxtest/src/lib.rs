@@ -15,6 +15,8 @@
 //! let _firma = kxcore::projdata::CompanyDirHere::enter(p.firma());
 //! ```
 
+pub mod fuzz;
+
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 

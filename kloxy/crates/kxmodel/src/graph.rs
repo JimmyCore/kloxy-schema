@@ -18,9 +18,14 @@ use std::collections::{HashMap, HashSet, VecDeque};
 /// A point in key units (0.1 pt): equal keys are the same point.
 pub type Pt = (i64, i64);
 
-/// The key of a point (rounded to 0.1 pt).
+/// Largest key value (2^29, some 50 million pt: far beyond any sheet). A point from a crafted file lies inside, so
+/// that products of key differences cannot overflow.
+const KEY_LIMIT: f64 = 536_870_912.0;
+
+/// The key of a point (rounded to 0.1 pt, held to `±KEY_LIMIT`; not a number is 0).
 pub fn key(p: P) -> Pt {
-    ((p[0] * 10.0).round() as i64, (p[1] * 10.0).round() as i64)
+    let k = |v: f64| (v * 10.0).round().clamp(-KEY_LIMIT, KEY_LIMIT) as i64;
+    (k(p[0]), k(p[1]))
 }
 
 /// The point of a key.

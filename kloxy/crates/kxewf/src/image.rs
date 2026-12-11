@@ -10,16 +10,31 @@ use std::sync::Arc;
 
 pub use kxmodel::draw::{Raster, SharedRaster};
 
+/// Most pixels of a picture the readers decode (32 million, 128 MB as RGBA). A logo or a scan on a sheet has a few
+/// million; a file that announces more is refused before anything is allocated.
+pub const MAX_IMAGE_PIXELS: usize = 32 * 1024 * 1024;
+
+fn too_big() -> std::io::Error {
+    std::io::Error::new(std::io::ErrorKind::InvalidData, format!("Das Bild ist zu gross: erlaubt sind höchstens {} Millionen Bildpunkte.", MAX_IMAGE_PIXELS / (1024 * 1024)))
+}
+
 /// Decodes a PNG file into RGBA.
 pub fn decode_png(bytes: &[u8]) -> std::io::Result<Raster> {
     let err = |e: png::DecodingError| std::io::Error::new(std::io::ErrorKind::InvalidData, e.to_string());
     let mut dec = png::Decoder::new(bytes);
     dec.set_transformations(png::Transformations::normalize_to_color8() | png::Transformations::ALPHA);
+    dec.set_limits(png::Limits { bytes: MAX_IMAGE_PIXELS * 4 });
     let mut reader = dec.read_info().map_err(err)?;
+    if reader.output_buffer_size() > MAX_IMAGE_PIXELS * 8 {
+        return Err(too_big());
+    }
     let mut buf = vec![0; reader.output_buffer_size()];
     let info = reader.next_frame(&mut buf).map_err(err)?;
     let (w, h) = (info.width, info.height);
-    let px = (w * h) as usize;
+    let px = w as usize * h as usize;
+    if px > MAX_IMAGE_PIXELS {
+        return Err(too_big());
+    }
     let rgba = match info.color_type {
         png::ColorType::Rgba => buf[..px * 4].to_vec(),
         png::ColorType::Rgb => buf[..px * 3].chunks(3).flat_map(|c| [c[0], c[1], c[2], 255]).collect(),
@@ -121,11 +136,11 @@ fn image_streams(pdf: &[u8]) -> Vec<(Vec<u8>, Vec<u8>)> {
         if pdf.get(ds) == Some(&b'\n') {
             ds += 1;
         }
-        let len = num_after(&dict, b"/Length").unwrap_or(0) as usize;
-        if ds + len <= pdf.len() {
-            out.push((dict, pdf[ds..ds + len].to_vec()));
-        }
-        pos = ds + len;
+        let len = num_after(&dict, b"/Length").and_then(|n| usize::try_from(n).ok()).unwrap_or(0);
+        // a length past the end of the file ends the search
+        let Some(end) = ds.checked_add(len).filter(|e| *e <= pdf.len()) else { break };
+        out.push((dict, pdf[ds..end].to_vec()));
+        pos = end;
     }
     out
 }
@@ -134,14 +149,16 @@ fn image_streams(pdf: &[u8]) -> Vec<(Vec<u8>, Vec<u8>)> {
 pub fn pdf_raster(pdf: &[u8]) -> Option<Raster> {
     let streams = image_streams(pdf);
     let (rgb_dict, rgb_data) = streams.iter().find(|(d, _)| find(d, b"/DeviceRGB").is_some() && find(d, b"/FlateDecode").is_some())?;
-    let w = num_after(rgb_dict, b"/Width")? as u32;
-    let h = num_after(rgb_dict, b"/Height")? as u32;
-    let rgb = miniz_oxide::inflate::decompress_to_vec_zlib(rgb_data).ok()?;
-    if rgb.len() < (w * h * 3) as usize {
+    let w = u32::try_from(num_after(rgb_dict, b"/Width")?).ok()?;
+    let h = u32::try_from(num_after(rgb_dict, b"/Height")?).ok()?;
+    // the size the file announces is checked before the stream is unpacked
+    let px = (w as usize).checked_mul(h as usize).filter(|p| *p <= MAX_IMAGE_PIXELS)?;
+    let rgb = miniz_oxide::inflate::decompress_to_vec_zlib_with_limit(rgb_data, px * 3).ok()?;
+    if rgb.len() < px * 3 {
         return None;
     }
-    let alpha = streams.iter().find(|(d, _)| find(d, b"/DeviceGray").is_some()).and_then(|(_, d)| miniz_oxide::inflate::decompress_to_vec_zlib(d).ok()).filter(|a| a.len() >= (w * h) as usize);
-    let rgba = (0..(w * h) as usize).flat_map(|i| [rgb[i * 3], rgb[i * 3 + 1], rgb[i * 3 + 2], alpha.as_ref().map(|a| a[i]).unwrap_or(255)]).collect();
+    let alpha = streams.iter().find(|(d, _)| find(d, b"/DeviceGray").is_some()).and_then(|(_, d)| miniz_oxide::inflate::decompress_to_vec_zlib_with_limit(d, px).ok()).filter(|a| a.len() >= px);
+    let rgba = (0..px).flat_map(|i| [rgb[i * 3], rgb[i * 3 + 1], rgb[i * 3 + 2], alpha.as_ref().map(|a| a[i]).unwrap_or(255)]).collect();
     Some(Raster { w, h, rgba })
 }
 
@@ -149,10 +166,13 @@ pub fn pdf_raster(pdf: &[u8]) -> Option<Raster> {
 pub fn decode_jpeg(bytes: &[u8]) -> Option<Raster> {
     use zune_core::{colorspace::ColorSpace, options::DecoderOptions};
     let mut d = zune_jpeg::JpegDecoder::new_with_options(bytes, DecoderOptions::default().jpeg_set_out_colorspace(ColorSpace::RGBA));
-    let rgba = d.decode().ok()?;
+    // the size the file announces is checked before the pixels are allocated
+    d.decode_headers().ok()?;
     let info = d.info()?;
     let (w, h) = (info.width as u32, info.height as u32);
-    (rgba.len() >= (w * h * 4) as usize).then_some(Raster { w, h, rgba })
+    let px = (w as usize).checked_mul(h as usize).filter(|p| *p <= MAX_IMAGE_PIXELS)?;
+    let rgba = d.decode().ok()?;
+    (rgba.len() >= px * 4).then_some(Raster { w, h, rgba })
 }
 
 /// Verkleinert auf höchstens `w × h` Pixel (Mittelwert der Flächen, Seitenverhältnis bleibt).

@@ -87,23 +87,31 @@ pub fn wrap_text_set(s: &str, size: f64, width: f64, bold: bool, kern: f64) -> S
     if width <= 0.0 {
         return s.to_string();
     }
-    let text_width = |t: &str, size: f64| text_width_set(t, size, bold, kern);
     let limit = width + 0.5;
     let mut out = Vec::new();
     for para in s.split('\n') {
-        if text_width(para, size) <= limit || !para.trim().contains(' ') {
+        if text_width_set(para, size, bold, kern) <= limit || !para.trim().contains(' ') {
             out.push(para.to_string());
             continue;
         }
+        // the width of the line so far is kept, summed in the order the text is read: every word costs its own length
+        let em_sum = |t: &str, from: f64| t.chars().fold(from, |acc, c| acc + helv_em(c, bold));
+        let width_of = |sum: f64, chars: usize| sum * size + kern * size * (chars as f64 - 1.0).max(0.0);
         let mut cur = String::new();
+        let (mut sum, mut chars, mut blank) = (0.0, 0usize, true);
         for (wi, word) in para.split(' ').enumerate() {
             // leading spaces count for the width (EWF measures them)
-            let cand = if wi == 0 { word.to_string() } else { format!("{cur} {word}") };
-            if !cur.trim().is_empty() && text_width(&cand, size) > limit {
-                out.push(cur);
-                cur = word.to_string();
+            let (cand_sum, cand_chars) = if wi == 0 { (em_sum(word, 0.0), word.chars().count()) } else { (em_sum(word, sum + helv_em(' ', bold)), chars + 1 + word.chars().count()) };
+            if !blank && width_of(cand_sum, cand_chars) > limit {
+                out.push(std::mem::take(&mut cur));
+                cur.push_str(word);
+                (sum, chars, blank) = (em_sum(word, 0.0), word.chars().count(), word.trim().is_empty());
             } else {
-                cur = cand;
+                if wi > 0 {
+                    cur.push(' ');
+                }
+                cur.push_str(word);
+                (sum, chars, blank) = (cand_sum, cand_chars, blank && word.trim().is_empty());
             }
         }
         out.push(cur);
@@ -164,6 +172,52 @@ mod tests {
         assert_eq!(wrap_text("Motorschutzschalter", 10.0, 20.0), "Motorschutzschalter", "a word without spaces is not broken");
         assert!(text_width_set("bold", 10.0, true, 0.0) > text_width_set("bold", 10.0, false, 0.0));
         assert!(text_width_set("WW", 10.0, false, -0.1) < text_width_set("WW", 10.0, false, 0.0), "negative spacing sets tighter");
+    }
+
+    /// The plain way to wrap, which sets every candidate line anew (slow for long texts).
+    fn wrap_reference(s: &str, size: f64, width: f64, bold: bool, kern: f64) -> String {
+        let limit = width + 0.5;
+        let mut out = Vec::new();
+        for para in s.split('\n') {
+            if text_width_set(para, size, bold, kern) <= limit || !para.trim().contains(' ') {
+                out.push(para.to_string());
+                continue;
+            }
+            let mut cur = String::new();
+            for (wi, word) in para.split(' ').enumerate() {
+                let cand = if wi == 0 { word.to_string() } else { format!("{cur} {word}") };
+                if !cur.trim().is_empty() && text_width_set(&cand, size, bold, kern) > limit {
+                    out.push(cur);
+                    cur = word.to_string();
+                } else {
+                    cur = cand;
+                }
+            }
+            out.push(cur);
+        }
+        out.join("\n")
+    }
+
+    #[test]
+    fn wrapping_gives_what_setting_every_candidate_anew_gives_and_a_huge_text_is_fast() {
+        let words = ["Motor", "", "Pumpe", " ", "Nord", "Halle", "WWWW", "i", "Zuleitung", "\t", "ä"];
+        let mut seed = 12345u64;
+        let mut next = |n: usize| {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) as usize % n
+        };
+        for _ in 0..300 {
+            let text: Vec<String> = (0..1 + next(30)).map(|_| words[next(words.len())].to_string()).collect();
+            let text = text.join(if next(4) == 0 { "  " } else { " " });
+            let (size, width, bold, kern) = (6.0 + next(10) as f64, 10.0 + next(120) as f64, next(2) == 1, [0.0, 0.05, -0.05][next(3)]);
+            assert_eq!(wrap_text_set(&text, size, width, bold, kern), wrap_reference(&text, size, width, bold, kern), "{text:?} {size} {width} {bold} {kern}");
+        }
+        // a hundred thousand words and spaces in a small box
+        let long = "ab ".repeat(100_000);
+        let t = std::time::Instant::now();
+        assert!(wrap_text_set(&long, 10.0, 40.0, false, 0.0).lines().count() > 1000);
+        assert!(wrap_text_set(&" ".repeat(100_000), 10.0, 40.0, false, 0.0).len() >= 100_000);
+        assert!(t.elapsed().as_secs() < 2, "{:?}", t.elapsed());
     }
 
     #[test]

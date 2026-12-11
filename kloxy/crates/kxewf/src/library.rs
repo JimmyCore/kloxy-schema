@@ -33,8 +33,13 @@ pub struct Library {
     pub sectors: Vec<Sector>,
 }
 
+/// A name an index may give to a folder or a file of the library: one path part, never `..` or a drive.
+fn is_part(name: &str) -> bool {
+    !name.is_empty() && name != ".." && name != "." && !name.contains(['/', '\\', ':'])
+}
+
 fn read_index(p: &Path) -> Vec<(String, String)> {
-    let Ok(d) = std::fs::read(p) else { return vec![] };
+    let Ok(d) = crate::raw::read_limited(p) else { return vec![] };
     let t = text::decode(&d);
     t.lines()
         .filter_map(|l| {
@@ -46,6 +51,7 @@ fn read_index(p: &Path) -> Vec<(String, String)> {
                 l.strip_prefix("item ").map(|r| (r.trim().to_string(), String::new()))
             }
         })
+        .filter(|(code, _)| is_part(code))
         .collect()
 }
 
@@ -126,7 +132,7 @@ pub struct SymbolFile {
 
 impl SymbolFile {
     pub fn load(p: &Path) -> std::io::Result<SymbolFile> {
-        let d = std::fs::read(p)?;
+        let d = crate::raw::read_limited(p)?;
         Self::parse(&d).map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))
     }
 
@@ -217,7 +223,7 @@ pub fn load_articles(dir: &Path) -> Vec<Article> {
     let mut files: Vec<PathBuf> = rd.flatten().map(|e| e.path()).filter(|p| p.extension().map(|e| e.eq_ignore_ascii_case("txt")).unwrap_or(false)).collect();
     files.sort();
     for f in files {
-        let Ok(d) = std::fs::read(&f) else { continue };
+        let Ok(d) = crate::raw::read_limited(&f) else { continue };
         let t = text::decode(&d);
         let mut lines = t.split(['\n', '\r']).filter(|l| !l.trim().is_empty());
         let Some(head) = lines.next() else { continue };

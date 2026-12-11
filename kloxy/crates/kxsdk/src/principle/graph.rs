@@ -92,8 +92,9 @@ pub struct PGraph {
 
 type Pt = (i64, i64);
 
+/// The key of a point, held to a range in which key differences cannot overflow (`kxmodel::graph::key`).
 fn key(p: [f64; 2]) -> Pt {
-    ((p[0] * 10.0).round() as i64, (p[1] * 10.0).round() as i64)
+    kxmodel::graph::key(p)
 }
 
 /// How close a point must be to a pipe to count as on it (pt): the tolerance the editor uses for connections.

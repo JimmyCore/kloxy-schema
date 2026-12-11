@@ -3,6 +3,10 @@
 //! * [`raw`]   – lossless file structure (byte-identical round trip)
 //! * [`num`]   – number list format
 //! * [`text`]  – UTF-8 / MacRoman handling
+//!
+//! The readers take files from outside, so this crate has no `unsafe` code.
+
+#![forbid(unsafe_code)]
 
 pub mod cabview;
 pub mod cloud;

@@ -378,7 +378,7 @@ impl Doc {
     }
 
     pub fn load(path: &std::path::Path) -> std::io::Result<Doc> {
-        let data = std::fs::read(path)?;
+        let data = crate::raw::read_limited(path)?;
         Doc::parse(&data).map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))
     }
 
