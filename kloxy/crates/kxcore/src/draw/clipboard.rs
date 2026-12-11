@@ -81,8 +81,8 @@ impl Workspace {
         self.view.clip().map(|c| c.clip.len())
     }
 
-    /// Selection into the clipboard; devices come along complete. `Err` = message.
-    fn take_copy(&mut self, cut: bool) -> Result<usize, String> {
+    /// The selection as a clip, with its sheet; devices come along complete. `Err` = message.
+    fn clip_of_selection(&self) -> Result<(i64, Clip), String> {
         if self.view.selection().is_empty() {
             return Err("Nichts gewählt.".into());
         }
@@ -94,10 +94,16 @@ impl Workspace {
             _ => return Err("Kein Schema geöffnet.".into()),
         }
         .ok_or("Kopieren nicht möglich.")?;
-        let n = clip.len();
-        if n == 0 {
+        if clip.len() == 0 {
             return Err("Nichts gewählt.".into());
         }
+        Ok((page, clip))
+    }
+
+    /// Selection into the clipboard. `Err` = message.
+    fn take_copy(&mut self, cut: bool) -> Result<usize, String> {
+        let (page, clip) = self.clip_of_selection()?;
+        let n = clip.len();
         self.view.set_clip(ClipState { clip, from: page, cut });
         Ok(n)
     }
@@ -107,6 +113,27 @@ impl Workspace {
 pub fn copy(w: &mut Workspace) -> CommandOut {
     match w.take_copy(false) {
         Ok(n) => ok(w, format!("{n} Objekte kopiert."), vec![]),
+        Err(e) => no(w, e),
+    }
+}
+
+/// `mod.copy`: the selection once more, 20 pt to the right and up, as a paste makes it; the clipboard stays.
+pub fn duplicate(w: &mut Workspace) -> CommandOut {
+    let (page, clip) = match w.clip_of_selection() {
+        Ok(c) => c,
+        Err(e) => return no(w, e),
+    };
+    let fresh = crate::base::settings::retag();
+    let made = match &clip {
+        Clip::Ewf(clip) => paste_ewf(w, page, clip, [20.0, -20.0], fresh),
+        Clip::Kloxy(clip) => paste_kloxy(w, page, clip, [20.0, -20.0], fresh),
+    };
+    match made {
+        Ok((new, _, _)) => {
+            w.select_ids(page, new);
+            w.doc.touch_all();
+            ok(w, "Kopie eingefügt (20 pt versetzt).", vec![page])
+        }
         Err(e) => no(w, e),
     }
 }
