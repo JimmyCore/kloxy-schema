@@ -1,8 +1,7 @@
 ---
 id: BLD
 title: Builders in either format
-status: active
-branch: bld
+status: ready
 ---
 
 ## Goal

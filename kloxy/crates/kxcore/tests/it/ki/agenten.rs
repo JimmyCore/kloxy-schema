@@ -420,3 +420,41 @@ fn a_duplicate_of_the_checker_can_be_saved_and_project_agents_follow_save_as() {
     assert!(w.ai.agents.visible(Some(&new_key)).iter().any(|a| a.id == pid), "im neuen Schema sichtbar");
     assert!(!w.ai.agents.visible(Some(&key)).iter().any(|a| a.id == pid));
 }
+
+// ------------------------------------------------------------------ State report and sending
+
+#[test]
+fn the_state_report_lists_the_drafter_and_the_checker() {
+    let (mut w, _p) = open_copy("state");
+    let snap = w.ai_snapshot();
+    assert!(snap.agents.iter().any(|a| a.name == "Zeichner" && a.draw), "{:?}", snap.agents.iter().map(|a| &a.name).collect::<Vec<_>>());
+    assert!(snap.agents.iter().any(|a| a.name == "Prüfer"));
+}
+
+#[test]
+fn an_agent_has_one_session() {
+    let (mut w, _p) = open_copy("one-session");
+    let id = w.ai_session_for(1).expect("session of the drafter");
+    assert_eq!(w.ai_session_for(1).unwrap(), id, "one session per agent");
+    assert_eq!(w.ai_snapshot().sessions.len(), 1);
+}
+
+#[test]
+fn sending_without_a_key_explains_instead_of_hanging() {
+    let (mut w, _p) = open_copy("no-key");
+    // a provider without a key: the test does not hang but gets a system message at once, or starts
+    let id = w.ai_session_for(1).expect("session of the drafter");
+    let r = w.ai_send(id, "Zeichne eine Pumpe", 102);
+    let snap = w.ai_snapshot();
+    let s = &snap.sessions[0];
+    assert!(s.msgs.iter().any(|m| m.who == "du" && m.text.contains("Pumpe")));
+    match r {
+        Err(e) => assert!(e.contains("Schlüssel") || e.contains("Anbieter"), "{e}"),
+        // with a key set up the request really runs; cancel it at once
+        Ok(()) => {
+            assert_eq!(s.status, "arbeitet");
+            w.ai_stop(id);
+            assert_ne!(w.ai_snapshot().sessions[0].status, "arbeitet");
+        }
+    }
+}

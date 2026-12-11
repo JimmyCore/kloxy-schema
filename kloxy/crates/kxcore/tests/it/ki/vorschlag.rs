@@ -240,3 +240,54 @@ fn what_the_user_reworked_stays_when_the_proposal_goes() {
     assert!(msg.contains("selbst geändert"), "{msg}");
     assert_eq!(device(&w, ai_dev.id).at, shifted(ai_dev.at, STEP, -20.0), "it stays where the user left it");
 }
+
+/// The state report names the open proposal with what is new in it; saving waits until it is accepted, and the accepted
+/// proposal is one undo step.
+#[test]
+fn the_snapshot_names_the_open_proposal_saving_waits_and_accepting_is_one_undo_step() {
+    let (mut w, _p) = mehrzweckhalle("zustandsbild");
+    let z = ai_task(&mut w);
+    let n0 = model(&w).order.len();
+    let sym = w.doc.book.search("schütz", false, 3).first().unwrap().id.clone();
+    let (v, line) = w.ai_tool(z, "place_symbol", &json!({"symbol_id": sym, "x": 300, "y": 400})).expect("place_symbol");
+    assert!(line.contains("platziert"), "{line}");
+    assert!(v["handle"].is_number());
+    assert!(w.proposal_open());
+    let snap = w.ai_snapshot();
+    let p = snap.proposal.expect("proposal in the state report");
+    // the new objects are green (they start at place n0)
+    let mut new: Vec<u64> = model(&w).order[n0..].iter().map(|i| kxewf::model::handle(*i)).collect();
+    new.sort();
+    assert_eq!((p.page, p.new), (PAGE, new));
+    assert!(p.new_objects > 0);
+    assert!(snap.changed.contains(&PAGE), "the sheet counts as changed");
+    // meanwhile the user may not save (but may draw, see above)
+    assert!(!exec(&mut w, "file.save").ok);
+    // accept: one undo step
+    let r = w.accept_proposal();
+    assert!(r.is_ok(), "{r:?}");
+    assert!(!w.proposal_open());
+    assert!(model(&w).order.len() > n0);
+    assert!(w.info().can_undo);
+    assert!(exec(&mut w, "edit.undo").ok);
+    assert_eq!(model(&w).order.len(), n0, "a single undo step takes the proposal back");
+}
+
+/// Discarding is no undo step and leaves nothing to save.
+#[test]
+fn discarding_restores_the_sheet_and_is_no_undo_step() {
+    let (mut w, _p) = mehrzweckhalle("verwerfen-stand");
+    let z = ai_task(&mut w);
+    let before = w.doc.page_bytes(PAGE).0;
+    let n0 = model(&w).order.len();
+    let sym = w.doc.book.search("schütz", false, 3).first().unwrap().id.clone();
+    w.ai_tool(z, "place_symbol", &json!({"symbol_id": sym, "x": 300, "y": 400})).unwrap();
+    w.ai_tool(z, "draw_wire", &json!({"points": [[300, 400], [300, 500]]})).unwrap();
+    assert!(model(&w).order.len() > n0);
+    assert!(w.discard_proposal().is_some());
+    assert_eq!(model(&w).order.len(), n0);
+    assert_eq!(w.doc.page_bytes(PAGE).0, before, "discarding restores the sheet");
+    assert!(!w.info().can_undo, "discarding is no undo step");
+    assert!(!w.info().dirty, "nothing to save");
+    assert!(w.discard_proposal().is_none());
+}

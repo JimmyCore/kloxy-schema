@@ -1,167 +1,136 @@
 //! Clipboard and arrow keys: copy, cut, paste (at the pointer and at the original position), undo, arrow steps. Works
 //! on a copy of the sample project.
 
-use kxcore::{exec, exec_arg, InputEv, Workspace};
+use super::hilfe::*;
 
-/// Foreign data (Schema_A3): for the tests the Mehrzweckhalle cannot express yet.
-fn work_copy_a3(tag: &str) -> kxtest::Projekt {
-    kxtest::Projekt::schema_a3(&format!("clipboard-{tag}"))
-}
+/// The motor `-102M2` on sheet 102.
+const MOTOR: &str = "102M2";
 
-fn count(w: &Workspace, page: i64) -> usize {
-    w.doc.session.as_ref().unwrap().doc(page).unwrap().objects.len()
-}
-
-fn bytes(w: &mut Workspace, page: i64) -> Vec<u8> {
-    w.doc.page_bytes(page).0
-}
-
-/// Device with tag `tag` on sheet `page`: all objects of the group.
+/// The device with tag `tag` on sheet `page`: all its objects selected.
 fn select_device(w: &mut Workspace, page: i64, tag: &str) {
-    let doc = w.doc.session.as_ref().unwrap().doc(page).unwrap();
-    let (a, b) = doc
-        .groups()
-        .into_iter()
-        .find(|(a, b)| doc.objects[*a..=*b].iter().any(|o| o.raw_kind() == "sKen" && o.text().as_deref() == Some(tag)))
-        .unwrap_or_else(|| panic!("{tag} nicht auf Blatt {page}"));
-    w.select(page, (a..=b).collect::<Vec<usize>>());
+    let m = w.doc.session.as_ref().unwrap().model(page).unwrap();
+    let d = m.devices.iter().find(|d| d.tag().trim_start_matches('-') == tag).unwrap_or_else(|| panic!("{tag} not on sheet {page}"));
+    w.select_ids(page, d.members.iter().copied());
 }
 
-/// A point on a selectable device of sheet `page` (closed path with an object).
-fn device_point(w: &mut Workspace, page: i64) -> [f64; 2] {
-    use kxewf::draw::Prim;
-    let items = w.doc.page_items(page);
-    let ok = w.doc.selectable(page);
-    for it in items.iter() {
-        if let (Some(o), Prim::Path { pts, closed: true, .. }) = (it.obj, &it.prim) {
-            if ok(o) && pts.len() >= 4 {
-                return pts[0];
-            }
-        }
-    }
-    panic!("kein Gerät auf Blatt {page}");
+/// Tags of the devices of sheet `page`.
+fn tags(w: &Workspace, page: i64) -> Vec<String> {
+    w.doc.session.as_ref().unwrap().model(page).unwrap().devices.iter().map(|d| d.tag()).collect()
+}
+
+/// Lower left corner of the devices the selection belongs to.
+fn corner(w: &Workspace) -> P {
+    let m = w.doc.session.as_ref().unwrap().model(w.view.sel_page()).unwrap();
+    let sel = w.sel_ids();
+    let bb = m
+        .devices
+        .iter()
+        .filter(|d| d.members.iter().any(|i| sel.contains(i)))
+        .filter_map(|d| d.bbox)
+        .fold([f64::MAX, f64::MAX, f64::MIN, f64::MIN], |b, c| [b[0].min(c[0]), b[1].min(c[1]), b[2].max(c[2]), b[3].max(c[3])]);
+    [bb[0], bb[1]]
 }
 
 /// Selects some device of sheet `page` by clicking it.
-fn select_any_device(w: &mut Workspace, page: i64) -> [f64; 2] {
+fn select_any_device(w: &mut Workspace, page: i64) -> P {
     let p = device_point(w, page);
-    let ev = |kind: &str| InputEv { kind: kind.into(), page, x: p[0], y: p[1], tol: 3.0, shift: false, alt: false, ctrl: false };
-    w.input(ev("down"));
-    w.input(ev("up"));
+    let at = |kind: &str| InputEv { kind: kind.into(), page, x: p[0], y: p[1], tol: 3.0, shift: false, alt: false, ctrl: false };
+    w.input(at("down"));
+    w.input(at("up"));
     assert!(!w.view.selection().is_empty());
     p
 }
 
-fn tags(w: &Workspace, page: i64) -> Vec<String> {
-    w.doc.session.as_ref().unwrap().doc(page).unwrap().objects.iter().filter(|o| o.raw_kind() == "sKen").filter_map(|o| o.text()).collect()
-}
-
-/// Lower left corner of the selection.
-fn corner(w: &Workspace) -> [f64; 2] {
-    let doc = w.doc.session.as_ref().unwrap().doc(w.view.sel_page()).unwrap();
-    let bb = w.sel().iter().filter_map(|i| doc.objects[*i].bbox()).fold([f64::MAX, f64::MAX, f64::MIN, f64::MIN], |b, c| [b[0].min(c[0]), b[1].min(c[1]), b[2].max(c[2]), b[3].max(c[3])]);
-    [bb[0], bb[1]]
-}
-
-/// Working copy of Mehrzweckhalle Nord; hold it as `proj`, it is deleted on drop.
-fn work_copy(tag: &str) -> kxtest::Projekt {
-    kxtest::Projekt::mehrzweckhalle(&format!("review-fixes2-{tag}"))
-}
-
 #[test]
 fn copy_needs_a_selection_and_does_not_touch_the_sheet() {
-    let proj = work_copy_a3("copy");
-    let mut w = Workspace::open(proj.path());
-    w.view.set_sel_page(11);
+    let (mut w, _p) = open("copy");
+    w.view.set_sel_page(PAGE);
     assert!(!exec(&mut w, "edit.copy").ok);
-    assert!(!exec(&mut w, "edit.paste").ok, "leere Zwischenablage");
-    select_device(&mut w, 11, "-M1");
-    let (n0, b0) = (count(&w, 11), bytes(&mut w, 11));
+    assert!(!exec(&mut w, "edit.paste").ok, "empty clipboard");
+    select_device(&mut w, PAGE, MOTOR);
+    let (n0, b0) = (count(&w), bytes(&mut w));
     let r = exec(&mut w, "edit.copy");
     assert!(r.ok, "{}", r.message);
     assert!(r.changed.is_empty() && !r.flags.unwrap().can_undo);
-    assert_eq!((count(&w, 11), bytes(&mut w, 11)), (n0, b0));
-    assert!(w.clip_info().unwrap() > 1, "ein Gerät hat mehrere Objekte");
+    assert_eq!((count(&w), bytes(&mut w)), (n0, b0));
+    assert!(w.clip_info().unwrap() > 1, "a device has several objects");
 }
 
 #[test]
 fn paste_at_the_pointer_lands_there_with_a_new_tag_and_one_undo_step() {
-    let proj = work_copy_a3("paste");
-    let mut w = Workspace::open(proj.path());
-    select_device(&mut w, 11, "-M1");
+    let (mut w, _p) = open("paste");
+    select_device(&mut w, PAGE, MOTOR);
     let from = corner(&w);
     assert!(exec(&mut w, "edit.copy").ok);
-    let (n0, b0) = (count(&w, 11), bytes(&mut w, 11));
-    let r = exec_arg(&mut w, "edit.paste", Some("seite=11;x=700;y=250"));
+    let (n0, b0) = (count(&w), bytes(&mut w));
+    let r = exec_arg(&mut w, "edit.paste", Some(&format!("seite={PAGE};x={};y={}", FAR[0], FAR[1])));
     assert!(r.ok, "{}", r.message);
-    assert!(r.changed.contains(&11));
-    let added = count(&w, 11) - n0;
+    assert!(r.changed.contains(&PAGE));
+    let added = count(&w) - n0;
     assert_eq!(added, w.clip_info().unwrap());
-    assert_eq!(w.view.selection().len(), added, "die neuen Objekte sind gewählt");
-    assert_eq!(w.view.sel_page(), 11);
+    assert_eq!(w.view.selection().len(), added, "the new objects are selected");
+    assert_eq!(w.view.sel_page(), PAGE);
     // the corner of the copy lies at the pointer (snapped to the grid), not at the original
     let at = corner(&w);
-    assert!((at[0] - 700.0).abs() <= 10.0 && (at[1] - 250.0).abs() <= 10.0, "Kopie bei {at:?}, Original bei {from:?}");
+    assert!((at[0] - FAR[0]).abs() <= 10.0 && (at[1] - FAR[1]).abs() <= 10.0, "copy at {at:?}, original at {from:?}");
     // the original keeps its tag, the copy gets a new one
-    let t = tags(&w, 11);
-    assert_eq!(t.iter().filter(|x| x.as_str() == "-M1").count(), 1, "{t:?}");
+    let t = tags(&w, PAGE);
+    assert_eq!(t.iter().filter(|x| x.trim_start_matches('-') == MOTOR).count(), 1, "{t:?}");
     assert!(r.message.contains("Kennzeichen"), "{}", r.message);
     // the report to the UI carries the selection
-    let g = w.take_goto().expect("Sprungbitte");
-    assert_eq!((g.page, g.selection.len()), (11, added));
+    let g = w.take_goto().expect("jump request");
+    assert_eq!((g.page, g.selection.len()), (PAGE, added));
     // one step back
     assert!(exec(&mut w, "edit.undo").ok);
-    assert_eq!(bytes(&mut w, 11), b0);
+    assert_eq!(bytes(&mut w), b0);
 }
 
 #[test]
 fn paste_without_pointer_is_offset_and_original_keeps_the_coordinates() {
-    let proj = work_copy_a3("orig");
-    let mut w = Workspace::open(proj.path());
-    select_device(&mut w, 11, "-M1");
+    let (mut w, _p) = open("orig");
+    select_device(&mut w, PAGE, MOTOR);
     let from = corner(&w);
     assert!(exec(&mut w, "edit.copy").ok);
     let r = exec(&mut w, "edit.paste");
     assert!(r.ok, "{}", r.message);
     let c = corner(&w);
-    assert!((c[0] - from[0] - 20.0).abs() < 0.01 && (c[1] - from[1] + 20.0).abs() < 0.01, "versetzt: {c:?} gegen {from:?}");
+    assert!((c[0] - from[0] - 20.0).abs() < 0.01 && (c[1] - from[1] + 20.0).abs() < 0.01, "offset: {c:?} against {from:?}");
     assert!(exec(&mut w, "edit.undo").ok);
     // original position: same coordinates, also on another sheet
-    let r = exec_arg(&mut w, "edit.paste.orig", Some("seite=12"));
+    let r = exec_arg(&mut w, "edit.paste.orig", Some("seite=103"));
     assert!(r.ok, "{}", r.message);
-    assert_eq!(w.view.sel_page(), 12);
+    assert_eq!(w.view.sel_page(), 103);
     let c = corner(&w);
-    assert!((c[0] - from[0]).abs() < 0.01 && (c[1] - from[1]).abs() < 0.01, "{c:?} gegen {from:?}");
+    assert!((c[0] - from[0]).abs() < 0.01 && (c[1] - from[1]).abs() < 0.01, "{c:?} against {from:?}");
     assert!(exec(&mut w, "edit.undo").ok);
     // invalid input
-    let b_ok = bytes(&mut w, 11);
+    let b_ok = bytes(&mut w);
     assert!(!exec_arg(&mut w, "edit.paste", Some("seite=abc")).ok);
     assert!(!exec_arg(&mut w, "edit.paste", Some("x=nan;y=1")).ok);
     assert!(!exec_arg(&mut w, "edit.paste", Some("seite=999;x=1;y=1")).ok);
-    assert_eq!(bytes(&mut w, 11), b_ok, "Fehlschläge ändern nichts");
+    assert_eq!(bytes(&mut w), b_ok, "failures change nothing");
 }
 
 #[test]
 fn cut_removes_and_paste_brings_the_device_back_with_its_tag() {
-    let proj = work_copy_a3("cut");
-    let mut w = Workspace::open(proj.path());
-    select_device(&mut w, 11, "-M1");
-    let (n0, b0) = (count(&w, 11), bytes(&mut w, 11));
+    let (mut w, _p) = open("cut");
+    select_device(&mut w, PAGE, MOTOR);
+    let (n0, b0) = (count(&w), bytes(&mut w));
     let r = exec(&mut w, "edit.cut");
     assert!(r.ok, "{}", r.message);
     let clip = w.clip_info().unwrap();
-    assert_eq!(count(&w, 11), n0 - clip);
+    assert_eq!(count(&w), n0 - clip);
     assert!(w.view.selection().is_empty());
-    assert!(!tags(&w, 11).iter().any(|t| t == "-M1"));
+    assert!(!tags(&w, PAGE).iter().any(|t| t.trim_start_matches('-') == MOTOR));
     // paste again: the tag is free and stays
-    let r = exec_arg(&mut w, "edit.paste.orig", Some("seite=11"));
+    let r = exec_arg(&mut w, "edit.paste.orig", Some(&format!("seite={PAGE}")));
     assert!(r.ok, "{}", r.message);
-    assert_eq!(count(&w, 11), n0);
-    assert_eq!(tags(&w, 11).iter().filter(|t| t.as_str() == "-M1").count(), 1);
+    assert_eq!(count(&w), n0);
+    assert_eq!(tags(&w, PAGE).iter().filter(|t| t.trim_start_matches('-') == MOTOR).count(), 1);
     // two steps back: the state before cutting
     assert!(exec(&mut w, "edit.undo").ok);
     assert!(exec(&mut w, "edit.undo").ok);
-    assert_eq!(bytes(&mut w, 11), b0);
+    assert_eq!(bytes(&mut w), b0);
 }
 
 #[test]
@@ -174,15 +143,15 @@ fn the_commands_are_registered_in_the_core() {
 
 #[test]
 fn nudge_moves_the_selection_by_grid_steps_and_a_held_key_is_one_undo_step() {
-    let proj = work_copy_a3("nudge");
-    let mut w = Workspace::open(proj.path());
-    select_device(&mut w, 11, "-M1");
+    let (mut w, _p) = open("nudge");
+    let ids = place_free(&mut w, FAR);
+    w.select_ids(PAGE, ids.iter().copied());
     let from = corner(&w);
-    let b0 = bytes(&mut w, 11);
+    let b0 = bytes(&mut w);
     let r = exec_arg(&mut w, "edit.nudge", Some("dx=1;dy=0"));
     assert!(r.ok, "{}", r.message);
     let c = corner(&w);
-    assert!((c[0] - from[0] - 10.0).abs() < 0.01 && (c[1] - from[1]).abs() < 0.01, "{c:?} gegen {from:?}");
+    assert!((c[0] - from[0] - 10.0).abs() < 0.01 && (c[1] - from[1]).abs() < 0.01, "{c:?} against {from:?}");
     // shift: five steps, downwards; a held key = the same step
     for _ in 0..3 {
         w.set_nudge_age(std::time::Duration::ZERO);
@@ -191,9 +160,9 @@ fn nudge_moves_the_selection_by_grid_steps_and_a_held_key_is_one_undo_step() {
     let c = corner(&w);
     assert!((c[1] - from[1] + 150.0).abs() < 0.01, "{c:?}");
     assert!(exec(&mut w, "edit.undo").ok);
-    assert_eq!(bytes(&mut w, 11), b0, "alle Pfeilschritte in einem Schritt zurück");
+    assert_eq!(bytes(&mut w), b0, "all arrow steps back in one step");
     // errors
-    select_device(&mut w, 11, "-M1");
+    w.select_ids(PAGE, ids.iter().copied());
     assert!(!exec_arg(&mut w, "edit.nudge", Some("dx=0;dy=0")).ok);
     assert!(!exec_arg(&mut w, "edit.nudge", Some("dx=abc")).ok);
     assert!(!exec_arg(&mut w, "edit.nudge", Some("dx=1e9")).ok);
@@ -203,27 +172,25 @@ fn nudge_moves_the_selection_by_grid_steps_and_a_held_key_is_one_undo_step() {
 
 #[test]
 fn a_new_selection_starts_a_new_nudge_step() {
-    let proj = work_copy_a3("nudge2");
-    let mut w = Workspace::open(proj.path());
-    select_device(&mut w, 11, "-M1");
+    let (mut w, _p) = open("nudge2");
+    let ids = place_free(&mut w, FAR);
+    w.select_ids(PAGE, ids.iter().copied());
     assert!(exec_arg(&mut w, "edit.nudge", Some("dx=1")).ok);
-    let b1 = bytes(&mut w, 11);
-    select_device(&mut w, 11, "-M1");
-    let mut fewer = w.sel_ids();
+    let b1 = bytes(&mut w);
+    let mut fewer = ids.clone();
     fewer.pop();
-    w.select_ids(11, fewer);
-    // across, not along again: two steps sideways would put each pin of the motor on its neighbour
+    w.select_ids(PAGE, fewer);
     let r = exec_arg(&mut w, "edit.nudge", Some("dy=1"));
     assert!(r.ok, "{}", r.message);
     assert!(exec(&mut w, "edit.undo").ok);
-    assert_eq!(bytes(&mut w, 11), b1, "anderer Auswahl, eigener Schritt");
+    assert_eq!(bytes(&mut w), b1, "another selection, a step of its own");
 }
 
 #[test]
 fn switching_the_schema_keeps_the_clipboard_and_is_refused_while_the_ai_is_busy() {
     let proj = work_copy("switch");
     let mut w = Workspace::open(proj.path());
-    select_any_device(&mut w, 102);
+    select_any_device(&mut w, PAGE);
     assert!(exec(&mut w, "edit.copy").ok);
     assert!(w.clip_info().is_some());
     assert!(w.switch_blocker().is_none());
@@ -238,7 +205,7 @@ fn switching_the_schema_keeps_the_clipboard_and_is_refused_while_the_ai_is_busy(
     let proj = work_copy("switch2");
     let other = Workspace::open(proj.path());
     w.replace_with(other);
-    assert!(w.clip_info().is_some(), "die Zwischenablage bleibt");
-    assert!(w.ai.sessions.iter().any(|s| s.id == sid), "ruhende KI-Sitzungen bleiben");
-    assert!(!w.flags().can_undo, "das neue Schema hat einen eigenen Verlauf");
+    assert!(w.clip_info().is_some(), "the clipboard stays");
+    assert!(w.ai.sessions.iter().any(|s| s.id == sid), "idle AI sessions stay");
+    assert!(!w.flags().can_undo, "the new schema has a history of its own");
 }

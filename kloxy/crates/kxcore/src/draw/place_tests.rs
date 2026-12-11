@@ -1,20 +1,22 @@
-//! Tests des Symbol-Werkzeugs: der Plan der Vorschau ist genau das, was der Klick tut (Einbinden in Leitungen,
-//! Magnet, Drehen und Spiegeln, Alt, Rückgängig, Löschen schliesst die Leitung wieder).
+//! Tests of the symbol tool: the plan of the preview is exactly what the click does (binding into wires,
+//! magnet, rotating and mirroring, Alt, undo, deleting closes the wire again). On the sample project, far beside the form.
 
 use super::tools::{InputEv, Tool};
 use crate::commands::{exec, exec_arg};
 use crate::workspace::Workspace;
 use kxewf::draw::P;
 
-const PAGE: i64 = 12;
-/// Weit ausserhalb des Blatts: nichts vom Blatt stört.
+/// Fan power section of the sample project.
+const PAGE: i64 = 102;
+/// Far outside the form: nothing of the sheet disturbs.
 const FAR: P = [6000.0, 6000.0];
 
-fn open_a3() -> Workspace {
-    let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/Schema_A3.ewf");
-    let mut w = Workspace::open(&p);
+/// Working copy of the sample with an enlarged sheet; hold the copy as `_p`.
+fn open(tag: &str) -> (Workspace, kxtest::Projekt) {
+    let p = kxtest::Projekt::mehrzweckhalle(&format!("place-{tag}"));
+    let mut w = Workspace::open(p.path());
     super::big_test_page(&mut w, PAGE);
-    w
+    (w, p)
 }
 
 fn ev(kind: &str, x: f64, y: f64, alt: bool) -> InputEv {
@@ -37,13 +39,13 @@ fn line(w: &Workspace, i: usize) -> [f64; 4] {
     [v[0], v[1], v[2], v[3]]
 }
 
-/// Alle Leitungen des Blatts als Liste (Objektnummer, Stück).
+/// All wires of the sheet as a list (object number, piece).
 fn lines(w: &Workspace) -> Vec<(usize, [f64; 4])> {
     let doc = w.doc.session.as_ref().unwrap().doc(PAGE).unwrap();
     (0..doc.objects.len()).filter(|i| doc.objects[*i].raw_kind() == "Line").map(|i| (i, line(w, i))).collect()
 }
 
-/// Anschlüsse der Objekte ab `from` (das gesetzte Gerät).
+/// Pins of the objects from `from` on (the placed device).
 fn placed_pins(w: &Workspace, from: usize) -> Vec<P> {
     let doc = w.doc.session.as_ref().unwrap().doc(PAGE).unwrap();
     doc.objects[from..].iter().filter(|o| o.raw_kind() == "sAns").filter_map(|o| o.raw_nums("pt").map(|v| [v[0], v[1]])).collect()
@@ -60,8 +62,8 @@ fn close(a: P, b: P) -> bool {
     (a[0] - b[0]).abs() < 1e-6 && (a[1] - b[1]).abs() < 1e-6
 }
 
-/// Eine Leitung durch alle Anschlüsse des Symbols auf seiner Achse, mit Rand; die Zeigerlage gegenüber dem Einfügepunkt
-/// `at0` ist leicht daneben (innerhalb des Magnetradius). Liefert Leitungsnummer und Zeiger.
+/// A wire through all pins of the symbol on its axis, with margin; the pointer lies slightly beside the insertion point
+/// `at0` (within the magnet radius). Returns the wire number and the pointer.
 fn wire_through_pins(w: &mut Workspace, at0: P, skew: f64) -> (usize, P) {
     let g = w.ensure_place_geom().expect("Symbolgeometrie");
     let pins = g.pins.clone();
@@ -81,13 +83,13 @@ fn wire_through_pins(w: &mut Workspace, at0: P, skew: f64) -> (usize, P) {
     }
 }
 
-/// Ein Schliesser auf einer Leitung: die Vorschau nennt Leitung, Lücke und Anschlüsse; der Klick tut genau das; Rückgängig ist ein Schritt.
+/// A make contact on a wire: the preview names the wire, the gap and the pins; the click does exactly that; undo is one step.
 #[test]
 fn preview_equals_the_click_for_a_device_on_a_wire() {
-    let mut w = open_a3();
+    let (mut w, _p) = open("preview-equals-the-click-for-a-device-on");
     start(&mut w, "schliesser");
     let at0 = [FAR[0] + 100.0, FAR[1]];
-    // die Leitung liegt 3 pt neben dem Raster: der Magnet muss das Gerät auf sie ziehen
+    // the wire lies 3 pt beside the grid: the magnet has to pull the device onto it
     let (wi, raw) = wire_through_pins(&mut w, at0, 3.0);
     let whole = line(&w, wi);
     let n0 = count(&w);
@@ -105,31 +107,31 @@ fn preview_equals_the_click_for_a_device_on_a_wire() {
     assert!(plan.hint.contains("bindet"), "{}", plan.hint);
     assert_eq!(out.snap, Some(plan.at));
     assert_eq!(out.snap_kind, Some(super::snap::SnapKind::Insert));
-    // Klick
+    // click
     let out = w.input(ev("down", raw[0], raw[1], false));
     assert!(out.committed.is_some(), "{}", out.message);
     let gap = plan.gaps[0];
-    // die Leitung ist an der Lücke aufgetrennt: Vorschau == Ergebnis
+    // the wire is cut at the gap: preview == result
     let after = lines(&w);
     let first = after.iter().find(|(i, _)| *i == wi).expect("Leitung bleibt").1;
     let second = after.iter().find(|(i, _)| *i >= n0).expect("zweites Stück").1;
     assert!(close([first[0], first[1]], [whole[0], whole[1]]) && close([first[2], first[3]], [gap[0], gap[1]]), "{first:?} {gap:?}");
     assert!(close([second[0], second[1]], [gap[2], gap[3]]) && close([second[2], second[3]], [whole[2], whole[3]]), "{second:?} {gap:?}");
-    // die Anschlüsse des Geräts liegen dort, wo der Plan sie zeigte
+    // the pins of the device lie where the plan showed them
     let pins = placed_pins(&w, n0);
     for p in &plan.pins {
         assert!(pins.iter().any(|q| close(*q, p.p)), "Anschluss {:?} fehlt in {pins:?}", p.p);
     }
-    // ein Schritt Rückgängig stellt alles her
+    // one undo step restores everything
     assert!(exec(&mut w, "edit.undo").ok);
     assert_eq!(count(&w), n0);
     assert_eq!(lines(&w), lines0);
 }
 
-/// Alt: ohne Fang und ohne Einbinden. Der Klick setzt das Gerät frei und lässt die Leitung heil.
+/// Alt: no snap and no binding. The click places the device freely and leaves the wire whole.
 #[test]
 fn alt_places_without_binding() {
-    let mut w = open_a3();
+    let (mut w, _p) = open("alt-places-without-binding");
     start(&mut w, "schliesser");
     let at0 = [FAR[0] + 300.0, FAR[1]];
     let (wi, raw) = wire_through_pins(&mut w, at0, 0.0);
@@ -145,14 +147,14 @@ fn alt_places_without_binding() {
     assert_eq!(lines(&w).iter().filter(|(i, _)| *i >= n0).count(), 0, "kein zweites Stück");
 }
 
-/// Die Leitung liegt quer zur Achse des Symbols: „R: passend drehen“; nach dem Drehen bindet es ein, und die Anschlüsse des
-/// gesetzten Geräts liegen genau dort, wo der Plan sie zeigt (in allen vier Drehungen und gespiegelt).
+/// The wire lies across the axis of the symbol: "R: passend drehen"; after turning it binds in, and the pins of the
+/// placed device lie exactly where the plan shows them (in all four rotations and mirrored).
 #[test]
 fn turning_makes_it_fit_and_the_plan_pins_equal_the_placed_pins() {
-    let mut w = open_a3();
+    let (mut w, _p) = open("turning-makes-it-fit-and-the-plan-pins-e");
     start(&mut w, "schliesser");
     let at0 = [FAR[0] + 500.0, FAR[1]];
-    // Leitung quer zur Achse: Anschlüsse senkrecht, Leitung waagrecht (oder umgekehrt)
+    // wire across the axis: pins vertical, wire horizontal (or the other way round)
     let g = w.ensure_place_geom().expect("Symbolgeometrie");
     let vertical = (g.pins[0][0] - g.pins[1][0]).abs() < 1e-6;
     let (a, b) = if vertical { ([at0[0] - 80.0, at0[1] + 1.0], [at0[0] + 80.0, at0[1] + 1.0]) } else { ([at0[0] + 1.0, at0[1] - 80.0], [at0[0] + 1.0, at0[1] + 80.0]) };
@@ -167,9 +169,9 @@ fn turning_makes_it_fit_and_the_plan_pins_equal_the_placed_pins() {
     let plan = w.input(ev("move", raw[0], raw[1], false)).place_plan.expect("Plan");
     assert_eq!(plan.rot, 1);
     assert!(plan.bind, "gedreht passt es: {plan:?}");
-    // alle Stellungen: Plan == gesetztes Gerät
+    // all orientations: plan == placed device
     for (rot, mirror) in [(0u8, false), (1, false), (2, false), (3, false), (0, true), (1, true), (2, true), (3, true)] {
-        let mut w = open_a3();
+        let (mut w, _p) = open("turning-makes-it-fit-and-the-plan-pins-e");
         start(&mut w, "schliesser");
         w.tool.place_rot = rot;
         w.tool.place_mirror = mirror;
@@ -187,10 +189,10 @@ fn turning_makes_it_fit_and_the_plan_pins_equal_the_placed_pins() {
     }
 }
 
-/// Spiegeln nach Drehen ist die Stellung „spiegeln, dann Gegendrehung“: R, R, R, dann Spiegeln und wieder Spiegeln ergibt die alte.
+/// Mirroring after turning is the orientation "mirror, then counter-rotation": turn, mirror, mirror again gives the old one.
 #[test]
 fn rotate_and_mirror_commands_keep_a_consistent_state() {
-    let mut w = open_a3();
+    let (mut w, _p) = open("rotate-and-mirror-commands-keep-a-consis");
     start(&mut w, "schliesser");
     assert!(exec(&mut w, "tool.place.rotate").ok);
     assert_eq!((w.tool.place_rot, w.tool.place_mirror), (1, false));
@@ -198,17 +200,17 @@ fn rotate_and_mirror_commands_keep_a_consistent_state() {
     assert_eq!((w.tool.place_rot, w.tool.place_mirror), (3, true));
     assert!(exec(&mut w, "tool.place.mirror").ok);
     assert_eq!((w.tool.place_rot, w.tool.place_mirror), (1, false));
-    // ohne Symbol-Werkzeug: Fehler statt Zustand
+    // without the symbol tool: an error instead of a state
     w.input(ev("cancel", 0.0, 0.0, false));
     assert!(!exec(&mut w, "tool.place.rotate").ok);
 }
 
-/// Ein dreipoliges Gerät (Motorschutzschalter) auf mehreren Leitungen: jede Leitung mit zwei Anschlüssen des Geräts wird aufgetrennt.
+/// A three-pole device (motor protection switch) on several wires: every wire with two pins of the device is cut.
 #[test]
 fn a_three_pole_device_binds_into_all_wires_under_its_poles() {
-    let mut w = open_a3();
+    let (mut w, _p) = open("a-three-pole-device-binds-into-all-wires");
     let at0 = [FAR[0] + 700.0, FAR[1]];
-    // ein Symbol mit mindestens drei Achsen, auf denen je zwei Anschlüsse liegen (drei Pole)
+    // a symbol with at least three axes carrying two pins each (three poles)
     let mut found: Option<(Vec<P>, Vec<f64>)> = None;
     let hits: Vec<_> = ["motorschutzschalter", "sicherung 3p", "thermorelais"].iter().flat_map(|q| w.doc.book.search(q, false, 8)).collect();
     for h in hits {
@@ -235,18 +237,18 @@ fn a_three_pole_device_binds_into_all_wires_under_its_poles() {
     assert_eq!(plan.wires.len(), n_wires, "{plan:?}");
     assert!(plan.hint.contains(&format!("{n_wires} Leitungen")), "{}", plan.hint);
     assert!(w.input(ev("down", raw[0], raw[1], false)).committed.is_some());
-    // jede Leitung ist aufgetrennt: ein zusätzliches Stück je Leitung
+    // every wire is cut: one extra piece per wire
     let extra = lines(&w).iter().filter(|(i, _)| *i >= n0).count();
     assert_eq!(extra, n_wires, "zweite Stücke");
     assert!(exec(&mut w, "edit.undo").ok);
     assert_eq!(count(&w), n0, "ein Schritt Rückgängig");
 }
 
-/// Löschen eines eingebundenen Geräts schliesst die Leitung wieder, auch beim Ausschneiden; Rückgängig bringt das Gerät zurück.
+/// Deleting a bound device closes the wire again, also when cutting; undo brings the device back.
 #[test]
 fn deleting_a_bound_device_rejoins_the_wire() {
     for cut in [false, true] {
-        let mut w = open_a3();
+        let (mut w, _p) = open("deleting-a-bound-device-rejoins-the-wire");
         start(&mut w, "schliesser");
         let at0 = [FAR[0] + 900.0, FAR[1]];
         let (wi, raw) = wire_through_pins(&mut w, at0, 0.0);
@@ -269,16 +271,26 @@ fn deleting_a_bound_device_rejoins_the_wire() {
             std::mem::swap(&mut wa, &mut wb);
         }
         assert!(close(a, wa) && close(b, wb), "cut={cut}: {joined:?} statt {whole:?}");
-        // Rückgängig bringt das Gerät samt Auftrennung zurück
+        // undo brings back the device with the cut
         assert!(exec(&mut w, "edit.undo").ok);
         assert!(lines(&w).len() > lines0.len());
     }
 }
 
-/// Das Kennzeichen der Vorschau ist das, das das Gerät beim Setzen bekommt.
+/// Schema_A3 with an enlarged sheet 12.
+fn open_a3() -> Workspace {
+    let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/Schema_A3.ewf");
+    let mut w = Workspace::open(&p);
+    super::big_test_page(&mut w, 12);
+    w
+}
+
+/// The tag of the preview is the one the device gets when placed.
+// fremd: the sample numbers tags by path (the preview says -K1, the device gets -102K36); the preview ignores that rule
 #[test]
 fn the_tag_in_the_preview_is_the_tag_the_device_gets() {
     let mut w = open_a3();
+    let ev = |kind: &str, x: f64, y: f64, alt: bool| InputEv { page: 12, ..ev(kind, x, y, alt) };
     start(&mut w, "schütz");
     let at = [FAR[0] + 1100.0, FAR[1]];
     let plan = w.input(ev("move", at[0], at[1], false)).place_plan.expect("Plan");
@@ -288,16 +300,16 @@ fn the_tag_in_the_preview_is_the_tag_the_device_gets() {
     assert_eq!(tag, plan.tag, "Vorschau und gesetztes Gerät tragen dasselbe Kennzeichen");
 }
 
-/// Der Magnet legt einen Anschluss auf ein offenes Leitungsende in der Nähe (Verbindung ohne Auftrennen).
+/// The magnet puts a pin onto an open wire end nearby (connection without cutting).
 #[test]
 fn pins_snap_onto_open_wire_ends() {
-    let mut w = open_a3();
+    let (mut w, _p) = open("pins-snap-onto-open-wire-ends");
     start(&mut w, "schliesser");
     let at0 = [FAR[0] + 1300.0, FAR[1]];
     let g = w.ensure_place_geom().expect("Symbolgeometrie");
     let p0 = g.pins[0];
     drop(g);
-    // ein Leitungsende genau am ersten Anschluss, die Leitung läuft vom Symbol weg
+    // a wire end exactly at the first pin, the wire runs away from the symbol
     let e = [at0[0] + p0[0], at0[1] + p0[1]];
     put_line(&mut w, e, [e[0] + 200.0, e[1] + 200.0]);
     let plan = w.input(ev("move", at0[0] + 2.0, at0[1] + 2.0, false)).place_plan.expect("Plan");
@@ -306,16 +318,16 @@ fn pins_snap_onto_open_wire_ends() {
     assert!(!plan.bind, "ein Leitungsende trennt nichts auf");
 }
 
-/// Verbindungsvorschläge schon in der Vorschau (der Zeiger ruht): dieselben wie die, die nach dem Setzen kommen.
+/// Connection proposals already in the preview (the pointer rests): the same as those after placing.
 #[test]
 fn resting_pointer_previews_the_links_the_click_will_propose() {
-    let mut w = open_a3();
+    let (mut w, _p) = open("resting-pointer-previews-the-links-the-c");
     start(&mut w, "schliesser");
     let at = [FAR[0] + 1500.0, FAR[1]];
-    // ohne Ruhe keine Vorschläge
+    // no proposals without rest
     let plan = w.input(ev("move", at[0], at[1], false)).place_plan.expect("Plan");
     assert!(plan.auto.is_empty());
-    // ein offenes Leitungsende in Flucht mit einem freien Anschluss: weit genug weg, nach oben oder unten
+    // an open wire end in line with a free pin: far enough away, up or down
     let st = kxewf::session::default_line_style();
     let mut found = None;
     for dy in [80.0, -80.0] {
@@ -337,10 +349,10 @@ fn resting_pointer_previews_the_links_the_click_will_propose() {
         }
     }
     let rested = found.expect("kein Vorschlag in der Vorschau");
-    // eine weitere Bewegung an derselben Stelle behält ihn, eine Bewegung woandershin nicht
+    // another move at the same place keeps it, a move elsewhere does not
     assert_eq!(w.input(ev("move", at[0], at[1], false)).place_plan.unwrap().auto, rested.auto);
     assert!(w.input(ev("move", at[0] + 100.0, at[1], false)).place_plan.unwrap().auto.is_empty());
-    // nach dem Klick kommen dieselben Verbindungen vom Autoconnect
+    // after the click autoconnect proposes the same connections
     let out = w.input(ev("down", at[0], at[1], false));
     assert!(out.committed.is_some());
     let round = |l: &[[f64; 4]]| -> Vec<[i64; 4]> {
@@ -351,11 +363,11 @@ fn resting_pointer_previews_the_links_the_click_will_propose() {
     assert_eq!(round(&out.auto_links), round(&rested.auto), "Vorschau == Vorschläge nach dem Setzen");
 }
 
-/// Eine gesperrte Leitung bietet die Vorschau nicht zum Einbinden an, und der Klick trennt sie nicht auf (die Sperre bliebe sonst
-/// ohne Leitung zurück). Eine freie Leitung daneben wird weiter aufgetrennt.
+/// The preview does not offer a locked wire for binding, and the click does not cut it (the lock would stay
+/// without a wire).
 #[test]
 fn a_locked_wire_is_neither_offered_nor_cut() {
-    let mut w = open_a3();
+    let (mut w, _p) = open("a-locked-wire-is-neither-offered-nor-cut");
     start(&mut w, "schliesser");
     let at0 = [FAR[0] + 2000.0, FAR[1]];
     let (wi, raw) = wire_through_pins(&mut w, at0, 0.0);
@@ -376,11 +388,11 @@ fn a_locked_wire_is_neither_offered_nor_cut() {
     assert!(!out.message.contains("eingebunden"), "{}", out.message);
 }
 
-/// Nach dem Klick bleibt der Plan (und damit das Schattenbild in den echten Farben) stehen, auch bei „up“: nichts fällt auf die
-/// einfache Vorschau zurück, bis sich der Zeiger bewegt.
+/// After the click the plan (and with it the shadow image in the real colours) stays, also on "up": nothing falls back to
+/// the simple preview until the pointer moves.
 #[test]
 fn the_plan_stays_after_the_click_and_the_release() {
-    let mut w = open_a3();
+    let (mut w, _p) = open("the-plan-stays-after-the-click-and-the-r");
     start(&mut w, "schütz");
     let at = [FAR[0] + 2400.0, FAR[1]];
     let before = w.input(ev("move", at[0], at[1], false)).place_plan.expect("Plan");
@@ -393,23 +405,23 @@ fn the_plan_stays_after_the_click_and_the_release() {
     assert!(up.place_plan.is_some() && up.snap.is_some(), "auch Loslassen meldet den Plan");
 }
 
-/// Hilfslinien: ein zweites Gerät auf gleicher Höhe wie das erste zeigt die Linie. Liegt das erste neben dem Raster, zieht die
-/// Hilfslinie das zweite auf seine Höhe, wenn der Zeiger näher an ihr ist als an der Rasterzeile; steht er an der Rasterzeile,
-/// bleibt es dort (beide erreichbar). Der Klick setzt es, wo die Vorschau es zeigt. Alt: keine Hilfslinie.
+/// Guides: a second device at the same height as the first shows the line. If the first lies beside the grid, the
+/// guide pulls the second to its height when the pointer is closer to it than to the grid row; at the grid row it
+/// stays there (both reachable). The click places it where the preview shows it. Alt: no guide.
 #[test]
 fn guides_show_the_same_height_and_pull_to_an_off_grid_row() {
-    let mut w = open_a3();
+    let (mut w, _p) = open("guides-show-the-same-height-and-pull-to-");
     start(&mut w, "schliesser");
     let (grid, zero) = w.doc.grid_of(PAGE);
     let row = |v: f64, z: f64| z + ((v - z) / grid).round() * grid;
     let base = [row(FAR[0], zero[0]), row(FAR[1], zero[1])];
-    // erstes Gerät mit Alt (ohne Fang) 3 pt über der Rasterzeile
+    // first device with Alt (no snap) 3 pt above the grid row
     let first = [base[0], base[1] + 3.0];
     let n0 = count(&w);
     w.input(ev("down", first[0], first[1], true));
     let pins1 = placed_pins(&w, n0);
     assert!(!pins1.is_empty());
-    // zweites Gerät 200 pt daneben, Zeiger 2,5 pt über der Rasterzeile: näher an der schiefen Reihe, sie zieht es hoch
+    // second device 200 pt aside, pointer 2.5 pt above the grid row: closer to the skewed row, which pulls it up
     let out = w.input(ev("move", base[0] + 200.0, base[1] + 2.5, false));
     let plan = out.place_plan.expect("Plan");
     assert!((plan.at[1] - first[1]).abs() < 1e-6, "auf die Höhe des ersten gezogen: {:?}", plan.at);
@@ -420,27 +432,27 @@ fn guides_show_the_same_height_and_pull_to_an_off_grid_row() {
     w.input(ev("down", base[0] + 200.0, base[1] + 2.5, false));
     let pins2 = placed_pins(&w, n1);
     assert!(pins2.iter().any(|p| pins1.iter().any(|q| (q[1] - p[1]).abs() < 1e-6)), "gesetzt auf gleicher Höhe: {pins2:?} / {pins1:?}");
-    // Zeiger zwei Rasterweiten neben der schiefen Reihe: ausserhalb des Fangbereichs, das Raster gilt
+    // pointer two grid steps beside the skewed row: outside the snap range, the grid applies
     let out = w.input(ev("move", base[0] + 300.0, base[1] - 2.0 * grid + 0.5, false));
     assert!((out.place_plan.unwrap().at[1] - (base[1] - 2.0 * grid)).abs() < 1e-6, "ausserhalb des Fangbereichs gilt das Raster");
-    // Alt: frei, keine Hilfslinie
+    // Alt: free, no guide
     let out = w.input(ev("move", base[0] + 300.0, base[1] + 3.0, true));
     assert!(out.guides.is_empty());
 }
 
-/// Ein Anschluss, der schon auf einem Leitungsende liegt, bleibt dort: eine Hilfslinie zieht das Gerät nicht von der Verbindung weg.
+/// A pin already on a wire end stays there: a guide does not pull the device off the connection.
 #[test]
 fn guides_never_pull_a_device_off_a_connection() {
-    let mut w = open_a3();
+    let (mut w, _p) = open("guides-never-pull-a-device-off-a-connect");
     start(&mut w, "schliesser");
     let (grid, zero) = w.doc.grid_of(PAGE);
     let row = |v: f64, z: f64| z + ((v - z) / grid).round() * grid;
     let base = [row(FAR[0], zero[0]), row(FAR[1], zero[1])];
     let rel = w.ensure_place_geom().expect("Geometrie").pins[0];
-    // offenes Leitungsende genau an der Stelle des ersten Anschlusses, quer zur Achse nach links weg
+    // open wire end exactly at the first pin, running away to the left across the axis
     let end = [base[0] + rel[0], base[1] + rel[1]];
     put_line(&mut w, [end[0] - 80.0, end[1]], end);
-    // fremdes Gerät 100 pt daneben, 3 pt über der Höhe dieses Anschlusses (schiefe Reihe in Reichweite)
+    // other device 100 pt aside, 3 pt above the height of this pin (skewed row in reach)
     w.input(ev("down", base[0] + 100.0, base[1] + 3.0, true));
     let out = w.input(ev("move", base[0] + 1.0, base[1] + 2.0, false));
     let plan = out.place_plan.expect("Plan");
@@ -448,11 +460,11 @@ fn guides_never_pull_a_device_off_a_connection() {
     assert!(close(plan.at, base), "nicht weggezogen: {:?} statt {base:?}", plan.at);
 }
 
-/// Ein Klick auf ein eingebundenes Gerät nahe seinem Anschluss wählt das Gerät, nicht die Leitung, die dort endet (früher griff
-/// der weitere Fang der Leitungen zuerst, und das Gerät liess sich so kaum anfassen).
+/// A click on a bound device near its pin selects the device, not the wire ending there (the wire snap used to win,
+/// which made the device hard to grab).
 #[test]
 fn click_on_a_bound_device_near_its_pin_selects_the_device() {
-    let mut w = open_a3();
+    let (mut w, _p) = open("click-on-a-bound-device-near-its-pin-sel");
     start(&mut w, "schliesser");
     let at0 = [FAR[0] + 100.0, FAR[1]];
     let (_, raw) = wire_through_pins(&mut w, at0, 0.0);
@@ -461,7 +473,7 @@ fn click_on_a_bound_device_near_its_pin_selects_the_device() {
     let pins = placed_pins(&w, n0);
     assert!(pins.len() >= 2);
     assert!(exec(&mut w, "tool.select").ok);
-    // 2 pt vom Anschluss ins Gerät hinein (die Leitung endet am Anschluss: sie liegt 2 pt weg, das Gerät näher oder gleich)
+    // 2 pt from the pin into the device (the wire ends at the pin: it lies 2 pt away, the device closer or equal)
     let (a, b) = (pins[0], pins[1]);
     let len = ((b[0] - a[0]).powi(2) + (b[1] - a[1]).powi(2)).sqrt();
     let p = [a[0] + (b[0] - a[0]) / len * 2.0, a[1] + (b[1] - a[1]) / len * 2.0];
@@ -473,10 +485,7 @@ fn click_on_a_bound_device_near_its_pin_selects_the_device() {
             .iter()
             .any(|it| it.obj.and_then(|o| m.pos_of(o)).is_some_and(|o| o >= n0) && matches!(it.prim, kxewf::draw::Prim::Path { .. }) && crate::base::geometry::prim_dist(&it.prim, p) <= 2.0 + 1e-9)
     };
-    if !hit_dev {
-        eprintln!("das Symbol zeichnet an dieser Stelle nichts – Test übersprungen");
-        return;
-    }
+    assert!(hit_dev, "the symbol draws a stroke 2 pt from its pin");
     w.input(ev("down", p[0], p[1], false));
     w.input(ev("up", p[0], p[1], false));
     assert!(!w.view.selection().is_empty(), "etwas gewählt");

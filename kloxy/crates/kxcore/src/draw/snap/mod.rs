@@ -368,16 +368,28 @@ mod tests {
         }
     }
 
-    fn open_a3() -> Workspace {
-        let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/Schema_A3.ewf");
-        Workspace::open(&p)
+    /// Working copy of the sample project; hold the copy as `_p`.
+    fn open(tag: &str) -> (Workspace, kxtest::Projekt) {
+        let p = kxtest::Projekt::mehrzweckhalle(&format!("snapix-{tag}"));
+        let w = Workspace::open(p.path());
+        (w, p)
+    }
+
+    /// Loads every sheet of the project; returns the sheet numbers.
+    fn load_all(w: &mut Workspace) -> Vec<i64> {
+        let s = w.doc.session.as_mut().unwrap();
+        let pages: Vec<i64> = s.page_list().iter().map(|p| p.0).collect();
+        for p in &pages {
+            s.ensure_loaded(*p).expect("sheet");
+        }
+        pages
     }
 
     /// Random comparison: index and earlier search give the same points, connection flags, tracks.
     #[test]
     fn index_matches_the_old_search_on_random_pointers() {
-        let mut w = open_a3();
-        let pages: Vec<i64> = w.doc.session.as_ref().unwrap().page_list().iter().map(|p| p.0).collect();
+        let (mut w, _p) = open("random");
+        let pages = load_all(&mut w);
         let mut r = Rng(0x2545F4914F6CDD1D);
         let mut checked = 0;
         for page in pages {
@@ -412,10 +424,10 @@ mod tests {
     /// if the snap grabbed something stronger than the grid, there is no track.
     #[test]
     fn track_matches_the_reference_with_start_and_acquired_points() {
-        let mut w = open_a3();
+        let (mut w, _p) = open("track");
         w.set_grid_snap(false);
         w.set_track(true);
-        let pages: Vec<i64> = w.doc.session.as_ref().unwrap().page_list().iter().map(|p| p.0).collect();
+        let pages = load_all(&mut w);
         let mut r = Rng(0x9E3779B97F4A7C15);
         let mut with_tracks = 0;
         for page in pages {
@@ -463,9 +475,14 @@ mod tests {
 
     #[test]
     fn kinds_are_reported() {
-        let mut w = open_a3();
+        let (mut w, _p) = open("kinds");
         w.set_grid_snap(true);
-        let page = 12;
+        let page = 102;
+        // a wire far beside the form: its end has no connection in reach
+        let end = [4100.0, 4000.0];
+        let st = kxewf::session::default_line_style();
+        w.doc.session.as_mut().unwrap().add_line(page, [4000.0, 4000.0], end, &st).expect("wire");
+        w.doc.touch(page);
         let doc = w.doc.session.as_ref().and_then(|s| s.doc(page)).unwrap();
         let ix = SnapIndex::build(doc);
         // at a connection
@@ -475,7 +492,7 @@ mod tests {
         assert!(on_pin);
         assert_eq!(w.tool.snap_kind.get(), SnapKind::Pin);
         // at the end of a wire (no connection in reach)
-        let end = ix.pts.iter().find(|c| !c.pin && !ix.pts.iter().any(|o| o.pin && ((o.p[0] - c.p[0]).abs() < 12.0 && (o.p[1] - c.p[1]).abs() < 12.0))).expect("Leitungsende").p;
+        assert!(ix.pts.iter().any(|c| !c.pin && c.p == end));
         w.set_track(false);
         let (_, on_pin) = w.snap_point(page, [end[0] + 0.3, end[1] + 0.3], 3.0);
         assert!(!on_pin);
@@ -506,8 +523,8 @@ mod tests {
     /// Undo and redo: the snap sees the state afterwards at once (no stale index).
     #[test]
     fn index_follows_undo_and_redo() {
-        let mut w = open_a3();
-        let page = 12;
+        let (mut w, _p) = open("undo");
+        let page = 102;
         let at = [3333.0, 3333.0];
         assert_ne!(w.snap_point(page, at, 3.0).0, at);
         w.doc.checkpoint();
@@ -540,8 +557,8 @@ mod tests {
 
     #[test]
     fn index_follows_changes() {
-        let mut w = open_a3();
-        let page = 12;
+        let (mut w, _p) = open("changes");
+        let page = 102;
         let n0 = w.snap_index(page).unwrap().pts.len();
         // same revision: the same index (no rebuild)
         assert!(Rc::ptr_eq(&w.snap_index(page).unwrap(), &w.snap_index(page).unwrap()));

@@ -1,4 +1,5 @@
-//! SPS: Station, Module, Kanäle, E/A.
+//! PLC: station, modules, channels, I/O.
 
 mod ea;
+mod io_rows;
 mod station;

@@ -1,5 +1,6 @@
-//! Tests des Leitungswerkzeugs: die Marken der Vorschau sind genau das, was der Klick tut (Verbindungspunkte,
-//! Ende am Anschluss, Kreuzungen), Rückschritt, Doppelklick, Fortsetzen mit dem Stil der bestehenden Leitung und der Hover.
+//! Tests of the wire tool: the marks of the preview are exactly what the click does (junction dots, end at a pin,
+//! crossings), backspace, double click, continuing a wire in its style and the hover. On the sample project; the wires
+//! are drawn far beside the form on the enlarged sheet.
 
 use super::linetool::LineMark;
 use super::tools::{InputEv, InputOut, Tool};
@@ -7,27 +8,29 @@ use crate::commands::exec;
 use crate::workspace::Workspace;
 use kxewf::draw::P;
 
-const PAGE: i64 = 12;
+/// Fan power section of the sample project.
+const PAGE: i64 = 102;
 
-fn open_a3() -> Workspace {
-    let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/Schema_A3.ewf");
-    let mut w = Workspace::open(&p);
+/// Working copy of the sample with an enlarged sheet; hold the copy as `_p`.
+fn open(tag: &str) -> (Workspace, kxtest::Projekt) {
+    let p = kxtest::Projekt::mehrzweckhalle(&format!("line-{tag}"));
+    let mut w = Workspace::open(p.path());
     super::big_test_page(&mut w, PAGE);
-    w
+    (w, p)
 }
 
 fn ev(kind: &str, x: f64, y: f64) -> InputEv {
     InputEv { kind: kind.into(), page: PAGE, x, y, tol: 3.0, shift: false, alt: false, ctrl: false }
 }
 
-/// Werkzeug „Leitung“ ohne Raster (die Punkte stehen genau dort, wo der Test sie setzt).
-fn line_tool_a3() -> Workspace {
-    let mut w = open_a3();
+/// Wire tool without grid: the points lie exactly where the test puts them.
+fn line_tool(tag: &str) -> (Workspace, kxtest::Projekt) {
+    let (mut w, p) = open(tag);
     w.set_grid_snap(false);
     w.set_track(false);
     assert!(exec(&mut w, "tool.line").ok);
     assert_eq!(w.tool(), Tool::Line);
-    w
+    (w, p)
 }
 
 fn style(size: &str) -> kxewf::style::Style {
@@ -50,7 +53,7 @@ fn count(w: &Workspace) -> usize {
     w.doc.session.as_ref().unwrap().doc(PAGE).unwrap().objects.len()
 }
 
-/// Verbindungspunkte (`Point`) ab Objekt `from`.
+/// Junction dots (`Point`) from object `from` on.
 fn dots_since(w: &Workspace, from: usize) -> Vec<P> {
     let doc = w.doc.session.as_ref().unwrap().doc(PAGE).unwrap();
     let mut v: Vec<P> = doc.objects[from..].iter().filter(|o| o.raw_kind() == "Point").filter_map(|o| o.raw_nums("pt")).map(|p| [p[0], p[1]]).collect();
@@ -68,10 +71,10 @@ fn down(w: &mut Workspace, x: f64, y: f64) -> InputOut {
     w.input(ev("down", x, y))
 }
 
-/// Ein Abzweig, der auf der Mitte einer Leitung endet: die Vorschau zeigt den Verbindungspunkt, der Klick setzt genau den.
+/// A branch ending in the middle of a wire: the preview shows the junction dot and the click sets exactly that one.
 #[test]
 fn preview_dot_equals_the_click_on_a_branch() {
-    let mut w = line_tool_a3();
+    let (mut w, _p) = line_tool("branch");
     put_line(&mut w, [6100.0, 6000.0], [6100.0, 6100.0]);
     down(&mut w, 6000.0, 6050.0);
     let out = w.input(ev("move", 6100.0, 6050.0));
@@ -85,10 +88,10 @@ fn preview_dot_equals_the_click_on_a_branch() {
     assert_eq!(dots_since(&w, n), vec![[6100.0, 6050.0]], "der Klick setzt genau den Punkt der Vorschau");
 }
 
-/// Ein Weg mit Knick, dessen Ecke und Ende auf einer Leitung liegen: beide Punkte stehen in der Vorschau und danach in der Datei.
+/// A path with an elbow whose corner and end lie on a wire: both dots are in the preview and afterwards in the file.
 #[test]
 fn preview_of_an_elbow_matches_the_click() {
-    let mut w = line_tool_a3();
+    let (mut w, _p) = line_tool("elbow");
     put_line(&mut w, [6100.0, 6000.0], [6100.0, 6200.0]);
     down(&mut w, 6000.0, 6050.0);
     let out = w.input(ev("move", 6100.0, 6150.0));
@@ -100,22 +103,21 @@ fn preview_of_an_elbow_matches_the_click() {
     assert_eq!(dots_since(&w, n), dots, "Vorschau == Ergebnis");
 }
 
-/// Die Leitung endet an einem Geräteanschluss: Ring „endet hier“ in der Vorschau; der Klick beendet die Leitung.
+/// The wire ends at a device pin: the preview shows the "ends here" ring and the click ends the wire.
 #[test]
 fn end_at_a_pin_shows_a_ring_and_the_click_ends_the_wire() {
-    let mut w = line_tool_a3();
+    let (mut w, _p) = line_tool("pin-end");
     let ix = w.snap_index(PAGE).unwrap();
-    // ein Anschluss mit freiem Raum links davon
-    let pin = ix
-        .pts
-        .iter()
-        .filter(|c| c.pin)
-        .map(|c| c.p)
+    // a pin of a device with free room to its left
+    let pins: Vec<P> = w.doc.model(PAGE).unwrap().devices.iter().flat_map(|d| d.pins.iter().map(|p| p.at)).collect();
+    assert!(!pins.is_empty(), "sheet {PAGE} has devices with pins");
+    let pin = pins
+        .into_iter()
         .find(|p| {
             let s = [p[0] - 60.0, p[1]];
             !ix.any_within(s, 25.0) && ix.on_line(s, 25.0, None, &[]).is_none() && ix.on_line([p[0] - 30.0, p[1]], 12.0, None, &[]).is_none()
         })
-        .expect("Anschluss mit freiem Raum");
+        .expect("pin with free room");
     drop(ix);
     let start = [pin[0] - 60.0, pin[1]];
     down(&mut w, start[0], start[1]);
@@ -129,10 +131,10 @@ fn end_at_a_pin_shows_a_ring_and_the_click_ends_the_wire() {
     assert!(out.line_marks.is_empty(), "keine Leitung mehr, kein Ring");
 }
 
-/// Kreuzt die neue Leitung eine andere ohne Verbindung, steht dort die Kreuzungsmarke; nach dem Klick sind beide nicht verbunden.
+/// A new wire crossing another one without a connection shows the crossing mark; after the click they stay unconnected.
 #[test]
 fn a_crossing_is_marked_and_stays_unconnected() {
-    let mut w = line_tool_a3();
+    let (mut w, _p) = line_tool("crossing");
     let a = put_line(&mut w, [6000.0, 6050.0], [6100.0, 6050.0]);
     down(&mut w, 6050.0, 6000.0);
     let out = w.input(ev("move", 6050.0, 6100.0));
@@ -147,10 +149,10 @@ fn a_crossing_is_marked_and_stays_unconnected() {
     assert_ne!(g.net_of_obj.get(&id(a)), g.net_of_obj.get(&id(n)), "die Leitungen sind nicht verbunden");
 }
 
-/// Rückschritt: ein Stück, mehrere, bis zum Startpunkt; jedes Mal vom vorherigen Punkt weiter. Mit getippter Länge löscht Backspace nur die Ziffer.
+/// Backspace takes back one piece, several, up to the start point; each time the wire continues from the previous point.
 #[test]
 fn backspace_takes_back_the_last_piece() {
-    let mut w = line_tool_a3();
+    let (mut w, _p) = line_tool("back");
     let n0 = count(&w);
     let a = [6000.0, 6400.0];
     let pts = [a, [6050.0, 6400.0], [6100.0, 6400.0], [6100.0, 6450.0]];
@@ -159,53 +161,53 @@ fn backspace_takes_back_the_last_piece() {
     }
     assert_eq!(count(&w), n0 + 3);
     assert_eq!(w.tool.line_trail.len(), 3);
-    // Rückschritt 1: das Stück C–D geht, die Leitung läuft von C weiter
+    // step back once: piece C-D goes, the wire continues from C
     let out = w.input(ev("digit", 11.0, 0.0));
     assert!(out.committed.is_some(), "{}", out.message);
     assert_eq!(count(&w), n0 + 2);
     assert_eq!(w.tool.line_from, Some((PAGE, pts[2])));
     assert_eq!(out.snap, Some(pts[2]));
     assert_eq!(marks_of(&out, "start"), vec![a], "der Ring steht weiter am Anfang");
-    // weiterzeichnen nach dem Rückschritt: ein anderes Stück von C aus
+    // keep drawing after stepping back: another piece from C
     assert!(down(&mut w, 6100.0, 6350.0).committed.is_some());
     assert_eq!(count(&w), n0 + 3);
-    // zurück, bis nichts mehr da ist
+    // back until nothing is left
     for _ in 0..3 {
         assert!(w.input(ev("digit", 11.0, 0.0)).committed.is_some());
     }
     assert_eq!(count(&w), n0);
     assert_eq!(w.tool.line_from, Some((PAGE, a)), "alle Stücke weg, der Startpunkt steht noch");
-    // noch einmal: der Startpunkt fällt weg
+    // once more: the start point goes
     let out = w.input(ev("digit", 11.0, 0.0));
     assert!(out.committed.is_none());
     assert!(w.tool.line_from.is_none());
     assert_eq!(count(&w), n0);
 }
 
-/// Backspace hat zwei Bedeutungen: mit getippter Länge löscht es eine Ziffer, ohne nimmt es das Stück zurück.
+/// Backspace has two meanings: with a typed length it deletes a digit, without it takes the piece back.
 #[test]
 fn backspace_with_a_typed_length_only_deletes_the_digit() {
-    let mut w = line_tool_a3();
+    let (mut w, _p) = line_tool("digit");
     let n0 = count(&w);
     down(&mut w, 6000.0, 6500.0);
     down(&mut w, 6050.0, 6500.0);
     assert_eq!(count(&w), n0 + 1);
     w.input(ev("digit", 5.0, 0.0));
     assert_eq!(w.tool.line_len, "5");
-    // die Ziffer geht, das Stück bleibt
+    // the digit goes, the piece stays
     let out = w.input(ev("digit", 11.0, 0.0));
     assert!(out.committed.is_none());
     assert_eq!(w.tool.line_len, "");
     assert_eq!(count(&w), n0 + 1);
-    // jetzt ohne Ziffer: das Stück geht
+    // now without a digit: the piece goes
     assert!(w.input(ev("digit", 11.0, 0.0)).committed.is_some());
     assert_eq!(count(&w), n0);
 }
 
-/// Rückschritt ist ein Rückgängig-Schritt: danach geht Wiederholen (Strg+Y) und Rückgängig (Strg+Z) gilt für das davor.
+/// Stepping back is one undo step: redo brings the piece back, and undo applies to what came before.
 #[test]
 fn back_is_one_undo_step_and_redo_brings_the_piece_back() {
-    let mut w = line_tool_a3();
+    let (mut w, _p) = line_tool("redo");
     let n0 = count(&w);
     down(&mut w, 6000.0, 6600.0);
     down(&mut w, 6050.0, 6600.0);
@@ -220,10 +222,10 @@ fn back_is_one_undo_step_and_redo_brings_the_piece_back() {
     assert_eq!(count(&w), n0);
 }
 
-/// Hat sich zwischendurch etwas anderes geändert (Rückgängig von aussen), nimmt der Rückschritt kein falsches Stück zurück.
+/// If something else changed in between (undo from outside), stepping back does not take back a wrong piece.
 #[test]
 fn back_does_not_take_back_a_foreign_step() {
-    let mut w = line_tool_a3();
+    let (mut w, _p) = line_tool("foreign");
     let n0 = count(&w);
     down(&mut w, 6000.0, 6700.0);
     down(&mut w, 6050.0, 6700.0);
@@ -235,14 +237,14 @@ fn back_does_not_take_back_a_foreign_step() {
     assert!(w.tool.line_from.is_none());
 }
 
-/// Doppelklick beendet die Leitung, ohne einen zusätzlichen Punkt zu setzen.
+/// A double click ends the wire without setting an extra point.
 #[test]
 fn double_click_ends_the_wire_without_an_extra_point() {
-    let mut w = line_tool_a3();
+    let (mut w, _p) = line_tool("double");
     let n0 = count(&w);
     down(&mut w, 6000.0, 6800.0);
     down(&mut w, 6050.0, 6800.0);
-    // zweiter Klick des Doppelklicks: gleicher Ort, nichts passiert
+    // second click of the double click: same place, nothing happens
     let out = down(&mut w, 6050.0, 6800.0);
     assert!(out.committed.is_none());
     assert_eq!(count(&w), n0 + 1);
@@ -250,21 +252,21 @@ fn double_click_ends_the_wire_without_an_extra_point() {
     assert!(w.tool.line_from.is_none(), "{}", out.message);
     assert_eq!(count(&w), n0 + 1);
     assert!(out.line_marks.is_empty());
-    // Esc dagegen verwirft nichts, was schon gesetzt ist
+    // Esc does not discard what is already set
     down(&mut w, 6000.0, 6900.0);
     down(&mut w, 6050.0, 6900.0);
     w.input(ev("cancel", 0.0, 0.0));
     assert_eq!(count(&w), n0 + 2);
 }
 
-/// Fortsetzen am Ende einer Leitung hat deren Stil (hier dicker), ein Anfang im freien Raum den Standardstil.
+/// Continuing at the end of a wire takes its style (thicker here); a start in free space takes the default style.
 #[test]
 fn continuing_a_wire_takes_its_style() {
-    let mut w = line_tool_a3();
+    let (mut w, _p) = line_tool("style");
     let thick = put_styled(&mut w, [6000.0, 7000.0], [6100.0, 7000.0], &style("2"));
     assert!((w.doc.session.as_ref().unwrap().doc(PAGE).unwrap().objects[thick].style.lsize() - 2.0).abs() < 1e-9);
     let n = count(&w);
-    // am Ende beginnen und weiterzeichnen (auch mit Länge getippt)
+    // start at the end and keep drawing
     let out = down(&mut w, 6100.0, 7000.0);
     assert_eq!(out.snap_kind, Some(crate::draw::snap::SnapKind::End));
     assert_eq!(marks_of(&out, "start"), vec![[6100.0, 7000.0]], "der Anfang der Fortsetzung ist ein Ring");
@@ -277,13 +279,13 @@ fn continuing_a_wire_takes_its_style() {
         }
     }
     w.input(ev("cancel", 0.0, 0.0));
-    // ein Anfang im freien Raum: Standardstil
+    // a start in free space: default style
     let n = count(&w);
     down(&mut w, 6000.0, 7200.0);
     assert!(down(&mut w, 6050.0, 7200.0).committed.is_some());
     let doc = w.doc.session.as_ref().unwrap().doc(PAGE).unwrap();
     assert!((doc.objects[n].style.lsize() - 1.0).abs() < 1e-9);
-    // auch ein Abzweig aus der Mitte einer dicken Leitung übernimmt den Stil
+    // a branch from the middle of a thick wire takes the style too
     w.input(ev("cancel", 0.0, 0.0));
     let n = count(&w);
     down(&mut w, 6050.0, 7000.0);
@@ -293,12 +295,12 @@ fn continuing_a_wire_takes_its_style() {
     assert!((doc.objects[branch].style.lsize() - 2.0).abs() < 1e-9);
 }
 
-/// Hover auf einer Leitung: beide Enden als Marke, offen oder verbunden; Auskunft „Leitung, Länge“.
+/// Hover on a wire: both ends as marks, open or connected; the info says "Leitung, length".
 #[test]
 fn hover_on_a_wire_marks_its_ends() {
-    let mut w = open_a3();
+    let (mut w, _p) = open("hover-wire");
     let a = put_line(&mut w, [6000.0, 7500.0], [6100.0, 7500.0]);
-    // eine zweite Leitung beginnt am rechten Ende der ersten: dieses Ende ist verbunden
+    // a second wire starts at the right end of the first: that end is connected
     put_line(&mut w, [6100.0, 7500.0], [6100.0, 7600.0]);
     let (marks, text) = w.hover_info(PAGE, &[w.doc.id_at(PAGE, a)]);
     assert_eq!(marks.len(), 2, "{marks:?}");
@@ -306,7 +308,7 @@ fn hover_on_a_wire_marks_its_ends() {
     assert!(marks.contains(&LineMark { p: [6100.0, 7500.0], kind: "end_joined" }), "{marks:?}");
     let text = text.expect("Auskunft");
     assert!(text.starts_with("Leitung, 100 pt") && text.contains("offenes Ende"), "{text}");
-    // über das Auswahl-Werkzeug: der Hover zeigt, was ein Klick packt, den ganzen Zug (beide Stücke); Marken an seinen Enden
+    // with the select tool the hover shows what a click grabs, the whole run (both pieces), with marks at its ends
     assert!(exec(&mut w, "tool.select").ok);
     let out = w.input(ev("move", 6050.0, 7500.0));
     let mut hv = out.hover.clone();
@@ -315,46 +317,41 @@ fn hover_on_a_wire_marks_its_ends() {
     assert_eq!(out.hover_marks.len(), 2, "{:?}", out.hover_marks);
     assert!(out.hover_marks.contains(&LineMark { p: [6100.0, 7600.0], kind: "end_open" }), "{:?}", out.hover_marks);
     assert!(out.hover_text.as_deref().is_some_and(|t| t.starts_with("Leitung, 200 pt")), "{:?}", out.hover_text);
-    // daneben: nichts
+    // beside it: nothing
     let out = w.input(ev("move", 6050.0, 7540.0));
     assert!(out.hover.is_empty() && out.hover_marks.is_empty() && out.hover_text.is_none());
 }
 
-/// Hover auf einem Gerät: seine Anschlüsse als Marken (belegt oder offen) wie die Anschlusspunkte des Blatts, dazu Kennzeichen und Zähler.
+/// Hover on a device: its pins as marks (used or open) like the connection points of the sheet, plus tag and counter.
 #[test]
 fn hover_on_a_device_marks_its_pins() {
-    let w = open_a3();
-    let s = w.doc.session.as_ref().unwrap();
-    let doc = s.doc(PAGE).unwrap();
-    let pin_marks = w.doc.pin_marks(PAGE);
+    let (mut w, _p) = open("hover-dev");
     let mut checked = 0;
-    for (i, o) in doc.objects.iter().enumerate() {
-        if o.raw_kind() != "sAns" || o.raw_int("sym").is_none_or(|v| v <= 0) {
-            continue;
-        }
-        let ids = s.expand_groups(PAGE, &[w.doc.id_at(PAGE, i)]);
-        let (marks, text) = w.hover_info(PAGE, &ids);
-        let n_pins = ids.iter().filter(|j| doc.obj(**j).unwrap().raw_kind() == "sAns").count();
-        assert_eq!(marks.len(), n_pins);
-        let text = text.expect("Auskunft");
-        assert!(text.contains(&format!("von {n_pins} Anschlüssen belegt")), "{text}");
-        // dieselbe Auskunft wie die Anschlusspunkte des Blatts (offen = orange, belegt = grün)
-        for m in &marks {
-            let want = pin_marks.iter().filter(|(p, _)| (p[0] - m.p[0]).abs() < 0.05 && (p[1] - m.p[1]).abs() < 0.05).any(|(_, c)| *c);
-            assert_eq!(m.kind == "pin_joined", want, "Anschluss {:?} in {text}", m.p);
-        }
-        checked += 1;
-        if checked >= 25 {
-            break;
+    for page in 101..=105 {
+        w.doc.session.as_mut().unwrap().ensure_loaded(page).expect("sheet");
+        let m = w.doc.model(page).expect("model");
+        let pin_marks = w.doc.pin_marks(page);
+        for d in m.devices.iter().filter(|d| d.placement.is_some() && !d.pins.is_empty()) {
+            let (marks, text) = w.hover_info(page, &d.members);
+            let n_pins = d.pins.len();
+            assert_eq!(marks.len(), n_pins, "{}", d.tag());
+            let text = text.expect("info text");
+            assert!(text.contains(&format!("von {n_pins} Anschlüssen belegt")), "{text}");
+            // the same answer as the connection points of the sheet (open = orange, used = green)
+            for mk in &marks {
+                let want = pin_marks.iter().filter(|(p, _)| (p[0] - mk.p[0]).abs() < 0.05 && (p[1] - mk.p[1]).abs() < 0.05).any(|(_, c)| *c);
+                assert_eq!(mk.kind == "pin_joined", want, "pin {:?} in {text}", mk.p);
+            }
+            checked += 1;
         }
     }
-    assert!(checked >= 10, "zu wenige Geräte geprüft: {checked}");
+    assert!(checked >= 10, "too few devices checked: {checked}");
 }
 
-/// Rückschritt nach einem Abzweig nimmt auch den Verbindungspunkt zurück (ein Rückgängig-Schritt, nichts bleibt liegen).
+/// Stepping back after a branch takes back the junction dot too (one undo step, nothing is left behind).
 #[test]
 fn back_removes_the_junction_dot_too() {
-    let mut w = line_tool_a3();
+    let (mut w, _p) = line_tool("back-dot");
     put_line(&mut w, [6100.0, 6000.0], [6100.0, 6100.0]);
     let n = count(&w);
     down(&mut w, 6000.0, 6050.0);
@@ -363,24 +360,24 @@ fn back_removes_the_junction_dot_too() {
     assert!(w.input(ev("digit", 11.0, 0.0)).committed.is_some());
     assert_eq!(count(&w), n, "Leitung und Punkt sind weg");
     assert_eq!(w.tool.line_from, Some((PAGE, [6000.0, 6050.0])));
-    // zwischendurch wurde nichts auf die Wiederholen-Liste gelegt, was nicht dorthin gehört: ein Schritt
+    // nothing wrong was put on the redo list in between: one step
     assert!(w.redo());
     assert_eq!(dots_since(&w, n), vec![[6100.0, 6050.0]]);
 }
 
-/// Springt der Fang beim zweiten Klick eines Doppelklicks auf einen anderen Punkt und setzt dort ein Stück, nimmt der Doppelklick
-/// es zurück (auch aus der Wiederholen-Liste): die Leitung endet am Punkt des ersten Klicks.
+/// If the snap jumps to another point at the second click of a double click and sets a piece there, the double click
+/// takes it back (also from the redo list): the wire ends at the point of the first click.
 #[test]
 fn double_click_takes_back_the_piece_of_its_second_click() {
-    // mit Raster: der erste Klick liegt kurz vor der Mitte zwischen zwei Rasterpunkten, der zweite 3 Einheiten daneben dahinter
-    let mut w = line_tool_a3();
+    // with grid: the first click is just before the middle between two grid points, the second 3 units further
+    let (mut w, _p) = line_tool("double-back");
     w.set_grid_snap(true);
     let n0 = count(&w);
     let s0 = down(&mut w, 6000.0, 6800.0).snap.unwrap();
     let out = down(&mut w, s0[0] + 54.9, s0[1]);
     assert!(out.committed.is_some());
     let p2 = out.snap.unwrap();
-    // zweiter Klick: ausserhalb der Reichweite des Leitungsendes, der Fang springt auf den nächsten Rasterpunkt
+    // second click: out of reach of the wire end, the snap jumps to the next grid point
     let out = down(&mut w, s0[0] + 57.9, s0[1]);
     assert!(out.committed.is_some(), "der zweite Klick setzt ein Stück: {}", out.message);
     assert!(out.snap.unwrap()[0] > p2[0] + 1.0);
@@ -390,15 +387,15 @@ fn double_click_takes_back_the_piece_of_its_second_click() {
     assert_eq!(count(&w), n0 + 1, "nur das Stück des ersten Klicks bleibt");
     assert!(w.tool.line_from.is_none() && w.tool.line_trail.is_empty() && w.tool.line_downs.is_empty());
     assert!(!w.redo(), "das zurückgenommene Stück liegt nicht in der Wiederholen-Liste");
-    // ein einziges Rückgängig nimmt das erste Stück, nicht noch ein weiteres
+    // a single undo takes the first piece, not another one
     assert!(w.undo());
     assert_eq!(count(&w), n0);
 }
 
-/// Zwei Klicks weiter auseinander (kein Doppelklick im Sinn der 4 Pixel) oder ein Doppelklick gleich nach dem Anfang lassen alles stehen.
+/// Two clicks further apart (no double click within 4 pixels) or a double click right after the start keep everything.
 #[test]
 fn double_click_keeps_far_pieces_and_the_first_piece_after_the_start() {
-    let mut w = line_tool_a3();
+    let (mut w, _p) = line_tool("double-far");
     let n0 = count(&w);
     down(&mut w, 6000.0, 6900.0);
     down(&mut w, 6050.0, 6900.0);
@@ -406,7 +403,7 @@ fn double_click_keeps_far_pieces_and_the_first_piece_after_the_start() {
     assert_eq!(count(&w), n0 + 2);
     w.input(ev("double", 6100.0, 6900.0));
     assert_eq!(count(&w), n0 + 2, "weit auseinander: beide Stücke bleiben");
-    // Anfang, dann gleich ein Doppelklick daneben: das erste Stück ist gewollt (kein zweiter Punkt davor)
+    // start, then a double click beside it: the first piece is wanted (no second point before it)
     let n1 = count(&w);
     down(&mut w, 6000.0, 7000.0);
     down(&mut w, 6002.0, 7000.0);
@@ -415,29 +412,16 @@ fn double_click_keeps_far_pieces_and_the_first_piece_after_the_start() {
     assert!(w.tool.line_from.is_none());
 }
 
-/// Hover auf einer Gruppe mehrerer Geräte nennt kein einzelnes Kennzeichen.
+/// Hover on a group of several devices names no single tag.
 #[test]
 fn hover_on_several_devices_counts_them() {
-    let w = open_a3();
-    let s = w.doc.session.as_ref().unwrap();
-    let doc = s.doc(PAGE).unwrap();
-    let mut ids: Vec<kxmodel::ElementId> = Vec::new();
-    let mut seen = std::collections::BTreeSet::new();
-    for (i, o) in doc.objects.iter().enumerate() {
-        if o.raw_kind() == "sAns" {
-            if let Some(sym) = o.raw_int("sym").filter(|v| *v > 0) {
-                if seen.insert(sym) {
-                    ids.extend(s.expand_groups(PAGE, &[w.doc.id_at(PAGE, i)]));
-                }
-            }
-        }
-        if seen.len() == 2 {
-            break;
-        }
-    }
-    assert_eq!(seen.len(), 2);
+    let (w, _p) = open("hover-many");
+    let m = w.doc.model(PAGE).expect("model");
+    let mut devs = m.devices.iter().filter(|d| d.placement.is_some() && !d.pins.is_empty());
+    let (a, b) = (devs.next().expect("first device"), devs.next().expect("second device"));
+    let mut ids: Vec<kxmodel::ElementId> = a.members.iter().chain(&b.members).copied().collect();
     ids.sort_unstable();
     ids.dedup();
     let (_, text) = w.hover_info(PAGE, &ids);
-    assert!(text.is_some_and(|t| t.starts_with("2 Geräte, ")));
+    assert!(text.as_ref().is_some_and(|t| t.starts_with("2 Geräte, ")), "{text:?}");
 }

@@ -1,8 +1,7 @@
 ---
 id: PRJ
 title: The whole project, not only the schematic
-status: active
-branch: prj-rest
+status: ready
 ---
 
 ## Goal
@@ -67,9 +66,12 @@ lives in the new crate `kxproject` (format and data layer), and a project holds 
 | PRJ-11 | Agents on the project store: AI tools for address book, parties, structure, plants, attributes, offers and orders; their changes join the open proposal and are discarded or accepted with it | an agent adds a party and an offer position, discarding the proposal removes both | done |
 | PRJ-12 | Undo of project changes on kloxy schematics (`.kxs`), as on EWF | a party added while a kloxy schematic is open is undone with Ctrl+Z | done |
 | PRJ-13 | Offer quantities over all schematics of the project, EWF and kloxy; terminals counted per plant | an offer of a project with two schematics counts the devices of both | done |
-| PRJ-14 | IFC import with geometry and property sets (room areas and heights, floor plans); a renamed single-view device keeps its scope exception | a room of an imported IFC model shows its area, and renaming a device keeps who wires it | open |
+| PRJ-14a | A renamed device with a single view keeps its scope exception: scopes follow the device, not its tag | renaming a device on its only sheet keeps who wires it | open |
+| PRJ-14b | IFC property sets: area, height and use of rooms and zones as linked attributes, missing ones flagged | a room of the sample IFC shows its area and height in the building window and in a list | open |
+| PRJ-14c | IFC geometry: storey plans and room outlines as the background of locations ([representations](../decisions/2026-12-11-device-representations-and-3d.md)) | a storey of the sample IFC shows its rooms as a plan | idea |
 | PRJ-15 | Live test of the project windows in the app (Adressbuch, Gebäude und Anlagen, Merkmale, Offerten und Aufträge, list editor) with its own APPDATA; rules (`kxsdk::rules`) on list cells | each window does its main flow once in the running app without error | done |
 | PRJ-16 | Issue list and project tables as list definitions over project objects (documents, issues, offers, orders), so they appear in the list editor and in forms | the issue list is a definition that shows which party holds which revision of each sheet | open |
+| PRJ-17 | Small gaps of the project windows: AI tools read documents and issues; the document code (DCC) is suggested from the sheet kind; a document without a sheet (report, function description) is held like a sheet | an agent answers which revision a party holds; a new circuit sheet gets its DCC without typing | open |
 
 ## Notes
 

@@ -140,6 +140,24 @@ impl Workspace {
         Some((*page, links.iter().map(|(a, b)| [a[0], a[1], b[0], b[1]]).collect()))
     }
 
+    /// Current proposals before the follow-up: their page and its connection marks.
+    pub(crate) fn auto_before_follow(&self) -> Option<(i64, Vec<(P, bool)>)> {
+        let (page, gen, _) = self.tool.auto.as_ref()?;
+        (*gen == self.doc.gen).then(|| (*page, self.doc.pin_marks(*page)))
+    }
+
+    /// The follow-up renames tags and updates texts and references: proposals stay valid through it as long as the
+    /// connections of their page are the same.
+    pub(crate) fn keep_auto_after_follow(&mut self, before: Option<(i64, Vec<(P, bool)>)>) {
+        let Some((page, marks)) = before else { return };
+        if self.tool.auto.as_ref().is_some_and(|a| a.1 != self.doc.gen) && self.doc.pin_marks(page) == marks {
+            let gen = self.doc.gen;
+            if let Some(a) = self.tool.auto.as_mut() {
+                a.1 = gen;
+            }
+        }
+    }
+
     /// Proposes straight connections from `sources`: to free connections, open wire ends and as a branch onto passing
     /// wires; targets in `exclude` do not count. `virt`: a device being placed (connections, frame), it is not
     /// on the page yet. One rule for preview, placing, moving and "Alles anschliessen".
