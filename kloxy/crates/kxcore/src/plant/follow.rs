@@ -284,7 +284,9 @@ impl Workspace {
     /// happened since the last run.
     pub fn follow_after(&mut self) -> Followed {
         self.follow_device_scopes();
+        let auto = self.auto_before_follow();
         let res = self.follow_texts();
+        self.keep_auto_after_follow(auto);
         if self.doc.follow.off || self.proposal_open() || self.tool.dragging() {
             return res;
         }

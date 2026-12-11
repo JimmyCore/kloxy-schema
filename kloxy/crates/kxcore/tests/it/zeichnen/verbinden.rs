@@ -228,8 +228,8 @@ fn autoconnect_app_scenario_draws_visible_wire() {
     w.input(ev("move", FAR[0], FAR[1]));
     let out = w.input(ev("down", FAR[0], FAR[1]));
     assert_eq!(out.auto_links.len(), 1);
-    // the follow-up after the click (path tags) makes the sheet newer and drops the proposals: propose again
-    w.propose_autoconnect(PAGE);
+    // the follow-up after the click renames the device by its path; the proposal stays valid through it
+    assert!(out.message.contains("Kennzeichen"), "{}", out.message);
     assert!(w.auto_links().is_some_and(|(_, l)| l.len() == 1));
     let c0 = count(&w);
     let r = exec(&mut w, "auto.accept");
