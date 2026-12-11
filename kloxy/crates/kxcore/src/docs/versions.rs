@@ -1,5 +1,7 @@
 //! Versions in the workspace: when a version is recorded, and restoring one.
 //!
+//! Versions work on an EWF project and on a kloxy schematic; a version holds the files as they are saved.
+//!
 //! A version is recorded by „Version festhalten“ (`ver.save`), when an AI proposal is accepted or discarded, when a
 //! revision is released, and before another version is restored if something changed since the last one. It holds the
 //! saved state: a changed schema is saved first. Only a discarded proposal is recorded from memory (the file stays
@@ -19,7 +21,7 @@ impl Workspace {
         let root = if st.versions.is_empty() { Some(folder.add_root(&mut st, &self.doc.ver_disk_files()?)?) } else { None };
         // a discarded proposal comes from memory (discarding restores everything exactly); otherwise the saved state
         let files = if note.kind == VerKind::Verworfen {
-            let s = self.doc.session.as_ref().ok_or("Kein Schema geöffnet.")?;
+            let s = self.doc.session.as_ref().ok_or("Einen Vorschlag der KI gibt es bei kloxy-Schemas noch nicht.")?;
             ver::memory_files(s, &self.doc.proj_dir()?, self.doc.ver_sidecar())?
         } else {
             if self.doc.is_dirty() {
@@ -47,7 +49,7 @@ impl Workspace {
         self.ver_commit(note).err().map(|e| format!("Version nicht festgehalten: {e}"))
     }
 
-    /// Restores version `id`: replaces schema files and plant model on disk and reloads the schema. Unsaved work is
+    /// Restores version `id`: replaces the schema files (and the plant model of an EWF project) on disk and reloads the schema. Unsaved work is
     /// recorded first. Afterwards `id` is the head: working on starts a branch there. Undo steps are lost (reload).
     pub fn ver_restore(&mut self, id: &str) -> Result<VerOut, String> {
         self.doc.proposal.guard()?;
@@ -60,9 +62,8 @@ impl Workspace {
         let data = folder.load(&v)?;
         // record unsaved work (the head moves onto it, then on to the chosen version)
         self.ver_commit(Note::new(VerKind::Auto, "Vor dem Zurückholen gesichert", "Du"))?;
-        let dir = self.doc.proj_dir()?;
         let path = self.doc.path.clone().ok_or("Kein Schema geöffnet.")?;
-        ver::put_files(&dir, &kxsdk::project::sidecar::sidecar_path(&path), &data)?;
+        self.doc.ver_put(&data)?;
         let fresh = Workspace::open(&path);
         if !fresh.doc.is_open() {
             return Err(format!("Version zurückgeholt, das Schema liess sich aber nicht neu laden: {}", fresh.doc.error.clone().unwrap_or_default()));
@@ -91,20 +92,40 @@ impl Document {
         }
     }
 
-    /// The version folder, only for projects (`.ewf`).
+    /// The version folder, only for projects (`.ewf`) and kloxy schematics.
     pub(crate) fn ver_folder(&self) -> Option<VersionFolder> {
         self.rev_dir().map(|d| VersionFolder::inside(&d))
     }
 
     fn ver_disk_files(&self) -> Result<Files, String> {
-        ver::disk_files(&self.proj_dir()?, self.ver_sidecar())
+        match &self.kloxy {
+            Some(_) => ver::kloxy_disk_files(&self.proj_dir()?),
+            None => ver::disk_files(&self.proj_dir()?, self.ver_sidecar()),
+        }
     }
 
+    /// Makes the schema files on disk those of a version.
+    fn ver_put(&self, data: &Files) -> Result<(), String> {
+        let dir = self.proj_dir()?;
+        match (&self.kloxy, &self.path) {
+            (Some(_), _) => ver::put_kloxy_files(&dir, data),
+            (None, Some(path)) => ver::put_files(&dir, &kxsdk::project::sidecar::sidecar_path(path), data),
+            (None, None) => Err(NOT_A_PROJECT.to_string()),
+        }
+    }
+
+    /// The folder of the schema files: the project folder of an EWF project, the folder of a kloxy schematic.
     fn proj_dir(&self) -> Result<PathBuf, String> {
-        self.session.as_ref().and_then(|s| s.project()).map(|p| p.dir.clone()).ok_or_else(|| NOT_A_PROJECT.to_string())
+        match (&self.session, &self.kloxy) {
+            (Some(s), _) => s.project().map(|p| p.dir.clone()),
+            (None, Some(_)) => self.path.clone(),
+            (None, None) => None,
+        }
+        .ok_or_else(|| NOT_A_PROJECT.to_string())
     }
 
-    /// The plant model as it stands in memory (it is written on every change), else from disk.
+    /// The plant model as it stands in memory (it is written on every change), else from disk. A kloxy schematic has
+    /// none.
     fn ver_sidecar(&self) -> Option<Vec<u8>> {
         match (&self.kp, &self.path) {
             (Some(kp), _) => serde_json::to_string_pretty(kp).ok().map(String::into_bytes),

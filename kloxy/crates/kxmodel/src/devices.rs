@@ -24,6 +24,56 @@ pub struct Device {
     pub placements: Vec<PlacementId>,
 }
 
+/// What the project keeps of a device besides its tag and its views: set by hand, not drawn on a sheet.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct DeviceAttrs {
+    /// supplied by others: checked for what is drawn, not ordered
+    pub foreign: bool,
+    /// options of its device type, by option key
+    pub options: Vec<String>,
+    /// add-ons mounted on it, by device type id, in the order they were mounted
+    pub addons: Vec<String>,
+    /// the carrier it is plugged into and the slot there
+    pub seat: Option<(DeviceId, String)>,
+}
+
+impl DeviceAttrs {
+    /// Is nothing set?
+    pub fn is_empty(&self) -> bool {
+        *self == DeviceAttrs::default()
+    }
+
+    /// Is option `key` chosen?
+    pub fn has_option(&self, key: &str) -> bool {
+        self.options.iter().any(|k| k.eq_ignore_ascii_case(key.trim()))
+    }
+
+    /// Chooses option `key` or takes it away; returns whether that changed anything. Choosing an option of a choice
+    /// (`others`: the other keys of its choice) takes those away.
+    pub fn set_option(&mut self, key: &str, on: bool, others: &[String]) -> bool {
+        let key = key.trim();
+        if self.has_option(key) == on {
+            return false;
+        }
+        let gone = |k: &String| k.eq_ignore_ascii_case(key) || (on && others.iter().any(|o| o.eq_ignore_ascii_case(k)));
+        self.options.retain(|k| !gone(k));
+        if on {
+            self.options.push(key.to_string());
+        }
+        true
+    }
+
+    /// Plugs the device into a slot of a carrier, or takes it out (`None`); returns whether that changed anything.
+    pub fn set_seat(&mut self, at: Option<(DeviceId, &str)>) -> bool {
+        let new = at.map(|(carrier, slot)| (carrier, slot.trim().to_string()));
+        if self.seat == new {
+            return false;
+        }
+        self.seat = new;
+        true
+    }
+}
+
 /// A placement as the project knows it, without loading the sheet.
 #[derive(Clone, Debug, PartialEq)]
 pub struct PlacementInfo {

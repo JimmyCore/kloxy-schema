@@ -1,5 +1,6 @@
 //! Workspace side of revisions: the guard, undo steps, saving and the answer to the UI around
-//! `kxdocs::revisions`, and the `revision` command. Releasing is in `revrelease.rs`.
+//! `kxdocs::revisions`, and the `revision` command. Releasing is in `revrelease.rs`. They work on an EWF project and on
+//! a kloxy schematic; what writes into EWF objects (change rows of the title block) stays with EWF.
 
 use crate::base::args::{get, parse_args};
 use crate::commands::CommandOut;
@@ -24,7 +25,7 @@ impl Workspace {
 impl Document {
     /// The revision folder, once a revision command may run: a schema is open, no AI proposal waits, it is a project.
     pub(crate) fn rev_guard(&self) -> Result<RevisionFolder, String> {
-        if self.session.is_none() {
+        if !self.is_open() {
             return Err("Kein Schema geöffnet.".into());
         }
         self.proposal.guard()?;
@@ -38,8 +39,11 @@ impl Document {
     /// Records the changes of the open revision in `st` again (compares the open schema with the last released state).
     pub(crate) fn rev_refresh_in(&mut self, st: &mut Store) -> Result<usize, String> {
         let f = self.rev_required()?;
-        let s = self.session.as_mut().ok_or("Kein Schema geöffnet.")?;
-        f.refresh_in(s, st)
+        match (self.session.as_mut(), self.kloxy.as_ref()) {
+            (Some(s), _) => f.refresh_in(s, st),
+            (None, Some(k)) => f.refresh_in_kloxy(k, st, Some(self.book.lookup())),
+            (None, None) => Err("Kein Schema geöffnet.".into()),
+        }
     }
 
     /// The revision folder, or the answer that revisions need a project.
@@ -62,15 +66,27 @@ impl Document {
         self.rev_folder().map(|f| f.entries(id)).unwrap_or_default()
     }
 
-    /// The revision folder of the open project; `None` without a schema or for a single sheet.
+    /// The revision folder of the open project or kloxy schematic; `None` without a schema or for a single sheet.
     pub(crate) fn rev_folder(&self) -> Option<RevisionFolder> {
-        self.session.as_ref()?.project()?;
-        RevisionFolder::beside(self.path.as_ref()?)
+        let path = self.path.as_ref()?;
+        match (&self.session, &self.kloxy) {
+            (Some(s), _) => {
+                s.project()?;
+                RevisionFolder::beside(path)
+            }
+            (None, Some(_)) => RevisionFolder::beside(path).map(RevisionFolder::kloxy),
+            (None, None) => None,
+        }
     }
 
     /// Folder of the project's files on disk.
     pub(crate) fn rev_project_dir(&self) -> Result<PathBuf, String> {
-        self.session.as_ref().and_then(|s| s.project()).map(|p| p.dir.clone()).ok_or_else(|| NOT_A_PROJECT.to_string())
+        match (&self.session, &self.kloxy) {
+            (Some(s), _) => s.project().map(|p| p.dir.clone()),
+            (None, Some(_)) => self.path.clone(),
+            (None, None) => None,
+        }
+        .ok_or_else(|| NOT_A_PROJECT.to_string())
     }
 
     /// The form for new sheets: the company's form, else the first `.ewp` of the forms.
@@ -123,7 +139,8 @@ impl Document {
     /// Adds a change by hand (sheet 0 = general), optionally with an area on the sheet.
     pub fn rev_add_manual(&mut self, page: i64, text: &str, bbox: Option<[f64; 4]>) -> Result<RevOut, String> {
         let f = self.rev_guard()?;
-        f.add_manual(self.session.as_ref().expect("schema open: rev_guard above"), page, text, bbox)?;
+        let pages = self.page_nums();
+        f.add_manual_if(|n| pages.contains(&n), page, text, bbox)?;
         Ok(self.rev_out(format!("Änderung eingetragen{}.", if page > 0 { format!(" (Blatt {page})") } else { String::new() }), vec![]))
     }
 
@@ -133,6 +150,11 @@ impl Document {
         let f = self.rev_guard()?;
         let mut st = f.store()?;
         rev::apply_edit(&mut st, id, edit)?;
+        if self.session.is_none() {
+            // a kloxy schematic has no change sheet and no title block rows to write again
+            f.write(&st)?;
+            return Ok(self.rev_out("Revision geändert.", vec![]));
+        }
         // first the schema in memory, then the store once: a failure in between leaves both as they were
         let form = if st.settings.sheet_enabled && st.settings.sheet_page.is_some() { Some(self.default_form().ok_or(rev::NO_FORM)?) } else { None };
         self.checkpoint();
@@ -168,6 +190,9 @@ impl Document {
     /// with `include_open` also the open one with what it recorded so far). One undo step.
     pub fn rev_write_fields(&mut self, include_open: bool) -> Result<RevOut, String> {
         let f = self.rev_guard()?;
+        if self.session.is_none() {
+            return Err("Die Änderungszeilen im Schriftfeld gibt es bei kloxy-Schemas noch nicht.".into());
+        }
         let mut st = f.store()?;
         if include_open && open_index(&st).is_some() {
             self.rev_refresh_in(&mut st)?;

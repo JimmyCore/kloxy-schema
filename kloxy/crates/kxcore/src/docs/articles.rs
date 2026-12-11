@@ -8,6 +8,7 @@ use crate::out::out;
 use crate::workspace::{Document, Workspace};
 use kxdocs::articles::{self as art, ArtHit, ArtPaths, ArtPlan, ProductChoice, TypeCand};
 use kxewf::library::symbol_article_group;
+use kxmodel::edit::EditError;
 use kxsdk::plant::article;
 use serde::Serialize;
 use std::path::PathBuf;
@@ -78,29 +79,31 @@ impl Workspace {
         self.view.sel_page() == page && self.sel_ids().into_iter().collect::<std::collections::BTreeSet<_>>() == want
     }
 
-    /// The selected device (the first of the selection that is a device).
+    /// The selected device (the first of the selection that is a device), on either store.
     pub fn device_detail(&mut self) -> Option<DeviceDetail> {
         let page = self.view.sel_page();
         let sel = self.sel_ids();
-        let (sym, obj, group_name) = {
-            let s = self.doc.session.as_ref()?;
-            let m = s.model(page)?;
-            let found = sel.iter().find_map(|i| {
-                let d = m.device_of(*i)?;
-                let sym = d.placement?;
-                Some((sym, d.symbol, Some(d.symbol_name.clone()).filter(|n| !n.is_empty())))
-            });
-            found?
-        };
-        let group = group_name.and_then(|id| self.doc.book.find(&id)).and_then(|info| self.doc.book.symbol(&info.path)).and_then(|f| symbol_article_group(&f));
-        let s = self.doc.session.as_ref()?;
-        let devs = s.devices();
+        let m = self.doc.model(page)?;
+        let d = sel.iter().find_map(|i| m.device_of(*i).filter(|d| d.placement.is_some()))?;
+        let (sym, obj) = (d.placement?, d.symbol);
+        let group =
+            Some(d.symbol_name.clone()).filter(|n| !n.is_empty()).and_then(|id| self.doc.book.find(&id)).and_then(|info| self.doc.book.symbol(&info.path)).and_then(|f| symbol_article_group(&f));
+        let devs = self.doc.book()?.devices();
         let info = devs.placement(sym);
-        let name = info.map(|p| p.name.clone()).unwrap_or_default();
-        let typ = article::typ_of(s, page, sym);
-        let master = info.and_then(|p| p.master);
-        let aux = info.is_some_and(|p| p.role == kxmodel::Role::Part);
-        Some(DeviceDetail { page, sym, obj, tag: s.tag_of(sym, page), aux, kind: s.kind_label(sym), typ, name, group, master })
+        let tag = devs.device_of(sym).map(|d| format!("-{}", d.tag.trim_start_matches('-'))).unwrap_or_else(|| format!("Sym {sym}"));
+        let kind = self.doc.session.as_ref().map(|s| s.kind_label(sym)).unwrap_or_default();
+        Some(DeviceDetail {
+            page,
+            sym,
+            obj,
+            tag,
+            kind,
+            typ: d.article.clone(),
+            name: info.map(|p| p.name.clone()).unwrap_or_default(),
+            group,
+            aux: d.role == kxmodel::Role::Part,
+            master: info.and_then(|p| p.master),
+        })
     }
 
     /// Sets the article type of the selected device. If the catalog knows the type with a connection pattern, the pins get
@@ -108,18 +111,14 @@ impl Workspace {
     pub fn device_set_type(&mut self, typ: &str, src: &ArtSources) -> Result<String, String> {
         self.doc.proposal.guard()?;
         let d = self.device_detail().ok_or("Kein Gerät gewählt.")?;
-        let typ = typ.trim().to_string();
-        self.doc.checkpoint();
-        let msg = self.doc.type_apply(d.page, d.sym, d.obj, &typ, src);
-        self.doc.touch_all();
-        Ok(msg)
+        self.doc.type_apply(d.page, d.obj, typ, src, false)
     }
 
     /// Before and after, if the selected device got the product.
     pub fn article_plan(&mut self, product: &str, src: &ArtSources) -> Result<ArtPlan, String> {
         let d = self.device_detail().ok_or("Kein Gerät gewählt.")?;
-        let s = self.doc.session.as_ref().expect("schema open: device_detail found a device");
-        art::plan_for(s, d.page, d.sym, &d.typ, product, &src.paths())
+        let m = self.doc.model(d.page).ok_or("Kein Gerät gewählt.")?;
+        art::plan_for(m.placement(d.sym).ok_or("Kein Gerät gewählt.")?, product, &src.paths())
     }
 
     /// Assigns a catalog product to the selected device: type and terminal names. One undo step.
@@ -127,24 +126,30 @@ impl Workspace {
         self.doc.proposal.guard()?;
         let d = self.device_detail().ok_or("Kein Gerät gewählt.")?;
         let p = art::find_product(&src.paths(), product).ok_or_else(|| format!("Produkt „{product}“ gibt es im Katalog nicht."))?;
-        self.doc.checkpoint();
-        let a = article::apply(self.doc.session.as_mut().expect("schema open: device_detail found a device"), d.page, d.sym, &p);
-        if !a.found {
-            self.rollback();
-            return Err("Das Gerät wurde nicht gefunden.".into());
-        }
+        let done = self.doc.edit(d.page, |s| {
+            let a = article::apply(s, d.page, d.obj, &p);
+            if a.found {
+                Ok(a.text(p.typ.trim()))
+            } else {
+                Err(EditError::Refused("Das Gerät wurde nicht gefunden.".into()))
+            }
+        });
+        let done = done.map_err(|e| e.to_string())?;
         self.doc.touch_all();
-        Ok(a.text(p.typ.trim()))
+        Ok(done.value)
     }
 }
 
 impl Document {
-    /// Sets the article type of a device without an undo step of its own (properties and lists call this). `obj`: an
-    /// object of the group.
-    pub(crate) fn type_apply(&mut self, page: i64, sym: kxmodel::PlacementId, obj: kxmodel::ElementId, typ: &str, src: &ArtSources) -> String {
+    /// Sets the article type of the device `obj` is part of, on either store. `join`: part of the last undo step (a device
+    /// just placed), else one of its own. Properties and lists do the same on the session.
+    pub(crate) fn type_apply(&mut self, page: i64, obj: kxmodel::ElementId, typ: &str, src: &ArtSources, join: bool) -> Result<String, String> {
         let paths = src.paths();
-        let Some(s) = self.session.as_mut() else { return String::new() };
-        art::apply_type(s, page, sym, obj, typ, &paths)
+        let done = self.edit_joined(page, join, |s| art::apply_type(s, page, obj, typ, &paths)).map_err(|e| e.to_string())?;
+        if !join {
+            self.touch_all();
+        }
+        Ok(done.value)
     }
 
     /// Symbol for an article: the one the catalog names on the product, else the first device symbol of the libraries with
@@ -169,12 +174,12 @@ impl Document {
             .collect()
     }
 
-    /// Type for a device just placed (objects `ids` of the sheet). The message, or `None` without a device.
+    /// Type for a device just placed (objects `ids` of the sheet), in the step that placed it. The message, or `None`
+    /// without a device.
     pub(crate) fn type_placed(&mut self, page: i64, ids: &[kxmodel::ElementId], typ: &str, src: &ArtSources) -> Option<String> {
         let m = self.model(page)?;
-        let d = m.devices.iter().find(|d| ids.contains(&d.symbol) && d.placement.is_some())?;
-        let (sym, obj) = (d.placement?, d.symbol);
-        Some(self.type_apply(page, sym, obj, typ, src))
+        let obj = m.devices.iter().find(|d| ids.contains(&d.symbol) && d.placement.is_some())?.symbol;
+        Some(self.type_apply(page, obj, typ, src, true).unwrap_or_else(|e| e))
     }
 
     /// Symbol of an article: the named one if it exists, else the first device symbol of its article group
@@ -196,14 +201,25 @@ impl Document {
 }
 
 impl Workspace {
-    /// Possible main devices for the selected part symbol (auxiliary contact block).
+    /// Possible main devices for the selected part symbol (auxiliary contact block, further terminal of a strip): the main
+    /// symbols of its family on every sheet, on either store.
     pub fn aux_candidates(&mut self) -> Result<Vec<MasterCand>, String> {
         let d = self.device_detail().ok_or("Kein Gerät gewählt.")?;
         if !d.aux {
-            return Err(format!("{} ist kein Teilsymbol (Hilfskontaktblock, Kleinbuchstabe in der Art, z. B. mKon_K).", d.kind));
+            return Err(format!("{} ist kein Teilsymbol (Hilfskontaktblock oder weitere Klemme eines Geräts).", d.tag));
         }
-        let s = self.doc.session.as_ref().expect("schema open: device_detail found a device");
-        Ok(s.master_candidates(d.sym).into_iter().filter(|c| c.0 != d.sym).map(|(sym, tag, page)| MasterCand { sym, tag, page }).collect())
+        let family = self.doc.model(d.page).and_then(|m| m.placement(d.sym).map(|p| p.family.clone())).unwrap_or_default();
+        let devs = self.doc.book().map(|b| b.devices()).unwrap_or_default();
+        let mut out = Vec::new();
+        for page in self.doc.page_nums() {
+            let Some(m) = self.doc.model(page) else { continue };
+            for p in m.devices.iter().filter(|p| p.role == kxmodel::Role::Main && p.family == family) {
+                let Some(sym) = p.placement.filter(|s| *s != d.sym) else { continue };
+                let tag = devs.device_of(sym).map(|x| format!("-{}", x.tag.trim_start_matches('-'))).unwrap_or_else(|| format!("Sym {sym}"));
+                out.push(MasterCand { sym, tag, page });
+            }
+        }
+        Ok(out)
     }
 
     /// Assigns the selected auxiliary contact block to another main device (number or tag). Block and assigned
@@ -223,14 +239,24 @@ impl Workspace {
         if d.master == Some(hit.sym) {
             return Ok(format!("{} gehört schon zu {}.", d.tag.trim(), hit.tag.trim()));
         }
-        self.doc.checkpoint();
-        match self.doc.session.as_mut().expect("schema open: device_detail found a device").assign_master(d.sym, hit.sym) {
+        // EWF also hands the contacts assigned to the block over; a kloxy schematic links the block to the device
+        let ewf = self.doc.session.is_some();
+        let done = if ewf {
+            self.doc.checkpoint();
+            self.doc.session.as_mut().expect("checked above").assign_master(d.sym, hit.sym).map_err(|e| e.to_string())
+        } else {
+            let device = self.doc.book().and_then(|b| b.devices().device_of(hit.sym).map(|x| x.id)).ok_or("Das Hauptgerät gehört zu keinem Gerät.")?;
+            self.doc.edit(d.page, |s| kxsdk::devices::link(s, d.page, d.obj, device)).map(|_| ()).map_err(|e| e.to_string())
+        };
+        match done {
             Ok(()) => {
                 self.doc.touch_all();
                 Ok(format!("{} gehört jetzt zu {}.", d.tag.trim(), hit.tag.trim()))
             }
             Err(e) => {
-                self.rollback();
+                if ewf {
+                    self.rollback();
+                }
                 Err(e)
             }
         }

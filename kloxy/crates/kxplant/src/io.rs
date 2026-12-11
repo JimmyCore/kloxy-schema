@@ -101,7 +101,7 @@ pub fn controllers(s: &mut Session, pats: &[String]) -> Vec<ControllerInfo> {
         let pins = &pot.sym_pins[&sym];
         let page = pins.first().map(|p| p.0).unwrap_or(0);
         let tag = s.tag_of(sym, page);
-        let name = pot.sym_names.get(&sym).cloned().unwrap_or_default();
+        let name = pot.name_of(sym).to_string();
         let mut sorted: Vec<&(i64, usize, String)> = pins.iter().filter(|p| channel_of(&p.2).is_some()).collect();
         sorted.sort_by(|a, b| natural(&a.2).cmp(&natural(&b.2)));
         let mut channels = Vec::new();
@@ -115,11 +115,10 @@ pub fn controllers(s: &mut Session, pats: &[String]) -> Vec<ControllerInfo> {
                         continue;
                     }
                     used = true;
-                    let kind = pot.kinds.get(other).map(|k| k.as_str()).unwrap_or("");
-                    if kind.contains("Kle") || kind.contains("Kab") || kind.to_ascii_lowercase().contains("abb") {
+                    if pot.fact(*other).is_some_and(|f| f.is_terminal() || f.is_core() || f.class.is_reference()) {
                         continue;
                     }
-                    let root = kxewf::session::sim::root_of(&pot, *other);
+                    let root = pot.root_of(*other);
                     let t = s.tag_of(root, *pg);
                     if !devices.contains(&t) {
                         devices.push(t);

@@ -1,13 +1,8 @@
-//! Templates: saving a template checks its target and macro names; building the company templates (Einspeisung,
-//! SPS-Station, Feldabgang) is a tool started by hand:
-//! `VORLAGEN_FIRMA=<company folder> cargo test -p kxcore --test it symbole::vorlagen -- --ignored --nocapture`
+//! Templates: saving a template checks its target and macro names. Building the company templates is a tool started
+//! by hand, among the tests of `plant::templates`.
 
 use kxcore::{exec_arg, Workspace};
 use std::path::PathBuf;
-
-fn firm() -> PathBuf {
-    PathBuf::from(std::env::var("VORLAGEN_FIRMA").expect("VORLAGEN_FIRMA setzen"))
-}
 
 /// Working copy of the Mehrzweckhalle Nord; hold it as `_p`, it is deleted on drop.
 fn work_copy(tag: &str) -> kxtest::Projekt {
@@ -26,52 +21,6 @@ fn temp(tag: &str) -> PathBuf {
     let _ = std::fs::remove_dir_all(&d);
     std::fs::create_dir_all(&d).unwrap();
     d
-}
-
-#[test]
-#[ignore]
-fn pins_dump() {
-    let _firma = kxcore::projdata::CompanyDirHere::enter(firm());
-    let p = kxtest::Projekt::mehrzweckhalle("vorlagen-pins");
-    let mut w = Workspace::open(p.path());
-    kxcore::plc::ensure_symbols_now(&mut w);
-    for id in [
-        "ET1008", "ET1009", "ET1010", "ET1017", "ETQ002", "ETF005", "ETF008", "ETF007", "ETT017", "ETX001", "ETX002", "ETX003", "ETX004", "ETQ007", "ETK001", "ET1007", "ET1001", "ETM005", "ETS007",
-        "SPB001", "SPB002", "SPB005",
-    ] {
-        match w.doc.book.find(id) {
-            Some(e) => {
-                let f = w.doc.book.symbol(&e.path).unwrap();
-                println!("{id} {:?} [{}] frame {:?} pins {:?}", f.name(), f.kind(), f.frame(), f.pins());
-            }
-            None => println!("{id} fehlt"),
-        }
-    }
-    let lib = kxcore::projdata::company_dir();
-    for t in ["PCD2.M5560", "PCD2.E110", "PCD2.A400", "PCD2.A200", "PCD2.W340", "PCD2.W610", "PCD2.W605"] {
-        match kxsdk::library::plc::native_id(&lib, t).and_then(|id| w.doc.book.find(&id).map(|e| (id, e.path.clone()))) {
-            Some((id, p)) => {
-                let f = w.doc.book.symbol(&p).unwrap();
-                println!("SPS {t} {id} frame {:?} pins {:?}", f.frame(), f.pins());
-            }
-            None => println!("SPS {t} fehlt"),
-        }
-    }
-    for m in kxcore::plc::catalog_search("", Some("saia.pcd2"), Some("ea"), Some("AO"), None, false) {
-        println!("AO {} {}", m.typ, m.summary);
-    }
-    println!("Formulare {:?}", kxcore::pages::forms().iter().map(|f| f.path.clone()).collect::<Vec<_>>());
-    for id in ["ETK001", "ETK002", "ETK003", "ETK005"] {
-        let e = w.doc.book.find(id).unwrap();
-        let f = w.doc.book.symbol(&e.path.clone()).unwrap();
-        println!("SLOTS {id} {:?}", kxewf::session::xref::library_slots(&f));
-    }
-    // Verweis-Symbole der Schienen und die Blattgeometrie
-    let s = w.doc.session.as_mut().unwrap();
-    println!("rail geometry {:?}", kxsdk::wiring::kits::rail_geometry(s, 12));
-    let d = s.doc(12).unwrap();
-    let h = d.header();
-    println!("paper {:?} frame {:?} paths {:?}", h.paper, h.frame, h.paths);
 }
 
 #[test]

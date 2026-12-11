@@ -106,3 +106,18 @@ fn the_ai_gets_the_same_refusal_and_its_proposal_stays_empty() {
     let (v, _) = w.ai_tool(z, "move_objects", &json!({"handles": [kxewf::model::handle(wire)], "dx": 0, "dy": 10})).unwrap();
     assert!(v["changes"].as_array().is_some_and(|a| !a.is_empty()), "{v}");
 }
+
+#[test]
+fn tidying_wires_and_devices_keeps_every_lock() {
+    let mut w = mehrzweckhalle("ordnen");
+    let (dev, wire) = device_with_wire(&w);
+    lock(&mut w, &[dev.id, wire]);
+    let n = w.doc.locked_set(PAGE).len();
+    assert!(n > 0);
+    w.view.set_sel_page(PAGE);
+    // the command acts around the locks or is refused, never half
+    for id in ["arr.wires", "arr.devices"] {
+        exec(&mut w, id);
+        assert_eq!(w.doc.locked_set(PAGE).len(), n, "{id}");
+    }
+}

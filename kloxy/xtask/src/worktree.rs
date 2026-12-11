@@ -33,7 +33,7 @@ pub fn run(args: &mut Args) -> Result<(), String> {
     }
 }
 
-fn folder(main: &Path, name: &str) -> PathBuf {
+pub fn folder(main: &Path, name: &str) -> PathBuf {
     let parent = main.parent().unwrap_or(main);
     parent.join(format!("{}-wt", main.file_name().unwrap_or_default().to_string_lossy())).join(name)
 }
@@ -46,6 +46,16 @@ fn create(main: &Path, dir: &Path, name: &str) -> Result<(), String> {
     let d = dir.to_string_lossy().to_string();
     let args: Vec<&str> = if exists { vec!["worktree", "add", &d, name] } else { vec!["worktree", "add", "-b", name, &d] };
     util::git_out(main, &args)?;
+    link_shared(main, dir)?;
+    crate::gate::ensure();
+    println!("\nWorktree ready: {} (branch {name})", dir.display());
+    println!("Check:  cd {}/kloxy && cargo xtask check --crate <crates>", dir.display());
+    println!("Done:   commit, cargo xtask merge {name}, then cargo xtask worktree remove {name}");
+    Ok(())
+}
+
+/// Links the data that is not in the repository from the main folder.
+pub fn link_shared(main: &Path, dir: &Path) -> Result<(), String> {
     for l in LINKS {
         let (src, dst) = (main.join(util::native(l)), dir.join(util::native(l)));
         if src.exists() && !dst.exists() {
@@ -53,10 +63,6 @@ fn create(main: &Path, dir: &Path, name: &str) -> Result<(), String> {
             println!("linked: {l}");
         }
     }
-    crate::gate::ensure();
-    println!("\nWorktree ready: {} (branch {name})", dir.display());
-    println!("Check:  cd {}/kloxy && cargo xtask check --crate <crates>", dir.display());
-    println!("Done:   commit, cargo xtask merge {name}, then cargo xtask worktree remove {name}");
     Ok(())
 }
 

@@ -1,7 +1,8 @@
-//! Plant model: the aggregates of a project, articles on devices, the device navigator, reconciliation and renaming.
+//! Plant model: the aggregates of a project, articles on devices, the device navigator, reconciliation, renaming and numbering.
 
 pub mod aggregates;
 pub mod article;
 pub mod navigator;
+pub mod numbering;
 pub mod reconcile;
 pub mod rename;

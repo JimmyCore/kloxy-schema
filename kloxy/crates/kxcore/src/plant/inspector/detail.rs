@@ -252,7 +252,7 @@ pub(crate) fn detail(w: &mut Workspace) -> Option<InspectDetail> {
                 }
             }
         }
-        dev.links = w.doc.link_targets(page, group.id).iter().map(LinkRow::from).collect();
+        dev.links = w.doc.link_targets(page, group.id).iter().map(|t| LinkRow::of(t, w.doc.model(t.page).and_then(|m| m.group_by_placement(t.placement).map(|g| g.at)))).collect();
         d.kind = "device";
         d.title = if dev.tag.trim().is_empty() { "(ohne Kennzeichen)".to_string() } else { dev.tag.clone() };
         d.sub = if dev.name.is_empty() { dev.sub.clone() } else { format!("{}, {}", dev.name, dev.sub) };

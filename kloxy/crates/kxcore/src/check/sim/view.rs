@@ -3,9 +3,8 @@
 use super::color::{potential_color, DEAD, ENERGIZED, FINE, FORCED, OFF, PRESSED, TRIPPED};
 use super::types::{SimDevice, SimFocus, SimGroup, SimMark, SimPage, SimShort, SimShortPage, SimTimer, SimView};
 use crate::workspace::Workspace;
-use kxewf::session::nets::Potentials;
-use kxewf::session::sim::{self, Operator, Phase, SimResult, TimerKind};
-use kxmodel::ElementId;
+use kxmodel::sim::{self, Operator, Phase, SimResult, TimerKind};
+use kxmodel::{ElementId, Potentials};
 use std::collections::BTreeMap;
 
 impl Workspace {
@@ -17,7 +16,7 @@ impl Workspace {
             .timers
             .iter()
             .filter_map(|(c, ph)| {
-                let kind = sim::timer_kind(pot.sym_names.get(c)?)?;
+                let kind = sim::timer_kind(&pot.fact(*c)?.name)?;
                 Some(SimTimer {
                     sym: *c,
                     tag: self.doc.tag(*c, page),
@@ -77,7 +76,7 @@ impl Workspace {
             if let Some(m) = model {
                 for d in &m.devices {
                     let Some(id) = d.placement else { continue };
-                    let root = sim::root_of(&pot, id);
+                    let root = pot.root_of(id);
                     let c = if r.energized.contains(&id) {
                         Some(ENERGIZED)
                     } else if state.forced.contains(&id) {
@@ -152,10 +151,10 @@ impl Workspace {
         }
         let mut v = Vec::new();
         for id in syms {
-            let kind = pot.kinds.get(&id).cloned().unwrap_or_default();
-            let root = sim::root_of(&pot, id);
+            let me = pot.fact(id).cloned().unwrap_or_default();
+            let root = pot.root_of(id);
             let energized = r.energized.contains(&id);
-            let (state_txt, kind_id, active, color): (String, &'static str, bool, &str) = match sim::operator_of(&kind) {
+            let (state_txt, kind_id, active, color): (String, &'static str, bool, &str) = match sim::operator_of(&me) {
                 Some(Operator::Coil) if root == id => (if energized { "Spule angezogen" } else { "Spule abgefallen" }.into(), "spule", energized, if energized { ENERGIZED } else { OFF }),
                 Some(Operator::Manual) if root == id => {
                     let pos = state.position.get(&root).copied();
@@ -172,7 +171,7 @@ impl Workspace {
                     let off = state.tripped.contains(&root);
                     (if off { "aus / ausgelöst" } else { "ein" }.into(), "schutz", off, if off { TRIPPED } else { FINE })
                 }
-                _ if kind.contains("Ger_H") || kind.contains("Ger_M") || kind.contains("Ger_E") || kind.contains("Ger_Y") => {
+                _ if me.family.group() == "Ger" && matches!(me.family.letter(), "H" | "M" | "E" | "Y") => {
                     (if energized { "an" } else { "aus" }.into(), "last", energized, if energized { ENERGIZED } else { OFF })
                 }
                 _ => continue,

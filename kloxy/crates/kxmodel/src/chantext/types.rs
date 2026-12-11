@@ -1,6 +1,6 @@
 //! Findings and reports of the channel text check.
 
-use crate::session::nets::Severity;
+use crate::connections::Severity;
 use std::collections::HashMap;
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -23,7 +23,7 @@ pub enum ChanKind {
 #[derive(Clone, Debug, PartialEq)]
 pub struct TextFix {
     pub page: i64,
-    pub obj: kxmodel::ElementId,
+    pub obj: crate::ElementId,
     pub text: String,
 }
 
@@ -33,13 +33,13 @@ pub struct ChanFinding {
     pub kind: ChanKind,
     pub page: i64,
     /// objects to select (the box and its text)
-    pub objs: Vec<kxmodel::ElementId>,
+    pub objs: Vec<crate::ElementId>,
     pub at: Option<[f64; 2]>,
     pub text: String,
     /// label of the repair button and the changes it makes (none: cannot be repaired here)
     pub fix: Option<(String, Vec<TextFix>)>,
     /// the channel (Sym), its data point text and the AKS of the wired device (for [`ChanBaseline`])
-    pub sym: kxmodel::PlacementId,
+    pub sym: crate::PlacementId,
     pub token: Option<String>,
     pub device: Option<String>,
 }
@@ -48,9 +48,9 @@ pub struct ChanFinding {
 #[derive(Clone, Debug, Default)]
 pub struct ChanReport {
     pub findings: Vec<ChanFinding>,
-    pub tokens: HashMap<kxmodel::PlacementId, Option<String>>,
+    pub tokens: HashMap<crate::PlacementId, Option<String>>,
     /// AKS of every device that has one (main symbol → `L01.TF21`)
-    pub devices: HashMap<kxmodel::PlacementId, String>,
+    pub devices: HashMap<crate::PlacementId, String>,
     /// channel → the (first) device wired to it
-    pub wired: HashMap<kxmodel::PlacementId, kxmodel::PlacementId>,
+    pub wired: HashMap<crate::PlacementId, crate::PlacementId>,
 }

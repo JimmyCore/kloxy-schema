@@ -5,11 +5,6 @@ use kxewf::raw::{magic, Magic};
 use kxewf::style;
 use std::path::{Path, PathBuf};
 
-fn corpus_root() -> Option<PathBuf> {
-    let p = std::env::var_os("MSCORPUS").map(PathBuf::from).unwrap_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../vendor/ewf/referenz"));
-    p.exists().then_some(p)
-}
-
 fn docs() -> Vec<(PathBuf, Vec<u8>)> {
     fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
         let Ok(rd) = std::fs::read_dir(dir) else { return };
@@ -22,15 +17,17 @@ fn docs() -> Vec<(PathBuf, Vec<u8>)> {
             }
         }
     }
-    let Some(root) = corpus_root() else { return vec![] };
     let mut v = Vec::new();
-    walk(&root, &mut v);
-    v.into_iter()
+    walk(&super::original::corpus_root(), &mut v);
+    let docs: Vec<_> = v
+        .into_iter()
         .filter_map(|p| {
             let d = std::fs::read(&p).ok()?;
             (magic(&d) == Magic::Doc).then_some((p, d))
         })
-        .collect()
+        .collect();
+    assert!(docs.len() > 20, "too few documents in the corpus: {}", docs.len());
+    docs
 }
 
 #[test]
@@ -41,28 +38,6 @@ fn unchanged_doc_is_identical() {
         assert!(doc.to_bytes() == *d, "{} changed on write", p.display());
     }
     eprintln!("{} documents identical", docs.len());
-}
-
-#[test]
-fn ext_cnt_matches_usage() {
-    // Confirms the meaning of `cnt` (number of objects using the stream).
-    let (mut same, mut diff) = (0, 0);
-    for (p, d) in docs() {
-        let doc = Doc::parse(&d).unwrap();
-        for (i, e) in doc.exts.iter().enumerate() {
-            let cnt: usize = e.get_str("cnt").and_then(|s| s.trim().parse().ok()).unwrap_or(0);
-            let used = doc.objects.iter().filter(|o| o.raw_int("ext") == Some(i as i64 + 1)).count();
-            if cnt == used {
-                same += 1
-            } else {
-                diff += 1;
-                if diff < 10 {
-                    eprintln!("{} Ext {} cnt {} used {}", p.display(), i + 1, cnt, used);
-                }
-            }
-        }
-    }
-    eprintln!("cnt==usage: {same}, differs: {diff}");
 }
 
 /// Delete every 3rd object, write, re-read: every remaining object must

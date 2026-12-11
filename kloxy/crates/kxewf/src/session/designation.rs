@@ -12,12 +12,9 @@
 //! numbers by the letters it finds in the tag, so it keeps working, but this
 //! is not tested there).
 
-use super::xref::que_slots;
 use super::Session;
-use crate::project::rec_index;
-use crate::raw::Record;
 use kxmodel::placing::split_tag;
-use std::collections::BTreeMap;
+use kxmodel::{Class, Devices, PlacementInfo, Role};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum Profile {
@@ -67,14 +64,30 @@ pub struct DeviceInfo {
 
 /// Letter code of a device in a profile.
 pub fn code_for(profile: Profile, d: &DeviceInfo) -> String {
-    let letter = d.kind.rsplit('_').next().unwrap_or("").to_string();
+    code(profile, d.kind.get(1..4).unwrap_or(""), d.kind.rsplit('_').next().unwrap_or(""), &d.name, d.power)
+}
+
+/// Letter code of a device read from the register, which keeps the class and the letter of its kind but not the group.
+pub fn code_for_class(profile: Profile, class: Class, letter: &str, name: &str, power: bool) -> String {
+    let group = match class {
+        Class::Terminal => "Kle",
+        Class::Cable => "Kab",
+        Class::Protection | Class::Coil | Class::Switch => "Kon",
+        Class::Field(_) | Class::Equipment => "Ger",
+        Class::PlcModule => "Mod",
+        Class::PlcChannel | Class::Break | Class::Other => "",
+    };
+    code(profile, group, letter, name, power)
+}
+
+/// The letter code of a device of kind group `group` (`Kon`, `Ger` …) and kind letter `letter`.
+fn code(profile: Profile, group: &str, letter: &str, name: &str, power: bool) -> String {
     if profile == Profile::Din40719 {
-        return letter;
+        return letter.to_string();
     }
-    let group = d.kind.get(1..4).unwrap_or("");
-    let name = d.name.to_lowercase();
-    let c: &str = match (group, letter.as_str()) {
-        ("Kon", "K") if d.power => "QA",
+    let name = name.to_lowercase();
+    let c: &str = match (group, letter) {
+        ("Kon", "K") if power => "QA",
         ("Kon", "K") => "KF",
         ("Kon", "Q") | ("Kon", "F") | ("Ger", "F") => "FC",
         ("Ger", "Q") => "QB",
@@ -104,7 +117,7 @@ pub fn code_for(profile: Profile, d: &DeviceInfo) -> String {
         ("Ger", "E") => "EB",
         ("Kle", _) => "XD",
         ("Kab", _) => "WD",
-        _ => return letter,
+        _ => return letter.to_string(),
     };
     c.to_string()
 }
@@ -119,46 +132,32 @@ pub struct DesignationIssue {
     pub sym: kxmodel::PlacementId,
 }
 
-impl Session {
-    /// Devices (by Ken) with their kind facts, taken from the master symbols.
-    fn device_infos(&self) -> BTreeMap<i64, (DeviceInfo, i64)> {
-        let mut out: BTreeMap<i64, (DeviceInfo, i64)> = BTreeMap::new();
-        let Some(p) = self.project() else { return out };
-        for s in p.symbols() {
-            let kind = s.get_str("kind").unwrap_or_default().trim().to_string();
-            if !kind.starts_with('M') || kind.contains("Abb") || kind.contains("Com") {
-                continue;
-            }
-            let Some(k) = s.get_str("ken").and_then(|v| v.trim().parse::<i64>().ok()) else { continue };
-            let power = que_slots(s).iter().any(|(slot, _)| slot.starts_with("L1") || slot.starts_with("L2") || slot.starts_with("L3"));
-            let e = out.entry(k).or_insert_with(|| (DeviceInfo { kind: kind.clone(), name: String::new(), power: false }, rec_index(s)));
-            e.0.power |= power;
-            if e.0.name.is_empty() {
-                e.0.name = s.get_str("name").unwrap_or_default();
-            }
+/// The tags of the register whose letters differ from the profile, by sheet and tag. A device counts through its main
+/// symbols (not the references of a PLC channel or a break).
+pub fn check_register(devices: &Devices, profile: Profile) -> Vec<DesignationIssue> {
+    let mut out = Vec::new();
+    for d in devices.devices() {
+        let mains: Vec<&PlacementInfo> = devices.placements_of(d.id).filter(|p| p.role == Role::Main && !matches!(p.class, Class::PlcChannel | Class::Break)).collect();
+        let Some(first) = mains.first() else { continue };
+        let (letters, n) = split_tag(&d.tag);
+        if n.is_none() || letters.is_empty() {
+            continue;
         }
-        out
+        let power = mains.iter().any(|p| p.slots.iter().any(|(slot, _)| slot.starts_with("L1") || slot.starts_with("L2") || slot.starts_with("L3")));
+        let name = mains.iter().map(|p| p.name.as_str()).find(|n| !n.is_empty()).unwrap_or("");
+        let want = code_for_class(profile, first.class, &first.letter, name, power);
+        if letters != want {
+            out.push(DesignationIssue { ken: d.id.as_i64(), tag: d.tag.trim().to_string(), expected: want, page: first.page, sym: first.id });
+        }
     }
+    out.sort_by(|a, b| (a.page, a.tag.as_str()).cmp(&(b.page, b.tag.as_str())));
+    out
+}
 
+impl Session {
     /// Tags whose letters differ from the profile.
     pub fn check_designations(&self, profile: Profile) -> Vec<DesignationIssue> {
-        let Some(p) = self.project() else { return vec![] };
-        let mut out = Vec::new();
-        for (k, (info, sym)) in self.device_infos() {
-            let Some(r) = p.ken(k) else { continue };
-            let txt = r.get_str("txt").unwrap_or_default();
-            let (letters, n) = split_tag(&txt);
-            if n.is_none() || letters.is_empty() {
-                continue;
-            }
-            let want = code_for(profile, &info);
-            if letters != want {
-                let page = p.sym(sym).and_then(|s| s.get_str("pge")).and_then(|i| i.trim().parse().ok()).and_then(|i| p.page_by_index(i)).map(|x| x.num).unwrap_or(0);
-                out.push(DesignationIssue { ken: k, tag: txt.trim().to_string(), expected: want, page, sym: crate::devices::placement_id(sym) });
-            }
-        }
-        out.sort_by(|a, b| (a.page, a.tag.as_str()).cmp(&(b.page, b.tag.as_str())));
-        out
+        check_register(&self.devices(), profile)
     }
 
     /// Renames the letters of all tags to the profile and renumbers per
@@ -185,9 +184,6 @@ impl Session {
         Ok(count)
     }
 }
-
-#[allow(dead_code)]
-fn _unused(_: &Record) {}
 
 #[cfg(test)]
 mod tests {

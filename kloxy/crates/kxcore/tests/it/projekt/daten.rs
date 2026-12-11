@@ -466,3 +466,15 @@ fn save_as_keeps_going_when_the_extras_cannot_be_copied_and_spares_a_sibling_of_
     assert!(r.ok, "{}", r.message);
     assert_eq!(std::fs::read_to_string(sibling_dir.join("sperren.json")).unwrap(), "{\"pages\":{}}", "der Bestand des .ewd bleibt");
 }
+
+#[test]
+fn save_as_inside_the_schematic_itself_is_refused() {
+    let proj = work_copy("saveas-inside");
+    let orig = proj.path().to_path_buf();
+    let mut w = Workspace::open(&orig);
+    let inside = orig.join("Kopie.ewf");
+    let r = kxcore::exec_arg(&mut w, "file.saveas", Some(inside.to_str().unwrap()));
+    assert!(!r.ok, "{}", r.message);
+    assert!(!inside.exists(), "nothing is left behind");
+    assert_eq!(w.doc.path.as_deref(), Some(orig.as_path()), "the path stays");
+}

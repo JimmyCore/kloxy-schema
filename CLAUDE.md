@@ -29,12 +29,12 @@ decided: [`docs/STATUS.md`](docs/STATUS.md), rules for docs: [`docs/README.md`](
 - All project tasks are `cargo xtask <task>`, run in `kloxy/` (source `kloxy/xtask/`). No other
   scripts: a new recurring task becomes an xtask subcommand.
 - Main branch `main`, mirrored to GitHub (`origin`, private). `main` is always green. **The merge gate** (a git hook,
-  `cargo xtask gate install`) lets `main` move only to a commit whose tree passed `cargo xtask check --deep`, or that
+  `cargo xtask gate install`) lets `main` move only to a commit whose tree passed `cargo xtask check`, or that
   changes only Markdown files. After `main` moved, the hook pushes it to `origin`. CI
   (`.github/workflows/check.yml`) runs only when the user starts it; never start it yourself. Never bypass the gate.
 - **Into main only with `cargo xtask merge <branch>`** (from any folder, branch committed): it waits its turn in the
-  machine-wide queue, merges main in, runs `check --deep` unless the gate already lets the commit pass, and
-  fast-forwards main. Full and deep checks queue too, so only one heavy job runs at a time. Merge once per finished
+  machine-wide queue, merges main in, runs `check` (what changed since main and every crate using it) unless the gate
+  already lets the commit pass, and fast-forwards main. Full checks queue too, so only one heavy job runs at a time. Merge once per finished
   stage, not per commit; keep working while it waits. Tell the other sessions when main moved.
 - **Never switch branches in the main folder**: other sessions work there and the user's app runs from it. Work in
   your own worktree: `cargo xtask worktree new <name>`.
@@ -52,18 +52,20 @@ decided: [`docs/STATUS.md`](docs/STATUS.md), rules for docs: [`docs/README.md`](
 
 ## Checking
 
-- `cargo xtask check` in levels ([`docs/guides/testing.md`](docs/guides/testing.md)): while working and before a
-  commit `--crate kxsdk` (only these crates, under 1 min, never queued) for the crates you touched and those that use
-  them, plus `--fast` (formatting, Clippy, docs, TypeScript, no tests); the full and deep levels run in
-  `cargo xtask merge`, not by hand before it. On a branch they skip TypeScript, UI tests and xtask when nothing there
-  changed since main (`--all` runs them). Something is done only when `cargo xtask merge` passed. Missing test data:
-  `cargo xtask testdata`.
+- `cargo xtask check` in levels ([`docs/guides/testing.md`](docs/guides/testing.md)): while working
+  `--crate kxsdk --filter <area::>` (only the tests of what you change, never queued); before a commit `--crate` for the
+  crates you touched plus `--fast` (formatting, Clippy, docs, TypeScript, no tests). `cargo xtask merge` runs `check`:
+  the crates changed since main, every crate that uses them, frontend and xtask only when touched. Never run the full
+  levels by hand. Something is done only when `cargo xtask merge` passed. Everything including the deep probes runs in
+  the verification of main: the GitHub workflow `check` (deep), started by the user, or `cargo xtask verify` locally.
+  Missing test data: `cargo xtask testdata`.
 - **Whoever writes or changes tests reads [`docs/guides/testing.md`](docs/guides/testing.md) first.** In short: search
   whether the test exists; one test binary per crate (`tests/it/<area>/<topic>.rs`), files by function, never by round
   (`review…`, `bugjagd`, `loop…`); all tests of a binary share one process, so no global state: settings only with
   `kxcore::settings::SettingsHere::enter()`. Missing test data is an error, never skip silently; raster probes and
   "all sheets" are named `tief_…` with `#[ignore = "tief: …"]`; a test over 5 s is either a domain test (make it
-  faster) or a deep probe.
+  faster) or a deep probe. Test at the lowest layer that shows it and once: no second test of the same scenario
+  through another layer.
 - Test helper `kxtest` (dev-dependency): `kxtest::Projekt::mehrzweckhalle(tag)` as a working copy (hold it as `_p`),
   `kxtest::vendor(…)` fails loudly when data is missing. Own company folder only with
   `kxcore::projdata::CompanyDirHere::enter(dir)`, never `set_company_dir` in tests. The ratchet
@@ -127,5 +129,5 @@ decided: [`docs/STATUS.md`](docs/STATUS.md), rules for docs: [`docs/README.md`](
 
 ## Building
 
-- Release: in `kloxy\desktop` run `npx tauri build` (gives `target\release\kloxy.exe` and the MSI). First check
+- Release only from a verified commit: in `kloxy\desktop` run `npx tauri build` (gives `target\release\kloxy.exe` and the MSI). First check
   whether `kloxy` (formerly `kxdesk`) is running; do not close the user's running app without asking.

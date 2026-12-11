@@ -18,16 +18,18 @@ harm than good.
    `kxcore::Workspace`. An in-memory unit test runs in milliseconds, a test through the whole core in seconds.
 3. **Pick the place** (section 3).
 
-### While working
+### Levels: what runs when
 
-- `cargo xtask check --crate <crate>` in `kloxy/` (level 1, under 1 min, never queued).
-  Several crates with commas: `--crate kxewf,kxsdk`. Name the crates you touched and those that use them.
-- Single tests by hand only with an own, empty `APPDATA` (section 4.5).
+| When | Command | Runs | Time |
+|---|---|---|---|
+| While working | `cargo xtask check --crate kxcore --filter zeichnen::` | Clippy of the crate, only the tests whose name contains the filter | seconds |
+| Before a commit | `--crate <touched crates>` and `--fast` | all tests of the touched crates; formatting, Clippy, docs, layers, TypeScript | 1–5 min |
+| Merge | `cargo xtask merge <branch>` runs `check` | crates changed since main and every crate using them; the ratchets; TypeScript and UI tests if the frontend changed; xtask if it changed | depends on the change |
+| Verification, before a release | GitHub workflow `check` (deep), started by the user; locally `cargo xtask verify` | everything on main, deep probes `tief_…` included | 20–30 min |
 
-### Before every commit
-
-- Level 1 for the touched crates and their users, plus `cargo xtask check --fast` (formatting, Clippy, docs, layers,
-  TypeScript, no tests).
+- `--filter` is a part of the test name: an area (`zeichnen::`, `tools::`), a file (`zwischenablage::`) or a word
+  (`paste`). Tests are named after their place, so the area of the file you changed is the filter.
+- Never run `check`, `--all` or `--deep` by hand before a merge: the merge does it, once, in the queue.
 - Red is red, even if the failure seems "not mine": find the cause, tell the user, do not commit.
 - A test that flickers under load (timing) is rerun alone and named in the report. It is not set to `#[ignore]` and
   its expectation is not weakened to get green.
@@ -35,13 +37,24 @@ harm than good.
 ### Into main
 
 - Commit, then `cargo xtask merge <branch>`, once per finished stage. It takes a ticket in the machine-wide queue
-  (`.git/kloxy/queue/`; full and deep checks queue there too, so only one heavy job runs at a time), merges main in,
-  runs `cargo xtask check --deep` (level 3: all tests, TypeScript, UI tests, xtask, the deep probes `tief_…`) unless
-  the gate already lets the commit pass, and fast-forwards main in the main folder.
-- Do not run the full or deep check by hand before it: that only waits twice. Keep working while the merge waits.
-- On a branch the full and deep levels skip TypeScript, UI tests and xtask when nothing in `kloxy/desktop/` (outside
-  `src-tauri/`) or `kloxy/xtask/` changed since main; `--all` runs them anyway. On main and in CI everything runs.
-- Something is done only when the merge passed. If the deep check fails, fix it on the branch, commit, merge again.
+  (`.git/kloxy/queue/`), merges main in, runs `cargo xtask check` unless the gate already lets the commit pass, and
+  fast-forwards main in the main folder. Keep working while the merge waits.
+- **What `check` selects** (`kloxy/xtask/src/affected.rs`): a crate whose files changed, and every crate that depends
+  on it (also as dev-dependency). A crate not selected is identical to main, which passed. Markdown and `docs/` select
+  nothing; the workspace manifest, lock file, toolchain, xtask, shared test data (`kloxy/testdata/`, the sample
+  project) or an unknown file select everything. The ratchets (`kxtest`, `kxewf` `architektur::`) always run.
+- **A test that reads a file outside its crate** (a frontend file, a reference in `docs/`) is listed in
+  `READ_BY_TESTS` there, or a change of that file would not run it.
+- Something is done only when the merge passed. If the check fails, fix it on the branch, commit, merge again.
+
+### Verification
+
+- The user starts the GitHub workflow `check` with the deep probes on main by hand (Actions, check, Run workflow),
+  regularly and before every release build. Agents never start it.
+- Locally the same: `cargo xtask verify` checks main completely in the worktree `verify-main` and writes one line to
+  `.git/kloxy/verify.log` (output of the last run: `.git/kloxy/verify-last.txt`); `--status` shows the last result.
+- A red verification is fixed before new work: what failed there slipped through a merge (a flickering test, a deep
+  probe, an input file missing from `READ_BY_TESTS`).
 
 ### After touching a test file
 
@@ -52,16 +65,20 @@ harm than good.
 
 | Kind | Where | Data | Runs |
 |---|---|---|---|
-| Unit | in the source file `#[cfg(test)] mod tests`, or next to it `<module>_tests.rs` (in `src/`) | built in memory | levels 1–3 |
-| Domain (integration) | `crates/<crate>/tests/it/<area>/<topic>.rs` (section 3) | Mehrzweckhalle Nord or a sheet in memory | levels 1–3 |
-| AI tool | `kxsdk/tests/it/tools/<topic>.rs`, `kxcore/tests/it/ki/<topic>.rs` | Mehrzweckhalle Nord (required) | levels 1–3 |
-| EWF compatibility | `crates/kxewf/tests/it/korpus/` (read and write byte-exact) | `vendor/`, `Schema_A3` | levels 1–3 |
-| Ratchet | `kxewf/tests/it/architektur/rohzugriffe.rs`, `kxtest/tests/sperrklinke.rs` | source code | levels 1–3 |
-| Deep probe | name `tief_…`, `#[ignore = "tief: <what and how long>"]` | grids, all sheets, all wires | level 3 only |
+| Unit | in the source file `#[cfg(test)] mod tests`, or next to it `<module>_tests.rs` (in `src/`) | built in memory | always |
+| Domain (integration) | `crates/<crate>/tests/it/<area>/<topic>.rs` (section 3) | Mehrzweckhalle Nord or a sheet in memory | always |
+| AI tool | `kxsdk/tests/it/tools/<topic>.rs`, `kxcore/tests/it/ki/<topic>.rs` | Mehrzweckhalle Nord (required) | always |
+| EWF compatibility | `crates/kxewf/tests/it/korpus/` (read and write byte-exact) | `vendor/`, `Schema_A3` | always |
+| Ratchet | `kxewf/tests/it/architektur/rohzugriffe.rs`, `kxtest/tests/sperrklinke.rs` | source code | every merge |
+| Deep probe | name `tief_…`, `#[ignore = "tief: <what and how long>"]` | grids, all sheets, all wires | `verify` only |
 | Tool for humans | `#[ignore = "<reason>"]` **without** `tief_` | real customer schematic, keychain, company folder | never automatically |
 
 A test over 5 s is either a domain test (make it faster: fewer sheets, smaller sheet, shared fixture) or a deep probe.
-Level 2 stays under 4 min.
+
+**One scenario, one test, at the lowest layer.** A rule of the model is tested in `kxmodel`/`kxewf`, a tool in
+`kxsdk`, and `kxcore` only tests what the core adds (input, undo steps, commands, proposal). The same scenario is not
+tested again one layer up "to be sure": the upper test checks that the path is wired (one case), not the rule again.
+A test that only prints, or only shows that nothing panics, is no test.
 
 ## 3. Where a new test goes
 

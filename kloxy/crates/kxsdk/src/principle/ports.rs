@@ -47,6 +47,13 @@ pub struct PortTable {
 /// Two points are the same point when they are this close (pt).
 const SAME: f64 = 0.6;
 
+/// The pipe connections drawn on a sheet, in drawing order: the element, its point and the symbol it belongs to.
+pub fn points_of(m: &kxmodel::Sheet) -> Vec<(kxmodel::ElementId, [f64; 2], Option<kxmodel::PlacementId>)> {
+    let mut points: Vec<&kxmodel::DevText> = m.dev_texts().filter(|t| t.field == kxmodel::Field::Point).collect();
+    points.sort_by_key(|t| (m.pos_of(t.id), t.id));
+    points.into_iter().filter_map(|t| Some((t.id, t.at?, t.placement.or_else(|| m.device_of(t.id).and_then(|d| d.placement))))).collect()
+}
+
 fn close(a: [f64; 2], b: [f64; 2]) -> bool {
     (a[0] - b[0]).abs() <= SAME && (a[1] - b[1]).abs() <= SAME
 }

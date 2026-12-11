@@ -128,8 +128,13 @@ fn project() -> ProjectData {
             tag_rule: TagRule { prefix: false, upper: true },
             path_tags: Some(PathTags { pattern: "{bk}{blatt}{pfad}".into(), reorder: true, running_cables: false, fixed: vec![1] }),
             texts: ["Mehrzweckhalle".into(), String::new(), "Nord".into()],
+            levels: Levels {
+                plant_names: [("H12".to_string(), "Heizgruppe".to_string())].into(),
+                plant_functions: Default::default(),
+                place_parents: [("SGK01".to_string(), "B1".to_string())].into(),
+            },
         },
-        devices: vec![DeviceRec { id: 1, tag: "102F1".into(), class: Class::Protection, plant: String::new(), place: String::new() }],
+        devices: vec![DeviceRec { id: 1, tag: "102F1".into(), class: Class::Protection, plant: String::new(), place: String::new(), attrs: Default::default() }],
         placements: vec![PlacementRec {
             id: 10,
             device: Some(1),
@@ -301,4 +306,63 @@ fn a_form_is_kept_once_for_all_its_sheets() {
     let def = data.forms[0].definition().expect("an EWF form");
     assert_eq!(def.body, kxmodel::edit::SymbolBody::Ewf(body.into_bytes()));
     assert!(FormRec { format: "dxf".into(), ..data.forms[0].clone() }.definition().is_none(), "a format no reader knows");
+}
+
+#[test]
+fn the_files_of_a_folder_are_listed_and_put_back_exactly() {
+    let d = Dir::new("files");
+    let mut f = Folder::create(d.path(), project());
+    f.put_sheet(sheet(1, 101));
+    f.put_sheet(sheet(2, 102));
+    f.save().unwrap();
+    // strangers in the folder do not belong to the schematic
+    std::fs::write(d.path().join("notes.txt"), "mine").unwrap();
+    std::fs::write(d.path().join("sheets/readme.md"), "mine").unwrap();
+    let files = io::folder_files(d.path()).unwrap();
+    assert_eq!(
+        files.keys().map(String::as_str).collect::<Vec<_>>(),
+        ["devices.jsonl", "forms.jsonl", "placements.jsonl", "potentials.jsonl", "project.json", "sheets/101.jsonl", "sheets/102.jsonl", "symbols.jsonl"]
+    );
+    assert_eq!(files["sheets/102.jsonl"], text_of(d.path(), "sheets/102.jsonl").into_bytes());
+    assert_eq!((io::sheet_number("sheets/102.jsonl"), io::sheet_number("sheets/x.jsonl"), io::sheet_number("102.jsonl")), (Some(102), None, None));
+
+    // another state: sheet 102 gone, 103 new, 101 changed
+    let mut other = files.clone();
+    other.remove("sheets/102.jsonl");
+    other.insert("sheets/103.jsonl".into(), b"{}\n".to_vec());
+    other.insert("sheets/101.jsonl".into(), b"changed\n".to_vec());
+    io::put_folder_files(d.path(), &other).unwrap();
+    assert_eq!(io::folder_files(d.path()).unwrap(), other);
+    assert_eq!(text_of(d.path(), "notes.txt"), "mine");
+    assert!(d.path().join("sheets/readme.md").is_file());
+    io::put_folder_files(d.path(), &files).unwrap();
+    assert_eq!(io::folder_files(d.path()).unwrap(), files, "back to the first state");
+    other.insert("elsewhere.txt".into(), vec![]);
+    assert!(io::put_folder_files(d.path(), &other).is_err(), "a file that is no part of the format is refused");
+}
+
+#[test]
+fn saving_as_writes_the_whole_project_elsewhere_and_leaves_the_old_folder_alone() {
+    let d = Dir::new("save-as");
+    let first = d.path().join("a.kxs");
+    let mut f = Folder::create(&first, project());
+    f.put_sheet(sheet(1, 101));
+    f.put_sheet(sheet(2, 102));
+    f.save().unwrap();
+    // one sheet is read and changed, the other is not read
+    let mut g = Folder::open(&first).unwrap();
+    g.sheet(1).unwrap().items.push(Item::Junction { id: 9, at: [0.0, 0.0] });
+    let second = d.path().join("b.kxs");
+    let saved = g.save_as(&second).unwrap();
+    assert_eq!(saved.written.len(), 8);
+    assert_eq!(g.dir(), second);
+    let (a, b) = (io::folder_files(&first).unwrap(), io::folder_files(&second).unwrap());
+    assert_eq!(a.keys().collect::<Vec<_>>(), b.keys().collect::<Vec<_>>());
+    assert_ne!(a["sheets/101.jsonl"], b["sheets/101.jsonl"], "the change is only in the copy");
+    assert_eq!(a["sheets/102.jsonl"], b["sheets/102.jsonl"], "an unread sheet is copied as it is");
+    assert_eq!(g.save().unwrap(), kxkxp::Saved::default(), "the copy is the folder of the project now");
+    // an existing target is refused and the folder stays where it was
+    let e = g.save_as(&first).unwrap_err();
+    assert_eq!(e.kind(), std::io::ErrorKind::AlreadyExists);
+    assert_eq!(g.dir(), second);
 }

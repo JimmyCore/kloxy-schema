@@ -245,6 +245,14 @@ impl Session {
         self.model(num).ok_or(EditError::NoSheet(sheet))
     }
 
+    /// The library file of `symbol`.
+    fn symbol_file(&self, symbol: &Symbol) -> Result<SymbolFile, EditError> {
+        match symbol {
+            Symbol::Named(n) => self.symbol_lookup.as_ref().and_then(|f| f(n)).ok_or_else(|| EditError::NoSymbol(n.clone())),
+            Symbol::Defined(d) => read_symbol(d),
+        }
+    }
+
     /// The elements, each one there.
     fn all_there(&self, num: i64, ids: &[ElementId]) -> Result<(), EditError> {
         let doc = self.doc(num).ok_or(EditError::Refused("Blatt nicht geladen".into()))?;
@@ -355,6 +363,13 @@ impl Book for Session {
                 self.set_page_settings(num, &super::PageSettings { title: h.title, anl: h.plant, ort: h.place, idx: h.index });
                 Ok(None)
             }
+            SheetEdit::SetPlace { sheets, plant, place } => {
+                for sheet in sheets {
+                    let num = self.sheet_num(*sheet).ok_or(EditError::NoSheet(*sheet))?;
+                    self.change_anl_ort(num, num, plant.as_deref(), place.as_deref()).map_err(refused)?;
+                }
+                Ok(None)
+            }
             SheetEdit::Copy { sheet, number, title, swaps } => {
                 let num = self.sheet_num(*sheet).ok_or(EditError::NoSheet(*sheet))?;
                 self.copy_page(num, *number, title, swaps, &[]).map_err(refused)?;
@@ -443,10 +458,7 @@ impl Store for Session {
                 self.add_text(num, *at, text, *size).ok_or(EditError::NoSheet(sheet))?;
             }
             Edit::Place { symbol, at, tag, turn, splice, .. } => {
-                let file = match symbol {
-                    Symbol::Named(n) => self.symbol_lookup.as_ref().and_then(|f| f(n)).ok_or_else(|| EditError::NoSymbol(n.clone()))?,
-                    Symbol::Defined(d) => read_symbol(d)?,
-                };
+                let file = self.symbol_file(symbol)?;
                 let name = symbol.name();
                 let ops: Vec<Transform> = turn.iter().map(|t| transform(*t)).collect();
                 let placed = match splice {
@@ -456,6 +468,16 @@ impl Store for Session {
                     Splice::Lay => self.place_symbol_ops(num, &file, *at, tag.as_deref(), &ops, false, &Default::default()),
                 };
                 placed.ok_or_else(|| EditError::Refused(format!("Das Symbol «{name}» liess sich nicht setzen.")))?;
+            }
+            Edit::Swap { device, symbol, .. } => {
+                let file = self.symbol_file(symbol)?;
+                self.all_there(num, &[*device])?;
+                self.swap_symbol(num, *device, &file).map_err(EditError::Refused)?;
+            }
+            Edit::Redraw { device, symbol, .. } => {
+                let file = self.symbol_file(symbol)?;
+                self.all_there(num, &[*device])?;
+                self.restyle_symbol(num, *device, &file).map_err(EditError::Refused)?;
             }
             Edit::Move { ids, by, wires, .. } => self.moved(num, sheet, ids, *by, *wires, true)?,
             Edit::MoveParts { ids, by, wires, .. } => self.moved(num, sheet, ids, *by, *wires, false)?,
@@ -519,8 +541,9 @@ impl Store for Session {
             }
             Edit::SetArticle { device, article, .. } => {
                 let m = self.model_of(num, sheet)?;
-                let t = Self::device_text(&m, *device, &Field::Type)?;
-                self.set_object_text(num, t, article);
+                let d = m.device_of(*device).ok_or(EditError::WrongElement(*device, "kein Teil eines Geräts"))?;
+                // a device without a type text keeps its article all the same
+                self.set_device_type(num, d.symbol, article);
             }
             Edit::SetDeviceText { device, field, text, .. } => {
                 if matches!(field, Field::Tag | Field::Type | Field::Pin) {

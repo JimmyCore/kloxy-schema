@@ -30,13 +30,19 @@ fn open(tag: &str) -> (Workspace, kxcore::projdata::CompanyDirHere, kxtest::Proj
     let firma = kxcore::projdata::CompanyDirHere::enter(&company);
     let elektro = kxsdk::library::electrical::create_electro_library(&company).unwrap();
     let probe = probe_library(&company);
-    let mut w = Workspace::open(p.path());
+    let w = open_with(p.path(), SymbolBook::load(&[elektro, probe]));
+    (w, firma, p)
+}
+
+/// The schematic at `path` with the symbol book `book` and no AI store.
+fn open_with(path: &Path, book: SymbolBook) -> Workspace {
+    let mut w = Workspace::open(path);
     assert!(w.doc.is_open(), "{:?}", w.doc.error);
     w.ai.agents = Store::default();
     w.ai.store_path = None;
     w.ai.tasks_dir = None;
-    w.doc.book = SymbolBook::load(&[elektro, probe]);
-    (w, firma, p)
+    w.doc.book = book;
+    w
 }
 
 /// The company standard chooses the terminals of Firma Probe.
@@ -54,16 +60,20 @@ fn terminal_widths(w: &Workspace, page: i64, from: usize) -> Vec<f64> {
     doc.objects[from..].iter().filter(|o| o.raw_kind() == "Symb" && o.raw_get("kind").is_some_and(|k| k.trim().ends_with("Kle_X"))).filter_map(|o| o.raw_nums("rect").map(|r| r[2])).collect()
 }
 
-/// Library symbol, tag, terminal name and place of every terminal of the project.
+/// Library symbol, tag, terminal name and place of every terminal of the project, on either store.
 fn terminals(w: &mut Workspace) -> Vec<(String, String, String, [f64; 2])> {
-    let s = w.doc.session.as_mut().unwrap();
-    let pages: Vec<i64> = s.page_list().iter().map(|p| p.0).collect();
+    let pages = w.doc.page_nums();
+    if let Some(s) = w.doc.session.as_mut() {
+        for page in &pages {
+            s.ensure_loaded(*page).unwrap();
+        }
+    }
+    let devs = w.doc.devices();
     let mut out = Vec::new();
     for page in pages {
-        s.ensure_loaded(page).unwrap();
-        let m = s.model(page).unwrap();
+        let m = w.doc.model(page).unwrap();
         for d in m.devices.iter().filter(|d| d.class == Class::Terminal) {
-            let symbol = d.placement.and_then(|p| s.devices().placement(p).map(|i| i.symbol.clone())).unwrap_or_default();
+            let symbol = d.placement.and_then(|p| devs.placement(p).map(|i| i.symbol.clone())).unwrap_or_default();
             let first = if d.role == Role::Main { d.tag() } else { String::new() };
             out.push((symbol, first, d.pins.first().map(|p| p.name.clone()).unwrap_or_default(), d.at));
         }
@@ -170,4 +180,30 @@ fn the_ai_redraws_the_terminals_through_run_command() {
     assert!(terminals(&mut w).iter().all(|t| t.0.starts_with("PRX")), "every terminal in the standard");
     w.discard_proposal();
     assert!(terminals(&mut w).iter().any(|t| !t.0.starts_with("PRX")), "discarding takes it back");
+}
+
+/// The terminals of a kloxy schematic are redrawn as those of its original: the same symbols, tags, names and places, the
+/// same answer, one undo step back to the start.
+#[test]
+fn placed_terminals_are_redrawn_with_the_standard_on_a_kloxy_schematic_as_on_its_original() {
+    let (mut ewf, _firma, p) = open("rollen-kloxy");
+    assert!(kxcore::exec(&mut ewf, "file.tokloxy").ok);
+    let libraries: Vec<PathBuf> = ewf.doc.book.libraries().iter().map(|l| l.root.clone()).collect();
+    let mut k = open_with(&p.path().with_extension("kxs"), SymbolBook::load(&libraries));
+    let start = terminals(&mut k);
+    assert_eq!(start, terminals(&mut ewf));
+    choose_probe_terminals(&mut ewf);
+    choose_probe_terminals(&mut k);
+
+    let (a, b) = (kxcore::exec(&mut ewf, "term.standard"), kxcore::exec(&mut k, "term.standard"));
+    assert!(a.ok && b.ok, "{} / {}", a.message, b.message);
+    assert_eq!(b.message, a.message);
+    assert_eq!(terminals(&mut k), terminals(&mut ewf), "the same symbols, tags, names and places");
+    assert!(terminals(&mut k).iter().all(|t| t.0.starts_with("PRX")), "every terminal in the standard");
+    let again = kxcore::exec(&mut k, "term.standard");
+    assert!(again.ok && again.message.contains("schon"), "{}", again.message);
+
+    assert!(kxcore::exec(&mut k, "edit.undo").ok);
+    assert_eq!(terminals(&mut k), start, "one undo step brings every terminal back");
+    assert!(!k.flags().can_undo);
 }

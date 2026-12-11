@@ -6,7 +6,7 @@ use crate::commands::CommandOut;
 use crate::out::{no, out};
 use crate::workspace::Workspace;
 use kxewf::draw::Prim;
-use kxewf::session::nets::page_graph;
+use kxmodel::edit::EditError;
 use kxsdk::geom::{dist, foot, prim_bbox, same};
 use kxsdk::wiring::autoconnect::propose_links_with;
 use std::collections::HashSet;
@@ -185,7 +185,7 @@ impl Workspace {
             all_pins.extend_from_slice(vp);
         }
         let rules = Rules { pin_dev, frames, segs: wire_segs };
-        let segs = self.doc.session.as_ref().map(|s| s.wire_segments(page)).unwrap_or_default();
+        let segs = self.doc.wire_segments(page);
         let mut targets = free_targets(&pins, &segs, exclude);
         targets.extend(rail_feet(sources, &segs).into_iter().filter(|p| !exclude(*p)));
         targets.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
@@ -194,14 +194,22 @@ impl Workspace {
     }
 
     /// Net graph of the page (built once per revision: on a large page it costs a few milliseconds).
-    pub(crate) fn net_graph(&self, page: i64) -> std::rc::Rc<kxewf::session::nets::PageGraph> {
+    pub(crate) fn net_graph(&self, page: i64) -> std::rc::Rc<kxmodel::graph::PageGraph> {
         let gen = self.doc.page_gen.get(&page).copied().unwrap_or(0);
         if let Some((p, g, graph)) = self.tool.caches.net.borrow().as_ref() {
             if *p == page && *g == gen {
                 return graph.clone();
             }
         }
-        let graph = std::rc::Rc::new(self.doc.session.as_ref().and_then(|s| s.doc(page)).map(page_graph).unwrap_or_default());
+        let graph = std::rc::Rc::new(
+            self.doc
+                .wire_geometry(page)
+                .map(|mut g| {
+                    g.build_nets();
+                    g
+                })
+                .unwrap_or_default(),
+        );
         *self.tool.caches.net.borrow_mut() = Some((page, gen, graph.clone()));
         graph
     }
@@ -246,7 +254,7 @@ pub fn propose_page_cmd(w: &mut Workspace) -> CommandOut {
         return no(w, "Kein Schema geöffnet.");
     }
     // the page shown (the UI reports it before every command), else that of the selection
-    let page = if w.doc.session.as_ref().and_then(|s| s.doc(w.view.page())).is_some() { w.view.page() } else { w.view.sel_page() };
+    let page = if w.doc.model(w.view.page()).is_some() { w.view.page() } else { w.view.sel_page() };
     match w.propose_page(page) {
         0 => no(w, "Alles anschliessen: keine geraden Verbindungen gefunden (freie Anschlüsse ohne Gegenstück in Flucht)."),
         n => out(w, true, format!("Alles anschliessen: {n} Verbindung(en) vorgeschlagen – Enter zieht sie, Esc verwirft."), vec![]),
@@ -260,12 +268,12 @@ pub fn accept(w: &mut Workspace) -> CommandOut {
     if gen != w.doc.gen {
         return fail(w, "Das Blatt hat sich geändert, die Vorschläge sind verfallen.");
     }
-    w.doc.checkpoint();
-    let s = w.doc.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl");
-    if kxsdk::ops::add_wires(s, page, &links, None, true).is_empty() {
-        w.doc.drop_checkpoint();
-        return fail(w, "Es konnte keine Verbindung gezogen werden.");
+    let drawn = w.doc.edit(page, |s| match kxsdk::ops::add_wires(s, page, &links, None, true) {
+        wires if wires.is_empty() => Err(EditError::Refused("Es konnte keine Verbindung gezogen werden.".into())),
+        wires => Ok(wires),
+    });
+    match drawn {
+        Ok(_) => out(w, true, format!("{} Verbindung(en) gezogen.", links.len()), vec![page]),
+        Err(e) => fail(w, &e.to_string()),
     }
-    w.doc.touch(page);
-    out(w, true, format!("{} Verbindung(en) gezogen.", links.len()), vec![page])
 }

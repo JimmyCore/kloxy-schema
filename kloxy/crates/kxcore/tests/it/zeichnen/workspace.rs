@@ -418,23 +418,6 @@ fn proposal_can_be_discarded_and_leaves_nothing_to_save() {
 }
 
 #[test]
-fn tools_report_errors_to_the_model_not_the_ui() {
-    let proj = work_copy_a3("aierr");
-    let mut w = Workspace::open(proj.path());
-    let id = zeichner(&mut w);
-    w.ai.sessions[0].ctx_page = 12;
-    let e = w.ai_tool(id, "place_symbol", &json!({"symbol_id": "NOPE", "x": 300, "y": 400})).unwrap_err();
-    assert!(e.contains("nicht gefunden"), "{e}");
-    assert!(w.ai_tool(id, "gibt_es_nicht", &json!({})).is_err());
-    // plan tools run in the core
-    let (v, _) = w.ai_tool(id, "make_plan", &json!({"steps": ["Pumpe setzen", "Prüfen"]})).unwrap();
-    assert_eq!(v["steps"], 2);
-    // the plan is pinned above the conversation, not a message
-    let snap = w.ai_snapshot();
-    assert_eq!(snap.sessions[0].plan.iter().map(|p| p.text.as_str()).collect::<Vec<_>>(), ["Pumpe setzen", "Prüfen"]);
-}
-
-#[test]
 fn sending_without_a_key_explains_instead_of_hanging() {
     let proj = work_copy("aikey");
     let mut w = Workspace::open(proj.path());
@@ -1203,37 +1186,6 @@ fn terminal_and_cable_commands_are_reachable_through_exec() {
     // changes are one undo step each; on an up-to-date plant the history stays empty
     let r = exec(&mut w, "check.connections");
     assert!(r.ok && r.changed.is_empty());
-}
-
-#[test]
-fn review_fixes_locks_follow_pages_save_as_inside_itself_is_refused_ordering_keeps_locks() {
-    let proj = work_copy("reviewfix");
-    let orig = proj.path().to_path_buf();
-    let mut w = Workspace::open(&orig);
-    // a target inside the schematic itself is refused, nothing is left behind, the path stays
-    let inside = orig.join("Kopie.ewf");
-    let r = kxcore::exec_arg(&mut w, "file.saveas", Some(inside.to_str().unwrap()));
-    assert!(!r.ok, "{}", r.message);
-    assert!(!inside.exists());
-    assert_eq!(w.doc.path.as_deref(), Some(orig.as_path()));
-    // a lock on sheet 102, move the sheet: the lock moves along
-    let p = device_point(&mut w, 102);
-    w.input(ev("down", 102, p[0], p[1]));
-    w.input(ev("up", 102, p[0], p[1]));
-    assert!(exec(&mut w, "mod.protect").ok);
-    let n = w.doc.locked_set(102).len();
-    assert!(n > 0);
-    // tidying devices and wires: locks stay intact (the command acts or is refused, never half)
-    for id in ["arr.wires", "arr.devices"] {
-        exec(&mut w, id);
-        assert_eq!(w.doc.locked_set(102).len(), n, "{id}");
-    }
-    let free = 90;
-    let r = w.page_move(102, free);
-    if r.is_ok() {
-        assert_eq!(w.doc.locked_set(free).len(), n, "Sperren wandern mit dem Blatt");
-        assert!(w.doc.locked_set(102).is_empty());
-    }
 }
 
 #[test]

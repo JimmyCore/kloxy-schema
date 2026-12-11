@@ -4,9 +4,12 @@
 use kxewf::raw::{magic, Magic, RawFile};
 use std::path::{Path, PathBuf};
 
-pub fn corpus_root() -> Option<PathBuf> {
-    let p = std::env::var_os("MSCORPUS").map(PathBuf::from).unwrap_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../vendor/ewf/referenz"));
-    p.exists().then_some(p)
+/// The corpus folder; missing data fails the test (restore with `cargo xtask testdata`).
+pub fn corpus_root() -> PathBuf {
+    match std::env::var_os("MSCORPUS") {
+        Some(p) => PathBuf::from(p),
+        None => kxtest::vendor("."),
+    }
 }
 
 pub fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
@@ -21,21 +24,17 @@ pub fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
     }
 }
 
+/// Every text file of the corpus: written back byte for byte, sections and records closed, no line outside a section.
+/// One pass over the corpus, which is the expensive part.
 #[test]
-fn raw_roundtrip_corpus() {
-    let Some(root) = corpus_root() else {
-        eprintln!("corpus not found, skipped");
-        return;
-    };
+fn every_corpus_file_round_trips_byte_exact_with_a_closed_structure() {
     let mut files = Vec::new();
-    walk(&root, &mut files);
+    walk(&corpus_root(), &mut files);
     assert!(files.len() > 100, "corpus too small: {}", files.len());
-    let (mut ok, mut binary, mut no_eof, mut with_tail) = (0, 0, 0, 0);
     let mut failures = Vec::new();
     for p in &files {
         let data = std::fs::read(p).unwrap();
         if matches!(magic(&data), Magic::Binary | Magic::Unknown) {
-            binary += 1;
             continue;
         }
         let f = match RawFile::parse(&data) {
@@ -47,46 +46,32 @@ fn raw_roundtrip_corpus() {
         };
         if f.to_bytes() != data {
             failures.push(format!("{}: round trip differs", p.display()));
-            continue;
         }
-        if !f.eof {
-            no_eof += 1;
-        }
-        if !f.tail.is_empty() {
-            with_tail += 1;
-        }
-        ok += 1;
-    }
-    eprintln!("ok={ok} binary={binary} no_eof={no_eof} with_tail={with_tail}");
-    assert!(failures.is_empty(), "{} failures:\n{}", failures.len(), failures.join("\n"));
-}
-
-#[test]
-fn structure_is_complete() {
-    // every text file: sections closed, records closed, no lines outside sections
-    let Some(root) = corpus_root() else { return };
-    let mut files = Vec::new();
-    walk(&root, &mut files);
-    let mut problems = Vec::new();
-    for p in &files {
-        let data = std::fs::read(p).unwrap();
-        let Ok(f) = RawFile::parse(&data) else { continue };
         for it in &f.items {
             match it {
-                kxewf::raw::Item::Line(l) => problems.push(format!("{}: top-level line {:?}", p.display(), l)),
+                kxewf::raw::Item::Line(l) => failures.push(format!("{}: top-level line {:?}", p.display(), l)),
                 kxewf::raw::Item::Section(s) => {
                     if s.end.is_none() {
-                        problems.push(format!("{}: open section {}", p.display(), s.name()));
+                        failures.push(format!("{}: open section {}", p.display(), s.name()));
                     }
                     for r in s.records() {
                         if r.end.is_none() {
-                            problems.push(format!("{}: open record {:?}", p.display(), r.head));
+                            failures.push(format!("{}: open record {:?}", p.display(), r.head));
                         }
                     }
                 }
             }
         }
     }
-    problems.truncate(40);
-    assert!(problems.is_empty(), "{}", problems.join("\n"));
+    let n = failures.len();
+    failures.truncate(40);
+    assert!(
+        failures.is_empty(),
+        "{n} failures:
+{}",
+        failures.join(
+            "
+"
+        )
+    );
 }

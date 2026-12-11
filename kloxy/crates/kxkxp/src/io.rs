@@ -209,6 +209,66 @@ pub fn write_if_changed(path: &Path, text: &str) -> std::io::Result<bool> {
     Ok(true)
 }
 
+/// The files of a schematic folder by name relative to it (`sheets/102.jsonl`), as they lie on disk.
+pub type Files = std::collections::BTreeMap<String, Vec<u8>>;
+
+/// Names of the project-wide files, in the order they are written.
+const PROJECT_FILES: [&str; 6] = [PROJECT, DEVICES, PLACEMENTS, POTENTIALS, SYMBOLS, FORMS];
+
+/// Does `name` (relative to the folder, `/` as separator) belong to a schematic: a project-wide file or a sheet file?
+pub fn is_format_file(name: &str) -> bool {
+    PROJECT_FILES.contains(&name) || sheet_number(name).is_some()
+}
+
+/// The sheet number a file name carries (`sheets/102.jsonl` is 102).
+pub fn sheet_number(name: &str) -> Option<i64> {
+    name.strip_prefix(SHEETS)?.strip_prefix('/')?.strip_suffix(".jsonl")?.parse().ok()
+}
+
+/// Every file of the schematic in `dir`: the project-wide files that exist and all sheet files.
+pub fn folder_files(dir: &Path) -> std::io::Result<Files> {
+    let mut out = Files::new();
+    for name in PROJECT_FILES {
+        match std::fs::read(dir.join(name)) {
+            Ok(data) => {
+                out.insert(name.to_string(), data);
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => return Err(e),
+        }
+    }
+    if let Ok(rd) = std::fs::read_dir(dir.join(SHEETS)) {
+        for e in rd {
+            let name = format!("{SHEETS}/{}", e?.file_name().to_string_lossy());
+            if sheet_number(&name).is_some() {
+                out.insert(name.clone(), std::fs::read(dir.join(&name))?);
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// Makes the schematic files of `dir` exactly `files`: each one is replaced through a temporary file, files of the
+/// format that `files` does not have go.
+pub fn put_folder_files(dir: &Path, files: &Files) -> std::io::Result<()> {
+    for (name, data) in files {
+        if !is_format_file(name) {
+            return Err(std::io::Error::new(std::io::ErrorKind::InvalidInput, format!("{name} gehört nicht zu einem kloxy-Schema.")));
+        }
+        let path = dir.join(name);
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent)?;
+        }
+        let tmp = path.with_extension("tmp");
+        std::fs::write(&tmp, data)?;
+        std::fs::rename(&tmp, &path)?;
+    }
+    for name in folder_files(dir)?.into_keys().filter(|n| !files.contains_key(n)) {
+        std::fs::remove_file(dir.join(name))?;
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

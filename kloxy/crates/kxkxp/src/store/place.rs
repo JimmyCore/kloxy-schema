@@ -239,11 +239,13 @@ pub(super) fn link_view(d: &mut Device, rec: &mut PlacementRec, reg: &Register, 
     refresh_outline(d);
 }
 
-/// Writes the contact mirror of every coil on its sheet, as the register says (see [`placing::mirror_texts`]).
-pub(super) fn refresh_mirrors(folder: &mut crate::Folder) {
+/// Writes the contact mirror of every coil on its sheet, as the register says (see [`placing::mirror_texts`]); gives how
+/// many texts changed.
+pub(super) fn refresh_mirrors(folder: &mut crate::Folder) -> usize {
     let devices = crate::model::devices(&folder.data);
     let coils: Vec<(u32, i64, Vec<String>)> =
         folder.data.placements.iter().filter(|p| !p.slots.is_empty()).map(|p| (p.sheet, p.id, placing::mirror_texts(&devices, PlacementId::from_i64(p.id)))).collect();
+    let mut changed = 0;
     for (sheet, id, texts) in coils {
         let Ok(f) = folder.sheet(sheet) else { continue };
         for item in f.items.iter_mut() {
@@ -256,10 +258,14 @@ pub(super) fn refresh_mirrors(folder: &mut crate::Folder) {
                 _ => None,
             });
             for (t, want) in sources.zip(&texts) {
-                t.clone_from(want);
+                if t != want {
+                    t.clone_from(want);
+                    changed += 1;
+                }
             }
         }
     }
+    changed
 }
 
 /// The device to place, as [`Edit::Place`](kxmodel::edit::Edit::Place) names it.

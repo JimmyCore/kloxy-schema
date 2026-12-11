@@ -92,3 +92,49 @@ impl Project {
         Ok(())
     }
 }
+
+/// What refreshing the texts of a project changed.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Refreshed {
+    /// data fields of the forms
+    pub fields: usize,
+    /// cross reference texts of break points and contact mirrors
+    pub references: usize,
+}
+
+impl Project {
+    /// Brings the data fields of the forms, the cross reference texts of the break points and the contact mirrors up to
+    /// date; only texts that differ change. The pairing of the break points stays as it is.
+    pub fn refresh_texts(&mut self) -> Result<Refreshed, EditError> {
+        let fields = self.refresh_fields(None)?;
+        let ids: Vec<u32> = self.folder.data.project.sheets.iter().map(|s| s.id).collect();
+        for id in &ids {
+            self.folder.sheet(*id).map_err(read_error)?;
+        }
+        let location: HashMap<i64, &String> = self.folder.data.placements.iter().map(|p| (p.id, &p.location)).collect();
+        let shows: HashMap<i64, String> = self.folder.data.placements.iter().filter_map(|p| location.get(&p.master?).filter(|at| !at.is_empty()).map(|at| (p.id, format!("/{at}")))).collect();
+        let mut references = 0;
+        for id in ids {
+            let f = self.folder.sheet(id).map_err(read_error)?;
+            for item in f.items.iter_mut() {
+                let Item::Device(d) = item else { continue };
+                let is_break = breaks::direction(&Family::new(d.family.as_str()), map::role(d.role)).is_some();
+                let Some(t) = d.placement.filter(|_| is_break).and_then(|p| shows.get(&p)) else { continue };
+                let mut moved = false;
+                for p in d.parts.iter_mut() {
+                    if matches!(p, Part::Text { field, text, .. } if field == "location" && text != t) {
+                        put_part_text(p, t);
+                        moved = true;
+                    }
+                }
+                if moved {
+                    refresh_outline(d);
+                    references += 1;
+                }
+            }
+        }
+        references += super::place::refresh_mirrors(&mut self.folder);
+        self.forget_all();
+        Ok(Refreshed { fields, references })
+    }
+}

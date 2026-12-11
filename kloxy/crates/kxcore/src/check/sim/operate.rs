@@ -3,7 +3,7 @@
 use super::types::{SimClick, SimFocus};
 use super::view::focus_info;
 use crate::workspace::Workspace;
-use kxewf::session::sim::{self, Operator, Phase};
+use kxmodel::sim::{self, Operator, Phase};
 use kxmodel::ElementId;
 
 impl Workspace {
@@ -34,7 +34,7 @@ impl Workspace {
             let (pot, r) = self.sim_result()?;
             (pot, r.coils_on.clone())
         };
-        let kind = pot.kinds.get(&sym).cloned().unwrap_or_default();
+        let me = pot.fact(sym).cloned().unwrap_or_default();
         let tag = self.doc.tag(sym, page);
         let mut msg;
         if force {
@@ -44,11 +44,10 @@ impl Workspace {
             }
             msg = format!("{tag}: Kontakt {}", if st.forced.contains(&sym) { "von Hand umgeschaltet" } else { "wieder normal" });
         } else {
-            let root = sim::root_of(&pot, sym);
+            let root = pot.root_of(sym);
             let rtag = self.doc.tag(root, page);
-            let rkind = pot.kinds.get(&root).map(|k| k.as_str()).unwrap_or(&kind).to_string();
-            match sim::operator_of(&rkind) {
-                Some(Operator::Manual) if pot.sym_pins.get(&root).map(|p| p.len() == 3).unwrap_or(false) && kind.ends_with("_S") => {
+            match sim::operator_of(pot.fact(root).unwrap_or(&me)) {
+                Some(Operator::Manual) if pot.sym_pins.get(&root).map(|p| p.len() == 3).unwrap_or(false) && me.family.letter() == "S" => {
                     // selector switch: 0 → 1 → 2 → 0
                     let cur = self.doc.chk.sim.state.position.get(&root).copied().unwrap_or(0);
                     let next = (cur + 1) % 3;
@@ -111,7 +110,7 @@ impl Workspace {
             self.doc.chk.sim.focus = None;
             return Ok(SimClick::default());
         };
-        if let Some(sym) = self.doc.session.as_ref().and_then(|s| s.placement_of_object(page, obj)) {
+        if let Some(sym) = self.doc.placement_of_object(page, obj) {
             let r = self.sim_operate(sym, page, force)?;
             if r.handled {
                 return Ok(r);

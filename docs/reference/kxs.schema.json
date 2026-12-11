@@ -23,10 +23,72 @@
           "other"
         ],
         "type": "string"
+      },
+      "DeviceAttrs": {
+        "additionalProperties": false,
+        "description": "What the project keeps of a device besides its tag and its placements: set by hand, not drawn on a sheet.",
+        "properties": {
+          "addons": {
+            "description": "add-ons mounted on it, by device type id, in the order they were mounted",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "foreign": {
+            "description": "supplied by others: checked for what is drawn, not ordered",
+            "type": "boolean"
+          },
+          "options": {
+            "description": "options of its device type, by option key",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "seat": {
+            "anyOf": [
+              {
+                "$ref": "#/definitions/SeatRec"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "the carrier it is plugged into and the slot there"
+          }
+        },
+        "type": "object"
+      },
+      "SeatRec": {
+        "additionalProperties": false,
+        "description": "The slot of a carrier device a card is plugged into.",
+        "properties": {
+          "carrier": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "slot": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "carrier",
+          "slot"
+        ],
+        "type": "object"
       }
     },
     "description": "`devices.jsonl`: a device is a tag with all its placements.",
     "properties": {
+      "attrs": {
+        "allOf": [
+          {
+            "$ref": "#/definitions/DeviceAttrs"
+          }
+        ],
+        "description": "what the project keeps of the device besides its tag"
+      },
       "class": {
         "$ref": "#/definitions/Class"
       },
@@ -645,6 +707,34 @@
     "$schema": "http://json-schema.org/draft-07/schema#",
     "additionalProperties": false,
     "definitions": {
+      "Levels": {
+        "additionalProperties": false,
+        "description": "The names a designation shows above the tag (`==function =plant ++parent +place`), by the code of the plant or place.",
+        "properties": {
+          "place_parents": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "the place a place belongs to (`++parent`)",
+            "type": "object"
+          },
+          "plant_functions": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "the function a plant belongs to (`==function`)",
+            "type": "object"
+          },
+          "plant_names": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "name of a plant",
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
       "PathTags": {
         "additionalProperties": false,
         "description": "How tagging by path names the devices.",
@@ -717,6 +807,14 @@
       "format": {
         "description": "always `kloxy`",
         "type": "string"
+      },
+      "levels": {
+        "allOf": [
+          {
+            "$ref": "#/definitions/Levels"
+          }
+        ],
+        "description": "what the project calls its plants and places"
       },
       "name": {
         "type": "string"

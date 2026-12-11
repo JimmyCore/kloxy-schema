@@ -1,0 +1,158 @@
+//! Potentials of the open project on either store, and the tag a message names a placement by.
+
+use super::Document;
+use kxmodel::connections::{self, Finding, PageMarks, Sources, Unpaired};
+use kxmodel::graph::{key, PageGraph};
+use kxmodel::{PlacementFacts, PlacementId, Potentials, Role, ShapeKind};
+use std::sync::Arc;
+
+impl Document {
+    /// The page nets of all sheets joined to potentials, on either store. Principle diagrams have no nets. An EWF project
+    /// caches them per state; a kloxy project once per change counter.
+    pub fn potentials(&mut self) -> Result<Arc<Potentials>, String> {
+        if let Some(s) = self.session.as_mut() {
+            return s.potentials().map_err(|e| format!("Potentiale konnten nicht berechnet werden: {e}"));
+        }
+        if self.kloxy.is_none() {
+            return Err("Kein Schema geöffnet.".into());
+        }
+        if let Some((gen, pot)) = &self.chk.potentials {
+            if *gen == self.gen {
+                return Ok(pot.clone());
+            }
+        }
+        let k = self.kloxy.as_ref().ok_or("Kein Schema geöffnet.")?;
+        let mut pages = Vec::new();
+        let mut facts = std::collections::HashMap::new();
+        for num in self.page_nums() {
+            let (Some(id), Some(sheet)) = (self.sheet_id(num), self.model(num)) else { continue };
+            let graph = match (self.is_principle_sheet(num), k.wire_geometry(id)) {
+                (false, Some(mut g)) => {
+                    g.build_nets();
+                    g
+                }
+                _ => PageGraph::default(),
+            };
+            pages.push((num, Arc::new(graph)));
+            facts.extend(PlacementFacts::of_sheet(&sheet));
+        }
+        let pot = Arc::new(Potentials::build(&pages, facts));
+        self.chk.potentials = Some((self.gen, pot.clone()));
+        Ok(pot)
+    }
+
+    /// The symbols and texts of every placement of the project, on either store.
+    pub fn sym_texts(&self) -> Arc<kxmodel::symtexts::SymTexts> {
+        if let Some(s) = &self.session {
+            return s.sym_texts();
+        }
+        let sheets: Vec<(i64, Arc<kxmodel::Sheet>)> = self.page_nums().into_iter().filter_map(|n| self.model(n).map(|m| (n, m))).collect();
+        Arc::new(kxmodel::symtexts::SymTexts::of_sheets(sheets.iter().map(|(n, m)| (*n, m.as_ref()))))
+    }
+
+    /// The channel texts of the project (data point text of every I/O box against the device wired to it), on either store.
+    /// An EWF project caches it per state; a kloxy project once per change counter.
+    pub fn chan_report(&mut self) -> Result<Arc<kxmodel::chantext::ChanReport>, String> {
+        if let Some(s) = self.session.as_mut() {
+            return s.channel_report().map_err(|e| format!("Potentiale konnten nicht berechnet werden: {e}"));
+        }
+        if let Some((gen, report)) = &self.chk.chan {
+            if *gen == self.gen {
+                return Ok(report.clone());
+            }
+        }
+        let pot = self.potentials()?;
+        let texts = self.sym_texts();
+        let devices = self.devices();
+        let tag_of = |s: PlacementId, page: i64| self.tag_of(s, page);
+        let place_of = |s: PlacementId| devices.placement(s).map(|p| p.location.clone()).filter(|l| !l.is_empty());
+        let report = Arc::new(kxmodel::chantext::channel_report(&kxmodel::chantext::ChanSources { pot: &pot, syms: &texts, tag_of: &tag_of, place_of: &place_of }, &Default::default()));
+        self.chk.chan = Some((self.gen, report.clone()));
+        Ok(report)
+    }
+
+    /// The data points of the project (every device wired to a channel of a controller), on either store. `patterns`: names or
+    /// tags of the controllers.
+    pub fn data_points(&mut self, patterns: &[String]) -> Result<Vec<kxmodel::datapoints::DataPoint>, String> {
+        use kxmodel::datapoints::{column_titles, data_points, DataSources, PageData};
+        if let Some(s) = self.session.as_mut() {
+            return s.data_points(patterns).map_err(|e| format!("Potentiale konnten nicht berechnet werden: {e}"));
+        }
+        let pot = self.potentials()?;
+        let devices = self.devices();
+        let tag_of = |s: PlacementId, page: i64| self.tag_of(s, page);
+        let page = |num: i64| {
+            let head = self.page_head(num);
+            let columns = match (self.model(num), self.header(num)) {
+                (Some(m), Some(h)) => column_titles(&m, &h),
+                _ => Vec::new(),
+            };
+            PageData { plant: head.plant, place: head.place, title: head.title, columns }
+        };
+        Ok(data_points(&DataSources { pot: &pot, devices: &devices, tag_of: &tag_of, page: &page }, patterns))
+    }
+
+    /// The connection check over all sheets, on either store: open ends, branches without a junction, bridged contacts,
+    /// overlapping wires, interruption points without counterpart, unconnected pins.
+    pub fn connection_findings(&mut self) -> Result<Vec<Finding>, String> {
+        if let Some(s) = self.session.as_mut() {
+            return s.check_connections().map_err(|e| format!("Prüfung fehlgeschlagen: {e}"));
+        }
+        let pot = self.potentials()?;
+        let mut pages = Vec::new();
+        for num in self.page_nums() {
+            let (Some(sheet), Some(g)) = (self.model(num), pot.graphs.get(&num)) else { continue };
+            if self.is_principle_sheet(num) {
+                continue;
+            }
+            let lines = sheet.shapes.iter().filter(|s| s.kind == ShapeKind::Line).filter_map(|s| s.ends).map(|(a, b)| (key(a), key(b)));
+            let from_before = sheet.devices.iter().filter(|d| d.role == Role::LinkedPart && d.family.as_str().eq_ignore_ascii_case("Abb_prv")).filter_map(|d| d.placement).collect();
+            pages.push((num, Arc::new(connections::page_check(num, g, &PageMarks::new(g, lines, from_before)))));
+        }
+        let devices = self.devices();
+        let place_of = |id: PlacementId| {
+            let p = devices.placement(id)?;
+            Some(Unpaired { page: p.page, name: p.pins.first().cloned().unwrap_or_default(), objs: self.locate_symbol(p.page, id) })
+        };
+        let tag_of = |p: PlacementId, page: i64| self.tag_of(p, page);
+        Ok(connections::check(&pot, &Sources { pages, tag_of: &tag_of, place_of: &place_of }))
+    }
+
+    /// All cable cores of the project with colour, ends and potential, on either store. `overrides`: colours set by hand,
+    /// by "cable:core". Empty without a project.
+    pub fn cable_cores(&mut self, overrides: &std::collections::HashMap<String, String>) -> Vec<kxmodel::wirelist::CableCore> {
+        if !self.has_project() {
+            return vec![];
+        }
+        let Ok(pot) = self.potentials() else { return vec![] };
+        kxmodel::wirelist::cable_cores(&pot, &self.devices(), &|p, page| self.tag_of(p, page), overrides)
+    }
+
+    /// The tag of placement `sym` as page `page` shows it, one line ("-K1"), or "Sym 12" when it has none.
+    pub fn tag_of(&self, sym: PlacementId, page: i64) -> String {
+        if let Some(s) = &self.session {
+            return s.tag_of(sym, page);
+        }
+        let devs = self.devices();
+        let shown = devs.placement(sym).and_then(|p| p.device).and_then(|d| devs.device(d)).map(|d| {
+            let head = |n: i64| self.plant_and_place(n);
+            let tag_text = |t: &str| self.tag_text(t);
+            kxmodel::links::shown_tag(d, page, &kxmodel::links::LabelRules { head: &head, tag_text: &tag_text })
+        });
+        match shown {
+            Some(t) if !t.is_empty() => t,
+            _ => format!("Sym {}", sym.as_i64()),
+        }
+    }
+
+    /// The placement that element `id` of page `num` belongs to, on either store.
+    pub fn placement_of_object(&self, num: i64, id: kxmodel::ElementId) -> Option<PlacementId> {
+        match &self.session {
+            Some(s) => s.placement_of_object(num, id),
+            None => {
+                let sheet = self.model(num)?;
+                kxmodel::links::placement_at(&sheet, id)
+            }
+        }
+    }
+}

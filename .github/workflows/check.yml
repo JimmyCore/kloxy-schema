@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       deep:
-        description: Also run the deep probes (tief_)
+        description: Also run the deep probes (tief_); the full verification of main
         type: boolean
-        default: false
+        default: true
 
 concurrency:
   group: check-${{ github.ref }}

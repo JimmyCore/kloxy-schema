@@ -1,6 +1,7 @@
 ---
 title: One merge queue for all sessions, checks only where something changed
-status: accepted
+status: superseded
+superseded-by: 2026-12-11-test-what-changed-verify-the-rest.md
 ---
 
 ## Context

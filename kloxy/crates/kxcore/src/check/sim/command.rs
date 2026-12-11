@@ -7,7 +7,7 @@ use crate::workspace::Workspace;
 /// `sim.toggle` (switch the sheet on or off; argument `ein`/`aus`, otherwise toggle) and `sim.reset` (initial state).
 /// The commands do not change the sheet.
 pub fn command(w: &mut Workspace, id: &str, arg: Option<&str>) -> CommandOut {
-    if w.doc.session.is_none() {
+    if !w.doc.is_open() {
         return out(w, false, "Kein Schema geöffnet.", vec![]);
     }
     if id == "sim.reset" {

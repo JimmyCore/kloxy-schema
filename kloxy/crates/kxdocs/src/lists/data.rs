@@ -98,11 +98,15 @@ pub(super) fn io_record(plant: Option<&KProject>, p: &IoEntry) -> Record {
 /// Data of a list with a table (`geraete`, `stueck`, `klemmen`, `kabel`, `anlagen`, `eingabe`, `bauteile`) or of an
 /// evaluation (`adern`, `verbindungen`, `datenpunkte`), from its shipped definition. Header in `headers`, rows without it.
 pub fn data(s: &mut Session, plant: Option<&KProject>, kind: &str, src: &ArtPaths) -> Result<ListData, String> {
-    let def = match kind_by_id(kind) {
-        Some(k) => shipped_def(k.id).filter(|_| k.has_data).ok_or_else(|| format!("Für „{}“ gibt es keine Daten (Listenobjekt: die Zeilen folgen dem Projekt).", k.title))?,
-        None => shipped_def(kind.trim()).filter(|d| crate::evaluations::eval_kinds().iter().any(|k| k.id == d.id)).ok_or_else(|| format!("Listenart „{kind}“ gibt es nicht."))?,
-    };
-    data_of(s, Sources { plant, articles: src, project: None }, def)
+    data_of(s, Sources { plant, articles: src, project: None }, data_def(kind)?)
+}
+
+/// The shipped definition of a list with a table or of an evaluation.
+pub fn data_def(kind: &str) -> Result<&'static ListDef, String> {
+    match kind_by_id(kind) {
+        Some(k) => shipped_def(k.id).filter(|_| k.has_data).ok_or_else(|| format!("Für „{}“ gibt es keine Daten (Listenobjekt: die Zeilen folgen dem Projekt).", k.title)),
+        None => shipped_def(kind.trim()).filter(|d| crate::evaluations::eval_kinds().iter().any(|k| k.id == d.id)).ok_or_else(|| format!("Listenart „{kind}“ gibt es nicht.")),
+    }
 }
 
 /// Data of any list definition, shipped or not.

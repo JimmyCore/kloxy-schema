@@ -1,7 +1,7 @@
 //! `cargo xtask merge <branch>`: brings a committed branch into main, in the machine-wide queue.
 //!
-//! In the branch's worktree it merges main when main moved, runs `check --deep` only when the gate does not already
-//! let the commit pass, and fast-forwards main in the main folder. The gate hook stays the one judge; it is asked in a
+//! In the branch's worktree it merges main when main moved, runs `check` (what the branch changed, and every crate
+//! using it) only when the gate does not already let the commit pass, and fast-forwards main in the main folder. The gate hook stays the one judge; it is asked in a
 //! dry run first, because a refused fast-forward leaves the branch's files staged in the main folder.
 
 use crate::queue::{self, Turn};
@@ -39,16 +39,18 @@ pub fn run(args: &mut Args) -> Result<(), String> {
         let new = util::git_out(&wt, &["rev-parse", "HEAD"])?;
         if !crate::gate::lets_main_move(&main_dir, &old, &new) {
             if checked.as_deref() == Some(new.as_str()) {
-                return Err(format!("check --deep passed, but the gate still refuses {new}: see `cargo xtask gate status` in {}", wt.display()));
+                return Err(format!("check passed, but the gate still refuses {new}: see `cargo xtask gate status` in {}", wt.display()));
             }
-            deep_check(&wt)?;
+            check(&wt)?;
             checked = Some(new);
             continue;
         }
         // refused only when main moved since `old`, before any file is touched
         if git(&main_dir, &["merge", "-q", "--ff-only", &new]).is_ok() {
             let head = util::git_out(&main_dir, &["log", "--oneline", "-1"])?;
-            println!("main is at {head}\nDone. Remove the worktree with: cargo xtask worktree remove {branch}");
+            println!("main is at {head}");
+            crate::verify::print_status(&main_dir);
+            println!("Done. Remove the worktree with: cargo xtask worktree remove {branch}");
             return Ok(());
         }
         if util::git_out(&main_dir, &["rev-parse", "main"])? == old {
@@ -58,11 +60,11 @@ pub fn run(args: &mut Args) -> Result<(), String> {
     Err("main kept moving; run this again".into())
 }
 
-/// The deep check of the branch, built from the branch itself, inside the turn this process holds.
-fn deep_check(wt: &Path) -> Result<(), String> {
-    println!("running check --deep in {}", wt.display());
-    util::status(Command::new("cargo").current_dir(wt.join("kloxy")).args(["xtask", "check", "--deep"]).env(queue::HELD, "1"))
-        .map_err(|e| format!("{e}\ncheck --deep failed: fix it on the branch, commit, run this again"))
+/// The check of what the branch changed, built from the branch itself, inside the turn this process holds.
+fn check(wt: &Path) -> Result<(), String> {
+    println!("running check in {}", wt.display());
+    util::status(Command::new("cargo").current_dir(wt.join("kloxy")).args(["xtask", "check"]).env(queue::HELD, "1"))
+        .map_err(|e| format!("{e}\ncheck failed: fix it on the branch, commit, run this again"))
 }
 
 fn git(dir: &Path, args: &[&str]) -> Result<(), String> {

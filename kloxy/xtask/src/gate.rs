@@ -1,9 +1,10 @@
-//! The merge gate: `main` only moves to a commit whose tree passed `cargo xtask check --deep`.
+//! The merge gate: `main` only moves to a commit whose tree passed `cargo xtask check` (what changed since main and
+//! every crate using it; or more, `--all`, `--deep`).
 //!
 //! A git `reference-transaction` hook guards every update of `refs/heads/main` (commit, merge, reset, update-ref),
 //! in the main folder and in every worktree. Passed trees are marked in `.git/kloxy/passed/<tree>`. Changes that touch
 //! only Markdown files pass without a mark, compared with the old main or with a passed parent (a merge of a docs
-//! commit into a passed branch needs no new deep check). After main moved, the hook pushes it to `origin` in the background
+//! commit into a passed branch needs no new check). After main moved, the hook pushes it to `origin` in the background
 //! (log in `.git/kloxy/push.log`); CI runs only when started by hand.
 
 use crate::util::{self, Args};
@@ -13,7 +14,7 @@ use std::process::{Command, Stdio};
 
 const HOOK: &str = r#"#!/bin/sh
 # Installed by `cargo xtask gate install`; source: kloxy/xtask/src/gate.rs.
-# main only moves to a commit whose tree passed `cargo xtask check --deep`.
+# main only moves to a commit whose tree passed `cargo xtask check`.
 state="$1"
 zero=0000000000000000000000000000000000000000
 old=""; new=""
@@ -41,8 +42,8 @@ if [ "$old" != "$zero" ] && [ -n "$old" ]; then
   git merge-base --is-ancestor "$new" "$old" && exit 0
   [ -z "$(git diff --name-only "$old" "$new" -- . ':(exclude)*.md')" ] && exit 0
 fi
-echo "main is protected: commit $(git rev-parse --short "$new") has not passed 'cargo xtask check --deep'." >&2
-echo "Merge main into your branch in a worktree, commit, run 'cargo xtask check --deep' there, then fast-forward main." >&2
+echo "main is protected: commit $(git rev-parse --short "$new") has not passed 'cargo xtask check'." >&2
+echo "Commit on your branch, then 'cargo xtask merge <branch>'." >&2
 exit 1
 "#;
 
@@ -78,7 +79,7 @@ fn status() -> Result<(), String> {
     let repo = util::repo();
     let tree = util::git_out(&repo, &["rev-parse", "HEAD^{tree}"])?;
     let passed = passed_dir()?.join(&tree).exists();
-    println!("HEAD: {}", if passed { "passed check --deep" } else { "not passed" });
+    println!("HEAD: {}", if passed { "passed check" } else { "not passed" });
     if installed {
         Ok(())
     } else {

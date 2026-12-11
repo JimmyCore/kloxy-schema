@@ -7,10 +7,12 @@ use crate::commands::CommandOut;
 use crate::out::out;
 use crate::workspace::Workspace;
 use kxewf::session::nets::Severity;
-use kxewf::session::wirelist::{CableCore, Numbering};
+use kxmodel::edit::{EditError, Schematic};
+use kxmodel::wirelist::{CableCore, Numbering};
+use kxsdk::plant::numbering::{self, Numbered};
 use std::collections::HashMap;
 
-/// Common flow: undo point, change, roll back on error, take the point away when nothing changed.
+/// Common flow on the EWF session: undo point, change, roll back on error, take the point away when nothing changed.
 fn run_change(w: &mut Workspace, nothing: &str, f: impl FnOnce(&mut Workspace) -> std::io::Result<(usize, String)>) -> CommandOut {
     if w.doc.session.as_ref().map(|s| s.project().is_none()).unwrap_or(true) {
         return out(w, false, "Das braucht ein Projekt mit Geräteliste (Projektschema).", vec![]);
@@ -33,9 +35,27 @@ fn run_change(w: &mut Workspace, nothing: &str, f: impl FnOnce(&mut Workspace) -
     }
 }
 
+/// Common flow on either store: the change is one undo step, none when it changed nothing. `f` gives the number of changes
+/// and the message for them.
+fn run_edit(w: &mut Workspace, nothing: &str, f: impl FnOnce(&mut dyn Schematic) -> Result<(usize, String), EditError>) -> CommandOut {
+    if w.doc.session.as_ref().is_some_and(|s| s.project().is_none()) {
+        return out(w, false, "Das braucht ein Projekt mit Geräteliste (Projektschema).", vec![]);
+    }
+    let Some(page) = w.doc.page_nums().first().copied() else { return out(w, false, "Das braucht ein Projekt mit Geräteliste (Projektschema).", vec![]) };
+    match w.doc.edit(page, f) {
+        Ok(e) if e.value.0 == 0 && e.changed == 0 => out(w, true, nothing, vec![]),
+        Ok(e) => {
+            w.doc.touch_all();
+            let ch = w.doc.page_nums();
+            out(w, true, e.value.1, ch)
+        }
+        Err(e) => out(w, false, format!("Fehlgeschlagen: {e}"), vec![]),
+    }
+}
+
 // ------------------------------------------------------------------ numbering
 
-fn number_family(w: &mut Workspace, arg: Option<&str>, family: &'static str, what: &str, strip_word: &str) -> CommandOut {
+fn number_family(w: &mut Workspace, arg: Option<&str>, what: Numbered, title: &str, strip_word: &str) -> CommandOut {
     let args = parse_args(arg);
     // `leiste=-X1`, `kabel=-W1` or a single part without key (number = start, else the strip); all = empty, `*`
     let mut strip_txt = get(&args, &["leiste", "kabel", "strip", "auswahl"]).map(str::to_string);
@@ -58,7 +78,7 @@ fn number_family(w: &mut Workspace, arg: Option<&str>, family: &'static str, wha
     };
     let only_num = get(&args, &["nur", "nurnummern", "only"]).map(yes).unwrap_or(true);
     let reserve = get(&args, &["reserve", "reservesymbol"]).unwrap_or("").to_string();
-    let list = w.doc.session.as_ref().map(|s| s.strips(family)).unwrap_or_default();
+    let list = numbering::strips(&w.doc.devices(), what);
     let ken = match strip_txt.as_deref().map(str::trim).filter(|s| !s.is_empty() && *s != "*" && !s.eq_ignore_ascii_case("alle")) {
         None => None,
         Some(t) => match list.iter().find(|(_, x)| norm_tag(x) == norm_tag(t)) {
@@ -73,8 +93,8 @@ fn number_family(w: &mut Workspace, arg: Option<&str>, family: &'static str, wha
         Some(k) => list.iter().find(|(i, _)| *i == k).map(|(_, x)| x.trim().to_string()).unwrap_or_default(),
         None => "alle".to_string(),
     };
-    run_change(w, &format!("{what}: nichts zu ändern ({scope}, ab {start})."), |w| {
-        let n = w.doc.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl").number_terminals(family, ken, start, only_num, &reserve)?;
+    run_edit(w, &format!("{title}: nichts zu ändern ({scope}, ab {start})."), |s| {
+        let n = numbering::number(s, what, ken, start, only_num, &reserve)?;
         Ok((n, format!("{n} Anschlüsse neu nummeriert ({scope}, ab {start}).")))
     })
 }
@@ -83,20 +103,21 @@ fn number_family(w: &mut Workspace, arg: Option<&str>, family: &'static str, wha
 /// right. `arg`: `leiste=-X1;start=1;nur=ja;reserve=R` (all optional; without a strip all strips; `nur=ja` keeps N,
 /// PE …; names equal to `reserve` are counted and kept). Short form: `-X1;5`.
 pub fn term_number(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
-    number_family(w, arg, "Kle_X", "Klemmen nummerieren", "Klemmenleiste")
+    number_family(w, arg, Numbered::Terminals, "Klemmen nummerieren", "Klemmenleiste")
 }
 
 /// `cable.number` (Kabel nummerieren): like `term_number`, for the cores of cables. `arg`: `kabel=-W1;start=1;nur=ja;reserve=`.
 pub fn cable_number(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
-    number_family(w, arg, "Kab_W", "Kabel nummerieren", "Kabel")
+    number_family(w, arg, Numbered::Cores, "Kabel nummerieren", "Kabel")
 }
 
 /// `proj.number` (Nummerieren): renumbers all switching devices per letter (-K1, -K2 …), in the order page → path →
 /// top to bottom. Terminals, cables and breaks stay. No argument. As the old program warned: in existing plants the
 /// labels on site no longer match afterwards (one undo step).
 pub fn proj_number(w: &mut Workspace, _arg: Option<&str>) -> CommandOut {
-    run_change(w, "Alle Kennzeichen sind schon fortlaufend nummeriert.", |w| {
-        let n = w.doc.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl").renumber_tags()?;
+    let per_plant = w.doc.tags_per_plant();
+    run_edit(w, "Alle Kennzeichen sind schon fortlaufend nummeriert.", |s| {
+        let n = numbering::renumber_tags(s, per_plant)?;
         Ok((n, format!("{n} Kennzeichen neu nummeriert.")))
     })
 }
@@ -116,9 +137,9 @@ pub fn term_plan(w: &mut Workspace, _arg: Option<&str>) -> CommandOut {
 
 /// `term.breaks` (Abbruchstellen): assigns the references of the breaks (counterparts of the same potential) anew. No argument.
 pub fn term_breaks(w: &mut Workspace, _arg: Option<&str>) -> CommandOut {
-    run_change(w, "Die Verweise der Abbruchstellen stimmen schon.", |w| {
-        let n = w.doc.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl").reassign_breaks()?;
-        Ok((n, format!("{n} Abbruchstellen-Verweise geändert.")))
+    run_edit(w, "Die Verweise der Abbruchstellen stimmen schon.", |s| {
+        let n = numbering::link_breaks(s)?;
+        Ok((n, if n == 0 { "Verweise der Abbruchstellen aufgefrischt.".to_string() } else { format!("{n} Abbruchstellen-Verweise geändert.") }))
     })
 }
 
@@ -133,15 +154,20 @@ const FOLLOWING_ROLES: [&str; 5] = ["klemme.folgende", "klemme.n", "klemme.pe", 
 fn foreign_terminals(w: &mut Workspace) -> std::io::Result<Vec<Restyle>> {
     let first_id = w.doc.book.role("klemme.erste").map(|i| i.id.to_uppercase());
     let following_ids: Vec<String> = FOLLOWING_ROLES.iter().filter_map(|r| w.doc.book.role(r).map(|i| i.id.to_uppercase())).collect();
-    let s = w.doc.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl");
+    let pages = w.doc.page_nums();
+    if let Some(s) = w.doc.session.as_mut() {
+        for page in &pages {
+            s.ensure_loaded(*page)?;
+        }
+    }
+    let devs = w.doc.devices();
     // (placement, page, first of its strip, library symbol, terminal kind, terminal name, tag of the strip)
-    let found: Vec<(kxmodel::PlacementId, i64, bool, String, kxmodel::TerminalKind, String, String)> = s
-        .devices()
+    let found: Vec<(kxmodel::PlacementId, i64, bool, String, kxmodel::TerminalKind, String, String)> = devs
         .placements()
         .iter()
         .filter(|p| p.class == kxmodel::Class::Terminal)
         .map(|p| {
-            let tag = s.devices().device_of(p.id).map(|d| d.tag.clone()).unwrap_or_default();
+            let tag = devs.device_of(p.id).map(|d| d.tag.clone()).unwrap_or_default();
             let kind = p.terminal.map(|k| k.value).unwrap_or_default();
             (p.id, p.page, p.role == kxmodel::Role::Main, p.symbol.clone(), kind, p.pins.first().cloned().unwrap_or_default(), tag)
         })
@@ -171,9 +197,7 @@ fn foreign_terminals(w: &mut Workspace) -> std::io::Result<Vec<Restyle>> {
         if want.eq_ignore_ascii_case(symbol.trim()) {
             continue;
         }
-        let s = w.doc.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl");
-        s.ensure_loaded(page)?;
-        let Some(id) = s.model(page).and_then(|m| m.placement(placement).map(|d| d.symbol)) else { continue };
+        let Some(id) = w.doc.model(page).and_then(|m| m.placement(placement).map(|d| d.symbol)) else { continue };
         let label = if tag.trim().is_empty() { format!("Klemme {number}") } else { format!("-{} {number}", tag.trim()) };
         out.push((page, id, format!("{label} (Blatt {page})"), file.clone()));
     }
@@ -184,13 +208,15 @@ fn foreign_terminals(w: &mut Workspace) -> std::io::Result<Vec<Restyle>> {
 /// terminal symbols (first of a strip, following, N, PE, disconnect, fuse). Strip, number, tag and wires stay; a
 /// terminal whose new symbol has its pin elsewhere stays as it is and is named in the message. No argument.
 pub fn term_standard(w: &mut Workspace, _arg: Option<&str>) -> CommandOut {
-    run_change(w, "Alle Klemmen sind schon im Firmenstandard gezeichnet.", |w| {
-        let todo = foreign_terminals(w)?;
-        let s = w.doc.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl");
+    let todo = match foreign_terminals(w) {
+        Ok(t) => t,
+        Err(e) => return out(w, false, format!("Fehlgeschlagen: {e}"), vec![]),
+    };
+    run_edit(w, "Alle Klemmen sind schon im Firmenstandard gezeichnet.", |s| {
         let mut done = 0;
         let mut kept: Vec<String> = Vec::new();
-        for (page, id, label, sym) in &todo {
-            match s.restyle_symbol(*page, *id, sym) {
+        for (page, device, label, sym) in &todo {
+            match kxsdk::ops::apply(s, *page, |sheet| kxmodel::edit::Edit::Redraw { sheet, device: *device, symbol: kxsdk::ops::symbol(sym) }) {
                 Ok(_) => done += 1,
                 Err(e) => kept.push(format!("{label}: {e}")),
             }
@@ -212,14 +238,14 @@ fn core_overrides(w: &Workspace) -> HashMap<String, String> {
 /// All cable cores of the project with colour, from/to and potential (colours set by hand in the sidecar count).
 pub fn cable_cores(w: &mut Workspace) -> Vec<CableCore> {
     let ov = core_overrides(w);
-    w.doc.session.as_mut().and_then(|s| s.cable_cores(&ov).ok()).unwrap_or_default()
+    w.doc.cable_cores(&ov)
 }
 
 /// `cable.cable` (Kabel): cable overview as a message (changes nothing): type, cross-section and core count per
 /// cable. The core list itself (cable, type, cross-section, core, colour, from, to, potential, page) comes from
 /// `cable_cores`; the UI shows it as a table. `arg`: optional filter text (cable name, type, from/to).
 pub fn cable_cable(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
-    if w.doc.session.as_ref().map(|s| s.project().is_none()).unwrap_or(true) {
+    if !w.doc.has_project() {
         return out(w, false, "Die Kabelliste braucht ein Projekt mit Geräteliste (Projektschema).", vec![]);
     }
     let q = arg.unwrap_or("").trim().to_lowercase();
@@ -280,11 +306,66 @@ pub fn cable_wirenums(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
         }
         let _ = crate::docs::projdata::sidecar_save(&w.doc);
     }
-    run_change(w, if remove { "Es gibt keine Leiternummern zu entfernen." } else { "Keine Leitung bekam eine Nummer." }, |w| {
+    let nothing = if remove { "Es gibt keine Leiternummern zu entfernen." } else { "Keine Leitung bekam eine Nummer." };
+    if w.doc.session.is_none() {
+        return wire_numbers_in_kloxy(w, &num, remove, nothing);
+    }
+    run_change(w, nothing, |w| {
         let s = w.doc.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl");
         let n = if remove { s.remove_wire_numbers()? } else { s.place_wire_numbers(&num)? };
         Ok((n, if remove { format!("{n} Leiternummern entfernt.") } else { format!("{n} Leiternummern gesetzt (Vorsatz „{}“, ab {}).", num.prefix, num.start) }))
     })
+}
+
+/// The wire numbers of a kloxy project: the old ones (blue, size 7, free texts) go, the new ones are written next to the
+/// wires, in one step.
+fn wire_numbers_in_kloxy(w: &mut Workspace, num: &Numbering, remove: bool, nothing: &str) -> CommandOut {
+    use kxmodel::edit::{Edit, Look, Rgb};
+    use kxmodel::wirelist::{wire_number_places, WIRE_NUMBER_COLOR, WIRE_NUMBER_SIZE};
+    let color = Rgb(WIRE_NUMBER_COLOR[0], WIRE_NUMBER_COLOR[1], WIRE_NUMBER_COLOR[2]);
+    let places = if remove {
+        Vec::new()
+    } else {
+        match w.doc.potentials() {
+            Ok(pot) => wire_number_places(&pot, num),
+            Err(e) => return out(w, false, e, vec![]),
+        }
+    };
+    let mut old: Vec<(i64, Vec<kxmodel::ElementId>)> = Vec::new();
+    for page in w.doc.page_nums() {
+        let (Some(m), looks) = (w.doc.model(page), w.doc.appearances(page)) else { continue };
+        let ids: Vec<kxmodel::ElementId> = m
+            .texts
+            .iter()
+            .filter(|t| t.placement.is_none() && looks.get(&t.id).and_then(|a| a.text.as_ref()).is_some_and(|l| l.color == color && (l.size - WIRE_NUMBER_SIZE).abs() < 0.01))
+            .map(|t| t.id)
+            .collect();
+        if !ids.is_empty() {
+            old.push((page, ids));
+        }
+    }
+    let Some(first) = w.doc.page_nums().first().copied() else { return out(w, false, "Kein Schema geöffnet.", vec![]) };
+    let removed: usize = old.iter().map(|o| o.1.len()).sum();
+    let done = w.doc.edit(first, |s| {
+        for (page, ids) in &old {
+            kxsdk::ops::delete(s, *page, ids)?;
+        }
+        for (page, at, label) in &places {
+            let new = kxsdk::ops::apply(s, *page, |sheet| Edit::AddText { sheet, at: *at, text: label.clone(), size: WIRE_NUMBER_SIZE })?.new;
+            kxsdk::ops::apply(s, *page, |sheet| Edit::Restyle { sheet, ids: new.clone(), look: Look::TextColor(color) })?;
+        }
+        Ok(())
+    });
+    match done {
+        Ok(e) if e.changed == 0 => out(w, true, nothing, vec![]),
+        Ok(_) => {
+            w.doc.touch_all();
+            let ch = w.doc.page_nums();
+            let msg = if remove { format!("{removed} Leiternummern entfernt.") } else { format!("{} Leiternummern gesetzt (Vorsatz „{}“, ab {}).", places.len(), num.prefix, num.start) };
+            out(w, true, msg, ch)
+        }
+        Err(e) => out(w, false, format!("Fehlgeschlagen: {e}"), vec![]),
+    }
 }
 
 // ------------------------------------------------------------------ refresh, check
@@ -292,6 +373,9 @@ pub fn cable_wirenums(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
 /// `sheet.refresh` (Aktualisieren): recomputes fields (title block …), cross references, contact mirrors, break
 /// numbers and list pages. No argument.
 pub fn sheet_refresh(w: &mut Workspace, _arg: Option<&str>) -> CommandOut {
+    if w.doc.session.is_none() {
+        return refresh_kloxy(w);
+    }
     run_change(w, "Alles ist schon aktuell.", |w| {
         let s = w.doc.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl");
         let a = s.update_fields()?;
@@ -304,14 +388,30 @@ pub fn sheet_refresh(w: &mut Workspace, _arg: Option<&str>) -> CommandOut {
     })
 }
 
+/// `sheet.refresh` on a kloxy schematic: form fields, cross reference texts of the break points and contact mirrors. A
+/// kloxy schematic has no list objects and no slot numbers of its own, so those parts of the EWF command do not exist.
+fn refresh_kloxy(w: &mut Workspace) -> CommandOut {
+    let Some(page) = w.doc.page_nums().first().copied() else { return out(w, false, "Das braucht ein Projekt mit Geräteliste (Projektschema).", vec![]) };
+    match w.doc.edit_kloxy(page, false, |k| k.refresh_texts()) {
+        Ok(e) if e.value == kxkxp::store::Refreshed::default() => out(w, true, "Alles ist schon aktuell.", vec![]),
+        Ok(e) => {
+            let ch = w.doc.page_nums();
+            out(w, true, format!("{} Felder, {} Verweise und 0 Listen aktualisiert.", e.value.fields, e.value.references), ch)
+        }
+        Err(e) => out(w, false, format!("Fehlgeschlagen: {e}"), vec![]),
+    }
+}
+
 /// `check.connections` (Verbindungen prüfen): checks all pages (open wire ends, branches without junction, bridged
 /// contacts, overlapping wires, breaks without counterpart, unconnected pins). Changes nothing; the result is a
 /// message (counts and the first findings). The full list with places comes from `Workspace::problems`.
 pub fn check_connections(w: &mut Workspace, _arg: Option<&str>) -> CommandOut {
-    let Some(s) = w.doc.session.as_mut() else { return out(w, false, "Kein Schema geöffnet.", vec![]) };
-    let found = match s.check_connections() {
+    if !w.doc.is_open() {
+        return out(w, false, "Kein Schema geöffnet.", vec![]);
+    }
+    let found = match w.doc.connection_findings() {
         Ok(f) => f,
-        Err(e) => return out(w, false, format!("Prüfung fehlgeschlagen: {e}"), vec![]),
+        Err(e) => return out(w, false, e, vec![]),
     };
     let count = |sev: Severity| found.iter().filter(|f| f.severity == sev).count();
     let (e, wa, i) = (count(Severity::Error), count(Severity::Warning), count(Severity::Info));

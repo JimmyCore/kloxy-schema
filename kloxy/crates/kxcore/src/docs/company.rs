@@ -84,7 +84,7 @@ pub struct CompanyInfo {
 impl Workspace {
     /// Applies the company profile to the schema: logo and company texts (one undo step).
     pub fn company_apply(&mut self, dir: Option<&Path>) -> CommandOut {
-        if self.doc.session.is_none() {
+        if !self.doc.is_open() {
             return out(self, false, "Kein Schema geöffnet.", vec![]);
         }
         if self.doc.proposal.is_open() {
@@ -92,6 +92,9 @@ impl Workspace {
         }
         let dir = dir.map(Path::to_path_buf).unwrap_or_else(company_dir);
         let (cp, _) = pd::load_company(&dir);
+        if self.doc.kloxy.is_some() {
+            return self.company_apply_kloxy(&cp);
+        }
         self.doc.checkpoint();
         match cp.apply(self.doc.session.as_mut().expect("schema open: checked above in this function"), &dir) {
             Ok(0) => {
@@ -107,6 +110,31 @@ impl Workspace {
                 self.rollback();
                 out(self, false, format!("Firmenprofil konnte nicht angewendet werden: {e}"), vec![])
             }
+        }
+    }
+}
+
+impl Workspace {
+    /// [`Workspace::company_apply`] on a kloxy schematic: the company texts that go to the project head become its
+    /// project texts, one undo step. The logo and the form are drawn from EWF objects and are not applied.
+    fn company_apply_kloxy(&mut self, cp: &CompanyProfile) -> CommandOut {
+        let Some(k) = self.doc.kloxy.as_ref() else { return out(self, false, "Kein Schema geöffnet.", vec![]) };
+        let mut texts = k.project_texts().clone();
+        for a in &cp.attributes {
+            if let Target::Header(i) = a.target {
+                if let Some(t) = texts.get_mut(i) {
+                    *t = a.value.trim().to_string();
+                }
+            }
+        }
+        let page = self.doc.page_nums().first().copied().unwrap_or(0);
+        match self.doc.edit_kloxy(page, false, |k| k.set_project_texts(texts)) {
+            Ok(e) if e.value => {
+                let ch = self.doc.page_nums();
+                out(self, true, "Firmenprofil angewendet: Projekttexte gesetzt. Logo und Formular gibt es bei kloxy-Schemas noch nicht. Mit Speichern ins Schema schreiben.", ch)
+            }
+            Ok(_) => out(self, true, "Firmenprofil: im Schema stand schon alles so.", vec![]),
+            Err(e) => out(self, false, format!("Firmenprofil konnte nicht angewendet werden: {e}"), vec![]),
         }
     }
 }
@@ -209,7 +237,7 @@ pub fn proj_company(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
         msg = "Firmenprofil: nichts geändert.".into();
     }
     if has_flag(&args, &["anwenden"]) {
-        if w.doc.session.is_none() {
+        if !w.doc.is_open() {
             return out(w, false, format!("{msg} Zum Anwenden fehlt ein geöffnetes Schema."), vec![]);
         }
         let mut r = w.company_apply(Some(&dir));

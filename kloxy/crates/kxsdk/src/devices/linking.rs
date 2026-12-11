@@ -1,4 +1,3 @@
-use kxewf::session::Session;
 use kxmodel::edit::{Edit, EditError, Figure, Fill, Schematic, Stroke};
 use kxmodel::{Class, DeviceId, Devices, ElementId, Field, PlacementId, Role, P};
 
@@ -31,10 +30,16 @@ pub fn link<S: Schematic + ?Sized>(s: &mut S, page: i64, view: ElementId, device
     crate::ops::apply(s, page, |sheet| Edit::Link { sheet, view, device }).map(|_| ())
 }
 
+/// The model of sheet `page`, read first.
+fn sheet_of<S: Schematic + ?Sized>(s: &mut S, page: i64) -> Result<std::sync::Arc<kxmodel::Sheet>, EditError> {
+    let sheet = s.open_sheet(page).ok_or_else(|| EditError::Refused(format!("Blatt {page} ist nicht geladen.")))?;
+    s.sheet(sheet).ok_or(EditError::NoSheet(sheet))
+}
+
 /// Makes the placed symbol `view` a view of `device`, its connection named `pin` if given.
-pub fn make_view(s: &mut Session, page: i64, view: ElementId, device: DeviceId, pin: Option<&str>) -> Result<(), EditError> {
+pub fn make_view<S: Schematic + ?Sized>(s: &mut S, page: i64, view: ElementId, device: DeviceId, pin: Option<&str>) -> Result<(), EditError> {
     if let Some(name) = pin {
-        let m = s.model(page).ok_or_else(|| EditError::Refused(format!("Blatt {page} ist nicht geladen.")))?;
+        let m = sheet_of(s, page)?;
         let t = m.device_of(view).and_then(|d| d.text(&Field::Pin)).map(|t| t.id).ok_or(EditError::WrongElement(view, "ein Symbol ohne Anschlussnamen"))?;
         crate::ops::apply(s, page, |sheet| Edit::SetPinName { sheet, pin: t, name: name.to_string() })?;
     }
@@ -46,8 +51,8 @@ const FRAME_MARGIN: f64 = 8.0;
 
 /// Draws a dashed frame around the symbols `views` on `page` and names `device` once above its upper left corner, with a
 /// device name linked to it (so a rename follows). Gives the new elements: the frame, then the name.
-pub fn frame(s: &mut Session, page: i64, views: &[ElementId], device: DeviceId) -> Result<Vec<ElementId>, EditError> {
-    let m = s.model(page).ok_or_else(|| EditError::Refused(format!("Blatt {page} ist nicht geladen.")))?;
+pub fn frame<S: Schematic + ?Sized>(s: &mut S, page: i64, views: &[ElementId], device: DeviceId) -> Result<Vec<ElementId>, EditError> {
+    let m = sheet_of(s, page)?;
     let mut area: Option<[f64; 4]> = None;
     for v in views {
         let e = m.extent(*v).ok_or(EditError::WrongElement(*v, "ein Element auf dem Blatt"))?;
@@ -58,16 +63,16 @@ pub fn frame(s: &mut Session, page: i64, views: &[ElementId], device: DeviceId) 
     let stroke = Stroke { width: 0.5, dash: vec![6.0, 3.0], ..Default::default() };
     let mut new = crate::ops::apply(s, page, |sheet| Edit::AddShape { sheet, figure: Figure::Rect { a: [x0, y0], b: [x1, y1] }, stroke, fill: Fill::None })?.new;
     let placed = crate::ops::place(s, page, &crate::library::electrical::device_name(), [x0, y1], None)?;
-    let name = placed.first().and_then(|i| s.model(page)?.device_of(*i).map(|d| d.symbol)).ok_or_else(|| EditError::Refused("Der Gerätename liess sich nicht setzen.".into()))?;
+    let name = placed.first().and_then(|i| sheet_of(s, page).ok()?.device_of(*i).map(|d| d.symbol)).ok_or_else(|| EditError::Refused("Der Gerätename liess sich nicht setzen.".into()))?;
     link(s, page, name, device)?;
     new.extend(placed);
     Ok(new)
 }
 
 /// Shows connection `pin` of `device` at `at` as a device terminal. Gives the new symbol.
-pub fn add_terminal(s: &mut Session, page: i64, at: P, device: DeviceId, pin: Option<&str>) -> Result<ElementId, EditError> {
+pub fn add_terminal<S: Schematic + ?Sized>(s: &mut S, page: i64, at: P, device: DeviceId, pin: Option<&str>) -> Result<ElementId, EditError> {
     let new = crate::ops::place(s, page, &crate::library::electrical::device_terminal(), at, None)?;
-    let view = new.first().and_then(|i| s.model(page)?.device_of(*i).map(|d| d.symbol)).ok_or_else(|| EditError::Refused("Die Geräteklemme liess sich nicht setzen.".into()))?;
+    let view = new.first().and_then(|i| sheet_of(s, page).ok()?.device_of(*i).map(|d| d.symbol)).ok_or_else(|| EditError::Refused("Die Geräteklemme liess sich nicht setzen.".into()))?;
     make_view(s, page, view, device, pin)?;
     Ok(view)
 }

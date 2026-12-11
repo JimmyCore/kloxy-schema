@@ -13,8 +13,8 @@
 //! Stored in the company profile (`CompanyProfile::labels`), the same for the whole team.
 
 use kxewf::library::Article;
+use kxewf::session::chantext::ChanReport;
 use kxewf::session::chantext::TextFix;
-use kxewf::session::chantext::{is_channel_kind, ChanReport};
 use kxewf::session::nets::Potentials;
 use kxewf::session::Session;
 use kxmodel::Field;
@@ -60,14 +60,13 @@ pub struct LabelTemplate {
 }
 
 impl LabelTemplate {
-    fn matches(&self, kind: &str, lib_name: &str) -> bool {
-        let letter = kind.rsplit('_').next().unwrap_or("");
-        let name = lib_name.to_lowercase();
+    fn matches(&self, symbol: &kxmodel::PlacementFacts) -> bool {
+        let name = symbol.name.to_lowercase();
         self.applies.iter().map(|a| a.trim()).filter(|a| !a.is_empty()).any(|a| {
             if let Some(l) = a.strip_prefix('=') {
-                kind.starts_with('M') && letter.eq_ignore_ascii_case(l.trim())
+                symbol.role == kxmodel::Role::Main && symbol.family.letter().eq_ignore_ascii_case(l.trim())
             } else if a.eq_ignore_ascii_case("kanal") {
-                is_channel_kind(kind)
+                symbol.is_channel()
             } else {
                 name.contains(&a.to_lowercase())
             }
@@ -169,7 +168,7 @@ pub fn label_report_with(s: &Session, pot: &Potentials, chan: &ChanReport, templ
     let st = s.sym_texts();
     let symb = &st.symb;
     let devs = s.devices();
-    // je Blatt einmal: Einstellungen (Anlage, Ort) und Funktionstitel; pro Symbol wäre das quadratisch
+    // once per sheet: settings (plant, place) and function titles; per symbol this would be quadratic
     let page_nums: std::collections::BTreeSet<i64> = symb.values().map(|x| x.0).collect();
     let page_info: HashMap<i64, (kxewf::session::PageSettings, Vec<kxewf::session::structure::PageFunction>)> =
         page_nums.into_iter().map(|n| (n, (s.page_settings(n).unwrap_or_default(), s.page_functions(n)))).collect();
@@ -214,15 +213,15 @@ pub fn label_report_with(s: &Session, pot: &Potentials, chan: &ChanReport, templ
     let mut syms: Vec<kxmodel::PlacementId> = symb.keys().copied().collect();
     syms.sort();
     for sym in syms {
-        let kind = pot.kinds.get(&sym).map(|k| k.as_str()).unwrap_or("");
+        let Some(symbol) = pot.fact(sym) else { continue };
         // main symbols and I/O boxes, not contacts, terminals or sub-parts
-        if !(kind.starts_with('M') || is_channel_kind(kind)) || kind.contains("Kle") || kind.contains("Kab") {
+        if !(symbol.role == kxmodel::Role::Main || symbol.is_channel()) || symbol.is_terminal() || symbol.is_core() {
             continue;
         }
-        let lib_name = pot.sym_names.get(&sym).map(|n| n.as_str()).unwrap_or("");
-        let Some(t) = templates.iter().find(|t| t.matches(kind, lib_name)) else { continue };
+        let lib_name = symbol.name.as_str();
+        let Some(t) = templates.iter().find(|t| t.matches(symbol)) else { continue };
         let mut vals = values_of(sym);
-        if is_channel_kind(kind) {
+        if symbol.is_channel() {
             let tok = chan.tokens.get(&sym).cloned().flatten().unwrap_or_default();
             vals.insert("datenpunkt".into(), tok);
             if let Some(d) = chan.wired.get(&sym) {
@@ -237,7 +236,7 @@ pub fn label_report_with(s: &Session, pot: &Potentials, chan: &ChanReport, templ
                 continue;
             }
             let rendered = render(&lf.text, &vals);
-            // die Felder der Vorlagen heissen wie in EWF (`sTx2`)
+            // the template fields are named as in EWF (`sTx2`)
             let want = kxewf::model::field_from_kind(&lf.field);
             let Some((fp, fo, text)) = st.of(sym).iter().find(|f| Some(&f.field) == want.as_ref()).map(|f| (f.page, f.obj, f.text.clone())) else {
                 let sign = devs.placement(sym).map(|p| p.symbol.clone()).unwrap_or_default();
@@ -360,9 +359,12 @@ mod tests {
         assert_eq!(split_title("TF21 Vorlauffühler"), ("TF21".into(), "Vorlauffühler".into()));
         assert_eq!(split_title("Steuersicherung"), ("".into(), "Steuersicherung".into()));
         let t = &starter_templates()[0];
-        assert!(t.matches("MGer_R", "Fühler NTC"));
-        assert!(t.matches("MGer_B", "Temperaturschalter"));
-        assert!(!t.matches("MKon_K", "Schliesser"));
-        assert!(starter_templates()[2].matches("lMod_000", "SPS-Input/Output mit Text"));
+        let symbol = |role, class, family: &str, name: &str| kxmodel::PlacementFacts { role, class, family: kxmodel::Family::new(family), name: name.into(), ..Default::default() };
+        let (main, linked) = (kxmodel::Role::Main, kxmodel::Role::Linked);
+        let sensor = kxmodel::Class::Field(kxmodel::FieldKind::Sensor);
+        assert!(t.matches(&symbol(main, sensor, "Ger_R", "Fühler NTC")));
+        assert!(t.matches(&symbol(main, sensor, "Ger_B", "Temperaturschalter")));
+        assert!(!t.matches(&symbol(main, kxmodel::Class::Coil, "Kon_K", "Schliesser")));
+        assert!(starter_templates()[2].matches(&symbol(linked, kxmodel::Class::PlcModule, "Mod_000", "SPS-Input/Output mit Text")));
     }
 }
