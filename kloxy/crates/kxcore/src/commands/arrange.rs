@@ -5,18 +5,14 @@ use crate::workspace::Workspace;
 use kxsdk::editing::arrange::{align_plan, arrange_units, distribute_plan, Align};
 use std::collections::BTreeSet;
 
-/// Moves units (devices, single objects) by their offsets; wires follow.
-/// Ids stay when moving, so the selection and the other units need no update.
-fn move_units(w: &mut Workspace, page: i64, moves: Vec<(Vec<kxmodel::ElementId>, f64, f64)>) -> usize {
-    let mut moved = 0;
-    for (ids, dx, dy) in moves {
-        if dx.abs() < 1e-9 && dy.abs() < 1e-9 {
-            continue;
-        }
-        w.doc.move_following(page, &ids, [dx, dy]);
-        moved += 1;
+/// Moves units (devices, single objects) by their offsets as one undo step; wires follow. Ids stay when moving, so the
+/// selection and the other units need no update.
+fn move_units(w: &mut Workspace, page: i64, moves: Vec<(Vec<kxmodel::ElementId>, f64, f64)>, what: &str) -> CommandOut {
+    let moves: Vec<(Vec<kxmodel::ElementId>, [f64; 2])> = moves.into_iter().map(|(ids, dx, dy)| (ids, [dx, dy])).collect();
+    match w.doc.move_units(page, &moves) {
+        Ok(n) => done(w, format!("{what}: {n} verschoben."), vec![page]),
+        Err(e) => failed(w, e.to_string()),
     }
-    moved
 }
 
 fn units_of(w: &mut Workspace, page: i64) -> Vec<kxsdk::editing::arrange::Unit> {
@@ -37,10 +33,7 @@ pub(super) fn align(w: &mut Workspace, a: Align, what: &str) -> CommandOut {
     let boxes: Vec<[f64; 4]> = units.iter().map(|u| u.b).collect();
     let plan = align_plan(&boxes, a);
     let moves = units.into_iter().zip(plan).map(|(u, (dx, dy))| (u.ids, dx, dy)).collect();
-    w.doc.checkpoint();
-    let n = move_units(w, page, moves);
-    w.doc.touch(page);
-    done(w, format!("{what}: {n} verschoben."), vec![page])
+    move_units(w, page, moves, what)
 }
 
 pub(super) fn distribute(w: &mut Workspace, horizontal: bool) -> CommandOut {
@@ -52,10 +45,7 @@ pub(super) fn distribute(w: &mut Workspace, horizontal: bool) -> CommandOut {
     let boxes: Vec<[f64; 4]> = units.iter().map(|u| u.b).collect();
     let plan = distribute_plan(&boxes, horizontal);
     let moves = units.into_iter().zip(plan).map(|(u, (dx, dy))| (u.ids, dx, dy)).collect();
-    w.doc.checkpoint();
-    let n = move_units(w, page, moves);
-    w.doc.touch(page);
-    done(w, format!("Gleichmässig verteilt: {n} verschoben."), vec![page])
+    move_units(w, page, moves, "Gleichmässig verteilt")
 }
 
 /// Selection onto the grid: each unit by its lower left corner.
@@ -75,8 +65,5 @@ pub(super) fn to_grid(w: &mut Workspace) -> CommandOut {
             (u.ids, x - u.b[0], y - u.b[1])
         })
         .collect();
-    w.doc.checkpoint();
-    let n = move_units(w, page, moves);
-    w.doc.touch(page);
-    done(w, format!("Am Raster: {n} verschoben."), vec![page])
+    move_units(w, page, moves, "Am Raster")
 }

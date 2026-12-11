@@ -68,6 +68,9 @@ impl Document {
         if self.session.is_some() {
             return self.edit_ewf(page, join, f);
         }
+        if self.kloxy.is_none() {
+            return Err(EditError::Refused("Kein Schema geöffnet.".into()));
+        }
         self.edit_kloxy(page, join, |k| f(k))
     }
 

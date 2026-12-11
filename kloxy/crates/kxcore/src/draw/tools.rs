@@ -43,7 +43,7 @@ pub enum Tool {
 impl Tool {
     /// The tool works on a kloxy schematic too.
     pub fn on_kloxy(self) -> bool {
-        matches!(self, Tool::Select | Tool::Line | Tool::Place | Tool::Move | Tool::Terminal)
+        matches!(self, Tool::Select | Tool::Line | Tool::Point | Tool::Text | Tool::Place | Tool::Move | Tool::Terminal | Tool::Shape)
     }
 }
 
@@ -524,6 +524,31 @@ impl Document {
         }
         let wires = kxmodel::edit::Wires::FollowOn { grid: self.grid_of(page).0, dots: true };
         self.edit_joined(page, join, |s| kxsdk::ops::apply(s, page, |sheet| kxmodel::edit::Edit::MoveParts { sheet, ids: moved.to_vec(), by: d, wires })).map(|_| ())
+    }
+
+    /// Moves each group of `moves` by its offset as one undo step on either store; the attached wires follow. Gives how
+    /// many groups moved.
+    pub(crate) fn move_units(&mut self, page: i64, moves: &[(Vec<kxmodel::ElementId>, P)]) -> Result<usize, kxmodel::edit::EditError> {
+        let moves: Vec<&(Vec<kxmodel::ElementId>, P)> = moves.iter().filter(|(_, d)| d[0].abs() >= 1e-9 || d[1].abs() >= 1e-9).collect();
+        if moves.is_empty() {
+            return Ok(0);
+        }
+        if self.session.is_some() {
+            self.checkpoint();
+            for (ids, d) in &moves {
+                self.move_following(page, ids, *d);
+            }
+            self.touch(page);
+            return Ok(moves.len());
+        }
+        let wires = kxmodel::edit::Wires::FollowOn { grid: self.grid_of(page).0, dots: true };
+        let moved = self.edit(page, |s| {
+            for (ids, d) in &moves {
+                kxsdk::ops::apply(s, page, |sheet| kxmodel::edit::Edit::MoveParts { sheet, ids: ids.clone(), by: *d, wires })?;
+            }
+            Ok(moves.len())
+        });
+        moved.map(|e| e.value)
     }
 
     /// Moves `moved` by `d`; the wires attached to them follow around the other nets.
