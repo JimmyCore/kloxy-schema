@@ -1,6 +1,6 @@
 ---
 title: Move Saia stations onto the general slots?
-status: open
+status: accepted
 ---
 
 ## Context
@@ -13,3 +13,8 @@ the same type data. Two slot models live side by side.
 
 - Stations become devices with seats; the PLC station data reads from the seats; one slot check.
 - Keep both: Saia in the PLC data, the general slots for all other carriers.
+
+## Decision
+
+Stations become devices with seats; the PLC station data reads from the seats; one slot check. Built with the PLC
+records of the kloxy project.
