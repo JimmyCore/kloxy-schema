@@ -1,8 +1,7 @@
 ---
 id: DEV
 title: Devices as real hardware, shown in parts
-status: active
-branch: dev-10
+status: ready
 ---
 
 ## Goal
@@ -57,6 +56,7 @@ confirmed one an error.
 | DEV-9 | Add-ons, plugs and slots for every device: "mounts on" with place and count, contacts in the carrier's mirror; plug type, coding and counterpart; slots and bus budget as today for Saia, now general | an auxiliary contact block on `-Q1` shows its 13/14 as contacts of `-Q1`; a third side block is rejected; a card in a slot that does not take it is a finding | done |
 | DEV-10 | Device types from documents: BMEcat and ETIM, and the AI reading a data sheet PDF into connections and options, each value marked estimated until confirmed | a data sheet of a pump gives a device type whose terminals match the sheet; the user confirms or corrects in the editor | done |
 | DEV-11 | Symbol size per placement: scale in steps that keep the pins on the grid, wires follow as in a move; "Standardgrösse" draws the symbol again from the library at its normal size (as symbol swap does, wires stay); the default size per symbol role is a company setting; one model operation, so mouse, AI and generator share it | a contactor on the sample project scaled to 150 % and back to standard gives the sheet's original bytes; its wires stay connected; the EWF file opens unchanged in structure | unclear |
+| DEV-12 | Device type editor for add-ons and slots: places with count, "mounts on" with carrier and place, plugs (type, poles, coding, counterpart), slots with the card kinds they take, bus budget and load, card kind; then a live check of the editor, `dev.addon`, `dev.seat` and the wiring findings in the app | an auxiliary block type and a CPU type are made in the editor alone and behave on the sample project as in the tests | open |
 
 ## Notes
 
@@ -75,3 +75,7 @@ confirmed one an error.
   ([decision](../decisions/2026-12-10-addons-and-slots-per-project.md)).
 - Device types from documents are estimated drafts the user confirms in the editor
   ([decision](../decisions/2026-12-10-device-types-from-documents-are-drafts.md)).
+- Open questions for the user: [plug links](../decisions/2026-12-11-plug-links-in-the-project.md),
+  [Saia stations on the general slots](../decisions/2026-12-11-plc-stations-as-devices-with-seats.md),
+  [wiring notice after each step](../decisions/2026-12-11-wiring-notice-after-each-step.md),
+  [PLC input setting in the signal rule](../decisions/2026-12-11-plc-input-setting-in-the-signal-rule.md).
