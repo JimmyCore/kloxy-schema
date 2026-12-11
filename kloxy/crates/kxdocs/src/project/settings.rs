@@ -170,9 +170,9 @@ pub fn plan_settings(changes: &[(String, String)]) -> Result<SettingsPlan, Strin
             }
             "hide" => plan.header.push(("hide", v.to_string())),
             "muster" => {
-                let val = if v == kxewf::session::pathtags::DEFAULT_PATTERN { "" } else { v };
+                let val = if v == kxmodel::pathtags::DEFAULT_PATTERN { "" } else { v };
                 if !val.is_empty() {
-                    kxewf::session::pathtags::check_pattern(val)?;
+                    kxmodel::pathtags::check_pattern(val)?;
                 }
                 plan.pattern = Some(val.to_string());
             }

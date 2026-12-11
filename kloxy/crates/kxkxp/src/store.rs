@@ -48,6 +48,8 @@ struct Register {
     rule: file::TagRule,
     /// a contact went to a coil: the contact mirrors of the coils follow
     mirror: bool,
+    /// devices renamed: their views on every sheet follow
+    renamed: Vec<i64>,
 }
 
 /// What an operation reads beside the sheet file: the model of the sheet and the register as they were before (for the
@@ -397,6 +399,15 @@ impl Project {
         Some(crate::draw::sheet_items(f, &symbol, &form))
     }
 
+    /// The tag a device of `symbol` placed on sheet `id` would get by the rules, without placing it.
+    pub fn default_tag(&self, id: SheetId, symbol: &kxmodel::edit::Symbol) -> Option<String> {
+        let reader = self.symbols.as_deref()?;
+        let model = Store::sheet(self, id)?;
+        let devices = model::devices(&self.folder.data);
+        let before = place::Before { model: &model, devices: &devices, terminal_insert: self.terminal_insert };
+        place::tag_of(&before, reader, symbol, self.folder.data.project.tag_rule)
+    }
+
     /// The sheet numbered `number`.
     pub fn sheet_numbered(&self, number: i64) -> Option<SheetId> {
         self.folder.data.project.sheets.iter().find(|s| s.number == number).map(|s| SheetId::from_u32(s.id))
@@ -550,11 +561,15 @@ impl Project {
                     Some(_) => Err(EditError::WrongElement(*text, "kein freier Text")),
                 }
             }
-            Edit::Place { symbol, at, tag, .. } => match (cx.symbols, model, cx.devices) {
-                (Some(reader), Some(model), Some(devices)) => place::place(f, reg, &place::Before { model, devices, terminal_insert: cx.terminal_insert }, reader, symbol, *at, tag.as_deref()),
+            Edit::Place { symbol, at, tag, turn, splice, .. } => match (cx.symbols, model, cx.devices) {
+                (Some(reader), Some(model), Some(devices)) => {
+                    let before = place::Before { model, devices, terminal_insert: cx.terminal_insert };
+                    place::place(f, reg, &before, reader, &place::New { symbol, at: *at, tag: tag.as_deref(), turn, splice })
+                }
                 _ => Err(refused("Symbole setzen")),
             },
             Edit::Turn { ids, turn, .. } => turn::turn(f, ids, *turn),
+            Edit::RenameDevice { device, tag, .. } => text::rename_device(reg, model.ok_or(EditError::NoSheet(edit.sheet()))?, *device, tag),
             Edit::SetTag { device, tag, .. } => text::set_tag(f, reg, model.ok_or(EditError::NoSheet(edit.sheet()))?, *device, tag),
             Edit::SetArticle { device, article, .. } => text::set_article(f, reg, model.ok_or(EditError::NoSheet(edit.sheet()))?, *device, article),
             Edit::SetDeviceText { device, field, text, .. } => text::set_device_text(f, reg, model.ok_or(EditError::NoSheet(edit.sheet()))?, *device, field, text),
@@ -689,7 +704,9 @@ impl Store for Project {
         let follows = |w: &Wires| self.router.is_some() && !matches!(w, Wires::Stay);
         let placing = matches!(edit, Edit::Place { .. }) && self.symbols.is_some();
         let needs_model = match edit {
-            Edit::SetTag { .. } | Edit::SetArticle { .. } | Edit::SetDeviceText { .. } | Edit::SetPinName { .. } | Edit::SetText { .. } | Edit::SetNumberedText { .. } => true,
+            Edit::SetTag { .. } | Edit::RenameDevice { .. } | Edit::SetArticle { .. } | Edit::SetDeviceText { .. } | Edit::SetPinName { .. } | Edit::SetText { .. } | Edit::SetNumberedText { .. } => {
+                true
+            }
             Edit::Move { wires, .. } | Edit::MoveParts { wires, .. } => follows(wires),
             _ => placing,
         };
@@ -707,6 +724,7 @@ impl Store for Project {
             next_placement: data.project.next_placement,
             rule: data.project.tag_rule,
             mirror: false,
+            renamed: Vec::new(),
         };
         let cx = Context { model: model.as_deref(), devices: devices.as_ref(), router: router.as_deref(), symbols: symbols.as_deref(), terminal_insert: self.terminal_insert };
         Self::run(&mut work, &mut register, &cx, edit)?;
@@ -719,7 +737,10 @@ impl Store for Project {
         data.project.next_device = register.next_device;
         data.project.next_placement = register.next_placement;
         self.forget(id);
-        if register.mirror {
+        if !register.renamed.is_empty() {
+            text::show_tags(&mut self.folder, &register.renamed);
+        }
+        if register.mirror || !register.renamed.is_empty() {
             place::refresh_mirrors(&mut self.folder);
             self.forget_all();
         }

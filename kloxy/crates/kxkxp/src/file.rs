@@ -38,6 +38,9 @@ pub struct ProjectFile {
     /// how device tags are typed and shown
     #[serde(default, skip_serializing_if = "TagRule::is_default")]
     pub tag_rule: TagRule,
+    /// tagging by path: the tag of a device follows from sheet, tag letter and path; none = tags stay as given
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub path_tags: Option<PathTags>,
     /// the three project texts the forms show (project name, its second and third line)
     #[serde(default, skip_serializing_if = "no_texts")]
     pub texts: [String; 3],
@@ -66,6 +69,36 @@ impl Default for TagRule {
 impl TagRule {
     fn is_default(&self) -> bool {
         *self == TagRule::default()
+    }
+}
+
+/// How tagging by path names the devices.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct PathTags {
+    /// `{blatt}`, `{bk}` (tag letter) and `{pfad}`; empty = `{blatt}{bk}{pfad}` (`101M2`)
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub pattern: String,
+    /// every index anew in reading order (otherwise fitting tags like `714W4.2` stay)
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub reorder: bool,
+    /// cables keep running numbers (otherwise by path like devices)
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub running_cables: bool,
+    /// devices whose tag was given by hand: the rule leaves them
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub fixed: Vec<i64>,
+}
+
+impl PathTags {
+    /// The options of the rule.
+    pub fn options(&self) -> kxmodel::pathtags::PathTagOptions {
+        kxmodel::pathtags::PathTagOptions { pattern: self.pattern.clone(), reorder: self.reorder, split_strips: false, cables: !self.running_cables }
+    }
+
+    /// The devices the rule leaves.
+    pub fn fixed(&self) -> std::collections::HashSet<kxmodel::DeviceId> {
+        self.fixed.iter().map(|d| kxmodel::DeviceId::from_i64(*d)).collect()
     }
 }
 

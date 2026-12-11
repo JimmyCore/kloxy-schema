@@ -40,6 +40,13 @@ pub enum Tool {
     Typical,
 }
 
+impl Tool {
+    /// The tool works on a kloxy schematic too.
+    pub fn on_kloxy(self) -> bool {
+        matches!(self, Tool::Select | Tool::Place | Tool::Move)
+    }
+}
+
 /// State of the tools: active tool, settings, running operation.
 pub struct ToolState {
     /// PLC channel or card overview that labels the next placed symbol (`plc.place`)
@@ -502,16 +509,21 @@ impl Document {
         kxmodel::follow::plan_move(&kxmodel::follow::Fabric::of(&m), &moved, d, route)
     }
 
-    /// Moves `moved` by `d` as one undo step on either store; the attached wires follow around the other nets.
-    pub(crate) fn drag(&mut self, page: i64, moved: &[kxmodel::ElementId], d: P) -> Result<(), kxmodel::edit::EditError> {
+    /// Moves `moved` by `d` as one undo step on either store, or with `join` as part of the last step; the attached
+    /// wires follow around the other nets.
+    pub(crate) fn drag(&mut self, page: i64, moved: &[kxmodel::ElementId], d: P, join: bool) -> Result<(), kxmodel::edit::EditError> {
         if self.session.is_some() {
-            self.checkpoint();
+            if join {
+                self.joins += 1;
+            } else {
+                self.checkpoint();
+            }
             self.move_following(page, moved, d);
             self.touch(page);
             return Ok(());
         }
         let wires = kxmodel::edit::Wires::FollowOn { grid: self.grid_of(page).0, dots: true };
-        self.edit(page, |s| kxsdk::ops::apply(s, page, |sheet| kxmodel::edit::Edit::MoveParts { sheet, ids: moved.to_vec(), by: d, wires })).map(|_| ())
+        self.edit_joined(page, join, |s| kxsdk::ops::apply(s, page, |sheet| kxmodel::edit::Edit::MoveParts { sheet, ids: moved.to_vec(), by: d, wires })).map(|_| ())
     }
 
     /// Moves `moved` by `d`; the wires attached to them follow around the other nets.
@@ -632,8 +644,8 @@ impl Workspace {
     fn input_core(&mut self, ev: InputEv) -> InputOut {
         let t = Instant::now();
         let mut out = InputOut { page: ev.page, sel_page: self.view.sel_page(), ..Default::default() };
-        // a kloxy project selects; the other tools still need the EWF session
-        if self.doc.session.is_none() && !(self.doc.kloxy.is_some() && self.tool.tool == Tool::Select) {
+        // a kloxy schematic has the tools that work through the operations; the others still need the EWF session
+        if self.doc.session.is_none() && !(self.doc.kloxy.is_some() && self.tool.tool.on_kloxy()) {
             return out;
         }
         // non-finite coordinates (NaN, inf) never get into the document: reject the input, the running operation stays

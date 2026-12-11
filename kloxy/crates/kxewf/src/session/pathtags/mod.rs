@@ -1,6 +1,6 @@
 //! Tagging "Nach Pfad" (by path): the tag of a device and of a terminal strip follows from sheet, tag letter and path,
 //! as usual in electrical schematics: `-101M2` = motor on sheet 101, path 2; the terminal strip above it `-101X2`. The
-//! pattern is adjustable ([`DEFAULT_PATTERN`], e.g. `{bk}{blatt}{pfad}` for `-M1012`). Several equal ones in one path get
+//! pattern is adjustable ([`DEFAULT_PATTERN`](kxmodel::pathtags::DEFAULT_PATTERN), e.g. `{bk}{blatt}{pfad}` for `-M1012`). Several equal ones in one path get
 //! an index in reading order (`-101X2.1`, `-101X2.2`); if only one is left, the index drops again.
 //!
 //! * **Units:** every main symbol (`M...`) counts with its sub-symbols. A device with a coil and contacts has one main
@@ -15,7 +15,7 @@
 //!   the same tag, plant and place would be the same device for the format.
 //! * After that the terminals of every split strip are numbered in running order (N, PE ... stay).
 //!
-//! Adjustable ([`PathTagOptions`]), default as in a finished EWF project with the header `bmk bks...`:
+//! Adjustable ([`PathTagOptions`](kxmodel::pathtags::PathTagOptions)), default as in a finished EWF project with the header `bmk bks...`:
 //! * **Stable index** (default): a tag that fits its place (`262B1` in path 1 of sheet 262, also `714W4.2`) stays. Only
 //!   moved, new or duplicate devices get a new one: the base name if it is free, else the smallest free index
 //!   (`714W4`, `714W4.1`, `714W4.2`). Labels in the plant stay valid.
@@ -25,10 +25,7 @@
 //!   strip stays one (`101X1` with a terminal in path 2).
 //!
 //! The header `bmk` says whether the rule applies: `bks...` = sheet, tag letter, column (`101M2`), `kbs...` = tag
-//! letter, sheet, column (`M1012`), see [`mode_pattern`].
+//! letter, sheet, column (`M1012`), see [`mode_pattern`](kxmodel::pathtags::mode_pattern).
 
 mod apply;
-mod pattern;
 mod strips;
-
-pub use pattern::{check_pattern, mode_pattern, path_base, PathTagOptions, PathTagReport, DEFAULT_PATTERN};

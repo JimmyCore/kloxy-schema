@@ -25,6 +25,7 @@ pub mod invariants;
 mod kind;
 mod metrics;
 pub mod op;
+pub mod pathtags;
 pub mod placing;
 mod sheet;
 mod signal;

@@ -3,7 +3,7 @@
 //! refuses before anything changes; that operation is then left out on both.
 
 use super::parity::{both, compare, PAGE};
-use kxmodel::edit::{Edit, EditError, Figure, Fill, Look, Rgb, Store, Stroke, Symbol, Turn, Wires};
+use kxmodel::edit::{Edit, EditError, Figure, Fill, Look, Rgb, Splice, Store, Stroke, Symbol, Turn, Wires};
 use kxmodel::{Align, ElementId, Sheet, SheetId, P};
 use std::collections::BTreeMap;
 
@@ -134,9 +134,9 @@ fn random_edit(r: &mut Rng, sheet: SheetId, m: &Sheet, symbols: &[Symbol]) -> Ed
             // now and then on the middle of a wire, so it is cut
             Some(symbol) => {
                 let on = r.pick(&wires).filter(|_| r.chance(30)).and_then(|id| m.line_ends(id)).map(|(a, b)| [((a[0] + b[0]) / 20.0).round() * 10.0, ((a[1] + b[1]) / 20.0).round() * 10.0]);
-                Edit::Place { sheet, symbol, at: on.unwrap_or(at), tag: r.chance(20).then(|| word(r)) }
+                Edit::Place { sheet, symbol, at: on.unwrap_or(at), tag: r.chance(20).then(|| word(r)), turn: vec![], splice: Splice::default() }
             }
-            None => Edit::Place { sheet, symbol: Symbol::Named("GIBTSNICHT".into()), at, tag: None },
+            None => Edit::Place { sheet, symbol: Symbol::Named("GIBTSNICHT".into()), at, tag: None, turn: vec![], splice: Splice::default() },
         },
     }
 }

@@ -15,10 +15,18 @@ impl Document {
         r.available && !matches!(r.current_index.trim(), "" | "-" | "0")
     }
 
-    /// Is the path rule on? Yes when the header `bmk` says so (`bks…`/`kbs…`, as EWF writes it) or
-    /// the project carries the switch `tag_rule = pfad` from an older version.
+    /// The path rule as it applies, `None` when off: on an EWF project by the header `bmk` (`bks…`/`kbs…`, as EWF writes
+    /// it) or the switch `tag_rule = pfad` of the project file, on a kloxy schematic by its project.
+    pub fn path_rule(&self) -> Option<kxkxp::file::PathTags> {
+        match (&self.session, &self.kloxy) {
+            (None, Some(k)) => k.folder.data.project.path_tags.clone(),
+            _ => kxsdk::pathtags::ewf_rule(&self.tag_mode(), self.kp.as_ref()),
+        }
+    }
+
+    /// Is the path rule on?
     pub fn tag_rule_on(&self) -> bool {
-        kxewf::session::pathtags::mode_pattern(&self.tag_mode()).is_some() || self.kp.as_ref().is_some_and(|k| k.tag_rule == "pfad")
+        self.path_rule().is_some()
     }
 
     /// Numbering kind in the header `bmk` (first part: `knn`, `bks`, `kbs`, `man` …), empty without a project.
@@ -29,7 +37,11 @@ impl Document {
     /// Pattern of the path rule as it applies: own pattern from the project, else by the header (`kbs` = M1012), else
     /// the default "{blatt}{bk}{pfad}" (101M2).
     pub fn tag_pattern(&self) -> String {
-        use kxewf::session::pathtags::{mode_pattern, DEFAULT_PATTERN};
+        use kxmodel::pathtags::{mode_pattern, DEFAULT_PATTERN};
+        if let (None, Some(k)) = (&self.session, &self.kloxy) {
+            let p = k.folder.data.project.path_tags.as_ref().map(|r| r.pattern.trim().to_string()).unwrap_or_default();
+            return if p.is_empty() { DEFAULT_PATTERN.to_string() } else { p };
+        }
         self.kp
             .as_ref()
             .map(|k| k.tag_pattern.trim().to_string())
@@ -39,9 +51,13 @@ impl Document {
     }
 
     /// How the path rule works (pattern, index, strips, cables), from header and project.
-    pub fn tag_options(&self) -> kxewf::session::pathtags::PathTagOptions {
+    pub fn tag_options(&self) -> kxmodel::pathtags::PathTagOptions {
+        if let (None, Some(k)) = (&self.session, &self.kloxy) {
+            let options = k.folder.data.project.path_tags.as_ref().map(|r| r.options()).unwrap_or_default();
+            return kxmodel::pathtags::PathTagOptions { pattern: self.tag_pattern(), ..options };
+        }
         let k = self.kp.as_ref();
-        kxewf::session::pathtags::PathTagOptions {
+        kxmodel::pathtags::PathTagOptions {
             pattern: self.tag_pattern(),
             reorder: k.is_some_and(|k| k.tag_reorder),
             split_strips: k.is_some_and(|k| k.tag_split_strips),
@@ -49,13 +65,13 @@ impl Document {
         }
     }
 
-    /// When tagging by path is on and nothing is released yet, it applies now (without an own step).
-    /// `None`: rule off or frozen.
-    pub(crate) fn apply_tag_rule(&mut self) -> Option<kxewf::session::pathtags::PathTagReport> {
+    /// When tagging by path is on and nothing is released yet, it applies now (without an own step). `None`: rule off or
+    /// frozen, and on a kloxy schematic, where every edit applies it ([`Document::edit`]).
+    pub(crate) fn apply_tag_rule(&mut self) -> Option<kxmodel::pathtags::PathTagReport> {
         if !self.tag_rule_live() {
             return None;
         }
-        let fixed: std::collections::HashSet<kxmodel::DeviceId> = self.kp.as_ref().map(|k| k.fixed_tags.iter().copied().collect()).unwrap_or_default();
+        let fixed = self.path_rule()?.fixed();
         let opts = self.tag_options();
         self.session.as_mut()?.apply_path_tags(&fixed, &opts).ok()
     }

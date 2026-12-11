@@ -2,7 +2,7 @@
 id: KXA
 title: kloxy projects in the app
 status: active
-branch: kxa-app
+branch: kxa-tags
 ---
 
 ## Goal
@@ -31,6 +31,8 @@ the model, not from one format. See the decisions
 | KXA-4c | Dragging by mouse through operations on both stores: the preview plans the following wires from the model, the release moves through `Store::apply` with following wires; snap guides and grid from the model and the sheet head | dragging devices gives the same model and wires on a `.kxs` as on EWF in workspace tests | done |
 | KXA-4d | Saving a kloxy schematic: saving writes the store, the undo history stays | edit, save and open again on a `.kxs` in workspace tests | done |
 | KXA-4e | The rules on a kloxy schematic: `kxsdk::rules::check` compares the state before a step with the current one from the model, so mouse input and commands on kloxy are checked and taken back like on EWF | a turn that would join two nets is refused on both stores in workspace tests | done |
-| KXA-4f | Placing by mouse on a kloxy schematic: symbols and terminals, grabbing wire ends, arrow keys and the move command | placing and these moves give the same model on a `.kxs` as on EWF in workspace tests | open |
+| KXA-4f | Placing symbols by mouse on a kloxy schematic, turned or laid (`Edit::Place` with `turn` and `splice`); arrow keys (a held key one step, checked on both stores) and the move command | placing and these moves give the same model on a `.kxs` as on EWF in workspace tests | done |
+| KXA-4g | Tags by path on a kloxy schematic: the company rule that renames new and moved devices by sheet and path works on the model, both stores rename through the operations | placing and moving with the rule on give the same tags on both stores | done |
+| KXA-4h | The terminal tool and grabbing wire ends on a kloxy schematic | the same clicks give the same model on both stores in workspace tests | open |
 | KXA-5 | Open and convert in the app: open a `.kxs` folder; "In kloxy umwandeln" opens the result | live: convert the sample and open it, drag, undo, delete, save, open again from the command line | done |
-| KXA-6 | The rest of the kloxy store: rename and link devices, texts of contacts and PLC channels, paste; sheet operations are in [builders](builders.md) | every operation the app uses on EWF works on kloxy, with parity | open |
+| KXA-6 | The rest of the kloxy store: link devices, texts of contacts and PLC channels, paste; sheet operations are in [builders](builders.md) | every operation the app uses on EWF works on kloxy, with parity | open |

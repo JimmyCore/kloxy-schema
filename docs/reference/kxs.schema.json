@@ -645,6 +645,33 @@
     "$schema": "http://json-schema.org/draft-07/schema#",
     "additionalProperties": false,
     "definitions": {
+      "PathTags": {
+        "additionalProperties": false,
+        "description": "How tagging by path names the devices.",
+        "properties": {
+          "fixed": {
+            "description": "devices whose tag was given by hand: the rule leaves them",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "pattern": {
+            "description": "`{blatt}`, `{bk}` (tag letter) and `{pfad}`; empty = `{blatt}{bk}{pfad}` (`101M2`)",
+            "type": "string"
+          },
+          "reorder": {
+            "description": "every index anew in reading order (otherwise fitting tags like `714W4.2` stay)",
+            "type": "boolean"
+          },
+          "running_cables": {
+            "description": "cables keep running numbers (otherwise by path like devices)",
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
       "SheetEntry": {
         "additionalProperties": false,
         "description": "A sheet in the book: its id stays, its number is what it is called and names its file.",
@@ -712,6 +739,17 @@
         "format": "uint32",
         "minimum": 0.0,
         "type": "integer"
+      },
+      "path_tags": {
+        "anyOf": [
+          {
+            "$ref": "#/definitions/PathTags"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "description": "tagging by path: the tag of a device follows from sheet, tag letter and path; none = tags stay as given"
       },
       "sheets": {
         "description": "the sheets in the order of the book",

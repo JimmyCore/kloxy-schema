@@ -1,14 +1,11 @@
 //! Applying the rule to the whole project.
 
-use super::pattern::*;
 use crate::project::rec_index;
 use crate::session::xref::master_of;
 use crate::session::Session;
+use kxmodel::pathtags::{self, tag_key, PathTagOptions, PathTagReport, PlaceKey, TagKey};
 use kxmodel::placing::split_tag;
-use std::collections::{BTreeMap, HashMap, HashSet};
-
-/// Sheet, column, height from the top, x.
-pub(super) type PlaceKey = (i64, i64, f64, f64);
+use std::collections::{HashMap, HashSet};
 
 /// A unit: main symbol, its sub-symbols, its tag record and where it stands.
 struct Unit {
@@ -27,7 +24,6 @@ impl Session {
     pub fn apply_path_tags(&mut self, fixed: &HashSet<kxmodel::DeviceId>, opts: &PathTagOptions) -> std::io::Result<PathTagReport> {
         let fixed: HashSet<i64> = fixed.iter().map(|d| d.as_i64()).collect();
         let fixed = &fixed;
-        let pattern = opts.pattern.as_str();
         let mut rep = PathTagReport::default();
         let nums: Vec<i64> = self.page_list().iter().map(|p| p.0).collect();
         for n in &nums {
@@ -97,83 +93,24 @@ impl Session {
         // tags in use of the devices that do not take part (cables, fixed ...)
         let taking: HashSet<i64> = units.iter().map(|u| u.ken).collect();
         // (interruption points carry the tag of their source device and occupy nothing)
-        let reserved: HashSet<(String, String, String)> = p
+        let reserved: HashSet<TagKey> = p
             .kens()
             .filter(|r| !taking.contains(&rec_index(r)) && !r.get_str("kind").is_some_and(|k| k.contains("Abb") && !k.trim().starts_with('M')))
-            .map(|r| (r.get_str("txt").unwrap_or_default().trim().to_ascii_uppercase(), r.get_str("anl").unwrap_or_default(), r.get_str("ort").unwrap_or_default()))
+            .map(|r| tag_key(&r.get_str("txt").unwrap_or_default(), &r.get_str("anl").unwrap_or_default(), &r.get_str("ort").unwrap_or_default()))
             .collect();
-        // per tag record: the first unit keeps it, further ones (split strips) get a new one
-        let mut first_of: HashMap<i64, usize> = HashMap::new();
-        for (i, u) in units.iter().enumerate() {
-            first_of.entry(u.ken).or_insert(i);
-        }
-        let base_of = |u: &Unit| path_base(pattern, &u.letter, u.key.0, u.key.1);
         let cur_of = |u: &Unit| ken_rec.get(&u.ken).and_then(|r| r.get_str("txt")).unwrap_or_default().trim().to_string();
-        let mut name: Vec<String> = vec![String::new(); units.len()];
-        if opts.reorder {
-            // names per group (plant, place, base name): several get .1, .2 in reading order
-            let mut groups: BTreeMap<(String, String, String), Vec<usize>> = BTreeMap::new();
-            for (i, u) in units.iter().enumerate() {
-                groups.entry((u.anl.clone(), u.ort.clone(), base_of(u))).or_default().push(i);
-            }
-            for ((anl, ort, base), mut v) in groups {
-                v.sort_by(|a, b| (units[*a].key.2, units[*a].key.3).partial_cmp(&(units[*b].key.2, units[*b].key.3)).unwrap_or(std::cmp::Ordering::Equal));
-                let free = |t: &str| !reserved.contains(&(t.to_ascii_uppercase(), anl.clone(), ort.clone()));
-                if v.len() == 1 && free(&base) {
-                    name[v[0]] = base;
-                    continue;
-                }
-                let mut k = 1;
-                for i in v {
-                    while !free(&format!("{base}.{k}")) {
-                        k += 1;
-                    }
-                    name[i] = format!("{base}.{k}");
-                    k += 1;
-                }
-            }
-        } else {
-            // stable: fitting tags stay (on a tie the older device), the others in reading order
-            // get the base name or the smallest free index
-            let mut taken: HashSet<(String, String, String)> = reserved.clone();
-            let mut todo: Vec<usize> = Vec::new();
-            let mut by_age: Vec<usize> = (0..units.len()).collect();
-            by_age.sort_by_key(|i| units[*i].master);
-            for i in by_age {
-                let u = &units[i];
-                let cur = cur_of(u);
-                if first_of[&u.ken] == i && fits_base(&cur, &base_of(u)) && taken.insert((cur.to_ascii_uppercase(), u.anl.clone(), u.ort.clone())) {
-                    name[i] = cur;
-                } else {
-                    todo.push(i);
-                }
-            }
-            todo.sort_by(|a, b| units[*a].key.partial_cmp(&units[*b].key).unwrap_or(std::cmp::Ordering::Equal));
-            for i in todo {
-                let u = &units[i];
-                let base = base_of(u);
-                let mut cand = base.clone();
-                let mut k = 1;
-                while !taken.insert((cand.to_ascii_uppercase(), u.anl.clone(), u.ort.clone())) {
-                    cand = format!("{base}.{k}");
-                    k += 1;
-                }
-                name[i] = cand;
-            }
-        }
-        let changes: Vec<usize> = (0..units.len())
-            .filter(|i| {
-                let u = &units[*i];
-                first_of[&u.ken] != *i || cur_of(u) != name[*i]
-            })
-            .collect();
+        let named: Vec<pathtags::Unit> =
+            units.iter().map(|u| pathtags::Unit { device: u.ken, age: u.master, letter: u.letter.clone(), plant: u.anl.clone(), place: u.ort.clone(), key: u.key, current: cur_of(u) }).collect();
+        let naming = pathtags::names(&named, &reserved, opts);
+        let changes: Vec<usize> = naming.changes(&named).collect();
         if changes.is_empty() {
             return Ok(rep);
         }
+        let (name, first) = (naming.names, naming.first);
         let old_text: HashMap<usize, String> = changes.iter().map(|i| (*i, cur_of(&units[*i]))).collect();
         // step 1: free the records that are renamed
         let mut tmp: Vec<(i64, String, i64)> = Vec::new();
-        for i in changes.iter().filter(|i| first_of[&units[**i].ken] == **i) {
+        for i in changes.iter().filter(|i| first[**i]) {
             tmp.push((units[*i].ken, format!("~{}", units[*i].ken), 0));
         }
         self.apply_ken_renames(&tmp)?;
@@ -184,7 +121,7 @@ impl Session {
         for &i in &changes {
             let u = &units[i];
             let num = split_tag(&name[i]).1.unwrap_or(1);
-            if first_of[&u.ken] == i {
+            if first[i] {
                 final_names.push((u.ken, name[i].clone(), num));
                 // only split strips get new terminal numbers; a renamed one keeps its own
                 if u.kind.contains("Kle") && opts.split_strips {
@@ -211,13 +148,13 @@ impl Session {
         let mut follow: HashMap<(String, String, String), String> = HashMap::new();
         let mut split: HashSet<i64> = HashSet::new();
         for &i in &changes {
-            if first_of[&units[i].ken] != i {
+            if !first[i] {
                 split.insert(units[i].ken);
             }
         }
         for &i in &changes {
             let u = &units[i];
-            if first_of[&u.ken] == i && !split.contains(&u.ken) && !old_text[&i].is_empty() {
+            if first[i] && !split.contains(&u.ken) && !old_text[&i].is_empty() {
                 follow.insert((old_text[&i].to_ascii_uppercase(), u.anl.clone(), u.ort.clone()), name[i].clone());
             }
         }
@@ -403,18 +340,9 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// The pattern is adjustable: `{bk}{blatt}{pfad}` gives M114 instead of 11M4; patterns without tag letter or path
-    /// are rejected; tags with the sheet in front are split correctly.
+    /// The pattern is adjustable: `{bk}{blatt}{pfad}` gives M114 instead of 11M4, the default gives it back.
     #[test]
     fn pattern_is_adjustable() {
-        assert_eq!(path_base("", "M", 101, 2), "101M2");
-        assert_eq!(path_base("{bk}{blatt}{pfad}", "M", 101, 2), "M1012");
-        assert_eq!(path_base("{blatt}.{bk}{pfad}", "X", 400, 2), "400.X2");
-        assert!(check_pattern("{blatt}{pfad}").is_err() && check_pattern("{blatt}-{bk}{pfad}").is_err());
-        assert!(check_pattern("{blatt}_{bk}{pfad}").is_ok());
-        assert_eq!(split_tag("101M2"), ("M".to_string(), Some(2)));
-        assert_eq!(split_tag("-101X2.1"), ("X".to_string(), Some(2)));
-        assert_eq!(split_tag("K12"), ("K".to_string(), Some(12)));
         let Some((mut s, dir)) = sample() else { return };
         s.apply_path_tags(&HashSet::new(), &PathTagOptions { pattern: "{bk}{blatt}{pfad}".into(), ..old_style() }).unwrap();
         assert!(tags(&s).contains(&"M114".to_string()), "{:?}", tags(&s));
@@ -429,7 +357,6 @@ mod tests {
     /// unfitting one gets the base name; a second equal device in the path gets the smallest free index.
     #[test]
     fn stable_index_keeps_fitting_tags() {
-        assert!(fits_base("714W4.2", "714W4") && fits_base("714w4", "714W4") && !fits_base("714W41", "714W4") && !fits_base("714W4.", "714W4") && !fits_base("714W4.01", "714W4"));
         let Some((mut s, dir)) = sample() else { return };
         let opts = PathTagOptions::default();
         s.apply_path_tags(&HashSet::new(), &opts).unwrap();
@@ -448,13 +375,5 @@ mod tests {
         // cables count by path
         assert!(!tags(&s).contains(&"W1".to_string()), "{:?}", tags(&s));
         let _ = std::fs::remove_dir_all(&dir);
-    }
-
-    #[test]
-    fn header_modes() {
-        assert_eq!(mode_pattern("bks_pre_upr"), Some("{blatt}{bk}{pfad}"));
-        assert_eq!(mode_pattern("kbs_pre"), Some("{bk}{blatt}{pfad}"));
-        assert_eq!(mode_pattern("knn_pre_anl_upr_din"), None);
-        assert_eq!(mode_pattern("man"), None);
     }
 }

@@ -14,10 +14,11 @@ use crate::commands::CommandOut;
 use crate::draw::snap::{SnapIndex, SnapKind};
 use crate::draw::tools::{InputEv, InputOut, Tool};
 use crate::out::{no, out};
-use crate::workspace::Workspace;
+use crate::workspace::{Document, Workspace};
 use kxewf::draw::P;
 use kxewf::library::SymbolFile;
 use kxewf::session::{ops_of, transform_point, Transform};
+use kxmodel::edit::{Edit, Splice, Turn};
 use kxmodel::graph::plan_break_wires;
 use serde::Serialize;
 use std::collections::HashSet;
@@ -257,7 +258,7 @@ impl Workspace {
                 return t.clone();
             }
         }
-        let tag = self.doc.session.as_ref().and_then(|s| s.default_tag(page, &g.sym)).unwrap_or_default();
+        let tag = self.doc.default_tag(page, &g.sym).unwrap_or_default();
         self.tool.place_tag = Some((page, gen, g.id.clone(), tag.clone()));
         // the sheet changed (place, undo, delete): earlier connection suggestions no longer apply
         self.tool.place_auto = None;
@@ -269,7 +270,7 @@ impl Workspace {
     pub(crate) fn plan_place(&mut self, page: i64, raw: P, tol: f64, alt: bool) -> Option<(PlacePlan, Rc<PlaceGeom>)> {
         let g = self.ensure_place_geom()?;
         let ix = self.snap_index(page)?;
-        let binds = self.doc.session.as_ref()?.place_binds(page, &g.sym);
+        let binds = self.doc.place_binds(page, &g.sym);
         let (grid, zero) = self.doc.grid_of(page);
         let c = if alt || !self.tool.grid_snap { raw } else { snap_grid(raw, zero, grid) };
         let bind = binds && !alt;
@@ -410,42 +411,23 @@ impl Workspace {
                 }
                 self.tool.place_auto = None;
                 let bind = !ev.alt;
-                let locked = self.doc.locked_set(ev.page);
-                self.doc.checkpoint();
-                let s = self.doc.session.as_mut().expect("Schema offen: input() prüft die Sitzung vor jedem Werkzeug");
-                match s.place_symbol_ops(ev.page, &g.sym, plan.at, None, &g.ops, bind, &locked) {
-                    Some(range) => {
-                        // a new device gets the next free tag, new terminals the next number
-                        // a view of an existing device takes that device's tag
-                        let tags = if self.tool.places_view() { 0 } else { s.retag_pasted(ev.page, &range) };
-                        let terms = s.number_pasted_terminals(ev.page, &range);
-                        // PLC channel or card overview: card tag, terminal numbers, texts of the data point
-                        let plc_note = self.tool.plc_bind.take().map(|b| crate::plant::plcdraw::box_placed(self, ev.page, &range, &b));
-                        // "place device from article": type and pin names of the article, in the same step
-                        let typ_note = self.tool.place_typ.clone().and_then(|(t, src)| self.doc.type_placed(ev.page, &range, &t, &src));
-                        let typ_note = crate::commands::view_placed(self, ev.page, &range).or(typ_note);
-                        self.select_ids(ev.page, range);
-                        self.doc.touch(ev.page);
+                let placed = if self.doc.session.is_some() { self.place_on_session(ev.page, &plan, &g, bind) } else { self.place_on_kloxy(ev.page, &plan, &g, bind) };
+                match placed {
+                    Ok(Placed { ids, plc, said }) => {
+                        self.select_ids(ev.page, ids);
                         self.doc.book.remember(&id);
                         out.committed = Some(self.doc.gen);
                         self.propose_autoconnect(ev.page);
                         self.tool.place_last = Some((ev.page, plan.at, self.doc.gen, (g.id.clone(), g.rot, g.mirror)));
                         let bound = if plan.bind && bind { ", in die Leitung eingebunden" } else { "" };
-                        match plc_note {
+                        match plc {
                             Some(note) => {
                                 self.set_message(note);
                                 // a PLC symbol is a single representation: back to select afterwards
                                 self.tool.place = None;
                                 self.tool.tool = Tool::Select;
                             }
-                            None => self.set_message(format!(
-                                "{} gesetzt{}{}{}{}",
-                                g.name,
-                                if tags > 0 { ", Kennzeichen vergeben" } else { "" },
-                                if terms > 0 { ", Klemme nummeriert" } else { "" },
-                                bound,
-                                typ_note.map(|n| format!(". {n}")).unwrap_or_default()
-                            )),
+                            None => self.set_message(format!("{} gesetzt{said}{bound}", g.name)),
                         }
                         // the plan for the next click at the same spot (tag, pins at the new device)
                         if let Some((mut next, _)) = self.plan_place(ev.page, raw, ev.tol, ev.alt) {
@@ -458,10 +440,7 @@ impl Workspace {
                             out.place_plan = Some(next);
                         }
                     }
-                    None => {
-                        self.doc.drop_checkpoint();
-                        self.set_message("Symbol konnte nicht gesetzt werden.");
-                    }
+                    Err(e) => self.set_message(e),
                 }
             }
             "cancel" => {
@@ -472,6 +451,70 @@ impl Workspace {
                 self.set_message("*Abbruch*");
             }
             _ => {}
+        }
+    }
+}
+
+/// What a click of the place tool made: the new elements, the note of a PLC symbol and what else to say.
+struct Placed {
+    ids: Vec<kxmodel::ElementId>,
+    plc: Option<String>,
+    said: String,
+}
+
+impl Workspace {
+    /// Places the symbol of the plan on the EWF session as one undo step: the new device gets the next free tag, new
+    /// terminals the next number, a PLC box or an article its data.
+    fn place_on_session(&mut self, page: i64, plan: &PlacePlan, g: &PlaceGeom, bind: bool) -> Result<Placed, String> {
+        let locked = self.doc.locked_set(page);
+        self.doc.checkpoint();
+        let s = self.doc.session.as_mut().expect("Schema offen: input() prüft die Sitzung vor jedem Werkzeug");
+        let Some(range) = s.place_symbol_ops(page, &g.sym, plan.at, None, &g.ops, bind, &locked) else {
+            self.doc.drop_checkpoint();
+            return Err("Symbol konnte nicht gesetzt werden.".into());
+        };
+        // a view of an existing device takes that device's tag
+        let tags = if self.tool.places_view() { 0 } else { s.retag_pasted(page, &range) };
+        let terms = s.number_pasted_terminals(page, &range);
+        // PLC channel or card overview: card tag, terminal numbers, texts of the data point
+        let plc = self.tool.plc_bind.take().map(|b| crate::plant::plcdraw::box_placed(self, page, &range, &b));
+        // "place device from article": type and pin names of the article, in the same step
+        let typ_note = self.tool.place_typ.clone().and_then(|(t, src)| self.doc.type_placed(page, &range, &t, &src));
+        let typ_note = crate::commands::view_placed(self, page, &range).or(typ_note);
+        self.doc.touch(page);
+        let said = format!("{}{}{}", if tags > 0 { ", Kennzeichen vergeben" } else { "" }, if terms > 0 { ", Klemme nummeriert" } else { "" }, typ_note.map(|n| format!(". {n}")).unwrap_or_default());
+        Ok(Placed { ids: range, plc, said })
+    }
+
+    /// Places the symbol of the plan on a kloxy schematic as one undo step: the store gives tag and terminal number and
+    /// links contacts and views.
+    fn place_on_kloxy(&mut self, page: i64, plan: &PlacePlan, g: &PlaceGeom, bind: bool) -> Result<Placed, String> {
+        if self.tool.plc_bind.is_some() || self.tool.place_typ.is_some() {
+            return Err(crate::commands::EWF_ONLY.into());
+        }
+        let splice = if bind { Splice::Cut { keep: self.doc.locked_set(page).iter().copied().collect() } } else { Splice::Lay };
+        let (symbol, turn, at) = (kxsdk::ops::symbol(&g.sym), Turn::pose(g.rot, g.mirror), plan.at);
+        let done = self.doc.edit(page, |s| kxsdk::ops::apply(s, page, |sheet| Edit::Place { sheet, symbol, at, tag: None, turn, splice })).map_err(|e| e.to_string())?;
+        Ok(Placed { ids: done.value.new, plc: None, said: String::new() })
+    }
+}
+
+impl Document {
+    /// Whether placing `sym` on `page` cuts the wires under its pins.
+    pub(crate) fn place_binds(&self, page: i64, sym: &SymbolFile) -> bool {
+        match &self.session {
+            Some(s) => s.place_binds(page, sym),
+            // a kloxy schematic is always a project
+            None => sym.is_device(),
+        }
+    }
+
+    /// The tag a device of `sym` placed on `page` would get, without placing it.
+    pub(crate) fn default_tag(&self, page: i64, sym: &SymbolFile) -> Option<String> {
+        match (&self.session, &self.kloxy) {
+            (Some(s), _) => s.default_tag(page, sym),
+            (None, Some(k)) => k.default_tag(k.sheet_numbered(page)?, &kxsdk::ops::symbol(sym)),
+            _ => None,
         }
     }
 }

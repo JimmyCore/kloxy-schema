@@ -149,7 +149,7 @@ impl Workspace {
                 } else if let Some(dr) = self.tool.drag.take() {
                     out.page = dr.page;
                     if dr.d[0].abs() > 1e-9 || dr.d[1].abs() > 1e-9 {
-                        match self.doc.drag(dr.page, &dr.moved, dr.d) {
+                        match self.doc.drag(dr.page, &dr.moved, dr.d, false) {
                             Ok(()) => {
                                 // ids stay when moving: so does the selection
                                 self.select_ids(dr.page, dr.moved.iter().copied());

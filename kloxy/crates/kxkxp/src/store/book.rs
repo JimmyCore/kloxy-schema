@@ -204,6 +204,7 @@ impl Project {
             next_placement: data.project.next_placement,
             rule: data.project.tag_rule,
             mirror: false,
+            renamed: Vec::new(),
         };
         let (plant, place) = (f.head.plant.clone(), f.head.place.clone());
         let ascii: Vec<(String, String)> = swaps.iter().filter(|(a, b)| a.is_ascii() && b.is_ascii()).cloned().collect();

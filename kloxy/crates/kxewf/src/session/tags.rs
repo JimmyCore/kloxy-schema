@@ -127,7 +127,10 @@ impl Session {
         }
         let devs = self.devices();
         let dev = devs.device_of(place).ok_or("Das Symbol gehört zu keinem Gerät.")?;
-        if devs.devices().iter().any(|d| d.id != dev.id && d.tag.eq_ignore_ascii_case(&txt) && d.plant == dev.plant && d.place == dev.place) {
+        // a break carries the tag of its source and occupies nothing
+        if dev.class != kxmodel::Class::Break
+            && devs.devices().iter().any(|d| d.id != dev.id && d.class != kxmodel::Class::Break && d.tag.eq_ignore_ascii_case(&txt) && d.plant == dev.plant && d.place == dev.place)
+        {
             return Err(format!("-{txt} gibt es schon. Um diese Ansicht jenem Gerät zuzuordnen, das Kennzeichen am Symbol ändern."));
         }
         let pages: Vec<i64> = dev.placements.iter().filter_map(|p| devs.placement(*p)).map(|x| x.page).collect();

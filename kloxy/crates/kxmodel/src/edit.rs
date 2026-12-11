@@ -220,6 +220,33 @@ pub enum Turn {
     MirrorY,
 }
 
+impl Turn {
+    /// The turns that stand a symbol `quarters` quarter turns to the left after mirroring it, if `mirror`.
+    pub fn pose(quarters: u8, mirror: bool) -> Vec<Turn> {
+        let mut v = Vec::new();
+        if mirror {
+            v.push(Turn::MirrorX);
+        }
+        v.extend(std::iter::repeat_n(Turn::Left, usize::from(quarters % 4)));
+        v
+    }
+}
+
+/// How a placed device meets the wires its pins lie on.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Splice {
+    /// it sits in them: each wire is cut between its pins, except the wires in `keep`
+    Cut { keep: Vec<ElementId> },
+    /// it lies on top, no wire is cut
+    Lay,
+}
+
+impl Default for Splice {
+    fn default() -> Splice {
+        Splice::Cut { keep: Vec::new() }
+    }
+}
+
 /// One change of the schematic.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Edit {
@@ -238,8 +265,9 @@ pub enum Edit {
     AddJunction { sheet: SheetId, at: P },
     /// A free text, `at` its lower left corner; lines split at `\n`.
     AddText { sheet: SheetId, at: P, text: String, size: f64 },
-    /// A device of symbol `symbol`, its insertion point at `at`. Without `tag` it gets the next free one.
-    Place { sheet: SheetId, symbol: Symbol, at: P, tag: Option<String> },
+    /// A device of symbol `symbol`, its insertion point at `at`. Without `tag` it gets the next free one. It is turned by
+    /// `turn` about its insertion point, then meets the wires as `splice` says.
+    Place { sheet: SheetId, symbol: Symbol, at: P, tag: Option<String>, turn: Vec<Turn>, splice: Splice },
     /// Moves elements by `by`; a device moves as a whole when one of its parts is named.
     Move { sheet: SheetId, ids: Vec<ElementId>, by: P, wires: Wires },
     /// Moves exactly the named elements: a text or a pin name of a device alone, the device staying. A device moves
@@ -258,7 +286,7 @@ pub enum Edit {
     /// The tag of the device `device` (any of its parts); the store keeps the tag record and the contacts of a coil.
     SetTag { sheet: SheetId, device: ElementId, tag: String },
     /// Renames the device that `device` (any of its parts) shows: the device keeps its identity, every view of it on
-    /// every sheet shows the new tag. A tag another device has is refused.
+    /// every sheet shows the new tag. A tag another device has is refused; a break may carry the tag of its source.
     RenameDevice { sheet: SheetId, device: ElementId, tag: String },
     /// Makes the symbol `view` (any of its parts) a view of `device`: a further terminal joins the device's strip, a
     /// contact goes to it and its contact mirror, another part symbol shows its tag.
@@ -511,7 +539,7 @@ mod tests {
             Edit::AddLine { sheet: s, from: [0.0, 0.0], to: [10.0, 0.0], stroke: Stroke::default() },
             Edit::AddJunction { sheet: s, at: [0.0, 0.0] },
             Edit::AddText { sheet: s, at: [0.0, 0.0], text: "a".into(), size: 3.5 },
-            Edit::Place { sheet: s, symbol: Symbol::Named("ETR016".into()), at: [0.0, 0.0], tag: None },
+            Edit::Place { sheet: s, symbol: Symbol::Named("ETR016".into()), at: [0.0, 0.0], tag: None, turn: vec![], splice: Splice::default() },
             Edit::Move { sheet: s, ids: vec![e], by: [10.0, 0.0], wires: Wires::Follow },
             Edit::MoveParts { sheet: s, ids: vec![e], by: [10.0, 0.0], wires: Wires::FollowOn { grid: 2.5, dots: false } },
             Edit::AddShape { sheet: s, figure: Figure::Oval { a: [0.0, 0.0], b: [10.0, 5.0] }, stroke: Stroke::default(), fill: Fill::None },
