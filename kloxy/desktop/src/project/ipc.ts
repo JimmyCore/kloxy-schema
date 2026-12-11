@@ -5,6 +5,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { CommandOut, Flags, FormInfo, Workspace } from "../ipc";
 import type { ListData, ListField } from "../cabinet/ipc";
+import type { AddressBook, BookCompany, BookOut, PartyRow } from "./addressBook";
 import type { Choice, Fact, ProjectState } from "./solutionLogic";
 
 /** Stand nach einer Änderung am Schema (wie `CommandOut`). */
@@ -265,6 +266,14 @@ export const proj = {
   create: () => invoke<CommandOut>("project_create"),
   addTo: (file: string) => invoke<CommandOut>("project_add_to", { file }),
   resolve: (fact: Fact, choice: Choice) => invoke<CommandOut>("project_resolve", { fact, choice }),
+  parties: () => invoke<PartyRow[]>("project_parties"),
+  partyAdd: (role: string, company: string, contacts: string[]) => invoke<CommandOut>("project_party_add", { role, company, contacts }),
+  partyRemove: (id: string) => invoke<CommandOut>("project_party_remove", { id }),
+
+  book: () => invoke<AddressBook>("address_book"),
+  bookSet: (key: string, company: BookCompany) => invoke<BookOut>("address_book_set", { key, company }),
+  bookRemove: (key: string) => invoke<BookOut>("address_book_remove", { key }),
+  bookImport: (file: string) => invoke<BookOut>("address_book_import", { file }),
 
   companyInfo: (dir?: string) => invoke<CompanyInfo>("company_info", { dir }),
   companySave: (profile: CompanyProfile, dir?: string) => invoke<void>("company_save", { profile, dir }),

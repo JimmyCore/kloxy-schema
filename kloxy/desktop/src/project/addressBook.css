@@ -1,0 +1,18 @@
+/* Address book window and the parties in the project popover. */
+.sg-book { display: grid; grid-template-columns: 260px 1fr; min-height: 0; height: 100%; }
+.sg-book-list { display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--line); }
+.sg-book-search { flex: none; display: flex; gap: 6px; padding: 8px; border-bottom: 1px solid var(--line); }
+.sg-book-search .sg-input { flex: 1; min-width: 0; }
+.sg-book-rows { flex: 1; min-height: 0; overflow-y: auto; }
+.sg-book-row { display: flex; justify-content: space-between; gap: 8px; padding: 0 10px; height: 26px; align-items: center; cursor: default; white-space: nowrap; }
+.sg-book-row > span:first-child { overflow: hidden; text-overflow: ellipsis; }
+.sg-book-row:hover { background: var(--surface-2); }
+.sg-book-row.is-on { background: var(--on-bg); }
+.sg-book-form { min-height: 0; overflow-y: auto; }
+.sg-book-people { display: flex; flex-direction: column; gap: 4px; padding: 0 var(--form-pad); }
+.sg-book-person { display: grid; grid-template-columns: 1.2fr 1fr 1.2fr 1fr 28px; gap: 4px; }
+.sg-book-person .sg-input { min-width: 0; }
+.sg-party { display: grid; grid-template-columns: 130px 1fr 24px; gap: 6px; align-items: center; min-height: 24px; }
+.sg-party > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sg-party-add { display: grid; grid-template-columns: 130px 1fr auto; gap: 6px; margin-top: 4px; }
+.sg-party-add .sg-input { min-width: 0; }
