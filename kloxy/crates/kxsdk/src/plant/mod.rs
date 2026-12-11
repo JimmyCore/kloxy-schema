@@ -2,6 +2,7 @@
 
 pub mod aggregates;
 pub mod article;
+pub mod designation;
 pub mod navigator;
 pub mod numbering;
 pub mod reconcile;

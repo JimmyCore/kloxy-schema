@@ -1,5 +1,5 @@
 use super::{changed, snapshot};
-use kxadapter::ewf::{hash_files, open_twin, write_back, LossKind, LossList, Twin, WriteBack};
+use kxadapter::ewf::{hash_files, open_twin, terminal_plan_stale, write_back, write_back_with, LossKind, LossList, Twin, WriteBack};
 use kxewf::session::Session;
 use kxmodel::edit::{Book, Edit, Store, Wires};
 use kxmodel::{Class, ElementId, FieldKind};
@@ -34,6 +34,23 @@ fn writing_a_twin_back_without_a_change_leaves_every_ewf_file_as_it_is() {
     assert_eq!(done, WriteBack::Done { saved: false, sheets: 0, losses: LossList::default() });
     assert_eq!(changed(&before, &snapshot(p.path())), Vec::<String>::new(), "no EWF file changed");
     assert_eq!(backups(&p), 0);
+}
+
+#[test]
+fn the_terminal_plan_is_rebuilt_only_when_asked_for_and_then_it_is_current() {
+    let p = kxtest::Projekt::mehrzweckhalle("twin-plan");
+    let mut t = open_twin(p.path(), None).unwrap();
+    assert!(terminal_plan_stale(&mut t.project, &t.link, None).unwrap(), "the sample keeps a plan that is behind its wiring");
+    // without the request the plan stays as it is
+    let before = snapshot(p.path());
+    let WriteBack::Done { saved, .. } = write_back(&mut t.project, &mut t.link, None).unwrap() else { panic!("written") };
+    assert!(!saved);
+    assert_eq!(changed(&before, &snapshot(p.path())), Vec::<String>::new());
+    // with it the main file takes the plan over, nothing else
+    let WriteBack::Done { saved, .. } = write_back_with(&mut t.project, &mut t.link, None, true).unwrap() else { panic!("written") };
+    assert!(saved);
+    assert_eq!(changed(&before, &snapshot(p.path())), vec!["main.ewm".to_string()]);
+    assert!(!terminal_plan_stale(&mut t.project, &t.link, None).unwrap());
 }
 
 #[test]

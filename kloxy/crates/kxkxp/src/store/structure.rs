@@ -18,6 +18,16 @@ impl Project {
         std::mem::replace(&mut self.folder.data.project.levels, levels.clone()) != levels
     }
 
+    /// The letter profile the tags follow (`din40719`, `81346-2009`); empty is DIN 40719.
+    pub fn tag_profile(&self) -> &str {
+        &self.folder.data.project.tag_profile
+    }
+
+    /// Sets the letter profile; returns whether that changed anything.
+    pub fn set_tag_profile(&mut self, id: &str) -> bool {
+        std::mem::replace(&mut self.folder.data.project.tag_profile, id.to_string()) != id
+    }
+
     /// The three project texts the forms show (project number, name, and addition).
     pub fn project_texts(&self) -> &[String; 3] {
         &self.folder.data.project.texts

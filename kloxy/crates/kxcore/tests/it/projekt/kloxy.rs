@@ -1046,9 +1046,50 @@ fn the_designation_check_finds_the_same_on_a_kloxy_schematic_as_on_its_original(
     assert!(!ewf.doc.designation_check(Some("81346-2009")).issues.is_empty(), "the sample has devices whose letters differ in IEC 81346");
     assert!(!kxcore::exec_arg(&mut k, "check.designations", Some("profil=quatsch")).ok);
     assert!(!k.info().dirty);
-    // switching the letters renumbers by the EWF tag format: it stays with EWF
-    let r = kxcore::exec_arg(&mut k, "proj.designations.apply", Some("81346-2009"));
-    assert!(!r.ok && r.message == kxcore::commands::EWF_ONLY, "{}", r.message);
+}
+
+/// Switching the letters of all tags to a profile gives the same tags, answers and undo steps on both stores; the profile
+/// is remembered in the project and kept when the kloxy project is saved and opened again.
+#[test]
+fn designations_are_switched_on_a_kloxy_schematic_as_on_its_original() {
+    let _einst = kxcore::settings::SettingsHere::enter();
+    let (mut ewf, mut k, p) = pair("kxs-desig-apply");
+    let start = device_tags(&k);
+    assert_eq!(start, device_tags(&ewf));
+    assert_eq!(k.doc.tag_profile(), "din40719");
+    // refused input: the same words, no step
+    for arg in [Some("quatsch"), None] {
+        let r = same_answer(&mut ewf, &mut k, "proj.designations.apply", arg);
+        assert!(!r.ok, "{arg:?}");
+    }
+    assert!(!k.flags().can_undo && !ewf.flags().can_undo);
+    let r = same_answer(&mut ewf, &mut k, "proj.designations.apply", Some("81346-2009"));
+    assert!(r.ok && r.message.contains("umgestellt") && !r.changed.is_empty(), "{}", r.message);
+    assert_ne!(device_tags(&k), start, "the letters changed");
+    assert_eq!(device_tags(&k), device_tags(&ewf));
+    for num in k.doc.page_nums() {
+        assert_eq!(apart(&k, &ewf, num), Apart::default(), "sheet {num}");
+    }
+    for w in [&ewf, &k] {
+        assert!(w.doc.designation_check(Some("81346-2009")).issues.is_empty(), "every tag follows the profile");
+        assert_eq!(w.doc.tag_profile(), "81346-2009");
+    }
+    // nothing more to change: no step
+    let again = same_answer(&mut ewf, &mut k, "proj.designations.apply", Some("81346-2009"));
+    assert!(again.ok && again.message.contains("schon") && again.changed.is_empty(), "{}", again.message);
+    // the profile is part of the project file
+    assert!(exec(&mut k, "file.save").ok);
+    let reopened = Workspace::open(&p.path().with_extension("kxs"));
+    assert_eq!(reopened.doc.tag_profile(), "81346-2009");
+    assert_eq!(device_tags(&reopened), device_tags(&ewf));
+    // one undo step takes everything back, the profile too
+    for w in [&mut ewf, &mut k] {
+        assert!(exec(w, "edit.undo").ok);
+        assert!(!w.flags().can_undo, "it was one step");
+        assert_eq!(w.doc.tag_profile(), "din40719");
+    }
+    assert_eq!(device_tags(&k), start);
+    assert_eq!(device_tags(&ewf), start);
 }
 
 #[test]
@@ -3527,4 +3568,47 @@ fn the_plc_commands_still_need_an_ewf_project() {
     }
     assert_eq!(k.doc.model(103).unwrap().order, start);
     assert!(!k.flags().can_undo && !k.info().dirty);
+}
+
+/// Wires arranged on both stores come out the same (wires and dots), and one undo step takes the arranging back.
+#[test]
+fn wires_are_arranged_on_a_kloxy_schematic_as_on_its_original() {
+    use super::twin_commands::{draw_untidy_wires, free_spot, PAGE};
+    let _einst = kxcore::settings::SettingsHere::enter();
+    let (mut ewf, mut k, _p) = pair("kxs-arrange");
+    let at = free_spot(&ewf);
+    for w in [&mut ewf, &mut k] {
+        draw_untidy_wires(w, at);
+    }
+    let drawn = apart(&k, &ewf, PAGE);
+    assert_eq!(drawn, Apart::default(), "drawn the same");
+    let before = wires(&k, PAGE).len();
+    let r = same_answer(&mut ewf, &mut k, "arr.wires", None);
+    assert!(r.ok && r.message.contains("Leitungen geordnet"), "{}", r.message);
+    assert!(wires(&k, PAGE).len() < before, "doubled and joined pieces are gone");
+    assert_eq!(apart(&k, &ewf, PAGE), Apart::default(), "arranged the same");
+    // arranged once, nothing more to do
+    let again = same_answer(&mut ewf, &mut k, "arr.wires", None);
+    assert!(again.message.contains("schon sauber"), "{}", again.message);
+    // the arranging is one step, the drawing another
+    for w in [&mut ewf, &mut k] {
+        assert!(exec(w, "edit.undo").ok);
+    }
+    assert_eq!(wires(&k, PAGE).len(), before);
+    assert_eq!(apart(&k, &ewf, PAGE), Apart::default(), "undone the same");
+}
+
+/// The terminal plan of a kloxy schematic is never apart from its wiring; `term.plan` leaves the sheets as on its original
+/// and has the EWF project rebuild its plan when the twin is saved.
+#[test]
+fn the_terminal_plan_leaves_the_sheets_of_a_kloxy_schematic_as_those_of_its_original() {
+    let _einst = kxcore::settings::SettingsHere::enter();
+    let (mut ewf, mut k, _p) = pair("kxs-termplan");
+    let r = exec(&mut ewf, "term.plan");
+    assert!(r.ok, "{}", r.message);
+    let r = exec(&mut k, "term.plan");
+    assert!(r.ok && r.changed.is_empty(), "{}", r.message);
+    for num in k.doc.page_nums() {
+        assert_eq!(apart(&k, &ewf, num), Apart::default(), "sheet {num}");
+    }
 }

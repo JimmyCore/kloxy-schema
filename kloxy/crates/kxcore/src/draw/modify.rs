@@ -138,29 +138,24 @@ pub fn connect(w: &mut Workspace) -> CommandOut {
 pub fn tidy_wires(w: &mut Workspace) -> CommandOut {
     let page = w.view.sel_page();
     let locked = w.doc.locked_set(page);
-    let mut lines: Vec<kxmodel::ElementId> = {
-        let m = w.doc.model(page);
-        m.map(|m| w.sel_ids().into_iter().filter(|i| m.is_line(*i)).collect()).unwrap_or_default()
-    };
+    let Some(m) = w.doc.model(page) else { return no(w, "Leitungen ordnen: das Blatt gibt es nicht.") };
+    let mut lines: Vec<kxmodel::ElementId> = w.sel_ids().into_iter().filter(|i| m.is_line(*i)).collect();
     // locked wires stay as they are; without a selection only the real wires of the sheet count
     if lines.is_empty() && !locked.is_empty() {
-        lines = w
-            .doc
-            .session
-            .as_ref()
-            .and_then(|s| s.doc(page))
-            .map(|d| kxewf::session::nets::page_graph(d).nets.iter().filter(|n| !n.pins.is_empty()).flat_map(|n| n.wires.iter().copied()).collect())
-            .unwrap_or_default();
+        lines = m.nets.iter().filter(|n| !n.pins.is_empty()).flat_map(|n| n.wires.iter().copied()).collect();
     }
     lines.retain(|i| !locked.contains(i));
     let scope = if lines.is_empty() && locked.is_empty() { None } else { Some(lines.as_slice()) };
     let tol = (w.doc.grid_size(page) * 0.8).max(4.0);
-    w.doc.checkpoint();
-    let r = w.doc.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl").tidy_wires(page, scope, tol);
-    if r.total() == 0 {
-        w.doc.drop_checkpoint();
-        return no(w, "Leitungen ordnen: alles schon sauber.");
-    }
+    let done = w.doc.edit(page, |s| {
+        let sheet = s.open_sheet(page).ok_or(kxmodel::edit::EditError::Refused(format!("Blatt {page} gibt es nicht.")))?;
+        kxmodel::tidy::tidy_wires(s, sheet, scope, tol)
+    });
+    let r = match done {
+        Ok(e) if e.value.total() == 0 => return no(w, "Leitungen ordnen: alles schon sauber."),
+        Ok(e) => e.value,
+        Err(e) => return no(w, format!("Leitungen ordnen: {e}")),
+    };
     w.view.clear_selection();
     w.doc.touch(page);
     let mut parts = Vec::new();

@@ -8562,6 +8562,10 @@
         },
         "type": "array"
       },
+      "tag_profile": {
+        "description": "the letter profile the tags follow (`din40719`, `81346-2009`); empty = DIN 40719",
+        "type": "string"
+      },
       "tag_rule": {
         "allOf": [
           {

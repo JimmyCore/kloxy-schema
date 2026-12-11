@@ -30,4 +30,5 @@ mod struktur;
 mod suche;
 mod templates;
 mod twin;
+mod twin_commands;
 mod verweise;
