@@ -210,8 +210,8 @@ export function ProjectTree({ onPageMenu }: { onPageMenu: (m: { x: number; y: nu
       alive = false;
     };
   }, [wantDev, nav, pages]);
-  // Projektobjekte laden, wenn sie gebraucht werden; nach jeder Änderung am Projekt neu (Ereignis aus `afterChange`)
-  const wantObjs = opened.has("o") || !!needle;
+  // Projektobjekte laden (das Projekt hat nur wenige); nach jeder Änderung am Projekt neu (Ereignis aus `afterChange`)
+  const wantObjs = true;
   const [objs, setObjs] = useState<ProjectTreeOut | null>(null);
   const [links, setLinks] = useState<Record<string, ObjectLinks>>({});
   const [changed, setChanged] = useState(0);

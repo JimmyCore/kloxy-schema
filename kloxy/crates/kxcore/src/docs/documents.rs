@@ -94,6 +94,14 @@ fn plant_of(p: &Project, code: &str) -> Option<Id<Plant>> {
     (!code.is_empty()).then(|| p.objects().plants.iter().find(|(_, x)| x.code == code).map(|(id, _)| id)).flatten()
 }
 
+/// `Bauherr: Elektro Muster AG`.
+fn party_name(p: &Project, id: Id<Party>) -> String {
+    let o = p.objects();
+    let x = o.parties.get(id);
+    let c = x.and_then(|x| o.companies.get(x.company)).map(|c| c.name.clone()).unwrap_or_default();
+    format!("{}: {c}", x.map(|x| x.role.label()).unwrap_or(""))
+}
+
 /// The sheets of a book with their ids and heads (read first when they were not).
 fn read_book(b: &mut dyn Book) -> Vec<(i64, SheetId, HeadData)> {
     b.sheets().into_iter().filter_map(|s| b.open_sheet(s.number).and_then(|id| b.head(id).map(|h| (s.number, id, h)))).collect()
@@ -113,11 +121,7 @@ impl Workspace {
         let Some(link) = &self.doc.project else { return DocumentsOut::default() };
         let p = &link.project;
         let o = p.objects();
-        let party_name = |id: Id<Party>| {
-            let x = o.parties.get(id);
-            let c = x.and_then(|x| o.companies.get(x.company)).map(|c| c.name.clone()).unwrap_or_default();
-            format!("{}: {c}", x.map(|x| x.role.label()).unwrap_or(""))
-        };
+        let party_name = |id: Id<Party>| party_name(p, id);
         let documents = o
             .documents
             .iter()
@@ -250,7 +254,7 @@ impl Workspace {
             let issue = Issue { date: date_in(&today, p)?, to: party, purpose, items };
             let name = issue.name();
             let delta = p.apply(&Edit::Add(Object::Issue(issue))).map_err(|e| e.to_string())?.delta;
-            Ok((vec![delta], format!("{name}: {n} Dokumente an {} gegangen.", p.label(to))))
+            Ok((vec![delta], format!("{name}: {n} Dokumente an {} gegangen.", party_name(p, party))))
         })
     }
 

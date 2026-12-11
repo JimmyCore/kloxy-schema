@@ -54,11 +54,11 @@ export interface DocumentIn {
 
 export const documentIn = (d: DocumentRow): DocumentIn => ({ number: d.number, title: d.title, kind: d.kind, dcc: d.dcc, revision: d.revision, release: d.release });
 
-/** What a party holds of a document, for one cell of the list: `B`, `B (alt, jetzt C)`, or `–`. */
+/** What a party holds of a document, for one cell of the list: `B`, `B (alt, jetzt C)`, `o. Rev.` for a sheet without a revision, or `–` for nothing. */
 export function heldBy(d: DocumentRow, party: string): string {
   const x = d.issued.find((i) => i.party === party);
   if (!x) return "–";
-  const rev = x.revision || "–";
+  const rev = x.revision || "o. Rev.";
   return x.outdated ? `${rev} (alt, jetzt ${d.revision || "–"})` : rev;
 }
 

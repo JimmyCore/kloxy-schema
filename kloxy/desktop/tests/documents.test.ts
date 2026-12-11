@@ -27,7 +27,7 @@ test("a cell shows the revision a party holds and says when it is old", () => {
   assert.equal(heldBy(d, "Bauherr: Muster AG"), "B (alt, jetzt C)");
   assert.equal(heldBy(d, "Installateur: Elektro AG"), "C");
   assert.equal(heldBy(d, "Architekt: X"), "–");
-  assert.equal(heldBy(doc("102", "", "draft", [to("Bauherr: Muster AG", "", false)]), "Bauherr: Muster AG"), "–");
+  assert.equal(heldBy(doc("102", "", "draft", [to("Bauherr: Muster AG", "", false)]), "Bauherr: Muster AG"), "o. Rev.");
 });
 
 test("the columns are the parties that hold something, in the order of the parties", () => {

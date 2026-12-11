@@ -53,6 +53,7 @@ export function DocumentsPanel() {
   const picked = docs.filter((d) => chosen.includes(d.id));
   const problem = issueProblem(picked, purpose);
   const held = data ? holders(data) : [];
+  const cols = `24px 70px minmax(160px, 1fr) 80px 50px 100px${held.map(() => " minmax(90px, 140px)").join("")}`;
   const select = (id: string) => {
     if (dirty && !window.confirm("Die Änderungen am Dokument verwerfen?")) return;
     setCur(id);
@@ -99,7 +100,7 @@ export function DocumentsPanel() {
                 {chosen.length === docs.length && docs.length > 0 ? "Keines wählen" : "Alle wählen"}
               </Btn>
             </div>
-            <div className="sg-docs-table" role="table" style={{ ["--held" as string]: held.length }}>
+            <div className="sg-docs-table" role="table" style={{ ["--cols" as string]: cols }}>
               <div className="sg-docs-tr sg-docs-th" role="row">
                 <span />
                 <span>Nr.</span>
@@ -180,7 +181,7 @@ export function DocumentsPanel() {
             </div>
             <div className="sg-docs-table">
               {data.issues.map((i) => (
-                <div key={i.id} role="row" className="sg-docs-tr" style={{ gridTemplateColumns: "1fr 1fr 110px 90px" }}>
+                <div key={i.id} role="row" className="sg-docs-tr" style={{ ["--cols" as string]: "1fr 1fr 110px 90px" }}>
                   <span>{i.name}</span>
                   <span>{i.to}</span>
                   <span>{i.documents} Dokumente</span>
