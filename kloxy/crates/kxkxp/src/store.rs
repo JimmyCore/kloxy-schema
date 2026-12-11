@@ -3,12 +3,15 @@
 
 mod book;
 mod breaks;
+mod clip;
 mod follow;
+mod link;
 mod place;
 mod text;
 mod turn;
 
 pub use book::{FormReader, MadeSheet};
+pub use clip::{Clip, Pasted};
 pub use place::{Made, SymbolReader, Written};
 
 use crate::file::{self, Item, Part, SheetFile};
@@ -50,6 +53,39 @@ struct Register {
     mirror: bool,
     /// devices renamed: their views on every sheet follow
     renamed: Vec<i64>,
+    /// contacts that took another tag: they go to a coil of their new device
+    reassign: Vec<i64>,
+}
+
+impl Register {
+    /// The register of the project as it is, to work on a copy.
+    fn of(data: &file::ProjectData) -> Register {
+        Register {
+            placements: data.placements.clone(),
+            devices: data.devices.clone(),
+            symbols: data.symbols.clone(),
+            next_device: data.project.next_device,
+            next_placement: data.project.next_placement,
+            rule: data.project.tag_rule,
+            mirror: false,
+            renamed: Vec::new(),
+            reassign: Vec::new(),
+        }
+    }
+
+    /// Writes the copy back into the project.
+    fn write(self, data: &mut file::ProjectData) {
+        data.placements = self.placements;
+        data.devices = self.devices;
+        data.symbols = self.symbols;
+        data.project.next_device = self.next_device;
+        data.project.next_placement = self.next_placement;
+    }
+
+    /// The register as it is now, for the rules of the model (sheet numbers are not needed there).
+    fn devices(&self) -> Devices {
+        model::register(&HashMap::new(), &self.devices, &self.placements)
+    }
 }
 
 /// What an operation reads beside the sheet file: the model of the sheet and the register as they were before (for the
@@ -573,13 +609,28 @@ impl Project {
                 }
                 _ => Err(refused("Symbole setzen")),
             },
+            Edit::Link { view, device, .. } => match (model, cx.devices) {
+                (Some(model), Some(devices)) => {
+                    let before = place::Before { model, devices, terminal_insert: cx.terminal_insert };
+                    link::link(f, reg, &before, cx.symbols, *view, *device)
+                }
+                _ => Err(EditError::NoSheet(edit.sheet())),
+            },
             Edit::Turn { ids, turn, .. } => turn::turn(f, ids, *turn),
             Edit::RenameDevice { device, tag, .. } => text::rename_device(reg, model.ok_or(EditError::NoSheet(edit.sheet()))?, *device, tag),
-            Edit::SetTag { device, tag, .. } => text::set_tag(f, reg, model.ok_or(EditError::NoSheet(edit.sheet()))?, *device, tag),
+            Edit::SetTag { device, tag, .. } => {
+                text::set_tag(f, reg, model.ok_or(EditError::NoSheet(edit.sheet()))?, *device, tag)?;
+                place::reassign_contacts(f, reg, cx.symbols);
+                Ok(())
+            }
             Edit::SetArticle { device, article, .. } => text::set_article(f, reg, model.ok_or(EditError::NoSheet(edit.sheet()))?, *device, article),
             Edit::SetDeviceText { device, field, text, .. } => text::set_device_text(f, reg, model.ok_or(EditError::NoSheet(edit.sheet()))?, *device, field, text),
             Edit::SetPinName { pin, name, .. } => text::set_pin_name(f, reg, model.ok_or(EditError::NoSheet(edit.sheet()))?, *pin, name),
-            Edit::SetText { text, to, .. } => text::set_text(f, reg, model.ok_or(EditError::NoSheet(edit.sheet()))?, *text, to),
+            Edit::SetText { text, to, .. } => {
+                text::set_text(f, reg, model.ok_or(EditError::NoSheet(edit.sheet()))?, *text, to)?;
+                place::reassign_contacts(f, reg, cx.symbols);
+                Ok(())
+            }
             Edit::SetNumberedText { device, number, text, .. } => text::set_numbered_text(f, reg, model.ok_or(EditError::NoSheet(edit.sheet()))?, *device, *number, text),
             #[allow(unreachable_patterns)]
             _ => Err(refused("Diese Operation")),
@@ -707,7 +758,7 @@ impl Store for Project {
         self.folder.sheet_and_data(id).map_err(|_| EditError::NoSheet(sheet))?;
         // the operations on texts look at the model of the sheet as it is
         let follows = |w: &Wires| self.router.is_some() && !matches!(w, Wires::Stay);
-        let placing = matches!(edit, Edit::Place { .. }) && self.symbols.is_some();
+        let placing = (matches!(edit, Edit::Place { .. }) && self.symbols.is_some()) || matches!(edit, Edit::Link { .. });
         let needs_model = match edit {
             Edit::SetTag { .. } | Edit::RenameDevice { .. } | Edit::SetArticle { .. } | Edit::SetDeviceText { .. } | Edit::SetPinName { .. } | Edit::SetText { .. } | Edit::SetNumberedText { .. } => {
                 true
@@ -721,31 +772,19 @@ impl Store for Project {
         let (f, data) = self.folder.sheet_and_data(id).map_err(|_| EditError::NoSheet(sheet))?;
         // work on copies: a refused operation leaves the project as it was
         let mut work = f.clone();
-        let mut register = Register {
-            placements: data.placements.clone(),
-            devices: data.devices.clone(),
-            symbols: data.symbols.clone(),
-            next_device: data.project.next_device,
-            next_placement: data.project.next_placement,
-            rule: data.project.tag_rule,
-            mirror: false,
-            renamed: Vec::new(),
-        };
+        let mut register = Register::of(data);
         let cx = Context { model: model.as_deref(), devices: devices.as_ref(), router: router.as_deref(), symbols: symbols.as_deref(), terminal_insert: self.terminal_insert };
         Self::run(&mut work, &mut register, &cx, edit)?;
         let from = f.head.next_id;
         let new = work.head.order.iter().filter(|i| **i >= from).map(|i| ElementId::from_u32(*i)).collect();
         *f = work;
-        data.placements = register.placements;
-        data.devices = register.devices;
-        data.symbols = register.symbols;
-        data.project.next_device = register.next_device;
-        data.project.next_placement = register.next_placement;
+        let (renamed, mirror) = (std::mem::take(&mut register.renamed), register.mirror);
+        register.write(data);
         self.forget(id);
-        if !register.renamed.is_empty() {
-            text::show_tags(&mut self.folder, &register.renamed);
+        if !renamed.is_empty() {
+            text::show_tags(&mut self.folder, &renamed);
         }
-        if register.mirror || !register.renamed.is_empty() {
+        if mirror || !renamed.is_empty() {
             place::refresh_mirrors(&mut self.folder);
             self.forget_all();
         }

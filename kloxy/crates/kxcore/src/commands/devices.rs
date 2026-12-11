@@ -5,6 +5,7 @@ use super::{done, failed, CommandOut};
 use crate::base::args::{bare, get, parse_args};
 use crate::workspace::Workspace;
 use kxcatalog::DeviceType;
+use kxmodel::edit::EditError;
 use kxmodel::{DeviceId, Devices, ElementId, PlacementId};
 use kxsdk::devices::link_candidates;
 
@@ -257,7 +258,7 @@ fn selected_views(w: &Workspace) -> Vec<(ElementId, PlacementId)> {
 /// The device of a typed tag (`-X1`, `X1`).
 fn device_by_tag(w: &Workspace, tag: &str) -> Option<DeviceId> {
     let t = tag.trim().rsplit('-').next().unwrap_or_default();
-    w.doc.session.as_ref()?.devices().by_tag(t).map(|d| d.id)
+    w.doc.book()?.devices().by_tag(t).map(|d| d.id)
 }
 
 fn shown(tag: &str) -> String {
@@ -280,30 +281,34 @@ pub(super) fn link(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
         None => None,
     };
     let page = w.view.sel_page();
-    w.doc.checkpoint();
-    let s = w.doc.session.as_mut().expect("schematic open: exec_arg checks is_open before every command");
-    let devs = s.devices();
-    let (mut linked, mut tags, mut error) = (0, Vec::new(), None);
-    for (el, p) in views {
-        let Some(dev) = target.or_else(|| link_candidates(&devs, p).first().copied()) else { continue };
-        match kxsdk::devices::link(s, page, el, dev) {
-            Ok(()) => {
-                linked += 1;
-                let t = devs.device(dev).map(|d| shown(&d.tag)).unwrap_or_default();
-                if !tags.contains(&t) {
-                    tags.push(t);
-                }
+    let Some(devs) = w.doc.book().map(|b| b.devices()) else { return failed(w, "Kein Schema geöffnet.") };
+    let edited = w.doc.edit(page, |s| {
+        let (mut tags, mut error) = (Vec::new(), None);
+        for (el, p) in views {
+            let Some(dev) = target.or_else(|| link_candidates(&devs, p).first().copied()) else { continue };
+            match kxsdk::devices::link(s, page, el, dev) {
+                Ok(()) => tags.push(devs.device(dev).map(|d| shown(&d.tag)).unwrap_or_default()),
+                Err(e) => error = Some(e.to_string()),
             }
-            Err(e) => error = Some(e.to_string()),
+        }
+        if tags.is_empty() {
+            return Err(EditError::Refused(error.unwrap_or_else(|| "Kein passendes Gerät gefunden.".into())));
+        }
+        Ok((tags, error))
+    });
+    let (tags, error) = match edited {
+        Ok(e) => e.value,
+        Err(e) => return failed(w, e.to_string()),
+    };
+    let linked = tags.len();
+    let mut names: Vec<String> = Vec::new();
+    for t in tags {
+        if !names.contains(&t) {
+            names.push(t);
         }
     }
-    if linked == 0 {
-        w.doc.drop_checkpoint();
-        return failed(w, error.unwrap_or_else(|| "Kein passendes Gerät gefunden.".into()));
-    }
-    w.doc.touch(page);
     let more = error.map(|e| format!(" Nicht verknüpft: {e}")).unwrap_or_default();
-    done(w, format!("{linked} Symbol(e) mit {} verknüpft.{more}", tags.join(", ")), vec![page])
+    done(w, format!("{linked} Symbol(e) mit {} verknüpft.{more}", names.join(", ")), vec![page])
 }
 
 /// `dev.frame`: a dashed frame around the selected symbols of one device with its tag once at the corner. One undo
