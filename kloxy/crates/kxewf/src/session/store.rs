@@ -245,6 +245,14 @@ impl Session {
         self.model(num).ok_or(EditError::NoSheet(sheet))
     }
 
+    /// The library file of `symbol`.
+    fn symbol_file(&self, symbol: &Symbol) -> Result<SymbolFile, EditError> {
+        match symbol {
+            Symbol::Named(n) => self.symbol_lookup.as_ref().and_then(|f| f(n)).ok_or_else(|| EditError::NoSymbol(n.clone())),
+            Symbol::Defined(d) => read_symbol(d),
+        }
+    }
+
     /// The elements, each one there.
     fn all_there(&self, num: i64, ids: &[ElementId]) -> Result<(), EditError> {
         let doc = self.doc(num).ok_or(EditError::Refused("Blatt nicht geladen".into()))?;
@@ -443,10 +451,7 @@ impl Store for Session {
                 self.add_text(num, *at, text, *size).ok_or(EditError::NoSheet(sheet))?;
             }
             Edit::Place { symbol, at, tag, turn, splice, .. } => {
-                let file = match symbol {
-                    Symbol::Named(n) => self.symbol_lookup.as_ref().and_then(|f| f(n)).ok_or_else(|| EditError::NoSymbol(n.clone()))?,
-                    Symbol::Defined(d) => read_symbol(d)?,
-                };
+                let file = self.symbol_file(symbol)?;
                 let name = symbol.name();
                 let ops: Vec<Transform> = turn.iter().map(|t| transform(*t)).collect();
                 let placed = match splice {
@@ -456,6 +461,11 @@ impl Store for Session {
                     Splice::Lay => self.place_symbol_ops(num, &file, *at, tag.as_deref(), &ops, false, &Default::default()),
                 };
                 placed.ok_or_else(|| EditError::Refused(format!("Das Symbol «{name}» liess sich nicht setzen.")))?;
+            }
+            Edit::Swap { device, symbol, .. } => {
+                let file = self.symbol_file(symbol)?;
+                self.all_there(num, &[*device])?;
+                self.swap_symbol(num, *device, &file).map_err(EditError::Refused)?;
             }
             Edit::Move { ids, by, wires, .. } => self.moved(num, sheet, ids, *by, *wires, true)?,
             Edit::MoveParts { ids, by, wires, .. } => self.moved(num, sheet, ids, *by, *wires, false)?,

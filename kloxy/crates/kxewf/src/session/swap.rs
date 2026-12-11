@@ -24,7 +24,20 @@ pub fn compatible(old_kind: &str, new_kind: &str) -> bool {
     if principle(a) && principle(b) {
         return true;
     }
-    a.len() >= 4 && b.len() >= 4 && a.get(..4) == b.get(..4)
+    let (ka, kb) = (crate::model::KindCode::parse(a), crate::model::KindCode::parse(b));
+    kxmodel::placing::same_group((ka.role, &ka.family()), (kb.role, &kb.family()))
+}
+
+/// The symbol kind a device of this role and family has (`MGer_M`): the inverse of reading it.
+pub fn kind_of(role: kxmodel::Role, family: &kxmodel::Family) -> String {
+    let letter = match role {
+        kxmodel::Role::Main => "M",
+        kxmodel::Role::Part => "m",
+        kxmodel::Role::Linked => "L",
+        kxmodel::Role::LinkedPart => "l",
+        kxmodel::Role::Other => "",
+    };
+    format!("{letter}{}", family.as_str())
 }
 
 impl Session {

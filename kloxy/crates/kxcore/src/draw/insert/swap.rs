@@ -4,6 +4,7 @@ use crate::commands::CommandOut;
 use crate::out::{no, ok};
 use crate::workspace::Workspace;
 use kxewf::session::swap::compatible;
+use kxmodel::edit::Edit;
 use serde::Serialize;
 
 /// A symbol that can replace the selected device.
@@ -18,22 +19,22 @@ pub struct SwapCandidate {
 /// The single selected device: (sheet, first object of the group, kind, name, tag).
 fn selected_device(w: &Workspace) -> Result<(i64, kxmodel::ElementId, String, String, String), String> {
     let page = w.view.sel_page();
-    let s = w.doc.session.as_ref().ok_or("Kein Schema geöffnet.")?;
-    if s.project().is_none() {
+    if !w.doc.is_open() || !w.doc.has_project() {
         return Err("Symbol tauschen gibt es nur in Projekten.".into());
     }
-    let (m, x) = s.model(page).zip(s.ewf(page)).ok_or("Kein Blatt gewählt.")?;
+    let m = w.doc.model(page).ok_or("Kein Blatt gewählt.")?;
     let first = *w.view.selection().first().ok_or("Symbol tauschen: genau ein Gerät auswählen.")?;
     let d = m.device_of(first).ok_or("Symbol tauschen: genau ein Gerät auswählen.")?;
     if w.view.selection().iter().any(|i| !d.contains(*i)) {
         return Err("Symbol tauschen: genau ein Gerät auswählen.".into());
     }
-    if x.kind(d.id).is_empty() {
+    let kind = kxewf::session::swap::kind_of(d.role, &d.family);
+    if kind.is_empty() {
         return Err("Gerät ohne Art.".into());
     }
     let tag = d.text(&kxmodel::Field::Tag).map(|t| t.text.clone()).unwrap_or_default();
-    let name = d.placement.and_then(|id| s.devices().placement(id).map(|p| p.name.clone())).unwrap_or_default();
-    Ok((page, d.id, x.kind(d.id).to_string(), name, tag))
+    let name = d.placement.and_then(|id| w.doc.book().and_then(|b| b.devices().placement(id).map(|p| p.name.clone()))).unwrap_or_default();
+    Ok((page, d.id, kind, name, tag))
 }
 
 /// Symbols that can replace the selected device: the same group; `wide` = also other device kinds of the same group
@@ -56,7 +57,7 @@ pub fn swap_candidates(w: &mut Workspace, query: &str, wide: bool, max: usize) -
 }
 
 /// `mod.swap`: replaces the selected device with another symbol. Argument: symbol id. Tag, article type,
-/// pin texts, contacts and wires stay (`Session::swap_symbol`); only symbols of the same group.
+/// pin texts, contacts and wires stay (`Edit::Swap`); only symbols of the same group.
 pub fn swap(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     if !w.doc.is_open() {
         return no(w, "Kein Schema geöffnet.");
@@ -65,31 +66,21 @@ pub fn swap(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     if id.is_empty() {
         return no(w, "Kein Symbol angegeben.");
     }
-    let (page, idx, _, _, tag) = match selected_device(w) {
+    let (page, device, _, _, tag) = match selected_device(w) {
         Ok(d) => d,
         Err(e) => return no(w, e),
     };
     let Some(info) = w.doc.book.find(id) else { return no(w, format!("Symbol „{id}“ nicht gefunden.")) };
     let Some(sym) = w.doc.book.symbol(&info.path) else { return no(w, format!("Symbol „{id}“ ist defekt.")) };
-    let before = w.doc.session.as_ref().and_then(|s| s.doc(page)).map(|d| d.to_bytes());
-    w.doc.checkpoint();
-    let r = w.doc.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl").swap_symbol(page, idx, &sym);
-    match r {
-        Ok(range) => {
-            w.select_ids(page, range);
-            w.doc.touch(page);
-            w.doc.book.remember(&info.id);
-            ok(w, format!("{} ersetzt durch {}.", tag.trim(), sym.name()), vec![page])
-        }
-        Err(e) => {
-            // early refusal: nothing changed, take the step back; otherwise fetch back from the snapshot
-            let after = w.doc.session.as_ref().and_then(|s| s.doc(page)).map(|d| d.to_bytes());
-            if before == after {
-                w.doc.drop_checkpoint();
-            } else {
-                w.rollback();
-            }
-            no(w, e)
-        }
-    }
+    let symbol = kxsdk::ops::symbol(&sym);
+    let new = match w.doc.edit(page, |s| kxsdk::ops::apply(s, page, |sheet| Edit::Swap { sheet, device, symbol })) {
+        Ok(done) => done.value.new,
+        Err(e) => return no(w, e.to_string()),
+    };
+    // the new device is selected, not the wires cut around it
+    let parts = w.doc.model(page).and_then(|m| new.iter().find_map(|i| m.device_of(*i).map(|d| d.members.clone()))).unwrap_or(new);
+    w.select_ids(page, parts);
+    w.doc.touch(page);
+    w.doc.book.remember(&info.id);
+    ok(w, format!("{} ersetzt durch {}.", tag.trim(), sym.name()), vec![page])
 }

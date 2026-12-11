@@ -8,6 +8,7 @@ mod follow;
 mod link;
 mod look;
 mod place;
+mod swap;
 mod text;
 mod turn;
 
@@ -784,6 +785,9 @@ impl Store for Project {
         let sheet = edit.sheet();
         let id = sheet.as_u32();
         self.folder.sheet_and_data(id).map_err(|_| EditError::NoSheet(sheet))?;
+        if let Edit::Swap { device, symbol, .. } = edit {
+            return self.swap(sheet, *device, symbol);
+        }
         // the operations on texts look at the model of the sheet as it is
         let follows = |w: &Wires| self.router.is_some() && !matches!(w, Wires::Stay);
         let placing = (matches!(edit, Edit::Place { .. }) && self.symbols.is_some()) || matches!(edit, Edit::Link { .. });

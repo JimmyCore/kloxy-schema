@@ -297,6 +297,10 @@ pub enum Edit {
     /// Renames the device that `device` (any of its parts) shows: the device keeps its identity, every view of it on
     /// every sheet shows the new tag. A tag another device has is refused; a break may carry the tag of its source.
     RenameDevice { sheet: SheetId, device: ElementId, tag: String },
+    /// Replaces the device `device` (any of its parts) by a device of `symbol` of the same group at the same place: its
+    /// tag (for a symbol of the same kind), article, pin names and the texts of its fields stay, and wires stay joined
+    /// where the new pins lie on them. A device with part symbols or contacts is refused.
+    Swap { sheet: SheetId, device: ElementId, symbol: Symbol },
     /// Makes the symbol `view` (any of its parts) a view of `device`: a further terminal joins the device's strip, a
     /// contact goes to it and its contact mirror, another part symbol shows its tag.
     Link { sheet: SheetId, view: ElementId, device: DeviceId },
@@ -328,6 +332,7 @@ impl Edit {
             | Edit::Rewire { sheet, .. }
             | Edit::SplitWire { sheet, .. }
             | Edit::Place { sheet, .. }
+            | Edit::Swap { sheet, .. }
             | Edit::Move { sheet, .. }
             | Edit::MoveParts { sheet, .. }
             | Edit::AddShape { sheet, .. }
@@ -561,6 +566,7 @@ mod tests {
             Edit::Delete { sheet: s, ids: vec![e] },
             Edit::SetTag { sheet: s, device: e, tag: "-K1".into() },
             Edit::RenameDevice { sheet: s, device: e, tag: "-K2".into() },
+            Edit::Swap { sheet: s, device: e, symbol: Symbol::Named("ETR016".into()) },
             Edit::Link { sheet: s, view: e, device: DeviceId::from_i64(1) },
             Edit::SetArticle { sheet: s, device: e, article: "A9F".into() },
             Edit::SetPinName { sheet: s, pin: e, name: "13".into() },

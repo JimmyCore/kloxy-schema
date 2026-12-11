@@ -54,7 +54,7 @@ fn a_converted_project_opens_with_the_pages_drawings_and_model_of_its_original()
     }
     // what still needs the EWF session says so; view commands work
     k.select_ids(102, [k.doc.model(102).unwrap().devices[0].symbol]);
-    let r = exec(&mut k, "mod.swap");
+    let r = exec(&mut k, "mod.lock");
     assert!(!r.ok && r.message == kxcore::commands::EWF_ONLY, "{}", r.message);
     assert!(exec(&mut k, "view.grid").ok);
 }
@@ -954,4 +954,210 @@ fn arrays_and_multi_wires_work_on_a_kloxy_schematic_as_on_its_original() {
     }
     assert_eq!(apart(&k, &ewf, num), Apart::default(), "the same copies: {}", k.take_message());
     assert_eq!(k.doc.model(num).unwrap().devices.len(), devices + 3, "{}", k.take_message());
+}
+
+/// Runs `cmd` on the original with `ids` selected on sheet `num`, takes it back, and says whether it answered `message`.
+fn answers(ewf: &mut Workspace, num: i64, ids: &[kxmodel::ElementId], cmd: &str, message: &str) -> bool {
+    ewf.view.set_sel_page(num);
+    ewf.select_ids(num, ids.iter().copied());
+    let r = exec(ewf, cmd);
+    let done = r.ok && r.message.contains(message);
+    while ewf.flags().can_undo {
+        exec(ewf, "edit.undo");
+    }
+    done
+}
+
+/// A copy of the sample to try things on: it hands out element ids, so the pair under test is left untouched.
+fn probe(tag: &str, prepare: impl FnOnce(&mut Workspace)) -> (Workspace, kxtest::Projekt) {
+    let p = kxtest::Projekt::mehrzweckhalle(tag);
+    let mut w = Workspace::open(p.path());
+    prepare(&mut w);
+    (w, p)
+}
+
+/// Connecting two devices, proposals for the whole sheet and accepting them work on a kloxy schematic as on its original.
+#[test]
+fn connecting_works_on_a_kloxy_schematic_as_on_its_original() {
+    let _einst = kxcore::settings::SettingsHere::enter();
+    let (mut ewf, mut k, _p) = pair("kxs-connect");
+    let (mut try_on, _q) = probe("kxs-connect-probe", |_| {});
+    // two devices the original joins with one wire
+    let found = try_on.doc.page_nums().into_iter().find_map(|num| {
+        let devices: Vec<kxmodel::ElementId> = ewf.doc.model(num)?.devices.iter().filter(|d| !d.pins.is_empty()).take(14).map(|d| d.id).collect();
+        devices.iter().enumerate().find_map(|(i, a)| devices[i + 1..].iter().find(|b| answers(&mut try_on, num, &[*a, **b], "arr.connect", "Verbunden.")).map(|b| (num, vec![*a, *b])))
+    });
+    let (num, pair) = found.expect("two devices that connect");
+    let start = (state(&k, num), wires(&k, num));
+    assert_eq!(start, (state(&ewf, num), wires(&ewf, num)));
+    for w in [&mut ewf, &mut k] {
+        w.select_ids(num, pair.iter().copied());
+        let r = exec(w, "arr.connect");
+        assert!(r.ok && r.message == "Verbunden.", "{}", r.message);
+    }
+    assert_eq!(apart(&k, &ewf, num), Apart::default(), "the same wire");
+    assert!(wires(&k, num).len() > start.1.len());
+    assert_eq!(k.sel_ids(), ewf.sel_ids(), "the new wire is selected");
+    for w in [&mut ewf, &mut k] {
+        assert!(exec(w, "edit.undo").ok);
+    }
+    assert_eq!((state(&k, num), wires(&k, num)), start, "one undo step");
+    assert!(!k.flags().can_undo);
+
+    // a wire taken away leaves a gap the proposals for the whole sheet close again, drawn by Enter
+    let removed = |w: &mut Workspace, num: i64, wire: kxmodel::ElementId| {
+        w.view.set_sel_page(num);
+        w.select_ids(num, [wire]);
+        exec(w, "mod.delete").ok && {
+            w.select_ids(num, []);
+            let r = exec(w, "auto.page");
+            r.ok && r.message.contains("vorgeschlagen")
+        }
+    };
+    let (num, wire) = try_on
+        .doc
+        .page_nums()
+        .into_iter()
+        .find_map(|num| {
+            let wires: Vec<kxmodel::ElementId> = try_on.doc.model(num)?.wires.iter().take(10).map(|x| x.id).collect();
+            wires.into_iter().find_map(|wire| {
+                let found = removed(&mut try_on, num, wire);
+                while try_on.flags().can_undo {
+                    exec(&mut try_on, "edit.undo");
+                }
+                found.then_some((num, wire))
+            })
+        })
+        .expect("a wire whose gap is proposed again");
+    for w in [&mut ewf, &mut k] {
+        let on = if w.doc.session.is_some() { "EWF" } else { "kloxy" };
+        w.view.set_sel_page(num);
+        w.select_ids(num, [wire]);
+        let d = exec(w, "mod.delete");
+        w.select_ids(num, []);
+        let r = exec(w, "auto.page");
+        assert!(d.ok && r.ok, "{on}: {} / {}", d.message, r.message);
+    }
+    assert_eq!(apart(&k, &ewf, num), Apart::default(), "the same gap");
+    assert_eq!(k.auto_links(), ewf.auto_links());
+    let before = wires(&k, num).len();
+    for w in [&mut ewf, &mut k] {
+        let r = exec(w, "auto.accept");
+        assert!(r.ok, "{}", r.message);
+    }
+    assert!(wires(&k, num).len() > before);
+    assert_eq!(apart(&k, &ewf, num), Apart::default(), "the same proposals drawn");
+    for w in [&mut ewf, &mut k] {
+        assert!(exec(w, "edit.undo").ok);
+    }
+    assert_eq!(wires(&k, num).len(), before, "one undo step for drawing them");
+}
+
+/// Arranging the devices of a sheet moves them and their wires on a kloxy schematic as on its original.
+#[test]
+fn arranging_devices_works_on_a_kloxy_schematic_as_on_its_original() {
+    let _einst = kxcore::settings::SettingsHere::enter();
+    let (mut ewf, mut k, _p) = pair("kxs-arrange");
+    let num = ewf.doc.page_nums().into_iter().find(|n| answers(&mut ewf, *n, &[], "arr.devices", "Geräte geordnet")).expect("a sheet with devices off the grid");
+    let start = (state(&k, num), wires(&k, num));
+    for w in [&mut ewf, &mut k] {
+        w.select_ids(num, []);
+        let r = exec(w, "arr.devices");
+        assert!(r.ok, "{}", r.message);
+    }
+    assert_eq!(apart(&k, &ewf, num), Apart::default(), "the same sheet");
+    assert_ne!((state(&k, num), wires(&k, num)), start, "something moved");
+    for w in [&mut ewf, &mut k] {
+        assert!(exec(w, "edit.undo").ok);
+    }
+    assert_eq!((state(&k, num), wires(&k, num)), start, "one undo step");
+    // a second run finds nothing more to do on both
+    for w in [&mut ewf, &mut k] {
+        w.select_ids(num, []);
+        assert!(exec(w, "arr.devices").ok);
+        let again = exec(w, "arr.devices");
+        assert!(!again.ok, "{}", again.message);
+    }
+    assert_eq!(apart(&k, &ewf, num), Apart::default());
+}
+
+/// Replacing a device by another symbol of its group keeps tag and wires on a kloxy schematic as on its original; a symbol
+/// of another group is refused and leaves nothing behind.
+#[test]
+fn swapping_a_symbol_works_on_a_kloxy_schematic_as_on_its_original() {
+    let _einst = kxcore::settings::SettingsHere::enter();
+    let (mut ewf, mut k, _p) = pair_with("kxs-swap", |w| assert!(kxcore::exec_arg(w, "proj.tagrule", Some("nummer")).ok));
+    // a device the original swaps, with the symbol it takes
+    let (mut try_on, _q) = probe("kxs-swap-probe", |w| assert!(kxcore::exec_arg(w, "proj.tagrule", Some("nummer")).ok));
+    let found = try_on.doc.page_nums().into_iter().find_map(|num| {
+        let devices: Vec<(kxmodel::ElementId, String)> = try_on.doc.model(num)?.devices.iter().filter(|d| d.role == kxmodel::Role::Main).take(12).map(|d| (d.id, d.symbol_name.clone())).collect();
+        devices.into_iter().find_map(|(id, name)| {
+            try_on.select_ids(num, [id]);
+            let other = kxcore::insert::swap_candidates(&mut try_on, "", false, 80).into_iter().find(|c| c.id != name)?;
+            try_on.select_ids(num, [id]);
+            let swapped = kxcore::exec_arg(&mut try_on, "mod.swap", Some(&other.id)).ok;
+            while try_on.flags().can_undo {
+                exec(&mut try_on, "edit.undo");
+            }
+            swapped.then_some(())?;
+            Some((num, id, other.id))
+        })
+    });
+    let (num, device, symbol) = found.expect("a device that swaps");
+    let start = (state(&k, num), wires(&k, num));
+    assert_eq!(start, (state(&ewf, num), wires(&ewf, num)));
+    let old = k.doc.model(num).unwrap().device_of(device).unwrap().clone();
+    for w in [&mut ewf, &mut k] {
+        w.select_ids(num, [device]);
+        let r = kxcore::exec_arg(w, "mod.swap", Some(&symbol));
+        assert!(r.ok, "{}", r.message);
+    }
+    assert_eq!(apart(&k, &ewf, num), Apart::default(), "the same sheet");
+    let (now_k, now_e) = (k.doc.model(num).unwrap(), ewf.doc.model(num).unwrap());
+    let new = now_k.device_of(k.sel_ids()[0]).expect("the new device is selected").clone();
+    assert_eq!(k.sel_ids(), ewf.sel_ids());
+    assert_eq!((new.tag(), &new.article), (old.tag(), &old.article), "tag and article stay");
+    assert_eq!(new.tag(), now_e.device_of(ewf.sel_ids()[0]).unwrap().tag());
+    assert_ne!(new.symbol_name, old.symbol_name);
+    for w in [&mut ewf, &mut k] {
+        assert!(exec(w, "edit.undo").ok);
+    }
+    assert_eq!((state(&k, num), wires(&k, num)), start, "one undo step");
+
+    // another group: refused on both, nothing changed
+    let contactor = k.doc.book.search("schütz -11", false, 3).first().expect("a contactor").id.clone();
+    for w in [&mut ewf, &mut k] {
+        w.select_ids(num, [device]);
+        let steps = w.flags().can_undo;
+        let r = kxcore::exec_arg(w, "mod.swap", Some(&contactor));
+        assert!(!r.ok && w.flags().can_undo == steps, "{}", r.message);
+    }
+    assert_eq!(apart(&k, &ewf, num), Apart::default());
+    assert_eq!((state(&k, num), wires(&k, num)), start);
+}
+
+/// The date goes into the sheet as a text, in one undo step, on a kloxy schematic as on its original.
+#[test]
+fn inserting_the_date_works_on_a_kloxy_schematic_as_on_its_original() {
+    let _einst = kxcore::settings::SettingsHere::enter();
+    let (mut ewf, mut k, _p) = pair("kxs-date");
+    let num = 102;
+    let start = state(&k, num);
+    for w in [&mut ewf, &mut k] {
+        w.view.set_sel_page(num);
+        let r = kxcore::exec_arg(w, "insert.date", None);
+        assert!(r.ok && r.message.contains(&kxcore::insert::date_text(w, num)), "{}", r.message);
+        assert_eq!(w.tool(), kxcore::Tool::Text);
+        let r = kxcore::exec_arg(w, "insert.date", Some("200,300"));
+        assert!(r.ok, "{}", r.message);
+    }
+    let date = kxcore::insert::date_text(&k, num);
+    assert!(k.doc.model(num).unwrap().texts.iter().any(|t| t.text == date), "the date is on the sheet");
+    assert_eq!(apart(&k, &ewf, num), Apart::default(), "the same sheet");
+    assert_eq!(k.sel_ids(), ewf.sel_ids());
+    assert!(!kxcore::exec_arg(&mut k, "insert.date", Some("abc")).ok);
+    for w in [&mut ewf, &mut k] {
+        assert!(exec(w, "edit.undo").ok);
+    }
+    assert_eq!(state(&k, num), start, "one undo step");
 }
