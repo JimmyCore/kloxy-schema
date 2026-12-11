@@ -104,7 +104,9 @@ fn devices(s: &Session, src: Sources) -> Vec<Record> {
 fn terminals(s: &Session) -> Vec<Record> {
     let Some(p) = s.project() else { return Vec::new() };
     let devs = s.devices();
-    let lists = ProjectLists::new(p, &[]);
+    // targets and cores as the wiring is drawn now
+    let links = s.terminal_links();
+    let lists = ProjectLists::new(p, &[]).with_terminal_links(&links);
     let cols = [
         ("strip.tag", "kle_ken"),
         ("number", "kle_ans"),

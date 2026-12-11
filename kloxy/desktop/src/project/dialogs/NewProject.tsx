@@ -26,6 +26,7 @@ export function NewProject() {
   const [template, setTemplate] = useState("");
   const [form, setForm] = useState("");
   const [title, setTitle] = useState("Deckblatt");
+  const [format, setFormat] = useState("ewf");
   const [err, setErr] = useState("");
   useEffect(() => {
     void core.pageDefaults().then(([f]) => {
@@ -46,14 +47,14 @@ export function NewProject() {
         close();
         guardUnsaved(async (discard) => {
           try {
-            showWorkspace(await core.newProject(name, folder, template, form, title, discard));
+            showWorkspace(await core.newProject(name, folder, template, form, title, discard, format));
           } catch (e) {
             store.set({ message: String(e) });
           }
         });
         return;
       }
-      showWorkspace(await core.newProject(name, folder, template, form, title));
+      showWorkspace(await core.newProject(name, folder, template, form, title, undefined, format));
       close();
     } catch (e) {
       setErr(String(e));
@@ -65,6 +66,12 @@ export function NewProject() {
       <Row label="Speicherort"><PathPick value={folder} onPick={() => void pickDir(setFolder, "Ordner für das neue Projekt")} /></Row>
       <Row label="Vorlage"><PathPick value={template} onPick={() => void pickDir(setTemplate, "Bestehendes .ewf-Projekt als Vorlage")} /></Row>
       <Row label="Formular"><FormSelect forms={forms} value={form} onChange={setForm} /></Row>
+      <Row label="Format">
+        <select className="sg-input" value={format} onChange={(e) => setFormat(e.target.value)} aria-label="Format">
+          <option value="ewf">EWF</option>
+          <option value="kloxy">kloxy</option>
+        </select>
+      </Row>
       <Row label="Titel"><input className="sg-input" value={title} onChange={(e) => setTitle(e.target.value)} aria-label="Titel" /></Row>
     </Modal>
   );

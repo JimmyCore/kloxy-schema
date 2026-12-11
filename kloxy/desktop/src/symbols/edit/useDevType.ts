@@ -69,6 +69,14 @@ export function useDevType(library: string | null, run: (f: () => Promise<void>)
       setDirty(true);
       setDrawPart(null);
     });
+  const fromArticle = (article: string) =>
+    run(async () => {
+      if (!guard() || !article.trim()) return;
+      setT(await devType.fromArticle(article.trim()));
+      setCreated(true);
+      setDirty(true);
+      setDrawPart(null);
+    });
   const addPart = (symbol: string) =>
     run(async () => {
       if (!t || !symbol.trim()) return;
@@ -99,7 +107,7 @@ export function useDevType(library: string | null, run: (f: () => Promise<void>)
     change({ ...t, parts: (t.parts ?? []).map((p, i) => (i === drawPart.part ? part : p)) });
   };
 
-  return { rows, list, t, created, dirty, view, change, open, create, addPart, save, drawPart, setDrawPart, followDrawing };
+  return { rows, list, t, created, dirty, view, change, open, create, fromArticle, addPart, save, drawPart, setDrawPart, followDrawing };
 }
 
 export type DevTypeState = ReturnType<typeof useDevType>;

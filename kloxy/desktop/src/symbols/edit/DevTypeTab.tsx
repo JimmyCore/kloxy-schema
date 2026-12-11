@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Btn } from "../../project/projectUi";
 import { cell } from "../../shell/form";
-import { addConn, allConns, connOfPin, patchConn, partLabel, removeConn, removePart, setMain, setPinConn, shownAt, typeLabel } from "../devTypeLogic";
+import { addConn, allConns, confirmConns, connOfPin, estimatedCount, patchConn, partLabel, removeConn, removePart, setMain, setPinConn, shownAt, typeLabel } from "../devTypeLogic";
 import type { DevTypeState } from "./useDevType";
 
 const pad = { paddingLeft: "var(--form-pad)" };
@@ -22,6 +22,7 @@ export function DevTypeTab({ dt, busy, symbol, onDraw }: {
   const [maker, setMaker] = useState("");
   const [typ, setTyp] = useState("");
   const [name, setName] = useState("");
+  const [article, setArticle] = useState("");
   const [part, setPart] = useState(symbol);
   useEffect(() => void dt.list(), []);
   useEffect(() => setPart(symbol), [symbol]);
@@ -55,6 +56,8 @@ export function DevTypeTab({ dt, busy, symbol, onDraw }: {
           <input className="sg-input" value={typ} placeholder="Typ" aria-label="Typ des neuen Typs" onChange={(e) => setTyp(e.target.value)} />
           <input className="sg-input" value={name} placeholder="Bezeichnung" aria-label="Bezeichnung des neuen Typs" onChange={(e) => setName(e.target.value)} />
           <Btn disabled={busy || !typ.trim()} onClick={() => void dt.create(maker, typ, name)}>Neuer Gerätetyp</Btn>
+          <input className="sg-input" value={article} placeholder="Artikel (Typ)" aria-label="Artikel, aus dem der Typ entsteht" onChange={(e) => setArticle(e.target.value)} />
+          <Btn disabled={busy || !article.trim()} onClick={() => void dt.fromArticle(article)} title="Klemmenbild, Speisung und Signal des Artikels (auch aus ETIM) als Anschlüsse, alle geschätzt">Aus Artikel</Btn>
         </div>
       </div>
 
@@ -63,8 +66,8 @@ export function DevTypeTab({ dt, busy, symbol, onDraw }: {
           <>
             <div style={{ ...head, ...cell }} title={t.id}>{typeLabel(t)}{dt.dirty ? " *" : ""}</div>
             <table className="sg-table" style={{ tableLayout: "fixed" }}>
-              <colgroup><col style={{ width: 70 }} /><col style={{ width: 110 }} /><col /><col style={{ width: 28 }} /></colgroup>
-              <thead><tr><th style={pad}>Anschluss</th><th>Rolle</th><th>Gezeigt</th><th /></tr></thead>
+              <colgroup><col style={{ width: 70 }} /><col style={{ width: 110 }} /><col /><col style={{ width: 80 }} /><col style={{ width: 28 }} /></colgroup>
+              <thead><tr><th style={pad}>Anschluss</th><th>Rolle</th><th>Gezeigt</th><th>Herkunft</th><th /></tr></thead>
               <tbody>
                 {t.connections.map((c, i) => (
                   <tr key={i}>
@@ -75,6 +78,13 @@ export function DevTypeTab({ dt, busy, symbol, onDraw }: {
                       </select>
                     </td>
                     <td className="sg-muted" style={cell} title={shown(c.name)}>{shown(c.name) || "–"}</td>
+                    <td>
+                      {c.origin === "estimated" ? (
+                        <button type="button" className="sg-btn" title="Wert stimmt mit dem Datenblatt: bestätigen" aria-label={`Anschluss ${c.name} bestätigen`} onClick={() => dt.change(confirmConns(t, i))}>geschätzt ✓</button>
+                      ) : (
+                        <span className="sg-muted">{c.origin === "data_sheet" ? "Datenblatt" : "erfasst"}</span>
+                      )}
+                    </td>
                     <td><button type="button" className="sg-btn sg-btn--icon" title="Anschluss entfernen" aria-label={`Anschluss ${c.name} entfernen`} onClick={() => dt.change(removeConn(t, i))}>×</button></td>
                   </tr>
                 ))}
@@ -86,12 +96,18 @@ export function DevTypeTab({ dt, busy, symbol, onDraw }: {
                       <td className="sg-muted" style={cell} title={`Option ${c.option}`}>{c.option}</td>
                       <td className="sg-muted" style={cell}>{shown(c.name) || "–"}</td>
                       <td />
+                      <td />
                     </tr>
                   ))}
               </tbody>
             </table>
-            <div style={{ padding: "6px var(--form-pad)" }}>
+            <div style={{ padding: "6px var(--form-pad)", display: "flex", gap: 6 }}>
               <Btn onClick={() => dt.change(addConn(t))}>Anschluss hinzufügen</Btn>
+              {estimatedCount(t) > 0 && (
+                <Btn onClick={() => dt.change(confirmConns(t))} title="Alle geschätzten Anschlüsse, auch die der Optionen, als geprüft übernehmen">
+                  Alle bestätigen ({estimatedCount(t)})
+                </Btn>
+              )}
             </div>
           </>
         )}

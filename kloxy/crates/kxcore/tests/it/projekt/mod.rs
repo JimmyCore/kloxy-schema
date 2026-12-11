@@ -1,5 +1,6 @@
 //! The project as a whole: data, settings, structure, tags, search, references, checks, sheet layout.
 
+mod addressbook;
 mod csv;
 mod daten;
 mod einschalten;
@@ -8,6 +9,7 @@ mod kennzeichnung;
 mod kennzeichnung_last;
 mod kennzeichnung_referenz;
 mod kloxy;
+mod kloxy_makro;
 mod kontextmenue;
 mod pruefungen;
 mod sheet_layout;

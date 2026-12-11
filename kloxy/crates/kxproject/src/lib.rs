@@ -42,6 +42,7 @@ macro_rules! choice {
     };
 }
 
+pub mod addressbook;
 mod attributes;
 mod commerce;
 mod documents;
