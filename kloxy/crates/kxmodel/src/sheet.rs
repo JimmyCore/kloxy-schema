@@ -200,6 +200,8 @@ pub struct FormItem {
     pub id: ElementId,
     pub kind: FormKind,
     pub text: Option<String>,
+    /// the box it covers, x0, y0, x1, y1
+    pub bbox: Option<Rect>,
 }
 
 /// What a list enumerates.

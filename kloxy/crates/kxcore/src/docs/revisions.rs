@@ -1,12 +1,13 @@
 //! Workspace side of revisions: the guard, undo steps, saving and the answer to the UI around
 //! `kxdocs::revisions`, and the `revision` command. Releasing is in `revrelease.rs`. They work on an EWF project and on
-//! a kloxy schematic; what writes into EWF objects (change rows of the title block) stays with EWF.
+//! a kloxy schematic alike.
 
 use crate::base::args::{get, parse_args};
 use crate::commands::CommandOut;
 use crate::out::out;
 use crate::workspace::{Document, Workspace};
 use kxdocs::revisions::{self as rev, open_index, ChangeRec, RevEdit, RevInfo, RevOut, RevSettings, RevisionFolder, Store, NOT_A_PROJECT};
+use kxmodel::edit::{EditError, Looks, Schematic};
 use std::path::PathBuf;
 
 impl Workspace {
@@ -89,6 +90,12 @@ impl Document {
         .ok_or_else(|| NOT_A_PROJECT.to_string())
     }
 
+    /// The form for the change sheet, read from its file.
+    pub fn default_form_def(&self) -> Result<std::sync::Arc<kxmodel::edit::FormDef>, String> {
+        let path = self.default_form().ok_or(rev::NO_FORM)?;
+        kxplant::structure::read_form(&path)
+    }
+
     /// The form for new sheets: the company's form, else the first `.ewp` of the forms.
     pub fn default_form(&self) -> Option<PathBuf> {
         if let Some(f) = kxsdk::standard::company::CompanyProfile::load(&crate::docs::projdata::company_dir()).and_then(|c| c.form).filter(|f| f.exists()) {
@@ -150,36 +157,36 @@ impl Document {
         let f = self.rev_guard()?;
         let mut st = f.store()?;
         rev::apply_edit(&mut st, id, edit)?;
-        if self.session.is_none() {
-            // a kloxy schematic has no change sheet and no title block rows to write again
-            f.write(&st)?;
-            return Ok(self.rev_out("Revision geändert.", vec![]));
-        }
         // first the schema in memory, then the store once: a failure in between leaves both as they were
-        let form = if st.settings.sheet_enabled && st.settings.sheet_page.is_some() { Some(self.default_form().ok_or(rev::NO_FORM)?) } else { None };
-        self.checkpoint();
-        let s = self.session.as_mut().expect("schema open: rev_guard above");
-        let r: Result<bool, String> = (|| {
-            let mut touched = false;
-            if let Some(form) = &form {
-                rev::regen_sheet(s, &mut st, None, form)?;
-                touched = true;
+        let form = if st.settings.sheet_enabled && st.settings.sheet_page.is_some() { Some(self.default_form_def()?) } else { None };
+        if self.session.is_some() {
+            self.checkpoint();
+        }
+        let touched = if let Some(s) = self.session.as_mut() {
+            match rewrite_marks(s, &mut st, form.as_ref()).and_then(|t| f.write(&st).map(|_| t)) {
+                Ok(t) => t,
+                Err(e) => {
+                    self.rollback();
+                    return Err(e);
+                }
             }
-            if rev::write_title_blocks(s, &st, None)? > 0 {
-                touched = true;
-            }
-            Ok(touched)
-        })();
-        let touched = match r.and_then(|t| f.write(&st).map(|_| t)) {
-            Ok(t) => t,
-            Err(e) => {
-                self.rollback();
-                return Err(e);
+        } else {
+            let mark = self.kloxy_mark();
+            let first = self.page_nums().first().copied().unwrap_or(0);
+            let done = self.edit_kloxy(first, false, |k| rewrite_marks(k, &mut st, form.as_ref()).map_err(EditError::Refused)).map_err(|e| e.to_string()).and_then(|e| f.write(&st).map(|_| e.value));
+            match done {
+                Ok(t) => t,
+                Err(e) => {
+                    if self.kloxy_mark() != mark {
+                        self.rollback_kloxy();
+                    }
+                    return Err(e);
+                }
             }
         };
         if touched {
             self.touch_all();
-        } else {
+        } else if self.session.is_some() {
             self.drop_checkpoint();
         }
         let ch = if touched { self.page_nums() } else { vec![] };
@@ -190,33 +197,60 @@ impl Document {
     /// with `include_open` also the open one with what it recorded so far). One undo step.
     pub fn rev_write_fields(&mut self, include_open: bool) -> Result<RevOut, String> {
         let f = self.rev_guard()?;
-        if self.session.is_none() {
-            return Err("Die Änderungszeilen im Schriftfeld gibt es bei kloxy-Schemas noch nicht.".into());
-        }
         let mut st = f.store()?;
         if include_open && open_index(&st).is_some() {
             self.rev_refresh_in(&mut st)?;
             f.write(&st)?;
         }
         let cur = if include_open { open_index(&st).map(|i| st.revisions[i].clone()) } else { None };
-        self.checkpoint();
-        let s = self.session.as_mut().expect("schema open: rev_guard above");
-        match rev::write_title_blocks_forced(s, &st, cur.as_ref()) {
-            Ok(0) => {
-                self.drop_checkpoint();
+        let first = self.page_nums().first().copied().unwrap_or(0);
+        // the number of sheets written; a sheet that already shows its rows counts too, as on every store
+        if self.session.is_some() {
+            self.checkpoint();
+        }
+        let n = if let Some(s) = self.session.as_mut() {
+            match rev::write_title_blocks_forced(s, &st, cur.as_ref()) {
+                Ok(n) => (n, s.is_dirty()),
+                Err(e) => {
+                    self.rollback();
+                    return Err(e);
+                }
+            }
+        } else {
+            let done = self.edit_kloxy(first, false, |k| rev::write_title_blocks_forced(k, &st, cur.as_ref()).map_err(EditError::Refused));
+            match done {
+                Ok(e) => (e.value, e.changed > 0),
+                Err(e) => return Err(e.to_string()),
+            }
+        };
+        match n {
+            (0, _) => {
+                if self.session.is_some() {
+                    self.drop_checkpoint();
+                }
                 Ok(self.rev_out("Schriftfeld: nichts einzutragen (keine Änderungen oder das Formular hat keine Änderungstabelle).", vec![]))
             }
-            Ok(n) => {
+            (n, _) => {
                 self.touch_all();
                 let ch = self.page_nums();
                 Ok(self.rev_out(format!("Schriftfeld: Änderungen auf {n} Blättern eingetragen."), ch))
             }
-            Err(e) => {
-                self.rollback();
-                Err(e)
-            }
         }
     }
+}
+
+/// Writes the change sheet (when there is a form for it) and the change rows of the title block again; whether the
+/// schematic was touched.
+fn rewrite_marks<S: Schematic + Looks + ?Sized>(s: &mut S, st: &mut Store, form: Option<&std::sync::Arc<kxmodel::edit::FormDef>>) -> Result<bool, String> {
+    let mut touched = false;
+    if let Some(form) = form {
+        rev::regen_sheet(s, st, None, form)?;
+        touched = true;
+    }
+    if rev::write_title_blocks(s, st, None)? > 0 {
+        touched = true;
+    }
+    Ok(touched)
 }
 
 fn rev_result(w: &Workspace, r: Result<RevOut, String>) -> CommandOut {

@@ -116,7 +116,8 @@ impl Workspace {
 
 impl Workspace {
     /// [`Workspace::company_apply`] on a kloxy schematic: the company texts that go to the project head become its
-    /// project texts, one undo step. The logo and the form are drawn from EWF objects and are not applied.
+    /// project texts and those that go to a free field of the forms are written there, one undo step. The logo and the
+    /// form of the company are not applied.
     fn company_apply_kloxy(&mut self, cp: &CompanyProfile) -> CommandOut {
         let Some(k) = self.doc.kloxy.as_ref() else { return out(self, false, "Kein Schema geöffnet.", vec![]) };
         let mut texts = k.project_texts().clone();
@@ -127,8 +128,17 @@ impl Workspace {
                 }
             }
         }
+        let fields: Vec<([f64; 4], String)> = cp
+            .attributes
+            .iter()
+            .filter_map(|a| match &a.target {
+                Target::Field { rect, .. } => Some((*rect, a.value.trim().to_string())),
+                _ => None,
+            })
+            .collect();
         let page = self.doc.page_nums().first().copied().unwrap_or(0);
-        match self.doc.edit_kloxy(page, false, |k| k.set_project_texts(texts)) {
+        let done = self.doc.edit_kloxy(page, false, |k| Ok(k.set_project_texts(texts)? | crate::docs::projdata::write_fields(k, &fields)?));
+        match done {
             Ok(e) if e.value => {
                 let ch = self.doc.page_nums();
                 out(self, true, "Firmenprofil angewendet: Projekttexte gesetzt. Logo und Formular gibt es bei kloxy-Schemas noch nicht. Mit Speichern ins Schema schreiben.", ch)

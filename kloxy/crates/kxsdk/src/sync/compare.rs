@@ -148,6 +148,13 @@ fn sheet(o: &mut Out, a: &Sheet, la: &LookMap, b: &Sheet, lb: &LookMap, link: &S
             Some(_) => {}
         }
     }
+    // free fields and fixed texts of the form
+    for f in a.form_items.iter().filter(|f| super::sheet::written_form_text(f)) {
+        let have = target(f.id).and_then(|x| b.form_items.iter().find(|y| y.id == x)).and_then(|y| y.text.clone()).unwrap_or_default();
+        if have != f.text.clone().unwrap_or_default() {
+            o.add(DifferenceKind::Text, Some(f.id), format!("Formularfeld «{}», im Ziel «{have}».", f.text.clone().unwrap_or_default()));
+        }
+    }
     // free texts
     for t in &a.texts {
         let Some(tt) = target(t.id).and_then(|x| b.texts.iter().find(|y| y.id == x)) else {

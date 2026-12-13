@@ -2,7 +2,7 @@
 //! the kind of a sheet the user chose.
 
 use super::Project;
-use crate::file::Levels;
+use crate::file::{AttributeRec, Levels};
 use crate::map;
 use kxmodel::edit::EditError;
 use kxmodel::{Known, SheetId, SheetKind};
@@ -42,6 +42,18 @@ impl Project {
         self.load_all().map_err(super::book::read_error)?;
         self.refresh_fields(None)?;
         Ok(true)
+    }
+
+    /// The attributes of the project besides its three texts; `None` while the project has set none.
+    pub fn attributes(&self) -> Option<&[AttributeRec]> {
+        self.folder.data.project.attributes.as_deref()
+    }
+
+    /// Replaces the attributes; returns whether that changed anything. Writing them into the free fields of the forms is
+    /// the caller's: it names the field and the text through the operations.
+    pub fn set_attributes(&mut self, attributes: Vec<AttributeRec>) -> bool {
+        let new = Some(attributes);
+        std::mem::replace(&mut self.folder.data.project.attributes, new.clone()) != new
     }
 
     /// Sets the kind of `sheet` by choice (`Some`) or leaves it to be estimated from the drawing (`None`); returns

@@ -204,3 +204,19 @@ fn saving_as_writes_the_whole_project_elsewhere_and_leaves_the_old_folder_alone(
     assert_eq!(e.kind(), std::io::ErrorKind::AlreadyExists);
     assert_eq!(g.dir(), second);
 }
+
+#[test]
+fn project_attributes_are_read_back_and_a_project_without_them_writes_no_key() {
+    let with = Dir::new("attributes-with");
+    Folder::create(with.path(), project()).save().unwrap();
+    assert!(text_of(with.path(), "project.json").contains(r#""attributes""#));
+    assert_eq!(Folder::open(with.path()).unwrap().data.project.attributes, project().project.attributes);
+    assert!(project().project.attributes.as_ref().is_some_and(|a| a.iter().any(|r| r.field.is_some()) && a.iter().any(|r| r.field.is_none())), "a row with a field and one without");
+
+    let without = Dir::new("attributes-without");
+    let mut data = project();
+    data.project.attributes = None;
+    Folder::create(without.path(), data).save().unwrap();
+    assert!(!text_of(without.path(), "project.json").contains("attributes"));
+    assert_eq!(Folder::open(without.path()).unwrap().data.project.attributes, None);
+}

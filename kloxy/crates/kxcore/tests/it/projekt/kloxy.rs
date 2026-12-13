@@ -3110,14 +3110,10 @@ fn project_data_sets_the_project_texts_on_a_kloxy_schematic_as_on_its_original()
     assert_eq!(ewf.project_data().header, want);
     assert!(k.flags().dirty && k.flags().can_undo);
     let shown = k.project_data();
-    assert_eq!(shown.attributes.iter().map(|a| a.value.as_str()).collect::<Vec<_>>(), ["P-77", "Halle Nord", "www.test.ch"]);
+    assert_eq!(shown.attributes.iter().take(3).map(|a| a.value.as_str()).collect::<Vec<_>>(), ["P-77", "Halle Nord", "www.test.ch"]);
     // the same again: no change, no step
     let again = kxcore::exec_arg(&mut k, "proj.data", Some("nummer=P-77"));
     assert!(again.ok && again.message.contains("unverändert"), "{}", again.message);
-    // an attribute a kloxy schematic cannot keep is refused and changes nothing
-    let r = kxcore::exec_arg(&mut k, "proj.data", Some("+Bauherr=Muster"));
-    assert!(!r.ok, "{}", r.message);
-    assert_eq!(k.project_data().header, want);
     // one undo step brings every text back, one redo does them again
     for w in [&mut ewf, &mut k] {
         assert!(exec(w, "edit.undo").ok);

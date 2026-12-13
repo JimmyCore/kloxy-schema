@@ -39,12 +39,14 @@ pub fn sheet_items(f: &SheetFile, symbol: &dyn Fn(&Device) -> Vec<Prim>, form: &
     out
 }
 
-/// The texts of the fields of a sheet by their position in its form, as a form reader takes them.
+/// The texts of the fields of a sheet by their position in its form, as a form reader takes them. A fixed text of the
+/// form is listed when the sheet has its own text for it (a translation).
 pub fn field_texts(f: &SheetFile) -> Vec<(usize, String)> {
     f.items
         .iter()
         .filter_map(|i| match i {
             Item::Form { form: file::FormKind::Field(_), part: Some(k), text, .. } => Some((*k as usize, text.clone().unwrap_or_default())),
+            Item::Form { form: file::FormKind::Other, part: Some(k), text: Some(text), .. } => Some((*k as usize, text.clone())),
             _ => None,
         })
         .collect()

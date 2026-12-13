@@ -219,7 +219,7 @@ pub fn read(doc: &Doc) -> (Sheet, Ewf) {
             } else {
                 FormKind::Other
             };
-            s.form_items.push(FormItem { id: id(i), kind: fk, text: o.text() });
+            s.form_items.push(FormItem { id: id(i), kind: fk, text: o.text(), bbox: o.bbox() });
             continue;
         }
         if in_group[i] {

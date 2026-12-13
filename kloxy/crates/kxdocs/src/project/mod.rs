@@ -8,6 +8,6 @@ mod settings;
 mod translate;
 
 pub use company::{company_summary, copy_logo, load_company, save_company, set_logo};
-pub use data::{attribute_list, attributes, check_targets, find_attr, kloxy_data, kloxy_texts, project_data, FieldChoice, ProjectData};
+pub use data::{attribute_list, attributes, check_targets, find_attr, kloxy_attributes, kloxy_data, project_data, FieldChoice, ProjectData};
 pub use settings::{plan_settings, settings, settings_summary, ProjectSettings, RuleSwitch, SettingsPlan, OPTION_WORDS};
 pub use translate::{find_table, plan_translation, table_roots, tables_in, translated_items, TransPlan, TransResult, TransTable};

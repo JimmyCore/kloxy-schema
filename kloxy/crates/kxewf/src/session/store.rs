@@ -584,7 +584,14 @@ impl Store for Session {
                 }
                 // the first type text is the article of the device; a further one shows something else (a maker) and is set alone
                 let further_type = m.field_of(*text) == Some(&Field::Type) && m.device_of(*text).and_then(|d| d.text(&Field::Type)).is_some_and(|t| t.id != *text);
-                if further_type {
+                if matches!(m.what(*text), What::Form) {
+                    // a fixed text of the form fits its frame to the new text, a field keeps its frame
+                    if m.form_items.iter().any(|f| f.id == *text && f.kind == kxmodel::FormKind::Other) {
+                        self.set_text_alone(num, *text, to);
+                    } else {
+                        self.set_form_text(num, *text, to);
+                    }
+                } else if further_type {
                     self.set_text_alone(num, *text, to);
                 } else {
                     self.set_object_text(num, *text, to);

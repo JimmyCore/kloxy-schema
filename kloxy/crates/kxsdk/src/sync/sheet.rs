@@ -8,7 +8,8 @@ use super::look::{near, near_pt, stroke_edits, text_look, text_look_edits};
 use super::{Pairs, Run, SheetLink, SyncStore, Tally};
 use kxmodel::edit::{Appearance, Edit, Figure, Fill, Look, Splice, Stroke, Turn, Wires};
 use kxmodel::follow::WireEdit;
-use kxmodel::{Align, Class, ElementId, Field, Placement, PlacementId, Shape, ShapeKind, Sheet, SheetId, P};
+use kxmodel::form::FREE_FIELD;
+use kxmodel::{Align, Class, ElementId, Field, FormKind, Placement, PlacementId, Shape, ShapeKind, Sheet, SheetId, P};
 use std::collections::{HashMap, HashSet};
 
 type LookMap = HashMap<ElementId, Appearance>;
@@ -28,6 +29,7 @@ pub(super) fn sync_sheet<T: SyncStore>(run: &mut Run<T>, a: &Sheet, la: &LookMap
     wires(run, a, la, link);
     junctions(run, a, link);
     texts(run, a, la, link);
+    form_texts(run, a, link);
     shapes(run, a, la, link);
     loose_texts(run, a, link);
     order(run, a, link);
@@ -384,6 +386,25 @@ fn texts<T: SyncStore>(run: &mut Run<T>, a: &Sheet, la: &LookMap, link: &mut She
     }
 }
 
+/// Does a form part hold text that someone wrote: a free field or a fixed text (translated)? The data fields follow the
+/// book.
+pub(super) fn written_form_text(f: &kxmodel::FormItem) -> bool {
+    f.kind == FormKind::Field(FREE_FIELD.into()) || (f.kind == FormKind::Other && f.text.is_some())
+}
+
+/// Makes the free fields and the fixed texts of the form of the target show what those of the source show.
+fn form_texts<T: SyncStore>(run: &mut Run<T>, a: &Sheet, link: &SheetLink) {
+    let tid = link.target;
+    for f in a.form_items.iter().filter(|f| written_form_text(f)) {
+        let Some(b) = run.t.sheet(tid) else { return };
+        let Some(t) = link.elements.to_target(f.id).and_then(|x| b.form_items.iter().find(|y| y.id == x)) else { continue };
+        let want = f.text.clone().unwrap_or_default();
+        if t.text.clone().unwrap_or_default() != want {
+            run.apply(Tally::Text, Edit::SetText { sheet: tid, text: t.id, to: want });
+        }
+    }
+}
+
 /// How far a figure moved, when it moved without changing shape.
 pub(super) fn shape_shift(a: &Shape, b: &Shape) -> Option<P> {
     if a.kind != b.kind {
@@ -544,6 +565,15 @@ mod tests {
 
     fn rect(id: u32, b: [f64; 4]) -> Shape {
         Shape { id: ElementId::from_u32(id), kind: ShapeKind::Rect, bbox: Some(b), ends: None, points: vec![], filled: false }
+    }
+
+    #[test]
+    fn only_the_text_someone_wrote_in_a_form_is_synced() {
+        let part = |kind: FormKind, text: Option<&str>| kxmodel::FormItem { id: ElementId::from_u32(1), kind, text: text.map(str::to_string), bbox: None };
+        assert!(written_form_text(&part(FormKind::Field(FREE_FIELD.into()), None)), "a free field, empty or not");
+        assert!(written_form_text(&part(FormKind::Other, Some("Projekt"))), "a fixed text, translated");
+        assert!(!written_form_text(&part(FormKind::Other, None)), "a frame");
+        assert!(!written_form_text(&part(FormKind::Field("Pge_num".into()), Some("3"))), "a data field follows the book");
     }
 
     #[test]

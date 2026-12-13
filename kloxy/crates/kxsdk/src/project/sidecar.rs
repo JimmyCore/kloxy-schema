@@ -312,29 +312,7 @@ impl KProject {
 
     /// Default attributes, filled with what the schema already shows.
     pub fn defaults(s: &Session, first_page: i64) -> KProject {
-        let h = s.project_header();
-        let mut attributes = vec![
-            Attribute { label: "Projektnummer".into(), value: h[0].clone(), target: Target::Header(0) },
-            Attribute { label: "Projektname".into(), value: h[1].clone(), target: Target::Header(1) },
-            Attribute { label: "Zusatz / Web".into(), value: h[2].clone(), target: Target::Header(2) },
-            Attribute { label: "Kunde".into(), value: String::new(), target: Target::None },
-        ];
-        let ff = s.free_fields(first_page);
-        for (label, keys) in [("Bearbeiter", &["Bearb.", "Bearbeitet"][..]), ("Geprüft", &["Gepr.", "Geprüft"][..]), ("Norm", &["Norm"][..])] {
-            let f = ff.iter().find(|f| keys.contains(&f.label.as_str()));
-            attributes.push(Attribute {
-                label: label.into(),
-                value: f.map(|f| f.text.clone()).unwrap_or_default(),
-                target: f.map(|f| Target::Field { rect: f.rect, label: f.label.clone() }).unwrap_or_default(),
-            });
-        }
-        if s.project().is_none() {
-            for a in attributes.iter_mut() {
-                if matches!(a.target, Target::Header(_)) {
-                    a.target = Target::None;
-                }
-            }
-        }
+        let attributes = default_attributes(&s.project_header(), &s.free_fields(first_page), s.project().is_some());
         KProject { version: 1, schema: schema_path(s).and_then(|p| p.file_name().map(|n| n.to_string_lossy().to_string())).unwrap_or_default(), attributes, ..Default::default() }
     }
 
@@ -343,6 +321,33 @@ impl KProject {
         crate::project::sheetkind::apply(self, s);
         apply_attributes(&self.attributes, s)
     }
+}
+
+/// The attributes a project starts with: its three header texts, the customer, and the fields of the form that are
+/// labelled as author, checker and standard. Without a project there is no header to write to.
+pub fn default_attributes(header: &[String; 3], free: &[kxmodel::form::FreeField], is_project: bool) -> Vec<Attribute> {
+    let mut attributes = vec![
+        Attribute { label: "Projektnummer".into(), value: header[0].clone(), target: Target::Header(0) },
+        Attribute { label: "Projektname".into(), value: header[1].clone(), target: Target::Header(1) },
+        Attribute { label: "Zusatz / Web".into(), value: header[2].clone(), target: Target::Header(2) },
+        Attribute { label: "Kunde".into(), value: String::new(), target: Target::None },
+    ];
+    for (label, keys) in [("Bearbeiter", &["Bearb.", "Bearbeitet"][..]), ("Geprüft", &["Gepr.", "Geprüft"][..]), ("Norm", &["Norm"][..])] {
+        let f = free.iter().find(|f| keys.contains(&f.label.as_str()));
+        attributes.push(Attribute {
+            label: label.into(),
+            value: f.map(|f| f.text.clone()).unwrap_or_default(),
+            target: f.map(|f| Target::Field { rect: f.rect, label: f.label.clone() }).unwrap_or_default(),
+        });
+    }
+    if !is_project {
+        for a in attributes.iter_mut() {
+            if matches!(a.target, Target::Header(_)) {
+                a.target = Target::None;
+            }
+        }
+    }
+    attributes
 }
 
 /// Writes attributes (project or company) into the schema.

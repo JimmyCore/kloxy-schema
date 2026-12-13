@@ -8412,6 +8412,56 @@
     "$schema": "http://json-schema.org/draft-07/schema#",
     "additionalProperties": false,
     "definitions": {
+      "AttributeRec": {
+        "additionalProperties": false,
+        "description": "One attribute of the project.",
+        "properties": {
+          "field": {
+            "anyOf": [
+              {
+                "$ref": "#/definitions/FieldRec"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "the free field of the forms that shows the value; none = the value stays in the project"
+          },
+          "label": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "label",
+          "value"
+        ],
+        "type": "object"
+      },
+      "FieldRec": {
+        "additionalProperties": false,
+        "description": "A free field of the forms: its place (x, y, width, height) and the label next to it.",
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "rect": {
+            "items": {
+              "format": "double",
+              "type": "number"
+            },
+            "maxItems": 4,
+            "minItems": 4,
+            "type": "array"
+          }
+        },
+        "required": [
+          "rect"
+        ],
+        "type": "object"
+      },
       "Levels": {
         "additionalProperties": false,
         "description": "The names a designation shows above the tag (`==function =plant ++parent +place`), by the code of the plant or place.",
@@ -8509,6 +8559,16 @@
     },
     "description": "`project.json`.",
     "properties": {
+      "attributes": {
+        "description": "what the project says besides its three texts (customer, author …), each held in the project or written into a free field of the forms; none = the project has not set any yet",
+        "items": {
+          "$ref": "#/definitions/AttributeRec"
+        },
+        "type": [
+          "array",
+          "null"
+        ]
+      },
       "format": {
         "description": "always `kloxy`",
         "type": "string"

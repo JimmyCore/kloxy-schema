@@ -190,6 +190,16 @@ fn put_text(f: &mut SheetFile, reg: &mut Register, id: ElementId, text: &str) ->
                 put_free_text(&mut f.items[k], text);
                 Ok(())
             }
+            // a data field of the form keeps its frame; an empty field has no text, as in EWF
+            Item::Form { form: file::FormKind::Field(_), text: t, .. } => {
+                *t = (!text.is_empty()).then(|| text.to_string());
+                Ok(())
+            }
+            // a fixed text of the form: this sheet shows its own text for it
+            Item::Form { text: t @ Some(_), .. } => {
+                *t = Some(text.to_string());
+                Ok(())
+            }
             _ => Err(refused("Diesen Text ändern")),
         };
     }

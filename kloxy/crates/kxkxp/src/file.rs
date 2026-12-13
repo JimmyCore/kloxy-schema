@@ -52,6 +52,30 @@ pub struct ProjectFile {
     /// the letter profile the tags follow (`din40719`, `81346-2009`); empty = DIN 40719
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub tag_profile: String,
+    /// what the project says besides its three texts (customer, author …), each held in the project or written into a
+    /// free field of the forms; none = the project has not set any yet
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub attributes: Option<Vec<AttributeRec>>,
+}
+
+/// One attribute of the project.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct AttributeRec {
+    pub label: String,
+    pub value: String,
+    /// the free field of the forms that shows the value; none = the value stays in the project
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub field: Option<FieldRec>,
+}
+
+/// A free field of the forms: its place (x, y, width, height) and the label next to it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct FieldRec {
+    pub rect: [f64; 4],
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub label: String,
 }
 
 fn no_texts(t: &[String; 3]) -> bool {

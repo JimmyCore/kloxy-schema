@@ -120,6 +120,7 @@ mod tests {
             texts: Default::default(),
             levels: Default::default(),
             tag_profile: String::new(),
+            attributes: None,
         };
         ProjectData {
             project,

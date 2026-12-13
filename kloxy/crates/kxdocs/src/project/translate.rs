@@ -101,15 +101,15 @@ pub struct TransPlan {
     pub unknown: Vec<String>,
 }
 
-/// Plans the translation of the free texts of `sheets` (number and model). A form is kept once for the whole
-/// schematic and is not part of a sheet's texts.
+/// Plans the translation of the free texts and the fixed texts of the form of `sheets` (number and model).
 pub fn plan_translation<'a>(sheets: impl IntoIterator<Item = (i64, &'a kxmodel::Sheet)>, table: &Translation) -> TransPlan {
     let mut plan = TransPlan::default();
     for (page, sheet) in sheets {
-        for t in &sheet.texts {
-            let text = t.text.replace('\n', " ");
+        let fixed = sheet.form_items.iter().filter(|f| f.kind == kxmodel::FormKind::Other).filter_map(|f| Some((f.id, f.text.as_deref()?)));
+        for (id, text) in sheet.texts.iter().map(|t| (t.id, t.text.as_str())).chain(fixed) {
+            let text = text.replace('\n', " ");
             match table.get(&text) {
-                Some(v) => plan.replace.push((page, t.id, v.to_string())),
+                Some(v) => plan.replace.push((page, id, v.to_string())),
                 None => {
                     let text = text.trim().to_string();
                     if text.chars().any(|c| c.is_alphabetic()) && !plan.unknown.contains(&text) {

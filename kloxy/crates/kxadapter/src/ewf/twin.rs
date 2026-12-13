@@ -7,8 +7,8 @@ use super::loss::LossList;
 use kxewf::session::{Session, SymbolLookupFn};
 use kxkxp::io;
 use kxkxp::store::Project;
-use kxmodel::edit::{FormDef, SymbolDef};
-use kxsdk::sync::{fingerprints, rematch, sync, IdMap, Options, Report};
+use kxmodel::edit::{EditError, FormDef, SymbolDef};
+use kxsdk::sync::{fingerprints, rematch, sync, IdMap, Options, Refusal, Report};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
@@ -198,7 +198,14 @@ pub(super) fn twin_options(project: &Project) -> Options<'static> {
 fn sync_into(project: &mut Project, s: &mut Session, hint: &IdMap) -> (IdMap, Report) {
     let map = rematch(project, s, hint);
     let options = twin_options(project);
-    sync(project, s, map, &options)
+    let (map, mut report) = sync(project, s, map, &options);
+    // the three project texts, which the fields of every sheet show
+    for (i, text) in project.project_texts().iter().enumerate() {
+        if let Err(e) = s.set_project_header(i, text) {
+            report.refused.push(Refusal { sheet: None, edit: "project text".into(), error: EditError::Refused(e.to_string()) });
+        }
+    }
+    (map, report)
 }
 
 /// The list of what `report` says the session cannot keep.

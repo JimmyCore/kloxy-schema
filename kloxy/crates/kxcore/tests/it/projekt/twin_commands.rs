@@ -144,3 +144,81 @@ fn the_ported_commands_answer_on_a_twin_without_a_project_change_when_nothing_is
     let r = exec(&mut w, "term.plan");
     assert!(r.ok && r.message.contains("schon aktuell") && !w.info().dirty, "{}", r.message);
 }
+
+/// Project attributes aimed at a free field of the form are written into every sheet of the EWF project as EWF writes them.
+#[test]
+fn project_attributes_with_a_free_field_are_written_back_as_ewf_writes_them() {
+    use kxsdk::project::sidecar::{Attribute, Target};
+    let _settings = SettingsHere::enter();
+    let (a, b) = same_files("twin-attrs", |w| {
+        let d = w.project_data();
+        let field = d.fields.first().expect("a free field");
+        let mut rows = d.attributes.clone();
+        rows.iter_mut().find(|a| a.label == "Projektnummer").expect("the number").value = "P-77".into();
+        let author = rows.iter_mut().find(|a| a.label == "Bearbeiter").expect("the author");
+        author.value = "A. Muster".into();
+        author.target = Target::Field { rect: field.rect, label: field.label.clone() };
+        rows.push(Attribute { label: "Bauherr".into(), value: "Gemeinde".into(), target: Target::None });
+        w.project_data_set(rows, true)
+    });
+    assert!(a.ok && b.ok, "{} / {}", a.message, b.message);
+}
+
+/// The fixed texts of the forms in translation are written back as EWF writes them.
+#[test]
+fn translated_form_texts_are_written_back_as_ewf_writes_them() {
+    let _settings = SettingsHere::enter();
+    let (a, b) = same_files("twin-translate", |w| {
+        let dir = w.doc.path.as_ref().and_then(|p| p.parent()).expect("a folder").to_path_buf();
+        let word = w
+            .doc
+            .model(PAGE)
+            .unwrap()
+            .form_items
+            .iter()
+            .filter(|f| f.kind == kxmodel::FormKind::Other)
+            .filter_map(|f| f.text.clone())
+            .find(|t| t.chars().count() > 3 && t.chars().all(char::is_alphabetic))
+            .expect("a fixed form text");
+        let table = dir.join("Texte_zz.txt");
+        std::fs::write(&table, format!("Zweitsprache\n\n*{word}\n>Translated\n")).unwrap();
+        exec_arg(w, "proj.translate", Some(&format!("sprache={}", table.display())))
+    });
+    assert!(a.message.contains("übersetzt") && b.message == a.message, "{} / {}", a.message, b.message);
+}
+
+/// A release (index, rows of the title block, change sheet) is written back as EWF writes it. The files are the same but
+/// the one of the new change sheet, which a twin makes from the form like any new sheet; what that sheet shows is the same.
+/// The clouds are left out: their size follows the extent of the text, which the stores measure alike but not to the point.
+#[test]
+fn a_release_is_written_back_as_ewf_writes_it() {
+    use kxdocs::revisions::RevSettings;
+    use kxmodel::edit::Edit;
+    use std::cell::RefCell;
+    let _settings = SettingsHere::enter();
+    let release = |shown: &RefCell<Vec<String>>, w: &mut Workspace| {
+        w.rev_start().expect("started");
+        w.doc.rev_settings_set(RevSettings { clouds: false, author: "AW".into(), ..RevSettings::default() }).expect("settings");
+        w.doc.rev_new("Test", Some("2026-01-05"), Some("AW")).expect("a new revision");
+        w.doc
+            .edit(PAGE, |s| {
+                let sheet = s.open_sheet(PAGE).expect("the sheet");
+                s.apply(&Edit::AddText { sheet, at: [120.0, 60.0], text: "Änderung".into(), size: 9.0 }).map(|_| ())
+            })
+            .expect("a new text");
+        w.doc.rev_refresh().expect("changes recorded");
+        let o = w.rev_release().expect("released");
+        let sheet = w.doc.revisions().settings.sheet_page.expect("a change sheet");
+        let mut texts: Vec<String> = w.doc.model(sheet).expect("the change sheet").texts.iter().map(|t| t.text.clone()).collect();
+        texts.sort();
+        *shown.borrow_mut() = texts;
+        CommandOut { ok: true, message: o.message, ..Default::default() }
+    };
+    let (on_ewf, on_twin) = (RefCell::new(Vec::new()), RefCell::new(Vec::new()));
+    let (ewf, a) = after("twin-release-ewf", false, |w| release(&on_ewf, w));
+    let (twin, b) = after("twin-release-twin", true, |w| release(&on_twin, w));
+    assert_eq!(changed(&ewf, &twin), vec!["0106.ewd".to_string()], "the EWF files differ");
+    assert!(a.message.contains("freigegeben") && b.message == a.message, "{} / {}", a.message, b.message);
+    assert!(on_ewf.borrow().iter().any(|t| t == "Test"), "{:?}", on_ewf.borrow());
+    assert_eq!(on_twin.borrow().clone(), on_ewf.borrow().clone(), "the change sheet shows the same");
+}

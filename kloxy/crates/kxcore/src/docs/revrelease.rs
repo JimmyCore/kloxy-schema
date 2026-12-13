@@ -3,9 +3,21 @@
 //! together.
 
 use crate::workspace::Workspace;
-use kxdocs::revisions::{self as rev, open_index, RevOut, Store};
+use kxdocs::revisions::{self as rev, open_index, RevOut};
 use kxdocs::versions::{Note, VerKind};
-use kxmodel::edit::SheetEdit;
+use kxmodel::edit::EditError;
+
+/// What a release says it wrote.
+fn release_message(index: &str, prepared: &rev::Prepared, note: Option<String>) -> String {
+    format!(
+        "Revision {} freigegeben: {} Blätter mit neuem Index, {} Schriftfelder ergänzt{}, Stand gesichert.{}",
+        index,
+        prepared.pages,
+        prepared.title_blocks,
+        if prepared.clouds > 0 { format!(", {} Wolken", prepared.clouds) } else { String::new() },
+        note.map(|n| format!(" {n}")).unwrap_or_default()
+    )
+}
 
 impl Workspace {
     /// Releases the open revision: records the changes, index on the sheets, change sheet, clouds, title block, saves
@@ -26,12 +38,12 @@ impl Workspace {
         self.doc.rev_refresh_in(&mut st)?;
         let id = st.revisions[i].id.clone();
         let proj_dir = self.doc.rev_project_dir()?;
+        let form = if st.settings.sheet_enabled { Some(self.doc.default_form_def()?) } else { None };
         let mut files = f.release_begin(&id, &proj_dir)?;
         // prepare in memory (index, change sheet, clouds, title block)
-        let form = if st.settings.sheet_enabled { self.doc.default_form() } else { None };
         self.doc.checkpoint();
         let mut st2 = st.clone();
-        let prepared = match rev::release_prepare(self.doc.session.as_mut().expect("Schema offen: rev_guard weiter oben"), &mut st2, i, form.as_deref()) {
+        let prepared = match rev::release_prepare(self.doc.session.as_mut().expect("Schema offen: rev_guard weiter oben"), &mut st2, i, form.as_ref()) {
             Ok(p) => p,
             Err(e) => {
                 self.rollback();
@@ -57,14 +69,7 @@ impl Workspace {
                 let ch = self.doc.page_nums();
                 let index = st2.revisions[i].index.clone();
                 let note = self.ver_note(Note { tag: Some(index.clone()), ..Note::new(VerKind::Freigabe, &format!("Revision {index} freigegeben"), "Du") });
-                let msg = format!(
-                    "Revision {} freigegeben: {} Blätter mit neuem Index, {} Schriftfelder ergänzt{}, Stand gesichert.{}",
-                    index,
-                    prepared.pages,
-                    prepared.title_blocks,
-                    if prepared.clouds > 0 { format!(", {} Wolken", prepared.clouds) } else { String::new() },
-                    note.map(|n| format!(" {n}")).unwrap_or_default()
-                );
+                let msg = release_message(&index, &prepared, note);
                 Ok(self.doc.rev_out(msg, ch))
             }
             Err(e) => {
@@ -75,9 +80,9 @@ impl Workspace {
         }
     }
 
-    /// [`Workspace::rev_release`] on a kloxy schematic: the changes are recorded, the index goes on the sheets (one undo
-    /// step), the schematic is saved and its state kept; atomic like on EWF. The change sheet, the clouds and the rows
-    /// of the title block are written into EWF objects and are left out.
+    /// [`Workspace::rev_release`] on a kloxy schematic: the changes are recorded, the index, the change sheet, the clouds
+    /// and the title block rows are written (one undo step), the schematic is saved and its state kept; atomic like on
+    /// EWF.
     fn rev_release_kloxy(&mut self) -> Result<RevOut, String> {
         let f = self.doc.rev_guard()?;
         let mut st = f.store()?;
@@ -85,16 +90,18 @@ impl Workspace {
         f.release_ready(&st)?;
         self.doc.rev_refresh_in(&mut st)?;
         let id = st.revisions[i].id.clone();
+        let form = if st.settings.sheet_enabled { Some(self.doc.default_form_def()?) } else { None };
         let mut files = f.release_begin(&id, &self.doc.rev_project_dir()?)?;
         let before = self.doc.kloxy_mark();
-        let pages = match self.index_sheets(&st, i) {
-            Ok(n) => n,
+        let mut st2 = st.clone();
+        let first = self.doc.page_nums().first().copied().unwrap_or(0);
+        let prepared = match self.doc.edit_kloxy(first, false, |k| rev::release_prepare(k, &mut st2, i, form.as_ref()).map_err(EditError::Refused)) {
+            Ok(e) => e.value,
             Err(e) => {
                 files.discard();
-                return Err(e);
+                return Err(format!("Die Freigabe liess sich nicht vorbereiten: {e}"));
             }
         };
-        let mut st2 = st.clone();
         let step: Result<(), String> = (|| {
             self.save().map_err(|e| format!("Schema konnte nicht gespeichert werden: {e}"))?;
             files.swap_in()?;
@@ -112,7 +119,7 @@ impl Workspace {
                 let ch = self.doc.page_nums();
                 let index = st2.revisions[i].index.clone();
                 let note = self.ver_note(Note { tag: Some(index.clone()), ..Note::new(VerKind::Freigabe, &format!("Revision {index} freigegeben"), "Du") });
-                let msg = format!("Revision {index} freigegeben: {pages} Blätter mit neuem Index, Stand gesichert.{}", note.map(|n| format!(" {n}")).unwrap_or_default());
+                let msg = release_message(&index, &prepared, note);
                 Ok(self.doc.rev_out(msg, ch))
             }
             Err(e) => {
@@ -123,28 +130,6 @@ impl Workspace {
                 Err(if notes.is_empty() { format!("{e} Nichts wurde verändert.") } else { format!("{e} Zurückrollen unvollständig: {}", notes.join("; ")) })
             }
         }
-    }
-
-    /// Gives the sheets the index of revision `i`: those with changes, or all when the settings say so. One undo step.
-    /// Returns the number of sheets that got it.
-    fn index_sheets(&mut self, st: &Store, i: usize) -> Result<usize, String> {
-        let rev = &st.revisions[i];
-        let all = self.doc.page_nums();
-        let pages: Vec<i64> = if st.settings.index_changed_only { all.iter().copied().filter(|n| rev.changes.iter().any(|c| !c.excluded && c.page == *n)).collect() } else { all };
-        let Some(first) = pages.first().copied() else { return Ok(0) };
-        let index = rev.index.clone();
-        self.doc
-            .edit(first, |s| {
-                for n in &pages {
-                    let sheet = s.open_sheet(*n).ok_or_else(|| kxmodel::edit::EditError::Refused(format!("Blatt {n} gibt es nicht.")))?;
-                    let mut head = s.head(sheet).ok_or(kxmodel::edit::EditError::NoSheet(sheet))?;
-                    head.index = index.clone();
-                    s.apply_sheet(&SheetEdit::SetHead { sheet, head })?;
-                }
-                Ok(())
-            })
-            .map_err(|e| format!("Der Index liess sich nicht eintragen: {e}"))?;
-        Ok(pages.len())
     }
 
     /// Takes back an interrupted release (crash) and loads the schema again from disk. Unsaved changes in memory and

@@ -8,54 +8,15 @@
 
 use super::Session;
 
-/// A free (user) field of a form.
-#[derive(Clone, Debug, PartialEq)]
-pub struct FreeField {
-    pub rect: [f64; 4],
-    /// nearest form label (e.g. "Bearb."), empty if none
-    pub label: String,
-    pub text: String,
-}
-
-/// Same field position (forms are copied 1:1, small float noise allowed).
-pub fn same_rect(a: &[f64; 4], b: &[f64; 4]) -> bool {
-    a.iter().zip(b.iter()).all(|(x, y)| (x - y).abs() < 0.6)
-}
+pub use kxmodel::form::{same_rect, FreeField};
 
 const HEADER_KEYS: [&str; 3] = ["txt", "tx1", "tx2"];
 
 impl Session {
-    /// Free form fields of a page with a guessed label: a form text left of
-    /// the field in the same row, otherwise the nearest one above.
+    /// Free form fields of a page with a guessed label: a form text left of the field in the same row, otherwise the
+    /// nearest one above.
     pub fn free_fields(&self, num: i64) -> Vec<FreeField> {
-        let Some(d) = self.doc(num) else { return vec![] };
-        let labels: Vec<([f64; 4], String)> = d
-            .objects
-            .iter()
-            .filter(|o| o.raw_kind() == "Text_lck")
-            .filter_map(|o| {
-                let r = o.raw_nums("rect").filter(|v| v.len() >= 4)?;
-                let t = o.text()?.trim().to_string();
-                (t.chars().count() > 1).then_some(([r[0], r[1], r[2], r[3]], t))
-            })
-            .collect();
-        let mut out = Vec::new();
-        for o in &d.objects {
-            if !o.raw_kind().starts_with("Feld") || o.raw_get("kind").map(|k| k.trim() != "0").unwrap_or(true) {
-                continue;
-            }
-            let Some(r) = o.raw_nums("rect").filter(|v| v.len() >= 4) else { continue };
-            let r = [r[0], r[1], r[2], r[3]];
-            let cy = r[1] + r[3] / 2.0;
-            let same_row = labels
-                .iter()
-                .filter(|(l, _)| (l[1] + l[3] / 2.0 - cy).abs() <= r[3].max(8.0) && l[0] + l[2] <= r[0] + 2.0 && r[0] - (l[0] + l[2]) < 120.0)
-                .min_by(|a, b| (r[0] - a.0[0]).partial_cmp(&(r[0] - b.0[0])).unwrap());
-            let above = || labels.iter().filter(|(l, _)| l[1] >= r[1] && l[1] - r[1] < 40.0 && (l[0] - r[0]).abs() < 60.0).min_by(|a, b| (a.0[1] - r[1]).partial_cmp(&(b.0[1] - r[1])).unwrap());
-            let label = same_row.or_else(above).map(|(_, t)| t.clone()).unwrap_or_default();
-            out.push(FreeField { rect: r, label, text: o.text().unwrap_or_default() });
-        }
-        out
+        self.model(num).map(|m| kxmodel::form::free_fields(&m)).unwrap_or_default()
     }
 
     /// Writes field values on all pages that have a free field at the given
@@ -68,31 +29,28 @@ impl Session {
         let mut changed = 0;
         for n in nums {
             self.ensure_loaded(n)?;
-            let upd: Vec<(usize, String)> = self.pages[&n]
-                .doc
-                .objects
-                .iter()
-                .enumerate()
-                .filter(|(_, o)| o.raw_kind().starts_with("Feld") && o.raw_get("kind").map(|k| k.trim() == "0").unwrap_or(false))
-                .filter_map(|(i, o)| {
-                    let r = o.raw_nums("rect").filter(|v| v.len() >= 4)?;
-                    let r = [r[0], r[1], r[2], r[3]];
-                    let (_, v) = values.iter().find(|(vr, _)| same_rect(vr, &r))?;
-                    (o.text().unwrap_or_default() != *v).then(|| (i, v.clone()))
-                })
-                .collect();
-            if upd.is_empty() {
-                continue;
-            }
-            let doc = self.doc_mut(n).unwrap();
-            let enc = doc.enc;
-            for (i, v) in upd {
-                // field rects belong to the form: keep them, only the text changes
-                doc.objects[i].set_text(&v, enc);
-                changed += 1;
+            let Some(m) = self.model(n) else { continue };
+            for (id, text) in kxmodel::form::plan_fields([(n, &*m)], values).into_iter().map(|(_, id, t)| (id, t)) {
+                if self.set_form_text(n, id, &text) {
+                    changed += 1;
+                }
             }
         }
         Ok(changed)
+    }
+
+    /// Sets the text of a part of the form. The field keeps its frame: it belongs to the form, only the text changes.
+    pub fn set_form_text(&mut self, num: i64, id: kxmodel::ElementId, text: &str) -> bool {
+        let Some(slot) = self.doc(num).and_then(|d| d.slot_of(id.as_u32())) else { return false };
+        let Some(doc) = self.doc_mut(num) else { return false };
+        let enc = doc.enc;
+        match doc.objects.get_mut(slot) {
+            Some(o) => {
+                o.set_text(text, enc);
+                true
+            }
+            None => false,
+        }
     }
 
     /// Project header texts (`Pro_0`, `Pro_1`, `Pro_2`).
