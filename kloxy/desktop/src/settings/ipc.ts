@@ -83,6 +83,16 @@ export interface ChoiceSetting<T extends string> {
   options: { value: T; label: string }[];
 }
 
+export interface NumberSetting {
+  label: string;
+  help: string;
+  min: number;
+  max: number;
+  unit: string;
+  presets: number[];
+  automatic: { value: number; label: string } | null;
+}
+
 export type TerminalInsert = "next" | "between";
 
 export interface TerminalNumbering {
@@ -91,6 +101,7 @@ export interface TerminalNumbering {
 }
 
 export interface Settings extends SettingValues {
+  numbers: Record<"sheet.grid" | "sheet.snap_radius_px", NumberSetting>;
   choices: {
     "numbering.terminal_insert": ChoiceSetting<TerminalInsert>;
     "ui.scroll": ChoiceSetting<UiSettings["scroll"]>;

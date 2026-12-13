@@ -1,6 +1,6 @@
 // Shared grid and snap controls for the settings window and status bar.
 
-import { useEffect, useState } from "react";
+import { NumberRow } from "./NumberRow";
 import { runCommand } from "../commands/registry";
 import { ChoiceRow } from "./ChoiceRow";
 import { effectiveTheme, setSheetPref, useSheetPref } from "../sheet";
@@ -8,18 +8,6 @@ import { useUi } from "../state";
 import { Row } from "../project/PageDialogs";
 import { Check, Seg, useSettings } from "./controls";
 import { Section } from "../project/projectUi";
-
-const GRID_STEPS = [0, 2.5, 5, 10, 12.5, 20, 25, 50, 100];
-const MIN_STEP = 0.5;
-const MAX_STEP = 500;
-
-const fmtPt = (v: number) => String(Math.round(v * 100) / 100).replace(".", ",");
-
-/** Parse a custom grid spacing in points, accepting a comma or dot. */
-export function parseStep(s: string): number | null {
-  const v = parseFloat(s.trim().replace(",", "."));
-  return Number.isFinite(v) && v >= MIN_STEP && v <= MAX_STEP ? v : null;
-}
 
 /** The status bar opens one part; the settings window shows all three. */
 export type GridPart = "raster" | "fang" | "spur";
@@ -32,30 +20,10 @@ export function GridControls({ part }: { part?: GridPart }) {
   const gridSnap = useUi((u) => u.gridSnap);
   const track = useUi((u) => u.track);
   const show = (p: GridPart) => !part || part === p;
-  const [custom, setCustom] = useState("");
-  const [bad, setBad] = useState(false);
-  const [ownWidth, setOwnWidth] = useState(false);
-  const grid = s?.sheet.grid ?? 0;
-  // Show the saved spacing until the user edits it.
-  useEffect(() => {
-    setCustom(grid > 0 ? fmtPt(grid) : "");
-    setBad(false);
-  }, [grid]);
   if (!s) return <div className="sg-note">Lädt …</div>;
   // Toggle live core switches only if their current state differs.
   const flag = (id: string, want: boolean, have: boolean) => want !== have && runCommand(id);
   const every = pref.every ?? effectiveTheme(pref, paperDark).grid.every;
-  // Keep custom values visible even if they are absent from the presets.
-  const own = ownWidth || !GRID_STEPS.includes(grid);
-  const apply = () => {
-    const v = parseStep(custom);
-    if (v === null) {
-      setBad(true);
-      return;
-    }
-    setBad(false);
-    if (v !== grid) change({ sheet: { grid: v } });
-  };
   // The status bar supplies its own section title.
   const title = (t: string) => !part && <Section>{t}</Section>;
   return (
@@ -64,43 +32,8 @@ export function GridControls({ part }: { part?: GridPart }) {
         <>
           {title("Raster")}
           <Check checked={showGrid} onChange={(v) => flag("view.grid", v, showGrid)}>Raster anzeigen <span className="sg-unit">F7</span></Check>
-          <Row label="Weite">
-            <select
-              className="sg-input"
-              value={own ? -1 : grid}
-              aria-label="Rasterweite"
-              onChange={(e) => {
-                const v = parseFloat(e.target.value);
-                setOwnWidth(v < 0);
-                if (v >= 0) change({ sheet: { grid: v } });
-              }}
-            >
-              {GRID_STEPS.map((g) => (
-                <option key={g} value={g}>{g === 0 ? "Wie das Blatt (10 pt)" : `${fmtPt(g)} pt (${fmtPt((g * 25.4) / 72)} mm)`}</option>
-              ))}
-              <option value={-1}>Eigene …</option>
-            </select>
-          </Row>
-          {own && (
-            <Row label="Eigene Weite">
-              <div className="sg-inline">
-                <input
-                  className={`sg-input sg-mono${bad ? " is-error" : ""}`}
-                  style={{ width: 80 }}
-                  value={custom}
-                  placeholder="7,5"
-                  title={`${fmtPt(MIN_STEP)} bis ${MAX_STEP} pt`}
-                  aria-label="Eigene Rasterweite in Punkt"
-                  aria-invalid={bad}
-                  inputMode="decimal"
-                  onChange={(e) => setCustom(e.target.value)}
-                  onBlur={() => custom.trim() && apply()}
-                  onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), apply())}
-                />
-                <span className="sg-unit">pt</span>
-              </div>
-            </Row>
-          )}
+          <NumberRow setting={s.numbers["sheet.grid"]} value={s.sheet.grid} onChange={(grid) => change({ sheet: { grid } })}
+            presetDetail={(pt) => ` (${Number(((pt * 25.4) / 72).toFixed(2)).toString().replace(".", ",")} mm)`} />
           <ChoiceRow setting={s.choices["sheet.grid_style"]} value={s.sheet.grid_style} onChange={(grid_style) => change({ sheet: { grid_style } })} />
           <Row label="Hauptlinie alle">
             <Seg<number> label="Hauptlinie alle n Linien" value={pref.major ? every : 0} onChange={(v) => (v === 0 ? setSheetPref({ major: false }) : setSheetPref({ major: true, every: v }))} options={[{ value: 0, label: "Aus" }, { value: 2, label: "2" }, { value: 4, label: "4" }, { value: 5, label: "5" }, { value: 10, label: "10" }]} />
@@ -114,12 +47,8 @@ export function GridControls({ part }: { part?: GridPart }) {
           {title("Fang")}
           <Check checked={gridSnap} onChange={(v) => flag("view.snap", v, gridSnap)}>Am Raster fangen <span className="sg-unit">F9</span></Check>
           <Check checked={s.sheet.pin_snap} onChange={(v) => change({ sheet: { pin_snap: v } })} hint="An den Anschlüssen der Geräte fangen; aus: nur Raster, Leitungsenden und Punkte">An Anschlüssen fangen</Check>
-          <Row label="Fangradius">
-            <div className="sg-inline">
-              <Seg<number> label="Fangradius in Bildschirmpixeln" value={s.sheet.snap_radius_px} onChange={(v) => change({ sheet: { snap_radius_px: v } })} options={[{ value: 6, label: "6" }, { value: 8, label: "8" }, { value: 10, label: "10" }, { value: 14, label: "14" }, { value: 20, label: "20" }]} />
-              <span className="sg-unit">px</span>
-            </div>
-          </Row>
+          <NumberRow setting={s.numbers["sheet.snap_radius_px"]} value={s.sheet.snap_radius_px}
+            onChange={(snap_radius_px) => change({ sheet: { snap_radius_px } })} />
           <ChoiceRow setting={s.choices["sheet.crosshair"]} value={s.sheet.crosshair} onChange={(crosshair) => change({ sheet: { crosshair } })} />
         </>
       )}

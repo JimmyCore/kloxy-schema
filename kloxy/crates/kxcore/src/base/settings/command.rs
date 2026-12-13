@@ -52,11 +52,7 @@ pub fn args_to_patch(args: &[(String, String)]) -> Result<Value, String> {
                 ui.insert("scroll".into(), CHOICES.scroll.parse(v)?.into());
             }
             "raster" | "rasterweite" => {
-                let g: f64 = v.replace(',', ".").parse().map_err(|_| format!("Rasterweite „{v}“ ist keine Zahl."))?;
-                if !g.is_finite() || g < 0.0 || (g > 0.0 && g < 0.5) || g > 500.0 {
-                    return Err("Rasterweite: 0 (wie das Blatt) oder 0,5 bis 500 Punkte.".into());
-                }
-                sheet.insert("grid".into(), g.into());
+                sheet.insert("grid".into(), NUMBERS.grid.parse(v)?.into());
             }
             "rasterform" | "rasterstil" => {
                 sheet.insert("grid_style".into(), CHOICES.grid_style.parse(v)?.into());
@@ -65,11 +61,7 @@ pub fn args_to_patch(args: &[(String, String)]) -> Result<Value, String> {
                 sheet.insert("crosshair".into(), CHOICES.crosshair.parse(v)?.into());
             }
             "fangradius" => {
-                let r: f64 = v.replace(',', ".").parse().map_err(|_| format!("Fangradius „{v}“ ist keine Zahl."))?;
-                if !r.is_finite() || !(4.0..=30.0).contains(&r) {
-                    return Err("Fangradius: 4 bis 30 Bildschirmpixel.".into());
-                }
-                sheet.insert("snap_radius_px".into(), r.into());
+                sheet.insert("snap_radius_px".into(), NUMBERS.snap_radius.parse(v)?.into());
             }
             "rasterfleck" => {
                 sheet.insert("local_grid".into(), truth(v)?.into());

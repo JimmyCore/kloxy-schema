@@ -1,4 +1,4 @@
-//! Choice definitions shared by the settings window, file reader and command parser.
+//! Setting definitions shared by the settings window, file reader and command parser.
 
 use kxmodel::placing::TerminalInsert;
 use serde::Serialize;
@@ -113,10 +113,109 @@ pub static CHOICES: ChoiceRegistry = ChoiceRegistry {
     ),
 };
 
+/// A numeric preference may have a named automatic value outside its custom range.
+#[derive(Debug, Serialize)]
+pub struct NumberSetting {
+    pub label: &'static str,
+    pub help: &'static str,
+    pub synonyms: &'static [&'static str],
+    pub default: f64,
+    pub min: f64,
+    pub max: f64,
+    pub unit: &'static str,
+    pub presets: &'static [f64],
+    pub automatic: Option<Choice<f64>>,
+    pub scopes: &'static [Scope],
+    pub lockable: bool,
+    pub effect: Effect,
+}
+
+impl NumberSetting {
+    pub(super) fn parse(&self, input: &str) -> Result<f64, String> {
+        let value: f64 = input.replace(',', ".").parse().map_err(|_| format!("{} „{input}“ ist keine Zahl.", self.label))?;
+        if (self.min..=self.max).contains(&value) || self.automatic.as_ref().is_some_and(|a| value == a.value) {
+            return Ok(value);
+        }
+        let automatic = self.automatic.as_ref().map(|a| format!("{} ({}) oder ", a.value, a.label)).unwrap_or_default();
+        Err(format!("{}: {automatic}{} bis {} {}.", self.label, self.min.to_string().replace('.', ","), self.max, self.unit))
+    }
+
+    pub(super) fn sanitize(&self, value: f64) -> f64 {
+        if !value.is_finite() {
+            return self.default;
+        }
+        if let Some(automatic) = &self.automatic {
+            if value < self.min {
+                return automatic.value;
+            }
+        }
+        value.clamp(self.min, self.max)
+    }
+}
+
+#[derive(Debug, Serialize)]
+pub struct NumberRegistry {
+    #[serde(rename = "sheet.grid")]
+    pub grid: NumberSetting,
+    #[serde(rename = "sheet.snap_radius_px")]
+    pub snap_radius: NumberSetting,
+}
+
+pub const NUMBERS: NumberRegistry = NumberRegistry {
+    grid: NumberSetting {
+        label: "Rasterweite",
+        help: "Abstand zwischen zwei Rasterpunkten auf dem Blatt",
+        synonyms: &["Rasterabstand", "grid spacing"],
+        default: 0.0,
+        min: 0.5,
+        max: 500.0,
+        unit: "pt",
+        presets: &[2.5, 5.0, 10.0, 12.5, 20.0, 25.0, 50.0, 100.0],
+        automatic: Some(choice(0.0, "Wie das Blatt")),
+        scopes: &[Scope::User],
+        lockable: false,
+        effect: Effect::View,
+    },
+    snap_radius: NumberSetting {
+        label: "Fangradius",
+        help: "Abstand zum Zeiger, in dem Anschlüsse und Leitungen gefangen werden",
+        synonyms: &["Fangtoleranz", "snap radius"],
+        default: 10.0,
+        min: 4.0,
+        max: 30.0,
+        unit: "px",
+        presets: &[6.0, 8.0, 10.0, 14.0, 20.0],
+        automatic: None,
+        scopes: &[Scope::User],
+        lockable: false,
+        effect: Effect::View,
+    },
+};
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::settings::{args_to_patch, Settings};
+
+    #[test]
+    fn numeric_presets_and_range_match_the_command_and_saved_values() {
+        let defaults = Settings::default();
+        for (field, alias, definition, default) in [("grid", "rasterweite", &NUMBERS.grid, defaults.sheet.grid), ("snap_radius_px", "fangradius", &NUMBERS.snap_radius, defaults.sheet.snap_radius_px)]
+        {
+            assert_eq!(definition.default, default);
+            assert_eq!(definition.sanitize(f64::NAN), default);
+            let parse = |input: &str| args_to_patch(&[(alias.into(), input.into())]);
+            for value in definition.presets.iter().copied().chain([definition.min, definition.max, default, 7.125]) {
+                assert_eq!(parse(&value.to_string().replace('.', ",")).unwrap()["sheet"][field], value);
+                assert_eq!(definition.sanitize(value), value);
+            }
+            for invalid in ["NaN", "inf", "7px", "-3", "0,1", "501"] {
+                assert!(parse(invalid).unwrap_err().contains(definition.label));
+            }
+        }
+        assert_eq!(NUMBERS.grid.sanitize(0.25), 0.0);
+        assert_eq!(NUMBERS.grid.sanitize(501.0), 500.0);
+    }
 
     #[test]
     fn offered_choices_round_trip_through_command_and_file() {

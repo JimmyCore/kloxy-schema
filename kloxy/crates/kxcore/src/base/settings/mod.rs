@@ -32,7 +32,7 @@ use file::{in_scope, legacy_file, HERE};
 pub use file::{load_from, save_to, set_file, set_legacy_file, settings_file, SettingsHere};
 pub use legacy::import_legacy;
 pub use numbering::TerminalNumbering;
-pub use registry::{ChoiceRegistry, ChoiceSetting, CHOICES, CROSSHAIRS, GRID_STYLES, SCROLL_MODES};
+pub use registry::{ChoiceRegistry, ChoiceSetting, NumberRegistry, CHOICES, CROSSHAIRS, GRID_STYLES, NUMBERS, SCROLL_MODES};
 pub use resolver::{Origin, ResolvedValue};
 
 pub const FORMAT: u32 = 1;
@@ -95,7 +95,7 @@ pub struct SheetSettings {
 impl Default for SheetSettings {
     fn default() -> Self {
         SheetSettings {
-            grid: 0.0,
+            grid: NUMBERS.grid.default,
             grid_style: CHOICES.grid_style.default.into(),
             crosshair: CHOICES.crosshair.default.into(),
             snap_radius_px: SNAP_RADIUS_PX,
@@ -195,7 +195,7 @@ impl Default for Settings {
 }
 
 /// Default snap radius in screen pixels.
-pub const SNAP_RADIUS_PX: f64 = 10.0;
+pub const SNAP_RADIUS_PX: f64 = NUMBERS.snap_radius.default;
 pub const SCHEMES: [&str; 3] = ["standard", "feldbus", "dracula"];
 
 impl Settings {
@@ -208,12 +208,10 @@ impl Settings {
         if !SCHEMES.contains(&self.ui.scheme.as_str()) {
             self.ui.scheme = "standard".into();
         }
-        let g = self.sheet.grid;
-        self.sheet.grid = if g.is_finite() && g >= 0.5 { g.min(500.0) } else { 0.0 };
+        self.sheet.grid = NUMBERS.grid.sanitize(self.sheet.grid);
         CHOICES.grid_style.sanitize(&mut self.sheet.grid_style);
         CHOICES.crosshair.sanitize(&mut self.sheet.crosshair);
-        let r = self.sheet.snap_radius_px;
-        self.sheet.snap_radius_px = if r.is_finite() { r.clamp(4.0, 30.0) } else { SNAP_RADIUS_PX };
+        self.sheet.snap_radius_px = NUMBERS.snap_radius.sanitize(self.sheet.snap_radius_px);
         let clean = |s: &mut String| *s = s.trim().to_string();
         for s in [&mut self.paths.forms_dir, &mut self.paths.template_project, &mut self.paths.articles_dir, &mut self.paths.catalog_dir, &mut self.paths.media_dir, &mut self.paths.company_dir] {
             clean(s);

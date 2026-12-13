@@ -14,6 +14,7 @@ import {
   foldersError,
   folderTitle,
   keyRows,
+  parseSettingNumber,
   pathRowText,
   previewEdits,
   previewIsHint,
@@ -71,6 +72,16 @@ test("key row filter needs every word and lists groups once", () => {
   assert.deepEqual(filterKeyRows(rows, "zzz"), { shown: [], groups: [] });
   // the group name is searchable too
   assert.equal(filterKeyRows(rows, "datei").shown.length, 2);
+});
+
+test("custom numbers preserve precision and require the whole entry to be in range", () => {
+  const range = { min: 0.5, max: 500 };
+  for (const [raw, expected] of [["0,5", 0.5], [" 7.125 ", 7.125], ["5e2", 500]] as const) {
+    assert.equal(parseSettingNumber(raw, range), expected);
+  }
+  for (const raw of ["", "  ", "0", "0,49", "501", "7pt", "1,2.3", "0x10", "NaN", "Infinity"]) {
+    assert.equal(parseSettingNumber(raw, range), null, raw);
+  }
 });
 
 test("cost limit never goes below zero", () => {

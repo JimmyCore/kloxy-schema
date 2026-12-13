@@ -13,11 +13,12 @@ pub struct SettingsView {
     #[serde(flatten)]
     values: Settings,
     choices: &'static settings::ChoiceRegistry,
+    numbers: &'static settings::NumberRegistry,
 }
 
 impl From<Settings> for SettingsView {
     fn from(values: Settings) -> Self {
-        Self { values, choices: &settings::CHOICES }
+        Self { values, choices: &settings::CHOICES, numbers: &settings::NUMBERS }
     }
 }
 
@@ -101,12 +102,15 @@ mod tests {
     use serde_json::json;
 
     #[test]
-    fn desktop_snapshot_adds_choices_to_persisted_values() {
+    fn desktop_snapshot_adds_registry_to_persisted_values() {
         let _profile = settings::SettingsHere::enter();
         let values = settings::update(&json!({ "sheet": { "grid_style": "linien" } })).unwrap();
         let persisted = serde_json::to_value(values).unwrap();
         let mut view = serde_json::to_value(settings_get()).unwrap();
         let choices = view.as_object_mut().unwrap().remove("choices").unwrap();
+        let numbers = view.as_object_mut().unwrap().remove("numbers").unwrap();
+        assert_eq!(numbers["sheet.grid"]["automatic"]["value"], 0.0);
+        assert_eq!(numbers["sheet.snap_radius_px"]["unit"], "px");
         assert_eq!(view, persisted);
         assert_eq!(view["sheet"]["grid_style"], "linien");
         assert!(choices["sheet.grid_style"]["options"].as_array().unwrap().iter().any(|option| option["value"] == "linien"));

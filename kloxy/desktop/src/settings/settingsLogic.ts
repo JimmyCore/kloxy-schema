@@ -1,6 +1,6 @@
 // Pure logic of the settings windows (key list, typical, rename, sheet folders). No React, no DOM.
 
-import type { FolderNode, FolderRule, FolderTree, RenameInfo, RenamePreview, TypicalInfo, TypicalList } from "./ipc";
+import type { NumberSetting, FolderNode, FolderRule, FolderTree, RenameInfo, RenamePreview, TypicalInfo, TypicalList } from "./ipc";
 
 // ---------------------------------------------------------------- key list
 
@@ -63,6 +63,14 @@ export function filterKeyRows(rows: KeyRow[], q: string): { shown: KeyRow[]; gro
 }
 
 // ---------------------------------------------------------------- settings
+
+/** Parse the complete decimal input; named automatic values are selected separately. */
+export function parseSettingNumber(raw: string, { min, max }: Pick<NumberSetting, "min" | "max">): number | null {
+  const text = raw.trim().replace(",", ".");
+  if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(text)) return null;
+  const value = Number(text);
+  return value >= min && value <= max ? value : null;
+}
 
 /** Cost limit input: not a number or negative means no limit. */
 export const costLimit = (raw: string): number => Math.max(0, parseFloat(raw) || 0);
