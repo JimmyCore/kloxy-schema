@@ -50,16 +50,20 @@ impl Document {
         ev::eval_data(s, self.kp.as_ref(), id, &paths)
     }
 
-    /// [`Document::eval_data`] on a kloxy schematic: the evaluations over devices, cables, sheets, cable cores and connections
-    /// read the model. Those over terminals, sheet functions and data points need the EWF session.
+    /// [`Document::eval_data`] on a kloxy schematic ([`Document::model_data`]).
     fn eval_data_model(&mut self, id: &str, paths: &kxdocs::articles::ArtPaths) -> Result<ListData, String> {
-        if !self.has_project() {
-            return Err(ev::NOT_A_PROJECT.into());
-        }
         if !ev::eval_kinds().iter().any(|k| k.id == id) {
             return Err(format!("Auswertung „{id}“ gibt es nicht."));
         }
-        let def = lists::data_def(id)?;
+        self.model_data(lists::data_def(id)?, paths)
+    }
+
+    /// A list or evaluation on a kloxy schematic: those over devices, cables, sheets, cable cores and connections read
+    /// the model. Those over terminals, sheet functions and data points need the EWF session.
+    pub(crate) fn model_data(&mut self, def: &lists::ListDef, paths: &kxdocs::articles::ArtPaths) -> Result<ListData, String> {
+        if !self.has_project() {
+            return Err(ev::NOT_A_PROJECT.into());
+        }
         let kp = self.kp.clone();
         let sources = lists::Sources { plant: kp.as_ref(), articles: paths, project: None };
         let recs = match def.subject().map_err(|e| e.to_string())? {

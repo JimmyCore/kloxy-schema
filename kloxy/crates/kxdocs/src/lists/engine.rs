@@ -34,6 +34,8 @@ pub struct Record {
     pub syms: Vec<PlacementId>,
     /// sheet of the record, 0 when none
     pub page: i64,
+    /// the device or cable the record is
+    pub tag: Option<kxmodel::TagId>,
 }
 
 impl Record {
@@ -296,7 +298,7 @@ pub fn run(def: &ListDef, records: &[Record]) -> ListData {
         edit: def.columns.iter().map(|c| subject.and_then(|s| editable(s, &c.value))).collect(),
         ..Default::default()
     };
-    let with_refs = records.iter().any(|r| !r.syms.is_empty());
+    let with_refs = records.iter().any(|r| !r.syms.is_empty() || r.tag.is_some());
     let mut i = 0;
     let mut pos = 0;
     while i < rows.len() {
@@ -317,7 +319,8 @@ pub fn run(def: &ListDef, records: &[Record]) -> ListData {
                         syms.push(*s);
                     }
                 }
-                out.refs.push(RowRef { syms, page: row.records.first().map(|r| r.page).unwrap_or(0) });
+                let first = row.records.first();
+                out.refs.push(RowRef { syms, page: first.map(|r| r.page).unwrap_or(0), tag: first.and_then(|r| r.tag) });
             }
         }
         if def.subtotal.is_some() {

@@ -10,7 +10,7 @@ use crate::file::{CableRec, DeviceRec, Item, Levels, Part, PathTags, PlacementRe
 use crate::model;
 use crate::store::Project;
 use kxmodel::edit::{merge_order, History, Undo};
-use kxmodel::op::{self, Change};
+use kxmodel::op::{self, CableAct, Change};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::hash::Hash;
 
@@ -272,6 +272,7 @@ impl History for Project {
         let placements = Keyed::between(&mark.placements, &self.folder.data.placements, |p| p.id);
         let devices = Keyed::between(&mark.devices, &self.folder.data.devices, |d| d.id);
         let cables = Keyed::between(&mark.cables, &self.folder.data.cables, |c| c.id);
+        changes.extend(cable_changes(&cables, &mark.placements, &self.folder.data.placements));
         let symbols = Keyed::between(&mark.symbols, &self.folder.data.symbols, |s| s.name.clone());
         // the models before need the register as it was
         let mut before = self.folder.data.clone();
@@ -289,6 +290,16 @@ impl History for Project {
         let levels = (mark.levels != project.levels).then(|| Box::new((mark.levels.clone(), project.levels.clone())));
         Step { book, came, gone, texts, rule, levels, next_sheet: project.next_sheet, sheets, placements, devices, cables, symbols, changes }
     }
+}
+
+/// The cables that came, went or changed where no sheet shows it: a cable without a view, or the data of a drawn one.
+fn cable_changes(cables: &Keyed<i64, CableRec>, before: &[PlacementRec], now: &[PlacementRec]) -> Vec<Change> {
+    let drawn = |ps: &[PlacementRec], id: i64| ps.iter().any(|p| p.cable == Some(id));
+    let data = |c: &CableRec| CableRec { id: 0, tag: String::new(), plant: String::new(), place: String::new(), ..c.clone() };
+    let came = cables.new.iter().filter(|c| !drawn(now, c.id)).map(|c| (c, CableAct::Added));
+    let gone = cables.gone.iter().filter(|c| !drawn(before, c.id)).map(|c| (c, CableAct::Removed));
+    let changed = cables.changed.iter().filter(|(a, b)| !drawn(now, b.id) || data(a) != data(b)).map(|(_, b)| (b, CableAct::Changed));
+    came.chain(gone).chain(changed).map(|(c, act)| Change::Cable { tag: c.tag.clone(), act }).collect()
 }
 
 impl Undo<Project> for Step {

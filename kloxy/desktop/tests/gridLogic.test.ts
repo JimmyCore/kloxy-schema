@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { bounds, cellKind, colWidths, copyText, findCells, keepRange, moveCursor, nextSort, rowKey, stepHit, visibleRows, wholeView, windowRows, type GridData } from "../src/lists/gridLogic.ts";
+import { bounds, cellKind, colWidths, copyText, findCells, keepRange, moveCursor, nextSort, rangeRefs, rowKey, stepHit, touchText, visibleRows, wholeView, windowRows, type GridData } from "../src/lists/gridLogic.ts";
 import { listFor, listTitle, LISTS } from "../src/lists/listKinds.ts";
 
 const data = (rows: string[][], syms: number[][] = rows.map((_, i) => [i + 1])): GridData => ({
@@ -95,4 +95,13 @@ test("every shipped list definition opens from the menu, with its title", () => 
   assert.equal(listFor("stueck", "kabel"), "stueck");
   assert.equal(listFor("liste-x", "kabel"), "kabel");
   assert.equal(listFor(undefined, undefined), "klemmen");
+});
+
+test("deleting rows takes the cables of the chosen rows once and names what goes along", () => {
+  const d = data([["-W1"], ["-W2"], ["-K1"]]);
+  d.refs[0].tag = { cable: 1 };
+  d.refs[1].tag = { cable: 2 };
+  const refs = rangeRefs(d, [2, 1, 0], { anchor: { row: 0, col: 0 }, cursor: { row: 2, col: 0 } });
+  assert.deepEqual(refs.map((r) => r.tag), [{ cable: 2 }, { cable: 1 }], "a row without a cable is left out");
+  assert.equal(touchText([{ tag: "W2", symbols: ["104.2"], cores: ["104.2", "104.3"] }, { tag: "W9", symbols: [], cores: [] }]), "Kabel löschen: -W2 mit Kabelsymbol 104.2 und 2 Adern; -W9 (ohne Symbol)?");
 });

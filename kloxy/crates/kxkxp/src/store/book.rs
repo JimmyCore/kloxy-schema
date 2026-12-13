@@ -10,7 +10,7 @@ use super::{
 use crate::file::{FormKind, FormRec, Item, Part, SheetEntry, SheetFile};
 use crate::map;
 use kxmodel::draw::Prim;
-use kxmodel::edit::{Book, EditError, FormDef, HeadData, SheetEdit, SheetInfo};
+use kxmodel::edit::{Book, EditError, FormDef, HeadData, RegisterEdit, SheetEdit, SheetInfo};
 use kxmodel::form::{self, BookFacts, SheetFacts};
 use kxmodel::words::{swap_page_prefix, swap_words};
 use kxmodel::{Field, SheetId};
@@ -420,6 +420,10 @@ impl Book for Project {
             SheetEdit::Copy { sheet, number, title, swaps } => self.copy_sheet(*sheet, *number, title, swaps).map(Some),
             SheetEdit::LinkBreaks => self.link_breaks().map(|_| None),
         }
+    }
+
+    fn apply_register(&mut self, edit: &RegisterEdit) -> Result<Option<kxmodel::CableId>, EditError> {
+        self.apply_cable(edit)
     }
 }
 

@@ -4,7 +4,7 @@
 // the rules, and cells it cannot write are marked with the reason. The grid reads the list again after every change of
 // the schematic and keeps the chosen cells on the same devices; rows the open AI proposal changed show in the AI colour.
 
-import { ArrowsClockwise, CaretDown, CaretUp, Copy, MagnifyingGlass, PencilSimple, Table, X } from "@phosphor-icons/react";
+import { ArrowsClockwise, CaretDown, CaretUp, Copy, MagnifyingGlass, PencilSimple, Plus, Table, Trash, X } from "@phosphor-icons/react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ListData } from "../cabinet/ipc";
 import { proj } from "../project/ipc";
@@ -14,7 +14,7 @@ import { ICONS } from "../shell/icons";
 import { openPanel } from "../shell/panels/index";
 import { editorTarget } from "./listKinds";
 import { store, useUi } from "../state";
-import { cellKind, colWidths, copyText, findCells, inRange, keepRange, moveCursor, nextSort, stepHit, visibleRows, wholeView, windowRows, type Range, type Sort } from "./gridLogic";
+import { cellKind, colWidths, copyText, findCells, inRange, keepRange, moveCursor, nextSort, rangeRefs, stepHit, touchText, visibleRows, wholeView, windowRows, type Range, type Sort } from "./gridLogic";
 import { blockMarks, cellKey, clear, devicesTouched, fillDown, grouped, paste, replace, toCells, typeIn, without, type Block, type Plan } from "./gridEdit";
 import "./lists.css";
 import "./grid.css";
@@ -195,6 +195,49 @@ export function ListGrid({ list, active, show }: { list: string; active: boolean
     } else void send(plan, false);
   };
 
+  /** A cable not drawn yet, in plant and place of the sheet shown. */
+  const addRow = async () => {
+    setBusy(true);
+    try {
+      const r = await proj.listRowAdd(list, { page: store.get().page });
+      await afterChange(r);
+      await load();
+    } catch (e) {
+      setErr(String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  /** Deleting the chosen rows asks first, naming the symbols and cores that go along. */
+  const deleteRows = async () => {
+    if (!data || !range) return;
+    const refs = rangeRefs(data, shown, range);
+    if (!refs.length) return;
+    try {
+      const touch = await proj.listRowsTouch(list, refs);
+      setAsk({
+        text: touchText(touch),
+        go: "Löschen",
+        run: () => {
+          setAsk(null);
+          setBusy(true);
+          proj
+            .listRowsDelete(list, refs)
+            .then(async (r) => {
+              setRange(null);
+              await afterChange(r);
+              await load();
+            })
+            .catch((e) => setErr(String(e)))
+            .finally(() => setBusy(false));
+        },
+      });
+    } catch (e) {
+      setErr(String(e));
+    }
+  };
+
   /** Typing starts in the cursor cell, with the key typed or the value it has. */
   const startTyping = (value?: string) => {
     if (!data || !range) return;
@@ -344,6 +387,16 @@ export function ListGrid({ list, active, show }: { list: string; active: boolean
         <button type="button" className={`sg-btn${swap ? " is-on" : ""}`} disabled={!data?.edit.some(Boolean)} title="Suchen und ersetzen in den änderbaren Zellen (Strg+H)" onClick={() => setSwap((s) => (s ? null : { find, by: "" }))}>
           <ArrowsClockwise size={13} /> Ersetzen
         </button>
+        {list === "kabel" && (
+          <>
+            <button type="button" className="sg-btn" disabled={busy} title="Ein Kabel anlegen, das noch kein Symbol hat (Anlage und Ort des gezeigten Blatts)" onClick={() => void addRow()}>
+              <Plus size={13} /> Kabel
+            </button>
+            <button type="button" className="sg-btn" disabled={busy || !range} title="Die gewählten Kabel löschen, mit Kabelsymbol und Adern auf den Blättern" onClick={() => void deleteRows()}>
+              <Trash size={13} /> Löschen
+            </button>
+          </>
+        )}
         <button
           type="button"
           className="sg-btn"

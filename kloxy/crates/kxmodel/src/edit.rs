@@ -8,7 +8,7 @@
 //! Rules (nothing beside the sheet, no nets joined by moving …) are not checked here: the layer above checks the whole
 //! step after it ran and rolls it back.
 
-use crate::{Align, ElementId, Field, Sheet, SheetId, TagId, P};
+use crate::{Align, CableAttrs, CableId, Core, ElementId, Field, Sheet, SheetId, TagId, P};
 
 /// Colour as red, green, blue.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -482,6 +482,20 @@ pub enum SheetEdit {
     LinkBreaks,
 }
 
+/// A change of the register of a project that no sheet has to hold: cables, drawn or not.
+#[derive(Clone, Debug, PartialEq)]
+pub enum RegisterEdit {
+    /// A new cable `tag` in `plant` and `place` with the data `attrs`, not drawn yet. A tag another device or cable has
+    /// there is refused.
+    AddCable { tag: String, plant: String, place: String, attrs: CableAttrs },
+    /// The data of a cable and of its single cores become `attrs` and `cores`.
+    SetCable { cable: CableId, attrs: CableAttrs, cores: Vec<Core> },
+    /// The tag of a cable; every view of it shows the new one. A tag another device or cable has is refused.
+    RenameCable { cable: CableId, tag: String },
+    /// Deletes a cable with its views on every sheet (cable symbol and cores); the wires stay.
+    DeleteCable { cable: CableId },
+}
+
 /// A sheet of the book.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SheetInfo {
@@ -501,6 +515,8 @@ pub trait Book {
     fn break_points(&self) -> Vec<crate::breaks::BreakPoint>;
     /// Applies `edit`; gives the new sheet of [`SheetEdit::Add`].
     fn apply_sheet(&mut self, edit: &SheetEdit) -> Result<Option<SheetId>, EditError>;
+    /// Applies `edit`; gives the new cable of [`RegisterEdit::AddCable`].
+    fn apply_register(&mut self, edit: &RegisterEdit) -> Result<Option<CableId>, EditError>;
     /// The devices of the project with all their placements.
     fn devices(&self) -> std::sync::Arc<crate::Devices>;
 }

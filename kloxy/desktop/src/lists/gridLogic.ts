@@ -5,6 +5,8 @@
 export interface RowRef {
   syms: number[];
   page: number;
+  /** the device or cable the row is, drawn or not */
+  tag?: { device: number } | { cable: number };
 }
 
 /** What the grid shows of a list (as `lists::ListData`; `edit` tells the bound columns). */
@@ -105,6 +107,26 @@ export function copyText(data: GridData, shown: number[], r: Range, headers = fa
 
 /** The whole view: every column, every shown row. */
 export const wholeView = (data: GridData, shown: number[]): Range => ({ anchor: { row: 0, col: 0 }, cursor: { row: Math.max(0, shown.length - 1), col: Math.max(0, data.headers.length - 1) } });
+
+/** The rows of the chosen cells that are objects of their own (a cable), each once, top to bottom. */
+export function rangeRefs(data: GridData, shown: number[], r: Range): RowRef[] {
+  const [a, b] = [Math.min(r.anchor.row, r.cursor.row), Math.max(r.anchor.row, r.cursor.row)];
+  const out: RowRef[] = [];
+  for (let at = a; at <= b; at++) {
+    const ref = data.refs[shown[at]];
+    if (ref?.tag && !out.includes(ref)) out.push(ref);
+  }
+  return out;
+}
+
+/** The question before deleting rows: which cables, with which symbols and cores on the sheets. */
+export function touchText(touch: { tag: string; symbols: string[]; cores: string[] }[]): string {
+  const one = (t: { tag: string; symbols: string[]; cores: string[] }) => {
+    const parts = [t.symbols.length ? `Kabelsymbol ${t.symbols.join(", ")}` : "", t.cores.length === 1 ? "1 Ader" : t.cores.length ? `${t.cores.length} Adern` : ""].filter(Boolean);
+    return parts.length ? `-${t.tag} mit ${parts.join(" und ")}` : `-${t.tag} (ohne Symbol)`;
+  };
+  return `Kabel löschen: ${touch.map(one).join("; ")}?`;
+}
 
 /** Moving the cursor with the keyboard: one cell, or to the edge with Ctrl; Shift keeps the anchor. */
 export function moveCursor(r: Range, key: string, rows: number, cols: number, page: number, opts: { shift: boolean; ctrl: boolean }): Range {

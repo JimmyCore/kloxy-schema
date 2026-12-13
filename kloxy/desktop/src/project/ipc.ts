@@ -6,6 +6,7 @@ import { invoke } from "@tauri-apps/api/core";
 import type { CommandOut, Flags, FormInfo, Workspace } from "../ipc";
 import type { ListData, ListField } from "../cabinet/ipc";
 import type { DefEntry, ListDef, ListLibrary, Origin, Preview } from "../lists/listDefs";
+import type { RowRef } from "../lists/gridLogic";
 import type { AttributeDef, AttributesOut, ValueRow } from "./attributes";
 import type { OfferIn, OffersOut, OfferView, OrderStatus } from "./offers";
 import type { DocumentIn, DocumentsOut, Purpose } from "./documents";
@@ -274,6 +275,20 @@ export interface CellRefusal {
   reason: string;
 }
 export type CellsSetOut = Stamp & { message: string; set: number; refused: CellRefusal[]; changed: number[] };
+/** A new row of the cable list: tag (empty: the next free number), plant and place (empty: those of sheet `page`). */
+export interface NewRow {
+  tag?: string;
+  plant?: string;
+  place?: string;
+  page?: number;
+}
+export type RowsSetOut = Stamp & { message: string; cable: number | null; changed: number[] };
+/** What deleting a row touches: the cable symbols and cores that show it, by location. */
+export interface RowTouch {
+  tag: string;
+  symbols: string[];
+  cores: string[];
+}
 export type TableOut = Stamp & { message: string; pages: number[]; rows: number; changed: number[]; info: Workspace };
 
 export const proj = {
@@ -374,6 +389,9 @@ export const proj = {
   listDefSave: (def: ListDef, origin: Origin) => invoke<DefEntry[]>("list_def_save", { def, origin }),
   listDefRemove: (id: string, origin: Origin) => invoke<DefEntry[]>("list_def_remove", { id, origin }),
   listSetCells: (cells: CellSet[], validOnly: boolean) => invoke<CellsSetOut>("list_set_cells", { cells, validOnly }),
+  listRowAdd: (kind: string, row: NewRow) => invoke<RowsSetOut>("list_row_add", { kind, row }),
+  listRowsTouch: (kind: string, refs: RowRef[]) => invoke<RowTouch[]>("list_rows_touch", { kind, refs }),
+  listRowsDelete: (kind: string, refs: RowRef[]) => invoke<RowsSetOut>("list_rows_delete", { kind, refs }),
   listFill: (kind?: string) => invoke<SheetOut>("list_fill", { kind }),
   listExportXlsx: (kinds: string[], path: string) => invoke<number>("list_export_xlsx", { kinds, path }),
   listTerminalOrder: (ewf: boolean) => invoke<ListSetOut>("list_terminal_order", { ewf }),

@@ -152,6 +152,7 @@ pub fn cable_records(devs: &kxmodel::Devices, ix: &kxmodel::ProjectIndex, src: S
         .iter()
         .map(|c| {
             let mut r = Record::new(true);
+            r.tag = Some(kxmodel::TagId::Cable(c.id));
             // the main symbol first: a cell edits it
             let main = devs.placements_of_cable(c.id).find(|p| p.role == kxmodel::Role::Main);
             r.syms = main.map(|m| m.id).into_iter().chain(c.placements.iter().copied().filter(|p| Some(*p) != main.map(|m| m.id))).collect();
