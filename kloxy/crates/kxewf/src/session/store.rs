@@ -598,6 +598,10 @@ impl Store for Session {
                 let place = m.device_of(*device).and_then(|d| d.placement).ok_or(EditError::WrongElement(*device, "kein Teil eines Geräts"))?;
                 self.set_sym_text(place, &format!("tx{number}"), text);
             }
+            Edit::SetLock { ids, on, .. } => {
+                self.all_there(num, ids)?;
+                self.set_user_lock(num, ids, *on);
+            }
         }
         Ok(Applied { new: self.added_since(num, from) })
     }

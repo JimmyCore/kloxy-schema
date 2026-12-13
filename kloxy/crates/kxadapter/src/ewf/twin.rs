@@ -55,7 +55,11 @@ fn hash(bytes: &[u8]) -> String {
     format!("{}-{h:016x}", bytes.len())
 }
 
-/// The hash of the main file and of every page file of the EWF project at `ewf`, by file name.
+/// The name the file of the locks has among the hashes of an EWF project.
+const LOCKS_FILE: &str = "sperren.json";
+
+/// The hash of the main file and of every page file of the EWF project at `ewf`, by file name, and of the file of its
+/// locks beside it when there is one.
 pub fn hash_files(ewf: &Path) -> Result<BTreeMap<String, String>, String> {
     let rd = std::fs::read_dir(ewf).map_err(|e| format!("{}: {e}", ewf.display()))?;
     let mut out = BTreeMap::new();
@@ -66,6 +70,9 @@ pub fn hash_files(ewf: &Path) -> Result<BTreeMap<String, String>, String> {
             let bytes = std::fs::read(e.path()).map_err(|err| format!("{}: {err}", e.path().display()))?;
             out.insert(name, hash(&bytes));
         }
+    }
+    if let Ok(bytes) = std::fs::read(kxsdk::editing::locks::locks_path(ewf)) {
+        out.insert(LOCKS_FILE.into(), hash(&bytes));
     }
     Ok(out)
 }
@@ -180,6 +187,7 @@ pub(super) fn open_session(ewf: &Path, lookup: Option<SymbolLookupFn>) -> Result
     for n in s.page_nums() {
         s.ensure_loaded(n).map_err(|e| format!("Blatt {n}: {e}"))?;
     }
+    s.apply_lock_keys(&kxsdk::editing::locks::load_from(&s).pages);
     Ok(s)
 }
 
@@ -233,6 +241,7 @@ pub fn write_back_with(project: &mut Project, link: &mut EwfLink, lookup: Option
             s.mark_backed_up();
         }
         s.save().map_err(|e| format!("Das EWF-Projekt liess sich nicht speichern: {e}"))?;
+        kxsdk::editing::locks::save_from(&s).map_err(|e| format!("Die Sperren liessen sich nicht speichern: {e}"))?;
         link.backed_up = true;
         // saving renumbers what EWF numbers by its place in the file
         let mut fresh = open_session(&ewf, lookup)?;

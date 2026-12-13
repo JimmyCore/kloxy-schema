@@ -71,7 +71,10 @@ fn save_as_writes_a_copy_with_the_unsaved_changes_and_leaves_the_original_alone(
     assert_eq!(w2.doc.locked_set(PAGE).len(), locked);
     // working on and saving goes into the copy
     exec(&mut w, "mod.unlock.page");
-    exec(&mut w, "edit.undo");
+    // unlocking, locking and the point are three steps
+    for _ in 0..3 {
+        assert!(exec(&mut w, "edit.undo").ok);
+    }
     assert!(exec(&mut w, "file.save").ok);
     assert_eq!(std::fs::read(&page_file).unwrap(), before);
     assert_eq!(count(&Workspace::open(&target)), n0);

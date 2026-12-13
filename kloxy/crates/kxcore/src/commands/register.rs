@@ -101,10 +101,10 @@ pub const COMMANDS: &[CommandSpec] = &[
     CommandSpec::page("auto.accept").kloxy(),
     CommandSpec::page("auto.page").kloxy(),
     CommandSpec::page("form.field").inner().kloxy(),
-    CommandSpec::page("mod.lock"),
-    CommandSpec::page("mod.unlock"),
-    CommandSpec::page("mod.unlock.page"),
-    CommandSpec::page("mod.protect"),
+    CommandSpec::page("mod.lock").kloxy(),
+    CommandSpec::page("mod.unlock").kloxy(),
+    CommandSpec::page("mod.unlock.page").kloxy(),
+    CommandSpec::page("mod.protect").kloxy(),
     CommandSpec::project("term.number")
         .ai_numbers(
             "Klemmen nummeriert",

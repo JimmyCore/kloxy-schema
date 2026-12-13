@@ -113,6 +113,8 @@ pub struct Counts {
     pub sheets_added: usize,
     pub sheets_deleted: usize,
     pub heads: usize,
+    /// operations that locked or unlocked elements
+    pub locks: usize,
 }
 
 /// An operation the target refused, with its answer.
@@ -158,6 +160,7 @@ pub(crate) enum Tally {
     SheetAdd,
     SheetDelete,
     Head,
+    Lock,
     Other,
 }
 
@@ -187,6 +190,7 @@ impl<T: SyncStore> Run<'_, T> {
             Tally::SheetAdd => c.sheets_added += 1,
             Tally::SheetDelete => c.sheets_deleted += 1,
             Tally::Head => c.heads += 1,
+            Tally::Lock => c.locks += 1,
             Tally::Other => {}
         }
         if let Some(s) = sheet.filter(|s| !self.r.touched.contains(s)) {

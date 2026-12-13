@@ -375,6 +375,7 @@ mod tests {
                 Part::Port { id: 3, at: [0.0, 0.0], side: true, link: Some(4), label: None, outline: None },
                 Part::Port { id: 4, at: [0.0, 0.0], side: false, link: Some(3), label: None, outline: None },
             ],
+            user_lock: false,
         };
         let r = renumbered(d, 40);
         assert_eq!(r.id, 40);

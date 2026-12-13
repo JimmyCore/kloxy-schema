@@ -64,7 +64,7 @@ impl Workspace {
         let mut r = self.run_tool(si, name, input);
         // rules in one place, as for the mouse: a tool that breaks one is taken back completely
         let refusal = match (&tx, self.doc.session.as_ref()) {
-            (Some(tx), Some(s)) => kxsdk::rules::check(s, tx.before(), &self.doc.locks).err(),
+            (Some(tx), Some(s)) => kxsdk::rules::check(s, tx.before()).err(),
             _ => None,
         };
         if let Some(refusal) = refusal {

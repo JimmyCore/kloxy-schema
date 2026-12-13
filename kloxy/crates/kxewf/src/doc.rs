@@ -20,16 +20,19 @@ pub struct Obj {
     /// Stable id on the sheet while it is open (not in the file; `kxmodel::ElementId`). 0 = none yet: the
     /// sheet gives it (`Doc::ids`, `Doc::fix_ids`), also to a copy whose id exists already.
     pub id: u32,
+    /// Locked by the user (`Edit::SetLock`): not in the file, kept in the companion file of the project. A part of
+    /// the form is locked by its nature and never carries it.
+    pub user_lock: bool,
 }
 
 impl Obj {
     pub fn new(kind: &str, style: Style) -> Obj {
-        Obj { rec: Record::new(format!("Obj {kind}")), style, id: 0 }
+        Obj { rec: Record::new(format!("Obj {kind}")), style, id: 0, user_lock: false }
     }
 
     /// An object from a record, without id.
     pub fn from_record(rec: Record, style: Style) -> Obj {
-        Obj { rec, style, id: 0 }
+        Obj { rec, style, id: 0, user_lock: false }
     }
 
     /// Sets start and end of a line (`line x1 y1 x2 y2`).
@@ -238,7 +241,7 @@ impl Doc {
             for r in sec.records() {
                 let kind = r.head_value();
                 style::apply(r, &kind, &mut st);
-                objects.push(Obj { rec: r.clone(), style: st.clone(), id: objects.len() as u32 + 1 });
+                objects.push(Obj { rec: r.clone(), style: st.clone(), id: objects.len() as u32 + 1, user_lock: false });
                 // styles set inside tables carry on to later objects
                 style::apply_inner(r, &kind, &mut st);
             }
@@ -509,6 +512,28 @@ impl Doc {
     pub fn object_keys(&self) -> Vec<(kxmodel::ElementId, String)> {
         let groups = self.groups();
         self.ids().into_iter().enumerate().filter_map(|(i, id)| Some((kxmodel::ElementId::from_u32(id), self.object_key(i, &groups)?))).collect()
+    }
+
+    /// The lasting keys of the objects the user locked (see `object_key`); a form part never counts.
+    pub fn lock_keys(&self) -> std::collections::BTreeSet<String> {
+        if !self.objects.iter().any(|o| o.user_lock) {
+            return Default::default();
+        }
+        let ids: std::collections::HashSet<u32> = self.ids().into_iter().zip(&self.objects).filter(|(_, o)| o.user_lock && !o.is_locked()).map(|(id, _)| id).collect();
+        self.object_keys().into_iter().filter(|(id, _)| ids.contains(&id.as_u32())).map(|(_, k)| k).collect()
+    }
+
+    /// Locks every object whose key is in `keys` (a form part is left); returns how many it locked.
+    pub fn lock_by_keys(&mut self, keys: &std::collections::BTreeSet<String>) -> usize {
+        let hit: std::collections::HashSet<u32> = self.object_keys().into_iter().filter(|(_, k)| keys.contains(k)).map(|(id, _)| id.as_u32()).collect();
+        let mut n = 0;
+        for (id, o) in self.ids().into_iter().zip(self.objects.iter_mut()) {
+            if hit.contains(&id) && !o.is_locked() && !o.user_lock {
+                o.user_lock = true;
+                n += 1;
+            }
+        }
+        n
     }
 
     /// Lasting key of object `idx` as it stands in the file: a device (from `groups`) by symbol kind and

@@ -335,6 +335,10 @@ pub enum Edit {
     /// The numbered free text `number` (1 to 9) the project keeps for the device that `device` (any of its parts) is part
     /// of, as lists read it; the text field of that number on the symbol shows it too.
     SetNumberedText { sheet: SheetId, device: ElementId, number: u8, text: String },
+    /// Locks (`on`) or unlocks elements for the user: a locked element is neither moved, changed nor deleted until it
+    /// is free again. A device locks as a whole when one of its parts is named; the form is locked by its nature and
+    /// stays as it is.
+    SetLock { sheet: SheetId, ids: Vec<ElementId>, on: bool },
 }
 
 impl Edit {
@@ -368,7 +372,8 @@ impl Edit {
             | Edit::SetDeviceText { sheet, .. }
             | Edit::SetFreeText { sheet, .. }
             | Edit::SetText { sheet, .. }
-            | Edit::SetNumberedText { sheet, .. } => *sheet,
+            | Edit::SetNumberedText { sheet, .. }
+            | Edit::SetLock { sheet, .. } => *sheet,
         }
     }
 }
@@ -603,6 +608,7 @@ mod tests {
             Edit::SetFreeText { sheet: s, text: e, to: "b".into() },
             Edit::SetText { sheet: s, text: e, to: "c".into() },
             Edit::SetNumberedText { sheet: s, device: e, number: 1, text: "d".into() },
+            Edit::SetLock { sheet: s, ids: vec![e], on: true },
         ];
         assert!(all.iter().all(|x| x.sheet() == s));
     }

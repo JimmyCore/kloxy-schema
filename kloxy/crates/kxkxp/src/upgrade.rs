@@ -3,9 +3,10 @@
 //! Version 1 kept a cable as a device of class `cable` and its type data at its main symbol (`cable` object of the
 //! placement). Since version 2 a cable is a record of its own in `cables.jsonl` and a placement names its cable by id.
 //! Version 2 kept the symbols of a project as EWF symbol files; since version 3 they are definitions. This crate knows
-//! no other format, so reading the EWF files takes the reader as an argument ([`symbols_of_v2`]).
+//! no other format, so reading the EWF files takes the reader as an argument ([`symbols_of_v2`]). Version 4 gives
+//! every lockable element the flag `user_lock`; a file without it reads as unlocked ([`locks_of_v3`]).
 
-use crate::file::{CableRec, DeviceRec, FormRec, PlacementRec, PotentialRec, ProjectData, ProjectFile, SymbolRec, VERSION};
+use crate::file::{CableRec, DeviceRec, FormRec, PlacementRec, PotentialRec, ProjectData, ProjectFile, SymbolRec};
 use crate::io::{read_rows, ReadError, DEVICES, FORMS, PLACEMENTS, POTENTIALS, SYMBOLS};
 use kxmodel::symbol::SymbolDefinition;
 use serde_json::{Map, Value};
@@ -14,6 +15,9 @@ use std::path::Path;
 
 /// The version a folder of version 1 is brought to by [`read_v1`].
 const V2: u32 = 2;
+
+/// The version [`symbols_of_v2`] brings a project to.
+const V3: u32 = 3;
 
 /// Reads a version 1 folder as version 2.
 pub(crate) fn read_v1(dir: &Path, mut project: ProjectFile) -> Result<ProjectData, ReadError> {
@@ -75,12 +79,12 @@ pub struct SymbolsUpgraded {
     pub kept: Vec<(String, String)>,
 }
 
-/// Brings `data` of version 2 to the current version: every symbol row that is an EWF symbol file becomes a definition,
-/// read by `convert`. A row `convert` refuses stays as it is and is named in the result. Nothing changes for a project
-/// that is up to date.
+/// Brings `data` of version 2 to version 3: every symbol row that is an EWF symbol file becomes a definition, read by
+/// `convert`. A row `convert` refuses stays as it is and is named in the result. Nothing changes for a project of
+/// version 3 or later.
 pub fn symbols_of_v2(data: &mut ProjectData, convert: &dyn Fn(&[u8]) -> Result<SymbolDefinition, String>) -> SymbolsUpgraded {
     let mut done = SymbolsUpgraded::default();
-    if data.project.version >= VERSION {
+    if data.project.version >= V3 {
         return done;
     }
     for row in data.symbols.iter_mut().filter(|r| r.definition.is_none()) {
@@ -95,14 +99,22 @@ pub fn symbols_of_v2(data: &mut ProjectData, convert: &dyn Fn(&[u8]) -> Result<S
             Err(why) => done.kept.push((row.name.clone(), why)),
         }
     }
-    data.project.version = VERSION;
+    data.project.version = V3;
     done
+}
+
+/// Brings `data` of version 3 to version 4: the elements are unlocked, as a file without the flag says. Nothing
+/// changes for a project of version 4 or later.
+pub fn locks_of_v3(data: &mut ProjectData) {
+    if data.project.version == V3 {
+        data.project.version = V3 + 1;
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::file::ProjectFile;
+    use crate::file::{ProjectFile, VERSION};
     use serde_json::json;
 
     fn data(version: u32) -> ProjectData {
@@ -145,7 +157,7 @@ mod tests {
         let mut d = data(2);
         let up = symbols_of_v2(&mut d, &convert);
         assert_eq!((up.symbols, up.kept.clone()), (1, vec![("B".to_string(), "kein Symbol".to_string())]));
-        assert_eq!(d.project.version, VERSION);
+        assert_eq!(d.project.version, V3);
         assert!(d.symbols[0].definition.is_some() && d.symbols[0].body.is_empty());
         assert!(d.symbols[1].definition.is_none() && d.symbols[1].definition().is_some(), "the old row is still read");
     }
@@ -155,6 +167,20 @@ mod tests {
         let mut d = data(VERSION);
         assert_eq!(symbols_of_v2(&mut d, &convert), SymbolsUpgraded::default());
         assert!(d.symbols.iter().all(|r| r.definition.is_none()));
+        locks_of_v3(&mut d);
+        assert_eq!(d.project.version, VERSION);
+    }
+
+    #[test]
+    fn a_project_of_version_3_reads_as_unlocked_and_becomes_version_4() {
+        let mut d = data(V3);
+        locks_of_v3(&mut d);
+        assert_eq!(d.project.version, V3 + 1);
+        // an older one is first brought to version 3 and then goes on
+        let mut old = data(2);
+        symbols_of_v2(&mut old, &convert);
+        locks_of_v3(&mut old);
+        assert_eq!(old.project.version, V3 + 1);
     }
 
     fn obj(v: Value) -> Map<String, Value> {

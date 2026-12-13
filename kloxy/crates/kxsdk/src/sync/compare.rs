@@ -2,7 +2,7 @@
 
 use super::book::same_head;
 use super::look::{near_pt, stroke_edits, text_look, text_look_edits, text_shape_differs};
-use super::sheet::{items, move_of_text, same_pose, same_shape, shape_shift, stroke_of};
+use super::sheet::{items, move_of_text, paired, same_pose, same_shape, shape_shift, stroke_of};
 use super::{IdMap, SheetLink, SyncStore};
 use kxmodel::edit::{Appearance, Fill};
 use kxmodel::{norm_tag, Devices, ElementId, Field, Known, Origin, PlacementId, PlacementInfo, Sheet, SheetId, Tagged};
@@ -43,6 +43,8 @@ pub enum DifferenceKind {
     Master,
     /// plant, place or tag of a device in the register
     Register,
+    /// an element the user locked in one store and not in the other
+    Lock,
     /// an attribute one store holds and the other cannot take
     Attribute,
 }
@@ -124,9 +126,21 @@ pub fn differences<S: SyncStore, T: SyncStore>(source: &mut S, target: &mut T, m
     o.list
 }
 
+/// Elements locked in one store and free in the other.
+fn locks(o: &mut Out, a: &Sheet, b: &Sheet, link: &SheetLink) {
+    for (s, t) in paired(a, b, link) {
+        match (a.user_locked.contains(&s), b.user_locked.contains(&t)) {
+            (true, false) => o.add(DifferenceKind::Lock, Some(s), "Das Element ist gesperrt, im Ziel nicht."),
+            (false, true) => o.add(DifferenceKind::Lock, Some(s), "Das Element ist frei, im Ziel gesperrt."),
+            _ => {}
+        }
+    }
+}
+
 fn sheet(o: &mut Out, a: &Sheet, la: &LookMap, b: &Sheet, lb: &LookMap, link: &SheetLink, pm: &super::Pairs<PlacementId>) {
     let target = |id: ElementId| link.elements.to_target(id);
     devices(o, a, la, b, lb, link, pm);
+    locks(o, a, b, link);
     // wires
     for w in &a.wires {
         let Some(tw) = target(w.id).and_then(|t| b.wires.iter().find(|x| x.id == t)) else {

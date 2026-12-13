@@ -65,7 +65,7 @@ pub struct Delta {
 }
 
 fn same_obj(a: &Obj, b: &Obj) -> bool {
-    a.rec == b.rec && a.style == b.style
+    a.rec == b.rec && a.style == b.style && a.user_lock == b.user_lock
 }
 
 /// Die Objekte eines Blatts mit ihren Kennungen (wie `Doc::ids` sie vergibt).

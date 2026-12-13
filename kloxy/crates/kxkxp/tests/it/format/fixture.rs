@@ -80,10 +80,11 @@ pub fn sheet(id: u32, number: i64) -> SheetFile {
             Part::Text { id: 4, field: "tag".into(), text: "-102F1".into(), at: Some([312.0, 610.0]), look: look(), outline: None },
             Part::Pin { id: 5, name: "1".into(), at: [300.0, 640.0], label: Some(PinLabel { text: "1".into(), at: None, area: Some([300.0, 640.0, 308.0, 652.0]), look: look() }), outline: None },
         ],
+        user_lock: false,
     };
     // written out of order on purpose: the file is sorted by id
     let items = vec![
-        Item::Junction { id: 8, at: [300.0, 700.0] },
+        Item::Junction { id: 8, at: [300.0, 700.0], user_lock: false },
         Item::Wire {
             id: 1,
             a: [300.0, 640.0],
@@ -91,6 +92,7 @@ pub fn sheet(id: u32, number: i64) -> SheetFile {
             stroke: stroke(1.0),
             potential: Some(1),
             conductor: Some(ConductorRec { cross_section_mm2: Some(Known { value: 1.5, origin: Origin::Set }), color: None }),
+            user_lock: false,
         },
         Item::Device(device),
         Item::Text {
@@ -100,6 +102,7 @@ pub fn sheet(id: u32, number: i64) -> SheetFile {
             look: TextLook { turn_deg: 90.0, line_spacing: 1.5, char_spacing: -0.05, ..look() },
             area: Some([100.0, 100.0, 180.0, 124.0]),
             placement: None,
+            user_lock: false,
         },
         Item::Shape {
             id: 7,
@@ -108,6 +111,7 @@ pub fn sheet(id: u32, number: i64) -> SheetFile {
             fill: Fill::Paper,
             fill_color: Some("#0066cc".into()),
             outline: None,
+            user_lock: false,
         },
     ];
     SheetFile { head, items }

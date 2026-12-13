@@ -48,10 +48,7 @@ impl Workspace {
     pub fn page_move(&mut self, from: i64, to: i64) -> Result<PageOut, String> {
         let r = self.page_op(format!("Blatt {from} → {to} verschoben."), move |s| s.move_page(from, to));
         if r.is_ok() {
-            // the locks move with the page (and back again with undo)
             self.doc.mark_side();
-            self.doc.locks.renumber(from, to);
-            let _ = self.doc.save_locks();
             self.doc.sheet_kind_follow(from, Some(to));
             self.doc.plant_pages_follow(from, Some(to));
         }
@@ -62,8 +59,6 @@ impl Workspace {
         let r = self.page_op(format!("Blatt {num} entfernt."), move |s| s.remove_page(num));
         if r.is_ok() {
             self.doc.mark_side();
-            self.doc.locks.clear(num);
-            let _ = self.doc.save_locks();
             self.doc.sheet_kind_follow(num, None);
             self.doc.plant_pages_follow(num, None);
         }
@@ -91,11 +86,9 @@ impl Workspace {
         let r = self.page_op(msg, move |s| l2.iter().rev().try_for_each(|n| s.remove_page(*n)))?;
         self.doc.mark_side();
         for n in &list {
-            self.doc.locks.clear(*n);
             self.doc.sheet_kind_follow(*n, None);
             self.doc.plant_pages_follow(*n, None);
         }
-        let _ = self.doc.save_locks();
         Ok(PageOut { message: r.message, info: self.info() })
     }
 

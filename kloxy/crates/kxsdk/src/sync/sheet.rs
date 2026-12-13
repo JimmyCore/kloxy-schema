@@ -31,6 +31,7 @@ pub(super) fn sync_sheet<T: SyncStore>(run: &mut Run<T>, a: &Sheet, la: &LookMap
     shapes(run, a, la, link);
     loose_texts(run, a, link);
     order(run, a, link);
+    locks(run, a, link);
 }
 
 /// Pairs the parts of the form that are not paired yet, in the order they have: a sheet made on the same form has the
@@ -527,6 +528,30 @@ pub(super) fn items(m: &Sheet) -> Vec<ElementId> {
 }
 
 /// Brings the elements that are out of order to the front, in the order the source has them.
+/// The elements of both sides that are paired and not the form, as source and target.
+pub(super) fn paired<'a>(a: &'a Sheet, b: &'a Sheet, link: &'a SheetLink) -> impl Iterator<Item = (ElementId, ElementId)> + 'a {
+    a.order.iter().filter(|s| !a.is_form(**s)).filter_map(|s| link.elements.to_target(*s).filter(|t| b.has(*t) && !b.is_form(*t)).map(|t| (*s, t)))
+}
+
+/// Locks in the target what the source has locked, and unlocks what the source has not.
+fn locks<T: SyncStore>(run: &mut Run<T>, a: &Sheet, link: &SheetLink) {
+    let tid = link.target;
+    let Some(b) = run.t.sheet(tid) else { return };
+    let (mut on, mut off) = (Vec::new(), Vec::new());
+    for (s, t) in paired(a, &b, link) {
+        match (a.user_locked.contains(&s), b.user_locked.contains(&t)) {
+            (true, false) => on.push(t),
+            (false, true) => off.push(t),
+            _ => {}
+        }
+    }
+    for (ids, flag) in [(on, true), (off, false)] {
+        if !ids.is_empty() {
+            run.apply(Tally::Lock, Edit::SetLock { sheet: tid, ids, on: flag });
+        }
+    }
+}
+
 fn order<T: SyncStore>(run: &mut Run<T>, a: &Sheet, link: &SheetLink) {
     let tid = link.target;
     let Some(b) = run.t.sheet(tid) else { return };

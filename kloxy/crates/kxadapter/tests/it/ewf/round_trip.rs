@@ -415,6 +415,7 @@ fn what_ewf_cannot_hold_is_named_in_the_report_and_the_rest_is_written() {
             look: kxkxp::file::TextLook { size_pt: 9.0, font: String::new(), bold: false, italic: false, color: "#000000".into(), align: None, turn_deg: 0.0, line_spacing: 1.0, char_spacing: 0.0 },
             area: None,
             placement: None,
+            user_lock: false,
         },
         Item::Text {
             id: 9004,
@@ -426,6 +427,7 @@ fn what_ewf_cannot_hold_is_named_in_the_report_and_the_rest_is_written() {
             },
             area: None,
             placement: None,
+            user_lock: false,
         },
     ];
     sheet.head.order.extend(extra.iter().map(Item::id));

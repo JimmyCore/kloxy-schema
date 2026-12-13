@@ -25,7 +25,8 @@ fn locked_objects_cannot_be_selected_or_moved_and_are_remembered_in_the_file() {
     exec(&mut w, "edit.selectall");
     assert!(sel.iter().all(|i| !w.sel_ids().contains(i)), "select all leaves out what is locked");
     w.view.clear_selection();
-    // locks are stored in the file and hold after reopening
+    // locks are stored in the file with the schematic and hold after reopening
+    w.save().unwrap();
     let w2 = Workspace::open(&path);
     assert_eq!(w2.doc.locked_set(PAGE).len(), w.doc.locked_set(PAGE).len());
     // unlock without a selection: the object clicked last
@@ -35,6 +36,7 @@ fn locked_objects_cannot_be_selected_or_moved_and_are_remembered_in_the_file() {
     assert!(r.ok, "{}", r.message);
     assert!(w.doc.locked_set(PAGE).is_empty());
     assert!(!w.doc.has_locks(PAGE));
+    w.save().unwrap();
     assert!(Workspace::open(&path).doc.locked_set(PAGE).is_empty(), "the file is empty again");
     w.input(ev("down", p[0], p[1]));
     w.input(ev("up", p[0], p[1]));

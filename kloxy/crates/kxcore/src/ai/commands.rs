@@ -8,7 +8,7 @@
 //!   argument the command does not know is an error that says what it takes.
 //! - The command runs in the task's proposal (created if there is none). Its undo steps merge into it:
 //!   accepting is still one step, discarding takes everything back.
-//! - If a command changes project data beside the schematic (locks, sheet kinds, plants …), the proposal does not cover it:
+//! - If a command changes project data beside the schematic (sheet kinds, plants …), the proposal does not cover it:
 //!   it is taken back at once and the AI gets an error (`Workspace::fold_steps_since`).
 //! - It runs on the task's sheet, with the selection the AI gives (`handles`), and with `AiOrigin` (path protection).
 
