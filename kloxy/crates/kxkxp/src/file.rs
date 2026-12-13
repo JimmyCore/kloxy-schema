@@ -56,6 +56,38 @@ pub struct ProjectFile {
     /// free field of the forms; none = the project has not set any yet
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub attributes: Option<Vec<AttributeRec>>,
+    /// the logo the logo places of the forms show; none = they show none
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub logo: Option<LogoRec>,
+}
+
+/// The logo of the project. Bytes are written one character per byte.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
+pub enum LogoRec {
+    /// lines of text, centred in the logo place
+    Text {
+        lines: Vec<String>,
+        size_pt: f64,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        bold: bool,
+    },
+    /// a PNG file, fitted into the logo place
+    Picture { png: String },
+    /// a drawing stream as EWF draws logos (its `Ext` record)
+    Drawing { ewf: String },
+}
+
+impl LogoRec {
+    /// Bytes as the file keeps them.
+    pub fn text_of(bytes: &[u8]) -> String {
+        bytes.iter().map(|b| *b as char).collect()
+    }
+
+    /// The bytes of a kept string.
+    pub fn bytes_of(text: &str) -> Vec<u8> {
+        text.chars().map(|c| c as u32 as u8).collect()
+    }
 }
 
 /// One attribute of the project.

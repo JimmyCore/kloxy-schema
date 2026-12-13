@@ -121,6 +121,7 @@ mod tests {
             levels: Default::default(),
             tag_profile: String::new(),
             attributes: None,
+            logo: None,
         };
         ProjectData {
             project,

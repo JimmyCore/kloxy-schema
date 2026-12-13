@@ -133,6 +133,7 @@ pub fn project() -> ProjectData {
                 place_parents: [("SGK01".to_string(), "B1".to_string())].into(),
             },
             tag_profile: "81346-2009".into(),
+            logo: Some(LogoRec::Text { lines: vec!["Muster AG".into(), "Zürich".into()], size_pt: 20.0, bold: true }),
             attributes: Some(vec![
                 AttributeRec { label: "Kunde".into(), value: "Muster AG".into(), field: None },
                 AttributeRec { label: "Bearbeiter".into(), value: "A. Muster".into(), field: Some(FieldRec { rect: [10.0, 20.0, 30.0, 8.0], label: "Bearb.".into() }) },

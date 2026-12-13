@@ -41,9 +41,7 @@ fn a_converted_project_opens_with_the_pages_drawings_and_model_of_its_original()
     for num in ewf.doc.page_nums() {
         let (a, b) = (ewf.doc.model(num).expect("model"), k.doc.model(num).expect("model"));
         assert_eq!((&a.order, &a.what), (&b.order, &b.what), "the elements of sheet {num}");
-        // the company logo is not kept with a kloxy project
-        let logos: Vec<_> = a.form_items.iter().filter(|f| f.kind == kxmodel::FormKind::Logo).map(|f| f.id).collect();
-        let drawn = |items: &[kxmodel::draw::Item]| items.iter().filter(|i| !i.obj.is_some_and(|o| logos.contains(&o))).map(|i| i.obj).collect::<Vec<_>>();
+        let drawn = |items: &[kxmodel::draw::Item]| items.iter().map(|i| i.obj).collect::<Vec<_>>();
         let (da, db) = (ewf.doc.page_items(num), k.doc.page_items(num));
         assert_eq!(drawn(&da), drawn(&db), "the draw list of sheet {num}");
         assert_eq!(ewf.doc.header(num), k.doc.header(num), "the head of sheet {num}");

@@ -4,6 +4,7 @@
 //! syncs the twin into the EWF project and saves it as EWF saves.
 
 use super::loss::LossList;
+use super::wide::{logo_into, sidecar_for, WidePrints};
 use kxewf::session::{Session, SymbolLookupFn};
 use kxkxp::io;
 use kxkxp::store::Project;
@@ -42,6 +43,9 @@ pub struct EwfLink {
     /// the EWF project was copied before the first write; later writes make no copy
     #[serde(default)]
     pub backed_up: bool,
+    /// the attributes and the logo as both stores held them at the last sync
+    #[serde(default)]
+    pub wide: WidePrints,
 }
 
 /// Where the twin of the EWF project at `ewf` lies.
@@ -50,7 +54,7 @@ pub fn twin_path(ewf: &Path) -> PathBuf {
 }
 
 /// A short hash of bytes (FNV-1a with the length), enough to tell that a file changed.
-fn hash(bytes: &[u8]) -> String {
+pub(super) fn hash(bytes: &[u8]) -> String {
     let h = bytes.iter().fold(0xcbf29ce484222325u64, |h, b| (h ^ *b as u64).wrapping_mul(0x100000001b3));
     format!("{}-{h:016x}", bytes.len())
 }
@@ -89,7 +93,17 @@ impl EwfLink {
     /// The link of a twin whose EWF project is `ewf`: the files as they are now.
     fn new(ewf: &Path, ids: IdMap) -> Result<EwfLink, String> {
         let name = ewf.file_name().ok_or("Das EWF-Projekt hat keinen Namen.")?.to_string_lossy().to_string();
-        Ok(EwfLink { format: LINK_FORMAT.into(), version: LINK_VERSION, ewf: name, hashes: hash_files(ewf)?, twin_hashes: BTreeMap::new(), ewf_prints: BTreeMap::new(), ids, backed_up: false })
+        Ok(EwfLink {
+            format: LINK_FORMAT.into(),
+            version: LINK_VERSION,
+            ewf: name,
+            hashes: hash_files(ewf)?,
+            twin_hashes: BTreeMap::new(),
+            ewf_prints: BTreeMap::new(),
+            ids,
+            backed_up: false,
+            wide: WidePrints::default(),
+        })
     }
 
     /// The link kept in the twin folder `kxs`; `None` when the folder has none.
@@ -151,6 +165,7 @@ pub fn open_twin(ewf: &Path, lookup: Option<SymbolLookupFn>) -> Result<Twin, Str
         let mut link = EwfLink::new(ewf, IdMap::identity(&mut project))?;
         link.twin_hashes = hash_twin(&kxs);
         link.ewf_prints = fingerprints(&mut s);
+        link.wide = WidePrints::of(&project);
         link.write(&kxs)?;
         return Ok(Twin { project, kxs, link, state: TwinState::Made });
     }
@@ -205,6 +220,7 @@ fn sync_into(project: &mut Project, s: &mut Session, hint: &IdMap) -> (IdMap, Re
             report.refused.push(Refusal { sheet: None, edit: "project text".into(), error: EditError::Refused(e.to_string()) });
         }
     }
+    report.refused.extend(logo_into(project, s));
     (map, report)
 }
 
@@ -228,6 +244,8 @@ pub fn write_back_with(project: &mut Project, link: &mut EwfLink, lookup: Option
     }
     let ewf = link.ewf_of(&kxs);
     let mut s = open_session(&ewf, lookup.clone())?;
+    // the attributes are read before the project texts of the twin are set
+    let sidecar = sidecar_for(project.project_texts(), project.attributes(), &s);
     let (ids, report) = sync_into(project, &mut s, &link.ids);
     link.ids = ids;
     if plan {
@@ -248,8 +266,12 @@ pub fn write_back_with(project: &mut Project, link: &mut EwfLink, lookup: Option
     } else {
         link.ewf_prints = fingerprints(&mut s);
     }
+    if let Some((path, kp)) = sidecar {
+        kp.save(&path).map_err(|e| format!("Die Attribute liessen sich nicht in {} schreiben: {e}", path.display()))?;
+    }
     link.hashes = hash_files(&ewf)?;
     link.twin_hashes = hash_twin(&kxs);
+    link.wide = WidePrints::of(project);
     link.write(&kxs)?;
     Ok(WriteBack::Done { saved, sheets: report.touched.len(), losses })
 }

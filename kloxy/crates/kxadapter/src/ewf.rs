@@ -21,6 +21,7 @@ mod symbol;
 mod template;
 mod to_ewf;
 mod twin;
+mod wide;
 
 pub use adapter::EwfAdapter;
 pub use loss::{Loss, LossKind, LossList};
@@ -30,6 +31,7 @@ pub use symbol::{read_symbol, write_symbol};
 pub use template::{template_from_ewd, template_of, template_to_ewd};
 pub use to_ewf::{folder_to_ewf, to_ewf};
 pub use twin::{hash_files, hash_twin, losses, open_twin, terminal_plan_stale, twin_path, write_back, write_back_with, EwfLink, Twin, TwinState, WriteBack, LINK_FILE};
+pub use wide::{logo_of, logo_rec, WidePrints};
 
 /// Counts of things lost on a sheet, by German description.
 #[derive(Default)]
@@ -302,23 +304,6 @@ fn sheet_head(m: &Sheet, number: i64, settings: PageSettings, created: String) -
     }
 }
 
-/// The attributes of the sidecar that are not one of the three project texts, which the project keeps itself.
-fn attributes_rec(kp: &kxsdk::project::sidecar::KProject) -> Vec<file::AttributeRec> {
-    use kxsdk::project::sidecar::Target;
-    kp.attributes
-        .iter()
-        .filter(|a| !matches!(a.target, Target::Header(_)))
-        .map(|a| file::AttributeRec {
-            label: a.label.clone(),
-            value: a.value.clone(),
-            field: match &a.target {
-                Target::Field { rect, label } => Some(file::FieldRec { rect: *rect, label: label.clone() }),
-                _ => None,
-            },
-        })
-        .collect()
-}
-
 /// The names the sidecar keeps for plants and places.
 fn levels_rec(kp: &kxsdk::project::sidecar::KProject) -> file::Levels {
     file::Levels { plant_names: kp.anlagen.clone(), plant_functions: kp.functions.clone(), place_parents: kp.locations.clone() }
@@ -465,7 +450,8 @@ pub fn to_kloxy(s: &mut Session) -> Converted {
         texts: s.project_header(),
         levels: kp.as_ref().map(levels_rec).unwrap_or_default(),
         tag_profile: kp.as_ref().map(|k| k.tag_profile.clone()).unwrap_or_default(),
-        attributes: kp.as_ref().map(attributes_rec),
+        attributes: kp.as_ref().map(wide::attributes_rec),
+        logo: s.logo().as_ref().map(wide::logo_rec),
     };
     let mut notes: Vec<String> = lost.0.iter().map(|(what, n)| format!("{n} × {what}: als Element ohne Typ behalten")).collect();
     if sheets.iter().any(|f| f.head.wire_origin == file::Origin::Estimated) {
@@ -514,6 +500,7 @@ pub fn capture(s: &mut Session, page: i64, ids: &[ElementId]) -> Option<Drawing>
         levels: Default::default(),
         tag_profile: String::new(),
         attributes: None,
+        logo: None,
     };
     Some(Drawing::of(&f, &ProjectData { project, devices, cables, placements, potentials: Vec::new(), symbols, forms: Vec::new() }, ids))
 }

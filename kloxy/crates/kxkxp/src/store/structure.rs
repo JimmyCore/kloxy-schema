@@ -2,7 +2,7 @@
 //! the kind of a sheet the user chose.
 
 use super::Project;
-use crate::file::{AttributeRec, Levels};
+use crate::file::{AttributeRec, Levels, LogoRec};
 use crate::map;
 use kxmodel::edit::EditError;
 use kxmodel::{Known, SheetId, SheetKind};
@@ -54,6 +54,16 @@ impl Project {
     pub fn set_attributes(&mut self, attributes: Vec<AttributeRec>) -> bool {
         let new = Some(attributes);
         std::mem::replace(&mut self.folder.data.project.attributes, new.clone()) != new
+    }
+
+    /// The logo the forms show; `None` while the project has none.
+    pub fn logo(&self) -> Option<&LogoRec> {
+        self.folder.data.project.logo.as_ref()
+    }
+
+    /// Sets the logo (`None` takes it away); returns whether that changed anything. The caller has the sheets drawn again.
+    pub fn set_logo(&mut self, logo: Option<LogoRec>) -> bool {
+        std::mem::replace(&mut self.folder.data.project.logo, logo.clone()) != logo
     }
 
     /// Sets the kind of `sheet` by choice (`Some`) or leaves it to be estimated from the drawing (`None`); returns

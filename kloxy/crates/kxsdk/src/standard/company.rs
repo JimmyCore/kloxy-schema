@@ -7,7 +7,7 @@
 //! in main.ewm, project header / free form fields, ordinary objects).
 
 use crate::project::sidecar::{apply_attributes, Attribute, Target};
-use kxewf::session::{Session, TextLogo};
+use kxewf::session::{canonical_png, Logo, Session, TextLogo};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
@@ -70,6 +70,16 @@ impl CompanyProfile {
         let tmp = dir.join(format!("{FILE}.tmp~"));
         std::fs::write(&tmp, d)?;
         std::fs::rename(tmp, dir.join(FILE))
+    }
+
+    /// The logo the profile asks for: the picture when it has one (read from `dir`), else its text; `None` when it asks
+    /// for neither.
+    pub fn logo(&self, dir: &Path) -> std::io::Result<Option<Logo>> {
+        if let Some(img) = &self.logo_image {
+            return Ok(Some(Logo::Picture(canonical_png(&std::fs::read(dir.join(img))?)?)));
+        }
+        let lines: Vec<String> = self.logo_lines.iter().filter(|l| !l.trim().is_empty()).cloned().collect();
+        Ok((!lines.is_empty()).then_some(Logo::Text(TextLogo { lines, size: self.logo_size, bold: self.logo_bold })))
     }
 
     /// Writes logo and company texts into the schema. Returns changes.

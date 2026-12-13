@@ -220,6 +220,54 @@ fn a_device_moved_in_macschema_is_taken_over_when_the_project_opens() {
     assert_eq!(Workspace::open(p.path()).doc.twin.as_ref().unwrap().state, kxadapter::ewf::TwinState::Reused);
 }
 
+/// The EWF project edited the way MacSchema would: a text logo and a row in its sidecar.
+fn logo_in_macschema(ewf: &Path, name: &str) {
+    use kxsdk::project::sidecar::{schema_path, sidecar_path, Attribute, KProject, Target};
+    let mut s = Session::open(ewf).unwrap();
+    assert!(s.set_text_logo(&kxewf::session::TextLogo { lines: vec![name.into()], size: 22.0, bold: true }));
+    s.save().unwrap();
+    let path = sidecar_path(&schema_path(&s).unwrap());
+    let mut kp = KProject::load(&path).unwrap_or_default();
+    kp.attributes.push(Attribute { label: "Bauherr".into(), value: name.into(), target: Target::None });
+    kp.save(&path).unwrap();
+}
+
+#[test]
+fn a_logo_and_an_attribute_set_in_macschema_are_taken_over_when_the_project_opens() {
+    let _settings = SettingsHere::enter();
+    switch(true);
+    let p = kxtest::Projekt::mehrzweckhalle("twin-reread-logo");
+    assert!(Workspace::open(p.path()).doc.kloxy.as_ref().unwrap().logo().is_some(), "the sample has its text logo");
+    logo_in_macschema(p.path(), "Neue AG");
+    let w = Workspace::open(p.path());
+    let notice = w.info().notice.expect("a notice");
+    assert!(notice.contains("übernommen: Attribute, Logo") || notice.contains("übernommen: Logo"), "{notice}");
+    let k = w.doc.kloxy.as_ref().unwrap();
+    assert!(matches!(k.logo(), Some(kxkxp::file::LogoRec::Text { lines, .. }) if lines == &["Neue AG"]), "{:?}", k.logo());
+    assert!(k.attributes().is_some_and(|a| a.iter().any(|r| r.label == "Bauherr" && r.value == "Neue AG")), "{:?}", k.attributes());
+    assert!(w.info().dirty, "what came over is not saved yet");
+}
+
+#[test]
+fn a_logo_set_in_macschema_and_in_kloxy_stays_the_one_of_kloxy_and_is_named() {
+    let _settings = SettingsHere::enter();
+    switch(true);
+    let p = kxtest::Projekt::mehrzweckhalle("twin-reread-logo-both");
+    let firm = kxtest::Temp::new("twin-reread-logo-both-dir");
+    let _firm = kxcore::projdata::CompanyDirHere::enter(firm.path());
+    let profile = kxsdk::standard::company::CompanyProfile { logo_lines: vec!["Kloxy AG".into()], ..Default::default() };
+    profile.save(firm.path()).unwrap();
+    let mut w = Workspace::open(p.path());
+    assert!(kxcore::exec_arg(&mut w, "proj.company", Some("anwenden")).ok);
+    save_twin_only(&mut w);
+    drop(w);
+    logo_in_macschema(p.path(), "Ewf AG");
+    let w = Workspace::open(p.path());
+    let notice = w.info().notice.expect("a notice");
+    assert!(notice.contains("Das Logo wurde in beiden Projekten geändert"), "{notice}");
+    assert!(matches!(w.doc.kloxy.as_ref().unwrap().logo(), Some(kxkxp::file::LogoRec::Text { lines, .. }) if lines == &["Kloxy AG"]));
+}
+
 /// A sheet that was changed in kloxy (saved in the twin only) and in MacSchema: opened, with the conflict.
 fn conflict(tag: &str) -> (kxtest::Projekt, Workspace, ElementId, kxmodel::P) {
     let p = kxtest::Projekt::mehrzweckhalle(tag);

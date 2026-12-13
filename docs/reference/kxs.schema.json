@@ -8490,6 +8490,82 @@
         },
         "type": "object"
       },
+      "LogoRec": {
+        "description": "The logo of the project. Bytes are written one character per byte.",
+        "oneOf": [
+          {
+            "additionalProperties": false,
+            "description": "lines of text, centred in the logo place",
+            "properties": {
+              "bold": {
+                "type": "boolean"
+              },
+              "lines": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "size_pt": {
+                "format": "double",
+                "type": "number"
+              },
+              "type": {
+                "enum": [
+                  "text"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "lines",
+              "size_pt",
+              "type"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "description": "a PNG file, fitted into the logo place",
+            "properties": {
+              "png": {
+                "type": "string"
+              },
+              "type": {
+                "enum": [
+                  "picture"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "png",
+              "type"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "description": "a drawing stream as EWF draws logos (its `Ext` record)",
+            "properties": {
+              "ewf": {
+                "type": "string"
+              },
+              "type": {
+                "enum": [
+                  "drawing"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "ewf",
+              "type"
+            ],
+            "type": "object"
+          }
+        ]
+      },
       "PathTags": {
         "additionalProperties": false,
         "description": "How tagging by path names the devices.",
@@ -8580,6 +8656,17 @@
           }
         ],
         "description": "what the project calls its plants and places"
+      },
+      "logo": {
+        "anyOf": [
+          {
+            "$ref": "#/definitions/LogoRec"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "description": "the logo the logo places of the forms show; none = they show none"
       },
       "name": {
         "type": "string"

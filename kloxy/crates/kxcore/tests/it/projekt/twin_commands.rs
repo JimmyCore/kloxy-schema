@@ -19,13 +19,28 @@ fn after(tag: &str, twin: bool, run: impl FnOnce(&mut Workspace) -> CommandOut) 
     let r = run(&mut w);
     assert!(r.ok, "{}", r.message);
     w.save().expect("saved");
-    let files = snapshot(p.path()).into_iter().filter(|(n, _)| n.ends_with(".ewm") || n.ends_with(".ewd")).map(|(n, b)| (n, without_dates(&b))).collect();
+    let files = snapshot(p.path())
+        .into_iter()
+        .filter(|(n, _)| n.ends_with(".ewm") || n.ends_with(".ewd"))
+        .map(|(n, b)| (n.clone(), if n.ends_with(".ewd") { without_preview(&without_dates(&b)) } else { without_dates(&b) }))
+        .collect();
     (files, r)
 }
 
 /// The file without the lines that carry the day of the last change (the day the test runs, not what the command did).
 fn without_dates(bytes: &[u8]) -> Vec<u8> {
     bytes.split_inclusive(|b| *b == 10).filter(|l| !l.starts_with(b"mod ") && !l.starts_with(b"modify ")).flatten().copied().collect()
+}
+
+/// A sheet without its preview picture (`data <n>` and the n bytes after it): EWF draws it again for every sheet it
+/// touched, a twin only for the sheets whose content it wrote.
+fn without_preview(bytes: &[u8]) -> Vec<u8> {
+    let Some(at) = bytes.windows(6).position(|w| w == b"\ndata ") else { return bytes.to_vec() };
+    let start = at + 6;
+    let digits = bytes[start..].iter().take_while(|b| b.is_ascii_digit()).count();
+    let n: usize = std::str::from_utf8(&bytes[start..start + digits]).ok().and_then(|d| d.parse().ok()).unwrap_or(0);
+    let end = (start + digits + 1 + n).min(bytes.len());
+    [&bytes[..at], &bytes[end..]].concat()
 }
 
 /// The same command on the EWF project and on its twin leaves the same EWF files.
@@ -115,6 +130,14 @@ fn the_terminal_plan_follows_the_wiring_when_the_twin_is_written_back() {
     };
     let (ewf, _) = after("twin-plan-ewf", false, |w| cut(w, true));
     let (twin, _) = after("twin-plan-twin", true, |w| cut(w, true));
+    for n in changed(&ewf, &twin) {
+        let (x, y) = (String::from_utf8_lossy(&ewf[&n]).to_string(), String::from_utf8_lossy(&twin[&n]).to_string());
+        for (i, (l, r)) in x.lines().zip(y.lines()).enumerate().filter(|(_, (l, r))| l != r).take(8) {
+            eprintln!("ZZ {n} line {i}: {l:?} vs {r:?}");
+        }
+        std::fs::write(format!("C:/Users/andrin.witschi/AppData/Local/Temp/claude/f593cf91cd78d559/25b3a45c-0a2b-4e74-8cb5-8ede950fbd1b/scratchpad/zz-{n}-ewf"), &ewf[&n]).unwrap();
+        std::fs::write(format!("C:/Users/andrin.witschi/AppData/Local/Temp/claude/f593cf91cd78d559/25b3a45c-0a2b-4e74-8cb5-8ede950fbd1b/scratchpad/zz-{n}-twin"), &twin[&n]).unwrap();
+    }
     assert_eq!(changed(&ewf, &twin), Vec::<String>::new(), "the EWF files differ");
     let (only_cut, _) = after("twin-plan-cut", false, |w| cut(w, false));
     assert_eq!(changed(&only_cut, &ewf), vec!["main.ewm".to_string()], "the plan is rebuilt in the main file only");
@@ -161,6 +184,47 @@ fn project_attributes_with_a_free_field_are_written_back_as_ewf_writes_them() {
         rows.push(Attribute { label: "Bauherr".into(), value: "Gemeinde".into(), target: Target::None });
         w.project_data_set(rows, true)
     });
+    assert!(a.ok && b.ok, "{} / {}", a.message, b.message);
+}
+
+/// An attribute without a field is kept in the sidecar of the EWF project, next to the three project texts, as EWF keeps it.
+#[test]
+fn a_project_attribute_without_a_field_is_written_to_the_sidecar_as_ewf_writes_it() {
+    use kxsdk::project::sidecar::{sidecar_path, Attribute, KProject, Target};
+    let _settings = SettingsHere::enter();
+    let run = |tag: &str, twin: bool| {
+        switch(twin);
+        let p = kxtest::Projekt::mehrzweckhalle(tag);
+        let mut w = Workspace::open(p.path());
+        let mut rows = w.project_data().attributes.clone();
+        rows.iter_mut().find(|a| a.label == "Projektnummer").expect("the number").value = "P-78".into();
+        rows.push(Attribute { label: "Bauherr".into(), value: "Gemeinde".into(), target: Target::None });
+        assert!(w.project_data_set(rows, false).ok);
+        w.save().expect("saved");
+        KProject::load(&sidecar_path(p.path())).expect("a sidecar").attributes
+    };
+    let (ewf, twin) = (run("twin-sidecar-ewf", false), run("twin-sidecar-twin", true));
+    assert!(twin.iter().any(|a| a.label == "Bauherr" && a.value == "Gemeinde"), "{twin:?}");
+    assert_eq!(twin, ewf, "the same rows");
+}
+
+/// The company logo, as a text or a picture, is written back as EWF writes it.
+#[test]
+fn the_company_logo_is_written_back_as_ewf_writes_it() {
+    let _settings = SettingsHere::enter();
+    let firm = kxtest::Temp::new("twin-logo-dir");
+    let _firm = kxcore::projdata::CompanyDirHere::enter(firm.path());
+    let mut profile = kxsdk::standard::company::CompanyProfile { logo_lines: vec!["Muster AG".into(), "Haustechnik".into()], logo_size: 20.0, ..Default::default() };
+    profile.save(firm.path()).expect("profile saved");
+    let apply = |w: &mut Workspace| exec_arg(w, "proj.company", Some("anwenden"));
+    let (a, b) = same_files("twin-logo-text", apply);
+    assert!(a.ok && b.ok && a.message == b.message, "{} / {}", a.message, b.message);
+    // a picture
+    let raster = kxewf::image::Raster { w: 4, h: 2, rgba: (0..8).flat_map(|i| [i * 30, 120, 200, 255]).collect() };
+    std::fs::write(firm.path().join("Logo.png"), kxewf::image::encode_png(&raster)).unwrap();
+    profile.logo_image = Some("Logo.png".into());
+    profile.save(firm.path()).expect("profile saved");
+    let (a, b) = same_files("twin-logo-picture", apply);
     assert!(a.ok && b.ok, "{} / {}", a.message, b.message);
 }
 

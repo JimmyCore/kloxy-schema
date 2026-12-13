@@ -42,6 +42,9 @@ fn reread_note(r: &Reread) -> Option<String> {
     if !r.taken.is_empty() {
         parts.push(format!("Aus MacSchema übernommen: {}.", sheets(r.taken.iter().map(|t| t.number).collect())));
     }
+    if !r.project_taken.is_empty() {
+        parts.push(format!("Aus MacSchema übernommen: {}.", r.project_taken.join(", ")));
+    }
     if !r.kept.is_empty() {
         parts.push(format!("Nur in kloxy geändert, geht beim Speichern ins EWF-Projekt: {}.", sheets(r.kept.clone())));
     }
@@ -79,7 +82,7 @@ impl Workspace {
             match kxadapter::ewf::reread(&mut twin.project, &mut twin.link, Some(w.doc.book.lookup())) {
                 Ok(r) => {
                     w.doc.open_notice = reread_note(&r);
-                    unsaved = !r.taken.is_empty() || !r.kept.is_empty();
+                    unsaved = !r.taken.is_empty() || !r.kept.is_empty() || !r.project_taken.is_empty();
                     pending = r.conflicts;
                 }
                 Err(e) => {
@@ -212,10 +215,17 @@ mod tests {
             taken: vec![Taken { number: 102, change: SheetChange::Changed }, Taken { number: 104, change: SheetChange::Added }],
             kept: vec![103],
             conflicts: vec![Conflict { number: 105, title: "x".into(), sheet: None, ewf: SheetChange::Changed }],
+            project_taken: vec!["Logo".into()],
             left: vec![],
         };
         let n = reread_note(&r).unwrap();
-        assert!(n.contains("übernommen: Blätter 102, 104.") && n.contains("kloxy geändert, geht beim Speichern ins EWF-Projekt: Blatt 103.") && n.contains("bitte wählen: Blatt 105."), "{n}");
+        assert!(
+            n.contains("übernommen: Blätter 102, 104.")
+                && n.contains("kloxy geändert, geht beim Speichern ins EWF-Projekt: Blatt 103.")
+                && n.contains("bitte wählen: Blatt 105.")
+                && n.contains("übernommen: Logo."),
+            "{n}"
+        );
         assert_eq!(reread_note(&Reread::default()), None);
     }
 

@@ -220,3 +220,28 @@ fn project_attributes_are_read_back_and_a_project_without_them_writes_no_key() {
     assert!(!text_of(without.path(), "project.json").contains("attributes"));
     assert_eq!(Folder::open(without.path()).unwrap().data.project.attributes, None);
 }
+
+#[test]
+fn a_project_logo_is_read_back_and_a_project_without_one_writes_no_key() {
+    let with = Dir::new("logo-with");
+    Folder::create(with.path(), project()).save().unwrap();
+    assert!(text_of(with.path(), "project.json").contains(r#""logo""#));
+    assert_eq!(Folder::open(with.path()).unwrap().data.project.logo, project().project.logo);
+    assert!(project().project.logo.is_some());
+
+    // a picture keeps every byte, a drawing its stream
+    let mut data = project();
+    let bytes: Vec<u8> = (0..=255).collect();
+    data.project.logo = Some(LogoRec::Picture { png: LogoRec::text_of(&bytes) });
+    let pic = Dir::new("logo-picture");
+    Folder::create(pic.path(), data).save().unwrap();
+    let back = Folder::open(pic.path()).unwrap().data.project.logo;
+    assert!(matches!(&back, Some(LogoRec::Picture { png }) if LogoRec::bytes_of(png) == bytes), "{back:?}");
+
+    let without = Dir::new("logo-without");
+    let mut data = project();
+    data.project.logo = None;
+    Folder::create(without.path(), data).save().unwrap();
+    assert!(!text_of(without.path(), "project.json").contains("logo"));
+    assert_eq!(Folder::open(without.path()).unwrap().data.project.logo, None);
+}

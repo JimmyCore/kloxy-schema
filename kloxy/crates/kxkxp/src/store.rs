@@ -495,7 +495,7 @@ impl Project {
         };
         let kept = f.head.form.as_ref().and_then(|n| self.folder.data.forms.iter().find(|r| &r.name == n)).and_then(file::FormRec::definition);
         let form = match (self.forms.as_deref(), kept) {
-            (Some(r), Some(def)) => r.drawing(&def, &crate::draw::field_texts(f)),
+            (Some(r), Some(def)) => r.drawing(&def, &crate::draw::field_texts(f), self.folder.data.project.logo.as_ref()),
             _ => Vec::new(),
         };
         Some(crate::draw::sheet_items(f, &symbol, &form))

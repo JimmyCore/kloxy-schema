@@ -5,14 +5,18 @@
 use crate::doc::Doc;
 use crate::draw::{object_prims, LogoResolver, Prim};
 use crate::raw::{Item, ParseError};
+use crate::session::{show_logo, Logo};
 use kxmodel::ElementId;
 
 /// The objects `ids` of `doc` in sheet order, fields emptied, in a document with only the head of `doc` (without
 /// number and dates) and these objects.
 pub fn form_definition(doc: &Doc, ids: &[ElementId]) -> Vec<u8> {
+    // a picture logo goes back to the logo object: the form keeps no pictures, the project keeps the logo
+    let mut source = doc.clone();
+    crate::session::logo_objects_back(&mut source);
     let mut form = doc.clone();
     let enc = form.enc;
-    form.objects = doc
+    form.objects = source
         .objs(ids)
         .into_iter()
         .cloned()
@@ -47,7 +51,17 @@ fn head() -> Vec<u8> {
 /// The primitives of every object of the form `body`, in its order; the field at position `k` shows `texts[k]` where
 /// given. Logos come from `logos`.
 pub fn form_prims(body: &[u8], texts: &[(usize, String)], logos: &dyn LogoResolver) -> Result<Vec<Vec<Prim>>, ParseError> {
+    prims_of(Doc::parse(body)?, texts, logos)
+}
+
+/// As [`form_prims`] with the logo of the project: the logo places of the form show `logo`.
+pub fn form_prims_with_logo(body: &[u8], texts: &[(usize, String)], logo: Option<&Logo>) -> Result<Vec<Vec<Prim>>, ParseError> {
     let mut doc = Doc::parse(body)?;
+    let shown = logo.and_then(|l| show_logo(&mut doc, l));
+    prims_of(doc, texts, shown.as_ref().map(|l| l as &dyn LogoResolver).unwrap_or(&()))
+}
+
+fn prims_of(mut doc: Doc, texts: &[(usize, String)], logos: &dyn LogoResolver) -> Result<Vec<Vec<Prim>>, ParseError> {
     let enc = doc.enc;
     for (k, t) in texts {
         if let Some(o) = doc.objects.get_mut(*k) {

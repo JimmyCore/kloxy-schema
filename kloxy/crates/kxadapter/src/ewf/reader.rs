@@ -100,8 +100,8 @@ impl FormReader for EwfForms {
         Ok(MadeSheet { sheet: SheetFile { head, items }, form: kept })
     }
 
-    fn drawing(&self, form: &FormDef, texts: &[(usize, String)]) -> Vec<Vec<Prim>> {
-        // company logos are not kept with the project
-        form.body.ewf().and_then(|bytes| kxewf::formdef::form_prims(bytes, texts, &()).ok()).unwrap_or_default()
+    fn drawing(&self, form: &FormDef, texts: &[(usize, String)], logo: Option<&kxkxp::file::LogoRec>) -> Vec<Vec<Prim>> {
+        let logo = logo.and_then(super::wide::logo_of);
+        form.body.ewf().and_then(|bytes| kxewf::formdef::form_prims_with_logo(bytes, texts, logo.as_ref()).ok()).unwrap_or_default()
     }
 }
