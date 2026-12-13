@@ -3,6 +3,7 @@
 // `crates/kxcore/src/{checks,standard,sim,revview}.rs`; die Tauri-Seite steht in `src-tauri/src/cmds_check.rs`.
 // Geändert wird über die Kernbefehle (`proj.designations.apply`, …) oder über Antworten mit `CommandOut`.
 
+import type { TerminalInsert } from "../settings/ipc";
 import { invoke } from "@tauri-apps/api/core";
 import type { CommandOut } from "../ipc";
 
@@ -81,7 +82,8 @@ export interface Standard {
   grid: number;
   check_terminals: boolean;
   terminal_tolerance: number;
-  terminal_insert: "next" | "between";
+  terminal_insert?: TerminalInsert | null;
+  terminal_insert_locked: boolean;
   check_bands: boolean;
   bands: { cable: number; device: number };
   check_tags: boolean;

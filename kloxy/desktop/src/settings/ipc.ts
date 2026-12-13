@@ -1,6 +1,7 @@
 // Read models and patches for the settings and project dialogs.
 
 import { invoke } from "@tauri-apps/api/core";
+import type { CommandOut } from "../ipc";
 
 // ---------------------------------------------------------------- Settings
 
@@ -82,8 +83,16 @@ export interface ChoiceSetting<T extends string> {
   options: { value: T; label: string }[];
 }
 
+export type TerminalInsert = "next" | "between";
+
+export interface TerminalNumbering {
+  effective: { value: TerminalInsert; origin: "default" | "company" | "project"; locked: boolean };
+  project: string | null;
+}
+
 export interface Settings extends SettingValues {
   choices: {
+    "numbering.terminal_insert": ChoiceSetting<TerminalInsert>;
     "ui.scroll": ChoiceSetting<UiSettings["scroll"]>;
     "sheet.grid_style": ChoiceSetting<GridStyle>;
     "sheet.crosshair": ChoiceSetting<Crosshair>;
@@ -215,6 +224,8 @@ export interface FolderTree {
 }
 
 export const settingsIpc = {
+  terminalNumbering: () => invoke<TerminalNumbering>("terminal_numbering_get"),
+  setTerminalNumbering: (project: string, value: TerminalInsert | null) => invoke<CommandOut>("terminal_numbering_set", { project, value }),
   get: () => invoke<Settings>("settings_get"),
   resolved: () => invoke<Resolved>("settings_resolved"),
   set: (patch: SettingsPatch) => invoke<Settings>("settings_set", { patch }),

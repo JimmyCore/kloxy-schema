@@ -165,6 +165,7 @@ pub fn proj_company(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     }
     if let Some(d) = get(&args, &["firmenordner"]) {
         set_company_dir(if d.trim().is_empty() { None } else { Some(PathBuf::from(d.trim())) });
+        w.doc.refresh_numbering();
     }
     let dir = get(&args, &["ordner", "dir"]).filter(|d| !d.trim().is_empty()).map(PathBuf::from).unwrap_or_else(company_dir);
     let (mut cp, _) = pd::load_company(&dir);

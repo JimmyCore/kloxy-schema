@@ -57,6 +57,9 @@ pub struct Head {
     pub client_profile: String,
     /// version of the company standard the project follows
     pub standard_version: String,
+    /// Project override for numbering newly inserted terminals. Absent values inherit the company rule.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub terminal_insert: Option<kxmodel::placing::TerminalInsert>,
 }
 
 impl Head {

@@ -1,44 +1,48 @@
 //! Choice definitions shared by the settings window, file reader and command parser.
 
+use kxmodel::placing::TerminalInsert;
 use serde::Serialize;
 
-#[derive(Serialize)]
-pub struct Choice {
-    pub value: &'static str,
+#[derive(Debug, Serialize)]
+pub struct Choice<T = &'static str> {
+    pub value: T,
     pub label: &'static str,
 }
 
-const fn choice(value: &'static str, label: &'static str) -> Choice {
+const fn choice<T>(value: T, label: &'static str) -> Choice<T> {
     Choice { value, label }
 }
 
-#[derive(Serialize)]
+#[derive(Debug, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Scope {
     User,
+    Company,
+    Project,
 }
 
-#[derive(Serialize)]
+#[derive(Debug, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Effect {
     View,
+    NewWork,
 }
 
-#[derive(Serialize)]
-pub struct ChoiceSetting {
+#[derive(Debug, Serialize)]
+pub struct ChoiceSetting<T: 'static = &'static str> {
     pub label: &'static str,
     pub help: &'static str,
     pub synonyms: &'static [&'static str],
-    pub default: &'static str,
-    pub options: &'static [Choice],
-    pub scope: Scope,
+    pub default: T,
+    pub options: &'static [Choice<T>],
+    pub scopes: &'static [Scope],
     pub lockable: bool,
     pub effect: Effect,
 }
 
 impl ChoiceSetting {
     const fn user_view(label: &'static str, help: &'static str, synonyms: &'static [&'static str], options: &'static [Choice]) -> Self {
-        Self { label, help, synonyms, default: options[0].value, options, scope: Scope::User, lockable: false, effect: Effect::View }
+        Self { label, help, synonyms, default: options[0].value, options, scopes: &[Scope::User], lockable: false, effect: Effect::View }
     }
 
     fn accepts(&self, value: &str) -> bool {
@@ -61,7 +65,7 @@ impl ChoiceSetting {
     }
 }
 
-#[derive(Serialize)]
+#[derive(Debug, Serialize)]
 pub struct ChoiceRegistry {
     #[serde(rename = "ui.scroll")]
     pub scroll: ChoiceSetting,
@@ -69,6 +73,8 @@ pub struct ChoiceRegistry {
     pub grid_style: ChoiceSetting,
     #[serde(rename = "sheet.crosshair")]
     pub crosshair: ChoiceSetting,
+    #[serde(rename = "numbering.terminal_insert")]
+    pub terminal_insert: ChoiceSetting<TerminalInsert>,
 }
 
 pub const SCROLL_MODES: [&str; 2] = ["fliessend", "seite"];
@@ -77,6 +83,16 @@ pub const GRID_STYLES: [&str; 3] = ["punkte", "kreuze", "linien"];
 pub const CROSSHAIRS: [&str; 3] = ["klein", "ganz", "aus"];
 
 pub static CHOICES: ChoiceRegistry = ChoiceRegistry {
+    terminal_insert: ChoiceSetting {
+        label: "Eingefügte Klemme",
+        help: "Nummer einer neuen Klemme zwischen zwei Klemmen derselben Leiste",
+        synonyms: &["Klemmennummer", "Zwischennummer", "terminal numbering"],
+        default: TerminalInsert::Next,
+        options: &[choice(TerminalInsert::Next, TerminalInsert::Next.choice().1), choice(TerminalInsert::Between, TerminalInsert::Between.choice().1)],
+        scopes: &[Scope::Company, Scope::Project],
+        lockable: true,
+        effect: Effect::NewWork,
+    },
     scroll: ChoiceSetting::user_view(
         "Scrollen",
         "Mit dem Mausrad fliessend scrollen oder blattweise wechseln",

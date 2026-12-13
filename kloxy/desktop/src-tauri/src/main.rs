@@ -55,6 +55,8 @@ fn main() {
             cmds_settings::pin_overlay,
             cmds_settings::settings_resolved,
             cmds_settings::settings_set,
+            cmds_settings::terminal_numbering_get,
+            cmds_settings::terminal_numbering_set,
             cmds_settings::context_items,
             cmds_settings::typical_list,
             cmds_settings::rename_info,

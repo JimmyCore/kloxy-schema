@@ -40,10 +40,19 @@ impl ProjectStamp {
 impl Standard {
     /// Reads the standard; `None` if there is none yet.
     pub fn load(company: &Path) -> Option<Standard> {
-        let b = std::fs::read(standard_dir(company).join(FILE)).ok()?;
-        let mut s: Standard = serde_json::from_slice(&b).ok()?;
-        s.complete();
-        Some(s)
+        Self::try_load(company).ok().flatten()
+    }
+
+    /// Distinguish a missing company standard from one whose locks cannot be read.
+    pub fn try_load(company: &Path) -> std::io::Result<Option<Standard>> {
+        let bytes = match std::fs::read(standard_dir(company).join(FILE)) {
+            Ok(bytes) => bytes,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+            Err(e) => return Err(e),
+        };
+        let mut standard: Standard = serde_json::from_slice(&bytes)?;
+        standard.complete();
+        Ok(Some(standard))
     }
 
     /// Adds missing text kinds (older file, edited by hand).
@@ -59,7 +68,7 @@ impl Standard {
     /// opening: if someone else saved in the meantime, it is refused (no
     /// lock files, as with the catalogue).
     pub fn save_new_version(&mut self, company: &Path, expected: u32, note: &str, date: &str) -> std::io::Result<u32> {
-        let cur = Standard::load(company).map(|s| s.version).unwrap_or(0);
+        let cur = Standard::try_load(company)?.map(|s| s.version).unwrap_or(0);
         if cur != expected {
             return Err(std::io::Error::other(format!("Der Standard wurde inzwischen geändert (Version {cur}). Bitte neu laden.")));
         }
@@ -72,5 +81,38 @@ impl Standard {
         std::fs::write(&tmp, serde_json::to_vec_pretty(self).map_err(std::io::Error::other)?)?;
         std::fs::rename(tmp, dir.join(FILE))?;
         Ok(self.version)
+    }
+}
+
+#[cfg(test)]
+mod numbering_tests {
+    use super::*;
+    use kxmodel::placing::TerminalInsert;
+
+    #[test]
+    fn legacy_company_values_are_explicit_and_missing_values_inherit() {
+        let temp = kxtest::Temp::new("numbering-standard");
+        let company = temp.path();
+        let folder = standard_dir(company);
+        std::fs::create_dir_all(&folder).unwrap();
+        let file = folder.join(FILE);
+        std::fs::write(&file, r#"{"terminal_insert":"next"}"#).unwrap();
+        let old = Standard::try_load(company).unwrap().unwrap();
+        assert_eq!(old.terminal_insert, Some(TerminalInsert::Next));
+        assert!(!old.terminal_insert_locked);
+        std::fs::write(&file, "{}").unwrap();
+        assert_eq!(Standard::try_load(company).unwrap().unwrap().terminal_insert, None);
+    }
+
+    #[test]
+    fn an_unreadable_standard_cannot_be_replaced_as_a_missing_one() {
+        let temp = kxtest::Temp::new("numbering-invalid");
+        let company = temp.path();
+        let folder = standard_dir(company);
+        std::fs::create_dir_all(&folder).unwrap();
+        let file = folder.join(FILE);
+        std::fs::write(&file, "{").unwrap();
+        assert!(Standard::default().save_new_version(company, 0, "", "").is_err());
+        assert_eq!(std::fs::read_to_string(file).unwrap(), "{");
     }
 }

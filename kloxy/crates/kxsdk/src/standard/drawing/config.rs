@@ -46,7 +46,10 @@ pub struct Standard {
     /// largest offset that still counts as "beside the line" (larger = a row of its own on purpose)
     pub terminal_tolerance: f64,
     /// number of a terminal placed between two of its strip: next free or intermediate (`4.1`)
-    pub terminal_insert: kxmodel::placing::TerminalInsert,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub terminal_insert: Option<kxmodel::placing::TerminalInsert>,
+    /// Require all projects to use the company numbering rule.
+    pub terminal_insert_locked: bool,
     /// field feeders: multi-core cables at a fixed distance below the terminal line, field devices below
     pub check_bands: bool,
     pub bands: crate::wiring::feeder::Bands,
@@ -79,7 +82,8 @@ impl Default for Standard {
             grid: 10.0,
             check_terminals: true,
             terminal_tolerance: 20.0,
-            terminal_insert: Default::default(),
+            terminal_insert: None,
+            terminal_insert_locked: false,
             check_bands: true,
             bands: Default::default(),
             check_tags: false,

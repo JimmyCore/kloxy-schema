@@ -35,10 +35,28 @@ pub fn settings_resolved() -> Resolved {
 /// Apply a partial update and synchronise snap tracking with the core.
 #[tauri::command]
 pub async fn settings_set(core: State<'_, CoreHandle>, patch: serde_json::Value) -> Result<SettingsView, String> {
+    let company_changed = patch.get("paths").is_some_and(|paths| paths.get("company_dir").is_some());
     let s = settings::update(&patch)?;
     let track = s.sheet.track;
-    core.call(move |c| c.set_track(track)).await?;
+    core.call_r(move |c| {
+        c.set_track(track);
+        if company_changed {
+            c.doc.terminal_numbering()?;
+        }
+        Ok(())
+    })
+    .await?;
     Ok(s.into())
+}
+
+#[tauri::command]
+pub async fn terminal_numbering_get(core: State<'_, CoreHandle>) -> Result<settings::TerminalNumbering, String> {
+    core.call_r(|c| c.doc.terminal_numbering()).await
+}
+
+#[tauri::command]
+pub async fn terminal_numbering_set(core: State<'_, CoreHandle>, project: std::path::PathBuf, value: Option<kxmodel::placing::TerminalInsert>) -> Result<kxcore::CommandOut, String> {
+    core.call(move |c| c.set_terminal_numbering(&project, value)).await
 }
 
 /// Connection points for the overlay when enabled.

@@ -40,6 +40,7 @@ const std = (o: Partial<Standard> = {}): Standard => ({
   check_terminals: true,
   terminal_tolerance: 20,
   terminal_insert: "next",
+  terminal_insert_locked: false,
   check_bands: true,
   bands: { cable: 40, device: 60 },
   check_tags: true,
@@ -112,6 +113,16 @@ test("buildStandard returns the stored rules for an untouched form", () => {
   const built = buildStandard(toForm(e));
   assert.deepEqual(built, e.standard);
   assert.equal(isDirty(built, toForm(e)), false);
+});
+
+test("changing a company numbering lock alone enables saving and keeps the stored baseline", () => {
+  const f = toForm(edit());
+  f.draft = { ...f.draft, terminal_insert_locked: true };
+  const changed = buildStandard(f);
+  assert.equal(isDirty(changed, f), true);
+  assert.equal(f.e.standard.terminal_insert_locked, false);
+  f.draft = { ...f.draft, terminal_insert_locked: false };
+  assert.equal(isDirty(buildStandard(f), f), false);
 });
 
 test("buildStandard reads edited fields, with a decimal comma", () => {

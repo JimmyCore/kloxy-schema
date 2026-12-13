@@ -243,6 +243,9 @@ impl Document {
         if std.bands.device <= std.bands.cable {
             return Err("Das Feldgerät muss unter dem Kabel liegen: Geräteabstand grösser als Kabelabstand.".into());
         }
+        if std.terminal_insert_locked && std.terminal_insert.is_none() {
+            return Err("Für die Firmensperre eine Klemmennummerierung wählen.".into());
+        }
         std.folders = std.folders.iter().map(|l| l.trim().to_string()).filter(|l| !l.is_empty()).collect();
         std.symbol_map.retain(|m| !m.from.trim().is_empty() && !m.to.trim().is_empty());
         for m in std.symbol_map.iter_mut() {
@@ -254,9 +257,7 @@ impl Document {
         let expected = std.version;
         std.save_new_version(&crate::docs::projdata::company_dir(), expected, note, &kxewf::session::today()).map_err(|e| e.to_string())?;
         self.book.set_roles(std.symbol_roles.clone());
-        if let Some(s) = self.session.as_mut() {
-            s.terminal_insert = std.terminal_insert;
-        }
+        self.apply_numbering(Some(&std));
         Ok(self.std_get())
     }
 }

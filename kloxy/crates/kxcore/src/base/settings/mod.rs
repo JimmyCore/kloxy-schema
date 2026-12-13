@@ -22,14 +22,18 @@ mod access;
 mod command;
 mod file;
 mod legacy;
+mod numbering;
 mod registry;
+mod resolver;
 
 pub use access::*;
 pub use command::{args_to_patch, command, summary};
 use file::{in_scope, legacy_file, HERE};
 pub use file::{load_from, save_to, set_file, set_legacy_file, settings_file, SettingsHere};
 pub use legacy::import_legacy;
-pub use registry::{ChoiceRegistry, CHOICES, CROSSHAIRS, GRID_STYLES, SCROLL_MODES};
+pub use numbering::TerminalNumbering;
+pub use registry::{ChoiceRegistry, ChoiceSetting, CHOICES, CROSSHAIRS, GRID_STYLES, SCROLL_MODES};
+pub use resolver::{Origin, ResolvedValue};
 
 pub const FORMAT: u32 = 1;
 

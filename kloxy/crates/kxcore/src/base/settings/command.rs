@@ -156,7 +156,7 @@ pub fn summary(s: &Settings) -> String {
 const PATH_KEYS: [&str; 7] = ["bibliothek", "formulare", "katalog", "medien", "firma", "artikeldaten", "vorlage"];
 
 /// `app.settings`: without argument reports the state, with `key=value;…` changes it (and saves).
-pub fn command(w: &crate::workspace::Workspace, arg: Option<&str>) -> CommandOut {
+pub fn command(w: &mut crate::workspace::Workspace, arg: Option<&str>) -> CommandOut {
     let mk = |ok: bool, m: String| crate::out::out_plain(w, ok, m);
     let args = crate::base::args::parse_args(arg);
     if args.is_empty() {
@@ -172,8 +172,13 @@ pub fn command(w: &crate::workspace::Workspace, arg: Option<&str>) -> CommandOut
             }
         }
     }
-    match args_to_patch(&args).and_then(|p| update(&p)) {
-        Ok(s) => mk(true, summary(&s)),
-        Err(e) => mk(false, e),
+    let previous_company = company_dir();
+    let result = args_to_patch(&args).and_then(|p| update(&p));
+    if company_dir() != previous_company {
+        w.doc.refresh_numbering();
+    }
+    match result {
+        Ok(s) => crate::out::out_plain(w, true, summary(&s)),
+        Err(e) => crate::out::no(w, e),
     }
 }

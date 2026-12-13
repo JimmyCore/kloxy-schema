@@ -7,6 +7,8 @@ import { symbolsChanged } from "../../symbols/symbolCache";
 import { Row } from "../../project/PageDialogs";
 import { closePanel } from "../../shell/panels/index";
 import { Btn, Note, Section, useAction, Win } from "../../project/projectUi";
+import { InheritedChoice } from "../../settings/InheritedChoice";
+import { useSettings } from "../../settings/controls";
 import { Check } from "./Check";
 import { RoleTable } from "./RoleTable";
 
@@ -14,6 +16,7 @@ import { RoleTable } from "./RoleTable";
 const isManager = () => getSettings()?.paths.standard_manager ?? false;
 
 export function StandardRulesPanel() {
+  const [settings] = useSettings();
   const [f, setF] = useState<RulesForm | null>(null);
   const [roleRows, setRoleRows] = useState<RoleRow[] | null>(null);
   const [manager, setManager] = useState(isManager());
@@ -40,14 +43,14 @@ export function StandardRulesPanel() {
     );
   }
   const upd = (p: Partial<RulesForm>) => setF({ ...f, ...p });
-  const upStd = (p: Partial<Standard>) => setF({ ...f, e: { ...f.e, standard: { ...f.e.standard, ...p } } });
+  const upStd = (p: Partial<Standard>) => upd({ draft: { ...f.draft, ...p } });
   const built = buildStandard(f);
   const dirty = isDirty(built, f);
   const learn = () =>
     run(async () => {
       if (typeof built === "string") throw built;
       const l = await check.stdLearn(built);
-      setF(toForm({ ...f.e, standard: l }, f.note || "Werte aus Schema übernommen"));
+      setF(toForm(f.e, f.note || "Werte aus Schema übernommen", l));
       setMsg("Werte übernommen: prüfen und speichern.");
     });
   const saveIt = () =>
@@ -60,7 +63,7 @@ export function StandardRulesPanel() {
       symbolsIpc.roles(true).then(setRoleRows, () => undefined);
       setMsg(`Gespeichert als Version ${e.standard.version}.`);
     });
-  const s = f.e.standard;
+  const s = f.draft;
   const grid = (cols: string): React.CSSProperties => ({ display: "grid", gridTemplateColumns: cols, gap: 8, alignItems: "center", padding: "0 var(--form-pad)" });
   return (
     <Win
@@ -114,12 +117,12 @@ export function StandardRulesPanel() {
         <Check label="Klemmen einer Leiste auf einer Linie" checked={s.check_terminals} onChange={(v) => upStd({ check_terminals: v })} />
         <Note check>Klemmenlinie = häufigste Höhe je Blatt und Leiste.</Note>
         <Row label="Toleranz pt"><input className="sg-input sg-mono" style={{ width: 84 }} value={f.tol} aria-label="Klemmen-Toleranz" onChange={(e) => upd({ tol: e.target.value })} /></Row>
-        <Row label="Eingefügte Klemme">
-          <select className="sg-input" value={s.terminal_insert} aria-label="Nummer einer eingefügten Klemme" onChange={(e) => upStd({ terminal_insert: e.target.value as "next" | "between" })}>
-            <option value="next">nächste freie Nummer</option>
-            <option value="between">Zwischennummer (4.1)</option>
-          </select>
-        </Row>
+        {settings && <InheritedChoice setting={settings.choices["numbering.terminal_insert"]} value={s.terminal_insert ?? null} inherited="Programmvorgabe übernehmen"
+          onChange={(value) => upStd({ terminal_insert: value ?? undefined, terminal_insert_locked: value !== null && s.terminal_insert_locked })} />}
+        <label className="sg-check">
+          <input type="checkbox" checked={s.terminal_insert_locked} disabled={!s.terminal_insert} onChange={(e) => upStd({ terminal_insert_locked: e.target.checked })} />
+          Klemmennummerierung für Projekte sperren
+        </label>
         <Section>Feldabgänge</Section>
         <Check label="Mehradrige Kabel in festem Abstand unter der Klemmenlinie" checked={s.check_bands} onChange={(v) => upStd({ check_bands: v })} />
         <Note check>Klemmen, darunter Kabel, darunter Feldgerät.</Note>
