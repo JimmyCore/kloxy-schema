@@ -24,7 +24,16 @@ fn after(tag: &str, twin: bool, run: impl FnOnce(&mut Workspace) -> CommandOut) 
         .filter(|(n, _)| n.ends_with(".ewm") || n.ends_with(".ewd"))
         .map(|(n, b)| (n.clone(), if n.ends_with(".ewd") { without_preview(&without_dates(&b)) } else { without_dates(&b) }))
         .collect();
+    let mut files: BTreeMap<String, Vec<u8>> = files;
+    files.insert("<carried>".into(), carried(p.path()).into_bytes());
     (files, r)
+}
+
+/// What the project file beside the EWF project holds of the names of plants and places, the letter profile and the path
+/// rule, as text.
+fn carried(ewf: &std::path::Path) -> String {
+    let kp = kxsdk::project::sidecar::KProject::load(&kxsdk::project::sidecar::sidecar_path(ewf)).unwrap_or_default();
+    format!("{:?}", (&kp.anlagen, &kp.functions, &kp.locations, &kp.tag_profile, &kp.tag_rule, &kp.tag_pattern, kp.tag_reorder, kp.tag_split_strips, kp.tag_cables_serial, &kp.fixed_tags))
 }
 
 /// The file without the lines that carry the day of the last change (the day the test runs, not what the command did).
@@ -285,4 +294,77 @@ fn a_release_is_written_back_as_ewf_writes_it() {
     assert!(a.message.contains("freigegeben") && b.message == a.message, "{} / {}", a.message, b.message);
     assert!(on_ewf.borrow().iter().any(|t| t == "Test"), "{:?}", on_ewf.borrow());
     assert_eq!(on_twin.borrow().clone(), on_ewf.borrow().clone(), "the change sheet shows the same");
+}
+
+/// A picture logo replaced by no logo is written back as EWF does it.
+#[test]
+fn a_picture_logo_replaced_by_no_logo_is_written_back_as_ewf_writes_it() {
+    let _settings = SettingsHere::enter();
+    let firm = kxtest::Temp::new("twin-logo-none-dir");
+    let _firm = kxcore::projdata::CompanyDirHere::enter(firm.path());
+    let raster = kxewf::image::Raster { w: 4, h: 2, rgba: (0..8).flat_map(|i| [i * 30, 120, 200, 255]).collect() };
+    std::fs::write(firm.path().join("Logo.png"), kxewf::image::encode_png(&raster)).unwrap();
+    let (a, b) = same_files("twin-logo-none", |w| {
+        let picture = kxsdk::standard::company::CompanyProfile { logo_image: Some("Logo.png".into()), ..Default::default() };
+        picture.save(firm.path()).expect("profile saved");
+        assert!(exec_arg(w, "proj.company", Some("anwenden")).ok);
+        kxsdk::standard::company::CompanyProfile::default().save(firm.path()).expect("profile saved");
+        exec_arg(w, "proj.company", Some("anwenden"))
+    });
+    assert!(a.ok && b.ok, "{} / {}", a.message, b.message);
+}
+
+/// The names of plants and places are written back to the project file as EWF writes them.
+#[test]
+fn the_names_of_plants_and_places_are_written_back_as_ewf_writes_them() {
+    let _settings = SettingsHere::enter();
+    let set = |w: &mut Workspace| {
+        let info = w.doc.levels();
+        let (plant, place) = (info.plants.first().expect("a plant").anl.clone(), info.places.first().expect("a place").ort.clone());
+        exec_arg(w, "proj.levels", Some(&format!("name:{plant}=Heizgruppe Nord;fn:{plant}=H0;ort:{place}=B1")))
+    };
+    let (ewf, a) = after("twin-levels-ewf", false, set);
+    let (twin, b) = after("twin-levels-twin", true, set);
+    assert_eq!(changed(&ewf, &twin), Vec::<String>::new(), "the EWF files differ");
+    assert!(b.message == a.message, "{} / {}", a.message, b.message);
+    assert!(String::from_utf8_lossy(&twin["<carried>"]).contains("Heizgruppe Nord"), "the name is in the project file");
+}
+
+/// Every setting of the path rule, the rule off and on again and a tag set by hand are written back as EWF writes them.
+#[test]
+fn the_settings_of_the_path_rule_are_written_back_as_ewf_writes_them() {
+    let _settings = SettingsHere::enter();
+    for (tag, arg) in [
+        ("twin-rule-off", "nummer"),
+        ("twin-rule-pattern", "muster={bk}{blatt}{pfad}"),
+        ("twin-rule-reorder", "index=neu"),
+        ("twin-rule-split", "leisten=aufteilen"),
+        ("twin-rule-cables", "kabel=fortlaufend"),
+    ] {
+        let (a, b) = same_files(tag, |w| exec_arg(w, "proj.tagrule", Some(arg)));
+        assert!(a.ok && b.ok, "{arg}: {} / {}", a.message, b.message);
+    }
+    // off, then on again with the options kept
+    let (a, b) = same_files("twin-rule-off-on", |w| {
+        assert!(exec_arg(w, "proj.tagrule", Some("kabel=fortlaufend")).ok);
+        assert!(exec_arg(w, "proj.tagrule", Some("nummer")).ok);
+        exec_arg(w, "proj.tagrule", Some("pfad"))
+    });
+    assert!(a.ok && b.ok, "{} / {}", a.message, b.message);
+}
+
+/// A tag set by hand stays against the path rule: the project file of the twin names the device as EWF does. (The tag
+/// itself is a sheet matter, which EWF enters as a new tag record and the twin as a changed one.)
+#[test]
+fn a_tag_set_by_hand_is_fixed_in_the_project_file_as_on_ewf() {
+    let _settings = SettingsHere::enter();
+    let set = |w: &mut Workspace| {
+        let id = w.doc.model(PAGE).unwrap().devices.iter().find(|d| d.class == Class::Field(kxmodel::FieldKind::Motor) && d.placement.is_some()).expect("a motor").id;
+        w.select_ids(PAGE, [id]);
+        exec_arg(w, "dev.tag", Some("-M9"))
+    };
+    let (ewf, _) = after("twin-fixed-ewf", false, set);
+    let (twin, _) = after("twin-fixed-twin", true, set);
+    assert_eq!(ewf["<carried>"], twin["<carried>"]);
+    assert!(!String::from_utf8_lossy(&twin["<carried>"]).ends_with("[])"), "a device is fixed");
 }

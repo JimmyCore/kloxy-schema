@@ -102,3 +102,33 @@ fn a_picture_logo_is_applied_drawn_and_replaced_by_a_text_logo_as_on_the_origina
     assert!(text.iter().any(|t| t.starts_with("text Muster AG")) && !text.iter().any(|t| t.starts_with("image ")), "{text:?}");
     assert_eq!(text, drawn(&mut ewf));
 }
+
+#[test]
+fn a_picture_logo_replaced_by_no_logo_leaves_no_logo_on_a_kloxy_schematic_as_on_the_original() {
+    let _einst = kxcore::settings::SettingsHere::enter();
+    let (mut ewf, mut k, p) = pair("kxs-logo-none");
+    let firm = kxtest::Temp::new("kxs-logo-none-dir");
+    let _firm = kxcore::projdata::CompanyDirHere::enter(firm.path());
+    let raster = kxewf::image::Raster { w: 4, h: 2, rgba: (0..8).flat_map(|i| [i * 30, 120, 200, 255]).collect() };
+    std::fs::write(firm.path().join("Logo.png"), kxewf::image::encode_png(&raster)).unwrap();
+    profile(&firm, |c| c.logo_image = Some("Logo.png".into()));
+    for w in [&mut ewf, &mut k] {
+        apply(w);
+    }
+    let with_picture = drawn(&mut k);
+    assert!(with_picture.iter().any(|t| t.starts_with("image ")));
+    // a profile without a logo takes the picture away, and the logo with it
+    profile(&firm, |_| {});
+    for w in [&mut ewf, &mut k] {
+        apply(w);
+    }
+    let none = drawn(&mut k);
+    assert!(!none.iter().any(|t| t.starts_with("image ") || t.contains("Firma AG")), "{none:?}");
+    assert_eq!(none, drawn(&mut ewf), "the same on both");
+    assert!(exec(&mut k, "file.save").ok && exec(&mut ewf, "file.save").ok);
+    assert_eq!(drawn(&mut Workspace::open(&p.path().with_extension("kxs"))), none, "saved with the schematic");
+    // one undo step brings the picture back on both
+    assert!(exec(&mut k, "edit.undo").ok && exec(&mut ewf, "edit.undo").ok);
+    assert_eq!(drawn(&mut k), with_picture);
+    assert_eq!(drawn(&mut ewf), with_picture);
+}

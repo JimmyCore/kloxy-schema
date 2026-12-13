@@ -346,6 +346,30 @@ impl Session {
         }
     }
 
+    /// Takes the logo away: the picture on the pages and the drawing stream of the project. Returns the number of changes.
+    pub fn clear_logo(&mut self) -> std::io::Result<usize> {
+        let mut n = self.remove_image_logo()?;
+        let Some(id) = self.logo_id() else { return Ok(n) };
+        let Some(p) = self.project_mut() else { return Ok(n) };
+        let sec = p.main_mut().section_or_insert("EXTENSION", None);
+        let before = sec.entries.len();
+        sec.entries.retain(|e| !matches!(e, Entry::Record(r) if r.get_str("symbol").is_some_and(|s| s.trim() == id)));
+        if sec.entries.len() < before {
+            let mut k = 0;
+            for r in sec.records_mut() {
+                k += 1;
+                r.head = Line::new(format!("Ext {k}"));
+            }
+            sec.set_count(k);
+            n += 1;
+        }
+        if let Some(h) = p.main_mut().section_mut("HEADER") {
+            h.entries.retain(|e| !matches!(e, Entry::Line(l) if l.key() == b"logo"));
+        }
+        p.mark_modified();
+        Ok(n)
+    }
+
     /// Picture logo (PNG): on every page the logo object (`Logo_lck`) is
     /// replaced by a picture (`Pict_lck`, `Ext image pdf`), fitted into the
     /// logo area. The original area and logo id are kept in the picture PDF,

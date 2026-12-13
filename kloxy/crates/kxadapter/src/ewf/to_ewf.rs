@@ -534,7 +534,10 @@ pub fn to_ewf(data: &ProjectData, sheets: &[SheetFile], template: &Path, form: &
             s.set_project_header(i, text).map_err(|e| format!("Die Projekttexte liessen sich nicht setzen: {e}"))?;
         }
     }
-    let sidecar = super::wide::sidecar_for(&data.project.texts, data.project.attributes.as_deref(), &s);
+    let sidecar = super::wide::sidecar_for(&super::wide::Wide::of_data(&data.project), &s);
+    if let Some(w) = &sidecar {
+        w.set_header(&mut s);
+    }
     if let Some(logo) = data.project.logo.as_ref().and_then(super::wide::logo_of) {
         s.set_logo(&logo).map_err(|e| format!("Das Logo liess sich nicht setzen: {e}"))?;
     }
@@ -548,8 +551,8 @@ pub fn to_ewf(data: &ProjectData, sheets: &[SheetFile], template: &Path, form: &
     // interruption points pair across the sheets once all of them are there
     b.s.reassign_breaks().map_err(|e| format!("Die Verweise zwischen den Blättern liessen sich nicht setzen: {e}"))?;
     b.s.save().map_err(|e| format!("Das EWF-Projekt liess sich nicht speichern: {e}"))?;
-    if let Some((path, kp)) = sidecar {
-        kp.save(&path).map_err(|e| format!("Die Attribute liessen sich nicht in {} schreiben: {e}", path.display()))?;
+    if let Some(w) = &sidecar {
+        w.save()?;
     }
     let report = Report { sheets: book.len(), elements: b.elements, devices: b.devices, symbols: b.used.len(), potentials: 0, notes: notes(&b.lost, b.devices) };
     Ok((b.s, report))

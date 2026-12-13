@@ -317,11 +317,6 @@ fn sheet_head(m: &Sheet, number: i64, settings: PageSettings, created: String) -
     }
 }
 
-/// The names the sidecar keeps for plants and places.
-fn levels_rec(kp: &kxsdk::project::sidecar::KProject) -> file::Levels {
-    file::Levels { plant_names: kp.anlagen.clone(), plant_functions: kp.functions.clone(), place_parents: kp.locations.clone() }
-}
-
 /// The definition of the symbol of device `d` as the project keeps it: a definition, or the EWF symbol file as it is when
 /// the model has no definition for it; `None` if its drawing is not readable.
 fn symbol_rec(doc: &kxewf::doc::Doc, d: &Placement) -> Option<file::SymbolRec> {
@@ -461,7 +456,7 @@ pub fn to_kloxy(s: &mut Session) -> Converted {
         tag_rule: file::TagRule { prefix: s.tag_format().prefix, upper: s.tag_format().upper },
         path_tags: kxsdk::pathtags::settings_of(s),
         texts: s.project_header(),
-        levels: kp.as_ref().map(levels_rec).unwrap_or_default(),
+        levels: kp.as_ref().map(wide::levels_rec).unwrap_or_default(),
         tag_profile: kp.as_ref().map(|k| k.tag_profile.clone()).unwrap_or_default(),
         attributes: kp.as_ref().map(wide::attributes_rec),
         logo: s.logo().as_ref().map(wide::logo_rec),

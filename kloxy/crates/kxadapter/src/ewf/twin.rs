@@ -4,7 +4,7 @@
 //! syncs the twin into the EWF project and saves it as EWF saves.
 
 use super::loss::LossList;
-use super::wide::{logo_into, sidecar_for, WidePrints};
+use super::wide::{logo_into, sidecar_for, Wide, WidePrints};
 use kxewf::session::{Session, SymbolLookupFn};
 use kxkxp::io;
 use kxkxp::store::Project;
@@ -61,6 +61,8 @@ pub(super) fn hash(bytes: &[u8]) -> String {
 
 /// The name the file of the locks has among the hashes of an EWF project.
 const LOCKS_FILE: &str = "sperren.json";
+/// The name the project file beside an EWF project has among the hashes.
+const SIDECAR_FILE: &str = "projekt.json";
 
 /// The hash of the main file and of every page file of the EWF project at `ewf`, by file name, and of the file of its
 /// locks beside it when there is one.
@@ -77,6 +79,9 @@ pub fn hash_files(ewf: &Path) -> Result<BTreeMap<String, String>, String> {
     }
     if let Ok(bytes) = std::fs::read(kxsdk::editing::locks::locks_path(ewf)) {
         out.insert(LOCKS_FILE.into(), hash(&bytes));
+    }
+    if let Ok(bytes) = std::fs::read(kxsdk::project::sidecar::sidecar_path(ewf)) {
+        out.insert(SIDECAR_FILE.into(), hash(&bytes));
     }
     Ok(out)
 }
@@ -253,9 +258,12 @@ pub fn write_back_with(project: &mut Project, link: &mut EwfLink, lookup: Option
     let ewf = link.ewf_of(&kxs);
     let mut s = open_session(&ewf, lookup.clone())?;
     // the attributes are read before the project texts of the twin are set
-    let sidecar = sidecar_for(project.project_texts(), project.attributes(), &s);
+    let sidecar = sidecar_for(&Wide::of_project(project), &s);
     let (ids, report) = sync_into(project, &mut s, &link.ids);
     link.ids = ids;
+    if let Some(w) = &sidecar {
+        w.set_header(&mut s);
+    }
     if plan {
         s.rebuild_terminal_plan().map_err(|e| format!("Der Klemmenplan liess sich nicht aufbauen: {e}"))?;
     }
@@ -275,8 +283,8 @@ pub fn write_back_with(project: &mut Project, link: &mut EwfLink, lookup: Option
     } else {
         link.ewf_prints = fingerprints(&mut s);
     }
-    if let Some((path, kp)) = sidecar {
-        kp.save(&path).map_err(|e| format!("Die Attribute liessen sich nicht in {} schreiben: {e}", path.display()))?;
+    if let Some(w) = &sidecar {
+        w.save()?;
     }
     link.hashes = hash_files(&ewf)?;
     link.twin_hashes = hash_twin(&kxs);

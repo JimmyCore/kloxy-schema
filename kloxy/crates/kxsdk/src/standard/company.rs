@@ -89,14 +89,18 @@ impl CompanyProfile {
             let png = std::fs::read(dir.join(img))?;
             return Ok(n + s.set_image_logo(&png)?);
         }
-        // no picture: put back the text logo where kloxy.ai placed a picture
-        n += s.remove_image_logo()?;
+        // no picture: where kloxy.ai placed one the text logo comes back, or no logo when the profile has none
+        let removed = s.remove_image_logo()?;
+        let had_picture = removed > 0;
+        n += removed;
         let lines: Vec<String> = self.logo_lines.iter().filter(|l| !l.trim().is_empty()).cloned().collect();
         if !lines.is_empty() {
             let logo = TextLogo { lines, size: self.logo_size, bold: self.logo_bold };
             if s.text_logo().as_ref() != Some(&logo) && s.set_text_logo(&logo) {
                 n += 1;
             }
+        } else if had_picture {
+            n += s.clear_logo()?;
         }
         Ok(n)
     }

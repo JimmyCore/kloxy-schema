@@ -144,3 +144,16 @@ fn a_logo_object_without_a_logo_of_its_own_shows_the_logo_of_the_project() {
         .collect();
     assert!(shown.iter().any(|t| t == "Firma AG"), "the logo of the project is drawn: {shown:?}");
 }
+
+#[test]
+fn clearing_the_logo_takes_the_picture_and_the_drawing_stream_away() {
+    let p = kxtest::Projekt::mehrzweckhalle("brand-clear");
+    let mut s = Session::open(p.path()).unwrap();
+    let png = canonical_png(&kxewf::image::encode_png(&kxewf::image::Raster { w: 2, h: 2, rgba: vec![0, 120, 200, 255, 255, 255, 255, 255, 40, 40, 40, 255, 90, 90, 90, 255] })).unwrap();
+    assert!(s.set_logo(&Logo::Picture(png)).unwrap() > 0);
+    assert!(s.clear_logo().unwrap() > 0);
+    assert!(s.logo().is_none());
+    assert_eq!(s.clear_logo().unwrap(), 0, "nothing left to take away");
+    s.save().unwrap();
+    assert!(Session::open(p.path()).unwrap().logo().is_none(), "saved");
+}

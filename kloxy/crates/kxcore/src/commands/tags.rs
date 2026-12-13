@@ -155,22 +155,7 @@ fn kloxy_rule(w: &mut Workspace, change: impl FnOnce(&mut kxkxp::store::Project)
 
 /// Sets the numbering kind in the header `bmk` (first part; additions like `_pre_upr` stay). `false`: nothing changed.
 pub(crate) fn set_tag_mode_header(w: &mut Workspace, mode: &str) -> bool {
-    let Some(p) = w.doc.session.as_mut().and_then(|s| s.project_mut()) else { return false };
-    let cur = p.header("bmk").unwrap_or_else(|| "knn_pre_upr".into());
-    let mut parts: Vec<&str> = cur.trim().split('_').collect();
-    if parts.first() == Some(&mode) {
-        return false;
-    }
-    if parts.is_empty() || parts[0].is_empty() {
-        parts = vec!["knn", "pre", "upr"];
-    }
-    parts[0] = mode;
-    let v = parts.join("_");
-    if let Some(h) = p.main_mut().section_mut("HEADER") {
-        h.set("bmk", &v);
-    }
-    p.mark_modified();
-    true
+    w.doc.session.as_mut().is_some_and(|s| kxsdk::pathtags::set_mode(s, mode))
 }
 
 /// `proj.tagrule index=stabil|neu`, `leisten=ganz|aufteilen`, `kabel=pfad|fortlaufend`: how the path rule works

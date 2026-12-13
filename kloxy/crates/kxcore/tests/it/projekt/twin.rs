@@ -268,6 +268,72 @@ fn a_logo_set_in_macschema_and_in_kloxy_stays_the_one_of_kloxy_and_is_named() {
     assert!(matches!(w.doc.kloxy.as_ref().unwrap().logo(), Some(kxkxp::file::LogoRec::Text { lines, .. }) if lines == &["Kloxy AG"]));
 }
 
+/// The project file of the EWF project edited the way MacSchema would, and its numbering kind switched off.
+fn settings_in_macschema(ewf: &Path) {
+    use kxsdk::project::sidecar::{schema_path, sidecar_path, KProject};
+    let mut s = Session::open(ewf).unwrap();
+    assert!(kxsdk::pathtags::set_mode(&mut s, "knn"));
+    s.save().unwrap();
+    let path = sidecar_path(&schema_path(&s).unwrap());
+    let mut kp = KProject::load(&path).unwrap_or_default();
+    kp.tag_rule = String::new();
+    kp.tag_reorder = true;
+    kp.tag_profile = "81346-2009".into();
+    kp.anlagen.insert("H12".into(), "Heizgruppe Nord".into());
+    kp.save(&path).unwrap();
+}
+
+#[test]
+fn names_profile_and_path_rule_set_in_macschema_are_taken_over_when_the_project_opens() {
+    let _settings = SettingsHere::enter();
+    switch(true);
+    let p = kxtest::Projekt::mehrzweckhalle("twin-reread-settings");
+    drop(Workspace::open(p.path()));
+    settings_in_macschema(p.path());
+    let w = Workspace::open(p.path());
+    let notice = w.info().notice.expect("a notice");
+    for named in ["Anlagen und Orte", "Buchstabenprofil", "Kennzeichnung nach Pfad"] {
+        assert!(notice.contains(named), "{named}: {notice}");
+    }
+    let k = w.doc.kloxy.as_ref().unwrap();
+    assert_eq!(k.levels().plant_names.get("H12").map(String::as_str), Some("Heizgruppe Nord"));
+    assert_eq!(k.tag_profile(), "81346-2009");
+    assert!(k.path_settings().is_some_and(|r| r.off && r.reorder), "{:?}", k.path_settings());
+    assert!(w.info().dirty, "what came over is not saved yet");
+}
+
+#[test]
+fn a_name_changed_only_in_the_project_file_of_the_ewf_project_is_taken_over_too() {
+    use kxsdk::project::sidecar::{sidecar_path, KProject};
+    let _settings = SettingsHere::enter();
+    switch(true);
+    let p = kxtest::Projekt::mehrzweckhalle("twin-reread-sidecar");
+    drop(Workspace::open(p.path()));
+    let path = sidecar_path(p.path());
+    let mut kp = KProject::load(&path).unwrap_or_default();
+    kp.locations.insert("B1".into(), "A".into());
+    kp.save(&path).unwrap();
+    let w = Workspace::open(p.path());
+    assert!(w.info().notice.is_some_and(|n| n.contains("Anlagen und Orte")));
+    assert_eq!(w.doc.kloxy.as_ref().unwrap().levels().place_parents.get("B1").map(String::as_str), Some("A"));
+}
+
+#[test]
+fn a_path_rule_changed_in_macschema_and_in_kloxy_stays_the_one_of_kloxy_and_is_named() {
+    let _settings = SettingsHere::enter();
+    switch(true);
+    let p = kxtest::Projekt::mehrzweckhalle("twin-reread-rule-both");
+    let mut w = Workspace::open(p.path());
+    assert!(kxcore::exec_arg(&mut w, "proj.tagrule", Some("index=neu")).ok);
+    save_twin_only(&mut w);
+    drop(w);
+    settings_in_macschema(p.path());
+    let w = Workspace::open(p.path());
+    let notice = w.info().notice.expect("a notice");
+    assert!(notice.contains("Die Regel der Kennzeichnung nach Pfad wurde in beiden Projekten geändert"), "{notice}");
+    assert!(w.doc.kloxy.as_ref().unwrap().path_settings().is_some_and(|r| !r.off && r.reorder));
+}
+
 /// A sheet that was changed in kloxy (saved in the twin only) and in MacSchema: opened, with the conflict.
 fn conflict(tag: &str) -> (kxtest::Projekt, Workspace, ElementId, kxmodel::P) {
     let p = kxtest::Projekt::mehrzweckhalle(tag);
