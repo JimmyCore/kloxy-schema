@@ -8452,6 +8452,10 @@
             },
             "type": "array"
           },
+          "off": {
+            "description": "the rule is switched off: the tags stay as given, the pattern, the options and the fixed tags are kept for when it is switched on again",
+            "type": "boolean"
+          },
           "pattern": {
             "description": "`{blatt}`, `{bk}` (tag letter) and `{pfad}`; empty = `{blatt}{bk}{pfad}` (`101M2`)",
             "type": "string"
@@ -8462,6 +8466,10 @@
           },
           "running_cables": {
             "description": "cables keep running numbers (otherwise by path like devices)",
+            "type": "boolean"
+          },
+          "split_strips": {
+            "description": "terminals standing apart in another path become a strip of their own",
             "type": "boolean"
           }
         },
@@ -8553,7 +8561,7 @@
             "type": "null"
           }
         ],
-        "description": "tagging by path: the tag of a device follows from sheet, tag letter and path; none = tags stay as given"
+        "description": "tagging by path: the tag of a device follows from sheet, tag letter and path; none = never set up, tags stay as given"
       },
       "sheets": {
         "description": "the sheets in the order of the book",

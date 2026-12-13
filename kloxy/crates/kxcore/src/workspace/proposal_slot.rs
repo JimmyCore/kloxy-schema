@@ -16,6 +16,8 @@ pub struct ProposalSlot {
     /// the changes of the project file the AI made in the proposal: discarding takes them back, accepting keeps them
     /// in the step of the proposal
     pub(crate) project: Vec<kxproject::Delta>,
+    /// the devices whose tag the AI typed in the proposal: discarding gives them back to the path rule
+    pub(crate) fixed: Vec<kxmodel::DeviceId>,
 }
 
 impl ProposalSlot {

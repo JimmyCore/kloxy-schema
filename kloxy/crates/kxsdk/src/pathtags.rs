@@ -2,22 +2,48 @@
 //! through [`Edit::RenameDevice`], so every view follows. Breaks that carry the tag of a renamed device follow it.
 //!
 //! Not by path: cables when they stay running, breaks, symbols on principle sheets, devices without a tag letter and the
-//! fixed ones. Pieces of a strip standing apart stay with their strip.
+//! fixed ones. With the option to split strips, terminals standing apart in another path become a strip of their own
+//! ([`Edit::SplitStrip`]), and the terminals of every changed strip are numbered again.
 
+use crate::plant::numbering::{self, Numbered, Strip};
 use crate::project::sidecar::{schema_path, sidecar_path, KProject};
 use kxewf::session::Session;
 use kxkxp::file::PathTags;
 use kxmodel::edit::{Edit, EditError, Schematic};
-use kxmodel::pathtags::{self, mode_pattern, tag_key, PathTagOptions, PathTagReport, TagKey, Unit, DEFAULT_PATTERN};
+use kxmodel::pathtags::{self, mode_pattern, strip_blocks, tag_key, PathTagOptions, PathTagReport, PlaceKey, TagKey, Unit, DEFAULT_PATTERN};
 use kxmodel::placing::split_tag;
-use kxmodel::{Class, DeviceId, ElementId, Role, SheetId, SheetKind, Tagged};
+use kxmodel::{Class, DeviceId, ElementId, PlacementId, Role, SheetId, SheetKind, Tagged};
 use std::collections::{HashMap, HashSet};
 
 /// Where a device can be named: a part of one of its views.
 type Handle = (SheetId, ElementId);
 
-/// Applies the rule to the whole project; empty when every tag is right already.
-pub fn apply(s: &mut dyn Schematic, fixed: &HashSet<DeviceId>, opts: &PathTagOptions) -> Result<PathTagReport, EditError> {
+/// Terminals that become a strip of their own: the first one is its main terminal, the others follow it.
+struct Cut {
+    terminal: Handle,
+    rest: Vec<ElementId>,
+}
+
+/// A symbol of a terminal strip: where it stands and how to reach it.
+type Member = (PlacementId, Handle, PlaceKey);
+
+/// What the rule works on: the units it names, where each can be renamed, and the tags that stay taken.
+struct Gathered {
+    devs: std::sync::Arc<kxmodel::Devices>,
+    /// a part of every placement on its sheet
+    handle: HashMap<kxmodel::PlacementId, (Handle, kxmodel::P)>,
+    units: Vec<Unit>,
+    handles: Vec<Handle>,
+    /// per unit: the terminals that leave the strip for a device of their own (a block apart from the main terminal)
+    cuts: Vec<Option<Cut>>,
+    /// per unit: is it (a piece of) a terminal strip
+    strips: Vec<bool>,
+    /// the tags of what does not take part
+    reserved: HashSet<TagKey>,
+}
+
+/// Reads the project: every device at its first main symbol that the rule names.
+fn gather(s: &mut dyn Schematic, fixed: &HashSet<DeviceId>, opts: &PathTagOptions) -> Gathered {
     let numbers: Vec<i64> = s.sheets().iter().map(|i| i.number).collect();
     let mut sheets: HashMap<i64, SheetId> = HashMap::new();
     for n in numbers {
@@ -27,7 +53,6 @@ pub fn apply(s: &mut dyn Schematic, fixed: &HashSet<DeviceId>, opts: &PathTagOpt
     }
     let models: HashMap<i64, _> = sheets.iter().filter_map(|(n, id)| s.sheet(*id).map(|m| (*n, m))).collect();
     let devs = s.devices();
-    // a part of every placement on its sheet
     let mut handle: HashMap<kxmodel::PlacementId, (Handle, kxmodel::P)> = HashMap::new();
     for (n, m) in &models {
         for d in m.devices.iter().chain(&m.locked_devices) {
@@ -39,41 +64,78 @@ pub fn apply(s: &mut dyn Schematic, fixed: &HashSet<DeviceId>, opts: &PathTagOpt
     let principle: HashSet<i64> = models.iter().filter(|(_, m)| m.kind.value == SheetKind::Principle).map(|(n, _)| *n).collect();
     // devices and cables share their numbers, so the fixed tags name either
     let fixed: HashSet<i64> = fixed.iter().map(|d| d.as_i64()).collect();
-    let mut mains: Vec<(Unit, Handle)> = Vec::new();
-    for p in devs.placements() {
-        let Some((h, at)) = handle.get(&p.id) else { continue };
+    let col_of = |location: &str| -> i64 { location.split('.').nth(1).and_then(|c| c.trim().parse().ok()).unwrap_or(0) };
+    let mut parts: HashMap<PlacementId, Vec<Member>> = HashMap::new();
+    if opts.split_strips {
+        for p in devs.placements().iter().filter(|p| p.class == Class::Terminal && p.role == Role::Part) {
+            if let (Some(master), Some((h, at))) = (p.master, handle.get(&p.id)) {
+                parts.entry(master).or_default().push((p.id, *h, (p.page, col_of(&p.location), -at[1], at[0])));
+            }
+        }
+    }
+    let mut mains: Vec<(Unit, Handle, Option<Cut>, bool)> = Vec::new();
+    let mut seen: HashSet<i64> = HashSet::new();
+    let mut ordered: Vec<_> = devs.placements().iter().filter_map(|p| handle.get(&p.id).map(|(h, at)| (p, *h, *at))).collect();
+    // the first main symbol of a device counts
+    ordered.sort_by(|a, b| (a.0.page, col_of(&a.0.location), -a.2[1], a.2[0]).partial_cmp(&(b.0.page, col_of(&b.0.location), -b.2[1], b.2[0])).unwrap_or(std::cmp::Ordering::Equal));
+    for (p, h, at) in ordered {
         let (number, dev, class) = match (p.device.and_then(|d| devs.device(d)), p.cable.and_then(|c| devs.cable(c))) {
             (Some(d), _) => (d.id.as_i64(), Tagged::Device(d), d.class),
             (None, Some(c)) => (c.id.as_i64(), Tagged::Cable(c), Class::Cable),
             (None, None) => continue,
         };
-        let col: i64 = p.location.split('.').nth(1).and_then(|c| c.trim().parse().ok()).unwrap_or(0);
+        let col = col_of(&p.location);
         if p.role != Role::Main || fixed.contains(&number) || class == Class::Break || (class == Class::Cable && !opts.cables) || principle.contains(&p.page) || p.page == 0 || col == 0 {
             continue;
         }
         let (letter, _) = split_tag(dev.tag());
-        if letter.is_empty() || !letter.chars().all(|c| c.is_ascii_alphabetic()) {
+        if letter.is_empty() || !letter.chars().all(|c| c.is_ascii_alphabetic()) || !seen.insert(number) {
             continue;
         }
         // reading order: from the top
         let key = (p.page, col, -at[1], at[0]);
         let unit = Unit { device: number, age: p.id.as_i64(), letter, plant: dev.plant().to_string(), place: dev.place().to_string(), key, current: dev.tag().trim().to_string() };
-        mains.push((unit, *h));
+        let strip = class == Class::Terminal;
+        let mut members: Vec<Member> = vec![(p.id, h, key)];
+        members.extend(parts.get(&p.id).cloned().unwrap_or_default());
+        let apart = strip && members.len() > 1 && !members.iter().any(|m| principle.contains(&m.2 .0) || m.2 .0 == 0);
+        if !apart {
+            mains.push((unit, h, None, strip));
+            continue;
+        }
+        // terminals standing apart become units of their own; the block of the main terminal keeps the device
+        let places: Vec<PlaceKey> = members.iter().map(|m| m.2).collect();
+        for block in strip_blocks(&places) {
+            let first = &members[block[0]];
+            let piece = Unit { age: first.0.as_i64(), key: first.2, ..unit.clone() };
+            if block.contains(&0) {
+                mains.push((piece, h, None, true));
+            } else {
+                let cut = Cut { terminal: first.1, rest: block[1..].iter().map(|i| members[*i].1 .1).collect() };
+                mains.push((piece, first.1, Some(cut), true));
+            }
+        }
     }
-    // the first main symbol of a device counts
     mains.sort_by(|a, b| a.0.key.partial_cmp(&b.0.key).unwrap_or(std::cmp::Ordering::Equal));
-    let mut seen: HashSet<i64> = HashSet::new();
-    mains.retain(|(u, _)| seen.insert(u.device));
-    let (units, handles): (Vec<Unit>, Vec<Handle>) = mains.into_iter().unzip();
+    let units: Vec<Unit> = mains.iter().map(|m| m.0.clone()).collect();
+    let handles: Vec<Handle> = mains.iter().map(|m| m.1).collect();
+    let strips: Vec<bool> = mains.iter().map(|m| m.3).collect();
+    let cuts: Vec<Option<Cut>> = mains.into_iter().map(|m| m.2).collect();
     let taking: HashSet<i64> = units.iter().map(|u| u.device).collect();
     // breaks carry the tag of their source device and occupy nothing
     let devices = devs.devices().iter().filter(|d| !taking.contains(&d.id.as_i64()) && d.class != Class::Break).map(|d| tag_key(&d.tag, &d.plant, &d.place));
     let cables = devs.cables().iter().filter(|c| !taking.contains(&c.id.as_i64())).map(|c| tag_key(&c.tag, &c.plant, &c.place));
     let reserved: HashSet<TagKey> = devices.chain(cables).collect();
+    Gathered { devs, handle, units, handles, cuts, strips, reserved }
+}
+
+/// Applies the rule to the whole project; empty when every tag is right already.
+pub fn apply(s: &mut dyn Schematic, fixed: &HashSet<DeviceId>, opts: &PathTagOptions) -> Result<PathTagReport, EditError> {
+    let Gathered { devs, handle, units, handles, cuts, strips, reserved } = gather(s, fixed, opts);
     let naming = pathtags::names(&units, &reserved, opts);
     let changes: Vec<usize> = naming.changes(&units).collect();
     let mut rep = PathTagReport::default();
-    if changes.is_empty() {
+    if changes.is_empty() && cuts.iter().all(Option::is_none) {
         return Ok(rep);
     }
     // a break follows the device whose tag it carries
@@ -81,6 +143,11 @@ pub fn apply(s: &mut dyn Schematic, fixed: &HashSet<DeviceId>, opts: &PathTagOpt
     let mut renames: Vec<(Handle, String)> = Vec::new();
     for &i in &changes {
         let u = &units[i];
+        rep.renamed.push((u.current.clone(), naming.names[i].clone()));
+        // a block that leaves its strip is named when it is split off
+        if cuts[i].is_some() {
+            continue;
+        }
         renames.push((handles[i], naming.names[i].clone()));
         let old = tag_key(&u.current, &u.plant, &u.place);
         for b in devs.devices().iter().filter(|d| d.class == Class::Break && tag_key(&d.tag, &d.plant, &d.place) == old) {
@@ -88,7 +155,6 @@ pub fn apply(s: &mut dyn Schematic, fixed: &HashSet<DeviceId>, opts: &PathTagOpt
                 renames.push((h, naming.names[i].clone()));
             }
         }
-        rep.renamed.push((u.current.clone(), naming.names[i].clone()));
     }
     // first free every tag that changes, then give the new ones: two devices never meet on one tag
     for (k, ((sheet, device), _)) in renames.iter().enumerate() {
@@ -97,27 +163,75 @@ pub fn apply(s: &mut dyn Schematic, fixed: &HashSet<DeviceId>, opts: &PathTagOpt
     for ((sheet, device), tag) in &renames {
         s.apply(&Edit::RenameDevice { sheet: *sheet, device: *device, tag: tag.clone() })?;
     }
+    let mut numbered: Vec<DeviceId> = Vec::new();
+    if opts.split_strips {
+        numbered.extend(changes.iter().filter(|i| strips[**i]).map(|i| DeviceId::from_i64(units[*i].device)));
+    }
+    for (i, cut) in cuts.iter().enumerate() {
+        let Some(cut) = cut else { continue };
+        let name = &naming.names[i];
+        s.apply(&Edit::SplitStrip { sheet: cut.terminal.0, terminal: cut.terminal.1, rest: cut.rest.clone(), tag: name.clone() })?;
+        let u = &units[i];
+        let key = tag_key(name, &u.plant, &u.place);
+        numbered.push(DeviceId::from_i64(u.device));
+        numbered.extend(s.devices().devices().iter().filter(|d| tag_key(&d.tag, &d.plant, &d.place) == key).map(|d| d.id));
+    }
+    numbered.sort();
+    numbered.dedup();
+    for id in numbered {
+        rep.terminals += numbering::number(s, Numbered::Terminals, Some(Strip::Terminals(id)), 1, true, "")?;
+    }
     rep.renamed.retain(|(a, b)| a != b);
     Ok(rep)
+}
+
+/// The tag by the rule of a new device of a symbol whose tag would be `default` (`-K36`), put at `at` on `page`; what
+/// the device gets once the rule has run. `None` when the rule leaves it: a device that takes the tag of another one
+/// (a contact) or has no tag letter, a sheet of the principle diagram or a place outside the paths.
+pub fn preview(s: &mut dyn Schematic, page: i64, at: kxmodel::P, default: &str, fixed: &HashSet<DeviceId>, opts: &PathTagOptions) -> Option<String> {
+    let tag = default.trim().trim_start_matches(['-', '=', '+']);
+    let (letter, _) = split_tag(tag);
+    if letter.is_empty() || !letter.chars().all(|c| c.is_ascii_alphabetic()) {
+        return None;
+    }
+    let sheet = s.open_sheet(page)?;
+    let m = s.sheet(sheet)?;
+    let col = m.header.path_at(at[0]);
+    let head = s.head(sheet)?;
+    let mut g = gather(s, fixed, opts);
+    // a main device has a tag nobody else carries; a contact takes the tag of its coil
+    if m.kind.value == SheetKind::Principle || col == 0 || g.devs.by_tag(tag).is_some() {
+        return None;
+    }
+    g.units.push(Unit { device: i64::MIN, age: i64::MAX, letter, plant: head.plant, place: head.place, key: (page, col, -at[1], at[0]), current: tag.to_string() });
+    let naming = pathtags::names(&g.units, &g.reserved, opts);
+    naming.names.last().cloned()
 }
 
 /// The path rule of an EWF project: on when the header `bmk` says so (`bks…`, `kbs…`) or the project file `kp` carries
 /// `tag_rule = pfad`; the pattern from the project file, else by the header. `None`: tags stay as given.
 pub fn ewf_rule(mode: &str, kp: Option<&KProject>) -> Option<PathTags> {
-    if mode_pattern(mode).is_none() && kp.is_none_or(|k| k.tag_rule != "pfad") {
-        return None;
-    }
-    let pattern = kp.map(|k| k.tag_pattern.trim()).filter(|p| !p.is_empty()).or_else(|| mode_pattern(mode)).unwrap_or(DEFAULT_PATTERN);
-    Some(PathTags {
-        pattern: if pattern == DEFAULT_PATTERN { String::new() } else { pattern.to_string() },
-        reorder: kp.is_some_and(|k| k.tag_reorder),
-        running_cables: kp.is_some_and(|k| k.tag_cables_serial),
-        fixed: kp.map(|k| k.fixed_tags.iter().map(|d| d.as_i64()).collect()).unwrap_or_default(),
-    })
+    ewf_settings(mode, kp).filter(|r| !r.off)
 }
 
-/// [`ewf_rule`] of the session `s` with the project file stored next to it.
-pub fn rule_of(s: &Session) -> Option<PathTags> {
+/// What an EWF project keeps of the path rule, on or off: the pattern, the options and the tags given by hand stay in
+/// its project file while the rule is off. `None` when the rule is off and there is nothing to keep.
+pub fn ewf_settings(mode: &str, kp: Option<&KProject>) -> Option<PathTags> {
+    let on = mode_pattern(mode).is_some() || kp.is_some_and(|k| k.tag_rule == "pfad");
+    let pattern = kp.map(|k| k.tag_pattern.trim()).filter(|p| !p.is_empty()).or_else(|| mode_pattern(mode)).unwrap_or(DEFAULT_PATTERN);
+    let settings = PathTags {
+        off: !on,
+        pattern: if pattern == DEFAULT_PATTERN { String::new() } else { pattern.to_string() },
+        reorder: kp.is_some_and(|k| k.tag_reorder),
+        split_strips: kp.is_some_and(|k| k.tag_split_strips),
+        running_cables: kp.is_some_and(|k| k.tag_cables_serial),
+        fixed: kp.map(|k| k.fixed_tags.iter().map(|d| d.as_i64()).collect()).unwrap_or_default(),
+    };
+    (on || settings != PathTags { off: true, ..Default::default() }).then_some(settings)
+}
+
+/// [`ewf_settings`] of the session `s` with the project file stored next to it.
+pub fn settings_of(s: &Session) -> Option<PathTags> {
     let kp = schema_path(s).and_then(|p| KProject::load(&sidecar_path(&p)));
-    ewf_rule(&s.tag_format().mode, kp.as_ref())
+    ewf_settings(&s.tag_format().mode, kp.as_ref())
 }

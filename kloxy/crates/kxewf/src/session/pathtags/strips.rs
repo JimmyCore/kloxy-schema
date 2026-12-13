@@ -3,12 +3,9 @@
 use crate::project::rec_index;
 use crate::session::xref::master_of;
 use crate::session::Session;
-use kxmodel::pathtags::PlaceKey;
+use kxmodel::pathtags::{strip_blocks, tag_key, PlaceKey};
+use kxmodel::placing::split_tag;
 use std::collections::{HashMap, HashSet};
-
-/// Distance (pt) to the previous terminal from which terminals of a strip in another path are a block of their own. Below it
-/// they belong to the block before: a terminal just across the path border does not make a strip of its own yet.
-const STRIP_GAP: f64 = 50.0;
 
 impl Session {
     /// Splits strips whose terminals without tag stand apart in other paths: per block the first terminal
@@ -46,22 +43,12 @@ impl Session {
             if !is_master || is_fixed {
                 continue;
             }
-            let mut v = members.remove(&m).unwrap_or_default();
+            let v = members.remove(&m).unwrap_or_default();
             if v.len() < 2 || v.iter().any(|x| principle.contains(&x.1 .0) || x.1 .0 == 0) {
                 continue;
             }
-            v.sort_by(|a, b| a.1.partial_cmp(&b.1).unwrap_or(std::cmp::Ordering::Equal));
-            let mut blocks: Vec<Vec<i64>> = vec![vec![v[0].0]];
-            let mut start = v[0].1;
-            for w in v.windows(2) {
-                let (a, b) = (w[0].1, w[1].1);
-                let gap = ((a.3 - b.3).powi(2) + (a.2 - b.2).powi(2)).sqrt();
-                if (b.0, b.1) != (start.0, start.1) && (b.0 != a.0 || gap > STRIP_GAP) {
-                    blocks.push(Vec::new());
-                    start = b;
-                }
-                blocks.last_mut().expect("mindestens ein Block").push(w[1].0);
-            }
+            let places: Vec<PlaceKey> = v.iter().map(|x| x.1).collect();
+            let blocks: Vec<Vec<i64>> = strip_blocks(&places).into_iter().map(|b| b.into_iter().map(|i| v[i].0).collect()).collect();
             for b in blocks.into_iter().filter(|b| !b.contains(&m)) {
                 plans.push((m, b[0], b[1..].to_vec()));
             }
@@ -82,6 +69,54 @@ impl Session {
             }
         }
         n
+    }
+
+    /// Splits a strip as [`Edit::SplitStrip`](kxmodel::edit::Edit::SplitStrip) asks: the further terminal `terminal` becomes
+    /// the main terminal of a tag record of its own named `input`, the terminals `rest` follow it. Plant and place stay.
+    pub(crate) fn split_strip(&mut self, terminal: kxmodel::PlacementId, rest: &[kxmodel::PlacementId], input: &str) -> Result<(), String> {
+        let (anl, ort, txt) = self.parse_tag_input(input);
+        if anl.is_some() || ort.is_some() {
+            return Err("Anlage und Ort kommen von der Leiste; die neue Leiste braucht nur ein Kennzeichen.".into());
+        }
+        if txt.is_empty() {
+            return Err("Kennzeichen darf nicht leer sein.".into());
+        }
+        let (nm, subs) = (terminal.as_i64(), rest.iter().map(|r| r.as_i64()).collect::<Vec<_>>());
+        for n in self.page_nums() {
+            self.ensure_loaded(n).map_err(|e| e.to_string())?;
+        }
+        let p = self.project().ok_or("Das braucht ein Projekt.")?;
+        let rec = p.sym(nm).ok_or("Symbol nicht gefunden.")?;
+        let kind = rec.get_str("kind").unwrap_or_default().trim().to_string();
+        let like = master_of(rec).filter(|_| !kind.starts_with('M') && kind.ends_with("Kle_X")).ok_or("Das ist keine weitere Klemme einer Leiste.")?;
+        if subs.iter().any(|s| p.sym(*s).and_then(master_of) != Some(like)) {
+            return Err("Die Klemmen gehören nicht zur selben Leiste.".into());
+        }
+        let ken = p.sym(like).and_then(|m| m.get_str("ken")).and_then(|k| k.trim().parse::<i64>().ok()).ok_or("Die Leiste hat keine Kennzeichnung.")?;
+        let old = p.ken(ken).ok_or("Die Leiste gibt es nicht.")?;
+        let (anl, ort, old_kind) = (old.get_str("anl").unwrap_or_default(), old.get_str("ort").unwrap_or_default(), old.get_str("kind").unwrap_or_default());
+        if p.kens().any(|r| tag_key(&r.get_str("txt").unwrap_or_default(), &r.get_str("anl").unwrap_or_default(), &r.get_str("ort").unwrap_or_default()) == tag_key(&txt, &anl, &ort)) {
+            return Err(format!("-{txt} gibt es schon."));
+        }
+        if !self.promote_terminal(nm, like) {
+            return Err("Die Klemme liess sich nicht zur Leiste machen.".into());
+        }
+        let p = self.project_mut().ok_or("Das braucht ein Projekt.")?;
+        let nk = p.intern_ken(&txt, &old_kind, &anl, &ort);
+        for s in std::iter::once(nm).chain(subs.iter().copied()) {
+            if let Some(mut r) = p.sym(s).cloned() {
+                if s != nm {
+                    r.set("sym", &nm.to_string());
+                }
+                r.set_ordered("ken", &nk.to_string(), crate::project::SYM_ORDER);
+                p.put_sym(r);
+                p.ken_used_delta(ken, -1);
+                p.ken_used_delta(nk, 1);
+            }
+        }
+        // the copied tag text of the new main terminal shows the new record
+        let n = split_tag(&txt).1.unwrap_or(1);
+        self.apply_ken_renames(&[(nk, txt, n)]).map_err(|e| e.to_string())
     }
 
     /// Makes the terminal `sub` a main terminal after the model of the main terminal `like`: in the project kind, sign and name,

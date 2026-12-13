@@ -148,7 +148,8 @@ pub(super) fn set_device_tag(ctx: &mut ToolCtx, a: args::SetDeviceTag) -> ToolRe
     let dev = kxewf::model::from_handle(a.handle).and_then(|id| m.device_of(id)).ok_or("Handle ist kein Gerät")?;
     let field = dev.text(&kxmodel::Field::Tag).ok_or("Gerät hat kein Kennzeichenfeld")?.id;
     // as F2: renames the device when this view carries it, else gives the view to the device of that name
-    crate::ops::set_text(s, page, field, &tag)?;
+    let device = crate::ops::set_text_by_hand(s, page, field, &tag)?;
+    ctx.hand_tags.extend(device);
     ctx.changed = true;
     Ok((json!({"ok": true}), format!("Kennzeichen {tag}")))
 }
@@ -189,7 +190,8 @@ pub(super) fn set_text(ctx: &mut ToolCtx, a: args::SetText) -> ToolResult {
     if o.is_locked() || o.text().is_none() {
         return Err("Das ist kein änderbarer Text (Formularteile sind gesperrt)".into());
     }
-    crate::ops::set_text(s, page, id, &text)?;
+    let device = crate::ops::set_text_by_hand(s, page, id, &text)?;
+    ctx.hand_tags.extend(device);
     ctx.changed = true;
     Ok((json!({"ok": true}), format!("Text geändert: „{}“", text.replace('\n', " "))))
 }

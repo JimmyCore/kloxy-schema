@@ -444,7 +444,7 @@ pub fn to_kloxy(s: &mut Session) -> Converted {
         next_potential: potentials.len() as u32 + 1,
         sheets: entries,
         tag_rule: file::TagRule { prefix: s.tag_format().prefix, upper: s.tag_format().upper },
-        path_tags: kxsdk::pathtags::rule_of(s),
+        path_tags: kxsdk::pathtags::settings_of(s),
         texts: s.project_header(),
         levels: kp.as_ref().map(levels_rec).unwrap_or_default(),
     };

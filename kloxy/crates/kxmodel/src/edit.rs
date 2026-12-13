@@ -322,6 +322,10 @@ pub enum Edit {
     /// device's strip, a contact goes to it and its contact mirror, a core to its cable, another part symbol shows its
     /// tag. A cable symbol shows only a cable, every other symbol only a device.
     Link { sheet: SheetId, view: ElementId, to: TagId },
+    /// Splits a terminal strip: the further terminal `terminal` (a part symbol of a strip) and the terminals `rest` of the
+    /// same strip, all on this sheet, become a strip of their own named `tag`; `terminal` is its main symbol and the
+    /// others belong to it. The numbers of the terminals stay.
+    SplitStrip { sheet: SheetId, terminal: ElementId, rest: Vec<ElementId>, tag: String },
     /// The article (type) of a device.
     SetArticle { sheet: SheetId, device: ElementId, article: String },
     /// The name of a pin (`1`, `13`, `L1`), as lists and cross references read it.
@@ -363,6 +367,7 @@ impl Edit {
             | Edit::SetTag { sheet, .. }
             | Edit::RenameDevice { sheet, .. }
             | Edit::Link { sheet, .. }
+            | Edit::SplitStrip { sheet, .. }
             | Edit::SetArticle { sheet, .. }
             | Edit::SetPinName { sheet, .. }
             | Edit::SetDeviceText { sheet, .. }
@@ -597,6 +602,7 @@ mod tests {
             Edit::Swap { sheet: s, device: e, symbol: Symbol::Named("ETR016".into()) },
             Edit::Redraw { sheet: s, device: e, symbol: Symbol::Named("ETR016".into()) },
             Edit::Link { sheet: s, view: e, to: TagId::Device(crate::DeviceId::from_i64(1)) },
+            Edit::SplitStrip { sheet: s, terminal: e, rest: vec![e], tag: "-X5".into() },
             Edit::SetArticle { sheet: s, device: e, article: "A9F".into() },
             Edit::SetPinName { sheet: s, pin: e, name: "13".into() },
             Edit::SetDeviceText { sheet: s, device: e, field: Field::Desc, text: "Pumpe".into() },

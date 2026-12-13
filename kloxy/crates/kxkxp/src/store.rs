@@ -10,6 +10,7 @@ mod link;
 mod look;
 mod place;
 mod redraw;
+mod strip;
 mod structure;
 mod swap;
 mod text;
@@ -689,6 +690,7 @@ impl Project {
                 }
                 _ => Err(EditError::NoSheet(edit.sheet())),
             },
+            Edit::SplitStrip { terminal, rest, tag, .. } => strip::split(f, reg, *terminal, rest, tag),
             Edit::Redraw { device, symbol, .. } => match cx.symbols {
                 Some(reader) => redraw::redraw(f, reg, reader, *device, symbol),
                 None => Err(refused("Symbole umzustellen")),

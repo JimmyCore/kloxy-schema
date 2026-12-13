@@ -1,8 +1,8 @@
 use super::{changed, snapshot};
 use kxadapter::ewf::{hash_files, open_twin, write_back, LossKind, LossList, Twin, WriteBack};
 use kxewf::session::Session;
-use kxmodel::edit::{Book, Edit, Store, Wires};
-use kxmodel::{Class, ElementId, FieldKind};
+use kxmodel::edit::{Book, Edit, Schematic, Store, Wires};
+use kxmodel::{Class, ElementId, FieldKind, Role};
 
 const PAGE: i64 = 102;
 
@@ -132,4 +132,71 @@ fn a_deleted_device_and_the_moves_after_it_reach_the_right_elements() {
     // nothing is left to write
     let again = write_back(&mut t.project, &mut t.link, None).unwrap();
     assert_eq!(again, WriteBack::Done { saved: false, sheets: 0, losses: LossList::default() });
+}
+
+/// Renames the first four tagged devices against their path (`-M90`, `-K91` ...) on any store.
+fn spoil(s: &mut dyn Schematic) {
+    let devs = s.devices();
+    let mains: Vec<(i64, kxmodel::PlacementId, String)> = devs
+        .placements()
+        .iter()
+        .filter(|p| p.role == Role::Main)
+        .filter_map(|p| devs.device(p.device?).filter(|d| !matches!(d.class, Class::Break | Class::Cable | Class::Terminal)).map(|d| (p.page, p.id, kxmodel::placing::split_tag(&d.tag).0)))
+        .filter(|(_, _, letter)| !letter.is_empty() && letter.chars().all(|c| c.is_ascii_alphabetic()))
+        .take(4)
+        .collect();
+    assert_eq!(mains.len(), 4, "the sample has tagged devices");
+    for (i, (page, placement, letter)) in mains.into_iter().enumerate() {
+        let sheet = s.open_sheet(page).unwrap();
+        let view = s.sheet(sheet).unwrap().devices.iter().find(|d| d.placement == Some(placement)).unwrap().id;
+        s.apply(&Edit::RenameDevice { sheet, device: view, tag: format!("-{letter}{}", 90 + i) }).unwrap();
+    }
+}
+
+/// Every device of the EWF project at `p` with its tag.
+fn ewf_tags(p: &std::path::Path) -> Vec<(i64, String)> {
+    let mut s = Session::open(p).unwrap();
+    for n in s.page_list().iter().map(|p| p.0).collect::<Vec<_>>() {
+        s.ensure_loaded(n).unwrap();
+    }
+    let mut v: Vec<(i64, String)> = s.devices().devices().iter().map(|d| (d.id.as_i64(), d.tag.clone())).collect();
+    v.sort();
+    v
+}
+
+#[test]
+fn tags_given_by_the_rule_in_a_twin_reach_the_ewf_project_as_the_ewf_rule_gives_them() {
+    let none = std::collections::HashSet::new();
+    let opts = kxmodel::pathtags::PathTagOptions::default();
+    // two copies of the sample with tags against their path
+    let spoiled = |tag: &str| {
+        let p = kxtest::Projekt::mehrzweckhalle(tag);
+        let mut s = Session::open(p.path()).unwrap();
+        for n in s.page_list().iter().map(|p| p.0).collect::<Vec<_>>() {
+            s.ensure_loaded(n).unwrap();
+        }
+        spoil(&mut s);
+        s.save().unwrap();
+        p
+    };
+    // the rule on the EWF project itself
+    let a = spoiled("twin-rule-ewf");
+    let mut s = Session::open(a.path()).unwrap();
+    for n in s.page_list().iter().map(|p| p.0).collect::<Vec<_>>() {
+        s.ensure_loaded(n).unwrap();
+    }
+    let spoiled_tags = ewf_tags(a.path());
+    let want = s.apply_path_tags(&none, &opts).unwrap();
+    assert!(!want.renamed.is_empty());
+    let expected: Vec<(i64, String)> = s.devices().devices().iter().map(|d| (d.id.as_i64(), d.tag.clone())).collect::<std::collections::BTreeSet<_>>().into_iter().collect();
+    assert_ne!(expected, spoiled_tags, "the rule changes tags");
+    // the rule in the twin, written back
+    let b = spoiled("twin-rule-twin");
+    let mut t = open_twin(b.path(), None).unwrap();
+    assert_eq!(ewf_tags(b.path()), spoiled_tags);
+    let got = kxsdk::pathtags::apply(&mut t.project, &none, &opts).unwrap();
+    assert_eq!(got.renamed.len(), want.renamed.len());
+    let WriteBack::Done { saved, losses, .. } = write_back(&mut t.project, &mut t.link, None).unwrap() else { panic!("written") };
+    assert!(saved && losses.is_empty(), "saved {saved}: {:?}", losses.lines());
+    assert_eq!(ewf_tags(b.path()), expected, "the tags of the EWF project after the write-back");
 }

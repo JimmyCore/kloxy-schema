@@ -546,6 +546,12 @@ impl Store for Session {
                 let place = m.device_of(*view).and_then(|d| d.placement).ok_or(EditError::WrongElement(*view, "kein Teil eines Geräts"))?;
                 self.link_view(place, *to).map_err(EditError::Refused)?;
             }
+            Edit::SplitStrip { terminal, rest, tag, .. } => {
+                let m = self.model_of(num, sheet)?;
+                let view = |id: &ElementId| m.device_of(*id).and_then(|d| d.placement).ok_or(EditError::WrongElement(*id, "kein Teil eines Geräts"));
+                let rest: Vec<kxmodel::PlacementId> = rest.iter().map(view).collect::<Result<_, _>>()?;
+                self.split_strip(view(terminal)?, &rest, tag).map_err(EditError::Refused)?;
+            }
             Edit::SetArticle { device, article, .. } => {
                 let m = self.model_of(num, sheet)?;
                 let d = m.device_of(*device).ok_or(EditError::WrongElement(*device, "kein Teil eines Geräts"))?;
