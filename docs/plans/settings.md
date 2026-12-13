@@ -1,7 +1,8 @@
 ---
 id: SET
 title: Settings of an engineering tool
-status: idea
+status: active
+branch: settings-registry
 ---
 
 ## Goal
@@ -70,7 +71,7 @@ Rules for the window (layout rules of the app apply: stable, fixed heights, noth
 
 | Id | Stage | Done when | Status |
 |---|---|---|---|
-| SET-1 | Registry and resolver: typed setting definitions (key, type, default, range, unit, label, help, synonyms, scopes, lockable, effect); layered stores for user, company and project; resolver returns value and origin; today's program settings move in | resolver tests for inheritance, lock and override pass; the program settings window reads only the registry | open |
+| SET-1 | Registry and resolver: typed setting definitions (key, type, default, range, unit, label, help, synonyms, scopes, lockable, effect); layered stores for user, company and project; resolver returns value and origin; today's program settings move in | resolver tests for inheritance, lock and override pass; the program settings window reads only the registry | active |
 | SET-2 | Gather the scattered settings: company profile, project settings, tag rule and numbering, revisions, list columns, PLC options, check rules; ratchet for settings read outside the registry | the ratchet counts 0; old files are taken over without loss | open |
 | SET-3 | Company rules out of the code: inventory of constants companies do differently (rail sets, signal kinds, cable and core colours, path grid, channel texts, bus limits) and each moved into a setting or master data; ratchet counts what is left | the inventory is empty or every remaining constant is a decided fixed rule | open |
 | SET-4 | Settings window: generated from the registry; scope switch, area tree, search with synonyms, origin markers, reset, "Abweichungen", deep links, keyboard; special editors plug in (forms, path grid, colours, patterns with sample) | every setting is found by search and reached in at most two clicks; passes the 13" test; no layout shift when switching areas or scopes | open |

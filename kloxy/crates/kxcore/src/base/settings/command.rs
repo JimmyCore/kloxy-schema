@@ -49,11 +49,7 @@ pub fn args_to_patch(args: &[(String, String)]) -> Result<Value, String> {
                 ui.insert("scheme".into(), m.into());
             }
             "scrollen" | "scroll" => {
-                let m = v.to_lowercase();
-                if !SCROLL_MODES.contains(&m.as_str()) {
-                    return Err(format!("Scrollen „{v}“: fliessend oder seite."));
-                }
-                ui.insert("scroll".into(), m.into());
+                ui.insert("scroll".into(), CHOICES.scroll.parse(v)?.into());
             }
             "raster" | "rasterweite" => {
                 let g: f64 = v.replace(',', ".").parse().map_err(|_| format!("Rasterweite „{v}“ ist keine Zahl."))?;
@@ -63,18 +59,10 @@ pub fn args_to_patch(args: &[(String, String)]) -> Result<Value, String> {
                 sheet.insert("grid".into(), g.into());
             }
             "rasterform" | "rasterstil" => {
-                let m = v.to_lowercase();
-                if !GRID_STYLES.contains(&m.as_str()) {
-                    return Err(format!("Rasterform „{v}“: punkte, kreuze oder linien."));
-                }
-                sheet.insert("grid_style".into(), m.into());
+                sheet.insert("grid_style".into(), CHOICES.grid_style.parse(v)?.into());
             }
             "fadenkreuz" => {
-                let m = v.to_lowercase();
-                if !CROSSHAIRS.contains(&m.as_str()) {
-                    return Err(format!("Fadenkreuz „{v}“: klein, ganz oder aus."));
-                }
-                sheet.insert("crosshair".into(), m.into());
+                sheet.insert("crosshair".into(), CHOICES.crosshair.parse(v)?.into());
             }
             "fangradius" => {
                 let r: f64 = v.replace(',', ".").parse().map_err(|_| format!("Fangradius „{v}“ ist keine Zahl."))?;

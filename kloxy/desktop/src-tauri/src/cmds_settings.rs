@@ -1,69 +1,96 @@
-//! Tauri-Befehle für Einstellungen, Kontextmenü, Typical, Aggregat umbenennen und den Ordnerbaum der Blätter.
-//! Dünne Hülle um `kxcore::{settings, context, plantcmd}`. Geändert wird über die Kernbefehle (`exec_arg`: `app.settings`,
-//! `pr.typical`, `pr.rename`, `proj.folders`, `pr.assign` …); hier steht nur, was die Fenster lesen. Die Einstellungen
-//! selbst ändert `settings_set` (ein Teilobjekt in der Form von `Settings`); API-Schlüssel gehören nie dorthin.
+//! Desktop commands for settings, context menus, typicals and sheet folders.
 
 use crate::kern::CoreHandle;
 use kxcore::context::ContextMenu;
 use kxcore::plantcmd::{FolderTree, RenameInfo, RenamePreview, TypicalList};
 use kxcore::settings::{self, Resolved, Settings};
+use serde::Serialize;
 use tauri::State;
 
-/// Der aktuelle Stand der Einstellungen.
-#[tauri::command(async)]
-pub fn settings_get() -> Settings {
-    settings::current()
+/// Registry metadata travels with the UI snapshot and stays out of the settings file.
+#[derive(Serialize)]
+pub struct SettingsView {
+    #[serde(flatten)]
+    values: Settings,
+    choices: &'static settings::ChoiceRegistry,
 }
 
-/// Ordner, die wirklich gelten (leere Einträge = Vorgabe), und der Ort der Einstellungsdatei.
+impl From<Settings> for SettingsView {
+    fn from(values: Settings) -> Self {
+        Self { values, choices: &settings::CHOICES }
+    }
+}
+
+#[tauri::command(async)]
+pub fn settings_get() -> SettingsView {
+    settings::current().into()
+}
+
+/// Effective folders and the location of the user settings file.
 #[tauri::command(async)]
 pub fn settings_resolved() -> Resolved {
     settings::resolved()
 }
 
-/// Einstellungen ändern: `patch` ist ein Teilobjekt (`{"sheet": {"grid": 5}}`). Liefert den neuen Stand; ein Fehler beim
-/// Schreiben der Datei wird gemeldet (die Änderung gilt dann bis zum Ende der Sitzung). Die Fang-Spur wirkt im Kern sofort.
+/// Apply a partial update and synchronise snap tracking with the core.
 #[tauri::command]
-pub async fn settings_set(core: State<'_, CoreHandle>, patch: serde_json::Value) -> Result<Settings, String> {
+pub async fn settings_set(core: State<'_, CoreHandle>, patch: serde_json::Value) -> Result<SettingsView, String> {
     let s = settings::update(&patch)?;
     let track = s.sheet.track;
     core.call(move |c| c.set_track(track)).await?;
-    Ok(s)
+    Ok(s.into())
 }
 
-/// „Anschlusspunkte immer anzeigen“: alle Anschlusspunkte des Blatts (frei/belegt) für das Overlay; leer, solange die
-/// Einstellung `sheet.pins_always` aus ist. Die Oberfläche fragt bei Blattwechsel, Änderung (`gen`) und Einstellungswechsel.
+/// Connection points for the overlay when enabled.
 #[tauri::command]
 pub async fn pin_overlay(core: State<'_, CoreHandle>, page: i64) -> Result<Vec<settings::PinDot>, String> {
     core.call(move |c| c.pin_overlay(page)).await
 }
 
-/// Was unter dem Zeiger liegt (wählt es) und die Einträge des Kontextmenüs dazu.
+/// Select the object under the pointer and return its context menu.
 #[tauri::command]
 pub async fn context_items(core: State<'_, CoreHandle>, page: i64, x: f64, y: f64, tol: f64) -> Result<ContextMenu, String> {
     core.call(move |c| c.context_items(page, [x, y], tol)).await
 }
 
-/// Fenster „Typical einfügen“: die Typicals, Anlagen und das gezeigte Blatt.
+/// Typicals for the current plant and page.
 #[tauri::command]
 pub async fn typical_list(core: State<'_, CoreHandle>) -> Result<TypicalList, String> {
     core.call(|c| c.typical_list()).await
 }
 
-/// Fenster „Aggregat umbenennen“: die Aggregate des Projekts.
+/// Project aggregates for the rename dialog.
 #[tauri::command]
 pub async fn rename_info(core: State<'_, CoreHandle>) -> Result<RenameInfo, String> {
     core.call(|c| c.rename_info()).await
 }
 
-/// Was die Umbenennung ändern würde (ändert nichts).
+/// Preview the effects of a rename.
 #[tauri::command]
 pub async fn rename_preview(core: State<'_, CoreHandle>, id: u32, num: Option<String>, name: Option<String>) -> Result<RenamePreview, String> {
     core.call(move |c| c.rename_preview(id, num, name)).await
 }
 
-/// Ordnerbaum der Blätter (abgeglichen mit den Blättern des Schemas).
+/// Sheet folders reconciled with the project pages.
 #[tauri::command]
 pub async fn folders_tree(core: State<'_, CoreHandle>) -> Result<FolderTree, String> {
     core.call(|c| c.doc.folders_tree()).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn desktop_snapshot_adds_choices_to_persisted_values() {
+        let _profile = settings::SettingsHere::enter();
+        let values = settings::update(&json!({ "sheet": { "grid_style": "linien" } })).unwrap();
+        let persisted = serde_json::to_value(values).unwrap();
+        let mut view = serde_json::to_value(settings_get()).unwrap();
+        let choices = view.as_object_mut().unwrap().remove("choices").unwrap();
+        assert_eq!(view, persisted);
+        assert_eq!(view["sheet"]["grid_style"], "linien");
+        assert!(choices["sheet.grid_style"]["options"].as_array().unwrap().iter().any(|option| option["value"] == "linien"));
+    }
 }

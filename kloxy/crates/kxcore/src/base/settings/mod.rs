@@ -22,12 +22,14 @@ mod access;
 mod command;
 mod file;
 mod legacy;
+mod registry;
 
 pub use access::*;
 pub use command::{args_to_patch, command, summary};
 use file::{in_scope, legacy_file, HERE};
 pub use file::{load_from, save_to, set_file, set_legacy_file, settings_file, SettingsHere};
 pub use legacy::import_legacy;
+pub use registry::{ChoiceRegistry, CHOICES, CROSSHAIRS, GRID_STYLES, SCROLL_MODES};
 
 pub const FORMAT: u32 = 1;
 
@@ -47,7 +49,7 @@ pub struct UiSettings {
 
 impl Default for UiSettings {
     fn default() -> Self {
-        UiSettings { theme_mode: 2, paper: 2, scroll: "fliessend".into(), scheme: "standard".into() }
+        UiSettings { theme_mode: 2, paper: 2, scroll: CHOICES.scroll.default.into(), scheme: "standard".into() }
     }
 }
 
@@ -90,8 +92,8 @@ impl Default for SheetSettings {
     fn default() -> Self {
         SheetSettings {
             grid: 0.0,
-            grid_style: "punkte".into(),
-            crosshair: "klein".into(),
+            grid_style: CHOICES.grid_style.default.into(),
+            crosshair: CHOICES.crosshair.default.into(),
             snap_radius_px: SNAP_RADIUS_PX,
             local_grid: true,
             pin_snap: true,
@@ -190,9 +192,6 @@ impl Default for Settings {
 
 /// Default snap radius in screen pixels.
 pub const SNAP_RADIUS_PX: f64 = 10.0;
-pub const GRID_STYLES: [&str; 3] = ["punkte", "kreuze", "linien"];
-pub const CROSSHAIRS: [&str; 3] = ["klein", "ganz", "aus"];
-pub const SCROLL_MODES: [&str; 2] = ["fliessend", "seite"];
 pub const SCHEMES: [&str; 3] = ["standard", "feldbus", "dracula"];
 
 impl Settings {
@@ -201,20 +200,14 @@ impl Settings {
         self.format = FORMAT;
         self.ui.theme_mode = self.ui.theme_mode.min(2);
         self.ui.paper = self.ui.paper.min(2);
-        if !SCROLL_MODES.contains(&self.ui.scroll.as_str()) {
-            self.ui.scroll = "fliessend".into();
-        }
+        CHOICES.scroll.sanitize(&mut self.ui.scroll);
         if !SCHEMES.contains(&self.ui.scheme.as_str()) {
             self.ui.scheme = "standard".into();
         }
         let g = self.sheet.grid;
         self.sheet.grid = if g.is_finite() && g >= 0.5 { g.min(500.0) } else { 0.0 };
-        if !GRID_STYLES.contains(&self.sheet.grid_style.as_str()) {
-            self.sheet.grid_style = "punkte".into();
-        }
-        if !CROSSHAIRS.contains(&self.sheet.crosshair.as_str()) {
-            self.sheet.crosshair = "klein".into();
-        }
+        CHOICES.grid_style.sanitize(&mut self.sheet.grid_style);
+        CHOICES.crosshair.sanitize(&mut self.sheet.crosshair);
         let r = self.sheet.snap_radius_px;
         self.sheet.snap_radius_px = if r.is_finite() { r.clamp(4.0, 30.0) } else { SNAP_RADIUS_PX };
         let clean = |s: &mut String| *s = s.trim().to_string();

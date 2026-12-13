@@ -5,6 +5,7 @@ import { chooseScheme, SCHEMES, type SchemeId } from "../../commands/scheme";
 import { effectiveTheme, setSheetPref, useSheetPref } from "../../sheet";
 import { Row } from "../../project/PageDialogs";
 import { Section } from "../../project/projectUi";
+import { ChoiceRow } from "../ChoiceRow";
 import { Check, Seg } from "../controls";
 import type { Settings, SettingsPatch } from "../ipc";
 import { SheetThemePicker } from "../SheetThemePicker";
@@ -28,9 +29,7 @@ export function LookCategory({ s, change, pref, theme }: { s: Settings; change: 
       <SheetThemePicker />
       <Check checked={pref.glow ?? theme.glow.on} onChange={(v) => setSheetPref({ glow: v })} hint="Leichter Schein um Auswahl, Fang-Spur und Fangmarke; nur über dem Blatt, nicht im Druck">Schein (Glow)</Check>
       <Section>Blatt</Section>
-      <Row label="Scrollen">
-        <Seg label="Scrollen" value={s.ui.scroll} onChange={(v) => change({ ui: { scroll: v } })} options={[{ value: "fliessend", label: "Fliessend" }, { value: "seite", label: "Seite" }]} />
-      </Row>
+      <ChoiceRow setting={s.choices["ui.scroll"]} value={s.ui.scroll} onChange={(scroll) => change({ ui: { scroll } })} />
     </>
   );
 }

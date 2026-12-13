@@ -1,9 +1,8 @@
-// Einstellungen des Rasters an einer Stelle: Anzeige, Fang, Weite, Form, Hauptlinien und Pfadeinteilung.
-// Gleiche Bedienelemente im Einstellungsfenster (Zeichnen › Raster) und im Raster-Menü der Statusleiste.
+// Shared grid and snap controls for the settings window and status bar.
 
 import { useEffect, useState } from "react";
 import { runCommand } from "../commands/registry";
-import type { Crosshair, GridStyle } from "./ipc";
+import { ChoiceRow } from "./ChoiceRow";
 import { effectiveTheme, setSheetPref, useSheetPref } from "../sheet";
 import { useUi } from "../state";
 import { Row } from "../project/PageDialogs";
@@ -16,14 +15,13 @@ const MAX_STEP = 500;
 
 const fmtPt = (v: number) => String(Math.round(v * 100) / 100).replace(".", ",");
 
-/** Zahl aus einer Eingabe mit Komma oder Punkt; `null`, wenn sie nicht lesbar oder ausserhalb von 0,5 … 500 pt liegt. */
+/** Parse a custom grid spacing in points, accepting a comma or dot. */
 export function parseStep(s: string): number | null {
   const v = parseFloat(s.trim().replace(",", "."));
   return Number.isFinite(v) && v >= MIN_STEP && v <= MAX_STEP ? v : null;
 }
 
-/** Teil der Einstellungen: `raster` (Anzeige, Weite, Form), `fang` (Fangen, Radius, Anschlüsse, Fadenkreuz), `spur` (Fang-Spur,
- * Hilfslinien), ohne Angabe alles (Einstellungsfenster). Die Statusleiste zeigt je Feld den passenden Teil. */
+/** The status bar opens one part; the settings window shows all three. */
 export type GridPart = "raster" | "fang" | "spur";
 
 export function GridControls({ part }: { part?: GridPart }) {
@@ -38,16 +36,16 @@ export function GridControls({ part }: { part?: GridPart }) {
   const [bad, setBad] = useState(false);
   const [ownWidth, setOwnWidth] = useState(false);
   const grid = s?.sheet.grid ?? 0;
-  // das Feld zeigt die gerade geltende Weite, solange man nicht tippt
+  // Show the saved spacing until the user edits it.
   useEffect(() => {
     setCustom(grid > 0 ? fmtPt(grid) : "");
     setBad(false);
   }, [grid]);
   if (!s) return <div className="sg-note">Lädt …</div>;
-  // F7, F9 und F11 sind Schalter des laufenden Kerns: stimmt der Stand nicht, den Befehl ausführen
+  // Toggle live core switches only if their current state differs.
   const flag = (id: string, want: boolean, have: boolean) => want !== have && runCommand(id);
   const every = pref.every ?? effectiveTheme(pref, paperDark).grid.every;
-  // eigene Weite: gewählt oder eine Weite, die nicht in der Liste steht
+  // Keep custom values visible even if they are absent from the presets.
   const own = ownWidth || !GRID_STEPS.includes(grid);
   const apply = () => {
     const v = parseStep(custom);
@@ -58,7 +56,7 @@ export function GridControls({ part }: { part?: GridPart }) {
     setBad(false);
     if (v !== grid) change({ sheet: { grid: v } });
   };
-  // Abschnittstitel nur im Einstellungsfenster; das Menü der Statusleiste trägt den Titel selbst
+  // The status bar supplies its own section title.
   const title = (t: string) => !part && <Section>{t}</Section>;
   return (
     <>
@@ -103,9 +101,7 @@ export function GridControls({ part }: { part?: GridPart }) {
               </div>
             </Row>
           )}
-          <Row label="Darstellung">
-            <Seg<GridStyle> label="Rasterdarstellung" value={s.sheet.grid_style} onChange={(v) => change({ sheet: { grid_style: v } })} options={[{ value: "punkte", label: "Punkte" }, { value: "kreuze", label: "Kreuze" }, { value: "linien", label: "Linien" }]} />
-          </Row>
+          <ChoiceRow setting={s.choices["sheet.grid_style"]} value={s.sheet.grid_style} onChange={(grid_style) => change({ sheet: { grid_style } })} />
           <Row label="Hauptlinie alle">
             <Seg<number> label="Hauptlinie alle n Linien" value={pref.major ? every : 0} onChange={(v) => (v === 0 ? setSheetPref({ major: false }) : setSheetPref({ major: true, every: v }))} options={[{ value: 0, label: "Aus" }, { value: 2, label: "2" }, { value: 4, label: "4" }, { value: 5, label: "5" }, { value: 10, label: "10" }]} />
           </Row>
@@ -124,9 +120,7 @@ export function GridControls({ part }: { part?: GridPart }) {
               <span className="sg-unit">px</span>
             </div>
           </Row>
-          <Row label="Fadenkreuz">
-            <Seg<Crosshair> label="Fadenkreuz in den Zeichenwerkzeugen" value={s.sheet.crosshair} onChange={(v) => change({ sheet: { crosshair: v } })} options={[{ value: "klein", label: "Klein" }, { value: "ganz", label: "Ganz" }, { value: "aus", label: "Aus" }]} />
-          </Row>
+          <ChoiceRow setting={s.choices["sheet.crosshair"]} value={s.sheet.crosshair} onChange={(crosshair) => change({ sheet: { crosshair } })} />
         </>
       )}
       {show("spur") && (
