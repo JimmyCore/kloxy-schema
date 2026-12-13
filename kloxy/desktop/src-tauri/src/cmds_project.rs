@@ -7,6 +7,7 @@ use kxcore::attributes::{AttributesOut, ValueRow};
 use kxcore::buildings::{PlantIn, SpaceIn, StructureOut};
 use kxcore::documents::{DocumentIn, DocumentsOut};
 use kxcore::listdefs::ListLibrary;
+use kxcore::listrows::{NewRow, RowTouch, RowsOut};
 use kxcore::lists::{SheetOut, TableOut};
 use kxcore::listtable::CellsOut;
 use kxcore::offers::{OfferIn, OfferView, OffersOut};
@@ -15,7 +16,7 @@ use kxcore::projdata::CompanyInfo;
 use kxcore::projecttree::{ObjectLinks, ProjectTreeOut};
 use kxcore::solution::ProjectState;
 use kxcore::{CommandOut, Flags, Workspace};
-use kxdocs::lists::{CellSet, DefEntry, ListData, ListDef, ListField, ListKindInfo, ListOverview, Origin, Preview};
+use kxdocs::lists::{CellSet, DefEntry, ListData, ListDef, ListField, ListKindInfo, ListOverview, Origin, Preview, RowRef};
 use kxdocs::project::{ProjectData, ProjectSettings, TransTable};
 use kxdocs::revisions::{ChangeRec, RevEdit, RevInfo, RevOut, RevSettings};
 use kxdocs::versions::{VerInfo, VerOut};
@@ -652,6 +653,39 @@ pub async fn list_set_cells(core: State<'_, CoreHandle>, cells: Vec<CellSet>, va
         let out = c.list_set_cells(&cells, valid_only)?;
         let changed = if out.set > 0 { c.doc.page_nums() } else { vec![] };
         Ok(stamp(c, CellsSetOut { out, changed }))
+    })
+    .await
+}
+
+#[derive(Serialize)]
+pub struct RowsSetOut {
+    #[serde(flatten)]
+    out: RowsOut,
+    changed: Vec<i64>,
+}
+
+/// Adds a row to a list: a cable not drawn yet (one undo step; only in kloxy projects).
+#[tauri::command]
+pub async fn list_row_add(core: State<'_, CoreHandle>, kind: String, row: NewRow) -> Result<Out<RowsSetOut>, String> {
+    core.call_r(move |c| -> Result<Out<RowsSetOut>, String> {
+        let out = c.doc.list_row_add(&kind, &row)?;
+        Ok(stamp(c, RowsSetOut { out, changed: vec![] }))
+    })
+    .await
+}
+
+/// What deleting rows of a list touches on the sheets, to ask before.
+#[tauri::command]
+pub async fn list_rows_touch(core: State<'_, CoreHandle>, kind: String, refs: Vec<RowRef>) -> Result<Vec<RowTouch>, String> {
+    core.call_r(move |c| c.doc.list_rows_touch(&kind, &refs)).await
+}
+
+/// Deletes rows of a list with what shows them on the sheets (one undo step; only in kloxy projects).
+#[tauri::command]
+pub async fn list_rows_delete(core: State<'_, CoreHandle>, kind: String, refs: Vec<RowRef>) -> Result<Out<RowsSetOut>, String> {
+    core.call_r(move |c| -> Result<Out<RowsSetOut>, String> {
+        let out = c.doc.list_rows_delete(&kind, &refs)?;
+        Ok(stamp(c, RowsSetOut { out, changed: c.doc.page_nums() }))
     })
     .await
 }

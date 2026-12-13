@@ -5,8 +5,9 @@ use super::open;
 use super::parity::{both_on, step};
 use kxadapter::ewf as convert;
 use kxkxp::file::{CableEnd, CableRec, Known, Origin};
-use kxmodel::edit::{Book, Edit, Splice, Store, Symbol};
-use kxmodel::{Class, Role, TagId};
+use kxmodel::edit::{Book, Edit, EditError, History, RegisterEdit, Splice, Store, Symbol, Undo};
+use kxmodel::op::{CableAct, Change};
+use kxmodel::{CableAttrs, Class, Role, TagId};
 use std::sync::Arc;
 
 const PAGE: i64 = 104;
@@ -101,4 +102,42 @@ fn a_core_goes_to_another_cable_and_never_to_a_device_on_both_stores() {
     assert_eq!(s.devices().tagged_of(placement).map(|t| t.id()), Some(TagId::Cable(own)), "a core is never a view of a device");
     step(&mut s, &mut k, sheet, &Edit::Link { sheet, view: view.symbol, to: TagId::Cable(cable) });
     assert_eq!(s.devices().cable_of(placement).map(|c| c.id), Some(cable));
+}
+
+#[test]
+fn a_cable_is_added_changed_renamed_and_deleted_in_the_register_of_kloxy_and_ewf_refuses_it() {
+    let (mut s, mut k, sheet, _p) = both_on("cable-register", PAGE);
+    let drawn = k.devices().cables().iter().find(|c| !c.placements.is_empty()).cloned().expect("a drawn cable in the sample");
+    let (plant, place) = (drawn.plant.clone(), drawn.place.clone());
+    let attrs = CableAttrs { length_m: Some(kxmodel::Known::set(42.0)), ..CableAttrs::default() };
+    let add = RegisterEdit::AddCable { tag: "-W9".into(), plant: plant.clone(), place: place.clone(), attrs: attrs.clone() };
+    assert_eq!(s.apply_register(&add), Err(EditError::Refused(kxewf::session::store::EWF_CABLES.into())), "EWF keeps no cable without a sheet");
+
+    let mark = k.mark();
+    let id = k.apply_register(&add).expect("added").expect("the new cable");
+    let step = k.since(&mark);
+    assert_eq!(step.changes(), vec![Change::Cable { tag: "W9".into(), act: CableAct::Added }]);
+    let w9 = k.devices().cable(id).cloned().expect("in the register");
+    assert_eq!((w9.tag.as_str(), w9.placements.len(), w9.attrs.length_m), ("W9", 0, attrs.length_m));
+    step.revert(&mut k);
+    assert!(k.devices().cable(id).is_none(), "undo takes it back");
+    step.apply(&mut k);
+
+    let taken = RegisterEdit::AddCable { tag: drawn.tag.clone(), plant: plant.clone(), place: place.clone(), attrs: CableAttrs::default() };
+    assert!(matches!(k.apply_register(&taken), Err(EditError::Refused(m)) if m.contains("gibt es schon")));
+    let longer = CableAttrs { length_m: Some(kxmodel::Known::set(50.0)), ..attrs };
+    k.apply_register(&RegisterEdit::SetCable { cable: id, attrs: longer, cores: vec![] }).expect("set");
+    assert_eq!(k.devices().cable(id).and_then(|c| c.attrs.length_m).map(|l| l.value), Some(50.0));
+    k.apply_register(&RegisterEdit::RenameCable { cable: id, tag: "W10".into() }).expect("renamed");
+    assert_eq!(k.devices().cable(id).map(|c| c.tag.clone()), Some("W10".into()));
+
+    // a drawn cable goes with its symbol and its cores; the wires stay
+    let wires = Store::sheet(&k, sheet).unwrap().wires.len();
+    let views: Vec<_> = k.devices().placements_of_cable(drawn.id).map(|p| p.id).collect();
+    assert!(views.len() > 1, "symbol and cores: {views:?}");
+    k.apply_register(&RegisterEdit::DeleteCable { cable: drawn.id }).expect("deleted");
+    let m = Store::sheet(&k, sheet).unwrap();
+    assert!(views.iter().all(|v| m.placement(*v).is_none()), "no view of it is left");
+    assert_eq!(m.wires.len(), wires);
+    assert!(k.devices().cable(drawn.id).is_none() && k.devices().cable(id).is_some());
 }

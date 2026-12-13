@@ -9,7 +9,8 @@ use super::{default_line_style, Session, Transform};
 use crate::library::SymbolFile;
 use crate::style::{Attr, Style};
 use kxmodel::edit::{
-    plain_follow, Applied, Book, Edit, EditError, Figure, Fill, HeadData, History, Look, Rgb, SheetEdit, SheetInfo, Splice, Store, Stroke, Symbol, SymbolBody, SymbolDef, Turn, Undo, Wires,
+    plain_follow, Applied, Book, Edit, EditError, Figure, Fill, HeadData, History, Look, RegisterEdit, Rgb, SheetEdit, SheetInfo, Splice, Store, Stroke, Symbol, SymbolBody, SymbolDef, Turn, Undo,
+    Wires,
 };
 use kxmodel::{Align, DevPart, ElementId, Field, Sheet, SheetId, What, P};
 use std::sync::Arc;
@@ -383,7 +384,15 @@ impl Book for Session {
             }
         }
     }
+
+    /// EWF holds a cable only as a cable symbol on a sheet, with its data in the symbol.
+    fn apply_register(&mut self, _: &RegisterEdit) -> Result<Option<kxmodel::CableId>, EditError> {
+        Err(EditError::Refused(EWF_CABLES.into()))
+    }
 }
+
+/// Why an EWF project refuses a cable without a sheet.
+pub const EWF_CABLES: &str = "In EWF-Projekten steht ein Kabel als Kabelsymbol auf einem Blatt: Kabel in der Liste anlegen, ändern oder löschen geht nur in kloxy-Projekten.";
 
 /// Undo steps of a session are its snapshots and the deltas between them.
 impl History for Session {

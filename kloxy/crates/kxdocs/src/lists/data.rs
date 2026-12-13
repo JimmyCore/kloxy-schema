@@ -7,7 +7,7 @@ use super::kinds::{kind_by_id, NOT_A_PROJECT};
 use super::records::{needs_potentials, records, Sources};
 use crate::articles::ArtPaths;
 use kxewf::session::Session;
-use kxmodel::{Devices, PlacementId};
+use kxmodel::{Devices, PlacementId, TagId};
 use kxproject::fields::Subject;
 use kxsdk::project::sidecar::KProject;
 use serde::{Deserialize, Serialize};
@@ -26,11 +26,14 @@ pub struct ListData {
     pub edit: Vec<Option<ListField>>,
 }
 
-/// Where a row points: its devices (main device first) and the sheet of the first.
+/// Where a row points: its devices (main device first) and the sheet of the first; the device or cable the row is,
+/// drawn or not.
 #[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
 pub struct RowRef {
     pub syms: Vec<PlacementId>,
     pub page: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tag: Option<TagId>,
 }
 
 /// Sheet of a placement (0 when the register does not know it).

@@ -91,6 +91,11 @@ impl std::fmt::Display for Change {
             Change::RemovePage { page, title } => write!(f, "Blatt {page} „{}“ gelöscht", short(title)),
             Change::RenamePage { page, from, to } => write!(f, "Blatt {page}: Titel „{}“ → „{}“", short(from), short(to)),
             Change::Page { page, ops } => write!(f, "Blatt {page}: {} Operationen", ops.len()),
+            Change::Cable { tag, act } => match act {
+                super::CableAct::Added => write!(f, "Kabel -{tag} angelegt"),
+                super::CableAct::Removed => write!(f, "Kabel -{tag} gelöscht"),
+                super::CableAct::Changed => write!(f, "Kabel -{tag} geändert"),
+            },
         }
     }
 }

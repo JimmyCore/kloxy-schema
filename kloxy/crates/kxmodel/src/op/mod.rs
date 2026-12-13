@@ -71,10 +71,36 @@ pub struct Op {
 /// A change to the project: a page added, deleted or renamed, or operations on a page.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Change {
-    AddPage { page: i64, title: String },
-    RemovePage { page: i64, title: String },
-    RenamePage { page: i64, from: String, to: String },
-    Page { page: i64, ops: Vec<Op> },
+    AddPage {
+        page: i64,
+        title: String,
+    },
+    RemovePage {
+        page: i64,
+        title: String,
+    },
+    RenamePage {
+        page: i64,
+        from: String,
+        to: String,
+    },
+    Page {
+        page: i64,
+        ops: Vec<Op>,
+    },
+    /// A cable of the register that no sheet shows came, went or changed; `tag` without sign.
+    Cable {
+        tag: String,
+        act: CableAct,
+    },
+}
+
+/// What happened to a cable of the register.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CableAct {
+    Added,
+    Removed,
+    Changed,
 }
 
 /// Counted by elements (a device counts once); form parts do not count (the program keeps fields like the page count
@@ -101,6 +127,11 @@ pub fn count(changes: &[Change]) -> Count {
         match ch {
             Change::AddPage { .. } | Change::RemovePage { .. } => c.pages += 1,
             Change::RenamePage { .. } => {}
+            Change::Cable { act, .. } => match act {
+                CableAct::Added => c.added += 1,
+                CableAct::Removed => c.removed += 1,
+                CableAct::Changed => c.changed += 1,
+            },
             Change::Page { ops, .. } => {
                 let mut seen: HashMap<ElementId, u8> = HashMap::new();
                 for op in ops.iter().filter(|o| o.elem != Elem::Form) {

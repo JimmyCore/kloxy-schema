@@ -25,6 +25,7 @@ export interface Format {
   empty?: string;
   decimals?: number;
   sep?: string;
+  yes_no?: [string, string];
 }
 
 export type Total = "same" | "sum" | { text: string } | { rows_without: { path: string; text: string } };

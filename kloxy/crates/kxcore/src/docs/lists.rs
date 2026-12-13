@@ -187,7 +187,7 @@ impl Document {
         }
         let Some(s) = self.session.as_mut() else {
             kind_by_id(kind).ok_or_else(|| format!("Listenart „{kind}“ gibt es nicht."))?;
-            return Err(li::NOT_A_PROJECT.into());
+            return self.model_data(li::data_def(kind)?, &default_paths());
         };
         li::data(s, self.kp.as_ref(), kind, &default_paths())
     }
