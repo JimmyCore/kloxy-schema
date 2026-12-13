@@ -169,6 +169,7 @@ pub fn read(doc: &Doc) -> (Sheet, Ewf) {
     }
     let mut s = Sheet { id: doc.sheet_id(), next_id: ElementId::from_u32(doc.next_free_id()), header: doc.header(), what: vec![What::Other; doc.objects.len()], ..Default::default() };
     s.set_order(ids.clone());
+    s.user_locked = doc.objects.iter().enumerate().filter(|(_, o)| o.user_lock).map(|(i, _)| id(i)).collect();
     let mut in_group = vec![false; doc.objects.len()];
     for (a, b) in doc.all_groups() {
         for g in in_group.iter_mut().take(b + 1).skip(a) {

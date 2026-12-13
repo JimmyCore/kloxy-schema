@@ -73,16 +73,8 @@ fn terminals_carry_an_estimated_kind() {
 }
 
 #[test]
-fn cable_designations_give_cores_cross_section_and_shield() {
-    use kxewf::estimate::{cable_attrs, core_size};
-    assert_eq!(core_size("NYM-J 5x2,5"), Some((Some(5), Some(2.5))));
-    assert_eq!(core_size("H05VV-F 3G1.5"), Some((Some(3), Some(1.5))), "the 05 of the type is no size");
-    assert_eq!(core_size("LiYCY 4 x 0,75 mm²"), Some((Some(4), Some(0.75))));
-    assert_eq!(core_size("J-Y(ST)Y 2x2x0,8"), Some((Some(4), Some(0.5))), "pairs × cores × wire diameter");
-    assert_eq!(core_size("NYCY 4x10/10"), Some((Some(4), Some(10.0))));
-    assert_eq!(core_size("2,5 mm²"), Some((None, Some(2.5))));
-    assert_eq!(core_size("ÖLFLEX CLASSIC 110 CY"), None);
-
+fn the_article_and_text_of_a_cable_give_cores_cross_section_and_shield() {
+    use kxewf::estimate::cable_attrs;
     let shielded = |a: &str| cable_attrs(a, "").shielded.map(|k| k.value);
     assert_eq!(shielded("J-Y(ST)Y 2x2x0,8"), Some(true));
     assert_eq!(shielded("LiYCY 4x0,75"), Some(true));

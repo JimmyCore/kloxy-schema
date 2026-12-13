@@ -61,6 +61,8 @@ pub struct ToolCtx<'a> {
     pub clear_selection: bool,
     /// output: the agent created a page and works on it from now on (`add_page`)
     pub switched_page: Option<i64>,
+    /// output: devices whose tag the agent typed, which the path rule must leave as it is
+    pub hand_tags: Vec<kxmodel::DeviceId>,
     /// the company standard (plan F2), for the standard tools and the gate; `None` = none set up
     pub standard: Option<crate::standard::drawing::Standard>,
     /// page layout of the project (height per device kind): the drawing tools place symbols on it; `None` = free as given

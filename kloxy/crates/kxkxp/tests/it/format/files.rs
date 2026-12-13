@@ -64,7 +64,7 @@ fn saving_writes_only_what_changed_and_renames_sheets_that_got_another_number() 
     assert_eq!(h.sheet(1).unwrap().head.id, 1);
 
     // a read sheet that changed is written under its number; a sheet that left the book goes
-    h.sheet(2).unwrap().items.push(Item::Junction { id: 9, at: [0.0, 0.0] });
+    h.sheet(2).unwrap().items.push(Item::Junction { id: 9, at: [0.0, 0.0], user_lock: false });
     h.data.project.sheets.retain(|s| s.id == 2);
     let saved = h.save().unwrap();
     assert_eq!(saved.written, vec!["sheets/101.jsonl".to_string(), "project.json".to_string()]);
@@ -189,7 +189,7 @@ fn saving_as_writes_the_whole_project_elsewhere_and_leaves_the_old_folder_alone(
     f.save().unwrap();
     // one sheet is read and changed, the other is not read
     let mut g = Folder::open(&first).unwrap();
-    g.sheet(1).unwrap().items.push(Item::Junction { id: 9, at: [0.0, 0.0] });
+    g.sheet(1).unwrap().items.push(Item::Junction { id: 9, at: [0.0, 0.0], user_lock: false });
     let second = d.path().join("b.kxs");
     let saved = g.save_as(&second).unwrap();
     assert_eq!(saved.written.len(), 9);

@@ -8,7 +8,7 @@
 //! Rules (nothing beside the sheet, no nets joined by moving …) are not checked here: the layer above checks the whole
 //! step after it ran and rolls it back.
 
-use crate::{Align, ElementId, Field, Sheet, SheetId, TagId, P};
+use crate::{Align, CableAttrs, CableId, Core, ElementId, Field, Sheet, SheetId, TagId, P};
 
 /// Colour as red, green, blue.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -322,6 +322,10 @@ pub enum Edit {
     /// device's strip, a contact goes to it and its contact mirror, a core to its cable, another part symbol shows its
     /// tag. A cable symbol shows only a cable, every other symbol only a device.
     Link { sheet: SheetId, view: ElementId, to: TagId },
+    /// Splits a terminal strip: the further terminal `terminal` (a part symbol of a strip) and the terminals `rest` of the
+    /// same strip, all on this sheet, become a strip of their own named `tag`; `terminal` is its main symbol and the
+    /// others belong to it. The numbers of the terminals stay.
+    SplitStrip { sheet: SheetId, terminal: ElementId, rest: Vec<ElementId>, tag: String },
     /// The article (type) of a device.
     SetArticle { sheet: SheetId, device: ElementId, article: String },
     /// The name of a pin (`1`, `13`, `L1`), as lists and cross references read it.
@@ -335,6 +339,10 @@ pub enum Edit {
     /// The numbered free text `number` (1 to 9) the project keeps for the device that `device` (any of its parts) is part
     /// of, as lists read it; the text field of that number on the symbol shows it too.
     SetNumberedText { sheet: SheetId, device: ElementId, number: u8, text: String },
+    /// Locks (`on`) or unlocks elements for the user: a locked element is neither moved, changed nor deleted until it
+    /// is free again. A device locks as a whole when one of its parts is named; the form is locked by its nature and
+    /// stays as it is.
+    SetLock { sheet: SheetId, ids: Vec<ElementId>, on: bool },
 }
 
 impl Edit {
@@ -363,12 +371,14 @@ impl Edit {
             | Edit::SetTag { sheet, .. }
             | Edit::RenameDevice { sheet, .. }
             | Edit::Link { sheet, .. }
+            | Edit::SplitStrip { sheet, .. }
             | Edit::SetArticle { sheet, .. }
             | Edit::SetPinName { sheet, .. }
             | Edit::SetDeviceText { sheet, .. }
             | Edit::SetFreeText { sheet, .. }
             | Edit::SetText { sheet, .. }
-            | Edit::SetNumberedText { sheet, .. } => *sheet,
+            | Edit::SetNumberedText { sheet, .. }
+            | Edit::SetLock { sheet, .. } => *sheet,
         }
     }
 }
@@ -482,6 +492,20 @@ pub enum SheetEdit {
     LinkBreaks,
 }
 
+/// A change of the register of a project that no sheet has to hold: cables, drawn or not.
+#[derive(Clone, Debug, PartialEq)]
+pub enum RegisterEdit {
+    /// A new cable `tag` in `plant` and `place` with the data `attrs`, not drawn yet. A tag another device or cable has
+    /// there is refused.
+    AddCable { tag: String, plant: String, place: String, attrs: CableAttrs },
+    /// The data of a cable and of its single cores become `attrs` and `cores`.
+    SetCable { cable: CableId, attrs: CableAttrs, cores: Vec<Core> },
+    /// The tag of a cable; every view of it shows the new one. A tag another device or cable has is refused.
+    RenameCable { cable: CableId, tag: String },
+    /// Deletes a cable with its views on every sheet (cable symbol and cores); the wires stay.
+    DeleteCable { cable: CableId },
+}
+
 /// A sheet of the book.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SheetInfo {
@@ -501,6 +525,8 @@ pub trait Book {
     fn break_points(&self) -> Vec<crate::breaks::BreakPoint>;
     /// Applies `edit`; gives the new sheet of [`SheetEdit::Add`].
     fn apply_sheet(&mut self, edit: &SheetEdit) -> Result<Option<SheetId>, EditError>;
+    /// Applies `edit`; gives the new cable of [`RegisterEdit::AddCable`].
+    fn apply_register(&mut self, edit: &RegisterEdit) -> Result<Option<CableId>, EditError>;
     /// The devices of the project with all their placements.
     fn devices(&self) -> std::sync::Arc<crate::Devices>;
 }
@@ -597,12 +623,14 @@ mod tests {
             Edit::Swap { sheet: s, device: e, symbol: Symbol::Named("ETR016".into()) },
             Edit::Redraw { sheet: s, device: e, symbol: Symbol::Named("ETR016".into()) },
             Edit::Link { sheet: s, view: e, to: TagId::Device(crate::DeviceId::from_i64(1)) },
+            Edit::SplitStrip { sheet: s, terminal: e, rest: vec![e], tag: "-X5".into() },
             Edit::SetArticle { sheet: s, device: e, article: "A9F".into() },
             Edit::SetPinName { sheet: s, pin: e, name: "13".into() },
             Edit::SetDeviceText { sheet: s, device: e, field: Field::Desc, text: "Pumpe".into() },
             Edit::SetFreeText { sheet: s, text: e, to: "b".into() },
             Edit::SetText { sheet: s, text: e, to: "c".into() },
             Edit::SetNumberedText { sheet: s, device: e, number: 1, text: "d".into() },
+            Edit::SetLock { sheet: s, ids: vec![e], on: true },
         ];
         assert!(all.iter().all(|x| x.sheet() == s));
     }

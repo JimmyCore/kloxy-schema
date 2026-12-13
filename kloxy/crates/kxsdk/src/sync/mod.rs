@@ -113,6 +113,8 @@ pub struct Counts {
     pub sheets_added: usize,
     pub sheets_deleted: usize,
     pub heads: usize,
+    /// operations that locked or unlocked elements
+    pub locks: usize,
 }
 
 /// An operation the target refused, with its answer.
@@ -158,6 +160,7 @@ pub(crate) enum Tally {
     SheetAdd,
     SheetDelete,
     Head,
+    Lock,
     Other,
 }
 
@@ -187,6 +190,7 @@ impl<T: SyncStore> Run<'_, T> {
             Tally::SheetAdd => c.sheets_added += 1,
             Tally::SheetDelete => c.sheets_deleted += 1,
             Tally::Head => c.heads += 1,
+            Tally::Lock => c.locks += 1,
             Tally::Other => {}
         }
         if let Some(s) = sheet.filter(|s| !self.r.touched.contains(s)) {
@@ -251,6 +255,7 @@ pub fn sync<S: SyncStore, T: SyncStore>(source: &mut S, target: &mut T, map: IdM
     let pages: Option<HashSet<i64>> =
         options.scope.as_ref().map(|sc| source.sheets().iter().filter(|i| source.open_sheet(i.number).is_some_and(|id| sc.take.contains(&id))).map(|i| i.number).collect());
     let pages = pages.as_ref();
+    register::sync_splits(source, &mut run, &map, pages);
     register::rename_devices(source, &mut run, &map, pages);
     for p in &pairs {
         let (Some(a), la) = (source.sheet(p.source), source.appearances(p.source)) else { continue };

@@ -112,15 +112,15 @@ pub(super) fn apply(f: &mut SheetFile, plan: &WireEdit, junctions: bool) {
         let id = match model {
             Some(Item::Line { stroke, .. }) => {
                 let stroke: file::Stroke = stroke.clone();
-                add(f, |id| Item::Line { id, a, b, stroke, outline: Some(corners(a, b)) })
+                add(f, |id| Item::Line { id, a, b, stroke, outline: Some(corners(a, b)), user_lock: false })
             }
             Some(Item::Wire { stroke, .. }) => {
                 let stroke = stroke.clone();
-                add(f, |id| Item::Wire { id, a, b, stroke, potential: None, conductor: None })
+                add(f, |id| Item::Wire { id, a, b, stroke, potential: None, conductor: None, user_lock: false })
             }
             _ => {
                 let stroke = wire_stroke(None);
-                add(f, |id| Item::Wire { id, a, b, stroke, potential: None, conductor: None })
+                add(f, |id| Item::Wire { id, a, b, stroke, potential: None, conductor: None, user_lock: false })
             }
         };
         new.push(ElementId::from_u32(id));
@@ -129,7 +129,7 @@ pub(super) fn apply(f: &mut SheetFile, plan: &WireEdit, junctions: bool) {
         let g = PageGraph::build(nets::input(f));
         for p in junction_points(&g, &[], &HashSet::new(), &new) {
             let at = unkey(p);
-            add(f, |id| Item::Junction { id, at });
+            add(f, |id| Item::Junction { id, at, user_lock: false });
         }
     }
     tidy(f, &touched);
@@ -145,8 +145,8 @@ pub(super) fn split(f: &mut SheetFile, id: ElementId, at: P) -> Result<(), EditE
     set_ends(&mut f.items[k], a, at);
     let like = f.items[k].clone();
     add(f, |id| match like {
-        Item::Line { stroke, .. } => Item::Line { id, a: at, b, stroke, outline: Some(corners(at, b)) },
-        Item::Wire { stroke, .. } => Item::Wire { id, a: at, b, stroke, potential: None, conductor: None },
+        Item::Line { stroke, .. } => Item::Line { id, a: at, b, stroke, outline: Some(corners(at, b)), user_lock: false },
+        Item::Wire { stroke, .. } => Item::Wire { id, a: at, b, stroke, potential: None, conductor: None, user_lock: false },
         _ => unreachable!("a line has ends"),
     });
     Ok(())
@@ -231,7 +231,7 @@ mod tests {
     }
 
     fn wire(id: u32, a: P, b: P) -> Item {
-        Item::Wire { id, a, b, stroke: crate::map::stroke_rec(&Stroke::default()), potential: None, conductor: None }
+        Item::Wire { id, a, b, stroke: crate::map::stroke_rec(&Stroke::default()), potential: None, conductor: None, user_lock: false }
     }
 
     fn ends_of(f: &SheetFile) -> Vec<(u32, P, P)> {
@@ -253,7 +253,7 @@ mod tests {
             wire(2, [10.0, 0.0], [10.0, 20.0]),
             wire(3, [20.0, 0.0], [30.0, 0.0]),
             wire(4, [30.0, 0.0], [40.0, 0.0]),
-            Item::Junction { id: 5, at: [30.0, 0.0] },
+            Item::Junction { id: 5, at: [30.0, 0.0], user_lock: false },
         ]);
         tidy(&mut f, &[[10.0, 0.0], [30.0, 0.0]]);
         assert_eq!(ends_of(&f).len(), 4);
@@ -261,7 +261,7 @@ mod tests {
 
     #[test]
     fn a_plan_changes_moves_removes_and_adds_in_the_style_of_its_model() {
-        let mut f = sheet(vec![wire(1, [0.0, 0.0], [10.0, 0.0]), Item::Junction { id: 2, at: [10.0, 0.0] }, wire(3, [20.0, 0.0], [30.0, 0.0])]);
+        let mut f = sheet(vec![wire(1, [0.0, 0.0], [10.0, 0.0]), Item::Junction { id: 2, at: [10.0, 0.0], user_lock: false }, wire(3, [20.0, 0.0], [30.0, 0.0])]);
         let e = ElementId::from_u32;
         let plan = WireEdit {
             change: vec![(e(1), [0.0, 0.0, 10.0, 5.0])],

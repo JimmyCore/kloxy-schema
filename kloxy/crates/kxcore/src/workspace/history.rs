@@ -7,11 +7,10 @@ use kxmodel::edit::History;
 
 const UNDO_LIMIT: usize = 80;
 
-/// Parts of the sidecar that belong to an undo step (locks, page kinds, plant names, list pages
+/// Parts of the sidecar that belong to an undo step (page kinds, plant names, list pages
 /// and the links of texts and data point marks with principle symbols; everything that hangs on page and object numbers).
 #[derive(Clone)]
 pub(crate) struct Side {
-    locks: kxsdk::editing::locks::Locks,
     sheet_kinds: std::collections::BTreeMap<i64, kxsdk::project::sheetkind::SheetKind>,
     anlagen: std::collections::BTreeMap<String, String>,
     /// letter profile in the sidecar and the session
@@ -174,7 +173,7 @@ impl Workspace {
         if self.doc.checkpoints == g.made && self.doc.joins == g.joins {
             return None;
         }
-        kxsdk::rules::check(self.doc.session.as_ref()?, g.before.as_ref()?, &self.doc.locks).err()
+        kxsdk::rules::check(self.doc.session.as_ref()?, g.before.as_ref()?).err()
     }
 
     /// Takes back everything since `g`.
@@ -283,8 +282,6 @@ impl Workspace {
 impl Document {
     /// Restores the sidecar parts of a step and writes the files again. Errors become notes for the user (`notes`).
     pub(super) fn restore_side(&mut self, side: Side) {
-        self.locks = side.locks;
-        *self.lock_cache.borrow_mut() = None;
         if let Some(kp) = self.kp.as_mut() {
             kp.sheet_kinds = side.sheet_kinds;
             kp.anlagen = side.anlagen;
@@ -315,9 +312,6 @@ impl Document {
             s.tag_profile = kxewf::session::designation::Profile::from_id(id);
         }
         let mut errs: Vec<String> = Vec::new();
-        if let Err(e) = self.save_locks() {
-            errs.push(format!("Sperren konnten nicht gespeichert werden: {e}"));
-        }
         if let Err(e) = crate::docs::projdata::sidecar_save(self) {
             errs.push(e);
         }
@@ -387,7 +381,7 @@ impl Document {
         Some(id)
     }
 
-    /// The last step (after `checkpoint`) also changes locks, page kinds, plant names, list pages or principle labels: remember their state
+    /// The last step (after `checkpoint`) also changes page kinds, plant names, list pages or principle labels: remember their state
     /// with the step, so undo and redo take them along. Call before the first change of these parts.
     pub(crate) fn mark_side(&mut self) {
         let side = self.capture_side();
@@ -454,7 +448,6 @@ impl Document {
 
     fn capture_side(&self) -> Side {
         Side {
-            locks: self.locks.clone(),
             sheet_kinds: self.kp.as_ref().map(|k| k.sheet_kinds.clone()).unwrap_or_default(),
             anlagen: self.kp.as_ref().map(|k| k.anlagen.clone()).unwrap_or_default(),
             tag_profile: self.kp.as_ref().map(|k| k.tag_profile.clone()).unwrap_or_default(),

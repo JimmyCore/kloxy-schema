@@ -3,6 +3,7 @@
 
 import { invoke } from "@tauri-apps/api/core";
 import type { Stamp } from "../project/ipc";
+import type { RowRef } from "../lists/gridLogic";
 
 /** What can be edited in a column of a list (as `listtable::ListField`). */
 export type ListField = "typ" | "bezeichnung" | "klemme";
@@ -15,7 +16,7 @@ export interface ListData {
   widths: number[];
   rows: string[][];
   /** per row the devices (sym, main device first) and the sheet of the first; empty for lists without devices */
-  refs: { syms: number[]; page: number }[];
+  refs: RowRef[];
   /** per column, what can be edited */
   edit: (ListField | null)[];
 }

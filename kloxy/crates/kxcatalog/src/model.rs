@@ -243,6 +243,27 @@ pub struct Product {
     /// the ETIM features of the manufacturer data (BMEcat), as they came
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub features: Vec<EtimFeature>,
+    /// type data when the article is a cable
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cable: Option<CableData>,
+}
+
+/// Type data of a cable article: what every cable of this article has, so it is not typed per cable.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct CableData {
+    pub cores: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cross_section_mm2: Option<f64>,
+    #[serde(default)]
+    pub shielded: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub outer_diameter_mm: Option<f64>,
+    /// IEC 60757 colour code of each core in order (`GNYE`, `BU` …), empty for a numbered core; no entries: as the
+    /// designation gives them
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub core_colors: Vec<String>,
+    #[serde(default)]
+    pub origin: crate::device_type::Origin,
 }
 
 /// One ETIM feature of an article: `EF000123`, its value (a number, a text or a value code `EV…`)

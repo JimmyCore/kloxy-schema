@@ -85,7 +85,7 @@ pub fn obj_text(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     if text == old {
         return out(w, true, "Text unverändert.", vec![]);
     }
-    if let Err(e) = w.doc.edit(page, |s| kxsdk::ops::set_text(s, page, obj, &text)) {
+    if let Err(e) = w.set_text_by_hand(page, obj, &text) {
         return out(w, false, e.to_string(), vec![]);
     }
     out(w, true, if tag { format!("Kennzeichen {text}") } else { "Text geändert.".to_string() }, vec![page])

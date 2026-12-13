@@ -74,6 +74,7 @@ impl Workspace {
         // what the AI changed in the project file belongs to the same step
         let project = std::mem::take(&mut self.doc.proposal.project);
         self.doc.record_project(project);
+        self.doc.proposal.fixed.clear();
         // tags by path (when on and not frozen): the new things get them at once, in the same step
         if self.doc.apply_tag_rule().is_some_and(|r| !r.renamed.is_empty()) {
             self.doc.touch_all();
@@ -107,6 +108,10 @@ impl Workspace {
         let kept = self.doc.session.as_mut().map(|s| p.discard(s)).unwrap_or(0);
         let project = std::mem::take(&mut self.doc.proposal.project);
         self.doc.merge_project(&project, false);
+        let typed = std::mem::take(&mut self.doc.proposal.fixed);
+        if self.doc.fix_tags(&typed, false) {
+            let _ = crate::plant::io::save_kp(self);
+        }
         self.doc.resume_step(paused);
         self.view.clear_selection();
         self.finish_proposal_session(session_id, "Vorschlag verworfen.");

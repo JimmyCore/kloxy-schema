@@ -9,7 +9,8 @@ use super::{default_line_style, Session, Transform};
 use crate::library::SymbolFile;
 use crate::style::{Attr, Style};
 use kxmodel::edit::{
-    plain_follow, Applied, Book, Edit, EditError, Figure, Fill, HeadData, History, Look, Rgb, SheetEdit, SheetInfo, Splice, Store, Stroke, Symbol, SymbolBody, SymbolDef, Turn, Undo, Wires,
+    plain_follow, Applied, Book, Edit, EditError, Figure, Fill, HeadData, History, Look, RegisterEdit, Rgb, SheetEdit, SheetInfo, Splice, Store, Stroke, Symbol, SymbolBody, SymbolDef, Turn, Undo,
+    Wires,
 };
 use kxmodel::{Align, DevPart, ElementId, Field, Sheet, SheetId, What, P};
 use std::sync::Arc;
@@ -383,7 +384,15 @@ impl Book for Session {
             }
         }
     }
+
+    /// EWF holds a cable only as a cable symbol on a sheet, with its data in the symbol.
+    fn apply_register(&mut self, _: &RegisterEdit) -> Result<Option<kxmodel::CableId>, EditError> {
+        Err(EditError::Refused(EWF_CABLES.into()))
+    }
 }
+
+/// Why an EWF project refuses a cable without a sheet.
+pub const EWF_CABLES: &str = "In EWF-Projekten steht ein Kabel als Kabelsymbol auf einem Blatt: Kabel in der Liste anlegen, ändern oder löschen geht nur in kloxy-Projekten.";
 
 /// Undo steps of a session are its snapshots and the deltas between them.
 impl History for Session {
@@ -546,6 +555,12 @@ impl Store for Session {
                 let place = m.device_of(*view).and_then(|d| d.placement).ok_or(EditError::WrongElement(*view, "kein Teil eines Geräts"))?;
                 self.link_view(place, *to).map_err(EditError::Refused)?;
             }
+            Edit::SplitStrip { terminal, rest, tag, .. } => {
+                let m = self.model_of(num, sheet)?;
+                let view = |id: &ElementId| m.device_of(*id).and_then(|d| d.placement).ok_or(EditError::WrongElement(*id, "kein Teil eines Geräts"));
+                let rest: Vec<kxmodel::PlacementId> = rest.iter().map(view).collect::<Result<_, _>>()?;
+                self.split_strip(view(terminal)?, &rest, tag).map_err(EditError::Refused)?;
+            }
             Edit::SetArticle { device, article, .. } => {
                 let m = self.model_of(num, sheet)?;
                 let d = m.device_of(*device).ok_or(EditError::WrongElement(*device, "kein Teil eines Geräts"))?;
@@ -604,6 +619,10 @@ impl Store for Session {
                 let m = self.model_of(num, sheet)?;
                 let place = m.device_of(*device).and_then(|d| d.placement).ok_or(EditError::WrongElement(*device, "kein Teil eines Geräts"))?;
                 self.set_sym_text(place, &format!("tx{number}"), text);
+            }
+            Edit::SetLock { ids, on, .. } => {
+                self.all_there(num, ids)?;
+                self.set_user_lock(num, ids, *on);
             }
         }
         Ok(Applied { new: self.added_since(num, from) })

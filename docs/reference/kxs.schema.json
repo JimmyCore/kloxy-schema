@@ -55,6 +55,13 @@
               }
             ]
           },
+          "core_list": {
+            "description": "what was set at single cores; the others follow from the type of the cable",
+            "items": {
+              "$ref": "#/definitions/CoreRec"
+            },
+            "type": "array"
+          },
           "cores": {
             "anyOf": [
               {
@@ -101,6 +108,16 @@
             "description": "how it is laid (`Kabeltrasse`)"
           },
           "length_m": {
+            "anyOf": [
+              {
+                "$ref": "#/definitions/Known_for_double"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "outer_diameter_mm": {
             "anyOf": [
               {
                 "$ref": "#/definitions/Known_for_double"
@@ -270,6 +287,52 @@
             ]
           }
         },
+        "type": "object"
+      },
+      "CoreRec": {
+        "additionalProperties": false,
+        "description": "A core of a cable: its number and what was set at it.",
+        "properties": {
+          "color": {
+            "anyOf": [
+              {
+                "$ref": "#/definitions/Known_for_String"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "IEC 60757 code (`BU`, `GNYE`)"
+          },
+          "cross_section_mm2": {
+            "anyOf": [
+              {
+                "$ref": "#/definitions/Known_for_double"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "name": {
+            "description": "number of the core in the cable (`1`)",
+            "type": "string"
+          },
+          "usage": {
+            "anyOf": [
+              {
+                "$ref": "#/definitions/Known_for_String"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`phase`, `neutral`, `pe`, `signal`, `spare`"
+          }
+        },
+        "required": [
+          "name"
+        ],
         "type": "object"
       },
       "DeviceAttrs": {
@@ -1185,6 +1248,10 @@
                   "wire"
                 ],
                 "type": "string"
+              },
+              "user_lock": {
+                "description": "locked by the user (`Edit::SetLock`)",
+                "type": "boolean"
               }
             },
             "required": [
@@ -1243,6 +1310,10 @@
                   "line"
                 ],
                 "type": "string"
+              },
+              "user_lock": {
+                "description": "locked by the user (`Edit::SetLock`)",
+                "type": "boolean"
               }
             },
             "required": [
@@ -1276,6 +1347,10 @@
                   "junction"
                 ],
                 "type": "string"
+              },
+              "user_lock": {
+                "description": "locked by the user (`Edit::SetLock`)",
+                "type": "boolean"
               }
             },
             "required": [
@@ -1335,6 +1410,10 @@
                   "text"
                 ],
                 "type": "string"
+              },
+              "user_lock": {
+                "description": "locked by the user (`Edit::SetLock`)",
+                "type": "boolean"
               }
             },
             "required": [
@@ -1387,6 +1466,10 @@
                   "shape"
                 ],
                 "type": "string"
+              },
+              "user_lock": {
+                "description": "locked by the user (`Edit::SetLock`)",
+                "type": "boolean"
               }
             },
             "required": [
@@ -1501,6 +1584,10 @@
                   "device"
                 ],
                 "type": "string"
+              },
+              "user_lock": {
+                "description": "locked by the user (`Edit::SetLock`), all parts together",
+                "type": "boolean"
               }
             },
             "required": [
@@ -1568,6 +1655,10 @@
                   "device_text"
                 ],
                 "type": "string"
+              },
+              "user_lock": {
+                "description": "locked by the user (`Edit::SetLock`)",
+                "type": "boolean"
               }
             },
             "required": [
@@ -3216,6 +3307,13 @@
               }
             ]
           },
+          "core_list": {
+            "description": "what was set at single cores; the others follow from the type of the cable",
+            "items": {
+              "$ref": "#/definitions/CoreRec"
+            },
+            "type": "array"
+          },
           "cores": {
             "anyOf": [
               {
@@ -3262,6 +3360,16 @@
             "description": "how it is laid (`Kabeltrasse`)"
           },
           "length_m": {
+            "anyOf": [
+              {
+                "$ref": "#/definitions/Known_for_double"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "outer_diameter_mm": {
             "anyOf": [
               {
                 "$ref": "#/definitions/Known_for_double"
@@ -3431,6 +3539,52 @@
             ]
           }
         },
+        "type": "object"
+      },
+      "CoreRec": {
+        "additionalProperties": false,
+        "description": "A core of a cable: its number and what was set at it.",
+        "properties": {
+          "color": {
+            "anyOf": [
+              {
+                "$ref": "#/definitions/Known_for_String"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "IEC 60757 code (`BU`, `GNYE`)"
+          },
+          "cross_section_mm2": {
+            "anyOf": [
+              {
+                "$ref": "#/definitions/Known_for_double"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "name": {
+            "description": "number of the core in the cable (`1`)",
+            "type": "string"
+          },
+          "usage": {
+            "anyOf": [
+              {
+                "$ref": "#/definitions/Known_for_String"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`phase`, `neutral`, `pe`, `signal`, `spare`"
+          }
+        },
+        "required": [
+          "name"
+        ],
         "type": "object"
       },
       "DeviceAttrs": {
@@ -4410,6 +4564,10 @@
                   "wire"
                 ],
                 "type": "string"
+              },
+              "user_lock": {
+                "description": "locked by the user (`Edit::SetLock`)",
+                "type": "boolean"
               }
             },
             "required": [
@@ -4468,6 +4626,10 @@
                   "line"
                 ],
                 "type": "string"
+              },
+              "user_lock": {
+                "description": "locked by the user (`Edit::SetLock`)",
+                "type": "boolean"
               }
             },
             "required": [
@@ -4501,6 +4663,10 @@
                   "junction"
                 ],
                 "type": "string"
+              },
+              "user_lock": {
+                "description": "locked by the user (`Edit::SetLock`)",
+                "type": "boolean"
               }
             },
             "required": [
@@ -4560,6 +4726,10 @@
                   "text"
                 ],
                 "type": "string"
+              },
+              "user_lock": {
+                "description": "locked by the user (`Edit::SetLock`)",
+                "type": "boolean"
               }
             },
             "required": [
@@ -4612,6 +4782,10 @@
                   "shape"
                 ],
                 "type": "string"
+              },
+              "user_lock": {
+                "description": "locked by the user (`Edit::SetLock`)",
+                "type": "boolean"
               }
             },
             "required": [
@@ -4726,6 +4900,10 @@
                   "device"
                 ],
                 "type": "string"
+              },
+              "user_lock": {
+                "description": "locked by the user (`Edit::SetLock`), all parts together",
+                "type": "boolean"
               }
             },
             "required": [
@@ -4793,6 +4971,10 @@
                   "device_text"
                 ],
                 "type": "string"
+              },
+              "user_lock": {
+                "description": "locked by the user (`Edit::SetLock`)",
+                "type": "boolean"
               }
             },
             "required": [
@@ -7570,6 +7752,52 @@
           }
         ]
       },
+      "CoreRec": {
+        "additionalProperties": false,
+        "description": "A core of a cable: its number and what was set at it.",
+        "properties": {
+          "color": {
+            "anyOf": [
+              {
+                "$ref": "#/definitions/Known_for_String"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "IEC 60757 code (`BU`, `GNYE`)"
+          },
+          "cross_section_mm2": {
+            "anyOf": [
+              {
+                "$ref": "#/definitions/Known_for_double"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "name": {
+            "description": "number of the core in the cable (`1`)",
+            "type": "string"
+          },
+          "usage": {
+            "anyOf": [
+              {
+                "$ref": "#/definitions/Known_for_String"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`phase`, `neutral`, `pe`, `signal`, `spare`"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
       "Known_for_Boolean": {
         "additionalProperties": false,
         "description": "A value with its origin.",
@@ -7704,6 +7932,13 @@
           }
         ]
       },
+      "core_list": {
+        "description": "what was set at single cores; the others follow from the type of the cable",
+        "items": {
+          "$ref": "#/definitions/CoreRec"
+        },
+        "type": "array"
+      },
       "cores": {
         "anyOf": [
           {
@@ -7750,6 +7985,16 @@
         "description": "how it is laid (`Kabeltrasse`)"
       },
       "length_m": {
+        "anyOf": [
+          {
+            "$ref": "#/definitions/Known_for_double"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "outer_diameter_mm": {
         "anyOf": [
           {
             "$ref": "#/definitions/Known_for_double"
@@ -8578,6 +8823,10 @@
             },
             "type": "array"
           },
+          "off": {
+            "description": "the rule is switched off: the tags stay as given, the pattern, the options and the fixed tags are kept for when it is switched on again",
+            "type": "boolean"
+          },
           "pattern": {
             "description": "`{blatt}`, `{bk}` (tag letter) and `{pfad}`; empty = `{blatt}{bk}{pfad}` (`101M2`)",
             "type": "string"
@@ -8588,6 +8837,10 @@
           },
           "running_cables": {
             "description": "cables keep running numbers (otherwise by path like devices)",
+            "type": "boolean"
+          },
+          "split_strips": {
+            "description": "terminals standing apart in another path become a strip of their own",
             "type": "boolean"
           }
         },
@@ -8700,7 +8953,7 @@
             "type": "null"
           }
         ],
-        "description": "tagging by path: the tag of a device follows from sheet, tag letter and path; none = tags stay as given"
+        "description": "tagging by path: the tag of a device follows from sheet, tag letter and path; none = never set up, tags stay as given"
       },
       "sheets": {
         "description": "the sheets in the order of the book",
@@ -9923,6 +10176,10 @@
               "wire"
             ],
             "type": "string"
+          },
+          "user_lock": {
+            "description": "locked by the user (`Edit::SetLock`)",
+            "type": "boolean"
           }
         },
         "required": [
@@ -9981,6 +10238,10 @@
               "line"
             ],
             "type": "string"
+          },
+          "user_lock": {
+            "description": "locked by the user (`Edit::SetLock`)",
+            "type": "boolean"
           }
         },
         "required": [
@@ -10014,6 +10275,10 @@
               "junction"
             ],
             "type": "string"
+          },
+          "user_lock": {
+            "description": "locked by the user (`Edit::SetLock`)",
+            "type": "boolean"
           }
         },
         "required": [
@@ -10073,6 +10338,10 @@
               "text"
             ],
             "type": "string"
+          },
+          "user_lock": {
+            "description": "locked by the user (`Edit::SetLock`)",
+            "type": "boolean"
           }
         },
         "required": [
@@ -10125,6 +10394,10 @@
               "shape"
             ],
             "type": "string"
+          },
+          "user_lock": {
+            "description": "locked by the user (`Edit::SetLock`)",
+            "type": "boolean"
           }
         },
         "required": [
@@ -10239,6 +10512,10 @@
               "device"
             ],
             "type": "string"
+          },
+          "user_lock": {
+            "description": "locked by the user (`Edit::SetLock`), all parts together",
+            "type": "boolean"
           }
         },
         "required": [
@@ -10306,6 +10583,10 @@
               "device_text"
             ],
             "type": "string"
+          },
+          "user_lock": {
+            "description": "locked by the user (`Edit::SetLock`)",
+            "type": "boolean"
           }
         },
         "required": [

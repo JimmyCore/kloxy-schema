@@ -38,16 +38,18 @@ pub fn fingerprints<S: SyncStore>(store: &mut S) -> BTreeMap<i64, String> {
         let Some(id) = store.open_sheet(info.number) else { continue };
         let (Some(m), Some(head)) = (store.sheet(id), store.head(id)) else { continue };
         let mut lines: Vec<String> = Vec::new();
+        // a lock is part of what a sheet reads like
+        let lock = |id: ElementId| if m.user_locked.contains(&id) { "|locked" } else { "" };
         for d in &m.devices {
             let pins: Vec<String> = d.pins.iter().map(|p| format!("{}@{:?}", p.name, at(p.at))).collect();
             let texts: Vec<String> = d.texts.iter().map(|t| format!("{:?}={}", t.field, t.text)).collect();
-            lines.push(format!("d|{}|{}|{:?}|{}|{pins:?}|{texts:?}", d.symbol_name, d.tag(), at(d.at), d.article.trim()));
+            lines.push(format!("d|{}|{}|{:?}|{}|{pins:?}|{texts:?}{}", d.symbol_name, d.tag(), at(d.at), d.article.trim(), lock(d.id)));
         }
-        lines.extend(m.wires.iter().map(|w| format!("w|{:?}", line(w.a, w.b))));
-        lines.extend(m.junctions.iter().map(|j| format!("j|{:?}", at(j.at))));
-        lines.extend(m.texts.iter().map(|t| format!("t|{}|{:?}", t.text, at(t.at))));
-        lines.extend(m.shapes.iter().map(|s| format!("s|{}", shape_key(s))));
-        lines.extend(m.loose_texts.iter().map(|t| format!("l|{}|{:?}", t.text, t.at.map(at))));
+        lines.extend(m.wires.iter().map(|w| format!("w|{:?}{}", line(w.a, w.b), lock(w.id))));
+        lines.extend(m.junctions.iter().map(|j| format!("j|{:?}{}", at(j.at), lock(j.id))));
+        lines.extend(m.texts.iter().map(|t| format!("t|{}|{:?}{}", t.text, at(t.at), lock(t.id))));
+        lines.extend(m.shapes.iter().map(|s| format!("s|{}{}", shape_key(s), lock(s.id))));
+        lines.extend(m.loose_texts.iter().map(|t| format!("l|{}|{:?}{}", t.text, t.at.map(at), lock(t.id))));
         lines.sort();
         let index = if head.index.trim() == "-" { "" } else { head.index.trim() };
         lines.push(format!("h|{}|{}|{}|{index}", head.title.trim(), head.plant.trim(), head.place.trim()));
@@ -124,6 +126,11 @@ fn pair_kind<A, B, K: Eq + Hash, L: Eq + Hash>(
     out
 }
 
+/// Is the terminal `d` the terminal `x` made a main terminal (or the other way round)? The symbol changes with the role.
+fn promoted(d: &kxmodel::Placement, x: &kxmodel::Placement) -> bool {
+    d.class == kxmodel::Class::Terminal && x.class == kxmodel::Class::Terminal && d.role != x.role
+}
+
 fn pair_sheet(a: &Sheet, b: &Sheet, hint: &Pairs<PlacementId>, link: &mut SheetLink, placements: &mut Pairs<PlacementId>) {
     pair_form(a, b, link);
     // devices: as the register had them, then by symbol, tag and place
@@ -133,7 +140,7 @@ fn pair_sheet(a: &Sheet, b: &Sheet, hint: &Pairs<PlacementId>, link: &mut SheetL
         let Some(tp) = d.placement.and_then(|p| hint.to_target(p)) else { continue };
         let Some(j) = b.devices.iter().position(|x| x.placement == Some(tp)) else { continue };
         let x = &b.devices[j];
-        if free.1[j] && x.symbol_name == d.symbol_name && (at(x.at) == at(d.at) || (!d.tag().is_empty() && x.tag() == d.tag())) {
+        if free.1[j] && (x.symbol_name == d.symbol_name || promoted(d, x)) && (at(x.at) == at(d.at) || (!d.tag().is_empty() && x.tag() == d.tag())) {
             free.0[i] = false;
             free.1[j] = false;
             devices.push((i, j));

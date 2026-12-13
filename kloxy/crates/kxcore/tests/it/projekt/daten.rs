@@ -443,6 +443,7 @@ fn save_as_keeps_going_when_the_extras_cannot_be_copied_and_spares_a_sibling_of_
     // Sperre, damit es Zusatzdaten gibt
     select_device(&mut w, 102);
     assert!(exec(&mut w, "mod.protect").ok);
+    w.save().unwrap();
     let locked = w.doc.locked_set(102).len();
     let parent = orig.parent().unwrap().to_path_buf();
     // Ziel A: am Ort des Zusatzordners liegt eine Datei, das Kopieren der Zusatzdaten schlägt fehl

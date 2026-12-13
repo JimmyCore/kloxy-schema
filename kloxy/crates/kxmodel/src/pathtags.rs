@@ -92,6 +92,31 @@ pub fn path_base(pattern: &str, letter: &str, page: i64, col: i64) -> String {
 /// Where a unit stands: sheet, path, height from the top, x.
 pub type PlaceKey = (i64, i64, f64, f64);
 
+/// Distance (pt) to the previous terminal from which terminals of a strip in another path are a block of their own. Below it
+/// they belong to the block before: a terminal just across the path border does not make a strip of its own yet.
+pub const STRIP_GAP: f64 = 50.0;
+
+/// The terminals of one strip (their places) in blocks: indexes into `places`, the blocks and the terminals in them in reading
+/// order. A terminal starts a new block when it stands in another path than the start of the block and either on
+/// another sheet or farther than [`STRIP_GAP`] from the terminal before it.
+pub fn strip_blocks(places: &[PlaceKey]) -> Vec<Vec<usize>> {
+    let mut order: Vec<usize> = (0..places.len()).collect();
+    order.sort_by(|a, b| places[*a].partial_cmp(&places[*b]).unwrap_or(std::cmp::Ordering::Equal));
+    let Some(&first) = order.first() else { return Vec::new() };
+    let mut blocks: Vec<Vec<usize>> = vec![vec![first]];
+    let mut start = places[first];
+    for w in order.windows(2) {
+        let (a, b) = (places[w[0]], places[w[1]]);
+        let gap = ((a.3 - b.3).powi(2) + (a.2 - b.2).powi(2)).sqrt();
+        if (b.0, b.1) != (start.0, start.1) && (b.0 != a.0 || gap > STRIP_GAP) {
+            blocks.push(Vec::new());
+            start = b;
+        }
+        blocks.last_mut().expect("at least one block").push(w[1]);
+    }
+    blocks
+}
+
 /// Plant, place and tag in upper case: two devices with the same key are the same device.
 pub type TagKey = (String, String, String);
 
@@ -239,5 +264,15 @@ mod tests {
         assert_eq!(n.first, [true, false]);
         assert_eq!(n.names, ["101X2", "101X5"]);
         assert_eq!(n.changes(&units).collect::<Vec<_>>(), [1]);
+    }
+
+    /// Terminals in another path far from the rest are a block of their own; one just across the border stays.
+    #[test]
+    fn strips_are_cut_into_blocks_by_path() {
+        let near = [(101, 2, 10.0, 0.0), (101, 2, 40.0, 0.0), (101, 3, 60.0, 0.0)];
+        assert_eq!(strip_blocks(&near), [vec![0, 1, 2]]);
+        let apart = [(101, 5, 100.0, 0.0), (101, 2, 40.0, 0.0), (101, 2, 10.0, 0.0), (101, 5, 190.0, 0.0), (102, 2, 10.0, 0.0)];
+        assert_eq!(strip_blocks(&apart), [vec![2, 1], vec![0, 3], vec![4]]);
+        assert!(strip_blocks(&[]).is_empty());
     }
 }

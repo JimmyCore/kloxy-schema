@@ -118,7 +118,7 @@ pub struct ToolState {
     pub place_mirror: bool,
     /// symbol in its pose (pins, frame), tag preview and connection proposals (see `draw::place`)
     pub(crate) place_geom: Option<std::rc::Rc<crate::draw::place::PlaceGeom>>,
-    pub(crate) place_tag: Option<(i64, u64, String, String)>,
+    pub(crate) place_tag: Option<(i64, u64, String, P, String)>,
     pub(crate) place_auto: Option<(P, Vec<[f64; 4]>)>,
     /// the pointer rests ("dwell" message of the UI) in this input
     pub(crate) place_settled: bool,

@@ -114,6 +114,9 @@ pub struct Format {
     /// separator of `fields` and `join`
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sep: Option<String>,
+    /// a yes/no value written as these two words (`["ja", "nein"]`)
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub yes_no: Option<[String; 2]>,
 }
 
 /// A column.

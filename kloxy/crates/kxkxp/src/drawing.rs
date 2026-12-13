@@ -152,12 +152,13 @@ mod tests {
             frame: None,
             locked: false,
             parts: vec![Part::Symbol { id: id + 1, outline: None }],
+            user_lock: false,
         })
     }
 
     #[test]
     fn a_drawing_reads_back_from_its_text() {
-        let d = Drawing { items: vec![device(1, 7, "A", [10.0, 10.0]), Item::Junction { id: 5, at: [100.0, 0.0] }], ..Default::default() };
+        let d = Drawing { items: vec![device(1, 7, "A", [10.0, 10.0]), Item::Junction { id: 5, at: [100.0, 0.0], user_lock: false }], ..Default::default() };
         assert_eq!(Drawing::from_text(&d.to_text()), Ok(d));
         assert!(Drawing::from_text("no").is_err());
     }
@@ -175,7 +176,7 @@ mod tests {
 
     #[test]
     fn the_box_takes_devices_by_their_outline_and_points_as_they_are() {
-        let d = Drawing { items: vec![device(1, 7, "A", [10.0, 10.0]), Item::Junction { id: 5, at: [100.0, 0.0] }], ..Default::default() };
+        let d = Drawing { items: vec![device(1, 7, "A", [10.0, 10.0]), Item::Junction { id: 5, at: [100.0, 0.0], user_lock: false }], ..Default::default() };
         assert_eq!(d.bbox(), Some([5.0, 0.0, 100.0, 15.0]));
         assert_eq!(Drawing::default().bbox(), None);
     }

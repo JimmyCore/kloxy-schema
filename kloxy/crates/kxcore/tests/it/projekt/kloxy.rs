@@ -52,7 +52,7 @@ fn a_converted_project_opens_with_the_pages_drawings_and_model_of_its_original()
     }
     // what still needs the EWF session says so; view commands work
     k.select_ids(102, [k.doc.model(102).unwrap().devices[0].symbol]);
-    let r = exec(&mut k, "mod.lock");
+    let r = exec(&mut k, "sheet.template");
     assert!(!r.ok && r.message == kxcore::commands::EWF_ONLY, "{}", r.message);
     assert!(exec(&mut k, "view.grid").ok);
 }
@@ -1553,13 +1553,16 @@ fn the_tag_rule_switches_on_a_kloxy_schematic_as_on_its_original() {
         assert_eq!(apart(&k, &ewf, num), Apart::default(), "the same tags after {arg}");
     }
     assert_ne!(tags(&k, num), start, "the rule renamed");
-    assert!(!kxcore::exec_arg(&mut k, "proj.tagrule", Some("leisten=aufteilen")).ok, "split strips need EWF");
+    for w in [&mut ewf, &mut k] {
+        assert!(kxcore::exec_arg(w, "proj.tagrule", Some("leisten=aufteilen")).ok);
+    }
+    assert_eq!(apart(&k, &ewf, num), Apart::default(), "the same tags after splitting strips");
     for w in [&mut ewf, &mut k] {
         assert!(kxcore::exec_arg(w, "proj.tagrule", Some("nummer")).ok);
-        for _ in 0..4 {
+        for _ in 0..5 {
             assert!(exec(w, "edit.undo").ok);
         }
-        assert_eq!(tags(w, num), start, "four undo steps back to the start");
+        assert_eq!(tags(w, num), start, "five undo steps back to the start");
     }
 }
 

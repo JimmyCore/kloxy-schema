@@ -91,6 +91,26 @@ fn dev_part(p: &Part, symbol: ElementId, first: u32, last: u32) -> DevPart {
     }
 }
 
+/// The elements the user locked: the item itself, a locked device with all its parts.
+fn user_locked(f: &SheetFile) -> std::collections::HashSet<ElementId> {
+    let mut out = std::collections::HashSet::new();
+    for item in &f.items {
+        match item {
+            Item::Device(d) if d.user_lock => out.extend(d.parts.iter().map(|p| e(p.id()))),
+            Item::Wire { id, user_lock: true, .. }
+            | Item::Line { id, user_lock: true, .. }
+            | Item::Junction { id, user_lock: true, .. }
+            | Item::Text { id, user_lock: true, .. }
+            | Item::Shape { id, user_lock: true, .. }
+            | Item::DeviceText { id, user_lock: true, .. } => {
+                out.insert(e(*id));
+            }
+            _ => {}
+        }
+    }
+    out
+}
+
 /// The model of a sheet file.
 pub fn sheet(f: &SheetFile, data: &ProjectData) -> Sheet {
     let h = &f.head;
@@ -212,6 +232,7 @@ pub fn sheet(f: &SheetFile, data: &ProjectData) -> Sheet {
             s.what[p] = what;
         }
     }
+    s.user_locked = user_locked(f);
     s.form.sort();
     crate::nets::apply(&mut s, f, data);
     // estimated values follow the drawing, as when read from EWF; set or stored ones stay
@@ -265,7 +286,15 @@ pub(crate) fn register(numbers: &HashMap<u32, i64>, devices: &[crate::file::Devi
         .collect();
     let cables = cables
         .iter()
-        .map(|c| kxmodel::Cable { id: kxmodel::CableId::from_i64(c.id), tag: c.tag.clone(), plant: c.plant.clone(), place: c.place.clone(), attrs: map::cable_attrs(c), placements: Vec::new() })
+        .map(|c| kxmodel::Cable {
+            id: kxmodel::CableId::from_i64(c.id),
+            tag: c.tag.clone(),
+            plant: c.plant.clone(),
+            place: c.place.clone(),
+            attrs: map::cable_attrs(c),
+            cores: map::cores(c),
+            placements: Vec::new(),
+        })
         .collect();
     Devices::new(devices, cables, placements)
 }

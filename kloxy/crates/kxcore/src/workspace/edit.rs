@@ -118,7 +118,7 @@ impl Document {
         // the rule as the edit leaves it (an edit may mark a tag as fixed)
         let done = f(k)
             .and_then(|value| {
-                let rule = k.folder.data.project.path_tags.clone().filter(|_| !frozen);
+                let rule = k.folder.data.project.path_tags.clone().filter(|r| !frozen && !r.off);
                 tag_by_path(k, rule.as_ref()).map(|_| value)
             })
             .and_then(|value| kloxy_rules(k, page, sheet, was.as_deref()).map(|_| value));

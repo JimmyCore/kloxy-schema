@@ -40,7 +40,7 @@ fn rebuild_keeps_project_consistent() {
 
 #[test]
 fn the_links_of_a_sheet_are_read_from_its_model_alone() {
-    let Some((_b, dir)) = setup("terms3") else { return };
+    let (_b, dir) = setup("terms3").expect("test data");
     let mut s = Session::open(&dir).unwrap();
     let mut found = 0;
     for n in s.page_nums() {

@@ -3,7 +3,7 @@
 
 use super::{IdMap, Run, SyncStore, Tally};
 use kxmodel::edit::Edit;
-use kxmodel::{norm_tag, ElementId, PlacementId, SheetId};
+use kxmodel::{norm_tag, Class, ElementId, PlacementId, Role, SheetId, TagId};
 use std::collections::{HashMap, HashSet};
 
 /// The sheets (by number) the register is synced for; `None`: all.
@@ -19,6 +19,41 @@ fn place_of<T: SyncStore>(run: &mut Run<T>, placement: PlacementId, sheets: &mut
     let sheet = (*sheets.entry(info.page).or_insert_with(|| run.t.open_sheet(info.page)))?;
     let first = run.t.sheet(sheet)?.devices.iter().find(|d| d.placement == Some(placement))?.id;
     Some((sheet, first))
+}
+
+/// Splits the strips of the target the source has split: a main terminal of the source that is a further terminal in the
+/// target, or one that shares its device there with a main terminal the source keeps apart, becomes a strip of its own
+/// with the terminals that follow it. This comes before the renaming, which would give the whole strip the new tag.
+pub(super) fn sync_splits<S: SyncStore, T: SyncStore>(source: &mut S, run: &mut Run<T>, map: &IdMap, pages: Pages) {
+    let src = source.devices();
+    let mut sheets = HashMap::new();
+    // the device of the source each device of the target has been seen as
+    let mut seen: HashMap<TagId, TagId> = HashMap::new();
+    for sp in src.placements().iter().filter(|p| wanted(pages, p.page) && p.class == Class::Terminal && p.role == Role::Main) {
+        let Some(tp) = map.placements.to_target(sp.id) else { continue };
+        let (Some(want), Some(from)) = (src.tagged_of(sp.id), run.t.devices().tagged_of(tp).map(|t| t.id())) else { continue };
+        let Some(info) = run.t.devices().placement(tp).cloned() else { continue };
+        let apart = match info.role {
+            Role::Part => true,
+            Role::Main => seen.insert(from, want.id()).is_some_and(|first| first != want.id()),
+            _ => false,
+        };
+        if !apart || want.tag().trim().is_empty() {
+            continue;
+        }
+        // what follows it: the terminals the source holds under this one that the target still holds under another
+        let rest: Vec<PlacementId> = src
+            .placements()
+            .iter()
+            .filter(|q| q.id != sp.id && q.master == Some(sp.id))
+            .filter_map(|q| map.placements.to_target(q.id))
+            .filter(|t| run.t.devices().placement(*t).is_some_and(|i| i.master != Some(tp)))
+            .collect();
+        let tag = format!("-{}", want.tag().trim_start_matches('-'));
+        let Some((sheet, terminal)) = place_of(run, tp, &mut sheets) else { continue };
+        let rest: Vec<ElementId> = rest.into_iter().filter_map(|r| place_of(run, r, &mut sheets).filter(|(s, _)| *s == sheet).map(|(_, e)| e)).collect();
+        run.apply(Tally::Link, Edit::SplitStrip { sheet, terminal, rest, tag });
+    }
 }
 
 /// Renames the devices and cables of the target whose tag the source has changed: each stays what it is and every view

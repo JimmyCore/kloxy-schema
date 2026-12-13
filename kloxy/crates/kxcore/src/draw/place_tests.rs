@@ -372,8 +372,7 @@ fn a_locked_wire_is_neither_offered_nor_cut() {
     let at0 = [FAR[0] + 2000.0, FAR[1]];
     let (wi, raw) = wire_through_pins(&mut w, at0, 0.0);
     let whole = line(&w, wi);
-    let doc = w.doc.session.as_ref().unwrap().doc(PAGE).unwrap();
-    assert_eq!(w.doc.locks.set(PAGE, doc, &[w.doc.id_at(PAGE, wi)], true), 1);
+    assert_eq!(w.doc.set_lock(PAGE, &[w.doc.id_at(PAGE, wi)], true), Ok(1));
     w.doc.touch(PAGE);
     assert!(w.doc.locked_set(PAGE).contains(&w.doc.id_at(PAGE, wi)));
     let n0 = count(&w);

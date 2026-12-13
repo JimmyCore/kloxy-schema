@@ -19,7 +19,7 @@ pub type Rect = [f64; 4];
 /// The value of `format` in `project.json`.
 pub const FORMAT: &str = "kloxy";
 /// The version this crate writes; older versions are read and brought up to it.
-pub const VERSION: u32 = 3;
+pub const VERSION: u32 = 4;
 
 /// `project.json`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -40,7 +40,7 @@ pub struct ProjectFile {
     /// how device tags are typed and shown
     #[serde(default, skip_serializing_if = "TagRule::is_default")]
     pub tag_rule: TagRule,
-    /// tagging by path: the tag of a device follows from sheet, tag letter and path; none = tags stay as given
+    /// tagging by path: the tag of a device follows from sheet, tag letter and path; none = never set up, tags stay as given
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub path_tags: Option<PathTags>,
     /// the three project texts the forms show (project name, its second and third line)
@@ -140,12 +140,19 @@ impl TagRule {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct PathTags {
+    /// the rule is switched off: the tags stay as given, the pattern, the options and the fixed tags are kept for when it
+    /// is switched on again
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub off: bool,
     /// `{blatt}`, `{bk}` (tag letter) and `{pfad}`; empty = `{blatt}{bk}{pfad}` (`101M2`)
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub pattern: String,
     /// every index anew in reading order (otherwise fitting tags like `714W4.2` stay)
     #[serde(default, skip_serializing_if = "is_false")]
     pub reorder: bool,
+    /// terminals standing apart in another path become a strip of their own
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub split_strips: bool,
     /// cables keep running numbers (otherwise by path like devices)
     #[serde(default, skip_serializing_if = "is_false")]
     pub running_cables: bool,
@@ -157,7 +164,7 @@ pub struct PathTags {
 impl PathTags {
     /// The options of the rule.
     pub fn options(&self) -> kxmodel::pathtags::PathTagOptions {
-        kxmodel::pathtags::PathTagOptions { pattern: self.pattern.clone(), reorder: self.reorder, split_strips: false, cables: !self.running_cables }
+        kxmodel::pathtags::PathTagOptions { pattern: self.pattern.clone(), reorder: self.reorder, split_strips: self.split_strips, cables: !self.running_cables }
     }
 
     /// The devices the rule leaves.
@@ -409,6 +416,27 @@ pub struct CableRec {
     /// what it is for (`Speisung`)
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub purpose: Option<Known<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub outer_diameter_mm: Option<Known<f64>>,
+    /// what was set at single cores; the others follow from the type of the cable
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub core_list: Vec<CoreRec>,
+}
+
+/// A core of a cable: its number and what was set at it.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct CoreRec {
+    /// number of the core in the cable (`1`)
+    pub name: String,
+    /// IEC 60757 code (`BU`, `GNYE`)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<Known<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cross_section_mm2: Option<Known<f64>>,
+    /// `phase`, `neutral`, `pe`, `signal`, `spare`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub usage: Option<Known<String>>,
 }
 
 /// Where a cable starts or ends: `{"device": 7}` or `{"place": "UV1"}`.
@@ -735,6 +763,9 @@ pub enum Item {
         potential: Option<u32>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         conductor: Option<ConductorRec>,
+        /// locked by the user (`Edit::SetLock`)
+        #[serde(default, skip_serializing_if = "is_false")]
+        user_lock: bool,
     },
     /// a drawn line, no conductor
     Line {
@@ -744,10 +775,16 @@ pub enum Item {
         stroke: Stroke,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         outline: Option<Rect>,
+        /// locked by the user (`Edit::SetLock`)
+        #[serde(default, skip_serializing_if = "is_false")]
+        user_lock: bool,
     },
     Junction {
         id: u32,
         at: P,
+        /// locked by the user (`Edit::SetLock`)
+        #[serde(default, skip_serializing_if = "is_false")]
+        user_lock: bool,
     },
     /// a free text, `at` the corner of its frame
     Text {
@@ -761,6 +798,9 @@ pub enum Item {
         /// placement the text belongs to (a label in the principle diagram)
         #[serde(default, skip_serializing_if = "Option::is_none")]
         placement: Option<i64>,
+        /// locked by the user (`Edit::SetLock`)
+        #[serde(default, skip_serializing_if = "is_false")]
+        user_lock: bool,
     },
     Shape {
         id: u32,
@@ -772,6 +812,9 @@ pub enum Item {
         fill_color: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         outline: Option<Rect>,
+        /// locked by the user (`Edit::SetLock`)
+        #[serde(default, skip_serializing_if = "is_false")]
+        user_lock: bool,
     },
     /// a placed symbol with its parts
     Device(Device),
@@ -788,6 +831,9 @@ pub enum Item {
         area: Option<Rect>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         placement: Option<i64>,
+        /// locked by the user (`Edit::SetLock`)
+        #[serde(default, skip_serializing_if = "is_false")]
+        user_lock: bool,
     },
     /// a part of the form (frame, title block)
     Form {
@@ -817,9 +863,7 @@ pub enum Item {
         outline: Option<Rect>,
     },
     /// anything the converter met that has no type yet; kept so the drawing order stays whole
-    Other {
-        id: u32,
-    },
+    Other { id: u32 },
 }
 
 impl Item {
@@ -900,6 +944,9 @@ pub struct Device {
     /// locked with the form (e.g. the channel rows of a PLC card)
     #[serde(default, skip_serializing_if = "is_false")]
     pub locked: bool,
+    /// locked by the user (`Edit::SetLock`), all parts together
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub user_lock: bool,
     /// all parts in drawing order
     pub parts: Vec<Part>,
 }

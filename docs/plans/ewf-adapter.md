@@ -2,7 +2,7 @@
 id: ADP
 title: EWF as an adapter, kloxy as the working format
 status: active
-branch: adp3
+branch: adp4
 ---
 
 ## Goal
@@ -26,8 +26,8 @@ can go on editing it at any time; the company library is kept in the kloxy forma
 | ADP-6 | Export of sheet templates as MacSchema template pages (`.ewd`) | an exported template opens in the EWF reader with the same sheet | done |
 | ADP-6b | Own symbol definitions ([decision](../decisions/2026-12-11-own-symbol-definitions.md)): a typed definition (drawing, pins with names and places, fields, role, family, slots for contacts) in the model; the company library and the symbols a kloxy project keeps use it; the symbol editor writes it; EWF symbol files are read and written by the EWF adapter; a command converts the company library | every symbol of the sample and of the company library reads into a definition and writes back as an EWF symbol file with the same model; placing from a kloxy definition and from the EWF file gives the same sheet | done |
 | ADP-8a | `term.plan`, `arr.wires` and `proj.designations.apply` built on the model only | each command works on a kloxy project and its EWF write-back gives what the command gives on EWF | done |
-| ADP-8b | Path rule and hand-set tags ([decision](../decisions/2026-12-11-path-rule-and-hand-set-tags.md)): every hand change of a tag fixes it, pattern and fixed tags kept when the rule is off, strips split by path on the model; the placing preview shows the tag the device gets | a tag typed in the inspector, as text or by the AI survives the rule; preview and placed tag are equal | open |
-| ADP-8c | Locks ([decision](../decisions/2026-12-11-locks-in-the-kloxy-project.md)): `locked` and `protected` on every kloxy element, undone through the history, written to the EWF flag | lock, copy, undo and write-back on a kloxy project behave as on EWF | open |
+| ADP-8b | Path rule and hand-set tags ([decision](../decisions/2026-12-11-path-rule-and-hand-set-tags.md)): every hand change of a tag fixes it, pattern and fixed tags kept when the rule is off, strips split by path on the model; the placing preview shows the tag the device gets | a tag typed in the inspector, as text or by the AI survives the rule; preview and placed tag are equal | done |
+| ADP-8c | Locks ([decision](../decisions/2026-12-11-locks-in-the-kloxy-project.md)): `locked` and `protected` on every kloxy element, undone through the history, written to the EWF flag | lock, copy, undo and write-back on a kloxy project behave as on EWF | done |
 | ADP-8d | Principle records ([order](../decisions/2026-12-11-kloxy-records-for-plc-cabinet-and-principle.md)): units, text groups, data point marks and typicals in the kloxy project; `pr.*` and `tool.typical` on the model, linking adds the field parts through an operation | every `pr.*` command works on a kloxy project and writes back to EWF | open |
 | ADP-8e | PLC records: stations, modules, assignments and settings in the kloxy project; `plc.*`, `io.module`, `io.assign`, `io.sheets` draw cards, channel rows and boxes through the operations | every PLC command works on a kloxy project and writes back to EWF | open |
 | ADP-8f | Cabinet records: the work object with rails and ducts and the cabinet list; `cab.new`, `cab.update`, `cab.move` on the model | every cabinet command works on a kloxy project and writes back to EWF | open |
