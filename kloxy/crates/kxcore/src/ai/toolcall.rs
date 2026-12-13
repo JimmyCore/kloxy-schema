@@ -135,6 +135,7 @@ impl Workspace {
             changed: false,
             clear_selection: false,
             switched_page: None,
+            hand_tags: Vec::new(),
             standard,
             layout,
         };
@@ -143,12 +144,17 @@ impl Workspace {
             kxagents::pointer::target(|h| doc.and_then(|d| d.obj(kxewf::model::from_handle(h as u64)?)).and_then(|o| o.bbox()), name, input)
         };
         let r = tools::run_tool(&mut ctx, name, input);
-        let (changed, clear, switched) = (ctx.changed, ctx.clear_selection, ctx.switched_page);
+        let (changed, clear, switched, hand) = (ctx.changed, ctx.clear_selection, ctx.switched_page, std::mem::take(&mut ctx.hand_tags));
         if r.is_ok() && matches!(name, "add_page" | "copy_pages" | "delete_pages") {
             self.ai.pages_dirty = true;
         }
         if clear {
             self.view.clear_selection();
+        }
+        // a tag the agent typed stays as typed; discarding the proposal gives it back to the rule
+        if r.is_ok() && !hand.is_empty() && self.doc.fix_tags(&hand, true) {
+            self.doc.proposal.fixed.extend(hand);
+            let _ = crate::plant::io::save_kp(self);
         }
         if changed {
             self.doc.touch(page);

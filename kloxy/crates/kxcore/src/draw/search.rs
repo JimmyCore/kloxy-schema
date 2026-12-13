@@ -319,16 +319,21 @@ pub fn replace(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
         }
     }
     let Some(&(first, _, _)) = plan.first() else { return out(w, false, "Nichts ersetzt (Formularfelder und gesperrte Objekte bleiben unverändert).", vec![]) };
-    let done = w.doc.edit(first, |s| {
-        let mut done = Vec::new();
+    // a replaced tag stays as it is typed against the path rule
+    let by_hand = plan.iter().any(|(p, o, _)| w.doc.is_tag_text(*p, *o));
+    type Replaced = (Vec<(i64, kxmodel::ElementId)>, Vec<kxmodel::DeviceId>);
+    let replace_all = |s: &mut dyn kxmodel::edit::Schematic| -> Result<Replaced, kxmodel::edit::EditError> {
+        let (mut done, mut fixed) = (Vec::new(), Vec::new());
         for (p, o, new) in &plan {
-            if kxsdk::ops::set_text(s, *p, *o, new).is_ok() {
+            if let Ok(device) = kxsdk::ops::set_text_by_hand(s, *p, *o, new) {
                 done.push((*p, *o));
+                fixed.extend(device);
             }
         }
-        Ok(done)
-    });
-    let done = done.map(|d| d.value).unwrap_or_default();
+        Ok((done, fixed))
+    };
+    let done = if by_hand { w.edit_by_hand(first, replace_all) } else { w.doc.edit(first, |s| replace_all(s).map(|(done, _)| done)).map(|d| d.value) };
+    let done = done.unwrap_or_default();
     let (count, last) = (done.len(), done.last().copied());
     if count == 0 {
         return out(w, false, "Nichts ersetzt (Formularfelder und gesperrte Objekte bleiben unverändert).", vec![]);

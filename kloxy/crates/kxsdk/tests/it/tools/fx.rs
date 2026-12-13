@@ -73,6 +73,7 @@ impl Fx {
             changed: false,
             clear_selection: false,
             switched_page: None,
+            hand_tags: Vec::new(),
             standard: self.standard.clone(),
             layout: self.layout.clone(),
         };

@@ -255,6 +255,7 @@ impl Workspace {
                     changed: false,
                     clear_selection: false,
                     switched_page: None,
+                    hand_tags: Vec::new(),
                     standard,
                     layout: None,
                 };

@@ -8,7 +8,8 @@
 //!   if the same strip stands in several places today, it is split into strips per path; terminals without a tag go
 //!   with their main terminal. If terminals without a tag stand apart in another path than their main terminal (strip
 //!   `-X1` with 1-4 in path 2 and 5-8 in path 5), the first of them becomes the main terminal of a strip of its own: it
-//!   gets the graphic and the texts of the main terminal (tag, type), the others go with it.
+//!   gets the graphic and the texts of the main terminal (tag, type), the others go with it. Several main terminals of
+//!   one strip are split the same way; a block of a split strip is named also in path column 0.
 //! * **Not by path:** cables (running), interruption points, symbols on principle sheets, devices without a tag letter
 //!   and those named in `fixed` (`Ken` numbers, assigned by hand). Their tags stay and count as taken.
 //! * Renaming takes two steps (first free all, then assign) so that two devices never become one: two records with

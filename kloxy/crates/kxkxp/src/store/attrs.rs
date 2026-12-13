@@ -25,29 +25,54 @@ impl Project {
         Ok(std::mem::replace(&mut rec.attrs, new.clone()) != new)
     }
 
-    /// The path rule of the project, `None` = tags numbered on.
+    /// The path rule while it is on; `None` when it is off or was never set up.
     pub fn path_rule(&self) -> Option<&PathTags> {
+        self.path_settings().filter(|r| !r.off)
+    }
+
+    /// What the project keeps of the path rule, on or off: pattern, options and the tags given by hand.
+    pub fn path_settings(&self) -> Option<&PathTags> {
         self.folder.data.project.path_tags.as_ref()
     }
 
-    /// Sets the path rule (`None` = number on); the tags marked as given by hand stay marked. Returns whether that
-    /// changed anything. The tags follow the new rule with the next edit that applies it.
-    pub fn set_path_rule(&mut self, rule: Option<PathTags>) -> bool {
+    /// Replaces the settings of the path rule (their `off` says whether it runs); returns whether that changed
+    /// anything. The tags marked as given by hand stay marked unless `settings` names others. The tags follow the rule
+    /// with the next edit that applies it.
+    pub fn set_path_settings(&mut self, settings: PathTags) -> bool {
         let project = &mut self.folder.data.project;
         let fixed = project.path_tags.as_ref().map(|r| r.fixed.clone()).unwrap_or_default();
-        let new = rule.map(|r| PathTags { fixed: if r.fixed.is_empty() { fixed } else { r.fixed }, ..r });
-        std::mem::replace(&mut project.path_tags, new.clone()) != new
+        let new = PathTags { fixed: if settings.fixed.is_empty() { fixed } else { settings.fixed }, ..settings };
+        project.path_tags.replace(new.clone()) != Some(new)
+    }
+
+    /// Switches the path rule on or off with its settings kept; returns whether that changed anything. Switching off
+    /// what was never set up changes nothing.
+    pub fn set_path_rule_on(&mut self, on: bool) -> bool {
+        let current = self.path_settings().cloned();
+        match (current, on) {
+            (Some(r), _) if r.off != on => false,
+            (Some(r), _) => self.set_path_settings(PathTags { off: !on, ..r }),
+            (None, true) => self.set_path_settings(PathTags::default()),
+            (None, false) => false,
+        }
     }
 
     /// Marks the tag of a device as given by hand, so the path rule leaves it (`on`), or gives it back to the rule;
-    /// returns whether that changed anything. Without a path rule there is nothing to mark.
+    /// returns whether that changed anything. The mark is kept while the rule is off; a project that never had a rule
+    /// gets its settings switched off.
     pub fn set_tag_fixed(&mut self, device: DeviceId, on: bool) -> bool {
-        let Some(rule) = self.folder.data.project.path_tags.as_mut() else { return false };
+        let rule = self.folder.data.project.path_tags.get_or_insert_with(|| PathTags { off: true, ..Default::default() });
         let had = rule.fixed.contains(&device.as_i64());
         match (had, on) {
             (false, true) => rule.fixed.push(device.as_i64()),
             (true, false) => rule.fixed.retain(|d| *d != device.as_i64()),
-            _ => return false,
+            _ => {
+                // nothing to mark: do not leave empty settings behind
+                if rule.off && *rule == (PathTags { off: true, ..Default::default() }) {
+                    self.folder.data.project.path_tags = None;
+                }
+                return false;
+            }
         }
         true
     }

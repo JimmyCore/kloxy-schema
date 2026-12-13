@@ -10,7 +10,7 @@ mod locks;
 mod numbering;
 mod parity;
 mod paste;
-mod pathtags;
+pub(crate) mod pathtags;
 mod placed;
 mod placing;
 mod round_trip;

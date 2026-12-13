@@ -11,6 +11,7 @@ mod einstellungen;
 mod export;
 mod gebaeude;
 mod kennzeichnung;
+mod kennzeichnung_hand;
 mod kennzeichnung_last;
 mod kennzeichnung_referenz;
 mod kloxy;

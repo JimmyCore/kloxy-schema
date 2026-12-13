@@ -255,6 +255,7 @@ pub fn sync<S: SyncStore, T: SyncStore>(source: &mut S, target: &mut T, map: IdM
     let pages: Option<HashSet<i64>> =
         options.scope.as_ref().map(|sc| source.sheets().iter().filter(|i| source.open_sheet(i.number).is_some_and(|id| sc.take.contains(&id))).map(|i| i.number).collect());
     let pages = pages.as_ref();
+    register::sync_splits(source, &mut run, &map, pages);
     register::rename_devices(source, &mut run, &map, pages);
     for p in &pairs {
         let (Some(a), la) = (source.sheet(p.source), source.appearances(p.source)) else { continue };

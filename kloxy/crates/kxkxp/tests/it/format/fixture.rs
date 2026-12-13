@@ -129,7 +129,7 @@ pub fn project() -> ProjectData {
             next_potential: 2,
             sheets: vec![SheetEntry { id: 1, number: 101 }, SheetEntry { id: 2, number: 102 }],
             tag_rule: TagRule { prefix: false, upper: true },
-            path_tags: Some(PathTags { pattern: "{bk}{blatt}{pfad}".into(), reorder: true, running_cables: false, fixed: vec![1] }),
+            path_tags: Some(PathTags { off: true, pattern: "{bk}{blatt}{pfad}".into(), reorder: true, split_strips: true, running_cables: false, fixed: vec![1] }),
             texts: ["Mehrzweckhalle".into(), String::new(), "Nord".into()],
             levels: Levels {
                 plant_names: [("H12".to_string(), "Heizgruppe".to_string())].into(),

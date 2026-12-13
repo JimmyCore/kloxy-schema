@@ -1,8 +1,8 @@
 use super::{changed, snapshot};
 use kxadapter::ewf::{hash_files, open_twin, terminal_plan_stale, write_back, write_back_with, LossKind, LossList, Twin, WriteBack};
 use kxewf::session::Session;
-use kxmodel::edit::{Book, Edit, Store, Wires};
-use kxmodel::{Class, ElementId, FieldKind};
+use kxmodel::edit::{Book, Edit, Schematic, Store, Wires};
+use kxmodel::{Class, ElementId, FieldKind, Role};
 
 const PAGE: i64 = 102;
 
@@ -188,4 +188,110 @@ fn a_lock_set_on_the_twin_is_kept_beside_the_ewf_project_and_follows_the_link() 
     write_back(&mut t.project, &mut t.link, None).unwrap();
     assert!(locked_in_ewf(p.path()).is_empty());
     assert!(!kxsdk::editing::locks::locks_path(p.path()).exists());
+}
+
+/// Renames the first four tagged devices against their path (`-M90`, `-K91` ...) on any store.
+fn spoil(s: &mut dyn Schematic) {
+    let devs = s.devices();
+    let mains: Vec<(i64, kxmodel::PlacementId, String)> = devs
+        .placements()
+        .iter()
+        .filter(|p| p.role == Role::Main)
+        .filter_map(|p| devs.device(p.device?).filter(|d| !matches!(d.class, Class::Break | Class::Cable | Class::Terminal)).map(|d| (p.page, p.id, kxmodel::placing::split_tag(&d.tag).0)))
+        .filter(|(_, _, letter)| !letter.is_empty() && letter.chars().all(|c| c.is_ascii_alphabetic()))
+        .take(4)
+        .collect();
+    assert_eq!(mains.len(), 4, "the sample has tagged devices");
+    for (i, (page, placement, letter)) in mains.into_iter().enumerate() {
+        let sheet = s.open_sheet(page).unwrap();
+        let view = s.sheet(sheet).unwrap().devices.iter().find(|d| d.placement == Some(placement)).unwrap().id;
+        s.apply(&Edit::RenameDevice { sheet, device: view, tag: format!("-{letter}{}", 90 + i) }).unwrap();
+    }
+}
+
+/// Every device of the EWF project at `p` with its tag.
+fn ewf_tags(p: &std::path::Path) -> Vec<(i64, String)> {
+    let mut s = Session::open(p).unwrap();
+    for n in s.page_list().iter().map(|p| p.0).collect::<Vec<_>>() {
+        s.ensure_loaded(n).unwrap();
+    }
+    let mut v: Vec<(i64, String)> = s.devices().devices().iter().map(|d| (d.id.as_i64(), d.tag.clone())).collect();
+    v.sort();
+    v
+}
+
+#[test]
+fn tags_given_by_the_rule_in_a_twin_reach_the_ewf_project_as_the_ewf_rule_gives_them() {
+    let none = std::collections::HashSet::new();
+    let opts = kxmodel::pathtags::PathTagOptions::default();
+    // two copies of the sample with tags against their path
+    let spoiled = |tag: &str| {
+        let p = kxtest::Projekt::mehrzweckhalle(tag);
+        let mut s = Session::open(p.path()).unwrap();
+        for n in s.page_list().iter().map(|p| p.0).collect::<Vec<_>>() {
+            s.ensure_loaded(n).unwrap();
+        }
+        spoil(&mut s);
+        s.save().unwrap();
+        p
+    };
+    // the rule on the EWF project itself
+    let a = spoiled("twin-rule-ewf");
+    let mut s = Session::open(a.path()).unwrap();
+    for n in s.page_list().iter().map(|p| p.0).collect::<Vec<_>>() {
+        s.ensure_loaded(n).unwrap();
+    }
+    let spoiled_tags = ewf_tags(a.path());
+    let want = s.apply_path_tags(&none, &opts).unwrap();
+    assert!(!want.renamed.is_empty());
+    let expected: Vec<(i64, String)> = s.devices().devices().iter().map(|d| (d.id.as_i64(), d.tag.clone())).collect::<std::collections::BTreeSet<_>>().into_iter().collect();
+    assert_ne!(expected, spoiled_tags, "the rule changes tags");
+    // the rule in the twin, written back
+    let b = spoiled("twin-rule-twin");
+    let mut t = open_twin(b.path(), None).unwrap();
+    assert_eq!(ewf_tags(b.path()), spoiled_tags);
+    let got = kxsdk::pathtags::apply(&mut t.project, &none, &opts).unwrap();
+    assert_eq!(got.renamed.len(), want.renamed.len());
+    let WriteBack::Done { saved, losses, .. } = write_back(&mut t.project, &mut t.link, None).unwrap() else { panic!("written") };
+    assert!(saved && losses.is_empty(), "saved {saved}: {:?}", losses.lines());
+    assert_eq!(ewf_tags(b.path()), expected, "the tags of the EWF project after the write-back");
+}
+
+/// A strip split by the rule in a twin and written back reads in the EWF project as the rule splits it on the EWF project
+/// itself: a terminal apart, and a second main terminal of the strip in another path.
+#[test]
+fn a_strip_split_in_a_twin_reaches_the_ewf_project_as_the_ewf_rule_splits_it() {
+    use crate::ewf::pathtags::{strip_apart, strip_with, terminals, Apart};
+    let none = std::collections::HashSet::new();
+    let opts = kxmodel::pathtags::PathTagOptions { split_strips: true, ..Default::default() };
+    type Make = fn(&str) -> (Session, kxtest::Projekt);
+    let cases: [(&str, Make); 2] = [
+        ("apart", |tag| {
+            let (s, p, ..) = strip_apart(tag);
+            (s, p)
+        }),
+        ("mains", |tag| strip_with(tag, false, Apart::Main(2120.0))),
+    ];
+    for (what, make) in cases {
+        // the rule on the EWF project itself
+        let (mut s, a) = make(&format!("twin-split-{what}-ewf"));
+        s.save().unwrap();
+        let mut s = Session::open(a.path()).unwrap();
+        let before = terminals(&mut s);
+        s.apply_path_tags(&none, &opts).unwrap();
+        let after = terminals(&mut s);
+        assert_ne!(after, before, "{what}: the rule splits a strip");
+        // the rule in the twin, written back
+        let (mut s, b) = make(&format!("twin-split-{what}-twin"));
+        s.save().unwrap();
+        let mut t = open_twin(b.path(), None).unwrap();
+        kxsdk::pathtags::apply(&mut t.project, &none, &opts).unwrap();
+        let WriteBack::Done { saved, losses, .. } = write_back(&mut t.project, &mut t.link, None).unwrap() else { panic!("written") };
+        assert!(saved && losses.is_empty(), "{what}: saved {saved}: {:?}", losses.lines());
+        let mut written = Session::open(b.path()).unwrap();
+        for n in written.page_list().iter().map(|p| p.0).collect::<Vec<_>>() {
+            written.ensure_loaded(n).unwrap();
+        }
+        assert_eq!(terminals(&mut written), after, "{what}: tags and numbers of the terminals in the EWF project after the write-back");
+    }
 }

@@ -250,16 +250,18 @@ impl Workspace {
         Some(g)
     }
 
-    /// The tag the device would get (once per sheet state and symbol).
-    fn place_tag_preview(&mut self, page: i64, g: &PlaceGeom) -> String {
+    /// The tag the device would get at `at`, with the path rule as it will be named (once per sheet state, symbol and path;
+    /// per place when the index follows the reading order).
+    fn place_tag_preview(&mut self, page: i64, g: &PlaceGeom, at: P) -> String {
         let gen = self.doc.page_gen.get(&page).copied().unwrap_or(0);
-        if let Some((p, n, id, t)) = &self.tool.place_tag {
-            if *p == page && *n == gen && *id == g.id {
+        let place = self.doc.tag_place_key(page, at);
+        if let Some((p, n, id, k, t)) = &self.tool.place_tag {
+            if *p == page && *n == gen && *id == g.id && *k == place {
                 return t.clone();
             }
         }
-        let tag = self.doc.default_tag(page, &g.sym).unwrap_or_default();
-        self.tool.place_tag = Some((page, gen, g.id.clone(), tag.clone()));
+        let tag = self.doc.default_tag(page, &g.sym, at).unwrap_or_default();
+        self.tool.place_tag = Some((page, gen, g.id.clone(), place, tag.clone()));
         // the sheet changed (place, undo, delete): earlier connection suggestions no longer apply
         self.tool.place_auto = None;
         tag
@@ -298,7 +300,7 @@ impl Workspace {
         let abs: Vec<P> = g.pins.iter().map(|r| add(at, *r)).collect();
         // would it fit in the other rotation?
         let turn = bind && ev.score == 0 && !g.pins_turn.is_empty() && best_shift(&ix, c, &g.pins_turn, reach, true, &locked).1.score > 0;
-        let tag = self.place_tag_preview(page, &g);
+        let tag = self.place_tag_preview(page, &g, at);
         let hint = if !ev.splits.is_empty() {
             let n = ev.splits.len();
             if n == 1 {
@@ -514,12 +516,34 @@ impl Document {
         }
     }
 
-    /// The tag a device of `sym` placed on `page` would get, without placing it.
-    pub(crate) fn default_tag(&self, page: i64, sym: &SymbolFile) -> Option<String> {
-        match (&self.session, &self.kloxy) {
+    /// The tag a device of `sym` placed at `at` on `page` would get, without placing it: with the path rule on, the tag
+    /// the rule gives it there.
+    pub(crate) fn default_tag(&mut self, page: i64, sym: &SymbolFile, at: P) -> Option<String> {
+        let next = match (&self.session, &self.kloxy) {
             (Some(s), _) => s.default_tag(page, sym),
             (None, Some(k)) => k.default_tag(k.sheet_numbered(page)?, &kxsdk::ops::symbol(sym)),
             _ => None,
+        }?;
+        if !self.tag_rule_live() {
+            return Some(next);
+        }
+        let (fixed, opts) = (self.path_rule()?.fixed(), self.tag_options());
+        let named = match (&mut self.session, &mut self.kloxy) {
+            (Some(s), _) => kxsdk::pathtags::preview(s, page, at, &next, &fixed, &opts),
+            (None, Some(k)) => kxsdk::pathtags::preview(k, page, at, &next, &fixed, &opts),
+            _ => None,
+        };
+        Some(named.map(|n| self.tag_text(&n)).unwrap_or(next))
+    }
+
+    /// What the tag by path of a new device at `at` on `page` depends on: its path, and its place when the index follows
+    /// the reading order. Equal keys give equal tags.
+    pub(crate) fn tag_place_key(&self, page: i64, at: P) -> P {
+        let Some(m) = self.model(page) else { return [0.0; 2] };
+        if self.tag_options().reorder {
+            at
+        } else {
+            [m.header.path_at(at[0]) as f64, 0.0]
         }
     }
 }
