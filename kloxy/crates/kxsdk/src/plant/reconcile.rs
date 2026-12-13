@@ -18,7 +18,7 @@
 //! Data points are compared per aggregate, by function letter and channel. The wired side
 //! (`kxewf` data point list) is given in as [`WiredPoint`], so the comparison is testable without a schema.
 
-use crate::plant::aggregates::{parse_title, plant_key, scan, Aggregate, PlantModel};
+use crate::plant::aggregates::{parse_title, plant_key, scan, Aggregate, AggregateCatalog, PlantModel};
 use kxcatalog::{Catalog, Channel};
 use kxewf::session::datapoints::DataPoint;
 use kxewf::session::Session;

@@ -4,7 +4,7 @@
 use super::{Step, Touch};
 use kxcatalog::Catalog;
 use kxewf::session::Session;
-use kxsdk::plant::aggregates::{self, PlantModel};
+use kxsdk::plant::aggregates::{self, PlantCatalog, PlantModel};
 use kxsdk::plant::reconcile::{self, Finding, Kind, Severity};
 use kxsdk::plant::rename;
 use serde::Serialize;

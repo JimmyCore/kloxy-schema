@@ -6,74 +6,28 @@
 //! in EWF or a moved sheet cannot make the model and the schema drift apart.
 //! A number, once given, is never given again (the model remembers it, also for removed ones).
 //!
-//! Stored in the kloxy.ai project file (`KProject::plant`), never in the `.ewf`.
+//! A kloxy project keeps it in `plant.json`, an EWF project in its sidecar (`KProject::plant`), never in the `.ewf`.
+//! What needs the catalog is added to the types of `kxmodel::plant` here.
 
 use kxcatalog::{AggregateType, Catalog, ExpectedPoint, Status};
 use kxewf::session::Session;
-use serde::{Deserialize, Serialize};
+pub use kxmodel::plant::{plant_key, Aggregate, PlantModel};
 use std::collections::BTreeMap;
 
-#[derive(Clone, Debug, PartialEq, Eq, Default, Serialize, Deserialize)]
-pub struct PlantModel {
-    #[serde(default)]
-    pub next_id: u32,
-    #[serde(default)]
-    pub aggregates: Vec<Aggregate>,
-    /// numbers handed out and later removed: never reused (`"H12/PU/003"`)
-    #[serde(default)]
-    pub retired: Vec<String>,
-    /// text groups at principle symbols (see `princlabel`)
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub princ_labels: Vec<crate::principle::label::PrincipleLabel>,
-    /// data point marks at principle symbols (see `dpmarks`)
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub dp_marks: Vec<crate::principle::marks::DpMarks>,
-    /// Reference texts at the electrical device into the principle diagram ("/3.4"), see [`crate::principle::xrefs`]
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub elec_refs: Vec<crate::principle::label::PrincipleLabel>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Aggregate {
-    pub id: u32,
-    /// plant without `=`
-    pub anl: String,
-    /// AKS code (`PU`)
-    pub code: String,
-    /// running number within plant and code, as written (`001`)
-    pub num: String,
-    pub name: String,
-    /// catalog entry; empty = unknown (read from a schema without a matching catalog type)
-    #[serde(default)]
-    pub type_id: String,
-    /// version of the catalog entry when the project last looked at it
-    #[serde(default)]
-    pub type_seen: u32,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub product_id: Option<String>,
-    /// values of the catalog parameters (`drive` → `fu`); missing = catalog default
-    #[serde(default)]
-    pub params: BTreeMap<String, String>,
-}
-
-impl Aggregate {
-    /// `PU001`
-    pub fn tag(&self) -> String {
-        format!("{}{}", self.code, self.num)
-    }
-
-    /// Column title in the schema: `PU001 Pumpe`
-    pub fn title(&self) -> String {
-        format!("{} {}", self.tag(), self.name).trim().to_string()
-    }
-
+/// What an aggregate needs the catalog for.
+pub trait AggregateCatalog {
     /// Target data points from the catalog (empty when the type is unknown).
-    pub fn expected_points<'a>(&self, cat: &'a Catalog) -> Vec<ExpectedPoint<'a>> {
+    fn expected_points<'a>(&self, cat: &'a Catalog) -> Vec<ExpectedPoint<'a>>;
+    /// State of the link to the catalog.
+    fn link<'a>(&self, cat: &'a Catalog) -> Link<'a>;
+}
+
+impl AggregateCatalog for Aggregate {
+    fn expected_points<'a>(&self, cat: &'a Catalog) -> Vec<ExpectedPoint<'a>> {
         cat.aggregate_type(&self.type_id).map(|t| t.expected_points(&self.params)).unwrap_or_default()
     }
 
-    /// State of the link to the catalog.
-    pub fn link<'a>(&self, cat: &'a Catalog) -> Link<'a> {
+    fn link<'a>(&self, cat: &'a Catalog) -> Link<'a> {
         if self.type_id.is_empty() {
             return Link::Unlinked;
         }
@@ -107,96 +61,27 @@ pub enum Link<'a> {
     Unlinked,
 }
 
-impl PlantModel {
-    pub fn get(&self, id: u32) -> Option<&Aggregate> {
-        self.aggregates.iter().find(|a| a.id == id)
-    }
-
-    pub fn get_mut(&mut self, id: u32) -> Option<&mut Aggregate> {
-        self.aggregates.iter_mut().find(|a| a.id == id)
-    }
-
-    pub fn find_tag(&self, anl: &str, tag: &str) -> Option<&Aggregate> {
-        let anl = plant_key(anl);
-        self.aggregates.iter().find(|a| a.anl == anl && a.tag() == tag)
-    }
-
-    pub fn of_plant<'a>(&'a self, anl: &str) -> impl Iterator<Item = &'a Aggregate> {
-        let anl = plant_key(anl);
-        self.aggregates.iter().filter(move |a| a.anl == anl)
-    }
-
-    /// Next free number for `code` in a plant: above everything in the model, everything ever handed
-    /// out and every tag already in the schema (`schema_tags`: `["PU001", …]`).
-    pub fn next_num(&self, anl: &str, code: &str, schema_tags: &[String]) -> String {
-        let anl = plant_key(anl);
-        let digits = |s: &str| -> Option<u32> { s.strip_prefix(code).filter(|r| !r.is_empty() && r.chars().all(|c| c.is_ascii_digit())).and_then(|r| r.parse().ok()) };
-        let mut max = 0;
-        for a in self.aggregates.iter().filter(|a| a.anl == anl && a.code == code) {
-            max = max.max(a.num.parse::<u32>().unwrap_or(0));
-        }
-        for r in &self.retired {
-            if let Some(rest) = r.strip_prefix(&format!("{anl}/{code}/")) {
-                max = max.max(rest.parse::<u32>().unwrap_or(0));
-            }
-        }
-        for t in schema_tags {
-            if let Some(n) = digits(t) {
-                max = max.max(n);
-            }
-        }
-        format!("{:03}", max + 1)
-    }
-
+/// What the plant model needs the catalog for.
+pub trait PlantCatalog {
     /// Adds an aggregate of a catalog type with the next free number. Returns its id.
-    pub fn add(&mut self, anl: &str, ty: &AggregateType, name: &str, params: BTreeMap<String, String>, schema_tags: &[String]) -> u32 {
+    fn add(&mut self, anl: &str, ty: &AggregateType, name: &str, params: BTreeMap<String, String>, schema_tags: &[String]) -> u32;
+    /// Marks the catalog version as seen (after the schema was brought up to date).
+    fn mark_seen(&mut self, id: u32, cat: &Catalog);
+}
+
+impl PlantCatalog for PlantModel {
+    fn add(&mut self, anl: &str, ty: &AggregateType, name: &str, params: BTreeMap<String, String>, schema_tags: &[String]) -> u32 {
         let num = self.next_num(anl, &ty.code, schema_tags);
         self.insert(anl, &ty.code, &num, name, &ty.meta.id, ty.meta.version, params)
     }
 
-    /// Adds an aggregate with a number the person chose (the dialog's "Nummer" field).
-    /// `type_id` empty = no catalog type (older list of the editor). Returns `None` when the tag is taken.
-    #[allow(clippy::too_many_arguments)]
-    pub fn add_numbered(&mut self, anl: &str, code: &str, num: &str, name: &str, type_id: &str, type_seen: u32, params: BTreeMap<String, String>) -> Option<u32> {
-        if self.find_tag(anl, &format!("{code}{num}")).is_some() {
-            return None;
-        }
-        Some(self.insert(anl, code, num, name, type_id, type_seen, params))
-    }
-
-    #[allow(clippy::too_many_arguments)]
-    fn insert(&mut self, anl: &str, code: &str, num: &str, name: &str, type_id: &str, type_seen: u32, params: BTreeMap<String, String>) -> u32 {
-        self.next_id += 1;
-        // ids of an older file that was edited by hand must not collide
-        while self.aggregates.iter().any(|a| a.id == self.next_id) {
-            self.next_id += 1;
-        }
-        let id = self.next_id;
-        self.aggregates.push(Aggregate { id, anl: plant_key(anl), code: code.into(), num: num.into(), name: name.trim().into(), type_id: type_id.into(), type_seen, product_id: None, params });
-        id
-    }
-
-    /// Removes an aggregate from the model. Its number stays reserved. The schema is not touched.
-    pub fn remove(&mut self, id: u32) -> Option<Aggregate> {
-        let i = self.aggregates.iter().position(|a| a.id == id)?;
-        let a = self.aggregates.remove(i);
-        self.retired.push(format!("{}/{}/{}", a.anl, a.code, a.num));
-        Some(a)
-    }
-
-    /// Marks the catalog version as seen (after the schema was brought up to date).
-    pub fn mark_seen(&mut self, id: u32, cat: &Catalog) {
+    fn mark_seen(&mut self, id: u32, cat: &Catalog) {
         if let Some(a) = self.get_mut(id) {
             if let Some(t) = cat.aggregate_type(&a.type_id) {
                 a.type_seen = t.meta.version;
             }
         }
     }
-}
-
-/// Plant as the model keeps it: without `=` and blanks.
-pub fn plant_key(anl: &str) -> String {
-    anl.trim().trim_start_matches('=').trim().to_string()
 }
 
 /// `PU001 Pumpe` → (`PU`, `001`, `Pumpe`). Two capital letters, one to four digits, then end or blank.

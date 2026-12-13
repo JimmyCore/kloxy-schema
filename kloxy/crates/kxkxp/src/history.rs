@@ -1,7 +1,7 @@
 //! Undo for a kloxy schematic: what changed between two states, by id. Per sheet only the items that are new, gone or
 //! different, the order of the items and the drawing order; in the register only the devices, cables and placements
 //! that are new, gone or different, and so the definitions of the symbols in use; in the book the sheets that came or went,
-//! the list of sheets, the project texts, the path rule and the names of plants and places. `revert` takes the change
+//! the list of sheets, the project texts, the path rule, the names of plants and places and the plant model. `revert` takes the change
 //! back, `apply` brings it again. Both merge with what someone else did since, with the same rules as an EWF project:
 //! only this change goes, what both changed stays as it is now and is counted, and ids never come back for something
 //! new.
@@ -11,6 +11,7 @@ use crate::model;
 use crate::store::Project;
 use kxmodel::edit::{merge_order, History, Undo};
 use kxmodel::op::{self, CableAct, Change};
+use kxmodel::{Aggregate, DpMarks, PlantModel, PrincipleLabel};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::hash::Hash;
 
@@ -27,6 +28,7 @@ pub struct Mark {
     devices: Vec<DeviceRec>,
     cables: Vec<CableRec>,
     symbols: Vec<SymbolRec>,
+    plant: PlantModel,
 }
 
 /// Keyed things before and after: their order, what is gone, new or different.
@@ -123,8 +125,61 @@ pub struct Step {
     devices: Keyed<i64, DeviceRec>,
     cables: Keyed<i64, CableRec>,
     symbols: Keyed<String, SymbolRec>,
+    /// the plant model, when it changed
+    plant: Option<Box<PlantStep>>,
     /// what the change did, as operations of the model
     changes: Vec<Change>,
+}
+
+/// What changed in the plant model: the aggregates by id, the records of the principle diagram by sheet and symbol.
+/// A number once handed out is never given again, so numbers retired and the next id only grow, also on undo.
+struct PlantStep {
+    aggregates: Keyed<u32, Aggregate>,
+    labels: Keyed<(i64, i64), PrincipleLabel>,
+    marks: Keyed<(i64, i64), DpMarks>,
+    refs: Keyed<(i64, i64), PrincipleLabel>,
+    retired: Vec<String>,
+    next_id: u32,
+}
+
+fn label_key(l: &PrincipleLabel) -> (i64, i64) {
+    (l.page, l.sym.as_i64())
+}
+
+fn marks_key(m: &DpMarks) -> (i64, i64) {
+    (m.page, m.sym.as_i64())
+}
+
+impl PlantStep {
+    fn between(a: &PlantModel, b: &PlantModel) -> Option<Box<PlantStep>> {
+        let step = PlantStep {
+            aggregates: Keyed::between(&a.aggregates, &b.aggregates, |x| x.id),
+            labels: Keyed::between(&a.princ_labels, &b.princ_labels, label_key),
+            marks: Keyed::between(&a.dp_marks, &b.dp_marks, marks_key),
+            refs: Keyed::between(&a.elec_refs, &b.elec_refs, label_key),
+            retired: b.retired.iter().filter(|r| !a.retired.contains(r)).cloned().collect(),
+            next_id: b.next_id,
+        };
+        (!step.is_empty()).then(|| Box::new(step))
+    }
+
+    fn is_empty(&self) -> bool {
+        self.aggregates.is_empty() && self.labels.is_empty() && self.marks.is_empty() && self.refs.is_empty() && self.retired.is_empty()
+    }
+
+    fn run(&self, p: &mut PlantModel, back: bool) -> usize {
+        let mut conflicts = self.aggregates.run(&mut p.aggregates, |x| x.id, back).2;
+        conflicts += self.labels.run(&mut p.princ_labels, label_key, back).2;
+        conflicts += self.marks.run(&mut p.dp_marks, marks_key, back).2;
+        conflicts += self.refs.run(&mut p.elec_refs, label_key, back).2;
+        for r in &self.retired {
+            if !p.retired.contains(r) {
+                p.retired.push(r.clone());
+            }
+        }
+        p.next_id = p.next_id.max(self.next_id);
+        conflicts
+    }
 }
 
 /// The head without what changes with every element (drawing order, next id).
@@ -230,6 +285,9 @@ impl Project {
         conflicts += step.devices.run(&mut data.devices, |d| d.id, back).2;
         conflicts += step.cables.run(&mut data.cables, |c| c.id, back).2;
         conflicts += step.symbols.run(&mut data.symbols, |s| s.name.clone(), back).2;
+        if let Some(p) = &step.plant {
+            conflicts += p.run(&mut data.plant, back);
+        }
         // the register feeds the models of every sheet
         self.forget_all();
         conflicts
@@ -253,6 +311,7 @@ impl History for Project {
             devices: data.devices.clone(),
             cables: data.cables.clone(),
             symbols: data.symbols.clone(),
+            plant: data.plant.clone(),
         }
     }
 
@@ -301,7 +360,8 @@ impl History for Project {
         let rule = (mark.rule != project.path_tags).then(|| Box::new((mark.rule.clone(), project.path_tags.clone())));
         let levels = (mark.levels != project.levels).then(|| Box::new((mark.levels.clone(), project.levels.clone())));
         let tag_profile = (mark.tag_profile != project.tag_profile).then(|| Box::new((mark.tag_profile.clone(), project.tag_profile.clone())));
-        Step { book, came, gone, texts, rule, levels, tag_profile, next_sheet: project.next_sheet, sheets, placements, devices, cables, symbols, changes }
+        let plant = PlantStep::between(&mark.plant, &self.folder.data.plant);
+        Step { book, came, gone, texts, rule, levels, tag_profile, next_sheet: project.next_sheet, sheets, placements, devices, cables, symbols, plant, changes }
     }
 }
 
@@ -339,5 +399,6 @@ impl Undo<Project> for Step {
             && self.devices.is_empty()
             && self.cables.is_empty()
             && self.symbols.is_empty()
+            && self.plant.is_none()
     }
 }

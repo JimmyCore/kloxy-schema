@@ -4,7 +4,7 @@
 //!
 //! * The group is made of ordinary free texts (`Obj Text`), one per line, so colleagues working in
 //!   EWF see and edit normal texts. Nothing is added to the `.ewf`.
-//! * The link lives in the plant model ([`crate::plant::aggregates::PlantModel::princ_labels`]): which symbol
+//! * The link lives in the plant model ([`kxmodel::plant::PlantModel::princ_labels`]): which symbol
 //!   (its `Sym` number on the page), which AKS, where each line stands relative to the symbol and
 //!   what was last written. Positions are *relative*, so a moved symbol does not change the record.
 //! * [`follow`] keeps the group current after every edit, with the same rules as the channel
@@ -29,7 +29,7 @@ use crate::symbols::labels::render;
 use kxewf::draw::text_width;
 use kxewf::session::Session;
 use kxmodel::edit::{Edit, Wires};
-use serde::{Deserialize, Serialize};
+pub use kxmodel::plant::{LineRec, PrincipleLabel};
 use std::collections::HashMap;
 
 /// Distance between the lines (pt) and between symbol and text.
@@ -44,44 +44,6 @@ fn dp(v: f64) -> i64 {
 
 fn pt(v: i64) -> f64 {
     v as f64 / 10.0
-}
-
-/// One line of a group. `text` empty = there is no text object (yet).
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct LineRec {
-    /// what was written last
-    pub text: String,
-    /// what was written before (an undo brings it back)
-    #[serde(default)]
-    pub prev: String,
-    /// lower left corner of the text relative to the symbol origin, in 0.1 pt
-    pub rel: [i64; 2],
-    /// text size in 0.1 pt
-    pub size: i64,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct PrincipleLabel {
-    pub page: i64,
-    /// `Sym` number of the symbol
-    pub sym: kxmodel::PlacementId,
-    /// the AKS of the aggregate (`L01.TF21`); in [`crate::principle::xrefs`] records the key of the electrical device
-    pub aks: String,
-    /// the linked electrical device (`Ken` record) when the link does not go through the AKS (sensor "-B7" without
-    /// AKS). The record stays the same on renaming: -B7 becomes -B12 and the link holds
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub ken: Option<kxmodel::DeviceId>,
-    /// native link: the symbol is a part symbol of the device (`LGer` with `sym`, as in EWF); tag, location,
-    /// type and AKS show its own fields. The record has no lines; it only says that the reference
-    /// into the principle diagram stands at the device ([`crate::principle::xrefs`]).
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub native: bool,
-    /// name of the template the group was made with (empty: the first one)
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub template: String,
-    /// the symbol origin when the group was last put in order, in 0.1 pt
-    pub at: [i64; 2],
-    pub lines: Vec<LineRec>,
 }
 
 /// Whether a library symbol is a principle symbol: no kind (a symbol of EWF's HLK type, not a

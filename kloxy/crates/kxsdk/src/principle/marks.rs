@@ -18,7 +18,7 @@ use kxcatalog::Catalog;
 use kxewf::draw::text_width;
 use kxewf::session::Session;
 use kxmodel::edit::{Edit, Figure, Fill, Stroke, Wires};
-use serde::{Deserialize, Serialize};
+pub use kxmodel::plant::DpMarks;
 
 /// Size of a mark (pt) and the gap between two.
 const W: f64 = 26.0;
@@ -29,24 +29,6 @@ const SIZE: f64 = 6.5;
 const PER_ROW: usize = 4;
 /// Two positions are the same when they are this close (pt).
 const TOL: f64 = 1.2;
-
-/// The marks of one symbol.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct DpMarks {
-    pub page: i64,
-    /// symbol number
-    pub sym: kxmodel::PlacementId,
-    pub aks: String,
-    /// where the symbol was when the marks were made (to see that it moved), in 1/100 pt
-    pub at: [i64; 2],
-    /// the codes shown, in order
-    pub codes: Vec<String>,
-    /// the frame of the symbol the marks were made for, relative to its insertion point, in 1/100 pt
-    /// (zero in old records: the frame as it is now). A turned symbol has another frame: the marks
-    /// are made again around it.
-    #[serde(default)]
-    pub frame: [i64; 4],
-}
 
 /// The frame relative to the insertion point, in 1/100 pt.
 fn rel_frame(origin: [f64; 2], rect: [f64; 4]) -> [i64; 4] {

@@ -1,6 +1,7 @@
 //! Tests of renaming device tags.
 
 use super::*;
+use crate::plant::aggregates::PlantCatalog;
 use crate::plant::aggregates::{locations, plant_key};
 use kxcatalog::{Author, Catalog};
 use std::collections::BTreeMap;

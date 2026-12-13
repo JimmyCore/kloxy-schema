@@ -11,6 +11,7 @@ mod link;
 mod lock;
 mod look;
 mod place;
+mod plant;
 mod redraw;
 mod strip;
 mod structure;

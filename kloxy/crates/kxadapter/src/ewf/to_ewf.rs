@@ -8,7 +8,7 @@ use kxewf::session::Session;
 use kxkxp::file::{self, Item, Part, ProjectData, SheetFile};
 use kxkxp::{map, Folder};
 use kxmodel::edit::{self, Applied, Edit, Figure, Look, Splice, Store, Symbol, SymbolDef, Turn, Wires};
-use kxmodel::{ElementId, Field, Placement, SheetId, P};
+use kxmodel::{DeviceId, ElementId, Field, Placement, PlacementId, SheetId, P};
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::sync::Arc;
@@ -82,6 +82,8 @@ struct Builder<'a> {
     elements: usize,
     devices: usize,
     used: std::collections::BTreeSet<&'a str>,
+    /// the symbol of the new project every symbol of the kloxy project became, by id
+    placed: HashMap<i64, PlacementId>,
 }
 
 impl<'a> Builder<'a> {
@@ -210,6 +212,9 @@ impl<'a> Builder<'a> {
             self.lost.add("Gerät, das nach dem Setzen nicht mehr da ist");
             return None;
         };
+        if let (Some(from), Some(to)) = (d.placement, now.placement) {
+            self.placed.insert(from, to);
+        }
         let record = d.placement.and_then(|p| self.register.placements.get(&p).copied());
         let had_master = record.is_some_and(|p| p.master.is_some());
         if !had_master && now.placement.and_then(|p| self.s.devices().placement(p).and_then(|i| i.master)).is_some() {
@@ -534,7 +539,7 @@ pub fn to_ewf(data: &ProjectData, sheets: &[SheetFile], template: &Path, form: &
             s.set_project_header(i, text).map_err(|e| format!("Die Projekttexte liessen sich nicht setzen: {e}"))?;
         }
     }
-    let mut b = Builder { s, register, defs, links: Vec::new(), lost, elements: 0, devices: 0, used: Default::default() };
+    let mut b = Builder { s, register, defs, links: Vec::new(), lost, elements: 0, devices: 0, used: Default::default(), placed: HashMap::new() };
     for f in placing_order(&b.register, &book) {
         let num = f.head.number;
         let sheet = b.s.sheet_id(num).ok_or_else(|| format!("Das Blatt {num} ist nicht geladen."))?;
@@ -544,8 +549,22 @@ pub fn to_ewf(data: &ProjectData, sheets: &[SheetFile], template: &Path, form: &
     // interruption points pair across the sheets once all of them are there
     b.s.reassign_breaks().map_err(|e| format!("Die Verweise zwischen den Blättern liessen sich nicht setzen: {e}"))?;
     b.s.save().map_err(|e| format!("Das EWF-Projekt liess sich nicht speichern: {e}"))?;
-    let report = Report { sheets: book.len(), elements: b.elements, devices: b.devices, symbols: b.used.len(), potentials: 0, notes: notes(&b.lost, b.devices) };
+    let mut notes = notes(&b.lost, b.devices);
+    notes.extend(plant_in(&b, data, target)?);
+    let report = Report { sheets: book.len(), elements: b.elements, devices: b.devices, symbols: b.used.len(), potentials: 0, notes };
     Ok((b.s, report))
+}
+
+/// Writes the plant model of the kloxy project into the sidecar of the new project, with the ids of the symbols the new
+/// project gave; gives the notes on what it does not keep.
+fn plant_in(b: &Builder, data: &ProjectData, target: &Path) -> Result<Vec<String>, String> {
+    let theirs = b.s.devices();
+    let sym = |p: PlacementId| b.placed.get(&p.as_i64()).copied();
+    let device = |d: DeviceId| data.placements.iter().filter(|p| p.device == Some(d.as_i64())).find_map(|p| b.placed.get(&p.id)).and_then(|t| theirs.device_of(*t)).map(|d| d.id);
+    let page = |p: PlacementId| theirs.placement(p).map(|i| i.page);
+    let (model, left) = super::plant::for_ewf(&data.plant, &super::plant::Ids { sym: &sym, device: &device, page: &page });
+    super::plant::save(target, &b.s, model)?;
+    Ok(left.into_iter().map(|l| l.text).collect())
 }
 
 /// What writing a drawing onto a page of an open project made and could not keep.
@@ -562,7 +581,7 @@ pub(super) fn write_drawing(s: Session, num: i64, drawing: &kxkxp::drawing::Draw
     let defs = definitions(&drawing.symbols, &mut lost);
     let register = Register::from(&drawing.placements, &drawing.devices, &drawing.cables);
     let sheet = s.sheet_id(num).ok_or_else(|| format!("Das Blatt {num} ist nicht geladen."))?;
-    let mut b = Builder { s, register, defs, links: Vec::new(), lost, elements: 0, devices: 0, used: Default::default() };
+    let mut b = Builder { s, register, defs, links: Vec::new(), lost, elements: 0, devices: 0, used: Default::default(), placed: HashMap::new() };
     let order: Vec<u32> = drawing.items.iter().map(Item::id).collect();
     b.items(num, sheet, &drawing.items, &order);
     b.link_views();

@@ -8517,6 +8517,267 @@
     "title": "PlacementRec",
     "type": "object"
   },
+  "plant.json (only when the project has a plant model)": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "definitions": {
+      "Aggregate": {
+        "properties": {
+          "anl": {
+            "description": "plant without `=`",
+            "type": "string"
+          },
+          "code": {
+            "description": "AKS code (`PU`)",
+            "type": "string"
+          },
+          "id": {
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "num": {
+            "description": "running number within plant and code, as written (`001`)",
+            "type": "string"
+          },
+          "params": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "default": {},
+            "description": "values of the catalog parameters (`drive` → `fu`); missing = catalog default",
+            "type": "object"
+          },
+          "product_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "type_id": {
+            "default": "",
+            "description": "catalog entry; empty = unknown (read from a schema without a matching catalog type)",
+            "type": "string"
+          },
+          "type_seen": {
+            "default": 0,
+            "description": "version of the catalog entry when the project last looked at it",
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "anl",
+          "code",
+          "id",
+          "name",
+          "num"
+        ],
+        "type": "object"
+      },
+      "DpMarks": {
+        "description": "The data point marks of one symbol: one small oval with the code for every target data point of the aggregate.",
+        "properties": {
+          "aks": {
+            "type": "string"
+          },
+          "at": {
+            "description": "where the symbol was when the marks were made (to see that it moved), in 1/100 pt",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "type": "array"
+          },
+          "codes": {
+            "description": "the codes shown, in order",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "frame": {
+            "default": [
+              0,
+              0,
+              0,
+              0
+            ],
+            "description": "the frame of the symbol the marks were made for, relative to its insertion point, in 1/100 pt (zero: the frame as it is now). A turned symbol has another frame: the marks are made again around it",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "maxItems": 4,
+            "minItems": 4,
+            "type": "array"
+          },
+          "page": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "sym": {
+            "description": "the placement of the symbol",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "aks",
+          "at",
+          "codes",
+          "page",
+          "sym"
+        ],
+        "type": "object"
+      },
+      "LineRec": {
+        "description": "One line of a text group. `text` empty = there is no text object (yet).",
+        "properties": {
+          "prev": {
+            "default": "",
+            "description": "what was written before (an undo brings it back)",
+            "type": "string"
+          },
+          "rel": {
+            "description": "lower left corner of the text relative to the symbol origin, in 0.1 pt",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "type": "array"
+          },
+          "size": {
+            "description": "text size in 0.1 pt",
+            "format": "int64",
+            "type": "integer"
+          },
+          "text": {
+            "description": "what was written last",
+            "type": "string"
+          }
+        },
+        "required": [
+          "rel",
+          "size",
+          "text"
+        ],
+        "type": "object"
+      },
+      "PrincipleLabel": {
+        "description": "The text group at a principle symbol: the lines beside a pump, valve or sensor.",
+        "properties": {
+          "aks": {
+            "description": "the AKS of the aggregate (`L01.TF21`); in the reference texts at an electrical device the key of that device",
+            "type": "string"
+          },
+          "at": {
+            "description": "the symbol origin when the group was last put in order, in 0.1 pt",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "type": "array"
+          },
+          "ken": {
+            "description": "the linked electrical device when the link does not go through the AKS (sensor \"-B7\" without AKS). The record stays the same on renaming: -B7 becomes -B12 and the link holds",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/definitions/LineRec"
+            },
+            "type": "array"
+          },
+          "native": {
+            "description": "native link: the symbol is a part symbol of the device; tag, location, type and AKS show its own fields. The record has no lines; it only says that the reference into the principle diagram stands at the device",
+            "type": "boolean"
+          },
+          "page": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "sym": {
+            "description": "the placement of the symbol",
+            "format": "int64",
+            "type": "integer"
+          },
+          "template": {
+            "description": "name of the template the group was made with (empty: the first one)",
+            "type": "string"
+          }
+        },
+        "required": [
+          "aks",
+          "at",
+          "lines",
+          "page",
+          "sym"
+        ],
+        "type": "object"
+      }
+    },
+    "properties": {
+      "aggregates": {
+        "default": [],
+        "items": {
+          "$ref": "#/definitions/Aggregate"
+        },
+        "type": "array"
+      },
+      "dp_marks": {
+        "description": "data point marks at principle symbols",
+        "items": {
+          "$ref": "#/definitions/DpMarks"
+        },
+        "type": "array"
+      },
+      "elec_refs": {
+        "description": "reference texts at the electrical device into the principle diagram (\"/3.4\")",
+        "items": {
+          "$ref": "#/definitions/PrincipleLabel"
+        },
+        "type": "array"
+      },
+      "next_id": {
+        "default": 0,
+        "description": "the id the next aggregate gets",
+        "format": "uint32",
+        "minimum": 0.0,
+        "type": "integer"
+      },
+      "princ_labels": {
+        "description": "text groups at principle symbols",
+        "items": {
+          "$ref": "#/definitions/PrincipleLabel"
+        },
+        "type": "array"
+      },
+      "retired": {
+        "default": [],
+        "description": "numbers handed out and later removed: never reused (`\"H12/PU/003\"`)",
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      }
+    },
+    "title": "PlantModel",
+    "type": "object"
+  },
   "potentials.jsonl": {
     "$schema": "http://json-schema.org/draft-07/schema#",
     "additionalProperties": false,

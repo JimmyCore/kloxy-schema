@@ -175,5 +175,40 @@ pub fn project() -> ProjectData {
         }],
         symbols: vec![SymbolRec::ewf("ETR016", Some("Elektrotechnik".into()), b"GRAPHIC\r\nEnd\r\n")],
         forms: vec![FormRec { name: "A3 quer".into(), format: "ewf".into(), body: "OBJECTS 0\r\nEND\r\n".into() }],
+        plant: Default::default(),
+    }
+}
+
+/// A plant model with one of every record.
+pub fn plant() -> kxmodel::PlantModel {
+    use kxmodel::{Aggregate, DeviceId, DpMarks, LineRec, PlacementId, PrincipleLabel};
+    let sym = PlacementId::from_i64(10);
+    let label = |native: bool| PrincipleLabel {
+        page: 102,
+        sym,
+        aks: "L01.PU001".into(),
+        ken: Some(DeviceId::from_i64(1)),
+        native,
+        template: String::new(),
+        at: [100, 200],
+        lines: if native { vec![] } else { vec![LineRec { text: "PU001".into(), prev: String::new(), rel: [0, -100], size: 100 }] },
+    };
+    kxmodel::PlantModel {
+        next_id: 2,
+        aggregates: vec![Aggregate {
+            id: 1,
+            anl: "L01".into(),
+            code: "PU".into(),
+            num: "001".into(),
+            name: "Umwälzpumpe".into(),
+            type_id: "pump".into(),
+            type_seen: 3,
+            product_id: None,
+            params: [("drive".to_string(), "fu".to_string())].into(),
+        }],
+        retired: vec!["L01/PU/002".into()],
+        princ_labels: vec![label(false)],
+        dp_marks: vec![DpMarks { page: 102, sym, aks: "L01.PU001".into(), at: [100, 200], codes: vec!["S".into(), "A".into()], frame: [0; 4] }],
+        elec_refs: vec![label(true)],
     }
 }

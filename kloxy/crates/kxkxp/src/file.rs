@@ -4,6 +4,7 @@
 //! - `project.json`: format, version, name, the next ids and the sheets in the order of the book
 //! - `devices.jsonl`, `cables.jsonl`, `placements.jsonl`, `potentials.jsonl`, `symbols.jsonl`, `forms.jsonl`: one
 //!   object per line, sorted by id (symbols and forms by name)
+//! - `plant.json` (only when there is one): the plant model, the aggregates and the records of the principle diagram
 //! - `sheets/<number>.jsonl`: the head of the sheet in the first line, then one element per line, sorted by id
 //!
 //! Keys are English and carry their unit (`width_pt`, `cross_section_mm2`). Points are `[x, y]` in pt, y up. Colours
@@ -997,4 +998,7 @@ pub struct ProjectData {
     pub potentials: Vec<PotentialRec>,
     pub symbols: Vec<SymbolRec>,
     pub forms: Vec<FormRec>,
+    /// the aggregates of the plant and the records of the principle diagram (`plant.json`; a project without
+    /// them has no file)
+    pub plant: kxmodel::PlantModel,
 }
