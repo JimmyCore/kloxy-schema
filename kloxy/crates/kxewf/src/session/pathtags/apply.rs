@@ -59,12 +59,22 @@ impl Session {
             })
             .collect();
         syms.sort_by(|a, b| a.1.partial_cmp(&b.1).unwrap_or(std::cmp::Ordering::Equal));
+        // a strip of several main terminals is split: each of its parts is named, also one outside the paths
+        let mut mains_of: HashMap<i64, usize> = HashMap::new();
+        if opts.split_strips {
+            for s in p.symbols().filter(|s| s.get_str("kind").is_some_and(|k| k.trim().starts_with('M') && k.contains("Kle"))) {
+                if let Some(ken) = s.get_str("ken").and_then(|k| k.trim().parse::<i64>().ok()) {
+                    *mains_of.entry(ken).or_default() += 1;
+                }
+            }
+        }
         for (s, key) in syms {
             let kind = s.get_str("kind").unwrap_or_default().trim().to_string();
-            if !kind.starts_with('M') || (kind.contains("Kab") && !opts.cables) || kind.contains("Abb") || principle.contains(&key.0) || key.0 == 0 || key.1 == 0 {
+            let Some(ken) = s.get_str("ken").and_then(|k| k.trim().parse::<i64>().ok()) else { continue };
+            let apart = kind.contains("Kle") && mains_of.get(&ken).is_some_and(|n| *n > 1);
+            if !kind.starts_with('M') || (kind.contains("Kab") && !opts.cables) || kind.contains("Abb") || principle.contains(&key.0) || key.0 == 0 || (key.1 == 0 && !apart) {
                 continue;
             }
-            let Some(ken) = s.get_str("ken").and_then(|k| k.trim().parse::<i64>().ok()) else { continue };
             if fixed.contains(&ken) {
                 continue;
             }

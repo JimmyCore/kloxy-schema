@@ -3,7 +3,8 @@
 //!
 //! Not by path: cables when they stay running, breaks, symbols on principle sheets, devices without a tag letter and the
 //! fixed ones. With the option to split strips, terminals standing apart in another path become a strip of their own
-//! ([`Edit::SplitStrip`]), and the terminals of every changed strip are numbered again.
+//! ([`Edit::SplitStrip`]), and the terminals of every changed strip are numbered again. A strip with several main
+//! terminals is split by them; once a strip has two or more blocks, a block in path column 0 is named like any other.
 
 use crate::plant::numbering::{self, Numbered, Strip};
 use crate::project::sidecar::{schema_path, sidecar_path, KProject};
@@ -13,7 +14,7 @@ use kxmodel::edit::{Edit, EditError, Schematic};
 use kxmodel::pathtags::{self, mode_pattern, strip_blocks, tag_key, PathTagOptions, PathTagReport, PlaceKey, TagKey, Unit, DEFAULT_PATTERN};
 use kxmodel::placing::split_tag;
 use kxmodel::{Class, DeviceId, ElementId, PlacementId, Role, SheetId, SheetKind, Tagged};
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 /// Where a device can be named: a part of one of its views.
 type Handle = (SheetId, ElementId);
@@ -22,6 +23,8 @@ type Handle = (SheetId, ElementId);
 struct Cut {
     terminal: Handle,
     rest: Vec<ElementId>,
+    /// the first terminal is a main terminal of the strip already (not a further terminal)
+    main: bool,
 }
 
 /// A symbol of a terminal strip: where it stands and how to reach it.
@@ -40,6 +43,37 @@ struct Gathered {
     strips: Vec<bool>,
     /// the tags of what does not take part
     reserved: HashSet<TagKey>,
+}
+
+/// The units of a terminal strip: one per block of terminals that stand together, the first block of the first main
+/// terminal keeps the strip and every other one is cut off. A strip that stands in one block is one unit, named only
+/// inside the paths; once it is split every block is named, one outside the paths too.
+fn strip_units(unit: &Unit, mains: &[Member], parts: &HashMap<PlacementId, Vec<Member>>, principle: &HashSet<i64>) -> Vec<(Unit, Handle, Option<Cut>, bool)> {
+    // (terminal that leads the block, the others, a main terminal of the strip leads it, it keeps the strip)
+    let mut blocks: Vec<(Member, Vec<Member>, bool, bool)> = Vec::new();
+    for (g, main) in mains.iter().enumerate() {
+        let mut members = vec![*main];
+        members.extend(parts.get(&main.0).cloned().unwrap_or_default());
+        let outside = members.iter().any(|m| principle.contains(&m.2 .0) || m.2 .0 == 0);
+        let places: Vec<PlaceKey> = members.iter().map(|m| m.2).collect();
+        let cut = if outside { vec![(0..members.len()).collect()] } else { strip_blocks(&places) };
+        for block in cut {
+            let lead = if block.contains(&0) { 0 } else { block[0] };
+            let rest = block.iter().filter(|i| **i != lead).map(|i| members[*i]).collect();
+            blocks.push((members[lead], rest, lead == 0, lead == 0 && g == 0));
+        }
+    }
+    let single = blocks.len() == 1;
+    let mut out = Vec::new();
+    for (lead, rest, main, keeps) in blocks {
+        if single && lead.2 .1 == 0 {
+            continue;
+        }
+        let piece = Unit { age: lead.0.as_i64(), key: lead.2, ..unit.clone() };
+        let cut = (!keeps).then(|| Cut { terminal: lead.1, rest: rest.iter().map(|m| m.1 .1).collect(), main });
+        out.push((piece, lead.1, cut, true));
+    }
+    out
 }
 
 /// Reads the project: every device at its first main symbol that the rule names.
@@ -75,6 +109,8 @@ fn gather(s: &mut dyn Schematic, fixed: &HashSet<DeviceId>, opts: &PathTagOption
     }
     let mut mains: Vec<(Unit, Handle, Option<Cut>, bool)> = Vec::new();
     let mut seen: HashSet<i64> = HashSet::new();
+    // with split strips: the main terminals of every strip, each with the terminals that belong to it
+    let mut strips: BTreeMap<i64, (Unit, Vec<Member>)> = BTreeMap::new();
     let mut ordered: Vec<_> = devs.placements().iter().filter_map(|p| handle.get(&p.id).map(|(h, at)| (p, *h, *at))).collect();
     // the first main symbol of a device counts
     ordered.sort_by(|a, b| (a.0.page, col_of(&a.0.location), -a.2[1], a.2[0]).partial_cmp(&(b.0.page, col_of(&b.0.location), -b.2[1], b.2[0])).unwrap_or(std::cmp::Ordering::Equal));
@@ -85,36 +121,25 @@ fn gather(s: &mut dyn Schematic, fixed: &HashSet<DeviceId>, opts: &PathTagOption
             (None, None) => continue,
         };
         let col = col_of(&p.location);
-        if p.role != Role::Main || fixed.contains(&number) || class == Class::Break || (class == Class::Cable && !opts.cables) || principle.contains(&p.page) || p.page == 0 || col == 0 {
+        let split = opts.split_strips && class == Class::Terminal;
+        if p.role != Role::Main || fixed.contains(&number) || class == Class::Break || (class == Class::Cable && !opts.cables) || principle.contains(&p.page) || p.page == 0 || (col == 0 && !split) {
             continue;
         }
         let (letter, _) = split_tag(dev.tag());
-        if letter.is_empty() || !letter.chars().all(|c| c.is_ascii_alphabetic()) || !seen.insert(number) {
+        if letter.is_empty() || !letter.chars().all(|c| c.is_ascii_alphabetic()) {
             continue;
         }
         // reading order: from the top
         let key = (p.page, col, -at[1], at[0]);
         let unit = Unit { device: number, age: p.id.as_i64(), letter, plant: dev.plant().to_string(), place: dev.place().to_string(), key, current: dev.tag().trim().to_string() };
-        let strip = class == Class::Terminal;
-        let mut members: Vec<Member> = vec![(p.id, h, key)];
-        members.extend(parts.get(&p.id).cloned().unwrap_or_default());
-        let apart = strip && members.len() > 1 && !members.iter().any(|m| principle.contains(&m.2 .0) || m.2 .0 == 0);
-        if !apart {
-            mains.push((unit, h, None, strip));
-            continue;
+        if split {
+            strips.entry(number).or_insert_with(|| (unit, Vec::new())).1.push((p.id, h, key));
+        } else if seen.insert(number) {
+            mains.push((unit, h, None, class == Class::Terminal));
         }
-        // terminals standing apart become units of their own; the block of the main terminal keeps the device
-        let places: Vec<PlaceKey> = members.iter().map(|m| m.2).collect();
-        for block in strip_blocks(&places) {
-            let first = &members[block[0]];
-            let piece = Unit { age: first.0.as_i64(), key: first.2, ..unit.clone() };
-            if block.contains(&0) {
-                mains.push((piece, h, None, true));
-            } else {
-                let cut = Cut { terminal: first.1, rest: block[1..].iter().map(|i| members[*i].1 .1).collect() };
-                mains.push((piece, first.1, Some(cut), true));
-            }
-        }
+    }
+    for (unit, groups) in strips.into_values() {
+        mains.extend(strip_units(&unit, &groups, &parts, &principle));
     }
     mains.sort_by(|a, b| a.0.key.partial_cmp(&b.0.key).unwrap_or(std::cmp::Ordering::Equal));
     let units: Vec<Unit> = mains.iter().map(|m| m.0.clone()).collect();
@@ -167,8 +192,10 @@ pub fn apply(s: &mut dyn Schematic, fixed: &HashSet<DeviceId>, opts: &PathTagOpt
     if opts.split_strips {
         numbered.extend(changes.iter().filter(|i| strips[**i]).map(|i| DeviceId::from_i64(units[*i].device)));
     }
-    for (i, cut) in cuts.iter().enumerate() {
-        let Some(cut) = cut else { continue };
+    // further terminals first: they leave the main terminal they belong to before that one leaves its strip
+    let order = cuts.iter().enumerate().filter_map(|(i, c)| c.as_ref().map(|c| (i, c)));
+    let (apart, main): (Vec<_>, Vec<_>) = order.partition(|(_, c)| !c.main);
+    for (i, cut) in apart.into_iter().chain(main) {
         let name = &naming.names[i];
         s.apply(&Edit::SplitStrip { sheet: cut.terminal.0, terminal: cut.terminal.1, rest: cut.rest.clone(), tag: name.clone() })?;
         let u = &units[i];

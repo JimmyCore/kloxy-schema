@@ -2,7 +2,7 @@
 
 use super::open;
 use super::parity::{both, kloxy_copy, spot, PAGE};
-use super::placing::{symbols, with_libraries};
+use super::placing::{first, place, symbols, with_libraries};
 use kxewf::session::Session;
 use kxmodel::edit::{Edit, Schematic, Splice, Store, Symbol, Wires};
 use kxmodel::pathtags::PathTagOptions;
@@ -76,7 +76,7 @@ fn a_fixed_device_keeps_its_tag() {
 
 /// The sample project in which the further terminals (two at most) of a terminal strip stand two paths away from their main
 /// terminal; with the placement of the main terminal.
-fn strip_apart(tag: &str) -> (Session, kxtest::Projekt, kxmodel::PlacementId, Vec<kxmodel::PlacementId>) {
+pub(crate) fn strip_apart(tag: &str) -> (Session, kxtest::Projekt, kxmodel::PlacementId, Vec<kxmodel::PlacementId>) {
     let (mut s, p) = open(tag);
     for n in s.page_list().iter().map(|p| p.0).collect::<Vec<_>>() {
         s.ensure_loaded(n).unwrap();
@@ -109,7 +109,7 @@ fn strip_apart(tag: &str) -> (Session, kxtest::Projekt, kxmodel::PlacementId, Ve
 }
 
 /// Tag of the device and name of the first pin of every terminal, by placement.
-fn terminals(s: &mut dyn Schematic) -> std::collections::BTreeMap<i64, (String, String)> {
+pub(crate) fn terminals(s: &mut dyn Schematic) -> std::collections::BTreeMap<i64, (String, String)> {
     let numbers: Vec<i64> = s.sheets().iter().map(|i| i.number).collect();
     let mut out = std::collections::BTreeMap::new();
     for n in numbers {
@@ -237,5 +237,136 @@ fn the_preview_gives_the_tag_the_placed_device_gets_on_both_stores() {
                 assert_eq!(tag, shown, "{opts:?} place {i}: the preview and the placed tag");
             }
         }
+    }
+}
+
+/// What the fixture [`strip_with`] puts besides the strip: a second main terminal of it with a terminal beside it, or a
+/// further terminal alone, at `x`.
+#[derive(Clone, Copy)]
+pub(crate) enum Apart {
+    Main(f64),
+    Part(f64),
+}
+
+/// The sample project with a strip `-9X5` (a main terminal and a terminal beside it) on sheet 102 and something of it
+/// apart; `columns_from_0` gives the sheet a form whose paths start at 0.
+pub(crate) fn strip_with(tag: &str, columns_from_0: bool, apart: Apart) -> (Session, kxtest::Projekt) {
+    let (mut s, p) = open(tag);
+    for n in s.page_list().iter().map(|p| p.0).collect::<Vec<_>>() {
+        s.ensure_loaded(n).unwrap();
+    }
+    if columns_from_0 {
+        s.doc_mut(PAGE).unwrap().set_header("paths", "40 94 160 160");
+    }
+    let k = kloxy_copy(&mut s, &p.dir().join("symbols.kxs"));
+    let all = symbols(&s, &k);
+    let strip = first(&all, |x| x.role == Role::Main && x.numbered);
+    let terminal = first(&all, |x| x.role == Role::Part && x.numbered);
+    let sheet = s.sheet_id(PAGE).unwrap();
+    let o = spot(&s, 0.0, 0.0);
+    let put = |s: &mut Session, symbol: &Symbol, x: f64, tag: Option<&str>| {
+        s.apply(&Edit::Place { sheet, symbol: symbol.clone(), at: [x, o[1]], tag: tag.map(str::to_string), turn: vec![], splice: Splice::default() }).unwrap().new
+    };
+    put(&mut s, &strip, o[0], Some("-9X5"));
+    put(&mut s, &terminal, o[0] + 20.0, None);
+    match apart {
+        Apart::Main(x) => {
+            put(&mut s, &strip, x, Some("-9X5"));
+            put(&mut s, &terminal, x + 20.0, None);
+        }
+        Apart::Part(x) => {
+            let new = put(&mut s, &terminal, x, None);
+            let to = kxmodel::TagId::Device(s.devices().by_tag("9X5").unwrap().id);
+            s.apply(&Edit::Link { sheet, view: new[0], to }).unwrap();
+        }
+    }
+    (s, p)
+}
+
+/// Tags and numbers after the rule that splits strips, the same on the EWF rule and on both stores; gives them.
+fn splits_like_the_ewf_rule(what: &str, make: impl Fn(&str) -> (Session, kxtest::Projekt)) -> std::collections::BTreeMap<i64, (String, String)> {
+    let none = HashSet::new();
+    let opts = PathTagOptions { split_strips: true, ..Default::default() };
+    let (mut ewf, _a) = make(&format!("{what}-ewf"));
+    let (mut ops, b) = make(&format!("{what}-ops"));
+    let mut k = kloxy_copy(&mut ops, &b.dir().join("copy.kxs"));
+    let before = terminals(&mut ewf);
+    let want = ewf.apply_path_tags(&none, &opts).unwrap();
+    let after = terminals(&mut ewf);
+    let strips = |t: &std::collections::BTreeMap<i64, (String, String)>| t.values().map(|v| v.0.clone()).collect::<HashSet<_>>().len();
+    assert!(strips(&after) > strips(&before), "{what}: a strip of its own is made");
+    for (store, tag) in [("ewf", &mut ops as &mut dyn Schematic), ("kloxy", &mut k as &mut dyn Schematic)] {
+        let rep = kxsdk::pathtags::apply(tag, &none, &opts).unwrap();
+        assert_eq!(sorted(&rep.renamed), sorted(&want.renamed), "{what}: renamed on the {store} store");
+        assert_eq!(rep.terminals, want.terminals, "{what}: renumbered terminals on the {store} store");
+        assert_eq!(terminals(tag), after, "{what}: tags and numbers on the {store} store");
+        assert!(kxsdk::pathtags::apply(tag, &none, &opts).unwrap().renamed.is_empty(), "{what}: a second run on the {store} store changes nothing");
+    }
+    after
+}
+
+/// A second main terminal of a strip in another path is a strip of its own with the terminals beside it.
+#[test]
+fn a_second_main_terminal_in_another_path_splits_off_as_in_the_ewf_rule_on_both_stores() {
+    let after = splits_like_the_ewf_rule("two-mains", |tag| {
+        let o = 1520.0;
+        strip_with(tag, false, Apart::Main(o + 600.0))
+    });
+    let tags: HashSet<&str> = after.values().map(|v| v.0.as_str()).collect();
+    assert!(!tags.contains("9X5"), "the strip is named by its path again: {tags:?}");
+}
+
+/// A block whose first terminal is in path column 0 is named like any other block, on both stores.
+#[test]
+fn a_block_in_the_first_path_column_is_named_like_any_block_on_both_stores() {
+    for (what, apart) in [("main", Apart::Main(100.0)), ("part", Apart::Part(100.0))] {
+        let after = splits_like_the_ewf_rule(&format!("column-0-{what}"), |tag| strip_with(tag, true, apart));
+        let names: HashSet<&str> = after.values().map(|v| v.0.as_str()).collect();
+        assert!(names.contains("102X0"), "{what}: the block in column 0 is named after it: {names:?}");
+    }
+}
+
+/// A main terminal that has another one in its strip is split off by hand like a further terminal; the only main terminal
+/// of a strip is not. A terminal of another sheet becomes a main terminal there with the texts of the strip, and every
+/// answer is the same on both stores.
+#[test]
+fn a_main_terminal_among_others_and_a_terminal_of_another_sheet_split_off_alike_on_both_stores() {
+    let (mut s, p) = strip_with("strips-mains-hand", false, Apart::Main(1520.0 + 600.0));
+    let mut k = kloxy_copy(&mut s, &p.dir().join("copy.kxs"));
+    let sheet = s.sheet_id(PAGE).unwrap();
+    let devs = s.devices();
+    let mains: Vec<kxmodel::PlacementId> = devs.placements().iter().filter(|q| q.page == PAGE && q.role == Role::Main && devs.device_of(q.id).is_some_and(|d| d.tag == "9X5")).map(|q| q.id).collect();
+    assert_eq!(mains.len(), 2, "two main terminals of the strip");
+    let view = |m: &kxmodel::Sheet, q: kxmodel::PlacementId| m.devices.iter().find(|d| d.placement == Some(q)).map(|d| d.id).expect("a view");
+    let model = Store::sheet(&k, sheet).unwrap();
+    let apart = Edit::SplitStrip { sheet, terminal: view(&model, mains[1]), rest: vec![], tag: "9X6".into() };
+    super::parity::step(&mut s, &mut k, sheet, &apart);
+    for store in [&s as &dyn Schematic, &k as &dyn Schematic] {
+        let devs = store.devices();
+        let tag = |q: kxmodel::PlacementId| devs.device_of(q).map(|d| d.tag.clone());
+        assert_eq!((tag(mains[0]).as_deref(), tag(mains[1]).as_deref()), (Some("9X5"), Some("9X6")), "the second main terminal is a strip of its own");
+        let followers = devs.placements().iter().filter(|q| q.master == Some(mains[1]) && q.id != mains[1]).count();
+        assert!(followers > 0 && devs.placements().iter().filter(|q| q.master == Some(mains[1])).all(|q| devs.device_of(q.id).is_some_and(|d| d.tag == "9X6")), "the terminals beside it go along");
+    }
+    // the only main terminal of a strip stays a strip
+    let again = Edit::SplitStrip { sheet, terminal: view(&Store::sheet(&k, sheet).unwrap(), mains[1]), rest: vec![], tag: "9X7".into() };
+    let (a, b) = (s.apply(&again), k.apply(&again));
+    assert!(a.is_err(), "refused: {a:?}");
+    assert_eq!(a, b);
+    // a terminal of another sheet, linked to the strip 9X5, becomes its main terminal there
+    let (other, at) = (s.sheet_id(103).unwrap(), spot(&s, 0.0, 0.0));
+    let all = symbols(&s, &k);
+    let terminal = first(&all, |x| x.role == Role::Part && x.numbered);
+    let new = place(&mut s, &mut k, other, &terminal, [at[0], at[1] - 40.0], None);
+    let linked = Edit::Link { sheet: other, view: new[0], to: kxmodel::TagId::Device(s.devices().by_tag("9X5").unwrap().id) };
+    super::parity::step(&mut s, &mut k, other, &linked);
+    let split = Edit::SplitStrip { sheet: other, terminal: new[0], rest: vec![], tag: "9X8".into() };
+    super::parity::step(&mut s, &mut k, other, &split);
+    for store in [&mut s as &mut dyn Schematic, &mut k as &mut dyn Schematic] {
+        let m = store.sheet(other).unwrap();
+        let d = m.devices.iter().find(|d| d.id == new[0]).expect("the terminal");
+        assert_eq!(d.role, Role::Main);
+        assert!(d.text(&kxmodel::Field::Tag).is_some(), "it shows the tag of its own strip");
+        assert_eq!(store.devices().device_of(d.placement.unwrap()).map(|x| x.tag.clone()).as_deref(), Some("9X8"));
     }
 }

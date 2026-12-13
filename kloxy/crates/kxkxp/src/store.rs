@@ -144,6 +144,8 @@ struct Context<'a> {
     router: Option<&'a dyn Router>,
     symbols: Option<&'a dyn SymbolReader>,
     terminal_insert: TerminalInsert,
+    /// the main terminal of a strip that is split, when it stands on another sheet
+    strip_main: Option<&'a file::Device>,
 }
 
 fn refused(what: &str) -> EditError {
@@ -469,6 +471,21 @@ fn restyle_item(i: &mut Item, look: &Look) {
 }
 
 impl Project {
+    /// The main terminal that a further terminal on sheet `sheet` belongs to, when it stands on another sheet.
+    fn strip_main(&mut self, sheet: u32, terminal: ElementId) -> Option<file::Device> {
+        let pid = match self.folder.loaded(sheet)?.items.iter().find(|i| i.id() == terminal.as_u32())? {
+            Item::Device(d) => d.placement?,
+            _ => return None,
+        };
+        let main = self.folder.data.placements.iter().find(|p| p.id == pid)?.master?;
+        let home = self.folder.data.placements.iter().find(|p| p.id == main)?.sheet;
+        if home == sheet {
+            return None;
+        }
+        let (f, _) = self.folder.sheet_and_data(home).ok()?;
+        f.items.iter().find_map(|i| if let Item::Device(d) = i { d.placement.filter(|p| *p == main).map(|_| d.clone()) } else { None })
+    }
+
     pub fn new(folder: Folder) -> Project {
         Project { folder, models: Mutex::new(HashMap::new()), router: None, symbols: None, forms: None, terminal_insert: TerminalInsert::default() }
     }
@@ -690,7 +707,7 @@ impl Project {
                 }
                 _ => Err(EditError::NoSheet(edit.sheet())),
             },
-            Edit::SplitStrip { terminal, rest, tag, .. } => strip::split(f, reg, *terminal, rest, tag),
+            Edit::SplitStrip { terminal, rest, tag, .. } => strip::split(f, reg, cx.strip_main, *terminal, rest, tag),
             Edit::Redraw { device, symbol, .. } => match cx.symbols {
                 Some(reader) => redraw::redraw(f, reg, reader, *device, symbol),
                 None => Err(refused("Symbole umzustellen")),
@@ -851,11 +868,22 @@ impl Store for Project {
         let model = if needs_model { Store::sheet(self, sheet) } else { None };
         let devices = placing.then(|| model::devices(&self.folder.data));
         let (router, symbols) = (self.router.clone(), self.symbols.clone());
+        let strip_main = match edit {
+            Edit::SplitStrip { terminal, .. } => self.strip_main(id, *terminal),
+            _ => None,
+        };
         let (f, data) = self.folder.sheet_and_data(id).map_err(|_| EditError::NoSheet(sheet))?;
         // work on copies: a refused operation leaves the project as it was
         let mut work = f.clone();
         let mut register = Register::of(data);
-        let cx = Context { model: model.as_deref(), devices: devices.as_ref(), router: router.as_deref(), symbols: symbols.as_deref(), terminal_insert: self.terminal_insert };
+        let cx = Context {
+            model: model.as_deref(),
+            devices: devices.as_ref(),
+            router: router.as_deref(),
+            symbols: symbols.as_deref(),
+            terminal_insert: self.terminal_insert,
+            strip_main: strip_main.as_ref(),
+        };
         Self::run(&mut work, &mut register, &cx, edit)?;
         let from = f.head.next_id;
         let new = work.head.order.iter().filter(|i| **i >= from).map(|i| ElementId::from_u32(*i)).collect();

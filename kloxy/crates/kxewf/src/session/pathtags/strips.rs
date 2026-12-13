@@ -71,8 +71,10 @@ impl Session {
         n
     }
 
-    /// Splits a strip as [`Edit::SplitStrip`](kxmodel::edit::Edit::SplitStrip) asks: the further terminal `terminal` becomes
-    /// the main terminal of a tag record of its own named `input`, the terminals `rest` follow it. Plant and place stay.
+    /// Splits a strip as [`Edit::SplitStrip`](kxmodel::edit::Edit::SplitStrip) asks: the terminal `terminal` becomes the
+    /// main terminal of a tag record of its own named `input`, the terminals `rest` follow it. A further terminal is made a
+    /// main terminal first; a main terminal is one of several of its strip and brings all terminals that belong to it.
+    /// Plant and place stay.
     pub(crate) fn split_strip(&mut self, terminal: kxmodel::PlacementId, rest: &[kxmodel::PlacementId], input: &str) -> Result<(), String> {
         let (anl, ort, txt) = self.parse_tag_input(input);
         if anl.is_some() || ort.is_some() {
@@ -88,22 +90,34 @@ impl Session {
         let p = self.project().ok_or("Das braucht ein Projekt.")?;
         let rec = p.sym(nm).ok_or("Symbol nicht gefunden.")?;
         let kind = rec.get_str("kind").unwrap_or_default().trim().to_string();
-        let like = master_of(rec).filter(|_| !kind.starts_with('M') && kind.ends_with("Kle_X")).ok_or("Das ist keine weitere Klemme einer Leiste.")?;
+        let is_main = kind.starts_with('M') && kind.ends_with("Kle_X");
+        let like = if is_main { nm } else { master_of(rec).filter(|_| kind.ends_with("Kle_X")).ok_or("Das ist keine weitere Klemme einer Leiste.")? };
         if subs.iter().any(|s| p.sym(*s).and_then(master_of) != Some(like)) {
             return Err("Die Klemmen gehören nicht zur selben Leiste.".into());
         }
         let ken = p.sym(like).and_then(|m| m.get_str("ken")).and_then(|k| k.trim().parse::<i64>().ok()).ok_or("Die Leiste hat keine Kennzeichnung.")?;
+        let mains_of_ken = p
+            .symbols()
+            .filter(|r| r.get_str("kind").is_some_and(|k| k.trim().starts_with('M') && k.trim().ends_with("Kle_X")) && r.get_str("ken").and_then(|k| k.trim().parse::<i64>().ok()) == Some(ken))
+            .count();
+        if is_main && mains_of_ken < 2 {
+            return Err("Das ist das einzige Hauptsymbol der Leiste.".into());
+        }
         let old = p.ken(ken).ok_or("Die Leiste gibt es nicht.")?;
         let (anl, ort, old_kind) = (old.get_str("anl").unwrap_or_default(), old.get_str("ort").unwrap_or_default(), old.get_str("kind").unwrap_or_default());
         if p.kens().any(|r| tag_key(&r.get_str("txt").unwrap_or_default(), &r.get_str("anl").unwrap_or_default(), &r.get_str("ort").unwrap_or_default()) == tag_key(&txt, &anl, &ort)) {
             return Err(format!("-{txt} gibt es schon."));
         }
-        if !self.promote_terminal(nm, like) {
+        // what belongs to a main terminal goes with it
+        let mut members = subs.clone();
+        if is_main {
+            members.extend(p.symbols().filter(|r| master_of(r) == Some(nm)).map(rec_index).filter(|i| !subs.contains(i)));
+        } else if !self.promote_terminal(nm, like) {
             return Err("Die Klemme liess sich nicht zur Leiste machen.".into());
         }
         let p = self.project_mut().ok_or("Das braucht ein Projekt.")?;
         let nk = p.intern_ken(&txt, &old_kind, &anl, &ort);
-        for s in std::iter::once(nm).chain(subs.iter().copied()) {
+        for s in std::iter::once(nm).chain(members.iter().copied()) {
             if let Some(mut r) = p.sym(s).cloned() {
                 if s != nm {
                     r.set("sym", &nm.to_string());

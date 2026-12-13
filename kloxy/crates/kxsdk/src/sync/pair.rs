@@ -124,6 +124,11 @@ fn pair_kind<A, B, K: Eq + Hash, L: Eq + Hash>(
     out
 }
 
+/// Is the terminal `d` the terminal `x` made a main terminal (or the other way round)? The symbol changes with the role.
+fn promoted(d: &kxmodel::Placement, x: &kxmodel::Placement) -> bool {
+    d.class == kxmodel::Class::Terminal && x.class == kxmodel::Class::Terminal && d.role != x.role
+}
+
 fn pair_sheet(a: &Sheet, b: &Sheet, hint: &Pairs<PlacementId>, link: &mut SheetLink, placements: &mut Pairs<PlacementId>) {
     pair_form(a, b, link);
     // devices: as the register had them, then by symbol, tag and place
@@ -133,7 +138,7 @@ fn pair_sheet(a: &Sheet, b: &Sheet, hint: &Pairs<PlacementId>, link: &mut SheetL
         let Some(tp) = d.placement.and_then(|p| hint.to_target(p)) else { continue };
         let Some(j) = b.devices.iter().position(|x| x.placement == Some(tp)) else { continue };
         let x = &b.devices[j];
-        if free.1[j] && x.symbol_name == d.symbol_name && (at(x.at) == at(d.at) || (!d.tag().is_empty() && x.tag() == d.tag())) {
+        if free.1[j] && (x.symbol_name == d.symbol_name || promoted(d, x)) && (at(x.at) == at(d.at) || (!d.tag().is_empty() && x.tag() == d.tag())) {
             free.0[i] = false;
             free.1[j] = false;
             devices.push((i, j));
