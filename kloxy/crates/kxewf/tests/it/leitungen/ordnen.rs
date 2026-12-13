@@ -72,7 +72,7 @@ fn diagonal_wires_stay() {
 
 #[test]
 fn the_plan_reads_the_model_and_leaves_the_sheet_alone() {
-    let Some((_b, mut s)) = open("td_plan") else { return };
+    let (_b, mut s) = open("td_plan").expect("test data");
     let st = default_line_style();
     let a = s.add_line(11, [2000.0, 700.0], [2050.0, 703.0], &st).unwrap();
     let b = s.add_line(11, [2050.0, 703.0], [2100.0, 703.0], &st).unwrap();
