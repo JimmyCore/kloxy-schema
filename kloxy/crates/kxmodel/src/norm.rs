@@ -47,10 +47,12 @@ pub enum Group {
     Pipes,
     Attributes,
     Devices,
+    /// forms and title blocks
+    Forms,
 }
 
 impl Group {
-    pub const ALL: [Group; 7] = [Group::Connections, Group::Designations, Group::Standard, Group::Texts, Group::Pipes, Group::Attributes, Group::Devices];
+    pub const ALL: [Group; 8] = [Group::Connections, Group::Designations, Group::Standard, Group::Texts, Group::Pipes, Group::Attributes, Group::Devices, Group::Forms];
 
     /// The command that runs the group.
     pub fn command(self) -> &'static str {
@@ -62,6 +64,7 @@ impl Group {
             Group::Pipes => "check.pipes",
             Group::Attributes => "check.attributes",
             Group::Devices => "check.devices",
+            Group::Forms => "check.forms",
         }
     }
 
@@ -168,6 +171,7 @@ const IEC_81346: Source = Source::Secondary("Schema-Aufbau nach Norm: Referenzke
 const AKS: Source = Source::Secondary("Kanton Bern AKS GA/HLKSE (2024), UZH GA-Kennzeichnungskonzept V2024-1");
 const STANDARD: Source = Source::Company("Firmenstandard: Regel der Prüfung");
 const COLOURS: Source = Source::Secondary("Schema-Aufbau nach Norm: Aderfarben EN 60204-1, Leiterfarben IEC 60445");
+const ISO_7200: Source = Source::Secondary("Schriftfeld nach ISO 7200: Eigentümer, Sachnummer, Titel, Dokumentart, Ersteller, Genehmiger, Ausgabedatum, Revision, Blattnummer");
 const DOC_KINDS: Source = Source::Secondary("Schema-Aufbau nach Norm: Dokumentarten (DCC) nach IEC 61355, Blattfolge UZH GA-Pflichtenheft V2024-1");
 
 catalogue! {
@@ -192,7 +196,8 @@ catalogue! {
     DesignationLetters { Designations, "Kennbuchstaben", "Die Kennbuchstaben eines Geräts folgen dem Profil des Projekts", Warning, Project, ("IEC 81346-2", "Kennbuchstaben der Objekte (DIN 40719 alt, 81346-2:2009 und :2020)", IEC_81346), Some(FixKind::SwitchProfile) },
     DocOrder { Designations, "Blattfolge", "Ein Blatt steht nicht in der Blattfolge des Profils (Deckblatt, Inhalt, Pläne, Listen)", Warning, Project, ("IEC 61355-1", "Dokumentarten: Reihenfolge der Dokumente", DOC_KINDS), None },
     DocKindMissing { Designations, "Dokumentart fehlt", "Eine Dokumentart, die das Profil verlangt, hat kein Blatt im Projekt", Warning, Project, ("IEC 61355-1", "Dokumentarten: Deckblatt, Inhaltsverzeichnis, Stromlaufplan, Listen", DOC_KINDS), None },
-    DocTitleField { Designations, "Schriftfeld", "Ein Feld des Schriftfelds, das das Profil verlangt, ist leer", Warning, Sheet, ("kloxy", "Schriftfeld: Felder, die das Profil verlangt", Source::Own("Schriftfeld vollständig ausgefüllt")), None },
+    DocTitleField { Forms, "Schriftfeld", "Ein Feld des Schriftfelds, das das Profil verlangt, ist leer", Warning, Sheet, ("kloxy", "Schriftfeld: Felder, die das Profil verlangt", Source::Own("Schriftfeld vollständig ausgefüllt")), None },
+    FormTitleMissing { Forms, "Schriftfeld unvollständig", "Dem Schriftfeld des Formulars fehlt ein Feld, das ISO 7200 verlangt", Warning, Sheet, ("ISO 7200", "Datenfelder in Schriftfeldern: Pflichtfelder", ISO_7200), None },
     // company standard
     StdText { Standard, "Texte", "Schriftgrösse, Schrift und Stil der Textarten entsprechen dem Firmenstandard", Warning, Sheet, ("Firmenstandard", "Texte", STANDARD), Some(FixKind::Restyle) },
     StdWire { Standard, "Leitungen", "Strichstärke der Leitungen entspricht dem Firmenstandard", Warning, Sheet, ("Firmenstandard", "Leitungen", STANDARD), Some(FixKind::Restyle) },

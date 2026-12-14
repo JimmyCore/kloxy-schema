@@ -5,6 +5,8 @@
 //! values of a profile. [`DocumentProfile::default`] asks for the order of the codes, a cover sheet and a filled title
 //! and project name in the title block; a profile of a norm or a client sets more.
 
+use crate::form::layout::Form;
+use crate::form::required::{missing, TitleField};
 use crate::form::{free_fields, FieldKey};
 use crate::norm::{Finding, RuleId};
 use crate::{ElementId, FormKind, ListOf, Sheet, SheetKind, TableKind};
@@ -74,6 +76,8 @@ pub struct DocumentProfile {
     pub title_fields: Vec<FieldKey>,
     /// free fields of the title block (by the label next to them, any case) that must be filled
     pub free_fields: Vec<String>,
+    /// fields the title block of every form must have, filled or not
+    pub title_block: Vec<TitleField>,
 }
 
 impl Default for DocumentProfile {
@@ -86,6 +90,7 @@ impl Default for DocumentProfile {
             cover_words: ["deckblatt", "titelblatt", "cover"].iter().map(|w| w.to_string()).collect(),
             title_fields: vec![FieldKey::SheetTitle(0), FieldKey::Project(0)],
             free_fields: vec![],
+            title_block: TitleField::ALL.to_vec(),
         }
     }
 }
@@ -216,6 +221,33 @@ pub fn title_block_findings(profile: &DocumentProfile, page: i64, sheet: &Sheet)
     out
 }
 
+/// The forms whose title block lacks a field the profile asks for. Sheets drawn on forms that lack the same fields make
+/// one finding, on the first of them, so a form used on every sheet is one finding, not one per sheet.
+pub fn form_findings(profile: &DocumentProfile, forms: &[(i64, &Form)]) -> Vec<Finding> {
+    let mut groups: Vec<(Vec<TitleField>, Vec<i64>)> = Vec::new();
+    for (page, form) in forms {
+        let lacks: Vec<TitleField> = missing(form).into_iter().filter(|f| profile.title_block.contains(f)).collect();
+        if lacks.is_empty() {
+            continue;
+        }
+        match groups.iter_mut().find(|(l, _)| *l == lacks) {
+            Some((_, pages)) => pages.push(*page),
+            None => groups.push((lacks, vec![*page])),
+        }
+    }
+    groups
+        .into_iter()
+        .map(|(lacks, pages)| {
+            let names = lacks.iter().map(|f| f.label()).collect::<Vec<_>>().join(", ");
+            let at = match pages.len() {
+                1 => format!("Blatt {}", pages[0]),
+                n => format!("Blatt {} und {} weitere", pages[0], n - 1),
+            };
+            Finding::new(RuleId::FormTitleMissing, pages[0], vec![], None, format!("{at}: dem Schriftfeld fehlt {names} (ISO 7200)."))
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -298,5 +330,29 @@ mod tests {
             vec![(vec![ElementId::from_u32(1)], "Blatt 4: Feld «Blatttitel» im Schriftfeld ist leer."), (vec![ElementId::from_u32(2)], "Blatt 4: Feld «Projekttext 1» im Schriftfeld ist leer."),]
         );
         assert!(title_block_findings(&p, 4, &Sheet::default()).is_empty(), "a form without the field has nothing to fill");
+    }
+
+    #[test]
+    fn a_form_without_a_revision_is_one_finding_however_many_sheets_use_it() {
+        use crate::form::layout::{FormField, TitleBlock};
+        let field = |c: &str| FormField { key: FieldKey::parse(c), rect: [0.0; 4], text: String::new() };
+        let all = ["Pro_0", "Pge_tit_0", "kx:document.dcc", "0", "Pge_cre_dd.MM.yyyy", "Pge_idx", "Pge_num"];
+        let texts = ["Bearb.", "Gepr."];
+        let form = |codes: &[&str]| {
+            let mut f = Form::of("Test", &Sheet::default());
+            f.title_block =
+                TitleBlock { fields: codes.iter().map(|c| field(c)).collect(), texts: texts.iter().map(|t| ([0.0; 4], t.to_string())).collect(), logo: Some([0.0; 4]), ..TitleBlock::default() };
+            f
+        };
+        let (full, no_rev) = (form(&all), form(&all.iter().copied().filter(|c| *c != "Pge_idx").collect::<Vec<_>>()));
+        let p = DocumentProfile::default();
+        assert!(form_findings(&p, &[(1, &full)]).is_empty(), "{:?}", form_findings(&p, &[(1, &full)]));
+        let found = form_findings(&p, &[(1, &full), (2, &no_rev), (3, &no_rev)]);
+        assert_eq!(
+            found.iter().map(|f| (f.rule, f.page, f.text.as_str())).collect::<Vec<_>>(),
+            vec![(RuleId::FormTitleMissing, 2, "Blatt 2 und 1 weitere: dem Schriftfeld fehlt Revisionsindex (ISO 7200).")]
+        );
+        let lenient = DocumentProfile { title_block: vec![], ..DocumentProfile::default() };
+        assert!(form_findings(&lenient, &[(2, &no_rev)]).is_empty());
     }
 }

@@ -454,6 +454,7 @@ fn exec_core(w: &mut Workspace, id: &str, arg: Option<&str>) -> CommandOut {
         "check.texts" => crate::check::checks::check_texts_cmd(w, arg),
         "check.pipes" => crate::check::checks::check_pipes_cmd(w),
         "check.attributes" => crate::check::checks::check_attributes_cmd(w),
+        "check.forms" => crate::check::checks::check_forms_cmd(w),
         "check.devices" => crate::check::checks::check_devices_cmd(w),
         "check.pipeline" => crate::check::pipeline::check_pipeline_cmd(w),
         "fix.renumber" | "fix.colours" | "fix.titleblock" | "fix.references" => match crate::check::fixes::FixBlock::of_command(id) {

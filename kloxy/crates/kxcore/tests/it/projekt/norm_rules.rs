@@ -163,6 +163,34 @@ fn an_empty_field_of_the_title_block_is_a_finding_of_its_sheet() {
     assert_eq!((f.page, f.text.as_str()), (103, "Blatt 103: Feld «Blatttitel» im Schriftfeld ist leer."));
 }
 
+/// The form of the sample has no document kind and no approval: one finding for all its sheets. A title block whose
+/// revision index is turned into a free field lacks it too, and is a finding of its own.
+#[test]
+fn a_title_block_without_its_revision_index_is_a_finding_of_the_forms() {
+    let _einst = kxcore::settings::SettingsHere::enter();
+    let (mut ewf, mut k, _p) = pair("rules-iso7200");
+    let sample = "Blatt 1 und 6 weitere: dem Schriftfeld fehlt Dokumentart (DCC), Freigabe (ISO 7200).".to_string();
+    assert_eq!(said(&of(&mut ewf, RuleId::FormTitleMissing)), vec![(1, sample.clone())]);
+    assert_eq!(said(&of(&mut k, RuleId::FormTitleMissing)), vec![(1, sample)]);
+    for w in [&mut ewf, &mut k] {
+        let m = w.doc.model(103).unwrap();
+        let field =
+            m.form_items.iter().find(|f| matches!(&f.kind, kxmodel::FormKind::Field(c) if kxmodel::form::FieldKey::parse(c) == kxmodel::form::FieldKey::RevisionIndex)).expect("a revision index").id;
+        edit(w, 103, |sheet| Edit::FieldKey { sheet, field, key: kxmodel::form::FieldKey::parse(kxmodel::form::FREE_FIELD) });
+    }
+    let (a, b) = (of(&mut ewf, RuleId::FormTitleMissing), of(&mut k, RuleId::FormTitleMissing));
+    assert_eq!(
+        said(&a),
+        vec![
+            (1, "Blatt 1 und 5 weitere: dem Schriftfeld fehlt Dokumentart (DCC), Freigabe (ISO 7200).".to_string()),
+            (103, "Blatt 103: dem Schriftfeld fehlt Dokumentart (DCC), Freigabe, Revisionsindex (ISO 7200).".to_string())
+        ]
+    );
+    assert_eq!(said(&b), said(&a), "the kloxy copy finds the same");
+    let r = exec(&mut k, "check.forms");
+    assert!(r.ok && r.message.starts_with("Schriftfelder: 2 Befunde (0 Fehler, 2 Warnungen)."), "{}", r.message);
+}
+
 #[test]
 fn a_cover_sheet_behind_the_diagrams_is_out_of_order() {
     let _einst = kxcore::settings::SettingsHere::enter();
@@ -270,14 +298,14 @@ fn the_check_commands_show_the_new_findings_of_their_groups() {
     let _einst = kxcore::settings::SettingsHere::enter();
     let (mut ewf, mut k, _p) = pair("rules-commands");
     for w in [&mut ewf, &mut k] {
-        // designations: the document rules
+        // designations: the document rules and the title blocks, beside the finding of the sample's form
         let id = w.doc.sheet_id(103).expect("sheet 103");
         let head = w.doc.book().unwrap().head(id).unwrap();
         sheet_edit(w, 103, SheetEdit::SetHead { sheet: id, head: HeadData { title: String::new(), ..head } });
         let r = exec_arg(w, "check.designations", None);
-        assert!(r.ok && r.message.contains("Dokumente: 1 Befunde: Blatt 103: Feld «Blatttitel» im Schriftfeld ist leer."), "{}", r.message);
+        assert!(r.ok && r.message.contains("Dokumente: 2 Befunde: ") && r.message.ends_with("; Blatt 103: Feld «Blatttitel» im Schriftfeld ist leer."), "{}", r.message);
         let listed = w.doc.designation_check(None);
-        assert_eq!(listed.documents.iter().map(|f| (f.rule.as_str(), f.page)).collect::<Vec<_>>(), vec![("Schriftfeld", 103)]);
+        assert_eq!(listed.documents.iter().map(|f| (f.rule.as_str(), f.page)).collect::<Vec<_>>(), vec![("Schriftfeld unvollständig", 1), ("Schriftfeld", 103)]);
         // devices: a tag twice and a pin twice
         let m = w.doc.model(102).unwrap();
         let pin = m.devices.iter().find(|d| d.tag().trim() == "-102Q2").expect("the contactor").pins[1].id;
