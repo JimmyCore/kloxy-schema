@@ -875,6 +875,26 @@ pub enum Item {
         #[serde(default, skip_serializing_if = "is_false")]
         user_lock: bool,
     },
+    /// a placed symbol that is no device: a drawing from the library without tag, pins or register entry
+    Graphic {
+        id: u32,
+        /// name of the symbol (`symbols.jsonl`)
+        symbol: String,
+        /// insertion point
+        at: P,
+        /// quarter turns counter-clockwise from the symbol as defined, after mirroring left and right
+        #[serde(default, skip_serializing_if = "is_zero")]
+        turn: u8,
+        /// the symbol mirrored left and right before it is turned
+        #[serde(default, skip_serializing_if = "is_false")]
+        mirror: bool,
+        /// outline of the drawing as it stands
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        frame: Option<Rect>,
+        /// locked by the user (`Edit::SetLock`)
+        #[serde(default, skip_serializing_if = "is_false")]
+        user_lock: bool,
+    },
     /// a placed symbol with its parts
     Device(Device),
     /// a text of a device outside its group
@@ -926,6 +946,15 @@ pub enum Item {
 }
 
 impl Item {
+    /// The symbol a device or a graphic is drawn from.
+    pub fn symbol_name(&self) -> Option<&str> {
+        match self {
+            Item::Device(d) => Some(&d.symbol),
+            Item::Graphic { symbol, .. } => Some(symbol),
+            _ => None,
+        }
+    }
+
     pub fn id(&self) -> u32 {
         match self {
             Item::Wire { id, .. }
@@ -933,6 +962,7 @@ impl Item {
             | Item::Junction { id, .. }
             | Item::Text { id, .. }
             | Item::Shape { id, .. }
+            | Item::Graphic { id, .. }
             | Item::DeviceText { id, .. }
             | Item::Form { id, .. }
             | Item::Table { id, .. }

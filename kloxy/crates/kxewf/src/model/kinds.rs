@@ -161,6 +161,7 @@ pub fn kind_name(m: &Sheet, id: ElementId) -> String {
             Some(ShapeKind::Arrow) => "Line_arr".into(),
             _ => "Shape".into(),
         },
+        What::Graphic(_) => "Pict".into(),
         What::Table => "List".into(),
         What::Other => String::new(),
     }

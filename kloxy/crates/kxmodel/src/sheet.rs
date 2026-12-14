@@ -184,6 +184,18 @@ pub struct Shape {
     pub filled: bool,
 }
 
+/// A placed symbol that is no device: a drawing of the library without tag, pins or register entry.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Graphic {
+    pub id: ElementId,
+    /// name of the library symbol it was set from
+    pub symbol_name: String,
+    /// insertion point
+    pub at: P,
+    /// outline of the drawing as it stands
+    pub frame: Option<Rect>,
+}
+
 /// Kind of a form part.
 #[derive(Clone, Debug, PartialEq)]
 pub enum FormKind {
@@ -278,6 +290,8 @@ pub enum What {
     Loose(usize),
     /// other graphics: place in `shapes`
     Shape(usize),
+    /// placed symbol without a device: place in `graphics`
+    Graphic(usize),
     /// list or work field
     Table,
     Other,
@@ -313,6 +327,8 @@ pub struct Sheet {
     pub net_index: std::collections::HashMap<ElementId, usize>,
     pub texts: Vec<FreeText>,
     pub shapes: Vec<Shape>,
+    /// placed symbols that are no device
+    pub graphics: Vec<Graphic>,
     /// parts of the form (frame, title block): locked, never part of a proposal; ascending
     pub form: Vec<ElementId>,
     /// list and work fields (terminal plan, parts list, cabinet view): the sheet is a list sheet
@@ -524,6 +540,7 @@ impl Sheet {
                 .shapes
                 .get(*i)
                 .and_then(|s| s.bbox.or(s.ends.map(|(a, b)| span(a, b))).or_else(|| s.points.iter().map(|p| pt(*p)).reduce(|a, b| [a[0].min(b[0]), a[1].min(b[1]), a[2].max(b[2]), a[3].max(b[3])]))),
+            What::Graphic(i) => self.graphics.get(*i).map(|g| g.frame.map_or(pt(g.at), |f| [f[0].min(g.at[0]), f[1].min(g.at[1]), f[2].max(g.at[0]), f[3].max(g.at[1])])),
             What::Junction(i) => self.junctions.get(*i).map(|j| pt(j.at)),
             What::Text(i) => self.texts.get(*i).map(|t| pt(t.at)),
             What::Loose(i) => self.loose_texts.get(*i).and_then(|t| t.at).map(pt),
@@ -543,6 +560,7 @@ impl Sheet {
             .iter()
             .map(|w| w.id)
             .chain(self.shapes.iter().map(|s| s.id))
+            .chain(self.graphics.iter().map(|g| g.id))
             .chain(self.junctions.iter().map(|j| j.id))
             .chain(self.texts.iter().map(|t| t.id))
             .chain(self.loose_texts.iter().map(|t| t.id));

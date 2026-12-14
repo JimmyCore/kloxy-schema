@@ -80,7 +80,7 @@ impl Drawing {
         let used: BTreeSet<i64> = placements.iter().filter_map(|p| p.device.or(p.cable)).collect();
         let devices = data.devices.iter().filter(|d| used.contains(&d.id)).cloned().collect();
         let cables = data.cables.iter().filter(|c| used.contains(&c.id)).cloned().collect();
-        let names: BTreeSet<&str> = items.iter().filter_map(|i| if let Item::Device(d) = i { Some(d.symbol.as_str()) } else { None }).collect();
+        let names: BTreeSet<&str> = items.iter().filter_map(|i| i.symbol_name()).collect();
         let symbols = data.symbols.iter().filter(|s| names.contains(s.name.as_str())).cloned().collect();
         Drawing { items, placements, devices, cables, symbols }
     }
@@ -123,6 +123,7 @@ impl Drawing {
                 }
                 Item::Shape { outline: Some(o), .. } => add(*o),
                 Item::Device(d) => add(d.outline.unwrap_or(pt(d.at))),
+                Item::Graphic { at, frame, .. } => add(frame.map_or(pt(*at), |r| crate::store::bbox_union(r, *at))),
                 _ => {}
             }
         }

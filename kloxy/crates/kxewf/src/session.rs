@@ -131,7 +131,7 @@ pub(crate) mod rotate;
 mod save;
 pub mod store;
 mod symbols;
-pub use symbols::{group_alone, symbol_kind};
+pub use symbols::{graphic_alone, group_alone, symbol_kind};
 mod textsearch;
 mod tx;
 mod undo;

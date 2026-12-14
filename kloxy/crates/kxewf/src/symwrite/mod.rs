@@ -19,7 +19,7 @@ mod fromfile;
 mod library;
 mod spec;
 
-pub use bytes::symbol_bytes;
+pub use bytes::{graphic_bytes, symbol_bytes};
 pub(crate) use bytes::{header, now};
 pub use fromfile::spec_from_file;
 pub(crate) use fromfile::FIELD_KINDS;

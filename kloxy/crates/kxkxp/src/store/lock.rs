@@ -16,6 +16,7 @@ pub(super) fn set_lock(f: &mut SheetFile, ids: &[ElementId], on: bool) -> Result
             | Item::Junction { user_lock, .. }
             | Item::Text { user_lock, .. }
             | Item::Shape { user_lock, .. }
+            | Item::Graphic { user_lock, .. }
             | Item::DeviceText { user_lock, .. } => *user_lock = on,
             _ => {}
         }

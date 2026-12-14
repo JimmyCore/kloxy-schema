@@ -390,6 +390,15 @@ impl<'a> Builder<'a> {
                 None
             }
             Item::Device(d) => self.device(num, sheet, d),
+            Item::Graphic { symbol, at, turn, mirror, .. } => {
+                let Some(def) = self.defs.get(symbol.as_str()).cloned() else {
+                    self.lost.add("Grafik ohne Symbolzeichnung");
+                    return None;
+                };
+                let turn: Vec<Turn> = mirror.then_some(Turn::MirrorX).into_iter().chain((0..turn % 4).map(|_| Turn::Left)).collect();
+                self.used.insert(symbol.as_str());
+                self.apply(Edit::Place { sheet, symbol: Symbol::Defined(def), at: *at, tag: None, turn, splice: Splice::default() }).and_then(|a| a.new.first().copied())
+            }
             Item::DeviceText { placement: Some(p), .. } if self.housings.contains(p) => {
                 self.elements -= 1;
                 None

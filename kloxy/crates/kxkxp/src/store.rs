@@ -27,7 +27,7 @@ mod turn;
 pub use book::{FormReader, MadeSheet};
 pub use breaks::Refreshed;
 pub use clip::{Clip, Pasted};
-pub use place::{Made, SymbolReader, Written};
+pub use place::{Made, MadeGraphic, SymbolReader, Written};
 
 use crate::file::{self, Item, Part, SheetFile};
 use crate::{map, model, Folder};
@@ -222,7 +222,7 @@ fn outline(f: &Figure) -> Option<file::Rect> {
 }
 
 /// The box of `r` and the point `p`.
-fn bbox_union(r: file::Rect, p: P) -> file::Rect {
+pub(crate) fn bbox_union(r: file::Rect, p: P) -> file::Rect {
     [r[0].min(p[0]), r[1].min(p[1]), r[2].max(p[0]), r[3].max(p[1])]
 }
 
@@ -310,6 +310,10 @@ fn shift_item(i: &mut Item, by: P) {
             shift_rect(outline, by);
         }
         Item::Junction { at, .. } => shift(at, by),
+        Item::Graphic { at, frame, .. } => {
+            shift(at, by);
+            shift_rect(frame, by);
+        }
         Item::Text { at, area, .. } => {
             shift(at, by);
             shift_rect(area, by);
@@ -479,7 +483,7 @@ fn restyle_item(i: &mut Item, look: &Look) {
             restyle_text(t, look);
         }
         Item::Device(d) => d.parts.iter_mut().for_each(|p| restyle_part(p, look)),
-        Item::Junction { .. } | Item::Form { .. } | Item::Table { .. } | Item::Other { .. } => {}
+        Item::Junction { .. } | Item::Graphic { .. } | Item::Form { .. } | Item::Table { .. } | Item::Other { .. } => {}
     }
 }
 
@@ -536,8 +540,8 @@ impl Project {
         let f = self.folder.loaded(id.as_u32())?;
         let defs: HashMap<&str, &file::SymbolRec> = self.folder.data.symbols.iter().map(|s| (s.name.as_str(), s)).collect();
         let reader = self.symbols.as_deref();
-        let symbol = |d: &file::Device| match (reader, defs.get(d.symbol.as_str()).and_then(|s| s.definition())) {
-            (Some(r), Some(def)) => r.drawing(&def, d.at, d.turn, d.mirror),
+        let symbol = |name: &str, at: P, turn: u8, mirror: bool| match (reader, defs.get(name).and_then(|s| s.definition())) {
+            (Some(r), Some(def)) => r.drawing(&def, at, turn, mirror),
             _ => Vec::new(),
         };
         let kept = f.head.form.as_ref().and_then(|n| self.folder.data.forms.iter().find(|r| &r.name == n)).and_then(file::FormRec::definition);

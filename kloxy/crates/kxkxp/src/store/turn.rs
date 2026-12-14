@@ -73,6 +73,17 @@ pub(super) fn turn_alone(d: &mut Device, t: Turn) {
     turn_device(d, op_of(t), &mut Vec::new());
 }
 
+/// Turns a graphic not yet on the sheet about its insertion point.
+pub(super) fn turn_graphic(at: P, turn: &mut u8, mirror: &mut bool, frame: &mut Option<Rect>, t: Turn) {
+    turn_graphic_by(at, turn, mirror, frame, op_of(t));
+}
+
+fn turn_graphic_by(at: P, turn: &mut u8, mirror: &mut bool, frame: &mut Option<Rect>, op: Op) {
+    let f = move |p: P| about(op, at, p);
+    *frame = frame.map(|r| corners_box(&f, r));
+    (*turn, *mirror) = orientation(*turn, *mirror, op);
+}
+
 /// Turns one device about its insertion point; the old and new places of its pins go to `pins`.
 fn turn_device(d: &mut Device, op: Op, pins: &mut Vec<(P, P)>) {
     let origin = d.at;
@@ -231,19 +242,21 @@ fn figure_model(f: &file::Figure) -> kxmodel::edit::Figure {
     }
 }
 
-/// Turns the selected devices about their insertion points, then the other selected elements about their common middle.
+/// Turns the selected devices and graphics about their insertion points, then the other selected elements about their common middle.
 pub(super) fn turn(f: &mut SheetFile, ids: &[kxmodel::ElementId], t: Turn) -> Result<(), EditError> {
     let op = op_of(t);
     let items: BTreeSet<usize> = Index::of(f).items(ids)?;
-    let (devices, free): (Vec<usize>, Vec<usize>) = items.into_iter().partition(|k| matches!(f.items[*k], Item::Device(_)));
+    let (symbols, free): (Vec<usize>, Vec<usize>) = items.into_iter().partition(|k| matches!(f.items[*k], Item::Device(_) | Item::Graphic { .. }));
     // refuse before anything is changed what cannot be turned
     for k in &free {
         free_box(&f.items[*k])?;
     }
     let mut pins: Vec<(P, P)> = Vec::new();
-    for k in &devices {
-        if let Item::Device(d) = &mut f.items[*k] {
-            turn_device(d, op, &mut pins);
+    for k in &symbols {
+        match &mut f.items[*k] {
+            Item::Device(d) => turn_device(d, op, &mut pins),
+            Item::Graphic { at, turn, mirror, frame, .. } => turn_graphic_by(*at, turn, mirror, frame, op),
+            _ => {}
         }
     }
     // the ends of wires on a pin that moved go with it, each end once, from where it was

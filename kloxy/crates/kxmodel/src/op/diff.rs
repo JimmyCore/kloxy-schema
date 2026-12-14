@@ -79,6 +79,22 @@ pub fn diff(before: &Sheet, after: &Sheet) -> Vec<Op> {
         },
         &mut out,
     );
+    diff_by_id(
+        &before.graphics,
+        &after.graphics,
+        |g| g.id,
+        |_| Elem::Shape,
+        |a, b| {
+            if a == b {
+                None
+            } else if a.symbol_name == b.symbol_name && a.frame.zip(b.frame).is_none_or(|(x, y)| crate::same(sub([y[0], y[1]], [x[0], x[1]]), sub(b.at, a.at))) {
+                Some(Act::Move { by: sub(b.at, a.at) })
+            } else {
+                Some(Act::Change)
+            }
+        },
+        &mut out,
+    );
     // form: only changed parts (text of a field)
     let form_b: HashMap<ElementId, &crate::FormItem> = before.form_items.iter().map(|f| (f.id, f)).collect();
     for f in &after.form_items {
@@ -106,7 +122,7 @@ pub fn elem_of(s: &Sheet, id: ElementId) -> Elem {
         What::Junction(i) => s.junctions.get(*i).map(|j| Elem::Junction { at: j.at }).unwrap_or(Elem::Other),
         What::Text(i) => s.texts.get(*i).map(|t| Elem::Text { text: t.text.clone() }).unwrap_or(Elem::Other),
         What::Loose(i) => s.loose_texts.get(*i).map(|t| Elem::Text { text: t.text.clone() }).unwrap_or(Elem::Other),
-        What::Line(_) | What::Shape(_) => Elem::Shape,
+        What::Line(_) | What::Shape(_) | What::Graphic(_) => Elem::Shape,
         What::Form => Elem::Form,
         What::Table | What::Other => Elem::Other,
     }

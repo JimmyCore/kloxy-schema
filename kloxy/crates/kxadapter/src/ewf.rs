@@ -9,7 +9,7 @@ use kxkxp::drawing::Drawing;
 use kxkxp::file::{self, Item, Part, PinLabel, ProjectData, ProjectFile, SheetEntry, SheetFile, SheetHead};
 use kxkxp::map;
 use kxmodel::edit::{Appearance, Rgb, TextLook};
-use kxmodel::{DevText, ElementId, Field, Placement, Potential, Sheet, What};
+use kxmodel::{DevText, ElementId, Field, Graphic, Placement, Potential, Sheet, What};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
 
@@ -132,8 +132,14 @@ fn ports(doc: &kxewf::doc::Doc) -> (HashSet<ElementId>, HashMap<ElementId, Eleme
     (side, links)
 }
 
-/// How a device stands against the definition of its symbol; `None` when its drawing is no turn of it.
-type PoseFn<'a> = dyn Fn(&Placement) -> Option<(u8, bool)> + 'a;
+/// A placed symbol whose pose is asked for.
+enum Posed<'a> {
+    Device(&'a Placement),
+    Graphic(&'a Graphic),
+}
+
+/// How a placed symbol stands against the definition of its symbol; `None` when its drawing is no turn of it.
+type PoseFn<'a> = dyn Fn(Posed) -> Option<(u8, bool)> + 'a;
 
 /// The elements of one sheet. A potential that does not follow from the interruption points of its net is put on the
 /// first wire piece of the net; `potentials` collects those, `named` the names of all.
@@ -149,7 +155,7 @@ fn sheet_items(
     let (side, links) = ports(doc);
     let mut items = Vec::new();
     for (d, locked) in m.devices.iter().map(|d| (d, false)).chain(m.locked_devices.iter().map(|d| (d, true))) {
-        let pose = pose(d).unwrap_or_else(|| {
+        let pose = pose(Posed::Device(d)).unwrap_or_else(|| {
             lost.add("Symbol, dessen Zeichnung keine Drehung seiner Definition ist");
             (0, false)
         });
@@ -218,6 +224,14 @@ fn sheet_items(
                 Item::Line { id: n, a: from, b: to, stroke: stroke_of(a.as_ref(), width), outline: s.bbox, user_lock }
             }
             (What::Junction(i), _) => Item::Junction { id: n, at: m.junctions[*i].at, user_lock },
+            (What::Graphic(i), _) => {
+                let g = &m.graphics[*i];
+                let (turn, mirror) = pose(Posed::Graphic(g)).unwrap_or_else(|| {
+                    lost.add("Symbol, dessen Zeichnung keine Drehung seiner Definition ist");
+                    (0, false)
+                });
+                Item::Graphic { id: n, symbol: g.symbol_name.clone(), at: g.at, turn, mirror, frame: g.frame, user_lock }
+            }
             (What::Text(i), _) => {
                 let t = &m.texts[*i];
                 let drawn = a.as_ref().and_then(|a| a.text.as_ref());
@@ -329,6 +343,25 @@ fn symbol_rec(doc: &kxewf::doc::Doc, d: &Placement) -> Option<file::SymbolRec> {
     })
 }
 
+/// The pose of a placed symbol against the definition `defs` keeps of its symbol: the plain one when it has none.
+fn posed(doc: &kxewf::doc::Doc, defs: &HashMap<&str, kxewf::library::SymbolFile>, p: Posed) -> Option<(u8, bool)> {
+    match p {
+        Posed::Device(d) => defs.get(d.symbol_name.as_str()).map_or(Some((0, false)), |def| kxewf::symio::placed_pose(doc, d, def)),
+        Posed::Graphic(g) => defs.get(g.symbol_name.as_str()).map_or(Some((0, false)), |def| kxewf::symio::graphic_pose(doc, g, def)),
+    }
+}
+
+/// The definition of the symbol of graphic `g` as the project keeps it, like [`symbol_rec`]; `None` if its drawing is not
+/// readable.
+fn graphic_rec(doc: &kxewf::doc::Doc, g: &Graphic) -> Option<file::SymbolRec> {
+    let body = kxewf::symio::graphic_definition(doc, g)?;
+    let library = kxewf::symio::graphic_symbol(doc, g).map(|(lib, _)| lib).filter(|l| !l.is_empty());
+    Some(match read_symbol(&body) {
+        Ok(def) => file::SymbolRec::of(&g.symbol_name, library, def),
+        Err(_) => file::SymbolRec::ewf(&g.symbol_name, library, &body),
+    })
+}
+
 /// The definition of every symbol in use, by name, from its first placement.
 fn symbols(s: &mut Session, pages: &[i64], lost: &mut Losses) -> Vec<file::SymbolRec> {
     let mut out: BTreeMap<String, file::SymbolRec> = BTreeMap::new();
@@ -341,6 +374,20 @@ fn symbols(s: &mut Session, pages: &[i64], lost: &mut Losses) -> Vec<file::Symbo
             match symbol_rec(doc, d) {
                 Some(r) => {
                     out.insert(d.symbol_name.clone(), r);
+                }
+                None => lost.add("Symbol ohne lesbare Zeichnung"),
+            }
+        }
+    }
+    for page in pages {
+        let (Some(doc), Some(m)) = (s.doc(*page), s.model(*page)) else { continue };
+        for g in &m.graphics {
+            if g.symbol_name.is_empty() || out.contains_key(&g.symbol_name) {
+                continue;
+            }
+            match graphic_rec(doc, g) {
+                Some(r) => {
+                    out.insert(g.symbol_name.clone(), r);
                 }
                 None => lost.add("Symbol ohne lesbare Zeichnung"),
             }
@@ -444,10 +491,7 @@ pub fn to_kloxy_with(s: &mut Session, kp: Option<&kxsdk::project::sidecar::KProj
         let (Some(doc), Some(m)) = (s.doc(*page), s.model(*page)) else { continue };
         let looks = s.appearances(*page);
         let app = |id: ElementId| looks.get(&id).cloned();
-        let pose = |d: &Placement| match defs.get(d.symbol_name.as_str()) {
-            Some(def) => kxewf::symio::placed_pose(doc, d, def),
-            None => Some((0, false)),
-        };
+        let pose = |p: Posed| posed(doc, &defs, p);
         let items = sheet_items(&m, doc, &app, &pose, &mut potentials, &mut named, &mut lost);
         entries.push(SheetEntry { id: m.id.as_u32(), number: *page });
         numbers.insert(*page, m.id.as_u32());
@@ -509,14 +553,11 @@ pub fn capture(s: &mut Session, page: i64, ids: &[ElementId]) -> Option<Drawing>
     let (doc, m) = (s.doc(page)?, s.model(page)?);
     let looks = s.appearances(page);
     let app = |id: ElementId| looks.get(&id).cloned();
-    let pose = |d: &Placement| match defs.get(d.symbol_name.as_str()) {
-        Some(def) => kxewf::symio::placed_pose(doc, d, def),
-        None => Some((0, false)),
-    };
+    let pose = |p: Posed| posed(doc, &defs, p);
     let items = sheet_items(&m, doc, &app, &pose, &mut Vec::new(), &mut HashSet::new(), &mut lost);
     let f = SheetFile { head: sheet_head(&m, page, PageSettings::default(), String::new()), items };
     let (devices, cables, placements) = register(s, &HashMap::from([(page, m.id.as_u32())]), None);
-    let used: HashSet<&str> = m.devices.iter().map(|d| d.symbol_name.as_str()).collect();
+    let used: HashSet<&str> = m.devices.iter().map(|d| d.symbol_name.as_str()).chain(m.graphics.iter().map(|g| g.symbol_name.as_str())).collect();
     symbols.retain(|r| used.contains(r.name.as_str()));
     let project = ProjectFile {
         format: file::FORMAT.into(),

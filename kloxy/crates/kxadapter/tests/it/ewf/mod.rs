@@ -7,6 +7,7 @@ mod cables;
 mod captured;
 mod drawing;
 mod forms;
+mod graphics;
 mod kloxy;
 mod ledger;
 mod locks;
@@ -65,6 +66,7 @@ fn differences(a: &Sheet, b: &Sheet) -> Vec<String> {
     one("net_index", &a.net_index, &b.net_index, &mut out);
     list("texts", &a.texts, &b.texts, &mut out);
     list("shapes", &a.shapes, &b.shapes, &mut out);
+    list("graphics", &a.graphics, &b.graphics, &mut out);
     list("form", &a.form, &b.form, &mut out);
     list("tables", &a.tables, &b.tables, &mut out);
     list("form_items", &a.form_items, &b.form_items, &mut out);

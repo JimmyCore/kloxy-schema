@@ -6,7 +6,8 @@
 use crate::file::{self, Item, Part, ProjectData, SheetFile};
 use crate::map;
 use kxmodel::{
-    DevPart, DevText, Device, DeviceId, Devices, ElementId, FormItem, FormKind, FreeText, Junction, Pin, Placement, PlacementId, PlacementInfo, Shape, ShapeKind, Sheet, SheetId, Table, What, Wire,
+    DevPart, DevText, Device, DeviceId, Devices, ElementId, FormItem, FormKind, FreeText, Graphic, Junction, Pin, Placement, PlacementId, PlacementInfo, Shape, ShapeKind, Sheet, SheetId, Table, What,
+    Wire,
 };
 use std::collections::HashMap;
 
@@ -102,6 +103,7 @@ fn user_locked(f: &SheetFile) -> std::collections::HashSet<ElementId> {
             | Item::Junction { id, user_lock: true, .. }
             | Item::Text { id, user_lock: true, .. }
             | Item::Shape { id, user_lock: true, .. }
+            | Item::Graphic { id, user_lock: true, .. }
             | Item::DeviceText { id, user_lock: true, .. } => {
                 out.insert(e(*id));
             }
@@ -222,6 +224,10 @@ pub fn sheet(f: &SheetFile, data: &ProjectData) -> Sheet {
                 };
                 s.shapes.push(Shape { id: e(*id), kind, bbox: *outline, ends, points, filled });
                 What::Shape(s.shapes.len() - 1)
+            }
+            Item::Graphic { symbol, at, frame, .. } => {
+                s.graphics.push(Graphic { id: e(*id), symbol_name: symbol.clone(), at: *at, frame: *frame });
+                What::Graphic(s.graphics.len() - 1)
             }
             Item::Device(_) | Item::Other { .. } => What::Other,
         };

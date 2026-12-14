@@ -68,13 +68,7 @@ impl Session {
 
         if light || !device {
             // plain graphic (EWF Light style)
-            let f = sym.frame();
-            let mut o = Obj::new("Pict", Style::initial());
-            o.rec.lines.push(Line::new(key_nums("pt", &at)));
-            o.rec.lines.push(Line::new(key_nums("rect", &[at[0] + f[0], at[1] + f[1], f[2], f[3]])));
-            o.rec.lines.push(Line::new("type stm"));
-            o.rec.lines.push(Line::new(format!("ext {ext_n}")));
-            doc.objects.push(o);
+            doc.objects.push(graphic_obj(sym, at, ext_n));
             if light && device {
                 // symbol texts as plain texts
                 let mut st = Style::initial();
@@ -253,6 +247,26 @@ fn tag_letters(profile: designation::Profile, sym: &SymbolFile) -> Option<String
     } else {
         Some(code)
     }
+}
+
+/// The stamp of the drawing `ext_n` of a symbol that is no device, at `at`.
+fn graphic_obj(sym: &SymbolFile, at: [f64; 2], ext_n: i64) -> Obj {
+    let f = sym.frame();
+    let mut o = Obj::new("Pict", Style::initial());
+    o.rec.lines.push(Line::new(key_nums("pt", &at)));
+    o.rec.lines.push(Line::new(key_nums("rect", &[at[0] + f[0], at[1] + f[1], f[2], f[3]])));
+    o.rec.lines.push(Line::new("type stm"));
+    o.rec.lines.push(Line::new(format!("ext {ext_n}")));
+    o
+}
+
+/// The stamp `sym` makes at `at` where it is no device, alone on an empty sheet: the graphic a symbol makes, for a store
+/// that keeps it in another format.
+pub fn graphic_alone(sym: &SymbolFile, at: [f64; 2]) -> Doc {
+    let mut doc = Doc::blank();
+    let ext_n = doc.intern_ext(xref::ext_with_pins(sym));
+    doc.objects.push(graphic_obj(sym, at, ext_n));
+    doc
 }
 
 /// The device group `sym` makes at `at` as project entry `sym_id`, alone on an empty sheet, with `tag` and the pin text

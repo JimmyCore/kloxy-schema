@@ -33,6 +33,14 @@ pub struct Made {
     pub symbol: file::SymbolRec,
 }
 
+/// The graphic a symbol without a device makes where it is placed: the outline of its drawing as the library draws it
+/// and the definition the project keeps so it reads without libraries.
+#[derive(Clone, Debug, PartialEq)]
+pub struct MadeGraphic {
+    pub frame: Option<file::Rect>,
+    pub symbol: file::SymbolRec,
+}
+
 /// Reads symbol definitions for placing; the layer that knows their format plugs it into the store.
 pub trait SymbolReader: Send + Sync {
     /// The definition named `name` in the libraries.
@@ -41,6 +49,10 @@ pub trait SymbolReader: Send + Sync {
     fn kind(&self, def: &SymbolDef) -> Result<SymbolKind, EditError>;
     /// The device `def` makes at `at` as placement `placement`, with `written` written in.
     fn make(&self, def: &SymbolDef, at: P, placement: i64, written: &Written) -> Result<Made, EditError>;
+    /// The graphic `def` makes at `at`; refused by a reader that places devices only.
+    fn graphic(&self, _def: &SymbolDef, _at: P) -> Result<MadeGraphic, EditError> {
+        Err(refused("Grafiksymbole setzen"))
+    }
     /// The pin names of every contact slot of the library symbol `name`, in slot order; empty when it is not found.
     fn slot_pins(&self, name: &str) -> Vec<Vec<String>>;
     /// The drawing of `def` with its insertion point at `at`, mirrored when `mirror`, then turned `turn` quarter turns
@@ -297,7 +309,7 @@ pub(super) fn place(f: &mut SheetFile, reg: &mut Register, before: &Before, read
     };
     let kind = reader.kind(&def)?;
     if !kind.device {
-        return Err(refused("Grafiksymbole setzen"));
+        return place_graphic(f, reg, reader, &def, at, turn);
     }
     let tag = tag.map(str::to_string).or_else(|| default_tag(&kind, before, reg.rule));
     let part = kind.role == Role::Part;
@@ -363,6 +375,25 @@ pub(super) fn place(f: &mut SheetFile, reg: &mut Register, before: &Before, read
     reg.placements.push(rec);
     reg.placements.sort_by_key(|p| p.id);
     reg.next_placement = reg.next_placement.max(id + 1);
+    if !reg.symbols.iter().any(|s| s.name == made.symbol.name) {
+        reg.symbols.push(made.symbol);
+        reg.symbols.sort_by(|a, b| a.name.cmp(&b.name));
+    }
+    Ok(())
+}
+
+/// Places a symbol that is no device: a graphic with the pose it has against the definition the project keeps, turned.
+fn place_graphic(f: &mut SheetFile, reg: &mut Register, reader: &dyn SymbolReader, def: &SymbolDef, at: P, turn: &[Turn]) -> Result<(), EditError> {
+    let made = reader.graphic(def, at)?;
+    // the definition the project keeps may be drawn turned: the new graphic stands against it as the library's drawing
+    let (mut quarter, mut mirror) =
+        reg.symbols.iter().find(|s| s.name == made.symbol.name).and_then(|k| k.definition().zip(made.symbol.definition())).and_then(|(kept, new)| reader.pose(&kept, &new)).unwrap_or((0, false));
+    let mut frame = made.frame;
+    for t in turn {
+        super::turn::turn_graphic(at, &mut quarter, &mut mirror, &mut frame, *t);
+    }
+    let symbol = made.symbol.name.clone();
+    super::add(f, |id| Item::Graphic { id, symbol, at, turn: quarter, mirror, frame, user_lock: false });
     if !reg.symbols.iter().any(|s| s.name == made.symbol.name) {
         reg.symbols.push(made.symbol);
         reg.symbols.sort_by(|a, b| a.name.cmp(&b.name));

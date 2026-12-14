@@ -1,15 +1,15 @@
 //! Reads EWF symbols and forms for a kloxy schematic: the device a symbol makes and the sheet a form makes are built as
 //! EWF builds them and converted like a converted sheet, so placing and adding sheets give the same on both stores.
 
-use super::{device, form_rec, placement_rec, ports, sheet_head, sheet_items, symbol_rec, Losses};
+use super::{device, form_rec, graphic_rec, placement_rec, ports, sheet_head, sheet_items, symbol_rec, Losses};
 use kxewf::library::SymbolFile;
 use kxewf::session::designation::Profile;
 use kxewf::session::store::{appearances, definition, read_symbol};
 use kxewf::session::xref::library_slots;
-use kxewf::session::{form_sheet, graphic_ops, group_alone, ops_of, pose_of, symbol_kind, PageSettings, Session, SymbolLookupFn};
+use kxewf::session::{form_sheet, graphic_alone, graphic_ops, group_alone, ops_of, pose_of, symbol_kind, PageSettings, Session, SymbolLookupFn};
 use kxkxp::file::{self, SheetFile};
 use kxkxp::store::{FormReader, MadeSheet};
-use kxkxp::store::{Made, SymbolReader, Written};
+use kxkxp::store::{Made, MadeGraphic, SymbolReader, Written};
 use kxmodel::draw::Prim;
 use kxmodel::edit::{EditError, FormDef, SymbolDef};
 use kxmodel::placing::SymbolKind;
@@ -73,6 +73,18 @@ impl SymbolReader for EwfSymbols {
         };
         let placement = placement_rec(&kxewf::devices::unplaced(&sym, &pins), 0);
         Ok(Made { device, loose, placement, symbol })
+    }
+
+    fn graphic(&self, def: &SymbolDef, at: P) -> Result<MadeGraphic, EditError> {
+        let sym = read_symbol(def)?;
+        if sym.is_device() {
+            return Err(EditError::Refused(format!("Das Symbol «{}» ist ein Gerät.", def.name)));
+        }
+        let doc = graphic_alone(&sym, at);
+        let m = kxewf::model::sheet(&doc);
+        let g = m.graphics.first().ok_or_else(|| EditError::Refused(format!("Das Symbol «{}» ergibt keine Grafik.", def.name)))?;
+        let symbol = graphic_rec(&doc, g).ok_or_else(|| EditError::Refused(format!("Das Symbol «{}» hat keine lesbare Zeichnung.", def.name)))?;
+        Ok(MadeGraphic { frame: g.frame, symbol })
     }
 
     fn slot_pins(&self, name: &str) -> Vec<Vec<String>> {

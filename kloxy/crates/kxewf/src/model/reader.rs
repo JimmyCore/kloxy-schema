@@ -4,7 +4,7 @@ use super::kinds::{field_from_kind, list_of, KindCode};
 use crate::devices::placement_id;
 use crate::doc::{Doc, Obj};
 use crate::style::{self, Attr};
-use kxmodel::{Align, DevPart, DevText, ElementId, Field, FormItem, FormKind, FreeText, Junction, Pin, Placement, Shape, ShapeKind, Sheet, Table, TableKind, What, Wire};
+use kxmodel::{Align, DevPart, DevText, ElementId, Field, FormItem, FormKind, FreeText, Graphic, Junction, Pin, Placement, Shape, ShapeKind, Sheet, Table, TableKind, What, Wire};
 use std::collections::HashMap;
 
 fn table(o: &Obj, id: ElementId, work: bool) -> Table {
@@ -276,6 +276,13 @@ pub fn read(doc: &Doc) -> (Sheet, Ewf) {
                 let field = field_from_kind(k).unwrap_or(Field::Other(k.to_string()));
                 s.what[i] = What::Loose(s.loose_texts.len());
                 s.loose_texts.push(dev_text(o, id(i), field, o.text().unwrap_or_default()));
+            }
+            // a stamp of a library drawing that is no device
+            "Pict" if o.raw_get("type").is_some_and(|t| t.trim() == "stm") => {
+                let Some(at) = pt(o) else { continue };
+                let symbol_name = o.raw_int("ext").and_then(|e| doc.ext(e)).and_then(|x| x.get_str("symbol")).map(|s| s.trim().to_string()).unwrap_or_default();
+                s.what[i] = What::Graphic(s.graphics.len());
+                s.graphics.push(Graphic { id: id(i), symbol_name, at, frame: rect4(o).map(|r| [r[0].min(r[0] + r[2]), r[1].min(r[1] + r[3]), r[0].max(r[0] + r[2]), r[1].max(r[1] + r[3])]) });
             }
             k @ ("Rect" | "RRect" | "Oval" | "Poly" | "Arc") => {
                 let kind = match k {
