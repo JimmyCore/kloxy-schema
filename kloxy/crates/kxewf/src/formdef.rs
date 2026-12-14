@@ -6,6 +6,7 @@ use crate::doc::Doc;
 use crate::draw::{object_prims, LogoResolver, Prim};
 use crate::raw::{Item, ParseError};
 use crate::session::{show_logo, Logo};
+use kxmodel::form::{self, BookFacts, SheetFacts};
 use kxmodel::ElementId;
 
 /// The objects `ids` of `doc` in sheet order, fields emptied, in a document with only the head of `doc` (without
@@ -46,6 +47,27 @@ fn head() -> Vec<u8> {
     h.resize(255, 0);
     h.push(b'\n');
     h
+}
+
+/// The texts the data fields of `doc` show on sheet `number` of `book`, as position and text, only where the field shows
+/// something else now. Without `sheet` only the path fields are filled.
+pub fn field_updates(doc: &Doc, number: i64, sheet: Option<&SheetFacts>, book: &BookFacts) -> Vec<(usize, String)> {
+    doc.objects
+        .iter()
+        .enumerate()
+        .filter(|(_, o)| o.raw_kind().starts_with("Feld"))
+        .filter_map(|(i, o)| {
+            let k = o.raw_get("kind")?;
+            // path number above the path: "sheet.path" from the middle of the field (follows sheet number and division)
+            let v = if k.trim() == "Pge_path" {
+                let r = o.raw_nums("rect").filter(|r| r.len() >= 4)?;
+                form::path_text(number, &doc.header(), r[0] + r[2] / 2.0)
+            } else {
+                form::field_text(k.trim(), sheet?, book)?
+            };
+            (o.text().unwrap_or_default() != v).then_some((i, v))
+        })
+        .collect()
 }
 
 /// The primitives of every object of the form `body`, in its order; the field at position `k` shows `texts[k]` where

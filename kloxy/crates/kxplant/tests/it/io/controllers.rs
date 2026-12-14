@@ -81,15 +81,3 @@ fn an_assignment_is_checked_before_anything_is_drawn() {
     assert!(plan(&mut s, "-GIBTSNICHT", "DI1", "-B1").contains("gibt es nicht"));
     assert!(with_wiring(&mut s, |w| pio::find_syms(w, "-GIBTSNICHT", false)).is_empty());
 }
-
-#[test]
-fn the_io_table_has_one_row_per_data_point() {
-    let (_p, mut s) = open("kxplant-io-table");
-    let pats = pio::patterns(None);
-    let pts = pio::data_points(&mut s, &pats).unwrap();
-    let t = pio::io_table(&pts, &KProject::default());
-    assert_eq!(t.headers.len(), 7);
-    assert_eq!(t.widths.len(), 7);
-    assert_eq!(t.rows.len(), pts.len());
-    assert!(t.rows.iter().all(|r| r.len() == 7));
-}

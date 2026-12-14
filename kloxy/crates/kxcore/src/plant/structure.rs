@@ -215,7 +215,7 @@ impl Document {
     }
 
     /// The names of plants and places: from the plant model on EWF, from the project on kloxy.
-    fn level_names(&self) -> KProject {
+    pub(crate) fn level_names(&self) -> KProject {
         match &self.kloxy {
             Some(k) if self.session.is_none() => names_of(k.levels()),
             _ => self.kp.clone().unwrap_or_default(),

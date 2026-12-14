@@ -155,6 +155,8 @@ pub struct WidePrints {
     pub path: String,
     #[serde(default)]
     pub plc: String,
+    #[serde(default)]
+    pub tables: String,
 }
 
 fn print_of(bytes: &[u8]) -> String {
@@ -185,8 +187,29 @@ impl WidePrints {
             profile: print_json(&project.tag_profile()),
             path: print_json(&project.path_settings()),
             plc: print_json(&twin_plc(project)),
+            tables: print_json(&twin_tables(project)),
         }
     }
+}
+
+/// The sheets of the lists written as tables, by number: the sheet ids of `tables` through the book `sheets`; a sheet the
+/// book does not have is left out.
+pub(crate) fn tables_numbers(sheets: &[kxkxp::file::SheetEntry], tables: &std::collections::BTreeMap<String, Vec<u32>>) -> std::collections::BTreeMap<String, Vec<i64>> {
+    let number = |id: &u32| sheets.iter().find(|s| s.id == *id).map(|s| s.number);
+    tables.iter().map(|(k, ids)| (k.clone(), ids.iter().filter_map(number).collect::<Vec<i64>>())).filter(|(_, v)| !v.is_empty()).collect()
+}
+
+/// The sheets of the lists of the twin, by number.
+fn twin_tables(project: &Project) -> std::collections::BTreeMap<String, Vec<i64>> {
+    let data = &project.folder.data.project;
+    tables_numbers(&data.sheets, &data.tables)
+}
+
+/// The sheets of the lists the sidecar of the EWF project keeps, by number; sheets the project does not have are left out.
+fn ewf_tables(s: &Session) -> std::collections::BTreeMap<String, Vec<i64>> {
+    let pages = s.page_nums();
+    let kp = sidecar_of(s).and_then(|(_, kp)| kp);
+    kp.map(|kp| kp.table_pages.into_iter().map(|(k, v)| (k, v.into_iter().filter(|n| pages.contains(n)).collect::<Vec<i64>>())).filter(|(_, v)| !v.is_empty()).collect()).unwrap_or_default()
 }
 
 /// The names of plants and places the sidecar keeps.
@@ -221,15 +244,17 @@ pub(crate) struct Wide<'a> {
     pub levels: &'a Levels,
     pub profile: &'a str,
     pub path: Option<&'a PathTags>,
+    /// the sheets of the lists written as tables, by number
+    pub tables: std::collections::BTreeMap<String, Vec<i64>>,
 }
 
 impl<'a> Wide<'a> {
     pub fn of_project(p: &'a Project) -> Wide<'a> {
-        Wide { texts: p.project_texts(), attributes: p.attributes(), levels: p.levels(), profile: p.tag_profile(), path: p.path_settings() }
+        Wide { texts: p.project_texts(), attributes: p.attributes(), levels: p.levels(), profile: p.tag_profile(), path: p.path_settings(), tables: twin_tables(p) }
     }
 
     pub fn of_data(d: &'a kxkxp::file::ProjectFile) -> Wide<'a> {
-        Wide { texts: &d.texts, attributes: d.attributes.as_deref(), levels: &d.levels, profile: &d.tag_profile, path: d.path_tags.as_ref() }
+        Wide { texts: &d.texts, attributes: d.attributes.as_deref(), levels: &d.levels, profile: &d.tag_profile, path: d.path_tags.as_ref(), tables: tables_numbers(&d.sheets, &d.tables) }
     }
 }
 
@@ -289,6 +314,7 @@ pub(crate) fn sidecar_for(w: &Wide, s: &Session) -> Option<SidecarWrite> {
     }
     (kp.anlagen, kp.functions, kp.locations) = (w.levels.plant_names.clone(), w.levels.plant_functions.clone(), w.levels.place_parents.clone());
     kp.tag_profile = w.profile.to_string();
+    kp.table_pages = w.tables.clone();
     // the path rule is written where the EWF project does not already give the twin's state
     let mode_now = s.project().and_then(|p| p.header("bmk")).unwrap_or_default();
     if kxsdk::pathtags::ewf_settings(&mode_now, Some(&kp)).as_ref() != w.path {
@@ -383,6 +409,22 @@ pub(crate) fn take_changes(project: &mut Project, s: &mut Session, was: &WidePri
             out.taken.push("Kennzeichnung nach Pfad".into());
         }
         Change::Both => out.left.push("Die Regel der Kennzeichnung nach Pfad wurde in beiden Projekten geändert: kloxy behält die eigene.".into()),
+        Change::Nothing => {}
+    }
+    let tables = ewf_tables(s);
+    match changed(&print_json(&tables), &print_json(&twin_tables(project)), &was.tables) {
+        Change::Ewf => {
+            let keys: Vec<String> = project.folder.data.project.tables.keys().cloned().collect();
+            for key in keys.iter().filter(|k| !tables.contains_key(*k)) {
+                project.set_table_sheets(key, &[]);
+            }
+            for (key, numbers) in &tables {
+                let ids: Vec<kxmodel::SheetId> = numbers.iter().filter_map(|n| project.sheet_numbered(*n)).collect();
+                project.set_table_sheets(key, &ids);
+            }
+            out.taken.push("Listenblätter".into());
+        }
+        Change::Both => out.left.push("Die Blätter der Listen wurden in beiden Projekten geändert: kloxy behält die eigenen.".into()),
         Change::Nothing => {}
     }
     let plc = ewf_plc(s, ids);

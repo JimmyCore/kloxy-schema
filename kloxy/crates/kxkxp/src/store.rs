@@ -10,6 +10,7 @@ mod channel;
 mod clip;
 mod cores;
 mod follow;
+mod forms;
 mod link;
 mod lock;
 mod look;

@@ -4542,6 +4542,13 @@
             "description": "the format of `body`; `ewf`: an EWF sheet with only the form, one character per byte",
             "type": "string"
           },
+          "list_areas": {
+            "description": "where lists go on this form, when the company set them; none = the area made from the drawing is used",
+            "items": {
+              "$ref": "#/definitions/ListArea"
+            },
+            "type": "array"
+          },
           "name": {
             "type": "string"
           }
@@ -5347,6 +5354,48 @@
         },
         "required": [
           "area"
+        ],
+        "type": "object"
+      },
+      "ListArea": {
+        "additionalProperties": false,
+        "description": "Where the rows of a list go on a sheet, and how a row looks.",
+        "properties": {
+          "header_gap": {
+            "description": "from the baseline of the header to the first row",
+            "format": "double",
+            "type": "number"
+          },
+          "header_size": {
+            "description": "text size of the header and of the rows",
+            "format": "double",
+            "type": "number"
+          },
+          "rect": {
+            "description": "x0, y0, x1, y1: the rows lie inside",
+            "items": {
+              "format": "double",
+              "type": "number"
+            },
+            "maxItems": 4,
+            "minItems": 4,
+            "type": "array"
+          },
+          "row_height": {
+            "format": "double",
+            "type": "number"
+          },
+          "size": {
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "header_gap",
+          "header_size",
+          "rect",
+          "row_height",
+          "size"
         ],
         "type": "object"
       },
@@ -8273,6 +8322,50 @@
   "forms.jsonl": {
     "$schema": "http://json-schema.org/draft-07/schema#",
     "additionalProperties": false,
+    "definitions": {
+      "ListArea": {
+        "additionalProperties": false,
+        "description": "Where the rows of a list go on a sheet, and how a row looks.",
+        "properties": {
+          "header_gap": {
+            "description": "from the baseline of the header to the first row",
+            "format": "double",
+            "type": "number"
+          },
+          "header_size": {
+            "description": "text size of the header and of the rows",
+            "format": "double",
+            "type": "number"
+          },
+          "rect": {
+            "description": "x0, y0, x1, y1: the rows lie inside",
+            "items": {
+              "format": "double",
+              "type": "number"
+            },
+            "maxItems": 4,
+            "minItems": 4,
+            "type": "array"
+          },
+          "row_height": {
+            "format": "double",
+            "type": "number"
+          },
+          "size": {
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "header_gap",
+          "header_size",
+          "rect",
+          "row_height",
+          "size"
+        ],
+        "type": "object"
+      }
+    },
     "description": "`forms.jsonl`: the drawing of a form (frame, title block, fields empty), kept once for all sheets drawn on it.",
     "properties": {
       "body": {
@@ -8281,6 +8374,13 @@
       "format": {
         "description": "the format of `body`; `ewf`: an EWF sheet with only the form, one character per byte",
         "type": "string"
+      },
+      "list_areas": {
+        "description": "where lists go on this form, when the company set them; none = the area made from the drawing is used",
+        "items": {
+          "$ref": "#/definitions/ListArea"
+        },
+        "type": "array"
       },
       "name": {
         "type": "string"
@@ -9800,6 +9900,18 @@
           "$ref": "#/definitions/SheetEntry"
         },
         "type": "array"
+      },
+      "tables": {
+        "additionalProperties": {
+          "items": {
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "type": "array"
+        },
+        "description": "the sheets a list was written on (`devices`, `io`, `parts`: the key of the list), in order of the list",
+        "type": "object"
       },
       "tag_profile": {
         "description": "the letter profile the tags follow (`din40719`, `81346-2009`); empty = DIN 40719",

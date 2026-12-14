@@ -2,7 +2,7 @@
 
 use crate::common::*;
 use kxewf::library::load_articles;
-use kxewf::session::tables::{TableSpec, Translation};
+use kxewf::session::tables::Translation;
 use kxewf::session::Session;
 use std::collections::HashMap;
 
@@ -68,32 +68,9 @@ fn aux_block_moves_to_another_coil() {
 }
 
 #[test]
-fn table_sheets_and_translation() {
+fn translation() {
     let Some((base, dir)) = setup("tabs") else { return };
-    let mut s = Session::open(&dir).unwrap();
-    let form = vendor().join("MacSchema_Data/Formulare/A3-Formular_1.ewp");
-    let spec = TableSpec {
-        title: "Geräteliste".into(),
-        headers: ["Kennzeichen", "Benennung", "Lage"].iter().map(|s| s.to_string()).collect(),
-        widths: vec![2.0, 5.0, 1.0],
-        rows: (0..200).map(|i| vec![format!("-K{i}"), format!("Schütz Nummer {i}"), format!("12.{}", i % 8 + 1)]).collect(),
-    };
-    let pages = s.write_table_pages(100, &[], &spec, &form).unwrap();
-    println!("{pages:?}");
-    assert!(pages.len() >= 3, "200 rows need several sheets: {pages:?}");
-    let count_texts = |s: &Session, n: i64| s.doc(n).unwrap().objects.iter().filter(|o| o.raw_kind() == "Text").count();
-    assert!(count_texts(&s, pages[0]) > 60);
-    // regenerate with fewer rows: pages reused, surplus removed, no duplicate texts
-    let mut spec2 = spec.clone();
-    spec2.rows.truncate(20);
-    let pages2 = s.write_table_pages(100, &pages, &spec2, &form).unwrap();
-    assert_eq!(pages2, vec![pages[0]], "one sheet left");
-    assert!(s.project().unwrap().page_by_num(pages[1]).is_none(), "surplus sheets removed");
-    assert_eq!(s.doc(pages2[0]).unwrap().objects.iter().filter(|o| o.text().as_deref() == Some("-K5")).count(), 1);
-    s.save().unwrap();
-    verify(&dir, 0);
-
-    // translation: EWF's own table
+    // EWF's own table
     let tr = Translation::load(&vendor().join("MacSchema_Package/MacSchema_Pro/Texte_en.txt")).unwrap();
     assert_eq!(tr.language, "Englisch");
     assert_eq!(tr.get("Datum"), Some("Date"));

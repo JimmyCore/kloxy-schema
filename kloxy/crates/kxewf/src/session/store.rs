@@ -358,6 +358,11 @@ impl Book for Session {
         Some(HeadData { title: p.title, plant: p.anl, place: p.ort, index: p.idx })
     }
 
+    fn form(&self, sheet: SheetId) -> Option<kxmodel::form::layout::Form> {
+        let m = self.model(self.sheet_num(sheet)?)?;
+        Some(kxmodel::form::layout::Form::of(&m.header.format, &m))
+    }
+
     fn break_points(&self) -> Vec<kxmodel::breaks::BreakPoint> {
         self.break_records().into_iter().filter(|(_, known)| *known).map(|(b, _)| b).collect()
     }

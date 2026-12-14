@@ -133,11 +133,7 @@ impl Workspace {
 impl Document {
     /// Next free page number.
     pub fn next_page_num(&self) -> i64 {
-        match (&self.session, &self.kloxy) {
-            (Some(s), _) => s.page_list().iter().map(|p| p.0).max().unwrap_or(0) + 1,
-            (None, Some(_)) => self.page_nums().into_iter().max().unwrap_or(0) + 1,
-            _ => 1,
-        }
+        self.page_nums().into_iter().max().unwrap_or(0) + 1
     }
 
     /// Pages of a plant: the title starts with its code (`H12 Gruppe FBH …`), case-blind.

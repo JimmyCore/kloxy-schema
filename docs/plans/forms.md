@@ -1,7 +1,8 @@
 ---
 id: FORM
 title: Own sheet layouts
-status: ready
+status: active
+branch: tables
 ---
 
 ## Goal
@@ -28,7 +29,7 @@ overview, terminal plan, cable plan, list) each have a form and a DCC; the assig
 
 | Id | Stage | Done when | Status |
 |---|---|---|---|
-| FORM-1 | Form model: typed form (sheet, zones, title block with field keys, list areas, drawing area); read from EWF forms, written back byte-exact where unchanged; kloxy store for kloxy projects | every form in the company folder reads into the model and writes back unchanged | open |
+| FORM-1 | Form model: typed form (sheet, zones, title block with field keys, list areas, drawing area); read from EWF forms, written back byte-exact where unchanged; kloxy store for kloxy projects | every form in the company folder reads into the model and writes back unchanged | done |
 | FORM-2 | Title block fields from the field catalog with format (date, index, upper case); check of the required fields after ISO 7200 per sheet type; in EWF what EWF variables can carry, the rest reported | a form missing "revision index" is flagged; the fields fill on the sample project | open |
 | FORM-3 | Form editor: canvas with the drawing tools, fields placed from a searchable field list, path grid editor with live preview, list area editor bound to a list definition; presets A3 landscape and A4 portrait; import of a frame from DXF | a planner builds a company A3 form with logo, 20 paths and a title block in under 15 minutes | open |
 | FORM-4 | Library and assignment: forms in company and project, versioned; sheet type → form and DCC in the settings; new sheets take the form of their type | a new terminal plan sheet gets the terminal plan form without asking | open |

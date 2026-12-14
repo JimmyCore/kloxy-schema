@@ -271,7 +271,7 @@ fn list_form(w: &Workspace, wanted: Option<&str>) -> Result<PathBuf, String> {
     if let Some(f) = crate::plant::pages::forms().first() {
         return Ok(PathBuf::from(&f.path));
     }
-    let s = w.doc.session.as_ref().ok_or("Kein Schema geöffnet.")?;
+    let Some(s) = w.doc.session.as_ref() else { return Err("Kein Formular gefunden (Ordner „Formulare“).".into()) };
     let p = s.project().ok_or("Kein Projekt geöffnet.")?;
     let num = w.info().pages.iter().find(|x| x.kind == "elektro").map(|x| x.num).ok_or("Kein Formular gefunden (Ordner „Formulare“) und kein Elektro-Blatt als Vorlage.")?;
     let f = p.page_path(num);
@@ -291,7 +291,7 @@ pub fn io_sheets(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     if !w.doc.is_open() {
         return out(w, false, "Kein Schema geöffnet.", vec![]);
     }
-    if w.doc.session.as_ref().map(|s| s.project().is_none()).unwrap_or(true) {
+    if !w.doc.has_project() {
         return out(w, false, "Das braucht ein Projekt mit Blättern (Projektschema).", vec![]);
     }
     let args = parse_args(arg);
@@ -307,40 +307,27 @@ pub fn io_sheets(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
             return out(w, false, e, vec![]);
         }
     }
-    let pats = patterns(w);
-    let pts = match pio::data_points(w.doc.session.as_mut().expect("schema open: checked above"), &pats) {
-        Ok(p) => p,
-        Err(e) => return out(w, false, e, vec![]),
-    };
-    if pts.is_empty() {
+    if w.doc.io_rows().is_empty() {
         return out(w, false, "Keine Datenpunkte gefunden. Steuergeräte festlegen (E/A-Modul: Name im Symbol oder Kennzeichen).", vec![]);
     }
     let form = match list_form(w, get(&args, &["form", "formular"])) {
         Ok(f) => f,
         Err(e) => return out(w, false, e, vec![]),
     };
-    if w.doc.ensure_kp().is_none() {
+    let spec = match w.doc.list_table_spec("eingabe") {
+        Ok(spec) => spec,
+        Err(e) => return out(w, false, e, vec![]),
+    };
+    if w.doc.session.is_some() && w.doc.ensure_kp().is_none() {
         return out(w, false, "Das braucht ein geöffnetes Schema.", vec![]);
     }
-    let kp = w.doc.kp.as_ref().expect("plant model there: ensure_kp above");
-    let spec = pio::io_table(&pts, kp);
-    let existing = kp.table_pages.get("io").cloned().unwrap_or_default();
-    w.doc.checkpoint();
-    w.doc.mark_side();
-    let r = w.doc.session.as_mut().expect("schema open: exec_arg checks is_open before every command").write_table_pages(first, &existing, &spec, &form);
-    match r {
-        Ok(list) => {
-            w.doc.touch_all();
-            w.doc.kp.as_mut().expect("plant model there: ensure_kp above").table_pages.insert("io".into(), list.clone());
+    match w.write_table_on("io", &spec, &form, Some(first)) {
+        Ok(o) => {
             kp_changed(w);
             w.doc.lists.io = None;
-            let nums = list.iter().map(|p| p.to_string()).collect::<Vec<_>>().join(", ");
-            out(w, true, format!("E/A-Liste auf Blatt {nums} geschrieben ({} Zeilen). Erneut ausführen ersetzt das Blatt.", spec.rows.len()), w.doc.page_nums())
+            out(w, true, o.message, w.doc.page_nums())
         }
-        Err(e) => {
-            w.rollback();
-            out(w, false, format!("Blatt konnte nicht geschrieben werden: {e}"), vec![])
-        }
+        Err(e) => out(w, false, e, vec![]),
     }
 }
 

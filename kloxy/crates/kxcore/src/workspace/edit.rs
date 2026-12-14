@@ -131,6 +131,37 @@ impl Document {
         })
     }
 
+    /// [`Document::edit`] for the sheets a list was written to: the closure gets the sheets of the last run (`key`) and
+    /// gives the sheets it used, which are kept as the new run. The marks are part of the step on either store (the sidecar
+    /// of an EWF project, the project record of a kloxy project).
+    pub fn edit_tables(
+        &mut self,
+        key: &str,
+        f: impl FnOnce(&mut dyn kxmodel::edit::Schematic, &[kxmodel::SheetId]) -> Result<Vec<kxmodel::SheetId>, EditError>,
+    ) -> Result<Edited<Vec<i64>>, EditError> {
+        if self.session.is_some() {
+            let numbers = self.kp.as_ref().and_then(|k| k.table_pages.get(key).cloned()).unwrap_or_default();
+            let ids: Vec<kxmodel::SheetId> = numbers.iter().filter_map(|n| self.session.as_ref().and_then(|s| s.sheet_id(*n))).collect();
+            let done = self.edit_ewf(0, false, |s| f(s, &ids).map(|used| kxdocs::lists::numbers_of(s, &used)))?;
+            if self.kp.as_ref().is_some_and(|k| k.table_pages.get(key) != Some(&done.value)) {
+                self.mark_side();
+                if let Some(kp) = self.kp.as_mut() {
+                    kp.table_pages.insert(key.to_string(), done.value.clone());
+                }
+            }
+            return Ok(done);
+        }
+        if self.kloxy.is_none() {
+            return Err(EditError::Refused("Kein Schema geöffnet.".into()));
+        }
+        self.edit_kloxy(0, false, |k| {
+            let ids = k.table_sheets(key);
+            let used = f(k, &ids)?;
+            k.set_table_sheets(key, &used);
+            Ok(kxdocs::lists::numbers_of(k, &used))
+        })
+    }
+
     /// [`Document::edit_joined`] on the kloxy project, for what only it can do (pasting its own clip).
     pub fn edit_kloxy<T>(&mut self, page: i64, join: bool, f: impl FnOnce(&mut kxkxp::store::Project) -> Result<T, EditError>) -> Result<Edited<T>, EditError> {
         self.ensure_follow_base();

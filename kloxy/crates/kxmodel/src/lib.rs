@@ -45,6 +45,7 @@ mod signal;
 pub mod sim;
 pub mod symbol;
 pub mod symtexts;
+pub mod table;
 pub mod termplan;
 pub mod tidy;
 pub mod wirelist;

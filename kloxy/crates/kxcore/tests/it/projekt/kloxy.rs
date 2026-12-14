@@ -3184,15 +3184,15 @@ fn listed(w: &mut Workspace, id: &str) -> Result<Listed, String> {
     Ok((d.title, d.headers, d.rows, d.refs.into_iter().map(|r| (r.syms, r.page)).collect()))
 }
 
-/// The evaluations over devices, sheets, cable cores and connections give the same lists, answers and CSV files on both
-/// stores; those over terminals, sheet functions and data points and the table sheet need the EWF session.
+/// The evaluations over devices, terminals, sheets, sheet functions, cable cores and connections give the same lists,
+/// answers and CSV files on both stores.
 #[test]
 fn evaluations_read_the_model_on_a_kloxy_schematic_as_on_its_original() {
     let _einst = kxcore::settings::SettingsHere::enter();
     let (mut ewf, mut k, p) = pair("kxs-eval");
     let kinds = same_answer(&mut ewf, &mut k, "eval.list", None);
     assert!(kinds.ok && kinds.message.contains("Bauteilliste"), "{}", kinds.message);
-    for id in ["geraete", "stueck", "kabel", "adern", "verbindungen", "bauteile"] {
+    for id in ["geraete", "stueck", "kabel", "adern", "verbindungen", "bauteile", "klemmen", "anlagen"] {
         let (a, b) = (listed(&mut ewf, id), listed(&mut k, id));
         assert!(a.as_ref().is_ok_and(|d| !d.2.is_empty()), "{id} on EWF: {:?}", a.as_ref().map(|d| d.2.len()));
         assert_eq!(a, b, "the list {id}");
@@ -3204,13 +3204,6 @@ fn evaluations_read_the_model_on_a_kloxy_schematic_as_on_its_original() {
             assert!(r.ok, "{id}: {}", r.message);
         }
         assert_eq!(std::fs::read(&files[0]).unwrap(), std::fs::read(&files[1]).unwrap(), "the CSV of {id}");
-    }
-    let sheets = (listed(&mut ewf, "anlagen"), listed(&mut k, "anlagen"));
-    assert!(sheets.0.is_ok() && sheets.1.as_ref().is_err_and(|e| e == kxcore::commands::EWF_ONLY), "{:?}", sheets.1.as_ref().map(|d| d.2.len()));
-    for arg in ["art=klemmen", "art=datenpunkte", "art=bauteile;blatt=ja"] {
-        let (a, b) = (kxcore::exec_arg(&mut ewf, "eval.list", Some(arg)), kxcore::exec_arg(&mut k, "eval.list", Some(arg)));
-        assert!(a.ok, "{arg}: {}", a.message);
-        assert!(!b.ok && b.message == kxcore::commands::EWF_ONLY, "{arg}: {}", b.message);
     }
     assert!(!same_answer(&mut ewf, &mut k, "eval.list", Some("art=gibtesnicht")).ok);
     assert!(!k.flags().can_undo && !k.info().dirty, "evaluations change nothing");
@@ -3575,16 +3568,159 @@ fn the_io_commands_are_the_same_on_a_kloxy_schematic_as_on_its_original() {
     assert_eq!(apart(&k, &ewf, 104), Apart::default());
 }
 
-/// The I/O sheets are written in EWF's format; a kloxy schematic keeps its I/O list as a list and answers that, changing nothing.
+/// The sheets a list was written to on one store: the numbers the project keeps for `key`, and per sheet its title, its
+/// texts (with weight) and the number of lines.
+type TableState = Vec<(i64, String, Vec<(String, bool)>, usize)>;
+
+fn table_state(w: &Workspace, key: &str) -> (Vec<i64>, TableState) {
+    let marks = match &w.doc.kloxy {
+        Some(k) => kxdocs::lists::numbers_of(k, &k.table_sheets(key)),
+        None => w.doc.kp.as_ref().and_then(|p| p.table_pages.get(key).cloned()).unwrap_or_default(),
+    };
+    let sheets = marks
+        .iter()
+        .map(|n| {
+            let m = w.doc.model(*n).expect("a marked sheet");
+            (*n, w.info().pages.iter().find(|p| p.num == *n).map(|p| p.title.clone()).unwrap_or_default(), m.texts.iter().map(|t| (t.text.clone(), t.bold)).collect(), m.shapes.len())
+        })
+        .collect();
+    (marks, sheets)
+}
+
+/// A list written as table sheets is the same on both stores: the numbers kept for it, the title, texts and lines of
+/// every sheet, the answer; one undo step takes it all back, one redo brings it again, and a second run replaces the sheets.
 #[test]
-fn the_io_sheets_still_need_an_ewf_project() {
+fn table_sheets_of_a_list_are_the_same_on_a_kloxy_schematic_as_on_its_original_with_undo() {
     let _einst = kxcore::settings::SettingsHere::enter();
-    let (_ewf, mut k, _p) = pair("kxs-io-sheets");
-    let start = k.doc.model(103).unwrap().order.clone();
-    let r = kxcore::exec_arg(&mut k, "io.sheets", None);
-    assert!(!r.ok && r.message == kxcore::commands::EWF_ONLY, "{}", r.message);
-    assert_eq!(k.doc.model(103).unwrap().order, start);
+    let (mut ewf, mut k, _p) = pair("kxs-tables");
+    let pages = ewf.doc.page_nums();
+    assert_eq!(pages, k.doc.page_nums());
+    for (arg, key) in [("art=bauteile;blatt=ja", "parts"), ("art=adern;blatt=ja", "adern")] {
+        let r = same_answer(&mut ewf, &mut k, "eval.list", Some(arg));
+        assert!(r.ok && r.message.contains("geschrieben"), "{arg}: {}", r.message);
+        let (a, b) = (table_state(&ewf, key), table_state(&k, key));
+        assert!(!a.0.is_empty() && a.0.iter().all(|n| !pages.contains(n)), "{arg}: new sheets {:?}", a.0);
+        assert_eq!(a, b, "{arg}");
+        assert!(a.1.iter().all(|s| s.2.iter().any(|t| t.1) && s.3 > 0), "every sheet has a header and a line under it");
+        assert!(k.flags().can_undo && k.info().dirty);
+        // again: the same sheets, no further ones
+        let all = ewf.doc.page_nums().len();
+        assert!(same_answer(&mut ewf, &mut k, "eval.list", Some(arg)).ok);
+        assert_eq!((table_state(&ewf, key), ewf.doc.page_nums().len()), (a.clone(), all));
+        assert_eq!(table_state(&k, key), a);
+        assert_eq!(k.doc.page_nums().len(), all);
+    }
+    // the steps back: both runs of both lists, then nothing is left
+    for _ in 0..4 {
+        assert!(exec(&mut ewf, "edit.undo").ok && exec(&mut k, "edit.undo").ok);
+    }
+    assert_eq!((ewf.doc.page_nums(), k.doc.page_nums()), (pages.clone(), pages.clone()));
+    assert!(table_state(&ewf, "parts").0.is_empty() && table_state(&k, "parts").0.is_empty() && table_state(&k, "adern").0.is_empty());
+    assert!(!k.flags().can_undo);
+    let first = table_state(&ewf, "parts");
+    assert!(exec(&mut ewf, "edit.redo").ok && exec(&mut k, "edit.redo").ok);
+    assert_eq!(table_state(&ewf, "parts"), table_state(&k, "parts"));
+    assert!(!table_state(&k, "parts").0.is_empty() && first.0.is_empty());
+}
+
+/// Without a data point the I/O sheets are refused alike and nothing is written.
+#[test]
+fn the_io_sheets_without_a_data_point_are_refused_on_both_stores() {
+    let _einst = kxcore::settings::SettingsHere::enter();
+    let (mut ewf, mut k, _p) = pair("kxs-io-sheets-none");
+    let r = same_answer(&mut ewf, &mut k, "io.sheets", None);
+    assert!(!r.ok && r.message.contains("Keine Datenpunkte"), "{}", r.message);
     assert!(!k.flags().can_undo && !k.info().dirty);
+}
+
+/// A list that is a list object in EWF has no table sheet, on either store.
+#[test]
+fn a_list_object_is_no_table_sheet_on_either_store() {
+    let _einst = kxcore::settings::SettingsHere::enter();
+    let (mut ewf, mut k, _p) = pair("kxs-table-object");
+    let r = same_answer(&mut ewf, &mut k, "eval.list", Some("art=klemmen;blatt=ja"));
+    assert!(!r.ok && !k.flags().can_undo, "{}", r.message);
+}
+
+/// The words an output shows, sorted: the table and the title block.
+fn words(items: &[kxmodel::draw::Item]) -> Vec<String> {
+    let mut out: Vec<String> = items
+        .iter()
+        .filter_map(|i| match &i.prim {
+            kxmodel::draw::Prim::Text { text, .. } if !text.trim().is_empty() => Some(text.clone()),
+            _ => None,
+        })
+        .collect();
+    out.sort();
+    out
+}
+
+/// The pages of the PDF of a list show what the sheets written into the project show, title block and logo included,
+/// on both stores; the PDF of a list object is laid out the same.
+#[test]
+fn the_pdf_of_a_list_shows_the_title_block_of_its_sheets_on_both_stores() {
+    let _einst = kxcore::settings::SettingsHere::enter();
+    let (mut ewf, mut k, _p) = pair("kxs-pdf-block");
+    let mut first_words = Vec::new();
+    for w in [&mut ewf, &mut k] {
+        for kind in ["adern", "geraete"] {
+            let (pages, rows) = w.doc.list_pdf_pages(kind, None).unwrap();
+            assert!(rows > 0 && !pages.is_empty(), "{kind}");
+            let first = w.doc.next_page_num();
+            let written = w.list_write(kind).unwrap();
+            assert_eq!((written.pages.len(), written.pages[0]), (pages.len(), first), "{kind}");
+            for (n, page) in pages.iter().enumerate() {
+                let sheet = w.doc.page_items(written.pages[n]);
+                assert_eq!(words(&page.items), words(&sheet), "{kind}: page {n}");
+            }
+            if kind == "adern" {
+                first_words.push(words(&pages[0].items));
+            }
+            assert!(w.undo());
+        }
+        let (terminals, _) = w.doc.list_pdf_pages("klemmen", None).unwrap();
+        assert!(!terminals.is_empty());
+    }
+    assert_eq!(first_words[0], first_words[1], "the same page on both stores");
+    assert!(first_words[0].iter().any(|t| t == "Firma AG"), "the logo is in the title block");
+}
+
+/// The I/O sheets are the same on both stores: the same sheets and texts, replaced when run again, one undo step.
+#[test]
+fn the_io_sheets_are_the_same_on_a_kloxy_schematic_as_on_its_original() {
+    let _einst = kxcore::settings::SettingsHere::enter();
+    let (mut ewf, mut k, _p) = pair_with("kxs-io-sheets", |w| {
+        assert!(kxcore::exec_arg(w, "proj.tagrule", Some("nummer")).ok);
+        add_controller(w);
+        add_free_channel(w);
+    });
+    let pages = ewf.doc.page_nums();
+    let r = same_answer(&mut ewf, &mut k, "io.sheets", None);
+    assert!(r.ok && r.message.contains("E/A-Liste auf Blatt"), "{}", r.message);
+    // the data point list is the same on both stores
+    let points = (listed(&mut ewf, "datenpunkte"), listed(&mut k, "datenpunkte"));
+    assert!(points.0.as_ref().is_ok_and(|d| !d.2.is_empty()), "{:?}", points.0.as_ref().map(|d| d.2.len()));
+    assert_eq!(points.0, points.1);
+    let (a, b) = (table_state(&ewf, "io"), table_state(&k, "io"));
+    assert!(!a.0.is_empty() && a.1[0].2.iter().any(|t| t.0 == "Datenpunkt" && t.1), "{:?}", a.1[0].2);
+    assert!(a.1.iter().any(|s| s.2.iter().any(|t| t.0.contains("-SPS"))), "the controller in the channel column");
+    assert_eq!(a, b);
+    // wrong input is refused alike and changes nothing
+    for arg in ["erstes=abc", "form=C:/gibt/es/nicht.ewp"] {
+        let r = same_answer(&mut ewf, &mut k, "io.sheets", Some(arg));
+        assert!(!r.ok, "{arg}: {}", r.message);
+    }
+    assert_eq!(table_state(&k, "io"), b);
+    // again: replaced; then back to the controllers and the wire, and to the start
+    let sheets = ewf.doc.page_nums().len();
+    assert!(same_answer(&mut ewf, &mut k, "io.sheets", None).ok);
+    assert_eq!((table_state(&ewf, "io"), ewf.doc.page_nums().len()), (b.clone(), sheets));
+    assert_eq!((table_state(&k, "io"), k.doc.page_nums().len()), (b, sheets));
+    for _ in 0..2 {
+        assert!(exec(&mut ewf, "edit.undo").ok && exec(&mut k, "edit.undo").ok);
+    }
+    assert_eq!((ewf.doc.page_nums(), k.doc.page_nums()), (pages.clone(), pages));
+    assert!(table_state(&k, "io").0.is_empty() && table_state(&ewf, "io").0.is_empty());
 }
 
 /// Wires arranged on both stores come out the same (wires and dots), and one undo step takes the arranging back.
