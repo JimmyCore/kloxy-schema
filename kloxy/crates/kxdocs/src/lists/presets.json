@@ -107,5 +107,37 @@
       { "header": "Verdrahtung", "value": { "field": "wiring" }, "format": { "empty": "–" }, "width": 1.5 },
       { "header": "Inbetriebnahme", "value": { "field": "commissioning" }, "format": { "empty": "–" }, "width": 1.5 }
     ]
+  },
+  {
+    "id": "ausgabeliste",
+    "title": "Ausgabeliste",
+    "subject": "issued_doc",
+    "sort": [{ "value": { "field": "document.number" }, "natural": true }, { "value": { "field": "issue.date" } }],
+    "columns": [
+      { "header": "Dokument", "value": { "field": "document.number" }, "width": 0.8 },
+      { "header": "Titel", "value": { "field": "document.title" }, "width": 2.5 },
+      { "header": "DCC", "value": { "field": "document.dcc" }, "width": 0.6 },
+      { "header": "Empfänger", "value": { "field": "issue.to.company.name" }, "width": 1.8 },
+      { "header": "Datum", "value": { "field": "issue.date" }, "width": 0.9 },
+      { "header": "Zweck", "value": { "lookup": { "path": "issue.purpose", "table": { "approval": "Zur Prüfung", "execution": "Zur Ausführung", "as-built": "Revision (as built)", "information": "Zur Kenntnis" } } }, "width": 1.3 },
+      { "header": "Index versandt", "value": { "field": "revision" }, "width": 0.7 },
+      { "header": "Index aktuell", "value": { "field": "document.revision" }, "width": 0.7 },
+      { "header": "Stand", "value": { "if": { "when": { "path": "outdated", "in": ["true"] }, "then": { "text": "überholt" }, "else": { "text": "aktuell" } } }, "width": 0.8 }
+    ]
+  },
+  {
+    "id": "raumliste",
+    "title": "Raumliste",
+    "subject": "space",
+    "filter": [{ "path": "kind", "in": ["room"] }],
+    "sort": [{ "value": { "field": "code" }, "natural": true }],
+    "columns": [
+      { "header": "Raum", "value": { "field": "code" }, "width": 0.8 },
+      { "header": "Name", "value": { "field": "name" }, "width": 2 },
+      { "header": "Geschoss", "value": { "field": "parent.code" }, "width": 0.8 },
+      { "header": "Nutzung", "value": { "field": "usage" }, "width": 1.2 },
+      { "header": "Fläche m²", "value": { "field": "area_m2" }, "format": { "empty": "–" }, "width": 0.8 },
+      { "header": "Höhe m", "value": { "field": "height_m" }, "format": { "empty": "–" }, "width": 0.7 }
+    ]
   }
 ]

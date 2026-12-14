@@ -25,6 +25,10 @@ export interface SpaceRow {
   register_id: string;
   from_ifc: boolean;
   location: string;
+  area_m2: number | null;
+  height_m: number | null;
+  /** What the IFC model left open for a room, as a short note. */
+  missing: string | null;
 }
 
 export type Scope = "planning" | "supply" | "mounting" | "wiring" | "commissioning";
@@ -79,6 +83,8 @@ export interface SpaceIn {
   usage: string;
   address: Address;
   register_id: string;
+  area_m2: number | null;
+  height_m: number | null;
 }
 
 export interface PlantIn {
@@ -236,7 +242,7 @@ export function devicesOf(pairs: DevicePair[]): DeviceScopesIn[] {
 
 export const emptyAddress = (): Address => ({ street: "", postcode: "", place: "", region: "", country: "" });
 
-export const spaceIn = (s: SpaceRow): SpaceIn => ({ kind: s.kind, parent: s.parent, code: s.code, name: s.name, usage: s.usage, address: { ...s.address }, register_id: s.register_id });
+export const spaceIn = (s: SpaceRow): SpaceIn => ({ kind: s.kind, parent: s.parent, code: s.code, name: s.name, usage: s.usage, address: { ...s.address }, register_id: s.register_id, area_m2: s.area_m2, height_m: s.height_m });
 
 export const plantIn = (p: PlantRow): PlantIn => ({ code: p.code, name: p.name, function: p.function, trade: p.trade, progress: p.progress, serves: [...p.serves], scopes: p.scopes.map((s) => ({ ...s })), pairs: pairsOf(p.devices) });
 

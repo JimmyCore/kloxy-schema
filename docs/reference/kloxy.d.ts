@@ -582,7 +582,7 @@ declare const kx: {
     title?: string;
   }): any;
   /**
-   * Liest das Projekt (die Projektdatei neben dem Schema). Ohne 'what': Nummer, Name und Zahlen. Mit 'what': parties (Beteiligte mit Rolle und Ansprechpartnern, dazu die möglichen Rollen), plants (Anlagen mit Gewerk, Stand und wer welche Leistung übernimmt), spaces (Gebäude, Geschosse, Räume), offers, orders oder attributes (mit 'of': project, =H12 oder Raumcode: die Merkmale der Firma und ihre Werte).
+   * Liest das Projekt (die Projektdatei neben dem Schema). Ohne 'what': Nummer, Name und Zahlen. Mit 'what': parties (Beteiligte mit Rolle und Ansprechpartnern, dazu die möglichen Rollen), plants (Anlagen mit Gewerk, Stand und wer welche Leistung übernimmt), spaces (Gebäude, Geschosse, Räume), offers, orders, documents (Dokumente mit Nummer, Revision, Stand und je Beteiligtem die Revision, die er hat, 'outdated' wenn es eine neuere gibt), issues (Planversand: an wen, wann, welche Dokumente in welcher Revision) oder attributes (mit 'of': project, =H12 oder Raumcode: die Merkmale der Firma und ihre Werte).
    */
   read_project(args?: {
     /**
@@ -590,7 +590,7 @@ declare const kx: {
      */
     of?: string;
     /**
-     * parties, plants, spaces, offers, orders oder attributes; leer = Übersicht
+     * parties, plants, spaces, offers, orders, documents, issues oder attributes; leer = Übersicht
      */
     what?: string;
   }): any;

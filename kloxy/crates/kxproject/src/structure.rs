@@ -38,6 +38,12 @@ pub struct Space {
     pub register_id: String,
     /// use of a room or zone (`Technik`, `Büro`)
     pub usage: String,
+    /// net floor area of a room or zone in m²; from the IFC model when it is linked
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub area_m2: Option<f64>,
+    /// clear height of a room in m; from the IFC model when it is linked
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub height_m: Option<f64>,
     /// GlobalId of the object in an imported IFC model
     pub ifc_guid: String,
 }

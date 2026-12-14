@@ -14,7 +14,12 @@ enum P {
     Str(String),
     Ref(u32),
     List(Vec<P>),
-    /// `$`, `*`, enums and numbers: nothing the structure reads
+    Num(f64),
+    /// `.METRE.`, without the dots
+    Enum(String),
+    /// a typed value: `IFCAREAMEASURE(12.5)`
+    Typed(String, Vec<P>),
+    /// `$`, `*`
     Other,
 }
 
@@ -30,6 +35,22 @@ impl P {
         match self {
             P::Ref(r) => Some(*r),
             _ => None,
+        }
+    }
+
+    /// A number, also inside a typed value.
+    fn num(&self) -> Option<f64> {
+        match self {
+            P::Num(n) => Some(*n),
+            P::Typed(_, inner) => inner.first().and_then(P::num),
+            _ => None,
+        }
+    }
+
+    fn word(&self) -> &str {
+        match self {
+            P::Enum(e) => e,
+            _ => "",
         }
     }
 
@@ -78,6 +99,10 @@ pub struct IfcSpace {
     pub address: Address,
     /// `LandTitleNumber` of a site (the EGRID in Switzerland)
     pub register_id: String,
+    /// net floor area in m² (`Qto_SpaceBaseQuantities`, `Pset_SpaceCommon`); a zone without its own sums its rooms
+    pub area_m2: Option<f64>,
+    /// clear height of a room in m
+    pub height_m: Option<f64>,
     /// GlobalId of the part it lies in
     pub parent: Option<String>,
 }
@@ -124,6 +149,8 @@ pub fn read(text: &str) -> Result<IfcStructure, IfcError> {
                 usage: if matches!(kind, SpaceKind::Room | SpaceKind::Zone) { e.at(4).text() } else { String::new() },
                 address,
                 register_id: if kind == SpaceKind::Site { e.at(12).text() } else { String::new() },
+                area_m2: None,
+                height_m: None,
                 parent: None,
             },
         );
@@ -131,6 +158,7 @@ pub fn read(text: &str) -> Result<IfcStructure, IfcError> {
     if parts.is_empty() {
         return Err(IfcError("Das IFC-Modell hat keine Gebäudestruktur (kein Areal, Gebäude, Geschoss oder Raum).".into()));
     }
+    measures(&entities, &mut parts);
     // who lies in whom, and which rooms a zone groups
     let mut up: HashMap<u32, u32> = HashMap::new();
     let mut members: HashMap<u32, Vec<u32>> = HashMap::new();
@@ -194,6 +222,15 @@ pub fn read(text: &str) -> Result<IfcStructure, IfcError> {
     };
     let mut order: Vec<u32> = parent.keys().copied().collect();
     order.sort_by_key(|n| (depth(*n), *n));
+    // a zone without an area of its own: the sum of its rooms
+    for (zone, rooms) in &members {
+        if parts.get(zone).is_some_and(|z| z.area_m2.is_none()) {
+            let areas: Vec<f64> = rooms.iter().filter_map(|r| parts.get(r).and_then(|x| x.area_m2)).collect();
+            if !areas.is_empty() && areas.len() == rooms.len() {
+                parts.get_mut(zone).expect("checked").area_m2 = Some(areas.iter().sum());
+            }
+        }
+    }
     let spaces = order
         .into_iter()
         .map(|n| {
@@ -203,6 +240,108 @@ pub fn read(text: &str) -> Result<IfcStructure, IfcError> {
         })
         .collect();
     Ok(IfcStructure { spaces, notes })
+}
+
+/// What a room lacks of its measures, for the user: `Fläche`, `Höhe` or both; `None` when it has both or is no room.
+pub fn missing_measures(s: &crate::Space) -> Option<&'static str> {
+    if s.kind != SpaceKind::Room {
+        return None;
+    }
+    match (s.area_m2.is_some(), s.height_m.is_some()) {
+        (true, true) => None,
+        (false, true) => Some("Fläche fehlt"),
+        (true, false) => Some("Höhe fehlt"),
+        (false, false) => Some("Fläche und Höhe fehlen"),
+    }
+}
+
+/// The factor of an SI prefix (`MILLI` → 0.001).
+fn prefix(word: &str) -> f64 {
+    match word {
+        "MILLI" => 1e-3,
+        "CENTI" => 1e-2,
+        "DECI" => 1e-1,
+        "KILO" => 1e3,
+        _ => 1.0,
+    }
+}
+
+/// Area and height of the parts from their quantity and property sets, in m² and m. The names earlier in the lists
+/// win: net before gross, finished ceiling before raw height.
+fn measures(entities: &HashMap<u32, Entity>, parts: &mut HashMap<u32, IfcSpace>) {
+    const AREAS: [&str; 4] = ["NetFloorArea", "NetPlannedArea", "GrossFloorArea", "GrossPlannedArea"];
+    const HEIGHTS: [&str; 3] = ["FinishCeilingHeight", "Height", "ClearHeight"];
+    // the units of the project, and those a quantity names itself
+    let factor = |e: &Entity, area: bool| {
+        let f = prefix(e.at(2).word());
+        if area {
+            f * f
+        } else {
+            f
+        }
+    };
+    let (mut length, mut area) = (1.0, 1.0);
+    let assigned = entities.values().filter(|e| e.ty == "IFCUNITASSIGNMENT").flat_map(|e| e.at(0).refs());
+    for e in assigned.filter_map(|u| entities.get(&u)).filter(|e| e.ty == "IFCSIUNIT") {
+        match e.at(1).word() {
+            "LENGTHUNIT" => length = factor(e, false),
+            "AREAUNIT" => area = factor(e, true),
+            _ => {}
+        }
+    }
+    let unit = |r: Option<u32>, area_unit: bool, default: f64| r.and_then(|r| entities.get(&r)).filter(|u| u.ty == "IFCSIUNIT").map(|u| factor(u, area_unit)).unwrap_or(default);
+    // per part: (rank, value) of the best area and height found
+    type Best = Option<(usize, f64)>;
+    let mut found: HashMap<u32, (Best, Best)> = HashMap::new();
+    for rel in entities.values().filter(|e| e.ty == "IFCRELDEFINESBYPROPERTIES") {
+        let objects: Vec<u32> = rel.at(4).refs().into_iter().filter(|o| parts.contains_key(o)).collect();
+        let Some(def) = rel.at(5).reference().and_then(|d| entities.get(&d)) else { continue };
+        let mut values: Vec<(&str, bool, f64)> = Vec::new();
+        match def.ty.as_str() {
+            "IFCELEMENTQUANTITY" => {
+                for q in def.at(5).refs().into_iter().filter_map(|q| entities.get(&q)) {
+                    let is_area = q.ty == "IFCQUANTITYAREA";
+                    if !is_area && q.ty != "IFCQUANTITYLENGTH" {
+                        continue;
+                    }
+                    if let Some(v) = q.at(3).num() {
+                        let f = unit(q.at(2).reference(), is_area, if is_area { area } else { length });
+                        values.push((AREAS.iter().chain(HEIGHTS.iter()).find(|n| q.at(0).text() == **n).copied().unwrap_or(""), is_area, v * f));
+                    }
+                }
+            }
+            "IFCPROPERTYSET" => {
+                for q in def.at(4).refs().into_iter().filter_map(|q| entities.get(&q)).filter(|q| q.ty == "IFCPROPERTYSINGLEVALUE") {
+                    let (P::Typed(kind, _), Some(v)) = (q.at(2), q.at(2).num()) else { continue };
+                    let is_area = kind == "IFCAREAMEASURE";
+                    if !is_area && !kind.contains("LENGTHMEASURE") {
+                        continue;
+                    }
+                    let f = unit(q.at(3).reference(), is_area, if is_area { area } else { length });
+                    values.push((AREAS.iter().chain(HEIGHTS.iter()).find(|n| q.at(0).text() == **n).copied().unwrap_or(""), is_area, v * f));
+                }
+            }
+            _ => continue,
+        }
+        for (name, is_area, v) in values {
+            let rank = if is_area { AREAS.iter().position(|n| *n == name) } else { HEIGHTS.iter().position(|n| *n == name) };
+            let Some(rank) = rank else { continue };
+            for o in &objects {
+                let slot = found.entry(*o).or_default();
+                let best = if is_area { &mut slot.0 } else { &mut slot.1 };
+                if best.is_none_or(|(r, _)| rank < r) {
+                    *best = Some((rank, v));
+                }
+            }
+        }
+    }
+    let round = |v: f64| (v * 1000.0).round() / 1000.0;
+    for (n, (a, h)) in found {
+        if let Some(p) = parts.get_mut(&n) {
+            p.area_m2 = a.map(|(_, v)| round(v));
+            p.height_m = h.map(|(_, v)| round(v));
+        }
+    }
 }
 
 fn label(s: &IfcSpace) -> String {
@@ -309,26 +448,41 @@ fn list(c: &[char], mut i: usize) -> Result<(Vec<P>, usize), IfcError> {
                 }
                 out.push(c[start..i].iter().collect::<String>().parse().map(P::Ref).unwrap_or(P::Other));
             }
-            Some(_) => {
-                // `$`, `*`, `.ENUM.`, numbers and typed values like IFCLABEL('x'): skipped as a whole
-                let mut depth = 0;
-                while let Some(ch) = c.get(i) {
-                    match ch {
-                        '(' => depth += 1,
-                        ')' if depth == 0 => break,
-                        ')' => depth -= 1,
-                        ',' if depth == 0 => break,
-                        '\'' => {
-                            i += 1;
-                            while i < c.len() && !(c[i] == '\'' && c.get(i + 1) != Some(&'\'')) {
-                                i += if c[i] == '\'' { 2 } else { 1 };
-                            }
-                        }
-                        _ => {}
-                    }
+            Some('.') if c.get(i + 1).is_some_and(|ch| ch.is_ascii_alphabetic()) => {
+                let start = i + 1;
+                i = start;
+                while i < c.len() && c[i] != '.' {
                     i += 1;
                 }
-                out.push(P::Other);
+                out.push(P::Enum(c[start..i].iter().collect::<String>().to_ascii_uppercase()));
+                i += 1;
+            }
+            Some(ch) if ch.is_ascii_alphabetic() => {
+                // a typed value: its name, then its parameters
+                let start = i;
+                while i < c.len() && (c[i].is_ascii_alphanumeric() || c[i] == '_') {
+                    i += 1;
+                }
+                let name: String = c[start..i].iter().collect::<String>().to_ascii_uppercase();
+                while i < c.len() && c[i].is_whitespace() {
+                    i += 1;
+                }
+                if c.get(i) == Some(&'(') {
+                    let (inner, next) = list(c, i + 1)?;
+                    out.push(P::Typed(name, inner));
+                    i = next;
+                } else {
+                    out.push(P::Other);
+                }
+            }
+            Some(_) => {
+                // `$`, `*` and numbers
+                let start = i;
+                while i < c.len() && !matches!(c[i], ',' | ')') {
+                    i += 1;
+                }
+                let token: String = c[start..i].iter().collect::<String>();
+                out.push(token.trim().parse::<f64>().map(P::Num).unwrap_or(P::Other));
             }
         }
     }
@@ -381,6 +535,8 @@ pub struct Imported {
     pub updated: usize,
     /// parts imported before that the model no longer has; they stay (German labels)
     pub missing: Vec<String>,
+    /// rooms the model gives no area or no height (German labels)
+    pub incomplete: Vec<String>,
     /// what could not be taken as the model has it (German)
     pub notes: Vec<String>,
 }
@@ -391,6 +547,9 @@ impl Imported {
         let mut out = format!("IFC: {} neu, {} nachgeführt", self.added, self.updated);
         if !self.missing.is_empty() {
             out.push_str(&format!(", {} nicht mehr im Modell (bleiben)", self.missing.len()));
+        }
+        if !self.incomplete.is_empty() {
+            out.push_str(&format!(", {} Räume ohne Fläche oder Höhe", self.incomplete.len()));
         }
         if !self.notes.is_empty() {
             out.push_str(&format!(", {} Hinweise", self.notes.len()));
@@ -424,6 +583,9 @@ fn import_into(p: &mut Project, model: &IfcStructure, deltas: &mut Vec<Delta>) -
         s.parent = parent;
         s.name = m.name.clone();
         s.usage = m.usage.clone();
+        // area and height follow the model
+        s.area_m2 = m.area_m2;
+        s.height_m = m.height_m;
         s.ifc_guid = m.guid.clone();
         if m.address != Address::default() {
             s.address = m.address.clone();
@@ -442,6 +604,9 @@ fn import_into(p: &mut Project, model: &IfcStructure, deltas: &mut Vec<Delta>) -
         }
         if s.code != base {
             out.notes.push(format!("{} «{base}» gibt es dort schon: als «{}» übernommen.", m.kind.label(), s.code));
+        }
+        if m.kind == SpaceKind::Room && missing_measures(&s).is_some() {
+            out.incomplete.push(crate::structure::join(&s.code, &s.name));
         }
         match have {
             Some(id) if s != before => {
@@ -547,9 +712,12 @@ mod tests {
     }
 
     #[test]
-    fn parameters_skip_enums_numbers_and_typed_values() {
+    fn parameters_read_enums_numbers_and_typed_values() {
         let c: Vec<char> = "'a''b',#12,$,.ELEMENT.,(#1,#2),IFCLABEL('x,y'),3.5)".chars().collect();
         let (ps, _) = list(&c, 0).unwrap();
-        assert_eq!(ps, vec![P::Str("a'b".into()), P::Ref(12), P::Other, P::Other, P::List(vec![P::Ref(1), P::Ref(2)]), P::Other, P::Other]);
+        assert_eq!(
+            ps,
+            vec![P::Str("a'b".into()), P::Ref(12), P::Other, P::Enum("ELEMENT".into()), P::List(vec![P::Ref(1), P::Ref(2)]), P::Typed("IFCLABEL".into(), vec![P::Str("x,y".into())]), P::Num(3.5)]
+        );
     }
 }
