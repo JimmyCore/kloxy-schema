@@ -2,10 +2,9 @@
 
 use super::{page_of_sym, PrincipleLabel};
 use crate::plant::aggregates::PlantModel;
+use crate::sync::SyncStore;
 use kxewf::library::Article;
 use kxewf::session::chantext::{parse_aks, AksRule, ChanReport};
-use kxewf::session::Session;
-use kxmodel::Field;
 use std::collections::HashMap;
 
 /// Letters and digits of an AKS level (`TF21` → "TF", 21).
@@ -19,11 +18,10 @@ fn split_level(l: &str) -> Option<(String, u64)> {
 }
 
 /// Tag (empty if the device has none) and type of the electrical device `dev`.
-fn tag_and_type(s: &Session, dev: kxmodel::PlacementId) -> (String, String) {
-    let ix = s.index();
+fn tag_and_type<S: SyncStore + ?Sized>(s: &S, dev: kxmodel::PlacementId) -> (String, String) {
     let tag = s.tag_of(dev, page_of_sym(s, dev));
     let tag = if tag.starts_with("Sym ") { String::new() } else { tag };
-    (tag, ix.text(dev, &Field::Type).unwrap_or_default().trim().to_string())
+    (tag, s.devices().placement(dev).map(|p| p.article.trim().to_string()).unwrap_or_default())
 }
 
 /// The aggregate of the plant model an AKS names: the plant is the level before the last, code and
@@ -48,7 +46,7 @@ fn put_article(v: &mut HashMap<String, String>, a: &Article) {
 }
 
 /// The values for the patterns of a group with the AKS `aks`.
-pub fn values_for(s: &Session, plant: &PlantModel, chan: &ChanReport, articles: &[Article], aks: &str) -> HashMap<String, String> {
+pub fn values_for<S: SyncStore + ?Sized>(s: &S, plant: &PlantModel, chan: &ChanReport, articles: &[Article], aks: &str) -> HashMap<String, String> {
     let mut v: HashMap<String, String> = HashMap::new();
     v.insert("aks".into(), aks.to_string());
     if let Some(a) = aggregate_for(plant, aks) {
@@ -96,7 +94,14 @@ pub fn device_aks(chan: &ChanReport) -> Vec<String> {
 
 /// Values per AKS (upper case) for [`follow`]: for the AKS of every group and of every rename. They
 /// are made beforehand because [`follow`] changes the sheet while the values read it.
-pub fn collect_values(s: &Session, plant: &PlantModel, chan: &ChanReport, articles: &[Article], labels: &[PrincipleLabel], renames: &[(String, String)]) -> HashMap<String, HashMap<String, String>> {
+pub fn collect_values<S: SyncStore + ?Sized>(
+    s: &S,
+    plant: &PlantModel,
+    chan: &ChanReport,
+    articles: &[Article],
+    labels: &[PrincipleLabel],
+    renames: &[(String, String)],
+) -> HashMap<String, HashMap<String, String>> {
     let mut out = HashMap::new();
     for aks in labels.iter().filter(|l| l.ken.is_none() && !l.native).map(|l| l.aks.as_str()).chain(renames.iter().map(|r| r.1.as_str())) {
         out.entry(aks.to_ascii_uppercase()).or_insert_with(|| values_for(s, plant, chan, articles, aks));
@@ -119,7 +124,7 @@ pub fn label_key(l: &PrincipleLabel) -> String {
 
 /// Values of a group linked through the device (`Ken`): like [`values_for`] with the AKS (if there is one), plus
 /// tag, type and reference from the device itself.
-pub fn values_for_ken(s: &Session, plant: &PlantModel, chan: &ChanReport, articles: &[Article], aks: &str, ken: kxmodel::DeviceId) -> HashMap<String, String> {
+pub fn values_for_ken<S: SyncStore + ?Sized>(s: &S, plant: &PlantModel, chan: &ChanReport, articles: &[Article], aks: &str, ken: kxmodel::DeviceId) -> HashMap<String, String> {
     let mut v = if aks.trim().is_empty() { HashMap::new() } else { values_for(s, plant, chan, articles, aks) };
     let syms = crate::principle::xrefs::syms_of_ken(s, ken);
     let Some(&dev) = syms.first() else {

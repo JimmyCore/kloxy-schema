@@ -181,6 +181,6 @@ impl Document {
     }
 
     fn plant(&self) -> PlantModel {
-        self.kp.as_ref().map(|k| k.plant.clone()).unwrap_or_default()
+        self.plant_model().cloned().unwrap_or_default()
     }
 }

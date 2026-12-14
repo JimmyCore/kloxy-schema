@@ -17,6 +17,24 @@ use std::path::{Path, PathBuf};
 // ------------------------------------------------------------------ project file (sidecar)
 
 impl crate::workspace::Document {
+    /// The plant model: the one of the kloxy project, or the one of the sidecar of an EWF project (`None` while that
+    /// does not exist).
+    pub fn plant_model(&self) -> Option<&kxmodel::PlantModel> {
+        match &self.kloxy {
+            Some(k) => Some(k.plant()),
+            None => self.kp.as_ref().map(|k| &k.plant),
+        }
+    }
+
+    /// The open schematic as the store the principle commands read, on either store.
+    pub fn store(&self) -> Option<&dyn kxsdk::sync::SyncStore> {
+        match (&self.session, &self.kloxy) {
+            (Some(s), _) => Some(s),
+            (None, Some(k)) => Some(k),
+            _ => None,
+        }
+    }
+
     /// The plant model of the sidecar; when the file is missing it is made with the defaults (`None` without a
     /// schematic). It must be there before anything is written into it.
     pub fn ensure_kp(&mut self) -> Option<&mut KProject> {

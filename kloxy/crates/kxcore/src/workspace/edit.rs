@@ -92,12 +92,40 @@ impl Document {
     /// [`Document::edit`]; with `join` the edit becomes part of the last undo step (a key held down).
     pub fn edit_joined<T>(&mut self, page: i64, join: bool, f: impl FnOnce(&mut dyn Schematic) -> Result<T, EditError>) -> Result<Edited<T>, EditError> {
         if self.session.is_some() {
-            return self.edit_ewf(page, join, f);
+            return self.edit_ewf(page, join, |s| f(s));
         }
         if self.kloxy.is_none() {
             return Err(EditError::Refused("Kein Schema geöffnet.".into()));
         }
         self.edit_kloxy(page, join, |k| f(k))
+    }
+
+    /// [`Document::edit`] for what reads looks as well (the principle domain): the closure gets the store with them.
+    pub fn edit_sync<T>(&mut self, page: i64, f: impl FnOnce(&mut dyn kxsdk::sync::SyncStore) -> Result<T, EditError>) -> Result<Edited<T>, EditError> {
+        self.edit_plant(page, false, |s, _| f(s))
+    }
+
+    /// [`Document::edit_sync`] with the plant model too, and `join` as in [`Document::edit_joined`]. The model stays
+    /// changed only if the edit is not refused; on kloxy it is part of the undo step.
+    pub fn edit_plant<T>(&mut self, page: i64, join: bool, f: impl FnOnce(&mut dyn kxsdk::sync::SyncStore, &mut kxmodel::PlantModel) -> Result<T, EditError>) -> Result<Edited<T>, EditError> {
+        let mut plant = self.plant_model().cloned().unwrap_or_default();
+        if self.session.is_some() {
+            let done = self.edit_ewf(page, join, |s| f(s, &mut plant));
+            if done.is_ok() {
+                if let Some(kp) = self.kp.as_mut() {
+                    kp.plant = plant;
+                }
+            }
+            return done;
+        }
+        if self.kloxy.is_none() {
+            return Err(EditError::Refused("Kein Schema geöffnet.".into()));
+        }
+        self.edit_kloxy(page, join, |k| {
+            let value = f(k, &mut plant)?;
+            k.set_plant(plant);
+            Ok(value)
+        })
     }
 
     /// [`Document::edit_joined`] on the kloxy project, for what only it can do (pasting its own clip).
@@ -158,7 +186,7 @@ impl Document {
     /// [`Document::edit`] on the EWF session: the step is a checkpoint (none when `join`), what changed is what the
     /// transaction saw on the sheet; a change of the project file alone (a link in the register) counts as one. A
     /// refused edit is taken back whole, as on kloxy.
-    fn edit_ewf<T>(&mut self, page: i64, join: bool, f: impl FnOnce(&mut dyn Schematic) -> Result<T, EditError>) -> Result<Edited<T>, EditError> {
+    fn edit_ewf<T>(&mut self, page: i64, join: bool, f: impl FnOnce(&mut kxewf::session::Session) -> Result<T, EditError>) -> Result<Edited<T>, EditError> {
         if !join {
             self.checkpoint();
         }

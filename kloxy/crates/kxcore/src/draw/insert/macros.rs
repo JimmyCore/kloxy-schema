@@ -16,7 +16,7 @@ fn is_drawing(path: &Path) -> bool {
 }
 
 /// The drawing a macro file holds.
-pub(super) fn load_drawing(path: &Path) -> Result<Drawing, String> {
+pub(crate) fn load_drawing(path: &Path) -> Result<Drawing, String> {
     if is_drawing(path) {
         Drawing::load(path)
     } else {

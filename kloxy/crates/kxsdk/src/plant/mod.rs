@@ -7,3 +7,4 @@ pub mod navigator;
 pub mod numbering;
 pub mod reconcile;
 pub mod rename;
+pub mod sheets;

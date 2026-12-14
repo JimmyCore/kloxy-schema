@@ -3,10 +3,11 @@
 
 use super::{Step, Touch};
 use kxcatalog::Catalog;
-use kxewf::session::Session;
+use kxmodel::datapoints::DataPoint;
 use kxsdk::plant::aggregates::{self, PlantCatalog, PlantModel};
 use kxsdk::plant::reconcile::{self, Finding, Kind, Severity};
 use kxsdk::plant::rename;
+use kxsdk::sync::SyncStore;
 use serde::Serialize;
 
 /// An action for a finding: label and the `arg` that goes to `pr.reconcile`.
@@ -42,16 +43,14 @@ pub struct Run {
     pub cat: Option<Catalog>,
 }
 
-/// Compares model, catalog, schematic and wired data points (data points formed with the controller `patterns`).
-/// `None` without a project. Changes nothing.
-pub fn run(s: &mut Session, plant: &PlantModel, cat: Catalog, patterns: &[String]) -> Option<Run> {
+/// Compares model, catalog, schematic and the data points the project has wired (`points`, formed with the
+/// controllers). Changes nothing.
+pub fn run<S: SyncStore + ?Sized>(s: &S, plant: &PlantModel, cat: Catalog, points: &[DataPoint]) -> Run {
     let cat = (!cat.types.is_empty()).then_some(cat);
-    s.project()?;
-    let points = s.potentials().ok().map(|p| s.data_points_with(&p, patterns)).unwrap_or_default();
-    let wired = reconcile::wired_from(&points);
+    let wired = reconcile::wired_from(points);
     let findings = reconcile::reconcile(s, plant, cat.as_ref(), Some(&wired));
     let props = aggregates::scan(s, plant, cat.as_ref());
-    Some(Run { findings, props, cat })
+    Run { findings, props, cat }
 }
 
 fn act(label: impl Into<String>, arg: impl Into<String>, primary: bool) -> ReconAction {
@@ -136,7 +135,7 @@ fn some_cat(cat: &Catalog) -> Option<&Catalog> {
 }
 
 /// Adopts the column title `tag` of plant `anl` into the model.
-pub fn adopt(s: &mut Session, m: &mut PlantModel, cat: &Catalog, anl: &str, tag: &str) -> Step {
+pub fn adopt<S: SyncStore + ?Sized>(s: &S, m: &mut PlantModel, cat: &Catalog, anl: &str, tag: &str) -> Step {
     let cat = some_cat(cat);
     let Some(p) = aggregates::scan(s, m, cat).into_iter().find(|p| p.anl == anl && format!("{}{}", p.code, p.num) == tag) else {
         return Err(format!("{tag} steht in keinem Spaltentitel der Anlage ={anl} (oder ist schon im Modell).").into());
@@ -149,7 +148,7 @@ pub fn adopt(s: &mut Session, m: &mut PlantModel, cat: &Catalog, anl: &str, tag:
 }
 
 /// Adopts all new column titles into the model.
-pub fn adopt_all(s: &mut Session, m: &mut PlantModel, cat: &Catalog) -> Step {
+pub fn adopt_all<S: SyncStore + ?Sized>(s: &S, m: &mut PlantModel, cat: &Catalog) -> Step {
     let cat = some_cat(cat);
     let props = aggregates::scan(s, m, cat);
     let n = aggregates::adopt(m, cat, &props);
@@ -169,7 +168,7 @@ pub fn follow(m: &mut PlantModel, id: u32, num: Option<&str>, name: Option<&str>
 }
 
 /// Resets the column titles in the schematic to number and name of the model.
-pub fn reset_titles(s: &mut Session, m: &mut PlantModel, id: u32) -> Step {
+pub fn reset_titles<S: SyncStore + ?Sized>(s: &mut S, m: &mut PlantModel, id: u32) -> Step {
     let p = match rename::plan_reset_titles(s, m, id) {
         Ok(p) => p,
         Err(rename::RenameError::NothingToDo) => return Ok(("Die Spaltentitel stimmen schon.".into(), Touch::Nothing)),

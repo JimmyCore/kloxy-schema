@@ -11,9 +11,10 @@
 //! * **Click and PDF:** [`text_targets`] says where such a text points.
 
 use crate::principle::label::{page_of_sym, symb_geometry, LineRec, PrincipleLabel, PrincipleTemplate, Side};
+use crate::principle::view;
 use crate::symbols::labels::place_refs;
+use crate::sync::SyncStore;
 use kxewf::session::chantext::ChanReport;
-use kxewf::session::Session;
 use std::collections::HashMap;
 
 /// Name of the template of the reference text at the electrical device.
@@ -39,12 +40,12 @@ fn pt(v: i64) -> f64 {
 }
 
 /// The device (tag) a representation carries itself.
-pub fn ken_of_sym(s: &Session, sym: kxmodel::PlacementId) -> Option<kxmodel::DeviceId> {
+pub fn ken_of_sym<S: SyncStore + ?Sized>(s: &S, sym: kxmodel::PlacementId) -> Option<kxmodel::DeviceId> {
     s.devices().placement(sym)?.device
 }
 
 /// Main symbols of the device `ken`, by id; without a main symbol all its representations.
-pub fn syms_of_ken(s: &Session, ken: kxmodel::DeviceId) -> Vec<kxmodel::PlacementId> {
+pub fn syms_of_ken<S: SyncStore + ?Sized>(s: &S, ken: kxmodel::DeviceId) -> Vec<kxmodel::PlacementId> {
     let devs = s.devices();
     let all: Vec<&kxmodel::PlacementInfo> = devs.placements_of(ken).collect();
     let main = all.iter().any(|p| p.role == kxmodel::Role::Main);
@@ -52,7 +53,7 @@ pub fn syms_of_ken(s: &Session, ken: kxmodel::DeviceId) -> Vec<kxmodel::Placemen
 }
 
 /// The electrical main symbols a principle group means (never symbols on principle pages).
-pub fn elec_syms_of(s: &Session, chan: &ChanReport, l: &PrincipleLabel) -> Vec<kxmodel::PlacementId> {
+pub fn elec_syms_of<S: SyncStore + ?Sized>(s: &S, chan: &ChanReport, l: &PrincipleLabel) -> Vec<kxmodel::PlacementId> {
     let mut v: Vec<kxmodel::PlacementId> = match l.ken {
         // native: das Hauptsymbol, zu dem das Teilsymbol gehört (auch wenn es in EWF neu verknüpft wurde)
         _ if l.native => s.devices().placement(l.sym).and_then(|p| p.master).into_iter().collect(),
@@ -62,7 +63,7 @@ pub fn elec_syms_of(s: &Session, chan: &ChanReport, l: &PrincipleLabel) -> Vec<k
     };
     v.retain(|d| {
         let pg = page_of_sym(s, *d);
-        pg != 0 && !s.is_principle_sheet(pg)
+        pg != 0 && !s.is_principle(pg)
     });
     v.sort();
     v.dedup();
@@ -78,7 +79,7 @@ pub struct Link {
 }
 
 /// All links of the principle groups.
-pub fn links(s: &Session, chan: &ChanReport, labels: &[PrincipleLabel]) -> Vec<Link> {
+pub fn links<S: SyncStore + ?Sized>(s: &S, chan: &ChanReport, labels: &[PrincipleLabel]) -> Vec<Link> {
     labels.iter().map(|l| Link { princ_page: l.page, princ_sym: l.sym, elec: elec_syms_of(s, chan, l) }).filter(|k| !k.elec.is_empty()).collect()
 }
 
@@ -86,12 +87,12 @@ fn key_of(sym: kxmodel::PlacementId) -> String {
     format!("#SYM{sym}")
 }
 
-fn lage_of(s: &Session, sym: kxmodel::PlacementId) -> Option<String> {
+fn lage_of<S: SyncStore + ?Sized>(s: &S, sym: kxmodel::PlacementId) -> Option<String> {
     s.devices().placement(sym).map(|p| p.location.clone()).filter(|l| !l.is_empty())
 }
 
 /// Values of the reference texts at the electrical device: `#SYM<n>` → `verweis.prinzip` ("/3.4", several principle representations "/3.4, /5.1").
-pub fn elec_values(s: &Session, links: &[Link]) -> HashMap<String, HashMap<String, String>> {
+pub fn elec_values<S: SyncStore + ?Sized>(s: &S, links: &[Link]) -> HashMap<String, HashMap<String, String>> {
     let mut places: HashMap<kxmodel::PlacementId, Vec<String>> = HashMap::new();
     for k in links {
         let Some(l) = lage_of(s, k.princ_sym) else { continue };
@@ -116,14 +117,15 @@ pub fn elec_values(s: &Session, links: &[Link]) -> HashMap<String, HashMap<Strin
 /// Where the reference text stands at the device: below the lowest line of the device texts (tag, type …), aligned with the
 /// tag; without texts right below the symbol. Returns the symbol's origin, the position relative to it (0.1 pt) and the
 /// font size: four fifths of the tag (height of its frame), so the reference reads well on paper.
-fn place_for(s: &Session, page: i64, sym: kxmodel::PlacementId) -> Option<([f64; 2], [i64; 2], f64)> {
+fn place_for<S: SyncStore + ?Sized>(s: &S, page: i64, sym: kxmodel::PlacementId) -> Option<([f64; 2], [i64; 2], f64)> {
     let (origin, rect) = symb_geometry(s, page, sym)?;
-    let (m, x) = (s.model(page)?, s.ewf(page)?);
+    let m = view::model(s, page)?;
+    let rects = view::text_rects(s, page);
     // Rahmen, ob Kennzeichen, ob rechtsbündig (`tjust 2`)
     let texts: Vec<([f64; 4], bool, bool)> = m
         .texts_of(sym)
         .filter(|t| t.field != kxmodel::Field::Pin && t.field != kxmodel::Field::Label && !t.text.trim().is_empty())
-        .filter_map(|t| x.rect(t.id).map(|r| (r, t.field == kxmodel::Field::Tag, t.align == Some(kxmodel::Align::Right))))
+        .filter_map(|t| rects.get(&t.id).map(|r| (*r, t.field == kxmodel::Field::Tag, t.align == Some(kxmodel::Align::Right))))
         .collect();
     let size = texts.iter().find(|t| t.1).map(|t| (t.0[3] * 0.8).round().clamp(SIZE, 18.0)).unwrap_or(SIZE);
     // eine Zeile tiefer: so viel, wie die Schrift hoch ist, mindestens die gewohnte Zeilenhöhe
@@ -147,7 +149,7 @@ fn place_for(s: &Session, page: i64, sym: kxmodel::PlacementId) -> Option<([f64;
 /// One record per linked electrical device (the text itself is made in [`crate::principle::label::follow`]). A device that
 /// moved to another page gets a new record. Records of devices no longer linked stay:
 /// their text is not deleted silently (check "Verweise"). Returns the number of new records.
-pub fn sync_elec(s: &Session, links: &[Link], recs: &mut Vec<PrincipleLabel>) -> usize {
+pub fn sync_elec<S: SyncStore + ?Sized>(s: &S, links: &[Link], recs: &mut Vec<PrincipleLabel>) -> usize {
     let mut n = 0;
     let mut wanted: Vec<kxmodel::PlacementId> = links.iter().flat_map(|k| k.elec.iter().copied()).collect();
     wanted.sort();
@@ -178,8 +180,8 @@ pub fn sync_elec(s: &Session, links: &[Link], recs: &mut Vec<PrincipleLabel>) ->
 }
 
 /// Is the line of a record at object `idx` (free text, lower left corner at the remembered spot)?
-fn line_at(s: &Session, l: &PrincipleLabel, id: kxmodel::ElementId) -> bool {
-    let Some(m) = s.model(l.page) else { return false };
+fn line_at<S: SyncStore + ?Sized>(s: &S, l: &PrincipleLabel, id: kxmodel::ElementId) -> bool {
+    let Some(m) = view::model(s, l.page) else { return false };
     let kxmodel::What::Text(k) = m.what(id) else { return false };
     let Some(t) = m.texts.get(*k) else { return false };
     let r = t.at;
@@ -199,7 +201,7 @@ pub fn is_place_text(t: &str) -> bool {
 
 /// Where the text `idx` on page `page` points (click, PDF link): page and `Sym` of the other side. Empty if it is not a
 /// reference text of a link.
-pub fn text_targets(s: &Session, chan: &ChanReport, labels: &[PrincipleLabel], elec: &[PrincipleLabel], page: i64, id: kxmodel::ElementId) -> Vec<(i64, kxmodel::PlacementId)> {
+pub fn text_targets<S: SyncStore + ?Sized>(s: &S, chan: &ChanReport, labels: &[PrincipleLabel], elec: &[PrincipleLabel], page: i64, id: kxmodel::ElementId) -> Vec<(i64, kxmodel::PlacementId)> {
     if let Some(l) = labels.iter().find(|l| l.page == page && line_at(s, l, id)) {
         return elec_syms_of(s, chan, l).into_iter().map(|d| (page_of_sym(s, d), d)).collect();
     }
@@ -210,8 +212,8 @@ pub fn text_targets(s: &Session, chan: &ChanReport, labels: &[PrincipleLabel], e
 }
 
 /// All reference texts of a page with a target (for the PDF links): object and (page, `Sym`) of the first target.
-pub fn page_texts(s: &Session, chan: &ChanReport, labels: &[PrincipleLabel], elec: &[PrincipleLabel], page: i64) -> Vec<(kxmodel::ElementId, (i64, kxmodel::PlacementId))> {
-    let Some(m) = s.model(page) else { return vec![] };
+pub fn page_texts<S: SyncStore + ?Sized>(s: &S, chan: &ChanReport, labels: &[PrincipleLabel], elec: &[PrincipleLabel], page: i64) -> Vec<(kxmodel::ElementId, (i64, kxmodel::PlacementId))> {
+    let Some(m) = view::model(s, page) else { return vec![] };
     let cand: Vec<kxmodel::ElementId> = m.texts.iter().filter(|t| is_place_text(&t.text)).map(|t| t.id).collect();
     let mut out = Vec::new();
     for i in cand {
@@ -265,13 +267,20 @@ pub struct XrefFinding {
     pub fix: Option<XrefFix>,
 }
 
-fn text_at(s: &Session, page: i64, p: [f64; 2]) -> Option<kxmodel::ElementId> {
-    let m = s.model(page)?;
+fn text_at<S: SyncStore + ?Sized>(s: &S, page: i64, p: [f64; 2]) -> Option<kxmodel::ElementId> {
+    let m = view::model(s, page)?;
     m.texts.iter().find(|t| t.placement.is_none() && (t.at[0] - p[0]).abs() <= TOL && (t.at[1] - p[1]).abs() <= TOL).map(|t| t.id)
 }
 
 /// Checks the reference texts. `pvals`: values of the principle groups ([`crate::principle::label::collect_values`]).
-pub fn findings(s: &Session, chan: &ChanReport, labels: &[PrincipleLabel], elec: &[PrincipleLabel], pvals: &HashMap<String, HashMap<String, String>>, ptpls: &[PrincipleTemplate]) -> Vec<XrefFinding> {
+pub fn findings<S: SyncStore + ?Sized>(
+    s: &S,
+    chan: &ChanReport,
+    labels: &[PrincipleLabel],
+    elec: &[PrincipleLabel],
+    pvals: &HashMap<String, HashMap<String, String>>,
+    ptpls: &[PrincipleTemplate],
+) -> Vec<XrefFinding> {
     let mut out = Vec::new();
     let lk = links(s, chan, labels);
     let evals = elec_values(s, &lk);
@@ -286,7 +295,7 @@ pub fn findings(s: &Session, chan: &ChanReport, labels: &[PrincipleLabel], elec:
             }
             let p = [origin[0] + pt(rec.rel[0]), origin[1] + pt(rec.rel[1])];
             let Some(obj) = text_at(s, l.page, p) else { continue };
-            let cur = s.doc(l.page).and_then(|d| d.obj(obj)).and_then(|o| o.text()).unwrap_or_default();
+            let cur = view::model(s, l.page).and_then(|m| m.texts.iter().find(|t| t.id == obj).map(|t| t.text.clone())).unwrap_or_default();
             let wanted = vals.map(|v| crate::symbols::labels::render(pattern, v)).unwrap_or_default();
             if orphan && is_place_text(&cur) {
                 out.push(XrefFinding {
@@ -338,9 +347,6 @@ pub fn findings(s: &Session, chan: &ChanReport, labels: &[PrincipleLabel], elec:
         }
     }
     // Vorschläge: Prinzip-Symbol ohne Gruppe, daneben ein freier Text mit dem Kennzeichen eines Elektro-Geräts („B7“, „-B7“)
-    if s.project().is_none() {
-        return out;
-    }
     let devs = s.devices();
     let mut tags: HashMap<String, Vec<kxmodel::DeviceId>> = HashMap::new();
     for k in devs.devices() {
@@ -349,15 +355,17 @@ pub fn findings(s: &Session, chan: &ChanReport, labels: &[PrincipleLabel], elec:
             continue;
         }
         let ken = k.id;
-        if syms_of_ken(s, ken).iter().any(|d| !s.is_principle_sheet(page_of_sym(s, *d))) {
+        if syms_of_ken(s, ken).iter().any(|d| !s.is_principle(page_of_sym(s, *d))) {
             tags.entry(txt).or_default().push(ken);
         }
     }
-    for (page, _) in s.page_list() {
-        if !s.is_principle_sheet(page) {
+    for info in s.sheets() {
+        let page = info.number;
+        if !s.is_principle(page) {
             continue;
         }
-        let (Some(m), Some(x)) = (s.model(page), s.ewf(page)) else { continue };
+        let Some(m) = view::model(s, page) else { continue };
+        let rects = view::text_rects(s, page);
         for d in &m.devices {
             let Some(sym) = d.placement else { continue };
             if labels.iter().any(|l| l.page == page && l.sym == sym) || devs.placement(sym).is_some_and(|p| p.master.is_some()) {
@@ -366,7 +374,7 @@ pub fn findings(s: &Session, chan: &ChanReport, labels: &[PrincipleLabel], elec:
             let Some((origin, rect)) = symb_geometry(s, page, sym) else { continue };
             let c = [rect[0] + rect[2] / 2.0, rect[1] + rect[3] / 2.0];
             let near = m.texts.iter().filter_map(|t| {
-                let r = x.rect(t.id)?;
+                let r = *rects.get(&t.id)?;
                 let tc = [r[0] + r[2] / 2.0, r[1] + r[3] / 2.0];
                 let d = ((tc[0] - c[0]).powi(2) + (tc[1] - c[1]).powi(2)).sqrt();
                 (d <= 80.0).then(|| (d, t.text.clone()))

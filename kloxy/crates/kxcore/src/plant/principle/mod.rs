@@ -27,10 +27,12 @@ use crate::commands::CommandOut;
 use crate::out::out;
 use crate::plant::io::{invalidate, save_kp};
 use crate::workspace::Workspace;
-use kxewf::session::Session;
+use kxmodel::edit::EditError;
 use kxplant::principle::{dirty, Fail, Touch};
 use kxsdk::plant::aggregates::{self, plant_key, PlantModel};
-use kxsdk::{plant::rename, principle::label, principle::marks};
+use kxsdk::plant::sheets;
+use kxsdk::sync::SyncStore;
+use kxsdk::{plant::rename, principle::label, principle::marks, principle::view};
 use serde::Serialize;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -39,11 +41,15 @@ pub(crate) type P = [f64; 2];
 
 // ------------------------------------------------------------------ Changes to the plant model
 
-/// A step on the model (and maybe on the schematic): undo point, `f`, on error the model back (the schematic only
-/// if `Fail::dirty`), without a schematic change the point is dropped again. The model is saved afterwards.
-pub(crate) fn plant_edit(w: &mut Workspace, f: impl FnOnce(&mut Session, &mut PlantModel) -> Result<(String, Touch), Fail>) -> CommandOut {
+/// A step on the model (and maybe on the schematic), on either store: undo point, `f`, on error the model back (the
+/// schematic only if `Fail::dirty`), without a schematic change the point is dropped again. On an EWF project the model
+/// is saved into the sidecar afterwards; on a kloxy project it is part of the project and of the undo step.
+pub(crate) fn plant_edit(w: &mut Workspace, f: impl FnOnce(&mut dyn SyncStore, &mut PlantModel) -> Result<(String, Touch), Fail>) -> CommandOut {
     if !w.doc.is_open() {
         return out(w, false, "Kein Schema geöffnet.", vec![]);
+    }
+    if w.doc.kloxy.is_some() {
+        return plant_edit_kloxy(w, f);
     }
     if w.doc.session.as_ref().map(|s| s.project().is_none()).unwrap_or(true) {
         return out(w, false, "Das braucht ein Projekt mit Blättern (Projektschema).", vec![]);
@@ -103,6 +109,48 @@ pub(crate) fn plant_edit(w: &mut Workspace, f: impl FnOnce(&mut Session, &mut Pl
     }
 }
 
+/// [`plant_edit`] on a kloxy project: the model is copied out of the project, changed, and put back inside the one undo
+/// step of the edit; a failed step is taken back whole.
+fn plant_edit_kloxy(w: &mut Workspace, f: impl FnOnce(&mut dyn SyncStore, &mut PlantModel) -> Result<(String, Touch), Fail>) -> CommandOut {
+    let page = w.view.sel_page();
+    let mut done: Option<(String, Touch)> = None;
+    let mut failed: Option<Fail> = None;
+    let r = w.doc.edit_kloxy(page, false, |k| {
+        let mut plant = k.plant().clone();
+        match f(k, &mut plant) {
+            Ok(v) => {
+                k.set_plant(plant);
+                done = Some(v);
+                Ok(())
+            }
+            Err(e) => {
+                let msg = e.msg.clone();
+                failed = Some(e);
+                Err(EditError::Refused(msg))
+            }
+        }
+    });
+    match (r, done) {
+        (Ok(_), Some((msg, touch))) => {
+            let changed = match touch {
+                Touch::Nothing => vec![],
+                Touch::All => w.doc.page_nums(),
+                Touch::Pages(p) => p,
+            };
+            for n in &changed {
+                w.doc.touch(*n);
+            }
+            invalidate(w);
+            out(w, true, msg, changed)
+        }
+        (Err(e), _) => {
+            let msg = failed.map(|f| f.msg).unwrap_or_else(|| e.to_string());
+            out(w, false, msg, vec![])
+        }
+        (Ok(_), None) => out(w, false, "Nichts geändert.", vec![]),
+    }
+}
+
 /// Page a command acts on: `blatt=` from `arg`, else `None`.
 pub(crate) fn page_arg(w: &Workspace, args: &[(String, String)]) -> Result<Option<i64>, String> {
     match get(args, &["blatt", "seite", "page"]).map(str::trim).filter(|s| !s.is_empty()) {
@@ -142,11 +190,11 @@ pub struct AggregateDefaults {
 /// Plant of the page, next free number for `code` (through the model, all ever given and the column titles of the plant)
 /// and the number of columns. `None` if the page does not exist.
 pub fn aggregate_defaults(w: &Workspace, page: i64, code: &str, name: &str) -> Option<AggregateDefaults> {
-    let s = w.doc.session.as_ref()?;
-    let anl = plant_key(&s.page_settings(page)?.anl);
+    let s = w.doc.store()?;
+    let anl = plant_key(&sheets::plant_and_place(s, page)?.0);
     let tags = aggregates::schema_tags(s, &anl);
-    let num = w.doc.kp.as_ref().map(|k| k.plant.next_num(&anl, code, &tags)).unwrap_or_else(|| PlantModel::default().next_num(&anl, code, &tags));
-    Some(AggregateDefaults { anl, num, name: name.to_string(), columns: s.columns(page).map(|c| c.2).unwrap_or(0) })
+    let num = w.doc.plant_model().map(|p| p.next_num(&anl, code, &tags)).unwrap_or_else(|| PlantModel::default().next_num(&anl, code, &tags));
+    Some(AggregateDefaults { anl, num, name: name.to_string(), columns: sheets::columns(s, page).map(|c| c.2).unwrap_or(0) })
 }
 
 fn user_macro(name: &str) -> Option<PathBuf> {
@@ -195,7 +243,7 @@ pub fn aggregate(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
         return out(w, false, "Makro und Symbol brauchen ein Blatt (blatt=…).", vec![]);
     }
     // plant
-    let page_anl = page.or(Some(w.view.sel_page())).and_then(|p| w.doc.session.as_ref().and_then(|s| s.page_settings(p))).map(|p| plant_key(&p.anl)).unwrap_or_default();
+    let page_anl = page.or(Some(w.view.sel_page())).and_then(|p| w.doc.store().and_then(|s| sheets::plant_and_place(s, p))).map(|p| plant_key(&p.0)).unwrap_or_default();
     let anl = get(&args, &["anlage", "anl"]).map(plant_key).filter(|a| !a.is_empty()).unwrap_or_else(|| page_anl.clone());
     if anl.is_empty() {
         return out(w, false, "Welche Anlage? Das Blatt hat keine Anlage (anlage=H12 angeben).", vec![]);
@@ -253,7 +301,7 @@ pub fn aggregate(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
         },
     };
     if let Some(p) = page {
-        let n = w.doc.session.as_ref().and_then(|s| s.columns(p)).map(|c| c.2).unwrap_or(0);
+        let n = w.doc.store().and_then(|s| sheets::columns(s, p)).map(|c| c.2).unwrap_or(0);
         if column < 1 || column > n {
             return out(w, false, format!("Blatt {p} hat {n} Spalten, Spalte {column} gibt es nicht."), vec![]);
         }
@@ -293,6 +341,14 @@ pub fn aggregate(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     };
     let marks = get(&args, &["datenpunkte", "dp"]).map(crate::base::args::yes).unwrap_or(false);
     let aks_arg = get(&args, &["aks"]).map(str::trim).filter(|a| !a.is_empty()).map(str::to_string);
+    // the channel texts the label values need, read before the step
+    let chan = match &sym {
+        Some(_) => match w.doc.chan_report() {
+            Ok(c) => Some(c),
+            Err(e) => return out(w, false, e, vec![]),
+        },
+        None => None,
+    };
     let (type_id, version) = (choice.type_id.clone().unwrap_or_default(), choice.version);
     let code = choice.code.clone();
     let cat2 = cat.clone();
@@ -317,28 +373,31 @@ pub fn aggregate(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
         let mut parts = vec![format!("Aggregat {title} in ={anl} angelegt")];
         let mut pages: Vec<i64> = Vec::new();
         if let Some(pg) = page {
-            s.add_function_title(pg, column, &title).ok_or("Der Spaltentitel konnte nicht gesetzt werden.")?;
+            sheets::add_function_title(s, pg, column, &title).ok_or("Der Spaltentitel konnte nicht gesetzt werden.")?;
             pages.push(pg);
             // from here the page is touched: errors roll it back
             let d = |e: String| dirty(e);
             parts.push(format!("Titel in Spalte {column} von Blatt {pg}"));
             if let Some(f) = &macro_file {
-                let clip = Session::macro_clipboard(f).map_err(|e| d(format!("Makro konnte nicht geladen werden: {e}")))?;
-                let (x0, dx, _) = s.columns(pg).ok_or_else(|| d("Das Blatt hat keine Spalten.".into()))?;
-                let top = s.doc(pg).map(|dc| dc.header().frame[1] + dc.header().frame[3]).ok_or_else(|| d("Das Blatt ist nicht geladen.".into()))?;
+                let drawing = crate::draw::insert::load_drawing(f).map_err(|e| d(format!("Makro konnte nicht geladen werden: {e}")))?;
+                let bbox = drawing.bbox().ok_or_else(|| d("Das Makro ist leer.".into()))?;
+                let (x0, dx, _) = sheets::columns(s, pg).ok_or_else(|| d("Das Blatt hat keine Spalten.".into()))?;
+                let top = view::model(s, pg).map(|m| m.header.frame[1] + m.header.frame[3]).ok_or_else(|| d("Das Blatt ist nicht geladen.".into()))?;
                 let tx = ((x0 + (column - 1) as f64 * dx + 20.0) / 10.0).round() * 10.0;
                 let ty = ((top - 100.0) / 10.0).round() * 10.0;
-                let r = s.paste(pg, &clip, tx - clip.bbox[0], ty - clip.bbox[3]).ok_or_else(|| d("Das Makro liess sich nicht einsetzen.".into()))?;
-                s.retag_pasted(pg, &r);
-                s.number_pasted_terminals(pg, &r);
+                let sheet = s.sheet_of(pg).ok_or_else(|| d("Das Blatt ist nicht geladen.".into()))?;
+                let placed = kxsdk::wiring::drawing::place_drawing(s, sheet, &drawing, [tx - bbox[0], ty - bbox[3]]);
+                if placed.objects.is_empty() {
+                    return Err(d("Das Makro liess sich nicht einsetzen.".into()));
+                }
                 parts.push("Makro eingesetzt".into());
             }
             if let Some((file, at, sname)) = &sym {
                 let range = kxsdk::ops::place(s, pg, file, *at, None).map_err(|e| d(format!("Das Symbol liess sich nicht setzen: {e}")))?;
-                let sn = range.first().and_then(|i| s.placement_of_object(pg, *i)).ok_or_else(|| d("Das Symbol hat keine Nummer.".into()))?;
+                let sn = range.first().and_then(|i| view::placement_of(s, pg, *i)).ok_or_else(|| d("Das Symbol hat keine Nummer.".into()))?;
                 let aks = aks_arg.clone().unwrap_or_else(|| format!("{anl}.{tag}"));
-                let chan = s.channel_report().map_err(|e| d(e.to_string()))?;
-                let vals = label::values_for(s, m, &chan, &[], &aks);
+                let chan = chan.as_ref().ok_or_else(|| d("Keine Kanaltexte.".into()))?;
+                let vals = label::values_for(s, m, chan, &[], &aks);
                 let tpl = label::clear_of_pipes(s, pg, sn, &label::starter_template());
                 let label = label::create(s, pg, sn, &aks, &tpl, &vals).map_err(d)?;
                 m.princ_labels.retain(|l| !(l.page == pg && l.sym == sn));

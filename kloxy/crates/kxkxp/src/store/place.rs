@@ -202,6 +202,13 @@ pub(super) fn reassign_contacts(f: &mut SheetFile, reg: &mut Register, reader: O
 pub(super) fn link_view(d: &mut Device, rec: &mut PlacementRec, reg: &Register, before: &Before, page: (&str, &str)) {
     let Some(device) = rec.device else { return };
     let Some(main) = before.devices.placements_of(DeviceId::from_i64(device)).find(|p| p.role == Role::Main && p.id.as_i64() != rec.id) else { return };
+    show_main(d, rec, reg, main, page);
+}
+
+/// The view `rec` shows the main symbol `main` of its device: it takes the texts 1 to 3 of it and shows the tag, the
+/// location and the article.
+pub(super) fn show_main(d: &mut Device, rec: &mut PlacementRec, reg: &Register, main: &kxmodel::PlacementInfo, page: (&str, &str)) {
+    let Some(device) = rec.device else { return };
     rec.master = Some(main.id.as_i64());
     d.master = rec.master;
     rec.texts.retain(|t| t.number > 3);

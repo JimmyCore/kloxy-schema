@@ -19,9 +19,10 @@
 //! (`kxewf` data point list) is given in as [`WiredPoint`], so the comparison is testable without a schema.
 
 use crate::plant::aggregates::{parse_title, plant_key, scan, Aggregate, AggregateCatalog, PlantModel};
+use crate::plant::sheets;
+use crate::sync::SyncStore;
 use kxcatalog::{Catalog, Channel};
 use kxewf::session::datapoints::DataPoint;
-use kxewf::session::Session;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Severity {
@@ -101,11 +102,11 @@ pub fn wired_from(points: &[DataPoint]) -> Vec<WiredPoint> {
 /// * `cat`: `None` when there is no catalog (the catalog findings are then left out);
 /// * `wired`: `None` or an empty list when the schema has no controller (then nothing can be
 ///   said about data points, and none are reported as missing).
-pub fn reconcile(s: &Session, model: &PlantModel, cat: Option<&Catalog>, wired: Option<&[WiredPoint]>) -> Vec<Finding> {
+pub fn reconcile<S: SyncStore + ?Sized>(s: &S, model: &PlantModel, cat: Option<&Catalog>, wired: Option<&[WiredPoint]>) -> Vec<Finding> {
     let mut out: Vec<Finding> = Vec::new();
     // Blätter je Anlage einmal statt je Aggregat
     let mut by_plant: std::collections::HashMap<String, Vec<i64>> = std::collections::HashMap::new();
-    for g in s.page_groups() {
+    for g in sheets::page_groups(s) {
         by_plant.entry(plant_key(&g.anl)).or_default().extend(g.pages.iter().map(|p| p.0));
     }
 
@@ -263,12 +264,11 @@ fn compare_points(a: &Aggregate, cat: &Catalog, wired: &[&WiredPoint], out: &mut
 }
 
 /// (page, name behind the tag) for every column title of the aggregate's plant that carries its tag.
-fn titles_of(s: &Session, a: &Aggregate, pages: &[i64]) -> Vec<(i64, String)> {
+fn titles_of<S: SyncStore + ?Sized>(s: &S, a: &Aggregate, pages: &[i64]) -> Vec<(i64, String)> {
     let tag = a.tag();
     let mut v = Vec::new();
     for &page in pages {
-        let Some(facts) = s.page_facts(page) else { continue };
-        for f in &facts.functions {
+        for f in &sheets::page_functions(s, page) {
             if let Some((c, n, name)) = parse_title(&f.title) {
                 if format!("{c}{n}") == tag {
                     v.push((page, name));

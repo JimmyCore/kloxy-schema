@@ -24,7 +24,7 @@ fn after(tag: &str, twin: bool, run: impl FnOnce(&mut Workspace) -> CommandOut) 
 }
 
 /// The file without the lines that carry the day of the last change (the day the test runs, not what the command did).
-fn without_dates(bytes: &[u8]) -> Vec<u8> {
+pub(super) fn without_dates(bytes: &[u8]) -> Vec<u8> {
     bytes.split_inclusive(|b| *b == 10).filter(|l| !l.starts_with(b"mod ") && !l.starts_with(b"modify ")).flatten().copied().collect()
 }
 

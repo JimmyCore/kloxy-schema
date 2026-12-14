@@ -9,8 +9,9 @@
 //! A kloxy project keeps it in `plant.json`, an EWF project in its sidecar (`KProject::plant`), never in the `.ewf`.
 //! What needs the catalog is added to the types of `kxmodel::plant` here.
 
+use crate::plant::sheets;
+use crate::sync::SyncStore;
 use kxcatalog::{AggregateType, Catalog, ExpectedPoint, Status};
-use kxewf::session::Session;
 pub use kxmodel::plant::{plant_key, Aggregate, PlantModel};
 use std::collections::BTreeMap;
 
@@ -113,16 +114,16 @@ pub struct Location {
 }
 
 /// Pages of a plant.
-pub(crate) fn plant_pages(s: &Session, anl: &str) -> Vec<i64> {
+pub(crate) fn plant_pages<S: SyncStore + ?Sized>(s: &S, anl: &str) -> Vec<i64> {
     let anl = plant_key(anl);
-    s.page_groups().into_iter().filter(|g| plant_key(&g.anl) == anl).flat_map(|g| g.pages).map(|p| p.0).collect()
+    sheets::page_groups(s).into_iter().filter(|g| plant_key(&g.anl) == anl).flat_map(|g| g.pages).map(|p| p.0).collect()
 }
 
 /// Tags (`PU001`) found in the column titles of a plant's pages.
-pub fn schema_tags(s: &Session, anl: &str) -> Vec<String> {
+pub fn schema_tags<S: SyncStore + ?Sized>(s: &S, anl: &str) -> Vec<String> {
     let mut v = Vec::new();
     for n in plant_pages(s, anl) {
-        for f in s.page_functions(n) {
+        for f in sheets::page_functions(s, n) {
             if let Some((c, n, _)) = parse_title(&f.title) {
                 v.push(format!("{c}{n}"));
             }
@@ -132,11 +133,11 @@ pub fn schema_tags(s: &Session, anl: &str) -> Vec<String> {
 }
 
 /// Where the aggregate's title stands: all pages of its plant, matching the tag (the name may differ).
-pub fn locations(s: &Session, a: &Aggregate) -> Vec<Location> {
+pub fn locations<S: SyncStore + ?Sized>(s: &S, a: &Aggregate) -> Vec<Location> {
     let tag = a.tag();
     let mut v = Vec::new();
     for page in plant_pages(s, &a.anl) {
-        for f in s.page_functions(page) {
+        for f in sheets::page_functions(s, page) {
             if parse_title(&f.title).map(|(c, n, _)| format!("{c}{n}") == tag).unwrap_or(false) {
                 v.push(Location { page, column: f.column, at: f.at });
             }
@@ -159,12 +160,12 @@ pub struct Proposal {
 
 /// Looks for column titles in the style `PU001 Pumpe` that are not in the model yet.
 /// Changes nothing: the person confirms (`adopt`).
-pub fn scan(s: &Session, model: &PlantModel, cat: Option<&Catalog>) -> Vec<Proposal> {
+pub fn scan<S: SyncStore + ?Sized>(s: &S, model: &PlantModel, cat: Option<&Catalog>) -> Vec<Proposal> {
     let mut out: Vec<Proposal> = Vec::new();
-    for g in s.page_groups() {
+    for g in sheets::page_groups(s) {
         let anl = plant_key(&g.anl);
         for (n, _) in &g.pages {
-            for f in s.page_functions(*n) {
+            for f in sheets::page_functions(s, *n) {
                 let Some((code, num, name)) = parse_title(&f.title) else { continue };
                 if model.find_tag(&anl, &format!("{code}{num}")).is_some() {
                     continue;
@@ -342,11 +343,11 @@ mod tests {
         let (_b, mut s) = crate::testutil::open_sample("plant_scan");
         let (d, c) = catalog("scan");
         // a plant with two aggregates, written the way the aggregate dialog does it
-        let page = s.page_list().iter().map(|p| p.0).find(|n| s.columns(*n).is_some()).expect("sample has a page with columns");
+        let page = s.page_list().iter().map(|p| p.0).find(|n| sheets::columns(&s, *n).is_some()).expect("sample has a page with columns");
         let anl = plant_key(&s.page_settings(page).unwrap().anl);
-        s.add_function_title(page, 1, "PU003 Ladepumpe");
-        s.add_function_title(page, 2, "TF007");
-        s.add_function_title(page, 3, "Steuersicherung");
+        sheets::add_function_title(&mut s, page, 1, "PU003 Ladepumpe");
+        sheets::add_function_title(&mut s, page, 2, "TF007");
+        sheets::add_function_title(&mut s, page, 3, "Steuersicherung");
         let mut model = PlantModel::default();
         let found = scan(&s, &model, Some(&c));
         let mine: Vec<&Proposal> = found.iter().filter(|p| p.anl == anl && (p.num == "003" || p.num == "007")).collect();
@@ -372,12 +373,12 @@ mod tests {
     #[test]
     fn a_renamed_column_title_is_still_the_same_aggregate() {
         let (_b, mut s) = crate::testutil::open_sample("plant_rename");
-        let page = s.page_list().iter().map(|p| p.0).find(|n| s.columns(*n).is_some()).expect("sample has a page with columns");
+        let page = s.page_list().iter().map(|p| p.0).find(|n| sheets::columns(&s, *n).is_some()).expect("sample has a page with columns");
         let anl = plant_key(&s.page_settings(page).unwrap().anl);
         let mut m = PlantModel::default();
         let id = m.add(&anl, &pump(), "Pumpe", BTreeMap::new(), &[]);
         // somebody wrote another name behind the tag in EWF
-        s.add_function_title(page, 1, "PU001 Umwälzpumpe Nord");
+        sheets::add_function_title(&mut s, page, 1, "PU001 Umwälzpumpe Nord");
         assert_eq!(locations(&s, m.get(id).unwrap()).len(), 1);
         assert!(scan(&s, &m, None).iter().all(|p| p.code != "PU" || p.num != "001"), "known tag is not proposed again");
     }

@@ -294,6 +294,11 @@ impl Workspace {
         res
     }
 
+    /// Switches the follow-up off or on (for tests that want to see what a command alone did).
+    pub fn set_follow(&mut self, on: bool) {
+        self.doc.follow.off = !on;
+    }
+
     /// Is a follow-up pending? Compares states only (cheap, for the core thread after every job). Never while
     /// dragging, with an open AI proposal or with the follow-up switched off: it would not run there anyway.
     pub fn follow_due(&self) -> bool {

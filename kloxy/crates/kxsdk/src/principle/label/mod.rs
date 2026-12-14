@@ -21,13 +21,14 @@ mod native;
 mod template;
 mod values;
 
-pub use native::{align_native_row, native_layout, native_marker};
+pub use native::{add_fields, align_native_row, link_native, native_layout, native_marker, unlink_native};
 pub use template::{pick_template, starter_template, starter_templates, PrincipleTemplate, Side};
 pub use values::{aggregate_for, collect_values, device_aks, label_key, values_for, values_for_ken};
 
+use crate::principle::view;
 use crate::symbols::labels::render;
+use crate::sync::SyncStore;
 use kxewf::draw::text_width;
-use kxewf::session::Session;
 use kxmodel::edit::{Edit, Wires};
 pub use kxmodel::plant::{LineRec, PrincipleLabel};
 use std::collections::HashMap;
@@ -53,35 +54,31 @@ pub fn is_principle_symbol(sym: &kxewf::library::SymbolFile) -> bool {
 }
 
 /// The page position and frame of a placed symbol: (origin, `[x y w h]`).
-pub(crate) fn symb_geometry(s: &Session, page: i64, sym: kxmodel::PlacementId) -> Option<([f64; 2], [f64; 4])> {
-    let m = s.model(page)?;
-    let d = m.placement(sym)?;
-    let p = d.at;
-    let r = s.ewf(page)?.rect(d.symbol).unwrap_or([p[0] - 10.0, p[1] - 10.0, 20.0, 20.0]);
-    Some((p, r))
+pub(crate) fn symb_geometry<S: SyncStore + ?Sized>(s: &S, page: i64, sym: kxmodel::PlacementId) -> Option<([f64; 2], [f64; 4])> {
+    view::symbol_frame(s, page, sym)
 }
 
 /// A free text whose lower left corner is at `p`.
-fn find_text(s: &Session, page: i64, p: [f64; 2]) -> Option<kxmodel::ElementId> {
-    let m = s.model(page)?;
+fn find_text<S: SyncStore + ?Sized>(s: &S, page: i64, p: [f64; 2]) -> Option<kxmodel::ElementId> {
+    let m = view::model(s, page)?;
     m.texts.iter().find(|t| t.placement.is_none() && (t.at[0] - p[0]).abs() <= TOL && (t.at[1] - p[1]).abs() <= TOL).map(|t| t.id)
 }
 
-fn text_of(s: &Session, page: i64, id: kxmodel::ElementId) -> String {
-    s.model(page).and_then(|m| m.texts.iter().find(|t| t.id == id).map(|t| t.text.clone())).unwrap_or_default()
+fn text_of<S: SyncStore + ?Sized>(s: &S, page: i64, id: kxmodel::ElementId) -> String {
+    view::model(s, page).and_then(|m| m.texts.iter().find(|t| t.id == id).map(|t| t.text.clone())).unwrap_or_default()
 }
 
 /// Page on which the symbol `sym` stands (0: nowhere), from the device index.
-pub fn page_of_sym_pub(s: &Session, sym: kxmodel::PlacementId) -> i64 {
+pub fn page_of_sym_pub<S: SyncStore + ?Sized>(s: &S, sym: kxmodel::PlacementId) -> i64 {
     page_of_sym(s, sym)
 }
 
-pub(crate) fn page_of_sym(s: &Session, sym: kxmodel::PlacementId) -> i64 {
+pub(crate) fn page_of_sym<S: SyncStore + ?Sized>(s: &S, sym: kxmodel::PlacementId) -> i64 {
     s.devices().placement(sym).map(|p| p.page).unwrap_or(0)
 }
 
 /// Puts a group beside the symbol `sym` of `page`.
-pub fn create(s: &mut Session, page: i64, sym: kxmodel::PlacementId, aks: &str, tpl: &PrincipleTemplate, vals: &HashMap<String, String>) -> Result<PrincipleLabel, String> {
+pub fn create<S: SyncStore + ?Sized>(s: &mut S, page: i64, sym: kxmodel::PlacementId, aks: &str, tpl: &PrincipleTemplate, vals: &HashMap<String, String>) -> Result<PrincipleLabel, String> {
     if aks.trim().is_empty() {
         return Err("Ohne AKS lässt sich keine Beschriftung anlegen.".into());
     }
@@ -91,7 +88,7 @@ pub fn create(s: &mut Session, page: i64, sym: kxmodel::PlacementId, aks: &str, 
 /// A group for a symbol that has no aggregate yet: "AKS?" and the name of the symbol. It stays as it
 /// is (no value follows) until an aggregate is assigned; assigning makes the real group in its place
 /// (`create` removes the old one first). The record has an empty AKS.
-pub fn create_placeholder(s: &mut Session, page: i64, sym: kxmodel::PlacementId, tpl: &PrincipleTemplate, name: &str) -> Result<PrincipleLabel, String> {
+pub fn create_placeholder<S: SyncStore + ?Sized>(s: &mut S, page: i64, sym: kxmodel::PlacementId, tpl: &PrincipleTemplate, name: &str) -> Result<PrincipleLabel, String> {
     let mut vals = HashMap::new();
     vals.insert("aks".to_string(), "AKS?".to_string());
     vals.insert("aggregat.name".to_string(), name.trim().to_string());
@@ -101,9 +98,9 @@ pub fn create_placeholder(s: &mut Session, page: i64, sym: kxmodel::PlacementId,
 /// The template for this symbol with the side changed when a connection point (pipe) sits where the
 /// group would stand: a pipe through the middle of the text is never wanted. Order: the asked side,
 /// then above, then below, then right.
-pub fn clear_of_pipes(s: &Session, page: i64, sym: kxmodel::PlacementId, tpl: &PrincipleTemplate) -> PrincipleTemplate {
+pub fn clear_of_pipes<S: SyncStore + ?Sized>(s: &S, page: i64, sym: kxmodel::PlacementId, tpl: &PrincipleTemplate) -> PrincipleTemplate {
     let Some((_, rect)) = symb_geometry(s, page, sym) else { return tpl.clone() };
-    let ports: Vec<[f64; 2]> = s.port_points(page).into_iter().filter(|p| p.1 == Some(sym)).map(|p| p.0).collect();
+    let ports: Vec<[f64; 2]> = view::model(s, page).map(|m| crate::principle::ports::points_of(&m)).unwrap_or_default().into_iter().filter(|p| p.2 == Some(sym)).map(|p| p.1).collect();
     let near = 3.0;
     let blocked = |side: Side| match side {
         Side::Right => ports.iter().any(|p| p[0] >= rect[0] + rect[2] - near && p[1] > rect[1] + rect[3] * 0.2 && p[1] < rect[1] + rect[3] * 0.8),
@@ -120,7 +117,7 @@ pub fn clear_of_pipes(s: &Session, page: i64, sym: kxmodel::PlacementId, tpl: &P
     out
 }
 
-fn build(s: &mut Session, page: i64, sym: kxmodel::PlacementId, aks: &str, tpl: &PrincipleTemplate, vals: &HashMap<String, String>) -> Result<PrincipleLabel, String> {
+fn build<S: SyncStore + ?Sized>(s: &mut S, page: i64, sym: kxmodel::PlacementId, aks: &str, tpl: &PrincipleTemplate, vals: &HashMap<String, String>) -> Result<PrincipleLabel, String> {
     let (origin, rect) = symb_geometry(s, page, sym).ok_or_else(|| "Das Symbol steht nicht auf diesem Blatt.".to_string())?;
     let total = tpl.lines.len() as f64 * LINE_H;
     let texts: Vec<String> = tpl.lines.iter().map(|p| render(p, vals)).collect();
@@ -145,7 +142,7 @@ fn build(s: &mut Session, page: i64, sym: kxmodel::PlacementId, aks: &str, tpl: 
 }
 
 /// Removes the texts of a group. Returns how many were removed.
-pub fn remove(s: &mut Session, label: &PrincipleLabel) -> usize {
+pub fn remove<S: SyncStore + ?Sized>(s: &mut S, label: &PrincipleLabel) -> usize {
     let Some((origin, _)) = symb_geometry(s, label.page, label.sym) else { return 0 };
     let mut idx = Vec::new();
     for l in label.lines.iter().filter(|l| !l.text.is_empty()) {
@@ -172,8 +169,8 @@ pub struct FollowReport {
 }
 
 /// A group for a symbol linked through the device `ken` (with or without AKS).
-pub fn create_linked(
-    s: &mut Session,
+pub fn create_linked<S: SyncStore + ?Sized>(
+    s: &mut S,
     page: i64,
     sym: kxmodel::PlacementId,
     aks: &str,
@@ -188,7 +185,13 @@ pub fn create_linked(
 
 /// Puts all groups in order after an edit. `values` come from [`collect_values`]. `renames` are the
 /// AKS changes of devices (`old`, `new`) since the last run.
-pub fn follow(s: &mut Session, labels: &mut [PrincipleLabel], tpls: &[PrincipleTemplate], values: &HashMap<String, HashMap<String, String>>, renames: &[(String, String)]) -> FollowReport {
+pub fn follow<S: SyncStore + ?Sized>(
+    s: &mut S,
+    labels: &mut [PrincipleLabel],
+    tpls: &[PrincipleTemplate],
+    values: &HashMap<String, HashMap<String, String>>,
+    renames: &[(String, String)],
+) -> FollowReport {
     let mut rep = FollowReport::default();
     for label in labels.iter_mut() {
         if label.native {

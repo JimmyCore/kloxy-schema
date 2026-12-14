@@ -14,6 +14,7 @@ pub(crate) mod pathtags;
 mod placed;
 mod placing;
 mod plant;
+mod principle;
 mod round_trip;
 mod rules;
 mod symbols;

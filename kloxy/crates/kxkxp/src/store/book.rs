@@ -10,7 +10,7 @@ use super::{
 use crate::file::{FormKind, FormRec, Item, Part, SheetEntry, SheetFile};
 use crate::map;
 use kxmodel::draw::Prim;
-use kxmodel::edit::{Book, EditError, FormDef, HeadData, RegisterEdit, SheetEdit, SheetInfo};
+use kxmodel::edit::{Book, EditError, FormDef, HeadData, RegisterEdit, SheetEdit, SheetInfo, Store};
 use kxmodel::form::{self, BookFacts, SheetFacts};
 use kxmodel::words::{swap_page_prefix, swap_words};
 use kxmodel::{Field, SheetId};
@@ -400,6 +400,27 @@ impl Book for Project {
 
     fn break_points(&self) -> Vec<kxmodel::breaks::BreakPoint> {
         self.break_points_now()
+    }
+
+    fn sheet_of(&self, number: i64) -> Option<SheetId> {
+        self.sheet_numbered(number)
+    }
+
+    fn is_principle(&self, number: i64) -> bool {
+        self.sheet_numbered(number).and_then(|id| Store::sheet(self, id)).is_some_and(|m| m.kind.value == kxmodel::SheetKind::Principle)
+    }
+
+    fn tag_of(&self, sym: kxmodel::PlacementId, page: i64) -> String {
+        let devs = Book::devices(self);
+        let shown = devs.tagged_of(sym).filter(|_| devs.placement(sym).is_some_and(|p| p.device.is_some() || p.cable.is_some())).map(|d| {
+            let head = |n: i64| self.sheet_numbered(n).and_then(|id| Book::head(self, id)).map(|h| (h.plant, h.place)).unwrap_or_default();
+            let tag_text = |t: &str| format!("-{t}");
+            kxmodel::links::shown_tag(d, page, &kxmodel::links::LabelRules { head: &head, tag_text: &tag_text })
+        });
+        match shown {
+            Some(t) if !t.is_empty() => t,
+            _ => format!("Sym {}", sym.as_i64()),
+        }
     }
 
     fn head(&self, sheet: SheetId) -> Option<HeadData> {
