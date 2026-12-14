@@ -65,8 +65,8 @@ impl Document {
         self.model_data(lists::data_def(id)?, paths)
     }
 
-    /// A list or evaluation on a kloxy schematic: those over devices, cables, sheets, cable cores and connections read
-    /// the model. Those over terminals and sheet functions need the EWF session.
+    /// A list or evaluation on a kloxy schematic: they read the model, as the lists of an EWF project do. Those over the
+    /// objects of the project (plants, rooms, parties) read the project file, which a kloxy project does not have.
     pub(crate) fn model_data(&mut self, def: &lists::ListDef, paths: &kxdocs::articles::ArtPaths) -> Result<ListData, String> {
         if !self.has_project() {
             return Err(ev::NOT_A_PROJECT.into());
@@ -102,6 +102,8 @@ impl Document {
                 let patterns = kxplant::io::patterns_of(&self.plc_record().controllers);
                 lists::data_point_records(&self.data_points(&patterns)?, kp.as_ref())
             }
+            Subject::Terminal => lists::terminal_records(self.store().ok_or(ev::NOT_A_PROJECT)?, kxewf::session::listrows::TerminalOrder::Strip),
+            Subject::SheetFunction => lists::sheet_function_records(self.store().ok_or(ev::NOT_A_PROJECT)?, &self.level_names().anlagen),
             _ => return Err(crate::commands::EWF_ONLY.into()),
         };
         Ok(lists::run(def, &recs))

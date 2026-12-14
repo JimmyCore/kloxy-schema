@@ -1,7 +1,7 @@
 //! Tests of the revisions and lists (module `lists`). Work on a copy of the sample project.
 
 use kxcore::lists;
-use kxcore::{CommandOut, InputEv, Workspace};
+use kxcore::{InputEv, Workspace};
 use kxdocs::revisions::RevEdit;
 use std::path::PathBuf;
 
@@ -268,11 +268,11 @@ fn list_kinds_and_overview() {
     assert_eq!(stk.capacity, sheet(111).lists[0].rows);
     assert!(stk.needed > 0 && stk.fits, "{stk:?}");
     assert_eq!(stat("inhalt").needed, pages(&w).len(), "das Inhaltsverzeichnis führt jedes Blatt");
-    // the command names the sheets
+    // the overview names the sheets and changes nothing
     let before = all_bytes(&mut w);
-    let r = lists::lists(&mut w, None);
-    assert!(r.ok && r.message.contains("Stückliste (Blatt 111)") && r.message.contains("Klemmenplan (Blatt 112)"), "{}", r.message);
-    assert_eq!(before, all_bytes(&mut w), "der Befehl ändert nichts");
+    let named: Vec<(i64, String)> = w.doc.list_overview().sheets.iter().map(|s| (s.page, s.kind_title.clone())).collect();
+    assert!(named.contains(&(111, "Stückliste".into())) && named.contains(&(112, "Klemmenplan".into())), "{named:?}");
+    assert_eq!(before, all_bytes(&mut w), "die Übersicht ändert nichts");
 }
 
 #[test]
@@ -324,9 +324,8 @@ fn list_data_and_csv() {
     assert!(text.starts_with("\u{feff}Kennzeichen;Anlage;Ort;Bezeichnung;Artikel;Lage;Symbol;Teile\r\n"), "{}", &text[..80]);
     assert_eq!(text.matches("\r\n").count(), n + 1);
     let target = dir.join("stk.csv");
-    let r = lists::lists(&mut w, Some(&format!("csv=stueck;ziel={}", target.display())));
-    assert!(r.ok && target.is_file(), "{}", r.message);
-    assert!(!lists::lists(&mut w, Some("csv=stueck")).ok);
+    let n = w.doc.list_export_csv("stueck", &target).unwrap();
+    assert!(target.is_file() && n > 0);
     assert!(!w.flags().can_undo);
 }
 
@@ -355,9 +354,8 @@ fn table_sheet_is_written_replaced_and_undone() {
     assert_eq!(pages(&w), before_pages);
     assert_eq!(before, all_bytes(&mut w));
     assert!(!w.flags().can_undo);
-    // a command calls the same
-    let r = lists::lists(&mut w, Some("schreiben=geraete"));
-    assert!(r.ok && !r.changed.is_empty(), "{}", r.message);
+    let r = w.list_write("geraete").unwrap();
+    assert!(!r.changed.is_empty());
     // a parts list: the rows come from outside
     let spec = kxewf::session::tables::TableSpec {
         title: "Bauteilliste".into(),
@@ -413,10 +411,8 @@ fn list_sheet_is_added_continues_and_undone() {
     assert!(w.list_add_sheet("stueck", None, None, Some(std::path::Path::new("C:/gibt/es/nicht.ewf"))).is_err());
     assert!(!w.flags().can_undo, "Fehler legen keinen Schritt an");
     assert_eq!(before, all_bytes(&mut w), "und ändern nichts");
-    // the command
-    let r = lists::lists(&mut w, Some("neu=klemmen;blatt=31;titel=Klemmen 2"));
-    assert!(r.ok && r.message.contains("Blatt 31"), "{}", r.message);
-    assert!(!lists::lists(&mut w, Some("neu=klemmen;blatt=x")).ok);
+    let o = w.list_add_sheet("klemmen", Some(31), Some("Klemmen 2"), None).unwrap();
+    assert_eq!(o.page, 31);
 }
 
 #[test]
@@ -451,18 +447,14 @@ fn list_rebuild_follows_the_project_and_is_quiet_when_current() {
     assert!(ov.stats.iter().filter(|s| s.kind == "klemmen").all(|s| s.fits));
     // a new sheet with a list: the rebuild brings its rows up to date
     w.list_add_sheet("klemmen", Some(113), None, None).unwrap();
-    let r = lists::lists(&mut w, Some("aufbauen"));
-    assert!(r.ok && r.message.contains("schon aktuell"), "{}", r.message);
+    assert_eq!(w.doc.list_rebuild().unwrap().0, 0, "schon aktuell");
     // one terminal less in the model: the rows are spread anew
     let x2 = w.doc.session.as_ref().unwrap().model(102).unwrap().devices.iter().find(|d| d.tag() == "-102X2").expect("terminal -102X2").symbol;
     w.select_ids(102, [x2]);
     assert!(kxcore::exec(&mut w, "mod.delete").ok);
-    let r = lists::lists(&mut w, Some("aufbauen"));
-    assert!(r.ok, "{}", r.message);
-    assert!(r.message.contains("neu aufgebaut") || r.message.contains("aktuell"), "{}", r.message);
+    assert!(w.doc.list_rebuild().is_ok());
     let mut e = Workspace::default();
     assert!(e.doc.list_rebuild().is_err());
-    let _: CommandOut = lists::lists(&mut e, None);
 }
 
 #[test]

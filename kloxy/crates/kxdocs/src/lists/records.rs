@@ -3,9 +3,7 @@
 
 use super::engine::Record;
 use crate::articles::{articles_data, price_map, ArtPaths};
-use kxewf::lists::{ListSource, ProjectLists};
 use kxewf::session::cabinet::part_data;
-use kxewf::session::listrows::{terminal_entries, terminal_placement};
 use kxewf::session::nets::Potentials;
 use kxewf::session::Session;
 use kxmodel::wirelist::Numbering;
@@ -62,9 +60,9 @@ pub fn records(s: &Session, pot: Option<&Potentials>, src: Sources, subject: Sub
         Subject::Object(k) if k != ObjectKind::AttributeDef => project_records(src.project.ok_or(NO_PROJECT_FILE)?, k),
         Subject::Device => devices(s, src),
         Subject::Cable => cable_records(&s.devices(), &s.index(), src),
-        Subject::Terminal => terminals(s),
+        Subject::Terminal => super::terminal_records(s, s.terminal_order),
         Subject::DataPoint => data_points(s, pot()?, src),
-        Subject::SheetFunction => sheet_functions(s, src),
+        Subject::SheetFunction => super::sheet_function_records(s, &src.plant.map(|k| k.anlagen.clone()).unwrap_or_default()),
         Subject::Sheet => sheets(s),
         Subject::Core => cores(s, pot()?, src),
         Subject::Conductor => conductors(s, pot()?, src),
@@ -192,50 +190,6 @@ fn put_plain(r: &mut Record, path: &str, v: &kxproject::Value) {
     };
 }
 
-/// One record per terminal, in the order of the terminal plan. A terminal without a tag of its own belongs to the
-/// strip of the terminal before it.
-fn terminals(s: &Session) -> Vec<Record> {
-    let Some(p) = s.project() else { return Vec::new() };
-    let devs = s.devices();
-    // targets and cores as the wiring is drawn now
-    let links = s.terminal_links();
-    let lists = ProjectLists::new(p, &[]).with_terminal_links(&links);
-    let cols = [
-        ("strip.tag", "kle_ken"),
-        ("number", "kle_ans"),
-        ("article", "kle_typ"),
-        ("inner.device.tag", "int_ken"),
-        ("inner.name", "int_ans"),
-        ("outer.device.tag", "ext_ken"),
-        ("outer.name", "ext_ans"),
-        ("cable.tag", "kab_ken"),
-        ("core.name", "kab_ans"),
-        ("location", "kle_lge"),
-    ];
-    let mut strip = String::new();
-    let mut out = Vec::new();
-    for i in terminal_entries(p, s.terminal_order) {
-        let mut r = Record::new(true);
-        for (path, col) in cols {
-            let mut v = lists.cell("Kle_box", i, col).unwrap_or_default();
-            if path == "strip.tag" {
-                if v.is_empty() {
-                    v.clone_from(&strip);
-                } else {
-                    strip.clone_from(&v);
-                }
-            }
-            r.text(path, v);
-        }
-        if let Some(sym) = terminal_placement(p, i) {
-            r.syms = vec![sym];
-            r.page = devs.placement(sym).map(|x| x.page).unwrap_or(0);
-        }
-        out.push(r);
-    }
-    out
-}
-
 fn data_points(s: &Session, pot: &Potentials, src: Sources) -> Vec<Record> {
     data_point_records(&s.data_points_with(pot, &io_patterns(src.plant)), src.plant)
 }
@@ -250,31 +204,6 @@ pub fn data_point_records(points: &[kxmodel::datapoints::DataPoint], plant: Opti
             r
         })
         .collect()
-}
-
-/// One record per function named over a path; a sheet without any gives one record with only its own values, so every
-/// sheet shows.
-fn sheet_functions(s: &Session, src: Sources) -> Vec<Record> {
-    let names = src.plant.map(|k| k.anlagen.clone()).unwrap_or_default();
-    let mut out = Vec::new();
-    for g in s.page_groups() {
-        for (n, t) in &g.pages {
-            let mut sheet = Record::new(true);
-            sheet.page = *n;
-            sheet.text("sheet.plant.code", &g.anl).text("sheet.plant.name", names.get(&g.anl).cloned().unwrap_or_default()).text("sheet.location.code", &g.ort);
-            sheet.text("sheet.number", n.to_string()).text("sheet.title", t);
-            let fns = s.page_functions(*n);
-            if fns.is_empty() {
-                out.push(sheet.clone());
-            }
-            for f in fns {
-                let mut r = sheet.clone();
-                r.text("column", f.column.to_string()).text("title", f.title);
-                out.push(r);
-            }
-        }
-    }
-    out
 }
 
 fn sheets(s: &Session) -> Vec<Record> {

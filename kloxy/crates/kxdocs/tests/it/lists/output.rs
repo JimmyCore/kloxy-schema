@@ -38,7 +38,7 @@ fn the_parts_list_starts_a_new_sheet_for_every_cabinet_and_shows_the_columns_of_
     let expected: Vec<usize> = (1..d.rows.len()).filter(|i| d.rows[*i][0] != d.rows[*i - 1][0]).collect();
     assert_eq!(d.page_breaks, expected);
     let spec = d.table_spec();
-    assert_eq!(spec.headers, ["Schrank", "Anzahl", "Typ", "Bezeichnung", "Lieferant", "Preis", "Gesamt", "Kennzeichen"]);
+    assert_eq!(spec.headers, ["Schrank", "Anz.", "Typ", "Bezeichnung", "Lieferant", "Preis", "Gesamt", "Kennzeichen"]);
     assert_eq!(spec.widths.len(), 8);
     assert!(spec.rows.iter().zip(&d.rows).all(|(a, b)| a[0] == b[0] && a[1] == b[1] && a[7] == b[10]));
     assert_eq!(spec.output.page_breaks, expected);
@@ -88,14 +88,14 @@ fn a_definition_sets_reserve_rows_the_header_and_where_a_sheet_starts() {
             { "header": "Anlage", "value": { "field": "plant.code" } },
             { "header": "Bezeichnung", "value": { "field": "description" } }
         ],
-        "output": { "page_break": { "field": "plant.code" }, "reserve_rows": 3, "header_once": true, "sheet_columns": [{ "column": 1, "width": 1.0 }, { "column": 0, "width": 2.0 }] }
+        "output": { "page_break": { "field": "plant.code" }, "reserve_rows": 3, "header_once": true, "sheet_columns": [{ "column": 1, "header": "Anl.", "width": 1.0 }, { "column": 0, "width": 2.0 }] }
     }))
     .unwrap();
     assert_eq!(serde_json::from_str::<ListDef>(&serde_json::to_string(&def).unwrap()).unwrap(), def, "the output survives the file");
     let pot = s.potentials().unwrap();
     let d = li::list(&s, Some(&pot), li::Sources { plant: None, articles: &src, project: None }, &def).unwrap();
     let spec = d.table_spec();
-    assert_eq!(spec.headers, ["Anlage", "Kennzeichen"], "the columns of a sheet, in the order given");
+    assert_eq!(spec.headers, ["Anl.", "Kennzeichen"], "the columns of a sheet, in the order given, with the header the sheet names");
     assert_eq!(spec.rows[0], [d.rows[0][1].clone(), d.rows[0][0].clone()]);
     let area = ListArea::of_frame([40.0, 40.0, 1640.0, 1148.0], [40.0, 119.0, 1640.0, 1148.0]);
     let per = rows_per_sheet(&area, 3);
@@ -163,7 +163,7 @@ fn the_pdf_and_the_excel_file_have_the_rows_of_the_sheets() {
     let spec = d.table_spec();
     let area = *Form::of("", &kxewf::model::sheet(&kxewf::doc::Doc::parse(&form).unwrap())).list_areas.first().unwrap();
     let pages = layout(&spec, &area);
-    let pdf = li::table_pdf(&spec, &form).unwrap();
+    let pdf = li::table_pdf(&spec, &form, &li::PdfSheets { first: 200, ..Default::default() }).unwrap();
     assert!(pdf.starts_with(b"%PDF"));
     let text = String::from_utf8_lossy(&pdf);
     assert!(text.contains(&format!("/Count {}", pages.len())), "one PDF page per sheet");

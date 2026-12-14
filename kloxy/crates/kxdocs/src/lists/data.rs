@@ -1,6 +1,6 @@
 //! The data of a list: header, widths, rows and what each row points at.
 
-use super::def::{shipped_def, ListDef, Output};
+use super::def::{shipped_def, ListDef, Output, SheetColumn};
 use super::edit::ListField;
 use super::engine::{run, Record};
 use super::kinds::{kind_by_id, NOT_A_PROJECT};
@@ -45,16 +45,17 @@ impl ListData {
 
     /// The list as a table of sheets: the columns the definition names for a sheet (else all), the rows, the page breaks.
     pub fn table_spec(&self) -> TableSpec {
-        let cols: Vec<(usize, f64)> = if self.output.sheet_columns.is_empty() {
-            (0..self.headers.len()).map(|c| (c, self.widths.get(c).copied().unwrap_or(1.0))).collect()
+        let cols: Vec<(usize, f64, String)> = if self.output.sheet_columns.is_empty() {
+            (0..self.headers.len()).map(|c| (c, self.widths.get(c).copied().unwrap_or(1.0), self.headers[c].clone())).collect()
         } else {
-            self.output.sheet_columns.iter().filter(|s| s.column < self.headers.len()).map(|s| (s.column, s.width)).collect()
+            let named = |s: &SheetColumn| s.header.clone().unwrap_or_else(|| self.headers[s.column].clone());
+            self.output.sheet_columns.iter().filter(|s| s.column < self.headers.len()).map(|s| (s.column, s.width, named(s))).collect()
         };
-        let pick = |r: &Vec<String>| cols.iter().map(|(c, _)| r.get(*c).cloned().unwrap_or_default()).collect();
+        let pick = |r: &Vec<String>| cols.iter().map(|(c, _, _)| r.get(*c).cloned().unwrap_or_default()).collect();
         TableSpec {
             title: self.title.clone(),
-            headers: cols.iter().map(|(c, _)| self.headers[*c].clone()).collect(),
-            widths: cols.iter().map(|(_, w)| *w).collect(),
+            headers: cols.iter().map(|(_, _, h)| h.clone()).collect(),
+            widths: cols.iter().map(|(_, w, _)| *w).collect(),
             rows: self.rows.iter().map(pick).collect(),
             output: self.table_output(),
         }

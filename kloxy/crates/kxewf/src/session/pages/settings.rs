@@ -3,7 +3,7 @@
 use crate::project::rec_index;
 use crate::raw::{Entry, Line, Record};
 use crate::session::Session;
-use kxmodel::form::{self, BookFacts, SheetFacts};
+use kxmodel::form::{BookFacts, SheetFacts};
 use std::collections::HashMap;
 
 /// Editable page data (Schemablatt-Einstellungen).
@@ -142,24 +142,7 @@ impl Session {
         for n in nums {
             self.ensure_loaded(n)?;
             let sheet = self.sheet_facts(n);
-            let updates: Vec<(usize, String)> = self.pages[&n]
-                .doc
-                .objects
-                .iter()
-                .enumerate()
-                .filter(|(_, o)| o.raw_kind().starts_with("Feld"))
-                .filter_map(|(i, o)| {
-                    let k = o.raw_get("kind")?;
-                    // path number above the path: "sheet.path" from the middle of the field (follows sheet number and division)
-                    let v = if k.trim() == "Pge_path" {
-                        let r = o.raw_nums("rect").filter(|r| r.len() >= 4)?;
-                        form::path_text(n, &self.pages[&n].doc.header(), r[0] + r[2] / 2.0)
-                    } else {
-                        form::field_text(k.trim(), sheet.as_ref()?, &book)?
-                    };
-                    (o.text().unwrap_or_default() != v).then_some((i, v))
-                })
-                .collect();
+            let updates = crate::formdef::field_updates(&self.pages[&n].doc, n, sheet.as_ref(), &book);
             if !updates.is_empty() {
                 let doc = self.doc_mut(n).unwrap();
                 let enc = doc.enc;

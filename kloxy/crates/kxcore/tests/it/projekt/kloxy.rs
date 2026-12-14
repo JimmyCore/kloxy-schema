@@ -3179,15 +3179,15 @@ fn listed(w: &mut Workspace, id: &str) -> Result<Listed, String> {
     Ok((d.title, d.headers, d.rows, d.refs.into_iter().map(|r| (r.syms, r.page)).collect()))
 }
 
-/// The evaluations over devices, sheets, cable cores and connections give the same lists, answers and CSV files on both
-/// stores; those over terminals, sheet functions and data points need the EWF session.
+/// The evaluations over devices, terminals, sheets, sheet functions, cable cores and connections give the same lists,
+/// answers and CSV files on both stores.
 #[test]
 fn evaluations_read_the_model_on_a_kloxy_schematic_as_on_its_original() {
     let _einst = kxcore::settings::SettingsHere::enter();
     let (mut ewf, mut k, p) = pair("kxs-eval");
     let kinds = same_answer(&mut ewf, &mut k, "eval.list", None);
     assert!(kinds.ok && kinds.message.contains("Bauteilliste"), "{}", kinds.message);
-    for id in ["geraete", "stueck", "kabel", "adern", "verbindungen", "bauteile"] {
+    for id in ["geraete", "stueck", "kabel", "adern", "verbindungen", "bauteile", "klemmen", "anlagen"] {
         let (a, b) = (listed(&mut ewf, id), listed(&mut k, id));
         assert!(a.as_ref().is_ok_and(|d| !d.2.is_empty()), "{id} on EWF: {:?}", a.as_ref().map(|d| d.2.len()));
         assert_eq!(a, b, "the list {id}");
@@ -3200,12 +3200,6 @@ fn evaluations_read_the_model_on_a_kloxy_schematic_as_on_its_original() {
         }
         assert_eq!(std::fs::read(&files[0]).unwrap(), std::fs::read(&files[1]).unwrap(), "the CSV of {id}");
     }
-    let sheets = (listed(&mut ewf, "anlagen"), listed(&mut k, "anlagen"));
-    assert!(sheets.0.is_ok() && sheets.1.as_ref().is_err_and(|e| e == kxcore::commands::EWF_ONLY), "{:?}", sheets.1.as_ref().map(|d| d.2.len()));
-    let arg = "art=klemmen";
-    let (a, b) = (kxcore::exec_arg(&mut ewf, "eval.list", Some(arg)), kxcore::exec_arg(&mut k, "eval.list", Some(arg)));
-    assert!(a.ok, "{arg}: {}", a.message);
-    assert!(!b.ok && b.message == kxcore::commands::EWF_ONLY, "{arg}: {}", b.message);
     assert!(!same_answer(&mut ewf, &mut k, "eval.list", Some("art=gibtesnicht")).ok);
     assert!(!k.flags().can_undo && !k.info().dirty, "evaluations change nothing");
 }
@@ -3656,6 +3650,49 @@ fn a_list_object_is_no_table_sheet_on_either_store() {
     let (mut ewf, mut k, _p) = pair("kxs-table-object");
     let r = same_answer(&mut ewf, &mut k, "eval.list", Some("art=klemmen;blatt=ja"));
     assert!(!r.ok && !k.flags().can_undo, "{}", r.message);
+}
+
+/// The words an output shows, sorted: the table and the title block.
+fn words(items: &[kxmodel::draw::Item]) -> Vec<String> {
+    let mut out: Vec<String> = items
+        .iter()
+        .filter_map(|i| match &i.prim {
+            kxmodel::draw::Prim::Text { text, .. } if !text.trim().is_empty() => Some(text.clone()),
+            _ => None,
+        })
+        .collect();
+    out.sort();
+    out
+}
+
+/// The pages of the PDF of a list show what the sheets written into the project show, title block and logo included,
+/// on both stores; the PDF of a list object is laid out the same.
+#[test]
+fn the_pdf_of_a_list_shows_the_title_block_of_its_sheets_on_both_stores() {
+    let _einst = kxcore::settings::SettingsHere::enter();
+    let (mut ewf, mut k, _p) = pair("kxs-pdf-block");
+    let mut first_words = Vec::new();
+    for w in [&mut ewf, &mut k] {
+        for kind in ["adern", "geraete"] {
+            let (pages, rows) = w.doc.list_pdf_pages(kind, None).unwrap();
+            assert!(rows > 0 && !pages.is_empty(), "{kind}");
+            let first = w.doc.next_page_num();
+            let written = w.list_write(kind).unwrap();
+            assert_eq!((written.pages.len(), written.pages[0]), (pages.len(), first), "{kind}");
+            for (n, page) in pages.iter().enumerate() {
+                let sheet = w.doc.page_items(written.pages[n]);
+                assert_eq!(words(&page.items), words(&sheet), "{kind}: page {n}");
+            }
+            if kind == "adern" {
+                first_words.push(words(&pages[0].items));
+            }
+            assert!(w.undo());
+        }
+        let (terminals, _) = w.doc.list_pdf_pages("klemmen", None).unwrap();
+        assert!(!terminals.is_empty());
+    }
+    assert_eq!(first_words[0], first_words[1], "the same page on both stores");
+    assert!(first_words[0].iter().any(|t| t == "Firma AG"), "the logo is in the title block");
 }
 
 /// The I/O sheets are the same on both stores: the same sheets and texts, replaced when run again, one undo step.

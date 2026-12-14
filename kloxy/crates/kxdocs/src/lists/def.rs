@@ -50,10 +50,12 @@ pub struct Output {
     pub sheet_columns: Vec<SheetColumn>,
 }
 
-/// A column of a table sheet: which column of the list, and how wide.
+/// A column of a table sheet: which column of the list, how wide, and a shorter header where the sheet needs one.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct SheetColumn {
     pub column: usize,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub header: Option<String>,
     /// relative width
     #[serde(default = "one")]
     pub width: f64,
