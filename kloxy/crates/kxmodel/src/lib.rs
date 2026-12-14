@@ -31,6 +31,7 @@ pub mod invariants;
 mod kind;
 pub mod links;
 mod metrics;
+pub mod norm;
 pub mod op;
 pub mod pathtags;
 pub mod placing;

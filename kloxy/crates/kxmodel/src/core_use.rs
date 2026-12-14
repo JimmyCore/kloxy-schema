@@ -2,7 +2,7 @@
 //! what is wrong with that: a core of a cable in use that carries nothing, a core on more than one conductor, a
 //! conductor between two places (field and cabinet) that runs in no core, a core the cable does not have.
 
-use crate::connections::{Finding, Severity};
+use crate::norm::{Finding, RuleId};
 use crate::{CableId, CoreRef, CoreUse, Devices, ElementId, End, PlacementId, Sheet, Tagged};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -81,17 +81,17 @@ pub fn core_findings(typed: &Devices, sheets: &[(i64, Arc<Sheet>)]) -> Vec<Findi
             let first = uses.iter().find(|u| &u.core == *core).expect("a core with places has a use");
             let objs = uses.iter().filter(|u| &u.core == *core && u.page == first.page).map(|u| u.conductor).collect();
             let on = pages.iter().map(|p| p.to_string()).collect::<Vec<_>>().join(", ");
-            out.push(Finding { severity: Severity::Warning, page: first.page, objs, at: None, text: format!("Ader {} führt mehrere Leiter (Blatt {on}).", label(core)) });
+            out.push(Finding::new(RuleId::ConnCoreSeveral, first.page, objs, None, format!("Ader {} führt mehrere Leiter (Blatt {on}).", label(core))));
         }
     }
 
     for u in uses.iter().filter(|u| u.drawn.is_none()) {
         let Some(cable) = typed.cable(u.core.cable) else {
-            out.push(Finding { severity: Severity::Error, page: u.page, objs: vec![u.conductor], at: None, text: format!("Ader {} gehört zu einem Kabel, das es nicht mehr gibt.", u.core.core) });
+            out.push(Finding::new(RuleId::ConnCoreCableGone, u.page, vec![u.conductor], None, format!("Ader {} gehört zu einem Kabel, das es nicht mehr gibt.", u.core.core)));
             continue;
         };
         if !cable.cores.is_empty() && !cable.cores.iter().any(|k| k.name == u.core.core) {
-            out.push(Finding { severity: Severity::Error, page: u.page, objs: vec![u.conductor], at: None, text: format!("Das Kabel -{} hat keine Ader {}.", cable.tag, u.core.core) });
+            out.push(Finding::new(RuleId::ConnCoreUnknown, u.page, vec![u.conductor], None, format!("Das Kabel -{} hat keine Ader {}.", cable.tag, u.core.core)));
         }
     }
 
@@ -101,7 +101,7 @@ pub fn core_findings(typed: &Devices, sheets: &[(i64, Arc<Sheet>)]) -> Vec<Findi
         let Some(c) = typed.cable(cable) else { continue };
         for k in c.cores.iter().filter(|k| k.usage.as_ref().is_none_or(|u| u.value != CoreUse::Spare)) {
             if !uses.iter().any(|u| u.core.cable == cable && u.core.core == k.name) {
-                out.push(Finding { severity: Severity::Info, page, objs: vec![], at: None, text: format!("Ader -{}:{} ist frei.", c.tag, k.name) });
+                out.push(Finding::new(RuleId::ConnCoreFree, page, vec![], None, format!("Ader -{}:{} ist frei.", c.tag, k.name)));
             }
         }
     }
@@ -121,7 +121,7 @@ pub fn core_findings(typed: &Devices, sheets: &[(i64, Arc<Sheet>)]) -> Vec<Findi
             };
             if let (Some(a), Some(b)) = (place(c.a), place(c.b)) {
                 if a != b {
-                    out.push(Finding { severity: Severity::Warning, page: *page, objs: vec![c.id], at: None, text: format!("Leiter zwischen +{a} und +{b} ohne Kabelader.") });
+                    out.push(Finding::new(RuleId::ConnNoCore, *page, vec![c.id], None, format!("Leiter zwischen +{a} und +{b} ohne Kabelader.")));
                 }
             }
         }

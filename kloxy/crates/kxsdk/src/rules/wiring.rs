@@ -44,12 +44,18 @@ pub enum WiringRule {
 
 impl WiringRule {
     pub fn label(self) -> &'static str {
+        self.rule().label()
+    }
+
+    /// The rule of the catalogue.
+    pub fn rule(self) -> kxmodel::norm::RuleId {
+        use kxmodel::norm::RuleId;
         match self {
-            WiringRule::Voltage => "Spannung",
-            WiringRule::Role => "Anschlussrolle",
-            WiringRule::Signal => "Signal",
-            WiringRule::Contacts => "Kontakte",
-            WiringRule::Overload => "Überlast",
+            WiringRule::Voltage => RuleId::WireVoltage,
+            WiringRule::Role => RuleId::WireRole,
+            WiringRule::Signal => RuleId::WireSignal,
+            WiringRule::Contacts => RuleId::WireContacts,
+            WiringRule::Overload => RuleId::WireOverload,
         }
     }
 }

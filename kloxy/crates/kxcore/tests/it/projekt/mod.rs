@@ -22,6 +22,7 @@ mod kloxy_locks;
 mod kloxy_makro;
 mod kloxy_undo;
 mod kontextmenue;
+mod norm;
 mod offers;
 mod orders;
 mod pages;

@@ -9,25 +9,8 @@ use crate::{ElementId, PlacementId};
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-/// How serious a finding is.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub enum Severity {
-    Error,
-    Warning,
-    Info,
-}
-
-/// One result of the connection check.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Finding {
-    pub severity: Severity,
-    pub page: i64,
-    /// objects concerned (to select)
-    pub objs: Vec<ElementId>,
-    /// place on the page (marker)
-    pub at: Option<[f64; 2]>,
-    pub text: String,
-}
+use crate::norm::RuleId;
+pub use crate::norm::{Finding, Severity};
 
 /// Connection names that belong to one switching path or coil:
 /// 1–2, 3–4, 13–14, 21–22, 95–96, A1–A2 …
@@ -84,12 +67,12 @@ impl PageMarks {
 /// short circuit and open pins.
 pub fn page_check(page: i64, g: &PageGraph, marks: &PageMarks) -> PageCheck {
     let mut pc = PageCheck::default();
-    let mut f = |sev: Severity, objs: Vec<ElementId>, at: Option<[f64; 2]>, text: String| pc.fixed.push(Finding { severity: sev, page, objs, at, text });
+    let mut f = |rule: RuleId, objs: Vec<ElementId>, at: Option<[f64; 2]>, text: String| pc.fixed.push(Finding::new(rule, page, objs, at, text));
     // how many wire ends meet at each point
     let mut ends: HashMap<Pt, Vec<ElementId>> = HashMap::new();
     for &Seg { id: i, a, b, .. } in &g.segs {
         if a == b {
-            f(Severity::Warning, vec![i], Some(unkey(a)), "Leitung ohne Länge".into());
+            f(RuleId::ConnWireNoLength, vec![i], Some(unkey(a)), "Leitung ohne Länge".into());
             continue;
         }
         ends.entry(a).or_default().push(i);
@@ -123,9 +106,9 @@ pub fn page_check(page: i64, g: &PageGraph, marks: &PageMarks) -> PageCheck {
         if !middle.is_empty() && (wires.iter().any(has_pins) || middle.iter().any(has_pins)) {
             let mut objs = wires.clone();
             objs.extend(middle);
-            f(Severity::Error, objs, Some(unkey(*p)), "Abzweig ohne Verbindungspunkt: die Leitung endet auf einer anderen, ist aber nicht verbunden".into());
+            f(RuleId::ConnBranchNoJunction, objs, Some(unkey(*p)), "Abzweig ohne Verbindungspunkt: die Leitung endet auf einer anderen, ist aber nicht verbunden".into());
         } else if wires.len() == 1 && !rail_end(*p, wires[0]) && g.net_of_obj.get(&wires[0]).map(|k| !g.nets[*k].pins.is_empty()).unwrap_or(false) {
-            f(Severity::Warning, wires.clone(), Some(unkey(*p)), "Offenes Leitungsende".into());
+            f(RuleId::ConnOpenWireEnd, wires.clone(), Some(unkey(*p)), "Offenes Leitungsende".into());
         }
     }
     // dots that join nothing (in the order of their places)
@@ -134,9 +117,9 @@ pub fn page_check(page: i64, g: &PageGraph, marks: &PageMarks) -> PageCheck {
     for (p, &i) in dots {
         let branches = ends.get(p).map(|v| v.len()).unwrap_or(0) + g.segs.iter().filter(|s| on_segment(*p, s.a, s.b)).count() * 2;
         if branches == 0 {
-            f(Severity::Warning, vec![i], Some(unkey(*p)), "Verbindungspunkt liegt auf keiner Leitung".into());
+            f(RuleId::ConnJunctionOffWire, vec![i], Some(unkey(*p)), "Verbindungspunkt liegt auf keiner Leitung".into());
         } else if branches < 3 && !g.pins.contains_key(p) {
-            f(Severity::Info, vec![i], Some(unkey(*p)), "Verbindungspunkt ohne Abzweig (überflüssig)".into());
+            f(RuleId::ConnJunctionSuperfluous, vec![i], Some(unkey(*p)), "Verbindungspunkt ohne Abzweig (überflüssig)".into());
         }
     }
     // overlapping wires on the same axis
@@ -152,7 +135,7 @@ pub fn page_check(page: i64, g: &PageGraph, marks: &PageMarks) -> PageCheck {
                 0
             };
             if ov > 0 {
-                f(Severity::Warning, vec![i, j], Some(unkey(c)), "Leitungen liegen übereinander".into());
+                f(RuleId::ConnWiresOverlap, vec![i, j], Some(unkey(c)), "Leitungen liegen übereinander".into());
             }
         }
     }
@@ -232,20 +215,20 @@ pub fn check(pot: &Potentials, src: &Sources) -> Vec<Finding> {
                 continue;
             }
             let tag = tags.entry(c.sym).or_insert_with(|| (src.tag_of)(c.sym, *n));
-            out.push(Finding {
-                severity: Severity::Error,
-                page: *n,
-                objs: c.objs.clone(),
-                at: Some(c.at),
-                text: format!("Kurzschluss: {tag} {}–{} ist überbrückt (beide Anschlüsse auf derselben Leitung)", c.names.0, c.names.1),
-            });
+            out.push(Finding::new(
+                RuleId::ConnShortCircuit,
+                *n,
+                c.objs.clone(),
+                Some(c.at),
+                format!("Kurzschluss: {tag} {}–{} ist überbrückt (beide Anschlüsse auf derselben Leitung)", c.names.0, c.names.1),
+            ));
         }
         for c in &check.loose {
             if fact(c.sym).is_break() {
                 continue;
             }
             let tag = tags.entry(c.sym).or_insert_with(|| (src.tag_of)(c.sym, *n));
-            out.push(Finding { severity: Severity::Info, page: *n, objs: c.objs.clone(), at: Some(c.at), text: format!("Anschluss {} von {tag} ist nicht angeschlossen", c.names.0) });
+            out.push(Finding::new(RuleId::ConnPinOpen, *n, c.objs.clone(), Some(c.at), format!("Anschluss {} von {tag} ist nicht angeschlossen", c.names.0)));
         }
     }
     // different source potentials in one net (L1 with N, L1 with L2 …)
@@ -260,20 +243,20 @@ pub fn check(pot: &Potentials, src: &Sources) -> Vec<Finding> {
             if names.len() >= 2 {
                 let page = pot.pages_of(id).iter().next().copied().unwrap_or(*n);
                 let objs = pot.objects_on(id, page);
-                out.push(Finding {
-                    severity: Severity::Error,
+                out.push(Finding::new(
+                    RuleId::ConnPotentialClash,
                     page,
                     objs,
-                    at: None,
-                    text: format!("Verschiedene Potentiale verbunden: {}", names.iter().map(|x| x.as_str()).collect::<Vec<_>>().join(" und ")),
-                });
+                    None,
+                    format!("Verschiedene Potentiale verbunden: {}", names.iter().map(|x| x.as_str()).collect::<Vec<_>>().join(" und ")),
+                ));
             }
         }
     }
     // interruption points without counterpart
     for id in unpaired_breaks(pot) {
         let Some(at) = (src.place_of)(id) else { continue };
-        out.push(Finding { severity: Severity::Warning, page: at.page, objs: at.objs, at: None, text: format!("Unterbrechungsstelle {} ohne Gegenstück", at.name.trim()) });
+        out.push(Finding::new(RuleId::ConnBreakUnpaired, at.page, at.objs, None, format!("Unterbrechungsstelle {} ohne Gegenstück", at.name.trim())));
     }
     out.sort_by(|a, b| (a.severity, a.page).cmp(&(b.severity, b.page)));
     out
