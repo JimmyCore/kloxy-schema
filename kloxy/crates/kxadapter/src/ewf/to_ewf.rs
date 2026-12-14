@@ -510,6 +510,9 @@ fn unstorable(data: &ProjectData, sheets: &[SheetFile], lost: &mut Losses) {
                 if c.cross_section_mm2.as_ref().is_some_and(|k| set(k.origin)) || c.color.as_ref().is_some_and(|k| set(k.origin)) {
                     lost.add("Aderquerschnitt oder Aderfarbe, die im kloxy-Schema gesetzt wurde");
                 }
+                if c.core.is_some() {
+                    lost.add("Kabelader am Leiter (in EWF ein Adersymbol auf den Leiter zeichnen)");
+                }
             }
         }
     }

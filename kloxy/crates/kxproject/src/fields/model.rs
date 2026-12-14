@@ -123,7 +123,7 @@ pub(super) fn define(c: &mut Catalog) {
         .field("cross_section_mm2", "Querschnitt", number("mm²"), STORED)
         .field("color", "Aderfarbe", colors(), STORED)
         .text("number", "Leiternummer", DERIVED)
-        .text("cores", "Adern", DERIVED)
+        .text("cores", "Adern", Access::Model(ModelWrite::Core))
         .one("potential", "Potential", Subject::Potential, Link::Id, DERIVED)
         .one("from", "Von", Subject::Pin, Link::Id, DERIVED)
         .one("to", "Nach", Subject::Pin, Link::Id, DERIVED)
@@ -276,7 +276,8 @@ fn measure(t: &str, unit: &str, label: &str) -> Result<Option<f64>, String> {
 
 /// Values of the attributes of a conductor or core.
 pub fn conductor_values(a: &ConductorAttrs) -> Values {
-    let ConductorAttrs { cross_section_mm2, color } = a;
+    // the core names its cable by id: lists write it with the cable's tag
+    let ConductorAttrs { cross_section_mm2, color, core: _ } = a;
     vec![("cross_section_mm2", cross_section_mm2.map(|k| Value::Number(k.value))), ("color", color.map(|k| Value::Text(k.value.code().into())))]
 }
 

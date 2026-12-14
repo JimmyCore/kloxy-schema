@@ -15,6 +15,7 @@ pub mod cable_type;
 pub mod chantext;
 mod conductor;
 pub mod connections;
+pub mod core_use;
 pub mod datapoints;
 mod devices;
 pub mod draw;
@@ -52,7 +53,7 @@ pub mod wirelist;
 pub mod wireplan;
 pub mod words;
 
-pub use attr::{volts_in, CableAttrs, CableEnd, ChannelAttrs, ConductorAttrs, Core, CoreColor, CoreUse, Known, Origin, Potential, PotentialKind, SheetBands, SheetKind, TerminalKind};
+pub use attr::{volts_in, CableAttrs, CableEnd, ChannelAttrs, ConductorAttrs, Core, CoreColor, CoreRef, CoreUse, Known, Origin, Potential, PotentialKind, SheetBands, SheetKind, TerminalKind};
 pub use cabinet::{CabComp, CabGroup, CabItem, CabMove, CabPlan, CabRail, CabSlot, CabType, CabinetEdit, CabinetRec, CabinetUpdate, Cabinets};
 pub use conductor::{joined_pins, Conductor, End, Net};
 pub use devices::{norm_tag, Cable, Device, DeviceAttrs, Devices, PlacementInfo, TagId, Tagged};

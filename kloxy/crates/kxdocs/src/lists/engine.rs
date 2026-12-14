@@ -36,6 +36,8 @@ pub struct Record {
     pub page: i64,
     /// the device or cable the record is
     pub tag: Option<kxmodel::TagId>,
+    /// the wire pieces of the connection the record is, on its sheet
+    pub wires: Vec<kxmodel::ElementId>,
 }
 
 impl Record {
@@ -258,6 +260,7 @@ fn editable(subject: Subject, v: &Value) -> Option<ListField> {
         (Subject::Device | Subject::Cable, "description") => Some(ListField::Bezeichnung),
         (Subject::Terminal, "number") => Some(ListField::Klemme),
         (Subject::Cable, key) => ListField::of_cable_key(key),
+        (Subject::Conductor, "cores") => Some(ListField::Core),
         _ => None,
     }
 }
@@ -300,7 +303,7 @@ pub fn run(def: &ListDef, records: &[Record]) -> ListData {
         ..Default::default()
     };
     out.output = def.output.clone().unwrap_or_default();
-    let with_refs = records.iter().any(|r| !r.syms.is_empty() || r.tag.is_some());
+    let with_refs = records.iter().any(|r| !r.syms.is_empty() || r.tag.is_some() || !r.wires.is_empty());
     let break_on = def.output.as_ref().and_then(|o| o.page_break.as_ref());
     let mut last_break: Option<String> = None;
     let mut i = 0;
@@ -331,7 +334,8 @@ pub fn run(def: &ListDef, records: &[Record]) -> ListData {
                     }
                 }
                 let first = row.records.first();
-                out.refs.push(RowRef { syms, page: first.map(|r| r.page).unwrap_or(0), tag: first.and_then(|r| r.tag) });
+                let wires = first.map(|r| r.wires.clone()).unwrap_or_default();
+                out.refs.push(RowRef { syms, page: first.map(|r| r.page).unwrap_or(0), tag: first.and_then(|r| r.tag), wires });
             }
         }
         if def.subtotal.is_some() {

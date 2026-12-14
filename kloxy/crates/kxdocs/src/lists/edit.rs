@@ -30,6 +30,8 @@ pub enum ListField {
     CableLength,
     CableLaying,
     CablePurpose,
+    /// the cable core of a connection (kloxy projects)
+    Core,
 }
 
 /// The fields of the cable's record with the key of their cable field.
@@ -62,7 +64,13 @@ impl ListField {
             ListField::CableLength => "Länge",
             ListField::CableLaying => "Verlegeart",
             ListField::CablePurpose => "Verwendung",
+            ListField::Core => "Ader",
         }
+    }
+
+    /// Written only in kloxy projects: EWF keeps a cable's data at its symbol and shows a core by its symbol.
+    pub fn kloxy_only(self) -> bool {
+        self.cable_key().is_some() || self == ListField::Core
     }
 
     /// The cable field this column writes in the cable's record; none for the fields on the sheet.
@@ -93,6 +101,9 @@ pub fn plan_set(s: &Session, field: ListField, syms: &[PlacementId], value: &str
     }
     if field.cable_key().is_some() {
         return Err(kxewf::session::store::EWF_CABLES.into());
+    }
+    if field == ListField::Core {
+        return Err(kxewf::session::store::EWF_CORES.into());
     }
     if field == ListField::Klemme && value.trim().is_empty() {
         return Err("Eine Klemmennummer darf nicht leer sein.".into());
@@ -134,6 +145,11 @@ pub struct CellSet {
     /// the cable or device of the row; a cable without a symbol is written through it
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tag: Option<kxmodel::TagId>,
+    /// the wire pieces of a connection and their sheet; the core of a connection is written through them
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub wires: Vec<kxmodel::ElementId>,
+    #[serde(default)]
+    pub page: i64,
 }
 
 /// A cell that cannot be set: its place among the cells asked for and why, in one line.

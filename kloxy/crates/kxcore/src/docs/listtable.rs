@@ -98,7 +98,7 @@ impl Document {
 
     /// Sets a value in rows of a list (one cell of the grid, or the AI); see [`Document::list_set_cells`].
     pub fn list_set(&mut self, field: ListField, syms: &[PlacementId], value: &str) -> Result<String, String> {
-        let out = self.list_set_cells(&[CellSet { field, syms: syms.to_vec(), value: value.to_string(), tag: None }], false)?;
+        let out = self.list_set_cells(&[CellSet { field, syms: syms.to_vec(), value: value.to_string(), tag: None, wires: vec![], page: 0 }], false)?;
         match out.refused.into_iter().next() {
             Some(r) => Err(r.reason),
             None => Ok(out.message),

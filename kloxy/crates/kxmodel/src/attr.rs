@@ -279,6 +279,15 @@ pub struct ChannelAttrs {
 pub struct ConductorAttrs {
     pub cross_section_mm2: Option<Known<f64>>,
     pub color: Option<Known<CoreColor>>,
+    /// the cable core that carries the conductor, as assigned; a core symbol drawn on it says the same
+    pub core: Option<Known<CoreRef>>,
+}
+
+/// A core of a cable: the cable and the name of the core (`1`, `BN`).
+#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct CoreRef {
+    pub cable: crate::CableId,
+    pub core: String,
 }
 
 /// Attributes of a cable: type data and where it runs. Empty where the format stores nothing.

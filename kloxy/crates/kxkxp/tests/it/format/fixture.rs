@@ -91,7 +91,7 @@ pub fn sheet(id: u32, number: i64) -> SheetFile {
             b: [300.0, 700.0 + 1e-9],
             stroke: stroke(1.0),
             potential: Some(1),
-            conductor: Some(ConductorRec { cross_section_mm2: Some(Known { value: 1.5, origin: Origin::Set }), color: None }),
+            conductor: Some(ConductorRec { cross_section_mm2: Some(Known { value: 1.5, origin: Origin::Set }), color: None, core: None }),
             user_lock: false,
         },
         Item::Device(device),

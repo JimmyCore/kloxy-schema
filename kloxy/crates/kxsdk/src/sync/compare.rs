@@ -266,6 +266,12 @@ fn attributes(o: &mut Out, a: &Sheet, b: &Sheet, link: &SheetLink) {
         if lost(&c.attrs.cross_section_mm2, &tx) || lost(&c.attrs.color, &tcol) {
             o.add(DifferenceKind::Attribute, Some(c.id), "Querschnitt oder Farbe der Ader, die das Ziel nicht halten kann.");
         }
+        // the cable ids differ between the stores: the target holds the core when it names one of the same name
+        if let Some(k) = c.attrs.core.as_ref().filter(|k| k.origin == Origin::Set) {
+            if tc.and_then(|x| x.attrs.core.as_ref()).is_none_or(|t| t.value.core != k.value.core) {
+                o.add(DifferenceKind::Attribute, Some(c.id), format!("Ader {} am Leiter, die das Ziel nicht halten kann (dort ein Adersymbol zeichnen).", k.value.core));
+            }
+        }
     }
     for n in &a.nets {
         let Some(p) = n.potential.as_ref().filter(|p| p.name.origin == Origin::Set || p.kind.origin == Origin::Set) else { continue };

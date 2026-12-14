@@ -150,9 +150,9 @@ impl Workspace {
             if a.syms.is_empty() && a.cable.is_none() {
                 return Err("Parameter 'syms' fehlt: die 'syms' der Zeilen aus read_list (bei einem Kabel 'cable').".into());
             }
-            vec![CellSet { field, syms: a.syms, value: a.value, tag: cable_tag(a.cable) }]
+            vec![CellSet { field, syms: a.syms, value: a.value, tag: cable_tag(a.cable), wires: vec![], page: 0 }]
         } else {
-            a.cells.into_iter().map(|c| CellSet { field: c.field, syms: c.syms, value: c.value, tag: cable_tag(c.cable) }).collect()
+            a.cells.into_iter().map(|c| CellSet { field: c.field, syms: c.syms, value: c.value, tag: cable_tag(c.cable), wires: vec![], page: 0 }).collect()
         };
         let out = self.ai_in_proposal(si, "Liste ändern", |w| {
             let out = w.doc.list_set_cells(&cells, false)?;

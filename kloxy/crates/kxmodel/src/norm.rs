@@ -174,6 +174,11 @@ catalogue! {
     ConnPinOpen { Connections, "Anschluss nicht angeschlossen", "Ein Anschluss eines sonst verdrahteten Geräts hat keine Leitung", Info, Sheet, ("IEC 61082-1", "Stromlaufplan: Anschlüsse eines Geräts", EPLAN), None },
     ConnPotentialClash { Connections, "Verschiedene Potentiale verbunden", "Verschiedene Quellpotentiale (L1 mit N, L1 mit L2, PE) liegen im selben Netz", Error, Project, ("IEC 60445", "Kennzeichnung der Leiter und Anschlüsse: L1, L2, L3, N, PE", EPLAN), None },
     ConnBreakUnpaired { Connections, "Unterbrechungsstelle ohne Gegenstück", "Eine Unterbrechungsstelle zeigt auf keine andere und wird von keiner angezeigt", Warning, Project, ("IEC 61082-1", "Stromlaufplan: Unterbrechungsstellen", IEC_61082), None },
+    ConnCoreSeveral { Connections, "Ader mehrfach", "Eine Kabelader führt mehr als einen Leiter", Warning, Project, ("IEC 81346-2", "Kabel und Adern: eine Ader je Leiter", IEC_81346), None },
+    ConnCoreCableGone { Connections, "Kabel fehlt", "Ein Leiter nennt eine Ader eines Kabels, das es nicht mehr gibt", Error, Project, ("kloxy", "Kabel: Ader am Leiter", Source::Own("Kabelader am Leiter")), None },
+    ConnCoreUnknown { Connections, "Ader fehlt", "Ein Leiter nennt eine Ader, die sein Kabel nicht hat", Error, Project, ("kloxy", "Kabel: Ader am Leiter", Source::Own("Kabelader am Leiter")), None },
+    ConnCoreFree { Connections, "Ader frei", "Eine Ader eines verwendeten Kabels führt nichts und ist keine Reserve", Info, Project, ("kloxy", "Kabel: belegte Adern", Source::Own("Kabelader am Leiter")), None },
+    ConnNoCore { Connections, "Leiter ohne Ader", "Ein Leiter verbindet Geräte an verschiedenen Orten ohne Kabelader", Warning, Project, ("IEC 81346-1", "Ortskennzeichen: Verbindung zwischen Orten über ein Kabel", IEC_81346), None },
     // designations
     DesignationLetters { Designations, "Kennbuchstaben", "Die Kennbuchstaben eines Geräts folgen dem Profil des Projekts", Warning, Project, ("IEC 81346-2", "Kennbuchstaben der Objekte (DIN 40719 alt, 81346-2:2009 und :2020)", IEC_81346), Some(FixKind::SwitchProfile) },
     // company standard

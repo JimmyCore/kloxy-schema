@@ -55,10 +55,19 @@ impl Project {
         Ok(())
     }
 
-    /// The views of the cable go sheet by sheet as a delete on the sheet would take them; then the cable.
+    /// The views of the cable go sheet by sheet as a delete on the sheet would take them, its cores leave the
+    /// conductors they carry; then the cable.
     fn delete_cable(&mut self, cable: CableId) -> Result<(), EditError> {
         let id = cable.as_i64();
         self.cable_rec_mut(cable)?;
+        for number in kxmodel::edit::Book::sheets(self).into_iter().map(|s| s.number) {
+            let Some(sheet) = self.sheet_numbered(number) else { continue };
+            let Some(model) = Store::sheet(self, sheet) else { continue };
+            let carried: Vec<ElementId> = model.conductors.iter().filter(|c| c.attrs.core.as_ref().is_some_and(|k| k.value.cable == cable)).map(|c| c.id).collect();
+            for conductor in carried {
+                self.apply(&Edit::SetCore { sheet, conductor, core: None })?;
+            }
+        }
         let placements = &self.folder.data.placements;
         let mut views: BTreeMap<u32, Vec<kxmodel::PlacementId>> = BTreeMap::new();
         for p in placements.iter().filter(|p| device_of_placement(placements, p.id) == Some(id)) {

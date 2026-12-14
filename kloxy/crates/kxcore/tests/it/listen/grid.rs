@@ -56,7 +56,7 @@ fn the_terminal_plan_follows_a_wire_drawn_on_the_sheet() {
 /// The cells of a paste: one value per row of the device list in the column of `field`.
 fn column_paste(d: &kxdocs::lists::ListData, field: ListField, values: impl Fn(usize) -> String, rows: usize) -> Vec<CellSet> {
     assert!(d.edit.contains(&Some(field)), "the list has the column");
-    d.refs.iter().filter(|r| !r.syms.is_empty()).take(rows).enumerate().map(|(i, r)| CellSet { field, syms: r.syms.clone(), value: values(i), tag: None }).collect()
+    d.refs.iter().filter(|r| !r.syms.is_empty()).take(rows).enumerate().map(|(i, r)| CellSet { field, syms: r.syms.clone(), value: values(i), tag: None, wires: vec![], page: 0 }).collect()
 }
 
 #[test]
@@ -127,7 +127,7 @@ fn a_cell_of_a_locked_device_changes_its_data_but_not_its_shape() {
     w.view.clear_selection();
 
     // the article is data: a lock on the drawing does not stop it, and the step is checked by the rules all the same
-    let cells = vec![CellSet { field: ListField::Typ, syms: row.syms.clone(), value: "KX-GESPERRT".into(), tag: None }];
+    let cells = vec![CellSet { field: ListField::Typ, syms: row.syms.clone(), value: "KX-GESPERRT".into(), tag: None, wires: vec![], page: 0 }];
     let out = w.list_set_cells(&cells, false).unwrap();
     assert_eq!((out.set, out.refused.len()), (1, 0), "{}", out.message);
     assert!(w.undo());

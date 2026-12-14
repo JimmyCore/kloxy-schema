@@ -644,6 +644,17 @@ pub async fn list_set_cells(core: State<'_, CoreHandle>, cells: Vec<CellSet>, va
     .await
 }
 
+/// The cable core of the conductors of the wire pieces `ids` on sheet `page` (`-W1:3`; empty takes it off): one undo
+/// step, as the cell of the connection list.
+#[tauri::command]
+pub async fn wire_set_core(core: State<'_, CoreHandle>, page: i64, ids: Vec<kxmodel::ElementId>, value: String) -> Result<Out<ListSetOut>, String> {
+    core.call_r(move |c| -> Result<Out<ListSetOut>, String> {
+        let message = c.wire_set_core(page, &ids, &value)?;
+        Ok(stamp(c, ListSetOut { message, changed: vec![page] }))
+    })
+    .await
+}
+
 #[derive(Serialize)]
 pub struct RowsSetOut {
     #[serde(flatten)]

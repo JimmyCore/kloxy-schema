@@ -241,13 +241,25 @@ pub fn sheet_records(rows: impl IntoIterator<Item = SheetRow>) -> Vec<Record> {
 }
 
 fn cores(s: &Session, pot: &Potentials, src: Sources) -> Vec<Record> {
-    core_records(&s.cable_cores_with(pot, &core_overrides(src.plant)), &typed_cables(&s.devices(), src))
+    core_records(&s.cable_cores_with(pot, &core_overrides(src.plant)), &typed_cables(&s.devices(), src), &[])
 }
 
 /// One record per core: each drawn core, then each core of a cable's type that is not drawn. `devs`: the register with
 /// the type data of the cables ([`typed_cables`]); a drawn core takes the colour of its type from the article master
 /// unless it was set by hand.
-pub fn core_records(drawn: &[kxmodel::wirelist::CableCore], devs: &kxmodel::Devices) -> Vec<Record> {
+/// A core assigned to a connection without a core symbol: where it runs.
+#[derive(Clone, Debug, PartialEq)]
+pub struct AssignedCore {
+    pub core: kxmodel::CoreRef,
+    pub page: i64,
+    pub from: String,
+    pub to: String,
+    pub potential: String,
+}
+
+/// One record per core: the drawn core symbols, then the cores of each cable's type that have none, with the
+/// connection they are assigned to (`assigned`).
+pub fn core_records(drawn: &[kxmodel::wirelist::CableCore], devs: &kxmodel::Devices, assigned: &[AssignedCore]) -> Vec<Record> {
     use kxmodel::wirelist::color_name;
     let typed_core = |c: &kxmodel::wirelist::CableCore| devs.cable_of(c.sym).and_then(|k| k.cores.iter().find(|x| x.name == c.core).map(|x| (k.id, x)));
     let mut out: Vec<Record> = drawn
@@ -278,6 +290,10 @@ pub fn core_records(drawn: &[kxmodel::wirelist::CableCore], devs: &kxmodel::Devi
             r.text("cable.tag", &shown).text("cable.article", &article).text("name", &k.name);
             r.text("color", k.color.map(|c| color_name(c.value)).unwrap_or("schwarz, nummeriert"));
             r.number("cross_section_mm2", k.cross_section_mm2.map(|x| x.value));
+            if let Some(a) = assigned.iter().find(|a| a.core.cable == cable.id && a.core.core == k.name) {
+                r.page = a.page;
+                r.text("from.designation", &a.from).text("to.designation", &a.to).text("potential.name", &a.potential).text("sheet.number", a.page.to_string());
+            }
             if let Some(u) = k.usage {
                 r.text("usage", u.value.code());
             }
@@ -300,6 +316,7 @@ pub fn conductor_records(connections: &[kxmodel::wirelist::Connection]) -> Vec<R
             r.page = c.page;
             r.text("sheet.number", c.page.to_string()).text("number", &c.number).text("potential.name", &c.potential);
             r.text("from.designation", &c.from).text("to.designation", &c.to).text("cores", &c.cores);
+            r.wires = c.wires.clone();
             r
         })
         .collect()

@@ -761,6 +761,17 @@ pub struct ConductorRec {
     /// IEC 60757 code (`BU`, `GNYE`)
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub color: Option<Known<String>>,
+    /// the cable core that carries the conductor
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub core: Option<Known<CoreRefRec>>,
+}
+
+/// A core of a cable of the register: the id of the cable and the name of the core.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct CoreRefRec {
+    pub cable: i64,
+    pub core: String,
 }
 
 /// One element of a sheet, a line of the sheet file.

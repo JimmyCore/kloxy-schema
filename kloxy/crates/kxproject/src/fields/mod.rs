@@ -146,6 +146,8 @@ pub enum ModelWrite {
     PinName,
     /// `RegisterEdit::SetCable`: a value of the cable's own record, kept by kloxy projects only
     Register,
+    /// `Edit::SetCore`: the cable core of a conductor, kept by kloxy projects only
+    Core,
 }
 
 /// Whether and how a field is written.

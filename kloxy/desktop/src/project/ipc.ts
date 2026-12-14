@@ -270,6 +270,9 @@ export interface CellSet {
   value: string;
   /** the cable or device of the row; a cable without a symbol is written through it */
   tag?: RowRef["tag"];
+  /** the wire pieces of a connection and their sheet; its core is written through them */
+  wires?: number[];
+  page?: number;
 }
 /** A cell that could not be set: its index among the cells sent, and why. */
 export interface CellRefusal {
@@ -390,6 +393,8 @@ export const proj = {
   listDefSave: (def: ListDef, origin: Origin) => invoke<DefEntry[]>("list_def_save", { def, origin }),
   listDefRemove: (id: string, origin: Origin) => invoke<DefEntry[]>("list_def_remove", { id, origin }),
   listSetCells: (cells: CellSet[], validOnly: boolean) => invoke<CellsSetOut>("list_set_cells", { cells, validOnly }),
+  /** The cable core of the conductors of wire pieces (`-W1:3`, empty: none); one undo step. */
+  wireSetCore: (page: number, ids: number[], value: string) => invoke<ListSetOut>("wire_set_core", { page, ids, value }),
   listRowAdd: (kind: string, row: NewRow) => invoke<RowsSetOut>("list_row_add", { kind, row }),
   listRowsTouch: (kind: string, refs: RowRef[]) => invoke<RowTouch[]>("list_rows_touch", { kind, refs }),
   listRowsDelete: (kind: string, refs: RowRef[]) => invoke<RowsSetOut>("list_rows_delete", { kind, refs }),

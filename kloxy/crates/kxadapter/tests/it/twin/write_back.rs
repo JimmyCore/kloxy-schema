@@ -295,3 +295,18 @@ fn a_strip_split_in_a_twin_reaches_the_ewf_project_as_the_ewf_rule_splits_it() {
         assert_eq!(terminals(&mut written), after, "{what}: tags and numbers of the terminals in the EWF project after the write-back");
     }
 }
+
+#[test]
+fn a_core_assigned_to_a_conductor_of_the_twin_is_named_as_a_loss_at_its_conductor() {
+    let p = kxtest::Projekt::mehrzweckhalle("twin-core");
+    let mut t = open_twin(p.path(), None).unwrap();
+    let add = kxmodel::edit::RegisterEdit::AddCable { tag: "W90".into(), plant: String::new(), place: String::new(), attrs: kxmodel::CableAttrs::default() };
+    let cable = t.project.apply_register(&add).expect("a cable").expect("its id");
+    let sheet = t.project.open_sheet(PAGE).expect("the sheet");
+    let conductor = Store::sheet(&t.project, sheet).unwrap().conductors[0].id;
+    let core = kxmodel::CoreRef { cable, core: "1".into() };
+    t.project.apply(&Edit::SetCore { sheet, conductor, core: Some(core) }).expect("assigned in the twin");
+    let WriteBack::Done { losses, .. } = write_back(&mut t.project, &mut t.link, None).unwrap() else { panic!("written") };
+    let l = losses.entries.iter().find(|l| l.text.contains("Ader 1")).unwrap_or_else(|| panic!("{:?}", losses.lines()));
+    assert_eq!((l.kind, l.element), (LossKind::Attribute, Some(conductor)));
+}

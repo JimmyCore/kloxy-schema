@@ -343,6 +343,9 @@ pub enum Edit {
     /// is free again. A device locks as a whole when one of its parts is named; the form is locked by its nature and
     /// stays as it is.
     SetLock { sheet: SheetId, ids: Vec<ElementId>, on: bool },
+    /// The cable core that carries the conductor `conductor` (any of its pieces); `None` takes it off. EWF draws a core
+    /// as a core symbol on the conductor and refuses this.
+    SetCore { sheet: SheetId, conductor: ElementId, core: Option<crate::CoreRef> },
     /// Links the PLC box `view` (any of its parts) with the channel row `row`, which may lie on another sheet: the box
     /// takes the tag of the row's card, its address, texts and terminals, each shows where the other is. Earlier partners
     /// of both are released. With `None` the box or channel row `view` is released from its partner (a box loses what it
@@ -409,6 +412,7 @@ impl Edit {
             | Edit::UnlinkPrinciple { sheet, .. }
             | Edit::AddFields { sheet, .. }
             | Edit::SetLock { sheet, .. }
+            | Edit::SetCore { sheet, .. }
             | Edit::LinkChannel { sheet, .. }
             | Edit::SeatChannel { sheet, .. } => *sheet,
         }

@@ -8,6 +8,7 @@ mod cabinet;
 mod cables;
 mod channel;
 mod clip;
+mod cores;
 mod follow;
 mod forms;
 mod link;
@@ -758,6 +759,7 @@ impl Project {
             }
             Edit::SetNumberedText { device, number, text, .. } => text::set_numbered_text(f, reg, model.ok_or(EditError::NoSheet(edit.sheet()))?, *device, *number, text),
             Edit::SetLock { ids, on, .. } => lock::set_lock(f, ids, *on),
+            Edit::SetCore { conductor, core, .. } => cores::set_core(f, reg, model.ok_or(EditError::NoSheet(edit.sheet()))?, *conductor, core.as_ref()),
             Edit::LinkChannel { view, row, .. } => channel::link(reg, model.ok_or(EditError::NoSheet(edit.sheet()))?, *view, *row),
             Edit::SeatChannel { row, card, address, pins, .. } => channel::seat(reg, model.ok_or(EditError::NoSheet(edit.sheet()))?, *row, *card, address, pins),
             #[allow(unreachable_patterns)]
@@ -899,7 +901,8 @@ impl Store for Project {
             | Edit::SetText { .. }
             | Edit::SetNumberedText { .. }
             | Edit::LinkChannel { .. }
-            | Edit::SeatChannel { .. } => true,
+            | Edit::SeatChannel { .. }
+            | Edit::SetCore { .. } => true,
             Edit::Move { wires, .. } | Edit::MoveParts { wires, .. } => follows(wires),
             _ => placing,
         };

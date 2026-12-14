@@ -571,7 +571,12 @@ Hallo",
 
 /// What the inspector shows for the selection, as the UI gets it.
 fn inspected(w: &mut Workspace) -> serde_json::Value {
-    serde_json::to_value(kxcore::inspector::inspect_full(w).detail).unwrap()
+    let mut v = serde_json::to_value(kxcore::inspector::inspect_full(w).detail).unwrap();
+    // only kloxy has the core of a wire as a field: EWF shows a core by its symbol
+    if let Some(wire) = v.pointer_mut("/wire").and_then(|x| x.as_object_mut()) {
+        wire.remove("core");
+    }
+    v
 }
 
 /// The inspector shows the same for a device, a wire, a text, a figure and several elements on a kloxy schematic as on
