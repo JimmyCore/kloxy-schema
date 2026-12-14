@@ -10,6 +10,7 @@ mod documents;
 mod einschalten;
 mod einstellungen;
 mod export;
+mod fixes;
 mod follow_texts;
 mod form_texts;
 mod gates;

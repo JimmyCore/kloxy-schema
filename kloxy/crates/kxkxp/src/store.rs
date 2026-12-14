@@ -761,6 +761,7 @@ impl Project {
             Edit::SetNumberedText { device, number, text, .. } => text::set_numbered_text(f, reg, model.ok_or(EditError::NoSheet(edit.sheet()))?, *device, *number, text),
             Edit::SetLock { ids, on, .. } => lock::set_lock(f, ids, *on),
             Edit::SetCore { conductor, core, .. } => cores::set_core(f, reg, model.ok_or(EditError::NoSheet(edit.sheet()))?, *conductor, core.as_ref()),
+            Edit::SetConductorColor { conductor, color, .. } => cores::set_color(f, model.ok_or(EditError::NoSheet(edit.sheet()))?, *conductor, *color),
             Edit::LinkChannel { view, row, .. } => channel::link(reg, model.ok_or(EditError::NoSheet(edit.sheet()))?, *view, *row),
             Edit::SeatChannel { row, card, address, pins, .. } => channel::seat(reg, model.ok_or(EditError::NoSheet(edit.sheet()))?, *row, *card, address, pins),
             #[allow(unreachable_patterns)]
@@ -903,7 +904,8 @@ impl Store for Project {
             | Edit::SetNumberedText { .. }
             | Edit::LinkChannel { .. }
             | Edit::SeatChannel { .. }
-            | Edit::SetCore { .. } => true,
+            | Edit::SetCore { .. }
+            | Edit::SetConductorColor { .. } => true,
             Edit::Move { wires, .. } | Edit::MoveParts { wires, .. } => follows(wires),
             _ => placing,
         };

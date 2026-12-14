@@ -93,3 +93,19 @@ drops the `check`; the next release sets it.
 
 The status bar shows the result of the newest kept run (`Flags::check`: red or green, trigger, counts, reason); a click
 runs the pipeline by hand.
+
+## Fix blocks
+
+A fix block repairs the findings of its rules (`kxcore::fixes`). It makes a proposal first: the list of what it would
+change, with the sheets and elements, and nothing changes. Applying the proposal is one undo step on either store.
+The command of a block lists its proposal with the argument `vorschau` and applies it without an argument.
+
+| Block | Command | Rules | What it does | What stays for the planner |
+|---|---|---|---|---|
+| Renumber | `fix.renumber` | `dev_tag_twice` | a device that shares its tag with an earlier one gets the next free number of its letters (sheet digits stay) | a cable that shares a tag |
+| Colours | `fix.colours` | `conn_colour_potential` | a conductor gets the colour its potential needs (`Edit::SetConductorColor`, kloxy projects) | a core of a cable: its colour is set by hand in the cable list |
+| Title block | `fix.titleblock` | `doc_title_field` | an empty sheet title becomes the name of the document kind of the sheet | project texts and free fields: their values come from the project data |
+| Cross references | `fix.references` | `ref_place_wrong`, `ref_mirror_wrong` | the places and the contact mirrors are set to what the register says | a mirror with fewer rows than its coil has contacts |
+
+An edit, a command and saving already follow cross references and contact mirrors; the block repairs what a project
+brings along (made elsewhere, opened without a change since).

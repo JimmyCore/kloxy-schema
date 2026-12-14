@@ -2,6 +2,7 @@
 
 pub mod catalogue;
 pub mod checks;
+pub mod fixes;
 mod norm_rules;
 pub mod pipeline;
 pub mod sim;
