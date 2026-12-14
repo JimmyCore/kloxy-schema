@@ -188,6 +188,26 @@ fn the_card_lists_its_channels_as_connections() {
     assert_eq!(v.channels.len(), 8, "the box shows the whole card");
 }
 
+/// A plugged card gets a seat on its station's CPU, and the station reads the card from that seat.
+#[test]
+fn a_plugged_card_has_a_seat_and_the_station_reads_it() {
+    let (mut w, _p, _firm, page, form) = open_sample("card-seat");
+    let cpu = kxsdk::library::plc::native_id(&kxcore::projdata::company_dir(), "PCD2.M4560").unwrap();
+    put_on(&mut w, page, &cpu, 300.0, 600.0);
+    assert!(exec_arg(&mut w, "plc.module", Some(&format!("aktion=stecken;station=1;steckplatz=2;typ=PCD2.E110;blatt=990;formular={form}"))).ok);
+    let s = w.doc.session.as_ref().unwrap();
+    let card = s.native_plc().cards[0].sym;
+    let devs = s.devices();
+    let card_dev = devs.device_of(card).expect("the card is a device").id;
+    let seats = w.doc.seats();
+    let seat = seats.iter().find(|x| x.card == card_dev).expect("the card has a seat");
+    assert_ne!(seat.carrier, card_dev);
+    assert_eq!(seat.slot, "2", "the slot counts on the carrier: {seats:?}");
+    // the station comes out the same when read from the seats alone
+    let o = plc::overview(&w);
+    assert!(o.stations[0].slots.iter().any(|s| s.slot == 2 && s.module.is_some()), "the card sits in slot 2");
+}
+
 /// The catalog search and the module detail work without a drawing.
 #[test]
 fn catalog_search_and_module_detail() {

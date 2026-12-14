@@ -56,6 +56,17 @@ impl Project {
         std::mem::replace(&mut self.folder.data.project.attributes, new.clone()) != new
     }
 
+    /// The PLC record of the project; `None` while it has none.
+    pub fn plc(&self) -> Option<&kxmodel::PlcRecord> {
+        self.folder.data.project.plc.as_ref()
+    }
+
+    /// Sets the PLC record (an empty one takes it away); returns whether that changed anything.
+    pub fn set_plc(&mut self, plc: kxmodel::PlcRecord) -> bool {
+        let new = (!plc.is_empty()).then_some(plc);
+        std::mem::replace(&mut self.folder.data.project.plc, new.clone()) != new
+    }
+
     /// The logo the forms show; `None` while the project has none.
     pub fn logo(&self) -> Option<&LogoRec> {
         self.folder.data.project.logo.as_ref()

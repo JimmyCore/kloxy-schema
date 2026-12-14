@@ -13,6 +13,7 @@ mod paste;
 pub(crate) mod pathtags;
 mod placed;
 mod placing;
+mod plc_record;
 mod round_trip;
 mod rules;
 mod symbols;

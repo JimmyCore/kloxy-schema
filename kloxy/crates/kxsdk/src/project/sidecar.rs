@@ -97,9 +97,10 @@ pub struct KProject {
     /// Path rule: keep cables sequential (otherwise by path like devices, `290W5`)
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub tag_cables_serial: bool,
-    /// PLC hardware: stations, modules in slots, channel assignment (`kxplc`)
-    #[serde(default, skip_serializing_if = "kxplc::PlcProject::is_empty")]
-    pub plc: kxplc::PlcProject,
+    /// What the project keeps of its PLC besides the drawing and the seats (`kxplc::record`). A file of the earlier shape,
+    /// which kept the whole station data, is read into the same record.
+    #[serde(default, deserialize_with = "plc_record", skip_serializing_if = "kxmodel::PlcRecord::is_empty")]
+    pub plc: kxmodel::PlcRecord,
     /// Terminal plan in the order of insertion (like EWF) instead of by strip and number
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub terminals_ewf_order: bool,
@@ -118,6 +119,16 @@ pub struct KProject {
     /// cards plugged into a slot of a carrier device
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub seats: Vec<Seat>,
+}
+
+/// The PLC record of a project file: the record as it is kept now, or the station data of the earlier shape converted to it.
+fn plc_record<'de, D: serde::Deserializer<'de>>(d: D) -> Result<kxmodel::PlcRecord, D::Error> {
+    let value = serde_json::Value::deserialize(d)?;
+    if let Ok(rec) = serde_json::from_value::<kxmodel::PlcRecord>(value.clone()) {
+        return Ok(rec);
+    }
+    let legacy: kxplc::PlcProject = serde_json::from_value(value).map_err(serde::de::Error::custom)?;
+    Ok(kxplc::record::record_of_legacy(&legacy, &[]))
 }
 
 /// An add-on of the device type `typ` (id) mounted on `carrier`.
@@ -512,5 +523,19 @@ mod tests {
         assert_eq!(back.options_of(a), kp.options_of(a));
         assert!(kp.set_option(a, "stoermeldung", false, &[]) && kp.set_option(a, "port=mbus", false, &[]));
         assert!(kp.device_options.is_empty(), "nothing left: no entry");
+    }
+
+    #[test]
+    fn a_project_file_of_the_earlier_plc_shape_reads_as_the_record_and_is_saved_as_such() {
+        let old = r#"{"version":1,"schema":"x.ewf","attributes":[],"plc":{"stations":[{"id":1,"tag":"-A1","family":"saia.pcd2","head":"PCD2.M4560","bus_addr":5,
+            "modules":[{"slot":2,"typ":"PCD2.W340","settings":{"term":"on"},"sym":9}],"uses":[{"slot":2,"channel":"E1","dp":"a","signal":"Pt1000"}]}]}}"#;
+        let kp: KProject = serde_json::from_str(old).expect("the earlier shape reads");
+        assert_eq!(kp.plc.stations.len(), 1);
+        assert_eq!((kp.plc.stations[0].bus_addr, kp.plc.cards.len(), kp.plc.uses[0].signal), (Some(5), 1, Some(kxmodel::Signal::Pt1000)));
+        let text = serde_json::to_string(&kp).unwrap();
+        assert!(text.contains("\"cards\"") && !text.contains("\"family\""), "{text}");
+        assert_eq!(serde_json::from_str::<KProject>(&text).unwrap().plc, kp.plc, "the new shape reads back the same");
+        let none: KProject = serde_json::from_str(r#"{"version":1,"schema":"x","attributes":[]}"#).unwrap();
+        assert!(none.plc.is_empty() && !serde_json::to_string(&none).unwrap().contains("plc"));
     }
 }

@@ -1,9 +1,8 @@
 //! The extras kept beside the drawing follow the symbols when they are renumbered on save.
 
 use kxewf::session::Session;
-use kxmodel::PlacementId;
+use kxmodel::{CardRec, PlacementId, PlcRecord, StationRec, UseRec};
 use kxplant::plc::follow::renumber;
-use kxplc::{Placed, PlcProject, Station};
 use std::collections::HashMap;
 
 fn open(tag: &str) -> (kxtest::Projekt, Session) {
@@ -22,26 +21,24 @@ fn other_symbols(s: &Session) -> (PlacementId, PlacementId) {
     (it.next().unwrap(), it.next().unwrap())
 }
 
-fn station(sym: Option<PlacementId>, card: Option<PlacementId>) -> PlcProject {
-    let st = Station {
-        id: 1,
-        tag: "-A1".into(),
-        family: "saia.pcd3".into(),
-        head: "PCD3.M5540".into(),
-        sym,
-        modules: vec![Placed { slot: 2, typ: "PCD3.W340".into(), sym: card, ..Default::default() }],
-        ..Default::default()
-    };
-    PlcProject { stations: vec![st] }
+fn record(cpu: Option<PlacementId>, card: Option<PlacementId>) -> PlcRecord {
+    PlcRecord {
+        stations: vec![StationRec { id: 1, cpu, ..Default::default() }],
+        cards: card.map(|c| CardRec { card: c, config: [("E3".to_string(), "T".to_string())].into(), settings: Default::default() }).into_iter().collect(),
+        uses: vec![UseRec { card, station: 1, slot: 2, channel: "E3".into(), device: "-B1".into(), signal: None }],
+        controllers: vec![],
+    }
 }
 
 #[test]
 fn renumbering_points_stations_and_cards_to_their_new_symbol() {
     let (_p, s) = open("plc-follow-renumber");
     let (a, b) = other_symbols(&s);
-    let mut proj = station(Some(a), Some(b));
-    assert!(!renumber(&mut proj, &HashMap::from([(a, a), (b, b)])), "the same numbers change nothing");
-    assert!(renumber(&mut proj, &HashMap::from([(a, b)])));
-    assert_eq!(proj.stations[0].sym, Some(b));
-    assert_eq!(proj.stations[0].modules[0].sym, None, "a symbol that is gone releases the card");
+    let mut rec = record(Some(a), Some(b));
+    assert!(!renumber(&mut rec, &HashMap::from([(a, a), (b, b)])), "the same numbers change nothing");
+    assert!(renumber(&mut rec, &HashMap::from([(a, b), (b, a)])));
+    assert_eq!((rec.stations[0].cpu, rec.cards[0].card, rec.uses[0].card), (Some(b), a, Some(a)));
+    assert!(renumber(&mut rec, &HashMap::from([(b, b)])));
+    assert_eq!(rec.stations[0].cpu, Some(b));
+    assert!(rec.cards.is_empty() && rec.uses.is_empty(), "a symbol that is gone releases the card with its settings and channels");
 }

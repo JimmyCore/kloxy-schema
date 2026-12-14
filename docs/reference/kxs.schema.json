@@ -8685,6 +8685,34 @@
         ],
         "type": "object"
       },
+      "CardRec": {
+        "additionalProperties": false,
+        "description": "Jumpers and settings of a card, found by the placement of its card symbol.",
+        "properties": {
+          "card": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "config": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "channel to setting (`E3` to `T`)",
+            "type": "object"
+          },
+          "settings": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "settings of the card: key to value",
+            "type": "object"
+          }
+        },
+        "required": [
+          "card"
+        ],
+        "type": "object"
+      },
       "FieldRec": {
         "additionalProperties": false,
         "description": "A free field of the forms: its place (x, y, width, height) and the label next to it.",
@@ -8846,6 +8874,41 @@
         },
         "type": "object"
       },
+      "PlcRecord": {
+        "additionalProperties": false,
+        "description": "The PLC data of a project that the drawing does not hold.",
+        "properties": {
+          "cards": {
+            "description": "jumpers and settings per card",
+            "items": {
+              "$ref": "#/definitions/CardRec"
+            },
+            "type": "array"
+          },
+          "controllers": {
+            "description": "the controllers (names or tags) of the data point list",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "stations": {
+            "description": "name, bus address and settings per station",
+            "items": {
+              "$ref": "#/definitions/StationRec"
+            },
+            "type": "array"
+          },
+          "uses": {
+            "description": "signal and field device per channel",
+            "items": {
+              "$ref": "#/definitions/UseRec"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
       "SheetEntry": {
         "additionalProperties": false,
         "description": "A sheet in the book: its id stays, its number is what it is called and names its file.",
@@ -8866,6 +8929,154 @@
         ],
         "type": "object"
       },
+      "Signal": {
+        "description": "Electrical signal of a channel or a field device.",
+        "oneOf": [
+          {
+            "enum": [
+              "0-10V",
+              "0-2.5V",
+              "+-10V",
+              "0-20mA",
+              "4-20mA",
+              "Pt1000",
+              "Pt500",
+              "Pt100",
+              "Ni1000",
+              "Ni1000LS",
+              "Ni100",
+              "NTC10k",
+              "NTC20k"
+            ],
+            "type": "string"
+          },
+          {
+            "description": "digital input 24 VDC",
+            "enum": [
+              "DI24"
+            ],
+            "type": "string"
+          },
+          {
+            "description": "digital input 12 VDC",
+            "enum": [
+              "DI12"
+            ],
+            "type": "string"
+          },
+          {
+            "description": "digital input 5 VDC",
+            "enum": [
+              "DI5"
+            ],
+            "type": "string"
+          },
+          {
+            "description": "digital input 48 VDC",
+            "enum": [
+              "DI48"
+            ],
+            "type": "string"
+          },
+          {
+            "description": "digital input 115/230 VAC",
+            "enum": [
+              "DI230AC"
+            ],
+            "type": "string"
+          },
+          {
+            "description": "potential-free contact on a universal input",
+            "enum": [
+              "KONTAKT"
+            ],
+            "type": "string"
+          },
+          {
+            "description": "transistor output 24 VDC",
+            "enum": [
+              "DO24"
+            ],
+            "type": "string"
+          },
+          {
+            "description": "relay contact",
+            "enum": [
+              "REL"
+            ],
+            "type": "string"
+          },
+          {
+            "description": "triac output 24/230 VAC",
+            "enum": [
+              "TRIAC"
+            ],
+            "type": "string"
+          },
+          {
+            "description": "resistance 0…2500 Ω",
+            "enum": [
+              "R2500"
+            ],
+            "type": "string"
+          },
+          {
+            "description": "resistance 0…300 kΩ",
+            "enum": [
+              "R300k"
+            ],
+            "type": "string"
+          }
+        ]
+      },
+      "StationRec": {
+        "additionalProperties": false,
+        "description": "What a station keeps that its CPU does not show. A station is found by the placement of its CPU; one without a drawn CPU by its number.",
+        "properties": {
+          "bus_addr": {
+            "description": "bus address (E-Line RIO, S-Bus/Modbus)",
+            "format": "uint16",
+            "minimum": 0.0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "cpu": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "head_config": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "settings of channels of the head itself (RIO): channel to option",
+            "type": "object"
+          },
+          "head_settings": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "settings of the head itself (RIO): protocol, termination",
+            "type": "object"
+          },
+          "id": {
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
       "TagRule": {
         "additionalProperties": false,
         "description": "How a device tag typed by the user is read and how it is shown on the sheet.",
@@ -8882,6 +9093,51 @@
         "required": [
           "prefix",
           "upper"
+        ],
+        "type": "object"
+      },
+      "UseRec": {
+        "additionalProperties": false,
+        "description": "Signal and field device of a channel: of a channel of the card `card`, else of slot `slot` of the station.",
+        "properties": {
+          "card": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "channel": {
+            "type": "string"
+          },
+          "device": {
+            "type": "string"
+          },
+          "signal": {
+            "anyOf": [
+              {
+                "$ref": "#/definitions/Signal"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "slot": {
+            "format": "uint16",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "station": {
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "channel",
+          "slot",
+          "station"
         ],
         "type": "object"
       }
@@ -8954,6 +9210,17 @@
           }
         ],
         "description": "tagging by path: the tag of a device follows from sheet, tag letter and path; none = never set up, tags stay as given"
+      },
+      "plc": {
+        "anyOf": [
+          {
+            "$ref": "#/definitions/PlcRecord"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "description": "what the project keeps of its PLC besides the drawing and the seats: names, bus addresses, jumpers and settings of stations and cards, signal and field device of channels, the controllers of the I/O list; none = nothing"
       },
       "sheets": {
         "description": "the sheets in the order of the book",

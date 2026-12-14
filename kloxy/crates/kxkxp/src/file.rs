@@ -59,6 +59,10 @@ pub struct ProjectFile {
     /// the logo the logo places of the forms show; none = they show none
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub logo: Option<LogoRec>,
+    /// what the project keeps of its PLC besides the drawing and the seats: names, bus addresses, jumpers and settings
+    /// of stations and cards, signal and field device of channels, the controllers of the I/O list; none = nothing
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plc: Option<kxmodel::PlcRecord>,
 }
 
 /// The logo of the project. Bytes are written one character per byte.

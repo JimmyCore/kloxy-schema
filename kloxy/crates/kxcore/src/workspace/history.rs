@@ -35,8 +35,8 @@ pub(crate) struct Side {
     /// add-ons and cards in slots
     addons: Vec<kxsdk::project::sidecar::AddOn>,
     seats: Vec<kxsdk::project::sidecar::Seat>,
-    /// PLC hardware (stations, modules, channel assignment)
-    plc: kxplc::PlcProject,
+    /// what the project keeps of its PLC besides the drawing and the seats
+    plc: kxmodel::PlcRecord,
     /// project values in the sidecar and what the schematic last received from its project
     attributes: Vec<kxsdk::project::sidecar::Attribute>,
     functions: std::collections::BTreeMap<String, String>,

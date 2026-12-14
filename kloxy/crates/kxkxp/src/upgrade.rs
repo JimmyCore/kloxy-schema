@@ -134,6 +134,7 @@ mod tests {
             tag_profile: String::new(),
             attributes: None,
             logo: None,
+            plc: None,
         };
         ProjectData {
             project,

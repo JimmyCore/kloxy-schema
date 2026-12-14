@@ -6,7 +6,7 @@
 //! * the channel of a row: class and number from the address (`AI01` = second AI channel of the card), else the row number.
 
 use kxewf::session::plcnative::{parse_address, NatBox, NatCard, NatChannel, NatDevice, NativePlc};
-use kxmodel::{Class, Devices, PlacementInfo, Role};
+use kxmodel::{Class, Devices, PlacementInfo, PlcRecord, Role};
 use kxplc::layout::layout;
 use kxplc::{Catalog, ChannelUse, IoClass, ModuleKind, ModuleType, Placed, PlcProject, Station};
 use kxsdk::project::sidecar::Seat;
@@ -224,43 +224,28 @@ pub fn derive(devs: &Devices, nat: &NativePlc, cat: &Catalog, seats: &[Seat]) ->
     Some(d)
 }
 
-/// PLC data of the schematic with what the drawing does not hold taken from `stored` (the project file): bus
-/// address, jumpers and settings of CPUs and cards, signal and field device of channels. A station or card is found
-/// by its symbol (a station without a drawn CPU by its number), a channel by card and name. Nothing drawn gives an
+/// PLC data of the schematic with what the drawing does not hold taken from `stored` (the PLC record of the project):
+/// bus address, jumpers and settings of CPUs and cards, signal and field device of channels. Nothing drawn gives an
 /// empty project.
-pub fn derive_with(devs: &Devices, nat: &NativePlc, cat: &Catalog, stored: &PlcProject, seats: &[Seat]) -> Derived {
+pub fn derive_with(devs: &Devices, nat: &NativePlc, cat: &Catalog, stored: &PlcRecord, seats: &[Seat]) -> Derived {
     let mut d = derive(devs, nat, cat, seats).unwrap_or_default();
-    for st in &mut d.proj.stations {
-        let Some(old) = stored.stations.iter().find(|o| if st.sym.is_some() { o.sym == st.sym } else { o.sym.is_none() && o.id == st.id }) else { continue };
-        st.bus_addr = old.bus_addr;
-        st.head_config = old.head_config.clone();
-        st.head_settings = old.head_settings.clone();
-        if !old.name.is_empty() {
-            st.name = old.name.clone();
-        }
-        let slots: HashMap<kxmodel::PlacementId, u16> = st.modules.iter().filter_map(|m| Some((m.sym?, m.slot))).collect();
-        let slot_of = |sym: Option<kxmodel::PlacementId>| sym.and_then(|y| slots.get(&y).copied());
-        let mut extra: Vec<ChannelUse> = Vec::new();
-        for u in &old.uses {
-            let old_card = old.modules.iter().find(|m| m.slot == u.slot).and_then(|m| m.sym);
-            let slot = if st.modules.is_empty() && old.modules.is_empty() { Some(u.slot) } else { slot_of(old_card) };
-            let Some(slot) = slot else { continue };
-            match st.uses.iter_mut().find(|x| x.slot == slot && x.channel.eq_ignore_ascii_case(&u.channel)) {
-                Some(x) => {
-                    x.signal = u.signal;
-                    x.device = u.device.clone();
-                }
-                None if u.signal.is_some() || !u.device.is_empty() => extra.push(ChannelUse { slot, dp: String::new(), text: String::new(), ..u.clone() }),
-                None => {}
-            }
-        }
-        st.uses.extend(extra);
-        for m in &mut st.modules {
-            if let Some(o) = old.modules.iter().find(|o| o.sym.is_some() && o.sym == m.sym) {
-                m.config = o.config.clone();
-                m.settings = o.settings.clone();
-            }
+    kxplc::record::apply_record(&mut d.proj, stored);
+    d
+}
+
+/// The seat of every card of `d`: the CPU or holder it sits in and its slot within it. A card whose carrier is not
+/// drawn has none.
+pub fn seats_of(devs: &Devices, cat: &Catalog, d: &Derived) -> Vec<Seat> {
+    let device_of = |sym: kxmodel::PlacementId| devs.device_of(sym).map(|x| x.id);
+    let mut out = Vec::new();
+    for st in &d.proj.stations {
+        let l = layout(cat, st);
+        let units: Vec<Option<kxmodel::PlacementId>> = std::iter::once(st.sym).chain(d.holder_syms.get(&st.id).into_iter().flatten().map(|h| Some(*h))).collect();
+        for m in &st.modules {
+            let (Some(card), Some(info)) = (m.sym.and_then(device_of), l.slots.iter().find(|x| x.slot == m.slot)) else { continue };
+            let (Some(carrier), Some(unit)) = (units.get(info.unit).copied().flatten().and_then(device_of), l.units.get(info.unit)) else { continue };
+            out.push(Seat { card, carrier, slot: m.slot.saturating_sub(unit.first_slot).to_string() });
         }
     }
-    d
+    out
 }

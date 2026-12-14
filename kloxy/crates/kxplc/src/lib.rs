@@ -12,6 +12,7 @@
 //! - [`catalog`]  all module types, lookup and search
 //! - [`selftest`] consistency of the records (terminal ↔ channel ↔ configuration)
 //! - [`project`]  stations of a project: CPU, module holders, modules in slots, channel uses
+//! - [`record`]   what a project keeps of its stations besides the drawing and the seats (`kxmodel::PlcRecord`)
 //! - [`layout`]   slots, base addresses and supply units per family
 //! - [`check`]    findings: double use, class/signal mismatch, configuration, watchdog, bus current …
 //! - [`assign`]   assigning data points to channels (with refusal of wrong ones) and automatic assignment
@@ -24,6 +25,7 @@ pub mod device_type;
 pub mod layout;
 pub mod model;
 pub mod project;
+pub mod record;
 pub mod selftest;
 pub mod signal;
 

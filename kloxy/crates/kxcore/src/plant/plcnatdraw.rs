@@ -97,6 +97,7 @@ pub fn card_sheet(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
         Err(e) => return out(w, false, e, vec![num]),
     };
     sync_slot_refs(w);
+    crate::plant::plc::sync_seats(w, &cat, None);
     w.doc.touch_all();
     w.view.set_page(num);
     let shown = if tag.is_empty() { m.typ.clone() } else { format!("-{} {}", tag.trim_start_matches(['-', '=', '+']), m.typ) };

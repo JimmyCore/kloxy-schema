@@ -11,6 +11,7 @@ use crate::model;
 use crate::store::Project;
 use kxmodel::edit::{merge_order, History, Undo};
 use kxmodel::op::{self, CableAct, Change};
+use kxmodel::PlcRecord;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::hash::Hash;
 
@@ -27,6 +28,7 @@ pub struct Mark {
     tag_profile: String,
     attributes: Attributes,
     logo: Option<LogoRec>,
+    plc: Option<PlcRecord>,
     sheets: BTreeMap<u32, SheetFile>,
     placements: Vec<PlacementRec>,
     devices: Vec<DeviceRec>,
@@ -125,6 +127,8 @@ pub struct Step {
     attributes: Option<Box<(Attributes, Attributes)>>,
     /// the logo before and after, when it changed
     logo: Option<Box<(Option<LogoRec>, Option<LogoRec>)>>,
+    /// the PLC record before and after, when it changed
+    plc: Option<Box<(Option<PlcRecord>, Option<PlcRecord>)>>,
     /// the id the next new sheet gets, after the change; ids are never given again
     next_sheet: u32,
     sheets: Vec<SheetStep>,
@@ -236,6 +240,14 @@ impl Project {
                 conflicts += 1;
             }
         }
+        if let Some(t) = &step.plc {
+            let (from, to) = if back { (&t.1, &t.0) } else { (&t.0, &t.1) };
+            if project.plc == *from {
+                project.plc = to.clone();
+            } else {
+                conflicts += 1;
+            }
+        }
         if let Some(t) = &step.attributes {
             let (from, to) = if back { (&t.1, &t.0) } else { (&t.0, &t.1) };
             if project.attributes == *from {
@@ -275,6 +287,7 @@ impl History for Project {
             tag_profile: data.project.tag_profile.clone(),
             attributes: data.project.attributes.clone(),
             logo: data.project.logo.clone(),
+            plc: data.project.plc.clone(),
             sheets: self.folder.loaded_sheets().map(|f| (f.head.id, f.clone())).collect(),
             placements: data.placements.clone(),
             devices: data.devices.clone(),
@@ -330,7 +343,8 @@ impl History for Project {
         let tag_profile = (mark.tag_profile != project.tag_profile).then(|| Box::new((mark.tag_profile.clone(), project.tag_profile.clone())));
         let attributes = (mark.attributes != project.attributes).then(|| Box::new((mark.attributes.clone(), project.attributes.clone())));
         let logo = (mark.logo != project.logo).then(|| Box::new((mark.logo.clone(), project.logo.clone())));
-        Step { book, came, gone, texts, rule, levels, tag_profile, attributes, logo, next_sheet: project.next_sheet, sheets, placements, devices, cables, symbols, changes }
+        let plc = (mark.plc != project.plc).then(|| Box::new((mark.plc.clone(), project.plc.clone())));
+        Step { book, came, gone, texts, rule, levels, tag_profile, attributes, logo, plc, next_sheet: project.next_sheet, sheets, placements, devices, cables, symbols, changes }
     }
 }
 
@@ -365,6 +379,7 @@ impl Undo<Project> for Step {
             && self.tag_profile.is_none()
             && self.attributes.is_none()
             && self.logo.is_none()
+            && self.plc.is_none()
             && self.sheets.is_empty()
             && self.placements.is_empty()
             && self.devices.is_empty()

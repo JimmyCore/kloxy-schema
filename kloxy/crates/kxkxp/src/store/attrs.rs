@@ -18,6 +18,15 @@ impl Project {
         self.folder.data.devices.iter().filter_map(seat).collect()
     }
 
+    /// Plugs the card into slot `at.1` of the carrier `at.0`, or takes it out (`None`); returns whether that changed anything.
+    pub fn set_seat(&mut self, card: DeviceId, at: Option<(DeviceId, &str)>) -> Result<bool, EditError> {
+        let mut attrs = self.device_attrs(card);
+        if attrs.set_seat(at) {
+            return self.set_device_attrs(card, &attrs);
+        }
+        Ok(false)
+    }
+
     /// Replaces the attributes of a device; returns whether that changed anything.
     pub fn set_device_attrs(&mut self, device: DeviceId, attrs: &DeviceAttrs) -> Result<bool, EditError> {
         let rec = self.folder.data.devices.iter_mut().find(|d| d.id == device.as_i64()).ok_or_else(|| EditError::Refused("Das Gerät gibt es im Projekt nicht.".into()))?;

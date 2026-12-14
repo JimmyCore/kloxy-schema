@@ -9,7 +9,7 @@ use kxplc::{Catalog, Demand, ModuleType};
 /// PLC data of the open project: from the drawing and the seats, with jumpers, settings and signals from the project
 /// file.
 pub(crate) fn derived(w: &Workspace, cat: &Catalog) -> Option<Derived> {
-    let stored = w.doc.kp.as_ref().map(|k| k.plc.clone()).unwrap_or_default();
+    let stored = w.doc.plc_record();
     let devs = w.doc.devices();
     let nat = match (&w.doc.session, &w.doc.kloxy) {
         (Some(s), _) => s.native_plc(),

@@ -46,6 +46,12 @@ pub(crate) fn attributes_rec(kp: &KProject) -> Vec<AttributeRec> {
         .collect()
 }
 
+/// The PLC record the sidecar keeps, with the controllers of the I/O list; `None` while it keeps none.
+pub(crate) fn plc_rec(kp: &KProject) -> Option<kxmodel::PlcRecord> {
+    let rec = kxmodel::PlcRecord { controllers: kp.controllers.clone(), ..kp.plc.clone() };
+    (!rec.is_empty()).then_some(rec)
+}
+
 /// The sidecar of the EWF project of `s`, with its path.
 fn sidecar_of(s: &Session) -> Option<(PathBuf, Option<KProject>)> {
     let path = sidecar_path(&schema_path(s)?);
