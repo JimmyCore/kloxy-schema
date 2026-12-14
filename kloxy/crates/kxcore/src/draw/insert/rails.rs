@@ -1,12 +1,13 @@
 //! Net rails: storage folders of macros and own nets, the rail sets and `insert.net`.
 
+use crate::base::settings::ELECTRICAL_RAIL_SETS;
 use crate::commands::CommandOut;
 use crate::out::{no, ok};
 use crate::workspace::{Document, Workspace};
 use kxewf::library::SymbolFile;
 use kxewf::session::Session;
 use kxmodel::edit::EditError;
-use kxsdk::wiring::kits::{crossed_by, goes_on, missing_rails, put_rails, rails_of, BreakSyms, Rail, RAIL_SETS};
+use kxsdk::wiring::kits::{crossed_by, goes_on, missing_rails, put_rails, rails_of, BreakSyms, Rail, RailSet};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
@@ -54,7 +55,7 @@ impl Document {
     }
 
     /// Draws the missing rails of `set` into the sheet (no undo step, the caller makes it).
-    pub(super) fn put_rails(&mut self, page: i64, set: usize) -> Result<Vec<Rail>, String> {
+    pub(super) fn put_rails(&mut self, page: i64, set: &RailSet) -> Result<Vec<Rail>, String> {
         self.rails_allowed(page)?;
         let missing = missing_rails(self.session.as_mut().ok_or("Kein Schema offen.")?, page, set);
         if missing.is_empty() {
@@ -90,21 +91,21 @@ impl Document {
 }
 
 /// Rail sets for the selection: (name, potentials).
-pub fn rail_sets() -> Vec<(&'static str, &'static [&'static str])> {
-    RAIL_SETS.to_vec()
+pub fn rail_sets() -> Vec<RailSet> {
+    ELECTRICAL_RAIL_SETS.value()
 }
 
-fn rail_set_index(arg: &str) -> Option<usize> {
+fn rail_set_index(sets: &[RailSet], arg: &str) -> Option<usize> {
     let a = arg.trim();
     if let Ok(i) = a.parse::<usize>() {
-        return (i < RAIL_SETS.len()).then_some(i);
+        return (i < sets.len()).then_some(i);
     }
     let norm = |s: &str| s.to_lowercase().replace(' ', "");
-    RAIL_SETS.iter().position(|(n, _)| norm(n) == norm(a))
+    sets.iter().position(|s| norm(&s.name) == norm(a))
 }
 
 /// `insert.net`: net rails into the sheet (the sheet of the selection).
-/// Argument: number or name of a rail set (`RAIL_SETS`, empty = first) or `own:<name|path>` for an own net
+/// Argument: number or name of a rail set (the rail sets of the settings, empty = first) or `own:<name|path>` for an own net
 /// from `<company>/Netze/<name>.ewd`.
 pub fn insert_net(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     let page = w.view.sel_page();
@@ -115,15 +116,17 @@ pub fn insert_net(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     if let Some(name) = a.strip_prefix("own:") {
         return insert_own_net(w, page, name);
     }
+    let sets = ELECTRICAL_RAIL_SETS.value_in(&w.doc);
     let set = if a.is_empty() {
         0
-    } else if let Some(i) = rail_set_index(a) {
+    } else if let Some(i) = rail_set_index(&sets, a) {
         i
     } else if let Some(f) = resolve_file(&net_dir(), a) {
         return insert_own_net(w, page, &f.to_string_lossy());
     } else {
-        return no(w, format!("Netz „{a}“ gibt es nicht. Schienensätze: {}.", RAIL_SETS.iter().map(|s| s.0).collect::<Vec<_>>().join(", ")));
+        return no(w, format!("Netz „{a}“ gibt es nicht. Schienensätze: {}.", sets.iter().map(|s| s.name.as_str()).collect::<Vec<_>>().join(", ")));
     };
+    let Some(set) = sets.get(set) else { return no(w, "Keine Schienensätze in den Einstellungen.") };
     if w.doc.session.is_none() {
         return insert_rail_set(w, page, set);
     }
@@ -131,7 +134,7 @@ pub fn insert_net(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     match w.doc.put_rails(page, set) {
         Ok(r) if r.is_empty() => {
             w.doc.drop_checkpoint();
-            no(w, format!("Netz {}: ist auf diesem Blatt schon da.", RAIL_SETS[set].0))
+            no(w, format!("Netz {}: ist auf diesem Blatt schon da.", set.name))
         }
         Ok(new) => {
             w.doc.touch_all();
@@ -142,7 +145,7 @@ pub fn insert_net(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
             } else {
                 "ohne Weiterführung nach rechts: kein späteres Blatt hat dieses Netz"
             };
-            let mut m = format!("Netz {}: {} eingefügt ({refs}).", RAIL_SETS[set].0, names.join(" "));
+            let mut m = format!("Netz {}: {} eingefügt ({refs}).", set.name, names.join(" "));
             if crossed > 0 {
                 m.push_str(&format!(" Achtung: Die neuen Schienen laufen durch {crossed} Objekte (Geräte, Texte, Zeichnungen) – Rückgängig nimmt sie zurück."));
             }
@@ -157,7 +160,7 @@ pub fn insert_net(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
 
 /// `insert.net` with a rail set on a kloxy schematic: the same rails and break points through the operations of the model,
 /// as one undo step.
-fn insert_rail_set(w: &mut Workspace, page: i64, set: usize) -> CommandOut {
+fn insert_rail_set(w: &mut Workspace, page: i64, set: &RailSet) -> CommandOut {
     if let Err(e) = w.doc.rails_allowed(page) {
         return no(w, e);
     }
@@ -173,12 +176,12 @@ fn insert_rail_set(w: &mut Workspace, page: i64, set: usize) -> CommandOut {
         Ok(missing)
     });
     match done {
-        Ok(d) if d.value.is_empty() => no(w, format!("Netz {}: ist auf diesem Blatt schon da.", RAIL_SETS[set].0)),
+        Ok(d) if d.value.is_empty() => no(w, format!("Netz {}: ist auf diesem Blatt schon da.", set.name)),
         Ok(d) => {
             let names: Vec<&str> = d.value.iter().map(|r| r.name.as_str()).collect();
             let onward = w.doc.kloxy.as_ref().is_some_and(|k| d.value.iter().all(|r| goes_on(k, page, &r.name)));
             let refs = if onward { "mit Verweisen auf die Nachbarblätter" } else { "ohne Weiterführung nach rechts: kein späteres Blatt hat dieses Netz" };
-            ok(w, format!("Netz {}: {} eingefügt ({refs}).", RAIL_SETS[set].0, names.join(" ")), w.doc.page_nums())
+            ok(w, format!("Netz {}: {} eingefügt ({refs}).", set.name, names.join(" ")), w.doc.page_nums())
         }
         Err(e) => no(w, e.to_string()),
     }

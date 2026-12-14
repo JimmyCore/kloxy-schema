@@ -250,6 +250,7 @@ impl Workspace {
                 let standard = self.doc.std_load();
                 let unsaved = self.doc.is_dirty();
                 let gate = self.doc.session.is_none().then(|| self.doc.gate(standard.as_ref()));
+                let rails = crate::base::settings::ELECTRICAL_RAIL_SETS.value_in(&self.doc);
                 let mut ctx = ToolCtx {
                     session: &mut self.doc.session,
                     kloxy: &mut self.doc.kloxy,
@@ -263,6 +264,7 @@ impl Workspace {
                     agent,
                     page,
                     grid: 10.0,
+                    rails,
                     changed: false,
                     clear_selection: false,
                     switched_page: None,

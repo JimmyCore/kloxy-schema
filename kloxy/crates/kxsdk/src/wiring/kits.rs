@@ -15,7 +15,10 @@ use crate::geom::P;
 use kxmodel::edit::{Store, Symbol};
 use kxmodel::SheetId;
 
-pub use super::rails::{busy_heights, crossed_by, goes_on, missing_rails, plan_missing, plan_rails, put_rails, rail_geometry, rails_of, strip_context, BreakSyms, Rail, RAIL_SETS, RAIL_STEP};
+pub use super::rails::{
+    busy_heights, crossed_by, default_rail_sets, goes_on, is_rail_potential, missing_rails, plan_missing, plan_rails, put_rails, rail_geometry, rails_of, strip_context, BreakSyms, Rail, RailSet,
+    RAIL_STEP,
+};
 
 /// A ready-made circuit hanging from the rails.
 pub struct Kit {
@@ -183,7 +186,7 @@ mod tests {
     use super::*;
 
     fn full_set() -> Vec<Rail> {
-        plan_rails(0, (100.0, 900.0, 1000.0))
+        plan_rails(&default_rail_sets()[0], (100.0, 900.0, 1000.0))
     }
 
     #[test]
@@ -227,7 +230,7 @@ mod tests {
 
     #[test]
     fn missing_rail_is_reported_by_name() {
-        let only_l = plan_rails(2, (0.0, 100.0, 500.0)); // L, N, PE
+        let only_l = plan_rails(&default_rail_sets()[2], (0.0, 100.0, 500.0)); // L, N, PE
         let k3 = KITS.iter().position(|k| k.name == "Abgang 3~").unwrap();
         let e = kit_geometry(k3, &only_l, 0.0).unwrap_err();
         assert!(e.contains("L2") || e.contains("L1"), "{e}");

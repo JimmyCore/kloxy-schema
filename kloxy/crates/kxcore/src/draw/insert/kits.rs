@@ -20,7 +20,7 @@ pub struct KitPlan {
     /// cable cores to the consumer in the field, left to right (the first carries the cable); empty without a cable
     pub cores: Vec<P>,
     /// rail set that is inserted first (the sheet has no rails yet)
-    pub new_rails: Option<usize>,
+    pub new_rails: Option<kxsdk::wiring::kits::RailSet>,
     /// rails that come into being: name, height, left, right
     pub rails_preview: Vec<(String, f64, f64, f64)>,
     /// what is placed
@@ -56,13 +56,14 @@ pub fn kit_plan(w: &mut Workspace, page: i64, k: usize, x0: f64) -> Result<KitPl
     let mut plan = KitPlan { kit: k, ..Default::default() };
     let mut rails = w.doc.page_rails(page);
     if rails.is_empty() {
-        let set = kit.rail_set_for(0);
+        let sets = crate::base::settings::ELECTRICAL_RAIL_SETS.value_in(&w.doc);
+        let set = sets.get(kit.rail_set_for(0)).or(sets.first()).ok_or("Keine Schienensätze in den Einstellungen.")?.clone();
         let g = match (w.doc.session.as_mut(), w.doc.kloxy.as_mut()) {
             (Some(s), _) => rail_geometry(s, page),
             (None, Some(k)) => rail_geometry(k, page),
             _ => return Err("Kein Schema offen.".into()),
         };
-        rails = kxsdk::wiring::kits::plan_rails(set, g);
+        rails = kxsdk::wiring::kits::plan_rails(&set, g);
         plan.new_rails = Some(set);
         plan.rails_preview = rails.iter().map(|r| (r.name.clone(), r.y, r.x0, r.x1)).collect();
     }
@@ -149,7 +150,7 @@ pub fn apply_kit_at(w: &mut Workspace, page: i64, pt: P, k: usize) -> CommandOut
         return apply_kit_kloxy(w, page, k, &plan, &syms);
     }
     w.doc.checkpoint();
-    if let Some(set) = plan.new_rails {
+    if let Some(set) = &plan.new_rails {
         if let Err(e) = w.doc.put_rails(page, set) {
             w.doc.drop_checkpoint();
             return no(w, e);
@@ -171,7 +172,7 @@ pub fn apply_kit_at(w: &mut Workspace, page: i64, pt: P, k: usize) -> CommandOut
 
 /// [`apply_kit_at`] on a kloxy schematic: the missing rails and the kit through the operations of the model, one undo step.
 fn apply_kit_kloxy(w: &mut Workspace, page: i64, k: usize, plan: &KitPlan, syms: &KitSyms) -> CommandOut {
-    let breaks = match plan.new_rails {
+    let breaks = match &plan.new_rails {
         Some(_) => match w.doc.rail_break_syms() {
             Ok(y) => Some(y),
             Err(e) => return no(w, e),
@@ -179,7 +180,7 @@ fn apply_kit_kloxy(w: &mut Workspace, page: i64, k: usize, plan: &KitPlan, syms:
         None => None,
     };
     let done = w.doc.edit(page, |s| {
-        if let (Some(set), Some(y)) = (plan.new_rails, &breaks) {
+        if let (Some(set), Some(y)) = (&plan.new_rails, &breaks) {
             let missing = kxsdk::wiring::kits::missing_rails(s, page, set);
             kxsdk::wiring::kits::put_rails(s, page, &missing, y).map_err(EditError::Refused)?;
         }

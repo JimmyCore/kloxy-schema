@@ -25,6 +25,7 @@ use std::path::PathBuf;
 use std::sync::{OnceLock, RwLock};
 
 mod access;
+mod aks;
 mod catalog;
 mod command;
 pub mod company;
@@ -40,6 +41,7 @@ mod write;
 
 pub use crate::check::norm_rules::ColourRule;
 pub use access::*;
+pub use aks::{AksCode, AksSetting};
 pub use catalog::*;
 pub use command::{args_to_patch, command, summary};
 pub use cx::{CompanyData, Cx};

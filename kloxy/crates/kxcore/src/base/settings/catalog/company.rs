@@ -1,6 +1,7 @@
 //! The company's settings: its profile (name, logo, form, templates) and the rules of its standard. They live in the
 //! files of the company folder; a rule is checked against the company's values only.
 
+use super::super::aks::AksSetting;
 use super::super::def::{Area, Effect, Kind, Level, Meta, Scope};
 use super::super::setting::{CompanyField, ProjectField, Setting};
 use super::opt;
@@ -351,5 +352,35 @@ pub static STANDARD_LAYOUT: Setting<Aufbau> = Setting {
     default: Aufbau::default,
     user: None,
     company: Some(CompanyField::Standard { get: |s| s.layout.clone(), set: |s, v| s.layout = v }),
+    project: None,
+};
+
+pub static CATALOG_SIGNAL_KINDS: Setting<Vec<String>> = Setting {
+    meta: Meta::firm("catalog.signal_kinds", Area::Data, Level::Experte, "Signalarten im Katalog", "Die Signalarten, die das Produktformular zur Wahl anbietet; freier Text bleibt möglich")
+        .scopes(COMPANY_ONLY)
+        .unlockable()
+        .synonyms(&["Signal", "Fühler", "Pt1000", "0-10 V", "Produkt"]),
+    kind: Kind::List,
+    default: || kxcatalog::SIGNALS.iter().map(|s| s.to_string()).collect(),
+    user: None,
+    company: Some(CompanyField::Own),
+    project: None,
+};
+
+pub static CHANNELS_AKS: Setting<AksSetting> = Setting {
+    meta: Meta::firm(
+        "channels.aks",
+        Area::Automation,
+        Level::Experte,
+        "AKS-Adressen",
+        "Trennzeichen der Ebenen und die Codes der Datenpunkte mit der Kanalart, zu der sie gehören (MW, BM, SM, SB, SW)",
+    )
+    .scopes(COMPANY_ONLY)
+    .unlockable()
+    .synonyms(&["AKS", "Datenpunkt", "Kanaltext", "Kennzeichen Kanton Bern", "MW", "Adresse"]),
+    kind: Kind::Record { name: "aks" },
+    default: AksSetting::default,
+    user: None,
+    company: Some(CompanyField::Own),
     project: None,
 };

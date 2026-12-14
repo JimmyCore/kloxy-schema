@@ -8,6 +8,7 @@ use crate::check::norm_rules::{default_colour_rules, default_cover_words, defaul
 use crate::commands::tag_command;
 use crate::workspace::Workspace;
 use kxdocs::revisions::RevSettings;
+use kxsdk::wiring::kits::{default_rail_sets, RailSet};
 
 const PROJECT_ONLY: &[Scope] = &[Scope::Project];
 
@@ -321,6 +322,24 @@ pub static PLC_SET_CONFIG: Setting<bool> = Setting {
     .synonyms(&["Konfiguration", "Brücken", "SPS"]),
     kind: Kind::Switch,
     default: || true,
+    user: None,
+    company: Some(CompanyField::Own),
+    project: Some(ProjectField::Own),
+};
+
+// ------------------------------------------------------------------------------------------------------------ electrical
+
+pub static ELECTRICAL_RAIL_SETS: Setting<Vec<RailSet>> = Setting {
+    meta: Meta::firm(
+        "electrical.rail_sets",
+        Area::Electrical,
+        Level::Experte,
+        "Schienensätze",
+        "Die Netze, die der Befehl Netz einfügt: Name und Potenziale von oben nach unten. Die Pakete (Abgänge) brauchen den ersten Satz mit L1, L2, L3, N und PE",
+    )
+    .synonyms(&["Netz", "Netzschienen", "Potenziale", "L1", "24 V", "Schienen"]),
+    kind: Kind::Record { name: "rail_sets" },
+    default: default_rail_sets,
     user: None,
     company: Some(CompanyField::Own),
     project: Some(ProjectField::Own),

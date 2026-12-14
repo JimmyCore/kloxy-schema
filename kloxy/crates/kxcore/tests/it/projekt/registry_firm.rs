@@ -139,3 +139,45 @@ fn the_norm_checks_read_their_tables_from_the_settings() {
     assert!(w.setting_set("norm.cover_words", Scope::Project, Some(json!(["umschlag"])), "").ok);
     assert_eq!(w.doc.document_profile().cover_words, ["umschlag"]);
 }
+
+#[test]
+fn the_rail_sets_come_from_the_settings_and_the_net_command_takes_a_set_by_name() {
+    let _here = SettingsHere::enter();
+    let dir = kxtest::Temp::new("registry-rails");
+    let _company = CompanyDirHere::enter(dir.path());
+    let names = || kxcore::insert::rail_sets().into_iter().map(|s| s.name).collect::<Vec<_>>();
+    assert_eq!(names()[0], "3L + N + PE", "the sets of a company that set none");
+    let own = vec![kxsdk::wiring::kits::RailSet { name: "48 V DC".into(), potentials: vec!["L+".into(), "M".into()] }];
+    settings::ELECTRICAL_RAIL_SETS.set_company(dir.path(), Some(own), "Netze").unwrap();
+    assert_eq!(names(), ["48 V DC"]);
+    let sample = kxtest::Projekt::mehrzweckhalle("registry-rails");
+    let mut w = Workspace::open(sample.path());
+    // the command knows the company's set and not the old ones
+    let out = kxcore::insert::insert_net(&mut w, Some("3L + N + PE"));
+    assert!(!out.ok && out.message.contains("48 V DC"), "{}", out.message);
+}
+
+#[test]
+fn the_aks_rule_and_the_signal_kinds_are_settings_and_an_opened_project_follows_them() {
+    let _here = SettingsHere::enter();
+    let dir = kxtest::Temp::new("registry-aks");
+    let _company = CompanyDirHere::enter(dir.path());
+    assert_eq!(settings::CHANNELS_AKS.value().rule(), kxmodel::chantext::AksRule::default());
+    assert_eq!(settings::CATALOG_SIGNAL_KINDS.value()[0], "0–10 V");
+    let own = settings::AksSetting {
+        separator: "_".into(),
+        codes: vec![
+            settings::AksCode { code: "XM".into(), class: "AI".into() },
+            settings::AksCode { code: "".into(), class: "DI".into() },
+            settings::AksCode { code: "YY".into(), class: "??".into() },
+        ],
+    };
+    settings::CHANNELS_AKS.set_company(dir.path(), Some(own), "AKS").unwrap();
+    let rule = settings::CHANNELS_AKS.value().rule();
+    assert_eq!((rule.sep, rule.codes.len()), ('_', 1), "an empty code and an unknown channel type say nothing");
+    let sample = kxtest::Projekt::mehrzweckhalle("registry-aks");
+    let w = Workspace::open(sample.path());
+    assert_eq!(w.doc.session.as_ref().expect("an EWF project").aks_rule.sep, '_', "the project reads channel texts by the company's rule");
+    settings::CATALOG_SIGNAL_KINDS.set_company(dir.path(), Some(vec!["Pt100".into()]), "").unwrap();
+    assert_eq!(settings::CATALOG_SIGNAL_KINDS.value(), ["Pt100"]);
+}

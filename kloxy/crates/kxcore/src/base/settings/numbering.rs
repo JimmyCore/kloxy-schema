@@ -50,6 +50,10 @@ impl Document {
     }
 
     pub(crate) fn refresh_numbering(&mut self) {
+        let rule = super::CHANNELS_AKS.value().rule();
+        if let Some(s) = self.session.as_mut() {
+            s.set_aks_rule(rule);
+        }
         if let Err(error) = self.terminal_numbering() {
             self.notes.push(error);
         }

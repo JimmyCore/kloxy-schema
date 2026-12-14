@@ -239,3 +239,9 @@ export function visibleDefs(defs: readonly SettingDef[], simple: boolean, query:
   if (q) return defs.filter((d) => [d.label, d.key, d.help, ...d.synonyms].some((t) => t.toLowerCase().includes(q)));
   return defs.filter((d) => !simple || d.level === "basis");
 }
+
+/** The list a setting holds (empty when the definition is missing or holds no list). */
+export function listSetting(defs: readonly SettingDef[], key: string): string[] {
+  const v = defs.find((d) => d.key === key)?.value;
+  return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
+}

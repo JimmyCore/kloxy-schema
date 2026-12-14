@@ -73,6 +73,7 @@ impl Fx {
             session_id,
             agent: agent.to_string(),
             page: self.page,
+            rails: kxsdk::wiring::kits::default_rail_sets(),
             grid: 10.0,
             changed: false,
             clear_selection: false,

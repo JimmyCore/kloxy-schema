@@ -45,7 +45,7 @@ pub async fn choices(core: State<'_, CoreHandle>, kind: String, query: Option<St
     Ok(match kind.as_str() {
         "kit" => insert::kits().into_iter().map(|(n, t)| Choice { arg: n.to_string(), label: n.to_string(), hint: t.to_string() }).collect(),
         "net" => {
-            let mut v: Vec<Choice> = insert::rail_sets().into_iter().map(|(n, rails)| Choice { arg: n.to_string(), label: n.to_string(), hint: rails.join(" · ") }).collect();
+            let mut v: Vec<Choice> = insert::rail_sets().into_iter().map(|s| Choice { arg: s.name.clone(), label: s.name.clone(), hint: s.potentials.join(" · ") }).collect();
             v.extend(insert::ewd_files(&insert::net_dir()).iter().map(|p| Choice { arg: format!("own:{}", stem(p)), label: stem(p), hint: "eigenes Netz".into() }));
             v
         }

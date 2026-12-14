@@ -9,6 +9,7 @@ import {
   costLimit,
   EXTRA_KEYS,
   filterKeyRows,
+  listSetting,
   flatFolders,
   folderArg,
   foldersError,
@@ -261,4 +262,11 @@ test("the controls read their views from the registry definitions", () => {
   assert.equal(s.numbers["sheet.snap_radius_px"].unit, "px");
   assert.equal(s.choices["ui.scroll"].options[0].label, "A");
   assert.throws(() => withViews({ definitions: [] } as unknown as RawSettings), /sheet.grid/);
+});
+
+test("a list setting reads the list of its definition and nothing else", () => {
+  const defs = [{ key: "catalog.signal_kinds", value: ["Pt1000", "Bus"] }, { key: "x", value: 3 }] as unknown as SettingDef[];
+  assert.deepEqual(listSetting(defs, "catalog.signal_kinds"), ["Pt1000", "Bus"]);
+  assert.deepEqual(listSetting(defs, "x"), []);
+  assert.deepEqual(listSetting(defs, "missing"), []);
 });
