@@ -7,12 +7,12 @@ use kxmodel::edit::Edit;
 use kxmodel::{Class, Field, PlacementId, Role};
 
 /// What the register says of every channel row and box, and what its views show on the sheets.
-type Channels = Vec<(PlacementId, Option<kxmodel::DeviceId>, Option<PlacementId>, Option<PlacementId>, Vec<(u8, String)>, Vec<String>, String, String)>;
+pub(super) type Channels = Vec<(PlacementId, Option<kxmodel::DeviceId>, Option<PlacementId>, Option<PlacementId>, Vec<(u8, String)>, Vec<String>, String, String)>;
 
 /// What the views of the channels show: placement, symbol, and the texts by field.
-type Shown = Vec<(i64, String, Vec<(String, String)>)>;
+pub(super) type Shown = Vec<(i64, String, Vec<(String, String)>)>;
 
-fn channels(w: &Workspace, pages: &[i64]) -> (Channels, Shown) {
+pub(super) fn channels(w: &Workspace, pages: &[i64]) -> (Channels, Shown) {
     let devs = w.doc.devices();
     let is_channel = |p: &&kxmodel::PlacementInfo| p.class == Class::PlcChannel || (p.class == Class::PlcModule && p.role == Role::LinkedPart);
     let reg = devs
@@ -27,10 +27,12 @@ fn channels(w: &Workspace, pages: &[i64]) -> (Channels, Shown) {
         .collect();
     let mut shown = Vec::new();
     for page in pages {
-        let m = w.doc.model(*page).expect("model");
-        for g in m.devices.iter().chain(&m.locked_devices).filter(|g| g.placement.is_some_and(|p| devs.placement(p).is_some_and(|i| is_channel(&i)))) {
-            let texts = g.texts.iter().map(|t| (format!("{:?}", t.field), t.text.trim().to_string())).collect();
-            shown.push((g.placement.unwrap().as_i64(), g.symbol_name.clone(), texts));
+        // a sheet that is not there (yet) shows nothing
+        if let Some(m) = w.doc.model(*page) {
+            for g in m.devices.iter().chain(&m.locked_devices).filter(|g| g.placement.is_some_and(|p| devs.placement(p).is_some_and(|i| is_channel(&i)))) {
+                let texts = g.texts.iter().map(|t| (format!("{:?}", t.field), t.text.trim().to_string())).collect();
+                shown.push((g.placement.unwrap().as_i64(), g.symbol_name.clone(), texts));
+            }
         }
     }
     shown.sort();

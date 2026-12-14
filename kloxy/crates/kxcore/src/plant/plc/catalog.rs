@@ -53,5 +53,13 @@ pub fn demands(w: &Workspace) -> Vec<Demand> {
 pub fn overview(w: &Workspace) -> PlcOverview {
     let cat = plc_catalog();
     let d = derived(w, &cat).unwrap_or_default();
-    pv::overview(w.doc.session.as_ref(), &d, &demands(w), &cat, selection(w))
+    // principle diagrams that carry PLC symbols (loaded sheets): there they are not devices
+    let mut on_principle: Vec<i64> = w
+        .doc
+        .loaded_pages()
+        .into_iter()
+        .filter(|n| w.doc.is_principle_sheet(*n) && w.doc.model(*n).is_some_and(|m| m.devices.iter().any(|d| kxsdk::library::plc::is_plc_symbol(&d.symbol_name))))
+        .collect();
+    on_principle.sort();
+    pv::overview(&w.doc.devices(), on_principle, &d, &demands(w), &cat, selection(w))
 }

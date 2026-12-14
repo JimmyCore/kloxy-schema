@@ -25,6 +25,6 @@ pub use catalog::{catalog_search, company_plc_dir, demands, module_detail, overv
 pub use module::module;
 pub use settings::{config, setting};
 pub use station::station;
-pub(crate) use step::{plan, run};
+pub(crate) use step::{plan, run, run_nested};
 
 pub use super::plcdraw::{card, ensure_symbols_now, link, load_principle, on_open, place, refresh, selection, sheet, unlink_selected};

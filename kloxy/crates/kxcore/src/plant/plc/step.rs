@@ -70,7 +70,16 @@ pub(crate) fn plan(w: &Workspace, before: &Derived, record: Option<PlcRecord>, m
 /// Runs `body` on the schematic as one undo step, then sets the record and the seats
 /// of the cards as the drawing has them. An error takes everything back.
 pub(crate) fn run<T>(w: &mut Workspace, page: i64, plan: &Plan, moved: &[DeviceId], body: impl FnOnce(&mut dyn Schematic, &Plan) -> Result<T, String>) -> Result<T, String> {
-    let r = if w.doc.session.is_some() { run_ewf(&mut w.doc, plan, moved, body) } else { run_kloxy(&mut w.doc, page, plan, moved, body) };
+    run_in(w, page, plan, moved, true, body)
+}
+
+/// Like [`run`] inside a step that is open already (on EWF: the checkpoint of the caller): no step of its own.
+pub(crate) fn run_nested<T>(w: &mut Workspace, page: i64, plan: &Plan, moved: &[DeviceId], body: impl FnOnce(&mut dyn Schematic, &Plan) -> Result<T, String>) -> Result<T, String> {
+    run_in(w, page, plan, moved, false, body)
+}
+
+fn run_in<T>(w: &mut Workspace, page: i64, plan: &Plan, moved: &[DeviceId], own_step: bool, body: impl FnOnce(&mut dyn Schematic, &Plan) -> Result<T, String>) -> Result<T, String> {
+    let r = if w.doc.session.is_some() { run_ewf(&mut w.doc, plan, moved, own_step, body) } else { run_kloxy(&mut w.doc, page, plan, moved, body) };
     match r {
         Ok(v) => {
             w.doc.touch_all();
@@ -84,8 +93,10 @@ pub(crate) fn run<T>(w: &mut Workspace, page: i64, plan: &Plan, moved: &[DeviceI
     }
 }
 
-fn run_ewf<T>(doc: &mut Document, plan: &Plan, moved: &[DeviceId], body: impl FnOnce(&mut dyn Schematic, &Plan) -> Result<T, String>) -> Result<T, String> {
-    doc.checkpoint();
+fn run_ewf<T>(doc: &mut Document, plan: &Plan, moved: &[DeviceId], own_step: bool, body: impl FnOnce(&mut dyn Schematic, &Plan) -> Result<T, String>) -> Result<T, String> {
+    if own_step {
+        doc.checkpoint();
+    }
     doc.mark_side();
     doc.put_seats(moved, &[]);
     let s = doc.session.as_mut().ok_or("Kein Schema geöffnet.")?;
@@ -102,7 +113,9 @@ fn run_ewf<T>(doc: &mut Document, plan: &Plan, moved: &[DeviceId], body: impl Fn
             if let Some(s) = doc.session.as_mut() {
                 tx.rollback(s);
             }
-            doc.rollback();
+            if own_step {
+                doc.rollback();
+            }
             Err(e)
         }
     }

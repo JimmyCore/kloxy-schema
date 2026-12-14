@@ -3535,34 +3535,78 @@ fn the_data_points_and_the_excel_list_are_the_same_on_a_kloxy_schematic_as_on_it
     assert!(!r.ok && r.message.contains("Keine Datenpunkte"), "{}", r.message);
 }
 
-/// The PLC and I/O commands that draw and keep the station data answer on a kloxy schematic that they need an EWF project, and
-/// change nothing: the stations, cards, jumpers and signals live in the project file and in EWF's own PLC symbols.
-#[test]
-fn the_plc_commands_still_need_an_ewf_project() {
-    let _einst = kxcore::settings::SettingsHere::enter();
-    let (_ewf, mut k, _p) = pair("kxs-plc-only");
-    let start = k.doc.model(103).unwrap().order.clone();
-    for cmd in [
-        "io.module",
-        "io.assign",
-        "io.sheets",
-        "plc.station",
-        "plc.module",
-        "plc.assign",
-        "plc.config",
-        "plc.auto",
-        "plc.setting",
-        "plc.place",
-        "plc.sheet",
-        "plc.link",
-        "plc.refresh",
-        "plc.card",
-        "plc.select",
-        "plc.unlink",
-    ] {
-        let r = kxcore::exec_arg(&mut k, cmd, Some("station=-A1"));
-        assert!(!r.ok && r.message == kxcore::commands::EWF_ONLY, "{cmd}: {}", r.message);
+/// Adds a controller with a free channel (DI3) and a device with a free pin to sheet 104 of the sample, for `io.assign`.
+fn add_free_channel(w: &mut Workspace) {
+    use kxewf::raw::Record;
+    let page = 104;
+    let s = w.doc.session.as_mut().expect("EWF project");
+    let index = s.project().expect("project").page_by_num(page).expect("sheet").index;
+    let first = s.project().expect("project").next_sym_index();
+    for (n, (tag, kind, name, at, pin)) in
+        [("SPS2", "MMod_D", "SPS Frei", [1300.0, 700.0], ("DI3", [1300.0, 700.0])), ("B9", "MGer_B", "Fuehler", [1500.0, 700.0], ("1", [1500.0, 700.0]))].into_iter().enumerate()
+    {
+        let id = first + n as i64;
+        let ken = s.project_mut().expect("project").intern_ken(tag, kind, "", "");
+        let mut rec = Record::new(format!("Sym {id}"));
+        for (k, v) in [("kind", kind), ("lage", "104.9"), ("name", name)] {
+            rec.set(k, v);
+        }
+        rec.set("pge", &index.to_string());
+        rec.set("ken", &ken.to_string());
+        s.project_mut().expect("project").put_sym(rec);
+        put_group(s, page, (id, 0), kind, at, &[("sKen", tag)], &[pin]);
     }
+    w.doc.touch_all();
+}
+
+/// Choosing the controllers and assigning a channel give the same answers on a kloxy schematic as on its original. The wire is
+/// the same, and one undo step takes it back; the controllers are part of the file of a kloxy project, so choosing one is a step.
+#[test]
+fn the_io_commands_are_the_same_on_a_kloxy_schematic_as_on_its_original() {
+    let _einst = kxcore::settings::SettingsHere::enter();
+    // consecutive tags: the path rule would number the hand-made devices on the first edit
+    let (mut ewf, mut k, _p) = pair_with("kxs-io", |w| {
+        assert!(kxcore::exec_arg(w, "proj.tagrule", Some("nummer")).ok);
+        add_controller(w);
+        add_free_channel(w);
+    });
+    let list = same_answer(&mut ewf, &mut k, "io.module", None);
+    assert!(list.ok && list.message.contains("SPS"), "{}", list.message);
+    assert_eq!(kxcore::io::controllers(&mut ewf), kxcore::io::controllers(&mut k));
+    assert!(!k.flags().can_undo);
+    for arg in ["name=SPS2", "name=SPS2", "aktion=aendern;name=SPS2;neu=SPS3", "aktion=entfernen;name=SPS3", "aktion=entfernen;name=SPS3"] {
+        same_answer(&mut ewf, &mut k, "io.module", Some(arg));
+        assert_eq!(ewf.doc.plc_record().controllers, k.doc.plc_record().controllers, "{arg}");
+        assert_eq!(kxcore::io::patterns(&ewf), kxcore::io::patterns(&k), "{arg}");
+    }
+    // the controllers stay, what is wired already is taken, and a wrong request is refused the same
+    same_answer(&mut ewf, &mut k, "io.module", Some("name=SPS2"));
+    for arg in ["kanal=-SPS2:DI3", "geraet=-B9", "kanal=-SPS2:DI9;geraet=-B9", "kanal=-SPS:DI0;geraet=-B9", "kanal=-SPS2:DI3;geraet=-B99", "kanal=-SPS2:DI3;geraet=-SPS2"] {
+        let r = same_answer(&mut ewf, &mut k, "io.assign", Some(arg));
+        assert!(!r.ok, "{arg}: {}", r.message);
+    }
+    let before = state(&k, 104);
+    let r = same_answer(&mut ewf, &mut k, "io.assign", Some("kanal=-SPS2:DI3;geraet=-B9"));
+    assert!(r.ok && r.message.contains("verbunden"), "{}", r.message);
+    assert_ne!(state(&k, 104), before);
+    assert_eq!(apart(&k, &ewf, 104), Apart::default());
+    assert_eq!(kxcore::io::controllers(&mut ewf), kxcore::io::controllers(&mut k));
+    let used = kxcore::io::controllers(&mut k).into_iter().find(|c| c.tag == "-SPS2").unwrap();
+    assert!(used.channels.iter().any(|c| c.pin == "DI3" && c.used && c.device.contains("-B9")), "{used:?}");
+    assert!(same_answer(&mut ewf, &mut k, "io.assign", Some("kanal=-SPS2:DI3;geraet=-B9")).message.contains("belegt"));
+    assert!(exec(&mut ewf, "edit.undo").ok && exec(&mut k, "edit.undo").ok);
+    assert_eq!(state(&k, 104), before);
+    assert_eq!(apart(&k, &ewf, 104), Apart::default());
+}
+
+/// The I/O sheets are written in EWF's format; a kloxy schematic keeps its I/O list as a list and answers that, changing nothing.
+#[test]
+fn the_io_sheets_still_need_an_ewf_project() {
+    let _einst = kxcore::settings::SettingsHere::enter();
+    let (_ewf, mut k, _p) = pair("kxs-io-sheets");
+    let start = k.doc.model(103).unwrap().order.clone();
+    let r = kxcore::exec_arg(&mut k, "io.sheets", None);
+    assert!(!r.ok && r.message == kxcore::commands::EWF_ONLY, "{}", r.message);
     assert_eq!(k.doc.model(103).unwrap().order, start);
     assert!(!k.flags().can_undo && !k.info().dirty);
 }

@@ -167,11 +167,35 @@ pub(crate) fn box_placed(w: &mut Workspace, page: i64, range: &[ElementId], b: &
     let Some(&row) = d.rows.get(&(b.station, slot, ch.clone())) else { return format!("Kanalzeile {ch} gibt es nicht mehr.") };
     let Some(bx) = w.doc.model(page).and_then(|m| m.placement_of(range.iter().copied())) else { return String::new() };
     let plan = crate::plant::plc::plan(w, &d, None, &[]);
-    let r = crate::plant::plc::run(w, page, &plan, &[], |s, _| kxplant::plc::draw::relink(s, bx, Some(row), None));
+    // the click's own step is open: the link belongs to it
+    let r = crate::plant::plc::run_nested(w, page, &plan, &[], |s, _| kxplant::plc::draw::relink(s, bx, Some(row), None));
     match r {
         Ok(_) => format!("Box mit {} {ch} verknüpft.", d.proj.station(b.station).map(|st| st.module_tag(slot)).unwrap_or_default()),
         Err(e) => format!("Box nicht verknüpft: {e}"),
     }
+}
+
+/// The click of [`place`] on a store that places through operations: `place` puts the box, which is linked with its
+/// channel row in the same step. Gives the new elements and what to say.
+pub(crate) fn place_box(
+    w: &mut Workspace,
+    page: i64,
+    b: &PlcBind,
+    place: impl FnOnce(&mut dyn kxmodel::edit::Schematic) -> Result<Vec<ElementId>, kxmodel::edit::EditError>,
+) -> Result<(Vec<ElementId>, Option<String>), String> {
+    let cat = plc_catalog();
+    let d = derived(w, &cat).ok_or("Kein Schema geöffnet.")?;
+    let row = d.rows.get(&(b.station, b.slot, b.channel.clone())).copied().ok_or_else(|| format!("Kanalzeile {} gibt es nicht mehr.", b.channel))?;
+    let plan = crate::plant::plc::plan(w, &d, None, &[]);
+    let ids = crate::plant::plc::run(w, page, &plan, &[], |s, _| {
+        let ids = place(s).map_err(|e| e.to_string())?;
+        let sheet = s.open_sheet(page).ok_or("Blatt nicht geladen.")?;
+        let bx = s.sheet(sheet).and_then(|m| m.placement_of(ids.iter().copied())).ok_or("Box nicht gesetzt.")?;
+        kxplant::plc::draw::relink(s, bx, Some(row), None)?;
+        Ok(ids)
+    })?;
+    let tag = d.proj.station(b.station).map(|st| st.module_tag(b.slot)).unwrap_or_default();
+    Ok((ids, Some(format!("Box mit {tag} {} verknüpft.", b.channel))))
 }
 
 /// Selects a placed symbol and jumps to it.
