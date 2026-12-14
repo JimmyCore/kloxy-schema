@@ -362,6 +362,14 @@ impl Book for Session {
         self.break_records().into_iter().filter(|(_, known)| *known).map(|(b, _)| b).collect()
     }
 
+    fn cabinets(&mut self) -> kxmodel::Cabinets {
+        Session::cabinets(self)
+    }
+
+    fn apply_cabinet(&mut self, edit: &kxmodel::CabinetEdit) -> Result<(), EditError> {
+        Session::apply_cabinet(self, edit)
+    }
+
     fn apply_sheet(&mut self, edit: &SheetEdit) -> Result<Option<SheetId>, EditError> {
         let refused = |e: std::io::Error| EditError::Refused(e.to_string());
         match edit {

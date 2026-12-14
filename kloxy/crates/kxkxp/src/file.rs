@@ -64,6 +64,10 @@ pub struct ProjectFile {
     /// of stations and cards, signal and field device of channels, the controllers of the I/O list; none = nothing
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub plc: Option<kxmodel::PlcRecord>,
+    /// the cabinet views (rails, ducts and the device list of each place) and the sizes of the device types they use;
+    /// none = no cabinet view
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cabinets: Option<kxmodel::Cabinets>,
 }
 
 /// The logo of the project. Bytes are written one character per byte.

@@ -197,6 +197,15 @@ pub fn read(doc: &Doc) -> (Sheet, Ewf) {
                 s.what[i] = What::Device { dev, part };
             }
             s.devices.push(d);
+        } else {
+            // a group without a symbol (a cabinet housing is only a work field) keeps its texts as device texts
+            for i in a..=b {
+                let kind = doc.objects[i].raw_kind();
+                if let Some(field) = field_from_kind(style::base_kind(&kind)) {
+                    s.what[i] = What::Loose(s.loose_texts.len());
+                    s.loose_texts.push(dev_text(&doc.objects[i], id(i), field, doc.objects[i].text().unwrap_or_default()));
+                }
+            }
         }
     }
     for (i, o) in doc.objects.iter().enumerate() {
