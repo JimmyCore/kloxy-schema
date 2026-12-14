@@ -398,6 +398,8 @@ export const proj = {
   listRowAdd: (kind: string, row: NewRow) => invoke<RowsSetOut>("list_row_add", { kind, row }),
   listRowsTouch: (kind: string, refs: RowRef[]) => invoke<RowTouch[]>("list_rows_touch", { kind, refs }),
   listRowsDelete: (kind: string, refs: RowRef[]) => invoke<RowsSetOut>("list_rows_delete", { kind, refs }),
+  /** Renames the cable of a row; every view follows (one undo step). */
+  listRowRename: (kind: string, row: RowRef, tag: string) => invoke<RowsSetOut>("list_row_rename", { kind, row, tag }),
   listFill: (kind?: string) => invoke<SheetOut>("list_fill", { kind }),
   listExportXlsx: (kinds: string[], path: string) => invoke<number>("list_export_xlsx", { kinds, path }),
   listTerminalOrder: (ewf: boolean) => invoke<ListSetOut>("list_terminal_order", { ewf }),
