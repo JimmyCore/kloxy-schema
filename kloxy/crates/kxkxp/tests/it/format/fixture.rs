@@ -143,6 +143,21 @@ pub fn project() -> ProjectData {
                 uses: vec![kxmodel::UseRec { card: Some(kxmodel::PlacementId::from_i64(8)), station: 1, slot: 0, channel: "E3".into(), device: "-B1".into(), signal: Some(kxmodel::Signal::Pt1000) }],
                 controllers: vec!["SPS1".into()],
             }),
+            cabinets: Some(kxmodel::Cabinets {
+                views: vec![kxmodel::CabinetRec {
+                    place: "3E2".into(),
+                    housing: kxmodel::PlacementId::from_i64(9),
+                    at: [240.0, 200.0],
+                    frame: [250.0, 210.0, 800.0, 600.0],
+                    scale: 0.8,
+                    comps: vec![
+                        kxmodel::CabComp { component: kxmodel::symbol::Component::Rail, rect: [10.0, 20.0, 300.0, 35.0], color: [255, 255, 255], first: 1, count: 2 },
+                        kxmodel::CabComp { component: kxmodel::symbol::Component::Conduit, rect: [10.0, 60.0, 300.0, 40.0], color: [145, 144, 137], first: 0, count: 0 },
+                    ],
+                    list: vec![kxmodel::CabSlot::Device(kxmodel::PlacementId::from_i64(7)), kxmodel::CabSlot::Break],
+                }],
+                types: vec![kxmodel::CabType { typ: "KA".into(), width: 17.5, height: 90.0, mounting: "A-B".into(), picture: Some("ESK003".into()) }],
+            }),
             logo: Some(LogoRec::Text { lines: vec!["Muster AG".into(), "Zürich".into()], size_pt: 20.0, bold: true }),
             attributes: Some(vec![
                 AttributeRec { label: "Kunde".into(), value: "Muster AG".into(), field: None },

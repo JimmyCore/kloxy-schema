@@ -47,6 +47,8 @@ pub enum DifferenceKind {
     Lock,
     /// an attribute one store holds and the other cannot take
     Attribute,
+    /// a cabinet view, its device list or the ranges of its rails
+    Cabinet,
 }
 
 /// One difference between the source and the target, named by what the source has.
@@ -123,6 +125,8 @@ pub fn differences<S: SyncStore, T: SyncStore>(source: &mut S, target: &mut T, m
     }
     o.sheet = None;
     register(&mut o, source, target, map);
+    o.sheet = None;
+    cabinets(&mut o, source, target, map);
     o.list
 }
 
@@ -356,6 +360,25 @@ fn attributes_lost(s: &PlacementInfo, t: &PlacementInfo, src: &Devices, tgt: &De
         lost(&c.address, &t.address) || lost(&c.class, &t.class) || lost(&c.signal, &t.signal)
     });
     lost(&s.terminal, &t.terminal) || cable || channel
+}
+
+/// The cabinet views of the source and their device lists in the target.
+fn cabinets<S: SyncStore, T: SyncStore>(o: &mut Out, source: &mut S, target: &mut T, map: &IdMap) {
+    let (src, tgt) = (source.cabinets(), target.cabinets());
+    let devs = source.devices();
+    o.sheet = None;
+    for t in src.types.iter().filter(|t| !tgt.types.contains(t)) {
+        o.add(DifferenceKind::Cabinet, None, format!("Die Maße des Typs {} sind im Ziel andere.", t.typ));
+    }
+    for sv in &src.views {
+        o.sheet = devs.placement(sv.housing).map(|p| p.page);
+        let Some((_, list, counts)) = super::cabinets::mapped(sv, map) else { continue };
+        match tgt.view(&sv.place) {
+            None => o.add(DifferenceKind::Cabinet, None, format!("Die Schaltschrank-Ansicht +{} fehlt im Ziel.", sv.place)),
+            Some(t) if t.list != list || super::cabinets::counts(t) != counts => o.add(DifferenceKind::Cabinet, None, format!("Die Geräteliste von +{} ist im Ziel eine andere.", sv.place)),
+            Some(_) => {}
+        }
+    }
 }
 
 /// Devices and cables of the register: tags, plant, place, numbered texts, views and attributes of the placements.

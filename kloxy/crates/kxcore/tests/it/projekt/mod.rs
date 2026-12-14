@@ -39,5 +39,6 @@ mod templates;
 pub(crate) mod twin;
 pub(crate) mod twin_commands;
 mod twin_prinzip;
+mod twin_schrank;
 mod verweise;
 mod xref_findings;

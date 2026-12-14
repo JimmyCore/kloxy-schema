@@ -2,7 +2,8 @@
 
 use kxdocs::cabinet::{self as cab, CabDevBox, CabGeo, MoveReq};
 use kxewf::devices::placement_id;
-use kxewf::session::{CabMove, Session};
+use kxewf::session::Session;
+use kxmodel::CabMove;
 
 fn open(tag: &str) -> (kxtest::Projekt, Session) {
     let p = kxtest::Projekt::mehrzweckhalle(tag);
@@ -25,8 +26,8 @@ fn the_sample_has_no_view_and_offers_its_places() {
     sorted.sort();
     assert_eq!(ov.free_orts, sorted);
     assert!(ov.free_orts.iter().all(|o| !o.starts_with('+')));
-    assert_eq!(cab::page_of(&s, &format!("+{}", ov.free_orts[0])), None);
-    assert!(cab::geometry(&s, s.page_nums()[0]).is_empty());
+    assert_eq!(cab::page_of(&mut s, &format!("+{}", ov.free_orts[0])), None);
+    assert!(cab::geometry(&mut s, 1, &|_| None).is_empty());
 }
 
 #[test]
