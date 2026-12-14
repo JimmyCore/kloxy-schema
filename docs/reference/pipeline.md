@@ -102,9 +102,9 @@ The command of a block lists its proposal with the argument `vorschau` and appli
 
 | Block | Command | Rules | What it does | What stays for the planner |
 |---|---|---|---|---|
-| Renumber | `fix.renumber` | `dev_tag_twice` | a device that shares its tag with an earlier one gets the next free number of its letters (sheet digits stay) | a cable that shares a tag |
-| Colours | `fix.colours` | `conn_colour_potential` | a conductor gets the colour its potential needs (`Edit::SetConductorColor`, kloxy projects) | a core of a cable: its colour is set by hand in the cable list |
-| Title block | `fix.titleblock` | `doc_title_field` | an empty sheet title becomes the name of the document kind of the sheet | project texts and free fields: their values come from the project data |
+| Renumber | `fix.renumber` | `dev_tag_twice` | a device or cable that shares its tag with an earlier one gets the next free number of its letters (sheet digits stay); devices and cables count in one list of taken tags. A kloxy cable is renamed in the register (`RegisterEdit::RenameCable`), an EWF cable is its symbol on a sheet and is renamed there | a tag without letters has no number to count, and an EWF tag without a symbol cannot be reached |
+| Colours | `fix.colours` | `conn_colour_potential` | a conductor gets the colour its potential needs (`Edit::SetConductorColor`, kloxy projects), a core of a cable too (`Document::set_core_colours`: the cores of the register on kloxy, the colours next to the project on EWF); all in one undo step | the colour of a conductor on an EWF project: EWF keeps none there |
+| Title block | `fix.titleblock` | `doc_title_field` | an empty sheet title becomes the name of the document kind of the sheet; an empty project text gets the text the project data hold for the head of the project (one change of the project file for all sheets) | a field no source knows: a project text without a value in the project data (a kloxy project holds the texts only in its head), a further title line, free fields. The result lists each one |
 | Cross references | `fix.references` | `ref_place_wrong`, `ref_mirror_wrong` | the places and the contact mirrors are set to what the register says | a mirror with fewer rows than its coil has contacts |
 
 An edit, a command and saving already follow cross references and contact mirrors; the block repairs what a project

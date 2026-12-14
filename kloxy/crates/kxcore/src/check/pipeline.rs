@@ -128,7 +128,7 @@ impl Document {
         let group = step.run.group();
         match ran.entry(group).or_insert_with(|| self.run_group(group)) {
             Ok(run) => {
-                let all = step.select(&run.findings);
+                let all = step.matching(&run.findings);
                 let counts = Counts::of(&all);
                 let found = all.into_iter().take(KEEP_FINDINGS).collect();
                 StepReport { status: StepStatus::Ran, note: run.note.clone(), found, counts, ..empty_step(step) }

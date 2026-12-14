@@ -160,7 +160,7 @@ impl Step {
     }
 
     /// What the step keeps of the findings of the group run: those of its rule and sheets, with its severity.
-    pub fn select(&self, found: &[Finding]) -> Vec<Finding> {
+    pub fn matching(&self, found: &[Finding]) -> Vec<Finding> {
         found
             .iter()
             .filter(|f| match self.run {

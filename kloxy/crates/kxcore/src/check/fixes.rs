@@ -4,23 +4,24 @@
 
 use crate::commands::CommandOut;
 use crate::out::out;
+use crate::workspace::potentials::{core_key, CoreColourSet};
 use crate::workspace::{Document, Workspace, PROPOSAL_OPEN};
-use kxmodel::edit::{Edit, Schematic, SheetEdit};
+use kxmodel::edit::{Book, Edit, EditError, RegisterEdit, Schematic, SheetEdit};
 use kxmodel::form::FieldKey;
 use kxmodel::norm::{Finding, RuleId};
-use kxmodel::norm_rules::DocKind;
-use kxmodel::{CoreColor, ElementId, FormKind};
+use kxmodel::{CableId, CoreColor, ElementId, FormKind, Tagged};
 use kxsdk::devices::DeviceFinding;
+use kxsdk::project::sidecar::Target;
 use std::collections::HashSet;
 
 /// A fix block: what it repairs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum FixBlock {
-    /// gives a tag that two devices share to the later one anew
+    /// gives a tag that two devices or cables share to the later one anew
     Renumber,
-    /// sets the colour of a conductor to the one its potential needs
+    /// sets the colour of a conductor or a cable core to the one its potential needs
     Colours,
-    /// fills the title of a sheet whose title field is empty
+    /// fills the fields of the title block that are empty and whose value is known
     TitleBlock,
     /// sets the cross reference places and the contact mirrors to what the register says
     References,
@@ -76,8 +77,11 @@ pub struct FixStep {
 #[derive(Clone, Debug, PartialEq)]
 enum Op {
     Rename { page: i64, device: ElementId, tag: String },
+    RenameCable { cable: CableId, tag: String },
     ConductorColor { page: i64, conductor: ElementId, color: CoreColor },
+    CoreColour(CoreColourSet),
     SheetTitle { page: i64, title: String },
+    ProjectText { index: usize, text: String },
     FollowReferences,
 }
 
@@ -154,57 +158,87 @@ impl Document {
         Ok(p)
     }
 
-    /// Every device that shares its tag with an earlier one gets the next free number of its letters.
+    /// Every device and cable that shares its tag with an earlier one gets the next free number of its letters. Devices
+    /// and cables follow one rule, so they count in one list of taken tags. A cable of a kloxy project is renamed in the
+    /// register, with or without a symbol; an EWF cable is its symbol on a sheet and is renamed there.
     fn plan_renumber(&mut self, p: &mut FixProposal) {
         let devs = self.devices();
+        let kloxy = self.session.is_none();
         let mut taken: Vec<String> = devs.tagged().map(|t| t.tag().to_string()).collect();
         for f in kxsdk::devices::findings(&devs) {
-            let DeviceFinding::TagTwice { tag, views, .. } = f else { continue };
-            for view in views.iter().skip(1) {
-                let Some(info) = devs.placement(*view) else { continue };
-                let (Some(device), Some(symbol)) = (devs.device_of(*view), self.locate_symbol(info.page, *view).first().copied()) else {
-                    p.left.push(format!("Kennzeichen {tag} auf Blatt {}: ein Kabel trägt es, das Kabel lässt sich hier nicht umbenennen.", info.page));
+            let DeviceFinding::TagTwice { tag, tagged, .. } = f else { continue };
+            for id in tagged.iter().skip(1) {
+                let Some(t) = devs.tagged_by_id(*id) else { continue };
+                let drawn = t.placements().first().and_then(|pl| devs.placement(*pl));
+                let page = drawn.map_or(0, |i| i.page);
+                let symbol = drawn.and_then(|i| self.locate_symbol(i.page, i.id).first().copied());
+                let Some(new) = next_free_tag(t.tag(), &taken) else {
+                    p.left.push(format!("Kennzeichen {tag}: ohne Kennbuchstaben keine neue Nummer."));
                     continue;
                 };
-                let Some(new) = next_free_tag(&device.tag, &taken) else {
-                    p.left.push(format!("Kennzeichen {tag} auf Blatt {}: ohne Kennbuchstaben keine neue Nummer.", info.page));
-                    continue;
+                let (op, objs) = match (t, symbol) {
+                    (Tagged::Cable(c), _) if kloxy => (Op::RenameCable { cable: c.id, tag: new.trim_start_matches('-').to_string() }, vec![]),
+                    (_, Some(symbol)) => (Op::Rename { page, device: symbol, tag: new.clone() }, vec![symbol]),
+                    _ => {
+                        p.left.push(format!("Kennzeichen {tag}: ohne Symbol auf einem Blatt lässt es sich nicht umbenennen."));
+                        continue;
+                    }
                 };
                 taken.push(new.clone());
-                let what = format!("{} auf Blatt {} heisst neu {new}.", device.tag.trim(), info.page);
-                p.add(Op::Rename { page: info.page, device: symbol, tag: new }, FixStep { page: info.page, objs: vec![symbol], what });
+                let kind = if matches!(t, Tagged::Cable(_)) { "Kabel " } else { "" };
+                let where_ = if page > 0 { format!(" auf Blatt {page}") } else { String::new() };
+                p.add(op, FixStep { page, objs, what: format!("{kind}{}{where_} heisst neu {new}.", t.tag().trim()) });
             }
         }
     }
 
-    /// A conductor with a colour that does not fit its potential gets the colour the table asks for. Only kloxy projects
-    /// keep a colour at a conductor; a core of EWF takes its colour from the cable list by hand.
+    /// A conductor or a cable core with a colour that does not fit its potential gets the colour the table asks for. The
+    /// colour of a conductor is kept by kloxy projects only; EWF draws the colour of a core in the cable list.
     fn plan_colours(&mut self, p: &mut FixProposal) -> Result<(), String> {
         let table = self.conductor_colours();
+        let kloxy = self.session.is_none() && self.kloxy.is_some();
+        let overrides = self.core_overrides();
+        let cores = self.cable_cores(&overrides);
+        let devices = self.devices();
         for f in self.block_findings(FixBlock::Colours)? {
             let model = self.model(f.page);
             let conductor = f.objs.first().and_then(|o| model.as_ref().and_then(|m| m.conductors.iter().find(|c| c.id == *o)));
-            let want = conductor.and_then(|c| model.as_ref().and_then(|m| m.nets.get(c.net)).and_then(|n| n.potential.as_ref()).and_then(|pot| table.expected(pot.kind.value)));
-            match (conductor, want) {
-                (Some(c), Some(color)) if self.kloxy.is_some() => {
-                    let what = format!(
-                        "Leiter auf Blatt {}: {}",
-                        f.page,
-                        f.text.split_once(", nach Norm").map(|(_, n)| format!("neu {}", n.trim_end_matches('.'))).unwrap_or_else(|| "Farbe nach Norm".into())
-                    );
-                    p.add(Op::ConductorColor { page: f.page, conductor: c.id, color }, FixStep { page: f.page, objs: vec![c.id], what });
+            if let Some(c) = conductor {
+                let want = model.as_ref().and_then(|m| m.nets.get(c.net)).and_then(|n| n.potential.as_ref()).and_then(|pot| table.expected(pot.kind.value));
+                match want {
+                    Some(color) if kloxy => {
+                        let what = format!("Leiter auf Blatt {}: {}", f.page, new_colour(&f.text));
+                        p.add(Op::ConductorColor { page: f.page, conductor: c.id, color }, FixStep { page: f.page, objs: vec![c.id], what });
+                    }
+                    _ => p.left.push(format!("{} EWF-Projekte speichern keine Farbe am Leiter.", f.text)),
                 }
-                _ => p.left.push(format!("{} Die Aderfarbe steht in der Kabelliste und wird von Hand gesetzt.", f.text)),
+                continue;
+            }
+            // a core: found by its label in the text of the finding
+            let core = cores.iter().find(|c| c.page == f.page && f.text.starts_with(&format!("Ader {} ", c.key())));
+            let set = core.and_then(|c| {
+                let colour = table.expected_for_name(&c.potential)?;
+                let cable = devices.cables().iter().find(|cab| core_key(&cab.tag, &c.core) == c.key())?;
+                Some(CoreColourSet { cable: cable.id, core: c.core.clone(), colour: Some(colour) })
+            });
+            match set {
+                Some(set) => {
+                    let what = format!("Ader {}: {}", core.map(|c| c.key()).unwrap_or_default(), new_colour(&f.text));
+                    p.add(Op::CoreColour(set), FixStep { page: f.page, objs: f.objs.clone(), what });
+                }
+                None => p.left.push(format!("{} Die Ader lässt sich keinem Kabel zuordnen.", f.text)),
             }
         }
         Ok(())
     }
 
-    /// An empty sheet title becomes the name of the document kind of the sheet. The other fields (project texts, free
-    /// fields) hold data only the planner knows.
+    /// The fields of the title block that are empty get the value that is known: the sheet title is the name of the
+    /// document kind of the sheet, a project text comes from the project data. What nothing knows stays empty and is
+    /// named in the result.
     fn plan_title_block(&mut self, p: &mut FixProposal) -> Result<(), String> {
         let profile = self.document_profile();
-        let mut done: HashSet<i64> = HashSet::new();
+        let mut titled: HashSet<i64> = HashSet::new();
+        let mut texts: HashSet<usize> = HashSet::new();
         for f in self.block_findings(FixBlock::TitleBlock)? {
             let model = self.model(f.page);
             let key = model.as_ref().and_then(|m| f.objs.first().and_then(|o| m.form_items.iter().find(|i| i.id == *o))).and_then(|i| match &i.kind {
@@ -213,17 +247,36 @@ impl Document {
             });
             match (key, model) {
                 (Some(FieldKey::SheetTitle(0)), Some(m)) => {
-                    if done.insert(f.page) {
-                        let kind: DocKind = profile.kind_of(&m, "", self.is_principle_sheet(f.page));
-                        let title = kind.name().to_string();
-                        let what = format!("Blatt {}: der Blatttitel heisst «{title}».", f.page);
-                        p.add(Op::SheetTitle { page: f.page, title }, FixStep { page: f.page, objs: f.objs.clone(), what });
+                    let title = profile.kind_of(&m, "", self.is_principle_sheet(f.page)).name().to_string();
+                    let what = format!("Blatt {}: der Blatttitel heisst «{title}».", f.page);
+                    let step = FixStep { page: f.page, objs: f.objs.clone(), what };
+                    if titled.insert(f.page) {
+                        p.add(Op::SheetTitle { page: f.page, title }, step);
                     }
                 }
-                _ => p.left.push(format!("{} Der Wert kommt aus den Projektdaten oder vom Planer.", f.text)),
+                (Some(FieldKey::Project(n)), _) => match self.known_project_text(n) {
+                    Some(text) => {
+                        let step = FixStep { page: f.page, objs: f.objs.clone(), what: format!("Blatt {}: der Projekttext {} heisst «{text}».", f.page, usize::from(n) + 1) };
+                        if texts.insert(usize::from(n)) {
+                            p.add(Op::ProjectText { index: usize::from(n), text }, step);
+                        } else {
+                            p.steps.push(step);
+                        }
+                    }
+                    None => p.left.push(format!("{} In den Projektdaten steht dafür noch kein Wert.", f.text)),
+                },
+                _ => p.left.push(format!("{} Dafür gibt es keinen bekannten Wert: der Planer trägt ihn ein.", f.text)),
             }
         }
         Ok(())
+    }
+
+    /// The project text `n` as the project data have it: the attribute that has the text of the project head as its
+    /// target. Only an EWF project keeps one next to the file that its head may not hold yet.
+    fn known_project_text(&self, n: u8) -> Option<String> {
+        let kp = self.kp.as_ref()?;
+        let text = kp.attributes.iter().find(|a| a.target == Target::Header(usize::from(n)))?.value.trim().to_string();
+        (!text.is_empty()).then_some(text)
     }
 
     /// Cross reference places and contact mirrors are set to what the register says. A mirror that has fewer rows than
@@ -251,7 +304,13 @@ impl Document {
     }
 }
 
-/// Applies the repairs of a proposal; gives how many worked and what did not.
+/// The colour a finding of a conductor or core asks for, as the text of the finding gives it.
+fn new_colour(text: &str) -> String {
+    text.split_once(", nach Norm").map(|(_, n)| format!("neu {}", n.trim_end_matches('.'))).unwrap_or_else(|| "Farbe nach Norm".into())
+}
+
+/// Applies the repairs of a proposal that go through the edits of a sheet or the register; gives how many worked and
+/// what did not. The project texts and the core colours of an EWF project are not edits and come in [`Document::run_ops`].
 fn apply_ops(s: &mut dyn Schematic, ops: &[Op]) -> (usize, Vec<String>) {
     let (mut done, mut failed) = (0, Vec::new());
     let note = |r: Result<(), String>, done: &mut usize, failed: &mut Vec<String>| match r {
@@ -262,6 +321,10 @@ fn apply_ops(s: &mut dyn Schematic, ops: &[Op]) -> (usize, Vec<String>) {
         match op {
             Op::Rename { page, device, tag } => {
                 let r = kxsdk::ops::apply(s, *page, |sheet| Edit::RenameDevice { sheet, device: *device, tag: tag.clone() }).map(|_| ());
+                note(r.map_err(|e| e.to_string()), &mut done, &mut failed);
+            }
+            Op::RenameCable { cable, tag } => {
+                let r = s.apply_register(&RegisterEdit::RenameCable { cable: *cable, tag: tag.clone() }).map(|_| ());
                 note(r.map_err(|e| e.to_string()), &mut done, &mut failed);
             }
             Op::ConductorColor { page, conductor, color } => {
@@ -278,9 +341,57 @@ fn apply_ops(s: &mut dyn Schematic, ops: &[Op]) -> (usize, Vec<String>) {
             Op::FollowReferences => {
                 done += kxmodel::references::follow_references(s);
             }
+            Op::CoreColour(_) | Op::ProjectText { .. } => {}
         }
     }
     (done, failed)
+}
+
+impl Document {
+    /// Applies `ops` as one undo step on either store; gives how many worked and what did not. A kloxy project does it
+    /// in one edit, with the colours of the cores in the register. An EWF project keeps the colours of the cores next to
+    /// the project; a project text is a change of the project file, so it runs in the edit of the session.
+    fn run_ops(&mut self, page: i64, ops: &[Op]) -> Result<(usize, Vec<String>), EditError> {
+        let sets: Vec<CoreColourSet> = ops.iter().filter_map(|o| if let Op::CoreColour(s) = o { Some(s.clone()) } else { None }).collect();
+        let texts: Vec<(usize, &str)> = ops.iter().filter_map(|o| if let Op::ProjectText { index, text } = o { Some((*index, text.as_str())) } else { None }).collect();
+        if self.session.is_some() {
+            if ops.iter().all(|o| matches!(o, Op::CoreColour(_))) {
+                return self.set_core_colours(page, &sets).map(|n| (n, vec![]));
+            }
+            return self
+                .edit_ewf(page, false, |s| {
+                    let mut r = apply_ops(s, ops);
+                    for (i, text) in &texts {
+                        match s.set_project_header(*i, text) {
+                            Ok(true) => r.0 += 1,
+                            Ok(false) => {}
+                            Err(e) => r.1.push(e.to_string()),
+                        }
+                    }
+                    Ok(r)
+                })
+                .map(|e| e.value);
+        }
+        let (edits, changed) = self.kloxy_core_edits(&sets)?;
+        self.edit_kloxy(page, false, |k| {
+            let mut r = apply_ops(k, ops);
+            if !texts.is_empty() {
+                let mut all = k.project_texts().clone();
+                for (i, text) in &texts {
+                    all[*i] = text.to_string();
+                }
+                if k.set_project_texts(all)? {
+                    r.0 += 1;
+                }
+            }
+            for e in &edits {
+                k.apply_register(e)?;
+            }
+            r.0 += changed;
+            Ok(r)
+        })
+        .map(|e| e.value)
+    }
 }
 
 impl Workspace {
@@ -303,9 +414,9 @@ impl Workspace {
         let pages = proposal.pages();
         let first = pages.first().copied().unwrap_or_else(|| self.doc.page_nums().first().copied().unwrap_or(0));
         let ops = proposal.ops.clone();
-        let done = self.doc.edit(first, |s| Ok(apply_ops(s, &ops)));
+        let done = self.doc.run_ops(first, &ops);
         let (n, failed) = match done {
-            Ok(e) => e.value,
+            Ok(r) => r,
             Err(e) => return out(self, false, format!("{} gescheitert: {e}", block.label()), vec![]),
         };
         self.doc.touch_all();
@@ -321,7 +432,7 @@ impl Workspace {
 fn left_text(left: &[String]) -> String {
     match left.len() {
         0 => String::new(),
-        n => format!(" {n} bleiben: {}{}", left.iter().take(3).cloned().collect::<Vec<_>>().join(" "), if n > 3 { " …" } else { "" }),
+        n => format!(" {n} bleiben: {}{}", left.iter().take(8).cloned().collect::<Vec<_>>().join(" "), if n > 8 { " …" } else { "" }),
     }
 }
 

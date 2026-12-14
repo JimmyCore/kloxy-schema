@@ -6,7 +6,8 @@ use kxcore::fixes::{fix_cmd, FixBlock};
 use kxcore::{exec, Workspace};
 use kxmodel::edit::{Edit, HeadData, SheetEdit, Splice, Symbol};
 use kxmodel::norm::{Finding, RuleId};
-use kxmodel::{CoreColor, ElementId, Field};
+use kxmodel::wirelist::color_name;
+use kxmodel::{CoreColor, ElementId, Field, Role};
 
 /// The findings of `rule`, whatever group runs them.
 fn of(w: &mut Workspace, rule: RuleId) -> Vec<Finding> {
@@ -71,17 +72,45 @@ fn colour_l1_conductor(w: &mut Workspace, color: CoreColor) -> Result<ElementId,
     Ok(piece)
 }
 
+/// A break point named `name` at the end of a conductor.
+fn break_named(w: &mut Workspace, page: i64, at: [f64; 2], name: &str) {
+    let new = edit(w, page, |sheet| Edit::Place { sheet, symbol: Symbol::Named("ET6003".into()), at, tag: None, turn: vec![], splice: Splice::default() });
+    let pin = w.doc.model(page).unwrap().devices.iter().find(|d| new.contains(&d.symbol)).expect("the break").pins[0].id;
+    edit(w, page, |sheet| Edit::SetPinName { sheet, pin, name: name.into() });
+}
+
+fn cable_named(w: &Workspace, tag: &str) -> kxmodel::CableId {
+    w.doc.devices().cables().iter().find(|c| c.tag.trim().trim_start_matches('-') == tag).map(|c| c.id).expect("the cable")
+}
+
 #[test]
-fn a_conductor_with_the_wrong_colour_gets_the_colour_of_its_potential() {
+fn a_core_with_the_wrong_colour_gets_the_colour_of_its_potential_on_both_stores() {
+    let _einst = kxcore::settings::SettingsHere::enter();
+    let (mut ewf, mut k, _p) = pair("fix-core");
+    for w in [&mut ewf, &mut k] {
+        break_named(w, 104, [380.0, 784.0], "L1");
+        let cable = cable_named(w, "104W2");
+        assert_eq!(w.doc.set_core_colour(104, cable, "1", Some(CoreColor::Blue)), Ok(true));
+        repaired_in_one_step(w, RuleId::ConnColourPotential, FixBlock::Colours);
+        assert_eq!(w.doc.core_overrides().get("-104W2:1").map(String::as_str), Some(color_name(CoreColor::Brown)), "L1 is brown");
+    }
+}
+
+#[test]
+fn a_conductor_and_a_core_with_the_wrong_colour_are_one_undo_step_on_a_kloxy_project() {
     let _einst = kxcore::settings::SettingsHere::enter();
     let (mut ewf, mut k, _p) = pair("fix-colour");
     // EWF keeps no colour at a conductor: nothing to set there, nothing to repair
     let refused = colour_l1_conductor(&mut ewf, CoreColor::Blue).expect_err("EWF refuses");
-    assert!(refused.contains("keine Farbe am Leiter"), "{refused}");
+    assert!(refused.contains("Leiterfarbe"), "{refused}");
     assert!(fix_cmd(&mut ewf, FixBlock::Colours, None).message.contains("nichts zu korrigieren"));
 
     assert!(of(&mut k, RuleId::ConnColourPotential).is_empty());
+    break_named(&mut k, 104, [380.0, 784.0], "L1");
+    let cable = cable_named(&k, "104W2");
+    assert_eq!(k.doc.set_core_colour(104, cable, "1", Some(CoreColor::Blue)), Ok(true));
     let piece = colour_l1_conductor(&mut k, CoreColor::Blue).expect("kloxy keeps it");
+    assert_eq!(of(&mut k, RuleId::ConnColourPotential).len(), 2, "the conductor and the core");
     repaired_in_one_step(&mut k, RuleId::ConnColourPotential, FixBlock::Colours);
     let m = k.doc.model(102).unwrap();
     let c = m.conductor_of(piece).expect("the conductor");
@@ -100,6 +129,36 @@ fn an_empty_sheet_title_is_filled_with_the_name_of_the_document_kind() {
         let head = w.doc.book().unwrap().head(id).unwrap();
         assert_eq!(head.title, "Stromlaufplan");
     }
+}
+
+#[test]
+fn an_empty_project_text_is_filled_from_the_project_data_together_with_the_sheet_title() {
+    let _einst = kxcore::settings::SettingsHere::enter();
+    let (mut ewf, _k, _p) = pair("fix-text");
+    // the project data keep the text, the head of the project lost it, and a sheet lost its title as well
+    let kept = ewf.doc.ensure_kp().expect("project data").attributes[0].value.clone();
+    assert!(!kept.trim().is_empty());
+    ewf.doc.session.as_mut().unwrap().set_project_header(0, "").expect("emptied");
+    let id = ewf.doc.sheet_id(103).expect("sheet 103");
+    let head = ewf.doc.book().unwrap().head(id).unwrap();
+    sheet_edit(&mut ewf, 103, SheetEdit::SetHead { sheet: id, head: HeadData { title: String::new(), ..head } });
+    assert!(of(&mut ewf, RuleId::DocTitleField).len() > 2, "the text on every sheet and the title");
+    repaired_in_one_step(&mut ewf, RuleId::DocTitleField, FixBlock::TitleBlock);
+    assert_eq!(ewf.doc.session.as_ref().unwrap().project_header()[0], kept);
+}
+
+#[test]
+fn a_project_text_nothing_knows_stays_empty_and_is_listed() {
+    let _einst = kxcore::settings::SettingsHere::enter();
+    let (_ewf, mut k, _p) = pair("fix-unknown");
+    let mut texts = k.doc.kloxy.as_ref().unwrap().project_texts().clone();
+    texts[0].clear();
+    k.doc.edit_kloxy(0, false, |p| p.set_project_texts(texts)).expect("emptied");
+    let (found, undo) = (of(&mut k, RuleId::DocTitleField).len(), k.doc.can_undo());
+    assert!(found > 0);
+    let r = fix_cmd(&mut k, FixBlock::TitleBlock, None);
+    assert!(r.message.contains("bleiben") && r.message.contains("noch kein Wert"), "{}", r.message);
+    assert_eq!((of(&mut k, RuleId::DocTitleField).len(), k.doc.can_undo()), (found, undo), "nothing guessed, no step");
 }
 
 #[test]
@@ -148,5 +207,24 @@ fn on_the_sample_no_block_has_anything_to_repair_and_makes_no_step() {
             assert_eq!(w.doc.can_undo(), undo, "{} leaves no step", block.command());
             assert!(w.doc.fix_proposal(block).unwrap().steps.is_empty());
         }
+    }
+}
+
+#[test]
+fn a_cable_that_shares_its_tag_is_renumbered_like_a_device_on_both_stores() {
+    let _einst = kxcore::settings::SettingsHere::enter();
+    let (mut ewf, mut k, _p) = pair("fix-cable-tag");
+    for w in [&mut ewf, &mut k] {
+        // a kloxy project that numbers by path renames the second cable itself: with the rule off the tag stays
+        w.doc.edit_kloxy(0, false, |k| Ok(k.set_path_rule_on(false))).ok();
+        let cable = cable_named(w, "104W2");
+        let symbol = w.doc.devices().placements_of_cable(cable).find(|p| p.role == Role::Main).map(|p| p.symbol.clone()).expect("the symbol of the cable");
+        let other = w.doc.sheet_id(105).expect("sheet 105");
+        sheet_edit(w, 105, SheetEdit::SetPlace { sheets: vec![other], plant: None, place: Some("XX".into()) });
+        place(w, 105, &symbol, [500.0, 500.0], Some("-104W2"));
+        sheet_edit(w, 105, SheetEdit::SetPlace { sheets: vec![other], plant: None, place: Some("TZ01".into()) });
+        repaired_in_one_step(w, RuleId::DevTagTwice, FixBlock::Renumber);
+        let tags: Vec<String> = w.doc.devices().cables().iter().map(|c| c.tag.clone()).collect();
+        assert!(tags.contains(&"104W2".to_string()) && tags.len() == 3, "{tags:?}");
     }
 }

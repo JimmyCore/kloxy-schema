@@ -39,12 +39,12 @@ fn a_step_keeps_the_findings_of_its_rule_and_sheets_with_its_severity() {
         finding(RuleId::ConnOpenWireEnd, 102, Severity::Warning),
         finding(RuleId::DevLoose, 102, Severity::Warning),
     ];
-    assert_eq!(Step::new(Target::Group(Group::Connections)).select(&found).len(), 3);
-    assert_eq!(Step::new(Target::Rule(RuleId::ConnOpenWireEnd)).select(&found).len(), 2);
+    assert_eq!(Step::new(Target::Group(Group::Connections)).matching(&found).len(), 3);
+    assert_eq!(Step::new(Target::Rule(RuleId::ConnOpenWireEnd)).matching(&found).len(), 2);
     let mut step = Step::new(Target::Rule(RuleId::ConnOpenWireEnd));
     step.sheets = vec![102];
     step.severity = Some(Severity::Error);
-    let kept = step.select(&found);
+    let kept = step.matching(&found);
     assert_eq!(kept.iter().map(|f| (f.page, f.severity)).collect::<Vec<_>>(), vec![(102, Severity::Error)]);
     assert_eq!(found[2].severity, Severity::Warning, "the findings of the run stay as they were");
 }
