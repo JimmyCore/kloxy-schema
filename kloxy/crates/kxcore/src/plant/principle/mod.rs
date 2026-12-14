@@ -34,7 +34,7 @@ use kxsdk::sync::SyncStore;
 use kxsdk::{plant::rename, principle::label, principle::marks, principle::view};
 use serde::Serialize;
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 pub(crate) type P = [f64; 2];
 
@@ -197,13 +197,7 @@ pub fn aggregate_defaults(w: &Workspace, page: i64, code: &str, name: &str) -> O
 }
 
 fn user_macro(name: &str) -> Option<PathBuf> {
-    let direct = Path::new(name);
-    if direct.is_file() {
-        return Some(direct.to_path_buf());
-    }
-    let dir = crate::base::settings::company_dir().join("Makros");
-    let f = if name.to_lowercase().ends_with(".ewd") { dir.join(name) } else { dir.join(format!("{name}.ewd")) };
-    f.is_file().then_some(f)
+    crate::draw::insert::macro_file(name)
 }
 
 /// `pr.aggregate` (unit from the catalog): creates a unit in the plant model (type from the catalog, next free

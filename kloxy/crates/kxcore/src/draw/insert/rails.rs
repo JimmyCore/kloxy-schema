@@ -28,6 +28,11 @@ pub fn ewd_files(dir: &Path) -> Vec<PathBuf> {
     v
 }
 
+/// The macro file `name` names: an existing path counts, else the company macro of that name (`.ewd` or `.kxd`).
+pub fn macro_file(name: &str) -> Option<PathBuf> {
+    resolve_file(&macro_dir(), name)
+}
+
 /// File for a name: an existing path counts, else `<dir>/<name>.ewd`, else `<dir>/<name>.kxd`.
 pub(super) fn resolve_file(dir: &Path, name: &str) -> Option<PathBuf> {
     let name = name.trim();
@@ -184,9 +189,9 @@ fn insert_rail_set(w: &mut Workspace, page: i64, set: usize) -> CommandOut {
     }
 }
 
-/// [`insert_own_net`] on a kloxy schematic: the net is placed through the operations of the model as one undo step; the
-/// same rails twice on one sheet are refused and taken back.
-fn insert_own_net_kloxy(w: &mut Workspace, page: i64, path: &Path, name: &str) -> CommandOut {
+/// [`insert_own_net`] for a kloxy schematic or a net kept as a drawing: the net is placed through the operations of the
+/// model as one undo step; the same rails twice on one sheet are refused and taken back.
+fn insert_own_net_drawing(w: &mut Workspace, page: i64, path: &Path, name: &str) -> CommandOut {
     let drawing = match super::macros::load_drawing(path) {
         Ok(d) => d,
         Err(e) => return no(w, format!("Netz „{name}“ konnte nicht geladen werden: {e}")),
@@ -233,8 +238,8 @@ fn insert_own_net(w: &mut Workspace, page: i64, name_or_path: &str) -> CommandOu
     }
     let Some(path) = resolve_file(&net_dir(), name_or_path) else { return no(w, format!("Eigenes Netz „{}“ nicht gefunden (Ordner {}).", name_or_path.trim(), net_dir().display())) };
     let name = path.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
-    if w.doc.session.is_none() {
-        return insert_own_net_kloxy(w, page, &path, &name);
+    if w.doc.session.is_none() || super::macros::is_drawing(&path) {
+        return insert_own_net_drawing(w, page, &path, &name);
     }
     let (clip, net) = match (Session::macro_clipboard(&path), kxewf::doc::Doc::load(&path)) {
         (Ok(c), Ok(d)) => (c, d),

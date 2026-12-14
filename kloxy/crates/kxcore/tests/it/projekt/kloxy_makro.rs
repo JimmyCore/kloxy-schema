@@ -110,3 +110,52 @@ fn rails_and_a_kit_are_set_on_a_kloxy_schematic_each_as_one_undo_step() {
     assert!(exec(&mut w, "edit.undo").ok);
     assert_eq!(size(&w), n0, "one step takes the kit and its rails back");
 }
+
+/// An electrical sheet without rails.
+fn bare(w: &Workspace) -> i64 {
+    let has_rails = |p: i64| w.doc.model(p).is_some_and(|m| !kxsdk::wiring::kits::rails_of(&m).is_empty());
+    w.info().pages.iter().filter(|p| p.kind == "elektro").map(|p| p.num).find(|p| !has_rails(*p)).expect("an electrical sheet without rails")
+}
+
+/// What a kloxy schematic saves as a macro or an own net (a kept drawing) is read back by an EWF project as well, and
+/// the company macros are found by name whatever they were saved from.
+#[test]
+fn a_macro_and_an_own_net_saved_from_a_kloxy_schematic_are_inserted_into_an_ewf_project_too() {
+    let _einst = kxcore::settings::SettingsHere::enter();
+    let p = kxtest::Projekt::mehrzweckhalle("kxs-kxd-ewf");
+    let firm = p.dir().join("firma");
+    let _company = kxcore::projdata::CompanyDirHere::enter(&firm);
+    let mut k = Workspace::open(p.path());
+    assert!(k.doc.kloxy.is_some(), "{:?}", k.doc.error);
+    select_motor(&mut k);
+    assert!(insert::save_objects(&mut k, &insert::macro_dir(), "Motor", false).ok);
+    let page = bare(&k);
+    k.view.clear_selection();
+    k.view.set_sel_page(page);
+    assert!(kxcore::exec_arg(&mut k, "insert.net", Some("")).ok);
+    // no selection: the whole sheet without its form is the net
+    k.view.clear_selection();
+    let r = kxcore::exec_arg(&mut k, "insert.macro.save", Some("name=Eigen;art=netz"));
+    assert!(r.ok, "{}", r.message);
+    let net = insert::net_dir().join("Eigen.kxd");
+    assert!(insert::macro_dir().join("Motor.kxd").is_file() && net.is_file());
+    drop(k);
+
+    // the same project as an EWF document: the macro by its name, the net by its path
+    let mut ewf = Workspace::open_ewf(p.path());
+    assert!(ewf.doc.session.is_some());
+    ewf.view.set_sel_page(102);
+    let before = devices(&ewf, 102);
+    let r = insert::insert_macro(&mut ewf, Some("Motor@600,200"));
+    assert!(r.ok, "{}", r.message);
+    assert_eq!(devices(&ewf, 102), before + 1, "{}", r.message);
+    assert!(exec(&mut ewf, "edit.undo").ok);
+    assert_eq!(devices(&ewf, 102), before);
+
+    ewf.view.set_sel_page(page);
+    assert!(kxsdk::wiring::kits::rails_of(&ewf.doc.model(page).unwrap()).is_empty());
+    let r = kxcore::exec_arg(&mut ewf, "insert.net", Some(&format!("own:{}", net.display())));
+    assert!(r.ok && r.message.contains("eingesetzt"), "{}", r.message);
+    assert!(kxsdk::wiring::kits::rails_of(&ewf.doc.model(page).unwrap()).len() >= 3, "the rails of the net");
+    assert!(!kxcore::exec_arg(&mut ewf, "insert.net", Some(&format!("own:{}", net.display()))).ok, "the same rails twice are refused");
+}

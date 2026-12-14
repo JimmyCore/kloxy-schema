@@ -1,4 +1,5 @@
-//! Macros: save the selection as `.ewd` (also for own nets) and insert a macro.
+//! Macros: save the selection as a drawing (also for own nets) and insert a macro. A kloxy schematic saves a `.kxd`, an EWF
+//! document an `.ewd`; either kind is inserted into either.
 
 use super::rails::{macro_dir, resolve_file, safe_name};
 use super::P;
@@ -11,7 +12,7 @@ use kxmodel::edit::{Book, EditError};
 use std::path::Path;
 
 /// Is the file a kept drawing (`.kxd`) rather than an EWF document?
-fn is_drawing(path: &Path) -> bool {
+pub(super) fn is_drawing(path: &Path) -> bool {
     path.extension().is_some_and(|e| e.eq_ignore_ascii_case(kxkxp::drawing::EXTENSION))
 }
 
@@ -25,7 +26,7 @@ pub(crate) fn load_drawing(path: &Path) -> Result<Drawing, String> {
 }
 
 /// Counterpart of `insert.net` (own:) and `insert.macro`: saves the selection (for nets without a selection the sheet without
-/// form) as `.ewd`. `dir` = `net_dir()` or `macro_dir()`. No undo step, the schematic stays unchanged.
+/// form) as `.kxd` on a kloxy schematic, `.ewd` on an EWF document. `dir` = `net_dir()` or `macro_dir()`. No undo step, the schematic stays unchanged.
 pub fn save_objects(w: &mut Workspace, dir: &Path, name: &str, whole_page_if_empty: bool) -> CommandOut {
     save_objects_with(w, dir, name, whole_page_if_empty, false)
 }
