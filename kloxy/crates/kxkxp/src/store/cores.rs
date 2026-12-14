@@ -24,8 +24,8 @@ pub(super) fn set_core(f: &mut SheetFile, reg: &Register, m: &Sheet, conductor: 
     Ok(())
 }
 
-/// Sets the colour of the conductor that `conductor` (any of its pieces) belongs to as set by hand; `None` takes it off.
-pub(super) fn set_color(f: &mut SheetFile, m: &Sheet, conductor: ElementId, color: Option<CoreColor>) -> Result<(), EditError> {
+/// Sets the colour a person chose for the conductor that `conductor` (any of its pieces) belongs to; `None` takes it off.
+pub(super) fn set_conductor_color(f: &mut SheetFile, m: &Sheet, conductor: ElementId, color: Option<CoreColor>) -> Result<(), EditError> {
     let c = m.conductor_of(conductor).ok_or(EditError::WrongElement(conductor, "kein Leiter"))?;
     let &(k, _) = Index::of(f).at.get(&c.id.as_u32()).ok_or(EditError::NoElement(c.id))?;
     let Item::Wire { conductor: rec, .. } = &mut f.items[k] else { return Err(EditError::WrongElement(c.id, "kein Leiter")) };

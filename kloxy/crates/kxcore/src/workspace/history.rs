@@ -40,6 +40,8 @@ pub(crate) struct Side {
     functions: std::collections::BTreeMap<String, String>,
     locations: std::collections::BTreeMap<String, String>,
     received: kxsdk::project::solution::Received,
+    /// core colours chosen by hand
+    core_colors: std::collections::BTreeMap<String, String>,
 }
 
 /// Part of an undo step: open while the step runs (the state before), afterwards the
@@ -337,6 +339,7 @@ impl Document {
             kp.functions = side.functions;
             kp.locations = side.locations;
             kp.received = side.received;
+            kp.core_colors = side.core_colors;
             self.lists.clear();
             if let Some(s) = self.session.as_mut() {
                 kxsdk::project::sheetkind::apply(kp, s);
@@ -543,6 +546,7 @@ impl Document {
             functions: self.kp.as_ref().map(|k| k.functions.clone()).unwrap_or_default(),
             locations: self.kp.as_ref().map(|k| k.locations.clone()).unwrap_or_default(),
             received: self.kp.as_ref().map(|k| k.received.clone()).unwrap_or_default(),
+            core_colors: self.kp.as_ref().map(|k| k.core_colors.clone()).unwrap_or_default(),
         }
     }
 

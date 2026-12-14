@@ -1,10 +1,10 @@
 //! The rules of the catalogue that look at potentials, designations, registers, references, colours and documents: each
 //! finds the fault made in a copy of the sample, on an EWF project and on its kloxy copy, and the sample itself has none.
 
-use kxcore::{exec, Workspace};
+use kxcore::{exec, exec_arg, Workspace};
 use kxmodel::edit::{Edit, HeadData, SheetEdit, Splice, Symbol};
 use kxmodel::norm::{Finding, Group, RuleId};
-use kxmodel::{ElementId, Field};
+use kxmodel::{CoreColor, ElementId, Field};
 
 fn pair(tag: &str) -> (Workspace, Workspace, kxtest::Projekt) {
     let p = kxtest::Projekt::mehrzweckhalle(tag);
@@ -185,55 +185,119 @@ fn a_project_without_a_cover_sheet_lacks_that_document_kind() {
     assert_eq!((f.page, f.text.as_str()), (0, "Im Projekt fehlt ein Deckblatt (&BAA)."));
 }
 
-/// The colour of a core is set by hand next to the project (EWF); a kloxy project holds the colour of a conductor in its
-/// file, so the same rule reads it there.
-#[test]
-fn a_hand_set_core_colour_against_its_potential_is_a_finding() {
-    let _einst = kxcore::settings::SettingsHere::enter();
-    let p = kxtest::Projekt::mehrzweckhalle("rules-core");
-    let mut w = Workspace::open(p.path());
-    assert!(of(&mut w, RuleId::ConnColourPotential).is_empty());
-    break_named(&mut w, 104, [380.0, 784.0], "L1");
-    assert!(of(&mut w, RuleId::ConnColourPotential).is_empty(), "the colour the potential gives fits");
-    w.doc.kp.as_mut().expect("the project file").core_colors.insert("-104W2:1".into(), "blau".into());
-    let found = of(&mut w, RuleId::ConnColourPotential);
-    assert_eq!(said(&found), vec![(104, "Ader -104W2:1 auf L1 ist blau, nach Norm braun (BN).".to_string())]);
-    assert!(!found[0].objs.is_empty());
-    w.doc.kp.as_mut().unwrap().core_colors.insert("-104W2:1".into(), "braun".into());
-    assert!(of(&mut w, RuleId::ConnColourPotential).is_empty(), "the right colour is no finding");
+fn cable_named(w: &Workspace, tag: &str) -> kxmodel::CableId {
+    w.doc.devices().cables().iter().find(|c| c.tag.trim().trim_start_matches('-') == tag).map(|c| c.id).expect("the cable")
 }
 
 #[test]
-fn a_stored_conductor_colour_against_its_potential_is_a_finding() {
+fn a_chosen_core_colour_against_its_potential_is_a_finding_on_both_stores() {
     let _einst = kxcore::settings::SettingsHere::enter();
-    let (ewf, k, p) = pair("rules-conductor");
-    drop((ewf, k));
-    let dir = p.path().with_extension("kxs");
-    // the first piece of a conductor on the L1 rail of sheet 102
-    let (piece, page_id) = {
-        let w = Workspace::open(&dir);
-        let m = w.doc.model(102).unwrap();
-        let c = m.conductors.iter().find(|c| m.nets.get(c.net).and_then(|n| n.potential.as_ref()).is_some_and(|p| p.name.value.trim() == "L1")).expect("a conductor on L1");
-        (c.wires[0].as_u32(), w.doc.sheet_id(102).expect("sheet id").as_u32())
-    };
-    let mut folder = kxkxp::Folder::open(&dir).expect("the folder");
-    let sheet = folder.sheet(page_id).expect("the sheet");
-    let mut set = false;
-    for item in sheet.items.iter_mut() {
-        if let kxkxp::file::Item::Wire { id, conductor, .. } = item {
-            if *id == piece {
-                let rec = conductor.get_or_insert_with(Default::default);
-                rec.color = Some(kxkxp::file::Known { value: "BU".into(), origin: kxkxp::file::Origin::Set });
-                set = true;
-            }
-        }
+    let (mut ewf, mut k, _p) = pair("rules-core");
+    for w in [&mut ewf, &mut k] {
+        break_named(w, 104, [380.0, 784.0], "L1");
+        assert!(of(w, RuleId::ConnColourPotential).is_empty(), "the colour the potential gives fits");
+        let cable = cable_named(w, "104W2");
+        assert_eq!(w.doc.set_core_colour(104, cable, "1", Some(CoreColor::Brown)), Ok(true));
+        assert!(of(w, RuleId::ConnColourPotential).is_empty(), "the right colour is no finding");
+        assert_eq!(w.doc.set_core_colour(104, cable, "1", Some(CoreColor::Blue)), Ok(true));
+        let found = of(w, RuleId::ConnColourPotential);
+        assert_eq!(said(&found), vec![(104, "Ader -104W2:1 auf L1 ist blau, nach Norm braun (BN).".to_string())]);
+        assert!(!found[0].objs.is_empty());
+        assert_eq!(w.doc.set_core_colour(104, cable, "1", Some(CoreColor::Blue)), Ok(false), "the same colour changes nothing");
+        // one undo step takes the choice back, redo brings it again
+        assert!(w.undo());
+        assert!(of(w, RuleId::ConnColourPotential).is_empty());
+        assert!(w.redo());
+        assert_eq!(of(w, RuleId::ConnColourPotential).len(), 1);
+        assert_eq!(w.doc.set_core_colour(104, cable, "1", None), Ok(true));
+        assert!(of(w, RuleId::ConnColourPotential).is_empty(), "without a choice the potential gives the colour");
+        assert!(w.doc.set_core_colour(104, cable, " ", None).is_err());
     }
-    assert!(set, "the wire piece {piece} is in the file");
-    folder.save().expect("saved");
-    let mut w = Workspace::open(&dir);
-    let found = of(&mut w, RuleId::ConnColourPotential);
+}
+
+#[test]
+fn a_chosen_conductor_colour_against_its_potential_is_a_finding_on_a_kloxy_project() {
+    let _einst = kxcore::settings::SettingsHere::enter();
+    let (mut ewf, mut k, _p) = pair("rules-conductor");
+    // a conductor on the L1 rail of sheet 102
+    let on_rail = |w: &Workspace| {
+        let m = w.doc.model(102).unwrap();
+        m.conductors.iter().find(|c| m.nets.get(c.net).and_then(|n| n.potential.as_ref()).is_some_and(|p| p.name.value.trim() == "L1")).map(|c| c.wires[0]).expect("a conductor on L1")
+    };
+    let wire = on_rail(&k);
+    let set = |w: &mut Workspace, color| w.doc.edit(102, |s| kxsdk::ops::apply(s, 102, |sheet| Edit::SetConductorColor { sheet, conductor: wire, color }).map(|_| ()));
+    assert!(of(&mut k, RuleId::ConnColourPotential).is_empty());
+    set(&mut k, Some(CoreColor::Brown)).expect("the right colour");
+    assert!(of(&mut k, RuleId::ConnColourPotential).is_empty());
+    set(&mut k, Some(CoreColor::Blue)).expect("a colour");
+    let found = of(&mut k, RuleId::ConnColourPotential);
     assert_eq!(said(&found), vec![(102, "Leiter auf L1 ist blau, nach Norm braun (BN).".to_string())]);
     assert_eq!(found[0].objs.len(), 1);
+    assert!(k.undo());
+    assert!(of(&mut k, RuleId::ConnColourPotential).is_empty());
+    assert!(k.redo());
+    assert_eq!(of(&mut k, RuleId::ConnColourPotential).len(), 1);
+    set(&mut k, None).expect("taken off");
+    assert!(of(&mut k, RuleId::ConnColourPotential).is_empty());
+    // an EWF project has no place for the colour of a conductor and says so
+    let wire = on_rail(&ewf);
+    let refused = ewf.doc.edit(102, |s| kxsdk::ops::apply(s, 102, |sheet| Edit::SetConductorColor { sheet, conductor: wire, color: Some(CoreColor::Blue) }).map(|_| ()));
+    assert!(refused.is_err_and(|e| format!("{e:?}").contains("nur in kloxy-Projekten")));
+    assert!(of(&mut ewf, RuleId::ConnColourPotential).is_empty());
+}
+
+/// The EWF project of a twin has no place for the colour of a conductor: the loss list names the conductor.
+#[test]
+fn a_chosen_conductor_colour_is_listed_among_what_the_ewf_twin_does_not_keep() {
+    let _einst = kxcore::settings::SettingsHere::enter();
+    super::twin::switch(true);
+    let p = kxtest::Projekt::mehrzweckhalle("rules-twin");
+    let mut w = Workspace::open(p.path());
+    assert!(w.doc.kloxy.is_some() && w.doc.twin.is_some(), "{:?}", w.doc.error);
+    let m = w.doc.model(102).unwrap();
+    let wire = m.conductors.iter().find(|c| m.nets.get(c.net).and_then(|n| n.potential.as_ref()).is_some_and(|p| p.name.value.trim() == "L1")).map(|c| c.wires[0]).expect("a conductor on L1");
+    assert!(w.doc.twin_losses().unwrap().entries.iter().all(|l| l.element != Some(wire)));
+    w.doc.edit(102, |s| kxsdk::ops::apply(s, 102, |sheet| Edit::SetConductorColor { sheet, conductor: wire, color: Some(CoreColor::Blue) }).map(|_| ())).expect("a colour");
+    let lost = w.doc.twin_losses().unwrap().entries;
+    assert!(lost.iter().any(|l| l.element == Some(wire) && l.text.contains("Farbe der Ader")), "{lost:?}");
+    let found = w.doc.run_group(Group::Devices).unwrap().findings;
+    assert!(found.iter().any(|f| f.rule == RuleId::TwinOnlyHere && f.objs.contains(&wire)), "the check lists it too");
+}
+
+#[test]
+fn the_check_commands_show_the_new_findings_of_their_groups() {
+    let _einst = kxcore::settings::SettingsHere::enter();
+    let (mut ewf, mut k, _p) = pair("rules-commands");
+    for w in [&mut ewf, &mut k] {
+        // designations: the document rules
+        let id = w.doc.sheet_id(103).expect("sheet 103");
+        let head = w.doc.book().unwrap().head(id).unwrap();
+        sheet_edit(w, 103, SheetEdit::SetHead { sheet: id, head: HeadData { title: String::new(), ..head } });
+        let r = exec_arg(w, "check.designations", None);
+        assert!(r.ok && r.message.contains("Dokumente: 1 Befunde: Blatt 103: Feld «Blatttitel» im Schriftfeld ist leer."), "{}", r.message);
+        let listed = w.doc.designation_check(None);
+        assert_eq!(listed.documents.iter().map(|f| (f.rule.as_str(), f.page)).collect::<Vec<_>>(), vec![("Schriftfeld", 103)]);
+        // devices: a tag twice and a pin twice
+        let m = w.doc.model(102).unwrap();
+        let pin = m.devices.iter().find(|d| d.tag().trim() == "-102Q2").expect("the contactor").pins[1].id;
+        edit(w, 102, |sheet| Edit::SetPinName { sheet, pin, name: "1".into() });
+        let r = exec(w, "check.devices");
+        assert_eq!(r.message, "Geräte: 5 Befunde (0 Fehler, 5 Warnungen).", "four loose parts of the sample and the pin");
+        // texts: a wrong cross reference, listed as the window shows it
+        let devs = w.doc.devices();
+        let b = devs.placements().iter().find(|p| p.class == kxmodel::Class::Break && p.master.and_then(|m| devs.placement(m)).is_some_and(|m| !m.location.is_empty())).expect("a paired break point");
+        let page = b.page;
+        let device = w.doc.model(page).unwrap().devices.iter().find(|d| d.placement == Some(b.id)).expect("its symbol").symbol;
+        edit(w, page, |sheet| Edit::SetDeviceText { sheet, device, field: Field::Location, text: "/9.9".into() });
+        // (an EWF project follows a stale reference up before the next command, so the list is read at once)
+        let listed = w.doc.chan_check().expect("checked").items;
+        assert_eq!(listed.iter().map(|f| (f.rule.as_str(), f.page)).collect::<Vec<_>>(), vec![("Querverweis", 101)]);
+        // connections: two potentials on one net
+        break_named(w, 104, [380.0, 784.0], "L1");
+        break_named(w, 104, [380.0, 784.0], "N");
+        let r = exec(w, "check.connections");
+        assert!(r.message.starts_with("Verbindungen geprüft: 1 Fehler"), "{}", r.message);
+    }
 }
 
 #[test]

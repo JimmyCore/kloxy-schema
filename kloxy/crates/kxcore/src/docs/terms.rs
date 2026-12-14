@@ -246,13 +246,9 @@ pub fn term_standard(w: &mut Workspace, _arg: Option<&str>) -> CommandOut {
 
 // ------------------------------------------------------------------ cables, wire numbers
 
-fn core_overrides(w: &Workspace) -> HashMap<String, String> {
-    w.doc.kp.as_ref().map(|k| k.core_colors.iter().map(|(a, b)| (a.clone(), b.clone())).collect()).unwrap_or_default()
-}
-
 /// All cable cores of the project with colour, from/to and potential (colours set by hand in the sidecar count).
 pub fn cable_cores(w: &mut Workspace) -> Vec<CableCore> {
-    let ov = core_overrides(w);
+    let ov = w.doc.core_overrides();
     w.doc.cable_cores(&ov)
 }
 

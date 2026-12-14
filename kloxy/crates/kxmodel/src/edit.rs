@@ -346,8 +346,8 @@ pub enum Edit {
     /// The cable core that carries the conductor `conductor` (any of its pieces); `None` takes it off. EWF draws a core
     /// as a core symbol on the conductor and refuses this.
     SetCore { sheet: SheetId, conductor: ElementId, core: Option<crate::CoreRef> },
-    /// The colour of the conductor `conductor` (any of its pieces), set by hand; `None` takes the colour off, so the
-    /// potential gives it again. EWF keeps no colour at a conductor and refuses this.
+    /// The colour of the conductor `conductor` (any of its pieces) as a person chose it; `None` takes the choice off, and
+    /// the potential gives the colour again. EWF has no place for it and refuses this.
     SetConductorColor { sheet: SheetId, conductor: ElementId, color: Option<crate::CoreColor> },
     /// Links the PLC box `view` (any of its parts) with the channel row `row`, which may lie on another sheet: the box
     /// takes the tag of the row's card, its address, texts and terminals, each shows where the other is. Earlier partners

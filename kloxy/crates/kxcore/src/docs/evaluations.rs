@@ -94,7 +94,7 @@ impl Document {
                 let typed = lists::typed_cables(&self.devices(), sources);
                 let cons = self.connections()?;
                 let assigned = self.assigned_cores(&cons);
-                lists::core_records(&self.cable_cores(&kxsdk::project::sidecar::core_overrides(kp.as_ref())), &typed, &assigned)
+                lists::core_records(&self.cable_cores(&self.core_overrides()), &typed, &assigned)
             }
             Subject::Conductor => lists::conductor_records(&self.connections()?),
             Subject::DataPoint => {
