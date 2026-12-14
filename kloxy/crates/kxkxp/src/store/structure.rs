@@ -83,6 +83,17 @@ impl Project {
         tables.insert(key.to_string(), ids.clone()).as_ref() != Some(&ids)
     }
 
+    /// The cabinet views and the sizes of the device types of the project; `None` while it has none.
+    pub fn cabinets(&self) -> Option<&kxmodel::Cabinets> {
+        self.folder.data.project.cabinets.as_ref()
+    }
+
+    /// Sets the cabinet views (empty ones take them away); returns whether that changed anything.
+    pub fn set_cabinets(&mut self, cabinets: kxmodel::Cabinets) -> bool {
+        let new = (!cabinets.is_empty()).then_some(cabinets);
+        std::mem::replace(&mut self.folder.data.project.cabinets, new.clone()) != new
+    }
+
     /// The logo the forms show; `None` while the project has none.
     pub fn logo(&self) -> Option<&LogoRec> {
         self.folder.data.project.logo.as_ref()

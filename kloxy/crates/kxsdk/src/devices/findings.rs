@@ -11,6 +11,16 @@ pub enum DeviceFinding {
     Loose { view: PlacementId },
 }
 
+impl DeviceFinding {
+    /// The rule that finds it.
+    pub fn rule(&self) -> kxmodel::norm::RuleId {
+        match self {
+            DeviceFinding::ShownTwice { .. } => kxmodel::norm::RuleId::DevShownTwice,
+            DeviceFinding::Loose { .. } => kxmodel::norm::RuleId::DevLoose,
+        }
+    }
+}
+
 /// Findings over all devices of a project, devices in id order.
 pub fn findings(devs: &Devices) -> Vec<DeviceFinding> {
     let mut out = Vec::new();

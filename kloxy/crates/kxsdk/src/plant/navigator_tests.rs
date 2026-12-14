@@ -134,7 +134,7 @@ fn cabinet_mark_follows_the_cabinet_list() {
     for (n, _) in s.page_list() {
         s.ensure_loaded(n).unwrap();
     }
-    let orts = s.cabinet_orts();
+    let orts: Vec<String> = s.cabinets().views.into_iter().map(|v| v.place).collect();
     let Some(ort) = orts.first().cloned() else { return };
     // the devices of the cabinet list are in the cabinet
     let listed: Vec<kxmodel::PlacementId> = {

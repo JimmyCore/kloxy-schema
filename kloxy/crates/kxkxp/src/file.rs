@@ -67,6 +67,10 @@ pub struct ProjectFile {
     /// the sheets a list was written on (`devices`, `io`, `parts`: the key of the list), in order of the list
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub tables: std::collections::BTreeMap<String, Vec<u32>>,
+    /// the cabinet views (rails, ducts and the device list of each place) and the sizes of the device types they use;
+    /// none = no cabinet view
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cabinets: Option<kxmodel::Cabinets>,
 }
 
 /// The logo of the project. Bytes are written one character per byte.

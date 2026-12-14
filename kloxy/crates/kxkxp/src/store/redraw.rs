@@ -114,7 +114,7 @@ pub(super) fn redraw(f: &mut SheetFile, reg: &mut Register, reader: &dyn SymbolR
         return Err(mirror());
     }
     // drawn as the library has it, then stood as the old one stands
-    let mut new = made.device;
+    let mut new = made.device.ok_or_else(|| EditError::Refused(format!("Das Symbol «{}» ergibt kein Gerät.", def.name)))?;
     if let Some((kept, drawn)) = reg.symbols.iter().find(|s| s.name == made.symbol.name).and_then(|k| k.definition().zip(made.symbol.definition())) {
         (new.turn, new.mirror) = reader.pose(&kept, &drawn).unwrap_or((0, false));
     }

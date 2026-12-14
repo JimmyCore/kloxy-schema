@@ -1,7 +1,8 @@
 ---
 id: NORM
 title: Schematics that follow the norms, checked by a pipeline in the app
-status: ready
+status: active
+branch: norm
 ---
 
 ## Goal
@@ -17,7 +18,7 @@ clients come from [settings](settings.md) (SET-8); the pipeline runs on the klox
 | Id | Stage | Done when | Status |
 |---|---|---|---|
 | NORM-1 | Sources: the norm texts bought (IEC 81346-1 and -2, IEC 61082-1, IEC 61355-1, IEC 60617, EN 60204-1, IEC 60445, NIV/SN 411000, VDI 3814) and a rule reference written from them: per rule its id, the clause, what is checked, the default severity | `docs/reference/norm-rules.md` lists every rule with its clause; the secondary sources of the schema norms are checked against the texts | open |
-| NORM-2 | Rule catalogue in the code: a typed rule (id, clause, severity, scope sheet or project, optional fix); the check commands (connections, designations, standard, channel texts, pipes, attributes, devices) become rules of it; findings carry element ids and a fixed order | every existing check runs as a catalogue rule with the same findings; a test lists rules without clause and finds none | open |
+| NORM-2 | Rule catalogue in the code: a typed rule (id, clause, severity, scope sheet or project, optional fix); the check commands (connections, designations, standard, channel texts, pipes, attributes, devices) become rules of it; findings carry element ids and a fixed order | every existing check runs as a catalogue rule with the same findings; a test lists rules without clause and finds none | done |
 | NORM-3 | Missing rules: different potentials connected (L1 with N), a pin name twice on a device, a PLC channel used twice, a tag twice in the project, a contact without coil, more contacts than the article has, conductor colours by potential (EN 60204-1, IEC 60445), cross references and contact mirrors complete, title block fields filled, sheet order and document kinds of the profile (IEC 61355) | each rule finds its fault in a test sheet and nothing on the reference project | open |
 | NORM-4 | Pipeline and runner: the pipeline file (steps, parameters, triggers, gate) with a generated schema; the runner runs the steps on the model and keeps a report per run (steps, findings, time) with the project, the runs as a history | a pipeline from a file runs by hand and on saving, its report reopens with the project | open |
 | NORM-5 | Gates: a red gate stops PDF, print, release and EWF write-back; overriding needs a reason that the revision keeps; the status bar shows the last result; a release carries its report as a check record in the PDF | a release with an error is stopped; overridden with a reason, the reason is in the revision and in the record | open |

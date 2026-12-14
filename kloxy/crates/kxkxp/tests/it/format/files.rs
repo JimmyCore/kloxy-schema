@@ -291,3 +291,20 @@ fn a_plc_record_is_read_back_and_a_project_without_one_writes_no_key() {
     assert!(!text_of(without.path(), "project.json").contains("plc"));
     assert_eq!(Folder::open(without.path()).unwrap().data.project.plc, None);
 }
+
+#[test]
+fn cabinet_records_are_read_back_and_a_project_without_them_writes_no_key() {
+    let with = Dir::new("cabinets-with");
+    Folder::create(with.path(), project()).save().unwrap();
+    assert!(text_of(with.path(), "project.json").contains(r#""cabinets""#));
+    let back = Folder::open(with.path()).unwrap().data.project.cabinets.expect("the record");
+    assert_eq!(Some(&back), project().project.cabinets.as_ref());
+    assert_eq!((back.views[0].place.as_str(), back.views[0].list.len(), back.types[0].typ.as_str()), ("3E2", 2, "KA"));
+
+    let without = Dir::new("cabinets-without");
+    let mut data = project();
+    data.project.cabinets = None;
+    Folder::create(without.path(), data).save().unwrap();
+    assert!(!text_of(without.path(), "project.json").contains("cabinets"));
+    assert_eq!(Folder::open(without.path()).unwrap().data.project.cabinets, None);
+}

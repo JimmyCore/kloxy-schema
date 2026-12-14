@@ -10,6 +10,7 @@
 
 mod attr;
 pub mod breaks;
+pub mod cabinet;
 pub mod cable_type;
 pub mod chantext;
 mod conductor;
@@ -29,6 +30,7 @@ pub mod invariants;
 mod kind;
 pub mod links;
 mod metrics;
+pub mod norm;
 pub mod op;
 pub mod pathtags;
 pub mod placing;
@@ -50,6 +52,7 @@ pub mod wireplan;
 pub mod words;
 
 pub use attr::{volts_in, CableAttrs, CableEnd, ChannelAttrs, ConductorAttrs, Core, CoreColor, CoreUse, Known, Origin, Potential, PotentialKind, SheetBands, SheetKind, TerminalKind};
+pub use cabinet::{CabComp, CabGroup, CabItem, CabMove, CabPlan, CabRail, CabSlot, CabType, CabinetEdit, CabinetRec, CabinetUpdate, Cabinets};
 pub use conductor::{joined_pins, Conductor, End, Net};
 pub use devices::{norm_tag, Cable, Device, DeviceAttrs, Devices, PlacementInfo, TagId, Tagged};
 pub use grid::Grid;

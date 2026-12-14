@@ -569,6 +569,11 @@ pub trait Book {
     fn apply_register(&mut self, edit: &RegisterEdit) -> Result<Option<CableId>, EditError>;
     /// The devices of the project with all their placements.
     fn devices(&self) -> std::sync::Arc<crate::Devices>;
+    /// The cabinet views of the project and the dimensions of its device types; the sheets that carry a view are read
+    /// first when they were not read yet.
+    fn cabinets(&mut self) -> crate::Cabinets;
+    /// Applies `edit` on the cabinet views.
+    fn apply_cabinet(&mut self, edit: &crate::CabinetEdit) -> Result<(), EditError>;
 }
 
 /// A whole schematic: its book of sheets and the store that changes them.

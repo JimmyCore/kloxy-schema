@@ -58,13 +58,14 @@ pub(super) fn built(tag: &str) -> (Workspace, kxtest::Projekt, kxcore::projdata:
     (ewf, p, firm, form, page, b1)
 }
 
-/// An EWF project with a station, two cards and a linked box, and its kloxy copy.
-fn pair(tag: &str) -> (Workspace, Workspace, kxtest::Projekt, String, i64) {
-    let (mut ewf, p, _firm, form, page, _) = built(tag);
+/// An EWF project with a station, two cards and a linked box, and its kloxy copy. The project and the company folder
+/// with the PLC library hold as long as the caller keeps the third value.
+fn pair(tag: &str) -> (Workspace, Workspace, (kxtest::Projekt, kxcore::projdata::CompanyDirHere), String, i64) {
+    let (mut ewf, p, firm, form, page, _) = built(tag);
     assert!(exec(&mut ewf, "file.tokloxy").ok);
     let k = Workspace::open(&p.path().with_extension("kxs"));
     assert!(k.doc.kloxy.is_some(), "{:?}", k.doc.error);
-    (ewf, k, p, form, page)
+    (ewf, k, (p, firm), form, page)
 }
 
 #[test]

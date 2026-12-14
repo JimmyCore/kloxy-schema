@@ -25,6 +25,7 @@ use kxewf::library::SymbolFile;
 use kxewf::session::nets::Severity;
 use kxewf::session::Session;
 use kxmodel::edit::{Appearance, Stroke};
+use kxmodel::norm::RuleId;
 use kxmodel::{Devices, ElementId, ShapeKind, Sheet};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
@@ -74,10 +75,18 @@ pub struct Arrow {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct PFinding {
+    pub rule: RuleId,
     pub severity: Severity,
     pub objs: Vec<ElementId>,
     pub at: Option<[f64; 2]>,
     pub text: String,
+}
+
+impl PFinding {
+    /// The finding of the catalogue on `page`.
+    pub fn finding(&self, page: i64) -> kxmodel::norm::Finding {
+        kxmodel::norm::Finding::new(self.rule, page, self.objs.clone(), self.at, self.text.clone()).with_severity(self.severity)
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -270,11 +279,18 @@ pub fn build_from(page: i64, m: &Sheet, devs: &Devices, looks: &HashMap<ElementI
     for net in &g.nets {
         let piped = !net.ports.is_empty() || !net.media.is_empty();
         if net.media.len() > 1 {
-            g.findings.push(PFinding { severity: Severity::Error, objs: net.lines.clone(), at: mid(&net.lines), text: format!("Verschiedene Medien in einem Strang: {}", net.media.join(", ")) });
+            g.findings.push(PFinding {
+                rule: RuleId::PipeMixedMedia,
+                severity: Severity::Error,
+                objs: net.lines.clone(),
+                at: mid(&net.lines),
+                text: format!("Verschiedene Medien in einem Strang: {}", net.media.join(", ")),
+            });
         }
         if !net.ports.is_empty() && net.unstyled > 0 {
             let labels: BTreeSet<String> = net.ports.iter().map(|p| format!("{} {}", p.label, p.name)).collect();
             g.findings.push(PFinding {
+                rule: RuleId::PipeNoMedium,
                 severity: Severity::Warning,
                 objs: net.lines.clone(),
                 at: mid(&net.lines),
@@ -288,6 +304,7 @@ pub fn build_from(page: i64, m: &Sheet, devs: &Devices, looks: &HashMap<ElementI
                 if let Some(have) = role(m) {
                     if have != want && !(want.contains("wasser") && have.contains("wasser")) {
                         g.findings.push(PFinding {
+                            rule: RuleId::PipePortMedium,
                             severity: Severity::Warning,
                             objs: vec![p.obj],
                             at: Some(p.at),
@@ -299,12 +316,12 @@ pub fn build_from(page: i64, m: &Sheet, devs: &Devices, looks: &HashMap<ElementI
         }
         if piped {
             for e in &net.open_ends {
-                g.findings.push(PFinding { severity: Severity::Warning, objs: net.lines.clone(), at: Some(*e), text: "Rohr endet im Leeren".into() });
+                g.findings.push(PFinding { rule: RuleId::PipeOpenEnd, severity: Severity::Warning, objs: net.lines.clone(), at: Some(*e), text: "Rohr endet im Leeren".into() });
             }
         }
     }
     for p in &g.free_ports {
-        g.findings.push(PFinding { severity: Severity::Info, objs: vec![p.obj], at: Some(p.at), text: format!("{} {}: Anschluss ohne Rohr", p.label, p.name) });
+        g.findings.push(PFinding { rule: RuleId::PipePortFree, severity: Severity::Info, objs: vec![p.obj], at: Some(p.at), text: format!("{} {}: Anschluss ohne Rohr", p.label, p.name) });
     }
     arrow_findings(&mut g, &lines);
     g
@@ -318,7 +335,7 @@ fn arrow_findings(g: &mut PGraph, lines: &[(ElementId, [f64; 2], [f64; 2])]) {
     let mut out: Vec<PFinding> = Vec::new();
     for a in &g.arrows {
         if a.line.is_none() {
-            out.push(PFinding { severity: Severity::Info, objs: vec![a.obj], at: Some(a.at), text: "Fliesspfeil liegt auf keinem Rohr".into() });
+            out.push(PFinding { rule: RuleId::PipeArrowOffPipe, severity: Severity::Info, objs: vec![a.obj], at: Some(a.at), text: "Fliesspfeil liegt auf keinem Rohr".into() });
         }
     }
     // an arrow on the pipe that ends at a port: into an inlet, out of an outlet
@@ -341,10 +358,22 @@ fn arrow_findings(g: &mut PGraph, lines: &[(ElementId, [f64; 2], [f64; 2])]) {
                 for a in g.arrows.iter().filter(|a| a.line == Some(l.0)) {
                     let toward = a.dir[0] * vx + a.dir[1] * vy > 0.0;
                     if inlet && !toward {
-                        out.push(PFinding { severity: Severity::Warning, objs: vec![a.obj, p.obj], at: Some(a.at), text: format!("{} {}: der Fliesspfeil zeigt vom Eintritt weg", p.label, p.name) });
+                        out.push(PFinding {
+                            rule: RuleId::PipeArrowWrongWay,
+                            severity: Severity::Warning,
+                            objs: vec![a.obj, p.obj],
+                            at: Some(a.at),
+                            text: format!("{} {}: der Fliesspfeil zeigt vom Eintritt weg", p.label, p.name),
+                        });
                     }
                     if outlet && toward {
-                        out.push(PFinding { severity: Severity::Warning, objs: vec![a.obj, p.obj], at: Some(a.at), text: format!("{} {}: der Fliesspfeil zeigt zum Austritt hin", p.label, p.name) });
+                        out.push(PFinding {
+                            rule: RuleId::PipeArrowWrongWay,
+                            severity: Severity::Warning,
+                            objs: vec![a.obj, p.obj],
+                            at: Some(a.at),
+                            text: format!("{} {}: der Fliesspfeil zeigt zum Austritt hin", p.label, p.name),
+                        });
                     }
                 }
             }
@@ -355,7 +384,7 @@ fn arrow_findings(g: &mut PGraph, lines: &[(ElementId, [f64; 2], [f64; 2])]) {
                 if signs.iter().any(|s| *s > 0) && signs.iter().any(|s| *s < 0) {
                     let objs: Vec<ElementId> = net.arrows.iter().map(|k| g.arrows[*k].obj).collect();
                     let at = Some(g.arrows[net.arrows[0]].at);
-                    out.push(PFinding { severity: Severity::Warning, objs, at, text: "Fliesspfeile in einem Strang zeigen gegeneinander".into() });
+                    out.push(PFinding { rule: RuleId::PipeArrowsOpposed, severity: Severity::Warning, objs, at, text: "Fliesspfeile in einem Strang zeigen gegeneinander".into() });
                 }
             }
         }
@@ -430,7 +459,13 @@ pub fn check_model(g: &PGraph, plant: &PlantModel) -> Vec<PFinding> {
         // an aggregate that is drawn but has no pipe at all
         if nets.is_empty() && !free.is_empty() {
             let at = free.first().map(|p| p.at);
-            out.push(PFinding { severity: Severity::Warning, objs: free.iter().map(|p| p.obj).collect(), at, text: format!("Aggregat {} hat keinen Rohranschluss", l.aks) });
+            out.push(PFinding {
+                rule: RuleId::PipeAggregateNoPipe,
+                severity: Severity::Warning,
+                objs: free.iter().map(|p| p.obj).collect(),
+                at,
+                text: format!("Aggregat {} hat keinen Rohranschluss", l.aks),
+            });
         }
         // a pump moves one medium: suction side and pressure side must agree
         let is_pump = aggregate_code(plant, &l.aks).is_some_and(|c| c == "PU");
@@ -447,6 +482,7 @@ pub fn check_model(g: &PGraph, plant: &PlantModel) -> Vec<PFinding> {
             if kinds.len() > 1 {
                 let objs: Vec<ElementId> = nets.iter().flat_map(|i| g.nets[*i].ports.iter().filter(|p| p.sym == Some(l.sym)).map(|p| p.obj)).collect();
                 out.push(PFinding {
+                    rule: RuleId::PipePumpMedia,
                     severity: Severity::Warning,
                     objs,
                     at: None,

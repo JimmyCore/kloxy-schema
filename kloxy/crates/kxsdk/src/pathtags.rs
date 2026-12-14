@@ -95,6 +95,15 @@ fn gather(s: &mut dyn Schematic, fixed: &HashSet<DeviceId>, opts: &PathTagOption
             }
         }
     }
+    // a housing is no device: its tag text is where it can be named, it stands where its view says
+    let views: HashMap<PlacementId, kxmodel::P> = s.cabinets().views.iter().map(|v| (v.housing, v.at)).collect();
+    for (n, m) in &models {
+        for t in m.loose_texts.iter().filter(|t| t.field == kxmodel::Field::Tag) {
+            if let Some((p, at)) = t.placement.and_then(|p| views.get(&p).map(|at| (p, *at))) {
+                handle.entry(p).or_insert(((sheets[n], t.id), at));
+            }
+        }
+    }
     let principle: HashSet<i64> = models.iter().filter(|(_, m)| m.kind.value == SheetKind::Principle).map(|(n, _)| *n).collect();
     // devices and cables share their numbers, so the fixed tags name either
     let fixed: HashSet<i64> = fixed.iter().map(|d| d.as_i64()).collect();

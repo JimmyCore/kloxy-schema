@@ -137,6 +137,7 @@ mod tests {
             logo: None,
             plc: None,
             tables: Default::default(),
+            cabinets: None,
         };
         ProjectData {
             project,

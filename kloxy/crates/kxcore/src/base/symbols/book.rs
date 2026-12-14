@@ -102,7 +102,7 @@ impl SymbolBook {
         *uses.entry(key.clone()).or_default() += 1;
         let n = uses[&key];
         if crate::base::settings::started() {
-            let _ = crate::base::settings::update(&serde_json::json!({ "symbols": { "uses": { key: n } } }));
+            let _ = crate::base::settings::record(&serde_json::json!({ "symbols": { "uses": { key: n } } }));
         }
     }
 

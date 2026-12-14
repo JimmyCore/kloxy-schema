@@ -4,6 +4,7 @@
 mod attrs;
 mod book;
 mod breaks;
+mod cabinet;
 mod cables;
 mod channel;
 mod clip;

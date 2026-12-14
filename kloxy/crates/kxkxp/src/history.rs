@@ -12,7 +12,7 @@ use crate::store::Project;
 use kxmodel::edit::{merge_order, History, Undo};
 use kxmodel::form::layout::ListArea;
 use kxmodel::op::{self, CableAct, Change};
-use kxmodel::{Aggregate, DpMarks, PlantModel, PlcRecord, PrincipleLabel};
+use kxmodel::{Aggregate, Cabinets, DpMarks, PlantModel, PlcRecord, PrincipleLabel};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::hash::Hash;
 
@@ -49,6 +49,7 @@ pub struct Mark {
     plc: Option<PlcRecord>,
     form_areas: FormAreas,
     tables: Tables,
+    cabinets: Option<Cabinets>,
     sheets: BTreeMap<u32, SheetFile>,
     placements: Vec<PlacementRec>,
     devices: Vec<DeviceRec>,
@@ -154,6 +155,8 @@ pub struct Step {
     form_areas: Option<Box<(FormAreas, FormAreas)>>,
     /// the sheets of the lists written as tables before and after, when they changed
     tables: Option<Box<(Tables, Tables)>>,
+    /// the cabinet views before and after, when they changed
+    cabinets: Option<Box<(Option<Cabinets>, Option<Cabinets>)>>,
     /// the id the next new sheet gets, after the change; ids are never given again
     next_sheet: u32,
     sheets: Vec<SheetStep>,
@@ -342,6 +345,14 @@ impl Project {
                 conflicts += 1;
             }
         }
+        if let Some(t) = &step.cabinets {
+            let (from, to) = if back { (&t.1, &t.0) } else { (&t.0, &t.1) };
+            if project.cabinets == *from {
+                project.cabinets = to.clone();
+            } else {
+                conflicts += 1;
+            }
+        }
         if let Some(t) = &step.attributes {
             let (from, to) = if back { (&t.1, &t.0) } else { (&t.0, &t.1) };
             if project.attributes == *from {
@@ -387,6 +398,7 @@ impl History for Project {
             plc: data.project.plc.clone(),
             form_areas: form_areas(&data.forms),
             tables: data.project.tables.clone(),
+            cabinets: data.project.cabinets.clone(),
             sheets: self.folder.loaded_sheets().map(|f| (f.head.id, f.clone())).collect(),
             placements: data.placements.clone(),
             devices: data.devices.clone(),
@@ -448,6 +460,7 @@ impl History for Project {
         let areas = form_areas(&self.folder.data.forms);
         let form_areas = (mark.form_areas != areas).then(|| Box::new((mark.form_areas.clone(), areas)));
         let tables = (mark.tables != project.tables).then(|| Box::new((mark.tables.clone(), project.tables.clone())));
+        let cabinets = (mark.cabinets != project.cabinets).then(|| Box::new((mark.cabinets.clone(), project.cabinets.clone())));
         Step {
             book,
             came,
@@ -461,6 +474,7 @@ impl History for Project {
             plc,
             form_areas,
             tables,
+            cabinets,
             next_sheet: project.next_sheet,
             sheets,
             placements,
@@ -507,6 +521,7 @@ impl Undo<Project> for Step {
             && self.plc.is_none()
             && self.form_areas.is_none()
             && self.tables.is_none()
+            && self.cabinets.is_none()
             && self.sheets.is_empty()
             && self.placements.is_empty()
             && self.devices.is_empty()
