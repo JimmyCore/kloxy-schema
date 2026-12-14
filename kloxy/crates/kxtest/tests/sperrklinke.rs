@@ -18,7 +18,7 @@ const SILENT: usize = 119;
 /// Most own `fn copy_dir` in tests.
 const COPY_DIR: usize = 11;
 /// Most calls of `set_company_dir` in tests.
-const COMPANY_GLOBAL: usize = 2;
+const COMPANY_GLOBAL: usize = 0;
 /// Most calls `…_a3(` (tests on `Schema_A3`) outside `kxewf`.
 const FOREIGN: usize = 155;
 

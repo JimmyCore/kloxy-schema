@@ -259,15 +259,16 @@ fn company_profile_errors_and_picture_logo() {
 }
 
 #[test]
-fn company_dir_switch_is_global() {
+fn the_company_dir_switch_applies_to_the_thread_that_made_it() {
     let dir = tmp_dir("co-global");
     let (mut w, _p) = open("co-global");
-    projdata::set_company_dir(Some(dir.clone()));
-    assert_eq!(projdata::company_dir(), dir);
-    let r = projdata::proj_company(&mut w, Some("firma=Global AG"));
-    assert!(r.ok, "{}", r.message);
-    assert_eq!(kxsdk::standard::company::CompanyProfile::load(&dir).unwrap().attributes[0].value, "Global AG");
-    projdata::set_company_dir(None);
+    {
+        let _firma = projdata::CompanyDirHere::enter(dir.clone());
+        assert_eq!(projdata::company_dir(), dir);
+        let r = projdata::proj_company(&mut w, Some("firma=Global AG"));
+        assert!(r.ok, "{}", r.message);
+        assert_eq!(kxsdk::standard::company::CompanyProfile::load(&dir).unwrap().attributes[0].value, "Global AG");
+    }
     assert!(projdata::company_dir().ends_with("Firma"));
     let _ = std::fs::remove_dir_all(&dir);
 }

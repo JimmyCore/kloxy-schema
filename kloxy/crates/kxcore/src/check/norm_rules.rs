@@ -2,7 +2,7 @@
 //! cross references and contact mirrors, the documents and the title block. Each reads the model, so both stores give
 //! the same findings.
 
-use crate::base::settings::{NORM_CONDUCTOR_COLOURS, NORM_COVER_WORDS, NORM_DOCUMENT_ORDER, NORM_FREE_TITLE_FIELDS, NORM_REQUIRED_DOCUMENTS};
+use crate::base::settings::{NORM_CONDUCTOR_COLOURS, NORM_COVER_WORDS, NORM_DOCUMENT_ORDER, NORM_FREE_TITLE_FIELDS, NORM_REQUIRED_DOCUMENTS, NORM_TITLE_BLOCK_FIELDS};
 use crate::workspace::Document;
 use kxmodel::norm::Finding;
 use kxmodel::norm_rules::{conductor_colour_findings, core_colour_findings, form_findings, order_findings, title_block_findings, ConductorColours, CoreColour, DocKind, DocumentProfile, SheetDoc};
@@ -39,6 +39,11 @@ pub fn default_required_documents() -> Vec<String> {
     DocumentProfile::default().required.iter().map(|k| k.id().to_string()).collect()
 }
 
+/// The fields ISO 7200 asks of a title block, as ids.
+pub fn default_title_block_fields() -> Vec<String> {
+    DocumentProfile::default().title_block.iter().map(|f| f.id().to_string()).collect()
+}
+
 pub fn default_cover_words() -> Vec<String> {
     DocumentProfile::default().cover_words
 }
@@ -57,6 +62,7 @@ impl Document {
             required: kinds(NORM_REQUIRED_DOCUMENTS.value_in(self)),
             cover_words: NORM_COVER_WORDS.value_in(self),
             free_fields: NORM_FREE_TITLE_FIELDS.value_in(self),
+            title_block: NORM_TITLE_BLOCK_FIELDS.value_in(self).iter().filter_map(|i| kxmodel::form::required::TitleField::from_id(i)).collect(),
             ..DocumentProfile::default()
         }
     }

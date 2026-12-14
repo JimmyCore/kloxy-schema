@@ -138,6 +138,10 @@ fn the_norm_checks_read_their_tables_from_the_settings() {
     // the project's own table replaces the company's
     assert!(w.setting_set("norm.cover_words", Scope::Project, Some(json!(["umschlag"])), "").ok);
     assert_eq!(w.doc.document_profile().cover_words, ["umschlag"]);
+    // the fields of the title block a company asks for
+    assert_eq!(w.doc.document_profile().title_block.len(), 9);
+    settings::NORM_TITLE_BLOCK_FIELDS.set_company(dir.path(), Some(vec!["title".into(), "revision".into(), "unknown".into()]), "Schriftfeld").unwrap();
+    assert_eq!(w.doc.document_profile().title_block, [kxmodel::form::required::TitleField::Title, kxmodel::form::required::TitleField::Revision]);
 }
 
 #[test]
@@ -211,4 +215,39 @@ fn the_form_and_the_document_class_per_sheet_type_are_two_tables_over_one_list_o
     assert_eq!(profile.form_for(SheetType::Circuit), Some(&std::path::PathBuf::from("Formulare/Strom.ewp")));
     assert_eq!(profile.dcc_for(SheetType::Circuit), "&EFX", "the code of the same rule stays");
     assert_eq!(profile.dcc_for(SheetType::Cover), "&BAA");
+}
+
+#[test]
+fn a_company_default_decides_the_settings_a_new_revision_management_starts_with() {
+    let _here = SettingsHere::enter();
+    let dir = kxtest::Temp::new("registry-revisions");
+    let _company = CompanyDirHere::enter(dir.path());
+    let sample = kxtest::Projekt::mehrzweckhalle("registry-revisions");
+    let mut w = Workspace::open(sample.path());
+    assert_eq!(w.doc.revisions().settings, kxdocs::revisions::RevSettings::default(), "before it starts: the program's");
+    settings::REVISIONS_SCHEME.set_company(dir.path(), Some("numbers".into()), "Index").unwrap();
+    settings::REVISIONS_CLOUDS.set_company(dir.path(), Some(true), "Wolken").unwrap();
+    assert_eq!(w.doc.revisions().settings.scheme, "numbers", "the dialog shows what it will start with");
+    let started = w.rev_start();
+    assert!(started.is_ok(), "{started:?}");
+    let now = w.doc.revisions().settings;
+    assert_eq!((now.scheme.as_str(), now.clouds), ("numbers", true));
+    // from then on the project's own value decides
+    assert!(w.setting_set("revisions.clouds", Scope::Project, Some(json!(false)), "").ok);
+    assert!(!w.doc.revisions().settings.clouds);
+}
+
+#[test]
+fn a_settings_thread_has_a_company_folder_of_its_own_that_a_user_setting_keeps() {
+    let _here = SettingsHere::enter();
+    let own = kxcore::projdata::company_dir();
+    assert_ne!(own, kxsdk::standard::company::default_dir(), "not the folder every thread of the profile shares");
+    settings::update(&json!({ "sheet": { "grid": 5.0 } })).unwrap();
+    assert_eq!(kxcore::projdata::company_dir(), own, "an update that names no folder leaves it");
+    let sample = kxtest::Projekt::mehrzweckhalle("registry-own-folder");
+    let mut w = Workspace::open(sample.path());
+    assert!(w.setting_set("sheet.grid", Scope::User, Some(json!(12.5)), "").ok);
+    assert_eq!(kxcore::projdata::company_dir(), own, "a user setting of the registry leaves it too");
+    let seen = std::thread::spawn(kxcore::projdata::company_dir).join().unwrap();
+    assert_ne!(seen, own, "another thread does not see it");
 }

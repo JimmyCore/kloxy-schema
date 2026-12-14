@@ -134,4 +134,5 @@ pub static ALL: &[&dyn Def] = &[
     &NORM_REQUIRED_DOCUMENTS,
     &NORM_COVER_WORDS,
     &NORM_FREE_TITLE_FIELDS,
+    &NORM_TITLE_BLOCK_FIELDS,
 ];

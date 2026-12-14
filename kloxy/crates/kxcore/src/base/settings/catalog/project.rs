@@ -1,10 +1,11 @@
 //! The settings of a project: the tag rule, the revisions, the PLC assignment and the profile of the norm checks. A
 //! project keeps them in its own files; the company may give the norm checks and the PLC assignment a start value.
 
+use super::super::cx::Cx;
 use super::super::def::{Area, Kind, Level, Meta, Scope};
 use super::super::setting::{CompanyField, ProjectField, Setting};
 use super::opt;
-use crate::check::norm_rules::{default_colour_rules, default_cover_words, default_document_order, default_required_documents, ColourRule};
+use crate::check::norm_rules::{default_colour_rules, default_cover_words, default_document_order, default_required_documents, default_title_block_fields, ColourRule};
 use crate::commands::tag_command;
 use crate::workspace::Workspace;
 use kxdocs::revisions::RevSettings;
@@ -180,7 +181,7 @@ macro_rules! revision_field {
 }
 
 pub static REVISIONS_SCHEME: Setting<String> = Setting {
-    meta: Meta::firm("revisions.scheme", Area::Sheets, Level::Basis, "Revisionsindex", "Buchstaben (A, B, C), Zahlen (01, 02) oder eine eigene Liste").scopes(PROJECT_ONLY).unlockable().synonyms(&[
+    meta: Meta::firm("revisions.scheme", Area::Sheets, Level::Basis, "Revisionsindex", "Buchstaben (A, B, C), Zahlen (01, 02) oder eine eigene Liste").unlockable().synonyms(&[
         "Index",
         "Änderungsindex",
         "Revision",
@@ -188,113 +189,122 @@ pub static REVISIONS_SCHEME: Setting<String> = Setting {
     kind: Kind::Choice { options: &[opt("letters", "Buchstaben"), opt("numbers", "Zahlen"), opt("list", "Eigene Liste")] },
     default: || RevSettings::default().scheme,
     user: None,
-    company: None,
+    company: Some(CompanyField::Own),
     project: revision_field!(scheme),
 };
 
 pub static REVISIONS_WIDTH: Setting<usize> = Setting {
-    meta: Meta::firm("revisions.width", Area::Sheets, Level::Experte, "Stellen des Zahlenindex", "Wie viele Stellen der Index mit Zahlen hat").scopes(PROJECT_ONLY).unlockable(),
+    meta: Meta::firm("revisions.width", Area::Sheets, Level::Experte, "Stellen des Zahlenindex", "Wie viele Stellen der Index mit Zahlen hat").unlockable(),
     kind: Kind::Number { min: 1.0, max: 6.0, presets: &[2.0, 3.0], automatic: None },
     default: || RevSettings::default().width,
     user: None,
-    company: None,
+    company: Some(CompanyField::Own),
     project: revision_field!(width),
 };
 
 pub static REVISIONS_LIST: Setting<String> = Setting {
-    meta: Meta::firm("revisions.list", Area::Sheets, Level::Experte, "Eigene Indexliste", "Die Indizes der eigenen Liste, durch Komma getrennt").scopes(PROJECT_ONLY).unlockable(),
+    meta: Meta::firm("revisions.list", Area::Sheets, Level::Experte, "Eigene Indexliste", "Die Indizes der eigenen Liste, durch Komma getrennt").unlockable(),
     kind: Kind::Text,
     default: || RevSettings::default().list,
     user: None,
-    company: None,
+    company: Some(CompanyField::Own),
     project: revision_field!(list),
 };
 
 pub static REVISIONS_STATUSES: Setting<Vec<String>> = Setting {
-    meta: Meta::firm("revisions.statuses", Area::Sheets, Level::Experte, "Stufen einer Revision", "Die letzte Stufe gibt frei").scopes(PROJECT_ONLY).unlockable().synonyms(&["Status", "Freigabe"]),
+    meta: Meta::firm("revisions.statuses", Area::Sheets, Level::Experte, "Stufen einer Revision", "Die letzte Stufe gibt frei").unlockable().synonyms(&["Status", "Freigabe"]),
     kind: Kind::List,
     default: || RevSettings::default().statuses,
     user: None,
-    company: None,
+    company: Some(CompanyField::Own),
     project: revision_field!(statuses),
 };
 
 pub static REVISIONS_BASE_INDEX: Setting<String> = Setting {
-    meta: Meta::firm("revisions.base_index", Area::Sheets, Level::Experte, "Index des Ausgangsstands", "Der Index, bevor etwas freigegeben ist (`-`: nichts)").scopes(PROJECT_ONLY).unlockable(),
+    meta: Meta::firm("revisions.base_index", Area::Sheets, Level::Experte, "Index des Ausgangsstands", "Der Index, bevor etwas freigegeben ist (`-`: nichts)").unlockable(),
     kind: Kind::Text,
     default: || RevSettings::default().base_index,
     user: None,
-    company: None,
+    company: Some(CompanyField::Own),
     project: revision_field!(base_index),
 };
 
 pub static REVISIONS_INDEX_CHANGED_ONLY: Setting<bool> = Setting {
-    meta: Meta::firm("revisions.index_changed_only", Area::Sheets, Level::Experte, "Nur geänderte Blätter bekommen den Index", "Sonst bekommen alle Blätter den neuen Index")
-        .scopes(PROJECT_ONLY)
-        .unlockable(),
+    meta: Meta::firm("revisions.index_changed_only", Area::Sheets, Level::Experte, "Nur geänderte Blätter bekommen den Index", "Sonst bekommen alle Blätter den neuen Index").unlockable(),
     kind: Kind::Switch,
     default: || RevSettings::default().index_changed_only,
     user: None,
-    company: None,
+    company: Some(CompanyField::Own),
     project: revision_field!(index_changed_only),
 };
 
 pub static REVISIONS_SHEET_ENABLED: Setting<bool> = Setting {
-    meta: Meta::firm("revisions.sheet_enabled", Area::Sheets, Level::Experte, "Änderungsblatt führen", "Ein Blatt mit der Liste der Änderungen im Projekt")
-        .scopes(PROJECT_ONLY)
-        .unlockable()
-        .synonyms(&["Änderungsliste"]),
+    meta: Meta::firm("revisions.sheet_enabled", Area::Sheets, Level::Experte, "Änderungsblatt führen", "Ein Blatt mit der Liste der Änderungen im Projekt").unlockable().synonyms(&["Änderungsliste"]),
     kind: Kind::Switch,
     default: || RevSettings::default().sheet_enabled,
     user: None,
-    company: None,
+    company: Some(CompanyField::Own),
     project: revision_field!(sheet_enabled),
 };
 
 pub static REVISIONS_TITLE_BLOCK: Setting<bool> = Setting {
     meta: Meta::firm("revisions.title_block", Area::Sheets, Level::Experte, "Änderungen ins Schriftfeld", "Die Zeilen Änderung, Datum und Visum des Schriftfelds ausfüllen")
-        .scopes(PROJECT_ONLY)
         .unlockable()
         .synonyms(&["Schriftfeld", "Visum"]),
     kind: Kind::Switch,
     default: || RevSettings::default().title_block,
     user: None,
-    company: None,
+    company: Some(CompanyField::Own),
     project: revision_field!(title_block),
 };
 
 pub static REVISIONS_CLOUDS: Setting<bool> = Setting {
-    meta: Meta::firm("revisions.clouds", Area::Sheets, Level::Experte, "Revisionswolken", "Beim Freigeben Wolken um die Änderungen zeichnen")
-        .scopes(PROJECT_ONLY)
-        .unlockable()
-        .synonyms(&["Wolke", "Markierung"]),
+    meta: Meta::firm("revisions.clouds", Area::Sheets, Level::Experte, "Revisionswolken", "Beim Freigeben Wolken um die Änderungen zeichnen").unlockable().synonyms(&["Wolke", "Markierung"]),
     kind: Kind::Switch,
     default: || RevSettings::default().clouds,
     user: None,
-    company: None,
+    company: Some(CompanyField::Own),
     project: revision_field!(clouds),
 };
 
 pub static REVISIONS_SHEET_TITLE: Setting<String> = Setting {
-    meta: Meta::firm("revisions.sheet_title", Area::Sheets, Level::Experte, "Titel des Änderungsblatts", "Der Titel, den das Änderungsblatt bekommt").scopes(PROJECT_ONLY).unlockable(),
+    meta: Meta::firm("revisions.sheet_title", Area::Sheets, Level::Experte, "Titel des Änderungsblatts", "Der Titel, den das Änderungsblatt bekommt").unlockable(),
     kind: Kind::Text,
     default: || RevSettings::default().sheet_title,
     user: None,
-    company: None,
+    company: Some(CompanyField::Own),
     project: revision_field!(sheet_title),
 };
 
 pub static REVISIONS_AUTHOR: Setting<String> = Setting {
     meta: Meta::firm("revisions.author", Area::Sheets, Level::Experte, "Name in den Revisionen", "Der Name, der ohne Angabe bei einer neuen Revision steht")
-        .scopes(PROJECT_ONLY)
         .unlockable()
         .synonyms(&["Bearbeiter", "Visum"]),
     kind: Kind::Text,
     default: || RevSettings::default().author,
     user: None,
-    company: None,
+    company: Some(CompanyField::Own),
     project: revision_field!(author),
 };
+
+/// The settings a new revision management starts with: what the company set, else the program's.
+pub fn revision_defaults() -> RevSettings {
+    let cx = Cx::program();
+    RevSettings {
+        scheme: REVISIONS_SCHEME.resolve(&cx).value,
+        width: REVISIONS_WIDTH.resolve(&cx).value,
+        list: REVISIONS_LIST.resolve(&cx).value,
+        statuses: REVISIONS_STATUSES.resolve(&cx).value,
+        base_index: REVISIONS_BASE_INDEX.resolve(&cx).value,
+        index_changed_only: REVISIONS_INDEX_CHANGED_ONLY.resolve(&cx).value,
+        sheet_enabled: REVISIONS_SHEET_ENABLED.resolve(&cx).value,
+        title_block: REVISIONS_TITLE_BLOCK.resolve(&cx).value,
+        clouds: REVISIONS_CLOUDS.resolve(&cx).value,
+        sheet_page: None,
+        sheet_title: REVISIONS_SHEET_TITLE.resolve(&cx).value,
+        author: REVISIONS_AUTHOR.resolve(&cx).value,
+    }
+}
 
 // ------------------------------------------------------------------------------------------------------------ automation
 
@@ -392,6 +402,16 @@ pub static NORM_COVER_WORDS: Setting<Vec<String>> = Setting {
         .synonyms(&["Deckblatt", "Titelblatt"]),
     kind: Kind::List,
     default: default_cover_words,
+    user: None,
+    company: Some(CompanyField::Own),
+    project: Some(ProjectField::Own),
+};
+
+pub static NORM_TITLE_BLOCK_FIELDS: Setting<Vec<String>> = Setting {
+    meta: Meta::firm("norm.title_block_fields", Area::Checks, Level::Experte, "Felder des Schriftfelds", "Felder, die das Schriftfeld jedes Formulars nach ISO 7200 haben muss, ausgefüllt oder nicht")
+        .synonyms(&["ISO 7200", "Schriftfeld", "Titelblock"]),
+    kind: Kind::List,
+    default: default_title_block_fields,
     user: None,
     company: Some(CompanyField::Own),
     project: Some(ProjectField::Own),

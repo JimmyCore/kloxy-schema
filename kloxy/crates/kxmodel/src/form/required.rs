@@ -31,6 +31,26 @@ impl TitleField {
         TitleField::SheetNumber,
     ];
 
+    /// The id a profile stores the field under.
+    pub fn id(self) -> &'static str {
+        match self {
+            TitleField::Owner => "owner",
+            TitleField::Identifier => "identifier",
+            TitleField::Title => "title",
+            TitleField::DocumentType => "document_type",
+            TitleField::Creator => "creator",
+            TitleField::Approver => "approver",
+            TitleField::Date => "date",
+            TitleField::Revision => "revision",
+            TitleField::SheetNumber => "sheet_number",
+        }
+    }
+
+    /// The field of an id.
+    pub fn from_id(id: &str) -> Option<TitleField> {
+        TitleField::ALL.into_iter().find(|f| f.id() == id.trim())
+    }
+
     /// The name the user reads. German.
     pub fn label(self) -> &'static str {
         match self {

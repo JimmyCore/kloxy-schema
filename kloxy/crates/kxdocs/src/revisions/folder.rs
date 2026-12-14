@@ -137,10 +137,15 @@ impl RevisionFolder {
 
     /// First revision: the project as saved in `project_dir` becomes the base state `r001`.
     pub fn start(&self, project_dir: &Path) -> Result<(), String> {
+        self.start_with(project_dir, RevSettings::default())
+    }
+
+    /// [`RevisionFolder::start`] with the settings the revision management begins with.
+    pub fn start_with(&self, project_dir: &Path, settings: RevSettings) -> Result<(), String> {
         if self.read()?.is_some() {
             return Err("Die Revisionsverwaltung läuft schon.".into());
         }
-        let mut st = Store { version: 1, ..Default::default() };
+        let mut st = Store { version: 1, settings, ..Default::default() };
         let id = "r001".to_string();
         st.revisions.push(Revision {
             id: id.clone(),

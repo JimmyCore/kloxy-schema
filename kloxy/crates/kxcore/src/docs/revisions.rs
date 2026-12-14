@@ -19,7 +19,7 @@ impl Workspace {
             return Err("Die Revisionsverwaltung läuft schon.".into());
         }
         self.save()?;
-        f.start(&self.doc.rev_project_dir()?)?;
+        f.start_with(&self.doc.rev_project_dir()?, crate::base::settings::revision_defaults())?;
         Ok(self.doc.rev_out("Revisionsverwaltung gestartet: der aktuelle Stand ist der Ausgangsstand.", vec![]))
     }
 }
@@ -60,7 +60,12 @@ impl Document {
 
     /// State of the revisions (reads `revisions.json`); a store that cannot be read shows as not started.
     pub fn revisions(&self) -> RevInfo {
-        self.rev_folder().map(|f| f.info()).unwrap_or_else(RevInfo::unavailable)
+        let mut info = self.rev_folder().map(|f| f.info()).unwrap_or_else(RevInfo::unavailable);
+        // before revisions start, the settings show what they will start with
+        if !info.tracking {
+            info.settings = crate::base::settings::revision_defaults();
+        }
+        info
     }
 
     /// Entries of one revision (list "Änderungen").

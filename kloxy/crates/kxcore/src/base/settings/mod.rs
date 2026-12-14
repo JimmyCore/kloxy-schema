@@ -295,7 +295,9 @@ fn store(s: Settings, folders: bool) {
     let here = in_scope(|sc| sc.settings = Some(s.clone()));
     if here.is_some() {
         if folders {
-            crate::docs::projdata::replace_company_dir_here((!dir.is_empty()).then(|| PathBuf::from(dir)));
+            // the folder of the settings, else the thread's own
+            let own = in_scope(|sc| sc.company.clone()).flatten();
+            crate::docs::projdata::replace_company_dir_here((!dir.is_empty()).then(|| PathBuf::from(dir)).or(own));
         }
         return;
     }
@@ -398,7 +400,7 @@ pub fn apply_patch(patch: &Value) -> Result<Settings, String> {
 /// Tests only: back to the defaults, without a file.
 pub fn reset_for_tests() {
     if in_scope(|sc| sc.settings = None).is_some() {
-        crate::docs::projdata::replace_company_dir_here(None);
+        crate::docs::projdata::replace_company_dir_here(in_scope(|sc| sc.company.clone()).flatten());
         return;
     }
     if let Ok(mut g) = CURRENT.write() {

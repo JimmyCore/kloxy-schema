@@ -17,15 +17,24 @@ pub struct TerminalNumbering {
 }
 
 impl Document {
-    /// Stable across reopening the same project through a short Windows path or its full name.
+    /// The file the project's value belongs to: the project file the schematic is part of, else the schematic itself.
+    /// Stable across reopening through a short Windows path or its full name.
     fn numbering_project_file(&self) -> Option<PathBuf> {
-        let file = &self.project.as_ref()?.file;
+        let file = match &self.project {
+            Some(link) => &link.file,
+            None => self.path.as_ref().filter(|_| self.keeps_settings())?,
+        };
         Some(file.canonicalize().unwrap_or_else(|_| file.clone()))
     }
 
-    /// The project's own value of the rule: the head of the project the schematic belongs to.
-    pub(crate) fn numbering_project_value(&self) -> Option<TerminalInsert> {
+    /// The value a project file written earlier keeps in its head.
+    fn numbering_head_value(&self) -> Option<TerminalInsert> {
         self.project.as_ref().and_then(|link| link.project.head().terminal_insert)
+    }
+
+    /// The project's own value of the rule: the record of the project settings, else what an older project file keeps.
+    pub(crate) fn numbering_project_value(&self) -> Option<TerminalInsert> {
+        self.project_setting(NUMBERING_TERMINAL_INSERT.meta.key).and_then(|v| serde_json::from_value(v).ok()).or_else(|| self.numbering_head_value())
     }
 
     /// Resolves the rule and hands it to the open schematic, so what it places from now on follows it.
@@ -61,20 +70,30 @@ impl Document {
 }
 
 impl Workspace {
+    /// Writes the project's value into the project settings and takes the value of an older project file away, so only
+    /// the record decides from now on.
     fn change_numbering_project(&mut self, value: Option<TerminalInsert>) -> CommandOut {
-        let out = self.project_change(|project| {
-            let mut head = project.head().clone();
-            if head.terminal_insert == value {
-                return Ok((vec![], "Klemmennummerierung bereits eingestellt.".into()));
+        if self.doc.numbering_project_value() == value {
+            return crate::out::out(self, true, "Klemmennummerierung bereits eingestellt.", vec![]);
+        }
+        let json = value.and_then(|v| serde_json::to_value(v).ok());
+        if let Err(e) = self.doc.put_project_setting(NUMBERING_TERMINAL_INSERT.meta.key, json) {
+            return no(self, e);
+        }
+        if self.doc.numbering_head_value().is_some() {
+            let out = self.project_change(|project| {
+                let mut head = project.head().clone();
+                head.terminal_insert = None;
+                let change = project.apply(&kxproject::Edit::SetHead(head)).map_err(|e| e.to_string())?;
+                Ok((vec![change.delta], String::new()))
+            });
+            if !out.ok {
+                return out;
             }
-            head.terminal_insert = value;
-            let change = project.apply(&kxproject::Edit::SetHead(head)).map_err(|e| e.to_string())?;
-            Ok((vec![change.delta], "Klemmennummerierung für neue Klemmen übernommen.".into()))
-        });
+        }
         self.doc.apply_numbering();
-        out
+        crate::out::out(self, true, "Klemmennummerierung für neue Klemmen übernommen.", vec![])
     }
-
     /// Sets the rule for the project the open schematic belongs to (`None`: it follows the company).
     pub(crate) fn set_numbering_project_value(&mut self, value: Option<TerminalInsert>) -> Result<String, String> {
         let out = self.change_numbering_project(value);

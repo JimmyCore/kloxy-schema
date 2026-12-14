@@ -25,7 +25,7 @@ impl Workspace {
         match scope {
             Scope::User => {
                 let result = match &value {
-                    Some(v) => d.set_user_json(&mut super::current(), v).and_then(|_| super::mutate(|s| drop(d.set_user_json(s, v)), true).map(|_| ())),
+                    Some(v) => d.set_user_json(&mut super::current(), v).and_then(|_| super::mutate(|s| drop(d.set_user_json(s, v)), d.meta().key == super::PATHS_COMPANY_DIR.meta.key).map(|_| ())),
                     None => Err(format!("{}: der Benutzer hat immer einen Wert.", d.meta().label)),
                 };
                 match result {

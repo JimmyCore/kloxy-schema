@@ -132,7 +132,7 @@ fn a_dashed_frame_names_the_device_once_and_follows_a_rename() {
 }
 
 #[test]
-fn project_numbering_is_undoable_persisted_and_masked_by_the_company_lock() {
+fn project_numbering_is_persisted_in_the_project_settings_and_masked_by_the_company_lock() {
     use kxcore::settings::Origin;
     let _settings = kxcore::settings::SettingsHere::enter();
     let sample = kxtest::Projekt::mehrzweckhalle("project-terminal-number");
@@ -144,6 +144,7 @@ fn project_numbering_is_undoable_persisted_and_masked_by_the_company_lock() {
     assert_eq!(view.effective.origin, Origin::Default);
     assert!(!w.set_terminal_numbering(&file.with_extension("other"), Some(TerminalInsert::Between)).ok);
     assert!(w.set_terminal_numbering(&file, Some(TerminalInsert::Between)).ok);
+    w.save().unwrap();
     let mut w = Workspace::open(sample.path());
     assert_eq!(w.doc.terminal_numbering().unwrap().effective.origin, Origin::Project);
     assert_eq!(w.doc.session.as_ref().unwrap().terminal_insert, TerminalInsert::Between);
@@ -151,9 +152,6 @@ fn project_numbering_is_undoable_persisted_and_masked_by_the_company_lock() {
     let reset = w.set_terminal_numbering(&file, None);
     assert!(reset.ok, "{}", reset.message);
     assert_eq!(w.doc.session.as_ref().unwrap().terminal_insert, TerminalInsert::Next);
-    assert!(kxcore::exec(&mut w, "edit.undo").ok);
-    assert_eq!(w.doc.session.as_ref().unwrap().terminal_insert, TerminalInsert::Between);
-    assert!(kxcore::exec(&mut w, "edit.redo").ok);
     assert_eq!(w.doc.terminal_numbering().unwrap().effective.origin, Origin::Default);
     assert!(w.set_terminal_numbering(&file, Some(TerminalInsert::Between)).ok);
 
@@ -175,4 +173,29 @@ fn project_numbering_is_undoable_persisted_and_masked_by_the_company_lock() {
     assert!(twin.doc.twin.is_some(), "{:?}", twin.doc.open_notice);
     assert_eq!(twin.doc.kloxy.as_ref().unwrap().terminal_insert, TerminalInsert::Between);
     assert_eq!(twin.doc.terminal_numbering().unwrap().project, Some(file));
+}
+
+#[test]
+fn an_older_project_file_keeps_its_numbering_until_the_project_settings_take_over() {
+    use kxcore::settings::Origin;
+    let _settings = kxcore::settings::SettingsHere::enter();
+    let sample = kxtest::Projekt::mehrzweckhalle("project-terminal-old");
+    let _company = kxcore::projdata::CompanyDirHere::enter(sample.firma());
+    let mut w = Workspace::open(sample.path());
+    assert!(w.project_create().ok);
+    // a project file of the older kind: the rule in its head
+    let link = w.doc.project.as_mut().expect("the project");
+    let mut head = link.project.head().clone();
+    head.terminal_insert = Some(TerminalInsert::Between);
+    link.project.apply(&kxproject::Edit::SetHead(head)).unwrap();
+    link.project.save(&link.file).unwrap();
+    let mut w = Workspace::open(sample.path());
+    let view = w.doc.terminal_numbering().unwrap();
+    assert_eq!((view.effective.origin, view.effective.value), (Origin::Project, TerminalInsert::Between));
+    // the settings take over: the head gives the rule up, so resetting follows the company again
+    let file = view.project.unwrap();
+    assert!(w.set_terminal_numbering(&file, Some(TerminalInsert::Next)).ok);
+    assert_eq!(w.doc.project.as_ref().unwrap().project.head().terminal_insert, None);
+    assert!(w.set_terminal_numbering(&file, None).ok);
+    assert_eq!(w.doc.terminal_numbering().unwrap().effective.origin, Origin::Default);
 }
