@@ -8361,6 +8361,13 @@
             "minimum": 0.0,
             "type": "integer"
           },
+          "overridden": {
+            "description": "the reason a red gate was passed anyway; none = nothing was overridden",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "pipeline": {
             "type": "string"
           },
@@ -8577,6 +8584,34 @@
             "description": "saving the project",
             "enum": [
               "save"
+            ],
+            "type": "string"
+          },
+          {
+            "description": "a gate in front of the PDF export",
+            "enum": [
+              "pdf"
+            ],
+            "type": "string"
+          },
+          {
+            "description": "a gate in front of printing",
+            "enum": [
+              "print"
+            ],
+            "type": "string"
+          },
+          {
+            "description": "a gate in front of releasing a revision",
+            "enum": [
+              "release"
+            ],
+            "type": "string"
+          },
+          {
+            "description": "a gate in front of writing the EWF project back from its kloxy twin",
+            "enum": [
+              "write_back"
             ],
             "type": "string"
           }

@@ -78,7 +78,18 @@ fn the_history_keeps_the_newest_runs() {
     let mut h = CheckHistory::default();
     assert!(h.is_empty() && h.last().is_none());
     for at in 0..(KEEP_RUNS as u64 + 5) {
-        h.push(Report { pipeline: "p".into(), layer: Layer::Project, trigger: Trigger::Manual, at, ms: 0, gate: Gate::default(), red: false, counts: Counts::default(), steps: vec![] });
+        h.push(Report {
+            pipeline: "p".into(),
+            layer: Layer::Project,
+            trigger: Trigger::Manual,
+            at,
+            ms: 0,
+            gate: Gate::default(),
+            red: false,
+            counts: Counts::default(),
+            steps: vec![],
+            overridden: None,
+        });
     }
     assert_eq!(h.runs.len(), KEEP_RUNS);
     assert_eq!((h.runs[0].at, h.last().unwrap().at), (5, KEEP_RUNS as u64 + 4));

@@ -38,6 +38,19 @@ pub fn schema() -> String {
     out
 }
 
+/// The last check result as the status bar shows it: the result and the counts, without the findings.
+#[derive(Clone, Debug, PartialEq, serde::Serialize)]
+pub struct CheckState {
+    pub pipeline: String,
+    pub trigger: Trigger,
+    pub red: bool,
+    /// the reason a red gate was passed; none = nothing overridden
+    pub overridden: Option<String>,
+    pub counts: Counts,
+    /// seconds since 1970
+    pub at: u64,
+}
+
 /// What a report says in one sentence.
 pub fn summary(r: &Report) -> String {
     let c = &r.counts;
@@ -76,6 +89,11 @@ impl Document {
         }
     }
 
+    /// The newest run kept with the project, for the status bar; `None` before the first run.
+    pub fn check_state(&self) -> Option<CheckState> {
+        self.check_runs().last().map(|r| CheckState { pipeline: r.pipeline.clone(), trigger: r.trigger, red: r.red, overridden: r.overridden.clone(), counts: r.counts, at: r.at })
+    }
+
     /// Keeps a run with the project; the project counts as unsaved until it is written.
     fn keep_run(&mut self, report: Report) {
         if self.session.is_some() {
@@ -103,7 +121,7 @@ impl Document {
         }
         let (counts, red) = Report::judge(pipeline.gate, &steps);
         let now = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
-        Report { pipeline: pipeline.name.clone(), layer, trigger, at: now, ms: start.elapsed().as_millis() as u64, gate: pipeline.gate, red, counts, steps }
+        Report { pipeline: pipeline.name.clone(), layer, trigger, at: now, ms: start.elapsed().as_millis() as u64, gate: pipeline.gate, red, counts, steps, overridden: None }
     }
 
     fn run_step(&mut self, step: &Step, ran: &mut HashMap<Group, Result<crate::check::catalogue::Run, String>>) -> StepReport {
@@ -122,6 +140,11 @@ impl Document {
     /// Runs the pipeline of the project when it starts on `trigger` and keeps the report. `None`: there is no pipeline or
     /// it does not start on the trigger. A pipeline file that cannot be read is an error.
     pub fn run_triggered(&mut self, trigger: Trigger) -> Option<Result<Report, String>> {
+        self.run_triggered_with(trigger, None)
+    }
+
+    /// [`Document::run_triggered`] with the reason a red gate is passed: the kept report carries it.
+    fn run_triggered_with(&mut self, trigger: Trigger, reason: Option<&str>) -> Option<Result<Report, String>> {
         let (layer, pipeline) = match self.pipeline() {
             Ok(Some(found)) => found,
             Ok(None) => return None,
@@ -130,10 +153,34 @@ impl Document {
         if !pipeline.starts_on(trigger) {
             return None;
         }
-        let report = self.run_pipeline(&pipeline, layer, trigger);
+        let mut report = self.run_pipeline(&pipeline, layer, trigger);
+        if report.red && trigger.is_gate() {
+            report.overridden = reason.map(str::trim).filter(|r| !r.is_empty()).map(str::to_string);
+        }
         self.keep_run(report.clone());
         Some(Ok(report))
     }
+
+    /// The gate in front of a step that hands the project on (`trigger` is [`Trigger::Pdf`], `Print`, `Release` or
+    /// `WriteBack`). Runs the pipeline when it lists the trigger, keeps the report and lets the step go when the run is
+    /// green or `reason` says why a red run is passed; the report then carries the reason. `Ok(None)`: no pipeline
+    /// guards this step. The error of a red run starts with [`GATE_MARK`], so the UI can ask for a reason.
+    pub fn check_gate(&mut self, trigger: Trigger, reason: Option<&str>) -> Result<Option<Report>, String> {
+        match self.run_triggered_with(trigger, reason) {
+            None => Ok(None),
+            Some(Err(e)) => Err(format!("Der Prüfablauf lief nicht: {e}")),
+            Some(Ok(r)) if r.red && r.overridden.is_none() => Err(format!("{GATE_MARK}Das Prüftor vor {} ist rot. {} Mit einer Begründung geht es trotzdem weiter.", trigger.what(), summary(&r))),
+            Some(Ok(r)) => Ok(Some(r)),
+        }
+    }
+}
+
+/// The start of the message of a red gate; the rest is the text for the planner.
+pub const GATE_MARK: &str = "[Prüftor] ";
+
+/// A message without the mark of a gate.
+pub fn plain_message(message: &str) -> &str {
+    message.strip_prefix(GATE_MARK).unwrap_or(message)
 }
 
 fn empty_step(step: &Step) -> StepReport {

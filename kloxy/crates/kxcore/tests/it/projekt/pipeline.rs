@@ -8,15 +8,15 @@ use kxmodel::pipeline::{Counts, Gate, Layer, Pipeline, Report, Step, StepStatus,
 use std::path::{Path, PathBuf};
 
 /// Where the two projects of [`stores`] lie; dropping it removes them.
-struct Held {
-    ewf: PathBuf,
-    kxs: PathBuf,
+pub(super) struct Held {
+    pub(super) ewf: PathBuf,
+    pub(super) kxs: PathBuf,
     firma: PathBuf,
     _copies: [kxtest::Projekt; 2],
 }
 
 /// An EWF project and, from a copy of its own, a kloxy project, each open in a workspace of its own.
-fn stores(tag: &str) -> (Workspace, Workspace, Held) {
+pub(super) fn stores(tag: &str) -> (Workspace, Workspace, Held) {
     let (a, b) = (kxtest::Projekt::mehrzweckhalle(&format!("{tag}-ewf")), kxtest::Projekt::mehrzweckhalle(&format!("{tag}-kloxy")));
     let mut converter = Workspace::open(b.path());
     assert!(exec(&mut converter, "file.tokloxy").ok);
@@ -25,7 +25,7 @@ fn stores(tag: &str) -> (Workspace, Workspace, Held) {
     (Workspace::open(&ewf), Workspace::open(&kxs), Held { ewf, kxs, firma, _copies: [a, b] })
 }
 
-fn put(w: &Workspace, pipeline: &Pipeline) {
+pub(super) fn put(w: &Workspace, pipeline: &Pipeline) {
     let dir = w.doc.pipeline_dir().expect("a project folder");
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join(FILE), serde_json::to_string_pretty(pipeline).unwrap()).unwrap();
@@ -40,7 +40,7 @@ fn plain(r: &Report) -> Report {
     r
 }
 
-fn last(w: &Workspace) -> Report {
+pub(super) fn last(w: &Workspace) -> Report {
     w.doc.check_runs().last().expect("a run").clone()
 }
 

@@ -3,6 +3,7 @@
 import { save } from "@tauri-apps/plugin-dialog";
 import { core } from "../ipc";
 import { store } from "../state";
+import { gated } from "./gate";
 
 const say = (message: string) => store.set({ message });
 
@@ -25,9 +26,11 @@ export const exportPdf = (all: boolean) =>
     const page = all ? 0 : curPage();
     const path = await save({ title: "PDF speichern", defaultPath: await core.outputName(page, "pdf"), filters: [{ name: "PDF", extensions: ["pdf"] }] });
     if (!path) return;
-    say("PDF wird erstellt …");
-    const n = await core.exportPdf(path, page);
-    say(`PDF gespeichert (${n} ${n === 1 ? "Blatt" : "Blätter"}): ${path}`);
+    await gated(async (reason) => {
+      say("PDF wird erstellt …");
+      const n = await core.exportPdf(path, page, reason);
+      say(`PDF gespeichert (${n} ${n === 1 ? "Blatt" : "Blätter"}): ${path}`);
+    });
   });
 
 export const exportDxf = () =>
@@ -42,6 +45,8 @@ export const exportDxf = () =>
 /** Drucken: PDF im Standardprogramm öffnen, dort drucken. */
 export const printPdf = (all: boolean) =>
   guard(async () => {
-    await core.printPdf(all ? 0 : curPage());
-    say("PDF im Standardprogramm geöffnet. Dort drucken.");
+    await gated(async (reason) => {
+      await core.printPdf(all ? 0 : curPage(), reason);
+      say("PDF im Standardprogramm geöffnet. Dort drucken.");
+    });
   });

@@ -25,7 +25,7 @@ project. Why: [the norm check is a pipeline](../decisions/2026-12-11-norm-check-
 
 | Field | Meaning |
 |---|---|
-| `triggers` | what starts the whole pipeline besides the planner: `save`. Default `["manual"]`; a run by hand always works |
+| `triggers` | what starts the whole pipeline besides the planner: `save`, or a gate: `pdf`, `print`, `release`, `write_back`. Default `["manual"]`; a run by hand always works |
 | `gate.red_from` | a finding of this severity or a worse one makes the run red: `error` (default), `warning`, `info`, or `null` for never |
 | `steps[].run` | `{"rule": "<rule id>"}` or `{"group": "<group>"}`; ids are the snake case names of `RuleId` and `Group` |
 | `steps[].enabled` | `false` switches the step off: it stays in the report and runs nothing |
@@ -66,3 +66,30 @@ after the follow-up of the save and before the files are written, so the report 
 it finds never stops the save; the message of the save names the result.
 
 The command is `check.pipeline`.
+
+## Gates
+
+A pipeline that lists `pdf`, `print`, `release` or `write_back` among its triggers is a gate in front of that step. The
+step runs the pipeline first and goes on only when the run is green.
+
+| Step | Gate trigger | What a red run stops |
+|---|---|---|
+| PDF | `pdf` | `Workspace::export_pdf` |
+| Print | `print` | `Document::print_pdf`, the temporary PDF is not written |
+| Release | `release` | `Workspace::rev_release`, nothing is prepared or written, the revision stays open |
+| Write-back | `write_back` | the write-back of a kloxy twin into its EWF project; the kloxy project is saved, the EWF project stays as it is |
+
+A pipeline that does not list the trigger lets the step pass without a run. A step that cannot run (see above) and a pipeline
+file that cannot be read stop the gate too.
+
+A red gate is passed with a reason (`export_pdf_with`, `print_pdf`, `rev_release_with`, `save_with`; the command
+`file.save` takes the reason as its argument). A blank reason is none. The run is kept either way; when it was passed, its
+report carries `overridden`, the reason. The message of a stopped gate starts with `[Prüftor] `, so the UI knows to ask
+for a reason and to repeat the step with it. An AI tool or a script gets the message and has no way to give a reason.
+
+A release keeps its report in `revisions.json` as `check` of the revision, with the reason when it was passed, and the
+revision PDF ends its change list with a record page of it (result, reason, steps, findings). Opening the revision again
+drops the `check`; the next release sets it.
+
+The status bar shows the result of the newest kept run (`Flags::check`: red or green, trigger, counts, reason); a click
+runs the pipeline by hand.

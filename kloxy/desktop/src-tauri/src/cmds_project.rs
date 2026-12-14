@@ -510,8 +510,8 @@ pub async fn rev_refresh(core: State<'_, CoreHandle>) -> Result<Out<RevOut>, Str
 }
 
 #[tauri::command]
-pub async fn rev_release(core: State<'_, CoreHandle>) -> Result<Out<RevOut>, String> {
-    core.call_r(|c| rev(c, |c| c.rev_release())).await
+pub async fn rev_release(core: State<'_, CoreHandle>, reason: Option<String>) -> Result<Out<RevOut>, String> {
+    core.call_r(move |c| rev(c, |c| c.rev_release_with(reason.as_deref()))).await
 }
 
 #[tauri::command]

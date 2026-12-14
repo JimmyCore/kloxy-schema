@@ -10,6 +10,7 @@ import { MENUS } from "../shell/ribbonLayout";
 import { proj } from "../project/ipc";
 import { applyPages, convertToKloxy, openDocument } from "./open";
 import { saveAs } from "./saveas";
+import { askGate, GATE_MARK, plain as plainGate } from "./gate";
 import { focusChat } from "../ai/Chat";
 import { syncAi } from "../ai/sync";
 import { exportDxf, exportPdf, printPdf } from "./output";
@@ -431,7 +432,9 @@ async function execKernelNow(id: string, arg?: string): Promise<CommandOut> {
   // file dialogs, locks and pulling proposals are not repeated with Enter or space
   // nor undo, redo, delete, cut and paste: an accidental Enter must not trigger them again
   const repeatable = !/^(file\.|mod\.(un)?lock|mod\.protect|mod\.delete|auto\.accept|check\.|sheet\.refresh|proj\.number|edit\.(nudge|find|replace|undo|redo|cut|paste)|xlink\.|nav\.)/.test(id);
-  store.set({ message: r.message, ...(repeatable ? { lastCommand: id } : {}) });
+  store.set({ message: plainGate(r.message), ...(repeatable ? { lastCommand: id } : {}) });
+  // saving held back the write-back into the EWF project at a red gate: ask for the reason and save again with it
+  if (id === "file.save" && arg === undefined && r.message.includes(GATE_MARK)) askGate(r.message.slice(r.message.indexOf(GATE_MARK)), async (reason) => void (await execKernel("file.save", reason)));
   // open autoconnect proposals no longer hold after a command (the core drops them with every change)
   if (view.sheet && id !== "auto.accept") view.sheet.autoLinks = [];
   // show the command's new proposals at once (connect all)

@@ -9,6 +9,11 @@ const FOLLOW_ROUNDS: usize = 3;
 impl Workspace {
     /// Saves. Returns the path of the backup copy of the original if one was made.
     pub fn save(&mut self) -> Result<Option<PathBuf>, String> {
+        self.save_with(None)
+    }
+
+    /// [`Workspace::save`] with the reason a red check gate in front of the write-back into the EWF project is passed.
+    pub fn save_with(&mut self, reason: Option<&str>) -> Result<Option<PathBuf>, String> {
         if self.doc.kloxy.is_some() {
             // what linked texts still have to follow is written too
             for _ in 0..FOLLOW_ROUNDS {
@@ -17,8 +22,11 @@ impl Workspace {
                 }
             }
             self.run_pipeline_on_save();
+            let back = self.write_back_gate(reason);
             self.doc.save_kloxy()?;
-            self.write_back_twin();
+            if back {
+                self.write_back_twin();
+            }
             return Ok(None);
         }
         let Some(s) = self.doc.session.as_mut() else { return Err("Kein Schema geöffnet".into()) };

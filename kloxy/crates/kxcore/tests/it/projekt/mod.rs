@@ -12,6 +12,7 @@ mod einstellungen;
 mod export;
 mod follow_texts;
 mod form_texts;
+mod gates;
 mod gebaeude;
 mod kennzeichnung;
 mod kennzeichnung_hand;

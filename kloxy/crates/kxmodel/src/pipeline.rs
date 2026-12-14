@@ -25,6 +25,33 @@ pub enum Trigger {
     Manual,
     /// saving the project
     Save,
+    /// a gate in front of the PDF export
+    Pdf,
+    /// a gate in front of printing
+    Print,
+    /// a gate in front of releasing a revision
+    Release,
+    /// a gate in front of writing the EWF project back from its kloxy twin
+    WriteBack,
+}
+
+impl Trigger {
+    /// Does a red run of this trigger stop what follows? Only the gates do; a run by hand or on saving never stops anything.
+    pub fn is_gate(self) -> bool {
+        !matches!(self, Trigger::Manual | Trigger::Save)
+    }
+
+    /// What the gate stands in front of, for messages.
+    pub fn what(self) -> &'static str {
+        match self {
+            Trigger::Manual => "der Prüfung",
+            Trigger::Save => "dem Speichern",
+            Trigger::Pdf => "dem PDF",
+            Trigger::Print => "dem Drucken",
+            Trigger::Release => "der Freigabe",
+            Trigger::WriteBack => "dem Zurückschreiben ins EWF-Projekt",
+        }
+    }
 }
 
 /// Which findings make a run red.
@@ -286,6 +313,9 @@ pub struct Report {
     pub red: bool,
     pub counts: Counts,
     pub steps: Vec<StepReport>,
+    /// the reason a red gate was passed anyway; none = nothing was overridden
+    #[cfg_attr(feature = "serde", serde(default, skip_serializing_if = "Option::is_none"))]
+    pub overridden: Option<String>,
 }
 
 impl Report {

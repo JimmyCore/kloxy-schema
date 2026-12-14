@@ -12,7 +12,7 @@ fn report(at: u64) -> Report {
     let found = vec![Finding::new(RuleId::DevLoose, 102, vec![ElementId::from_u32(7)], Some([10.0, 20.0]), "Teilsymbol lose")];
     let step = StepReport { name: "devices".into(), run: Target::Group(Group::Devices), status: StepStatus::Ran, note: String::new(), ms: 3, counts: Counts::of(&found), found };
     let (counts, red) = Report::judge(Gate::default(), std::slice::from_ref(&step));
-    Report { pipeline: "Prüfung".into(), layer: Layer::Project, trigger: Trigger::Manual, at, ms: 4, gate: Gate::default(), red, counts, steps: vec![step] }
+    Report { pipeline: "Prüfung".into(), layer: Layer::Project, trigger: Trigger::Manual, at, ms: 4, gate: Gate::default(), red, counts, steps: vec![step], overridden: None }
 }
 
 fn saved(d: &Dir) -> Folder {

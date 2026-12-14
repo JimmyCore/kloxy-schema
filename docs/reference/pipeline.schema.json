@@ -240,6 +240,34 @@
           "enum": [
             "save"
           ]
+        },
+        {
+          "description": "a gate in front of the PDF export",
+          "type": "string",
+          "enum": [
+            "pdf"
+          ]
+        },
+        {
+          "description": "a gate in front of printing",
+          "type": "string",
+          "enum": [
+            "print"
+          ]
+        },
+        {
+          "description": "a gate in front of releasing a revision",
+          "type": "string",
+          "enum": [
+            "release"
+          ]
+        },
+        {
+          "description": "a gate in front of writing the EWF project back from its kloxy twin",
+          "type": "string",
+          "enum": [
+            "write_back"
+          ]
         }
       ]
     }

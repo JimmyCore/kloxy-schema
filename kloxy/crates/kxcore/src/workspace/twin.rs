@@ -2,7 +2,9 @@
 
 use super::{Document, Workspace};
 use crate::base::symbols::{library_paths, SymbolBook};
+use crate::check::pipeline::GATE_MARK;
 use kxadapter::ewf::{Choice, Conflict, EwfLink, LossList, Reread, SheetChange, TwinState, WriteBack};
+use kxmodel::pipeline::Trigger;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
@@ -101,6 +103,21 @@ impl Workspace {
         w.doc.open_ms = t.elapsed().as_secs_f64() * 1000.0;
         w.doc.gen = 1;
         Ok(w)
+    }
+
+    /// The check gate in front of the write-back into the EWF project. When it is red and `reason` does not pass it, the
+    /// write-back is left out and a note says so; the report is kept with the project that is saved right after.
+    pub(super) fn write_back_gate(&mut self, reason: Option<&str>) -> bool {
+        if self.doc.twin.is_none() {
+            return true;
+        }
+        match self.doc.check_gate(Trigger::WriteBack, reason) {
+            Ok(_) => true,
+            Err(e) => {
+                self.doc.notes.push(format!("{GATE_MARK}Das EWF-Projekt bleibt unverändert, gespeichert ist nur das kloxy-Schema. {}", e.strip_prefix(GATE_MARK).unwrap_or(&e)));
+                false
+            }
+        }
     }
 
     /// After the kloxy project was saved: writes it into the EWF project it is the twin of. What EWF cannot keep, or

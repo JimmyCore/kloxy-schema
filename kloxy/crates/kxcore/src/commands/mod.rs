@@ -239,7 +239,7 @@ fn exec_core(w: &mut Workspace, id: &str, arg: Option<&str>) -> CommandOut {
         },
         "twin.resolve" => crate::workspace::twin::resolve_cmd(w, arg),
         "ver.save" => crate::docs::versions::ver_save_cmd(w, arg),
-        "file.save" => match w.save() {
+        "file.save" => match w.save_with(arg) {
             Ok(backup) => {
                 // what the write-back to an EWF project and the run on saving have to say
                 let notes: Vec<String> = w.doc.notes.drain(..).collect();

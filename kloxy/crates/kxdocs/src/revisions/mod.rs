@@ -117,6 +117,9 @@ pub struct Revision {
     pub status: String,
     pub frozen: bool,
     pub changes: Vec<ChangeRec>,
+    /// the check the release ran, with the reason when a red gate was passed; none = no check ran
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub check: Option<kxmodel::pipeline::Report>,
 }
 
 /// Content of `revisions.json`.
