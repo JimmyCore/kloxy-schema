@@ -147,34 +147,50 @@ fn read_symbol_file(path: &Path) -> Result<Source, String> {
     Ok(Source { name: "Import".into(), symbols: vec![i], unreadable: vec![] })
 }
 
-/// The symbols embedded in the open project: per library id the drawing of the first device.
+/// Keeps the symbol `id` of the project with its drawing `bytes`, or notes it as unreadable.
+fn keep(seen: &mut BTreeMap<String, Incoming>, unreadable: &mut Vec<String>, id: String, bytes: Option<Vec<u8>>) {
+    let Some(bytes) = bytes else {
+        if !unreadable.contains(&id) {
+            unreadable.push(id);
+        }
+        return;
+    };
+    let (sec, grp, item) = split_symbol_id(&id).unwrap_or(("SY".into(), "I".into(), String::new()));
+    if let Ok(mut i) = incoming(bytes, (sec, String::new()), (grp.clone(), String::new()), item) {
+        i.id = id.clone();
+        seen.insert(id, i);
+    }
+}
+
+/// The symbols of the open project: on an EWF project per library id the drawing of the first device, on a kloxy project
+/// the definitions it keeps.
 fn read_project(w: &mut Workspace) -> Result<Source, String> {
-    let pages = w.doc.page_nums();
-    let name = w.doc.path.as_ref().and_then(|p| p.file_stem()).map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| "Projekt".into());
-    let s = w.doc.session.as_mut().ok_or("Kein Projekt offen.")?;
+    let name = w.doc.project_path().and_then(|p| p.file_stem().map(|n| n.to_string_lossy().to_string())).unwrap_or_else(|| "Projekt".into());
     let mut seen: BTreeMap<String, Incoming> = BTreeMap::new();
     let mut unreadable = Vec::new();
-    for page in pages {
-        if s.ensure_loaded(page).is_err() {
-            continue;
+    if let Some(k) = w.doc.kloxy.as_ref() {
+        for rec in &k.folder.data.symbols {
+            let bytes = match (&rec.definition, rec.ewf_bytes()) {
+                (Some(d), _) => Some(kxadapter::ewf::write_symbol(d)),
+                (None, bytes) => bytes,
+            };
+            keep(&mut seen, &mut unreadable, rec.name.clone(), bytes);
         }
-        let Some(m) = s.model(page) else { continue };
-        let Some(doc) = s.doc(page) else { continue };
-        for d in &m.devices {
-            let Some((id, _)) = symio::device_symbol(doc, d) else { continue };
-            if seen.contains_key(&id) {
+    } else {
+        let pages = w.doc.page_nums();
+        let s = w.doc.session.as_mut().ok_or("Kein Projekt offen.")?;
+        for page in pages {
+            if s.ensure_loaded(page).is_err() {
                 continue;
             }
-            let Some(bytes) = symio::symbol_from_device(doc, d) else {
-                if !unreadable.contains(&id) {
-                    unreadable.push(id);
+            let Some(m) = s.model(page) else { continue };
+            let Some(doc) = s.doc(page) else { continue };
+            for d in &m.devices {
+                let Some((id, _)) = symio::device_symbol(doc, d) else { continue };
+                if seen.contains_key(&id) {
+                    continue;
                 }
-                continue;
-            };
-            let (sec, grp, item) = split_symbol_id(&id).unwrap_or(("SY".into(), "I".into(), String::new()));
-            if let Ok(mut i) = incoming(bytes, (sec, String::new()), (grp.clone(), String::new()), item) {
-                i.id = id.clone();
-                seen.insert(id, i);
+                keep(&mut seen, &mut unreadable, id, symio::symbol_from_device(doc, d));
             }
         }
     }

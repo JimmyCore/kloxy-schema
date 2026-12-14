@@ -174,6 +174,34 @@ fn copy_dir(src: &Path, dst: &Path) {
 }
 
 #[test]
+fn the_symbols_of_a_kloxy_project_are_its_definitions_and_make_a_library_too() {
+    let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../marketing/demo-aufnahmen/projekt/stand-3");
+    let dir = temp("projekt-kloxy");
+    copy_dir(&src.join("Mehrzweckhalle_Nord.ewf"), &dir.join("Mehrzweckhalle_Nord.ewf"));
+    std::fs::copy(src.join("Mehrzweckhalle_Nord.kx.json"), dir.join("Mehrzweckhalle_Nord.kx.json")).unwrap();
+    let mut ewf = Workspace::open_ewf(&dir.join("Mehrzweckhalle_Nord.ewf"));
+    let mut twin = Workspace::open(&dir.join("Mehrzweckhalle_Nord.ewf"));
+    assert!(twin.doc.kloxy.is_some() && twin.doc.session.is_none(), "{:?}", twin.doc.error);
+    let from_ewf = io::import_preview(&mut ewf, &ImportSource::Projekt, &into(&dir.join("A.ewl"))).unwrap();
+    let neu = dir.join("B.ewl");
+    let plan = io::import_preview(&mut twin, &ImportSource::Projekt, &into(&neu)).unwrap();
+    assert!(plan.unreadable.is_empty(), "{:?}", plan.unreadable);
+    // every symbol the sheets draw is among the definitions; a definition no device draws may come on top
+    let drawn: Vec<&String> = from_ewf.rows.iter().map(|r| &r.id).collect();
+    let kept: Vec<&String> = plan.rows.iter().map(|r| &r.id).collect();
+    for id in &drawn {
+        assert!(kept.contains(id), "{id} is drawn but not kept: {kept:?}");
+    }
+    let done = io::import_apply(&mut twin, &ImportSource::Projekt, &into(&neu), &[]).unwrap();
+    assert_eq!(done.written.len(), plan.rows.len());
+    let lib = Library::open(&neu);
+    for (_, to) in &done.written {
+        let sym = SymbolFile::load(&lib.find(to).unwrap()).unwrap();
+        assert_eq!(&sym.id(), to);
+    }
+}
+
+#[test]
 fn the_symbols_of_a_project_become_a_library_with_their_ids_and_connections() {
     let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../marketing/demo-aufnahmen/projekt/stand-3");
     let dir = temp("projekt");
