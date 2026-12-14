@@ -13,6 +13,7 @@ import { MovePage } from "./dialogs/MovePage";
 import { NewProject } from "./dialogs/NewProject";
 import { NewText } from "./dialogs/NewText";
 import { RemovePage } from "./dialogs/RemovePage";
+import { SetForm } from "./dialogs/SetForm";
 import { Unsaved } from "./dialogs/Unsaved";
 import { parsePages } from "./pageDialogsLogic";
 import { NewSheet, SaveTemplate } from "./TemplateDialogs";
@@ -26,6 +27,7 @@ export function PageDialogs() {
     case "template-save": return <SaveTemplate />;
     case "page-move": return <MovePage />;
     case "page-remove": return <RemovePage />;
+    case "page-form": return <SetForm />;
     case "page-insert": return <InsertPage />;
     case "project-new": return <NewProject />;
     case "text-new": return <NewText />;

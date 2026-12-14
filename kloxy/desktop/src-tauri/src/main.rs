@@ -326,6 +326,8 @@ fn main() {
             app_cmds::nav_rows,
             app_cmds::page_defaults,
             app_cmds::page_new,
+            app_cmds::page_form_preview,
+            app_cmds::page_set_form,
             app_cmds::page_move,
             app_cmds::page_remove,
             app_cmds::pages_remove,

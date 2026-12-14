@@ -14,6 +14,22 @@ use kxsdk::sync::SyncStore;
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 
+/// What drawing sheets on another form would do.
+#[derive(Serialize)]
+pub struct FormPreview {
+    pub form: String,
+    pub sheets: Vec<kxmodel::form::swap::SwapEffect>,
+}
+
+/// The sheet of a form file and its layout.
+fn form_layout(def: &kxmodel::edit::FormDef) -> Result<(kxmodel::Sheet, kxmodel::form::layout::Form), String> {
+    let bytes = def.body.ewf().ok_or_else(|| format!("Das Formular «{}» ist kein EWF-Formular.", def.name))?;
+    let doc = kxewf::doc::Doc::parse(bytes).map_err(|e| format!("Das Formular «{}» ist nicht lesbar: {e}", def.name))?;
+    let sheet = kxewf::model::sheet(&doc);
+    let layout = kxmodel::form::layout::Form::of(&def.name, &sheet);
+    Ok((sheet, layout))
+}
+
 /// Result of a page change: new page list and message.
 #[derive(Serialize)]
 pub struct PageOut {
@@ -65,6 +81,38 @@ impl Workspace {
         let form = kxplant::structure::read_form(Path::new(form))?;
         let title = title.to_string();
         self.book_op(num, format!("Blatt {num} erstellt."), move |s, _| s.apply_sheet(&SheetEdit::Add { number: num, title, form }).map(|_| ()))
+    }
+
+    /// What drawing `pages` on the form file `form` would do to each of them, without doing it.
+    pub fn page_form_preview(&self, pages: &[i64], form: &str) -> Result<FormPreview, String> {
+        let def = kxplant::structure::read_form(Path::new(form))?;
+        let (form_sheet, layout) = form_layout(&def)?;
+        let devices = self.doc.devices();
+        let mut sheets = Vec::new();
+        for page in pages {
+            let m = self.doc.model(*page).ok_or_else(|| format!("Blatt {page} gibt es nicht."))?;
+            sheets.push(kxmodel::form::swap::effect(*page, &m, &devices, &form_sheet, &layout));
+        }
+        Ok(FormPreview { form: def.name.clone(), sheets })
+    }
+
+    /// Draws `pages` on the form file `form`, as one undo step: frame and title block of the form, its paper and paths;
+    /// the devices take their new paths and what shows their place follows.
+    pub fn page_set_form(&mut self, pages: &[i64], form: &str) -> Result<PageOut, String> {
+        let def = kxplant::structure::read_form(Path::new(form))?;
+        let first = *pages.first().ok_or("Kein Blatt gewählt.")?;
+        let (pages, name) = (pages.to_vec(), def.name.clone());
+        let msg = match pages.len() {
+            1 => format!("Blatt {first} auf Formular «{name}»."),
+            n => format!("{n} Blätter auf Formular «{name}»."),
+        };
+        self.book_op(first, msg, move |s, _| {
+            for p in pages {
+                let sheet = s.open_sheet(p).ok_or_else(|| EditError::Refused(format!("Blatt {p} gibt es nicht.")))?;
+                s.apply_sheet(&SheetEdit::SetForm { sheet, form: def.clone() })?;
+            }
+            Ok(())
+        })
     }
 
     pub fn page_move(&mut self, from: i64, to: i64) -> Result<PageOut, String> {

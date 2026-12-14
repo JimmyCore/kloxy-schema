@@ -46,6 +46,7 @@ export function PageMenu({ at, onClose }: { at: { x: number; y: number; num: num
         {item("Eigenschaften und Umbenennen …", () => openPageProps(at.num))}
         {KIND_CHOICES.map((k) => item(k.label, () => setKindTo(k.id), { checked: kind === k.id }))}
         {item("Verschieben …", () => store.set({ dialog: "page-move", dialogPage: at.num }))}
+        {item("Formular wechseln …", () => store.set({ dialog: "page-form", dialogPage: at.num }))}
         {item("Als Vorlage sichern …", () => void savePageTemplate(at.num))}
         {item("Entfernen …", () => store.set({ dialog: "page-remove", dialogPage: at.num }), { danger: true })}
       </div>

@@ -197,6 +197,7 @@ export const COMMANDS: Command[] = [
   // Page
   { id: "sheet.new", label: "Neues Blatt", cmd: "BLATTNEU", own: true, run: () => store.set({ dialog: "page-new" }) },
   { id: "sheet.insert", label: "Einsetzen", cmd: "BLATTEINSETZEN", desc: "Blatt aus einem anderen Schema", own: true, run: () => store.set({ dialog: "page-insert" }) },
+  { id: "sheet.form", label: "Formular wechseln", cmd: "FORMULARWECHSELN", desc: "Blätter auf ein anderes Formular setzen: Rahmen, Schriftfeld und Pfade; Geräte und Verweise folgen", own: true, run: () => store.set({ dialog: "page-form", dialogPage: store.get().page }) },
   { id: "sheet.renumber", label: "Verschieben", cmd: "BLATTVERSCHIEBEN", desc: "Blatt bekommt eine neue Nummer", own: true, run: () => store.set({ dialog: "page-move", dialogPage: store.get().page }) },
   { id: "sheet.remove", label: "Entfernen", cmd: "BLATTENTFERNEN", own: true, run: () => store.set({ dialog: "page-remove", dialogPage: store.get().page }) },
   { id: "sheet.next", label: "Nächstes Blatt", cmd: "BLATTWEITER", keys: "Bild ab", run: () => sheet()?.stepPage(1) },

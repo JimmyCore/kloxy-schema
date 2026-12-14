@@ -133,6 +133,16 @@ pub async fn page_defaults(core: State<'_, CoreHandle>) -> Result<(Vec<kxplant::
 }
 
 #[tauri::command]
+pub async fn page_form_preview(core: State<'_, CoreHandle>, pages: Vec<i64>, form: String) -> Result<kxcore::pages::FormPreview, String> {
+    core.call_r(move |c| c.page_form_preview(&pages, &form)).await
+}
+
+#[tauri::command]
+pub async fn page_set_form(core: State<'_, CoreHandle>, pages: Vec<i64>, form: String) -> Result<kxcore::pages::PageOut, String> {
+    core.call_r(move |c| c.page_set_form(&pages, &form)).await
+}
+
+#[tauri::command]
 pub async fn page_new(core: State<'_, CoreHandle>, num: i64, title: String, form: String) -> Result<kxcore::pages::PageOut, String> {
     core.call_r(move |c| c.page_new(num, &title, &form)).await
 }

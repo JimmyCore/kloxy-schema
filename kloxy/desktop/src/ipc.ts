@@ -78,6 +78,19 @@ export interface FormInfo {
   path: string;
 }
 
+/** What drawing a sheet on another form does to it. */
+export interface SwapEffect {
+  page: number;
+  outside: number[];
+  moved: { symbol: number; tag: string; from: string; to: string }[];
+  references: number;
+}
+
+export interface FormPreview {
+  form: string;
+  sheets: SwapEffect[];
+}
+
 export interface PageOut {
   message: string;
   info: Workspace;
@@ -315,6 +328,8 @@ export const core = {
   pageMove: (from: number, to: number) => invoke<PageOut>("page_move", { from, to }),
   pageRemove: (num: number) => invoke<PageOut>("page_remove", { num }),
   pagesRemove: (nums: number[]) => invoke<PageOut>("pages_remove", { nums }),
+  pageFormPreview: (pages: number[], form: string) => invoke<FormPreview>("page_form_preview", { pages, form }),
+  pageSetForm: (pages: number[], form: string) => invoke<PageOut>("page_set_form", { pages, form }),
   pageInsert: (num: number, src: string, srcNum: number, title: string) => invoke<PageOut>("page_insert", { num, src, srcNum, title }),
   pageFromTemplate: (num: number, path: string, title: string) => invoke<PageOut>("page_from_template", { num, path, title }),
   pagesOf: (path: string) => invoke<[number, string][]>("pages_of", { path }),

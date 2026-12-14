@@ -81,3 +81,31 @@ export function formArg(fields: FormField[], vals: Record<string, string>): stri
   }
   return parts.join(";");
 }
+
+// ---------------------------------------------------------------- change the form of sheets
+
+type Effect = { page: number; outside: unknown[]; moved: unknown[]; references: number };
+
+/** One line per sheet the new form changes something on; sheets it leaves as they are are not listed. */
+export function swapLines(sheets: Effect[]): string[] {
+  return sheets
+    .filter((s) => s.moved.length || s.outside.length)
+    .map((s) => {
+      const parts: string[] = [];
+      if (s.moved.length) parts.push(`${s.moved.length} ${s.moved.length === 1 ? "Gerät" : "Geräte"} in anderem Pfad`);
+      if (s.outside.length) parts.push(`${s.outside.length} ausserhalb der Zeichenfläche`);
+      return `Blatt ${s.page}: ${parts.join(", ")}`;
+    });
+}
+
+/** What the change does in total. */
+export function swapSummary(sheets: Effect[]): string {
+  const moved = sheets.reduce((n, s) => n + s.moved.length, 0);
+  const refs = sheets.reduce((n, s) => n + s.references, 0);
+  const out = sheets.reduce((n, s) => n + s.outside.length, 0);
+  if (!moved && !out) return sheets.length === 1 ? "Das Blatt behält seine Pfade." : `Alle ${sheets.length} Blätter behalten ihre Pfade.`;
+  const parts = [`${moved} ${moved === 1 ? "Gerät wechselt" : "Geräte wechseln"} den Pfad`];
+  if (refs) parts.push(`${refs} ${refs === 1 ? "Verweis folgt" : "Verweise folgen"}`);
+  if (out) parts.push(`${out} ${out === 1 ? "Element liegt" : "Elemente liegen"} ausserhalb`);
+  return `${parts.join(", ")}.`;
+}
