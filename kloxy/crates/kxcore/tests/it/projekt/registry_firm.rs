@@ -180,7 +180,7 @@ fn the_aks_rule_and_the_signal_kinds_are_settings_and_an_opened_project_follows_
     let rule = settings::CHANNELS_AKS.value().rule();
     assert_eq!((rule.sep, rule.codes.len()), ('_', 1), "an empty code and an unknown channel type say nothing");
     let sample = kxtest::Projekt::mehrzweckhalle("registry-aks");
-    let w = Workspace::open(sample.path());
+    let w = Workspace::open_ewf(sample.path());
     assert_eq!(w.doc.session.as_ref().expect("an EWF project").aks_rule.sep, '_', "the project reads channel texts by the company's rule");
     settings::CATALOG_SIGNAL_KINDS.set_company(dir.path(), Some(vec!["Pt100".into()]), "").unwrap();
     assert_eq!(settings::CATALOG_SIGNAL_KINDS.value(), ["Pt100"]);

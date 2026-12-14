@@ -41,7 +41,7 @@ fn the_model_reads_a_graphic_with_its_symbol_place_and_outline() {
 #[test]
 fn a_graphic_is_drawn_by_its_symbol_with_its_pose() {
     let d = Dir::new("graphic-draw");
-    let mut p = opened(&d);
+    let p = opened(&d);
     let f = p.folder.loaded(2).unwrap().clone();
     let seen = std::cell::RefCell::new(Vec::new());
     let drawn = kxkxp::draw::sheet_items(

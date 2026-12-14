@@ -213,7 +213,7 @@ switch!(
     "sheet.work_on_kloxy",
     sheet.work_on_kloxy,
     Experte,
-    false,
+    true,
     "EWF-Projekte als kloxy-Zwilling öffnen",
     "Ein EWF-Projekt öffnet als kloxy-Projekt neben ihm; Speichern schreibt das EWF-Projekt zurück",
     ["Zwilling", "Twin", "kloxy"],
