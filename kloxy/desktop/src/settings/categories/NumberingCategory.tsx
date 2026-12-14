@@ -4,7 +4,7 @@ import { useUi } from "../../state";
 import { InheritedChoice } from "../InheritedChoice";
 import { settingsIpc, type ChoiceSetting, type TerminalInsert, type TerminalNumbering } from "../ipc";
 
-const ORIGIN = { default: "Programmvorgabe", company: "Firmenstandard", project: "Projekt" };
+const ORIGIN = { default: "Programmvorgabe", user: "Benutzer", company: "Firmenstandard", project: "Projekt" };
 
 export function NumberingCategory({ setting }: { setting: ChoiceSetting<TerminalInsert> }) {
   const [state, setState] = useState<TerminalNumbering | null>(null);

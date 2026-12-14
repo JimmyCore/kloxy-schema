@@ -164,6 +164,13 @@ pub fn project() -> ProjectData {
                 AttributeRec { label: "Bearbeiter".into(), value: "A. Muster".into(), field: Some(FieldRec { rect: [10.0, 20.0, 30.0, 8.0], label: "Bearb.".into() }) },
             ]),
             tables: [("devices".to_string(), vec![2])].into(),
+            header: Some(kxkxp::file::ProjectHeader {
+                norm: "DIN 40719-2".into(),
+                tag_format: "knn_pre_upr_din".into(),
+                max_pages: 999,
+                options: vec!["snap".into(), "grid".into()],
+                hide: String::new(),
+            }),
             settings: [("standard.wire_width".to_string(), serde_json::json!(1.5)), ("numbering.terminal_insert".to_string(), serde_json::json!("between"))].into(),
         },
         devices: vec![DeviceRec { id: 1, tag: "102F1".into(), class: Class::Protection, plant: String::new(), place: String::new(), attrs: Default::default() }],

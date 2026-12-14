@@ -6,7 +6,7 @@
 //! only this change goes, what both changed stays as it is now and is counted, and ids never come back for something
 //! new.
 
-use crate::file::{AttributeRec, CableRec, DeviceRec, FormRec, Item, Levels, LogoRec, Part, PathTags, PlacementRec, SheetEntry, SheetFile, SheetHead, SymbolRec};
+use crate::file::{AttributeRec, CableRec, DeviceRec, FormRec, Item, Levels, LogoRec, Part, PathTags, PlacementRec, ProjectHeader, SheetEntry, SheetFile, SheetHead, SymbolRec};
 use crate::model;
 use crate::store::Project;
 use kxmodel::edit::{merge_order, History, Undo};
@@ -44,6 +44,7 @@ pub struct Mark {
     rule: Option<PathTags>,
     levels: Levels,
     tag_profile: String,
+    header: Option<ProjectHeader>,
     attributes: Attributes,
     logo: Option<LogoRec>,
     plc: Option<PlcRecord>,
@@ -147,6 +148,8 @@ pub struct Step {
     levels: Option<Box<(Levels, Levels)>>,
     /// the letter profile before and after, when it changed
     tag_profile: Option<Box<(String, String)>>,
+    /// the settings of the project header before and after, when they changed
+    header: Option<Box<(Option<ProjectHeader>, Option<ProjectHeader>)>>,
     /// the attributes of the project before and after, when they changed
     attributes: Option<Box<(Attributes, Attributes)>>,
     /// the logo before and after, when it changed
@@ -326,6 +329,14 @@ impl Project {
                 conflicts += 1;
             }
         }
+        if let Some(t) = &step.header {
+            let (from, to) = if back { (&t.1, &t.0) } else { (&t.0, &t.1) };
+            if project.header == *from {
+                project.header = to.clone();
+            } else {
+                conflicts += 1;
+            }
+        }
         if let Some(t) = &step.logo {
             let (from, to) = if back { (&t.1, &t.0) } else { (&t.0, &t.1) };
             if project.logo == *from {
@@ -402,6 +413,7 @@ impl Mark {
             && self.rule == other.rule
             && self.levels == other.levels
             && self.tag_profile == other.tag_profile
+            && self.header == other.header
             && self.attributes == other.attributes
             && self.logo == other.logo
             && self.plc == other.plc
@@ -480,6 +492,7 @@ impl History for Project {
             rule: data.project.path_tags.clone(),
             levels: data.project.levels.clone(),
             tag_profile: data.project.tag_profile.clone(),
+            header: data.project.header.clone(),
             attributes: data.project.attributes.clone(),
             logo: data.project.logo.clone(),
             plc: data.project.plc.clone(),
@@ -553,6 +566,7 @@ impl History for Project {
         let rule = (mark.rule != project.path_tags).then(|| Box::new((mark.rule.clone(), project.path_tags.clone())));
         let levels = (mark.levels != project.levels).then(|| Box::new((mark.levels.clone(), project.levels.clone())));
         let tag_profile = (mark.tag_profile != project.tag_profile).then(|| Box::new((mark.tag_profile.clone(), project.tag_profile.clone())));
+        let header = (mark.header != project.header).then(|| Box::new((mark.header.clone(), project.header.clone())));
         let plant = PlantStep::between(&mark.plant, &self.folder.data.plant);
         let attributes = (mark.attributes != project.attributes).then(|| Box::new((mark.attributes.clone(), project.attributes.clone())));
         let logo = (mark.logo != project.logo).then(|| Box::new((mark.logo.clone(), project.logo.clone())));
@@ -569,6 +583,7 @@ impl History for Project {
             rule,
             levels,
             tag_profile,
+            header,
             attributes,
             logo,
             plc,
@@ -629,6 +644,7 @@ impl Undo<Project> for Step {
             && self.rule.is_none()
             && self.levels.is_none()
             && self.tag_profile.is_none()
+            && self.header.is_none()
             && self.attributes.is_none()
             && self.logo.is_none()
             && self.plc.is_none()

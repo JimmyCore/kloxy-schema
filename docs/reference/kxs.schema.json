@@ -10020,6 +10020,38 @@
         },
         "type": "object"
       },
+      "ProjectHeader": {
+        "additionalProperties": false,
+        "description": "The settings of the project that an EWF project keeps in the header of its main file: the standard it follows, the kind of numbering of the tags, the highest sheet number and the view options.",
+        "properties": {
+          "hide": {
+            "description": "what the view hides",
+            "type": "string"
+          },
+          "max_pages": {
+            "description": "the highest sheet number; 0 = not set",
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "norm": {
+            "description": "the standard the project follows, as the title block shows it (`DIN 40719-2`)",
+            "type": "string"
+          },
+          "options": {
+            "description": "the view options that are on (`snap`, `grid` …)",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "tag_format": {
+            "description": "the numbering kind of the tags and what goes with it (`knn_pre_upr_din`); the first part is the path rule when this project has one",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "SheetEntry": {
         "additionalProperties": false,
         "description": "A sheet in the book: its id stays, its number is what it is called and names its file.",
@@ -10279,6 +10311,17 @@
       "format": {
         "description": "always `kloxy`",
         "type": "string"
+      },
+      "header": {
+        "anyOf": [
+          {
+            "$ref": "#/definitions/ProjectHeader"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "description": "what an EWF project keeps in the header of its main file; none while the project has no header to take it from"
       },
       "levels": {
         "allOf": [

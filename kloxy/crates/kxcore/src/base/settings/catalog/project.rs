@@ -85,10 +85,9 @@ pub static TAGS_RUNNING_CABLES: Setting<bool> = Setting {
 
 // ------------------------------------------------------------------------------------------------ header of an EWF project
 
-/// The setting of the project header of an EWF project: `None` for a single sheet or a kloxy schematic.
+/// The settings of the project header (an EWF project) or its record (a kloxy project): `None` for a single sheet.
 fn header_of(d: &crate::workspace::Document) -> Option<kxdocs::project::ProjectSettings> {
-    d.session.as_ref().filter(|s| s.project().is_some())?;
-    Some(d.project_settings())
+    d.has_project().then(|| d.project_settings())
 }
 
 pub static PROJECT_NORM: Setting<String> = Setting {
