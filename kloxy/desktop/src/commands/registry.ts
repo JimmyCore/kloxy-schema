@@ -232,7 +232,7 @@ export const COMMANDS: Command[] = [
   { id: "proj.levels", label: "Ebenen", cmd: "EBENEN", desc: "Übergeordnete Funktion (==) je Anlage und Ort (++) je Ort nach IEC 81346", own: true, run: () => openPanel("proj.levels") },
   { id: "sheet.props", label: "Blatt-Eigenschaften", cmd: "BLATTEIGENSCHAFTEN", alias: "BE", desc: "Titel, =Anlage, +Ort, Index und Blattart des Blatts", own: true, run: () => openCurrentPageProps() },
   { id: "sheet.kind", label: "Blattart", cmd: "BLATTART", desc: "Blattart wählen: Automatisch, Elektro oder Prinzip (im Fenster Blatt-Eigenschaften)", own: true, run: () => openCurrentPageProps() },
-  { id: "sheet.template", label: "Als Vorlage sichern", cmd: "BLATTVORLAGE", desc: "Das Blatt als Dokument (.ewd) sichern, z. B. als Vorlage für neue Blätter", own: true, run: () => void savePageTemplate(store.get().page || store.get().pages[0]?.num || 0) },
+  { id: "sheet.template", label: "Als Vorlage sichern", cmd: "BLATTVORLAGE", desc: "Das Blatt als Dokument sichern, z. B. als Vorlage für neue Blätter", own: true, run: () => void savePageTemplate(store.get().page || store.get().pages[0]?.num || 0) },
   { id: "file.recent", label: "Zuletzt geöffnet", cmd: "ZULETZT", desc: "Die zuletzt geöffneten Projekte", own: true, run: () => openPanel("file.recent") },
   { id: "cab.view", label: "Schaltschrank", cmd: "SCHALTSCHRANK", desc: "Schaltschrank-Ansicht anlegen, Geräte auf den Hutschienen verschieben, aktualisieren", own: true, run: () => openPanel("cab.view") },
   { id: "cab.update", label: "Schaltschrank aktualisieren", cmd: "SCHRANKAKTUALISIEREN", desc: "Geräte des Schranks, die noch auf keiner Schiene stehen, auf die Schienen setzen", stage: T4 },

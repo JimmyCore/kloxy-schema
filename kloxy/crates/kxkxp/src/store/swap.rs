@@ -4,7 +4,7 @@
 
 use super::{refused, Project};
 use crate::model;
-use kxmodel::edit::{Applied, Edit, EditError, History, Splice, Store, Symbol, Undo};
+use kxmodel::edit::{Applied, Edit, EditError, History, NewField, Splice, Store, Symbol, Undo};
 use kxmodel::placing::SymbolKind;
 use kxmodel::{ElementId, Field, Placement, Role, SheetId};
 
@@ -32,9 +32,6 @@ impl Project {
         if !kind.device || !same_group(&old, &kind) {
             return Err(EditError::Refused(format!("{} kann nicht durch {} ersetzt werden (andere Gruppe).", old.symbol_name.trim(), def.name)));
         }
-        if matches!(old.role, Role::Linked | Role::LinkedPart) {
-            return Err(refused("Die Ansicht eines Geräts zu tauschen"));
-        }
         let register = model::devices(&self.folder.data);
         let dependents = old.placement.map_or(0, |p| register.parts_of(p).count());
         if dependents > 0 {
@@ -51,6 +48,14 @@ impl Project {
     fn swap_steps(&mut self, sheet: SheetId, old: &Placement, symbol: &Symbol, kind: &SymbolKind) -> Result<Applied, EditError> {
         // the tag stays only for the same kind of device; another kind (lamp instead of motor) gets its own letter
         let tag = Some(old.tag()).filter(|t| old.role == Role::Main && old.family == kind.family && !t.trim_start_matches('-').is_empty());
+        // a principle symbol linked to a device is linked again, its fields where the old ones stood
+        let relink = old.master.filter(|_| old.role == Role::Linked && old.family.as_str().trim() == "Ger");
+        let fields: Vec<NewField> = old
+            .texts
+            .iter()
+            .filter(|t| matches!(t.field, Field::Tag | Field::Location | Field::Type | Field::Text(3)))
+            .filter_map(|t| t.at.map(|at| NewField { field: t.field.clone(), at, size: t.size.max(6.0) }))
+            .collect();
         self.apply(&Edit::Delete { sheet, ids: old.members.clone() })?;
         let placed = self.apply(&Edit::Place { sheet, symbol: symbol.clone(), at: old.at, tag, turn: vec![], splice: Splice::default() })?;
         let first = *placed.new.first().ok_or_else(|| refused("Das Symbol zu setzen"))?;
@@ -74,8 +79,12 @@ impl Project {
                 }
             }
         }
-        if !old.article.trim().is_empty() {
+        if !old.article.trim().is_empty() && relink.is_none() {
             self.apply(&Edit::SetArticle { sheet, device: first, article: old.article.trim().to_string() })?;
+        }
+        if let Some(master) = relink {
+            self.apply(&Edit::LinkPrinciple { sheet, view: first, master })?;
+            self.apply(&Edit::AddFields { sheet, view: first, fields })?;
         }
         Ok(placed)
     }

@@ -182,9 +182,36 @@ fn turn_figure(fig: &mut file::Figure, f: &dyn Fn(P) -> P, op: Op) {
     }
 }
 
-/// The box of a free element, `None` for one that cannot be turned here: a free text has no stored box.
+/// The box of a text: the one it has, else the one a new text of its size gets.
+fn text_box(at: P, area: Option<Rect>, text: &str, size: f64) -> Rect {
+    area.unwrap_or_else(|| {
+        let (w, h) = kxmodel::new_text_box(text, size);
+        [at[0], at[1], at[0] + w, at[1] + h]
+    })
+}
+
+/// Moves a text to where turning puts its box. It keeps its box and reads the way it did when it is mirrored or turned
+/// half; a quarter turn turns it.
+fn turn_text(at: &mut P, text: &str, look: &mut file::TextLook, area: &mut Option<Rect>, m: &dyn Fn(P) -> P, op: Op) {
+    let old = text_box(*at, *area, text, look.size_pt);
+    let new = centre_box(m, old);
+    // a point of its own (not the corner of the box) moves as it is
+    *at = if *at == [old[0], old[1]] { [new[0], new[1]] } else { m(*at) };
+    if area.is_some() {
+        *area = Some(new);
+    }
+    let quarter = match op {
+        Op::Rot90 => 90.0,
+        Op::Rot270 => 270.0,
+        _ => 0.0,
+    };
+    look.turn_deg = (look.turn_deg + quarter).rem_euclid(360.0);
+}
+
+/// The box of a free element, `None` for one that cannot be turned here: a form part has only its outline, no shape.
 fn free_box(i: &Item) -> Result<Rect, EditError> {
     match i {
+        Item::Text { at, text, look, area, .. } | Item::DeviceText { at: Some(at), text, look, area, .. } => Ok(text_box(*at, *area, text, look.size_pt)),
         Item::Wire { a, b, .. } | Item::Line { a, b, .. } => Ok(corners(*a, *b)),
         Item::Junction { at, .. } => Ok([at[0], at[1], at[0], at[1]]),
         Item::Shape { figure, outline: o, .. } => Ok(o.or_else(|| super::outline(&figure_model(figure))).unwrap_or_default()),
@@ -255,6 +282,7 @@ pub(super) fn turn(f: &mut SheetFile, ids: &[kxmodel::ElementId], t: Turn) -> Re
                 *outline = Some(corners(*a, *b));
             }
             Item::Junction { at, .. } => *at = m(*at),
+            Item::Text { at, text, look, area, .. } | Item::DeviceText { at: Some(at), text, look, area, .. } => turn_text(at, text, look, area, &m, op),
             Item::Shape { figure, outline: o, .. } => {
                 turn_figure(figure, &m, op);
                 *o = outline(&figure_model(figure));
