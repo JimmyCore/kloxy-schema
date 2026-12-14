@@ -5,7 +5,7 @@ use kxmodel::edit::{Edit, Look};
 
 pub(super) fn page_styles(ctx: &mut ToolCtx, a: args::OnPage) -> ToolResult {
     let p = a.page.unwrap_or(ctx.page);
-    let s = ctx.session.as_mut().ok_or("Kein Dokument geöffnet")?;
+    let s = ewf_of(&mut *ctx.session, &*ctx.kloxy)?;
     s.ensure_loaded(p).map_err(|_| format!("Blatt {p} gibt es nicht"))?;
     let doc = s.doc(p).ok_or("Blatt nicht gefunden")?;
     Ok((style_summary(doc, p), format!("Stile von Blatt {p} gelesen")))
@@ -32,7 +32,7 @@ pub(super) fn match_style(ctx: &mut ToolCtx, a: args::MatchStyle) -> ToolResult 
     }
     let texts = a.what.is_empty() || a.what.contains(&args::StylePart::Texte);
     let wires = a.what.is_empty() || a.what.contains(&args::StylePart::Leitungen);
-    let s = ctx.session.as_mut().ok_or("Kein Dokument geöffnet")?;
+    let s = ewf_of(&mut *ctx.session, &*ctx.kloxy)?;
     for l in &likes {
         s.ensure_loaded(*l).map_err(|_| format!("Blatt {l} gibt es nicht"))?;
     }
@@ -162,7 +162,8 @@ pub(super) fn match_style(ctx: &mut ToolCtx, a: args::MatchStyle) -> ToolResult 
 pub(super) fn set_style(ctx: &mut ToolCtx, a: args::SetStyle) -> ToolResult {
     ctx.ensure_proposal()?;
     let page = ctx.page;
-    let ids = ids_of(ctx.session.as_ref(), page, &a.handles)?;
+    let model = ewf_of(&mut *ctx.session, &*ctx.kloxy)?.model(page).ok_or("Blatt nicht gefunden")?;
+    let ids = ids_of(&model, page, &a.handles)?;
     let (size, bold) = (a.size, a.bold);
     let font = a.font.as_deref().map(str::trim).filter(|f| !f.is_empty()).map(String::from);
     let kind = a.kind.map(|k| k.code());
@@ -172,7 +173,7 @@ pub(super) fn set_style(ctx: &mut ToolCtx, a: args::SetStyle) -> ToolResult {
     if size.is_some_and(|z| !(3.0..=96.0).contains(&z)) {
         return Err("'size' ist die Schriftgrösse in pt (3 bis 96).".into());
     }
-    let s = ctx.session.as_mut().ok_or("Kein Dokument geöffnet")?;
+    let s = ewf_of(&mut *ctx.session, &*ctx.kloxy)?;
     let doc = s.doc(page).ok_or("Blatt nicht gefunden")?;
     // targets: a text itself, or for a device its texts (all, or only the kind `kind`)
     let m = kxewf::model::sheet(doc);

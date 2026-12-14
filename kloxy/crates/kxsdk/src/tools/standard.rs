@@ -5,7 +5,7 @@ use super::*;
 pub(super) fn check_standard(ctx: &mut ToolCtx, a: args::OnPage) -> ToolResult {
     let std = ctx.standard.clone().ok_or("Kein Firmenstandard eingerichtet (Einstellungen › Firmenstandard)")?;
     let p = a.page.unwrap_or(ctx.page);
-    let s = ctx.session.as_mut().ok_or("Kein Dokument geöffnet")?;
+    let s = ewf_of(&mut *ctx.session, &*ctx.kloxy)?;
     s.ensure_loaded(p).map_err(|e| e.to_string())?;
     let find = |id: &str| find_symbol(ctx.libs, id);
     let found: Vec<crate::standard::drawing::StdFinding> = crate::standard::drawing::check_with(&std, s, &find).into_iter().filter(|f| f.page == p).collect();
@@ -28,7 +28,7 @@ pub(super) fn fix_standard(ctx: &mut ToolCtx, a: args::FixStandard) -> ToolResul
     let page = ctx.page;
     let std = ctx.standard.clone().ok_or("Kein Firmenstandard eingerichtet (Einstellungen › Firmenstandard)")?;
     let rule = a.rule.map(|r| r.trim().to_lowercase()).filter(|r| !r.is_empty());
-    let s = ctx.session.as_mut().ok_or("Kein Dokument geöffnet")?;
+    let s = ewf_of(&mut *ctx.session, &*ctx.kloxy)?;
     let find = |id: &str| find_symbol(ctx.libs, id);
     let fixes: Vec<crate::standard::drawing::StdFix> = crate::standard::drawing::check_with(&std, s, &find)
         .into_iter()

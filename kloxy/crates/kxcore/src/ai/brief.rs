@@ -51,7 +51,7 @@ impl Workspace {
         let s = self.doc.session.as_mut()?;
         s.ensure_loaded(page).ok()?;
         let doc = s.doc(page)?;
-        let a = base.for_page(doc);
+        let a = base.for_page(&kxewf::model::sheet(doc));
         // placed by hand, a package joins the terminal row of the sheet wherever it lies; the AI keeps to the layout
         // of the project (a distorted sheet is no model)
         let h = doc.header();
@@ -75,7 +75,7 @@ impl Workspace {
         let s = self.doc.session.as_mut()?;
         s.ensure_loaded(page).ok()?;
         let doc = s.doc(page)?;
-        Some(base.for_page(doc).y(&doc.header(), kxsdk::standard::sheet_layout::Band::Protect))
+        Some(base.for_page(&kxewf::model::sheet(doc)).y(&doc.header(), kxsdk::standard::sheet_layout::Band::Protect))
     }
 
     /// Text of the task brief for the system prompt of a drawing agent that starts on sheet `page`.
@@ -127,7 +127,7 @@ impl Workspace {
         let mut line = format!(" Blatt {page} „{}“: {}", title.trim(), kxsdk::standard::sheet_layout::page_state(doc));
         // own heights of the sheet where the tools follow them (same source as `for_page` in the tools)
         let h = doc.header();
-        let own = base.for_page(doc);
+        let own = base.for_page(&kxewf::model::sheet(doc));
         use kxsdk::standard::sheet_layout::Band;
         let differ: Vec<String> = [Band::Protect, Band::Switch, Band::Terminals, Band::Cable, Band::Field]
             .into_iter()

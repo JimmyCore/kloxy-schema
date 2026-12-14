@@ -2,7 +2,7 @@
 
 use super::band::Band;
 use super::learn::{mode, sample};
-use kxewf::doc::{Doc, PageHeader};
+use kxmodel::{PageHeader, Sheet};
 use serde::{Deserialize, Serialize};
 
 /// The layout: height per band above the lower edge of the drawing frame.
@@ -116,8 +116,8 @@ impl Aufbau {
 
     /// The layout for a specific sheet: if the sheet itself already has at least two symbols of a band at one height,
     /// that height applies (new things line up); otherwise the layout of the project.
-    pub fn for_page(&self, doc: &Doc) -> Aufbau {
-        let h = doc.header();
+    pub fn for_page(&self, m: &Sheet) -> Aufbau {
+        let h = m.header.clone();
         let mut out = self.clone();
         if h.frame[3] <= 200.0 {
             return out;
@@ -132,7 +132,7 @@ impl Aufbau {
         // Own heights of the sheet: if a height is uniform in the project (read), the sheet's height only counts as a
         // variation (up to 60 pt off), so that a misdrawn sheet does not become the model for new things. If it is not
         // (default, non-uniform project), the sheet's own row applies: new things line up next to what exists.
-        let own = sample(doc, &h);
+        let own = sample(m, &h);
         let mut from_sheet: Vec<Band> = Vec::new();
         for b in Band::ALL {
             if let Some((v, n)) = mode(own.iter().filter(|s| s.0 == b).map(|s| s.1)) {
@@ -157,18 +157,18 @@ impl Aufbau {
 
     /// Height a symbol of kind `kind` belongs at on this sheet when the model names `y`. Terminals stay on an existing
     /// row near `y` (a deliberate second row). `None`: the kind has no fixed height.
-    pub fn place_y(&self, doc: &Doc, kind: &str, y: f64) -> Option<(f64, Band)> {
+    pub fn place_y(&self, m: &Sheet, kind: &str, y: f64) -> Option<(f64, Band)> {
         let b = Band::of_kind(kind)?;
         if b == Band::Rails {
             return None;
         }
-        let h = doc.header();
+        let h = m.header.clone();
         if h.frame[3] <= 200.0 {
             return None;
         }
-        let mut want = self.for_page(doc).y(&h, b);
+        let mut want = self.for_page(m).y(&h, b);
         if b == Band::Terminals {
-            let near = kxewf::model::sheet(doc).terminal_rows().into_iter().map(|r| r.0).filter(|r| (r - y).abs() <= 30.0).min_by(|a, c| (a - y).abs().total_cmp(&(c - y).abs()));
+            let near = m.terminal_rows().into_iter().map(|r| r.0).filter(|r| (r - y).abs() <= 30.0).min_by(|a, c| (a - y).abs().total_cmp(&(c - y).abs()));
             if let Some(r) = near {
                 want = r;
             }

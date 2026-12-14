@@ -5,8 +5,7 @@
 
 use crate::geom::P;
 use crate::wiring::linemode::{route_clear, Keep};
-use kxewf::session::Session;
-use kxmodel::edit::Edit;
+use kxmodel::edit::{Book, Edit, History, Schematic};
 use kxmodel::{ElementId, End, Sheet};
 
 /// A pin on the page.
@@ -24,7 +23,7 @@ fn norm(tag: &str) -> String {
 }
 
 /// Tag of a representation on the page: its own, otherwise the device's (contacts show none).
-fn tag_of(s: &Session, page: i64, d: &kxmodel::Placement) -> String {
+fn tag_of(s: &dyn Book, page: i64, d: &kxmodel::Placement) -> String {
     let own = d.tag();
     if !own.is_empty() {
         return own;
@@ -32,11 +31,17 @@ fn tag_of(s: &Session, page: i64, d: &kxmodel::Placement) -> String {
     d.placement.map(|p| s.tag_of(p, page)).filter(|t| !t.starts_with("Sym ")).unwrap_or_default()
 }
 
+/// The model of sheet `page`.
+fn model_of<S: Schematic + ?Sized>(s: &mut S, page: i64) -> Result<std::sync::Arc<Sheet>, String> {
+    let id = s.open_sheet(page).ok_or("Blatt nicht gefunden")?;
+    s.sheet(id).ok_or_else(|| "Blatt nicht gefunden".to_string())
+}
+
 /// The pins `name` (`-K1:13`, `K1:13`) means on the page. A terminal can have the same name at the top and
 /// the bottom; then there are two. If a conductor with a free end hangs on the pin (the wires above the terminals of a
 /// field feeder), the point lies there: the connection is made at the open end. An error says which devices or
 /// pins exist.
-pub fn find_pins(s: &Session, page: i64, m: &Sheet, name: &str) -> Result<Vec<PinAt>, String> {
+pub fn find_pins(s: &dyn Book, page: i64, m: &Sheet, name: &str) -> Result<Vec<PinAt>, String> {
     let (tag, pin) = name.rsplit_once(':').ok_or_else(|| format!("'{name}': Anschluss als Kennzeichen:Anschluss angeben, z. B. '-K1:13'"))?;
     let (want, pin) = (norm(tag), pin.trim());
     if want.is_empty() || pin.is_empty() {
@@ -91,7 +96,7 @@ enum Named {
     Rail(crate::wiring::kits::Rail),
 }
 
-fn named(s: &Session, page: i64, m: &Sheet, rails: &[crate::wiring::kits::Rail], name: &str) -> Result<Named, String> {
+fn named(s: &dyn Book, page: i64, m: &Sheet, rails: &[crate::wiring::kits::Rail], name: &str) -> Result<Named, String> {
     if name.contains(':') {
         return find_pins(s, page, m, name).map(Named::Pins);
     }
@@ -123,8 +128,8 @@ struct Target {
 /// a pin and a rail (`L+`; the wire meets it perpendicular, with a junction). If both are already
 /// in the same net: error. If no free path is found or the path touched another net, the page stays
 /// unchanged.
-pub fn connect(s: &mut Session, page: i64, from: &str, to: &str, style: &kxewf::style::Style, grid: f64) -> Result<Drawn, String> {
-    let m = s.model(page).ok_or("Blatt nicht gefunden")?;
+pub fn connect<S: Schematic + History>(s: &mut S, page: i64, from: &str, to: &str, style: &kxewf::style::Style, grid: f64) -> Result<Drawn, String> {
+    let m = model_of(s, page)?;
     let rails = crate::wiring::kits::rails_of(&m);
     let (ea, ec) = (named(s, page, &m, &rails, from)?, named(s, page, &m, &rails, to)?);
     // (pin, targets, target listed first?)
@@ -179,7 +184,7 @@ pub fn connect(s: &mut Session, page: i64, from: &str, to: &str, style: &kxewf::
     let length = |p: &[P]| p.windows(2).map(|w| dist(w[0], w[1])).sum::<f64>();
     routed.sort_by(|p, q| p.3.len().cmp(&q.3.len()).then(length(&p.3).total_cmp(&length(&q.3))));
     for (a, c, allowed, path) in routed {
-        let tx = s.begin();
+        let mark = s.mark();
         let pieces: Vec<(P, P)> = path.windows(2).map(|w| (w[0], w[1])).collect();
         let mut ids = crate::ops::add_wires(s, page, &pieces, Some(style), false);
         if c.junction {
@@ -188,7 +193,7 @@ pub fn connect(s: &mut Session, page: i64, from: &str, to: &str, style: &kxewf::
             }
         }
         // check on the model: the conductor starts at the pin, ends at the target, and its net has only the allowed pins
-        let after = s.model(page).ok_or("Blatt nicht gefunden")?;
+        let after = model_of(s, page)?;
         let ok = ids.first().and_then(|w| after.conductor_of(*w)).is_some_and(|k| {
             let ends = [k.a, k.b];
             let at_target = match c.pin {
@@ -198,7 +203,7 @@ pub fn connect(s: &mut Session, page: i64, from: &str, to: &str, style: &kxewf::
             k.touches(End::Pin(a.id)) && at_target && after.nets.get(k.net).is_some_and(|n| n.pins.iter().all(|p| allowed.binary_search(p).is_ok()))
         });
         if !ok {
-            tx.rollback(s);
+            s.rewind(mark);
             continue;
         }
         let (from, to) = names(a, c);

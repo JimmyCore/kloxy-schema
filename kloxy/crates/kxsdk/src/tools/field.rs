@@ -42,10 +42,10 @@ pub(super) fn place_field_feeder(ctx: &mut ToolCtx, a: args::PlaceFieldFeeder) -
         Some(p) => Some(loaded(ctx, p)?),
         None => None,
     };
-    let s = ctx.session.as_mut().ok_or("Kein Dokument geöffnet")?;
+    let s = ewf_of(&mut *ctx.session, &*ctx.kloxy)?;
     s.ensure_loaded(page).map_err(|e| e.to_string())?;
     // page layout of this page (terminal line, cable and device below)
-    let lay = ctx.layout.as_ref().and_then(|l| s.doc(page).map(|d| l.for_page(d)));
+    let lay = ctx.layout.as_ref().and_then(|l| s.model(page).map(|m| l.for_page(&m)));
     let head = s.doc(page).map(|d| d.header()).ok_or("Blatt nicht gefunden")?;
     let (zero, minx) = (head.zero, fp.pins.iter().map(|p| p.1[0]).fold(f64::MAX, f64::min));
     // pins of library devices lie on the 10 pt grid from the page's origin
@@ -73,8 +73,8 @@ pub(super) fn place_field_feeder(ctx: &mut ToolCtx, a: args::PlaceFieldFeeder) -
         }
     }
     let lowest = k - bands.device - 60.0;
-    within_paper(Some(&*s), page, lx, k + crate::wiring::feeder::STUB)?;
-    within_paper(Some(&*s), page, lx, lowest)?;
+    within_paper(&head, lx, k + crate::wiring::feeder::STUB)?;
+    within_paper(&head, lx, lowest)?;
     let names: Vec<String> = pl.xs.iter().map(|px| fp.pins.iter().find(|p| ((pl.device[0] + p.1[0]) - px).abs() < 0.01).map(|p| p.0.trim().to_string()).unwrap_or_default()).collect();
     let sym = crate::ops::symbol;
     let syms = crate::wiring::feeder::FieldSyms {

@@ -5,19 +5,19 @@ use super::band::Band;
 use super::learn::mode;
 use kxewf::doc::Doc;
 use kxewf::model;
+use kxmodel::Sheet;
 use std::collections::BTreeMap;
 
 /// Devices (from id `from`) that are not at the height of their kind: (id, message). For checking a proposal:
 /// `from` = smallest new id (`Tx::new_from`).
-pub fn check(aufbau: &Aufbau, doc: &Doc, from: kxmodel::ElementId) -> Vec<(kxmodel::ElementId, String)> {
-    let h = doc.header();
+pub fn check(aufbau: &Aufbau, m: &Sheet, from: kxmodel::ElementId) -> Vec<(kxmodel::ElementId, String)> {
+    let h = m.header.clone();
     if h.frame[3] <= 200.0 {
         return Vec::new();
     }
-    let rows: Vec<f64> = kxewf::model::sheet(doc).terminal_rows().into_iter().filter(|r| r.1.len() >= 2).map(|r| r.0).collect();
-    let page = aufbau.for_page(doc);
+    let rows: Vec<f64> = m.terminal_rows().into_iter().filter(|r| r.1.len() >= 2).map(|r| r.0).collect();
+    let page = aufbau.for_page(m);
     let mut out = Vec::new();
-    let m = model::sheet(doc);
     for d in m.devices.iter().filter(|d| d.id >= from) {
         let Some(band) = Band::of(d.class, d.role) else { continue };
         if band == Band::Rails {
@@ -42,7 +42,7 @@ pub fn deviations(aufbau: &Aufbau, doc: &Doc) -> Option<String> {
     if h.frame[3] <= 200.0 {
         return None;
     }
-    let page = aufbau.for_page(doc);
+    let page = aufbau.for_page(&model::sheet(doc));
     let mut by: BTreeMap<Band, Vec<f64>> = BTreeMap::new();
     for d in &model::sheet(doc).devices {
         let Some(band) = Band::of(d.class, d.role) else { continue };

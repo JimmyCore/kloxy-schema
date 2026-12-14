@@ -142,7 +142,7 @@ impl Document {
     }
 
     /// The findings of the standard over all sheets. The style of symbols is checked on EWF only.
-    fn std_findings(&mut self, std: &Standard) -> Result<Vec<StdFinding>, String> {
+    pub(crate) fn std_findings(&mut self, std: &Standard) -> Result<Vec<StdFinding>, String> {
         if !self.is_open() {
             return Err("Kein Schema geöffnet.".into());
         }

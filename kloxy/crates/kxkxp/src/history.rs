@@ -11,7 +11,7 @@ use crate::model;
 use crate::store::Project;
 use kxmodel::edit::{merge_order, History, Undo};
 use kxmodel::op::{self, CableAct, Change};
-use kxmodel::{Aggregate, DpMarks, PlantModel, PrincipleLabel};
+use kxmodel::{Aggregate, DpMarks, ElementId, PlantModel, PrincipleLabel};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::hash::Hash;
 
@@ -101,6 +101,8 @@ impl<K: Clone + Eq + Hash, T: Clone + PartialEq> Keyed<K, T> {
 /// What changed on one sheet.
 struct SheetStep {
     sheet: u32,
+    /// its number when the change was made
+    page: i64,
     items: Keyed<u32, Item>,
     /// drawing order before, after
     order: (Vec<u32>, Vec<u32>),
@@ -199,6 +201,11 @@ fn head_rest(h: &SheetHead) -> SheetHead {
     h
 }
 
+/// The ids of the elements an item is made of: the parts of a device, everything else itself.
+fn touched_ids(i: &Item) -> Vec<u32> {
+    drawn_ids(i)
+}
+
 /// The ids an item has in the drawing order: a device its parts, everything else itself.
 fn drawn_ids(i: &Item) -> Vec<u32> {
     match i {
@@ -209,7 +216,13 @@ fn drawn_ids(i: &Item) -> Vec<u32> {
 
 fn sheet_step(a: &SheetFile, b: &SheetFile) -> Option<SheetStep> {
     let (ha, hb) = (head_rest(&a.head), head_rest(&b.head));
-    let step = SheetStep { sheet: b.head.id, items: Keyed::between(&a.items, &b.items, Item::id), order: (a.head.order.clone(), b.head.order.clone()), head: (ha != hb).then(|| Box::new((ha, hb))) };
+    let step = SheetStep {
+        sheet: b.head.id,
+        page: b.head.number,
+        items: Keyed::between(&a.items, &b.items, Item::id),
+        order: (a.head.order.clone(), b.head.order.clone()),
+        head: (ha != hb).then(|| Box::new((ha, hb))),
+    };
     (!step.items.is_empty() || step.order.0 != step.order.1 || step.head.is_some()).then_some(step)
 }
 
@@ -319,9 +332,82 @@ impl Project {
     }
 }
 
+impl Mark {
+    /// Is `other` the same state? A sheet read in only one of the two marks does not count: reading changes nothing.
+    fn same(&self, other: &Mark) -> bool {
+        self.book == other.book
+            && self.texts == other.texts
+            && self.rule == other.rule
+            && self.levels == other.levels
+            && self.tag_profile == other.tag_profile
+            && self.attributes == other.attributes
+            && self.logo == other.logo
+            && self.placements == other.placements
+            && self.devices == other.devices
+            && self.cables == other.cables
+            && self.symbols == other.symbols
+            && self.plant == other.plant
+            && self.sheets.iter().all(|(id, a)| other.sheets.get(id).is_none_or(|b| a == b))
+    }
+}
+
+impl Project {
+    /// The sheet `id` as it was at `mark`: the one kept then, else as it is stored.
+    fn sheet_at(&self, mark: &Mark, id: u32) -> Option<SheetFile> {
+        mark.sheets.get(&id).cloned().or_else(|| self.folder.stored(id))
+    }
+}
+
 impl History for Project {
     type Mark = Mark;
     type Step = Step;
+
+    fn same_state(a: &Mark, b: &Mark) -> bool {
+        a.same(b)
+    }
+
+    fn rewind(&mut self, mark: Mark) {
+        let back = self.since(&mark);
+        back.revert(self);
+    }
+
+    fn changes_since(&self, mark: &Mark) -> Vec<Change> {
+        self.since(mark).changes
+    }
+
+    fn sheets_at(mark: &Mark) -> Vec<(i64, String)> {
+        mark.book.iter().map(|s| (s.number, mark.sheets.get(&s.id).map(|f| f.head.title.clone()).unwrap_or_default())).collect()
+    }
+
+    fn model_at(&self, mark: &Mark, page: i64) -> Option<std::sync::Arc<kxmodel::Sheet>> {
+        let id = mark.book.iter().find(|s| s.number == page)?.id;
+        let file = self.sheet_at(mark, id)?;
+        let mut data = self.folder.data.clone();
+        data.placements = mark.placements.clone();
+        data.devices = mark.devices.clone();
+        data.cables = mark.cables.clone();
+        data.symbols = mark.symbols.clone();
+        Some(std::sync::Arc::new(model::sheet(&file, &data)))
+    }
+
+    fn changed_pages(&self, mark: &Mark) -> Vec<i64> {
+        let was: HashSet<u32> = mark.book.iter().map(|s| s.id).collect();
+        let mut pages: Vec<i64> = self
+            .folder
+            .data
+            .project
+            .sheets
+            .iter()
+            .filter(|e| match self.folder.loaded(e.id) {
+                Some(b) if was.contains(&e.id) => self.sheet_at(mark, e.id).is_none_or(|a| sheet_step(&a, b).is_some()),
+                Some(_) => true,
+                None => false,
+            })
+            .map(|e| e.number)
+            .collect();
+        pages.sort();
+        pages
+    }
 
     fn mark(&self) -> Mark {
         let data = &self.folder.data;
@@ -417,6 +503,19 @@ impl Undo<Project> for Step {
         self.changes.clone()
     }
 
+    fn touched(&self) -> Vec<(i64, ElementId)> {
+        let mut out = Vec::new();
+        for s in &self.sheets {
+            let items = s.items.gone.iter().chain(&s.items.new).chain(s.items.changed.iter().map(|(_, b)| b));
+            out.extend(items.flat_map(touched_ids).map(|id| (s.page, ElementId::from_u32(id))));
+        }
+        // a sheet that came or went with everything on it
+        for f in self.came.iter().chain(&self.gone) {
+            out.extend(f.items.iter().flat_map(touched_ids).map(|id| (f.head.number, ElementId::from_u32(id))));
+        }
+        out
+    }
+
     fn is_empty(&self) -> bool {
         self.book.is_empty()
             && self.texts.is_none()
@@ -431,5 +530,37 @@ impl Undo<Project> for Step {
             && self.cables.is_empty()
             && self.symbols.is_empty()
             && self.plant.is_none()
+    }
+}
+
+/// Several changes that undo and redo as one: the parts in the order they were made. Taking back goes newest first.
+#[derive(Default)]
+pub struct Chain(pub Vec<Step>);
+
+impl Undo<Project> for Chain {
+    fn revert(&self, p: &mut Project) -> usize {
+        self.0.iter().rev().map(|s| s.revert(p)).sum()
+    }
+
+    fn apply(&self, p: &mut Project) -> usize {
+        self.0.iter().map(|s| s.apply(p)).sum()
+    }
+
+    fn changes(&self) -> Vec<Change> {
+        self.0.iter().flat_map(|s| s.changes()).collect()
+    }
+
+    fn touched(&self) -> Vec<(i64, ElementId)> {
+        self.0.iter().flat_map(|s| s.touched()).collect()
+    }
+
+    fn is_empty(&self) -> bool {
+        self.0.iter().all(|s| s.is_empty())
+    }
+}
+
+impl From<Step> for Chain {
+    fn from(step: Step) -> Chain {
+        Chain(vec![step])
     }
 }

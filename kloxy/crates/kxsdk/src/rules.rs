@@ -10,6 +10,7 @@
 pub mod wiring;
 
 use kxewf::session::{Before, Session};
+use kxmodel::edit::{History, Schematic};
 use kxmodel::op::{self, Act, Elem};
 use kxmodel::{ElementId, Placement, PlacementId, Sheet};
 
@@ -61,6 +62,18 @@ pub fn check(s: &Session, before: &Before) -> Result<(), Refusal> {
         if let Some(r) = was().and_then(|w| joins_nets(page, w, &now, &strip_tag)) {
             return Err(r);
         }
+    }
+    Ok(())
+}
+
+/// [`check`] for any store: what changed since `mark`, sheet by sheet. `strip_tag` names the device a placement without
+/// a tag of its own belongs to (see [`check_sheet`]).
+pub fn check_since<S: History + Schematic>(s: &mut S, mark: &S::Mark, strip_tag: &dyn Fn(&S, PlacementId) -> Option<String>) -> Result<(), Refusal> {
+    for page in s.changed_pages(mark) {
+        let Some(id) = s.open_sheet(page) else { continue };
+        let Some(now) = s.sheet(id) else { continue };
+        let was = s.model_at(mark, page);
+        check_sheet(page, was.as_deref(), &now, &|p| strip_tag(s, p))?;
     }
     Ok(())
 }

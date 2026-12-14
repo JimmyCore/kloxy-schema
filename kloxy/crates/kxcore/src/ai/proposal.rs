@@ -14,11 +14,13 @@ impl Workspace {
 
     /// What the gate says before accepting: `Ok` = nothing new, `Err` = the new findings.
     pub fn gate_state(&mut self) -> Result<(), Vec<String>> {
-        let std = self.doc.std_load();
-        let libs = self.doc.book.libraries();
-        let new = match (&self.doc.proposal.current, self.doc.session.as_mut()) {
-            (Some(p), Some(s)) => p.new_findings(s, std.as_ref(), libs),
-            _ => Vec::new(),
+        let new = match self.doc.proposal.current.take() {
+            Some(p) => {
+                let new = self.doc.proposal_findings(&p);
+                self.doc.proposal.current = Some(p);
+                new
+            }
+            None => Vec::new(),
         };
         if new.is_empty() {
             Ok(())
@@ -54,9 +56,7 @@ impl Workspace {
     /// then stand in the history and in the check).
     pub fn accept_proposal_with(&mut self, force: bool) -> Result<String, String> {
         let Some(p) = self.doc.proposal.current.take() else { return Err("Kein Vorschlag offen.".into()) };
-        let std = self.doc.std_load();
-        let libs = self.doc.book.libraries();
-        let new: Vec<String> = self.doc.session.as_mut().map(|s| p.new_findings(s, std.as_ref(), libs)).unwrap_or_default();
+        let new = self.doc.proposal_findings(&p);
         let forced = if force && !new.is_empty() { format!(" Trotz {} neuer Befunde übernommen (z. B. {}); sie stehen in der Prüfung.", new.len(), new[0]) } else { String::new() };
         if !new.is_empty() && !force {
             let msg = format!("Übernehmen gesperrt: die Prüfung meldet {} neue Befunde, z. B. {}", new.len(), new[0]);
@@ -67,18 +67,13 @@ impl Workspace {
             self.ai.bump();
             return Err(msg);
         }
-        let c = self.doc.session.as_ref().map(|s| p.count(s)).unwrap_or_default();
+        let c = self.doc.proposal_count(&p);
         let page = p.page;
         let (agent, session_id) = (p.agent.clone(), p.session_id);
-        self.doc.push_done(p.ai);
         // what the AI changed in the project file belongs to the same step
         let project = std::mem::take(&mut self.doc.proposal.project);
-        self.doc.record_project(project);
+        self.doc.accept_steps(p, project);
         self.doc.proposal.fixed.clear();
-        // tags by path (when on and not frozen): the new things get them at once, in the same step
-        if self.doc.apply_tag_rule().is_some_and(|r| !r.renamed.is_empty()) {
-            self.doc.touch_all();
-        }
         let n = c.added;
         let extra = match (c.removed, c.changed) {
             (0, 0) => String::new(),
@@ -105,7 +100,8 @@ impl Workspace {
         let warn = self.ver_note(Note { ai: true, move_head: false, ..Note::new(VerKind::Verworfen, &title, &agent) }).map(|n| format!(" {n}"));
         // taking back is not a step of the user
         let paused = self.doc.pause_step();
-        let kept = self.doc.session.as_mut().map(|s| p.discard(s)).unwrap_or(0);
+        let kept = self.doc.proposal_discard(p);
+        self.doc.kloxy_unchanged_since(self.doc.proposal.started_at, self.doc.proposal.started_unsaved);
         let project = std::mem::take(&mut self.doc.proposal.project);
         self.doc.merge_project(&project, false);
         let typed = std::mem::take(&mut self.doc.proposal.fixed);
@@ -116,8 +112,7 @@ impl Workspace {
         self.view.clear_selection();
         self.finish_proposal_session(session_id, "Vorschlag verworfen.");
         // taking back can touch any page (e.g. new pages of the agent)
-        let nums: Vec<i64> = self.doc.session.as_ref().map(|s| s.pages.keys().copied().collect()).unwrap_or_default();
-        for n in nums {
+        for n in self.doc.loaded_pages() {
             self.doc.touch(n);
             self.ai.changed_pages.insert(n);
         }

@@ -7,8 +7,8 @@ use kxmodel::edit::{Book, EditError, History, Schematic, Store, Undo};
 /// [`Document::step_mark`]).
 #[derive(Default)]
 pub(crate) struct KloxySteps {
-    pub(super) undo: Vec<(u64, kxkxp::history::Step)>,
-    pub(super) redo: Vec<(u64, kxkxp::history::Step)>,
+    pub(super) undo: Vec<(u64, kxkxp::history::Chain)>,
+    pub(super) redo: Vec<(u64, kxkxp::history::Chain)>,
     /// changed since the last save (an undo back to the saved state counts as a change)
     pub(super) dirty: bool,
     /// the changes of the project file that belong to a step, by its number
@@ -53,6 +53,19 @@ impl Document {
     /// Number of the top undo step of a kloxy project, 0 without one.
     pub(crate) fn kloxy_mark(&self) -> u64 {
         self.kloxy_steps.undo.last().map(|s| s.0).unwrap_or(0)
+    }
+
+    /// A kloxy project changed outside an undo step (the AI's proposal): it counts as unsaved.
+    pub(crate) fn kloxy_changed(&mut self) {
+        self.kloxy_steps.dirty = true;
+    }
+
+    /// What a discarded proposal leaves of the unsaved state of a kloxy project: as it was when the proposal began,
+    /// unless the user did something since.
+    pub(crate) fn kloxy_unchanged_since(&mut self, step: u64, unsaved: bool) {
+        if self.kloxy.is_some() && self.kloxy_mark() == step {
+            self.kloxy_steps.dirty = unsaved;
+        }
     }
 
     /// Forgets the step an undo just put on the redo list of a kloxy project.
@@ -173,7 +186,7 @@ impl Document {
                             self.step_seq
                         }
                     };
-                    self.kloxy_steps.undo.push((id, step));
+                    self.kloxy_steps.undo.push((id, step.into()));
                     self.kloxy_steps.forget_redo();
                     self.kloxy_steps.dirty = true;
                     self.follow.tag_renames.extend(renamed);
@@ -235,7 +248,7 @@ impl Document {
 }
 
 /// Tagging by path after an edit on a kloxy project, when the project has the rule.
-fn tag_by_path(k: &mut kxkxp::store::Project, rule: Option<&kxkxp::file::PathTags>) -> Result<kxmodel::pathtags::PathTagReport, EditError> {
+pub(super) fn tag_by_path(k: &mut kxkxp::store::Project, rule: Option<&kxkxp::file::PathTags>) -> Result<kxmodel::pathtags::PathTagReport, EditError> {
     match rule {
         Some(r) => kxsdk::pathtags::apply(k, &r.fixed(), &r.options()),
         None => Ok(Default::default()),

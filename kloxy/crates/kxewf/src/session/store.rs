@@ -411,17 +411,45 @@ impl Book for Session {
 /// Why an EWF project refuses a cable without a sheet.
 pub const EWF_CABLES: &str = "In EWF-Projekten steht ein Kabel als Kabelsymbol auf einem Blatt: Kabel in der Liste anlegen, ändern oder löschen geht nur in kloxy-Projekten.";
 
-/// Undo steps of a session are its snapshots and the deltas between them.
+/// Undo steps of a session are its transactions (the state before, light) and the deltas between them.
 impl History for Session {
-    type Mark = super::Snapshot;
+    type Mark = super::Tx;
     type Step = super::Delta;
 
-    fn mark(&self) -> super::Snapshot {
-        self.snapshot()
+    fn mark(&self) -> super::Tx {
+        self.begin()
     }
 
-    fn since(&self, mark: &super::Snapshot) -> super::Delta {
-        super::Delta::between(mark, &self.snapshot())
+    fn since(&self, mark: &super::Tx) -> super::Delta {
+        mark.delta(self)
+    }
+
+    fn same_state(a: &super::Tx, b: &super::Tx) -> bool {
+        a.start().same_as(b.start())
+    }
+
+    fn rewind(&mut self, mark: super::Tx) {
+        mark.rollback(self)
+    }
+
+    fn changes_since(&self, mark: &super::Tx) -> Vec<kxmodel::op::Change> {
+        mark.changes(self)
+    }
+
+    fn sheets_at(mark: &super::Tx) -> Vec<(i64, String)> {
+        mark.sheets()
+    }
+
+    fn model_at(&self, mark: &super::Tx, page: i64) -> Option<std::sync::Arc<kxmodel::Sheet>> {
+        mark.model(self, page)
+    }
+
+    fn changed_pages(&self, mark: &super::Tx) -> Vec<i64> {
+        mark.before().changed_pages(self)
+    }
+
+    fn settle(&mut self, mark: &super::Tx) {
+        mark.settle(self)
     }
 }
 
@@ -436,6 +464,10 @@ impl Undo<Session> for super::Delta {
 
     fn changes(&self) -> Vec<kxmodel::op::Change> {
         super::Delta::changes(self)
+    }
+
+    fn touched(&self) -> Vec<(i64, kxmodel::ElementId)> {
+        super::Delta::touched(self)
     }
 
     fn is_empty(&self) -> bool {

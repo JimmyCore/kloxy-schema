@@ -1,6 +1,7 @@
 //! One tool call of an agent: as a transaction, under the rules, recorded in the task's proposal.
 
 use super::register::{self, tool_word};
+use super::toolmark::ToolMark;
 use crate::workspace::Workspace;
 use kxagents::agents::Item;
 use kxagents::flow::Mode;
@@ -43,13 +44,11 @@ impl Workspace {
     pub(crate) fn run_logged(&mut self, si: usize, name: &str, input: &serde_json::Value) -> Result<(serde_json::Value, String), String> {
         // the user's running step ends here: the AI's change does not belong in it
         let paused = if register::reads(name) { None } else { self.doc.pause_step() };
-        let (r, tx) = self.run_ruled(si, name, input);
+        let (r, mark) = self.run_ruled(si, name, input);
         // what the tool did belongs to this task's proposal (discarding takes back exactly that)
-        let sid = self.ai.sessions.get(si).map(|s| s.id);
-        if let (Some(tx), Some(s)) = (&tx, self.doc.session.as_ref()) {
-            if let Some(p) = self.doc.proposal.current.as_mut().filter(|p| Some(p.session_id) == sid) {
-                p.record(tx, s);
-            }
+        if let Some(mark) = &mark {
+            let sid = self.ai.sessions.get(si).map(|s| s.id);
+            self.doc.tool_record(mark, sid);
         }
         self.doc.resume_step(paused);
         r
@@ -58,33 +57,33 @@ impl Workspace {
     /// A tool with the rules: if it breaks one, it is taken back completely and reports the rule.
     /// If it changed the schematic, the result lists what under `changes`. Also returns the transaction when there
     /// was one and the tool stayed. A single call (`run_logged`) and every call in a script go through here.
-    pub(crate) fn run_ruled(&mut self, si: usize, name: &str, input: &serde_json::Value) -> (Result<(serde_json::Value, String), String>, Option<kxewf::session::Tx>) {
-        let tx = if register::reads(name) { None } else { self.doc.session.as_ref().map(|s| s.begin()) };
-        let had_proposal = self.doc.proposal.current.is_some();
+    pub(crate) fn run_ruled(&mut self, si: usize, name: &str, input: &serde_json::Value) -> (Result<(serde_json::Value, String), String>, Option<ToolMark>) {
+        let mark = if register::reads(name) { None } else { self.doc.tool_mark() };
+        let (had_proposal, unsaved) = (self.doc.proposal.current.is_some(), self.doc.is_dirty());
         let mut r = self.run_tool(si, name, input);
         // rules in one place, as for the mouse: a tool that breaks one is taken back completely
-        let refusal = match (&tx, self.doc.session.as_ref()) {
-            (Some(tx), Some(s)) => kxsdk::rules::check(s, tx.before()).err(),
-            _ => None,
-        };
+        let refusal = mark.as_ref().and_then(|m| self.doc.tool_rules(m).err());
         if let Some(refusal) = refusal {
-            if let (Some(tx), Some(s)) = (tx, self.doc.session.as_mut()) {
-                tx.rollback(s);
+            if let Some(mark) = mark {
+                self.doc.tool_rollback(mark);
             }
             // a proposal created just for this tool is empty again
             if !had_proposal {
                 self.doc.proposal.current = None;
             }
-            self.doc.touch_all();
             return (Err(refusal.text), None);
         }
-        if let (Ok((serde_json::Value::Object(o), _)), Some(tx), Some(s)) = (&mut r, &tx, self.doc.session.as_ref()) {
-            let changes = tx.changes(s);
+        if !had_proposal && self.doc.proposal.current.is_some() {
+            self.doc.proposal.started_unsaved = unsaved;
+            self.doc.proposal.started_at = self.doc.kloxy_mark();
+        }
+        if let (Ok((serde_json::Value::Object(o), _)), Some(mark)) = (&mut r, &mark) {
+            let changes = self.doc.tool_changes(mark);
             if !changes.is_empty() {
                 o.insert("changes".into(), serde_json::json!(kxmodel::op::lines(&changes, CHANGE_LINES)));
             }
         }
-        (r, tx)
+        (r, mark)
     }
 
     pub(crate) fn run_tool(&mut self, si: usize, name: &str, input: &serde_json::Value) -> Result<(serde_json::Value, String), String> {
@@ -122,8 +121,16 @@ impl Workspace {
         let standard = self.doc.std_load();
         // page layout: the tools put terminals, cables, field devices, protection and contactors at the height of their kind
         let layout = matches!(name, "place_symbol" | "place_field_feeder" | "check_consistency").then(|| self.sheet_layout(page));
+        // a kloxy project is checked here, not by the tool: the gate at the start of a new proposal and the findings of a
+        // consistency check
+        let kloxy_only = self.doc.session.is_none() && self.doc.kloxy.is_some();
+        let gate = (kloxy_only && !register::reads(name) && self.doc.proposal.current.is_none()).then(|| self.doc.gate(standard.as_ref()));
+        let checked = (kloxy_only && name == "check_consistency").then(|| self.doc.consistency());
         let mut ctx = ToolCtx {
             session: &mut self.doc.session,
+            kloxy: &mut self.doc.kloxy,
+            gate,
+            checked,
             libs: &self.doc.book.libs,
             symbols: &mut self.doc.book.cache,
             index: &mut self.doc.book.index,
@@ -139,9 +146,15 @@ impl Workspace {
             standard,
             layout,
         };
-        let aim = {
-            let doc = ctx.session.as_ref().and_then(|s| s.doc(page));
-            kxagents::pointer::target(|h| doc.and_then(|d| d.obj(kxewf::model::from_handle(h as u64)?)).and_then(|o| o.bbox()), name, input)
+        let aim = match ctx.session.as_ref() {
+            Some(s) => {
+                let doc = s.doc(page);
+                kxagents::pointer::target(|h| doc.and_then(|d| d.obj(kxewf::model::from_handle(h as u64)?)).and_then(|o| o.bbox()), name, input)
+            }
+            None => {
+                let sheet = ctx.kloxy.as_ref().and_then(|k| kxmodel::edit::Store::sheet(k, k.sheet_numbered(page)?));
+                kxagents::pointer::target(|h| sheet.as_ref().and_then(|m| m.extent(kxewf::model::from_handle(h as u64)?)), name, input)
+            }
         };
         let r = tools::run_tool(&mut ctx, name, input);
         let (changed, clear, switched, hand) = (ctx.changed, ctx.clear_selection, ctx.switched_page, std::mem::take(&mut ctx.hand_tags));

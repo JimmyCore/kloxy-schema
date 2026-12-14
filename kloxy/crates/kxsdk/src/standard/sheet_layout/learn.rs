@@ -5,6 +5,7 @@ use super::band::Band;
 use kxewf::doc::{Doc, PageHeader};
 use kxewf::model;
 use kxewf::session::Session;
+use kxmodel::Sheet;
 use std::collections::BTreeMap;
 
 /// Most frequent value (to 0.5 pt) and how often it occurs; the larger one on a tie.
@@ -18,10 +19,10 @@ pub(super) fn mode(vals: impl Iterator<Item = f64>) -> Option<(f64, usize)> {
 
 /// What lies in which band on a sheet: (band, height above the lower frame edge). The rails count once (the topmost,
 /// only rails over at least 40 % of the frame width).
-pub(super) fn sample(doc: &Doc, h: &PageHeader) -> Vec<(Band, f64)> {
+pub(super) fn sample(m: &Sheet, h: &PageHeader) -> Vec<(Band, f64)> {
     let mut out = Vec::new();
     let base = h.frame[1];
-    for d in &model::sheet(doc).devices {
+    for d in &m.devices {
         let Some(band) = Band::of(d.class, d.role) else { continue };
         let p = d.at;
         // only what lies in the drawing frame (legends and things set aside next to it do not count)
@@ -31,11 +32,7 @@ pub(super) fn sample(doc: &Doc, h: &PageHeader) -> Vec<(Band, f64)> {
         out.push((band, p[1] - base));
     }
     let wide = h.frame[2] * 0.4;
-    let top = crate::wiring::kits::rails_of(&model::sheet(doc))
-        .into_iter()
-        .filter(|r| r.x1 - r.x0 >= wide && matches!(r.name.as_str(), "L1" | "L2" | "L3" | "L" | "N" | "PE"))
-        .map(|r| r.y)
-        .fold(f64::MIN, f64::max);
+    let top = crate::wiring::kits::rails_of(m).into_iter().filter(|r| r.x1 - r.x0 >= wide && matches!(r.name.as_str(), "L1" | "L2" | "L3" | "L" | "N" | "PE")).map(|r| r.y).fold(f64::MIN, f64::max);
     if top > f64::MIN {
         out.push((Band::Rails, top - base));
     }
@@ -57,7 +54,7 @@ pub fn learn_docs(docs: &[&Doc], frame_height: Option<f64>, max_sheets: usize) -
         if h.frame[3] <= 200.0 || fh.is_some_and(|f| (f - h.frame[3]).abs() > 1.0) {
             continue;
         }
-        let found = sample(doc, &h);
+        let found = sample(&model::sheet(doc), &h);
         // a circuit sheet has terminals, protection or field devices
         if !found.iter().any(|s| matches!(s.0, Band::Terminals | Band::Protect | Band::Field)) {
             continue;
@@ -111,7 +108,7 @@ pub fn learn(s: &mut Session, near: i64) -> Aufbau {
         let Some(doc) = s.doc(n) else { continue };
         have.push(n);
         let h = doc.header();
-        if sample(doc, &h).iter().any(|x| matches!(x.0, Band::Terminals | Band::Protect | Band::Field)) {
+        if sample(&model::sheet(doc), &h).iter().any(|x| matches!(x.0, Band::Terminals | Band::Protect | Band::Field)) {
             circuits += 1;
             if circuits >= 24 {
                 break;

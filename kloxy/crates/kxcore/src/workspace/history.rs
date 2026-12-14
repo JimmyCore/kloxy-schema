@@ -3,7 +3,7 @@
 
 use super::{Document, Workspace};
 use kxewf::session::{Delta, Snapshot};
-use kxmodel::edit::History;
+use kxmodel::edit::{History, Undo};
 
 const UNDO_LIMIT: usize = 80;
 
@@ -118,6 +118,37 @@ impl Workspace {
         if let Some(side) = side {
             self.doc.restore_side(side);
             self.tool.set_locked_click(None);
+        }
+        self.doc.touch_all();
+        false
+    }
+
+    /// [`Workspace::fold_steps_since`] on a kloxy project: the steps since `mark` leave the undo list (the proposal records
+    /// what changed since `from`, taken before the command). A step that changed the project file next to the schematic
+    /// is taken back whole and `false` returned.
+    pub(crate) fn fold_kloxy_steps_since(&mut self, mark: u64, from: &kxkxp::history::Mark) -> bool {
+        let steps = &mut self.doc.kloxy_steps;
+        let at = steps.undo.iter().position(|(id, _)| *id > mark).unwrap_or(steps.undo.len());
+        let popped: Vec<(u64, kxkxp::history::Chain)> = steps.undo.split_off(at);
+        steps.forget_redo();
+        let with_project = popped.iter().any(|(id, _)| steps.project.get(id).is_some_and(|d| !d.is_empty()));
+        if !with_project {
+            for (id, _) in &popped {
+                steps.project.remove(id);
+            }
+            let sid = self.doc.proposal.current.as_ref().map(|p| p.session_id);
+            if let (Some(k), Some(p)) = (self.doc.kloxy.as_ref(), self.doc.proposal.current.as_mut().filter(|p| Some(p.session_id) == sid)) {
+                p.record(from, k);
+            }
+            return true;
+        }
+        // newest first: afterwards the state before the command applies
+        for (id, step) in popped.into_iter().rev() {
+            let deltas = self.doc.kloxy_steps.project.remove(&id).unwrap_or_default();
+            self.doc.merge_project(&deltas, false);
+            if let Some(k) = self.doc.kloxy.as_mut() {
+                step.revert(k);
+            }
         }
         self.doc.touch_all();
         false
@@ -366,6 +397,41 @@ impl Document {
         self.redo.clear();
     }
 
+    /// The accepted AI proposal as one undo step on either store; `project` is what the AI changed in the project file.
+    /// What accepting still follows up (tags by path) belongs to the same step.
+    pub(crate) fn accept_steps(&mut self, p: kxsdk::tools::Proposal, project: Vec<kxproject::Delta>) {
+        if self.session.is_some() {
+            self.push_done(p.into_steps::<kxewf::session::Session>());
+            self.record_project(project);
+            if self.apply_tag_rule().is_some_and(|r| !r.renamed.is_empty()) {
+                self.touch_all();
+            }
+            return;
+        }
+        let mut steps = p.into_steps::<kxkxp::store::Project>();
+        let frozen = self.tags_frozen();
+        if let Some(k) = self.kloxy.as_mut() {
+            let rule = k.folder.data.project.path_tags.clone().filter(|r| !frozen && !r.off);
+            let mark = k.mark();
+            if let Ok(report) = super::edit::tag_by_path(k, rule.as_ref()) {
+                let step = k.since(&mark);
+                if !step.is_empty() {
+                    steps.push(step);
+                    self.follow.tag_renames.extend(report.renamed);
+                }
+            }
+        }
+        let chain = kxkxp::history::Chain(steps);
+        if !chain.is_empty() || !project.is_empty() {
+            self.step_seq += 1;
+            self.kloxy_steps.undo.push((self.step_seq, chain));
+            self.kloxy_steps.forget_redo();
+            self.kloxy_steps.dirty = true;
+        }
+        self.record_project(project);
+        self.touch_all();
+    }
+
     /// Before an AI tool: the user's running step ends here, so the AI's change
     /// does not fall into it (else undo would take it along). Returns the step that runs on afterwards.
     pub(crate) fn pause_step(&mut self) -> Option<u64> {
@@ -505,7 +571,7 @@ impl Document {
         // an empty step of the schematic that holds the changes of the project file
         let step = k.since(&k.mark());
         self.step_seq += 1;
-        self.kloxy_steps.undo.push((self.step_seq, step));
+        self.kloxy_steps.undo.push((self.step_seq, step.into()));
         true
     }
 

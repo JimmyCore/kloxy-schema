@@ -7,7 +7,7 @@ use kxewf::session::Session;
 /// Is this a circuit sheet (terminals, protection, field devices or rails)?
 pub fn is_circuit_sheet(doc: &Doc) -> bool {
     let h = doc.header();
-    !sample(doc, &h).is_empty()
+    !sample(&kxewf::model::sheet(doc), &h).is_empty()
 }
 
 /// Model for a new circuit sheet: `page` itself if it is one, otherwise the nearest circuit sheet (looking at most 60

@@ -83,10 +83,10 @@ impl Document {
     /// Devices the open AI proposal changed by its own tools (not what the user did beside it): the grid shows their
     /// rows in the AI colour.
     pub fn proposal_placements(&self) -> Vec<PlacementId> {
-        let (Some(p), Some(s)) = (self.proposal.current.as_ref(), self.session.as_ref()) else { return vec![] };
+        let Some(p) = self.proposal.current.as_ref() else { return vec![] };
         let mut out: Vec<PlacementId> = Vec::new();
-        for (page, id) in p.ai.iter().flat_map(|d| d.touched()) {
-            let Some(m) = s.model(page) else { continue };
+        for (page, id) in self.proposal_touched(p) {
+            let Some(m) = self.model(page) else { continue };
             let placement = m.device_of(id).and_then(|d| d.placement).or_else(|| m.loose_texts.iter().find(|t| t.id == id).and_then(|t| t.placement));
             if let Some(pl) = placement.filter(|pl| !out.contains(pl)) {
                 out.push(pl);

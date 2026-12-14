@@ -7,7 +7,7 @@ pub(super) fn add_page(ctx: &mut ToolCtx, a: args::AddPage) -> ToolResult {
     let title = filled(&a.title, "title")?;
     ctx.ensure_proposal()?;
     let page = ctx.page;
-    let s = ctx.session.as_mut().ok_or("Kein Dokument geöffnet")?;
+    let s = ewf_of(&mut *ctx.session, &*ctx.kloxy)?;
     if s.project().is_none() {
         return Err("Blätter gibt es nur in einem Projekt (.ewf)".into());
     }
@@ -36,7 +36,7 @@ pub(super) fn add_page(ctx: &mut ToolCtx, a: args::AddPage) -> ToolResult {
     ctx.page = num;
     ctx.switched_page = Some(num);
     ctx.changed = true;
-    let h = ctx.session.as_ref().and_then(|s| s.doc(num)).map(|d| d.header()).ok_or("Blatt nicht gefunden")?;
+    let h = ctx.sheet(num)?.header.clone();
     Ok((
         json!({"page": num, "title": title, "paper": h.paper.map(r1), "frame": h.frame.map(r1), "note": format!("Alle weiteren Zeichenwerkzeuge arbeiten auf Blatt {num}.")}),
         format!("Blatt {num} „{title}“ angelegt (Formular wie Blatt {like})"),
@@ -44,8 +44,8 @@ pub(super) fn add_page(ctx: &mut ToolCtx, a: args::AddPage) -> ToolResult {
 }
 
 pub(super) fn list_plants(ctx: &mut ToolCtx, _: NoArgs) -> ToolResult {
-    let s = ctx.session.as_ref().ok_or("Kein Dokument geöffnet")?;
-    let v: Vec<Value> = kxewf::session::pages::plants_of(&s.page_list()).into_iter().map(|(code, name, pages)| json!({"plant": code, "name": name, "pages": pages})).collect();
+    let pages: Vec<(i64, String)> = ctx.schematic()?.sheets().into_iter().map(|p| (p.number, p.title)).collect();
+    let v: Vec<Value> = kxewf::session::pages::plants_of(&pages).into_iter().map(|(code, name, pages)| json!({"plant": code, "name": name, "pages": pages})).collect();
     let n = v.len();
     Ok((
         json!({"plants": v, "note": "Eine Anlage = alle Blätter, deren Titel mit ihrem Kürzel beginnt (Deckblatt und Stromlaufblätter). 'Wie H12' heisst: alle diese Blätter."}),
@@ -58,7 +58,7 @@ pub(super) fn copy_pages(ctx: &mut ToolCtx, a: args::CopyPages) -> ToolResult {
     let mut src = a.pages;
     let plant = a.plant.as_deref().map(str::trim).filter(|v| !v.is_empty()).map(str::to_string);
     let mut swaps: Vec<(String, String)> = a.replace.iter().map(|r| (r.from.trim().to_string(), r.to.trim().to_string())).filter(|(f, _)| !f.is_empty()).collect();
-    let s = ctx.session.as_mut().ok_or("Kein Dokument geöffnet")?;
+    let s = ewf_of(&mut *ctx.session, &*ctx.kloxy)?;
     let list = s.page_list();
     if let Some(code) = &plant {
         src.extend(kxewf::session::pages::plant_pages_of(&list, code));
@@ -95,7 +95,7 @@ pub(super) fn delete_pages(ctx: &mut ToolCtx, a: args::DeletePages) -> ToolResul
     let mut list = a.pages;
     list.sort();
     list.dedup();
-    let s = ctx.session.as_mut().ok_or("Kein Dokument geöffnet")?;
+    let s = ewf_of(&mut *ctx.session, &*ctx.kloxy)?;
     let have: Vec<i64> = s.page_list().iter().map(|p| p.0).collect();
     if list.is_empty() {
         return Err("Parameter 'pages' fehlt (Liste von Blattnummern).".into());
@@ -123,7 +123,7 @@ pub(super) fn delete_pages(ctx: &mut ToolCtx, a: args::DeletePages) -> ToolResul
 }
 
 pub(super) fn open_page(ctx: &mut ToolCtx, a: args::OpenPage) -> ToolResult {
-    let s = ctx.session.as_mut().ok_or("Kein Dokument geöffnet")?;
+    let s = ewf_of(&mut *ctx.session, &*ctx.kloxy)?;
     let num = a.page;
     let missing = || format!("Blatt {num} gibt es nicht (list_pages nennt die Blätter).");
     s.ensure_loaded(num).map_err(|_| missing())?;
@@ -151,7 +151,7 @@ pub(super) fn add_link(ctx: &mut ToolCtx, a: args::AddLink) -> ToolResult {
     // the whole text inside the drawing frame (width estimated from the longest line)
     let chars = text.lines().map(|l| l.chars().count()).max().unwrap_or(0) as f64;
     let right = x + chars * size * 0.55;
-    let frame = ctx.session.as_ref().and_then(|s| s.doc(page)).map(|d| d.header().frame).ok_or("Blatt nicht gefunden")?;
+    let frame = ctx.sheet(page)?.header.frame;
     if right > frame[0] + frame[2] {
         return Err(format!(
             "Der Link ist etwa {} breit und ragt bei x={x} über den Zeichenrahmen (rechts bis {}). Weiter links setzen (x ≤ {}) oder kleinere Schrift.",
@@ -160,7 +160,7 @@ pub(super) fn add_link(ctx: &mut ToolCtx, a: args::AddLink) -> ToolResult {
             r1((frame[0] + frame[2] - (right - x)).max(frame[0]))
         ));
     }
-    let s = ctx.session.as_mut().ok_or("Kein Dokument geöffnet")?;
+    let s = ewf_of(&mut *ctx.session, &*ctx.kloxy)?;
     let id = crate::ops::apply(s, page, |sheet| Edit::AddText { sheet, at: [x, y], text: text.clone(), size })?.new.first().copied().ok_or("Text konnte nicht gesetzt werden")?;
     let handle = kxewf::model::handle(id);
     ctx.changed = true;

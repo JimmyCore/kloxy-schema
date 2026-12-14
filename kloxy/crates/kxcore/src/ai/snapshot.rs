@@ -194,21 +194,18 @@ impl Workspace {
                 plan: s.plan.iter().enumerate().map(|(k, (t, d))| PlanStepInfo { text: t.clone(), done: *d, page: s.plan_pages.get(k).copied().flatten() }).collect(),
             })
             .collect();
-        let proposal = match (&self.doc.proposal.current, &self.doc.session) {
-            (Some(p), Some(sess)) => {
-                let c = p.count(sess);
-                Some(ProposalInfo {
-                    session: p.session_id,
-                    agent: p.agent.clone(),
-                    page: p.page,
-                    new_objects: c.added,
-                    removed: c.removed,
-                    modified: c.changed,
-                    new: p.new_ids(sess, p.page).into_iter().map(kxewf::model::handle).collect(),
-                })
+        let proposal = self.doc.proposal.current.as_ref().map(|p| {
+            let c = self.doc.proposal_count(p);
+            ProposalInfo {
+                session: p.session_id,
+                agent: p.agent.clone(),
+                page: p.page,
+                new_objects: c.added,
+                removed: c.removed,
+                modified: c.changed,
+                new: self.doc.proposal_new_ids(p, p.page).into_iter().map(kxewf::model::handle).collect(),
             }
-            _ => None,
-        };
+        });
         let pointers = self
             .ai
             .sessions

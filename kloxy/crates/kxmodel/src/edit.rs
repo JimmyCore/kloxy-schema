@@ -571,6 +571,20 @@ pub trait History {
     fn mark(&self) -> Self::Mark;
     /// What changed from `mark` to now.
     fn since(&self, mark: &Self::Mark) -> Self::Step;
+    /// Are the two marks the same state? A sheet that was only read in between does not count as a change.
+    fn same_state(a: &Self::Mark, b: &Self::Mark) -> bool;
+    /// All the way back to `mark`, also what counts as unsaved: afterwards nothing is to save that was not at the mark.
+    fn rewind(&mut self, mark: Self::Mark);
+    /// What happened since `mark` as operations of the model: sheets new, gone or renamed, the operations per sheet.
+    fn changes_since(&self, mark: &Self::Mark) -> Vec<crate::op::Change>;
+    /// The sheets (number, title) at `mark`.
+    fn sheets_at(mark: &Self::Mark) -> Vec<(i64, String)>;
+    /// The model of sheet `page` at `mark`; `None` for a sheet that did not exist then.
+    fn model_at(&self, mark: &Self::Mark, page: i64) -> Option<std::sync::Arc<Sheet>>;
+    /// The sheets that changed since `mark`, ascending, also those that came; not those that went.
+    fn changed_pages(&self, mark: &Self::Mark) -> Vec<i64>;
+    /// After a change was taken back: whatever is exactly as at `mark` is no longer marked as changed.
+    fn settle(&mut self, _mark: &Self::Mark) {}
 }
 
 /// What changed between two states of a store, by id. `revert` goes back, `apply` forward. Both keep what someone else
@@ -581,6 +595,9 @@ pub trait Undo<S: ?Sized> {
     fn apply(&self, store: &mut S) -> usize;
     /// What the change did, as operations of the model.
     fn changes(&self) -> Vec<crate::op::Change>;
+    /// The elements the change made new, deleted or changed, per sheet number; a sheet it brought or took with all of its
+    /// elements.
+    fn touched(&self) -> Vec<(i64, ElementId)>;
     fn is_empty(&self) -> bool;
 }
 

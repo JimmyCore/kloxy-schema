@@ -3,8 +3,8 @@
 use super::*;
 
 pub(super) fn list_pages(ctx: &mut ToolCtx, _: NoArgs) -> ToolResult {
-    let s = ctx.session.as_ref().ok_or("Kein Dokument geöffnet")?;
-    let v: Vec<Value> = s.page_list().into_iter().map(|(n, t)| json!({"page": n, "title": t})).collect();
+    let s = ctx.schematic()?;
+    let v: Vec<Value> = s.sheets().into_iter().map(|p| json!({"page": p.number, "title": p.title})).collect();
     Ok((json!(v), "Blattliste gelesen".into()))
 }
 
@@ -16,7 +16,8 @@ pub(super) fn get_page(ctx: &mut ToolCtx, a: args::GetPage) -> ToolResult {
         (true, false) => "Ausschnitt",
         _ => "gelesen",
     };
-    page_view(ctx.session.as_mut(), p, &view).map(|v| (v, format!("Blatt {p} {what}")))
+    let m = ctx.sheet(p)?;
+    sheet_view(&m, p, &view).map(|v| (v, format!("Blatt {p} {what}")))
 }
 
 /// Result of `search_symbols` (a runtime tool, `kxcore::ai::register`): one term gives the hit list (up to 20), several
@@ -41,25 +42,28 @@ pub(super) fn get_symbol(ctx: &mut ToolCtx, a: args::GetSymbol) -> ToolResult {
 }
 
 pub(super) fn check_consistency(ctx: &mut ToolCtx, _: NoArgs) -> ToolResult {
-    let std = ctx.standard.clone();
-    let s = ctx.session.as_mut().ok_or("Kein Dokument geöffnet")?;
-    let (set, _) = gate_snapshot(s, None, ctx.libs);
-    // what the gate before accepting would block: consistency, connections, standard
-    let new: Vec<String> = match ctx.proposal.as_ref() {
-        Some(p) => p.new_findings(s, std.as_ref(), ctx.libs),
-        None => Vec::new(),
+    // what the gate before accepting would block: consistency, connections, standard. On EWF the tool asks the project
+    // itself; on a kloxy project the caller has it checked beforehand.
+    let (total, new) = match (ctx.checked.take(), ctx.session.as_mut()) {
+        (Some(done), _) => done,
+        (None, Some(s)) => {
+            let std = ctx.standard.clone();
+            let (set, _) = gate_snapshot(s, None, ctx.libs);
+            (set.len(), ctx.proposal.as_ref().map(|p| p.new_findings(s, std.as_ref(), ctx.libs)).unwrap_or_default())
+        }
+        (None, None) => return Err(ewf_of(&mut *ctx.session, &*ctx.kloxy).err().unwrap_or_else(|| "Kein Dokument geöffnet".into())),
     };
     // page layout: what the proposal drew new and is not at the height of its kind (does not block,
     // but should be corrected)
-    let layout: Vec<Value> = match (ctx.layout.as_ref(), ctx.proposal.as_ref()) {
-        (Some(l), Some(p)) => s
-            .doc(p.page)
-            .map(|d| crate::standard::sheet_layout::check(l, d, p.new_from(s, p.page)).into_iter().take(12).map(|(id, t)| json!({"handle": kxewf::model::handle(id), "text": t})).collect())
+    let layout: Vec<Value> = match (ctx.layout.clone(), ctx.proposal.as_ref().map(|p| (p.page, p.new_from_in(ctx.session.as_ref(), ctx.kloxy.as_ref())))) {
+        (Some(l), Some((page, from))) => ctx
+            .sheet(page)
+            .map(|m| crate::standard::sheet_layout::check(&l, &m, from).into_iter().take(12).map(|(id, t)| json!({"handle": kxewf::model::handle(id), "text": t})).collect())
             .unwrap_or_default(),
         _ => Vec::new(),
     };
     let mut line = if new.is_empty() { "Konsistenz geprüft: ok".to_string() } else { format!("Konsistenz geprüft: {} {}", new.len(), if new.len() == 1 { "neuer Befund" } else { "neue Befunde" }) };
-    let mut v = json!({"total_findings": set.len(), "new_findings": new});
+    let mut v = json!({"total_findings": total, "new_findings": new});
     if !layout.is_empty() {
         line.push_str(&format!(", {} neben dem Blattaufbau", layout.len()));
         v["layout_findings"] = json!(layout);

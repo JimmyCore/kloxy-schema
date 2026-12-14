@@ -14,6 +14,7 @@
 
 use kxewf::library::{Library, SymbolFile};
 use kxewf::session::{default_line_style, Session};
+use kxmodel::edit::Schematic;
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -34,8 +35,8 @@ mod symindex;
 use draw::*;
 use field::*;
 use pages::*;
-pub use pagesummary::{page_summary, page_view, View};
-pub use proposal::{gate_snapshot, Proposal};
+pub use pagesummary::{page_summary, page_view, sheet_view, View};
+pub use proposal::{gate_snapshot, Gate, Keep, Keeps, Proposal};
 pub use read::symbol_search;
 use read::*;
 use standard::*;
@@ -44,7 +45,16 @@ pub use symindex::{build_sym_index, cached_symbol, find_symbol, sym_index, SymIn
 
 /// Everything a tool call works on. Built by the editor from its document state.
 pub struct ToolCtx<'a> {
+    /// the open EWF project; `None` on a kloxy project
     pub session: &'a mut Option<Session>,
+    /// the open kloxy project; `None` on an EWF project
+    pub kloxy: &'a mut Option<kxkxp::store::Project>,
+    /// the gate at the start of a proposal this call may create, when the caller computed it (a kloxy project); on EWF
+    /// the tool computes it from the session
+    pub gate: Option<Gate>,
+    /// the result of the gate for `check_consistency` (number of findings, the new ones) when the caller checked the
+    /// project (a kloxy project); EWF is checked by the tool itself
+    pub checked: Option<(usize, Vec<String>)>,
     pub libs: &'a [Library],
     pub symbols: &'a mut HashMap<PathBuf, Option<Rc<SymbolFile>>>,
     pub index: &'a mut Option<Rc<Vec<SymInfo>>>,
@@ -102,21 +112,70 @@ impl ToolCtx<'_> {
         sym_index(self.index, self.libs)
     }
 
-    /// Creates the proposal of this session (snapshot, starting findings of the gate) if there is none yet.
+    /// Creates the proposal of this session (state before, starting findings of the gate) if there is none yet.
     pub fn ensure_proposal(&mut self) -> Result<(), String> {
         if let Some(p) = &*self.proposal {
             return if p.session_id == self.session_id { Ok(()) } else { Err(format!("Ein anderer Vorschlag ({}) ist offen. Der Nutzer muss ihn zuerst übernehmen oder verwerfen.", p.agent)) };
         }
         let page = self.page;
-        let s = self.session.as_mut().ok_or("Kein Dokument geöffnet")?;
-        s.ensure_loaded(page).map_err(|e| e.to_string())?;
-        s.doc(page).ok_or("Blatt nicht gefunden")?;
-        *self.proposal = Some(Proposal::new(self.session_id, self.agent.clone(), page, s, self.standard.as_ref(), self.libs));
+        let base = self.gate.take();
+        let proposal = match (self.session.as_mut(), self.kloxy.as_ref()) {
+            (Some(s), _) => {
+                s.ensure_loaded(page).map_err(|e| e.to_string())?;
+                s.doc(page).ok_or("Blatt nicht gefunden")?;
+                let base = base.unwrap_or_else(|| Gate::of_session(s, self.standard.as_ref(), self.libs));
+                Proposal::new(self.session_id, self.agent.clone(), page, &*s, base)
+            }
+            (None, Some(k)) => {
+                k.sheet_numbered(page).ok_or("Blatt nicht gefunden")?;
+                Proposal::new(self.session_id, self.agent.clone(), page, k, base.unwrap_or_default())
+            }
+            (None, None) => return Err("Kein Dokument geöffnet".into()),
+        };
+        *self.proposal = Some(proposal);
         Ok(())
     }
 
-    fn within_paper(&self, x: f64, y: f64) -> Result<(), String> {
-        within_paper(self.session.as_ref(), self.page, x, y)
+    /// The open schematic on either store.
+    pub(crate) fn schematic(&mut self) -> Result<&mut dyn Schematic, String> {
+        match (self.session.as_mut(), self.kloxy.as_mut()) {
+            (Some(s), _) => Ok(s),
+            (None, Some(k)) => Ok(k),
+            (None, None) => Err("Kein Dokument geöffnet".into()),
+        }
+    }
+
+    /// The model of sheet `page` on either store, the sheet read first if need be.
+    pub(crate) fn sheet(&mut self, page: i64) -> Result<std::sync::Arc<kxmodel::Sheet>, String> {
+        let s = self.schematic()?;
+        let id = s.open_sheet(page).ok_or("Blatt nicht gefunden")?;
+        s.sheet(id).ok_or_else(|| "Blatt nicht gefunden".to_string())
+    }
+
+    /// The tag of `device` was typed by the agent: the path rule leaves it as typed. On a kloxy project the mark is part of
+    /// the tool's change; on EWF the caller keeps it in the project file.
+    pub(crate) fn typed_tag(&mut self, device: Option<kxmodel::DeviceId>) {
+        let Some(d) = device else { return };
+        match self.kloxy.as_mut() {
+            Some(k) if self.session.is_none() => {
+                k.set_tag_fixed(d, true);
+            }
+            _ => self.hand_tags.push(d),
+        }
+    }
+
+    fn within_paper(&mut self, x: f64, y: f64) -> Result<(), String> {
+        let h = self.sheet(self.page)?.header.clone();
+        within_paper(&h, x, y)
+    }
+}
+
+/// The EWF project, for what a kloxy project does not have yet.
+fn ewf_of<'s>(session: &'s mut Option<Session>, kloxy: &Option<kxkxp::store::Project>) -> Result<&'s mut Session, String> {
+    match session.as_mut() {
+        Some(s) => Ok(s),
+        None if kloxy.is_some() => Err("Das geht in kloxy-Projekten noch nicht. Bitte den Nutzer, es selbst zu machen.".into()),
+        None => Err("Kein Dokument geöffnet".into()),
     }
 }
 
@@ -270,8 +329,7 @@ pub fn run_tool(ctx: &mut ToolCtx, name: &str, input: &Value) -> ToolResult {
     }
 }
 
-fn within_paper(session: Option<&Session>, page: i64, x: f64, y: f64) -> Result<(), String> {
-    let h = session.and_then(|s| s.doc(page)).map(|d| d.header()).ok_or("Blatt nicht gefunden")?;
+fn within_paper(h: &kxmodel::PageHeader, x: f64, y: f64) -> Result<(), String> {
     let p = h.paper;
     if x < p[0] || y < p[1] || x > p[0] + p[2] || y > p[1] + p[3] {
         return Err(format!("Punkt ({x}, {y}) liegt ausserhalb des Blatts (x {}..{}, y {}..{})", p[0], p[0] + p[2], p[1], p[1] + p[3]));
@@ -280,8 +338,7 @@ fn within_paper(session: Option<&Session>, page: i64, x: f64, y: f64) -> Result<
 }
 
 /// Elements for the AI's handles (`handles: [..]`, stable ids from `get_page`); form parts are refused.
-fn ids_of(session: Option<&Session>, page: i64, handles: &[u64]) -> Result<Vec<kxmodel::ElementId>, String> {
-    let m = session.and_then(|s| s.model(page)).ok_or("Blatt nicht gefunden")?;
+fn ids_of(m: &kxmodel::Sheet, page: i64, handles: &[u64]) -> Result<Vec<kxmodel::ElementId>, String> {
     let mut v = Vec::new();
     for &h in handles {
         let id = kxewf::model::from_handle(h).filter(|id| m.has(*id)).ok_or_else(|| format!("Handle {h} gibt es auf Blatt {page} nicht (gelöscht oder von einem anderen Blatt)"))?;
