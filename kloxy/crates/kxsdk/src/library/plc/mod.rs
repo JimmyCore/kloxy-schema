@@ -101,6 +101,9 @@ pub fn library_root(company_dir: &Path) -> PathBuf {
 /// Writes the library when it is missing, older than [`GENERATION`] or when the catalog has new module types.
 /// Returns the library folder and whether it was written.
 pub fn ensure_library(company_dir: &Path, cat: &kxplc::Catalog) -> std::io::Result<(PathBuf, bool)> {
+    // one writer at a time: parallel callers (tests, several windows) must not rewrite the same folder at once
+    static WRITING: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _one = WRITING.lock().unwrap_or_else(|e| e.into_inner());
     let root = library_root(company_dir);
     let mods = drawn(cat);
     let stamp = format!("{GENERATION} {}", mods.len());
@@ -142,6 +145,21 @@ pub fn ensure_library(company_dir: &Path, cat: &kxplc::Catalog) -> std::io::Resu
 mod tests {
     use super::*;
     use kxewf::library::{Library, SymbolFile};
+
+    /// Several threads asking for the library of one new folder write it once and all find it complete.
+    #[test]
+    fn parallel_callers_get_one_complete_library() {
+        let dir = std::env::temp_dir().join(format!("kxsdk-plcparallel-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let cat = kxplc::Catalog::bundled();
+        let written: Vec<bool> = std::thread::scope(|s| {
+            let all: Vec<_> = (0..6).map(|_| s.spawn(|| ensure_library(&dir, cat).expect("library").1)).collect();
+            all.into_iter().map(|h| h.join().unwrap()).collect()
+        });
+        assert_eq!(written.iter().filter(|w| **w).count(), 1, "{written:?}");
+        assert!(native_id(&dir, "PCD2.E110").is_some());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     /// Representation as in the user schematic: kinds, pins, terminals of the channel rows and at the bottom of the card.
     #[test]
