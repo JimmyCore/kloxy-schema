@@ -24,6 +24,7 @@ mod kloxy_makro;
 mod kloxy_undo;
 mod kontextmenue;
 mod norm;
+mod norm_rules;
 mod offers;
 mod orders;
 mod pages;
