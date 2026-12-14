@@ -365,6 +365,11 @@ impl Book for Session {
         Some(std::sync::Arc::new(kxmodel::edit::FormDef { name: format!("Blatt {number}"), body: kxmodel::edit::SymbolBody::Ewf(doc.to_bytes()) }))
     }
 
+    fn form(&self, sheet: SheetId) -> Option<kxmodel::form::layout::Form> {
+        let m = self.model(self.sheet_num(sheet)?)?;
+        Some(kxmodel::form::layout::Form::of(&m.header.format, &m))
+    }
+
     fn break_points(&self) -> Vec<kxmodel::breaks::BreakPoint> {
         self.break_records().into_iter().filter(|(_, known)| *known).map(|(b, _)| b).collect()
     }

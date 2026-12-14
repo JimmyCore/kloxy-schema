@@ -32,7 +32,7 @@ fn pipes_between_ports_make_nets_with_media_and_findings() {
     // free ports first: no pipe, two findings of the lowest rank
     let g = build(&s, 70, &table, &ports, &find);
     assert!(g.nets.is_empty() && g.free_ports.len() >= 2, "{g:?}");
-    assert!(g.findings.iter().all(|f| f.severity == Severity::Info));
+    assert!(g.findings.iter().all(|f| f.severity == Severity::Info && f.rule == RuleId::PipePortFree));
 
     // a heating-flow pipe from one pump to the other with a bend
     let st = medium("Heizung Vorlauf");
@@ -52,9 +52,9 @@ fn pipes_between_ports_make_nets_with_media_and_findings() {
     s.add_line(70, mid, [mid[0], mid[1] + 60.0], &medium("Heizung Rücklauf")).unwrap();
     let g = build(&s, 70, &table, &ports, &find);
     assert_eq!(g.nets.len(), 1);
-    assert!(g.findings.iter().any(|f| f.severity == Severity::Error && f.text.contains("Verschiedene Medien") && f.text.contains("Rücklauf")), "{:?}", g.findings);
+    assert!(g.findings.iter().any(|f| f.rule == RuleId::PipeMixedMedia && f.severity == Severity::Error && f.text.contains("Verschiedene Medien") && f.text.contains("Rücklauf")), "{:?}", g.findings);
     // the branch ends in the air
-    assert!(g.nets[0].open_ends.len() == 1 && g.findings.iter().any(|f| f.text.contains("endet im Leeren")), "{:?}", g.nets[0].open_ends);
+    assert!(g.nets[0].open_ends.len() == 1 && g.findings.iter().any(|f| f.rule == RuleId::PipeOpenEnd && f.text.contains("endet im Leeren")), "{:?}", g.nets[0].open_ends);
 
     // a pipe without medium at a port is named
     let c = [a[0] - 100.0, a[1]];
@@ -92,7 +92,7 @@ fn a_port_called_vorlauf_on_a_return_pipe_is_a_finding() {
     ports.set(&sign, vec![crate::principle::ports::PortName { pt: first, name: "Vorlauf".into() }]);
     let find = move |id: &str| (id == sign).then(|| file.clone());
     let g = build(&s, 71, &table, &ports, &find);
-    assert!(g.findings.iter().any(|f| f.severity == Severity::Warning && f.text.contains("Vorlauf") && f.text.contains("Rücklauf")), "{:?}", g.findings);
+    assert!(g.findings.iter().any(|f| f.rule == RuleId::PipePortMedium && f.severity == Severity::Warning && f.text.contains("Vorlauf") && f.text.contains("Rücklauf")), "{:?}", g.findings);
     assert_eq!(g.nets[0].ports[0].name, "Vorlauf");
     assert!(g.nets[0].ports[0].named);
 }
@@ -134,12 +134,12 @@ fn flow_arrows_give_a_direction_and_are_checked() {
     // a third arrow that points back: the arrows of one run disagree
     place_arrow(&mut s, 72, hv, mid, b, [a[0] + 180.0, a[1]], false).unwrap();
     let g = build(&s, 72, &table, &PortTable::default(), &|_| None);
-    assert!(g.findings.iter().any(|f| f.text.contains("gegeneinander")), "{:?}", g.findings);
+    assert!(g.findings.iter().any(|f| f.rule == RuleId::PipeArrowsOpposed && f.text.contains("gegeneinander")), "{:?}", g.findings);
 
     // an arrow in the air
     s.add_shape(72, "Poly", &crate::principle::arrows::arrow_points([500.0, 700.0], [1.0, 0.0], 11.0, 8.0), &crate::principle::arrows::arrow_style(hv)).unwrap();
     let g = build(&s, 72, &table, &PortTable::default(), &|_| None);
-    assert!(g.findings.iter().any(|f| f.text.contains("auf keinem Rohr")), "{:?}", g.findings);
+    assert!(g.findings.iter().any(|f| f.rule == RuleId::PipeArrowOffPipe && f.text.contains("auf keinem Rohr")), "{:?}", g.findings);
     // an ordinary filled triangle that is too big is no arrow
     s.add_shape(72, "Poly", &crate::principle::arrows::arrow_points([600.0, 700.0], [1.0, 0.0], 60.0, 40.0), &crate::principle::arrows::arrow_style(hv)).unwrap();
     let g2 = build(&s, 72, &table, &PortTable::default(), &|_| None);
@@ -174,7 +174,7 @@ fn an_arrow_at_the_suction_port_must_point_to_the_pump_and_the_model_is_compared
         move |id: &str| (id == sign).then(|| file.clone())
     };
     let g = build(&s, 73, &table, &ports, &find);
-    assert!(g.findings.iter().any(|f| f.text.contains("vom Eintritt weg")), "{:?}", g.findings);
+    assert!(g.findings.iter().any(|f| f.rule == RuleId::PipeArrowWrongWay && f.text.contains("vom Eintritt weg")), "{:?}", g.findings);
     // turned round: fine
     let n = g.arrows[0].obj;
     s.delete_objects(73, &[n]);
@@ -226,7 +226,7 @@ fn a_pump_with_different_media_on_its_sides_and_an_aggregate_without_pipe_are_fi
 
     // no pipe at all: the aggregate has no connection
     let g = build(&s, 74, &table, &PortTable::default(), &none);
-    assert!(check_model(&g, &plant).iter().any(|f| f.text.contains("L01.PU01") && f.text.contains("keinen Rohranschluss")), "{:?}", check_model(&g, &plant));
+    assert!(check_model(&g, &plant).iter().any(|f| f.rule == RuleId::PipeAggregateNoPipe && f.text.contains("L01.PU01") && f.text.contains("keinen Rohranschluss")), "{:?}", check_model(&g, &plant));
 
     // heating flow on one side, cold water on the other: a pump moves one medium
     let (a, b) = (ports[0].0, ports[1].0);
@@ -234,7 +234,7 @@ fn a_pump_with_different_media_on_its_sides_and_an_aggregate_without_pipe_are_fi
     s.add_line(74, b, [b[0] + 80.0, b[1]], &style(kw)).unwrap();
     let g = build(&s, 74, &table, &PortTable::default(), &none);
     let f = check_model(&g, &plant);
-    assert!(f.iter().any(|x| x.text.contains("verschiedene Medien") && x.text.contains("Kaltwasser")), "{f:?}");
+    assert!(f.iter().any(|x| x.rule == RuleId::PipePumpMedia && x.text.contains("verschiedene Medien") && x.text.contains("Kaltwasser")), "{f:?}");
     assert!(!f.iter().any(|x| x.text.contains("keinen Rohranschluss")));
     // flow and return of one circuit are fine
     let rl = MEDIA.iter().find(|m| m.name == "Heizung Rücklauf").unwrap();

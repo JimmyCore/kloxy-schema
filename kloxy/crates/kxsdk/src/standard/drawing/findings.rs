@@ -16,14 +16,20 @@ pub enum StdRule {
 
 impl StdRule {
     pub fn name(self) -> &'static str {
+        self.rule().label()
+    }
+
+    /// The rule of the catalogue.
+    pub fn rule(self) -> kxmodel::norm::RuleId {
+        use kxmodel::norm::RuleId;
         match self {
-            StdRule::Band => "Feldabgänge",
-            StdRule::Symbol => "Symbolstil",
-            StdRule::Text => "Texte",
-            StdRule::Wire => "Leitungen",
-            StdRule::Grid => "Raster",
-            StdRule::Terminal => "Klemmen",
-            StdRule::Tag => "Kennzeichnung",
+            StdRule::Band => RuleId::StdBand,
+            StdRule::Symbol => RuleId::StdSymbol,
+            StdRule::Text => RuleId::StdText,
+            StdRule::Wire => RuleId::StdWire,
+            StdRule::Grid => RuleId::StdGrid,
+            StdRule::Terminal => RuleId::StdTerminal,
+            StdRule::Tag => RuleId::StdTag,
         }
     }
 }

@@ -1,15 +1,11 @@
-//! Lists in the workspace: list sheets as undo steps (table sheets, list sheets, rebuilding the rows) and the command
-//! `lists`. What the lists contain is `kxdocs::lists`.
+//! Lists in the workspace: list sheets as undo steps (table sheets, list sheets, rebuilding the rows). What the lists contain is `kxdocs::lists`.
 
-use crate::base::args::{get, parse_args};
-use crate::commands::CommandOut;
 use crate::docs::articles::{default_paths, ArtSources};
 use crate::docs::projdata::sidecar_changed;
 pub use crate::docs::revisions::revision;
-use crate::out::out;
 use crate::workspace::{Document, Workspace};
 use kxdocs::lists::{self as li, kind_by_id, IoEntry, ListData, ListOverview, SheetSource};
-use kxewf::session::tables::TableSpec;
+use kxmodel::table::TableSpec;
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 
@@ -35,37 +31,38 @@ pub struct SheetOut {
 impl Workspace {
     /// Writes or replaces a table sheet: the sheets of the last run (`table_pages[key]`) are reused, extra ones
     /// removed, new ones added after the last sheet. `key`: `devices`, `io`, `parts`.
-    /// One undo step; the sheet numbers go into the sidecar.
+    /// One undo step; the sheet numbers are kept with the project (the sidecar of an EWF project, the project record of a
+    /// kloxy project).
     pub fn list_write_table(&mut self, key: &str, spec: &TableSpec) -> Result<TableOut, String> {
-        if self.doc.session.as_ref().map(|s| s.project().is_none()).unwrap_or(true) {
-            return Err("Listenblätter gibt es nur in Projekten (.ewf).".into());
+        if !self.doc.has_project() {
+            return Err("Listenblätter gibt es nur in Projekten.".into());
         }
         self.doc.proposal.guard()?;
         let form = self.doc.default_form().ok_or("Kein Formular gefunden (Ordner „Formulare“ neben den Symbolen).")?;
-        let existing = self.doc.kp.as_ref().and_then(|k| k.table_pages.get(key).cloned()).unwrap_or_default();
-        let first = self.doc.next_page_num();
+        self.write_table_on(key, spec, &form, None)
+    }
+
+    /// [`Workspace::list_write_table`] on the form file `form`; `first`: the first number for new sheets (default: the
+    /// highest plus one).
+    pub(crate) fn write_table_on(&mut self, key: &str, spec: &TableSpec, form: &Path, first: Option<i64>) -> Result<TableOut, String> {
+        let form = kxplant::structure::read_form(form)?;
+        let first = first.unwrap_or_else(|| self.doc.next_page_num());
         // without a plant model one is made from the defaults now, BEFORE the step records its state: otherwise the step
         // would record empty sheet kinds/plants/tag profiles, and undo would empty the new model's defaults
-        let kp_was_none = self.doc.kp.is_none();
+        let kp_was_none = self.doc.session.is_some() && self.doc.kp.is_none();
         if kp_was_none {
             self.doc.ensure_kp();
         }
-        self.doc.checkpoint();
-        // the sheet numbers of the list sheets (`table_pages`) belong to the step
-        self.doc.mark_side();
-        match self.doc.session.as_mut().expect("project open: checked above").write_table_pages(first, &existing, spec, &form) {
-            Ok(pages) => {
+        match self.doc.edit_tables(key, |s, existing| li::write_table_sheets(s, first, existing, spec, &form)) {
+            Ok(done) => {
                 self.doc.touch_all();
-                if let Some(kp) = self.doc.kp.as_mut() {
-                    kp.table_pages.insert(key.to_string(), pages.clone());
-                }
                 sidecar_changed(&self.doc);
+                let pages = done.value;
                 let list = pages.iter().map(|p| p.to_string()).collect::<Vec<_>>().join(", ");
                 let message = format!("{} auf Blatt {list} geschrieben ({} Zeilen). Erneut ausführen ersetzt das Blatt.", spec.title, spec.rows.len());
                 Ok(TableOut { message, rows: spec.rows.len(), changed: self.doc.page_nums(), pages, info: self.info() })
             }
             Err(e) => {
-                self.rollback();
                 // remove the plant model made only for this attempt
                 if kp_was_none {
                     self.doc.kp = None;
@@ -75,11 +72,12 @@ impl Workspace {
         }
     }
 
-    /// Writes the device list or I/O list as a table sheet (`geraete`, `eingabe`).
+    /// Writes a list as a table sheet: the device, I/O and parts list, and every other list of a definition (an
+    /// evaluation, a list of the company). The lists that are list objects in EWF (contents, parts, terminal plan, cable
+    /// list) are added with `list_add_sheet` instead.
     pub fn list_write(&mut self, kind: &str) -> Result<TableOut, String> {
-        let k = kind_by_id(kind).ok_or_else(|| format!("Listenart „{kind}“ gibt es nicht."))?;
-        let spec = self.doc.list_table_spec(k.id)?;
-        self.list_write_table(k.table_key, &spec)
+        let (key, spec) = self.doc.list_sheet_spec(kind)?;
+        self.list_write_table(&key, &spec)
     }
 
     /// Adds a list sheet of a kind (`inhalt`, `stueck`, `klemmen`, `kabel`): the page with the list object comes from a
@@ -133,6 +131,18 @@ impl Workspace {
 }
 
 impl Document {
+    /// What the title block of the sheets of a list shows when they are written into this project now.
+    fn pdf_sheets(&mut self) -> li::PdfSheets {
+        let nums = self.page_nums();
+        let (plant, place) = nums.last().map(|n| self.plant_and_place(*n)).unwrap_or_default();
+        let (project, logo) = match (&self.kloxy, self.session.as_mut()) {
+            (Some(k), None) => (k.project_texts().clone(), k.logo().and_then(kxadapter::ewf::logo_of)),
+            (_, Some(s)) => (s.project_header(), s.logo()),
+            _ => Default::default(),
+        };
+        li::PdfSheets { first: self.next_page_num(), book: nums, plant, place, project, day: kxmodel::form::today(), logo }
+    }
+
     /// Writes a list as CSV (semicolon, UTF-8 with BOM, for Excel). Returns the number of data rows.
     pub fn list_export_csv(&mut self, kind: &str, to: &Path) -> Result<usize, String> {
         li::write_csv(&self.table_data(kind)?, to)
@@ -152,6 +162,46 @@ impl Document {
         }
     }
 
+    /// The table of list `kind` and the key its sheets are kept under: the table kinds by their key, other lists by
+    /// their id. The kinds that are list objects have none.
+    pub fn list_sheet_spec(&mut self, kind: &str) -> Result<(String, TableSpec), String> {
+        let id = kind.trim();
+        if let Some(k) = kind_by_id(id) {
+            if k.how == "objekt" {
+                return Err(format!("„{}“ ist ein Listenobjekt; Tabellenblätter schreibt list_write.", k.title));
+            }
+            if !k.table_key.is_empty() {
+                return Ok((k.table_key.to_string(), self.list_table_spec(k.id)?));
+            }
+        }
+        let d = self.table_data(id)?;
+        if d.rows.is_empty() {
+            return Err(format!("Die Liste „{}“ hat keine Zeilen.", d.title));
+        }
+        Ok((d.kind.clone(), d.table_spec()))
+    }
+
+    /// Writes a list as a PDF on the form `form` (the company form by default): the sheets a table sheet would have, rows
+    /// and page breaks as the definition says. Returns the number of rows.
+    pub fn list_export_pdf(&mut self, kind: &str, to: &Path, form: Option<&Path>) -> Result<usize, String> {
+        let (pages, rows) = self.list_pdf_pages(kind, form)?;
+        std::fs::write(to, kxewf::pdf::to_pdf(&pages)).map_err(|e| format!("{}: {e}", to.display()))?;
+        Ok(rows)
+    }
+
+    /// The pages of the PDF of a list and the number of its rows: what [`Workspace::list_write`] would write, with the
+    /// title block it would show.
+    pub fn list_pdf_pages(&mut self, kind: &str, form: Option<&Path>) -> Result<(Vec<kxewf::pdf::PdfPage>, usize), String> {
+        // the table the sheets get; a list object has no table sheets, its data is laid out the same way
+        let spec = match self.list_sheet_spec(kind) {
+            Ok((_, spec)) => spec,
+            Err(_) => self.table_data(kind)?.table_spec(),
+        };
+        let form = form.map(Path::to_path_buf).or_else(|| self.default_form()).ok_or("Kein Formular gefunden (Ordner „Formulare“ neben den Symbolen).")?;
+        let bytes = std::fs::read(&form).map_err(|e| format!("Das Formular {} lässt sich nicht lesen: {e}", form.display()))?;
+        Ok((li::table_pages(&spec, &bytes, &self.pdf_sheets())?, spec.rows.len()))
+    }
+
     /// Table for a table sheet: `geraete`, `eingabe` or `bauteile`.
     pub fn list_table_spec(&mut self, kind: &str) -> Result<TableSpec, String> {
         let k = kind_by_id(kind).ok_or_else(|| format!("Listenart „{kind}“ gibt es nicht."))?;
@@ -168,7 +218,7 @@ impl Document {
 
     /// Data of a list: `geraete`, `stueck`, `klemmen`, `kabel`, `anlagen`, `eingabe` (I/O list), `bauteile`.
     pub fn list_data(&mut self, kind: &str) -> Result<ListData, String> {
-        if kind_by_id(kind).is_some_and(|k| k.id == "eingabe") && self.session.as_ref().is_some_and(|s| s.project().is_some()) {
+        if kind_by_id(kind).is_some_and(|k| k.id == "eingabe") && self.has_project() {
             // the I/O list of this state is cached
             let points: Vec<IoEntry> = self.io_rows().iter().map(io_entry).collect();
             return Ok(li::io_data(self.kp.as_ref(), &points));
@@ -229,74 +279,4 @@ fn io_entry(r: &kxplant::lists::IoRow) -> IoEntry {
         controller: r.controller.clone(),
         page: r.page,
     }
-}
-
-/// Lists as a command (command line, AI). `arg`: without argument the list sheets and whether the rows suffice;
-/// `aufbauen` (rebuild the rows of the list objects); `ergänzen` (add list sheets until the rows suffice); `neu=<kind>` (add a list sheet: `inhalt`, `stueck`, `klemmen`,
-/// `kabel`; with `blatt=<no>;titel=<text>;vorlage=<project>`); `schreiben=<kind>` (table sheet `geraete` or
-/// `eingabe`); `csv=<kind>;ziel=<file>` (list as CSV).
-pub fn lists(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
-    if w.doc.session.is_none() {
-        return out(w, false, "Kein Schema geöffnet.", vec![]);
-    }
-    let args = parse_args(arg);
-    // calls of the AI: template and CSV target only in the allowed folders
-    if crate::docs::projdata::ai_origin() {
-        for (k, p) in &args {
-            if ["vorlage", "template", "ziel", "datei"].contains(&k.as_str()) && !p.trim().is_empty() {
-                if let Err(e) = crate::docs::projdata::path_allowed(w, Path::new(p.trim())) {
-                    return out(w, false, e, vec![]);
-                }
-            }
-        }
-    }
-    let bare = args.iter().find(|(k, _)| k.is_empty()).map(|(_, v)| v.to_lowercase()).unwrap_or_default();
-    if let Some(kind) = get(&args, &["neu", "anlegen"]) {
-        let num = match get(&args, &["blatt", "nr", "num"]).map(|v| v.parse::<i64>()) {
-            Some(Ok(n)) => Some(n),
-            Some(Err(_)) => return out(w, false, "Blatt: eine Zahl.", vec![]),
-            None => None,
-        };
-        let tpl = get(&args, &["vorlage", "template"]).map(PathBuf::from);
-        let r = w.list_add_sheet(kind, num, get(&args, &["titel", "title"]), tpl.as_deref());
-        return match r {
-            Ok(o) => out(w, true, o.message, o.changed),
-            Err(e) => out(w, false, e, vec![]),
-        };
-    }
-    if let Some(kind) = get(&args, &["schreiben", "tabelle"]) {
-        return match w.list_write(kind) {
-            Ok(o) => out(w, true, o.message, o.changed),
-            Err(e) => out(w, false, e, vec![]),
-        };
-    }
-    if let Some(kind) = get(&args, &["csv"]) {
-        let Some(to) = get(&args, &["ziel", "datei"]) else { return out(w, false, "Für die CSV fehlt „ziel=<Datei>“.", vec![]) };
-        return match w.doc.list_export_csv(kind, Path::new(to)) {
-            Ok(n) => out(w, true, format!("{n} Zeilen → {to}"), vec![]),
-            Err(e) => out(w, false, e, vec![]),
-        };
-    }
-    if bare == "ergänzen" || bare == "ergaenzen" {
-        return match w.list_fill(None) {
-            Ok(o) => out(w, true, o.message, o.changed),
-            Err(e) => out(w, false, e, vec![]),
-        };
-    }
-    if bare == "aufbauen" || bare == "neuaufbau" {
-        return match w.doc.list_rebuild() {
-            Ok((0, ov)) => out(w, true, format!("Listen sind schon aktuell.{}", ov.overflow_note()), vec![]),
-            Ok((n, ov)) => {
-                let ch = w.doc.page_nums();
-                out(w, true, format!("{n} Listen neu aufgebaut.{}", ov.overflow_note()), ch)
-            }
-            Err(e) => out(w, false, e, vec![]),
-        };
-    }
-    let ov = w.doc.list_overview();
-    if ov.sheets.is_empty() {
-        return out(w, true, "Keine Listenblätter im Projekt.", vec![]);
-    }
-    let sheets: Vec<String> = ov.sheets.iter().map(|s| format!("{} (Blatt {})", s.kind_title, s.page)).collect();
-    out(w, true, format!("Listenblätter: {}.{}", sheets.join(", "), ov.overflow_note()), vec![])
 }

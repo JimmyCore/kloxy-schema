@@ -562,6 +562,8 @@ pub trait Book {
     fn head(&self, sheet: SheetId) -> Option<HeadData>;
     /// The form of sheet `number` (frame, title block, data fields), as a new sheet can take it.
     fn form_of(&mut self, number: i64) -> Option<std::sync::Arc<FormDef>>;
+    /// The form the sheet is drawn on, with the list areas the project keeps for it.
+    fn form(&self, sheet: SheetId) -> Option<crate::form::layout::Form>;
     /// The break points of the project on its sheets.
     fn break_points(&self) -> Vec<crate::breaks::BreakPoint>;
     /// Applies `edit`; gives the new sheet of [`SheetEdit::Add`].

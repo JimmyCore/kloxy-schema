@@ -99,7 +99,7 @@ fn read_dir(dir: &Path, origin: Origin) -> Vec<DefEntry> {
                     DefEntry { def, origin, replaces: None, problems }
                 }
                 Err(e) => DefEntry {
-                    def: ListDef { id: id.clone(), title: id, subject: String::new(), filter: vec![], group: vec![], sort: vec![], columns: vec![], subtotal: None },
+                    def: ListDef { id: id.clone(), title: id, subject: String::new(), filter: vec![], group: vec![], sort: vec![], columns: vec![], subtotal: None, output: None },
                     origin,
                     replaces: None,
                     problems: vec![format!("{}: lässt sich nicht lesen ({e}).", p.display())],

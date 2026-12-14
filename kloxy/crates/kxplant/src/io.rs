@@ -6,7 +6,6 @@
 //! the I/O list comes from the wiring.
 
 use kxewf::session::datapoints::{channel_of, default_patterns, Channel, DataPoint};
-use kxewf::session::tables::TableSpec;
 use kxewf::session::Session;
 use kxmodel::{norm_tag, PlacementId, Potentials};
 use kxsdk::project::sidecar::KProject;
@@ -314,30 +313,6 @@ pub fn plan_assign(wiring: &Wiring, pats: &[String], ctrl: &str, chan: &str, dev
         return Err("Die beiden Anschlüsse liegen übereinander.".into());
     }
     Ok(AssignPlan { page: cpage, from, to, device_pin: name })
-}
-
-/// The I/O list as a table for list sheets: plant, aggregate, data point, function, device with designation, channel, sheet.
-pub fn io_table(pts: &[DataPoint], kp: &KProject) -> TableSpec {
-    let rows: Vec<Vec<String>> = pts
-        .iter()
-        .map(|p| {
-            vec![
-                p.anl.clone(),
-                p.aggregate.clone(),
-                p.code.clone(),
-                p.function.to_string(),
-                kp.full_designation(&p.anl, &p.ort, &p.device),
-                format!("{} {}", p.channel.code(), p.controller),
-                p.page.to_string(),
-            ]
-        })
-        .collect();
-    TableSpec {
-        title: "E/A-Liste".into(),
-        headers: ["Anlage", "Aggregat", "Datenpunkt", "Funktion", "Gerät", "Kanal", "Blatt"].iter().map(|s| s.to_string()).collect(),
-        widths: vec![1.5, 3.0, 1.5, 2.0, 3.0, 3.0, 1.0],
-        rows,
-    }
 }
 
 /// Kind of channel of a pin name as text, for UIs (`""` when it is no channel).

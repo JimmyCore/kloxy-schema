@@ -9,6 +9,7 @@ mod cables;
 mod channel;
 mod clip;
 mod follow;
+mod forms;
 mod link;
 mod lock;
 mod look;

@@ -48,7 +48,10 @@ fn after_switched(p: &kxtest::Projekt, twin: bool, run: impl FnOnce(&mut Workspa
 /// rule, as text.
 fn carried(ewf: &std::path::Path) -> String {
     let kp = kxsdk::project::sidecar::KProject::load(&kxsdk::project::sidecar::sidecar_path(ewf)).unwrap_or_default();
-    format!("{:?}", (&kp.anlagen, &kp.functions, &kp.locations, &kp.tag_profile, &kp.tag_rule, &kp.tag_pattern, kp.tag_reorder, kp.tag_split_strips, kp.tag_cables_serial, &kp.fixed_tags))
+    format!(
+        "{:?}",
+        (&kp.anlagen, &kp.functions, &kp.locations, &kp.tag_profile, &kp.tag_rule, &kp.tag_pattern, kp.tag_reorder, kp.tag_split_strips, kp.tag_cables_serial, &kp.fixed_tags, &kp.table_pages)
+    )
 }
 
 /// What the project file beside the EWF project holds of the PLC: the record, the controllers and the seats.
@@ -307,6 +310,36 @@ fn a_release_is_written_back_as_ewf_writes_it() {
     assert!(a.message.contains("freigegeben") && b.message == a.message, "{} / {}", a.message, b.message);
     assert!(on_ewf.borrow().iter().any(|t| t == "Test"), "{:?}", on_ewf.borrow());
     assert_eq!(on_twin.borrow().clone(), on_ewf.borrow().clone(), "the change sheet shows the same");
+}
+
+/// The table sheets of a list are written back as EWF writes them: the main file and the sheet numbers kept in the project
+/// file are the same, the new sheets (made from the form like any new sheet) show the same texts.
+#[test]
+fn table_sheets_are_written_back_as_ewf_writes_them() {
+    use std::cell::RefCell;
+    let _settings = SettingsHere::enter();
+    let run = |shown: &RefCell<Vec<(i64, Vec<String>)>>, w: &mut Workspace| {
+        let before = w.doc.page_nums();
+        let r = exec_arg(w, "eval.list", Some("art=bauteile;blatt=ja"));
+        let new: Vec<i64> = w.doc.page_nums().into_iter().filter(|n| !before.contains(n)).collect();
+        *shown.borrow_mut() = new
+            .into_iter()
+            .map(|n| {
+                let mut texts: Vec<String> = w.doc.model(n).expect("a new sheet").texts.iter().map(|t| t.text.clone()).collect();
+                texts.sort();
+                (n, texts)
+            })
+            .collect();
+        r
+    };
+    let (on_ewf, on_twin) = (RefCell::new(Vec::new()), RefCell::new(Vec::new()));
+    let (ewf, a) = after("twin-tables-ewf", false, |w| run(&on_ewf, w));
+    let (twin, b) = after("twin-tables-twin", true, |w| run(&on_twin, w));
+    let new: Vec<String> = on_ewf.borrow().iter().map(|(n, _)| format!("{n:04}.ewd")).collect();
+    assert!(!new.is_empty() && a.message.contains("geschrieben") && b.message == a.message, "{} / {}", a.message, b.message);
+    assert!(changed(&ewf, &twin).iter().all(|n| new.contains(n)), "{:?} differ, only {new:?} may", changed(&ewf, &twin));
+    assert_eq!(on_twin.borrow().clone(), on_ewf.borrow().clone(), "the sheets show the same");
+    assert!(on_ewf.borrow().iter().any(|(_, t)| t.iter().any(|x| x == "Bauteilliste (1/1)" || x == "Schrank")), "{:?}", on_ewf.borrow());
 }
 
 /// A picture logo replaced by no logo is written back as EWF does it.

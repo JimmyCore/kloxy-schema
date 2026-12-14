@@ -6,6 +6,7 @@ mod cabinet;
 mod cables;
 mod captured;
 mod drawing;
+mod forms;
 mod kloxy;
 mod ledger;
 mod locks;

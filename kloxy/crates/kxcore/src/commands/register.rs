@@ -149,7 +149,7 @@ pub const COMMANDS: &[CommandSpec] = &[
     CommandSpec::page("view.grid").kloxy(),
     CommandSpec::project("io.module").kloxy(),
     CommandSpec::project("io.assign").kloxy(),
-    CommandSpec::project("io.sheets").on_view(),
+    CommandSpec::project("io.sheets").on_view().kloxy(),
     CommandSpec::page("io.excel").kloxy(),
     CommandSpec::page("plc.station").inner().kloxy(),
     CommandSpec::page("plc.module").inner().kloxy(),

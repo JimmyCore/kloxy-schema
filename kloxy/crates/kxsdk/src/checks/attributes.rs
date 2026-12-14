@@ -86,10 +86,16 @@ pub enum AttrRule {
 
 impl AttrRule {
     pub fn name(self) -> &'static str {
+        self.rule().label()
+    }
+
+    /// The rule of the catalogue.
+    pub fn rule(self) -> kxmodel::norm::RuleId {
+        use kxmodel::norm::RuleId;
         match self {
-            AttrRule::PotentialClash => "Potentiale",
-            AttrRule::VoltageMix => "Spannungen",
-            AttrRule::SignalMismatch => "Signale",
+            AttrRule::PotentialClash => RuleId::AttrPotentialClash,
+            AttrRule::VoltageMix => RuleId::AttrVoltageMix,
+            AttrRule::SignalMismatch => RuleId::AttrSignalMismatch,
         }
     }
 }

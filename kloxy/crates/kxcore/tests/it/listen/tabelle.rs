@@ -128,11 +128,10 @@ fn own_list_sheets_without_a_foreign_template_and_fill_adds_sheets_until_all_fit
 }
 
 #[test]
-fn the_ai_command_fills_missing_list_sheets() {
+fn missing_list_sheets_are_filled_up_and_named_in_the_overview() {
     let (mut w, _d) = demo("ki");
     w.list_add_sheet("klemmen", Some(950), None, None).unwrap();
-    let r = kxcore::lists::lists(&mut w, Some("ergänzen"));
-    assert!(r.ok, "{}", r.message);
-    let r = kxcore::lists::lists(&mut w, None);
-    assert!(r.message.contains("Klemmenplan (Blatt 950)"), "{}", r.message);
+    assert!(w.list_fill(None).is_ok());
+    let named: Vec<(i64, String)> = w.doc.list_overview().sheets.iter().map(|s| (s.page, s.kind_title.clone())).collect();
+    assert!(named.contains(&(950, "Klemmenplan".into())), "{named:?}");
 }

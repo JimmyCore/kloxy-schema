@@ -4,6 +4,7 @@
 //! only reads (and notes the checked version in the project: `<Name>.kx/standard.json`); correcting is one undo
 //! step; findings are addressed by the number of the check (`gen` must still match).
 
+use crate::check::catalogue::Run;
 use crate::check::checks::{find_symbol, Finding};
 use crate::commands::CommandOut;
 use crate::out::out;
@@ -74,8 +75,13 @@ fn fix_label(f: &StdFix) -> &'static str {
     }
 }
 
-fn to_finding(i: usize, f: &StdFinding) -> Finding {
-    Finding { idx: i, rule: f.rule.name().to_string(), severity: "warnung", page: f.page, objs: f.objs.clone(), at: f.at, text: f.text.clone(), fix: f.fix.as_ref().map(|x| fix_label(x).to_string()) }
+/// The finding of the catalogue for a deviation from the standard.
+fn std_finding(f: &StdFinding) -> kxmodel::norm::Finding {
+    let found = kxmodel::norm::Finding::new(f.rule.rule(), f.page, f.objs.clone(), f.at, f.text.clone());
+    match &f.fix {
+        Some(x) => found.with_fix(fix_label(x)),
+        None => found,
+    }
 }
 
 impl Workspace {
@@ -180,6 +186,13 @@ impl Document {
         Ok(drawing::check_pages(std, &pages, &self.devices(), &issues, &symbols))
     }
 
+    /// The rules of the company standard over all sheets; none are run without a standard.
+    pub(super) fn standard_run(&mut self) -> Result<Run, String> {
+        let Some(std) = self.std_load() else { return Ok(Run { gen: self.gen, findings: vec![], note: "Noch kein Firmenstandard im Firmenordner.".into() }) };
+        let found = self.std_findings(&std)?;
+        Ok(Run { gen: self.gen, findings: found.iter().map(std_finding).collect(), note: String::new() })
+    }
+
     /// Takes the most common text sizes, fonts and line width of the open schematic into the rules (a proposal only,
     /// saved with `std_save`).
     pub fn std_learn(&mut self, base: Standard) -> Result<Standard, String> {
@@ -230,7 +243,7 @@ impl Document {
                 let _ = st.save(&path);
             }
         }
-        let findings: Vec<Finding> = found.iter().enumerate().map(|(i, f)| to_finding(i, f)).collect();
+        let findings: Vec<Finding> = Run { gen: self.gen, findings: found.iter().map(std_finding).collect(), note: String::new() }.listed().items;
         let fixable = found.iter().filter(|f| matches!(f.fix, Some(StdFix::Styles { .. }) | Some(StdFix::Moves { .. }) | Some(StdFix::SymbolStyle { .. }))).count();
         let mut by_rule: Vec<(String, usize)> = Vec::new();
         for r in [StdRule::Text, StdRule::Wire, StdRule::Grid, StdRule::Terminal, StdRule::Band, StdRule::Symbol, StdRule::Tag] {
