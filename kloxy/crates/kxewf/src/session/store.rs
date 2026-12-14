@@ -431,6 +431,10 @@ impl Book for Session {
 /// Why an EWF project refuses a cable without a sheet.
 pub const EWF_CORES: &str = "In EWF-Projekten zeigt ein Adersymbol auf dem Leiter, welche Ader ihn führt: die Ader als Angabe am Leiter geht nur in kloxy-Projekten.";
 
+/// Why an EWF project refuses the colour of a conductor.
+pub const EWF_CONDUCTOR_COLORS: &str =
+    "In EWF-Projekten hat ein Leiter nur die Strichfarbe der Zeichnung: die gewählte Leiterfarbe als Angabe am Leiter geht nur in kloxy-Projekten. Die Ader eines Kabels lässt sich einfärben.";
+
 pub const EWF_CABLES: &str = "In EWF-Projekten steht ein Kabel als Kabelsymbol auf einem Blatt: Kabel in der Liste anlegen, ändern oder löschen geht nur in kloxy-Projekten.";
 
 /// Undo steps of a session are its transactions (the state before, light) and the deltas between them.
@@ -699,6 +703,7 @@ impl Store for Session {
                 self.set_user_lock(num, ids, *on);
             }
             Edit::SetCore { .. } => return Err(EditError::Refused(EWF_CORES.into())),
+            Edit::SetConductorColor { .. } => return Err(EditError::Refused(EWF_CONDUCTOR_COLORS.into())),
             Edit::LinkChannel { view, row, .. } => {
                 let m = self.model_of(num, sheet)?;
                 let place = m.group_of(*view).and_then(|d| d.placement).ok_or(EditError::WrongElement(*view, "kein Teil eines Geräts"))?;

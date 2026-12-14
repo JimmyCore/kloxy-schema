@@ -28,7 +28,7 @@ impl Document {
         let table = self.conductor_colours();
         let sheets: Vec<(i64, Arc<Sheet>)> = self.sheet_models().into_iter().filter(|(_, n, _)| !self.is_principle_sheet(*n)).map(|(_, n, m)| (n, m)).collect();
         let mut out = conductor_colour_findings(&table, &sheets);
-        let overrides = kxsdk::project::sidecar::core_overrides(self.kp.as_ref());
+        let overrides = self.core_overrides();
         let cores: Vec<CoreColour> = self
             .cable_cores(&overrides)
             .into_iter()

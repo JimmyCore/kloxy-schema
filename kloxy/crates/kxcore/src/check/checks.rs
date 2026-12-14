@@ -75,6 +75,8 @@ pub struct DesigOut {
     pub current: String,
     pub profiles: Vec<(String, String)>,
     pub issues: Vec<DesigIssue>,
+    /// what the rules of the documents found: sheet order, document kinds, title block fields
+    pub documents: Vec<Finding>,
     pub gen: u64,
 }
 
@@ -189,11 +191,17 @@ pub fn check_designations_cmd(w: &mut Workspace, arg: Option<&str>) -> CommandOu
         return out(w, false, "Kennbuchstaben gibt es nur in Projekten (.ewf).", vec![]);
     }
     let name = find_profile(&r.profile).map(|p| p.name()).unwrap_or("");
+    let documents = if r.documents.is_empty() {
+        String::new()
+    } else {
+        let first: Vec<&str> = r.documents.iter().take(3).map(|f| f.text.as_str()).collect();
+        format!(" Dokumente: {} Befunde: {}{}", r.documents.len(), first.join("; "), if r.documents.len() > 3 { " …" } else { "" })
+    };
     if r.issues.is_empty() {
-        return out(w, true, format!("Alle Kennzeichen entsprechen dem Profil {name}."), vec![]);
+        return out(w, true, format!("Alle Kennzeichen entsprechen dem Profil {name}.{documents}"), vec![]);
     }
     let sample: Vec<String> = r.issues.iter().take(6).map(|i| format!("{} → {}", i.tag, i.expected)).collect();
-    out(w, true, format!("{} Kennzeichen weichen vom Profil {name} ab: {}{}", r.issues.len(), sample.join(", "), if r.issues.len() > 6 { " …" } else { "" }), vec![])
+    out(w, true, format!("{} Kennzeichen weichen vom Profil {name} ab: {}{}{documents}", r.issues.len(), sample.join(", "), if r.issues.len() > 6 { " …" } else { "" }), vec![])
 }
 
 /// `proj.designations.apply`: the argument is the profile (`din40719`, `81346-2009`, `81346-2020`).
@@ -494,7 +502,8 @@ impl Document {
         let current = self.tag_profile();
         let prof = profile.and_then(find_profile).unwrap_or_else(|| Profile::from_id(&current));
         let issues = check_register(&self.devices(), prof).into_iter().map(|i| DesigIssue { ken: i.ken, tag: i.tag, expected: i.expected, page: i.page, sym: i.sym }).collect();
-        DesigOut { is_project, profile: prof.id().to_string(), current, profiles, issues, gen: self.gen }
+        let documents = if is_project { Run { gen: self.gen, findings: self.document_findings(), note: String::new() }.listed().items } else { vec![] };
+        DesigOut { is_project, profile: prof.id().to_string(), current, profiles, issues, documents, gen: self.gen }
     }
 }
 

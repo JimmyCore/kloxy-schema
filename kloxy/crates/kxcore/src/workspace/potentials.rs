@@ -2,8 +2,10 @@
 
 use super::Document;
 use kxmodel::connections::{self, Finding, PageMarks, Sources, Unpaired};
+use kxmodel::edit::{Book, EditError, RegisterEdit};
 use kxmodel::graph::{key, PageGraph};
-use kxmodel::{PlacementFacts, PlacementId, Potentials, Role, ShapeKind};
+use kxmodel::wirelist::color_name;
+use kxmodel::{CableId, Core, CoreColor, Known, Origin, PlacementFacts, PlacementId, Potentials, Role, ShapeKind};
 use std::sync::Arc;
 
 impl Document {
@@ -136,6 +138,60 @@ impl Document {
         kxmodel::wirelist::cable_cores(&pot, &self.devices(), &|p, page| self.tag_of(p, page), overrides)
     }
 
+    /// The core colours a person chose, by "cable:core": an EWF project keeps them next to the project, a kloxy project in
+    /// the cores of its cables.
+    pub fn core_overrides(&self) -> std::collections::HashMap<String, String> {
+        let mut out = kxsdk::project::sidecar::core_overrides(self.kp.as_ref());
+        if self.session.is_none() && self.kloxy.is_some() {
+            let devices = self.devices();
+            for cable in devices.cables() {
+                for core in &cable.cores {
+                    if let Some(c) = core.color.as_ref().filter(|c| matches!(c.origin, Origin::Set | Origin::Stored)) {
+                        out.insert(core_key(&cable.tag, &core.name), color_name(c.value).to_string());
+                    }
+                }
+            }
+        }
+        out
+    }
+
+    /// Sets the colour of core `core` of a cable, or takes the choice off with `None`; one undo step. Gives whether it
+    /// changed anything. A kloxy project keeps the colour in the core of the cable, an EWF project next to the project.
+    pub fn set_core_colour(&mut self, page: i64, cable: CableId, core: &str, colour: Option<CoreColor>) -> Result<bool, EditError> {
+        let core = core.trim();
+        if core.is_empty() {
+            return Err(EditError::Refused("Die Ader braucht einen Namen.".into()));
+        }
+        let devices = self.devices();
+        let c = devices.cable(cable).ok_or_else(|| EditError::Refused("Dieses Kabel gibt es nicht (mehr).".into()))?;
+        if self.session.is_none() {
+            let mut cores = c.cores.clone();
+            match cores.iter_mut().find(|k| k.name.trim() == core) {
+                Some(k) => k.color = colour.map(Known::set),
+                None => cores.push(Core { name: core.to_string(), color: colour.map(Known::set), ..Core::default() }),
+            }
+            if cores == c.cores {
+                return Ok(false);
+            }
+            let attrs = c.attrs.clone();
+            return self.edit_kloxy(page, false, |k| k.apply_register(&RegisterEdit::SetCable { cable, attrs, cores })).map(|_| true);
+        }
+        let key = core_key(&c.tag, core);
+        let want = colour.map(|c| color_name(c).to_string());
+        if self.kp.as_ref().and_then(|k| k.core_colors.get(&key)) == want.as_ref() {
+            return Ok(false);
+        }
+        self.checkpoint();
+        self.mark_side();
+        let kp = self.ensure_kp().ok_or_else(|| EditError::Refused("Das gibt es nur in Projekten.".into()))?;
+        match want {
+            Some(w) => kp.core_colors.insert(key, w),
+            None => kp.core_colors.remove(&key),
+        };
+        self.kp_changed();
+        Ok(true)
+    }
+
     /// The tag of placement `sym` as page `page` shows it, one line ("-K1"), or "Sym 12" when it has none.
     pub fn tag_of(&self, sym: PlacementId, page: i64) -> String {
         if let Some(s) = &self.session {
@@ -163,4 +219,9 @@ impl Document {
             }
         }
     }
+}
+
+/// The key of a core in the colours chosen by hand: the cable tag as the lists show it, then the core.
+fn core_key(cable_tag: &str, core: &str) -> String {
+    format!("-{}:{}", cable_tag.trim().trim_start_matches('-'), core.trim())
 }
