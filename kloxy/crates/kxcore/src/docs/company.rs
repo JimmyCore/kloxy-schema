@@ -118,7 +118,7 @@ impl Workspace {
 impl Workspace {
     /// [`Workspace::company_apply`] on a kloxy schematic: the company texts that go to the project head become its
     /// project texts and those that go to a free field of the forms are written there, and the logo of the company
-    /// becomes the logo of the forms, one undo step. The form of the company is not applied.
+    /// becomes the logo of the forms, one undo step.
     fn company_apply_kloxy(&mut self, cp: &CompanyProfile, dir: &Path) -> CommandOut {
         let Some(k) = self.doc.kloxy.as_ref() else { return out(self, false, "Kein Schema geöffnet.", vec![]) };
         let mut texts = k.project_texts().clone();
@@ -142,14 +142,18 @@ impl Workspace {
             Err(e) => return out(self, false, format!("Das Logo liess sich nicht lesen: {e}"), vec![]),
         };
         let page = self.doc.page_nums().first().copied().unwrap_or(0);
+        // what changed, counted as EWF counts it: every text that differs, the fields written, the logo
         let done = self.doc.edit_kloxy(page, false, |k| {
             let logo = set_logo(k, wanted.as_ref());
-            Ok(k.set_project_texts(texts)? | crate::docs::projdata::write_fields(k, &fields)? | logo)
+            let changed_texts = texts.iter().zip(k.project_texts().iter()).filter(|(a, b)| a != b).count();
+            let head = k.set_project_texts(texts)?;
+            let written = crate::docs::projdata::write_fields(k, &fields)?;
+            Ok(if head { changed_texts } else { 0 } + usize::from(written) + usize::from(logo))
         });
         match done {
-            Ok(e) if e.value => {
+            Ok(e) if e.value > 0 => {
                 let ch = self.doc.page_nums();
-                out(self, true, "Firmenprofil angewendet: Projekttexte und Logo gesetzt. Das Firmenformular gibt es bei kloxy-Schemas noch nicht. Mit Speichern ins Schema schreiben.", ch)
+                out(self, true, format!("Firmenprofil angewendet ({} Änderungen). Mit Speichern ins Schema schreiben.", e.value), ch)
             }
             Ok(_) => out(self, true, "Firmenprofil: im Schema stand schon alles so.", vec![]),
             Err(e) => out(self, false, format!("Firmenprofil konnte nicht angewendet werden: {e}"), vec![]),

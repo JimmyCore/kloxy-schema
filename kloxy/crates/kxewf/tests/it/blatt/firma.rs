@@ -60,7 +60,12 @@ fn image_logo() {
     assert!(kxewf::image::pdf_subject(&pdf).unwrap().ends_with("EIA001"));
     assert!(!doc.objects.iter().any(|o| o.raw_kind() == "Logo_lck"));
     // back to the text logo
+    let exts_with_picture = s2.doc(first).unwrap().exts.len();
     assert_eq!(s2.remove_image_logo().unwrap(), n);
+    // the picture is gone with its stream, and the logo object names no logo of its own, as a form has it
+    let back = s2.doc(first).unwrap();
+    assert_eq!(back.exts.len(), exts_with_picture - 1);
+    assert!(back.objects.iter().filter(|o| o.raw_kind() == "Logo_lck").all(|o| o.raw_get("sign").is_some_and(|g| g.trim() == "0")));
     s2.save().unwrap();
     verify(&dir, 0);
     let s3 = Session::open(&dir).unwrap();

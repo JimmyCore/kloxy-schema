@@ -35,6 +35,17 @@ pub fn template_from_ewd(path: &Path) -> Result<SheetTemplate, String> {
     template_of(&mut s, page)
 }
 
+/// Sheet `number` of the EWF project folder `src` (the first sheet without a number), or the template page file `src`, as
+/// a sheet template: what "insert a sheet from another schematic" takes to a project of either format.
+pub fn template_from_sheet(src: &Path, number: Option<i64>) -> Result<SheetTemplate, String> {
+    if !src.is_dir() {
+        return template_from_ewd(src);
+    }
+    let mut s = Session::open(src).map_err(|e| format!("{}: {e}", src.display()))?;
+    let page = number.or_else(|| s.page_nums().first().copied()).ok_or("Das Quellprojekt hat kein Blatt.")?;
+    template_of(&mut s, page)
+}
+
 /// The first 256 bytes of a main file and its sections, empty: a project with no sheet, to put one sheet on.
 fn blank_main() -> Vec<u8> {
     let mut out = b"\0\0\x01\0xProv100STRE\nkloxy.ai\n".to_vec();

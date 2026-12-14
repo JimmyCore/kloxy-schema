@@ -34,7 +34,8 @@ pub(super) fn add_page(ctx: &mut ToolCtx, a: args::AddPage) -> ToolResult {
         None => crate::standard::sheet_layout::new_page_number(&list, &title, like).ok_or("Keine freie Blattnummer")?,
     };
     // same form as the model page: only its form parts (frame, title block)
-    let form = s.form_of(like).ok_or("Blatt nicht gefunden")?;
+    let model_sheet = crate::ops::sheet_id(s, like).map_err(String::from)?;
+    let form = s.form_definition(model_sheet).ok_or("Blatt nicht gefunden")?;
     s.apply_sheet(&SheetEdit::Add { number: num, title: title.clone(), form }).map_err(String::from)?;
     if let Some(p) = ctx.proposal.as_mut() {
         p.page = num;

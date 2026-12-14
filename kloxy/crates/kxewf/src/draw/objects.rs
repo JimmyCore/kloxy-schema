@@ -27,7 +27,7 @@ impl LogoResolver for () {
 }
 
 /// The sign a form gives its logo object when it names no logo of its own: the logo of the project.
-const PROJECT_LOGO: &str = "0";
+pub(crate) const PROJECT_LOGO: &str = "0";
 
 impl LogoResolver for Vec<Record> {
     fn logo(&self, sign: &str) -> Option<&Record> {

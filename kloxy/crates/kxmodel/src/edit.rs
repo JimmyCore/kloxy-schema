@@ -524,6 +524,9 @@ pub enum SheetEdit {
     /// new, the sheets copied together with this one). The devices are placed anew: a tag of a device already in the
     /// project is that device, links go only to devices copied along.
     Copy { sheet: SheetId, number: i64, title: String, swaps: Vec<(String, String)>, along: Vec<(i64, i64)> },
+    /// Gives a sheet another number: the path texts, locations and cross references that show the number follow. A number
+    /// that is taken or out of range is refused.
+    Renumber { sheet: SheetId, number: i64 },
     /// Pairs all break points of the project again ([`crate::breaks::pair`]) and writes on each the location of its
     /// counterpart on the other sheet.
     LinkBreaks,
@@ -564,8 +567,9 @@ pub trait Book {
     fn tag_of(&self, sym: crate::PlacementId, page: i64) -> String;
     /// The head data of a sheet.
     fn head(&self, sheet: SheetId) -> Option<HeadData>;
-    /// The form of sheet `number` (frame, title block, data fields), as a new sheet can take it.
-    fn form_of(&mut self, number: i64) -> Option<std::sync::Arc<FormDef>>;
+    /// What a new sheet takes to be drawn on the form of `sheet` (frame, title block, data fields); [`Book::form`] is the
+    /// same form as the layout the lists are placed on.
+    fn form_definition(&mut self, sheet: SheetId) -> Option<std::sync::Arc<FormDef>>;
     /// The form the sheet is drawn on, with the list areas the project keeps for it.
     fn form(&self, sheet: SheetId) -> Option<crate::form::layout::Form>;
     /// The break points of the project on its sheets.

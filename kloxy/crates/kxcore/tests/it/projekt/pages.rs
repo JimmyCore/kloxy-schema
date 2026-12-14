@@ -123,3 +123,98 @@ fn the_page_commands_follow_the_page_kinds_and_the_plant_model_the_same_on_both_
     assert_eq!(ewf.mark_pages_after_undo, ewf.mark_pages_before, "undo brings them back");
     assert_eq!(ewf.kind_of_copy, "prinzip");
 }
+
+/// What a moved sheet leaves behind, for comparing the stores.
+#[derive(Debug, PartialEq)]
+struct Moved {
+    pages_after: Vec<(i64, String)>,
+    kind_of_moved: String,
+    marks_before: Vec<i64>,
+    marks_after: Vec<i64>,
+    tags_before: Vec<String>,
+    tags_after: Vec<String>,
+    locations_after: Vec<String>,
+    pages_undone: Vec<i64>,
+    marks_undone: Vec<i64>,
+}
+
+/// The sheet numbers of a sheet's devices, as their locations show them.
+fn locations(w: &Workspace, page: i64) -> Vec<String> {
+    let m = w.doc.model(page).expect("the sheet");
+    let register = w.doc.devices();
+    let mut v: Vec<String> = m.devices.iter().filter_map(|d| d.placement).filter_map(|p| register.placement(p).map(|r| r.location.clone())).collect();
+    v.sort();
+    v
+}
+
+fn tags(w: &Workspace, page: i64) -> Vec<String> {
+    let mut v: Vec<String> = w.doc.model(page).expect("the sheet").devices.iter().map(|d| d.tag()).filter(|t| !t.is_empty()).collect();
+    v.sort();
+    v
+}
+
+/// Moving a sheet gives it the new number with its devices, the locations and path texts, the page kind chosen by hand
+/// and the marks of the plant model follow, and it is one undo step: the same on an EWF project and its kloxy twin.
+#[test]
+fn moving_a_sheet_follows_locations_kinds_and_marks_the_same_on_both_stores() {
+    let (ewf, kloxy) = crate::ki::both::on_both("pagemove", |mut w| {
+        let from = crate::ki::both::PAGE;
+        let sym = w.doc.model(from).unwrap().devices.iter().find_map(|d| d.placement).expect("a device");
+        w.doc
+            .edit_plant(from, false, |_, plant| {
+                plant.dp_marks.push(kxmodel::DpMarks { page: from, sym, aks: "X".into(), at: [0, 0], codes: vec!["A".into()], frame: [0; 4] });
+                Ok(())
+            })
+            .expect("a mark");
+        w.sheet_kind_set(from, "prinzip").expect("kind");
+        let to = w.doc.next_page_num() + 7;
+        let (marks_before, tags_before) = (mark_pages(&w), tags(&w, from));
+        assert!(!locations(&w, from).iter().any(|l| l.starts_with(&format!("{to}."))));
+        assert!(w.page_move(from, 9999).is_ok() && w.undo(), "a far number is fine, and undone");
+        assert!(w.page_move(from, from + 1).is_err(), "a taken number is refused");
+        assert!(w.page_move(5000, 5001).is_err(), "a sheet that is not there is refused");
+        let moved = w.page_move(from, to).expect("moved");
+        let locations_after = locations(&w, to);
+        assert!(locations_after.iter().all(|l| l.starts_with(&format!("{to}."))), "{locations_after:?}");
+        let pages_after: Vec<(i64, String)> = moved.info.pages.iter().map(|p| (p.num, p.title.clone())).collect();
+        let kind_of_moved = moved.info.pages.iter().find(|p| p.num == to).expect("the moved sheet").kind.to_string();
+        let (marks_after, tags_after) = (mark_pages(&w), tags(&w, to));
+        assert!(w.undo());
+        let pages_undone: Vec<i64> = w.info().pages.iter().map(|p| p.num).collect();
+        Moved { pages_after, kind_of_moved, marks_before, marks_after, tags_before, tags_after, locations_after, pages_undone, marks_undone: mark_pages(&w) }
+    });
+    assert_eq!(kloxy, ewf);
+    assert_eq!(ewf.kind_of_moved, "prinzip");
+    assert_eq!(ewf.marks_after.len(), 1);
+    assert_ne!(ewf.marks_after, ewf.marks_before, "the mark went with the sheet");
+    assert_eq!(ewf.marks_undone, ewf.marks_before, "and comes back with undo");
+    assert!(ewf.pages_undone.contains(&crate::ki::both::PAGE));
+}
+
+/// Inserting a sheet of another EWF project takes its devices along, as one undo step, on an EWF project and on its
+/// kloxy twin alike.
+#[test]
+fn a_sheet_of_another_ewf_project_is_inserted_the_same_on_both_stores() {
+    let source = kxtest::Projekt::mehrzweckhalle("insert-source");
+    let (ewf, kloxy) = crate::ki::both::on_both("pageinsert", |mut w| {
+        let pages_before: Vec<i64> = w.info().pages.iter().map(|p| p.num).collect();
+        let from = crate::ki::both::PAGE;
+        let num = w.doc.next_page_num() + 3;
+        let into = w.page_insert(num, &source.path().display().to_string(), from, "Eingesetzt").expect("inserted");
+        let page = into.info.pages.iter().find(|p| p.num == num).expect("the new sheet");
+        let title = page.title.clone();
+        let devices = w.doc.model(num).unwrap().devices.iter().filter(|d| d.placement.is_some()).count();
+        assert!(devices > 0, "the devices came along");
+        let shown = (title, devices, locations(&w, num).iter().all(|l| l.starts_with(&format!("{num}."))));
+        assert!(w.page_insert(num, &source.path().display().to_string(), from, "Doppelt").is_err(), "the number is taken");
+        assert!(w.page_insert(num + 1, &source.path().display().to_string(), 4711, "Fehlt").is_err(), "a sheet the source does not have");
+        assert_eq!(w.info().pages.len(), pages_before.len() + 1);
+        assert!(w.undo());
+        let after: Vec<i64> = w.info().pages.iter().map(|p| p.num).collect();
+        assert_eq!(after, pages_before, "one undo step");
+        shown
+    });
+    assert_eq!(kloxy, ewf);
+    assert_eq!(ewf.0, "Eingesetzt");
+    assert!(ewf.2);
+}

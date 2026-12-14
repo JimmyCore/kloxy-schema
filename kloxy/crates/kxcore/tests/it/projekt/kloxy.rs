@@ -3629,6 +3629,46 @@ fn table_sheets_of_a_list_are_the_same_on_a_kloxy_schematic_as_on_its_original_w
     assert!(!table_state(&k, "parts").0.is_empty() && first.0.is_empty());
 }
 
+/// The page commands keep the marks of the lists written as table sheets, the same on both stores: moving a list sheet
+/// moves its mark, copying leaves the lists alone, removing takes the mark away (and the project record keeps no dead
+/// sheet), and every step is one undo.
+#[test]
+fn the_page_commands_keep_the_marks_of_the_table_sheets_the_same_on_both_stores() {
+    let _einst = kxcore::settings::SettingsHere::enter();
+    let (mut ewf, mut k, _p) = pair("kxs-table-pages");
+    assert!(same_answer(&mut ewf, &mut k, "eval.list", Some("art=bauteile;blatt=ja")).ok);
+    let written = table_state(&ewf, "parts");
+    assert_eq!(written, table_state(&k, "parts"));
+    let first = written.0[0];
+    let to = ewf.doc.next_page_num() + 5;
+    for w in [&mut ewf, &mut k] {
+        w.page_move(first, to).expect("moved");
+    }
+    let moved = table_state(&ewf, "parts");
+    assert_eq!(moved.0[0], to, "the mark moved with the sheet");
+    assert_eq!(moved, table_state(&k, "parts"));
+    assert_eq!(k.doc.page_nums(), ewf.doc.page_nums());
+    for w in [&mut ewf, &mut k] {
+        w.pages_copy(&[to], None, &[]).expect("copied");
+    }
+    assert_eq!((table_state(&ewf, "parts"), table_state(&k, "parts")), (moved.clone(), moved.clone()), "a copy is no list sheet");
+    for w in [&mut ewf, &mut k] {
+        w.pages_remove(&[to]).expect("removed");
+    }
+    let removed = table_state(&ewf, "parts");
+    assert!(!removed.0.contains(&to) && !removed.0.contains(&first));
+    assert_eq!(removed, table_state(&k, "parts"));
+    let kept = k.doc.kloxy.as_ref().unwrap().folder.data.project.tables.get("parts").cloned().unwrap_or_default();
+    assert_eq!(kept.len(), removed.0.len(), "the project record keeps no sheet that is gone: {kept:?}");
+    // the three steps back
+    for _ in 0..3 {
+        assert!(exec(&mut ewf, "edit.undo").ok && exec(&mut k, "edit.undo").ok);
+    }
+    assert_eq!(table_state(&ewf, "parts"), written);
+    assert_eq!(table_state(&k, "parts"), written);
+    assert_eq!(k.doc.page_nums(), ewf.doc.page_nums());
+}
+
 /// Without a data point the I/O sheets are refused alike and nothing is written.
 #[test]
 fn the_io_sheets_without_a_data_point_are_refused_on_both_stores() {

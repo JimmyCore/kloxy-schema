@@ -68,13 +68,17 @@ impl Workspace {
     }
 
     pub fn page_move(&mut self, from: i64, to: i64) -> Result<PageOut, String> {
-        let r = self.page_op(format!("Blatt {from} → {to} verschoben."), move |s| s.move_page(from, to));
-        if r.is_ok() {
-            self.doc.mark_side();
-            self.doc.sheet_kind_follow(from, Some(to));
-            self.doc.plant_pages_follow(from, Some(to));
-        }
-        r
+        let r = self.book_op(to, format!("Blatt {from} → {to} verschoben."), move |s, plant| {
+            let sheet = s.open_sheet(from).ok_or_else(|| EditError::Refused(format!("Blatt {from} gibt es nicht.")))?;
+            s.apply_sheet(&SheetEdit::Renumber { sheet, number: to })?;
+            // the labels and data point marks of the principle diagram on the sheet go with it
+            kxplant::structure::plant_pages_follow(plant, from, Some(to));
+            Ok(())
+        })?;
+        self.doc.mark_side();
+        self.doc.sheet_kind_follow(from, Some(to));
+        self.doc.plant_pages_follow(from, Some(to));
+        Ok(PageOut { message: r.message, info: self.info() })
     }
 
     pub fn page_remove(&mut self, num: i64) -> Result<PageOut, String> {
@@ -157,8 +161,12 @@ impl Workspace {
         if crate::plant::templates::is_kloxy(Path::new(src)) {
             return self.page_from_template(num, Path::new(src), title);
         }
-        let (p, t) = (PathBuf::from(src), title.to_string());
-        let out = self.page_op(format!("Blatt {src_num} als Blatt {num} eingesetzt."), move |s| s.insert_page_from(num, &p, Some(src_num), &t))?;
+        let out = if self.doc.session.is_none() {
+            self.page_from_ewf(num, Path::new(src), src_num, title)?
+        } else {
+            let (p, t) = (PathBuf::from(src), title.to_string());
+            self.page_op(format!("Blatt {src_num} als Blatt {num} eingesetzt."), move |s| s.insert_page_from(num, &p, Some(src_num), &t))?
+        };
         // a template from an earlier library: its boxes become the I/O box in the same step
         crate::plant::plcnatdraw::convert_old_boxes(self);
         Ok(out)

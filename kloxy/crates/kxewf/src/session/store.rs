@@ -358,7 +358,8 @@ impl Book for Session {
         Some(HeadData { title: p.title, plant: p.anl, place: p.ort, index: p.idx })
     }
 
-    fn form_of(&mut self, number: i64) -> Option<std::sync::Arc<kxmodel::edit::FormDef>> {
+    fn form_definition(&mut self, sheet: SheetId) -> Option<std::sync::Arc<kxmodel::edit::FormDef>> {
+        let number = self.sheet_num(sheet)?;
         self.ensure_loaded(number).ok()?;
         let mut doc = self.doc(number)?.clone();
         doc.objects.retain(|o| o.is_locked());
@@ -413,6 +414,11 @@ impl Book for Session {
                 let num = self.sheet_num(*sheet).ok_or(EditError::NoSheet(*sheet))?;
                 self.copy_page(num, *number, title, swaps, along).map_err(refused)?;
                 Ok(self.sheet_id(*number))
+            }
+            SheetEdit::Renumber { sheet, number } => {
+                let num = self.sheet_num(*sheet).ok_or(EditError::NoSheet(*sheet))?;
+                self.move_page(num, *number).map_err(refused)?;
+                Ok(None)
             }
             SheetEdit::LinkBreaks => {
                 self.reassign_breaks().map_err(refused)?;

@@ -394,6 +394,10 @@ impl Session {
             return Ok(());
         }
         if let Container::Project(p) = &self.container {
+            // a page that left the book (renumbered, deleted) may still have its file until the next save
+            if p.page_by_num(num).is_none() {
+                return Err(std::io::Error::other(format!("Blatt {num} gibt es nicht")));
+            }
             let mut doc = p.load_page(num)?;
             let id = match self.opened_sheets.get(&num).copied() {
                 Some(id) if !self.pages.values().any(|p| p.doc.sheet_id() == id) => id,
