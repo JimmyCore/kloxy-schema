@@ -10,6 +10,7 @@ mod documents;
 mod einschalten;
 mod einstellungen;
 mod export;
+mod follow_texts;
 mod form_texts;
 mod gebaeude;
 mod kennzeichnung;

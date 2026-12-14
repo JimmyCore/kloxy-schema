@@ -158,7 +158,7 @@ fn aggregate_goes_into_the_model_numbers_run_and_params_are_checked() {
     let r = principle::aggregate(&mut w, Some(&format!("typ=PU;name=Heizgruppenpumpe;anlage=L01;{ca}")));
     assert!(r.ok && r.message.contains("PU001 Heizgruppenpumpe") && r.message.contains("=L01"), "{}", r.message);
     assert!(r.changed.is_empty(), "ohne Blatt ändert sich nur das Modell");
-    assert!(w.flags().can_undo && !w.flags().dirty, "a change of the model alone is a step; the sidecar is written at once");
+    assert!(w.flags().can_undo && w.flags().dirty, "a change of the model alone is a step and an unsaved change; the sidecar is written at once");
     let a = &w.doc.kp.as_ref().unwrap().plant.aggregates[start];
     assert_eq!((a.anl.as_str(), a.tag().as_str(), a.type_id.as_str(), a.type_seen), ("L01", "PU001", "aggr.pu", 1));
     let on_disk = std::fs::read_to_string(sidecar(&w)).expect("Projektdatei sofort gespeichert");

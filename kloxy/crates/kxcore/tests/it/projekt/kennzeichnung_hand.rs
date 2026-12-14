@@ -14,11 +14,8 @@ fn pair(tag: &str) -> (Workspace, Workspace, kxtest::Projekt) {
     let p = kxtest::Projekt::mehrzweckhalle(&format!("hand-{tag}"));
     let mut ewf = Workspace::open(p.path());
     assert!(exec(&mut ewf, "file.tokloxy").ok);
-    let mut k = Workspace::open(&p.path().with_extension("kxs"));
+    let k = Workspace::open(&p.path().with_extension("kxs"));
     assert!(ewf.doc.is_open() && k.doc.kloxy.is_some(), "{:?} {:?}", ewf.doc.error, k.doc.error);
-    // the first follow-up of the original names what the conversion kept
-    ewf.follow_pending();
-    k.follow_pending();
     (ewf, k, p)
 }
 

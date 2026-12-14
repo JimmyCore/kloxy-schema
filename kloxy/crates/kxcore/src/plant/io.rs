@@ -35,6 +35,19 @@ impl crate::workspace::Document {
         }
     }
 
+    /// Saving writes the sidecar of an EWF project again when a step changed its records since the last save. Errors as text.
+    pub(crate) fn write_sidecar(&self) -> Result<(), String> {
+        if !self.records_unsaved() {
+            return Ok(());
+        }
+        if let (Some(kp), Some(path)) = (self.kp.as_ref(), self.path.as_ref()) {
+            let target = sidecar_path(path);
+            kp.save(&target).map_err(|e| format!("Projektdatei {} konnte nicht gespeichert werden: {e}", target.display()))?;
+        }
+        self.records_saved();
+        Ok(())
+    }
+
     /// The plant model of the sidecar; when the file is missing it is made with the defaults (`None` without a
     /// schematic). It must be there before anything is written into it.
     pub fn ensure_kp(&mut self) -> Option<&mut KProject> {

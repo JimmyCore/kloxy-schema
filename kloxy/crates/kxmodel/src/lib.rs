@@ -34,6 +34,7 @@ pub mod pathtags;
 pub mod placing;
 pub mod plant;
 pub mod potentials;
+pub mod references;
 pub mod rewire;
 mod sheet;
 mod signal;

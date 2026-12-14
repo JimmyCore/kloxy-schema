@@ -762,8 +762,6 @@ fn tags_by_path_follow_on_a_kloxy_schematic_as_on_its_original() {
     let (mut ewf, mut k, _p) = pair("kxs-pathtags");
     assert!(ewf.doc.tag_rule_on() && k.doc.tag_rule_on(), "the rule goes along");
     assert_eq!(k.doc.tag_options(), ewf.doc.tag_options());
-    // the follow-up of the original takes its base first
-    ewf.follow_pending();
     let num = 102;
     let start = tags(&k, num);
     let paper = ewf.doc.header(num).unwrap().paper;

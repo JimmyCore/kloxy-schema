@@ -343,6 +343,7 @@ impl Document {
 
     /// An undo step before a change. Clears the redo list.
     pub fn checkpoint(&mut self) {
+        self.ensure_follow_base();
         if let Some(snap) = self.session.as_ref().map(|s| s.snapshot()) {
             self.checkpoints += 1;
             self.close_top(&snap);
@@ -382,6 +383,16 @@ impl Document {
         let id = top.id;
         self.close_top(&snap);
         Some(id)
+    }
+
+    /// Does an undo step hold project records (plant model, marks) that were not saved yet? Undoing the step takes it back.
+    pub(crate) fn records_unsaved(&self) -> bool {
+        self.undo.iter().any(|s| s.side.is_some() && s.id > self.records_saved_step.get())
+    }
+
+    /// The project records are saved with the steps done so far.
+    pub(crate) fn records_saved(&self) {
+        self.records_saved_step.set(self.step_seq);
     }
 
     /// The last step (after `checkpoint`) also changes page kinds, plant names, list pages or principle labels: remember their state

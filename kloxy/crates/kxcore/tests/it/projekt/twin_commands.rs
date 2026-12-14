@@ -43,7 +43,7 @@ pub(super) fn without_dates(bytes: &[u8]) -> Vec<u8> {
 
 /// A sheet without its preview picture (`data <n>` and the n bytes after it): EWF draws it again for every sheet it
 /// touched, a twin only for the sheets whose content it wrote.
-fn without_preview(bytes: &[u8]) -> Vec<u8> {
+pub(super) fn without_preview(bytes: &[u8]) -> Vec<u8> {
     let Some(at) = bytes.windows(6).position(|w| w == b"\ndata ") else { return bytes.to_vec() };
     let start = at + 6;
     let digits = bytes[start..].iter().take_while(|b| b.is_ascii_digit()).count();

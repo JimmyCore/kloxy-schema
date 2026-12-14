@@ -62,7 +62,7 @@ fn copied_io_boxes_are_found_and_repaired() {
     assert!(!f.iter().any(|x| x.kind == ChanKind::CodeMismatch), "MW on an analog input fits");
     // repair all
     let fixes: Vec<_> = f.iter().filter_map(|x| x.fix.as_ref()).flat_map(|x| x.1.clone()).collect();
-    assert_eq!(s.apply_text_fixes(&fixes), 3);
+    assert_eq!(kxmodel::chantext::apply_text_fixes(&mut s, &fixes).applied, 3);
     let texts: Vec<String> = boxes.iter().map(|i| s.doc(50).unwrap().obj(*i).unwrap().text().unwrap_or_default()).collect();
     assert_eq!(texts, ["L01.TF21.MW01", "L01.TF22.MW01", "L01.TF23.MW01", "L01.TF24.MW01"]);
     let f = s.check_channel_texts(&rule).unwrap();
@@ -156,7 +156,7 @@ fn texts_follow_edits_but_not_old_errors_or_typing() {
     let auto = baseline.auto(&r);
     assert_eq!(auto.len(), 1, "{:#?}", r.findings);
     let fixes: Vec<_> = auto.iter().flat_map(|i| r.findings[*i].fix.clone().unwrap().1).collect();
-    s.apply_text_fixes(&fixes);
+    kxmodel::chantext::apply_text_fixes(&mut s, &fixes);
     let text = |s: &Session, i: kxmodel::ElementId| s.doc(50).unwrap().obj(i).unwrap().text().unwrap_or_default();
     assert_eq!(text(&s, new_tx.unwrap()), "L01.TF25.MW01");
     assert_eq!(text(&s, old_tx.unwrap()), "L01.TF21.MW01", "the old error is still there");
@@ -167,7 +167,7 @@ fn texts_follow_edits_but_not_old_errors_or_typing() {
     let r = report(&mut s);
     let auto = baseline.auto(&r);
     assert_eq!(auto.len(), 1);
-    s.apply_text_fixes(&r.findings[auto[0]].fix.clone().unwrap().1);
+    kxmodel::chantext::apply_text_fixes(&mut s, &r.findings[auto[0]].fix.clone().unwrap().1);
     assert_eq!(text(&s, new_tx.unwrap()), "L01.TF26.MW01");
     let baseline = ChanBaseline::new(&report(&mut s));
 
@@ -199,9 +199,10 @@ fn renamed_aks_reaches_free_texts() {
     let r = report(&mut s);
     let ren = baseline.renames(&r);
     assert_eq!(ren, vec![("L01.TF25".to_string(), "L01.TF26".to_string())]);
-    let fixes = s.aks_text_fixes(&ren[0].0, &ren[0].1, &rule);
+    let sheet = s.model(50).unwrap();
+    let fixes = kxmodel::chantext::aks_text_fixes([(50, sheet.as_ref())], &ren[0].0, &ren[0].1, &rule);
     assert_eq!(fixes.len(), 2, "{fixes:?}");
-    s.apply_text_fixes(&fixes);
+    kxmodel::chantext::apply_text_fixes(&mut s, &fixes);
     let text = |s: &Session, i: kxmodel::ElementId| s.doc(50).unwrap().obj(i).unwrap().text().unwrap_or_default();
     assert_eq!(text(&s, label), "L01.TF26");
     assert_eq!(text(&s, note), "Fühler L01.TF26.MW01 prüfen");

@@ -41,10 +41,11 @@ impl Document {
         !self.redo.is_empty() || !self.kloxy_steps.redo.is_empty()
     }
 
-    /// Has the open schematic changed since it was opened or saved?
+    /// Has the open schematic changed since it was opened or saved? A change of the project records alone counts, on
+    /// either store.
     pub fn is_dirty(&self) -> bool {
         match &self.session {
-            Some(s) => s.is_dirty(),
+            Some(s) => s.is_dirty() || self.records_unsaved(),
             None => self.kloxy_steps.dirty,
         }
     }
@@ -132,6 +133,7 @@ impl Document {
 
     /// [`Document::edit_joined`] on the kloxy project, for what only it can do (pasting its own clip).
     pub fn edit_kloxy<T>(&mut self, page: i64, join: bool, f: impl FnOnce(&mut kxkxp::store::Project) -> Result<T, EditError>) -> Result<Edited<T>, EditError> {
+        self.ensure_follow_base();
         let frozen = self.tags_frozen();
         let k = self.kloxy.as_mut().ok_or_else(|| EditError::Refused(crate::commands::EWF_ONLY.into()))?;
         // the joined step is taken back for the mark and brought again: the new step holds both
@@ -148,10 +150,14 @@ impl Document {
         let sheet = k.open_sheet(page);
         let was = sheet.and_then(|id| k.sheet(id));
         // the rule as the edit leaves it (an edit may mark a tag as fixed)
+        let mut renamed = Vec::new();
         let done = f(k)
             .and_then(|value| {
                 let rule = k.folder.data.project.path_tags.clone().filter(|r| !frozen && !r.off);
-                tag_by_path(k, rule.as_ref()).map(|_| value)
+                tag_by_path(k, rule.as_ref()).map(|r| {
+                    renamed = r.renamed;
+                    value
+                })
             })
             .and_then(|value| kloxy_rules(k, page, sheet, was.as_deref()).map(|_| value));
         let step = k.since(&mark);
@@ -170,6 +176,7 @@ impl Document {
                     self.kloxy_steps.undo.push((id, step));
                     self.kloxy_steps.forget_redo();
                     self.kloxy_steps.dirty = true;
+                    self.follow.tag_renames.extend(renamed);
                     // an edit may reach other sheets (a renamed device)
                     self.touch_all();
                 } else if let Some(prev) = joined {
@@ -228,10 +235,10 @@ impl Document {
 }
 
 /// Tagging by path after an edit on a kloxy project, when the project has the rule.
-fn tag_by_path(k: &mut kxkxp::store::Project, rule: Option<&kxkxp::file::PathTags>) -> Result<(), EditError> {
+fn tag_by_path(k: &mut kxkxp::store::Project, rule: Option<&kxkxp::file::PathTags>) -> Result<kxmodel::pathtags::PathTagReport, EditError> {
     match rule {
-        Some(r) => kxsdk::pathtags::apply(k, &r.fixed(), &r.options()).map(|_| ()),
-        None => Ok(()),
+        Some(r) => kxsdk::pathtags::apply(k, &r.fixed(), &r.options()),
+        None => Ok(Default::default()),
     }
 }
 
