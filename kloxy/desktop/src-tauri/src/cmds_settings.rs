@@ -123,7 +123,7 @@ mod tests {
         let _profile = settings::SettingsHere::enter();
         settings::apply_patch(&json!({ "sheet": { "grid_style": "linien" } })).unwrap();
         let view = serde_json::to_value(settings_get()).unwrap();
-        assert_eq!(view["values"]["sheet"]["grid_style"], "linien");
+        assert_eq!(view["sheet"]["grid_style"], "linien");
         let find = |key: &str| view["definitions"].as_array().unwrap().iter().find(|d| d["key"] == key).cloned().unwrap_or_else(|| panic!("{key}"));
         let grid = find("sheet.grid");
         assert_eq!((grid["kind"]["automatic"]["value"].as_f64(), grid["unit"].as_str(), grid["level"].as_str()), (Some(0.0), Some("pt"), Some("basis")));
