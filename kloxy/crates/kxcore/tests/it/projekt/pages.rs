@@ -127,6 +127,7 @@ fn the_page_commands_follow_the_page_kinds_and_the_plant_model_the_same_on_both_
 /// What a moved sheet leaves behind, for comparing the stores.
 #[derive(Debug, PartialEq)]
 struct Moved {
+    to: i64,
     pages_after: Vec<(i64, String)>,
     kind_of_moved: String,
     marks_before: Vec<i64>,
@@ -154,41 +155,55 @@ fn tags(w: &Workspace, page: i64) -> Vec<String> {
 }
 
 /// Moving a sheet gives it the new number with its devices, the locations and path texts, the page kind chosen by hand
-/// and the marks of the plant model follow, and it is one undo step: the same on an EWF project and its kloxy twin.
+/// and the marks of the plant model follow, and it is one undo step: the same on an EWF project and its kloxy twin, with
+/// the tags numbered by path (they follow the number) and with the rule off (they stay).
 #[test]
-fn moving_a_sheet_follows_locations_kinds_and_marks_the_same_on_both_stores() {
-    let (ewf, kloxy) = crate::ki::both::on_both("pagemove", |mut w| {
-        let from = crate::ki::both::PAGE;
-        let sym = w.doc.model(from).unwrap().devices.iter().find_map(|d| d.placement).expect("a device");
-        w.doc
-            .edit_plant(from, false, |_, plant| {
-                plant.dp_marks.push(kxmodel::DpMarks { page: from, sym, aks: "X".into(), at: [0, 0], codes: vec!["A".into()], frame: [0; 4] });
-                Ok(())
-            })
-            .expect("a mark");
-        w.sheet_kind_set(from, "prinzip").expect("kind");
-        let to = w.doc.next_page_num() + 7;
-        let (marks_before, tags_before) = (mark_pages(&w), tags(&w, from));
-        assert!(!locations(&w, from).iter().any(|l| l.starts_with(&format!("{to}."))));
-        assert!(w.page_move(from, 9999).is_ok() && w.undo(), "a far number is fine, and undone");
-        assert!(w.page_move(from, from + 1).is_err(), "a taken number is refused");
-        assert!(w.page_move(5000, 5001).is_err(), "a sheet that is not there is refused");
-        let moved = w.page_move(from, to).expect("moved");
-        let locations_after = locations(&w, to);
-        assert!(locations_after.iter().all(|l| l.starts_with(&format!("{to}."))), "{locations_after:?}");
-        let pages_after: Vec<(i64, String)> = moved.info.pages.iter().map(|p| (p.num, p.title.clone())).collect();
-        let kind_of_moved = moved.info.pages.iter().find(|p| p.num == to).expect("the moved sheet").kind.to_string();
-        let (marks_after, tags_after) = (mark_pages(&w), tags(&w, to));
-        assert!(w.undo());
-        let pages_undone: Vec<i64> = w.info().pages.iter().map(|p| p.num).collect();
-        Moved { pages_after, kind_of_moved, marks_before, marks_after, tags_before, tags_after, locations_after, pages_undone, marks_undone: mark_pages(&w) }
-    });
-    assert_eq!(kloxy, ewf);
-    assert_eq!(ewf.kind_of_moved, "prinzip");
-    assert_eq!(ewf.marks_after.len(), 1);
-    assert_ne!(ewf.marks_after, ewf.marks_before, "the mark went with the sheet");
-    assert_eq!(ewf.marks_undone, ewf.marks_before, "and comes back with undo");
-    assert!(ewf.pages_undone.contains(&crate::ki::both::PAGE));
+fn moving_a_sheet_follows_locations_kinds_marks_and_tags_the_same_on_both_stores() {
+    let _settings = kxcore::settings::SettingsHere::enter();
+    // the sheet is chosen to be electrical or a principle sheet, which the rule leaves alone
+    for (rule_on, kind) in [(true, "elektro"), (false, "elektro"), (true, "prinzip")] {
+        let (ewf, kloxy) = crate::ki::both::on_both(&format!("pagemove-{rule_on}-{kind}"), |mut w| {
+            assert!(kxcore::exec_arg(&mut w, "proj.tagrule", Some(if rule_on { "pfad" } else { "nummer" })).ok);
+            w.follow_pending();
+            assert_eq!(w.doc.tag_rule_on(), rule_on);
+            let from = crate::ki::both::PAGE;
+            let sym = w.doc.model(from).unwrap().devices.iter().find_map(|d| d.placement).expect("a device");
+            w.doc
+                .edit_plant(from, false, |_, plant| {
+                    plant.dp_marks.push(kxmodel::DpMarks { page: from, sym, aks: "X".into(), at: [0, 0], codes: vec!["A".into()], frame: [0; 4] });
+                    Ok(())
+                })
+                .expect("a mark");
+            w.sheet_kind_set(from, kind).expect("kind");
+            let to = w.doc.next_page_num() + 7;
+            let (marks_before, tags_before) = (mark_pages(&w), tags(&w, from));
+            assert!(w.page_move(from, 9999).is_ok() && w.undo(), "a far number is fine, and undone");
+            assert!(w.page_move(from, from + 1).is_err(), "a taken number is refused");
+            assert!(w.page_move(5000, 5001).is_err(), "a sheet that is not there is refused");
+            let moved = w.page_move(from, to).expect("moved");
+            let locations_after = locations(&w, to);
+            assert!(locations_after.iter().all(|l| l.starts_with(&format!("{to}."))), "{locations_after:?}");
+            let pages_after: Vec<(i64, String)> = moved.info.pages.iter().map(|p| (p.num, p.title.clone())).collect();
+            let kind_of_moved = moved.info.pages.iter().find(|p| p.num == to).expect("the moved sheet").kind.to_string();
+            let (marks_after, tags_after) = (mark_pages(&w), tags(&w, to));
+            assert!(w.undo());
+            let pages_undone: Vec<i64> = w.info().pages.iter().map(|p| p.num).collect();
+            assert_eq!(tags(&w, from), tags_before, "one undo step takes the tags back");
+            Moved { to, pages_after, kind_of_moved, marks_before, marks_after, tags_before, tags_after, locations_after, pages_undone, marks_undone: mark_pages(&w) }
+        });
+        assert_eq!(kloxy, ewf, "rule on: {rule_on}, kind {kind}");
+        assert_eq!(ewf.kind_of_moved, kind);
+        assert_eq!(ewf.marks_after.len(), 1);
+        assert_ne!(ewf.marks_after, ewf.marks_before, "the mark went with the sheet");
+        assert_eq!(ewf.marks_undone, ewf.marks_before, "and comes back with undo");
+        assert!(ewf.pages_undone.contains(&crate::ki::both::PAGE));
+        let with_number = |tags: &[String]| tags.iter().filter(|t| t.contains(&ewf.to.to_string())).count();
+        if rule_on && kind == "elektro" {
+            assert!(with_number(&ewf.tags_after) > 0, "the tags follow the number: {:?}", ewf.tags_after);
+        } else {
+            assert_eq!(ewf.tags_after, ewf.tags_before, "the tags stay");
+        }
+    }
 }
 
 /// Inserting a sheet of another EWF project takes its devices along, as one undo step, on an EWF project and on its

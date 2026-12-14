@@ -78,6 +78,10 @@ impl Workspace {
         self.doc.mark_side();
         self.doc.sheet_kind_follow(from, Some(to));
         self.doc.plant_pages_follow(from, Some(to));
+        // tags by path (if switched on): the sheet's devices follow its number, a principle sheet is left out
+        if self.doc.apply_tag_rule().is_some() {
+            self.doc.touch_all();
+        }
         Ok(PageOut { message: r.message, info: self.info() })
     }
 
