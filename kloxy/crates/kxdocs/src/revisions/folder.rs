@@ -151,6 +151,7 @@ impl RevisionFolder {
             status: st.settings.statuses.last().cloned().unwrap_or_default(),
             frozen: true,
             changes: vec![],
+            check: None,
         });
         pack(self.format, project_dir, &self.snapshots().join(&id)).map_err(|e| format!("Ausgangsstand konnte nicht gesichert werden: {e}"))?;
         self.write(&st)
@@ -179,7 +180,7 @@ impl RevisionFolder {
         let status = st.settings.statuses.first().cloned().unwrap_or_default();
         let date = date.map(str::trim).filter(|d| !d.is_empty()).map(str::to_string).unwrap_or_else(kxewf::session::today);
         let author = author.map(str::trim).filter(|a| !a.is_empty()).map(str::to_string).unwrap_or_else(|| st.settings.author.clone());
-        st.revisions.push(Revision { id: format!("r{n:03}"), index: index.clone(), date, author, title: title.trim().to_string(), status, frozen: false, changes: vec![] });
+        st.revisions.push(Revision { id: format!("r{n:03}"), index: index.clone(), date, author, title: title.trim().to_string(), status, frozen: false, changes: vec![], check: None });
         self.write(&st)?;
         Ok(index)
     }
@@ -199,6 +200,7 @@ impl RevisionFolder {
         let n = st.revisions.len();
         let r = &mut st.revisions[n - 1];
         r.frozen = false;
+        r.check = None;
         r.status = stages.get(stages.len().saturating_sub(2)).cloned().unwrap_or_default();
         let index = r.index.clone();
         self.write(&st)?;

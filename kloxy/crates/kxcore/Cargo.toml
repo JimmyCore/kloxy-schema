@@ -6,7 +6,7 @@ edition.workspace = true
 publish = false
 
 [dependencies]
-kxmodel = { path = "../kxmodel", features = ["serde"] }
+kxmodel = { path = "../kxmodel", features = ["serde", "schema"] }
 kxewf = { path = "../kxewf" }
 kxsdk = { path = "../kxsdk" }
 kxadapter = { path = "../kxadapter" }

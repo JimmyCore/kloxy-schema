@@ -119,6 +119,9 @@ pub struct KProject {
     /// cards plugged into a slot of a carrier device
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub seats: Vec<Seat>,
+    /// the runs of the check pipeline
+    #[serde(default, skip_serializing_if = "kxmodel::pipeline::CheckHistory::is_empty")]
+    pub checks: kxmodel::pipeline::CheckHistory,
 }
 
 /// The PLC record of a project file: the record as it is kept now, or the station data of the earlier shape converted to it.

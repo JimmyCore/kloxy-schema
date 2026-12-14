@@ -12,6 +12,7 @@
 /// `Sheet::pos_of`). With the feature `serde` it goes over the wire as a number (UI, AI handles).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize), serde(transparent))]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ElementId(u32);
 
 impl ElementId {

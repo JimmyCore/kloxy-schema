@@ -28,6 +28,7 @@ export function DesignationsPanel() {
       setInfo(await check.designations(profile));
     });
   const issues = info?.issues ?? [];
+  const documents = info?.documents ?? [];
   return (
     <Win
       title="Kennbuchstaben"
@@ -61,6 +62,23 @@ export function DesignationsPanel() {
       </Row>
       {info && !info.is_project && <Note>Kennbuchstaben gibt es nur in Projekten (.ewf).</Note>}
       {info?.is_project && issues.length === 0 && <Note under>Alle Kennzeichen entsprechen dem Profil.</Note>}
+      {documents.length > 0 && (
+        <>
+          <Section>{documents.length} Befunde bei den Dokumenten</Section>
+          <table className="sg-table">
+            <thead><tr><th>Regel</th><th>Befund</th><th style={{ width: 60 }}>Blatt</th></tr></thead>
+            <tbody>
+              {documents.slice(0, 300).map((f) => (
+                <tr key={f.idx} style={{ cursor: f.page > 0 ? "pointer" : undefined }} onClick={() => f.page > 0 && view.sheet?.scrollToPage(f.page)}>
+                  <td>{f.rule}</td>
+                  <td>{f.text}</td>
+                  <td className="mono sg-muted">{f.page > 0 ? f.page : "–"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </>
+      )}
       {issues.length > 0 && (
         <>
           <Section>{issues.length} Kennzeichen weichen ab</Section>

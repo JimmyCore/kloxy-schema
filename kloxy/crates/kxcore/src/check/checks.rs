@@ -75,6 +75,8 @@ pub struct DesigOut {
     pub current: String,
     pub profiles: Vec<(String, String)>,
     pub issues: Vec<DesigIssue>,
+    /// what the rules of the documents found: sheet order, document kinds, title block fields
+    pub documents: Vec<Finding>,
     pub gen: u64,
 }
 
@@ -189,11 +191,17 @@ pub fn check_designations_cmd(w: &mut Workspace, arg: Option<&str>) -> CommandOu
         return out(w, false, "Kennbuchstaben gibt es nur in Projekten (.ewf).", vec![]);
     }
     let name = find_profile(&r.profile).map(|p| p.name()).unwrap_or("");
+    let documents = if r.documents.is_empty() {
+        String::new()
+    } else {
+        let first: Vec<&str> = r.documents.iter().take(3).map(|f| f.text.as_str()).collect();
+        format!(" Dokumente: {} Befunde: {}{}", r.documents.len(), first.join("; "), if r.documents.len() > 3 { " …" } else { "" })
+    };
     if r.issues.is_empty() {
-        return out(w, true, format!("Alle Kennzeichen entsprechen dem Profil {name}."), vec![]);
+        return out(w, true, format!("Alle Kennzeichen entsprechen dem Profil {name}.{documents}"), vec![]);
     }
     let sample: Vec<String> = r.issues.iter().take(6).map(|i| format!("{} → {}", i.tag, i.expected)).collect();
-    out(w, true, format!("{} Kennzeichen weichen vom Profil {name} ab: {}{}", r.issues.len(), sample.join(", "), if r.issues.len() > 6 { " …" } else { "" }), vec![])
+    out(w, true, format!("{} Kennzeichen weichen vom Profil {name} ab: {}{}{documents}", r.issues.len(), sample.join(", "), if r.issues.len() > 6 { " …" } else { "" }), vec![])
 }
 
 /// `proj.designations.apply`: the argument is the profile (`din40719`, `81346-2009`, `81346-2020`).
@@ -294,6 +302,7 @@ impl Document {
         let r = self.chan_report()?;
         let mut findings: Vec<Found> = r.findings.iter().map(|f| f.finding()).collect();
         findings.extend(self.xref_findings(&r).iter().map(|f| f.finding()));
+        findings.extend(self.reference_findings());
         let note = if r.tokens.is_empty() && findings.is_empty() { "Keine E/A-Boxen (Kanäle) und keine Verweise ins Prinzipschema.".to_string() } else { String::new() };
         Ok(Run { gen: self.gen, findings, note })
     }
@@ -369,16 +378,37 @@ impl Document {
         let found = kxsdk::devices::findings(&devs);
         let mut items: Vec<Found> = Vec::with_capacity(found.len());
         for f in found {
+            let pages_of = |views: &[kxmodel::PlacementId]| -> String {
+                let mut pages: Vec<i64> = Vec::new();
+                for p in views.iter().filter_map(|v| devs.placement(*v)).map(|p| p.page) {
+                    if !pages.contains(&p) {
+                        pages.push(p);
+                    }
+                }
+                pages.iter().map(i64::to_string).collect::<Vec<_>>().join(", ")
+            };
+            let tag_of = |device: kxmodel::DeviceId| devs.device(device).map(|d| d.tag.trim().trim_start_matches('-').to_string()).unwrap_or_default();
             let (views, text) = match &f {
+                kxsdk::devices::DeviceFinding::ShownTwice { device, name, views } if views.windows(2).all(|w| w[0] == w[1]) => {
+                    (views.clone(), format!("-{}: Anschluss {name} ist am selben Symbol {}-mal gezeichnet (Blatt {}).", tag_of(*device), views.len(), pages_of(&views[..1])))
+                }
                 kxsdk::devices::DeviceFinding::ShownTwice { device, name, views } => {
-                    let tag = devs.device(*device).map(|d| d.tag.trim().trim_start_matches('-').to_string()).unwrap_or_default();
-                    let pages: Vec<String> = views.iter().filter_map(|v| devs.placement(*v)).map(|p| p.page.to_string()).collect();
-                    (views.clone(), format!("-{tag}: Anschluss {name} ist {}-mal gezeichnet (Blatt {}).", views.len(), pages.join(", ")))
+                    (views.clone(), format!("-{}: Anschluss {name} ist {}-mal gezeichnet (Blatt {}).", tag_of(*device), views.len(), pages_of(views)))
                 }
                 kxsdk::devices::DeviceFinding::Loose { view } => {
                     let pins: Vec<&str> = devs.placement(*view).map(|p| p.pins.iter().map(String::as_str).filter(|n| !n.trim().is_empty()).collect()).unwrap_or_default();
                     let what = if pins.is_empty() { String::new() } else { format!(" ({})", pins.join(", ")) };
                     (vec![*view], format!("Teilsymbol{what} gehört zu keinem Gerät: mit einem Gerät verknüpfen."))
+                }
+                kxsdk::devices::DeviceFinding::TagTwice { tag, views, .. } => (views.clone(), format!("Kennzeichen {tag} ist doppelt vergeben (Blatt {}).", pages_of(views))),
+                kxsdk::devices::DeviceFinding::ContactNoCoil { view } => {
+                    let (page, pins) = devs.placement(*view).map(|p| (p.page, p.pins.iter().map(String::as_str).filter(|n| !n.trim().is_empty()).collect::<Vec<_>>().join(", "))).unwrap_or_default();
+                    let tag = devs.device_of(*view).map(|d| format!("-{} ", d.tag.trim().trim_start_matches('-'))).unwrap_or_default();
+                    (vec![*view], format!("Kontakt {tag}({pins}) auf Blatt {page} hat keine Spule."))
+                }
+                kxsdk::devices::DeviceFinding::ChannelTwice { address, views } => {
+                    let what = if address.is_empty() { "Ein Kanal".to_string() } else { format!("Kanal {address}") };
+                    (views.clone(), format!("{what} ist mehrfach belegt (Blatt {}).", pages_of(views)))
                 }
             };
             let page = views.first().and_then(|v| devs.placement(*v)).map(|p| p.page).unwrap_or(0);
@@ -444,7 +474,9 @@ impl Document {
             return Err("Kennbuchstaben gibt es nur in Projekten (.ewf).".into());
         }
         let issues = self.designation_check(None).issues;
-        let findings = issues.iter().map(|i| Found::new(RuleId::DesignationLetters, i.page, self.symbols_of_views(i.page, &[i.sym]), None, format!("{} → {}", i.tag, i.expected))).collect();
+        let mut findings: Vec<Found> =
+            issues.iter().map(|i| Found::new(RuleId::DesignationLetters, i.page, self.symbols_of_views(i.page, &[i.sym]), None, format!("{} → {}", i.tag, i.expected))).collect();
+        findings.extend(self.document_findings());
         Ok(Run { gen: self.gen, findings, note: String::new() })
     }
 
@@ -470,7 +502,8 @@ impl Document {
         let current = self.tag_profile();
         let prof = profile.and_then(find_profile).unwrap_or_else(|| Profile::from_id(&current));
         let issues = check_register(&self.devices(), prof).into_iter().map(|i| DesigIssue { ken: i.ken, tag: i.tag, expected: i.expected, page: i.page, sym: i.sym }).collect();
-        DesigOut { is_project, profile: prof.id().to_string(), current, profiles, issues, gen: self.gen }
+        let documents = if is_project { Run { gen: self.gen, findings: self.document_findings(), note: String::new() }.listed().items } else { vec![] };
+        DesigOut { is_project, profile: prof.id().to_string(), current, profiles, issues, documents, gen: self.gen }
     }
 }
 

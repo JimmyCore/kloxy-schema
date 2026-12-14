@@ -44,6 +44,7 @@ impl Document {
         }
         let project = self.title().trim_end_matches(".ewf").trim_end_matches(".kxs").to_string();
         let mut all = rv::change_list_pages(&rev, &project);
+        all.append(&mut rv::check_record_pages(&rev, &project));
         all.append(&mut sheets);
         std::fs::write(path, kxewf::pdf::to_pdf(&all)).map_err(|e| format!("{}: {e}", path.display()))?;
         Ok((all.len(), rev.index))
