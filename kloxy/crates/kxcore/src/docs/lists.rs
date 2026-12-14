@@ -92,6 +92,14 @@ impl Workspace {
                 _ => format!("„{}“ ist kein Listenobjekt; Tabellenblätter schreibt list_write.", k.title),
             });
         }
+        if self.doc.session.is_none() {
+            // a kloxy schematic has no list objects: the list becomes table sheets with the rows of its definition
+            self.doc.proposal.project_guard()?;
+            let spec = self.doc.table_data(k.id)?.table_spec();
+            let form = self.doc.default_form().ok_or("Kein Formular gefunden (Ordner „Formulare“ neben den Symbolen).")?;
+            let done = self.write_table_on(k.id, &spec, &form, None)?;
+            return Ok(SheetOut { message: done.message, page: done.pages.first().copied().unwrap_or(0), changed: done.changed, info: done.info });
+        }
         if self.doc.session.as_ref().map(|s| s.project().is_none()).unwrap_or(true) {
             return Err("Listenblätter gibt es nur in Projekten (.ewf).".into());
         }

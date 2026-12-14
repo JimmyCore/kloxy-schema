@@ -50,10 +50,10 @@ fn a_converted_project_opens_with_the_pages_drawings_and_model_of_its_original()
         let device = b.devices.first().map(|d| d.symbol);
         assert_eq!(device.map(|d| k.doc.selectable(num)(d)), device.map(|d| ewf.doc.selectable(num)(d)));
     }
-    // what still needs the EWF session says so; view commands work
+    // a command without its argument says so; view commands work
     k.select_ids(102, [k.doc.model(102).unwrap().devices[0].symbol]);
     let r = exec(&mut k, "sheet.template");
-    assert!(!r.ok && r.message == kxcore::commands::EWF_ONLY, "{}", r.message);
+    assert!(!r.ok && r.message == "Kein Ziel angegeben.", "{}", r.message);
     assert!(exec(&mut k, "view.grid").ok);
 }
 
@@ -2077,10 +2077,15 @@ fn page_properties_and_kind_work_on_a_kloxy_schematic_as_on_its_original() {
     assert_eq!(kind(&k), ("auto", "elektro", false));
     assert_eq!(kind(&k), kind(&ewf));
 
-    // a template is an EWF document: a kloxy sheet has no writer for one
+    // a kloxy sheet is saved as a kloxy template under the name asked for
     let target = p.dir().join("vorlage.ewd");
-    let r = kxcore::exec_arg(&mut k, "sheet.template", Some(&target.display().to_string()));
-    assert!(!r.ok && r.message == kxcore::commands::EWF_ONLY, "{}", r.message);
+    let r = kxcore::exec_arg(&mut k, "sheet.template", Some(&format!("blatt=102;datei={}", target.display())));
+    assert!(r.ok, "{}", r.message);
+    let file = p.dir().join("vorlage.kxt");
+    assert!(file.is_file() && !target.exists(), "{}", r.message);
+    let again = kxcore::exec_arg(&mut k, "sheet.template", Some(&format!("blatt=102;datei={}", target.display())));
+    assert!(!again.ok && again.message.contains("gibt es schon"), "{}", again.message);
+    assert!(kxkxp::template::SheetTemplate::load(&file).is_ok(), "the file reads back as a template");
 }
 
 /// A catalog with one product (two terminals) in a folder of `t`; its folder and the id of the product.

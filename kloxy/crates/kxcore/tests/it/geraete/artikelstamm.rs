@@ -143,7 +143,7 @@ fn a_device_is_placed_from_an_article_with_its_symbol_type_and_terminal_names() 
 fn an_article_is_deleted_for_good_unless_the_open_project_uses_it_then_it_is_deprecated() {
     let dir = temp("loeschen");
     let src = sources(&dir);
-    let (w, _p) = demo("loeschen");
+    let (mut w, _p) = demo("loeschen");
     // a type the project uses, and one it does not know
     let used = w.doc.parts_overview(&src).unwrap().cabinets.iter().flat_map(|c| c.parts.iter()).find(|p| !p.typ.trim().is_empty()).map(|p| p.typ.clone()).expect("Projekt hat Typen");
     let a = articles::article_add(&src.paths(), "Probe", &used).unwrap();
@@ -214,5 +214,32 @@ fn the_symbol_search_finds_articles_by_type_number_and_maker_with_the_symbol_the
     let m3l = kxcore::articles::type_candidates("", Some("M3L"), 500, &src);
     assert_eq!(m3l.iter().filter(|c| c.source == "katalog").map(|c| c.typ.as_str()).collect::<Vec<_>>(), ["MAGNA3 25-80"]);
     assert!(m3l.iter().all(|c| c.group.eq_ignore_ascii_case("M3L")));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn the_parts_and_the_used_types_of_a_kloxy_project_are_those_of_the_ewf_project() {
+    let _einst = kxcore::settings::SettingsHere::enter();
+    let dir = temp("kloxy");
+    let src = sources(&dir);
+    let mut got = Vec::new();
+    for on in [false, true] {
+        crate::projekt::twin::switch(on);
+        let p = kxtest::Projekt::mehrzweckhalle(&format!("stamm-kloxy-{on}"));
+        let mut w = Workspace::open(p.path());
+        assert!(w.doc.is_open() && w.doc.kloxy.is_some() == on, "{:?}", w.doc.error);
+        let ov = w.doc.parts_overview(&src).unwrap();
+        let rows: Vec<_> = ov.cabinets.iter().map(|c| (c.cabinet.clone(), c.parts.iter().map(|p| (p.typ.clone(), p.qty)).collect::<Vec<_>>())).collect();
+        let used = w.doc.used_article_types(&src);
+        // the types the catalog lacks are taken over, then deleting one of them only deprecates it
+        let n = w.doc.take_project_articles(&src).unwrap();
+        let typ = ov.cabinets.iter().flat_map(|c| c.parts.iter()).find(|p| !p.typ.trim().is_empty()).map(|p| p.typ.clone()).expect("the project has types");
+        let id = articles::article_table(&src.paths()).items.iter().find(|i| i.typ == typ).expect("taken over").id.clone();
+        let r = articles::article_delete_used(&used, &src.paths(), &[id]).unwrap();
+        got.push((rows, n, r.deprecated.len(), r.deleted.len()));
+        let _ = std::fs::remove_dir_all(dir.join("Katalog"));
+    }
+    assert!(!got[0].0.is_empty() && got[0].1 > 0 && got[0].2 == 1, "{:?}", got[0]);
+    assert_eq!(got[0], got[1], "the same on both stores");
     let _ = std::fs::remove_dir_all(&dir);
 }

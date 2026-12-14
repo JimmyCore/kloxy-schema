@@ -22,8 +22,25 @@ impl Workspace {
 
 impl Document {
     /// Parts per cabinet with prices (EWF article data and article master).
-    pub fn parts_overview(&self, src: &ArtSources) -> Result<PartsOverview, String> {
+    pub fn parts_overview(&mut self, src: &ArtSources) -> Result<PartsOverview, String> {
+        if self.session.is_none() {
+            let recs = self.model_records(lists::shipped_def("bauteile").expect("the parts list is shipped"), &src.paths())?;
+            return Ok(ev::parts_overview_of(&recs, &src.paths()));
+        }
         ev::parts_overview(self.eval_session()?, &src.paths())
+    }
+
+    /// The types of the project the article master does not know yet become articles; returns how many.
+    pub fn take_project_articles(&mut self, src: &ArtSources) -> Result<usize, String> {
+        match self.session.as_ref() {
+            Some(s) => kxdocs::articles::article_take_project(s, &src.paths()),
+            None => kxdocs::articles::article_take_overview(&self.parts_overview(src)?, &src.paths()),
+        }
+    }
+
+    /// How often the open project uses each article type: what deleting an article checks.
+    pub fn used_article_types(&mut self, src: &ArtSources) -> kxdocs::articles::Used {
+        self.parts_overview(src).map(|ov| kxdocs::articles::used_in(&ov)).unwrap_or_default()
     }
 
     /// Table sheet of the parts list (all cabinets one below the other).
@@ -66,14 +83,22 @@ impl Document {
     }
 
     /// A list or evaluation on a kloxy schematic: they read the model, as the lists of an EWF project do. Those over the
-    /// objects of the project (plants, rooms, parties) read the project file, which a kloxy project does not have.
+    /// objects of the project (plants, rooms, parties) read the project file the schematic belongs to.
     pub(crate) fn model_data(&mut self, def: &lists::ListDef, paths: &kxdocs::articles::ArtPaths) -> Result<ListData, String> {
+        let recs = self.model_records(def, paths)?;
+        Ok(lists::run(def, &recs))
+    }
+
+    /// The records a definition reads from a kloxy schematic.
+    pub(crate) fn model_records(&mut self, def: &lists::ListDef, paths: &kxdocs::articles::ArtPaths) -> Result<Vec<lists::Record>, String> {
         if !self.has_project() {
             return Err(ev::NOT_A_PROJECT.into());
         }
         let kp = self.kp.clone();
-        let sources = lists::Sources { plant: kp.as_ref(), articles: paths, project: None };
-        let recs = match def.subject().map_err(|e| e.to_string())? {
+        let project = self.project.as_ref().map(|l| l.project.clone());
+        let sources = lists::Sources { plant: kp.as_ref(), articles: paths, project: project.as_ref() };
+        Ok(match def.subject().map_err(|e| e.to_string())? {
+            Subject::Object(k) if k != kxproject::ObjectKind::AttributeDef => lists::project_records(project.as_ref().ok_or(lists::NO_PROJECT_FILE)?, k),
             Subject::Device => {
                 let index = kxmodel::ProjectIndex::build(self.sheet_models().into_iter().map(|(_, n, m)| (n, m)).collect());
                 let places = self.page_nums().into_iter().map(|n| (n, self.plant_and_place(n).1)).collect();
@@ -103,9 +128,8 @@ impl Document {
             }
             Subject::Terminal => lists::terminal_records(self.store().ok_or(ev::NOT_A_PROJECT)?, kxewf::session::listrows::TerminalOrder::Strip),
             Subject::SheetFunction => lists::sheet_function_records(self.store().ok_or(ev::NOT_A_PROJECT)?, &self.level_names().anlagen),
-            _ => return Err(crate::commands::EWF_ONLY.into()),
-        };
-        Ok(lists::run(def, &recs))
+            other => return Err(format!("Listen über «{}» gibt es noch nicht.", other.label())),
+        })
     }
 
     /// The connections of the project, each with the cores it runs in, drawn or assigned.

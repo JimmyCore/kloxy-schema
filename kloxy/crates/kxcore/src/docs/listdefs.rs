@@ -39,16 +39,23 @@ impl Document {
     /// The data of an own definition (company or project), or of a shipped one a company or project replaced.
     pub(crate) fn own_list_data(&mut self, kind: &str) -> Option<Result<ListData, String>> {
         let e = li::entry(&self.list_dirs(), kind).filter(|e| e.origin != Origin::Shipped)?;
-        let Some(s) = self.session.as_mut() else { return Some(Err(li::NOT_A_PROJECT.into())) };
         let paths = default_paths();
+        let Some(s) = self.session.as_mut() else { return Some(self.model_data(&e.def, &paths)) };
         let src = Sources { plant: self.kp.as_ref(), articles: &paths, project: self.project.as_ref().map(|l| &l.project) };
         Some(li::data_of(s, src, &e.def))
     }
 
     /// Runs a definition being edited on the open project.
     pub fn list_preview(&mut self, def: &ListDef) -> Result<Preview, String> {
-        let s = self.session.as_mut().ok_or_else(|| li::NOT_A_PROJECT.to_string())?;
         let paths = default_paths();
+        let Some(s) = self.session.as_mut() else {
+            let problems = li::preview_problems(def, self.project.as_ref().map(|l| &l.project));
+            if !li::preview_runs(def, &problems) {
+                return Ok(Preview { problems, ..Default::default() });
+            }
+            let recs = self.model_records(def, &paths)?;
+            return Ok(li::preview_of(def, recs, problems));
+        };
         let src = Sources { plant: self.kp.as_ref(), articles: &paths, project: self.project.as_ref().map(|l| &l.project) };
         li::preview(s, src, def)
     }

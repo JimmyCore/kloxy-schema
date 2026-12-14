@@ -270,13 +270,19 @@ pub struct DeleteOut {
 }
 
 /// How often each type (lower case) occurs in the open project; empty without a project.
-pub(super) fn used_types(s: Option<&Session>, src: &ArtPaths) -> std::collections::HashMap<String, usize> {
-    let mut m = std::collections::HashMap::new();
-    if let Some(ov) = s.and_then(|s| parts_overview(s, src).ok()) {
-        for c in ov.cabinets {
-            for p in c.parts {
-                *m.entry(p.typ.trim().to_lowercase()).or_insert(0) += p.qty;
-            }
+pub(super) fn used_types(s: Option<&Session>, src: &ArtPaths) -> Used {
+    s.and_then(|s| parts_overview(s, src).ok()).map(|ov| used_in(&ov)).unwrap_or_default()
+}
+
+/// How often the open project uses each type (lower case), from its parts.
+pub type Used = std::collections::HashMap<String, usize>;
+
+/// The use of each type in the parts of a project.
+pub fn used_in(ov: &PartsOverview) -> Used {
+    let mut m = Used::new();
+    for c in &ov.cabinets {
+        for p in &c.parts {
+            *m.entry(p.typ.trim().to_lowercase()).or_insert(0) += p.qty;
         }
     }
     m
@@ -285,6 +291,11 @@ pub(super) fn used_types(s: Option<&Session>, src: &ArtPaths) -> std::collection
 /// What [`article_delete`] would do: per catalog id the maker, type, use in the open project and action.
 /// EWF article data cannot be deleted (they belong to the maker).
 pub fn article_delete_check(s: Option<&Session>, src: &ArtPaths, ids: &[String]) -> Result<Vec<DeleteRow>, String> {
+    article_delete_check_used(&used_types(s, src), src, ids)
+}
+
+/// [`article_delete_check`] with the use of the types in the open project given.
+pub fn article_delete_check_used(used: &Used, src: &ArtPaths, ids: &[String]) -> Result<Vec<DeleteRow>, String> {
     if ids.is_empty() {
         return Err("Keine Artikel gewählt.".into());
     }
@@ -292,7 +303,6 @@ pub fn article_delete_check(s: Option<&Session>, src: &ArtPaths, ids: &[String])
     if let Some(t) = cat.offline_since() {
         return Err(format!("Der Katalog ist nicht erreichbar (lokale Kopie vom {t}): löschen geht erst wieder, wenn er erreichbar ist."));
     }
-    let used = used_types(s, src);
     ids.iter()
         .map(|id| {
             let p = cat.product(id.trim()).ok_or_else(|| format!("Artikel „{id}“ steht nicht im Katalog (Artikeldaten von EWF lassen sich nicht löschen)."))?;
@@ -305,7 +315,12 @@ pub fn article_delete_check(s: Option<&Session>, src: &ArtPaths, ids: &[String])
 /// Deletes catalog articles for good. One used in the open project is only deprecated (stays for the
 /// parts list and old projects). Both are recorded in the catalog's change log.
 pub fn article_delete(s: Option<&Session>, src: &ArtPaths, ids: &[String]) -> Result<DeleteOut, String> {
-    let rows = article_delete_check(s, src, ids)?;
+    article_delete_used(&used_types(s, src), src, ids)
+}
+
+/// [`article_delete`] with the use of the types in the open project given.
+pub fn article_delete_used(used: &Used, src: &ArtPaths, ids: &[String]) -> Result<DeleteOut, String> {
+    let rows = article_delete_check_used(used, src, ids)?;
     let mut cat = catalog_of(src);
     let who = author();
     let (mut deleted, mut deprecated) = (Vec::new(), Vec::new());
@@ -400,12 +415,16 @@ pub fn article_export(src: &ArtPaths, ids: &[String], to: &Path) -> Result<usize
 /// Types used in the project that the catalog does not know yet go into the catalog as new articles (with what the
 /// article data know: name, maker, group, price, supplier, ETIM). Returns the number of new articles.
 pub fn article_take_project(s: &Session, src: &ArtPaths) -> Result<usize, String> {
-    let ov = parts_overview(s, src)?;
+    article_take_overview(&parts_overview(s, src)?, src)
+}
+
+/// [`article_take_project`] from the parts of a project already read.
+pub fn article_take_overview(ov: &PartsOverview, src: &ArtPaths) -> Result<usize, String> {
     let mut cat = catalog_of(src);
     let arts = articles_data(src);
     let mut n = 0;
-    for c in ov.cabinets {
-        for p in c.parts {
+    for c in &ov.cabinets {
+        for p in &c.parts {
             let typ = p.typ.trim();
             if typ.is_empty() || cat.products.iter().any(|x| x.typ.trim().eq_ignore_ascii_case(typ)) {
                 continue;

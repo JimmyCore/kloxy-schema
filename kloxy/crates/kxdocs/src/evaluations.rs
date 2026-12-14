@@ -139,6 +139,36 @@ pub fn parts_overview(s: &Session, src: &ArtPaths) -> Result<PartsOverview, Stri
     Ok(PartsOverview { cabinets: cabinets_of(list), price_entries: prices.len(), articles: arts.len() })
 }
 
+/// Parts per cabinet from the device records of a schematic (the records a list over devices reads), the same parts
+/// the session lists: the main symbols of the devices that are no cable, channel or break, by place and type.
+pub fn parts_overview_of(recs: &[crate::lists::Record], src: &ArtPaths) -> PartsOverview {
+    use std::collections::BTreeMap;
+    let text = |r: &crate::lists::Record, path: &str| match r.get(path) {
+        Some(crate::lists::Val::Text(t)) => t.trim().to_string(),
+        _ => String::new(),
+    };
+    let arts = articles_data(src);
+    let prices = price_map(src);
+    let by_typ: std::collections::HashMap<&str, &kxewf::library::Article> = arts.iter().map(|a| (a.typ.trim(), a)).collect();
+    let mut out: BTreeMap<String, BTreeMap<String, kxewf::session::cabinet::Part>> = BTreeMap::new();
+    for r in recs.iter().filter(|r| text(r, "role") == "main" && !matches!(text(r, "class").as_str(), "cable" | "plc-channel" | "break")) {
+        let place = Some(text(r, "place.code")).filter(|p| !p.is_empty()).unwrap_or_else(|| text(r, "sheet.location.code")).trim_matches('-').to_string();
+        let (typ, name) = (text(r, "article"), text(r, "symbol"));
+        let key = if typ.is_empty() { format!("({name})") } else { typ.clone() };
+        let part = out.entry(place).or_default().entry(key).or_insert_with(|| kxewf::session::cabinet::part_data(&typ, &name, by_typ.get(typ.as_str()).copied(), prices.get(typ.as_str())));
+        part.qty += 1;
+        let tag = text(r, "tag");
+        if !tag.is_empty() {
+            let tag = format!("-{}", tag.trim_start_matches('-'));
+            if !part.tags.contains(&tag) {
+                part.tags.push(tag);
+            }
+        }
+    }
+    let list = out.into_iter().map(|(cabinet, parts)| CabinetParts { cabinet, parts: parts.into_values().collect() }).collect();
+    PartsOverview { cabinets: cabinets_of(list), price_entries: prices.len(), articles: arts.len() }
+}
+
 /// Table sheet of the parts list (all cabinets one below the other).
 pub fn parts_table_spec(s: &Session, plant: Option<&KProject>, src: &ArtPaths) -> Result<TableSpec, String> {
     guard(s)?;

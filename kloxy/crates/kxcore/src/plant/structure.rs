@@ -480,7 +480,8 @@ pub fn sheet_kind_cmd(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     }
 }
 
-/// `sheet.template`: the argument is the target path (`.ewd`); the shown page is saved (`blatt=N;datei=…` also works).
+/// `sheet.template`: the argument is the target path (`.ewd`, on a kloxy schematic the same name as `.kxt`); the shown page
+/// is saved (`blatt=N;datei=…` also works).
 pub fn sheet_template_cmd(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     let raw = arg.unwrap_or("").trim();
     let (num, path) = if raw.contains("datei=") {
@@ -493,6 +494,17 @@ pub fn sheet_template_cmd(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
         return out(w, false, "Kein Ziel angegeben.", vec![]);
     }
     let num = num.unwrap_or_else(|| current_page(w));
+    if w.doc.session.is_none() {
+        let file = Path::new(&path).with_extension(kxkxp::template::EXTENSION);
+        if file.exists() {
+            return out(w, false, "Die Datei gibt es schon; sie wird nicht überschrieben.", vec![]);
+        }
+        let saved = w.doc.sheet_template(num).and_then(|t| t.save(&file).map_err(|e| format!("Vorlage konnte nicht gesichert werden: {e}")));
+        return match saved {
+            Ok(()) => out(w, true, format!("Blatt {num} als Vorlage gesichert: {}", file.display()), vec![]),
+            Err(e) => out(w, false, e, vec![]),
+        };
+    }
     // check the path with the `.ewd` extension that is really written
     if template_target(Path::new(&path)).exists() {
         return out(w, false, "Die Datei gibt es schon; sie wird nicht überschrieben.", vec![]);

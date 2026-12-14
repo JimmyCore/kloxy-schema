@@ -105,6 +105,21 @@ impl Folder {
         })
     }
 
+    /// Every file of the schematic as a save would write it now, without writing: all sheets are read first.
+    pub fn memory_files(&mut self) -> Result<io::Files, ReadError> {
+        let mut out = io::Files::new();
+        let ids: Vec<(u32, i64)> = self.data.project.sheets.iter().map(|s| (s.id, s.number)).collect();
+        for (id, number) in ids {
+            let sheet = self.sheet(id)?;
+            sheet.head.number = number;
+            out.insert(io::sheet_file(number), io::sheet_text(sheet).into_bytes());
+        }
+        for (name, text) in io::project_texts(&self.data) {
+            out.insert(name.to_string(), text.into_bytes());
+        }
+        Ok(out)
+    }
+
     /// Writes what changed: renamed sheets first (through temporary names, so two sheets may swap numbers), then the
     /// read sheets, then the project-wide files with `project.json` last; files of sheets no longer in the book go.
     pub fn save(&mut self) -> std::io::Result<Saved> {

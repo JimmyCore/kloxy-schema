@@ -9,7 +9,7 @@ pub const COMMANDS: &[CommandSpec] = &[
     CommandSpec::page("proj.levels").kloxy(),
     CommandSpec::project("sheet.props").kloxy(),
     CommandSpec::project("sheet.kind").kloxy(),
-    CommandSpec::page("sheet.template"),
+    CommandSpec::page("sheet.template").kloxy(),
     CommandSpec::page("sel.set").inner().kloxy(),
     CommandSpec::page("obj.text").inner().kloxy(),
     CommandSpec::page("obj.style").inner().kloxy(),

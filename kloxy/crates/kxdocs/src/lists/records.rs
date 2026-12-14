@@ -324,7 +324,7 @@ pub fn conductor_records(connections: &[kxmodel::wirelist::Connection]) -> Vec<R
 
 /// One record per object of `kind` in the project: its stored fields, the fields of the objects it refers to one
 /// step on (`trade.name`), and the company attributes it holds (`attr.warranty_until`).
-fn project_records(p: &Project, kind: ObjectKind) -> Vec<Record> {
+pub fn project_records(p: &Project, kind: ObjectKind) -> Vec<Record> {
     let mut out = Vec::new();
     for (id, _) in p.objects().all().into_iter().filter(|(id, _)| id.kind() == kind) {
         let mut r = Record::new(true);

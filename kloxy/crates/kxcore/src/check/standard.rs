@@ -196,7 +196,13 @@ impl Document {
     /// Takes the most common text sizes, fonts and line width of the open schematic into the rules (a proposal only,
     /// saved with `std_save`).
     pub fn std_learn(&mut self, base: Standard) -> Result<Standard, String> {
-        let s = self.session.as_mut().ok_or("Kein Schema geöffnet.")?;
+        let Some(s) = self.session.as_mut() else {
+            if !self.is_open() {
+                return Err("Kein Schema geöffnet.".into());
+            }
+            let sheets: Vec<_> = self.page_nums().into_iter().filter_map(|n| Some((self.model(n)?, self.is_principle_sheet(n)))).collect();
+            return Ok(drawing::learn_models(&base, &sheets));
+        };
         for (n, _) in s.page_list() {
             s.ensure_loaded(n).map_err(|e| format!("Blatt {n}: {e}"))?;
         }

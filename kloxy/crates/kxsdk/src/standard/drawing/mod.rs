@@ -28,5 +28,5 @@ pub use check::{check, check_page, check_pages, check_schematic, check_with, sym
 pub use config::{text_kind_name, LogEntry, Standard, TextStyle, TEXT_KINDS};
 pub use findings::{StdFinding, StdFix, StdRule};
 pub use fix::{apply_fixes, apply_fixes_with, apply_looks_and_moves};
-pub use learn::{learn, learn_pages, learn_sheets};
+pub use learn::{learn, learn_models, learn_pages, learn_sheets};
 pub use store::{project_stamp_path, standard_dir, ProjectStamp, DIR, FILE};

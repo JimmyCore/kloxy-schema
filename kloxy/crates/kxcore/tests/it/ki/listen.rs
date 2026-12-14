@@ -163,3 +163,27 @@ fn the_agent_reads_and_edits_lists_in_its_proposal_and_exports_them() {
         assert!(specs.iter().any(|s| s.name == t), "{t} fehlt");
     }
 }
+
+#[test]
+fn the_agent_adds_a_list_sheet_on_a_kloxy_project_as_table_sheets_in_its_proposal() {
+    let _einst = kxcore::settings::SettingsHere::enter();
+    crate::projekt::twin::switch(true);
+    let p = kxtest::Projekt::mehrzweckhalle("ai-lists-kloxy");
+    let _firma = kxcore::projdata::CompanyDirHere::enter(p.firma());
+    let mut w = Workspace::open(p.path());
+    assert!(w.doc.kloxy.is_some(), "{:?}", w.doc.error);
+    w.ai.agents = Store::default();
+    w.ai.store_path = None;
+    w.ai.tasks_dir = Some(p.dir().join("auftraege"));
+    let z = w.ai_new_task(1).unwrap();
+    w.ai.sessions.iter_mut().find(|s| s.id == z).unwrap().ctx_page = 102;
+    let sheets = |w: &Workspace| w.doc.page_nums().len();
+    let before = sheets(&w);
+    let (r, _) = w.ai_tool(z, "add_list_sheets", &json!({ "kind": "kabel", "title": "Kabel Probe" })).unwrap();
+    let page = r["page"].as_i64().unwrap();
+    assert!(page > 0 && sheets(&w) > before, "{r}");
+    assert!(w.proposal_open());
+    assert!(w.doc.page_items(page).len() > 30, "the new sheet carries the rows as text and lines");
+    w.discard_proposal().unwrap();
+    assert_eq!(sheets(&w), before, "discarding takes the sheet away");
+}

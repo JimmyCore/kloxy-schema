@@ -21,8 +21,11 @@ impl Workspace {
         let root = if st.versions.is_empty() { Some(folder.add_root(&mut st, &self.doc.ver_disk_files()?)?) } else { None };
         // a discarded proposal comes from memory (discarding restores everything exactly); otherwise the saved state
         let files = if note.kind == VerKind::Verworfen {
-            let s = self.doc.session.as_ref().ok_or("Einen Vorschlag der KI gibt es bei kloxy-Schemas noch nicht.")?;
-            ver::memory_files(s, &self.doc.proj_dir()?, self.doc.ver_sidecar())?
+            match (self.doc.session.as_ref(), self.doc.kloxy.as_mut()) {
+                (Some(s), _) => ver::memory_files(s, &self.doc.proj_dir()?, self.doc.ver_sidecar())?,
+                (None, Some(k)) => ver::kloxy_memory_files(k)?,
+                (None, None) => return Err(NOT_A_PROJECT.into()),
+            }
         } else {
             if self.doc.is_dirty() {
                 self.save()?;

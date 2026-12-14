@@ -10,6 +10,7 @@ use kxewf::session::Session;
 use kxmodel::table::{TableOutput, TableSpec};
 use kxmodel::{Devices, PlacementId, TagId};
 use kxproject::fields::Subject;
+use kxproject::Project;
 use kxsdk::project::sidecar::KProject;
 use serde::{Deserialize, Serialize};
 
@@ -190,14 +191,29 @@ pub struct Preview {
     pub problems: Vec<String>,
 }
 
+/// What is wrong with a definition: its own problems and the attributes of the project it does not know.
+pub fn preview_problems(def: &ListDef, project: Option<&Project>) -> Vec<String> {
+    let mut problems = super::library::problems(def);
+    problems.extend(super::library::unknown_attributes(def, project));
+    problems
+}
+
+/// Whether a definition can run at all: it needs a subject that has records.
+pub fn preview_runs(def: &ListDef, problems: &[String]) -> bool {
+    def.subject().is_ok() && !problems.iter().any(|p| p.starts_with("Listen über"))
+}
+
 /// Runs `def` on the project. A definition with problems still runs: unknown fields stay empty.
 pub fn preview(s: &mut Session, src: Sources, def: &ListDef) -> Result<Preview, String> {
-    let mut problems = super::library::problems(def);
-    problems.extend(super::library::unknown_attributes(def, src.project));
-    if def.subject().is_err() || problems.iter().any(|p| p.starts_with("Listen über")) {
+    let problems = preview_problems(def, src.project);
+    if !preview_runs(def, &problems) {
         return Ok(Preview { problems, ..Default::default() });
     }
-    let recs = records_of(s, src, def)?;
+    Ok(preview_of(def, records_of(s, src, def)?, problems))
+}
+
+/// [`preview`] on the records of the definition, read already.
+pub fn preview_of(def: &ListDef, recs: Vec<Record>, problems: Vec<String>) -> Preview {
     let mut counts: std::collections::HashMap<&str, usize> = std::collections::HashMap::new();
     for r in &recs {
         for p in r.paths() {
@@ -206,5 +222,5 @@ pub fn preview(s: &mut Session, src: Sources, def: &ListDef) -> Result<Preview, 
     }
     let mut filled: Vec<(String, usize)> = counts.into_iter().map(|(p, n)| (p.to_string(), n)).collect();
     filled.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
-    Ok(Preview { data: ewf_edit(run(def, &recs)), records: recs.len(), filled, problems })
+    Preview { data: ewf_edit(run(def, &recs)), records: recs.len(), filled, problems }
 }

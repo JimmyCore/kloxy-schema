@@ -310,14 +310,18 @@ impl Document {
 
     /// Where a reference text principle ↔ electrical points to (page, `Sym`). Empty when the object is none.
     pub fn xref_text_targets(&mut self, page: i64, id: kxmodel::ElementId) -> Vec<(i64, kxmodel::PlacementId)> {
-        let has = self.kp.as_ref().is_some_and(|k| !k.plant.princ_labels.is_empty());
+        let has = self.plant_model().is_some_and(|p| !p.princ_labels.is_empty());
         let is_text = self.model(page).is_some_and(|m| m.texts.iter().any(|t| t.id == id && kxsdk::principle::xrefs::is_place_text(&t.text)));
         if !has || !is_text {
             return vec![];
         }
-        let Some(chan) = self.session.as_mut().and_then(|s| s.channel_report().ok()) else { return vec![] };
-        let (Some(s), Some(kp)) = (self.session.as_ref(), self.kp.as_ref()) else { return vec![] };
-        kxsdk::principle::xrefs::text_targets(s, &chan, &kp.plant.princ_labels, &kp.plant.elec_refs, page, id)
+        let Ok(chan) = self.chan_report() else { return vec![] };
+        let Some(plant) = self.plant_model() else { return vec![] };
+        match (self.session.as_ref(), self.kloxy.as_ref()) {
+            (Some(s), _) => kxsdk::principle::xrefs::text_targets(s, &chan, &plant.princ_labels, &plant.elec_refs, page, id),
+            (None, Some(k)) => kxsdk::principle::xrefs::text_targets(k, &chan, &plant.princ_labels, &plant.elec_refs, page, id),
+            _ => vec![],
+        }
     }
 
     /// The ready result of the last follow-up (once).
@@ -333,19 +337,29 @@ impl Document {
     /// Reference texts principle ↔ electrical of the pages `nums` with frame and target (for the PDF links).
     pub fn xref_pdf_links(&mut self, nums: &[i64]) -> HashMap<i64, Vec<([f64; 4], i64, kxmodel::PlacementId)>> {
         let mut out = HashMap::new();
-        if self.kp.as_ref().is_none_or(|k| k.plant.princ_labels.is_empty()) {
+        if self.plant_model().is_none_or(|p| p.princ_labels.is_empty()) {
             return out;
         }
-        let Some(chan) = self.session.as_mut().and_then(|s| s.channel_report().ok()) else { return out };
-        let (Some(s), Some(kp)) = (self.session.as_ref(), self.kp.as_ref()) else { return out };
+        let Ok(chan) = self.chan_report() else { return out };
+        let Some(plant) = self.plant_model() else { return out };
         for &n in nums {
-            let v: Vec<([f64; 4], i64, kxmodel::PlacementId)> = kxsdk::principle::xrefs::page_texts(s, &chan, &kp.plant.princ_labels, &kp.plant.elec_refs, n)
-                .into_iter()
-                .filter_map(|(i, (pg, sym))| {
-                    let bb = s.doc(n)?.obj(i)?.bbox()?;
-                    Some(([bb[0] - 1.0, bb[1] - 1.0, bb[2] + 1.0, bb[3] + 1.0], pg, sym))
-                })
-                .collect();
+            let v: Vec<([f64; 4], i64, kxmodel::PlacementId)> = match (self.session.as_ref(), self.kloxy.as_ref()) {
+                (Some(s), _) => kxsdk::principle::xrefs::page_texts(s, &chan, &plant.princ_labels, &plant.elec_refs, n)
+                    .into_iter()
+                    .filter_map(|(i, (pg, sym))| {
+                        let bb = s.doc(n)?.obj(i)?.bbox()?;
+                        Some(([bb[0] - 1.0, bb[1] - 1.0, bb[2] + 1.0, bb[3] + 1.0], pg, sym))
+                    })
+                    .collect(),
+                (None, Some(k)) => kxsdk::principle::xrefs::page_texts(k, &chan, &plant.princ_labels, &plant.elec_refs, n)
+                    .into_iter()
+                    .filter_map(|(i, (pg, sym))| {
+                        let r = kxsdk::principle::view::text_rect(k, n, i)?;
+                        Some(([r[0] - 1.0, r[1] - 1.0, r[0] + r[2] + 1.0, r[1] + r[3] + 1.0], pg, sym))
+                    })
+                    .collect(),
+                _ => vec![],
+            };
             if !v.is_empty() {
                 out.insert(n, v);
             }
@@ -435,10 +449,8 @@ impl Workspace {
             let mut names: Vec<String> = Vec::new();
             // tags by page and path (first: references and labels show the new tags afterwards); a kloxy project did it
             // inside its edits
-            let renamed = match self.doc.apply_tag_rule() {
-                Some(rep) => rep.renamed,
-                None => std::mem::take(&mut self.doc.follow.tag_renames),
-            };
+            let mut renamed = std::mem::take(&mut self.doc.follow.tag_renames);
+            renamed.extend(self.doc.apply_tag_rule().map(|rep| rep.renamed).unwrap_or_default());
             if !renamed.is_empty() {
                 changed = true;
                 let shown: Vec<String> = renamed.iter().take(2).map(|(a, b)| format!("{a} → {b}")).collect();

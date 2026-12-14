@@ -420,6 +420,11 @@ pub fn kloxy_disk_files(dir: &Path) -> Result<Files, String> {
     kxkxp::io::folder_files(dir).map_err(|e| format!("{}: {e}", dir.display()))
 }
 
+/// The files of a kloxy schematic as they stand in memory, without saving.
+pub fn kloxy_memory_files(k: &mut kxkxp::store::Project) -> Result<Files, String> {
+    k.folder.memory_files().map_err(|e| e.to_string())
+}
+
 /// Makes the files of the kloxy schematic folder `dir` exactly those of a version.
 pub fn put_kloxy_files(dir: &Path, data: &Files) -> Result<(), String> {
     kxkxp::io::put_folder_files(dir, data).map_err(|e| format!("{}: {e}", dir.display()))

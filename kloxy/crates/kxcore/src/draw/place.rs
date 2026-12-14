@@ -483,6 +483,8 @@ impl Workspace {
         // "place device from article": type and pin names of the article, in the same step
         let typ_note = self.tool.place_typ.clone().and_then(|(t, src)| self.doc.type_placed(page, &range, &t, &src));
         let typ_note = crate::commands::view_placed(self, page, &range).or(typ_note);
+        // the tag by path is given at once, as on kloxy
+        self.doc.apply_tag_rule_here();
         self.doc.touch(page);
         let said = format!("{}{}{}", if tags > 0 { ", Kennzeichen vergeben" } else { "" }, if terms > 0 { ", Klemme nummeriert" } else { "" }, typ_note.map(|n| format!(". {n}")).unwrap_or_default());
         Ok(Placed { ids: range, plc, said })

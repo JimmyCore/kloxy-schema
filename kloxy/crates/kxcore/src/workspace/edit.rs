@@ -256,6 +256,7 @@ impl Document {
             }
             return done.map(|value| Edited { value, changed: 0 });
         }
+        let grew = tx.model(s, page).zip(s.model(page)).is_some_and(|(was, now)| now.devices.len() > was.devices.len());
         let changed = match tx.page_ops(s, page).len() {
             0 if !tx.delta(s).is_empty() => 1,
             n => n,
@@ -264,6 +265,10 @@ impl Document {
             Ok(value) if changed > 0 => {
                 if join {
                     self.joins += 1;
+                }
+                // a new device is tagged by path in the same step, as on kloxy
+                if grew {
+                    self.apply_tag_rule_here();
                 }
                 self.touch(page);
                 Ok(Edited { value, changed })

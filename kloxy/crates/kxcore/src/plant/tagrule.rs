@@ -149,6 +149,15 @@ impl Document {
         kp.fixed_tags != before
     }
 
+    /// [`Document::apply_tag_rule`] in the step that is running: what it renamed is noted for the follow-up message and
+    /// every sheet is drawn again. Whether anything was renamed.
+    pub(crate) fn apply_tag_rule_here(&mut self) -> bool {
+        let Some(report) = self.apply_tag_rule().filter(|r| !r.renamed.is_empty()) else { return false };
+        self.follow.tag_renames.extend(report.renamed);
+        self.touch_all();
+        true
+    }
+
     /// When tagging by path is on and nothing is released yet, it applies now (without an own step). `None`: rule off or
     /// frozen, and on a kloxy schematic, where every edit applies it ([`Document::edit`]).
     pub(crate) fn apply_tag_rule(&mut self) -> Option<kxmodel::pathtags::PathTagReport> {

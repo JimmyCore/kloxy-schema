@@ -192,7 +192,6 @@ fn the_placing_preview_shows_the_tag_the_device_gets_on_both_stores() {
                 let plan = w.input(ev("move", at)).place_plan.expect("the preview");
                 w.input(ev("down", at));
                 exec(w, "tool.select");
-                w.follow_pending();
                 let after = tags(w);
                 let mut got = after.clone();
                 for t in &before {
@@ -206,6 +205,38 @@ fn the_placing_preview_shows_the_tag_the_device_gets_on_both_stores() {
             assert_eq!(shown[0], shown[1], "{name} at {at:?}: both stores show the same");
         }
     }
+}
+
+#[test]
+fn a_placed_device_has_its_tag_by_the_rule_at_once_on_both_stores() {
+    let _einst = kxcore::settings::SettingsHere::enter();
+    let (mut ewf, mut k, _p) = pair("placed");
+    assert!(ewf.doc.tag_rule_on() && k.doc.tag_rule_on());
+    let paper = ewf.doc.header(PAGE).unwrap().paper;
+    let at = [paper[0] + paper[2] * 0.6, paper[1] + paper[3] * 0.25];
+    let symbol = {
+        let m = ewf.doc.model(PAGE).unwrap();
+        let d = m.devices.iter().find(|d| d.tag().starts_with("-102Q")).expect("a breaker of the sample");
+        ewf.doc.devices().placement(d.placement.expect("placed")).expect("in the register").symbol.clone()
+    };
+    let mut got = Vec::new();
+    for w in [&mut ewf, &mut k] {
+        let before = tags(w);
+        let place = |s: &mut dyn kxmodel::edit::Schematic| {
+            kxsdk::ops::apply(s, PAGE, |sheet| kxmodel::edit::Edit::Place { sheet, symbol: kxmodel::edit::Symbol::Named(symbol.clone()), at, tag: None, turn: vec![], splice: Default::default() })
+        };
+        w.doc.edit(PAGE, place).expect("placed");
+        let mut now = tags(w);
+        for t in &before {
+            if let Some(i) = now.iter().position(|g| g == t) {
+                now.remove(i);
+            }
+        }
+        got.push(now);
+    }
+    assert_eq!(got[0].len(), 1, "{:?}", got[0]);
+    assert!(got[0][0].starts_with("-102Q"), "the tag is the one by the path rule: {:?}", got[0]);
+    assert_eq!(got[0], got[1], "the same tag on both stores before any follow-up");
 }
 
 /// Working copy of the sample project as an EWF project with one task of the AI.

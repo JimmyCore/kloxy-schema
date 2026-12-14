@@ -1,7 +1,6 @@
 //! Deriving a standard from existing schematics.
 
 use super::config::{texts_by_kind, Standard, TEXT_KINDS};
-use kxewf::doc::Doc;
 use kxewf::session::Session;
 use kxmodel::Sheet;
 use std::collections::BTreeMap;
@@ -9,10 +8,16 @@ use std::collections::BTreeMap;
 /// Takes the values that occur most often in a (good) schematic: text sizes,
 /// fonts and bold per text kind, line width of the wires. The switches of the rules stay.
 pub fn learn(base: &Standard, s: &Session) -> Standard {
-    let mut out = learn_pages(base, s, None);
+    let sheets: Vec<(std::sync::Arc<Sheet>, bool)> = s.page_list().into_iter().filter_map(|(n, _)| Some((s.doc(n).and(s.model(n))?, s.is_principle_sheet(n)))).collect();
+    learn_models(base, &sheets)
+}
+
+/// [`learn`] over the models of the sheets (with whether each is a principle diagram), from either store.
+pub fn learn_models(base: &Standard, sheets: &[(std::sync::Arc<Sheet>, bool)]) -> Standard {
+    let mut out = learn_sheets(base, sheets);
     // sheet layout: at which height rails, protection, terminals, cables and field devices sit (from two circuit sheets)
-    let docs: Vec<&Doc> = s.page_list().iter().filter_map(|(n, _)| s.doc(*n)).collect();
-    let layout = crate::standard::sheet_layout::learn_docs(&docs, None, 200);
+    let models: Vec<&Sheet> = sheets.iter().map(|(m, _)| &**m).collect();
+    let layout = crate::standard::sheet_layout::learn_sheets(&models, None, 200);
     if layout.sheets >= 2 {
         out.bands = layout.bands();
         out.layout = Some(layout);

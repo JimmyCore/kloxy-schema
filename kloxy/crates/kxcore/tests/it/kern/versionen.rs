@@ -121,6 +121,41 @@ fn verworfener_vorschlag_bleibt_als_zweig() {
     assert!(exec(&mut w, "file.save").ok);
 }
 
+#[test]
+fn a_discarded_proposal_stays_as_a_branch_on_a_kloxy_schematic_too() {
+    let _einst = kxcore::settings::SettingsHere::enter();
+    let p = kxtest::Projekt::mehrzweckhalle("versionen-kloxy");
+    let mut ewf = Workspace::open(p.path());
+    assert!(exec(&mut ewf, "file.tokloxy").ok);
+    let mut w = Workspace::open(&p.path().with_extension("kxs"));
+    assert!(w.doc.kloxy.is_some(), "{:?}", w.doc.error);
+    w.ai.agents = Store::default();
+    w.ai.store_path = None;
+    w.ai.tasks_dir = None;
+    let page = 102;
+    w.set_view_page(page);
+    let devices = |w: &Workspace| w.doc.model(page).unwrap().devices.len();
+    let n0 = devices(&w);
+    let sid = w.ai_new_task(1).unwrap();
+    {
+        let s = w.ai.sessions.iter_mut().find(|s| s.id == sid).unwrap();
+        s.ctx_page = page;
+        s.title = "Setze rechts einen Abgang 1~".into();
+        s.push(kxagents::agents::Who::User, "Setze rechts einen Abgang 1~ unter die Schienen.", vec![]);
+    }
+    w.ai_tool(sid, "run_command", &json!({"id": "insert.kit", "target": "Abgang 1~", "x": 300})).unwrap();
+    assert!(devices(&w) > n0);
+    w.discard_proposal().unwrap();
+    assert_eq!(devices(&w), n0);
+    let info = w.doc.versions();
+    let x = info.rows.iter().find(|r| r.kind == VerKind::Verworfen).expect("the discarded proposal is a branch");
+    assert!(x.ai && !x.head, "{:?}", info.rows.iter().map(|r| &r.message).collect::<Vec<_>>());
+    let id = x.id.clone();
+    // the proposal can be fetched again
+    w.ver_restore(&id).unwrap();
+    assert!(devices(&w) > n0, "the restored state has the proposal");
+}
+
 /// The bytes of a sheet as the session would save them.
 fn sheet_bytes(w: &Workspace, page: i64) -> Vec<u8> {
     w.doc.session.as_ref().unwrap().doc(page).unwrap().to_bytes()

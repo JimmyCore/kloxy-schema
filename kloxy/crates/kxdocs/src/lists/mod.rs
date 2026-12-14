@@ -17,7 +17,7 @@ mod sheets;
 mod tablesheets;
 mod terminals;
 
-pub use data::{data, data_def, data_of, designation, io_data, io_data_with, preview, IoEntry, ListData, Preview, RowRef};
+pub use data::{data, data_def, data_of, designation, io_data, io_data_with, preview, preview_of, preview_problems, preview_runs, IoEntry, ListData, Preview, RowRef};
 pub use def::{shipped, shipped_def, ColumnDef, Cond, DefError, Format, IfValue, ListDef, Lookup, Output, SheetColumn, SortKey, Subtotal, Test, Total, Value};
 pub use edit::{apply_cells, apply_set, plan_cells, plan_set, CellRefusal, CellSet, ListField, SetPlan};
 pub use engine::{run, Record, Val};
@@ -27,8 +27,8 @@ pub use library::{entries, entry, fields_of, new_id, presets, problems, remove, 
 pub use overview::{overview, FamilyStat, ListObj, ListOverview, ListSheet};
 pub use pdf::{table_pages, table_pdf, PdfSheets};
 pub use records::{
-    cable_records, conductor_records, core_records, data_point_records, device_records, list_subjects, needs_potentials, numbering, records, sheet_records, typed_cables, AssignedCore, SheetRow,
-    Sources, ATTRIBUTE, NO_PROJECT_FILE,
+    cable_records, conductor_records, core_records, data_point_records, device_records, list_subjects, needs_potentials, numbering, project_records, records, sheet_records, typed_cables,
+    AssignedCore, SheetRow, Sources, ATTRIBUTE, NO_PROJECT_FILE,
 };
 pub use sheets::{add_sheet, template_page, templates, SheetSource};
 pub use tablesheets::{numbers_of, write_table_sheets};

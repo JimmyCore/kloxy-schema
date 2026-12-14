@@ -6,7 +6,7 @@
 //!
 //! Every function takes the resolved folders ([`ArtPaths`]); the core fills in the defaults from its settings.
 
-use crate::evaluations::parts_overview;
+use crate::evaluations::{parts_overview, PartsOverview};
 use kxcatalog::import::{self, ImportOptions, RowOutcome, Table};
 use kxcatalog::{Author, Catalog, Meta, Product, Status};
 use kxewf::library::{load_articles, Article};

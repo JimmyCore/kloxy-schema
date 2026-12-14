@@ -77,19 +77,52 @@ impl Document {
         ro::pdf(s, &pages, &symbols)
     }
 
-    /// PDF of drawn pages without links (a kloxy schematic has no references to click yet).
-    fn pdf_plain(&self, pages: &[(i64, std::sync::Arc<Vec<kxewf::draw::Item>>)]) -> Result<Vec<u8>, String> {
-        let sheets: Vec<kxewf::pdf::PdfPage> = pages
-            .iter()
-            .filter_map(|(n, items)| {
-                let paper = self.header(*n)?.paper;
-                Some(kxewf::pdf::PdfPage { width: paper[2], height: paper[3], items: items.as_ref().clone() })
-            })
-            .collect();
+    /// PDF of drawn pages of a kloxy schematic: the references lead to their counterparts and web addresses open.
+    fn pdf_plain(&mut self, pages: &[(i64, std::sync::Arc<Vec<kxewf::draw::Item>>)]) -> Result<Vec<u8>, String> {
+        let (mut sheets, mut done) = (Vec::new(), Vec::new());
+        for (n, items) in pages {
+            let Some(paper) = self.header(*n).map(|h| h.paper) else { continue };
+            sheets.push(kxewf::pdf::PdfPage { width: paper[2], height: paper[3], items: items.as_ref().clone() });
+            done.push(*n);
+        }
         if sheets.is_empty() {
             return Err("Keine Blätter zum Ausgeben.".into());
         }
-        Ok(kxewf::pdf::to_pdf(&sheets))
+        let xrefs = self.xref_pdf_links(&done);
+        let links: Vec<Vec<kxewf::pdf::PdfLink>> = done.iter().map(|n| self.pdf_links_of(*n, &done, xrefs.get(n).map(Vec::as_slice).unwrap_or(&[]))).collect();
+        Ok(kxewf::pdf::to_pdf_linked(&sheets, &links))
+    }
+
+    /// The clickable places of sheet `n` in a PDF of the sheets `done`: a reference leads to its counterpart (or, without
+    /// one, to the page and column its place text names), a web address opens.
+    fn pdf_links_of(&self, n: i64, done: &[i64], xrefs: &[([f64; 4], i64, kxmodel::PlacementId)]) -> Vec<kxewf::pdf::PdfLink> {
+        use kxewf::pdf::PdfLink;
+        let (Some(k), Some(m)) = (self.kloxy.as_ref(), self.model(n)) else { return vec![] };
+        let grow = |r: [f64; 4]| [r[0] - 1.0, r[1] - 1.0, r[0] + r[2] + 1.0, r[1] + r[3] + 1.0];
+        let mut out = Vec::new();
+        for &id in m.order.iter().filter(|id| kxmodel::links::is_link(&m, **id)) {
+            let Some(rect) = kxsdk::principle::view::text_rect(k, n, id) else { continue };
+            let target = self.link_targets(n, id).into_iter().find_map(|t| Some((t.page, self.model(t.page)?.placement(t.placement)?.at))).or_else(|| {
+                let (page, col) = kxmodel::links::place_text(&m, id).and_then(|t| kxmodel::links::place_of_text(&t, &self.page_nums()))?;
+                let h = self.header(page)?;
+                Some((page, [h.path_mid(col), h.paper[3] / 2.0]))
+            });
+            if let Some((page, at)) = target.and_then(|(p, at)| Some((done.iter().position(|d| *d == p)?, at))) {
+                out.push(PdfLink { rect: grow(rect), page, at, uri: None });
+            }
+        }
+        for &(rect, page, sym) in xrefs {
+            let at = self.model(page).and_then(|m| m.placement(sym).map(|d| d.at));
+            if let (Some(at), Some(page)) = (at, done.iter().position(|d| *d == page)) {
+                out.push(PdfLink { rect, page, at, uri: None });
+            }
+        }
+        for t in m.texts.iter() {
+            if let (Some(uri), Some(rect)) = (kxewf::session::nav::url_in(&t.text), kxsdk::principle::view::text_rect(k, n, t.id)) {
+                out.push(PdfLink { rect: grow(rect), uri: Some(uri), ..Default::default() });
+            }
+        }
+        out
     }
 
     /// Printing: opens a temporary PDF file in the default program (print there).
