@@ -284,11 +284,15 @@ fn apply(s: &Settings) {
     crate::docs::projdata::set_company_dir(if dir.is_empty() { None } else { Some(PathBuf::from(dir)) });
 }
 
-fn store(s: Settings) {
+/// Takes `s` over. With `folders` the company folder of the settings applies to the thread too; without, a folder the
+/// thread has of its own (`CompanyDirHere`) stays.
+fn store(s: Settings, folders: bool) {
     let dir = s.paths.company_dir.trim().to_string();
     let here = in_scope(|sc| sc.settings = Some(s.clone()));
     if here.is_some() {
-        crate::docs::projdata::replace_company_dir_here((!dir.is_empty()).then(|| PathBuf::from(dir)));
+        if folders {
+            crate::docs::projdata::replace_company_dir_here((!dir.is_empty()).then(|| PathBuf::from(dir)));
+        }
         return;
     }
     apply(&s);
@@ -310,7 +314,7 @@ pub fn init() -> Settings {
         }
     }
     let s = s.unwrap_or_default();
-    store(s.clone());
+    store(s.clone(), true);
     s
 }
 
@@ -329,11 +333,22 @@ fn merge(base: &mut Value, patch: &Value) {
 /// Changes settings: `patch` is a (partial) object shaped like `Settings`. Checks, takes it over, writes the file.
 /// If writing fails, the new state still applies for the session; the error is reported.
 pub fn update(patch: &Value) -> Result<Settings, String> {
+    update_with(patch, true)
+}
+
+/// [`update`] for what the program keeps by itself while working (counts of used symbols, the last ones used, the choice
+/// of snapping): the folders of the settings are not applied again, so a thread's own company folder
+/// (`CompanyDirHere`) stays.
+pub fn record(patch: &Value) -> Result<Settings, String> {
+    update_with(patch, false)
+}
+
+fn update_with(patch: &Value, folders: bool) -> Result<Settings, String> {
     let mut v = serde_json::to_value(current()).map_err(|e| e.to_string())?;
     merge(&mut v, patch);
     let mut s: Settings = serde_json::from_value(v).map_err(|e| format!("Einstellung nicht verständlich: {e}"))?;
     s.sanitize();
-    store(s.clone());
+    store(s.clone(), folders);
     match settings_file() {
         Some(f) => save_to(&f, &s).map(|_| s.clone()).map_err(|e| format!("Einstellungen gelten bis zum Ende der Sitzung, gespeichert werden konnten sie nicht: {e}")),
         None => Ok(s),

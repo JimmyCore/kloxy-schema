@@ -96,7 +96,7 @@ pub(crate) fn started() -> bool {
 /// F11: writes the snap tracking choice into the settings (only when the settings are in use).
 pub fn remember_track(on: bool) {
     if started() && track() != on {
-        let _ = update(&serde_json::json!({ "sheet": { "track": on } }));
+        let _ = record(&serde_json::json!({ "sheet": { "track": on } }));
     }
 }
 

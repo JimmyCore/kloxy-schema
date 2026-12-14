@@ -1,7 +1,7 @@
 //! Commands on the kloxy twin of an EWF project: written back with the project, the EWF files read as after the same
 //! command on the EWF project itself.
 
-use super::twin::{changed, snapshot, switch};
+use super::twin::{changed, snapshot, switch, switch_in_firm};
 use kxcore::settings::SettingsHere;
 use kxcore::{exec, exec_arg, CommandOut, Workspace};
 use kxmodel::{Class, ElementId, P};
@@ -18,6 +18,16 @@ fn after(tag: &str, twin: bool, run: impl FnOnce(&mut Workspace) -> CommandOut) 
 /// As [`after`], on a project that is already there.
 pub(crate) fn after_in(p: &kxtest::Projekt, twin: bool, run: impl FnOnce(&mut Workspace) -> CommandOut) -> (BTreeMap<String, Vec<u8>>, CommandOut) {
     switch(twin);
+    after_switched(p, twin, run)
+}
+
+/// As [`after_in`] in the company folder of the thread, which the switch would drop.
+pub(crate) fn after_in_firm(p: &kxtest::Projekt, twin: bool, run: impl FnOnce(&mut Workspace) -> CommandOut) -> (BTreeMap<String, Vec<u8>>, CommandOut) {
+    let _firm = switch_in_firm(twin);
+    after_switched(p, twin, run)
+}
+
+fn after_switched(p: &kxtest::Projekt, twin: bool, run: impl FnOnce(&mut Workspace) -> CommandOut) -> (BTreeMap<String, Vec<u8>>, CommandOut) {
     let mut w = Workspace::open(p.path());
     assert_eq!(w.doc.twin.is_some(), twin, "{:?}", w.info().error);
     let r = run(&mut w);
