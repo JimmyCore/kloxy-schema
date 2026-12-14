@@ -25,7 +25,7 @@ impl Workspace {
             return Err(format!("„{}“ ist kein Schaltschrank-Gehäuse.", info.name));
         }
         let sym = self.doc.book.symbol(&info.path).ok_or_else(|| format!("Gehäuse „{}“ konnte nicht gelesen werden.", info.name))?;
-        let form = self.doc.default_form_def().map_err(|_| "Kein Formular gefunden (Ordner „Formulare“ neben den Symbolen).".to_string())?;
+        let form = self.doc.form_def_for(kxmodel::form::SheetType::Cabinet).map_err(|_| "Kein Formular gefunden (Ordner „Formulare“ neben den Symbolen).".to_string())?;
         let num = num.unwrap_or_else(|| self.doc.next_page_num());
         let title = title.map(str::trim).filter(|t| !t.is_empty()).unwrap_or("Schaltkasten").to_string();
         let done = self.doc.edit(num, |s| kxsdk::cabinet::add_view(s, num, &form, &title, &ort, &sym))?;

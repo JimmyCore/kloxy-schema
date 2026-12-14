@@ -3,8 +3,11 @@
 
 pub mod keys;
 pub mod layout;
+pub mod required;
+pub mod types;
 
-pub use keys::FieldKey;
+pub use keys::{DataField, FieldFormat, FieldKey};
+pub use types::SheetType;
 
 use crate::{FormKind, PageHeader, Rect, Sheet};
 
@@ -27,6 +30,42 @@ pub struct SheetFacts {
 pub struct BookFacts {
     pub numbers: Vec<i64>,
     pub project: [String; 3],
+    /// the values of the project file for data fields; `None`: they keep what they show
+    pub data: Option<std::sync::Arc<FieldData>>,
+}
+
+/// Values of the field catalog the data fields of the forms show, as text by path: those of the project, of each plant
+/// and location by its code, and of the document of each sheet by its number.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct FieldData {
+    pub project: Values,
+    pub plants: std::collections::BTreeMap<String, Values>,
+    pub locations: std::collections::BTreeMap<String, Values>,
+    pub documents: std::collections::BTreeMap<i64, Values>,
+}
+
+/// Texts by catalog path.
+pub type Values = std::collections::BTreeMap<String, String>;
+
+/// The text the data field `path` shows on `sheet`: a field of the sheet itself (`title`), or a field of its plant,
+/// location, document or project (`plant.attr.warranty_until`). A value the project does not have is empty; `None`
+/// when the path names nothing a sheet leads to.
+pub fn data_text(path: &str, sheet: &SheetFacts, data: &FieldData) -> Option<String> {
+    let (head, rest) = path.split_once('.').unwrap_or((path, ""));
+    let of = |m: Option<&Values>| m.and_then(|m| m.get(rest)).cloned().unwrap_or_default();
+    Some(match (head, rest) {
+        ("number", "") => sheet.number.to_string(),
+        ("title", "") => sheet.title.clone(),
+        ("revision", "") => sheet.index.clone(),
+        ("created", "") => sheet.created.clone(),
+        ("plant", "code") => sheet.plant.clone(),
+        ("location", "code") => sheet.place.clone(),
+        ("plant", _) => of(data.plants.get(&sheet.plant)),
+        ("location", _) => of(data.locations.get(&sheet.place)),
+        ("document", _) => of(data.documents.get(&sheet.number)),
+        ("project", _) => of(Some(&data.project)),
+        _ => return None,
+    })
 }
 
 /// The text of the data field `key` on `sheet`. `None`: the key is not a fact of the book (the field keeps its text),
@@ -51,6 +90,7 @@ pub fn field_value(key: &FieldKey, sheet: &SheetFacts, book: &BookFacts) -> Opti
         FieldKey::RevisionIndex => sheet.index.clone(),
         FieldKey::Project(n) => book.project.get(usize::from(*n))?.clone(),
         FieldKey::Created(fmt) => format_date(&sheet.created, fmt),
+        FieldKey::Data(d) => d.format.apply(&data_text(&d.path, sheet, book.data.as_deref()?)?),
         FieldKey::SheetTitle(_) | FieldKey::Modified(_) | FieldKey::PathLabel | FieldKey::Free | FieldKey::Other(_) => return None,
     })
 }
@@ -170,7 +210,7 @@ mod tests {
     use super::*;
 
     fn book() -> BookFacts {
-        BookFacts { numbers: vec![1, 10, 11, 20], project: ["Mehrzweckhalle".into(), "Nord".into(), String::new()] }
+        BookFacts { numbers: vec![1, 10, 11, 20], project: ["Mehrzweckhalle".into(), "Nord".into(), String::new()], data: None }
     }
 
     fn sheet(number: i64) -> SheetFacts {
@@ -193,6 +233,27 @@ mod tests {
         assert_eq!(f("Logo"), None, "not a fact of the book");
         assert_eq!(field_text("Pge_num", &sheet(99), &b), None, "a sheet outside the book");
         assert_eq!(field_text("Pge_prv", &sheet(1), &b).as_deref(), Some(""), "the first has no previous");
+    }
+
+    #[test]
+    fn data_fields_show_the_project_file_and_keep_their_text_without_one() {
+        let s = sheet(10);
+        let mut b = book();
+        assert_eq!(field_text("kx:project.client.company.name", &s, &b), None, "no project file: the field keeps its text");
+        let mut data = FieldData::default();
+        data.project.insert("client.company.name".into(), "Gemeinde Musterlingen".into());
+        data.plants.insert("H12".into(), Values::from([("attr.warranty_until".into(), "30.06.2028".into())]));
+        data.documents.insert(10, Values::from([("dcc".into(), "EFS".into())]));
+        b.data = Some(std::sync::Arc::new(data));
+        let f = |k: &str| field_text(k, &s, &b);
+        assert_eq!(f("kx:project.client.company.name|upper").as_deref(), Some("GEMEINDE MUSTERLINGEN"));
+        assert_eq!(f("kx:plant.attr.warranty_until|date:MM/yyyy").as_deref(), Some("06/2028"));
+        assert_eq!(f("kx:plant.code").as_deref(), Some("H12"));
+        assert_eq!(f("kx:document.dcc").as_deref(), Some("EFS"));
+        assert_eq!(f("kx:title").as_deref(), Some("Einspeisung"));
+        assert_eq!(f("kx:project.installer.company.name").as_deref(), Some(""), "a value the project lacks is empty");
+        assert_eq!(f("kx:location.attr.x").as_deref(), Some(""), "a sheet without a place");
+        assert_eq!(f("kx:offer.number"), None, "nothing a sheet leads to");
     }
 
     #[test]

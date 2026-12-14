@@ -240,9 +240,9 @@ impl Document {
         Some(st::page_props(&PageSource { row: &row, header: &header, shown, choice: self.sheet_choice(num), plant_names: &plant_names, is_project: self.has_project() }))
     }
 
-    /// Default form: the company's, else the first `.ewp` of the forms.
+    /// Default form of a new circuit diagram sheet: the one the company standard gives it, else the first `.ewp` of the forms.
     fn default_form_path(&self) -> String {
-        if let Some(f) = Some(crate::base::settings::SHEETS_FORM.value()).filter(|f| f.is_file()) {
+        if let Some(f) = self.form_for(kxmodel::form::SheetType::Circuit).filter(|f| f.is_file()) {
             return f.display().to_string();
         }
         let forms = crate::plant::pages::forms();

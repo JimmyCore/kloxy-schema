@@ -181,3 +181,34 @@ fn the_aks_rule_and_the_signal_kinds_are_settings_and_an_opened_project_follows_
     settings::CATALOG_SIGNAL_KINDS.set_company(dir.path(), Some(vec!["Pt100".into()]), "").unwrap();
     assert_eq!(settings::CATALOG_SIGNAL_KINDS.value(), ["Pt100"]);
 }
+
+#[test]
+fn the_form_and_the_document_class_per_sheet_type_are_two_tables_over_one_list_of_the_profile() {
+    let _here = SettingsHere::enter();
+    let dir = kxtest::Temp::new("registry-sheet-types");
+    std::fs::write(dir.path().join(kxsdk::files::COMPANY_FILE), r#"{"version":1,"sheet_types":[{"sheet":"cover","form":"Formulare/Deckblatt.ewp","dcc":"&BAA"},{"sheet":"circuit","dcc":"&EFX"}]}"#)
+        .unwrap();
+    let _company = CompanyDirHere::enter(dir.path());
+    let forms = settings::SHEETS_TYPE_FORMS.value();
+    assert_eq!(forms.len(), 1);
+    assert_eq!(forms.get("cover"), Some(&std::path::PathBuf::from("Formulare/Deckblatt.ewp")));
+    let dccs = settings::SHEETS_TYPE_DCCS.value();
+    assert_eq!((dccs.get("cover").map(String::as_str), dccs.get("circuit").map(String::as_str)), (Some("&BAA"), Some("&EFX")));
+    let sample = kxtest::Projekt::mehrzweckhalle("registry-sheet-types");
+    let w = Workspace::open(sample.path());
+    use kxmodel::form::SheetType;
+    assert_eq!(settings::dcc_of(&w.doc, SheetType::Circuit), "&EFX");
+    assert_eq!(settings::dcc_of(&w.doc, SheetType::Contents), SheetType::Contents.usual_dcc(), "a type without a code takes the usual one");
+    // taking the forms away leaves the codes; setting a form leaves the rest of the profile
+    settings::SHEETS_TYPE_FORMS.set_company(dir.path(), None, "").unwrap();
+    let profile = settings::company::profile_in(dir.path()).unwrap();
+    assert_eq!(profile.sheet_types.len(), 2);
+    assert!(profile.sheet_types.iter().all(|r| r.form.is_none()));
+    let mut own = std::collections::BTreeMap::new();
+    own.insert("circuit".to_string(), std::path::PathBuf::from("Formulare/Strom.ewp"));
+    settings::SHEETS_TYPE_FORMS.set_company(dir.path(), Some(own), "").unwrap();
+    let profile = settings::company::profile_in(dir.path()).unwrap();
+    assert_eq!(profile.form_for(SheetType::Circuit), Some(&std::path::PathBuf::from("Formulare/Strom.ewp")));
+    assert_eq!(profile.dcc_for(SheetType::Circuit), "&EFX", "the code of the same rule stays");
+    assert_eq!(profile.dcc_for(SheetType::Cover), "&BAA");
+}

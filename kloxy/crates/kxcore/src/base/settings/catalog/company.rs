@@ -4,6 +4,7 @@
 use super::super::aks::AksSetting;
 use super::super::def::{Area, Effect, Kind, Level, Meta, Scope};
 use super::super::setting::{CompanyField, ProjectField, Setting};
+use super::super::sheets::{dccs_of, forms_of, set_dccs, set_forms};
 use super::opt;
 use kxsdk::project::sidecar::Attribute;
 use kxsdk::standard::company::CompanyProfile;
@@ -97,6 +98,42 @@ pub static SHEETS_FORM: Setting<PathBuf> = Setting {
     default: PathBuf::new,
     user: None,
     company: Some(CompanyField::Profile { get: |p| p.form.clone(), set: |p, v| p.form = v.filter(|f| !f.as_os_str().is_empty()) }),
+    project: None,
+};
+
+pub static SHEETS_TYPE_FORMS: Setting<BTreeMap<String, PathBuf>> = Setting {
+    meta: Meta::firm(
+        "sheets.type_forms",
+        Area::Sheets,
+        Level::Basis,
+        "Formular je Blattart",
+        "Welches Formular ein neues Blatt einer Art bekommt (Deckblatt, Inhalt, Stromlauf, Klemmenplan …); ohne Eintrag gilt das Standardformular",
+    )
+    .scopes(COMPANY_ONLY)
+    .unlockable()
+    .synonyms(&["Formular", "Schriftfeld", "Blattart", "Deckblatt", "Vorlage"]),
+    kind: Kind::Record { name: "sheet_type_forms" },
+    default: BTreeMap::new,
+    user: None,
+    company: Some(CompanyField::Profile { get: |p| Some(forms_of(p)), set: set_forms }),
+    project: None,
+};
+
+pub static SHEETS_TYPE_DCCS: Setting<BTreeMap<String, String>> = Setting {
+    meta: Meta::firm(
+        "sheets.type_dccs",
+        Area::Sheets,
+        Level::Experte,
+        "Dokumentenart je Blattart",
+        "Der Code der Dokumentenart (IEC 61355-1), den ein Blatt der Art vorschlägt; ohne Eintrag gilt der übliche",
+    )
+    .scopes(COMPANY_ONLY)
+    .unlockable()
+    .synonyms(&["DCC", "Dokumentart", "61355", "&EFS", "Blattart"]),
+    kind: Kind::Record { name: "sheet_type_dccs" },
+    default: BTreeMap::new,
+    user: None,
+    company: Some(CompanyField::Profile { get: |p| Some(dccs_of(p)), set: set_dccs }),
     project: None,
 };
 

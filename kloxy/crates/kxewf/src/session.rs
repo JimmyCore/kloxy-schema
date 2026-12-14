@@ -79,6 +79,8 @@ pub struct Session {
     pub symbol_lookup: Option<SymbolLookupFn>,
     /// finds the ways of wires that follow a move ([`kxmodel::edit::Edit::Move`]); without one they take the plain L-shape
     pub router: Option<std::sync::Arc<dyn kxmodel::edit::Router>>,
+    /// values of the project file the data fields of the forms show; `None`: they keep their text
+    pub field_data: Option<std::sync::Arc<kxmodel::form::FieldData>>,
     /// model per sheet with the state of the sheet it is built from (`Session::model`)
     model_cache: Shared<std::collections::HashMap<i64, CachedModel>>,
     /// device directory with the state of the project file it is built from (`Session::devices`)
@@ -232,6 +234,7 @@ impl Session {
                     backup_done: false,
                     symbol_lookup: None,
                     router: None,
+                    field_data: None,
                     model_cache: Default::default(),
                     devices_cache: Default::default(),
                     index_cache: Default::default(),
@@ -264,6 +267,7 @@ impl Session {
                     backup_done: false,
                     symbol_lookup: None,
                     router: None,
+                    field_data: None,
                     model_cache: Default::default(),
                     devices_cache: Default::default(),
                     index_cache: Default::default(),
@@ -344,6 +348,7 @@ impl Session {
             backup_done: true,
             symbol_lookup: self.symbol_lookup.clone(),
             router: self.router.clone(),
+            field_data: self.field_data.clone(),
             model_cache: self.model_cache.clone(),
             devices_cache: self.devices_cache.clone(),
             index_cache: self.index_cache.clone(),

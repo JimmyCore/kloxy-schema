@@ -5,8 +5,8 @@ import { useEffect, useState } from "react";
 import { useUi } from "../../state";
 import { closePanel } from "../../shell/panels/index";
 import { Row, PathPick } from "../PageDialogs";
-import { proj, type CompanyInfo, type CompanyProfile } from "../ipc";
-import { companyHint, labelsOk, newAttribute, parseLogoSize, removeAt, replaceAt, textRows } from "../projectLogic";
+import { proj, type CompanyInfo, type CompanyProfile, type SheetTypeRule } from "../ipc";
+import { companyHint, labelsOk, newAttribute, parseLogoSize, removeAt, replaceAt, sheetRule, textRows, withSheetRule } from "../projectLogic";
 import { afterChange, Btn, Note, RowAuto, Section, saveCompanyDir, useAction, Win } from "../projectUi";
 import { AttrTable } from "./AttrTable";
 
@@ -149,6 +149,44 @@ export function CompanyPanel() {
             <label className="sg-cb"><input type="checkbox" checked={p.auto_apply} onChange={(e) => set({ auto_apply: e.target.checked })} />Beim Speichern eines Schemas anwenden</label>
           </Row>
           {info.macros.length > 0 && <Note under>Firmenmakros: {info.macros.join(", ")}</Note>}
+          <Section>Blattarten</Section>
+          <table className="sg-table" style={{ tableLayout: "fixed" }}>
+            <colgroup>
+              <col style={{ width: 160 }} />
+              <col />
+              <col style={{ width: 90 }} />
+            </colgroup>
+            <thead>
+              <tr>
+                <th>Blattart</th>
+                <th>Formular</th>
+                <th>DCC</th>
+              </tr>
+            </thead>
+            <tbody>
+              {info.sheet_types.map(([t, label, usual]) => {
+                const rule = sheetRule(p.sheet_types, t);
+                const put = (patch: Partial<SheetTypeRule>) => set({ sheet_types: withSheetRule(p.sheet_types, { ...rule, ...patch }) });
+                return (
+                  <tr key={t}>
+                    <td>{label}</td>
+                    <td>
+                      <select className="sg-input" value={rule.form ?? ""} aria-label={`Formular ${label}`} onChange={(e) => put({ form: e.target.value || null })}>
+                        <option value="">Standardformular</option>
+                        {rule.form && !forms.some((f) => f.path === rule.form) && <option value={rule.form}>{rule.form}</option>}
+                        {forms.map((f) => (
+                          <option key={f.path} value={f.path}>{f.name}</option>
+                        ))}
+                      </select>
+                    </td>
+                    <td>
+                      <input className="sg-input sg-mono" value={rule.dcc ?? ""} placeholder={usual} aria-label={`DCC ${label}`} onChange={(e) => put({ dcc: e.target.value.toUpperCase() })} />
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
         </>
       )}
     </Win>

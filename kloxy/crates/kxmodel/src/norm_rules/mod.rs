@@ -5,4 +5,4 @@ pub mod colours;
 pub mod documents;
 
 pub use colours::{conductor_colour_findings, core_colour_findings, ConductorColours, CoreColour};
-pub use documents::{order_findings, title_block_findings, DocKind, DocumentProfile, SheetDoc};
+pub use documents::{form_findings, order_findings, title_block_findings, DocKind, DocumentProfile, SheetDoc};

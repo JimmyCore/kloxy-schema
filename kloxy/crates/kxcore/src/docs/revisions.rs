@@ -8,6 +8,7 @@ use crate::out::out;
 use crate::workspace::{Document, Workspace};
 use kxdocs::revisions::{self as rev, open_index, ChangeRec, RevEdit, RevInfo, RevOut, RevSettings, RevisionFolder, Store, NOT_A_PROJECT};
 use kxmodel::edit::{EditError, Looks, Schematic};
+use kxmodel::form::SheetType;
 use std::path::PathBuf;
 
 impl Workspace {
@@ -90,10 +91,21 @@ impl Document {
         .ok_or_else(|| NOT_A_PROJECT.to_string())
     }
 
-    /// The form for the change sheet, read from its file.
-    pub fn default_form_def(&self) -> Result<std::sync::Arc<kxmodel::edit::FormDef>, String> {
-        let path = self.default_form().ok_or(rev::NO_FORM)?;
+    /// The form a new sheet of type `sheet` takes, read from its file.
+    pub fn form_def_for(&self, sheet: SheetType) -> Result<std::sync::Arc<kxmodel::edit::FormDef>, String> {
+        let path = self.form_for(sheet).ok_or(rev::NO_FORM)?;
         kxplant::structure::read_form(&path)
+    }
+
+    /// The form a new sheet of type `sheet` takes: the one the company standard gives the type, else
+    /// [`Document::default_form`].
+    pub fn form_for(&self, sheet: SheetType) -> Option<PathBuf> {
+        self.assigned_forms().into_iter().find(|(t, _)| *t == sheet).map(|(_, f)| f).or_else(|| self.default_form())
+    }
+
+    /// The forms the company standard gives types of sheets, those whose file is there.
+    pub fn assigned_forms(&self) -> Vec<(SheetType, PathBuf)> {
+        crate::base::settings::assigned_forms(self)
     }
 
     /// The form for new sheets: the company's form, else the first `.ewp` of the forms.
@@ -158,7 +170,7 @@ impl Document {
         let mut st = f.store()?;
         rev::apply_edit(&mut st, id, edit)?;
         // first the schema in memory, then the store once: a failure in between leaves both as they were
-        let form = if st.settings.sheet_enabled && st.settings.sheet_page.is_some() { Some(self.default_form_def()?) } else { None };
+        let form = if st.settings.sheet_enabled && st.settings.sheet_page.is_some() { Some(self.form_def_for(SheetType::Revisions)?) } else { None };
         if self.session.is_some() {
             self.checkpoint();
         }

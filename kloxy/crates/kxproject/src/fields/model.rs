@@ -31,7 +31,9 @@ pub(super) fn define(c: &mut Catalog) {
         .field("kind", "Blattart", choice(SHEET_KINDS.iter().map(|k| (sheet_kind_code(*k), sheet_kind_label(*k))).collect()), DERIVED)
         .one("plant", "Anlage", plant, Link::Code, STORED)
         .one("location", "Ort", location, Link::Code, STORED)
-        .many("functions", "Funktionen", Subject::SheetFunction, Link::Part, DERIVED);
+        .many("functions", "Funktionen", Subject::SheetFunction, Link::Part, DERIVED)
+        .one("document", "Dokument", Subject::Object(ObjectKind::Document), Link::Reverse, DERIVED)
+        .one("project", "Projekt", Subject::Head, Link::Id, DERIVED);
 
     Defs::of(c, Subject::SheetFunction).field("column", "Spalte", FieldType::Integer, DERIVED).text("title", "Funktion / Aggregat", STORED).one("sheet", "Blatt", Subject::Sheet, Link::Id, DERIVED);
 

@@ -229,7 +229,7 @@ declare const kx: {
    */
   list_plants(args?: Record<string, unknown>): any;
   /**
-   * Legt ein neues, leeres Blatt an (Vorschlag) – mit dem Formular (Rahmen, Schriftfeld) eines bestehenden Blatts. Danach arbeiten alle Zeichenwerkzeuge auf dem neuen Blatt. Liefert Nummer, Papier und Zeichenrahmen.
+   * Legt ein neues, leeres Blatt an (Vorschlag) – mit dem Formular, das der Firmenstandard der Blattart gibt, sonst mit dem eines bestehenden Blatts (like_page). Danach arbeiten alle Zeichenwerkzeuge auf dem neuen Blatt. Liefert Nummer, Papier, Zeichenfläche und Pfade.
    */
   add_page(args: {
     /**
@@ -244,6 +244,15 @@ declare const kx: {
      * Blatttitel, z. B. 'Klappenantriebe'
      */
     title: string;
+  }): any;
+  /**
+   * Liest das Formular eines Blatts: Papier, Zeichenfläche (nur dort zeichnen), Pfade (erster, Anzahl, Breite, linker Rand), die Felder des Schriftfelds mit ihrem Inhalt und welche Pflichtfelder nach ISO 7200 fehlen.
+   */
+  read_form(args?: {
+    /**
+     * Blattnummer; ohne Angabe das Blatt des Auftrags
+     */
+    page?: number;
   }): any;
   /**
    * Kopiert ganze Blätter in EINEM Aufruf (Vorschlag): eine ganze Anlage ('plant': 'H12', 'new_plant': 'H13') oder einzelne Blätter ('pages'). Alle Texte, AKS und Titel bekommen den neuen Namen, Kennzeichen folgen den neuen Blattnummern, Netzschienen werden verknüpft. Ziel: der nächste freie Zehnerblock oder 'start'. Nimm das für 'mach H13 gleich wie H12' statt nachzuzeichnen.

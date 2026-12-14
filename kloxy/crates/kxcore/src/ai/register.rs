@@ -362,6 +362,7 @@ mod tests {
             "preview_symbol_import",
             "search_article_master",
             "preview_price_list",
+            "read_form",
             "read_list",
             "read_project",
         ]

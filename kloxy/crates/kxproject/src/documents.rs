@@ -44,17 +44,6 @@ pub struct Document {
     pub release: Release,
 }
 
-/// The document kind class (IEC 61355) a sheet suggests: a circuit diagram `EFS`, a table of contents `BAB`, a parts
-/// list `EPC`; `list` is the kind of a list sheet (`inhalt`, `stueck` …). Empty when there is no usual one.
-pub fn suggested_dcc(kind: kxmodel::SheetKind, list: Option<&str>) -> &'static str {
-    match (kind, list) {
-        (_, Some("inhalt")) => "BAB",
-        (_, Some("stueck")) => "EPC",
-        (kxmodel::SheetKind::Electrical, None) => "EFS",
-        _ => "",
-    }
-}
-
 impl Linked for Document {
     fn refs(&self) -> Vec<ObjectId> {
         let mut out: Vec<ObjectId> = self.schematic.map(ObjectId::from).into_iter().collect();

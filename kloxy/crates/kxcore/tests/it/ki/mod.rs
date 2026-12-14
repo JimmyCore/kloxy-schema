@@ -12,6 +12,7 @@ mod befehle;
 pub(crate) mod both;
 mod cables;
 mod chat;
+mod forms;
 mod geraetetyp;
 mod listen;
 mod messlatte;

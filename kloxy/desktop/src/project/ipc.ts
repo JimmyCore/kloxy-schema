@@ -60,7 +60,30 @@ export interface CompanyProfile {
   logo_image: string | null;
   form: string | null;
   auto_apply: boolean;
+  sheet_types?: SheetTypeRule[];
   [rest: string]: unknown;
+}
+
+export type SheetType =
+  | "cover"
+  | "contents"
+  | "revisions"
+  | "legend"
+  | "overview"
+  | "circuit"
+  | "principle"
+  | "cabinet"
+  | "plc_overview"
+  | "terminal_plan"
+  | "cable_plan"
+  | "parts_list"
+  | "list";
+
+/** The form and document kind class a type of sheet takes; empty values take the defaults. */
+export interface SheetTypeRule {
+  sheet: SheetType;
+  form?: string | null;
+  dcc?: string;
 }
 
 export interface CompanyInfo {
@@ -71,6 +94,8 @@ export interface CompanyInfo {
   forms: FormInfo[];
   macros: string[];
   header_names: string[];
+  /** type, name, usual document kind class */
+  sheet_types: [SheetType, string, string][];
 }
 
 // ---------------------------------------------------------------- Übersetzen

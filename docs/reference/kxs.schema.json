@@ -8308,16 +8308,27 @@
       },
       "Group": {
         "description": "The check command a rule belongs to: its rules run together and their findings are listed together.",
-        "enum": [
-          "connections",
-          "designations",
-          "standard",
-          "texts",
-          "pipes",
-          "attributes",
-          "devices"
-        ],
-        "type": "string"
+        "oneOf": [
+          {
+            "enum": [
+              "connections",
+              "designations",
+              "standard",
+              "texts",
+              "pipes",
+              "attributes",
+              "devices"
+            ],
+            "type": "string"
+          },
+          {
+            "description": "forms and title blocks",
+            "enum": [
+              "forms"
+            ],
+            "type": "string"
+          }
+        ]
       },
       "Layer": {
         "description": "Where a pipeline comes from.",
@@ -8420,6 +8431,7 @@
           "doc_order",
           "doc_kind_missing",
           "doc_title_field",
+          "form_title_missing",
           "std_text",
           "std_wire",
           "std_grid",

@@ -36,6 +36,7 @@ mod legacy;
 mod numbering;
 mod resolver;
 mod setting;
+mod sheets;
 mod view;
 mod write;
 
@@ -52,6 +53,7 @@ pub use legacy::import_legacy;
 pub use numbering::TerminalNumbering;
 pub use resolver::{Origin, ResolvedValue};
 pub use setting::{CompanyField, Def, ProjectField, Setting, UserField, Val};
+pub use sheets::{assigned_forms, dcc_of, type_key, type_of_key};
 pub use view::{definitions, find, search, user_values, view, SettingView};
 
 pub const FORMAT: u32 = 1;

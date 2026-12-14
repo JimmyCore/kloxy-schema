@@ -5,7 +5,7 @@
 use crate::base::settings::{NORM_CONDUCTOR_COLOURS, NORM_COVER_WORDS, NORM_DOCUMENT_ORDER, NORM_FREE_TITLE_FIELDS, NORM_REQUIRED_DOCUMENTS};
 use crate::workspace::Document;
 use kxmodel::norm::Finding;
-use kxmodel::norm_rules::{conductor_colour_findings, core_colour_findings, order_findings, title_block_findings, ConductorColours, CoreColour, DocKind, DocumentProfile, SheetDoc};
+use kxmodel::norm_rules::{conductor_colour_findings, core_colour_findings, form_findings, order_findings, title_block_findings, ConductorColours, CoreColour, DocKind, DocumentProfile, SheetDoc};
 use kxmodel::{CoreColor, FormKind, PotentialKind, Sheet};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
@@ -88,7 +88,7 @@ impl Document {
         self.sheet_models().into_iter().flat_map(|(_, n, m)| kxmodel::references::reference_findings(n, &m, &devices)).collect()
     }
 
-    /// The order of the documents, the kinds the profile requires and the fields of the title blocks.
+    /// The order of the documents and the kinds the profile requires.
     pub(crate) fn document_findings(&self) -> Vec<Finding> {
         let profile = self.document_profile();
         let titles: std::collections::HashMap<i64, String> = self.book().map(|b| b.sheets().into_iter().map(|s| (s.number, s.title)).collect()).unwrap_or_default();
@@ -101,7 +101,18 @@ impl Document {
                 SheetDoc { page: *n, kind: profile.kind_of(m, &title, self.is_principle_sheet(*n)), title, title_field }
             })
             .collect();
-        let mut out = order_findings(&profile, &book);
+        order_findings(&profile, &book)
+    }
+
+    /// The title blocks: the forms that lack a field of ISO 7200, and the fields the profile asks to be filled.
+    pub(crate) fn form_findings(&self) -> Vec<Finding> {
+        let profile = self.document_profile();
+        let sheets = self.sheet_models();
+        let forms: Vec<(i64, kxmodel::form::layout::Form)> = match self.book() {
+            Some(b) => sheets.iter().filter_map(|(id, n, _)| Some((*n, b.form(*id)?))).collect(),
+            None => vec![],
+        };
+        let mut out = form_findings(&profile, &forms.iter().map(|(n, f)| (*n, f)).collect::<Vec<_>>());
         for (_, n, m) in &sheets {
             out.extend(title_block_findings(&profile, *n, m));
         }

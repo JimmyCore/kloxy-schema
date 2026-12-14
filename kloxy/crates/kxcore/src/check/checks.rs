@@ -502,7 +502,7 @@ impl Document {
         let current = self.tag_profile();
         let prof = profile.and_then(find_profile).unwrap_or_else(|| Profile::from_id(&current));
         let issues = check_register(&self.devices(), prof).into_iter().map(|i| DesigIssue { ken: i.ken, tag: i.tag, expected: i.expected, page: i.page, sym: i.sym }).collect();
-        let documents = if is_project { Run { gen: self.gen, findings: self.document_findings(), note: String::new() }.listed().items } else { vec![] };
+        let documents = if is_project { Run { gen: self.gen, findings: [self.document_findings(), self.form_findings()].concat(), note: String::new() }.listed().items } else { vec![] };
         DesigOut { is_project, profile: prof.id().to_string(), current, profiles, issues, documents, gen: self.gen }
     }
 }
@@ -548,6 +548,23 @@ pub fn check_pipes_cmd(w: &mut Workspace) -> CommandOut {
     }
     match w.doc.pipe_check() {
         Ok(f) => out(w, true, findings_msg("Rohrnetz", &f), vec![]),
+        Err(e) => out(w, false, e, vec![]),
+    }
+}
+
+/// `check.forms`: the title blocks against ISO 7200 and the fields the profile asks to be filled. Checking changes
+/// nothing.
+pub fn check_forms_cmd(w: &mut Workspace) -> CommandOut {
+    if !w.doc.is_open() {
+        return out(w, false, "Kein Schema geöffnet.", vec![]);
+    }
+    match w.doc.run_group(Group::Forms) {
+        Ok(r) => {
+            let f = r.listed();
+            let first: Vec<&str> = f.items.iter().take(3).map(|i| i.text.as_str()).collect();
+            let msg = if first.is_empty() { findings_msg("Schriftfelder", &f) } else { format!("{} {}", findings_msg("Schriftfelder", &f), first.join(" ")) };
+            out(w, true, msg, vec![])
+        }
         Err(e) => out(w, false, e, vec![]),
     }
 }
