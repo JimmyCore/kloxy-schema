@@ -7,6 +7,7 @@ mod breaks;
 mod cabinet;
 mod cables;
 mod channel;
+mod checks;
 mod clip;
 mod cores;
 mod follow;

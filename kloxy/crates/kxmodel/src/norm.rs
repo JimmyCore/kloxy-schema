@@ -9,6 +9,8 @@ use crate::ElementId;
 
 /// How serious a finding is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize), serde(rename_all = "snake_case"))]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum Severity {
     Error,
     Warning,
@@ -35,6 +37,8 @@ pub enum Scope {
 
 /// The check command a rule belongs to: its rules run together and their findings are listed together.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize), serde(rename_all = "snake_case"))]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum Group {
     Connections,
     Designations,
@@ -136,6 +140,8 @@ macro_rules! catalogue {
     ($($id:ident { $group:ident, $label:expr, $what:expr, $sev:ident, $scope:ident, ($doc:expr, $cl:expr, $src:expr), $fix:expr }),* $(,)?) => {
         /// The id of a rule.
         #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+        #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize), serde(rename_all = "snake_case"))]
+        #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
         pub enum RuleId {
             $($id),*
         }
@@ -249,6 +255,8 @@ impl RuleId {
 /// One result of a rule. `objs` are the elements concerned (to select) on `page`; `fix` is the label of the button that
 /// repairs this finding, when it can be repaired.
 #[derive(Clone, Debug, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct Finding {
     pub rule: RuleId,
     pub severity: Severity,

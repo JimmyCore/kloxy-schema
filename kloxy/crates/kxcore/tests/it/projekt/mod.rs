@@ -26,6 +26,7 @@ mod norm;
 mod offers;
 mod orders;
 mod pages;
+mod pipeline;
 mod problems;
 mod projdata_fields;
 mod pruefungen;

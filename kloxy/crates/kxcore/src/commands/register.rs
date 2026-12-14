@@ -195,6 +195,7 @@ pub const COMMANDS: &[CommandSpec] = &[
     CommandSpec::page("check.pipes").kloxy(),
     CommandSpec::page("check.attributes").kloxy(),
     CommandSpec::page("check.devices").kloxy(),
+    CommandSpec::project("check.pipeline").kloxy(),
     CommandSpec::page("sim.toggle").kloxy(),
     CommandSpec::page("sim.reset").kloxy(),
     CommandSpec::page("out.svg").kloxy(),

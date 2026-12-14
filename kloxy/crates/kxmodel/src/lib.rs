@@ -35,6 +35,7 @@ mod metrics;
 pub mod norm;
 pub mod op;
 pub mod pathtags;
+pub mod pipeline;
 pub mod placing;
 pub mod plant;
 mod plc;

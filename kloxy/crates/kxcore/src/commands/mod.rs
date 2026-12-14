@@ -240,11 +240,11 @@ fn exec_core(w: &mut Workspace, id: &str, arg: Option<&str>) -> CommandOut {
         "twin.resolve" => crate::workspace::twin::resolve_cmd(w, arg),
         "ver.save" => crate::docs::versions::ver_save_cmd(w, arg),
         "file.save" => match w.save() {
-            Ok(Some(b)) => done(w, format!("Gespeichert. Sicherungskopie des Originals: {}", b.display()), vec![]),
-            Ok(None) => {
-                // what the write-back to an EWF project has to say
+            Ok(backup) => {
+                // what the write-back to an EWF project and the run on saving have to say
                 let notes: Vec<String> = w.doc.notes.drain(..).collect();
-                done(w, format!("Gespeichert. {}", notes.join(" ")).trim_end().to_string(), vec![])
+                let copy = backup.map(|b| format!(" Sicherungskopie des Originals: {}", b.display())).unwrap_or_default();
+                done(w, format!("Gespeichert.{copy} {}", notes.join(" ")).trim_end().to_string(), vec![])
             }
             Err(e) => failed(w, format!("Speichern fehlgeschlagen: {e}")),
         },
@@ -455,6 +455,7 @@ fn exec_core(w: &mut Workspace, id: &str, arg: Option<&str>) -> CommandOut {
         "check.pipes" => crate::check::checks::check_pipes_cmd(w),
         "check.attributes" => crate::check::checks::check_attributes_cmd(w),
         "check.devices" => crate::check::checks::check_devices_cmd(w),
+        "check.pipeline" => crate::check::pipeline::check_pipeline_cmd(w),
         "sim.toggle" | "sim.reset" => crate::check::sim::command(w, id, arg),
         "out.svg" => crate::docs::revview::out_svg_cmd(w, arg),
         "out.revpdf" => crate::docs::revview::out_revpdf_cmd(w, arg),

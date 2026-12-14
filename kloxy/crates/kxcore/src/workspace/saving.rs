@@ -16,6 +16,7 @@ impl Workspace {
                     break;
                 }
             }
+            self.run_pipeline_on_save();
             self.doc.save_kloxy()?;
             self.write_back_twin();
             return Ok(None);
@@ -36,7 +37,8 @@ impl Workspace {
             s.save().map_err(|e| e.to_string())?;
             self.doc.gen += 1;
         }
-        // the plant model and the other records of the project file
+        // the report of the run on saving is written with the plant model and the other records of the project file
+        self.run_pipeline_on_save();
         self.doc.write_sidecar()?;
         Ok(r)
     }

@@ -2,5 +2,6 @@
 
 pub mod catalogue;
 pub mod checks;
+pub mod pipeline;
 pub mod sim;
 pub mod standard;
