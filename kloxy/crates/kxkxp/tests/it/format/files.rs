@@ -136,7 +136,7 @@ fn the_schema_file_follows_the_types() {
 fn a_form_is_kept_once_for_all_its_sheets() {
     let mut data = project();
     let body = "OBJECTS 0\r\nEND\r\n".to_string();
-    let form = |name: &str, body: &str| FormRec { name: name.into(), format: "ewf".into(), body: body.into() };
+    let form = |name: &str, body: &str| FormRec { name: name.into(), format: "ewf".into(), body: body.into(), list_areas: vec![] };
     assert_eq!(form("Firma", &body).keep(&mut data.forms), "A3 quer", "the same drawing is the kept form");
     assert_eq!(form("A3 quer", "OBJECTS 1\r\n").keep(&mut data.forms), "A3 quer 2", "another drawing under a taken name");
     assert_eq!(form("A4", "OBJECTS 2\r\n").keep(&mut data.forms), "A4");

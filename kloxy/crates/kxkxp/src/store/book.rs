@@ -434,6 +434,13 @@ impl Book for Project {
         Some(HeadData { title: facts.title, plant: facts.plant, place: facts.place, index: facts.index })
     }
 
+    fn form(&self, sheet: SheetId) -> Option<kxmodel::form::layout::Form> {
+        let m = Store::sheet(self, sheet)?;
+        let name = self.form_name(sheet).unwrap_or_else(|| m.header.format.clone());
+        let areas = self.folder.data.forms.iter().find(|f| f.name == name).map(|f| f.list_areas.as_slice()).unwrap_or_default();
+        Some(kxmodel::form::layout::Form::of(&name, &m).with_list_areas(areas))
+    }
+
     fn apply_sheet(&mut self, edit: &SheetEdit) -> Result<Option<SheetId>, EditError> {
         match edit {
             SheetEdit::Add { number, title, form } => self.add_sheet(*number, title, form).map(Some),

@@ -6,10 +6,11 @@
 //! only this change goes, what both changed stays as it is now and is counted, and ids never come back for something
 //! new.
 
-use crate::file::{AttributeRec, CableRec, DeviceRec, Item, Levels, LogoRec, Part, PathTags, PlacementRec, SheetEntry, SheetFile, SheetHead, SymbolRec};
+use crate::file::{AttributeRec, CableRec, DeviceRec, FormRec, Item, Levels, LogoRec, Part, PathTags, PlacementRec, SheetEntry, SheetFile, SheetHead, SymbolRec};
 use crate::model;
 use crate::store::Project;
 use kxmodel::edit::{merge_order, History, Undo};
+use kxmodel::form::layout::ListArea;
 use kxmodel::op::{self, CableAct, Change};
 use kxmodel::{Aggregate, DpMarks, PlantModel, PlcRecord, PrincipleLabel};
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -17,6 +18,23 @@ use std::hash::Hash;
 
 /// The attributes a project keeps besides its three texts.
 type Attributes = Option<Vec<AttributeRec>>;
+
+/// The list areas of the forms, by the name of the form.
+type FormAreas = Vec<(String, Vec<ListArea>)>;
+
+/// The sheets of the lists written as tables, by the key of the list.
+type Tables = BTreeMap<String, Vec<u32>>;
+
+fn form_areas(forms: &[FormRec]) -> FormAreas {
+    forms.iter().filter(|f| !f.list_areas.is_empty()).map(|f| (f.name.clone(), f.list_areas.clone())).collect()
+}
+
+/// The forms with the list areas `areas` and no other.
+fn put_form_areas(forms: &mut [FormRec], areas: &FormAreas) {
+    for f in forms {
+        f.list_areas = areas.iter().find(|(n, _)| *n == f.name).map(|(_, a)| a.clone()).unwrap_or_default();
+    }
+}
 
 /// The state of a project at one moment: the book, the read sheets, the register and the symbols in use.
 pub struct Mark {
@@ -29,6 +47,8 @@ pub struct Mark {
     attributes: Attributes,
     logo: Option<LogoRec>,
     plc: Option<PlcRecord>,
+    form_areas: FormAreas,
+    tables: Tables,
     sheets: BTreeMap<u32, SheetFile>,
     placements: Vec<PlacementRec>,
     devices: Vec<DeviceRec>,
@@ -130,6 +150,10 @@ pub struct Step {
     logo: Option<Box<(Option<LogoRec>, Option<LogoRec>)>>,
     /// the PLC record before and after, when it changed
     plc: Option<Box<(Option<PlcRecord>, Option<PlcRecord>)>>,
+    /// the list areas of the forms before and after, when they changed
+    form_areas: Option<Box<(FormAreas, FormAreas)>>,
+    /// the sheets of the lists written as tables before and after, when they changed
+    tables: Option<Box<(Tables, Tables)>>,
     /// the id the next new sheet gets, after the change; ids are never given again
     next_sheet: u32,
     sheets: Vec<SheetStep>,
@@ -302,6 +326,22 @@ impl Project {
                 conflicts += 1;
             }
         }
+        if let Some(t) = &step.form_areas {
+            let (from, to) = if back { (&t.1, &t.0) } else { (&t.0, &t.1) };
+            if form_areas(&self.folder.data.forms) == *from {
+                put_form_areas(&mut self.folder.data.forms, to);
+            } else {
+                conflicts += 1;
+            }
+        }
+        if let Some(t) = &step.tables {
+            let (from, to) = if back { (&t.1, &t.0) } else { (&t.0, &t.1) };
+            if project.tables == *from {
+                project.tables = to.clone();
+            } else {
+                conflicts += 1;
+            }
+        }
         if let Some(t) = &step.attributes {
             let (from, to) = if back { (&t.1, &t.0) } else { (&t.0, &t.1) };
             if project.attributes == *from {
@@ -345,6 +385,8 @@ impl History for Project {
             attributes: data.project.attributes.clone(),
             logo: data.project.logo.clone(),
             plc: data.project.plc.clone(),
+            form_areas: form_areas(&data.forms),
+            tables: data.project.tables.clone(),
             sheets: self.folder.loaded_sheets().map(|f| (f.head.id, f.clone())).collect(),
             placements: data.placements.clone(),
             devices: data.devices.clone(),
@@ -403,7 +445,31 @@ impl History for Project {
         let attributes = (mark.attributes != project.attributes).then(|| Box::new((mark.attributes.clone(), project.attributes.clone())));
         let logo = (mark.logo != project.logo).then(|| Box::new((mark.logo.clone(), project.logo.clone())));
         let plc = (mark.plc != project.plc).then(|| Box::new((mark.plc.clone(), project.plc.clone())));
-        Step { book, came, gone, texts, rule, levels, tag_profile, attributes, logo, plc, next_sheet: project.next_sheet, sheets, placements, devices, cables, symbols, plant, changes }
+        let areas = form_areas(&self.folder.data.forms);
+        let form_areas = (mark.form_areas != areas).then(|| Box::new((mark.form_areas.clone(), areas)));
+        let tables = (mark.tables != project.tables).then(|| Box::new((mark.tables.clone(), project.tables.clone())));
+        Step {
+            book,
+            came,
+            gone,
+            texts,
+            rule,
+            levels,
+            tag_profile,
+            attributes,
+            logo,
+            plc,
+            form_areas,
+            tables,
+            next_sheet: project.next_sheet,
+            sheets,
+            placements,
+            devices,
+            cables,
+            symbols,
+            plant,
+            changes,
+        }
     }
 }
 
@@ -439,6 +505,8 @@ impl Undo<Project> for Step {
             && self.attributes.is_none()
             && self.logo.is_none()
             && self.plc.is_none()
+            && self.form_areas.is_none()
+            && self.tables.is_none()
             && self.sheets.is_empty()
             && self.placements.is_empty()
             && self.devices.is_empty()

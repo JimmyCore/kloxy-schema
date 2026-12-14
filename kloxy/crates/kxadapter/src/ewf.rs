@@ -295,7 +295,7 @@ fn form_rec(m: &Sheet, doc: &kxewf::doc::Doc, name: &str) -> Option<file::FormRe
     let parts = form_parts(m);
     let body = kxewf::formdef::form_definition(doc, &parts);
     let name = if name.trim().is_empty() { "Formular" } else { name.trim() };
-    (!parts.is_empty()).then(|| file::FormRec { name: name.to_string(), format: "ewf".into(), body: body.iter().map(|b| *b as char).collect() })
+    (!parts.is_empty()).then(|| file::FormRec { name: name.to_string(), format: "ewf".into(), body: body.iter().map(|b| *b as char).collect(), list_areas: Vec::new() })
 }
 
 fn sheet_head(m: &Sheet, number: i64, settings: PageSettings, created: String) -> SheetHead {
@@ -467,6 +467,9 @@ pub fn to_kloxy_with(s: &mut Session, kp: Option<&kxsdk::project::sidecar::KProj
         attributes: kp.map(wide::attributes_rec),
         logo: s.logo().as_ref().map(wide::logo_rec),
         plc: kp.and_then(wide::plc_rec),
+        tables: kp
+            .map(|k| k.table_pages.iter().map(|(key, nums)| (key.clone(), nums.iter().filter_map(|n| numbers.get(n).copied()).collect::<Vec<u32>>())).filter(|(_, v)| !v.is_empty()).collect())
+            .unwrap_or_default(),
     };
     let mut notes: Vec<String> = lost.0.iter().map(|(what, n)| format!("{n} × {what}: als Element ohne Typ behalten")).collect();
     if sheets.iter().any(|f| f.head.wire_origin == file::Origin::Estimated) {
@@ -518,6 +521,7 @@ pub fn capture(s: &mut Session, page: i64, ids: &[ElementId]) -> Option<Drawing>
         attributes: None,
         logo: None,
         plc: None,
+        tables: Default::default(),
     };
     Some(Drawing::of(&f, &ProjectData { project, devices, cables, placements, potentials: Vec::new(), symbols, forms: Vec::new(), plant: Default::default() }, ids))
 }

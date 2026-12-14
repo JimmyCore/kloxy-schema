@@ -64,6 +64,9 @@ pub struct ProjectFile {
     /// of stations and cards, signal and field device of channels, the controllers of the I/O list; none = nothing
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub plc: Option<kxmodel::PlcRecord>,
+    /// the sheets a list was written on (`devices`, `io`, `parts`: the key of the list), in order of the list
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub tables: std::collections::BTreeMap<String, Vec<u32>>,
 }
 
 /// The logo of the project. Bytes are written one character per byte.
@@ -516,6 +519,9 @@ pub struct FormRec {
     /// the format of `body`; `ewf`: an EWF sheet with only the form, one character per byte
     pub format: String,
     pub body: String,
+    /// where lists go on this form, when the company set them; none = the area made from the drawing is used
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub list_areas: Vec<kxmodel::form::layout::ListArea>,
 }
 
 impl FormRec {

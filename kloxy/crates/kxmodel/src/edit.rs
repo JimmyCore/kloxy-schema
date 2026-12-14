@@ -559,6 +559,8 @@ pub trait Book {
     fn tag_of(&self, sym: crate::PlacementId, page: i64) -> String;
     /// The head data of a sheet.
     fn head(&self, sheet: SheetId) -> Option<HeadData>;
+    /// The form the sheet is drawn on, with the list areas the project keeps for it.
+    fn form(&self, sheet: SheetId) -> Option<crate::form::layout::Form>;
     /// The break points of the project on its sheets.
     fn break_points(&self) -> Vec<crate::breaks::BreakPoint>;
     /// Applies `edit`; gives the new sheet of [`SheetEdit::Add`].

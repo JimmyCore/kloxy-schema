@@ -1,6 +1,11 @@
 //! What the data fields of a form show: facts of the sheet and of the book. Every store fills the fields with these
 //! rules after the book changed, so a sheet shows the same on every store.
 
+pub mod keys;
+pub mod layout;
+
+pub use keys::FieldKey;
+
 use crate::{FormKind, PageHeader, Rect, Sheet};
 
 /// The facts of one sheet that its form fields show.
@@ -27,23 +32,26 @@ pub struct BookFacts {
 /// The text of the data field `key` on `sheet`. `None`: the key is not a fact of the book (the field keeps its text),
 /// or the sheet is not in the book.
 pub fn field_text(key: &str, sheet: &SheetFacts, book: &BookFacts) -> Option<String> {
+    field_value(&FieldKey::parse(key), sheet, book)
+}
+
+/// The text of the field `key` on `sheet`; `None` as for [`field_text`].
+pub fn field_value(key: &FieldKey, sheet: &SheetFacts, book: &BookFacts) -> Option<String> {
     let nums = &book.numbers;
     let pos = nums.iter().position(|n| *n == sheet.number)?;
     let signed = |sign: char, v: &str| if v.is_empty() { String::new() } else { format!("{sign}{v}") };
     Some(match key {
-        "Pge_num" => sheet.number.to_string(),
-        "Pge_lst" => nums.last().copied().unwrap_or(sheet.number).to_string(),
-        "Pge_nxt" => nums.get(pos + 1).map(|n| n.to_string()).unwrap_or_default(),
-        "Pge_prv" => pos.checked_sub(1).and_then(|i| nums.get(i)).map(|n| n.to_string()).unwrap_or_default(),
-        "Pge_tit_0" => sheet.title.clone(),
-        "Pge_anl" => signed('=', &sheet.plant),
-        "Pge_ort" => signed('+', &sheet.place),
-        "Pge_idx" => sheet.index.clone(),
-        "Pro_0" => book.project[0].clone(),
-        "Pro_1" => book.project[1].clone(),
-        "Pro_2" => book.project[2].clone(),
-        k if k.starts_with("Pge_cre_") => format_date(&sheet.created, &k["Pge_cre_".len()..]),
-        _ => return None,
+        FieldKey::SheetNumber => sheet.number.to_string(),
+        FieldKey::SheetLast => nums.last().copied().unwrap_or(sheet.number).to_string(),
+        FieldKey::SheetNext => nums.get(pos + 1).map(|n| n.to_string()).unwrap_or_default(),
+        FieldKey::SheetPrevious => pos.checked_sub(1).and_then(|i| nums.get(i)).map(|n| n.to_string()).unwrap_or_default(),
+        FieldKey::SheetTitle(0) => sheet.title.clone(),
+        FieldKey::Plant => signed('=', &sheet.plant),
+        FieldKey::Place => signed('+', &sheet.place),
+        FieldKey::RevisionIndex => sheet.index.clone(),
+        FieldKey::Project(n) => book.project.get(usize::from(*n))?.clone(),
+        FieldKey::Created(fmt) => format_date(&sheet.created, fmt),
+        FieldKey::SheetTitle(_) | FieldKey::Modified(_) | FieldKey::PathLabel | FieldKey::Free | FieldKey::Other(_) => return None,
     })
 }
 

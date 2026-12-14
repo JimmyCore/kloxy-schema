@@ -67,6 +67,22 @@ impl Project {
         std::mem::replace(&mut self.folder.data.project.plc, new.clone()) != new
     }
 
+    /// The sheets the list `key` was written on (`devices`, `io`, `parts`), in order; a sheet the book no longer has is left out.
+    pub fn table_sheets(&self, key: &str) -> Vec<SheetId> {
+        let book = &self.folder.data.project.sheets;
+        self.folder.data.project.tables.get(key).into_iter().flatten().filter(|id| book.iter().any(|s| s.id == **id)).map(|id| SheetId::from_u32(*id)).collect()
+    }
+
+    /// Sets the sheets of the list `key` (none takes the list away); returns whether that changed anything.
+    pub fn set_table_sheets(&mut self, key: &str, sheets: &[SheetId]) -> bool {
+        let tables = &mut self.folder.data.project.tables;
+        let ids: Vec<u32> = sheets.iter().map(|s| s.as_u32()).collect();
+        if ids.is_empty() {
+            return tables.remove(key).is_some();
+        }
+        tables.insert(key.to_string(), ids.clone()).as_ref() != Some(&ids)
+    }
+
     /// The logo the forms show; `None` while the project has none.
     pub fn logo(&self) -> Option<&LogoRec> {
         self.folder.data.project.logo.as_ref()

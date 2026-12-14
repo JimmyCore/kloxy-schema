@@ -5,6 +5,7 @@ mod builders;
 mod cables;
 mod captured;
 mod drawing;
+mod forms;
 mod kloxy;
 mod locks;
 mod numbering;

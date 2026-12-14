@@ -148,6 +148,7 @@ pub fn project() -> ProjectData {
                 AttributeRec { label: "Kunde".into(), value: "Muster AG".into(), field: None },
                 AttributeRec { label: "Bearbeiter".into(), value: "A. Muster".into(), field: Some(FieldRec { rect: [10.0, 20.0, 30.0, 8.0], label: "Bearb.".into() }) },
             ]),
+            tables: [("devices".to_string(), vec![2])].into(),
         },
         devices: vec![DeviceRec { id: 1, tag: "102F1".into(), class: Class::Protection, plant: String::new(), place: String::new(), attrs: Default::default() }],
         cables: vec![CableRec {
@@ -185,7 +186,12 @@ pub fn project() -> ProjectData {
             volts: Some(Known { value: 230.0, origin: Origin::Estimated }),
         }],
         symbols: vec![SymbolRec::ewf("ETR016", Some("Elektrotechnik".into()), b"GRAPHIC\r\nEnd\r\n")],
-        forms: vec![FormRec { name: "A3 quer".into(), format: "ewf".into(), body: "OBJECTS 0\r\nEND\r\n".into() }],
+        forms: vec![FormRec {
+            name: "A3 quer".into(),
+            format: "ewf".into(),
+            body: "OBJECTS 0\r\nEND\r\n".into(),
+            list_areas: vec![kxmodel::form::layout::ListArea { rect: [70.0, 180.0, 1610.0, 1088.0], header_size: 10.0, size: 9.0, header_gap: 20.0, row_height: 12.5 }],
+        }],
         plant: Default::default(),
     }
 }
