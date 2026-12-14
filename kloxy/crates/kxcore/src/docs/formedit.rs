@@ -128,7 +128,7 @@ impl Workspace {
     /// Puts a data field showing `code` where the field tool clicked, in text size `size`, as one undo step.
     pub fn form_add_field(&mut self, code: &str, size: f64) -> Result<PageOut, String> {
         self.form_path().ok_or(NOT_A_FORM)?;
-        let Some((page, at)) = self.tool.text_at else { return Err("Erst mit «Feld setzen» eine Stelle im Formular wählen.".into()) };
+        let Some((page, at)) = self.field_spot() else { return Err("Erst mit «Feld setzen» eine Stelle im Formular wählen.".into()) };
         let key = FieldKey::parse(code);
         if matches!(key, FieldKey::Other(_)) {
             return Err(format!("«{code}» ist kein Feld, das ein Formular zeigen kann."));
@@ -139,7 +139,7 @@ impl Workspace {
         let r = self.page_op("Feld gesetzt.".into(), move |s| {
             s.add_field(page, &code, [at[0], at[1], at[0] + width, at[1] + size.ceil()], size).map(|_| ()).ok_or_else(|| std::io::Error::other("Das Formular ist nicht geladen."))
         })?;
-        self.tool.text_at = None;
+        self.clear_field_spot();
         Ok(r)
     }
 

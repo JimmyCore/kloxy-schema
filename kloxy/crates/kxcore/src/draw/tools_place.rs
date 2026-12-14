@@ -247,6 +247,16 @@ impl Workspace {
         Ok(page)
     }
 
+    /// The spot the field tool picked: sheet and point.
+    pub(crate) fn field_spot(&self) -> Option<(i64, P)> {
+        self.tool.text_at
+    }
+
+    /// Forgets the spot once its field is placed.
+    pub(crate) fn clear_field_spot(&mut self) {
+        self.tool.text_at = None;
+    }
+
     /// The field tool of the form editor: the click picks the spot, the UI asks for the field.
     pub(crate) fn input_field(&mut self, ev: &InputEv, out: &mut InputOut) {
         let (c, _) = self.snap_point(ev.page, [ev.x, ev.y], ev.tol);
