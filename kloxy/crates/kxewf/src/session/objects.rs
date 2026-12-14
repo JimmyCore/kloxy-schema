@@ -63,6 +63,14 @@ impl Session {
         }
     }
 
+    /// Widens the bounds of the groups holding `ids` to cover them (texts that grew after the group was drawn).
+    pub fn widen_group_bounds(&mut self, num: i64, ids: &[kxmodel::ElementId]) {
+        let Some(doc) = self.doc_mut(num) else { return };
+        for i in doc.slots_of(ids) {
+            doc.grow_group_bound(i);
+        }
+    }
+
     /// Sets the text of one object and fits its frame, nothing else: no tag record, article or connection name follows.
     pub fn set_text_alone(&mut self, num: i64, id: kxmodel::ElementId, text: &str) {
         let Some(i) = self.doc(num).and_then(|d| d.slot_of(id.as_u32())) else { return };

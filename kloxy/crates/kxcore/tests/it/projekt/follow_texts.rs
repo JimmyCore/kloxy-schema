@@ -2,8 +2,7 @@
 //! for both stores, joined into the undo step of the change, without a warm-up command. On the sample project.
 
 use super::twin::changed;
-use super::twin_commands::without_preview;
-use super::twin_prinzip::{after, catalog_arg, Left};
+use super::twin_prinzip::{after, catalog_arg, masked};
 use kxcore::settings::SettingsHere;
 use kxcore::{exec, exec_arg, Workspace};
 use kxmodel::{Class, ElementId, Field};
@@ -105,7 +104,6 @@ fn a_followed_up_reference_is_written_back_as_ewf_writes_it() {
     };
     let ewf = after("follow-ref-ewf", false, false, run);
     let twin = after("follow-ref-twin", true, false, run);
-    let masked = |l: &Left| l.files.iter().map(|(n, b)| (n.clone(), if n.ends_with(".ewd") { without_preview(b) } else { b.clone() })).collect::<std::collections::BTreeMap<_, _>>();
     assert_eq!(changed(&masked(&ewf), &masked(&twin)), Vec::<String>::new(), "the EWF files differ");
     assert_eq!(ewf.read, twin.read);
 }

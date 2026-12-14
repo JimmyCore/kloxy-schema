@@ -2,7 +2,7 @@
 //! model of the sidecar read as after the same commands on the EWF project itself.
 
 use super::twin::{changed, snapshot, switch};
-use super::twin_commands::without_dates as without_changed_days;
+use super::twin_commands::{without_dates as without_changed_days, without_preview};
 use kxcatalog::{Author, Catalog};
 use kxcore::settings::SettingsHere;
 use kxcore::symbols::SymbolBook;
@@ -187,9 +187,13 @@ fn linking_and_unlinking_a_principle_symbol_is_written_back_as_ewf_does_it() {
     assert!(ewf.plant.princ_labels.iter().any(|l| l.native), "the link is a native record in the sidecar");
 }
 
-/// A chain is drawn on the principle sheet and on the sheet of the chain, and the twin writes both back differently from
-/// EWF in how it spells them (the bounds of text groups from their members, text attributes in full where EWF leaves them to the
-/// source symbol); the sheets read the same. Every other file is the same as EWF's, and so is the plant model.
+/// The files of a run with the preview of the sheets left out (what two runs may differ in).
+pub(super) fn masked(l: &Left) -> BTreeMap<String, Vec<u8>> {
+    l.files.iter().map(|(n, b)| (n.clone(), if n.ends_with(".ewd") { without_preview(b) } else { b.clone() })).collect()
+}
+
+/// A chain is drawn on the principle sheet and on the sheet of the chain, and the twin writes every file back as EWF does
+/// (only the preview of the sheets is masked), and so is the plant model.
 #[test]
 fn a_chain_is_written_back_as_ewf_draws_it() {
     let _settings = SettingsHere::enter();
@@ -203,7 +207,7 @@ fn a_chain_is_written_back_as_ewf_draws_it() {
     };
     let ewf = after("twin-pr-chain-ewf", false, false, run);
     let twin = after("twin-pr-chain-twin", true, false, run);
-    assert_eq!(changed(&ewf.files, &twin.files), ["0100.ewd", "0105.ewd"], "the files that differ are the two sheets of the chain");
+    assert_eq!(changed(&masked(&ewf), &masked(&twin)), Vec::<String>::new(), "the EWF files differ");
     assert_eq!(ewf.read, twin.read, "the sheets read differently");
     assert_eq!((&twin.plant.aggregates, &twin.plant.princ_labels, &twin.plant.dp_marks), (&ewf.plant.aggregates, &ewf.plant.princ_labels, &ewf.plant.dp_marks), "the plant model differs");
 }

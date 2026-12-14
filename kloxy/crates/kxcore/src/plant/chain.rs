@@ -183,6 +183,11 @@ impl Workspace {
         let k = lay.plan.k;
         let kloxy = self.doc.session.is_none();
         let (_, placed) = self.place_feeder(page, &src.device, at, kloxy)?;
+        // the new devices have their tags by path before they are linked and labelled, as a kloxy project has them after every edit
+        let _ = self.doc.apply_tag_rule();
+        if let Some(s) = self.doc.session.as_mut() {
+            s.widen_group_bounds(page, &placed.objects);
+        }
         let dev = {
             let s = self.doc.store().ok_or("Kein Schema geöffnet.")?;
             let d = view::model(s, page).ok_or("Blatt nicht geladen.")?;
