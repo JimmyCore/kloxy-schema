@@ -15,9 +15,9 @@ fn open(tag: &str) -> Option<Workspace> {
     open_as(tag, false)
 }
 
-/// The same project as its kloxy twin.
-fn open_twin(tag: &str) -> Option<Workspace> {
-    open_as(tag, true)
+/// The same project as its kloxy twin; the sample project must exist.
+fn open_twin(tag: &str) -> Workspace {
+    open_as(tag, true).expect("the sample project is missing")
 }
 
 fn open_as(tag: &str, twin: bool) -> Option<Workspace> {
@@ -162,7 +162,7 @@ fn twin_tag(w: &Workspace) -> String {
 
 #[test]
 fn the_follow_takes_the_reports_from_the_worker_on_a_kloxy_project_too() {
-    let (Some(mut w), Some(mut plain)) = (open_twin("t-arbeiter"), open_twin("t-ohne")) else { return };
+    let (mut w, mut plain) = (open_twin("t-arbeiter"), open_twin("t-ohne"));
     drag(&mut w, AT[0], 200.0);
     drag(&mut plain, AT[0], 200.0);
 
@@ -184,7 +184,7 @@ fn the_follow_takes_the_reports_from_the_worker_on_a_kloxy_project_too() {
 
 #[test]
 fn reports_of_an_old_state_are_not_taken_on_a_kloxy_project() {
-    let Some(mut w) = open_twin("t-veraltet") else { return };
+    let mut w = open_twin("t-veraltet");
     drag(&mut w, AT[0], 200.0);
     let job = w.follow_ahead_job().expect("a job");
     drag(&mut w, AT[0] + 200.0, 200.0);
@@ -197,7 +197,7 @@ fn reports_of_an_old_state_are_not_taken_on_a_kloxy_project() {
 
 #[test]
 fn the_lists_come_from_the_worker_on_a_kloxy_project_and_are_the_ones_the_core_computes() {
-    let (Some(mut w), Some(mut plain)) = (open_twin("t-listen"), open_twin("t-listen-ohne")) else { return };
+    let (mut w, mut plain) = (open_twin("t-listen"), open_twin("t-listen-ohne"));
     lists(&mut w);
     drag(&mut w, AT[0], 200.0);
     drag(&mut plain, AT[0], 200.0);
@@ -216,7 +216,7 @@ fn the_lists_come_from_the_worker_on_a_kloxy_project_and_are_the_ones_the_core_c
 
 #[test]
 fn lists_of_an_old_state_are_not_taken_on_a_kloxy_project() {
-    let Some(mut w) = open_twin("t-listen-alt") else { return };
+    let mut w = open_twin("t-listen-alt");
     drag(&mut w, AT[0], 200.0);
     w.follow_pending();
     let job = w.lists_job().expect("a job");
