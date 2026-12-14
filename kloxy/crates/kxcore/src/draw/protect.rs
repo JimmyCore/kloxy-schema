@@ -1,57 +1,64 @@
 //! Locks: locked objects can no longer be selected, moved or deleted until they are free again.
-//! The locks live in `<Name>.kx/sperren.json` next to the schematic (see `kxsdk::editing::locks`), the schematic
-//! itself stays unchanged. Locks are not part of the undo history; form parts (`_lck`) stay as they are.
+//! A lock is an attribute of the element (`Edit::SetLock`) on either store, so undo, copy and the files keep it;
+//! on an EWF project the file beside the schematic holds it (see `kxsdk::editing::locks`, written when saving).
+//! Form parts (`_lck`) stay as they are.
 
 use crate::base::geometry::GroupBox;
 use crate::commands::CommandOut;
 use crate::out::out;
 use crate::workspace::{Document, Workspace};
+use kxmodel::edit::Edit;
 use kxmodel::ElementId;
 use std::collections::HashSet;
-use std::path::PathBuf;
 use std::rc::Rc;
 
 impl Workspace {
+    /// Locks of an opened EWF project: the objects the companion file names are locked.
     pub(crate) fn load_locks(&mut self) {
-        self.doc.locks = self.doc.locks_file().map(|p| kxsdk::editing::locks::Locks::load(&p)).unwrap_or_default();
+        if let Some(s) = self.doc.session.as_mut() {
+            s.apply_lock_keys(&kxsdk::editing::locks::load_from(s).pages);
+        }
         *self.doc.lock_cache.borrow_mut() = None;
         self.tool.locked_click = None;
     }
 }
 
 impl Document {
-    /// Writes the locks to the file (errors are reported, not swallowed).
+    /// Writes the locks of an EWF project to its companion file (errors are reported, not swallowed).
     pub(crate) fn save_locks(&mut self) -> Result<(), String> {
         *self.lock_cache.borrow_mut() = None;
-        match self.locks_file() {
-            Some(p) => self.locks.save(&p).map_err(|e| e.to_string()),
+        match self.session.as_ref() {
+            Some(s) => kxsdk::editing::locks::save_from(s).map_err(|e| e.to_string()),
             None => Ok(()),
         }
     }
 
     pub fn has_locks(&self, page: i64) -> bool {
-        !self.locks.is_empty(page)
+        self.model(page).is_some_and(|m| !m.user_locked.is_empty())
     }
 
-    /// Where the locks of the open schematic live.
-    pub(crate) fn locks_file(&self) -> Option<PathBuf> {
-        self.session.as_ref().and_then(kxsdk::project::sidecar::schema_path).map(|p| kxsdk::editing::locks::locks_path(&p))
-    }
-
-    /// Objects of the page the user has locked (all parts of a locked device).
+    /// Objects of the page the user has locked (all parts of a locked device), on either store.
     pub fn locked_set(&self, page: i64) -> Rc<HashSet<ElementId>> {
         if let Some((p, g, s)) = self.lock_cache.borrow().as_ref() {
             if *p == page && *g == self.gen {
                 return s.clone();
             }
         }
-        let set = match self.session.as_ref().and_then(|s| s.doc(page)) {
-            Some(d) if !self.locks.is_empty(page) => self.locks.locked_on(page, d),
-            _ => HashSet::new(),
-        };
-        let set = Rc::new(set);
+        let set = Rc::new(self.model(page).map(|m| m.user_locked.clone()).unwrap_or_default());
         *self.lock_cache.borrow_mut() = Some((page, self.gen, set.clone()));
         set
+    }
+
+    /// Locks (`on`) or unlocks `ids` of `page` as one step; gives how many units (a device counts once) changed.
+    pub(crate) fn set_lock(&mut self, page: i64, ids: &[ElementId], on: bool) -> Result<usize, String> {
+        let sheet = self.sheet_id(page).ok_or("Kein Blatt gewählt.")?;
+        let before = self.model(page).map(|m| m.user_locked.clone()).unwrap_or_default();
+        let ids = ids.to_vec();
+        self.edit(page, |s| s.apply(&Edit::SetLock { sheet, ids, on }))?;
+        let Some(now) = self.model(page) else { return Ok(0) };
+        let units = |set: &HashSet<ElementId>| -> HashSet<ElementId> { set.iter().map(|i| now.device_of(*i).map(|d| d.id).unwrap_or(*i)).collect() };
+        let (a, b) = (units(&before), units(&now.user_locked));
+        Ok(if on { b.difference(&a).count() } else { a.difference(&b).count() })
     }
 }
 
@@ -72,22 +79,10 @@ pub fn protect(w: &mut Workspace, on: bool) -> CommandOut {
     }
     // without a selection the page last clicked on applies
     let page = if w.view.selection().is_empty() { w.tool.locked_click.map(|c| c.0).unwrap_or(page) } else { page };
-    let Some(doc) = w.doc.session.as_ref().and_then(|s| s.doc(page)) else { return out(w, false, "Kein Blatt gewählt.", vec![]) };
-    let n = w.doc.locks.set(page, doc, &v, on);
-    // drawing parts EWF locks itself (`_lck`, e.g. the form) become free on unlocking too
-    let native: Vec<ElementId> = if on { Vec::new() } else { v.iter().copied().filter(|i| doc.obj(*i).is_some_and(|o| o.is_locked())).collect() };
-    if !native.is_empty() {
-        w.doc.checkpoint();
-        if let Some(s) = w.doc.session.as_mut() {
-            s.set_protected(page, &native, false);
-        }
-    }
-    if let Err(e) = w.doc.save_locks() {
-        // state and file must not drift apart: take the change back
-        w.doc.locks.set(page, w.doc.session.as_ref().and_then(|s| s.doc(page)).expect("Blatt vorhanden: weiter oben gelesen"), &v, !on);
-        *w.doc.lock_cache.borrow_mut() = None;
-        return out(w, false, format!("Sperren konnten nicht gespeichert werden: {e}"), vec![]);
-    }
+    let n = match w.doc.set_lock(page, &v, on) {
+        Ok(n) => n,
+        Err(e) => return out(w, false, e, vec![]),
+    };
     w.tool.locked_click = None;
     if on {
         w.view.clear_selection();
@@ -95,24 +90,25 @@ pub fn protect(w: &mut Workspace, on: bool) -> CommandOut {
     w.doc.touch(page);
     let m = if on {
         format!("Gesperrt ({}): nicht mehr wähl-, verschieb- oder löschbar, Entsperren: anklicken, dann Strg+Umschalt+L.", if n == 1 { "1 Objekt".to_string() } else { format!("{n} Objekte") })
-    } else if n + native.len() == 0 {
+    } else if n == 0 {
         "Die Auswahl war nicht gesperrt.".to_string()
     } else {
-        format!("Entsperrt ({} Objekte).", n + native.len())
+        format!("Entsperrt ({n} Objekte).")
     };
-    out(w, n + native.len() > 0 || on, m, vec![page])
+    out(w, n > 0 || on, m, vec![page])
 }
 
 /// Alle Sperren des Blatts aufheben.
 pub fn unlock_page(w: &mut Workspace) -> CommandOut {
     let page = if w.view.selection().is_empty() { w.tool.locked_click.map(|c| c.0).unwrap_or(w.view.sel_page()) } else { w.view.sel_page() };
-    let n = w.doc.locks.clear(page);
-    if let Err(e) = w.doc.save_locks() {
-        return out(w, false, format!("Sperren konnten nicht gespeichert werden: {e}"), vec![]);
-    }
-    if n == 0 {
+    let all: Vec<ElementId> = w.doc.locked_set(page).iter().copied().collect();
+    if all.is_empty() {
         return out(w, false, "Auf diesem Blatt ist nichts gesperrt.", vec![]);
     }
+    let n = match w.doc.set_lock(page, &all, false) {
+        Ok(n) => n,
+        Err(e) => return out(w, false, e, vec![]),
+    };
     w.doc.touch(page);
     out(w, true, format!("Alle Sperren auf Blatt {page} aufgehoben ({n})."), vec![page])
 }

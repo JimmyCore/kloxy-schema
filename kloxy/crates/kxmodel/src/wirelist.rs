@@ -11,7 +11,7 @@
 use crate::graph::{PageGraph, PinRef};
 use crate::potentials::Potentials;
 use crate::sim::source_side;
-use crate::{CoreColor, Devices, Known, PlacementId};
+use crate::{CoreColor, Devices, ElementId, Known, PlacementId};
 use std::collections::HashMap;
 
 /// How a store shows the tag of a placement on a page ("-K1", or "Sym 12" when it has none).
@@ -96,6 +96,8 @@ pub struct Connection {
     pub to: String,
     /// cable cores on the net, e.g. "-W5:2"
     pub cores: String,
+    /// the wire pieces of the net on its sheet
+    pub wires: Vec<ElementId>,
 }
 
 /// How wire numbers are assigned.
@@ -318,7 +320,7 @@ pub fn connections(pot: &Potentials, tag_of: TagOf, num: &Numbering) -> Vec<Conn
                 if a == b {
                     continue;
                 }
-                out.push(Connection { page: pg, number: number.clone(), potential: potential.clone(), from: a, to: b, cores: cores.join(", ") });
+                out.push(Connection { page: pg, number: number.clone(), potential: potential.clone(), from: a, to: b, cores: cores.join(", "), wires: net.wires.clone() });
             }
         }
     }

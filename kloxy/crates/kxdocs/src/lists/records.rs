@@ -3,9 +3,7 @@
 
 use super::engine::Record;
 use crate::articles::{articles_data, price_map, ArtPaths};
-use kxewf::lists::{ListSource, ProjectLists};
 use kxewf::session::cabinet::part_data;
-use kxewf::session::listrows::{terminal_entries, terminal_placement};
 use kxewf::session::nets::Potentials;
 use kxewf::session::Session;
 use kxmodel::wirelist::Numbering;
@@ -43,6 +41,7 @@ pub fn needs_potentials(subject: Subject) -> bool {
 pub fn list_subjects() -> Vec<Subject> {
     let mut out = vec![Subject::Device, Subject::Cable, Subject::Terminal, Subject::Core, Subject::Conductor, Subject::DataPoint, Subject::Sheet, Subject::SheetFunction];
     out.extend(ObjectKind::ALL.iter().filter(|k| **k != ObjectKind::AttributeDef).map(|k| Subject::Object(*k)));
+    out.extend([Subject::IssuedDoc, Subject::OfferPosition]);
     out
 }
 
@@ -59,12 +58,12 @@ pub fn records(s: &Session, pot: Option<&Potentials>, src: Sources, subject: Sub
     }
     let pot = || pot.ok_or_else(|| "Die Potentiale des Projekts fehlen.".to_string());
     Ok(match subject {
-        Subject::Object(k) if k != ObjectKind::AttributeDef => project_records(src.project.ok_or(NO_PROJECT_FILE)?, k),
+        Subject::Object(_) | Subject::IssuedDoc | Subject::OfferPosition => project_subject_records(src.project.ok_or(NO_PROJECT_FILE)?, subject)?,
         Subject::Device => devices(s, src),
         Subject::Cable => cable_records(&s.devices(), &s.index(), src),
-        Subject::Terminal => terminals(s),
+        Subject::Terminal => super::terminal_records(s, s.terminal_order),
         Subject::DataPoint => data_points(s, pot()?, src),
-        Subject::SheetFunction => sheet_functions(s, src),
+        Subject::SheetFunction => super::sheet_function_records(s, &src.plant.map(|k| k.anlagen.clone()).unwrap_or_default()),
         Subject::Sheet => sheets(s),
         Subject::Core => cores(s, pot()?, src),
         Subject::Conductor => conductors(s, pot()?, src),
@@ -152,6 +151,7 @@ pub fn cable_records(devs: &kxmodel::Devices, ix: &kxmodel::ProjectIndex, src: S
         .iter()
         .map(|c| {
             let mut r = Record::new(true);
+            r.tag = Some(kxmodel::TagId::Cable(c.id));
             // the main symbol first: a cell edits it
             let main = devs.placements_of_cable(c.id).find(|p| p.role == kxmodel::Role::Main);
             r.syms = main.map(|m| m.id).into_iter().chain(c.placements.iter().copied().filter(|p| Some(*p) != main.map(|m| m.id))).collect();
@@ -191,84 +191,20 @@ fn put_plain(r: &mut Record, path: &str, v: &kxproject::Value) {
     };
 }
 
-/// One record per terminal, in the order of the terminal plan. A terminal without a tag of its own belongs to the
-/// strip of the terminal before it.
-fn terminals(s: &Session) -> Vec<Record> {
-    let Some(p) = s.project() else { return Vec::new() };
-    let devs = s.devices();
-    // targets and cores as the wiring is drawn now
-    let links = s.terminal_links();
-    let lists = ProjectLists::new(p, &[]).with_terminal_links(&links);
-    let cols = [
-        ("strip.tag", "kle_ken"),
-        ("number", "kle_ans"),
-        ("article", "kle_typ"),
-        ("inner.device.tag", "int_ken"),
-        ("inner.name", "int_ans"),
-        ("outer.device.tag", "ext_ken"),
-        ("outer.name", "ext_ans"),
-        ("cable.tag", "kab_ken"),
-        ("core.name", "kab_ans"),
-        ("location", "kle_lge"),
-    ];
-    let mut strip = String::new();
-    let mut out = Vec::new();
-    for i in terminal_entries(p, s.terminal_order) {
-        let mut r = Record::new(true);
-        for (path, col) in cols {
-            let mut v = lists.cell("Kle_box", i, col).unwrap_or_default();
-            if path == "strip.tag" {
-                if v.is_empty() {
-                    v.clone_from(&strip);
-                } else {
-                    strip.clone_from(&v);
-                }
-            }
-            r.text(path, v);
-        }
-        if let Some(sym) = terminal_placement(p, i) {
-            r.syms = vec![sym];
-            r.page = devs.placement(sym).map(|x| x.page).unwrap_or(0);
-        }
-        out.push(r);
-    }
-    out
+fn data_points(s: &Session, pot: &Potentials, src: Sources) -> Vec<Record> {
+    data_point_records(&s.data_points_with(pot, &io_patterns(src.plant)), src.plant)
 }
 
-fn data_points(s: &Session, pot: &Potentials, src: Sources) -> Vec<Record> {
-    s.data_points_with(pot, &io_patterns(src.plant))
+/// One record per data point, as the lists over data points read it.
+pub fn data_point_records(points: &[kxmodel::datapoints::DataPoint], plant: Option<&KProject>) -> Vec<Record> {
+    points
         .iter()
         .map(|p| {
-            let mut r = super::data::io_record(src.plant, &super::data::IoEntry::from(p));
+            let mut r = super::data::io_record(plant, &super::data::IoEntry::from(p));
             r.text("location.code", &p.ort).text("device.description", &p.device_name).text("terminals", p.terminals.join(", "));
             r
         })
         .collect()
-}
-
-/// One record per function named over a path; a sheet without any gives one record with only its own values, so every
-/// sheet shows.
-fn sheet_functions(s: &Session, src: Sources) -> Vec<Record> {
-    let names = src.plant.map(|k| k.anlagen.clone()).unwrap_or_default();
-    let mut out = Vec::new();
-    for g in s.page_groups() {
-        for (n, t) in &g.pages {
-            let mut sheet = Record::new(true);
-            sheet.page = *n;
-            sheet.text("sheet.plant.code", &g.anl).text("sheet.plant.name", names.get(&g.anl).cloned().unwrap_or_default()).text("sheet.location.code", &g.ort);
-            sheet.text("sheet.number", n.to_string()).text("sheet.title", t);
-            let fns = s.page_functions(*n);
-            if fns.is_empty() {
-                out.push(sheet.clone());
-            }
-            for f in fns {
-                let mut r = sheet.clone();
-                r.text("column", f.column.to_string()).text("title", f.title);
-                out.push(r);
-            }
-        }
-    }
-    out
 }
 
 fn sheets(s: &Session) -> Vec<Record> {
@@ -306,13 +242,25 @@ pub fn sheet_records(rows: impl IntoIterator<Item = SheetRow>) -> Vec<Record> {
 }
 
 fn cores(s: &Session, pot: &Potentials, src: Sources) -> Vec<Record> {
-    core_records(&s.cable_cores_with(pot, &core_overrides(src.plant)), &typed_cables(&s.devices(), src))
+    core_records(&s.cable_cores_with(pot, &core_overrides(src.plant)), &typed_cables(&s.devices(), src), &[])
 }
 
 /// One record per core: each drawn core, then each core of a cable's type that is not drawn. `devs`: the register with
 /// the type data of the cables ([`typed_cables`]); a drawn core takes the colour of its type from the article master
 /// unless it was set by hand.
-pub fn core_records(drawn: &[kxmodel::wirelist::CableCore], devs: &kxmodel::Devices) -> Vec<Record> {
+/// A core assigned to a connection without a core symbol: where it runs.
+#[derive(Clone, Debug, PartialEq)]
+pub struct AssignedCore {
+    pub core: kxmodel::CoreRef,
+    pub page: i64,
+    pub from: String,
+    pub to: String,
+    pub potential: String,
+}
+
+/// One record per core: the drawn core symbols, then the cores of each cable's type that have none, with the
+/// connection they are assigned to (`assigned`).
+pub fn core_records(drawn: &[kxmodel::wirelist::CableCore], devs: &kxmodel::Devices, assigned: &[AssignedCore]) -> Vec<Record> {
     use kxmodel::wirelist::color_name;
     let typed_core = |c: &kxmodel::wirelist::CableCore| devs.cable_of(c.sym).and_then(|k| k.cores.iter().find(|x| x.name == c.core).map(|x| (k.id, x)));
     let mut out: Vec<Record> = drawn
@@ -343,6 +291,10 @@ pub fn core_records(drawn: &[kxmodel::wirelist::CableCore], devs: &kxmodel::Devi
             r.text("cable.tag", &shown).text("cable.article", &article).text("name", &k.name);
             r.text("color", k.color.map(|c| color_name(c.value)).unwrap_or("schwarz, nummeriert"));
             r.number("cross_section_mm2", k.cross_section_mm2.map(|x| x.value));
+            if let Some(a) = assigned.iter().find(|a| a.core.cable == cable.id && a.core.core == k.name) {
+                r.page = a.page;
+                r.text("from.designation", &a.from).text("to.designation", &a.to).text("potential.name", &a.potential).text("sheet.number", a.page.to_string());
+            }
             if let Some(u) = k.usage {
                 r.text("usage", u.value.code());
             }
@@ -365,6 +317,7 @@ pub fn conductor_records(connections: &[kxmodel::wirelist::Connection]) -> Vec<R
             r.page = c.page;
             r.text("sheet.number", c.page.to_string()).text("number", &c.number).text("potential.name", &c.potential);
             r.text("from.designation", &c.from).text("to.designation", &c.to).text("cores", &c.cores);
+            r.wires = c.wires.clone();
             r
         })
         .collect()
@@ -372,6 +325,59 @@ pub fn conductor_records(connections: &[kxmodel::wirelist::Connection]) -> Vec<R
 
 /// One record per object of `kind` in the project: its stored fields, the fields of the objects it refers to one
 /// step on (`trade.name`), and the company attributes it holds (`attr.warranty_until`).
+/// The records of a subject of the project file: its objects, the documents of its issues, the positions of its offers.
+pub fn project_subject_records(p: &Project, subject: Subject) -> Result<Vec<Record>, String> {
+    Ok(match subject {
+        Subject::Object(k) if k != ObjectKind::AttributeDef => project_records(p, k),
+        Subject::IssuedDoc => issued_doc_records(p),
+        Subject::OfferPosition => offer_position_records(p),
+        other => return Err(format!("«{}» steht nicht in der Projektdatei.", other.label())),
+    })
+}
+
+/// One record per document of an issue: the revision that went out, whether the document has a newer one since, the
+/// document and the issue (date, purpose, to whom).
+fn issued_doc_records(p: &Project) -> Vec<Record> {
+    let mut out = Vec::new();
+    for (id, issue) in p.objects().issues.iter() {
+        for it in &issue.items {
+            let mut r = Record::new(true);
+            for (key, v) in kxproject::fields::project::issued_values(it) {
+                if let Some(v) = v {
+                    put_deep(&mut r, p, key, &v);
+                }
+            }
+            let now = p.objects().documents.get(it.document).map(|d| d.revision.clone()).unwrap_or_default();
+            r.text("outdated", if now != it.revision { "true" } else { "false" });
+            put_object(&mut r, p, "issue.", id.into());
+            // the recipient by its company, two steps on
+            if let Some(party) = p.objects().parties.get(issue.to) {
+                put_object(&mut r, p, "issue.to.company.", party.company.into());
+            }
+            out.push(r);
+        }
+    }
+    out
+}
+
+/// One record per position of an offer, with the offer.
+fn offer_position_records(p: &Project) -> Vec<Record> {
+    let mut out = Vec::new();
+    for (id, offer) in p.objects().offers.iter() {
+        for pos in &offer.positions {
+            let mut r = Record::new(true);
+            for (key, v) in kxproject::fields::project::position_values(pos) {
+                if let Some(v) = v {
+                    put_deep(&mut r, p, key, &v);
+                }
+            }
+            put_object(&mut r, p, "offer.", id.into());
+            out.push(r);
+        }
+    }
+    out
+}
+
 fn project_records(p: &Project, kind: ObjectKind) -> Vec<Record> {
     let mut out = Vec::new();
     for (id, _) in p.objects().all().into_iter().filter(|(id, _)| id.kind() == kind) {

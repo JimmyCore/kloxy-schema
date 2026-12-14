@@ -3,21 +3,19 @@
 use super::aufbau::Aufbau;
 use super::band::Band;
 use super::learn::mode;
-use kxewf::doc::Doc;
-use kxewf::model;
+use kxmodel::Sheet;
 use std::collections::BTreeMap;
 
 /// Devices (from id `from`) that are not at the height of their kind: (id, message). For checking a proposal:
 /// `from` = smallest new id (`Tx::new_from`).
-pub fn check(aufbau: &Aufbau, doc: &Doc, from: kxmodel::ElementId) -> Vec<(kxmodel::ElementId, String)> {
-    let h = doc.header();
+pub fn check(aufbau: &Aufbau, m: &Sheet, from: kxmodel::ElementId) -> Vec<(kxmodel::ElementId, String)> {
+    let h = m.header.clone();
     if h.frame[3] <= 200.0 {
         return Vec::new();
     }
-    let rows: Vec<f64> = kxewf::model::sheet(doc).terminal_rows().into_iter().filter(|r| r.1.len() >= 2).map(|r| r.0).collect();
-    let page = aufbau.for_page(doc);
+    let rows: Vec<f64> = m.terminal_rows().into_iter().filter(|r| r.1.len() >= 2).map(|r| r.0).collect();
+    let page = aufbau.for_page(m);
     let mut out = Vec::new();
-    let m = model::sheet(doc);
     for d in m.devices.iter().filter(|d| d.id >= from) {
         let Some(band) = Band::of(d.class, d.role) else { continue };
         if band == Band::Rails {
@@ -37,14 +35,14 @@ pub fn check(aufbau: &Aufbau, doc: &Doc, from: kxmodel::ElementId) -> Vec<(kxmod
 /// What lies clearly beside the layout on a sheet (more than 60 pt, so not just a variation), one phrase per band:
 /// "Klemmen auf y 834 statt 434 (9)". `None`: nothing. So an agent notices a misdrawn sheet by itself without
 /// searching for it.
-pub fn deviations(aufbau: &Aufbau, doc: &Doc) -> Option<String> {
-    let h = doc.header();
+pub fn deviations(aufbau: &Aufbau, m: &Sheet) -> Option<String> {
+    let h = m.header.clone();
     if h.frame[3] <= 200.0 {
         return None;
     }
-    let page = aufbau.for_page(doc);
+    let page = aufbau.for_page(m);
     let mut by: BTreeMap<Band, Vec<f64>> = BTreeMap::new();
-    for d in &model::sheet(doc).devices {
+    for d in &m.devices {
         let Some(band) = Band::of(d.class, d.role) else { continue };
         let p = d.at;
         if p[1] < h.frame[1] || p[1] > h.frame[1] + h.frame[3] {

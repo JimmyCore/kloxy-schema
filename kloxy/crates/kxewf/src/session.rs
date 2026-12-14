@@ -138,9 +138,8 @@ pub use rotate::{box_centre_ops, graphic_ops, ops_of, pose_of, transform_point};
 pub use tx::{Before, Tx};
 mod attrs;
 mod branding;
-mod cabview_edit;
-mod cabview_new;
-mod cabview_update;
+pub mod cabinet;
+mod cabview_store;
 pub mod chantext;
 pub mod datapoints;
 pub mod designation;
@@ -150,6 +149,7 @@ pub mod listobj;
 pub mod listrows;
 pub mod nav;
 pub mod nets;
+pub mod objgeom;
 pub mod pathtags;
 pub mod plcnative;
 pub mod structure;
@@ -158,17 +158,14 @@ pub mod tables;
 mod tags;
 mod terminalnum;
 mod terminals;
-pub mod titleblock;
-mod wires;
-pub use cabview_edit::{CabGroup, CabMove, CabRail};
-pub use cabview_update::CabinetUpdate;
-pub mod cabinet;
-pub mod objgeom;
 pub mod tidy;
+pub mod titleblock;
 pub mod wireedit;
 pub mod wirelist;
+mod wires;
 pub use attrs::{same_rect, FreeField};
-pub use branding::TextLogo;
+pub(crate) use branding::logo_objects_back;
+pub use branding::{canonical_png, show_logo, Logo, OneLogo, TextLogo};
 pub use terminals::TerminalLinks;
 mod devlink;
 pub mod sublink;
@@ -397,6 +394,10 @@ impl Session {
             return Ok(());
         }
         if let Container::Project(p) = &self.container {
+            // a page that left the book (renumbered, deleted) may still have its file until the next save
+            if p.page_by_num(num).is_none() {
+                return Err(std::io::Error::other(format!("Blatt {num} gibt es nicht")));
+            }
             let mut doc = p.load_page(num)?;
             let id = match self.opened_sheets.get(&num).copied() {
                 Some(id) if !self.pages.values().any(|p| p.doc.sheet_id() == id) => id,
@@ -471,7 +472,12 @@ impl Session {
             }
         }
         // compute outside the lock (shared with read copies, `read_view`)
-        let d = std::sync::Arc::new(crate::devices::read(p));
+        let typ_on_sheet = |page: i64, sym: i64| {
+            let d = self.doc(page)?;
+            let o = d.objects.iter().find(|o| o.raw_kind() == "Symb" && o.raw_int("sym") == Some(sym))?;
+            Some(o.rec.get_str("typ")?.trim().to_string()).filter(|t| !t.is_empty())
+        };
+        let d = std::sync::Arc::new(crate::devices::read_with(p, &typ_on_sheet));
         *self.devices_cache.lock().unwrap_or_else(|e| e.into_inner()) = Some((self.main_gen, d.clone()));
         d
     }

@@ -247,7 +247,7 @@ fn start_task(c: &mut Call<'_>, a: StartTask) -> ToolResult {
     if agent.builtin.is_none() {
         w.ai_access(&agent).map_err(|e| format!("„{}“ ist nicht bereit: {e}", agent.name))?;
     }
-    if (agent.perms.draw || agent.perms.tag) && w.doc.session.is_none() {
+    if (agent.perms.draw || agent.perms.tag) && !w.doc.is_open() {
         return Err("Es ist kein Schema geöffnet.".into());
     }
     let page = w.valid_page(a.page.unwrap_or(w.view.page()));
@@ -282,7 +282,7 @@ fn start_task(c: &mut Call<'_>, a: StartTask) -> ToolResult {
         }
     }
     let id = w.new_task_id_pub();
-    let title = w.doc.session.as_ref().map(|s| s.title()).unwrap_or_default();
+    let title = w.doc.open_title();
     let mut s = ChatSession::new(id, &agent, key, title, crate::ai::agents::task_defaults());
     s.origin = Some(origin);
     // on its own: drawing agents accept by themselves when the check finds nothing new (if allowed)
@@ -382,7 +382,7 @@ fn decide_proposal(c: &mut Call<'_>, a: DecideProposal) -> ToolResult {
 
 fn show_page(c: &mut Call<'_>, a: Page) -> ToolResult {
     let p = a.page;
-    let exists = c.w.doc.session.as_ref().is_some_and(|s| s.page_list().iter().any(|x| x.0 == p));
+    let exists = c.w.doc.page_nums().contains(&p);
     if !exists {
         return Err(format!("Blatt {p} gibt es nicht."));
     }
@@ -436,10 +436,7 @@ fn copy_sheets(c: &mut Call<'_>, a: CopySheets) -> ToolResult {
 /// Copies the sheets `src` and shows the first copy; PLC boxes without a channel are reported.
 fn copy(w: &mut crate::workspace::Workspace, src: &[i64], start: Option<i64>, swaps: &[(String, String)]) -> ToolResult {
     let (out, map) = w.pages_copy(src, start, swaps)?;
-    let boxes: usize = {
-        let s = w.doc.session.as_ref();
-        map.iter().map(|(_, p)| s.and_then(|s| s.model(*p)).map(|m| m.devices.iter().filter(|d| d.role == kxmodel::Role::Linked && d.class.is_reference()).count()).unwrap_or(0)).sum()
-    };
+    let boxes: usize = map.iter().map(|(_, p)| w.doc.model(*p).map(|m| m.devices.iter().filter(|d| d.role == kxmodel::Role::Linked && d.class.is_reference()).count()).unwrap_or(0)).sum();
     for (_, n) in &map {
         w.ai.changed_pages.insert(*n);
     }
@@ -458,7 +455,7 @@ fn delete_sheets(c: &mut Call<'_>, a: Pages) -> ToolResult {
     let mut list = a.pages;
     list.sort();
     list.dedup();
-    let titles: Vec<(i64, String)> = w.doc.session.as_ref().map(|s| s.page_list()).unwrap_or_default();
+    let titles: Vec<(i64, String)> = w.doc.book_pages();
     if let Some(n) = list.iter().find(|n| !titles.iter().any(|p| p.0 == **n)) {
         return Err(format!("Blatt {n} gibt es nicht (mehr). Vorhandene Blätter zeigt die Blattliste."));
     }

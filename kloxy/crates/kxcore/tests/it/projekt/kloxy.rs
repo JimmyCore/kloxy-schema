@@ -41,9 +41,7 @@ fn a_converted_project_opens_with_the_pages_drawings_and_model_of_its_original()
     for num in ewf.doc.page_nums() {
         let (a, b) = (ewf.doc.model(num).expect("model"), k.doc.model(num).expect("model"));
         assert_eq!((&a.order, &a.what), (&b.order, &b.what), "the elements of sheet {num}");
-        // the company logo is not kept with a kloxy project
-        let logos: Vec<_> = a.form_items.iter().filter(|f| f.kind == kxmodel::FormKind::Logo).map(|f| f.id).collect();
-        let drawn = |items: &[kxmodel::draw::Item]| items.iter().filter(|i| !i.obj.is_some_and(|o| logos.contains(&o))).map(|i| i.obj).collect::<Vec<_>>();
+        let drawn = |items: &[kxmodel::draw::Item]| items.iter().map(|i| i.obj).collect::<Vec<_>>();
         let (da, db) = (ewf.doc.page_items(num), k.doc.page_items(num));
         assert_eq!(drawn(&da), drawn(&db), "the draw list of sheet {num}");
         assert_eq!(ewf.doc.header(num), k.doc.header(num), "the head of sheet {num}");
@@ -54,7 +52,7 @@ fn a_converted_project_opens_with_the_pages_drawings_and_model_of_its_original()
     }
     // what still needs the EWF session says so; view commands work
     k.select_ids(102, [k.doc.model(102).unwrap().devices[0].symbol]);
-    let r = exec(&mut k, "mod.lock");
+    let r = exec(&mut k, "sheet.template");
     assert!(!r.ok && r.message == kxcore::commands::EWF_ONLY, "{}", r.message);
     assert!(exec(&mut k, "view.grid").ok);
 }
@@ -573,7 +571,12 @@ Hallo",
 
 /// What the inspector shows for the selection, as the UI gets it.
 fn inspected(w: &mut Workspace) -> serde_json::Value {
-    serde_json::to_value(kxcore::inspector::inspect_full(w).detail).unwrap()
+    let mut v = serde_json::to_value(kxcore::inspector::inspect_full(w).detail).unwrap();
+    // only kloxy has the core of a wire as a field: EWF shows a core by its symbol
+    if let Some(wire) = v.pointer_mut("/wire").and_then(|x| x.as_object_mut()) {
+        wire.remove("core");
+    }
+    v
 }
 
 /// The inspector shows the same for a device, a wire, a text, a figure and several elements on a kloxy schematic as on
@@ -764,8 +767,6 @@ fn tags_by_path_follow_on_a_kloxy_schematic_as_on_its_original() {
     let (mut ewf, mut k, _p) = pair("kxs-pathtags");
     assert!(ewf.doc.tag_rule_on() && k.doc.tag_rule_on(), "the rule goes along");
     assert_eq!(k.doc.tag_options(), ewf.doc.tag_options());
-    // the follow-up of the original takes its base first
-    ewf.follow_pending();
     let num = 102;
     let start = tags(&k, num);
     let paper = ewf.doc.header(num).unwrap().paper;
@@ -1046,9 +1047,50 @@ fn the_designation_check_finds_the_same_on_a_kloxy_schematic_as_on_its_original(
     assert!(!ewf.doc.designation_check(Some("81346-2009")).issues.is_empty(), "the sample has devices whose letters differ in IEC 81346");
     assert!(!kxcore::exec_arg(&mut k, "check.designations", Some("profil=quatsch")).ok);
     assert!(!k.info().dirty);
-    // switching the letters renumbers by the EWF tag format: it stays with EWF
-    let r = kxcore::exec_arg(&mut k, "proj.designations.apply", Some("81346-2009"));
-    assert!(!r.ok && r.message == kxcore::commands::EWF_ONLY, "{}", r.message);
+}
+
+/// Switching the letters of all tags to a profile gives the same tags, answers and undo steps on both stores; the profile
+/// is remembered in the project and kept when the kloxy project is saved and opened again.
+#[test]
+fn designations_are_switched_on_a_kloxy_schematic_as_on_its_original() {
+    let _einst = kxcore::settings::SettingsHere::enter();
+    let (mut ewf, mut k, p) = pair("kxs-desig-apply");
+    let start = device_tags(&k);
+    assert_eq!(start, device_tags(&ewf));
+    assert_eq!(k.doc.tag_profile(), "din40719");
+    // refused input: the same words, no step
+    for arg in [Some("quatsch"), None] {
+        let r = same_answer(&mut ewf, &mut k, "proj.designations.apply", arg);
+        assert!(!r.ok, "{arg:?}");
+    }
+    assert!(!k.flags().can_undo && !ewf.flags().can_undo);
+    let r = same_answer(&mut ewf, &mut k, "proj.designations.apply", Some("81346-2009"));
+    assert!(r.ok && r.message.contains("umgestellt") && !r.changed.is_empty(), "{}", r.message);
+    assert_ne!(device_tags(&k), start, "the letters changed");
+    assert_eq!(device_tags(&k), device_tags(&ewf));
+    for num in k.doc.page_nums() {
+        assert_eq!(apart(&k, &ewf, num), Apart::default(), "sheet {num}");
+    }
+    for w in [&ewf, &k] {
+        assert!(w.doc.designation_check(Some("81346-2009")).issues.is_empty(), "every tag follows the profile");
+        assert_eq!(w.doc.tag_profile(), "81346-2009");
+    }
+    // nothing more to change: no step
+    let again = same_answer(&mut ewf, &mut k, "proj.designations.apply", Some("81346-2009"));
+    assert!(again.ok && again.message.contains("schon") && again.changed.is_empty(), "{}", again.message);
+    // the profile is part of the project file
+    assert!(exec(&mut k, "file.save").ok);
+    let reopened = Workspace::open(&p.path().with_extension("kxs"));
+    assert_eq!(reopened.doc.tag_profile(), "81346-2009");
+    assert_eq!(device_tags(&reopened), device_tags(&ewf));
+    // one undo step takes everything back, the profile too
+    for w in [&mut ewf, &mut k] {
+        assert!(exec(w, "edit.undo").ok);
+        assert!(!w.flags().can_undo, "it was one step");
+        assert_eq!(w.doc.tag_profile(), "din40719");
+    }
+    assert_eq!(device_tags(&k), start);
+    assert_eq!(device_tags(&ewf), start);
 }
 
 #[test]
@@ -1107,10 +1149,16 @@ fn the_standard_check_finds_the_same_on_a_kloxy_schematic_as_on_its_original() {
     let (ra, rb) = (exec(&mut ewf, "check.standard"), exec(&mut k, "check.standard"));
     assert!(rb.ok && rb.message == ra.message, "{} against {}", rb.message, ra.message);
     assert!(!k.info().dirty);
-    // correcting moves devices with their wires: it stays with EWF
-    let r = kxcore::exec_arg(&mut k, "check.standard", Some("korrigieren"));
-    assert!(!r.ok && r.message == kxcore::commands::EWF_ONLY, "{}", r.message);
-    assert!(!k.info().dirty);
+    // correcting looks and moves is the same step on both stores
+    let (ra, rb) = (kxcore::exec_arg(&mut ewf, "check.standard", Some("korrigieren")), kxcore::exec_arg(&mut k, "check.standard", Some("korrigieren")));
+    assert!(ra.ok && rb.ok && rb.message == ra.message, "{} against {}", rb.message, ra.message);
+    assert!(k.info().dirty && k.info().can_undo);
+    let (c, d) = (ewf.doc.std_run().expect("EWF"), k.doc.std_run().expect("kloxy"));
+    assert!(d.findings.len() < b.findings.len(), "the correction took findings away: {} -> {}", b.findings.len(), d.findings.len());
+    assert_eq!(found(&d.findings), found(&c.findings), "what is left after the correction");
+    assert!(ewf.undo() && k.undo());
+    assert!(!k.info().can_undo, "one undo step for all corrections");
+    assert_eq!(found(&k.doc.std_run().expect("kloxy").findings), found(&b.findings), "undo brings the findings back");
 }
 
 /// Where the references of every element lead: the same on both stores, and the places the EWF session finds by its raw
@@ -1514,13 +1562,16 @@ fn the_tag_rule_switches_on_a_kloxy_schematic_as_on_its_original() {
         assert_eq!(apart(&k, &ewf, num), Apart::default(), "the same tags after {arg}");
     }
     assert_ne!(tags(&k, num), start, "the rule renamed");
-    assert!(!kxcore::exec_arg(&mut k, "proj.tagrule", Some("leisten=aufteilen")).ok, "split strips need EWF");
+    for w in [&mut ewf, &mut k] {
+        assert!(kxcore::exec_arg(w, "proj.tagrule", Some("leisten=aufteilen")).ok);
+    }
+    assert_eq!(apart(&k, &ewf, num), Apart::default(), "the same tags after splitting strips");
     for w in [&mut ewf, &mut k] {
         assert!(kxcore::exec_arg(w, "proj.tagrule", Some("nummer")).ok);
-        for _ in 0..4 {
+        for _ in 0..5 {
             assert!(exec(w, "edit.undo").ok);
         }
-        assert_eq!(tags(w, num), start, "four undo steps back to the start");
+        assert_eq!(tags(w, num), start, "five undo steps back to the start");
     }
 }
 
@@ -2668,7 +2719,7 @@ fn aks_of(w: &Workspace, sym: kxmodel::PlacementId) -> (Numbered, Option<Numbere
 }
 
 /// The AKS goes into the principle symbol and its device the same on both stores, one undo step; a symbol without a device
-/// carries its AKS as a text group on EWF only.
+/// carries its AKS as a text group.
 #[test]
 fn the_aks_of_a_principle_symbol_is_set_on_a_kloxy_schematic_as_on_its_original() {
     let _einst = kxcore::settings::SettingsHere::enter();
@@ -2718,14 +2769,16 @@ fn the_aks_of_a_principle_symbol_is_set_on_a_kloxy_schematic_as_on_its_original(
         assert!(exec(&mut k, "edit.undo").ok);
         assert!(!texts_shown(&k, num).contains(&"Halle Nord".to_string()));
     }
-    // a symbol without a device: a text group on EWF, nothing to hold it on kloxy
+    // a symbol without a device carries its AKS as a text group on both stores
     let bare = m.devices.iter().find(|d| d.tag().is_empty()).expect("a principle symbol without a device").symbol;
     for w in [&mut ewf, &mut k] {
         w.select_ids(num, [bare]);
     }
-    let (a, b) = (kxcore::exec_arg(&mut ewf, "pr.assign", Some("aks=L01.PU01")), kxcore::exec_arg(&mut k, "pr.assign", Some("aks=L01.PU01")));
-    assert!(a.ok, "{}", a.message);
-    assert!(!b.ok && b.message.contains("mit keinem Gerät verknüpft"), "{}", b.message);
+    let r = same_answer(&mut ewf, &mut k, "pr.assign", Some("aks=L01.PU01"));
+    assert!(r.ok, "{}", r.message);
+    assert!(k.doc.plant_model().unwrap().princ_labels.iter().any(|l| l.aks == "L01.PU01"));
+    assert!(exec(&mut k, "edit.undo").ok);
+    assert!(!k.doc.plant_model().unwrap().princ_labels.iter().any(|l| l.aks == "L01.PU01"));
     assert!(!k.flags().can_undo);
 }
 
@@ -2781,20 +2834,6 @@ fn the_page_folders_work_on_a_kloxy_schematic_as_on_its_original() {
     assert!(!k.flags().can_undo && !k.info().dirty);
     let mut again = Workspace::open(&p.path().with_extension("kxs"));
     assert_eq!(tree(&mut again), tree(&mut k));
-}
-
-/// What keeps its data in the plant model of EWF projects says so on a kloxy schematic, and changes nothing.
-#[test]
-fn the_plant_model_commands_still_need_an_ewf_project() {
-    let _einst = kxcore::settings::SettingsHere::enter();
-    let (_ewf, mut k, _p) = pair("kxs-plant-only");
-    let start = k.doc.model(100).unwrap().order.clone();
-    for cmd in ["pr.aggregate", "pr.datapoint", "pr.reconcile", "pr.typical", "tool.typical", "pr.rename", "pr.link", "pr.chain"] {
-        let r = kxcore::exec_arg(&mut k, cmd, Some("blatt=100"));
-        assert!(!r.ok && r.message == kxcore::commands::EWF_ONLY, "{cmd}: {}", r.message);
-    }
-    assert_eq!(k.doc.model(100).unwrap().order, start);
-    assert!(!k.flags().can_undo);
 }
 
 // ------------------------------------------------------------------ versions, revisions, saving as, project data
@@ -3069,14 +3108,10 @@ fn project_data_sets_the_project_texts_on_a_kloxy_schematic_as_on_its_original()
     assert_eq!(ewf.project_data().header, want);
     assert!(k.flags().dirty && k.flags().can_undo);
     let shown = k.project_data();
-    assert_eq!(shown.attributes.iter().map(|a| a.value.as_str()).collect::<Vec<_>>(), ["P-77", "Halle Nord", "www.test.ch"]);
+    assert_eq!(shown.attributes.iter().take(3).map(|a| a.value.as_str()).collect::<Vec<_>>(), ["P-77", "Halle Nord", "www.test.ch"]);
     // the same again: no change, no step
     let again = kxcore::exec_arg(&mut k, "proj.data", Some("nummer=P-77"));
     assert!(again.ok && again.message.contains("unverändert"), "{}", again.message);
-    // an attribute a kloxy schematic cannot keep is refused and changes nothing
-    let r = kxcore::exec_arg(&mut k, "proj.data", Some("+Bauherr=Muster"));
-    assert!(!r.ok, "{}", r.message);
-    assert_eq!(k.project_data().header, want);
     // one undo step brings every text back, one redo does them again
     for w in [&mut ewf, &mut k] {
         assert!(exec(w, "edit.undo").ok);
@@ -3155,15 +3190,15 @@ fn listed(w: &mut Workspace, id: &str) -> Result<Listed, String> {
     Ok((d.title, d.headers, d.rows, d.refs.into_iter().map(|r| (r.syms, r.page)).collect()))
 }
 
-/// The evaluations over devices, sheets, cable cores and connections give the same lists, answers and CSV files on both
-/// stores; those over terminals, sheet functions and data points and the table sheet need the EWF session.
+/// The evaluations over devices, terminals, sheets, sheet functions, cable cores and connections give the same lists,
+/// answers and CSV files on both stores.
 #[test]
 fn evaluations_read_the_model_on_a_kloxy_schematic_as_on_its_original() {
     let _einst = kxcore::settings::SettingsHere::enter();
     let (mut ewf, mut k, p) = pair("kxs-eval");
     let kinds = same_answer(&mut ewf, &mut k, "eval.list", None);
     assert!(kinds.ok && kinds.message.contains("Bauteilliste"), "{}", kinds.message);
-    for id in ["geraete", "stueck", "kabel", "adern", "verbindungen", "bauteile"] {
+    for id in ["geraete", "stueck", "kabel", "adern", "verbindungen", "bauteile", "klemmen", "anlagen"] {
         let (a, b) = (listed(&mut ewf, id), listed(&mut k, id));
         assert!(a.as_ref().is_ok_and(|d| !d.2.is_empty()), "{id} on EWF: {:?}", a.as_ref().map(|d| d.2.len()));
         assert_eq!(a, b, "the list {id}");
@@ -3175,13 +3210,6 @@ fn evaluations_read_the_model_on_a_kloxy_schematic_as_on_its_original() {
             assert!(r.ok, "{id}: {}", r.message);
         }
         assert_eq!(std::fs::read(&files[0]).unwrap(), std::fs::read(&files[1]).unwrap(), "the CSV of {id}");
-    }
-    let sheets = (listed(&mut ewf, "anlagen"), listed(&mut k, "anlagen"));
-    assert!(sheets.0.is_ok() && sheets.1.as_ref().is_err_and(|e| e == kxcore::commands::EWF_ONLY), "{:?}", sheets.1.as_ref().map(|d| d.2.len()));
-    for arg in ["art=klemmen", "art=datenpunkte", "art=bauteile;blatt=ja"] {
-        let (a, b) = (kxcore::exec_arg(&mut ewf, "eval.list", Some(arg)), kxcore::exec_arg(&mut k, "eval.list", Some(arg)));
-        assert!(a.ok, "{arg}: {}", a.message);
-        assert!(!b.ok && b.message == kxcore::commands::EWF_ONLY, "{arg}: {}", b.message);
     }
     assert!(!same_answer(&mut ewf, &mut k, "eval.list", Some("art=gibtesnicht")).ok);
     assert!(!k.flags().can_undo && !k.info().dirty, "evaluations change nothing");
@@ -3275,21 +3303,6 @@ fn an_own_net_is_set_on_a_kloxy_schematic_as_on_its_original() {
     assert!(exec(&mut k, "edit.undo").ok);
     assert_eq!((state(&k, num), tags(&k, num)), start);
     assert!(!k.flags().can_undo, "one step");
-}
-
-/// The cabinet views need the `Work` object and the `CABINET` list of an EWF project: the commands say so on a kloxy
-/// schematic and change nothing.
-#[test]
-fn the_cabinet_commands_still_need_an_ewf_project() {
-    let _einst = kxcore::settings::SettingsHere::enter();
-    let (_ewf, mut k, _p) = pair("kxs-cabinet-only");
-    let start: Vec<_> = k.doc.page_nums().into_iter().map(|n| k.doc.model(n).unwrap().order.clone()).collect();
-    for (cmd, arg) in [("cab.new", "ort=3E2"), ("cab.update", ""), ("cab.move", "ort=3E2;geraet=1;links")] {
-        let r = kxcore::exec_arg(&mut k, cmd, Some(arg));
-        assert!(!r.ok && r.message == kxcore::commands::EWF_ONLY, "{cmd}: {}", r.message);
-    }
-    assert_eq!(k.doc.page_nums().into_iter().map(|n| k.doc.model(n).unwrap().order.clone()).collect::<Vec<_>>(), start);
-    assert!(!k.flags().can_undo);
 }
 
 /// Puts the sheet objects of a symbol onto a sheet of an EWF session: a group with the symbol, its texts (kind, text) and its
@@ -3497,34 +3510,304 @@ fn the_data_points_and_the_excel_list_are_the_same_on_a_kloxy_schematic_as_on_it
     assert!(!r.ok && r.message.contains("Keine Datenpunkte"), "{}", r.message);
 }
 
-/// The PLC and I/O commands that draw and keep the station data answer on a kloxy schematic that they need an EWF project, and
-/// change nothing: the stations, cards, jumpers and signals live in the project file and in EWF's own PLC symbols.
-#[test]
-fn the_plc_commands_still_need_an_ewf_project() {
-    let _einst = kxcore::settings::SettingsHere::enter();
-    let (_ewf, mut k, _p) = pair("kxs-plc-only");
-    let start = k.doc.model(103).unwrap().order.clone();
-    for cmd in [
-        "io.module",
-        "io.assign",
-        "io.sheets",
-        "plc.station",
-        "plc.module",
-        "plc.assign",
-        "plc.config",
-        "plc.auto",
-        "plc.setting",
-        "plc.place",
-        "plc.sheet",
-        "plc.link",
-        "plc.refresh",
-        "plc.card",
-        "plc.select",
-        "plc.unlink",
-    ] {
-        let r = kxcore::exec_arg(&mut k, cmd, Some("station=-A1"));
-        assert!(!r.ok && r.message == kxcore::commands::EWF_ONLY, "{cmd}: {}", r.message);
+/// Adds a controller with a free channel (DI3) and a device with a free pin to sheet 104 of the sample, for `io.assign`.
+fn add_free_channel(w: &mut Workspace) {
+    use kxewf::raw::Record;
+    let page = 104;
+    let s = w.doc.session.as_mut().expect("EWF project");
+    let index = s.project().expect("project").page_by_num(page).expect("sheet").index;
+    let first = s.project().expect("project").next_sym_index();
+    for (n, (tag, kind, name, at, pin)) in
+        [("SPS2", "MMod_D", "SPS Frei", [1300.0, 700.0], ("DI3", [1300.0, 700.0])), ("B9", "MGer_B", "Fuehler", [1500.0, 700.0], ("1", [1500.0, 700.0]))].into_iter().enumerate()
+    {
+        let id = first + n as i64;
+        let ken = s.project_mut().expect("project").intern_ken(tag, kind, "", "");
+        let mut rec = Record::new(format!("Sym {id}"));
+        for (k, v) in [("kind", kind), ("lage", "104.9"), ("name", name)] {
+            rec.set(k, v);
+        }
+        rec.set("pge", &index.to_string());
+        rec.set("ken", &ken.to_string());
+        s.project_mut().expect("project").put_sym(rec);
+        put_group(s, page, (id, 0), kind, at, &[("sKen", tag)], &[pin]);
     }
-    assert_eq!(k.doc.model(103).unwrap().order, start);
+    w.doc.touch_all();
+}
+
+/// Choosing the controllers and assigning a channel give the same answers on a kloxy schematic as on its original. The wire is
+/// the same, and one undo step takes it back; the controllers are part of the file of a kloxy project, so choosing one is a step.
+#[test]
+fn the_io_commands_are_the_same_on_a_kloxy_schematic_as_on_its_original() {
+    let _einst = kxcore::settings::SettingsHere::enter();
+    // consecutive tags: the path rule would number the hand-made devices on the first edit
+    let (mut ewf, mut k, _p) = pair_with("kxs-io", |w| {
+        assert!(kxcore::exec_arg(w, "proj.tagrule", Some("nummer")).ok);
+        add_controller(w);
+        add_free_channel(w);
+    });
+    let list = same_answer(&mut ewf, &mut k, "io.module", None);
+    assert!(list.ok && list.message.contains("SPS"), "{}", list.message);
+    assert_eq!(kxcore::io::controllers(&mut ewf), kxcore::io::controllers(&mut k));
+    assert!(!k.flags().can_undo);
+    for arg in ["name=SPS2", "name=SPS2", "aktion=aendern;name=SPS2;neu=SPS3", "aktion=entfernen;name=SPS3", "aktion=entfernen;name=SPS3"] {
+        same_answer(&mut ewf, &mut k, "io.module", Some(arg));
+        assert_eq!(ewf.doc.plc_record().controllers, k.doc.plc_record().controllers, "{arg}");
+        assert_eq!(kxcore::io::patterns(&ewf), kxcore::io::patterns(&k), "{arg}");
+    }
+    // the controllers stay, what is wired already is taken, and a wrong request is refused the same
+    same_answer(&mut ewf, &mut k, "io.module", Some("name=SPS2"));
+    for arg in ["kanal=-SPS2:DI3", "geraet=-B9", "kanal=-SPS2:DI9;geraet=-B9", "kanal=-SPS:DI0;geraet=-B9", "kanal=-SPS2:DI3;geraet=-B99", "kanal=-SPS2:DI3;geraet=-SPS2"] {
+        let r = same_answer(&mut ewf, &mut k, "io.assign", Some(arg));
+        assert!(!r.ok, "{arg}: {}", r.message);
+    }
+    let before = state(&k, 104);
+    let r = same_answer(&mut ewf, &mut k, "io.assign", Some("kanal=-SPS2:DI3;geraet=-B9"));
+    assert!(r.ok && r.message.contains("verbunden"), "{}", r.message);
+    assert_ne!(state(&k, 104), before);
+    assert_eq!(apart(&k, &ewf, 104), Apart::default());
+    assert_eq!(kxcore::io::controllers(&mut ewf), kxcore::io::controllers(&mut k));
+    let used = kxcore::io::controllers(&mut k).into_iter().find(|c| c.tag == "-SPS2").unwrap();
+    assert!(used.channels.iter().any(|c| c.pin == "DI3" && c.used && c.device.contains("-B9")), "{used:?}");
+    assert!(same_answer(&mut ewf, &mut k, "io.assign", Some("kanal=-SPS2:DI3;geraet=-B9")).message.contains("belegt"));
+    assert!(exec(&mut ewf, "edit.undo").ok && exec(&mut k, "edit.undo").ok);
+    assert_eq!(state(&k, 104), before);
+    assert_eq!(apart(&k, &ewf, 104), Apart::default());
+}
+
+/// The sheets a list was written to on one store: the numbers the project keeps for `key`, and per sheet its title, its
+/// texts (with weight) and the number of lines.
+type TableState = Vec<(i64, String, Vec<(String, bool)>, usize)>;
+
+fn table_state(w: &Workspace, key: &str) -> (Vec<i64>, TableState) {
+    let marks = match &w.doc.kloxy {
+        Some(k) => kxdocs::lists::numbers_of(k, &k.table_sheets(key)),
+        None => w.doc.kp.as_ref().and_then(|p| p.table_pages.get(key).cloned()).unwrap_or_default(),
+    };
+    let sheets = marks
+        .iter()
+        .map(|n| {
+            let m = w.doc.model(*n).expect("a marked sheet");
+            (*n, w.info().pages.iter().find(|p| p.num == *n).map(|p| p.title.clone()).unwrap_or_default(), m.texts.iter().map(|t| (t.text.clone(), t.bold)).collect(), m.shapes.len())
+        })
+        .collect();
+    (marks, sheets)
+}
+
+/// A list written as table sheets is the same on both stores: the numbers kept for it, the title, texts and lines of
+/// every sheet, the answer; one undo step takes it all back, one redo brings it again, and a second run replaces the sheets.
+#[test]
+fn table_sheets_of_a_list_are_the_same_on_a_kloxy_schematic_as_on_its_original_with_undo() {
+    let _einst = kxcore::settings::SettingsHere::enter();
+    let (mut ewf, mut k, _p) = pair("kxs-tables");
+    let pages = ewf.doc.page_nums();
+    assert_eq!(pages, k.doc.page_nums());
+    for (arg, key) in [("art=bauteile;blatt=ja", "parts"), ("art=adern;blatt=ja", "adern")] {
+        let r = same_answer(&mut ewf, &mut k, "eval.list", Some(arg));
+        assert!(r.ok && r.message.contains("geschrieben"), "{arg}: {}", r.message);
+        let (a, b) = (table_state(&ewf, key), table_state(&k, key));
+        assert!(!a.0.is_empty() && a.0.iter().all(|n| !pages.contains(n)), "{arg}: new sheets {:?}", a.0);
+        assert_eq!(a, b, "{arg}");
+        assert!(a.1.iter().all(|s| s.2.iter().any(|t| t.1) && s.3 > 0), "every sheet has a header and a line under it");
+        assert!(k.flags().can_undo && k.info().dirty);
+        // again: the same sheets, no further ones
+        let all = ewf.doc.page_nums().len();
+        assert!(same_answer(&mut ewf, &mut k, "eval.list", Some(arg)).ok);
+        assert_eq!((table_state(&ewf, key), ewf.doc.page_nums().len()), (a.clone(), all));
+        assert_eq!(table_state(&k, key), a);
+        assert_eq!(k.doc.page_nums().len(), all);
+    }
+    // the steps back: both runs of both lists, then nothing is left
+    for _ in 0..4 {
+        assert!(exec(&mut ewf, "edit.undo").ok && exec(&mut k, "edit.undo").ok);
+    }
+    assert_eq!((ewf.doc.page_nums(), k.doc.page_nums()), (pages.clone(), pages.clone()));
+    assert!(table_state(&ewf, "parts").0.is_empty() && table_state(&k, "parts").0.is_empty() && table_state(&k, "adern").0.is_empty());
+    assert!(!k.flags().can_undo);
+    let first = table_state(&ewf, "parts");
+    assert!(exec(&mut ewf, "edit.redo").ok && exec(&mut k, "edit.redo").ok);
+    assert_eq!(table_state(&ewf, "parts"), table_state(&k, "parts"));
+    assert!(!table_state(&k, "parts").0.is_empty() && first.0.is_empty());
+}
+
+/// The page commands keep the marks of the lists written as table sheets, the same on both stores: moving a list sheet
+/// moves its mark, copying leaves the lists alone, removing takes the mark away (and the project record keeps no dead
+/// sheet), and every step is one undo.
+#[test]
+fn the_page_commands_keep_the_marks_of_the_table_sheets_the_same_on_both_stores() {
+    let _einst = kxcore::settings::SettingsHere::enter();
+    let (mut ewf, mut k, _p) = pair("kxs-table-pages");
+    assert!(same_answer(&mut ewf, &mut k, "eval.list", Some("art=bauteile;blatt=ja")).ok);
+    let written = table_state(&ewf, "parts");
+    assert_eq!(written, table_state(&k, "parts"));
+    let first = written.0[0];
+    let to = ewf.doc.next_page_num() + 5;
+    for w in [&mut ewf, &mut k] {
+        w.page_move(first, to).expect("moved");
+    }
+    let moved = table_state(&ewf, "parts");
+    assert_eq!(moved.0[0], to, "the mark moved with the sheet");
+    assert_eq!(moved, table_state(&k, "parts"));
+    assert_eq!(k.doc.page_nums(), ewf.doc.page_nums());
+    for w in [&mut ewf, &mut k] {
+        w.pages_copy(&[to], None, &[]).expect("copied");
+    }
+    assert_eq!((table_state(&ewf, "parts"), table_state(&k, "parts")), (moved.clone(), moved.clone()), "a copy is no list sheet");
+    for w in [&mut ewf, &mut k] {
+        w.pages_remove(&[to]).expect("removed");
+    }
+    let removed = table_state(&ewf, "parts");
+    assert!(!removed.0.contains(&to) && !removed.0.contains(&first));
+    assert_eq!(removed, table_state(&k, "parts"));
+    let kept = k.doc.kloxy.as_ref().unwrap().folder.data.project.tables.get("parts").cloned().unwrap_or_default();
+    assert_eq!(kept.len(), removed.0.len(), "the project record keeps no sheet that is gone: {kept:?}");
+    // the three steps back
+    for _ in 0..3 {
+        assert!(exec(&mut ewf, "edit.undo").ok && exec(&mut k, "edit.undo").ok);
+    }
+    assert_eq!(table_state(&ewf, "parts"), written);
+    assert_eq!(table_state(&k, "parts"), written);
+    assert_eq!(k.doc.page_nums(), ewf.doc.page_nums());
+}
+
+/// Without a data point the I/O sheets are refused alike and nothing is written.
+#[test]
+fn the_io_sheets_without_a_data_point_are_refused_on_both_stores() {
+    let _einst = kxcore::settings::SettingsHere::enter();
+    let (mut ewf, mut k, _p) = pair("kxs-io-sheets-none");
+    let r = same_answer(&mut ewf, &mut k, "io.sheets", None);
+    assert!(!r.ok && r.message.contains("Keine Datenpunkte"), "{}", r.message);
     assert!(!k.flags().can_undo && !k.info().dirty);
+}
+
+/// A list that is a list object in EWF has no table sheet, on either store.
+#[test]
+fn a_list_object_is_no_table_sheet_on_either_store() {
+    let _einst = kxcore::settings::SettingsHere::enter();
+    let (mut ewf, mut k, _p) = pair("kxs-table-object");
+    let r = same_answer(&mut ewf, &mut k, "eval.list", Some("art=klemmen;blatt=ja"));
+    assert!(!r.ok && !k.flags().can_undo, "{}", r.message);
+}
+
+/// The words an output shows, sorted: the table and the title block.
+fn words(items: &[kxmodel::draw::Item]) -> Vec<String> {
+    let mut out: Vec<String> = items
+        .iter()
+        .filter_map(|i| match &i.prim {
+            kxmodel::draw::Prim::Text { text, .. } if !text.trim().is_empty() => Some(text.clone()),
+            _ => None,
+        })
+        .collect();
+    out.sort();
+    out
+}
+
+/// The pages of the PDF of a list show what the sheets written into the project show, title block and logo included,
+/// on both stores; the PDF of a list object is laid out the same.
+#[test]
+fn the_pdf_of_a_list_shows_the_title_block_of_its_sheets_on_both_stores() {
+    let _einst = kxcore::settings::SettingsHere::enter();
+    let (mut ewf, mut k, _p) = pair("kxs-pdf-block");
+    let mut first_words = Vec::new();
+    for w in [&mut ewf, &mut k] {
+        for kind in ["adern", "geraete"] {
+            let (pages, rows) = w.doc.list_pdf_pages(kind, None).unwrap();
+            assert!(rows > 0 && !pages.is_empty(), "{kind}");
+            let first = w.doc.next_page_num();
+            let written = w.list_write(kind).unwrap();
+            assert_eq!((written.pages.len(), written.pages[0]), (pages.len(), first), "{kind}");
+            for (n, page) in pages.iter().enumerate() {
+                let sheet = w.doc.page_items(written.pages[n]);
+                assert_eq!(words(&page.items), words(&sheet), "{kind}: page {n}");
+            }
+            if kind == "adern" {
+                first_words.push(words(&pages[0].items));
+            }
+            assert!(w.undo());
+        }
+        let (terminals, _) = w.doc.list_pdf_pages("klemmen", None).unwrap();
+        assert!(!terminals.is_empty());
+    }
+    assert_eq!(first_words[0], first_words[1], "the same page on both stores");
+    assert!(first_words[0].iter().any(|t| t == "Firma AG"), "the logo is in the title block");
+}
+
+/// The I/O sheets are the same on both stores: the same sheets and texts, replaced when run again, one undo step.
+#[test]
+fn the_io_sheets_are_the_same_on_a_kloxy_schematic_as_on_its_original() {
+    let _einst = kxcore::settings::SettingsHere::enter();
+    let (mut ewf, mut k, _p) = pair_with("kxs-io-sheets", |w| {
+        assert!(kxcore::exec_arg(w, "proj.tagrule", Some("nummer")).ok);
+        add_controller(w);
+        add_free_channel(w);
+    });
+    let pages = ewf.doc.page_nums();
+    let r = same_answer(&mut ewf, &mut k, "io.sheets", None);
+    assert!(r.ok && r.message.contains("E/A-Liste auf Blatt"), "{}", r.message);
+    // the data point list is the same on both stores
+    let points = (listed(&mut ewf, "datenpunkte"), listed(&mut k, "datenpunkte"));
+    assert!(points.0.as_ref().is_ok_and(|d| !d.2.is_empty()), "{:?}", points.0.as_ref().map(|d| d.2.len()));
+    assert_eq!(points.0, points.1);
+    let (a, b) = (table_state(&ewf, "io"), table_state(&k, "io"));
+    assert!(!a.0.is_empty() && a.1[0].2.iter().any(|t| t.0 == "Datenpunkt" && t.1), "{:?}", a.1[0].2);
+    assert!(a.1.iter().any(|s| s.2.iter().any(|t| t.0.contains("-SPS"))), "the controller in the channel column");
+    assert_eq!(a, b);
+    // wrong input is refused alike and changes nothing
+    for arg in ["erstes=abc", "form=C:/gibt/es/nicht.ewp"] {
+        let r = same_answer(&mut ewf, &mut k, "io.sheets", Some(arg));
+        assert!(!r.ok, "{arg}: {}", r.message);
+    }
+    assert_eq!(table_state(&k, "io"), b);
+    // again: replaced; then back to the controllers and the wire, and to the start
+    let sheets = ewf.doc.page_nums().len();
+    assert!(same_answer(&mut ewf, &mut k, "io.sheets", None).ok);
+    assert_eq!((table_state(&ewf, "io"), ewf.doc.page_nums().len()), (b.clone(), sheets));
+    assert_eq!((table_state(&k, "io"), k.doc.page_nums().len()), (b, sheets));
+    for _ in 0..2 {
+        assert!(exec(&mut ewf, "edit.undo").ok && exec(&mut k, "edit.undo").ok);
+    }
+    assert_eq!((ewf.doc.page_nums(), k.doc.page_nums()), (pages.clone(), pages));
+    assert!(table_state(&k, "io").0.is_empty() && table_state(&ewf, "io").0.is_empty());
+}
+
+/// Wires arranged on both stores come out the same (wires and dots), and one undo step takes the arranging back.
+#[test]
+fn wires_are_arranged_on_a_kloxy_schematic_as_on_its_original() {
+    use super::twin_commands::{draw_untidy_wires, free_spot, PAGE};
+    let _einst = kxcore::settings::SettingsHere::enter();
+    let (mut ewf, mut k, _p) = pair("kxs-arrange");
+    let at = free_spot(&ewf);
+    for w in [&mut ewf, &mut k] {
+        draw_untidy_wires(w, at);
+    }
+    let drawn = apart(&k, &ewf, PAGE);
+    assert_eq!(drawn, Apart::default(), "drawn the same");
+    let before = wires(&k, PAGE).len();
+    let r = same_answer(&mut ewf, &mut k, "arr.wires", None);
+    assert!(r.ok && r.message.contains("Leitungen geordnet"), "{}", r.message);
+    assert!(wires(&k, PAGE).len() < before, "doubled and joined pieces are gone");
+    assert_eq!(apart(&k, &ewf, PAGE), Apart::default(), "arranged the same");
+    // arranged once, nothing more to do
+    let again = same_answer(&mut ewf, &mut k, "arr.wires", None);
+    assert!(again.message.contains("schon sauber"), "{}", again.message);
+    // the arranging is one step, the drawing another
+    for w in [&mut ewf, &mut k] {
+        assert!(exec(w, "edit.undo").ok);
+    }
+    assert_eq!(wires(&k, PAGE).len(), before);
+    assert_eq!(apart(&k, &ewf, PAGE), Apart::default(), "undone the same");
+}
+
+/// The terminal plan of a kloxy schematic is never apart from its wiring; `term.plan` leaves the sheets as on its original
+/// and has the EWF project rebuild its plan when the twin is saved.
+#[test]
+fn the_terminal_plan_leaves_the_sheets_of_a_kloxy_schematic_as_those_of_its_original() {
+    let _einst = kxcore::settings::SettingsHere::enter();
+    let (mut ewf, mut k, _p) = pair("kxs-termplan");
+    let r = exec(&mut ewf, "term.plan");
+    assert!(r.ok, "{}", r.message);
+    let r = exec(&mut k, "term.plan");
+    assert!(r.ok && r.changed.is_empty(), "{}", r.message);
+    for num in k.doc.page_nums() {
+        assert_eq!(apart(&k, &ewf, num), Apart::default(), "sheet {num}");
+    }
 }

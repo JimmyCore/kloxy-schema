@@ -11,12 +11,22 @@ use std::path::Path;
 
 const PAGE: i64 = 102;
 
-fn switch(on: bool) {
+pub(crate) fn switch(on: bool) {
     kxcore::settings::update(&serde_json::json!({ "sheet": { "work_on_kloxy": on } })).expect("settings");
 }
 
+/// [`switch`] for a test that works in a company folder of its own (`CompanyDirHere`): the settings update drops the
+/// folder of the thread, so it is entered again. Hold the markers as long as the folder is needed; when they end, the
+/// thread has the folder it had before.
+pub(crate) fn switch_in_firm(on: bool) -> (kxcore::projdata::CompanyDirHere, kxcore::projdata::CompanyDirHere) {
+    let firm = kxcore::projdata::company_dir();
+    let outer = kxcore::projdata::CompanyDirHere::enter(firm.clone());
+    switch(on);
+    (kxcore::projdata::CompanyDirHere::enter(firm), outer)
+}
+
 /// Every file under `dir` by relative name.
-fn snapshot(dir: &Path) -> BTreeMap<String, Vec<u8>> {
+pub(crate) fn snapshot(dir: &Path) -> BTreeMap<String, Vec<u8>> {
     fn walk(root: &Path, dir: &Path, out: &mut BTreeMap<String, Vec<u8>>) {
         for e in std::fs::read_dir(dir).unwrap().flatten() {
             if e.path().is_dir() {
@@ -31,7 +41,7 @@ fn snapshot(dir: &Path) -> BTreeMap<String, Vec<u8>> {
     out
 }
 
-fn changed(a: &BTreeMap<String, Vec<u8>>, b: &BTreeMap<String, Vec<u8>>) -> Vec<String> {
+pub(crate) fn changed(a: &BTreeMap<String, Vec<u8>>, b: &BTreeMap<String, Vec<u8>>) -> Vec<String> {
     a.keys().chain(b.keys()).collect::<std::collections::BTreeSet<_>>().into_iter().filter(|n| a.get(*n) != b.get(*n)).cloned().collect()
 }
 
@@ -220,6 +230,120 @@ fn a_device_moved_in_macschema_is_taken_over_when_the_project_opens() {
     assert_eq!(Workspace::open(p.path()).doc.twin.as_ref().unwrap().state, kxadapter::ewf::TwinState::Reused);
 }
 
+/// The EWF project edited the way MacSchema would: a text logo and a row in its sidecar.
+fn logo_in_macschema(ewf: &Path, name: &str) {
+    use kxsdk::project::sidecar::{schema_path, sidecar_path, Attribute, KProject, Target};
+    let mut s = Session::open(ewf).unwrap();
+    assert!(s.set_text_logo(&kxewf::session::TextLogo { lines: vec![name.into()], size: 22.0, bold: true }));
+    s.save().unwrap();
+    let path = sidecar_path(&schema_path(&s).unwrap());
+    let mut kp = KProject::load(&path).unwrap_or_default();
+    kp.attributes.push(Attribute { label: "Bauherr".into(), value: name.into(), target: Target::None });
+    kp.save(&path).unwrap();
+}
+
+#[test]
+fn a_logo_and_an_attribute_set_in_macschema_are_taken_over_when_the_project_opens() {
+    let _settings = SettingsHere::enter();
+    switch(true);
+    let p = kxtest::Projekt::mehrzweckhalle("twin-reread-logo");
+    assert!(Workspace::open(p.path()).doc.kloxy.as_ref().unwrap().logo().is_some(), "the sample has its text logo");
+    logo_in_macschema(p.path(), "Neue AG");
+    let w = Workspace::open(p.path());
+    let notice = w.info().notice.expect("a notice");
+    assert!(notice.contains("übernommen: Attribute, Logo") || notice.contains("übernommen: Logo"), "{notice}");
+    let k = w.doc.kloxy.as_ref().unwrap();
+    assert!(matches!(k.logo(), Some(kxkxp::file::LogoRec::Text { lines, .. }) if lines == &["Neue AG"]), "{:?}", k.logo());
+    assert!(k.attributes().is_some_and(|a| a.iter().any(|r| r.label == "Bauherr" && r.value == "Neue AG")), "{:?}", k.attributes());
+    assert!(w.info().dirty, "what came over is not saved yet");
+}
+
+#[test]
+fn a_logo_set_in_macschema_and_in_kloxy_stays_the_one_of_kloxy_and_is_named() {
+    let _settings = SettingsHere::enter();
+    switch(true);
+    let p = kxtest::Projekt::mehrzweckhalle("twin-reread-logo-both");
+    let firm = kxtest::Temp::new("twin-reread-logo-both-dir");
+    let _firm = kxcore::projdata::CompanyDirHere::enter(firm.path());
+    let profile = kxsdk::standard::company::CompanyProfile { logo_lines: vec!["Kloxy AG".into()], ..Default::default() };
+    profile.save(firm.path()).unwrap();
+    let mut w = Workspace::open(p.path());
+    assert!(kxcore::exec_arg(&mut w, "proj.company", Some("anwenden")).ok);
+    save_twin_only(&mut w);
+    drop(w);
+    logo_in_macschema(p.path(), "Ewf AG");
+    let w = Workspace::open(p.path());
+    let notice = w.info().notice.expect("a notice");
+    assert!(notice.contains("Das Logo wurde in beiden Projekten geändert"), "{notice}");
+    assert!(matches!(w.doc.kloxy.as_ref().unwrap().logo(), Some(kxkxp::file::LogoRec::Text { lines, .. }) if lines == &["Kloxy AG"]));
+}
+
+/// The project file of the EWF project edited the way MacSchema would, and its numbering kind switched off.
+fn settings_in_macschema(ewf: &Path) {
+    use kxsdk::project::sidecar::{schema_path, sidecar_path, KProject};
+    let mut s = Session::open(ewf).unwrap();
+    assert!(kxsdk::pathtags::set_mode(&mut s, "knn"));
+    s.save().unwrap();
+    let path = sidecar_path(&schema_path(&s).unwrap());
+    let mut kp = KProject::load(&path).unwrap_or_default();
+    kp.tag_rule = String::new();
+    kp.tag_reorder = true;
+    kp.tag_profile = "81346-2009".into();
+    kp.anlagen.insert("H12".into(), "Heizgruppe Nord".into());
+    kp.save(&path).unwrap();
+}
+
+#[test]
+fn names_profile_and_path_rule_set_in_macschema_are_taken_over_when_the_project_opens() {
+    let _settings = SettingsHere::enter();
+    switch(true);
+    let p = kxtest::Projekt::mehrzweckhalle("twin-reread-settings");
+    drop(Workspace::open(p.path()));
+    settings_in_macschema(p.path());
+    let w = Workspace::open(p.path());
+    let notice = w.info().notice.expect("a notice");
+    for named in ["Anlagen und Orte", "Buchstabenprofil", "Kennzeichnung nach Pfad"] {
+        assert!(notice.contains(named), "{named}: {notice}");
+    }
+    let k = w.doc.kloxy.as_ref().unwrap();
+    assert_eq!(k.levels().plant_names.get("H12").map(String::as_str), Some("Heizgruppe Nord"));
+    assert_eq!(k.tag_profile(), "81346-2009");
+    assert!(k.path_settings().is_some_and(|r| r.off && r.reorder), "{:?}", k.path_settings());
+    assert!(w.info().dirty, "what came over is not saved yet");
+}
+
+#[test]
+fn a_name_changed_only_in_the_project_file_of_the_ewf_project_is_taken_over_too() {
+    use kxsdk::project::sidecar::{sidecar_path, KProject};
+    let _settings = SettingsHere::enter();
+    switch(true);
+    let p = kxtest::Projekt::mehrzweckhalle("twin-reread-sidecar");
+    drop(Workspace::open(p.path()));
+    let path = sidecar_path(p.path());
+    let mut kp = KProject::load(&path).unwrap_or_default();
+    kp.locations.insert("B1".into(), "A".into());
+    kp.save(&path).unwrap();
+    let w = Workspace::open(p.path());
+    assert!(w.info().notice.is_some_and(|n| n.contains("Anlagen und Orte")));
+    assert_eq!(w.doc.kloxy.as_ref().unwrap().levels().place_parents.get("B1").map(String::as_str), Some("A"));
+}
+
+#[test]
+fn a_path_rule_changed_in_macschema_and_in_kloxy_stays_the_one_of_kloxy_and_is_named() {
+    let _settings = SettingsHere::enter();
+    switch(true);
+    let p = kxtest::Projekt::mehrzweckhalle("twin-reread-rule-both");
+    let mut w = Workspace::open(p.path());
+    assert!(kxcore::exec_arg(&mut w, "proj.tagrule", Some("index=neu")).ok);
+    save_twin_only(&mut w);
+    drop(w);
+    settings_in_macschema(p.path());
+    let w = Workspace::open(p.path());
+    let notice = w.info().notice.expect("a notice");
+    assert!(notice.contains("Die Regel der Kennzeichnung nach Pfad wurde in beiden Projekten geändert"), "{notice}");
+    assert!(w.doc.kloxy.as_ref().unwrap().path_settings().is_some_and(|r| !r.off && r.reorder));
+}
+
 /// A sheet that was changed in kloxy (saved in the twin only) and in MacSchema: opened, with the conflict.
 fn conflict(tag: &str) -> (kxtest::Projekt, Workspace, ElementId, kxmodel::P) {
     let p = kxtest::Projekt::mehrzweckhalle(tag);
@@ -332,4 +456,30 @@ fn restoring_a_version_of_an_ewf_project_does_not_turn_it_into_a_twin() {
     switch(true);
     w.ver_restore(&root).unwrap();
     assert!(w.doc.session.is_some() && w.doc.twin.is_none() && !kxadapter::ewf::twin_path(p.path()).exists());
+}
+
+#[test]
+fn a_lock_set_on_the_twin_is_there_when_the_ewf_project_opens_directly_and_goes_with_undo() {
+    let _settings = SettingsHere::enter();
+    switch(true);
+    let p = kxtest::Projekt::mehrzweckhalle("twin-lock");
+    let mut w = Workspace::open(p.path());
+    let (id, _) = motor(&w);
+    w.select_ids(PAGE, [id]);
+    let r = kxcore::exec(&mut w, "mod.lock");
+    assert!(r.ok, "{}", r.message);
+    let locked = w.doc.locked_set(PAGE).len();
+    assert!(locked > 0 && w.info().dirty);
+    w.save().expect("saved");
+    // the EWF project read directly has the device locked, as a person would see it there
+    switch(false);
+    let plain = Workspace::open(p.path());
+    assert!(plain.doc.session.is_some());
+    assert_eq!(plain.doc.locked_set(PAGE).len(), locked);
+    assert!(plain.doc.locked_set(PAGE).contains(&id));
+    // undo takes the lock back on the twin; the next save removes it from the EWF project too
+    assert!(kxcore::exec(&mut w, "edit.undo").ok);
+    assert!(w.doc.locked_set(PAGE).is_empty());
+    w.save().expect("saved");
+    assert!(Workspace::open(p.path()).doc.locked_set(PAGE).is_empty(), "the lock file went with it");
 }

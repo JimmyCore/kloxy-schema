@@ -212,7 +212,7 @@ pub fn put_rails<S: Schematic + ?Sized>(s: &mut S, page: i64, missing: &[Rail], 
 }
 
 /// Places break point `sym` of rail `name` at `at`, with the tag of its counterpart, and names its connection.
-fn put_break<S: Schematic + ?Sized>(s: &mut S, (page, sheet): (i64, SheetId), sym: &Symbol, at: P, name: &str, onward: bool) {
+pub fn put_break<S: Schematic + ?Sized>(s: &mut S, (page, sheet): (i64, SheetId), sym: &Symbol, at: P, name: &str, onward: bool) {
     let points = s.break_points();
     let tag = breaks::tag_source(&points, page, name, onward).map(|p| p.tag.clone()).filter(|t| !t.is_empty());
     let Ok(done) = s.apply(&Edit::Place { sheet, symbol: sym.clone(), at, tag, turn: vec![], splice: Splice::default() }) else { return };

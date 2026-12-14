@@ -372,12 +372,20 @@ pub fn bands_rec(b: &SheetBands) -> file::Bands {
 }
 
 pub fn conductor(c: &file::ConductorRec) -> ConductorAttrs {
-    ConductorAttrs { cross_section_mm2: c.cross_section_mm2.as_ref().map(|k| known(k, |x| *x)), color: c.color.as_ref().and_then(|k| known_opt(k, |code| CoreColor::from_code(code))) }
+    ConductorAttrs {
+        cross_section_mm2: c.cross_section_mm2.as_ref().map(|k| known(k, |x| *x)),
+        color: c.color.as_ref().and_then(|k| known_opt(k, |code| CoreColor::from_code(code))),
+        core: c.core.as_ref().map(|k| known(k, |r| kxmodel::CoreRef { cable: kxmodel::CableId::from_i64(r.cable), core: r.core.clone() })),
+    }
 }
 
 /// `None` when the conductor has no attribute.
 pub fn conductor_rec(c: &ConductorAttrs) -> Option<file::ConductorRec> {
-    let rec = file::ConductorRec { cross_section_mm2: c.cross_section_mm2.as_ref().map(|k| known_rec(k, |x| *x)), color: c.color.as_ref().map(|k| known_rec(k, |c| c.code().to_string())) };
+    let rec = file::ConductorRec {
+        cross_section_mm2: c.cross_section_mm2.as_ref().map(|k| known_rec(k, |x| *x)),
+        color: c.color.as_ref().map(|k| known_rec(k, |c| c.code().to_string())),
+        core: c.core.as_ref().map(|k| known_rec(k, |r| file::CoreRefRec { cable: r.cable.as_i64(), core: r.core.clone() })),
+    };
     (rec != file::ConductorRec::default()).then_some(rec)
 }
 
@@ -436,25 +444,25 @@ fn cable_end_rec(e: &kxmodel::CableEnd) -> file::CableEnd {
 
 /// A cable as its record; its placements name it.
 pub fn cable_rec(cable: &kxmodel::Cable) -> file::CableRec {
-    let c = &cable.attrs;
-    file::CableRec {
-        id: cable.id.as_i64(),
-        tag: cable.tag.clone(),
-        plant: cable.plant.clone(),
-        place: cable.place.clone(),
-        article: c.article.as_ref().map(|k| known_rec(k, |x| x.clone())),
-        text: c.text.as_ref().map(|k| known_rec(k, |x| x.clone())),
-        cores: c.cores.as_ref().map(|k| known_rec(k, |x| *x)),
-        cross_section_mm2: c.cross_section_mm2.as_ref().map(|k| known_rec(k, |x| *x)),
-        shielded: c.shielded.as_ref().map(|k| known_rec(k, |x| *x)),
-        from: c.from.as_ref().map(|k| known_rec(k, cable_end_rec)),
-        to: c.to.as_ref().map(|k| known_rec(k, cable_end_rec)),
-        length_m: c.length_m.as_ref().map(|k| known_rec(k, |x| *x)),
-        laying: c.laying.as_ref().map(|k| known_rec(k, |x| x.clone())),
-        purpose: c.purpose.as_ref().map(|k| known_rec(k, |x| x.clone())),
-        outer_diameter_mm: c.outer_diameter_mm.as_ref().map(|k| known_rec(k, |x| *x)),
-        core_list: cable.cores.iter().map(core_rec).collect(),
-    }
+    let mut rec = file::CableRec { id: cable.id.as_i64(), tag: cable.tag.clone(), plant: cable.plant.clone(), place: cable.place.clone(), ..file::CableRec::default() };
+    put_cable_data(&mut rec, &cable.attrs, &cable.cores);
+    rec
+}
+
+/// Writes the data of a cable and of its single cores into its record; id, tag, plant and place stay.
+pub fn put_cable_data(rec: &mut file::CableRec, c: &CableAttrs, cores: &[kxmodel::Core]) {
+    rec.article = c.article.as_ref().map(|k| known_rec(k, |x| x.clone()));
+    rec.text = c.text.as_ref().map(|k| known_rec(k, |x| x.clone()));
+    rec.cores = c.cores.as_ref().map(|k| known_rec(k, |x| *x));
+    rec.cross_section_mm2 = c.cross_section_mm2.as_ref().map(|k| known_rec(k, |x| *x));
+    rec.shielded = c.shielded.as_ref().map(|k| known_rec(k, |x| *x));
+    rec.from = c.from.as_ref().map(|k| known_rec(k, cable_end_rec));
+    rec.to = c.to.as_ref().map(|k| known_rec(k, cable_end_rec));
+    rec.length_m = c.length_m.as_ref().map(|k| known_rec(k, |x| *x));
+    rec.laying = c.laying.as_ref().map(|k| known_rec(k, |x| x.clone()));
+    rec.purpose = c.purpose.as_ref().map(|k| known_rec(k, |x| x.clone()));
+    rec.outer_diameter_mm = c.outer_diameter_mm.as_ref().map(|k| known_rec(k, |x| *x));
+    rec.core_list = cores.iter().map(core_rec).collect();
 }
 
 pub fn channel(c: &file::ChannelRec) -> ChannelAttrs {
@@ -490,7 +498,8 @@ mod tests {
         for k in [TableKind::Work, TableKind::List(ListOf::Terminals)] {
             assert_eq!(table_kind(table_kind_rec(k)), k);
         }
-        let c = ConductorAttrs { cross_section_mm2: Some(Known::set(2.5)), color: Some(Known::estimated(CoreColor::GreenYellow)) };
+        let core = kxmodel::CoreRef { cable: kxmodel::CableId::from_i64(14), core: "3".into() };
+        let c = ConductorAttrs { cross_section_mm2: Some(Known::set(2.5)), color: Some(Known::estimated(CoreColor::GreenYellow)), core: Some(Known::set(core)) };
         assert_eq!(conductor(&conductor_rec(&c).unwrap()), c);
         assert!(conductor_rec(&ConductorAttrs::default()).is_none());
         let ch = ChannelAttrs { address: Some(Known::stored("AS1.DI00".into())), class: Some(Known::estimated(IoClass::Ai)), signal: Some(Known::set(Signal::Ma4to20)) };

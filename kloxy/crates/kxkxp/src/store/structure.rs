@@ -2,7 +2,7 @@
 //! the kind of a sheet the user chose.
 
 use super::Project;
-use crate::file::Levels;
+use crate::file::{AttributeRec, Levels, LogoRec};
 use crate::map;
 use kxmodel::edit::EditError;
 use kxmodel::{Known, SheetId, SheetKind};
@@ -16,6 +16,16 @@ impl Project {
     /// Replaces the names of the plants and places; returns whether that changed anything.
     pub fn set_levels(&mut self, levels: Levels) -> bool {
         std::mem::replace(&mut self.folder.data.project.levels, levels.clone()) != levels
+    }
+
+    /// The letter profile the tags follow (`din40719`, `81346-2009`); empty is DIN 40719.
+    pub fn tag_profile(&self) -> &str {
+        &self.folder.data.project.tag_profile
+    }
+
+    /// Sets the letter profile; returns whether that changed anything.
+    pub fn set_tag_profile(&mut self, id: &str) -> bool {
+        std::mem::replace(&mut self.folder.data.project.tag_profile, id.to_string()) != id
     }
 
     /// The three project texts the forms show (project number, name, and addition).
@@ -32,6 +42,66 @@ impl Project {
         self.load_all().map_err(super::book::read_error)?;
         self.refresh_fields(None)?;
         Ok(true)
+    }
+
+    /// The attributes of the project besides its three texts; `None` while the project has set none.
+    pub fn attributes(&self) -> Option<&[AttributeRec]> {
+        self.folder.data.project.attributes.as_deref()
+    }
+
+    /// Replaces the attributes; returns whether that changed anything. Writing them into the free fields of the forms is
+    /// the caller's: it names the field and the text through the operations.
+    pub fn set_attributes(&mut self, attributes: Vec<AttributeRec>) -> bool {
+        let new = Some(attributes);
+        std::mem::replace(&mut self.folder.data.project.attributes, new.clone()) != new
+    }
+
+    /// The PLC record of the project; `None` while it has none.
+    pub fn plc(&self) -> Option<&kxmodel::PlcRecord> {
+        self.folder.data.project.plc.as_ref()
+    }
+
+    /// Sets the PLC record (an empty one takes it away); returns whether that changed anything.
+    pub fn set_plc(&mut self, plc: kxmodel::PlcRecord) -> bool {
+        let new = (!plc.is_empty()).then_some(plc);
+        std::mem::replace(&mut self.folder.data.project.plc, new.clone()) != new
+    }
+
+    /// The sheets the list `key` was written on (`devices`, `io`, `parts`), in order; a sheet the book no longer has is left out.
+    pub fn table_sheets(&self, key: &str) -> Vec<SheetId> {
+        let book = &self.folder.data.project.sheets;
+        self.folder.data.project.tables.get(key).into_iter().flatten().filter(|id| book.iter().any(|s| s.id == **id)).map(|id| SheetId::from_u32(*id)).collect()
+    }
+
+    /// Sets the sheets of the list `key` (none takes the list away); returns whether that changed anything.
+    pub fn set_table_sheets(&mut self, key: &str, sheets: &[SheetId]) -> bool {
+        let tables = &mut self.folder.data.project.tables;
+        let ids: Vec<u32> = sheets.iter().map(|s| s.as_u32()).collect();
+        if ids.is_empty() {
+            return tables.remove(key).is_some();
+        }
+        tables.insert(key.to_string(), ids.clone()).as_ref() != Some(&ids)
+    }
+
+    /// The cabinet views and the sizes of the device types of the project; `None` while it has none.
+    pub fn cabinets(&self) -> Option<&kxmodel::Cabinets> {
+        self.folder.data.project.cabinets.as_ref()
+    }
+
+    /// Sets the cabinet views (empty ones take them away); returns whether that changed anything.
+    pub fn set_cabinets(&mut self, cabinets: kxmodel::Cabinets) -> bool {
+        let new = (!cabinets.is_empty()).then_some(cabinets);
+        std::mem::replace(&mut self.folder.data.project.cabinets, new.clone()) != new
+    }
+
+    /// The logo the forms show; `None` while the project has none.
+    pub fn logo(&self) -> Option<&LogoRec> {
+        self.folder.data.project.logo.as_ref()
+    }
+
+    /// Sets the logo (`None` takes it away); returns whether that changed anything. The caller has the sheets drawn again.
+    pub fn set_logo(&mut self, logo: Option<LogoRec>) -> bool {
+        std::mem::replace(&mut self.folder.data.project.logo, logo.clone()) != logo
     }
 
     /// Sets the kind of `sheet` by choice (`Some`) or leaves it to be estimated from the drawing (`None`); returns

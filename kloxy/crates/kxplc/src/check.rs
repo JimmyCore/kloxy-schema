@@ -14,10 +14,12 @@
 
 use crate::assign::{check_use_in, module_type, Demand};
 use crate::catalog::{family, Catalog};
-use crate::layout::{layout, WATCHDOG_BASE};
+use crate::device_type::{from_module, BUS_5V, BUS_VPLUS};
+use crate::layout::{layout, Layout, WATCHDOG_BASE};
 use crate::model::{Lifecycle, ModuleType, Rule, Watchdog};
-use crate::project::PlcProject;
+use crate::project::{PlcProject, Station};
 use crate::signal::IoClass;
+use kxcatalog::{check_seats, BusUse, DeviceType, SeatProblem, Seating};
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
@@ -176,16 +178,15 @@ pub fn check(cat: &Catalog, proj: &PlcProject, ctx: &CheckContext) -> Vec<Findin
             out.push(Finding::new("PLC002", Severity::Error, format!("{}: E-Line-Module haben keine Steckplätze.", st.tag)).at(st.id, None, None));
         }
 
-        // modules in slots
-        let mut seen: HashMap<u16, usize> = HashMap::new();
+        // modules in slots: slot fit and bus sums come from the one check of the general slot model
+        let seats = seating(cat, st, &l);
         for p in &st.modules {
-            *seen.entry(p.slot).or_default() += 1;
             let Some(m) = cat.get(&p.typ) else {
                 out.push(Finding::new("PLC001", Severity::Error, format!("{} Steckplatz {}: {} ist im Katalog nicht bekannt.", st.tag, p.slot, p.typ)).at(st.id, Some(p.slot), None));
                 continue;
             };
             note_type(m, st.id, Some(p.slot), &mut out, &mut draft_types);
-            if !m.kind.slotted() {
+            if seats.not_a_card.contains(&p.slot) {
                 out.push(Finding::new("PLC004", Severity::Error, format!("{} Steckplatz {}: {} gehört in keinen Steckplatz.", st.tag, p.slot, m.typ)).at(st.id, Some(p.slot), None));
             } else if !fam.io_from.contains(&m.family.as_str()) {
                 out.push(Finding::new("PLC004", Severity::Error, format!("{} Steckplatz {}: {} passt nicht in eine {} ({}).", st.tag, p.slot, m.typ, fam.name, fam.io_from.join(", "))).at(
@@ -193,6 +194,9 @@ pub fn check(cat: &Catalog, proj: &PlcProject, ctx: &CheckContext) -> Vec<Findin
                     Some(p.slot),
                     None,
                 ));
+            }
+            if seats.wrong_kind.contains(&p.slot) {
+                out.push(Finding::new("PLC004", Severity::Error, format!("{} Steckplatz {}: {} passt nicht in diesen Steckplatz.", st.tag, p.slot, m.typ)).at(st.id, Some(p.slot), None));
             }
             match l.slot(p.slot) {
                 None => out.push(Finding::new("PLC002", Severity::Error, format!("{}: Steckplatz {} gibt es nicht ({} Steckplätze).", st.tag, p.slot, l.slot_count())).at(st.id, Some(p.slot), None)),
@@ -241,36 +245,27 @@ pub fn check(cat: &Catalog, proj: &PlcProject, ctx: &CheckContext) -> Vec<Findin
         if l.rio {
             check_settings(head, &st.head_settings, st.id, Some(0), &st.tag, &mut out);
         }
-        for (slot, n) in seen {
-            if n > 1 {
-                out.push(Finding::new("PLC003", Severity::Error, format!("{}: Steckplatz {slot} ist {n}-mal belegt.", st.tag)).at(st.id, Some(slot), None));
-            }
+        for (slot, n) in &seats.doubled {
+            out.push(Finding::new("PLC003", Severity::Error, format!("{}: Steckplatz {slot} ist {n}-mal belegt.", st.tag)).at(st.id, Some(*slot), None));
         }
 
         // bus current per unit (CPU or holder)
         if !l.rio {
             let mut unknown_budget = false;
-            for (ui, u) in l.units.iter().enumerate() {
-                let mods: Vec<&ModuleType> = st.modules.iter().filter(|p| l.slot(p.slot).is_some_and(|s| s.unit == ui)).filter_map(|p| cat.get(&p.typ)).collect();
-                if mods.is_empty() {
-                    continue;
-                }
-                for (name, budget, sum, missing) in [
-                    ("+5 V", u.budget_5v, mods.iter().filter_map(|m| m.bus_5v).sum::<u32>(), mods.iter().filter(|m| m.bus_5v.is_none()).count()),
-                    ("V+", u.budget_vplus, mods.iter().filter_map(|m| m.bus_vplus).sum::<u32>(), mods.iter().filter(|m| m.bus_vplus.is_none()).count()),
-                ] {
-                    match budget {
-                        Some(b) if sum > b => out.push(
-                            Finding::new("PLC008", Severity::Error, format!("{} {}: Busstrom {name} {sum} mA, verfügbar {b} mA.", st.tag, u.typ))
-                                .at(st.id, None, None)
-                                .cite("27-600 ENG10, 5.1.2/5.1.3/6.1.2"),
-                        ),
-                        Some(_) if missing > 0 => out.push(
-                            Finding::new("PLC009", Severity::Info, format!("{} {}: Busstrom {name} von {missing} Modul(en) unbekannt, Summe unvollständig.", st.tag, u.typ)).at(st.id, None, None),
-                        ),
-                        Some(_) => {}
-                        None => unknown_budget = true,
-                    }
+            for b in &seats.buses {
+                let u = &l.units[b.carrier.1];
+                let name = if b.bus == BUS_5V { "+5 V" } else { "V+" };
+                match b.budget {
+                    Some(max) if b.drawn > max => out.push(
+                        Finding::new("PLC008", Severity::Error, format!("{} {}: Busstrom {name} {} mA, verfügbar {max} mA.", st.tag, u.typ, b.drawn))
+                            .at(st.id, None, None)
+                            .cite("27-600 ENG10, 5.1.2/5.1.3/6.1.2"),
+                    ),
+                    Some(_) if b.unknown > 0 => out.push(
+                        Finding::new("PLC009", Severity::Info, format!("{} {}: Busstrom {name} von {} Modul(en) unbekannt, Summe unvollständig.", st.tag, u.typ, b.unknown)).at(st.id, None, None),
+                    ),
+                    Some(_) => {}
+                    None => unknown_budget = true,
                 }
             }
             if unknown_budget {
@@ -410,6 +405,53 @@ pub fn check(cat: &Catalog, proj: &PlcProject, ctx: &CheckContext) -> Vec<Findin
         out.push(Finding::new("PLC018", Severity::Info, format!("Daten von {t} sind noch nicht von Hand gegen das Herstellerdokument geprüft.")));
     }
     out.sort_by(|a, b| a.severity.cmp(&b.severity).then_with(|| a.station.cmp(&b.station)).then_with(|| a.slot.cmp(&b.slot)));
+    out
+}
+
+/// What the one slot check of the general model finds on a station, by global slot.
+struct Seats {
+    not_a_card: BTreeSet<u16>,
+    wrong_kind: BTreeSet<u16>,
+    /// slots with several cards, and how many
+    doubled: Vec<(u16, usize)>,
+    /// the bus sums per unit (carrier key `(false, unit)`), in unit order
+    buses: Vec<BusUse<(bool, usize)>>,
+}
+
+/// The modules of the station as seats in its units (CPU and holders, slots numbered within each unit), checked by
+/// [`kxcatalog::check_seats`]. A slot the units do not have is a slot of the first unit that no slot of it carries.
+fn seating(cat: &Catalog, st: &Station, l: &Layout) -> Seats {
+    let mut types: HashMap<(bool, usize), DeviceType> = HashMap::new();
+    for (ui, u) in l.units.iter().enumerate() {
+        if let Some(m) = cat.get(&u.typ) {
+            types.insert((false, ui), from_module(m));
+        }
+    }
+    let mut seats = Vec::new();
+    for p in &st.modules {
+        if let Some(m) = cat.get(&p.typ) {
+            types.insert((true, p.slot as usize), from_module(m));
+        }
+        let (carrier, slot) = match l.slot(p.slot) {
+            Some(info) => (info.unit, p.slot.saturating_sub(l.units[info.unit].first_slot)),
+            None => (0, p.slot),
+        };
+        seats.push(Seating { card: (true, p.slot as usize), carrier: (false, carrier), slot: slot.to_string() });
+    }
+    let report = check_seats(&seats, &types, &[BUS_5V, BUS_VPLUS]);
+    let mut out = Seats { not_a_card: BTreeSet::new(), wrong_kind: BTreeSet::new(), doubled: Vec::new(), buses: report.buses };
+    for p in report.problems {
+        match p {
+            SeatProblem::NotACard { card, .. } => {
+                out.not_a_card.insert(card.1 as u16);
+            }
+            SeatProblem::WrongKind { card, .. } => {
+                out.wrong_kind.insert(card.1 as u16);
+            }
+            SeatProblem::Doubled { cards, .. } => out.doubled.push((cards[0].1 as u16, cards.len())),
+            SeatProblem::NoSlot { .. } => {}
+        }
+    }
     out
 }
 

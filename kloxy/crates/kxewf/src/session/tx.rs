@@ -105,6 +105,16 @@ impl Tx {
         self.pages.iter().any(|p| p.0 == page)
     }
 
+    /// The sheets (number, title) at the start.
+    pub fn sheets(&self) -> Vec<(i64, String)> {
+        self.pages.clone()
+    }
+
+    /// The model of sheet `page` at the start; `None` for a sheet that did not exist then.
+    pub fn model(&self, s: &Session, page: i64) -> Option<Arc<Sheet>> {
+        self.base_model(s, page)
+    }
+
     /// The state at the start.
     pub fn start(&self) -> &Snapshot {
         &self.base

@@ -16,6 +16,12 @@ pub struct ProposalSlot {
     /// the changes of the project file the AI made in the proposal: discarding takes them back, accepting keeps them
     /// in the step of the proposal
     pub(crate) project: Vec<kxproject::Delta>,
+    /// whether the document had unsaved changes and its last undo step when the proposal began (a kloxy project): a
+    /// discarded proposal leaves them as they were, if the user did nothing since
+    pub(crate) started_unsaved: bool,
+    pub(crate) started_at: u64,
+    /// the devices whose tag the AI typed in the proposal: discarding gives them back to the path rule
+    pub(crate) fixed: Vec<kxmodel::DeviceId>,
 }
 
 impl ProposalSlot {

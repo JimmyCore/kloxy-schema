@@ -44,7 +44,7 @@ pub(super) fn set_foreign(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
 fn store_attrs(w: &mut Workspace, dev: DeviceId, attrs: &kxmodel::DeviceAttrs) -> Result<(), String> {
     let page = w.view.sel_page();
     w.doc.set_device_attrs(page, dev, attrs).map_err(|e| e.to_string())?;
-    let _ = crate::plant::io::save_kp(w);
+    crate::plant::io::kp_changed(w);
     Ok(())
 }
 

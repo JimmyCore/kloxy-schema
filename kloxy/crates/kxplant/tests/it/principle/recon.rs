@@ -25,10 +25,10 @@ fn model_with_pump() -> (PlantModel, u32) {
 
 #[test]
 fn a_unit_without_a_view_offers_its_removal() {
-    let (_p, mut s) = open("plant-recon-missing");
+    let (_p, s) = open("plant-recon-missing");
     let (m, id) = model_with_pump();
     let t = kxtest::Temp::new("plant-recon-missing-cat");
-    let run = rc::run(&mut s, &m, Catalog::open(t.path()), &[]).expect("the sample is a project");
+    let run = rc::run(&s, &m, Catalog::open(t.path()), &[]);
     assert!(run.cat.is_none(), "an empty catalog counts as none");
     let list = rc::findings(&run, &m);
     let f = list.iter().find(|f| f.aggregate == Some(id)).expect("a finding for the pump that is not drawn");
@@ -63,11 +63,11 @@ fn errors_say_whether_the_schematic_was_touched() {
 
 #[test]
 fn adopting_an_unknown_title_is_refused() {
-    let (_p, mut s) = open("plant-recon-adopt");
+    let (_p, s) = open("plant-recon-adopt");
     let mut m = PlantModel::default();
     let t = kxtest::Temp::new("plant-recon-adopt-cat");
     let cat = Catalog::open(t.path());
-    let err = rc::adopt(&mut s, &mut m, &cat, "H99", "PU777").unwrap_err();
+    let err = rc::adopt(&s, &mut m, &cat, "H99", "PU777").unwrap_err();
     assert!(err.msg.contains("PU777"), "{}", err.msg);
     assert!(!err.dirty);
 }

@@ -1,12 +1,14 @@
-//! Documents of the project and their issue: a document per sheet that follows its sheet, released documents go to a
-//! party with the revision they have then, and a newer revision of the sheet shows as outdated at the party. On the
-//! sample project Mehrzweckhalle Nord (own project).
+//! Documents of the project and their issue: a document per sheet that follows its sheet and takes the kind class its
+//! sheet suggests, documents without a sheet held the same way, released documents go to a party with the revision
+//! they have then, a newer revision of the sheet shows as outdated at the party, and the AI reads who holds what. On
+//! the sample project Mehrzweckhalle Nord (own project).
 
 use kxcore::documents::DocumentIn;
 use kxcore::Workspace;
 use kxplant::structure::PagePatch;
 use kxproject::addressbook::BookCompany;
-use kxproject::{Company, IssuePurpose, PartyRole, Release};
+use kxproject::{Company, DocumentKind, IssuePurpose, PartyRole, Release};
+use serde_json::json;
 
 fn open() -> (kxtest::Projekt, Workspace) {
     let p = kxtest::Projekt::mehrzweckhalle("kxcore-documents");
@@ -29,6 +31,17 @@ fn a_document_per_sheet_follows_its_sheet_and_is_undone() {
     assert_eq!(docs.len(), w.doc.page_nums().len(), "one document per sheet");
     assert!(docs.iter().all(|d| !d.title.is_empty() && d.release == Release::Draft));
     assert!(docs.iter().any(|d| d.plant == "=L01"), "{:?}", docs.iter().map(|d| &d.plant).collect::<Vec<_>>());
+    // a circuit sheet gets its kind class without typing; a principle sheet has no usual one
+    let principle = w.doc.principle_pages();
+    for d in &docs {
+        let n: i64 = d.number.parse().unwrap();
+        if principle.contains(&n) {
+            assert_eq!(d.dcc, "", "principle sheet {n}");
+        } else if w.doc.model(n).is_some_and(|m| m.kind.value == kxmodel::SheetKind::Electrical) && !w.doc.list_overview().sheets.iter().any(|s| s.page == n) {
+            assert_eq!(d.dcc, "EFS", "circuit sheet {n}");
+        }
+    }
+    assert!(docs.iter().any(|d| d.dcc == "EFS"));
     assert!(w.documents_sync().message.contains("überein"), "a second time changes nothing");
 
     // the sheet gets a new revision index: the document follows, release and number stay
@@ -77,10 +90,44 @@ fn released_documents_go_to_a_party_and_a_newer_revision_shows_as_outdated() {
     assert_eq!(row.revision, "C");
     assert!(row.issued[0].outdated, "{:?}", row.issued);
 
+    // the AI reads which revision the party holds, and what went out with each issue
+    w.ai.agents = kxagents::agents::Store::default();
+    w.ai.store_path = None;
+    w.ai.tasks_dir = None;
+    let z = w.ai_new_task(1).unwrap();
+    let (docs, _) = w.ai_tool(z, "read_project", &json!({ "what": "documents" })).unwrap();
+    let held = docs["documents"].as_array().unwrap().iter().find(|d| d["number"] == a.number.as_str()).unwrap()["issued"][0].clone();
+    assert_eq!((held["revision"].as_str(), held["outdated"].as_bool()), (Some(a.revision.as_str()), Some(true)), "{held}");
+    let (issues, _) = w.ai_tool(z, "read_project", &json!({ "what": "issues" })).unwrap();
+    assert_eq!(issues["issues"][1]["documents"].as_array().map(Vec::len), Some(2), "{issues}");
+
     // an issue is removed from the record, and it comes back with undo
     let issue = w.documents().issues[1].id;
     assert!(w.issue_remove(issue).ok);
     assert_eq!(w.documents().issues.len(), 1);
     assert!(w.undo());
     assert_eq!(w.documents().issues.len(), 2);
+}
+
+#[test]
+fn a_document_without_a_sheet_is_held_and_issued_like_a_sheet() {
+    let (_p, mut w) = open();
+    let report = DocumentIn { title: "Funktionsbeschrieb Lüftung".into(), kind: DocumentKind::Report, revision: "A".into(), release: Release::Released, ..DocumentIn::default() };
+    assert!(w.document_add(report.clone()).ok);
+    assert!(!w.document_add(DocumentIn::default()).ok, "neither number nor title");
+    let d = w.documents().documents.into_iter().find(|d| d.title == report.title).expect("the report");
+    assert_eq!((d.kind, d.revision.as_str()), (DocumentKind::Report, "A"));
+    assert!(w.document_set(d.id, DocumentIn { revision: "B".into(), ..report.clone() }).ok, "its revision is typed");
+    let party = w.documents().parties[0].0;
+    assert!(w.issue_new(party, IssuePurpose::Execution, &[d.id]).ok);
+    let r = w.document_remove(d.id);
+    assert!(!r.ok && r.message.contains("Planversand"), "{}", r.message);
+    assert!(w.undo(), "the issue goes");
+    assert!(w.document_remove(d.id).ok);
+    assert!(w.documents().documents.iter().all(|x| x.title != report.title));
+    assert!(w.undo());
+    assert!(w.documents().documents.iter().any(|x| x.title == report.title), "back with undo");
+    assert!(w.documents_sync().ok);
+    let sheet = w.documents().documents.into_iter().find(|x| x.kind == DocumentKind::Sheet).unwrap();
+    assert!(!w.document_remove(sheet.id).ok, "a sheet's document goes with its sheet");
 }

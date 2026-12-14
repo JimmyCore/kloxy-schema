@@ -1,7 +1,8 @@
 //! Drawing tools: symbols, wires, connections, junctions, texts, tags, deleting and moving.
 
 use super::*;
-use kxmodel::edit::{Edit, Wires};
+use kxmodel::edit::{Book, Edit, Wires};
+use kxmodel::{DevPart, What};
 
 pub(super) fn place_symbol(ctx: &mut ToolCtx, a: args::PlaceSymbol) -> ToolResult {
     ctx.ensure_proposal()?;
@@ -11,14 +12,15 @@ pub(super) fn place_symbol(ctx: &mut ToolCtx, a: args::PlaceSymbol) -> ToolResul
     let idx = ctx.index();
     let info = idx.iter().find(|s| s.id.eq_ignore_ascii_case(&id)).ok_or_else(|| format!("Symbol '{id}' nicht gefunden. Erst search_symbols verwenden."))?;
     // page grid: from its origin (like the kits and field feeders), else pins lie 4 pt off
-    let h = ctx.session.as_ref().and_then(|s| s.doc(page)).map(|d| d.header()).ok_or("Blatt nicht gefunden")?;
+    let sheet = ctx.sheet(page)?;
+    let h = sheet.header.clone();
     let zero = h.zero;
     let snap = |v: f64, z: f64| z + ((v - z) / grid).round() * grid;
     let x = snap(x_of(&h, page, a.x, a.path)?, zero[0]);
     // page layout: symbols with a fixed height (terminals, cables, field devices, protection, contactors, PLC channels) go to
     // the height of their kind, whatever the model gives (or whether it gives one); free=true keeps the given height
-    let want = match (ctx.layout.as_ref(), ctx.session.as_ref().and_then(|s| s.doc(page))) {
-        (Some(l), Some(d)) if !a.free => l.place_y(d, &info.kind, a.y.unwrap_or(f64::NAN)),
+    let want = match ctx.layout.as_ref() {
+        Some(l) if !a.free => l.place_y(&sheet, &info.kind, a.y.unwrap_or(f64::NAN)),
         _ => None,
     };
     let mut moved: Option<String> = None;
@@ -34,11 +36,9 @@ pub(super) fn place_symbol(ctx: &mut ToolCtx, a: args::PlaceSymbol) -> ToolResul
     ctx.within_paper(x, y)?;
     let sym = cached_symbol(ctx.symbols, &info.path).ok_or_else(|| format!("Symbol '{id}' ist defekt"))?;
     let tag = a.tag.map(|t| t.trim().to_string()).filter(|t| !t.is_empty());
-    let s = ctx.session.as_mut().ok_or("Kein Dokument geöffnet")?;
-    let tag = tag.map(|t| if t.starts_with(['-', '=', '+']) { t } else { s.tag_text(&t) });
-    let range = crate::ops::place(s, page, &sym, [x, y], tag.as_deref()).map_err(|e| format!("Symbol konnte nicht platziert werden: {e}"))?;
-    let doc = s.doc(page).ok_or("Blatt nicht gefunden")?;
-    let m = kxewf::model::sheet(doc);
+    let tag = tag.map(|t| if t.starts_with(['-', '=', '+']) { t } else { tag_text(ctx, &t) });
+    let range = crate::ops::place(ctx.schematic()?, page, &sym, [x, y], tag.as_deref()).map_err(|e| format!("Symbol konnte nicht platziert werden: {e}"))?;
+    let m = ctx.sheet(page)?;
     let dev = m.devices.iter().find(|d| range.first() == Some(&d.id)).cloned().ok_or("Symbol konnte nicht platziert werden")?;
     let pins: Vec<Value> = dev.pins.iter().map(|p| json!({"text": p.name, "x": r1(p.at[0]), "y": r1(p.at[1])})).collect();
     let (ken, bb) = (dev.tag(), dev.bbox);
@@ -67,7 +67,7 @@ pub(super) fn draw_wire(ctx: &mut ToolCtx, a: args::DrawWire) -> ToolResult {
     for p in &pts {
         ctx.within_paper(p[0], p[1])?;
     }
-    let s = ctx.session.as_mut().ok_or("Kein Dokument geöffnet")?;
+    let s = ctx.schematic()?;
     let pieces: Vec<(kxmodel::P, kxmodel::P)> = pts.windows(2).filter(|w| w[0] != w[1]).map(|w| (w[0], w[1])).collect();
     let n = pieces.len();
     crate::ops::add_wires(s, page, &pieces, None, false);
@@ -93,11 +93,15 @@ pub(super) fn x_of(h: &kxmodel::PageHeader, page: i64, x: Option<f64>, path: Opt
 pub(super) fn connect(ctx: &mut ToolCtx, a: args::Connect) -> ToolResult {
     ctx.ensure_proposal()?;
     let (page, grid) = (ctx.page, ctx.grid);
-    let s = ctx.session.as_mut().ok_or("Kein Dokument geöffnet")?;
     let style = default_line_style();
     let (mut done, mut failed) = (Vec::new(), Vec::new());
     for l in &a.links {
-        match crate::wiring::connect::connect(s, page, &l.from, &l.to, &style, grid) {
+        let drawn = match (ctx.session.as_mut(), ctx.kloxy.as_mut()) {
+            (Some(s), _) => crate::wiring::connect::connect(s, page, &l.from, &l.to, &style, grid),
+            (None, Some(k)) => crate::wiring::connect::connect(k, page, &l.from, &l.to, &style, grid),
+            (None, None) => return Err("Kein Dokument geöffnet".into()),
+        };
+        match drawn {
             Ok(d) => done.push(json!({"from": d.from, "to": d.to, "path": d.path.iter().map(|p| [r1(p[0]), r1(p[1])]).collect::<Vec<_>>(), "handles": d.wires.iter().map(|w| kxewf::model::handle(*w)).collect::<Vec<_>>()})),
             Err(e) => failed.push(json!({"from": l.from, "to": l.to, "error": e})),
         }
@@ -118,7 +122,7 @@ pub(super) fn add_junction(ctx: &mut ToolCtx, a: args::At) -> ToolResult {
     let (x, y) = (a.x, a.y);
     ctx.within_paper(x, y)?;
     let page = ctx.page;
-    let s = ctx.session.as_mut().ok_or("Kein Dokument geöffnet")?;
+    let s = ctx.schematic()?;
     crate::ops::apply(s, page, |sheet| Edit::AddJunction { sheet, at: [x, y] })?;
     ctx.changed = true;
     Ok((json!({"ok": true}), format!("Verbindungspunkt ({x}, {y})")))
@@ -131,7 +135,7 @@ pub(super) fn add_text(ctx: &mut ToolCtx, a: args::AddText) -> ToolResult {
     let size = a.size.unwrap_or(10.0).clamp(4.0, 72.0);
     ctx.within_paper(x, y)?;
     let page = ctx.page;
-    let s = ctx.session.as_mut().ok_or("Kein Dokument geöffnet")?;
+    let s = ctx.schematic()?;
     crate::ops::apply(s, page, |sheet| Edit::AddText { sheet, at: [x, y], text: text.clone(), size })?;
     ctx.changed = true;
     Ok((json!({"ok": true}), format!("Text „{}“", text.replace('\n', " "))))
@@ -141,14 +145,13 @@ pub(super) fn set_device_tag(ctx: &mut ToolCtx, a: args::SetDeviceTag) -> ToolRe
     ctx.ensure_proposal()?;
     let page = ctx.page;
     let tag = filled(&a.tag, "tag")?;
-    let s = ctx.session.as_mut().ok_or("Kein Dokument geöffnet")?;
-    let tag = if tag.starts_with(['-', '=', '+']) { tag } else { s.tag_text(&tag) };
-    let doc = s.doc(page).ok_or("Blatt nicht gefunden")?;
-    let m = kxewf::model::sheet(doc);
+    let tag = if tag.starts_with(['-', '=', '+']) { tag } else { tag_text(ctx, &tag) };
+    let m = ctx.sheet(page)?;
     let dev = kxewf::model::from_handle(a.handle).and_then(|id| m.device_of(id)).ok_or("Handle ist kein Gerät")?;
     let field = dev.text(&kxmodel::Field::Tag).ok_or("Gerät hat kein Kennzeichenfeld")?.id;
     // as F2: renames the device when this view carries it, else gives the view to the device of that name
-    crate::ops::set_text(s, page, field, &tag)?;
+    let device = crate::ops::set_text_by_hand(ctx.schematic()?, page, field, &tag)?;
+    ctx.typed_tag(device);
     ctx.changed = true;
     Ok((json!({"ok": true}), format!("Kennzeichen {tag}")))
 }
@@ -156,11 +159,11 @@ pub(super) fn set_device_tag(ctx: &mut ToolCtx, a: args::SetDeviceTag) -> ToolRe
 pub(super) fn delete_objects(ctx: &mut ToolCtx, a: args::Objects) -> ToolResult {
     ctx.ensure_proposal()?;
     let page = ctx.page;
-    let handles = ids_of(ctx.session.as_ref(), page, &a.handles)?;
-    let s = ctx.session.as_mut().ok_or("Kein Dokument geöffnet")?;
-    let before = s.doc(page).map(|d| d.objects.len()).unwrap_or(0);
-    crate::ops::apply(s, page, |sheet| Edit::Delete { sheet, ids: handles.clone() })?;
-    let after = s.doc(page).map(|d| d.objects.len()).unwrap_or(0);
+    let model = ctx.sheet(page)?;
+    let handles = ids_of(&model, page, &a.handles)?;
+    let before = model.order.len();
+    crate::ops::apply(ctx.schematic()?, page, |sheet| Edit::Delete { sheet, ids: handles.clone() })?;
+    let after = ctx.sheet(page)?.order.len();
     ctx.clear_selection = true;
     ctx.changed = true;
     let n = before.saturating_sub(after);
@@ -170,10 +173,11 @@ pub(super) fn delete_objects(ctx: &mut ToolCtx, a: args::Objects) -> ToolResult 
 pub(super) fn move_objects(ctx: &mut ToolCtx, a: args::MoveObjects) -> ToolResult {
     ctx.ensure_proposal()?;
     let page = ctx.page;
-    let handles = ids_of(ctx.session.as_ref(), page, &a.handles)?;
+    let model = ctx.sheet(page)?;
+    let handles = ids_of(&model, page, &a.handles)?;
     let grid = ctx.grid;
     let (dx, dy) = ((a.dx / grid).round() * grid, (a.dy / grid).round() * grid);
-    let s = ctx.session.as_mut().ok_or("Kein Dokument geöffnet")?;
+    let s = ctx.schematic()?;
     crate::ops::apply(s, page, |sheet| Edit::Move { sheet, ids: handles.clone(), by: [dx, dy], wires: Wires::Follow })?;
     ctx.changed = true;
     Ok((json!({"ok": true, "dx": dx, "dy": dy}), format!("{} verschoben ({dx}, {dy})", handles.len())))
@@ -183,19 +187,19 @@ pub(super) fn set_text(ctx: &mut ToolCtx, a: args::SetText) -> ToolResult {
     ctx.ensure_proposal()?;
     let page = ctx.page;
     let (h, text) = (a.handle, filled(&a.text, "text")?);
-    let s = ctx.session.as_mut().ok_or("Kein Dokument geöffnet")?;
-    let doc = s.doc(page).ok_or("Blatt nicht gefunden")?;
-    let (id, o) = kxewf::model::from_handle(h).and_then(|id| Some((id, doc.obj(id)?))).ok_or_else(|| format!("Handle {h} gibt es auf Blatt {page} nicht"))?;
-    if o.is_locked() || o.text().is_none() {
+    let m = ctx.sheet(page)?;
+    let id = kxewf::model::from_handle(h).filter(|id| m.has(*id)).ok_or_else(|| format!("Handle {h} gibt es auf Blatt {page} nicht"))?;
+    if m.is_form(id) || !matches!(m.what(id), What::Text(_) | What::Loose(_) | What::Device { part: DevPart::Text(_), .. }) {
         return Err("Das ist kein änderbarer Text (Formularteile sind gesperrt)".into());
     }
-    crate::ops::set_text(s, page, id, &text)?;
+    let device = crate::ops::set_text_by_hand(ctx.schematic()?, page, id, &text)?;
+    ctx.typed_tag(device);
     ctx.changed = true;
     Ok((json!({"ok": true}), format!("Text geändert: „{}“", text.replace('\n', " "))))
 }
 
 /// The device of a tag the model gives (`-P3`, `P3`).
-fn device_of_tag(s: &Session, tag: &str) -> Result<kxmodel::DeviceId, String> {
+fn device_of_tag(s: &dyn Book, tag: &str) -> Result<kxmodel::DeviceId, String> {
     let t = tag.trim().rsplit('-').next().unwrap_or_default();
     s.devices().by_tag(t).map(|d| d.id).ok_or_else(|| format!("Ein Gerät -{t} gibt es nicht. Kennzeichen aus get_page oder read_list (geraete)."))
 }
@@ -203,8 +207,9 @@ fn device_of_tag(s: &Session, tag: &str) -> Result<kxmodel::DeviceId, String> {
 pub(super) fn link_to_device(ctx: &mut ToolCtx, a: args::LinkToDevice) -> ToolResult {
     ctx.ensure_proposal()?;
     let page = ctx.page;
-    let handles = ids_of(ctx.session.as_ref(), page, &a.handles)?;
-    let s = ctx.session.as_mut().ok_or("Kein Dokument geöffnet")?;
+    let model = ctx.sheet(page)?;
+    let handles = ids_of(&model, page, &a.handles)?;
+    let s = ctx.schematic()?;
     let t = a.tag.trim().rsplit('-').next().unwrap_or_default();
     let (to, tag) = s
         .devices()
@@ -224,15 +229,24 @@ pub(super) fn add_device_terminals(ctx: &mut ToolCtx, a: args::AddDeviceTerminal
     for i in 0..a.pins.len() {
         ctx.within_paper(a.x + 40.0 * i as f64, a.y)?;
     }
-    let s = ctx.session.as_mut().ok_or("Kein Dokument geöffnet")?;
-    let dev = device_of_tag(s, &a.tag)?;
+    let s = ctx.schematic()?;
+    let dev = device_of_tag(&*s, &a.tag)?;
     let mut out = Vec::new();
     for (i, pin) in a.pins.iter().enumerate() {
         let at = [a.x + 40.0 * i as f64, a.y];
         let view = crate::devices::add_terminal(s, page, at, dev, Some(pin.trim()))?;
         out.push(json!({"handle": kxewf::model::handle(view), "pin": pin.trim(), "x": r1(at[0]), "y": r1(at[1])}));
     }
-    ctx.changed = true;
     let tag = s.devices().device(dev).map(|d| d.tag.clone()).unwrap_or_default();
+    ctx.changed = true;
     Ok((json!({"terminals": out, "tag": format!("-{tag}")}), format!("Anschlüsse {} von -{tag} gesetzt", a.pins.join(", "))))
+}
+
+/// The tag text of `letter_and_num` as the schematic shows tags: with the sign `-` unless an EWF project writes tags
+/// without it.
+fn tag_text(ctx: &ToolCtx, letter_and_num: &str) -> String {
+    match ctx.session.as_ref() {
+        Some(s) => s.tag_text(letter_and_num),
+        None => format!("-{letter_and_num}"),
+    }
 }

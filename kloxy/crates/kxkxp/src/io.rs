@@ -204,6 +204,7 @@ pub const PLACEMENTS: &str = "placements.jsonl";
 pub const POTENTIALS: &str = "potentials.jsonl";
 pub const SYMBOLS: &str = "symbols.jsonl";
 pub const FORMS: &str = "forms.jsonl";
+pub const PLANT: &str = "plant.json";
 pub const SHEETS: &str = "sheets";
 
 /// File of a sheet in the folder, by its number.
@@ -225,7 +226,7 @@ pub fn project_texts(data: &ProjectData) -> Vec<(&'static str, String)> {
     symbols.sort_by(|a, b| a.name.cmp(&b.name).then(a.library.cmp(&b.library)));
     let mut forms = data.forms.clone();
     forms.sort_by(|a, b| a.name.cmp(&b.name));
-    vec![
+    let mut out = vec![
         (PROJECT, format!("{}\n", canonical(&data.project))),
         (DEVICES, lines(&devices)),
         (CABLES, lines(&cables)),
@@ -233,7 +234,12 @@ pub fn project_texts(data: &ProjectData) -> Vec<(&'static str, String)> {
         (POTENTIALS, lines(&potentials)),
         (SYMBOLS, lines(&symbols)),
         (FORMS, lines(&forms)),
-    ]
+    ];
+    // a project without a plant model has no file
+    if !data.plant.is_empty() {
+        out.push((PLANT, format!("{}\n", canonical(&data.plant))));
+    }
+    out
 }
 
 /// The text of a whole-file JSON document (a drawing, a template) within the limits: refused with a message that names
@@ -300,7 +306,17 @@ pub fn read_project(dir: &Path) -> Result<ProjectData, ReadError> {
     let potentials: Vec<PotentialRec> = read_rows(dir, POTENTIALS)?;
     let symbols: Vec<SymbolRec> = read_rows(dir, SYMBOLS)?;
     let forms: Vec<FormRec> = read_rows(dir, FORMS)?;
-    Ok(ProjectData { project, devices, cables, placements, potentials, symbols, forms })
+    let plant = read_plant(dir)?;
+    Ok(ProjectData { project, devices, cables, placements, potentials, symbols, forms, plant })
+}
+
+/// The plant model of a folder; a missing file is an empty model.
+pub(crate) fn read_plant(dir: &Path) -> Result<kxmodel::PlantModel, ReadError> {
+    match read_text(dir, PLANT) {
+        Ok(t) => parse_value(PLANT, 1, t.trim()),
+        Err(ReadError::Io(_, e)) if e.kind() == std::io::ErrorKind::NotFound => Ok(kxmodel::PlantModel::default()),
+        Err(e) => Err(e),
+    }
 }
 
 /// Reads the sheet file `name` (relative to the folder).
@@ -326,7 +342,7 @@ pub fn write_if_changed(path: &Path, text: &str) -> std::io::Result<bool> {
 pub type Files = std::collections::BTreeMap<String, Vec<u8>>;
 
 /// Names of the project-wide files, in the order they are written.
-const PROJECT_FILES: [&str; 7] = [PROJECT, DEVICES, CABLES, PLACEMENTS, POTENTIALS, SYMBOLS, FORMS];
+const PROJECT_FILES: [&str; 8] = [PROJECT, DEVICES, CABLES, PLACEMENTS, POTENTIALS, SYMBOLS, FORMS, PLANT];
 
 /// Does `name` (relative to the folder, `/` as separator) belong to a schematic: a project-wide file or a sheet file?
 pub fn is_format_file(name: &str) -> bool {

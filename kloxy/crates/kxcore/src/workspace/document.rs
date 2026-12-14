@@ -1,4 +1,4 @@
-//! The open document and what follows from it: session, plant data, symbol book, locks, change counters, undo
+//! The open document and what follows from it: session, plant data, symbol book, change counters, undo
 //! history and the caches derived from the document.
 
 use super::history::Step;
@@ -55,12 +55,14 @@ pub struct Document {
     pub(crate) follow: crate::plant::follow::FollowState,
     /// result of a follow-up after a job without the command registry, until the UI fetches it
     pub(crate) followed: Option<crate::plant::follow::FollowOut>,
-    /// the user's locks (`<Name>.kx/sperren.json`)
-    pub(crate) locks: kxsdk::editing::locks::Locks,
     pub(crate) lock_cache: LockCache,
     pub book: SymbolBook,
     /// plant model from the sidecar (`<Name>.kx.json`)
     pub kp: Option<kxsdk::project::sidecar::KProject>,
+    /// the last undo step the project records were saved with (steps after it that hold records are unsaved changes)
+    pub(crate) records_saved_step: std::cell::Cell<u64>,
+    /// the project records changed outside an undo step (settings, marks) and are not in the project file yet
+    pub(crate) kp_unsaved: std::cell::Cell<bool>,
     /// the project the schematic belongs to (`<Name>.kxp`, found upward from it)
     pub project: Option<crate::docs::solution::ProjectLink>,
     /// a project file on the way that could not be read
@@ -114,6 +116,20 @@ impl Document {
             (None, Some(k)) => Some(k),
             _ => None,
         }
+    }
+
+    /// Runs `f` on the open schematic, on either store; not an undo step. `None` without a schematic.
+    pub(crate) fn with_schematic<T>(&mut self, f: impl FnOnce(&mut dyn kxmodel::edit::Schematic) -> T) -> Option<T> {
+        match (self.session.as_mut(), self.kloxy.as_mut()) {
+            (Some(s), _) => Some(f(s)),
+            (None, Some(k)) => Some(f(k)),
+            _ => None,
+        }
+    }
+
+    /// Does page `num` exist? It is read first when need be, so `model` and `header` find it.
+    pub(crate) fn have_page(&mut self, num: i64) -> bool {
+        self.with_schematic(|s| s.open_sheet(num).is_some()).unwrap_or(false)
     }
 
     /// The model of page `num`, on either store.

@@ -1,22 +1,21 @@
 //! Choosing sheets: circuit sheets, the model for a new sheet and its number.
 
 use super::learn::sample;
-use kxewf::doc::Doc;
-use kxewf::session::Session;
+use kxmodel::edit::Schematic;
+use kxmodel::Sheet;
 
 /// Is this a circuit sheet (terminals, protection, field devices or rails)?
-pub fn is_circuit_sheet(doc: &Doc) -> bool {
-    let h = doc.header();
-    !sample(doc, &h).is_empty()
+pub fn is_circuit_sheet(m: &Sheet) -> bool {
+    !sample(m, &m.header).is_empty()
 }
 
 /// Model for a new circuit sheet: `page` itself if it is one, otherwise the nearest circuit sheet (looking at most 60
 /// sheets far). So a new sheet never gets the form of the cover sheet just because the user is standing there.
-pub fn model_sheet(s: &mut Session, page: i64) -> i64 {
-    let mut nums: Vec<i64> = s.page_list().iter().map(|p| p.0).collect();
+pub fn model_sheet<S: Schematic + ?Sized>(s: &mut S, page: i64) -> i64 {
+    let mut nums: Vec<i64> = s.sheets().into_iter().map(|p| p.number).collect();
     nums.sort_by_key(|n| ((*n - page).abs(), *n < page));
     for n in nums.into_iter().take(60) {
-        if s.ensure_loaded(n).is_ok() && s.doc(n).is_some_and(is_circuit_sheet) {
+        if s.open_sheet(n).and_then(|id| s.sheet(id)).is_some_and(|m| is_circuit_sheet(&m)) {
             return n;
         }
     }

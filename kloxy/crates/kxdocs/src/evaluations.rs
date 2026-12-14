@@ -147,13 +147,7 @@ pub fn parts_table_spec(s: &Session, plant: Option<&KProject>, src: &ArtPaths) -
     if d.rows.is_empty() {
         return Err("Keine Geräte im Projekt.".into());
     }
-    let rows: Vec<Vec<String>> = d.rows.into_iter().map(|r| [0, 1, 2, 3, 5, 6, 7, 10].iter().map(|i| r[*i].clone()).collect()).collect();
-    Ok(TableSpec {
-        title: "Bauteilliste".into(),
-        headers: ["Schrank", "Anz.", "Typ", "Bezeichnung", "Lieferant", "Preis", "Gesamt", "Kennzeichen"].iter().map(|s| s.to_string()).collect(),
-        widths: vec![1.3, 0.8, 2.5, 3.5, 2.0, 1.2, 1.2, 4.0],
-        rows,
-    })
+    Ok(d.table_spec())
 }
 
 /// One evaluation as a table (header and rows), from its definition.

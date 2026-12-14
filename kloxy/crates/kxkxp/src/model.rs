@@ -91,6 +91,26 @@ fn dev_part(p: &Part, symbol: ElementId, first: u32, last: u32) -> DevPart {
     }
 }
 
+/// The elements the user locked: the item itself, a locked device with all its parts.
+fn user_locked(f: &SheetFile) -> std::collections::HashSet<ElementId> {
+    let mut out = std::collections::HashSet::new();
+    for item in &f.items {
+        match item {
+            Item::Device(d) if d.user_lock => out.extend(d.parts.iter().map(|p| e(p.id()))),
+            Item::Wire { id, user_lock: true, .. }
+            | Item::Line { id, user_lock: true, .. }
+            | Item::Junction { id, user_lock: true, .. }
+            | Item::Text { id, user_lock: true, .. }
+            | Item::Shape { id, user_lock: true, .. }
+            | Item::DeviceText { id, user_lock: true, .. } => {
+                out.insert(e(*id));
+            }
+            _ => {}
+        }
+    }
+    out
+}
+
 /// The model of a sheet file.
 pub fn sheet(f: &SheetFile, data: &ProjectData) -> Sheet {
     let h = &f.head;
@@ -142,7 +162,7 @@ pub fn sheet(f: &SheetFile, data: &ProjectData) -> Sheet {
                 if let Some(b) = p.outline() {
                     s.form_boxes.push(b);
                 }
-                s.form_items.push(FormItem { id: e(*id), kind: FormKind::Other, text: part_text(p) });
+                s.form_items.push(FormItem { id: e(*id), kind: FormKind::Other, text: part_text(p), bbox: p.outline() });
                 whats.push((e(*id), What::Form));
             }
             continue;
@@ -154,7 +174,7 @@ pub fn sheet(f: &SheetFile, data: &ProjectData) -> Sheet {
                 if let Some(b) = outline {
                     s.form_boxes.push(*b);
                 }
-                s.form_items.push(FormItem { id: e(*id), kind: map::form_kind(form), text: text.clone() });
+                s.form_items.push(FormItem { id: e(*id), kind: map::form_kind(form), text: text.clone(), bbox: *outline });
                 What::Form
             }
             Item::Table { table, first, rows, filled, place, locked, outline, .. } => {
@@ -164,7 +184,7 @@ pub fn sheet(f: &SheetFile, data: &ProjectData) -> Sheet {
                     if let Some(b) = outline {
                         s.form_boxes.push(*b);
                     }
-                    s.form_items.push(FormItem { id: e(*id), kind: FormKind::Other, text: None });
+                    s.form_items.push(FormItem { id: e(*id), kind: FormKind::Other, text: None, bbox: *outline });
                     What::Form
                 } else {
                     What::Table
@@ -212,6 +232,7 @@ pub fn sheet(f: &SheetFile, data: &ProjectData) -> Sheet {
             s.what[p] = what;
         }
     }
+    s.user_locked = user_locked(f);
     s.form.sort();
     crate::nets::apply(&mut s, f, data);
     // estimated values follow the drawing, as when read from EWF; set or stored ones stay

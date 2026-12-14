@@ -1,7 +1,7 @@
 // Inspector of the selection (right column). The sections come from the core (`kxcore::inspector::inspect_full`); every
 // change is a command with an argument and so one undo step. The header shows kind and name, then come the sections
-// that fit the selection (align, device, connections, contact mirror, references, geometry, text, position, size,
-// appearance). Without a selection one line shows the sheet with the way to its properties. The sections live in
+// that fit the selection (align, device, connections, contact mirror, references, geometry, the core of a conductor,
+// text, position, size, appearance). Without a selection one line shows the sheet with the way to its properties. The sections live in
 // `./inspector/`.
 
 import { Copy, Trash } from "@phosphor-icons/react";
@@ -17,6 +17,7 @@ import { PositionSection } from "./inspector/PositionSection";
 import { SheetBar } from "./inspector/SheetBar";
 import { StrokeSection } from "./inspector/StrokeSection";
 import { TextSection } from "./inspector/TextSection";
+import { WireSection } from "./inspector/WireSection";
 
 function Sections({ d }: { d: InspectDetail }) {
   const wireOnly = d.kind === "wire";
@@ -26,6 +27,7 @@ function Sections({ d }: { d: InspectDetail }) {
       {d.units >= 2 && !wireOnly && <ArrangeSection units={d.units} />}
       {d.device && <DeviceSections d={d.device} page={d.page} />}
       {d.line && <LineSection line={d.line} />}
+      {d.wire?.core != null && <WireSection d={d} core={d.wire.core} />}
       {d.text && <TextSection d={d} text={d.text} />}
       {!d.line && !wireOnly && bb && <PositionSection d={d} bb={bb} />}
       {d.stroke && <StrokeSection d={d} sd={d.stroke} />}

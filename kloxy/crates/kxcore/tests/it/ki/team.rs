@@ -1,6 +1,7 @@
 //! Subtasks (`run_agents`), areas, a shared proposal, waiting for
 //! write right. Requests go to a mini server on 127.0.0.1 that gives fixed answers one after the other.
 
+use super::both::on_both;
 use kxagents::agents::{Status, Store};
 use kxagents::flow::{Answer, Card};
 use kxai::{AiConfig, ProviderConfig, ProviderKind};
@@ -58,6 +59,12 @@ fn kern(tag: &str, base: &str) -> (Workspace, kxtest::Projekt) {
     w.ai.agents = Store::default();
     w.ai.store_path = None;
     w.ai.tasks_dir = None;
+    local_provider(&mut w, base);
+    (w, proj)
+}
+
+/// The core talks to the local test server at `base`.
+fn local_provider(w: &mut Workspace, base: &str) {
     w.ai.legacy_key = String::new();
     let mut p = ProviderConfig::new(ProviderKind::OpenAiCompatible, "lokal");
     p.base_url = base.into();
@@ -66,7 +73,6 @@ fn kern(tag: &str, base: &str) -> (Workspace, kxtest::Projekt) {
     }
     p.stream = false;
     w.ai.config = AiConfig { providers: vec![p], default_provider: "lokal".into(), ..AiConfig::default() };
-    (w, proj)
 }
 
 fn wait_idle(w: &mut Workspace) {
@@ -130,20 +136,27 @@ fn the_lead_waits_for_its_sub_tasks_and_gets_their_reports() {
 
 #[test]
 fn sub_tasks_are_checked_before_they_start() {
-    let (mut w, _p) = kern("parse", "http://127.0.0.1:9/v1");
-    let lead = w.ai_new_task(7).unwrap();
-    w.ai.sessions.iter_mut().find(|s| s.id == lead).unwrap().ctx_page = 102;
-    let i = w.ai.sessions.iter().position(|s| s.id == lead).unwrap();
-    let parse = |w: &mut Workspace, v: Value| mscore_parse(w, i, &v);
-    assert!(parse(&mut w, json!({"tasks": []})).unwrap_err().contains("1 bis 4"));
-    assert!(parse(&mut w, json!({"tasks": [{"agent": "Niemand", "task": "x"}]})).unwrap_err().contains("gibt es nicht"));
-    assert!(parse(&mut w, json!({"tasks": [{"agent": "Leiter", "task": "x"}]})).unwrap_err().contains("selbst"));
-    assert!(parse(&mut w, json!({"tasks": [{"agent": "Zeichner", "task": "a"}, {"agent": "Standard", "task": "b"}]})).unwrap_err().contains("eigene Pfade"));
-    assert!(parse(&mut w, json!({"tasks": [{"agent": "Zeichner", "task": "a", "area": [100, 100, 400, 400]}, {"agent": "Standard", "task": "b", "area": [300, 300, 600, 600]}]}))
-        .unwrap_err()
-        .contains("überschneiden"));
-    assert!(parse(&mut w, json!({"tasks": [{"agent": "Zeichner", "task": "a", "area": [100, 100, 400, 400]}, {"agent": "Zeichner", "task": "b", "area": [400, 100, 700, 400]}]})).is_ok());
-    assert!(parse(&mut w, json!({"tasks": [{"agent": "zeichner", "task": "a"}, {"agent": "Prüfer", "task": "b"}]})).is_ok(), "ein Schreibender ohne Bereich geht");
+    on_both("parse", |mut w| {
+        local_provider(&mut w, "http://127.0.0.1:9/v1");
+        let lead = w.ai_new_task(7).unwrap();
+        w.ai.sessions.iter_mut().find(|s| s.id == lead).unwrap().ctx_page = 102;
+        let i = w.ai.sessions.iter().position(|s| s.id == lead).unwrap();
+        let parse = |w: &mut Workspace, v: Value| mscore_parse(w, i, &v);
+        assert!(parse(&mut w, json!({"tasks": []})).unwrap_err().contains("1 bis 4"));
+        assert!(parse(&mut w, json!({"tasks": [{"agent": "Niemand", "task": "x"}]})).unwrap_err().contains("gibt es nicht"));
+        assert!(parse(&mut w, json!({"tasks": [{"agent": "Leiter", "task": "x"}]})).unwrap_err().contains("selbst"));
+        assert!(parse(&mut w, json!({"tasks": [{"agent": "Zeichner", "task": "a"}, {"agent": "Standard", "task": "b"}]})).unwrap_err().contains("eigene Pfade"));
+        assert!(parse(&mut w, json!({"tasks": [{"agent": "Zeichner", "task": "a", "area": [100, 100, 400, 400]}, {"agent": "Standard", "task": "b", "area": [300, 300, 600, 600]}]}))
+            .unwrap_err()
+            .contains("überschneiden"));
+        assert!(parse(&mut w, json!({"tasks": [{"agent": "Zeichner", "task": "a", "area": [100, 100, 400, 400]}, {"agent": "Zeichner", "task": "b", "area": [400, 100, 700, 400]}]})).is_ok());
+        assert!(parse(&mut w, json!({"tasks": [{"agent": "zeichner", "task": "a"}, {"agent": "Prüfer", "task": "b"}]})).is_ok(), "ein Schreibender ohne Bereich geht");
+        // areas by paths and by coordinates are read from the head of the sheet and held to its drawing frame
+        assert!(parse(&mut w, json!({"tasks": [{"agent": "Zeichner", "task": "a", "paths": [1, 2]}, {"agent": "Zeichner", "task": "b", "paths": [3, 4]}]})).is_ok());
+        assert!(parse(&mut w, json!({"tasks": [{"agent": "Zeichner", "task": "a", "paths": [1, 999]}]})).unwrap_err().contains("hat die Pfade"));
+        assert!(parse(&mut w, json!({"tasks": [{"agent": "Zeichner", "task": "a", "area": [0, 0, 9000, 400]}]})).unwrap_err().contains("ausserhalb des Zeichenrahmens"));
+        assert!(parse(&mut w, json!({"tasks": [{"agent": "Zeichner", "task": "a", "page": 999, "paths": [1, 2]}]})).unwrap_err().contains("Blatt 999 gibt es nicht"));
+    });
 }
 
 fn mscore_parse(w: &mut Workspace, i: usize, v: &Value) -> Result<usize, String> {
@@ -152,22 +165,24 @@ fn mscore_parse(w: &mut Workspace, i: usize, v: &Value) -> Result<usize, String>
 
 #[test]
 fn a_sub_task_with_an_area_only_adds_inside_it_and_writes_into_the_leads_proposal() {
-    let (mut w, _p) = kern("area", "http://127.0.0.1:9/v1");
-    let lead = w.ai_new_task(7).unwrap();
-    let child = w.ai_new_task(1).unwrap();
-    {
-        let c = w.ai.sessions.iter_mut().find(|s| s.id == child).unwrap();
-        c.parent = Some(lead);
-        c.area = Some([100.0, 100.0, 400.0, 600.0]);
-        c.ctx_page = 102;
-    }
-    w.ai.sessions.iter_mut().find(|s| s.id == lead).unwrap().ctx_page = 102;
-    assert!(w.ai_tool(child, "add_text", &json!({"x": 500, "y": 300, "text": "x"})).unwrap_err().contains("ausserhalb"));
-    assert!(w.ai_tool(child, "delete_objects", &json!({"handles": [1]})).unwrap_err().contains("hinzufügen"));
-    w.ai_tool(child, "add_text", &json!({"x": 200, "y": 300, "text": "Hinweis"})).unwrap();
-    assert_eq!(w.doc.proposal.current.as_ref().unwrap().session_id, lead, "der Unterauftrag schreibt in den Vorschlag seines Auftraggebers");
-    // the client keeps drawing in the same proposal
-    w.ai_tool(lead, "add_text", &json!({"x": 600, "y": 300, "text": "Leiter"})).unwrap();
+    on_both("area", |mut w| {
+        local_provider(&mut w, "http://127.0.0.1:9/v1");
+        let lead = w.ai_new_task(7).unwrap();
+        let child = w.ai_new_task(1).unwrap();
+        {
+            let c = w.ai.sessions.iter_mut().find(|s| s.id == child).unwrap();
+            c.parent = Some(lead);
+            c.area = Some([100.0, 100.0, 400.0, 600.0]);
+            c.ctx_page = 102;
+        }
+        w.ai.sessions.iter_mut().find(|s| s.id == lead).unwrap().ctx_page = 102;
+        assert!(w.ai_tool(child, "add_text", &json!({"x": 500, "y": 300, "text": "x"})).unwrap_err().contains("ausserhalb"));
+        assert!(w.ai_tool(child, "delete_objects", &json!({"handles": [1]})).unwrap_err().contains("hinzufügen"));
+        w.ai_tool(child, "add_text", &json!({"x": 200, "y": 300, "text": "Hinweis"})).unwrap();
+        assert_eq!(w.doc.proposal.current.as_ref().unwrap().session_id, lead, "der Unterauftrag schreibt in den Vorschlag seines Auftraggebers");
+        // the client keeps drawing in the same proposal
+        w.ai_tool(lead, "add_text", &json!({"x": 600, "y": 300, "text": "Leiter"})).unwrap();
+    });
 }
 
 #[test]

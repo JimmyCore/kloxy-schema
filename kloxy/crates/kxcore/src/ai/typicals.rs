@@ -167,11 +167,10 @@ impl Workspace {
     /// the proposal (not the sheet itself). Several, so that a single odd sheet does not set the tone:
     /// per text kind the most frequent style over all applies. Empty: the project has none.
     fn style_model(&mut self, page: i64) -> Vec<i64> {
-        let before: Option<Vec<i64>> = self.doc.proposal.current.as_ref().map(|p| p.tx.base_pages().collect());
-        let Some(s) = self.doc.session.as_mut() else { return Vec::new() };
-        let mut nums: Vec<i64> = s.page_list().iter().map(|p| p.0).filter(|n| *n != page && before.as_ref().is_none_or(|b| b.contains(n))).collect();
+        let before: Option<Vec<i64>> = self.doc.proposal.current.as_ref().map(|p| p.base_pages());
+        let mut nums: Vec<i64> = self.doc.page_nums().into_iter().filter(|n| *n != page && before.as_ref().is_none_or(|b| b.contains(n))).collect();
         nums.sort_by_key(|n| ((*n - page).abs(), *n > page));
-        nums.into_iter().take(60).filter(|n| s.ensure_loaded(*n).is_ok() && s.model(*n).is_some_and(|m| !m.terminal_rows().is_empty())).take(12).collect()
+        nums.into_iter().take(60).filter(|n| self.doc.have_page(*n) && self.doc.model(*n).is_some_and(|m| !m.terminal_rows().is_empty())).take(12).collect()
     }
 
     /// `list_typicals`: what there is (own, delivered, field devices).
@@ -242,25 +241,28 @@ impl Workspace {
             let (_, l) = self.run_tool(si, "add_page", &json!({ "title": title }))?;
             lines.push(l);
         } else if let Some(p) = a.page {
-            if self.doc.session.as_ref().and_then(|s| s.doc(p)).is_none() && self.doc.session.as_mut().is_some_and(|s| s.ensure_loaded(p).is_err()) {
+            if !self.doc.have_page(p) {
                 return Err(format!("Blatt {p} gibt es nicht."));
             }
             self.ai.sessions[si].ctx_page = p;
         }
         let page = self.ai.sessions[si].ctx_page;
         let (frame, mut x) = {
-            let s = self.doc.session.as_mut().ok_or("Kein Schema geöffnet.")?;
-            s.ensure_loaded(page).map_err(|e| e.to_string())?;
-            let on_sheet = rails_of(&*s.model(page).ok_or("Blatt nicht gefunden")?);
-            let doc = s.doc(page).ok_or("Blatt nicht gefunden")?;
-            let f = doc.header().frame;
+            if !self.doc.have_page(page) {
+                return Err("Blatt nicht gefunden".into());
+            }
+            let m = self.doc.model(page).ok_or("Blatt nicht gefunden")?;
+            let looks = self.doc.appearances(page);
+            let on_sheet = rails_of(&m);
+            let h = m.header.clone();
+            let f = h.frame;
             // start right of what exists in the drawing frame (form and rails do not count)
             let rails: Vec<f64> = on_sheet.iter().map(|r| r.y).collect();
-            let used = doc
-                .objects
+            let used = m
+                .order
                 .iter()
-                .filter(|o| !o.is_locked())
-                .filter_map(|o| o.bbox())
+                .filter(|id| !m.is_form(**id))
+                .filter_map(|id| looks.get(id).and_then(|a| a.outline).or_else(|| m.extent(*id)))
                 .filter(|b| b[0] >= f[0] - 1.0 && b[2] <= f[0] + f[2] + 1.0 && b[1] >= f[1] - 1.0 && b[3] <= f[1] + f[3] + 1.0)
                 // horizontal rails over the full width do not count as occupied
                 .filter(|b| !((b[3] - b[1]).abs() < 0.5 && rails.iter().any(|y| (y - b[1]).abs() < 0.5)))
@@ -269,11 +271,10 @@ impl Workspace {
             let start = if used > f64::MIN { used + 40.0 } else { f[0] + 60.0 };
             // packages hang on the rails: not left of their start (existing ones or those the first package creates)
             let rail_x0 = on_sheet.iter().map(|r| r.x0).fold(f64::MAX, f64::min);
-            let rail_x0 = if rail_x0 < f64::MAX { rail_x0 } else { kxsdk::wiring::kits::rail_geometry(s, page).0 };
+            let rail_x0 = if rail_x0 < f64::MAX { rail_x0 } else { self.doc.with_schematic(|s| kxsdk::wiring::kits::rail_geometry(s, page).0).ok_or("Kein Schema geöffnet.")? };
             let start = start.max(rail_x0 + 20.0);
             // path 0 is the margin (references of the rails): devices only from the first numbered path, otherwise they get
             // no tag by path
-            let h = s.doc(page).ok_or("Blatt nicht gefunden")?.header();
             let start = if h.path_at(start) <= 0 { start.max(h.zero[0] + h.path_width() * (1 - h.first_path()) as f64 + 20.0) } else { start };
             (f, (start / 10.0).ceil() * 10.0)
         };

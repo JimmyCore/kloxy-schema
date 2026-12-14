@@ -2,7 +2,7 @@
 
 use super::book::same_head;
 use super::look::{near_pt, stroke_edits, text_look, text_look_edits, text_shape_differs};
-use super::sheet::{items, move_of_text, same_pose, same_shape, shape_shift, stroke_of};
+use super::sheet::{items, move_of_text, paired, same_pose, same_shape, shape_shift, stroke_of};
 use super::{IdMap, SheetLink, SyncStore};
 use kxmodel::edit::{Appearance, Fill};
 use kxmodel::{norm_tag, Devices, ElementId, Field, Known, Origin, PlacementId, PlacementInfo, Sheet, SheetId, Tagged};
@@ -43,8 +43,12 @@ pub enum DifferenceKind {
     Master,
     /// plant, place or tag of a device in the register
     Register,
+    /// an element the user locked in one store and not in the other
+    Lock,
     /// an attribute one store holds and the other cannot take
     Attribute,
+    /// a cabinet view, its device list or the ranges of its rails
+    Cabinet,
 }
 
 /// One difference between the source and the target, named by what the source has.
@@ -121,12 +125,26 @@ pub fn differences<S: SyncStore, T: SyncStore>(source: &mut S, target: &mut T, m
     }
     o.sheet = None;
     register(&mut o, source, target, map);
+    o.sheet = None;
+    cabinets(&mut o, source, target, map);
     o.list
+}
+
+/// Elements locked in one store and free in the other.
+fn locks(o: &mut Out, a: &Sheet, b: &Sheet, link: &SheetLink) {
+    for (s, t) in paired(a, b, link) {
+        match (a.user_locked.contains(&s), b.user_locked.contains(&t)) {
+            (true, false) => o.add(DifferenceKind::Lock, Some(s), "Das Element ist gesperrt, im Ziel nicht."),
+            (false, true) => o.add(DifferenceKind::Lock, Some(s), "Das Element ist frei, im Ziel gesperrt."),
+            _ => {}
+        }
+    }
 }
 
 fn sheet(o: &mut Out, a: &Sheet, la: &LookMap, b: &Sheet, lb: &LookMap, link: &SheetLink, pm: &super::Pairs<PlacementId>) {
     let target = |id: ElementId| link.elements.to_target(id);
     devices(o, a, la, b, lb, link, pm);
+    locks(o, a, b, link);
     // wires
     for w in &a.wires {
         let Some(tw) = target(w.id).and_then(|t| b.wires.iter().find(|x| x.id == t)) else {
@@ -146,6 +164,13 @@ fn sheet(o: &mut Out, a: &Sheet, la: &LookMap, b: &Sheet, lb: &LookMap, link: &S
             None => o.add(DifferenceKind::Missing, Some(j.id), format!("Verbindungspunkt {:?} fehlt.", j.at)),
             Some(tj) if !near_pt(j.at, tj.at) => o.add(DifferenceKind::Geometry, Some(j.id), format!("Verbindungspunkt {:?}, im Ziel {:?}.", j.at, tj.at)),
             Some(_) => {}
+        }
+    }
+    // free fields and fixed texts of the form
+    for f in a.form_items.iter().filter(|f| super::sheet::written_form_text(f)) {
+        let have = target(f.id).and_then(|x| b.form_items.iter().find(|y| y.id == x)).and_then(|y| y.text.clone()).unwrap_or_default();
+        if have != f.text.clone().unwrap_or_default() {
+            o.add(DifferenceKind::Text, Some(f.id), format!("Formularfeld «{}», im Ziel «{have}».", f.text.clone().unwrap_or_default()));
         }
     }
     // free texts
@@ -241,6 +266,12 @@ fn attributes(o: &mut Out, a: &Sheet, b: &Sheet, link: &SheetLink) {
         if lost(&c.attrs.cross_section_mm2, &tx) || lost(&c.attrs.color, &tcol) {
             o.add(DifferenceKind::Attribute, Some(c.id), "Querschnitt oder Farbe der Ader, die das Ziel nicht halten kann.");
         }
+        // the cable ids differ between the stores: the target holds the core when it names one of the same name
+        if let Some(k) = c.attrs.core.as_ref().filter(|k| k.origin == Origin::Set) {
+            if tc.and_then(|x| x.attrs.core.as_ref()).is_none_or(|t| t.value.core != k.value.core) {
+                o.add(DifferenceKind::Attribute, Some(c.id), format!("Ader {} am Leiter, die das Ziel nicht halten kann (dort ein Adersymbol zeichnen).", k.value.core));
+            }
+        }
     }
     for n in &a.nets {
         let Some(p) = n.potential.as_ref().filter(|p| p.name.origin == Origin::Set || p.kind.origin == Origin::Set) else { continue };
@@ -329,6 +360,25 @@ fn attributes_lost(s: &PlacementInfo, t: &PlacementInfo, src: &Devices, tgt: &De
         lost(&c.address, &t.address) || lost(&c.class, &t.class) || lost(&c.signal, &t.signal)
     });
     lost(&s.terminal, &t.terminal) || cable || channel
+}
+
+/// The cabinet views of the source and their device lists in the target.
+fn cabinets<S: SyncStore, T: SyncStore>(o: &mut Out, source: &mut S, target: &mut T, map: &IdMap) {
+    let (src, tgt) = (source.cabinets(), target.cabinets());
+    let devs = source.devices();
+    o.sheet = None;
+    for t in src.types.iter().filter(|t| !tgt.types.contains(t)) {
+        o.add(DifferenceKind::Cabinet, None, format!("Die Maße des Typs {} sind im Ziel andere.", t.typ));
+    }
+    for sv in &src.views {
+        o.sheet = devs.placement(sv.housing).map(|p| p.page);
+        let Some((_, list, counts)) = super::cabinets::mapped(sv, map) else { continue };
+        match tgt.view(&sv.place) {
+            None => o.add(DifferenceKind::Cabinet, None, format!("Die Schaltschrank-Ansicht +{} fehlt im Ziel.", sv.place)),
+            Some(t) if t.list != list || super::cabinets::counts(t) != counts => o.add(DifferenceKind::Cabinet, None, format!("Die Geräteliste von +{} ist im Ziel eine andere.", sv.place)),
+            Some(_) => {}
+        }
+    }
 }
 
 /// Devices and cables of the register: tags, plant, place, numbered texts, views and attributes of the placements.

@@ -54,6 +54,23 @@ impl Session {
         }
     }
 
+    /// Sets the text of a derived text (the contact mirror) and leaves its frame as it is.
+    pub fn set_derived_text(&mut self, num: i64, id: kxmodel::ElementId, text: &str) {
+        let Some(k) = self.doc(num).and_then(|d| d.slot_of(id.as_u32())) else { return };
+        if let Some(doc) = self.doc_mut(num) {
+            let enc = doc.enc;
+            doc.objects[k].set_text(text, enc);
+        }
+    }
+
+    /// Widens the bounds of the groups holding `ids` to cover them (texts that grew after the group was drawn).
+    pub fn widen_group_bounds(&mut self, num: i64, ids: &[kxmodel::ElementId]) {
+        let Some(doc) = self.doc_mut(num) else { return };
+        for i in doc.slots_of(ids) {
+            doc.grow_group_bound(i);
+        }
+    }
+
     /// Sets the text of one object and fits its frame, nothing else: no tag record, article or connection name follows.
     pub fn set_text_alone(&mut self, num: i64, id: kxmodel::ElementId, text: &str) {
         let Some(i) = self.doc(num).and_then(|d| d.slot_of(id.as_u32())) else { return };
@@ -297,6 +314,46 @@ impl Session {
             let dy = (p[1] / grid).round() * grid - p[1];
             if dx != 0.0 || dy != 0.0 {
                 self.move_objects_slots(num, &ids, dx, dy);
+            }
+        }
+    }
+
+    /// Locks (`on`) or unlocks objects for the user, device groups as a whole; a part of the form is locked by its
+    /// nature and stays as it is, except that unlocking frees the drawing objects EWF locked itself (`_lck`). Returns
+    /// how many objects changed; a sheet where none does is left untouched.
+    pub fn set_user_lock(&mut self, num: i64, ids: &[kxmodel::ElementId], on: bool) -> usize {
+        let Some(doc) = self.doc(num) else { return 0 };
+        let all = self.expand_groups_slots(num, &doc.slots_of(ids));
+        let todo: Vec<usize> = all.iter().copied().filter(|i| doc.objects.get(*i).is_some_and(|o| !o.is_locked() && o.user_lock != on)).collect();
+        let native: Vec<kxmodel::ElementId> = if on { Vec::new() } else { doc.ids_at(&all.iter().copied().filter(|i| doc.objects.get(*i).is_some_and(|o| o.is_locked())).collect::<Vec<_>>()) };
+        if !native.is_empty() {
+            self.set_protected(num, &native, false);
+        }
+        if todo.is_empty() {
+            return native.len();
+        }
+        if let Some(doc) = self.doc_mut(num) {
+            for i in &todo {
+                doc.objects[*i].user_lock = on;
+            }
+        }
+        todo.len() + native.len()
+    }
+
+    /// The keys of the locked objects of the loaded pages, by page number (the companion file keeps them).
+    pub fn lock_keys(&self) -> std::collections::BTreeMap<i64, std::collections::BTreeSet<String>> {
+        self.pages.iter().map(|(n, p)| (*n, p.doc.lock_keys())).filter(|(_, k)| !k.is_empty()).collect()
+    }
+
+    /// Reads the pages with locks and locks their objects by key, as when the project opens. A change of state, not
+    /// of the schematic: nothing is marked as changed.
+    pub fn apply_lock_keys(&mut self, keys: &std::collections::BTreeMap<i64, std::collections::BTreeSet<String>>) {
+        for (num, set) in keys.iter().filter(|(_, k)| !k.is_empty()) {
+            if self.ensure_loaded(*num).is_err() {
+                continue;
+            }
+            if let Some(st) = self.pages.get_mut(num) {
+                crate::doc::edit_doc(&mut st.doc).lock_by_keys(set);
             }
         }
     }

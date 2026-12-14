@@ -28,11 +28,25 @@ pub fn cable_id(ken: i64) -> CableId {
 
 /// The device register of a project.
 pub fn read(p: &Project) -> Devices {
+    read_with(p, &|_, _| None)
+}
+
+/// Do the symbols of the library `symbol` is of carry the type of their device (a PLC unit of the company library)?
+pub fn has_library_type(symbol: &str) -> bool {
+    symbol.starts_with("SPR")
+}
+
+/// The register, where a PLC unit of the library without a type in its `Sym` record takes the type of its symbol on the sheet
+/// (`typ_on_sheet(page, symbol)`; set when it comes from the library).
+pub fn read_with(p: &Project, typ_on_sheet: &dyn Fn(i64, i64) -> Option<String>) -> Devices {
     let mut placements: Vec<PlacementInfo> = Vec::new();
     // type data of each cable tag, from its first main symbol
     let mut cable_attrs: HashMap<i64, CableAttrs> = HashMap::new();
     for r in p.symbols() {
-        let info = placement(p, r);
+        let mut info = placement(p, r);
+        if info.article.is_empty() && info.role == Role::Main && has_library_type(&info.symbol) {
+            info.article = typ_on_sheet(info.page, rec_index(r)).filter(|t| !t.starts_with('<')).unwrap_or_default();
+        }
         if let (Some(ken), Class::Cable, Role::Main) = (info.device, info.class, info.role) {
             cable_attrs.entry(ken.as_i64()).or_insert_with(|| crate::estimate::cable_attrs(&trimmed(r, "typ"), &trimmed(r, "txt")));
         }
@@ -90,6 +104,12 @@ pub fn unplaced(sym: &SymbolFile, pins: &[String]) -> PlacementInfo {
     r.lines.push(Line::new(format!("sign {}", sym.id())));
     r.lines.push(Line::new(format!("kind {}", sym.kind())));
     r.lines.push(Line::new(format!("name {}", sym.name())));
+    // a PLC unit of the library is of the type its symbol shows
+    if has_library_type(&sym.id()) {
+        if let Some(t) = sym.objects.iter().find(|o| o.head_value() == "Symb").and_then(|o| o.get_str("typ")).map(|t| t.trim().to_string()).filter(|t| !t.is_empty() && !t.starts_with('<')) {
+            r.lines.push(Line::new(format!("typ {t}")));
+        }
+    }
     for a in pins {
         r.lines.push(Line::new(format!("ans {a}")));
     }

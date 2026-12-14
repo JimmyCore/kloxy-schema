@@ -60,8 +60,12 @@ impl Fx {
     }
 
     pub fn call_as(&mut self, session_id: u64, agent: &str, name: &str, input: Value) -> ToolResult {
+        let mut no_kloxy = None;
         let mut ctx = ToolCtx {
             session: &mut self.session,
+            kloxy: &mut no_kloxy,
+            gate: None,
+            checked: None,
             libs: &self.libs,
             symbols: &mut self.symbols,
             index: &mut self.index,
@@ -73,6 +77,7 @@ impl Fx {
             changed: false,
             clear_selection: false,
             switched_page: None,
+            hand_tags: Vec::new(),
             standard: self.standard.clone(),
             layout: self.layout.clone(),
         };

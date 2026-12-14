@@ -8,7 +8,8 @@ use super::look::{near, near_pt, stroke_edits, text_look, text_look_edits};
 use super::{Pairs, Run, SheetLink, SyncStore, Tally};
 use kxmodel::edit::{Appearance, Edit, Figure, Fill, Look, Splice, Stroke, Turn, Wires};
 use kxmodel::follow::WireEdit;
-use kxmodel::{Align, Class, ElementId, Field, Placement, PlacementId, Shape, ShapeKind, Sheet, SheetId, P};
+use kxmodel::form::FREE_FIELD;
+use kxmodel::{Align, Class, ElementId, Field, FormKind, Placement, PlacementId, Shape, ShapeKind, Sheet, SheetId, P};
 use std::collections::{HashMap, HashSet};
 
 type LookMap = HashMap<ElementId, Appearance>;
@@ -28,9 +29,11 @@ pub(super) fn sync_sheet<T: SyncStore>(run: &mut Run<T>, a: &Sheet, la: &LookMap
     wires(run, a, la, link);
     junctions(run, a, link);
     texts(run, a, la, link);
+    form_texts(run, a, link);
     shapes(run, a, la, link);
     loose_texts(run, a, link);
     order(run, a, link);
+    locks(run, a, link);
 }
 
 /// Pairs the parts of the form that are not paired yet, in the order they have: a sheet made on the same form has the
@@ -368,6 +371,13 @@ fn texts<T: SyncStore>(run: &mut Run<T>, a: &Sheet, la: &LookMap, link: &mut She
             }
         };
         let lb = run.t.appearances(tid);
+        // the width of the frame it wraps in
+        if let (Some(w), Some(h)) = (la.get(&t.id).and_then(|x| x.text_box), lb.get(&id).and_then(|x| x.text_box)) {
+            if (w[2] - w[0] - (h[2] - h[0])).abs() > 0.5 {
+                run.apply(Tally::Restyle, Edit::Resize { sheet: tid, id, size: [w[2] - w[0], w[3] - w[1]] });
+            }
+        }
+        let lb = run.t.appearances(tid);
         let Some(b) = run.t.sheet(tid) else { return };
         let Some(tt) = b.texts.iter().find(|x| x.id == id) else { continue };
         let have = text_look(lb.get(&id), tt.size, tt.bold, &tt.font, lb.get(&id).and_then(|x| x.text.as_ref()).and_then(|x| x.align));
@@ -380,6 +390,25 @@ fn texts<T: SyncStore>(run: &mut Run<T>, a: &Sheet, la: &LookMap, link: &mut She
         let by = move_of_text(t.at, tt.at, want.align, la.get(&t.id).and_then(|x| x.text_box), lb.get(&id).and_then(|x| x.text_box));
         if !near_pt(by, [0.0, 0.0]) {
             run.apply(Tally::Move, Edit::Move { sheet: tid, ids: vec![id], by, wires: Wires::Stay });
+        }
+    }
+}
+
+/// Does a form part hold text that someone wrote: a free field or a fixed text (translated)? The data fields follow the
+/// book.
+pub(super) fn written_form_text(f: &kxmodel::FormItem) -> bool {
+    f.kind == FormKind::Field(FREE_FIELD.into()) || (f.kind == FormKind::Other && f.text.is_some())
+}
+
+/// Makes the free fields and the fixed texts of the form of the target show what those of the source show.
+fn form_texts<T: SyncStore>(run: &mut Run<T>, a: &Sheet, link: &SheetLink) {
+    let tid = link.target;
+    for f in a.form_items.iter().filter(|f| written_form_text(f)) {
+        let Some(b) = run.t.sheet(tid) else { return };
+        let Some(t) = link.elements.to_target(f.id).and_then(|x| b.form_items.iter().find(|y| y.id == x)) else { continue };
+        let want = f.text.clone().unwrap_or_default();
+        if t.text.clone().unwrap_or_default() != want {
+            run.apply(Tally::Text, Edit::SetText { sheet: tid, text: t.id, to: want });
         }
     }
 }
@@ -527,6 +556,30 @@ pub(super) fn items(m: &Sheet) -> Vec<ElementId> {
 }
 
 /// Brings the elements that are out of order to the front, in the order the source has them.
+/// The elements of both sides that are paired and not the form, as source and target.
+pub(super) fn paired<'a>(a: &'a Sheet, b: &'a Sheet, link: &'a SheetLink) -> impl Iterator<Item = (ElementId, ElementId)> + 'a {
+    a.order.iter().filter(|s| !a.is_form(**s)).filter_map(|s| link.elements.to_target(*s).filter(|t| b.has(*t) && !b.is_form(*t)).map(|t| (*s, t)))
+}
+
+/// Locks in the target what the source has locked, and unlocks what the source has not.
+fn locks<T: SyncStore>(run: &mut Run<T>, a: &Sheet, link: &SheetLink) {
+    let tid = link.target;
+    let Some(b) = run.t.sheet(tid) else { return };
+    let (mut on, mut off) = (Vec::new(), Vec::new());
+    for (s, t) in paired(a, &b, link) {
+        match (a.user_locked.contains(&s), b.user_locked.contains(&t)) {
+            (true, false) => on.push(t),
+            (false, true) => off.push(t),
+            _ => {}
+        }
+    }
+    for (ids, flag) in [(on, true), (off, false)] {
+        if !ids.is_empty() {
+            run.apply(Tally::Lock, Edit::SetLock { sheet: tid, ids, on: flag });
+        }
+    }
+}
+
 fn order<T: SyncStore>(run: &mut Run<T>, a: &Sheet, link: &SheetLink) {
     let tid = link.target;
     let Some(b) = run.t.sheet(tid) else { return };
@@ -544,6 +597,15 @@ mod tests {
 
     fn rect(id: u32, b: [f64; 4]) -> Shape {
         Shape { id: ElementId::from_u32(id), kind: ShapeKind::Rect, bbox: Some(b), ends: None, points: vec![], filled: false }
+    }
+
+    #[test]
+    fn only_the_text_someone_wrote_in_a_form_is_synced() {
+        let part = |kind: FormKind, text: Option<&str>| kxmodel::FormItem { id: ElementId::from_u32(1), kind, text: text.map(str::to_string), bbox: None };
+        assert!(written_form_text(&part(FormKind::Field(FREE_FIELD.into()), None)), "a free field, empty or not");
+        assert!(written_form_text(&part(FormKind::Other, Some("Projekt"))), "a fixed text, translated");
+        assert!(!written_form_text(&part(FormKind::Other, None)), "a frame");
+        assert!(!written_form_text(&part(FormKind::Field("Pge_num".into()), Some("3"))), "a data field follows the book");
     }
 
     #[test]

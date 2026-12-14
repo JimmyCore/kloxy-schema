@@ -15,21 +15,24 @@ use std::path::Path;
 
 mod adapter;
 mod loss;
+mod plant;
 mod reader;
 mod reread;
 mod symbol;
 mod template;
 mod to_ewf;
 mod twin;
+mod wide;
 
 pub use adapter::EwfAdapter;
 pub use loss::{Loss, LossKind, LossList};
 pub use reader::{EwfForms, EwfSymbols};
 pub use reread::{reread, resolve, Choice, Conflict, Reread, SheetChange, Taken};
 pub use symbol::{read_symbol, write_symbol};
-pub use template::{template_from_ewd, template_of, template_to_ewd};
+pub use template::{template_from_ewd, template_from_sheet, template_of, template_to_ewd};
 pub use to_ewf::{folder_to_ewf, to_ewf};
-pub use twin::{hash_files, hash_twin, losses, open_twin, twin_path, write_back, EwfLink, Twin, TwinState, WriteBack, LINK_FILE};
+pub use twin::{hash_files, hash_twin, losses, open_twin, terminal_plan_stale, twin_path, write_back, write_back_with, EwfLink, Twin, TwinState, WriteBack, LINK_FILE};
+pub use wide::{logo_of, logo_rec, WidePrints};
 
 /// Counts of things lost on a sheet, by German description.
 #[derive(Default)]
@@ -86,7 +89,15 @@ fn parts(d: &Placement, side: &HashSet<ElementId>, links: &HashMap<ElementId, El
 }
 
 /// Device `d` as the project keeps it; `pose` is how it stands against the definition of its symbol.
-fn device(d: &Placement, locked: bool, pose: (u8, bool), side: &HashSet<ElementId>, links: &HashMap<ElementId, ElementId>, app: &dyn Fn(ElementId) -> Option<Appearance>) -> file::Device {
+fn device(
+    d: &Placement,
+    locked: bool,
+    user_lock: bool,
+    pose: (u8, bool),
+    side: &HashSet<ElementId>,
+    links: &HashMap<ElementId, ElementId>,
+    app: &dyn Fn(ElementId) -> Option<Appearance>,
+) -> file::Device {
     file::Device {
         id: d.id.as_u32(),
         placement: d.placement.map(|p| p.as_i64()),
@@ -102,6 +113,7 @@ fn device(d: &Placement, locked: bool, pose: (u8, bool), side: &HashSet<ElementI
         outline: d.bbox,
         frame: d.frame,
         locked,
+        user_lock,
         parts: parts(d, side, links, app),
     }
 }
@@ -141,7 +153,7 @@ fn sheet_items(
             lost.add("Symbol, dessen Zeichnung keine Drehung seiner Definition ist");
             (0, false)
         });
-        items.push(Item::Device(device(d, locked, pose, &side, &links, app)));
+        items.push(Item::Device(device(d, locked, !locked && m.user_locked.contains(&d.id), pose, &side, &links, app)));
     }
     let in_device: HashSet<ElementId> = m.devices.iter().chain(&m.locked_devices).flat_map(|d| d.members.iter().copied()).collect();
     let part: HashMap<ElementId, u32> = form_parts(m).into_iter().enumerate().map(|(k, id)| (id, k as u32)).collect();
@@ -177,6 +189,7 @@ fn sheet_items(
         let n = id.as_u32();
         let a = app(*id);
         let outline = a.as_ref().and_then(|a| a.outline);
+        let user_lock = m.user_locked.contains(id);
         let table = m.tables.iter().find(|t| t.id == *id);
         let item = match (&m.what[pos], table) {
             (What::Form, Some(t)) | (What::Table, Some(t)) => {
@@ -195,15 +208,16 @@ fn sheet_items(
                     stroke: stroke_of(a.as_ref(), w.width),
                     potential: net_potential.get(id).copied(),
                     conductor: conductor_attrs.get(id).and_then(|c| map::conductor_rec(c)),
+                    user_lock,
                 }
             }
             (What::Line(i), _) => {
                 let s = &m.shapes[*i];
                 let (from, to) = s.ends.unwrap_or_default();
                 let width = a.as_ref().and_then(|a| a.stroke.as_ref()).map(|s| s.width).unwrap_or(0.0);
-                Item::Line { id: n, a: from, b: to, stroke: stroke_of(a.as_ref(), width), outline: s.bbox }
+                Item::Line { id: n, a: from, b: to, stroke: stroke_of(a.as_ref(), width), outline: s.bbox, user_lock }
             }
-            (What::Junction(i), _) => Item::Junction { id: n, at: m.junctions[*i].at },
+            (What::Junction(i), _) => Item::Junction { id: n, at: m.junctions[*i].at, user_lock },
             (What::Text(i), _) => {
                 let t = &m.texts[*i];
                 let drawn = a.as_ref().and_then(|a| a.text.as_ref());
@@ -214,6 +228,7 @@ fn sheet_items(
                     look: look_of(drawn, t.size, t.bold, &t.font, drawn.and_then(|d| d.align)),
                     area: a.as_ref().and_then(|a| a.text_box),
                     placement: t.placement.map(|p| p.as_i64()),
+                    user_lock,
                 }
             }
             (What::Loose(i), _) => {
@@ -226,6 +241,7 @@ fn sheet_items(
                     look: dev_look(t, a.as_ref()),
                     area: a.as_ref().and_then(|a| a.text_box),
                     placement: t.placement.map(|p| p.as_i64()),
+                    user_lock,
                 }
             }
             (What::Shape(i), _) => {
@@ -245,7 +261,7 @@ fn sheet_items(
                             (true, file::Fill::None) => file::Fill::Paper,
                             (true, f) => f,
                         };
-                        Item::Shape { id: n, figure, stroke: stroke_of(a.as_ref(), width), fill, fill_color: None, outline: s.bbox }
+                        Item::Shape { id: n, figure, stroke: stroke_of(a.as_ref(), width), fill, fill_color: None, outline: s.bbox, user_lock }
                     }
                     None => {
                         lost.add(match s.kind {
@@ -279,7 +295,7 @@ fn form_rec(m: &Sheet, doc: &kxewf::doc::Doc, name: &str) -> Option<file::FormRe
     let parts = form_parts(m);
     let body = kxewf::formdef::form_definition(doc, &parts);
     let name = if name.trim().is_empty() { "Formular" } else { name.trim() };
-    (!parts.is_empty()).then(|| file::FormRec { name: name.to_string(), format: "ewf".into(), body: body.iter().map(|b| *b as char).collect() })
+    (!parts.is_empty()).then(|| file::FormRec { name: name.to_string(), format: "ewf".into(), body: body.iter().map(|b| *b as char).collect(), list_areas: Vec::new() })
 }
 
 fn sheet_head(m: &Sheet, number: i64, settings: PageSettings, created: String) -> SheetHead {
@@ -302,11 +318,6 @@ fn sheet_head(m: &Sheet, number: i64, settings: PageSettings, created: String) -
     }
 }
 
-/// The names the sidecar keeps for plants and places.
-fn levels_rec(kp: &kxsdk::project::sidecar::KProject) -> file::Levels {
-    file::Levels { plant_names: kp.anlagen.clone(), plant_functions: kp.functions.clone(), place_parents: kp.locations.clone() }
-}
-
 /// The definition of the symbol of device `d` as the project keeps it: a definition, or the EWF symbol file as it is when
 /// the model has no definition for it; `None` if its drawing is not readable.
 fn symbol_rec(doc: &kxewf::doc::Doc, d: &Placement) -> Option<file::SymbolRec> {
@@ -319,7 +330,7 @@ fn symbol_rec(doc: &kxewf::doc::Doc, d: &Placement) -> Option<file::SymbolRec> {
 }
 
 /// The definition of every symbol in use, by name, from its first placement.
-fn symbols(s: &Session, pages: &[i64], lost: &mut Losses) -> Vec<file::SymbolRec> {
+fn symbols(s: &mut Session, pages: &[i64], lost: &mut Losses) -> Vec<file::SymbolRec> {
     let mut out: BTreeMap<String, file::SymbolRec> = BTreeMap::new();
     for page in pages {
         let (Some(doc), Some(m)) = (s.doc(*page), s.model(*page)) else { continue };
@@ -333,6 +344,18 @@ fn symbols(s: &Session, pages: &[i64], lost: &mut Losses) -> Vec<file::SymbolRec
                 }
                 None => lost.add("Symbol ohne lesbare Zeichnung"),
             }
+        }
+    }
+    // the housing of a cabinet view is no device: the libraries have its drawing
+    let devs = s.devices();
+    for view in &s.cabinets().views {
+        let Some(name) = devs.placement(view.housing).map(|p| p.symbol.clone()).filter(|n| !n.is_empty() && !out.contains_key(n)) else { continue };
+        let file = s.symbol_lookup.as_ref().and_then(|find| find(&name));
+        match file.map(|f| kxewf::symdef::definition_of(&f)) {
+            Some(Ok(def)) => {
+                out.insert(name.clone(), file::SymbolRec::of(&name, None, def));
+            }
+            _ => lost.add("Gehäuse einer Schaltschrank-Ansicht ohne lesbare Symbolzeichnung"),
         }
     }
     out.into_values().collect()
@@ -396,8 +419,14 @@ fn project_name(s: &Session) -> String {
     }
 }
 
-/// The whole project in the kloxy format. Every sheet is read.
+/// The whole project in the kloxy format, with the project records of the project file next to it. Every sheet is read.
 pub fn to_kloxy(s: &mut Session) -> Converted {
+    let kp = kxsdk::project::sidecar::schema_path(s).and_then(|p| kxsdk::project::sidecar::KProject::load(&kxsdk::project::sidecar::sidecar_path(&p)));
+    to_kloxy_with(s, kp.as_ref())
+}
+
+/// [`to_kloxy`] with the project records `kp` instead of the project file: those of an open project, saved or not.
+pub fn to_kloxy_with(s: &mut Session, kp: Option<&kxsdk::project::sidecar::KProject>) -> Converted {
     let pages = s.page_nums();
     for p in &pages {
         let _ = s.ensure_loaded(*p);
@@ -431,8 +460,7 @@ pub fn to_kloxy(s: &mut Session) -> Converted {
         head.form = form_rec(&m, doc, &m.header.format).map(|f| f.keep(&mut forms));
         sheets.push(SheetFile { head, items });
     }
-    let kp = kxsdk::project::sidecar::schema_path(s).and_then(|p| kxsdk::project::sidecar::KProject::load(&kxsdk::project::sidecar::sidecar_path(&p)));
-    let (devices, cables, placements) = register(s, &numbers, kp.as_ref());
+    let (devices, cables, placements) = register(s, &numbers, kp);
     let potentials: Vec<file::PotentialRec> = potentials.iter().enumerate().map(|(i, p)| map::potential_rec(i as u32 + 1, p)).collect();
     let project = ProjectFile {
         format: file::FORMAT.into(),
@@ -444,16 +472,25 @@ pub fn to_kloxy(s: &mut Session) -> Converted {
         next_potential: potentials.len() as u32 + 1,
         sheets: entries,
         tag_rule: file::TagRule { prefix: s.tag_format().prefix, upper: s.tag_format().upper },
-        path_tags: kxsdk::pathtags::rule_of(s),
+        path_tags: kxsdk::pathtags::ewf_settings(&s.tag_format().mode, kp),
         texts: s.project_header(),
-        levels: kp.as_ref().map(levels_rec).unwrap_or_default(),
+        levels: kp.map(wide::levels_rec).unwrap_or_default(),
+        tag_profile: kp.map(|k| k.tag_profile.clone()).unwrap_or_default(),
+        attributes: kp.map(wide::attributes_rec),
+        logo: s.logo().as_ref().map(wide::logo_rec),
+        plc: kp.and_then(wide::plc_rec),
+        tables: kp
+            .map(|k| k.table_pages.iter().map(|(key, nums)| (key.clone(), nums.iter().filter_map(|n| numbers.get(n).copied()).collect::<Vec<u32>>())).filter(|(_, v)| !v.is_empty()).collect())
+            .unwrap_or_default(),
+        cabinets: Some(s.cabinets()).filter(|c| !c.is_empty()),
     };
     let mut notes: Vec<String> = lost.0.iter().map(|(what, n)| format!("{n} × {what}: als Element ohne Typ behalten")).collect();
     if sheets.iter().any(|f| f.head.wire_origin == file::Origin::Estimated) {
         notes.push("Leitungen und Linien nach Strichstärke unterschieden (geschätzt)".into());
     }
     let report = Report { sheets: sheets.len(), elements: sheets.iter().map(|f| f.head.order.len()).sum(), devices: devices.len(), symbols: symbols.len(), potentials: named.len(), notes };
-    Converted { data: ProjectData { project, devices, cables, placements, potentials, symbols, forms }, sheets, report }
+    let plant = kp.map(|k| k.plant.clone()).unwrap_or_default();
+    Converted { data: ProjectData { project, devices, cables, placements, potentials, symbols, forms, plant }, sheets, report }
 }
 
 /// The elements `ids` of sheet `page` as a drawing ([`kxkxp::drawing::Drawing::of`]), read as the conversion reads the
@@ -493,8 +530,14 @@ pub fn capture(s: &mut Session, page: i64, ids: &[ElementId]) -> Option<Drawing>
         path_tags: None,
         texts: Default::default(),
         levels: Default::default(),
+        tag_profile: String::new(),
+        attributes: None,
+        logo: None,
+        plc: None,
+        tables: Default::default(),
+        cabinets: None,
     };
-    Some(Drawing::of(&f, &ProjectData { project, devices, cables, placements, potentials: Vec::new(), symbols, forms: Vec::new() }, ids))
+    Some(Drawing::of(&f, &ProjectData { project, devices, cables, placements, potentials: Vec::new(), symbols, forms: Vec::new(), plant: Default::default() }, ids))
 }
 
 /// A saved `.ewd` macro (or any single document) as a drawing: everything in it that is not the form.
@@ -571,6 +614,7 @@ pub fn open_kxs(dir: &Path, lookup: Option<kxewf::session::SymbolLookupFn>) -> R
     let mut folder = kxkxp::Folder::open(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     // a project of version 1 keeps EWF symbol files: they become definitions now, the next save writes them
     kxkxp::upgrade::symbols_of_v2(&mut folder.data, &read_symbol);
+    kxkxp::upgrade::locks_of_v3(&mut folder.data);
     let mut p = kxkxp::store::Project::new(folder);
     p.load_all().map_err(|e| format!("{}: {e}", dir.display()))?;
     p.set_symbols(Some(std::sync::Arc::new(EwfSymbols::new(lookup))));
@@ -581,10 +625,16 @@ pub fn open_kxs(dir: &Path, lookup: Option<kxewf::session::SymbolLookupFn>) -> R
 
 /// Converts the project and writes it as a `.kxs` folder at `dir`, which must not exist yet.
 pub fn write_kxs(s: &mut Session, dir: &Path) -> Result<Report, String> {
+    let kp = kxsdk::project::sidecar::schema_path(s).and_then(|p| kxsdk::project::sidecar::KProject::load(&kxsdk::project::sidecar::sidecar_path(&p)));
+    write_kxs_with(s, kp.as_ref(), dir)
+}
+
+/// [`write_kxs`] with the project records `kp` instead of the project file.
+pub fn write_kxs_with(s: &mut Session, kp: Option<&kxsdk::project::sidecar::KProject>, dir: &Path) -> Result<Report, String> {
     if dir.exists() {
         return Err(format!("{} gibt es schon.", dir.display()));
     }
-    let c = to_kloxy(s);
+    let c = to_kloxy_with(s, kp);
     let mut folder = kxkxp::Folder::create(dir, c.data);
     for sheet in c.sheets {
         folder.put_sheet(sheet);

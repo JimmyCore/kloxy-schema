@@ -128,3 +128,48 @@ fn the_interface_list_shows_who_takes_the_work_on_each_device_and_has_the_rows_o
     // a device of a plant the project does not know shows that it has no trade
     assert!(list.rows.iter().all(|r| !r[col("Gewerk")].is_empty()));
 }
+
+/// The issue list is a definition over the documents of the issues: which party holds which revision of each sheet, and
+/// whether a newer one exists since.
+#[test]
+fn the_issue_list_shows_which_party_holds_which_revision() {
+    use kxproject::{Company, Document, Issue, IssuePurpose, IssuedDoc, Party, PartyRole};
+    let mut p = Project::new();
+    let ObjectId::Company(c) = add(&mut p, Object::Company(Company { name: "Elektro Muster AG".into(), ..Company::default() })) else { unreachable!() };
+    let ObjectId::Party(to) = add(&mut p, Object::Party(Party { role: PartyRole::Installer, company: c, contacts: vec![], trade: None })) else { unreachable!() };
+    let doc = |n: &str, rev: &str| Object::Document(Document { number: n.into(), title: format!("Blatt {n}"), dcc: "EFS".into(), revision: rev.into(), ..Document::default() });
+    let ObjectId::Document(a) = add(&mut p, doc("104", "B")) else { unreachable!() };
+    let ObjectId::Document(b) = add(&mut p, doc("102", "A")) else { unreachable!() };
+    let items = vec![IssuedDoc { document: a, revision: "A".into() }, IssuedDoc { document: b, revision: "A".into() }];
+    add(&mut p, Object::Issue(Issue { date: Date::new(2026, 12, 1), to, purpose: IssuePurpose::Execution, items }));
+
+    let def = li::presets().iter().find(|d| d.id == "ausgabeliste").expect("the issue list preset").clone();
+    assert!(li::problems(&def).is_empty(), "{:?}", li::problems(&def));
+    let recs = li::project_subject_records(&p, kxproject::fields::Subject::IssuedDoc).unwrap();
+    let out = li::run(&def, &recs);
+    let col = |h: &str| out.headers.iter().position(|x| x == h).unwrap();
+    let rows: Vec<(String, String, String, String, String)> =
+        out.rows.iter().map(|r| (r[col("Dokument")].clone(), r[col("Empfänger")].clone(), r[col("Index versandt")].clone(), r[col("Index aktuell")].clone(), r[col("Stand")].clone())).collect();
+    assert_eq!(
+        rows,
+        vec![("102".into(), "Elektro Muster AG".into(), "A".into(), "A".into(), "aktuell".into()), ("104".into(), "Elektro Muster AG".into(), "A".into(), "B".into(), "überholt".into()),]
+    );
+    assert_eq!(out.rows[0][col("Zweck")], "Zur Ausführung");
+    assert!(li::project_subject_records(&p, kxproject::fields::Subject::OfferPosition).unwrap().is_empty());
+}
+
+/// The room list reads the rooms of an IFC model with the area and height the model gave them.
+#[test]
+fn the_room_list_shows_area_and_height_from_the_ifc_model() {
+    let mut p = Project::new();
+    let model = kxproject::ifc::read(include_str!("../../../../kxproject/tests/it/project/mehrzweckhalle.ifc")).unwrap();
+    kxproject::ifc::import(&mut p, &model).unwrap();
+    let def = li::presets().iter().find(|d| d.id == "raumliste").expect("the room list preset").clone();
+    assert!(li::problems(&def).is_empty(), "{:?}", li::problems(&def));
+    let recs = li::project_subject_records(&p, kxproject::fields::Subject::Object(ObjectKind::Space)).unwrap();
+    let out = li::run(&def, &recs);
+    assert_eq!(out.rows.len(), 7, "rooms only");
+    let row = |code: &str| out.rows.iter().find(|r| r[0] == code).unwrap().clone();
+    assert_eq!(row("E.01"), vec!["E.01", "Halle", "EG", "Sport", "612.5", "7"]);
+    assert_eq!(row("E.03")[4..], ["21.5", "–"]);
+}

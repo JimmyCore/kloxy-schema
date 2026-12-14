@@ -13,10 +13,10 @@ pub fn target(ewf: &Path) -> PathBuf {
 /// Converts the open project, unsaved changes included, and gives the new folder with the report; an existing `.kxs`
 /// is never overwritten.
 pub fn convert(w: &mut Workspace) -> Result<(PathBuf, String), String> {
-    let s = w.doc.session.as_mut().ok_or("Kein Schema geöffnet.")?;
+    let (s, kp) = (w.doc.session.as_mut().ok_or("Kein Schema geöffnet.")?, w.doc.kp.as_ref());
     let dir = s.project().map(|p| p.dir.clone()).ok_or("Nur ganze Projekte lassen sich umwandeln, kein einzelnes Blatt.")?;
     let to = target(&dir);
-    let r = kxadapter::ewf::write_kxs(s, &to)?;
+    let r = kxadapter::ewf::write_kxs_with(s, kp, &to)?;
     let mut msg = format!("In kloxy umgewandelt: {} Blätter, {} Geräte, {} Symbole, {} Potentiale → {}", r.sheets, r.devices, r.symbols, r.potentials, to.display());
     for n in &r.notes {
         msg.push('\n');

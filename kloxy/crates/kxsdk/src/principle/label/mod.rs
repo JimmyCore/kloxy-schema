@@ -4,7 +4,7 @@
 //!
 //! * The group is made of ordinary free texts (`Obj Text`), one per line, so colleagues working in
 //!   EWF see and edit normal texts. Nothing is added to the `.ewf`.
-//! * The link lives in the plant model ([`crate::plant::aggregates::PlantModel::princ_labels`]): which symbol
+//! * The link lives in the plant model ([`kxmodel::plant::PlantModel::princ_labels`]): which symbol
 //!   (its `Sym` number on the page), which AKS, where each line stands relative to the symbol and
 //!   what was last written. Positions are *relative*, so a moved symbol does not change the record.
 //! * [`follow`] keeps the group current after every edit, with the same rules as the channel
@@ -21,15 +21,16 @@ mod native;
 mod template;
 mod values;
 
-pub use native::{align_native_row, native_layout, native_marker};
+pub use native::{add_fields, align_native_row, link_native, native_layout, native_marker, unlink_native};
 pub use template::{pick_template, starter_template, starter_templates, PrincipleTemplate, Side};
 pub use values::{aggregate_for, collect_values, device_aks, label_key, values_for, values_for_ken};
 
+use crate::principle::view;
 use crate::symbols::labels::render;
+use crate::sync::SyncStore;
 use kxewf::draw::text_width;
-use kxewf::session::Session;
 use kxmodel::edit::{Edit, Wires};
-use serde::{Deserialize, Serialize};
+pub use kxmodel::plant::{LineRec, PrincipleLabel};
 use std::collections::HashMap;
 
 /// Distance between the lines (pt) and between symbol and text.
@@ -46,44 +47,6 @@ fn pt(v: i64) -> f64 {
     v as f64 / 10.0
 }
 
-/// One line of a group. `text` empty = there is no text object (yet).
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct LineRec {
-    /// what was written last
-    pub text: String,
-    /// what was written before (an undo brings it back)
-    #[serde(default)]
-    pub prev: String,
-    /// lower left corner of the text relative to the symbol origin, in 0.1 pt
-    pub rel: [i64; 2],
-    /// text size in 0.1 pt
-    pub size: i64,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct PrincipleLabel {
-    pub page: i64,
-    /// `Sym` number of the symbol
-    pub sym: kxmodel::PlacementId,
-    /// the AKS of the aggregate (`L01.TF21`); in [`crate::principle::xrefs`] records the key of the electrical device
-    pub aks: String,
-    /// the linked electrical device (`Ken` record) when the link does not go through the AKS (sensor "-B7" without
-    /// AKS). The record stays the same on renaming: -B7 becomes -B12 and the link holds
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub ken: Option<kxmodel::DeviceId>,
-    /// native link: the symbol is a part symbol of the device (`LGer` with `sym`, as in EWF); tag, location,
-    /// type and AKS show its own fields. The record has no lines; it only says that the reference
-    /// into the principle diagram stands at the device ([`crate::principle::xrefs`]).
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub native: bool,
-    /// name of the template the group was made with (empty: the first one)
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub template: String,
-    /// the symbol origin when the group was last put in order, in 0.1 pt
-    pub at: [i64; 2],
-    pub lines: Vec<LineRec>,
-}
-
 /// Whether a library symbol is a principle symbol: no kind (a symbol of EWF's HLK type, not a
 /// device with a tag) and pipe or duct connection points (`sPnt`).
 pub fn is_principle_symbol(sym: &kxewf::library::SymbolFile) -> bool {
@@ -91,35 +54,31 @@ pub fn is_principle_symbol(sym: &kxewf::library::SymbolFile) -> bool {
 }
 
 /// The page position and frame of a placed symbol: (origin, `[x y w h]`).
-pub(crate) fn symb_geometry(s: &Session, page: i64, sym: kxmodel::PlacementId) -> Option<([f64; 2], [f64; 4])> {
-    let m = s.model(page)?;
-    let d = m.placement(sym)?;
-    let p = d.at;
-    let r = s.ewf(page)?.rect(d.symbol).unwrap_or([p[0] - 10.0, p[1] - 10.0, 20.0, 20.0]);
-    Some((p, r))
+pub(crate) fn symb_geometry<S: SyncStore + ?Sized>(s: &S, page: i64, sym: kxmodel::PlacementId) -> Option<([f64; 2], [f64; 4])> {
+    view::symbol_frame(s, page, sym)
 }
 
 /// A free text whose lower left corner is at `p`.
-fn find_text(s: &Session, page: i64, p: [f64; 2]) -> Option<kxmodel::ElementId> {
-    let m = s.model(page)?;
+fn find_text<S: SyncStore + ?Sized>(s: &S, page: i64, p: [f64; 2]) -> Option<kxmodel::ElementId> {
+    let m = view::model(s, page)?;
     m.texts.iter().find(|t| t.placement.is_none() && (t.at[0] - p[0]).abs() <= TOL && (t.at[1] - p[1]).abs() <= TOL).map(|t| t.id)
 }
 
-fn text_of(s: &Session, page: i64, id: kxmodel::ElementId) -> String {
-    s.model(page).and_then(|m| m.texts.iter().find(|t| t.id == id).map(|t| t.text.clone())).unwrap_or_default()
+fn text_of<S: SyncStore + ?Sized>(s: &S, page: i64, id: kxmodel::ElementId) -> String {
+    view::model(s, page).and_then(|m| m.texts.iter().find(|t| t.id == id).map(|t| t.text.clone())).unwrap_or_default()
 }
 
 /// Page on which the symbol `sym` stands (0: nowhere), from the device index.
-pub fn page_of_sym_pub(s: &Session, sym: kxmodel::PlacementId) -> i64 {
+pub fn page_of_sym_pub<S: SyncStore + ?Sized>(s: &S, sym: kxmodel::PlacementId) -> i64 {
     page_of_sym(s, sym)
 }
 
-pub(crate) fn page_of_sym(s: &Session, sym: kxmodel::PlacementId) -> i64 {
+pub(crate) fn page_of_sym<S: SyncStore + ?Sized>(s: &S, sym: kxmodel::PlacementId) -> i64 {
     s.devices().placement(sym).map(|p| p.page).unwrap_or(0)
 }
 
 /// Puts a group beside the symbol `sym` of `page`.
-pub fn create(s: &mut Session, page: i64, sym: kxmodel::PlacementId, aks: &str, tpl: &PrincipleTemplate, vals: &HashMap<String, String>) -> Result<PrincipleLabel, String> {
+pub fn create<S: SyncStore + ?Sized>(s: &mut S, page: i64, sym: kxmodel::PlacementId, aks: &str, tpl: &PrincipleTemplate, vals: &HashMap<String, String>) -> Result<PrincipleLabel, String> {
     if aks.trim().is_empty() {
         return Err("Ohne AKS lässt sich keine Beschriftung anlegen.".into());
     }
@@ -129,7 +88,7 @@ pub fn create(s: &mut Session, page: i64, sym: kxmodel::PlacementId, aks: &str, 
 /// A group for a symbol that has no aggregate yet: "AKS?" and the name of the symbol. It stays as it
 /// is (no value follows) until an aggregate is assigned; assigning makes the real group in its place
 /// (`create` removes the old one first). The record has an empty AKS.
-pub fn create_placeholder(s: &mut Session, page: i64, sym: kxmodel::PlacementId, tpl: &PrincipleTemplate, name: &str) -> Result<PrincipleLabel, String> {
+pub fn create_placeholder<S: SyncStore + ?Sized>(s: &mut S, page: i64, sym: kxmodel::PlacementId, tpl: &PrincipleTemplate, name: &str) -> Result<PrincipleLabel, String> {
     let mut vals = HashMap::new();
     vals.insert("aks".to_string(), "AKS?".to_string());
     vals.insert("aggregat.name".to_string(), name.trim().to_string());
@@ -139,9 +98,9 @@ pub fn create_placeholder(s: &mut Session, page: i64, sym: kxmodel::PlacementId,
 /// The template for this symbol with the side changed when a connection point (pipe) sits where the
 /// group would stand: a pipe through the middle of the text is never wanted. Order: the asked side,
 /// then above, then below, then right.
-pub fn clear_of_pipes(s: &Session, page: i64, sym: kxmodel::PlacementId, tpl: &PrincipleTemplate) -> PrincipleTemplate {
+pub fn clear_of_pipes<S: SyncStore + ?Sized>(s: &S, page: i64, sym: kxmodel::PlacementId, tpl: &PrincipleTemplate) -> PrincipleTemplate {
     let Some((_, rect)) = symb_geometry(s, page, sym) else { return tpl.clone() };
-    let ports: Vec<[f64; 2]> = s.port_points(page).into_iter().filter(|p| p.1 == Some(sym)).map(|p| p.0).collect();
+    let ports: Vec<[f64; 2]> = view::model(s, page).map(|m| crate::principle::ports::points_of(&m)).unwrap_or_default().into_iter().filter(|p| p.2 == Some(sym)).map(|p| p.1).collect();
     let near = 3.0;
     let blocked = |side: Side| match side {
         Side::Right => ports.iter().any(|p| p[0] >= rect[0] + rect[2] - near && p[1] > rect[1] + rect[3] * 0.2 && p[1] < rect[1] + rect[3] * 0.8),
@@ -158,7 +117,7 @@ pub fn clear_of_pipes(s: &Session, page: i64, sym: kxmodel::PlacementId, tpl: &P
     out
 }
 
-fn build(s: &mut Session, page: i64, sym: kxmodel::PlacementId, aks: &str, tpl: &PrincipleTemplate, vals: &HashMap<String, String>) -> Result<PrincipleLabel, String> {
+fn build<S: SyncStore + ?Sized>(s: &mut S, page: i64, sym: kxmodel::PlacementId, aks: &str, tpl: &PrincipleTemplate, vals: &HashMap<String, String>) -> Result<PrincipleLabel, String> {
     let (origin, rect) = symb_geometry(s, page, sym).ok_or_else(|| "Das Symbol steht nicht auf diesem Blatt.".to_string())?;
     let total = tpl.lines.len() as f64 * LINE_H;
     let texts: Vec<String> = tpl.lines.iter().map(|p| render(p, vals)).collect();
@@ -183,7 +142,7 @@ fn build(s: &mut Session, page: i64, sym: kxmodel::PlacementId, aks: &str, tpl: 
 }
 
 /// Removes the texts of a group. Returns how many were removed.
-pub fn remove(s: &mut Session, label: &PrincipleLabel) -> usize {
+pub fn remove<S: SyncStore + ?Sized>(s: &mut S, label: &PrincipleLabel) -> usize {
     let Some((origin, _)) = symb_geometry(s, label.page, label.sym) else { return 0 };
     let mut idx = Vec::new();
     for l in label.lines.iter().filter(|l| !l.text.is_empty()) {
@@ -210,8 +169,8 @@ pub struct FollowReport {
 }
 
 /// A group for a symbol linked through the device `ken` (with or without AKS).
-pub fn create_linked(
-    s: &mut Session,
+pub fn create_linked<S: SyncStore + ?Sized>(
+    s: &mut S,
     page: i64,
     sym: kxmodel::PlacementId,
     aks: &str,
@@ -226,7 +185,13 @@ pub fn create_linked(
 
 /// Puts all groups in order after an edit. `values` come from [`collect_values`]. `renames` are the
 /// AKS changes of devices (`old`, `new`) since the last run.
-pub fn follow(s: &mut Session, labels: &mut [PrincipleLabel], tpls: &[PrincipleTemplate], values: &HashMap<String, HashMap<String, String>>, renames: &[(String, String)]) -> FollowReport {
+pub fn follow<S: SyncStore + ?Sized>(
+    s: &mut S,
+    labels: &mut [PrincipleLabel],
+    tpls: &[PrincipleTemplate],
+    values: &HashMap<String, HashMap<String, String>>,
+    renames: &[(String, String)],
+) -> FollowReport {
     let mut rep = FollowReport::default();
     for label in labels.iter_mut() {
         if label.native {

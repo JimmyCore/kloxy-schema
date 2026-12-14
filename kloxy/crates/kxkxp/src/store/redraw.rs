@@ -82,6 +82,7 @@ fn drawn_as(old: &Device, mut new: Device, next: &mut u32) -> Device {
     (new.placement, new.master, new.class, new.role) = (old.placement, old.master, old.class, old.role);
     new.article.clone_from(&old.article);
     new.locked = old.locked;
+    new.user_lock = old.user_lock;
     refresh_outline(&mut new);
     new
 }
@@ -113,7 +114,7 @@ pub(super) fn redraw(f: &mut SheetFile, reg: &mut Register, reader: &dyn SymbolR
         return Err(mirror());
     }
     // drawn as the library has it, then stood as the old one stands
-    let mut new = made.device;
+    let mut new = made.device.ok_or_else(|| EditError::Refused(format!("Das Symbol «{}» ergibt kein Gerät.", def.name)))?;
     if let Some((kept, drawn)) = reg.symbols.iter().find(|s| s.name == made.symbol.name).and_then(|k| k.definition().zip(made.symbol.definition())) {
         (new.turn, new.mirror) = reader.pose(&kept, &drawn).unwrap_or((0, false));
     }
@@ -168,6 +169,7 @@ mod tests {
             frame: None,
             locked: false,
             parts,
+            user_lock: false,
         }
     }
 

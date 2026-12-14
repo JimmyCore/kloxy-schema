@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 
 /// What can be edited in a column.
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
-#[serde(rename_all = "lowercase")]
+#[serde(rename_all = "snake_case")]
 pub enum ListField {
     /// article type (`sTyp`, bill of materials)
     Typ,
@@ -18,7 +18,35 @@ pub enum ListField {
     Bezeichnung,
     /// terminal number (connection of the terminal)
     Klemme,
+    // values of the cable's own record (kloxy projects): text, number of cores, cross-section, shield, outer
+    // diameter, ends, length, laying, purpose
+    CableText,
+    CableCores,
+    CableCrossSection,
+    CableShielded,
+    CableDiameter,
+    CableFrom,
+    CableTo,
+    CableLength,
+    CableLaying,
+    CablePurpose,
+    /// the cable core of a connection (kloxy projects)
+    Core,
 }
+
+/// The fields of the cable's record with the key of their cable field.
+const CABLE_KEYS: [(ListField, &str); 10] = [
+    (ListField::CableText, "text"),
+    (ListField::CableCores, "cores"),
+    (ListField::CableCrossSection, "cross_section_mm2"),
+    (ListField::CableShielded, "shielded"),
+    (ListField::CableDiameter, "outer_diameter_mm"),
+    (ListField::CableFrom, "from"),
+    (ListField::CableTo, "to"),
+    (ListField::CableLength, "length_m"),
+    (ListField::CableLaying, "laying"),
+    (ListField::CablePurpose, "purpose"),
+];
 
 impl ListField {
     pub fn label(self) -> &'static str {
@@ -26,7 +54,33 @@ impl ListField {
             ListField::Typ => "Artikel",
             ListField::Bezeichnung => "Bezeichnung",
             ListField::Klemme => "Klemmennummer",
+            ListField::CableText => "Kabeltext",
+            ListField::CableCores => "Anzahl Adern",
+            ListField::CableCrossSection => "Querschnitt",
+            ListField::CableShielded => "Geschirmt",
+            ListField::CableDiameter => "Aussendurchmesser",
+            ListField::CableFrom => "Von",
+            ListField::CableTo => "Nach",
+            ListField::CableLength => "Länge",
+            ListField::CableLaying => "Verlegeart",
+            ListField::CablePurpose => "Verwendung",
+            ListField::Core => "Ader",
         }
+    }
+
+    /// Written only in kloxy projects: EWF keeps a cable's data at its symbol and shows a core by its symbol.
+    pub fn kloxy_only(self) -> bool {
+        self.cable_key().is_some() || self == ListField::Core
+    }
+
+    /// The cable field this column writes in the cable's record; none for the fields on the sheet.
+    pub fn cable_key(self) -> Option<&'static str> {
+        CABLE_KEYS.iter().find(|(f, _)| *f == self).map(|(_, k)| *k)
+    }
+
+    /// The column of the cable field `key` of the record.
+    pub fn of_cable_key(key: &str) -> Option<ListField> {
+        CABLE_KEYS.iter().find(|(_, k)| *k == key).map(|(f, _)| *f)
     }
 }
 
@@ -45,6 +99,12 @@ pub fn plan_set(s: &Session, field: ListField, syms: &[PlacementId], value: &str
     if s.project().is_none() {
         return Err(NOT_A_PROJECT.into());
     }
+    if field.cable_key().is_some() {
+        return Err(kxewf::session::store::EWF_CABLES.into());
+    }
+    if field == ListField::Core {
+        return Err(kxewf::session::store::EWF_CORES.into());
+    }
     if field == ListField::Klemme && value.trim().is_empty() {
         return Err("Eine Klemmennummer darf nicht leer sein.".into());
     }
@@ -61,6 +121,7 @@ pub fn plan_set(s: &Session, field: ListField, syms: &[PlacementId], value: &str
             ListField::Typ => d.text(&Field::Type).map(|t| t.id),
             ListField::Bezeichnung => d.text(&Field::Desc).map(|t| t.id),
             ListField::Klemme => d.pins.first().map(|p| p.id),
+            _ => None,
         };
         // without a terminal number there is nothing to set; a missing description gets its field (below)
         if target.is_none() && field == ListField::Klemme {
@@ -81,6 +142,14 @@ pub struct CellSet {
     pub field: ListField,
     pub syms: Vec<PlacementId>,
     pub value: String,
+    /// the cable or device of the row; a cable without a symbol is written through it
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tag: Option<kxmodel::TagId>,
+    /// the wire pieces of a connection and their sheet; the core of a connection is written through them
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub wires: Vec<kxmodel::ElementId>,
+    #[serde(default)]
+    pub page: i64,
 }
 
 /// A cell that cannot be set: its place among the cells asked for and why, in one line.

@@ -39,18 +39,18 @@ fn spot_on(s: &Session, page: i64, dx: f64) -> P {
 }
 
 /// Places on both and gives the placement of the new device.
-fn place_one(s: &mut Session, k: &mut kxkxp::store::Project, sheet: SheetId, symbol: &Symbol, at: P, tag: Option<&str>) -> PlacementId {
+pub(super) fn place_one(s: &mut Session, k: &mut kxkxp::store::Project, sheet: SheetId, symbol: &Symbol, at: P, tag: Option<&str>) -> PlacementId {
     let new = place(s, k, sheet, symbol, at, tag);
     Store::sheet(k, sheet).unwrap().devices.iter().find(|d| new.contains(&d.id)).and_then(|d| d.placement).expect("a new device")
 }
 
 /// The first symbol that makes a device and fits `want`.
-fn first(all: &[(Arc<SymbolDef>, SymbolKind)], want: impl Fn(&SymbolKind) -> bool) -> Symbol {
+pub(super) fn first(all: &[(Arc<SymbolDef>, SymbolKind)], want: impl Fn(&SymbolKind) -> bool) -> Symbol {
     let (d, _) = all.iter().find(|(_, k)| k.device && want(k)).expect("a symbol of this kind in the project");
     Symbol::Defined(d.clone())
 }
 
-fn place(s: &mut Session, k: &mut kxkxp::store::Project, sheet: SheetId, symbol: &Symbol, at: P, tag: Option<&str>) -> Vec<ElementId> {
+pub(super) fn place(s: &mut Session, k: &mut kxkxp::store::Project, sheet: SheetId, symbol: &Symbol, at: P, tag: Option<&str>) -> Vec<ElementId> {
     step(s, k, sheet, &Edit::Place { sheet, symbol: symbol.clone(), at, tag: tag.map(str::to_string), turn: vec![], splice: Splice::default() })
 }
 

@@ -3,10 +3,13 @@
 //! the device), with the supply cores up to the rails and, with native PLC cards, a PLC box linked with a free
 //! channel row. The caller prepares the tool, places the field branch and holds the undo step.
 
+use crate::plc::draw;
 use kxewf::library::SymbolFile;
 use kxewf::session::plcnative::{parse_address, NatChannel, NativePlc};
-use kxewf::session::Session;
+use kxmodel::edit::{Edit, NewField};
 use kxsdk::library::plc as ps;
+use kxsdk::principle::view;
+use kxsdk::sync::SyncStore;
 use kxsdk::wiring::feeder::STUB;
 use std::rc::Rc;
 
@@ -188,10 +191,9 @@ pub fn device_letter(sign: &str, name: &str) -> Option<char> {
 /// Supply cores (UB+, GND, L, N, PE) from above the terminals up to the rail of their potential, with a junction.
 /// Rails are horizontal wires above the terminals that cross the core; their potential is at the reference at their
 /// end (reference: `55F5/4/+` top, `55F5/-` bottom). Of several fitting ones the nearest. Returns its part of the message.
-pub fn supply(s: &mut Session, page: i64, k: f64, cores: &[(f64, String)]) -> String {
-    let (Some(d), Some(m)) = (s.doc(page), s.model(page)) else { return String::new() };
+pub fn supply<S: SyncStore + ?Sized>(s: &mut S, page: i64, k: f64, cores: &[(f64, String)]) -> String {
+    let Some(m) = view::model(s, page) else { return String::new() };
     let devs = s.devices();
-    let g = kxewf::session::nets::page_graph(d);
     // rails: (y, x from, x to, potential)
     let mut rails: Vec<(f64, f64, f64, Option<Supply>)> = Vec::new();
     for w in &m.wires {
@@ -199,33 +201,37 @@ pub fn supply(s: &mut Session, page: i64, k: f64, cores: &[(f64, String)]) -> St
         if !((v[1] - v[3]).abs() < 0.01 && v[1] > k + STUB + 0.5) {
             continue;
         }
-        let pot = g.net_of_obj.get(&w.id).and_then(|n| g.nets.get(*n)).and_then(|net| {
-            net.pins
-                .iter()
-                .filter(|pin| devs.placement(pin.sym).is_some_and(|p| p.role == kxmodel::Role::LinkedPart && matches!(p.class, kxmodel::Class::Break | kxmodel::Class::PlcChannel)))
-                .find_map(|pin| supply_of(&pin.name))
+        // the potential a rail carries: the name of a supply break point or channel on its net
+        let pot = m.net_of(w.id).and_then(|n| m.nets.get(n)).and_then(|net| {
+            net.pins.iter().find_map(|pin| {
+                let d = m.device_of(*pin)?;
+                let p = devs.placement(d.placement?)?;
+                if p.role != kxmodel::Role::LinkedPart || !matches!(p.class, kxmodel::Class::Break | kxmodel::Class::PlcChannel) {
+                    return None;
+                }
+                supply_of(&d.pins.iter().find(|q| q.id == *pin)?.name)
+            })
         });
         rails.push((v[1], v[0].min(v[2]), v[0].max(v[2]), pot));
     }
-    let mut new = Vec::new();
+    let mut pieces = Vec::new();
     let mut missing = Vec::new();
-    let style = kxewf::session::default_line_style();
     let names: Vec<String> = cores.iter().map(|c| c.1.clone()).collect();
     for (i, want) in rail_cores(&names) {
         let (x, name) = (&cores[i].0, &cores[i].1);
         let crossing = rails.iter().filter(|r| r.1 <= *x && r.2 >= *x);
         match crossing.clone().filter(|r| r.3 == Some(want)).map(|r| r.0).min_by(f64::total_cmp) {
-            Some(y) => new.extend(s.add_line(page, [*x, k + STUB], [*x, y], &style)),
+            Some(y) => pieces.push(([*x, k + STUB], [*x, y])),
             None if crossing.count() > 0 => missing.push(name.clone()),
             None => {}
         }
     }
-    if !new.is_empty() {
-        s.auto_junctions(page, &new);
+    if !pieces.is_empty() {
+        kxsdk::ops::add_wires(s, page, &pieces, None, true);
     }
     let mut msg = String::new();
-    if !new.is_empty() {
-        msg.push_str(&format!("; {} Speiseader{} an die Schienen", new.len(), if new.len() == 1 { "" } else { "n" }));
+    if !pieces.is_empty() {
+        msg.push_str(&format!("; {} Speiseader{} an die Schienen", pieces.len(), if pieces.len() == 1 { "" } else { "n" }));
     }
     if !missing.is_empty() {
         msg.push_str(&format!("; keine Schiene für {} gefunden (Potential am Verweis fehlt)", missing.join(", ")));
@@ -233,27 +239,29 @@ pub fn supply(s: &mut Session, page: i64, k: f64, cores: &[(f64, String)]) -> St
     msg
 }
 
+/// The field branch the chain drew: its sheet, the height of its terminal line, the cores (x and pin name) and its field
+/// device.
+#[derive(Clone, Copy)]
+pub struct Branch<'a> {
+    pub page: i64,
+    pub k: f64,
+    pub cores: &'a [(f64, String)],
+    pub dev: kxmodel::PlacementId,
+}
+
 /// Places the PLC box above the branch, links it with a free channel row and draws the signal core up. Without PLC
-/// cards in the schematic nothing; without a free channel or room a message instead of the box (the chain stays).
+/// cards (`nat`) nothing; without a free channel or room a message instead of the box (the chain stays).
 /// `box_symbol` gives the box symbol for its id. Returns its part of the message.
-pub fn plc_box(
-    s: &mut Session,
-    page: i64,
-    k: f64,
-    cores: &[(f64, String)],
-    dev: kxmodel::PlacementId,
-    src: &ChainSrc,
-    mut box_symbol: impl FnMut(&str) -> Option<Rc<SymbolFile>>,
-) -> Result<String, String> {
-    let nat = s.native_plc();
+pub fn plc_box(s: &mut dyn SyncStore, nat: &NativePlc, branch: &Branch, src: &ChainSrc, mut box_symbol: impl FnMut(&str) -> Option<Rc<SymbolFile>>) -> Result<String, String> {
+    let Branch { page, k, cores, dev } = *branch;
+    use kxmodel::Field;
     if nat.cards.is_empty() {
         return Ok(String::new());
     }
-    s.project().ok_or("Kein Projekt.")?;
     let devs = s.devices();
     let letter = devs.placement(dev).filter(|p| field_device(p)).and_then(|p| p.letter.chars().next()).unwrap_or('B');
     let ckind = channel_kind(letter);
-    let Some(ch) = pick_channel(&nat, ckind, &src.aks, page, &src.texts[0], src.channel.as_deref())? else {
+    let Some(ch) = pick_channel(nat, ckind, &src.aks, page, &src.texts[0], src.channel.as_deref())? else {
         return Ok(format!("; keine freie SPS-Kanalzeile {ckind}, Box nicht gesetzt"));
     };
     let pins = devs.placement(ch.row).map(|p| p.pins.len()).unwrap_or(1).max(1);
@@ -266,7 +274,7 @@ pub fn plc_box(
     let up = signal_cores(&names, &xs, bpins.len());
     let Some(&sx) = up.first() else { return Ok("; das Gerät hat keine Signalader für die SPS (Motor über Schütz), Box nicht gesetzt".into()) };
     // height: above the top supply rail the signal core crosses, else above the terminal line
-    let (d, x) = s.model(page).zip(s.ewf(page)).ok_or("Blatt nicht geladen.")?;
+    let d = view::model(s, page).ok_or("Blatt nicht geladen.")?;
     let paper = d.header.paper;
     let rail = d
         .lines()
@@ -282,54 +290,52 @@ pub fn plc_box(
     if rect[1] + rect[3] > paper[1] + paper[3] - 10.0 {
         return Ok("; kein Platz für die SPS-Box über dem Abgang (Blatt zu niedrig)".into());
     }
-    let hit = |r: &[f64]| r.len() >= 4 && r[0] < rect[0] + rect[2] && rect[0] < r[0] + r[2] && r[1] < rect[1] + rect[3] && rect[1] < r[1] + r[3];
-    if d.devices.iter().any(|g| x.rect(g.symbol).is_some_and(|r| hit(&r))) {
+    let hit = |r: &[f64; 4]| r[0] < rect[0] + rect[2] && rect[0] < r[0] + r[2] && r[1] < rect[1] + rect[3] && rect[1] < r[1] + r[3];
+    if d.devices.iter().filter_map(|g| g.frame).any(|f| hit(&[f[0], f[1], f[2] - f[0], f[3] - f[1]])) {
         return Ok("; über dem Abgang ist kein Platz für die SPS-Box".into());
     }
     // channel row: plant and description from the device if it has none (the box takes them on linking)
     if ch.plant.is_empty() && !src.texts[0].is_empty() {
-        s.plc_set_text(ch.row, "tx2", &src.texts[0]);
+        draw::set_channel_text(s, ch.row, Field::Text(2), &src.texts[0])?;
     }
     if ch.text.is_empty() && !src.texts[1].is_empty() {
-        s.plc_set_text(ch.row, "tx3", &src.texts[1]);
+        draw::set_channel_text(s, ch.row, Field::Text(3), &src.texts[1])?;
     }
-    let r = s.place_symbol(page, &file, at, None).ok_or("SPS-Box konnte nicht gesetzt werden.")?;
-    let bx = {
-        let d = s.model(page).ok_or("Blatt nicht geladen.")?;
-        d.placement_of(r.iter().copied()).ok_or("SPS-Box ohne Symbolnummer.")?
-    };
-    s.plc_link(bx, ch.row)?;
+    let placed = kxsdk::ops::place(s, page, &file, at, None).map_err(|e| e.to_string())?;
+    let bx = view::model(s, page).and_then(|m| m.placement_of(placed.iter().copied())).ok_or("SPS-Box ohne Symbolnummer.")?;
+    draw::relink(s, bx, Some(ch.row), None)?;
     // signal core(s) from above the terminals to the box terminals
-    let style = kxewf::session::default_line_style();
     // (terminal 1 not exactly above its core: up to 20 pt below the box, across, up to the terminal)
+    let mut pieces = Vec::new();
     for (n, x) in up.iter().enumerate() {
         let pin = bpins.iter().find(|q| q.0.trim() == n.to_string()).or(bpins.get(n)).map(|q| [at[0] + q.1[0], at[1] + q.1[1]]).unwrap_or([*x, by]);
         if (pin[0] - x).abs() < 0.01 {
-            s.add_line(page, [*x, k + STUB], [*x, pin[1]], &style);
+            pieces.push(([*x, k + STUB], [*x, pin[1]]));
         } else {
             let knee = pin[1] - 20.0;
-            s.add_line(page, [*x, k + STUB], [*x, knee], &style);
-            s.add_line(page, [*x, knee], [pin[0], knee], &style);
-            s.add_line(page, [pin[0], knee], pin, &style);
+            pieces.push(([*x, k + STUB], [*x, knee]));
+            pieces.push(([*x, knee], [pin[0], knee]));
+            pieces.push(([pin[0], knee], pin));
         }
     }
+    kxsdk::ops::add_wires(s, page, &pieces, None, false);
     let card = nat.cards.iter().find(|c| c.channels.iter().any(|x| x.row == ch.row)).map(|c| c.tag.clone()).unwrap_or_default();
     Ok(format!("; SPS-Box {card} {} verknüpft", ch.address))
 }
 
 /// New text fields of the device for plant, function and AKS it does not have (only with text): one below the other
 /// under the lowest existing text, aligned with the tag, font like the existing text field.
-pub fn device_text_fields(s: &Session, page: i64, dev: kxmodel::PlacementId, src: &ChainSrc) -> Vec<(&'static str, [f64; 2], f64)> {
+pub fn device_text_fields<S: SyncStore + ?Sized>(s: &S, page: i64, dev: kxmodel::PlacementId, src: &ChainSrc) -> Vec<NewField> {
     use kxmodel::Field;
-    let (Some(d), Some(x)) = (s.model(page), s.ewf(page)) else { return vec![] };
+    let Some(d) = view::model(s, page) else { return vec![] };
+    let boxes = view::text_rects(s, page);
     let mut own: Vec<&kxmodel::DevText> = d.texts_of(dev).filter(|t| t.field != Field::Pin && t.field != Field::Label).collect();
     own.sort_by_key(|t| (d.pos_of(t.id), t.id));
-    let missing: Vec<&'static str> =
-        ["sTx1", "sTx2", "sTx3"].into_iter().enumerate().filter(|(i, _)| !src.texts[*i].is_empty() && !own.iter().any(|t| t.field == Field::Text(*i as u8 + 1))).map(|(_, k)| k).collect();
+    let missing: Vec<Field> = (1..=3u8).filter(|n| !src.texts[*n as usize - 1].is_empty() && !own.iter().any(|t| t.field == Field::Text(*n))).map(Field::Text).collect();
     if missing.is_empty() {
         return vec![];
     }
-    let rects: Vec<(&Field, [f64; 4])> = own.iter().filter_map(|t| x.rect(t.id).map(|r| (&t.field, r))).collect();
+    let rects: Vec<(&Field, [f64; 4])> = own.iter().filter_map(|t| boxes.get(&t.id).map(|r| (&t.field, *r))).collect();
     let size = own.iter().find(|t| matches!(t.field, Field::Text(_))).map(|t| t.size).filter(|v| *v > 0.0).unwrap_or(9.0);
     let x = rects.iter().find(|r| *r.0 == Field::Tag).or(rects.first()).map(|r| r.1[0]);
     let low = rects.iter().map(|r| r.1[1]).fold(f64::INFINITY, f64::min);
@@ -341,7 +347,7 @@ pub fn device_text_fields(s: &Session, page: i64, dev: kxmodel::PlacementId, src
         }
     };
     let step = size.max(9.0) + 3.0;
-    missing.into_iter().enumerate().map(|(i, k)| (k, [x, low - step * (i as f64 + 1.0)], size)).collect()
+    missing.into_iter().enumerate().map(|(i, field)| NewField { field, at: [x, low - step * (i as f64 + 1.0)], size }).collect()
 }
 
 /// Field device in the circuit diagram (`MGer_*`): main symbol of a sensor, actuator, motor or other device.
@@ -350,17 +356,19 @@ pub fn field_device(p: &kxmodel::PlacementInfo) -> bool {
 }
 
 /// Insertion point and frame of a placed symbol.
-pub fn princlabel_geometry(s: &Session, page: i64, sym: kxmodel::PlacementId) -> Option<([f64; 2], [f64; 4])> {
-    let m = s.model(page)?;
-    let d = m.placement(sym)?;
-    Some((d.at, s.ewf(page)?.rect(d.symbol)?))
+pub fn princlabel_geometry<S: SyncStore + ?Sized>(s: &S, page: i64, sym: kxmodel::PlacementId) -> Option<([f64; 2], [f64; 4])> {
+    view::symbol_frame(s, page, sym)
 }
 
 /// Writes plant, function and AKS onto the field device; missing fields go below its texts.
-pub fn label_device(s: &mut Session, page: i64, dev: kxmodel::PlacementId, src: &ChainSrc) {
+pub fn label_device<S: SyncStore + ?Sized>(s: &mut S, page: i64, dev: kxmodel::PlacementId, src: &ChainSrc) -> Result<(), String> {
+    let view = view::model(s, page).and_then(|m| m.placement(dev).map(|p| p.symbol)).ok_or("Das Gerät steht nicht auf diesem Blatt.")?;
     for (i, t) in src.texts.iter().enumerate() {
-        s.set_sym_text(dev, &format!("tx{}", i + 1), t);
+        kxsdk::ops::apply(s, page, |sheet| Edit::SetNumberedText { sheet, device: view, number: i as u8 + 1, text: t.clone() }).map_err(|e| e.to_string())?;
     }
     let fields = device_text_fields(s, page, dev, src);
-    s.add_sub_fields(dev, &fields);
+    if !fields.is_empty() {
+        kxsdk::ops::apply(s, page, |sheet| Edit::AddFields { sheet, view, fields }).map_err(|e| e.to_string())?;
+    }
+    Ok(())
 }

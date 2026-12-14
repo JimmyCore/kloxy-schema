@@ -49,7 +49,13 @@ pub(super) fn define(c: &mut Catalog) {
         .one("site", "Areal", obj(K::Space), Link::Id, P);
 
     let d = Defs::of(c, obj(K::Space)).field("kind", "Art", choice(SpaceKind::CHOICES), P).text("code", "Code", P).text("name", "Name", P);
-    address(d).text("register_id", "EGRID / EGID", P).text("usage", "Nutzung", P).text("ifc_guid", "IFC-GUID", P).one("parent", "Liegt in", obj(K::Space), Link::Id, P);
+    address(d)
+        .text("register_id", "EGRID / EGID", P)
+        .text("usage", "Nutzung", P)
+        .field("area_m2", "Fläche", number("m²"), P)
+        .field("height_m", "Höhe", number("m"), P)
+        .text("ifc_guid", "IFC-GUID", P)
+        .one("parent", "Liegt in", obj(K::Space), Link::Id, P);
 
     Defs::of(c, obj(K::Location))
         .field("level", "Ebene", choice(LocationLevel::CHOICES), P)
@@ -137,7 +143,8 @@ pub(super) fn define(c: &mut Catalog) {
         .field("price", "Einheitspreis", FieldType::Money, P)
         .text("price_article", "Preis aus Artikel", P)
         .one("plant", "Anlage", obj(K::Plant), Link::Id, P)
-        .one("count_plant", "Gezählte Anlage", obj(K::Plant), Link::Id, P);
+        .one("count_plant", "Gezählte Anlage", obj(K::Plant), Link::Id, P)
+        .one("offer", "Offerte", obj(K::Offer), Link::Reverse, Access::Derived);
 
     Defs::of(c, obj(K::Order))
         .text("number", "Auftragsnummer", P)
@@ -169,7 +176,11 @@ pub(super) fn define(c: &mut Catalog) {
         P,
     );
 
-    Defs::of(c, Subject::IssuedDoc).text("revision", "Index beim Versand", P).one("document", "Dokument", obj(K::Document), Link::Id, P);
+    Defs::of(c, Subject::IssuedDoc)
+        .text("revision", "Index beim Versand", P)
+        .field("outdated", "Überholt", FieldType::Bool, Access::Derived)
+        .one("document", "Dokument", obj(K::Document), Link::Id, P)
+        .one("issue", "Planversand", obj(K::Issue), Link::Reverse, Access::Derived);
 
     let kinds: Vec<(&'static str, &'static str)> = crate::AttributeOf::all().into_iter().map(|k| (k.code(), k.label())).collect();
     Defs::of(c, obj(K::AttributeDef)).text("key", "Schlüssel", P).text("label", "Bezeichnung", P).field("applies_to", "Gilt für", FieldType::Choice(kinds), P).text("value_type", "Werttyp", P).field(
@@ -255,10 +266,10 @@ pub fn head_values(h: &Head) -> Values {
 pub fn object_values(o: ObjectRef<'_>) -> Values {
     match o {
         ObjectRef::Space(x) => {
-            let Space { kind, parent, code: c, name, address, register_id, usage, ifc_guid } = x;
+            let Space { kind, parent, code: c, name, address, register_id, usage, area_m2, height_m, ifc_guid } = x;
             let mut v = vec![("kind", code(kind.code())), ("parent", one(*parent)), ("code", text(c)), ("name", text(name))];
             v.extend(address_values(address));
-            v.extend([("register_id", text(register_id)), ("usage", text(usage)), ("ifc_guid", text(ifc_guid))]);
+            v.extend([("register_id", text(register_id)), ("usage", text(usage)), ("area_m2", num(*area_m2)), ("height_m", num(*height_m)), ("ifc_guid", text(ifc_guid))]);
             v
         }
         ObjectRef::Location(x) => {

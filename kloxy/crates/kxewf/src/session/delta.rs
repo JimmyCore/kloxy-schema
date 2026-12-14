@@ -65,7 +65,7 @@ pub struct Delta {
 }
 
 fn same_obj(a: &Obj, b: &Obj) -> bool {
-    a.rec == b.rec && a.style == b.style
+    a.rec == b.rec && a.style == b.style && a.user_lock == b.user_lock
 }
 
 /// Die Objekte eines Blatts mit ihren Kennungen (wie `Doc::ids` sie vergibt).
@@ -147,12 +147,18 @@ impl Delta {
     /// Vom späteren Stand zum früheren (Rückgängig). Hat ein anderer seither weitergearbeitet, bleibt dessen Arbeit
     /// stehen; geliefert wird, wie viele Stücke beide geändert haben (sie bleiben, wie sie jetzt sind).
     pub fn revert(&self, s: &mut Session) -> usize {
-        self.run(s, true)
+        let listed = s.listed_pages();
+        let n = self.run(s, true);
+        s.track_page_files(&listed);
+        n
     }
 
     /// Vom früheren Stand zum späteren (Wiederholen), ebenso zusammengeführt.
     pub fn apply(&self, s: &mut Session) -> usize {
-        self.run(s, false)
+        let listed = s.listed_pages();
+        let n = self.run(s, false);
+        s.track_page_files(&listed);
+        n
     }
 
     /// Kennungen, die die Änderung angefasst hat (neu, gelöscht, geändert), je Blatt; ein Blatt, das sie brachte oder

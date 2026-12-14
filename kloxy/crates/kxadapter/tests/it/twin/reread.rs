@@ -49,6 +49,7 @@ fn same_as_ewf(t: &mut Twin, ewf: &Path) {
     for n in s.page_nums() {
         s.ensure_loaded(n).unwrap();
     }
+    s.apply_lock_keys(&kxsdk::editing::locks::load_from(&s).pages);
     // what only kloxy keeps is no difference here
     let left: Vec<_> = differences(&mut t.project, &mut s, &t.link.ids).into_iter().filter(|d| d.kind != kxsdk::sync::DifferenceKind::Attribute).collect();
     assert!(left.is_empty(), "{}", left.iter().map(|d| d.to_string()).collect::<Vec<_>>().join("\n"));
@@ -259,4 +260,38 @@ fn a_change_of_the_main_file_alone_is_taken_over_for_the_sheets_it_changes() {
     assert!(r.conflicts.is_empty(), "{r:?}");
     let sheet = t.project.open_sheet(103).unwrap();
     assert_eq!(t.project.head(sheet).unwrap().title, "SPS umbenannt");
+}
+
+#[test]
+fn a_lock_set_on_the_ewf_project_is_taken_over_and_one_the_twin_set_goes_back() {
+    let p = kxtest::Projekt::mehrzweckhalle("reread-lock");
+    let mut t = saved(&p);
+    let (sheet, id, _) = motor_of(&mut t.project, PAGE);
+    assert!(Store::sheet(&t.project, sheet).unwrap().user_locked.is_empty());
+    drop(t);
+    // the EWF project is opened by kloxy directly: the motor is locked and the lock file saved
+    {
+        let mut s = Session::open(p.path()).unwrap();
+        for n in s.page_nums() {
+            s.ensure_loaded(n).unwrap();
+        }
+        let (sheet, id, _) = motor_of(&mut s, PAGE);
+        s.apply(&Edit::SetLock { sheet, ids: vec![id], on: true }).unwrap();
+        s.save().unwrap();
+        kxsdk::editing::locks::save_from(&s).unwrap();
+    }
+    let mut t = open_twin(p.path(), None).unwrap();
+    assert_eq!(t.state, TwinState::ChangedOutside, "the lock file counts as a change of the EWF project");
+    let r = reread(&mut t.project, &mut t.link, None).expect("read again");
+    assert_eq!(r.taken, vec![Taken { number: PAGE, change: SheetChange::Changed }], "{r:?}");
+    assert!(r.kept.is_empty() && r.conflicts.is_empty() && r.left.is_empty(), "{r:?}");
+    let m = Store::sheet(&t.project, sheet).unwrap();
+    assert!(m.user_locked.contains(&id) && m.devices.iter().any(|d| d.id == id && d.members.iter().all(|i| m.user_locked.contains(i))), "the twin shows the lock");
+    assert!(t.link.is_current(&t.kxs));
+    same_as_ewf(&mut t, p.path());
+    // nothing goes back: the EWF project already has it
+    let before = snapshot(p.path());
+    let WriteBack::Done { saved, .. } = write_back(&mut t.project, &mut t.link, None).unwrap() else { panic!("written") };
+    assert!(!saved);
+    assert_eq!(changed(&before, &snapshot(p.path())), Vec::<String>::new());
 }

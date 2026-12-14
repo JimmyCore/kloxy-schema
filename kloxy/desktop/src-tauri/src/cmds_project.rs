@@ -7,6 +7,7 @@ use kxcore::attributes::{AttributesOut, ValueRow};
 use kxcore::buildings::{PlantIn, SpaceIn, StructureOut};
 use kxcore::documents::{DocumentIn, DocumentsOut};
 use kxcore::listdefs::ListLibrary;
+use kxcore::listrows::{NewRow, RowTouch, RowsOut};
 use kxcore::lists::{SheetOut, TableOut};
 use kxcore::listtable::CellsOut;
 use kxcore::offers::{OfferIn, OfferView, OffersOut};
@@ -15,7 +16,7 @@ use kxcore::projdata::CompanyInfo;
 use kxcore::projecttree::{ObjectLinks, ProjectTreeOut};
 use kxcore::solution::ProjectState;
 use kxcore::{CommandOut, Flags, Workspace};
-use kxdocs::lists::{CellSet, DefEntry, ListData, ListDef, ListField, ListKindInfo, ListOverview, Origin, Preview};
+use kxdocs::lists::{CellSet, DefEntry, ListData, ListDef, ListKindInfo, ListOverview, Origin, Preview, RowRef};
 use kxdocs::project::{ProjectData, ProjectSettings, TransTable};
 use kxdocs::revisions::{ChangeRec, RevEdit, RevInfo, RevOut, RevSettings};
 use kxdocs::versions::{VerInfo, VerOut};
@@ -219,6 +220,18 @@ pub async fn documents_sync(core: State<'_, CoreHandle>) -> Result<CommandOut, S
 #[tauri::command]
 pub async fn document_set(core: State<'_, CoreHandle>, id: ObjectId, document: DocumentIn) -> Result<CommandOut, String> {
     core.call(move |c| c.document_set(id, document)).await
+}
+
+/// A document without a sheet (report, function description), held like a sheet (one undo step).
+#[tauri::command]
+pub async fn document_add(core: State<'_, CoreHandle>, document: DocumentIn) -> Result<CommandOut, String> {
+    core.call(move |c| c.document_add(document)).await
+}
+
+/// Removes a document without a sheet that was never issued (one undo step).
+#[tauri::command]
+pub async fn document_remove(core: State<'_, CoreHandle>, id: ObjectId) -> Result<CommandOut, String> {
+    core.call(move |c| c.document_remove(id)).await
 }
 
 /// Issues documents to a party with the revision they have now (one undo step).
@@ -594,19 +607,6 @@ pub struct ListSetOut {
     changed: Vec<i64>,
 }
 
-/// Sets a value in rows of a list (one undo step, checked by the rules).
-#[tauri::command]
-pub async fn list_set(core: State<'_, CoreHandle>, field: ListField, syms: Vec<kxmodel::PlacementId>, value: String) -> Result<Out<ListSetOut>, String> {
-    core.call_r(move |c| -> Result<Out<ListSetOut>, String> {
-        let out = c.list_set_cells(&[CellSet { field, syms, value }], false)?;
-        if let Some(r) = out.refused.into_iter().next() {
-            return Err(r.reason);
-        }
-        Ok(stamp(c, ListSetOut { message: out.message, changed: c.doc.page_nums() }))
-    })
-    .await
-}
-
 /// Devices the open AI proposal changed: the grid shows their rows in the AI colour.
 /// The lists the project sees, presets and fields, for the list editor.
 #[tauri::command]
@@ -652,6 +652,60 @@ pub async fn list_set_cells(core: State<'_, CoreHandle>, cells: Vec<CellSet>, va
         let out = c.list_set_cells(&cells, valid_only)?;
         let changed = if out.set > 0 { c.doc.page_nums() } else { vec![] };
         Ok(stamp(c, CellsSetOut { out, changed }))
+    })
+    .await
+}
+
+/// The cable core of the conductors of the wire pieces `ids` on sheet `page` (`-W1:3`; empty takes it off): one undo
+/// step, as the cell of the connection list.
+#[tauri::command]
+pub async fn wire_set_core(core: State<'_, CoreHandle>, page: i64, ids: Vec<kxmodel::ElementId>, value: String) -> Result<Out<ListSetOut>, String> {
+    core.call_r(move |c| -> Result<Out<ListSetOut>, String> {
+        let message = c.wire_set_core(page, &ids, &value)?;
+        Ok(stamp(c, ListSetOut { message, changed: vec![page] }))
+    })
+    .await
+}
+
+#[derive(Serialize)]
+pub struct RowsSetOut {
+    #[serde(flatten)]
+    out: RowsOut,
+    changed: Vec<i64>,
+}
+
+/// Adds a row to a list: a cable not drawn yet (one undo step; only in kloxy projects).
+#[tauri::command]
+pub async fn list_row_add(core: State<'_, CoreHandle>, kind: String, row: NewRow) -> Result<Out<RowsSetOut>, String> {
+    core.call_r(move |c| -> Result<Out<RowsSetOut>, String> {
+        let out = c.doc.list_row_add(&kind, &row)?;
+        Ok(stamp(c, RowsSetOut { out, changed: vec![] }))
+    })
+    .await
+}
+
+/// Renames the cable of a row of a list; every view follows (one undo step; only in kloxy projects).
+#[tauri::command]
+pub async fn list_row_rename(core: State<'_, CoreHandle>, kind: String, row: RowRef, tag: String) -> Result<Out<RowsSetOut>, String> {
+    core.call_r(move |c| -> Result<Out<RowsSetOut>, String> {
+        let out = c.doc.list_row_rename(&kind, &row, &tag)?;
+        Ok(stamp(c, RowsSetOut { out, changed: c.doc.page_nums() }))
+    })
+    .await
+}
+
+/// What deleting rows of a list touches on the sheets, to ask before.
+#[tauri::command]
+pub async fn list_rows_touch(core: State<'_, CoreHandle>, kind: String, refs: Vec<RowRef>) -> Result<Vec<RowTouch>, String> {
+    core.call_r(move |c| c.doc.list_rows_touch(&kind, &refs)).await
+}
+
+/// Deletes rows of a list with what shows them on the sheets (one undo step; only in kloxy projects).
+#[tauri::command]
+pub async fn list_rows_delete(core: State<'_, CoreHandle>, kind: String, refs: Vec<RowRef>) -> Result<Out<RowsSetOut>, String> {
+    core.call_r(move |c| -> Result<Out<RowsSetOut>, String> {
+        let out = c.doc.list_rows_delete(&kind, &refs)?;
+        Ok(stamp(c, RowsSetOut { out, changed: c.doc.page_nums() }))
     })
     .await
 }

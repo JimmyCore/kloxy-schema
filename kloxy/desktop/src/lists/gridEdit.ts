@@ -3,14 +3,18 @@
 // node (desktop/tests/gridEdit.test.ts).
 
 import type { ListField } from "../cabinet/ipc";
-import { bounds, type GridData, type Range } from "./gridLogic";
+import { bounds, writableRow, type GridData, type Range, type RowRef } from "./gridLogic";
 
-/** A cell to set: its place in the view, the field of its column, the devices of its row, the new value. */
+/** A cell to set: its place in the view, the field of its column, the devices of its row, the cable or device the
+ *  row is, the new value. */
 export interface Write {
   at: number;
   col: number;
   field: ListField;
   syms: number[];
+  tag?: RowRef["tag"];
+  wires?: number[];
+  page?: number;
   value: string;
 }
 
@@ -67,13 +71,13 @@ function cell(data: GridData, shown: number[], at: number, col: number, value: s
     plan.blocked.push({ at, col, reason: `«${data.headers[col]}» kommt aus dem Schema und lässt sich hier nicht ändern.` });
     return;
   }
-  const syms = data.refs[r]?.syms ?? [];
-  if (!syms.length) {
+  const ref = data.refs[r];
+  if (!writableRow(ref)) {
     plan.blocked.push({ at, col, reason: "Diese Zeile zeigt auf kein Gerät." });
     return;
   }
   if ((data.rows[r][col] ?? "") === value) return;
-  plan.writes.push({ at, col, field, syms, value });
+  plan.writes.push({ at, col, field, syms: ref?.syms ?? [], ...(ref?.tag ? { tag: ref.tag } : {}), ...(ref?.wires?.length ? { wires: ref.wires, page: ref.page } : {}), value });
 }
 
 /** A typed value in one cell. */
@@ -145,7 +149,7 @@ export function devicesTouched(plan: Plan): number {
 export const grouped = (plan: Plan) => plan.writes.some((w) => w.syms.length > 1);
 
 /** The cells to send to the core, in the order of the plan (refusals come back by this index). */
-export const toCells = (plan: Plan) => plan.writes.map(({ field, syms, value }) => ({ field, syms, value }));
+export const toCells = (plan: Plan) => plan.writes.map(({ field, syms, tag, wires, page, value }) => ({ field, syms, ...(tag ? { tag } : {}), ...(wires ? { wires, page } : {}), value }));
 
 /** The plan without the writes at `skip` (indices into `writes`). */
 export const without = (plan: Plan, skip: Set<number>): Plan => ({ writes: plan.writes.filter((_, i) => !skip.has(i)), blocked: [] });

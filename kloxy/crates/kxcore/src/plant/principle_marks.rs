@@ -1,12 +1,12 @@
 //! Commands on principle pages, each one undo step:
 //! * `pr.assign`: `aks=H12.PU001` labels the selected principle symbol with the unit (the old label is replaced);
 //!   `aktion=entfernen` takes the label away; `ziel=text1;aks=…` writes the AKS into text field 1 of the selected device.
-//!   On a kloxy schematic only the part of a symbol linked with a device is there: its AKS and that of the device.
+//!   A symbol that is linked with a device carries the AKS in its own field and in the device.
 //! * `pr.medium`: `medium=<name|code|number|leitung>`: the selected wires (with their run) get colour, width and
 //!   line style of the medium.
 //! * `pr.arrow`: `obj=N;x=..;y=..;weg=1|0`: flow arrow on the wire (with or against its direction).
 //! * `pr.label`: `obj=N;x=..;y=..`: code of the medium next to the wire.
-//! * `pr.link` (EWF only): `bmk=-B7` links the selected principle symbol with the electrical device (also without AKS); the principle then shows
+//! * `pr.link`: `bmk=-B7` links the selected principle symbol with the electrical device (also without AKS); the principle then shows
 //!   "-B7" and "/12.3", the device "/3.4" (`kxsdk::principle::xrefs`). `aktion=entfernen` removes the link.
 
 use crate::base::args::{get, parse_args};
@@ -18,7 +18,8 @@ use kxewf::session::chantext::{parse_aks, AksRule};
 use kxmodel::edit::{Edit, EditError, Look};
 use kxplant::principle::{dirty, Touch};
 use kxsdk::principle::media::{self, MediaTable};
-use kxsdk::{principle::arrows, principle::label};
+use kxsdk::sync::SyncStore;
+use kxsdk::{principle::arrows, principle::label, principle::view};
 
 /// The single selected device: (page, symbol number).
 fn selected_symbol(w: &mut Workspace) -> Option<(i64, kxmodel::PlacementId)> {
@@ -41,13 +42,12 @@ pub fn action(w: &mut Workspace, id: &str, arg: Option<&str>) -> CommandOut {
 }
 
 /// The tag record (`Ken`) for an input like "-B7", "B7" or "=L01-B7": only devices outside the principle pages.
-pub(crate) fn ken_for_tag(s: &kxewf::session::Session, input: &str) -> Result<kxmodel::DeviceId, String> {
-    let (anl, ort, txt) = s.parse_tag_input(input.trim());
+pub(crate) fn ken_for_tag<S: SyncStore + ?Sized>(s: &S, input: &str) -> Result<kxmodel::DeviceId, String> {
+    let (anl, ort, txt) = split_tag_input(input.trim());
     let txt = txt.trim().trim_start_matches('-').to_string();
     if txt.is_empty() {
         return Err("Kein Kennzeichen angegeben (z.B. bmk=-B7).".into());
     }
-    s.project().ok_or("Das braucht ein Projekt mit Blättern.")?;
     let devs = s.devices();
     let mut hits: Vec<kxmodel::DeviceId> = devs
         .devices()
@@ -56,7 +56,7 @@ pub(crate) fn ken_for_tag(s: &kxewf::session::Session, input: &str) -> Result<kx
         .filter(|d| anl.as_deref().is_none_or(|a| d.plant.trim_matches('=').eq_ignore_ascii_case(a.trim().trim_matches('='))))
         .filter(|d| ort.as_deref().is_none_or(|o| d.place.trim_matches('+').eq_ignore_ascii_case(o.trim().trim_matches('+'))))
         .map(|d| d.id)
-        .filter(|k| !kxsdk::principle::xrefs::syms_of_ken(s, *k).iter().all(|d| s.is_principle_sheet(kxsdk::principle::label::page_of_sym_pub(s, *d))))
+        .filter(|k| !kxsdk::principle::xrefs::syms_of_ken(s, *k).iter().all(|d| s.is_principle(kxsdk::principle::label::page_of_sym_pub(s, *d))))
         .collect();
     hits.sort();
     match hits.len() {
@@ -66,10 +66,38 @@ pub(crate) fn ken_for_tag(s: &kxewf::session::Session, input: &str) -> Result<kx
     }
 }
 
+/// Splits tag input like "=LA21.G2-K1", "+R1F1", "-K3", "K3" into plant, place and tag.
+fn split_tag_input(input: &str) -> (Option<String>, Option<String>, String) {
+    let s: String = input.split_whitespace().collect::<Vec<_>>().join("");
+    let (mut anl, mut ort, mut txt) = (None, None, String::new());
+    let mut cur = String::new();
+    let mut kind = '-';
+    let mut flush = |k: char, v: &mut String| {
+        if v.is_empty() {
+            return;
+        }
+        match k {
+            '=' => anl = Some(std::mem::take(v)),
+            '+' => ort = Some(std::mem::take(v)),
+            _ => txt = std::mem::take(v),
+        }
+    };
+    for c in s.chars() {
+        if c == '=' || c == '+' || c == '-' {
+            flush(kind, &mut cur);
+            kind = c;
+        } else {
+            cur.push(c);
+        }
+    }
+    flush(kind, &mut cur);
+    (anl, ort, txt)
+}
+
 /// `pr.link`: link a principle symbol with an electrical device or remove the link (see the module head).
 fn link(w: &mut Workspace, args: &[(String, String)]) -> CommandOut {
     let Some((page, sym)) = selected_symbol(w) else { return out(w, false, "Kein Prinzip-Symbol gewählt.", vec![]) };
-    if !w.doc.session.as_ref().map(|s| s.is_principle_sheet(page)).unwrap_or(false) {
+    if !w.doc.is_principle_sheet(page) {
         return out(w, false, "Das Symbol steht nicht auf einem Prinzip-Blatt.", vec![]);
     }
     let remove = get(args, &["aktion", "action"]).map(|a| a.eq_ignore_ascii_case("entfernen")).unwrap_or(false);
@@ -77,7 +105,7 @@ fn link(w: &mut Workspace, args: &[(String, String)]) -> CommandOut {
         None
     } else {
         let tag = get(args, &["bmk", "tag", "geraet"]).unwrap_or("").to_string();
-        match w.doc.session.as_ref().map(|s| ken_for_tag(s, &tag)) {
+        match w.doc.store().map(|s| ken_for_tag(s, &tag)) {
             Some(Ok(k)) => Some(k),
             Some(Err(e)) => return out(w, false, e, vec![]),
             None => return out(w, false, "Kein Schema geöffnet.", vec![]),
@@ -93,12 +121,14 @@ fn link(w: &mut Workspace, args: &[(String, String)]) -> CommandOut {
 /// that the device shows the reference into the principle.
 pub(crate) fn link_at(w: &mut Workspace, page: i64, sym: kxmodel::PlacementId, ken: Option<kxmodel::DeviceId>) -> CommandOut {
     let tpls = crate::plant::plantcmd::princ_templates();
+    // the channel texts the label of a loosened link needs, read before the step
+    let chan = if ken.is_none() { w.doc.chan_report().ok() } else { None };
     plant_edit(w, move |s, m| {
         let old = m.princ_labels.iter().find(|l| l.page == page && l.sym == sym).cloned();
         let native = s.devices().placement(sym).and_then(|p| p.master);
         let Some(ken) = ken else {
             if let Some(dev) = native {
-                s.unlink_sub(sym).map_err(dirty)?;
+                label::unlink_native(s, page, sym).map_err(dirty)?;
                 m.princ_labels.retain(|x| !(x.page == page && x.sym == sym));
                 drop_elec_ref(s, m, dev);
                 return Ok(("Verknüpfung gelöst.".to_string(), Touch::All));
@@ -111,8 +141,8 @@ pub(crate) fn link_at(w: &mut Workspace, page: i64, sym: kxmodel::PlacementId, k
             m.princ_labels.retain(|x| !(x.page == page && x.sym == sym));
             if !l.aks.trim().is_empty() {
                 // the label through the AKS stays
-                let chan = s.channel_report().map_err(|e| dirty(e.to_string()))?;
-                let vals = label::values_for(s, m, &chan, &[], &l.aks);
+                let chan = chan.as_ref().ok_or_else(|| dirty("Keine Kanaltexte."))?;
+                let vals = label::values_for(s, m, chan, &[], &l.aks);
                 let tpl = tpls.iter().find(|t| t.name == l.template).cloned().unwrap_or_else(label::starter_template);
                 let nl = label::create(s, page, sym, &l.aks, &tpl, &vals).map_err(dirty)?;
                 m.princ_labels.push(nl);
@@ -124,7 +154,7 @@ pub(crate) fn link_at(w: &mut Workspace, page: i64, sym: kxmodel::PlacementId, k
             .into_iter()
             .find(|d| {
                 let pg = label::page_of_sym_pub(s, *d);
-                pg != 0 && !s.is_principle_sheet(pg)
+                pg != 0 && !s.is_principle(pg)
             })
             .ok_or("Das Gerät hat kein Symbol im Stromlaufplan.")?;
         if native == Some(master) {
@@ -138,7 +168,13 @@ pub(crate) fn link_at(w: &mut Workspace, page: i64, sym: kxmodel::PlacementId, k
 /// Makes the principle symbol (`page`, `sym`) natively a part symbol of the main symbol `master` (see [`link_at`]): a
 /// text group gives way to the fields (its AKS stays), missing fields are added, the side file gets the record
 /// for the reference at the device. Returns the tag the symbol now shows.
-pub(crate) fn link_native(s: &mut kxewf::session::Session, m: &mut kxsdk::plant::aggregates::PlantModel, page: i64, sym: kxmodel::PlacementId, master: kxmodel::PlacementId) -> Result<String, String> {
+pub(crate) fn link_native<S: SyncStore + ?Sized>(
+    s: &mut S,
+    m: &mut kxsdk::plant::aggregates::PlantModel,
+    page: i64,
+    sym: kxmodel::PlacementId,
+    master: kxmodel::PlacementId,
+) -> Result<String, String> {
     let old = m.princ_labels.iter().find(|l| l.page == page && l.sym == sym).cloned();
     let native = s.devices().placement(sym).and_then(|p| p.master);
     let ken = s.devices().placement(master).and_then(|p| p.device).ok_or("Das Gerät hat kein Kennzeichen.")?;
@@ -146,21 +182,18 @@ pub(crate) fn link_native(s: &mut kxewf::session::Session, m: &mut kxsdk::plant:
     if let Some(l) = old.as_ref().filter(|l| !l.native) {
         label::remove(s, l);
     }
-    let missing = s.link_sub(sym, master, aks.as_deref())?;
-    let fields: Vec<(&'static str, String)> = missing.iter().map(|k| (*k, s.sub_field_text(sym, k))).collect();
-    let at = label::native_layout(s, page, sym, &fields);
-    s.add_sub_fields(sym, &at);
+    let shown = label::link_native(s, page, sym, master, aks.as_deref())?;
     if let Some(dev) = native.filter(|d| *d != master) {
         drop_elec_ref(s, m, dev);
     }
     m.princ_labels.retain(|x| !(x.page == page && x.sym == sym));
     m.princ_labels.push(label::native_marker(page, sym, ken));
-    Ok(s.sub_field_text(sym, "sKen"))
+    Ok(shown)
 }
 
 /// Removes the reference text into the principle at device `dev` (text and record). If another principle symbol still points to
 /// the device, the follow-up sets it again.
-fn drop_elec_ref(s: &mut kxewf::session::Session, m: &mut kxsdk::plant::aggregates::PlantModel, dev: kxmodel::PlacementId) {
+fn drop_elec_ref<S: SyncStore + ?Sized>(s: &mut S, m: &mut kxsdk::plant::aggregates::PlantModel, dev: kxmodel::PlacementId) {
     for r in m.elec_refs.iter().filter(|r| r.sym == dev) {
         label::remove(s, r);
     }
@@ -177,9 +210,14 @@ fn element_of(w: &Workspace, sym: kxmodel::PlacementId) -> Option<(i64, kxmodel:
 /// AKS of a natively linked principle symbol: in `tx3` of part symbol and device (both carry the same texts).
 fn assign_native(w: &mut Workspace, page: i64, sym: kxmodel::PlacementId, master: kxmodel::PlacementId, aks: String) -> CommandOut {
     let (Some(a), Some(b)) = (element_of(w, sym), element_of(w, master)) else { return out(w, false, "Symbol nicht gefunden.", vec![]) };
-    let done = w.doc.edit(page, |s| {
+    let done = w.doc.edit_sync(page, |s| {
         for (at, id) in [a, b] {
             kxsdk::ops::apply(s, at, |sheet| Edit::SetNumberedText { sheet, device: id, number: 3, text: aks.clone() })?;
+        }
+        // a symbol without a field for the AKS gets one
+        let has = view::model(s, page).is_some_and(|m| m.texts_of(sym).any(|t| t.field == kxmodel::Field::Text(3)));
+        if !has {
+            label::add_fields(s, page, sym, &["sTx3"]).map_err(EditError::Refused)?;
         }
         Ok(())
     });
@@ -187,14 +225,6 @@ fn assign_native(w: &mut Workspace, page: i64, sym: kxmodel::PlacementId, master
         Err(e) => out(w, false, e.to_string(), vec![]),
         Ok(d) if d.changed == 0 => out(w, true, format!("AKS {aks} steht schon da."), vec![]),
         Ok(_) => {
-            // EWF: a symbol without a field for the AKS gets one
-            if let Some(s) = w.doc.session.as_mut() {
-                let has = s.model(page).is_some_and(|m| m.texts_of(sym).any(|t| t.field == kxmodel::Field::Text(3)));
-                if !has {
-                    let at = label::native_layout(s, page, sym, &[("sTx3", aks.clone())]);
-                    s.add_sub_fields(sym, &at);
-                }
-            }
             w.doc.touch_all();
             let pages = w.doc.page_nums();
             out(w, true, format!("AKS {aks} bei Symbol und Gerät eingetragen."), pages)
@@ -236,10 +266,16 @@ fn assign(w: &mut Workspace, args: &[(String, String)]) -> CommandOut {
         }
         return assign_native(w, page, sym, master, aks);
     }
-    if w.doc.session.is_none() {
-        return out(w, false, "Das Symbol ist mit keinem Gerät verknüpft: bei einem kloxy-Projekt trägt nur ein verknüpftes Symbol die AKS.", vec![]);
-    }
     let tpls = crate::plant::plantcmd::princ_templates();
+    // the channel texts the label needs, read before the step
+    let chan = if remove {
+        None
+    } else {
+        match w.doc.chan_report() {
+            Ok(c) => Some(c),
+            Err(e) => return out(w, false, e, vec![]),
+        }
+    };
     plant_edit(w, move |s, m| {
         let old = m.princ_labels.iter().find(|l| l.page == page && l.sym == sym).cloned();
         if remove {
@@ -251,12 +287,12 @@ fn assign(w: &mut Workspace, args: &[(String, String)]) -> CommandOut {
         if let Some(l) = &old {
             label::remove(s, l);
         }
-        let chan = s.channel_report().map_err(|e| dirty(e.to_string()))?;
+        let chan = chan.as_ref().ok_or_else(|| dirty("Keine Kanaltexte."))?;
         // a link with the electrical device stays
         let ken = old.as_ref().and_then(|l| l.ken);
         let vals = match ken {
-            Some(k) => label::values_for_ken(s, m, &chan, &[], &aks, k),
-            None => label::values_for(s, m, &chan, &[], &aks),
+            Some(k) => label::values_for_ken(s, m, chan, &[], &aks, k),
+            None => label::values_for(s, m, chan, &[], &aks),
         };
         let (sign, name) = s.devices().placement(sym).map(|p| (p.symbol.clone(), p.name.clone())).unwrap_or_default();
         let tpl = old.as_ref().and_then(|l| tpls.iter().find(|t| t.name == l.template).cloned()).or_else(|| label::pick_template(&tpls, &sign, &name).cloned()).unwrap_or_else(label::starter_template);

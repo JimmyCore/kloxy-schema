@@ -14,11 +14,12 @@
 
 use crate::plant::aggregates::PlantModel;
 use crate::principle::label::{aggregate_for, symb_geometry};
+use crate::principle::view;
+use crate::sync::SyncStore;
 use kxcatalog::Catalog;
 use kxewf::draw::text_width;
-use kxewf::session::Session;
 use kxmodel::edit::{Edit, Figure, Fill, Stroke, Wires};
-use serde::{Deserialize, Serialize};
+pub use kxmodel::plant::DpMarks;
 
 /// Size of a mark (pt) and the gap between two.
 const W: f64 = 26.0;
@@ -29,24 +30,6 @@ const SIZE: f64 = 6.5;
 const PER_ROW: usize = 4;
 /// Two positions are the same when they are this close (pt).
 const TOL: f64 = 1.2;
-
-/// The marks of one symbol.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct DpMarks {
-    pub page: i64,
-    /// symbol number
-    pub sym: kxmodel::PlacementId,
-    pub aks: String,
-    /// where the symbol was when the marks were made (to see that it moved), in 1/100 pt
-    pub at: [i64; 2],
-    /// the codes shown, in order
-    pub codes: Vec<String>,
-    /// the frame of the symbol the marks were made for, relative to its insertion point, in 1/100 pt
-    /// (zero in old records: the frame as it is now). A turned symbol has another frame: the marks
-    /// are made again around it.
-    #[serde(default)]
-    pub frame: [i64; 4],
-}
 
 /// The frame relative to the insertion point, in 1/100 pt.
 fn rel_frame(origin: [f64; 2], rect: [f64; 4]) -> [i64; 4] {
@@ -87,23 +70,25 @@ fn near(a: f64, b: f64) -> bool {
     (a - b).abs() <= TOL
 }
 
-fn find_oval(s: &Session, page: i64, p: [f64; 2]) -> Option<kxmodel::ElementId> {
-    let m = s.model(page)?;
+fn find_oval<S: SyncStore + ?Sized>(s: &S, page: i64, p: [f64; 2]) -> Option<kxmodel::ElementId> {
+    let m = view::model(s, page)?;
     let fits = |b: [f64; 4]| near(b[0], p[0]) && near(b[1], p[1]) && near(b[2] - b[0], W) && near(b[3] - b[1], H);
     m.shapes.iter().find(|x| x.kind == kxmodel::ShapeKind::Oval && x.bbox.is_some_and(fits)).map(|x| x.id)
 }
 
-fn find_text(s: &Session, page: i64, p: [f64; 2]) -> Option<kxmodel::ElementId> {
-    let m = s.model(page)?;
+fn find_text<S: SyncStore + ?Sized>(s: &S, page: i64, p: [f64; 2]) -> Option<kxmodel::ElementId> {
+    let m = view::model(s, page)?;
     m.texts.iter().find(|t| near(t.at[0], p[0]) && near(t.at[1], p[1])).map(|t| t.id)
 }
 
 /// Where the text of the mark at `slot` stands: centred in the oval.
 fn text_at(code: &str, at: [f64; 2]) -> [f64; 2] {
-    [at[0] + ((W - text_width(code, SIZE)) / 2.0).max(0.0), at[1] + (H - SIZE) / 2.0 - 0.5]
+    // to hundredths of a point: the stores keep the text where it is put
+    let hundredths = |v: f64| (v * 100.0).round() / 100.0;
+    [hundredths(at[0] + ((W - text_width(code, SIZE)) / 2.0).max(0.0)), hundredths(at[1] + (H - SIZE) / 2.0 - 0.5)]
 }
 
-fn draw(s: &mut Session, page: i64, rect: [f64; 4], codes: &[String]) -> Result<(), String> {
+fn draw<S: SyncStore + ?Sized>(s: &mut S, page: i64, rect: [f64; 4], codes: &[String]) -> Result<(), String> {
     for (i, code) in codes.iter().enumerate() {
         let at = slot(rect, i);
         let figure = Figure::Oval { a: at, b: [at[0] + W, at[1] + H] };
@@ -114,7 +99,7 @@ fn draw(s: &mut Session, page: i64, rect: [f64; 4], codes: &[String]) -> Result<
 }
 
 /// Shows the marks below the symbol `sym` of `page`.
-pub fn create(s: &mut Session, page: i64, sym: kxmodel::PlacementId, aks: &str, points: &[(String, String)]) -> Result<DpMarks, String> {
+pub fn create<S: SyncStore + ?Sized>(s: &mut S, page: i64, sym: kxmodel::PlacementId, aks: &str, points: &[(String, String)]) -> Result<DpMarks, String> {
     let (origin, rect) = symb_geometry(s, page, sym).ok_or_else(|| "Das Symbol steht nicht auf diesem Blatt.".to_string())?;
     if points.is_empty() {
         return Err("Zu dieser AKS gibt es keine Soll-Datenpunkte (Aggregat mit Katalogtyp nötig).".into());
@@ -125,7 +110,7 @@ pub fn create(s: &mut Session, page: i64, sym: kxmodel::PlacementId, aks: &str, 
 }
 
 /// The object indices of the marks (oval and text) at the symbol's frame `rect`; `None` if one is missing.
-fn objects_at(s: &Session, page: i64, rect: [f64; 4], codes: &[String]) -> Option<Vec<kxmodel::ElementId>> {
+fn objects_at<S: SyncStore + ?Sized>(s: &S, page: i64, rect: [f64; 4], codes: &[String]) -> Option<Vec<kxmodel::ElementId>> {
     let mut out = Vec::new();
     for (i, code) in codes.iter().enumerate() {
         let at = slot(rect, i);
@@ -136,7 +121,7 @@ fn objects_at(s: &Session, page: i64, rect: [f64; 4], codes: &[String]) -> Optio
 }
 
 /// Hides the marks. Returns how many objects were removed.
-pub fn remove(s: &mut Session, marks: &DpMarks) -> usize {
+pub fn remove<S: SyncStore + ?Sized>(s: &mut S, marks: &DpMarks) -> usize {
     let Some((origin, rect)) = symb_geometry(s, marks.page, marks.sym) else { return 0 };
     let old = [pt(marks.at[0]), pt(marks.at[1])];
     let (here, there) = (stored_frame(marks, origin, rect), stored_frame(marks, old, rect));
@@ -156,7 +141,7 @@ pub struct FollowReport {
 
 /// Puts the marks in order after an edit. `wanted` gives the codes per AKS (upper case) from the
 /// model. A group whose symbol is gone is dropped from `marks` (its objects are the person's to delete).
-pub fn follow(s: &mut Session, marks: &mut Vec<DpMarks>, wanted: &std::collections::HashMap<String, Vec<(String, String)>>) -> FollowReport {
+pub fn follow<S: SyncStore + ?Sized>(s: &mut S, marks: &mut Vec<DpMarks>, wanted: &std::collections::HashMap<String, Vec<(String, String)>>) -> FollowReport {
     let mut rep = FollowReport::default();
     let mut keep = Vec::new();
     for mut m in marks.drain(..) {

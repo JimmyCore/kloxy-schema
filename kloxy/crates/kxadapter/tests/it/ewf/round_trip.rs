@@ -403,7 +403,8 @@ fn what_ewf_cannot_hold_is_named_in_the_report_and_the_rest_is_written() {
     let form = form();
     let sheet = c.sheets.iter_mut().find(|f| f.head.number == 102).expect("sheet 102");
     let wire = sheet.items.iter_mut().find_map(|i| if let Item::Wire { conductor, .. } = i { Some(conductor) } else { None }).expect("a wire");
-    *wire = Some(kxkxp::file::ConductorRec { cross_section_mm2: Some(Known { value: 2.5, origin: Origin::Set }), color: None });
+    let core = kxkxp::file::CoreRefRec { cable: 1, core: "3".into() };
+    *wire = Some(kxkxp::file::ConductorRec { cross_section_mm2: Some(Known { value: 2.5, origin: Origin::Set }), color: None, core: Some(Known { value: core, origin: Origin::Set }) });
     let extra = [
         Item::Other { id: 9001 },
         Item::Table { id: 9002, table: kxkxp::file::TableKind::Parts, first: 0, rows: 3, filled: 0, place: String::new(), locked: false, outline: None },
@@ -415,6 +416,7 @@ fn what_ewf_cannot_hold_is_named_in_the_report_and_the_rest_is_written() {
             look: kxkxp::file::TextLook { size_pt: 9.0, font: String::new(), bold: false, italic: false, color: "#000000".into(), align: None, turn_deg: 0.0, line_spacing: 1.0, char_spacing: 0.0 },
             area: None,
             placement: None,
+            user_lock: false,
         },
         Item::Text {
             id: 9004,
@@ -426,6 +428,7 @@ fn what_ewf_cannot_hold_is_named_in_the_report_and_the_rest_is_written() {
             },
             area: None,
             placement: None,
+            user_lock: false,
         },
     ];
     sheet.head.order.extend(extra.iter().map(Item::id));
@@ -435,7 +438,7 @@ fn what_ewf_cannot_hold_is_named_in_the_report_and_the_rest_is_written() {
     assert!(without > 0, "the sample uses {gone}");
     let (_back, report) = convert::to_ewf(&c.data, &c.sheets, project.path(), &form, &project.dir().join("Lost.ewf")).expect("written");
     let notes = report.notes.join("\n");
-    for what in ["Formular", "Aderquerschnitt", "Element ohne Typ", "Liste oder Arbeitsfeld", "Gerätetext ohne Gerät", "Gerät ohne Symbolzeichnung", "Drehung"] {
+    for what in ["Formular", "Aderquerschnitt", "Kabelader am Leiter", "Element ohne Typ", "Liste oder Arbeitsfeld", "Gerätetext ohne Gerät", "Gerät ohne Symbolzeichnung", "Drehung"] {
         assert!(notes.contains(what), "{what} is named in:\n{notes}");
     }
     assert!(notes.contains(&format!("{without} × Gerät ohne Symbolzeichnung")), "{notes}");

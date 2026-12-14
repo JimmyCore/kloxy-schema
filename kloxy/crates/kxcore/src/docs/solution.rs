@@ -101,9 +101,8 @@ impl Document {
         link.project.save(&link.file).map_err(|e| format!("Die Projektdatei {} konnte nicht gespeichert werden: {e}", link.file.display()))
     }
 
-    fn save_sidecar(&self) -> Result<(), String> {
-        let (Some(kp), Some(path)) = (self.kp.as_ref(), self.path.as_ref()) else { return Ok(()) };
-        kp.save(&sidecar_path(path)).map_err(|e| format!("Die Begleitdatei konnte nicht gespeichert werden: {e}"))
+    fn save_sidecar(&self) {
+        self.kp_changed();
     }
 }
 
@@ -151,7 +150,7 @@ impl Workspace {
     fn take_updates_here(&mut self, r: &Reconcile) -> Result<(), String> {
         let Some(project) = self.doc.project.as_ref().map(|l| l.project.clone()) else { return Ok(()) };
         so::take_updates(&project, self.doc.sidecar(), &r.updates);
-        self.doc.save_sidecar()?;
+        self.doc.save_sidecar();
         if r.updates.iter().any(|u| matches!(u.fact, Fact::Attribute(_))) {
             self.apply_title_block()?;
         }
@@ -220,7 +219,7 @@ impl Workspace {
         let schematic = project.objects().schematics.iter().next().map(|(i, _)| i).expect("the new project lists the schematic");
         self.doc.project = Some(ProjectLink { file: file.clone(), project, schematic });
         self.doc.project_error = None;
-        if let Err(e) = self.doc.save_project().and_then(|_| self.doc.save_sidecar()) {
+        if let Err(e) = self.doc.save_project().map(|_| self.doc.save_sidecar()) {
             self.doc.project = None;
             return out(self, false, e, vec![]);
         }
@@ -275,12 +274,12 @@ impl Workspace {
         self.doc.refresh_numbering();
         self.doc.record_project([added.delta]);
         let r = self.doc.reconcile();
-        let joined = self.take_updates_here(&r).and_then(|_| {
+        let joined = self.take_updates_here(&r).map(|_| {
             // what matches now counts as received; what differs stays a deviation
             let project = self.doc.project.as_ref().map(|l| l.project.clone()).expect("linked above");
             let doc = &mut self.doc;
             so::mark_received(&project, doc.kp.get_or_insert_with(KProject::default), doc.session.as_ref());
-            self.doc.save_sidecar()
+            self.doc.save_sidecar();
         });
         if let Err(e) = joined {
             if stepped {
@@ -322,8 +321,15 @@ impl Workspace {
         }
         self.doc.record_project(applied.into_iter().map(|a| a.delta));
         let done = match choice {
-            Choice::IntoProject => self.doc.save_project().and_then(|_| self.doc.save_sidecar()),
-            Choice::UseProject => self.doc.save_sidecar().and_then(|_| if matches!(d.fact, Fact::Attribute(_)) { self.apply_title_block().map(|_| ()) } else { Ok(()) }),
+            Choice::IntoProject => self.doc.save_project().map(|_| self.doc.save_sidecar()),
+            Choice::UseProject => {
+                self.doc.save_sidecar();
+                if matches!(d.fact, Fact::Attribute(_)) {
+                    self.apply_title_block().map(|_| ())
+                } else {
+                    Ok(())
+                }
+            }
             Choice::Later => Ok(()),
         };
         if let Err(e) = done {
@@ -374,7 +380,7 @@ impl Workspace {
         if let Some(link) = self.doc.project.as_mut() {
             link.project = project;
         }
-        if let Err(e) = self.doc.save_project().and_then(|_| self.doc.save_sidecar()) {
+        if let Err(e) = self.doc.save_project().map(|_| self.doc.save_sidecar()) {
             return format!(" {e}");
         }
         format!(" Projektfeld {} ändert das Projekt, betrifft {}.", quoted(&done), schematics(n))

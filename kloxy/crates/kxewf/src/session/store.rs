@@ -9,7 +9,8 @@ use super::{default_line_style, Session, Transform};
 use crate::library::SymbolFile;
 use crate::style::{Attr, Style};
 use kxmodel::edit::{
-    plain_follow, Applied, Book, Edit, EditError, Figure, Fill, HeadData, History, Look, Rgb, SheetEdit, SheetInfo, Splice, Store, Stroke, Symbol, SymbolBody, SymbolDef, Turn, Undo, Wires,
+    plain_follow, Applied, Book, Edit, EditError, Figure, Fill, HeadData, History, Look, RegisterEdit, Rgb, SheetEdit, SheetInfo, Splice, Store, Stroke, Symbol, SymbolBody, SymbolDef, Turn, Undo,
+    Wires,
 };
 use kxmodel::{Align, DevPart, ElementId, Field, Sheet, SheetId, What, P};
 use std::sync::Arc;
@@ -246,6 +247,11 @@ impl Session {
         self.model(num).ok_or(EditError::NoSheet(sheet))
     }
 
+    /// The placement the element `part` belongs to.
+    fn placement_of_part(&self, num: i64, sheet: SheetId, part: ElementId) -> Result<kxmodel::PlacementId, EditError> {
+        self.model_of(num, sheet)?.device_of(part).and_then(|d| d.placement).ok_or(EditError::WrongElement(part, "kein Teil eines Geräts"))
+    }
+
     /// The library file of `symbol`.
     fn symbol_file(&self, symbol: &Symbol) -> Result<SymbolFile, EditError> {
         match symbol {
@@ -265,7 +271,7 @@ impl Session {
 
     /// The text of field `field` of the device that `device` is part of.
     fn device_text(m: &Sheet, device: ElementId, field: &Field) -> Result<ElementId, EditError> {
-        let dev = m.device_of(device).ok_or(EditError::WrongElement(device, "kein Teil eines Geräts"))?;
+        let dev = m.group_of(device).ok_or(EditError::WrongElement(device, "kein Teil eines Geräts"))?;
         dev.text(field).map(|t| t.id).ok_or(EditError::WrongElement(device, "ein Gerät ohne dieses Textfeld"))
     }
 
@@ -335,13 +341,46 @@ impl Book for Session {
         self.sheet_id(number)
     }
 
+    fn sheet_of(&self, number: i64) -> Option<SheetId> {
+        self.sheet_id(number)
+    }
+
+    fn is_principle(&self, number: i64) -> bool {
+        self.is_principle_sheet(number)
+    }
+
+    fn tag_of(&self, sym: kxmodel::PlacementId, page: i64) -> String {
+        Session::tag_of(self, sym, page)
+    }
+
     fn head(&self, sheet: SheetId) -> Option<HeadData> {
         let p = self.page_settings(self.sheet_num(sheet)?)?;
         Some(HeadData { title: p.title, plant: p.anl, place: p.ort, index: p.idx })
     }
 
+    fn form_definition(&mut self, sheet: SheetId) -> Option<std::sync::Arc<kxmodel::edit::FormDef>> {
+        let number = self.sheet_num(sheet)?;
+        self.ensure_loaded(number).ok()?;
+        let mut doc = self.doc(number)?.clone();
+        doc.objects.retain(|o| o.is_locked());
+        Some(std::sync::Arc::new(kxmodel::edit::FormDef { name: format!("Blatt {number}"), body: kxmodel::edit::SymbolBody::Ewf(doc.to_bytes()) }))
+    }
+
+    fn form(&self, sheet: SheetId) -> Option<kxmodel::form::layout::Form> {
+        let m = self.model(self.sheet_num(sheet)?)?;
+        Some(kxmodel::form::layout::Form::of(&m.header.format, &m))
+    }
+
     fn break_points(&self) -> Vec<kxmodel::breaks::BreakPoint> {
         self.break_records().into_iter().filter(|(_, known)| *known).map(|(b, _)| b).collect()
+    }
+
+    fn cabinets(&mut self) -> kxmodel::Cabinets {
+        Session::cabinets(self)
+    }
+
+    fn apply_cabinet(&mut self, edit: &kxmodel::CabinetEdit) -> Result<(), EditError> {
+        Session::apply_cabinet(self, edit)
     }
 
     fn apply_sheet(&mut self, edit: &SheetEdit) -> Result<Option<SheetId>, EditError> {
@@ -371,10 +410,15 @@ impl Book for Session {
                 }
                 Ok(None)
             }
-            SheetEdit::Copy { sheet, number, title, swaps } => {
+            SheetEdit::Copy { sheet, number, title, swaps, along } => {
                 let num = self.sheet_num(*sheet).ok_or(EditError::NoSheet(*sheet))?;
-                self.copy_page(num, *number, title, swaps, &[]).map_err(refused)?;
+                self.copy_page(num, *number, title, swaps, along).map_err(refused)?;
                 Ok(self.sheet_id(*number))
+            }
+            SheetEdit::Renumber { sheet, number } => {
+                let num = self.sheet_num(*sheet).ok_or(EditError::NoSheet(*sheet))?;
+                self.move_page(num, *number).map_err(refused)?;
+                Ok(None)
             }
             SheetEdit::LinkBreaks => {
                 self.reassign_breaks().map_err(refused)?;
@@ -383,19 +427,57 @@ impl Book for Session {
             }
         }
     }
+
+    /// EWF holds a cable only as a cable symbol on a sheet, with its data in the symbol.
+    fn apply_register(&mut self, _: &RegisterEdit) -> Result<Option<kxmodel::CableId>, EditError> {
+        Err(EditError::Refused(EWF_CABLES.into()))
+    }
 }
 
-/// Undo steps of a session are its snapshots and the deltas between them.
+/// Why an EWF project refuses a cable without a sheet.
+pub const EWF_CORES: &str = "In EWF-Projekten zeigt ein Adersymbol auf dem Leiter, welche Ader ihn führt: die Ader als Angabe am Leiter geht nur in kloxy-Projekten.";
+
+pub const EWF_CABLES: &str = "In EWF-Projekten steht ein Kabel als Kabelsymbol auf einem Blatt: Kabel in der Liste anlegen, ändern oder löschen geht nur in kloxy-Projekten.";
+
+/// Undo steps of a session are its transactions (the state before, light) and the deltas between them.
 impl History for Session {
-    type Mark = super::Snapshot;
+    type Mark = super::Tx;
     type Step = super::Delta;
 
-    fn mark(&self) -> super::Snapshot {
-        self.snapshot()
+    fn mark(&self) -> super::Tx {
+        self.begin()
     }
 
-    fn since(&self, mark: &super::Snapshot) -> super::Delta {
-        super::Delta::between(mark, &self.snapshot())
+    fn since(&self, mark: &super::Tx) -> super::Delta {
+        mark.delta(self)
+    }
+
+    fn same_state(a: &super::Tx, b: &super::Tx) -> bool {
+        a.start().same_as(b.start())
+    }
+
+    fn rewind(&mut self, mark: super::Tx) {
+        mark.rollback(self)
+    }
+
+    fn changes_since(&self, mark: &super::Tx) -> Vec<kxmodel::op::Change> {
+        mark.changes(self)
+    }
+
+    fn sheets_at(mark: &super::Tx) -> Vec<(i64, String)> {
+        mark.sheets()
+    }
+
+    fn model_at(&self, mark: &super::Tx, page: i64) -> Option<std::sync::Arc<kxmodel::Sheet>> {
+        mark.model(self, page)
+    }
+
+    fn changed_pages(&self, mark: &super::Tx) -> Vec<i64> {
+        mark.before().changed_pages(self)
+    }
+
+    fn settle(&mut self, mark: &super::Tx) {
+        mark.settle(self)
     }
 }
 
@@ -410,6 +492,10 @@ impl Undo<Session> for super::Delta {
 
     fn changes(&self) -> Vec<kxmodel::op::Change> {
         super::Delta::changes(self)
+    }
+
+    fn touched(&self) -> Vec<(i64, kxmodel::ElementId)> {
+        super::Delta::touched(self)
     }
 
     fn is_empty(&self) -> bool {
@@ -538,13 +624,19 @@ impl Store for Session {
             }
             Edit::RenameDevice { device, tag, .. } => {
                 let m = self.model_of(num, sheet)?;
-                let place = m.device_of(*device).and_then(|d| d.placement).ok_or(EditError::WrongElement(*device, "kein Teil eines Geräts"))?;
+                let place = m.tagged_placement_of(*device).ok_or(EditError::WrongElement(*device, "kein Teil eines Geräts"))?;
                 self.rename_device(place, tag).map_err(EditError::Refused)?;
             }
             Edit::Link { view, to, .. } => {
                 let m = self.model_of(num, sheet)?;
                 let place = m.device_of(*view).and_then(|d| d.placement).ok_or(EditError::WrongElement(*view, "kein Teil eines Geräts"))?;
                 self.link_view(place, *to).map_err(EditError::Refused)?;
+            }
+            Edit::SplitStrip { terminal, rest, tag, .. } => {
+                let m = self.model_of(num, sheet)?;
+                let view = |id: &ElementId| m.device_of(*id).and_then(|d| d.placement).ok_or(EditError::WrongElement(*id, "kein Teil eines Geräts"));
+                let rest: Vec<kxmodel::PlacementId> = rest.iter().map(view).collect::<Result<_, _>>()?;
+                self.split_strip(view(terminal)?, &rest, tag).map_err(EditError::Refused)?;
             }
             Edit::SetArticle { device, article, .. } => {
                 let m = self.model_of(num, sheet)?;
@@ -584,8 +676,18 @@ impl Store for Session {
                 }
                 // the first type text is the article of the device; a further one shows something else (a maker) and is set alone
                 let further_type = m.field_of(*text) == Some(&Field::Type) && m.device_of(*text).and_then(|d| d.text(&Field::Type)).is_some_and(|t| t.id != *text);
-                if further_type {
+                if matches!(m.what(*text), What::Form) {
+                    // a fixed text of the form fits its frame to the new text, a field keeps its frame
+                    if m.form_items.iter().any(|f| f.id == *text && f.kind == kxmodel::FormKind::Other) {
+                        self.set_text_alone(num, *text, to);
+                    } else {
+                        self.set_form_text(num, *text, to);
+                    }
+                } else if further_type {
                     self.set_text_alone(num, *text, to);
+                } else if m.field_of(*text) == Some(&Field::Source) {
+                    // the mirror of a contact keeps its frame
+                    self.set_derived_text(num, *text, to);
                 } else {
                     self.set_object_text(num, *text, to);
                 }
@@ -598,6 +700,51 @@ impl Store for Session {
                 let place = m.device_of(*device).and_then(|d| d.placement).ok_or(EditError::WrongElement(*device, "kein Teil eines Geräts"))?;
                 self.set_sym_text(place, &format!("tx{number}"), text);
             }
+            Edit::SetLock { ids, on, .. } => {
+                self.all_there(num, ids)?;
+                self.set_user_lock(num, ids, *on);
+            }
+            Edit::SetCore { .. } => return Err(EditError::Refused(EWF_CORES.into())),
+            Edit::LinkChannel { view, row, .. } => {
+                let m = self.model_of(num, sheet)?;
+                let place = m.group_of(*view).and_then(|d| d.placement).ok_or(EditError::WrongElement(*view, "kein Teil eines Geräts"))?;
+                match row {
+                    Some(row) => self.plc_link(place, *row).map_err(EditError::Refused)?,
+                    None => {
+                        self.plc_unlink(place);
+                    }
+                }
+            }
+            Edit::SeatChannel { row, card, index, address, pins, .. } => {
+                let m = self.model_of(num, sheet)?;
+                let place = m.group_of(*row).and_then(|d| d.placement).ok_or(EditError::WrongElement(*row, "kein Teil eines Geräts"))?;
+                self.plc_setup_row(place, *card, *index, address, pins);
+            }
+            Edit::LinkPrinciple { view, master, .. } => {
+                self.all_there(num, &[*view])?;
+                let sub = self.placement_of_part(num, sheet, *view)?;
+                self.link_sub(sub, *master, None).map_err(EditError::Refused)?;
+            }
+            Edit::UnlinkPrinciple { view, .. } => {
+                self.all_there(num, &[*view])?;
+                let sub = self.placement_of_part(num, sheet, *view)?;
+                self.unlink_sub(sub).map_err(EditError::Refused)?;
+            }
+            Edit::AddFields { view, fields, .. } => {
+                self.all_there(num, &[*view])?;
+                let sub = self.placement_of_part(num, sheet, *view)?;
+                let m = self.model_of(num, sheet)?;
+                let kinds: Vec<(&'static str, [f64; 2], f64)> = fields
+                    .iter()
+                    .filter(|n| !m.texts_of(sub).any(|t| t.field == n.field))
+                    .map(|n| {
+                        field_kind_of(&n.field)
+                            .map(|k| (k, n.at, n.size))
+                            .ok_or_else(|| EditError::Refused("Dieses Feld lässt sich nicht hinzufügen (Kennzeichen, Lage, Typ oder Text 1 bis 3).".into()))
+                    })
+                    .collect::<Result<_, _>>()?;
+                self.add_sub_fields(sub, &kinds);
+            }
         }
         Ok(Applied { new: self.added_since(num, from) })
     }
@@ -605,4 +752,17 @@ impl Store for Session {
     fn sheet(&self, sheet: SheetId) -> Option<Arc<Sheet>> {
         self.model(self.sheet_num(sheet)?)
     }
+}
+
+/// The EWF kind of a field a linked symbol can be given.
+fn field_kind_of(field: &kxmodel::Field) -> Option<&'static str> {
+    Some(match field {
+        kxmodel::Field::Tag => "sKen",
+        kxmodel::Field::Location => "sLge",
+        kxmodel::Field::Type => "sTyp",
+        kxmodel::Field::Text(1) => "sTx1",
+        kxmodel::Field::Text(2) => "sTx2",
+        kxmodel::Field::Text(3) => "sTx3",
+        _ => return None,
+    })
 }

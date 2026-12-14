@@ -1,6 +1,6 @@
 ---
 title: Who draws tables and list sheets on a kloxy schematic
-status: open
+status: accepted
 ---
 
 ## Context

@@ -17,6 +17,45 @@ use std::path::{Path, PathBuf};
 // ------------------------------------------------------------------ project file (sidecar)
 
 impl crate::workspace::Document {
+    /// The plant model: the one of the kloxy project, or the one of the sidecar of an EWF project (`None` while that
+    /// does not exist).
+    pub fn plant_model(&self) -> Option<&kxmodel::PlantModel> {
+        match &self.kloxy {
+            Some(k) => Some(k.plant()),
+            None => self.kp.as_ref().map(|k| &k.plant),
+        }
+    }
+
+    /// The open schematic as the store the principle commands read, on either store.
+    pub fn store(&self) -> Option<&dyn kxsdk::sync::SyncStore> {
+        match (&self.session, &self.kloxy) {
+            (Some(s), _) => Some(s),
+            (None, Some(k)) => Some(k),
+            _ => None,
+        }
+    }
+
+    /// The project records of an EWF project changed (plant model, settings): they are in memory and the project counts as
+    /// unsaved until [`Document::write_sidecar`].
+    pub(crate) fn kp_changed(&self) {
+        if self.kp.is_some() && self.path.is_some() {
+            self.kp_unsaved.set(true);
+        }
+    }
+
+    /// Saving writes the sidecar of an EWF project when its records changed since the last save. Errors as text.
+    pub(crate) fn write_sidecar(&self) -> Result<(), String> {
+        if !self.records_unsaved() {
+            return Ok(());
+        }
+        if let (Some(kp), Some(path)) = (self.kp.as_ref(), self.path.as_ref()) {
+            let target = sidecar_path(path);
+            kp.save(&target).map_err(|e| format!("Projektdatei {} konnte nicht gespeichert werden: {e}", target.display()))?;
+        }
+        self.records_saved();
+        Ok(())
+    }
+
     /// The plant model of the sidecar; when the file is missing it is made with the defaults (`None` without a
     /// schematic). It must be there before anything is written into it.
     pub fn ensure_kp(&mut self) -> Option<&mut KProject> {
@@ -29,11 +68,9 @@ impl crate::workspace::Document {
     }
 }
 
-/// Saves the sidecar at once. Errors as text.
-pub(crate) fn save_kp(w: &Workspace) -> Result<(), String> {
-    let (Some(kp), Some(path)) = (w.doc.kp.as_ref(), w.doc.path.as_ref()) else { return Ok(()) };
-    let target = sidecar_path(path);
-    kp.save(&target).map_err(|e| format!("Projektdatei {} konnte nicht gespeichert werden: {e}", target.display()))
+/// The project records of the open schematic changed: they are written with the schematic.
+pub(crate) fn kp_changed(w: &Workspace) {
+    w.doc.kp_changed();
 }
 
 /// Drops the cached lists when the plant model changes (they belong to the state of the schema).
@@ -46,29 +83,38 @@ pub(crate) fn invalidate(w: &mut Workspace) {
 
 /// Controller patterns as the I/O list uses them: those of the project file, otherwise the defaults.
 pub fn patterns(w: &Workspace) -> Vec<String> {
-    pio::patterns(w.doc.kp.as_ref())
+    pio::patterns_of(&w.doc.plc_record().controllers)
 }
 
 /// All devices of the project with channel pins (see `kxplant::io::controllers`).
 pub fn controllers(w: &mut Workspace) -> Vec<ControllerInfo> {
     let pats = patterns(w);
-    w.doc.session.as_mut().map(|s| pio::controllers(s, &pats)).unwrap_or_default()
+    let Ok(pot) = w.doc.potentials() else { return vec![] };
+    let (devs, tag_of) = (w.doc.devices(), |s: kxmodel::PlacementId, page: i64| w.doc.tag_of(s, page));
+    pio::controllers(&pio::Wiring { pot: &pot, devs: &devs, tag_of: &tag_of }, &pats)
 }
 
-/// Changes the controller patterns of the project file with `f` and saves it; on an error nothing changes.
+/// Changes the controller patterns of the project with `f`; an EWF project keeps them in its project file (written with the
+/// schematic), a kloxy project in its file (one undo step). On an error nothing changes.
 fn change_patterns(w: &mut Workspace, f: impl FnOnce(&mut Vec<String>) -> Result<bool, String>) -> Result<bool, String> {
-    if w.doc.ensure_kp().is_none() {
-        return Err("Das braucht ein geöffnetes Schema.".into());
-    }
-    let kp = w.doc.kp.as_mut().expect("plant model there: ensure_kp above");
-    let old = kp.controllers.clone();
-    let changed = f(&mut kp.controllers)?;
-    if !changed {
+    let mut record = w.doc.plc_record();
+    if !f(&mut record.controllers)? {
         return Ok(false);
     }
-    if let Err(e) = save_kp(w) {
-        w.doc.kp.as_mut().expect("plant model there: ensure_kp above").controllers = old;
-        return Err(e);
+    if w.doc.session.is_some() {
+        if w.doc.ensure_kp().is_none() {
+            return Err("Das braucht ein geöffnetes Schema.".into());
+        }
+        w.doc.put_plc_record(record);
+        kp_changed(w);
+    } else {
+        let page = w.doc.page_nums().first().copied().unwrap_or(0);
+        w.doc
+            .edit_kloxy(page, false, |k| {
+                k.set_plc(record);
+                Ok(())
+            })
+            .map_err(|e| e.to_string())?;
     }
     invalidate(w);
     Ok(true)
@@ -100,14 +146,14 @@ pub fn io_module(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     match act.as_str() {
         "liste" => {
             let list = controllers(w);
-            let own = w.doc.kp.as_ref().map(|k| k.controllers.clone()).unwrap_or_default();
+            let own = w.doc.plc_record().controllers;
             out(w, true, pio::controllers_message(&own, &list), vec![])
         }
         "anlegen" => {
             if name.is_empty() {
                 return out(w, false, "Kein Steuergerät angegeben (Name im Symbol oder Kennzeichen, z. B. -A1).", vec![]);
             }
-            let first_own = w.doc.kp.as_ref().map(|k| k.controllers.is_empty()).unwrap_or(true);
+            let first_own = w.doc.plc_record().controllers.is_empty();
             match change_patterns(w, |own| pio::add_pattern(own, &name)) {
                 Err(e) => out(w, false, e, vec![]),
                 Ok(false) => out(w, true, format!("„{name}“ ist schon als Steuergerät festgelegt."), vec![]),
@@ -136,7 +182,7 @@ pub fn io_module(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
         }
         "entfernen" => match change_patterns(w, |own| pio::remove_pattern(own, &name).map(|_| true)) {
             Ok(_) => {
-                let rest = w.doc.kp.as_ref().map(|k| k.controllers.is_empty()).unwrap_or(true);
+                let rest = w.doc.plc_record().controllers.is_empty();
                 out(w, true, format!("Steuergerät „{name}“ entfernt.{}", if rest { " Es gelten wieder die Vorgaben." } else { "" }), vec![])
             }
             Err(e) => out(w, false, e, vec![]),
@@ -158,7 +204,7 @@ pub fn io_assign(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     if !w.doc.is_open() {
         return out(w, false, "Kein Schema geöffnet.", vec![]);
     }
-    if w.doc.session.as_ref().map(|s| s.project().is_none()).unwrap_or(true) {
+    if !w.doc.has_project() {
         return out(w, false, "Das braucht ein Projekt mit Geräteliste (Projektschema).", vec![]);
     }
     let args = parse_args(arg);
@@ -173,9 +219,16 @@ pub fn io_assign(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     let dev = get(&args, &["geraet", "gerät", "device"]).unwrap_or("").trim().to_string();
     let dpin = get(&args, &["anschluss", "pin"]).unwrap_or("").trim().to_string();
     let pats = patterns(w);
-    let plan = match pio::plan_assign(w.doc.session.as_mut().expect("schema open: checked above"), &pats, &ctrl, &chan, &dev, &dpin) {
+    let pot = match w.doc.potentials() {
         Ok(p) => p,
         Err(e) => return out(w, false, e, vec![]),
+    };
+    let plan = {
+        let (devs, tag_of) = (w.doc.devices(), |s: kxmodel::PlacementId, page: i64| w.doc.tag_of(s, page));
+        match pio::plan_assign(&pio::Wiring { pot: &pot, devs: &devs, tag_of: &tag_of }, &pats, &ctrl, &chan, &dev, &dpin) {
+            Ok(p) => p,
+            Err(e) => return out(w, false, e, vec![]),
+        }
     };
     let (cpage, a, b, df) = (plan.page, plan.from, plan.to, plan.device_pin);
     let mode = match w.line_mode() {
@@ -190,13 +243,13 @@ pub fn io_assign(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
         Vec::new()
     };
     let path = kxsdk::wiring::linemode::route(mode, false, a, b, &obstacles, grid);
-    w.doc.checkpoint();
-    let s = w.doc.session.as_mut().expect("schema open: exec_arg checks is_open before every command");
     let pieces: Vec<([f64; 2], [f64; 2])> = path.windows(2).filter(|seg| seg[0] != seg[1]).map(|seg| (seg[0], seg[1])).collect();
     // the pieces come first, the junction dots after them
-    let new = kxsdk::ops::add_wires(s, cpage, &pieces, None, true);
+    let new = match w.doc.edit(cpage, |s| Ok(kxsdk::ops::add_wires(s, cpage, &pieces, None, true))) {
+        Ok(done) => done.value,
+        Err(e) => return out(w, false, e.to_string(), vec![]),
+    };
     if new.is_empty() {
-        w.doc.drop_checkpoint();
         return out(w, false, "Es konnte keine Leitung gezogen werden.", vec![]);
     }
     let dots = new.len().saturating_sub(pieces.len());
@@ -218,7 +271,7 @@ fn list_form(w: &Workspace, wanted: Option<&str>) -> Result<PathBuf, String> {
     if let Some(f) = crate::plant::pages::forms().first() {
         return Ok(PathBuf::from(&f.path));
     }
-    let s = w.doc.session.as_ref().ok_or("Kein Schema geöffnet.")?;
+    let Some(s) = w.doc.session.as_ref() else { return Err("Kein Formular gefunden (Ordner „Formulare“).".into()) };
     let p = s.project().ok_or("Kein Projekt geöffnet.")?;
     let num = w.info().pages.iter().find(|x| x.kind == "elektro").map(|x| x.num).ok_or("Kein Formular gefunden (Ordner „Formulare“) und kein Elektro-Blatt als Vorlage.")?;
     let f = p.page_path(num);
@@ -238,7 +291,7 @@ pub fn io_sheets(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     if !w.doc.is_open() {
         return out(w, false, "Kein Schema geöffnet.", vec![]);
     }
-    if w.doc.session.as_ref().map(|s| s.project().is_none()).unwrap_or(true) {
+    if !w.doc.has_project() {
         return out(w, false, "Das braucht ein Projekt mit Blättern (Projektschema).", vec![]);
     }
     let args = parse_args(arg);
@@ -254,46 +307,27 @@ pub fn io_sheets(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
             return out(w, false, e, vec![]);
         }
     }
-    let pats = patterns(w);
-    let pts = match pio::data_points(w.doc.session.as_mut().expect("schema open: checked above"), &pats) {
-        Ok(p) => p,
-        Err(e) => return out(w, false, e, vec![]),
-    };
-    if pts.is_empty() {
+    if w.doc.io_rows().is_empty() {
         return out(w, false, "Keine Datenpunkte gefunden. Steuergeräte festlegen (E/A-Modul: Name im Symbol oder Kennzeichen).", vec![]);
     }
     let form = match list_form(w, get(&args, &["form", "formular"])) {
         Ok(f) => f,
         Err(e) => return out(w, false, e, vec![]),
     };
-    if w.doc.ensure_kp().is_none() {
+    let spec = match w.doc.list_table_spec("eingabe") {
+        Ok(spec) => spec,
+        Err(e) => return out(w, false, e, vec![]),
+    };
+    if w.doc.session.is_some() && w.doc.ensure_kp().is_none() {
         return out(w, false, "Das braucht ein geöffnetes Schema.", vec![]);
     }
-    let kp = w.doc.kp.as_ref().expect("plant model there: ensure_kp above");
-    let spec = pio::io_table(&pts, kp);
-    let existing = kp.table_pages.get("io").cloned().unwrap_or_default();
-    w.doc.checkpoint();
-    w.doc.mark_side();
-    let r = w.doc.session.as_mut().expect("schema open: exec_arg checks is_open before every command").write_table_pages(first, &existing, &spec, &form);
-    match r {
-        Ok(list) => {
-            w.doc.touch_all();
-            w.doc.kp.as_mut().expect("plant model there: ensure_kp above").table_pages.insert("io".into(), list.clone());
-            if let Err(e) = save_kp(w) {
-                // the whole step back: sheets AND sheet numbers. Were the new sheets to stay in the schema without their
-                // numbers in the project file, the next run would add duplicate sheets.
-                w.rollback();
-                w.doc.lists.io = None;
-                return out(w, false, format!("E/A-Blätter nicht geschrieben, nichts geändert: {e}"), w.doc.page_nums());
-            }
+    match w.write_table_on("io", &spec, &form, Some(first)) {
+        Ok(o) => {
+            kp_changed(w);
             w.doc.lists.io = None;
-            let nums = list.iter().map(|p| p.to_string()).collect::<Vec<_>>().join(", ");
-            out(w, true, format!("E/A-Liste auf Blatt {nums} geschrieben ({} Zeilen). Erneut ausführen ersetzt das Blatt.", spec.rows.len()), w.doc.page_nums())
+            out(w, true, o.message, w.doc.page_nums())
         }
-        Err(e) => {
-            w.rollback();
-            out(w, false, format!("Blatt konnte nicht geschrieben werden: {e}"), vec![])
-        }
+        Err(e) => out(w, false, e, vec![]),
     }
 }
 

@@ -1,6 +1,6 @@
 //! The files of a `.kxs` folder: canonical, read back to the same data, saved only where something changed.
 
-use super::fixture::{project, sheet, Dir};
+use super::fixture::{plant, project, sheet, Dir};
 use kxkxp::file::*;
 use kxkxp::{io, Folder};
 use std::path::Path;
@@ -64,7 +64,7 @@ fn saving_writes_only_what_changed_and_renames_sheets_that_got_another_number() 
     assert_eq!(h.sheet(1).unwrap().head.id, 1);
 
     // a read sheet that changed is written under its number; a sheet that left the book goes
-    h.sheet(2).unwrap().items.push(Item::Junction { id: 9, at: [0.0, 0.0] });
+    h.sheet(2).unwrap().items.push(Item::Junction { id: 9, at: [0.0, 0.0], user_lock: false });
     h.data.project.sheets.retain(|s| s.id == 2);
     let saved = h.save().unwrap();
     assert_eq!(saved.written, vec!["sheets/101.jsonl".to_string(), "project.json".to_string()]);
@@ -136,7 +136,7 @@ fn the_schema_file_follows_the_types() {
 fn a_form_is_kept_once_for_all_its_sheets() {
     let mut data = project();
     let body = "OBJECTS 0\r\nEND\r\n".to_string();
-    let form = |name: &str, body: &str| FormRec { name: name.into(), format: "ewf".into(), body: body.into() };
+    let form = |name: &str, body: &str| FormRec { name: name.into(), format: "ewf".into(), body: body.into(), list_areas: vec![] };
     assert_eq!(form("Firma", &body).keep(&mut data.forms), "A3 quer", "the same drawing is the kept form");
     assert_eq!(form("A3 quer", "OBJECTS 1\r\n").keep(&mut data.forms), "A3 quer 2", "another drawing under a taken name");
     assert_eq!(form("A4", "OBJECTS 2\r\n").keep(&mut data.forms), "A4");
@@ -189,7 +189,7 @@ fn saving_as_writes_the_whole_project_elsewhere_and_leaves_the_old_folder_alone(
     f.save().unwrap();
     // one sheet is read and changed, the other is not read
     let mut g = Folder::open(&first).unwrap();
-    g.sheet(1).unwrap().items.push(Item::Junction { id: 9, at: [0.0, 0.0] });
+    g.sheet(1).unwrap().items.push(Item::Junction { id: 9, at: [0.0, 0.0], user_lock: false });
     let second = d.path().join("b.kxs");
     let saved = g.save_as(&second).unwrap();
     assert_eq!(saved.written.len(), 9);
@@ -203,4 +203,108 @@ fn saving_as_writes_the_whole_project_elsewhere_and_leaves_the_old_folder_alone(
     let e = g.save_as(&first).unwrap_err();
     assert_eq!(e.kind(), std::io::ErrorKind::AlreadyExists);
     assert_eq!(g.dir(), second);
+}
+
+#[test]
+fn the_plant_model_has_a_file_only_while_it_has_content() {
+    let d = Dir::new("plant");
+    let mut f = Folder::create(d.path(), project());
+    f.put_sheet(sheet(1, 101));
+    f.put_sheet(sheet(2, 102));
+    f.save().unwrap();
+    assert!(!d.path().join("plant.json").exists(), "a project without a plant model has no file");
+
+    f.data.plant = plant();
+    assert_eq!(f.save().unwrap().written, vec!["plant.json".to_string()]);
+    let text = text_of(d.path(), "plant.json");
+    assert!(text.starts_with(r#"{"next_id":2,"aggregates":[{"id":1,"anl":"L01","#) && text.ends_with("}\n"), "{text}");
+    assert_eq!(f.save().unwrap(), kxkxp::Saved::default(), "unchanged, nothing written");
+    assert_eq!(Folder::open(d.path()).unwrap().data.plant, plant(), "read back as written");
+    assert!(io::folder_files(d.path()).unwrap().contains_key("plant.json") && io::is_format_file("plant.json"));
+
+    f.data.plant = Default::default();
+    assert_eq!(f.save().unwrap().removed, vec!["plant.json".to_string()]);
+    assert!(!d.path().join("plant.json").exists());
+}
+
+#[test]
+fn a_sidecar_plant_without_the_newer_fields_still_reads() {
+    // the sidecar of an EWF project carries the same object with only some of the fields
+    let model: kxmodel::PlantModel = serde_json::from_str(r#"{"next_id":1,"aggregates":[{"id":1,"anl":"L01","code":"PU","num":"001","name":"P"}],"unknown":1}"#).unwrap();
+    assert_eq!((model.next_id, model.aggregates.len(), model.princ_labels.len()), (1, 1, 0));
+}
+
+#[test]
+fn project_attributes_are_read_back_and_a_project_without_them_writes_no_key() {
+    let with = Dir::new("attributes-with");
+    Folder::create(with.path(), project()).save().unwrap();
+    assert!(text_of(with.path(), "project.json").contains(r#""attributes""#));
+    assert_eq!(Folder::open(with.path()).unwrap().data.project.attributes, project().project.attributes);
+    assert!(project().project.attributes.as_ref().is_some_and(|a| a.iter().any(|r| r.field.is_some()) && a.iter().any(|r| r.field.is_none())), "a row with a field and one without");
+
+    let without = Dir::new("attributes-without");
+    let mut data = project();
+    data.project.attributes = None;
+    Folder::create(without.path(), data).save().unwrap();
+    assert!(!text_of(without.path(), "project.json").contains("attributes"));
+    assert_eq!(Folder::open(without.path()).unwrap().data.project.attributes, None);
+}
+
+#[test]
+fn a_project_logo_is_read_back_and_a_project_without_one_writes_no_key() {
+    let with = Dir::new("logo-with");
+    Folder::create(with.path(), project()).save().unwrap();
+    assert!(text_of(with.path(), "project.json").contains(r#""logo""#));
+    assert_eq!(Folder::open(with.path()).unwrap().data.project.logo, project().project.logo);
+    assert!(project().project.logo.is_some());
+
+    // a picture keeps every byte, a drawing its stream
+    let mut data = project();
+    let bytes: Vec<u8> = (0..=255).collect();
+    data.project.logo = Some(LogoRec::Picture { png: LogoRec::text_of(&bytes) });
+    let pic = Dir::new("logo-picture");
+    Folder::create(pic.path(), data).save().unwrap();
+    let back = Folder::open(pic.path()).unwrap().data.project.logo;
+    assert!(matches!(&back, Some(LogoRec::Picture { png }) if LogoRec::bytes_of(png) == bytes), "{back:?}");
+
+    let without = Dir::new("logo-without");
+    let mut data = project();
+    data.project.logo = None;
+    Folder::create(without.path(), data).save().unwrap();
+    assert!(!text_of(without.path(), "project.json").contains("logo"));
+    assert_eq!(Folder::open(without.path()).unwrap().data.project.logo, None);
+}
+
+#[test]
+fn a_plc_record_is_read_back_and_a_project_without_one_writes_no_key() {
+    let with = Dir::new("plc-with");
+    Folder::create(with.path(), project()).save().unwrap();
+    assert!(text_of(with.path(), "project.json").contains(r#""plc""#));
+    let back = Folder::open(with.path()).unwrap().data.project.plc;
+    assert_eq!(back, project().project.plc);
+    assert!(back.as_ref().is_some_and(|r| r.controllers == ["SPS1"] && r.uses[0].signal.is_some()));
+
+    let without = Dir::new("plc-without");
+    let mut data = project();
+    data.project.plc = None;
+    Folder::create(without.path(), data).save().unwrap();
+    assert!(!text_of(without.path(), "project.json").contains("plc"));
+    assert_eq!(Folder::open(without.path()).unwrap().data.project.plc, None);
+}
+
+#[test]
+fn cabinet_records_are_read_back_and_a_project_without_them_writes_no_key() {
+    let with = Dir::new("cabinets-with");
+    Folder::create(with.path(), project()).save().unwrap();
+    assert!(text_of(with.path(), "project.json").contains(r#""cabinets""#));
+    let back = Folder::open(with.path()).unwrap().data.project.cabinets.expect("the record");
+    assert_eq!(Some(&back), project().project.cabinets.as_ref());
+    assert_eq!((back.views[0].place.as_str(), back.views[0].list.len(), back.types[0].typ.as_str()), ("3E2", 2, "KA"));
+
+    let without = Dir::new("cabinets-without");
+    let mut data = project();
+    data.project.cabinets = None;
+    Folder::create(without.path(), data).save().unwrap();
+    assert!(!text_of(without.path(), "project.json").contains("cabinets"));
+    assert_eq!(Folder::open(without.path()).unwrap().data.project.cabinets, None);
 }

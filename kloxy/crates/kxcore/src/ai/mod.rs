@@ -23,5 +23,6 @@ pub mod symbols;
 pub mod tasks;
 pub mod team;
 mod toolcall;
+pub(crate) mod toolmark;
 pub mod typicals;
 pub mod voice;

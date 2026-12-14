@@ -20,7 +20,7 @@ fn check_consistency_reports_only_new_findings_while_a_proposal_is_open() {
     fx.ok("add_junction", json!({"x": 300, "y": 500}));
     let (v, line) = fx.ok("check_consistency", json!({}));
     assert_eq!(v["new_findings"], json!(["Verbindung Blatt 10: Verbindungspunkt liegt auf keiner Leitung"]));
-    assert_eq!(v["total_findings"], fx.proposal.as_ref().unwrap().base_findings.len() + 1);
+    assert_eq!(v["total_findings"], fx.proposal.as_ref().unwrap().base.findings.len() + 1);
     assert_eq!(line, "Konsistenz geprüft: 1 neuer Befund");
     // nothing changed: no proposal, nothing new
     let mut fx = Fx::new_a3("at-check2");

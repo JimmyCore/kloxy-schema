@@ -167,7 +167,7 @@ pub fn has_code(text: &str, code: &str) -> bool {
 pub fn layout_findings(w: &mut Workspace, page: i64, from: kxmodel::ElementId) -> Vec<String> {
     let lay = w.ai_sheet_layout(page);
     let Some(doc) = w.doc.session.as_ref().and_then(|s| s.doc(page)) else { return Vec::new() };
-    kxsdk::standard::sheet_layout::check(&lay, doc, from).into_iter().map(|f| f.1).collect()
+    kxsdk::standard::sheet_layout::check(&lay, &kxewf::model::sheet(doc), from).into_iter().map(|f| f.1).collect()
 }
 
 pub fn page_list(w: &Workspace) -> Vec<(i64, String)> {

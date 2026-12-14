@@ -6,6 +6,7 @@ import { invoke } from "@tauri-apps/api/core";
 import type { CommandOut, Flags, FormInfo, Workspace } from "../ipc";
 import type { ListData, ListField } from "../cabinet/ipc";
 import type { DefEntry, ListDef, ListLibrary, Origin, Preview } from "../lists/listDefs";
+import type { RowRef } from "../lists/gridLogic";
 import type { AttributeDef, AttributesOut, ValueRow } from "./attributes";
 import type { OfferIn, OffersOut, OfferView, OrderStatus } from "./offers";
 import type { DocumentIn, DocumentsOut, Purpose } from "./documents";
@@ -267,6 +268,11 @@ export interface CellSet {
   field: ListField;
   syms: number[];
   value: string;
+  /** the cable or device of the row; a cable without a symbol is written through it */
+  tag?: RowRef["tag"];
+  /** the wire pieces of a connection and their sheet; its core is written through them */
+  wires?: number[];
+  page?: number;
 }
 /** A cell that could not be set: its index among the cells sent, and why. */
 export interface CellRefusal {
@@ -274,6 +280,20 @@ export interface CellRefusal {
   reason: string;
 }
 export type CellsSetOut = Stamp & { message: string; set: number; refused: CellRefusal[]; changed: number[] };
+/** A new row of the cable list: tag (empty: the next free number), plant and place (empty: those of sheet `page`). */
+export interface NewRow {
+  tag?: string;
+  plant?: string;
+  place?: string;
+  page?: number;
+}
+export type RowsSetOut = Stamp & { message: string; cable: number | null; changed: number[] };
+/** What deleting a row touches: the cable symbols and cores that show it, by location. */
+export interface RowTouch {
+  tag: string;
+  symbols: string[];
+  cores: string[];
+}
 export type TableOut = Stamp & { message: string; pages: number[]; rows: number; changed: number[]; info: Workspace };
 
 export const proj = {
@@ -305,6 +325,8 @@ export const proj = {
   documents: () => invoke<DocumentsOut>("documents"),
   documentsSync: () => invoke<CommandOut>("documents_sync"),
   documentSet: (id: string, document: DocumentIn) => invoke<CommandOut>("document_set", { id, document }),
+  documentAdd: (document: DocumentIn) => invoke<CommandOut>("document_add", { document }),
+  documentRemove: (id: string) => invoke<CommandOut>("document_remove", { id }),
   issueNew: (to: string, purpose: Purpose, documents: string[]) => invoke<CommandOut>("issue_new", { to, purpose, documents }),
   issueRemove: (id: string) => invoke<CommandOut>("issue_remove", { id }),
 
@@ -367,13 +389,19 @@ export const proj = {
   listExportCsv: (kind: string, path: string) => invoke<number>("list_export_csv", { kind, path }),
   listWrite: (kind: string) => invoke<TableOut>("list_write", { kind }),
   listTable: (kind: string) => invoke<ListData>("list_table", { kind }),
-  listSet: (field: ListField, syms: number[], value: string) => invoke<ListSetOut>("list_set", { field, syms, value }),
   listAiSyms: () => invoke<number[]>("list_ai_syms"),
   listLibrary: () => invoke<ListLibrary>("list_library"),
   listPreview: (def: ListDef) => invoke<Preview>("list_preview", { def }),
   listDefSave: (def: ListDef, origin: Origin) => invoke<DefEntry[]>("list_def_save", { def, origin }),
   listDefRemove: (id: string, origin: Origin) => invoke<DefEntry[]>("list_def_remove", { id, origin }),
   listSetCells: (cells: CellSet[], validOnly: boolean) => invoke<CellsSetOut>("list_set_cells", { cells, validOnly }),
+  /** The cable core of the conductors of wire pieces (`-W1:3`, empty: none); one undo step. */
+  wireSetCore: (page: number, ids: number[], value: string) => invoke<ListSetOut>("wire_set_core", { page, ids, value }),
+  listRowAdd: (kind: string, row: NewRow) => invoke<RowsSetOut>("list_row_add", { kind, row }),
+  listRowsTouch: (kind: string, refs: RowRef[]) => invoke<RowTouch[]>("list_rows_touch", { kind, refs }),
+  listRowsDelete: (kind: string, refs: RowRef[]) => invoke<RowsSetOut>("list_rows_delete", { kind, refs }),
+  /** Renames the cable of a row; every view follows (one undo step). */
+  listRowRename: (kind: string, row: RowRef, tag: string) => invoke<RowsSetOut>("list_row_rename", { kind, row, tag }),
   listFill: (kind?: string) => invoke<SheetOut>("list_fill", { kind }),
   listExportXlsx: (kinds: string[], path: string) => invoke<number>("list_export_xlsx", { kinds, path }),
   listTerminalOrder: (ewf: boolean) => invoke<ListSetOut>("list_terminal_order", { ewf }),

@@ -6,10 +6,8 @@
 //! the I/O list comes from the wiring.
 
 use kxewf::session::datapoints::{channel_of, default_patterns, Channel, DataPoint};
-use kxewf::session::nets::page_graph;
-use kxewf::session::tables::TableSpec;
 use kxewf::session::Session;
-use kxmodel::{norm_tag, PlacementId};
+use kxmodel::{norm_tag, PlacementId, Potentials};
 use kxsdk::project::sidecar::KProject;
 use serde::Serialize;
 use std::collections::HashMap;
@@ -60,6 +58,25 @@ pub fn patterns(kp: Option<&KProject>) -> Vec<String> {
     kxsdk::project::sidecar::io_patterns(kp)
 }
 
+/// The patterns for the controllers `own` of a project: those, otherwise the defaults.
+pub fn patterns_of(own: &[String]) -> Vec<String> {
+    if own.is_empty() {
+        default_patterns()
+    } else {
+        own.to_vec()
+    }
+}
+
+/// The tag a placement shows on a page.
+pub type TagOf<'a> = &'a dyn Fn(PlacementId, i64) -> String;
+
+/// What the wiring of a project says: its potentials, its devices and the tag a placement shows.
+pub struct Wiring<'a> {
+    pub pot: &'a Potentials,
+    pub devs: &'a kxmodel::Devices,
+    pub tag_of: TagOf<'a>,
+}
+
 /// Data points of the project for the patterns.
 pub fn data_points(s: &mut Session, pats: &[String]) -> Result<Vec<DataPoint>, String> {
     s.data_points(pats).map_err(|e| format!("Datenpunkte konnten nicht gebildet werden: {e}"))
@@ -82,9 +99,8 @@ pub fn pattern_matches(name: &str, tag: &str, pats: &[String]) -> bool {
 }
 
 /// All devices of the project with channel pins, by sheet and tag; `matched` shows what the patterns catch.
-pub fn controllers(s: &mut Session, pats: &[String]) -> Vec<ControllerInfo> {
-    let Ok(pot) = s.potentials() else { return vec![] };
-    let s = &*s;
+pub fn controllers(wiring: &Wiring, pats: &[String]) -> Vec<ControllerInfo> {
+    let Wiring { pot, devs, tag_of } = wiring;
     // pins per potential
     let mut by_pot: HashMap<usize, Vec<(PlacementId, String)>> = HashMap::new();
     for (sym, pins) in &pot.sym_pins {
@@ -100,8 +116,9 @@ pub fn controllers(s: &mut Session, pats: &[String]) -> Vec<ControllerInfo> {
     for sym in syms {
         let pins = &pot.sym_pins[&sym];
         let page = pins.first().map(|p| p.0).unwrap_or(0);
-        let tag = s.tag_of(sym, page);
-        let name = pot.name_of(sym).to_string();
+        let tag = tag_of(sym, page);
+        // the name of the symbol as the register keeps it (a kloxy sheet names the symbol by its library id)
+        let name = devs.placement(sym).map(|p| p.name.trim().to_string()).filter(|n| !n.is_empty()).unwrap_or_else(|| pot.name_of(sym).to_string());
         let mut sorted: Vec<&(i64, usize, String)> = pins.iter().filter(|p| channel_of(&p.2).is_some()).collect();
         sorted.sort_by(|a, b| natural(&a.2).cmp(&natural(&b.2)));
         let mut channels = Vec::new();
@@ -119,7 +136,7 @@ pub fn controllers(s: &mut Session, pats: &[String]) -> Vec<ControllerInfo> {
                         continue;
                     }
                     let root = pot.root_of(*other);
-                    let t = s.tag_of(root, *pg);
+                    let t = tag_of(root, *pg);
                     if !devices.contains(&t) {
                         devices.push(t);
                     }
@@ -188,10 +205,9 @@ pub fn remove_pattern(own: &mut Vec<String>, name: &str) -> Result<(), String> {
 }
 
 /// All symbols with this tag (a device has coil and contacts, often on several sheets): symbol and sheet.
-pub fn find_syms(s: &mut Session, tag: &str, need_channel_pin: bool) -> Vec<(PlacementId, i64)> {
+pub fn find_syms(wiring: &Wiring, tag: &str, need_channel_pin: bool) -> Vec<(PlacementId, i64)> {
+    let Wiring { pot, tag_of, .. } = wiring;
     let want = norm_tag(tag);
-    let Ok(pot) = s.potentials() else { return vec![] };
-    let s = &*s;
     let mut syms: Vec<PlacementId> = pot.sym_pins.keys().copied().collect();
     syms.sort();
     let mut v = Vec::new();
@@ -201,7 +217,7 @@ pub fn find_syms(s: &mut Session, tag: &str, need_channel_pin: bool) -> Vec<(Pla
             continue;
         }
         let page = pins.first().map(|p| p.0).unwrap_or(0);
-        if norm_tag(&s.tag_of(sym, page)) == want {
+        if norm_tag(&tag_of(sym, page)) == want {
             v.push((sym, page));
         }
     }
@@ -220,7 +236,7 @@ pub struct AssignPlan {
 
 /// Checks a channel assignment: the controller `ctrl` has the free channel `chan`, the device `dev` stands on the same
 /// sheet and has the free pin `dpin` (empty: the only free one). Returns where the line goes.
-pub fn plan_assign(s: &mut Session, pats: &[String], ctrl: &str, chan: &str, dev: &str, dpin: &str) -> Result<AssignPlan, String> {
+pub fn plan_assign(wiring: &Wiring, pats: &[String], ctrl: &str, chan: &str, dev: &str, dpin: &str) -> Result<AssignPlan, String> {
     if ctrl.is_empty() || chan.is_empty() {
         return Err("Kanal angeben: kanal=-A1:DI3 (Steuergerät und Anschluss).".into());
     }
@@ -230,12 +246,12 @@ pub fn plan_assign(s: &mut Session, pats: &[String], ctrl: &str, chan: &str, dev
     if channel_of(chan).is_none() {
         return Err(format!("„{chan}“ ist kein Kanal-Anschluss (erwartet: DI3, DO1, AI2, AO1, E4, A1 …)."));
     }
-    let Some((csym, cpage)) = find_syms(s, ctrl, true).into_iter().next() else {
-        let have = controllers(s, pats).iter().map(|c| c.tag.clone()).collect::<Vec<_>>().join(", ");
+    let Some((csym, cpage)) = find_syms(wiring, ctrl, true).into_iter().next() else {
+        let have = controllers(wiring, pats).iter().map(|c| c.tag.clone()).collect::<Vec<_>>().join(", ");
         return Err(format!("Ein Steuergerät „{ctrl}“ mit Kanal-Anschlüssen gibt es nicht. Vorhanden: {have}."));
     };
     // the channel must be there and free
-    let info = controllers(s, pats).into_iter().find(|c| norm_tag(&c.tag) == norm_tag(ctrl) && c.page == cpage);
+    let info = controllers(wiring, pats).into_iter().find(|c| norm_tag(&c.tag) == norm_tag(ctrl) && c.page == cpage);
     match info.as_ref().and_then(|c| c.channels.iter().find(|k| k.pin.eq_ignore_ascii_case(chan))) {
         None => {
             let free: Vec<String> = info.iter().flat_map(|c| c.channels.iter().filter(|k| !k.used).map(|k| k.pin.clone())).collect();
@@ -250,7 +266,7 @@ pub fn plan_assign(s: &mut Session, pats: &[String], ctrl: &str, chan: &str, dev
     if norm_tag(dev) == norm_tag(ctrl) {
         return Err("Das Steuergerät lässt sich nicht mit sich selbst verbinden.".into());
     }
-    let cands = find_syms(s, dev, false);
+    let cands = find_syms(wiring, dev, false);
     if cands.is_empty() {
         return Err(format!("Ein Gerät „{dev}“ gibt es nicht."));
     }
@@ -262,8 +278,7 @@ pub fn plan_assign(s: &mut Session, pats: &[String], ctrl: &str, chan: &str, dev
         let other: Vec<String> = cands.iter().map(|c| c.1.to_string()).collect();
         return Err(format!("{dev} steht auf Blatt {}, das Steuergerät {ctrl} auf Blatt {cpage}. Die Leitung braucht Abbruchstellen (Verweise) oder beide Geräte auf einem Blatt.", other.join(", ")));
     };
-    let doc = s.doc(cpage).ok_or("Das Blatt ist nicht geladen.")?;
-    let g = page_graph(doc);
+    let g = wiring.pot.graphs.get(&cpage).ok_or("Das Blatt ist nicht geladen.")?;
     let mut cpt = None;
     let mut dev_pins: Vec<(String, [f64; 2], bool)> = Vec::new();
     for net in &g.nets {
@@ -298,30 +313,6 @@ pub fn plan_assign(s: &mut Session, pats: &[String], ctrl: &str, chan: &str, dev
         return Err("Die beiden Anschlüsse liegen übereinander.".into());
     }
     Ok(AssignPlan { page: cpage, from, to, device_pin: name })
-}
-
-/// The I/O list as a table for list sheets: plant, aggregate, data point, function, device with designation, channel, sheet.
-pub fn io_table(pts: &[DataPoint], kp: &KProject) -> TableSpec {
-    let rows: Vec<Vec<String>> = pts
-        .iter()
-        .map(|p| {
-            vec![
-                p.anl.clone(),
-                p.aggregate.clone(),
-                p.code.clone(),
-                p.function.to_string(),
-                kp.full_designation(&p.anl, &p.ort, &p.device),
-                format!("{} {}", p.channel.code(), p.controller),
-                p.page.to_string(),
-            ]
-        })
-        .collect();
-    TableSpec {
-        title: "E/A-Liste".into(),
-        headers: ["Anlage", "Aggregat", "Datenpunkt", "Funktion", "Gerät", "Kanal", "Blatt"].iter().map(|s| s.to_string()).collect(),
-        widths: vec![1.5, 3.0, 1.5, 2.0, 3.0, 3.0, 1.0],
-        rows,
-    }
 }
 
 /// Kind of channel of a pin name as text, for UIs (`""` when it is no channel).

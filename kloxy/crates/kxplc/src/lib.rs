@@ -8,9 +8,11 @@
 //! - [`signal`]   signal kinds (0–10 V, Pt1000, 24 VDC …), I/O classes, loose parsing of article texts
 //! - [`model`]    module types as used by the program (expanded, indexed)
 //! - [`data`]     file format of the bundled records and its expansion into [`model`]
+//! - [`device_type`] a module as a device type of the general slot model (slots, bus budget, card kind)
 //! - [`catalog`]  all module types, lookup and search
 //! - [`selftest`] consistency of the records (terminal ↔ channel ↔ configuration)
 //! - [`project`]  stations of a project: CPU, module holders, modules in slots, channel uses
+//! - [`record`]   what a project keeps of its stations besides the drawing and the seats (`kxmodel::PlcRecord`)
 //! - [`layout`]   slots, base addresses and supply units per family
 //! - [`check`]    findings: double use, class/signal mismatch, configuration, watchdog, bus current …
 //! - [`assign`]   assigning data points to channels (with refusal of wrong ones) and automatic assignment
@@ -19,9 +21,11 @@ pub mod assign;
 pub mod catalog;
 pub mod check;
 pub mod data;
+pub mod device_type;
 pub mod layout;
 pub mod model;
 pub mod project;
+pub mod record;
 pub mod selftest;
 pub mod signal;
 

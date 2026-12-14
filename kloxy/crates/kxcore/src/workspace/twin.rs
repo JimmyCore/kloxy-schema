@@ -14,6 +14,8 @@ pub struct TwinLink {
     pub state: TwinState,
     /// sheets changed in MacSchema and in kloxy that wait for a choice; the EWF project is not written meanwhile
     pub pending: Vec<Conflict>,
+    /// the terminal plan of the EWF project is rebuilt from the wiring with the next write-back
+    pub plan_due: bool,
 }
 
 /// How many things EWF cannot keep a message names before it counts the rest.
@@ -39,6 +41,9 @@ fn reread_note(r: &Reread) -> Option<String> {
     let mut parts = Vec::new();
     if !r.taken.is_empty() {
         parts.push(format!("Aus MacSchema übernommen: {}.", sheets(r.taken.iter().map(|t| t.number).collect())));
+    }
+    if !r.project_taken.is_empty() {
+        parts.push(format!("Aus MacSchema übernommen: {}.", r.project_taken.join(", ")));
     }
     if !r.kept.is_empty() {
         parts.push(format!("Nur in kloxy geändert, geht beim Speichern ins EWF-Projekt: {}.", sheets(r.kept.clone())));
@@ -77,7 +82,7 @@ impl Workspace {
             match kxadapter::ewf::reread(&mut twin.project, &mut twin.link, Some(w.doc.book.lookup())) {
                 Ok(r) => {
                     w.doc.open_notice = reread_note(&r);
-                    unsaved = !r.taken.is_empty() || !r.kept.is_empty();
+                    unsaved = !r.taken.is_empty() || !r.kept.is_empty() || !r.project_taken.is_empty();
                     pending = r.conflicts;
                 }
                 Err(e) => {
@@ -88,7 +93,7 @@ impl Workspace {
         }
         w.doc.kloxy = Some(twin.project);
         w.doc.path = Some(twin.kxs);
-        w.doc.twin = Some(TwinLink { ewf: ewf.to_path_buf(), link: twin.link, state: twin.state, pending });
+        w.doc.twin = Some(TwinLink { ewf: ewf.to_path_buf(), link: twin.link, state: twin.state, pending, plan_due: false });
         // what came over is not on disk yet
         w.doc.kloxy_steps.dirty = unsaved;
         w.link_project();
@@ -108,14 +113,30 @@ impl Workspace {
             self.doc.notes.push(format!("Das EWF-Projekt bleibt unverändert, bis die Blätter {} gewählt sind (in MacSchema und in kloxy geändert).", sheets.join(", ")));
             return;
         }
-        let note = match kxadapter::ewf::write_back(k, &mut t.link, lookup) {
-            Ok(WriteBack::Done { losses, .. }) => left_note(&losses.lines()),
+        let note = match kxadapter::ewf::write_back_with(k, &mut t.link, lookup, t.plan_due) {
+            Ok(WriteBack::Done { losses, .. }) => {
+                t.plan_due = false;
+                left_note(&losses.lines())
+            }
             Ok(WriteBack::Outside) => {
                 Some("Das EWF-Projekt wurde seit dem letzten Abgleich ausserhalb geändert (z. B. in MacSchema) und bleibt unverändert; gespeichert ist nur das kloxy-Schema.".into())
             }
             Err(e) => Some(format!("Das kloxy-Schema ist gespeichert, das EWF-Projekt liess sich aber nicht schreiben: {e}")),
         };
         self.doc.notes.extend(note);
+    }
+
+    /// When the terminal plan the EWF project keeps is behind the wiring of the twin as it stands: has the next save rebuild
+    /// it and says so.
+    pub(crate) fn twin_plan_due(&mut self) -> bool {
+        let lookup = Some(self.doc.book.lookup());
+        let (Some(k), Some(t)) = (self.doc.kloxy.as_mut(), self.doc.twin.as_mut()) else { return false };
+        let stale = kxadapter::ewf::terminal_plan_stale(k, &t.link, lookup).unwrap_or(false);
+        if stale {
+            t.plan_due = true;
+            self.doc.kloxy_steps.dirty = true;
+        }
+        stale
     }
 
     /// The sheets changed in MacSchema and in kloxy that wait for a choice.
@@ -194,10 +215,17 @@ mod tests {
             taken: vec![Taken { number: 102, change: SheetChange::Changed }, Taken { number: 104, change: SheetChange::Added }],
             kept: vec![103],
             conflicts: vec![Conflict { number: 105, title: "x".into(), sheet: None, ewf: SheetChange::Changed }],
+            project_taken: vec!["Logo".into()],
             left: vec![],
         };
         let n = reread_note(&r).unwrap();
-        assert!(n.contains("übernommen: Blätter 102, 104.") && n.contains("kloxy geändert, geht beim Speichern ins EWF-Projekt: Blatt 103.") && n.contains("bitte wählen: Blatt 105."), "{n}");
+        assert!(
+            n.contains("übernommen: Blätter 102, 104.")
+                && n.contains("kloxy geändert, geht beim Speichern ins EWF-Projekt: Blatt 103.")
+                && n.contains("bitte wählen: Blatt 105.")
+                && n.contains("übernommen: Logo."),
+            "{n}"
+        );
         assert_eq!(reread_note(&Reread::default()), None);
     }
 

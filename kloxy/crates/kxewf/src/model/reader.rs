@@ -169,6 +169,7 @@ pub fn read(doc: &Doc) -> (Sheet, Ewf) {
     }
     let mut s = Sheet { id: doc.sheet_id(), next_id: ElementId::from_u32(doc.next_free_id()), header: doc.header(), what: vec![What::Other; doc.objects.len()], ..Default::default() };
     s.set_order(ids.clone());
+    s.user_locked = doc.objects.iter().enumerate().filter(|(_, o)| o.user_lock).map(|(i, _)| id(i)).collect();
     let mut in_group = vec![false; doc.objects.len()];
     for (a, b) in doc.all_groups() {
         for g in in_group.iter_mut().take(b + 1).skip(a) {
@@ -196,6 +197,15 @@ pub fn read(doc: &Doc) -> (Sheet, Ewf) {
                 s.what[i] = What::Device { dev, part };
             }
             s.devices.push(d);
+        } else {
+            // a group without a symbol (a cabinet housing is only a work field) keeps its texts as device texts
+            for i in a..=b {
+                let kind = doc.objects[i].raw_kind();
+                if let Some(field) = field_from_kind(style::base_kind(&kind)) {
+                    s.what[i] = What::Loose(s.loose_texts.len());
+                    s.loose_texts.push(dev_text(&doc.objects[i], id(i), field, doc.objects[i].text().unwrap_or_default()));
+                }
+            }
         }
     }
     for (i, o) in doc.objects.iter().enumerate() {
@@ -219,7 +229,7 @@ pub fn read(doc: &Doc) -> (Sheet, Ewf) {
             } else {
                 FormKind::Other
             };
-            s.form_items.push(FormItem { id: id(i), kind: fk, text: o.text() });
+            s.form_items.push(FormItem { id: id(i), kind: fk, text: o.text(), bbox: o.bbox() });
             continue;
         }
         if in_group[i] {

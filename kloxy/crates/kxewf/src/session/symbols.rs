@@ -184,7 +184,22 @@ impl Session {
         let mut r = p.sym(sym).cloned()?;
         let kind = r.get_str("kind").unwrap_or_default();
         let old = r.get_str("ken").and_then(|v| v.trim().parse::<i64>().ok());
-        let new = if txt.is_empty() && ort.is_none() { None } else { Some(p.intern_ken(&txt, &kind, anl.as_deref().unwrap_or(&page_anl), ort.as_deref().unwrap_or(&page_ort))) };
+        let untagged = txt.is_empty() && ort.is_none();
+        let (anl, ort) = (anl.unwrap_or(page_anl), ort.unwrap_or(page_ort));
+        // the only view of a device takes its tag record along: the device stays the same, with what hangs on it
+        if let Some(o) = old.filter(|o| !txt.is_empty() && renames_alone(p, *o, sym, &txt, &anl, &ort)) {
+            let (_, n) = kxmodel::placing::split_tag(&txt);
+            if let Some(sec) = p.main_mut().section_mut("KENNZEICHEN") {
+                if let Some(k) = sec.records_mut().find(|k| rec_index(k) == o) {
+                    k.set("txt", &txt);
+                    k.set("num", &n.unwrap_or(1).to_string());
+                }
+            }
+            p.mark_modified();
+            let p = self.project()?;
+            return Some(self.display_tag(p.ken(o)?, num));
+        }
+        let new = if untagged { None } else { Some(p.intern_ken(&txt, &kind, &anl, &ort)) };
         if old != new {
             match new {
                 None => r.remove("ken"),
@@ -204,6 +219,16 @@ impl Session {
             None => String::new(),
         })
     }
+}
+
+/// Whether giving symbol `sym` the tag `txt` at `anl`/`ort` renames its tag record `ken`: no other symbol uses the
+/// record, it stays at its plant and place, and no other record has that tag there.
+fn renames_alone(p: &crate::project::Project, ken: i64, sym: i64, txt: &str, anl: &str, ort: &str) -> bool {
+    let users = p.symbols().filter(|s| s.get_str("ken").and_then(|v| v.trim().parse::<i64>().ok()) == Some(ken)).map(rec_index).collect::<Vec<_>>();
+    let Some(k) = p.ken(ken) else { return false };
+    let at = |r: &crate::raw::Record, key: &str| r.get_str(key).map(|v| v.trim().to_string()).unwrap_or_default();
+    let taken = p.kens().any(|r| rec_index(r) != ken && at(r, "txt") == txt && at(r, "anl") == anl && at(r, "ort") == ort);
+    users == [sym] && at(k, "anl") == anl && at(k, "ort") == ort && !at(k, "txt").is_empty() && !taken
 }
 
 /// What `sym` is as far as placing it needs to know, with the letters a new tag starts with by `profile`.

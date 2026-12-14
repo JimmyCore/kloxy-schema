@@ -3,9 +3,25 @@
 
 import { invoke } from "@tauri-apps/api/core";
 import type { Stamp } from "../project/ipc";
+import type { RowRef } from "../lists/gridLogic";
 
-/** What can be edited in a column of a list (as `listtable::ListField`). */
-export type ListField = "typ" | "bezeichnung" | "klemme";
+/** What can be edited in a column of a list (as `kxdocs::lists::ListField`): a field on the sheet, a value of the
+ *  cable's own record or the core of a connection (both kloxy projects). */
+export type ListField =
+  | "typ"
+  | "bezeichnung"
+  | "klemme"
+  | "cable_text"
+  | "cable_cores"
+  | "cable_cross_section"
+  | "cable_shielded"
+  | "cable_diameter"
+  | "cable_from"
+  | "cable_to"
+  | "cable_length"
+  | "cable_laying"
+  | "cable_purpose"
+  | "core";
 
 /** An evaluation as a table (as `lists::ListData`). */
 export interface ListData {
@@ -15,7 +31,7 @@ export interface ListData {
   widths: number[];
   rows: string[][];
   /** per row the devices (sym, main device first) and the sheet of the first; empty for lists without devices */
-  refs: { syms: number[]; page: number }[];
+  refs: RowRef[];
   /** per column, what can be edited */
   edit: (ListField | null)[];
 }

@@ -4,16 +4,20 @@
 //! - `read_list`: without kind the list kinds, list sheets and whether their rows suffice; with kind the table (header, which
 //!   column can be changed, rows with their devices), filtered by words on request, and on request its definition (read
 //!   only).
-//! - `set_list_cells`: set article, designation or terminal number of the devices of rows, as in the grid: one value for
-//!   all rows, or several cells with their own values in one step.
+//! - `set_list_cells`: set article, designation or terminal number of the devices of rows, as in the grid, and in kloxy
+//!   projects the data of a cable (length, ends, laying …) also without a symbol: one value for all rows, or several
+//!   cells with their own values in one step.
+//! - `add_cables`, `rename_cable`, `delete_cables`: cables of a kloxy project that are not drawn yet, as the buttons of
+//!   the cable list add, rename and delete them.
 //! - `add_list_sheets`: create a list sheet or append sheets until the rows suffice.
 //! - `export_lists`: output lists as Excel, never overwrites.
 //!
 //! What changes the schematic goes into the proposal of the task (`ai_in_proposal`): the user accepts or discards it.
 
+use crate::docs::listrows::{NewCable, NewRow};
 use crate::workspace::{Document, Workspace};
 use kxdocs::lists::list_kinds;
-use kxdocs::lists::{CellSet, ListField};
+use kxdocs::lists::{CellSet, ListField, RowRef};
 use schemars::JsonSchema;
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -43,6 +47,9 @@ pub(crate) struct SetListCells {
     #[serde(default)]
     #[schemars(with = "Vec<i64>")]
     pub syms: Vec<kxmodel::PlacementId>,
+    /// 'cable' der Zeile aus read_list (Kabelliste); nötig für die Felder cable_…
+    #[serde(default)]
+    pub cable: Option<i64>,
     #[serde(default)]
     pub value: String,
     /// mehrere Zellen in einem Schritt, jede mit eigenem Wert (statt field/syms/value)
@@ -55,20 +62,86 @@ pub(crate) struct SetListCells {
 pub(crate) struct CellIn {
     #[schemars(with = "Field")]
     pub field: ListField,
-    /// 'syms' der Zeile aus read_list
-    #[schemars(with = "Vec<i64>", length(min = 1))]
+    /// 'syms' der Zeile aus read_list; leer bei einem Kabel ohne Symbol
+    #[serde(default)]
+    #[schemars(with = "Vec<i64>")]
     pub syms: Vec<kxmodel::PlacementId>,
+    /// 'cable' der Zeile aus read_list (Kabelliste)
+    #[serde(default)]
+    pub cable: Option<i64>,
     pub value: String,
 }
 
 // How the model sees `field` (the column that can be changed); schema only.
 #[derive(JsonSchema)]
-#[serde(rename_all = "lowercase")]
+#[serde(rename_all = "snake_case")]
 #[allow(dead_code)] // schema only
 enum Field {
     Typ,
     Bezeichnung,
     Klemme,
+    CableText,
+    CableCores,
+    CableCrossSection,
+    CableShielded,
+    CableDiameter,
+    CableFrom,
+    CableTo,
+    CableLength,
+    CableLaying,
+    CablePurpose,
+}
+
+/// Input of `add_cables`.
+#[derive(Deserialize, JsonSchema)]
+pub(crate) struct AddCables {
+    #[schemars(length(min = 1))]
+    pub cables: Vec<NewCableIn>,
+}
+
+/// One cable of `add_cables`.
+#[derive(Deserialize, JsonSchema)]
+pub(crate) struct NewCableIn {
+    /// Kennzeichen ohne '-', z. B. W12; leer = nächste freie W-Nummer an Anlage und Ort
+    #[serde(default)]
+    pub tag: String,
+    /// Anlage ohne '='; mit 'place' leer: die des Blatts 'page'
+    #[serde(default)]
+    pub plant: String,
+    /// Ort ohne '+'
+    #[serde(default)]
+    pub place: String,
+    /// Blatt, dessen Anlage und Ort das Kabel bekommt; fehlt = das Blatt des Auftrags
+    #[serde(default)]
+    pub page: Option<i64>,
+    /// Daten des Kabels: je 'field' (typ oder cable_…) und 'value'
+    #[serde(default)]
+    pub data: Vec<CableValue>,
+}
+
+/// One value of a new cable.
+#[derive(Deserialize, JsonSchema)]
+pub(crate) struct CableValue {
+    #[schemars(with = "Field")]
+    pub field: ListField,
+    pub value: String,
+}
+
+/// Input of `rename_cable`.
+#[derive(Deserialize, JsonSchema)]
+pub(crate) struct RenameCable {
+    /// 'cable' der Zeile aus read_list (Kabelliste)
+    pub cable: i64,
+    /// neues Kennzeichen ohne '-', z. B. W12
+    pub tag: String,
+}
+
+/// Input of `delete_cables`.
+#[derive(Deserialize, JsonSchema)]
+pub(crate) struct DeleteCables {
+    /// 'cable' der Zeilen aus read_list (Kabelliste)
+    #[schemars(length(min = 1))]
+    pub cables: Vec<i64>,
 }
 
 /// Input of `add_list_sheets`.
@@ -97,15 +170,19 @@ pub(crate) struct ExportLists {
     pub to: String,
 }
 
+/// the list whose rows are cables
+const CABLE_LIST: &str = "kabel";
+
 /// at most this many rows `read_list` returns
 const MAX_ROWS: usize = 60;
 
-fn field_name(f: ListField) -> &'static str {
-    match f {
-        ListField::Typ => "typ",
-        ListField::Bezeichnung => "bezeichnung",
-        ListField::Klemme => "klemme",
-    }
+/// The name of a column the model writes, as `set_list_cells` takes it.
+fn field_name(f: ListField) -> String {
+    serde_json::to_value(f).ok().and_then(|v| v.as_str().map(str::to_string)).unwrap_or_default()
+}
+
+fn cable_tag(id: Option<i64>) -> Option<kxmodel::TagId> {
+    id.map(|c| kxmodel::TagId::Cable(kxmodel::CableId::from_i64(c)))
 }
 
 /// List kinds with data, for messages.
@@ -127,13 +204,13 @@ impl Workspace {
     pub(crate) fn ai_set_list_cells(&mut self, si: usize, a: SetListCells) -> Result<(Value, String), String> {
         self.doc.lists_here()?;
         let cells: Vec<CellSet> = if a.cells.is_empty() {
-            let Some(field) = a.field else { return Err("Parameter 'field' fehlt (typ, bezeichnung oder klemme), oder 'cells' mit je field, syms und value.".into()) };
-            if a.syms.is_empty() {
-                return Err("Parameter 'syms' fehlt: die 'syms' der Zeilen aus read_list.".into());
+            let Some(field) = a.field else { return Err("Parameter 'field' fehlt (typ, bezeichnung, klemme oder cable_…), oder 'cells' mit je field, syms/cable und value.".into()) };
+            if a.syms.is_empty() && a.cable.is_none() {
+                return Err("Parameter 'syms' fehlt: die 'syms' der Zeilen aus read_list (bei einem Kabel 'cable').".into());
             }
-            vec![CellSet { field, syms: a.syms, value: a.value }]
+            vec![CellSet { field, syms: a.syms, value: a.value, tag: cable_tag(a.cable), wires: vec![], page: 0 }]
         } else {
-            a.cells.into_iter().map(|c| CellSet { field: c.field, syms: c.syms, value: c.value }).collect()
+            a.cells.into_iter().map(|c| CellSet { field: c.field, syms: c.syms, value: c.value, tag: cable_tag(c.cable), wires: vec![], page: 0 }).collect()
         };
         let out = self.ai_in_proposal(si, "Liste ändern", |w| {
             let out = w.doc.list_set_cells(&cells, false)?;
@@ -146,6 +223,42 @@ impl Workspace {
         })?;
         let m = out.message;
         Ok((json!({ "ok": true, "set": out.set, "message": m, "next": "Mit read_list prüfen; der Nutzer übernimmt den Vorschlag." }), m))
+    }
+
+    /// `add_cables`: cables without a symbol with their data, one step of the proposal.
+    pub(crate) fn ai_add_cables(&mut self, si: usize, a: AddCables) -> Result<(Value, String), String> {
+        self.doc.lists_here()?;
+        let page = self.ai.sessions[si].ctx_page;
+        let new: Vec<NewCable> = a
+            .cables
+            .into_iter()
+            .map(|c| NewCable { row: NewRow { tag: c.tag, plant: c.plant, place: c.place, page: c.page.unwrap_or(page) }, data: c.data.into_iter().map(|v| (v.field, v.value)).collect() })
+            .collect();
+        let (ids, m) = self.ai_in_proposal(si, "Kabel anlegen", |w| w.doc.cables_add(&new))?;
+        let cables: Vec<i64> = ids.iter().map(|c| c.as_i64()).collect();
+        Ok((json!({ "ok": true, "cables": cables, "message": m, "next": "Mit read_list kabel prüfen; der Nutzer übernimmt den Vorschlag." }), m))
+    }
+
+    /// `rename_cable`: the tag of a cable, every view follows; one step of the proposal.
+    pub(crate) fn ai_rename_cable(&mut self, si: usize, a: RenameCable) -> Result<(Value, String), String> {
+        self.doc.lists_here()?;
+        let row = RowRef { tag: cable_tag(Some(a.cable)), ..RowRef::default() };
+        let out = self.ai_in_proposal(si, "Kabel umbenennen", |w| w.doc.list_row_rename(CABLE_LIST, &row, &a.tag))?;
+        Ok((json!({ "ok": true, "message": out.message }), out.message))
+    }
+
+    /// `delete_cables`: cables with their symbols and cores on the sheets; one step of the proposal.
+    pub(crate) fn ai_delete_cables(&mut self, si: usize, a: DeleteCables) -> Result<(Value, String), String> {
+        self.doc.lists_here()?;
+        let rows: Vec<RowRef> = a.cables.iter().map(|c| RowRef { tag: cable_tag(Some(*c)), ..RowRef::default() }).collect();
+        let touch = self.doc.list_rows_touch(CABLE_LIST, &rows)?;
+        let out = self.ai_in_proposal(si, "Kabel löschen", |w| w.doc.list_rows_delete(CABLE_LIST, &rows))?;
+        let drawn: Vec<String> = touch.iter().filter(|t| !t.symbols.is_empty() || !t.cores.is_empty()).map(|t| format!("-{}", t.tag)).collect();
+        let m = match drawn.as_slice() {
+            [] => out.message,
+            d => format!("{} Mit Kabelsymbol und Adern auf den Blättern: {}.", out.message, d.join(", ")),
+        };
+        Ok((json!({ "ok": true, "message": m }), m))
     }
 
     /// `add_list_sheets`: create a list sheet or append sheets until the rows suffice, as a proposal.
@@ -220,7 +333,11 @@ impl Document {
             .take(MAX_ROWS)
             .map(|&i| {
                 let r = d.refs.get(i);
-                json!({ "row": i + 1, "cells": d.rows[i], "syms": r.map(|r| r.syms.clone()).unwrap_or_default(), "page": r.map(|r| r.page).unwrap_or(0) })
+                let mut row = json!({ "row": i + 1, "cells": d.rows[i], "syms": r.map(|r| r.syms.clone()).unwrap_or_default(), "page": r.map(|r| r.page).unwrap_or(0) });
+                if let Some(kxmodel::TagId::Cable(c)) = r.and_then(|r| r.tag) {
+                    row["cable"] = json!(c.as_i64());
+                }
+                row
             })
             .collect();
         let editable: Vec<Value> = d.edit.iter().enumerate().filter_map(|(i, f)| f.map(|f| json!({ "col": i, "title": d.headers[i], "field": field_name(f) }))).collect();
@@ -234,9 +351,9 @@ impl Document {
     }
 
     fn lists_here(&self) -> Result<(), String> {
-        if self.session.as_ref().map(|s| s.project().is_none()).unwrap_or(true) {
-            return Err("Listen gibt es nur in Projekten (.ewf).".into());
+        match self.has_project() {
+            true => Ok(()),
+            false => Err("Listen gibt es nur in Projekten.".into()),
         }
-        Ok(())
     }
 }

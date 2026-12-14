@@ -1,6 +1,6 @@
 ---
 title: Where a kloxy project keeps locked and protected elements
-status: open
+status: accepted
 ---
 
 ## Context

@@ -162,7 +162,7 @@ impl Workspace {
                     }
                     let (a, b) = (p[0].min(p[1]), p[0].max(p[1]));
                     let pg = page.unwrap_or(lead_page);
-                    let h = self.doc.session.as_mut().and_then(|s| s.ensure_loaded(pg).ok().and(s.doc(pg))).map(|d| d.header()).ok_or_else(|| format!("{}: Blatt {pg} gibt es nicht", agent.name))?;
+                    let h = self.doc.have_page(pg).then(|| self.doc.header(pg)).flatten().ok_or_else(|| format!("{}: Blatt {pg} gibt es nicht", agent.name))?;
                     let (pw, first, f) = (h.path_width(), h.first_path(), h.frame);
                     let last = first + (((f[0] + f[2] - h.zero[0]) / pw).floor() as i64 - 1).max(0);
                     if a < first || b > last {
@@ -185,7 +185,7 @@ impl Workspace {
                         return Err(format!("{}: Bereich zu klein (mindestens 40 × 40)", agent.name));
                     }
                     let pg = page.unwrap_or(lead_page);
-                    if let Some(f) = self.doc.session.as_mut().and_then(|s| s.ensure_loaded(pg).ok().and(s.doc(pg))).map(|d| d.header().frame) {
+                    if let Some(f) = self.doc.have_page(pg).then(|| self.doc.header(pg)).flatten().map(|h| h.frame) {
                         if area[0] < f[0] - 0.5 || area[1] < f[1] - 0.5 || area[2] > f[0] + f[2] + 0.5 || area[3] > f[1] + f[3] + 0.5 {
                             return Err(format!("{}: Bereich liegt ausserhalb des Zeichenrahmens {f:?}", agent.name));
                         }

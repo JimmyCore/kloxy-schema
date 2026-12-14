@@ -3,15 +3,14 @@
 
 use super::{Document, Workspace};
 use kxewf::session::{Delta, Snapshot};
-use kxmodel::edit::History;
+use kxmodel::edit::{History, Undo};
 
 const UNDO_LIMIT: usize = 80;
 
-/// Parts of the sidecar that belong to an undo step (locks, page kinds, plant names, list pages
+/// Parts of the sidecar that belong to an undo step (page kinds, plant names, list pages
 /// and the links of texts and data point marks with principle symbols; everything that hangs on page and object numbers).
 #[derive(Clone)]
 pub(crate) struct Side {
-    locks: kxsdk::editing::locks::Locks,
     sheet_kinds: std::collections::BTreeMap<i64, kxsdk::project::sheetkind::SheetKind>,
     anlagen: std::collections::BTreeMap<String, String>,
     /// letter profile in the sidecar and the session
@@ -19,11 +18,9 @@ pub(crate) struct Side {
     profile_id: Option<String>,
     /// pages of the list pages per kind (`table_pages`)
     table_pages: std::collections::BTreeMap<String, Vec<i64>>,
-    /// text groups at principle symbols (page, symbol number) and data point marks: hang on objects of the schematic
-    princ_labels: Vec<kxsdk::principle::label::PrincipleLabel>,
-    dp_marks: Vec<kxsdk::principle::marks::DpMarks>,
-    /// reference texts at the electrical device into the principle (`kxsdk::principle::xrefs`)
-    elec_refs: Vec<kxsdk::principle::label::PrincipleLabel>,
+    /// the plant model: units, text groups at principle symbols, data point marks and reference texts. A number once
+    /// handed out is never given again, so the numbers retired and the next id only grow when the step is taken back.
+    plant: kxmodel::PlantModel,
     /// tagging rule and tags fixed by hand
     tag_rule: String,
     tag_pattern: String,
@@ -36,8 +33,8 @@ pub(crate) struct Side {
     /// add-ons and cards in slots
     addons: Vec<kxsdk::project::sidecar::AddOn>,
     seats: Vec<kxsdk::project::sidecar::Seat>,
-    /// PLC hardware (stations, modules, channel assignment)
-    plc: kxplc::PlcProject,
+    /// what the project keeps of its PLC besides the drawing and the seats
+    plc: kxmodel::PlcRecord,
     /// project values in the sidecar and what the schematic last received from its project
     attributes: Vec<kxsdk::project::sidecar::Attribute>,
     functions: std::collections::BTreeMap<String, String>,
@@ -126,6 +123,37 @@ impl Workspace {
         false
     }
 
+    /// [`Workspace::fold_steps_since`] on a kloxy project: the steps since `mark` leave the undo list (the proposal records
+    /// what changed since `from`, taken before the command). A step that changed the project file next to the schematic
+    /// is taken back whole and `false` returned.
+    pub(crate) fn fold_kloxy_steps_since(&mut self, mark: u64, from: &kxkxp::history::Mark) -> bool {
+        let steps = &mut self.doc.kloxy_steps;
+        let at = steps.undo.iter().position(|(id, _)| *id > mark).unwrap_or(steps.undo.len());
+        let popped: Vec<(u64, kxkxp::history::Chain)> = steps.undo.split_off(at);
+        steps.forget_redo();
+        let with_project = popped.iter().any(|(id, _)| steps.project.get(id).is_some_and(|d| !d.is_empty()));
+        if !with_project {
+            for (id, _) in &popped {
+                steps.project.remove(id);
+            }
+            let sid = self.doc.proposal.current.as_ref().map(|p| p.session_id);
+            if let (Some(k), Some(p)) = (self.doc.kloxy.as_ref(), self.doc.proposal.current.as_mut().filter(|p| Some(p.session_id) == sid)) {
+                p.record(from, k);
+            }
+            return true;
+        }
+        // newest first: afterwards the state before the command applies
+        for (id, step) in popped.into_iter().rev() {
+            let deltas = self.doc.kloxy_steps.project.remove(&id).unwrap_or_default();
+            self.doc.merge_project(&deltas, false);
+            if let Some(k) = self.doc.kloxy.as_mut() {
+                step.revert(k);
+            }
+        }
+        self.doc.touch_all();
+        false
+    }
+
     /// After a panic in the middle of a job: steps the job created since `mark` are taken back
     /// (the session goes to the state before, the redo list comes back), all pages are redrawn.
     /// Returns `true` if something was taken back.
@@ -174,7 +202,7 @@ impl Workspace {
         if self.doc.checkpoints == g.made && self.doc.joins == g.joins {
             return None;
         }
-        kxsdk::rules::check(self.doc.session.as_ref()?, g.before.as_ref()?, &self.doc.locks).err()
+        kxsdk::rules::check(self.doc.session.as_ref()?, g.before.as_ref()?).err()
     }
 
     /// Takes back everything since `g`.
@@ -283,16 +311,19 @@ impl Workspace {
 impl Document {
     /// Restores the sidecar parts of a step and writes the files again. Errors become notes for the user (`notes`).
     pub(super) fn restore_side(&mut self, side: Side) {
-        self.locks = side.locks;
-        *self.lock_cache.borrow_mut() = None;
         if let Some(kp) = self.kp.as_mut() {
             kp.sheet_kinds = side.sheet_kinds;
             kp.anlagen = side.anlagen;
             kp.tag_profile = side.tag_profile;
             kp.table_pages = side.table_pages;
-            kp.plant.princ_labels = side.princ_labels;
-            kp.plant.dp_marks = side.dp_marks;
-            kp.plant.elec_refs = side.elec_refs;
+            let mut plant = side.plant;
+            for r in &kp.plant.retired {
+                if !plant.retired.contains(r) {
+                    plant.retired.push(r.clone());
+                }
+            }
+            plant.next_id = plant.next_id.max(kp.plant.next_id);
+            kp.plant = plant;
             kp.tag_rule = side.tag_rule;
             kp.tag_pattern = side.tag_pattern;
             (kp.tag_reorder, kp.tag_split_strips, kp.tag_cables_serial) = side.tag_opts;
@@ -314,16 +345,7 @@ impl Document {
         if let (Some(id), Some(s)) = (side.profile_id.as_deref(), self.session.as_mut()) {
             s.tag_profile = kxewf::session::designation::Profile::from_id(id);
         }
-        let mut errs: Vec<String> = Vec::new();
-        if let Err(e) = self.save_locks() {
-            errs.push(format!("Sperren konnten nicht gespeichert werden: {e}"));
-        }
-        if let Err(e) = crate::docs::projdata::sidecar_save(self) {
-            errs.push(e);
-        }
-        if !errs.is_empty() {
-            self.notes.push(errs.join(" "));
-        }
+        crate::docs::projdata::sidecar_changed(self);
     }
 
     /// The last step failed: restore the state from the snapshot, without a redo entry.
@@ -346,6 +368,7 @@ impl Document {
 
     /// An undo step before a change. Clears the redo list.
     pub fn checkpoint(&mut self) {
+        self.ensure_follow_base();
         if let Some(snap) = self.session.as_ref().map(|s| s.snapshot()) {
             self.checkpoints += 1;
             self.close_top(&snap);
@@ -374,6 +397,41 @@ impl Document {
         self.redo.clear();
     }
 
+    /// The accepted AI proposal as one undo step on either store; `project` is what the AI changed in the project file.
+    /// What accepting still follows up (tags by path) belongs to the same step.
+    pub(crate) fn accept_steps(&mut self, p: kxsdk::tools::Proposal, project: Vec<kxproject::Delta>) {
+        if self.session.is_some() {
+            self.push_done(p.into_steps::<kxewf::session::Session>());
+            self.record_project(project);
+            if self.apply_tag_rule().is_some_and(|r| !r.renamed.is_empty()) {
+                self.touch_all();
+            }
+            return;
+        }
+        let mut steps = p.into_steps::<kxkxp::store::Project>();
+        let frozen = self.tags_frozen();
+        if let Some(k) = self.kloxy.as_mut() {
+            let rule = k.folder.data.project.path_tags.clone().filter(|r| !frozen && !r.off);
+            let mark = k.mark();
+            if let Ok(report) = super::edit::tag_by_path(k, rule.as_ref()) {
+                let step = k.since(&mark);
+                if !step.is_empty() {
+                    steps.push(step);
+                    self.follow.tag_renames.extend(report.renamed);
+                }
+            }
+        }
+        let chain = kxkxp::history::Chain(steps);
+        if !chain.is_empty() || !project.is_empty() {
+            self.step_seq += 1;
+            self.kloxy_steps.undo.push((self.step_seq, chain));
+            self.kloxy_steps.forget_redo();
+            self.kloxy_steps.dirty = true;
+        }
+        self.record_project(project);
+        self.touch_all();
+    }
+
     /// Before an AI tool: the user's running step ends here, so the AI's change
     /// does not fall into it (else undo would take it along). Returns the step that runs on afterwards.
     pub(crate) fn pause_step(&mut self) -> Option<u64> {
@@ -387,7 +445,19 @@ impl Document {
         Some(id)
     }
 
-    /// The last step (after `checkpoint`) also changes locks, page kinds, plant names, list pages or principle labels: remember their state
+    /// Are project records (plant model, settings, marks) changed and not saved yet: by an undo step, which undoing takes
+    /// back, or by a setting outside the steps?
+    pub(crate) fn records_unsaved(&self) -> bool {
+        self.kp_unsaved.get() || self.undo.iter().any(|s| s.side.is_some() && s.id > self.records_saved_step.get())
+    }
+
+    /// The project records are saved with the steps done so far.
+    pub(crate) fn records_saved(&self) {
+        self.records_saved_step.set(self.step_seq);
+        self.kp_unsaved.set(false);
+    }
+
+    /// The last step (after `checkpoint`) also changes page kinds, plant names, list pages or principle labels: remember their state
     /// with the step, so undo and redo take them along. Call before the first change of these parts.
     pub(crate) fn mark_side(&mut self) {
         let side = self.capture_side();
@@ -454,15 +524,12 @@ impl Document {
 
     fn capture_side(&self) -> Side {
         Side {
-            locks: self.locks.clone(),
             sheet_kinds: self.kp.as_ref().map(|k| k.sheet_kinds.clone()).unwrap_or_default(),
             anlagen: self.kp.as_ref().map(|k| k.anlagen.clone()).unwrap_or_default(),
             tag_profile: self.kp.as_ref().map(|k| k.tag_profile.clone()).unwrap_or_default(),
             profile_id: self.session.as_ref().map(|s| s.tag_profile.id().to_string()),
             table_pages: self.kp.as_ref().map(|k| k.table_pages.clone()).unwrap_or_default(),
-            princ_labels: self.kp.as_ref().map(|k| k.plant.princ_labels.clone()).unwrap_or_default(),
-            dp_marks: self.kp.as_ref().map(|k| k.plant.dp_marks.clone()).unwrap_or_default(),
-            elec_refs: self.kp.as_ref().map(|k| k.plant.elec_refs.clone()).unwrap_or_default(),
+            plant: self.kp.as_ref().map(|k| k.plant.clone()).unwrap_or_default(),
             tag_rule: self.kp.as_ref().map(|k| k.tag_rule.clone()).unwrap_or_default(),
             tag_pattern: self.kp.as_ref().map(|k| k.tag_pattern.clone()).unwrap_or_default(),
             tag_opts: self.kp.as_ref().map(|k| (k.tag_reorder, k.tag_split_strips, k.tag_cables_serial)).unwrap_or_default(),
@@ -504,7 +571,7 @@ impl Document {
         // an empty step of the schematic that holds the changes of the project file
         let step = k.since(&k.mark());
         self.step_seq += 1;
-        self.kloxy_steps.undo.push((self.step_seq, step));
+        self.kloxy_steps.undo.push((self.step_seq, step.into()));
         true
     }
 

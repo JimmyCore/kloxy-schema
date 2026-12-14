@@ -1,7 +1,12 @@
 //! What the data fields of a form show: facts of the sheet and of the book. Every store fills the fields with these
 //! rules after the book changed, so a sheet shows the same on every store.
 
-use crate::PageHeader;
+pub mod keys;
+pub mod layout;
+
+pub use keys::FieldKey;
+
+use crate::{FormKind, PageHeader, Rect, Sheet};
 
 /// The facts of one sheet that its form fields show.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -27,24 +32,99 @@ pub struct BookFacts {
 /// The text of the data field `key` on `sheet`. `None`: the key is not a fact of the book (the field keeps its text),
 /// or the sheet is not in the book.
 pub fn field_text(key: &str, sheet: &SheetFacts, book: &BookFacts) -> Option<String> {
+    field_value(&FieldKey::parse(key), sheet, book)
+}
+
+/// The text of the field `key` on `sheet`; `None` as for [`field_text`].
+pub fn field_value(key: &FieldKey, sheet: &SheetFacts, book: &BookFacts) -> Option<String> {
     let nums = &book.numbers;
     let pos = nums.iter().position(|n| *n == sheet.number)?;
     let signed = |sign: char, v: &str| if v.is_empty() { String::new() } else { format!("{sign}{v}") };
     Some(match key {
-        "Pge_num" => sheet.number.to_string(),
-        "Pge_lst" => nums.last().copied().unwrap_or(sheet.number).to_string(),
-        "Pge_nxt" => nums.get(pos + 1).map(|n| n.to_string()).unwrap_or_default(),
-        "Pge_prv" => pos.checked_sub(1).and_then(|i| nums.get(i)).map(|n| n.to_string()).unwrap_or_default(),
-        "Pge_tit_0" => sheet.title.clone(),
-        "Pge_anl" => signed('=', &sheet.plant),
-        "Pge_ort" => signed('+', &sheet.place),
-        "Pge_idx" => sheet.index.clone(),
-        "Pro_0" => book.project[0].clone(),
-        "Pro_1" => book.project[1].clone(),
-        "Pro_2" => book.project[2].clone(),
-        k if k.starts_with("Pge_cre_") => format_date(&sheet.created, &k["Pge_cre_".len()..]),
-        _ => return None,
+        FieldKey::SheetNumber => sheet.number.to_string(),
+        FieldKey::SheetLast => nums.last().copied().unwrap_or(sheet.number).to_string(),
+        FieldKey::SheetNext => nums.get(pos + 1).map(|n| n.to_string()).unwrap_or_default(),
+        FieldKey::SheetPrevious => pos.checked_sub(1).and_then(|i| nums.get(i)).map(|n| n.to_string()).unwrap_or_default(),
+        FieldKey::SheetTitle(0) => sheet.title.clone(),
+        FieldKey::Plant => signed('=', &sheet.plant),
+        FieldKey::Place => signed('+', &sheet.place),
+        FieldKey::RevisionIndex => sheet.index.clone(),
+        FieldKey::Project(n) => book.project.get(usize::from(*n))?.clone(),
+        FieldKey::Created(fmt) => format_date(&sheet.created, fmt),
+        FieldKey::SheetTitle(_) | FieldKey::Modified(_) | FieldKey::PathLabel | FieldKey::Free | FieldKey::Other(_) => return None,
     })
+}
+
+/// A free (user) field of a form.
+#[derive(Clone, Debug, PartialEq)]
+pub struct FreeField {
+    /// x, y, width, height
+    pub rect: [f64; 4],
+    /// nearest form label (e.g. "Bearb."), empty if none
+    pub label: String,
+    pub text: String,
+}
+
+/// The key a free field has.
+pub const FREE_FIELD: &str = "0";
+
+/// x, y, width, height of a box x0, y0, x1, y1.
+pub fn xywh(b: Rect) -> [f64; 4] {
+    [b[0], b[1], b[2] - b[0], b[3] - b[1]]
+}
+
+/// Same field position (forms are copied 1:1, small float noise allowed).
+pub fn same_rect(a: &[f64; 4], b: &[f64; 4]) -> bool {
+    a.iter().zip(b.iter()).all(|(x, y)| (x - y).abs() < 0.6)
+}
+
+/// The free fields of a sheet with a guessed label: a form text left of the field in the same row, otherwise the
+/// nearest one above.
+pub fn free_fields(m: &Sheet) -> Vec<FreeField> {
+    let labels: Vec<([f64; 4], String)> = m
+        .form_items
+        .iter()
+        .filter(|f| f.kind == FormKind::Other)
+        .filter_map(|f| {
+            let t = f.text.as_deref()?.trim().to_string();
+            let b = f.bbox?;
+            (t.chars().count() > 1).then(|| (xywh(b), t))
+        })
+        .collect();
+    let mut out = Vec::new();
+    for f in &m.form_items {
+        if f.kind != FormKind::Field(FREE_FIELD.into()) {
+            continue;
+        }
+        let Some(b) = f.bbox else { continue };
+        let r = xywh(b);
+        let cy = r[1] + r[3] / 2.0;
+        let same_row = labels
+            .iter()
+            .filter(|(l, _)| (l[1] + l[3] / 2.0 - cy).abs() <= r[3].max(8.0) && l[0] + l[2] <= r[0] + 2.0 && r[0] - (l[0] + l[2]) < 120.0)
+            .min_by(|a, b| (r[0] - a.0[0]).total_cmp(&(r[0] - b.0[0])));
+        let above = || labels.iter().filter(|(l, _)| l[1] >= r[1] && l[1] - r[1] < 40.0 && (l[0] - r[0]).abs() < 60.0).min_by(|a, b| (a.0[1] - r[1]).total_cmp(&(b.0[1] - r[1])));
+        let label = same_row.or_else(above).map(|(_, t)| t.clone()).unwrap_or_default();
+        out.push(FreeField { rect: r, label, text: f.text.clone().unwrap_or_default() });
+    }
+    out
+}
+
+/// The free fields of the sheets that take one of `values` (matched by their place) and what each one changes to:
+/// sheet number, field and text. Fields that already show the text are left out.
+pub fn plan_fields<'a>(sheets: impl IntoIterator<Item = (i64, &'a Sheet)>, values: &[([f64; 4], String)]) -> Vec<(i64, crate::ElementId, String)> {
+    let mut out = Vec::new();
+    for (number, m) in sheets {
+        for f in m.form_items.iter().filter(|f| f.kind == FormKind::Field(FREE_FIELD.into())) {
+            let Some(b) = f.bbox else { continue };
+            let r = xywh(b);
+            let Some((_, v)) = values.iter().find(|(vr, _)| same_rect(vr, &r)) else { continue };
+            if f.text.clone().unwrap_or_default() != *v {
+                out.push((number, f.id, v.clone()));
+            }
+        }
+    }
+    out
 }
 
 /// The path number a field above the paths shows: `sheet.path` of the path its middle `x` lies in.
@@ -128,5 +208,41 @@ mod tests {
         assert_eq!(format_date("2026-03-07", "dd.MM.yyyy"), "07.03.2026");
         assert_eq!(format_date("2026-03-07", "d.M.yy"), "7.3.26");
         assert_eq!(format_date("bald", "dd.MM.yyyy"), "bald");
+    }
+
+    fn item(id: u32, kind: FormKind, text: &str, bbox: Rect) -> crate::FormItem {
+        crate::FormItem { id: crate::ElementId::from_u32(id), kind, text: (!text.is_empty()).then(|| text.to_string()), bbox: Some(bbox) }
+    }
+
+    /// A form with the label "Bearb." and a free field to its right, and a free field without a label.
+    fn form() -> Sheet {
+        let free = || FormKind::Field(FREE_FIELD.into());
+        Sheet {
+            form_items: vec![
+                item(1, FormKind::Other, "Bearb.", [10.0, 100.0, 40.0, 110.0]),
+                item(2, free(), "", [42.0, 100.0, 100.0, 110.0]),
+                item(3, free(), "x", [300.0, 500.0, 360.0, 510.0]),
+                item(4, FormKind::Field("Pro_0".into()), "P", [42.0, 120.0, 100.0, 130.0]),
+            ],
+            ..Sheet::default()
+        }
+    }
+
+    #[test]
+    fn free_fields_take_the_label_to_their_left_and_leave_data_fields_out() {
+        let fields = free_fields(&form());
+        assert_eq!(fields.len(), 2);
+        assert_eq!((fields[0].label.as_str(), fields[0].rect), ("Bearb.", [42.0, 100.0, 58.0, 10.0]));
+        assert_eq!((fields[1].label.as_str(), fields[1].text.as_str()), ("", "x"));
+    }
+
+    #[test]
+    fn a_field_value_plans_only_the_fields_that_show_something_else() {
+        let m = form();
+        let rect = free_fields(&m)[0].rect;
+        let plan = plan_fields([(5, &m), (6, &m)], &[(rect, "A. Muster".into())]);
+        assert_eq!(plan, vec![(5, crate::ElementId::from_u32(2), "A. Muster".to_string()), (6, crate::ElementId::from_u32(2), "A. Muster".to_string())]);
+        let same = plan_fields([(5, &m)], &[(free_fields(&m)[1].rect, "x".into())]);
+        assert!(same.is_empty(), "already shown");
     }
 }

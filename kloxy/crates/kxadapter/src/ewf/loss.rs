@@ -47,6 +47,12 @@ impl LossList {
         LossList { entries }
     }
 
+    /// Adds entries; the list stays in its order.
+    pub fn extend(&mut self, more: Vec<Loss>) {
+        self.entries.extend(more);
+        self.entries.sort_by_key(|l| (l.sheet, l.kind, l.element));
+    }
+
     pub fn is_empty(&self) -> bool {
         self.entries.is_empty()
     }

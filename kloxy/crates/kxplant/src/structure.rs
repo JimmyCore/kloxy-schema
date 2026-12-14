@@ -571,7 +571,13 @@ pub fn pages_follow(kp: &mut KProject, from: i64, to: Option<i64>) -> bool {
         }
     }
     kp.table_pages.retain(|_, v| !v.is_empty());
-    let plant = &mut kp.plant;
+    changed | plant_pages_follow(&mut kp.plant, from, to)
+}
+
+/// The principle labels and data point marks of the plant model follow a moved (`to`) or removed (`None`) page. Returns
+/// whether something changed.
+pub fn plant_pages_follow(plant: &mut kxmodel::PlantModel, from: i64, to: Option<i64>) -> bool {
+    let mut changed = false;
     if plant.princ_labels.iter().any(|l| l.page == from) {
         changed = true;
         match to {

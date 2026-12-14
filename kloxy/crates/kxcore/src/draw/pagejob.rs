@@ -18,6 +18,8 @@ pub struct PageJob {
     pub(crate) view: Option<Session>,
     /// draw list of a kloxy sheet, computed with the job
     pub(crate) kloxy: Option<Arc<Vec<Item>>>,
+    /// grey hints of the empty PLC fields of a kloxy sheet
+    pub(crate) kloxy_hints: Vec<Item>,
     pub(crate) num: i64,
     pub(crate) header: kxmodel::PageHeader,
     /// revision at the time of the job
@@ -55,7 +57,7 @@ impl PageJob {
         let items = self.items();
         let built = self.items.is_none().then(|| items.clone());
         // empty fields of the PLC symbols: grey hints, on screen only (not in the draw list, so not in the PDF)
-        let hints = self.view.as_ref().map(|s| kxplant::plc::view::hints(s, self.num)).unwrap_or_default();
+        let hints = self.view.as_ref().map_or(self.kloxy_hints, |s| kxplant::plc::view::hints(s, self.num));
         let bytes = kxrender::picture::page_picture(&self.header, &items, hints);
         PageOut { bytes, us: t.elapsed().as_micros() as u64, num: self.num, gen: self.gen, built }
     }

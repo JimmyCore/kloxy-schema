@@ -159,8 +159,8 @@ impl Document {
 
     /// Controller patterns for the I/O list: from the project, else the usual ones.
     fn patterns(&self) -> Vec<String> {
-        match self.kp.as_ref().map(|k| k.controllers.clone()) {
-            Some(c) if !c.is_empty() => c,
+        match self.plc_record().controllers {
+            c if !c.is_empty() => c,
             _ => default_patterns(),
         }
     }
@@ -181,6 +181,6 @@ impl Document {
     }
 
     fn plant(&self) -> PlantModel {
-        self.kp.as_ref().map(|k| k.plant.clone()).unwrap_or_default()
+        self.plant_model().cloned().unwrap_or_default()
     }
 }

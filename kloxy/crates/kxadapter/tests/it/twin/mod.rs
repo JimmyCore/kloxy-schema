@@ -2,7 +2,10 @@
 
 mod losses;
 mod open;
+mod plant;
+mod plc;
 mod reread;
+mod tables;
 mod write_back;
 
 use std::collections::BTreeMap;

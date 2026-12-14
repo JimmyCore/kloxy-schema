@@ -34,6 +34,10 @@ pub struct Record {
     pub syms: Vec<PlacementId>,
     /// sheet of the record, 0 when none
     pub page: i64,
+    /// the device or cable the record is
+    pub tag: Option<kxmodel::TagId>,
+    /// the wire pieces of the connection the record is, on its sheet
+    pub wires: Vec<kxmodel::ElementId>,
 }
 
 impl Record {
@@ -255,6 +259,8 @@ fn editable(subject: Subject, v: &Value) -> Option<ListField> {
         (_, "article") => Some(ListField::Typ),
         (Subject::Device | Subject::Cable, "description") => Some(ListField::Bezeichnung),
         (Subject::Terminal, "number") => Some(ListField::Klemme),
+        (Subject::Cable, key) => ListField::of_cable_key(key),
+        (Subject::Conductor, "cores") => Some(ListField::Core),
         _ => None,
     }
 }
@@ -296,7 +302,10 @@ pub fn run(def: &ListDef, records: &[Record]) -> ListData {
         edit: def.columns.iter().map(|c| subject.and_then(|s| editable(s, &c.value))).collect(),
         ..Default::default()
     };
-    let with_refs = records.iter().any(|r| !r.syms.is_empty());
+    out.output = def.output.clone().unwrap_or_default();
+    let with_refs = records.iter().any(|r| !r.syms.is_empty() || r.tag.is_some() || !r.wires.is_empty());
+    let break_on = def.output.as_ref().and_then(|o| o.page_break.as_ref());
+    let mut last_break: Option<String> = None;
     let mut i = 0;
     let mut pos = 0;
     while i < rows.len() {
@@ -309,6 +318,13 @@ pub fn run(def: &ListDef, records: &[Record]) -> ListData {
         };
         for row in &rows[i..end] {
             pos += 1;
+            if let Some(v) = break_on {
+                let key = row.key(v);
+                if last_break.as_ref().is_some_and(|k| *k != key) {
+                    out.page_breaks.push(out.rows.len());
+                }
+                last_break = Some(key);
+            }
             out.rows.push(def.columns.iter().map(|c| cell(row.raw(&c.value, pos), &c.format)).collect());
             if with_refs {
                 let mut syms: Vec<PlacementId> = Vec::new();
@@ -317,7 +333,9 @@ pub fn run(def: &ListDef, records: &[Record]) -> ListData {
                         syms.push(*s);
                     }
                 }
-                out.refs.push(RowRef { syms, page: row.records.first().map(|r| r.page).unwrap_or(0) });
+                let first = row.records.first();
+                let wires = first.map(|r| r.wires.clone()).unwrap_or_default();
+                out.refs.push(RowRef { syms, page: first.map(|r| r.page).unwrap_or(0), tag: first.and_then(|r| r.tag), wires });
             }
         }
         if def.subtotal.is_some() {

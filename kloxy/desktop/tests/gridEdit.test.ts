@@ -77,3 +77,30 @@ test("a grouped row says how many devices it touches, blocked cells are marked",
   assert.deepEqual(toCells(p)[1], { field: "typ", syms: [4, 5], value: "N-1" });
   assert.deepEqual(without(p, new Set([0])).writes.map((w) => w.at), [3]);
 });
+
+test("a cable row without a symbol is written through its cable; a row of nothing is blocked", () => {
+  const cables: GridData = {
+    headers: ["Kennzeichen", "Länge"],
+    rows: [["-W1", "12"], ["-W2", ""], ["", ""]],
+    refs: [{ syms: [], page: 0, tag: { cable: 14 } }, { syms: [7], page: 3, tag: { cable: 17 } }, { syms: [], page: 0 }],
+    edit: [null, "cable_length"],
+  };
+  const p = paste(cables, [0, 1, 2], { anchor: at(0, 1), cursor: at(2, 1) }, "20");
+  assert.deepEqual(p.writes, [
+    { at: 0, col: 1, field: "cable_length", syms: [], tag: { cable: 14 }, value: "20" },
+    { at: 1, col: 1, field: "cable_length", syms: [7], tag: { cable: 17 }, value: "20" },
+  ]);
+  assert.deepEqual(p.blocked, [{ at: 2, col: 1, reason: "Diese Zeile zeigt auf kein Gerät." }]);
+  assert.deepEqual(toCells(p)[0], { field: "cable_length", syms: [], tag: { cable: 14 }, value: "20" });
+});
+
+test("a connection row is written through its wire pieces and sheet", () => {
+  const cons: GridData = {
+    headers: ["Von", "Adern"],
+    rows: [["-X1:1", ""]],
+    refs: [{ syms: [], page: 12, wires: [40, 41] }],
+    edit: [null, "core"],
+  };
+  const p = typeIn(cons, [0], 0, 1, "-W1:3");
+  assert.deepEqual(toCells(p), [{ field: "core", syms: [], wires: [40, 41], page: 12, value: "-W1:3" }]);
+});

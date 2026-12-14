@@ -2,9 +2,9 @@
 //! cards in a carrier's slots fit and its buses carry them.
 
 use crate::project::sidecar::Seat;
-use kxcatalog::{DevOption, DeviceType};
+use kxcatalog::{DevOption, DeviceType, SeatProblem, Seating};
 use kxmodel::DeviceId;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::HashMap;
 
 /// Whether `addon` may mount on `carrier`, which already carries `mounted`. `Err` says why not, in German.
 pub fn can_mount(carrier: &DeviceType, addon: &DeviceType, mounted: &[&DeviceType]) -> Result<(), String> {
@@ -53,46 +53,36 @@ pub struct SeatFinding {
     pub devices: Vec<DeviceId>,
 }
 
-/// Checks the cards in slots: the slot exists and takes the card's kind, each slot holds one card, and the cards draw
-/// no more from a bus than the carrier supplies. `types` gives the type of a device, `tag` its shown tag.
+/// Checks the cards in slots ([`kxcatalog::check_seats`]) and words what it finds: the slot exists and takes the card's
+/// kind, each slot holds one card, and the cards draw no more from a bus than the carrier supplies. `types` gives the
+/// type of a device, `tag` its shown tag.
 pub fn check_seats(seats: &[Seat], types: &HashMap<DeviceId, DeviceType>, tag: impl Fn(DeviceId) -> String) -> Vec<SeatFinding> {
+    let seatings: Vec<Seating<DeviceId>> = seats.iter().map(|s| Seating { card: s.card, carrier: s.carrier, slot: s.slot.clone() }).collect();
+    let report = kxcatalog::check_seats(&seatings, types, &[]);
+    let typ = |d: DeviceId| types.get(&d).map(|t| t.typ.clone()).unwrap_or_default();
     let mut out = Vec::new();
-    let mut by_slot: BTreeMap<(DeviceId, String), Vec<DeviceId>> = BTreeMap::new();
-    let mut by_carrier: BTreeMap<DeviceId, Vec<DeviceId>> = BTreeMap::new();
-    for s in seats {
-        by_slot.entry((s.carrier, s.slot.trim().to_ascii_lowercase())).or_default().push(s.card);
-        by_carrier.entry(s.carrier).or_default().push(s.card);
-        let (Some(carrier), Some(card)) = (types.get(&s.carrier), types.get(&s.card)) else { continue };
-        let Some(slot) = carrier.slot(&s.slot) else {
-            out.push(SeatFinding { text: format!("{} steckt in Steckplatz {} von {}, den hat {} nicht.", tag(s.card), s.slot, tag(s.carrier), carrier.typ), devices: vec![s.card, s.carrier] });
-            continue;
-        };
-        if card.card_kind.is_empty() {
-            out.push(SeatFinding { text: format!("{} ({}) ist keine Karte für einen Steckplatz.", tag(s.card), card.typ), devices: vec![s.card, s.carrier] });
-        } else if !slot.takes.is_empty() && !slot.takes.iter().any(|k| k.trim().eq_ignore_ascii_case(card.card_kind.trim())) {
-            out.push(SeatFinding {
-                text: format!("{} ({}) passt nicht in Steckplatz {} von {}: der nimmt {}.", tag(s.card), card.card_kind, slot.name, tag(s.carrier), slot.takes.join(", ")),
-                devices: vec![s.card, s.carrier],
-            });
-        }
-    }
-    for ((carrier, slot), cards) in &by_slot {
-        if cards.len() > 1 {
-            let names: Vec<String> = cards.iter().map(|c| tag(*c)).collect();
-            out.push(SeatFinding { text: format!("Steckplatz {} von {} ist doppelt belegt: {}.", slot, tag(*carrier), names.join(", ")), devices: cards.clone() });
-        }
-    }
-    for (carrier, cards) in &by_carrier {
-        let Some(ct) = types.get(carrier) else { continue };
-        for budget in &ct.budgets {
-            let drawn: u32 = cards.iter().filter_map(|c| types.get(c)).flat_map(|t| t.bus_load.iter()).filter(|l| l.bus.trim().eq_ignore_ascii_case(budget.bus.trim())).map(|l| l.ma).sum();
-            if drawn > budget.ma {
-                out.push(SeatFinding {
-                    text: format!("{} ({}) liefert auf {} {} mA, die Karten ziehen {} mA.", tag(*carrier), ct.typ, budget.bus, budget.ma, drawn),
-                    devices: std::iter::once(*carrier).chain(cards.iter().copied()).collect(),
-                });
+    for p in report.problems {
+        out.push(match p {
+            SeatProblem::NoSlot { card, carrier, slot } => {
+                SeatFinding { text: format!("{} steckt in Steckplatz {} von {}, den hat {} nicht.", tag(card), slot, tag(carrier), typ(carrier)), devices: vec![card, carrier] }
             }
-        }
+            SeatProblem::NotACard { card, carrier } => SeatFinding { text: format!("{} ({}) ist keine Karte für einen Steckplatz.", tag(card), typ(card)), devices: vec![card, carrier] },
+            SeatProblem::WrongKind { card, carrier, slot, kind, takes } => {
+                SeatFinding { text: format!("{} ({}) passt nicht in Steckplatz {} von {}: der nimmt {}.", tag(card), kind, slot, tag(carrier), takes.join(", ")), devices: vec![card, carrier] }
+            }
+            SeatProblem::Doubled { carrier, slot, cards } => {
+                let names: Vec<String> = cards.iter().map(|c| tag(*c)).collect();
+                SeatFinding { text: format!("Steckplatz {} von {} ist doppelt belegt: {}.", slot, tag(carrier), names.join(", ")), devices: cards }
+            }
+        });
+    }
+    // the cards of each carrier in the order they were seated
+    for b in report.buses.iter().filter(|b| b.exceeded()) {
+        let cards: Vec<DeviceId> = seats.iter().filter(|s| s.carrier == b.carrier).map(|s| s.card).collect();
+        out.push(SeatFinding {
+            text: format!("{} ({}) liefert auf {} {} mA, die Karten ziehen {} mA.", tag(b.carrier), typ(b.carrier), b.bus, b.budget.unwrap_or(0), b.drawn),
+            devices: std::iter::once(b.carrier).chain(cards).collect(),
+        });
     }
     out
 }

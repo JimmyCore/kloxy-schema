@@ -39,12 +39,51 @@ pub fn sheet_items(f: &SheetFile, symbol: &dyn Fn(&Device) -> Vec<Prim>, form: &
     out
 }
 
-/// The texts of the fields of a sheet by their position in its form, as a form reader takes them.
+/// Screen hints for empty device texts: the label of each text in `labels` set grey and italic in the place of the field.
+/// Never part of [`sheet_items`] (hints are not printed and not exported).
+pub fn hint_items(f: &SheetFile, labels: &HashMap<ElementId, &str>) -> Vec<Drawn> {
+    let mut out = Vec::new();
+    for i in &f.items {
+        let Item::Device(d) = i else { continue };
+        for p in &d.parts {
+            let Part::Text { id, text, at, look, outline, .. } = p else { continue };
+            let Some(label) = labels.get(&ElementId::from_u32(*id)).filter(|_| text.trim().is_empty()) else { continue };
+            let mut rect = match (outline, at) {
+                (Some(a), _) => [a[0], a[1], a[2] - a[0], a[3] - a[1]],
+                (None, Some(p)) => [p[0], p[1], 0.0, look.size_pt],
+                (None, None) => continue,
+            };
+            // an empty field may have been shrunk to nothing: give the hint room (the justified edge stays)
+            let need = label.chars().count() as f64 * look.size_pt * 0.55;
+            if rect[2].abs() < need {
+                let grow = need - rect[2].abs();
+                match look.align {
+                    Some(file::Align::Right) => rect[0] -= grow,
+                    Some(file::Align::Center) => rect[0] -= grow / 2.0,
+                    _ => {}
+                }
+                rect[2] = need;
+            }
+            let mut prim = text_prim(&style(look), &rect, label.to_string());
+            if let Prim::Text { italic, color, .. } = &mut prim {
+                *italic = true;
+                *color = Color(150, 150, 150);
+            }
+            out.push(Drawn { prim, obj: Some(ElementId::from_u32(*id)) });
+        }
+    }
+    out.sort_by_key(|it| it.obj);
+    out
+}
+
+/// The texts of the fields of a sheet by their position in its form, as a form reader takes them. A fixed text of the
+/// form is listed when the sheet has its own text for it (a translation).
 pub fn field_texts(f: &SheetFile) -> Vec<(usize, String)> {
     f.items
         .iter()
         .filter_map(|i| match i {
             Item::Form { form: file::FormKind::Field(_), part: Some(k), text, .. } => Some((*k as usize, text.clone().unwrap_or_default())),
+            Item::Form { form: file::FormKind::Other, part: Some(k), text: Some(text), .. } => Some((*k as usize, text.clone())),
             _ => None,
         })
         .collect()
@@ -195,23 +234,27 @@ mod tests {
 
     #[test]
     fn a_text_is_set_in_its_box_with_its_turn_and_line_spacing() {
-        let p = prims(Item::Text { id: 1, at: [10.0, 20.0], text: "Pumpe".into(), look: look(), area: Some([10.0, 20.0, 50.0, 32.0]), placement: None });
+        let p = prims(Item::Text { id: 1, at: [10.0, 20.0], text: "Pumpe".into(), look: look(), area: Some([10.0, 20.0, 50.0, 32.0]), placement: None, user_lock: false });
         let [Prim::Text { w, h, rotate, line, just, font, .. }] = p.as_slice() else { panic!("{p:?}") };
         assert_eq!((*w, *h, *rotate, *line), (40.0, 12.0, 90.0, 1.5));
         assert_eq!(*just, 2, "a turned text mirrors its justification");
         assert_eq!(font, "Helvetica", "no font is the font EWF sets");
-        assert!(prims(Item::Text { id: 1, at: [0.0, 0.0], text: String::new(), look: look(), area: None, placement: None }).is_empty(), "an empty text draws nothing");
+        assert!(prims(Item::Text { id: 1, at: [0.0, 0.0], text: String::new(), look: look(), area: None, placement: None, user_lock: false }).is_empty(), "an empty text draws nothing");
     }
 
     #[test]
     fn lines_figures_and_arrows_draw_with_their_strokes() {
-        let p = prims(Item::Line { id: 1, a: [0.0, 0.0], b: [10.0, 0.0], stroke: stroke(0.0), outline: None });
+        let p = prims(Item::Line { id: 1, a: [0.0, 0.0], b: [10.0, 0.0], stroke: stroke(0.0), outline: None, user_lock: false });
         assert!(matches!(&p[..], [Prim::Path { stroke: Some(s), .. }] if s.width == 0.25 && s.color == Color(255, 0, 0)), "a line of width 0 is the thinnest line");
-        let rect = |w| prims(Item::Shape { id: 1, figure: Figure::Rect { a: [0.0, 0.0], b: [10.0, 5.0] }, stroke: stroke(w), fill: file::Fill::Paper, fill_color: None, outline: None });
+        let rect =
+            |w| prims(Item::Shape { id: 1, figure: Figure::Rect { a: [0.0, 0.0], b: [10.0, 5.0] }, stroke: stroke(w), fill: file::Fill::Paper, fill_color: None, outline: None, user_lock: false });
         assert!(matches!(&rect(0.0)[..], [Prim::Path { stroke: None, fill: Some(Fill::Solid(Color::WHITE)), closed: true, .. }]), "an outline of width 0 is none");
-        let arrow = prims(Item::Shape { id: 1, figure: Figure::Arrow { from: [0.0, 0.0], to: [20.0, 0.0] }, stroke: stroke(1.0), fill: file::Fill::None, fill_color: None, outline: None });
+        let arrow =
+            prims(Item::Shape { id: 1, figure: Figure::Arrow { from: [0.0, 0.0], to: [20.0, 0.0] }, stroke: stroke(1.0), fill: file::Fill::None, fill_color: None, outline: None, user_lock: false });
         assert_eq!(arrow.len(), 2, "shaft and head");
-        let poly = |fill| prims(Item::Shape { id: 1, figure: Figure::Polygon { points: vec![[0.0, 0.0], [10.0, 0.0], [5.0, 5.0]] }, stroke: stroke(1.0), fill, fill_color: None, outline: None });
+        let poly = |fill| {
+            prims(Item::Shape { id: 1, figure: Figure::Polygon { points: vec![[0.0, 0.0], [10.0, 0.0], [5.0, 5.0]] }, stroke: stroke(1.0), fill, fill_color: None, outline: None, user_lock: false })
+        };
         assert!(matches!(&poly(file::Fill::None)[..], [Prim::Path { closed: false, .. }]));
         assert!(matches!(&poly(file::Fill::Color("#00ff00".into()))[..], [Prim::Path { closed: true, fill: Some(Fill::Solid(Color(0, 255, 0))), .. }]), "a filled polygon closes");
     }

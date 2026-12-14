@@ -4,6 +4,7 @@
 //! - `project.json`: format, version, name, the next ids and the sheets in the order of the book
 //! - `devices.jsonl`, `cables.jsonl`, `placements.jsonl`, `potentials.jsonl`, `symbols.jsonl`, `forms.jsonl`: one
 //!   object per line, sorted by id (symbols and forms by name)
+//! - `plant.json` (only when there is one): the plant model, the aggregates and the records of the principle diagram
 //! - `sheets/<number>.jsonl`: the head of the sheet in the first line, then one element per line, sorted by id
 //!
 //! Keys are English and carry their unit (`width_pt`, `cross_section_mm2`). Points are `[x, y]` in pt, y up. Colours
@@ -19,7 +20,7 @@ pub type Rect = [f64; 4];
 /// The value of `format` in `project.json`.
 pub const FORMAT: &str = "kloxy";
 /// The version this crate writes; older versions are read and brought up to it.
-pub const VERSION: u32 = 3;
+pub const VERSION: u32 = 4;
 
 /// `project.json`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -40,7 +41,7 @@ pub struct ProjectFile {
     /// how device tags are typed and shown
     #[serde(default, skip_serializing_if = "TagRule::is_default")]
     pub tag_rule: TagRule,
-    /// tagging by path: the tag of a device follows from sheet, tag letter and path; none = tags stay as given
+    /// tagging by path: the tag of a device follows from sheet, tag letter and path; none = never set up, tags stay as given
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub path_tags: Option<PathTags>,
     /// the three project texts the forms show (project name, its second and third line)
@@ -49,6 +50,76 @@ pub struct ProjectFile {
     /// what the project calls its plants and places
     #[serde(default, skip_serializing_if = "Levels::is_empty")]
     pub levels: Levels,
+    /// the letter profile the tags follow (`din40719`, `81346-2009`); empty = DIN 40719
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub tag_profile: String,
+    /// what the project says besides its three texts (customer, author …), each held in the project or written into a
+    /// free field of the forms; none = the project has not set any yet
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub attributes: Option<Vec<AttributeRec>>,
+    /// the logo the logo places of the forms show; none = they show none
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub logo: Option<LogoRec>,
+    /// what the project keeps of its PLC besides the drawing and the seats: names, bus addresses, jumpers and settings
+    /// of stations and cards, signal and field device of channels, the controllers of the I/O list; none = nothing
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plc: Option<kxmodel::PlcRecord>,
+    /// the sheets a list was written on (`devices`, `io`, `parts`: the key of the list), in order of the list
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub tables: std::collections::BTreeMap<String, Vec<u32>>,
+    /// the cabinet views (rails, ducts and the device list of each place) and the sizes of the device types they use;
+    /// none = no cabinet view
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cabinets: Option<kxmodel::Cabinets>,
+}
+
+/// The logo of the project. Bytes are written one character per byte.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
+pub enum LogoRec {
+    /// lines of text, centred in the logo place
+    Text {
+        lines: Vec<String>,
+        size_pt: f64,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        bold: bool,
+    },
+    /// a PNG file, fitted into the logo place
+    Picture { png: String },
+    /// a drawing stream as EWF draws logos (its `Ext` record)
+    Drawing { ewf: String },
+}
+
+impl LogoRec {
+    /// Bytes as the file keeps them.
+    pub fn text_of(bytes: &[u8]) -> String {
+        bytes.iter().map(|b| *b as char).collect()
+    }
+
+    /// The bytes of a kept string.
+    pub fn bytes_of(text: &str) -> Vec<u8> {
+        text.chars().map(|c| c as u32 as u8).collect()
+    }
+}
+
+/// One attribute of the project.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct AttributeRec {
+    pub label: String,
+    pub value: String,
+    /// the free field of the forms that shows the value; none = the value stays in the project
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub field: Option<FieldRec>,
+}
+
+/// A free field of the forms: its place (x, y, width, height) and the label next to it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct FieldRec {
+    pub rect: [f64; 4],
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub label: String,
 }
 
 fn no_texts(t: &[String; 3]) -> bool {
@@ -81,12 +152,19 @@ impl TagRule {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct PathTags {
+    /// the rule is switched off: the tags stay as given, the pattern, the options and the fixed tags are kept for when it
+    /// is switched on again
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub off: bool,
     /// `{blatt}`, `{bk}` (tag letter) and `{pfad}`; empty = `{blatt}{bk}{pfad}` (`101M2`)
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub pattern: String,
     /// every index anew in reading order (otherwise fitting tags like `714W4.2` stay)
     #[serde(default, skip_serializing_if = "is_false")]
     pub reorder: bool,
+    /// terminals standing apart in another path become a strip of their own
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub split_strips: bool,
     /// cables keep running numbers (otherwise by path like devices)
     #[serde(default, skip_serializing_if = "is_false")]
     pub running_cables: bool,
@@ -98,7 +176,7 @@ pub struct PathTags {
 impl PathTags {
     /// The options of the rule.
     pub fn options(&self) -> kxmodel::pathtags::PathTagOptions {
-        kxmodel::pathtags::PathTagOptions { pattern: self.pattern.clone(), reorder: self.reorder, split_strips: false, cables: !self.running_cables }
+        kxmodel::pathtags::PathTagOptions { pattern: self.pattern.clone(), reorder: self.reorder, split_strips: self.split_strips, cables: !self.running_cables }
     }
 
     /// The devices the rule leaves.
@@ -445,6 +523,9 @@ pub struct FormRec {
     /// the format of `body`; `ewf`: an EWF sheet with only the form, one character per byte
     pub format: String,
     pub body: String,
+    /// where lists go on this form, when the company set them; none = the area made from the drawing is used
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub list_areas: Vec<kxmodel::form::layout::ListArea>,
 }
 
 impl FormRec {
@@ -680,6 +761,17 @@ pub struct ConductorRec {
     /// IEC 60757 code (`BU`, `GNYE`)
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub color: Option<Known<String>>,
+    /// the cable core that carries the conductor
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub core: Option<Known<CoreRefRec>>,
+}
+
+/// A core of a cable of the register: the id of the cable and the name of the core.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct CoreRefRec {
+    pub cable: i64,
+    pub core: String,
 }
 
 /// One element of a sheet, a line of the sheet file.
@@ -697,6 +789,9 @@ pub enum Item {
         potential: Option<u32>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         conductor: Option<ConductorRec>,
+        /// locked by the user (`Edit::SetLock`)
+        #[serde(default, skip_serializing_if = "is_false")]
+        user_lock: bool,
     },
     /// a drawn line, no conductor
     Line {
@@ -706,10 +801,16 @@ pub enum Item {
         stroke: Stroke,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         outline: Option<Rect>,
+        /// locked by the user (`Edit::SetLock`)
+        #[serde(default, skip_serializing_if = "is_false")]
+        user_lock: bool,
     },
     Junction {
         id: u32,
         at: P,
+        /// locked by the user (`Edit::SetLock`)
+        #[serde(default, skip_serializing_if = "is_false")]
+        user_lock: bool,
     },
     /// a free text, `at` the corner of its frame
     Text {
@@ -723,6 +824,9 @@ pub enum Item {
         /// placement the text belongs to (a label in the principle diagram)
         #[serde(default, skip_serializing_if = "Option::is_none")]
         placement: Option<i64>,
+        /// locked by the user (`Edit::SetLock`)
+        #[serde(default, skip_serializing_if = "is_false")]
+        user_lock: bool,
     },
     Shape {
         id: u32,
@@ -734,6 +838,9 @@ pub enum Item {
         fill_color: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         outline: Option<Rect>,
+        /// locked by the user (`Edit::SetLock`)
+        #[serde(default, skip_serializing_if = "is_false")]
+        user_lock: bool,
     },
     /// a placed symbol with its parts
     Device(Device),
@@ -750,6 +857,9 @@ pub enum Item {
         area: Option<Rect>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         placement: Option<i64>,
+        /// locked by the user (`Edit::SetLock`)
+        #[serde(default, skip_serializing_if = "is_false")]
+        user_lock: bool,
     },
     /// a part of the form (frame, title block)
     Form {
@@ -779,9 +889,7 @@ pub enum Item {
         outline: Option<Rect>,
     },
     /// anything the converter met that has no type yet; kept so the drawing order stays whole
-    Other {
-        id: u32,
-    },
+    Other { id: u32 },
 }
 
 impl Item {
@@ -862,6 +970,9 @@ pub struct Device {
     /// locked with the form (e.g. the channel rows of a PLC card)
     #[serde(default, skip_serializing_if = "is_false")]
     pub locked: bool,
+    /// locked by the user (`Edit::SetLock`), all parts together
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub user_lock: bool,
     /// all parts in drawing order
     pub parts: Vec<Part>,
 }
@@ -968,4 +1079,7 @@ pub struct ProjectData {
     pub potentials: Vec<PotentialRec>,
     pub symbols: Vec<SymbolRec>,
     pub forms: Vec<FormRec>,
+    /// the aggregates of the plant and the records of the principle diagram (`plant.json`; a project without
+    /// them has no file)
+    pub plant: kxmodel::PlantModel,
 }

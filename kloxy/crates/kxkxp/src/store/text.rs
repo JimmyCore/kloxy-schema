@@ -147,9 +147,19 @@ fn retag(f: &mut SheetFile, reg: &mut Register, k: usize, input: &str) -> Option
     }
     let (plant, place) = (plant.unwrap_or(page_plant.clone()), place.unwrap_or(page_place.clone()));
     let class = reg.placements[at].class;
+    let shown = shown_tag(reg.rule, &tag, &plant, &place, &page_plant, &page_place);
+    // a device only this placement shows keeps its record, and so its id, under the new tag, as in EWF
+    if let Some(old) = reg.placements[at].device.filter(|_| !tag.is_empty() && class != file::Class::Cable) {
+        let alone = reg.placements.iter().filter(|p| p.device == Some(old)).count() == 1;
+        let taken = reg.devices.iter().any(|d| d.id != old && d.tag == tag && d.plant == plant && d.place == place);
+        if let Some(d) = reg.devices.iter_mut().find(|d| d.id == old && !d.tag.is_empty() && d.plant == plant && d.place == place).filter(|_| alone && !taken) {
+            d.tag = tag.to_string();
+            return Some(shown);
+        }
+    }
     let id = device_for(reg, &tag, &plant, &place, class);
     super::set_owner(&mut reg.placements[at], Some(id));
-    Some(shown_tag(reg.rule, &tag, &plant, &place, &page_plant, &page_place))
+    Some(shown)
 }
 
 /// The device of `tag` at `plant` and `place`, or the cable when `class` is the cable class; made when there is none.
@@ -188,6 +198,16 @@ fn put_text(f: &mut SheetFile, reg: &mut Register, id: ElementId, text: &str) ->
                     return Err(refused("Einen ausgerichteten Text ohne Kasten ändern"));
                 }
                 put_free_text(&mut f.items[k], text);
+                Ok(())
+            }
+            // a data field of the form keeps its frame; an empty field has no text, as in EWF
+            Item::Form { form: file::FormKind::Field(_), text: t, .. } => {
+                *t = (!text.is_empty()).then(|| text.to_string());
+                Ok(())
+            }
+            // a fixed text of the form: this sheet shows its own text for it
+            Item::Form { text: t @ Some(_), .. } => {
+                *t = Some(text.to_string());
                 Ok(())
             }
             _ => Err(refused("Diesen Text ändern")),
@@ -244,8 +264,11 @@ fn put_text(f: &mut SheetFile, reg: &mut Register, id: ElementId, text: &str) ->
         }
         Kind::Other => {
             // the texts of a PLC channel are kept in the register and on the partner as well
-            if placement.is_some_and(|i| is_channel(&reg.placements[i])) && (field == "desc" || field.starts_with("text")) {
-                return Err(refused("Kanaltexte einer SPS ändern"));
+            if let Some(i) = placement.filter(|i| is_channel(&reg.placements[*i])) {
+                let pid = reg.placements[i].id;
+                if super::channel::set_text(reg, pid, &field, text) {
+                    return Ok(());
+                }
             }
             put_part_text(&mut device_mut(f, k).parts[pi], text);
         }
@@ -256,7 +279,7 @@ fn put_text(f: &mut SheetFile, reg: &mut Register, id: ElementId, text: &str) ->
 
 /// The text part of `field` of the device `device` is a part of.
 fn device_text(m: &Sheet, device: ElementId, field: &Field) -> Result<ElementId, EditError> {
-    let dev = m.device_of(device).ok_or(EditError::WrongElement(device, "kein Teil eines Geräts"))?;
+    let dev = m.group_of(device).ok_or(EditError::WrongElement(device, "kein Teil eines Geräts"))?;
     dev.text(field).map(|t| t.id).ok_or(EditError::WrongElement(device, "ein Gerät ohne dieses Textfeld"))
 }
 
@@ -371,7 +394,7 @@ pub(super) fn set_text(f: &mut SheetFile, reg: &mut Register, m: &Sheet, text: E
 /// sheet shows it afterwards ([`show_tags`]). Plant and place come from the sheet; a tag another device has is refused,
 /// a break may carry the tag of its source.
 pub(super) fn rename_device(reg: &mut Register, m: &Sheet, device: ElementId, input: &str) -> Result<(), EditError> {
-    let pid = m.device_of(device).and_then(|d| d.placement).ok_or(EditError::WrongElement(device, "kein Teil eines Geräts"))?.as_i64();
+    let pid = m.tagged_placement_of(device).ok_or(EditError::WrongElement(device, "kein Teil eines Geräts"))?.as_i64();
     let (plant, place, tag) = parse_tag(input, reg.rule);
     if plant.is_some() || place.is_some() {
         return Err(EditError::Refused("Anlage und Ort kommen vom Blatt; umbenennen ändert nur das Kennzeichen.".into()));
@@ -416,6 +439,17 @@ pub(super) fn show_tags(folder: &mut crate::Folder, ids: &[i64]) {
         let Ok(f) = folder.sheet(id) else { continue };
         let (page_plant, page_place) = (f.head.plant.clone(), f.head.place.clone());
         for item in f.items.iter_mut() {
+            // the tag text of a device outside a device group (a cabinet housing)
+            let loose = match &*item {
+                Item::DeviceText { field, placement: Some(p), text, .. } if field == "tag" && !text.trim().is_empty() => {
+                    shows.get(p).and_then(|id| devices.get(id)).map(|(tag, plant, place)| shown_tag(rule, tag, plant, place, &page_plant, &page_place)).filter(|shown| shown != text)
+                }
+                _ => None,
+            };
+            if let Some(shown) = loose {
+                put_free_text(item, &shown);
+                continue;
+            }
             let Item::Device(d) = item else { continue };
             let Some((tag, plant, place)) = d.placement.and_then(|p| shows.get(&p)).and_then(|id| devices.get(id)) else { continue };
             let shown = shown_tag(rule, tag, plant, place, &page_plant, &page_place);

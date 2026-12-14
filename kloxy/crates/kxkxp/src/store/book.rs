@@ -10,7 +10,7 @@ use super::{
 use crate::file::{FormKind, FormRec, Item, Part, SheetEntry, SheetFile};
 use crate::map;
 use kxmodel::draw::Prim;
-use kxmodel::edit::{Book, EditError, FormDef, HeadData, SheetEdit, SheetInfo};
+use kxmodel::edit::{Book, EditError, FormDef, HeadData, RegisterEdit, SheetEdit, SheetInfo, Store};
 use kxmodel::form::{self, BookFacts, SheetFacts};
 use kxmodel::words::{swap_page_prefix, swap_words};
 use kxmodel::{Field, SheetId};
@@ -28,8 +28,9 @@ pub trait FormReader: Send + Sync {
     /// Sheet `id` numbered `number` made from `form` on `day` (`yyyy-mm-dd`): its head and elements as the form has
     /// them, without the devices of the form.
     fn sheet(&self, form: &FormDef, id: u32, number: i64, day: &str) -> Result<MadeSheet, EditError>;
-    /// The primitives of every part of the kept form `form`, by position; the field at position `k` shows `texts[k]`.
-    fn drawing(&self, form: &FormDef, texts: &[(usize, String)]) -> Vec<Vec<Prim>>;
+    /// The primitives of every part of the kept form `form`, by position; the field at position `k` shows `texts[k]` and
+    /// the logo places show `logo`.
+    fn drawing(&self, form: &FormDef, texts: &[(usize, String)], logo: Option<&crate::file::LogoRec>) -> Vec<Vec<Prim>>;
 }
 
 pub(super) fn read_error(e: crate::io::ReadError) -> EditError {
@@ -159,7 +160,7 @@ impl Project {
         self.insert_sheet(f)
     }
 
-    fn copy_sheet(&mut self, sheet: SheetId, number: i64, title: &str, swaps: &[(String, String)]) -> Result<SheetId, EditError> {
+    fn copy_sheet(&mut self, sheet: SheetId, number: i64, title: &str, swaps: &[(String, String)], along: &[(i64, i64)]) -> Result<SheetId, EditError> {
         let src = sheet.as_u32();
         let from = self.folder.data.project.sheets.iter().find(|s| s.id == src).ok_or(EditError::NoSheet(sheet))?.number;
         self.free_number(number)?;
@@ -169,9 +170,12 @@ impl Project {
         let h = &mut f.head;
         (h.id, h.number, h.header.number) = (id, number, number.to_string());
         (h.title, h.index, h.created, h.plant, h.place) = (title.to_string(), "-".into(), form::today(), plant, place);
-        let prefix = (from.to_string(), number.to_string());
+        // the sheet itself and the ones copied along; longer numbers first (13 is not found in 132)
+        let mut prefixes: Vec<(String, String)> = vec![(from.to_string(), number.to_string())];
+        prefixes.extend(along.iter().filter(|(o, _)| *o != from).map(|(o, n)| (o.to_string(), n.to_string())));
+        prefixes.sort_by_key(|(o, _)| std::cmp::Reverse(o.len()));
         for item in f.items.iter_mut() {
-            swap_item(item, swaps, &prefix);
+            swap_item(item, swaps, &prefixes);
         }
         // as in EWF the devices are pasted onto the copy: they come after everything else in the drawing order
         let (devices, rest): (Vec<Item>, Vec<Item>) = std::mem::take(&mut f.items).into_iter().partition(|i| matches!(i, Item::Device(d) if !d.locked));
@@ -213,6 +217,7 @@ impl Project {
             mirror: false,
             renamed: Vec::new(),
             reassign: Vec::new(),
+            channels: Vec::new(),
         };
         let (plant, place) = (f.head.plant.clone(), f.head.place.clone());
         let ascii: Vec<(String, String)> = swaps.iter().filter(|(a, b)| a.is_ascii() && b.is_ascii()).cloned().collect();
@@ -303,8 +308,42 @@ impl Project {
         data.placements.retain(|p| !gone.contains(&p.id));
         unlink(&mut data.placements, &gone);
         data.project.sheets.retain(|s| s.id != id);
+        // a list that was written on the sheet no longer has it
+        data.project.tables.values_mut().for_each(|ids| ids.retain(|t| *t != id));
+        data.project.tables.retain(|_, ids| !ids.is_empty());
         self.folder.drop_sheet(id);
         self.refresh_fields(None).map(|_| ())
+    }
+
+    /// Gives `sheet` the number `number`: the book keeps its order by number, the locations of the placements on the sheet
+    /// and every text that shows a number follow.
+    fn renumber_sheet(&mut self, sheet: SheetId, number: i64) -> Result<(), EditError> {
+        let id = sheet.as_u32();
+        let old = self.folder.data.project.sheets.iter().find(|s| s.id == id).ok_or(EditError::NoSheet(sheet))?.number;
+        if old == number {
+            return Ok(());
+        }
+        self.free_number(number)?;
+        let p = &mut self.folder.data.project;
+        p.sheets.retain(|s| s.id != id);
+        let at = p.sheets.iter().position(|s| s.number > number).unwrap_or(p.sheets.len());
+        p.sheets.insert(at, SheetEntry { id, number });
+        let f = self.folder.sheet(id).map_err(read_error)?;
+        (f.head.number, f.head.header.number) = (number, number.to_string());
+        let moved: Vec<(i64, String)> = f
+            .items
+            .iter()
+            .filter_map(|i| match i {
+                Item::Device(d) if !d.locked => Some((d.placement?, location_at(number, &f.head.header, d.at[0]))),
+                _ => None,
+            })
+            .collect();
+        for (pid, at) in moved {
+            if let Some(rec) = self.folder.data.placements.iter_mut().find(|r| r.id == pid) {
+                rec.location = at;
+            }
+        }
+        self.refresh_texts().map(|_| ())
     }
 
     fn set_head(&mut self, sheet: SheetId, head: &HeadData) -> Result<(), EditError> {
@@ -354,9 +393,9 @@ impl Project {
     }
 }
 
-/// Replaces the words of `swaps` in every text of `item`; a tag that starts with the number of the sheet copied
-/// (`prefix.0`) takes the new one.
-fn swap_item(item: &mut Item, swaps: &[(String, String)], prefix: &(String, String)) {
+/// Replaces the words of `swaps` in every text of `item`; a tag that starts with the number of a sheet copied (the
+/// first of `prefixes` that does) takes the new one.
+fn swap_item(item: &mut Item, swaps: &[(String, String)], prefixes: &[(String, String)]) {
     let swap = |t: &mut String| *t = swap_words(t, swaps);
     match item {
         Item::Text { text, .. } | Item::DeviceText { text, .. } => swap(text),
@@ -367,7 +406,9 @@ fn swap_item(item: &mut Item, swaps: &[(String, String)], prefix: &(String, Stri
                     Part::Text { field, text, .. } => {
                         swap(text);
                         if field == "tag" {
-                            *text = swap_page_prefix(text, &prefix.0, &prefix.1);
+                            if let Some(t) = prefixes.iter().map(|(a, b)| swap_page_prefix(text, a, b)).find(|t| t != text) {
+                                *text = t;
+                            }
                         }
                     }
                     Part::Pin { label: Some(l), .. } | Part::Port { label: Some(l), .. } => swap(&mut l.text),
@@ -402,6 +443,35 @@ impl Book for Project {
         self.break_points_now()
     }
 
+    fn cabinets(&mut self) -> kxmodel::Cabinets {
+        self.cabinets_now()
+    }
+
+    fn apply_cabinet(&mut self, edit: &kxmodel::CabinetEdit) -> Result<(), EditError> {
+        self.apply_cabinet_edit(edit)
+    }
+
+    fn sheet_of(&self, number: i64) -> Option<SheetId> {
+        self.sheet_numbered(number)
+    }
+
+    fn is_principle(&self, number: i64) -> bool {
+        self.sheet_numbered(number).and_then(|id| Store::sheet(self, id)).is_some_and(|m| m.kind.value == kxmodel::SheetKind::Principle)
+    }
+
+    fn tag_of(&self, sym: kxmodel::PlacementId, page: i64) -> String {
+        let devs = Book::devices(self);
+        let shown = devs.tagged_of(sym).filter(|_| devs.placement(sym).is_some_and(|p| p.device.is_some() || p.cable.is_some())).map(|d| {
+            let head = |n: i64| self.sheet_numbered(n).and_then(|id| Book::head(self, id)).map(|h| (h.plant, h.place)).unwrap_or_default();
+            let tag_text = |t: &str| format!("-{t}");
+            kxmodel::links::shown_tag(d, page, &kxmodel::links::LabelRules { head: &head, tag_text: &tag_text })
+        });
+        match shown {
+            Some(t) if !t.is_empty() => t,
+            _ => format!("Sym {}", sym.as_i64()),
+        }
+    }
+
     fn head(&self, sheet: SheetId) -> Option<HeadData> {
         let e = self.folder.data.project.sheets.iter().find(|s| s.id == sheet.as_u32())?;
         let facts = match self.folder.loaded(e.id) {
@@ -411,15 +481,38 @@ impl Book for Project {
         Some(HeadData { title: facts.title, plant: facts.plant, place: facts.place, index: facts.index })
     }
 
+    fn form_definition(&mut self, sheet: SheetId) -> Option<std::sync::Arc<FormDef>> {
+        let id = self.folder.data.project.sheets.iter().find(|s| s.id == sheet.as_u32())?.id;
+        let name = match self.folder.loaded(id) {
+            Some(f) => f.head.form.clone(),
+            None => self.folder.stored(id)?.head.form,
+        };
+        let forms = &self.folder.data.forms;
+        let own = name.and_then(|n| forms.iter().find(|f| f.name == n)).and_then(|f| f.definition());
+        own.or_else(|| forms.iter().find_map(|f| f.definition())).map(std::sync::Arc::new)
+    }
+
+    fn form(&self, sheet: SheetId) -> Option<kxmodel::form::layout::Form> {
+        let m = Store::sheet(self, sheet)?;
+        let name = self.form_name(sheet).unwrap_or_else(|| m.header.format.clone());
+        let areas = self.folder.data.forms.iter().find(|f| f.name == name).map(|f| f.list_areas.as_slice()).unwrap_or_default();
+        Some(kxmodel::form::layout::Form::of(&name, &m).with_list_areas(areas))
+    }
+
     fn apply_sheet(&mut self, edit: &SheetEdit) -> Result<Option<SheetId>, EditError> {
         match edit {
             SheetEdit::Add { number, title, form } => self.add_sheet(*number, title, form).map(Some),
             SheetEdit::Delete { sheet } => self.delete_sheet(*sheet).map(|_| None),
             SheetEdit::SetHead { sheet, head } => self.set_head(*sheet, head).map(|_| None),
             SheetEdit::SetPlace { sheets, plant, place } => self.set_place(sheets, plant.as_deref(), place.as_deref()).map(|_| None),
-            SheetEdit::Copy { sheet, number, title, swaps } => self.copy_sheet(*sheet, *number, title, swaps).map(Some),
+            SheetEdit::Copy { sheet, number, title, swaps, along } => self.copy_sheet(*sheet, *number, title, swaps, along).map(Some),
+            SheetEdit::Renumber { sheet, number } => self.renumber_sheet(*sheet, *number).map(|_| None),
             SheetEdit::LinkBreaks => self.link_breaks().map(|_| None),
         }
+    }
+
+    fn apply_register(&mut self, edit: &RegisterEdit) -> Result<Option<kxmodel::CableId>, EditError> {
+        self.apply_cable(edit)
     }
 }
 

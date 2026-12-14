@@ -88,6 +88,7 @@ fn a_pump_type_offers_its_fault_contact_under_the_pumps_tag() {
     assert!(!v.options[0].on && conn(&v, "14").is_none(), "{:?}", v.options);
     w.select_ids(102, [motor]);
     assert!(exec_arg(&mut w, "dev.option", Some("stoermeldung an")).ok);
+    w.save().unwrap();
     let kp = kxsdk::project::sidecar::KProject::load(&kxsdk::project::sidecar::sidecar_path(p.path())).expect("the project file");
     assert_eq!(kp.device_options.len(), 1);
 

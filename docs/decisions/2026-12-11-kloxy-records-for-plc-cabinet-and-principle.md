@@ -1,6 +1,6 @@
 ---
 title: Records the kloxy project still lacks: PLC project, cabinet, principle typicals; in which order
-status: open
+status: accepted
 ---
 
 ## Context
@@ -30,3 +30,7 @@ PLC first, together with the open decision on PLC stations; principle second; ca
 ## Consequences
 
 Each is a schema change of `kxs.schema.json` with converter and parity tests.
+
+## Decision
+
+Principle first, because the PLC chain builds on the principle link; PLC second; cabinet last.

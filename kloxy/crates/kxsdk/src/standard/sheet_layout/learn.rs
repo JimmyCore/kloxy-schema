@@ -2,9 +2,10 @@
 
 use super::aufbau::{r10, Aufbau};
 use super::band::Band;
-use kxewf::doc::{Doc, PageHeader};
+use kxewf::doc::Doc;
 use kxewf::model;
-use kxewf::session::Session;
+use kxmodel::edit::Schematic;
+use kxmodel::{PageHeader, Sheet};
 use std::collections::BTreeMap;
 
 /// Most frequent value (to 0.5 pt) and how often it occurs; the larger one on a tie.
@@ -18,10 +19,10 @@ pub(super) fn mode(vals: impl Iterator<Item = f64>) -> Option<(f64, usize)> {
 
 /// What lies in which band on a sheet: (band, height above the lower frame edge). The rails count once (the topmost,
 /// only rails over at least 40 % of the frame width).
-pub(super) fn sample(doc: &Doc, h: &PageHeader) -> Vec<(Band, f64)> {
+pub(super) fn sample(m: &Sheet, h: &PageHeader) -> Vec<(Band, f64)> {
     let mut out = Vec::new();
     let base = h.frame[1];
-    for d in &model::sheet(doc).devices {
+    for d in &m.devices {
         let Some(band) = Band::of(d.class, d.role) else { continue };
         let p = d.at;
         // only what lies in the drawing frame (legends and things set aside next to it do not count)
@@ -31,11 +32,7 @@ pub(super) fn sample(doc: &Doc, h: &PageHeader) -> Vec<(Band, f64)> {
         out.push((band, p[1] - base));
     }
     let wide = h.frame[2] * 0.4;
-    let top = crate::wiring::kits::rails_of(&model::sheet(doc))
-        .into_iter()
-        .filter(|r| r.x1 - r.x0 >= wide && matches!(r.name.as_str(), "L1" | "L2" | "L3" | "L" | "N" | "PE"))
-        .map(|r| r.y)
-        .fold(f64::MIN, f64::max);
+    let top = crate::wiring::kits::rails_of(m).into_iter().filter(|r| r.x1 - r.x0 >= wide && matches!(r.name.as_str(), "L1" | "L2" | "L3" | "L" | "N" | "PE")).map(|r| r.y).fold(f64::MIN, f64::max);
     if top > f64::MIN {
         out.push((Band::Rails, top - base));
     }
@@ -46,18 +43,24 @@ pub(super) fn sample(doc: &Doc, h: &PageHeader) -> Vec<(Band, f64)> {
 /// sheets wins (from two sheets). Only sheets with the frame height `frame_height` (`None`: that of the first circuit
 /// sheet) and at most `max_sheets` circuit sheets in the given order. What cannot be read stays default.
 pub fn learn_docs(docs: &[&Doc], frame_height: Option<f64>, max_sheets: usize) -> Aufbau {
+    let models: Vec<Sheet> = docs.iter().map(|d| model::sheet(d)).collect();
+    learn_sheets(&models.iter().collect::<Vec<_>>(), frame_height, max_sheets)
+}
+
+/// [`learn_docs`] over the models of the sheets.
+pub fn learn_sheets(models: &[&Sheet], frame_height: Option<f64>, max_sheets: usize) -> Aufbau {
     let mut fh = frame_height.filter(|h| *h > 200.0);
     let mut votes: BTreeMap<Band, Vec<f64>> = BTreeMap::new();
     let mut sheets = 0;
-    for doc in docs {
+    for m in models {
         if sheets >= max_sheets {
             break;
         }
-        let h = doc.header();
+        let h = &m.header;
         if h.frame[3] <= 200.0 || fh.is_some_and(|f| (f - h.frame[3]).abs() > 1.0) {
             continue;
         }
-        let found = sample(doc, &h);
+        let found = sample(m, h);
         // a circuit sheet has terminals, protection or field devices
         if !found.iter().any(|s| matches!(s.0, Band::Terminals | Band::Protect | Band::Field)) {
             continue;
@@ -98,28 +101,24 @@ pub fn learn_docs(docs: &[&Doc], frame_height: Option<f64>, max_sheets: usize) -
 
 /// Reads the layout from the project: the circuit sheets around sheet `near` (nearest first, at most 24, with the same
 /// form as `near`). Loads at most 90 sheets for it.
-pub fn learn(s: &mut Session, near: i64) -> Aufbau {
-    let fh = s.ensure_loaded(near).ok().and_then(|_| s.doc(near)).map(|d| d.header().frame[3]).filter(|h| *h > 200.0);
-    let mut nums: Vec<i64> = s.page_list().iter().map(|p| p.0).collect();
+pub fn learn<S: Schematic + ?Sized>(s: &mut S, near: i64) -> Aufbau {
+    let fh = s.open_sheet(near).and_then(|id| s.sheet(id)).map(|m| m.header.frame[3]).filter(|h| *h > 200.0);
+    let mut nums: Vec<i64> = s.sheets().into_iter().map(|p| p.number).collect();
     nums.sort_by_key(|n| ((*n - near).abs(), *n > near));
-    let mut have = Vec::new();
+    let mut have: Vec<std::sync::Arc<Sheet>> = Vec::new();
     let mut circuits = 0;
     for n in nums.into_iter().take(90) {
-        if s.ensure_loaded(n).is_err() {
-            continue;
-        }
-        let Some(doc) = s.doc(n) else { continue };
-        have.push(n);
-        let h = doc.header();
-        if sample(doc, &h).iter().any(|x| matches!(x.0, Band::Terminals | Band::Protect | Band::Field)) {
+        let Some(m) = s.open_sheet(n).and_then(|id| s.sheet(id)) else { continue };
+        let circuit = sample(&m, &m.header).iter().any(|x| matches!(x.0, Band::Terminals | Band::Protect | Band::Field));
+        have.push(m);
+        if circuit {
             circuits += 1;
             if circuits >= 24 {
                 break;
             }
         }
     }
-    let docs: Vec<&Doc> = have.iter().filter_map(|n| s.doc(*n)).collect();
-    learn_docs(&docs, fh, 24)
+    learn_sheets(&have.iter().map(|m| &**m).collect::<Vec<_>>(), fh, 24)
 }
 
 #[cfg(test)]

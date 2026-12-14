@@ -25,8 +25,11 @@ use crate::commands::CommandOut;
 use crate::out::out;
 use crate::workspace::Workspace;
 use kxewf::draw::P;
+use kxewf::library::SymbolFile;
+use kxmodel::edit::EditError;
 use kxplant::chain::{self as ch, ChainSrc};
-use kxsdk::principle::label;
+use kxsdk::principle::{label, view};
+use std::rc::Rc;
 
 impl Workspace {
     /// The principle symbol of the chain: `prinzip=page:sym`, `aks=` (symbol with this AKS on a principle page), else the
@@ -37,13 +40,12 @@ impl Workspace {
             return Ok((a.trim().parse().map_err(|_| "Blattnummer fehlt.")?, b.trim().parse().map_err(|_| "Symbolnummer fehlt.")?));
         }
         if let Some(aks) = get(args, &["aks"]).map(str::trim).filter(|a| !a.is_empty()) {
-            let s = self.doc.session.as_ref().ok_or("Kein Schema geöffnet.")?;
-            if let Some(l) = self.doc.kp.as_ref().and_then(|k| k.plant.princ_labels.iter().find(|l| !l.native && l.aks.eq_ignore_ascii_case(aks))) {
+            let s = self.doc.store().ok_or("Kein Schema geöffnet.")?;
+            if let Some(l) = self.doc.plant_model().and_then(|p| p.princ_labels.iter().find(|l| !l.native && l.aks.eq_ignore_ascii_case(aks))) {
                 return Ok((l.page, l.sym));
             }
-            s.project().ok_or("Das braucht ein Projekt mit Blättern.")?;
             for p in s.devices().placements() {
-                if p.text(3).eq_ignore_ascii_case(aks) && p.page != 0 && s.is_principle_sheet(p.page) {
+                if p.text(3).eq_ignore_ascii_case(aks) && p.page != 0 && s.is_principle(p.page) {
                     return Ok((p.page, p.id));
                 }
             }
@@ -59,11 +61,10 @@ impl Workspace {
         let args = parse_args(arg);
         self.doc.ensure_kp();
         let (page, sym) = self.chain_symbol(&args)?;
-        let s = self.doc.session.as_ref().ok_or("Kein Schema geöffnet.")?;
-        if !s.is_principle_sheet(page) {
+        let s = self.doc.store().ok_or("Kein Schema geöffnet.")?;
+        if !s.is_principle(page) {
             return Err("Das Symbol steht nicht auf einem Prinzipblatt.".into());
         }
-        s.project().ok_or("Das braucht ein Projekt mit Blättern.")?;
         let devs = s.devices();
         let r = devs.placement(sym).ok_or("Symbol nicht gefunden.")?;
         if let Some(m) = r.master {
@@ -73,7 +74,7 @@ impl Workspace {
         if r.role == kxmodel::Role::Main {
             return Err("Das ist ein Gerät, kein Prinzip-Symbol.".into());
         }
-        let plant = self.doc.kp.as_ref().map(|k| k.plant.clone()).unwrap_or_default();
+        let plant = self.doc.plant_model().cloned().unwrap_or_default();
         let label = plant.princ_labels.iter().find(|l| l.page == page && l.sym == sym && !l.native);
         let aks = get(&args, &["aks"])
             .map(|a| a.trim().to_string())
@@ -94,7 +95,7 @@ impl Workspace {
                 let k = self.doc.kp.as_ref()?;
                 k.anlagen.iter().find(|(a, _)| !anl.is_empty() && a.trim().trim_start_matches('=').eq_ignore_ascii_case(&anl)).map(|(_, n)| n.trim().to_string()).filter(|n| !n.is_empty())
             })
-            .or_else(|| s.page_list().into_iter().find(|x| x.0 == page).map(|x| x.1.trim().to_string()).filter(|t| !t.is_empty()))
+            .or_else(|| s.sheets().into_iter().find(|x| x.number == page).map(|x| x.title.trim().to_string()).filter(|t| !t.is_empty()))
             .unwrap_or_default();
         let tx2 = Some(r.text(2).to_string()).filter(|t| !t.is_empty()).or_else(|| label::aggregate_for(&plant, &aks).map(|a| a.name.trim().to_string())).unwrap_or_default();
         // field device
@@ -124,39 +125,51 @@ impl Workspace {
     /// device. One undo step; afterwards the select tool is active again.
     pub(crate) fn place_chain(&mut self, page: i64, at: P) -> Result<String, String> {
         let src = self.tool.chain().cloned().ok_or("Keine Kette vorbereitet.")?;
-        if self.doc.session.as_ref().is_some_and(|s| s.is_principle_sheet(page)) {
+        if self.doc.is_principle_sheet(page) {
             return Err("Auf einem Blatt des Stromlaufplans klicken, nicht im Prinzipschema.".into());
         }
         // check the position before there is an undo step
         self.feeder_layout(page, &src.device, at)?;
-        if self.doc.ensure_kp().is_none() {
+        // on kloxy the steps below are one undo step of the project, on EWF a checkpoint and the sidecar
+        let kloxy = self.doc.session.is_none();
+        if !kloxy && self.doc.ensure_kp().is_none() {
             return Err("Das braucht ein geöffnetes Schema.".into());
         }
         // provide the PLC symbols (box) before the undo step: that reloads the libraries
-        if src.plc && self.doc.session.as_ref().is_some_and(|s| !s.native_plc().cards.is_empty()) {
+        if src.plc && super::plc::native(self).is_some_and(|n| !n.cards.is_empty()) {
             if let Err(e) = crate::plant::plcdraw::ensure_symbols(self) {
                 self.set_message(e);
             }
         }
         let before = self.doc.kp.as_ref().map(|k| k.plant.clone());
-        self.doc.checkpoint();
-        self.doc.mark_side();
+        let mark = self.doc.kloxy_mark();
+        if !kloxy {
+            self.doc.checkpoint();
+            self.doc.mark_side();
+        }
         let res = self.chain_steps(page, at, &src);
         match res {
             Ok(msg) => {
                 self.tool.end_chain();
-                if let Err(e) = crate::plant::io::save_kp(self) {
-                    self.set_message(e);
+                if !kloxy {
+                    crate::plant::io::kp_changed(self);
                 }
                 crate::plant::io::invalidate(self);
                 self.doc.touch_all();
                 Ok(msg)
             }
             Err(e) => {
-                if let (Some(k), Some(b)) = (self.doc.kp.as_mut(), before) {
-                    k.plant = b;
+                if kloxy {
+                    // the feeder may be placed already: take its step back
+                    if self.doc.kloxy_mark() != mark {
+                        self.doc.rollback_kloxy();
+                    }
+                } else {
+                    if let (Some(k), Some(b)) = (self.doc.kp.as_mut(), before) {
+                        k.plant = b;
+                    }
+                    self.rollback();
                 }
-                self.rollback();
                 Err(e)
             }
         }
@@ -168,10 +181,16 @@ impl Workspace {
         let cores: Vec<(f64, String)> =
             lay.plan.xs.iter().map(|px| (*px, lay.paths.pins.iter().find(|q| ((lay.plan.device[0] + q.1[0]) - px).abs() < 0.01).map(|q| q.0.trim().to_string()).unwrap_or_default())).collect();
         let k = lay.plan.k;
-        let (_, placed) = self.place_feeder(page, &src.device, at, false)?;
-        let s = self.doc.session.as_mut().ok_or("Kein Schema geöffnet.")?;
+        let kloxy = self.doc.session.is_none();
+        let (_, placed) = self.place_feeder(page, &src.device, at, kloxy)?;
+        // the new devices have their tags by path before they are linked and labelled, as a kloxy project has them after every edit
+        let _ = self.doc.apply_tag_rule();
+        if let Some(s) = self.doc.session.as_mut() {
+            s.widen_group_bounds(page, &placed.objects);
+        }
         let dev = {
-            let d = s.model(page).ok_or("Blatt nicht geladen.")?;
+            let s = self.doc.store().ok_or("Kein Schema geöffnet.")?;
+            let d = view::model(s, page).ok_or("Blatt nicht geladen.")?;
             let devs = s.devices();
             d.devices
                 .iter()
@@ -180,17 +199,29 @@ impl Workspace {
                 .find(|y| devs.placement(*y).is_some_and(ch::field_device))
                 .ok_or("Das Feldgerät fehlt im Abgang.")?
         };
-        ch::label_device(s, page, dev, src);
-        // principle symbol as part symbol of the device
-        let kp = self.doc.kp.as_mut().ok_or("Kein Anlagenmodell.")?;
-        let s = self.doc.session.as_mut().ok_or("Kein Schema geöffnet.")?;
-        crate::plant::principle_marks::link_native(s, &mut kp.plant, src.page, src.sym, dev)?;
+        // texts on the device, the principle symbol as part symbol of it, the supply cores: the step of the feeder goes on
+        let supply = self
+            .doc
+            .edit_plant(page, true, |s, plant| {
+                let refuse = |e: String| EditError::Refused(e);
+                ch::label_device(s, page, dev, src).map_err(refuse)?;
+                crate::plant::principle_marks::link_native(s, plant, src.page, src.sym, dev).map_err(refuse)?;
+                Ok(ch::supply(s, page, k, &cores))
+            })
+            .map_err(|e| e.to_string())?
+            .value;
         let what = if src.aks.is_empty() { String::new() } else { format!("{} ", src.aks) };
-        let supply = ch::supply(s, page, k, &cores);
         let plc = if src.plc {
-            let book = &mut self.doc.book;
-            let s = self.doc.session.as_mut().ok_or("Kein Schema geöffnet.")?;
-            ch::plc_box(s, page, k, &cores, dev, src, |id| book.find(id).and_then(|info| book.symbol(&info.path)))?
+            // the box symbols are looked up before the edit: it holds the document
+            let boxes: Vec<(&str, Rc<SymbolFile>)> =
+                kxsdk::library::plc::BOXES.iter().filter_map(|id| self.doc.book.find(id).and_then(|info| self.doc.book.symbol(&info.path)).map(|f| (*id, f))).collect();
+            let nat = super::plc::native(self).unwrap_or_default();
+            self.doc
+                .edit_plant(page, true, |s, _| {
+                    ch::plc_box(s, &nat, &ch::Branch { page, k, cores: &cores, dev }, src, |id| boxes.iter().find(|b| b.0 == id).map(|b| b.1.clone())).map_err(EditError::Refused)
+                })
+                .map_err(|e| e.to_string())?
+                .value
         } else {
             String::new()
         };

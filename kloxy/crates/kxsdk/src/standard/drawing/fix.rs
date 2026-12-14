@@ -4,7 +4,7 @@ use super::findings::StdFix;
 use kxewf::library::SymbolFile;
 use kxewf::session::designation::Profile;
 use kxewf::session::Session;
-use kxmodel::edit::Edit;
+use kxmodel::edit::{Edit, Schematic, Wires};
 use kxmodel::ElementId;
 use std::collections::BTreeMap;
 
@@ -34,11 +34,27 @@ pub fn apply_fixes_with(s: &mut Session, fixes: &[StdFix], auto_dots: bool, find
 
 /// Looks first, then moves.
 fn apply_geometry(s: &mut Session, fixes: &[StdFix], auto_dots: bool) -> usize {
+    // wires that follow a moved device are laid by the router of the session or, without one, around the other nets
+    let plugged = s.router.is_none();
+    if plugged {
+        s.router = Some(std::sync::Arc::new(crate::wiring::follow::Routing));
+    }
+    let n = apply_looks_and_moves(s, fixes, auto_dots);
+    if plugged {
+        s.router = None;
+    }
+    n
+}
+
+/// Carries out the looks and moves of `fixes` on any store; what needs more than the model (swapping symbols, tag
+/// letters) is left to [`apply_fixes_with`]. Returns the number of changed objects and devices.
+pub fn apply_looks_and_moves<S: Schematic + ?Sized>(s: &mut S, fixes: &[StdFix], auto_dots: bool) -> usize {
     let mut n = 0;
     for f in fixes {
         if let StdFix::Styles { page, changes } = f {
+            let Some(m) = s.open_sheet(*page).and_then(|id| s.sheet(id)) else { continue };
             for (i, look) in changes {
-                if s.doc(*page).is_some_and(|d| d.obj(*i).is_some()) && crate::ops::apply(s, *page, |sheet| Edit::Restyle { sheet, ids: vec![*i], look: look.clone() }).is_ok() {
+                if m.has(*i) && crate::ops::apply(s, *page, |sheet| Edit::Restyle { sheet, ids: vec![*i], look: look.clone() }).is_ok() {
                     n += 1;
                 }
             }
@@ -51,14 +67,16 @@ fn apply_geometry(s: &mut Session, fixes: &[StdFix], auto_dots: bool) -> usize {
         }
     }
     for (page, moves) in by_page {
+        let Some(m) = s.open_sheet(page).and_then(|id| s.sheet(id)) else { continue };
+        let grid = Some(m.header.grid).filter(|g| *g > 0.0).unwrap_or(10.0);
         for (dev, d) in moves {
-            let ids = s.expand_groups(page, &[dev]);
-            if ids.is_empty() {
+            if !m.has(dev) {
                 continue;
             }
-            let grid = s.doc(page).map(|doc| doc.header().grid).filter(|g| *g > 0.0).unwrap_or(10.0);
-            crate::wiring::follow::move_following(s, page, &ids, d, grid, auto_dots);
-            n += 1;
+            // the device goes as a whole, its wires follow
+            if crate::ops::apply(s, page, |sheet| Edit::Move { sheet, ids: vec![dev], by: d, wires: Wires::FollowOn { grid, dots: auto_dots } }).is_ok() {
+                n += 1;
+            }
         }
     }
     n

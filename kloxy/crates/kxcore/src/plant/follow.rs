@@ -24,9 +24,10 @@
 //! potentials) and only writes. If the copy comes too late or the state changed, it computes them itself.
 
 use crate::workspace::{Document, Workspace};
-use kxewf::session::chantext::{AksRule, ChanBaseline, ChanReport, TextFix};
+use kxewf::session::chantext::{aks_text_fixes, apply_text_fixes, AksRule, ChanBaseline, ChanReport, TextFix};
 use kxsdk::principle::label::{self, PrincipleTemplate};
-use kxsdk::symbols::labels::{LabelBaseline, LabelReport, LabelTemplate};
+use kxsdk::symbols::labels::{label_report_with, LabelBaseline, LabelReport, LabelSources, LabelTemplate};
+use kxsdk::sync::SyncStore;
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -49,6 +50,8 @@ pub struct FollowState {
     ahead: Option<Ahead>,
     /// how often the follow-up took what was computed ahead
     ahead_hits: u64,
+    /// tags a kloxy project renamed by the path rule inside its edits, until the follow-up reports them
+    pub(crate) tag_renames: Vec<(String, String)>,
 }
 
 /// What the follow-up reads besides the session: label templates, catalog (only with principle labels or
@@ -95,10 +98,19 @@ impl AheadJob {
         let mut s = self.view;
         s.project()?;
         let inputs = FollowInputs::load(self.need_cat);
-        let prinz = principle_places(&s, &self.princ_labels);
+        let prinz = principle_places(&s.devices(), &self.princ_labels);
         let pot = s.potentials().ok()?;
         let chan = s.channel_report().ok()?;
-        let labels = kxsdk::symbols::labels::label_report_with(&s, &pot, &chan, &inputs.templates, &inputs.articles, &|aks| prinz.get(&aks.to_ascii_uppercase()).cloned().unwrap_or_default());
+        let texts = s.sym_texts();
+        let labels = label_report_with(&LabelSources {
+            store: &s,
+            texts: &texts,
+            pot: &pot,
+            chan: &chan,
+            templates: &inputs.templates,
+            articles: &inputs.articles,
+            prinzip: &|aks| prinz.get(&aks.to_ascii_uppercase()).cloned().unwrap_or_default(),
+        });
         let _ = s.check_connections();
         let _ = s.index();
         Some(Ahead { gen: self.gen, navs: self.navs, pot, need_cat: self.need_cat, princ_labels: self.princ_labels, inputs, chan, labels })
@@ -131,9 +143,8 @@ fn princ_templates() -> Vec<PrincipleTemplate> {
 }
 
 /// Reference from the electrical device into the principle schematic: "/3.4" (page.column of the principle symbol, IEC 61082), per AKS.
-fn principle_places(s: &kxewf::session::Session, princ_labels: &[label::PrincipleLabel]) -> HashMap<String, String> {
+fn principle_places(devs: &kxmodel::Devices, princ_labels: &[label::PrincipleLabel]) -> HashMap<String, String> {
     let mut out: HashMap<String, Vec<String>> = HashMap::new();
-    let devs = s.devices();
     for l in princ_labels.iter().filter(|l| !l.aks.trim().is_empty()) {
         if let Some(lage) = devs.placement(l.sym).map(|p| p.location.clone()).filter(|x| !x.is_empty()) {
             let v = out.entry(l.aks.to_ascii_uppercase()).or_default();
@@ -148,6 +159,66 @@ fn principle_places(s: &kxewf::session::Session, princ_labels: &[label::Principl
             (k, kxsdk::symbols::labels::place_refs(&v))
         })
         .collect()
+}
+
+/// What the follow-up of the plant records did.
+#[derive(Default)]
+pub(crate) struct PlantFollow {
+    pub changed: bool,
+    /// the reports are out of date after what it wrote
+    pub stale: bool,
+    pub names: Vec<String>,
+    pub note: Option<String>,
+}
+
+/// The plant records follow the schematic: data point circles, the text groups at the principle symbols and the
+/// reference texts at the electrical devices are written again where their sources changed (`renames`: AKS changed at
+/// a device). Text typed by hand stays. The same on either store.
+pub(crate) fn follow_plant<S: SyncStore + ?Sized>(
+    s: &mut S,
+    plant: &mut kxmodel::PlantModel,
+    chan: &ChanReport,
+    articles: &[kxewf::library::Article],
+    cat: Option<&kxcatalog::Catalog>,
+    renames: &[(String, String)],
+) -> PlantFollow {
+    let mut out = PlantFollow::default();
+    if !plant.dp_marks.is_empty() {
+        let wanted: HashMap<String, Vec<(String, String)>> = match cat {
+            Some(c) => plant.dp_marks.iter().map(|m| (m.aks.to_ascii_uppercase(), kxsdk::principle::marks::wanted(plant, c, &m.aks))).collect(),
+            None => HashMap::new(),
+        };
+        let rep = kxsdk::principle::marks::follow(s, &mut plant.dp_marks, &wanted);
+        out.changed |= rep.changed > 0;
+        out.stale |= rep.changed > 0;
+        out.note = rep.notes.first().cloned();
+    }
+    if !plant.princ_labels.is_empty() {
+        let ptpls = princ_templates();
+        let mut labs = std::mem::take(&mut plant.princ_labels);
+        let vals = label::collect_values(s, plant, chan, articles, &labs, renames);
+        let rep = label::follow(s, &mut labs, &ptpls, &vals, renames);
+        if rep.changed > 0 {
+            out.changed = true;
+            out.stale = true;
+            out.names.push("Beschriftung im Prinzipschema".into());
+        }
+        out.note = rep.notes.first().cloned().or(out.note);
+        // reference texts at the electrical device ("/3.4"): one record per linked device, then update
+        let links = kxsdk::principle::xrefs::links(s, chan, &labs);
+        let mut recs = std::mem::take(&mut plant.elec_refs);
+        kxsdk::principle::xrefs::sync_elec(s, &links, &mut recs);
+        let evals = kxsdk::principle::xrefs::elec_values(s, &links);
+        let rep = label::follow(s, &mut recs, &[kxsdk::principle::xrefs::elec_template()], &evals, &[]);
+        plant.elec_refs = recs;
+        if rep.changed > 0 {
+            out.changed = true;
+            out.stale = true;
+            out.names.push("Verweis ins Prinzip".into());
+        }
+        plant.princ_labels = labs;
+    }
+    out
 }
 
 impl Workspace {
@@ -165,17 +236,35 @@ impl Workspace {
 }
 
 impl Document {
-    /// Both reports of the open project (`None`: no project or nets not computable). Nets and channel report
-    /// come once per state from the session.
+    /// Both reports of the open project (`None`: no project or nets not computable), on either store. Nets and channel
+    /// report come once per state.
     fn text_reports(&mut self, articles: &[kxewf::library::Article], templates: &[LabelTemplate]) -> Option<(Arc<ChanReport>, LabelReport)> {
+        if !self.has_project() {
+            return None;
+        }
         let labs = self.princ_labels();
-        let s = self.session.as_mut()?;
-        let prinz = principle_places(s, &labs);
-        s.project()?;
-        let pot = s.potentials().ok()?;
-        let chan = s.channel_report().ok()?;
-        let labels = kxsdk::symbols::labels::label_report_with(s, &pot, &chan, templates, articles, &|aks| prinz.get(&aks.to_ascii_uppercase()).cloned().unwrap_or_default());
+        let prinz = principle_places(&self.devices(), &labs);
+        let pot = self.potentials().ok()?;
+        let chan = self.chan_report().ok()?;
+        let texts = self.sym_texts();
+        let store = self.store()?;
+        let labels =
+            label_report_with(&LabelSources { store, texts: &texts, pot: &pot, chan: &chan, templates, articles, prinzip: &|aks| prinz.get(&aks.to_ascii_uppercase()).cloned().unwrap_or_default() });
         Some((chan, labels))
+    }
+
+    /// Takes the state before the first change as the base of the follow-up, so that change is followed up like every
+    /// later one: what was wrong before stays, what the change made wrong is repaired. Does nothing once there is a base.
+    pub(crate) fn ensure_follow_base(&mut self) {
+        if self.follow.chan.is_some() || self.follow.off || !self.has_project() {
+            return;
+        }
+        let inputs = FollowInputs::load(self.need_cat());
+        let Some((chan, labels)) = self.text_reports(&inputs.articles, &inputs.templates) else { return };
+        self.follow.chan = Some(ChanBaseline::new(&chan));
+        self.follow.labels = Some(LabelBaseline::new(&labels));
+        self.follow.gen = self.gen;
+        self.follow.navs = self.navs;
     }
 
     /// Is a worker computing for the current state and not done yet?
@@ -212,11 +301,11 @@ impl Document {
     }
 
     fn need_cat(&self) -> bool {
-        self.kp.as_ref().is_some_and(|k| !k.plant.princ_labels.is_empty() || !k.plant.dp_marks.is_empty())
+        self.plant_model().is_some_and(|p| !p.princ_labels.is_empty() || !p.dp_marks.is_empty())
     }
 
     fn princ_labels(&self) -> Vec<label::PrincipleLabel> {
-        self.kp.as_ref().map(|k| k.plant.princ_labels.clone()).unwrap_or_default()
+        self.plant_model().map(|p| p.princ_labels.clone()).unwrap_or_default()
     }
 
     /// Where a reference text principle ↔ electrical points to (page, `Sym`). Empty when the object is none.
@@ -302,18 +391,25 @@ impl Workspace {
     }
 
     /// Runs a pending follow-up now (before a command, before click and release), so it belongs to the step
-    /// of its change. Without a base (before the first run) nothing: the first run only sets it.
+    /// of its change. Before the first run it takes the state as the base, so the first change is followed up too.
     pub fn settle_follow(&mut self) {
         // the first look is the state before the command
         self.follow_device_scopes();
-        if self.doc.follow.chan.is_some() && self.follow_due() {
-            self.follow_pending();
+        if self.doc.follow.chan.is_some() {
+            if self.follow_due() {
+                self.follow_pending();
+            }
+        } else if !self.proposal_open() && !self.tool.dragging() {
+            self.doc.ensure_follow_base();
         }
     }
 
+    /// The follow-up on either store, in the step of the change: the texts the change made wrong (channel texts,
+    /// label templates, free texts with a renamed AKS), the cross reference places and contact mirrors, and the plant
+    /// records. Old errors and what was typed by hand stay.
     fn follow_texts(&mut self) -> Followed {
         let mut res = Followed::default();
-        if self.doc.follow.off || self.doc.session.as_ref().and_then(|s| s.project()).is_none() || self.proposal_open() {
+        if self.doc.follow.off || !self.doc.has_project() || self.proposal_open() {
             return res;
         }
         // only after the release
@@ -334,17 +430,20 @@ impl Workspace {
         let FollowInputs { templates, cat, articles } = inputs;
         let Some((mut chan, mut labels)) = reports.or_else(|| self.doc.text_reports(&articles, &templates)) else { return res };
         if edit {
+            let page = self.view.sel_page();
             let mut changed = false;
             let mut names: Vec<String> = Vec::new();
-            // tags by page and path (first: references and labels show the new tags afterwards)
-            if let Some(rep) = self.doc.apply_tag_rule() {
-                if !rep.renamed.is_empty() {
-                    changed = true;
-                    let shown: Vec<String> = rep.renamed.iter().take(2).map(|(a, b)| format!("{a} → {b}")).collect();
-                    names.push(format!("Kennzeichen {}", shown.join(", ")));
-                }
+            // tags by page and path (first: references and labels show the new tags afterwards); a kloxy project did it
+            // inside its edits
+            let renamed = match self.doc.apply_tag_rule() {
+                Some(rep) => rep.renamed,
+                None => std::mem::take(&mut self.doc.follow.tag_renames),
+            };
+            if !renamed.is_empty() {
+                changed = true;
+                let shown: Vec<String> = renamed.iter().take(2).map(|(a, b)| format!("{a} → {b}")).collect();
+                names.push(format!("Kennzeichen {}", shown.join(", ")));
             }
-            let rule = AksRule::default();
             let (auto, renames) = match self.doc.follow.chan.as_ref() {
                 Some(b) => (b.auto(&chan), b.renames(&chan)),
                 None => (vec![], vec![]),
@@ -352,9 +451,11 @@ impl Workspace {
             let mut fixes: Vec<TextFix> = auto.iter().filter_map(|i| chan.findings[*i].fix.as_ref()).flat_map(|f| f.1.clone()).collect();
             names.extend(fixes.iter().map(|f| f.text.lines().next().unwrap_or("").to_string()));
             // AKS renamed at the device: free texts with the old AKS follow (label in the principle …)
-            if let Some(s) = self.doc.session.as_ref() {
+            if !renames.is_empty() {
+                let sheets: Vec<(i64, Arc<kxmodel::Sheet>)> = self.doc.page_nums().into_iter().filter_map(|n| Some((n, self.doc.model(n)?))).collect();
+                let rule = AksRule::default();
                 for (old, new) in &renames {
-                    let more = s.aks_text_fixes(old, new, &rule);
+                    let more = aks_text_fixes(sheets.iter().map(|(n, m)| (*n, m.as_ref())), old, new, &rule);
                     if !more.is_empty() {
                         names.push(format!("{old} → {new} ({} Text{})", more.len(), if more.len() == 1 { "" } else { "e" }));
                         fixes.extend(more);
@@ -368,18 +469,16 @@ impl Workspace {
                 names.push(if lfix.len() == 1 { format!("Beschriftung „{}“", lfix[0].text) } else { format!("{} Beschriftungen", lfix.len()) });
                 fixes.extend(lfix);
             }
-            if !fixes.is_empty() {
-                if let Some(s) = self.doc.session.as_mut() {
-                    s.apply_text_fixes(&fixes);
-                }
-                changed = true;
-            }
-            // cross-references: contact mirrors and reference places right after moving, not only when saving
-            if let Some(s) = self.doc.session.as_mut() {
-                let n = s.refresh_cross_refs().unwrap_or(0) + s.refresh_contact_mirror().unwrap_or(0);
-                if n > 0 {
-                    changed = true;
-                    names.push(format!("{n} Verweis{}", if n == 1 { "" } else { "e" }));
+            // the texts, then cross references and contact mirrors right after moving, not only when saving
+            let done = self.doc.edit_plant(page, true, |s, _| {
+                let set = apply_text_fixes(s, &fixes).applied;
+                Ok((set, kxmodel::references::follow_references(s)))
+            });
+            if let Ok(e) = done {
+                let (set, refs) = e.value;
+                changed |= set > 0 || refs > 0;
+                if refs > 0 {
+                    names.push(format!("{refs} Verweis{}", if refs == 1 { "" } else { "e" }));
                 }
             }
             // reports again when something changed; afterwards they are current until the labels change something
@@ -391,58 +490,15 @@ impl Workspace {
                 }
                 stale = false;
             }
-            // text groups at the principle symbol and data point circles (sidecar): remember the state for undo first
+            // text groups at the principle symbol, data point circles and reference texts (the plant model)
             let mut note: Option<String> = None;
-            if self.doc.kp.as_ref().is_some_and(|k| !k.plant.princ_labels.is_empty() || !k.plant.dp_marks.is_empty()) {
-                self.doc.mark_side();
-                let ptpls = princ_templates();
-                let mut side_changed = false;
-                let wanted: HashMap<String, Vec<(String, String)>> = match (self.doc.kp.as_ref(), cat.as_ref()) {
-                    (Some(k), Some(c)) => k.plant.dp_marks.iter().map(|m| (m.aks.to_ascii_uppercase(), kxsdk::principle::marks::wanted(&k.plant, c, &m.aks))).collect(),
-                    _ => HashMap::new(),
-                };
-                if let (Some(s), Some(kp)) = (self.doc.session.as_mut(), self.doc.kp.as_mut()) {
-                    if !kp.plant.dp_marks.is_empty() {
-                        let before = kp.plant.dp_marks.clone();
-                        let rep = kxsdk::principle::marks::follow(s, &mut kp.plant.dp_marks, &wanted);
-                        side_changed |= kp.plant.dp_marks != before;
-                        changed |= rep.changed > 0;
-                        stale |= rep.changed > 0;
-                        note = rep.notes.first().cloned();
-                    }
-                    if !kp.plant.princ_labels.is_empty() {
-                        let before = kp.plant.princ_labels.clone();
-                        let mut labs = std::mem::take(&mut kp.plant.princ_labels);
-                        let vals = label::collect_values(s, &kp.plant, &chan, &articles, &labs, &renames);
-                        let rep = label::follow(s, &mut labs, &ptpls, &vals, &renames);
-                        side_changed |= labs != before;
-                        if rep.changed > 0 {
-                            changed = true;
-                            stale = true;
-                            names.push("Beschriftung im Prinzipschema".into());
-                        }
-                        note = rep.notes.first().cloned().or(note);
-                        // reference texts at the electrical device ("/3.4"): one record per linked device, then update
-                        let links = kxsdk::principle::xrefs::links(s, &chan, &labs);
-                        let before = kp.plant.elec_refs.clone();
-                        let mut recs = std::mem::take(&mut kp.plant.elec_refs);
-                        kxsdk::principle::xrefs::sync_elec(s, &links, &mut recs);
-                        let evals = kxsdk::principle::xrefs::elec_values(s, &links);
-                        let rep = label::follow(s, &mut recs, &[kxsdk::principle::xrefs::elec_template()], &evals, &[]);
-                        side_changed |= recs != before;
-                        kp.plant.elec_refs = recs;
-                        if rep.changed > 0 {
-                            changed = true;
-                            stale = true;
-                            names.push("Verweis ins Prinzip".into());
-                        }
-                        kp.plant.princ_labels = labs;
-                    }
-                }
-                if side_changed {
-                    if let Err(e) = crate::plant::io::save_kp(self) {
-                        note = Some(e);
-                    }
+            if self.doc.need_cat() {
+                let done = self.doc.edit_plant(page, true, |s, plant| Ok(follow_plant(s, plant, &chan, &articles, cat.as_ref(), &renames)));
+                if let Ok(e) = done {
+                    changed |= e.value.changed;
+                    stale |= e.value.stale;
+                    names.extend(e.value.names);
+                    note = e.value.note;
                 }
             }
             if changed {
@@ -464,6 +520,7 @@ impl Workspace {
                 res.message = n;
             }
         }
+        self.doc.follow.tag_renames.clear();
         self.doc.follow.chan = Some(ChanBaseline::new(&chan));
         self.doc.follow.labels = Some(LabelBaseline::new(&labels));
         self.doc.follow.gen = self.doc.gen;

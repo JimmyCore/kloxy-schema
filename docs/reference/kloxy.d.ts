@@ -465,7 +465,7 @@ declare const kx: {
     skip_rows?: number[];
   }): any;
   /**
-   * Liest die Listen des Projekts. Ohne 'kind': Listenarten, eigene Listen der Firma und des Projekts ('own_lists'), Listenblätter und ob deren Zeilen für alle Einträge reichen. Mit 'kind' (geraete, stueck, klemmen, kabel, eingabe, bauteile, anlagen, adern, verbindungen, datenpunkte oder die Kennung einer eigenen Liste): Kopf, welche Spalten sich ändern lassen ('editable' mit 'field') und die Zeilen mit 'syms' (die Geräte der Zeile) und Blatt. 'query' filtert nach Wörtern in den Zellen (höchstens 60 Zeilen). 'definition': true gibt dazu die Definition der Liste (Quelle, Filter, Gruppen, Sortierung, Spalten).
+   * Liest die Listen des Projekts. Ohne 'kind': Listenarten, eigene Listen der Firma und des Projekts ('own_lists'), Listenblätter und ob deren Zeilen für alle Einträge reichen. Mit 'kind' (geraete, stueck, klemmen, kabel, eingabe, bauteile, anlagen, adern, verbindungen, datenpunkte oder die Kennung einer eigenen Liste): Kopf, welche Spalten sich ändern lassen ('editable' mit 'field') und die Zeilen mit 'syms' (die Geräte der Zeile), Blatt und in der Kabelliste 'cable' (das Kabel, auch ohne Symbol). 'query' filtert nach Wörtern in den Zellen (höchstens 60 Zeilen). 'definition': true gibt dazu die Definition der Liste (Quelle, Filter, Gruppen, Sortierung, Spalten).
    */
   read_list(args?: {
     /**
@@ -482,26 +482,86 @@ declare const kx: {
     query?: string;
   }): any;
   /**
-   * Setzt in Zeilen einer Liste einen Wert, wie im Reiter Listen: 'typ' (Artikel: Geräteliste, Stückliste mit allen Geräten des Typs, Klemmenplan), 'bezeichnung' (Geräteliste) oder 'klemme' (Klemmennummer im Klemmenplan). Alle Geräte aus 'syms' bekommen denselben Wert. Verschiedene Werte je Zeile in einem Aufruf: 'cells' mit je field, syms, value (z. B. alle fehlenden Artikel). Lässt sich eine Zelle nicht setzen, ändert sich nichts und die Antwort nennt sie. Die Listenblätter folgen. Geht in den Vorschlag.
+   * Setzt in Zeilen einer Liste einen Wert, wie im Reiter Listen: 'typ' (Artikel: Geräteliste, Stückliste mit allen Geräten des Typs, Klemmenplan), 'bezeichnung' (Geräteliste), 'klemme' (Klemmennummer im Klemmenplan) oder in kloxy-Projekten die Daten eines Kabels ('cable_length', 'cable_from', 'cable_to', 'cable_laying', 'cable_purpose', 'cable_text', 'cable_cores', 'cable_cross_section', 'cable_shielded', 'cable_diameter'; mit 'cable' der Zeile, auch ohne Symbol). Alle Geräte aus 'syms' bekommen denselben Wert. Verschiedene Werte je Zeile in einem Aufruf: 'cells' mit je field, syms oder cable, value (z. B. alle fehlenden Artikel). Lässt sich eine Zelle nicht setzen, ändert sich nichts und die Antwort nennt sie. Die Listenblätter folgen. Geht in den Vorschlag.
    */
   set_list_cells(args?: {
+    /**
+     * 'cable' der Zeile aus read_list (Kabelliste); nötig für die Felder cable_…
+     */
+    cable?: number;
     /**
      * mehrere Zellen in einem Schritt, jede mit eigenem Wert (statt field/syms/value)
      */
     cells?: {
-      field: "typ" | "bezeichnung" | "klemme";
       /**
-       * 'syms' der Zeile aus read_list
+       * 'cable' der Zeile aus read_list (Kabelliste)
        */
-      syms: number[];
+      cable?: number;
+      field: "typ" | "bezeichnung" | "klemme" | "cable_text" | "cable_cores" | "cable_cross_section" | "cable_shielded" | "cable_diameter" | "cable_from" | "cable_to" | "cable_length" | "cable_laying" | "cable_purpose";
+      /**
+       * 'syms' der Zeile aus read_list; leer bei einem Kabel ohne Symbol
+       */
+      syms?: number[];
       value: string;
     }[];
-    field?: "typ" | "bezeichnung" | "klemme";
+    field?: "typ" | "bezeichnung" | "klemme" | "cable_text" | "cable_cores" | "cable_cross_section" | "cable_shielded" | "cable_diameter" | "cable_from" | "cable_to" | "cable_length" | "cable_laying" | "cable_purpose";
     /**
      * 'syms' der Zeilen aus read_list
      */
     syms?: number[];
     value?: string;
+  }): any;
+  /**
+   * Legt in kloxy-Projekten Kabel an, die noch kein Symbol haben (wie «+ Kabel» in der Kabelliste), mit ihren Daten: je Kabel 'tag' (leer = nächste freie W-Nummer), Anlage und Ort ('plant', 'place'; beide leer = die des Blatts 'page') und 'data' mit je field und value ('typ' für den Kabeltyp, 'cable_length', 'cable_from', 'cable_to' … wie bei set_list_cells). Alle in einem Schritt; wird eines abgelehnt, entsteht keines. Gibt die 'cable' der neuen Kabel. Geht in den Vorschlag.
+   */
+  add_cables(args: {
+    cables: {
+      /**
+       * Daten des Kabels: je 'field' (typ oder cable_…) und 'value'
+       */
+      data?: {
+        field: "typ" | "bezeichnung" | "klemme" | "cable_text" | "cable_cores" | "cable_cross_section" | "cable_shielded" | "cable_diameter" | "cable_from" | "cable_to" | "cable_length" | "cable_laying" | "cable_purpose";
+        value: string;
+      }[];
+      /**
+       * Blatt, dessen Anlage und Ort das Kabel bekommt; fehlt = das Blatt des Auftrags
+       */
+      page?: number;
+      /**
+       * Ort ohne '+'
+       */
+      place?: string;
+      /**
+       * Anlage ohne '='; mit 'place' leer: die des Blatts 'page'
+       */
+      plant?: string;
+      /**
+       * Kennzeichen ohne '-', z. B. W12; leer = nächste freie W-Nummer an Anlage und Ort
+       */
+      tag?: string;
+    }[];
+  }): any;
+  /**
+   * Benennt in kloxy-Projekten ein Kabel um ('cable' aus read_list kabel, 'tag' ohne '-'); Kabelsymbol und Adern auf den Blättern folgen. Ein Kennzeichen, das es an Anlage und Ort schon gibt, wird abgelehnt. Geht in den Vorschlag.
+   */
+  rename_cable(args: {
+    /**
+     * 'cable' der Zeile aus read_list (Kabelliste)
+     */
+    cable: number;
+    /**
+     * neues Kennzeichen ohne '-', z. B. W12
+     */
+    tag: string;
+  }): any;
+  /**
+   * Löscht in kloxy-Projekten Kabel ('cables': die 'cable' aus read_list kabel), mit Kabelsymbol und Adern auf den Blättern; die Leitungen bleiben. Die Antwort nennt die gezeichneten. Geht in den Vorschlag.
+   */
+  delete_cables(args: {
+    /**
+     * 'cable' der Zeilen aus read_list (Kabelliste)
+     */
+    cables: number[];
   }): any;
   /**
    * Legt ein Listenblatt an ('kind': inhalt, stueck, klemmen, kabel; mit Vorlage der Firma) oder hängt mit 'fill': true Blätter an, bis die Zeilen aller Listen reichen (read_list ohne 'kind' zeigt, wo sie fehlen). Geht in den Vorschlag.
@@ -522,7 +582,7 @@ declare const kx: {
     title?: string;
   }): any;
   /**
-   * Liest das Projekt (die Projektdatei neben dem Schema). Ohne 'what': Nummer, Name und Zahlen. Mit 'what': parties (Beteiligte mit Rolle und Ansprechpartnern, dazu die möglichen Rollen), plants (Anlagen mit Gewerk, Stand und wer welche Leistung übernimmt), spaces (Gebäude, Geschosse, Räume), offers, orders oder attributes (mit 'of': project, =H12 oder Raumcode: die Merkmale der Firma und ihre Werte).
+   * Liest das Projekt (die Projektdatei neben dem Schema). Ohne 'what': Nummer, Name und Zahlen. Mit 'what': parties (Beteiligte mit Rolle und Ansprechpartnern, dazu die möglichen Rollen), plants (Anlagen mit Gewerk, Stand und wer welche Leistung übernimmt), spaces (Gebäude, Geschosse, Räume), offers, orders, documents (Dokumente mit Nummer, Revision, Stand und je Beteiligtem die Revision, die er hat, 'outdated' wenn es eine neuere gibt), issues (Planversand: an wen, wann, welche Dokumente in welcher Revision) oder attributes (mit 'of': project, =H12 oder Raumcode: die Merkmale der Firma und ihre Werte).
    */
   read_project(args?: {
     /**
@@ -530,7 +590,7 @@ declare const kx: {
      */
     of?: string;
     /**
-     * parties, plants, spaces, offers, orders oder attributes; leer = Übersicht
+     * parties, plants, spaces, offers, orders, documents, issues oder attributes; leer = Übersicht
      */
     what?: string;
   }): any;

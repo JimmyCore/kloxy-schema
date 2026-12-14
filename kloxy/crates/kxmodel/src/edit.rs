@@ -8,7 +8,7 @@
 //! Rules (nothing beside the sheet, no nets joined by moving …) are not checked here: the layer above checks the whole
 //! step after it ran and rolls it back.
 
-use crate::{Align, ElementId, Field, Sheet, SheetId, TagId, P};
+use crate::{Align, CableAttrs, CableId, Core, ElementId, Field, Sheet, SheetId, TagId, P};
 
 /// Colour as red, green, blue.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -322,6 +322,10 @@ pub enum Edit {
     /// device's strip, a contact goes to it and its contact mirror, a core to its cable, another part symbol shows its
     /// tag. A cable symbol shows only a cable, every other symbol only a device.
     Link { sheet: SheetId, view: ElementId, to: TagId },
+    /// Splits a terminal strip: the further terminal `terminal` (a part symbol of a strip) and the terminals `rest` of the
+    /// same strip, all on this sheet, become a strip of their own named `tag`; `terminal` is its main symbol and the
+    /// others belong to it. The numbers of the terminals stay.
+    SplitStrip { sheet: SheetId, terminal: ElementId, rest: Vec<ElementId>, tag: String },
     /// The article (type) of a device.
     SetArticle { sheet: SheetId, device: ElementId, article: String },
     /// The name of a pin (`1`, `13`, `L1`), as lists and cross references read it.
@@ -335,6 +339,40 @@ pub enum Edit {
     /// The numbered free text `number` (1 to 9) the project keeps for the device that `device` (any of its parts) is part
     /// of, as lists read it; the text field of that number on the symbol shows it too.
     SetNumberedText { sheet: SheetId, device: ElementId, number: u8, text: String },
+    /// Locks (`on`) or unlocks elements for the user: a locked element is neither moved, changed nor deleted until it
+    /// is free again. A device locks as a whole when one of its parts is named; the form is locked by its nature and
+    /// stays as it is.
+    SetLock { sheet: SheetId, ids: Vec<ElementId>, on: bool },
+    /// The cable core that carries the conductor `conductor` (any of its pieces); `None` takes it off. EWF draws a core
+    /// as a core symbol on the conductor and refuses this.
+    SetCore { sheet: SheetId, conductor: ElementId, core: Option<crate::CoreRef> },
+    /// Links the PLC box `view` (any of its parts) with the channel row `row`, which may lie on another sheet: the box
+    /// takes the tag of the row's card, its address, texts and terminals, each shows where the other is. Earlier partners
+    /// of both are released. With `None` the box or channel row `view` is released from its partner (a box loses what it
+    /// took from the channel, a row keeps its own).
+    LinkChannel { sheet: SheetId, view: ElementId, row: Option<crate::PlacementId> },
+    /// The symbol `row`, just placed, becomes channel `index` of the card `card`: it shows `address` and the terminal
+    /// names `pins`. The order of the channels of a card is the order of their `index`.
+    SeatChannel { sheet: SheetId, row: ElementId, card: crate::PlacementId, index: u16, address: String, pins: Vec<String> },
+    /// Makes the principle symbol `view` (a symbol without a kind that draws pipe connections) a part symbol of the
+    /// device of the main symbol `master`: it shares the tag, shows the location of the main symbol, its article and the
+    /// numbered texts 1 to 3 of the device. A symbol that is a part of a device already moves to the new one.
+    LinkPrinciple { sheet: SheetId, view: ElementId, master: crate::PlacementId },
+    /// Takes the link of a principle symbol away again: it keeps its kind but has no device, no main symbol and no
+    /// texts of the device; its fields are empty.
+    UnlinkPrinciple { sheet: SheetId, view: ElementId },
+    /// Adds text fields to the symbol `view` (any of its parts): each shows what that field of the symbol shows (the
+    /// tag, the location of the main symbol with a slash, the article, a numbered text) and stands with its lower left
+    /// corner at `at`. A field the symbol has already is left as it is.
+    AddFields { sheet: SheetId, view: ElementId, fields: Vec<NewField> },
+}
+
+/// A text field to add to a symbol: which one (tag, location, article or numbered text 1 to 3), where and how big.
+#[derive(Clone, Debug, PartialEq)]
+pub struct NewField {
+    pub field: Field,
+    pub at: P,
+    pub size: f64,
 }
 
 impl Edit {
@@ -363,12 +401,20 @@ impl Edit {
             | Edit::SetTag { sheet, .. }
             | Edit::RenameDevice { sheet, .. }
             | Edit::Link { sheet, .. }
+            | Edit::SplitStrip { sheet, .. }
             | Edit::SetArticle { sheet, .. }
             | Edit::SetPinName { sheet, .. }
             | Edit::SetDeviceText { sheet, .. }
             | Edit::SetFreeText { sheet, .. }
             | Edit::SetText { sheet, .. }
-            | Edit::SetNumberedText { sheet, .. } => *sheet,
+            | Edit::SetNumberedText { sheet, .. }
+            | Edit::LinkPrinciple { sheet, .. }
+            | Edit::UnlinkPrinciple { sheet, .. }
+            | Edit::AddFields { sheet, .. }
+            | Edit::SetLock { sheet, .. }
+            | Edit::SetCore { sheet, .. }
+            | Edit::LinkChannel { sheet, .. }
+            | Edit::SeatChannel { sheet, .. } => *sheet,
         }
     }
 }
@@ -474,12 +520,30 @@ pub enum SheetEdit {
     SetPlace { sheets: Vec<SheetId>, plant: Option<String>, place: Option<String> },
     /// Copies a sheet with its devices as new sheet `number` named `title`. `swaps` replace whole words in every text of
     /// the copy and in the numbered texts of its devices ([`crate::words::swap_words`]); a tag that starts with the
-    /// number of the sheet takes the new one. The devices are placed anew: a tag of a device already in the project is
-    /// that device, links go only to devices copied along.
-    Copy { sheet: SheetId, number: i64, title: String, swaps: Vec<(String, String)> },
+    /// number of the sheet takes the new one, and so does one that starts with the number of a sheet in `along` (old →
+    /// new, the sheets copied together with this one). The devices are placed anew: a tag of a device already in the
+    /// project is that device, links go only to devices copied along.
+    Copy { sheet: SheetId, number: i64, title: String, swaps: Vec<(String, String)>, along: Vec<(i64, i64)> },
+    /// Gives a sheet another number: the path texts, locations and cross references that show the number follow. A number
+    /// that is taken or out of range is refused.
+    Renumber { sheet: SheetId, number: i64 },
     /// Pairs all break points of the project again ([`crate::breaks::pair`]) and writes on each the location of its
     /// counterpart on the other sheet.
     LinkBreaks,
+}
+
+/// A change of the register of a project that no sheet has to hold: cables, drawn or not.
+#[derive(Clone, Debug, PartialEq)]
+pub enum RegisterEdit {
+    /// A new cable `tag` in `plant` and `place` with the data `attrs`, not drawn yet. A tag another device or cable has
+    /// there is refused.
+    AddCable { tag: String, plant: String, place: String, attrs: CableAttrs },
+    /// The data of a cable and of its single cores become `attrs` and `cores`.
+    SetCable { cable: CableId, attrs: CableAttrs, cores: Vec<Core> },
+    /// The tag of a cable; every view of it shows the new one. A tag another device or cable has is refused.
+    RenameCable { cable: CableId, tag: String },
+    /// Deletes a cable with its views on every sheet (cable symbol and cores); the wires stay.
+    DeleteCable { cable: CableId },
 }
 
 /// A sheet of the book.
@@ -495,14 +559,32 @@ pub trait Book {
     fn sheets(&self) -> Vec<SheetInfo>;
     /// The id of sheet `number`, read first when it was not read yet.
     fn open_sheet(&mut self, number: i64) -> Option<SheetId>;
+    /// The id of sheet `number` when the book has it, without reading anything.
+    fn sheet_of(&self, number: i64) -> Option<SheetId>;
+    /// Is sheet `number` a principle diagram (the choice of the person counts first, then the title, then the drawing)?
+    fn is_principle(&self, number: i64) -> bool;
+    /// The tag of placement `sym` as sheet `page` shows it, one line (`-K1`), or `Sym 12` when it has none.
+    fn tag_of(&self, sym: crate::PlacementId, page: i64) -> String;
     /// The head data of a sheet.
     fn head(&self, sheet: SheetId) -> Option<HeadData>;
+    /// What a new sheet takes to be drawn on the form of `sheet` (frame, title block, data fields); [`Book::form`] is the
+    /// same form as the layout the lists are placed on.
+    fn form_definition(&mut self, sheet: SheetId) -> Option<std::sync::Arc<FormDef>>;
+    /// The form the sheet is drawn on, with the list areas the project keeps for it.
+    fn form(&self, sheet: SheetId) -> Option<crate::form::layout::Form>;
     /// The break points of the project on its sheets.
     fn break_points(&self) -> Vec<crate::breaks::BreakPoint>;
     /// Applies `edit`; gives the new sheet of [`SheetEdit::Add`].
     fn apply_sheet(&mut self, edit: &SheetEdit) -> Result<Option<SheetId>, EditError>;
+    /// Applies `edit`; gives the new cable of [`RegisterEdit::AddCable`].
+    fn apply_register(&mut self, edit: &RegisterEdit) -> Result<Option<CableId>, EditError>;
     /// The devices of the project with all their placements.
     fn devices(&self) -> std::sync::Arc<crate::Devices>;
+    /// The cabinet views of the project and the dimensions of its device types; the sheets that carry a view are read
+    /// first when they were not read yet.
+    fn cabinets(&mut self) -> crate::Cabinets;
+    /// Applies `edit` on the cabinet views.
+    fn apply_cabinet(&mut self, edit: &crate::CabinetEdit) -> Result<(), EditError>;
 }
 
 /// A whole schematic: its book of sheets and the store that changes them.
@@ -517,6 +599,20 @@ pub trait History {
     fn mark(&self) -> Self::Mark;
     /// What changed from `mark` to now.
     fn since(&self, mark: &Self::Mark) -> Self::Step;
+    /// Are the two marks the same state? A sheet that was only read in between does not count as a change.
+    fn same_state(a: &Self::Mark, b: &Self::Mark) -> bool;
+    /// All the way back to `mark`, also what counts as unsaved: afterwards nothing is to save that was not at the mark.
+    fn rewind(&mut self, mark: Self::Mark);
+    /// What happened since `mark` as operations of the model: sheets new, gone or renamed, the operations per sheet.
+    fn changes_since(&self, mark: &Self::Mark) -> Vec<crate::op::Change>;
+    /// The sheets (number, title) at `mark`.
+    fn sheets_at(mark: &Self::Mark) -> Vec<(i64, String)>;
+    /// The model of sheet `page` at `mark`; `None` for a sheet that did not exist then.
+    fn model_at(&self, mark: &Self::Mark, page: i64) -> Option<std::sync::Arc<Sheet>>;
+    /// The sheets that changed since `mark`, ascending, also those that came; not those that went.
+    fn changed_pages(&self, mark: &Self::Mark) -> Vec<i64>;
+    /// After a change was taken back: whatever is exactly as at `mark` is no longer marked as changed.
+    fn settle(&mut self, _mark: &Self::Mark) {}
 }
 
 /// What changed between two states of a store, by id. `revert` goes back, `apply` forward. Both keep what someone else
@@ -527,6 +623,9 @@ pub trait Undo<S: ?Sized> {
     fn apply(&self, store: &mut S) -> usize;
     /// What the change did, as operations of the model.
     fn changes(&self) -> Vec<crate::op::Change>;
+    /// The elements the change made new, deleted or changed, per sheet number; a sheet it brought or took with all of its
+    /// elements.
+    fn touched(&self) -> Vec<(i64, ElementId)>;
     fn is_empty(&self) -> bool;
 }
 
@@ -597,12 +696,19 @@ mod tests {
             Edit::Swap { sheet: s, device: e, symbol: Symbol::Named("ETR016".into()) },
             Edit::Redraw { sheet: s, device: e, symbol: Symbol::Named("ETR016".into()) },
             Edit::Link { sheet: s, view: e, to: TagId::Device(crate::DeviceId::from_i64(1)) },
+            Edit::SplitStrip { sheet: s, terminal: e, rest: vec![e], tag: "-X5".into() },
             Edit::SetArticle { sheet: s, device: e, article: "A9F".into() },
             Edit::SetPinName { sheet: s, pin: e, name: "13".into() },
             Edit::SetDeviceText { sheet: s, device: e, field: Field::Desc, text: "Pumpe".into() },
             Edit::SetFreeText { sheet: s, text: e, to: "b".into() },
             Edit::SetText { sheet: s, text: e, to: "c".into() },
             Edit::SetNumberedText { sheet: s, device: e, number: 1, text: "d".into() },
+            Edit::SetLock { sheet: s, ids: vec![e], on: true },
+            Edit::LinkChannel { sheet: s, view: e, row: Some(crate::PlacementId::from_i64(2)) },
+            Edit::SeatChannel { sheet: s, row: e, card: crate::PlacementId::from_i64(3), index: 0, address: "AS1.Slot00.DI00".into(), pins: vec!["1".into()] },
+            Edit::LinkPrinciple { sheet: s, view: e, master: crate::PlacementId::from_i64(4) },
+            Edit::UnlinkPrinciple { sheet: s, view: e },
+            Edit::AddFields { sheet: s, view: e, fields: vec![NewField { field: Field::Tag, at: [0.0, 0.0], size: 9.0 }] },
         ];
         assert!(all.iter().all(|x| x.sheet() == s));
     }

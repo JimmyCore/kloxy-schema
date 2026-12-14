@@ -4,6 +4,7 @@ mod attribute;
 mod bearbeiten;
 mod fakten;
 mod firma;
+mod formulare;
 mod groups;
 mod index;
 mod invariants;

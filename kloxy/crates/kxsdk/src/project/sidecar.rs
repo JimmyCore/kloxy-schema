@@ -97,9 +97,10 @@ pub struct KProject {
     /// Path rule: keep cables sequential (otherwise by path like devices, `290W5`)
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub tag_cables_serial: bool,
-    /// PLC hardware: stations, modules in slots, channel assignment (`kxplc`)
-    #[serde(default, skip_serializing_if = "kxplc::PlcProject::is_empty")]
-    pub plc: kxplc::PlcProject,
+    /// What the project keeps of its PLC besides the drawing and the seats (`kxplc::record`). A file of the earlier shape,
+    /// which kept the whole station data, is read into the same record.
+    #[serde(default, deserialize_with = "plc_record", skip_serializing_if = "kxmodel::PlcRecord::is_empty")]
+    pub plc: kxmodel::PlcRecord,
     /// Terminal plan in the order of insertion (like EWF) instead of by strip and number
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub terminals_ewf_order: bool,
@@ -118,6 +119,16 @@ pub struct KProject {
     /// cards plugged into a slot of a carrier device
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub seats: Vec<Seat>,
+}
+
+/// The PLC record of a project file: the record as it is kept now, or the station data of the earlier shape converted to it.
+fn plc_record<'de, D: serde::Deserializer<'de>>(d: D) -> Result<kxmodel::PlcRecord, D::Error> {
+    let value = serde_json::Value::deserialize(d)?;
+    if let Ok(rec) = serde_json::from_value::<kxmodel::PlcRecord>(value.clone()) {
+        return Ok(rec);
+    }
+    let legacy: kxplc::PlcProject = serde_json::from_value(value).map_err(serde::de::Error::custom)?;
+    Ok(kxplc::record::record_of_legacy(&legacy, &[]))
 }
 
 /// An add-on of the device type `typ` (id) mounted on `carrier`.
@@ -312,29 +323,7 @@ impl KProject {
 
     /// Default attributes, filled with what the schema already shows.
     pub fn defaults(s: &Session, first_page: i64) -> KProject {
-        let h = s.project_header();
-        let mut attributes = vec![
-            Attribute { label: "Projektnummer".into(), value: h[0].clone(), target: Target::Header(0) },
-            Attribute { label: "Projektname".into(), value: h[1].clone(), target: Target::Header(1) },
-            Attribute { label: "Zusatz / Web".into(), value: h[2].clone(), target: Target::Header(2) },
-            Attribute { label: "Kunde".into(), value: String::new(), target: Target::None },
-        ];
-        let ff = s.free_fields(first_page);
-        for (label, keys) in [("Bearbeiter", &["Bearb.", "Bearbeitet"][..]), ("Geprüft", &["Gepr.", "Geprüft"][..]), ("Norm", &["Norm"][..])] {
-            let f = ff.iter().find(|f| keys.contains(&f.label.as_str()));
-            attributes.push(Attribute {
-                label: label.into(),
-                value: f.map(|f| f.text.clone()).unwrap_or_default(),
-                target: f.map(|f| Target::Field { rect: f.rect, label: f.label.clone() }).unwrap_or_default(),
-            });
-        }
-        if s.project().is_none() {
-            for a in attributes.iter_mut() {
-                if matches!(a.target, Target::Header(_)) {
-                    a.target = Target::None;
-                }
-            }
-        }
+        let attributes = default_attributes(&s.project_header(), &s.free_fields(first_page), s.project().is_some());
         KProject { version: 1, schema: schema_path(s).and_then(|p| p.file_name().map(|n| n.to_string_lossy().to_string())).unwrap_or_default(), attributes, ..Default::default() }
     }
 
@@ -343,6 +332,33 @@ impl KProject {
         crate::project::sheetkind::apply(self, s);
         apply_attributes(&self.attributes, s)
     }
+}
+
+/// The attributes a project starts with: its three header texts, the customer, and the fields of the form that are
+/// labelled as author, checker and standard. Without a project there is no header to write to.
+pub fn default_attributes(header: &[String; 3], free: &[kxmodel::form::FreeField], is_project: bool) -> Vec<Attribute> {
+    let mut attributes = vec![
+        Attribute { label: "Projektnummer".into(), value: header[0].clone(), target: Target::Header(0) },
+        Attribute { label: "Projektname".into(), value: header[1].clone(), target: Target::Header(1) },
+        Attribute { label: "Zusatz / Web".into(), value: header[2].clone(), target: Target::Header(2) },
+        Attribute { label: "Kunde".into(), value: String::new(), target: Target::None },
+    ];
+    for (label, keys) in [("Bearbeiter", &["Bearb.", "Bearbeitet"][..]), ("Geprüft", &["Gepr.", "Geprüft"][..]), ("Norm", &["Norm"][..])] {
+        let f = free.iter().find(|f| keys.contains(&f.label.as_str()));
+        attributes.push(Attribute {
+            label: label.into(),
+            value: f.map(|f| f.text.clone()).unwrap_or_default(),
+            target: f.map(|f| Target::Field { rect: f.rect, label: f.label.clone() }).unwrap_or_default(),
+        });
+    }
+    if !is_project {
+        for a in attributes.iter_mut() {
+            if matches!(a.target, Target::Header(_)) {
+                a.target = Target::None;
+            }
+        }
+    }
+    attributes
 }
 
 /// Writes attributes (project or company) into the schema.
@@ -507,5 +523,19 @@ mod tests {
         assert_eq!(back.options_of(a), kp.options_of(a));
         assert!(kp.set_option(a, "stoermeldung", false, &[]) && kp.set_option(a, "port=mbus", false, &[]));
         assert!(kp.device_options.is_empty(), "nothing left: no entry");
+    }
+
+    #[test]
+    fn a_project_file_of_the_earlier_plc_shape_reads_as_the_record_and_is_saved_as_such() {
+        let old = r#"{"version":1,"schema":"x.ewf","attributes":[],"plc":{"stations":[{"id":1,"tag":"-A1","family":"saia.pcd2","head":"PCD2.M4560","bus_addr":5,
+            "modules":[{"slot":2,"typ":"PCD2.W340","settings":{"term":"on"},"sym":9}],"uses":[{"slot":2,"channel":"E1","dp":"a","signal":"Pt1000"}]}]}}"#;
+        let kp: KProject = serde_json::from_str(old).expect("the earlier shape reads");
+        assert_eq!(kp.plc.stations.len(), 1);
+        assert_eq!((kp.plc.stations[0].bus_addr, kp.plc.cards.len(), kp.plc.uses[0].signal), (Some(5), 1, Some(kxmodel::Signal::Pt1000)));
+        let text = serde_json::to_string(&kp).unwrap();
+        assert!(text.contains("\"cards\"") && !text.contains("\"family\""), "{text}");
+        assert_eq!(serde_json::from_str::<KProject>(&text).unwrap().plc, kp.plc, "the new shape reads back the same");
+        let none: KProject = serde_json::from_str(r#"{"version":1,"schema":"x","attributes":[]}"#).unwrap();
+        assert!(none.plc.is_empty() && !serde_json::to_string(&none).unwrap().contains("plc"));
     }
 }

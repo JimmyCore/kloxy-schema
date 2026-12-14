@@ -143,6 +143,6 @@ fn an_export_needs_a_form_takes_the_given_one_and_says_what_it_leaves_out() {
     assert!(report.notes.iter().any(|n| n.contains("Blattart")), "{:?}", report.notes);
     assert_eq!(template_from_ewd(&file).unwrap().form.map(|f| f.body), t.form.map(|f| f.body));
     // a form in a format EWF does not read
-    let alien = SheetTemplate { form: Some(kxkxp::file::FormRec { name: "X".into(), format: "svg".into(), body: String::new() }), ..bare };
+    let alien = SheetTemplate { form: Some(kxkxp::file::FormRec { name: "X".into(), format: "svg".into(), body: String::new(), list_areas: vec![] }), ..bare };
     assert!(template_to_ewd(&alien, None, &p.dir().join("Fremd.ewd")).is_err());
 }

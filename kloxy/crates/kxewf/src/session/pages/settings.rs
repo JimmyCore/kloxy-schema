@@ -3,7 +3,7 @@
 use crate::project::rec_index;
 use crate::raw::{Entry, Line, Record};
 use crate::session::Session;
-use kxmodel::form::{self, BookFacts, SheetFacts};
+use kxmodel::form::{BookFacts, SheetFacts};
 use std::collections::HashMap;
 
 /// Editable page data (Schemablatt-Einstellungen).
@@ -142,24 +142,7 @@ impl Session {
         for n in nums {
             self.ensure_loaded(n)?;
             let sheet = self.sheet_facts(n);
-            let updates: Vec<(usize, String)> = self.pages[&n]
-                .doc
-                .objects
-                .iter()
-                .enumerate()
-                .filter(|(_, o)| o.raw_kind().starts_with("Feld"))
-                .filter_map(|(i, o)| {
-                    let k = o.raw_get("kind")?;
-                    // path number above the path: "sheet.path" from the middle of the field (follows sheet number and division)
-                    let v = if k.trim() == "Pge_path" {
-                        let r = o.raw_nums("rect").filter(|r| r.len() >= 4)?;
-                        form::path_text(n, &self.pages[&n].doc.header(), r[0] + r[2] / 2.0)
-                    } else {
-                        form::field_text(k.trim(), sheet.as_ref()?, &book)?
-                    };
-                    (o.text().unwrap_or_default() != v).then_some((i, v))
-                })
-                .collect();
+            let updates = crate::formdef::field_updates(&self.pages[&n].doc, n, sheet.as_ref(), &book);
             if !updates.is_empty() {
                 let doc = self.doc_mut(n).unwrap();
                 let enc = doc.enc;
@@ -174,6 +157,11 @@ impl Session {
 
     /// Cross reference texts of interruption points (`sLge` = "/" + partner lage).
     pub fn refresh_cross_refs(&mut self) -> std::io::Result<usize> {
+        self.refresh_texts(kxmodel::references::cross_reference_fixes)
+    }
+
+    /// Sets the texts `wanted` says differ on every sheet, as the model of the sheets reads them; gives how many.
+    pub(crate) fn refresh_texts(&mut self, wanted: impl Fn(i64, &kxmodel::Sheet, &kxmodel::Devices) -> Vec<kxmodel::chantext::TextFix>) -> std::io::Result<usize> {
         if self.project().is_none() {
             return Ok(0);
         }
@@ -181,24 +169,15 @@ impl Session {
         for n in &nums {
             self.ensure_loaded(*n)?;
         }
-        let p = self.project().unwrap();
-        let lages: HashMap<kxmodel::PlacementId, String> = p.symbols().filter_map(|r| Some((crate::devices::placement_id(rec_index(r)), r.get_str("lage")?.trim().to_string()))).collect();
-        let mut updates = Vec::new();
-        for n in nums {
-            let Some(facts) = self.page_facts(n) else { continue };
-            // locked groups too: the channel rows of PLC cards are in the schematic that way
-            for g in &facts.all_groups {
-                // (points without counterpart keep their text, as EWF does;
-                // `fit_breaks` empties it for points set in by the user)
-                let Some(lage) = g.link.and_then(|r| lages.get(&r)) else { continue };
-                let want = format!("/{lage}");
-                updates.extend(g.lge.iter().filter(|(_, t)| *t != want).map(|(i, _)| (n, *i, want.clone())));
+        let devices = self.devices();
+        let fixes: Vec<kxmodel::chantext::TextFix> = nums.iter().filter_map(|n| Some(wanted(*n, self.model(*n)?.as_ref(), &devices))).flatten().collect();
+        for f in &fixes {
+            if self.model(f.page).is_some_and(|m| m.field_of(f.obj) == Some(&kxmodel::Field::Source)) {
+                self.set_derived_text(f.page, f.obj, &f.text);
+            } else {
+                self.set_object_text(f.page, f.obj, &f.text);
             }
         }
-        let changed = updates.len();
-        for (n, i, t) in updates {
-            self.set_object_text(n, i, &t);
-        }
-        Ok(changed)
+        Ok(fixes.len())
     }
 }

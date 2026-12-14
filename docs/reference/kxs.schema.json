@@ -276,6 +276,17 @@
             ],
             "description": "IEC 60757 code (`BU`, `GNYE`)"
           },
+          "core": {
+            "anyOf": [
+              {
+                "$ref": "#/definitions/Known_for_CoreRefRec"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "the cable core that carries the conductor"
+          },
           "cross_section_mm2": {
             "anyOf": [
               {
@@ -332,6 +343,24 @@
         },
         "required": [
           "name"
+        ],
+        "type": "object"
+      },
+      "CoreRefRec": {
+        "additionalProperties": false,
+        "description": "A core of a cable of the register: the id of the cable and the name of the core.",
+        "properties": {
+          "cable": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "core": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "cable",
+          "core"
         ],
         "type": "object"
       },
@@ -1248,6 +1277,10 @@
                   "wire"
                 ],
                 "type": "string"
+              },
+              "user_lock": {
+                "description": "locked by the user (`Edit::SetLock`)",
+                "type": "boolean"
               }
             },
             "required": [
@@ -1306,6 +1339,10 @@
                   "line"
                 ],
                 "type": "string"
+              },
+              "user_lock": {
+                "description": "locked by the user (`Edit::SetLock`)",
+                "type": "boolean"
               }
             },
             "required": [
@@ -1339,6 +1376,10 @@
                   "junction"
                 ],
                 "type": "string"
+              },
+              "user_lock": {
+                "description": "locked by the user (`Edit::SetLock`)",
+                "type": "boolean"
               }
             },
             "required": [
@@ -1398,6 +1439,10 @@
                   "text"
                 ],
                 "type": "string"
+              },
+              "user_lock": {
+                "description": "locked by the user (`Edit::SetLock`)",
+                "type": "boolean"
               }
             },
             "required": [
@@ -1450,6 +1495,10 @@
                   "shape"
                 ],
                 "type": "string"
+              },
+              "user_lock": {
+                "description": "locked by the user (`Edit::SetLock`)",
+                "type": "boolean"
               }
             },
             "required": [
@@ -1564,6 +1613,10 @@
                   "device"
                 ],
                 "type": "string"
+              },
+              "user_lock": {
+                "description": "locked by the user (`Edit::SetLock`), all parts together",
+                "type": "boolean"
               }
             },
             "required": [
@@ -1631,6 +1684,10 @@
                   "device_text"
                 ],
                 "type": "string"
+              },
+              "user_lock": {
+                "description": "locked by the user (`Edit::SetLock`)",
+                "type": "boolean"
               }
             },
             "required": [
@@ -1808,6 +1865,23 @@
           },
           "value": {
             "$ref": "#/definitions/CableEnd"
+          }
+        },
+        "required": [
+          "origin",
+          "value"
+        ],
+        "type": "object"
+      },
+      "Known_for_CoreRefRec": {
+        "additionalProperties": false,
+        "description": "A value with its origin.",
+        "properties": {
+          "origin": {
+            "$ref": "#/definitions/Origin"
+          },
+          "value": {
+            "$ref": "#/definitions/CoreRefRec"
           }
         },
         "required": [
@@ -3500,6 +3574,17 @@
             ],
             "description": "IEC 60757 code (`BU`, `GNYE`)"
           },
+          "core": {
+            "anyOf": [
+              {
+                "$ref": "#/definitions/Known_for_CoreRefRec"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "the cable core that carries the conductor"
+          },
           "cross_section_mm2": {
             "anyOf": [
               {
@@ -3556,6 +3641,24 @@
         },
         "required": [
           "name"
+        ],
+        "type": "object"
+      },
+      "CoreRefRec": {
+        "additionalProperties": false,
+        "description": "A core of a cable of the register: the id of the cable and the name of the core.",
+        "properties": {
+          "cable": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "core": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "cable",
+          "core"
         ],
         "type": "object"
       },
@@ -4439,6 +4542,13 @@
             "description": "the format of `body`; `ewf`: an EWF sheet with only the form, one character per byte",
             "type": "string"
           },
+          "list_areas": {
+            "description": "where lists go on this form, when the company set them; none = the area made from the drawing is used",
+            "items": {
+              "$ref": "#/definitions/ListArea"
+            },
+            "type": "array"
+          },
           "name": {
             "type": "string"
           }
@@ -4536,6 +4646,10 @@
                   "wire"
                 ],
                 "type": "string"
+              },
+              "user_lock": {
+                "description": "locked by the user (`Edit::SetLock`)",
+                "type": "boolean"
               }
             },
             "required": [
@@ -4594,6 +4708,10 @@
                   "line"
                 ],
                 "type": "string"
+              },
+              "user_lock": {
+                "description": "locked by the user (`Edit::SetLock`)",
+                "type": "boolean"
               }
             },
             "required": [
@@ -4627,6 +4745,10 @@
                   "junction"
                 ],
                 "type": "string"
+              },
+              "user_lock": {
+                "description": "locked by the user (`Edit::SetLock`)",
+                "type": "boolean"
               }
             },
             "required": [
@@ -4686,6 +4808,10 @@
                   "text"
                 ],
                 "type": "string"
+              },
+              "user_lock": {
+                "description": "locked by the user (`Edit::SetLock`)",
+                "type": "boolean"
               }
             },
             "required": [
@@ -4738,6 +4864,10 @@
                   "shape"
                 ],
                 "type": "string"
+              },
+              "user_lock": {
+                "description": "locked by the user (`Edit::SetLock`)",
+                "type": "boolean"
               }
             },
             "required": [
@@ -4852,6 +4982,10 @@
                   "device"
                 ],
                 "type": "string"
+              },
+              "user_lock": {
+                "description": "locked by the user (`Edit::SetLock`), all parts together",
+                "type": "boolean"
               }
             },
             "required": [
@@ -4919,6 +5053,10 @@
                   "device_text"
                 ],
                 "type": "string"
+              },
+              "user_lock": {
+                "description": "locked by the user (`Edit::SetLock`)",
+                "type": "boolean"
               }
             },
             "required": [
@@ -5104,6 +5242,23 @@
         ],
         "type": "object"
       },
+      "Known_for_CoreRefRec": {
+        "additionalProperties": false,
+        "description": "A value with its origin.",
+        "properties": {
+          "origin": {
+            "$ref": "#/definitions/Origin"
+          },
+          "value": {
+            "$ref": "#/definitions/CoreRefRec"
+          }
+        },
+        "required": [
+          "origin",
+          "value"
+        ],
+        "type": "object"
+      },
       "Known_for_String": {
         "additionalProperties": false,
         "description": "A value with its origin.",
@@ -5199,6 +5354,48 @@
         },
         "required": [
           "area"
+        ],
+        "type": "object"
+      },
+      "ListArea": {
+        "additionalProperties": false,
+        "description": "Where the rows of a list go on a sheet, and how a row looks.",
+        "properties": {
+          "header_gap": {
+            "description": "from the baseline of the header to the first row",
+            "format": "double",
+            "type": "number"
+          },
+          "header_size": {
+            "description": "text size of the header and of the rows",
+            "format": "double",
+            "type": "number"
+          },
+          "rect": {
+            "description": "x0, y0, x1, y1: the rows lie inside",
+            "items": {
+              "format": "double",
+              "type": "number"
+            },
+            "maxItems": 4,
+            "minItems": 4,
+            "type": "array"
+          },
+          "row_height": {
+            "format": "double",
+            "type": "number"
+          },
+          "size": {
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "header_gap",
+          "header_size",
+          "rect",
+          "row_height",
+          "size"
         ],
         "type": "object"
       },
@@ -8125,6 +8322,50 @@
   "forms.jsonl": {
     "$schema": "http://json-schema.org/draft-07/schema#",
     "additionalProperties": false,
+    "definitions": {
+      "ListArea": {
+        "additionalProperties": false,
+        "description": "Where the rows of a list go on a sheet, and how a row looks.",
+        "properties": {
+          "header_gap": {
+            "description": "from the baseline of the header to the first row",
+            "format": "double",
+            "type": "number"
+          },
+          "header_size": {
+            "description": "text size of the header and of the rows",
+            "format": "double",
+            "type": "number"
+          },
+          "rect": {
+            "description": "x0, y0, x1, y1: the rows lie inside",
+            "items": {
+              "format": "double",
+              "type": "number"
+            },
+            "maxItems": 4,
+            "minItems": 4,
+            "type": "array"
+          },
+          "row_height": {
+            "format": "double",
+            "type": "number"
+          },
+          "size": {
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "header_gap",
+          "header_size",
+          "rect",
+          "row_height",
+          "size"
+        ],
+        "type": "object"
+      }
+    },
     "description": "`forms.jsonl`: the drawing of a form (frame, title block, fields empty), kept once for all sheets drawn on it.",
     "properties": {
       "body": {
@@ -8133,6 +8374,13 @@
       "format": {
         "description": "the format of `body`; `ewf`: an EWF sheet with only the form, one character per byte",
         "type": "string"
+      },
+      "list_areas": {
+        "description": "where lists go on this form, when the company set them; none = the area made from the drawing is used",
+        "items": {
+          "$ref": "#/definitions/ListArea"
+        },
+        "type": "array"
       },
       "name": {
         "type": "string"
@@ -8461,6 +8709,267 @@
     "title": "PlacementRec",
     "type": "object"
   },
+  "plant.json (only when the project has a plant model)": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "definitions": {
+      "Aggregate": {
+        "properties": {
+          "anl": {
+            "description": "plant without `=`",
+            "type": "string"
+          },
+          "code": {
+            "description": "AKS code (`PU`)",
+            "type": "string"
+          },
+          "id": {
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "num": {
+            "description": "running number within plant and code, as written (`001`)",
+            "type": "string"
+          },
+          "params": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "default": {},
+            "description": "values of the catalog parameters (`drive` → `fu`); missing = catalog default",
+            "type": "object"
+          },
+          "product_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "type_id": {
+            "default": "",
+            "description": "catalog entry; empty = unknown (read from a schema without a matching catalog type)",
+            "type": "string"
+          },
+          "type_seen": {
+            "default": 0,
+            "description": "version of the catalog entry when the project last looked at it",
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "anl",
+          "code",
+          "id",
+          "name",
+          "num"
+        ],
+        "type": "object"
+      },
+      "DpMarks": {
+        "description": "The data point marks of one symbol: one small oval with the code for every target data point of the aggregate.",
+        "properties": {
+          "aks": {
+            "type": "string"
+          },
+          "at": {
+            "description": "where the symbol was when the marks were made (to see that it moved), in 1/100 pt",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "type": "array"
+          },
+          "codes": {
+            "description": "the codes shown, in order",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "frame": {
+            "default": [
+              0,
+              0,
+              0,
+              0
+            ],
+            "description": "the frame of the symbol the marks were made for, relative to its insertion point, in 1/100 pt (zero: the frame as it is now). A turned symbol has another frame: the marks are made again around it",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "maxItems": 4,
+            "minItems": 4,
+            "type": "array"
+          },
+          "page": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "sym": {
+            "description": "the placement of the symbol",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "aks",
+          "at",
+          "codes",
+          "page",
+          "sym"
+        ],
+        "type": "object"
+      },
+      "LineRec": {
+        "description": "One line of a text group. `text` empty = there is no text object (yet).",
+        "properties": {
+          "prev": {
+            "default": "",
+            "description": "what was written before (an undo brings it back)",
+            "type": "string"
+          },
+          "rel": {
+            "description": "lower left corner of the text relative to the symbol origin, in 0.1 pt",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "type": "array"
+          },
+          "size": {
+            "description": "text size in 0.1 pt",
+            "format": "int64",
+            "type": "integer"
+          },
+          "text": {
+            "description": "what was written last",
+            "type": "string"
+          }
+        },
+        "required": [
+          "rel",
+          "size",
+          "text"
+        ],
+        "type": "object"
+      },
+      "PrincipleLabel": {
+        "description": "The text group at a principle symbol: the lines beside a pump, valve or sensor.",
+        "properties": {
+          "aks": {
+            "description": "the AKS of the aggregate (`L01.TF21`); in the reference texts at an electrical device the key of that device",
+            "type": "string"
+          },
+          "at": {
+            "description": "the symbol origin when the group was last put in order, in 0.1 pt",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "type": "array"
+          },
+          "ken": {
+            "description": "the linked electrical device when the link does not go through the AKS (sensor \"-B7\" without AKS). The record stays the same on renaming: -B7 becomes -B12 and the link holds",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/definitions/LineRec"
+            },
+            "type": "array"
+          },
+          "native": {
+            "description": "native link: the symbol is a part symbol of the device; tag, location, type and AKS show its own fields. The record has no lines; it only says that the reference into the principle diagram stands at the device",
+            "type": "boolean"
+          },
+          "page": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "sym": {
+            "description": "the placement of the symbol",
+            "format": "int64",
+            "type": "integer"
+          },
+          "template": {
+            "description": "name of the template the group was made with (empty: the first one)",
+            "type": "string"
+          }
+        },
+        "required": [
+          "aks",
+          "at",
+          "lines",
+          "page",
+          "sym"
+        ],
+        "type": "object"
+      }
+    },
+    "properties": {
+      "aggregates": {
+        "default": [],
+        "items": {
+          "$ref": "#/definitions/Aggregate"
+        },
+        "type": "array"
+      },
+      "dp_marks": {
+        "description": "data point marks at principle symbols",
+        "items": {
+          "$ref": "#/definitions/DpMarks"
+        },
+        "type": "array"
+      },
+      "elec_refs": {
+        "description": "reference texts at the electrical device into the principle diagram (\"/3.4\")",
+        "items": {
+          "$ref": "#/definitions/PrincipleLabel"
+        },
+        "type": "array"
+      },
+      "next_id": {
+        "default": 0,
+        "description": "the id the next aggregate gets",
+        "format": "uint32",
+        "minimum": 0.0,
+        "type": "integer"
+      },
+      "princ_labels": {
+        "description": "text groups at principle symbols",
+        "items": {
+          "$ref": "#/definitions/PrincipleLabel"
+        },
+        "type": "array"
+      },
+      "retired": {
+        "default": [],
+        "description": "numbers handed out and later removed: never reused (`\"H12/PU/003\"`)",
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      }
+    },
+    "title": "PlantModel",
+    "type": "object"
+  },
   "potentials.jsonl": {
     "$schema": "http://json-schema.org/draft-07/schema#",
     "additionalProperties": false,
@@ -8601,6 +9110,292 @@
     "$schema": "http://json-schema.org/draft-07/schema#",
     "additionalProperties": false,
     "definitions": {
+      "AttributeRec": {
+        "additionalProperties": false,
+        "description": "One attribute of the project.",
+        "properties": {
+          "field": {
+            "anyOf": [
+              {
+                "$ref": "#/definitions/FieldRec"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "the free field of the forms that shows the value; none = the value stays in the project"
+          },
+          "label": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "label",
+          "value"
+        ],
+        "type": "object"
+      },
+      "CabComp": {
+        "additionalProperties": false,
+        "description": "A rail or duct of the housing, in the local frame of the view (the frame of the page shifted by the housing symbol).",
+        "properties": {
+          "color": {
+            "description": "red, green, blue",
+            "items": {
+              "format": "uint8",
+              "minimum": 0.0,
+              "type": "integer"
+            },
+            "maxItems": 3,
+            "minItems": 3,
+            "type": "array"
+          },
+          "component": {
+            "$ref": "#/definitions/Component"
+          },
+          "count": {
+            "format": "uint",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "first": {
+            "description": "rails only: the first entry of the device list the rail shows (from 1) and how many entries follow",
+            "format": "uint",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "rect": {
+            "description": "x, y, width and height in points",
+            "items": {
+              "format": "double",
+              "type": "number"
+            },
+            "maxItems": 4,
+            "minItems": 4,
+            "type": "array"
+          }
+        },
+        "required": [
+          "color",
+          "component",
+          "rect"
+        ],
+        "type": "object"
+      },
+      "CabSlot": {
+        "description": "An entry of the device list of a view.",
+        "oneOf": [
+          {
+            "additionalProperties": false,
+            "description": "a placement of the project",
+            "properties": {
+              "device": {
+                "format": "int64",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "device"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "the end of a group on the rail: takes no room",
+            "enum": [
+              "break"
+            ],
+            "type": "string"
+          }
+        ]
+      },
+      "CabType": {
+        "additionalProperties": false,
+        "description": "What the project knows of the size of a device type: the room it takes on a rail and its picture.",
+        "properties": {
+          "height": {
+            "format": "double",
+            "type": "number"
+          },
+          "mounting": {
+            "description": "mounting code of the article (`A-B`, `A-FC`, `A-FL` for a device on the front of another)",
+            "type": "string"
+          },
+          "picture": {
+            "description": "the symbol of the cabinet picture of the article",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "typ": {
+            "type": "string"
+          },
+          "width": {
+            "description": "width and height in millimetres",
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "height",
+          "typ",
+          "width"
+        ],
+        "type": "object"
+      },
+      "CabinetRec": {
+        "additionalProperties": false,
+        "description": "A cabinet view of a place.",
+        "properties": {
+          "at": {
+            "description": "insertion point of the housing on the sheet",
+            "items": {
+              "format": "double",
+              "type": "number"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "type": "array"
+          },
+          "comps": {
+            "items": {
+              "$ref": "#/definitions/CabComp"
+            },
+            "type": "array"
+          },
+          "frame": {
+            "description": "where the housing stands on the sheet: x, y, width, height",
+            "items": {
+              "format": "double",
+              "type": "number"
+            },
+            "maxItems": 4,
+            "minItems": 4,
+            "type": "array"
+          },
+          "housing": {
+            "description": "the placement of the housing on the sheet that carries the view",
+            "format": "int64",
+            "type": "integer"
+          },
+          "list": {
+            "items": {
+              "$ref": "#/definitions/CabSlot"
+            },
+            "type": "array"
+          },
+          "place": {
+            "description": "the place without its sign (`3E2`)",
+            "type": "string"
+          },
+          "scale": {
+            "description": "points per millimetre of a device",
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "at",
+          "comps",
+          "frame",
+          "housing",
+          "list",
+          "place",
+          "scale"
+        ],
+        "type": "object"
+      },
+      "Cabinets": {
+        "additionalProperties": false,
+        "description": "The cabinet views of a project and the dimensions of its device types.",
+        "properties": {
+          "types": {
+            "items": {
+              "$ref": "#/definitions/CabType"
+            },
+            "type": "array"
+          },
+          "views": {
+            "items": {
+              "$ref": "#/definitions/CabinetRec"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "CardRec": {
+        "additionalProperties": false,
+        "description": "Jumpers and settings of a card, found by the placement of its card symbol.",
+        "properties": {
+          "card": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "config": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "channel to setting (`E3` to `T`)",
+            "type": "object"
+          },
+          "settings": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "settings of the card: key to value",
+            "type": "object"
+          }
+        },
+        "required": [
+          "card"
+        ],
+        "type": "object"
+      },
+      "Component": {
+        "description": "A part of a cabinet drawn as a component.",
+        "oneOf": [
+          {
+            "description": "mounting rail",
+            "enum": [
+              "rail"
+            ],
+            "type": "string"
+          },
+          {
+            "description": "cable duct",
+            "enum": [
+              "conduit"
+            ],
+            "type": "string"
+          }
+        ]
+      },
+      "FieldRec": {
+        "additionalProperties": false,
+        "description": "A free field of the forms: its place (x, y, width, height) and the label next to it.",
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "rect": {
+            "items": {
+              "format": "double",
+              "type": "number"
+            },
+            "maxItems": 4,
+            "minItems": 4,
+            "type": "array"
+          }
+        },
+        "required": [
+          "rect"
+        ],
+        "type": "object"
+      },
       "Levels": {
         "additionalProperties": false,
         "description": "The names a designation shows above the tag (`==function =plant ++parent +place`), by the code of the plant or place.",
@@ -8629,6 +9424,82 @@
         },
         "type": "object"
       },
+      "LogoRec": {
+        "description": "The logo of the project. Bytes are written one character per byte.",
+        "oneOf": [
+          {
+            "additionalProperties": false,
+            "description": "lines of text, centred in the logo place",
+            "properties": {
+              "bold": {
+                "type": "boolean"
+              },
+              "lines": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "size_pt": {
+                "format": "double",
+                "type": "number"
+              },
+              "type": {
+                "enum": [
+                  "text"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "lines",
+              "size_pt",
+              "type"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "description": "a PNG file, fitted into the logo place",
+            "properties": {
+              "png": {
+                "type": "string"
+              },
+              "type": {
+                "enum": [
+                  "picture"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "png",
+              "type"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "description": "a drawing stream as EWF draws logos (its `Ext` record)",
+            "properties": {
+              "ewf": {
+                "type": "string"
+              },
+              "type": {
+                "enum": [
+                  "drawing"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "ewf",
+              "type"
+            ],
+            "type": "object"
+          }
+        ]
+      },
       "PathTags": {
         "additionalProperties": false,
         "description": "How tagging by path names the devices.",
@@ -8641,6 +9512,10 @@
             },
             "type": "array"
           },
+          "off": {
+            "description": "the rule is switched off: the tags stay as given, the pattern, the options and the fixed tags are kept for when it is switched on again",
+            "type": "boolean"
+          },
           "pattern": {
             "description": "`{blatt}`, `{bk}` (tag letter) and `{pfad}`; empty = `{blatt}{bk}{pfad}` (`101M2`)",
             "type": "string"
@@ -8652,6 +9527,45 @@
           "running_cables": {
             "description": "cables keep running numbers (otherwise by path like devices)",
             "type": "boolean"
+          },
+          "split_strips": {
+            "description": "terminals standing apart in another path become a strip of their own",
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "PlcRecord": {
+        "additionalProperties": false,
+        "description": "The PLC data of a project that the drawing does not hold.",
+        "properties": {
+          "cards": {
+            "description": "jumpers and settings per card",
+            "items": {
+              "$ref": "#/definitions/CardRec"
+            },
+            "type": "array"
+          },
+          "controllers": {
+            "description": "the controllers (names or tags) of the data point list",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "stations": {
+            "description": "name, bus address and settings per station",
+            "items": {
+              "$ref": "#/definitions/StationRec"
+            },
+            "type": "array"
+          },
+          "uses": {
+            "description": "signal and field device per channel",
+            "items": {
+              "$ref": "#/definitions/UseRec"
+            },
+            "type": "array"
           }
         },
         "type": "object"
@@ -8676,6 +9590,154 @@
         ],
         "type": "object"
       },
+      "Signal": {
+        "description": "Electrical signal of a channel or a field device.",
+        "oneOf": [
+          {
+            "enum": [
+              "0-10V",
+              "0-2.5V",
+              "+-10V",
+              "0-20mA",
+              "4-20mA",
+              "Pt1000",
+              "Pt500",
+              "Pt100",
+              "Ni1000",
+              "Ni1000LS",
+              "Ni100",
+              "NTC10k",
+              "NTC20k"
+            ],
+            "type": "string"
+          },
+          {
+            "description": "digital input 24 VDC",
+            "enum": [
+              "DI24"
+            ],
+            "type": "string"
+          },
+          {
+            "description": "digital input 12 VDC",
+            "enum": [
+              "DI12"
+            ],
+            "type": "string"
+          },
+          {
+            "description": "digital input 5 VDC",
+            "enum": [
+              "DI5"
+            ],
+            "type": "string"
+          },
+          {
+            "description": "digital input 48 VDC",
+            "enum": [
+              "DI48"
+            ],
+            "type": "string"
+          },
+          {
+            "description": "digital input 115/230 VAC",
+            "enum": [
+              "DI230AC"
+            ],
+            "type": "string"
+          },
+          {
+            "description": "potential-free contact on a universal input",
+            "enum": [
+              "KONTAKT"
+            ],
+            "type": "string"
+          },
+          {
+            "description": "transistor output 24 VDC",
+            "enum": [
+              "DO24"
+            ],
+            "type": "string"
+          },
+          {
+            "description": "relay contact",
+            "enum": [
+              "REL"
+            ],
+            "type": "string"
+          },
+          {
+            "description": "triac output 24/230 VAC",
+            "enum": [
+              "TRIAC"
+            ],
+            "type": "string"
+          },
+          {
+            "description": "resistance 0…2500 Ω",
+            "enum": [
+              "R2500"
+            ],
+            "type": "string"
+          },
+          {
+            "description": "resistance 0…300 kΩ",
+            "enum": [
+              "R300k"
+            ],
+            "type": "string"
+          }
+        ]
+      },
+      "StationRec": {
+        "additionalProperties": false,
+        "description": "What a station keeps that its CPU does not show. A station is found by the placement of its CPU; one without a drawn CPU by its number.",
+        "properties": {
+          "bus_addr": {
+            "description": "bus address (E-Line RIO, S-Bus/Modbus)",
+            "format": "uint16",
+            "minimum": 0.0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "cpu": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "head_config": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "settings of channels of the head itself (RIO): channel to option",
+            "type": "object"
+          },
+          "head_settings": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "settings of the head itself (RIO): protocol, termination",
+            "type": "object"
+          },
+          "id": {
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
       "TagRule": {
         "additionalProperties": false,
         "description": "How a device tag typed by the user is read and how it is shown on the sheet.",
@@ -8694,10 +9756,76 @@
           "upper"
         ],
         "type": "object"
+      },
+      "UseRec": {
+        "additionalProperties": false,
+        "description": "Signal and field device of a channel: of a channel of the card `card`, else of slot `slot` of the station.",
+        "properties": {
+          "card": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "channel": {
+            "type": "string"
+          },
+          "device": {
+            "type": "string"
+          },
+          "signal": {
+            "anyOf": [
+              {
+                "$ref": "#/definitions/Signal"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "slot": {
+            "format": "uint16",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "station": {
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "channel",
+          "slot",
+          "station"
+        ],
+        "type": "object"
       }
     },
     "description": "`project.json`.",
     "properties": {
+      "attributes": {
+        "description": "what the project says besides its three texts (customer, author …), each held in the project or written into a free field of the forms; none = the project has not set any yet",
+        "items": {
+          "$ref": "#/definitions/AttributeRec"
+        },
+        "type": [
+          "array",
+          "null"
+        ]
+      },
+      "cabinets": {
+        "anyOf": [
+          {
+            "$ref": "#/definitions/Cabinets"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "description": "the cabinet views (rails, ducts and the device list of each place) and the sizes of the device types they use; none = no cabinet view"
+      },
       "format": {
         "description": "always `kloxy`",
         "type": "string"
@@ -8709,6 +9837,17 @@
           }
         ],
         "description": "what the project calls its plants and places"
+      },
+      "logo": {
+        "anyOf": [
+          {
+            "$ref": "#/definitions/LogoRec"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "description": "the logo the logo places of the forms show; none = they show none"
       },
       "name": {
         "type": "string"
@@ -8742,7 +9881,18 @@
             "type": "null"
           }
         ],
-        "description": "tagging by path: the tag of a device follows from sheet, tag letter and path; none = tags stay as given"
+        "description": "tagging by path: the tag of a device follows from sheet, tag letter and path; none = never set up, tags stay as given"
+      },
+      "plc": {
+        "anyOf": [
+          {
+            "$ref": "#/definitions/PlcRecord"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "description": "what the project keeps of its PLC besides the drawing and the seats: names, bus addresses, jumpers and settings of stations and cards, signal and field device of channels, the controllers of the I/O list; none = nothing"
       },
       "sheets": {
         "description": "the sheets in the order of the book",
@@ -8750,6 +9900,22 @@
           "$ref": "#/definitions/SheetEntry"
         },
         "type": "array"
+      },
+      "tables": {
+        "additionalProperties": {
+          "items": {
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "type": "array"
+        },
+        "description": "the sheets a list was written on (`devices`, `io`, `parts`: the key of the list), in order of the list",
+        "type": "object"
+      },
+      "tag_profile": {
+        "description": "the letter profile the tags follow (`din40719`, `81346-2009`); empty = DIN 40719",
+        "type": "string"
       },
       "tag_rule": {
         "allOf": [
@@ -9117,6 +10283,17 @@
             ],
             "description": "IEC 60757 code (`BU`, `GNYE`)"
           },
+          "core": {
+            "anyOf": [
+              {
+                "$ref": "#/definitions/Known_for_CoreRefRec"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "the cable core that carries the conductor"
+          },
           "cross_section_mm2": {
             "anyOf": [
               {
@@ -9128,6 +10305,24 @@
             ]
           }
         },
+        "type": "object"
+      },
+      "CoreRefRec": {
+        "additionalProperties": false,
+        "description": "A core of a cable of the register: the id of the cable and the name of the core.",
+        "properties": {
+          "cable": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "core": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "cable",
+          "core"
+        ],
         "type": "object"
       },
       "Figure": {
@@ -9394,6 +10589,23 @@
             "type": "object"
           }
         ]
+      },
+      "Known_for_CoreRefRec": {
+        "additionalProperties": false,
+        "description": "A value with its origin.",
+        "properties": {
+          "origin": {
+            "$ref": "#/definitions/Origin"
+          },
+          "value": {
+            "$ref": "#/definitions/CoreRefRec"
+          }
+        },
+        "required": [
+          "origin",
+          "value"
+        ],
+        "type": "object"
       },
       "Known_for_String": {
         "additionalProperties": false,
@@ -9961,6 +11173,10 @@
               "wire"
             ],
             "type": "string"
+          },
+          "user_lock": {
+            "description": "locked by the user (`Edit::SetLock`)",
+            "type": "boolean"
           }
         },
         "required": [
@@ -10019,6 +11235,10 @@
               "line"
             ],
             "type": "string"
+          },
+          "user_lock": {
+            "description": "locked by the user (`Edit::SetLock`)",
+            "type": "boolean"
           }
         },
         "required": [
@@ -10052,6 +11272,10 @@
               "junction"
             ],
             "type": "string"
+          },
+          "user_lock": {
+            "description": "locked by the user (`Edit::SetLock`)",
+            "type": "boolean"
           }
         },
         "required": [
@@ -10111,6 +11335,10 @@
               "text"
             ],
             "type": "string"
+          },
+          "user_lock": {
+            "description": "locked by the user (`Edit::SetLock`)",
+            "type": "boolean"
           }
         },
         "required": [
@@ -10163,6 +11391,10 @@
               "shape"
             ],
             "type": "string"
+          },
+          "user_lock": {
+            "description": "locked by the user (`Edit::SetLock`)",
+            "type": "boolean"
           }
         },
         "required": [
@@ -10277,6 +11509,10 @@
               "device"
             ],
             "type": "string"
+          },
+          "user_lock": {
+            "description": "locked by the user (`Edit::SetLock`), all parts together",
+            "type": "boolean"
           }
         },
         "required": [
@@ -10344,6 +11580,10 @@
               "device_text"
             ],
             "type": "string"
+          },
+          "user_lock": {
+            "description": "locked by the user (`Edit::SetLock`)",
+            "type": "boolean"
           }
         },
         "required": [

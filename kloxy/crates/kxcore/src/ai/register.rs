@@ -10,7 +10,7 @@
 use super::articles::{AddArticle, DeleteArticles, EditArticle, ExportArticles, PriceList, SearchArticles};
 use super::commands::RunCommand;
 use super::devtypes::DraftDeviceType;
-use super::lists::{AddListSheets, ExportLists, ReadList, SetListCells};
+use super::lists::{AddCables, AddListSheets, DeleteCables, ExportLists, ReadList, RenameCable, SetListCells};
 use super::project::{AddParty, CreateOffer, ReadProject, SetAttributeValue, SetPlant};
 use super::script::RunScript;
 use super::symbols::{ExportSymbols, ImportSymbols};
@@ -178,18 +178,39 @@ pub(crate) fn tools<'w>() -> Vec<Spec<'w, Call<'w>>> {
         // lists: what changes the schematic goes into the proposal
         Spec::new(
             "read_list",
-            "Liest die Listen des Projekts. Ohne 'kind': Listenarten, eigene Listen der Firma und des Projekts ('own_lists'), Listenblätter und ob deren Zeilen für alle Einträge reichen. Mit 'kind' (geraete, stueck, klemmen, kabel, eingabe, bauteile, anlagen, adern, verbindungen, datenpunkte oder die Kennung einer eigenen Liste): Kopf, welche Spalten sich ändern lassen ('editable' mit 'field') und die Zeilen mit 'syms' (die Geräte der Zeile) und Blatt. 'query' filtert nach Wörtern in den Zellen (höchstens 60 Zeilen). 'definition': true gibt dazu die Definition der Liste (Quelle, Filter, Gruppen, Sortierung, Spalten).",
+            "Liest die Listen des Projekts. Ohne 'kind': Listenarten, eigene Listen der Firma und des Projekts ('own_lists'), Listenblätter und ob deren Zeilen für alle Einträge reichen. Mit 'kind' (geraete, stueck, klemmen, kabel, eingabe, bauteile, anlagen, adern, verbindungen, datenpunkte oder die Kennung einer eigenen Liste): Kopf, welche Spalten sich ändern lassen ('editable' mit 'field') und die Zeilen mit 'syms' (die Geräte der Zeile), Blatt und in der Kabelliste 'cable' (das Kabel, auch ohne Symbol). 'query' filtert nach Wörtern in den Zellen (höchstens 60 Zeilen). 'definition': true gibt dazu die Definition der Liste (Quelle, Filter, Gruppen, Sortierung, Spalten).",
             Need::Read,
             |c: &mut Call, a: ReadList| c.w.doc.ai_read_list(a),
         )
         .word("Liste lesen"),
         Spec::new(
             "set_list_cells",
-            "Setzt in Zeilen einer Liste einen Wert, wie im Reiter Listen: 'typ' (Artikel: Geräteliste, Stückliste mit allen Geräten des Typs, Klemmenplan), 'bezeichnung' (Geräteliste) oder 'klemme' (Klemmennummer im Klemmenplan). Alle Geräte aus 'syms' bekommen denselben Wert. Verschiedene Werte je Zeile in einem Aufruf: 'cells' mit je field, syms, value (z. B. alle fehlenden Artikel). Lässt sich eine Zelle nicht setzen, ändert sich nichts und die Antwort nennt sie. Die Listenblätter folgen. Geht in den Vorschlag.",
+            "Setzt in Zeilen einer Liste einen Wert, wie im Reiter Listen: 'typ' (Artikel: Geräteliste, Stückliste mit allen Geräten des Typs, Klemmenplan), 'bezeichnung' (Geräteliste), 'klemme' (Klemmennummer im Klemmenplan) oder in kloxy-Projekten die Daten eines Kabels ('cable_length', 'cable_from', 'cable_to', 'cable_laying', 'cable_purpose', 'cable_text', 'cable_cores', 'cable_cross_section', 'cable_shielded', 'cable_diameter'; mit 'cable' der Zeile, auch ohne Symbol). Alle Geräte aus 'syms' bekommen denselben Wert. Verschiedene Werte je Zeile in einem Aufruf: 'cells' mit je field, syms oder cable, value (z. B. alle fehlenden Artikel). Lässt sich eine Zelle nicht setzen, ändert sich nichts und die Antwort nennt sie. Die Listenblätter folgen. Geht in den Vorschlag.",
             Need::Draw,
             |c: &mut Call, a: SetListCells| c.w.ai_set_list_cells(c.si, a),
         )
         .word("Liste ändern"),
+        Spec::new(
+            "add_cables",
+            "Legt in kloxy-Projekten Kabel an, die noch kein Symbol haben (wie «+ Kabel» in der Kabelliste), mit ihren Daten: je Kabel 'tag' (leer = nächste freie W-Nummer), Anlage und Ort ('plant', 'place'; beide leer = die des Blatts 'page') und 'data' mit je field und value ('typ' für den Kabeltyp, 'cable_length', 'cable_from', 'cable_to' … wie bei set_list_cells). Alle in einem Schritt; wird eines abgelehnt, entsteht keines. Gibt die 'cable' der neuen Kabel. Geht in den Vorschlag.",
+            Need::Draw,
+            |c: &mut Call, a: AddCables| c.w.ai_add_cables(c.si, a),
+        )
+        .word("Kabel anlegen"),
+        Spec::new(
+            "rename_cable",
+            "Benennt in kloxy-Projekten ein Kabel um ('cable' aus read_list kabel, 'tag' ohne '-'); Kabelsymbol und Adern auf den Blättern folgen. Ein Kennzeichen, das es an Anlage und Ort schon gibt, wird abgelehnt. Geht in den Vorschlag.",
+            Need::Draw,
+            |c: &mut Call, a: RenameCable| c.w.ai_rename_cable(c.si, a),
+        )
+        .word("Kabel umbenennen"),
+        Spec::new(
+            "delete_cables",
+            "Löscht in kloxy-Projekten Kabel ('cables': die 'cable' aus read_list kabel), mit Kabelsymbol und Adern auf den Blättern; die Leitungen bleiben. Die Antwort nennt die gezeichneten. Geht in den Vorschlag.",
+            Need::Draw,
+            |c: &mut Call, a: DeleteCables| c.w.ai_delete_cables(c.si, a),
+        )
+        .word("Kabel löschen"),
         Spec::new(
             "add_list_sheets",
             "Legt ein Listenblatt an ('kind': inhalt, stueck, klemmen, kabel; mit Vorlage der Firma) oder hängt mit 'fill': true Blätter an, bis die Zeilen aller Listen reichen (read_list ohne 'kind' zeigt, wo sie fehlen). Geht in den Vorschlag.",
@@ -205,7 +226,7 @@ pub(crate) fn tools<'w>() -> Vec<Spec<'w, Call<'w>>> {
         // the project file: parties, plants, attribute values and offers; changes go into the proposal
         Spec::new(
             "read_project",
-            "Liest das Projekt (die Projektdatei neben dem Schema). Ohne 'what': Nummer, Name und Zahlen. Mit 'what': parties (Beteiligte mit Rolle und Ansprechpartnern, dazu die möglichen Rollen), plants (Anlagen mit Gewerk, Stand und wer welche Leistung übernimmt), spaces (Gebäude, Geschosse, Räume), offers, orders oder attributes (mit 'of': project, =H12 oder Raumcode: die Merkmale der Firma und ihre Werte).",
+            "Liest das Projekt (die Projektdatei neben dem Schema). Ohne 'what': Nummer, Name und Zahlen. Mit 'what': parties (Beteiligte mit Rolle und Ansprechpartnern, dazu die möglichen Rollen), plants (Anlagen mit Gewerk, Stand und wer welche Leistung übernimmt), spaces (Gebäude, Geschosse, Räume), offers, orders, documents (Dokumente mit Nummer, Revision, Stand und je Beteiligtem die Revision, die er hat, 'outdated' wenn es eine neuere gibt), issues (Planversand: an wen, wann, welche Dokumente in welcher Revision) oder attributes (mit 'of': project, =H12 oder Raumcode: die Merkmale der Firma und ihre Werte).",
             Need::Read,
             |c: &mut Call, a: ReadProject| c.w.ai_read_project(a),
         )

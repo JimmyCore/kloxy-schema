@@ -3,7 +3,7 @@
 
 use super::Bands;
 use crate::geom::P;
-use kxewf::session::Session;
+use kxmodel::edit::Schematic;
 use kxmodel::{Role, Sheet};
 
 /// Terminal line and bands of a sheet as the model knows them (`Sheet::terminal_line`, `Sheet::bands`). `None`: no
@@ -46,15 +46,13 @@ pub fn above_terminal_line(m: &kxmodel::Sheet) -> Vec<AboveLine> {
 
 /// Terminal line and bands for new feeders on sheet `page`: as on the sheet itself, else as on the nearest
 /// sheets (up to 8 away, the bands of the first that shows some). `None`: no terminals anywhere.
-pub fn page_layout(s: &mut Session, page: i64) -> Option<(f64, Option<Bands>)> {
-    let mut nums: Vec<i64> = s.page_list().iter().map(|p| p.0).collect();
+pub fn page_layout<S: Schematic + ?Sized>(s: &mut S, page: i64) -> Option<(f64, Option<Bands>)> {
+    let mut nums: Vec<i64> = s.sheets().into_iter().map(|p| p.number).collect();
     nums.sort_by_key(|n| ((*n - page).abs(), *n > page));
     let mut line: Option<f64> = None;
     for n in nums.into_iter().take(9) {
-        if s.ensure_loaded(n).is_err() {
-            continue;
-        }
-        let Some((k, b)) = s.model(n).as_deref().and_then(layout_of) else { continue };
+        let Some(id) = s.open_sheet(n) else { continue };
+        let Some((k, b)) = s.sheet(id).as_deref().and_then(layout_of) else { continue };
         let k = *line.get_or_insert(k);
         if b.is_some() {
             return Some((k, b));

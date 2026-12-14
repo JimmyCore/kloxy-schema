@@ -6,6 +6,7 @@
 //! that reads differently in the two stores is a change at all.
 
 use super::twin::{hash_files, hash_twin, open_session, twin_options, EwfLink};
+use super::wide::{take_changes, WidePrints};
 use kxewf::session::SymbolLookupFn;
 use kxkxp::store::Project;
 use kxmodel::edit::Book;
@@ -60,6 +61,8 @@ pub struct Reread {
     pub kept: Vec<i64>,
     /// sheets changed on both sides, waiting for a [`Choice`]
     pub conflicts: Vec<Conflict>,
+    /// the logo or the attributes of the project, changed only in the EWF project and now in the twin
+    pub project_taken: Vec<String>,
     /// what the twin could not take over, one German line each
     pub left: Vec<String>,
 }
@@ -81,7 +84,7 @@ fn take(project: &mut Project, s: &mut kxewf::session::Session, map: IdMap, scop
     if scope.take.is_empty() && scope.drop.is_empty() {
         return (map, Vec::new());
     }
-    let options = twin_options(project).with_scope(scope);
+    let options = twin_options(project, None).with_scope(scope);
     let (back, report) = sync(s, project, map.flipped(), &options);
     (back.flipped(), lines(&report))
 }
@@ -166,9 +169,13 @@ pub fn reread(project: &mut Project, link: &mut EwfLink, lookup: Option<SymbolLo
     let (ids, left) = take(project, &mut s, map, scope);
     link.ids = ids;
     out.left = left;
+    let wide = take_changes(project, &mut s, &link.wide, &link.ids);
+    out.project_taken = wide.taken;
+    out.left.extend(wide.left);
     if out.conflicts.is_empty() {
         link.hashes = now;
         link.ewf_prints = prints;
+        link.wide = WidePrints::of(project);
     }
     Ok(out)
 }

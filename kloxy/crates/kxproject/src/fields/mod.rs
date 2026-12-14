@@ -10,7 +10,7 @@ mod master;
 mod model;
 pub mod project;
 
-pub use model::{cable_values, channel_values, class_code, conductor_values, device_text_key, device_values, potential_values, role_code, terminal_kind_code};
+pub use model::{cable_values, channel_values, class_code, conductor_values, device_text_key, device_values, potential_values, role_code, set_cable_value, terminal_kind_code};
 
 use crate::ObjectKind;
 use kxmodel::Field;
@@ -144,6 +144,10 @@ pub enum ModelWrite {
     NumberedText(u8),
     /// `Edit::SetPinName`
     PinName,
+    /// `RegisterEdit::SetCable`: a value of the cable's own record, kept by kloxy projects only
+    Register,
+    /// `Edit::SetCore`: the cable core of a conductor, kept by kloxy projects only
+    Core,
 }
 
 /// Whether and how a field is written.

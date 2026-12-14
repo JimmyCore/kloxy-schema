@@ -6,7 +6,7 @@ use kxewf::session::store::{definition, reads_as_wire, stroke_of_style, style_of
 use kxewf::session::Session;
 use kxewf::style::Style;
 use kxmodel::edit::{Applied, Edit, EditError, Schematic, Splice, Symbol};
-use kxmodel::{DevPart, ElementId, Field, SheetId, What, P};
+use kxmodel::{DevPart, DeviceId, ElementId, Field, SheetId, What, P};
 use std::sync::Arc;
 
 /// Applies the operation that `make` builds for sheet `page`, on either store.
@@ -40,6 +40,26 @@ pub fn set_text<S: Schematic + ?Sized>(s: &mut S, page: i64, id: ElementId, text
         _ => None,
     };
     s.apply(&edit.unwrap_or(Edit::SetText { sheet, text: id, to: text })).map(|_| ())
+}
+
+/// The placement whose tag the text `id` on `page` shows; `None` when it is no tag text.
+fn tag_view<S: Schematic + ?Sized>(s: &mut S, page: i64, id: ElementId) -> Option<kxmodel::PlacementId> {
+    let sheet = s.open_sheet(page)?;
+    let m = s.sheet(sheet)?;
+    let d = m.device_of(id)?;
+    d.text(&Field::Tag).filter(|t| t.id == id)?;
+    d.placement
+}
+
+/// [`set_text`] for a person or an agent typing the text: also says whose tag it set, so the path rule leaves that tag as
+/// it was typed. The device is the one the view shows after the change (a tag of another device gives the view to it);
+/// a cable counts by its number, which devices share. `None` when the text is no tag.
+pub fn set_text_by_hand<S: Schematic + ?Sized>(s: &mut S, page: i64, id: ElementId, text: &str) -> Result<Option<DeviceId>, EditError> {
+    let placement = tag_view(s, page, id);
+    set_text(s, page, id, text)?;
+    let devs = s.devices();
+    let info = placement.and_then(|p| devs.placement(p));
+    Ok(info.and_then(|i| i.device.or_else(|| i.cable.map(|c| DeviceId::from_i64(c.as_i64())))))
 }
 
 /// Draws a wire with its junctions; `style` `None` is the wire style of the project.
@@ -91,9 +111,8 @@ pub fn symbol(file: &SymbolFile) -> Symbol {
 }
 
 /// The id of sheet `page`, loading it first (a sheet nobody opened yet has no id).
-pub fn sheet_id(s: &mut Session, page: i64) -> Result<SheetId, EditError> {
-    let _ = s.ensure_loaded(page);
-    s.sheet_id(page).ok_or_else(|| EditError::Refused(format!("Das Blatt {page} gibt es nicht oder es ist nicht geladen.")))
+pub fn sheet_id<S: Schematic + ?Sized>(s: &mut S, page: i64) -> Result<SheetId, EditError> {
+    s.open_sheet(page).ok_or_else(|| no_sheet(page))
 }
 
 /// Deletes the elements that are still there (a device with all its parts); one that is gone is skipped.

@@ -172,8 +172,18 @@ fn the_command_shows_exports_and_writes() {
     assert!(r.ok && f.is_file(), "{}", r.message);
     let r = exec_arg(&mut w, "eval.list", Some("art=gibtsnicht"));
     assert!(!r.ok);
+    // every list with a definition is a table sheet, one undo step; a list object is none
     let r = exec_arg(&mut w, "eval.list", Some("art=adern;blatt=ja"));
-    assert!(!r.ok && r.message.contains("Bauteilliste"));
+    assert!(r.ok && r.message.contains("Kabelliste (Adern) auf Blatt") && !r.changed.is_empty(), "{}", r.message);
+    assert!(w.undo() && !w.flags().can_undo);
+    let r = exec_arg(&mut w, "eval.list", Some("art=klemmen;blatt=ja"));
+    assert!(!r.ok && r.message.contains("Listenobjekt"), "{}", r.message);
+    // Excel and PDF from the same definition
+    let (xlsx, pdf) = (out.join("a.xlsx"), out.join("a.pdf"));
+    let r = exec_arg(&mut w, "eval.list", Some(&format!("art=adern;xlsx={}", xlsx.display())));
+    assert!(r.ok && xlsx.is_file(), "{}", r.message);
+    let r2 = exec_arg(&mut w, "eval.list", Some(&format!("art=adern;pdf={}", pdf.display())));
+    assert!(r2.ok && r2.message == r.message.replace("a.xlsx", "a.pdf") && std::fs::read(&pdf).unwrap().starts_with(b"%PDF"), "{} / {}", r.message, r2.message);
     let r = exec_arg(&mut w, "eval.list", Some(&format!("art=bauteile;blatt=ja;firma={}", temp("cmd-firma").display())));
     assert!(r.ok && !r.changed.is_empty(), "{}", r.message);
     assert!(w.undo());

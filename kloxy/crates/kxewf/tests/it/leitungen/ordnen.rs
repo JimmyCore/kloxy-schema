@@ -69,3 +69,18 @@ fn diagonal_wires_stay() {
     assert_eq!(r.straightened, 0);
     assert!(lines(&s, 11).contains(&[2000.0, 900.0, 2040.0, 940.0]));
 }
+
+#[test]
+fn the_plan_reads_the_model_and_leaves_the_sheet_alone() {
+    let (_b, mut s) = open("td_plan").expect("test data");
+    let st = default_line_style();
+    let a = s.add_line(11, [2000.0, 700.0], [2050.0, 703.0], &st).unwrap();
+    let b = s.add_line(11, [2050.0, 703.0], [2100.0, 703.0], &st).unwrap();
+    let before = lines(&s, 11);
+    let model = s.model(11).unwrap();
+    let plan = kxmodel::tidy::plan_tidy(&model, Some(&[a, b]), 6.0);
+    assert!(plan.report.straightened >= 1 && plan.report.merged == 1, "{:?}", plan.report);
+    assert_eq!(lines(&s, 11), before, "planning writes nothing");
+    let done = s.tidy_wires(11, Some(&[a, b]), 6.0);
+    assert_eq!(done, plan.report, "the session does what the plan says");
+}

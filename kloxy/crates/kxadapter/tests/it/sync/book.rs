@@ -80,7 +80,7 @@ fn a_deleted_sheet_is_deleted_in_the_kloxy_copy() {
 /// and the location texts that follow from it, is all that is reported as left over.
 fn copied_sheet<S: SyncStore, T: SyncStore>(mut r: Rig<S, T>) {
     let sheet = r.sheet(PAGE);
-    let copy = r.step_book(SheetEdit::Copy { sheet, number: 202, title: "Kopie".into(), swaps: vec![] }).expect("the copy");
+    let copy = r.step_book(SheetEdit::Copy { sheet, number: 202, title: "Kopie".into(), swaps: vec![], along: vec![] }).expect("the copy");
     let report = r.run();
     assert!(report.refused.is_empty(), "refused: {:#?}", report.refused);
     assert_eq!(report.counts.sheets_added, 1, "{:?}", report.counts);

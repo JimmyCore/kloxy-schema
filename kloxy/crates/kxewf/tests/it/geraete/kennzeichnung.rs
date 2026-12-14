@@ -125,3 +125,31 @@ fn tag_operations() {
     }
     eprintln!("output in {}", base.display());
 }
+
+/// A text that grew widens the bound of its group; a bound that already covers the group stays.
+#[test]
+fn a_widened_text_widens_the_bound_of_its_group() {
+    let p = kxtest::Projekt::mehrzweckhalle("widen-bound");
+    let mut s = Session::open(p.path()).unwrap();
+    s.ensure_loaded(101).unwrap();
+    let (id, at) = {
+        let d = s.doc(101).unwrap();
+        let slot = (0..d.objects.len()).find(|i| d.objects[*i].raw_kind() == "sKen" && d.group_of(*i).is_some()).expect("a tag text in a group");
+        (d.ids()[slot], slot)
+    };
+    let bound_of = |s: &Session| {
+        let d = s.doc(101).unwrap();
+        let (beg, _) = d.group_of(at).expect("in a group");
+        d.objects[beg].raw_nums("bound").unwrap()
+    };
+    s.widen_group_bounds(101, &[kxmodel::ElementId::from_u32(id)]);
+    let covering = bound_of(&s);
+    // a rect far to the left of the group is covered after the widening, the rest of the bound stays
+    let doc = s.doc_mut(101).unwrap();
+    let r = doc.objects[at].raw_nums("rect").unwrap();
+    doc.objects[at].raw_set_nums("rect", &[covering[0] - 50.0, r[1], r[2] + 50.0, r[3]]);
+    s.widen_group_bounds(101, &[kxmodel::ElementId::from_u32(id)]);
+    let widened = bound_of(&s);
+    assert_eq!(widened[0], (covering[0] - 50.0).floor());
+    assert!(widened[0] + widened[2] >= covering[0] + covering[2], "the right edge stays");
+}

@@ -1,6 +1,7 @@
 //! Dispatcher "kloxy" without model and without network: start tasks, read state, messages to the realtime conversation,
 //! session of the realtime conversation (instruction and tools). The storage is a throwaway folder.
 
+use super::both::on_both;
 use kxagents::agents::{Status, Store, Who};
 use kxai::AiConfig;
 use kxcore::Workspace;
@@ -111,30 +112,30 @@ fn spoken_words_go_into_the_conversation_and_the_realtime_session_has_the_tools(
 
 #[test]
 fn the_dispatcher_reads_pages_shows_them_and_sets_an_article_type() {
-    let proj = kxtest::Projekt::mehrzweckhalle("dispatch-real");
-    let mut w = Workspace::open(proj.path());
-    w.ai.agents = Store::default();
-    w.ai.store_path = None;
-    w.ai.tasks_dir = Some(proj.dir().join("auftraege"));
-    let pages = w.ai_dispatch_call("project_pages", &json!({})).unwrap();
-    let list = pages.to_string();
-    // find a sheet with devices
-    let nums: Vec<i64> = w.doc.session.as_ref().unwrap().page_list().iter().map(|p| p.0).collect();
-    assert!(!nums.is_empty() && list.contains(&nums[0].to_string()));
-    let (page, tag) = nums
-        .iter()
-        .find_map(|&p| {
-            let v = w.ai_dispatch_call("page_devices", &json!({ "page": p })).ok()?;
-            let t = v["devices"].as_array()?.iter().filter_map(|d| d["tag"].as_str()).find(|t| t.starts_with('-') && t.len() > 1)?.to_string();
-            Some((p, t))
-        })
-        .expect("ein Blatt mit Geräten");
-    w.ai_dispatch_call("show_page", &json!({ "page": page })).unwrap();
-    assert_eq!(w.ai_snapshot().goto, Some(page));
-    assert_eq!(w.ai_snapshot().goto, None, "nur einmal");
-    let r = w.ai_dispatch_call("set_article", &json!({ "page": page, "tag": tag, "article": "TESTTYP 123" })).unwrap();
-    assert_eq!(r["ok"], true, "{r}");
-    assert!(w.ai_dispatch_call("set_article", &json!({ "page": page, "tag": "-ZZ999", "article": "x" })).unwrap_err().contains("kein Gerät"));
+    on_both("zentrale-lesen", |mut w| {
+        w.ai.tasks_dir = None;
+        let pages = w.ai_dispatch_call("project_pages", &json!({})).unwrap();
+        let list = pages.to_string();
+        // find a sheet with devices
+        let nums: Vec<i64> = w.doc.page_nums();
+        assert!(!nums.is_empty() && list.contains(&nums[0].to_string()));
+        let (page, tag) = nums
+            .iter()
+            .find_map(|&p| {
+                let v = w.ai_dispatch_call("page_devices", &json!({ "page": p })).ok()?;
+                let t = v["devices"].as_array()?.iter().filter_map(|d| d["tag"].as_str()).find(|t| t.starts_with('-') && t.len() > 1)?.to_string();
+                Some((p, t))
+            })
+            .expect("ein Blatt mit Geräten");
+        w.ai_dispatch_call("show_page", &json!({ "page": page })).unwrap();
+        assert_eq!(w.ai_snapshot().goto, Some(page));
+        assert_eq!(w.ai_snapshot().goto, None, "nur einmal");
+        let r = w.ai_dispatch_call("set_article", &json!({ "page": page, "tag": tag, "article": "TESTTYP 123" })).unwrap();
+        assert_eq!(r["ok"], true, "{r}");
+        assert!(w.ai_dispatch_call("set_article", &json!({ "page": page, "tag": "-ZZ999", "article": "x" })).unwrap_err().contains("kein Gerät"));
+        let plants = w.ai_dispatch_call("plants", &json!({})).unwrap();
+        (pages, page, tag, plants)
+    });
 }
 
 #[test]
@@ -158,50 +159,48 @@ fn a_task_on_page_zero_works_on_a_real_page_and_problems_can_be_reported() {
 
 #[test]
 fn the_dispatcher_copies_and_deletes_whole_sheets_in_one_step() {
-    let proj = kxtest::Projekt::mehrzweckhalle("dispatch-copy");
-    let mut w = Workspace::open(proj.path());
-    w.ai.agents = Store::default();
-    w.ai.store_path = None;
-    w.ai.tasks_dir = Some(proj.dir().join("auftraege"));
-    let pages: Vec<(i64, String)> = w.doc.session.as_ref().unwrap().page_list();
-    // title and texts suffice, the devices need not carry the sheet number
-    let (p0, t0) = pages.iter().find(|(n, _)| *n >= 10).cloned().unwrap();
-    let word = t0.split_whitespace().find(|w| w.chars().all(|c| c.is_alphabetic()) && w.len() > 3).unwrap_or("Blatt").to_string();
-    let before = pages.len();
-    let r = w.ai_dispatch_call("copy_sheets", &json!({ "pages": [p0], "replace": [{ "from": word, "to": "Kopiewort" }] })).unwrap();
-    let to = r["copied"][0]["to"].as_i64().unwrap();
-    assert_eq!(to % 10, 0, "der nächste freie Zehnerblock: {r}");
-    let now = w.doc.session.as_ref().unwrap().page_list();
-    assert_eq!(now.len(), before + 1);
-    let title = now.iter().find(|p| p.0 == to).unwrap().1.clone();
-    assert!(t0.contains(&word) && title.contains("Kopiewort") && !title.split_whitespace().any(|x| x == word), "{t0} → {title}");
-    // same number of devices on the copy
-    let count = |w: &mut Workspace, n: i64| {
-        let s = w.doc.session.as_mut().unwrap();
-        s.ensure_loaded(n).unwrap();
-        s.doc(n).unwrap().objects.iter().filter(|o| o.raw_kind() == "Symb").count()
-    };
-    assert_eq!(count(&mut w, p0), count(&mut w, to));
-    let snap = w.ai_snapshot();
-    assert!(snap.pages && snap.goto == Some(to));
-    // saved: the file of the sheet is on disk
-    w.doc.session.as_mut().unwrap().save().unwrap();
-    // delete: ask first, repeating at once does not count, after the answer it does
-    let ask = w.ai_dispatch_call("delete_sheets", &json!({ "pages": [to] })).unwrap();
-    assert_eq!(ask["needs_confirmation"], true);
-    assert!(w.ai_dispatch_call("delete_sheets", &json!({ "pages": [to] })).unwrap()["needs_confirmation"] == true, "nicht im selben Atemzug");
-    assert_eq!(w.doc.session.as_ref().unwrap().page_list().len(), before + 1, "noch nichts gelöscht");
-    std::thread::sleep(std::time::Duration::from_millis(2100));
-    let d = w.ai_dispatch_call("delete_sheets", &json!({ "pages": [to] })).unwrap();
-    assert!(d["message"].as_str().unwrap().contains(&to.to_string()), "{d}");
-    assert_eq!(w.doc.session.as_ref().unwrap().page_list().len(), before);
-    // the number is free again at once, although the file is still there until saving
-    let again = w.ai_dispatch_call("copy_sheets", &json!({ "pages": [p0], "start": to })).unwrap();
-    assert_eq!(again["copied"][0]["to"].as_i64(), Some(to), "{again}");
-    w.doc.session.as_mut().unwrap().save().unwrap();
-    assert!(Workspace::open(proj.path()).doc.session.as_ref().unwrap().page_list().iter().any(|p| p.0 == to), "nach dem Speichern da");
-    assert!(w.ai_dispatch_call("delete_sheets", &json!({ "pages": [99999] })).unwrap_err().contains("gibt es nicht"));
-    // plants by titles: an unknown one names the existing ones
-    let e = w.ai_dispatch_call("copy_plant", &json!({ "from": "Q77", "to": "Q78" })).unwrap_err();
-    assert!(e.contains("Q77 gibt es nicht"), "{e}");
+    on_both("zentrale-kopie", |mut w| {
+        w.ai.tasks_dir = None;
+        let pages = w.doc.book_pages();
+        // title and texts suffice, the devices need not carry the sheet number
+        let (p0, t0) = pages.iter().find(|(n, _)| *n >= 10).cloned().unwrap();
+        let word = t0.split_whitespace().find(|w| w.chars().all(|c| c.is_alphabetic()) && w.len() > 3).unwrap_or("Blatt").to_string();
+        let before = pages.len();
+        let r = w.ai_dispatch_call("copy_sheets", &json!({ "pages": [p0], "replace": [{ "from": word, "to": "Kopiewort" }] })).unwrap();
+        let to = r["copied"][0]["to"].as_i64().unwrap();
+        assert_eq!(to % 10, 0, "der nächste freie Zehnerblock: {r}");
+        let now = w.doc.book_pages();
+        assert_eq!(now.len(), before + 1);
+        let title = now.iter().find(|p| p.0 == to).unwrap().1.clone();
+        assert!(t0.contains(&word) && title.contains("Kopiewort") && !title.split_whitespace().any(|x| x == word), "{t0} → {title}");
+        // same number of devices on the copy
+        let count = |w: &Workspace, n: i64| w.doc.model(n).unwrap().devices.iter().filter(|d| !d.members.is_empty()).count();
+        assert_eq!(count(&w, p0), count(&w, to));
+        let snap = w.ai_snapshot();
+        assert!(snap.pages && snap.goto == Some(to));
+        // it is one undo step of the user
+        assert!(w.info().can_undo);
+        // saved: the file of the sheet is on disk
+        w.save().unwrap();
+        // delete: ask first, repeating at once does not count, after the answer it does
+        let ask = w.ai_dispatch_call("delete_sheets", &json!({ "pages": [to] })).unwrap();
+        assert_eq!(ask["needs_confirmation"], true);
+        assert!(w.ai_dispatch_call("delete_sheets", &json!({ "pages": [to] })).unwrap()["needs_confirmation"] == true, "nicht im selben Atemzug");
+        assert_eq!(w.doc.book_pages().len(), before + 1, "noch nichts gelöscht");
+        std::thread::sleep(std::time::Duration::from_millis(2100));
+        let d = w.ai_dispatch_call("delete_sheets", &json!({ "pages": [to] })).unwrap();
+        assert!(d["message"].as_str().unwrap().contains(&to.to_string()), "{d}");
+        assert_eq!(w.doc.book_pages().len(), before);
+        // the number is free again at once, although the file is still there until saving
+        let again = w.ai_dispatch_call("copy_sheets", &json!({ "pages": [p0], "start": to })).unwrap();
+        assert_eq!(again["copied"][0]["to"].as_i64(), Some(to), "{again}");
+        w.save().unwrap();
+        let path = w.doc.path.clone().unwrap();
+        assert!(Workspace::open(&path).doc.book_pages().iter().any(|p| p.0 == to), "nach dem Speichern da");
+        assert!(w.ai_dispatch_call("delete_sheets", &json!({ "pages": [99999] })).unwrap_err().contains("gibt es nicht"));
+        // plants by titles: an unknown one names the existing ones
+        let e = w.ai_dispatch_call("copy_plant", &json!({ "from": "Q77", "to": "Q78" })).unwrap_err();
+        assert!(e.contains("Q77 gibt es nicht"), "{e}");
+        (r["copied"].clone(), title)
+    });
 }

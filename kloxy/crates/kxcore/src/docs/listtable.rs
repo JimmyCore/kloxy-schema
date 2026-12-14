@@ -83,21 +83,22 @@ impl Document {
     /// Devices the open AI proposal changed by its own tools (not what the user did beside it): the grid shows their
     /// rows in the AI colour.
     pub fn proposal_placements(&self) -> Vec<PlacementId> {
-        let (Some(p), Some(s)) = (self.proposal.current.as_ref(), self.session.as_ref()) else { return vec![] };
+        let Some(p) = self.proposal.current.as_ref() else { return vec![] };
         let mut out: Vec<PlacementId> = Vec::new();
-        for (page, id) in p.ai.iter().flat_map(|d| d.touched()) {
-            let Some(m) = s.model(page) else { continue };
+        for (page, id) in self.proposal_touched(p) {
+            let Some(m) = self.model(page) else { continue };
             let placement = m.device_of(id).and_then(|d| d.placement).or_else(|| m.loose_texts.iter().find(|t| t.id == id).and_then(|t| t.placement));
             if let Some(pl) = placement.filter(|pl| !out.contains(pl)) {
                 out.push(pl);
             }
         }
+        out.sort();
         out
     }
 
     /// Sets a value in rows of a list (one cell of the grid, or the AI); see [`Document::list_set_cells`].
     pub fn list_set(&mut self, field: ListField, syms: &[PlacementId], value: &str) -> Result<String, String> {
-        let out = self.list_set_cells(&[CellSet { field, syms: syms.to_vec(), value: value.to_string() }], false)?;
+        let out = self.list_set_cells(&[CellSet { field, syms: syms.to_vec(), value: value.to_string(), tag: None, wires: vec![], page: 0 }], false)?;
         match out.refused.into_iter().next() {
             Some(r) => Err(r.reason),
             None => Ok(out.message),
@@ -108,7 +109,7 @@ impl Document {
     /// follow. When a cell cannot be set nothing changes and the result names the cells with the reason; with
     /// `valid_only` the others are set.
     pub fn list_set_cells(&mut self, cells: &[CellSet], valid_only: bool) -> Result<CellsOut, String> {
-        let s = self.session.as_ref().ok_or_else(|| li::NOT_A_PROJECT.to_string())?;
+        let Some(s) = self.session.as_ref() else { return self.list_set_cells_model(cells, valid_only) };
         if s.project().is_none() {
             return Err(li::NOT_A_PROJECT.into());
         }
@@ -145,7 +146,7 @@ impl Document {
         if let Some(s) = self.session.as_mut() {
             s.terminal_order = if ewf { TerminalOrder::Ewf } else { TerminalOrder::Strip };
         }
-        crate::docs::projdata::sidecar_save(self)?;
+        crate::docs::projdata::sidecar_changed(self);
         let (n, _) = self.list_rebuild()?;
         let how = if ewf { "wie eingefügt" } else { "nach Leiste und Nummer" };
         Ok(if n > 0 { format!("Klemmenplan {how}; {n} Listen neu aufgebaut.") } else { format!("Klemmenplan {how}.") })

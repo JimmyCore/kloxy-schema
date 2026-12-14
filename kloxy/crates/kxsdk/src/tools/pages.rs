@@ -1,24 +1,31 @@
 //! Page tools: new pages, plants, copying and deleting pages, opening a page, links.
 
 use super::*;
-use kxmodel::edit::Edit;
+use kxmodel::edit::{Edit, SheetEdit};
+
+/// The sheets of the book: number and title.
+fn book_list(s: &mut dyn Schematic) -> Vec<(i64, String)> {
+    s.sheets().into_iter().map(|p| (p.number, p.title)).collect()
+}
 
 pub(super) fn add_page(ctx: &mut ToolCtx, a: args::AddPage) -> ToolResult {
     let title = filled(&a.title, "title")?;
     ctx.ensure_proposal()?;
     let page = ctx.page;
-    let s = ctx.session.as_mut().ok_or("Kein Dokument geöffnet")?;
-    if s.project().is_none() {
+    if ctx.session.as_ref().is_some_and(|s| s.project().is_none()) {
         return Err("Blätter gibt es nur in einem Projekt (.ewf)".into());
     }
     // model page when none is given: the task's page if it is a circuit page, else the next one (never the
     // cover page or an index just because the user is there)
     let like = match a.like_page {
         Some(l) => l,
-        None => crate::standard::sheet_layout::model_sheet(s, page),
+        None => crate::standard::sheet_layout::model_sheet(ctx.schematic()?, page),
     };
-    s.ensure_loaded(like).map_err(|_| format!("Blatt {like} gibt es nicht"))?;
-    let list = s.page_list();
+    let s = ctx.schematic()?;
+    let list = book_list(s);
+    if !list.iter().any(|(n, _)| *n == like) {
+        return Err(format!("Blatt {like} gibt es nicht"));
+    }
     let pages: HashSet<i64> = list.iter().map(|(n, _)| *n).collect();
     let num = match a.number {
         Some(n) if pages.contains(&n) => return Err(format!("Blatt {n} gibt es schon. Eine freie Nummer wählen oder 'number' weglassen.")),
@@ -27,16 +34,16 @@ pub(super) fn add_page(ctx: &mut ToolCtx, a: args::AddPage) -> ToolResult {
         None => crate::standard::sheet_layout::new_page_number(&list, &title, like).ok_or("Keine freie Blattnummer")?,
     };
     // same form as the model page: only its form parts (frame, title block)
-    let mut doc = s.doc(like).ok_or("Blatt nicht gefunden")?.clone();
-    doc.objects.retain(|o| o.is_locked());
-    s.add_page_doc(num, doc, &title).map_err(|e| e.to_string())?;
+    let model_sheet = crate::ops::sheet_id(s, like).map_err(String::from)?;
+    let form = s.form_definition(model_sheet).ok_or("Blatt nicht gefunden")?;
+    s.apply_sheet(&SheetEdit::Add { number: num, title: title.clone(), form }).map_err(String::from)?;
     if let Some(p) = ctx.proposal.as_mut() {
         p.page = num;
     }
     ctx.page = num;
     ctx.switched_page = Some(num);
     ctx.changed = true;
-    let h = ctx.session.as_ref().and_then(|s| s.doc(num)).map(|d| d.header()).ok_or("Blatt nicht gefunden")?;
+    let h = ctx.sheet(num)?.header.clone();
     Ok((
         json!({"page": num, "title": title, "paper": h.paper.map(r1), "frame": h.frame.map(r1), "note": format!("Alle weiteren Zeichenwerkzeuge arbeiten auf Blatt {num}.")}),
         format!("Blatt {num} „{title}“ angelegt (Formular wie Blatt {like})"),
@@ -44,8 +51,8 @@ pub(super) fn add_page(ctx: &mut ToolCtx, a: args::AddPage) -> ToolResult {
 }
 
 pub(super) fn list_plants(ctx: &mut ToolCtx, _: NoArgs) -> ToolResult {
-    let s = ctx.session.as_ref().ok_or("Kein Dokument geöffnet")?;
-    let v: Vec<Value> = kxewf::session::pages::plants_of(&s.page_list()).into_iter().map(|(code, name, pages)| json!({"plant": code, "name": name, "pages": pages})).collect();
+    let pages: Vec<(i64, String)> = ctx.schematic()?.sheets().into_iter().map(|p| (p.number, p.title)).collect();
+    let v: Vec<Value> = kxewf::session::pages::plants_of(&pages).into_iter().map(|(code, name, pages)| json!({"plant": code, "name": name, "pages": pages})).collect();
     let n = v.len();
     Ok((
         json!({"plants": v, "note": "Eine Anlage = alle Blätter, deren Titel mit ihrem Kürzel beginnt (Deckblatt und Stromlaufblätter). 'Wie H12' heisst: alle diese Blätter."}),
@@ -58,8 +65,7 @@ pub(super) fn copy_pages(ctx: &mut ToolCtx, a: args::CopyPages) -> ToolResult {
     let mut src = a.pages;
     let plant = a.plant.as_deref().map(str::trim).filter(|v| !v.is_empty()).map(str::to_string);
     let mut swaps: Vec<(String, String)> = a.replace.iter().map(|r| (r.from.trim().to_string(), r.to.trim().to_string())).filter(|(f, _)| !f.is_empty()).collect();
-    let s = ctx.session.as_mut().ok_or("Kein Dokument geöffnet")?;
-    let list = s.page_list();
+    let list = book_list(ctx.schematic()?);
     if let Some(code) = &plant {
         src.extend(kxewf::session::pages::plant_pages_of(&list, code));
         if let Some(to) = a.new_plant.as_deref().map(str::trim).filter(|v| !v.is_empty()) {
@@ -71,9 +77,22 @@ pub(super) fn copy_pages(ctx: &mut ToolCtx, a: args::CopyPages) -> ToolResult {
     }
     let have: Vec<i64> = list.iter().map(|p| p.0).collect();
     let map = kxewf::session::pages::copy_targets(&have, &src, a.start)?;
-    let n = s.copy_pages(&map, &swaps).map_err(|e| e.to_string())?;
-    let boxes: usize =
-        map.iter().map(|(_, p)| s.doc(*p).map(|d| kxewf::model::sheet(d).devices.iter().filter(|x| x.role == kxmodel::Role::Linked && x.class.is_reference()).count()).unwrap_or(0)).sum();
+    // titles and texts get the swaps, tags follow the new numbers, interruption points pair again
+    let s = ctx.schematic()?;
+    for (old, new) in &map {
+        let sheet = s.open_sheet(*old).ok_or_else(|| format!("Blatt {old} gibt es nicht"))?;
+        let title = kxmodel::words::swap_words(list.iter().find(|p| p.0 == *old).map(|p| p.1.as_str()).unwrap_or(""), &swaps);
+        s.apply_sheet(&SheetEdit::Copy { sheet, number: *new, title, swaps: swaps.clone(), along: map.clone() }).map_err(|e| format!("Blatt {old}: {}", String::from(e)))?;
+    }
+    let mut replaced = 0;
+    for (old, new) in &map {
+        replaced += kxmodel::words::texts_changed(&*ctx.sheet(*old)?, &*ctx.sheet(*new)?);
+    }
+    ctx.schematic()?.apply_sheet(&SheetEdit::LinkBreaks).map_err(String::from)?;
+    let mut boxes = 0;
+    for (_, p) in &map {
+        boxes += ctx.sheet(*p)?.devices.iter().filter(|x| x.role == kxmodel::Role::Linked && x.class.is_reference()).count();
+    }
     let first = map[0].1;
     if let Some(p) = ctx.proposal.as_mut() {
         p.copied.extend(map.iter().copied());
@@ -85,7 +104,7 @@ pub(super) fn copy_pages(ctx: &mut ToolCtx, a: args::CopyPages) -> ToolResult {
     let olds: Vec<i64> = map.iter().map(|m| m.0).collect();
     let news: Vec<i64> = map.iter().map(|m| m.1).collect();
     Ok((
-        json!({"copied": map.iter().map(|(o, n)| json!({"from": o, "to": n})).collect::<Vec<_>>(), "texts_replaced": n, "plc_boxes_without_channel": boxes, "note": "Kennzeichen folgen den neuen Blattnummern, Netzschienen sind verknüpft. SPS-Boxen der Kopie haben noch keinen Kanal."}),
+        json!({"copied": map.iter().map(|(o, n)| json!({"from": o, "to": n})).collect::<Vec<_>>(), "texts_replaced": replaced, "plc_boxes_without_channel": boxes, "note": "Kennzeichen folgen den neuen Blattnummern, Netzschienen sind verknüpft. SPS-Boxen der Kopie haben noch keinen Kanal."}),
         format!("Blätter {} kopiert → {}", kxewf::session::pages::compact_pages(&olds), kxewf::session::pages::compact_pages(&news)),
     ))
 }
@@ -95,8 +114,8 @@ pub(super) fn delete_pages(ctx: &mut ToolCtx, a: args::DeletePages) -> ToolResul
     let mut list = a.pages;
     list.sort();
     list.dedup();
-    let s = ctx.session.as_mut().ok_or("Kein Dokument geöffnet")?;
-    let have: Vec<i64> = s.page_list().iter().map(|p| p.0).collect();
+    let s = ctx.schematic()?;
+    let have: Vec<i64> = book_list(s).iter().map(|p| p.0).collect();
     if list.is_empty() {
         return Err("Parameter 'pages' fehlt (Liste von Blattnummern).".into());
     }
@@ -107,9 +126,10 @@ pub(super) fn delete_pages(ctx: &mut ToolCtx, a: args::DeletePages) -> ToolResul
         return Err("Das letzte Blatt bleibt: ein Schema braucht mindestens ein Blatt.".into());
     }
     for n in list.iter().rev() {
-        s.remove_page(*n).map_err(|e| format!("Blatt {n}: {e}"))?;
+        let sheet = s.open_sheet(*n).ok_or_else(|| format!("Blatt {n} gibt es nicht."))?;
+        s.apply_sheet(&SheetEdit::Delete { sheet }).map_err(|e| format!("Blatt {n}: {}", String::from(e)))?;
     }
-    let rest: Vec<i64> = s.page_list().iter().map(|p| p.0).collect();
+    let rest: Vec<i64> = book_list(s).iter().map(|p| p.0).collect();
     let at = rest.iter().copied().find(|n| *n > list[0]).or(rest.last().copied()).unwrap_or(1);
     if let Some(p) = ctx.proposal.as_mut().filter(|p| list.contains(&p.page)) {
         p.page = at;
@@ -123,11 +143,9 @@ pub(super) fn delete_pages(ctx: &mut ToolCtx, a: args::DeletePages) -> ToolResul
 }
 
 pub(super) fn open_page(ctx: &mut ToolCtx, a: args::OpenPage) -> ToolResult {
-    let s = ctx.session.as_mut().ok_or("Kein Dokument geöffnet")?;
     let num = a.page;
     let missing = || format!("Blatt {num} gibt es nicht (list_pages nennt die Blätter).");
-    s.ensure_loaded(num).map_err(|_| missing())?;
-    let h = s.doc(num).map(|d| d.header()).ok_or_else(missing)?;
+    let h = ctx.sheet(num).map_err(|_| missing())?.header.clone();
     ctx.page = num;
     ctx.switched_page = Some(num);
     Ok((json!({"page": num, "paper": h.paper.map(r1), "frame": h.frame.map(r1), "note": format!("Alle weiteren Zeichenwerkzeuge arbeiten auf Blatt {num}.")}), format!("Auf Blatt {num}")))
@@ -151,7 +169,7 @@ pub(super) fn add_link(ctx: &mut ToolCtx, a: args::AddLink) -> ToolResult {
     // the whole text inside the drawing frame (width estimated from the longest line)
     let chars = text.lines().map(|l| l.chars().count()).max().unwrap_or(0) as f64;
     let right = x + chars * size * 0.55;
-    let frame = ctx.session.as_ref().and_then(|s| s.doc(page)).map(|d| d.header().frame).ok_or("Blatt nicht gefunden")?;
+    let frame = ctx.sheet(page)?.header.frame;
     if right > frame[0] + frame[2] {
         return Err(format!(
             "Der Link ist etwa {} breit und ragt bei x={x} über den Zeichenrahmen (rechts bis {}). Weiter links setzen (x ≤ {}) oder kleinere Schrift.",
@@ -160,8 +178,7 @@ pub(super) fn add_link(ctx: &mut ToolCtx, a: args::AddLink) -> ToolResult {
             r1((frame[0] + frame[2] - (right - x)).max(frame[0]))
         ));
     }
-    let s = ctx.session.as_mut().ok_or("Kein Dokument geöffnet")?;
-    let id = crate::ops::apply(s, page, |sheet| Edit::AddText { sheet, at: [x, y], text: text.clone(), size })?.new.first().copied().ok_or("Text konnte nicht gesetzt werden")?;
+    let id = crate::ops::apply(ctx.schematic()?, page, |sheet| Edit::AddText { sheet, at: [x, y], text: text.clone(), size })?.new.first().copied().ok_or("Text konnte nicht gesetzt werden")?;
     let handle = kxewf::model::handle(id);
     ctx.changed = true;
     Ok((json!({"handle": handle, "text": text}), format!("Link {}", label.unwrap_or(&url))))

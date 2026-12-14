@@ -37,3 +37,19 @@ fn rebuild_keeps_project_consistent() {
     s.save().unwrap();
     verify(&dir, 0);
 }
+
+#[test]
+fn the_links_of_a_sheet_are_read_from_its_model_alone() {
+    let (_b, dir) = setup("terms3").expect("test data");
+    let mut s = Session::open(&dir).unwrap();
+    let mut found = 0;
+    for n in s.page_nums() {
+        s.ensure_loaded(n).unwrap();
+        let links = kxmodel::termplan::terminal_links(&s.model(n).unwrap());
+        // the same sheet twice gives the same answer
+        assert_eq!(links, kxmodel::termplan::terminal_links(&s.model(n).unwrap()));
+        found += links.iter().filter(|(_, l)| l.outer.is_some() || l.inner.is_some()).count();
+    }
+    assert!(found > 0, "the sample leads somewhere from its terminals");
+    assert!(!s.compute_terminal_links().unwrap().is_empty());
+}

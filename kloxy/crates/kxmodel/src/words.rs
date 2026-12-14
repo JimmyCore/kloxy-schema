@@ -40,6 +40,23 @@ pub fn swap_page_prefix(tag: &str, from: &str, to: &str) -> String {
     }
 }
 
+/// How many texts of the copy of a sheet the original does not have: the free and device texts that the replaced words and
+/// the new sheet number changed. The same on both stores, as it reads the model.
+pub fn texts_changed(original: &crate::Sheet, copy: &crate::Sheet) -> usize {
+    let mut left: std::collections::HashMap<&str, usize> = std::collections::HashMap::new();
+    for t in original.texts.iter().map(|t| t.text.as_str()).chain(original.dev_texts().map(|t| t.text.as_str())) {
+        *left.entry(t).or_default() += 1;
+    }
+    let mut changed = 0;
+    for t in copy.texts.iter().map(|t| t.text.as_str()).chain(copy.dev_texts().map(|t| t.text.as_str())).filter(|t| !t.trim().is_empty()) {
+        match left.get_mut(t) {
+            Some(n) if *n > 0 => *n -= 1,
+            _ => changed += 1,
+        }
+    }
+    changed
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -51,5 +68,15 @@ mod tests {
         assert_eq!(swap_words("H120 AH12 H12x", &sw), "H120 AH12 H12x");
         assert_eq!(swap_page_prefix("-132K5", "132", "142"), "-142K5");
         assert_eq!(swap_page_prefix("-1325", "132", "142"), "-1325");
+    }
+
+    #[test]
+    fn the_texts_a_copy_does_not_share_with_its_original_are_counted() {
+        let text = |s: &str| crate::FreeText { id: crate::ElementId::default(), text: s.into(), at: [0.0, 0.0], size: 10.0, bold: false, font: String::new(), placement: None };
+        let (mut a, mut b) = (crate::Sheet::default(), crate::Sheet::default());
+        a.texts = vec![text("H12 Pumpe"), text("Heizung"), text("Heizung")];
+        b.texts = vec![text("H13 Pumpe"), text("Heizung"), text("Heizung"), text("")];
+        assert_eq!(texts_changed(&a, &b), 1);
+        assert_eq!(texts_changed(&a, &a), 0);
     }
 }

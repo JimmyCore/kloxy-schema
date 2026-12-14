@@ -78,7 +78,7 @@ fn main() {
     for f in &fixes {
         println!("folgt: {}", f.text);
     }
-    s.apply_text_fixes(&fixes);
+    kxmodel::chantext::apply_text_fixes(&mut s, &fixes);
     let (c2, l2) = reports(&mut s);
     for f in &c2.findings {
         println!("Kanal: {}", f.text);

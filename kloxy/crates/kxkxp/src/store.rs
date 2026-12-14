@@ -4,12 +4,20 @@
 mod attrs;
 mod book;
 mod breaks;
+mod cabinet;
+mod cables;
+mod channel;
 mod clip;
+mod cores;
 mod follow;
+mod forms;
 mod link;
+mod lock;
 mod look;
 mod place;
+mod plant;
 mod redraw;
+mod strip;
 mod structure;
 mod swap;
 mod text;
@@ -62,6 +70,8 @@ struct Register {
     renamed: Vec<i64>,
     /// contacts that took another tag: they go to a coil of their new device
     reassign: Vec<i64>,
+    /// PLC channel rows and boxes whose views on every sheet follow
+    channels: Vec<i64>,
 }
 
 impl Register {
@@ -78,6 +88,7 @@ impl Register {
             mirror: false,
             renamed: Vec::new(),
             reassign: Vec::new(),
+            channels: Vec::new(),
         }
     }
 
@@ -143,6 +154,8 @@ struct Context<'a> {
     router: Option<&'a dyn Router>,
     symbols: Option<&'a dyn SymbolReader>,
     terminal_insert: TerminalInsert,
+    /// the main terminal of a strip that is split, when it stands on another sheet
+    strip_main: Option<&'a file::Device>,
 }
 
 fn refused(what: &str) -> EditError {
@@ -468,6 +481,21 @@ fn restyle_item(i: &mut Item, look: &Look) {
 }
 
 impl Project {
+    /// The main terminal that a further terminal on sheet `sheet` belongs to, when it stands on another sheet.
+    fn strip_main(&mut self, sheet: u32, terminal: ElementId) -> Option<file::Device> {
+        let pid = match self.folder.loaded(sheet)?.items.iter().find(|i| i.id() == terminal.as_u32())? {
+            Item::Device(d) => d.placement?,
+            _ => return None,
+        };
+        let main = self.folder.data.placements.iter().find(|p| p.id == pid)?.master?;
+        let home = self.folder.data.placements.iter().find(|p| p.id == main)?.sheet;
+        if home == sheet {
+            return None;
+        }
+        let (f, _) = self.folder.sheet_and_data(home).ok()?;
+        f.items.iter().find_map(|i| if let Item::Device(d) = i { d.placement.filter(|p| *p == main).map(|_| d.clone()) } else { None })
+    }
+
     pub fn new(folder: Folder) -> Project {
         Project { folder, models: Mutex::new(HashMap::new()), router: None, symbols: None, forms: None, terminal_insert: TerminalInsert::default() }
     }
@@ -495,10 +523,15 @@ impl Project {
         };
         let kept = f.head.form.as_ref().and_then(|n| self.folder.data.forms.iter().find(|r| &r.name == n)).and_then(file::FormRec::definition);
         let form = match (self.forms.as_deref(), kept) {
-            (Some(r), Some(def)) => r.drawing(&def, &crate::draw::field_texts(f)),
+            (Some(r), Some(def)) => r.drawing(&def, &crate::draw::field_texts(f), self.folder.data.project.logo.as_ref()),
             _ => Vec::new(),
         };
         Some(crate::draw::sheet_items(f, &symbol, &form))
+    }
+
+    /// The screen hints of sheet `id` for the empty texts in `labels` (see [`crate::draw::hint_items`]).
+    pub fn hints(&self, id: SheetId, labels: &HashMap<kxmodel::ElementId, &str>) -> Vec<kxmodel::draw::Item> {
+        self.folder.loaded(id.as_u32()).map(|f| crate::draw::hint_items(f, labels)).unwrap_or_default()
     }
 
     /// Wires, junctions and pins of sheet `id` without the nets, for planning new wires (`kxmodel::wireplan`).
@@ -548,7 +581,7 @@ impl Project {
                     return Err(kxmodel::edit::thick_line());
                 }
                 let (a, b, stroke) = (*from, *to, map::stroke_rec(stroke));
-                add(f, |id| Item::Line { id, a, b, stroke, outline: Some(corners(a, b)) });
+                add(f, |id| Item::Line { id, a, b, stroke, outline: Some(corners(a, b)), user_lock: false });
                 Ok(())
             }
             Edit::Rewire { plan, junctions, .. } => {
@@ -559,14 +592,14 @@ impl Project {
             Edit::Resize { id, size, .. } => look::resize(f, *id, *size),
             Edit::AddJunction { at, .. } => {
                 let at = *at;
-                add(f, |id| Item::Junction { id, at });
+                add(f, |id| Item::Junction { id, at, user_lock: false });
                 Ok(())
             }
             Edit::AddText { at, text, size, .. } => {
                 let (at, text, look) = (*at, text.clone(), text_look(*size));
                 let (w, h) = kxmodel::new_text_box(&text, *size);
                 let area = Some([at[0], at[1], at[0] + w, at[1] + h]);
-                add(f, |id| Item::Text { id, at, text, look, area, placement: None });
+                add(f, |id| Item::Text { id, at, text, look, area, placement: None, user_lock: false });
                 Ok(())
             }
             Edit::AddShape { figure, stroke, fill, .. } => {
@@ -575,7 +608,7 @@ impl Project {
                 }
                 let figure = &ordered(figure);
                 let (outline, figure, stroke, fill) = (outline(figure), map::figure_rec(figure), map::stroke_rec(stroke), map::fill_rec(*fill));
-                add(f, |id| Item::Shape { id, figure, stroke, fill, fill_color: None, outline });
+                add(f, |id| Item::Shape { id, figure, stroke, fill, fill_color: None, outline, user_lock: false });
                 Ok(())
             }
             Edit::Move { ids, by, wires, .. } => {
@@ -689,6 +722,22 @@ impl Project {
                 }
                 _ => Err(EditError::NoSheet(edit.sheet())),
             },
+            Edit::LinkPrinciple { view, master, .. } => match (model, cx.devices) {
+                (Some(model), Some(devices)) => {
+                    let before = place::Before { model, devices, terminal_insert: cx.terminal_insert };
+                    link::link_principle(f, reg, &before, *view, *master)
+                }
+                _ => Err(EditError::NoSheet(edit.sheet())),
+            },
+            Edit::UnlinkPrinciple { view, .. } => link::unlink_principle(f, reg, *view),
+            Edit::AddFields { view, fields, .. } => match (model, cx.devices) {
+                (Some(model), Some(devices)) => {
+                    let before = place::Before { model, devices, terminal_insert: cx.terminal_insert };
+                    link::add_fields(f, reg, &before, *view, fields)
+                }
+                _ => Err(EditError::NoSheet(edit.sheet())),
+            },
+            Edit::SplitStrip { terminal, rest, tag, .. } => strip::split(f, reg, cx.strip_main, *terminal, rest, tag),
             Edit::Redraw { device, symbol, .. } => match cx.symbols {
                 Some(reader) => redraw::redraw(f, reg, reader, *device, symbol),
                 None => Err(refused("Symbole umzustellen")),
@@ -709,6 +758,10 @@ impl Project {
                 Ok(())
             }
             Edit::SetNumberedText { device, number, text, .. } => text::set_numbered_text(f, reg, model.ok_or(EditError::NoSheet(edit.sheet()))?, *device, *number, text),
+            Edit::SetLock { ids, on, .. } => lock::set_lock(f, ids, *on),
+            Edit::SetCore { conductor, core, .. } => cores::set_core(f, reg, model.ok_or(EditError::NoSheet(edit.sheet()))?, *conductor, core.as_ref()),
+            Edit::LinkChannel { view, row, .. } => channel::link(reg, model.ok_or(EditError::NoSheet(edit.sheet()))?, *view, *row),
+            Edit::SeatChannel { row, card, address, pins, .. } => channel::seat(reg, model.ok_or(EditError::NoSheet(edit.sheet()))?, *row, *card, address, pins),
             #[allow(unreachable_patterns)]
             _ => Err(refused("Diese Operation")),
         }
@@ -815,13 +868,13 @@ impl Project {
         let mut new = Vec::new();
         for (a, b) in pieces {
             let (a, b, stroke) = (*a, *b, stroke.clone());
-            new.push(ElementId::from_u32(add(f, |id| Item::Wire { id, a, b, stroke, potential: None, conductor: None })));
+            new.push(ElementId::from_u32(add(f, |id| Item::Wire { id, a, b, stroke, potential: None, conductor: None, user_lock: false })));
         }
         if junctions {
             let g = PageGraph::build(crate::nets::input(f));
             for p in junction_points(&g, &[], &HashSet::new(), &new) {
                 let at = unkey(p);
-                add(f, |id| Item::Junction { id, at });
+                add(f, |id| Item::Junction { id, at, user_lock: false });
             }
         }
         Ok(())
@@ -838,27 +891,45 @@ impl Store for Project {
         }
         // the operations on texts look at the model of the sheet as it is
         let follows = |w: &Wires| self.router.is_some() && !matches!(w, Wires::Stay);
-        let placing = (matches!(edit, Edit::Place { .. }) && self.symbols.is_some()) || matches!(edit, Edit::Link { .. });
+        let placing = (matches!(edit, Edit::Place { .. }) && self.symbols.is_some()) || matches!(edit, Edit::Link { .. } | Edit::LinkPrinciple { .. } | Edit::AddFields { .. });
         let needs_model = match edit {
-            Edit::SetTag { .. } | Edit::RenameDevice { .. } | Edit::SetArticle { .. } | Edit::SetDeviceText { .. } | Edit::SetPinName { .. } | Edit::SetText { .. } | Edit::SetNumberedText { .. } => {
-                true
-            }
+            Edit::SetTag { .. }
+            | Edit::RenameDevice { .. }
+            | Edit::SetArticle { .. }
+            | Edit::SetDeviceText { .. }
+            | Edit::SetPinName { .. }
+            | Edit::SetText { .. }
+            | Edit::SetNumberedText { .. }
+            | Edit::LinkChannel { .. }
+            | Edit::SeatChannel { .. }
+            | Edit::SetCore { .. } => true,
             Edit::Move { wires, .. } | Edit::MoveParts { wires, .. } => follows(wires),
             _ => placing,
         };
         let model = if needs_model { Store::sheet(self, sheet) } else { None };
         let devices = placing.then(|| model::devices(&self.folder.data));
         let (router, symbols) = (self.router.clone(), self.symbols.clone());
+        let strip_main = match edit {
+            Edit::SplitStrip { terminal, .. } => self.strip_main(id, *terminal),
+            _ => None,
+        };
         let (f, data) = self.folder.sheet_and_data(id).map_err(|_| EditError::NoSheet(sheet))?;
         // work on copies: a refused operation leaves the project as it was
         let mut work = f.clone();
         let mut register = Register::of(data);
-        let cx = Context { model: model.as_deref(), devices: devices.as_ref(), router: router.as_deref(), symbols: symbols.as_deref(), terminal_insert: self.terminal_insert };
+        let cx = Context {
+            model: model.as_deref(),
+            devices: devices.as_ref(),
+            router: router.as_deref(),
+            symbols: symbols.as_deref(),
+            terminal_insert: self.terminal_insert,
+            strip_main: strip_main.as_ref(),
+        };
         Self::run(&mut work, &mut register, &cx, edit)?;
         let from = f.head.next_id;
         let new = work.head.order.iter().filter(|i| **i >= from).map(|i| ElementId::from_u32(*i)).collect();
         *f = work;
-        let (renamed, mirror) = (std::mem::take(&mut register.renamed), register.mirror);
+        let (renamed, mirror, channels) = (std::mem::take(&mut register.renamed), register.mirror, std::mem::take(&mut register.channels));
         register.write(data);
         self.forget(id);
         if !renamed.is_empty() {
@@ -866,6 +937,10 @@ impl Store for Project {
         }
         if mirror || !renamed.is_empty() {
             place::refresh_mirrors(&mut self.folder);
+            self.forget_all();
+        }
+        if !channels.is_empty() {
+            channel::refresh(&mut self.folder, &channels);
             self.forget_all();
         }
         Ok(Applied { new })
@@ -889,7 +964,7 @@ mod tests {
     use kxmodel::edit::{Fill, Rgb};
 
     fn shape(figure: file::Figure, fill: file::Fill) -> Item {
-        Item::Shape { id: 1, figure, stroke: map::stroke_rec(&Stroke::default()), fill, fill_color: None, outline: None }
+        Item::Shape { id: 1, figure, stroke: map::stroke_rec(&Stroke::default()), fill, fill_color: None, outline: None, user_lock: false }
     }
 
     fn fills(i: &Item) -> (file::Fill, Option<String>) {

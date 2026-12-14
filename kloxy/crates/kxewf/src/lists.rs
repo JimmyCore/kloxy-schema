@@ -19,26 +19,7 @@ use crate::project::{rec_index, Project};
 use crate::raw::Record;
 use std::collections::HashMap;
 
-/// One entry of the cabinet device list (`CABINET` section).
-#[derive(Clone, Debug, Default)]
-pub struct CabItem {
-    /// `break` entry (no device)
-    pub brk: bool,
-    /// main device (`M…`), not a sub symbol (`m…`)
-    pub master: bool,
-    pub tag: String,
-    pub typ: String,
-    /// article size in mm (0 = unknown)
-    pub w: f64,
-    pub h: f64,
-    /// mounting code of the article (`A-B`, `A-FC`, …)
-    pub montage: String,
-    /// id of the article's cabinet picture (`ESK003`)
-    pub picture: Option<String>,
-    /// the list entry (Sym) and the main device it belongs to
-    pub sym: kxmodel::PlacementId,
-    pub master_sym: kxmodel::PlacementId,
-}
+pub use kxmodel::CabItem;
 
 /// Provides cell texts for list objects.
 pub trait ListSource {

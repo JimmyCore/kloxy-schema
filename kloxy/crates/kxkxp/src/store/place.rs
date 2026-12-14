@@ -25,7 +25,10 @@ pub struct Written {
 /// the project keeps so it reads without libraries.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Made {
-    pub device: file::Device,
+    /// the device on the sheet; none for a cabinet housing, which the sheet keeps as a work field
+    pub device: Option<file::Device>,
+    /// the items of the symbol that belong to no device (the work field of a housing and its tag), numbered from 1
+    pub loose: Vec<Item>,
     pub placement: file::PlacementRec,
     pub symbol: file::SymbolRec,
 }
@@ -202,6 +205,13 @@ pub(super) fn reassign_contacts(f: &mut SheetFile, reg: &mut Register, reader: O
 pub(super) fn link_view(d: &mut Device, rec: &mut PlacementRec, reg: &Register, before: &Before, page: (&str, &str)) {
     let Some(device) = rec.device else { return };
     let Some(main) = before.devices.placements_of(DeviceId::from_i64(device)).find(|p| p.role == Role::Main && p.id.as_i64() != rec.id) else { return };
+    show_main(d, rec, reg, main, page);
+}
+
+/// The view `rec` shows the main symbol `main` of its device: it takes the texts 1 to 3 of it and shows the tag, the
+/// location and the article.
+pub(super) fn show_main(d: &mut Device, rec: &mut PlacementRec, reg: &Register, main: &kxmodel::PlacementInfo, page: (&str, &str)) {
+    let Some(device) = rec.device else { return };
     rec.master = Some(main.id.as_i64());
     d.master = rec.master;
     rec.texts.retain(|t| t.number > 3);
@@ -297,19 +307,34 @@ pub(super) fn place(f: &mut SheetFile, reg: &mut Register, before: &Before, read
     let id = reg.placements.iter().map(|p| p.id).max().unwrap_or(0) + 1;
     let made = reader.make(&def, at, id, &Written { tag: tag.clone(), pins: number })?;
 
-    let mut device = renumbered(made.device, f.head.next_id);
+    let mut device = made.device.map(|d| renumbered(d, f.head.next_id));
     // the definition the project keeps may be drawn turned: the new device stands against it as the library's drawing
-    if let Some((kept, new)) = reg.symbols.iter().find(|s| s.name == made.symbol.name).and_then(|k| k.definition().zip(made.symbol.definition())) {
+    if let (Some(device), Some((kept, new))) = (device.as_mut(), reg.symbols.iter().find(|s| s.name == made.symbol.name).and_then(|k| k.definition().zip(made.symbol.definition()))) {
         (device.turn, device.mirror) = reader.pose(&kept, &new).unwrap_or((0, false));
     }
     for t in turn {
-        super::turn::turn_alone(&mut device, *t);
+        if let Some(device) = device.as_mut() {
+            super::turn::turn_alone(device, *t);
+        }
     }
-    let parts: Vec<u32> = device.parts.iter().map(Part::id).collect();
-    let pins: Vec<P> = device.parts.iter().filter_map(|p| if let Part::Pin { at, .. } = p { Some(*at) } else { None }).collect();
-    let (class, plant, place) = (device.class, f.head.plant.clone(), f.head.place.clone());
-    f.head.next_id = parts.iter().chain([&device.id]).max().map_or(f.head.next_id, |m| m + 1);
+    let parts: Vec<u32> = device.iter().flat_map(|d| d.parts.iter().map(Part::id)).collect();
+    let pins: Vec<P> = device.iter().flat_map(|d| d.parts.iter()).filter_map(|p| if let Part::Pin { at, .. } = p { Some(*at) } else { None }).collect();
+    let (class, plant, place) = (device.as_ref().map_or(made.placement.class, |d| d.class), f.head.plant.clone(), f.head.place.clone());
+    let mut next = parts.iter().chain(device.as_ref().map(|d| &d.id)).max().map_or(f.head.next_id, |m| m + 1);
     f.head.order.extend(&parts);
+    // what is not part of a device follows the numbers of the device
+    let mut loose = made.loose;
+    let placement_id = id;
+    for item in &mut loose {
+        match item {
+            Item::Table { id, .. } => *id = next,
+            Item::DeviceText { id, placement, .. } => (*id, *placement) = (next, Some(placement_id)),
+            _ => continue,
+        }
+        f.head.order.push(next);
+        next += 1;
+    }
+    f.head.next_id = next;
 
     let mut rec = made.placement;
     rec.id = id;
@@ -323,14 +348,15 @@ pub(super) fn place(f: &mut SheetFile, reg: &mut Register, before: &Before, read
     };
     super::set_owner(&mut rec, owner);
     // as in EWF: a linked symbol of a contact kind goes to its coil, of a device kind to the device
-    if kind.role == Role::Linked {
+    if let (Role::Linked, Some(device)) = (kind.role, device.as_mut()) {
         if let Some(ctype) = placing::contact_type(&kind.family) {
-            reg.mirror |= assign_contact(&mut device, &mut rec, reg, before.devices, reader, ctype);
+            reg.mirror |= assign_contact(device, &mut rec, reg, before.devices, reader, ctype);
         } else if kind.family.as_str().contains("Ger") {
-            link_view(&mut device, &mut rec, reg, before, (&plant, &place));
+            link_view(device, &mut rec, reg, before, (&plant, &place));
         }
     }
-    f.items.push(Item::Device(device));
+    f.items.extend(device.map(Item::Device));
+    f.items.extend(loose);
     if let Splice::Cut { keep } = splice {
         cut_wires(f, &pins, keep);
     }
@@ -375,6 +401,7 @@ mod tests {
                 Part::Port { id: 3, at: [0.0, 0.0], side: true, link: Some(4), label: None, outline: None },
                 Part::Port { id: 4, at: [0.0, 0.0], side: false, link: Some(3), label: None, outline: None },
             ],
+            user_lock: false,
         };
         let r = renumbered(d, 40);
         assert_eq!(r.id, 40);

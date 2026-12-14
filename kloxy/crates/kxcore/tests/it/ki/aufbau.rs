@@ -130,7 +130,7 @@ fn the_drawing_tools_keep_to_the_layout_whatever_height_the_model_names() {
         let a = kxsdk::standard::sheet_layout::learn(s, page);
         let doc = s.doc(page).unwrap();
         let h = doc.header();
-        let a = a.for_page(doc);
+        let a = a.for_page(&kxewf::model::sheet(doc));
         (a.y(&h, Band::Field), a.y(&h, Band::Terminals), h.frame[1] + h.frame[3])
     };
     assert!(field < terminals, "Feld unter der Klemmenlinie");

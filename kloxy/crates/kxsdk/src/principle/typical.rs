@@ -13,10 +13,11 @@ use crate::principle::arrows;
 use crate::principle::label::{self, PrincipleTemplate, Side};
 use crate::principle::marks;
 use crate::principle::media::{self, MediaTable};
+use crate::principle::view;
+use crate::sync::SyncStore;
 use crate::wiring::linemode::LineMode;
 use kxcatalog::Catalog;
 use kxewf::library::SymbolFile;
-use kxewf::session::Session;
 use kxmodel::edit::Edit;
 use std::collections::{BTreeMap, HashMap};
 
@@ -318,8 +319,8 @@ fn ports_of(id: &str) -> Vec<[f64; 2]> {
 /// drawn until then (the caller takes the undo point before and takes it back on an error).
 // Many arguments: public interface (kxcore calls it this way); each is a context of its own (sheet, plant, catalog ...).
 #[allow(clippy::too_many_arguments)]
-pub fn place(
-    s: &mut Session,
+pub fn place<S: SyncStore + ?Sized>(
+    s: &mut S,
     page: i64,
     origin: [f64; 2],
     t: &Typical,
@@ -332,9 +333,8 @@ pub fn place(
     if anlage.trim().is_empty() {
         return Err("Ohne Anlage lassen sich die Aggregate nicht anlegen.".into());
     }
-    s.ensure_loaded(page).map_err(|e| e.to_string())?;
-    s.doc(page).ok_or("Das Blatt ist nicht geladen.")?;
-    let first = s.next_id(page);
+    s.open_sheet(page).ok_or("Das Blatt gibt es nicht.")?;
+    let before = view::ids(s, page);
     let at = |rel: [f64; 2]| [origin[0] + rel[0], origin[1] + rel[1]];
     let mut staged = plant.clone();
     let mut out = Placed::default();
@@ -345,7 +345,7 @@ pub fn place(
     for part in &t.parts {
         let file = company_symbol(part.symbol).ok_or_else(|| format!("Das Firmensymbol {} gibt es nicht.", part.symbol))?;
         let range = crate::ops::place(s, page, &file, at(part.at), None).map_err(|e| format!("{} konnte nicht gesetzt werden: {e}", part.symbol))?;
-        let sym = range.first().and_then(|i| s.placement_of_object(page, *i)).ok_or("Symbol ohne Eintrag im Projekt.")?;
+        let sym = range.first().and_then(|i| view::placement_of(s, page, *i)).ok_or("Symbol ohne Eintrag im Projekt.")?;
         syms.insert(part.key, (sym, at(part.at)));
         if let Some((code, name)) = part.aggregate {
             let ty = cat.type_for_code(code);
@@ -379,7 +379,7 @@ pub fn place(
         }
         out.pipes += 1;
         // the longest leg carries the arrow and the short code
-        let sheet = s.model(page);
+        let sheet = view::model(s, page);
         let leg = new.iter().filter_map(|i| sheet.as_ref().and_then(|m| m.line_ends(*i))).max_by(|x, y| len(x).total_cmp(&len(y)));
         if let Some((p, q)) = leg {
             let mid = [(p[0] + q[0]) / 2.0, (p[1] + q[1]) / 2.0];
@@ -417,7 +417,7 @@ pub fn place(
         out.aggregates.push(aks.clone());
     }
     *plant = staged;
-    out.objects = s.added_since(page, first);
+    out.objects = view::added_since(s, page, &before);
     Ok(out)
 }
 

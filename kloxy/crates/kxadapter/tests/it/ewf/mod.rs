@@ -2,16 +2,23 @@
 
 mod book;
 mod builders;
+mod cabinet;
 mod cables;
 mod captured;
 mod drawing;
+mod forms;
 mod kloxy;
+mod ledger;
+mod locks;
 mod numbering;
 mod parity;
 mod paste;
-mod pathtags;
+pub(crate) mod pathtags;
 mod placed;
 mod placing;
+mod plant;
+mod plc_record;
+mod principle;
 mod round_trip;
 mod rules;
 mod symbols;
@@ -65,6 +72,7 @@ fn differences(a: &Sheet, b: &Sheet) -> Vec<String> {
     list("form_boxes", &a.form_boxes, &b.form_boxes, &mut out);
     list("order", &a.order, &b.order, &mut out);
     list("what", &a.what, &b.what, &mut out);
+    one("user_locked", &a.user_locked, &b.user_locked, &mut out);
     if out.is_empty() && a != b {
         out.push("index".into());
     }

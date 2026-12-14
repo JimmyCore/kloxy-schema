@@ -18,7 +18,7 @@ use serde_json::{json, Value};
 /// Input of `read_project`.
 #[derive(Deserialize, JsonSchema)]
 pub(crate) struct ReadProject {
-    /// parties, plants, spaces, offers, orders oder attributes; leer = Übersicht
+    /// parties, plants, spaces, offers, orders, documents, issues oder attributes; leer = Übersicht
     #[serde(default)]
     pub what: String,
     /// bei attributes: woran (project, =Anlagencode wie =H12 oder der Code eines Raums)
@@ -145,7 +145,8 @@ impl Workspace {
                 let head = self.doc.project.as_ref().map(|l| (l.project.head().number.clone(), l.project.head().name.clone())).unwrap_or_default();
                 (
                     json!({ "number": head.0, "name": head.1, "parties": self.project_parties().len(), "spaces": s.spaces.len(), "plants": s.plants.len(), "offers": o.offers.len(), "orders": o.orders.len(),
-                            "next": "Mit what: parties, plants, spaces, offers, orders oder attributes (und of) im Einzelnen." }),
+                            "documents": self.documents().documents.len(),
+                            "next": "Mit what: parties, plants, spaces, offers, orders, documents, issues oder attributes (und of) im Einzelnen." }),
                     "Projekt gelesen".to_string(),
                 )
             }
@@ -154,11 +155,34 @@ impl Workspace {
             "spaces" => (json!({ "spaces": self.project_structure().spaces }), "Gebäudestruktur gelesen".into()),
             "offers" => (json!({ "offers": self.offers().offers }), "Offerten gelesen".into()),
             "orders" => (json!({ "orders": self.offers().orders }), "Aufträge gelesen".into()),
+            // each document with what each party holds of it (revision of its latest issue, outdated when newer)
+            "documents" => (json!({ "documents": self.documents().documents }), "Dokumente gelesen".into()),
+            // each issue with the documents and the revisions that went out
+            "issues" => {
+                let d = self.documents();
+                let o = self.doc.project.as_ref().map(|l| l.project.objects().clone()).unwrap_or_default();
+                let issues: Vec<Value> = d
+                    .issues
+                    .iter()
+                    .map(|row| {
+                        let items: Vec<Value> = match row.id {
+                            kxproject::ObjectId::Issue(i) => o
+                                .issues
+                                .get(i)
+                                .map(|i| i.items.iter().filter_map(|it| o.documents.get(it.document).map(|x| json!({ "number": x.number, "title": x.title, "revision": it.revision }))).collect())
+                                .unwrap_or_default(),
+                            _ => vec![],
+                        };
+                        json!({ "name": row.name, "to": row.to, "documents": items })
+                    })
+                    .collect();
+                (json!({ "issues": issues }), "Planversand gelesen".into())
+            }
             "attributes" => {
                 let holder = self.holder_named(&a.of)?;
                 (json!({ "of": a.of, "values": self.attribute_values(holder) }), "Merkmale gelesen".into())
             }
-            other => return Err(format!("«{other}» kenne ich nicht: parties, plants, spaces, offers, orders oder attributes.")),
+            other => return Err(format!("«{other}» kenne ich nicht: parties, plants, spaces, offers, orders, documents, issues oder attributes.")),
         };
         Ok((value, line))
     }

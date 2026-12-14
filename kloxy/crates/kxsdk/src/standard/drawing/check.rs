@@ -6,7 +6,7 @@ use kxewf::doc::Doc;
 use kxewf::library::SymbolFile;
 use kxewf::session::designation::DesignationIssue;
 use kxewf::session::Session;
-use kxmodel::edit::Look;
+use kxmodel::edit::{Look, Looks, Schematic};
 use kxmodel::{Class, Devices, ElementId, Field, Placement, Sheet};
 use std::collections::BTreeMap;
 
@@ -271,6 +271,25 @@ pub fn check_pages(std: &Standard, pages: &[PageInput], devices: &Devices, issue
         }
     }
     out
+}
+
+/// Checks every sheet of a store against the standard and the tagging of its project, by the model of the sheets and
+/// how the store draws them. `extra` adds findings of one sheet that need more than the model (symbol style).
+pub fn check_schematic<S: Schematic + Looks + ?Sized>(std: &Standard, s: &mut S, extra: &dyn Fn(i64) -> Vec<StdFinding>) -> Vec<StdFinding> {
+    let nums: Vec<i64> = s.sheets().into_iter().map(|i| i.number).collect();
+    let mut read = Vec::new();
+    for n in nums {
+        let Some(id) = s.open_sheet(n) else { continue };
+        let Some(m) = s.sheet(id) else { continue };
+        read.push((n, m, s.appearances(id), s.is_principle(n)));
+    }
+    let pages: Vec<PageInput> = read
+        .iter()
+        .map(|(n, m, looks, principle)| PageInput { page: *n, sheet: m, outline: Box::new(|id| looks.get(&id).and_then(|a| a.outline).or_else(|| m.extent(id))), principle: *principle })
+        .collect();
+    let devices = s.devices();
+    let issues = if std.check_tags { kxewf::session::designation::check_register(&devices, std.profile()) } else { vec![] };
+    check_pages(std, &pages, &devices, &issues, extra)
 }
 
 /// Like [`check`], with symbol style: `find` gives a symbol for its id (from the libraries).

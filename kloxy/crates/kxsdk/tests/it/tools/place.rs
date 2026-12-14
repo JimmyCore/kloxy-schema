@@ -22,7 +22,15 @@ fn place_symbol_opens_the_proposal_and_snaps_to_the_grid() {
     let s = fx.session.as_mut().unwrap();
     assert!(v["handle"].as_u64().unwrap() >= kxewf::model::handle(p.new_from(s, 10)), "the new device is new for the proposal");
     // one device, however many objects it has
-    let adds: Vec<kxmodel::op::Op> = p.tx.page_ops(s, 10).into_iter().filter(|o| o.act == kxmodel::op::Act::Add).collect();
+    let adds: Vec<kxmodel::op::Op> = p
+        .changes(s)
+        .into_iter()
+        .flat_map(|c| match c {
+            kxmodel::op::Change::Page { page: 10, ops } => ops,
+            _ => Vec::new(),
+        })
+        .filter(|o| o.act == kxmodel::op::Act::Add)
+        .collect();
     assert_eq!(adds.iter().filter(|o| matches!(&o.elem, kxmodel::op::Elem::Device { tag, .. } if tag == "-Q5")).count(), 1, "{adds:?}");
     assert!(p.new_findings(s, None, &fx.libs).is_empty(), "a clean placement is acceptable");
 }

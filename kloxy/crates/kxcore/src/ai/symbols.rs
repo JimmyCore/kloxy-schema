@@ -146,7 +146,7 @@ impl Workspace {
             return Err("Keine Symbolbibliothek geladen (Datei > Symbolbibliothek hinzufügen)".into());
         }
         let page = self.ai.sessions[si].ctx_page;
-        let principle = self.doc.session.as_ref().map(|s| s.is_principle_sheet(page)).unwrap_or(false);
+        let principle = self.doc.book().is_some_and(|b| b.is_principle(page));
         let idx = self.doc.book.index();
         Ok(kxsdk::tools::symbol_search(&terms, |q, max| {
             let mut hits: Vec<Value> = Vec::new();

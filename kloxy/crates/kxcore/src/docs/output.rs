@@ -42,6 +42,15 @@ impl Document {
         }
     }
 
+    /// The name of the open schematic, empty without one.
+    pub(crate) fn open_title(&self) -> String {
+        if self.is_open() {
+            self.title()
+        } else {
+            String::new()
+        }
+    }
+
     /// Suggested file name: schematic name, for a single page with the page number.
     pub fn default_output_name(&self, page: Option<i64>, ext: &str) -> String {
         ro::output_name(&self.title(), page, ext)
