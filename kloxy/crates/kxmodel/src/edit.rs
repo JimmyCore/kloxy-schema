@@ -343,6 +343,14 @@ pub enum Edit {
     /// is free again. A device locks as a whole when one of its parts is named; the form is locked by its nature and
     /// stays as it is.
     SetLock { sheet: SheetId, ids: Vec<ElementId>, on: bool },
+    /// Links the PLC box `view` (any of its parts) with the channel row `row`, which may lie on another sheet: the box
+    /// takes the tag of the row's card, its address, texts and terminals, each shows where the other is. Earlier partners
+    /// of both are released. With `None` the box or channel row `view` is released from its partner (a box loses what it
+    /// took from the channel, a row keeps its own).
+    LinkChannel { sheet: SheetId, view: ElementId, row: Option<crate::PlacementId> },
+    /// The symbol `row`, just placed, becomes channel `index` of the card `card`: it shows `address` and the terminal
+    /// names `pins`. The order of the channels of a card is the order of their `index`.
+    SeatChannel { sheet: SheetId, row: ElementId, card: crate::PlacementId, index: u16, address: String, pins: Vec<String> },
 }
 
 impl Edit {
@@ -378,7 +386,9 @@ impl Edit {
             | Edit::SetFreeText { sheet, .. }
             | Edit::SetText { sheet, .. }
             | Edit::SetNumberedText { sheet, .. }
-            | Edit::SetLock { sheet, .. } => *sheet,
+            | Edit::SetLock { sheet, .. }
+            | Edit::LinkChannel { sheet, .. }
+            | Edit::SeatChannel { sheet, .. } => *sheet,
         }
     }
 }
@@ -631,6 +641,8 @@ mod tests {
             Edit::SetText { sheet: s, text: e, to: "c".into() },
             Edit::SetNumberedText { sheet: s, device: e, number: 1, text: "d".into() },
             Edit::SetLock { sheet: s, ids: vec![e], on: true },
+            Edit::LinkChannel { sheet: s, view: e, row: Some(crate::PlacementId::from_i64(2)) },
+            Edit::SeatChannel { sheet: s, row: e, card: crate::PlacementId::from_i64(3), index: 0, address: "AS1.Slot00.DI00".into(), pins: vec!["1".into()] },
         ];
         assert!(all.iter().all(|x| x.sheet() == s));
     }

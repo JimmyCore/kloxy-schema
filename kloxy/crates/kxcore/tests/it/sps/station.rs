@@ -14,7 +14,7 @@ fn open_copy_a3(tag: &str) -> (Workspace, kxtest::Projekt) {
 
 /// The cases also draw far beside the form. The sheet is the page (rule `OffSheet`), so the test sheet gets a page
 /// that holds form and test area.
-fn big_page(w: &mut Workspace, page: i64) {
+pub(super) fn big_page(w: &mut Workspace, page: i64) {
     let s = w.doc.session.as_mut().expect("Projekt offen");
     s.ensure_loaded(page).expect("Blatt");
     s.doc_mut(page).expect("Blatt").set_header("paper", "-10000 -10000 30000 30000");
@@ -23,7 +23,7 @@ fn big_page(w: &mut Workspace, page: i64) {
 
 /// Working copy of the sample project with the PLC library, a big first sheet and a form from it. Returns the sheet
 /// and the form.
-fn open_sample(tag: &str) -> (Workspace, kxtest::Projekt, kxcore::projdata::CompanyDirHere, i64, String) {
+pub(super) fn open_sample(tag: &str) -> (Workspace, kxtest::Projekt, kxcore::projdata::CompanyDirHere, i64, String) {
     let p = kxtest::Projekt::mehrzweckhalle(&format!("plc-{tag}"));
     let mut w = Workspace::open(p.path());
     assert!(w.doc.is_open(), "{:?}", w.doc.error);
@@ -218,7 +218,7 @@ fn catalog_search_and_module_detail() {
 
 /// Company folder with the PLC library, written once per test binary and only read by the tests (writing it per test
 /// cost 2–15 s). Holds for the test's thread while the guard lives; a test's own files go next to its project copy.
-fn shared_firm() -> kxcore::projdata::CompanyDirHere {
+pub(super) fn shared_firm() -> kxcore::projdata::CompanyDirHere {
     static DIR: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
     let dir = DIR.get_or_init(|| {
         let dir = std::env::temp_dir().join("kxtest").join(format!("plc-firma-{}", std::process::id()));
@@ -236,7 +236,7 @@ fn put_lib(w: &mut Workspace, id: &str, x: f64, y: f64) -> kxmodel::PlacementId 
 }
 
 /// Places a library symbol on `page` like the symbol tool; returns its placement.
-fn put_on(w: &mut Workspace, page: i64, id: &str, x: f64, y: f64) -> kxmodel::PlacementId {
+pub(super) fn put_on(w: &mut Workspace, page: i64, id: &str, x: f64, y: f64) -> kxmodel::PlacementId {
     assert!(exec_arg(w, "tool.place", Some(id)).ok, "{id}");
     for k in ["move", "down", "up"] {
         w.input(kxcore::InputEv { kind: k.into(), page, x, y, tol: 3.0, shift: false, alt: true, ctrl: false });

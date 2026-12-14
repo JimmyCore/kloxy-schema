@@ -254,8 +254,11 @@ fn put_text(f: &mut SheetFile, reg: &mut Register, id: ElementId, text: &str) ->
         }
         Kind::Other => {
             // the texts of a PLC channel are kept in the register and on the partner as well
-            if placement.is_some_and(|i| is_channel(&reg.placements[i])) && (field == "desc" || field.starts_with("text")) {
-                return Err(refused("Kanaltexte einer SPS ändern"));
+            if let Some(i) = placement.filter(|i| is_channel(&reg.placements[*i])) {
+                let pid = reg.placements[i].id;
+                if super::channel::set_text(reg, pid, &field, text) {
+                    return Ok(());
+                }
             }
             put_part_text(&mut device_mut(f, k).parts[pi], text);
         }

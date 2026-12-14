@@ -624,6 +624,21 @@ impl Store for Session {
                 self.all_there(num, ids)?;
                 self.set_user_lock(num, ids, *on);
             }
+            Edit::LinkChannel { view, row, .. } => {
+                let m = self.model_of(num, sheet)?;
+                let place = m.device_of(*view).and_then(|d| d.placement).ok_or(EditError::WrongElement(*view, "kein Teil eines Geräts"))?;
+                match row {
+                    Some(row) => self.plc_link(place, *row).map_err(EditError::Refused)?,
+                    None => {
+                        self.plc_unlink(place);
+                    }
+                }
+            }
+            Edit::SeatChannel { row, card, index, address, pins, .. } => {
+                let m = self.model_of(num, sheet)?;
+                let place = m.device_of(*row).and_then(|d| d.placement).ok_or(EditError::WrongElement(*row, "kein Teil eines Geräts"))?;
+                self.plc_setup_row(place, *card, *index, address, pins);
+            }
         }
         Ok(Applied { new: self.added_since(num, from) })
     }
