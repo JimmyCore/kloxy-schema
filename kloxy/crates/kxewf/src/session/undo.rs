@@ -56,6 +56,20 @@ impl Session {
         self.delete_files = s.delete_files;
     }
 
+    /// The page numbers the project lists now.
+    pub(super) fn listed_pages(&self) -> BTreeSet<i64> {
+        self.project().map(|p| p.pages.iter().map(|x| x.num).collect()).unwrap_or_default()
+    }
+
+    /// After a step went back or forth: a sheet the project no longer lists has its file deleted at the next save, and a
+    /// sheet listed again keeps its file.
+    pub(super) fn track_page_files(&mut self, before: &BTreeSet<i64>) {
+        let now = self.listed_pages();
+        let gone: Vec<i64> = before.difference(&now).copied().collect();
+        self.delete_files.extend(gone);
+        self.delete_files.retain(|n| !now.contains(n));
+    }
+
     /// Ist der Stand noch der von `snap`? Blätter, die seither nur geladen (nicht bearbeitet) wurden, zählen nicht.
     pub fn unchanged_since(&self, snap: &Snapshot) -> bool {
         snap.same_as(&self.snapshot())
