@@ -13,11 +13,15 @@
 //!
 
 mod aks;
+mod apply;
 mod baseline;
 mod check;
+mod rename;
 mod types;
 
 pub use aks::{find_aks, parse_aks, same_prefix, Aks, AksRule};
+pub use apply::{apply_text_fixes, Fixed};
 pub use baseline::ChanBaseline;
 pub use check::{channel_report, ChanSources};
+pub use rename::aks_text_fixes;
 pub use types::{ChanFinding, ChanKind, ChanReport, TextFix};

@@ -40,7 +40,7 @@ fn templates_fill_follow_and_respect_typing() {
     assert!(r.findings.iter().any(|f| f.kind == LabelKind::NoField && f.text.contains("Fühler NTC")), "{:#?}", r.findings);
     let fixes = baseline.auto(&r);
     assert_eq!(fixes.len(), 1, "{fixes:?} {:#?} {:#?}", r.values, r.findings);
-    s.apply_text_fixes(&fixes);
+    kxmodel::chantext::apply_text_fixes(&mut s, &fixes);
     let text = |s: &Session| s.doc(50).unwrap().obj(bez).unwrap().text().unwrap_or_default();
     let first = text(&s);
     assert!(first.starts_with('-'), "BMK first: {first}");
@@ -50,7 +50,7 @@ fn templates_fill_follow_and_respect_typing() {
     let templates2 = vec![LabelTemplate { fields: vec![LabelField { field: "sBez".into(), text: "Speisung {bmk}".into() }], ..templates[0].clone() }];
     let fixes = baseline.auto(&report(&mut s, &templates2));
     assert_eq!(fixes.len(), 1);
-    s.apply_text_fixes(&fixes);
+    kxmodel::chantext::apply_text_fixes(&mut s, &fixes);
     assert!(text(&s).starts_with("Speisung -"));
     let baseline = LabelBaseline::new(&report(&mut s, &templates2));
 

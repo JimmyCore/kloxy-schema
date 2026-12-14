@@ -126,7 +126,7 @@ impl Document {
         .ok_or_else(|| NOT_A_PROJECT.to_string())
     }
 
-    /// The plant model as it stands in memory (it is written on every change), else from disk. A kloxy schematic has
+    /// The plant model as it stands in memory (saved or not), else from disk. A kloxy schematic has
     /// none.
     fn ver_sidecar(&self) -> Option<Vec<u8>> {
         match (&self.kp, &self.path) {

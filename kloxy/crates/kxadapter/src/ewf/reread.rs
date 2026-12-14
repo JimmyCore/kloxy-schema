@@ -84,7 +84,7 @@ fn take(project: &mut Project, s: &mut kxewf::session::Session, map: IdMap, scop
     if scope.take.is_empty() && scope.drop.is_empty() {
         return (map, Vec::new());
     }
-    let options = twin_options(project).with_scope(scope);
+    let options = twin_options(project, None).with_scope(scope);
     let (back, report) = sync(s, project, map.flipped(), &options);
     (back.flipped(), lines(&report))
 }

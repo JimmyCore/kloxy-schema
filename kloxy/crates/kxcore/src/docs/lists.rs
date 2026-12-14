@@ -4,7 +4,7 @@
 use crate::base::args::{get, parse_args};
 use crate::commands::CommandOut;
 use crate::docs::articles::{default_paths, ArtSources};
-use crate::docs::projdata::sidecar_save;
+use crate::docs::projdata::sidecar_changed;
 pub use crate::docs::revisions::revision;
 use crate::out::out;
 use crate::workspace::{Document, Workspace};
@@ -47,8 +47,6 @@ impl Workspace {
         // without a plant model one is made from the defaults now, BEFORE the step records its state: otherwise the step
         // would record empty sheet kinds/plants/tag profiles, and undo would empty the new model's defaults
         let kp_was_none = self.doc.kp.is_none();
-        let sidecar_file = self.doc.path.as_ref().map(|p| kxsdk::project::sidecar::sidecar_path(p));
-        let sidecar_existed = sidecar_file.as_ref().map(|p| p.exists()).unwrap_or(false);
         if kp_was_none {
             self.doc.ensure_kp();
         }
@@ -61,26 +59,16 @@ impl Workspace {
                 if let Some(kp) = self.doc.kp.as_mut() {
                     kp.table_pages.insert(key.to_string(), pages.clone());
                 }
-                // the sheets are written: if only the project file fails, that is a warning, not a failure
-                // (the step stays, undo takes back sheets and entry together)
-                let warn = match sidecar_save(&self.doc) {
-                    Ok(()) => String::new(),
-                    Err(e) => format!(" Warnung: {e}. Die Blätter sind geschrieben, die Blattnummern fehlen noch in der Projektdatei – erneut ausführen schreibt sie nach."),
-                };
+                sidecar_changed(&self.doc);
                 let list = pages.iter().map(|p| p.to_string()).collect::<Vec<_>>().join(", ");
-                let message = format!("{} auf Blatt {list} geschrieben ({} Zeilen). Erneut ausführen ersetzt das Blatt.{warn}", spec.title, spec.rows.len());
+                let message = format!("{} auf Blatt {list} geschrieben ({} Zeilen). Erneut ausführen ersetzt das Blatt.", spec.title, spec.rows.len());
                 Ok(TableOut { message, rows: spec.rows.len(), changed: self.doc.page_nums(), pages, info: self.info() })
             }
             Err(e) => {
                 self.rollback();
-                // remove the plant model made only for this attempt (with the file the rollback wrote)
+                // remove the plant model made only for this attempt
                 if kp_was_none {
                     self.doc.kp = None;
-                    if !sidecar_existed {
-                        if let Some(p) = &sidecar_file {
-                            let _ = std::fs::remove_file(p);
-                        }
-                    }
                 }
                 Err(format!("Blatt konnte nicht geschrieben werden: {e}"))
             }

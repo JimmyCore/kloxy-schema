@@ -227,9 +227,19 @@ pub(super) fn open_session(ewf: &Path, lookup: Option<SymbolLookupFn>) -> Result
     Ok(s)
 }
 
-/// What a sync needs of the twin besides the stores: the symbols it keeps and its form.
-pub(super) fn twin_options(project: &Project) -> Options<'static> {
-    let symbols: HashMap<String, Arc<SymbolDef>> = project.folder.data.symbols.iter().filter_map(|r| Some((r.name.clone(), Arc::new(r.definition()?)))).collect();
+/// The symbol of a record for placing in an EWF project: the file of the libraries the project places with when they know
+/// the symbol (EWF draws it from the file as it was made, with the lines the file has), else the definition the project keeps.
+fn symbol_for(r: &kxkxp::file::SymbolRec, lookup: Option<&SymbolLookupFn>) -> Option<SymbolDef> {
+    match lookup.and_then(|f| f(&r.name)) {
+        Some(file) => Some(kxewf::session::store::definition(&file, r.library.as_deref())),
+        None => r.definition(),
+    }
+}
+
+/// What a sync needs of the twin besides the stores: the symbols it keeps and its form. `lookup` finds the symbols of the
+/// libraries the EWF project places with.
+pub(super) fn twin_options(project: &Project, lookup: Option<&SymbolLookupFn>) -> Options<'static> {
+    let symbols: HashMap<String, Arc<SymbolDef>> = project.folder.data.symbols.iter().filter_map(|r| Some((r.name.clone(), Arc::new(symbol_for(r, lookup)?)))).collect();
     let form: Option<Arc<FormDef>> = project.folder.data.forms.iter().find_map(|f| f.definition()).map(Arc::new);
     let mut options = Options::new().with_symbols(move |n| symbols.get(n).cloned().map(kxmodel::edit::Symbol::Defined));
     if let Some(f) = form {
@@ -241,7 +251,7 @@ pub(super) fn twin_options(project: &Project) -> Options<'static> {
 /// Syncs the twin into the session; the pairs are made again first, the ids of the EWF project do not last.
 fn sync_into(project: &mut Project, s: &mut Session, hint: &IdMap) -> (IdMap, Report) {
     let map = rematch(project, s, hint);
-    let options = twin_options(project);
+    let options = twin_options(project, s.symbol_lookup.as_ref());
     let (map, mut report) = sync(project, s, map, &options);
     // the three project texts, which the fields of every sheet show
     for (i, text) in project.project_texts().iter().enumerate() {

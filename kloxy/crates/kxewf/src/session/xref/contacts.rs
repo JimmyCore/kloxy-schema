@@ -50,41 +50,7 @@ impl Session {
 
     /// Contact mirror texts of coils: "/<lage of assigned contact>".
     pub fn refresh_contact_mirror(&mut self) -> std::io::Result<usize> {
-        if self.project().is_none() {
-            return Ok(0);
-        }
-        let nums: Vec<i64> = self.page_list().iter().map(|x| x.0).collect();
-        for n in &nums {
-            self.ensure_loaded(*n)?;
-        }
-        let devices = self.devices();
-        let mut wanted: Vec<(i64, Vec<(kxmodel::ElementId, String)>)> = Vec::new();
-        for pn in nums {
-            let Some(facts) = self.page_facts(pn) else { continue };
-            let mut upd: Vec<(kxmodel::ElementId, String)> = Vec::new();
-            for g in &facts.groups {
-                let Some(id) = g.sym else { continue };
-                for ((i, text), want) in g.que.iter().zip(placing::mirror_texts(&devices, id)) {
-                    if *text != want {
-                        upd.push((*i, want));
-                    }
-                }
-            }
-            if !upd.is_empty() {
-                wanted.push((pn, upd));
-            }
-        }
-        let mut changed = 0;
-        for (pn, upd) in wanted {
-            let doc = self.doc_mut(pn).unwrap();
-            let enc = doc.enc;
-            for (i, t) in upd {
-                let Some(k) = doc.slot_of(i.as_u32()) else { continue };
-                doc.objects[k].set_text(&t, enc);
-                changed += 1;
-            }
-        }
-        Ok(changed)
+        self.refresh_texts(kxmodel::references::contact_mirror_fixes)
     }
 
     /// Assigns the contact `sym` (an `L…Kon` symbol) to a free matching slot

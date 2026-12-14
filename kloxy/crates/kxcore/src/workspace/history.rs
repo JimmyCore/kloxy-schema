@@ -314,13 +314,7 @@ impl Document {
         if let (Some(id), Some(s)) = (side.profile_id.as_deref(), self.session.as_mut()) {
             s.tag_profile = kxewf::session::designation::Profile::from_id(id);
         }
-        let mut errs: Vec<String> = Vec::new();
-        if let Err(e) = crate::docs::projdata::sidecar_save(self) {
-            errs.push(e);
-        }
-        if !errs.is_empty() {
-            self.notes.push(errs.join(" "));
-        }
+        crate::docs::projdata::sidecar_changed(self);
     }
 
     /// The last step failed: restore the state from the snapshot, without a redo entry.
@@ -343,6 +337,7 @@ impl Document {
 
     /// An undo step before a change. Clears the redo list.
     pub fn checkpoint(&mut self) {
+        self.ensure_follow_base();
         if let Some(snap) = self.session.as_ref().map(|s| s.snapshot()) {
             self.checkpoints += 1;
             self.close_top(&snap);
@@ -382,6 +377,18 @@ impl Document {
         let id = top.id;
         self.close_top(&snap);
         Some(id)
+    }
+
+    /// Are project records (plant model, settings, marks) changed and not saved yet: by an undo step, which undoing takes
+    /// back, or by a setting outside the steps?
+    pub(crate) fn records_unsaved(&self) -> bool {
+        self.kp_unsaved.get() || self.undo.iter().any(|s| s.side.is_some() && s.id > self.records_saved_step.get())
+    }
+
+    /// The project records are saved with the steps done so far.
+    pub(crate) fn records_saved(&self) {
+        self.records_saved_step.set(self.step_seq);
+        self.kp_unsaved.set(false);
     }
 
     /// The last step (after `checkpoint`) also changes page kinds, plant names, list pages or principle labels: remember their state

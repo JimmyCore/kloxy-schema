@@ -28,7 +28,8 @@ fn a_device_supplied_by_others_leaves_the_parts_list_and_undo_brings_it_back() {
     assert!(r.ok, "{}", r.message);
     assert!(r.message.contains("Fremdlieferung"), "{}", r.message);
     assert!(!parts_tags(&mut w).iter().any(|t| t.contains(&tag)), "{tag} supplied by others is not ordered");
-    // stored in the project file next to the schematic
+    // stored in the project file next to the schematic, with saving
+    w.save().unwrap();
     let file = std::fs::read_to_string(kxsdk::project::sidecar::sidecar_path(_p.path())).unwrap();
     assert!(file.contains("\"foreign\""), "{file}");
 

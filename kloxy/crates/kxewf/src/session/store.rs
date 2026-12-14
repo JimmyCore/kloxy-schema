@@ -625,6 +625,9 @@ impl Store for Session {
                     }
                 } else if further_type {
                     self.set_text_alone(num, *text, to);
+                } else if m.field_of(*text) == Some(&Field::Source) {
+                    // the mirror of a contact keeps its frame
+                    self.set_derived_text(num, *text, to);
                 } else {
                     self.set_object_text(num, *text, to);
                 }

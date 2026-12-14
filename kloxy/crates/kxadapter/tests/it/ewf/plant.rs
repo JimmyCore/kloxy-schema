@@ -33,3 +33,21 @@ fn the_plant_model_survives_the_way_to_kloxy_and_back_to_a_new_ewf_project() {
     let mut back = back;
     assert_eq!(convert::to_kloxy(&mut back).data.plant, kept);
 }
+
+/// The conversion takes the project records it is given, not those of the project file: an open project that did not save
+/// yet converts as it stands, for the plant model and for the settings kept with it.
+#[test]
+fn the_conversion_takes_the_given_project_records_instead_of_the_project_file() {
+    let (mut s, p) = open("plant-given");
+    let mut kp = KProject::load(&sidecar_path(p.path())).expect("the sample has a sidecar");
+    kp.plant.aggregates.clear();
+    kp.tag_profile = "81346-2009".into();
+    let c = convert::to_kloxy_with(&mut s, Some(&kp));
+    assert!(c.data.plant.aggregates.is_empty(), "the model is the given one");
+    assert_eq!(c.data.project.tag_profile, "81346-2009");
+    let file = convert::to_kloxy(&mut s);
+    assert!(!file.data.plant.aggregates.is_empty(), "without records the project file counts");
+    let dir = p.dir().join("Given.kxs");
+    convert::write_kxs_with(&mut s, Some(&kp), &dir).expect("written");
+    assert!(kxkxp::Folder::open(&dir).expect("read back").data.plant.aggregates.is_empty());
+}

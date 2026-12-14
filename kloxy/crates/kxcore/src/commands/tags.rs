@@ -71,9 +71,7 @@ pub(super) fn tag_rule(w: &mut Workspace, arg: &str) -> CommandOut {
             );
         }
     }
-    if let Err(e) = crate::plant::io::save_kp(w) {
-        msg = e;
-    }
+    crate::plant::io::kp_changed(w);
     w.doc.touch_all();
     let pages = w.doc.loaded_pages();
     done(w, msg, pages)
@@ -122,9 +120,7 @@ fn tag_pattern(w: &mut Workspace, pattern: &str) -> CommandOut {
     if let Some(rep) = w.doc.apply_tag_rule() {
         msg.push_str(&format!(" {} Kennzeichen umbenannt. Rückgängig mit Strg+Z.", rep.renamed.len()));
     }
-    if let Err(e) = crate::plant::io::save_kp(w) {
-        msg = e;
-    }
+    crate::plant::io::kp_changed(w);
     w.doc.touch_all();
     let pages = w.doc.loaded_pages();
     done(w, msg, pages)
@@ -215,9 +211,7 @@ fn tag_option(w: &mut Workspace, key: &str, val: &str) -> CommandOut {
             msg.push_str(&format!(" {} Kennzeichen umbenannt. Rückgängig mit Strg+Z.", rep.renamed.len()));
         }
     }
-    if let Err(e) = crate::plant::io::save_kp(w) {
-        msg = e;
-    }
+    crate::plant::io::kp_changed(w);
     w.doc.touch_all();
     let pages = w.doc.loaded_pages();
     done(w, msg, pages)
@@ -239,7 +233,7 @@ pub(super) fn set_tag(w: &mut Workspace, tag: &str) -> CommandOut {
         if let Err(e) = w.doc.edit_fixing(page, |_| Ok(((), vec![ken])), false) {
             return failed(w, e.to_string());
         }
-        let _ = crate::plant::io::save_kp(w);
+        crate::plant::io::kp_changed(w);
         let on = if w.doc.tag_rule_on() { "nach Pfad" } else { "nach Pfad, sobald die Regel gilt" };
         return done(w, format!("Kennzeichen wieder automatisch ({on})."), vec![page]);
     }

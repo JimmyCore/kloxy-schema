@@ -2,11 +2,11 @@
 //! model of the sidecar read as after the same commands on the EWF project itself.
 
 use super::twin::{changed, snapshot, switch};
-use super::twin_commands::without_dates as without_changed_days;
+use super::twin_commands::{without_dates as without_changed_days, without_preview};
 use kxcatalog::{Author, Catalog};
 use kxcore::settings::SettingsHere;
 use kxcore::symbols::SymbolBook;
-use kxcore::{exec, exec_arg, Workspace};
+use kxcore::{exec_arg, Workspace};
 use kxmodel::PlantModel;
 use kxsdk::project::sidecar::{sidecar_path, KProject};
 use std::collections::BTreeMap;
@@ -15,11 +15,11 @@ use std::collections::BTreeMap;
 const PRINCIPLE: i64 = 100;
 
 /// What the commands leave of the sample, saved: the EWF files (main file and sheets) and the plant model of the sidecar.
-struct Left {
-    files: BTreeMap<String, Vec<u8>>,
-    plant: PlantModel,
+pub(super) struct Left {
+    pub(super) files: BTreeMap<String, Vec<u8>>,
+    pub(super) plant: PlantModel,
     /// per sheet: the tags of its devices and its texts, sorted, as the saved EWF project reads
-    read: BTreeMap<i64, (Vec<String>, Vec<String>)>,
+    pub(super) read: BTreeMap<i64, (Vec<String>, Vec<String>)>,
 }
 
 /// What the saved EWF project at `path` shows on each sheet.
@@ -47,7 +47,7 @@ fn without_clock(bytes: &[u8]) -> Vec<u8> {
 
 /// Runs `run` on the sample opened as EWF (`twin` false) or as its kloxy twin, with the principle symbols as the only library
 /// when `symbols` is set, and saves.
-fn after(tag: &str, twin: bool, symbols: bool, run: impl FnOnce(&mut Workspace)) -> Left {
+pub(super) fn after(tag: &str, twin: bool, symbols: bool, run: impl FnOnce(&mut Workspace)) -> Left {
     switch(twin);
     let p = kxtest::Projekt::mehrzweckhalle(tag);
     let mut w = Workspace::open(p.path());
@@ -58,8 +58,6 @@ fn after(tag: &str, twin: bool, symbols: bool, run: impl FnOnce(&mut Workspace))
         let root = kxewf::symwrite::write_library(temp.path(), "Firma HLK", ("FH", "HLK"), &[group]).unwrap();
         w.doc.book = SymbolBook::load(std::slice::from_ref(&root));
     }
-    // the first follow-up only takes the state as its base: it has one before the commands
-    let _ = exec(&mut w, "tool.select");
     run(&mut w);
     w.save().expect("saved");
     let files = snapshot(p.path()).into_iter().filter(|(n, _)| n.ends_with(".ewm") || n.ends_with(".ewd")).map(|(n, b)| (n, without_clock(&without_changed_days(&b)))).collect();
@@ -69,7 +67,7 @@ fn after(tag: &str, twin: bool, symbols: bool, run: impl FnOnce(&mut Workspace))
 }
 
 /// The same commands on the EWF project and on its twin leave the same EWF files and the same plant model in the sidecar.
-fn same_left(tag: &str, symbols: bool, run: impl Fn(&mut Workspace)) -> (Left, Left) {
+pub(super) fn same_left(tag: &str, symbols: bool, run: impl Fn(&mut Workspace)) -> (Left, Left) {
     let ewf = after(&format!("{tag}-ewf"), false, symbols, &run);
     let twin = after(&format!("{tag}-twin"), true, symbols, &run);
     assert_eq!(changed(&ewf.files, &twin.files), Vec::<String>::new(), "the EWF files differ");
@@ -78,18 +76,7 @@ fn same_left(tag: &str, symbols: bool, run: impl Fn(&mut Workspace)) -> (Left, L
     (ewf, twin)
 }
 
-/// As [`same_left`] without the EWF files: the follow-up of the EWF project also writes what the twin does not follow yet
-/// (channel texts, label templates, cross-reference mirror), so the files differ in the size of those texts; the sheets
-/// read the same, reference texts included, and so does the plant model.
-fn same_read(tag: &str, run: impl Fn(&mut Workspace)) -> (Left, Left) {
-    let ewf = after(&format!("{tag}-ewf"), false, false, &run);
-    let twin = after(&format!("{tag}-twin"), true, false, &run);
-    assert_eq!(ewf.read, twin.read, "the sheets read differently");
-    assert_eq!((&twin.plant.aggregates, &twin.plant.princ_labels, &twin.plant.dp_marks), (&ewf.plant.aggregates, &ewf.plant.princ_labels, &ewf.plant.dp_marks), "the plant model differs");
-    (ewf, twin)
-}
-
-fn catalog_arg(tag: &str) -> (kxtest::Temp, String) {
+pub(super) fn catalog_arg(tag: &str) -> (kxtest::Temp, String) {
     let temp = kxtest::Temp::new(&format!("{tag}-cat"));
     let dir = temp.join("katalog");
     assert_eq!(Catalog::init_with_seed(&dir, &Author("Test".into())).unwrap(), 18);
@@ -200,16 +187,27 @@ fn linking_and_unlinking_a_principle_symbol_is_written_back_as_ewf_does_it() {
     assert!(ewf.plant.princ_labels.iter().any(|l| l.native), "the link is a native record in the sidecar");
 }
 
+/// The files of a run with the preview of the sheets left out (what two runs may differ in).
+pub(super) fn masked(l: &Left) -> BTreeMap<String, Vec<u8>> {
+    l.files.iter().map(|(n, b)| (n.clone(), if n.ends_with(".ewd") { without_preview(b) } else { b.clone() })).collect()
+}
+
+/// A chain is drawn on the principle sheet and on the sheet of the chain, and the twin writes every file back as EWF does
+/// (only the preview of the sheets is masked), and so is the plant model.
 #[test]
 fn a_chain_is_written_back_as_ewf_draws_it() {
     let _settings = SettingsHere::enter();
-    same_read("twin-pr-chain", |w| {
+    let run = |w: &mut Workspace| {
         let m = w.doc.model(PRINCIPLE).unwrap();
         let sym = m.devices.iter().find(|d| d.tag().is_empty() && d.placement.is_some()).and_then(|d| d.placement).expect("a principle symbol without a device");
         let paper = w.doc.header(105).unwrap().paper;
         let (x, y) = (paper[0] + paper[2] * 0.5, paper[1] + paper[3] * 0.7);
         let r = exec_arg(w, "pr.chain", Some(&format!("prinzip={PRINCIPLE}:{sym};aks=L01.TF11;blatt=105;x={x};y={y}")));
         assert!(r.ok && r.message.contains("Kette L01.TF11"), "{}", r.message);
-        let _ = exec(w, "tool.select");
-    });
+    };
+    let ewf = after("twin-pr-chain-ewf", false, false, run);
+    let twin = after("twin-pr-chain-twin", true, false, run);
+    assert_eq!(changed(&masked(&ewf), &masked(&twin)), Vec::<String>::new(), "the EWF files differ");
+    assert_eq!(ewf.read, twin.read, "the sheets read differently");
+    assert_eq!((&twin.plant.aggregates, &twin.plant.princ_labels, &twin.plant.dp_marks), (&ewf.plant.aggregates, &ewf.plant.princ_labels, &ewf.plant.dp_marks), "the plant model differs");
 }

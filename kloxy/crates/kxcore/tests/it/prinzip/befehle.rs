@@ -155,13 +155,17 @@ fn aggregate_goes_into_the_model_numbers_run_and_params_are_checked() {
     let (mut w, _p) = open("agg-model");
     let (_t, _cat, ca) = catalog("agg-model");
     let start = agg_tags(&w).len();
+    let file_before = std::fs::read(sidecar(&w)).ok();
     let r = principle::aggregate(&mut w, Some(&format!("typ=PU;name=Heizgruppenpumpe;anlage=L01;{ca}")));
     assert!(r.ok && r.message.contains("PU001 Heizgruppenpumpe") && r.message.contains("=L01"), "{}", r.message);
     assert!(r.changed.is_empty(), "ohne Blatt ändert sich nur das Modell");
-    assert!(w.flags().can_undo && !w.flags().dirty, "a change of the model alone is a step; the sidecar is written at once");
+    assert!(w.flags().can_undo && w.flags().dirty, "a change of the model alone is a step and an unsaved change");
     let a = &w.doc.kp.as_ref().unwrap().plant.aggregates[start];
     assert_eq!((a.anl.as_str(), a.tag().as_str(), a.type_id.as_str(), a.type_seen), ("L01", "PU001", "aggr.pu", 1));
-    let on_disk = std::fs::read_to_string(sidecar(&w)).expect("Projektdatei sofort gespeichert");
+    assert_eq!(std::fs::read(sidecar(&w)).ok(), file_before, "the project file is written with saving");
+    w.save().unwrap();
+    assert!(!w.flags().dirty);
+    let on_disk = std::fs::read_to_string(sidecar(&w)).expect("Projektdatei beim Speichern geschrieben");
     assert!(on_disk.contains("\"code\": \"PU\"") && on_disk.contains("Heizgruppenpumpe") && on_disk.contains("aggr.pu"), "{on_disk}");
     // numbers count up, also through the type's id, and the name otherwise comes from the type
     let r = principle::aggregate(&mut w, Some(&format!("typ=aggr.pu;anlage=L01;{ca}")));
@@ -517,6 +521,7 @@ fn reconcile_reports_and_fixes_model_schema_differences_one_step_each() {
     assert_eq!(w.doc.kp.as_ref().unwrap().plant.next_num("L01", "TF", &[]), "008");
     let r = principle::reconcile(&mut w, Some(&format!("aktion=entfernen;id={id}")));
     assert!(!r.ok && r.message.contains("nicht mehr"), "{}", r.message);
+    w.save().unwrap();
     assert!(std::fs::read_to_string(sidecar(&w)).unwrap().contains("\"num\": \"005\""));
 }
 

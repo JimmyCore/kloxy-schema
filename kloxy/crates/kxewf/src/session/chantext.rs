@@ -39,47 +39,4 @@ impl Session {
         let place_of = |s: kxmodel::PlacementId| devices.placement(s).map(|p| p.location.clone()).filter(|l| !l.is_empty());
         channel_report(&ChanSources { pot, syms: &texts, tag_of: &tag_of, place_of: &place_of }, rule)
     }
-
-    /// Free texts (`Text`, not part of a symbol) that name the AKS `old`, alone or as the start of a
-    /// data point (`L01.TF21`, `L01.TF21.MW01`), rewritten to `new`. Used when the AKS of a device
-    /// changes: the label in the principle diagram and notes on other sheets follow.
-    pub fn aks_text_fixes(&self, old: &str, new: &str, rule: &AksRule) -> Vec<TextFix> {
-        let Some(o) = parse_aks(old, rule) else { return vec![] };
-        let Some(n) = parse_aks(new, rule) else { return vec![] };
-        let mut out = Vec::new();
-        for (num, _) in self.page_list() {
-            let Some(doc) = self.doc(num) else { continue };
-            for (i, obj) in doc.ids().into_iter().map(kxmodel::ElementId::from_u32).zip(&doc.objects) {
-                if obj.raw_kind() != "Text" || obj.raw_int("sym").is_some_and(|s| s > 0) {
-                    continue;
-                }
-                let Some(text) = obj.text() else { continue };
-                let mut changed = text.clone();
-                for tok in text.split(|c: char| c.is_whitespace() || c == ',' || c == ';') {
-                    let t = tok.trim_matches(|c: char| !c.is_ascii_alphanumeric());
-                    let Some(a) = parse_aks(t, rule) else { continue };
-                    if a.levels.len() == o.levels.len() && same_prefix(&a.levels, &o.levels) {
-                        let repl = Aks { levels: n.levels.clone(), point: a.point.clone() }.text(rule.sep);
-                        changed = changed.replacen(t, &repl, 1);
-                    }
-                }
-                if changed != text {
-                    out.push(TextFix { page: num, obj: i, text: changed });
-                }
-            }
-        }
-        out
-    }
-
-    /// Applies the text changes of a repair (one or several findings). Returns the number of texts set.
-    pub fn apply_text_fixes(&mut self, fixes: &[TextFix]) -> usize {
-        let mut n = 0;
-        for f in fixes {
-            if self.doc(f.page).and_then(|d| d.obj(f.obj)).is_some() {
-                self.set_object_text(f.page, f.obj, &f.text);
-                n += 1;
-            }
-        }
-        n
-    }
 }

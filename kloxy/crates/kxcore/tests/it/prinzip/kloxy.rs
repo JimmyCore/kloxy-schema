@@ -14,9 +14,7 @@ fn pair(tag: &str) -> (Workspace, Workspace, kxtest::Projekt) {
     let p = kxtest::Projekt::mehrzweckhalle(&format!("prk-{tag}"));
     let mut ewf = Workspace::open(p.path());
     assert!(exec(&mut ewf, "file.tokloxy").ok);
-    let mut k = Workspace::open(&p.path().with_extension("kxs"));
-    // the follow-up of either store looks at the state before the first command
-    exec(&mut k, "tool.select");
+    let k = Workspace::open(&p.path().with_extension("kxs"));
     assert!(k.doc.kloxy.is_some(), "{:?}", k.doc.error);
     (ewf, k, p)
 }
@@ -341,8 +339,6 @@ fn a_chain_is_drawn_from_a_principle_symbol_alike_on_both_stores_in_one_step() {
     for arg in [format!("prinzip={PAGE}:{sym}"), format!("prinzip={PAGE}:999999;blatt=105;x={x};y={y}"), format!("prinzip=102:{sym};blatt=105;x={x};y={y}")] {
         let (a, b) = (exec_arg(&mut ewf, "pr.chain", Some(&arg)), exec_arg(&mut k, "pr.chain", Some(&arg)));
         assert_eq!(a.ok, b.ok, "{arg}: {} / {}", a.message, b.message);
-        exec(&mut ewf, "tool.select");
-        exec(&mut k, "tool.select");
     }
     let arg = format!("prinzip={PAGE}:{sym};aks=L01.TF11;blatt=105;x={x};y={y}");
     let r = same(&mut ewf, &mut k, "pr.chain", &arg);

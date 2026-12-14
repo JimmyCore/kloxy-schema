@@ -319,7 +319,7 @@ pub fn cable_wirenums(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
         if let Some(kp) = w.doc.kp.as_mut() {
             kp.numbering = kxsdk::project::sidecar::NumberingCfg { prefix: num.prefix.clone(), start: num.start, no_names: !num.keep_names };
         }
-        let _ = crate::docs::projdata::sidecar_save(&w.doc);
+        crate::docs::projdata::sidecar_changed(&w.doc);
     }
     let nothing = if remove { "Es gibt keine Leiternummern zu entfernen." } else { "Keine Leitung bekam eine Nummer." };
     if w.doc.session.is_none() {

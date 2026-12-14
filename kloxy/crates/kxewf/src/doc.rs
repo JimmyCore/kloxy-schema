@@ -508,6 +508,18 @@ impl Doc {
         self.groups().into_iter().find(|(s, e)| *s <= i && i <= *e)
     }
 
+    /// Widens the bound of the group holding object `i` to cover its rect (a text that grew).
+    pub fn grow_group_bound(&mut self, i: usize) {
+        let Some((beg, _)) = self.group_of(i) else { return };
+        let (Some(r), Some(b)) = (self.objects[i].raw_nums("rect").filter(|v| v.len() >= 4), self.objects[beg].raw_nums("bound").filter(|v| v.len() >= 4)) else { return };
+        let (x0, y0) = (b[0].min(r[0]), b[1].min(r[1]));
+        let (x1, y1) = ((b[0] + b[2]).max(r[0] + r[2]), (b[1] + b[3]).max(r[1] + r[3]));
+        let grown = [x0.floor(), y0.floor(), (x1 - x0).ceil(), (y1 - y0).ceil()];
+        if grown != [b[0], b[1], b[2], b[3]] {
+            self.objects[beg].raw_set_nums("bound", &grown);
+        }
+    }
+
     /// Lasting keys of all objects (see `object_key`) with their id, in drawing order.
     pub fn object_keys(&self) -> Vec<(kxmodel::ElementId, String)> {
         let groups = self.groups();

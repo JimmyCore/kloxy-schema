@@ -59,6 +59,10 @@ pub struct Document {
     pub book: SymbolBook,
     /// plant model from the sidecar (`<Name>.kx.json`)
     pub kp: Option<kxsdk::project::sidecar::KProject>,
+    /// the last undo step the project records were saved with (steps after it that hold records are unsaved changes)
+    pub(crate) records_saved_step: std::cell::Cell<u64>,
+    /// the project records changed outside an undo step (settings, marks) and are not in the project file yet
+    pub(crate) kp_unsaved: std::cell::Cell<bool>,
     /// the project the schematic belongs to (`<Name>.kxp`, found upward from it)
     pub project: Option<crate::docs::solution::ProjectLink>,
     /// a project file on the way that could not be read

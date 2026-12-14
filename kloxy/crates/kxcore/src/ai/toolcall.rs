@@ -154,7 +154,7 @@ impl Workspace {
         // a tag the agent typed stays as typed; discarding the proposal gives it back to the rule
         if r.is_ok() && !hand.is_empty() && self.doc.fix_tags(&hand, true) {
             self.doc.proposal.fixed.extend(hand);
-            let _ = crate::plant::io::save_kp(self);
+            crate::plant::io::kp_changed(self);
         }
         if changed {
             self.doc.touch(page);

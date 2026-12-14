@@ -12,6 +12,7 @@
 //!
 //! Stored in the company profile (`CompanyProfile::labels`), the same for the whole team.
 
+use crate::sync::SyncStore;
 use kxewf::library::Article;
 use kxewf::session::chantext::ChanReport;
 use kxewf::session::chantext::TextFix;
@@ -156,22 +157,51 @@ pub fn render(pattern: &str, vals: &HashMap<String, String>) -> String {
     out.lines().map(|l| l.split_whitespace().collect::<Vec<_>>().join(" ")).collect::<Vec<_>>().join("\n").trim().to_string()
 }
 
-/// Checks all templated fields.
+/// Checks all templated fields of an EWF session.
 pub fn label_report(s: &Session, pot: &Potentials, chan: &ChanReport, templates: &[LabelTemplate], articles: &[Article]) -> LabelReport {
-    label_report_with(s, pot, chan, templates, articles, &|_| String::new())
+    label_report_of(s, pot, chan, templates, articles, &|_| String::new())
 }
 
 /// [`label_report`] with the reference to the principle diagram: `prinzip` gives the text for an AKS
 /// (`Prinzip 70.3`, empty if the aggregate is not drawn in a principle diagram).
-pub fn label_report_with(s: &Session, pot: &Potentials, chan: &ChanReport, templates: &[LabelTemplate], articles: &[Article], prinzip: &dyn Fn(&str) -> String) -> LabelReport {
+pub fn label_report_of(s: &Session, pot: &Potentials, chan: &ChanReport, templates: &[LabelTemplate], articles: &[Article], prinzip: &dyn Fn(&str) -> String) -> LabelReport {
+    let texts = s.sym_texts();
+    label_report_with(&LabelSources { store: s, texts: &texts, pot, chan, templates, articles, prinzip })
+}
+
+/// What the label check reads of a project, whatever format it is in: the store for sheets, devices and tags, the
+/// symbols and texts of all placements, the nets and the channel report.
+pub struct LabelSources<'a> {
+    pub store: &'a dyn SyncStore,
+    pub texts: &'a kxmodel::symtexts::SymTexts,
+    pub pot: &'a Potentials,
+    pub chan: &'a ChanReport,
+    pub templates: &'a [LabelTemplate],
+    pub articles: &'a [Article],
+    /// the reference to the principle diagram for an AKS (`Prinzip 70.3`, empty if it is not drawn in one)
+    pub prinzip: &'a dyn Fn(&str) -> String,
+}
+
+/// Checks all templated fields of the project `src` reads.
+pub fn label_report_with(src: &LabelSources) -> LabelReport {
+    let LabelSources { store: s, texts: st, pot, chan, templates, articles, prinzip } = *src;
     // text fields and boxes of every symbol (sheet facts, once per state)
-    let st = s.sym_texts();
     let symb = &st.symb;
     let devs = s.devices();
-    // once per sheet: settings (plant, place) and function titles; per symbol this would be quadratic
-    let page_nums: std::collections::BTreeSet<i64> = symb.values().map(|x| x.0).collect();
-    let page_info: HashMap<i64, (kxewf::session::PageSettings, Vec<kxewf::session::structure::PageFunction>)> =
-        page_nums.into_iter().map(|n| (n, (s.page_settings(n).unwrap_or_default(), s.page_functions(n)))).collect();
+    // once per sheet and only for sheets with a templated symbol: plant, place and function titles; per symbol this
+    // would be quadratic
+    type PageInfo = (String, String, Vec<kxewf::session::structure::PageFunction>);
+    let page_info: std::cell::RefCell<HashMap<i64, std::rc::Rc<PageInfo>>> = Default::default();
+    let info_of = |n: i64| -> std::rc::Rc<PageInfo> {
+        page_info
+            .borrow_mut()
+            .entry(n)
+            .or_insert_with(|| {
+                let (plant, place) = crate::plant::sheets::plant_and_place(s, n).unwrap_or_default();
+                std::rc::Rc::new((plant, place, crate::plant::sheets::page_functions(s, n)))
+            })
+            .clone()
+    };
     let field_text = |sym: kxmodel::PlacementId, field: &Field| st.text(sym, field).map(str::to_string).unwrap_or_default();
     let by_typ: HashMap<String, &Article> = articles.iter().map(|a| (a.typ.trim().to_lowercase(), a)).collect();
     let values_of = |sym: kxmodel::PlacementId| -> HashMap<String, String> {
@@ -191,10 +221,10 @@ pub fn label_report_with(s: &Session, pot: &Potentials, chan: &ChanReport, templ
             }
         }
         v.insert("typ".into(), typ);
-        let empty = (kxewf::session::PageSettings::default(), Vec::new());
-        let (ps, fns) = page_info.get(&page).unwrap_or(&empty);
-        v.insert("anlage".into(), ps.anl.trim().trim_matches('-').to_string());
-        v.insert("ort".into(), ps.ort.trim().trim_matches('-').to_string());
+        let info = info_of(page);
+        let (plant, place, fns) = (&info.0, &info.1, &info.2);
+        v.insert("anlage".into(), plant.trim().trim_matches('-').to_string());
+        v.insert("ort".into(), place.trim().trim_matches('-').to_string());
         let lage = devs.placement(sym).map(|p| p.location.clone()).unwrap_or_default();
         let column = lage.rsplit('.').next().and_then(|c| c.parse::<i64>().ok()).unwrap_or(0);
         let title = fns.iter().find(|f| f.column == column).or_else(|| fns.iter().rfind(|f| f.column <= column)).map(|f| f.title.clone()).unwrap_or_default();
