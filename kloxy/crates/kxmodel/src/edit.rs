@@ -343,6 +343,25 @@ pub enum Edit {
     /// is free again. A device locks as a whole when one of its parts is named; the form is locked by its nature and
     /// stays as it is.
     SetLock { sheet: SheetId, ids: Vec<ElementId>, on: bool },
+    /// Makes the principle symbol `view` (a symbol without a kind that draws pipe connections) a part symbol of the
+    /// device of the main symbol `master`: it shares the tag, shows the location of the main symbol, its article and the
+    /// numbered texts 1 to 3 of the device. A symbol that is a part of a device already moves to the new one.
+    LinkPrinciple { sheet: SheetId, view: ElementId, master: crate::PlacementId },
+    /// Takes the link of a principle symbol away again: it keeps its kind but has no device, no main symbol and no
+    /// texts of the device; its fields are empty.
+    UnlinkPrinciple { sheet: SheetId, view: ElementId },
+    /// Adds text fields to the symbol `view` (any of its parts): each shows what that field of the symbol shows (the
+    /// tag, the location of the main symbol with a slash, the article, a numbered text) and stands with its lower left
+    /// corner at `at`. A field the symbol has already is left as it is.
+    AddFields { sheet: SheetId, view: ElementId, fields: Vec<NewField> },
+}
+
+/// A text field to add to a symbol: which one (tag, location, article or numbered text 1 to 3), where and how big.
+#[derive(Clone, Debug, PartialEq)]
+pub struct NewField {
+    pub field: Field,
+    pub at: P,
+    pub size: f64,
 }
 
 impl Edit {
@@ -378,6 +397,9 @@ impl Edit {
             | Edit::SetFreeText { sheet, .. }
             | Edit::SetText { sheet, .. }
             | Edit::SetNumberedText { sheet, .. }
+            | Edit::LinkPrinciple { sheet, .. }
+            | Edit::UnlinkPrinciple { sheet, .. }
+            | Edit::AddFields { sheet, .. }
             | Edit::SetLock { sheet, .. } => *sheet,
         }
     }
@@ -519,6 +541,12 @@ pub trait Book {
     fn sheets(&self) -> Vec<SheetInfo>;
     /// The id of sheet `number`, read first when it was not read yet.
     fn open_sheet(&mut self, number: i64) -> Option<SheetId>;
+    /// The id of sheet `number` when the book has it, without reading anything.
+    fn sheet_of(&self, number: i64) -> Option<SheetId>;
+    /// Is sheet `number` a principle diagram (the choice of the person counts first, then the title, then the drawing)?
+    fn is_principle(&self, number: i64) -> bool;
+    /// The tag of placement `sym` as sheet `page` shows it, one line (`-K1`), or `Sym 12` when it has none.
+    fn tag_of(&self, sym: crate::PlacementId, page: i64) -> String;
     /// The head data of a sheet.
     fn head(&self, sheet: SheetId) -> Option<HeadData>;
     /// The break points of the project on its sheets.
@@ -631,6 +659,9 @@ mod tests {
             Edit::SetText { sheet: s, text: e, to: "c".into() },
             Edit::SetNumberedText { sheet: s, device: e, number: 1, text: "d".into() },
             Edit::SetLock { sheet: s, ids: vec![e], on: true },
+            Edit::LinkPrinciple { sheet: s, view: e, master: crate::PlacementId::from_i64(4) },
+            Edit::UnlinkPrinciple { sheet: s, view: e },
+            Edit::AddFields { sheet: s, view: e, fields: vec![NewField { field: Field::Tag, at: [0.0, 0.0], size: 9.0 }] },
         ];
         assert!(all.iter().all(|x| x.sheet() == s));
     }

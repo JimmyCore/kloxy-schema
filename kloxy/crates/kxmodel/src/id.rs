@@ -70,6 +70,7 @@ impl std::str::FromStr for SheetId {
 /// the texts of the placement carry it. Which device it shows is `Devices::device_of`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize), serde(transparent))]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct PlacementId(i64);
 
 impl PlacementId {
@@ -87,6 +88,7 @@ impl PlacementId {
 /// Id of a device in the project: a tag with all its placements on all sheets.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize), serde(transparent))]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct DeviceId(i64);
 
 impl DeviceId {

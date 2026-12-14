@@ -1,6 +1,7 @@
 //! Tests of the reconciliation between plant model and schematic.
 
 use super::*;
+use crate::plant::aggregates::PlantCatalog;
 use kxcatalog::Author;
 use std::collections::BTreeMap;
 

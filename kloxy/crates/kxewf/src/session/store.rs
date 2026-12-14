@@ -247,6 +247,11 @@ impl Session {
         self.model(num).ok_or(EditError::NoSheet(sheet))
     }
 
+    /// The placement the element `part` belongs to.
+    fn placement_of_part(&self, num: i64, sheet: SheetId, part: ElementId) -> Result<kxmodel::PlacementId, EditError> {
+        self.model_of(num, sheet)?.device_of(part).and_then(|d| d.placement).ok_or(EditError::WrongElement(part, "kein Teil eines Geräts"))
+    }
+
     /// The library file of `symbol`.
     fn symbol_file(&self, symbol: &Symbol) -> Result<SymbolFile, EditError> {
         match symbol {
@@ -334,6 +339,18 @@ impl Book for Session {
     fn open_sheet(&mut self, number: i64) -> Option<SheetId> {
         self.ensure_loaded(number).ok()?;
         self.sheet_id(number)
+    }
+
+    fn sheet_of(&self, number: i64) -> Option<SheetId> {
+        self.sheet_id(number)
+    }
+
+    fn is_principle(&self, number: i64) -> bool {
+        self.is_principle_sheet(number)
+    }
+
+    fn tag_of(&self, sym: kxmodel::PlacementId, page: i64) -> String {
+        Session::tag_of(self, sym, page)
     }
 
     fn head(&self, sheet: SheetId) -> Option<HeadData> {
@@ -624,6 +641,31 @@ impl Store for Session {
                 self.all_there(num, ids)?;
                 self.set_user_lock(num, ids, *on);
             }
+            Edit::LinkPrinciple { view, master, .. } => {
+                self.all_there(num, &[*view])?;
+                let sub = self.placement_of_part(num, sheet, *view)?;
+                self.link_sub(sub, *master, None).map_err(EditError::Refused)?;
+            }
+            Edit::UnlinkPrinciple { view, .. } => {
+                self.all_there(num, &[*view])?;
+                let sub = self.placement_of_part(num, sheet, *view)?;
+                self.unlink_sub(sub).map_err(EditError::Refused)?;
+            }
+            Edit::AddFields { view, fields, .. } => {
+                self.all_there(num, &[*view])?;
+                let sub = self.placement_of_part(num, sheet, *view)?;
+                let m = self.model_of(num, sheet)?;
+                let kinds: Vec<(&'static str, [f64; 2], f64)> = fields
+                    .iter()
+                    .filter(|n| !m.texts_of(sub).any(|t| t.field == n.field))
+                    .map(|n| {
+                        field_kind_of(&n.field)
+                            .map(|k| (k, n.at, n.size))
+                            .ok_or_else(|| EditError::Refused("Dieses Feld lässt sich nicht hinzufügen (Kennzeichen, Lage, Typ oder Text 1 bis 3).".into()))
+                    })
+                    .collect::<Result<_, _>>()?;
+                self.add_sub_fields(sub, &kinds);
+            }
         }
         Ok(Applied { new: self.added_since(num, from) })
     }
@@ -631,4 +673,17 @@ impl Store for Session {
     fn sheet(&self, sheet: SheetId) -> Option<Arc<Sheet>> {
         self.model(self.sheet_num(sheet)?)
     }
+}
+
+/// The EWF kind of a field a linked symbol can be given.
+fn field_kind_of(field: &kxmodel::Field) -> Option<&'static str> {
+    Some(match field {
+        kxmodel::Field::Tag => "sKen",
+        kxmodel::Field::Location => "sLge",
+        kxmodel::Field::Type => "sTyp",
+        kxmodel::Field::Text(1) => "sTx1",
+        kxmodel::Field::Text(2) => "sTx2",
+        kxmodel::Field::Text(3) => "sTx3",
+        _ => return None,
+    })
 }

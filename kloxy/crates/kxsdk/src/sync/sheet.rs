@@ -371,6 +371,13 @@ fn texts<T: SyncStore>(run: &mut Run<T>, a: &Sheet, la: &LookMap, link: &mut She
             }
         };
         let lb = run.t.appearances(tid);
+        // the width of the frame it wraps in
+        if let (Some(w), Some(h)) = (la.get(&t.id).and_then(|x| x.text_box), lb.get(&id).and_then(|x| x.text_box)) {
+            if (w[2] - w[0] - (h[2] - h[0])).abs() > 0.5 {
+                run.apply(Tally::Restyle, Edit::Resize { sheet: tid, id, size: [w[2] - w[0], w[3] - w[1]] });
+            }
+        }
+        let lb = run.t.appearances(tid);
         let Some(b) = run.t.sheet(tid) else { return };
         let Some(tt) = b.texts.iter().find(|x| x.id == id) else { continue };
         let have = text_look(lb.get(&id), tt.size, tt.bold, &tt.font, lb.get(&id).and_then(|x| x.text.as_ref()).and_then(|x| x.align));

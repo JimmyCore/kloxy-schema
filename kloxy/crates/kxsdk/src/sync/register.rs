@@ -82,6 +82,10 @@ pub(super) fn sync_links<S: SyncStore, T: SyncStore>(source: &mut S, run: &mut R
     let src = source.devices();
     let mut sheets = HashMap::new();
     for sp in src.placements().iter().filter(|p| wanted(pages, p.page)) {
+        // a principle symbol is linked by its own operation
+        if source.is_principle(sp.page) {
+            continue;
+        }
         let Some(tp) = map.placements.to_target(sp.id) else { continue };
         let Some(master) = sp.master.filter(|m| *m != sp.id).and_then(|m| map.placements.to_target(m)) else { continue };
         let now = run.t.devices();
@@ -91,6 +95,63 @@ pub(super) fn sync_links<S: SyncStore, T: SyncStore>(source: &mut S, run: &mut R
         let Some(to) = now.tagged_of(master).map(|t| t.id()) else { continue };
         let Some((sheet, view)) = place_of(run, tp, &mut sheets) else { continue };
         run.apply(Tally::Link, Edit::Link { sheet, view, to });
+    }
+}
+
+/// Links the principle symbols of the target to the devices the source's are linked to and takes the link away from those
+/// the source has unlinked; gives every symbol the fields (tag, location, article, texts 1 to 3) the source's show.
+pub(super) fn sync_principle<S: SyncStore, T: SyncStore>(source: &mut S, run: &mut Run<T>, map: &mut IdMap, pages: Pages) {
+    use kxmodel::edit::NewField;
+    use kxmodel::Field;
+    let src = source.devices();
+    let mut sheets = HashMap::new();
+    let principle: HashSet<i64> = src.placements().iter().map(|p| p.page).filter(|n| source.is_principle(*n)).collect();
+    for sp in src.placements().iter().filter(|p| wanted(pages, p.page)) {
+        let Some(tp) = map.placements.to_target(sp.id) else { continue };
+        let Some((sheet, view)) = place_of(run, tp, &mut sheets) else { continue };
+        let want = sp.master.filter(|m| *m != sp.id).and_then(|m| map.placements.to_target(m));
+        let on_principle = principle.contains(&sp.page);
+        if on_principle {
+            let have = run.t.devices().placement(tp).and_then(|p| p.master).filter(|m| *m != tp);
+            match (want, have) {
+                (Some(master), have) if have != Some(master) => {
+                    run.apply(Tally::Link, Edit::LinkPrinciple { sheet, view, master });
+                }
+                (None, Some(_)) if sp.master.is_none() => {
+                    run.apply(Tally::Link, Edit::UnlinkPrinciple { sheet, view });
+                    continue;
+                }
+                _ => {}
+            }
+            if want.is_none() {
+                continue;
+            }
+        }
+        let Some(src_sheet) = source.open_sheet(sp.page) else { continue };
+        let Some(mine) = source.sheet(src_sheet) else { continue };
+        let Some(theirs) = run.t.sheet(sheet) else { continue };
+        let Some(now) = theirs.devices.iter().find(|d| d.id == view) else { continue };
+        let Some(shown) = mine.devices.iter().find(|d| d.placement == Some(sp.id)) else { continue };
+        let fields: Vec<NewField> = shown
+            .texts
+            .iter()
+            .filter(|t| matches!(t.field, Field::Tag | Field::Location | Field::Type | Field::Text(1..=3)) && !now.texts.iter().any(|x| x.field == t.field))
+            .filter_map(|t| t.at.map(|at| NewField { field: t.field.clone(), at, size: t.size }))
+            .collect();
+        if fields.is_empty() || run.apply(Tally::Text, Edit::AddFields { sheet, view, fields }).is_none() {
+            continue;
+        }
+        // the new texts are the ones of the source
+        let Some(now) = run.t.sheet(sheet).and_then(|m| m.devices.iter().find(|d| d.id == view).cloned()) else { continue };
+        let link = map.sheet_mut(src_sheet, sheet);
+        let mut seen: HashMap<Field, usize> = HashMap::new();
+        for st in &shown.texts {
+            let k = seen.entry(st.field.clone()).or_default();
+            if let Some(tt) = now.texts.iter().filter(|t| t.field == st.field).nth(*k) {
+                link.elements.insert(st.id, tt.id);
+            }
+            *k += 1;
+        }
     }
 }
 

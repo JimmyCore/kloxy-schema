@@ -4,6 +4,7 @@ use super::*;
 use crate::principle::graph;
 use crate::principle::ports::PortTable;
 use kxcatalog::Author;
+use kxewf::session::Session;
 
 fn catalog(name: &str) -> (std::path::PathBuf, Catalog) {
     let d = std::env::temp_dir().join(format!("sgpt_typ_{name}_{}", std::process::id()));

@@ -8,6 +8,7 @@ use crate::workspace::Workspace;
 use kxcatalog::Catalog;
 use kxplant::principle::Touch;
 use kxsdk::plant::aggregates::plant_key;
+use kxsdk::plant::sheets;
 use kxsdk::principle::media::MediaTable;
 use kxsdk::principle::typical;
 use serde::Serialize;
@@ -54,13 +55,21 @@ pub fn typical_list(w: &Workspace) -> TypicalList {
         })
         .collect();
     let page = current_page(w);
-    let s = w.doc.session.as_ref();
-    let mut plants: Vec<String> = w.doc.kp.as_ref().map(|k| k.plant.aggregates.iter().map(|a| a.anl.clone()).chain(k.anlagen.keys().cloned()).collect()).unwrap_or_default();
+    let s = w.doc.store();
+    let named = w.doc.kp.as_ref().map(|k| k.anlagen.keys().cloned().collect::<Vec<_>>()).unwrap_or_default();
+    let mut plants: Vec<String> = w.doc.plant_model().map(|p| p.aggregates.iter().map(|a| a.anl.clone()).chain(named).collect()).unwrap_or_default();
     plants.sort();
     plants.dedup();
-    let page_anl = s.and_then(|s| s.page_settings(page)).map(|p| plant_key(&p.anl)).unwrap_or_default();
+    let page_anl = s.and_then(|s| sheets::plant_and_place(s, page)).map(|p| plant_key(&p.0)).unwrap_or_default();
     let default_plant = if !page_anl.is_empty() { page_anl } else { plants.first().cloned().unwrap_or_default() };
-    TypicalList { typicals, plants, default_plant, page, page_is_principle: s.map(|s| s.is_principle_sheet(page)).unwrap_or(false), is_project: s.map(|s| s.project().is_some()).unwrap_or(false) }
+    TypicalList {
+        typicals,
+        plants,
+        default_plant,
+        page,
+        page_is_principle: s.is_some_and(|s| s.is_principle(page)),
+        is_project: w.doc.kloxy.is_some() || w.doc.session.as_ref().is_some_and(|s| s.project().is_some()),
+    }
 }
 
 fn point(v: &str) -> Option<[f64; 2]> {
@@ -87,12 +96,12 @@ pub fn typical_cmd(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     };
     let page = match get(&args, &["blatt", "seite", "page"]).map(str::trim).filter(|s| !s.is_empty()) {
         Some(s) => match s.parse::<i64>() {
-            Ok(n) if w.doc.session.as_ref().and_then(|x| x.doc(n)).is_some() => n,
+            Ok(n) if w.doc.model(n).is_some() => n,
             _ => return out(w, false, format!("Blatt „{s}“ gibt es nicht."), vec![]),
         },
         None => current_page(w),
     };
-    if !w.doc.session.as_ref().map(|s| s.is_principle_sheet(page)).unwrap_or(false) {
+    if !w.doc.is_principle_sheet(page) {
         return out(w, false, format!("Blatt {page} ist kein Prinzipschema: Typicals gehören auf ein Prinzip-Blatt (Blattart im Fenster Blatt-Eigenschaften)."), vec![]);
     }
     let anlage = get(&args, &["anlage", "anl"]).map(plant_key).filter(|a| !a.is_empty()).unwrap_or_else(|| typical_list(w).default_plant);
@@ -185,7 +194,7 @@ impl Workspace {
         let Some(spec) = self.tool.typical().map(str::to_string) else { return };
         let id = spec.split(';').next().unwrap_or("").to_string();
         let Some(t) = typical::all().into_iter().find(|t| t.id == id) else { return };
-        let on_principle = self.doc.session.as_ref().map(|s| s.is_principle_sheet(ev.page)).unwrap_or(false);
+        let on_principle = self.doc.is_principle_sheet(ev.page);
         match ev.kind.as_str() {
             "move" => {
                 if !on_principle {

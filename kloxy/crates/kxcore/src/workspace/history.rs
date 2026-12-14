@@ -18,11 +18,9 @@ pub(crate) struct Side {
     profile_id: Option<String>,
     /// pages of the list pages per kind (`table_pages`)
     table_pages: std::collections::BTreeMap<String, Vec<i64>>,
-    /// text groups at principle symbols (page, symbol number) and data point marks: hang on objects of the schematic
-    princ_labels: Vec<kxsdk::principle::label::PrincipleLabel>,
-    dp_marks: Vec<kxsdk::principle::marks::DpMarks>,
-    /// reference texts at the electrical device into the principle (`kxsdk::principle::xrefs`)
-    elec_refs: Vec<kxsdk::principle::label::PrincipleLabel>,
+    /// the plant model: units, text groups at principle symbols, data point marks and reference texts. A number once
+    /// handed out is never given again, so the numbers retired and the next id only grow when the step is taken back.
+    plant: kxmodel::PlantModel,
     /// tagging rule and tags fixed by hand
     tag_rule: String,
     tag_pattern: String,
@@ -287,9 +285,14 @@ impl Document {
             kp.anlagen = side.anlagen;
             kp.tag_profile = side.tag_profile;
             kp.table_pages = side.table_pages;
-            kp.plant.princ_labels = side.princ_labels;
-            kp.plant.dp_marks = side.dp_marks;
-            kp.plant.elec_refs = side.elec_refs;
+            let mut plant = side.plant;
+            for r in &kp.plant.retired {
+                if !plant.retired.contains(r) {
+                    plant.retired.push(r.clone());
+                }
+            }
+            plant.next_id = plant.next_id.max(kp.plant.next_id);
+            kp.plant = plant;
             kp.tag_rule = side.tag_rule;
             kp.tag_pattern = side.tag_pattern;
             (kp.tag_reorder, kp.tag_split_strips, kp.tag_cables_serial) = side.tag_opts;
@@ -453,9 +456,7 @@ impl Document {
             tag_profile: self.kp.as_ref().map(|k| k.tag_profile.clone()).unwrap_or_default(),
             profile_id: self.session.as_ref().map(|s| s.tag_profile.id().to_string()),
             table_pages: self.kp.as_ref().map(|k| k.table_pages.clone()).unwrap_or_default(),
-            princ_labels: self.kp.as_ref().map(|k| k.plant.princ_labels.clone()).unwrap_or_default(),
-            dp_marks: self.kp.as_ref().map(|k| k.plant.dp_marks.clone()).unwrap_or_default(),
-            elec_refs: self.kp.as_ref().map(|k| k.plant.elec_refs.clone()).unwrap_or_default(),
+            plant: self.kp.as_ref().map(|k| k.plant.clone()).unwrap_or_default(),
             tag_rule: self.kp.as_ref().map(|k| k.tag_rule.clone()).unwrap_or_default(),
             tag_pattern: self.kp.as_ref().map(|k| k.tag_pattern.clone()).unwrap_or_default(),
             tag_opts: self.kp.as_ref().map(|k| (k.tag_reorder, k.tag_split_strips, k.tag_cables_serial)).unwrap_or_default(),

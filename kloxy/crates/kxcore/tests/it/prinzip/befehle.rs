@@ -158,7 +158,7 @@ fn aggregate_goes_into_the_model_numbers_run_and_params_are_checked() {
     let r = principle::aggregate(&mut w, Some(&format!("typ=PU;name=Heizgruppenpumpe;anlage=L01;{ca}")));
     assert!(r.ok && r.message.contains("PU001 Heizgruppenpumpe") && r.message.contains("=L01"), "{}", r.message);
     assert!(r.changed.is_empty(), "ohne Blatt ändert sich nur das Modell");
-    assert!(!w.flags().can_undo && !w.flags().dirty, "Modelländerungen sind kein Schritt");
+    assert!(w.flags().can_undo && !w.flags().dirty, "a change of the model alone is a step; the sidecar is written at once");
     let a = &w.doc.kp.as_ref().unwrap().plant.aggregates[start];
     assert_eq!((a.anl.as_str(), a.tag().as_str(), a.type_id.as_str(), a.type_seen), ("L01", "PU001", "aggr.pu", 1));
     let on_disk = std::fs::read_to_string(sidecar(&w)).expect("Projektdatei sofort gespeichert");
@@ -203,7 +203,7 @@ fn aggregate_goes_into_the_model_numbers_run_and_params_are_checked() {
     let d = principle::aggregate_defaults(&w, PAGE, "PU", "Pumpe").unwrap();
     assert_eq!((d.anl.as_str(), d.num.as_str(), d.columns), ("L01", "009", 8));
     assert!(principle::aggregate_defaults(&w, 99, "PU", "x").is_none());
-    assert!(!w.flags().can_undo);
+    assert!(w.flags().can_undo, "the units are steps of the model");
 }
 
 #[test]
@@ -223,14 +223,15 @@ fn aggregate_with_title_is_one_undo_step_for_the_schema() {
     assert!(f.iter().all(|x| x.tag != "PU001" || (x.kind != "Ansicht fehlt" && x.kind != "Nicht im Modell" && x.kind != "Name abweichend")), "{f:?}");
     let after = all_bytes(&mut w);
     assert_ne!(before, after);
-    // undo: the page is as before, the model stays (documented limit), the reconciliation reports the missing view
+    // undo: the page and the model are as before
     assert!(w.undo());
     assert_eq!(before, all_bytes(&mut w));
     assert!(!w.flags().can_undo);
-    assert_eq!(new_tags(&w, start), vec!["PU001"]);
-    assert!(principle::reconcile_findings(&mut w, Some(&cat)).iter().any(|x| x.kind == "Ansicht fehlt" && x.tag == "PU001"));
+    assert!(new_tags(&w, start).is_empty());
+    assert!(!principle::reconcile_findings(&mut w, Some(&cat)).iter().any(|x| x.tag == "PU001"));
     assert!(w.redo());
     assert_eq!(after, all_bytes(&mut w));
+    assert_eq!(new_tags(&w, start), vec!["PU001"]);
     // errors: the page's plant does not match, the column does not exist; nothing created, no step
     let n = agg_tags(&w).len();
     let r = principle::aggregate(&mut w, Some(&format!("typ=PU;blatt={PAGE};anlage=ZZ;{ca}")));
@@ -503,7 +504,7 @@ fn reconcile_reports_and_fixes_model_schema_differences_one_step_each() {
     assert_ne!(before, all_bytes(&mut w));
     assert!(w.undo());
     assert_eq!(before, all_bytes(&mut w));
-    assert!(!w.flags().can_undo, "genau ein Schritt");
+    assert!(w.flags().can_undo, "the earlier steps of the model stay");
     // reset again and then nothing more to do
     assert!(do_action(&mut w, &ca, diff, "Schema zurücksetzen").ok);
     let r = principle::reconcile(&mut w, Some(&format!("aktion=zuruecksetzen;id={pu5};{ca}")));

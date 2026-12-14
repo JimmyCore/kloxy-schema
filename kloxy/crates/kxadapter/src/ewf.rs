@@ -15,6 +15,7 @@ use std::path::Path;
 
 mod adapter;
 mod loss;
+mod plant;
 mod reader;
 mod reread;
 mod symbol;
@@ -466,7 +467,8 @@ pub fn to_kloxy(s: &mut Session) -> Converted {
         notes.push("Leitungen und Linien nach Strichstärke unterschieden (geschätzt)".into());
     }
     let report = Report { sheets: sheets.len(), elements: sheets.iter().map(|f| f.head.order.len()).sum(), devices: devices.len(), symbols: symbols.len(), potentials: named.len(), notes };
-    Converted { data: ProjectData { project, devices, cables, placements, potentials, symbols, forms }, sheets, report }
+    let plant = kp.map(|k| k.plant).unwrap_or_default();
+    Converted { data: ProjectData { project, devices, cables, placements, potentials, symbols, forms, plant }, sheets, report }
 }
 
 /// The elements `ids` of sheet `page` as a drawing ([`kxkxp::drawing::Drawing::of`]), read as the conversion reads the
@@ -510,7 +512,7 @@ pub fn capture(s: &mut Session, page: i64, ids: &[ElementId]) -> Option<Drawing>
         attributes: None,
         logo: None,
     };
-    Some(Drawing::of(&f, &ProjectData { project, devices, cables, placements, potentials: Vec::new(), symbols, forms: Vec::new() }, ids))
+    Some(Drawing::of(&f, &ProjectData { project, devices, cables, placements, potentials: Vec::new(), symbols, forms: Vec::new(), plant: Default::default() }, ids))
 }
 
 /// A saved `.ewd` macro (or any single document) as a drawing: everything in it that is not the form.
