@@ -20,8 +20,8 @@ mod step;
 
 pub(crate) use args::{slot_arg, station_id};
 pub use assign::{assign, auto};
-pub(crate) use catalog::derived;
 pub use catalog::{catalog_search, company_plc_dir, demands, module_detail, overview, plc_catalog};
+pub(crate) use catalog::{derived, native};
 pub use module::module;
 pub use settings::{config, setting};
 pub use station::station;

@@ -1,7 +1,7 @@
 //! A PLC project worked on as the kloxy twin of an EWF project writes the EWF project back as the same commands on EWF
 //! leave it: the drawing, the seats, the assignments and the controllers.
 
-use super::commands::{assert_same, built, state};
+use super::commands::{assert_same, built, free_channel, state};
 use super::station::put_on;
 use crate::projekt::twin::{changed, switch};
 use crate::projekt::twin_commands::after_in;
@@ -172,4 +172,37 @@ fn plc_changes_made_on_the_ewf_project_are_taken_over_when_the_twin_opens() {
     assert_same(&numbered(&twin, &pages), &numbered(&native, &pages), "the twin after reading the changed EWF project");
     assert_eq!(twin.doc.plc_record(), native.doc.plc_record());
     assert!(!twin.doc.plc_record().uses.is_empty() && twin.doc.plc_record().stations.iter().any(|s| s.name == "Lüftung"));
+}
+
+/// A chain with its PLC box on the twin is written back as the chain on EWF draws it: the box on the sheet, the link
+/// with the channel and the signal core.
+#[test]
+fn a_chain_with_its_plc_box_is_written_back_as_ewf_draws_it() {
+    let _settings = kxcore::settings::SettingsHere::enter();
+    switch(false);
+    let (p1, _f1, page, _) = prepared("twin-plc-chain-ewf");
+    let (p2, _f2, _, _) = prepared("twin-plc-chain-twin");
+    let chain = |w: &mut Workspace| {
+        let sym = w.doc.model(100).unwrap().devices.iter().find(|d| d.tag().is_empty() && d.placement.is_some()).and_then(|d| d.placement).expect("a principle symbol without a device");
+        let paper = w.doc.header(105).unwrap().paper;
+        run(w, &[("pr.chain", &format!("prinzip=100:{sym};aks=L01.TF11;kanal={};blatt=105;x={};y={}", free_channel(w), paper[0] + paper[2] * 0.5, paper[1] + paper[3] * 0.5))])
+    };
+    let (ewf, a) = after_in(&p1, false, chain);
+    let (twin, b) = after_in(&p2, true, chain);
+    assert!(a.message.contains("SPS-Box") && b.message.contains("SPS-Box"), "{} / {}", a.message, b.message);
+    // EWF keeps the keys of a symbol record in the order they were written: the lines are compared as a set
+    let (mut ewf, mut twin) = (ewf, twin);
+    for files in [&mut ewf, &mut twin] {
+        for (name, bytes) in files.iter_mut().filter(|(n, _)| n.ends_with(".ewm")) {
+            let _ = name;
+            let mut lines: Vec<&[u8]> = bytes.split(|b| *b == b'\n').collect();
+            lines.sort_unstable();
+            *bytes = lines.join(&b'\n');
+        }
+    }
+    assert_eq!(changed(&ewf, &twin), Vec::<String>::new(), "the EWF files and the PLC data of the project file differ");
+    switch(false);
+    let (ewf, twin) = (Workspace::open(p1.path()), Workspace::open(p2.path()));
+    let pages = [page, 105, 990, 991, 992];
+    assert_same(&numbered(&ewf, &pages), &numbered(&twin, &pages), "the EWF projects after the write-back");
 }

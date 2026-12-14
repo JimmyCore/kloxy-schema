@@ -526,6 +526,11 @@ impl Project {
         Some(crate::draw::sheet_items(f, &symbol, &form))
     }
 
+    /// The screen hints of sheet `id` for the empty texts in `labels` (see [`crate::draw::hint_items`]).
+    pub fn hints(&self, id: SheetId, labels: &HashMap<kxmodel::ElementId, &str>) -> Vec<kxmodel::draw::Item> {
+        self.folder.loaded(id.as_u32()).map(|f| crate::draw::hint_items(f, labels)).unwrap_or_default()
+    }
+
     /// Wires, junctions and pins of sheet `id` without the nets, for planning new wires (`kxmodel::wireplan`).
     pub fn wire_geometry(&self, id: SheetId) -> Option<kxmodel::graph::PageGraph> {
         Some(kxmodel::graph::PageGraph::geometry(crate::nets::input(self.folder.loaded(id.as_u32())?)))

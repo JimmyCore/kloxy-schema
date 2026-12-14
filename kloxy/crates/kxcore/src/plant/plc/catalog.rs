@@ -11,12 +11,17 @@ use kxplc::{Catalog, Demand, ModuleType};
 pub(crate) fn derived(w: &Workspace, cat: &Catalog) -> Option<Derived> {
     let stored = w.doc.plc_record();
     let devs = w.doc.devices();
-    let nat = match (&w.doc.session, &w.doc.kloxy) {
-        (Some(s), _) => s.native_plc(),
-        (None, Some(_)) => kxplant::plc::native::read_model(&devs),
-        _ => return None,
-    };
+    let nat = native(w)?;
     Some(derive_with(&devs, &nat, cat, &stored, &w.doc.seats()))
+}
+
+/// The cards and channels in the drawing of the open project, on either store.
+pub(crate) fn native(w: &Workspace) -> Option<kxewf::session::plcnative::NativePlc> {
+    match (&w.doc.session, &w.doc.kloxy) {
+        (Some(s), _) => Some(s.native_plc()),
+        (None, Some(_)) => Some(kxplant::plc::native::read_model(&w.doc.devices())),
+        _ => None,
+    }
 }
 
 /// Folder of the company's own module data: `<company>/SPS`.

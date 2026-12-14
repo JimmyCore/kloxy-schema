@@ -472,21 +472,20 @@ pub struct ChannelChoice {
     pub current: bool,
 }
 
+/// The grey hint for each empty field of a PLC symbol on a sheet (what belongs there), by the element of the field.
+pub fn hint_labels(m: &kxmodel::Sheet, devs: &kxmodel::Devices, page: i64) -> HashMap<kxmodel::ElementId, &'static str> {
+    let roles: HashMap<PlacementId, PlcRole> = devs.on_page(page).filter_map(|p| Some((p.id, role(p)?))).collect();
+    if roles.is_empty() {
+        return HashMap::new();
+    }
+    m.dev_texts().filter(|t| t.text.trim().is_empty()).filter_map(|t| Some((t.id, ps::hint(*t.placement.and_then(|x| roles.get(&x))?, &t.field)?))).collect()
+}
+
 /// Grey hints in empty fields of the PLC symbols of a page (screen only).
 pub fn hints(s: &Session, page: i64) -> Vec<kxewf::draw::Item> {
     let (Some(d), Some(m)) = (s.doc(page), s.model(page)) else { return vec![] };
-    let roles: HashMap<PlacementId, PlcRole> = s.devices().on_page(page).filter_map(|p| Some((p.id, role(p)?))).collect();
-    if roles.is_empty() {
-        return vec![];
-    }
-    let mut out = Vec::new();
-    for t in m.dev_texts().filter(|t| t.text.trim().is_empty()) {
-        let Some(role) = t.placement.and_then(|x| roles.get(&x)) else { continue };
-        let Some(label) = ps::hint(*role, &t.field) else { continue };
-        if let Some(prim) = d.obj(t.id).and_then(|o| kxewf::draw::hint_prim(o, label)) {
-            out.push(kxewf::draw::Item { prim, obj: Some(t.id) });
-        }
-    }
+    let mut out: Vec<kxewf::draw::Item> =
+        hint_labels(&m, &s.devices(), page).into_iter().filter_map(|(id, label)| Some(kxewf::draw::Item { prim: kxewf::draw::hint_prim(d.obj(id)?, label)?, obj: Some(id) })).collect();
     out.sort_by_key(|it| it.obj);
     out
 }
