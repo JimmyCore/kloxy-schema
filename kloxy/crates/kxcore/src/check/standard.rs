@@ -81,8 +81,8 @@ fn to_finding(i: usize, f: &StdFinding) -> Finding {
 impl Workspace {
     /// Corrects findings: one (`idx`) or all except the designation letters. One undo step.
     pub fn std_fix(&mut self, gen: u64, idx: Option<usize>) -> CommandOut {
-        if self.doc.session.is_none() {
-            return out(self, false, if self.doc.is_open() { crate::commands::EWF_ONLY } else { "Kein Schema geöffnet." }, vec![]);
+        if !self.doc.is_open() {
+            return out(self, false, "Kein Schema geöffnet.", vec![]);
         }
         if self.doc.proposal.is_open() {
             return out(self, false, PROPOSAL_OPEN, vec![]);
@@ -106,11 +106,22 @@ impl Workspace {
             return out(self, true, "Standard: nichts zu korrigieren.", vec![]);
         }
         let syms = self.doc.std_symbols(&std);
-        self.doc.checkpoint();
-        let r = drawing::apply_fixes_with(self.doc.session.as_mut().expect("Schema offen: weiter oben in dieser Funktion geprüft"), &fixes, true, &|id| syms.get(id.trim()).cloned());
+        let ewf = self.doc.session.is_some();
+        let r = if ewf {
+            self.doc.checkpoint();
+            let r = drawing::apply_fixes_with(self.doc.session.as_mut().expect("Schema offen: weiter oben in dieser Funktion geprüft"), &fixes, true, &|id| syms.get(id.trim()).cloned())
+                .map_err(|e| e.to_string());
+            if matches!(r, Ok((0, _))) {
+                self.doc.drop_checkpoint();
+            }
+            r
+        } else {
+            // a kloxy project has no symbol style to correct: looks and moves, one undo step
+            let page = self.doc.page_nums().first().copied().unwrap_or(0);
+            self.doc.edit(page, |s| Ok(drawing::apply_looks_and_moves(s, &fixes, true))).map(|done| (done.value, Vec::new())).map_err(String::from)
+        };
         match r {
             Ok((0, errors)) => {
-                self.doc.drop_checkpoint();
                 let more = if errors.is_empty() { String::new() } else { format!(" Nicht getauscht: {}", errors.join("; ")) };
                 out(self, true, format!("Standard: nichts geändert.{more}"), vec![])
             }
@@ -123,7 +134,9 @@ impl Workspace {
                 out(self, true, format!("{what}: {n} Änderungen (ein Rückgängig-Schritt).{more}"), ch)
             }
             Err(e) => {
-                self.rollback();
+                if ewf {
+                    self.rollback();
+                }
                 out(self, false, format!("Korrektur nicht möglich: {e}"), vec![])
             }
         }
@@ -268,10 +281,6 @@ pub fn check_standard_cmd(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
         return out(w, false, "Kein Schema geöffnet.", vec![]);
     }
     let fix = arg.map(|a| a.trim().eq_ignore_ascii_case("korrigieren")).unwrap_or(false);
-    // the corrections move devices with their wires and renumber tags: they still need the EWF session
-    if fix && w.doc.session.is_none() {
-        return out(w, false, crate::commands::EWF_ONLY, vec![]);
-    }
     let run = match w.doc.std_run() {
         Ok(r) => r,
         Err(e) => return out(w, false, e, vec![]),

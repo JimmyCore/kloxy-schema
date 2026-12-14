@@ -6,9 +6,11 @@ use crate::workspace::Document;
 use crate::workspace::{Workspace, WorkspaceInfo};
 use kxewf::session::pages::{compact_pages, copy_targets, plant_pages_of, plants_of};
 use kxewf::session::Session;
-use kxmodel::edit::{EditError, Schematic, SheetEdit};
+use kxmodel::edit::{EditError, SheetEdit};
 use kxmodel::words::swap_words;
+use kxmodel::PlantModel;
 use kxplant::structure::{forms_in, FormInfo};
+use kxsdk::sync::SyncStore;
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 
@@ -42,13 +44,14 @@ impl Workspace {
         }
     }
 
-    /// Runs `f` on the book of the open schematic, either store, as one undo step; `page` is the sheet the step is for.
-    fn book_op(&mut self, page: i64, ok_msg: String, f: impl FnOnce(&mut dyn Schematic) -> Result<(), EditError>) -> Result<PageOut, String> {
+    /// Runs `f` on the book of the open schematic and its plant model, either store, as one undo step; `page` is the sheet
+    /// the step is for.
+    fn book_op(&mut self, page: i64, ok_msg: String, f: impl FnOnce(&mut dyn SyncStore, &mut PlantModel) -> Result<(), EditError>) -> Result<PageOut, String> {
         if !self.doc.is_open() {
             return Err("Kein Schema geöffnet.".into());
         }
         self.doc.proposal.guard()?;
-        match self.doc.edit(page, f) {
+        match self.doc.edit_plant(page, false, f) {
             Ok(_) => {
                 self.view.clear_selection();
                 self.doc.touch_all();
@@ -59,8 +62,9 @@ impl Workspace {
     }
 
     pub fn page_new(&mut self, num: i64, title: &str, form: &str) -> Result<PageOut, String> {
-        let (t, f) = (title.to_string(), PathBuf::from(form));
-        self.page_op(format!("Blatt {num} erstellt."), move |s| s.add_page(num, &f, &t))
+        let form = kxplant::structure::read_form(Path::new(form))?;
+        let title = title.to_string();
+        self.book_op(num, format!("Blatt {num} erstellt."), move |s, _| s.apply_sheet(&SheetEdit::Add { number: num, title, form }).map(|_| ()))
     }
 
     pub fn page_move(&mut self, from: i64, to: i64) -> Result<PageOut, String> {
@@ -74,13 +78,7 @@ impl Workspace {
     }
 
     pub fn page_remove(&mut self, num: i64) -> Result<PageOut, String> {
-        let r = self.page_op(format!("Blatt {num} entfernt."), move |s| s.remove_page(num));
-        if r.is_ok() {
-            self.doc.mark_side();
-            self.doc.sheet_kind_follow(num, None);
-            self.doc.plant_pages_follow(num, None);
-        }
-        r
+        self.pages_remove(&[num])
     }
 
     /// Removes several pages at once (one undo step).
@@ -103,10 +101,12 @@ impl Workspace {
         // the step is for a sheet that stays
         let stays = have.iter().copied().find(|n| !list.contains(n)).unwrap_or(1);
         let l2 = list.clone();
-        let r = self.book_op(stays, msg, move |s| {
+        let r = self.book_op(stays, msg, move |s, plant| {
             for n in l2.iter().rev() {
                 let sheet = s.open_sheet(*n).ok_or_else(|| EditError::Refused(format!("Blatt {n} gibt es nicht.")))?;
                 s.apply_sheet(&SheetEdit::Delete { sheet })?;
+                // the labels and data point marks of the principle diagram on the sheet go with it
+                kxplant::structure::plant_pages_follow(plant, *n, None);
             }
             Ok(())
         })?;
@@ -133,7 +133,7 @@ impl Workspace {
         } else {
             format!("{} Blätter kopiert: {} → {}.", map.len(), compact_pages(&olds), compact_pages(&news))
         };
-        let r = self.book_op(map[0].0, msg, move |s| {
+        let r = self.book_op(map[0].0, msg, move |s, _| {
             for (old, new) in &m2 {
                 let sheet = s.open_sheet(*old).ok_or_else(|| EditError::Refused(format!("Blatt {old} gibt es nicht.")))?;
                 let title = swap_words(titles.iter().find(|p| p.0 == *old).map(|p| p.1.as_str()).unwrap_or(""), &sw);

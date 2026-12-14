@@ -8,11 +8,11 @@ use serde_json::json;
 use std::sync::Arc;
 
 /// The sheet the tests work on.
-pub(super) const PAGE: i64 = 102;
+pub(crate) const PAGE: i64 = 102;
 
 /// Runs `body` on a working copy of the sample project, opened on `PAGE`: once as an EWF project and once as its kloxy
 /// twin. The same assertions hold on both; what `body` returns is for the caller to compare between the two.
-pub(super) fn on_both<T>(tag: &str, body: impl Fn(Workspace) -> T) -> (T, T) {
+pub(crate) fn on_both<T>(tag: &str, body: impl Fn(Workspace) -> T) -> (T, T) {
     let _settings = SettingsHere::enter();
     let mut out = Vec::new();
     for kloxy in [false, true] {
@@ -33,12 +33,12 @@ pub(super) fn on_both<T>(tag: &str, body: impl Fn(Workspace) -> T) -> (T, T) {
     (out.pop().expect("EWF run"), kloxy)
 }
 
-pub(super) fn model(w: &Workspace) -> Arc<Sheet> {
+pub(crate) fn model(w: &Workspace) -> Arc<Sheet> {
     w.doc.model(PAGE).unwrap()
 }
 
 /// A new AI task working on `PAGE`.
-pub(super) fn ai_task(w: &mut Workspace) -> u64 {
+pub(crate) fn ai_task(w: &mut Workspace) -> u64 {
     let z = w.ai_new_task(1).unwrap();
     w.ai.sessions.iter_mut().find(|s| s.id == z).unwrap().ctx_page = PAGE;
     z

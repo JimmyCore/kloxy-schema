@@ -166,6 +166,8 @@ fn the_page_tools_give_the_same_on_both_stores() {
         // copy a sheet, delete the copy, open another sheet
         let (c, _) = w.ai_tool(z, "copy_pages", &json!({"pages": [104]})).unwrap();
         let copy = c["copied"][0]["to"].as_i64().unwrap();
+        // the tags that carried the number of the sheet are texts the copy changed
+        assert!(c["texts_replaced"].as_u64().is_some_and(|n| n > 0), "{c}");
         assert!(pages(&w).iter().any(|p| p.0 == copy));
         assert!(w.gate_state().is_ok(), "a copy brings no new findings: {:?}", w.gate_state());
         let (o, _) = w.ai_tool(z, "open_page", &json!({"page": 101})).unwrap();

@@ -1144,10 +1144,16 @@ fn the_standard_check_finds_the_same_on_a_kloxy_schematic_as_on_its_original() {
     let (ra, rb) = (exec(&mut ewf, "check.standard"), exec(&mut k, "check.standard"));
     assert!(rb.ok && rb.message == ra.message, "{} against {}", rb.message, ra.message);
     assert!(!k.info().dirty);
-    // correcting moves devices with their wires: it stays with EWF
-    let r = kxcore::exec_arg(&mut k, "check.standard", Some("korrigieren"));
-    assert!(!r.ok && r.message == kxcore::commands::EWF_ONLY, "{}", r.message);
-    assert!(!k.info().dirty);
+    // correcting looks and moves is the same step on both stores
+    let (ra, rb) = (kxcore::exec_arg(&mut ewf, "check.standard", Some("korrigieren")), kxcore::exec_arg(&mut k, "check.standard", Some("korrigieren")));
+    assert!(ra.ok && rb.ok && rb.message == ra.message, "{} against {}", rb.message, ra.message);
+    assert!(k.info().dirty && k.info().can_undo);
+    let (c, d) = (ewf.doc.std_run().expect("EWF"), k.doc.std_run().expect("kloxy"));
+    assert!(d.findings.len() < b.findings.len(), "the correction took findings away: {} -> {}", b.findings.len(), d.findings.len());
+    assert_eq!(found(&d.findings), found(&c.findings), "what is left after the correction");
+    assert!(ewf.undo() && k.undo());
+    assert!(!k.info().can_undo, "one undo step for all corrections");
+    assert_eq!(found(&k.doc.std_run().expect("kloxy").findings), found(&b.findings), "undo brings the findings back");
 }
 
 /// Where the references of every element lead: the same on both stores, and the places the EWF session finds by its raw

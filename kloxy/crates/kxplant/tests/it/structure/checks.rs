@@ -119,6 +119,13 @@ fn page_kind_page_numbers_and_template_paths() {
     assert_eq!(kp.table_pages["geraete"], [9, 4]);
     assert!(st::pages_follow(&mut kp, 4, None));
     assert!(!st::pages_follow(&mut kp, 4, None));
+    let mark = |page| kxmodel::DpMarks { page, sym: kxmodel::PlacementId::default(), aks: "X".into(), at: [0, 0], codes: vec![], frame: [0; 4] };
+    let mut plant = kxmodel::PlantModel { dp_marks: vec![mark(3), mark(4)], ..Default::default() };
+    assert!(st::plant_pages_follow(&mut plant, 3, Some(9)));
+    assert_eq!(plant.dp_marks.iter().map(|m| m.page).collect::<Vec<_>>(), [9, 4]);
+    assert!(st::plant_pages_follow(&mut plant, 4, None));
+    assert!(!st::plant_pages_follow(&mut plant, 4, None));
+    assert_eq!(plant.dp_marks.len(), 1);
     assert_eq!(st::template_target(std::path::Path::new("a/blatt")), std::path::PathBuf::from("a/blatt.ewd"));
     assert_eq!(st::template_target(std::path::Path::new("a/b.EWD")), std::path::PathBuf::from("a/b.EWD"));
     let t = kxtest::Temp::new("plant-structure-forms");

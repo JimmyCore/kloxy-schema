@@ -83,7 +83,11 @@ pub(super) fn copy_pages(ctx: &mut ToolCtx, a: args::CopyPages) -> ToolResult {
         let title = kxmodel::words::swap_words(list.iter().find(|p| p.0 == *old).map(|p| p.1.as_str()).unwrap_or(""), &swaps);
         s.apply_sheet(&SheetEdit::Copy { sheet, number: *new, title, swaps: swaps.clone(), along: map.clone() }).map_err(|e| format!("Blatt {old}: {}", String::from(e)))?;
     }
-    s.apply_sheet(&SheetEdit::LinkBreaks).map_err(String::from)?;
+    let mut replaced = 0;
+    for (old, new) in &map {
+        replaced += kxmodel::words::texts_changed(&*ctx.sheet(*old)?, &*ctx.sheet(*new)?);
+    }
+    ctx.schematic()?.apply_sheet(&SheetEdit::LinkBreaks).map_err(String::from)?;
     let mut boxes = 0;
     for (_, p) in &map {
         boxes += ctx.sheet(*p)?.devices.iter().filter(|x| x.role == kxmodel::Role::Linked && x.class.is_reference()).count();
@@ -99,7 +103,7 @@ pub(super) fn copy_pages(ctx: &mut ToolCtx, a: args::CopyPages) -> ToolResult {
     let olds: Vec<i64> = map.iter().map(|m| m.0).collect();
     let news: Vec<i64> = map.iter().map(|m| m.1).collect();
     Ok((
-        json!({"copied": map.iter().map(|(o, n)| json!({"from": o, "to": n})).collect::<Vec<_>>(), "plc_boxes_without_channel": boxes, "note": "Kennzeichen folgen den neuen Blattnummern, Netzschienen sind verknüpft. SPS-Boxen der Kopie haben noch keinen Kanal."}),
+        json!({"copied": map.iter().map(|(o, n)| json!({"from": o, "to": n})).collect::<Vec<_>>(), "texts_replaced": replaced, "plc_boxes_without_channel": boxes, "note": "Kennzeichen folgen den neuen Blattnummern, Netzschienen sind verknüpft. SPS-Boxen der Kopie haben noch keinen Kanal."}),
         format!("Blätter {} kopiert → {}", kxewf::session::pages::compact_pages(&olds), kxewf::session::pages::compact_pages(&news)),
     ))
 }

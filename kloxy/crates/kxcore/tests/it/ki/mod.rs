@@ -9,7 +9,7 @@ mod artikel;
 mod aufbau;
 mod auftraege;
 mod befehle;
-mod both;
+pub(crate) mod both;
 mod chat;
 mod geraetetyp;
 mod listen;
