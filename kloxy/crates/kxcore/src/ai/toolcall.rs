@@ -126,6 +126,7 @@ impl Workspace {
         let kloxy_only = self.doc.session.is_none() && self.doc.kloxy.is_some();
         let gate = (kloxy_only && !register::reads(name) && self.doc.proposal.current.is_none()).then(|| self.doc.gate(standard.as_ref()));
         let checked = (kloxy_only && name == "check_consistency").then(|| self.doc.consistency());
+        let sheet_forms = if name == "add_page" { self.doc.assigned_forms() } else { Vec::new() };
         let mut ctx = ToolCtx {
             session: &mut self.doc.session,
             kloxy: &mut self.doc.kloxy,
@@ -145,6 +146,7 @@ impl Workspace {
             hand_tags: Vec::new(),
             standard,
             layout,
+            sheet_forms,
         };
         let aim = match ctx.session.as_ref() {
             Some(s) => {

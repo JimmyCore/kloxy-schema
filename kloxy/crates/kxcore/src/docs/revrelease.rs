@@ -38,7 +38,7 @@ impl Workspace {
         self.doc.rev_refresh_in(&mut st)?;
         let id = st.revisions[i].id.clone();
         let proj_dir = self.doc.rev_project_dir()?;
-        let form = if st.settings.sheet_enabled { Some(self.doc.default_form_def()?) } else { None };
+        let form = if st.settings.sheet_enabled { Some(self.doc.form_def_for(kxmodel::form::SheetType::Revisions)?) } else { None };
         let mut files = f.release_begin(&id, &proj_dir)?;
         // prepare in memory (index, change sheet, clouds, title block)
         self.doc.checkpoint();
@@ -90,7 +90,7 @@ impl Workspace {
         f.release_ready(&st)?;
         self.doc.rev_refresh_in(&mut st)?;
         let id = st.revisions[i].id.clone();
-        let form = if st.settings.sheet_enabled { Some(self.doc.default_form_def()?) } else { None };
+        let form = if st.settings.sheet_enabled { Some(self.doc.form_def_for(kxmodel::form::SheetType::Revisions)?) } else { None };
         let mut files = f.release_begin(&id, &self.doc.rev_project_dir()?)?;
         let before = self.doc.kloxy_mark();
         let mut st2 = st.clone();

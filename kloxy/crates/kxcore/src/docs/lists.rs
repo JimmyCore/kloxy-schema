@@ -5,6 +5,7 @@ use crate::docs::projdata::sidecar_changed;
 pub use crate::docs::revisions::revision;
 use crate::workspace::{Document, Workspace};
 use kxdocs::lists::{self as li, kind_by_id, IoEntry, ListData, ListOverview, SheetSource};
+use kxmodel::form::SheetType;
 use kxmodel::table::TableSpec;
 use serde::Serialize;
 use std::path::{Path, PathBuf};
@@ -38,7 +39,7 @@ impl Workspace {
             return Err("Listenblätter gibt es nur in Projekten.".into());
         }
         self.doc.proposal.guard()?;
-        let form = self.doc.default_form().ok_or("Kein Formular gefunden (Ordner „Formulare“ neben den Symbolen).")?;
+        let form = self.doc.form_for(SheetType::List).ok_or("Kein Formular gefunden (Ordner „Formulare“ neben den Symbolen).")?;
         self.write_table_on(key, spec, &form, None)
     }
 
@@ -107,7 +108,7 @@ impl Workspace {
                     let (n, tt) = li::template_page(&t, k.family).ok_or_else(|| format!("{} enthält kein Blatt mit einer {} mehr.", t.display(), k.title))?;
                     (SheetSource::Page(t, n), tt)
                 }
-                None => (SheetSource::Own(self.doc.default_form().ok_or("Kein Formular gefunden.")?), k.title.to_string()),
+                None => (SheetSource::Own(self.doc.form_for(SheetType::of(kxmodel::SheetKind::List, Some(k.id))).ok_or("Kein Formular gefunden.")?), k.title.to_string()),
             },
         };
         let taken = self.doc.list_overview().taken(k.id);
@@ -197,7 +198,8 @@ impl Document {
             Ok((_, spec)) => spec,
             Err(_) => self.table_data(kind)?.table_spec(),
         };
-        let form = form.map(Path::to_path_buf).or_else(|| self.default_form()).ok_or("Kein Formular gefunden (Ordner „Formulare“ neben den Symbolen).")?;
+        let form =
+            form.map(Path::to_path_buf).or_else(|| self.form_for(SheetType::of(kxmodel::SheetKind::List, Some(kind)))).ok_or("Kein Formular gefunden (Ordner „Formulare“ neben den Symbolen).")?;
         let bytes = std::fs::read(&form).map_err(|e| format!("Das Formular {} lässt sich nicht lesen: {e}", form.display()))?;
         Ok((li::table_pages(&spec, &bytes, &self.pdf_sheets())?, spec.rows.len()))
     }

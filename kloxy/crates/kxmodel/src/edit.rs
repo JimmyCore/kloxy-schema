@@ -365,6 +365,9 @@ pub enum Edit {
     /// tag, the location of the main symbol with a slash, the article, a numbered text) and stands with its lower left
     /// corner at `at`. A field the symbol has already is left as it is.
     AddFields { sheet: SheetId, view: ElementId, fields: Vec<NewField> },
+    /// What the data field `field` of the form shows on this sheet (a value of the field catalog, a fact of the book,
+    /// or a field the person fills in). Its text follows when the fields are filled next.
+    FieldKey { sheet: SheetId, field: ElementId, key: crate::form::FieldKey },
 }
 
 /// A text field to add to a symbol: which one (tag, location, article or numbered text 1 to 3), where and how big.
@@ -414,7 +417,8 @@ impl Edit {
             | Edit::SetLock { sheet, .. }
             | Edit::SetCore { sheet, .. }
             | Edit::LinkChannel { sheet, .. }
-            | Edit::SeatChannel { sheet, .. } => *sheet,
+            | Edit::SeatChannel { sheet, .. }
+            | Edit::FieldKey { sheet, .. } => *sheet,
         }
     }
 }
@@ -709,6 +713,7 @@ mod tests {
             Edit::LinkPrinciple { sheet: s, view: e, master: crate::PlacementId::from_i64(4) },
             Edit::UnlinkPrinciple { sheet: s, view: e },
             Edit::AddFields { sheet: s, view: e, fields: vec![NewField { field: Field::Tag, at: [0.0, 0.0], size: 9.0 }] },
+            Edit::FieldKey { sheet: s, field: e, key: crate::form::FieldKey::Free },
         ];
         assert!(all.iter().all(|x| x.sheet() == s));
     }

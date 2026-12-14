@@ -2,6 +2,7 @@
 
 use super::*;
 use kxmodel::edit::{Edit, SheetEdit};
+use kxmodel::form::SheetType;
 
 /// The sheets of the book: number and title.
 fn book_list(s: &mut dyn Schematic) -> Vec<(i64, String)> {
@@ -21,6 +22,7 @@ pub(super) fn add_page(ctx: &mut ToolCtx, a: args::AddPage) -> ToolResult {
         Some(l) => l,
         None => crate::standard::sheet_layout::model_sheet(ctx.schematic()?, page),
     };
+    let assigned = ctx.sheet_forms.clone();
     let s = ctx.schematic()?;
     let list = book_list(s);
     if !list.iter().any(|(n, _)| *n == like) {
@@ -33,10 +35,23 @@ pub(super) fn add_page(ctx: &mut ToolCtx, a: args::AddPage) -> ToolResult {
         // to the plant in the title (H12 … after H12, H13 … into the next free block of ten), else after the model page
         None => crate::standard::sheet_layout::new_page_number(&list, &title, like).ok_or("Keine freie Blattnummer")?,
     };
-    // same form as the model page: only its form parts (frame, title block)
-    let model_sheet = crate::ops::sheet_id(s, like).map_err(String::from)?;
-    let form = s.form_definition(model_sheet).ok_or("Blatt nicht gefunden")?;
-    s.apply_sheet(&SheetEdit::Add { number: num, title: title.clone(), form }).map_err(String::from)?;
+    // the form the company gives the type of sheet, else that of the model page (only its frame and title block)
+    let kind = if s.is_principle(like) { SheetType::Principle } else { SheetType::Circuit };
+    let assigned = a.like_page.is_none().then(|| assigned.iter().find(|(t, _)| *t == kind).map(|(_, p)| p.clone())).flatten();
+    let (form, from) = match assigned {
+        Some(path) => {
+            let bytes = std::fs::read(&path).map_err(|e| format!("Das Formular {} lässt sich nicht lesen: {e}", path.display()))?;
+            let name = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+            let from = format!("Formular {name} der Blattart {}", kind.label());
+            (std::sync::Arc::new(kxmodel::edit::FormDef { name, body: kxmodel::edit::SymbolBody::Ewf(bytes) }), from)
+        }
+        None => {
+            let model_sheet = crate::ops::sheet_id(s, like).map_err(String::from)?;
+            (s.form_definition(model_sheet).ok_or("Blatt nicht gefunden")?, format!("Formular wie Blatt {like}"))
+        }
+    };
+    let made = s.apply_sheet(&SheetEdit::Add { number: num, title: title.clone(), form }).map_err(String::from)?;
+    let grid = made.and_then(|id| s.form(id)).map(|f| form_json(&f));
     if let Some(p) = ctx.proposal.as_mut() {
         p.page = num;
     }
@@ -44,10 +59,34 @@ pub(super) fn add_page(ctx: &mut ToolCtx, a: args::AddPage) -> ToolResult {
     ctx.switched_page = Some(num);
     ctx.changed = true;
     let h = ctx.sheet(num)?.header.clone();
-    Ok((
-        json!({"page": num, "title": title, "paper": h.paper.map(r1), "frame": h.frame.map(r1), "note": format!("Alle weiteren Zeichenwerkzeuge arbeiten auf Blatt {num}.")}),
-        format!("Blatt {num} „{title}“ angelegt (Formular wie Blatt {like})"),
-    ))
+    let mut out = json!({"page": num, "title": title, "paper": h.paper.map(r1), "frame": h.frame.map(r1), "note": format!("Alle weiteren Zeichenwerkzeuge arbeiten auf Blatt {num}.")});
+    if let Some(g) = grid {
+        out["drawing_area"] = g["drawing_area"].clone();
+        out["paths"] = g["paths"].clone();
+    }
+    Ok((out, format!("Blatt {num} „{title}“ angelegt ({from})")))
+}
+
+/// The parts of a form an agent works with: drawing area, path grid and title block.
+fn form_json(f: &kxmodel::form::layout::Form) -> Value {
+    let z = &f.zones;
+    let fields: Vec<Value> = f.title_block.fields.iter().map(|x| json!({"key": x.key.code(), "text": x.text})).collect();
+    json!({
+        "format": f.sheet.format,
+        "landscape": f.sheet.landscape,
+        "drawing_area": f.drawing_area.map(r1),
+        "paths": {"first": z.first, "count": z.count, "width": r1(z.width), "x0": r1(z.x0)},
+        "title_block": fields,
+        "missing": kxmodel::form::required::missing(f).iter().map(|m| m.label()).collect::<Vec<_>>(),
+    })
+}
+
+pub(super) fn read_form(ctx: &mut ToolCtx, a: args::OnPage) -> ToolResult {
+    let page = a.page.unwrap_or(ctx.page);
+    let s = ctx.schematic()?;
+    let id = s.open_sheet(page).ok_or_else(|| format!("Blatt {page} gibt es nicht"))?;
+    let f = s.form(id).ok_or("Das Blatt hat kein Formular")?;
+    Ok((form_json(&f), format!("Formular von Blatt {page} gelesen")))
 }
 
 pub(super) fn list_plants(ctx: &mut ToolCtx, _: NoArgs) -> ToolResult {

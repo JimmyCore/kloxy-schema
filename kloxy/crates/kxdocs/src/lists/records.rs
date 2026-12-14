@@ -388,6 +388,54 @@ fn project_records(p: &Project, kind: ObjectKind) -> Vec<Record> {
     out
 }
 
+/// The values of the project file the data fields of the forms of `schematic` show: the project with its company
+/// attributes and the first party of each role (`client.company.name`), the plants and locations by their code, and the
+/// document of each sheet by the sheet's number (`number_of`).
+pub fn field_data(p: &Project, schematic: kxproject::Id<kxproject::Schematic>, number_of: impl Fn(kxmodel::SheetId) -> Option<i64>) -> kxmodel::form::FieldData {
+    let mut project = Record::new(true);
+    for (key, v) in kxproject::fields::project::head_values(p.head()) {
+        if let Some(v) = v {
+            put_deep(&mut project, p, key, &v);
+        }
+    }
+    for (aid, a) in p.objects().attributes.iter().filter(|(_, a)| a.applies_to == AttributeOf::Project) {
+        if let Some(v) = p.value(Holder::Project, aid) {
+            put(&mut project, p, &format!("{ATTRIBUTE}{}", a.key), v);
+        }
+    }
+    for role in kxproject::PartyRole::ALL {
+        if let Some((id, _)) = p.objects().parties.iter().find(|(_, x)| x.role == *role) {
+            put_object(&mut project, p, &format!("{}.", role.code()), id.into());
+        }
+    }
+    let by_code = |kind: ObjectKind, code: &dyn Fn(ObjectId) -> Option<String>| {
+        let mut out = std::collections::BTreeMap::new();
+        for (id, _) in p.objects().all().into_iter().filter(|(id, _)| id.kind() == kind) {
+            let Some(c) = code(id).filter(|c| !c.is_empty()) else { continue };
+            let mut r = Record::new(true);
+            put_object(&mut r, p, "", id);
+            out.entry(c).or_insert_with(|| r.texts());
+        }
+        out
+    };
+    let plants = by_code(ObjectKind::Plant, &|id| match id {
+        ObjectId::Plant(x) => p.objects().plants.get(x).map(|x| x.code.clone()),
+        _ => None,
+    });
+    let locations = by_code(ObjectKind::Location, &|id| match id {
+        ObjectId::Location(x) => p.objects().locations.get(x).map(|x| x.code.clone()),
+        _ => None,
+    });
+    let mut documents = std::collections::BTreeMap::new();
+    for (id, d) in p.objects().documents.iter().filter(|(_, d)| d.schematic == Some(schematic)) {
+        let Some(n) = d.sheet.and_then(&number_of) else { continue };
+        let mut r = Record::new(true);
+        put_object(&mut r, p, "", id.into());
+        documents.insert(n, r.texts());
+    }
+    kxmodel::form::FieldData { project: project.texts(), plants, locations, documents }
+}
+
 /// The fields of the object `id` under `prefix` (`plant.`), those of the objects it refers to one step on, and its
 /// company attributes.
 fn put_object(r: &mut Record, p: &Project, prefix: &str, id: ObjectId) {

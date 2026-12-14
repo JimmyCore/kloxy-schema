@@ -121,7 +121,7 @@ impl Session {
     fn book_facts(&self) -> Option<BookFacts> {
         let p = self.project()?;
         let text = |k: &str| p.header(k).unwrap_or_default();
-        Some(BookFacts { numbers: p.pages.iter().map(|x| x.num).collect(), project: [text("txt"), text("tx1"), text("tx2")] })
+        Some(BookFacts { numbers: p.pages.iter().map(|x| x.num).collect(), project: [text("txt"), text("tx1"), text("tx2")], data: self.field_data.clone() })
     }
 
     /// The facts of sheet `num` its form fields show, from its `PAGES` record.

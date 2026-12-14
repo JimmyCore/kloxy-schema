@@ -15,7 +15,7 @@
 
 use crate::base::args::{get, parse_args};
 use crate::commands::CommandOut;
-use crate::docs::projdata::{company_dir, sidecar_changed};
+use crate::docs::projdata::sidecar_changed;
 use crate::out::{current_page, out};
 use crate::workspace::Document;
 use crate::workspace::{Workspace, WorkspaceInfo};
@@ -23,7 +23,6 @@ use kxmodel::edit::{Book, SheetEdit};
 use kxplant::structure::{self as st, code, template_target, LevelsInfo, PagePatch, PageProps, PageRow, PageSource, PlaceLevel, PlantLevel, PlantNew, StructureInfo};
 use kxsdk::project::sheetkind::{self, SheetKind};
 use kxsdk::project::sidecar::KProject;
-use kxsdk::standard::company::CompanyProfile;
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 
@@ -241,9 +240,9 @@ impl Document {
         Some(st::page_props(&PageSource { row: &row, header: &header, shown, choice: self.sheet_choice(num), plant_names: &plant_names, is_project: self.has_project() }))
     }
 
-    /// Default form: the company's, else the first `.ewp` of the forms.
+    /// Default form of a new circuit diagram sheet: the one the company standard gives it, else the first `.ewp` of the forms.
     fn default_form_path(&self) -> String {
-        if let Some(f) = CompanyProfile::load(&company_dir()).and_then(|p| p.form).filter(|f| f.is_file()) {
+        if let Some(f) = self.form_for(kxmodel::form::SheetType::Circuit).filter(|f| f.is_file()) {
             return f.display().to_string();
         }
         let forms = crate::plant::pages::forms();

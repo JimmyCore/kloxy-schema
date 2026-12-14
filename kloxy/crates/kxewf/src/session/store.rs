@@ -730,6 +730,18 @@ impl Store for Session {
                 let sub = self.placement_of_part(num, sheet, *view)?;
                 self.unlink_sub(sub).map_err(EditError::Refused)?;
             }
+            Edit::FieldKey { field, key, .. } => {
+                let m = self.model_of(num, sheet)?;
+                self.all_there(num, &[*field])?;
+                if !m.form_items.iter().any(|f| f.id == *field && matches!(f.kind, kxmodel::FormKind::Field(_))) {
+                    return Err(EditError::WrongElement(*field, "kein Feld des Formulars"));
+                }
+                let slot = self.doc(num).and_then(|d| d.slot_of(field.as_u32())).ok_or(EditError::NoElement(*field))?;
+                let doc: Option<&mut crate::doc::Doc> = self.doc_mut(num);
+                if let Some(o) = doc.and_then(|d| d.objects.get_mut(slot)) {
+                    o.set_field_key(&key.code());
+                }
+            }
             Edit::AddFields { view, fields, .. } => {
                 self.all_there(num, &[*view])?;
                 let sub = self.placement_of_part(num, sheet, *view)?;

@@ -45,6 +45,11 @@ pub(super) fn define(c: &mut Catalog) {
         .text("client_profile", "Bauherrenprofil", P)
         .text("standard_version", "Version Firmenstandard", P)
         .one("site", "Areal", obj(K::Space), Link::Id, P);
+    // the first party of each role, by its role (`client.company.name`)
+    let mut d = Defs::of(c, Subject::Head);
+    for role in PartyRole::ALL {
+        d = d.one(role.code(), role.label(), obj(K::Party), Link::Reverse, Access::Derived);
+    }
 
     let d = Defs::of(c, obj(K::Space)).field("kind", "Art", choice(SpaceKind::CHOICES), P).text("code", "Code", P).text("name", "Name", P);
     address(d)

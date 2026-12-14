@@ -70,6 +70,11 @@ impl Record {
         self.values.get(path)
     }
 
+    /// Every value as text, by path.
+    pub fn texts(&self) -> std::collections::BTreeMap<String, String> {
+        self.values.iter().map(|(k, v)| (k.clone(), v.text())).collect()
+    }
+
     fn text_of(&self, path: &str) -> String {
         self.get(path).map(Val::text).unwrap_or_default()
     }

@@ -388,6 +388,7 @@ fn wire_numbers_in_kloxy(w: &mut Workspace, num: &Numbering, remove: bool, nothi
 /// `sheet.refresh` (Aktualisieren): recomputes fields (title block …), cross references, contact mirrors, break
 /// numbers and list pages. No argument.
 pub fn sheet_refresh(w: &mut Workspace, _arg: Option<&str>) -> CommandOut {
+    w.sync_field_data();
     if w.doc.session.is_none() {
         return refresh_kloxy(w);
     }

@@ -52,6 +52,8 @@ pub struct Project {
     forms: Option<Arc<dyn FormReader>>,
     /// how a terminal placed between two of its strip is numbered (a company rule)
     pub terminal_insert: TerminalInsert,
+    /// values of the project file the data fields of the forms show; `None`: they keep their text
+    pub field_data: Option<Arc<kxmodel::form::FieldData>>,
 }
 
 /// What an operation may change beside the sheet: the register of devices and cables, the definitions of the symbols in
@@ -497,7 +499,7 @@ impl Project {
     }
 
     pub fn new(folder: Folder) -> Project {
-        Project { folder, models: Mutex::new(HashMap::new()), router: None, symbols: None, forms: None, terminal_insert: TerminalInsert::default() }
+        Project { folder, models: Mutex::new(HashMap::new()), router: None, symbols: None, forms: None, terminal_insert: TerminalInsert::default(), field_data: None }
     }
 
     /// Plugs in the router for wires that follow a move.
@@ -759,6 +761,14 @@ impl Project {
             }
             Edit::SetNumberedText { device, number, text, .. } => text::set_numbered_text(f, reg, model.ok_or(EditError::NoSheet(edit.sheet()))?, *device, *number, text),
             Edit::SetLock { ids, on, .. } => lock::set_lock(f, ids, *on),
+            Edit::FieldKey { field, key, .. } => match f.items.iter_mut().find(|i| i.id() == field.as_u32()) {
+                Some(Item::Form { form: file::FormKind::Field(k), .. }) => {
+                    *k = key.code();
+                    Ok(())
+                }
+                Some(_) => Err(EditError::WrongElement(*field, "kein Feld des Formulars")),
+                None => Err(EditError::NoElement(*field)),
+            },
             Edit::SetCore { conductor, core, .. } => cores::set_core(f, reg, model.ok_or(EditError::NoSheet(edit.sheet()))?, *conductor, core.as_ref()),
             Edit::LinkChannel { view, row, .. } => channel::link(reg, model.ok_or(EditError::NoSheet(edit.sheet()))?, *view, *row),
             Edit::SeatChannel { row, card, address, pins, .. } => channel::seat(reg, model.ok_or(EditError::NoSheet(edit.sheet()))?, *row, *card, address, pins),

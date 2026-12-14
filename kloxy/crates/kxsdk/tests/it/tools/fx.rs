@@ -80,6 +80,7 @@ impl Fx {
             hand_tags: Vec::new(),
             standard: self.standard.clone(),
             layout: self.layout.clone(),
+            sheet_forms: Vec::new(),
         };
         // as in the program: the change of the tool belongs to the proposal
         let tx = ctx.session.as_ref().map(|s| s.begin());
