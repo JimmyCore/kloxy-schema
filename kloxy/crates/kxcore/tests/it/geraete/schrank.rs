@@ -69,12 +69,9 @@ fn order(w: &mut Workspace) -> Vec<Vec<String>> {
     overview(w).views[0].rails.iter().map(|r| r.groups.iter().map(|g| g.tag.clone()).collect()).collect()
 }
 
-/// What the page draws, as sorted text: the same view draws the same on both stores. Without the tag text of the
-/// housing: EWF writes it with the letters of its tag profile when the housing is placed and keeps it when the tags by
-/// path give the device its final tag, kloxy writes the tag it counted; the device has the same tag in both.
+/// What the page draws, as sorted text: the same view draws the same on both stores.
 fn drawn(w: &mut Workspace, num: i64) -> Vec<String> {
-    let housing_tag = |p: &str| p.contains("text: \"-110A2\"") || p.contains("text: \"-A3\"");
-    let mut v: Vec<String> = w.doc.page_items(num).iter().map(|i| format!("{:?}", i.prim)).filter(|p| !housing_tag(p)).collect();
+    let mut v: Vec<String> = w.doc.page_items(num).iter().map(|i| format!("{:?}", i.prim)).collect();
     v.sort();
     v
 }
@@ -108,8 +105,9 @@ fn a_new_view_is_the_same_on_both_stores_and_one_undo_step() {
     // the EWF project already holds the step that sized the types
     let could_undo = [ewf.flags().can_undo, k.flags().can_undo];
     for w in [&mut ewf, &mut k] {
-        let o = w.cabinet_add(PLACE, "ESA003", Some(VIEW_SHEET), Some("Schrank")).expect("the view");
-        assert_eq!(o.page, Some(VIEW_SHEET));
+        // as a command: on EWF the tags by path follow after the step, on kloxy inside it
+        let o = exec_arg(w, "cab.new", Some(&format!("ort={PLACE};gehaeuse=ESA003;blatt={VIEW_SHEET};titel=Schrank")));
+        assert!(o.ok && o.changed.contains(&VIEW_SHEET), "{}", o.message);
         assert!(o.message.contains("8 Geräte") && o.message.contains(&format!("Blatt {VIEW_SHEET}")), "{}", o.message);
         assert_eq!(sheets(w), start + 1);
         assert!(w.flags().can_undo && w.doc.is_dirty());
@@ -343,4 +341,35 @@ fn the_pointer_queries_find_the_same_device_and_drop_target_on_both_stores() {
         assert_eq!(o.overview.views[0].rails[right.rail].groups.last().expect("a device").sym, d.master, "the device stands at the right end now");
     }
     assert_eq!(geometry(&mut ewf, VIEW_SHEET), geometry(&mut k, VIEW_SHEET));
+}
+
+#[test]
+fn a_box_without_a_work_object_is_taken_over_by_the_next_view_on_both_stores() {
+    let _einst = kxcore::settings::SettingsHere::enter();
+    let p = kxtest::Projekt::mehrzweckhalle("cabinet-box");
+    let mut ewf = Workspace::open(p.path());
+    dimension(&mut ewf, 0..8);
+    assert!(exec_arg(&mut ewf, "cab.new", Some(&format!("ort={PLACE};gehaeuse=ESA003;blatt={VIEW_SHEET}"))).ok);
+    // the sheet of the housing goes, the list of the place stays in the project
+    ewf.page_remove(VIEW_SHEET).expect("the sheet is removed");
+    assert!(overview(&mut ewf).views.is_empty());
+    ewf.save().expect("saved");
+    let boxes = |dir: &std::path::Path| String::from_utf8_lossy(&std::fs::read(dir.join("main.ewm")).expect("the project file")).matches("Box TZ01").count();
+    assert_eq!(boxes(p.path()), 1, "the list of the place is left behind");
+    assert!(exec(&mut ewf, "file.tokloxy").ok);
+    let mut k = Workspace::open(&p.path().with_extension("kxs"));
+    assert!(k.doc.kloxy.is_some(), "{:?}", k.doc.error);
+    assert!(overview(&mut k).views.is_empty());
+    // a new view for the place: no refusal, the same view on both stores
+    for w in [&mut ewf, &mut k] {
+        let r = exec_arg(w, "cab.new", Some(&format!("ort={PLACE};gehaeuse=ESA003;blatt={VIEW_SHEET}")));
+        assert!(r.ok, "{}", r.message);
+    }
+    assert_eq!(shown(&mut ewf), shown(&mut k));
+    assert_eq!(overview(&mut k).views.len(), 1);
+    assert!(overview(&mut k).views[0].rails.iter().map(|r| r.groups.len()).sum::<usize>() >= 2, "the devices of the place are on the rails");
+    same_drawing(&mut k, &mut ewf, VIEW_SHEET);
+    // EWF took the list over instead of making a second one, and writes one
+    ewf.save().expect("saved");
+    assert_eq!(boxes(p.path()), 1, "one list for the place");
 }

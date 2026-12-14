@@ -17,7 +17,7 @@ fn wanted(pages: Pages, page: i64) -> bool {
 fn place_of<T: SyncStore>(run: &mut Run<T>, placement: PlacementId, sheets: &mut HashMap<i64, Option<SheetId>>) -> Option<(SheetId, ElementId)> {
     let info = run.t.devices().placement(placement)?.clone();
     let sheet = (*sheets.entry(info.page).or_insert_with(|| run.t.open_sheet(info.page)))?;
-    let first = run.t.sheet(sheet)?.devices.iter().find(|d| d.placement == Some(placement))?.id;
+    let first = run.t.sheet(sheet)?.element_of(placement)?;
     Some((sheet, first))
 }
 

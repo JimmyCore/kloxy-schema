@@ -158,9 +158,8 @@ impl Session {
 
     fn add_cabinet(&mut self, rec: &CabinetRec) -> Result<(), EditError> {
         let sym = rec.housing.as_i64();
-        let p = self.project().ok_or_else(|| refused("Das gibt es nur in Projekten."))?;
-        let has_box = p.main.section("CABINET").and_then(|s| s.records().find(|r| r.head_value().trim() == rec.place)).is_some();
-        if has_box || self.work_of(&rec.place).is_some() {
+        self.project().ok_or_else(|| refused("Das gibt es nur in Projekten."))?;
+        if self.work_of(&rec.place).is_some() {
             return Err(refused(format!("Für +{} gibt es schon eine Schaltschrank-Ansicht.", rec.place)));
         }
         let p = self.project().ok_or_else(|| refused("Das gibt es nur in Projekten."))?;
@@ -193,9 +192,18 @@ impl Session {
                 CabSlot::Device(id) => Line::new(format!("sym {}", id.as_i64())),
                 CabSlot::Break => Line::new("sym break"),
             }));
-            sec.entries.push(Entry::Record(r));
-            let n = sec.records().count();
-            sec.set_count(n);
+            // a box of the place that no work object shows any more (its housing is gone) is taken over with the new list
+            let old = sec.entries.iter_mut().find_map(|e| match e {
+                Entry::Record(b) if b.head_value().trim() == rec.place => Some(b),
+                _ => None,
+            });
+            match old {
+                Some(b) => *b = r,
+                None => sec.entries.push(Entry::Record(r)),
+            }
+            let n = sec.records().position(|b| b.head_value().trim() == rec.place).map_or(0, |i| i + 1);
+            let count = sec.records().count();
+            sec.set_count(count);
             if let Some(mut s) = pr.sym(sym).cloned() {
                 s.set("box", &n.to_string());
                 pr.put_sym(s);

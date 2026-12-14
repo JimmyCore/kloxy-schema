@@ -18,14 +18,6 @@ fn cabinet(w: &mut Workspace) -> CommandOut {
     exec_arg(w, "cab.update", Some(&format!("ort={PLACE}")))
 }
 
-/// The lines in which two files differ, as pairs; the files have as many lines.
-fn differing_lines(a: &[u8], b: &[u8]) -> Vec<(String, String)> {
-    let text = |x: &[u8]| String::from_utf8_lossy(x).replace('\r', "");
-    let (x, y) = (text(a), text(b));
-    assert_eq!(x.lines().count(), y.lines().count(), "the files have as many lines");
-    x.lines().zip(y.lines()).filter(|(p, q)| p != q).map(|(p, q)| (p.to_string(), q.to_string())).collect()
-}
-
 #[test]
 fn a_cabinet_view_with_its_moves_is_written_back_as_ewf_writes_it() {
     let _einst = SettingsHere::enter();
@@ -35,10 +27,7 @@ fn a_cabinet_view_with_its_moves_is_written_back_as_ewf_writes_it() {
     assert_eq!((a.ok, &a.message), (b.ok, &b.message));
     // the project file and every sheet but the new one are the same bytes
     let different = changed(&ewf, &twin);
-    assert_eq!(different, ["0110.ewd", "main.ewm"], "{different:?}");
-    // the main file differs in the stale text EWF keeps of the tag its housing got when it was placed: the tags by path
-    // renamed the device, EWF leaves the text of the group, the twin writes the tag the device has
-    assert_eq!(differing_lines(&ewf["main.ewm"], &twin["main.ewm"]), [("num 2".to_string(), "num 3".to_string()), ("txt 110A2".to_string(), "txt A3".to_string())]);
+    assert_eq!(different, ["0110.ewd"], "{different:?}");
     // the new sheet is written from the kloxy sheet, its form drawn a little differently than the form file does: the saved
     // projects are compared by what they read
     switch(false);
