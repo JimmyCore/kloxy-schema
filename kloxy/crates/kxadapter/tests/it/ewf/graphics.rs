@@ -82,7 +82,9 @@ fn undo_and_redo_of_graphics_give_the_same_model_on_both_stores() {
 }
 
 /// What a sheet keeps of its graphics, with the drawing as the sheet holds it: symbol, place, outline, drawing bytes.
-fn graphics_of(s: &mut kxewf::session::Session, page: i64) -> Vec<(String, kxmodel::P, Option<kxmodel::Rect>, Option<Vec<u8>>)> {
+type GraphicRow = (String, kxmodel::P, Option<kxmodel::Rect>, Option<Vec<u8>>);
+
+fn graphics_of(s: &mut kxewf::session::Session, page: i64) -> Vec<GraphicRow> {
     let (doc, m): (&kxewf::doc::Doc, Arc<Sheet>) = (s.doc(page).expect("loaded"), s.model(page).expect("model"));
     m.graphics.iter().map(|g| (g.symbol_name.clone(), g.at, g.frame, kxewf::symio::graphic_definition(doc, g))).collect()
 }
