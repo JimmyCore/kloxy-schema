@@ -164,6 +164,13 @@ pub fn project() -> ProjectData {
                 AttributeRec { label: "Bearbeiter".into(), value: "A. Muster".into(), field: Some(FieldRec { rect: [10.0, 20.0, 30.0, 8.0], label: "Bearb.".into() }) },
             ]),
             tables: [("devices".to_string(), vec![2])].into(),
+            received: Some(kxkxp::file::ReceivedRec {
+                stamp: "00ab".into(),
+                values: vec![
+                    kxkxp::file::ReceivedValue { fact: kxkxp::file::ReceivedFact::Attribute("Kunde".into()), value: "Muster AG".into() },
+                    kxkxp::file::ReceivedValue { fact: kxkxp::file::ReceivedFact::PlantName("H12".into()), value: "Heizgruppe".into() },
+                ],
+            }),
         },
         devices: vec![DeviceRec { id: 1, tag: "102F1".into(), class: Class::Protection, plant: String::new(), place: String::new(), attrs: Default::default() }],
         cables: vec![CableRec {

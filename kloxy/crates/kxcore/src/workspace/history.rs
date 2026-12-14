@@ -592,7 +592,10 @@ impl Document {
     pub(crate) fn rollback_project_step(&mut self) {
         if self.session.is_some() {
             self.rollback();
-        } else if let Some((id, _)) = self.kloxy_steps.undo.pop() {
+        } else if let Some((id, step)) = self.kloxy_steps.undo.pop() {
+            if let Some(k) = self.kloxy.as_mut() {
+                step.revert(k);
+            }
             let deltas = self.kloxy_steps.project.remove(&id).unwrap_or_default();
             self.merge_project(&deltas, false);
         }

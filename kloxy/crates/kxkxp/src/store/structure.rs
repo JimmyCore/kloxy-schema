@@ -56,6 +56,17 @@ impl Project {
         std::mem::replace(&mut self.folder.data.project.attributes, new.clone()) != new
     }
 
+    /// What the schematic received from its project file; `None` while it never received any.
+    pub fn received(&self) -> Option<&crate::file::ReceivedRec> {
+        self.folder.data.project.received.as_ref()
+    }
+
+    /// Sets what the schematic received (an empty record takes it away); returns whether that changed anything.
+    pub fn set_received(&mut self, received: crate::file::ReceivedRec) -> bool {
+        let new = Some(received).filter(|r| *r != Default::default());
+        std::mem::replace(&mut self.folder.data.project.received, new.clone()) != new
+    }
+
     /// The PLC record of the project; `None` while it has none.
     pub fn plc(&self) -> Option<&kxmodel::PlcRecord> {
         self.folder.data.project.plc.as_ref()

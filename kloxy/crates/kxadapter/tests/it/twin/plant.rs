@@ -79,3 +79,31 @@ fn a_twin_made_before_it_kept_the_plant_model_takes_it_from_the_sidecar() {
     write_back(&mut t.project, &mut t.link, None).unwrap();
     assert_eq!(sidecar_plant(&p), want);
 }
+
+#[test]
+fn what_a_schematic_received_from_its_project_goes_into_the_twin_and_back_into_the_sidecar() {
+    use kxkxp::file::{ReceivedFact, ReceivedRec, ReceivedValue};
+    use kxsdk::project::solution::Fact;
+    let p = kxtest::Projekt::mehrzweckhalle("twin-received");
+    let value = |fact: ReceivedFact, v: &str| ReceivedValue { fact, value: v.into() };
+    // from the sidecar into the twin
+    let mut kp = KProject::load(&sidecar_path(p.path())).expect("the sidecar of the sample");
+    kp.received.stamp = "7".into();
+    kp.received.values.push((Fact::PlantName("L01".into()), "Lüftung Halle".into()));
+    kp.save(&sidecar_path(p.path())).unwrap();
+    let mut t = open_twin(p.path(), None).unwrap();
+    let got = t.project.received().cloned().expect("the twin holds what the sidecar says");
+    assert_eq!(got, ReceivedRec { stamp: "7".into(), values: vec![value(ReceivedFact::PlantName("L01".into()), "Lüftung Halle")] });
+    // from the twin into the sidecar
+    let mut more = got;
+    more.values.push(value(ReceivedFact::Attribute("Projektname".into()), "Halle Nord"));
+    assert!(t.project.set_received(more.clone()));
+    write_back(&mut t.project, &mut t.link, None).unwrap();
+    let back = KProject::load(&sidecar_path(p.path())).unwrap().received;
+    let mut back = kxadapter::ewf::received_rec(&KProject { received: back, ..Default::default() }).expect("the sidecar holds it");
+    // the sidecar keeps its values sorted
+    let by_value = |v: &ReceivedValue| v.value.clone();
+    back.values.sort_by_key(by_value);
+    more.values.sort_by_key(by_value);
+    assert_eq!(back, more);
+}

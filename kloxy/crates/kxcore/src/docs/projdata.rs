@@ -123,7 +123,13 @@ impl Workspace {
         };
         let values: Vec<([f64; 4], String)> = if apply { rows.iter().filter_map(|r| r.field.as_ref().map(|f| (f.rect, r.value.trim().to_string()))).collect() } else { Vec::new() };
         let page = self.doc.page_nums().first().copied().unwrap_or(0);
-        let done = self.doc.edit_kloxy(page, false, |k| {
+        // labels whose value changed: a project field among them changes the project or deviates from it
+        let was = self.project_data().attributes;
+        let changed: Vec<String> =
+            attributes.iter().filter(|a| !was.iter().any(|b| b.label.trim() == a.label.trim() && b.value.trim() == a.value.trim())).map(|a| a.label.trim().to_string()).collect();
+        // one undo step for the project values and the project file
+        let stepped = self.begin_project_step();
+        let done = self.doc.edit_kloxy(page, true, |k| {
             let mut changed = k.set_project_texts(texts)?;
             changed |= k.set_attributes(rows);
             changed |= write_fields(k, &values)?;
@@ -131,11 +137,22 @@ impl Workspace {
         });
         match done {
             Ok(e) if e.value => {
+                let in_project = self.project_fields_changed(&changed);
                 let ch = self.doc.page_nums();
-                out(self, true, "Projektdaten übernommen. Mit Speichern ins Schema schreiben.", ch)
+                out(self, true, format!("Projektdaten übernommen. Mit Speichern ins Schema schreiben.{in_project}"), ch)
             }
-            Ok(_) => out(self, true, "Projektdaten unverändert.", vec![]),
-            Err(e) => out(self, false, format!("Projektdaten konnten nicht übernommen werden: {e}"), vec![]),
+            Ok(_) => {
+                if stepped {
+                    self.doc.drop_project_step();
+                }
+                out(self, true, "Projektdaten unverändert.", vec![])
+            }
+            Err(e) => {
+                if stepped {
+                    self.doc.rollback_project_step();
+                }
+                out(self, false, format!("Projektdaten konnten nicht übernommen werden: {e}"), vec![])
+            }
         }
     }
 }

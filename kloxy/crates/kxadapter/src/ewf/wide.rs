@@ -4,12 +4,13 @@
 //! the path rule also in the header of the main file.
 
 use kxewf::session::{canonical_png, Logo, Session, TextLogo};
-use kxkxp::file::{AttributeRec, FieldRec, Levels, LogoRec, PathTags};
+use kxkxp::file::{AttributeRec, FieldRec, Levels, LogoRec, PathTags, ReceivedFact, ReceivedRec, ReceivedValue};
 use kxkxp::store::Project;
 use kxmodel::edit::{Book, EditError};
 use kxmodel::pipeline::CheckHistory;
 use kxmodel::{DeviceId, Devices, PlacementId};
 use kxsdk::project::sidecar::{default_attributes, schema_path, sidecar_path, Attribute, KProject, Target};
+use kxsdk::project::solution::{Fact, Received};
 use kxsdk::sync::{IdMap, Refusal};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
@@ -30,6 +31,31 @@ pub fn logo_of(r: &LogoRec) -> Option<Logo> {
         LogoRec::Picture { png } => Logo::Picture(canonical_png(&LogoRec::bytes_of(png)).ok()?),
         LogoRec::Drawing { ewf } => Logo::Drawing(kxewf::raw::Record::from_bytes(&LogoRec::bytes_of(ewf))?),
     })
+}
+
+/// What the sidecar says its schematic received from its project; `None` when it received nothing.
+pub fn received_rec(kp: &KProject) -> Option<ReceivedRec> {
+    let fact = |f: &Fact| match f {
+        Fact::Attribute(l) => ReceivedFact::Attribute(l.clone()),
+        Fact::PlantName(c) => ReceivedFact::PlantName(c.clone()),
+        Fact::PlantFunction(c) => ReceivedFact::PlantFunction(c.clone()),
+        Fact::PlaceWithin(c) => ReceivedFact::PlaceWithin(c.clone()),
+    };
+    let r = &kp.received;
+    (!r.is_empty()).then(|| ReceivedRec { stamp: r.stamp.clone(), values: r.values.iter().map(|(f, v)| ReceivedValue { fact: fact(f), value: v.clone() }).collect() })
+}
+
+/// What a schematic received from its project, as the sidecar keeps it.
+pub fn received_of(rec: Option<&ReceivedRec>) -> Received {
+    let fact = |f: &ReceivedFact| match f {
+        ReceivedFact::Attribute(l) => Fact::Attribute(l.clone()),
+        ReceivedFact::PlantName(c) => Fact::PlantName(c.clone()),
+        ReceivedFact::PlantFunction(c) => Fact::PlantFunction(c.clone()),
+        ReceivedFact::PlaceWithin(c) => Fact::PlaceWithin(c.clone()),
+    };
+    let mut values: Vec<(Fact, String)> = rec.map(|r| r.values.iter().map(|v| (fact(&v.fact), v.value.clone())).collect()).unwrap_or_default();
+    values.sort();
+    Received { stamp: rec.map(|r| r.stamp.clone()).unwrap_or_default(), values }
 }
 
 /// The attributes of the sidecar that are not one of the three project texts.
@@ -151,6 +177,8 @@ pub struct WidePrints {
     #[serde(default)]
     pub levels: String,
     #[serde(default)]
+    pub received: String,
+    #[serde(default)]
     pub profile: String,
     #[serde(default)]
     pub path: String,
@@ -187,6 +215,7 @@ impl WidePrints {
             attributes: attributes_print(project.attributes()),
             logo: logo_print(project.logo().and_then(logo_of).as_ref()),
             levels: print_json(project.levels()),
+            received: print_json(&project.received()),
             profile: print_json(&project.tag_profile()),
             path: print_json(&project.path_settings()),
             plc: print_json(&twin_plc(project)),
@@ -214,6 +243,11 @@ fn ewf_tables(s: &Session) -> std::collections::BTreeMap<String, Vec<i64>> {
     let pages = s.page_nums();
     let kp = sidecar_of(s).and_then(|(_, kp)| kp);
     kp.map(|kp| kp.table_pages.into_iter().map(|(k, v)| (k, v.into_iter().filter(|n| pages.contains(n)).collect::<Vec<i64>>())).filter(|(_, v)| !v.is_empty()).collect()).unwrap_or_default()
+}
+
+/// What the sidecar says its schematic received from its project.
+pub(crate) fn ewf_received(s: &Session) -> Option<ReceivedRec> {
+    sidecar_of(s).and_then(|(_, kp)| kp).and_then(|kp| received_rec(&kp))
 }
 
 /// The names of plants and places the sidecar keeps.
@@ -251,6 +285,7 @@ pub(crate) struct Wide<'a> {
     pub texts: &'a [String; 3],
     pub attributes: Option<&'a [AttributeRec]>,
     pub levels: &'a Levels,
+    pub received: Option<&'a ReceivedRec>,
     pub profile: &'a str,
     pub path: Option<&'a PathTags>,
     /// the sheets of the lists written as tables, by number
@@ -261,11 +296,29 @@ pub(crate) struct Wide<'a> {
 
 impl<'a> Wide<'a> {
     pub fn of_project(p: &'a Project) -> Wide<'a> {
-        Wide { texts: p.project_texts(), attributes: p.attributes(), levels: p.levels(), profile: p.tag_profile(), path: p.path_settings(), tables: twin_tables(p), checks: p.checks() }
+        Wide {
+            texts: p.project_texts(),
+            attributes: p.attributes(),
+            levels: p.levels(),
+            received: p.received(),
+            profile: p.tag_profile(),
+            path: p.path_settings(),
+            tables: twin_tables(p),
+            checks: p.checks(),
+        }
     }
 
     pub fn of_data(d: &'a kxkxp::file::ProjectFile, checks: &'a CheckHistory) -> Wide<'a> {
-        Wide { texts: &d.texts, attributes: d.attributes.as_deref(), levels: &d.levels, profile: &d.tag_profile, path: d.path_tags.as_ref(), tables: tables_numbers(&d.sheets, &d.tables), checks }
+        Wide {
+            texts: &d.texts,
+            attributes: d.attributes.as_deref(),
+            levels: &d.levels,
+            received: d.received.as_ref(),
+            profile: &d.tag_profile,
+            path: d.path_tags.as_ref(),
+            tables: tables_numbers(&d.sheets, &d.tables),
+            checks,
+        }
     }
 }
 
@@ -324,6 +377,7 @@ pub(crate) fn sidecar_for(w: &Wide, s: &Session) -> Option<SidecarWrite> {
         }
     }
     (kp.anlagen, kp.functions, kp.locations) = (w.levels.plant_names.clone(), w.levels.plant_functions.clone(), w.levels.place_parents.clone());
+    kp.received = received_of(w.received);
     kp.tag_profile = w.profile.to_string();
     kp.table_pages = w.tables.clone();
     kp.checks = w.checks.clone();
@@ -403,6 +457,15 @@ pub(crate) fn take_changes(project: &mut Project, s: &mut Session, was: &WidePri
             out.taken.push("Anlagen und Orte".into());
         }
         Change::Both => out.left.push("Die Namen der Anlagen und Orte wurden in beiden Projekten geändert: kloxy behält die eigenen.".into()),
+        Change::Nothing => {}
+    }
+    let received = ewf_received(s);
+    match changed(&print_json(&received), &print_json(&project.received()), &was.received) {
+        Change::Ewf => {
+            project.set_received(received.unwrap_or_default());
+            out.taken.push("Abgleich mit dem Projekt".into());
+        }
+        Change::Both => out.left.push("Der Abgleich mit dem Projekt wurde in beiden Projekten geändert: kloxy behält den eigenen.".into()),
         Change::Nothing => {}
     }
     let profile = ewf_profile(s);

@@ -32,7 +32,7 @@ pub use symbol::{read_symbol, write_symbol};
 pub use template::{template_from_ewd, template_from_sheet, template_of, template_to_ewd};
 pub use to_ewf::{folder_to_ewf, to_ewf};
 pub use twin::{hash_files, hash_twin, losses, open_twin, terminal_plan_stale, twin_path, write_back, write_back_with, EwfLink, Twin, TwinState, WriteBack, LINK_FILE};
-pub use wide::{logo_of, logo_rec, WidePrints};
+pub use wide::{logo_of, logo_rec, received_of, received_rec, WidePrints};
 
 /// Counts of things lost on a sheet, by German description.
 #[derive(Default)]
@@ -477,6 +477,7 @@ pub fn to_kloxy_with(s: &mut Session, kp: Option<&kxsdk::project::sidecar::KProj
         levels: kp.map(wide::levels_rec).unwrap_or_default(),
         tag_profile: kp.map(|k| k.tag_profile.clone()).unwrap_or_default(),
         attributes: kp.map(wide::attributes_rec),
+        received: kp.and_then(wide::received_rec),
         logo: s.logo().as_ref().map(wide::logo_rec),
         plc: kp.and_then(wide::plc_rec),
         tables: kp
@@ -532,6 +533,7 @@ pub fn capture(s: &mut Session, page: i64, ids: &[ElementId]) -> Option<Drawing>
         levels: Default::default(),
         tag_profile: String::new(),
         attributes: None,
+        received: None,
         logo: None,
         plc: None,
         tables: Default::default(),

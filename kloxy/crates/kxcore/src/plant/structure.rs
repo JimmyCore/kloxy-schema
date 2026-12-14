@@ -150,12 +150,12 @@ impl Workspace {
 }
 
 /// The names of a kloxy project as a plant model, to run the rules of the levels on.
-fn names_of(levels: &kxkxp::file::Levels) -> KProject {
+pub(crate) fn names_of(levels: &kxkxp::file::Levels) -> KProject {
     KProject { anlagen: levels.plant_names.clone(), functions: levels.plant_functions.clone(), locations: levels.place_parents.clone(), ..Default::default() }
 }
 
 /// The names of a plant model as the record of a kloxy project.
-fn levels_of(kp: &KProject) -> kxkxp::file::Levels {
+pub(crate) fn levels_of(kp: &KProject) -> kxkxp::file::Levels {
     kxkxp::file::Levels { plant_names: kp.anlagen.clone(), plant_functions: kp.functions.clone(), place_parents: kp.locations.clone() }
 }
 

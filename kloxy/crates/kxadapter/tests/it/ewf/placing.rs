@@ -329,3 +329,18 @@ fn a_device_redrawn_with_another_symbol_of_its_kind_gives_the_same_model_and_und
     assert!(matches!(s.apply(&other), Err(EditError::Refused(_))));
     assert!(matches!(k.apply(&other), Err(EditError::Refused(_))));
 }
+
+#[test]
+fn a_coil_with_a_contact_mirror_is_not_redrawn_in_place_with_the_same_answer_on_both_stores() {
+    let (mut s, mut k, sheet, _p) = both("redraw-mirror");
+    with_libraries(&mut s, &mut k);
+    let named = |n: &str| Symbol::Named(n.into());
+    let at = spot(&s, 0.0, 0.0);
+    let coil = place_one(&mut s, &mut k, sheet, &named("ETK003"), at, Some("-K20"));
+    let view = Store::sheet(&k, sheet).unwrap().devices.iter().find(|d| d.placement == Some(coil)).unwrap().symbol;
+    let edit = Edit::Redraw { sheet, device: view, symbol: named("ETK003") };
+    let (a, b) = (s.apply(&edit), k.apply(&edit));
+    assert!(matches!(&a, Err(EditError::Refused(t)) if t.contains("Kontaktspiegel")), "{a:?}");
+    assert_eq!(a, b, "the answers are the same");
+    compare(&s, &k, sheet, "the refused redraw");
+}

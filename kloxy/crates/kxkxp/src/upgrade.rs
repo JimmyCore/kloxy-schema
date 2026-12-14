@@ -135,6 +135,7 @@ mod tests {
             levels: Default::default(),
             tag_profile: String::new(),
             attributes: None,
+            received: None,
             logo: None,
             plc: None,
             tables: Default::default(),

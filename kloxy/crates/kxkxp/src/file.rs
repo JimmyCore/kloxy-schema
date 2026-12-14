@@ -57,6 +57,10 @@ pub struct ProjectFile {
     /// free field of the forms; none = the project has not set any yet
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub attributes: Option<Vec<AttributeRec>>,
+    /// the project values the schematic last received from the project file it belongs to, to tell its own changes from
+    /// the project's; none = it never received any
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub received: Option<ReceivedRec>,
     /// the logo the logo places of the forms show; none = they show none
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub logo: Option<LogoRec>,
@@ -111,6 +115,35 @@ pub struct AttributeRec {
     /// the free field of the forms that shows the value; none = the value stays in the project
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub field: Option<FieldRec>,
+}
+
+/// What a schematic received from its project: the state of the project and the values it showed then.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ReceivedRec {
+    /// the state of the project the values came from
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub stamp: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub values: Vec<ReceivedValue>,
+}
+
+/// One value of the project a schematic received.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ReceivedValue {
+    pub fact: ReceivedFact,
+    pub value: String,
+}
+
+/// What a received value is a value of; the string is the label of the attribute or the code of the plant or place.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ReceivedFact {
+    Attribute(String),
+    PlantName(String),
+    PlantFunction(String),
+    PlaceWithin(String),
 }
 
 /// A free field of the forms: its place (x, y, width, height) and the label next to it.

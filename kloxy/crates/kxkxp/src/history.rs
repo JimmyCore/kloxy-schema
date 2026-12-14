@@ -6,7 +6,7 @@
 //! only this change goes, what both changed stays as it is now and is counted, and ids never come back for something
 //! new.
 
-use crate::file::{AttributeRec, CableRec, DeviceRec, FormRec, Item, Levels, LogoRec, Part, PathTags, PlacementRec, SheetEntry, SheetFile, SheetHead, SymbolRec};
+use crate::file::{AttributeRec, CableRec, DeviceRec, FormRec, Item, Levels, LogoRec, Part, PathTags, PlacementRec, ReceivedRec, SheetEntry, SheetFile, SheetHead, SymbolRec};
 use crate::model;
 use crate::store::Project;
 use kxmodel::edit::{merge_order, History, Undo};
@@ -45,6 +45,7 @@ pub struct Mark {
     levels: Levels,
     tag_profile: String,
     attributes: Attributes,
+    received: Option<ReceivedRec>,
     logo: Option<LogoRec>,
     plc: Option<PlcRecord>,
     form_areas: FormAreas,
@@ -149,6 +150,8 @@ pub struct Step {
     tag_profile: Option<Box<(String, String)>>,
     /// the attributes of the project before and after, when they changed
     attributes: Option<Box<(Attributes, Attributes)>>,
+    /// what the schematic received from its project before and after, when it changed
+    received: Option<Box<(Option<ReceivedRec>, Option<ReceivedRec>)>>,
     /// the logo before and after, when it changed
     logo: Option<Box<(Option<LogoRec>, Option<LogoRec>)>>,
     /// the PLC record before and after, when it changed
@@ -326,6 +329,14 @@ impl Project {
                 conflicts += 1;
             }
         }
+        if let Some(t) = &step.received {
+            let (from, to) = if back { (&t.1, &t.0) } else { (&t.0, &t.1) };
+            if project.received == *from {
+                project.received = to.clone();
+            } else {
+                conflicts += 1;
+            }
+        }
         if let Some(t) = &step.logo {
             let (from, to) = if back { (&t.1, &t.0) } else { (&t.0, &t.1) };
             if project.logo == *from {
@@ -403,6 +414,7 @@ impl Mark {
             && self.levels == other.levels
             && self.tag_profile == other.tag_profile
             && self.attributes == other.attributes
+            && self.received == other.received
             && self.logo == other.logo
             && self.plc == other.plc
             && self.placements == other.placements
@@ -481,6 +493,7 @@ impl History for Project {
             levels: data.project.levels.clone(),
             tag_profile: data.project.tag_profile.clone(),
             attributes: data.project.attributes.clone(),
+            received: data.project.received.clone(),
             logo: data.project.logo.clone(),
             plc: data.project.plc.clone(),
             form_areas: form_areas(&data.forms),
@@ -555,6 +568,7 @@ impl History for Project {
         let tag_profile = (mark.tag_profile != project.tag_profile).then(|| Box::new((mark.tag_profile.clone(), project.tag_profile.clone())));
         let plant = PlantStep::between(&mark.plant, &self.folder.data.plant);
         let attributes = (mark.attributes != project.attributes).then(|| Box::new((mark.attributes.clone(), project.attributes.clone())));
+        let received = (mark.received != project.received).then(|| Box::new((mark.received.clone(), project.received.clone())));
         let logo = (mark.logo != project.logo).then(|| Box::new((mark.logo.clone(), project.logo.clone())));
         let plc = (mark.plc != project.plc).then(|| Box::new((mark.plc.clone(), project.plc.clone())));
         let areas = form_areas(&self.folder.data.forms);
@@ -570,6 +584,7 @@ impl History for Project {
             levels,
             tag_profile,
             attributes,
+            received,
             logo,
             plc,
             form_areas,
@@ -630,6 +645,7 @@ impl Undo<Project> for Step {
             && self.levels.is_none()
             && self.tag_profile.is_none()
             && self.attributes.is_none()
+            && self.received.is_none()
             && self.logo.is_none()
             && self.plc.is_none()
             && self.form_areas.is_none()

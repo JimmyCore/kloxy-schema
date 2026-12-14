@@ -23,6 +23,14 @@ fn open(tag: &str) -> (Workspace, kxtest::Projekt) {
     (w, proj)
 }
 
+/// The sample as the kloxy twin of its EWF project.
+fn open_twin(tag: &str) -> (Workspace, kxtest::Projekt) {
+    let proj = work_copy(tag);
+    let w = Workspace::open(proj.path());
+    assert!(w.doc.kloxy.is_some(), "{:?}", w.doc.error);
+    (w, proj)
+}
+
 /// Foreign data (Schema_A3): for the tests the Mehrzweckhalle cannot express yet.
 fn work_copy_a3(tag: &str) -> kxtest::Projekt {
     kxtest::Projekt::schema_a3(&format!("projdata-{tag}"))
@@ -49,7 +57,11 @@ fn all_bytes(w: &mut Workspace) -> Vec<Vec<u8>> {
 }
 
 fn header(w: &Workspace) -> [String; 3] {
-    w.doc.session.as_ref().unwrap().project_header()
+    match (&w.doc.session, &w.doc.kloxy) {
+        (Some(s), _) => s.project_header(),
+        (None, Some(k)) => k.project_texts().clone(),
+        _ => Default::default(),
+    }
 }
 
 /// Befehl ausführen: ein Rückgängig-Schritt, danach stellt Rückgängig alles wieder her (Wiederholen auch).
@@ -167,6 +179,23 @@ fn project_data_apply_no_only_saves() {
     assert!(r.ok && !r.changed.is_empty(), "{}", r.message);
     assert_eq!(header(&w)[0], "X-1");
     assert_eq!(header(&w)[1], "Zwei");
+}
+
+/// The project texts of a kloxy schematic are the project's own and every form shows them: there is nothing to apply later.
+#[test]
+fn project_data_on_the_twin_are_the_project_texts_and_one_undo_step() {
+    let (mut w, _p) = open_twin("pd-twin");
+    let before = header(&w);
+    let r = projdata::proj_data(&mut w, Some("projektnummer=X-1;anwenden=nein"));
+    assert!(r.ok, "{}", r.message);
+    assert_eq!(header(&w)[0], "X-1");
+    assert_eq!(w.project_data().attributes[0].value, "X-1");
+    assert!(w.flags().can_undo);
+    let r = projdata::proj_data(&mut w, Some("projektnummer=X-1"));
+    assert!(r.ok && r.message.contains("unverändert"), "{}", r.message);
+    assert!(w.undo());
+    assert_eq!(header(&w), before);
+    assert!(!w.flags().can_undo, "the unchanged run left no step");
 }
 
 #[test]

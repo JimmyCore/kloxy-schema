@@ -2,18 +2,33 @@
 //! when it opens, deviations are asked for, and a project field edited alone is told apart.
 
 use kxcore::Workspace;
-use kxsdk::project::sidecar::{sidecar_path, KProject};
 use kxsdk::project::solution::{Choice, Fact};
 use std::path::{Path, PathBuf};
 
 fn open(path: &Path) -> Workspace {
-    let w = Workspace::open_ewf(path);
+    let w = Workspace::open(path);
     assert!(w.doc.is_open(), "{:?}", w.doc.error);
     w
 }
 
+/// The three project texts the title block shows, from either store.
+fn header(w: &Workspace) -> [String; 3] {
+    match (&w.doc.session, &w.doc.kloxy) {
+        (Some(s), _) => s.project_header(),
+        (None, Some(k)) => k.folder.data.project.texts.clone(),
+        _ => Default::default(),
+    }
+}
+
 fn same_file(a: Option<&str>, b: &Path) -> bool {
     a.and_then(|a| Path::new(a).canonicalize().ok()) == b.canonicalize().ok()
+}
+
+/// Gives plant `code` another name in the plant levels of the open schematic, as the person does in the structure dialog.
+fn rename_plant(w: &mut Workspace, code: &str, name: &str) {
+    let mut info = w.doc.levels();
+    info.plants.iter_mut().filter(|p| p.anl == code).for_each(|p| p.name = name.into());
+    w.doc.levels_set(&info.plants, &info.places).unwrap();
 }
 
 /// The sample, a project made from it, and a second schematic (a copy without sidecar) in a subfolder that joined.
@@ -86,7 +101,7 @@ fn a_second_schematic_joins_and_a_project_field_changed_in_one_reaches_the_other
     let mut w2 = open(&second);
     let m = w2.take_message();
     assert!(m.contains("Projektwerte ins Schema übernommen"), "{m}");
-    assert_eq!(w2.doc.session.as_ref().unwrap().project_header()[1], "Mehrzweckhalle Nord, Etappe 2");
+    assert_eq!(header(&w2)[1], "Mehrzweckhalle Nord, Etappe 2");
     assert!(w2.flags().can_undo);
     let st = w2.project_state();
     assert!(st.deviations.is_empty() && st.taken == 1, "{st:?}");
@@ -96,11 +111,9 @@ fn a_second_schematic_joins_and_a_project_field_changed_in_one_reaches_the_other
 fn a_plant_renamed_without_the_project_is_asked_for() {
     let (_p, second, file) = two_schematics("kxcore-solution-ask");
     // edited by hand while the project was elsewhere
-    let mut k = KProject::load(&sidecar_path(&second)).unwrap();
-    k.anlagen.insert("L01".into(), "Lüftung Turnhalle".into());
-    k.save(&sidecar_path(&second)).unwrap();
 
     let mut w2 = open(&second);
+    rename_plant(&mut w2, "L01", "Lüftung Turnhalle");
     let st = w2.project_state();
     assert_eq!(st.deviations.len(), 1, "{:?}", st.deviations);
     let d = &st.deviations[0];
@@ -158,10 +171,8 @@ fn plant_name(file: &Path, code: &str) -> Option<String> {
 #[test]
 fn a_deviation_taken_into_the_project_is_undone_and_redone_in_the_project_file() {
     let (_p, second, file) = two_schematics("kxcore-solution-undo");
-    let mut k = KProject::load(&sidecar_path(&second)).unwrap();
-    k.anlagen.insert("L01".into(), "Lüftung Turnhalle".into());
-    k.save(&sidecar_path(&second)).unwrap();
     let mut w2 = open(&second);
+    rename_plant(&mut w2, "L01", "Lüftung Turnhalle");
     let fact = w2.project_state().deviations[0].fact.clone();
     assert!(w2.project_resolve(&fact, Choice::IntoProject).ok);
     assert_eq!(plant_name(&file, "L01").as_deref(), Some("Lüftung Turnhalle"));
@@ -188,7 +199,7 @@ fn a_project_field_changed_in_the_project_data_is_undone_in_the_project_file_and
     assert_eq!(name(&file), "Halle Nord, Umbau");
     assert!(w.undo());
     assert_eq!(name(&file), before, "the project file goes back");
-    assert_eq!(w.doc.session.as_ref().unwrap().project_header()[1], before, "the title block");
+    assert_eq!(header(&w)[1], before, "the title block");
     assert_eq!(w.project_data().attributes.iter().find(|a| a.label == "Projektname").unwrap().value, before, "and the sidecar");
     assert!(w.project_state().deviations.is_empty());
 }
