@@ -6,7 +6,7 @@ use super::station::{open_sample, put_on};
 use kxcore::{exec, exec_arg, Workspace};
 
 /// What the user sees of the PLC: the overview (stations, slots, channels, findings) and the drawn channels.
-fn state(w: &Workspace, pages: &[i64]) -> State {
+pub(super) fn state(w: &Workspace, pages: &[i64]) -> State {
     let mut overview = serde_json::to_value(kxcore::plc::overview(w)).expect("overview as JSON");
     overview.as_object_mut().expect("object").remove("selected");
     let (reg, shown) = channels(w, pages);
@@ -30,7 +30,7 @@ fn differences(a: &serde_json::Value, b: &serde_json::Value, at: &str, out: &mut
 }
 
 /// Both states are the same; says where they differ when they are not.
-fn assert_same(a: &State, b: &State, what: &str) {
+pub(super) fn assert_same(a: &State, b: &State, what: &str) {
     let mut found = Vec::new();
     differences(&a.0, &b.0, "overview", &mut found);
     assert!(found.is_empty(), "{what}: {found:#?}");
@@ -38,11 +38,11 @@ fn assert_same(a: &State, b: &State, what: &str) {
     assert_eq!(a.2, b.2, "{what}: views");
 }
 
-type State = (serde_json::Value, super::channels::Channels, super::channels::Shown);
+pub(super) type State = (serde_json::Value, super::channels::Channels, super::channels::Shown);
 
-/// An EWF project with a station, two cards and a linked box, and its kloxy copy.
-fn pair(tag: &str) -> (Workspace, Workspace, kxtest::Projekt, String, i64) {
-    let (mut ewf, p, _firm, page, form) = open_sample(tag);
+/// An EWF project, saved, with a station, two cards and a linked box. Returns the box too.
+pub(super) fn built(tag: &str) -> (Workspace, kxtest::Projekt, kxcore::projdata::CompanyDirHere, String, i64, kxmodel::PlacementId) {
+    let (mut ewf, p, firm, page, form) = open_sample(tag);
     let cpu = kxsdk::library::plc::native_id(&kxcore::projdata::company_dir(), "PCD2.M4560").unwrap();
     put_on(&mut ewf, page, &cpu, 300.0, 600.0);
     for (typ, slot, sheet) in [("PCD2.E110", 0, 990), ("PCD2.W340", 1, 991)] {
@@ -55,6 +55,12 @@ fn pair(tag: &str) -> (Workspace, Workspace, kxtest::Projekt, String, i64) {
     let r = exec_arg(&mut ewf, "plc.link", Some("station=1;steckplatz=0;kanal=E0"));
     assert!(r.ok, "{}", r.message);
     assert!(exec(&mut ewf, "file.save").ok);
+    (ewf, p, firm, form, page, b1)
+}
+
+/// An EWF project with a station, two cards and a linked box, and its kloxy copy.
+fn pair(tag: &str) -> (Workspace, Workspace, kxtest::Projekt, String, i64) {
+    let (mut ewf, p, _firm, form, page, _) = built(tag);
     assert!(exec(&mut ewf, "file.tokloxy").ok);
     let k = Workspace::open(&p.path().with_extension("kxs"));
     assert!(k.doc.kloxy.is_some(), "{:?}", k.doc.error);

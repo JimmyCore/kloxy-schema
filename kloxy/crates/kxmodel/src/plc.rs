@@ -26,6 +26,24 @@ pub struct PlcRecord {
 }
 
 impl PlcRecord {
+    /// The record with every placement id replaced by `to`; what `to` has no answer for is left out (a station then has no
+    /// drawn CPU, a card or a use of a card goes). For carrying the record into a store that numbers its placements differently.
+    pub fn map_placements(&self, to: &dyn Fn(PlacementId) -> Option<PlacementId>) -> PlcRecord {
+        PlcRecord {
+            stations: self.stations.iter().map(|s| StationRec { cpu: s.cpu.and_then(to), ..s.clone() }).collect(),
+            cards: self.cards.iter().filter_map(|c| to(c.card).map(|card| CardRec { card, ..c.clone() })).collect(),
+            uses: self
+                .uses
+                .iter()
+                .filter_map(|u| match u.card {
+                    Some(card) => to(card).map(|card| UseRec { card: Some(card), ..u.clone() }),
+                    None => Some(u.clone()),
+                })
+                .collect(),
+            controllers: self.controllers.clone(),
+        }
+    }
+
     /// Nothing recorded.
     pub fn is_empty(&self) -> bool {
         self.stations.is_empty() && self.cards.is_empty() && self.uses.is_empty() && self.controllers.is_empty()
@@ -85,4 +103,31 @@ pub struct UseRec {
     pub device: String,
     #[cfg_attr(feature = "serde", serde(default, skip_serializing_if = "Option::is_none"))]
     pub signal: Option<Signal>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_record_follows_the_placements_to_another_numbering_and_drops_what_has_none() {
+        let id = PlacementId::from_i64;
+        let rec = PlcRecord {
+            stations: vec![StationRec { id: 1, cpu: Some(id(1)), name: "A".into(), ..Default::default() }, StationRec { id: 2, cpu: Some(id(9)), ..Default::default() }],
+            cards: vec![CardRec { card: id(2), config: Default::default(), settings: Default::default() }, CardRec { card: id(9), config: Default::default(), settings: Default::default() }],
+            uses: vec![
+                UseRec { card: Some(id(2)), station: 1, slot: 0, channel: "E0".into(), device: "-B1".into(), signal: None },
+                UseRec { card: Some(id(9)), station: 1, slot: 1, channel: "E0".into(), device: String::new(), signal: None },
+                UseRec { card: None, station: 1, slot: 2, channel: "E0".into(), device: String::new(), signal: None },
+            ],
+            controllers: vec!["SPS1".into()],
+        };
+        let to = |p: PlacementId| (p.as_i64() < 9).then(|| id(p.as_i64() + 100));
+        let mapped = rec.map_placements(&to);
+        assert_eq!(mapped.stations.iter().map(|s| s.cpu).collect::<Vec<_>>(), vec![Some(id(101)), None]);
+        assert_eq!(mapped.cards.iter().map(|c| c.card).collect::<Vec<_>>(), vec![id(102)]);
+        assert_eq!(mapped.uses.iter().map(|u| (u.card, u.slot)).collect::<Vec<_>>(), vec![(Some(id(102)), 0), (None, 2)]);
+        assert_eq!(mapped.controllers, rec.controllers);
+        assert_eq!(rec.map_placements(&Some), rec, "the same numbering changes nothing");
+    }
 }

@@ -11,12 +11,12 @@ use std::path::Path;
 
 const PAGE: i64 = 102;
 
-pub(super) fn switch(on: bool) {
+pub(crate) fn switch(on: bool) {
     kxcore::settings::update(&serde_json::json!({ "sheet": { "work_on_kloxy": on } })).expect("settings");
 }
 
 /// Every file under `dir` by relative name.
-pub(super) fn snapshot(dir: &Path) -> BTreeMap<String, Vec<u8>> {
+pub(crate) fn snapshot(dir: &Path) -> BTreeMap<String, Vec<u8>> {
     fn walk(root: &Path, dir: &Path, out: &mut BTreeMap<String, Vec<u8>>) {
         for e in std::fs::read_dir(dir).unwrap().flatten() {
             if e.path().is_dir() {
@@ -31,7 +31,7 @@ pub(super) fn snapshot(dir: &Path) -> BTreeMap<String, Vec<u8>> {
     out
 }
 
-pub(super) fn changed(a: &BTreeMap<String, Vec<u8>>, b: &BTreeMap<String, Vec<u8>>) -> Vec<String> {
+pub(crate) fn changed(a: &BTreeMap<String, Vec<u8>>, b: &BTreeMap<String, Vec<u8>>) -> Vec<String> {
     a.keys().chain(b.keys()).collect::<std::collections::BTreeSet<_>>().into_iter().filter(|n| a.get(*n) != b.get(*n)).cloned().collect()
 }
 

@@ -31,7 +31,12 @@ impl crate::workspace::Document {
 
 /// Saves the sidecar at once. Errors as text.
 pub(crate) fn save_kp(w: &Workspace) -> Result<(), String> {
-    let (Some(kp), Some(path)) = (w.doc.kp.as_ref(), w.doc.path.as_ref()) else { return Ok(()) };
+    save_kp_of(&w.doc)
+}
+
+/// As [`save_kp`], for the document alone.
+pub(crate) fn save_kp_of(doc: &crate::workspace::Document) -> Result<(), String> {
+    let (Some(kp), Some(path)) = (doc.kp.as_ref(), doc.path.as_ref()) else { return Ok(()) };
     let target = sidecar_path(path);
     kp.save(&target).map_err(|e| format!("Projektdatei {} konnte nicht gespeichert werden: {e}", target.display()))
 }

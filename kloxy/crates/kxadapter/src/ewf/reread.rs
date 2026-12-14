@@ -169,7 +169,7 @@ pub fn reread(project: &mut Project, link: &mut EwfLink, lookup: Option<SymbolLo
     let (ids, left) = take(project, &mut s, map, scope);
     link.ids = ids;
     out.left = left;
-    let wide = take_changes(project, &mut s, &link.wide);
+    let wide = take_changes(project, &mut s, &link.wide, &link.ids);
     out.project_taken = wide.taken;
     out.left.extend(wide.left);
     if out.conflicts.is_empty() {

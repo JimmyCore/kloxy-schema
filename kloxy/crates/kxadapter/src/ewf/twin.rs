@@ -4,7 +4,7 @@
 //! syncs the twin into the EWF project and saves it as EWF saves.
 
 use super::loss::LossList;
-use super::wide::{logo_into, sidecar_for, Wide, WidePrints};
+use super::wide::{logo_into, sidecar_for, with_plc, Wide, WidePrints};
 use kxewf::session::{Session, SymbolLookupFn};
 use kxkxp::io;
 use kxkxp::store::Project;
@@ -261,6 +261,7 @@ pub fn write_back_with(project: &mut Project, link: &mut EwfLink, lookup: Option
     let sidecar = sidecar_for(&Wide::of_project(project), &s);
     let (ids, report) = sync_into(project, &mut s, &link.ids);
     link.ids = ids;
+    let sidecar = with_plc(sidecar, project, &s, &link.ids);
     if let Some(w) = &sidecar {
         w.set_header(&mut s);
     }

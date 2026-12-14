@@ -3,7 +3,7 @@
 
 use super::{IdMap, Run, SyncStore, Tally};
 use kxmodel::edit::Edit;
-use kxmodel::{norm_tag, Class, ElementId, PlacementId, Role, SheetId, TagId};
+use kxmodel::{norm_tag, Class, ElementId, PlacementId, PlacementInfo, Role, SheetId, TagId};
 use std::collections::{HashMap, HashSet};
 
 /// The sheets (by number) the register is synced for; `None`: all.
@@ -83,6 +83,9 @@ pub(super) fn sync_links<S: SyncStore, T: SyncStore>(source: &mut S, run: &mut R
     let mut sheets = HashMap::new();
     for sp in src.placements().iter().filter(|p| wanted(pages, p.page)) {
         let Some(tp) = map.placements.to_target(sp.id) else { continue };
+        if is_channel(sp) {
+            continue;
+        }
         let Some(master) = sp.master.filter(|m| *m != sp.id).and_then(|m| map.placements.to_target(m)) else { continue };
         let now = run.t.devices();
         if now.placement(tp).and_then(|p| p.master) == Some(master) {
@@ -91,6 +94,45 @@ pub(super) fn sync_links<S: SyncStore, T: SyncStore>(source: &mut S, run: &mut R
         let Some(to) = now.tagged_of(master).map(|t| t.id()) else { continue };
         let Some((sheet, view)) = place_of(run, tp, &mut sheets) else { continue };
         run.apply(Tally::Link, Edit::Link { sheet, view, to });
+    }
+}
+
+/// A channel row of a PLC card or a box showing a channel: their pairing and seat are the channel's, not a view's.
+fn is_channel(p: &PlacementInfo) -> bool {
+    matches!(p.role, Role::Linked | Role::LinkedPart) && matches!(p.class, Class::PlcModule | Class::PlcChannel)
+}
+
+/// The number a channel address ends in (`AS1.Slot11.DI03` is 3); 0 when it has none.
+fn channel_index(address: &str) -> u16 {
+    let digits: String = address.chars().rev().take_while(|c| c.is_ascii_digit()).collect::<Vec<_>>().into_iter().rev().collect();
+    digits.parse().unwrap_or(0)
+}
+
+/// Makes the PLC channels of the target what the source's are: a channel row sits at the same card with the same address
+/// and terminals, and a box is linked with the same row (or with none). The texts follow in [`sync_numbered_texts`].
+pub(super) fn sync_channels<S: SyncStore, T: SyncStore>(source: &mut S, run: &mut Run<T>, map: &IdMap, pages: Pages) {
+    let src = source.devices();
+    let mut sheets = HashMap::new();
+    let address = |p: &PlacementInfo| p.channel.as_ref().and_then(|c| c.address.as_ref()).map(|a| a.value.trim().to_string()).unwrap_or_default();
+    for sp in src.placements().iter().filter(|p| wanted(pages, p.page) && is_channel(p)) {
+        let Some(tp) = map.placements.to_target(sp.id) else { continue };
+        let Some(have) = run.t.devices().placement(tp).cloned() else { continue };
+        if sp.class == Class::PlcModule {
+            let Some(card) = sp.card.and_then(|c| map.placements.to_target(c)) else { continue };
+            let want = address(sp);
+            if have.card == Some(card) && have.pins == sp.pins && address(&have) == want {
+                continue;
+            }
+            let Some((sheet, row)) = place_of(run, tp, &mut sheets) else { continue };
+            run.apply(Tally::Link, Edit::SeatChannel { sheet, row, card, index: channel_index(&want), address: want, pins: sp.pins.clone() });
+        } else {
+            let want = sp.master.and_then(|m| map.placements.to_target(m));
+            if have.master == want || (sp.master.is_some() && want.is_none()) {
+                continue;
+            }
+            let Some((sheet, view)) = place_of(run, tp, &mut sheets) else { continue };
+            run.apply(Tally::Link, Edit::LinkChannel { sheet, view, row: want });
+        }
     }
 }
 
@@ -110,5 +152,18 @@ pub(super) fn sync_numbered_texts<S: SyncStore, T: SyncStore>(source: &mut S, ru
             let Some((sheet, device)) = place_of(run, tp, &mut sheets) else { break };
             run.apply(Tally::Text, Edit::SetNumberedText { sheet, device, number: n, text: sp.text(n).to_string() });
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_channel_is_numbered_by_the_digits_its_address_ends_in() {
+        assert_eq!(channel_index("AS1.Slot11.DI03"), 3);
+        assert_eq!(channel_index("AS1.Slot11.AI12"), 12);
+        assert_eq!(channel_index("AS1.Slot00.DI"), 0);
+        assert_eq!(channel_index(""), 0);
     }
 }

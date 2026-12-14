@@ -2,6 +2,7 @@
 
 mod losses;
 mod open;
+mod plc;
 mod reread;
 mod write_back;
 

@@ -8,7 +8,7 @@ use kxewf::session::Session;
 use kxkxp::file::{self, Item, Part, ProjectData, SheetFile};
 use kxkxp::{map, Folder};
 use kxmodel::edit::{self, Applied, Edit, Figure, Look, Splice, Store, Symbol, SymbolDef, Turn, Wires};
-use kxmodel::{ElementId, Field, Placement, SheetId, P};
+use kxmodel::{ElementId, Field, Placement, PlacementId, SheetId, P};
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::sync::Arc;
@@ -72,6 +72,11 @@ impl<'a> Register<'a> {
     }
 }
 
+/// A channel row of a PLC card or a box showing a channel.
+fn is_channel(p: &file::PlacementRec) -> bool {
+    (p.class == file::Class::PlcModule && p.role == file::Role::LinkedPart && p.card.is_some()) || (p.class == file::Class::PlcChannel && p.role == file::Role::Linked)
+}
+
 struct Builder<'a> {
     s: Session,
     register: Register<'a>,
@@ -82,6 +87,10 @@ struct Builder<'a> {
     elements: usize,
     devices: usize,
     used: std::collections::BTreeSet<&'a str>,
+    /// the placement of the new project each placement of the data became
+    placed: HashMap<i64, PlacementId>,
+    /// PLC channel rows and boxes: sheet, the element placed and the placement of the data it stands for
+    channels: Vec<(SheetId, ElementId, &'a file::PlacementRec)>,
 }
 
 impl<'a> Builder<'a> {
@@ -167,6 +176,22 @@ impl<'a> Builder<'a> {
         self.lost.add("Lage eines Geräts, die EWF nicht nachbildet");
     }
 
+    /// Seats the channel rows at their cards and links the boxes with their rows, now that every placement is there.
+    fn link_channels(&mut self) {
+        for (sheet, view, rec) in std::mem::take(&mut self.channels) {
+            if rec.class == file::Class::PlcChannel {
+                let row = rec.master.and_then(|m| self.placed.get(&m)).copied();
+                if row.is_some() {
+                    self.apply(Edit::LinkChannel { sheet, view, row });
+                }
+            } else if let Some(card) = rec.card.and_then(|c| self.placed.get(&c)).copied() {
+                let address = rec.channel.as_ref().and_then(|c| c.address.as_ref()).map(|a| a.value.trim().to_string()).unwrap_or_default();
+                let index = address.chars().rev().take_while(|c| c.is_ascii_digit()).collect::<String>().chars().rev().collect::<String>().parse().unwrap_or(0);
+                self.apply(Edit::SeatChannel { sheet, row: view, card, index, address, pins: rec.pins.clone() });
+            }
+        }
+    }
+
     /// The tag of the device whose main symbol a placement is a view of.
     fn tag_of_master(&self, d: &file::Device) -> Option<String> {
         self.register.device_of(d.master).map(|x| x.tag.to_string())
@@ -199,7 +224,16 @@ impl<'a> Builder<'a> {
         let first = placed.new.first().copied()?;
         self.devices += 1;
         self.used.insert(d.symbol.as_str());
-        if let (file::Role::Linked, Some(tag)) = (d.role, self.tag_of_master(d)) {
+        let record = d.placement.and_then(|p| self.register.placements.get(&p).copied());
+        if let (Some(p), Some(rec)) = (d.placement, record) {
+            if let Some(new) = self.model(num).and_then(|m| m.device_of(first).and_then(|x| x.placement)) {
+                self.placed.insert(p, new);
+            }
+            if is_channel(rec) {
+                self.channels.push((sheet, first, rec));
+            }
+        }
+        if let (file::Role::Linked, Some(tag), false) = (d.role, self.tag_of_master(d), record.is_some_and(is_channel)) {
             self.links.push((sheet, first, tag));
         }
         self.pose(num, sheet, first, d);
@@ -210,7 +244,6 @@ impl<'a> Builder<'a> {
             self.lost.add("Gerät, das nach dem Setzen nicht mehr da ist");
             return None;
         };
-        let record = d.placement.and_then(|p| self.register.placements.get(&p).copied());
         let had_master = record.is_some_and(|p| p.master.is_some());
         if !had_master && now.placement.and_then(|p| self.s.devices().placement(p).and_then(|i| i.master)).is_some() {
             self.lost.add("Teilsymbol ohne Hauptsymbol (EWF hängt es beim Setzen an das nächste Hauptsymbol links)");
@@ -541,16 +574,18 @@ pub fn to_ewf(data: &ProjectData, sheets: &[SheetFile], template: &Path, form: &
     if let Some(logo) = data.project.logo.as_ref().and_then(super::wide::logo_of) {
         s.set_logo(&logo).map_err(|e| format!("Das Logo liess sich nicht setzen: {e}"))?;
     }
-    let mut b = Builder { s, register, defs, links: Vec::new(), lost, elements: 0, devices: 0, used: Default::default() };
+    let mut b = Builder { s, register, defs, links: Vec::new(), lost, elements: 0, devices: 0, used: Default::default(), placed: HashMap::new(), channels: Vec::new() };
     for f in placing_order(&b.register, &book) {
         let num = f.head.number;
         let sheet = b.s.sheet_id(num).ok_or_else(|| format!("Das Blatt {num} ist nicht geladen."))?;
         b.sheet(num, sheet, f);
     }
     b.link_views();
+    b.link_channels();
     // interruption points pair across the sheets once all of them are there
     b.s.reassign_breaks().map_err(|e| format!("Die Verweise zwischen den Blättern liessen sich nicht setzen: {e}"))?;
     b.s.save().map_err(|e| format!("Das EWF-Projekt liess sich nicht speichern: {e}"))?;
+    let sidecar = super::wide::with_plc_data(sidecar, data, &b.placed, &b.s);
     if let Some(w) = &sidecar {
         w.save()?;
     }
@@ -572,7 +607,7 @@ pub(super) fn write_drawing(s: Session, num: i64, drawing: &kxkxp::drawing::Draw
     let defs = definitions(&drawing.symbols, &mut lost);
     let register = Register::from(&drawing.placements, &drawing.devices, &drawing.cables);
     let sheet = s.sheet_id(num).ok_or_else(|| format!("Das Blatt {num} ist nicht geladen."))?;
-    let mut b = Builder { s, register, defs, links: Vec::new(), lost, elements: 0, devices: 0, used: Default::default() };
+    let mut b = Builder { s, register, defs, links: Vec::new(), lost, elements: 0, devices: 0, used: Default::default(), placed: HashMap::new(), channels: Vec::new() };
     let order: Vec<u32> = drawing.items.iter().map(Item::id).collect();
     b.items(num, sheet, &drawing.items, &order);
     b.link_views();
