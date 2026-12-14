@@ -209,6 +209,7 @@ pub fn project() -> ProjectData {
             list_areas: vec![kxmodel::form::layout::ListArea { rect: [70.0, 180.0, 1610.0, 1088.0], header_size: 10.0, size: 9.0, header_gap: 20.0, row_height: 12.5 }],
         }],
         plant: Default::default(),
+        checks: Default::default(),
     }
 }
 

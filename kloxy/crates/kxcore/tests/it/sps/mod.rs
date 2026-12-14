@@ -1,5 +1,6 @@
 //! PLC: station, modules, channels, I/O.
 
+mod channel_twice;
 mod channels;
 mod commands;
 mod ea;

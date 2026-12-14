@@ -122,6 +122,9 @@ pub struct KProject {
     /// values of the project's own settings, by key (`kxcore::settings`)
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub settings: std::collections::BTreeMap<String, serde_json::Value>,
+    /// the runs of the check pipeline
+    #[serde(default, skip_serializing_if = "kxmodel::pipeline::CheckHistory::is_empty")]
+    pub checks: kxmodel::pipeline::CheckHistory,
 }
 
 /// The PLC record of a project file: the record as it is kept now, or the station data of the earlier shape converted to it.

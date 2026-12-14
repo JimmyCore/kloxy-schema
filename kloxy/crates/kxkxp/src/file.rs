@@ -1085,4 +1085,6 @@ pub struct ProjectData {
     /// the aggregates of the plant and the records of the principle diagram (`plant.json`; a project without
     /// them has no file)
     pub plant: kxmodel::PlantModel,
+    /// the runs of the check pipeline (`checks.json`; a project without runs has no file)
+    pub checks: kxmodel::pipeline::CheckHistory,
 }

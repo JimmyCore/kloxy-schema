@@ -103,6 +103,19 @@ export interface Flags {
   tag_rule: boolean;
   /** pattern of the path rule, e.g. "{blatt}{bk}{pfad}" */
   tag_pattern: string;
+  /** Ergebnis des letzten Prüflaufs, der mit dem Projekt liegt */
+  check: CheckState | null;
+}
+
+/** Was die Statusleiste vom letzten Prüflauf zeigt. */
+export interface CheckState {
+  pipeline: string;
+  trigger: "manual" | "save" | "pdf" | "print" | "release" | "write_back";
+  red: boolean;
+  /** Begründung, mit der ein rotes Tor trotzdem passiert wurde */
+  overridden: string | null;
+  counts: { error: number; warning: number; info: number };
+  at: number;
 }
 
 export interface Workspace {
@@ -307,9 +320,9 @@ export const core = {
   pagesOf: (path: string) => invoke<[number, string][]>("pages_of", { path }),
   newProject: (name: string, folder: string, template: string, form: string, title: string, discard?: boolean, format?: string) => invoke<Workspace>("new_project", { name, folder, template, form, title, discard, format }),
   outputName: (page: number, ext: string) => invoke<string>("output_name", { page, ext }),
-  exportPdf: (path: string, page: number) => invoke<number>("export_pdf", { path, page }),
+  exportPdf: (path: string, page: number, reason?: string) => invoke<number>("export_pdf", { path, page, reason }),
   exportDxf: (path: string, page: number) => invoke<void>("export_dxf", { path, page }),
-  printPdf: (page: number) => invoke<string>("print_pdf", { page }),
+  printPdf: (page: number, reason?: string) => invoke<string>("print_pdf", { page, reason }),
   ioRows: () => invoke<IoRow[]>("io_rows"),
   ioExport: (path: string) => invoke<number>("io_export", { path }),
   fieldDevices: () => invoke<FieldDevice[]>("field_devices"),

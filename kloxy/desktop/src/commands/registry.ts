@@ -10,6 +10,7 @@ import { MENUS } from "../shell/ribbonLayout";
 import { proj } from "../project/ipc";
 import { applyPages, convertToKloxy, openDocument } from "./open";
 import { saveAs } from "./saveas";
+import { askGate, GATE_MARK, plain as plainGate } from "./gate";
 import { focusChat } from "../ai/Chat";
 import { syncAi } from "../ai/sync";
 import { exportDxf, exportPdf, printPdf } from "./output";
@@ -326,6 +327,11 @@ COMMANDS.push(
   { id: "check.texts", label: "Texte prüfen", cmd: "TEXTEPRÜFEN", desc: "Kanaltexte der E/A-Boxen gegen das angeschlossene Gerät prüfen und nachführen", own: true, run: () => void runTexts() },
   { id: "check.devices", label: "Geräte prüfen", cmd: "GERÄTEPRÜFEN", desc: "Anschlüsse, die an zwei Stellen gezeichnet sind, Teilsymbole ohne Gerät, und die Verdrahtung gegen den Gerätetyp: Spannung, L auf PE, Signal, Kontakte, Überlast", own: true, run: () => void runDevices() },
   { id: "check.pipes", label: "Rohrnetz prüfen", cmd: "ROHRNETZ", desc: "Rohre der Prinzipblätter prüfen: offene Anschlüsse, Medien, Abgleich mit dem Anlagenmodell", own: true, run: () => void runPipes() },
+  { id: "check.pipeline", label: "Prüfablauf", cmd: "PRÜFABLAUF", desc: "Den Prüfablauf des Projekts oder der Firma ausführen und den Bericht beim Projekt behalten" },
+  { id: "fix.renumber", label: "Kennzeichen neu nummerieren", cmd: "KENNZEICHENNEU", desc: "Geräte mit doppeltem Kennzeichen bekommen die nächste freie Nummer; ein Rückgängig-Schritt" },
+  { id: "fix.colours", label: "Leiterfarben setzen", cmd: "LEITERFARBEN", desc: "Leiter, deren Farbe nicht zum Potential passt, bekommen die Farbe nach Norm; ein Rückgängig-Schritt" },
+  { id: "fix.titleblock", label: "Schriftfeld füllen", cmd: "SCHRIFTFELDFÜLLEN", desc: "Leere Blatttitel bekommen den Namen der Dokumentart; ein Rückgängig-Schritt" },
+  { id: "fix.references", label: "Querverweise ergänzen", cmd: "QUERVERWEISE", desc: "Querverweise und Kontaktspiegel zeigen, was das Register sagt; ein Rückgängig-Schritt" },
   { id: "check.attributes", label: "Attribute prüfen", cmd: "ATTRIBUTEPRÜFEN", desc: "Potentiale, Spannungen und Signale gegen die Attribute der Objekte prüfen (nur in kloxy-Schemas)" },
   { id: "sim.toggle", label: "Schema einschalten", cmd: "EINSCHALTEN", alias: "E", desc: "Leitungen nach Spannung färben; Klick auf Taster, Schalter und Sicherungen schaltet; Klick auf eine Leitung zeigt ihr Potential über alle Blätter", own: true, run: () => void toggleSim(), on: () => checkUi.get().simOn },
   { id: "sim.area", label: "Bereich prüfen", cmd: "BEREICHPRÜFEN", alias: "B", desc: "Den markierten Bereich (z. B. eine Spulenschaltung) schalten: Geräte und Ablauf im Fenster", own: true, run: () => void areaCheck() },
@@ -430,7 +436,9 @@ async function execKernelNow(id: string, arg?: string): Promise<CommandOut> {
   // file dialogs, locks and pulling proposals are not repeated with Enter or space
   // nor undo, redo, delete, cut and paste: an accidental Enter must not trigger them again
   const repeatable = !/^(file\.|mod\.(un)?lock|mod\.protect|mod\.delete|auto\.accept|check\.|sheet\.refresh|proj\.number|edit\.(nudge|find|replace|undo|redo|cut|paste)|xlink\.|nav\.)/.test(id);
-  store.set({ message: r.message, ...(repeatable ? { lastCommand: id } : {}) });
+  store.set({ message: plainGate(r.message), ...(repeatable ? { lastCommand: id } : {}) });
+  // saving held back the write-back into the EWF project at a red gate: ask for the reason and save again with it
+  if (id === "file.save" && arg === undefined && r.message.includes(GATE_MARK)) askGate(r.message.slice(r.message.indexOf(GATE_MARK)), async (reason) => void (await execKernel("file.save", reason)));
   // open autoconnect proposals no longer hold after a command (the core drops them with every change)
   if (view.sheet && id !== "auto.accept") view.sheet.autoLinks = [];
   // show the command's new proposals at once (connect all)

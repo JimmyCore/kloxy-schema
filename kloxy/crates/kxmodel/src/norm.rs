@@ -9,6 +9,8 @@ use crate::ElementId;
 
 /// How serious a finding is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize), serde(rename_all = "snake_case"))]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum Severity {
     Error,
     Warning,
@@ -35,6 +37,8 @@ pub enum Scope {
 
 /// The check command a rule belongs to: its rules run together and their findings are listed together.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize), serde(rename_all = "snake_case"))]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum Group {
     Connections,
     Designations,
@@ -136,6 +140,8 @@ macro_rules! catalogue {
     ($($id:ident { $group:ident, $label:expr, $what:expr, $sev:ident, $scope:ident, ($doc:expr, $cl:expr, $src:expr), $fix:expr }),* $(,)?) => {
         /// The id of a rule.
         #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+        #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize), serde(rename_all = "snake_case"))]
+        #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
         pub enum RuleId {
             $($id),*
         }
@@ -161,6 +167,8 @@ const IEC_61082: Source = Source::Secondary("ProfiCAD, Querverweise nach EN 6108
 const IEC_81346: Source = Source::Secondary("Schema-Aufbau nach Norm: Referenzkennzeichnung (IHK/PAL, K+S, UZH Kennzeichnungskonzept)");
 const AKS: Source = Source::Secondary("Kanton Bern AKS GA/HLKSE (2024), UZH GA-Kennzeichnungskonzept V2024-1");
 const STANDARD: Source = Source::Company("Firmenstandard: Regel der Prüfung");
+const COLOURS: Source = Source::Secondary("Schema-Aufbau nach Norm: Aderfarben EN 60204-1, Leiterfarben IEC 60445");
+const DOC_KINDS: Source = Source::Secondary("Schema-Aufbau nach Norm: Dokumentarten (DCC) nach IEC 61355, Blattfolge UZH GA-Pflichtenheft V2024-1");
 
 catalogue! {
     // connections
@@ -178,9 +186,13 @@ catalogue! {
     ConnCoreCableGone { Connections, "Kabel fehlt", "Ein Leiter nennt eine Ader eines Kabels, das es nicht mehr gibt", Error, Project, ("kloxy", "Kabel: Ader am Leiter", Source::Own("Kabelader am Leiter")), None },
     ConnCoreUnknown { Connections, "Ader fehlt", "Ein Leiter nennt eine Ader, die sein Kabel nicht hat", Error, Project, ("kloxy", "Kabel: Ader am Leiter", Source::Own("Kabelader am Leiter")), None },
     ConnCoreFree { Connections, "Ader frei", "Eine Ader eines verwendeten Kabels führt nichts und ist keine Reserve", Info, Project, ("kloxy", "Kabel: belegte Adern", Source::Own("Kabelader am Leiter")), None },
+    ConnColourPotential { Connections, "Leiterfarbe", "Die gewählte Farbe eines Leiters oder einer Ader passt nicht zum Potential (L1 braun, L2 schwarz, L3 grau, N blau, PE grün-gelb)", Warning, Project, ("IEC 60445", "Kennzeichnung der Leiter: Farben nach Potential", COLOURS), None },
     ConnNoCore { Connections, "Leiter ohne Ader", "Ein Leiter verbindet Geräte an verschiedenen Orten ohne Kabelader", Warning, Project, ("IEC 81346-1", "Ortskennzeichen: Verbindung zwischen Orten über ein Kabel", IEC_81346), None },
     // designations
     DesignationLetters { Designations, "Kennbuchstaben", "Die Kennbuchstaben eines Geräts folgen dem Profil des Projekts", Warning, Project, ("IEC 81346-2", "Kennbuchstaben der Objekte (DIN 40719 alt, 81346-2:2009 und :2020)", IEC_81346), Some(FixKind::SwitchProfile) },
+    DocOrder { Designations, "Blattfolge", "Ein Blatt steht nicht in der Blattfolge des Profils (Deckblatt, Inhalt, Pläne, Listen)", Warning, Project, ("IEC 61355-1", "Dokumentarten: Reihenfolge der Dokumente", DOC_KINDS), None },
+    DocKindMissing { Designations, "Dokumentart fehlt", "Eine Dokumentart, die das Profil verlangt, hat kein Blatt im Projekt", Warning, Project, ("IEC 61355-1", "Dokumentarten: Deckblatt, Inhaltsverzeichnis, Stromlaufplan, Listen", DOC_KINDS), None },
+    DocTitleField { Designations, "Schriftfeld", "Ein Feld des Schriftfelds, das das Profil verlangt, ist leer", Warning, Sheet, ("kloxy", "Schriftfeld: Felder, die das Profil verlangt", Source::Own("Schriftfeld vollständig ausgefüllt")), None },
     // company standard
     StdText { Standard, "Texte", "Schriftgrösse, Schrift und Stil der Textarten entsprechen dem Firmenstandard", Warning, Sheet, ("Firmenstandard", "Texte", STANDARD), Some(FixKind::Restyle) },
     StdWire { Standard, "Leitungen", "Strichstärke der Leitungen entspricht dem Firmenstandard", Warning, Sheet, ("Firmenstandard", "Leitungen", STANDARD), Some(FixKind::Restyle) },
@@ -197,6 +209,8 @@ catalogue! {
     TextDeviceWithoutAks { Texts, "Gerät ohne AKS", "Das angeschlossene Gerät hat keine AKS, der Text bleibt ungeprüft", Info, Project, ("VDI 3814", "AKS: Anlagen- und Aggregat-Kennzeichen", AKS), Some(FixKind::Retext) },
     TextMissing { Texts, "Text fehlt", "Ein angeschlossenes Gerät mit AKS hat keinen Datenpunkt-Text am Kanal", Info, Project, ("VDI 3814", "AKS: Datenpunkt-Kennzeichnung am Gerät", AKS), Some(FixKind::Retext) },
     RefTypedOver { Texts, "Verweis geändert", "Ein Verweistext zwischen Prinzipschema und Elektro wurde von Hand überschrieben", Warning, Project, ("UZH GA-Pflichtenheft", "Prinzipschema und Elektroschema mit gleichem BMK", Source::Secondary("Schema-Aufbau nach Norm: CH-Praxis (UZH, Kanton Bern)")), Some(FixKind::ResetReference) },
+    RefPlaceWrong { Texts, "Querverweis", "Der Verweis am Kontakt oder Teilsymbol zeigt nicht auf den Ort seines Hauptsymbols (Spule)", Warning, Project, ("IEC 61082-1", "Stromlaufplan: Querverweise zwischen Spule und Kontakten", IEC_61082), None },
+    RefMirrorWrong { Texts, "Kontaktspiegel", "Der Kontaktspiegel einer Spule zeigt nicht alle ihre Kontakte an ihrem Ort", Warning, Project, ("IEC 61082-1", "Stromlaufplan: Kontaktspiegel unter der Spule", IEC_61082), None },
     RefOrphan { Texts, "Verweis ohne Gegenstück", "Ein Verweistext steht an einem Gerät, dessen Prinzip-Verknüpfung nicht mehr besteht", Warning, Project, ("UZH GA-Pflichtenheft", "Prinzipschema und Elektroschema mit gleichem BMK", Source::Secondary("Schema-Aufbau nach Norm: CH-Praxis (UZH, Kanton Bern)")), Some(FixKind::DeleteReference) },
     RefDeviceGone { Texts, "Verknüpftes Gerät fehlt", "Das verknüpfte Elektro-Gerät gibt es nicht mehr", Error, Project, ("UZH GA-Pflichtenheft", "Prinzipschema und Elektroschema mit gleichem BMK", Source::Secondary("Schema-Aufbau nach Norm: CH-Praxis (UZH, Kanton Bern)")), None },
     RefSuggest { Texts, "Verknüpfung vorgeschlagen", "Ein Prinzip-Symbol ohne Verknüpfung hat das Kennzeichen eines Geräts daneben", Info, Project, ("UZH GA-Pflichtenheft", "Prinzipschema und Elektroschema mit gleichem BMK", Source::Secondary("Schema-Aufbau nach Norm: CH-Praxis (UZH, Kanton Bern)")), Some(FixKind::LinkReference) },
@@ -216,7 +230,10 @@ catalogue! {
     AttrVoltageMix { Attributes, "Spannungen", "Potentiale verschiedener Spannung im selben Netz", Error, Project, ("kloxy", "Attribute: eine Spannung je Netz", Source::Own("Spannung der Potentiale im selben Netz")), None },
     AttrSignalMismatch { Attributes, "Signale", "Ein Signal passt nicht an den Kanal, an den es angeschlossen ist", Error, Project, ("kloxy", "Attribute: Signal passt zum Kanal", Source::Own("Signalart des Kanals")), None },
     // devices
-    DevShownTwice { Devices, "Anschluss doppelt", "Derselbe Anschluss eines Geräts ist auf mehr als einer Ansicht gezeichnet", Warning, Project, ("IEC 61082-1", "Stromlaufplan: Anschluss eines Geräts einmal gezeichnet", EPLAN), None },
+    DevShownTwice { Devices, "Anschluss doppelt", "Derselbe Anschluss eines Geräts ist auf mehr als einer Ansicht oder zweimal am selben Symbol gezeichnet", Warning, Project, ("IEC 61082-1", "Stromlaufplan: Anschluss eines Geräts einmal gezeichnet", EPLAN), None },
+    DevTagTwice { Devices, "Kennzeichen doppelt", "Zwei Geräte oder Kabel tragen dasselbe Kennzeichen in derselben Anlage und am selben Ort", Error, Project, ("IEC 81346-1", "Referenzkennzeichnung: ein Objekt, ein Kennzeichen", IEC_81346), None },
+    DevContactNoCoil { Devices, "Kontakt ohne Spule", "Ein Kontakt eines Schützes oder Relais hat keine Spule, zu der er gehört", Warning, Project, ("IEC 61082-1", "Stromlaufplan: Kontakt gehört zu seiner Spule", IEC_61082), None },
+    DevChannelTwice { Devices, "Kanal doppelt", "Ein Kanal einer SPS-Karte ist mehr als einmal belegt (zwei Boxen auf einer Zeile, zwei Zeilen mit derselben Adresse)", Error, Project, ("kloxy", "SPS: ein Kanal, eine Belegung", Source::Own("Kanal der Karte")), None },
     DevLoose { Devices, "Teilsymbol lose", "Ein Teilsymbol gehört zu keinem Gerät", Warning, Project, ("kloxy", "Gerät: jedes Teilsymbol gehört zu einem Gerät", Source::Own("Teilsymbol ohne Gerät und ohne Kennzeichen")), None },
     WireVoltage { Devices, "Spannung", "Ein Potential liegt über der Spannung des Anschlusses, oder AC auf einem DC-Anschluss und umgekehrt", Warning, Project, ("kloxy", "Gerätetyp: Spannung des Anschlusses", Source::Own("Anschlussdaten des Artikels")), None },
     WireRole { Devices, "Anschlussrolle", "Ein Potential passt nicht zur Rolle des Anschlusses (L auf PE, PE auf N)", Warning, Project, ("kloxy", "Gerätetyp: Rolle des Anschlusses", Source::Own("Anschlussdaten des Artikels")), None },
@@ -249,6 +266,8 @@ impl RuleId {
 /// One result of a rule. `objs` are the elements concerned (to select) on `page`; `fix` is the label of the button that
 /// repairs this finding, when it can be repaired.
 #[derive(Clone, Debug, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct Finding {
     pub rule: RuleId,
     pub severity: Severity,

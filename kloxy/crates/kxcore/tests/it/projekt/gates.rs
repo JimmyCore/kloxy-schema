@@ -1,0 +1,168 @@
+//! The check gates: a red run of the pipeline stops the PDF, printing, a release and the write-back into the EWF project;
+//! a reason passes it, and the reason is kept in the report, the revision and the revision PDF.
+
+use super::pipeline::{last, put, stores};
+use super::twin::{changed, snapshot, switch};
+use kxcore::pipeline::GATE_MARK;
+use kxcore::{exec, Workspace};
+use kxmodel::norm::{RuleId, Severity};
+use kxmodel::pipeline::{Pipeline, Step, Target, Trigger};
+use std::path::{Path, PathBuf};
+
+/// A pipeline that starts on `triggers`; red when `red`, else its only finding is a warning, which the gate lets pass.
+fn gate_on(triggers: &[Trigger], red: bool) -> Pipeline {
+    let mut step = Step::new(Target::Rule(RuleId::DevLoose));
+    step.severity = red.then_some(Severity::Error);
+    let mut p = Pipeline::new("Tor", vec![step]);
+    p.triggers = triggers.to_vec();
+    p
+}
+
+fn out_dir(w: &Workspace) -> PathBuf {
+    w.doc.pipeline_dir().expect("a project folder").parent().expect("a folder").to_path_buf()
+}
+
+#[test]
+fn a_red_gate_stops_the_pdf_and_the_print_file_until_a_reason_passes_it() {
+    let _einst = kxcore::settings::SettingsHere::enter();
+    let (mut ewf, mut k, _p) = stores("gate-pdf");
+    for w in [&mut ewf, &mut k] {
+        put(w, &gate_on(&[Trigger::Pdf, Trigger::Print], true));
+        let (pdf, runs) = (out_dir(w).join("gate.pdf"), w.doc.check_runs().len());
+        let stopped = w.export_pdf(&pdf, Some(102)).expect_err("a red gate stops the PDF");
+        assert!(stopped.starts_with(GATE_MARK) && stopped.contains("dem PDF"), "{stopped}");
+        assert!(!pdf.exists(), "nothing is written");
+        assert_eq!((w.doc.check_runs().len(), last(w).red, last(w).trigger), (runs + 1, true, Trigger::Pdf), "the run is kept");
+        assert!(w.doc.print_file(Some(102), None).expect_err("a red gate stops the print file").contains("dem Drucken"));
+        assert!(w.export_pdf_with(&pdf, Some(102), Some("  ")).is_err(), "a blank reason is none");
+        assert_eq!(w.export_pdf_with(&pdf, Some(102), Some("Kunde hat es so verlangt")), Ok(1));
+        assert!(pdf.exists());
+        let r = last(w);
+        assert_eq!((r.red, r.overridden.as_deref()), (true, Some("Kunde hat es so verlangt")), "the report keeps the reason");
+        let printed = w.doc.print_file(Some(102), Some("Probedruck")).expect("passed with a reason");
+        assert!(printed.exists());
+        let _ = std::fs::remove_file(printed);
+    }
+}
+
+#[test]
+fn a_green_gate_and_a_pipeline_that_does_not_list_the_trigger_let_the_pdf_pass() {
+    let _einst = kxcore::settings::SettingsHere::enter();
+    let (mut ewf, mut k, _p) = stores("gate-green");
+    for w in [&mut ewf, &mut k] {
+        let pdf = out_dir(w).join("gate.pdf");
+        assert_eq!(w.export_pdf(&pdf, Some(102)), Ok(1), "no pipeline, no gate");
+        assert!(w.doc.check_runs().is_empty());
+        put(w, &gate_on(&[Trigger::Print], true));
+        assert_eq!(w.export_pdf(&pdf, Some(102)), Ok(1), "the pipeline guards printing only");
+        assert!(w.doc.check_runs().is_empty(), "and does not run for the PDF");
+        put(w, &gate_on(&[Trigger::Pdf], false));
+        assert_eq!(w.export_pdf(&pdf, Some(102)), Ok(1));
+        let r = last(w);
+        assert_eq!((r.red, r.overridden, r.trigger), (false, None, Trigger::Pdf));
+    }
+}
+
+/// The revision store of the open project, read from its file.
+fn revisions_of(w: &Workspace) -> kxdocs::revisions::Store {
+    let dir = w.doc.revisions().dir.expect("the revision folder");
+    serde_json::from_str(&std::fs::read_to_string(Path::new(&dir).join("revisions.json")).unwrap()).unwrap()
+}
+
+/// A project with a revision that has one change on sheet 102.
+fn open_revision(w: &mut Workspace) {
+    w.rev_start().expect("start");
+    w.doc.rev_new("Tor", None, None).expect("a new revision");
+    w.doc.rev_add_manual(102, "Handeintrag", Some([100.0, 100.0, 200.0, 160.0])).expect("an entry");
+}
+
+#[test]
+fn a_red_gate_stops_the_release_and_the_reason_stays_with_the_revision() {
+    let _einst = kxcore::settings::SettingsHere::enter();
+    let (mut ewf, mut k, _p) = stores("gate-release");
+    for w in [&mut ewf, &mut k] {
+        open_revision(w);
+        put(w, &gate_on(&[Trigger::Release], true));
+        let stopped = w.rev_release().expect_err("a red gate stops the release");
+        assert!(stopped.starts_with(GATE_MARK) && stopped.contains("der Freigabe"), "{stopped}");
+        let st = revisions_of(w);
+        assert!(!st.revisions.last().unwrap().frozen, "the revision stays open");
+        assert!(w.rev_release_with(Some("")).is_err());
+
+        let o = w.rev_release_with(Some("Freigabe durch den Projektleiter")).expect("passed with a reason");
+        assert!(o.message.contains("freigegeben"), "{}", o.message);
+        let st = revisions_of(w);
+        let rev = st.revisions.last().unwrap();
+        let check = rev.check.as_ref().expect("the revision keeps its check");
+        assert_eq!((rev.frozen, check.red, check.overridden.as_deref()), (true, true, Some("Freigabe durch den Projektleiter")));
+        assert!(w.doc.check_runs().iter().any(|r| r.trigger == Trigger::Release && r.overridden.is_some()), "the project history has it too");
+
+        // the revision PDF carries the record: change list, the record, the changed sheet
+        let pdf = out_dir(w).join("rev.pdf");
+        let (pages, index) = w.doc.rev_pdf(&pdf, Some(&rev.id)).expect("revision PDF");
+        assert_eq!((pages, index.as_str()), (3, "A"));
+    }
+}
+
+#[test]
+fn a_green_release_keeps_its_report_and_a_release_without_a_gate_keeps_none() {
+    let _einst = kxcore::settings::SettingsHere::enter();
+    let (mut ewf, mut k, _p) = stores("gate-release-green");
+    open_revision(&mut ewf);
+    put(&ewf, &gate_on(&[Trigger::Release], false));
+    ewf.rev_release().expect("a green gate lets the release pass");
+    let check = revisions_of(&ewf).revisions.last().unwrap().check.clone().expect("the report of the run");
+    assert_eq!((check.red, check.overridden), (false, None));
+    open_revision(&mut k);
+    k.rev_release().expect("no gate");
+    assert!(revisions_of(&k).revisions.last().unwrap().check.is_none());
+    let pdf = out_dir(&k).join("rev.pdf");
+    assert_eq!(k.doc.rev_pdf(&pdf, Some("r002")).map(|r| r.0), Ok(2), "no record without a check");
+}
+
+#[test]
+fn a_red_gate_leaves_the_ewf_project_as_it_is_when_the_twin_is_saved() {
+    let _einst = kxcore::settings::SettingsHere::enter();
+    switch(true);
+    let p = kxtest::Projekt::mehrzweckhalle("gate-writeback");
+    let mut w = Workspace::open(p.path());
+    assert!(w.doc.twin.is_some());
+    put(&w, &gate_on(&[Trigger::WriteBack], true));
+    let before = snapshot(p.path());
+    let sheet = w.doc.sheet_id(102).unwrap();
+    let device = w.doc.model(102).unwrap().devices.iter().find(|d| d.placement.is_some()).expect("a device").id;
+    let step = |w: &mut Workspace, by: kxmodel::P| {
+        use kxmodel::edit::{Edit, Wires};
+        w.doc.edit(102, |s| s.apply(&Edit::Move { sheet, ids: vec![device], by, wires: Wires::Follow })).expect("moved");
+    };
+    step(&mut w, [20.0, 0.0]);
+    let r = exec(&mut w, "file.save");
+    assert!(r.ok && r.message.contains("Prüftor") && r.message.contains("EWF-Projekt bleibt unverändert"), "{}", r.message);
+    assert_eq!(changed(&before, &snapshot(p.path())), Vec::<String>::new(), "the EWF project is not written");
+    assert!(!w.flags().dirty, "the kloxy project is saved");
+    let state = w.flags().check.expect("the status shows the last result");
+    assert_eq!((state.red, state.trigger, state.overridden), (true, Trigger::WriteBack, None));
+    drop(w);
+    assert!(Workspace::open(p.path()).doc.check_runs().last().is_some_and(|r| r.red), "the report is kept with the saved project");
+
+    // a reason passes the gate; the next save writes what was held back
+    let mut w = Workspace::open(p.path());
+    let r = kxcore::exec_arg(&mut w, "file.save", Some("Abnahme mit dem Kunden"));
+    assert!(r.ok && !r.message.contains("bleibt unverändert"), "{}", r.message);
+    assert_eq!(changed(&before, &snapshot(p.path())), ["0102.ewd", "main.ewm"].map(String::from));
+    assert_eq!(w.flags().check.and_then(|c| c.overridden).as_deref(), Some("Abnahme mit dem Kunden"));
+}
+
+#[test]
+fn the_status_shows_the_last_result_and_nothing_before_the_first_run() {
+    let _einst = kxcore::settings::SettingsHere::enter();
+    let (mut ewf, mut k, _p) = stores("gate-status");
+    for w in [&mut ewf, &mut k] {
+        assert!(w.flags().check.is_none());
+        put(w, &gate_on(&[Trigger::Manual], false));
+        assert!(exec(w, "check.pipeline").ok);
+        let c = w.flags().check.expect("a result");
+        assert_eq!((c.red, c.trigger, c.pipeline.as_str(), c.counts.error), (false, Trigger::Manual, "Tor", 0));
+        assert!(c.counts.warning > 0, "the warnings are counted");
+    }
+}

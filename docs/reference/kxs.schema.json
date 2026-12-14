@@ -8204,6 +8204,444 @@
     "title": "CableRec",
     "type": "object"
   },
+  "checks.json (only when the project has check runs)": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "additionalProperties": false,
+    "definitions": {
+      "Counts": {
+        "description": "How many findings of each severity.",
+        "properties": {
+          "error": {
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "info": {
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "warning": {
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "error",
+          "info",
+          "warning"
+        ],
+        "type": "object"
+      },
+      "Finding": {
+        "description": "One result of a rule. `objs` are the elements concerned (to select) on `page`; `fix` is the label of the button that repairs this finding, when it can be repaired.",
+        "properties": {
+          "at": {
+            "description": "place on the page (marker)",
+            "items": {
+              "format": "double",
+              "type": "number"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "fix": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "objs": {
+            "items": {
+              "format": "uint32",
+              "minimum": 0.0,
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "page": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "rule": {
+            "$ref": "#/definitions/RuleId"
+          },
+          "severity": {
+            "$ref": "#/definitions/Severity"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "objs",
+          "page",
+          "rule",
+          "severity",
+          "text"
+        ],
+        "type": "object"
+      },
+      "Gate": {
+        "additionalProperties": false,
+        "description": "Which findings make a run red.",
+        "properties": {
+          "red_from": {
+            "anyOf": [
+              {
+                "$ref": "#/definitions/Severity"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": "error",
+            "description": "a finding of this severity or a worse one makes the run red; none = the run is never red because of findings"
+          }
+        },
+        "type": "object"
+      },
+      "Group": {
+        "description": "The check command a rule belongs to: its rules run together and their findings are listed together.",
+        "enum": [
+          "connections",
+          "designations",
+          "standard",
+          "texts",
+          "pipes",
+          "attributes",
+          "devices"
+        ],
+        "type": "string"
+      },
+      "Layer": {
+        "description": "Where a pipeline comes from.",
+        "oneOf": [
+          {
+            "description": "the file beside the project",
+            "enum": [
+              "project"
+            ],
+            "type": "string"
+          },
+          {
+            "description": "the file in the company folder",
+            "enum": [
+              "company"
+            ],
+            "type": "string"
+          }
+        ]
+      },
+      "Report": {
+        "description": "The report of one run.",
+        "properties": {
+          "at": {
+            "description": "seconds since 1970",
+            "format": "uint64",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "counts": {
+            "$ref": "#/definitions/Counts"
+          },
+          "gate": {
+            "$ref": "#/definitions/Gate"
+          },
+          "layer": {
+            "$ref": "#/definitions/Layer"
+          },
+          "ms": {
+            "format": "uint64",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "overridden": {
+            "description": "the reason a red gate was passed anyway; none = nothing was overridden",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "pipeline": {
+            "type": "string"
+          },
+          "red": {
+            "type": "boolean"
+          },
+          "steps": {
+            "items": {
+              "$ref": "#/definitions/StepReport"
+            },
+            "type": "array"
+          },
+          "trigger": {
+            "$ref": "#/definitions/Trigger"
+          }
+        },
+        "required": [
+          "at",
+          "counts",
+          "gate",
+          "layer",
+          "ms",
+          "pipeline",
+          "red",
+          "steps",
+          "trigger"
+        ],
+        "type": "object"
+      },
+      "RuleId": {
+        "description": "The id of a rule.",
+        "enum": [
+          "conn_wire_no_length",
+          "conn_branch_no_junction",
+          "conn_open_wire_end",
+          "conn_junction_off_wire",
+          "conn_junction_superfluous",
+          "conn_wires_overlap",
+          "conn_short_circuit",
+          "conn_pin_open",
+          "conn_potential_clash",
+          "conn_break_unpaired",
+          "conn_core_several",
+          "conn_core_cable_gone",
+          "conn_core_unknown",
+          "conn_core_free",
+          "conn_colour_potential",
+          "conn_no_core",
+          "designation_letters",
+          "doc_order",
+          "doc_kind_missing",
+          "doc_title_field",
+          "std_text",
+          "std_wire",
+          "std_grid",
+          "std_terminal",
+          "std_tag",
+          "std_symbol",
+          "std_band",
+          "text_wrong_device",
+          "text_duplicate",
+          "text_no_device",
+          "text_code_mismatch",
+          "text_device_without_aks",
+          "text_missing",
+          "ref_typed_over",
+          "ref_place_wrong",
+          "ref_mirror_wrong",
+          "ref_orphan",
+          "ref_device_gone",
+          "ref_suggest",
+          "pipe_mixed_media",
+          "pipe_no_medium",
+          "pipe_port_medium",
+          "pipe_open_end",
+          "pipe_port_free",
+          "pipe_arrow_off_pipe",
+          "pipe_arrow_wrong_way",
+          "pipe_arrows_opposed",
+          "pipe_aggregate_no_pipe",
+          "pipe_pump_media",
+          "attr_potential_clash",
+          "attr_voltage_mix",
+          "attr_signal_mismatch",
+          "dev_shown_twice",
+          "dev_tag_twice",
+          "dev_contact_no_coil",
+          "dev_channel_twice",
+          "dev_loose",
+          "wire_voltage",
+          "wire_role",
+          "wire_signal",
+          "wire_contacts",
+          "wire_overload",
+          "dev_seat",
+          "twin_only_here",
+          "twin_differs",
+          "twin_refused"
+        ],
+        "type": "string"
+      },
+      "Severity": {
+        "description": "How serious a finding is.",
+        "enum": [
+          "error",
+          "warning",
+          "info"
+        ],
+        "type": "string"
+      },
+      "StepReport": {
+        "description": "The report of one step.",
+        "properties": {
+          "counts": {
+            "allOf": [
+              {
+                "$ref": "#/definitions/Counts"
+              }
+            ],
+            "description": "all findings of the step, also those not kept"
+          },
+          "found": {
+            "description": "the findings in the order the run found them, as many as [`KEEP_FINDINGS`]",
+            "items": {
+              "$ref": "#/definitions/Finding"
+            },
+            "type": "array"
+          },
+          "ms": {
+            "format": "uint64",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "note": {
+            "description": "what the check said besides its findings (nothing to check, the reason it did not run)",
+            "type": "string"
+          },
+          "run": {
+            "$ref": "#/definitions/Target"
+          },
+          "status": {
+            "$ref": "#/definitions/StepStatus"
+          }
+        },
+        "required": [
+          "counts",
+          "ms",
+          "name",
+          "run",
+          "status"
+        ],
+        "type": "object"
+      },
+      "StepStatus": {
+        "description": "What became of a step.",
+        "oneOf": [
+          {
+            "description": "it ran; its findings are listed",
+            "enum": [
+              "ran"
+            ],
+            "type": "string"
+          },
+          {
+            "description": "it was switched off",
+            "enum": [
+              "off"
+            ],
+            "type": "string"
+          },
+          {
+            "description": "it could not run (nothing open, a check this store does not have): the run is red, as nothing says the step is clean",
+            "enum": [
+              "not_run"
+            ],
+            "type": "string"
+          }
+        ]
+      },
+      "Target": {
+        "description": "What a step runs: one rule, or all rules of a check group.",
+        "oneOf": [
+          {
+            "additionalProperties": false,
+            "properties": {
+              "rule": {
+                "$ref": "#/definitions/RuleId"
+              }
+            },
+            "required": [
+              "rule"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "group": {
+                "$ref": "#/definitions/Group"
+              }
+            },
+            "required": [
+              "group"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "Trigger": {
+        "description": "What starts a run.",
+        "oneOf": [
+          {
+            "description": "the planner starts it",
+            "enum": [
+              "manual"
+            ],
+            "type": "string"
+          },
+          {
+            "description": "saving the project",
+            "enum": [
+              "save"
+            ],
+            "type": "string"
+          },
+          {
+            "description": "a gate in front of the PDF export",
+            "enum": [
+              "pdf"
+            ],
+            "type": "string"
+          },
+          {
+            "description": "a gate in front of printing",
+            "enum": [
+              "print"
+            ],
+            "type": "string"
+          },
+          {
+            "description": "a gate in front of releasing a revision",
+            "enum": [
+              "release"
+            ],
+            "type": "string"
+          },
+          {
+            "description": "a gate in front of writing the EWF project back from its kloxy twin",
+            "enum": [
+              "write_back"
+            ],
+            "type": "string"
+          }
+        ]
+      }
+    },
+    "description": "The runs a project keeps, the newest last.",
+    "properties": {
+      "runs": {
+        "items": {
+          "$ref": "#/definitions/Report"
+        },
+        "type": "array"
+      }
+    },
+    "required": [
+      "runs"
+    ],
+    "title": "CheckHistory",
+    "type": "object"
+  },
   "devices.jsonl": {
     "$schema": "http://json-schema.org/draft-07/schema#",
     "additionalProperties": false,

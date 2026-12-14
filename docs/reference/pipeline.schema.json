@@ -1,0 +1,284 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Pipeline",
+  "description": "A pipeline: what a file of it holds.",
+  "type": "object",
+  "required": [
+    "format",
+    "name",
+    "steps",
+    "version"
+  ],
+  "properties": {
+    "format": {
+      "description": "always `kloxy-pipeline`",
+      "type": "string"
+    },
+    "gate": {
+      "default": {
+        "red_from": "error"
+      },
+      "allOf": [
+        {
+          "$ref": "#/definitions/Gate"
+        }
+      ]
+    },
+    "name": {
+      "type": "string"
+    },
+    "steps": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/Step"
+      }
+    },
+    "triggers": {
+      "description": "what starts it; none = it never starts by itself and runs only by hand",
+      "default": [
+        "manual"
+      ],
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/Trigger"
+      }
+    },
+    "version": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0.0
+    }
+  },
+  "additionalProperties": false,
+  "definitions": {
+    "Gate": {
+      "description": "Which findings make a run red.",
+      "type": "object",
+      "properties": {
+        "red_from": {
+          "description": "a finding of this severity or a worse one makes the run red; none = the run is never red because of findings",
+          "default": "error",
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Severity"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "Group": {
+      "description": "The check command a rule belongs to: its rules run together and their findings are listed together.",
+      "type": "string",
+      "enum": [
+        "connections",
+        "designations",
+        "standard",
+        "texts",
+        "pipes",
+        "attributes",
+        "devices"
+      ]
+    },
+    "RuleId": {
+      "description": "The id of a rule.",
+      "type": "string",
+      "enum": [
+        "conn_wire_no_length",
+        "conn_branch_no_junction",
+        "conn_open_wire_end",
+        "conn_junction_off_wire",
+        "conn_junction_superfluous",
+        "conn_wires_overlap",
+        "conn_short_circuit",
+        "conn_pin_open",
+        "conn_potential_clash",
+        "conn_break_unpaired",
+        "conn_core_several",
+        "conn_core_cable_gone",
+        "conn_core_unknown",
+        "conn_core_free",
+        "conn_colour_potential",
+        "conn_no_core",
+        "designation_letters",
+        "doc_order",
+        "doc_kind_missing",
+        "doc_title_field",
+        "std_text",
+        "std_wire",
+        "std_grid",
+        "std_terminal",
+        "std_tag",
+        "std_symbol",
+        "std_band",
+        "text_wrong_device",
+        "text_duplicate",
+        "text_no_device",
+        "text_code_mismatch",
+        "text_device_without_aks",
+        "text_missing",
+        "ref_typed_over",
+        "ref_place_wrong",
+        "ref_mirror_wrong",
+        "ref_orphan",
+        "ref_device_gone",
+        "ref_suggest",
+        "pipe_mixed_media",
+        "pipe_no_medium",
+        "pipe_port_medium",
+        "pipe_open_end",
+        "pipe_port_free",
+        "pipe_arrow_off_pipe",
+        "pipe_arrow_wrong_way",
+        "pipe_arrows_opposed",
+        "pipe_aggregate_no_pipe",
+        "pipe_pump_media",
+        "attr_potential_clash",
+        "attr_voltage_mix",
+        "attr_signal_mismatch",
+        "dev_shown_twice",
+        "dev_tag_twice",
+        "dev_contact_no_coil",
+        "dev_channel_twice",
+        "dev_loose",
+        "wire_voltage",
+        "wire_role",
+        "wire_signal",
+        "wire_contacts",
+        "wire_overload",
+        "dev_seat",
+        "twin_only_here",
+        "twin_differs",
+        "twin_refused"
+      ]
+    },
+    "Severity": {
+      "description": "How serious a finding is.",
+      "type": "string",
+      "enum": [
+        "error",
+        "warning",
+        "info"
+      ]
+    },
+    "Step": {
+      "description": "One step of a pipeline.",
+      "type": "object",
+      "required": [
+        "run"
+      ],
+      "properties": {
+        "enabled": {
+          "description": "a step switched off stays in the pipeline and in the report, and runs nothing",
+          "type": "boolean"
+        },
+        "name": {
+          "description": "how the report calls the step; empty = the name of what it runs",
+          "type": "string"
+        },
+        "run": {
+          "$ref": "#/definitions/Target"
+        },
+        "severity": {
+          "description": "every finding of the step gets this severity instead of the one of its rule",
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Severity"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "sheets": {
+          "description": "only the findings on these sheets (by number) count; empty = all sheets",
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "Target": {
+      "description": "What a step runs: one rule, or all rules of a check group.",
+      "oneOf": [
+        {
+          "type": "object",
+          "required": [
+            "rule"
+          ],
+          "properties": {
+            "rule": {
+              "$ref": "#/definitions/RuleId"
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": [
+            "group"
+          ],
+          "properties": {
+            "group": {
+              "$ref": "#/definitions/Group"
+            }
+          },
+          "additionalProperties": false
+        }
+      ]
+    },
+    "Trigger": {
+      "description": "What starts a run.",
+      "oneOf": [
+        {
+          "description": "the planner starts it",
+          "type": "string",
+          "enum": [
+            "manual"
+          ]
+        },
+        {
+          "description": "saving the project",
+          "type": "string",
+          "enum": [
+            "save"
+          ]
+        },
+        {
+          "description": "a gate in front of the PDF export",
+          "type": "string",
+          "enum": [
+            "pdf"
+          ]
+        },
+        {
+          "description": "a gate in front of printing",
+          "type": "string",
+          "enum": [
+            "print"
+          ]
+        },
+        {
+          "description": "a gate in front of releasing a revision",
+          "type": "string",
+          "enum": [
+            "release"
+          ]
+        },
+        {
+          "description": "a gate in front of writing the EWF project back from its kloxy twin",
+          "type": "string",
+          "enum": [
+            "write_back"
+          ]
+        }
+      ]
+    }
+  }
+}

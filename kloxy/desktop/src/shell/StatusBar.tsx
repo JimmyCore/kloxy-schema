@@ -2,10 +2,11 @@
 // Wie AutoCAD: ein Klick auf einen Schalter schaltet, der kleine Pfeil daneben (oder Rechtsklick) öffnet seine Einstellungen.
 // Eingeschaltet = gefüllte Fläche mit feiner Kante, kein Unterstrich, keine Erklärkarten. Feste Breiten: nichts springt.
 
-import { CaretDown, CheckCircle, FolderSimple, SidebarSimple, SquareHalfBottom, Warning } from "@phosphor-icons/react";
+import { CaretDown, CheckCircle, FolderSimple, SidebarSimple, SquareHalfBottom, Warning, XCircle } from "@phosphor-icons/react";
 import { showTab } from "../dock/actions";
 import { useEffect, useState, type ReactNode } from "react";
 import { command, runCommand } from "../commands/registry";
+import type { CheckState } from "../ipc";
 import { store, useUi, view, type LineMode } from "../state";
 import { GridControls, type GridPart } from "../settings/GridControls";
 import { Seg } from "../settings/controls";
@@ -18,6 +19,13 @@ const MODES: { id: LineMode; label: string; tip: string }[] = [
   { id: "45", label: "45°", tip: "Waagrecht, senkrecht oder 45°" },
   { id: "frei", label: "Frei", tip: "Beliebiger Winkel" },
 ];
+
+/** Was der Prüfablauf zuletzt fand, mit der Begründung, wenn ein rotes Tor übergangen wurde. */
+function checkTip(c: CheckState): string {
+  const n = c.counts;
+  const found = `${n.error} Fehler, ${n.warning} Warnungen, ${n.info} Hinweise`;
+  return `${c.pipeline}: ${found}${c.overridden ? `. Übergangen: ${c.overridden}` : ""}. Klick: noch einmal prüfen`;
+}
 
 type Pop = GridPart | "zoom" | "projekt" | null;
 
@@ -103,6 +111,7 @@ export function StatusBar() {
   const right = useUi((s) => s.rightOpen);
   const bottom = useUi((s) => s.bottomOpen);
   const problems = useUi((s) => s.problems.length);
+  const check = useUi((s) => s.check);
   const ws = useUi((s) => s.workspace);
   useUi((s) => s.ready);
   const [prj, reloadPrj] = useProjectState();
@@ -136,6 +145,15 @@ export function StatusBar() {
           >
             {fieldWarns(prj) ? <Warning size={14} weight="bold" /> : <FolderSimple size={14} />}
             <span>{fieldLabel(prj)}</span>
+          </button>
+          <span className="sg-sep" style={{ height: 14 }} />
+        </>
+      )}
+      {check && (
+        <>
+          <button type="button" className="sg-sbtn" aria-label="Prüfablauf noch einmal laufen lassen" title={checkTip(check)} onClick={() => runCommand("check.pipeline")}>
+            {check.red ? <XCircle size={14} weight="bold" /> : <CheckCircle size={14} />}
+            {check.red ? (check.overridden ? "Prüfung rot, übergangen" : "Prüfung rot") : "Prüfung grün"}
           </button>
           <span className="sg-sep" style={{ height: 14 }} />
         </>

@@ -5,7 +5,7 @@ use kxcore::{exec, Workspace};
 use kxmodel::norm::{Finding, Group, RuleId, Severity};
 use std::collections::BTreeMap;
 
-fn pair(tag: &str) -> (Workspace, Workspace, kxtest::Projekt) {
+pub(super) fn pair(tag: &str) -> (Workspace, Workspace, kxtest::Projekt) {
     let p = kxtest::Projekt::mehrzweckhalle(tag);
     let mut ewf = Workspace::open(p.path());
     assert!(exec(&mut ewf, "file.tokloxy").ok);
@@ -31,7 +31,7 @@ fn every_group_of_the_catalogue_is_a_check_command_and_the_other_way_round() {
     for g in Group::ALL {
         assert!(kxcore::commands::spec(g.command()).is_some(), "{g:?} has no command {}", g.command());
     }
-    let commands: Vec<&str> = kxcore::commands::implemented().into_iter().filter(|c| c.starts_with("check.")).collect();
+    let commands: Vec<&str> = kxcore::commands::implemented().into_iter().filter(|c| c.starts_with("check.") && *c != "check.pipeline").collect();
     assert_eq!(commands.len(), Group::ALL.len(), "a check command without a group: {commands:?}");
     for c in commands {
         assert!(Group::ALL.iter().any(|g| g.command() == c), "{c} runs no group");

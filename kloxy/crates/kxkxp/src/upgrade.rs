@@ -28,8 +28,9 @@ pub(crate) fn read_v1(dir: &Path, mut project: ProjectFile) -> Result<ProjectDat
     let symbols: Vec<SymbolRec> = read_rows(dir, SYMBOLS)?;
     let forms: Vec<FormRec> = read_rows(dir, FORMS)?;
     let plant = crate::io::read_plant(dir)?;
+    let checks = crate::io::read_checks(dir)?;
     project.version = V2;
-    Ok(ProjectData { project, devices, cables, placements, potentials, symbols, forms, plant })
+    Ok(ProjectData { project, devices, cables, placements, potentials, symbols, forms, plant, checks })
 }
 
 type Upgraded = (Vec<DeviceRec>, Vec<CableRec>, Vec<PlacementRec>);
@@ -149,6 +150,7 @@ mod tests {
             symbols: vec![SymbolRec::ewf("A", None, b"ok"), SymbolRec::ewf("B", Some("Lib".into()), b"bad")],
             forms: vec![],
             plant: Default::default(),
+            checks: Default::default(),
         }
     }
 
