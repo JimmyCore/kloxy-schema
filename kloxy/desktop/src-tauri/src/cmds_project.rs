@@ -222,6 +222,18 @@ pub async fn document_set(core: State<'_, CoreHandle>, id: ObjectId, document: D
     core.call(move |c| c.document_set(id, document)).await
 }
 
+/// A document without a sheet (report, function description), held like a sheet (one undo step).
+#[tauri::command]
+pub async fn document_add(core: State<'_, CoreHandle>, document: DocumentIn) -> Result<CommandOut, String> {
+    core.call(move |c| c.document_add(document)).await
+}
+
+/// Removes a document without a sheet that was never issued (one undo step).
+#[tauri::command]
+pub async fn document_remove(core: State<'_, CoreHandle>, id: ObjectId) -> Result<CommandOut, String> {
+    core.call(move |c| c.document_remove(id)).await
+}
+
 /// Issues documents to a party with the revision they have now (one undo step).
 #[tauri::command]
 pub async fn issue_new(core: State<'_, CoreHandle>, to: ObjectId, purpose: IssuePurpose, documents: Vec<ObjectId>) -> Result<CommandOut, String> {
@@ -510,8 +522,8 @@ pub async fn rev_refresh(core: State<'_, CoreHandle>) -> Result<Out<RevOut>, Str
 }
 
 #[tauri::command]
-pub async fn rev_release(core: State<'_, CoreHandle>) -> Result<Out<RevOut>, String> {
-    core.call_r(|c| rev(c, |c| c.rev_release())).await
+pub async fn rev_release(core: State<'_, CoreHandle>, reason: Option<String>) -> Result<Out<RevOut>, String> {
+    core.call_r(move |c| rev(c, |c| c.rev_release_with(reason.as_deref()))).await
 }
 
 #[tauri::command]

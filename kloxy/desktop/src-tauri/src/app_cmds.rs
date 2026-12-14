@@ -108,8 +108,8 @@ pub async fn output_name(core: State<'_, CoreHandle>, page: i64, ext: String) ->
 
 /// Writes the PDF (page = 0: all pages); returns the number of pages.
 #[tauri::command]
-pub async fn export_pdf(core: State<'_, CoreHandle>, path: String, page: i64) -> Result<usize, String> {
-    core.call_r(move |c| c.export_pdf(std::path::Path::new(&path), if page > 0 { Some(page) } else { None })).await
+pub async fn export_pdf(core: State<'_, CoreHandle>, path: String, page: i64, reason: Option<String>) -> Result<usize, String> {
+    core.call_r(move |c| c.export_pdf_with(std::path::Path::new(&path), if page > 0 { Some(page) } else { None }, reason.as_deref())).await
 }
 
 /// Writes the page as DXF.
@@ -120,8 +120,8 @@ pub async fn export_dxf(core: State<'_, CoreHandle>, path: String, page: i64) ->
 
 /// Print: open the PDF in the default app (page = 0: all pages).
 #[tauri::command]
-pub async fn print_pdf(core: State<'_, CoreHandle>, page: i64) -> Result<String, String> {
-    core.call_r(move |c| c.doc.print_pdf(if page > 0 { Some(page) } else { None }).map(|p| p.display().to_string())).await
+pub async fn print_pdf(core: State<'_, CoreHandle>, page: i64, reason: Option<String>) -> Result<String, String> {
+    core.call_r(move |c| c.doc.print_pdf(if page > 0 { Some(page) } else { None }, reason.as_deref()).map(|p| p.display().to_string())).await
 }
 
 // ---------------------------------------------------------------- Page management

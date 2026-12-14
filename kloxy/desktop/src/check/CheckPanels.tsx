@@ -23,6 +23,7 @@ Object.assign(ICONS, {
   "check.texts": ListChecks,
   "check.pipes": ListChecks,
   "check.devices": ListChecks,
+  "check.forms": ListChecks,
   "sim.toggle": Power,
   "sim.area": SelectionPlus,
   "sim.reset": Power,

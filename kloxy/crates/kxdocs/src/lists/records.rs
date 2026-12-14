@@ -41,6 +41,7 @@ pub fn needs_potentials(subject: Subject) -> bool {
 pub fn list_subjects() -> Vec<Subject> {
     let mut out = vec![Subject::Device, Subject::Cable, Subject::Terminal, Subject::Core, Subject::Conductor, Subject::DataPoint, Subject::Sheet, Subject::SheetFunction];
     out.extend(ObjectKind::ALL.iter().filter(|k| **k != ObjectKind::AttributeDef).map(|k| Subject::Object(*k)));
+    out.extend([Subject::IssuedDoc, Subject::OfferPosition]);
     out
 }
 
@@ -57,7 +58,7 @@ pub fn records(s: &Session, pot: Option<&Potentials>, src: Sources, subject: Sub
     }
     let pot = || pot.ok_or_else(|| "Die Potentiale des Projekts fehlen.".to_string());
     Ok(match subject {
-        Subject::Object(k) if k != ObjectKind::AttributeDef => project_records(src.project.ok_or(NO_PROJECT_FILE)?, k),
+        Subject::Object(_) | Subject::IssuedDoc | Subject::OfferPosition => project_subject_records(src.project.ok_or(NO_PROJECT_FILE)?, subject)?,
         Subject::Device => devices(s, src),
         Subject::Cable => cable_records(&s.devices(), &s.index(), src),
         Subject::Terminal => super::terminal_records(s, s.terminal_order),
@@ -324,7 +325,60 @@ pub fn conductor_records(connections: &[kxmodel::wirelist::Connection]) -> Vec<R
 
 /// One record per object of `kind` in the project: its stored fields, the fields of the objects it refers to one
 /// step on (`trade.name`), and the company attributes it holds (`attr.warranty_until`).
-pub fn project_records(p: &Project, kind: ObjectKind) -> Vec<Record> {
+/// The records of a subject of the project file: its objects, the documents of its issues, the positions of its offers.
+pub fn project_subject_records(p: &Project, subject: Subject) -> Result<Vec<Record>, String> {
+    Ok(match subject {
+        Subject::Object(k) if k != ObjectKind::AttributeDef => project_records(p, k),
+        Subject::IssuedDoc => issued_doc_records(p),
+        Subject::OfferPosition => offer_position_records(p),
+        other => return Err(format!("«{}» steht nicht in der Projektdatei.", other.label())),
+    })
+}
+
+/// One record per document of an issue: the revision that went out, whether the document has a newer one since, the
+/// document and the issue (date, purpose, to whom).
+fn issued_doc_records(p: &Project) -> Vec<Record> {
+    let mut out = Vec::new();
+    for (id, issue) in p.objects().issues.iter() {
+        for it in &issue.items {
+            let mut r = Record::new(true);
+            for (key, v) in kxproject::fields::project::issued_values(it) {
+                if let Some(v) = v {
+                    put_deep(&mut r, p, key, &v);
+                }
+            }
+            let now = p.objects().documents.get(it.document).map(|d| d.revision.clone()).unwrap_or_default();
+            r.text("outdated", if now != it.revision { "true" } else { "false" });
+            put_object(&mut r, p, "issue.", id.into());
+            // the recipient by its company, two steps on
+            if let Some(party) = p.objects().parties.get(issue.to) {
+                put_object(&mut r, p, "issue.to.company.", party.company.into());
+            }
+            out.push(r);
+        }
+    }
+    out
+}
+
+/// One record per position of an offer, with the offer.
+fn offer_position_records(p: &Project) -> Vec<Record> {
+    let mut out = Vec::new();
+    for (id, offer) in p.objects().offers.iter() {
+        for pos in &offer.positions {
+            let mut r = Record::new(true);
+            for (key, v) in kxproject::fields::project::position_values(pos) {
+                if let Some(v) = v {
+                    put_deep(&mut r, p, key, &v);
+                }
+            }
+            put_object(&mut r, p, "offer.", id.into());
+            out.push(r);
+        }
+    }
+    out
+}
+
+fn project_records(p: &Project, kind: ObjectKind) -> Vec<Record> {
     let mut out = Vec::new();
     for (id, _) in p.objects().all().into_iter().filter(|(id, _)| id.kind() == kind) {
         let mut r = Record::new(true);
@@ -332,6 +386,54 @@ pub fn project_records(p: &Project, kind: ObjectKind) -> Vec<Record> {
         out.push(r);
     }
     out
+}
+
+/// The values of the project file the data fields of the forms of `schematic` show: the project with its company
+/// attributes and the first party of each role (`client.company.name`), the plants and locations by their code, and the
+/// document of each sheet by the sheet's number (`number_of`).
+pub fn field_data(p: &Project, schematic: kxproject::Id<kxproject::Schematic>, number_of: impl Fn(kxmodel::SheetId) -> Option<i64>) -> kxmodel::form::FieldData {
+    let mut project = Record::new(true);
+    for (key, v) in kxproject::fields::project::head_values(p.head()) {
+        if let Some(v) = v {
+            put_deep(&mut project, p, key, &v);
+        }
+    }
+    for (aid, a) in p.objects().attributes.iter().filter(|(_, a)| a.applies_to == AttributeOf::Project) {
+        if let Some(v) = p.value(Holder::Project, aid) {
+            put(&mut project, p, &format!("{ATTRIBUTE}{}", a.key), v);
+        }
+    }
+    for role in kxproject::PartyRole::ALL {
+        if let Some((id, _)) = p.objects().parties.iter().find(|(_, x)| x.role == *role) {
+            put_object(&mut project, p, &format!("{}.", role.code()), id.into());
+        }
+    }
+    let by_code = |kind: ObjectKind, code: &dyn Fn(ObjectId) -> Option<String>| {
+        let mut out = std::collections::BTreeMap::new();
+        for (id, _) in p.objects().all().into_iter().filter(|(id, _)| id.kind() == kind) {
+            let Some(c) = code(id).filter(|c| !c.is_empty()) else { continue };
+            let mut r = Record::new(true);
+            put_object(&mut r, p, "", id);
+            out.entry(c).or_insert_with(|| r.texts());
+        }
+        out
+    };
+    let plants = by_code(ObjectKind::Plant, &|id| match id {
+        ObjectId::Plant(x) => p.objects().plants.get(x).map(|x| x.code.clone()),
+        _ => None,
+    });
+    let locations = by_code(ObjectKind::Location, &|id| match id {
+        ObjectId::Location(x) => p.objects().locations.get(x).map(|x| x.code.clone()),
+        _ => None,
+    });
+    let mut documents = std::collections::BTreeMap::new();
+    for (id, d) in p.objects().documents.iter().filter(|(_, d)| d.schematic == Some(schematic)) {
+        let Some(n) = d.sheet.and_then(&number_of) else { continue };
+        let mut r = Record::new(true);
+        put_object(&mut r, p, "", id.into());
+        documents.insert(n, r.texts());
+    }
+    kxmodel::form::FieldData { project: project.texts(), plants, locations, documents }
 }
 
 /// The fields of the object `id` under `prefix` (`plant.`), those of the objects it refers to one step on, and its

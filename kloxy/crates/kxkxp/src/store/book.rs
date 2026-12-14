@@ -72,7 +72,7 @@ impl Project {
     /// differs change; gives how many did. The sheets are read.
     pub(super) fn refresh_fields(&mut self, only: Option<u32>) -> Result<usize, EditError> {
         let project = &self.folder.data.project;
-        let book = BookFacts { numbers: project.sheets.iter().map(|s| s.number).collect(), project: project.texts.clone() };
+        let book = BookFacts { numbers: project.sheets.iter().map(|s| s.number).collect(), project: project.texts.clone(), data: self.field_data.clone() };
         // a project written before it kept its texts keeps the texts its fields show
         let no_texts = book.project.iter().all(String::is_empty);
         let entries: Vec<SheetEntry> = project.sheets.iter().filter(|s| only.is_none_or(|o| o == s.id)).cloned().collect();

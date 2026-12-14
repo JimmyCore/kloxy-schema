@@ -147,9 +147,19 @@ fn retag(f: &mut SheetFile, reg: &mut Register, k: usize, input: &str) -> Option
     }
     let (plant, place) = (plant.unwrap_or(page_plant.clone()), place.unwrap_or(page_place.clone()));
     let class = reg.placements[at].class;
+    let shown = shown_tag(reg.rule, &tag, &plant, &place, &page_plant, &page_place);
+    // a device only this placement shows keeps its record, and so its id, under the new tag, as in EWF
+    if let Some(old) = reg.placements[at].device.filter(|_| !tag.is_empty() && class != file::Class::Cable) {
+        let alone = reg.placements.iter().filter(|p| p.device == Some(old)).count() == 1;
+        let taken = reg.devices.iter().any(|d| d.id != old && d.tag == tag && d.plant == plant && d.place == place);
+        if let Some(d) = reg.devices.iter_mut().find(|d| d.id == old && !d.tag.is_empty() && d.plant == plant && d.place == place).filter(|_| alone && !taken) {
+            d.tag = tag.to_string();
+            return Some(shown);
+        }
+    }
     let id = device_for(reg, &tag, &plant, &place, class);
     super::set_owner(&mut reg.placements[at], Some(id));
-    Some(shown_tag(reg.rule, &tag, &plant, &place, &page_plant, &page_place))
+    Some(shown)
 }
 
 /// The device of `tag` at `plant` and `place`, or the cable when `class` is the cable class; made when there is none.

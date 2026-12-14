@@ -41,7 +41,7 @@ pub fn table_pages(spec: &TableSpec, form: &[u8], at: &PdfSheets) -> Result<Vec<
     numbers.extend((0..pages.len() as i64).map(|k| at.first + k));
     numbers.sort_unstable();
     numbers.dedup();
-    let book = BookFacts { numbers, project: at.project.clone() };
+    let book = BookFacts { numbers, project: at.project.clone(), data: None };
     let mut out = Vec::new();
     for (k, page) in pages.iter().enumerate() {
         let number = at.first + k as i64;

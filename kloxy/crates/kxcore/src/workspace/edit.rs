@@ -242,7 +242,7 @@ impl Document {
     /// [`Document::edit`] on the EWF session: the step is a checkpoint (none when `join`), what changed is what the
     /// transaction saw on the sheet; a change of the project file alone (a link in the register) counts as one. A
     /// refused edit is taken back whole, as on kloxy.
-    fn edit_ewf<T>(&mut self, page: i64, join: bool, f: impl FnOnce(&mut kxewf::session::Session) -> Result<T, EditError>) -> Result<Edited<T>, EditError> {
+    pub(crate) fn edit_ewf<T>(&mut self, page: i64, join: bool, f: impl FnOnce(&mut kxewf::session::Session) -> Result<T, EditError>) -> Result<Edited<T>, EditError> {
         if !join {
             self.checkpoint();
         }

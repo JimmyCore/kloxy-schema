@@ -226,7 +226,7 @@ pub(crate) fn tools<'w>() -> Vec<Spec<'w, Call<'w>>> {
         // the project file: parties, plants, attribute values and offers; changes go into the proposal
         Spec::new(
             "read_project",
-            "Liest das Projekt (die Projektdatei neben dem Schema). Ohne 'what': Nummer, Name und Zahlen. Mit 'what': parties (Beteiligte mit Rolle und Ansprechpartnern, dazu die möglichen Rollen), plants (Anlagen mit Gewerk, Stand und wer welche Leistung übernimmt), spaces (Gebäude, Geschosse, Räume), offers, orders oder attributes (mit 'of': project, =H12 oder Raumcode: die Merkmale der Firma und ihre Werte).",
+            "Liest das Projekt (die Projektdatei neben dem Schema). Ohne 'what': Nummer, Name und Zahlen. Mit 'what': parties (Beteiligte mit Rolle und Ansprechpartnern, dazu die möglichen Rollen), plants (Anlagen mit Gewerk, Stand und wer welche Leistung übernimmt), spaces (Gebäude, Geschosse, Räume), offers, orders, documents (Dokumente mit Nummer, Revision, Stand und je Beteiligtem die Revision, die er hat, 'outdated' wenn es eine neuere gibt), issues (Planversand: an wen, wann, welche Dokumente in welcher Revision) oder attributes (mit 'of': project, =H12 oder Raumcode: die Merkmale der Firma und ihre Werte).",
             Need::Read,
             |c: &mut Call, a: ReadProject| c.w.ai_read_project(a),
         )
@@ -362,6 +362,7 @@ mod tests {
             "preview_symbol_import",
             "search_article_master",
             "preview_price_list",
+            "read_form",
             "read_list",
             "read_project",
         ]

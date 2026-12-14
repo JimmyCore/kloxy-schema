@@ -1,3 +1,4 @@
+mod checks;
 mod files;
 pub(crate) mod fixture;
 mod forms;

@@ -7,6 +7,7 @@ import { Choose } from "./dialogs/Choose";
 import { close, Modal, PathPick, Row } from "./dialogs/common";
 import { EditText } from "./dialogs/EditText";
 import { FormDialog } from "./dialogs/FormDialog";
+import { Gate } from "./dialogs/Gate";
 import { InsertPage } from "./dialogs/InsertPage";
 import { MovePage } from "./dialogs/MovePage";
 import { NewProject } from "./dialogs/NewProject";
@@ -32,6 +33,7 @@ export function PageDialogs() {
     case "unsaved": return <Unsaved />;
     case "choose": return <Choose />;
     case "form": return <FormDialog />;
+    case "gate": return <Gate />;
     default: return null;
   }
 }

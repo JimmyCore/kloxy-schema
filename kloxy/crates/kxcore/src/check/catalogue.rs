@@ -44,6 +44,7 @@ impl Document {
             Group::Pipes => self.pipes_run(),
             Group::Attributes => self.attributes_run(),
             Group::Devices => self.devices_run(),
+            Group::Forms => Ok(Run { gen: self.gen, findings: self.form_findings(), note: String::new() }),
         }
     }
 }

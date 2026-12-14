@@ -5,7 +5,7 @@
 //! is applied silently.
 
 use super::sidecar::{Attribute, KProject, Target};
-use kxewf::session::Session;
+use kxmodel::edit::Book;
 use kxproject::{Applied, AttributeDef, AttributeOf, Edit, EditError, Holder, Id, Location, LocationLevel, Object, ObjectId, Plant, Project, Schematic, SchematicFormat, Value, ValueType};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -110,38 +110,54 @@ fn value_text(v: &Value) -> String {
     }
 }
 
-/// What a schematic draws that the project knows by name: the header texts of its project and every plant and place it
-/// shows, from either store.
-#[derive(Clone, Debug, Default)]
-pub struct Drawn {
-    /// the project header (Pro_0 … Pro_2) as the schematic holds it
+/// What a schematic shows of the values its project keeps: its three project texts (`None`: it has none of its own)
+/// and the plants and places of its sheets and devices. Read the same from either store.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Shown {
     pub header: Option<[String; 3]>,
     pub plants: Vec<String>,
     pub places: Vec<String>,
 }
 
-impl From<Option<&Session>> for Drawn {
-    fn from(s: Option<&Session>) -> Drawn {
-        let Some(s) = s else { return Drawn::default() };
-        let mut d = Drawn { header: s.project().is_some().then(|| s.project_header()), ..Default::default() };
+impl Shown {
+    /// What the book `b` shows; `header`: its project texts, if it keeps any.
+    pub fn of(b: &mut dyn Book, header: Option<[String; 3]>) -> Shown {
+        let mut out = Shown { header, ..Shown::default() };
+        for s in b.sheets() {
+            if let Some(h) = b.open_sheet(s.number).and_then(|id| b.head(id)) {
+                out.plants.push(h.plant);
+                out.places.push(h.place);
+            }
+        }
+        for d in b.devices().devices() {
+            out.plants.push(d.plant.clone());
+            out.places.push(d.place.clone());
+        }
+        out
+    }
+
+    /// What the EWF schematic `s` shows; its project texts when it has a project file. Reads the page list, not the
+    /// sheets.
+    pub fn of_session(s: &kxewf::session::Session) -> Shown {
+        let header = s.project().is_some().then(|| s.project_header());
+        let mut out = Shown { header, ..Shown::default() };
         for g in s.page_groups() {
-            d.plants.push(g.anl);
-            d.places.push(g.ort);
+            out.plants.push(g.anl);
+            out.places.push(g.ort);
         }
-        for dev in s.devices().devices() {
-            d.plants.push(dev.plant.clone());
-            d.places.push(dev.place.clone());
+        for d in s.devices().devices() {
+            out.plants.push(d.plant.clone());
+            out.places.push(d.place.clone());
         }
-        d
+        out
     }
 }
 
 /// The facts as the schematic shows them: the attributes and names of the sidecar (a header text as the schematic
 /// holds it, so an edit by another program counts too), and every plant and place drawn, even without a name.
-pub fn schematic_values(k: &KProject, drawn: impl Into<Drawn>) -> BTreeMap<Fact, String> {
-    let drawn = drawn.into();
+pub fn schematic_values(k: &KProject, s: Option<&Shown>) -> BTreeMap<Fact, String> {
     let mut out = BTreeMap::new();
-    let header = drawn.header;
+    let header = s.and_then(|s| s.header.clone());
     for a in &k.attributes {
         let v = match (&a.target, &header) {
             (Target::Header(i), Some(h)) => h.get(*i).cloned().unwrap_or_default(),
@@ -150,8 +166,10 @@ pub fn schematic_values(k: &KProject, drawn: impl Into<Drawn>) -> BTreeMap<Fact,
         out.insert(Fact::Attribute(a.label.trim().to_string()), v.trim().to_string());
     }
     let (mut plants, mut places): (Vec<String>, Vec<String>) = (k.anlagen.keys().chain(k.functions.keys()).cloned().collect(), k.locations.keys().cloned().collect());
-    plants.extend(drawn.plants);
-    places.extend(drawn.places);
+    if let Some(s) = s {
+        plants.extend(s.plants.iter().cloned());
+        places.extend(s.places.iter().cloned());
+    }
     for code in plants.iter().map(|c| clean(c)).filter(|c| !c.is_empty()) {
         out.insert(Fact::PlantName(code.clone()), k.anlagen.get(&code).map(|n| n.trim().to_string()).unwrap_or_default());
         out.insert(Fact::PlantFunction(code.clone()), k.functions.get(&code).map(|f| clean(f)).unwrap_or_default());
@@ -189,7 +207,7 @@ pub struct Reconcile {
 }
 
 /// Compares the schematic with its project, three ways: schematic, project and what the schematic received.
-pub fn reconcile(p: &Project, k: &KProject, s: impl Into<Drawn>) -> Reconcile {
+pub fn reconcile(p: &Project, k: &KProject, s: Option<&Shown>) -> Reconcile {
     let proj = project_values(p);
     let mine = schematic_values(k, s);
     let mut out = Reconcile::default();
@@ -382,15 +400,14 @@ impl Report {
 /// Makes a new project from the project data of one schematic: its attributes, plant names and functions, places and
 /// higher locations, and every plant and place it draws. The schematic is listed at `path` (relative to the project
 /// file, with `/`) and remembers what it received, so it starts without deviations.
-pub fn take_over(k: &mut KProject, s: impl Into<Drawn>, name: &str, path: &str) -> Result<(Project, Report), EditError> {
+pub fn take_over(k: &mut KProject, s: Option<&Shown>, name: &str, path: &str) -> Result<(Project, Report), EditError> {
     let mut p = Project::new();
     let mut head = p.head().clone();
     head.name = name.to_string();
     p.apply(&Edit::SetHead(head))?;
     p.apply(&Edit::Add(Object::Schematic(Schematic { name: name.to_string(), path: path.to_string(), format: format_of(path), ..Default::default() })))?;
-    let drawn: Drawn = s.into();
     let mut report = Report::default();
-    for (fact, value) in schematic_values(k, drawn.clone()) {
+    for (fact, value) in schematic_values(k, s) {
         if matches!(fact, Fact::PlantFunction(_)) && value.is_empty() {
             continue;
         }
@@ -402,12 +419,12 @@ pub fn take_over(k: &mut KProject, s: impl Into<Drawn>, name: &str, path: &str) 
             Fact::PlaceWithin(_) => report.places += 1,
         }
     }
-    mark_received(&p, k, drawn);
+    mark_received(&p, k, s);
     Ok((p, report))
 }
 
 /// Remembers the project values of every fact the schematic shows as received.
-pub fn mark_received(p: &Project, k: &mut KProject, s: impl Into<Drawn>) {
+pub fn mark_received(p: &Project, k: &mut KProject, s: Option<&Shown>) {
     let proj = project_values(p);
     let facts: Vec<Fact> = schematic_values(k, s).into_keys().collect();
     k.received = Received { stamp: stamp(p), values: facts.into_iter().filter_map(|f| proj.get(&f).map(|v| (f, v.clone()))).collect() };

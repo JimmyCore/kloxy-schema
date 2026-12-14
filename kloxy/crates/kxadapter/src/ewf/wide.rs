@@ -7,6 +7,7 @@ use kxewf::session::{canonical_png, Logo, Session, TextLogo};
 use kxkxp::file::{AttributeRec, FieldRec, Levels, LogoRec, PathTags};
 use kxkxp::store::Project;
 use kxmodel::edit::{Book, EditError};
+use kxmodel::pipeline::CheckHistory;
 use kxmodel::{DeviceId, Devices, PlacementId};
 use kxsdk::project::sidecar::{default_attributes, schema_path, sidecar_path, Attribute, KProject, Target};
 use kxsdk::sync::{IdMap, Refusal};
@@ -157,6 +158,8 @@ pub struct WidePrints {
     pub plc: String,
     #[serde(default)]
     pub tables: String,
+    #[serde(default)]
+    pub checks: String,
 }
 
 fn print_of(bytes: &[u8]) -> String {
@@ -188,6 +191,7 @@ impl WidePrints {
             path: print_json(&project.path_settings()),
             plc: print_json(&twin_plc(project)),
             tables: print_json(&twin_tables(project)),
+            checks: print_json(project.checks()),
         }
     }
 }
@@ -222,6 +226,11 @@ pub(crate) fn levels_rec(kp: &KProject) -> Levels {
     Levels { plant_names: kp.anlagen.clone(), plant_functions: kp.functions.clone(), place_parents: kp.locations.clone() }
 }
 
+/// The runs of the check pipeline the sidecar keeps.
+fn ewf_checks(s: &Session) -> CheckHistory {
+    sidecar_of(s).and_then(|(_, kp)| kp).map(|kp| kp.checks).unwrap_or_default()
+}
+
 /// The letter profile the sidecar keeps.
 pub(crate) fn ewf_profile(s: &Session) -> String {
     sidecar_of(s).and_then(|(_, kp)| kp).map(|kp| kp.tag_profile).unwrap_or_default()
@@ -246,15 +255,17 @@ pub(crate) struct Wide<'a> {
     pub path: Option<&'a PathTags>,
     /// the sheets of the lists written as tables, by number
     pub tables: std::collections::BTreeMap<String, Vec<i64>>,
+    /// the runs of the check pipeline
+    pub checks: &'a CheckHistory,
 }
 
 impl<'a> Wide<'a> {
     pub fn of_project(p: &'a Project) -> Wide<'a> {
-        Wide { texts: p.project_texts(), attributes: p.attributes(), levels: p.levels(), profile: p.tag_profile(), path: p.path_settings(), tables: twin_tables(p) }
+        Wide { texts: p.project_texts(), attributes: p.attributes(), levels: p.levels(), profile: p.tag_profile(), path: p.path_settings(), tables: twin_tables(p), checks: p.checks() }
     }
 
-    pub fn of_data(d: &'a kxkxp::file::ProjectFile) -> Wide<'a> {
-        Wide { texts: &d.texts, attributes: d.attributes.as_deref(), levels: &d.levels, profile: &d.tag_profile, path: d.path_tags.as_ref(), tables: tables_numbers(&d.sheets, &d.tables) }
+    pub fn of_data(d: &'a kxkxp::file::ProjectFile, checks: &'a CheckHistory) -> Wide<'a> {
+        Wide { texts: &d.texts, attributes: d.attributes.as_deref(), levels: &d.levels, profile: &d.tag_profile, path: d.path_tags.as_ref(), tables: tables_numbers(&d.sheets, &d.tables), checks }
     }
 }
 
@@ -315,6 +326,7 @@ pub(crate) fn sidecar_for(w: &Wide, s: &Session) -> Option<SidecarWrite> {
     (kp.anlagen, kp.functions, kp.locations) = (w.levels.plant_names.clone(), w.levels.plant_functions.clone(), w.levels.place_parents.clone());
     kp.tag_profile = w.profile.to_string();
     kp.table_pages = w.tables.clone();
+    kp.checks = w.checks.clone();
     // the path rule is written where the EWF project does not already give the twin's state
     let mode_now = s.project().and_then(|p| p.header("bmk")).unwrap_or_default();
     if kxsdk::pathtags::ewf_settings(&mode_now, Some(&kp)).as_ref() != w.path {
@@ -425,6 +437,15 @@ pub(crate) fn take_changes(project: &mut Project, s: &mut Session, was: &WidePri
             out.taken.push("Listenblätter".into());
         }
         Change::Both => out.left.push("Die Blätter der Listen wurden in beiden Projekten geändert: kloxy behält die eigenen.".into()),
+        Change::Nothing => {}
+    }
+    let checks = ewf_checks(s);
+    match changed(&print_json(&checks), &print_json(project.checks()), &was.checks) {
+        Change::Ewf => {
+            project.set_checks(checks);
+            out.taken.push("Prüfberichte".into());
+        }
+        Change::Both => out.left.push("Die Prüfberichte wurden in beiden Projekten geändert: kloxy behält die eigenen.".into()),
         Change::Nothing => {}
     }
     let plc = ewf_plc(s, ids);

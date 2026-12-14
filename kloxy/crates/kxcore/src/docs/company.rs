@@ -80,6 +80,8 @@ pub struct CompanyInfo {
     pub macros: Vec<String>,
     /// targets for the company texts: project header 1–3
     pub header_names: Vec<String>,
+    /// the types of sheets, with their name and usual document kind class, for the table of forms
+    pub sheet_types: Vec<(kxmodel::form::SheetType, &'static str, &'static str)>,
 }
 
 impl Workspace {
@@ -292,6 +294,7 @@ impl Document {
             forms: crate::plant::pages::forms(),
             macros,
             header_names: HEADER_NAMES.iter().map(|s| s.to_string()).collect(),
+            sheet_types: kxmodel::form::SheetType::ALL.iter().map(|t| (*t, t.label(), t.usual_dcc())).collect(),
             dir: dir.display().to_string(),
             exists,
             profile,

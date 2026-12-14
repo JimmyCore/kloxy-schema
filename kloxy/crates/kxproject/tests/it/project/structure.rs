@@ -32,6 +32,30 @@ fn the_structure_of_the_sample_model_is_read_with_its_parts_and_their_places() {
 }
 
 #[test]
+fn rooms_take_area_and_height_from_quantities_and_property_sets_in_their_units() {
+    let m = ifc::read(MODEL).unwrap();
+    let by = |code: &str| m.spaces.iter().find(|s| s.code == code).unwrap();
+    let measures = |code: &str| (by(code).area_m2, by(code).height_m);
+    assert_eq!(measures("U.01"), (Some(48.25), Some(3.1)), "base quantities");
+    assert_eq!(measures("E.01"), (Some(612.5), Some(7.0)), "the net area before the gross one, a height in millimetres");
+    assert_eq!(measures("E.02"), (Some(22.0), Some(2.6)), "the common property set");
+    assert_eq!(measures("E.03"), (Some(21.5), None));
+    assert_eq!(measures("U.02"), (None, None));
+    assert_eq!(by("Z2").area_m2, Some(43.5), "a zone sums its rooms");
+    assert_eq!(by("Z1").area_m2, None, "not while one of its rooms has no area");
+
+    let mut p = Project::new();
+    let (r, _) = ifc::import(&mut p, &m).unwrap();
+    assert_eq!(r.incomplete.len(), 4, "{:?}", r.incomplete);
+    assert!(r.message().contains("4 Räume ohne Fläche oder Höhe"), "{}", r.message());
+    let (_, hall) = space(&p, "E.01");
+    assert_eq!((hall.area_m2, hall.height_m, ifc::missing_measures(hall)), (Some(612.5), Some(7.0), None));
+    assert_eq!(ifc::missing_measures(space(&p, "E.03").1), Some("Höhe fehlt"));
+    assert_eq!(ifc::missing_measures(space(&p, "U.02").1), Some("Fläche und Höhe fehlen"));
+    assert_eq!(ifc::missing_measures(space(&p, "Z1").1), None, "only rooms are asked for");
+}
+
+#[test]
 fn importing_again_updates_by_global_id_and_keeps_what_the_model_lost() {
     let mut p = Project::new();
     let (r, deltas) = ifc::import(&mut p, &ifc::read(MODEL).unwrap()).unwrap();

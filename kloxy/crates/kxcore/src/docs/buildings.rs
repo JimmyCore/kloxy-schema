@@ -19,6 +19,11 @@ pub struct SpaceRow {
     pub usage: String,
     pub address: Address,
     pub register_id: String,
+    /// net floor area in m² and clear height in m; from the IFC model when it is linked
+    pub area_m2: Option<f64>,
+    pub height_m: Option<f64>,
+    /// what a room lacks of its measures (`Höhe fehlt`), none when complete or no room
+    pub missing: Option<&'static str>,
     /// imported from an IFC model
     pub from_ifc: bool,
     /// the location of the reference designation it is (`++MZH.UG.U.01`), empty when none
@@ -87,6 +92,9 @@ pub struct SpaceIn {
     pub usage: String,
     pub address: Address,
     pub register_id: String,
+    /// taken only for a part not linked to an IFC model; a linked one follows the model
+    pub area_m2: Option<f64>,
+    pub height_m: Option<f64>,
 }
 
 /// A plant as the window edits it; cabinet and plant type stay as they are.
@@ -155,6 +163,9 @@ impl Workspace {
                 usage: s.usage.clone(),
                 address: s.address.clone(),
                 register_id: s.register_id.clone(),
+                area_m2: s.area_m2,
+                height_m: s.height_m,
+                missing: if s.ifc_guid.is_empty() { None } else { kxproject::ifc::missing_measures(s) },
                 from_ifc: !s.ifc_guid.is_empty(),
                 location: o.locations.iter().find(|(_, l)| l.space == Some(id)).map(|(_, l)| l.designation()).unwrap_or_default(),
             })
@@ -199,6 +210,10 @@ impl Workspace {
             space.usage = s.usage.trim().to_string();
             space.address = s.address;
             space.register_id = s.register_id.trim().to_string();
+            if space.ifc_guid.is_empty() {
+                space.area_m2 = s.area_m2.filter(|v| *v > 0.0);
+                space.height_m = s.height_m.filter(|v| *v > 0.0);
+            }
             let label = label(&space);
             let edit = match id {
                 Some(id) => Edit::Set(id, Object::Space(space)),

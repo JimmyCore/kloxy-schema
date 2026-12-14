@@ -481,3 +481,85 @@ pub fn change_list_pages(rev: &Revision, project: &str) -> Vec<PdfPage> {
     pages.push(PdfPage { width: w, height: h, items });
     pages
 }
+
+/// The words of `text` broken into lines of at most `width` points.
+fn wrap_text(text: &str, size: f64, width: f64) -> Vec<String> {
+    let mut lines: Vec<String> = Vec::new();
+    let mut line = String::new();
+    for word in text.split_whitespace() {
+        let next = if line.is_empty() { word.to_string() } else { format!("{line} {word}") };
+        if !line.is_empty() && kxewf::draw::text_width(&next, size) > width {
+            lines.push(std::mem::take(&mut line));
+            line = word.to_string();
+        } else {
+            line = next;
+        }
+    }
+    if !line.is_empty() {
+        lines.push(line);
+    }
+    lines
+}
+
+/// A4 pages with the check record of a released revision: the result of its check run, the reason when a red gate was
+/// passed, the steps and the findings. Empty when the revision carries no check.
+pub fn check_record_pages(rev: &Revision, project: &str) -> Vec<PdfPage> {
+    use kxmodel::pipeline::StepStatus;
+    let Some(report) = &rev.check else { return Vec::new() };
+    let (w, h) = (595.28, 841.89);
+    let mut pages: Vec<PdfPage> = Vec::new();
+    let mut items: Vec<Item> = Vec::new();
+    let mut y = h - 60.0;
+    items.push(pdf_text(50.0, y, 18.0, "Prüfbericht", true));
+    y -= 22.0;
+    items.push(pdf_text(50.0, y, 11.0, &format!("{project}, Index {}", rev.index), false));
+    y -= 18.0;
+    items.push(pdf_text(50.0, y, 10.0, &fit_text(&format!("Prüfablauf «{}»", report.pipeline), 10.0, 490.0), false));
+    y -= 22.0;
+    let result = match (report.red, &report.overridden) {
+        (false, _) => "Ergebnis: grün",
+        (true, Some(_)) => "Ergebnis: rot, trotzdem freigegeben",
+        (true, None) => "Ergebnis: rot",
+    };
+    items.push(pdf_text(50.0, y, 13.0, result, true));
+    y -= 18.0;
+    if let Some(reason) = &report.overridden {
+        items.push(pdf_text(50.0, y, 10.0, "Begründung:", true));
+        y -= 14.0;
+        for line in wrap_text(reason, 10.0, 490.0) {
+            items.push(pdf_text(50.0, y, 10.0, &line, false));
+            y -= 13.0;
+        }
+        y -= 4.0;
+    }
+    let c = &report.counts;
+    items.push(pdf_text(50.0, y, 10.0, &format!("{} Fehler, {} Warnungen, {} Hinweise", c.error, c.warning, c.info), false));
+    y -= 22.0;
+    let mut lines: Vec<(bool, String)> = Vec::new();
+    for step in &report.steps {
+        let status = match step.status {
+            StepStatus::Ran => format!("{} Fehler, {} Warnungen, {} Hinweise", step.counts.error, step.counts.warning, step.counts.info),
+            StepStatus::Off => "ausgeschaltet".to_string(),
+            StepStatus::NotRun => format!("lief nicht{}", if step.note.is_empty() { String::new() } else { format!(": {}", step.note) }),
+        };
+        lines.push((true, format!("{}: {status}", step.name)));
+        for f in &step.found {
+            let at = if f.page > 0 { format!("Blatt {}: ", f.page) } else { String::new() };
+            lines.push((false, format!("{at}{}", f.text)));
+        }
+        if step.counts.total() as usize > step.found.len() {
+            lines.push((false, format!("und {} weitere", step.counts.total() as usize - step.found.len())));
+        }
+    }
+    for (bold, text) in lines {
+        if y < 60.0 {
+            pages.push(PdfPage { width: w, height: h, items: std::mem::take(&mut items) });
+            y = h - 60.0;
+        }
+        let (x, size, width) = if bold { (50.0, 10.0, 490.0) } else { (64.0, 9.0, 476.0) };
+        items.push(pdf_text(x, y, size, &fit_text(&text, size, width), bold));
+        y -= if bold { 15.0 } else { 12.0 };
+    }
+    pages.push(PdfPage { width: w, height: h, items });
+    pages
+}

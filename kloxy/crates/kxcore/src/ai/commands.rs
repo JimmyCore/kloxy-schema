@@ -250,6 +250,7 @@ impl Workspace {
                 let standard = self.doc.std_load();
                 let unsaved = self.doc.is_dirty();
                 let gate = self.doc.session.is_none().then(|| self.doc.gate(standard.as_ref()));
+                let sheet_forms = self.doc.assigned_forms();
                 let mut ctx = ToolCtx {
                     session: &mut self.doc.session,
                     kloxy: &mut self.doc.kloxy,
@@ -269,6 +270,7 @@ impl Workspace {
                     hand_tags: Vec::new(),
                     standard,
                     layout: None,
+                    sheet_forms,
                 };
                 ctx.ensure_proposal()?;
                 self.doc.proposal.started_unsaved = unsaved;

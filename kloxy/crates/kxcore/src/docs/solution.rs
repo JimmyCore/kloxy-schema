@@ -85,30 +85,24 @@ impl Document {
         self.kp.as_mut().expect("the sidecar was just made")
     }
 
-    /// What the open schematic draws that its project knows by name, from either store.
-    fn drawn(&self) -> so::Drawn {
-        if self.session.is_some() {
-            return so::Drawn::from(self.session.as_ref());
-        }
-        let (mut plants, mut places) = (Vec::new(), Vec::new());
-        for n in self.page_nums() {
-            if let Some(h) = self.sheet_id(n).and_then(|id| self.book()?.head(id)) {
-                plants.push(h.plant);
-                places.push(h.place);
+    /// What the open schematic shows of its project values, on either store.
+    fn shown(&mut self) -> Option<so::Shown> {
+        match (self.session.as_ref(), self.kloxy.as_mut()) {
+            (Some(s), _) => Some(so::Shown::of_session(s)),
+            (None, Some(k)) => {
+                let texts = k.folder.data.project.texts.clone();
+                Some(so::Shown::of(k, Some(texts)))
             }
+            _ => None,
         }
-        for d in self.devices().devices() {
-            plants.push(d.plant.clone());
-            places.push(d.place.clone());
-        }
-        so::Drawn { header: None, plants, places }
     }
 
     fn reconcile(&mut self) -> Reconcile {
         let Some(link) = &self.project else { return Reconcile::default() };
         let project = link.project.clone();
         let kp = self.sidecar().clone();
-        so::reconcile(&project, &kp, self.drawn())
+        let shown = self.shown();
+        so::reconcile(&project, &kp, shown.as_ref())
     }
 
     pub(crate) fn save_project(&self) -> Result<(), String> {
@@ -223,10 +217,9 @@ impl Workspace {
         }
         let name = stem(&path);
         self.doc.sidecar();
-        let doc = &mut self.doc;
-        let drawn = doc.drawn();
-        let kp = doc.kp.as_mut().expect("the sidecar was just made");
-        let made = so::take_over(kp, drawn, &name, &file_name(&path));
+        let shown = self.doc.shown();
+        let kp = self.doc.kp.as_mut().expect("the sidecar was just made");
+        let made = so::take_over(kp, shown.as_ref(), &name, &file_name(&path));
         let (project, report) = match made {
             Ok(x) => x,
             Err(e) => return out(self, false, format!("Das Projekt konnte nicht angelegt werden: {e}"), vec![]),
@@ -291,9 +284,8 @@ impl Workspace {
         let joined = self.take_updates_here(&r).map(|_| {
             // what matches now counts as received; what differs stays a deviation
             let project = self.doc.project.as_ref().map(|l| l.project.clone()).expect("linked above");
-            let doc = &mut self.doc;
-            let drawn = doc.drawn();
-            so::mark_received(&project, doc.kp.get_or_insert_with(KProject::default), drawn);
+            let shown = self.doc.shown();
+            so::mark_received(&project, self.doc.kp.get_or_insert_with(KProject::default), shown.as_ref());
             self.doc.save_sidecar();
         });
         if let Err(e) = joined {

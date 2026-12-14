@@ -60,7 +60,30 @@ export interface CompanyProfile {
   logo_image: string | null;
   form: string | null;
   auto_apply: boolean;
+  sheet_types?: SheetTypeRule[];
   [rest: string]: unknown;
+}
+
+export type SheetType =
+  | "cover"
+  | "contents"
+  | "revisions"
+  | "legend"
+  | "overview"
+  | "circuit"
+  | "principle"
+  | "cabinet"
+  | "plc_overview"
+  | "terminal_plan"
+  | "cable_plan"
+  | "parts_list"
+  | "list";
+
+/** The form and document kind class a type of sheet takes; empty values take the defaults. */
+export interface SheetTypeRule {
+  sheet: SheetType;
+  form?: string | null;
+  dcc?: string;
 }
 
 export interface CompanyInfo {
@@ -71,6 +94,8 @@ export interface CompanyInfo {
   forms: FormInfo[];
   macros: string[];
   header_names: string[];
+  /** type, name, usual document kind class */
+  sheet_types: [SheetType, string, string][];
 }
 
 // ---------------------------------------------------------------- Übersetzen
@@ -325,6 +350,8 @@ export const proj = {
   documents: () => invoke<DocumentsOut>("documents"),
   documentsSync: () => invoke<CommandOut>("documents_sync"),
   documentSet: (id: string, document: DocumentIn) => invoke<CommandOut>("document_set", { id, document }),
+  documentAdd: (document: DocumentIn) => invoke<CommandOut>("document_add", { document }),
+  documentRemove: (id: string) => invoke<CommandOut>("document_remove", { id }),
   issueNew: (to: string, purpose: Purpose, documents: string[]) => invoke<CommandOut>("issue_new", { to, purpose, documents }),
   issueRemove: (id: string) => invoke<CommandOut>("issue_remove", { id }),
 
@@ -373,7 +400,7 @@ export const proj = {
   revRecover: () => invoke<RevOut>("rev_recover"),
   revAdvance: () => invoke<RevOut>("rev_advance"),
   revRefresh: () => invoke<RevOut>("rev_refresh"),
-  revRelease: () => invoke<RevOut>("rev_release"),
+  revRelease: (reason?: string) => invoke<RevOut>("rev_release", { reason }),
   revWriteFields: (includeOpen: boolean) => invoke<RevOut>("rev_write_fields", { includeOpen }),
   revAddManual: (page: number, text: string) => invoke<RevOut>("rev_add_manual", { page, text }),
   revEdit: (id: string, edit: { title?: string; date?: string; author?: string; entries?: ChangeRec[] }) => invoke<RevOut>("rev_edit", { id, edit }),

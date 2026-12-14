@@ -346,6 +346,9 @@ pub enum Edit {
     /// The cable core that carries the conductor `conductor` (any of its pieces); `None` takes it off. EWF draws a core
     /// as a core symbol on the conductor and refuses this.
     SetCore { sheet: SheetId, conductor: ElementId, core: Option<crate::CoreRef> },
+    /// The colour of the conductor `conductor` (any of its pieces) as a person chose it; `None` takes the choice off, and
+    /// the potential gives the colour again. EWF has no place for it and refuses this.
+    SetConductorColor { sheet: SheetId, conductor: ElementId, color: Option<crate::CoreColor> },
     /// Links the PLC box `view` (any of its parts) with the channel row `row`, which may lie on another sheet: the box
     /// takes the tag of the row's card, its address, texts and terminals, each shows where the other is. Earlier partners
     /// of both are released. With `None` the box or channel row `view` is released from its partner (a box loses what it
@@ -365,6 +368,9 @@ pub enum Edit {
     /// tag, the location of the main symbol with a slash, the article, a numbered text) and stands with its lower left
     /// corner at `at`. A field the symbol has already is left as it is.
     AddFields { sheet: SheetId, view: ElementId, fields: Vec<NewField> },
+    /// What the data field `field` of the form shows on this sheet (a value of the field catalog, a fact of the book,
+    /// or a field the person fills in). Its text follows when the fields are filled next.
+    FieldKey { sheet: SheetId, field: ElementId, key: crate::form::FieldKey },
 }
 
 /// A text field to add to a symbol: which one (tag, location, article or numbered text 1 to 3), where and how big.
@@ -413,8 +419,10 @@ impl Edit {
             | Edit::AddFields { sheet, .. }
             | Edit::SetLock { sheet, .. }
             | Edit::SetCore { sheet, .. }
+            | Edit::SetConductorColor { sheet, .. }
             | Edit::LinkChannel { sheet, .. }
-            | Edit::SeatChannel { sheet, .. } => *sheet,
+            | Edit::SeatChannel { sheet, .. }
+            | Edit::FieldKey { sheet, .. } => *sheet,
         }
     }
 }
@@ -709,6 +717,7 @@ mod tests {
             Edit::LinkPrinciple { sheet: s, view: e, master: crate::PlacementId::from_i64(4) },
             Edit::UnlinkPrinciple { sheet: s, view: e },
             Edit::AddFields { sheet: s, view: e, fields: vec![NewField { field: Field::Tag, at: [0.0, 0.0], size: 9.0 }] },
+            Edit::FieldKey { sheet: s, field: e, key: crate::form::FieldKey::Free },
         ];
         assert!(all.iter().all(|x| x.sheet() == s));
     }

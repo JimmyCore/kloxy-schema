@@ -40,6 +40,8 @@ export interface DesigOut {
   current: string;
   profiles: [string, string][];
   issues: DesigIssue[];
+  /** Befunde der Dokumentregeln: Blattfolge, Dokumentarten, Felder im Schriftfeld */
+  documents: Finding[];
   gen: number;
 }
 

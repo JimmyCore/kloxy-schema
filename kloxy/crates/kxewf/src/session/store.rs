@@ -437,6 +437,10 @@ impl Book for Session {
 /// Why an EWF project refuses a cable without a sheet.
 pub const EWF_CORES: &str = "In EWF-Projekten zeigt ein Adersymbol auf dem Leiter, welche Ader ihn führt: die Ader als Angabe am Leiter geht nur in kloxy-Projekten.";
 
+/// Why an EWF project refuses the colour of a conductor.
+pub const EWF_CONDUCTOR_COLORS: &str =
+    "In EWF-Projekten hat ein Leiter nur die Strichfarbe der Zeichnung: die gewählte Leiterfarbe als Angabe am Leiter geht nur in kloxy-Projekten. Die Ader eines Kabels lässt sich einfärben.";
+
 pub const EWF_CABLES: &str = "In EWF-Projekten steht ein Kabel als Kabelsymbol auf einem Blatt: Kabel in der Liste anlegen, ändern oder löschen geht nur in kloxy-Projekten.";
 
 /// Undo steps of a session are its transactions (the state before, light) and the deltas between them.
@@ -705,6 +709,7 @@ impl Store for Session {
                 self.set_user_lock(num, ids, *on);
             }
             Edit::SetCore { .. } => return Err(EditError::Refused(EWF_CORES.into())),
+            Edit::SetConductorColor { .. } => return Err(EditError::Refused(EWF_CONDUCTOR_COLORS.into())),
             Edit::LinkChannel { view, row, .. } => {
                 let m = self.model_of(num, sheet)?;
                 let place = m.group_of(*view).and_then(|d| d.placement).ok_or(EditError::WrongElement(*view, "kein Teil eines Geräts"))?;
@@ -729,6 +734,18 @@ impl Store for Session {
                 self.all_there(num, &[*view])?;
                 let sub = self.placement_of_part(num, sheet, *view)?;
                 self.unlink_sub(sub).map_err(EditError::Refused)?;
+            }
+            Edit::FieldKey { field, key, .. } => {
+                let m = self.model_of(num, sheet)?;
+                self.all_there(num, &[*field])?;
+                if !m.form_items.iter().any(|f| f.id == *field && matches!(f.kind, kxmodel::FormKind::Field(_))) {
+                    return Err(EditError::WrongElement(*field, "kein Feld des Formulars"));
+                }
+                let slot = self.doc(num).and_then(|d| d.slot_of(field.as_u32())).ok_or(EditError::NoElement(*field))?;
+                let doc: Option<&mut crate::doc::Doc> = self.doc_mut(num);
+                if let Some(o) = doc.and_then(|d| d.objects.get_mut(slot)) {
+                    o.set_field_key(&key.code());
+                }
             }
             Edit::AddFields { view, fields, .. } => {
                 self.all_there(num, &[*view])?;

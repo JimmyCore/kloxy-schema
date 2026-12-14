@@ -1,5 +1,5 @@
-// Window «Dokumente und Planversand»: a document per sheet with number, revision and release, and what each party
-// holds of it. Documents are chosen with the boxes and issued to a party; a revision that is newer than the issued
+// Window «Dokumente und Planversand»: a document per sheet with number, revision and release, documents without a
+// sheet (reports, function descriptions) held the same way, and what each party holds of them. Documents are chosen with the boxes and issued to a party; a revision that is newer than the issued
 // one shows as outdated. Every change is one undo step.
 
 import { useEffect, useState } from "react";
@@ -23,11 +23,11 @@ export function DocumentsPanel() {
   const [note, setNote] = useState("");
   const { err, setErr, busy, run } = useAction();
 
-  const load = async (keep: string | null) => {
+  const load = async (keep: string | null, last = false) => {
     const d = await proj.documents();
     setData(d);
     if (!to && d.parties[0]) setTo(d.parties[0][0]);
-    const pick = keep && d.documents.some((x) => x.id === keep) ? keep : (d.documents[0]?.id ?? null);
+    const pick = last ? (d.documents[d.documents.length - 1]?.id ?? null) : keep && d.documents.some((x) => x.id === keep) ? keep : (d.documents[0]?.id ?? null);
     setCur(pick);
     const row = d.documents.find((x) => x.id === pick);
     setDraft(row ? documentIn(row) : null);
@@ -38,14 +38,15 @@ export function DocumentsPanel() {
     return onFocus(["document", "issue"], (id) => void run(() => load(id)));
   }, []);
 
-  const change = (f: () => Promise<CommandOut>, keep: string | null = cur) =>
+  const change = (f: () => Promise<CommandOut>, keep: string | null = cur, last = false) =>
     run(async () => {
       const r = await f();
       await afterChange(r);
       setNote(r.ok ? r.message : "");
       if (!r.ok) setErr(r.message);
-      await load(keep);
+      await load(keep, last && r.ok);
     });
+  const blank: DocumentIn = { number: "", title: "Neues Dokument", kind: "report", dcc: "", revision: "", release: "draft" };
 
   const docs = data?.documents ?? [];
   const row = docs.find((d) => d.id === cur);
@@ -96,6 +97,9 @@ export function DocumentsPanel() {
               <Btn disabled={busy} title="Ein Dokument je Blatt des offenen Schemas; Titel, Anlage und Revision folgen dem Blatt" onClick={() => void change(() => proj.documentsSync())}>
                 Blätter abgleichen
               </Btn>
+              <Btn disabled={busy} title="Ein Dokument ohne Blatt, etwa ein Bericht oder Funktionsbeschrieb; es wird wie ein Blatt geführt und versendet" onClick={() => void change(() => proj.documentAdd(blank), cur, true)}>
+                Dokument ohne Blatt
+              </Btn>
               <Btn disabled={busy} onClick={() => setChosen(chosen.length === docs.length ? [] : docs.map((d) => d.id))}>
                 {chosen.length === docs.length && docs.length > 0 ? "Keines wählen" : "Alle wählen"}
               </Btn>
@@ -142,6 +146,20 @@ export function DocumentsPanel() {
                     {field("Dokumentart (DCC)", draft.dcc, (v) => set({ dcc: v }))}
                   </div>
                   <div>
+                    {row.kind !== "sheet" && (
+                      <label className="sg-bld-row">
+                        <span>Art</span>
+                        <select className="sg-input" value={draft.kind} aria-label="Art" onChange={(e) => set({ kind: e.target.value as DocumentIn["kind"] })}>
+                          {data.kinds
+                            .filter(([k]) => k !== "sheet")
+                            .map(([k, l]) => (
+                              <option key={k} value={k}>
+                                {l}
+                              </option>
+                            ))}
+                        </select>
+                      </label>
+                    )}
                     {field("Revision", draft.revision, (v) => set({ revision: v }), row.kind !== "sheet")}
                     <label className="sg-bld-row">
                       <span>Stand</span>
@@ -153,6 +171,11 @@ export function DocumentsPanel() {
                         ))}
                       </select>
                     </label>
+                    {row.kind !== "sheet" && (
+                      <Btn danger disabled={busy} title="Ein verschicktes Dokument bleibt im Planversand" onClick={() => window.confirm(`Dokument ${row.title} entfernen?`) && void change(() => proj.documentRemove(row.id), null)}>
+                        Dokument entfernen
+                      </Btn>
+                    )}
                   </div>
                 </div>
               </>

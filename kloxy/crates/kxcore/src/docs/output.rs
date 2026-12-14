@@ -3,13 +3,20 @@
 //! checked.
 
 use crate::workspace::{Document, Workspace};
+use kxmodel::pipeline::Trigger;
 use kxrender::output as ro;
 use std::path::{Path, PathBuf};
 
 impl Workspace {
-    /// Writes one page (`page`) or all pages as PDF. Returns the number of pages.
+    /// Writes one page (`page`) or all pages as PDF. Returns the number of pages. A red check gate stops it.
     pub fn export_pdf(&mut self, path: &Path, page: Option<i64>) -> Result<usize, String> {
+        self.export_pdf_with(path, page, None)
+    }
+
+    /// [`Workspace::export_pdf`] with the reason a red check gate is passed.
+    pub fn export_pdf_with(&mut self, path: &Path, page: Option<i64>, reason: Option<&str>) -> Result<usize, String> {
         crate::docs::projdata::path_guard(self, &path.to_string_lossy())?;
+        self.doc.check_gate(Trigger::Pdf, reason)?;
         let nums = match page {
             Some(p) => vec![p],
             None => self.doc.all_page_nums(),
@@ -125,8 +132,16 @@ impl Document {
         out
     }
 
-    /// Printing: opens a temporary PDF file in the default program (print there).
-    pub fn print_pdf(&mut self, page: Option<i64>) -> Result<PathBuf, String> {
+    /// Printing: opens a temporary PDF file in the default program (print there). A red check gate stops it.
+    pub fn print_pdf(&mut self, page: Option<i64>, reason: Option<&str>) -> Result<PathBuf, String> {
+        let path = self.print_file(page, reason)?;
+        ro::open_with_system(&path).map_err(|e| format!("PDF konnte nicht geöffnet werden: {e}"))?;
+        Ok(path)
+    }
+
+    /// The temporary PDF file for printing, passed the check gate; it is not opened.
+    pub fn print_file(&mut self, page: Option<i64>, reason: Option<&str>) -> Result<PathBuf, String> {
+        self.check_gate(Trigger::Print, reason)?;
         let nums = match page {
             Some(p) => vec![p],
             None => self.all_page_nums(),
@@ -134,7 +149,6 @@ impl Document {
         let bytes = self.pdf_bytes(&nums)?;
         let path = std::env::temp_dir().join(format!("kloxy-druck-{}", self.default_output_name(page, "pdf")));
         std::fs::write(&path, bytes).map_err(|e| format!("Druckdatei: {e}"))?;
-        ro::open_with_system(&path).map_err(|e| format!("PDF konnte nicht geöffnet werden: {e}"))?;
         Ok(path)
     }
 }

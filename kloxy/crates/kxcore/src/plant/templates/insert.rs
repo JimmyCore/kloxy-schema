@@ -42,7 +42,7 @@ impl Workspace {
     fn place_template(&mut self, num: i64, template: &SheetTemplate, title: &str) -> Result<DrawingPlaced, String> {
         let fallback = match template.form {
             Some(_) => None,
-            None => self.doc.default_form().and_then(|f| st::read_form(&f).ok()),
+            None => self.doc.form_for(kxmodel::form::SheetType::Circuit).and_then(|f| st::read_form(&f).ok()),
         };
         let wanted = template.kind.filter(|k| *k != FileKind::List);
         let placed = if self.doc.session.is_none() {

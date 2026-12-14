@@ -13,7 +13,7 @@ mod document;
 mod edit;
 mod history;
 mod pages;
-mod potentials;
+pub(crate) mod potentials;
 mod proposal_slot;
 mod saving;
 mod selection;
@@ -74,6 +74,8 @@ pub struct Flags {
     pub tag_rule: bool,
     /// pattern of the path rule as it applies (default filled in)
     pub tag_pattern: String,
+    /// the result of the last check run kept with the project
+    pub check: Option<crate::check::pipeline::CheckState>,
 }
 
 /// Cache of the locked objects of a page: page, revision, object set.
@@ -275,6 +277,7 @@ impl Workspace {
             sel_units: self.sel_units(),
             tag_rule: self.doc.tag_rule_on(),
             tag_pattern: self.doc.tag_pattern(),
+            check: self.doc.check_state(),
         }
     }
 

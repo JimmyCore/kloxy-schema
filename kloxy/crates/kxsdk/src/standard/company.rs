@@ -34,6 +34,21 @@ pub struct CompanyProfile {
     /// templates of the text groups at principle symbols (`None`: [`crate::principle::label::starter_templates`])
     #[serde(skip_serializing_if = "Option::is_none")]
     pub princ_templates: Option<Vec<crate::principle::label::PrincipleTemplate>>,
+    /// the form and the document kind class of each type of sheet; a type not listed takes `form` and its usual class
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub sheet_types: Vec<SheetTypeRule>,
+}
+
+/// The form and the document kind class (IEC 61355) a type of sheet takes.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SheetTypeRule {
+    pub sheet: kxmodel::form::SheetType,
+    /// `None`: the standard form
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub form: Option<PathBuf>,
+    /// empty: the usual class of the type
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub dcc: String,
 }
 
 impl Default for CompanyProfile {
@@ -54,11 +69,22 @@ impl Default for CompanyProfile {
             auto_apply: false,
             labels: None,
             princ_templates: None,
+            sheet_types: Vec::new(),
         }
     }
 }
 
 impl CompanyProfile {
+    /// The form a new sheet of type `sheet` takes: its own, else the standard form; `None` when neither is set.
+    pub fn form_for(&self, sheet: kxmodel::form::SheetType) -> Option<&PathBuf> {
+        self.sheet_types.iter().find(|r| r.sheet == sheet).and_then(|r| r.form.as_ref()).or(self.form.as_ref())
+    }
+
+    /// The document kind class of a sheet of type `sheet`: the company's, else the usual one.
+    pub fn dcc_for(&self, sheet: kxmodel::form::SheetType) -> String {
+        self.sheet_types.iter().find(|r| r.sheet == sheet).map(|r| r.dcc.trim()).filter(|d| !d.is_empty()).unwrap_or(sheet.usual_dcc()).to_string()
+    }
+
     pub fn load(dir: &Path) -> Option<CompanyProfile> {
         let text = std::fs::read_to_string(crate::files::company_file(dir)).ok()?;
         serde_json::from_str(&text).ok()

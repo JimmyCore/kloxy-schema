@@ -77,6 +77,8 @@ pub struct ToolCtx<'a> {
     pub standard: Option<crate::standard::drawing::Standard>,
     /// page layout of the project (height per device kind): the drawing tools place symbols on it; `None` = free as given
     pub layout: Option<crate::standard::sheet_layout::Aufbau>,
+    /// the forms the company standard gives types of sheets: a new sheet of that type takes its form
+    pub sheet_forms: Vec<(kxmodel::form::SheetType, PathBuf)>,
 }
 
 /// One hit of the symbol search for the model: id, name, kind, trade group, own library.
@@ -275,10 +277,16 @@ pub fn tools<'a>() -> Vec<Spec<'a, ToolCtx<'a>>> {
         ).word("Anlagen lesen"),
         Spec::new(
             "add_page",
-            "Legt ein neues, leeres Blatt an (Vorschlag) – mit dem Formular (Rahmen, Schriftfeld) eines bestehenden Blatts. Danach arbeiten alle Zeichenwerkzeuge auf dem neuen Blatt. Liefert Nummer, Papier und Zeichenrahmen.",
+            "Legt ein neues, leeres Blatt an (Vorschlag) – mit dem Formular, das der Firmenstandard der Blattart gibt, sonst mit dem eines bestehenden Blatts (like_page). Danach arbeiten alle Zeichenwerkzeuge auf dem neuen Blatt. Liefert Nummer, Papier, Zeichenfläche und Pfade.",
             Need::Draw,
             add_page,
         ).word("Neues Blatt"),
+        Spec::new(
+            "read_form",
+            "Liest das Formular eines Blatts: Papier, Zeichenfläche (nur dort zeichnen), Pfade (erster, Anzahl, Breite, linker Rand), die Felder des Schriftfelds mit ihrem Inhalt und welche Pflichtfelder nach ISO 7200 fehlen.",
+            Need::Any,
+            read_form,
+        ).word("Formular lesen"),
         Spec::new(
             "copy_pages",
             "Kopiert ganze Blätter in EINEM Aufruf (Vorschlag): eine ganze Anlage ('plant': 'H12', 'new_plant': 'H13') oder einzelne Blätter ('pages'). Alle Texte, AKS und Titel bekommen den neuen Namen, Kennzeichen folgen den neuen Blattnummern, Netzschienen werden verknüpft. Ziel: der nächste freie Zehnerblock oder 'start'. Nimm das für 'mach H13 gleich wie H12' statt nachzuzeichnen.",

@@ -416,8 +416,8 @@ fn the_settings_of_the_path_rule_are_written_back_as_ewf_writes_them() {
     assert!(a.ok && b.ok, "{} / {}", a.message, b.message);
 }
 
-/// A tag set by hand stays against the path rule: the project file of the twin names the device as EWF does. (The tag
-/// itself is a sheet matter, which EWF enters as a new tag record and the twin as a changed one.)
+/// A tag set by hand stays against the path rule: the project file of the twin names the device as EWF does. A device
+/// only this symbol shows keeps its record, and so its id, under the new tag in both.
 #[test]
 fn a_tag_set_by_hand_is_fixed_in_the_project_file_as_on_ewf() {
     let _settings = SettingsHere::enter();

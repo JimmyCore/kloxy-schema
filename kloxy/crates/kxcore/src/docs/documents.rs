@@ -108,6 +108,18 @@ fn read_book(b: &mut dyn Book) -> Vec<(i64, SheetId, HeadData)> {
 }
 
 impl Workspace {
+    /// Hands the values of the project file to the store, for the data fields of the forms (`kx:<path>`); without a
+    /// project those fields keep what they show.
+    pub(crate) fn sync_field_data(&mut self) {
+        let sheets: Vec<(i64, SheetId)> = if self.doc.project.is_some() { self.book_sheets().into_iter().map(|(n, id, _)| (n, id)).collect() } else { Vec::new() };
+        let data = self.doc.project.as_ref().map(|l| std::sync::Arc::new(kxdocs::lists::field_data(&l.project, l.schematic, |id| sheets.iter().find(|s| s.1 == id).map(|s| s.0))));
+        if let Some(s) = self.doc.session.as_mut() {
+            s.field_data = data;
+        } else if let Some(k) = self.doc.kloxy.as_mut() {
+            k.field_data = data;
+        }
+    }
+
     fn book_sheets(&mut self) -> Vec<(i64, SheetId, HeadData)> {
         match (self.doc.session.as_mut(), self.doc.kloxy.as_mut()) {
             (Some(s), _) => read_book(s),
@@ -172,10 +184,31 @@ impl Workspace {
         }
     }
 
+    /// The document kind class each sheet suggests, by number: the one the company standard gives its type, else the
+    /// usual one.
+    fn sheet_dccs(&self) -> std::collections::HashMap<i64, String> {
+        let company = kxsdk::standard::company::CompanyProfile::load(&crate::docs::projdata::company_dir()).unwrap_or_default();
+        let lists: std::collections::HashMap<i64, String> = self.doc.list_overview().sheets.into_iter().map(|s| (s.page, s.kind)).collect();
+        self.doc
+            .page_nums()
+            .into_iter()
+            .map(|n| {
+                let kind = match self.doc.model(n).map(|m| m.kind.value) {
+                    _ if self.doc.is_principle_sheet(n) => kxmodel::SheetKind::Principle,
+                    Some(k) => k,
+                    None => kxmodel::SheetKind::Electrical,
+                };
+                (n, company.dcc_for(kxmodel::form::SheetType::of(kind, lists.get(&n).map(String::as_str))))
+            })
+            .collect()
+    }
+
     /// Makes a document of every sheet of the open schematic that has none, and lets the others follow their sheet
-    /// (title, plant, revision); release and issues stay. One undo step.
+    /// (title, plant, revision); release and issues stay. A document without a kind class gets the one its sheet
+    /// suggests. One undo step.
     pub fn documents_sync(&mut self) -> CommandOut {
         let sheets = self.book_sheets();
+        let dccs = self.sheet_dccs();
         let Some(schematic) = self.doc.project.as_ref().map(|l| l.schematic) else {
             return out(self, false, "Das Schema gehört zu keinem Projekt: erst ein Projekt anlegen oder das Schema einem Projekt hinzufügen.", vec![]);
         };
@@ -185,18 +218,22 @@ impl Workspace {
             for (number, sheet, head) in &sheets {
                 let found = p.objects().documents.iter().find(|(_, d)| d.schematic == Some(schematic) && d.sheet == Some(*sheet)).map(|(id, d)| (id, d.clone()));
                 let (title, plant, revision) = (head.title.trim().to_string(), plant_of(p, &head.plant), revision_of(&head.index));
+                let dcc = dccs.get(number).cloned().unwrap_or_default();
                 match found {
                     None => {
-                        let d = Document { number: number.to_string(), title, kind: DocumentKind::Sheet, schematic: Some(schematic), sheet: Some(*sheet), plant, revision, ..Document::default() };
+                        let d = Document { number: number.to_string(), title, kind: DocumentKind::Sheet, dcc, schematic: Some(schematic), sheet: Some(*sheet), plant, revision, ..Document::default() };
                         deltas.push(p.apply(&Edit::Add(Object::Document(d))).map_err(|e| e.to_string())?.delta);
                         added += 1;
                     }
                     Some((id, mut d)) => {
-                        let now = (d.title.clone(), d.plant, d.revision.clone());
+                        let now = (d.title.clone(), d.plant, d.revision.clone(), d.dcc.clone());
                         d.title = title;
                         d.plant = plant;
                         d.revision = revision;
-                        if now != (d.title.clone(), d.plant, d.revision.clone()) {
+                        if d.dcc.is_empty() {
+                            d.dcc = dcc;
+                        }
+                        if now != (d.title.clone(), d.plant, d.revision.clone(), d.dcc.clone()) {
                             deltas.push(p.apply(&Edit::Set(id.into(), Object::Document(d))).map_err(|e| e.to_string())?.delta);
                             changed += 1;
                         }
@@ -225,6 +262,40 @@ impl Workspace {
             let name = d.name();
             let delta = p.apply(&Edit::Set(id, Object::Document(d))).map_err(|e| e.to_string())?.delta;
             Ok((vec![delta], format!("Dokument {name} gespeichert.")))
+        })
+    }
+
+    /// Adds a document without a sheet (a report, a function description), held like a sheet: number, revision,
+    /// release and issues. One undo step.
+    pub fn document_add(&mut self, x: DocumentIn) -> CommandOut {
+        self.project_change(|p| {
+            let title = x.title.trim().to_string();
+            if title.is_empty() && x.number.trim().is_empty() {
+                return Err("Ein Dokument braucht eine Nummer oder einen Titel.".into());
+            }
+            let kind = if x.kind == DocumentKind::Sheet { DocumentKind::Report } else { x.kind };
+            let d = Document { number: x.number.trim().to_string(), title, kind, dcc: x.dcc.trim().to_string(), revision: x.revision.trim().to_string(), release: x.release, ..Document::default() };
+            let name = d.name();
+            let delta = p.apply(&Edit::Add(Object::Document(d))).map_err(|e| e.to_string())?.delta;
+            Ok((vec![delta], format!("Dokument {name} angelegt.")))
+        })
+    }
+
+    /// Removes a document without a sheet; one of a sheet goes with its sheet. An issued document stays in the record
+    /// of its issues and is refused. One undo step.
+    pub fn document_remove(&mut self, id: ObjectId) -> CommandOut {
+        self.project_change(|p| {
+            let did = document_id(id)?;
+            let d = p.objects().documents.get(did).ok_or("Dieses Dokument gibt es nicht mehr.")?;
+            if d.sheet.is_some() {
+                return Err("Ein Dokument eines Blatts geht mit seinem Blatt.".into());
+            }
+            if p.objects().issues.iter().any(|(_, i)| i.items.iter().any(|it| it.document == did)) {
+                return Err(format!("{} ist verschickt worden und bleibt im Planversand.", d.name()));
+            }
+            let name = d.name();
+            let delta = p.apply(&Edit::Remove(id)).map_err(|e| e.to_string())?.delta;
+            Ok((vec![delta], format!("Dokument {name} entfernt.")))
         })
     }
 

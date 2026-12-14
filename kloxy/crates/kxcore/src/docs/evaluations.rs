@@ -98,7 +98,6 @@ impl Document {
         let project = self.project.as_ref().map(|l| l.project.clone());
         let sources = lists::Sources { plant: kp.as_ref(), articles: paths, project: project.as_ref() };
         Ok(match def.subject().map_err(|e| e.to_string())? {
-            Subject::Object(k) if k != kxproject::ObjectKind::AttributeDef => lists::project_records(project.as_ref().ok_or(lists::NO_PROJECT_FILE)?, k),
             Subject::Device => {
                 let index = kxmodel::ProjectIndex::build(self.sheet_models().into_iter().map(|(_, n, m)| (n, m)).collect());
                 let places = self.page_nums().into_iter().map(|n| (n, self.plant_and_place(n).1)).collect();
@@ -119,7 +118,7 @@ impl Document {
                 let typed = lists::typed_cables(&self.devices(), sources);
                 let cons = self.connections()?;
                 let assigned = self.assigned_cores(&cons);
-                lists::core_records(&self.cable_cores(&kxsdk::project::sidecar::core_overrides(kp.as_ref())), &typed, &assigned)
+                lists::core_records(&self.cable_cores(&self.core_overrides()), &typed, &assigned)
             }
             Subject::Conductor => lists::conductor_records(&self.connections()?),
             Subject::DataPoint => {
@@ -128,6 +127,7 @@ impl Document {
             }
             Subject::Terminal => lists::terminal_records(self.store().ok_or(ev::NOT_A_PROJECT)?, kxewf::session::listrows::TerminalOrder::Strip),
             Subject::SheetFunction => lists::sheet_function_records(self.store().ok_or(ev::NOT_A_PROJECT)?, &self.level_names().anlagen),
+            s @ (Subject::Object(_) | Subject::IssuedDoc | Subject::OfferPosition) => lists::project_subject_records(project.as_ref().ok_or(lists::NO_PROJECT_FILE)?, s)?,
             other => return Err(format!("Listen über «{}» gibt es noch nicht.", other.label())),
         })
     }

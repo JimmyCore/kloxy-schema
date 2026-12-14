@@ -4,6 +4,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   companyHint,
+  sheetRule,
+  withSheetRule,
   dataHint,
   dataRows,
   effectivePattern,
@@ -165,4 +167,14 @@ test("settings changes list only what differs", () => {
     ["kabel", "fortlaufend"],
   ]);
   assert.deepEqual(settingsChanges(settings({ tag_reorder: true }), settings()), [["index", "stabil"]]);
+});
+
+test("a sheet type keeps only a rule that says something", () => {
+  const rules = withSheetRule([], { sheet: "terminal_plan", form: "Klemmen.ewp", dcc: "" });
+  assert.deepEqual(sheetRule(rules, "terminal_plan"), { sheet: "terminal_plan", form: "Klemmen.ewp", dcc: "" });
+  assert.deepEqual(sheetRule(rules, "cover"), { sheet: "cover", form: null, dcc: "" });
+  const changed = withSheetRule(rules, { sheet: "terminal_plan", form: "Klemmen.ewp", dcc: "EMA" });
+  assert.equal(changed.length, 1);
+  assert.equal(changed[0].dcc, "EMA");
+  assert.deepEqual(withSheetRule(changed, { sheet: "terminal_plan", form: null, dcc: " " }), []);
 });
