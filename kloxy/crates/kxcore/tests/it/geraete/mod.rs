@@ -12,7 +12,7 @@ mod hilfe;
 mod inspektor;
 mod katalog;
 mod klemmen;
-mod schrank;
+pub(crate) mod schrank;
 mod typ_editor;
 mod verdrahtung;
 mod verknuepfen;

@@ -7,7 +7,7 @@ use kxewf::session::designation::Profile;
 use kxewf::session::store::{appearances, definition, read_symbol};
 use kxewf::session::xref::library_slots;
 use kxewf::session::{form_sheet, graphic_ops, group_alone, ops_of, pose_of, symbol_kind, PageSettings, Session, SymbolLookupFn};
-use kxkxp::file::SheetFile;
+use kxkxp::file::{self, SheetFile};
 use kxkxp::store::{FormReader, MadeSheet};
 use kxkxp::store::{Made, SymbolReader, Written};
 use kxmodel::draw::Prim;
@@ -53,14 +53,26 @@ impl SymbolReader for EwfSymbols {
         let sym = read_symbol(def)?;
         let (doc, pins) = group_alone(&sym, placement, at, written.tag.as_deref(), written.pins.as_deref());
         let m = kxewf::model::sheet(&doc);
-        let d = m.devices.first().ok_or_else(|| Self::not_a_device(def))?;
         let (side, links) = ports(&doc);
         let looks = appearances(&doc);
-        // made from its own definition: the plain pose
-        let device = device(d, false, false, (0, false), &side, &links, &|id| looks.get(&id).cloned());
-        let symbol = symbol_rec(&doc, d).ok_or_else(|| Self::not_a_device(def))?;
+        let (device, loose, symbol) = match m.devices.first() {
+            // made from its own definition: the plain pose
+            Some(d) => (Some(device(d, false, false, (0, false), &side, &links, &|id| looks.get(&id).cloned())), Vec::new(), symbol_rec(&doc, d).ok_or_else(|| Self::not_a_device(def))?),
+            // a cabinet housing is no device on the sheet: its work field is
+            None if doc.objects.iter().any(|o| o.raw_kind() == "Work") => {
+                let kept = match kxewf::symdef::definition_of(&sym) {
+                    Ok(own) => file::SymbolRec::of(&def.name, def.library.clone(), own),
+                    Err(_) => file::SymbolRec::ewf(&def.name, def.library.clone(), def.body.ewf().ok_or_else(|| Self::not_a_device(def))?),
+                };
+                // its tag stands on the sheet by itself, the work field is made when the view is added
+                let items = sheet_items(&m, &doc, &|id| looks.get(&id).cloned(), &|_| Some((0, false)), &mut Vec::new(), &mut Default::default(), &mut Losses::default());
+                let work = file::Item::Table { id: 0, table: file::TableKind::Work, first: 1, rows: 0, filled: 0, place: String::new(), locked: false, outline: None };
+                (None, std::iter::once(work).chain(items.into_iter().filter(|i| matches!(i, file::Item::DeviceText { .. }))).collect(), kept)
+            }
+            None => return Err(Self::not_a_device(def)),
+        };
         let placement = placement_rec(&kxewf::devices::unplaced(&sym, &pins), 0);
-        Ok(Made { device, placement, symbol })
+        Ok(Made { device, loose, placement, symbol })
     }
 
     fn slot_pins(&self, name: &str) -> Vec<Vec<String>> {

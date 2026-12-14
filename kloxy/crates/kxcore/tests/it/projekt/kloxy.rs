@@ -3301,21 +3301,6 @@ fn an_own_net_is_set_on_a_kloxy_schematic_as_on_its_original() {
     assert!(!k.flags().can_undo, "one step");
 }
 
-/// The cabinet views need the `Work` object and the `CABINET` list of an EWF project: the commands say so on a kloxy
-/// schematic and change nothing.
-#[test]
-fn the_cabinet_commands_still_need_an_ewf_project() {
-    let _einst = kxcore::settings::SettingsHere::enter();
-    let (_ewf, mut k, _p) = pair("kxs-cabinet-only");
-    let start: Vec<_> = k.doc.page_nums().into_iter().map(|n| k.doc.model(n).unwrap().order.clone()).collect();
-    for (cmd, arg) in [("cab.new", "ort=3E2"), ("cab.update", ""), ("cab.move", "ort=3E2;geraet=1;links")] {
-        let r = kxcore::exec_arg(&mut k, cmd, Some(arg));
-        assert!(!r.ok && r.message == kxcore::commands::EWF_ONLY, "{cmd}: {}", r.message);
-    }
-    assert_eq!(k.doc.page_nums().into_iter().map(|n| k.doc.model(n).unwrap().order.clone()).collect::<Vec<_>>(), start);
-    assert!(!k.flags().can_undo);
-}
-
 /// Puts the sheet objects of a symbol onto a sheet of an EWF session: a group with the symbol, its texts (kind, text) and its
 /// connections (name, point). The ids are the symbol and the symbol it is linked to. A row of a PLC card is locked.
 fn put_group(s: &mut kxewf::session::Session, page: i64, (id, partner): (i64, i64), kind: &str, at: [f64; 2], texts: &[(&str, &str)], pins: &[(&str, [f64; 2])]) {

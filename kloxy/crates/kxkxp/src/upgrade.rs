@@ -136,6 +136,7 @@ mod tests {
             attributes: None,
             logo: None,
             plc: None,
+            cabinets: None,
         };
         ProjectData {
             project,

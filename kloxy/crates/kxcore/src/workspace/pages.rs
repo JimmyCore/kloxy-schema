@@ -51,7 +51,10 @@ impl Document {
         let items = self.items.get(&num).filter(|(g, _)| *g == gen).map(|(_, it)| it.clone());
         // a kloxy sheet is drawn here: the project has no read copy yet
         let kloxy = match (&items, &self.kloxy) {
-            (None, Some(k)) => k.sheet_numbered(num).and_then(|id| k.draw(id)).map(Arc::new),
+            (None, Some(k)) => k.sheet_numbered(num).and_then(|id| k.draw(id)).map(|mut list| {
+                list.extend(self.cabinet_items(k, num));
+                Arc::new(list)
+            }),
             _ => None,
         };
         let kloxy_hints = match (&self.kloxy, self.model(num)) {
@@ -59,6 +62,21 @@ impl Document {
             _ => Vec::new(),
         };
         PageJob { view: self.session.as_ref().map(|s| s.read_view()), kloxy, kloxy_hints, num, header: self.header(num).unwrap_or_default(), gen, items }
+    }
+
+    /// The cabinet views that stand on sheet `num` of a kloxy project, drawn from their records.
+    fn cabinet_items(&self, k: &kxkxp::store::Project, num: i64) -> Vec<Item> {
+        let cabs = k.cabinets_now();
+        let devs = kxmodel::edit::Book::devices(k);
+        let lookup = self.book.lookup();
+        let work = self.model(num).and_then(|m| m.works().next().map(|t| t.id));
+        let mut out = Vec::new();
+        for view in cabs.views.iter().filter(|v| devs.placement(v.housing).is_some_and(|p| p.page == num)) {
+            if let Some((prims, _)) = kxsdk::cabinet::draw_view(view, &cabs, &devs, &|id| lookup(id)) {
+                out.extend(prims.into_iter().map(|prim| Item { prim, obj: work }));
+            }
+        }
+        out
     }
 
     fn take_items(&mut self, num: i64, gen: ItemsGen, it: Arc<Vec<Item>>) {

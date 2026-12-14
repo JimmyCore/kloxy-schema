@@ -378,6 +378,17 @@ impl Sheet {
         }
     }
 
+    /// The placement an element is a part of: that of its device, or that of the tag text of a housing, which is no device.
+    pub fn tagged_placement_of(&self, id: ElementId) -> Option<PlacementId> {
+        self.device_of(id).and_then(|d| d.placement).or_else(|| self.loose_texts.iter().find(|t| t.id == id && t.field == Field::Tag).and_then(|t| t.placement))
+    }
+
+    /// An element that stands for the placement `p` on the sheet: a part of its device, or the tag text of a housing.
+    pub fn element_of(&self, p: PlacementId) -> Option<ElementId> {
+        let device = self.devices.iter().find(|d| d.placement == Some(p)).map(|d| d.id);
+        device.or_else(|| self.loose_texts.iter().find(|t| t.field == Field::Tag && t.placement == Some(p)).map(|t| t.id))
+    }
+
     /// Is the element a wire or a thin line (not form, not in a device)?
     pub fn is_line(&self, id: ElementId) -> bool {
         matches!(self.what(id), What::Wire(_) | What::Line(_))
@@ -784,5 +795,30 @@ mod tests {
         let mut ids = vec![e(9), e(5), e(2)];
         s.sort_by_order(&mut ids);
         assert_eq!(ids, vec![e(5), e(2), e(9)]);
+    }
+
+    #[test]
+    fn the_tag_text_of_a_housing_stands_for_its_placement() {
+        let tag = |id: u32, field: Field, placement: Option<i64>| DevText {
+            id: e(id),
+            field,
+            text: String::new(),
+            size: 0.0,
+            bold: false,
+            font: String::new(),
+            placement: placement.map(PlacementId::from_i64),
+            align: None,
+            at: None,
+        };
+        let mut device = dev(0, Class::Terminal, Role::Main, [0.0, 0.0]);
+        device.placement = Some(PlacementId::from_i64(1));
+        let s = Sheet { devices: vec![device], loose_texts: vec![tag(10, Field::Tag, Some(7)), tag(11, Field::Type, Some(7)), tag(12, Field::Tag, None)], ..Default::default() };
+        // the part of a device and the tag text of a housing name their placement; other texts and loose ones do not
+        assert_eq!(s.tagged_placement_of(e(1)), Some(PlacementId::from_i64(1)));
+        assert_eq!(s.tagged_placement_of(e(10)), Some(PlacementId::from_i64(7)));
+        assert_eq!((s.tagged_placement_of(e(11)), s.tagged_placement_of(e(12))), (None, None));
+        assert_eq!(s.element_of(PlacementId::from_i64(1)), Some(e(0)));
+        assert_eq!(s.element_of(PlacementId::from_i64(7)), Some(e(10)));
+        assert_eq!(s.element_of(PlacementId::from_i64(8)), None);
     }
 }

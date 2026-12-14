@@ -91,6 +91,8 @@ struct Builder<'a> {
     placed: HashMap<i64, PlacementId>,
     /// PLC channel rows and boxes: sheet, the element placed and the placement of the data it stands for
     channels: Vec<(SheetId, ElementId, &'a file::PlacementRec)>,
+    /// the housings of the cabinet views: they are placed with the views, not with the items of their sheet
+    housings: HashSet<i64>,
 }
 
 impl<'a> Builder<'a> {
@@ -388,11 +390,19 @@ impl<'a> Builder<'a> {
                 None
             }
             Item::Device(d) => self.device(num, sheet, d),
+            Item::DeviceText { placement: Some(p), .. } if self.housings.contains(p) => {
+                self.elements -= 1;
+                None
+            }
             Item::DeviceText { .. } => {
                 self.lost.add("Gerätetext ohne Gerät");
                 None
             }
             Item::Form { .. } | Item::Table { locked: true, .. } => {
+                self.elements -= 1;
+                None
+            }
+            Item::Table { table: file::TableKind::Work, .. } if !self.housings.is_empty() => {
                 self.elements -= 1;
                 None
             }
@@ -572,7 +582,7 @@ pub fn to_ewf(data: &ProjectData, sheets: &[SheetFile], template: &Path, form: &
     if let Some(logo) = data.project.logo.as_ref().and_then(super::wide::logo_of) {
         s.set_logo(&logo).map_err(|e| format!("Das Logo liess sich nicht setzen: {e}"))?;
     }
-    let mut b = Builder { s, register, defs, links: Vec::new(), lost, elements: 0, devices: 0, used: Default::default(), placed: HashMap::new(), channels: Vec::new() };
+    let mut b = Builder { s, register, defs, links: Vec::new(), lost, elements: 0, devices: 0, used: Default::default(), placed: HashMap::new(), channels: Vec::new(), housings: housings_of(data) };
     for f in placing_order(&b.register, &book) {
         let num = f.head.number;
         let sheet = b.s.sheet_id(num).ok_or_else(|| format!("Das Blatt {num} ist nicht geladen."))?;
@@ -582,6 +592,7 @@ pub fn to_ewf(data: &ProjectData, sheets: &[SheetFile], template: &Path, form: &
     b.link_channels();
     // interruption points pair across the sheets once all of them are there
     b.s.reassign_breaks().map_err(|e| format!("Die Verweise zwischen den Blättern liessen sich nicht setzen: {e}"))?;
+    b.cabinets(data);
     b.s.save().map_err(|e| format!("Das EWF-Projekt liess sich nicht speichern: {e}"))?;
     let sidecar = super::wide::with_plc_data(sidecar, data, &b.placed, &b.s);
     if let Some(w) = &sidecar {
@@ -591,6 +602,52 @@ pub fn to_ewf(data: &ProjectData, sheets: &[SheetFile], template: &Path, form: &
     notes.extend(plant_in(&b, data, target)?);
     let report = Report { sheets: book.len(), elements: b.elements, devices: b.devices, symbols: b.used.len(), potentials: 0, notes };
     Ok((b.s, report))
+}
+
+/// The placements of the housings of the cabinet views of the project.
+fn housings_of(data: &ProjectData) -> HashSet<i64> {
+    data.project.cabinets.iter().flat_map(|c| &c.views).map(|v| v.housing.as_i64()).collect()
+}
+
+impl Builder<'_> {
+    /// The cabinet views: the sizes of the types, each housing placed where it stood, the view with its rails and its list
+    /// of devices as the new project placed them.
+    fn cabinets(&mut self, data: &ProjectData) {
+        let Some(cabs) = data.project.cabinets.as_ref() else { return };
+        for typ in &cabs.types {
+            if let Err(e) = self.s.apply_cabinet(&kxmodel::CabinetEdit::SetType { typ: typ.clone() }) {
+                self.lost.add(&e.to_string());
+            }
+        }
+        for view in &cabs.views {
+            if let Err(e) = self.cabinet(data, view) {
+                self.lost.add(&format!("Schaltschrank-Ansicht +{}: {e}", view.place));
+            }
+        }
+    }
+
+    fn cabinet(&mut self, data: &ProjectData, view: &kxmodel::CabinetRec) -> Result<(), String> {
+        let rec = self.register.placements.get(&view.housing.as_i64()).copied().ok_or("das Gehäuse hat keinen Eintrag")?;
+        let def = self.defs.get(rec.symbol.as_str()).cloned().ok_or("das Gehäuse hat keine Symbolzeichnung")?;
+        let num = data.project.sheets.iter().find(|e| e.id == rec.sheet).map(|e| e.number).ok_or("das Blatt des Gehäuses fehlt")?;
+        let sheet = self.s.sheet_id(num).ok_or("das Blatt des Gehäuses ist nicht geladen")?;
+        let tag = self.register.device_of(Some(rec.id)).map(|t| t.tag.to_string());
+        let known: HashSet<PlacementId> = self.s.devices().placements().iter().map(|p| p.id).collect();
+        self.s.apply(&Edit::Place { sheet, symbol: Symbol::Defined(def), at: view.at, tag, turn: vec![], splice: Splice::default() }).map_err(|e| e.to_string())?;
+        let housing = self.s.devices().placements().iter().find(|p| p.page == num && !known.contains(&p.id)).map(|p| p.id).ok_or("das Gehäuse wurde nicht gesetzt")?;
+        self.placed.insert(rec.id, housing);
+        // what is not placed in the new project drops out of the list
+        let list = view
+            .list
+            .iter()
+            .filter_map(|slot| match slot {
+                kxmodel::CabSlot::Device(p) => self.placed.get(&p.as_i64()).map(|n| kxmodel::CabSlot::Device(*n)),
+                kxmodel::CabSlot::Break => Some(kxmodel::CabSlot::Break),
+            })
+            .collect();
+        let new = kxmodel::CabinetRec { housing, list, ..view.clone() };
+        self.s.apply_cabinet(&kxmodel::CabinetEdit::Add { rec: new }).map_err(|e| e.to_string())
+    }
 }
 
 /// Writes the plant model of the kloxy project into the sidecar of the new project, with the ids of the symbols the new
@@ -619,7 +676,7 @@ pub(super) fn write_drawing(s: Session, num: i64, drawing: &kxkxp::drawing::Draw
     let defs = definitions(&drawing.symbols, &mut lost);
     let register = Register::from(&drawing.placements, &drawing.devices, &drawing.cables);
     let sheet = s.sheet_id(num).ok_or_else(|| format!("Das Blatt {num} ist nicht geladen."))?;
-    let mut b = Builder { s, register, defs, links: Vec::new(), lost, elements: 0, devices: 0, used: Default::default(), placed: HashMap::new(), channels: Vec::new() };
+    let mut b = Builder { s, register, defs, links: Vec::new(), lost, elements: 0, devices: 0, used: Default::default(), placed: HashMap::new(), channels: Vec::new(), housings: HashSet::new() };
     let order: Vec<u32> = drawing.items.iter().map(Item::id).collect();
     b.items(num, sheet, &drawing.items, &order);
     b.link_views();

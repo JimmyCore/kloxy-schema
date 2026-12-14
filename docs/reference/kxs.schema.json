@@ -8946,6 +8946,195 @@
         ],
         "type": "object"
       },
+      "CabComp": {
+        "additionalProperties": false,
+        "description": "A rail or duct of the housing, in the local frame of the view (the frame of the page shifted by the housing symbol).",
+        "properties": {
+          "color": {
+            "description": "red, green, blue",
+            "items": {
+              "format": "uint8",
+              "minimum": 0.0,
+              "type": "integer"
+            },
+            "maxItems": 3,
+            "minItems": 3,
+            "type": "array"
+          },
+          "component": {
+            "$ref": "#/definitions/Component"
+          },
+          "count": {
+            "format": "uint",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "first": {
+            "description": "rails only: the first entry of the device list the rail shows (from 1) and how many entries follow",
+            "format": "uint",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "rect": {
+            "description": "x, y, width and height in points",
+            "items": {
+              "format": "double",
+              "type": "number"
+            },
+            "maxItems": 4,
+            "minItems": 4,
+            "type": "array"
+          }
+        },
+        "required": [
+          "color",
+          "component",
+          "rect"
+        ],
+        "type": "object"
+      },
+      "CabSlot": {
+        "description": "An entry of the device list of a view.",
+        "oneOf": [
+          {
+            "additionalProperties": false,
+            "description": "a placement of the project",
+            "properties": {
+              "device": {
+                "format": "int64",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "device"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "the end of a group on the rail: takes no room",
+            "enum": [
+              "break"
+            ],
+            "type": "string"
+          }
+        ]
+      },
+      "CabType": {
+        "additionalProperties": false,
+        "description": "What the project knows of the size of a device type: the room it takes on a rail and its picture.",
+        "properties": {
+          "height": {
+            "format": "double",
+            "type": "number"
+          },
+          "mounting": {
+            "description": "mounting code of the article (`A-B`, `A-FC`, `A-FL` for a device on the front of another)",
+            "type": "string"
+          },
+          "picture": {
+            "description": "the symbol of the cabinet picture of the article",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "typ": {
+            "type": "string"
+          },
+          "width": {
+            "description": "width and height in millimetres",
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "height",
+          "typ",
+          "width"
+        ],
+        "type": "object"
+      },
+      "CabinetRec": {
+        "additionalProperties": false,
+        "description": "A cabinet view of a place.",
+        "properties": {
+          "at": {
+            "description": "insertion point of the housing on the sheet",
+            "items": {
+              "format": "double",
+              "type": "number"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "type": "array"
+          },
+          "comps": {
+            "items": {
+              "$ref": "#/definitions/CabComp"
+            },
+            "type": "array"
+          },
+          "frame": {
+            "description": "where the housing stands on the sheet: x, y, width, height",
+            "items": {
+              "format": "double",
+              "type": "number"
+            },
+            "maxItems": 4,
+            "minItems": 4,
+            "type": "array"
+          },
+          "housing": {
+            "description": "the placement of the housing on the sheet that carries the view",
+            "format": "int64",
+            "type": "integer"
+          },
+          "list": {
+            "items": {
+              "$ref": "#/definitions/CabSlot"
+            },
+            "type": "array"
+          },
+          "place": {
+            "description": "the place without its sign (`3E2`)",
+            "type": "string"
+          },
+          "scale": {
+            "description": "points per millimetre of a device",
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "at",
+          "comps",
+          "frame",
+          "housing",
+          "list",
+          "place",
+          "scale"
+        ],
+        "type": "object"
+      },
+      "Cabinets": {
+        "additionalProperties": false,
+        "description": "The cabinet views of a project and the dimensions of its device types.",
+        "properties": {
+          "types": {
+            "items": {
+              "$ref": "#/definitions/CabType"
+            },
+            "type": "array"
+          },
+          "views": {
+            "items": {
+              "$ref": "#/definitions/CabinetRec"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
       "CardRec": {
         "additionalProperties": false,
         "description": "Jumpers and settings of a card, found by the placement of its card symbol.",
@@ -8973,6 +9162,25 @@
           "card"
         ],
         "type": "object"
+      },
+      "Component": {
+        "description": "A part of a cabinet drawn as a component.",
+        "oneOf": [
+          {
+            "description": "mounting rail",
+            "enum": [
+              "rail"
+            ],
+            "type": "string"
+          },
+          {
+            "description": "cable duct",
+            "enum": [
+              "conduit"
+            ],
+            "type": "string"
+          }
+        ]
       },
       "FieldRec": {
         "additionalProperties": false,
@@ -9414,6 +9622,17 @@
           "array",
           "null"
         ]
+      },
+      "cabinets": {
+        "anyOf": [
+          {
+            "$ref": "#/definitions/Cabinets"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "description": "the cabinet views (rails, ducts and the device list of each place) and the sizes of the device types they use; none = no cabinet view"
       },
       "format": {
         "description": "always `kloxy`",
