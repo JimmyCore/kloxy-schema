@@ -2,6 +2,7 @@
 //! operations of the model, so the same code serves an EWF project and a kloxy project.
 
 use kxmodel::edit::{Book, Edit, EditError, FormDef, Look, Schematic, SheetEdit, Stroke};
+use kxmodel::form::layout::ListArea;
 use kxmodel::table::{layout, TablePage, TableSpec};
 use kxmodel::SheetId;
 use std::sync::Arc;
@@ -53,15 +54,18 @@ fn write_page<S: Schematic + ?Sized>(s: &mut S, sheet: SheetId, page: &TablePage
 /// Writes the table onto sheets of the book. `existing`: the sheets of the last run, reused in order while their title
 /// still starts with the title of the table (a sheet somebody else took over is left alone), surplus ones are removed;
 /// `first`: the first number for new sheets, taken at the next free one; `form`: the form of new sheets, whose first list
-/// area holds the rows. Gives the sheets used, in order.
-pub fn write_table_sheets<S: Schematic + ?Sized>(s: &mut S, first: i64, existing: &[SheetId], spec: &TableSpec, form: &Arc<FormDef>) -> Result<Vec<SheetId>, EditError> {
+/// area holds the rows unless `area` names another. Gives the sheets used, in order.
+pub fn write_table_sheets<S: Schematic + ?Sized>(s: &mut S, first: i64, existing: &[SheetId], spec: &TableSpec, form: &Arc<FormDef>, area: Option<ListArea>) -> Result<Vec<SheetId>, EditError> {
     let ours = |s: &S, id: SheetId| s.head(id).is_some_and(|h| h.title.starts_with(spec.title.as_str()));
     let keep: Vec<SheetId> = existing.iter().copied().filter(|id| ours(s, *id)).collect();
     let head = match keep.first() {
         Some(id) => *id,
         None => add_sheet(s, first, &spec.title, form)?,
     };
-    let area = s.form(head).and_then(|f| f.list_areas.first().copied()).ok_or(EditError::NoSheet(head))?;
+    let area = match area {
+        Some(a) => a,
+        None => s.form(head).and_then(|f| f.list_areas.first().copied()).ok_or(EditError::NoSheet(head))?,
+    };
     let pages = layout(spec, &area);
     let mut used: Vec<SheetId> = vec![head];
     for k in 1..pages.len() {

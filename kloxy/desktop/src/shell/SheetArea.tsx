@@ -45,6 +45,7 @@ export function wireSheet(c: SheetController, tabId: string) {
   c.onRefreshed = (changed, gen) => refreshSheets(changed, gen, c);
   c.onOnly = (num) => retargetSheetTab(tabId, num);
   c.onAskText = () => store.set({ dialog: "text-new" });
+  c.onAskField = () => store.set({ dialog: "field-new" });
   c.onOpenCommand = (id) => runCommand(id);
   c.onEditField = fieldEditor(c);
   c.onEditText = (idx, text) => store.set({ dialog: "text-edit", editText: { idx, text } });

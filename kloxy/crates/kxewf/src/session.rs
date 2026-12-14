@@ -146,6 +146,7 @@ pub mod chantext;
 pub mod datapoints;
 pub mod designation;
 pub mod facts;
+pub mod formedit;
 pub mod formswap;
 pub mod listobj;
 pub mod listrows;
@@ -286,6 +287,9 @@ impl Session {
         };
         if let Some(first) = s.page_list().first().map(|p| p.0) {
             let _ = s.ensure_loaded(first);
+        }
+        if s.is_form_file() {
+            s.free_form_parts();
         }
         Ok(s)
     }

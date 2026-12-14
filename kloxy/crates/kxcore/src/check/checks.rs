@@ -195,7 +195,7 @@ pub fn check_designations_cmd(w: &mut Workspace, arg: Option<&str>) -> CommandOu
         String::new()
     } else {
         let first: Vec<&str> = r.documents.iter().take(3).map(|f| f.text.as_str()).collect();
-        format!(" Dokumente: {} Befunde: {}{}", r.documents.len(), first.join("; "), if r.documents.len() > 3 { " …" } else { "" })
+        format!(" Dokumente: {}: {}{}", count(r.documents.len(), "Befund", "Befunde"), first.join("; "), if r.documents.len() > 3 { " …" } else { "" })
     };
     if r.issues.is_empty() {
         return out(w, true, format!("Alle Kennzeichen entsprechen dem Profil {name}.{documents}"), vec![]);
@@ -515,7 +515,12 @@ fn findings_msg(what: &str, f: &Findings) -> String {
         return format!("{what}: keine Befunde.");
     }
     let (e, w) = (f.items.iter().filter(|x| x.severity == "fehler").count(), f.items.iter().filter(|x| x.severity == "warnung").count());
-    format!("{what}: {} Befunde ({e} Fehler, {w} Warnungen).", f.items.len())
+    format!("{what}: {} ({e} Fehler, {}).", count(f.items.len(), "Befund", "Befunde"), count(w, "Warnung", "Warnungen"))
+}
+
+/// `n` with the singular or plural noun.
+fn count(n: usize, one: &str, many: &str) -> String {
+    format!("{n} {}", if n == 1 { one } else { many })
 }
 
 /// `check.texts`: checks channel texts; argument `korrigieren` corrects all findings with a correction.

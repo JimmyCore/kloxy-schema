@@ -39,7 +39,7 @@ pub struct PageOut {
 
 impl Workspace {
     /// Runs `f` as one undo step. Error: state back, message.
-    fn page_op(&mut self, ok_msg: String, f: impl FnOnce(&mut Session) -> std::io::Result<()>) -> Result<PageOut, String> {
+    pub(crate) fn page_op(&mut self, ok_msg: String, f: impl FnOnce(&mut Session) -> std::io::Result<()>) -> Result<PageOut, String> {
         if self.doc.session.is_none() {
             return Err("Kein Schema geöffnet.".into());
         }
