@@ -222,7 +222,7 @@ pub fn lists(session: &[String]) -> SymLists {
     let recent = merge_recent(session, &saved, RECENT_MAX);
     if recent != saved {
         // ein Fehler beim Schreiben der Datei ist nicht schlimm: die Liste gilt für die Sitzung
-        let _ = crate::settings::update(&serde_json::json!({ "symbols": { "recent": recent } }));
+        let _ = crate::settings::record(&serde_json::json!({ "symbols": { "recent": recent } }));
     }
     SymLists { favs, recent, rev: super::symbols::rev() }
 }
@@ -230,7 +230,7 @@ pub fn lists(session: &[String]) -> SymLists {
 /// Favorit umschalten und speichern; liefert die neuen Listen.
 pub fn set_fav(session: &[String], id: &str, on: bool) -> Result<SymLists, String> {
     let favs = crate::settings::with(|s| toggle_fav(&s.symbols.favs, id, on));
-    crate::settings::update(&serde_json::json!({ "symbols": { "favs": favs } }))?;
+    crate::settings::record(&serde_json::json!({ "symbols": { "favs": favs } }))?;
     Ok(lists(session))
 }
 

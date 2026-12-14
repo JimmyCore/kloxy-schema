@@ -15,6 +15,16 @@ pub(crate) fn switch(on: bool) {
     kxcore::settings::update(&serde_json::json!({ "sheet": { "work_on_kloxy": on } })).expect("settings");
 }
 
+/// [`switch`] for a test that works in a company folder of its own (`CompanyDirHere`): the settings update drops the
+/// folder of the thread, so it is entered again. Hold the markers as long as the folder is needed; when they end, the
+/// thread has the folder it had before.
+pub(crate) fn switch_in_firm(on: bool) -> (kxcore::projdata::CompanyDirHere, kxcore::projdata::CompanyDirHere) {
+    let firm = kxcore::projdata::company_dir();
+    let outer = kxcore::projdata::CompanyDirHere::enter(firm.clone());
+    switch(on);
+    (kxcore::projdata::CompanyDirHere::enter(firm), outer)
+}
+
 /// Every file under `dir` by relative name.
 pub(crate) fn snapshot(dir: &Path) -> BTreeMap<String, Vec<u8>> {
     fn walk(root: &Path, dir: &Path, out: &mut BTreeMap<String, Vec<u8>>) {

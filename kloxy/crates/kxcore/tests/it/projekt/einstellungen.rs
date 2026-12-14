@@ -416,3 +416,17 @@ fn settings_here_belong_to_one_thread_and_end_with_the_mark() {
     }
     assert_eq!(kxcore::projdata::company_dir(), before, "nach der Marke wieder der vorige Firmenordner");
 }
+
+/// Was das Programm selbst mitschreibt (Zähler benutzter Symbole, Fang-Wahl), lässt den eigenen Firmenordner des Threads
+/// stehen; ein Update der Einstellungen wendet deren Firmenordner wieder an.
+#[test]
+fn what_the_program_records_keeps_the_company_folder_of_the_thread() {
+    let (_g, dir) = guard("firma-bleibt");
+    let own = dir.join("eigene Firma");
+    let _firma = kxcore::projdata::CompanyDirHere::enter(&own);
+    settings::record(&serde_json::json!({ "sheet": { "track": false } })).unwrap();
+    assert_eq!(settings::company_dir(), own);
+    assert!(!settings::current().sheet.track, "der Wert ist gesetzt");
+    settings::update(&serde_json::json!({ "sheet": { "grid": 5.0 } })).unwrap();
+    assert_ne!(settings::company_dir(), own, "ein Update wendet den Firmenordner der Einstellungen an");
+}
