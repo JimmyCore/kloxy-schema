@@ -16,7 +16,7 @@ use kxcore::projdata::CompanyInfo;
 use kxcore::projecttree::{ObjectLinks, ProjectTreeOut};
 use kxcore::solution::ProjectState;
 use kxcore::{CommandOut, Flags, Workspace};
-use kxdocs::lists::{CellSet, DefEntry, ListData, ListDef, ListField, ListKindInfo, ListOverview, Origin, Preview, RowRef};
+use kxdocs::lists::{CellSet, DefEntry, ListData, ListDef, ListKindInfo, ListOverview, Origin, Preview, RowRef};
 use kxdocs::project::{ProjectData, ProjectSettings, TransTable};
 use kxdocs::revisions::{ChangeRec, RevEdit, RevInfo, RevOut, RevSettings};
 use kxdocs::versions::{VerInfo, VerOut};
@@ -593,19 +593,6 @@ pub async fn list_table(core: State<'_, CoreHandle>, kind: String) -> Result<Lis
 pub struct ListSetOut {
     message: String,
     changed: Vec<i64>,
-}
-
-/// Sets a value in rows of a list (one undo step, checked by the rules).
-#[tauri::command]
-pub async fn list_set(core: State<'_, CoreHandle>, field: ListField, syms: Vec<kxmodel::PlacementId>, value: String) -> Result<Out<ListSetOut>, String> {
-    core.call_r(move |c| -> Result<Out<ListSetOut>, String> {
-        let out = c.list_set_cells(&[CellSet { field, syms, value }], false)?;
-        if let Some(r) = out.refused.into_iter().next() {
-            return Err(r.reason);
-        }
-        Ok(stamp(c, ListSetOut { message: out.message, changed: c.doc.page_nums() }))
-    })
-    .await
 }
 
 /// Devices the open AI proposal changed: the grid shows their rows in the AI colour.

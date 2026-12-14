@@ -9,6 +9,9 @@ export interface RowRef {
   tag?: { device: number } | { cable: number };
 }
 
+/** Can a cell of this row be written: it points at devices, or it is a cable (also one without a symbol)? */
+export const writableRow = (r: RowRef | undefined): boolean => !!r && (r.syms.length > 0 || (!!r.tag && "cable" in r.tag));
+
 /** What the grid shows of a list (as `lists::ListData`; `edit` tells the bound columns). */
 export interface GridData {
   headers: string[];

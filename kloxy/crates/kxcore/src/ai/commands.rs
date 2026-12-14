@@ -234,7 +234,10 @@ impl Workspace {
     pub(crate) fn ai_in_proposal<T>(&mut self, si: usize, what: &str, f: impl FnOnce(&mut Workspace) -> Result<T, String>) -> Result<T, String> {
         let (session_id, page) = (self.owner_of(si), self.ai.sessions[si].ctx_page);
         if self.doc.session.is_none() {
-            return Err("Kein Schema geöffnet.".into());
+            return Err(match self.doc.kloxy.is_some() {
+                true => "In kloxy-Projekten macht die KI noch keine Vorschläge; sie kann hier lesen. Bitte den Nutzer, die Änderung selbst zu machen.".into(),
+                false => "Kein Schema geöffnet.".into(),
+            });
         }
         self.ai_foreign_proposal(si)?;
         let fresh = match &self.doc.proposal.current {

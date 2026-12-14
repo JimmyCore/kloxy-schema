@@ -5,8 +5,22 @@ import { invoke } from "@tauri-apps/api/core";
 import type { Stamp } from "../project/ipc";
 import type { RowRef } from "../lists/gridLogic";
 
-/** What can be edited in a column of a list (as `listtable::ListField`). */
-export type ListField = "typ" | "bezeichnung" | "klemme";
+/** What can be edited in a column of a list (as `kxdocs::lists::ListField`): a field on the sheet, or a value of the
+ *  cable's own record (kloxy projects). */
+export type ListField =
+  | "typ"
+  | "bezeichnung"
+  | "klemme"
+  | "cable_text"
+  | "cable_cores"
+  | "cable_cross_section"
+  | "cable_shielded"
+  | "cable_diameter"
+  | "cable_from"
+  | "cable_to"
+  | "cable_length"
+  | "cable_laying"
+  | "cable_purpose";
 
 /** An evaluation as a table (as `lists::ListData`). */
 export interface ListData {

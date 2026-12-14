@@ -465,7 +465,7 @@ declare const kx: {
     skip_rows?: number[];
   }): any;
   /**
-   * Liest die Listen des Projekts. Ohne 'kind': Listenarten, eigene Listen der Firma und des Projekts ('own_lists'), Listenblätter und ob deren Zeilen für alle Einträge reichen. Mit 'kind' (geraete, stueck, klemmen, kabel, eingabe, bauteile, anlagen, adern, verbindungen, datenpunkte oder die Kennung einer eigenen Liste): Kopf, welche Spalten sich ändern lassen ('editable' mit 'field') und die Zeilen mit 'syms' (die Geräte der Zeile) und Blatt. 'query' filtert nach Wörtern in den Zellen (höchstens 60 Zeilen). 'definition': true gibt dazu die Definition der Liste (Quelle, Filter, Gruppen, Sortierung, Spalten).
+   * Liest die Listen des Projekts. Ohne 'kind': Listenarten, eigene Listen der Firma und des Projekts ('own_lists'), Listenblätter und ob deren Zeilen für alle Einträge reichen. Mit 'kind' (geraete, stueck, klemmen, kabel, eingabe, bauteile, anlagen, adern, verbindungen, datenpunkte oder die Kennung einer eigenen Liste): Kopf, welche Spalten sich ändern lassen ('editable' mit 'field') und die Zeilen mit 'syms' (die Geräte der Zeile), Blatt und in der Kabelliste 'cable' (das Kabel, auch ohne Symbol). 'query' filtert nach Wörtern in den Zellen (höchstens 60 Zeilen). 'definition': true gibt dazu die Definition der Liste (Quelle, Filter, Gruppen, Sortierung, Spalten).
    */
   read_list(args?: {
     /**
@@ -482,21 +482,29 @@ declare const kx: {
     query?: string;
   }): any;
   /**
-   * Setzt in Zeilen einer Liste einen Wert, wie im Reiter Listen: 'typ' (Artikel: Geräteliste, Stückliste mit allen Geräten des Typs, Klemmenplan), 'bezeichnung' (Geräteliste) oder 'klemme' (Klemmennummer im Klemmenplan). Alle Geräte aus 'syms' bekommen denselben Wert. Verschiedene Werte je Zeile in einem Aufruf: 'cells' mit je field, syms, value (z. B. alle fehlenden Artikel). Lässt sich eine Zelle nicht setzen, ändert sich nichts und die Antwort nennt sie. Die Listenblätter folgen. Geht in den Vorschlag.
+   * Setzt in Zeilen einer Liste einen Wert, wie im Reiter Listen: 'typ' (Artikel: Geräteliste, Stückliste mit allen Geräten des Typs, Klemmenplan), 'bezeichnung' (Geräteliste), 'klemme' (Klemmennummer im Klemmenplan) oder in kloxy-Projekten die Daten eines Kabels ('cable_length', 'cable_from', 'cable_to', 'cable_laying', 'cable_purpose', 'cable_text', 'cable_cores', 'cable_cross_section', 'cable_shielded', 'cable_diameter'; mit 'cable' der Zeile, auch ohne Symbol). Alle Geräte aus 'syms' bekommen denselben Wert. Verschiedene Werte je Zeile in einem Aufruf: 'cells' mit je field, syms oder cable, value (z. B. alle fehlenden Artikel). Lässt sich eine Zelle nicht setzen, ändert sich nichts und die Antwort nennt sie. Die Listenblätter folgen. Geht in den Vorschlag.
    */
   set_list_cells(args?: {
+    /**
+     * 'cable' der Zeile aus read_list (Kabelliste); nötig für die Felder cable_…
+     */
+    cable?: number;
     /**
      * mehrere Zellen in einem Schritt, jede mit eigenem Wert (statt field/syms/value)
      */
     cells?: {
-      field: "typ" | "bezeichnung" | "klemme";
       /**
-       * 'syms' der Zeile aus read_list
+       * 'cable' der Zeile aus read_list (Kabelliste)
        */
-      syms: number[];
+      cable?: number;
+      field: "typ" | "bezeichnung" | "klemme" | "cable_text" | "cable_cores" | "cable_cross_section" | "cable_shielded" | "cable_diameter" | "cable_from" | "cable_to" | "cable_length" | "cable_laying" | "cable_purpose";
+      /**
+       * 'syms' der Zeile aus read_list; leer bei einem Kabel ohne Symbol
+       */
+      syms?: number[];
       value: string;
     }[];
-    field?: "typ" | "bezeichnung" | "klemme";
+    field?: "typ" | "bezeichnung" | "klemme" | "cable_text" | "cable_cores" | "cable_cross_section" | "cable_shielded" | "cable_diameter" | "cable_from" | "cable_to" | "cable_length" | "cable_laying" | "cable_purpose";
     /**
      * 'syms' der Zeilen aus read_list
      */

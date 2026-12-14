@@ -301,7 +301,6 @@ fn main() {
             cmds_project::list_export_csv,
             cmds_project::list_write,
             cmds_project::list_table,
-            cmds_project::list_set,
             cmds_project::list_set_cells,
             cmds_project::list_row_add,
             cmds_project::list_rows_touch,

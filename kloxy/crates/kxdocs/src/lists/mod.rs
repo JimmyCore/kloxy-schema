@@ -37,5 +37,5 @@ pub fn headers(kind: &str) -> Vec<String> {
 pub fn list(s: &kxewf::session::Session, pot: Option<&kxewf::session::nets::Potentials>, src: Sources, def: &ListDef) -> Result<ListData, String> {
     let subject = def.subject().map_err(|e| e.to_string())?;
     let recs = records(s, pot, src, subject)?;
-    Ok(run(def, &recs))
+    Ok(data::ewf_edit(run(def, &recs)))
 }

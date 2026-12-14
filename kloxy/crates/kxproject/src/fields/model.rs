@@ -10,6 +10,7 @@ use kxmodel::{
 
 const DERIVED: Access = Access::Derived;
 const STORED: Access = Access::Stored;
+const REGISTER: Access = Access::Model(ModelWrite::Register);
 
 fn choice(c: Vec<(&'static str, &'static str)>) -> FieldType {
     FieldType::Choice(c)
@@ -88,16 +89,16 @@ pub(super) fn define(c: &mut Catalog) {
     Defs::of(c, Subject::Cable)
         .text("tag", "Kennzeichen", Access::SheetOnly)
         .text("article", "Kabeltyp", Access::Model(ModelWrite::Article))
-        .text("text", "Kabeltext", STORED)
-        .field("cores", "Anzahl Adern", FieldType::Integer, STORED)
-        .field("cross_section_mm2", "Querschnitt", number("mm²"), STORED)
-        .field("shielded", "Geschirmt", FieldType::Bool, STORED)
-        .field("outer_diameter_mm", "Aussendurchmesser", number("mm"), STORED)
-        .text("from", "Von", STORED)
-        .text("to", "Nach", STORED)
-        .field("length_m", "Länge", number("m"), STORED)
-        .text("laying", "Verlegeart", STORED)
-        .text("purpose", "Verwendung", STORED)
+        .text("text", "Kabeltext", REGISTER)
+        .field("cores", "Anzahl Adern", FieldType::Integer, REGISTER)
+        .field("cross_section_mm2", "Querschnitt", number("mm²"), REGISTER)
+        .field("shielded", "Geschirmt", FieldType::Bool, REGISTER)
+        .field("outer_diameter_mm", "Aussendurchmesser", number("mm"), REGISTER)
+        .text("from", "Von", REGISTER)
+        .text("to", "Nach", REGISTER)
+        .field("length_m", "Länge", number("m"), REGISTER)
+        .text("laying", "Verlegeart", REGISTER)
+        .text("purpose", "Verwendung", REGISTER)
         .text("description", "Bezeichnung", text_access(Field::Desc))
         .text("symbol", "Symbol", DERIVED)
         .text("locations", "Lage", DERIVED)
@@ -212,6 +213,65 @@ pub fn cable_values(c: &Cable, tag_of: &dyn Fn(kxmodel::DeviceId) -> String) -> 
         ("cross_section_mm2", cross_section_mm2.map(|k| Value::Number(k.value))),
         ("shielded", shielded.map(|k| Value::Bool(k.value))),
     ]
+}
+
+/// Sets the value of the cable field `key` from what was typed, as set by hand; empty clears it. An end names a device
+/// by its tag (`device` finds it), else a place. Refuses a value that does not fit the field, or a field that is not
+/// kept in the cable's record.
+pub fn set_cable_value(attrs: &mut CableAttrs, key: &str, input: &str, device: &dyn Fn(&str) -> Option<kxmodel::DeviceId>) -> Result<(), String> {
+    use kxmodel::Known;
+    let t = input.trim();
+    let words = |s: &str| (!s.is_empty()).then(|| Known::set(s.to_string()));
+    let end = |s: &str| -> Option<Known<CableEnd>> {
+        let s = s.trim();
+        if s.is_empty() {
+            return None;
+        }
+        let e = match device(s.trim_start_matches('-')) {
+            Some(d) => CableEnd::Device(d),
+            None => CableEnd::Place(s.trim_start_matches('+').to_string()),
+        };
+        Some(Known::set(e))
+    };
+    match key {
+        "article" => attrs.article = words(t),
+        "text" => attrs.text = words(t),
+        "laying" => attrs.laying = words(t),
+        "purpose" => attrs.purpose = words(t),
+        "from" => attrs.from = end(t),
+        "to" => attrs.to = end(t),
+        "length_m" => attrs.length_m = measure(t, "m", "Länge")?.map(Known::set),
+        "cross_section_mm2" => attrs.cross_section_mm2 = measure(t, "mm²", "Querschnitt")?.map(Known::set),
+        "outer_diameter_mm" => attrs.outer_diameter_mm = measure(t, "mm", "Aussendurchmesser")?.map(Known::set),
+        "cores" => {
+            attrs.cores = match t {
+                "" => None,
+                n => Some(Known::set(n.parse::<u32>().ok().filter(|n| *n > 0).ok_or_else(|| format!("Anzahl Adern: „{n}“ ist keine ganze Zahl über 0."))?)),
+            }
+        }
+        "shielded" => {
+            attrs.shielded = match t.to_lowercase().as_str() {
+                "" => None,
+                "ja" | "true" | "1" | "x" => Some(Known::set(true)),
+                "nein" | "false" | "0" => Some(Known::set(false)),
+                _ => return Err(format!("Geschirmt: „{t}“ ist weder ja noch nein.")),
+            }
+        }
+        other => return Err(format!("„{other}“ steht nicht im Kabel selbst.")),
+    }
+    Ok(())
+}
+
+/// A positive number as typed (comma or point), its unit may follow; empty is none.
+fn measure(t: &str, unit: &str, label: &str) -> Result<Option<f64>, String> {
+    let n = t.strip_suffix(unit).unwrap_or(t).trim();
+    if n.is_empty() {
+        return Ok(None);
+    }
+    match n.replace(',', ".").parse::<f64>() {
+        Ok(v) if v.is_finite() && v >= 0.0 => Ok(Some(v)),
+        _ => Err(format!("{label}: „{t}“ ist keine Zahl in {unit}.")),
+    }
 }
 
 /// Values of the attributes of a conductor or core.
