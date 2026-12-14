@@ -18,7 +18,7 @@ fn row(d: &ListData, tag: &str) -> usize {
 
 fn cell(d: &ListData, tag: &str, field: ListField, value: &str) -> CellSet {
     let r = &d.refs[row(d, tag)];
-    CellSet { field, syms: r.syms.clone(), value: value.into(), tag: r.tag }
+    CellSet { field, syms: r.syms.clone(), value: value.into(), tag: r.tag, wires: r.wires.clone(), page: r.page }
 }
 
 #[test]

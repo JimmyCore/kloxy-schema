@@ -81,6 +81,9 @@ pub struct WireDetail {
     pub runs: usize,
     pub segments: usize,
     pub length: f64,
+    /// the cable core the conductors run in (`-W1:3`, empty: none); `None` when they differ or the project shows cores
+    /// only by their symbol (EWF)
+    pub core: Option<String>,
 }
 
 #[derive(Serialize, Clone, Debug, Default)]

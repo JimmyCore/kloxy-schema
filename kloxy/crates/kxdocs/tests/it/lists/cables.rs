@@ -53,7 +53,7 @@ fn a_cable_shows_the_cores_cross_section_and_shield_of_its_type() {
     assert_eq!([&row[col("Adern")], &row[col("Querschnitt")], &row[col("Geschirmt")]].map(String::as_str), ["5", "2.5", "nein"]);
 
     // the cores of the type are rows of the core list although none is drawn
-    let cores = li::run(li::shipped_def("adern").unwrap(), &li::core_records(&[], &li::typed_cables(&devs, src)));
+    let cores = li::run(li::shipped_def("adern").unwrap(), &li::core_records(&[], &li::typed_cables(&devs, src), &[]));
     let col = |h: &str| cores.headers.iter().position(|x| x == h).unwrap();
     assert_eq!(cores.rows.iter().map(|r| r[col("Farbe")].as_str()).collect::<Vec<_>>(), ["grün-gelb", "blau", "braun", "schwarz", "grau"]);
     assert!(cores.rows.iter().all(|r| r[col("Kabel")] == "-W1" && r[col("Querschnitt")] == "2.5"));

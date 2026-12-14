@@ -372,12 +372,20 @@ pub fn bands_rec(b: &SheetBands) -> file::Bands {
 }
 
 pub fn conductor(c: &file::ConductorRec) -> ConductorAttrs {
-    ConductorAttrs { cross_section_mm2: c.cross_section_mm2.as_ref().map(|k| known(k, |x| *x)), color: c.color.as_ref().and_then(|k| known_opt(k, |code| CoreColor::from_code(code))) }
+    ConductorAttrs {
+        cross_section_mm2: c.cross_section_mm2.as_ref().map(|k| known(k, |x| *x)),
+        color: c.color.as_ref().and_then(|k| known_opt(k, |code| CoreColor::from_code(code))),
+        core: c.core.as_ref().map(|k| known(k, |r| kxmodel::CoreRef { cable: kxmodel::CableId::from_i64(r.cable), core: r.core.clone() })),
+    }
 }
 
 /// `None` when the conductor has no attribute.
 pub fn conductor_rec(c: &ConductorAttrs) -> Option<file::ConductorRec> {
-    let rec = file::ConductorRec { cross_section_mm2: c.cross_section_mm2.as_ref().map(|k| known_rec(k, |x| *x)), color: c.color.as_ref().map(|k| known_rec(k, |c| c.code().to_string())) };
+    let rec = file::ConductorRec {
+        cross_section_mm2: c.cross_section_mm2.as_ref().map(|k| known_rec(k, |x| *x)),
+        color: c.color.as_ref().map(|k| known_rec(k, |c| c.code().to_string())),
+        core: c.core.as_ref().map(|k| known_rec(k, |r| file::CoreRefRec { cable: r.cable.as_i64(), core: r.core.clone() })),
+    };
     (rec != file::ConductorRec::default()).then_some(rec)
 }
 
@@ -490,7 +498,8 @@ mod tests {
         for k in [TableKind::Work, TableKind::List(ListOf::Terminals)] {
             assert_eq!(table_kind(table_kind_rec(k)), k);
         }
-        let c = ConductorAttrs { cross_section_mm2: Some(Known::set(2.5)), color: Some(Known::estimated(CoreColor::GreenYellow)) };
+        let core = kxmodel::CoreRef { cable: kxmodel::CableId::from_i64(14), core: "3".into() };
+        let c = ConductorAttrs { cross_section_mm2: Some(Known::set(2.5)), color: Some(Known::estimated(CoreColor::GreenYellow)), core: Some(Known::set(core)) };
         assert_eq!(conductor(&conductor_rec(&c).unwrap()), c);
         assert!(conductor_rec(&ConductorAttrs::default()).is_none());
         let ch = ChannelAttrs { address: Some(Known::stored("AS1.DI00".into())), class: Some(Known::estimated(IoClass::Ai)), signal: Some(Known::set(Signal::Ma4to20)) };

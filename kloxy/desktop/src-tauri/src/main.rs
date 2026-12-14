@@ -302,6 +302,7 @@ fn main() {
             cmds_project::list_write,
             cmds_project::list_table,
             cmds_project::list_set_cells,
+            cmds_project::wire_set_core,
             cmds_project::list_row_add,
             cmds_project::list_rows_touch,
             cmds_project::list_rows_delete,

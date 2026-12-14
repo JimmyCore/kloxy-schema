@@ -95,6 +95,13 @@ impl Document {
     /// The connection check over all sheets, on either store: open ends, branches without a junction, bridged contacts,
     /// overlapping wires, interruption points without counterpart, unconnected pins.
     pub fn connection_findings(&mut self) -> Result<Vec<Finding>, String> {
+        let mut out = self.wire_findings()?;
+        out.extend(self.core_findings());
+        Ok(out)
+    }
+
+    /// The connection check of the wires, without the cores.
+    fn wire_findings(&mut self) -> Result<Vec<Finding>, String> {
         if let Some(s) = self.session.as_mut() {
             return s.check_connections().map_err(|e| format!("Prüfung fehlgeschlagen: {e}"));
         }

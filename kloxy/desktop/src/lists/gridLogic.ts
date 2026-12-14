@@ -7,10 +7,12 @@ export interface RowRef {
   page: number;
   /** the device or cable the row is, drawn or not */
   tag?: { device: number } | { cable: number };
+  /** the wire pieces of a connection, on sheet `page` */
+  wires?: number[];
 }
 
-/** Can a cell of this row be written: it points at devices, or it is a cable (also one without a symbol)? */
-export const writableRow = (r: RowRef | undefined): boolean => !!r && (r.syms.length > 0 || (!!r.tag && "cable" in r.tag));
+/** Can a cell of this row be written: it points at devices, it is a cable (also one without a symbol) or a connection? */
+export const writableRow = (r: RowRef | undefined): boolean => !!r && (r.syms.length > 0 || (!!r.tag && "cable" in r.tag) || !!r.wires?.length);
 
 /** What the grid shows of a list (as `lists::ListData`; `edit` tells the bound columns). */
 export interface GridData {

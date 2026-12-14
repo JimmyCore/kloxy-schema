@@ -85,15 +85,22 @@ impl Document {
             }
             Subject::Core => {
                 let typed = lists::typed_cables(&self.devices(), sources);
-                lists::core_records(&self.cable_cores(&kxsdk::project::sidecar::core_overrides(kp.as_ref())), &typed)
+                let cons = self.connections()?;
+                let assigned = self.assigned_cores(&cons);
+                lists::core_records(&self.cable_cores(&kxsdk::project::sidecar::core_overrides(kp.as_ref())), &typed, &assigned)
             }
-            Subject::Conductor => {
-                let pot = self.potentials()?;
-                lists::conductor_records(&kxmodel::wirelist::connections(&pot, &|p, page| self.tag_of(p, page), &lists::numbering(kp.as_ref())))
-            }
+            Subject::Conductor => lists::conductor_records(&self.connections()?),
             _ => return Err(crate::commands::EWF_ONLY.into()),
         };
         Ok(lists::run(def, &recs))
+    }
+
+    /// The connections of the project, each with the cores it runs in, drawn or assigned.
+    fn connections(&mut self) -> Result<Vec<kxmodel::wirelist::Connection>, String> {
+        let pot = self.potentials()?;
+        let mut cons = kxmodel::wirelist::connections(&pot, &|p, page| self.tag_of(p, page), &lists::numbering(self.kp.as_ref()));
+        self.add_assigned_cores(&mut cons);
+        Ok(cons)
     }
 }
 

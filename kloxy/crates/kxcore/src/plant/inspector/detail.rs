@@ -197,7 +197,8 @@ pub(crate) fn detail(w: &mut Workspace) -> Option<InspectDetail> {
         }
         wire_runs = runs.len();
         let length: f64 = singles.iter().filter_map(|(i, _)| m.line_ends(*i)).map(|(a, b)| ((b[0] - a[0]).powi(2) + (b[1] - a[1]).powi(2)).sqrt()).sum();
-        d.wire = Some(WireDetail { runs: wire_runs, segments: d.n_line, length });
+        let pieces: Vec<ElementId> = singles.iter().map(|(i, _)| *i).filter(|i| m.is_line(*i)).collect();
+        d.wire = Some(WireDetail { runs: wire_runs, segments: d.n_line, length, core: w.doc.wire_core(page, &pieces) });
     }
     if stroked > 0 && stroked == d.units {
         d.stroke = Some(StrokeDetail {

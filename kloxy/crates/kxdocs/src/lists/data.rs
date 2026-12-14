@@ -34,6 +34,9 @@ pub struct RowRef {
     pub page: i64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tag: Option<TagId>,
+    /// the wire pieces of a connection, on sheet `page`
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub wires: Vec<kxmodel::ElementId>,
 }
 
 /// Sheet of a placement (0 when the register does not know it).
@@ -117,10 +120,10 @@ pub fn data_of(s: &mut Session, src: Sources, def: &ListDef) -> Result<ListData,
     Ok(ewf_edit(run(def, &records_of(s, src, def)?)))
 }
 
-/// EWF keeps the data of a cable at its symbol: a list over the session does not edit the columns of the cable's own
-/// record.
+/// EWF keeps the data of a cable at its symbol and shows a core by its symbol: a list over the session does not edit
+/// the columns of the cable's own record nor the core of a connection.
 pub(crate) fn ewf_edit(mut d: ListData) -> ListData {
-    for e in d.edit.iter_mut().filter(|e| e.is_some_and(|f| f.cable_key().is_some())) {
+    for e in d.edit.iter_mut().filter(|e| e.is_some_and(|f| f.kloxy_only())) {
         *e = None;
     }
     d

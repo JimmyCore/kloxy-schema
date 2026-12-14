@@ -276,6 +276,17 @@
             ],
             "description": "IEC 60757 code (`BU`, `GNYE`)"
           },
+          "core": {
+            "anyOf": [
+              {
+                "$ref": "#/definitions/Known_for_CoreRefRec"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "the cable core that carries the conductor"
+          },
           "cross_section_mm2": {
             "anyOf": [
               {
@@ -332,6 +343,24 @@
         },
         "required": [
           "name"
+        ],
+        "type": "object"
+      },
+      "CoreRefRec": {
+        "additionalProperties": false,
+        "description": "A core of a cable of the register: the id of the cable and the name of the core.",
+        "properties": {
+          "cable": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "core": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "cable",
+          "core"
         ],
         "type": "object"
       },
@@ -1836,6 +1865,23 @@
           },
           "value": {
             "$ref": "#/definitions/CableEnd"
+          }
+        },
+        "required": [
+          "origin",
+          "value"
+        ],
+        "type": "object"
+      },
+      "Known_for_CoreRefRec": {
+        "additionalProperties": false,
+        "description": "A value with its origin.",
+        "properties": {
+          "origin": {
+            "$ref": "#/definitions/Origin"
+          },
+          "value": {
+            "$ref": "#/definitions/CoreRefRec"
           }
         },
         "required": [
@@ -3528,6 +3574,17 @@
             ],
             "description": "IEC 60757 code (`BU`, `GNYE`)"
           },
+          "core": {
+            "anyOf": [
+              {
+                "$ref": "#/definitions/Known_for_CoreRefRec"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "the cable core that carries the conductor"
+          },
           "cross_section_mm2": {
             "anyOf": [
               {
@@ -3584,6 +3641,24 @@
         },
         "required": [
           "name"
+        ],
+        "type": "object"
+      },
+      "CoreRefRec": {
+        "additionalProperties": false,
+        "description": "A core of a cable of the register: the id of the cable and the name of the core.",
+        "properties": {
+          "cable": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "core": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "cable",
+          "core"
         ],
         "type": "object"
       },
@@ -5152,6 +5227,23 @@
           },
           "value": {
             "$ref": "#/definitions/CableEnd"
+          }
+        },
+        "required": [
+          "origin",
+          "value"
+        ],
+        "type": "object"
+      },
+      "Known_for_CoreRefRec": {
+        "additionalProperties": false,
+        "description": "A value with its origin.",
+        "properties": {
+          "origin": {
+            "$ref": "#/definitions/Origin"
+          },
+          "value": {
+            "$ref": "#/definitions/CoreRefRec"
           }
         },
         "required": [
@@ -9860,6 +9952,17 @@
             ],
             "description": "IEC 60757 code (`BU`, `GNYE`)"
           },
+          "core": {
+            "anyOf": [
+              {
+                "$ref": "#/definitions/Known_for_CoreRefRec"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "the cable core that carries the conductor"
+          },
           "cross_section_mm2": {
             "anyOf": [
               {
@@ -9871,6 +9974,24 @@
             ]
           }
         },
+        "type": "object"
+      },
+      "CoreRefRec": {
+        "additionalProperties": false,
+        "description": "A core of a cable of the register: the id of the cable and the name of the core.",
+        "properties": {
+          "cable": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "core": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "cable",
+          "core"
+        ],
         "type": "object"
       },
       "Figure": {
@@ -10137,6 +10258,23 @@
             "type": "object"
           }
         ]
+      },
+      "Known_for_CoreRefRec": {
+        "additionalProperties": false,
+        "description": "A value with its origin.",
+        "properties": {
+          "origin": {
+            "$ref": "#/definitions/Origin"
+          },
+          "value": {
+            "$ref": "#/definitions/CoreRefRec"
+          }
+        },
+        "required": [
+          "origin",
+          "value"
+        ],
+        "type": "object"
       },
       "Known_for_String": {
         "additionalProperties": false,

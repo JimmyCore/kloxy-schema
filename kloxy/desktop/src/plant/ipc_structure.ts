@@ -183,7 +183,8 @@ export interface InspectDetail {
   rect: [number, [number, number, number, number]] | null;
   line: { obj: number; line: [number, number, number, number]; free: [boolean, boolean]; length: number; angle: number } | null;
   point: [number, number] | null;
-  wire: { runs: number; segments: number; length: number } | null;
+  /** `core`: the cable core of the conductors (`-W1:3`, empty: none); null when they differ or EWF shows cores by symbol */
+  wire: { runs: number; segments: number; length: number; core: string | null } | null;
   stroke: StrokeDetail | null;
   palette: { dashes: [string, string][]; colors: [string, string, string][] };
 }

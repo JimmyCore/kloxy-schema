@@ -6,6 +6,7 @@ pub mod attributes;
 pub mod buildings;
 pub mod cabinet;
 mod company;
+pub mod cores;
 pub(crate) mod devicescopes;
 pub mod documents;
 pub mod evaluations;

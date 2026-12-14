@@ -1,12 +1,12 @@
 //! Cells of a list set on a kloxy project: a field on the sheet through the operation the properties use, a value of
-//! a cable through its record, all cells in one undo step. A cable without a symbol is a row of its own and is written
-//! through its record only.
+//! a cable through its record, the core of a connection at its conductors, all cells in one undo step. A cable without
+//! a symbol is a row of its own and is written through its record only.
 
 use crate::docs::listtable::CellsOut;
 use crate::workspace::Document;
 use kxdocs::lists::{self as li, CellRefusal, CellSet, ListField};
 use kxmodel::edit::{Edit, RegisterEdit};
-use kxmodel::{Cable, CableAttrs, CableId, DeviceId, Devices, Field, PlacementId, TagId};
+use kxmodel::{Cable, CableAttrs, CableId, CoreRef, DeviceId, Devices, ElementId, Field, PlacementId, TagId};
 use std::collections::BTreeMap;
 
 /// What the cells will write: operations on sheets and the new data of cables.
@@ -69,6 +69,9 @@ impl Document {
 
     /// Plans one cell into `w`; gives how many objects it touches.
     fn plan_cell(&self, devs: &Devices, c: &CellSet, w: &mut Writes) -> Result<usize, String> {
+        if c.field == ListField::Core {
+            return self.plan_core(c, w);
+        }
         let cable = match c.tag {
             Some(TagId::Cable(id)) => Some(devs.cable(id).ok_or("Dieses Kabel gibt es nicht (mehr).")?),
             _ => None,
@@ -104,6 +107,28 @@ impl Document {
         Ok(syms.len())
     }
 
+    /// The core of a connection: assigned to each conductor of its net, or taken off them.
+    fn plan_core(&self, c: &CellSet, w: &mut Writes) -> Result<usize, String> {
+        if c.wires.is_empty() {
+            return Err("Diese Zeile ist keine Verbindung.".into());
+        }
+        let core = parse_core(&self.typed_devices(), &c.value)?;
+        let gone = || "Diese Verbindung gibt es nicht (mehr).".to_string();
+        let sheet = self.sheet_id(c.page).ok_or_else(gone)?;
+        let m = self.model(c.page).ok_or_else(gone)?;
+        let mut done: Vec<ElementId> = Vec::new();
+        for k in c.wires.iter().filter_map(|x| m.conductor_of(*x)) {
+            if !done.contains(&k.id) {
+                done.push(k.id);
+                w.edits.push(Edit::SetCore { sheet, conductor: k.id, core: core.clone() });
+            }
+        }
+        match done.len() {
+            0 => Err(gone()),
+            n => Ok(n),
+        }
+    }
+
     /// The operation that writes `field` at the symbol `id`, as the properties do.
     fn sheet_edit(&self, devs: &Devices, id: PlacementId, field: ListField, value: &str) -> Result<Edit, String> {
         let gone = || "Das Symbol dieser Zeile gibt es nicht (mehr).".to_string();
@@ -125,6 +150,25 @@ impl Document {
             f => return Err(format!("«{}» steht im Kabel, nicht auf dem Blatt.", f.label())),
         })
     }
+}
+
+/// A core as typed (`-W1:3`); empty is none. The cable must have that core when its type names its cores.
+fn parse_core(typed: &Devices, input: &str) -> Result<Option<CoreRef>, String> {
+    let t = input.trim();
+    if t.is_empty() {
+        return Ok(None);
+    }
+    let (tag, name) = t
+        .rsplit_once(':')
+        .map(|(a, b)| (a.trim().trim_start_matches('-'), b.trim()))
+        .filter(|(a, b)| !a.is_empty() && !b.is_empty())
+        .ok_or_else(|| format!("„{t}“: Kabel und Ader mit Doppelpunkt, z. B. -W1:3."))?;
+    let cable = typed.cable_by_tag(tag).ok_or_else(|| format!("Das Kabel -{tag} gibt es nicht."))?;
+    if !cable.cores.is_empty() && !cable.cores.iter().any(|k| k.name == name) {
+        let names = cable.cores.iter().map(|k| k.name.as_str()).collect::<Vec<_>>().join(", ");
+        return Err(format!("Das Kabel -{tag} hat keine Ader {name} (Adern {names})."));
+    }
+    Ok(Some(CoreRef { cable: cable.id, core: name.to_string() }))
 }
 
 /// Sets the cable field `key` in the data the cable will get, after the cells before it.
