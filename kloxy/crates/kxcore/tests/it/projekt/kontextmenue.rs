@@ -397,8 +397,8 @@ fn typical_is_placed_on_a_principle_sheet_as_one_undo_step() {
     let r = exec_arg(&mut w, "pr.typical", Some(&format!("typ={id};anlage=L01;blatt={PRINCIPLE};x={};y={}", frame[0] + 60.0, frame[1] + 60.0)));
     assert!(r.ok, "{}", r.message);
     let all: Vec<String> = w.doc.kp.as_ref().unwrap().plant.aggregates.iter().skip(start).map(|a| a.tag()).collect();
-    assert_eq!(all.len(), 2 * tags.len(), "{all:?}");
-    assert!(all[tags.len()..].iter().all(|t| !tags.contains(t)), "neue Nummern: {all:?}");
+    // the undo took the first units out of the model: its numbers are free again, as on a kloxy project
+    assert_eq!(all, tags);
 }
 
 #[test]

@@ -4,10 +4,9 @@
 //! Parameters come as text in `arg`: `key=value` separated by `;`.
 //!
 //! The plant model is in the project file (`Workspace::kp`, `<Name>.kx.json`) and is saved right after every
-//! change. The core's undo store knows only the schematic: a command that changes schematic and model
-//! creates a step that takes back the schematic; the model stays (the reconciliation then shows "Ansicht
-//! fehlt"). A command that only changes the model creates no step. If a command fails, schematic and model
-//! are reset.
+//! change. Its state is part of the undo step on both stores (`Side` on EWF, `PlantStep` on kloxy): a command that
+//! changes schematic and model, or the model alone, is one step that takes back both. Numbers handed out stay used.
+//! If a command fails, schematic and model are reset.
 //!
 //! The catalog is in the company folder (`<company>/Katalog`, `kxsdk::standard::company::default_dir`); `katalog=<folder>` in `arg`
 //! overrides that, as does `firma=<folder>` for the media table.
@@ -81,7 +80,10 @@ pub(crate) fn plant_edit(w: &mut Workspace, f: impl FnOnce(&mut dyn SyncStore, &
             let model_changed = w.doc.kp.as_ref().expect("Anlagenmodell vorhanden: ensure_kp weiter oben").plant != before;
             let changed = match touch {
                 Touch::Nothing => {
-                    w.doc.drop_checkpoint();
+                    // a change of the model alone is a step of its own, as on a kloxy project
+                    if !model_changed {
+                        w.doc.drop_checkpoint();
+                    }
                     vec![]
                 }
                 Touch::All => {

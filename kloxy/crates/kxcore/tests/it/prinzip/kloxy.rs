@@ -14,7 +14,9 @@ fn pair(tag: &str) -> (Workspace, Workspace, kxtest::Projekt) {
     let p = kxtest::Projekt::mehrzweckhalle(&format!("prk-{tag}"));
     let mut ewf = Workspace::open(p.path());
     assert!(exec(&mut ewf, "file.tokloxy").ok);
-    let k = Workspace::open(&p.path().with_extension("kxs"));
+    let mut k = Workspace::open(&p.path().with_extension("kxs"));
+    // the follow-up of either store looks at the state before the first command
+    exec(&mut k, "tool.select");
     assert!(k.doc.kloxy.is_some(), "{:?}", k.doc.error);
     (ewf, k, p)
 }
@@ -42,23 +44,22 @@ fn with_symbols(ws: &mut [&mut Workspace], tag: &str) -> kxtest::Temp {
 /// Runs a command on both stores and checks they answer alike.
 fn same(ewf: &mut Workspace, k: &mut Workspace, cmd: &str, arg: &str) -> CommandOut {
     let (a, b) = (exec_arg(ewf, cmd, Some(arg)), exec_arg(k, cmd, Some(arg)));
+    // what the follow-up wrote is compared through the sheets and the records the tests look at; its note and the pages it
+    // names differ where an EWF project tags in the follow-up and a kloxy project inside the edit
     let said = |m: &str| m.split(" Nachgeführt:").next().unwrap_or_default().to_string();
-    assert_eq!((a.ok, said(&a.message), a.changed.is_empty()), (b.ok, said(&b.message), b.changed.is_empty()), "{cmd} {arg}");
+    assert_eq!((a.ok, said(&a.message)), (b.ok, said(&b.message)), "{cmd} {arg}");
     b
 }
 
-/// What the sheets show: drawing order and the text of every free text and device field. The reference texts the
-/// follow-up of an EWF project writes at linked devices are left out: a kloxy project has no follow-up.
+/// What the sheets show: drawing order and the text of every free text and device field.
 fn shown(w: &Workspace) -> Vec<(i64, Vec<kxmodel::ElementId>, Vec<String>)> {
     w.doc
         .page_nums()
         .into_iter()
         .map(|n| {
             let m = w.doc.model(n).unwrap();
-            let refs: Vec<kxmodel::ElementId> = m.texts.iter().filter(|t| kxsdk::principle::xrefs::is_place_text(&t.text)).map(|t| t.id).collect();
-            let order = m.order.iter().filter(|id| !refs.contains(id)).copied().collect();
-            let texts = m.dev_texts().map(|t| t.text.clone()).chain(m.texts.iter().filter(|t| !refs.contains(&t.id)).map(|t| t.text.clone())).collect();
-            (n, order, texts)
+            let texts = m.dev_texts().map(|t| t.text.clone()).chain(m.texts.iter().map(|t| t.text.clone())).collect();
+            (n, m.order.clone(), texts)
         })
         .collect()
 }
@@ -79,20 +80,12 @@ fn same_sheets(ewf: &Workspace, k: &Workspace, what: &str) {
     assert_eq!(a.len(), b.len());
 }
 
-/// Both stores hold the same sheets and the same plant model (the records of the reference texts belong to the follow-up).
+/// Both stores hold the same sheets and the same plant model.
 fn alike(ewf: &Workspace, k: &Workspace, what: &str) {
     same_sheets(ewf, k, what);
     let (a, b) = (k.doc.plant_model().unwrap(), ewf.doc.plant_model().unwrap());
     assert_eq!((&a.aggregates, &a.retired, a.next_id), (&b.aggregates, &b.retired, b.next_id), "the units after {what}");
-    assert_eq!((&a.princ_labels, &a.dp_marks), (&b.princ_labels, &b.dp_marks), "the records on the sheets after {what}");
-}
-
-/// After an undo both stores hold the same sheets and the same records on them. The units of an EWF project stay (the
-/// sidecar has no undo step of its own), those of a kloxy project go back with the step.
-fn alike_after_undo(ewf: &Workspace, k: &Workspace, what: &str) {
-    same_sheets(ewf, k, what);
-    let (a, b) = (k.doc.plant_model().unwrap(), ewf.doc.plant_model().unwrap());
-    assert_eq!((&a.princ_labels, &a.dp_marks), (&b.princ_labels, &b.dp_marks), "the records on the sheets after {what}");
+    assert_eq!((&a.princ_labels, &a.dp_marks, &a.elec_refs), (&b.princ_labels, &b.dp_marks, &b.elec_refs), "the records on the sheets after {what}");
 }
 
 /// A free spot beside the drawing of the principle sheet.
@@ -124,7 +117,7 @@ fn a_unit_with_title_symbol_label_and_marks_is_made_alike_on_both_stores_in_one_
     assert!(!k.flags().can_undo);
     // title only, then symbol with label and data points
     let r = same(&mut ewf, &mut k, "pr.aggregate", &format!("typ=PU;name=Pumpe Nord;anlage=L01;blatt=105;spalte=2;{ca}"));
-    assert!(r.ok && r.changed == vec![105], "{}", r.message);
+    assert!(r.ok && r.changed.contains(&105), "{}", r.message);
     alike(&ewf, &k, "the title");
     let at = free_spot(&k);
     assert_eq!(at, free_spot(&ewf));
@@ -138,10 +131,12 @@ fn a_unit_with_title_symbol_label_and_marks_is_made_alike_on_both_stores_in_one_
     for _ in 0..2 {
         assert!(exec(&mut ewf, "edit.undo").ok && exec(&mut k, "edit.undo").ok);
     }
-    alike_after_undo(&ewf, &k, "undo");
+    alike(&ewf, &k, "undo");
     assert_eq!(shown(&k), start);
-    let back = k.doc.plant_model().unwrap();
-    assert_eq!((&back.aggregates, &back.princ_labels, &back.dp_marks), (&plant0.aggregates, &plant0.princ_labels, &plant0.dp_marks), "the model goes back with the step on kloxy");
+    for w in [&ewf, &k] {
+        let back = w.doc.plant_model().unwrap();
+        assert_eq!((&back.aggregates, &back.princ_labels, &back.dp_marks), (&plant0.aggregates, &plant0.princ_labels, &plant0.dp_marks), "the model goes back with the step");
+    }
     assert!(!k.flags().can_undo);
     for _ in 0..2 {
         assert!(exec(&mut k, "edit.redo").ok && exec(&mut ewf, "edit.redo").ok);
@@ -162,7 +157,7 @@ fn a_company_macro_goes_under_the_title_alike_on_both_stores() {
     ewf.view.clear_selection();
     let file = macros.join("Motor.ewd");
     let r = same(&mut ewf, &mut k, "pr.aggregate", &format!("typ=PU;anlage=L01;blatt=105;spalte=6;makro={};{ca}", file.display()));
-    assert!(r.ok && r.changed == vec![105] && r.message.contains("Makro eingesetzt"), "{}", r.message);
+    assert!(r.ok && r.changed.contains(&105) && r.message.contains("Makro eingesetzt"), "{}", r.message);
     for w in [&ewf, &k] {
         let tags: Vec<String> = w.doc.model(105).unwrap().devices.iter().map(|d| d.tag()).filter(|t| !t.is_empty()).collect();
         assert!(!tags.is_empty() && !tags.contains(&"-102M2".to_string()), "the copy gets a tag of its own: {tags:?}");
@@ -191,7 +186,7 @@ fn data_points_are_shown_and_hidden_alike_on_both_stores() {
     assert!(r.ok && r.message.contains("keine Datenpunkte") && r.changed.is_empty(), "{}", r.message);
     let before = shown(&k);
     let r = same(&mut ewf, &mut k, "pr.datapoint", &format!("zeigen;blatt={PAGE};symbol={sym};aks={aks};{ca}"));
-    assert!(r.ok && r.changed == vec![PAGE] && r.message.contains("4 Kreise"), "{}", r.message);
+    assert!(r.ok && r.changed.contains(&PAGE) && r.message.contains("4 Kreise"), "{}", r.message);
     assert!(marked(&k) && marked(&ewf));
     alike(&ewf, &k, "showing");
     assert_ne!(shown(&k), before);
@@ -207,7 +202,7 @@ fn data_points_are_shown_and_hidden_alike_on_both_stores() {
     alike(&ewf, &k, "hiding");
     assert_eq!(shown(&k), before);
     assert!(exec(&mut k, "edit.undo").ok && exec(&mut ewf, "edit.undo").ok);
-    alike_after_undo(&ewf, &k, "undoing the hiding");
+    alike(&ewf, &k, "undoing the hiding");
     assert!(marked(&k) && marked(&ewf));
 }
 
@@ -232,10 +227,13 @@ fn units_are_renamed_and_reconciled_alike_on_both_stores() {
     for arg in ["id=9999;nummer=1".to_string(), format!("id={id};nummer=abc"), "nummer=3".to_string()] {
         assert!(!same(&mut ewf, &mut k, "pr.rename", &arg).ok, "{arg}");
     }
-    // a kloxy project takes the model back with the step; an EWF sidecar keeps it
-    assert!(exec(&mut k, "edit.undo").ok);
-    assert_eq!(k.doc.plant_model().unwrap().get(id).map(|a| (a.num.as_str(), a.name.as_str())), Some(("001", "Pumpe")));
-    assert!(exec(&mut k, "edit.redo").ok);
+    // the model goes back and forth with the step on both stores
+    assert!(exec(&mut k, "edit.undo").ok && exec(&mut ewf, "edit.undo").ok);
+    for w in [&ewf, &k] {
+        assert_eq!(w.doc.plant_model().unwrap().get(id).map(|a| (a.num.as_str(), a.name.as_str())), Some(("001", "Pumpe")));
+    }
+    alike(&ewf, &k, "undoing the renaming");
+    assert!(exec(&mut k, "edit.redo").ok && exec(&mut ewf, "edit.redo").ok);
     alike(&ewf, &k, "redoing the renaming");
     // the reconciliation: check, reset the titles to the model, take a unit out
     for arg in [
@@ -264,13 +262,13 @@ fn a_typical_is_placed_alike_on_both_stores_in_one_step() {
     alike(&ewf, &k, "refused typicals");
     assert!(!k.flags().can_undo);
     let r = same(&mut ewf, &mut k, "pr.typical", &format!("typ={id};blatt={PAGE};anlage=L01;x={};y={}", at[0], at[1]));
-    assert!(r.ok && r.changed == vec![PAGE], "{}", r.message);
+    assert!(r.ok && r.changed.contains(&PAGE), "{}", r.message);
     alike(&ewf, &k, "the typical");
     assert_ne!(shown(&k), start);
     // the tool places it by a click, like the command
     assert!(exec_arg(&mut k, "tool.typical", Some(&format!("{id};anlage=L01"))).ok);
     assert!(exec(&mut k, "edit.undo").ok && exec(&mut ewf, "edit.undo").ok);
-    alike_after_undo(&ewf, &k, "undo");
+    alike(&ewf, &k, "undo");
     assert_eq!(shown(&k), start);
     assert!(!k.flags().can_undo);
 }
@@ -298,7 +296,7 @@ fn a_principle_symbol_is_linked_given_an_aks_and_unlinked_alike_on_both_stores()
     alike(&ewf, &k, "assigning an AKS");
     assert!(k.doc.plant_model().unwrap().princ_labels.iter().any(|l| l.sym == sym && l.aks == "L01.PU01"));
     assert!(exec(&mut k, "edit.undo").ok && exec(&mut ewf, "edit.undo").ok);
-    alike_after_undo(&ewf, &k, "undoing the AKS");
+    alike(&ewf, &k, "undoing the AKS");
     assert_eq!(shown(&k), start);
     assert!(!k.flags().can_undo);
     // the link with a device of the circuit diagram
@@ -326,7 +324,7 @@ fn a_principle_symbol_is_linked_given_an_aks_and_unlinked_alike_on_both_stores()
     for _ in 0..2 {
         assert!(exec(&mut k, "edit.undo").ok && exec(&mut ewf, "edit.undo").ok);
     }
-    alike_after_undo(&ewf, &k, "undoing both");
+    alike(&ewf, &k, "undoing both");
     assert_eq!(shown(&k), start);
     assert!(!k.flags().can_undo, "one undo step each");
 }
@@ -358,7 +356,30 @@ fn a_chain_is_drawn_from_a_principle_symbol_alike_on_both_stores_in_one_step() {
     let r = same(&mut ewf, &mut k, "pr.chain", &format!("prinzip={PAGE}:{sym}"));
     assert!(!r.ok && r.message.contains("gehört schon"), "{}", r.message);
     assert!(exec(&mut k, "edit.undo").ok && exec(&mut ewf, "edit.undo").ok);
-    alike_after_undo(&ewf, &k, "undo");
+    alike(&ewf, &k, "undo");
     assert_eq!(shown(&k), start);
     assert!(!k.flags().can_undo, "one undo step");
+}
+
+#[test]
+fn the_text_group_follows_a_moved_symbol_in_the_step_of_the_move_alike_on_both_stores() {
+    let _einst = kxcore::settings::SettingsHere::enter();
+    let (mut ewf, mut k, _p) = pair("follow");
+    let label = k.doc.plant_model().unwrap().princ_labels.iter().find(|l| !l.native && !l.aks.is_empty()).expect("a text group").clone();
+    let element = k.doc.model(PAGE).unwrap().devices.iter().find(|d| d.placement == Some(label.sym)).expect("its symbol").symbol;
+    let (start, plant0) = (shown(&k), k.doc.plant_model().cloned().unwrap());
+    for w in [&mut ewf, &mut k] {
+        let sheet = w.doc.sheet_id(PAGE).unwrap();
+        w.doc.edit(PAGE, |s| s.apply(&kxmodel::edit::Edit::Move { sheet, ids: vec![element], by: [40.0, 0.0], wires: kxmodel::edit::Wires::Stay }).map(|_| ())).expect("moved");
+        assert!(w.follow_pending(), "the follow-up has something to write");
+    }
+    alike(&ewf, &k, "moving the symbol");
+    let moved = k.doc.plant_model().unwrap().princ_labels.iter().find(|l| l.sym == label.sym).unwrap().clone();
+    assert_eq!(moved.at[0], label.at[0] + 400, "the text group stands where the symbol is");
+    // the move and what followed are one undo step
+    assert!(exec(&mut k, "edit.undo").ok && exec(&mut ewf, "edit.undo").ok);
+    alike(&ewf, &k, "undoing the move");
+    assert_eq!(shown(&k), start);
+    assert_eq!(k.doc.plant_model(), Some(&plant0));
+    assert!(!k.flags().can_undo && !ewf.flags().can_undo, "one step");
 }

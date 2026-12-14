@@ -111,7 +111,9 @@ impl Document {
         let mut plant = self.plant_model().cloned().unwrap_or_default();
         if self.session.is_some() {
             let done = self.edit_ewf(page, join, |s| f(s, &mut plant));
-            if done.is_ok() {
+            if done.is_ok() && self.plant_model() != Some(&plant) {
+                // undo and redo take the model along: its state before is kept with the step
+                self.mark_side();
                 if let Some(kp) = self.kp.as_mut() {
                     kp.plant = plant;
                 }
@@ -141,6 +143,8 @@ impl Document {
         if let Some((_, prev)) = &joined {
             prev.apply(k);
         }
+        // what the edit alone does: an edit that does nothing leaves the joined step as it was
+        let own_mark = joined.as_ref().map(|_| k.mark());
         let sheet = k.open_sheet(page);
         let was = sheet.and_then(|id| k.sheet(id));
         // the rule as the edit leaves it (an edit may mark a tag as fixed)
@@ -151,10 +155,11 @@ impl Document {
             })
             .and_then(|value| kloxy_rules(k, page, sheet, was.as_deref()).map(|_| value));
         let step = k.since(&mark);
-        let changed = step.changes().len();
+        let does_nothing = own_mark.is_some_and(|m| k.since(&m).is_empty());
+        let changed = if does_nothing { 0 } else { step.changes().len() };
         match done {
             Ok(value) => {
-                if !step.is_empty() {
+                if !step.is_empty() && !does_nothing {
                     let id = match &joined {
                         Some((id, _)) => *id,
                         None => {

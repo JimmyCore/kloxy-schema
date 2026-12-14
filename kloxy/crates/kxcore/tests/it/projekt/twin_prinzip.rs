@@ -22,7 +22,7 @@ struct Left {
     read: BTreeMap<i64, (Vec<String>, Vec<String>)>,
 }
 
-/// What the saved EWF project at `path` shows on each sheet (reference texts of the follow-up left out).
+/// What the saved EWF project at `path` shows on each sheet.
 fn read_sheets(path: &std::path::Path) -> BTreeMap<i64, (Vec<String>, Vec<String>)> {
     let mut s = kxewf::session::Session::open(path).expect("the saved project");
     s.page_nums()
@@ -31,7 +31,7 @@ fn read_sheets(path: &std::path::Path) -> BTreeMap<i64, (Vec<String>, Vec<String
             s.ensure_loaded(n).unwrap();
             let m = s.model(n).unwrap();
             let mut tags: Vec<String> = m.devices.iter().map(|d| d.tag()).collect();
-            let mut texts: Vec<String> = m.dev_texts().map(|t| t.text.clone()).chain(m.texts.iter().map(|t| t.text.clone()).filter(|t| !kxsdk::principle::xrefs::is_place_text(t))).collect();
+            let mut texts: Vec<String> = m.dev_texts().map(|t| t.text.clone()).chain(m.texts.iter().map(|t| t.text.clone())).collect();
             tags.sort();
             texts.sort();
             (n, (tags, texts))
@@ -46,19 +46,20 @@ fn without_clock(bytes: &[u8]) -> Vec<u8> {
 }
 
 /// Runs `run` on the sample opened as EWF (`twin` false) or as its kloxy twin, with the principle symbols as the only library
-/// when `symbols` is set and the follow-up off unless `follow` is set (a kloxy project has none), and saves.
-fn after(tag: &str, twin: bool, symbols: bool, follow: bool, run: impl FnOnce(&mut Workspace)) -> Left {
+/// when `symbols` is set, and saves.
+fn after(tag: &str, twin: bool, symbols: bool, run: impl FnOnce(&mut Workspace)) -> Left {
     switch(twin);
     let p = kxtest::Projekt::mehrzweckhalle(tag);
     let mut w = Workspace::open(p.path());
     assert_eq!(w.doc.twin.is_some(), twin, "{:?}", w.info().error);
-    w.set_follow(follow);
     let temp = kxtest::Temp::new(&format!("{tag}-lib"));
     if symbols {
         let group = kxewf::symwrite::GroupSpec { code: "P".into(), name: "Prinzip".into(), symbols: kxsdk::library::principle::symbols().into_iter().map(|(i, s)| (i.to_string(), s)).collect() };
         let root = kxewf::symwrite::write_library(temp.path(), "Firma HLK", ("FH", "HLK"), &[group]).unwrap();
         w.doc.book = SymbolBook::load(std::slice::from_ref(&root));
     }
+    // the first follow-up only takes the state as its base: it has one before the commands
+    let _ = exec(&mut w, "tool.select");
     run(&mut w);
     w.save().expect("saved");
     let files = snapshot(p.path()).into_iter().filter(|(n, _)| n.ends_with(".ewm") || n.ends_with(".ewd")).map(|(n, b)| (n, without_clock(&without_changed_days(&b)))).collect();
@@ -69,19 +70,20 @@ fn after(tag: &str, twin: bool, symbols: bool, follow: bool, run: impl FnOnce(&m
 
 /// The same commands on the EWF project and on its twin leave the same EWF files and the same plant model in the sidecar.
 fn same_left(tag: &str, symbols: bool, run: impl Fn(&mut Workspace)) -> (Left, Left) {
-    let ewf = after(&format!("{tag}-ewf"), false, symbols, false, &run);
-    let twin = after(&format!("{tag}-twin"), true, symbols, false, &run);
+    let ewf = after(&format!("{tag}-ewf"), false, symbols, &run);
+    let twin = after(&format!("{tag}-twin"), true, symbols, &run);
     assert_eq!(changed(&ewf.files, &twin.files), Vec::<String>::new(), "the EWF files differ");
     assert_eq!(ewf.read, twin.read);
     assert_eq!((&twin.plant.aggregates, &twin.plant.princ_labels, &twin.plant.dp_marks), (&ewf.plant.aggregates, &ewf.plant.princ_labels, &ewf.plant.dp_marks), "the plant model differs");
     (ewf, twin)
 }
 
-/// As [`same_left`] with the follow-up of the EWF project on, which tags the new devices by their path in the same step as
-/// the twin does: the sheets read the same, the files differ by what the follow-up writes (reference texts).
+/// As [`same_left`] without the EWF files: the follow-up of the EWF project also writes what the twin does not follow yet
+/// (channel texts, label templates, cross-reference mirror), so the files differ in the size of those texts; the sheets
+/// read the same, reference texts included, and so does the plant model.
 fn same_read(tag: &str, run: impl Fn(&mut Workspace)) -> (Left, Left) {
-    let ewf = after(&format!("{tag}-ewf"), false, false, true, &run);
-    let twin = after(&format!("{tag}-twin"), true, false, false, &run);
+    let ewf = after(&format!("{tag}-ewf"), false, false, &run);
+    let twin = after(&format!("{tag}-twin"), true, false, &run);
     assert_eq!(ewf.read, twin.read, "the sheets read differently");
     assert_eq!((&twin.plant.aggregates, &twin.plant.princ_labels, &twin.plant.dp_marks), (&ewf.plant.aggregates, &ewf.plant.princ_labels, &ewf.plant.dp_marks), "the plant model differs");
     (ewf, twin)

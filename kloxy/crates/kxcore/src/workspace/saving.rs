@@ -10,6 +10,12 @@ impl Workspace {
     /// Saves. Returns the path of the backup copy of the original if one was made.
     pub fn save(&mut self) -> Result<Option<PathBuf>, String> {
         if self.doc.kloxy.is_some() {
+            // what linked texts still have to follow is written too
+            for _ in 0..FOLLOW_ROUNDS {
+                if !self.follow_pending() {
+                    break;
+                }
+            }
             self.doc.save_kloxy()?;
             self.write_back_twin();
             return Ok(None);
