@@ -154,7 +154,7 @@ impl Document {
     pub fn std_info(&self) -> StdInfo {
         let dir = crate::docs::projdata::company_dir();
         let checked_with = self.std_stamp_path().map(|p| ProjectStamp::load(&p).checked).unwrap_or(0);
-        match Standard::load(&dir) {
+        match crate::base::settings::company::standard_if_any() {
             Some(s) => StdInfo { exists: true, dir: drawing::standard_dir(&dir).display().to_string(), name: s.name.clone(), version: s.version, checked_with, rules: rule_names(&s) },
             None => StdInfo { exists: false, dir: drawing::standard_dir(&dir).display().to_string(), checked_with, ..Default::default() },
         }
@@ -216,7 +216,7 @@ impl Document {
     /// The saved standard (the default without a file) with the labels for editing.
     pub fn std_get(&self) -> StdEdit {
         let dir = crate::docs::projdata::company_dir();
-        let loaded = Standard::load(&dir);
+        let loaded = crate::base::settings::company::standard_if_any();
         StdEdit {
             exists: loaded.is_some(),
             dir: drawing::standard_dir(&dir).display().to_string(),
@@ -228,7 +228,7 @@ impl Document {
 
     /// The company standard from the company folder; `None` when none is set up. Also for the AI (tools, check gate).
     pub(crate) fn std_load(&self) -> Option<Standard> {
-        Standard::load(&crate::docs::projdata::company_dir())
+        crate::base::settings::company::standard_if_any()
     }
 
     /// Checks the schematic against the company standard; notes the checked version in the project.
@@ -281,7 +281,7 @@ impl Document {
         // roles: only known ones, an empty choice = default
         std.symbol_roles = std.symbol_roles.iter().filter(|(k, v)| kxsdk::symbols::roles::def(k).is_some() && !v.trim().is_empty()).map(|(k, v)| (k.clone(), v.trim().to_uppercase())).collect();
         let expected = std.version;
-        std.save_new_version(&crate::docs::projdata::company_dir(), expected, note, &kxewf::session::today()).map_err(|e| e.to_string())?;
+        crate::base::settings::company::save_standard(&mut std, expected, note)?;
         self.book.set_roles(std.symbol_roles.clone());
         self.apply_numbering();
         Ok(self.std_get())

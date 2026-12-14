@@ -81,7 +81,7 @@ pub fn check_spec(spec: &SymbolSpec, sizes: &[(String, f64)]) -> Vec<Finding> {
 
 /// Text sizes of the company standard per field kind.
 pub(super) fn standard_sizes() -> Vec<(String, f64)> {
-    kxsdk::standard::drawing::Standard::load(&company_dir()).map(|s| s.texts.iter().filter_map(|t| t.size.map(|z| (t.kind.clone(), z))).collect()).unwrap_or_default()
+    crate::base::settings::STANDARD_TEXTS.value().iter().filter_map(|t| t.size.map(|z| (t.kind.clone(), z))).collect()
 }
 
 /// Fields from the canvas: kind, place, size, alignment, sample text; `src` keeps the style of the old field.

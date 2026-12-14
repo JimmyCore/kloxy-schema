@@ -78,10 +78,7 @@ fn point(v: &str) -> Option<[f64; 2]> {
 }
 
 pub(crate) fn princ_templates() -> Vec<kxsdk::principle::label::PrincipleTemplate> {
-    kxsdk::standard::company::CompanyProfile::load(&crate::base::settings::company_dir())
-        .and_then(|c| c.princ_templates)
-        .filter(|t| !t.is_empty())
-        .unwrap_or_else(kxsdk::principle::label::starter_templates)
+    Some(crate::base::settings::PRINCIPLE_TEMPLATES.value()).filter(|t| !t.is_empty()).unwrap_or_else(kxsdk::principle::label::starter_templates)
 }
 
 /// `pr.typical`: place a typical on the page (see the module head).

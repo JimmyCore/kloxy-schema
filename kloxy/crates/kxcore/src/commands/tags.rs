@@ -77,6 +77,16 @@ pub(super) fn tag_rule(w: &mut Workspace, arg: &str) -> CommandOut {
     done(w, msg, pages)
 }
 
+/// The tag rule command for the settings: its message on success, or the reason it was refused.
+pub(crate) fn tag_command(w: &mut Workspace, arg: &str) -> Result<String, String> {
+    let out = tag_rule(w, arg);
+    if out.ok {
+        Ok(out.message)
+    } else {
+        Err(out.message)
+    }
+}
+
 /// `proj.tagrule muster=…`: sets the pattern of the path rule; while the rule runs it applies at once.
 fn tag_pattern(w: &mut Workspace, pattern: &str) -> CommandOut {
     let std = kxmodel::pathtags::DEFAULT_PATTERN;

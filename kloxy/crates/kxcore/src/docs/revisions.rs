@@ -98,7 +98,7 @@ impl Document {
 
     /// The form for new sheets: the company's form, else the first `.ewp` of the forms.
     pub fn default_form(&self) -> Option<PathBuf> {
-        if let Some(f) = kxsdk::standard::company::CompanyProfile::load(&crate::docs::projdata::company_dir()).and_then(|c| c.form).filter(|f| f.exists()) {
+        if let Some(f) = Some(crate::base::settings::SHEETS_FORM.value()).filter(|f| f.exists()) {
             return Some(f);
         }
         crate::plant::pages::forms()

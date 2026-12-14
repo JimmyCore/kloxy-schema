@@ -88,6 +88,18 @@ impl Workspace {
     }
 }
 
+impl Workspace {
+    /// Sets one setting of the project header for the settings registry: its message, or the reason it was refused.
+    pub(crate) fn project_header_set(&mut self, key: &str, value: &str) -> Result<String, String> {
+        let out = self.project_settings_set(&[(key.to_string(), value.to_string())]);
+        if out.ok {
+            Ok(out.message)
+        } else {
+            Err(out.message)
+        }
+    }
+}
+
 impl Document {
     /// Settings of the project (header of `main.ewm`). Single sheets have none: then everything is empty.
     pub fn project_settings(&self) -> ProjectSettings {

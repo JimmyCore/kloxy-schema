@@ -1,0 +1,141 @@
+//! The settings of the company and of the project through the registry: the old files of the company are read and kept,
+//! the project's own settings survive saving, and the readers follow the registry.
+
+use kxcore::settings::{self, Cx, Origin, Scope, SettingsHere};
+use kxcore::{projdata::CompanyDirHere, Workspace};
+use serde_json::json;
+
+const OLD_PROFILE: &str =
+    r#"{"version":1,"attributes":[{"label":"Firma","value":"Muster AG","target":"None"}],"logo_lines":["Muster","Haustechnik"],"logo_size":30.0,"form":"Formulare/A3.ewp","auto_apply":true}"#;
+const OLD_STANDARD: &str = r#"{"version":4,"check_tags":true,"wire_width":2.0,"grid":5.0,"tag_profile":"81346-2009","folders":["Unterlagen","Pläne"],"symbol_roles":{"motor":"FE001"}}"#;
+
+fn company_with_old_files(tag: &str) -> kxtest::Temp {
+    let dir = kxtest::Temp::new(tag);
+    std::fs::write(dir.path().join(kxsdk::files::COMPANY_FILE), OLD_PROFILE).unwrap();
+    std::fs::create_dir_all(dir.path().join("Standard")).unwrap();
+    std::fs::write(dir.path().join("Standard/standard.json"), OLD_STANDARD).unwrap();
+    dir
+}
+
+#[test]
+fn the_old_company_files_are_read_through_the_registry_and_a_write_keeps_the_rest_of_the_file() {
+    let _here = SettingsHere::enter();
+    let dir = company_with_old_files("registry-old-files");
+    let _company = CompanyDirHere::enter(dir.path());
+    let cx = Cx::program();
+    let r = settings::COMPANY_LOGO_LINES.resolve(&cx);
+    assert_eq!((r.value, r.origin), (vec!["Muster".to_string(), "Haustechnik".into()], Origin::Company));
+    assert_eq!(settings::COMPANY_LOGO_SIZE.resolve(&cx).value, 30.0);
+    assert!(settings::COMPANY_AUTO_APPLY.resolve(&cx).value);
+    assert_eq!(settings::COMPANY_ATTRIBUTES.resolve(&cx).value[0].value, "Muster AG");
+    assert_eq!(settings::SHEETS_FORM.value(), std::path::PathBuf::from("Formulare/A3.ewp"));
+    assert_eq!((settings::STANDARD_WIRE_WIDTH.value(), settings::STANDARD_PIN_GRID.value()), (2.0, 5.0));
+    assert_eq!(settings::STANDARD_TAG_PROFILE.value(), "81346-2009");
+    assert!(settings::CHECKS_TAGS.value() && settings::CHECKS_TEXTS.value(), "what the file leaves out is the default");
+    assert_eq!(settings::CHECKS_TEXTS.resolve(&cx).origin, Origin::Company, "the standard file exists, so its (default) values are the company's");
+    assert_eq!(settings::STANDARD_SYMBOL_ROLES.value().get("motor").map(String::as_str), Some("FE001"));
+    assert_eq!(settings::STANDARD_FOLDERS.value(), vec!["Unterlagen".to_string(), "Pläne".into()]);
+    // a write changes that one value in a new version; nothing else of either file is lost
+    settings::STANDARD_WIRE_WIDTH.set_company(dir.path(), Some(1.5), "Strichstärke").unwrap();
+    settings::COMPANY_LOGO_SIZE.set_company(dir.path(), Some(20.0), "").unwrap();
+    let std = settings::company::standard_in(dir.path()).unwrap();
+    assert_eq!((std.version, std.wire_width, std.grid, std.tag_profile.as_str()), (5, 1.5, 5.0, "81346-2009"));
+    assert_eq!(std.folders, ["Unterlagen", "Pläne"]);
+    let profile = settings::company::profile_in(dir.path()).unwrap();
+    assert_eq!((profile.logo_size, profile.logo_lines.len(), profile.attributes[0].value.as_str()), (20.0, 2, "Muster AG"));
+    // taking a value away gives the program's default back
+    settings::STANDARD_WIRE_WIDTH.set_company(dir.path(), None, "").unwrap();
+    assert_eq!(settings::STANDARD_WIRE_WIDTH.value(), 1.0);
+}
+
+#[test]
+fn a_company_without_files_has_the_defaults_and_the_company_setting_of_an_own_key_is_kept() {
+    let _here = SettingsHere::enter();
+    let dir = kxtest::Temp::new("registry-own-key");
+    let _company = CompanyDirHere::enter(dir.path());
+    let r = settings::PLC_RESERVE_PCT.resolve(&Cx::program());
+    assert_eq!((r.value, r.origin), (0, Origin::Default));
+    assert_eq!(settings::SHEETS_FORM.resolve(&Cx::program()).origin, Origin::Default);
+    settings::PLC_RESERVE_PCT.set_company(dir.path(), Some(20), "Reserve").unwrap();
+    let r = settings::PLC_RESERVE_PCT.resolve(&Cx::program());
+    assert_eq!((r.value, r.origin), (20, Origin::Company));
+    assert_eq!(settings::company::standard_in(dir.path()).unwrap().values.get("plc.reserve_pct"), Some(&json!(20)));
+}
+
+#[test]
+fn the_project_keeps_its_own_settings_over_saving_and_follows_the_company_otherwise() {
+    let _here = SettingsHere::enter();
+    let dir = kxtest::Temp::new("registry-project-own");
+    let _company = CompanyDirHere::enter(dir.path());
+    settings::PLC_RESERVE_PCT.set_company(dir.path(), Some(20), "").unwrap();
+    let sample = kxtest::Projekt::mehrzweckhalle("registry-project");
+    let mut w = Workspace::open(sample.path());
+    let reserve = |w: &Workspace| {
+        let r = settings::PLC_RESERVE_PCT.resolve(&w.settings_cx());
+        (r.value, r.origin)
+    };
+    assert_eq!(reserve(&w), (20, Origin::Company), "the project follows the company");
+    assert!(w.setting_set("plc.reserve_pct", Scope::Project, Some(json!(35)), "").ok);
+    assert_eq!(reserve(&w), (35, Origin::Project));
+    assert!(w.setting_set("plc.set_config", Scope::Project, Some(json!(false)), "").ok);
+    w.save().unwrap();
+    let again = Workspace::open(sample.path());
+    assert_eq!(reserve(&again), (35, Origin::Project), "the sidecar holds it");
+    assert!(!settings::PLC_SET_CONFIG.value_in(&again.doc));
+    // taking the value away: the company's applies again
+    let mut w = again;
+    assert!(w.setting_set("plc.reserve_pct", Scope::Project, None, "").ok);
+    assert_eq!(reserve(&w), (20, Origin::Company));
+}
+
+#[test]
+fn the_tag_rule_and_the_revision_settings_are_the_project_values_the_commands_set() {
+    let _here = SettingsHere::enter();
+    let sample = kxtest::Projekt::mehrzweckhalle("registry-tags");
+    let _company = CompanyDirHere::enter(sample.firma());
+    let mut w = Workspace::open(sample.path());
+    let rule = |w: &Workspace| settings::TAGS_RULE.value_in(&w.doc);
+    let before = rule(&w);
+    let want = if before == "pfad" { "nummer" } else { "pfad" };
+    let out = w.setting_set("tags.rule", Scope::Project, Some(json!(want)), "");
+    assert!(out.ok, "{}", out.message);
+    assert_eq!(rule(&w), want, "the setting reads what the command wrote");
+    assert_eq!(w.doc.tag_rule_on(), want == "pfad");
+    // the pattern follows the same way, and a wrong choice is refused with nothing changed
+    assert!(!w.setting_set("tags.rule", Scope::Project, Some(json!("irgendwie")), "").ok);
+    assert_eq!(rule(&w), want);
+    // the revisions have no store until they are started: the value is the default and a write says so
+    let r = settings::REVISIONS_SCHEME.resolve(&w.settings_cx());
+    assert_eq!((r.value.as_str(), r.origin), ("letters", Origin::Default));
+    let refused = w.setting_set("revisions.scheme", Scope::Project, Some(json!("numbers")), "");
+    assert!(!refused.ok, "{}", refused.message);
+    w.save().unwrap();
+    assert!(w.rev_start().is_ok());
+    assert!(w.setting_set("revisions.scheme", Scope::Project, Some(json!("numbers")), "").ok);
+    assert_eq!(w.doc.revisions().settings.scheme, "numbers");
+    assert_eq!(settings::REVISIONS_SCHEME.value_in(&w.doc), "numbers");
+}
+
+#[test]
+fn the_norm_checks_read_their_tables_from_the_settings() {
+    let _here = SettingsHere::enter();
+    let dir = kxtest::Temp::new("registry-norm");
+    let _company = CompanyDirHere::enter(dir.path());
+    let sample = kxtest::Projekt::mehrzweckhalle("registry-norm");
+    let mut w = Workspace::open(sample.path());
+    // the defaults give the same tables the norm rules start with
+    assert_eq!(w.doc.conductor_colours(), kxmodel::norm_rules::ConductorColours::default());
+    assert_eq!(w.doc.document_profile(), kxmodel::norm_rules::DocumentProfile::default());
+    // a company that wants brown for the neutral conductor and a table of contents first
+    settings::NORM_CONDUCTOR_COLOURS.set_company(dir.path(), Some(vec![settings::ColourRule { potential: "N".into(), colour: "BN".into() }]), "Farben").unwrap();
+    settings::NORM_DOCUMENT_ORDER.set_company(dir.path(), Some(vec![vec!["contents".into()], vec!["cover".into()]]), "Reihenfolge").unwrap();
+    let table = w.doc.conductor_colours();
+    assert_eq!(table.expected_for_name("N"), Some(kxmodel::CoreColor::Brown));
+    assert_eq!(table.expected_for_name("L1"), None, "a table says nothing about what it does not list");
+    let profile = w.doc.document_profile();
+    assert_eq!(profile.order.len(), 2);
+    assert_eq!(profile.order[0], [kxmodel::norm_rules::DocKind::Contents]);
+    // the project's own table replaces the company's
+    assert!(w.setting_set("norm.cover_words", Scope::Project, Some(json!(["umschlag"])), "").ok);
+    assert_eq!(w.doc.document_profile().cover_words, ["umschlag"]);
+}

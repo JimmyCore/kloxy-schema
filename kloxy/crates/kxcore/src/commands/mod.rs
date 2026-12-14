@@ -21,8 +21,8 @@ use arrange::{align, distribute, to_grid};
 pub(crate) use devices::{selected_register_device, view_placed};
 pub use inspect::{inspect, DeviceInfo, Inspect};
 pub use register::COMMANDS;
-pub(crate) use tags::set_tag_mode_header;
 use tags::{set_tag, tag_rule};
+pub(crate) use tags::{set_tag_mode_header, tag_command};
 
 /// Where a command acts.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]

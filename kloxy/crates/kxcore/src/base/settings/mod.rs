@@ -38,6 +38,7 @@ mod setting;
 mod view;
 mod write;
 
+pub use crate::check::norm_rules::ColourRule;
 pub use access::*;
 pub use catalog::*;
 pub use command::{args_to_patch, command, summary};

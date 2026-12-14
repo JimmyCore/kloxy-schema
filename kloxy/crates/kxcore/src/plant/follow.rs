@@ -135,7 +135,7 @@ pub struct FollowOut {
 
 /// Label templates of the company, else the starter templates.
 pub(crate) fn label_templates() -> Vec<LabelTemplate> {
-    kxsdk::standard::company::CompanyProfile::load(&crate::base::settings::company_dir()).and_then(|c| c.labels).filter(|t| !t.is_empty()).unwrap_or_else(kxsdk::symbols::labels::starter_templates)
+    Some(crate::base::settings::SYMBOLS_LABEL_TEMPLATES.value()).filter(|t| !t.is_empty()).unwrap_or_else(kxsdk::symbols::labels::starter_templates)
 }
 
 fn princ_templates() -> Vec<PrincipleTemplate> {
