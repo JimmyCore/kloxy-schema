@@ -138,6 +138,7 @@ mod tests {
             plc: None,
             tables: Default::default(),
             cabinets: None,
+            settings: Default::default(),
         };
         ProjectData {
             project,

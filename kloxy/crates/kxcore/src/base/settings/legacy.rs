@@ -125,9 +125,9 @@ impl From<OldV2> for Settings {
         // the new program is dark; whoever explicitly chose light or dark in the old program keeps that
         s.ui.theme_mode = o.ui.theme_mode.min(2);
         s.ui.paper = o.sheet.paper.min(2);
-        s.ui.scroll = if o.sheet.scroll_mode == OldScroll::Page { "seite".into() } else { CHOICES.scroll.default.into() };
+        s.ui.scroll = if o.sheet.scroll_mode == OldScroll::Page { "seite".into() } else { "fliessend".into() };
         s.sheet.grid = o.sheet.grid;
-        s.sheet.grid_style = GRID_STYLES.get(o.sheet.grid_style as usize).copied().unwrap_or(CHOICES.grid_style.default).to_string();
+        s.sheet.grid_style = ["punkte", "kreuze", "linien"].get(o.sheet.grid_style as usize).copied().unwrap_or("punkte").to_string();
         s.sheet.pin_snap = !o.sheet.pin_snap_off;
         s.sheet.auto_dots = !o.sheet.auto_dot_off;
         s.sheet.show_paths = o.sheet.show_paths;

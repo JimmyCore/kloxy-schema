@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { changeSettings, getSettings } from "../../commands/settings";
 import { check, type Standard } from "../ipc";
 import { symbolsIpc, type RoleRow } from "../../symbols/ipc";
-import { buildStandard, isDirty, toForm, type RulesForm } from "../checkLogic";
+import { buildStandard, isDirty, setLock, TERMINAL_INSERT, toForm, type RulesForm } from "../checkLogic";
 import { symbolsChanged } from "../../symbols/symbolCache";
 import { Row } from "../../project/PageDialogs";
 import { closePanel } from "../../shell/panels/index";
@@ -118,9 +118,9 @@ export function StandardRulesPanel() {
         <Note check>Klemmenlinie = häufigste Höhe je Blatt und Leiste.</Note>
         <Row label="Toleranz pt"><input className="sg-input sg-mono" style={{ width: 84 }} value={f.tol} aria-label="Klemmen-Toleranz" onChange={(e) => upd({ tol: e.target.value })} /></Row>
         {settings && <InheritedChoice setting={settings.choices["numbering.terminal_insert"]} value={s.terminal_insert ?? null} inherited="Programmvorgabe übernehmen"
-          onChange={(value) => upStd({ terminal_insert: value ?? undefined, terminal_insert_locked: value !== null && s.terminal_insert_locked })} />}
+          onChange={(value) => upStd({ terminal_insert: value ?? undefined, locks: setLock(s.locks, TERMINAL_INSERT, value !== null && s.locks.includes(TERMINAL_INSERT)) })} />}
         <label className="sg-check">
-          <input type="checkbox" checked={s.terminal_insert_locked} disabled={!s.terminal_insert} onChange={(e) => upStd({ terminal_insert_locked: e.target.checked })} />
+          <input type="checkbox" checked={s.locks.includes(TERMINAL_INSERT)} disabled={!s.terminal_insert} onChange={(e) => upStd({ locks: setLock(s.locks, TERMINAL_INSERT, e.target.checked) })} />
           Klemmennummerierung für Projekte sperren
         </label>
         <Section>Feldabgänge</Section>

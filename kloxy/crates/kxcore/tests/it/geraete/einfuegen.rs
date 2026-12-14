@@ -159,14 +159,14 @@ fn project_numbering_is_undoable_persisted_and_masked_by_the_company_lock() {
 
     let mut std = w.doc.std_get().standard;
     std.terminal_insert = Some(TerminalInsert::Next);
-    std.terminal_insert_locked = true;
+    std.locks.insert("numbering.terminal_insert".into());
     let saved = w.doc.std_save(std, "Vorgabe für neue Klemmen").unwrap();
     let locked = w.doc.terminal_numbering().unwrap().effective;
     assert!(locked.locked);
     assert_eq!((locked.origin, locked.value), (Origin::Company, TerminalInsert::Next));
     assert!(!w.set_terminal_numbering(&file, None).ok);
     let mut std = saved.standard;
-    std.terminal_insert_locked = false;
+    std.locks.clear();
     w.doc.std_save(std, "Projektwahl zulassen").unwrap();
     assert_eq!(w.doc.session.as_ref().unwrap().terminal_insert, TerminalInsert::Between);
 

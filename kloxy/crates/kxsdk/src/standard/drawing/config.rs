@@ -48,8 +48,13 @@ pub struct Standard {
     /// number of a terminal placed between two of its strip: next free or intermediate (`4.1`)
     #[serde(skip_serializing_if = "Option::is_none")]
     pub terminal_insert: Option<kxmodel::placing::TerminalInsert>,
-    /// Require all projects to use the company numbering rule.
+    /// An older file locked the numbering rule with this switch; read into `locks` and never written.
+    #[serde(skip_serializing)]
     pub terminal_insert_locked: bool,
+    /// keys of the settings the company fixes for its projects
+    pub locks: std::collections::BTreeSet<String>,
+    /// values of the settings that have no field of their own, by key
+    pub values: std::collections::BTreeMap<String, serde_json::Value>,
     /// field feeders: multi-core cables at a fixed distance below the terminal line, field devices below
     pub check_bands: bool,
     pub bands: crate::wiring::feeder::Bands,
@@ -84,6 +89,8 @@ impl Default for Standard {
             terminal_tolerance: 20.0,
             terminal_insert: None,
             terminal_insert_locked: false,
+            locks: Default::default(),
+            values: Default::default(),
             check_bands: true,
             bands: Default::default(),
             check_tags: false,

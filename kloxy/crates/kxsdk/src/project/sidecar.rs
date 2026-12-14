@@ -119,6 +119,9 @@ pub struct KProject {
     /// cards plugged into a slot of a carrier device
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub seats: Vec<Seat>,
+    /// values of the project's own settings, by key (`kxcore::settings`)
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub settings: std::collections::BTreeMap<String, serde_json::Value>,
 }
 
 /// The PLC record of a project file: the record as it is kept now, or the station data of the earlier shape converted to it.

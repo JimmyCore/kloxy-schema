@@ -57,6 +57,9 @@ impl Standard {
 
     /// Adds missing text kinds (older file, edited by hand).
     fn complete(&mut self) {
+        if std::mem::take(&mut self.terminal_insert_locked) {
+            self.locks.insert("numbering.terminal_insert".into());
+        }
         for (k, _) in TEXT_KINDS {
             if !self.texts.iter().any(|t| t.kind == k) {
                 self.texts.push(TextStyle { kind: k.to_string(), ..Default::default() });
@@ -102,6 +105,20 @@ mod numbering_tests {
         assert!(!old.terminal_insert_locked);
         std::fs::write(&file, "{}").unwrap();
         assert_eq!(Standard::try_load(company).unwrap().unwrap().terminal_insert, None);
+    }
+
+    #[test]
+    fn the_old_numbering_lock_becomes_a_lock_of_the_setting_and_is_not_written_again() {
+        let temp = kxtest::Temp::new("numbering-legacy-lock");
+        let company = temp.path();
+        let folder = standard_dir(company);
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join(FILE), r#"{"terminal_insert":"between","terminal_insert_locked":true}"#).unwrap();
+        let mut std = Standard::try_load(company).unwrap().unwrap();
+        assert!(std.locks.contains("numbering.terminal_insert") && !std.terminal_insert_locked);
+        std.save_new_version(company, 0, "", "2026-12-14").unwrap();
+        let text = std::fs::read_to_string(folder.join(FILE)).unwrap();
+        assert!(!text.contains("terminal_insert_locked") && text.contains("numbering.terminal_insert"), "{text}");
     }
 
     #[test]

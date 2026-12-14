@@ -1,6 +1,6 @@
 // Pure logic of the settings windows (key list, typical, rename, sheet folders). No React, no DOM.
 
-import type { NumberSetting, FolderNode, FolderRule, FolderTree, RenameInfo, RenamePreview, TypicalInfo, TypicalList } from "./ipc";
+import type { ChoiceSetting, NumberSetting, RawSettings, Settings, SettingDef, FolderNode, FolderRule, FolderTree, RenameInfo, RenamePreview, TypicalInfo, TypicalList } from "./ipc";
 
 // ---------------------------------------------------------------- key list
 
@@ -195,3 +195,47 @@ export const addablePages = (tree: FolderTree, cur: FolderNode) => tree.pages.fi
 export const folderTitle = (cur: FolderNode): string => `${cur.name}${cur.smart ? `, intelligent: ${cur.rule_text}` : ""}`;
 
 export const unsortedText = (tree: FolderTree): string => `${tree.unsorted.length} von ${tree.pages.length} Blättern liegen in keinem Ordner.`;
+
+// ---------------------------------------------------------------- registry views
+
+/** A number setting as the number row reads it; `undefined` when the definition is not a number. */
+export function numberView(d: SettingDef | undefined): NumberSetting | undefined {
+  if (!d || d.kind.type !== "number") return undefined;
+  const { min, max, presets, automatic } = d.kind;
+  return { label: d.label, help: d.help, min, max, unit: d.unit, presets, automatic };
+}
+
+/** A choice setting as the choice row reads it. */
+export function choiceView<T extends string>(d: SettingDef | undefined): ChoiceSetting<T> | undefined {
+  if (!d || d.kind.type !== "choice") return undefined;
+  return { label: d.label, help: d.help, options: d.kind.options as { value: T; label: string }[] };
+}
+
+/** The settings of the program with the views the controls read, all made from the definitions of the registry. */
+export function withViews(raw: RawSettings): Settings {
+  const def = (key: string) => raw.definitions.find((d) => d.key === key);
+  const need = <T,>(v: T | undefined, key: string): T => {
+    if (!v) throw new Error(`Einstellung ${key} fehlt in der Registry`);
+    return v;
+  };
+  return {
+    ...raw,
+    numbers: {
+      "sheet.grid": need(numberView(def("sheet.grid")), "sheet.grid"),
+      "sheet.snap_radius_px": need(numberView(def("sheet.snap_radius_px")), "sheet.snap_radius_px"),
+    },
+    choices: {
+      "numbering.terminal_insert": need(choiceView(def("numbering.terminal_insert")), "numbering.terminal_insert"),
+      "ui.scroll": need(choiceView(def("ui.scroll")), "ui.scroll"),
+      "sheet.grid_style": need(choiceView(def("sheet.grid_style")), "sheet.grid_style"),
+      "sheet.crosshair": need(choiceView(def("sheet.crosshair")), "sheet.crosshair"),
+    },
+  };
+}
+
+/** The definitions the window shows at a level: the simple mode shows only the basic settings, a search finds all. */
+export function visibleDefs(defs: readonly SettingDef[], simple: boolean, query: string): SettingDef[] {
+  const q = query.trim().toLowerCase();
+  if (q) return defs.filter((d) => [d.label, d.key, d.help, ...d.synonyms].some((t) => t.toLowerCase().includes(q)));
+  return defs.filter((d) => !simple || d.level === "basis");
+}

@@ -2,6 +2,7 @@
 
 import { invoke } from "@tauri-apps/api/core";
 import type { CommandOut } from "../ipc";
+import { withViews } from "./settingsLogic";
 
 // ---------------------------------------------------------------- Settings
 
@@ -96,11 +97,55 @@ export interface NumberSetting {
 export type TerminalInsert = "next" | "between";
 
 export interface TerminalNumbering {
-  effective: { value: TerminalInsert; origin: "default" | "company" | "project"; locked: boolean };
+  effective: { value: TerminalInsert; origin: SettingOrigin; locked: boolean };
   project: string | null;
 }
 
+export type SettingScope = "user" | "company" | "project";
+export type SettingLevel = "basis" | "experte";
+export type SettingOrigin = "default" | "user" | "company" | "project";
+
+/** The kind of value of a setting, and with it its control. */
+export type SettingKind =
+  | { type: "switch" }
+  | { type: "choice"; options: { value: string; label: string }[] }
+  | { type: "number"; min: number; max: number; presets: number[]; automatic: { value: number; label: string } | null }
+  | { type: "text" }
+  | { type: "pattern"; placeholders: string[] }
+  | { type: "path" }
+  | { type: "list" }
+  | { type: "record"; name: string };
+
+/** A setting of the registry with its value in the layers. */
+export interface SettingDef {
+  key: string;
+  area: string;
+  level: SettingLevel;
+  label: string;
+  help: string;
+  synonyms: string[];
+  scopes: SettingScope[];
+  lockable: boolean;
+  effect: "view" | "new_work" | "existing_sheets";
+  unit: string;
+  kind: SettingKind;
+  default: unknown;
+  /** what applies, and where it comes from */
+  value: unknown;
+  origin: SettingOrigin;
+  locked: boolean;
+  /** what the company layer holds on its own */
+  company: unknown;
+  project: unknown;
+}
+
+/** What the program sends: the values of the user and every setting with its definition. */
+export interface RawSettings extends SettingValues {
+  definitions: SettingDef[];
+}
+
 export interface Settings extends SettingValues {
+  definitions: SettingDef[];
   numbers: Record<"sheet.grid" | "sheet.snap_radius_px", NumberSetting>;
   choices: {
     "numbering.terminal_insert": ChoiceSetting<TerminalInsert>;
@@ -235,11 +280,14 @@ export interface FolderTree {
 }
 
 export const settingsIpc = {
+  list: (simple: boolean, query: string) => invoke<SettingDef[]>("setting_list", { simple, query }),
+  setValue: (key: string, scope: SettingScope, value: unknown, note: string) => invoke<CommandOut>("setting_set", { key, scope, value, note }),
+  lock: (key: string, on: boolean) => invoke<CommandOut>("setting_lock", { key, on }),
   terminalNumbering: () => invoke<TerminalNumbering>("terminal_numbering_get"),
   setTerminalNumbering: (project: string, value: TerminalInsert | null) => invoke<CommandOut>("terminal_numbering_set", { project, value }),
-  get: () => invoke<Settings>("settings_get"),
+  get: async () => withViews(await invoke<RawSettings>("settings_get")),
   resolved: () => invoke<Resolved>("settings_resolved"),
-  set: (patch: SettingsPatch) => invoke<Settings>("settings_set", { patch }),
+  set: async (patch: SettingsPatch) => withViews(await invoke<RawSettings>("settings_set", { patch })),
   context: (page: number, x: number, y: number, tol: number) => invoke<ContextMenu>("context_items", { page, x, y, tol }),
   typicalList: () => invoke<TypicalList>("typical_list"),
   renameInfo: () => invoke<RenameInfo>("rename_info"),

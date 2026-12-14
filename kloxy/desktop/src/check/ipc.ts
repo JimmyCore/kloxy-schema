@@ -83,7 +83,10 @@ export interface Standard {
   check_terminals: boolean;
   terminal_tolerance: number;
   terminal_insert?: TerminalInsert | null;
-  terminal_insert_locked: boolean;
+  /** Keys of the settings the company fixes for its projects */
+  locks: string[];
+  /** Values of the settings without a field of their own, by key */
+  values: Record<string, unknown>;
   check_bands: boolean;
   bands: { cable: number; device: number };
   check_tags: boolean;

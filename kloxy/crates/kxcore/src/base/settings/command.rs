@@ -4,131 +4,37 @@ use super::*;
 use crate::commands::CommandOut;
 use std::path::Path;
 
-fn truth(v: &str) -> Result<bool, String> {
-    match v.trim().to_lowercase().as_str() {
-        "1" | "ja" | "j" | "true" | "an" | "ein" | "yes" => Ok(true),
-        "0" | "nein" | "n" | "false" | "aus" | "no" => Ok(false),
-        other => Err(format!("„{other}“ ist weder ja noch nein.")),
-    }
+/// The setting of the user a command word names (`raster`, `theme` …).
+fn by_word(word: &str) -> Option<&'static dyn Def> {
+    let word = word.to_lowercase();
+    ALL.iter().copied().find(|d| d.has_scope(Scope::User) && d.meta().words.iter().any(|w| *w == word))
 }
 
-/// Maps keys of `app.settings` to a patch. Keys: `theme` (system|hell|dunkel), `farbschema` (standard|feldbus|dracula), `blatt` (hell|dunkel|wie),
-/// `scrollen` (fliessend|seite), `raster` (points, 0 = page), `rasterform` (punkte|kreuze|linien), `fadenkreuz` (klein|ganz|aus), `fangradius` (4 to 30 pixels), `rasterfleck` (ja/nein), `anschluesse`, `punkte`,
-/// `spur`, `pfade`, `anschlusspunkte`, `kennzeichen`, `kreuzend`, `hilfslinien`, `kloxy` (each ja/nein), `bibliothek` (adds a folder), `formulare`, `katalog`, `medien`,
-/// `firma`, `artikeldaten`, `vorlage` (folders, empty = default).
+/// Maps the words of `app.settings` to a patch shaped like the settings file. The words are those of the definitions
+/// (`raster`, `rasterform`, `theme`, `fangradius`, `bibliothek` adds a folder, `firma` …); the values are read by the kind of
+/// the setting.
 pub fn args_to_patch(args: &[(String, String)]) -> Result<Value, String> {
-    let mut ui = serde_json::Map::new();
-    let mut sheet = serde_json::Map::new();
-    let mut paths = serde_json::Map::new();
+    let mut patch = serde_json::Map::new();
     for (k, v) in args {
-        let v = v.trim();
-        match k.as_str() {
-            "theme" => {
-                let n = match v.to_lowercase().as_str() {
-                    "system" | "0" => 0,
-                    "hell" | "light" | "1" => 1,
-                    "dunkel" | "dark" | "2" => 2,
-                    _ => return Err(format!("Theme „{v}“: system, hell oder dunkel.")),
-                };
-                ui.insert("theme_mode".into(), n.into());
-            }
-            "blatt" | "papier" => {
-                let n = match v.to_lowercase().as_str() {
-                    "hell" | "weiss" | "0" => 0,
-                    "dunkel" | "1" => 1,
-                    "wie" | "oberflaeche" | "oberfläche" | "2" => 2,
-                    _ => return Err(format!("Blattfarbe „{v}“: hell, dunkel oder wie (Oberfläche).")),
-                };
-                ui.insert("paper".into(), n.into());
-            }
-            "farbschema" | "schema" => {
-                let m = v.to_lowercase();
-                if !SCHEMES.contains(&m.as_str()) {
-                    return Err(format!("Farbschema „{v}“: standard, feldbus oder dracula."));
-                }
-                ui.insert("scheme".into(), m.into());
-            }
-            "scrollen" | "scroll" => {
-                ui.insert("scroll".into(), CHOICES.scroll.parse(v)?.into());
-            }
-            "raster" | "rasterweite" => {
-                sheet.insert("grid".into(), NUMBERS.grid.parse(v)?.into());
-            }
-            "rasterform" | "rasterstil" => {
-                sheet.insert("grid_style".into(), CHOICES.grid_style.parse(v)?.into());
-            }
-            "fadenkreuz" => {
-                sheet.insert("crosshair".into(), CHOICES.crosshair.parse(v)?.into());
-            }
-            "fangradius" => {
-                sheet.insert("snap_radius_px".into(), NUMBERS.snap_radius.parse(v)?.into());
-            }
-            "rasterfleck" => {
-                sheet.insert("local_grid".into(), truth(v)?.into());
-            }
-            "anschluesse" | "anschlüsse" | "fangen" => {
-                sheet.insert("pin_snap".into(), truth(v)?.into());
-            }
-            "punkte" | "verbindungspunkte" => {
-                sheet.insert("auto_dots".into(), truth(v)?.into());
-            }
-            "spur" => {
-                sheet.insert("track".into(), truth(v)?.into());
-            }
-            "pfade" => {
-                sheet.insert("show_paths".into(), truth(v)?.into());
-            }
-            "anschlusspunkte" => {
-                sheet.insert("pins_always".into(), truth(v)?.into());
-            }
-            "kennzeichen" => {
-                sheet.insert("retag".into(), truth(v)?.into());
-            }
-            "kreuzend" | "rahmen" => {
-                sheet.insert("crossing_select".into(), truth(v)?.into());
-            }
-            "hilfslinien" | "ausrichten" => {
-                sheet.insert("align_guides".into(), truth(v)?.into());
-            }
-            "kloxy" | "mitkloxy" => {
-                sheet.insert("work_on_kloxy".into(), truth(v)?.into());
-            }
-            "formulare" => {
-                paths.insert("forms_dir".into(), v.into());
-            }
-            "katalog" => {
-                paths.insert("catalog_dir".into(), v.into());
-            }
-            "medien" => {
-                paths.insert("media_dir".into(), v.into());
-            }
-            "firma" => {
-                paths.insert("company_dir".into(), v.into());
-            }
-            "artikeldaten" => {
-                paths.insert("articles_dir".into(), v.into());
-            }
-            "vorlage" => {
-                paths.insert("template_project".into(), v.into());
-            }
-            "bibliothek" => {
-                let mut libs = current().paths.libraries;
-                if !v.is_empty() && !libs.iter().any(|l| l == v) {
-                    libs.push(v.to_string());
-                }
-                paths.insert("libraries".into(), libs.into());
-            }
-            "" => {}
-            other => return Err(format!("Einstellung „{other}“ gibt es nicht.")),
+        if k.is_empty() {
+            continue;
         }
-    }
-    let mut p = serde_json::Map::new();
-    for (name, m) in [("ui", ui), ("sheet", sheet), ("paths", paths)] {
-        if !m.is_empty() {
-            p.insert(name.into(), Value::Object(m));
+        let d = by_word(k).ok_or_else(|| format!("Einstellung „{k}“ gibt es nicht."))?;
+        let mut value = d.parse_text(v)?;
+        if matches!(d.kind(), Kind::List) {
+            // one more item for the list
+            let mut items = d.user_json(&current()).and_then(|v| v.as_array().cloned()).unwrap_or_default();
+            if let Some(item) = value.as_array().and_then(|a| a.first()).filter(|i| i.as_str().is_some_and(|s| !s.is_empty())) {
+                if !items.contains(item) {
+                    items.push(item.clone());
+                }
+            }
+            value = Value::Array(items);
         }
+        let (group, field) = d.meta().key.split_once('.').expect("settings of the user are group.field");
+        patch.entry(group).or_insert_with(|| Value::Object(Default::default())).as_object_mut().expect("object").insert(field.into(), value);
     }
-    Ok(Value::Object(p))
+    Ok(Value::Object(patch))
 }
 
 /// One sentence for the message: the state in short.
@@ -144,8 +50,10 @@ pub fn summary(s: &Settings) -> String {
     )
 }
 
-/// Keys of `app.settings` whose value is a path.
-const PATH_KEYS: [&str; 7] = ["bibliothek", "formulare", "katalog", "medien", "firma", "artikeldaten", "vorlage"];
+/// Does the word of `app.settings` name a folder or a file?
+fn is_path_word(word: &str) -> bool {
+    by_word(word).is_some_and(|d| matches!(d.kind(), Kind::Path | Kind::List))
+}
 
 /// `app.settings`: without argument reports the state, with `key=value;…` changes it (and saves).
 pub fn command(w: &mut crate::workspace::Workspace, arg: Option<&str>) -> CommandOut {
@@ -157,7 +65,7 @@ pub fn command(w: &mut crate::workspace::Workspace, arg: Option<&str>) -> Comman
     // AI calls may set folders only to allowed places (project folder, %APPDATA%\kloxy, company, catalog)
     if crate::docs::projdata::ai_origin() {
         for (k, v) in &args {
-            if PATH_KEYS.contains(&k.as_str()) && !v.trim().is_empty() {
+            if is_path_word(k) && !v.trim().is_empty() {
                 if let Err(e) = crate::docs::projdata::path_allowed(w, Path::new(v.trim())) {
                     return mk(false, e);
                 }

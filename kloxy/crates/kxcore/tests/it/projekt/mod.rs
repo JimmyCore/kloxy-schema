@@ -29,6 +29,7 @@ mod pages;
 mod problems;
 mod projdata_fields;
 mod pruefungen;
+mod registry;
 mod release_marks;
 mod revisions;
 mod save;

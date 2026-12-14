@@ -19,10 +19,12 @@ import {
   parsePage,
   revLabel,
   roleView,
+  setLock,
   sideBox,
   simDeviceTitle,
   simHint,
   simKindLabel,
+  TERMINAL_INSERT,
   toForm,
 } from "../src/check/checkLogic.ts";
 import type { Standard, StdEdit } from "../src/check/ipc.ts";
@@ -40,7 +42,8 @@ const std = (o: Partial<Standard> = {}): Standard => ({
   check_terminals: true,
   terminal_tolerance: 20,
   terminal_insert: "next",
-  terminal_insert_locked: false,
+  locks: [],
+  values: {},
   check_bands: true,
   bands: { cable: 40, device: 60 },
   check_tags: true,
@@ -117,11 +120,11 @@ test("buildStandard returns the stored rules for an untouched form", () => {
 
 test("changing a company numbering lock alone enables saving and keeps the stored baseline", () => {
   const f = toForm(edit());
-  f.draft = { ...f.draft, terminal_insert_locked: true };
+  f.draft = { ...f.draft, locks: [TERMINAL_INSERT] };
   const changed = buildStandard(f);
   assert.equal(isDirty(changed, f), true);
-  assert.equal(f.e.standard.terminal_insert_locked, false);
-  f.draft = { ...f.draft, terminal_insert_locked: false };
+  assert.deepEqual(f.e.standard.locks, []);
+  f.draft = { ...f.draft, locks: [] };
   assert.equal(isDirty(buildStandard(f), f), false);
 });
 
@@ -222,4 +225,10 @@ test("comparison zoom and the cloud geometry", () => {
   assert.equal(cloudRadius({ x0: 0, y0: 0, x1: 100, y1: 80 }), 14, "large ones the maximum");
   assert.equal(cloudRadius({ x0: 0, y0: 0, x1: 60, y1: 36 }), 8);
   assert.deepEqual(aimScroll([100, 200, 300, 400], 1000, 2, 400, 300), { left: 200 * 2 - 200, top: (1000 - 300) * 2 - 150 });
+});
+
+test("setLock fixes and frees a key without touching the others", () => {
+  assert.deepEqual(setLock(["b.x"], TERMINAL_INSERT, true), ["b.x", TERMINAL_INSERT]);
+  assert.deepEqual(setLock([TERMINAL_INSERT, "b.x"], TERMINAL_INSERT, false), ["b.x"]);
+  assert.deepEqual(setLock([], TERMINAL_INSERT, false), []);
 });

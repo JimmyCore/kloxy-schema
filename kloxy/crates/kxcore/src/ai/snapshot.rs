@@ -233,7 +233,7 @@ impl Workspace {
             sessions,
             tasks,
             day,
-            notify: crate::base::settings::with(|x| x.tasks.notify),
+            notify: crate::base::settings::TASKS_NOTIFY.value(),
             proposal,
             changed,
             pointers,

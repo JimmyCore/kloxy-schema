@@ -6,6 +6,7 @@ use crate::file::{AttributeRec, Levels, LogoRec};
 use crate::map;
 use kxmodel::edit::EditError;
 use kxmodel::{Known, SheetId, SheetKind};
+use std::collections::BTreeMap;
 
 impl Project {
     /// The names of the plants and places.
@@ -26,6 +27,26 @@ impl Project {
     /// Sets the letter profile; returns whether that changed anything.
     pub fn set_tag_profile(&mut self, id: &str) -> bool {
         std::mem::replace(&mut self.folder.data.project.tag_profile, id.to_string()) != id
+    }
+
+    /// The values of the project's own settings, by key.
+    pub fn settings(&self) -> &BTreeMap<String, serde_json::Value> {
+        &self.folder.data.project.settings
+    }
+
+    /// Sets the value of a setting, or takes it away (`None`: the setting follows the level above); returns whether
+    /// that changed anything.
+    pub fn set_setting(&mut self, key: &str, value: Option<serde_json::Value>) -> bool {
+        let settings = &mut self.folder.data.project.settings;
+        match value {
+            Some(v) => settings.insert(key.to_string(), v.clone()) != Some(v),
+            None => settings.remove(key).is_some(),
+        }
+    }
+
+    /// Replaces all settings as they are (what another store holds); returns whether that changed anything.
+    pub fn put_settings(&mut self, settings: BTreeMap<String, serde_json::Value>) -> bool {
+        std::mem::replace(&mut self.folder.data.project.settings, settings.clone()) != settings
     }
 
     /// The three project texts the forms show (project number, name, and addition).

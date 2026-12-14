@@ -71,6 +71,9 @@ pub struct ProjectFile {
     /// none = no cabinet view
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cabinets: Option<kxmodel::Cabinets>,
+    /// the values of the project's own settings, by key (the layer between the company's settings and the sheet)
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub settings: std::collections::BTreeMap<String, serde_json::Value>,
 }
 
 /// The logo of the project. Bytes are written one character per byte.

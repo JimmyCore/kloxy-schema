@@ -157,6 +157,8 @@ pub struct WidePrints {
     pub plc: String,
     #[serde(default)]
     pub tables: String,
+    #[serde(default)]
+    pub settings: String,
 }
 
 fn print_of(bytes: &[u8]) -> String {
@@ -188,6 +190,7 @@ impl WidePrints {
             path: print_json(&project.path_settings()),
             plc: print_json(&twin_plc(project)),
             tables: print_json(&twin_tables(project)),
+            settings: print_json(project.settings()),
         }
     }
 }
@@ -222,6 +225,11 @@ pub(crate) fn levels_rec(kp: &KProject) -> Levels {
     Levels { plant_names: kp.anlagen.clone(), plant_functions: kp.functions.clone(), place_parents: kp.locations.clone() }
 }
 
+/// The values of the project's own settings the sidecar keeps.
+pub(crate) fn ewf_settings(s: &Session) -> std::collections::BTreeMap<String, serde_json::Value> {
+    sidecar_of(s).and_then(|(_, kp)| kp).map(|kp| kp.settings).unwrap_or_default()
+}
+
 /// The letter profile the sidecar keeps.
 pub(crate) fn ewf_profile(s: &Session) -> String {
     sidecar_of(s).and_then(|(_, kp)| kp).map(|kp| kp.tag_profile).unwrap_or_default()
@@ -246,15 +254,25 @@ pub(crate) struct Wide<'a> {
     pub path: Option<&'a PathTags>,
     /// the sheets of the lists written as tables, by number
     pub tables: std::collections::BTreeMap<String, Vec<i64>>,
+    /// the values of the project's own settings
+    pub settings: &'a std::collections::BTreeMap<String, serde_json::Value>,
 }
 
 impl<'a> Wide<'a> {
     pub fn of_project(p: &'a Project) -> Wide<'a> {
-        Wide { texts: p.project_texts(), attributes: p.attributes(), levels: p.levels(), profile: p.tag_profile(), path: p.path_settings(), tables: twin_tables(p) }
+        Wide { texts: p.project_texts(), attributes: p.attributes(), levels: p.levels(), profile: p.tag_profile(), path: p.path_settings(), tables: twin_tables(p), settings: p.settings() }
     }
 
     pub fn of_data(d: &'a kxkxp::file::ProjectFile) -> Wide<'a> {
-        Wide { texts: &d.texts, attributes: d.attributes.as_deref(), levels: &d.levels, profile: &d.tag_profile, path: d.path_tags.as_ref(), tables: tables_numbers(&d.sheets, &d.tables) }
+        Wide {
+            texts: &d.texts,
+            attributes: d.attributes.as_deref(),
+            levels: &d.levels,
+            profile: &d.tag_profile,
+            path: d.path_tags.as_ref(),
+            tables: tables_numbers(&d.sheets, &d.tables),
+            settings: &d.settings,
+        }
     }
 }
 
@@ -315,6 +333,7 @@ pub(crate) fn sidecar_for(w: &Wide, s: &Session) -> Option<SidecarWrite> {
     (kp.anlagen, kp.functions, kp.locations) = (w.levels.plant_names.clone(), w.levels.plant_functions.clone(), w.levels.place_parents.clone());
     kp.tag_profile = w.profile.to_string();
     kp.table_pages = w.tables.clone();
+    kp.settings = w.settings.clone();
     // the path rule is written where the EWF project does not already give the twin's state
     let mode_now = s.project().and_then(|p| p.header("bmk")).unwrap_or_default();
     if kxsdk::pathtags::ewf_settings(&mode_now, Some(&kp)).as_ref() != w.path {
@@ -425,6 +444,15 @@ pub(crate) fn take_changes(project: &mut Project, s: &mut Session, was: &WidePri
             out.taken.push("Listenblätter".into());
         }
         Change::Both => out.left.push("Die Blätter der Listen wurden in beiden Projekten geändert: kloxy behält die eigenen.".into()),
+        Change::Nothing => {}
+    }
+    let settings = ewf_settings(s);
+    match changed(&print_json(&settings), &print_json(project.settings()), &was.settings) {
+        Change::Ewf => {
+            project.put_settings(settings);
+            out.taken.push("Einstellungen".into());
+        }
+        Change::Both => out.left.push("Die Einstellungen des Projekts wurden in beiden Projekten geändert: kloxy behält die eigenen.".into()),
         Change::Nothing => {}
     }
     let plc = ewf_plc(s, ids);

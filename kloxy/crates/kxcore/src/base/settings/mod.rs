@@ -1,4 +1,10 @@
-//! Program settings: one UI-free structure, one file in the user folder.
+//! The settings: one registry of typed definitions, three layers (user, company, project), one resolver.
+//!
+//! A definition (`catalog`) says what a setting is: key, labels, scopes, level, kind of value and where each layer keeps it.
+//! `Setting::resolve` gives the value and its origin; the window, the search, the command line and the AI work with the
+//! definitions through [`Def`]. Nothing else in the program reads the files of the layers.
+//!
+//! The user layer is this structure in one file in the user folder.
 //!
 //! File: `%APPDATA%\kloxy\einstellungen.json` (format 1). Never an API key: those are in the keychain
 //! (`kxai::secrets`). The file is written through a temporary file (`.json.tmp`, then rename).
@@ -19,21 +25,31 @@ use std::path::PathBuf;
 use std::sync::{OnceLock, RwLock};
 
 mod access;
+mod catalog;
 mod command;
+pub mod company;
+mod cx;
+mod def;
 mod file;
 mod legacy;
 mod numbering;
-mod registry;
 mod resolver;
+mod setting;
+mod view;
+mod write;
 
 pub use access::*;
+pub use catalog::*;
 pub use command::{args_to_patch, command, summary};
+pub use cx::{CompanyData, Cx};
+pub use def::{Area, Automatic, Effect, Kind, Level, Meta, Opt, Scope};
 use file::{in_scope, legacy_file, HERE};
 pub use file::{load_from, save_to, set_file, set_legacy_file, settings_file, SettingsHere};
 pub use legacy::import_legacy;
 pub use numbering::TerminalNumbering;
-pub use registry::{ChoiceRegistry, ChoiceSetting, NumberRegistry, CHOICES, CROSSHAIRS, GRID_STYLES, NUMBERS, SCROLL_MODES};
 pub use resolver::{Origin, ResolvedValue};
+pub use setting::{CompanyField, Def, ProjectField, Setting, UserField, Val};
+pub use view::{definitions, find, search, user_values, view, SettingView};
 
 pub const FORMAT: u32 = 1;
 
@@ -53,7 +69,7 @@ pub struct UiSettings {
 
 impl Default for UiSettings {
     fn default() -> Self {
-        UiSettings { theme_mode: 2, paper: 2, scroll: CHOICES.scroll.default.into(), scheme: "standard".into() }
+        UiSettings { theme_mode: 2, paper: 2, scroll: "fliessend".into(), scheme: "standard".into() }
     }
 }
 
@@ -95,9 +111,9 @@ pub struct SheetSettings {
 impl Default for SheetSettings {
     fn default() -> Self {
         SheetSettings {
-            grid: NUMBERS.grid.default,
-            grid_style: CHOICES.grid_style.default.into(),
-            crosshair: CHOICES.crosshair.default.into(),
+            grid: 0.0,
+            grid_style: "punkte".into(),
+            crosshair: "klein".into(),
             snap_radius_px: SNAP_RADIUS_PX,
             local_grid: true,
             pin_snap: true,
@@ -195,26 +211,14 @@ impl Default for Settings {
 }
 
 /// Default snap radius in screen pixels.
-pub const SNAP_RADIUS_PX: f64 = NUMBERS.snap_radius.default;
-pub const SCHEMES: [&str; 3] = ["standard", "feldbus", "dracula"];
+pub const SNAP_RADIUS_PX: f64 = 10.0;
 
 impl Settings {
     /// Brings values into the allowed range (neither the UI nor the file may bring in nonsense).
     pub fn sanitize(&mut self) {
         self.format = FORMAT;
-        self.ui.theme_mode = self.ui.theme_mode.min(2);
-        self.ui.paper = self.ui.paper.min(2);
-        CHOICES.scroll.sanitize(&mut self.ui.scroll);
-        if !SCHEMES.contains(&self.ui.scheme.as_str()) {
-            self.ui.scheme = "standard".into();
-        }
-        self.sheet.grid = NUMBERS.grid.sanitize(self.sheet.grid);
-        CHOICES.grid_style.sanitize(&mut self.sheet.grid_style);
-        CHOICES.crosshair.sanitize(&mut self.sheet.crosshair);
-        self.sheet.snap_radius_px = NUMBERS.snap_radius.sanitize(self.sheet.snap_radius_px);
-        let clean = |s: &mut String| *s = s.trim().to_string();
-        for s in [&mut self.paths.forms_dir, &mut self.paths.template_project, &mut self.paths.articles_dir, &mut self.paths.catalog_dir, &mut self.paths.media_dir, &mut self.paths.company_dir] {
-            clean(s);
+        for d in ALL {
+            d.clean_user(self);
         }
         self.paths.libraries = self.paths.libraries.iter().map(|l| l.trim().to_string()).filter(|l| !l.is_empty()).fold(vec![], |mut v, l| {
             if !v.contains(&l) {
@@ -341,13 +345,49 @@ pub fn record(patch: &Value) -> Result<Settings, String> {
 fn update_with(patch: &Value, folders: bool) -> Result<Settings, String> {
     let mut v = serde_json::to_value(current()).map_err(|e| e.to_string())?;
     merge(&mut v, patch);
-    let mut s: Settings = serde_json::from_value(v).map_err(|e| format!("Einstellung nicht verständlich: {e}"))?;
+    let s: Settings = serde_json::from_value(v).map_err(|e| format!("Einstellung nicht verständlich: {e}"))?;
+    mutate(|now| *now = s, folders)
+}
+
+/// Changes the user's settings by `f`, checks them, takes them over and writes the file.
+pub(super) fn mutate(f: impl FnOnce(&mut Settings), folders: bool) -> Result<Settings, String> {
+    let mut s = current();
+    f(&mut s);
     s.sanitize();
     store(s.clone(), folders);
     match settings_file() {
-        Some(f) => save_to(&f, &s).map(|_| s.clone()).map_err(|e| format!("Einstellungen gelten bis zum Ende der Sitzung, gespeichert werden konnten sie nicht: {e}")),
+        Some(file) => save_to(&file, &s).map(|_| s.clone()).map_err(|e| format!("Einstellungen gelten bis zum Ende der Sitzung, gespeichert werden konnten sie nicht: {e}")),
         None => Ok(s),
     }
+}
+
+/// Changes several settings at once from a patch shaped like the settings file (`{"sheet": {"grid": 5}}`). Every value is
+/// checked against its definition and nothing is saved when one is not allowed; an unknown key is an error.
+pub fn apply_patch(patch: &Value) -> Result<Settings, String> {
+    let mut changes: Vec<(&'static dyn Def, &Value)> = Vec::new();
+    let Value::Object(groups) = patch else { return Err("Einstellungen: ein Objekt erwartet.".into()) };
+    for (group, fields) in groups {
+        let Value::Object(fields) = fields else { continue };
+        for (field, value) in fields {
+            let key = format!("{group}.{field}");
+            match find(&key).filter(|d| d.has_scope(Scope::User)) {
+                Some(d) => changes.push((d, value)),
+                None => return Err(format!("Einstellung „{key}“ gibt es nicht.")),
+            }
+        }
+    }
+    let mut probe = current();
+    for (d, v) in &changes {
+        d.set_user_json(&mut probe, v)?;
+    }
+    mutate(
+        |s| {
+            for (d, v) in &changes {
+                let _ = d.set_user_json(s, v);
+            }
+        },
+        true,
+    )
 }
 
 /// Tests only: back to the defaults, without a file.

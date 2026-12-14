@@ -164,6 +164,7 @@ pub fn project() -> ProjectData {
                 AttributeRec { label: "Bearbeiter".into(), value: "A. Muster".into(), field: Some(FieldRec { rect: [10.0, 20.0, 30.0, 8.0], label: "Bearb.".into() }) },
             ]),
             tables: [("devices".to_string(), vec![2])].into(),
+            settings: [("standard.wire_width".to_string(), serde_json::json!(1.5)), ("numbering.terminal_insert".to_string(), serde_json::json!("between"))].into(),
         },
         devices: vec![DeviceRec { id: 1, tag: "102F1".into(), class: Class::Protection, plant: String::new(), place: String::new(), attrs: Default::default() }],
         cables: vec![CableRec {

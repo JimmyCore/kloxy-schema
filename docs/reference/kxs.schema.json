@@ -9894,6 +9894,11 @@
         ],
         "description": "what the project keeps of its PLC besides the drawing and the seats: names, bus addresses, jumpers and settings of stations and cards, signal and field device of channels, the controllers of the I/O list; none = nothing"
       },
+      "settings": {
+        "additionalProperties": true,
+        "description": "the values of the project's own settings, by key (the layer between the company's settings and the sheet)",
+        "type": "object"
+      },
       "sheets": {
         "description": "the sheets in the order of the book",
         "items": {

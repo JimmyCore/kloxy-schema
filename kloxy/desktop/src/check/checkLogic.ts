@@ -129,6 +129,15 @@ export function buildStandard(f: RulesForm): Standard | string {
   return s;
 }
 
+/** Key of the numbering rule in the company's locks. */
+export const TERMINAL_INSERT = "numbering.terminal_insert";
+
+/** The locks with `key` fixed or freed. */
+export function setLock(locks: readonly string[], key: string, on: boolean): string[] {
+  const rest = locks.filter((k) => k !== key);
+  return on ? [...rest, key].sort() : rest;
+}
+
 /** The form differs from what is stored (or is invalid, which blocks saving anyway). */
 export function isDirty(built: Standard | string, f: RulesForm): boolean {
   return typeof built === "string" || JSON.stringify(built) !== JSON.stringify(f.e.exists ? f.e.standard : null);

@@ -1,11 +1,18 @@
-//! Resolve an engineering setting without accessing its storage.
+//! Resolve a setting through its layers without accessing their storage.
+//!
+//! Default, then the company, then the project. A setting of the user scope has its own layer only. The company may
+//! lock a value: a locked value wins over the project.
 
 use serde::Serialize;
 
+/// The layer a value comes from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Origin {
+    /// the program
     Default,
+    /// the user's own file
+    User,
     Company,
     Project,
 }
@@ -14,6 +21,7 @@ pub enum Origin {
 pub struct ResolvedValue<T> {
     pub value: T,
     pub origin: Origin,
+    /// the company fixed the value: a project cannot change it
     pub locked: bool,
 }
 
