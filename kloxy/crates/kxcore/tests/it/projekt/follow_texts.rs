@@ -109,13 +109,15 @@ fn a_followed_up_reference_is_written_back_as_ewf_writes_it() {
 }
 
 /// A step that changes only project records (a plant aggregate without a symbol) marks the project unsaved on both stores, as
-/// one undo step, and the records are in the project file after saving.
+/// one undo step, and the records are in the project file after saving, not before.
 #[test]
 fn a_step_on_records_alone_marks_the_project_unsaved_on_both_stores() {
     let _einst = SettingsHere::enter();
     let (_cat, ca) = catalog_arg("follow-rec");
     let record = format!("typ=PU;nummer=9;name=Pumpe Sued;anlage=L01;{ca}");
     let p = kxtest::Projekt::mehrzweckhalle("follow-rec");
+    let sidecar = kxsdk::project::sidecar::sidecar_path(p.path());
+    let on_disk = std::fs::read(&sidecar).ok();
     let mut ewf = Workspace::open(p.path());
     assert!(exec(&mut ewf, "file.tokloxy").ok);
     let mut k = Workspace::open(&p.path().with_extension("kxs"));
@@ -125,6 +127,9 @@ fn a_step_on_records_alone_marks_the_project_unsaved_on_both_stores() {
         assert!(r.ok, "{}", r.message);
         assert!(w.flags().dirty && w.flags().can_undo, "a step on records alone counts as unsaved (store {n})");
         assert_eq!(w.doc.plant_model().unwrap().aggregates.iter().filter(|a| a.name == "Pumpe Sued").count(), 1);
+        if n == 0 {
+            assert_eq!(std::fs::read(&sidecar).ok(), on_disk, "the project file of an EWF project is written with saving");
+        }
         w.save().expect("saved");
         assert!(!w.flags().dirty, "saved (store {n})");
     }
@@ -133,4 +138,19 @@ fn a_step_on_records_alone_marks_the_project_unsaved_on_both_stores() {
     assert_eq!(written, *ewf.doc.plant_model().unwrap());
     let reopened = Workspace::open(&p.path().with_extension("kxs"));
     assert_eq!(reopened.doc.plant_model(), k.doc.plant_model(), "the kloxy project holds the same records");
+}
+
+/// The conversion to kloxy reads the project records of the open project, saved or not.
+#[test]
+fn the_conversion_to_kloxy_carries_records_that_are_not_saved_yet() {
+    let _einst = SettingsHere::enter();
+    let (_cat, ca) = catalog_arg("follow-conv");
+    let p = kxtest::Projekt::mehrzweckhalle("follow-conv");
+    let mut ewf = Workspace::open(p.path());
+    let r = exec_arg(&mut ewf, "pr.aggregate", Some(&format!("typ=PU;nummer=9;name=Pumpe Sued;anlage=L01;{ca}")));
+    assert!(r.ok, "{}", r.message);
+    assert!(ewf.flags().dirty);
+    assert!(exec(&mut ewf, "file.tokloxy").ok);
+    let k = Workspace::open(&p.path().with_extension("kxs"));
+    assert_eq!(k.doc.plant_model().unwrap().aggregates.iter().filter(|a| a.name == "Pumpe Sued").count(), 1, "the unsaved aggregate is in the kloxy project");
 }

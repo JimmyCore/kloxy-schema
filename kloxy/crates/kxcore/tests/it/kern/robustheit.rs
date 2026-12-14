@@ -241,15 +241,17 @@ fn listenblaetter_gehoeren_zum_rueckgaengig_schritt() {
     assert!(r.ok, "{}", r.message);
     let listed = w.doc.kp.as_ref().unwrap().table_pages.get("io").cloned().unwrap();
     assert!(!listed.is_empty());
-    // Rückgängig: Blatt weg UND Eintrag in der Projektdatei weg (auch auf der Platte)
+    // Rückgängig: Blatt weg UND Eintrag in der Projektdatei weg (auch auf der Platte, sobald gespeichert)
     assert!(w.undo());
     assert!(!w.doc.kp.as_ref().unwrap().table_pages.contains_key("io"), "Blattnummern bleiben nicht als Leiche stehen");
     let sidecar = kxsdk::project::sidecar::sidecar_path(w.doc.path.as_ref().unwrap());
+    w.save().unwrap();
     let text = std::fs::read_to_string(&sidecar).unwrap();
     assert!(!text.contains("\"io\""), "{text}");
     // Wiederholen bringt beides zurück
     assert!(w.redo());
     assert_eq!(w.doc.kp.as_ref().unwrap().table_pages.get("io"), Some(&listed));
+    w.save().unwrap();
     assert!(std::fs::read_to_string(&sidecar).unwrap().contains("\"io\""));
     // erneut ausführen ersetzt die Blätter; ein Schritt zurück behält die erste Fassung
     assert!(io::io_sheets(&mut w, None).ok);
@@ -282,10 +284,12 @@ fn prinzip_beschriftungen_gehoeren_zum_rueckgaengig_schritt() {
     assert!(r.ok, "{}", r.message);
     assert_eq!(labels(&w), 1);
     let sidecar = kxsdk::project::sidecar::sidecar_path(w.doc.path.as_ref().unwrap());
+    w.save().unwrap();
     assert!(std::fs::read_to_string(&sidecar).unwrap().contains("princ_labels"));
     // Rückgängig nimmt die Textgruppe im Blatt UND die Verknüpfung im Modell zurück
     assert!(w.undo());
     assert_eq!(labels(&w), 0, "keine Verknüpfung auf nicht mehr vorhandene Texte");
+    w.save().unwrap();
     assert!(!std::fs::read_to_string(&sidecar).unwrap().contains("princ_labels"), "auch auf der Platte");
     assert!(w.redo());
     assert_eq!(labels(&w), 1);
@@ -460,7 +464,7 @@ fn unvollstaendige_sicherung_einer_unterbrochenen_freigabe_spielt_nichts_zurueck
     assert!(w.rev_release().is_ok());
 }
 
-// ------------------------------------------------------------------ 7. Listenblätter: Projektdatei schlägt fehl
+// ------------------------------------------------------------------ 7. Listenblätter: Projektdatei schlägt beim Speichern fehl
 
 fn block_sidecar_write(w: &Workspace) -> PathBuf {
     let tmp = kxsdk::project::sidecar::sidecar_path(w.doc.path.as_ref().unwrap()).with_extension("json.tmp~");
@@ -472,47 +476,51 @@ fn bytes(w: &mut Workspace, page: i64) -> Vec<u8> {
     w.doc.page_bytes(page).0
 }
 
+/// The sheet numbers of a list are project records: writing the list changes only memory, so a blocked project file shows at
+/// saving, which fails and leaves the project unsaved; once the block is gone saving writes the numbers, and a further run
+/// replaces the sheets instead of adding new ones.
 #[test]
-fn io_sheets_rollt_bei_fehler_der_projektdatei_alles_zurueck_und_legt_keine_doppelblaetter_an() {
+fn io_sheets_with_a_blocked_project_file_fail_at_saving_and_add_no_duplicate_sheets() {
     let (mut w, _p) = open_a3("io-sidecar-fail");
     assert!(io::io_module(&mut w, Some("-K11")).ok);
     let n0 = pages(&w).len();
-    let mem0 = all_bytes(&mut w);
-    let can_undo0 = w.flags().can_undo;
     let tmp = block_sidecar_write(&w);
     let r = io::io_sheets(&mut w, None);
-    assert!(!r.ok, "{}", r.message);
-    assert!(r.message.contains("nichts geändert"), "{}", r.message);
-    assert_eq!(pages(&w).len(), n0, "keine neuen Blätter im Schema");
-    assert_eq!(all_bytes(&mut w), mem0);
-    assert!(!w.doc.kp.as_ref().unwrap().table_pages.contains_key("io"));
-    assert_eq!(w.flags().can_undo, can_undo0, "kein zusätzlicher Rückgängig-Schritt");
-    // Störung weg: der nächste Lauf legt die Blätter genau einmal an, ein weiterer ersetzt sie
-    std::fs::remove_dir_all(&tmp).unwrap();
-    let r = io::io_sheets(&mut w, None);
-    assert!(r.ok, "{}", r.message);
+    assert!(r.ok && !r.message.contains("Warnung"), "{}", r.message);
     let n1 = pages(&w).len();
     assert!(n1 > n0);
+    assert!(w.doc.kp.as_ref().unwrap().table_pages.contains_key("io"));
+    let err = w.save().expect_err("the project file cannot be written");
+    assert!(err.contains("Projektdatei"), "{err}");
+    assert!(w.flags().dirty, "the records are still unsaved");
+    std::fs::remove_dir_all(&tmp).unwrap();
+    w.save().expect("saved without the block");
+    assert!(!w.flags().dirty);
+    assert!(std::fs::read_to_string(kxsdk::project::sidecar::sidecar_path(w.doc.path.as_ref().unwrap())).unwrap().contains("\"io\""));
     assert!(io::io_sheets(&mut w, None).ok);
     assert_eq!(pages(&w).len(), n1, "Blätter werden ersetzt, nicht verdoppelt");
 }
 
 #[test]
-fn listenblatt_schreiben_meldet_fehler_der_projektdatei_als_warnung_und_bleibt_ein_schritt() {
+fn a_list_sheet_and_its_entry_in_the_project_file_are_one_step_that_saving_writes() {
     let (mut w, _p) = open_a3("table-sidecar-warn");
     assert!(w.doc.kp.is_none(), "frisch geöffnet ohne Projektdatei");
     let n0 = pages(&w).len();
     let spec = kxewf::session::tables::TableSpec { title: "Bauteilliste".into(), headers: vec!["Typ".into(), "Anz.".into()], widths: vec![3.0, 1.0], rows: vec![vec!["LC1D32".into(), "2".into()]] };
-    let tmp = block_sidecar_write(&w);
-    let o = w.list_write_table("parts", &spec).expect("Blätter sind geschrieben: Warnung, kein Fehler");
-    assert!(o.message.contains("Warnung") && o.message.contains("geschrieben"), "{}", o.message);
+    let sidecar = kxsdk::project::sidecar::sidecar_path(w.doc.path.as_ref().unwrap());
+    let o = w.list_write_table("parts", &spec).expect("schreiben");
+    assert!(!o.message.contains("Warnung"), "{}", o.message);
     assert!(pages(&w).len() > n0);
     assert_eq!(w.doc.kp.as_ref().unwrap().table_pages.get("parts"), Some(&o.pages));
+    assert!(!sidecar.exists(), "the project file is written with saving");
     // Rückgängig nimmt Blätter und Eintrag zusammen zurück
     assert!(w.undo());
     assert_eq!(pages(&w).len(), n0);
     assert!(w.doc.kp.as_ref().map(|k| !k.table_pages.contains_key("parts")).unwrap_or(true));
-    std::fs::remove_dir_all(&tmp).unwrap();
+    // again, and saved: the entry is in the file
+    w.list_write_table("parts", &spec).expect("schreiben");
+    w.save().unwrap();
+    assert!(std::fs::read_to_string(&sidecar).unwrap().contains("\"parts\""));
 }
 
 #[test]

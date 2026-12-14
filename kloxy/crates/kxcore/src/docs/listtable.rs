@@ -145,7 +145,7 @@ impl Document {
         if let Some(s) = self.session.as_mut() {
             s.terminal_order = if ewf { TerminalOrder::Ewf } else { TerminalOrder::Strip };
         }
-        crate::docs::projdata::sidecar_save(self)?;
+        crate::docs::projdata::sidecar_changed(self);
         let (n, _) = self.list_rebuild()?;
         let how = if ewf { "wie eingefügt" } else { "nach Leiste und Nummer" };
         Ok(if n > 0 { format!("Klemmenplan {how}; {n} Listen neu aufgebaut.") } else { format!("Klemmenplan {how}.") })

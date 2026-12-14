@@ -1,6 +1,6 @@
 //! Settings of the project (`main.ewm` header): applying them in the workspace and the command.
 
-use super::projdata::sidecar_save;
+use super::projdata::sidecar_changed;
 use crate::base::args::parse_args;
 use crate::commands::CommandOut;
 use crate::out::out;
@@ -67,11 +67,7 @@ impl Workspace {
                 }
                 self.doc.touch_all();
             }
-            if self.doc.kp.is_some() {
-                if let Err(e) = sidecar_save(&self.doc) {
-                    return out(self, false, e, vec![]);
-                }
-            }
+            sidecar_changed(&self.doc);
         }
         if let Some(id) = plan.profile.clone() {
             if let Some(s) = self.doc.session.as_mut() {
@@ -80,9 +76,7 @@ impl Workspace {
             if let Some(kp) = self.doc.ensure_kp() {
                 kp.tag_profile = id;
             }
-            if let Err(e) = sidecar_save(&self.doc) {
-                return out(self, false, e, vec![]);
-            }
+            sidecar_changed(&self.doc);
         }
         let ch = if differs || rule_differs { self.doc.page_nums() } else { vec![] };
         let mut names = plan.names();

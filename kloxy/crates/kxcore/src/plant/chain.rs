@@ -150,9 +150,7 @@ impl Workspace {
             Ok(msg) => {
                 self.tool.end_chain();
                 if !kloxy {
-                    if let Err(e) = crate::plant::io::save_kp(self) {
-                        self.set_message(e);
-                    }
+                    crate::plant::io::kp_changed(self);
                 }
                 crate::plant::io::invalidate(self);
                 self.doc.touch_all();

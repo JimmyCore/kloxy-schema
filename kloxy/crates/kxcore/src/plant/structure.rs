@@ -15,7 +15,7 @@
 
 use crate::base::args::{get, parse_args};
 use crate::commands::CommandOut;
-use crate::docs::projdata::{company_dir, sidecar_save};
+use crate::docs::projdata::{company_dir, sidecar_changed};
 use crate::out::{current_page, out};
 use crate::workspace::Document;
 use crate::workspace::{Workspace, WorkspaceInfo};
@@ -63,22 +63,19 @@ impl Workspace {
             self.doc.edit(p.first, |s| st::add_plant(s, &p, &form))
         };
         let nums = added.map_err(|e| format!("Anlage konnte nicht angelegt werden: {e}"))?.value;
-        let mut note = String::new();
         if !p.name.is_empty() && self.doc.session.is_some() {
             self.doc.mark_side();
             if let Some(kp) = self.doc.ensure_kp() {
                 kp.anlagen.insert(p.anl.clone(), p.name.clone());
             }
-            if let Err(e) = sidecar_save(&self.doc) {
-                note = format!(" ({e})");
-            }
+            sidecar_changed(&self.doc);
         }
         self.view.clear_selection();
         self.doc.touch_all();
         let list = nums.iter().map(|n| n.to_string()).collect::<Vec<_>>().join(", ");
         let place = if p.ort.is_empty() { String::new() } else { format!(" +{}", p.ort) };
         let ch = self.doc.page_nums();
-        Ok(self.done_out(format!("Anlage ={}{place} angelegt: Blätter {list}.{note}", p.anl), nums, ch))
+        Ok(self.done_out(format!("Anlage ={}{place} angelegt: Blätter {list}.", p.anl), nums, ch))
     }
 
     /// Changes `=plant` and/or `+place` for the pages `from..=to`; the tags of the devices on them follow.
@@ -146,7 +143,7 @@ impl Workspace {
             let _ = self.doc.ensure_kp();
             let (Some(kp), Some(s)) = (self.doc.kp.as_mut(), self.doc.session.as_mut()) else { return Err("Kein Schema geöffnet.".into()) };
             sheetkind::set_kind(kp, s, num, k);
-            sidecar_save(&self.doc)?;
+            sidecar_changed(&self.doc);
             self.doc.touch(num);
         }
         Ok(self.done_out(format!("Blatt {num}: Blattart {}.", k.label()), vec![num], vec![num]))
@@ -295,7 +292,7 @@ impl Document {
         if !st::set_levels(kp, plants, places) {
             return Ok(UNCHANGED.into());
         }
-        sidecar_save(self)?;
+        sidecar_changed(self);
         self.gen += 1;
         Ok(SAVED.into())
     }
@@ -310,7 +307,7 @@ impl Document {
         if let Some(s) = self.session.as_mut() {
             sheetkind::apply(kp, s);
         }
-        let _ = sidecar_save(self);
+        sidecar_changed(self);
     }
 
     /// Page numbers of the plant model follow a moved (`to`) or removed (`None`) page. Belongs to the same undo step
@@ -318,7 +315,7 @@ impl Document {
     pub(crate) fn plant_pages_follow(&mut self, from: i64, to: Option<i64>) {
         let Some(kp) = self.kp.as_mut() else { return };
         if st::pages_follow(kp, from, to) {
-            let _ = sidecar_save(self);
+            sidecar_changed(self);
         }
     }
 
@@ -330,7 +327,7 @@ impl Document {
         if let Some(s) = self.session.as_mut() {
             sheetkind::apply(kp, s);
         }
-        let _ = sidecar_save(self);
+        sidecar_changed(self);
     }
 }
 

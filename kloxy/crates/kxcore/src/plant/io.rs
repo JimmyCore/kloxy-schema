@@ -35,7 +35,15 @@ impl crate::workspace::Document {
         }
     }
 
-    /// Saving writes the sidecar of an EWF project again when a step changed its records since the last save. Errors as text.
+    /// The project records of an EWF project changed (plant model, settings): they are in memory and the project counts as
+    /// unsaved until [`Document::write_sidecar`].
+    pub(crate) fn kp_changed(&self) {
+        if self.kp.is_some() && self.path.is_some() {
+            self.kp_unsaved.set(true);
+        }
+    }
+
+    /// Saving writes the sidecar of an EWF project when its records changed since the last save. Errors as text.
     pub(crate) fn write_sidecar(&self) -> Result<(), String> {
         if !self.records_unsaved() {
             return Ok(());
@@ -60,11 +68,9 @@ impl crate::workspace::Document {
     }
 }
 
-/// Saves the sidecar at once. Errors as text.
-pub(crate) fn save_kp(w: &Workspace) -> Result<(), String> {
-    let (Some(kp), Some(path)) = (w.doc.kp.as_ref(), w.doc.path.as_ref()) else { return Ok(()) };
-    let target = sidecar_path(path);
-    kp.save(&target).map_err(|e| format!("Projektdatei {} konnte nicht gespeichert werden: {e}", target.display()))
+/// The project records of the open schematic changed: they are written with the schematic.
+pub(crate) fn kp_changed(w: &Workspace) {
+    w.doc.kp_changed();
 }
 
 /// Drops the cached lists when the plant model changes (they belong to the state of the schema).
@@ -86,21 +92,17 @@ pub fn controllers(w: &mut Workspace) -> Vec<ControllerInfo> {
     w.doc.session.as_mut().map(|s| pio::controllers(s, &pats)).unwrap_or_default()
 }
 
-/// Changes the controller patterns of the project file with `f` and saves it; on an error nothing changes.
+/// Changes the controller patterns of the project file with `f`; it is saved with the schematic.
 fn change_patterns(w: &mut Workspace, f: impl FnOnce(&mut Vec<String>) -> Result<bool, String>) -> Result<bool, String> {
     if w.doc.ensure_kp().is_none() {
         return Err("Das braucht ein geöffnetes Schema.".into());
     }
     let kp = w.doc.kp.as_mut().expect("plant model there: ensure_kp above");
-    let old = kp.controllers.clone();
     let changed = f(&mut kp.controllers)?;
     if !changed {
         return Ok(false);
     }
-    if let Err(e) = save_kp(w) {
-        w.doc.kp.as_mut().expect("plant model there: ensure_kp above").controllers = old;
-        return Err(e);
-    }
+    kp_changed(w);
     invalidate(w);
     Ok(true)
 }
@@ -310,13 +312,7 @@ pub fn io_sheets(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
         Ok(list) => {
             w.doc.touch_all();
             w.doc.kp.as_mut().expect("plant model there: ensure_kp above").table_pages.insert("io".into(), list.clone());
-            if let Err(e) = save_kp(w) {
-                // the whole step back: sheets AND sheet numbers. Were the new sheets to stay in the schema without their
-                // numbers in the project file, the next run would add duplicate sheets.
-                w.rollback();
-                w.doc.lists.io = None;
-                return out(w, false, format!("E/A-Blätter nicht geschrieben, nichts geändert: {e}"), w.doc.page_nums());
-            }
+            kp_changed(w);
             w.doc.lists.io = None;
             let nums = list.iter().map(|p| p.to_string()).collect::<Vec<_>>().join(", ");
             out(w, true, format!("E/A-Liste auf Blatt {nums} geschrieben ({} Zeilen). Erneut ausführen ersetzt das Blatt.", spec.rows.len()), w.doc.page_nums())

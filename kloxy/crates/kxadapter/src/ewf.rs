@@ -407,8 +407,14 @@ fn project_name(s: &Session) -> String {
     }
 }
 
-/// The whole project in the kloxy format. Every sheet is read.
+/// The whole project in the kloxy format, with the project records of the project file next to it. Every sheet is read.
 pub fn to_kloxy(s: &mut Session) -> Converted {
+    let kp = kxsdk::project::sidecar::schema_path(s).and_then(|p| kxsdk::project::sidecar::KProject::load(&kxsdk::project::sidecar::sidecar_path(&p)));
+    to_kloxy_with(s, kp.as_ref())
+}
+
+/// [`to_kloxy`] with the project records `kp` instead of the project file: those of an open project, saved or not.
+pub fn to_kloxy_with(s: &mut Session, kp: Option<&kxsdk::project::sidecar::KProject>) -> Converted {
     let pages = s.page_nums();
     for p in &pages {
         let _ = s.ensure_loaded(*p);
@@ -442,8 +448,7 @@ pub fn to_kloxy(s: &mut Session) -> Converted {
         head.form = form_rec(&m, doc, &m.header.format).map(|f| f.keep(&mut forms));
         sheets.push(SheetFile { head, items });
     }
-    let kp = kxsdk::project::sidecar::schema_path(s).and_then(|p| kxsdk::project::sidecar::KProject::load(&kxsdk::project::sidecar::sidecar_path(&p)));
-    let (devices, cables, placements) = register(s, &numbers, kp.as_ref());
+    let (devices, cables, placements) = register(s, &numbers, kp);
     let potentials: Vec<file::PotentialRec> = potentials.iter().enumerate().map(|(i, p)| map::potential_rec(i as u32 + 1, p)).collect();
     let project = ProjectFile {
         format: file::FORMAT.into(),
@@ -455,11 +460,11 @@ pub fn to_kloxy(s: &mut Session) -> Converted {
         next_potential: potentials.len() as u32 + 1,
         sheets: entries,
         tag_rule: file::TagRule { prefix: s.tag_format().prefix, upper: s.tag_format().upper },
-        path_tags: kxsdk::pathtags::settings_of(s),
+        path_tags: kxsdk::pathtags::ewf_settings(&s.tag_format().mode, kp),
         texts: s.project_header(),
-        levels: kp.as_ref().map(wide::levels_rec).unwrap_or_default(),
-        tag_profile: kp.as_ref().map(|k| k.tag_profile.clone()).unwrap_or_default(),
-        attributes: kp.as_ref().map(wide::attributes_rec),
+        levels: kp.map(wide::levels_rec).unwrap_or_default(),
+        tag_profile: kp.map(|k| k.tag_profile.clone()).unwrap_or_default(),
+        attributes: kp.map(wide::attributes_rec),
         logo: s.logo().as_ref().map(wide::logo_rec),
     };
     let mut notes: Vec<String> = lost.0.iter().map(|(what, n)| format!("{n} × {what}: als Element ohne Typ behalten")).collect();
@@ -467,7 +472,7 @@ pub fn to_kloxy(s: &mut Session) -> Converted {
         notes.push("Leitungen und Linien nach Strichstärke unterschieden (geschätzt)".into());
     }
     let report = Report { sheets: sheets.len(), elements: sheets.iter().map(|f| f.head.order.len()).sum(), devices: devices.len(), symbols: symbols.len(), potentials: named.len(), notes };
-    let plant = kp.map(|k| k.plant).unwrap_or_default();
+    let plant = kp.map(|k| k.plant.clone()).unwrap_or_default();
     Converted { data: ProjectData { project, devices, cables, placements, potentials, symbols, forms, plant }, sheets, report }
 }
 
@@ -600,10 +605,16 @@ pub fn open_kxs(dir: &Path, lookup: Option<kxewf::session::SymbolLookupFn>) -> R
 
 /// Converts the project and writes it as a `.kxs` folder at `dir`, which must not exist yet.
 pub fn write_kxs(s: &mut Session, dir: &Path) -> Result<Report, String> {
+    let kp = kxsdk::project::sidecar::schema_path(s).and_then(|p| kxsdk::project::sidecar::KProject::load(&kxsdk::project::sidecar::sidecar_path(&p)));
+    write_kxs_with(s, kp.as_ref(), dir)
+}
+
+/// [`write_kxs`] with the project records `kp` instead of the project file.
+pub fn write_kxs_with(s: &mut Session, kp: Option<&kxsdk::project::sidecar::KProject>, dir: &Path) -> Result<Report, String> {
     if dir.exists() {
         return Err(format!("{} gibt es schon.", dir.display()));
     }
-    let c = to_kloxy(s);
+    let c = to_kloxy_with(s, kp);
     let mut folder = kxkxp::Folder::create(dir, c.data);
     for sheet in c.sheets {
         folder.put_sheet(sheet);

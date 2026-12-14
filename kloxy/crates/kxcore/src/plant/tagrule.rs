@@ -176,7 +176,7 @@ impl Workspace {
     /// rule leaves them, also while it is switched off. An EWF project's project file is saved when that changed it.
     pub fn edit_by_hand<T>(&mut self, page: i64, change: impl FnOnce(&mut dyn Schematic) -> Result<(T, Vec<DeviceId>), EditError>) -> Result<T, EditError> {
         let value = self.doc.edit_fixing(page, change, true)?;
-        let _ = crate::plant::io::save_kp(self);
+        crate::plant::io::kp_changed(self);
         Ok(value)
     }
 }

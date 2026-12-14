@@ -120,7 +120,9 @@ fn project_data_sets_writes_the_header_and_is_one_undo_step() {
     assert!(r.message.contains("Projektdaten übernommen"), "{}", r.message);
     assert_eq!(header(&w)[0], "E-2026-07");
     assert_eq!(header(&w)[1], "Neue Anlage");
-    // der Sidecar hat auch das Attribut ohne Ziel
+    // der Sidecar hat auch das Attribut ohne Ziel; die Datei entsteht beim Speichern
+    assert!(!w.project_data().saved);
+    w.save().unwrap();
     let d = w.project_data();
     assert!(d.saved);
     assert_eq!(d.attributes.iter().find(|a| a.label == "Kunde").unwrap().value, "Muster AG");
@@ -419,6 +421,8 @@ fn settings_tag_profile_goes_to_the_sidecar() {
     assert!(!w.flags().can_undo, "das Profil liegt im Sidecar, nicht im Schema");
     assert_eq!(w.doc.project_settings().tag_profile, "81346-2009");
     assert_eq!(w.doc.session.as_ref().unwrap().tag_profile.id(), "81346-2009");
+    assert!(w.flags().dirty, "the profile is a project record that is not saved yet");
+    w.save().unwrap();
     let kp: kxsdk::project::sidecar::KProject = serde_json::from_str(&std::fs::read_to_string(w.project_data().sidecar.unwrap()).unwrap()).unwrap();
     assert_eq!(kp.tag_profile, "81346-2009");
     let r = projdata::proj_settings(&mut w, Some("profil=81346-2009"));

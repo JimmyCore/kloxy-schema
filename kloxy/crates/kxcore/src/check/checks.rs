@@ -107,10 +107,10 @@ impl Document {
 
     /// Remembers the letter profile in the project: on EWF in the session and the sidecar, on kloxy in the project file
     /// (which is part of the undo step of the edit it is called in).
-    fn remember_tag_profile(&mut self, id: &str) -> Result<(), String> {
+    fn remember_tag_profile(&mut self, id: &str) {
         if let Some(k) = self.kloxy.as_mut().filter(|_| self.session.is_none()) {
             k.set_tag_profile(id);
-            return Ok(());
+            return;
         }
         if let Some(s) = self.session.as_mut() {
             s.tag_profile = Profile::from_id(id);
@@ -118,7 +118,7 @@ impl Document {
         if let Some(kp) = self.ensure_kp() {
             kp.tag_profile = id.to_string();
         }
-        crate::docs::projdata::sidecar_save(self)
+        crate::docs::projdata::sidecar_changed(self);
     }
 }
 
@@ -156,15 +156,13 @@ impl Workspace {
         };
         match done {
             Ok(e) => {
-                let note = if self.doc.session.is_some() {
+                if self.doc.session.is_some() {
                     self.doc.mark_side();
-                    self.doc.remember_tag_profile(prof.id()).err().map(|e| format!(" Profil im Projekt nicht gemerkt: {e}")).unwrap_or_default()
-                } else {
-                    String::new()
-                };
+                    self.doc.remember_tag_profile(prof.id());
+                }
                 self.doc.touch_all();
                 let ch = self.doc.page_nums();
-                out(self, true, format!("{} Kennzeichen auf {} umgestellt. Mit Speichern ins Schema schreiben.{note}", e.value, prof.name()), ch)
+                out(self, true, format!("{} Kennzeichen auf {} umgestellt. Mit Speichern ins Schema schreiben.", e.value, prof.name()), ch)
             }
             Err(e) => out(self, false, format!("Umstellen fehlgeschlagen: {e}"), vec![]),
         }
@@ -180,7 +178,8 @@ impl Workspace {
             let page = self.doc.page_nums().first().copied().ok_or("Kein Schema geöffnet.")?;
             return self.doc.edit_kloxy(page, false, |k| Ok(k.set_tag_profile(prof.id()))).map(|_| ()).map_err(|e| e.to_string());
         }
-        self.doc.remember_tag_profile(prof.id())
+        self.doc.remember_tag_profile(prof.id());
+        Ok(())
     }
 }
 

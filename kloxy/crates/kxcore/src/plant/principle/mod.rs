@@ -24,7 +24,7 @@ use catalog::choices_of;
 use crate::base::args::{bare, get, parse_args};
 use crate::commands::CommandOut;
 use crate::out::out;
-use crate::plant::io::{invalidate, save_kp};
+use crate::plant::io::{invalidate, kp_changed};
 use crate::workspace::Workspace;
 use kxmodel::edit::EditError;
 use kxplant::principle::{dirty, Fail, Touch};
@@ -97,11 +97,8 @@ pub(crate) fn plant_edit(w: &mut Workspace, f: impl FnOnce(&mut dyn SyncStore, &
                     p
                 }
             };
-            let mut msg = msg;
             if model_changed {
-                if let Err(e) = save_kp(w) {
-                    msg = format!("{msg} {e}");
-                }
+                kp_changed(w);
             }
             if model_changed || !changed.is_empty() {
                 invalidate(w);

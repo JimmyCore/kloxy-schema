@@ -73,9 +73,12 @@ fn module_patterns_are_kept_in_the_sidecar_without_an_undo_step() {
     assert!(r.message.contains("nur noch die eigenen"), "{}", r.message);
     assert_eq!(w.doc.kp.as_ref().unwrap().controllers, vec!["-K11".to_string()]);
     assert!(!w.doc.io_rows().is_empty(), "die E/A-Liste kennt das neue Steuergerät sofort (Zwischenspeicher verworfen)");
-    let on_disk = std::fs::read_to_string(sidecar(&w)).expect("Sidecar sofort gespeichert");
+    assert!(!sidecar(&w).exists(), "die Projektdatei entsteht beim Speichern");
+    assert!(!w.flags().can_undo && w.flags().dirty, "Projektdatei-Änderungen sind kein Rückgängig-Schritt, aber ungespeichert");
+    w.save().unwrap();
+    let on_disk = std::fs::read_to_string(sidecar(&w)).expect("Sidecar beim Speichern geschrieben");
     assert!(on_disk.contains("-K11"));
-    assert!(!w.flags().can_undo, "Projektdatei-Änderungen sind kein Rückgängig-Schritt");
+    assert!(!w.flags().dirty);
     // twice: nothing to do
     let r = io::io_module(&mut w, Some("name=-k11"));
     assert!(r.ok && r.message.contains("schon"), "{}", r.message);
@@ -107,6 +110,7 @@ fn module_patterns_are_kept_in_the_sidecar_without_an_undo_step() {
     assert!(!r.ok, "{}", r.message);
     assert!(!w.flags().can_undo);
     // a project opened again reads the patterns again (empty now)
+    w.save().unwrap();
     let again = Workspace::open(w.doc.path.as_ref().unwrap());
     assert!(again.doc.kp.as_ref().map(|k| k.controllers.is_empty()).unwrap_or(false));
 }
@@ -229,6 +233,7 @@ fn sheets_write_the_io_list_and_replace_it_on_rerun() {
     assert!(r.changed.contains(&first_new));
     let listed = w.doc.kp.as_ref().unwrap().table_pages.get("io").cloned().unwrap();
     assert!(listed.contains(&first_new));
+    w.save().unwrap();
     let on_disk = std::fs::read_to_string(sidecar(&w)).unwrap();
     assert!(on_disk.contains("table_pages") && on_disk.contains("\"io\""), "Blattnummern in der Projektdatei");
     // the new sheet carries the header and rows of the I/O list
@@ -262,6 +267,7 @@ fn excel_export_writes_a_csv_next_to_the_project() {
     let r = io::io_excel(&mut w, None);
     assert!(!r.ok && r.message.contains("Keine Datenpunkte"), "{}", r.message);
     assert!(io::io_module(&mut w, Some("-K11")).ok);
+    w.save().unwrap();
     let r = io::io_excel(&mut w, None);
     assert!(r.ok && r.message.contains("Zeilen"), "{}", r.message);
     let dir = w.doc.path.as_ref().unwrap().parent().unwrap().to_path_buf();

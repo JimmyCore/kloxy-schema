@@ -110,7 +110,7 @@ impl Workspace {
         self.doc.merge_project(&project, false);
         let typed = std::mem::take(&mut self.doc.proposal.fixed);
         if self.doc.fix_tags(&typed, false) {
-            let _ = crate::plant::io::save_kp(self);
+            crate::plant::io::kp_changed(self);
         }
         self.doc.resume_step(paused);
         self.view.clear_selection();

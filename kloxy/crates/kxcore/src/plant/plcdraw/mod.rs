@@ -45,7 +45,7 @@ pub(crate) fn follow_renumbering(w: &mut Workspace) {
     let Some(map) = w.doc.session.as_mut().and_then(|s| s.sym_renumbered.take()) else { return };
     let Some(kp) = w.doc.kp.as_mut() else { return };
     if kxplant::plc::follow::renumber(&mut kp.plc, &map) {
-        let _ = crate::plant::io::save_kp(w);
+        crate::plant::io::kp_changed(w);
     }
 }
 
