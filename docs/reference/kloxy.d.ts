@@ -512,6 +512,58 @@ declare const kx: {
     value?: string;
   }): any;
   /**
+   * Legt in kloxy-Projekten Kabel an, die noch kein Symbol haben (wie «+ Kabel» in der Kabelliste), mit ihren Daten: je Kabel 'tag' (leer = nächste freie W-Nummer), Anlage und Ort ('plant', 'place'; beide leer = die des Blatts 'page') und 'data' mit je field und value ('typ' für den Kabeltyp, 'cable_length', 'cable_from', 'cable_to' … wie bei set_list_cells). Alle in einem Schritt; wird eines abgelehnt, entsteht keines. Gibt die 'cable' der neuen Kabel. Geht in den Vorschlag.
+   */
+  add_cables(args: {
+    cables: {
+      /**
+       * Daten des Kabels: je 'field' (typ oder cable_…) und 'value'
+       */
+      data?: {
+        field: "typ" | "bezeichnung" | "klemme" | "cable_text" | "cable_cores" | "cable_cross_section" | "cable_shielded" | "cable_diameter" | "cable_from" | "cable_to" | "cable_length" | "cable_laying" | "cable_purpose";
+        value: string;
+      }[];
+      /**
+       * Blatt, dessen Anlage und Ort das Kabel bekommt; fehlt = das Blatt des Auftrags
+       */
+      page?: number;
+      /**
+       * Ort ohne '+'
+       */
+      place?: string;
+      /**
+       * Anlage ohne '='; mit 'place' leer: die des Blatts 'page'
+       */
+      plant?: string;
+      /**
+       * Kennzeichen ohne '-', z. B. W12; leer = nächste freie W-Nummer an Anlage und Ort
+       */
+      tag?: string;
+    }[];
+  }): any;
+  /**
+   * Benennt in kloxy-Projekten ein Kabel um ('cable' aus read_list kabel, 'tag' ohne '-'); Kabelsymbol und Adern auf den Blättern folgen. Ein Kennzeichen, das es an Anlage und Ort schon gibt, wird abgelehnt. Geht in den Vorschlag.
+   */
+  rename_cable(args: {
+    /**
+     * 'cable' der Zeile aus read_list (Kabelliste)
+     */
+    cable: number;
+    /**
+     * neues Kennzeichen ohne '-', z. B. W12
+     */
+    tag: string;
+  }): any;
+  /**
+   * Löscht in kloxy-Projekten Kabel ('cables': die 'cable' aus read_list kabel), mit Kabelsymbol und Adern auf den Blättern; die Leitungen bleiben. Die Antwort nennt die gezeichneten. Geht in den Vorschlag.
+   */
+  delete_cables(args: {
+    /**
+     * 'cable' der Zeilen aus read_list (Kabelliste)
+     */
+    cables: number[];
+  }): any;
+  /**
    * Legt ein Listenblatt an ('kind': inhalt, stueck, klemmen, kabel; mit Vorlage der Firma) oder hängt mit 'fill': true Blätter an, bis die Zeilen aller Listen reichen (read_list ohne 'kind' zeigt, wo sie fehlen). Geht in den Vorschlag.
    */
   add_list_sheets(args?: {

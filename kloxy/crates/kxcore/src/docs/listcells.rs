@@ -174,9 +174,14 @@ fn parse_core(typed: &Devices, input: &str) -> Result<Option<CoreRef>, String> {
 /// Sets the cable field `key` in the data the cable will get, after the cells before it.
 fn set_in_record(devs: &Devices, cable: &Cable, key: &str, value: &str, w: &mut Writes) -> Result<(), String> {
     let mut attrs = w.cables.get(&cable.id).cloned().unwrap_or_else(|| cable.attrs.clone());
-    kxproject::fields::set_cable_value(&mut attrs, key, value, &|tag| device_for_end(devs, cable, tag))?;
+    set_cable_field(devs, cable, key, value, &mut attrs)?;
     w.cables.insert(cable.id, attrs);
     Ok(())
+}
+
+/// Sets the cable field `key` of `cable` in `attrs`; an end naming a device tag becomes that device.
+pub(crate) fn set_cable_field(devs: &Devices, cable: &Cable, key: &str, value: &str, attrs: &mut CableAttrs) -> Result<(), String> {
+    kxproject::fields::set_cable_value(attrs, key, value, &|tag| device_for_end(devs, cable, tag))
 }
 
 /// The device an end of `cable` names by its tag: the one in the cable's plant and place, else the only one.
