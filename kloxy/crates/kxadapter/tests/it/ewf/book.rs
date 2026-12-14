@@ -39,6 +39,7 @@ fn label(edit: &SheetEdit) -> String {
         SheetEdit::SetHead { sheet, head } => format!("setting the head of {sheet:?} to {head:?}"),
         SheetEdit::SetPlace { sheets, plant, place } => format!("setting plant {plant:?} and place {place:?} of {sheets:?}"),
         SheetEdit::Copy { sheet, number, swaps, .. } => format!("copying {sheet:?} to {number} with {swaps:?}"),
+        SheetEdit::Renumber { sheet, number } => format!("renumbering {sheet:?} to {number}"),
         SheetEdit::LinkBreaks => "pairing the break points".into(),
     }
 }
@@ -228,8 +229,10 @@ fn a_sheet_copied_with_its_devices_gives_the_same_book_on_both_stores() {
 fn the_form_of_a_sheet_makes_the_same_new_sheet_on_both_stores() {
     let (mut s, mut k, _, _p) = both("book-form");
     k.load_all().unwrap();
-    let (from_ewf, from_kxs) = (s.form_of(PAGE).expect("the form of the sample sheet"), k.form_of(PAGE).expect("the form of the sample sheet"));
-    assert!(s.form_of(9999).is_none() && k.form_of(9999).is_none(), "no form for a sheet that is not there");
+    let sheet = s.open_sheet(PAGE).expect("the sample sheet");
+    let (from_ewf, from_kxs) = (s.form_definition(sheet).expect("the form of the sample sheet"), k.form_definition(sheet).expect("the form of the sample sheet"));
+    let gone = SheetId::from_u32(9999);
+    assert!(s.form_definition(gone).is_none() && k.form_definition(gone).is_none(), "no form for a sheet that is not there");
     let last = Book::sheets(&s).last().unwrap().number;
     apply(&mut s, &mut k, &SheetEdit::Add { number: last + 1, title: "Aus EWF".into(), form: from_ewf });
     apply(&mut s, &mut k, &SheetEdit::Add { number: last + 2, title: "Aus kloxy".into(), form: from_kxs });
@@ -299,4 +302,57 @@ fn break_points_are_paired_the_same_on_both_stores() {
     assert_eq!((ds.revert(&mut s), dk.revert(&mut k)), (0, 0));
     same_book(&mut s, &mut k, "undo");
     assert_eq!(sorted(Book::break_points(&k)), points, "the break points as they were");
+}
+
+/// Does a sheet of the book show a cross reference to a location on sheet `number`?
+fn shows_location_on<S: Book + Store + ?Sized>(st: &mut S, number: i64) -> bool {
+    let prefix = format!("/{number}.");
+    Book::sheets(st).iter().any(|i| {
+        let id = st.open_sheet(i.number).expect("sheet");
+        st.sheet(id).is_some_and(|m| m.devices.iter().filter_map(|d| d.text(&Field::Location)).any(|t| t.text.starts_with(&prefix)))
+    })
+}
+
+/// A renumbered sheet keeps its id and devices; the locations, path texts and cross references that show its number
+/// follow, and undo and redo bring the old and the new number back, on both stores.
+#[test]
+fn a_renumbered_sheet_keeps_its_content_and_what_shows_its_number_follows_on_both_stores() {
+    let (mut s, mut k, sheet, _p) = both("book-renumber");
+    k.load_all().unwrap();
+    apply(&mut s, &mut k, &SheetEdit::LinkBreaks);
+    let before = Book::sheets(&s);
+    let last = before.last().unwrap().number;
+    let devices = s.model(PAGE).unwrap().devices.iter().filter(|d| d.placement.is_some()).count();
+    assert!(devices > 0, "the sample sheet has devices");
+    assert!(shows_location_on(&mut s, PAGE) && shows_location_on(&mut k, PAGE), "another sheet refers to a location on the sample sheet");
+    let (ms, mk) = (s.mark(), k.mark());
+
+    let to = last + 10;
+    assert_eq!(apply(&mut s, &mut k, &SheetEdit::Renumber { sheet, number: to }), None);
+    assert_eq!(s.open_sheet(to), Some(sheet), "the sheet keeps its id");
+    assert!(s.open_sheet(PAGE).is_none() && k.open_sheet(PAGE).is_none(), "and the old number is free");
+    assert_eq!(Book::sheets(&k).last().map(|i| i.number), Some(to), "the book stays in the order of the numbers");
+    let register = [("ewf", s.devices()), ("kloxy", Arc::new(kxkxp::model::devices(&k.folder.data)))];
+    for (what, register) in &register {
+        let here: Vec<_> = s.model(to).unwrap().devices.iter().filter_map(|d| d.placement).collect();
+        assert_eq!(here.len(), devices, "{what}");
+        assert!(here.iter().all(|p| register.placement(*p).is_some_and(|r| r.location.starts_with(&format!("{to}.")))), "{what}: the locations show the new number");
+    }
+    // the break points on other sheets that show a location on the moved sheet show the new number
+    assert!(!shows_location_on(&mut s, PAGE) && !shows_location_on(&mut k, PAGE), "no cross reference shows the old number");
+
+    // a taken number and one out of range are refused on both, an unchanged number is no change
+    apply_refused(&mut s, &mut k, &SheetEdit::Renumber { sheet, number: PAGE + 1 });
+    apply_refused(&mut s, &mut k, &SheetEdit::Renumber { sheet, number: 0 });
+    apply_refused(&mut s, &mut k, &SheetEdit::Renumber { sheet, number: 10_000 });
+    apply(&mut s, &mut k, &SheetEdit::Renumber { sheet, number: to });
+
+    let (ds, dk) = (s.since(&ms), k.since(&mk));
+    assert_eq!((ds.revert(&mut s), dk.revert(&mut k)), (0, 0));
+    assert_eq!(Book::sheets(&k), before, "the book as it was");
+    assert_eq!(s.open_sheet(PAGE), Some(sheet), "the old number has its sheet back");
+    same_book(&mut s, &mut k, "undo");
+    assert_eq!((ds.apply(&mut s), dk.apply(&mut k)), (0, 0));
+    assert_eq!(k.open_sheet(to), Some(sheet));
+    same_book(&mut s, &mut k, "redo");
 }

@@ -253,6 +253,8 @@ fn main() {
             cmds_project::documents,
             cmds_project::documents_sync,
             cmds_project::document_set,
+            cmds_project::document_add,
+            cmds_project::document_remove,
             cmds_project::issue_new,
             cmds_project::issue_remove,
             cmds_project::offer_new,

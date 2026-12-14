@@ -63,7 +63,7 @@ mod values;
 
 pub use attributes::{parse_value, value_text, AttributeDef, AttributeOf, CompanyAttributes, Followed};
 pub use commerce::{line_amount, Count, Counted, Offer, OfferPosition, OfferStatus, Order, OrderKind, OrderStatus, Price, Quantity, Totals};
-pub use documents::{Document, DocumentKind, Issue, IssuePurpose, IssuedDoc, Release};
+pub use documents::{suggested_dcc, Document, DocumentKind, Issue, IssuePurpose, IssuedDoc, Release};
 pub use edit::{Applied, Delta, Edit, EditError, Holder, Merged, User};
 pub use file::{find_project, FileError, Found};
 pub use head::{Head, Phase, ProjectStatus};

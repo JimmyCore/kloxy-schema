@@ -72,7 +72,8 @@ impl Document {
             return Err(ev::NOT_A_PROJECT.into());
         }
         let kp = self.kp.clone();
-        let sources = lists::Sources { plant: kp.as_ref(), articles: paths, project: None };
+        let project = self.project.as_ref().map(|l| l.project.clone());
+        let sources = lists::Sources { plant: kp.as_ref(), articles: paths, project: project.as_ref() };
         let recs = match def.subject().map_err(|e| e.to_string())? {
             Subject::Device => {
                 let index = kxmodel::ProjectIndex::build(self.sheet_models().into_iter().map(|(_, n, m)| (n, m)).collect());
@@ -103,6 +104,7 @@ impl Document {
             }
             Subject::Terminal => lists::terminal_records(self.store().ok_or(ev::NOT_A_PROJECT)?, kxewf::session::listrows::TerminalOrder::Strip),
             Subject::SheetFunction => lists::sheet_function_records(self.store().ok_or(ev::NOT_A_PROJECT)?, &self.level_names().anlagen),
+            s @ (Subject::Object(_) | Subject::IssuedDoc | Subject::OfferPosition) => lists::project_subject_records(project.as_ref().ok_or(lists::NO_PROJECT_FILE)?, s)?,
             _ => return Err(crate::commands::EWF_ONLY.into()),
         };
         Ok(lists::run(def, &recs))

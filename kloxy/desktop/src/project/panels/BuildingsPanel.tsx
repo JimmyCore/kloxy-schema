@@ -78,7 +78,7 @@ export function BuildingsPanel() {
   const newSpace = () => {
     const at = cur?.what === "space" && cur.id ? spaces.find((s) => s.id === cur.id) : undefined;
     const kind: SpaceKind = childKind(at?.kind ?? null);
-    setCur({ what: "space", id: null, v: { kind, parent: at && mayLieIn(kind, at.kind) ? at.id : null, code: "", name: "", usage: "", address: emptyAddress(), register_id: "" } });
+    setCur({ what: "space", id: null, v: { kind, parent: at && mayLieIn(kind, at.kind) ? at.id : null, code: "", name: "", usage: "", address: emptyAddress(), register_id: "", area_m2: null, height_m: null } });
     setTab("spaces");
   };
   const saveSpace = (e: Extract<Edit, { what: "space" }>) => change(() => proj.spaceSet(e.id, e.v), { what: "space", id: e.id, code: e.v.code.trim() });
@@ -88,6 +88,23 @@ export function BuildingsPanel() {
     <label className="sg-bld-row">
       <span>{label}</span>
       <input className={`sg-input${mono ? " sg-mono" : ""}`} value={value} aria-label={label} onChange={(e) => on(e.target.value)} />
+    </label>
+  );
+
+  const measure = (label: string, value: number | null, fixed: boolean, on: (v: number | null) => void) => (
+    <label className="sg-bld-row">
+      <span>{label}</span>
+      <input
+        className="sg-input sg-mono"
+        type="number"
+        min={0}
+        step="any"
+        disabled={fixed}
+        title={fixed ? "Kommt aus dem IFC-Modell" : undefined}
+        value={value ?? ""}
+        aria-label={label}
+        onChange={(x) => on(x.target.value === "" ? null : Math.max(0, Number(x.target.value)))}
+      />
     </label>
   );
 
@@ -121,7 +138,13 @@ export function BuildingsPanel() {
         </label>
         {text("Code", e.v.code, (v) => set({ code: v }), true)}
         {text("Name", e.v.name, (v) => set({ name: v }))}
-        {(e.v.kind === "room" || e.v.kind === "zone") && text("Nutzung", e.v.usage, (v) => set({ usage: v }))}
+        {(e.v.kind === "room" || e.v.kind === "zone") && (
+          <>
+            {text("Nutzung", e.v.usage, (v) => set({ usage: v }))}
+            {measure("Fläche m²", e.v.area_m2, !!row?.from_ifc, (v) => set({ area_m2: v }))}
+            {measure("Höhe m", e.v.height_m, !!row?.from_ifc, (v) => set({ height_m: v }))}
+          </>
+        )}
         {(e.v.kind === "site" || e.v.kind === "building") && (
           <>
             {text(e.v.kind === "site" ? "EGRID" : "EGID", e.v.register_id, (v) => set({ register_id: v }), true)}
@@ -137,6 +160,7 @@ export function BuildingsPanel() {
         )}
         {row?.location && <Note>Ort der Kennzeichnung: {row.location}</Note>}
         {row?.from_ifc && <Note>Aus dem IFC-Modell: das nächste Einlesen findet den Teil wieder.</Note>}
+        {row?.missing && <Note>IFC-Modell: {row.missing}</Note>}
         {e.id && <AttributeValues holder={e.id} onMessage={message} />}
         <div className="sg-bld-acts">
           {e.id && (
@@ -345,6 +369,8 @@ export function BuildingsPanel() {
                       <span className="sg-muted">{row.kind_label}</span>
                       <span>{spaceLabel(row)}</span>
                       {row.location && <span className="sg-muted sg-mono">{row.location}</span>}
+                      {row.area_m2 !== null && <span className="sg-muted sg-mono">{row.area_m2} m²</span>}
+                      {row.missing && <span className="sg-muted" title={row.missing}>?</span>}
                     </div>
                   ))
                 : plants.map((x) => (

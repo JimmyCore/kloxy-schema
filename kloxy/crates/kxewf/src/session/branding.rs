@@ -142,18 +142,44 @@ fn picture_places(doc: &Doc) -> Vec<(usize, [f64; 4], String)> {
         .collect()
 }
 
-/// Puts the logo objects back in place of the picture logos of `doc`.
+/// Puts the logo objects back in place of the picture logos of `doc`; the pictures nothing shows any more go.
 pub(crate) fn logo_objects_back(doc: &mut Doc) -> usize {
     let found = picture_places(doc);
-    for (i, area, id) in &found {
+    let mut pictures: Vec<i64> = found.iter().filter_map(|(i, _, _)| doc.objects[*i].raw_int("ext")).collect();
+    for (i, area, _) in &found {
         let mut o = crate::doc::Obj::new("Logo_lck", crate::style::Style::initial());
         o.rec.lines.push(Line::new(format!("rect {}", fmt_nums(area))));
-        o.rec.lines.push(Line::new(format!("sign {id}")));
+        // as a form names it: the logo of the project
+        o.rec.lines.push(Line::new(format!("sign {}", crate::draw::PROJECT_LOGO)));
         o.rec.lines.push(Line::new("align 85"));
         o.rec.lines.push(Line::new("logo 1"));
         doc.objects[*i] = o;
     }
+    // from the last: a number that goes shifts the ones after it
+    pictures.sort_unstable_by(|a, b| b.cmp(a));
+    pictures.dedup();
+    for n in pictures {
+        if !doc.objects.iter().any(|o| o.raw_int("ext") == Some(n)) {
+            drop_ext(doc, n);
+        }
+    }
     found.len()
+}
+
+/// Takes drawing stream `n` out of `doc`; the streams after it and the objects that name them are numbered anew.
+fn drop_ext(doc: &mut Doc, n: i64) {
+    if n < 1 || n as usize > doc.exts.len() {
+        return;
+    }
+    doc.exts.remove(n as usize - 1);
+    for (k, e) in doc.exts.iter_mut().enumerate().skip(n as usize - 1) {
+        e.head = Line::new(format!("Ext {}", k + 1));
+    }
+    for o in doc.objects.iter_mut() {
+        if let Some(e) = o.raw_int("ext").filter(|e| *e > n) {
+            o.rec.set("ext", &(e - 1).to_string());
+        }
+    }
 }
 
 /// One logo place of a page that has to change to show a picture.

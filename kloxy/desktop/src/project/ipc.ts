@@ -325,6 +325,8 @@ export const proj = {
   documents: () => invoke<DocumentsOut>("documents"),
   documentsSync: () => invoke<CommandOut>("documents_sync"),
   documentSet: (id: string, document: DocumentIn) => invoke<CommandOut>("document_set", { id, document }),
+  documentAdd: (document: DocumentIn) => invoke<CommandOut>("document_add", { document }),
+  documentRemove: (id: string) => invoke<CommandOut>("document_remove", { id }),
   issueNew: (to: string, purpose: Purpose, documents: string[]) => invoke<CommandOut>("issue_new", { to, purpose, documents }),
   issueRemove: (id: string) => invoke<CommandOut>("issue_remove", { id }),
 

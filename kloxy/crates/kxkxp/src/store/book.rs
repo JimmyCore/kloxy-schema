@@ -308,8 +308,42 @@ impl Project {
         data.placements.retain(|p| !gone.contains(&p.id));
         unlink(&mut data.placements, &gone);
         data.project.sheets.retain(|s| s.id != id);
+        // a list that was written on the sheet no longer has it
+        data.project.tables.values_mut().for_each(|ids| ids.retain(|t| *t != id));
+        data.project.tables.retain(|_, ids| !ids.is_empty());
         self.folder.drop_sheet(id);
         self.refresh_fields(None).map(|_| ())
+    }
+
+    /// Gives `sheet` the number `number`: the book keeps its order by number, the locations of the placements on the sheet
+    /// and every text that shows a number follow.
+    fn renumber_sheet(&mut self, sheet: SheetId, number: i64) -> Result<(), EditError> {
+        let id = sheet.as_u32();
+        let old = self.folder.data.project.sheets.iter().find(|s| s.id == id).ok_or(EditError::NoSheet(sheet))?.number;
+        if old == number {
+            return Ok(());
+        }
+        self.free_number(number)?;
+        let p = &mut self.folder.data.project;
+        p.sheets.retain(|s| s.id != id);
+        let at = p.sheets.iter().position(|s| s.number > number).unwrap_or(p.sheets.len());
+        p.sheets.insert(at, SheetEntry { id, number });
+        let f = self.folder.sheet(id).map_err(read_error)?;
+        (f.head.number, f.head.header.number) = (number, number.to_string());
+        let moved: Vec<(i64, String)> = f
+            .items
+            .iter()
+            .filter_map(|i| match i {
+                Item::Device(d) if !d.locked => Some((d.placement?, location_at(number, &f.head.header, d.at[0]))),
+                _ => None,
+            })
+            .collect();
+        for (pid, at) in moved {
+            if let Some(rec) = self.folder.data.placements.iter_mut().find(|r| r.id == pid) {
+                rec.location = at;
+            }
+        }
+        self.refresh_texts().map(|_| ())
     }
 
     fn set_head(&mut self, sheet: SheetId, head: &HeadData) -> Result<(), EditError> {
@@ -447,8 +481,8 @@ impl Book for Project {
         Some(HeadData { title: facts.title, plant: facts.plant, place: facts.place, index: facts.index })
     }
 
-    fn form_of(&mut self, number: i64) -> Option<std::sync::Arc<FormDef>> {
-        let id = self.folder.data.project.sheets.iter().find(|s| s.number == number)?.id;
+    fn form_definition(&mut self, sheet: SheetId) -> Option<std::sync::Arc<FormDef>> {
+        let id = self.folder.data.project.sheets.iter().find(|s| s.id == sheet.as_u32())?.id;
         let name = match self.folder.loaded(id) {
             Some(f) => f.head.form.clone(),
             None => self.folder.stored(id)?.head.form,
@@ -472,6 +506,7 @@ impl Book for Project {
             SheetEdit::SetHead { sheet, head } => self.set_head(*sheet, head).map(|_| None),
             SheetEdit::SetPlace { sheets, plant, place } => self.set_place(sheets, plant.as_deref(), place.as_deref()).map(|_| None),
             SheetEdit::Copy { sheet, number, title, swaps, along } => self.copy_sheet(*sheet, *number, title, swaps, along).map(Some),
+            SheetEdit::Renumber { sheet, number } => self.renumber_sheet(*sheet, *number).map(|_| None),
             SheetEdit::LinkBreaks => self.link_breaks().map(|_| None),
         }
     }

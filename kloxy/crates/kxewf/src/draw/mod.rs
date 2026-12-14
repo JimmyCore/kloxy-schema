@@ -8,6 +8,7 @@ mod stream;
 mod texts;
 
 pub(crate) use kxmodel::draw::shapes::rect_pts;
+pub(crate) use objects::PROJECT_LOGO;
 pub use objects::{doc_items, doc_items_with, object_prims, object_prims_with, LogoResolver};
 pub(crate) use prim::dash_of;
 pub use prim::{parse_color, Color, Fill, Item, Prim, Stroke, P};
