@@ -1,7 +1,8 @@
 ---
 id: NORM
 title: Schematics that follow the norms, checked by a pipeline in the app
-status: ready
+status: active
+branch: norm
 ---
 
 ## Goal
