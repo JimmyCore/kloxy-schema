@@ -43,7 +43,7 @@ One function, `kxcore::pipeline::locate`: the file beside the project first, the
 | Where | Path |
 |---|---|
 | kloxy project | `<Name>.kxs/pipeline.json` |
-| EWF project | `<Name>.kx/pipeline.json` |
+| EWF project, and the kloxy twin of it | `<Name>.kx/pipeline.json` |
 | company | `<company folder>/pipeline.json` |
 
 ## Reports
@@ -56,6 +56,10 @@ rest is counted). A project keeps the last 20 runs.
 |---|---|---|
 | kloxy project | `checks.json` in the project folder (schema in [`kxs.schema.json`](kxs.schema.json)); no runs, no file | with the project |
 | EWF project | `checks` in the project file `<Name>.kx.json` | with the project |
+
+A kloxy twin of an EWF project and the EWF project keep one history: saving the twin writes its runs into the project
+file, and reading the EWF project again takes over runs made there. Where both sides changed the history since the last
+sync, the twin keeps its own.
 
 A run by hand counts as a change of the project until it is saved. A pipeline that starts on `save` runs while saving,
 after the follow-up of the save and before the files are written, so the report belongs to the state that is saved. What

@@ -490,7 +490,7 @@ pub fn to_kloxy_with(s: &mut Session, kp: Option<&kxsdk::project::sidecar::KProj
     }
     let report = Report { sheets: sheets.len(), elements: sheets.iter().map(|f| f.head.order.len()).sum(), devices: devices.len(), symbols: symbols.len(), potentials: named.len(), notes };
     let plant = kp.map(|k| k.plant.clone()).unwrap_or_default();
-    Converted { data: ProjectData { project, devices, cables, placements, potentials, symbols, forms, plant, checks: Default::default() }, sheets, report }
+    Converted { data: ProjectData { project, devices, cables, placements, potentials, symbols, forms, plant, checks: kp.map(|k| k.checks.clone()).unwrap_or_default() }, sheets, report }
 }
 
 /// The elements `ids` of sheet `page` as a drawing ([`kxkxp::drawing::Drawing::of`]), read as the conversion reads the

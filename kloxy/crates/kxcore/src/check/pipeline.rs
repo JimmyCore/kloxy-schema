@@ -51,11 +51,12 @@ pub fn summary(r: &Report) -> String {
 
 impl Document {
     /// The folder the project's own pipeline file lies in: the project folder of a kloxy schematic, `<Name>.kx/` beside an
-    /// EWF project.
+    /// EWF project and for the twin of one, so the twin and the EWF project use the same file.
     pub fn pipeline_dir(&self) -> Option<PathBuf> {
-        match (&self.kloxy, &self.path) {
-            (Some(k), _) => Some(k.folder.dir().to_path_buf()),
-            (None, Some(p)) => Some(kxsdk::files::companion_dir(p)),
+        match (&self.twin, &self.kloxy, &self.path) {
+            (Some(t), ..) => Some(kxsdk::files::companion_dir(&t.ewf)),
+            (None, Some(k), _) => Some(k.folder.dir().to_path_buf()),
+            (None, None, Some(p)) => Some(kxsdk::files::companion_dir(p)),
             _ => None,
         }
     }

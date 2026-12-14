@@ -340,3 +340,78 @@ fn every_rule_and_group_of_the_catalogue_can_be_a_step() {
         assert_eq!(serde_json::from_str::<Step>(&serde_json::to_string(&step).unwrap()).unwrap(), step, "{g:?}");
     }
 }
+
+fn open_as(path: &Path, twin: bool) -> Workspace {
+    super::twin::switch(twin);
+    let w = Workspace::open(path);
+    assert_eq!(w.doc.twin.is_some(), twin, "opened as the twin or not");
+    w
+}
+
+/// Runs the pipeline by hand and saves.
+fn run_and_save(w: &mut Workspace) {
+    assert!(exec(w, "check.pipeline").ok);
+    let saved = exec(w, "file.save");
+    assert!(saved.ok, "{}", saved.message);
+}
+
+#[test]
+fn the_history_goes_between_an_ewf_project_and_its_twin_both_ways() {
+    let _einst = kxcore::settings::SettingsHere::enter();
+    let p = kxtest::Projekt::mehrzweckhalle("pipeline-twin");
+    // the twin is made first, so there is a link that knows the history of the EWF project as empty
+    drop(open_as(p.path(), true));
+
+    let mut ewf = open_as(p.path(), false);
+    put(&ewf, &Pipeline::new("Zwilling", sample_steps()));
+    run_and_save(&mut ewf);
+    let from_ewf = ewf.doc.check_runs().to_vec();
+    assert_eq!(from_ewf.len(), 1);
+    drop(ewf);
+
+    let mut twin = open_as(p.path(), true);
+    assert_eq!(twin.doc.check_runs(), from_ewf, "a run made on EWF is in the twin");
+    assert!(twin.info().notice.is_some_and(|n| n.contains("Prüfberichte")));
+    run_and_save(&mut twin);
+    let both = twin.doc.check_runs().to_vec();
+    assert_eq!((both.len(), &both[..1]), (2, &from_ewf[..]));
+    assert_eq!(plain(&both[0]), plain(&both[1]), "the twin finds what the EWF project found");
+    drop(twin);
+
+    let ewf = open_as(p.path(), false);
+    assert_eq!(ewf.doc.check_runs(), both, "a run made in the twin is in the EWF project after saving");
+}
+
+#[test]
+fn a_twin_made_from_an_ewf_project_starts_with_its_history() {
+    let _einst = kxcore::settings::SettingsHere::enter();
+    let p = kxtest::Projekt::mehrzweckhalle("pipeline-twin-made");
+    let mut ewf = open_as(p.path(), false);
+    put(&ewf, &Pipeline::new("Zwilling", sample_steps()));
+    run_and_save(&mut ewf);
+    let kept = ewf.doc.check_runs().to_vec();
+    drop(ewf);
+    assert_eq!(open_as(p.path(), true).doc.check_runs(), kept);
+}
+
+#[test]
+fn where_both_sides_ran_since_the_last_sync_the_twin_keeps_its_own_history() {
+    let _einst = kxcore::settings::SettingsHere::enter();
+    let p = kxtest::Projekt::mehrzweckhalle("pipeline-twin-conflict");
+    drop(open_as(p.path(), true));
+    let mut twin = open_as(p.path(), true);
+    put(&twin, &Pipeline::new("Zwilling", sample_steps()));
+    // the EWF project runs while the twin is open, then the twin runs too: its write-back finds the EWF project changed
+    let mut ewf = open_as(p.path(), false);
+    run_and_save(&mut ewf);
+    drop(ewf);
+    super::twin::switch(true);
+    assert!(exec(&mut twin, "check.pipeline").ok);
+    let own = twin.doc.check_runs().to_vec();
+    assert!(exec(&mut twin, "file.save").ok);
+    drop(twin);
+
+    let again = open_as(p.path(), true);
+    assert_eq!(again.doc.check_runs(), own, "the twin keeps its own history");
+    assert!(again.info().notice.is_some_and(|n| n.contains("Die Prüfberichte wurden in beiden Projekten geändert")));
+}
