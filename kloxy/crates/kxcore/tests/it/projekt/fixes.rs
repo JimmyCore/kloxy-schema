@@ -215,8 +215,8 @@ fn a_cable_that_shares_its_tag_is_renumbered_like_a_device_on_both_stores() {
     let _einst = kxcore::settings::SettingsHere::enter();
     let (mut ewf, mut k, _p) = pair("fix-cable-tag");
     for w in [&mut ewf, &mut k] {
-        // a kloxy project that numbers by path renames the second cable itself: with the rule off the tag stays
-        w.doc.edit_kloxy(0, false, |k| Ok(k.set_path_rule_on(false))).ok();
+        // a project that numbers by path renames the second cable itself: with the rule off the tag stays
+        assert!(kxcore::exec_arg(w, "proj.tagrule", Some("nummer")).ok);
         let cable = cable_named(w, "104W2");
         let symbol = w.doc.devices().placements_of_cable(cable).find(|p| p.role == Role::Main).map(|p| p.symbol.clone()).expect("the symbol of the cable");
         let other = w.doc.sheet_id(105).expect("sheet 105");

@@ -29,7 +29,7 @@ fn a_new_terminal_plan_takes_the_form_and_class_the_company_gives_terminal_plans
     profile.save(&firma).unwrap();
     assert_eq!(profile.dcc_for(SheetType::Contents), "BAB", "a type without a rule keeps its usual class");
 
-    let mut w = Workspace::open(p.path());
+    let mut w = Workspace::open_ewf(p.path());
     assert!(w.doc.is_open(), "{:?}", w.doc.error);
     assert_eq!(w.doc.form_for(SheetType::TerminalPlan), Some(form));
     w.list_add_sheet("klemmen", Some(112), None, None).expect("a terminal plan");

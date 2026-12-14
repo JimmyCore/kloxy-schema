@@ -82,7 +82,7 @@ pub struct AheadJob {
 /// The read copy the reports are computed on.
 enum AheadView {
     Ewf(kxewf::session::Session),
-    Kloxy(crate::workspace::KloxyView),
+    Kloxy(Box<crate::workspace::KloxyView>),
 }
 
 /// Reports computed ahead with what they are computed from.
@@ -247,7 +247,7 @@ impl Workspace {
         let view = match self.doc.session.as_ref() {
             Some(s) if s.project().is_some() => AheadView::Ewf(s.read_view()),
             Some(_) => return None,
-            None => AheadView::Kloxy(self.doc.kloxy_view()?),
+            None => AheadView::Kloxy(Box::new(self.doc.kloxy_view()?)),
         };
         self.doc.follow.ahead_sent = Some(now);
         Some(AheadJob { view, need_cat: self.doc.need_cat(), princ_labels: self.doc.princ_labels(), gen: now.0, navs: now.1 })

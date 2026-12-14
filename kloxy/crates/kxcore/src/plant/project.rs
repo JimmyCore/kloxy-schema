@@ -40,7 +40,7 @@ pub struct ListsJob {
 /// The read copy the lists are computed on.
 enum ListsView {
     Ewf(Session),
-    Kloxy(crate::workspace::KloxyView),
+    Kloxy(Box<crate::workspace::KloxyView>),
 }
 
 /// The three lists with what they were computed from.
@@ -75,7 +75,7 @@ impl Workspace {
         let view = match self.doc.session.as_ref() {
             Some(s) if s.project().is_some() => ListsView::Ewf(s.read_view()),
             Some(_) => return None,
-            None => ListsView::Kloxy(self.doc.kloxy_view()?),
+            None => ListsView::Kloxy(Box::new(self.doc.kloxy_view()?)),
         };
         let job = ListsJob { view, plant: self.doc.plant(), pats: self.doc.patterns(), gen: self.doc.gen };
         self.doc.lists.sent = Some(self.doc.gen);
