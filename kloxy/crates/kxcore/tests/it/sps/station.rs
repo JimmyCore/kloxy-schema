@@ -208,6 +208,31 @@ fn a_plugged_card_has_a_seat_and_the_station_reads_it() {
     assert!(o.stations[0].slots.iter().any(|s| s.slot == 2 && s.module.is_some()), "the card sits in slot 2");
 }
 
+/// The reader of the model sees the cards, channel rows, boxes and CPUs as the EWF reader does.
+#[test]
+fn the_reader_of_the_model_sees_what_the_ewf_reader_sees() {
+    let (mut w, _p, _firm, page, form) = open_sample("reader");
+    let cpu = kxsdk::library::plc::native_id(&kxcore::projdata::company_dir(), "PCD2.M4560").unwrap();
+    put_on(&mut w, page, &cpu, 300.0, 600.0);
+    assert!(exec_arg(&mut w, "plc.module", Some(&format!("aktion=stecken;station=1;steckplatz=0;typ=PCD2.E110;blatt=990;formular={form}"))).ok);
+    let bx = put_on(&mut w, page, kxsdk::library::plc::BOX_ONE, 800.0, 400.0);
+    let s = w.doc.session.as_ref().unwrap();
+    let ewf = s.native_plc();
+    let model = kxplant::plc::native::read_model(&s.devices());
+    assert_eq!(ewf.cards.len(), 1);
+    assert_eq!(model.cards.len(), 1);
+    let (a, b) = (&ewf.cards[0], &model.cards[0]);
+    assert_eq!((a.sym, &a.tag, &a.typ, a.page, &a.lage), (b.sym, &b.tag, &b.typ, b.page, &b.lage));
+    assert_eq!(a.channels.len(), b.channels.len());
+    for (x, y) in a.channels.iter().zip(&b.channels) {
+        assert_eq!((x.row, x.index, &x.address, &x.dp, &x.plant, &x.text, &x.terminals, &x.lage), (y.row, y.index, &y.address, &y.dp, &y.plant, &y.text, &y.terminals, &y.lage));
+    }
+    let devices = |n: &kxewf::session::plcnative::NativePlc| n.devices.iter().map(|d| (d.sym, d.tag.clone(), d.typ.clone(), d.page, d.lage.clone())).collect::<Vec<_>>();
+    assert_eq!(devices(&ewf), devices(&model));
+    assert_eq!(ewf.loose.iter().map(|b| b.sym).collect::<Vec<_>>(), model.loose.iter().map(|b| b.sym).collect::<Vec<_>>());
+    assert_eq!(model.loose.iter().map(|b| b.sym).collect::<Vec<_>>(), vec![bx]);
+}
+
 /// The catalog search and the module detail work without a drawing.
 #[test]
 fn catalog_search_and_module_detail() {

@@ -82,9 +82,8 @@ pub fn unlink_selected(w: &mut Workspace, _arg: Option<&str>) -> CommandOut {
 pub(crate) fn pick_box_at(w: &mut Workspace, ev: &crate::draw::tools::InputEv) -> bool {
     let items = w.doc.page_items(ev.page);
     let found = {
-        let Some(s) = w.doc.session.as_ref() else { return false };
-        let Some(m) = s.model(ev.page) else { return false };
-        let devs = s.devices();
+        let Some(m) = w.doc.model(ev.page) else { return false };
+        let devs = w.doc.devices();
         let as_box = |o: ElementId| {
             let d = m.device_of(o)?;
             kxplant::plc::draw::is_linked_box(devs.placement(d.placement?)?).then(|| d.members.clone())
@@ -141,7 +140,7 @@ pub fn place(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
             if let Some(at) = d.boxes.get(&key) {
                 return out(w, false, format!("{ch} ist schon gezeichnet (/{at})."), vec![]);
             }
-            let pins = w.doc.session.as_ref().and_then(|s| s.devices().placement(row).map(|r| r.pins.len())).unwrap_or(1);
+            let pins = w.doc.devices().placement(row).map(|r| r.pins.len()).unwrap_or(1);
             let mut o = crate::commands::exec_arg(w, "tool.place", Some(ps::box_for(pins)));
             if o.ok {
                 w.tool.bind_plc(PlcBind { station, slot, channel: ch.clone() });
@@ -167,9 +166,8 @@ pub(crate) fn box_placed(w: &mut Workspace, page: i64, range: &[ElementId], b: &
     let Some(d) = derived(w, &cat) else { return String::new() };
     let Some(&row) = d.rows.get(&(b.station, slot, ch.clone())) else { return format!("Kanalzeile {ch} gibt es nicht mehr.") };
     let Some(bx) = w.doc.model(page).and_then(|m| m.placement_of(range.iter().copied())) else { return String::new() };
-    let r = w.doc.session.as_mut().map(|s| kxplant::plc::draw::relink(s, bx, Some(row), None)).unwrap_or(Err("Kein Schema.".into()));
-    w.doc.touch_all();
-    w.follow_reset();
+    let plan = crate::plant::plc::plan(w, &d, None, &[]);
+    let r = crate::plant::plc::run(w, page, &plan, &[], |s, _| kxplant::plc::draw::relink(s, bx, Some(row), None));
     match r {
         Ok(_) => format!("Box mit {} {ch} verknüpft.", d.proj.station(b.station).map(|st| st.module_tag(slot)).unwrap_or_default()),
         Err(e) => format!("Box nicht verknüpft: {e}"),
@@ -178,13 +176,13 @@ pub(crate) fn box_placed(w: &mut Workspace, page: i64, range: &[ElementId], b: &
 
 /// Selects a placed symbol and jumps to it.
 fn go_to(w: &mut Workspace, sym: kxmodel::PlacementId) -> CommandOut {
-    let Some(page) = w.doc.session.as_ref().and_then(|s| s.devices().placement(sym).map(|p| p.page)) else { return out(w, false, "Symbol nicht gefunden.", vec![]) };
+    let Some(page) = w.doc.devices().placement(sym).map(|p| p.page) else { return out(w, false, "Symbol nicht gefunden.", vec![]) };
     let _ = w.doc.session.as_mut().map(|s| s.ensure_loaded(page));
     let Some(m) = w.doc.model(page) else { return out(w, false, "Symbol nicht gefunden.", vec![]) };
     let Some(dev) = m.placement(sym) else { return out(w, false, "Symbol nicht gefunden.", vec![]) };
     let sel = dev.members.clone();
     let bb = sel.iter().filter_map(|i| m.extent(*i)).fold([f64::MAX, f64::MAX, f64::MIN, f64::MIN], |a, e| [a[0].min(e[0]), a[1].min(e[1]), a[2].max(e[2]), a[3].max(e[3])]);
-    let lage = w.doc.session.as_ref().and_then(|s| s.devices().placement(sym).map(|p| p.location.clone())).unwrap_or_default();
+    let lage = w.doc.devices().placement(sym).map(|p| p.location.clone()).unwrap_or_default();
     w.select_ids(page, sel.clone());
     let focus = (bb[0] < bb[2]).then(|| [(bb[0] + bb[2]) / 2.0, (bb[1] + bb[3]) / 2.0]);
     w.view.go_to(crate::draw::xlink::Goto { page, selection: sel, focus, flash: focus.map(|_| bb), scroll: true, ..Default::default() });
@@ -204,17 +202,26 @@ pub fn refresh(w: &mut Workspace, _arg: Option<&str>) -> CommandOut {
     if !w.doc.is_open() {
         return out(w, false, "Kein Schema geöffnet.", vec![]);
     }
-    let Some(d) = derived(w, &plc_catalog()) else { return out(w, false, "Kein Schema geöffnet.", vec![]) };
-    w.doc.checkpoint();
-    let refs = nat::sync_slot_refs(w);
-    if d.mismatches.is_empty() && refs == 0 {
-        w.doc.drop_checkpoint();
-        return out(w, true, "SPS aktuell.", vec![]);
-    }
-    let n: usize = w.doc.session.as_mut().map(|s| d.mismatches.iter().map(|m| s.plc_show_sym_texts(m.sym)).sum()).unwrap_or(0);
-    w.doc.touch_all();
-    // only displays brought up to the data: what becomes visible is a finding, not a result of a change
-    w.follow_reset();
+    let cat = plc_catalog();
+    let Some(d) = derived(w, &cat) else { return out(w, false, "Kein Schema geöffnet.", vec![]) };
+    let slot_ref = w.doc.book.find(ps::SLOT_REF).map(|e| e.path.clone()).and_then(|p| w.doc.book.symbol(&p));
+    let plan = crate::plant::plc::plan(w, &d, None, &[]);
+    let page = w.doc.page_nums().first().copied().unwrap_or(1);
+    let done = crate::plant::plc::run(w, page, &plan, &[], |s, plan| {
+        let now = plan.derive(s);
+        let refs = kxplant::plc::ewf::sync_slot_refs(s, &plan.cat, &now, slot_ref.as_deref());
+        // nothing to follow: the step goes again
+        if refs == 0 && plan.stale.is_empty() {
+            return Err(NOTHING.to_string());
+        }
+        Ok(refs)
+    });
+    let refs = match done {
+        Ok(r) => r,
+        Err(e) if e == NOTHING => return out(w, true, "SPS aktuell.", vec![]),
+        Err(e) => return out(w, false, e, vec![]),
+    };
+    let n = plan.shown.get();
     let msg = match (n, refs) {
         (n, 0) => format!("{n} Texte nachgeführt."),
         (0, r) => format!("{r} Kartenverweise nachgeführt."),
@@ -222,6 +229,9 @@ pub fn refresh(w: &mut Workspace, _arg: Option<&str>) -> CommandOut {
     };
     out(w, true, msg, vec![])
 }
+
+/// What a step answers when it found nothing to do.
+const NOTHING: &str = "nichts zu tun";
 
 /// Loads principle pages (by title or choice) so that the principle follow-up sees them. Loads each only once.
 pub fn load_principle(w: &mut Workspace) {

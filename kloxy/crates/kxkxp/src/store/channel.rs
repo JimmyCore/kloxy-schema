@@ -103,7 +103,7 @@ fn release(reg: &mut Register, pid: i64) -> usize {
 
 /// Links the box `view` with the channel row `row`, or releases `view` from its partner.
 pub(super) fn link(reg: &mut Register, m: &Sheet, view: ElementId, row: Option<PlacementId>) -> Result<(), EditError> {
-    let pid = m.device_of(view).and_then(|d| d.placement).ok_or(EditError::WrongElement(view, "kein Teil eines Geräts"))?.as_i64();
+    let pid = m.group_of(view).and_then(|d| d.placement).ok_or(EditError::WrongElement(view, "kein Teil eines Geräts"))?.as_i64();
     let Some(row) = row else {
         release(reg, pid);
         return Ok(());
@@ -144,7 +144,7 @@ pub(super) fn link(reg: &mut Register, m: &Sheet, view: ElementId, row: Option<P
 
 /// The symbol `row` becomes channel `_index` of `card` with `address` and the terminals `pins`.
 pub(super) fn seat(reg: &mut Register, m: &Sheet, row: ElementId, card: PlacementId, address: &str, pins: &[String]) -> Result<(), EditError> {
-    let pid = m.device_of(row).and_then(|d| d.placement).ok_or(EditError::WrongElement(row, "kein Teil eines Geräts"))?.as_i64();
+    let pid = m.group_of(row).and_then(|d| d.placement).ok_or(EditError::WrongElement(row, "kein Teil eines Geräts"))?.as_i64();
     let i = at(reg, pid).ok_or_else(|| refuse("Symbol nicht gefunden."))?;
     let p = &mut reg.placements[i];
     p.card = Some(card.as_i64());

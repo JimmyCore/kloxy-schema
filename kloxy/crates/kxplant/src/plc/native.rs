@@ -76,8 +76,9 @@ pub fn read_model(devs: &Devices) -> NativePlc {
     };
     let mut cards = Vec::new();
     let mut devices = Vec::new();
-    for p in devs.placements().iter().filter(|p| p.role == Role::Main && p.letter == "M") {
-        match rows_of.get(&p.id).filter(|_| p.class == Class::PlcModule) {
+    for p in devs.placements().iter().filter(|p| p.role == Role::Main) {
+        let is_card = p.class == Class::PlcModule && p.letter == "D";
+        match rows_of.get(&p.id).map(Vec::as_slice).or(is_card.then_some(&[][..])) {
             Some(rows) => {
                 let channels = rows
                     .iter()

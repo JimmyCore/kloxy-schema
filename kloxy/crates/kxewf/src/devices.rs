@@ -28,11 +28,20 @@ pub fn cable_id(ken: i64) -> CableId {
 
 /// The device register of a project.
 pub fn read(p: &Project) -> Devices {
+    read_with(p, &|_, _| None)
+}
+
+/// The register, where a PLC unit of the library without a type in its `Sym` record takes the type of its symbol on the sheet
+/// (`typ_on_sheet(page, symbol)`; set when it comes from the library).
+pub fn read_with(p: &Project, typ_on_sheet: &dyn Fn(i64, i64) -> Option<String>) -> Devices {
     let mut placements: Vec<PlacementInfo> = Vec::new();
     // type data of each cable tag, from its first main symbol
     let mut cable_attrs: HashMap<i64, CableAttrs> = HashMap::new();
     for r in p.symbols() {
-        let info = placement(p, r);
+        let mut info = placement(p, r);
+        if info.article.is_empty() && info.role == Role::Main && info.symbol.starts_with("SPR") {
+            info.article = typ_on_sheet(info.page, rec_index(r)).filter(|t| !t.starts_with('<')).unwrap_or_default();
+        }
         if let (Some(ken), Class::Cable, Role::Main) = (info.device, info.class, info.role) {
             cable_attrs.entry(ken.as_i64()).or_insert_with(|| crate::estimate::cable_attrs(&trimmed(r, "typ"), &trimmed(r, "txt")));
         }

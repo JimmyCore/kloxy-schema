@@ -16,14 +16,15 @@ mod module;
 mod record;
 mod settings;
 mod station;
+mod step;
 
 pub(crate) use args::{slot_arg, station_id};
 pub use assign::{assign, auto};
 pub(crate) use catalog::derived;
 pub use catalog::{catalog_search, company_plc_dir, demands, module_detail, overview, plc_catalog};
-pub(crate) use edit::sync_seats;
 pub use module::module;
 pub use settings::{config, setting};
 pub use station::station;
+pub(crate) use step::{plan, run};
 
 pub use super::plcdraw::{card, ensure_symbols_now, link, load_principle, on_open, place, refresh, selection, sheet, unlink_selected};

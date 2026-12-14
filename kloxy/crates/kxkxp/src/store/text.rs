@@ -269,7 +269,7 @@ fn put_text(f: &mut SheetFile, reg: &mut Register, id: ElementId, text: &str) ->
 
 /// The text part of `field` of the device `device` is a part of.
 fn device_text(m: &Sheet, device: ElementId, field: &Field) -> Result<ElementId, EditError> {
-    let dev = m.device_of(device).ok_or(EditError::WrongElement(device, "kein Teil eines Geräts"))?;
+    let dev = m.group_of(device).ok_or(EditError::WrongElement(device, "kein Teil eines Geräts"))?;
     dev.text(field).map(|t| t.id).ok_or(EditError::WrongElement(device, "ein Gerät ohne dieses Textfeld"))
 }
 
