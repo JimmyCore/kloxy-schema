@@ -118,8 +118,7 @@ pub fn set(w: &mut Workspace, prefs: Vec<LibPref>, show_duplicates: bool) -> Res
     let prefs = clean(prefs);
     let mut err = None;
     if crate::base::settings::started() {
-        let patch = serde_json::json!({ "symbols": { "libraries": prefs, "show_duplicates": show_duplicates } });
-        err = crate::base::settings::update(&patch).err();
+        err = crate::base::settings::SYMBOLS_LIBRARIES.set(prefs.clone()).and_then(|_| crate::base::settings::SYMBOLS_SHOW_DUPLICATES.set(show_duplicates)).err();
     }
     w.doc.book.set_library_prefs(prefs, show_duplicates);
     match err {
@@ -137,9 +136,9 @@ pub fn add(w: &mut Workspace, dir: &Path) -> Result<LibList, String> {
         return Err(format!("Die Bibliothek «{}» ist schon geladen.", library_label(dir)));
     }
     if crate::base::settings::started() {
-        let mut libs: Vec<String> = crate::base::settings::with(|s| s.paths.libraries.clone());
+        let mut libs = crate::base::settings::PATHS_LIBRARIES.value();
         libs.push(dir.display().to_string());
-        crate::base::settings::update(&serde_json::json!({ "paths": { "libraries": libs } }))?;
+        crate::base::settings::PATHS_LIBRARIES.set(libs)?;
     }
     let mut paths = library_paths();
     if !paths.iter().any(|p| same_path(p, dir)) {
@@ -152,7 +151,7 @@ pub fn add(w: &mut Workspace, dir: &Path) -> Result<LibList, String> {
 /// Einen hinzugefügten Bibliotheksordner wieder entfernen (Bibliotheken im Firmenordner und die Grundsymbole lassen sich
 /// nur ausschalten). Gesetzte Symbole daraus zeichnet das Projekt weiter aus seiner eigenen Kopie.
 pub fn remove(w: &mut Workspace, dir: &Path) -> Result<LibList, String> {
-    let added: Vec<String> = crate::base::settings::with(|s| s.paths.libraries.clone());
+    let added: Vec<String> = crate::base::settings::PATHS_LIBRARIES.value();
     let keep: Vec<String> = added.iter().filter(|p| !same_path(Path::new(p), dir)).cloned().collect();
     let loaded = w.doc.book.libraries().iter().any(|l| same_path(&l.root, dir));
     if keep.len() == added.len() && !loaded {
@@ -162,7 +161,7 @@ pub fn remove(w: &mut Workspace, dir: &Path) -> Result<LibList, String> {
         return Err(format!("Die Bibliothek «{}» ist nicht hinzugefügt worden: ausschalten statt entfernen.", library_label(dir)));
     }
     if crate::base::settings::started() {
-        crate::base::settings::update(&serde_json::json!({ "paths": { "libraries": keep } }))?;
+        crate::base::settings::PATHS_LIBRARIES.set(keep)?;
     }
     let paths: Vec<PathBuf> = library_paths().into_iter().filter(|p| !same_path(p, dir)).collect();
     w.doc.reload_libraries(&paths);

@@ -102,18 +102,20 @@ impl SymbolBook {
         *uses.entry(key.clone()).or_default() += 1;
         let n = uses[&key];
         if crate::base::settings::started() {
-            let _ = crate::base::settings::record(&serde_json::json!({ "symbols": { "uses": { key: n } } }));
+            let mut all = crate::base::settings::SYMBOLS_USES.value();
+            all.insert(key, n);
+            let _ = crate::base::settings::SYMBOLS_USES.record(all);
         }
     }
 
     pub(super) fn uses_mut(&mut self) -> &mut HashMap<String, u32> {
-        self.uses.get_or_insert_with(|| crate::base::settings::with(|s| s.symbols.uses.iter().map(|(k, v)| (k.to_uppercase(), *v)).collect()))
+        self.uses.get_or_insert_with(|| crate::base::settings::SYMBOLS_USES.value().into_iter().map(|(k, v)| (k.to_uppercase(), v)).collect())
     }
 
     /// Setting of the libraries: order, name and on/off per library, and whether foreign symbols with an own version are
     /// offered. Set (`set_library_prefs`) or from the settings.
     pub fn library_prefs(&self) -> (Vec<LibPref>, bool) {
-        self.lib_prefs.clone().unwrap_or_else(|| crate::base::settings::with(|s| (s.symbols.libraries.clone(), s.symbols.show_duplicates)))
+        self.lib_prefs.clone().unwrap_or_else(|| (crate::base::settings::SYMBOLS_LIBRARIES.value(), crate::base::settings::SYMBOLS_SHOW_DUPLICATES.value()))
     }
 
     /// Sets the library setting for this session (after saving into the settings, in tests).

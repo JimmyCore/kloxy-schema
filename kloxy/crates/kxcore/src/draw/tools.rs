@@ -22,6 +22,8 @@ pub enum Tool {
     Feeder,
     /// place a text (the click picks the spot, the UI asks for the text)
     Text,
+    /// place a data field of a form (the click picks the spot, the UI asks for the field)
+    Field,
     /// place terminals on wires
     Terminal,
     /// multi-wire: mark pins, place parallel wires
@@ -445,6 +447,8 @@ pub struct InputOut {
     pub auto_page: i64,
     /// text tool: the UI should ask for the text (page is in `page`)
     pub ask_text: Option<P>,
+    /// field tool: the UI should ask for the data field (page is in `page`)
+    pub ask_field: Option<P>,
     /// multi-wire: marked pins
     pub marks: Vec<P>,
     /// grips of the selected wires: point and kind (0 end or bend, 1 middle)
@@ -704,6 +708,7 @@ impl Workspace {
             Tool::Place => self.input_place(&ev, &mut out),
             Tool::Feeder => self.input_feeder(&ev, &mut out),
             Tool::Text => self.input_text(&ev, &mut out),
+            Tool::Field => self.input_field(&ev, &mut out),
             Tool::Terminal => self.input_terminal(&ev, &mut out),
             Tool::Shape => self.input_shape(&ev, &mut out),
             Tool::Array => self.input_array(&ev, &mut out),

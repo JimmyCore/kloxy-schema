@@ -90,6 +90,18 @@ pub enum TerminalInsert {
     Between,
 }
 
+impl TerminalInsert {
+    pub const ALL: [Self; 2] = [Self::Next, Self::Between];
+
+    /// Stable file code and label used in fields and settings.
+    pub const fn choice(self) -> (&'static str, &'static str) {
+        match self {
+            Self::Next => ("next", "Nächste freie Nummer"),
+            Self::Between => ("between", "Zwischennummer (4.1)"),
+        }
+    }
+}
+
 /// The number of a new terminal of `device` placed at `at`. With [`TerminalInsert::Between`] a terminal that has
 /// terminals of its strip on both sides in the same row takes an intermediate number after its left neighbour;
 /// otherwise it takes the next free number.

@@ -1512,6 +1512,71 @@
           },
           {
             "additionalProperties": false,
+            "description": "a placed symbol that is no device: a drawing from the library without tag, pins or register entry",
+            "properties": {
+              "at": {
+                "description": "insertion point",
+                "items": {
+                  "format": "double",
+                  "type": "number"
+                },
+                "maxItems": 2,
+                "minItems": 2,
+                "type": "array"
+              },
+              "frame": {
+                "description": "outline of the drawing as it stands",
+                "items": {
+                  "format": "double",
+                  "type": "number"
+                },
+                "maxItems": 4,
+                "minItems": 4,
+                "type": [
+                  "array",
+                  "null"
+                ]
+              },
+              "id": {
+                "format": "uint32",
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              "mirror": {
+                "description": "the symbol mirrored left and right before it is turned",
+                "type": "boolean"
+              },
+              "symbol": {
+                "description": "name of the symbol (`symbols.jsonl`)",
+                "type": "string"
+              },
+              "turn": {
+                "description": "quarter turns counter-clockwise from the symbol as defined, after mirroring left and right",
+                "format": "uint8",
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              "type": {
+                "enum": [
+                  "graphic"
+                ],
+                "type": "string"
+              },
+              "user_lock": {
+                "description": "locked by the user (`Edit::SetLock`)",
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "at",
+              "id",
+              "symbol",
+              "type"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
             "description": "a placed symbol with its parts",
             "properties": {
               "article": {
@@ -4875,6 +4940,71 @@
               "fill",
               "id",
               "stroke",
+              "type"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "description": "a placed symbol that is no device: a drawing from the library without tag, pins or register entry",
+            "properties": {
+              "at": {
+                "description": "insertion point",
+                "items": {
+                  "format": "double",
+                  "type": "number"
+                },
+                "maxItems": 2,
+                "minItems": 2,
+                "type": "array"
+              },
+              "frame": {
+                "description": "outline of the drawing as it stands",
+                "items": {
+                  "format": "double",
+                  "type": "number"
+                },
+                "maxItems": 4,
+                "minItems": 4,
+                "type": [
+                  "array",
+                  "null"
+                ]
+              },
+              "id": {
+                "format": "uint32",
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              "mirror": {
+                "description": "the symbol mirrored left and right before it is turned",
+                "type": "boolean"
+              },
+              "symbol": {
+                "description": "name of the symbol (`symbols.jsonl`)",
+                "type": "string"
+              },
+              "turn": {
+                "description": "quarter turns counter-clockwise from the symbol as defined, after mirroring left and right",
+                "format": "uint8",
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              "type": {
+                "enum": [
+                  "graphic"
+                ],
+                "type": "string"
+              },
+              "user_lock": {
+                "description": "locked by the user (`Edit::SetLock`)",
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "at",
+              "id",
+              "symbol",
               "type"
             ],
             "type": "object"
@@ -10020,6 +10150,38 @@
         },
         "type": "object"
       },
+      "ProjectHeader": {
+        "additionalProperties": false,
+        "description": "The settings of the project that an EWF project keeps in the header of its main file: the standard it follows, the kind of numbering of the tags, the highest sheet number and the view options.",
+        "properties": {
+          "hide": {
+            "description": "what the view hides",
+            "type": "string"
+          },
+          "max_pages": {
+            "description": "the highest sheet number; 0 = not set",
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "norm": {
+            "description": "the standard the project follows, as the title block shows it (`DIN 40719-2`)",
+            "type": "string"
+          },
+          "options": {
+            "description": "the view options that are on (`snap`, `grid` …)",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "tag_format": {
+            "description": "the numbering kind of the tags and what goes with it (`knn_pre_upr_din`); the first part is the path rule when this project has one",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "ReceivedFact": {
         "description": "What a received value is a value of; the string is the label of the attribute or the code of the plant or place.",
         "oneOf": [
@@ -10367,6 +10529,17 @@
         "description": "always `kloxy`",
         "type": "string"
       },
+      "header": {
+        "anyOf": [
+          {
+            "$ref": "#/definitions/ProjectHeader"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "description": "what an EWF project keeps in the header of its main file; none while the project has no header to take it from"
+      },
       "levels": {
         "allOf": [
           {
@@ -10441,6 +10614,11 @@
           }
         ],
         "description": "the project values the schematic last received from the project file it belongs to, to tell its own changes from the project's; none = it never received any"
+      },
+      "settings": {
+        "additionalProperties": true,
+        "description": "the values of the project's own settings, by key (the layer between the company's settings and the sheet)",
+        "type": "object"
       },
       "sheets": {
         "description": "the sheets in the order of the book",
@@ -11950,6 +12128,71 @@
           "fill",
           "id",
           "stroke",
+          "type"
+        ],
+        "type": "object"
+      },
+      {
+        "additionalProperties": false,
+        "description": "a placed symbol that is no device: a drawing from the library without tag, pins or register entry",
+        "properties": {
+          "at": {
+            "description": "insertion point",
+            "items": {
+              "format": "double",
+              "type": "number"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "type": "array"
+          },
+          "frame": {
+            "description": "outline of the drawing as it stands",
+            "items": {
+              "format": "double",
+              "type": "number"
+            },
+            "maxItems": 4,
+            "minItems": 4,
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "id": {
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "mirror": {
+            "description": "the symbol mirrored left and right before it is turned",
+            "type": "boolean"
+          },
+          "symbol": {
+            "description": "name of the symbol (`symbols.jsonl`)",
+            "type": "string"
+          },
+          "turn": {
+            "description": "quarter turns counter-clockwise from the symbol as defined, after mirroring left and right",
+            "format": "uint8",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "type": {
+            "enum": [
+              "graphic"
+            ],
+            "type": "string"
+          },
+          "user_lock": {
+            "description": "locked by the user (`Edit::SetLock`)",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "at",
+          "id",
+          "symbol",
           "type"
         ],
         "type": "object"

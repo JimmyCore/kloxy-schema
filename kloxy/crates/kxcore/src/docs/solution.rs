@@ -70,7 +70,11 @@ impl Document {
         self.project = None;
         self.project_error = None;
         let Some(path) = self.path.clone() else { return };
-        match find_project(&path) {
+        let project = find_project(&path).and_then(|found| match (found, &self.twin) {
+            (None, Some(twin)) => find_project(&twin.ewf),
+            (found, _) => Ok(found),
+        });
+        match project {
             Ok(Some(f)) => self.project = Some(ProjectLink { file: f.file, project: f.project, schematic: f.schematic }),
             Ok(None) => {}
             Err(e) => self.project_error = Some(e.to_string()),
@@ -178,6 +182,7 @@ impl Workspace {
     /// the dialog.
     pub(crate) fn link_project(&mut self) {
         self.doc.find_link();
+        self.doc.refresh_numbering();
         let followed = [self.project_follow_book(), self.project_follow_attributes()].join(" ").trim().to_string();
         if !followed.is_empty() {
             self.set_message(followed);
@@ -338,6 +343,7 @@ impl Workspace {
             }
             return out(self, false, e, vec![]);
         }
+        self.doc.refresh_numbering();
         self.doc.record_project([added.delta]);
         let r = self.doc.reconcile();
         let joined = self.take_updates_here(&r).and_then(|_| {

@@ -65,6 +65,8 @@ pub struct ToolCtx<'a> {
     pub page: i64,
     /// snap grid for coordinates
     pub grid: f64,
+    /// the company's rail sets
+    pub rails: Vec<crate::wiring::kits::RailSet>,
     /// output: the document was changed (editor: redraw, caches)
     pub changed: bool,
     /// output: the editor's selection refers to objects that moved or vanished
@@ -126,11 +128,15 @@ impl ToolCtx<'_> {
                 s.ensure_loaded(page).map_err(|e| e.to_string())?;
                 s.doc(page).ok_or("Blatt nicht gefunden")?;
                 let base = base.unwrap_or_else(|| Gate::of_session(s, self.standard.as_ref(), self.libs));
-                Proposal::new(self.session_id, self.agent.clone(), page, &*s, base)
+                let mut p = Proposal::new(self.session_id, self.agent.clone(), page, &*s, base);
+                p.rails = self.rails.clone();
+                p
             }
             (None, Some(k)) => {
                 k.sheet_numbered(page).ok_or("Blatt nicht gefunden")?;
-                Proposal::new(self.session_id, self.agent.clone(), page, k, base.unwrap_or_default())
+                let mut p = Proposal::new(self.session_id, self.agent.clone(), page, k, base.unwrap_or_default());
+                p.rails = self.rails.clone();
+                p
             }
             (None, None) => return Err("Kein Dokument geöffnet".into()),
         };

@@ -1,7 +1,8 @@
 ---
 id: SET
 title: Settings of an engineering tool
-status: idea
+status: active
+branch: settings-registry
 ---
 
 ## Goal
@@ -70,10 +71,10 @@ Rules for the window (layout rules of the app apply: stable, fixed heights, noth
 
 | Id | Stage | Done when | Status |
 |---|---|---|---|
-| SET-1 | Registry and resolver: typed setting definitions (key, type, default, range, unit, label, help, synonyms, scopes, lockable, effect); layered stores for user, company and project; resolver returns value and origin; today's program settings move in | resolver tests for inheritance, lock and override pass; the program settings window reads only the registry | open |
-| SET-2 | Gather the scattered settings: company profile, project settings, tag rule and numbering, revisions, list columns, PLC options, check rules; ratchet for settings read outside the registry | the ratchet counts 0; old files are taken over without loss | open |
-| SET-3 | Company rules out of the code: inventory of constants companies do differently (rail sets, signal kinds, cable and core colours, path grid, channel texts, bus limits) and each moved into a setting or master data; ratchet counts what is left | the inventory is empty or every remaining constant is a decided fixed rule | open |
-| SET-4 | Settings window: generated from the registry; scope switch, area tree, search with synonyms, origin markers, reset, "Abweichungen", deep links, keyboard; special editors plug in (forms, path grid, colours, patterns with sample) | every setting is found by search and reached in at most two clicks; passes the 13" test; no layout shift when switching areas or scopes | open |
+| SET-1 | Registry and resolver: typed setting definitions (key, type, default, range, unit, label, help, synonyms, scopes, lockable, effect); layered stores for user, company and project; resolver returns value and origin; today's program settings move in; every definition has a level, Basis or Experte, which the resolver and the window interface expose | resolver tests for inheritance, lock and override pass; the program settings window reads only the registry; the basic level is a short list and the search finds every level | done |
+| SET-2 | Gather the scattered settings: company profile, project settings, tag rule and numbering, revisions, list columns, PLC options, check rules; ratchet for settings read outside the registry | the ratchet counts 0; old files are taken over without loss | done |
+| SET-3 | Company rules out of the code: inventory of constants companies do differently (rail sets, signal kinds, cable and core colours, path grid, channel texts, bus limits) and each moved into a setting or master data; ratchet counts what is left | the inventory is empty or every remaining constant is a decided fixed rule | done |
+| SET-4 | Settings window: generated from the registry; simple mode shows the Basis level only while the search finds all levels (the same level can later show or hide ribbon tools); scope switch, area tree, search with synonyms, origin markers, reset, "Abweichungen", deep links, keyboard; special editors plug in (forms, path grid, colours, patterns with sample) | every setting is found by search and reached in at most two clicks; passes the 13" test; no layout shift when switching areas or scopes | open |
 | SET-5 | Effect and apply: preview for drawing-related settings; settings that touch existing sheets show what they touch and apply as one proposal (regeneration where the plan GEN is in place) | changing the tag pattern shows the number of affected tags and applies as one undo step | open |
 | SET-6 | Company administration: company standard versioned with change log and author, locks, projects follow a version and are offered updates with a diff, export and import of a whole standard, setup assistant for a new company (few questions, sensible Swiss defaults) | a second company is set up from the assistant in under 15 minutes; a project shows a newer standard and its differences | open |
 | SET-7 | Settings for agents and the SDK: agents read settings and may propose changes as a proposal, never set company values silently; settings in the public interface; extensions register their own settings in their namespace | an agent proposes a changed numbering rule the planner accepts; a sample extension's setting appears in the window and search | open |
@@ -84,7 +85,7 @@ Rules for the window (layout rules of the app apply: stable, fixed heights, noth
 - The company scope goes behind the repositories of [DATA](master-data.md) like other company data (folder or SQL
   Server).
 - [GEN](generation.md) reads every generator rule from here; its typicals, plant types and bus kinds are master data.
-- List definitions and the list grid are [LIST](lists.md), sheet layouts are [FORM](forms.md); both are master
+- List definitions and the list grid are [LIST](lists.md), sheet layouts are [FORM](../archive/forms.md); both are master
   data the window links to (areas "Lists and output" and "Sheets and forms").
 - The background on standards is in [schema norms](../reference/schema-norms.md).
 - The registry follows the [command registry](../decisions/2026-11-25-one-command-registry.md): one definition, many

@@ -276,7 +276,7 @@ pub struct EtimFeature {
     pub unit: String,
 }
 
-/// Signal kinds the editor offers (free text is allowed as well).
+/// The signal kinds the product form offers until a company sets its own list (free text is allowed as well).
 pub const SIGNALS: [&str; 8] = ["0–10 V", "4–20 mA", "Pt1000", "Ni1000", "NTC", "Kontakt", "Bus", "230 V"];
 
 /// One terminal of an article: the label on the device and what it carries.

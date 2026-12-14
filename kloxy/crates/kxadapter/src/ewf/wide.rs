@@ -138,6 +138,7 @@ pub(crate) fn with_plc_data(sidecar: Option<SidecarWrite>, data: &kxkxp::file::P
 fn plc_write(sidecar: Option<SidecarWrite>, s: &Session, rec: kxmodel::PlcRecord, want: Vec<(DeviceId, DeviceId, String)>) -> Option<SidecarWrite> {
     let (path, existing) = sidecar_of(s)?;
     let mode = sidecar.as_ref().and_then(|w| w.mode);
+    let header = sidecar.as_ref().and_then(|w| w.header.clone());
     let mut kp = match &sidecar {
         Some(SidecarWrite { kp: Some(kp), .. }) => kp.clone(),
         _ => existing.clone().unwrap_or_else(|| blank_sidecar(&path)),
@@ -148,7 +149,7 @@ fn plc_write(sidecar: Option<SidecarWrite>, s: &Session, rec: kxmodel::PlcRecord
         kp.set_seat(*card, Some((*carrier, slot)));
     }
     let write = existing.as_ref() != Some(&kp) && !(existing.is_none() && kp == blank_sidecar(&path));
-    (write || mode.is_some()).then(|| SidecarWrite { path, kp: write.then_some(kp), mode })
+    (write || mode.is_some() || header.is_some()).then(|| SidecarWrite { path, kp: write.then_some(kp), mode, header })
 }
 
 fn blank_sidecar(path: &std::path::Path) -> KProject {
@@ -187,6 +188,9 @@ pub struct WidePrints {
     #[serde(default)]
     pub tables: String,
     #[serde(default)]
+    pub settings: String,
+    #[serde(default)]
+    pub header: String,
     pub checks: String,
 }
 
@@ -220,6 +224,8 @@ impl WidePrints {
             path: print_json(&project.path_settings()),
             plc: print_json(&twin_plc(project)),
             tables: print_json(&twin_tables(project)),
+            settings: print_json(project.settings()),
+            header: print_json(&project.header()),
             checks: print_json(project.checks()),
         }
     }
@@ -260,6 +266,45 @@ pub(crate) fn levels_rec(kp: &KProject) -> Levels {
     Levels { plant_names: kp.anlagen.clone(), plant_functions: kp.functions.clone(), place_parents: kp.locations.clone() }
 }
 
+/// The values of the project's own settings the sidecar keeps.
+pub(crate) fn ewf_settings(s: &Session) -> std::collections::BTreeMap<String, serde_json::Value> {
+    sidecar_of(s).and_then(|(_, kp)| kp).map(|kp| kp.settings).unwrap_or_default()
+}
+
+/// The settings the header of the main file of an EWF project holds; `None` for a single sheet.
+pub(crate) fn ewf_header(s: &Session) -> Option<kxkxp::file::ProjectHeader> {
+    let p = s.project()?;
+    let h = |k: &str| p.header(k).unwrap_or_default().trim().to_string();
+    Some(kxkxp::file::ProjectHeader {
+        norm: h("norm"),
+        tag_format: h("bmk"),
+        max_pages: h("pages").parse().unwrap_or(0),
+        options: h("option").split_whitespace().map(str::to_string).collect(),
+        hide: h("hide"),
+    })
+}
+
+/// Writes the settings into the header, the lines that differ only; returns whether anything changed. The highest sheet
+/// number 0 says nothing.
+pub(crate) fn header_into(s: &mut Session, header: &kxkxp::file::ProjectHeader) -> bool {
+    let Some(p) = s.project_mut() else { return false };
+    let mut want = vec![("norm", header.norm.clone()), ("bmk", header.tag_format.clone()), ("option", header.options.join(" ")), ("hide", header.hide.clone())];
+    if header.max_pages > 0 {
+        want.push(("pages", header.max_pages.to_string()));
+    }
+    let differs: Vec<(&str, String)> = want.into_iter().filter(|(k, v)| p.header(k).unwrap_or_default().trim() != v.trim()).collect();
+    if differs.is_empty() {
+        return false;
+    }
+    if let Some(h) = p.main_mut().section_mut("HEADER") {
+        for (k, v) in &differs {
+            h.set(k, v);
+        }
+    }
+    p.mark_modified();
+    true
+}
+
 /// The runs of the check pipeline the sidecar keeps.
 fn ewf_checks(s: &Session) -> CheckHistory {
     sidecar_of(s).and_then(|(_, kp)| kp).map(|kp| kp.checks).unwrap_or_default()
@@ -290,6 +335,10 @@ pub(crate) struct Wide<'a> {
     pub path: Option<&'a PathTags>,
     /// the sheets of the lists written as tables, by number
     pub tables: std::collections::BTreeMap<String, Vec<i64>>,
+    /// the values of the project's own settings
+    pub settings: &'a std::collections::BTreeMap<String, serde_json::Value>,
+    /// the settings of the header
+    pub header: Option<&'a kxkxp::file::ProjectHeader>,
     /// the runs of the check pipeline
     pub checks: &'a CheckHistory,
 }
@@ -304,6 +353,8 @@ impl<'a> Wide<'a> {
             profile: p.tag_profile(),
             path: p.path_settings(),
             tables: twin_tables(p),
+            settings: p.settings(),
+            header: p.header(),
             checks: p.checks(),
         }
     }
@@ -317,6 +368,8 @@ impl<'a> Wide<'a> {
             profile: &d.tag_profile,
             path: d.path_tags.as_ref(),
             tables: tables_numbers(&d.sheets, &d.tables),
+            settings: &d.settings,
+            header: d.header.as_ref(),
             checks,
         }
     }
@@ -328,11 +381,16 @@ pub(crate) struct SidecarWrite {
     /// `None` when only the header changes
     pub kp: Option<KProject>,
     pub mode: Option<&'static str>,
+    /// the settings the header gets
+    pub header: Option<kxkxp::file::ProjectHeader>,
 }
 
 impl SidecarWrite {
     /// Sets the header, before the project is saved.
     pub fn set_header(&self, s: &mut Session) {
+        if let Some(h) = &self.header {
+            header_into(s, h);
+        }
         if let Some(mode) = self.mode {
             kxsdk::pathtags::set_mode(s, mode);
         }
@@ -380,6 +438,7 @@ pub(crate) fn sidecar_for(w: &Wide, s: &Session) -> Option<SidecarWrite> {
     kp.received = received_of(w.received);
     kp.tag_profile = w.profile.to_string();
     kp.table_pages = w.tables.clone();
+    kp.settings = w.settings.clone();
     kp.checks = w.checks.clone();
     // the path rule is written where the EWF project does not already give the twin's state
     let mode_now = s.project().and_then(|p| p.header("bmk")).unwrap_or_default();
@@ -396,7 +455,8 @@ pub(crate) fn sidecar_for(w: &Wide, s: &Session) -> Option<SidecarWrite> {
         _ => kxmodel::pathtags::mode_pattern(&mode_now).map(|_| "knn"),
     };
     let write = !(existing.as_ref() == Some(&kp) || (existing.is_none() && kp == blank()));
-    (write || mode.is_some()).then(|| SidecarWrite { path, kp: write.then_some(kp), mode })
+    let header = w.header.filter(|h| ewf_header(s).as_ref() != Some(*h)).cloned();
+    (write || mode.is_some() || header.is_some()).then(|| SidecarWrite { path, kp: write.then_some(kp), mode, header })
 }
 
 /// Who changed a value since the last sync, by the prints of the EWF side `e`, the twin `k` and the sync `was`.
@@ -502,6 +562,15 @@ pub(crate) fn take_changes(project: &mut Project, s: &mut Session, was: &WidePri
         Change::Both => out.left.push("Die Blätter der Listen wurden in beiden Projekten geändert: kloxy behält die eigenen.".into()),
         Change::Nothing => {}
     }
+    let settings = ewf_settings(s);
+    match changed(&print_json(&settings), &print_json(project.settings()), &was.settings) {
+        Change::Ewf => {
+            project.put_settings(settings);
+            out.taken.push("Einstellungen".into());
+        }
+        Change::Both => out.left.push("Die Einstellungen des Projekts wurden in beiden Projekten geändert: kloxy behält die eigenen.".into()),
+        Change::Nothing => {}
+    }
     let checks = ewf_checks(s);
     match changed(&print_json(&checks), &print_json(project.checks()), &was.checks) {
         Change::Ewf => {
@@ -509,6 +578,15 @@ pub(crate) fn take_changes(project: &mut Project, s: &mut Session, was: &WidePri
             out.taken.push("Prüfberichte".into());
         }
         Change::Both => out.left.push("Die Prüfberichte wurden in beiden Projekten geändert: kloxy behält die eigenen.".into()),
+        Change::Nothing => {}
+    }
+    let header = ewf_header(s);
+    match changed(&print_json(&header), &print_json(&project.header()), &was.header) {
+        Change::Ewf => {
+            project.set_header(header);
+            out.taken.push("Projektkopf".into());
+        }
+        Change::Both => out.left.push("Der Projektkopf wurde in beiden Projekten geändert: kloxy behält den eigenen.".into()),
         Change::Nothing => {}
     }
     let plc = ewf_plc(s, ids);

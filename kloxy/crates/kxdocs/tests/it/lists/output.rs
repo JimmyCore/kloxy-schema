@@ -123,7 +123,7 @@ fn rows_go_onto_sheets_of_the_session_and_a_second_run_replaces_them() {
     let rows: Vec<Vec<String>> = (0..200).map(|i| vec![format!("-K{i}"), format!("Schütz Nummer {i}"), format!("12.{}", i % 8 + 1)]).collect();
     let spec = TableSpec { title: "Geräteliste".into(), headers: vec!["Kennzeichen".into(), "Benennung".into(), "Lage".into()], widths: vec![2.0, 5.0, 1.0], rows, ..Default::default() };
     let before = Book::sheets(&s).len();
-    let sheets = li::write_table_sheets(&mut s, 200, &[], &spec, &form).unwrap();
+    let sheets = li::write_table_sheets(&mut s, 200, &[], &spec, &form, None).unwrap();
     assert!(sheets.len() >= 3, "200 rows need several sheets");
     let numbers = li::numbers_of(&s, &sheets);
     assert_eq!(numbers, (200..200 + sheets.len() as i64).collect::<Vec<_>>());
@@ -139,7 +139,7 @@ fn rows_go_onto_sheets_of_the_session_and_a_second_run_replaces_them() {
     }
     // run again with fewer rows: sheets reused, surplus removed, no text twice
     let short = TableSpec { rows: spec.rows[..20].to_vec(), ..spec.clone() };
-    let again = li::write_table_sheets(&mut s, 200, &sheets, &short, &form).unwrap();
+    let again = li::write_table_sheets(&mut s, 200, &sheets, &short, &form, None).unwrap();
     assert_eq!(again, vec![sheets[0]], "one sheet left");
     assert_eq!(Book::sheets(&s).len(), before + 1);
     let m = Store::sheet(&s, again[0]).unwrap();
@@ -148,7 +148,7 @@ fn rows_go_onto_sheets_of_the_session_and_a_second_run_replaces_them() {
     let mut head = Book::head(&s, again[0]).unwrap();
     head.title = "Mein Blatt".into();
     s.apply_sheet(&kxmodel::edit::SheetEdit::SetHead { sheet: again[0], head }).unwrap();
-    let third = li::write_table_sheets(&mut s, 200, &again, &short, &form).unwrap();
+    let third = li::write_table_sheets(&mut s, 200, &again, &short, &form, None).unwrap();
     assert_ne!(third, again);
     s.save().unwrap();
     drop(p);

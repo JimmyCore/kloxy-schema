@@ -171,6 +171,14 @@ pub fn project() -> ProjectData {
                     kxkxp::file::ReceivedValue { fact: kxkxp::file::ReceivedFact::PlantName("H12".into()), value: "Heizgruppe".into() },
                 ],
             }),
+            header: Some(kxkxp::file::ProjectHeader {
+                norm: "DIN 40719-2".into(),
+                tag_format: "knn_pre_upr_din".into(),
+                max_pages: 999,
+                options: vec!["snap".into(), "grid".into()],
+                hide: String::new(),
+            }),
+            settings: [("standard.wire_width".to_string(), serde_json::json!(1.5)), ("numbering.terminal_insert".to_string(), serde_json::json!("between"))].into(),
         },
         devices: vec![DeviceRec { id: 1, tag: "102F1".into(), class: Class::Protection, plant: String::new(), place: String::new(), attrs: Default::default() }],
         cables: vec![CableRec {

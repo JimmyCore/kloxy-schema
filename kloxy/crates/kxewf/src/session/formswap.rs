@@ -30,7 +30,17 @@ impl Session {
     pub fn replace_form(&mut self, num: i64, form: &Doc) -> std::io::Result<FormSwap> {
         self.ensure_loaded(num)?;
         let header_of = |d: &Doc, k: &str| d.raw.section("HEADER").and_then(|h| h.get_str(k)).map(|v| v.trim().to_string());
-        let new_objs: Vec<Obj> = form.objects.iter().filter(|o| is_form_object(o)).cloned().collect();
+        // the parts of the form are new on the sheet: they get the next free ids, never those of the form file
+        let new_objs: Vec<Obj> = form
+            .objects
+            .iter()
+            .filter(|o| is_form_object(o))
+            .cloned()
+            .map(|mut o| {
+                o.id = 0;
+                o
+            })
+            .collect();
         let new_head: Vec<(String, String)> = FORM_KEYS.iter().filter_map(|k| header_of(form, k).map(|v| (k.to_string(), v))).collect();
         let doc = self.doc_mut(num).ok_or_else(|| std::io::Error::other("Blatt nicht geladen"))?;
         let mut out = FormSwap { old_header: FORM_KEYS.iter().filter_map(|k| header_of(doc, k).map(|v| (k.to_string(), v))).collect(), ..Default::default() };

@@ -103,6 +103,8 @@ pub struct Session {
     pub auto_break: bool,
     /// How a terminal placed between two of its strip is numbered (company standard).
     pub terminal_insert: kxmodel::placing::TerminalInsert,
+    /// How AKS addresses look in the channel texts (company standard).
+    pub aks_rule: kxmodel::chantext::AksRule,
     /// The person's choice of the sheet kind by page number. A page that is not listed is estimated
     /// (`sheet_kind`). The application fills it from the project's sidecar file; it is not part of the .ewf.
     pub sheet_kind_override: BTreeMap<i64, kxmodel::SheetKind>,
@@ -146,6 +148,7 @@ pub mod chantext;
 pub mod datapoints;
 pub mod designation;
 pub mod facts;
+pub mod formedit;
 pub mod formswap;
 pub mod listobj;
 pub mod listrows;
@@ -242,6 +245,7 @@ impl Session {
                     follow_wires: true,
                     auto_break: true,
                     terminal_insert: Default::default(),
+                    aks_rule: Default::default(),
                     sheet_kind_override: BTreeMap::new(),
                     update_previews: true,
                     tag_profile: Default::default(),
@@ -274,6 +278,7 @@ impl Session {
                     follow_wires: true,
                     auto_break: true,
                     terminal_insert: Default::default(),
+                    aks_rule: Default::default(),
                     sheet_kind_override: BTreeMap::new(),
                     update_previews: true,
                     tag_profile: Default::default(),
@@ -286,6 +291,9 @@ impl Session {
         };
         if let Some(first) = s.page_list().first().map(|p| p.0) {
             let _ = s.ensure_loaded(first);
+        }
+        if s.is_form_file() {
+            s.free_form_parts();
         }
         Ok(s)
     }
@@ -355,6 +363,7 @@ impl Session {
             update_previews: false,
             auto_break: self.auto_break,
             terminal_insert: self.terminal_insert,
+            aks_rule: self.aks_rule.clone(),
             sheet_kind_override: self.sheet_kind_override.clone(),
             tag_profile: self.tag_profile,
             sym_renumbered: None,

@@ -1,5 +1,6 @@
 //! The twin of an EWF project: making it, finding it again and writing it back.
 
+mod header;
 mod losses;
 mod open;
 mod plant;

@@ -21,8 +21,8 @@ use arrange::{align, distribute, to_grid};
 pub(crate) use devices::{selected_register_device, view_placed};
 pub use inspect::{inspect, DeviceInfo, Inspect};
 pub use register::COMMANDS;
-pub(crate) use tags::set_tag_mode_header;
 use tags::{set_tag, tag_rule};
+pub(crate) use tags::{set_tag_mode_header, tag_command};
 
 /// Where a command acts.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -291,6 +291,13 @@ fn exec_core(w: &mut Workspace, id: &str, arg: Option<&str>) -> CommandOut {
         "tool.text" => {
             w.set_tool(Tool::Text);
             done(w, "TEXT Stelle auf dem Blatt wählen", vec![])
+        }
+        "tool.field" => {
+            if !w.form_state().open {
+                return failed(w, "Felder setzt der Formular-Editor: eine Formulardatei (.ewp) öffnen.");
+            }
+            w.set_tool(Tool::Field);
+            done(w, "FELD Stelle im Formular wählen", vec![])
         }
         "tool.terminal" => match w.start_terminal(arg) {
             Ok((m, ghost)) => {

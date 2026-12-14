@@ -75,11 +75,77 @@ impl FormSpec {
     }
 }
 
-// Masse: Blattrand (aussen), Zeichenfläche (innen), Feldeinteilung dazwischen
-const PAPER: [f64; 4] = [0.0, 0.0, 1680.0, 1188.0];
-const OUT: [f64; 4] = [40.0, 40.0, 1640.0, 1148.0];
-const IN: [f64; 4] = [60.0, 60.0, 1620.0, 1128.0];
-const ZERO: [f64; 2] = [40.0, 94.0];
+/// The paper of a form.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Paper {
+    A3Landscape,
+    A4Portrait,
+}
+
+impl Paper {
+    pub const ALL: [Paper; 2] = [Paper::A3Landscape, Paper::A4Portrait];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Paper::A3Landscape => "A3 quer",
+            Paper::A4Portrait => "A4 hoch",
+        }
+    }
+
+    /// Width and height in the units of a sheet (4 per mm).
+    fn size(self) -> (f64, f64) {
+        match self {
+            Paper::A3Landscape => (1680.0, 1188.0),
+            Paper::A4Portrait => (840.0, 1188.0),
+        }
+    }
+
+    fn format(self) -> &'static str {
+        match self {
+            Paper::A3Landscape => "A3_quer",
+            Paper::A4Portrait => "A4_hoch",
+        }
+    }
+}
+
+/// A form to start from: paper, title block and paths (numbered from `first`, 0 or 1).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct Preset {
+    pub paper: Paper,
+    pub title: TitleStyle,
+    pub first: i64,
+    pub count: i64,
+}
+
+impl From<FormSpec> for Preset {
+    fn from(f: FormSpec) -> Preset {
+        let (_, _, first, count) = f.division.grid();
+        Preset { paper: Paper::A3Landscape, title: f.title, first, count }
+    }
+}
+
+/// Paper edge, frame (outside) and drawing frame (inside) of a form, the field division between them, and the zero
+/// point of the path grid.
+struct Geo {
+    paper: [f64; 4],
+    out: [f64; 4],
+    inn: [f64; 4],
+    zero: [f64; 2],
+}
+
+impl Geo {
+    fn of(paper: Paper) -> Geo {
+        let (w, h) = paper.size();
+        Geo { paper: [0.0, 0.0, w, h], out: [40.0, 40.0, w - 40.0, h - 40.0], inn: [60.0, 60.0, w - 60.0, h - 60.0], zero: [40.0, 94.0] }
+    }
+
+    /// x of a column of the A3 title block on this width: the columns keep their share of the width.
+    fn col(&self, x: f64) -> f64 {
+        let k = (self.inn[2] - self.inn[0]) / 1560.0;
+        (self.inn[0] + (x - 60.0) * k).round()
+    }
+}
 const ROWS: [&str; 6] = ["A", "B", "C", "D", "E", "F"];
 // Linienbreiten und Schriftgrössen (ISO 3098: 2,5 / 3,5 / 5 / 7 mm)
 const THICK: f64 = 1.4;
@@ -89,6 +155,10 @@ const SMALL: f64 = 12.0;
 const VALUE: f64 = 14.0;
 const BIG: f64 = 20.0;
 const HUGE: f64 = 28.0;
+/// The document kind class (DCC) of the sheet's document.
+const DCC: &str = "kx:document.dcc";
+/// A field the person fills in, such as the approval.
+const FREE: &str = "0";
 const GREY: &str = "&00707070";
 
 /// Collects the objects of the form.
@@ -205,37 +275,102 @@ fn file_header() -> Vec<u8> {
 
 /// The form as a document.
 pub fn build(spec: FormSpec) -> Doc {
-    let (p0, dx, first, n) = spec.division.grid();
+    build_preset(&spec.into())
+}
+
+/// A form from a preset as a document.
+pub fn build_preset(p: &Preset) -> Doc {
+    let g = Geo::of(p.paper);
+    let count = p.count.clamp(1, 40);
+    let dx = (g.out[2] - g.out[0]) / count as f64;
+    let p0 = g.out[0] - p.first as f64 * dx;
     let mut head = file_header();
     head.extend_from_slice(
         format!(
-            "HEADER\nrelease 1\nnumber 1\nformat A3_quer\ncreate 2026-01-01\nmodify 2026-01-01\nunit pt\nscale 1\nres 101.6\npaper {}\nframe {}\npaths {} {} {} {}\nzero {}\ndate dd.MM.yyyy\ngrid 10pt\nhide\noption grid lines trace break color frame memos\nconnum path\nnorm DIN 40719-2\nbmk man\ncoding UTF8\nEND\nLAYERS 1\nLayer 1\nused 0\nstate std show plot\nname Alle Layer\nEnd\nEND\nOBJECTS 0\nEND\nEOF\n",
-            fmt_list(&PAPER),
-            fmt_list(&[OUT[0], OUT[1], OUT[2] - OUT[0], OUT[3] - OUT[1]]),
+            "HEADER\nrelease 1\nnumber 1\nformat {}\ncreate 2026-01-01\nmodify 2026-01-01\nunit pt\nscale 1\nres 101.6\npaper {}\nframe {}\npaths {} {} {} {}\nzero {}\ndate dd.MM.yyyy\ngrid 10pt\nhide\noption grid lines trace break color frame memos\nconnum path\nnorm DIN 40719-2\nbmk man\ncoding UTF8\nEND\nLAYERS 1\nLayer 1\nused 0\nstate std show plot\nname Alle Layer\nEnd\nEND\nOBJECTS 0\nEND\nEOF\n",
+            p.paper.format(),
+            fmt_list(&g.paper),
+            fmt_list(&[g.out[0], g.out[1], g.out[2] - g.out[0], g.out[3] - g.out[1]]),
             fmt(p0),
-            fmt(ZERO[1]),
+            fmt(g.zero[1]),
             fmt(dx),
             fmt(dx),
-            fmt_list(&ZERO)
+            fmt_list(&g.zero)
         )
         .as_bytes(),
     );
     let mut doc = Doc::parse(&head).expect("eigenes Formular ist gültig");
     let mut pen = Pen { objs: Vec::new() };
-    frame(&mut pen, p0, dx, first, n);
-    match spec.title {
-        TitleStyle::Band => band(&mut pen),
-        TitleStyle::Block => block(&mut pen),
-        TitleStyle::Leiste => leiste(&mut pen),
+    frame(&mut pen, &g, p.first, count, dx);
+    match p.title {
+        TitleStyle::Band => band(&mut pen, &g),
+        TitleStyle::Block => block(&mut pen, &g),
+        TitleStyle::Leiste => leiste(&mut pen, &g),
     }
     doc.objects = pen.objs;
     doc.touch();
     doc
 }
 
+/// The file name of a preset form: «kloxy.ai A4 hoch Block 0-3.ewp».
+pub fn preset_file_name(p: &Preset) -> String {
+    format!("kloxy.ai {} {} {}-{}.ewp", p.paper.name(), p.title.name(), p.first, p.first + p.count - 1)
+}
+
 /// The form as a file (`.ewp`).
 pub fn bytes(spec: FormSpec) -> Vec<u8> {
     build(spec).to_bytes()
+}
+
+/// A list area of a form and the lists it is for (by the id of their definition); for none, it is for every list.
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct AreaFor {
+    pub area: kxmodel::form::layout::ListArea,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub lists: Vec<String>,
+}
+
+/// What a form file cannot hold, kept next to it (`<form>.kxform.json`): its list areas.
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct FormExtras {
+    #[serde(default)]
+    pub list_areas: Vec<AreaFor>,
+}
+
+impl FormExtras {
+    /// The file next to the form `form`.
+    pub fn path(form: &std::path::Path) -> std::path::PathBuf {
+        form.with_extension("kxform.json")
+    }
+
+    /// What is kept next to the form `form`; nothing when there is no file.
+    pub fn load(form: &std::path::Path) -> Result<FormExtras, String> {
+        let p = Self::path(form);
+        match std::fs::read_to_string(&p) {
+            Ok(s) => serde_json::from_str(&s).map_err(|e| format!("{}: {e}", p.display())),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(FormExtras::default()),
+            Err(e) => Err(format!("{}: {e}", p.display())),
+        }
+    }
+
+    /// Writes it next to the form `form`; without list areas the file goes.
+    pub fn save(&self, form: &std::path::Path) -> Result<(), String> {
+        let p = Self::path(form);
+        if self.list_areas.is_empty() {
+            return match std::fs::remove_file(&p) {
+                Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(format!("{}: {e}", p.display())),
+                _ => Ok(()),
+            };
+        }
+        let text = serde_json::to_string_pretty(self).map_err(|e| e.to_string())?;
+        std::fs::write(&p, text).map_err(|e| format!("{}: {e}", p.display()))
+    }
+
+    /// The area list `list` is laid out in: the first one for it, else the first one for every list.
+    pub fn area_for(&self, list: &str) -> Option<kxmodel::form::layout::ListArea> {
+        let bound = self.list_areas.iter().find(|a| a.lists.iter().any(|l| l == list));
+        bound.or_else(|| self.list_areas.iter().find(|a| a.lists.is_empty())).map(|a| a.area)
+    }
 }
 
 /// The own standard form (band, paths 1–8) in the folder `dir`: written if it is not there. Fallback
@@ -254,35 +389,35 @@ fn fmt_list(v: &[f64]) -> String {
     v.iter().map(|x| fmt(*x)).collect::<Vec<_>>().join(" ")
 }
 
-/// Rahmen, Feldeinteilung, Pfadnummern, Zeilen A–F.
-fn frame(pen: &mut Pen, p0: f64, dx: f64, first: i64, n: i64) {
-    pen.rect(OUT[0], OUT[1], OUT[2], OUT[3], THICK);
-    pen.rect(IN[0], IN[1], IN[2], IN[3], THIN);
+/// Frame, field division, path numbers, rows A–F.
+fn frame(pen: &mut Pen, g: &Geo, first: i64, n: i64, dx: f64) {
+    pen.rect(g.out[0], g.out[1], g.out[2], g.out[3], THICK);
+    pen.rect(g.inn[0], g.inn[1], g.inn[2], g.inn[3], THIN);
     for k in 0..n {
         let col = first + k;
-        let x0 = p0 + col as f64 * dx;
+        let x0 = g.out[0] + k as f64 * dx;
         let x1 = x0 + dx;
         if k > 0 {
-            pen.line(x0, IN[3], x0, OUT[3], THIN);
-            pen.line(x0, OUT[1], x0, IN[1], THIN);
+            pen.line(x0, g.inn[3], x0, g.out[3], THIN);
+            pen.line(x0, g.out[1], x0, g.inn[1], THIN);
         }
         // oben „Blatt.Pfad“ (füllt das Programm), unten die Pfadnummer
-        pen.field("Pge_path", x0 + 4.0, IN[3] + 4.0, x1 - x0 - 8.0, SMALL, 1, false);
-        pen.text(x0 + 4.0, OUT[1] + 4.0, x1 - x0 - 8.0, &col.to_string(), SMALL, 1, false, false);
+        pen.field("Pge_path", x0 + 4.0, g.inn[3] + 4.0, x1 - x0 - 8.0, SMALL, 1, false);
+        pen.text(x0 + 4.0, g.out[1] + 4.0, x1 - x0 - 8.0, &col.to_string(), SMALL, 1, false, false);
     }
-    let h = (IN[3] - IN[1]) / ROWS.len() as f64;
+    let h = (g.inn[3] - g.inn[1]) / ROWS.len() as f64;
     for (k, r) in ROWS.iter().enumerate() {
-        let top = IN[3] - k as f64 * h;
+        let top = g.inn[3] - k as f64 * h;
         if k > 0 {
-            pen.line(OUT[0], top, IN[0], top, THIN);
-            pen.line(IN[2], top, OUT[2], top, THIN);
+            pen.line(g.out[0], top, g.inn[0], top, THIN);
+            pen.line(g.inn[2], top, g.out[2], top, THIN);
         }
         let y = top - h / 2.0 - SMALL / 2.0;
-        pen.text(OUT[0], y, IN[0] - OUT[0], r, SMALL, 1, false, false);
-        pen.text(IN[2], y, OUT[2] - IN[2], r, SMALL, 1, false, false);
+        pen.text(g.out[0], y, g.inn[0] - g.out[0], r, SMALL, 1, false, false);
+        pen.text(g.inn[2], y, g.out[2] - g.inn[2], r, SMALL, 1, false, false);
     }
     // klein unter dem Rahmen, rechts
-    pen.text(OUT[2] - 200.0, OUT[1] - 14.0, 200.0, "kloxy.ai", 8.0, 2, false, true);
+    pen.text(g.out[2] - 200.0, g.out[1] - 14.0, 200.0, "kloxy.ai", 8.0, 2, false, true);
 }
 
 /// Page number with previous and next page in the cell `x0..x1`, `y0..y1`.
@@ -294,13 +429,13 @@ fn sheet_cell(pen: &mut Pen, x0: f64, x1: f64, y0: f64, y1: f64) {
     pen.field("Pge_nxt", x0 + w / 2.0 + 4.0, y0 + 4.0, w / 2.0 - 8.0, LABEL, 2, false);
 }
 
-/// Variante Band: volle Breite unten, 88 hoch.
-fn band(pen: &mut Pen) {
-    let (y0, y1) = (IN[1], IN[1] + 88.0);
+/// Variant band: full width at the bottom, 88 high.
+fn band(pen: &mut Pen, g: &Geo) {
+    let (y0, y1) = (g.inn[1], g.inn[1] + 88.0);
     let ym = (y0 + y1) / 2.0;
-    pen.line(IN[0], y1, IN[2], y1, THICK);
-    // Spalten: Änderungen | Logo | Projekt | Inhalt | Anlage/Ort | Datum/Index | Blatt
-    let xs = [IN[0], 440.0, 580.0, 900.0, 1240.0, 1390.0, 1510.0, IN[2]];
+    pen.line(g.inn[0], y1, g.inn[2], y1, THICK);
+    // columns: changes | logo | project | content | plant/location | document kind/approval | date/index | sheet
+    let xs = [g.inn[0], g.col(440.0), g.col(580.0), g.col(860.0), g.col(1150.0), g.col(1270.0), g.col(1390.0), g.col(1510.0), g.inn[2]];
     for x in &xs[1..xs.len() - 1] {
         pen.line(*x, y0, *x, y1, THIN);
     }
@@ -313,22 +448,26 @@ fn band(pen: &mut Pen) {
     pen.label(xs[3], y1, xs[4] - xs[3], "Inhalt");
     pen.field("Pge_tit_0", xs[3] + 4.0, y0 + 46.0, xs[4] - xs[3] - 8.0, BIG, 0, true);
     pen.field("Pge_tit_1", xs[3] + 4.0, y0 + 24.0, xs[4] - xs[3] - 8.0, VALUE, 0, false);
-    pen.line(xs[4], ym, xs[6], ym, THIN);
+    pen.line(xs[4], ym, xs[7], ym, THIN);
     pen.label(xs[4], y1, xs[5] - xs[4], "Anlage");
     pen.field("Pge_anl", xs[4] + 4.0, ym + 6.0, xs[5] - xs[4] - 8.0, VALUE, 0, true);
     pen.label(xs[4], ym, xs[5] - xs[4], "Ort");
     pen.field("Pge_ort", xs[4] + 4.0, y0 + 6.0, xs[5] - xs[4] - 8.0, VALUE, 0, true);
-    pen.label(xs[5], y1, xs[6] - xs[5], "Erstellt");
-    pen.field("Pge_cre_dd.MM.yyyy", xs[5] + 4.0, ym + 6.0, xs[6] - xs[5] - 8.0, SMALL, 0, false);
-    pen.label(xs[5], ym, xs[6] - xs[5], "Index");
-    pen.field("Pge_idx", xs[5] + 4.0, y0 + 6.0, xs[6] - xs[5] - 8.0, VALUE, 0, true);
-    sheet_cell(pen, xs[6], xs[7], y0, y1);
+    pen.label(xs[5], y1, xs[6] - xs[5], "Dokumentart");
+    pen.field(DCC, xs[5] + 4.0, ym + 6.0, xs[6] - xs[5] - 8.0, VALUE, 0, true);
+    pen.label(xs[5], ym, xs[6] - xs[5], "Freigabe");
+    pen.field(FREE, xs[5] + 4.0, y0 + 6.0, xs[6] - xs[5] - 8.0, SMALL, 0, false);
+    pen.label(xs[6], y1, xs[7] - xs[6], "Erstellt");
+    pen.field("Pge_cre_dd.MM.yyyy", xs[6] + 4.0, ym + 6.0, xs[7] - xs[6] - 8.0, SMALL, 0, false);
+    pen.label(xs[6], ym, xs[7] - xs[6], "Index");
+    pen.field("Pge_idx", xs[6] + 4.0, y0 + 6.0, xs[7] - xs[6] - 8.0, VALUE, 0, true);
+    sheet_cell(pen, xs[7], xs[8], y0, y1);
 }
 
 /// Variant block: 600 × 142 at the bottom right, change table above.
-fn block(pen: &mut Pen) {
-    let (x0, x1) = (IN[2] - 600.0, IN[2]);
-    let y0 = IN[1];
+fn block(pen: &mut Pen, g: &Geo) {
+    let (x0, x1) = (g.inn[2] - 600.0, g.inn[2]);
+    let y0 = g.inn[1];
     // die oberste Zeile höher: Projektname und eine Zusatzzeile unter der Beschriftung
     let r = [y0, y0 + 44.0, y0 + 88.0, y0 + 142.0];
     let top = r[3] + 18.0 + 3.0 * 20.0;
@@ -351,46 +490,50 @@ fn block(pen: &mut Pen) {
     pen.field("Pge_tit_0", x0 + 4.0, r[1] + 10.0, 250.0, BIG, 0, true);
     pen.field("Pge_tit_1", x0 + 262.0, r[1] + 10.0, xl - x0 - 266.0, VALUE, 0, false);
     sheet_cell(pen, xl, x1, r[0], r[2]);
-    // unten: Anlage | Ort | Erstellt | Index
-    let xs = [x0, x0 + 130.0, x0 + 260.0, x0 + 360.0, xl];
-    for x in &xs[1..4] {
+    // bottom: plant | location | document kind | approval | created | index
+    let xs = [x0, x0 + 90.0, x0 + 180.0, x0 + 240.0, x0 + 320.0, x0 + 390.0, xl];
+    for x in &xs[1..6] {
         pen.line(*x, r[0], *x, r[1], THIN);
     }
-    for (k, (lab, kind, size)) in [("Anlage", "Pge_anl", VALUE), ("Ort", "Pge_ort", VALUE), ("Erstellt", "Pge_cre_dd.MM.yyyy", SMALL), ("Index", "Pge_idx", VALUE)].into_iter().enumerate() {
+    let cells = [("Anlage", "Pge_anl", VALUE), ("Ort", "Pge_ort", VALUE), ("DCC", DCC, VALUE), ("Freigabe", FREE, SMALL), ("Erstellt", "Pge_cre_dd.MM.yyyy", SMALL), ("Index", "Pge_idx", VALUE)];
+    for (k, (lab, kind, size)) in cells.into_iter().enumerate() {
         pen.label(xs[k], r[1], xs[k + 1] - xs[k], lab);
-        pen.field(kind, xs[k] + 4.0, r[0] + 6.0, xs[k + 1] - xs[k] - 8.0, size, 0, kind != "Pge_cre_dd.MM.yyyy");
+        pen.field(kind, xs[k] + 4.0, r[0] + 6.0, xs[k + 1] - xs[k] - 8.0, size, 0, size == VALUE);
     }
 }
 
 /// Variant strip: one row, 48 high, over the whole width.
-fn leiste(pen: &mut Pen) {
-    let (y0, y1) = (IN[1], IN[1] + 48.0);
-    pen.line(IN[0], y1, IN[2], y1, THICK);
-    let cells: [(&str, &str, f64, f64); 7] = [
-        ("Projekt", "Pro_0", 340.0, VALUE),
-        ("Inhalt", "Pge_tit_0", 400.0, VALUE),
-        ("Anlage", "Pge_anl", 150.0, VALUE),
-        ("Ort", "Pge_ort", 130.0, VALUE),
-        ("Erstellt", "Pge_cre_dd.MM.yyyy", 110.0, SMALL),
-        ("Index", "Pge_idx", 60.0, VALUE),
-        ("", "", 180.0, 0.0),
+fn leiste(pen: &mut Pen, g: &Geo) {
+    let (y0, y1) = (g.inn[1], g.inn[1] + 48.0);
+    pen.line(g.inn[0], y1, g.inn[2], y1, THICK);
+    let k = (g.inn[2] - g.inn[0]) / 1560.0;
+    let cells: [(&str, &str, f64, f64); 9] = [
+        ("Projekt", "Pro_0", 280.0 * k, VALUE),
+        ("Inhalt", "Pge_tit_0", 300.0 * k, VALUE),
+        ("DCC", DCC, 70.0 * k, VALUE),
+        ("Freigabe", FREE, 90.0 * k, SMALL),
+        ("Anlage", "Pge_anl", 150.0 * k, VALUE),
+        ("Ort", "Pge_ort", 130.0 * k, VALUE),
+        ("Erstellt", "Pge_cre_dd.MM.yyyy", 110.0 * k, SMALL),
+        ("Index", "Pge_idx", 60.0 * k, VALUE),
+        ("", "", 180.0 * k, 0.0),
     ];
-    let mut x = IN[0];
+    let mut x = g.inn[0];
     for (lab, kind, w, size) in cells {
         if kind.is_empty() {
             pen.logo(x + 6.0, y0 + 4.0, w - 12.0, y1 - y0 - 8.0);
         } else {
             pen.label(x, y1, w, lab);
-            pen.field(kind, x + 4.0, y0 + 6.0, w - 8.0, size, 0, kind != "Pge_cre_dd.MM.yyyy");
+            pen.field(kind, x + 4.0, y0 + 6.0, w - 8.0, size, 0, size == VALUE);
         }
         x += w;
         pen.line(x, y0, x, y1, THIN);
     }
     // Blatt bis zum Rand
-    pen.label(x, y1, IN[2] - x, "Blatt");
-    pen.field("Pge_num", x + 4.0, y0 + 6.0, (IN[2] - x) / 2.0 - 8.0, BIG, 0, true);
-    pen.field("Pge_prv", x + (IN[2] - x) / 2.0, y0 + 20.0, (IN[2] - x) / 2.0 - 6.0, LABEL, 2, false);
-    pen.field("Pge_nxt", x + (IN[2] - x) / 2.0, y0 + 6.0, (IN[2] - x) / 2.0 - 6.0, LABEL, 2, false);
+    pen.label(x, y1, g.inn[2] - x, "Blatt");
+    pen.field("Pge_num", x + 4.0, y0 + 6.0, (g.inn[2] - x) / 2.0 - 8.0, BIG, 0, true);
+    pen.field("Pge_prv", x + (g.inn[2] - x) / 2.0, y0 + 20.0, (g.inn[2] - x) / 2.0 - 6.0, LABEL, 2, false);
+    pen.field("Pge_nxt", x + (g.inn[2] - x) / 2.0, y0 + 6.0, (g.inn[2] - x) / 2.0 - 6.0, LABEL, 2, false);
 }
 
 #[cfg(test)]
@@ -405,7 +548,7 @@ mod tests {
                 let b = bytes(spec);
                 let d = Doc::parse(&b).unwrap();
                 let h = d.header();
-                assert_eq!(h.paper, PAPER);
+                assert_eq!(h.paper, [0.0, 0.0, 1680.0, 1188.0]);
                 assert_eq!(h.first_path(), division.grid().2, "{spec:?}");
                 let kinds: Vec<String> = d.objects.iter().filter(|o| o.raw_kind() == "Feld_lck").filter_map(|o| o.raw_get("kind")).map(|k| k.trim().to_string()).collect();
                 for k in ["Pro_0", "Pge_tit_0", "Pge_anl", "Pge_ort", "Pge_num", "Pge_idx", "Pge_path"] {
@@ -413,6 +556,8 @@ mod tests {
                 }
                 assert_eq!(kinds.iter().filter(|k| *k == "Pge_path").count() as i64, division.grid().3);
                 assert!(d.objects.iter().all(|o| o.raw_kind().ends_with("_lck")));
+                let form = kxmodel::form::layout::Form::of("", &kxewf::model::sheet(&d));
+                assert_eq!(kxmodel::form::required::missing(&form), vec![], "{spec:?}: the title block has every field ISO 7200 asks for");
                 // nichts aus fremden Formularen: kein Herstellername im Kopf oder Inhalt
                 let s = String::from_utf8_lossy(&b).to_lowercase();
                 assert!(!s.contains("straumann") && !s.contains("macschema"), "{spec:?}");
@@ -421,5 +566,51 @@ mod tests {
                 assert_eq!(rows, if title == TitleStyle::Leiste { 0 } else { 3 }, "{spec:?}");
             }
         }
+    }
+
+    #[test]
+    fn a_list_takes_the_area_bound_to_it_else_the_one_for_every_list() {
+        use kxmodel::form::layout::ListArea;
+        let area = |x: f64| ListArea { rect: [x, 100.0, x + 500.0, 1000.0], header_size: 10.0, size: 9.0, header_gap: 20.0, row_height: 12.5 };
+        let extras = FormExtras { list_areas: vec![AreaFor { area: area(60.0), lists: vec![] }, AreaFor { area: area(800.0), lists: vec!["klemmen".into()] }] };
+        assert_eq!(extras.area_for("klemmen"), Some(area(800.0)));
+        assert_eq!(extras.area_for("kabel"), Some(area(60.0)));
+        assert_eq!(FormExtras::default().area_for("kabel"), None);
+        let dir = std::env::temp_dir().join(format!("kx-extras-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let form = dir.join("F.ewp");
+        extras.save(&form).unwrap();
+        assert_eq!(FormExtras::path(&form), dir.join("F.kxform.json"));
+        assert_eq!(FormExtras::load(&form).unwrap(), extras);
+        FormExtras::default().save(&form).unwrap();
+        assert!(!FormExtras::path(&form).exists(), "without areas the file goes");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn an_a4_portrait_preset_has_its_paths_and_a_full_title_block() {
+        let p = Preset { paper: Paper::A4Portrait, title: TitleStyle::Block, first: 1, count: 4 };
+        let d = build_preset(&p);
+        let h = d.header();
+        assert_eq!(h.paper, [0.0, 0.0, 840.0, 1188.0]);
+        assert_eq!((h.first_path(), h.path_width()), (1, 190.0));
+        let m = kxewf::model::sheet(&d);
+        let form = kxmodel::form::layout::Form::of("A4", &m);
+        assert_eq!(form.zones.count, 4);
+        assert!(!form.title_block.fields.is_empty() && form.title_block.fields.iter().all(|f| f.rect[0] >= 60.0 && f.rect[2] <= 780.0), "the title block lies on the sheet");
+        assert!(
+            kxmodel::form::required::missing(&form).iter().all(|f| matches!(
+                f,
+                kxmodel::form::required::TitleField::DocumentType
+                    | kxmodel::form::required::TitleField::Approver
+                    | kxmodel::form::required::TitleField::Creator
+                    | kxmodel::form::required::TitleField::Identifier
+            )),
+            "{:?}",
+            kxmodel::form::required::missing(&form)
+        );
+        assert_eq!(preset_file_name(&p), "kloxy.ai A4 hoch Block 1-4.ewp");
+        let band = build_preset(&Preset { title: TitleStyle::Band, ..p });
+        assert!(band.objects.iter().all(|o| o.bbox().is_none_or(|b| b[0] >= 0.0 && b[2] <= 840.0 + 0.5)), "the band fits the narrow sheet");
     }
 }

@@ -61,7 +61,7 @@ fn a_principle_symbol_next_to_a_device_tag_is_suggested_for_linking_as_on_the_or
     assert!(a.iter().any(|f| f.0 == "Verknüpfung vorgeschlagen" && f.2 == page && f.3.contains(&tag)), "on EWF: {a:?}");
     assert_eq!(b, a, "the same findings");
     let r = exec_arg(&mut k, "check.texts", None);
-    assert!(r.ok && r.message.contains("Befunde"), "{}", r.message);
+    assert!(r.ok && r.message.contains("Befund"), "{}", r.message);
     // the repair links the symbol with the device on either store
     let device = |w: &Workspace| w.doc.devices().devices().iter().find(|d| d.tag.eq_ignore_ascii_case(&tag)).map(|d| d.id).expect("the device");
     for w in [&mut ewf, &mut k] {

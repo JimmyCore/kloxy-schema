@@ -2,22 +2,69 @@
 //! cross references and contact mirrors, the documents and the title block. Each reads the model, so both stores give
 //! the same findings.
 
+use crate::base::settings::{NORM_CONDUCTOR_COLOURS, NORM_COVER_WORDS, NORM_DOCUMENT_ORDER, NORM_FREE_TITLE_FIELDS, NORM_REQUIRED_DOCUMENTS, NORM_TITLE_BLOCK_FIELDS};
 use crate::workspace::Document;
 use kxmodel::norm::Finding;
-use kxmodel::norm_rules::{conductor_colour_findings, core_colour_findings, form_findings, order_findings, title_block_findings, ConductorColours, CoreColour, DocumentProfile, SheetDoc};
-use kxmodel::{FormKind, Sheet};
+use kxmodel::norm_rules::{conductor_colour_findings, core_colour_findings, form_findings, order_findings, title_block_findings, ConductorColours, CoreColour, DocKind, DocumentProfile, SheetDoc};
+use kxmodel::{CoreColor, FormKind, PotentialKind, Sheet};
+use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
+/// The colour one potential has to carry, as a setting stores it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ColourRule {
+    /// the potential by name (`L1`, `N`, `PE`, `L+`, `0V`)
+    pub potential: String,
+    /// the colour by its IEC 60757 code (`BN`, `BU`, `GNYE`)
+    pub colour: String,
+}
+
+/// The colours of IEC 60445 as rows, the table of a company that sets nothing.
+pub fn default_colour_rules() -> Vec<ColourRule> {
+    let table = ConductorColours::default();
+    ["L1", "L2", "L3", "N", "PE", "PEN"].into_iter().filter_map(|n| Some(ColourRule { potential: n.into(), colour: table.expected_for_name(n)?.code().into() })).collect()
+}
+
+/// The table the rows describe; a row with an unknown potential or colour says nothing.
+pub fn colour_table(rows: &[ColourRule]) -> ConductorColours {
+    ConductorColours::new(rows.iter().filter_map(|r| Some((PotentialKind::from_name(&r.potential)?, CoreColor::from_code(&r.colour)?))).collect())
+}
+
+/// The order of the document kinds the default profile asks for, as ids.
+pub fn default_document_order() -> Vec<Vec<String>> {
+    DocumentProfile::default().order.iter().map(|g| g.iter().map(|k| k.id().to_string()).collect()).collect()
+}
+
+pub fn default_required_documents() -> Vec<String> {
+    DocumentProfile::default().required.iter().map(|k| k.id().to_string()).collect()
+}
+
+/// The fields ISO 7200 asks of a title block, as ids.
+pub fn default_title_block_fields() -> Vec<String> {
+    DocumentProfile::default().title_block.iter().map(|f| f.id().to_string()).collect()
+}
+
+pub fn default_cover_words() -> Vec<String> {
+    DocumentProfile::default().cover_words
+}
+
 impl Document {
-    /// The colours the potentials ask for. A profile of a norm or a client will set them; until then the colours of
-    /// IEC 60445.
-    pub(crate) fn conductor_colours(&self) -> ConductorColours {
-        ConductorColours::default()
+    /// The colours the potentials ask for: the setting, the colours of IEC 60445 until a company or project sets its own.
+    pub fn conductor_colours(&self) -> ConductorColours {
+        colour_table(&NORM_CONDUCTOR_COLOURS.value_in(self))
     }
 
-    /// What the book of documents has to look like. A profile will set it; until then the order of the document kinds.
-    pub(crate) fn document_profile(&self) -> DocumentProfile {
-        DocumentProfile::default()
+    /// What the book of documents has to look like, from the settings.
+    pub fn document_profile(&self) -> DocumentProfile {
+        let kinds = |ids: Vec<String>| ids.iter().filter_map(|i| DocKind::from_id(i)).collect::<Vec<_>>();
+        DocumentProfile {
+            order: NORM_DOCUMENT_ORDER.value_in(self).into_iter().map(kinds).filter(|g| !g.is_empty()).collect(),
+            required: kinds(NORM_REQUIRED_DOCUMENTS.value_in(self)),
+            cover_words: NORM_COVER_WORDS.value_in(self),
+            free_fields: NORM_FREE_TITLE_FIELDS.value_in(self),
+            title_block: NORM_TITLE_BLOCK_FIELDS.value_in(self).iter().filter_map(|i| kxmodel::form::required::TitleField::from_id(i)).collect(),
+            ..DocumentProfile::default()
+        }
     }
 
     /// The conductors and cable cores whose chosen colour does not fit their potential.

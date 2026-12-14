@@ -66,6 +66,10 @@ pub trait Symbols {
     fn feeder(&mut self, device: &str) -> Result<(Vec<(String, P)>, FieldSyms), String>;
     /// the break points of rails, when the sheet has to get rails first
     fn breaks(&mut self) -> Result<BreakSyms, String>;
+    /// the rail sets of the company, in the order its list has them
+    fn rail_sets(&mut self) -> Vec<kits::RailSet> {
+        kits::default_rail_sets()
+    }
 }
 
 /// What drawing a row did.
@@ -88,7 +92,9 @@ pub fn build_group<S: Schematic + ?Sized>(s: &mut S, page: i64, layout: &Layout,
     let first_kit = typicals.iter().flat_map(|t| &t.parts).find_map(|p| if let Part::Kit(k) = p { Some(*k) } else { None });
     if let Some(k) = first_kit {
         if s.sheet(sheet).map(|m| kits::rails_of(&m).is_empty()).unwrap_or(true) {
-            let missing = kits::missing_rails(s, page, KITS[k].rail_set_for(0));
+            let sets = y.rail_sets();
+            let set = sets.get(KITS[k].rail_set_for(0)).or(sets.first()).ok_or("Keine Schienensätze.")?;
+            let missing = kits::missing_rails(s, page, set);
             kits::put_rails(s, page, &missing, &y.breaks()?)?;
         }
     }

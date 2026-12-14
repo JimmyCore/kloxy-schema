@@ -132,6 +132,8 @@ pub struct Proposal {
     pub base: Gate,
     /// pages copied in this proposal, old → new: what the original had is not new on the copy
     pub copied: Vec<(i64, i64)>,
+    /// the rail sets of the company: a break at one of their potentials on a new sheet has no counterpart yet
+    pub rails: Vec<crate::wiring::kits::RailSet>,
     keep: Keep,
 }
 
@@ -145,7 +147,7 @@ pub fn gate_snapshot(s: &mut Session, std: Option<&crate::standard::drawing::Sta
 impl Proposal {
     /// A proposal from the state of `s`; `base` holds the findings of the gate at the start.
     pub fn new<S: Keeps>(session_id: u64, agent: String, page: i64, s: &S, base: Gate) -> Proposal {
-        Proposal { session_id, agent, page, base, copied: Vec::new(), keep: S::keep(Ledger::new(s)) }
+        Proposal { session_id, agent, page, base, copied: Vec::new(), rails: crate::wiring::kits::default_rail_sets(), keep: S::keep(Ledger::new(s)) }
     }
 
     /// An AI tool ran (`from` is the state at its start): what it did belongs to the proposal. If the state at its start
@@ -242,7 +244,7 @@ impl Proposal {
             new_pages.iter().any(|n| {
                 f.strip_prefix(&format!("Verbindung Blatt {n}: Unterbrechungsstelle "))
                     .and_then(|r| r.strip_suffix(" ohne Gegenstück"))
-                    .is_some_and(|pot| crate::wiring::kits::RAIL_SETS.iter().any(|(_, ps)| ps.contains(&pot.trim())))
+                    .is_some_and(|pot| crate::wiring::kits::is_rail_potential(&self.rails, pot))
             })
         };
         // eine Kopie bringt die Befunde ihres Originals mit; ihre Verweise (SPS-Kanäle, Signale) werden erst neu zugeordnet

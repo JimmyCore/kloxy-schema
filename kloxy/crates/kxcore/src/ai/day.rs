@@ -41,7 +41,7 @@ impl Workspace {
 
     /// Valid daily limit (raised for today or from the settings), 0 = none.
     pub(crate) fn day_limit(&mut self) -> f64 {
-        let set = crate::base::settings::with(|x| x.tasks.day_limit);
+        let set = crate::base::settings::TASKS_DAY_LIMIT.value();
         let raised = self.ledger().raised;
         if set <= 0.0 {
             0.0

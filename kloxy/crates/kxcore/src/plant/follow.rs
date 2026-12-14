@@ -24,7 +24,7 @@
 //! potentials) and only writes. If the copy comes too late or the state changed, it computes them itself.
 
 use crate::workspace::{Document, Workspace};
-use kxewf::session::chantext::{aks_text_fixes, apply_text_fixes, AksRule, ChanBaseline, ChanReport, TextFix};
+use kxewf::session::chantext::{aks_text_fixes, apply_text_fixes, ChanBaseline, ChanReport, TextFix};
 use kxsdk::principle::label::{self, PrincipleTemplate};
 use kxsdk::symbols::labels::{label_report_with, LabelBaseline, LabelReport, LabelSources, LabelTemplate};
 use kxsdk::sync::SyncStore;
@@ -151,7 +151,7 @@ pub struct FollowOut {
 
 /// Label templates of the company, else the starter templates.
 pub(crate) fn label_templates() -> Vec<LabelTemplate> {
-    kxsdk::standard::company::CompanyProfile::load(&crate::base::settings::company_dir()).and_then(|c| c.labels).filter(|t| !t.is_empty()).unwrap_or_else(kxsdk::symbols::labels::starter_templates)
+    Some(crate::base::settings::SYMBOLS_LABEL_TEMPLATES.value()).filter(|t| !t.is_empty()).unwrap_or_else(kxsdk::symbols::labels::starter_templates)
 }
 
 fn princ_templates() -> Vec<PrincipleTemplate> {
@@ -494,7 +494,7 @@ impl Workspace {
             // AKS renamed at the device: free texts with the old AKS follow (label in the principle …)
             if !renames.is_empty() {
                 let sheets: Vec<(i64, Arc<kxmodel::Sheet>)> = self.doc.page_nums().into_iter().filter_map(|n| Some((n, self.doc.model(n)?))).collect();
-                let rule = AksRule::default();
+                let rule = crate::base::settings::CHANNELS_AKS.value().rule();
                 for (old, new) in &renames {
                     let more = aks_text_fixes(sheets.iter().map(|(n, m)| (*n, m.as_ref())), old, new, &rule);
                     if !more.is_empty() {

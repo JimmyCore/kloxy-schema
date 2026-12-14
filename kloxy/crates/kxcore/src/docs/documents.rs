@@ -187,7 +187,6 @@ impl Workspace {
     /// The document kind class each sheet suggests, by number: the one the company standard gives its type, else the
     /// usual one.
     fn sheet_dccs(&self) -> std::collections::HashMap<i64, String> {
-        let company = kxsdk::standard::company::CompanyProfile::load(&crate::docs::projdata::company_dir()).unwrap_or_default();
         let lists: std::collections::HashMap<i64, String> = self.doc.list_overview().sheets.into_iter().map(|s| (s.page, s.kind)).collect();
         self.doc
             .page_nums()
@@ -198,7 +197,7 @@ impl Workspace {
                     Some(k) => k,
                     None => kxmodel::SheetKind::Electrical,
                 };
-                (n, company.dcc_for(kxmodel::form::SheetType::of(kind, lists.get(&n).map(String::as_str))))
+                (n, crate::base::settings::dcc_of(&self.doc, kxmodel::form::SheetType::of(kind, lists.get(&n).map(String::as_str))))
             })
             .collect()
     }

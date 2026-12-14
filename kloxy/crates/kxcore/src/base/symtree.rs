@@ -218,19 +218,19 @@ pub fn toggle_fav(favs: &[String], id: &str, on: bool) -> Vec<String> {
 /// Favoriten und Zuletzt für den Explorer. `session`: die in dieser Sitzung gesetzten Symbole (`SymbolBook::recent`).
 /// Weicht die zusammengeführte Liste von der gespeicherten ab, kommt sie in die Einstellungen (bleibt über den Neustart).
 pub fn lists(session: &[String]) -> SymLists {
-    let (favs, saved) = crate::settings::with(|s| (s.symbols.favs.clone(), s.symbols.recent.clone()));
+    let (favs, saved) = (crate::settings::SYMBOLS_FAVS.value(), crate::settings::SYMBOLS_RECENT.value());
     let recent = merge_recent(session, &saved, RECENT_MAX);
     if recent != saved {
         // ein Fehler beim Schreiben der Datei ist nicht schlimm: die Liste gilt für die Sitzung
-        let _ = crate::settings::record(&serde_json::json!({ "symbols": { "recent": recent } }));
+        let _ = crate::settings::SYMBOLS_RECENT.record(recent.clone());
     }
     SymLists { favs, recent, rev: super::symbols::rev() }
 }
 
 /// Favorit umschalten und speichern; liefert die neuen Listen.
 pub fn set_fav(session: &[String], id: &str, on: bool) -> Result<SymLists, String> {
-    let favs = crate::settings::with(|s| toggle_fav(&s.symbols.favs, id, on));
-    crate::settings::record(&serde_json::json!({ "symbols": { "favs": favs } }))?;
+    let favs = toggle_fav(&crate::settings::SYMBOLS_FAVS.value(), id, on);
+    crate::settings::SYMBOLS_FAVS.record(favs)?;
     Ok(lists(session))
 }
 

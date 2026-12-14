@@ -7,9 +7,23 @@ use kxmodel::breaks;
 use kxmodel::edit::{Book, Edit, Schematic, SheetEdit, Splice, Store, Symbol};
 use kxmodel::{Field, SheetId};
 
-/// Rail sets: name, potentials from top to bottom.
-pub const RAIL_SETS: &[(&str, &[&str])] =
-    &[("3L + N + PE", &["L1", "L2", "L3", "N", "PE"]), ("3L + PE", &["L1", "L2", "L3", "PE"]), ("L + N + PE", &["L", "N", "PE"]), ("24 V DC (L+ / M)", &["L+", "M"])];
+/// A set of rails: its name and the potentials from top to bottom.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct RailSet {
+    pub name: String,
+    pub potentials: Vec<String>,
+}
+
+/// The rail sets of a company that sets none of its own.
+pub fn default_rail_sets() -> Vec<RailSet> {
+    let set = |name: &str, p: &[&str]| RailSet { name: name.into(), potentials: p.iter().map(|p| p.to_string()).collect() };
+    vec![set("3L + N + PE", &["L1", "L2", "L3", "N", "PE"]), set("3L + PE", &["L1", "L2", "L3", "PE"]), set("L + N + PE", &["L", "N", "PE"]), set("24 V DC (L+ / M)", &["L+", "M"])]
+}
+
+/// Is `potential` a rail of one of the sets?
+pub fn is_rail_potential(sets: &[RailSet], potential: &str) -> bool {
+    sets.iter().any(|s| s.potentials.iter().any(|p| p == potential.trim()))
+}
 
 pub const RAIL_STEP: f64 = 20.0;
 
@@ -101,9 +115,9 @@ pub fn rail_geometry<B: Book + Store + ?Sized>(b: &mut B, page: i64) -> (f64, f6
 }
 
 /// Rails of set `set` as they would be inserted at `geometry` = (x0, x1, y0).
-pub fn plan_rails(set: usize, geometry: (f64, f64, f64)) -> Vec<Rail> {
+pub fn plan_rails(set: &RailSet, geometry: (f64, f64, f64)) -> Vec<Rail> {
     let (x0, x1, y0) = geometry;
-    RAIL_SETS[set].1.iter().enumerate().map(|(i, n)| Rail { name: n.to_string(), y: y0 - RAIL_STEP * i as f64, x0, x1 }).collect()
+    set.potentials.iter().enumerate().map(|(i, n)| Rail { name: n.to_string(), y: y0 - RAIL_STEP * i as f64, x0, x1 }).collect()
 }
 
 /// Rails of set `set` that are missing on a sheet that already has `have`.
@@ -111,8 +125,8 @@ pub fn plan_rails(set: usize, geometry: (f64, f64, f64)) -> Vec<Rail> {
 /// the set (`L2` below `L1`, `PE` below `N` …), on a height that is free:
 /// `busy` are the heights of other horizontal wires across the rails.
 /// Without rails on the sheet this is [`plan_rails`].
-pub fn plan_missing(set: usize, have: &[Rail], geometry: (f64, f64, f64), busy: &[f64]) -> Vec<Rail> {
-    let names = RAIL_SETS[set].1;
+pub fn plan_missing(set: &RailSet, have: &[Rail], geometry: (f64, f64, f64), busy: &[f64]) -> Vec<Rail> {
+    let names: Vec<&str> = set.potentials.iter().map(String::as_str).collect();
     if have.is_empty() {
         return plan_rails(set, geometry);
     }
@@ -126,7 +140,7 @@ pub fn plan_missing(set: usize, have: &[Rail], geometry: (f64, f64, f64), busy: 
         // none of this set on the sheet: below the lowest rail there
         let low = have.iter().map(|r| r.y).fold(f64::MAX, f64::min);
         let mut y = low;
-        for n in names {
+        for n in &names {
             y -= RAIL_STEP;
             while !free(y, &taken) {
                 y -= RAIL_STEP;
@@ -165,7 +179,7 @@ pub fn plan_missing(set: usize, have: &[Rail], geometry: (f64, f64, f64), busy: 
 }
 
 /// The rails of set `set` that sheet `page` misses, where they go (see [`plan_missing`]).
-pub fn missing_rails<S: Schematic + ?Sized>(s: &mut S, page: i64, set: usize) -> Vec<Rail> {
+pub fn missing_rails<S: Schematic + ?Sized>(s: &mut S, page: i64, set: &RailSet) -> Vec<Rail> {
     let Some(m) = s.open_sheet(page).and_then(|id| s.sheet(id)) else { return Vec::new() };
     let have = rails_of(&m);
     let g = rail_geometry(s, page);
@@ -296,7 +310,7 @@ mod tests {
     use super::*;
 
     fn full_set() -> Vec<Rail> {
-        plan_rails(0, (100.0, 900.0, 1000.0))
+        plan_rails(&default_rail_sets()[0], (100.0, 900.0, 1000.0))
     }
 
     #[test]
@@ -306,9 +320,11 @@ mod tests {
         assert_eq!(r[0].y, 1000.0);
         assert_eq!(r[1].y, 1000.0 - RAIL_STEP);
         assert!(r.iter().all(|r| r.x0 == 100.0 && r.x1 == 900.0));
-        for (_, pots) in RAIL_SETS {
-            assert_eq!(plan_rails(RAIL_SETS.iter().position(|s| s.1 == *pots).unwrap(), (0.0, 1.0, 0.0)).len(), pots.len());
+        for set in default_rail_sets() {
+            assert_eq!(plan_rails(&set, (0.0, 1.0, 0.0)).len(), set.potentials.len());
         }
+        let sets = default_rail_sets();
+        assert!(is_rail_potential(&sets, " PE ") && !is_rail_potential(&sets, "24V"));
     }
 
     #[test]
@@ -337,24 +353,24 @@ mod tests {
     fn missing_rails_go_next_to_their_neighbours() {
         // sheet with L1 at the top and N at the bottom (control sheet)
         let have = vec![rail("L1", 1054.0), rail("N", 334.0)];
-        let m = plan_missing(0, &have, (120.0, 200.0, 1054.0), &[]);
+        let m = plan_missing(&default_rail_sets()[0], &have, (120.0, 200.0, 1054.0), &[]);
         let got: Vec<(&str, f64)> = m.iter().map(|r| (r.name.as_str(), r.y)).collect();
         assert_eq!(got, [("L2", 1034.0), ("L3", 1014.0), ("PE", 314.0)]);
         // the length comes from the rails of the sheet, not from the geometry
         assert!(m.iter().all(|r| r.x0 == 120.0 && r.x1 == 1560.0));
         // an occupied height is skipped
-        let m = plan_missing(0, &have, (0.0, 0.0, 0.0), &[1034.0]);
+        let m = plan_missing(&default_rail_sets()[0], &have, (0.0, 0.0, 0.0), &[1034.0]);
         assert_eq!((m[0].name.as_str(), m[0].y), ("L2", 1014.0));
         assert_eq!(m[1].y, 994.0);
         // L1 missing above L2
-        let m = plan_missing(0, &[rail("L2", 1034.0)], (0.0, 0.0, 0.0), &[]);
+        let m = plan_missing(&default_rail_sets()[0], &[rail("L2", 1034.0)], (0.0, 0.0, 0.0), &[]);
         assert_eq!((m[0].name.as_str(), m[0].y), ("L1", 1054.0));
         // nothing there: the plain set
-        assert_eq!(plan_missing(0, &[], (100.0, 900.0, 1000.0), &[]).len(), 5);
+        assert_eq!(plan_missing(&default_rail_sets()[0], &[], (100.0, 900.0, 1000.0), &[]).len(), 5);
         // L counts as L1
-        assert!(plan_missing(2, &[rail("L1", 1054.0), rail("N", 1034.0), rail("PE", 1014.0)], (0.0, 0.0, 0.0), &[]).is_empty());
+        assert!(plan_missing(&default_rail_sets()[2], &[rail("L1", 1054.0), rail("N", 1034.0), rail("PE", 1014.0)], (0.0, 0.0, 0.0), &[]).is_empty());
         // another set below the rails that are there
-        let m = plan_missing(3, &[rail("L1", 1054.0)], (0.0, 0.0, 0.0), &[]);
+        let m = plan_missing(&default_rail_sets()[3], &[rail("L1", 1054.0)], (0.0, 0.0, 0.0), &[]);
         assert_eq!(m.iter().map(|r| r.y).collect::<Vec<_>>(), [1034.0, 1014.0]);
     }
 

@@ -528,6 +528,8 @@ pub fn to_kloxy_with(s: &mut Session, kp: Option<&kxsdk::project::sidecar::KProj
             .map(|k| k.table_pages.iter().map(|(key, nums)| (key.clone(), nums.iter().filter_map(|n| numbers.get(n).copied()).collect::<Vec<u32>>())).filter(|(_, v)| !v.is_empty()).collect())
             .unwrap_or_default(),
         cabinets: Some(s.cabinets()).filter(|c| !c.is_empty()),
+        header: wide::ewf_header(s),
+        settings: kp.map(|k| k.settings.clone()).unwrap_or_default(),
     };
     let mut notes: Vec<String> = lost.0.iter().map(|(what, n)| format!("{n} × {what}: als Element ohne Typ behalten")).collect();
     if sheets.iter().any(|f| f.head.wire_origin == file::Origin::Estimated) {
@@ -579,6 +581,8 @@ pub fn capture(s: &mut Session, page: i64, ids: &[ElementId]) -> Option<Drawing>
         plc: None,
         tables: Default::default(),
         cabinets: None,
+        header: None,
+        settings: Default::default(),
     };
     Some(Drawing::of(&f, &ProjectData { project, devices, cables, placements, potentials: Vec::new(), symbols, forms: Vec::new(), plant: Default::default(), checks: Default::default() }, ids))
 }

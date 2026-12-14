@@ -535,6 +535,10 @@ pub enum SheetEdit {
     /// Gives a sheet another number: the path texts, locations and cross references that show the number follow. A number
     /// that is taken or out of range is refused.
     Renumber { sheet: SheetId, number: i64 },
+    /// Draws a sheet on another form: the frame, title block and fields of `form` take the place of the old ones, paper and
+    /// path grid come from it, the drawing stays where it is. Devices take the path they now lie in, and what shows
+    /// their place follows.
+    SetForm { sheet: SheetId, form: std::sync::Arc<FormDef> },
     /// Pairs all break points of the project again ([`crate::breaks::pair`]) and writes on each the location of its
     /// counterpart on the other sheet.
     LinkBreaks,

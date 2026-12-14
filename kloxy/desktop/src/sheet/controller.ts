@@ -128,6 +128,7 @@ export class SheetController {
   catalog: PageInfo[] = [];
   only: number | null = null;
   onAskText: () => void = () => {};
+  onAskField: () => void = () => {};
   /** click on a field of the title block: open the dialog (command from the core) */
   onOpenCommand: (id: string) => void = () => {};
   /** click on an editable field of the title block: open an input field over it */

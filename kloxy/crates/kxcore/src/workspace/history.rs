@@ -607,6 +607,7 @@ impl Document {
         if deltas.is_empty() {
             return;
         }
+        let previous_numbering = self.project.as_ref().and_then(|link| link.project.head().terminal_insert);
         if again && self.project.is_none() {
             self.project = self.project_left.take();
         }
@@ -629,6 +630,9 @@ impl Document {
         }
         if link.project.objects().schematics.get(link.schematic).is_none() {
             self.project_left = self.project.take();
+        }
+        if self.project.as_ref().and_then(|link| link.project.head().terminal_insert) != previous_numbering {
+            self.refresh_numbering();
         }
     }
 

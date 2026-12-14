@@ -4,7 +4,7 @@ use kxewf::doc::Doc;
 use kxewf::draw::Item;
 use kxewf::formdef::{field_updates, form_prims_with_logo};
 use kxewf::pdf::{to_pdf, PdfPage};
-use kxmodel::form::layout::Form;
+use kxmodel::form::layout::{Form, ListArea};
 use kxmodel::form::{BookFacts, SheetFacts};
 use kxmodel::table::{layout, prims, TableSpec};
 
@@ -27,14 +27,17 @@ pub struct PdfSheets {
 /// The sheets of `spec` on the form `form` (the bytes of an EWF form), as the pages of a PDF: the frame and title block of
 /// the form with the rows in its first list area. The title block shows what the same sheets in the book would.
 pub fn table_pdf(spec: &TableSpec, form: &[u8], at: &PdfSheets) -> Result<Vec<u8>, String> {
-    Ok(to_pdf(&table_pages(spec, form, at)?))
+    Ok(to_pdf(&table_pages(spec, form, at, None)?))
 }
 
-/// The pages of [`table_pdf`].
-pub fn table_pages(spec: &TableSpec, form: &[u8], at: &PdfSheets) -> Result<Vec<PdfPage>, String> {
+/// The pages of [`table_pdf`]; the rows in `area`, else in the first list area of the form.
+pub fn table_pages(spec: &TableSpec, form: &[u8], at: &PdfSheets, area: Option<ListArea>) -> Result<Vec<PdfPage>, String> {
     let unreadable = |e: &dyn std::fmt::Display| format!("Das Formular ist nicht lesbar: {e}");
     let doc = Doc::parse(form).map_err(|e| unreadable(&e))?;
-    let area = *Form::of("", &kxewf::model::sheet(&doc)).list_areas.first().ok_or("Das Formular hat keine Fläche für Listen.")?;
+    let area = match area {
+        Some(a) => a,
+        None => *Form::of("", &kxewf::model::sheet(&doc)).list_areas.first().ok_or("Das Formular hat keine Fläche für Listen.")?,
+    };
     let paper = doc.header().paper;
     let pages = layout(spec, &area);
     let mut numbers = at.book.clone();

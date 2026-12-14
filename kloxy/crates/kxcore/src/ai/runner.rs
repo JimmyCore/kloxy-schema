@@ -529,7 +529,7 @@ impl Workspace {
         match s.mode {
             Mode::Plan => true,
             Mode::Ask => false,
-            Mode::Approve | Mode::Auto => crate::base::settings::with(|x| x.tasks.plan_multi) && kxagents::plan::pages_named(&s.plan_pages) > 1,
+            Mode::Approve | Mode::Auto => crate::base::settings::TASKS_PLAN_MULTI.value() && kxagents::plan::pages_named(&s.plan_pages) > 1,
         }
     }
 
@@ -548,7 +548,7 @@ impl Workspace {
             let note = self.gate_note(i);
             self.ai.sessions[i].push(Who::System, note, vec![]);
             // automatic mode: accept at once when the gate passes (one undo step as by hand)
-            let auto = self.ai.sessions[i].mode == Mode::Auto && crate::base::settings::with(|x| x.tasks.allow_auto);
+            let auto = self.ai.sessions[i].mode == Mode::Auto && crate::base::settings::TASKS_ALLOW_AUTO.value();
             if auto && self.gate_state().is_ok() {
                 match self.accept_proposal() {
                     Ok(m) => self.ai.sessions[i].push(Who::System, format!("Automatisch übernommen: {m}"), vec![]),

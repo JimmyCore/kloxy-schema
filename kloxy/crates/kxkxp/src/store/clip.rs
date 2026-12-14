@@ -148,7 +148,7 @@ fn put_item(f: &mut file::SheetFile, item: &Item, by: P, pmap: &HashMap<i64, i64
     f.head.order.push(id);
 }
 
-fn set_id(i: &mut Item, to: u32) {
+pub(super) fn set_id(i: &mut Item, to: u32) {
     match i {
         Item::Wire { id, .. }
         | Item::Line { id, .. }

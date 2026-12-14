@@ -6,7 +6,7 @@ use crate::base::args::{bare, get, parse_args};
 use crate::commands::CommandOut;
 use crate::out::out;
 use crate::workspace::Workspace;
-use kxewf::session::chantext::{parse_aks, AksRule};
+use kxewf::session::chantext::parse_aks;
 use kxplant::principle::{dirty, Touch};
 use kxsdk::principle::marks;
 use std::path::Path;
@@ -99,5 +99,5 @@ pub fn datapoint(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
 
 /// AKS parts of a text like `H12.PU001` (help for UIs): levels, or empty if it is no AKS.
 pub fn aks_levels(aks: &str) -> Vec<String> {
-    parse_aks(aks, &AksRule::default()).map(|a| a.levels).unwrap_or_default()
+    parse_aks(aks, &crate::base::settings::CHANNELS_AKS.value().rule()).map(|a| a.levels).unwrap_or_default()
 }

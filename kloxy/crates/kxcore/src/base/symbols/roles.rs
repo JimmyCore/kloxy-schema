@@ -9,7 +9,7 @@ use std::collections::BTreeMap;
 impl SymbolBook {
     /// Choice of the company standard per role (role → symbol id); read from the company folder on first use.
     pub fn chosen_roles(&mut self) -> &BTreeMap<String, String> {
-        self.roles.get_or_insert_with(|| kxsdk::standard::drawing::Standard::load(&crate::docs::projdata::company_dir()).map(|s| s.symbol_roles).unwrap_or_default())
+        self.roles.get_or_insert_with(|| crate::base::settings::STANDARD_SYMBOL_ROLES.value())
     }
 
     /// Sets the choice per role (after saving the company standard, in tests).

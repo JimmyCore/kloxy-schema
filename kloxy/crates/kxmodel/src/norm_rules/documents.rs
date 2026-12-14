@@ -35,6 +35,25 @@ pub enum DocKind {
 impl DocKind {
     pub const ALL: [DocKind; 8] = [DocKind::Cover, DocKind::Contents, DocKind::Circuit, DocKind::Principle, DocKind::PartsList, DocKind::Connections, DocKind::Layout, DocKind::Blank];
 
+    /// The id a profile stores the kind under.
+    pub fn id(self) -> &'static str {
+        match self {
+            DocKind::Cover => "cover",
+            DocKind::Contents => "contents",
+            DocKind::Circuit => "circuit",
+            DocKind::Principle => "principle",
+            DocKind::PartsList => "parts",
+            DocKind::Connections => "connections",
+            DocKind::Layout => "layout",
+            DocKind::Blank => "blank",
+        }
+    }
+
+    /// The kind of an id.
+    pub fn from_id(id: &str) -> Option<DocKind> {
+        DocKind::ALL.into_iter().find(|k| k.id() == id.trim())
+    }
+
     /// The name lists show.
     pub fn name(self) -> &'static str {
         match self {
@@ -250,6 +269,15 @@ pub fn form_findings(profile: &DocumentProfile, forms: &[(i64, &Form)]) -> Vec<F
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn every_document_kind_has_an_id_that_finds_it_again() {
+        for k in DocKind::ALL {
+            assert_eq!(DocKind::from_id(k.id()), Some(k));
+        }
+        assert_eq!(DocKind::from_id("nothing"), None);
+        assert_eq!(DocKind::ALL.iter().map(|k| k.id()).collect::<std::collections::HashSet<_>>().len(), DocKind::ALL.len());
+    }
+
     use super::*;
     use crate::{FormItem, Table};
 

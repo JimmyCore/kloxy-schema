@@ -19,7 +19,7 @@ impl Workspace {
             return Err("Die Revisionsverwaltung läuft schon.".into());
         }
         self.save()?;
-        f.start(&self.doc.rev_project_dir()?)?;
+        f.start_with(&self.doc.rev_project_dir()?, crate::base::settings::revision_defaults())?;
         Ok(self.doc.rev_out("Revisionsverwaltung gestartet: der aktuelle Stand ist der Ausgangsstand.", vec![]))
     }
 }
@@ -60,7 +60,12 @@ impl Document {
 
     /// State of the revisions (reads `revisions.json`); a store that cannot be read shows as not started.
     pub fn revisions(&self) -> RevInfo {
-        self.rev_folder().map(|f| f.info()).unwrap_or_else(RevInfo::unavailable)
+        let mut info = self.rev_folder().map(|f| f.info()).unwrap_or_else(RevInfo::unavailable);
+        // before revisions start, the settings show what they will start with
+        if !info.tracking {
+            info.settings = crate::base::settings::revision_defaults();
+        }
+        info
     }
 
     /// Entries of one revision (list "Änderungen").
@@ -105,13 +110,12 @@ impl Document {
 
     /// The forms the company standard gives types of sheets, those whose file is there.
     pub fn assigned_forms(&self) -> Vec<(SheetType, PathBuf)> {
-        let company = kxsdk::standard::company::CompanyProfile::load(&crate::docs::projdata::company_dir()).unwrap_or_default();
-        company.sheet_types.into_iter().filter_map(|r| Some((r.sheet, r.form?))).filter(|(_, f)| f.exists()).collect()
+        crate::base::settings::assigned_forms(self)
     }
 
     /// The form for new sheets: the company's form, else the first `.ewp` of the forms.
     pub fn default_form(&self) -> Option<PathBuf> {
-        if let Some(f) = kxsdk::standard::company::CompanyProfile::load(&crate::docs::projdata::company_dir()).and_then(|c| c.form).filter(|f| f.exists()) {
+        if let Some(f) = Some(crate::base::settings::SHEETS_FORM.value()).filter(|f| f.exists()) {
             return Some(f);
         }
         crate::plant::pages::forms()

@@ -7,6 +7,7 @@ use crate::{
     OfferPosition, OfferStatus, Order, OrderKind, OrderStatus, Party, PartyRole, Person, Phase, Plant, PlantStatus, Price, Progress, ProjectStatus, Quantity, Release, Schematic, SchematicFormat,
     Scope, Space, SpaceKind, Trade, Value,
 };
+use kxmodel::placing::TerminalInsert;
 
 /// Stored values by field or relation key. Parts (offer positions, issued documents) have their own reader and stand
 /// here with no value.
@@ -44,6 +45,7 @@ pub(super) fn define(c: &mut Catalog) {
         .text("standard_profile", "Normprofil", P)
         .text("client_profile", "Bauherrenprofil", P)
         .text("standard_version", "Version Firmenstandard", P)
+        .field("terminal_insert", "Klemmennummerierung im Projekt", choice(&TerminalInsert::ALL.map(TerminalInsert::choice)), P)
         .one("site", "Areal", obj(K::Space), Link::Id, P);
     // the first party of each role, by its role (`client.company.name`)
     let mut d = Defs::of(c, Subject::Head);
@@ -242,7 +244,8 @@ fn address_values(a: &Address) -> Values {
 
 /// Stored values of the head.
 pub fn head_values(h: &Head) -> Values {
-    let Head { number, name, short_name, erp_number, phase, status, start, handover, warranty_end, language, currency, vat, site, standard_profile, client_profile, standard_version } = h;
+    let Head { number, name, short_name, erp_number, phase, status, start, handover, warranty_end, language, currency, vat, site, standard_profile, client_profile, standard_version, terminal_insert } =
+        h;
     vec![
         ("number", text(number)),
         ("name", text(name)),
@@ -260,6 +263,7 @@ pub fn head_values(h: &Head) -> Values {
         ("standard_profile", text(standard_profile)),
         ("client_profile", text(client_profile)),
         ("standard_version", text(standard_version)),
+        ("terminal_insert", terminal_insert.and_then(|rule| code(rule.choice().0))),
     ]
 }
 

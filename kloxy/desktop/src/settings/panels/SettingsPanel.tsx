@@ -12,13 +12,15 @@ import { settingsIpc, type Resolved } from "../ipc";
 import { AiCategory } from "../categories/AiCategory";
 import { DrawCategory } from "../categories/DrawCategory";
 import { LookCategory } from "../categories/LookCategory";
+import { NumberingCategory } from "../categories/NumberingCategory";
 import { PathsCategory } from "../categories/PathsCategory";
 import { KeysList } from "./KeysPanel";
 
-type Cat = "look" | "draw" | "ki" | "libs" | "folders" | "keys";
+type Cat = "numbering" | "look" | "draw" | "ki" | "libs" | "folders" | "keys";
 const CATS: { id: Cat; label: string }[] = [
   { id: "look", label: "Darstellung" },
   { id: "draw", label: "Zeichnen" },
+  { id: "numbering", label: "Nummerierung" },
   { id: "ki", label: "KI" },
   { id: "libs", label: "Bibliotheken" },
   { id: "folders", label: "Ordner" },
@@ -55,6 +57,7 @@ export function SettingsPanel() {
       <div className="sg-split-main sg-dlg-body">
         {cat === "look" && <LookCategory s={s} change={change} pref={pref} theme={theme} />}
         {cat === "draw" && <DrawCategory s={s} change={change} />}
+        {cat === "numbering" && <NumberingCategory key={s.paths.company_dir} setting={s.choices["numbering.terminal_insert"]} />}
         {cat === "ki" && <AiCategory s={s} change={change} onVoice={() => setVoiceDlg(true)} />}
         {cat === "folders" && <PathsCategory s={s} change={change} res={res} />}
         {cat === "libs" && <LibrariesPane />}

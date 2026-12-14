@@ -22,6 +22,7 @@ mod plc_record;
 mod principle;
 mod round_trip;
 mod rules;
+mod settings;
 mod symbols;
 mod template;
 mod undo;

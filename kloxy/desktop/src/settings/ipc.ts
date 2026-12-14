@@ -1,35 +1,34 @@
-// Befehle für Einstellungen, Kontextmenü, Typical, Aggregat umbenennen und den Ordnerbaum der Blätter. Die Typen
-// entsprechen den Serialize-Strukturen in `crates/kxcore/src/{settings,context,plantcmd}.rs`; die Tauri-Seite steht in
-// `src-tauri/src/cmds_settings.rs`. Geändert wird über die Kernbefehle (`execKernel`): `app.settings`, `pr.typical`,
-// `pr.rename`, `proj.folders` …; hier steht nur, was die Fenster lesen.
+// Read models and patches for the settings and project dialogs.
 
 import { invoke } from "@tauri-apps/api/core";
+import type { CommandOut } from "../ipc";
+import { withViews } from "./settingsLogic";
 
-// ---------------------------------------------------------------- Einstellungen
+// ---------------------------------------------------------------- Settings
 
 export interface UiSettings {
-  /** 0 = wie das System, 1 = hell, 2 = dunkel */
+  /** 0 = system, 1 = light, 2 = dark */
   theme_mode: number;
-  /** Blattfarbe am Bildschirm: 0 = hell, 1 = dunkel, 2 = wie die Oberfläche */
+  /** Sheet colour on screen: 0 = light, 1 = dark, 2 = follow UI */
   paper: number;
   scroll: "fliessend" | "seite";
-  /** Farbschema der Oberfläche (Dracula ist immer dunkel) */
+  /** UI colour scheme (Dracula is always dark) */
   scheme: "standard" | "feldbus" | "dracula";
 }
 
 export type GridStyle = "punkte" | "kreuze" | "linien";
 
-/** Fadenkreuz in den Zeichenwerkzeugen: klein am Fangpunkt, über die ganze Ansicht, oder aus (Windows-Zeiger) */
+/** Crosshair size in drawing tools, or the native pointer when off */
 export type Crosshair = "klein" | "ganz" | "aus";
 
 export interface SheetSettings {
-  /** Punkte; 0 = die Weite des Blatts */
+  /** Points; zero uses the sheet grid */
   grid: number;
   grid_style: GridStyle;
   crosshair: Crosshair;
-  /** Fangradius in Bildschirmpixeln (4 bis 30) */
+  /** Snap radius in screen pixels */
   snap_radius_px: number;
-  /** Fleck aus Rasterpunkten um das Fadenkreuz, solange das Raster aus ist */
+  /** Grid dots around the crosshair while the full grid is hidden */
   local_grid: boolean;
   pin_snap: boolean;
   auto_dots: boolean;
@@ -37,11 +36,11 @@ export interface SheetSettings {
   show_paths: boolean;
   pins_always: boolean;
   retag: boolean;
-  /** Aufziehrahmen von rechts nach links wählt alles Berührte (AutoCAD); aus: nur ganz Umschlossenes */
+  /** Right-to-left selection includes elements touching the selection rectangle */
   crossing_select: boolean;
-  /** Hilfslinien beim Setzen und Verschieben von Geräten */
+  /** Alignment guides when placing and moving devices */
   align_guides: boolean;
-  /** Ein EWF-Projekt öffnet als sein kloxy-Zwilling (`<Name>.kxs` daneben), Speichern schreibt das EWF-Projekt zurück */
+  /** Open an EWF project through its kloxy twin and write back to EWF on save */
   work_on_kloxy: boolean;
 }
 
@@ -57,20 +56,20 @@ export interface PathSettings {
   standard_manager: boolean;
 }
 
-/** Vorgaben für neue KI-Aufträge (Einstellungen › KI). */
+/** Defaults for new AI tasks. */
 export interface TaskSettings {
   mode: "fragen" | "planen" | "freigabe" | "automatisch";
   plan_multi: boolean;
   allow_auto: boolean;
-  /** Dollar je Auftrag, 0 = keine Grenze */
+  /** Dollars per task; zero is unlimited */
   cost_limit: number;
-  /** Dollar je Tag über alle Aufträge, 0 = keine Grenze */
+  /** Dollars per day across tasks; zero is unlimited */
   day_limit: number;
-  /** Windows-Benachrichtigung, wenn ein Auftrag fertig ist oder dich braucht */
+  /** Notify when a task finishes or needs attention */
   notify: boolean;
 }
 
-export interface Settings {
+interface SettingValues {
   format: number;
   ui: UiSettings;
   sheet: SheetSettings;
@@ -79,7 +78,84 @@ export interface Settings {
   tasks: TaskSettings;
 }
 
-/** Was wirklich gilt, wenn ein Ordner leer (= Vorgabe) ist. */
+export interface ChoiceSetting<T extends string> {
+  label: string;
+  help: string;
+  options: { value: T; label: string }[];
+}
+
+export interface NumberSetting {
+  label: string;
+  help: string;
+  min: number;
+  max: number;
+  unit: string;
+  presets: number[];
+  automatic: { value: number; label: string } | null;
+}
+
+export type TerminalInsert = "next" | "between";
+
+export interface TerminalNumbering {
+  effective: { value: TerminalInsert; origin: SettingOrigin; locked: boolean };
+  project: string | null;
+}
+
+export type SettingScope = "user" | "company" | "project";
+export type SettingLevel = "basis" | "experte";
+export type SettingOrigin = "default" | "user" | "company" | "project";
+
+/** The kind of value of a setting, and with it its control. */
+export type SettingKind =
+  | { type: "switch" }
+  | { type: "choice"; options: { value: string; label: string }[] }
+  | { type: "number"; min: number; max: number; presets: number[]; automatic: { value: number; label: string } | null }
+  | { type: "text" }
+  | { type: "pattern"; placeholders: string[] }
+  | { type: "path" }
+  | { type: "list" }
+  | { type: "record"; name: string };
+
+/** A setting of the registry with its value in the layers. */
+export interface SettingDef {
+  key: string;
+  area: string;
+  level: SettingLevel;
+  label: string;
+  help: string;
+  synonyms: string[];
+  scopes: SettingScope[];
+  lockable: boolean;
+  effect: "view" | "new_work" | "existing_sheets";
+  unit: string;
+  kind: SettingKind;
+  default: unknown;
+  /** what applies, and where it comes from */
+  value: unknown;
+  origin: SettingOrigin;
+  locked: boolean;
+  /** what the company layer holds on its own */
+  company: unknown;
+  project: unknown;
+}
+
+/** What the program sends: the values of the user and every setting with its definition. */
+export interface RawSettings extends SettingValues {
+  definitions: SettingDef[];
+}
+
+export interface Settings extends SettingValues {
+  definitions: SettingDef[];
+  numbers: Record<"sheet.grid" | "sheet.snap_radius_px", NumberSetting>;
+  choices: {
+    "numbering.terminal_insert": ChoiceSetting<TerminalInsert>;
+    "ui.scroll": ChoiceSetting<UiSettings["scroll"]>;
+    "sheet.grid_style": ChoiceSetting<GridStyle>;
+    "sheet.crosshair": ChoiceSetting<Crosshair>;
+  };
+}
+
+/** Effective paths when the configured folder is empty. */
 export interface Resolved {
   file: string;
   company: string;
@@ -88,14 +164,14 @@ export interface Resolved {
   forms: string;
   articles: string;
   libraries: string[];
-  /** gewählte Ordner, die es nicht gibt (es gilt die Vorgabe) */
+  /** Missing configured folders fall back to defaults */
   missing: string[];
 }
 
-/** Ein Teilobjekt in der Form von `Settings`. */
-export type SettingsPatch = { [K in keyof Settings]?: Settings[K] extends object ? Partial<Settings[K]> : Settings[K] };
+/** Only persisted values can be patched. */
+export type SettingsPatch = { [K in keyof SettingValues]?: SettingValues[K] extends object ? Partial<SettingValues[K]> : SettingValues[K] };
 
-// ---------------------------------------------------------------- Kontextmenü
+// ---------------------------------------------------------------- Context menu
 
 export interface Prompt {
   title: string;
@@ -108,7 +184,7 @@ export interface Prompt {
 export interface MenuItem {
   kind: "item" | "sep" | "note" | "sub";
   label: string;
-  /** Befehl-Id; `ui.…` = Handlung der Oberfläche */
+  /** Command ID; `ui.…` is a frontend action */
   cmd: string;
   arg: string | null;
   keys: string;
@@ -125,7 +201,7 @@ export interface ContextMenu {
   items: MenuItem[];
 }
 
-// ---------------------------------------------------------------- Typical, Umbenennen, Ordner
+// ---------------------------------------------------------------- Typicals, renaming and folders
 
 export interface TypicalInfo {
   id: string;
@@ -204,9 +280,14 @@ export interface FolderTree {
 }
 
 export const settingsIpc = {
-  get: () => invoke<Settings>("settings_get"),
+  list: (simple: boolean, query: string) => invoke<SettingDef[]>("setting_list", { simple, query }),
+  setValue: (key: string, scope: SettingScope, value: unknown, note: string) => invoke<CommandOut>("setting_set", { key, scope, value, note }),
+  lock: (key: string, on: boolean) => invoke<CommandOut>("setting_lock", { key, on }),
+  terminalNumbering: () => invoke<TerminalNumbering>("terminal_numbering_get"),
+  setTerminalNumbering: (project: string, value: TerminalInsert | null) => invoke<CommandOut>("terminal_numbering_set", { project, value }),
+  get: async () => withViews(await invoke<RawSettings>("settings_get")),
   resolved: () => invoke<Resolved>("settings_resolved"),
-  set: (patch: SettingsPatch) => invoke<Settings>("settings_set", { patch }),
+  set: async (patch: SettingsPatch) => withViews(await invoke<RawSettings>("settings_set", { patch })),
   context: (page: number, x: number, y: number, tol: number) => invoke<ContextMenu>("context_items", { page, x, y, tol }),
   typicalList: () => invoke<TypicalList>("typical_list"),
   renameInfo: () => invoke<RenameInfo>("rename_info"),

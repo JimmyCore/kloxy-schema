@@ -286,7 +286,7 @@ fn start_task(c: &mut Call<'_>, a: StartTask) -> ToolResult {
     let mut s = ChatSession::new(id, &agent, key, title, crate::ai::agents::task_defaults());
     s.origin = Some(origin);
     // on its own: drawing agents accept by themselves when the check finds nothing new (if allowed)
-    if (agent.perms.draw || agent.perms.tag) && !a.approve && crate::base::settings::with(|x| x.tasks.allow_auto) {
+    if (agent.perms.draw || agent.perms.tag) && !a.approve && crate::base::settings::TASKS_ALLOW_AUTO.value() {
         s.mode = kxagents::flow::Mode::Auto;
     }
     w.ai.sessions.push(s);

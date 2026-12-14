@@ -9,11 +9,13 @@ import {
   costLimit,
   EXTRA_KEYS,
   filterKeyRows,
+  listSetting,
   flatFolders,
   folderArg,
   foldersError,
   folderTitle,
   keyRows,
+  parseSettingNumber,
   pathRowText,
   previewEdits,
   previewIsHint,
@@ -31,8 +33,10 @@ import {
   typicalPlaceText,
   typicalSummary,
   unsortedText,
+  visibleDefs,
+  withViews,
 } from "../src/settings/settingsLogic.ts";
-import type { FolderNode, FolderTree, RenameInfo, RenamePreview, TypicalInfo, TypicalList } from "../src/settings/ipc.ts";
+import type { FolderNode, FolderTree, RawSettings, RenameInfo, RenamePreview, SettingDef, TypicalInfo, TypicalList } from "../src/settings/ipc.ts";
 
 const node = (id: number, name: string, children: FolderNode[] = [], pages: number[] = []): FolderNode => ({
   id,
@@ -71,6 +75,16 @@ test("key row filter needs every word and lists groups once", () => {
   assert.deepEqual(filterKeyRows(rows, "zzz"), { shown: [], groups: [] });
   // the group name is searchable too
   assert.equal(filterKeyRows(rows, "datei").shown.length, 2);
+});
+
+test("custom numbers preserve precision and require the whole entry to be in range", () => {
+  const range = { min: 0.5, max: 500 };
+  for (const [raw, expected] of [["0,5", 0.5], [" 7.125 ", 7.125], ["5e2", 500]] as const) {
+    assert.equal(parseSettingNumber(raw, range), expected);
+  }
+  for (const raw of ["", "  ", "0", "0,49", "501", "7pt", "1,2.3", "0x10", "NaN", "Infinity"]) {
+    assert.equal(parseSettingNumber(raw, range), null, raw);
+  }
 });
 
 test("cost limit never goes below zero", () => {
@@ -205,4 +219,54 @@ test("folder tree texts and addable pages", () => {
   assert.equal(foldersError(null), "");
   assert.equal(folderTitle(cur), "A");
   assert.equal(folderTitle({ ...cur, smart: true, rule_text: "Anlage H1" }), "A, intelligent: Anlage H1");
+});
+
+const def = (key: string, level: "basis" | "experte", kind: SettingDef["kind"], extra: Partial<SettingDef> = {}): SettingDef => ({
+  key,
+  area: "program",
+  level,
+  label: key,
+  help: "",
+  synonyms: [],
+  scopes: ["user"],
+  lockable: false,
+  effect: "view",
+  unit: "",
+  kind,
+  default: null,
+  value: null,
+  origin: "default",
+  locked: false,
+  company: null,
+  project: null,
+  ...extra,
+});
+
+test("the simple mode shows the basic settings and a search finds all of them", () => {
+  const defs = [
+    def("sheet.grid", "basis", { type: "number", min: 1, max: 5, presets: [], automatic: null }, { label: "Rasterweite", synonyms: ["Rasterabstand"] }),
+    def("sheet.crosshair", "experte", { type: "choice", options: [] }, { label: "Fadenkreuz", synonyms: ["Zeiger"] }),
+  ];
+  assert.deepEqual(visibleDefs(defs, true, "").map((d) => d.key), ["sheet.grid"]);
+  assert.deepEqual(visibleDefs(defs, false, "").map((d) => d.key), ["sheet.grid", "sheet.crosshair"]);
+  assert.deepEqual(visibleDefs(defs, true, "zeiger").map((d) => d.key), ["sheet.crosshair"], "search ignores the level");
+});
+
+test("the controls read their views from the registry definitions", () => {
+  const num = { type: "number", min: 4, max: 30, presets: [8], automatic: null } as const;
+  const choice = { type: "choice", options: [{ value: "a", label: "A" }] } as const;
+  const raw = {
+    definitions: [def("sheet.grid", "basis", num, { unit: "pt" }), def("sheet.snap_radius_px", "experte", num, { unit: "px" }), ...["numbering.terminal_insert", "ui.scroll", "sheet.grid_style", "sheet.crosshair"].map((k) => def(k, "experte", choice))],
+  } as unknown as RawSettings;
+  const s = withViews(raw);
+  assert.equal(s.numbers["sheet.snap_radius_px"].unit, "px");
+  assert.equal(s.choices["ui.scroll"].options[0].label, "A");
+  assert.throws(() => withViews({ definitions: [] } as unknown as RawSettings), /sheet.grid/);
+});
+
+test("a list setting reads the list of its definition and nothing else", () => {
+  const defs = [{ key: "catalog.signal_kinds", value: ["Pt1000", "Bus"] }, { key: "x", value: 3 }] as unknown as SettingDef[];
+  assert.deepEqual(listSetting(defs, "catalog.signal_kinds"), ["Pt1000", "Bus"]);
+  assert.deepEqual(listSetting(defs, "x"), []);
+  assert.deepEqual(listSetting(defs, "missing"), []);
 });

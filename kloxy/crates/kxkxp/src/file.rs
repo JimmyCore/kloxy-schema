@@ -75,6 +75,12 @@ pub struct ProjectFile {
     /// none = no cabinet view
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cabinets: Option<kxmodel::Cabinets>,
+    /// what an EWF project keeps in the header of its main file; none while the project has no header to take it from
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub header: Option<ProjectHeader>,
+    /// the values of the project's own settings, by key (the layer between the company's settings and the sheet)
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub settings: std::collections::BTreeMap<String, serde_json::Value>,
 }
 
 /// The logo of the project. Bytes are written one character per byte.
@@ -179,6 +185,33 @@ impl TagRule {
     fn is_default(&self) -> bool {
         *self == TagRule::default()
     }
+}
+
+/// The settings of the project that an EWF project keeps in the header of its main file: the standard it follows, the kind
+/// of numbering of the tags, the highest sheet number and the view options.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ProjectHeader {
+    /// the standard the project follows, as the title block shows it (`DIN 40719-2`)
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub norm: String,
+    /// the numbering kind of the tags and what goes with it (`knn_pre_upr_din`); the first part is the path rule when this
+    /// project has one
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub tag_format: String,
+    /// the highest sheet number; 0 = not set
+    #[serde(default, skip_serializing_if = "no_pages")]
+    pub max_pages: u32,
+    /// the view options that are on (`snap`, `grid` …)
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub options: Vec<String>,
+    /// what the view hides
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub hide: String,
+}
+
+fn no_pages(n: &u32) -> bool {
+    *n == 0
 }
 
 /// How tagging by path names the devices.

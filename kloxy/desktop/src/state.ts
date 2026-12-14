@@ -52,7 +52,7 @@ export interface UiState {
   /** Symbol-Wähler offen */
   picker: boolean;
   /** offener Dialog: "" = keiner */
-  dialog: "" | "access" | "template-save" | "page-new" | "page-move" | "page-remove" | "page-insert" | "project-new" | "text-new" | "text-edit" | "unsaved" | "choose" | "form" | "gate";
+  dialog: "" | "access" | "template-save" | "page-new" | "page-move" | "page-remove" | "page-insert" | "project-new" | "text-new" | "text-edit" | "unsaved" | "choose" | "form" | "gate" | "page-form" | "field-new" | "form-new" | "form-paths" | "form-areas";
   /** Text, der gerade geändert wird (Objektnummer und alter Text) */
   editText: { idx: number; text: string } | null;
   /** das rote Prüftor, das eine Begründung verlangt: was es sagt und wie es mit der Begründung weitergeht */
