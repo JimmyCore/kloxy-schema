@@ -45,15 +45,13 @@ export function PageList({ onMenu }: { onMenu: (m: MenuAt) => void }) {
   const hasFolders = !!tree && tree.roots.length > 0;
   return (
     <>
-      <div style={{ padding: "6px 12px 0" }}>
-        <span className="sg-seg" role="group" aria-label="Ansicht der Blätter">
-          {([["liste", "Liste", "Alle Blätter nach Nummer, Ziehen ordnet um"], ["ordner", "Ordner", "Blätter in eigenen Ordnern"]] as const).map(([id, label, tip]) => (
-            <span key={id} role="button" aria-pressed={mode === id} title={tip} className={`sg-toggle${mode === id ? " is-on" : ""}`} onClick={() => pick(id)}>
-              {label}
-            </span>
-          ))}
-        </span>
-      </div>
+      <label className="sg-view-choice">
+        Ansicht
+        <select aria-label="Ansicht der Blätter" value={mode} onChange={(e) => pick(e.currentTarget.value === "ordner" ? "ordner" : "liste")}>
+          <option value="liste" title="Alle Blätter nach Nummer, Ziehen ordnet um">Liste</option>
+          <option value="ordner" title="Blätter in eigenen Ordnern">Ordner</option>
+        </select>
+      </label>
       {mode === "liste" ? (
         <ListPages onMenu={onMenu} />
       ) : !tree ? null : (

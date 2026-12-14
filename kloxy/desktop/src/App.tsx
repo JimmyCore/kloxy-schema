@@ -84,12 +84,10 @@ function boot(c: SheetController): () => void {
 
 export function App() {
   const ribbonOpen = useUi((s) => s.ribbonOpen);
-  const ws = useUi((s) => s.workspace);
   const leftOpen = useUi((s) => s.leftOpen);
   const rightOpen = useUi((s) => s.rightOpen);
   const bottomOpen = useUi((s) => s.bottomOpen);
   const size = useDock((s) => s.size);
-  const hasLeft = useDock((s) => sideHasTabs(s, "left"));
   const hasRight = useDock((s) => sideHasTabs(s, "right"));
   const hasBottom = useDock((s) => sideHasTabs(s, "bottom"));
   useEffect(() => {
@@ -100,10 +98,9 @@ export function App() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
-  // Breiten und Höhe aus dem Layout (am Rand gezogen, gemerkt); ohne gemerkte Höhe gilt die Vorgabe des Arbeitsbereichs
-  const bottomPart = size.bottom != null ? `${size.bottom}px` : ws === "sps" ? "var(--h-bottom-io)" : "var(--h-bottom)";
+  const bottomPart = size.bottom != null ? `${size.bottom}px` : "var(--h-bottom)";
   const bottomH = bottomOpen && hasBottom ? `calc(var(--h-command) + ${bottomPart})` : "var(--h-command)";
-  const cols = `${leftOpen && hasLeft ? `${size.left}px` : "0px"} minmax(0, 1fr) ${rightOpen && hasRight ? `${size.right}px` : "0px"}`;
+  const cols = `${leftOpen ? `${size.left}px` : "0px"} minmax(0, 1fr) ${rightOpen && hasRight ? `${size.right}px` : "0px"}`;
   return (
     <div className="sg app" style={{ gridTemplateRows: `var(--h-title) var(--h-rtabs) ${ribbonOpen ? "var(--h-ribbon)" : "0px"} minmax(0, 1fr) var(--h-status)` }}>
       <TitleBar onSearch={() => focusCommandLine()} />

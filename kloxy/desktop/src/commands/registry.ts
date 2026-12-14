@@ -3,7 +3,7 @@
 
 import { open } from "@tauri-apps/plugin-dialog";
 import { core, type CommandOut } from "../ipc";
-import { applyFlags, refreshSheets, setPanels, store, view, type Workspace } from "../state";
+import { applyFlags, refreshSheets, setPanels, store, view, workspaceOf, type Workspace } from "../state";
 import { closeSheetTab, detachAtCursor, lastList, openListSheetTab, openSheetTab, stepSheetTab } from "../shell/sheetTabs";
 import { editorTarget, listFor, LISTS, type ListKind } from "../lists/listKinds";
 import { MENUS } from "../shell/ribbonLayout";
@@ -70,7 +70,7 @@ const T2 = "T2 (Werkzeuge im Kern)";
 const T4 = "T4 (Zeichnen)";
 const T6 = "T6 (Prinzip → Elektro)";
 
-const setWs = (w: Workspace) => () => store.set({ workspace: w, autoWorkspace: false, ribbonTab: "start" });
+const setWs = (w: Workspace) => () => store.set({ workspace: w, autoWorkspace: false });
 const sheet = () => view.sheet;
 
 /** Symbol tool: rotate or mirror in the core, then report the pointer again (plan and ghost follow at once). */
@@ -278,8 +278,12 @@ export const COMMANDS: Command[] = [
   // Workspace
   { id: "ws.prinzip", label: "Arbeitsbereich Prinzip", cmd: "PRINZIP", keys: "Strg+1", run: setWs("prinzip"), on: () => store.get().workspace === "prinzip" },
   { id: "ws.elektro", label: "Arbeitsbereich Elektro", cmd: "ELEKTRO", keys: "Strg+2", run: setWs("elektro"), on: () => store.get().workspace === "elektro" },
-  { id: "ws.sps", label: "Arbeitsbereich SPS-E/A", cmd: "SPS", keys: "Strg+3", run: () => { setWs("sps")(); showTab("steuerung"); showTab("sps-belegung"); }, on: () => store.get().workspace === "sps" },
-  { id: "ws.auto", label: "Arbeitsbereich folgt der Blattart", cmd: "ARBEITSBEREICHAUTO", run: () => store.set({ autoWorkspace: !store.get().autoWorkspace }), on: () => store.get().autoWorkspace },
+  { id: "ws.sps", label: "Arbeitsbereich SPS-E/A", cmd: "SPS", keys: "Strg+3", run: setWs("sps"), on: () => store.get().workspace === "sps" },
+  { id: "ws.auto", label: "Arbeitsbereich folgt der Blattart", cmd: "ARBEITSBEREICHAUTO", run: () => {
+    const s = store.get();
+    const kind = s.pages.find((p) => p.num === s.page)?.kind ?? "";
+    store.set({ autoWorkspace: !s.autoWorkspace, workspace: s.autoWorkspace ? s.workspace : workspaceOf(kind) ?? s.workspace });
+  }, on: () => store.get().autoWorkspace },
   // AI
   { id: "ai.session", label: "Neue Sitzung", cmd: "KISITZUNG", keys: "Strg+L", desc: "Eingabe der KI", own: true, run: () => focusChat() },
   { id: "ai.check", label: "Projekt prüfen", cmd: "KIPRÜFEN", desc: "Der Prüfer prüft das ganze Projekt", own: true, run: () => void checkProject() },

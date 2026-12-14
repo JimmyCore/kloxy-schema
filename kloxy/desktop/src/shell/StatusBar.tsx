@@ -57,7 +57,7 @@ function ZoomControls({ close }: { close: () => void }) {
       </div>
       <div style={{ marginTop: 6 }}>
         {[["view.fit", "Blattbreite"], ["view.zoomin", "Vergrössern"], ["view.zoomout", "Verkleinern"]].map(([id, label]) => (
-          <button key={id} type="button" className="sg-mi" style={{ width: "100%", gridTemplateColumns: "1fr auto", font: "inherit", color: "inherit", background: "transparent", border: 0, textAlign: "left", padding: "5px var(--form-pad)" }} onClick={() => (runCommand(id), close())}>
+          <button key={id} type="button" className="sg-mi" style={{ gridTemplateColumns: "1fr auto", padding: "5px var(--form-pad)" }} onClick={() => (runCommand(id), close())}>
             <span>{label}</span>
             <span className="sg-muted">{command(id).keys}</span>
           </button>

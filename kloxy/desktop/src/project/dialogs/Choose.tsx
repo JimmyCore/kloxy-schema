@@ -37,7 +37,7 @@ export function Choose() {
       <div style={{ maxHeight: 320, overflow: "auto" }}>
         {items.length === 0 && <div className="sg-muted" style={{ padding: "6px var(--form-pad)" }}>Keine Einträge.</div>}
         {items.map((it) => (
-          <button key={it.arg} type="button" className="sg-mi" style={{ width: "100%", textAlign: "left", font: "inherit", color: "inherit", background: "transparent", border: 0 }} onClick={() => void pick(it.arg)}>
+          <button key={it.arg} type="button" className="sg-mi" onClick={() => void pick(it.arg)}>
             {/* .sg-mi: column 1 is the icon column (20 px); name and hint belong together in the wide column */}
             <span aria-hidden="true" />
             <span>

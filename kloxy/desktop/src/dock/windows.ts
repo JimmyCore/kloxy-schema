@@ -7,7 +7,7 @@
 import { listen } from "@tauri-apps/api/event";
 import { PhysicalPosition, PhysicalSize } from "@tauri-apps/api/dpi";
 import { WebviewWindow } from "@tauri-apps/api/webviewWindow";
-import { availableMonitors, cursorPosition, getCurrentWindow, monitorFromPoint } from "@tauri-apps/api/window";
+import { availableMonitors, cursorPosition, Effect, getCurrentWindow, monitorFromPoint } from "@tauri-apps/api/window";
 import { forgetPanel } from "./bridge";
 import { dockFloat, isFloat, rectVisible, setFloatRect, tabLabel, tabMeta, type FloatRect } from "./model";
 import { dock, flushDock } from "./store";
@@ -100,7 +100,9 @@ export async function createWindow(label: string, title: string, size: [number, 
     parent: "main",
     alwaysOnTop: top,
     theme: dark ? "dark" : "light",
-    backgroundColor: dark ? [23, 26, 29] : [255, 255, 255],
+    transparent: true,
+    backgroundColor: [0, 0, 0, 0],
+    windowEffects: { effects: [Effect.Acrylic] },
   });
   const ok = await new Promise<boolean>((res) => {
     void w.once("tauri://created", () => res(true));

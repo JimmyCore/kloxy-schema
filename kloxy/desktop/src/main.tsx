@@ -15,7 +15,10 @@ import { SheetWindow } from "./shell/SheetWindow";
 // Ohne StrictMode: die Blattansicht hängt Ereignisse direkt an die Canvas-Elemente (einmal pro Fenster).
 // Gelöste Reiter laufen in eigenen Fenstern `panel-…` mit derselben App, ohne Blatt; gelöste Blatt-Tabs in `blatt-…`.
 // Das gelöste Fenster verbindet sich vor dem ersten Zeichnen mit dem Hauptfenster.
-if (IS_PANEL) void startPanelBridge();
+if (IS_PANEL) {
+  document.documentElement.classList.add("dk-detached");
+  void startPanelBridge();
+}
 
 // Erst zeichnen, wenn Geist geladen ist: das Blatt beschriftet mit der Schrift der Oberfläche (Canvas lädt keine Schrift nach).
 // Die Schriften liegen in der App, das dauert Millisekunden; nach 800 ms geht es auch ohne weiter.

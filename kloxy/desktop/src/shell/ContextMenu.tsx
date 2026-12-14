@@ -157,6 +157,9 @@ function Menu({ open }: { open: Open }) {
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState({ left: open.at.x, top: open.at.y });
   const [cur, setCur] = useState(-1);
+  // CSS highlights the pointer row. Keep its index for a subsequent keyboard action.
+  const pointerRow = useRef(-1);
+  const pointerSubRow = useRef(-1);
   const [subOpen, setSubOpen] = useState(-1);
   const [subCur, setSubCur] = useState(-1);
   const items = open.menu.items;
@@ -165,7 +168,9 @@ function Menu({ open }: { open: Open }) {
   useLayoutEffect(() => {
     const r = ref.current?.getBoundingClientRect();
     if (!r) return;
-    setPos({ left: Math.max(4, Math.min(open.at.x, window.innerWidth - r.width - 4)), top: Math.max(4, Math.min(open.at.y, window.innerHeight - r.height - 4)) });
+    const left = Math.max(4, Math.min(open.at.x, window.innerWidth - r.width - 4));
+    const top = Math.max(4, Math.min(open.at.y, window.innerHeight - r.height - 4));
+    setPos(previous => previous.left === left && previous.top === top ? previous : { left, top });
     ref.current?.focus({ preventScroll: true });
   }, [open]);
   useEffect(() => {
@@ -180,7 +185,7 @@ function Menu({ open }: { open: Open }) {
   const flip = pos.left + MENU_W + MENU_W + 30 > window.innerWidth;
   const run = (i: number) => {
     const it = items[i];
-    if (!it) return;
+    if (!it?.enabled) return;
     if (it.kind === "sub") {
       setSubOpen(i);
       setSubCur(it.items.findIndex((c) => c.kind === "item" && c.enabled));
@@ -194,11 +199,11 @@ function Menu({ open }: { open: Open }) {
     if (subOpen >= 0) {
       const list = usableSubIndexes(items[subOpen].items);
       if (!list.length) return;
-      setSubCur(stepCursor(list, subCur, d));
+      setSubCur(stepCursor(list, subCur >= 0 ? subCur : pointerSubRow.current, d));
       return;
     }
     if (!usable.length) return;
-    setCur(stepCursor(usable, cur, d));
+    setCur(stepCursor(usable, cur >= 0 ? cur : pointerRow.current, d));
     setSubOpen(-1);
   };
   return (
@@ -211,7 +216,11 @@ function Menu({ open }: { open: Open }) {
         tabIndex={-1}
         style={{ position: "fixed", left: pos.left, top: pos.top, width: MENU_W, outline: "none", maxHeight: "calc(100vh - 8px)", overflowY: "visible" }}
         onMouseDown={(e) => e.stopPropagation()}
-        onMouseLeave={() => setCur((c) => (items[subOpen] ? c : -1))}
+        onMouseLeave={() => {
+          pointerRow.current = -1;
+          pointerSubRow.current = -1;
+          if (subOpen < 0) setCur(-1);
+        }}
         onKeyDown={(e) => {
           const stop = () => {
             e.preventDefault();
@@ -236,12 +245,12 @@ function Menu({ open }: { open: Open }) {
           } else if (e.key === "ArrowRight" || e.key === "Enter" || e.key === " ") {
             stop();
             if (subOpen >= 0 && e.key !== "ArrowRight") {
-              const c = items[subOpen]?.items[subCur];
+              const c = items[subOpen]?.items[subCur >= 0 ? subCur : pointerSubRow.current];
               if (c && c.enabled) {
                 closeContextMenu();
                 runMenuItem(c);
               }
-            } else if (subOpen < 0 && cur >= 0) run(cur);
+            } else if (subOpen < 0) run(cur >= 0 ? cur : pointerRow.current);
           } else if (e.key === "ArrowLeft") {
             stop();
             if (subOpen >= 0) setSubOpen(-1);
@@ -260,15 +269,22 @@ function Menu({ open }: { open: Open }) {
             item={it}
             active={cur === i}
             onHover={() => {
-              if (it.kind === "item" || it.kind === "sub") setCur(i);
-              setSubOpen(it.kind === "sub" && it.enabled ? i : -1);
+              pointerRow.current = it.enabled ? i : -1;
+              pointerSubRow.current = -1;
+              if (cur >= 0) setCur(-1);
+              if (subCur >= 0) setSubCur(-1);
+              const nextSub = it.kind === "sub" && it.enabled ? i : -1;
+              if (subOpen !== nextSub) setSubOpen(nextSub);
             }}
             onRun={() => run(i)}
             sub={it.kind === "sub"}
             openSub={subOpen === i}
             flip={flip}
             subCur={subOpen === i ? subCur : -1}
-            onSubHover={setSubCur}
+            onSubHover={(index) => {
+              pointerSubRow.current = index;
+              if (subCur >= 0) setSubCur(-1);
+            }}
           />
         ))}
       </div>
