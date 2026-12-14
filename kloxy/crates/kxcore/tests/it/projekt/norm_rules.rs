@@ -168,7 +168,8 @@ fn a_cover_sheet_behind_the_diagrams_is_out_of_order() {
     let _einst = kxcore::settings::SettingsHere::enter();
     let (mut ewf, mut k, _p) = pair("rules-order");
     let f = finds_one(&mut ewf, &mut k, RuleId::DocOrder, |w| {
-        let form = w.doc.edit(104, |s| Ok(s.form_of(104))).ok().and_then(|e| e.value).expect("the form of sheet 104");
+        let sheet = w.doc.sheet_id(104).expect("sheet 104");
+        let form = w.doc.edit(104, |s| Ok(s.form_definition(sheet))).ok().and_then(|e| e.value).expect("the form of sheet 104");
         sheet_edit(w, 104, SheetEdit::Add { number: 106, title: "Deckblatt Zusatz".into(), form });
     });
     assert_eq!((f.page, f.text.as_str()), (106, "Blatt 106 (Deckblatt) steht nach dem Stromlaufplan: Deckblatt gehört davor."));
