@@ -69,6 +69,8 @@ pub struct Document {
     pub(crate) project_error: Option<String>,
     /// the project the schematic left by undoing its joining; redo joins it again
     pub(crate) project_left: Option<crate::docs::solution::ProjectLink>,
+    /// project files whose creation was undone: deleted at the next save, like the file of a sheet that left the book
+    pub(crate) project_files_gone: Vec<PathBuf>,
     /// project values taken over when the schematic opened
     pub(crate) project_taken: usize,
     /// the tags of the devices at the last look (`follow_device_scopes`)

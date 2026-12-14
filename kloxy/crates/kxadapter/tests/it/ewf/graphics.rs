@@ -12,7 +12,7 @@ use kxmodel::{Sheet, What};
 use std::sync::Arc;
 
 /// A symbol that is a drawing only: a frame of `w` by `h` with a diagonal.
-fn drawing(id: &str, w: f64, h: f64) -> Symbol {
+pub(crate) fn drawing(id: &str, w: f64, h: f64) -> Symbol {
     let spec = SymbolSpec { id: id.into(), name: format!("Rahmen {id}"), frame: [-5.0, -5.0, w, h], stream: vec![format!("Rect -5-5 {w} {h}"), "Line -5-5 20 10".into()], ..Default::default() };
     let file = SymbolFile::parse(&graphic_bytes(&spec)).expect("a symbol file");
     assert!(!file.is_device());
@@ -108,6 +108,7 @@ fn graphics_survive_the_way_to_ewf_and_back_with_their_drawing_and_pose() {
     let first = c1.sheets.iter().find(|f| f.head.number == 102).unwrap();
     let kept: Vec<&kxkxp::file::Item> = first.items.iter().filter(|i| matches!(i, kxkxp::file::Item::Graphic { .. })).collect();
     assert_eq!(kept.len(), 4, "the graphics are items of the sheet, not elements without type");
+    assert!(kept.iter().any(|i| matches!(i, kxkxp::file::Item::Graphic { turn, mirror, .. } if *turn != 0 || *mirror)), "the pose against the kept drawing is read");
     assert!(c1.data.symbols.iter().any(|r| r.name == "FXG001") && c1.data.symbols.iter().any(|r| r.name == "FXG002"));
 
     let target = p.dir().join("Graphics.ewf");

@@ -45,7 +45,7 @@ pub fn sheet(id: u32, number: i64) -> SheetFile {
     let head = SheetHead {
         id,
         number,
-        next_id: 9,
+        next_id: 10,
         header,
         kind: Known { value: SheetKind::Electrical, origin: Origin::Estimated },
         terminal_line_pt: Some(Known { value: 434.0, origin: Origin::Estimated }),
@@ -57,7 +57,7 @@ pub fn sheet(id: u32, number: i64) -> SheetFile {
         index: "a".into(),
         created: "2026-12-10".into(),
         form: Some("A3 quer".into()),
-        order: vec![1, 8, 2, 5, 6, 7],
+        order: vec![1, 8, 2, 5, 6, 7, 9],
     };
     let device = Device {
         id: 2,
@@ -104,6 +104,7 @@ pub fn sheet(id: u32, number: i64) -> SheetFile {
             placement: None,
             user_lock: false,
         },
+        Item::Graphic { id: 9, symbol: "FXG001".into(), at: [500.0, 300.0], turn: 3, mirror: true, frame: Some([495.0, 295.0, 545.0, 325.0]), user_lock: true },
         Item::Shape {
             id: 7,
             figure: Figure::Polygon { points: vec![[0.0, 0.0], [10.0, 0.0], [5.0, -0.0]] },

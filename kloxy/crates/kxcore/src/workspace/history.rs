@@ -585,6 +585,7 @@ impl Document {
             self.drop_checkpoint();
         } else if let Some((id, _)) = self.kloxy_steps.undo.pop() {
             self.kloxy_steps.project.remove(&id);
+            self.kloxy_steps.created.remove(&id);
         }
     }
 
@@ -597,6 +598,7 @@ impl Document {
                 step.revert(k);
             }
             let deltas = self.kloxy_steps.project.remove(&id).unwrap_or_default();
+            self.kloxy_steps.created.remove(&id);
             self.merge_project(&deltas, false);
         }
     }

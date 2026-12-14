@@ -24,7 +24,7 @@ fn writing_reading_and_writing_again_gives_the_same_bytes() {
     let mut g = Folder::open(d.path()).unwrap();
     assert_eq!(g.data, project());
     let s = g.sheet(2).unwrap().clone();
-    assert_eq!(s.items.iter().map(|i| i.id()).collect::<Vec<_>>(), vec![1, 2, 6, 7, 8], "sorted by id");
+    assert_eq!(s.items.iter().map(|i| i.id()).collect::<Vec<_>>(), vec![1, 2, 6, 7, 8, 9], "sorted by id");
     assert!(matches!(&s.items[0], Item::Wire { b, .. } if *b == [300.0, 700.0]), "numbers rounded");
     let other = Dir::new("same-again");
     let mut h = Folder::create(other.path(), g.data.clone());
@@ -38,7 +38,7 @@ fn writing_reading_and_writing_again_gives_the_same_bytes() {
     assert_eq!(first, again);
 
     let sheet_text = &first[7];
-    assert!(sheet_text.lines().next().unwrap().starts_with(r#"{"id":2,"number":102,"next_id":9,"#), "head first, keys in the order of the type: {sheet_text}");
+    assert!(sheet_text.lines().next().unwrap().starts_with(r#"{"id":2,"number":102,"next_id":10,"#), "head first, keys in the order of the type: {sheet_text}");
     assert!(sheet_text.contains(r#"{"type":"wire","id":1,"a":[300,640],"b":[300,700],"#), "{sheet_text}");
     assert!(sheet_text.contains(r#""points":[[0,0],[10,0],[5,0]]"#), "no -0: {sheet_text}");
     assert!(sheet_text.ends_with('\n') && !sheet_text.contains('\r'));
@@ -70,7 +70,7 @@ fn saving_writes_only_what_changed_and_renames_sheets_that_got_another_number() 
     assert_eq!(saved.written, vec!["sheets/101.jsonl".to_string(), "project.json".to_string()]);
     assert_eq!(saved.removed, vec!["sheets/102.jsonl".to_string()]);
     let sheet = io::read_sheet("101", &text_of(d.path(), "sheets/101.jsonl")).unwrap();
-    assert_eq!((sheet.head.id, sheet.head.number, sheet.items.len()), (2, 101, 6), "the head carries its number");
+    assert_eq!((sheet.head.id, sheet.head.number, sheet.items.len()), (2, 101, 7), "the head carries its number");
     assert!(!d.path().join("sheets/101.tmp").exists());
 }
 

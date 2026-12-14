@@ -7,7 +7,7 @@ mod cables;
 mod captured;
 mod drawing;
 mod forms;
-mod graphics;
+pub(crate) mod graphics;
 mod kloxy;
 mod ledger;
 mod locks;

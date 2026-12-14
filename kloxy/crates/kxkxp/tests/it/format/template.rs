@@ -23,8 +23,8 @@ fn a_sheet_is_captured_with_its_form_title_and_everything_drawn() {
     let t = SheetTemplate::capture(&mut p, SheetId::from_u32(2)).expect("the sheet");
     assert_eq!(t.title, "Steuerung");
     assert_eq!(t.form.as_ref().map(|f| f.name.as_str()), Some("A3 quer"));
-    // 4 elements of the sheet: the wire, the junction, the text, the shape and the device
-    assert_eq!(t.drawing.items.len(), 5);
+    // the elements of the sheet: the wire, the junction, the text, the shape, the graphic and the device
+    assert_eq!(t.drawing.items.len(), 6);
     assert_eq!(t.drawing.devices.len(), 1);
     assert_eq!(t.drawing.symbols.len(), 1);
     // the kind of the sample is estimated: not carried

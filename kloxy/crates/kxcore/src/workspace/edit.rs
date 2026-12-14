@@ -13,6 +13,8 @@ pub(crate) struct KloxySteps {
     pub(super) dirty: bool,
     /// the changes of the project file that belong to a step, by its number
     pub(super) project: std::collections::HashMap<u64, Vec<kxproject::Delta>>,
+    /// the project file a step made, by the number of the step
+    pub(super) created: std::collections::HashMap<u64, std::path::PathBuf>,
 }
 
 impl KloxySteps {
@@ -20,6 +22,7 @@ impl KloxySteps {
     pub(super) fn forget_redo(&mut self) {
         for (id, _) in self.redo.drain(..) {
             self.project.remove(&id);
+            self.created.remove(&id);
         }
     }
 }
@@ -68,6 +71,12 @@ impl Document {
         }
     }
 
+    /// The top step made the project file `file`; a new change, so the redo steps go.
+    pub(crate) fn kloxy_steps_created(&mut self, step: u64, file: &std::path::Path) {
+        self.kloxy_steps.forget_redo();
+        self.kloxy_steps.created.insert(step, file.to_path_buf());
+    }
+
     /// Forgets the step an undo just put on the redo list of a kloxy project.
     pub(super) fn drop_kloxy_redo(&mut self) {
         self.kloxy_steps.redo.pop();
@@ -94,6 +103,7 @@ impl Document {
     /// The kloxy project was written (saving, saving as): nothing is unsaved.
     pub(super) fn kloxy_saved(&mut self) {
         self.kloxy_steps.dirty = false;
+        self.delete_project_files_gone();
         self.gen += 1;
     }
 
@@ -311,10 +321,14 @@ impl Workspace {
             step.1.apply(k);
         }
         let project = steps.project.get(&step.0).cloned().unwrap_or_default();
+        let made = steps.created.get(&step.0).cloned();
         to.push(step);
         steps.dirty = true;
         // the changes of the project file go and come with the step
         self.doc.merge_project(&project, !back);
+        if let Some(file) = made {
+            self.doc.project_created_step(&file, back);
+        }
         self.doc.navs += 1;
         self.view.clear_selection();
         self.doc.touch_all();

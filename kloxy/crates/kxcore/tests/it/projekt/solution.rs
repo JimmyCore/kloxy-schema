@@ -205,6 +205,31 @@ fn a_project_field_changed_in_the_project_data_is_undone_in_the_project_file_and
 }
 
 #[test]
+fn undoing_the_creation_of_a_project_deletes_its_file_at_the_next_save_and_redo_brings_it_back() {
+    let p = kxtest::Projekt::mehrzweckhalle("kxcore-solution-undo-create");
+    let file = p.path().with_extension("kxp");
+    let mut w = open(p.path());
+    assert!(w.project_create().ok);
+    assert!(file.is_file());
+    assert!(w.undo());
+    assert_eq!(w.project_state().file, None, "the schematic is on its own again");
+    w.save().unwrap();
+    assert!(!file.exists(), "undone and saved: no project file is left");
+    // redo makes the project again, with its file
+    assert!(w.redo());
+    assert!(same_file(w.project_state().file.as_deref(), &file));
+    assert!(file.is_file());
+    w.save().unwrap();
+    assert!(file.is_file(), "a project file that is back stays");
+    // undone and made again before any save: the file is made anew and stays
+    assert!(w.undo());
+    assert!(w.project_create().ok, "the file of the undone creation does not stand in the way");
+    w.save().unwrap();
+    assert!(file.is_file());
+    assert!(!w.flags().can_redo, "a new project step leaves no redo");
+}
+
+#[test]
 fn joining_a_project_is_undone_and_redone() {
     let p = kxtest::Projekt::mehrzweckhalle("kxcore-solution-undo-join");
     let second = p.dir().join("Schrank 2").join("Halle_Sued.ewf");

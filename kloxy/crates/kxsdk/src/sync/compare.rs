@@ -1,7 +1,7 @@
 //! What still differs between two stores of one project, through the id map.
 
 use super::book::same_head;
-use super::look::{near_pt, stroke_edits, text_look, text_look_edits, text_shape_differs};
+use super::look::{near, near_pt, stroke_edits, text_look, text_look_edits, text_shape_differs};
 use super::sheet::{items, move_of_text, paired, same_pose, same_shape, shape_shift, stroke_of};
 use super::{IdMap, SheetLink, SyncStore};
 use kxmodel::edit::{Appearance, Fill};
@@ -215,6 +215,23 @@ fn sheet(o: &mut Out, a: &Sheet, la: &LookMap, b: &Sheet, lb: &LookMap, link: &S
             }
         }
     }
+    // placed symbols without a device
+    for g in &a.graphics {
+        let Some(tg) = target(g.id).and_then(|x| b.graphics.iter().find(|y| y.id == x)) else {
+            o.add(DifferenceKind::Missing, Some(g.id), format!("Grafik «{}» fehlt.", g.symbol_name));
+            continue;
+        };
+        if tg.symbol_name != g.symbol_name {
+            o.add(DifferenceKind::Look, Some(g.id), format!("Grafik «{}», im Ziel «{}».", g.symbol_name, tg.symbol_name));
+        }
+        if !near_pt(g.at, tg.at) {
+            o.add(DifferenceKind::Geometry, Some(g.id), format!("Grafik «{}» steht bei {:?}, im Ziel bei {:?}.", g.symbol_name, g.at, tg.at));
+        }
+        let around = |g: &kxmodel::Graphic| g.frame.map(|f| [f[0] - g.at[0], f[1] - g.at[1], f[2] - g.at[0], f[3] - g.at[1]]);
+        if around(g).zip(around(tg)).is_some_and(|(x, y)| x.iter().zip(&y).any(|(p, q)| !near(*p, *q))) {
+            o.add(DifferenceKind::Geometry, Some(g.id), format!("Grafik «{}» steht anders gedreht.", g.symbol_name));
+        }
+    }
     // device texts outside a group
     for t in &a.loose_texts {
         let Some(tt) = target(t.id).and_then(|x| b.loose_texts.iter().find(|y| y.id == x)) else {
@@ -241,6 +258,7 @@ fn sheet(o: &mut Out, a: &Sheet, la: &LookMap, b: &Sheet, lb: &LookMap, link: &S
         .chain(b.junctions.iter().map(|j| j.id))
         .chain(b.texts.iter().map(|t| t.id))
         .chain(b.shapes.iter().map(|s| s.id))
+        .chain(b.graphics.iter().map(|g| g.id))
         .chain(b.loose_texts.iter().map(|t| t.id));
     for id in extra.filter(|id| !mapped(*id)) {
         o.add(DifferenceKind::Extra, None, format!("Das Ziel hat ein Element [{id}], das die Quelle nicht hat."));

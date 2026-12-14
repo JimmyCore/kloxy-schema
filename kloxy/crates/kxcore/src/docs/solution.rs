@@ -164,6 +164,39 @@ impl Document {
         link.project.save(&link.file).map_err(|e| format!("Die Projektdatei {} konnte nicht gespeichert werden: {e}", link.file.display()))
     }
 
+    /// Undo (`back`) or redo of the step that made the project file `file`: the schematic leaves the project and the file
+    /// is deleted at the next save, or the schematic joins it again and the file is written again.
+    pub(crate) fn project_created_step(&mut self, file: &Path, back: bool) {
+        if back {
+            if self.project.as_ref().is_some_and(|l| l.file == file) {
+                self.project_left = self.project.take();
+            }
+            if !self.project_files_gone.iter().any(|f| f == file) {
+                self.project_files_gone.push(file.to_path_buf());
+            }
+        } else {
+            self.project_files_gone.retain(|f| f != file);
+            if self.project_left.as_ref().is_some_and(|l| l.file == file) {
+                self.project = self.project_left.take();
+            }
+            if let Err(e) = self.save_project() {
+                self.notes.push(e);
+            }
+        }
+        self.refresh_numbering();
+    }
+
+    /// Deletes the project files whose creation was undone.
+    pub(crate) fn delete_project_files_gone(&mut self) {
+        for file in std::mem::take(&mut self.project_files_gone) {
+            if let Err(e) = std::fs::remove_file(&file) {
+                if file.exists() {
+                    self.notes.push(format!("Die Projektdatei {} konnte nicht gelöscht werden: {e}", file.display()));
+                }
+            }
+        }
+    }
+
     fn save_sidecar(&self) {
         self.kp_changed();
     }
@@ -268,13 +301,18 @@ impl Workspace {
         }
         let path = self.doc.path.clone().expect("checked by the guard");
         let file = path.with_extension(kxproject::file::EXTENSION);
-        if file.exists() {
+        // a file whose creation was undone is still there until the next save: it is made anew
+        if file.exists() && !self.doc.project_files_gone.contains(&file) {
             return out(self, false, format!("{} gibt es schon: Schema mit «Zu Projekt hinzufügen» aufnehmen.", file_name(&file)), vec![]);
         }
         let name = stem(&path);
         let shown = self.doc.shown();
         // on kloxy the records are part of the schematic: the change joins a step of its own
         let stepped = self.doc.session.is_none() && self.begin_project_step();
+        if stepped {
+            let step = self.doc.kloxy_mark();
+            self.doc.kloxy_steps_created(step, &file);
+        }
         let made = self.doc.with_kp(|kp| so::take_over(kp, shown.as_ref(), &name, &file_name(&path)));
         let (project, report) = match made.and_then(|m| m.map_err(|e| e.to_string())) {
             Ok(x) => x,
@@ -288,6 +326,7 @@ impl Workspace {
         let schematic = project.objects().schematics.iter().next().map(|(i, _)| i).expect("the new project lists the schematic");
         self.doc.project = Some(ProjectLink { file: file.clone(), project, schematic });
         self.doc.project_error = None;
+        self.doc.project_files_gone.retain(|f| f != &file);
         if let Err(e) = self.doc.save_project().map(|_| self.doc.save_sidecar()) {
             self.doc.project = None;
             if stepped {
