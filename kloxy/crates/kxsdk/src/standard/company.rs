@@ -7,7 +7,7 @@
 //! in main.ewm, project header / free form fields, ordinary objects).
 
 use crate::project::sidecar::{apply_attributes, Attribute, Target};
-use kxewf::session::{Session, TextLogo};
+use kxewf::session::{canonical_png, Logo, Session, TextLogo};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
@@ -72,6 +72,16 @@ impl CompanyProfile {
         std::fs::rename(tmp, dir.join(FILE))
     }
 
+    /// The logo the profile asks for: the picture when it has one (read from `dir`), else its text; `None` when it asks
+    /// for neither.
+    pub fn logo(&self, dir: &Path) -> std::io::Result<Option<Logo>> {
+        if let Some(img) = &self.logo_image {
+            return Ok(Some(Logo::Picture(canonical_png(&std::fs::read(dir.join(img))?)?)));
+        }
+        let lines: Vec<String> = self.logo_lines.iter().filter(|l| !l.trim().is_empty()).cloned().collect();
+        Ok((!lines.is_empty()).then_some(Logo::Text(TextLogo { lines, size: self.logo_size, bold: self.logo_bold })))
+    }
+
     /// Writes logo and company texts into the schema. Returns changes.
     pub fn apply(&self, s: &mut Session, dir: &Path) -> std::io::Result<usize> {
         let mut n = apply_attributes(&self.attributes, s)?;
@@ -79,14 +89,18 @@ impl CompanyProfile {
             let png = std::fs::read(dir.join(img))?;
             return Ok(n + s.set_image_logo(&png)?);
         }
-        // no picture: put back the text logo where kloxy.ai placed a picture
-        n += s.remove_image_logo()?;
+        // no picture: where kloxy.ai placed one the text logo comes back, or no logo when the profile has none
+        let removed = s.remove_image_logo()?;
+        let had_picture = removed > 0;
+        n += removed;
         let lines: Vec<String> = self.logo_lines.iter().filter(|l| !l.trim().is_empty()).cloned().collect();
         if !lines.is_empty() {
             let logo = TextLogo { lines, size: self.logo_size, bold: self.logo_bold };
             if s.text_logo().as_ref() != Some(&logo) && s.set_text_logo(&logo) {
                 n += 1;
             }
+        } else if had_picture {
+            n += s.clear_logo()?;
         }
         Ok(n)
     }

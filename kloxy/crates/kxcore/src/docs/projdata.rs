@@ -2,7 +2,8 @@
 //! `kxsdk::project::sidecar`, `kxsdk::standard::company` and `kxewf::session`:
 //!
 //! * `proj.data` (project data): read and set the attributes of the project (number, customer, author …) and write
-//!   them into the title block of the schema. A kloxy schematic has the three project texts of its head only.
+//!   them into the title block of the schema. A kloxy schematic keeps the three project texts and the other attributes in
+//!   its project file.
 //! * `proj.company` (company profile): company texts, logo, default form in the company folder; apply to the schema.
 //! * `proj.translate` (translate): replace fixed texts with a table `Texte_xx.txt` (in `projtrans.rs`).
 //! * `view.grid` (grid): only the switch (`grid_toggle`); the caller holds the state.
@@ -37,7 +38,10 @@ impl Workspace {
     /// Project data for the dialog: attributes of the sidecar (or the defaults, filled from the schema).
     pub fn project_data(&self) -> ProjectData {
         if let Some(k) = &self.doc.kloxy {
-            return pd::kloxy_data(k.project_texts());
+            let first = self.doc.page_nums().first().and_then(|n| self.doc.model(*n));
+            let page = self.view.sel_page();
+            let current = if page > 0 { self.doc.model(page) } else { first.clone() };
+            return pd::kloxy_data(k.project_texts(), k.attributes(), first.as_deref(), current.as_deref());
         }
         pd::project_data(self.doc.session.as_ref(), self.doc.kp.as_ref(), self.doc.path.as_deref(), self.view.sel_page())
     }
@@ -53,7 +57,7 @@ impl Workspace {
             return out(self, false, PROPOSAL_OPEN, vec![]);
         }
         if self.doc.kloxy.is_some() {
-            return self.project_texts_set(&attributes);
+            return self.project_attributes_set(&attributes, apply);
         }
         let is_project = self.doc.session.as_ref().is_some_and(|s| s.project().is_some());
         if let Err(e) = pd::check_targets(is_project, &attributes) {
@@ -112,15 +116,23 @@ impl Workspace {
 }
 
 impl Workspace {
-    /// [`Workspace::project_data_set`] on a kloxy schematic: the project texts of its head, which every form shows, in
-    /// one undo step. They are written to the file by saving, so there is no separate „apply“.
-    fn project_texts_set(&mut self, attributes: &[Attribute]) -> CommandOut {
-        let texts = match pd::kloxy_texts(attributes) {
+    /// [`Workspace::project_data_set`] on a kloxy schematic: the three project texts and the other attributes are kept
+    /// in the project; with `apply` the attributes with a free field are written into that field on every sheet. One undo
+    /// step. They are written to the file by saving.
+    fn project_attributes_set(&mut self, attributes: &[Attribute], apply: bool) -> CommandOut {
+        let (texts, rows) = match pd::kloxy_attributes(attributes) {
             Ok(t) => t,
             Err(e) => return out(self, false, e, vec![]),
         };
+        let values: Vec<([f64; 4], String)> = if apply { rows.iter().filter_map(|r| r.field.as_ref().map(|f| (f.rect, r.value.trim().to_string()))).collect() } else { Vec::new() };
         let page = self.doc.page_nums().first().copied().unwrap_or(0);
-        match self.doc.edit_kloxy(page, false, |k| k.set_project_texts(texts)) {
+        let done = self.doc.edit_kloxy(page, false, |k| {
+            let mut changed = k.set_project_texts(texts)?;
+            changed |= k.set_attributes(rows);
+            changed |= write_fields(k, &values)?;
+            Ok(changed)
+        });
+        match done {
             Ok(e) if e.value => {
                 let ch = self.doc.page_nums();
                 out(self, true, "Projektdaten übernommen. Mit Speichern ins Schema schreiben.", ch)
@@ -129,6 +141,25 @@ impl Workspace {
             Err(e) => out(self, false, format!("Projektdaten konnten nicht übernommen werden: {e}"), vec![]),
         }
     }
+}
+
+/// Writes `values` into the free fields of every sheet of the schematic they belong to; returns whether a field changed.
+pub(crate) fn write_fields(s: &mut dyn kxmodel::edit::Schematic, values: &[([f64; 4], String)]) -> Result<bool, kxmodel::edit::EditError> {
+    if values.is_empty() {
+        return Ok(false);
+    }
+    let numbers: Vec<i64> = s.sheets().iter().map(|x| x.number).collect();
+    let mut models = Vec::new();
+    for n in numbers {
+        if let Some(m) = s.open_sheet(n).and_then(|id| s.sheet(id)) {
+            models.push((n, m));
+        }
+    }
+    let plan = kxmodel::form::plan_fields(models.iter().map(|(n, m)| (*n, &**m)), values);
+    for (page, id, text) in &plan {
+        kxsdk::ops::set_text(s, *page, *id, text)?;
+    }
+    Ok(!plan.is_empty())
 }
 
 /// `proj.data` (project data). Without an argument (or `lesen`): the attributes as a message. Otherwise

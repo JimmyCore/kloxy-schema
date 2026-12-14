@@ -41,9 +41,7 @@ fn a_converted_project_opens_with_the_pages_drawings_and_model_of_its_original()
     for num in ewf.doc.page_nums() {
         let (a, b) = (ewf.doc.model(num).expect("model"), k.doc.model(num).expect("model"));
         assert_eq!((&a.order, &a.what), (&b.order, &b.what), "the elements of sheet {num}");
-        // the company logo is not kept with a kloxy project
-        let logos: Vec<_> = a.form_items.iter().filter(|f| f.kind == kxmodel::FormKind::Logo).map(|f| f.id).collect();
-        let drawn = |items: &[kxmodel::draw::Item]| items.iter().filter(|i| !i.obj.is_some_and(|o| logos.contains(&o))).map(|i| i.obj).collect::<Vec<_>>();
+        let drawn = |items: &[kxmodel::draw::Item]| items.iter().map(|i| i.obj).collect::<Vec<_>>();
         let (da, db) = (ewf.doc.page_items(num), k.doc.page_items(num));
         assert_eq!(drawn(&da), drawn(&db), "the draw list of sheet {num}");
         assert_eq!(ewf.doc.header(num), k.doc.header(num), "the head of sheet {num}");
@@ -3101,14 +3099,10 @@ fn project_data_sets_the_project_texts_on_a_kloxy_schematic_as_on_its_original()
     assert_eq!(ewf.project_data().header, want);
     assert!(k.flags().dirty && k.flags().can_undo);
     let shown = k.project_data();
-    assert_eq!(shown.attributes.iter().map(|a| a.value.as_str()).collect::<Vec<_>>(), ["P-77", "Halle Nord", "www.test.ch"]);
+    assert_eq!(shown.attributes.iter().take(3).map(|a| a.value.as_str()).collect::<Vec<_>>(), ["P-77", "Halle Nord", "www.test.ch"]);
     // the same again: no change, no step
     let again = kxcore::exec_arg(&mut k, "proj.data", Some("nummer=P-77"));
     assert!(again.ok && again.message.contains("unverändert"), "{}", again.message);
-    // an attribute a kloxy schematic cannot keep is refused and changes nothing
-    let r = kxcore::exec_arg(&mut k, "proj.data", Some("+Bauherr=Muster"));
-    assert!(!r.ok, "{}", r.message);
-    assert_eq!(k.project_data().header, want);
     // one undo step brings every text back, one redo does them again
     for w in [&mut ewf, &mut k] {
         assert!(exec(w, "edit.undo").ok);

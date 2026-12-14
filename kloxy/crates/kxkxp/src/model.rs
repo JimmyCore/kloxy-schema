@@ -162,7 +162,7 @@ pub fn sheet(f: &SheetFile, data: &ProjectData) -> Sheet {
                 if let Some(b) = p.outline() {
                     s.form_boxes.push(b);
                 }
-                s.form_items.push(FormItem { id: e(*id), kind: FormKind::Other, text: part_text(p) });
+                s.form_items.push(FormItem { id: e(*id), kind: FormKind::Other, text: part_text(p), bbox: p.outline() });
                 whats.push((e(*id), What::Form));
             }
             continue;
@@ -174,7 +174,7 @@ pub fn sheet(f: &SheetFile, data: &ProjectData) -> Sheet {
                 if let Some(b) = outline {
                     s.form_boxes.push(*b);
                 }
-                s.form_items.push(FormItem { id: e(*id), kind: map::form_kind(form), text: text.clone() });
+                s.form_items.push(FormItem { id: e(*id), kind: map::form_kind(form), text: text.clone(), bbox: *outline });
                 What::Form
             }
             Item::Table { table, first, rows, filled, place, locked, outline, .. } => {
@@ -184,7 +184,7 @@ pub fn sheet(f: &SheetFile, data: &ProjectData) -> Sheet {
                     if let Some(b) = outline {
                         s.form_boxes.push(*b);
                     }
-                    s.form_items.push(FormItem { id: e(*id), kind: FormKind::Other, text: None });
+                    s.form_items.push(FormItem { id: e(*id), kind: FormKind::Other, text: None, bbox: *outline });
                     What::Form
                 } else {
                     What::Table

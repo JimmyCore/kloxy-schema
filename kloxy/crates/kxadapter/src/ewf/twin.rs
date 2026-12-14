@@ -5,12 +5,13 @@
 
 use super::loss::LossList;
 use super::plant::{self, Ids};
+use super::wide::{logo_into, sidecar_for, Wide, WidePrints};
 use kxewf::session::{Session, SymbolLookupFn};
 use kxkxp::io;
 use kxkxp::store::Project;
-use kxmodel::edit::{Book, FormDef, SymbolDef};
+use kxmodel::edit::{Book, EditError, FormDef, SymbolDef};
 use kxmodel::{DeviceId, PlacementId};
-use kxsdk::sync::{fingerprints, rematch, sync, IdMap, Options, Report};
+use kxsdk::sync::{fingerprints, rematch, sync, IdMap, Options, Refusal, Report};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
@@ -48,6 +49,9 @@ pub struct EwfLink {
     /// before that takes the model from the sidecar when it is opened
     #[serde(default)]
     pub plant: bool,
+    /// the attributes and the logo as both stores held them at the last sync
+    #[serde(default)]
+    pub wide: WidePrints,
 }
 
 /// Where the twin of the EWF project at `ewf` lies.
@@ -56,13 +60,15 @@ pub fn twin_path(ewf: &Path) -> PathBuf {
 }
 
 /// A short hash of bytes (FNV-1a with the length), enough to tell that a file changed.
-fn hash(bytes: &[u8]) -> String {
+pub(super) fn hash(bytes: &[u8]) -> String {
     let h = bytes.iter().fold(0xcbf29ce484222325u64, |h, b| (h ^ *b as u64).wrapping_mul(0x100000001b3));
     format!("{}-{h:016x}", bytes.len())
 }
 
 /// The name the file of the locks has among the hashes of an EWF project.
 const LOCKS_FILE: &str = "sperren.json";
+/// The name the project file beside an EWF project has among the hashes.
+const SIDECAR_FILE: &str = "projekt.json";
 
 /// The hash of the main file and of every page file of the EWF project at `ewf`, by file name, and of the file of its
 /// locks beside it when there is one.
@@ -79,6 +85,9 @@ pub fn hash_files(ewf: &Path) -> Result<BTreeMap<String, String>, String> {
     }
     if let Ok(bytes) = std::fs::read(kxsdk::editing::locks::locks_path(ewf)) {
         out.insert(LOCKS_FILE.into(), hash(&bytes));
+    }
+    if let Ok(bytes) = std::fs::read(kxsdk::project::sidecar::sidecar_path(ewf)) {
+        out.insert(SIDECAR_FILE.into(), hash(&bytes));
     }
     Ok(out)
 }
@@ -112,6 +121,7 @@ impl EwfLink {
             ids,
             backed_up: false,
             plant: true,
+            wide: WidePrints::default(),
         })
     }
 
@@ -174,6 +184,7 @@ pub fn open_twin(ewf: &Path, lookup: Option<SymbolLookupFn>) -> Result<Twin, Str
         let mut link = EwfLink::new(ewf, IdMap::identity(&mut project))?;
         link.twin_hashes = hash_twin(&kxs);
         link.ewf_prints = fingerprints(&mut s);
+        link.wide = WidePrints::of(&project);
         link.write(&kxs)?;
         return Ok(Twin { project, kxs, link, state: TwinState::Made });
     }
@@ -231,7 +242,15 @@ pub(super) fn twin_options(project: &Project) -> Options<'static> {
 fn sync_into(project: &mut Project, s: &mut Session, hint: &IdMap) -> (IdMap, Report) {
     let map = rematch(project, s, hint);
     let options = twin_options(project);
-    sync(project, s, map, &options)
+    let (map, mut report) = sync(project, s, map, &options);
+    // the three project texts, which the fields of every sheet show
+    for (i, text) in project.project_texts().iter().enumerate() {
+        if let Err(e) = s.set_project_header(i, text) {
+            report.refused.push(Refusal { sheet: None, edit: "project text".into(), error: EditError::Refused(e.to_string()) });
+        }
+    }
+    report.refused.extend(logo_into(project, s));
+    (map, report)
 }
 
 /// The list of what `report` says the session cannot keep.
@@ -263,8 +282,13 @@ pub fn write_back_with(project: &mut Project, link: &mut EwfLink, lookup: Option
     }
     let ewf = link.ewf_of(&kxs);
     let mut s = open_session(&ewf, lookup.clone())?;
+    // the attributes are read before the project texts of the twin are set
+    let sidecar = sidecar_for(&Wide::of_project(project), &s);
     let (ids, report) = sync_into(project, &mut s, &link.ids);
     link.ids = ids;
+    if let Some(w) = &sidecar {
+        w.set_header(&mut s);
+    }
     if plan {
         s.rebuild_terminal_plan().map_err(|e| format!("Der Klemmenplan liess sich nicht aufbauen: {e}"))?;
     }
@@ -286,6 +310,9 @@ pub fn write_back_with(project: &mut Project, link: &mut EwfLink, lookup: Option
     } else {
         link.ewf_prints = fingerprints(&mut s);
     }
+    if let Some(w) = &sidecar {
+        w.save()?;
+    }
     // the plant model goes with the ids the saved project has
     let target = fresh_session.as_ref().unwrap_or(&s);
     let (model, left) = plant_for(project, &link.ids, target);
@@ -294,6 +321,7 @@ pub fn write_back_with(project: &mut Project, link: &mut EwfLink, lookup: Option
     losses.extend(left);
     link.hashes = hash_files(&ewf)?;
     link.twin_hashes = hash_twin(&kxs);
+    link.wide = WidePrints::of(project);
     link.write(&kxs)?;
     Ok(WriteBack::Done { saved, sheets: report.touched.len(), losses })
 }

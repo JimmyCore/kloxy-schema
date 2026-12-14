@@ -6,7 +6,7 @@
 //! only this change goes, what both changed stays as it is now and is counted, and ids never come back for something
 //! new.
 
-use crate::file::{CableRec, DeviceRec, Item, Levels, Part, PathTags, PlacementRec, SheetEntry, SheetFile, SheetHead, SymbolRec};
+use crate::file::{AttributeRec, CableRec, DeviceRec, Item, Levels, LogoRec, Part, PathTags, PlacementRec, SheetEntry, SheetFile, SheetHead, SymbolRec};
 use crate::model;
 use crate::store::Project;
 use kxmodel::edit::{merge_order, History, Undo};
@@ -14,6 +14,9 @@ use kxmodel::op::{self, CableAct, Change};
 use kxmodel::{Aggregate, DpMarks, PlantModel, PrincipleLabel};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::hash::Hash;
+
+/// The attributes a project keeps besides its three texts.
+type Attributes = Option<Vec<AttributeRec>>;
 
 /// The state of a project at one moment: the book, the read sheets, the register and the symbols in use.
 pub struct Mark {
@@ -23,6 +26,8 @@ pub struct Mark {
     rule: Option<PathTags>,
     levels: Levels,
     tag_profile: String,
+    attributes: Attributes,
+    logo: Option<LogoRec>,
     sheets: BTreeMap<u32, SheetFile>,
     placements: Vec<PlacementRec>,
     devices: Vec<DeviceRec>,
@@ -118,6 +123,10 @@ pub struct Step {
     levels: Option<Box<(Levels, Levels)>>,
     /// the letter profile before and after, when it changed
     tag_profile: Option<Box<(String, String)>>,
+    /// the attributes of the project before and after, when they changed
+    attributes: Option<Box<(Attributes, Attributes)>>,
+    /// the logo before and after, when it changed
+    logo: Option<Box<(Option<LogoRec>, Option<LogoRec>)>>,
     /// the id the next new sheet gets, after the change; ids are never given again
     next_sheet: u32,
     sheets: Vec<SheetStep>,
@@ -274,6 +283,22 @@ impl Project {
                 conflicts += 1;
             }
         }
+        if let Some(t) = &step.logo {
+            let (from, to) = if back { (&t.1, &t.0) } else { (&t.0, &t.1) };
+            if project.logo == *from {
+                project.logo = to.clone();
+            } else {
+                conflicts += 1;
+            }
+        }
+        if let Some(t) = &step.attributes {
+            let (from, to) = if back { (&t.1, &t.0) } else { (&t.0, &t.1) };
+            if project.attributes == *from {
+                project.attributes = to.clone();
+            } else {
+                conflicts += 1;
+            }
+        }
         project.next_sheet = project.next_sheet.max(step.next_sheet);
         for s in &step.sheets {
             if let Ok(f) = self.folder.sheet(s.sheet) {
@@ -306,6 +331,8 @@ impl History for Project {
             rule: data.project.path_tags.clone(),
             levels: data.project.levels.clone(),
             tag_profile: data.project.tag_profile.clone(),
+            attributes: data.project.attributes.clone(),
+            logo: data.project.logo.clone(),
             sheets: self.folder.loaded_sheets().map(|f| (f.head.id, f.clone())).collect(),
             placements: data.placements.clone(),
             devices: data.devices.clone(),
@@ -361,7 +388,9 @@ impl History for Project {
         let levels = (mark.levels != project.levels).then(|| Box::new((mark.levels.clone(), project.levels.clone())));
         let tag_profile = (mark.tag_profile != project.tag_profile).then(|| Box::new((mark.tag_profile.clone(), project.tag_profile.clone())));
         let plant = PlantStep::between(&mark.plant, &self.folder.data.plant);
-        Step { book, came, gone, texts, rule, levels, tag_profile, next_sheet: project.next_sheet, sheets, placements, devices, cables, symbols, plant, changes }
+        let attributes = (mark.attributes != project.attributes).then(|| Box::new((mark.attributes.clone(), project.attributes.clone())));
+        let logo = (mark.logo != project.logo).then(|| Box::new((mark.logo.clone(), project.logo.clone())));
+        Step { book, came, gone, texts, rule, levels, tag_profile, attributes, logo, next_sheet: project.next_sheet, sheets, placements, devices, cables, symbols, plant, changes }
     }
 }
 
@@ -394,6 +423,8 @@ impl Undo<Project> for Step {
             && self.rule.is_none()
             && self.levels.is_none()
             && self.tag_profile.is_none()
+            && self.attributes.is_none()
+            && self.logo.is_none()
             && self.sheets.is_empty()
             && self.placements.is_empty()
             && self.devices.is_empty()

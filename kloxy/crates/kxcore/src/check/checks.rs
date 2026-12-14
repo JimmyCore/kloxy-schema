@@ -476,7 +476,9 @@ impl Document {
 
     /// Findings of the references principle ↔ electrical (`kxsdk::principle::xrefs`), empty without principle labels.
     fn xref_findings(&mut self, chan: &kxewf::session::chantext::ChanReport) -> Vec<kxsdk::principle::xrefs::XrefFinding> {
-        let (Some(s), Some(kp)) = (self.session.as_ref(), self.kp.as_ref()) else { return vec![] };
+        let Some(s) = self.session.as_ref() else { return self.kloxy_xref_findings() };
+        let none = kxsdk::project::sidecar::KProject::default();
+        let kp = self.kp.as_ref().unwrap_or(&none);
         if kp.plant.princ_labels.is_empty() && kxsdk::project::sheetkind::principle_pages(s).is_empty() {
             return vec![];
         }
@@ -484,6 +486,15 @@ impl Document {
         let pvals = kxsdk::principle::label::collect_values(s, &kp.plant, chan, &arts, &kp.plant.princ_labels, &[]);
         let ptpls = crate::plant::plantcmd::princ_templates();
         kxsdk::principle::xrefs::findings(s, chan, &kp.plant.princ_labels, &kp.plant.elec_refs, &pvals, &ptpls)
+    }
+
+    /// The suggestions to link a principle symbol with a device on a kloxy project. The groups that follow the links are
+    /// EWF text groups; a kloxy project has none, so it has the suggestions only, and linking is not offered there.
+    fn kloxy_xref_findings(&self) -> Vec<kxsdk::principle::xrefs::XrefFinding> {
+        let pages: Vec<(i64, std::sync::Arc<kxmodel::Sheet>, bool)> = self.sheet_models().into_iter().map(|(_, n, m)| (n, m, self.is_principle_sheet(n))).collect();
+        let mut found = kxsdk::principle::xrefs::suggestions(&self.devices(), &pages, &[]);
+        found.iter_mut().for_each(|f| f.fix = None);
+        found
     }
 
     /// Which tags differ from the profile? Without a profile the project's.

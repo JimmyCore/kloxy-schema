@@ -257,6 +257,26 @@ pub fn ewf_settings(mode: &str, kp: Option<&KProject>) -> Option<PathTags> {
     (on || settings != PathTags { off: true, ..Default::default() }).then_some(settings)
 }
 
+/// Sets the numbering kind in the header `bmk` (first part; additions like `_pre_upr` stay). `false`: nothing changed.
+pub fn set_mode(s: &mut Session, mode: &str) -> bool {
+    let Some(p) = s.project_mut() else { return false };
+    let cur = p.header("bmk").unwrap_or_else(|| "knn_pre_upr".into());
+    let mut parts: Vec<&str> = cur.trim().split('_').collect();
+    if parts.first() == Some(&mode) {
+        return false;
+    }
+    if parts.is_empty() || parts[0].is_empty() {
+        parts = vec!["knn", "pre", "upr"];
+    }
+    parts[0] = mode;
+    let v = parts.join("_");
+    if let Some(h) = p.main_mut().section_mut("HEADER") {
+        h.set("bmk", &v);
+    }
+    p.mark_modified();
+    true
+}
+
 /// [`ewf_settings`] of the session `s` with the project file stored next to it.
 pub fn settings_of(s: &Session) -> Option<PathTags> {
     let kp = schema_path(s).and_then(|p| KProject::load(&sidecar_path(&p)));

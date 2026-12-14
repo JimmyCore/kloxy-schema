@@ -539,6 +539,13 @@ pub fn to_ewf(data: &ProjectData, sheets: &[SheetFile], template: &Path, form: &
             s.set_project_header(i, text).map_err(|e| format!("Die Projekttexte liessen sich nicht setzen: {e}"))?;
         }
     }
+    let sidecar = super::wide::sidecar_for(&super::wide::Wide::of_data(&data.project), &s);
+    if let Some(w) = &sidecar {
+        w.set_header(&mut s);
+    }
+    if let Some(logo) = data.project.logo.as_ref().and_then(super::wide::logo_of) {
+        s.set_logo(&logo).map_err(|e| format!("Das Logo liess sich nicht setzen: {e}"))?;
+    }
     let mut b = Builder { s, register, defs, links: Vec::new(), lost, elements: 0, devices: 0, used: Default::default(), placed: HashMap::new() };
     for f in placing_order(&b.register, &book) {
         let num = f.head.number;
@@ -549,6 +556,9 @@ pub fn to_ewf(data: &ProjectData, sheets: &[SheetFile], template: &Path, form: &
     // interruption points pair across the sheets once all of them are there
     b.s.reassign_breaks().map_err(|e| format!("Die Verweise zwischen den Blättern liessen sich nicht setzen: {e}"))?;
     b.s.save().map_err(|e| format!("Das EWF-Projekt liess sich nicht speichern: {e}"))?;
+    if let Some(w) = &sidecar {
+        w.save()?;
+    }
     let mut notes = notes(&b.lost, b.devices);
     notes.extend(plant_in(&b, data, target)?);
     let report = Report { sheets: book.len(), elements: b.elements, devices: b.devices, symbols: b.used.len(), potentials: 0, notes };

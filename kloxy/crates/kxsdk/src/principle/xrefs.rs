@@ -15,7 +15,9 @@ use crate::principle::view;
 use crate::symbols::labels::place_refs;
 use crate::sync::SyncStore;
 use kxewf::session::chantext::ChanReport;
+use kxmodel::Sheet;
 use std::collections::HashMap;
+use std::sync::Arc;
 
 /// Name of the template of the reference text at the electrical device.
 pub const ELEC_TEMPLATE: &str = "Verweis ins Prinzip";
@@ -346,54 +348,56 @@ pub fn findings<S: SyncStore + ?Sized>(
             }
         }
     }
-    // Vorschläge: Prinzip-Symbol ohne Gruppe, daneben ein freier Text mit dem Kennzeichen eines Elektro-Geräts („B7“, „-B7“)
-    let devs = s.devices();
+    let pages: Vec<(i64, Arc<Sheet>, bool)> = s.sheets().into_iter().filter_map(|i| Some((i.number, view::model(s, i.number)?, s.is_principle(i.number)))).collect();
+    out.extend(suggestions(&s.devices(), &pages, labels));
+    out
+}
+
+/// Suggestions to link: a principle symbol without a link, next to which a free text names the tag of a device that stands
+/// on an electrical sheet ("B7", "-B7"). `pages`: number, model and whether the sheet is a principle diagram. It reads the
+/// model only, so every store gives the same.
+pub fn suggestions(devs: &kxmodel::Devices, pages: &[(i64, Arc<Sheet>, bool)], labels: &[PrincipleLabel]) -> Vec<XrefFinding> {
+    let principle = |page: i64| pages.iter().any(|(n, _, p)| *n == page && *p);
     let mut tags: HashMap<String, Vec<kxmodel::DeviceId>> = HashMap::new();
     for k in devs.devices() {
         let txt = k.tag.to_ascii_uppercase();
         if txt.is_empty() {
             continue;
         }
-        let ken = k.id;
-        if syms_of_ken(s, ken).iter().any(|d| !s.is_principle(page_of_sym(s, *d))) {
-            tags.entry(txt).or_default().push(ken);
+        let all: Vec<&kxmodel::PlacementInfo> = devs.placements_of(k.id).collect();
+        let main = all.iter().any(|p| p.role == kxmodel::Role::Main);
+        if all.iter().filter(|p| !main || p.role == kxmodel::Role::Main).any(|p| !principle(p.page)) {
+            tags.entry(txt).or_default().push(k.id);
         }
     }
-    for info in s.sheets() {
-        let page = info.number;
-        if !s.is_principle(page) {
-            continue;
-        }
-        let Some(m) = view::model(s, page) else { continue };
-        let rects = view::text_rects(s, page);
+    let mut out = Vec::new();
+    for (page, m, _) in pages.iter().filter(|(_, _, p)| *p) {
         for d in &m.devices {
             let Some(sym) = d.placement else { continue };
-            if labels.iter().any(|l| l.page == page && l.sym == sym) || devs.placement(sym).is_some_and(|p| p.master.is_some()) {
+            if labels.iter().any(|l| l.page == *page && l.sym == sym) || devs.placement(sym).is_some_and(|p| p.master.is_some()) {
                 continue;
             }
-            let Some((origin, rect)) = symb_geometry(s, page, sym) else { continue };
-            let c = [rect[0] + rect[2] / 2.0, rect[1] + rect[3] / 2.0];
+            let c = m.extent(d.symbol).map(|r| [(r[0] + r[2]) / 2.0, (r[1] + r[3]) / 2.0]).unwrap_or(d.at);
             let near = m.texts.iter().filter_map(|t| {
-                let r = *rects.get(&t.id)?;
-                let tc = [r[0] + r[2] / 2.0, r[1] + r[3] / 2.0];
-                let d = ((tc[0] - c[0]).powi(2) + (tc[1] - c[1]).powi(2)).sqrt();
-                (d <= 80.0).then(|| (d, t.text.clone()))
+                let tc = [t.at[0] + kxmodel::fitted_width(&t.text, t.size) / 2.0, t.at[1] + t.size / 2.0];
+                let dist = ((tc[0] - c[0]).powi(2) + (tc[1] - c[1]).powi(2)).sqrt();
+                (dist <= 80.0).then(|| (dist, t.text.clone()))
             });
             let best = near
-                .filter_map(|(d, txt)| {
+                .filter_map(|(dist, txt)| {
                     let key = txt.trim().trim_start_matches('-').to_ascii_uppercase();
                     let kens = tags.get(&key)?;
-                    (kens.len() == 1).then(|| (d, txt.trim().to_string(), kens[0]))
+                    (kens.len() == 1).then(|| (dist, txt.trim().to_string(), kens[0]))
                 })
-                .min_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
+                .min_by(|a, b| a.0.total_cmp(&b.0));
             if let Some((_, txt, ken)) = best {
                 out.push(XrefFinding {
                     kind: XrefKind::Suggest,
-                    page,
+                    page: *page,
                     objs: vec![],
-                    at: Some(origin),
+                    at: Some(d.at),
                     text: format!("Prinzip-Symbol mit „{txt}“ daneben: wahrscheinlich das Gerät {txt} im Stromlaufplan, verknüpfen?"),
-                    fix: Some(XrefFix::Link { page, sym, ken }),
+                    fix: Some(XrefFix::Link { page: *page, sym, ken }),
                 });
             }
         }

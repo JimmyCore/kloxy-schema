@@ -1,6 +1,6 @@
 //! Translating (`proj.translate`): replaces fixed texts with a table `Texte_xx.txt`. The tables are
-//! `kxdocs::project`; `projdata` passes the names of this module on. On a kloxy schematic the free texts of the sheets
-//! are translated; the texts of its forms are drawn from the form kept once and stay.
+//! `kxdocs::project`; `projdata` passes the names of this module on. On a kloxy schematic the free texts and the fixed
+//! texts of the forms are translated; a sheet then shows its own text where the form kept once has another.
 
 use crate::base::args::{get, parse_args};
 use crate::commands::CommandOut;

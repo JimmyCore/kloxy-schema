@@ -26,9 +26,14 @@ impl LogoResolver for () {
     }
 }
 
+/// The sign a form gives its logo object when it names no logo of its own: the logo of the project.
+const PROJECT_LOGO: &str = "0";
+
 impl LogoResolver for Vec<Record> {
     fn logo(&self, sign: &str) -> Option<&Record> {
-        self.iter().find(|r| r.get_str("symbol").as_deref() == Some(sign))
+        let named = |r: &&Record| r.get_str("symbol").as_deref() == Some(sign);
+        let first = || self.iter().find(|r| r.get_str("name").as_deref() == Some("Logo"));
+        self.iter().find(named).or_else(|| if sign == PROJECT_LOGO { first() } else { None })
     }
 }
 

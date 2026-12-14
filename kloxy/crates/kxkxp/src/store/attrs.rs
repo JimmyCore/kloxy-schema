@@ -45,6 +45,12 @@ impl Project {
         project.path_tags.replace(new.clone()) != Some(new)
     }
 
+    /// Puts the settings of the path rule as they are, the tags given by hand included (what another store holds);
+    /// returns whether that changed anything.
+    pub fn put_path_settings(&mut self, settings: Option<PathTags>) -> bool {
+        std::mem::replace(&mut self.folder.data.project.path_tags, settings.clone()) != settings
+    }
+
     /// Switches the path rule on or off with its settings kept; returns whether that changed anything. Switching off
     /// what was never set up changes nothing.
     pub fn set_path_rule_on(&mut self, on: bool) -> bool {

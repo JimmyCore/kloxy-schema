@@ -28,8 +28,9 @@ pub trait FormReader: Send + Sync {
     /// Sheet `id` numbered `number` made from `form` on `day` (`yyyy-mm-dd`): its head and elements as the form has
     /// them, without the devices of the form.
     fn sheet(&self, form: &FormDef, id: u32, number: i64, day: &str) -> Result<MadeSheet, EditError>;
-    /// The primitives of every part of the kept form `form`, by position; the field at position `k` shows `texts[k]`.
-    fn drawing(&self, form: &FormDef, texts: &[(usize, String)]) -> Vec<Vec<Prim>>;
+    /// The primitives of every part of the kept form `form`, by position; the field at position `k` shows `texts[k]` and
+    /// the logo places show `logo`.
+    fn drawing(&self, form: &FormDef, texts: &[(usize, String)], logo: Option<&crate::file::LogoRec>) -> Vec<Vec<Prim>>;
 }
 
 pub(super) fn read_error(e: crate::io::ReadError) -> EditError {

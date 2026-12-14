@@ -219,6 +219,33 @@ impl Record {
         self.head.value_str()
     }
 
+    /// The record as the file writes it, `End` line included.
+    pub fn to_bytes(&self) -> Vec<u8> {
+        let mut out = Vec::new();
+        self.write(&mut out);
+        out
+    }
+
+    /// The record `bytes` hold (as [`Record::to_bytes`] wrote it); `None` when they are not one record or too big.
+    pub fn from_bytes(bytes: &[u8]) -> Option<Record> {
+        if bytes.len() > MAX_FILE_BYTES {
+            return None;
+        }
+        let mut lx = Lexer { data: bytes, pos: 0, lines: 0 };
+        let mut rec = Record { head: lx.next_line()?, lines: Vec::new(), end: None };
+        while let Some(l) = lx.next_line() {
+            if lx.lines > MAX_LINES {
+                return None;
+            }
+            if l.is("End") {
+                rec.end = Some(l);
+                return (lx.at_end()).then_some(rec);
+            }
+            rec.lines.push(l);
+        }
+        None
+    }
+
     pub(crate) fn write(&self, out: &mut Vec<u8>) {
         self.head.write(out);
         for l in &self.lines {
@@ -663,5 +690,17 @@ mod tests {
         let r = o.records().next().unwrap();
         assert_eq!(r.get("text").unwrap().payload.as_deref(), Some(&b"A\nB"[..]));
         assert_eq!(f.tail, b"stale");
+    }
+
+    #[test]
+    fn a_record_is_written_and_read_alone() {
+        let mut r = Record::new("Ext 3");
+        r.lines.push(Line::new("symbol A1"));
+        r.lines.push(Line::with_payload("Text", b"Muster\rAG".to_vec()));
+        let bytes = r.to_bytes();
+        assert_eq!(Record::from_bytes(&bytes), Some(r));
+        assert_eq!(Record::from_bytes(b"Ext 1\nsymbol A\n"), None, "no End line");
+        assert_eq!(Record::from_bytes(b"Ext 1\nEnd\nExt 2\nEnd\n"), None, "two records");
+        assert_eq!(Record::from_bytes(b""), None);
     }
 }

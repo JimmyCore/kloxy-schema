@@ -57,7 +57,7 @@ pub(super) fn picture(s: &Session, k: &mut kxkxp::store::Project, sheet: SheetId
             }
         })
     };
-    let ewf = kxewf::draw::doc_items(s.doc(num).expect("doc"), &());
+    let ewf = kxewf::draw::doc_items(s.doc(num).expect("doc"), &s.logos());
     let ewf: Vec<&Item> = ewf.iter().filter(by_store).collect();
     let kloxy = k.draw(sheet).expect("sheet file");
     let wrong = (0..ewf.len().max(kloxy.len())).find(|k| match (ewf.get(*k), kloxy.get(*k)) {
