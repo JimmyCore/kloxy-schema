@@ -10,6 +10,7 @@ pub(crate) mod devicescopes;
 pub mod documents;
 pub mod evaluations;
 pub mod kloxy;
+pub mod listcells;
 pub mod listdefs;
 pub mod listrows;
 pub mod lists;

@@ -268,6 +268,8 @@ export interface CellSet {
   field: ListField;
   syms: number[];
   value: string;
+  /** the cable or device of the row; a cable without a symbol is written through it */
+  tag?: RowRef["tag"];
 }
 /** A cell that could not be set: its index among the cells sent, and why. */
 export interface CellRefusal {
@@ -382,7 +384,6 @@ export const proj = {
   listExportCsv: (kind: string, path: string) => invoke<number>("list_export_csv", { kind, path }),
   listWrite: (kind: string) => invoke<TableOut>("list_write", { kind }),
   listTable: (kind: string) => invoke<ListData>("list_table", { kind }),
-  listSet: (field: ListField, syms: number[], value: string) => invoke<ListSetOut>("list_set", { field, syms, value }),
   listAiSyms: () => invoke<number[]>("list_ai_syms"),
   listLibrary: () => invoke<ListLibrary>("list_library"),
   listPreview: (def: ListDef) => invoke<Preview>("list_preview", { def }),

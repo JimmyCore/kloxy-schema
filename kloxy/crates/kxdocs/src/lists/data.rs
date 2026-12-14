@@ -114,7 +114,16 @@ pub fn data_def(kind: &str) -> Result<&'static ListDef, String> {
 
 /// Data of any list definition, shipped or not.
 pub fn data_of(s: &mut Session, src: Sources, def: &ListDef) -> Result<ListData, String> {
-    Ok(run(def, &records_of(s, src, def)?))
+    Ok(ewf_edit(run(def, &records_of(s, src, def)?)))
+}
+
+/// EWF keeps the data of a cable at its symbol: a list over the session does not edit the columns of the cable's own
+/// record.
+pub(crate) fn ewf_edit(mut d: ListData) -> ListData {
+    for e in d.edit.iter_mut().filter(|e| e.is_some_and(|f| f.cable_key().is_some())) {
+        *e = None;
+    }
+    d
 }
 
 /// The records a definition reads, with what its subject needs loaded first.
@@ -158,5 +167,5 @@ pub fn preview(s: &mut Session, src: Sources, def: &ListDef) -> Result<Preview, 
     }
     let mut filled: Vec<(String, usize)> = counts.into_iter().map(|(p, n)| (p.to_string(), n)).collect();
     filled.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
-    Ok(Preview { data: run(def, &recs), records: recs.len(), filled, problems })
+    Ok(Preview { data: ewf_edit(run(def, &recs)), records: recs.len(), filled, problems })
 }
