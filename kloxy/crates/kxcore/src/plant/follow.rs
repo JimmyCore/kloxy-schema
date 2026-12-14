@@ -72,11 +72,17 @@ impl FollowInputs {
 
 /// Job for the worker: compute the reports for the follow-up ahead on a read copy of the session.
 pub struct AheadJob {
-    view: kxewf::session::Session,
+    view: AheadView,
     need_cat: bool,
     princ_labels: Vec<label::PrincipleLabel>,
     gen: u64,
     navs: u64,
+}
+
+/// The read copy the reports are computed on.
+enum AheadView {
+    Ewf(kxewf::session::Session),
+    Kloxy(crate::workspace::KloxyView),
 }
 
 /// Reports computed ahead with what they are computed from.
@@ -95,24 +101,33 @@ impl AheadJob {
     /// Computes in the worker thread. On the side the copy fills the session's shared caches (nets,
     /// channel report, page facts, connection check, index): navigator, findings and I/O list find them afterwards.
     pub fn run(self) -> Option<Ahead> {
-        let mut s = self.view;
-        s.project()?;
         let inputs = FollowInputs::load(self.need_cat);
-        let prinz = principle_places(&s.devices(), &self.princ_labels);
-        let pot = s.potentials().ok()?;
-        let chan = s.channel_report().ok()?;
-        let texts = s.sym_texts();
-        let labels = label_report_with(&LabelSources {
-            store: &s,
-            texts: &texts,
-            pot: &pot,
-            chan: &chan,
-            templates: &inputs.templates,
-            articles: &inputs.articles,
-            prinzip: &|aks| prinz.get(&aks.to_ascii_uppercase()).cloned().unwrap_or_default(),
-        });
-        let _ = s.check_connections();
-        let _ = s.index();
+        let (pot, chan, labels) = match self.view {
+            AheadView::Ewf(mut s) => {
+                s.project()?;
+                let prinz = principle_places(&s.devices(), &self.princ_labels);
+                let pot = s.potentials().ok()?;
+                let chan = s.channel_report().ok()?;
+                let texts = s.sym_texts();
+                let labels = label_report_with(&LabelSources {
+                    store: &s,
+                    texts: &texts,
+                    pot: &pot,
+                    chan: &chan,
+                    templates: &inputs.templates,
+                    articles: &inputs.articles,
+                    prinzip: &|aks| prinz.get(&aks.to_ascii_uppercase()).cloned().unwrap_or_default(),
+                });
+                let _ = s.check_connections();
+                let _ = s.index();
+                (pot, chan, labels)
+            }
+            AheadView::Kloxy(v) => {
+                let mut d = v.document();
+                let (chan, labels) = d.text_reports(&inputs.articles, &inputs.templates)?;
+                (d.potentials().ok()?, chan, labels)
+            }
+        };
         Some(Ahead { gen: self.gen, navs: self.navs, pot, need_cat: self.need_cat, princ_labels: self.princ_labels, inputs, chan, labels })
     }
 }
@@ -229,9 +244,13 @@ impl Workspace {
         if !self.follow_due() || self.doc.follow.ahead_sent == Some(now) {
             return None;
         }
-        let s = self.doc.session.as_ref().filter(|s| s.project().is_some())?;
+        let view = match self.doc.session.as_ref() {
+            Some(s) if s.project().is_some() => AheadView::Ewf(s.read_view()),
+            Some(_) => return None,
+            None => AheadView::Kloxy(self.doc.kloxy_view()?),
+        };
         self.doc.follow.ahead_sent = Some(now);
-        Some(AheadJob { view: s.read_view(), need_cat: self.doc.need_cat(), princ_labels: self.doc.princ_labels(), gen: now.0, navs: now.1 })
+        Some(AheadJob { view, need_cat: self.doc.need_cat(), princ_labels: self.doc.princ_labels(), gen: now.0, navs: now.1 })
     }
 }
 
@@ -277,9 +296,18 @@ impl Document {
     fn ahead_for_now(&mut self) -> Option<Ahead> {
         let a = self.follow.ahead.take()?;
         let (need_cat, labels) = (self.need_cat(), self.princ_labels());
-        let pot = self.session.as_mut()?.potentials().ok()?;
-        let fits = Arc::ptr_eq(&pot, &a.pot) && a.need_cat == need_cat && a.princ_labels == labels;
+        // an EWF project shares its caches with the copy: the same potentials mean the same state; a kloxy project has
+        // none, so the counters tell, and what was computed goes into its caches
+        let same_state = match self.session.as_mut() {
+            Some(s) => Arc::ptr_eq(&s.potentials().ok()?, &a.pot),
+            None => (a.gen, a.navs) == (self.gen, self.navs),
+        };
+        let fits = same_state && a.need_cat == need_cat && a.princ_labels == labels;
         self.follow.ahead_hits += u64::from(fits);
+        if fits && self.session.is_none() {
+            self.chk.potentials = Some((self.gen, a.pot.clone()));
+            self.chk.chan = Some((self.gen, a.chan.clone()));
+        }
         fits.then_some(a)
     }
 

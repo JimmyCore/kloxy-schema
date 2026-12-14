@@ -12,6 +12,15 @@ const SYM: i64 = 6;
 const AT: [f64; 2] = [120.0, 1080.0];
 
 fn open(tag: &str) -> Option<Workspace> {
+    open_as(tag, false)
+}
+
+/// The same project as its kloxy twin.
+fn open_twin(tag: &str) -> Option<Workspace> {
+    open_as(tag, true)
+}
+
+fn open_as(tag: &str, twin: bool) -> Option<Workspace> {
     let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../marketing/demo-aufnahmen/projekt/stand-3/Mehrzweckhalle_Nord.ewf");
     if !src.exists() {
         return None;
@@ -21,7 +30,8 @@ fn open(tag: &str) -> Option<Workspace> {
     let dst = dir.join("Mehrzweckhalle_Nord.ewf");
     copy_dir(&src, &dst);
     let _ = std::fs::copy(src.with_extension("kx.json"), dst.with_extension("kx.json"));
-    let mut w = Workspace::open_ewf(&dst);
+    let mut w = if twin { Workspace::open(&dst) } else { Workspace::open_ewf(&dst) };
+    assert_eq!(w.doc.kloxy.is_some(), twin, "{:?}", w.doc.error);
     w.follow_pending();
     Some(w)
 }
@@ -133,4 +143,87 @@ fn lists_of_an_old_state_are_not_taken() {
     w.doc.take_lists(l);
     assert!(!w.doc.lists_ready(), "die alten Listen gelten nicht");
     assert!(w.lists_job().is_some(), "die neuen fehlen noch");
+}
+
+/// Every text of every sheet of a kloxy project: so two runs of the follow-up can be told apart.
+fn model_texts(w: &Workspace) -> Vec<(i64, String)> {
+    let mut out = Vec::new();
+    for (_, n, m) in w.doc.sheet_models() {
+        out.extend(m.texts.iter().map(|t| (n, t.text.clone())));
+        out.extend(m.devices.iter().flat_map(|d| d.texts.iter().map(move |t| (n, t.text.clone()))));
+        out.extend(m.loose_texts.iter().map(|t| (n, t.text.clone())));
+    }
+    out
+}
+
+fn twin_tag(w: &Workspace) -> String {
+    w.doc.tag_of(kxmodel::PlacementId::from_i64(SYM), PAGE)
+}
+
+#[test]
+fn the_follow_takes_the_reports_from_the_worker_on_a_kloxy_project_too() {
+    let (Some(mut w), Some(mut plain)) = (open_twin("t-arbeiter"), open_twin("t-ohne")) else { return };
+    drag(&mut w, AT[0], 200.0);
+    drag(&mut plain, AT[0], 200.0);
+
+    let job = w.follow_ahead_job().expect("a job for the worker");
+    assert!(w.follow_ahead_job().is_none(), "only once for the same state");
+    assert!(w.doc.ahead_pending());
+    let ahead = std::thread::spawn(move || job.run()).join().unwrap().expect("reports");
+    w.doc.take_ahead(ahead);
+    assert!(w.doc.ahead_ready() && !w.doc.ahead_pending());
+
+    assert!(w.follow_pending());
+    assert!(plain.follow_pending());
+    assert_eq!(w.doc.follow_ahead_hits(), 1, "the follow-up took the reports of the worker");
+    assert_eq!(plain.doc.follow_ahead_hits(), 0);
+    assert_eq!(twin_tag(&w), twin_tag(&plain));
+    assert_eq!(model_texts(&w), model_texts(&plain), "the same result as without the worker");
+    assert_eq!(w.doc.take_followed().map(|f| f.message), plain.doc.take_followed().map(|f| f.message));
+}
+
+#[test]
+fn reports_of_an_old_state_are_not_taken_on_a_kloxy_project() {
+    let Some(mut w) = open_twin("t-veraltet") else { return };
+    drag(&mut w, AT[0], 200.0);
+    let job = w.follow_ahead_job().expect("a job");
+    drag(&mut w, AT[0] + 200.0, 200.0);
+    let ahead = std::thread::spawn(move || job.run()).join().unwrap().expect("reports");
+    w.doc.take_ahead(ahead);
+    assert!(!w.doc.ahead_ready(), "the state changed");
+    assert!(w.follow_pending());
+    assert_eq!(w.doc.follow_ahead_hits(), 0);
+}
+
+#[test]
+fn the_lists_come_from_the_worker_on_a_kloxy_project_and_are_the_ones_the_core_computes() {
+    let (Some(mut w), Some(mut plain)) = (open_twin("t-listen"), open_twin("t-listen-ohne")) else { return };
+    lists(&mut w);
+    drag(&mut w, AT[0], 200.0);
+    drag(&mut plain, AT[0], 200.0);
+    assert!(w.lists_job().is_none(), "only after the follow-up");
+    w.follow_pending();
+    plain.follow_pending();
+
+    let job = w.lists_job().expect("a job for the lists");
+    assert!(w.lists_job().is_none(), "only once for the same state");
+    let l = std::thread::spawn(move || job.run()).join().unwrap();
+    assert!(!w.doc.lists_ready());
+    w.doc.take_lists(l);
+    assert!(w.doc.lists_ready(), "the lists of this state are there");
+    assert_eq!(lists(&mut w), lists(&mut plain), "the same lists as computed in the core thread");
+}
+
+#[test]
+fn lists_of_an_old_state_are_not_taken_on_a_kloxy_project() {
+    let Some(mut w) = open_twin("t-listen-alt") else { return };
+    drag(&mut w, AT[0], 200.0);
+    w.follow_pending();
+    let job = w.lists_job().expect("a job");
+    drag(&mut w, AT[0] + 200.0, 200.0);
+    w.follow_pending();
+    let l = std::thread::spawn(move || job.run()).join().unwrap();
+    w.doc.take_lists(l);
+    assert!(!w.doc.lists_ready(), "the old lists do not count");
+    assert!(w.lists_job().is_some(), "the new ones are missing");
 }

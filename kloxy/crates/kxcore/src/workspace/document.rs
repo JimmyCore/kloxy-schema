@@ -86,6 +86,20 @@ pub struct Document {
     pub proposal: super::proposal_slot::ProposalSlot,
 }
 
+/// What a worker thread reads from a kloxy document: a read copy of the project and the records beside it.
+pub(crate) struct KloxyView {
+    project: kxkxp::store::Project,
+    kp: Option<kxsdk::project::sidecar::KProject>,
+    gen: u64,
+}
+
+impl KloxyView {
+    /// The document the copy is read through; made in the worker, since a document is not sent between threads.
+    pub(crate) fn document(self) -> Document {
+        Document { kloxy: Some(self.project), kp: self.kp, gen: self.gen, ..Document::default() }
+    }
+}
+
 impl Document {
     /// Numbers of all pages of the project in page order (empty without a schematic).
     pub fn page_nums(&self) -> Vec<i64> {
@@ -107,6 +121,12 @@ impl Document {
             }
             _ => Vec::new(),
         }
+    }
+
+    /// A read copy of the open kloxy project for a worker thread; `None` on an EWF project.
+    pub(crate) fn kloxy_view(&self) -> Option<KloxyView> {
+        let project = self.kloxy.as_ref()?.read_view();
+        Some(KloxyView { project, kp: self.kp.clone(), gen: self.gen })
     }
 
     /// The open project as a book of sheets, on either store.

@@ -31,10 +31,16 @@ impl ListsCache {
 /// Job for the worker: navigator, findings and I/O list on a read copy of the session, once
 /// the follow-up is done. So the UI takes them from the cache after a change.
 pub struct ListsJob {
-    view: Session,
+    view: ListsView,
     plant: PlantModel,
     pats: Vec<String>,
     gen: u64,
+}
+
+/// The read copy the lists are computed on.
+enum ListsView {
+    Ewf(Session),
+    Kloxy(crate::workspace::KloxyView),
 }
 
 /// The three lists with what they were computed from.
@@ -49,8 +55,14 @@ pub struct Lists {
 
 impl ListsJob {
     pub fn run(self) -> Lists {
-        let mut s = self.view;
-        Lists { gen: self.gen, nav: lists::nav(&mut s, &self.plant), problems: lists::problems(&mut s, &self.plant), io: lists::io_rows(&mut s, &self.pats), plant: self.plant, pats: self.pats }
+        let (nav, problems, io) = match self.view {
+            ListsView::Ewf(mut s) => (lists::nav(&mut s, &self.plant), lists::problems(&mut s, &self.plant), lists::io_rows(&mut s, &self.pats)),
+            ListsView::Kloxy(v) => {
+                let mut d = v.document();
+                (lists::nav_info(&d.nav_full()), d.problem_list(&self.plant), d.io_rows_of(&self.pats))
+            }
+        };
+        Lists { gen: self.gen, nav, problems, io, plant: self.plant, pats: self.pats }
     }
 }
 
@@ -60,8 +72,12 @@ impl Workspace {
         if self.doc.lists_ready() || self.doc.lists.sent == Some(self.doc.gen) || self.follow_due() {
             return None;
         }
-        let s = self.doc.session.as_ref().filter(|s| s.project().is_some())?;
-        let job = ListsJob { view: s.read_view(), plant: self.doc.plant(), pats: self.doc.patterns(), gen: self.doc.gen };
+        let view = match self.doc.session.as_ref() {
+            Some(s) if s.project().is_some() => ListsView::Ewf(s.read_view()),
+            Some(_) => return None,
+            None => ListsView::Kloxy(self.doc.kloxy_view()?),
+        };
+        let job = ListsJob { view, plant: self.doc.plant(), pats: self.doc.patterns(), gen: self.doc.gen };
         self.doc.lists.sent = Some(self.doc.gen);
         Some(job)
     }
@@ -120,9 +136,14 @@ impl Document {
             }
         }
         let pats = self.patterns();
-        let rows: Vec<IoRow> = self.data_points(&pats).map(|p| p.iter().map(IoRow::from).collect()).unwrap_or_default();
+        let rows = self.io_rows_of(&pats);
         self.lists.io = Some((self.gen, rows.clone()));
         rows
+    }
+
+    /// The I/O rows for the controller patterns `pats`, not cached.
+    pub(crate) fn io_rows_of(&mut self, pats: &[String]) -> Vec<IoRow> {
+        self.data_points(pats).map(|p| p.iter().map(IoRow::from).collect()).unwrap_or_default()
     }
 
     /// Navigator rows of the project. Single sheets have none.

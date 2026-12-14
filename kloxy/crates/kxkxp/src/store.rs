@@ -503,6 +503,22 @@ impl Project {
         Project { folder, models: Mutex::new(HashMap::new()), router: None, symbols: None, forms: None, terminal_insert: TerminalInsert::default(), field_data: None }
     }
 
+    /// A copy for a worker thread to read from: the sheets are shared (the copy and the original copy a sheet when one of
+    /// them changes it), so are the models drawn so far, the router, the readers and the project values. Not for
+    /// changing or saving.
+    pub fn read_view(&self) -> Project {
+        let models = self.models.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        Project {
+            folder: self.folder.read_view(),
+            models: Mutex::new(models),
+            router: self.router.clone(),
+            symbols: self.symbols.clone(),
+            forms: self.forms.clone(),
+            terminal_insert: self.terminal_insert,
+            field_data: self.field_data.clone(),
+        }
+    }
+
     /// Plugs in the router for wires that follow a move.
     pub fn set_router(&mut self, router: Option<Arc<dyn Router>>) {
         self.router = router;

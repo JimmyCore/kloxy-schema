@@ -21,6 +21,7 @@ pub(crate) mod twin;
 mod view;
 
 pub use document::Document;
+pub(crate) use document::KloxyView;
 pub use proposal_slot::{ProposalSlot, PROPOSAL_OPEN};
 pub use twin::TwinLink;
 pub use view::View;
