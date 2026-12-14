@@ -27,7 +27,7 @@ pub struct ListKindInfo {
 pub fn list_kinds() -> Vec<ListKindInfo> {
     let k = |id, title, how, family, table_key, can_create, has_data, description| ListKindInfo { id, title, how, family, table_key, can_create, has_data, description };
     vec![
-        k("inhalt", "Inhaltsverzeichnis", "objekt", "Pge", "", true, false, "Blätter des Projekts mit Nummer, Index, Anlage, Ort, Titel (feste Zeilen: Blattnummern)"),
+        k("inhalt", "Inhaltsverzeichnis", "objekt", "Pge", "", true, true, "Blätter des Projekts mit Nummer, Index, Anlage, Ort, Titel (feste Zeilen: Blattnummern)"),
         k("stueck", "Stückliste", "objekt", "Stk", "", true, true, "Artikel mit Anzahl und Bezeichnung"),
         k("klemmen", "Klemmenplan", "objekt", "Kle", "", true, true, "Klemmen mit Kabeladern und Zielen (Klemmenplan aufbauen: term.plan)"),
         k("kabel", "Kabelliste", "objekt", "Kab", "", true, true, "ein Eintrag je Kabel mit Typ und Lage"),

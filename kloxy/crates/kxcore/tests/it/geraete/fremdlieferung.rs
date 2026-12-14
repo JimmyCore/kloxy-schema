@@ -10,7 +10,7 @@ fn parts_tags(w: &mut Workspace) -> Vec<String> {
 #[test]
 fn a_device_supplied_by_others_leaves_the_parts_list_and_undo_brings_it_back() {
     let _p = kxtest::Projekt::mehrzweckhalle("foreign");
-    let mut w = Workspace::open(_p.path());
+    let mut w = Workspace::open_ewf(_p.path());
     assert!(w.doc.is_open(), "{:?}", w.doc.error);
     // a device with an article, as the parts list shows it
     let (page, sym, tag) = {

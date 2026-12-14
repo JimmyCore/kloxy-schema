@@ -14,7 +14,7 @@ const FAR: P = [6000.0, 6000.0];
 /// Working copy of the sample with an enlarged sheet; hold the copy as `_p`.
 fn open(tag: &str) -> (Workspace, kxtest::Projekt) {
     let p = kxtest::Projekt::mehrzweckhalle(&format!("place-{tag}"));
-    let mut w = Workspace::open(p.path());
+    let mut w = Workspace::open_ewf(p.path());
     super::big_test_page(&mut w, PAGE);
     (w, p)
 }
@@ -280,7 +280,7 @@ fn deleting_a_bound_device_rejoins_the_wire() {
 /// Schema_A3 with an enlarged sheet 12.
 fn open_a3() -> Workspace {
     let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/Schema_A3.ewf");
-    let mut w = Workspace::open(&p);
+    let mut w = Workspace::open_ewf(&p);
     super::big_test_page(&mut w, 12);
     w
 }

@@ -8,7 +8,7 @@ fn demo() -> (Workspace, PathBuf) {
     let dir = std::env::temp_dir().join(format!("kxcore-vorschau-blatt-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     kxtest::copy_dir(&kxtest::mehrzweckhalle(), &dir.join("Mehrzweckhalle_Nord.ewf"));
-    let w = Workspace::open(&dir.join("Mehrzweckhalle_Nord.ewf"));
+    let w = Workspace::open_ewf(&dir.join("Mehrzweckhalle_Nord.ewf"));
     assert!(w.doc.is_open(), "{:?}", w.doc.error);
     (w, dir)
 }

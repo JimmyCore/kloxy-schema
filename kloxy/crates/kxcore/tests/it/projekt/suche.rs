@@ -37,7 +37,7 @@ fn tags(w: &Workspace, page: i64) -> Vec<String> {
 #[test]
 fn search_lists_hits_over_all_pages_with_options() {
     let proj = work_copy_a3("list");
-    let mut w = Workspace::open(proj.path());
+    let mut w = Workspace::open_ewf(proj.path());
     let all = w.doc.search(&q("motor", false, false));
     assert!(all.hits.len() >= 4, "{}", all.hits.len());
     assert!(!all.truncated);
@@ -62,7 +62,7 @@ fn search_lists_hits_over_all_pages_with_options() {
 #[test]
 fn find_selects_the_hit_and_asks_the_view_to_jump() {
     let proj = work_copy_a3("find");
-    let mut w = Workspace::open(proj.path());
+    let mut w = Workspace::open_ewf(proj.path());
     let hits = w.doc.search(&q("motor", false, false)).hits;
     let r = exec_arg(&mut w, "edit.find", Some("suche=motor\nnr=2"));
     assert!(r.ok, "{}", r.message);
@@ -93,7 +93,7 @@ fn find_selects_the_hit_and_asks_the_view_to_jump() {
 #[test]
 fn replace_one_and_all_are_single_undo_steps_and_respect_case() {
     let proj = work_copy_a3("replace");
-    let mut w = Workspace::open(proj.path());
+    let mut w = Workspace::open_ewf(proj.path());
     let b0 = bytes(&mut w, 23);
     let hits = w.doc.search(&q("motor", false, false)).hits;
     // one hit
@@ -127,7 +127,7 @@ fn replace_one_and_all_are_single_undo_steps_and_respect_case() {
 #[test]
 fn replace_without_effect_leaves_no_undo_step() {
     let proj = work_copy("noop");
-    let mut w = Workspace::open(proj.path());
+    let mut w = Workspace::open_ewf(proj.path());
     let b0 = bytes(&mut w, 23);
     for arg in ["suche=gibtesnicht-xyz\nersatz=a", "suche=motor\nersatz=motor", "ersatz=a", "suche=motor\nersatz=a\nseite=23\nobjekt=99999"] {
         assert!(!exec_arg(&mut w, "edit.replace", Some(arg)).ok, "{arg}");
@@ -139,7 +139,7 @@ fn replace_without_effect_leaves_no_undo_step() {
 #[test]
 fn form_fields_and_locked_objects_are_found_but_not_replaced() {
     let proj = work_copy_a3("guard");
-    let mut w = Workspace::open(proj.path());
+    let mut w = Workspace::open_ewf(proj.path());
     // a form field with text
     let (page, obj, text) = {
         let s = w.doc.session.as_ref().unwrap();
@@ -174,7 +174,7 @@ fn form_fields_and_locked_objects_are_found_but_not_replaced() {
 #[test]
 fn replacing_a_device_tag_renames_the_device() {
     let proj = work_copy_a3("tag");
-    let mut w = Workspace::open(proj.path());
+    let mut w = Workspace::open_ewf(proj.path());
     assert!(tags(&w, 11).iter().any(|t| t == "-M1"));
     let hit = w.doc.search(&q("-M1", true, true)).hits.into_iter().find(|h| h.page == 11 && h.kind == "Kennzeichen").expect("Kennzeichen -M1");
     assert!(hit.replaceable);
@@ -189,7 +189,7 @@ fn replacing_a_device_tag_renames_the_device() {
 #[test]
 fn rename_target_is_the_tag_of_a_device_or_a_free_text() {
     let proj = work_copy_a3("rename");
-    let mut w = Workspace::open(proj.path());
+    let mut w = Workspace::open_ewf(proj.path());
     assert!(w.rename_target().is_none(), "ohne Auswahl nichts");
     // device: the tag, also when only a part is selected
     let (a, b) = {

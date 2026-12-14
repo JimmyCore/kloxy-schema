@@ -5,7 +5,7 @@
 use crate::docs::listtable::CellsOut;
 use crate::workspace::Document;
 use kxdocs::lists::{self as li, CellRefusal, CellSet, ListField};
-use kxmodel::edit::{Edit, RegisterEdit};
+use kxmodel::edit::{Edit, NewField, RegisterEdit};
 use kxmodel::{Cable, CableAttrs, CableId, CoreRef, DeviceId, Devices, ElementId, Field, PlacementId, TagId};
 use std::collections::BTreeMap;
 
@@ -102,7 +102,7 @@ impl Document {
         // the first symbol of the row carries the cable's fields; each device of a grouped row carries its own
         let syms: &[PlacementId] = if cable.is_some() { &c.syms[..1] } else { &c.syms };
         for &id in syms {
-            w.edits.push(self.sheet_edit(devs, id, c.field, c.value.trim())?);
+            w.edits.extend(self.sheet_edits(devs, id, c.field, c.value.trim())?);
         }
         Ok(syms.len())
     }
@@ -129,8 +129,8 @@ impl Document {
         }
     }
 
-    /// The operation that writes `field` at the symbol `id`, as the properties do.
-    fn sheet_edit(&self, devs: &Devices, id: PlacementId, field: ListField, value: &str) -> Result<Edit, String> {
+    /// The operations that write `field` at the symbol `id`, as the properties do.
+    fn sheet_edits(&self, devs: &Devices, id: PlacementId, field: ListField, value: &str) -> Result<Vec<Edit>, String> {
         let gone = || "Das Symbol dieser Zeile gibt es nicht (mehr).".to_string();
         let page = devs.placement(id).map(|p| p.page).ok_or_else(gone)?;
         let sheet = self.sheet_id(page).ok_or_else(gone)?;
@@ -138,14 +138,28 @@ impl Document {
         let d = m.devices.iter().find(|d| d.placement == Some(id)).ok_or_else(gone)?;
         let tag = || devs.tagged_of(id).map(|t| format!("-{}", t.tag())).unwrap_or_default();
         Ok(match field {
-            ListField::Typ => Edit::SetArticle { sheet, device: d.id, article: value.to_string() },
+            ListField::Typ => vec![Edit::SetArticle { sheet, device: d.id, article: value.to_string() }],
             ListField::Bezeichnung => {
-                d.text(&Field::Desc).ok_or_else(|| format!("Das Symbol von {} hat kein Feld «Bezeichnung».", tag()))?;
-                Edit::SetDeviceText { sheet, device: d.id, field: Field::Desc, text: value.to_string() }
+                let set = Edit::SetDeviceText { sheet, device: d.id, field: Field::Desc, text: value.to_string() };
+                if d.text(&Field::Desc).is_some() {
+                    vec![set]
+                } else if value.is_empty() {
+                    vec![]
+                } else {
+                    // the symbol has no field «Bezeichnung»: it gets one below the tag
+                    let (size, at) = match d.text(&Field::Tag).and_then(|t| t.at.map(|at| (t.size, at))) {
+                        Some((size, at)) => (size.max(8.0), [at[0], at[1] - size.max(8.0) - 2.0]),
+                        None => {
+                            let frame = d.frame.or(d.bbox).ok_or_else(|| format!("Das Symbol von {} hat kein Feld «Bezeichnung».", tag()))?;
+                            (10.0, [frame[0], frame[1] - 12.0])
+                        }
+                    };
+                    vec![Edit::AddFields { sheet, view: d.id, fields: vec![NewField { field: Field::Desc, at, size }] }, set]
+                }
             }
             ListField::Klemme => {
                 let pin = d.pins.first().ok_or_else(|| format!("{} hat keinen Anschluss.", tag()))?;
-                Edit::SetPinName { sheet, pin: pin.id, name: value.to_string() }
+                vec![Edit::SetPinName { sheet, pin: pin.id, name: value.to_string() }]
             }
             f => return Err(format!("«{}» steht im Kabel, nicht auf dem Blatt.", f.label())),
         })

@@ -18,7 +18,7 @@ impl Rng {
 
 fn main() {
     let a: Vec<String> = std::env::args().collect();
-    let mut w = kxcore::Workspace::open(std::path::Path::new(&a[1]));
+    let mut w = kxcore::Workspace::open_ewf(std::path::Path::new(&a[1]));
     let pages: Vec<i64> = w.doc.session.as_ref().unwrap().page_list().iter().map(|p| p.0).collect();
     let (mut t_items, mut t_model, mut t_grid, mut t_lin, mut t_near) = (Duration::ZERO, Duration::ZERO, Duration::ZERO, Duration::ZERO, Duration::ZERO);
     let (mut worst, mut prims, mut probes, mut found, mut differ) = ((Duration::ZERO, 0i64, 0usize), 0usize, 0usize, 0usize, 0usize);

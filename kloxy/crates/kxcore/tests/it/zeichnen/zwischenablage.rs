@@ -189,7 +189,7 @@ fn a_new_selection_starts_a_new_nudge_step() {
 #[test]
 fn switching_the_schema_keeps_the_clipboard_and_is_refused_while_the_ai_is_busy() {
     let proj = work_copy("switch");
-    let mut w = Workspace::open(proj.path());
+    let mut w = Workspace::open_ewf(proj.path());
     select_any_device(&mut w, PAGE);
     assert!(exec(&mut w, "edit.copy").ok);
     assert!(w.clip_info().is_some());
@@ -203,7 +203,7 @@ fn switching_the_schema_keeps_the_clipboard_and_is_refused_while_the_ai_is_busy(
     assert!(w.switch_blocker().is_none());
     // switch: the clipboard comes along, the session stays
     let proj = work_copy("switch2");
-    let other = Workspace::open(proj.path());
+    let other = Workspace::open_ewf(proj.path());
     w.replace_with(other);
     assert!(w.clip_info().is_some(), "the clipboard stays");
     assert!(w.ai.sessions.iter().any(|s| s.id == sid), "idle AI sessions stay");

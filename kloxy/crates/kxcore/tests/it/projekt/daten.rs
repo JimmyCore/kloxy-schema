@@ -18,7 +18,7 @@ fn ev(kind: &str, page: i64, x: f64, y: f64) -> InputEv {
 
 fn open(tag: &str) -> (Workspace, kxtest::Projekt) {
     let proj = work_copy(tag);
-    let w = Workspace::open(proj.path());
+    let w = Workspace::open_ewf(proj.path());
     assert!(w.doc.is_open(), "{:?}", w.doc.error);
     (w, proj)
 }
@@ -31,7 +31,7 @@ fn work_copy_a3(tag: &str) -> kxtest::Projekt {
 /// Foreign data (Schema_A3): for the tests the Mehrzweckhalle cannot express yet.
 fn open_a3(tag: &str) -> (Workspace, kxtest::Projekt) {
     let proj = work_copy_a3(tag);
-    let w = Workspace::open(proj.path());
+    let w = Workspace::open_ewf(proj.path());
     assert!(w.doc.is_open(), "{:?}", w.doc.error);
     (w, proj)
 }
@@ -391,10 +391,10 @@ fn settings_read_and_write_the_project_header() {
 fn settings_survive_save_and_reopen() {
     let proj = work_copy("set-save");
     let path = proj.path().to_path_buf();
-    let mut w = Workspace::open(&path);
+    let mut w = Workspace::open_ewf(&path);
     assert!(projdata::proj_settings(&mut w, Some("norm=IEC 61346;blattzahl=300")).ok);
     w.save().unwrap();
-    let w2 = Workspace::open(&path);
+    let w2 = Workspace::open_ewf(&path);
     let s = w2.doc.project_settings();
     assert_eq!((s.norm.as_str(), s.max_pages), ("IEC 61346", 300));
 }
@@ -443,7 +443,7 @@ fn commands_need_an_open_schema() {
 fn save_as_keeps_going_when_the_extras_cannot_be_copied_and_spares_a_sibling_of_the_other_kind() {
     let proj = work_copy("saveas2");
     let orig = proj.path().to_path_buf();
-    let mut w = Workspace::open(&orig);
+    let mut w = Workspace::open_ewf(&orig);
     // Sperre, damit es Zusatzdaten gibt
     select_device(&mut w, 102);
     assert!(exec(&mut w, "mod.protect").ok);
@@ -462,7 +462,7 @@ fn save_as_keeps_going_when_the_extras_cannot_be_copied_and_spares_a_sibling_of_
     assert!(!w.flags().dirty);
     // Ziel B: neben dem Ziel liegt ein gleichnamiges .ewd mit eigenen Zusatzdaten: die bleiben
     let proj = work_copy("saveas3");
-    let (mut w, b) = (Workspace::open(proj.path()), parent.join("KopieB.ewf"));
+    let (mut w, b) = (Workspace::open_ewf(proj.path()), parent.join("KopieB.ewf"));
     let sibling_dir = parent.join("KopieB.kx");
     std::fs::create_dir_all(&sibling_dir).unwrap();
     std::fs::write(sibling_dir.join("sperren.json"), "{\"pages\":{}}").unwrap();
@@ -476,7 +476,7 @@ fn save_as_keeps_going_when_the_extras_cannot_be_copied_and_spares_a_sibling_of_
 fn save_as_inside_the_schematic_itself_is_refused() {
     let proj = work_copy("saveas-inside");
     let orig = proj.path().to_path_buf();
-    let mut w = Workspace::open(&orig);
+    let mut w = Workspace::open_ewf(&orig);
     let inside = orig.join("Kopie.ewf");
     let r = kxcore::exec_arg(&mut w, "file.saveas", Some(inside.to_str().unwrap()));
     assert!(!r.ok, "{}", r.message);

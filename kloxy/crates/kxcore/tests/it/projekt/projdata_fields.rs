@@ -6,9 +6,9 @@ use kxsdk::project::sidecar::{Attribute, Target};
 /// A converted sample next to its original, both open.
 fn pair(tag: &str) -> (Workspace, Workspace, kxtest::Projekt) {
     let p = kxtest::Projekt::mehrzweckhalle(tag);
-    let mut ewf = Workspace::open(p.path());
+    let mut ewf = Workspace::open_ewf(p.path());
     assert!(exec(&mut ewf, "file.tokloxy").ok);
-    let k = Workspace::open(&p.path().with_extension("kxs"));
+    let k = Workspace::open_ewf(&p.path().with_extension("kxs"));
     (ewf, k, p)
 }
 
@@ -84,7 +84,7 @@ fn project_attributes_with_a_free_field_are_written_into_every_sheet_as_on_the_o
     assert_eq!(fields(&k), after);
     // kept by saving
     assert!(exec(&mut k, "file.save").ok);
-    let again = Workspace::open(&p.path().with_extension("kxs"));
+    let again = Workspace::open_ewf(&p.path().with_extension("kxs"));
     assert_eq!(attributes(&again), attributes(&k));
     assert_eq!(fields(&again), after);
 }

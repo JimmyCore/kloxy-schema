@@ -12,7 +12,7 @@ fn work_copy_a3(tag: &str) -> kxtest::Projekt {
 
 fn open_a3(tag: &str) -> (Workspace, kxtest::Projekt) {
     let proj = work_copy_a3(tag);
-    let w = Workspace::open(proj.path());
+    let w = Workspace::open_ewf(proj.path());
     assert!(w.doc.is_open(), "{:?}", w.doc.error);
     (w, proj)
 }
@@ -111,7 +111,7 @@ fn module_patterns_are_kept_in_the_sidecar_without_an_undo_step() {
     assert!(!w.flags().can_undo);
     // a project opened again reads the patterns again (empty now)
     w.save().unwrap();
-    let again = Workspace::open(w.doc.path.as_ref().unwrap());
+    let again = Workspace::open_ewf(w.doc.path.as_ref().unwrap());
     assert!(again.doc.kp.as_ref().map(|k| k.controllers.is_empty()).unwrap_or(false));
 }
 

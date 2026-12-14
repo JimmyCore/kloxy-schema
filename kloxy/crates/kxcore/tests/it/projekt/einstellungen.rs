@@ -160,7 +160,7 @@ fn app_settings_command_works_without_a_schema() {
 fn grid_width_from_the_settings_rules_the_snapping() {
     let (_g, _dir) = guard("grid");
     let proj = work_copy("settings-grid");
-    let mut w = Workspace::open(proj.path());
+    let mut w = Workspace::open_ewf(proj.path());
     assert!(exec(&mut w, "tool.line").ok);
     assert!(exec(&mut w, "view.track").ok, "Fang-Spur aus: nur das Raster zählt");
     let zero = w.doc.session.as_ref().unwrap().doc(102).unwrap().header().zero;
@@ -202,7 +202,7 @@ fn grid_width_from_the_settings_rules_the_snapping() {
 fn snapping_to_device_pins_can_be_switched_off() {
     let (_g, _dir) = guard("pins");
     let proj = work_copy("settings-pins");
-    let mut w = Workspace::open(proj.path());
+    let mut w = Workspace::open_ewf(proj.path());
     assert!(exec(&mut w, "tool.line").ok);
     assert!(exec(&mut w, "view.track").ok);
     let pins: Vec<[f64; 2]> =
@@ -233,7 +233,7 @@ fn snapping_to_device_pins_can_be_switched_off() {
 fn pasted_devices_keep_their_tag_when_new_tags_are_switched_off() {
     let (_g, _dir) = guard("retag");
     let proj = work_copy_a3("settings-retag");
-    let mut w = Workspace::open(proj.path());
+    let mut w = Workspace::open_ewf(proj.path());
     // ein Gerät unter dem Zeiger wählen und kopieren
     let items = w.doc.page_items(12);
     let p = items.iter().find_map(|it| match (&it.prim, it.obj) {
@@ -265,7 +265,7 @@ fn pasted_devices_keep_their_tag_when_new_tags_are_switched_off() {
 /// Zwei Leitungen als T: die zweite endet in der Mitte der ersten. Ergebnis: Zahl der neuen Verbindungspunkte.
 fn t_junction(tag: &str) -> usize {
     let proj = work_copy(tag);
-    let mut w = Workspace::open(proj.path());
+    let mut w = Workspace::open_ewf(proj.path());
     let p0 = count_kind(&w, 102, "Point");
     assert!(exec(&mut w, "tool.line").ok);
     w.input(ev("down", 102, 120.0, 80.0));
@@ -366,7 +366,7 @@ fn dot_on_wire(w: &Workspace, page: i64) -> Option<([f64; 2], usize, usize)> {
 fn rubber_band_around_a_dot_leaves_the_wire_alone() {
     let (_g, _dir) = guard("rubber");
     let proj = work_copy("settings-rubber");
-    let mut w = Workspace::open(proj.path());
+    let mut w = Workspace::open_ewf(proj.path());
     let (page, (p, wire, dot)) = [101, 102, 103, 104, 105].into_iter().find_map(|pg| dot_on_wire(&w, pg).map(|d| (pg, d))).expect("ein Punkt auf einer Leitung im Beispiel");
     let band = |w: &mut Workspace, from: f64, to: f64| {
         w.input(ev("down", page, p[0] + from, p[1] - 8.0));

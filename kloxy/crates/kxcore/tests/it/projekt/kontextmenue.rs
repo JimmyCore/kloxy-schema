@@ -17,7 +17,7 @@ const POWER: i64 = 102;
 fn open(tag: &str) -> (Workspace, (kxtest::Projekt, kxcore::projdata::CompanyDirHere)) {
     let proj = kxtest::Projekt::mehrzweckhalle(&format!("context-{tag}"));
     let firma = kxcore::projdata::CompanyDirHere::enter(proj.firma());
-    let w = Workspace::open(proj.path());
+    let w = Workspace::open_ewf(proj.path());
     assert!(w.doc.is_open(), "{:?}", w.doc.error);
     (w, (proj, firma))
 }
@@ -512,7 +512,7 @@ fn folders_tree_is_kept_next_to_the_schema_and_follows_the_pages() {
     assert!(!w.flags().can_undo && !w.flags().dirty);
     // a project opened anew reads the same folders
     let path = w.doc.path.clone().unwrap();
-    let mut w2 = Workspace::open(&path);
+    let mut w2 = Workspace::open_ewf(&path);
     assert_eq!(w2.doc.folders_tree().roots.len(), 5);
 }
 

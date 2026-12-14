@@ -41,7 +41,7 @@ fn a_pump_type_offers_its_fault_contact_under_the_pumps_tag() {
     kxcore::settings::update(&json!({ "paths": { "company_dir": firma.display().to_string() } })).unwrap();
     kxsdk::library::electrical::create_electro_library(&firma).unwrap();
     Catalog::open(&firma.join("Katalog")).save_device_type(pump_type(), None, &Author("Test".into()), "neu").unwrap();
-    let mut w = Workspace::open(p.path());
+    let mut w = Workspace::open_ewf(p.path());
     assert!(w.doc.is_open(), "{:?}", w.doc.error);
     let (motor, tag) = {
         let m = w.doc.session.as_ref().unwrap().model(102).unwrap();

@@ -7,7 +7,7 @@ use kxsdk::project::solution::{Choice, Fact};
 use std::path::{Path, PathBuf};
 
 fn open(path: &Path) -> Workspace {
-    let w = Workspace::open(path);
+    let w = Workspace::open_ewf(path);
     assert!(w.doc.is_open(), "{:?}", w.doc.error);
     w
 }

@@ -105,6 +105,15 @@ impl Workspace {
         Workspace::open_session(path, twin_error)
     }
 
+    /// Opens what the path is, whatever the switch says: an EWF project or sheet as an EWF session, never as its twin.
+    #[doc(hidden)]
+    pub fn open_ewf(path: &Path) -> Workspace {
+        if kxadapter::ewf::is_kxs(path) {
+            return Workspace::open_kxs(path);
+        }
+        Workspace::open_session(path, None)
+    }
+
     /// The document opened again from disk as the kind it is now: a twin stays a twin, an EWF project stays an EWF
     /// session whatever the switch says, a kloxy project stays one. For restoring versions and revisions.
     pub(crate) fn reopen(&self) -> Workspace {
@@ -242,7 +251,7 @@ impl Workspace {
     /// The page the UI shows: commands without a selection act on it.
     pub fn set_view_page(&mut self, num: i64) {
         self.view.set_page(num);
-        if self.view.selection().is_empty() && self.doc.session.as_ref().and_then(|s| s.doc(num)).is_some() {
+        if self.view.selection().is_empty() && self.doc.page_nums().contains(&num) {
             self.view.set_sel_page(num);
         }
     }

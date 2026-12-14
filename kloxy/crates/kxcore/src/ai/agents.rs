@@ -275,6 +275,6 @@ impl Workspace {
 
 impl Document {
     fn project_key(&self) -> Option<String> {
-        self.path.as_ref().map(|p| p.to_string_lossy().to_string())
+        self.project_path().map(|p| p.to_string_lossy().to_string())
     }
 }

@@ -27,7 +27,7 @@ fn terminal_wire(w: &Workspace, list: &kxdocs::lists::ListData) -> Option<(i64, 
 #[test]
 fn the_terminal_plan_follows_a_wire_drawn_on_the_sheet() {
     let p = kxtest::Projekt::mehrzweckhalle("kxcore-grid-follow");
-    let mut w = Workspace::open(p.path());
+    let mut w = Workspace::open_ewf(p.path());
     assert!(w.doc.is_open(), "{:?}", w.doc.error);
     let wired = w.doc.table_data("klemmen").unwrap();
     let (page, terminal, wires, path) = terminal_wire(&w, &wired).expect("the sample has a terminal wired to a device");
@@ -62,7 +62,7 @@ fn column_paste(d: &kxdocs::lists::ListData, field: ListField, values: impl Fn(u
 #[test]
 fn pasting_forty_article_numbers_is_one_undo_step() {
     let p = kxtest::Projekt::mehrzweckhalle("kxcore-grid-paste");
-    let mut w = Workspace::open(p.path());
+    let mut w = Workspace::open_ewf(p.path());
     // the sample has a dozen devices: its device sheets copied until the list has 40 rows
     let sheets: Vec<i64> = w.doc.table_data("geraete").unwrap().refs.iter().map(|r| r.page).collect::<std::collections::BTreeSet<_>>().into_iter().collect();
     for round in 0..4 {
@@ -89,7 +89,7 @@ fn pasting_forty_article_numbers_is_one_undo_step() {
 #[test]
 fn a_paste_with_a_cell_that_cannot_be_set_changes_nothing_and_names_the_cell() {
     let p = kxtest::Projekt::mehrzweckhalle("kxcore-grid-refuse");
-    let mut w = Workspace::open(p.path());
+    let mut w = Workspace::open_ewf(p.path());
     let before = w.doc.table_data("klemmen").unwrap();
     // an empty terminal number among valid ones
     let mut cells = column_paste(&before, ListField::Klemme, |i| format!("{}", 70 + i), 5);
@@ -116,7 +116,7 @@ fn a_paste_with_a_cell_that_cannot_be_set_changes_nothing_and_names_the_cell() {
 #[test]
 fn a_cell_of_a_locked_device_changes_its_data_but_not_its_shape() {
     let p = kxtest::Projekt::mehrzweckhalle("kxcore-grid-locked");
-    let mut w = Workspace::open(p.path());
+    let mut w = Workspace::open_ewf(p.path());
     let before = w.doc.table_data("geraete").unwrap();
     let row = before.refs.iter().find(|r| !r.syms.is_empty()).expect("a device row").clone();
     let sheet = w.doc.session.as_ref().unwrap().model(row.page).unwrap();

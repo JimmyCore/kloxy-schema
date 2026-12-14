@@ -61,7 +61,7 @@ fn main() {
     // wie beim Programmstart: die eigene Elektro-Bibliothek im Firmenordner (des Prüfprofils) anlegen
     kxcore::symbols::ensure_own_libraries();
     let p = kxtest::Projekt::mehrzweckhalle("alltag");
-    let mut w = Workspace::open(p.path());
+    let mut w = Workspace::open_ewf(p.path());
     assert!(w.info().error.is_none(), "{:?}", w.info().error);
     let seen = findings(&mut w);
     println!("Ausgang: {} Blätter, {} Befunde", w.info().pages.len(), seen.len());
@@ -242,7 +242,7 @@ fn main() {
     let f0 = findings(&mut pr.w);
     let r = pr.w.save();
     pr.step("speichern", r.is_ok(), &format!("{r:?}"));
-    let mut w2 = Workspace::open(p.path());
+    let mut w2 = Workspace::open_ewf(p.path());
     let c1 = counts(&mut w2);
     let f1 = findings(&mut w2);
     let diff: Vec<_> = c0.iter().zip(&c1).filter(|(a, b)| a != b).collect();

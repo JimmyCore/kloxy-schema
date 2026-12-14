@@ -49,7 +49,7 @@ fn select_device(w: &mut Workspace, page: i64, tag: &str) {
 #[test]
 fn net_inserts_rails_with_one_undo_step_and_refuses_a_second_time() {
     let proj = work_copy("net");
-    let mut w = Workspace::open(proj.path());
+    let mut w = Workspace::open_ewf(proj.path());
     let page = page_for_rails(&mut w);
     let (n0, b0) = (count(&w, page), bytes(&mut w, page));
     let r = insert::insert_net(&mut w, Some("3L + N + PE"));
@@ -76,7 +76,7 @@ fn net_inserts_rails_with_one_undo_step_and_refuses_a_second_time() {
 #[test]
 fn own_net_roundtrip_saves_the_page_and_inserts_it_elsewhere() {
     let proj = work_copy("ownnet");
-    let mut w = Workspace::open(proj.path());
+    let mut w = Workspace::open_ewf(proj.path());
     let page = page_for_rails(&mut w);
     assert!(insert::insert_net(&mut w, Some("3L + PE")).ok);
     // Auswahl leer: ganzes Blatt ohne Formular speichern
@@ -105,7 +105,7 @@ fn own_net_roundtrip_saves_the_page_and_inserts_it_elsewhere() {
 #[test]
 fn kit_plan_then_apply_sets_wires_devices_terminals_as_one_step() {
     let proj = work_copy("kit");
-    let mut w = Workspace::open(proj.path());
+    let mut w = Workspace::open_ewf(proj.path());
     let page = page_for_rails(&mut w);
     let (n0, b0) = (count(&w, page), bytes(&mut w, page));
     // Wahl prüft nur
@@ -144,7 +144,7 @@ fn kit_plan_then_apply_sets_wires_devices_terminals_as_one_step() {
 #[test]
 fn a_motor_kit_runs_a_cable_from_the_terminals_to_the_motor() {
     let proj = work_copy("kitkabel");
-    let mut w = Workspace::open(proj.path());
+    let mut w = Workspace::open_ewf(proj.path());
     let page = page_for_rails(&mut w);
     let on_page = |w: &mut Workspace| kxcore::terms::cable_cores(w).into_iter().filter(|c| c.page == page).collect::<Vec<_>>();
     let before = on_page(&mut w).len();
@@ -170,7 +170,7 @@ fn a_motor_kit_runs_a_cable_from_the_terminals_to_the_motor() {
 #[test]
 fn kit_is_refused_on_principle_sheets() {
     let proj = work_copy("kitno");
-    let mut w = Workspace::open(proj.path());
+    let mut w = Workspace::open_ewf(proj.path());
     let p = w.info().pages.iter().find(|p| p.kind == "prinzip").map(|p| p.num).unwrap();
     w.view.set_sel_page(p);
     assert!(!insert::insert_kit(&mut w, Some("Abgang 1~")).ok);
@@ -180,7 +180,7 @@ fn kit_is_refused_on_principle_sheets() {
 #[test]
 fn date_text_opens_text_tool_or_inserts_at_a_point() {
     let proj = work_copy("date");
-    let mut w = Workspace::open(proj.path());
+    let mut w = Workspace::open_ewf(proj.path());
     let page = elektro_pages(&w)[0];
     w.view.set_sel_page(page);
     let d = insert::date_text(&w, page);
@@ -203,7 +203,7 @@ fn date_text_opens_text_tool_or_inserts_at_a_point() {
 #[test]
 fn macro_save_and_insert_gives_new_tags_with_one_undo_step() {
     let proj = work_copy("macro");
-    let mut w = Workspace::open(proj.path());
+    let mut w = Workspace::open_ewf(proj.path());
     select_device(&mut w, 102, "-102M2");
     let dir = std::env::temp_dir().join(format!("kxcore-insert-macros-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
@@ -233,7 +233,7 @@ fn macro_save_and_insert_gives_new_tags_with_one_undo_step() {
 #[test]
 fn swap_replaces_the_device_keeping_tag_with_one_undo_step() {
     let proj = work_copy("swap");
-    let mut w = Workspace::open(proj.path());
+    let mut w = Workspace::open_ewf(proj.path());
     select_device(&mut w, 102, "-102M2");
     let (n0, b0) = (count(&w, 102), bytes(&mut w, 102));
     let cands = insert::swap_candidates(&mut w, "", false, 80);
@@ -257,7 +257,7 @@ fn swap_replaces_the_device_keeping_tag_with_one_undo_step() {
 #[test]
 fn swap_reports_problems_without_changing_anything() {
     let proj = work_copy("swapno");
-    let mut w = Workspace::open(proj.path());
+    let mut w = Workspace::open_ewf(proj.path());
     // nichts gewählt
     assert!(!insert::swap(&mut w, Some("ETM017")).ok);
     select_device(&mut w, 102, "-102M2");
@@ -281,7 +281,7 @@ fn swap_reports_problems_without_changing_anything() {
 fn kit_tool_previews_under_the_pointer_places_on_click_and_esc_ends_it() {
     use kxcore::{InputEv, Tool};
     let proj = work_copy("kittool");
-    let mut w = Workspace::open(proj.path());
+    let mut w = Workspace::open_ewf(proj.path());
     let page = page_for_rails(&mut w);
     w.view.set_sel_page(page);
     let (n0, b0) = (count(&w, page), bytes(&mut w, page));
@@ -307,7 +307,7 @@ fn kit_tool_previews_under_the_pointer_places_on_click_and_esc_ends_it() {
 #[test]
 fn a_net_leads_onward_only_to_a_later_sheet_with_that_net() {
     let _p = kxtest::Projekt::mehrzweckhalle("insert-last");
-    let mut w = Workspace::open(_p.path());
+    let mut w = Workspace::open_ewf(_p.path());
     let breaks = |w: &Workspace, page: i64| w.doc.session.as_ref().unwrap().model(page).unwrap().devices.iter().filter(|d| d.class == kxmodel::Class::Break).count();
     let lone = |w: &mut Workspace, pages: &[i64]| -> Vec<String> {
         w.doc

@@ -21,7 +21,7 @@ fn open(tag: &str) -> Option<Workspace> {
     let dst = dir.join("Mehrzweckhalle_Nord.ewf");
     copy_dir(&src, &dst);
     let _ = std::fs::copy(src.with_extension("kx.json"), dst.with_extension("kx.json"));
-    let mut w = Workspace::open(&dst);
+    let mut w = Workspace::open_ewf(&dst);
     // Grundlage legen, wie der Kern-Thread nach dem Öffnen
     w.follow_pending();
     Some(w)

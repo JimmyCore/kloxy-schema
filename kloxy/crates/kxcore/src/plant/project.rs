@@ -132,8 +132,7 @@ impl Document {
                 return rows.clone();
             }
         }
-        let plant = self.plant();
-        let out = self.session.as_mut().map(|s| lists::nav(s, &plant)).unwrap_or_default();
+        let out = lists::nav_info(&self.nav_full());
         self.lists.nav = Some((self.gen, out.clone()));
         out
     }
@@ -146,9 +145,49 @@ impl Document {
             }
         }
         let plant = self.plant();
-        let out = self.session.as_mut().map(|s| lists::problems(s, &plant)).unwrap_or_default();
+        let out = self.problem_list(&plant);
         self.lists.problems = Some((self.gen, out.clone()));
         out
+    }
+
+    /// The navigator picture of the project with device numbers, on either store. Empty without a project.
+    pub(crate) fn nav_full(&mut self) -> Vec<kxsdk::plant::navigator::NavRow> {
+        if !self.has_project() {
+            return vec![];
+        }
+        let plant = self.plant();
+        let Ok(chan) = self.chan_report() else { return vec![] };
+        let index = kxmodel::ProjectIndex::build(self.sheet_models().into_iter().map(|(_, n, m)| (n, m)).collect());
+        let devices = self.devices();
+        // the views of the project: which cabinet list holds a placement (or its main symbol)
+        let views = if self.session.is_some() { None } else { self.with_schematic(|s| s.cabinets()) };
+        let places: std::collections::HashMap<i64, String> = self.page_nums().into_iter().filter_map(|n| Some((n, self.book()?.head(self.sheet_id(n)?)?.place))).collect();
+        let this = &*self;
+        let listing = |sym: kxmodel::PlacementId| match (&this.session, &views) {
+            (Some(s), _) => s.cabinet_listing(sym),
+            (None, Some(v)) => {
+                let master = devices.placement(sym).and_then(|p| p.master).unwrap_or(sym);
+                v.views.iter().find(|view| view.list.iter().any(|c| matches!(c, kxmodel::CabSlot::Device(id) if *id == sym || *id == master))).map(|view| view.place.clone())
+            }
+            _ => None,
+        };
+        let src = kxsdk::plant::navigator::NavSource {
+            index: &index,
+            devices: &devices,
+            tag_of: Box::new(|sym, page| this.tag_of(sym, page)),
+            cabinet_listing: Box::new(listing),
+            page_place: Box::new(|page| places.get(&page).cloned()),
+        };
+        kxsdk::plant::navigator::build_from(&src, &plant, &chan, &[])
+    }
+
+    /// Findings of the project on either store: connection check, sheet layout, plant model against the schematic.
+    fn problem_list(&mut self, plant: &PlantModel) -> Vec<Problem> {
+        let found = self.connection_findings().unwrap_or_default();
+        let sheets = self.sheet_models();
+        let refs: Vec<(i64, &kxmodel::Sheet)> = sheets.iter().map(|(_, n, m)| (*n, &**m)).collect();
+        let store = if self.has_project() { self.store() } else { None };
+        lists::problems_over(found, &refs, store, plant)
     }
 
     /// Field devices (motors, pumps, sensors, actuators) the field feeder can place.

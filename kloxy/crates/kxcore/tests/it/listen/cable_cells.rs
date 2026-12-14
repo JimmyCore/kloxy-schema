@@ -25,9 +25,9 @@ fn cell(d: &ListData, tag: &str, field: ListField, value: &str) -> CellSet {
 fn the_data_of_a_cable_is_set_in_the_cable_list_of_a_kloxy_project_and_not_offered_in_ewf() {
     let _einst = kxcore::settings::SettingsHere::enter();
     let p = kxtest::Projekt::mehrzweckhalle("cable-cells");
-    let mut ewf = Workspace::open(p.path());
+    let mut ewf = Workspace::open_ewf(p.path());
     assert!(exec(&mut ewf, "file.tokloxy").ok);
-    let mut k = Workspace::open(&p.path().with_extension("kxs"));
+    let mut k = Workspace::open_ewf(&p.path().with_extension("kxs"));
     assert!(k.doc.kloxy.is_some(), "{:?}", k.doc.error);
     k.doc.list_row_add(KIND, &NewRow { page: 104, ..NewRow::default() }).expect("a cable without a symbol");
     let before = k.doc.list_data(KIND).unwrap();

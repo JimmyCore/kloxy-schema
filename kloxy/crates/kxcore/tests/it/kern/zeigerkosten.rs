@@ -32,7 +32,7 @@ fn pct(v: &mut [u64], p: f64) -> u64 {
 #[ignore]
 fn core_cost_per_move_with_3000_objects() {
     let proj = work_copy("move");
-    let mut w = Workspace::open(proj.path());
+    let mut w = Workspace::open_ewf(proj.path());
     let page = 102; // Leistungsteil Ventilatoren
     let n0 = w.doc.session.as_ref().unwrap().doc(page).unwrap().objects.len();
     let st = kxewf::session::default_line_style();

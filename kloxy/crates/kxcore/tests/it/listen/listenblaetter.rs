@@ -17,7 +17,7 @@ fn ev(kind: &str, page: i64, x: f64, y: f64) -> InputEv {
 
 fn open(tag: &str) -> (Workspace, kxtest::Projekt) {
     let proj = work_copy(tag);
-    let w = Workspace::open(proj.path());
+    let w = Workspace::open_ewf(proj.path());
     assert!(w.doc.is_open(), "{:?}", w.doc.error);
     (w, proj)
 }
@@ -25,7 +25,7 @@ fn open(tag: &str) -> (Workspace, kxtest::Projekt) {
 /// Foreign data (Schema_A3): only for the list sheets of another program, which the sample cannot show.
 fn open_a3(tag: &str) -> (Workspace, kxtest::Projekt) {
     let proj = kxtest::Projekt::schema_a3(&format!("lists-{tag}"));
-    let w = Workspace::open(proj.path());
+    let w = Workspace::open_ewf(proj.path());
     assert!(w.doc.is_open(), "{:?}", w.doc.error);
     (w, proj)
 }
@@ -313,7 +313,9 @@ fn list_data_and_csv() {
     assert!(an.rows.len() >= pages(&w).len(), "mindestens eine Zeile je Blatt");
     let io = w.doc.list_data("eingabe").unwrap();
     assert_eq!(io.headers[0], "Anlage");
-    assert!(w.doc.list_data("inhalt").is_err(), "Listenobjekte haben keine eigenen Daten");
+    let toc = w.doc.list_data("inhalt").unwrap();
+    assert_eq!(toc.headers[0], "Blatt");
+    assert_eq!(toc.rows.len(), pages(&w).len(), "the contents list every sheet");
     assert!(w.doc.list_data("gibtesnicht").is_err());
 
     let dir = kxtest::Temp::new("lists-csv");
@@ -468,4 +470,20 @@ fn a_table_sheet_saved_and_undone_can_be_written_again() {
     w.save().unwrap();
     let again = w.list_write("geraete").unwrap();
     assert_eq!(again.pages, o.pages);
+}
+
+#[test]
+fn the_table_of_contents_is_a_table_sheet_on_a_kloxy_project() {
+    let _settings = kxcore::settings::SettingsHere::enter();
+    crate::projekt::twin::switch(true);
+    let p = kxtest::Projekt::mehrzweckhalle("lists-contents");
+    let _firma = kxcore::projdata::CompanyDirHere::enter(p.firma());
+    let mut w = Workspace::open(p.path());
+    assert!(w.doc.kloxy.is_some(), "{:?}", w.doc.error);
+    let before = w.doc.page_nums().len();
+    let out = w.list_add_sheet("inhalt", None, None, None).unwrap_or_else(|e| panic!("inhalt: {e}"));
+    assert_eq!(w.doc.page_nums().len(), before + 1);
+    let on_sheet: Vec<String> = w.doc.model(out.page).expect("the new sheet").texts.iter().map(|t| t.text.clone()).collect();
+    let title = w.info().pages.iter().find(|pg| pg.num == 102).map(|pg| pg.title.clone()).unwrap_or_default();
+    assert!(!title.is_empty() && on_sheet.iter().any(|t| t.contains(&title)), "the contents name the title of sheet 102: {title} in {on_sheet:?}");
 }

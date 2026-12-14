@@ -402,7 +402,7 @@ impl Workspace {
                     return;
                 }
                 // PLC symbols are devices: on a principle sheet they would be a mere picture (no tag, no reference, no card)
-                if kxsdk::library::plc::is_plc_symbol(&id) && self.doc.session.as_ref().is_some_and(|s| s.is_principle_sheet(ev.page)) {
+                if kxsdk::library::plc::is_plc_symbol(&id) && self.doc.is_principle_sheet(ev.page) {
                     self.set_message(format!(
                         "Nicht gesetzt: Blatt {} ist ein Prinzipschema. SPS-Karten und Kanal-Boxen gehören auf ein Elektroblatt (dort werden sie Geräte mit Kennzeichen und Verweis).",
                         ev.page

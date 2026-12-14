@@ -11,7 +11,7 @@ fn an_accepted_offer_becomes_an_order_and_a_later_change_a_change_order() {
     let p = kxtest::Projekt::mehrzweckhalle("kxcore-orders");
     let firma = p.firma();
     let _here = kxcore::projdata::CompanyDirHere::enter(firma.clone());
-    let mut w = Workspace::open(p.path());
+    let mut w = Workspace::open_ewf(p.path());
     assert!(w.project_create().ok);
     let key = w.address_book_set("", BookCompany { company: Company { name: "Gemeinde Nord".into(), ..Company::default() }, ..BookCompany::default() }).unwrap().key;
     assert!(w.project_party_add(PartyRole::Client, &key, &[]).ok);

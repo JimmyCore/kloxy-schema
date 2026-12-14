@@ -29,7 +29,7 @@ fn symbols_are_linked_to_devices_and_devices_show_terminals_elsewhere() {
     let firma = p.firma();
     kxcore::settings::update(&json!({ "paths": { "company_dir": firma.display().to_string() } })).unwrap();
     kxsdk::library::electrical::create_electro_library(&firma).unwrap();
-    let mut w = Workspace::open(p.path());
+    let mut w = Workspace::open_ewf(p.path());
     assert!(w.doc.is_open(), "{:?}", w.doc.error);
     w.doc.session.as_mut().unwrap().ensure_loaded(101).unwrap();
 

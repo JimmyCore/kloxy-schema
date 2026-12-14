@@ -288,7 +288,7 @@ fn a_rotated_device_bound_into_a_wire_survives_save_and_reopen() {
     let target = orig.parent().unwrap().join("Kopie_placeroundtrip.ewf");
     let r = exec_arg(&mut w, "file.saveas", Some(target.to_str().unwrap()));
     assert!(r.ok, "{}", r.message);
-    let mut w2 = Workspace::open(&target);
+    let mut w2 = Workspace::open_ewf(&target);
     assert!(w2.info().error.is_none(), "{:?}", w2.info().error);
     w2.doc.session.as_mut().unwrap().ensure_loaded(PAGE).unwrap();
     assert_eq!(count(&w2), count(&w), "same number of objects after opening");

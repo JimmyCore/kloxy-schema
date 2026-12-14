@@ -6,9 +6,9 @@ use kxcore::{exec, Workspace};
 /// The converted sample project opened as a kloxy schematic; hold the project as `_p`.
 fn kloxy(tag: &str) -> (Workspace, kxtest::Projekt) {
     let p = kxtest::Projekt::mehrzweckhalle(tag);
-    let mut ewf = Workspace::open(p.path());
+    let mut ewf = Workspace::open_ewf(p.path());
     assert!(exec(&mut ewf, "file.tokloxy").ok);
-    let k = Workspace::open(&p.path().with_extension("kxs"));
+    let k = Workspace::open_ewf(&p.path().with_extension("kxs"));
     assert!(k.doc.kloxy.is_some(), "{:?}", k.doc.error);
     (k, p)
 }
@@ -59,7 +59,7 @@ fn a_macro_saved_from_a_kloxy_schematic_is_inserted_with_a_new_tag_and_one_undo_
 fn an_ewd_macro_is_inserted_into_a_kloxy_schematic() {
     let _einst = kxcore::settings::SettingsHere::enter();
     let p = kxtest::Projekt::mehrzweckhalle("kxs-ewd");
-    let mut ewf = Workspace::open(p.path());
+    let mut ewf = Workspace::open_ewf(p.path());
     {
         let m = ewf.doc.model(102).unwrap();
         let ids = m.devices.iter().find(|d| d.tag() == "-102M2").expect("the motor").members.clone();
@@ -70,7 +70,7 @@ fn an_ewd_macro_is_inserted_into_a_kloxy_schematic() {
     let file = dir.join("Motor.ewd");
     assert!(file.is_file());
     assert!(exec(&mut ewf, "file.tokloxy").ok);
-    let mut k = Workspace::open(&p.path().with_extension("kxs"));
+    let mut k = Workspace::open_ewf(&p.path().with_extension("kxs"));
     k.view.set_sel_page(102);
     let before = devices(&k, 102);
     let r = insert::insert_macro(&mut k, Some(&format!("{}@600,200", file.display())));

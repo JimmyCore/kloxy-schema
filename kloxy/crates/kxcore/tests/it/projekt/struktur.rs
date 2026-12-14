@@ -13,7 +13,7 @@ fn work_copy(tag: &str) -> kxtest::Projekt {
 
 fn open(tag: &str) -> (Workspace, kxtest::Projekt) {
     let proj = work_copy(tag);
-    let w = Workspace::open(proj.path());
+    let w = Workspace::open_ewf(proj.path());
     assert!(w.info().error.is_none(), "{:?}", w.info().error);
     (w, proj)
 }
@@ -26,7 +26,7 @@ fn work_copy_a3(tag: &str) -> kxtest::Projekt {
 /// Foreign data (Schema_A3): for the tests the Mehrzweckhalle cannot express yet.
 fn open_a3(tag: &str) -> (Workspace, kxtest::Projekt) {
     let proj = work_copy_a3(tag);
-    let w = Workspace::open(proj.path());
+    let w = Workspace::open_ewf(proj.path());
     assert!(w.info().error.is_none(), "{:?}", w.info().error);
     (w, proj)
 }
@@ -152,7 +152,7 @@ fn change_plant_and_place_follows_the_devices_and_is_one_step() {
 fn levels_are_saved_in_the_plant_model_and_survive_reopening() {
     let proj = work_copy_a3("levels");
     let path = proj.path().to_path_buf();
-    let mut w = Workspace::open(&path);
+    let mut w = Workspace::open_ewf(&path);
     // the sample project has a plant =LC31.D2 at place +3E2
     let lv = w.doc.levels();
     assert_eq!(lv.plants.iter().map(|p| p.anl.as_str()).collect::<Vec<_>>(), vec!["LC31.D2"]);
@@ -189,7 +189,7 @@ fn levels_are_saved_in_the_plant_model_and_survive_reopening() {
 
     // still there after saving and reloading (sidecar on disk)
     w.save().unwrap();
-    let w2 = Workspace::open(&path);
+    let w2 = Workspace::open_ewf(&path);
     assert_eq!(w2.doc.levels().example, "==0200=LC31.D2++B2+3E2-K1");
 }
 
@@ -238,7 +238,7 @@ fn page_properties_change_title_index_plant_and_place_in_one_step() {
 fn sheet_kind_is_chosen_saved_and_follows_the_page() {
     let proj = work_copy("sheet-kind");
     let path = proj.path().to_path_buf();
-    let mut w = Workspace::open(&path);
+    let mut w = Workspace::open_ewf(&path);
     assert_eq!(w.info().pages.iter().find(|p| p.num == 102).unwrap().kind, "elektro");
     let r = w.sheet_kind_set(102, "prinzip").unwrap();
     assert_eq!(r.info.pages.iter().find(|p| p.num == 102).unwrap().kind, "prinzip");
@@ -251,7 +251,7 @@ fn sheet_kind_is_chosen_saved_and_follows_the_page() {
     assert!(!w.doc.kp.as_ref().unwrap().sheet_kinds.contains_key(&12));
     // saved and applied on opening
     w.save().unwrap();
-    let w2 = Workspace::open(&path);
+    let w2 = Workspace::open_ewf(&path);
     assert_eq!(w2.info().pages.iter().find(|p| p.num == 60).unwrap().kind, "prinzip");
     // back to automatic
     let mut w = w2;

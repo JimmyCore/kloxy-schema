@@ -39,7 +39,7 @@ fn the_agent_reads_and_edits_lists_in_its_proposal_and_exports_them() {
     let row = rows(&stk).iter().find(|r| r["syms"].as_array().unwrap().len() > 1).unwrap_or(&rows(&stk)[0]).clone();
     let (old_typ, n) = (row["cells"][0].as_str().unwrap().to_string(), row["syms"].as_array().unwrap().len());
     let (r, line) = w.ai_tool(z, "set_list_cells", &json!({ "field": "typ", "syms": row["syms"], "value": "PROBE-TYP-1" })).unwrap();
-    assert!(line.contains(&format!("{n} Geräten")), "{line} {r}");
+    assert!(line.contains(&format!("{n} Objekt")), "{line} {r}");
     assert!(w.proposal_open(), "Änderung liegt im Vorschlag");
     let ai = w.doc.proposal_placements();
     assert!(row["syms"].as_array().unwrap().iter().all(|s| ai.iter().any(|p| p.as_i64() == s.as_i64().unwrap())), "the grid shows the row in the AI colour: {ai:?}");
@@ -76,7 +76,7 @@ fn the_agent_reads_and_edits_lists_in_its_proposal_and_exports_them() {
     let d = rows(&dev)[0].clone();
     assert_eq!(d["cells"][3], "", "{d}");
     let (r, line) = w.ai_tool(z, "set_list_cells", &json!({ "field": "bezeichnung", "syms": d["syms"], "value": "Probe Bezeichnung" })).unwrap();
-    assert!(line.contains("Geräten"), "{line} {r}");
+    assert!(line.contains("Objekt"), "{line} {r}");
     assert!(w.proposal_open());
     let (hit, _) = w.ai_tool(z, "read_list", &json!({ "kind": "geraete", "query": "Probe Bezeichnung" })).unwrap();
     assert_eq!(hit["found"], 1, "{hit}");
@@ -104,7 +104,7 @@ fn the_agent_reads_and_edits_lists_in_its_proposal_and_exports_them() {
     let new: Vec<i64> = all_syms(&dev2).into_iter().filter(|s| !before.contains(s)).collect();
     assert_eq!(new.len(), 1, "ein neues Gerät: {new:?}");
     let (r, line) = w.ai_tool(z, "set_list_cells", &json!({ "field": "bezeichnung", "syms": new, "value": "Aussenfühler Nord" })).unwrap();
-    assert!(line.contains("1 Geräten"), "{line} {r}");
+    assert!(line.contains("1 Objekt"), "{line} {r}");
     assert!(w.proposal_open());
     let (hit, _) = w.ai_tool(z, "read_list", &json!({ "kind": "geraete", "query": "Aussenfühler Nord" })).unwrap();
     assert_eq!(hit["found"], 1, "{hit}");

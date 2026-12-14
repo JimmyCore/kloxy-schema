@@ -7,7 +7,7 @@ fn page_nums_lists_every_page_and_loaded_pages_only_the_loaded_ones() {
     assert!(Workspace::default().doc.page_nums().is_empty());
     assert!(Workspace::default().doc.loaded_pages().is_empty());
     let proj = kxtest::Projekt::mehrzweckhalle("document-pages");
-    let w = Workspace::open(proj.path());
+    let w = Workspace::open_ewf(proj.path());
     let all = w.doc.page_nums();
     let listed: Vec<i64> = w.doc.session.as_ref().unwrap().page_list().into_iter().map(|p| p.0).collect();
     assert_eq!(all, listed);

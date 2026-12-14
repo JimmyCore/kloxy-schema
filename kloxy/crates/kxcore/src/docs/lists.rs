@@ -240,10 +240,35 @@ impl Document {
 
     /// All list sheets of the schema and whether their rows suffice.
     pub fn list_overview(&self) -> ListOverview {
-        match self.session.as_ref() {
-            Some(s) => li::overview(s, self.kp.as_ref()),
-            None => ListOverview { sheets: vec![], stats: vec![] },
+        match (&self.session, &self.kloxy) {
+            (Some(s), _) => li::overview(s, self.kp.as_ref()),
+            (None, Some(_)) => self.table_overview(),
+            _ => ListOverview { sheets: vec![], stats: vec![] },
         }
+    }
+
+    /// The list sheets of a kloxy project: every table sheet by the list it was written for.
+    fn table_overview(&self) -> ListOverview {
+        let (Some(k), Some(book)) = (self.kloxy.as_ref(), self.book()) else { return ListOverview { sheets: vec![], stats: vec![] } };
+        let titles: std::collections::HashMap<i64, String> = book.sheets().into_iter().map(|s| (s.number, s.title)).collect();
+        let kinds = li::list_kinds();
+        let mut sheets = Vec::new();
+        for key in k.folder.data.project.tables.keys() {
+            let kind = kinds.iter().find(|x| x.table_key == key || x.id == key);
+            for id in k.table_sheets(key) {
+                let Some(page) = self.page_nums().into_iter().find(|n| self.sheet_id(*n) == Some(id)) else { continue };
+                sheets.push(li::ListSheet {
+                    page,
+                    title: titles.get(&page).cloned().unwrap_or_default(),
+                    kind: kind.map(|x| x.id.to_string()).unwrap_or_else(|| key.clone()),
+                    kind_title: kind.map(|x| x.title.to_string()).unwrap_or_else(|| key.clone()),
+                    how: "tabelle",
+                    lists: vec![],
+                });
+            }
+        }
+        sheets.sort_by_key(|s| s.page);
+        ListOverview { sheets, stats: vec![] }
     }
 
     /// Possible templates for a list sheet of the family (see `kxdocs::lists::templates`).
@@ -254,6 +279,9 @@ impl Document {
     /// Rebuilds the rows of all list objects (bill of materials, terminal plan, cable list follow the project) and tells
     /// whether the rows suffice. If nothing changes, no undo step stays.
     pub fn list_rebuild(&mut self) -> Result<(usize, ListOverview), String> {
+        if self.kloxy.is_some() {
+            return Err("Die Listenblätter eines kloxy-Schemas folgen dem Projekt nicht von selbst: die Liste noch einmal auf ein Blatt schreiben ersetzt das Blatt.".into());
+        }
         if self.session.as_ref().map(|s| s.project().is_none()).unwrap_or(true) {
             return Err("Listen gibt es nur in Projekten (.ewf).".into());
         }

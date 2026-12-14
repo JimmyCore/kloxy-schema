@@ -16,7 +16,7 @@ fn mehrzweckhalle(tag: &str) -> Workspace {
     let _ = std::fs::remove_dir_all(&dir);
     kxtest::copy_dir(&kxtest::mehrzweckhalle(), &dir.join("Mehrzweckhalle_Nord.ewf"));
     std::fs::copy(src.join("Mehrzweckhalle_Nord.kx.json"), dir.join("Mehrzweckhalle_Nord.kx.json")).unwrap();
-    let mut w = Workspace::open(&dir.join("Mehrzweckhalle_Nord.ewf"));
+    let mut w = Workspace::open_ewf(&dir.join("Mehrzweckhalle_Nord.ewf"));
     assert!(w.doc.is_open(), "{:?}", w.doc.error);
     w.ai.agents = Store::default();
     w.ai.store_path = None;

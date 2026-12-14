@@ -135,7 +135,7 @@ fn status_name(s: Status) -> &'static str {
 
 impl Workspace {
     pub fn ai_snapshot(&mut self) -> AiSnapshot {
-        let key = self.doc.path.as_ref().map(|p| p.to_string_lossy().to_string());
+        let key = self.doc.project_path().map(|p| p.to_string_lossy().to_string());
         let agents = self
             .ai
             .agents

@@ -12,7 +12,7 @@ const PAGE: i64 = 102;
 /// Working copy of the sample with an enlarged sheet; hold the copy as `_p`.
 fn open(tag: &str) -> (Workspace, kxtest::Projekt) {
     let p = kxtest::Projekt::mehrzweckhalle(&format!("snap-{tag}"));
-    let mut w = Workspace::open(p.path());
+    let mut w = Workspace::open_ewf(p.path());
     super::big_test_page(&mut w, PAGE);
     (w, p)
 }

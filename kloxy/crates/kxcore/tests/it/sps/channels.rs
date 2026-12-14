@@ -70,7 +70,7 @@ fn channel_texts_and_links_are_the_same_on_both_stores_with_undo() {
     assert!(exec_arg(&mut ewf, "plc.link", Some("station=1;steckplatz=0;kanal=E0")).ok);
     assert!(exec(&mut ewf, "file.save").ok);
     assert!(exec(&mut ewf, "file.tokloxy").ok);
-    let mut k = Workspace::open(&p.path().with_extension("kxs"));
+    let mut k = Workspace::open_ewf(&p.path().with_extension("kxs"));
     assert!(k.doc.kloxy.is_some(), "{:?}", k.doc.error);
     let pages = [page, 990];
     let start = channels(&ewf, &pages);

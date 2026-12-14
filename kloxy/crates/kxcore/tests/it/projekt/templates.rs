@@ -11,9 +11,9 @@ const SHEETS: [(i64, &str); 4] = [(102, "Leistung"), (101, "Einspeisung"), (104,
 /// The sample as a kloxy schematic next to its EWF original; hold the project as `_p`.
 fn pair(tag: &str) -> (Workspace, Workspace, kxtest::Projekt) {
     let p = kxtest::Projekt::mehrzweckhalle(tag);
-    let mut ewf = Workspace::open(p.path());
+    let mut ewf = Workspace::open_ewf(p.path());
     assert!(exec(&mut ewf, "file.tokloxy").ok);
-    let k = Workspace::open(&p.path().with_extension("kxs"));
+    let k = Workspace::open_ewf(&p.path().with_extension("kxs"));
     assert!(k.doc.kloxy.is_some(), "{:?}", k.doc.error);
     (ewf, k, p)
 }

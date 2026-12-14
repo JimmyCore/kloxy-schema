@@ -191,6 +191,11 @@ impl Document {
         }
     }
 
+    /// What the user opened: the EWF project of a twin, else the file of the open schematic.
+    pub fn project_path(&self) -> Option<&std::path::PathBuf> {
+        self.twin.as_ref().map(|t| &t.ewf).or(self.path.as_ref())
+    }
+
     /// A project with a device register is open: an EWF schematic with its project file, or a kloxy project.
     pub fn has_project(&self) -> bool {
         match &self.session {

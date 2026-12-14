@@ -36,7 +36,7 @@ fn find_obj(w: &Workspace, page: i64, kind: &str, text: &str) -> usize {
 #[test]
 fn j_follows_an_interruption_point_to_its_counterpart_and_back_and_forward() {
     let proj = work_copy_a3("j");
-    let mut w = Workspace::open(proj.path());
+    let mut w = Workspace::open_ewf(proj.path());
     // Blatt 10: Abbruchstelle "Verweis <" (Q1, L1) führt auf Blatt 11
     let obj = find_obj(&w, 10, "sLge", "/11.1");
     select(&mut w, 10, &[obj]);
@@ -75,7 +75,7 @@ fn j_follows_an_interruption_point_to_its_counterpart_and_back_and_forward() {
 #[test]
 fn double_click_and_ctrl_click_follow_links_on_the_sheet() {
     let proj = work_copy_a3("click");
-    let mut w = Workspace::open(proj.path());
+    let mut w = Workspace::open_ewf(proj.path());
     // Doppelklick auf den Lagetext einer Abbruchstelle
     let obj = find_obj(&w, 11, "sLge", "/12.1");
     let at = center(&w, 11, obj);
@@ -104,7 +104,7 @@ fn double_click_and_ctrl_click_follow_links_on_the_sheet() {
 #[test]
 fn a_place_text_without_counterpart_leads_to_the_column_it_names() {
     let proj = work_copy_a3("place");
-    let mut w = Workspace::open(proj.path());
+    let mut w = Workspace::open_ewf(proj.path());
     // Blatt 12: Lagetext "/13.2" ohne verbundenes Gegenstück
     let obj = find_obj(&w, 12, "sLge", "/13.2");
     select(&mut w, 12, &[obj]);
@@ -124,7 +124,7 @@ fn a_place_text_without_counterpart_leads_to_the_column_it_names() {
 #[test]
 fn j_without_a_link_says_so_and_changes_nothing() {
     let proj = work_copy("nolink");
-    let mut w = Workspace::open(proj.path());
+    let mut w = Workspace::open_ewf(proj.path());
     assert!(!exec(&mut w, "xlink.follow").ok, "ohne Auswahl");
     // eine Leitung hat keinen Verweis
     let line = w.doc.session.as_ref().unwrap().doc(102).unwrap().objects.iter().position(|o| o.raw_kind() == "Line").unwrap();
@@ -141,7 +141,7 @@ fn j_without_a_link_says_so_and_changes_nothing() {
 #[test]
 fn a_web_address_in_a_text_is_handed_to_the_surface() {
     let proj = work_copy_a3("url");
-    let mut w = Workspace::open(proj.path());
+    let mut w = Workspace::open_ewf(proj.path());
     let obj = find_obj(&w, 23, "Text", "Drehstrommotor");
     w.doc.session.as_mut().unwrap().set_object_text_slots(23, obj, "Datenblatt https://example.com/motor.pdf, Seite 2");
     select(&mut w, 23, &[obj]);
@@ -155,7 +155,7 @@ fn a_web_address_in_a_text_is_handed_to_the_surface() {
 #[test]
 fn several_targets_are_offered_for_a_choice_and_the_choice_jumps() {
     let proj = work_copy("choice");
-    let mut w = Workspace::open(proj.path());
+    let mut w = Workspace::open_ewf(proj.path());
     // ein Objekt mit mehr als einem Ziel suchen (Spule mit mehreren Kontakten)
     let found = {
         let s = w.doc.session.as_ref().unwrap();
@@ -187,7 +187,7 @@ fn several_targets_are_offered_for_a_choice_and_the_choice_jumps() {
 #[test]
 fn history_entries_are_checked_before_they_are_taken_and_stale_selections_drop() {
     let proj = work_copy_a3("nav");
-    let mut w = Workspace::open(proj.path());
+    let mut w = Workspace::open_ewf(proj.path());
     let d = w.doc.session.as_ref().unwrap().doc(10).unwrap();
     let obj = d.objects.iter().position(|o| o.raw_kind() == "sLge" && o.text().as_deref() == Some("/11.1")).expect("Verweis auf Blatt 10");
     w.view.set_sel_page(10);
@@ -204,7 +204,7 @@ fn history_entries_are_checked_before_they_are_taken_and_stale_selections_drop()
 
     // Nummern nach Löschen: die Auswahl im Verlauf zeigt nur auf Objekte der gleichen Art
     let proj = work_copy_a3("nav2");
-    let mut w = Workspace::open(proj.path());
+    let mut w = Workspace::open_ewf(proj.path());
     w.view.set_sel_page(10);
     w.set_sel(vec![obj]);
     assert!(exec(&mut w, "xlink.follow").ok);
@@ -223,7 +223,7 @@ fn history_entries_are_checked_before_they_are_taken_and_stale_selections_drop()
 #[test]
 fn an_abandoned_choice_between_targets_does_not_poison_a_later_goto_from_the_command_line() {
     let proj = work_copy("xfrom");
-    let mut w = Workspace::open(proj.path());
+    let mut w = Workspace::open_ewf(proj.path());
     let found = {
         let s = w.doc.session.as_ref().unwrap();
         s.page_list().iter().find_map(|(n, _)| {

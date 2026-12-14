@@ -45,13 +45,13 @@ impl Workspace {
     /// kloxy schematic, must not exist); afterwards the copy is the open schematic, the original stays unchanged. The
     /// folder beside the schematic (versions, revisions) goes along.
     pub fn save_as(&mut self, target: &Path) -> Result<PathBuf, String> {
+        let old_key = self.doc.project_path().map(|p| p.to_string_lossy().to_string());
         let (old, target) = if self.doc.kloxy.is_some() { self.save_as_kloxy(target)? } else { self.save_as_ewf(target)? };
         // the copy is a kloxy project of its own
         self.doc.twin = None;
         crate::plant::plcdraw::follow_renumbering(self);
         // From here the copy is the open schematic: path, plant model and locks point to it first (what is in memory
         // rules); errors with the side data become a warning, not a failure.
-        let old_key = self.doc.path.as_ref().map(|p| p.to_string_lossy().to_string());
         self.doc.path = Some(target.clone());
         self.doc.lock_cache.replace(None);
         let mut warn: Vec<String> = Vec::new();

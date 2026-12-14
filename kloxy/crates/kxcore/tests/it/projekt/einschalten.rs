@@ -9,7 +9,7 @@ fn work_copy(tag: &str) -> kxtest::Projekt {
 
 fn open(tag: &str) -> (Workspace, kxtest::Projekt) {
     let proj = work_copy(tag);
-    let w = Workspace::open(proj.path());
+    let w = Workspace::open_ewf(proj.path());
     assert!(w.doc.is_open(), "{:?}", w.doc.error);
     (w, proj)
 }
@@ -22,7 +22,7 @@ fn work_copy_a3(tag: &str) -> kxtest::Projekt {
 /// Foreign data (Schema_A3): for the tests the Mehrzweckhalle cannot express yet.
 fn open_a3(tag: &str) -> (Workspace, kxtest::Projekt) {
     let proj = work_copy_a3(tag);
-    let w = Workspace::open(proj.path());
+    let w = Workspace::open_ewf(proj.path());
     assert!(w.doc.is_open(), "{:?}", w.doc.error);
     (w, proj)
 }
@@ -311,7 +311,7 @@ fn a_closed_contact_between_a_phase_and_a_return_is_a_short_circuit_and_no_coil_
 #[test]
 fn the_simulation_view_lists_short_circuits_of_the_schema_with_wires_and_a_message() {
     let proj = work_copy_a3("short");
-    let mut w = Workspace::open(proj.path());
+    let mut w = Workspace::open_ewf(proj.path());
     w.sim_set(true).unwrap();
     assert!(w.sim_view().unwrap().shorts.is_empty(), "das Beispiel ist im Ruhezustand kurzschlussfrei");
     // toggle every switching element once by hand: where that makes a short circuit, the view must show it

@@ -24,7 +24,7 @@ fn sources(dir: &Path) -> ArtSources {
 /// Working copy of Mehrzweckhalle Nord, opened; hold the copy as `_p`.
 fn demo(tag: &str) -> (Workspace, kxtest::Projekt) {
     let p = kxtest::Projekt::mehrzweckhalle(&format!("stamm-{tag}"));
-    let w = Workspace::open(p.path());
+    let w = Workspace::open_ewf(p.path());
     assert!(w.doc.is_open(), "{:?}", w.doc.error);
     (w, p)
 }

@@ -184,7 +184,7 @@ pub fn apply_cells(s: &mut Session, plans: &[(&SetPlan, &str)], src: &ArtPaths) 
     match plans {
         [(plan, value)] => {
             let skipped = if plan.missing > 0 { format!(" {} ohne dieses Feld übersprungen.", plan.missing) } else { String::new() };
-            format!("{} bei {} Geräten auf „{}“ gesetzt.{skipped}{failed}", plan.field.label(), plan.todo.len(), value.trim())
+            format!("{} bei {} {} auf „{}“ gesetzt.{skipped}{failed}", plan.field.label(), plan.todo.len(), if plan.todo.len() == 1 { "Objekt" } else { "Objekten" }, value.trim())
         }
         _ => {
             let devices: std::collections::HashSet<PlacementId> = plans.iter().flat_map(|(p, _)| p.todo.iter().map(|t| t.0)).collect();

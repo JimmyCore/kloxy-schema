@@ -216,7 +216,11 @@ impl Document {
     }
 
     fn std_stamp_path(&self) -> Option<std::path::PathBuf> {
-        self.session.as_ref().and_then(kxsdk::project::sidecar::schema_path).map(|p| drawing::project_stamp_path(&p))
+        let schema = match &self.session {
+            Some(s) => kxsdk::project::sidecar::schema_path(s),
+            None => self.project_path().cloned(),
+        };
+        schema.map(|p| drawing::project_stamp_path(&p))
     }
 
     /// The saved standard (the default without a file) with the labels for editing.

@@ -14,7 +14,7 @@ fn work_copy(tag: &str) -> kxtest::Projekt {
 fn open(tag: &str) -> (Workspace, (kxtest::Projekt, kxcore::projdata::CompanyDirHere)) {
     let proj = work_copy(tag);
     let firma = kxcore::projdata::CompanyDirHere::enter(proj.firma());
-    let w = Workspace::open(proj.path());
+    let w = Workspace::open_ewf(proj.path());
     assert!(w.doc.is_open(), "{:?}", w.doc.error);
     (w, (proj, firma))
 }
@@ -29,7 +29,7 @@ fn work_copy_a3(tag: &str) -> kxtest::Projekt {
 fn open_a3(tag: &str) -> (Workspace, (kxtest::Projekt, kxcore::projdata::CompanyDirHere)) {
     let proj = work_copy_a3(tag);
     let firma = kxcore::projdata::CompanyDirHere::enter(proj.firma());
-    let w = Workspace::open(proj.path());
+    let w = Workspace::open_ewf(proj.path());
     assert!(w.doc.is_open(), "{:?}", w.doc.error);
     (w, (proj, firma))
 }
@@ -583,7 +583,7 @@ fn listenblaetter_folgen_einem_verschobenen_oder_entfernten_blatt() {
 #[test]
 fn a_panic_in_a_job_is_caught_and_the_open_step_is_rolled_back() {
     let proj = work_copy_a3("panic");
-    let mut w = Workspace::open(proj.path());
+    let mut w = Workspace::open_ewf(proj.path());
     let n0 = count(&w, 12);
     let before = bytes(&mut w, 12);
     // zuerst ein ganz normaler, abgeschlossener Schritt: er bleibt

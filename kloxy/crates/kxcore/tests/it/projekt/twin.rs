@@ -69,6 +69,7 @@ fn place_in_ewf(ewf: &Path, id: ElementId) -> kxmodel::P {
 fn with_the_switch_off_an_ewf_project_opens_as_ewf_and_makes_no_twin() {
     let _settings = SettingsHere::enter();
     let p = kxtest::Projekt::mehrzweckhalle("twin-off");
+    switch(false);
     let w = Workspace::open(p.path());
     assert!(w.doc.session.is_some() && w.doc.kloxy.is_none() && w.doc.twin.is_none());
     assert!(!kxadapter::ewf::twin_path(p.path()).exists());
@@ -446,7 +447,7 @@ fn restoring_a_version_of_a_twin_keeps_it_a_twin_that_writes_back() {
 fn restoring_a_version_of_an_ewf_project_does_not_turn_it_into_a_twin() {
     let _settings = SettingsHere::enter();
     let p = kxtest::Projekt::mehrzweckhalle("twin-version-plain");
-    let mut w = Workspace::open(p.path());
+    let mut w = Workspace::open_ewf(p.path());
     assert!(w.doc.session.is_some());
     w.ver_save("Ausgang").unwrap();
     let root = w.doc.versions().rows[0].id.clone();

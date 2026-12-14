@@ -6,7 +6,7 @@ use kxcore::{exec, exec_arg, plc, Workspace};
 /// Working copy of Schema_A3 (deleted when the copy drops: hold it as `_p`, not `_`).
 fn open_copy_a3(tag: &str) -> (Workspace, kxtest::Projekt) {
     let p = kxtest::Projekt::schema_a3(&format!("plc-{tag}"));
-    let mut w = Workspace::open(p.path());
+    let mut w = Workspace::open_ewf(p.path());
     assert!(w.doc.is_open(), "{:?}", w.doc.error);
     big_page(&mut w, 12);
     (w, p)
@@ -25,7 +25,7 @@ pub(super) fn big_page(w: &mut Workspace, page: i64) {
 /// and the form.
 pub(super) fn open_sample(tag: &str) -> (Workspace, kxtest::Projekt, kxcore::projdata::CompanyDirHere, i64, String) {
     let p = kxtest::Projekt::mehrzweckhalle(&format!("plc-{tag}"));
-    let mut w = Workspace::open(p.path());
+    let mut w = Workspace::open_ewf(p.path());
     assert!(w.doc.is_open(), "{:?}", w.doc.error);
     let firm = shared_firm();
     kxcore::plc::ensure_symbols_now(&mut w);
@@ -83,7 +83,7 @@ fn jumpers_and_signals_stay_beside_the_drawing() {
     assert_eq!(e(&w, 3, "E3"), (Some("T".into()), "Pt1000".into()));
     // reopened: the drawing and the project file give the same PLC
     assert!(exec(&mut w, "file.save").ok);
-    let w2 = Workspace::open(p.path());
+    let w2 = Workspace::open_ewf(p.path());
     assert_eq!(e(&w2, 3, "E3"), (Some("T".into()), "Pt1000".into()));
     assert_eq!(e(&w2, 3, "E0").0.as_deref(), Some("C"));
 }
@@ -277,7 +277,7 @@ pub(super) fn put_on(w: &mut Workspace, page: i64, id: &str, x: f64, y: f64) -> 
 #[ignore]
 fn native_real_schema() {
     let Ok(path) = std::env::var("ECHT_SCHEMA") else { return };
-    let w = kxcore::Workspace::open(std::path::Path::new(&path));
+    let w = kxcore::Workspace::open_ewf(std::path::Path::new(&path));
     let o = kxcore::plc::overview(&w);
     for st in &o.stations {
         println!("Station {} {} Kopf {} Träger {:?} /{}", st.id, st.tag, st.head.typ, st.holders, st.drawn);

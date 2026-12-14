@@ -7,7 +7,7 @@ use kxewf::draw::Prim;
 
 fn mehrzweckhalle(tag: &str) -> (Workspace, kxtest::Projekt) {
     let p = kxtest::Projekt::mehrzweckhalle(&format!("auswahl-{tag}"));
-    let w = Workspace::open(p.path());
+    let w = Workspace::open_ewf(p.path());
     assert!(w.doc.is_open(), "{:?}", w.doc.error);
     (w, p)
 }

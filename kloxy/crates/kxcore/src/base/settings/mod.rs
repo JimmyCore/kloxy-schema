@@ -102,7 +102,7 @@ impl Default for SheetSettings {
             retag: true,
             crossing_select: false,
             align_guides: true,
-            work_on_kloxy: false,
+            work_on_kloxy: true,
         }
     }
 }

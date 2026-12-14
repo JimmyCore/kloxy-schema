@@ -36,7 +36,7 @@ fn open(tag: &str) -> (Workspace, kxcore::projdata::CompanyDirHere, kxtest::Proj
 
 /// The schematic at `path` with the symbol book `book` and no AI store.
 fn open_with(path: &Path, book: SymbolBook) -> Workspace {
-    let mut w = Workspace::open(path);
+    let mut w = Workspace::open_ewf(path);
     assert!(w.doc.is_open(), "{:?}", w.doc.error);
     w.ai.agents = Store::default();
     w.ai.store_path = None;

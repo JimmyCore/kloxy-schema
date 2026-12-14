@@ -10,7 +10,7 @@ use serde_json::json;
 /// Working copy (hold it as `_p`), the core on it and a task on the last sheet (empty, "Sicherheitskette").
 fn open(tag: &str) -> (Projekt, Workspace, u64, i64) {
     let p = Projekt::mehrzweckhalle(&format!("script-{tag}"));
-    let mut w = Workspace::open(p.path());
+    let mut w = Workspace::open_ewf(p.path());
     w.ai.agents = Store::default();
     w.ai.store_path = None;
     w.ai.tasks_dir = Some(p.dir().join("auftraege"));

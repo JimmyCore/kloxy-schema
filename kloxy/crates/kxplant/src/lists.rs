@@ -2,7 +2,6 @@
 //! per state and computes them on a worker.
 
 use kxewf::session::datapoints::DataPoint;
-use kxewf::session::nets::Severity;
 use kxewf::session::Session;
 use kxsdk::plant::aggregates::PlantModel;
 use kxsdk::plant::navigator;
@@ -87,8 +86,12 @@ pub fn nav(s: &mut Session, plant: &PlantModel) -> Vec<NavInfo> {
         return vec![];
     }
     let Ok(chan) = s.channel_report() else { return vec![] };
-    navigator::build(s, plant, &chan, &[])
-        .iter()
+    nav_info(&navigator::build(s, plant, &chan, &[]))
+}
+
+/// The navigator rows as the list shows them.
+pub fn nav_info(rows: &[navigator::NavRow]) -> Vec<NavInfo> {
+    rows.iter()
         .map(|r| {
             let planned = r.has_principle() || r.aggregate.is_some();
             let state = if !r.has_electrical() {
@@ -119,39 +122,49 @@ pub fn nav(s: &mut Session, plant: &PlantModel) -> Vec<NavInfo> {
 
 /// Findings from session and plant model: connection check over all sheets, sheet layout, model ↔ schematic.
 pub fn problems(s: &mut Session, plant: &PlantModel) -> Vec<Problem> {
+    let found = s.check_connections().unwrap_or_default();
+    // the connection check loaded every page
+    let ix = s.index();
+    let sheets: Vec<(i64, &kxmodel::Sheet)> = ix.sheets().collect();
+    let store: Option<&dyn kxsdk::sync::SyncStore> = if s.project().is_some() { Some(&*s) } else { None };
+    problems_over(found, &sheets, store, plant)
+}
+
+/// Findings from the result of the connection check, the sheets, and, with a project, the schematic to compare with
+/// the plant model; on either store.
+pub fn problems_over(found: Vec<kxmodel::connections::Finding>, sheets: &[(i64, &kxmodel::Sheet)], store: Option<&dyn kxsdk::sync::SyncStore>, plant: &PlantModel) -> Vec<Problem> {
+    use kxmodel::connections::Severity;
     let mut out: Vec<Problem> = Vec::new();
-    if let Ok(found) = s.check_connections() {
-        for f in found {
-            out.push(Problem {
-                source: "Verbindung",
-                severity: match f.severity {
-                    Severity::Error => "fehler",
-                    Severity::Warning => "warnung",
-                    Severity::Info => "hinweis",
-                },
-                page: f.page,
-                objs: f.objs,
-                at: f.at,
-                text: f.text,
-            });
-        }
+    for f in found {
+        out.push(Problem {
+            source: "Verbindung",
+            severity: match f.severity {
+                Severity::Error => "fehler",
+                Severity::Warning => "warnung",
+                Severity::Info => "hinweis",
+            },
+            page: f.page,
+            objs: f.objs,
+            at: f.at,
+            text: f.text,
+        });
     }
-    // sheet layout from the index (the connection check above loaded every page)
-    for (page, m) in s.index().sheets() {
+    // sheet layout
+    for (page, m) in sheets {
         for f in feeder::above_terminal_line(m) {
             let name = if f.tag.is_empty() { "Ein Feldgerät".to_string() } else { format!("Feldgerät {}", f.tag) };
             out.push(Problem {
                 source: "Blattaufbau",
                 severity: "warnung",
-                page,
+                page: *page,
                 objs: vec![f.symbol],
                 at: Some(f.at),
                 text: format!("{name} steht über der Klemmenlinie (y {}): Feldgeräte gehören unter die Klemmen.", kxewf::num::fmt_num(f.line)),
             });
         }
     }
-    if s.project().is_some() {
-        for f in reconcile::reconcile(s, plant, None, None) {
+    if let Some(store) = store {
+        for f in reconcile::reconcile(store, plant, None, None) {
             out.push(Problem { source: "Abgleich", severity: if f.severity == reconcile::Severity::Warning { "warnung" } else { "hinweis" }, page: 0, objs: vec![], at: None, text: f.text });
         }
     }

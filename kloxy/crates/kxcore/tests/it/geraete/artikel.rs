@@ -23,7 +23,7 @@ fn temp(tag: &str) -> PathBuf {
 
 fn open(tag: &str) -> (Workspace, kxtest::Projekt) {
     let proj = work_copy(tag);
-    let w = Workspace::open(proj.path());
+    let w = Workspace::open_ewf(proj.path());
     assert!(w.doc.is_open(), "{:?}", w.doc.error);
     (w, proj)
 }
@@ -181,7 +181,7 @@ fn an_article_of_the_catalog_gives_the_device_its_type_and_terminal_labels() {
 fn an_auxiliary_block_is_handed_to_another_master_in_one_undo_step() {
     // fremd (nur hier): die Mehrzweckhalle hat kein Teilsymbol mit Hauptgerät (Hilfsschalterblock am Schütz)
     let p = kxtest::Projekt::schema_a3("articles-aux");
-    let mut w = Workspace::open(p.path());
+    let mut w = Workspace::open_ewf(p.path());
     // ein Hauptgerät ist kein Teilsymbol
     select_slot(&mut w, 12, 154);
     let r = exec_arg(&mut w, "dev.aux", Some("master=1"));

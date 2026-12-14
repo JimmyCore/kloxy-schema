@@ -6,7 +6,7 @@ use kxcore::{exec, Workspace};
 fn the_project_is_converted_next_to_itself_and_never_over_an_existing_one() {
     let _einst = kxcore::settings::SettingsHere::enter();
     let p = kxtest::Projekt::mehrzweckhalle("tokloxy");
-    let mut w = Workspace::open(p.path());
+    let mut w = Workspace::open_ewf(p.path());
     assert!(w.doc.is_open(), "{:?}", w.doc.error);
     let (dir, msg) = kxcore::kloxy::convert(&mut w).expect("converted");
     assert_eq!(dir, p.path().with_extension("kxs"));
@@ -16,7 +16,7 @@ fn the_project_is_converted_next_to_itself_and_never_over_an_existing_one() {
     let again = exec(&mut w, "file.tokloxy");
     assert!(!again.ok && again.message.contains("gibt es schon"), "{}", again.message);
     // the result opens as the app opens a schematic
-    let mut k = Workspace::open(&dir);
+    let mut k = Workspace::open_ewf(&dir);
     kxcore::plc::on_open(&mut k);
     assert!(k.info().error.is_none() && k.doc.kloxy.is_some(), "{:?}", k.info().error);
     assert_eq!(k.info().pages.len(), back.data.project.sheets.len());
@@ -33,9 +33,9 @@ fn pages(w: &Workspace) -> Vec<PageRow> {
 fn a_converted_project_opens_with_the_pages_drawings_and_model_of_its_original() {
     let _einst = kxcore::settings::SettingsHere::enter();
     let p = kxtest::Projekt::mehrzweckhalle("kxs-open");
-    let mut ewf = Workspace::open(p.path());
+    let mut ewf = Workspace::open_ewf(p.path());
     assert!(exec(&mut ewf, "file.tokloxy").ok);
-    let mut k = Workspace::open(&p.path().with_extension("kxs"));
+    let mut k = Workspace::open_ewf(&p.path().with_extension("kxs"));
     assert!(k.doc.is_open() && k.doc.session.is_none() && k.doc.kloxy.is_some(), "{:?}", k.doc.error);
     assert_eq!(pages(&k), pages(&ewf));
     for num in ewf.doc.page_nums() {
@@ -65,9 +65,9 @@ fn ev(kind: &str, page: i64, at: [f64; 2]) -> kxcore::InputEv {
 fn clicks_and_frames_select_on_a_kloxy_schematic_as_on_its_original() {
     let _einst = kxcore::settings::SettingsHere::enter();
     let p = kxtest::Projekt::mehrzweckhalle("kxs-select");
-    let mut ewf = Workspace::open(p.path());
+    let mut ewf = Workspace::open_ewf(p.path());
     assert!(exec(&mut ewf, "file.tokloxy").ok);
-    let mut k = Workspace::open(&p.path().with_extension("kxs"));
+    let mut k = Workspace::open_ewf(&p.path().with_extension("kxs"));
     let mut selected = 0;
     for num in ewf.doc.page_nums() {
         let m = ewf.doc.model(num).unwrap();
@@ -122,9 +122,9 @@ fn state(w: &Workspace, num: i64) -> State {
 fn turning_ordering_texts_and_deleting_work_on_a_kloxy_schematic_as_on_its_original_with_undo() {
     let _einst = kxcore::settings::SettingsHere::enter();
     let p = kxtest::Projekt::mehrzweckhalle("kxs-edit");
-    let mut ewf = Workspace::open(p.path());
+    let mut ewf = Workspace::open_ewf(p.path());
     assert!(exec(&mut ewf, "file.tokloxy").ok);
-    let mut k = Workspace::open(&p.path().with_extension("kxs"));
+    let mut k = Workspace::open_ewf(&p.path().with_extension("kxs"));
     let (num, device) = turnable(&mut ewf, |m| !m.texts.is_empty());
     let start = state(&k, num);
     assert_eq!(start, state(&ewf, num));
@@ -162,10 +162,10 @@ fn turning_ordering_texts_and_deleting_work_on_a_kloxy_schematic_as_on_its_origi
 fn a_kloxy_schematic_saves_its_edits_and_opens_with_them_again() {
     let _einst = kxcore::settings::SettingsHere::enter();
     let p = kxtest::Projekt::mehrzweckhalle("kxs-save");
-    let mut ewf = Workspace::open(p.path());
+    let mut ewf = Workspace::open_ewf(p.path());
     assert!(exec(&mut ewf, "file.tokloxy").ok);
     let dir = p.path().with_extension("kxs");
-    let mut k = Workspace::open(&dir);
+    let mut k = Workspace::open_ewf(&dir);
     let (num, device) = turnable(&mut ewf, |_| true);
     assert!(!k.flags().dirty && !k.flags().can_undo);
     k.select_ids(num, device.iter().copied());
@@ -176,7 +176,7 @@ fn a_kloxy_schematic_saves_its_edits_and_opens_with_them_again() {
     assert!(!k.flags().dirty, "saved");
     assert!(k.flags().can_undo, "the undo history stays");
     let edited = state(&k, num);
-    let again = Workspace::open(&dir);
+    let again = Workspace::open_ewf(&dir);
     assert_eq!(state(&again, num), edited, "opened again with the turn");
     assert_ne!(state(&ewf, num), edited, "the turn changed the sheet");
 }
@@ -185,9 +185,9 @@ fn a_kloxy_schematic_saves_its_edits_and_opens_with_them_again() {
 fn a_turn_that_joins_two_nets_is_refused_on_a_kloxy_schematic_as_on_its_original() {
     let _einst = kxcore::settings::SettingsHere::enter();
     let p = kxtest::Projekt::mehrzweckhalle("kxs-rules");
-    let mut ewf = Workspace::open(p.path());
+    let mut ewf = Workspace::open_ewf(p.path());
     assert!(exec(&mut ewf, "file.tokloxy").ok);
-    let mut k = Workspace::open(&p.path().with_extension("kxs"));
+    let mut k = Workspace::open_ewf(&p.path().with_extension("kxs"));
     let refused = |w: &mut Workspace, num: i64, d: &kxmodel::Placement| {
         w.select_ids(num, d.members.iter().copied());
         let r = exec(w, "mod.rotate");
@@ -216,9 +216,9 @@ fn wires(w: &Workspace, num: i64) -> Vec<(kxmodel::ElementId, [i64; 4])> {
 fn dragging_a_device_moves_it_and_its_wires_on_a_kloxy_schematic_as_on_its_original() {
     let _einst = kxcore::settings::SettingsHere::enter();
     let p = kxtest::Projekt::mehrzweckhalle("kxs-drag");
-    let mut ewf = Workspace::open(p.path());
+    let mut ewf = Workspace::open_ewf(p.path());
     assert!(exec(&mut ewf, "file.tokloxy").ok);
-    let mut k = Workspace::open(&p.path().with_extension("kxs"));
+    let mut k = Workspace::open_ewf(&p.path().with_extension("kxs"));
     let drag = |w: &mut Workspace, num: i64, from: [f64; 2], by: [f64; 2]| {
         let to = [from[0] + by[0], from[1] + by[1]];
         for e in [ev("move", num, from), ev("down", num, from), ev("move", num, to), ev("up", num, to)] {
@@ -476,7 +476,7 @@ fn a_new_project_from_the_template_opens_the_same_in_either_format() {
     let ewf = new_project_as("Neu", &dir, template.path(), std::path::Path::new(&form.path), "Deckblatt", ProjectFormat::Ewf).expect("an EWF project");
     let kloxy = new_project_as("Neu", &dir, template.path(), std::path::Path::new(&form.path), "Deckblatt", ProjectFormat::Kloxy).expect("a kloxy schematic");
     assert_eq!((ewf.extension().unwrap(), kloxy.extension().unwrap()), ("ewf".as_ref(), "kxs".as_ref()));
-    let (a, b) = (Workspace::open(&ewf), Workspace::open(&kloxy));
+    let (a, b) = (Workspace::open_ewf(&ewf), Workspace::open_ewf(&kloxy));
     assert!(a.doc.error.is_none() && b.doc.error.is_none() && b.doc.kloxy.is_some(), "{:?} {:?}", a.doc.error, b.doc.error);
     assert_eq!(pages(&a), pages(&b), "the same first sheet");
     assert_eq!(a.doc.header(1), b.doc.header(1), "the same head data from the template");
@@ -711,10 +711,10 @@ fn pair(tag: &str) -> (Workspace, Workspace, kxtest::Projekt) {
 /// Like [`pair`], with `prepare` run on the original before it is converted.
 fn pair_with(tag: &str, prepare: impl FnOnce(&mut Workspace)) -> (Workspace, Workspace, kxtest::Projekt) {
     let p = kxtest::Projekt::mehrzweckhalle(tag);
-    let mut ewf = Workspace::open(p.path());
+    let mut ewf = Workspace::open_ewf(p.path());
     prepare(&mut ewf);
     assert!(exec(&mut ewf, "file.tokloxy").ok);
-    let k = Workspace::open(&p.path().with_extension("kxs"));
+    let k = Workspace::open_ewf(&p.path().with_extension("kxs"));
     (ewf, k, p)
 }
 
@@ -1080,7 +1080,7 @@ fn designations_are_switched_on_a_kloxy_schematic_as_on_its_original() {
     assert!(again.ok && again.message.contains("schon") && again.changed.is_empty(), "{}", again.message);
     // the profile is part of the project file
     assert!(exec(&mut k, "file.save").ok);
-    let reopened = Workspace::open(&p.path().with_extension("kxs"));
+    let reopened = Workspace::open_ewf(&p.path().with_extension("kxs"));
     assert_eq!(reopened.doc.tag_profile(), "81346-2009");
     assert_eq!(device_tags(&reopened), device_tags(&ewf));
     // one undo step takes everything back, the profile too
@@ -1294,10 +1294,10 @@ fn pair_firm(tag: &str, types: Vec<kxcatalog::DeviceType>, prepare: impl FnOnce(
     for t in types {
         cat.save_device_type(t, None, &kxcatalog::Author("Test".into()), "neu").unwrap();
     }
-    let mut ewf = Workspace::open(p.path());
+    let mut ewf = Workspace::open_ewf(p.path());
     prepare(&mut ewf);
     assert!(exec(&mut ewf, "file.tokloxy").ok);
-    let k = Workspace::open(&p.path().with_extension("kxs"));
+    let k = Workspace::open_ewf(&p.path().with_extension("kxs"));
     (ewf, k, p)
 }
 
@@ -1460,7 +1460,7 @@ fn a_device_supplied_by_others_is_kept_on_a_kloxy_schematic_as_on_its_original()
     assert!(exec(&mut k, "edit.undo").ok);
     assert!(attrs(&k, q2).foreign, "undo of the last step");
     assert!(exec(&mut k, "file.save").ok);
-    let again = Workspace::open(&p.path().with_extension("kxs"));
+    let again = Workspace::open_ewf(&p.path().with_extension("kxs"));
     assert!(attrs(&again, q2).foreign && attrs(&again, q4).foreign, "kept in the file");
     assert!(exec(&mut k, "edit.undo").ok);
     assert!(!attrs(&k, q2).foreign, "back where it started");
@@ -1535,7 +1535,7 @@ fn options_add_ons_and_slots_work_on_a_kloxy_schematic_as_on_its_original() {
     assert!(seat(&k).is_some_and(|s| s.1 == "0"), "one undo puts the card back");
     // saved, it opens again with all of it
     assert!(exec(&mut k, "file.save").ok);
-    let again = Workspace::open(&p.path().with_extension("kxs"));
+    let again = Workspace::open_ewf(&p.path().with_extension("kxs"));
     assert_eq!((option(&again), addons(&again), seat(&again)), (option(&k), addons(&k), seat(&k)));
     assert_eq!(option(&again), ["stoermeldung"]);
     // undo all the way takes everything back
@@ -1590,7 +1590,7 @@ fn answers(ewf: &mut Workspace, num: i64, ids: &[kxmodel::ElementId], cmd: &str,
 /// A copy of the sample to try things on: it hands out element ids, so the pair under test is left untouched.
 fn probe(tag: &str, prepare: impl FnOnce(&mut Workspace)) -> (Workspace, kxtest::Projekt) {
     let p = kxtest::Projekt::mehrzweckhalle(tag);
-    let mut w = Workspace::open(p.path());
+    let mut w = Workspace::open_ewf(p.path());
     prepare(&mut w);
     (w, p)
 }
@@ -1906,7 +1906,7 @@ fn devices_are_renumbered_on_a_kloxy_schematic_as_on_its_original() {
     let r = same_answer(&mut ewf, &mut k, "proj.number", None);
     assert!(r.changed.is_empty(), "{}", r.message);
     assert!(exec(&mut k, "file.save").ok);
-    assert_eq!(device_tags(&Workspace::open(&p.path().with_extension("kxs"))), device_tags(&k), "kept in the saved schematic");
+    assert_eq!(device_tags(&Workspace::open_ewf(&p.path().with_extension("kxs"))), device_tags(&k), "kept in the saved schematic");
     assert!(exec(&mut k, "edit.undo").ok && exec(&mut ewf, "edit.undo").ok);
     assert_eq!(device_tags(&k), start);
     assert_eq!(device_tags(&ewf), start);
@@ -2003,7 +2003,7 @@ fn plants_and_levels_work_on_a_kloxy_schematic_as_on_its_original() {
 
     // a saved schematic keeps all of it
     assert!(exec(&mut k, "file.save").ok);
-    let again = Workspace::open(&p.path().with_extension("kxs"));
+    let again = Workspace::open_ewf(&p.path().with_extension("kxs"));
     assert_eq!(structure_state(&again), structure_state(&k));
     assert_eq!(again.doc.levels().example, k.doc.levels().example);
 
@@ -2062,7 +2062,7 @@ fn page_properties_and_kind_work_on_a_kloxy_schematic_as_on_its_original() {
     assert_eq!(kind(&k), kind(&ewf));
     assert_eq!(kind(&k), ("prinzip", "prinzip", true));
     assert!(exec(&mut k, "file.save").ok);
-    assert_eq!(kind(&Workspace::open(&p.path().with_extension("kxs"))), ("prinzip", "prinzip", true), "saved with the sheet");
+    assert_eq!(kind(&Workspace::open_ewf(&p.path().with_extension("kxs"))), ("prinzip", "prinzip", true), "saved with the sheet");
     assert!(exec(&mut k, "edit.undo").ok);
     assert_eq!(kind(&k), ("auto", "elektro", false), "one undo step");
     assert!(exec(&mut k, "edit.redo").ok);
@@ -2837,7 +2837,7 @@ fn the_page_folders_work_on_a_kloxy_schematic_as_on_its_original() {
     assert_eq!(tree(&mut k)["roots"][0]["pages"][0]["num"].as_i64(), Some(102));
     // the tree is not part of the schematic: no undo step, no change to save
     assert!(!k.flags().can_undo && !k.info().dirty);
-    let mut again = Workspace::open(&p.path().with_extension("kxs"));
+    let mut again = Workspace::open_ewf(&p.path().with_extension("kxs"));
     assert_eq!(tree(&mut again), tree(&mut k));
 }
 
@@ -3032,7 +3032,7 @@ fn revisions_list_the_changes_of_a_kloxy_schematic_as_those_of_its_original() {
     assert_eq!(revision_rows(&k).iter().map(|r| (r.0.as_str(), r.2)).collect::<Vec<_>>(), [("-", true), ("A", true)]);
     assert_eq!(changed_kinds(&k, "r002").first().map(|c| c.0), Some(num));
     assert!(!k.flags().dirty, "the release saves");
-    assert_eq!(Workspace::open(&p.path().with_extension("kxs")).doc.page_props(num).unwrap().idx, "A", "kept in the file");
+    assert_eq!(Workspace::open_ewf(&p.path().with_extension("kxs")).doc.page_props(num).unwrap().idx, "A", "kept in the file");
     let release = k.doc.versions().rows.iter().find(|r| r.message == "Revision A freigegeben").map(|r| r.tag.clone());
     assert_eq!(release, Some(Some("A".into())));
     assert_eq!(ewf.doc.versions().rows.iter().map(|r| r.message.clone()).collect::<Vec<_>>(), k.doc.versions().rows.iter().map(|r| r.message.clone()).collect::<Vec<_>>());
@@ -3077,9 +3077,9 @@ fn saving_under_another_name_works_on_a_kloxy_schematic_as_on_its_original() {
     assert!(r.ok, "{}", r.message);
     assert_eq!(k.doc.path.as_deref(), Some(target.as_path()));
     assert!(!k.flags().dirty && !ewf.flags().dirty && k.flags().can_undo == ewf.flags().can_undo);
-    assert_eq!(state(&Workspace::open(&target), num), turned, "the copy has the turn");
+    assert_eq!(state(&Workspace::open_ewf(&target), num), turned, "the copy has the turn");
     assert_eq!(kxkxp::io::folder_files(&dir).expect("files"), saved, "the old schematic stays as it was saved");
-    assert_ne!(state(&Workspace::open(&dir), num), turned);
+    assert_ne!(state(&Workspace::open_ewf(&dir), num), turned);
     // the versions go along; the old folder keeps its own
     assert!(kxsdk::files::companion_dir(&target).join("versionen").is_dir());
     assert!(kxsdk::files::companion_dir(&dir).join("versionen").is_dir());
@@ -3087,7 +3087,7 @@ fn saving_under_another_name_works_on_a_kloxy_schematic_as_on_its_original() {
     assert!(!k.doc.versions().rows.is_empty());
     // the open schematic is the copy now: saving again goes there
     assert!(exec(&mut k, "edit.undo").ok && exec(&mut k, "file.save").ok);
-    assert_ne!(state(&Workspace::open(&target), num), turned);
+    assert_ne!(state(&Workspace::open_ewf(&target), num), turned);
     assert_eq!(kxkxp::io::folder_files(&dir).expect("files"), saved);
     // a target that exists is not overwritten; a name without the ending gets it
     let r = kxcore::exec_arg(&mut k, "file.saveas", Some(&dir.display().to_string()));
@@ -3129,7 +3129,7 @@ fn project_data_sets_the_project_texts_on_a_kloxy_schematic_as_on_its_original()
     }
     // saved with the schematic
     assert!(exec(&mut k, "file.save").ok);
-    assert_eq!(Workspace::open(&p.path().with_extension("kxs")).project_data().header, want);
+    assert_eq!(Workspace::open_ewf(&p.path().with_extension("kxs")).project_data().header, want);
 }
 
 /// A company profile applied to the open schematic sets its project texts.

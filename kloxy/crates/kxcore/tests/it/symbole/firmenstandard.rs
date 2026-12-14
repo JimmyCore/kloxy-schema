@@ -20,7 +20,7 @@ fn company_standard_check_fix_and_edit() {
     std::fs::create_dir_all(&company).unwrap();
     let _firma = kxcore::projdata::CompanyDirHere::enter(&company);
     let proj = work_copy("std");
-    let mut w = Workspace::open(proj.path());
+    let mut w = Workspace::open_ewf(proj.path());
     assert!(w.doc.is_open(), "{:?}", w.doc.error);
 
     // ohne Standard: nichts zu prüfen

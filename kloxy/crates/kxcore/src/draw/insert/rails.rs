@@ -82,7 +82,7 @@ impl Document {
         if m.works().next().is_some() {
             return Err("Auf einem Schaltschrank-Blatt gibt es keine Netzschienen und Pakete – bitte ein Schema-Blatt wählen.".into());
         }
-        if self.session.as_ref().map(|s| s.is_principle_sheet(page)).unwrap_or(false) {
+        if self.is_principle_sheet(page) {
             return Err("Auf einem Prinzip-Blatt gibt es keine Netzschienen und Pakete – bitte ein Elektro-Blatt wählen.".into());
         }
         Ok(())

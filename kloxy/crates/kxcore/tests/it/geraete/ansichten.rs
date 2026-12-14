@@ -15,7 +15,7 @@ fn views(w: &mut Workspace, page: i64, sym: ElementId) -> ViewsDetail {
 fn loose_symbols_are_marked_and_the_inspector_shows_where_connections_are() {
     let _einst = kxcore::settings::SettingsHere::enter();
     let p = kxtest::Projekt::mehrzweckhalle("views");
-    let mut w = Workspace::open(p.path());
+    let mut w = Workspace::open_ewf(p.path());
     assert!(w.doc.is_open(), "{:?}", w.doc.error);
 
     // the four loose terminals of 101X1 carry a `?`; sheet 102 has none

@@ -15,7 +15,7 @@ fn open(tag: &str) -> Option<Workspace> {
     let dst = dir.join("Mehrzweckhalle_Nord.ewf");
     copy_dir(&src, &dst);
     let _ = std::fs::copy(src.with_extension("kx.json"), dst.with_extension("kx.json"));
-    Some(Workspace::open(&dst))
+    Some(Workspace::open_ewf(&dst))
 }
 
 fn copy_dir(src: &Path, dst: &Path) {

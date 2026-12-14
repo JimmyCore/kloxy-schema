@@ -24,7 +24,7 @@ fn demo(tag: &str) -> (Workspace, PathBuf) {
     let _ = std::fs::remove_dir_all(&dir);
     copy_dir(&src.join("Mehrzweckhalle_Nord.ewf"), &dir.join("Mehrzweckhalle_Nord.ewf"));
     std::fs::copy(src.join("Mehrzweckhalle_Nord.kx.json"), dir.join("Mehrzweckhalle_Nord.kx.json")).unwrap();
-    let w = Workspace::open(&dir.join("Mehrzweckhalle_Nord.ewf"));
+    let w = Workspace::open_ewf(&dir.join("Mehrzweckhalle_Nord.ewf"));
     assert!(w.doc.is_open(), "{:?}", w.doc.error);
     (w, dir)
 }
@@ -64,7 +64,7 @@ fn changing_a_terminal_number_in_the_table_changes_the_sheet_and_is_one_undo_ste
     let i = d.rows.iter().position(|r| r[1] != "99").unwrap();
     let r = d.refs[i].clone();
     let msg = w.doc.list_set(ListField::Klemme, &r.syms, "99").unwrap();
-    assert!(msg.contains("1 Geräten"), "{msg}");
+    assert!(msg.contains("1 Objekt"), "{msg}");
     let after = w.doc.list_data("klemmen").unwrap();
     let j = after.refs.iter().position(|x| x == &r).unwrap();
     assert_eq!(after.rows[j][1], "99", "Tabelle zeigt die neue Nummer");

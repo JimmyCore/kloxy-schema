@@ -5,9 +5,9 @@ use kxsdk::standard::company::CompanyProfile;
 
 fn pair(tag: &str) -> (Workspace, Workspace, kxtest::Projekt) {
     let p = kxtest::Projekt::mehrzweckhalle(tag);
-    let mut ewf = Workspace::open(p.path());
+    let mut ewf = Workspace::open_ewf(p.path());
     assert!(exec(&mut ewf, "file.tokloxy").ok);
-    let k = Workspace::open(&p.path().with_extension("kxs"));
+    let k = Workspace::open_ewf(&p.path().with_extension("kxs"));
     (ewf, k, p)
 }
 
@@ -68,7 +68,7 @@ fn a_text_logo_is_applied_drawn_undone_and_saved_on_a_kloxy_schematic_as_on_its_
     assert_eq!(drawn(&mut k), after);
     // saved with the schematic
     assert!(exec(&mut k, "file.save").ok);
-    let mut again = Workspace::open(&p.path().with_extension("kxs"));
+    let mut again = Workspace::open_ewf(&p.path().with_extension("kxs"));
     assert_eq!(drawn(&mut again), after);
 }
 
@@ -92,7 +92,7 @@ fn a_picture_logo_is_applied_drawn_and_replaced_by_a_text_logo_as_on_the_origina
     assert_eq!(drawn(&mut k), before);
     assert!(exec(&mut k, "edit.redo").ok);
     assert!(exec(&mut k, "file.save").ok);
-    assert_eq!(drawn(&mut Workspace::open(&p.path().with_extension("kxs"))), after, "saved with the schematic");
+    assert_eq!(drawn(&mut Workspace::open_ewf(&p.path().with_extension("kxs"))), after, "saved with the schematic");
     // a text logo takes the place of the picture
     profile(&firm, |c| c.logo_lines = vec!["Muster AG".into()]);
     for w in [&mut ewf, &mut k] {
@@ -126,7 +126,7 @@ fn a_picture_logo_replaced_by_no_logo_leaves_no_logo_on_a_kloxy_schematic_as_on_
     assert!(!none.iter().any(|t| t.starts_with("image ") || t.contains("Firma AG")), "{none:?}");
     assert_eq!(none, drawn(&mut ewf), "the same on both");
     assert!(exec(&mut k, "file.save").ok && exec(&mut ewf, "file.save").ok);
-    assert_eq!(drawn(&mut Workspace::open(&p.path().with_extension("kxs"))), none, "saved with the schematic");
+    assert_eq!(drawn(&mut Workspace::open_ewf(&p.path().with_extension("kxs"))), none, "saved with the schematic");
     // one undo step brings the picture back on both
     assert!(exec(&mut k, "edit.undo").ok && exec(&mut ewf, "edit.undo").ok);
     assert_eq!(drawn(&mut k), with_picture);

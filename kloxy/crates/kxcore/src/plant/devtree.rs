@@ -10,7 +10,6 @@
 
 use crate::workspace::Document;
 
-use kxewf::style::base_kind;
 use serde::Serialize;
 use std::collections::BTreeSet;
 
@@ -119,51 +118,36 @@ impl Document {
     /// The objects of the sheet by type, without form parts (locked frames, title block).
     pub fn page_objects(&self, page: i64) -> PageObjects {
         let mut res = PageObjects { page, groups: vec![] };
-        let Some(s) = self.session.as_ref() else { return res };
-        let (Some(doc), Some(m), Some(x)) = (s.doc(page), s.model(page), s.ewf(page)) else { return res };
-        let groups = doc.groups();
-        let devs = s.devices();
-        let in_group = |i: usize| groups.iter().any(|(a, b)| *a <= i && i <= *b);
+        let Some(m) = self.model(page) else { return res };
         let mut dev = ObjGroup { kind: "device", title: "Geräte", total: 0, rows: vec![] };
         let mut wire = ObjGroup { kind: "wire", title: "Leitungen", total: 0, rows: vec![] };
         let mut text = ObjGroup { kind: "text", title: "Texte", total: 0, rows: vec![] };
         let mut shape = ObjGroup { kind: "shape", title: "Formen", total: 0, rows: vec![] };
         let mut point = ObjGroup { kind: "point", title: "Verbindungspunkte", total: 0, rows: vec![] };
-        // devices: each group with tag or symbol
-        for (a, _) in &groups {
-            let Some(dv) = m.at_pos(*a).and_then(|id| m.device_of(id)) else { continue };
+        // devices: each with tag or symbol
+        for dv in &m.devices {
             let tag = dv.tag();
-            let name = dv.placement.and_then(|id| devs.placement(id)).map(|p| p.name.clone()).unwrap_or_default();
-            let kind = x.kind(dv.id).to_string();
-            let bb = dv.bbox;
             dev.total += 1;
             if dev.rows.len() < ROWS_MAX {
+                let name = dv.placement.and_then(|id| self.devices().placement(id).map(|p| p.name.clone())).unwrap_or_default();
                 dev.rows.push(ObjRow {
                     ids: dv.members.clone(),
                     label: if tag.is_empty() { "(ohne Kennzeichen)".into() } else { tag },
-                    sub: if name.is_empty() { kind } else { name },
-                    at: bb.map(centre).unwrap_or([0.0, 0.0]),
+                    sub: if name.is_empty() { dv.symbol_name.clone() } else { name },
+                    at: dv.bbox.map(centre).unwrap_or([0.0, 0.0]),
                 });
             }
         }
-        // single objects outside the groups
+        // single objects outside the devices
+        let locked = |id: kxmodel::ElementId| m.is_form(id);
         let mut seen: BTreeSet<kxmodel::ElementId> = BTreeSet::new();
-        for ((i, o), &id) in doc.objects.iter().enumerate().zip(&m.order) {
-            if in_group(i) || seen.contains(&id) || o.is_locked() {
+        for &id in &m.order {
+            if seen.contains(&id) || locked(id) {
                 continue;
             }
-            let k = kxewf::model::kind_name(&m, id);
-            let base = base_kind(&k);
-            match base {
-                "Line" if !k.ends_with("_arr") => {
-                    let chain = {
-                        let c = s.wire_chain(page, id);
-                        if c.is_empty() {
-                            vec![id]
-                        } else {
-                            c
-                        }
-                    };
+            match m.what(id) {
+                kxmodel::What::Wire(_) => {
+                    let chain = m.conductor_of(id).map(|c| c.wires.clone()).filter(|c| !c.is_empty()).unwrap_or_else(|| vec![id]);
                     seen.extend(chain.iter().copied());
                     wire.total += 1;
                     if wire.rows.len() < ROWS_MAX {
@@ -183,36 +167,37 @@ impl Document {
                         });
                     }
                 }
-                "Text" => {
-                    let t = o.text().unwrap_or_default();
-                    let first = t.lines().next().unwrap_or_default().trim().to_string();
+                kxmodel::What::Text(i) => {
+                    let first = m.texts[*i].text.lines().next().unwrap_or_default().trim().to_string();
                     if first.is_empty() {
                         continue;
                     }
                     text.total += 1;
                     if text.rows.len() < ROWS_MAX {
-                        text.rows.push(ObjRow { ids: vec![id], label: first.chars().take(60).collect(), sub: String::new(), at: o.bbox().map(centre).unwrap_or([0.0, 0.0]) });
+                        text.rows.push(ObjRow { ids: vec![id], label: first.chars().take(60).collect(), sub: String::new(), at: m.extent(id).map(centre).unwrap_or([0.0, 0.0]) });
                     }
                 }
-                "Point" => {
+                kxmodel::What::Junction(i) => {
                     point.total += 1;
                     if point.rows.len() < ROWS_MAX {
-                        let at = m.junctions.iter().find(|j| j.id == id).map(|j| j.at).unwrap_or([0.0, 0.0]);
+                        let at = m.junctions[*i].at;
                         point.rows.push(ObjRow { ids: vec![id], label: "Punkt".into(), sub: format!("{} / {}", at[0].round(), at[1].round()), at });
                     }
                 }
-                "Rect" | "RRect" | "Oval" | "Arc" | "Poly" | "Line" => {
-                    let name = match (base, k.ends_with("_arr")) {
-                        ("Line", _) => "Pfeillinie",
-                        ("Rect", _) => "Rechteck",
-                        ("RRect", _) => "Rundeck",
-                        ("Oval", _) => "Oval",
-                        ("Arc", _) => "Bogen",
-                        _ => "Vieleck",
+                kxmodel::What::Line(i) | kxmodel::What::Shape(i) => {
+                    use kxmodel::ShapeKind as K;
+                    let name = match m.shapes[*i].kind {
+                        K::Line => "Linie",
+                        K::Arrow => "Pfeillinie",
+                        K::Rect => "Rechteck",
+                        K::RoundRect => "Rundeck",
+                        K::Oval => "Oval",
+                        K::Arc => "Bogen",
+                        K::Poly => "Vieleck",
                     };
                     shape.total += 1;
                     if shape.rows.len() < ROWS_MAX {
-                        shape.rows.push(ObjRow { ids: vec![id], label: name.into(), sub: String::new(), at: o.bbox().map(centre).unwrap_or([0.0, 0.0]) });
+                        shape.rows.push(ObjRow { ids: vec![id], label: name.into(), sub: String::new(), at: m.extent(id).map(centre).unwrap_or([0.0, 0.0]) });
                     }
                 }
                 _ => {}
@@ -228,8 +213,10 @@ impl Document {
 
     /// The device tree of the project: kind, tag, symbols. A single sheet has none.
     pub fn device_tree(&self) -> DevTree {
-        let Some(s) = self.session.as_ref().filter(|s| s.project().is_some()) else { return DevTree { is_project: false, groups: vec![], total: 0 } };
-        let devs = s.devices();
+        if !self.has_project() {
+            return DevTree { is_project: false, groups: vec![], total: 0 };
+        }
+        let devs = self.devices();
         let mut groups: Vec<DevGroup> = TITLES.iter().map(|t| DevGroup { title: t, tags: Vec::new() }).collect();
         for d in devs.tagged() {
             let mut place = String::new();

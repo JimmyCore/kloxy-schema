@@ -36,11 +36,11 @@ pub(crate) fn dimension(w: &mut Workspace, which: Range<usize>) {
 /// The EWF project with eight sized devices and its kloxy copy, both open; the sample is deleted on drop.
 fn pair(tag: &str) -> (Workspace, Workspace, kxtest::Projekt) {
     let p = kxtest::Projekt::mehrzweckhalle(&format!("cabinet-{tag}"));
-    let mut ewf = Workspace::open(p.path());
+    let mut ewf = Workspace::open_ewf(p.path());
     assert!(ewf.doc.is_open(), "{:?}", ewf.doc.error);
     dimension(&mut ewf, 0..8);
     assert!(exec(&mut ewf, "file.tokloxy").ok);
-    let k = Workspace::open(&p.path().with_extension("kxs"));
+    let k = Workspace::open_ewf(&p.path().with_extension("kxs"));
     assert!(k.doc.kloxy.is_some(), "{:?}", k.doc.error);
     (ewf, k, p)
 }
@@ -347,7 +347,7 @@ fn the_pointer_queries_find_the_same_device_and_drop_target_on_both_stores() {
 fn a_box_without_a_work_object_is_taken_over_by_the_next_view_on_both_stores() {
     let _einst = kxcore::settings::SettingsHere::enter();
     let p = kxtest::Projekt::mehrzweckhalle("cabinet-box");
-    let mut ewf = Workspace::open(p.path());
+    let mut ewf = Workspace::open_ewf(p.path());
     dimension(&mut ewf, 0..8);
     assert!(exec_arg(&mut ewf, "cab.new", Some(&format!("ort={PLACE};gehaeuse=ESA003;blatt={VIEW_SHEET}"))).ok);
     // the sheet of the housing goes, the list of the place stays in the project
@@ -357,7 +357,7 @@ fn a_box_without_a_work_object_is_taken_over_by_the_next_view_on_both_stores() {
     let boxes = |dir: &std::path::Path| String::from_utf8_lossy(&std::fs::read(dir.join("main.ewm")).expect("the project file")).matches("Box TZ01").count();
     assert_eq!(boxes(p.path()), 1, "the list of the place is left behind");
     assert!(exec(&mut ewf, "file.tokloxy").ok);
-    let mut k = Workspace::open(&p.path().with_extension("kxs"));
+    let mut k = Workspace::open_ewf(&p.path().with_extension("kxs"));
     assert!(k.doc.kloxy.is_some(), "{:?}", k.doc.error);
     assert!(overview(&mut k).views.is_empty());
     // a new view for the place: no refusal, the same view on both stores

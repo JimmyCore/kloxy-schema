@@ -2,7 +2,7 @@
 //! `cargo run -p kxcore --example anlagekopie -- <Schema.ewf> H12 H13`
 fn main() {
     let a: Vec<String> = std::env::args().collect();
-    let mut w = kxcore::Workspace::open(std::path::Path::new(&a[1]));
+    let mut w = kxcore::Workspace::open_ewf(std::path::Path::new(&a[1]));
     let (from, to) = (a[2].clone(), a[3].clone());
     println!("Anlagen: {:?}", w.doc.plants_by_title());
     let src: Vec<i64> = w.doc.plant_page_list(&from);

@@ -101,7 +101,7 @@ impl Workspace {
 
     /// Text for the system prompt of the client: the agents it can use, with "Wann einsetzen".
     pub(crate) fn team_text(&self, lead_agent: u64) -> String {
-        let key = self.doc.path.as_ref().map(|p| p.to_string_lossy().to_string());
+        let key = self.doc.project_path().map(|p| p.to_string_lossy().to_string());
         self.ai
             .agents
             .visible(key.as_deref())
@@ -132,7 +132,7 @@ impl Workspace {
         }
         let lead = &self.ai.sessions[lead_i];
         let (lead_agent, lead_page) = (lead.agent, lead.ctx_page);
-        let key = self.doc.path.as_ref().map(|p| p.to_string_lossy().to_string());
+        let key = self.doc.project_path().map(|p| p.to_string_lossy().to_string());
         let mut subs: Vec<Sub> = Vec::new();
         for (n, t) in arr.iter().enumerate() {
             let name = t.get("agent").and_then(|v| v.as_str()).map(str::trim).unwrap_or("");

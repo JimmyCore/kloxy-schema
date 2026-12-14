@@ -26,7 +26,7 @@ fn open(tag: &str) -> Option<Workspace> {
     let _ = std::fs::remove_dir_all(&dir);
     let dst = dir.join("Ref.ewf");
     copy_dir(&src, &dst);
-    Some(Workspace::open(&dst))
+    Some(Workspace::open_ewf(&dst))
 }
 
 /// Texte der Art `kind` des Symbols `sym` auf Blatt `page`.

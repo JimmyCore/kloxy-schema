@@ -55,7 +55,7 @@ fn a_terminal_placed_between_others_changes_no_number_and_follows_the_company_ru
     let _firma = kxcore::projdata::CompanyDirHere::enter(&company);
     let terminals: Vec<_> = kxsdk::library::electrical::groups().into_iter().filter(|g| g.code == "X").collect();
     let elektro = kxewf::symwrite::write_library(&company.join("Symbole"), "Firma Elektro", ("FE", "Firma Elektro"), &terminals).unwrap();
-    let mut w = Workspace::open(p.path());
+    let mut w = Workspace::open_ewf(p.path());
     assert!(w.doc.is_open(), "{:?}", w.doc.error);
     w.doc.book = kxcore::symbols::SymbolBook::load(&[elektro]);
     let (page, strip, at) = gap(&mut w);
@@ -82,7 +82,7 @@ fn a_terminal_placed_between_others_changes_no_number_and_follows_the_company_ru
     assert!(after.iter().all(|(id, pins)| after2.get(id) == Some(pins)), "no existing number changed");
 
     // a project opened later follows the saved standard
-    let w2 = Workspace::open(p.path());
+    let w2 = Workspace::open_ewf(p.path());
     assert_eq!(w2.doc.session.as_ref().unwrap().terminal_insert, TerminalInsert::Between);
 }
 
@@ -90,7 +90,7 @@ fn a_terminal_placed_between_others_changes_no_number_and_follows_the_company_ru
 fn a_dashed_frame_names_the_device_once_and_follows_a_rename() {
     let _einst = kxcore::settings::SettingsHere::enter();
     let p = kxtest::Projekt::mehrzweckhalle("umrahmen");
-    let mut w = Workspace::open(p.path());
+    let mut w = Workspace::open_ewf(p.path());
     assert!(w.doc.is_open(), "{:?}", w.doc.error);
     let (page, strip, at) = gap(&mut w);
     let s = w.doc.session.as_ref().unwrap();

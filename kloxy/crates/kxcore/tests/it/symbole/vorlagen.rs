@@ -26,7 +26,7 @@ fn temp(tag: &str) -> PathBuf {
 #[test]
 fn template_target_is_checked_with_its_extension_and_macro_names_are_safe() {
     let proj = work_copy("names");
-    let mut w = Workspace::open(proj.path());
+    let mut w = Workspace::open_ewf(proj.path());
     // Blattvorlage: ohne Endung angegeben, die Datei mit `.ewd` gibt es schon: nicht überschreiben
     let dir = temp("tmpl");
     let target = dir.join("Vorlage");

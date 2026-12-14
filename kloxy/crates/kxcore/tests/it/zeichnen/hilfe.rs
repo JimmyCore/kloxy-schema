@@ -17,7 +17,7 @@ pub(crate) fn work_copy(tag: &str) -> kxtest::Projekt {
 
 pub(crate) fn open(tag: &str) -> (Workspace, kxtest::Projekt) {
     let proj = work_copy(tag);
-    let mut w = Workspace::open(proj.path());
+    let mut w = Workspace::open_ewf(proj.path());
     big_page(&mut w, PAGE);
     (w, proj)
 }

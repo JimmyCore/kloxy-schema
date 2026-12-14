@@ -2,7 +2,7 @@
 //! Schreibt nichts. `cargo run -p kxcore --example typicalprobe -- <Schema.ewf> <Blatt> "Pumpe 3~" "Fühler PT100"`
 fn main() {
     let a: Vec<String> = std::env::args().collect();
-    let mut w = kxcore::Workspace::open(std::path::Path::new(&a[1]));
+    let mut w = kxcore::Workspace::open_ewf(std::path::Path::new(&a[1]));
     w.ai.agents = kxagents::agents::Store::default();
     w.ai.store_path = None;
     w.ai.tasks_dir = Some(std::env::temp_dir().join("typicalprobe-auftraege"));

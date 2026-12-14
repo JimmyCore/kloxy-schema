@@ -6,7 +6,7 @@ use kxcore::{exec_arg, Workspace};
 
 fn open(tag: &str) -> (Workspace, kxtest::Projekt) {
     let proj = kxtest::Projekt::mehrzweckhalle(&format!("kennz-{tag}"));
-    (Workspace::open(proj.path()), proj)
+    (Workspace::open_ewf(proj.path()), proj)
 }
 
 fn tags(w: &Workspace) -> Vec<String> {

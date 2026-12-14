@@ -9,7 +9,7 @@ use serde_json::{json, Value};
 /// Working copy of the sample project Mehrzweckhalle Nord, opened; hold the project as long as the workspace.
 fn mehrzweckhalle(tag: &str) -> (Workspace, kxtest::Projekt) {
     let p = kxtest::Projekt::mehrzweckhalle(&format!("protokoll-{tag}"));
-    let mut w = Workspace::open(p.path());
+    let mut w = Workspace::open_ewf(p.path());
     assert!(w.doc.is_open(), "{:?}", w.doc.error);
     w.ai.agents = Store::default();
     w.ai.store_path = None;

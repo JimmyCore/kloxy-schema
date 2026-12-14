@@ -8,7 +8,7 @@ use serde_json::json;
 /// Kern auf einer Arbeitskopie der Mehrzweckhalle Nord; die Kopie verschwindet mit dem `Projekt`.
 fn open_copy(tag: &str) -> (Workspace, kxtest::Projekt) {
     let p = kxtest::Projekt::mehrzweckhalle(&format!("versionen-{tag}"));
-    let mut w = Workspace::open(p.path());
+    let mut w = Workspace::open_ewf(p.path());
     assert!(w.doc.is_open(), "{:?}", w.doc.error);
     w.ai.agents = Store::default();
     w.ai.store_path = None;
@@ -113,7 +113,7 @@ fn verworfener_vorschlag_bleibt_als_zweig() {
     assert!(x.ai && !x.head);
     assert_eq!(x.message, "Setze links einen Abgang 1~ unter die Schienen", "erster Satz des Auftrags");
     assert!(x.pages.contains(&page), "{:?}", x.pages);
-    let fresh = Workspace::open(w.doc.path.as_ref().unwrap());
+    let fresh = Workspace::open_ewf(w.doc.path.as_ref().unwrap());
     assert_eq!(count(&fresh, page), n0, "auf der Platte ohne Vorschlag");
     // der verworfene Vorschlag lässt sich noch holen
     w.ver_restore(&x.id).unwrap();
@@ -125,9 +125,9 @@ fn verworfener_vorschlag_bleibt_als_zweig() {
 fn a_discarded_proposal_stays_as_a_branch_on_a_kloxy_schematic_too() {
     let _einst = kxcore::settings::SettingsHere::enter();
     let p = kxtest::Projekt::mehrzweckhalle("versionen-kloxy");
-    let mut ewf = Workspace::open(p.path());
+    let mut ewf = Workspace::open_ewf(p.path());
     assert!(exec(&mut ewf, "file.tokloxy").ok);
-    let mut w = Workspace::open(&p.path().with_extension("kxs"));
+    let mut w = Workspace::open_ewf(&p.path().with_extension("kxs"));
     assert!(w.doc.kloxy.is_some(), "{:?}", w.doc.error);
     w.ai.agents = Store::default();
     w.ai.store_path = None;

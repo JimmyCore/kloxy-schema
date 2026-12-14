@@ -129,6 +129,7 @@ fn field_name(field: &Field) -> Option<String> {
         Field::Tag => "tag".into(),
         Field::Location => "location".into(),
         Field::Type => "type".into(),
+        Field::Desc => "desc".into(),
         Field::Text(n @ 1..=3) => format!("text{n}"),
         _ => return None,
     })
@@ -149,7 +150,7 @@ pub(super) fn add_fields(f: &mut SheetFile, reg: &Register, before: &Before, vie
         let rec = d.placement.and_then(|pid| reg.placements.iter().find(|p| p.id == pid)).ok_or_else(|| refuse("Symbol nicht gefunden."))?;
         let master = rec.master.and_then(|m| before.devices.placement(PlacementId::from_i64(m)));
         for n in fields {
-            let name = field_name(&n.field).ok_or_else(|| refuse("Dieses Feld lässt sich nicht hinzufügen (Kennzeichen, Lage, Typ oder Text 1 bis 3)."))?;
+            let name = field_name(&n.field).ok_or_else(|| refuse("Dieses Feld lässt sich nicht hinzufügen (Kennzeichen, Lage, Typ, Bezeichnung oder Text 1 bis 3)."))?;
             if d.parts.iter().any(|p| matches!(p, Part::Text { field, .. } if *field == name)) {
                 continue;
             }

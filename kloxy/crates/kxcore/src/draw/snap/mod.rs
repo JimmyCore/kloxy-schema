@@ -371,7 +371,7 @@ mod tests {
     /// Working copy of the sample project; hold the copy as `_p`.
     fn open(tag: &str) -> (Workspace, kxtest::Projekt) {
         let p = kxtest::Projekt::mehrzweckhalle(&format!("snapix-{tag}"));
-        let w = Workspace::open(p.path());
+        let w = Workspace::open_ewf(p.path());
         (w, p)
     }
 

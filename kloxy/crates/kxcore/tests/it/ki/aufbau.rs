@@ -50,7 +50,7 @@ fn serve(replies: Vec<Value>) -> (String, std::thread::JoinHandle<Vec<Value>>) {
 
 fn kern(tag: &str, base: &str) -> (Workspace, kxtest::Projekt) {
     let proj = kxtest::Projekt::mehrzweckhalle(&format!("aufbau-{tag}"));
-    let mut w = Workspace::open(proj.path());
+    let mut w = Workspace::open_ewf(proj.path());
     assert!(w.doc.is_open(), "{:?}", w.doc.error);
     w.ai.agents = Store::default();
     w.ai.store_path = None;
@@ -239,7 +239,7 @@ fn the_dispatcher_hands_everything_to_one_main_agent_in_one_running_conversation
 /// Sample project Mehrzweckhalle Nord (own project, not uniform: every sheet has its terminal row).
 fn mehrzweckhalle(tag: &str) -> (Workspace, kxtest::Projekt) {
     let proj = kxtest::Projekt::mehrzweckhalle(&format!("aufbau-mzh-{tag}"));
-    let mut w = Workspace::open(proj.path());
+    let mut w = Workspace::open_ewf(proj.path());
     assert!(w.doc.is_open(), "{:?}", w.doc.error);
     w.ai.agents = Store::default();
     w.ai.store_path = None;

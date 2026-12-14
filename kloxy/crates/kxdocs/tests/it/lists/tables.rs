@@ -57,7 +57,9 @@ fn every_kind_of_data_is_a_table_and_rows_point_at_devices() {
     assert!(dev.refs.iter().all(|r| !r.syms.is_empty() && r.page > 0));
     let spec = li::device_spec(&dev, None);
     assert_eq!(spec.rows.len(), dev.rows.len());
-    assert!(li::data(&mut s, None, "inhalt", &src).is_err(), "list objects have no data");
+    let toc = li::data(&mut s, None, "inhalt", &src).unwrap();
+    assert_eq!(toc.headers[0], "Blatt");
+    assert!(!toc.rows.is_empty());
     assert!(li::data(&mut s, None, "gibtsnicht", &src).unwrap_err().contains("gibt es nicht"));
     assert!(eval_data(&mut s, None, "gibtsnicht", &src).is_err());
 }
@@ -108,7 +110,7 @@ fn a_description_is_planned_then_set_on_every_device() {
     let plan = li::plan_set(&s, ListField::Bezeichnung, &syms, "Neu").unwrap();
     assert_eq!(plan.todo.len(), 2);
     let msg = li::apply_set(&mut s, &plan, "Neu", &src);
-    assert!(msg.contains("bei 2 Geräten"), "{msg}");
+    assert!(msg.contains("bei 2 Objekten"), "{msg}");
     let after = li::data(&mut s, None, "geraete", &src).unwrap();
     let col = after.headers.iter().position(|h| h == "Bezeichnung").unwrap();
     let rows: Vec<&Vec<String>> = after.rows.iter().zip(&after.refs).filter(|(_, r)| syms.contains(&r.syms[0])).map(|(row, _)| row).collect();

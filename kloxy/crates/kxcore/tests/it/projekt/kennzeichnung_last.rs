@@ -9,7 +9,7 @@ const PAGE: i64 = 102;
 
 fn open(tag: &str) -> (Workspace, kxtest::Projekt) {
     let proj = kxtest::Projekt::mehrzweckhalle(&format!("pfadregel-{tag}"));
-    (Workspace::open(proj.path()), proj)
+    (Workspace::open_ewf(proj.path()), proj)
 }
 
 fn ev(kind: &str, x: f64, y: f64) -> InputEv {

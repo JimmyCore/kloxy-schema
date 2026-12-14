@@ -60,7 +60,7 @@ fn temp(tag: &str) -> PathBuf {
 
 fn open(tag: &str) -> (Workspace, kxtest::Projekt) {
     let proj = work_copy(tag);
-    let w = Workspace::open(proj.path());
+    let w = Workspace::open_ewf(proj.path());
     assert!(w.doc.is_open(), "{:?}", w.doc.error);
     (w, proj)
 }
@@ -68,7 +68,7 @@ fn open(tag: &str) -> (Workspace, kxtest::Projekt) {
 #[test]
 fn a_device_shows_fields_pins_position_and_palette() {
     let proj = work_copy_a3("insp-dev");
-    let mut w = Workspace::open(proj.path());
+    let mut w = Workspace::open_ewf(proj.path());
     select_device(&mut w, 12);
     let i = inspect_full(&mut w);
     assert_eq!(i.count, w.view.selection().len());
@@ -94,7 +94,7 @@ fn a_device_shows_fields_pins_position_and_palette() {
 #[test]
 fn field_text_changes_are_one_undo_step_and_refuse_foreign_objects() {
     let proj = work_copy_a3("insp-text");
-    let mut w = Workspace::open(proj.path());
+    let mut w = Workspace::open_ewf(proj.path());
     select_device(&mut w, 12);
     let before = bytes(&mut w, 12);
     let dev = inspect_full(&mut w).detail.unwrap().device.unwrap();
@@ -132,7 +132,7 @@ fn field_text_changes_are_one_undo_step_and_refuse_foreign_objects() {
 #[test]
 fn position_sets_the_lower_left_corner_and_undo_restores_the_page() {
     let proj = work_copy_a3("insp-pos");
-    let mut w = Workspace::open(proj.path());
+    let mut w = Workspace::open_ewf(proj.path());
     select_device(&mut w, 12);
     let before = bytes(&mut w, 12);
     let b0 = inspect_full(&mut w).detail.unwrap().bbox.unwrap();
@@ -160,7 +160,7 @@ fn position_sets_the_lower_left_corner_and_undo_restores_the_page() {
 #[test]
 fn free_text_has_size_alignment_and_frame_sections() {
     let proj = work_copy("insp-free");
-    let mut w = Workspace::open(proj.path());
+    let mut w = Workspace::open_ewf(proj.path());
     let i = w.doc.session.as_mut().unwrap().add_text(102, [200.0, 300.0], "Hallo Welt", 12.0).expect("Text");
     w.doc.touch(102);
     w.select_ids(102, vec![i]);
@@ -207,7 +207,7 @@ fn free_text_has_size_alignment_and_frame_sections() {
 #[test]
 fn locked_text_cannot_be_changed_from_the_inspector() {
     let proj = work_copy_a3("insp-lock");
-    let mut w = Workspace::open(proj.path());
+    let mut w = Workspace::open_ewf(proj.path());
     let i = w.doc.session.as_mut().unwrap().add_text(12, [200.0, 300.0], "Fest", 12.0).unwrap();
     w.doc.touch(12);
     w.select_ids(12, vec![i]);
@@ -224,7 +224,7 @@ fn locked_text_cannot_be_changed_from_the_inspector() {
 #[test]
 fn wires_show_geometry_and_take_line_style_for_the_whole_selection() {
     let proj = work_copy("insp-wire");
-    let mut w = Workspace::open(proj.path());
+    let mut w = Workspace::open_ewf(proj.path());
     let line = {
         let doc = w.doc.session.as_ref().unwrap().doc(102).unwrap();
         doc.objects.iter().position(|o| o.raw_kind() == "Line").expect("eine Leitung auf Blatt 12")
@@ -262,7 +262,7 @@ fn wires_show_geometry_and_take_line_style_for_the_whole_selection() {
 #[test]
 fn sel_set_selects_whole_devices_by_symbol_and_by_ids() {
     let proj = work_copy_a3("insp-sel");
-    let mut w = Workspace::open(proj.path());
+    let mut w = Workspace::open_ewf(proj.path());
     let tree = w.doc.device_tree();
     let row = tree.groups.iter().flat_map(|g| &g.tags).flat_map(|t| &t.rows).find(|r| r.page == Some(12)).expect("ein Symbol auf Blatt 12").clone();
     let r = exec_arg(&mut w, "sel.set", Some(&format!("blatt=12;sym={}", row.sym)));
@@ -289,7 +289,7 @@ fn sel_set_selects_whole_devices_by_symbol_and_by_ids() {
 #[test]
 fn changes_with_a_stale_selection_signature_are_refused() {
     let proj = work_copy_a3("insp-stale");
-    let mut w = Workspace::open(proj.path());
+    let mut w = Workspace::open_ewf(proj.path());
     select_device(&mut w, 12);
     let before = bytes(&mut w, 12);
     let d = inspect_full(&mut w).detail.unwrap();

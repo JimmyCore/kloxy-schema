@@ -141,41 +141,73 @@ fn natural_key(s: &str) -> Vec<(bool, String, u64)> {
     out
 }
 
+/// What the rows are made from, as either store gives it.
+pub struct NavSource<'a> {
+    pub index: &'a ProjectIndex,
+    pub devices: &'a kxmodel::Devices,
+    /// the tag of a placement as a sheet shows it
+    pub tag_of: Box<dyn Fn(kxmodel::PlacementId, i64) -> String + 'a>,
+    /// the cabinet list (place) that holds a placement or its main symbol
+    pub cabinet_listing: Box<dyn Fn(kxmodel::PlacementId) -> Option<String> + 'a>,
+    /// the place of a sheet, with or without its sign
+    pub page_place: Box<dyn Fn(i64) -> Option<String> + 'a>,
+}
+
 /// The cabinet of a device: the cabinet list that has it (or its main device), else the cabinet of
 /// the Ort of its tag or page. `None` without both.
 pub fn cabinet_of(s: &Session, sym: kxmodel::PlacementId) -> Option<CabRef> {
-    cabinet_in(s, &s.index(), &s.devices(), sym)
+    let (ix, devs) = (s.index(), s.devices());
+    let src = session_source(s, &ix, &devs);
+    cabinet_in(&src, sym)
 }
 
-fn cabinet_in(s: &Session, ix: &ProjectIndex, devs: &kxmodel::Devices, sym: kxmodel::PlacementId) -> Option<CabRef> {
+/// The source of a session; `ix` and `devs` are what `s.index()` and `s.devices()` gave.
+fn session_source<'a>(s: &'a Session, ix: &'a ProjectIndex, devs: &'a kxmodel::Devices) -> NavSource<'a> {
+    NavSource {
+        index: ix,
+        devices: devs,
+        tag_of: Box::new(move |sym, page| s.tag_of(sym, page)),
+        cabinet_listing: Box::new(move |sym| s.cabinet_listing(sym)),
+        page_place: Box::new(move |page| s.page_settings(page).map(|ps| ps.ort)),
+    }
+}
+
+fn cabinet_in(src: &NavSource, sym: kxmodel::PlacementId) -> Option<CabRef> {
+    let devs = src.devices;
     let info = devs.placement(sym)?;
-    let in_list = s.cabinet_listing(sym);
+    let in_list = (src.cabinet_listing)(sym);
     let clean = |o: &str| o.trim().trim_matches('-').to_string();
     let own = || {
         let ken_ort = info.device.and_then(|d| devs.device(d)).map(|d| clean(&d.place)).filter(|o| !o.is_empty());
-        ken_ort.or_else(|| s.page_settings(info.page).map(|ps| clean(&ps.ort)).filter(|o| !o.is_empty()))
+        ken_ort.or_else(|| (src.page_place)(info.page).map(|o| clean(&o)).filter(|o| !o.is_empty()))
     };
     let listed = in_list.is_some();
     let ort = in_list.or_else(own)?;
-    let view = ix.cabinet_view(&ort);
+    let view = src.index.cabinet_view(&ort);
     Some(CabRef { sym, ort, view, listed })
 }
 
 /// All rows of the project, sorted by AKS; aggregates without an AKS at the end.
 pub fn build(s: &Session, plant: &PlantModel, chan: &ChanReport, articles: &[Article]) -> Vec<NavRow> {
+    let (ix, devs) = (s.index(), s.devices());
+    let src = session_source(s, &ix, &devs);
+    build_from(&src, plant, chan, articles)
+}
+
+/// [`build`] over what either store gives.
+pub fn build_from(src: &NavSource, plant: &PlantModel, chan: &ChanReport, articles: &[Article]) -> Vec<NavRow> {
     let mut rows: BTreeMap<String, NavRow> = BTreeMap::new();
     let key = |aks: &str| aks.trim().to_ascii_uppercase();
-    let ix = s.index();
-    let devs = s.devices();
+    let ix = src.index;
     let page_of = |sym: kxmodel::PlacementId| ix.page_of(sym).unwrap_or(0);
     let text = |sym: kxmodel::PlacementId, f: Field| ix.text(sym, &f).unwrap_or_default().trim().to_string();
     for (dev, aks) in &chan.devices {
         let page = page_of(*dev);
-        let tag = s.tag_of(*dev, page);
+        let tag = (src.tag_of)(*dev, page);
         let tag = if tag.starts_with("Sym ") { String::new() } else { tag };
         let r = rows.entry(key(aks)).or_insert_with(|| NavRow { aks: aks.clone(), ..Default::default() });
         r.electrical.push(DevRef { page, sym: *dev, tag });
-        if let Some(c) = cabinet_in(s, &ix, &devs, *dev) {
+        if let Some(c) = cabinet_in(src, *dev) {
             r.cabinet.push(c);
         }
     }

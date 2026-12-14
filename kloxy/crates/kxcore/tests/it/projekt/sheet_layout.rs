@@ -5,7 +5,7 @@ use kxmodel::{ElementId, Placement, Role};
 
 fn open(tag: &str) -> (Workspace, kxtest::Projekt) {
     let p = kxtest::Projekt::mehrzweckhalle(&format!("layout-{tag}"));
-    let w = Workspace::open(p.path());
+    let w = Workspace::open_ewf(p.path());
     assert!(w.doc.is_open(), "{:?}", w.doc.error);
     (w, p)
 }

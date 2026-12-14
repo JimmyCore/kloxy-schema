@@ -21,7 +21,7 @@ fn main() {
         std::fs::write(out.join(spec.file_name()), bytes(spec)).unwrap();
         let ewf = out.join(format!("demo-{}", title.name())).join("Lueftung_Buero.ewf");
         copy_demo(&ewf);
-        let mut w = kxcore::Workspace::open(&ewf);
+        let mut w = kxcore::Workspace::open_ewf(&ewf);
         {
             let s = w.doc.session.as_mut().unwrap();
             // neutrale Projektdaten für die Vorschau

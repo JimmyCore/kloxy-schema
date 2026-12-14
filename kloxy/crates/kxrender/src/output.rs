@@ -15,7 +15,7 @@ pub type SymbolLinks = HashMap<i64, Vec<([f64; 4], i64, PlacementId)>>;
 
 /// File name for the output: schematic name, for a single page with the page number.
 pub fn output_name(title: &str, page: Option<i64>, ext: &str) -> String {
-    let t = title.trim_end_matches(".ewf").trim_end_matches(".ewd");
+    let t = title.trim_end_matches(".ewf").trim_end_matches(".ewd").trim_end_matches(".kxs");
     match page {
         Some(p) => format!("{t}_Blatt_{p}.{ext}"),
         None => format!("{t}.{ext}"),

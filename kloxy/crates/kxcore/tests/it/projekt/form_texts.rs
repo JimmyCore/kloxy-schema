@@ -4,9 +4,9 @@ use kxcore::{exec, Workspace};
 
 fn pair(tag: &str) -> (Workspace, Workspace, kxtest::Projekt) {
     let p = kxtest::Projekt::mehrzweckhalle(tag);
-    let mut ewf = Workspace::open(p.path());
+    let mut ewf = Workspace::open_ewf(p.path());
     assert!(exec(&mut ewf, "file.tokloxy").ok);
-    let k = Workspace::open(&p.path().with_extension("kxs"));
+    let k = Workspace::open_ewf(&p.path().with_extension("kxs"));
     (ewf, k, p)
 }
 
@@ -64,7 +64,7 @@ fn fixed_form_texts_are_translated_and_drawn_on_a_kloxy_schematic_as_on_its_orig
     // kept by saving
     assert!(exec(&mut k, "edit.redo").ok);
     assert!(exec(&mut k, "file.save").ok);
-    let mut again = Workspace::open(&p.path().with_extension("kxs"));
+    let mut again = Workspace::open_ewf(&p.path().with_extension("kxs"));
     assert_eq!(fixed(&again), after);
     assert!(drawn(&mut again, num).contains(&"Translated".to_string()));
 }

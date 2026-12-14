@@ -6,7 +6,7 @@ use kxcore::Tool;
 /// The sheet in its own size (the paper is the reference for the click position).
 fn plain(tag: &str) -> (Workspace, kxtest::Projekt) {
     let p = work_copy(tag);
-    let w = Workspace::open(p.path());
+    let w = Workspace::open_ewf(p.path());
     (w, p)
 }
 

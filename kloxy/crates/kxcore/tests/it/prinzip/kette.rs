@@ -8,7 +8,7 @@ use kxcore::{exec, exec_arg, InputEv, Tool, Workspace};
 fn rig(tag: &str) -> (Workspace, i64, kxtest::Projekt) {
     let hlk = kxtest::vendor("MacSchema_Data/Bibliotheken/HLK-Technik.ewl");
     let p = kxtest::Projekt::mehrzweckhalle(&format!("kette-{tag}"));
-    let mut w = Workspace::open(p.path());
+    let mut w = Workspace::open_ewf(p.path());
     assert!(!w.doc.field_devices().is_empty(), "Schema_A3 ohne Feldgeräte: {:?}", w.doc.error);
     let lib = kxewf::library::Library::open(&hlk);
     let file = kxewf::library::SymbolFile::load(&lib.find("KTB002").unwrap()).unwrap();
@@ -36,7 +36,7 @@ fn rig(tag: &str) -> (Workspace, i64, kxtest::Projekt) {
 fn rig_a3(tag: &str) -> (Workspace, i64, kxtest::Projekt) {
     let hlk = kxtest::vendor("MacSchema_Data/Bibliotheken/HLK-Technik.ewl");
     let p = kxtest::Projekt::schema_a3(&format!("kette-{tag}"));
-    let mut w = Workspace::open(p.path());
+    let mut w = Workspace::open_ewf(p.path());
     assert!(!w.doc.field_devices().is_empty(), "Schema_A3 ohne Feldgeräte: {:?}", w.doc.error);
     let lib = kxewf::library::Library::open(&hlk);
     let file = kxewf::library::SymbolFile::load(&lib.find("KTB002").unwrap()).unwrap();
