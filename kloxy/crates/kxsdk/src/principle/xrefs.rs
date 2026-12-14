@@ -239,6 +239,19 @@ pub enum XrefKind {
     Suggest,
 }
 
+impl XrefKind {
+    /// The rule that finds it.
+    pub fn rule(&self) -> kxmodel::norm::RuleId {
+        use kxmodel::norm::RuleId;
+        match self {
+            XrefKind::TypedOver => RuleId::RefTypedOver,
+            XrefKind::Orphan => RuleId::RefOrphan,
+            XrefKind::DeviceGone => RuleId::RefDeviceGone,
+            XrefKind::Suggest => RuleId::RefSuggest,
+        }
+    }
+}
+
 /// Korrektur eines Befunds.
 #[derive(Clone, Debug, PartialEq)]
 pub enum XrefFix {
@@ -259,6 +272,17 @@ pub enum XrefFix {
     },
 }
 
+impl XrefFix {
+    /// The label of the repair button.
+    pub fn label(&self) -> &'static str {
+        match self {
+            XrefFix::SetText { .. } => "Verweis zurücksetzen",
+            XrefFix::Delete { .. } => "Verweistext löschen",
+            XrefFix::Link { .. } => "Verknüpfen",
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct XrefFinding {
     pub kind: XrefKind,
@@ -267,6 +291,17 @@ pub struct XrefFinding {
     pub at: Option<[f64; 2]>,
     pub text: String,
     pub fix: Option<XrefFix>,
+}
+
+impl XrefFinding {
+    /// The finding of the catalogue, with the label of its repair.
+    pub fn finding(&self) -> kxmodel::norm::Finding {
+        let f = kxmodel::norm::Finding::new(self.kind.rule(), self.page, self.objs.clone(), self.at, self.text.clone());
+        match &self.fix {
+            Some(x) => f.with_fix(x.label()),
+            None => f,
+        }
+    }
 }
 
 fn text_at<S: SyncStore + ?Sized>(s: &S, page: i64, p: [f64; 2]) -> Option<kxmodel::ElementId> {

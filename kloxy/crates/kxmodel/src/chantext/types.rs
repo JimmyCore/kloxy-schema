@@ -19,6 +19,21 @@ pub enum ChanKind {
     Missing,
 }
 
+impl ChanKind {
+    /// The rule that finds it.
+    pub fn rule(&self) -> crate::norm::RuleId {
+        use crate::norm::RuleId;
+        match self {
+            ChanKind::WrongDevice => RuleId::TextWrongDevice,
+            ChanKind::Duplicate => RuleId::TextDuplicate,
+            ChanKind::NoDevice => RuleId::TextNoDevice,
+            ChanKind::CodeMismatch => RuleId::TextCodeMismatch,
+            ChanKind::DeviceWithoutAks => RuleId::TextDeviceWithoutAks,
+            ChanKind::Missing => RuleId::TextMissing,
+        }
+    }
+}
+
 /// One text change of a repair.
 #[derive(Clone, Debug, PartialEq)]
 pub struct TextFix {
@@ -42,6 +57,17 @@ pub struct ChanFinding {
     pub sym: crate::PlacementId,
     pub token: Option<String>,
     pub device: Option<String>,
+}
+
+impl ChanFinding {
+    /// The finding of the catalogue, with the label of its repair.
+    pub fn finding(&self) -> crate::norm::Finding {
+        let f = crate::norm::Finding::new(self.kind.rule(), self.page, self.objs.clone(), self.at, self.text.clone()).with_severity(self.severity);
+        match &self.fix {
+            Some((label, _)) => f.with_fix(label.clone()),
+            None => f,
+        }
+    }
 }
 
 /// Result of a run: the findings and the data point text of every channel (`None`: no text).
