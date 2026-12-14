@@ -5,6 +5,7 @@ mod attrs;
 mod book;
 mod breaks;
 mod cables;
+mod channel;
 mod clip;
 mod follow;
 mod link;
@@ -66,6 +67,8 @@ struct Register {
     renamed: Vec<i64>,
     /// contacts that took another tag: they go to a coil of their new device
     reassign: Vec<i64>,
+    /// PLC channel rows and boxes whose views on every sheet follow
+    channels: Vec<i64>,
 }
 
 impl Register {
@@ -82,6 +85,7 @@ impl Register {
             mirror: false,
             renamed: Vec::new(),
             reassign: Vec::new(),
+            channels: Vec::new(),
         }
     }
 
@@ -522,6 +526,11 @@ impl Project {
         Some(crate::draw::sheet_items(f, &symbol, &form))
     }
 
+    /// The screen hints of sheet `id` for the empty texts in `labels` (see [`crate::draw::hint_items`]).
+    pub fn hints(&self, id: SheetId, labels: &HashMap<kxmodel::ElementId, &str>) -> Vec<kxmodel::draw::Item> {
+        self.folder.loaded(id.as_u32()).map(|f| crate::draw::hint_items(f, labels)).unwrap_or_default()
+    }
+
     /// Wires, junctions and pins of sheet `id` without the nets, for planning new wires (`kxmodel::wireplan`).
     pub fn wire_geometry(&self, id: SheetId) -> Option<kxmodel::graph::PageGraph> {
         Some(kxmodel::graph::PageGraph::geometry(crate::nets::input(self.folder.loaded(id.as_u32())?)))
@@ -747,6 +756,8 @@ impl Project {
             }
             Edit::SetNumberedText { device, number, text, .. } => text::set_numbered_text(f, reg, model.ok_or(EditError::NoSheet(edit.sheet()))?, *device, *number, text),
             Edit::SetLock { ids, on, .. } => lock::set_lock(f, ids, *on),
+            Edit::LinkChannel { view, row, .. } => channel::link(reg, model.ok_or(EditError::NoSheet(edit.sheet()))?, *view, *row),
+            Edit::SeatChannel { row, card, address, pins, .. } => channel::seat(reg, model.ok_or(EditError::NoSheet(edit.sheet()))?, *row, *card, address, pins),
             #[allow(unreachable_patterns)]
             _ => Err(refused("Diese Operation")),
         }
@@ -878,9 +889,15 @@ impl Store for Project {
         let follows = |w: &Wires| self.router.is_some() && !matches!(w, Wires::Stay);
         let placing = (matches!(edit, Edit::Place { .. }) && self.symbols.is_some()) || matches!(edit, Edit::Link { .. } | Edit::LinkPrinciple { .. } | Edit::AddFields { .. });
         let needs_model = match edit {
-            Edit::SetTag { .. } | Edit::RenameDevice { .. } | Edit::SetArticle { .. } | Edit::SetDeviceText { .. } | Edit::SetPinName { .. } | Edit::SetText { .. } | Edit::SetNumberedText { .. } => {
-                true
-            }
+            Edit::SetTag { .. }
+            | Edit::RenameDevice { .. }
+            | Edit::SetArticle { .. }
+            | Edit::SetDeviceText { .. }
+            | Edit::SetPinName { .. }
+            | Edit::SetText { .. }
+            | Edit::SetNumberedText { .. }
+            | Edit::LinkChannel { .. }
+            | Edit::SeatChannel { .. } => true,
             Edit::Move { wires, .. } | Edit::MoveParts { wires, .. } => follows(wires),
             _ => placing,
         };
@@ -907,7 +924,7 @@ impl Store for Project {
         let from = f.head.next_id;
         let new = work.head.order.iter().filter(|i| **i >= from).map(|i| ElementId::from_u32(*i)).collect();
         *f = work;
-        let (renamed, mirror) = (std::mem::take(&mut register.renamed), register.mirror);
+        let (renamed, mirror, channels) = (std::mem::take(&mut register.renamed), register.mirror, std::mem::take(&mut register.channels));
         register.write(data);
         self.forget(id);
         if !renamed.is_empty() {
@@ -915,6 +932,10 @@ impl Store for Project {
         }
         if mirror || !renamed.is_empty() {
             place::refresh_mirrors(&mut self.folder);
+            self.forget_all();
+        }
+        if !channels.is_empty() {
+            channel::refresh(&mut self.folder, &channels);
             self.forget_all();
         }
         Ok(Applied { new })

@@ -14,7 +14,7 @@ fn open_copy_a3(tag: &str) -> (Workspace, kxtest::Projekt) {
 
 /// The cases also draw far beside the form. The sheet is the page (rule `OffSheet`), so the test sheet gets a page
 /// that holds form and test area.
-fn big_page(w: &mut Workspace, page: i64) {
+pub(super) fn big_page(w: &mut Workspace, page: i64) {
     let s = w.doc.session.as_mut().expect("Projekt offen");
     s.ensure_loaded(page).expect("Blatt");
     s.doc_mut(page).expect("Blatt").set_header("paper", "-10000 -10000 30000 30000");
@@ -23,7 +23,7 @@ fn big_page(w: &mut Workspace, page: i64) {
 
 /// Working copy of the sample project with the PLC library, a big first sheet and a form from it. Returns the sheet
 /// and the form.
-fn open_sample(tag: &str) -> (Workspace, kxtest::Projekt, kxcore::projdata::CompanyDirHere, i64, String) {
+pub(super) fn open_sample(tag: &str) -> (Workspace, kxtest::Projekt, kxcore::projdata::CompanyDirHere, i64, String) {
     let p = kxtest::Projekt::mehrzweckhalle(&format!("plc-{tag}"));
     let mut w = Workspace::open(p.path());
     assert!(w.doc.is_open(), "{:?}", w.doc.error);
@@ -188,6 +188,51 @@ fn the_card_lists_its_channels_as_connections() {
     assert_eq!(v.channels.len(), 8, "the box shows the whole card");
 }
 
+/// A plugged card gets a seat on its station's CPU, and the station reads the card from that seat.
+#[test]
+fn a_plugged_card_has_a_seat_and_the_station_reads_it() {
+    let (mut w, _p, _firm, page, form) = open_sample("card-seat");
+    let cpu = kxsdk::library::plc::native_id(&kxcore::projdata::company_dir(), "PCD2.M4560").unwrap();
+    put_on(&mut w, page, &cpu, 300.0, 600.0);
+    assert!(exec_arg(&mut w, "plc.module", Some(&format!("aktion=stecken;station=1;steckplatz=2;typ=PCD2.E110;blatt=990;formular={form}"))).ok);
+    let s = w.doc.session.as_ref().unwrap();
+    let card = s.native_plc().cards[0].sym;
+    let devs = s.devices();
+    let card_dev = devs.device_of(card).expect("the card is a device").id;
+    let seats = w.doc.seats();
+    let seat = seats.iter().find(|x| x.card == card_dev).expect("the card has a seat");
+    assert_ne!(seat.carrier, card_dev);
+    assert_eq!(seat.slot, "2", "the slot counts on the carrier: {seats:?}");
+    // the station comes out the same when read from the seats alone
+    let o = plc::overview(&w);
+    assert!(o.stations[0].slots.iter().any(|s| s.slot == 2 && s.module.is_some()), "the card sits in slot 2");
+}
+
+/// The reader of the model sees the cards, channel rows, boxes and CPUs as the EWF reader does.
+#[test]
+fn the_reader_of_the_model_sees_what_the_ewf_reader_sees() {
+    let (mut w, _p, _firm, page, form) = open_sample("reader");
+    let cpu = kxsdk::library::plc::native_id(&kxcore::projdata::company_dir(), "PCD2.M4560").unwrap();
+    put_on(&mut w, page, &cpu, 300.0, 600.0);
+    assert!(exec_arg(&mut w, "plc.module", Some(&format!("aktion=stecken;station=1;steckplatz=0;typ=PCD2.E110;blatt=990;formular={form}"))).ok);
+    let bx = put_on(&mut w, page, kxsdk::library::plc::BOX_ONE, 800.0, 400.0);
+    let s = w.doc.session.as_ref().unwrap();
+    let ewf = s.native_plc();
+    let model = kxplant::plc::native::read_model(&s.devices());
+    assert_eq!(ewf.cards.len(), 1);
+    assert_eq!(model.cards.len(), 1);
+    let (a, b) = (&ewf.cards[0], &model.cards[0]);
+    assert_eq!((a.sym, &a.tag, &a.typ, a.page, &a.lage), (b.sym, &b.tag, &b.typ, b.page, &b.lage));
+    assert_eq!(a.channels.len(), b.channels.len());
+    for (x, y) in a.channels.iter().zip(&b.channels) {
+        assert_eq!((x.row, x.index, &x.address, &x.dp, &x.plant, &x.text, &x.terminals, &x.lage), (y.row, y.index, &y.address, &y.dp, &y.plant, &y.text, &y.terminals, &y.lage));
+    }
+    let devices = |n: &kxewf::session::plcnative::NativePlc| n.devices.iter().map(|d| (d.sym, d.tag.clone(), d.typ.clone(), d.page, d.lage.clone())).collect::<Vec<_>>();
+    assert_eq!(devices(&ewf), devices(&model));
+    assert_eq!(ewf.loose.iter().map(|b| b.sym).collect::<Vec<_>>(), model.loose.iter().map(|b| b.sym).collect::<Vec<_>>());
+    assert_eq!(model.loose.iter().map(|b| b.sym).collect::<Vec<_>>(), vec![bx]);
+}
+
 /// The catalog search and the module detail work without a drawing.
 #[test]
 fn catalog_search_and_module_detail() {
@@ -198,7 +243,7 @@ fn catalog_search_and_module_detail() {
 
 /// Company folder with the PLC library, written once per test binary and only read by the tests (writing it per test
 /// cost 2–15 s). Holds for the test's thread while the guard lives; a test's own files go next to its project copy.
-fn shared_firm() -> kxcore::projdata::CompanyDirHere {
+pub(super) fn shared_firm() -> kxcore::projdata::CompanyDirHere {
     static DIR: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
     let dir = DIR.get_or_init(|| {
         let dir = std::env::temp_dir().join("kxtest").join(format!("plc-firma-{}", std::process::id()));
@@ -216,7 +261,7 @@ fn put_lib(w: &mut Workspace, id: &str, x: f64, y: f64) -> kxmodel::PlacementId 
 }
 
 /// Places a library symbol on `page` like the symbol tool; returns its placement.
-fn put_on(w: &mut Workspace, page: i64, id: &str, x: f64, y: f64) -> kxmodel::PlacementId {
+pub(super) fn put_on(w: &mut Workspace, page: i64, id: &str, x: f64, y: f64) -> kxmodel::PlacementId {
     assert!(exec_arg(w, "tool.place", Some(id)).ok, "{id}");
     for k in ["move", "down", "up"] {
         w.input(kxcore::InputEv { kind: k.into(), page, x, y, tol: 3.0, shift: false, alt: true, ctrl: false });

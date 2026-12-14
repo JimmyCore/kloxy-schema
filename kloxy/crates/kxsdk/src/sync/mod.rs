@@ -265,6 +265,7 @@ pub fn sync<S: SyncStore, T: SyncStore>(source: &mut S, target: &mut T, map: IdM
         *map.sheet_mut(p.source, p.target) = link;
     }
     register::sync_links(source, &mut run, &map, pages);
+    register::sync_channels(source, &mut run, &map, pages);
     register::sync_numbered_texts(source, &mut run, &map, pages);
     register::sync_principle(source, &mut run, &mut map, pages);
     if run.breaks {

@@ -83,26 +83,39 @@ pub(crate) fn invalidate(w: &mut Workspace) {
 
 /// Controller patterns as the I/O list uses them: those of the project file, otherwise the defaults.
 pub fn patterns(w: &Workspace) -> Vec<String> {
-    pio::patterns(w.doc.kp.as_ref())
+    pio::patterns_of(&w.doc.plc_record().controllers)
 }
 
 /// All devices of the project with channel pins (see `kxplant::io::controllers`).
 pub fn controllers(w: &mut Workspace) -> Vec<ControllerInfo> {
     let pats = patterns(w);
-    w.doc.session.as_mut().map(|s| pio::controllers(s, &pats)).unwrap_or_default()
+    let Ok(pot) = w.doc.potentials() else { return vec![] };
+    let (devs, tag_of) = (w.doc.devices(), |s: kxmodel::PlacementId, page: i64| w.doc.tag_of(s, page));
+    pio::controllers(&pio::Wiring { pot: &pot, devs: &devs, tag_of: &tag_of }, &pats)
 }
 
-/// Changes the controller patterns of the project file with `f`; it is saved with the schematic.
+/// Changes the controller patterns of the project with `f`; an EWF project keeps them in its project file (written with the
+/// schematic), a kloxy project in its file (one undo step). On an error nothing changes.
 fn change_patterns(w: &mut Workspace, f: impl FnOnce(&mut Vec<String>) -> Result<bool, String>) -> Result<bool, String> {
-    if w.doc.ensure_kp().is_none() {
-        return Err("Das braucht ein geöffnetes Schema.".into());
-    }
-    let kp = w.doc.kp.as_mut().expect("plant model there: ensure_kp above");
-    let changed = f(&mut kp.controllers)?;
-    if !changed {
+    let mut record = w.doc.plc_record();
+    if !f(&mut record.controllers)? {
         return Ok(false);
     }
-    kp_changed(w);
+    if w.doc.session.is_some() {
+        if w.doc.ensure_kp().is_none() {
+            return Err("Das braucht ein geöffnetes Schema.".into());
+        }
+        w.doc.put_plc_record(record);
+        kp_changed(w);
+    } else {
+        let page = w.doc.page_nums().first().copied().unwrap_or(0);
+        w.doc
+            .edit_kloxy(page, false, |k| {
+                k.set_plc(record);
+                Ok(())
+            })
+            .map_err(|e| e.to_string())?;
+    }
     invalidate(w);
     Ok(true)
 }
@@ -133,14 +146,14 @@ pub fn io_module(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     match act.as_str() {
         "liste" => {
             let list = controllers(w);
-            let own = w.doc.kp.as_ref().map(|k| k.controllers.clone()).unwrap_or_default();
+            let own = w.doc.plc_record().controllers;
             out(w, true, pio::controllers_message(&own, &list), vec![])
         }
         "anlegen" => {
             if name.is_empty() {
                 return out(w, false, "Kein Steuergerät angegeben (Name im Symbol oder Kennzeichen, z. B. -A1).", vec![]);
             }
-            let first_own = w.doc.kp.as_ref().map(|k| k.controllers.is_empty()).unwrap_or(true);
+            let first_own = w.doc.plc_record().controllers.is_empty();
             match change_patterns(w, |own| pio::add_pattern(own, &name)) {
                 Err(e) => out(w, false, e, vec![]),
                 Ok(false) => out(w, true, format!("„{name}“ ist schon als Steuergerät festgelegt."), vec![]),
@@ -169,7 +182,7 @@ pub fn io_module(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
         }
         "entfernen" => match change_patterns(w, |own| pio::remove_pattern(own, &name).map(|_| true)) {
             Ok(_) => {
-                let rest = w.doc.kp.as_ref().map(|k| k.controllers.is_empty()).unwrap_or(true);
+                let rest = w.doc.plc_record().controllers.is_empty();
                 out(w, true, format!("Steuergerät „{name}“ entfernt.{}", if rest { " Es gelten wieder die Vorgaben." } else { "" }), vec![])
             }
             Err(e) => out(w, false, e, vec![]),
@@ -191,7 +204,7 @@ pub fn io_assign(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     if !w.doc.is_open() {
         return out(w, false, "Kein Schema geöffnet.", vec![]);
     }
-    if w.doc.session.as_ref().map(|s| s.project().is_none()).unwrap_or(true) {
+    if !w.doc.has_project() {
         return out(w, false, "Das braucht ein Projekt mit Geräteliste (Projektschema).", vec![]);
     }
     let args = parse_args(arg);
@@ -206,9 +219,16 @@ pub fn io_assign(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     let dev = get(&args, &["geraet", "gerät", "device"]).unwrap_or("").trim().to_string();
     let dpin = get(&args, &["anschluss", "pin"]).unwrap_or("").trim().to_string();
     let pats = patterns(w);
-    let plan = match pio::plan_assign(w.doc.session.as_mut().expect("schema open: checked above"), &pats, &ctrl, &chan, &dev, &dpin) {
+    let pot = match w.doc.potentials() {
         Ok(p) => p,
         Err(e) => return out(w, false, e, vec![]),
+    };
+    let plan = {
+        let (devs, tag_of) = (w.doc.devices(), |s: kxmodel::PlacementId, page: i64| w.doc.tag_of(s, page));
+        match pio::plan_assign(&pio::Wiring { pot: &pot, devs: &devs, tag_of: &tag_of }, &pats, &ctrl, &chan, &dev, &dpin) {
+            Ok(p) => p,
+            Err(e) => return out(w, false, e, vec![]),
+        }
     };
     let (cpage, a, b, df) = (plan.page, plan.from, plan.to, plan.device_pin);
     let mode = match w.line_mode() {
@@ -223,13 +243,13 @@ pub fn io_assign(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
         Vec::new()
     };
     let path = kxsdk::wiring::linemode::route(mode, false, a, b, &obstacles, grid);
-    w.doc.checkpoint();
-    let s = w.doc.session.as_mut().expect("schema open: exec_arg checks is_open before every command");
     let pieces: Vec<([f64; 2], [f64; 2])> = path.windows(2).filter(|seg| seg[0] != seg[1]).map(|seg| (seg[0], seg[1])).collect();
     // the pieces come first, the junction dots after them
-    let new = kxsdk::ops::add_wires(s, cpage, &pieces, None, true);
+    let new = match w.doc.edit(cpage, |s| Ok(kxsdk::ops::add_wires(s, cpage, &pieces, None, true))) {
+        Ok(done) => done.value,
+        Err(e) => return out(w, false, e.to_string(), vec![]),
+    };
     if new.is_empty() {
-        w.doc.drop_checkpoint();
         return out(w, false, "Es konnte keine Leitung gezogen werden.", vec![]);
     }
     let dots = new.len().saturating_sub(pieces.len());

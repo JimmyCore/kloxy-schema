@@ -4,6 +4,14 @@ use kxewf::session::Session;
 use kxplant::io as pio;
 use kxsdk::project::sidecar::KProject;
 
+/// Runs `f` with the wiring of the session.
+fn with_wiring<T>(s: &mut Session, f: impl FnOnce(&pio::Wiring) -> T) -> T {
+    let pot = s.potentials().unwrap();
+    let devs = s.devices();
+    let tag_of = |p: kxmodel::PlacementId, page: i64| s.tag_of(p, page);
+    f(&pio::Wiring { pot: &pot, devs: &devs, tag_of: &tag_of })
+}
+
 fn open(tag: &str) -> (kxtest::Projekt, Session) {
     let p = kxtest::Projekt::mehrzweckhalle(tag);
     let mut s = Session::open(p.path()).unwrap();
@@ -46,7 +54,7 @@ fn a_pattern_matches_a_name_part_or_the_tag() {
 fn controllers_of_the_sample_list_their_channels_in_natural_order() {
     let (_p, mut s) = open("kxplant-io-controllers");
     let pats = pio::patterns(None);
-    let list = pio::controllers(&mut s, &pats);
+    let list = with_wiring(&mut s, |w| pio::controllers(w, &pats));
     for c in &list {
         let pins: Vec<&str> = c.channels.iter().map(|k| k.pin.as_str()).collect();
         let mut sorted = c.channels.clone();
@@ -66,12 +74,12 @@ fn controllers_of_the_sample_list_their_channels_in_natural_order() {
 fn an_assignment_is_checked_before_anything_is_drawn() {
     let (_p, mut s) = open("kxplant-io-assign");
     let pats = pio::patterns(None);
-    let plan = |s: &mut Session, c: &str, k: &str, d: &str| pio::plan_assign(s, &pats, c, k, d, "").unwrap_err();
+    let plan = |s: &mut Session, c: &str, k: &str, d: &str| with_wiring(s, |w| pio::plan_assign(w, &pats, c, k, d, "").unwrap_err());
     assert!(plan(&mut s, "", "DI1", "-B1").starts_with("Kanal angeben"));
     assert!(plan(&mut s, "-A1", "DI1", "").starts_with("Gerät angeben"));
     assert!(plan(&mut s, "-A1", "24V", "-B1").contains("ist kein Kanal-Anschluss"));
     assert!(plan(&mut s, "-GIBTSNICHT", "DI1", "-B1").contains("gibt es nicht"));
-    assert!(pio::find_syms(&mut s, "-GIBTSNICHT", false).is_empty());
+    assert!(with_wiring(&mut s, |w| pio::find_syms(w, "-GIBTSNICHT", false)).is_empty());
 }
 
 #[test]

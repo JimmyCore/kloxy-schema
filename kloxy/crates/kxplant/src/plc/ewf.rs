@@ -1,10 +1,13 @@
 //! The PLC in EWF's own representation (card pages with card body and channel rows): channel addresses, changes of
 //! the PLC data written into the drawing, rows that move with their card, and card references in the CPU slots.
-//! Functions work on the session; the core makes the undo step and loads library symbols.
+//! Functions work on any schematic through the operations of the model; the core makes the undo step and loads library
+//! symbols.
 
+use super::draw::{set_channel_text, unlink, view_of};
 use super::native::Derived;
 use kxewf::library::SymbolFile;
-use kxewf::session::Session;
+use kxmodel::edit::{Edit, Schematic};
+use kxmodel::{Field, TagId};
 use kxplc::layout::layout;
 use kxplc::{Catalog, Channel, ModuleType, PlcProject};
 use kxsdk::library::plc as ps;
@@ -40,7 +43,7 @@ pub fn address(station: u32, slot: u16, m: &ModuleType, c: &Channel) -> String {
 ///
 /// CPU, holders and card type are drawn: changing them here is rejected. Jumpers, settings and signals are not in the
 /// schematic; the caller keeps them in the project file. Returns the number of changes in the drawing. The caller sets the undo point, rolls back on error and then places the card references.
-pub fn apply(s: &mut Session, cat: &Catalog, d: &Derived, after: &PlcProject) -> Result<usize, String> {
+pub fn apply(s: &mut dyn Schematic, cat: &Catalog, d: &Derived, after: &PlcProject) -> Result<usize, String> {
     let before = &d.proj;
     let mut n = 0usize;
     for b in &before.stations {
@@ -97,11 +100,11 @@ pub fn apply(s: &mut Session, cat: &Catalog, d: &Derived, after: &PlcProject) ->
                 continue;
             }
             if dp != old.0 {
-                s.plc_set_text(r, "tx1", &dp);
+                set_channel_text(s, r, Field::Text(1), &dp)?;
                 n += 1;
             }
             if text != old.1 {
-                s.plc_set_text(r, "tx3", &text);
+                set_channel_text(s, r, Field::Text(3), &text)?;
                 n += 1;
             }
         }
@@ -112,7 +115,7 @@ pub fn apply(s: &mut Session, cat: &Catalog, d: &Derived, after: &PlcProject) ->
             for c in &m.channels {
                 if let Some(r) = row(*from, &c.name) {
                     let addr = address(b.id, *to, m, c);
-                    s.plc_set_text(r, "txt", &addr);
+                    set_channel_text(s, r, Field::Desc, &addr)?;
                     n += 1;
                 }
             }
@@ -122,11 +125,11 @@ pub fn apply(s: &mut Session, cat: &Catalog, d: &Derived, after: &PlcProject) ->
             let Some(card) = pm.sym else { continue };
             let rows: Vec<kxmodel::PlacementId> = d.rows.iter().filter(|((st, sl, _), _)| *st == b.id && *sl == pm.slot).map(|(_, r)| *r).collect();
             for r in &rows {
-                s.plc_unlink(*r);
+                unlink(s, *r)?;
             }
             for sym in std::iter::once(card).chain(rows) {
-                if let Some((pg, grp)) = sym_at(s, sym).map(|(p, g, _)| (p, g)) {
-                    s.delete_objects(pg, &grp);
+                if let Ok((pg, _, elem)) = view_of(s, sym) {
+                    kxsdk::ops::delete(s, pg, &[elem]).map_err(String::from)?;
                     n += 1;
                 }
             }
@@ -137,9 +140,7 @@ pub fn apply(s: &mut Session, cat: &Catalog, d: &Derived, after: &PlcProject) ->
 
 /// Extends the selection by the channel rows of selected card bodies (`MMod_D`) on the same page: they move with the card,
 /// as in the user's schematic (there as locked groups). A row alone stays selectable on its own.
-pub fn with_rows(s: &Session, page: i64, mut sel: Vec<kxmodel::ElementId>) -> Vec<kxmodel::ElementId> {
-    let Some(d) = s.model(page) else { return sel };
-    let devs = s.devices();
+pub fn with_rows(d: &kxmodel::Sheet, devs: &kxmodel::Devices, mut sel: Vec<kxmodel::ElementId>) -> Vec<kxmodel::ElementId> {
     let cards: Vec<kxmodel::PlacementId> =
         d.devices.iter().filter(|g| g.class == kxmodel::Class::PlcModule && g.role == kxmodel::Role::Main && sel.contains(&g.symbol)).filter_map(|g| g.placement).collect();
     if cards.is_empty() {
@@ -158,9 +159,9 @@ pub fn with_rows(s: &Session, page: i64, mut sel: Vec<kxmodel::ElementId>) -> Ve
 }
 
 /// Symbol group around the `Symb` of symbol `sym`: page, members and insertion point.
-fn sym_at(s: &mut Session, sym: kxmodel::PlacementId) -> Option<(i64, Vec<kxmodel::ElementId>, [f64; 2])> {
-    let (pg, _) = s.locate(sym)?;
-    let g = s.model(pg)?.group_by_placement(sym).map(|g| (g.members.clone(), g.at))?;
+fn sym_at(s: &mut dyn Schematic, sym: kxmodel::PlacementId) -> Option<(i64, Vec<kxmodel::ElementId>, [f64; 2])> {
+    let (pg, sheet, _) = view_of(s, sym).ok()?;
+    let g = s.sheet(sheet)?.group_by_placement(sym).map(|g| (g.members.clone(), g.at))?;
     Some((pg, g.0, g.1))
 }
 
@@ -168,7 +169,7 @@ fn sym_at(s: &mut Session, sym: kxmodel::PlacementId) -> Option<(i64, Vec<kxmode
 /// one per plugged card, in the field of its slot; a reference in the wrong place (moved) or without a card
 /// (removed) is dropped. `slot_ref` is the reference symbol of the library; without it references are only removed.
 /// Part of the running change. Returns the number of placed and removed references.
-pub fn sync_slot_refs(s: &mut Session, cat: &Catalog, d: &Derived, slot_ref: Option<&SymbolFile>) -> usize {
+pub fn sync_slot_refs(s: &mut dyn Schematic, cat: &Catalog, d: &Derived, slot_ref: Option<&SymbolFile>) -> usize {
     // wanted: card → (page, point)
     let mut want: std::collections::BTreeMap<kxmodel::PlacementId, (i64, [f64; 2])> = std::collections::BTreeMap::new();
     // all slot fields: a reference in there without a card is left over (card deleted)
@@ -200,9 +201,6 @@ pub fn sync_slot_refs(s: &mut Session, cat: &Catalog, d: &Derived, slot_ref: Opt
         }
     }
     // present: reference → card
-    if s.project().is_none() {
-        return 0;
-    }
     let have: Vec<(kxmodel::PlacementId, Option<kxmodel::PlacementId>)> = devs.placements().iter().filter(|p| p.symbol == ps::SLOT_REF).map(|p| (p.id, p.master)).collect();
     let mut n = 0;
     let mut placed: Vec<kxmodel::PlacementId> = Vec::new();
@@ -221,12 +219,10 @@ pub fn sync_slot_refs(s: &mut Session, cat: &Catalog, d: &Derived, slot_ref: Opt
         if card.is_none() && !in_cell {
             continue;
         }
-        if card.is_some() {
-            let _ = s.unlink_sub(rf);
-        }
-        if let Some((pg, grp)) = sym_at(s, rf).map(|(p, g, _)| (p, g)) {
-            s.delete_objects(pg, &grp);
-            n += 1;
+        if let Ok((pg, _, elem)) = view_of(s, rf) {
+            if kxsdk::ops::delete(s, pg, &[elem]).is_ok() {
+                n += 1;
+            }
         }
     }
     let Some(file) = slot_ref else { return n };
@@ -234,9 +230,9 @@ pub fn sync_slot_refs(s: &mut Session, cat: &Catalog, d: &Derived, slot_ref: Opt
         if placed.contains(&card) {
             continue;
         }
-        let Some(range) = s.place_symbol(pg, file, at, None) else { continue };
-        let Some(rf) = s.model(pg).and_then(|d| d.placement_of(range.iter().copied())) else { continue };
-        if s.link_sub(rf, card, None).is_ok() {
+        let Ok(range) = kxsdk::ops::place(s, pg, file, at, None) else { continue };
+        let (Some(view), Some(device)) = (range.first().copied(), s.devices().device_of(card).map(|d| d.id)) else { continue };
+        if kxsdk::ops::apply(s, pg, |sheet| Edit::Link { sheet, view, to: TagId::Device(device) }).is_ok() {
             n += 1;
         }
     }

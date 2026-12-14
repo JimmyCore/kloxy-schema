@@ -3,9 +3,9 @@
 //! the device), with the supply cores up to the rails and, with native PLC cards, a PLC box linked with a free
 //! channel row. The caller prepares the tool, places the field branch and holds the undo step.
 
+use crate::plc::draw;
 use kxewf::library::SymbolFile;
 use kxewf::session::plcnative::{parse_address, NatChannel, NativePlc};
-use kxewf::session::Session;
 use kxmodel::edit::{Edit, NewField};
 use kxsdk::library::plc as ps;
 use kxsdk::principle::view;
@@ -239,27 +239,29 @@ pub fn supply<S: SyncStore + ?Sized>(s: &mut S, page: i64, k: f64, cores: &[(f64
     msg
 }
 
+/// The field branch the chain drew: its sheet, the height of its terminal line, the cores (x and pin name) and its field
+/// device.
+#[derive(Clone, Copy)]
+pub struct Branch<'a> {
+    pub page: i64,
+    pub k: f64,
+    pub cores: &'a [(f64, String)],
+    pub dev: kxmodel::PlacementId,
+}
+
 /// Places the PLC box above the branch, links it with a free channel row and draws the signal core up. Without PLC
-/// cards in the schematic nothing; without a free channel or room a message instead of the box (the chain stays).
+/// cards (`nat`) nothing; without a free channel or room a message instead of the box (the chain stays).
 /// `box_symbol` gives the box symbol for its id. Returns its part of the message.
-pub fn plc_box(
-    s: &mut Session,
-    page: i64,
-    k: f64,
-    cores: &[(f64, String)],
-    dev: kxmodel::PlacementId,
-    src: &ChainSrc,
-    mut box_symbol: impl FnMut(&str) -> Option<Rc<SymbolFile>>,
-) -> Result<String, String> {
-    let nat = s.native_plc();
+pub fn plc_box(s: &mut dyn SyncStore, nat: &NativePlc, branch: &Branch, src: &ChainSrc, mut box_symbol: impl FnMut(&str) -> Option<Rc<SymbolFile>>) -> Result<String, String> {
+    let Branch { page, k, cores, dev } = *branch;
+    use kxmodel::Field;
     if nat.cards.is_empty() {
         return Ok(String::new());
     }
-    s.project().ok_or("Kein Projekt.")?;
     let devs = s.devices();
     let letter = devs.placement(dev).filter(|p| field_device(p)).and_then(|p| p.letter.chars().next()).unwrap_or('B');
     let ckind = channel_kind(letter);
-    let Some(ch) = pick_channel(&nat, ckind, &src.aks, page, &src.texts[0], src.channel.as_deref())? else {
+    let Some(ch) = pick_channel(nat, ckind, &src.aks, page, &src.texts[0], src.channel.as_deref())? else {
         return Ok(format!("; keine freie SPS-Kanalzeile {ckind}, Box nicht gesetzt"));
     };
     let pins = devs.placement(ch.row).map(|p| p.pins.len()).unwrap_or(1).max(1);
@@ -272,7 +274,7 @@ pub fn plc_box(
     let up = signal_cores(&names, &xs, bpins.len());
     let Some(&sx) = up.first() else { return Ok("; das Gerät hat keine Signalader für die SPS (Motor über Schütz), Box nicht gesetzt".into()) };
     // height: above the top supply rail the signal core crosses, else above the terminal line
-    let (d, x) = s.model(page).zip(s.ewf(page)).ok_or("Blatt nicht geladen.")?;
+    let d = view::model(s, page).ok_or("Blatt nicht geladen.")?;
     let paper = d.header.paper;
     let rail = d
         .lines()
@@ -288,37 +290,35 @@ pub fn plc_box(
     if rect[1] + rect[3] > paper[1] + paper[3] - 10.0 {
         return Ok("; kein Platz für die SPS-Box über dem Abgang (Blatt zu niedrig)".into());
     }
-    let hit = |r: &[f64]| r.len() >= 4 && r[0] < rect[0] + rect[2] && rect[0] < r[0] + r[2] && r[1] < rect[1] + rect[3] && rect[1] < r[1] + r[3];
-    if d.devices.iter().any(|g| x.rect(g.symbol).is_some_and(|r| hit(&r))) {
+    let hit = |r: &[f64; 4]| r[0] < rect[0] + rect[2] && rect[0] < r[0] + r[2] && r[1] < rect[1] + rect[3] && rect[1] < r[1] + r[3];
+    if d.devices.iter().filter_map(|g| g.frame).any(|f| hit(&[f[0], f[1], f[2] - f[0], f[3] - f[1]])) {
         return Ok("; über dem Abgang ist kein Platz für die SPS-Box".into());
     }
     // channel row: plant and description from the device if it has none (the box takes them on linking)
     if ch.plant.is_empty() && !src.texts[0].is_empty() {
-        s.plc_set_text(ch.row, "tx2", &src.texts[0]);
+        draw::set_channel_text(s, ch.row, Field::Text(2), &src.texts[0])?;
     }
     if ch.text.is_empty() && !src.texts[1].is_empty() {
-        s.plc_set_text(ch.row, "tx3", &src.texts[1]);
+        draw::set_channel_text(s, ch.row, Field::Text(3), &src.texts[1])?;
     }
-    let r = s.place_symbol(page, &file, at, None).ok_or("SPS-Box konnte nicht gesetzt werden.")?;
-    let bx = {
-        let d = s.model(page).ok_or("Blatt nicht geladen.")?;
-        d.placement_of(r.iter().copied()).ok_or("SPS-Box ohne Symbolnummer.")?
-    };
-    s.plc_link(bx, ch.row)?;
+    let placed = kxsdk::ops::place(s, page, &file, at, None).map_err(|e| e.to_string())?;
+    let bx = view::model(s, page).and_then(|m| m.placement_of(placed.iter().copied())).ok_or("SPS-Box ohne Symbolnummer.")?;
+    draw::relink(s, bx, Some(ch.row), None)?;
     // signal core(s) from above the terminals to the box terminals
-    let style = kxewf::session::default_line_style();
     // (terminal 1 not exactly above its core: up to 20 pt below the box, across, up to the terminal)
+    let mut pieces = Vec::new();
     for (n, x) in up.iter().enumerate() {
         let pin = bpins.iter().find(|q| q.0.trim() == n.to_string()).or(bpins.get(n)).map(|q| [at[0] + q.1[0], at[1] + q.1[1]]).unwrap_or([*x, by]);
         if (pin[0] - x).abs() < 0.01 {
-            s.add_line(page, [*x, k + STUB], [*x, pin[1]], &style);
+            pieces.push(([*x, k + STUB], [*x, pin[1]]));
         } else {
             let knee = pin[1] - 20.0;
-            s.add_line(page, [*x, k + STUB], [*x, knee], &style);
-            s.add_line(page, [*x, knee], [pin[0], knee], &style);
-            s.add_line(page, [pin[0], knee], pin, &style);
+            pieces.push(([*x, k + STUB], [*x, knee]));
+            pieces.push(([*x, knee], [pin[0], knee]));
+            pieces.push(([pin[0], knee], pin));
         }
     }
+    kxsdk::ops::add_wires(s, page, &pieces, None, false);
     let card = nat.cards.iter().find(|c| c.channels.iter().any(|x| x.row == ch.row)).map(|c| c.tag.clone()).unwrap_or_default();
     Ok(format!("; SPS-Box {card} {} verknüpft", ch.address))
 }

@@ -458,3 +458,16 @@ fn list_rebuild_follows_the_project_and_is_quiet_when_current() {
     assert!(e.doc.list_rebuild().is_err());
     let _: CommandOut = lists::lists(&mut e, None);
 }
+
+#[test]
+fn a_table_sheet_saved_and_undone_can_be_written_again() {
+    let (mut w, _p) = open("table-saved");
+    let before_pages = pages(&w);
+    let o = w.list_write("geraete").unwrap();
+    w.save().unwrap();
+    assert!(w.undo());
+    assert_eq!(pages(&w), before_pages);
+    w.save().unwrap();
+    let again = w.list_write("geraete").unwrap();
+    assert_eq!(again.pages, o.pages);
+}

@@ -6,9 +6,10 @@
 use kxewf::session::{canonical_png, Logo, Session, TextLogo};
 use kxkxp::file::{AttributeRec, FieldRec, Levels, LogoRec, PathTags};
 use kxkxp::store::Project;
-use kxmodel::edit::EditError;
+use kxmodel::edit::{Book, EditError};
+use kxmodel::{DeviceId, Devices, PlacementId};
 use kxsdk::project::sidecar::{default_attributes, schema_path, sidecar_path, Attribute, KProject, Target};
-use kxsdk::sync::Refusal;
+use kxsdk::sync::{IdMap, Refusal};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
@@ -46,6 +47,87 @@ pub(crate) fn attributes_rec(kp: &KProject) -> Vec<AttributeRec> {
         .collect()
 }
 
+/// The PLC record the sidecar keeps, with the controllers of the I/O list; `None` while it keeps none.
+pub(crate) fn plc_rec(kp: &KProject) -> Option<kxmodel::PlcRecord> {
+    let rec = kxmodel::PlcRecord { controllers: kp.controllers.clone(), ..kp.plc.clone() };
+    (!rec.is_empty()).then_some(rec)
+}
+
+/// Where a card sits: the first placement of the card, that of the carrier and the slot.
+type PlacedSeat = (PlacementId, PlacementId, String);
+
+/// What the project keeps of its PLC, by placements: the record and where the cards sit.
+type PlcState = (Option<kxmodel::PlcRecord>, Vec<PlacedSeat>);
+
+fn first_placement(devs: &Devices, d: DeviceId) -> Option<PlacementId> {
+    devs.device(d)?.placements.first().copied()
+}
+
+fn sorted(mut seats: Vec<PlacedSeat>) -> Vec<PlacedSeat> {
+    seats.sort();
+    seats
+}
+
+/// The PLC data of the twin, by the placements of the twin.
+fn twin_plc(project: &Project) -> PlcState {
+    let devs = project.devices();
+    let seats = project.seats().into_iter().filter_map(|(card, carrier, slot)| Some((first_placement(&devs, card)?, first_placement(&devs, carrier)?, slot))).collect();
+    (project.plc().cloned(), sorted(seats))
+}
+
+/// The PLC data of the EWF project, by the placements of the twin it is paired with.
+fn ewf_plc(s: &Session, ids: &IdMap) -> PlcState {
+    let kp = sidecar_of(s).and_then(|(_, kp)| kp);
+    let to_twin = |p: PlacementId| ids.placements.to_source(p);
+    let devs = s.devices();
+    let seats = kp.iter().flat_map(|kp| kp.seats.iter()).filter_map(|x| Some((to_twin(first_placement(&devs, x.card)?)?, to_twin(first_placement(&devs, x.carrier)?)?, x.slot.clone()))).collect();
+    (kp.as_ref().and_then(plc_rec).map(|r| r.map_placements(&|p| to_twin(p))), sorted(seats))
+}
+
+/// The sidecar to write for the PLC data of the twin, on top of `sidecar` (what the rest of the twin needs written): the
+/// record and the seats in the placements and devices of the EWF project that the twin's are paired with.
+pub(crate) fn with_plc(sidecar: Option<SidecarWrite>, project: &Project, s: &Session, ids: &IdMap) -> Option<SidecarWrite> {
+    let (rec, seats) = twin_plc(project);
+    let rec = rec.unwrap_or_default().map_placements(&|p| ids.placements.to_target(p));
+    let devs = s.devices();
+    let want =
+        seats.into_iter().filter_map(|(card, carrier, slot)| Some((devs.device_of(ids.placements.to_target(card)?)?.id, devs.device_of(ids.placements.to_target(carrier)?)?.id, slot))).collect();
+    plc_write(sidecar, s, rec, want)
+}
+
+/// The sidecar to write for the PLC data of kept project data, once its placements are drawn into `s`: `placed` says which
+/// placement of the EWF project each placement of the data became.
+pub(crate) fn with_plc_data(sidecar: Option<SidecarWrite>, data: &kxkxp::file::ProjectData, placed: &std::collections::HashMap<i64, PlacementId>, s: &Session) -> Option<SidecarWrite> {
+    let to = |p: PlacementId| placed.get(&p.as_i64()).copied();
+    let rec = data.project.plc.clone().unwrap_or_default().map_placements(&to);
+    let devs = s.devices();
+    let device_at = |device: i64| data.placements.iter().find(|p| p.device == Some(device)).and_then(|p| devs.device_of(to(PlacementId::from_i64(p.id))?)).map(|d| d.id);
+    let want = data.devices.iter().filter_map(|d| d.attrs.seat.as_ref().and_then(|x| Some((device_at(d.id)?, device_at(x.carrier)?, x.slot.clone())))).collect();
+    plc_write(sidecar, s, rec, want)
+}
+
+/// The sidecar with the PLC `rec` (placements of the EWF project, controllers included) and the seats `want` (card,
+/// carrier, slot) on top of what `sidecar` writes; `None` when nothing is to be written.
+fn plc_write(sidecar: Option<SidecarWrite>, s: &Session, rec: kxmodel::PlcRecord, want: Vec<(DeviceId, DeviceId, String)>) -> Option<SidecarWrite> {
+    let (path, existing) = sidecar_of(s)?;
+    let mode = sidecar.as_ref().and_then(|w| w.mode);
+    let mut kp = match &sidecar {
+        Some(SidecarWrite { kp: Some(kp), .. }) => kp.clone(),
+        _ => existing.clone().unwrap_or_else(|| blank_sidecar(&path)),
+    };
+    (kp.controllers, kp.plc) = (rec.controllers.clone(), kxmodel::PlcRecord { controllers: vec![], ..rec });
+    kp.seats.retain(|s| want.iter().any(|(card, ..)| *card == s.card));
+    for (card, carrier, slot) in &want {
+        kp.set_seat(*card, Some((*carrier, slot)));
+    }
+    let write = existing.as_ref() != Some(&kp) && !(existing.is_none() && kp == blank_sidecar(&path));
+    (write || mode.is_some()).then(|| SidecarWrite { path, kp: write.then_some(kp), mode })
+}
+
+fn blank_sidecar(path: &std::path::Path) -> KProject {
+    KProject { version: 1, schema: path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default(), ..Default::default() }
+}
+
 /// The sidecar of the EWF project of `s`, with its path.
 fn sidecar_of(s: &Session) -> Option<(PathBuf, Option<KProject>)> {
     let path = sidecar_path(&schema_path(s)?);
@@ -71,6 +153,8 @@ pub struct WidePrints {
     pub profile: String,
     #[serde(default)]
     pub path: String,
+    #[serde(default)]
+    pub plc: String,
 }
 
 fn print_of(bytes: &[u8]) -> String {
@@ -100,6 +184,7 @@ impl WidePrints {
             levels: print_json(project.levels()),
             profile: print_json(&project.tag_profile()),
             path: print_json(&project.path_settings()),
+            plc: print_json(&twin_plc(project)),
         }
     }
 }
@@ -177,7 +262,7 @@ impl SidecarWrite {
 /// it had before the twin's were set.
 pub(crate) fn sidecar_for(w: &Wide, s: &Session) -> Option<SidecarWrite> {
     let (path, existing) = sidecar_of(s)?;
-    let blank = || KProject { version: 1, schema: path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default(), ..Default::default() };
+    let blank = || blank_sidecar(&path);
     let mut kp = existing.clone().unwrap_or_else(blank);
     if let Some(rows) = w.attributes {
         let before = s.project_header();
@@ -251,7 +336,7 @@ pub(crate) struct WideTaken {
 
 /// What reading the EWF project again takes over of the carried things: what the EWF project changed since the last sync
 /// and the twin did not. The twin keeps its own where both changed.
-pub(crate) fn take_changes(project: &mut Project, s: &mut Session, was: &WidePrints) -> WideTaken {
+pub(crate) fn take_changes(project: &mut Project, s: &mut Session, was: &WidePrints, ids: &IdMap) -> WideTaken {
     let mut out = WideTaken::default();
     let rows = ewf_attributes(s);
     match changed(&attributes_print(rows.as_deref()), &attributes_print(project.attributes()), &was.attributes) {
@@ -300,7 +385,31 @@ pub(crate) fn take_changes(project: &mut Project, s: &mut Session, was: &WidePri
         Change::Both => out.left.push("Die Regel der Kennzeichnung nach Pfad wurde in beiden Projekten geändert: kloxy behält die eigene.".into()),
         Change::Nothing => {}
     }
+    let plc = ewf_plc(s, ids);
+    match changed(&print_json(&plc), &print_json(&twin_plc(project)), &was.plc) {
+        Change::Ewf => {
+            put_plc(project, plc);
+            out.taken.push("SPS-Daten".into());
+        }
+        Change::Both => out.left.push("Die SPS-Daten wurden in beiden Projekten geändert: kloxy behält die eigenen.".into()),
+        Change::Nothing => {}
+    }
     out
+}
+
+/// Makes the PLC data of the twin `plc`: the record and the cards in their slots.
+fn put_plc(project: &mut Project, (rec, seats): PlcState) {
+    project.set_plc(rec.unwrap_or_default());
+    let devs = project.devices();
+    let want: Vec<(DeviceId, DeviceId, String)> = seats.into_iter().filter_map(|(card, carrier, slot)| Some((devs.device_of(card)?.id, devs.device_of(carrier)?.id, slot))).collect();
+    for (card, ..) in project.seats() {
+        if !want.iter().any(|(c, ..)| *c == card) {
+            let _ = project.set_seat(card, None);
+        }
+    }
+    for (card, carrier, slot) in &want {
+        let _ = project.set_seat(*card, Some((*carrier, slot)));
+    }
 }
 
 #[cfg(test)]

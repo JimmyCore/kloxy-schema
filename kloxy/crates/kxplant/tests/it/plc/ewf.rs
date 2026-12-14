@@ -40,6 +40,6 @@ fn without_card_pages_nothing_moves_along_and_nothing_is_placed() {
     let (_p, mut s) = open("plc-ewf-rows");
     let page = s.page_nums()[0];
     let sel: Vec<_> = s.model(page).map(|m| m.devices.iter().take(2).map(|d| d.symbol).collect()).unwrap_or_default();
-    assert_eq!(with_rows(&s, page, sel.clone()), sel);
+    assert_eq!(with_rows(&s.model(page).expect("sheet"), &s.devices(), sel.clone()), sel);
     assert_eq!(sync_slot_refs(&mut s, Catalog::bundled(), &Derived::default(), None), 0);
 }

@@ -6,10 +6,22 @@ use kxplant::plc::native::{derive_with, Derived};
 use kxplant::plc::view::{self as pv, ModuleSummary, PlcOverview};
 use kxplc::{Catalog, Demand, ModuleType};
 
-/// PLC data of the open project: from the drawing, with jumpers, settings and signals from the project file.
+/// PLC data of the open project: from the drawing and the seats, with jumpers, settings and signals from the project
+/// file.
 pub(crate) fn derived(w: &Workspace, cat: &Catalog) -> Option<Derived> {
-    let stored = w.doc.kp.as_ref().map(|k| k.plc.clone()).unwrap_or_default();
-    Some(derive_with(w.doc.session.as_ref()?, cat, &stored))
+    let stored = w.doc.plc_record();
+    let devs = w.doc.devices();
+    let nat = native(w)?;
+    Some(derive_with(&devs, &nat, cat, &stored, &w.doc.seats()))
+}
+
+/// The cards and channels in the drawing of the open project, on either store.
+pub(crate) fn native(w: &Workspace) -> Option<kxewf::session::plcnative::NativePlc> {
+    match (&w.doc.session, &w.doc.kloxy) {
+        (Some(s), _) => Some(s.native_plc()),
+        (None, Some(_)) => Some(kxplant::plc::native::read_model(&w.doc.devices())),
+        _ => None,
+    }
 }
 
 /// Folder of the company's own module data: `<company>/SPS`.
@@ -34,17 +46,22 @@ pub fn module_detail(typ: &str) -> Option<ModuleType> {
 
 /// Data points of the plant model that need a channel, with the signal from the product catalog.
 pub fn demands(w: &Workspace) -> Vec<Demand> {
-    let Some(kp) = w.doc.kp.as_ref() else { return Vec::new() };
-    if kp.plant.aggregates.is_empty() {
-        return Vec::new();
-    }
+    let Some(plant) = w.doc.plant_model().filter(|p| !p.aggregates.is_empty()) else { return Vec::new() };
     let (_, cat) = crate::plant::principle::open_catalog(None);
-    pv::demands(&kp.plant, &cat)
+    pv::demands(plant, &cat)
 }
 
 /// Everything for the "Steuerung" tab of the open project.
 pub fn overview(w: &Workspace) -> PlcOverview {
     let cat = plc_catalog();
     let d = derived(w, &cat).unwrap_or_default();
-    pv::overview(w.doc.session.as_ref(), &d, &demands(w), &cat, selection(w))
+    // principle diagrams that carry PLC symbols (loaded sheets): there they are not devices
+    let mut on_principle: Vec<i64> = w
+        .doc
+        .loaded_pages()
+        .into_iter()
+        .filter(|n| w.doc.is_principle_sheet(*n) && w.doc.model(*n).is_some_and(|m| m.devices.iter().any(|d| kxsdk::library::plc::is_plc_symbol(&d.symbol_name))))
+        .collect();
+    on_principle.sort();
+    pv::overview(&w.doc.devices(), on_principle, &d, &demands(w), &cat, selection(w))
 }

@@ -472,7 +472,12 @@ impl Session {
             }
         }
         // compute outside the lock (shared with read copies, `read_view`)
-        let d = std::sync::Arc::new(crate::devices::read(p));
+        let typ_on_sheet = |page: i64, sym: i64| {
+            let d = self.doc(page)?;
+            let o = d.objects.iter().find(|o| o.raw_kind() == "Symb" && o.raw_int("sym") == Some(sym))?;
+            Some(o.rec.get_str("typ")?.trim().to_string()).filter(|t| !t.is_empty())
+        };
+        let d = std::sync::Arc::new(crate::devices::read_with(p, &typ_on_sheet));
         *self.devices_cache.lock().unwrap_or_else(|e| e.into_inner()) = Some((self.main_gen, d.clone()));
         d
     }

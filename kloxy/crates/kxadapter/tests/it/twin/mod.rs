@@ -3,6 +3,7 @@
 mod losses;
 mod open;
 mod plant;
+mod plc;
 mod reread;
 mod write_back;
 

@@ -137,6 +137,12 @@ pub fn project() -> ProjectData {
                 place_parents: [("SGK01".to_string(), "B1".to_string())].into(),
             },
             tag_profile: "81346-2009".into(),
+            plc: Some(kxmodel::PlcRecord {
+                stations: vec![kxmodel::StationRec { id: 1, cpu: Some(kxmodel::PlacementId::from_i64(7)), name: "Heizung".into(), bus_addr: Some(3), ..Default::default() }],
+                cards: vec![kxmodel::CardRec { card: kxmodel::PlacementId::from_i64(8), config: [("E3".to_string(), "T".to_string())].into(), settings: Default::default() }],
+                uses: vec![kxmodel::UseRec { card: Some(kxmodel::PlacementId::from_i64(8)), station: 1, slot: 0, channel: "E3".into(), device: "-B1".into(), signal: Some(kxmodel::Signal::Pt1000) }],
+                controllers: vec!["SPS1".into()],
+            }),
             logo: Some(LogoRec::Text { lines: vec!["Muster AG".into(), "Zürich".into()], size_pt: 20.0, bold: true }),
             attributes: Some(vec![
                 AttributeRec { label: "Kunde".into(), value: "Muster AG".into(), field: None },

@@ -12,8 +12,12 @@ pub(super) const PAGE: i64 = 102;
 /// What the command `run` leaves of the sample, saved: the EWF files (main file and sheets) and the answer. The project is
 /// opened as EWF (`twin` false) or as its kloxy twin, which writes the EWF project back when it is saved.
 fn after(tag: &str, twin: bool, run: impl FnOnce(&mut Workspace) -> CommandOut) -> (BTreeMap<String, Vec<u8>>, CommandOut) {
+    after_in(&kxtest::Projekt::mehrzweckhalle(tag), twin, run)
+}
+
+/// As [`after`], on a project that is already there.
+pub(crate) fn after_in(p: &kxtest::Projekt, twin: bool, run: impl FnOnce(&mut Workspace) -> CommandOut) -> (BTreeMap<String, Vec<u8>>, CommandOut) {
     switch(twin);
-    let p = kxtest::Projekt::mehrzweckhalle(tag);
     let mut w = Workspace::open(p.path());
     assert_eq!(w.doc.twin.is_some(), twin, "{:?}", w.info().error);
     let r = run(&mut w);
@@ -26,6 +30,7 @@ fn after(tag: &str, twin: bool, run: impl FnOnce(&mut Workspace) -> CommandOut) 
         .collect();
     let mut files: BTreeMap<String, Vec<u8>> = files;
     files.insert("<carried>".into(), carried(p.path()).into_bytes());
+    files.insert("<plc>".into(), plc_carried(p.path()).into_bytes());
     (files, r)
 }
 
@@ -36,9 +41,15 @@ fn carried(ewf: &std::path::Path) -> String {
     format!("{:?}", (&kp.anlagen, &kp.functions, &kp.locations, &kp.tag_profile, &kp.tag_rule, &kp.tag_pattern, kp.tag_reorder, kp.tag_split_strips, kp.tag_cables_serial, &kp.fixed_tags))
 }
 
+/// What the project file beside the EWF project holds of the PLC: the record, the controllers and the seats.
+fn plc_carried(ewf: &std::path::Path) -> String {
+    let kp = kxsdk::project::sidecar::KProject::load(&kxsdk::project::sidecar::sidecar_path(ewf)).unwrap_or_default();
+    format!("{:?}", (&kp.plc, &kp.controllers, &kp.seats))
+}
+
 /// The file without the lines that carry the day of the last change (the day the test runs, not what the command did).
 pub(super) fn without_dates(bytes: &[u8]) -> Vec<u8> {
-    bytes.split_inclusive(|b| *b == 10).filter(|l| !l.starts_with(b"mod ") && !l.starts_with(b"modify ")).flatten().copied().collect()
+    bytes.split_inclusive(|b| *b == 10).filter(|l| !l.starts_with(b"mod ") && !l.starts_with(b"modify ") && !l.starts_with(b"secs ")).flatten().copied().collect()
 }
 
 /// A sheet without its preview picture (`data <n>` and the n bytes after it): EWF draws it again for every sheet it
@@ -139,14 +150,6 @@ fn the_terminal_plan_follows_the_wiring_when_the_twin_is_written_back() {
     };
     let (ewf, _) = after("twin-plan-ewf", false, |w| cut(w, true));
     let (twin, _) = after("twin-plan-twin", true, |w| cut(w, true));
-    for n in changed(&ewf, &twin) {
-        let (x, y) = (String::from_utf8_lossy(&ewf[&n]).to_string(), String::from_utf8_lossy(&twin[&n]).to_string());
-        for (i, (l, r)) in x.lines().zip(y.lines()).enumerate().filter(|(_, (l, r))| l != r).take(8) {
-            eprintln!("ZZ {n} line {i}: {l:?} vs {r:?}");
-        }
-        std::fs::write(format!("C:/Users/andrin.witschi/AppData/Local/Temp/claude/f593cf91cd78d559/25b3a45c-0a2b-4e74-8cb5-8ede950fbd1b/scratchpad/zz-{n}-ewf"), &ewf[&n]).unwrap();
-        std::fs::write(format!("C:/Users/andrin.witschi/AppData/Local/Temp/claude/f593cf91cd78d559/25b3a45c-0a2b-4e74-8cb5-8ede950fbd1b/scratchpad/zz-{n}-twin"), &twin[&n]).unwrap();
-    }
     assert_eq!(changed(&ewf, &twin), Vec::<String>::new(), "the EWF files differ");
     let (only_cut, _) = after("twin-plan-cut", false, |w| cut(w, false));
     assert_eq!(changed(&only_cut, &ewf), vec!["main.ewm".to_string()], "the plan is rebuilt in the main file only");

@@ -83,6 +83,7 @@ impl fmt::Display for IoClass {
 /// Electrical signal of a channel or a field device.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum Signal {
     /// digital input 24 VDC
     #[cfg_attr(feature = "serde", serde(rename = "DI24"))]

@@ -466,6 +466,7 @@ pub fn to_kloxy_with(s: &mut Session, kp: Option<&kxsdk::project::sidecar::KProj
         tag_profile: kp.map(|k| k.tag_profile.clone()).unwrap_or_default(),
         attributes: kp.map(wide::attributes_rec),
         logo: s.logo().as_ref().map(wide::logo_rec),
+        plc: kp.and_then(wide::plc_rec),
     };
     let mut notes: Vec<String> = lost.0.iter().map(|(what, n)| format!("{n} × {what}: als Element ohne Typ behalten")).collect();
     if sheets.iter().any(|f| f.head.wire_origin == file::Origin::Estimated) {
@@ -516,6 +517,7 @@ pub fn capture(s: &mut Session, page: i64, ids: &[ElementId]) -> Option<Drawing>
         tag_profile: String::new(),
         attributes: None,
         logo: None,
+        plc: None,
     };
     Some(Drawing::of(&f, &ProjectData { project, devices, cables, placements, potentials: Vec::new(), symbols, forms: Vec::new(), plant: Default::default() }, ids))
 }

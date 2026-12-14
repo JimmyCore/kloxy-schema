@@ -271,7 +271,7 @@ impl Session {
 
     /// The text of field `field` of the device that `device` is part of.
     fn device_text(m: &Sheet, device: ElementId, field: &Field) -> Result<ElementId, EditError> {
-        let dev = m.device_of(device).ok_or(EditError::WrongElement(device, "kein Teil eines Geräts"))?;
+        let dev = m.group_of(device).ok_or(EditError::WrongElement(device, "kein Teil eines Geräts"))?;
         dev.text(field).map(|t| t.id).ok_or(EditError::WrongElement(device, "ein Gerät ohne dieses Textfeld"))
     }
 
@@ -675,6 +675,21 @@ impl Store for Session {
             Edit::SetLock { ids, on, .. } => {
                 self.all_there(num, ids)?;
                 self.set_user_lock(num, ids, *on);
+            }
+            Edit::LinkChannel { view, row, .. } => {
+                let m = self.model_of(num, sheet)?;
+                let place = m.group_of(*view).and_then(|d| d.placement).ok_or(EditError::WrongElement(*view, "kein Teil eines Geräts"))?;
+                match row {
+                    Some(row) => self.plc_link(place, *row).map_err(EditError::Refused)?,
+                    None => {
+                        self.plc_unlink(place);
+                    }
+                }
+            }
+            Edit::SeatChannel { row, card, index, address, pins, .. } => {
+                let m = self.model_of(num, sheet)?;
+                let place = m.group_of(*row).and_then(|d| d.placement).ok_or(EditError::WrongElement(*row, "kein Teil eines Geräts"))?;
+                self.plc_setup_row(place, *card, *index, address, pins);
             }
             Edit::LinkPrinciple { view, master, .. } => {
                 self.all_there(num, &[*view])?;

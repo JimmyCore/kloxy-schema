@@ -54,7 +54,11 @@ impl Document {
             (None, Some(k)) => k.sheet_numbered(num).and_then(|id| k.draw(id)).map(Arc::new),
             _ => None,
         };
-        PageJob { view: self.session.as_ref().map(|s| s.read_view()), kloxy, num, header: self.header(num).unwrap_or_default(), gen, items }
+        let kloxy_hints = match (&self.kloxy, self.model(num)) {
+            (Some(k), Some(m)) => k.sheet_numbered(num).map(|id| k.hints(id, &kxplant::plc::view::hint_labels(&m, &self.devices(), num))).unwrap_or_default(),
+            _ => Vec::new(),
+        };
+        PageJob { view: self.session.as_ref().map(|s| s.read_view()), kloxy, kloxy_hints, num, header: self.header(num).unwrap_or_default(), gen, items }
     }
 
     fn take_items(&mut self, num: i64, gen: ItemsGen, it: Arc<Vec<Item>>) {

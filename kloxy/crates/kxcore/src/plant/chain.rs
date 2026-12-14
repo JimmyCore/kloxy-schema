@@ -25,9 +25,11 @@ use crate::commands::CommandOut;
 use crate::out::out;
 use crate::workspace::Workspace;
 use kxewf::draw::P;
+use kxewf::library::SymbolFile;
 use kxmodel::edit::EditError;
 use kxplant::chain::{self as ch, ChainSrc};
 use kxsdk::principle::{label, view};
+use std::rc::Rc;
 
 impl Workspace {
     /// The principle symbol of the chain: `prinzip=page:sym`, `aks=` (symbol with this AKS on a principle page), else the
@@ -134,7 +136,7 @@ impl Workspace {
             return Err("Das braucht ein geöffnetes Schema.".into());
         }
         // provide the PLC symbols (box) before the undo step: that reloads the libraries
-        if src.plc && self.doc.session.as_ref().is_some_and(|s| !s.native_plc().cards.is_empty()) {
+        if src.plc && super::plc::native(self).is_some_and(|n| !n.cards.is_empty()) {
             if let Err(e) = crate::plant::plcdraw::ensure_symbols(self) {
                 self.set_message(e);
             }
@@ -209,13 +211,19 @@ impl Workspace {
             .map_err(|e| e.to_string())?
             .value;
         let what = if src.aks.is_empty() { String::new() } else { format!("{} ", src.aks) };
-        // the PLC box needs the native cards of an EWF project
-        let plc = match (src.plc, self.doc.session.as_mut()) {
-            (true, Some(s)) => {
-                let book = &mut self.doc.book;
-                ch::plc_box(s, page, k, &cores, dev, src, |id| book.find(id).and_then(|info| book.symbol(&info.path)))?
-            }
-            _ => String::new(),
+        let plc = if src.plc {
+            // the box symbols are looked up before the edit: it holds the document
+            let boxes: Vec<(&str, Rc<SymbolFile>)> =
+                kxsdk::library::plc::BOXES.iter().filter_map(|id| self.doc.book.find(id).and_then(|info| self.doc.book.symbol(&info.path)).map(|f| (*id, f))).collect();
+            let nat = super::plc::native(self).unwrap_or_default();
+            self.doc
+                .edit_plant(page, true, |s, _| {
+                    ch::plc_box(s, &nat, &ch::Branch { page, k, cores: &cores, dev }, src, |id| boxes.iter().find(|b| b.0 == id).map(|b| b.1.clone())).map_err(EditError::Refused)
+                })
+                .map_err(|e| e.to_string())?
+                .value
+        } else {
+            String::new()
         };
         Ok(format!(
             "Kette {what}gesetzt: Gerät {}, Kabel {}, Klemmen {} {}; mit dem Prinzip-Symbol (Blatt {}) verknüpft{supply}{plc}",

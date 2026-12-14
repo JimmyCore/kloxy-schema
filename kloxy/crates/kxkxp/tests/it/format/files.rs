@@ -274,3 +274,20 @@ fn a_project_logo_is_read_back_and_a_project_without_one_writes_no_key() {
     assert!(!text_of(without.path(), "project.json").contains("logo"));
     assert_eq!(Folder::open(without.path()).unwrap().data.project.logo, None);
 }
+
+#[test]
+fn a_plc_record_is_read_back_and_a_project_without_one_writes_no_key() {
+    let with = Dir::new("plc-with");
+    Folder::create(with.path(), project()).save().unwrap();
+    assert!(text_of(with.path(), "project.json").contains(r#""plc""#));
+    let back = Folder::open(with.path()).unwrap().data.project.plc;
+    assert_eq!(back, project().project.plc);
+    assert!(back.as_ref().is_some_and(|r| r.controllers == ["SPS1"] && r.uses[0].signal.is_some()));
+
+    let without = Dir::new("plc-without");
+    let mut data = project();
+    data.project.plc = None;
+    Folder::create(without.path(), data).save().unwrap();
+    assert!(!text_of(without.path(), "project.json").contains("plc"));
+    assert_eq!(Folder::open(without.path()).unwrap().data.project.plc, None);
+}

@@ -491,18 +491,19 @@ impl Workspace {
     /// Places the symbol of the plan on a kloxy schematic as one undo step: the store gives tag and terminal number and
     /// links contacts and views.
     fn place_on_kloxy(&mut self, page: i64, plan: &PlacePlan, g: &PlaceGeom, bind: bool) -> Result<Placed, String> {
-        if self.tool.plc_bind.is_some() {
-            return Err(crate::commands::EWF_ONLY.into());
-        }
         let splice = if bind { Splice::Cut { keep: self.doc.locked_set(page).iter().copied().collect() } } else { Splice::Lay };
         let (symbol, turn, at) = (kxsdk::ops::symbol(&g.sym), Turn::pose(g.rot, g.mirror), plan.at);
-        let done = self.doc.edit(page, |s| kxsdk::ops::apply(s, page, |sheet| Edit::Place { sheet, symbol, at, tag: None, turn, splice })).map_err(|e| e.to_string())?;
-        let ids = done.value.new;
+        let place = move |s: &mut dyn kxmodel::edit::Schematic| kxsdk::ops::apply(s, page, |sheet| Edit::Place { sheet, symbol, at, tag: None, turn, splice }).map(|a| a.new);
+        // a PLC box is linked with its channel row in the same step
+        let (ids, plc) = match self.tool.plc_bind.take() {
+            Some(bind) => crate::plant::plcdraw::place_box(self, page, &bind, place)?,
+            None => (self.doc.edit(page, |s| place(s)).map_err(|e| e.to_string())?.value, None),
+        };
         // "place device from article": type and pin names of the article, in the same step
         let typ_note = self.tool.place_typ.clone().and_then(|(t, src)| self.doc.type_placed(page, &ids, &t, &src));
         // a view of an existing device takes that device's tag
         let said = crate::commands::view_placed(self, page, &ids).or(typ_note).map(|n| format!(". {n}")).unwrap_or_default();
-        Ok(Placed { ids, plc: None, said })
+        Ok(Placed { ids, plc, said })
     }
 }
 

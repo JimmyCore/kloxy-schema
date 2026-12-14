@@ -39,6 +39,43 @@ pub fn sheet_items(f: &SheetFile, symbol: &dyn Fn(&Device) -> Vec<Prim>, form: &
     out
 }
 
+/// Screen hints for empty device texts: the label of each text in `labels` set grey and italic in the place of the field.
+/// Never part of [`sheet_items`] (hints are not printed and not exported).
+pub fn hint_items(f: &SheetFile, labels: &HashMap<ElementId, &str>) -> Vec<Drawn> {
+    let mut out = Vec::new();
+    for i in &f.items {
+        let Item::Device(d) = i else { continue };
+        for p in &d.parts {
+            let Part::Text { id, text, at, look, outline, .. } = p else { continue };
+            let Some(label) = labels.get(&ElementId::from_u32(*id)).filter(|_| text.trim().is_empty()) else { continue };
+            let mut rect = match (outline, at) {
+                (Some(a), _) => [a[0], a[1], a[2] - a[0], a[3] - a[1]],
+                (None, Some(p)) => [p[0], p[1], 0.0, look.size_pt],
+                (None, None) => continue,
+            };
+            // an empty field may have been shrunk to nothing: give the hint room (the justified edge stays)
+            let need = label.chars().count() as f64 * look.size_pt * 0.55;
+            if rect[2].abs() < need {
+                let grow = need - rect[2].abs();
+                match look.align {
+                    Some(file::Align::Right) => rect[0] -= grow,
+                    Some(file::Align::Center) => rect[0] -= grow / 2.0,
+                    _ => {}
+                }
+                rect[2] = need;
+            }
+            let mut prim = text_prim(&style(look), &rect, label.to_string());
+            if let Prim::Text { italic, color, .. } = &mut prim {
+                *italic = true;
+                *color = Color(150, 150, 150);
+            }
+            out.push(Drawn { prim, obj: Some(ElementId::from_u32(*id)) });
+        }
+    }
+    out.sort_by_key(|it| it.obj);
+    out
+}
+
 /// The texts of the fields of a sheet by their position in its form, as a form reader takes them. A fixed text of the
 /// form is listed when the sheet has its own text for it (a translation).
 pub fn field_texts(f: &SheetFile) -> Vec<(usize, String)> {

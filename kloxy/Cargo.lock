@@ -2657,6 +2657,7 @@ dependencies = [
 name = "kxplc"
 version = "0.1.0"
 dependencies = [
+ "kxcatalog",
  "kxmodel",
  "serde",
  "serde_json",
