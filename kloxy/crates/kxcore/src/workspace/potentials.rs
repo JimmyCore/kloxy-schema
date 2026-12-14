@@ -97,6 +97,7 @@ impl Document {
     pub fn connection_findings(&mut self) -> Result<Vec<Finding>, String> {
         let mut out = self.wire_findings()?;
         out.extend(self.core_findings());
+        out.extend(self.colour_findings());
         Ok(out)
     }
 

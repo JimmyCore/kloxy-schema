@@ -2,5 +2,6 @@
 
 pub mod catalogue;
 pub mod checks;
+mod norm_rules;
 pub mod sim;
 pub mod standard;

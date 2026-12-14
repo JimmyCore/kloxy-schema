@@ -33,6 +33,7 @@ pub mod ledger;
 pub mod links;
 mod metrics;
 pub mod norm;
+pub mod norm_rules;
 pub mod op;
 pub mod pathtags;
 pub mod placing;
