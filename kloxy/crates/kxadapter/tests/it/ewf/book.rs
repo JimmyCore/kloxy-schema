@@ -203,7 +203,7 @@ fn a_sheet_copied_with_its_devices_gives_the_same_book_on_both_stores() {
     let (ms, mk) = (s.mark(), k.mark());
 
     // as it is; the copy takes the plant of the sheet before it, and its tags are resolved there
-    let plain = apply(&mut s, &mut k, &SheetEdit::Copy { sheet, number: last + 1, title: "Kopie".into(), swaps: vec![] }).expect("the copy");
+    let plain = apply(&mut s, &mut k, &SheetEdit::Copy { sheet, number: last + 1, title: "Kopie".into(), swaps: vec![], along: vec![] }).expect("the copy");
     assert_eq!(s.model(last + 1).unwrap().devices.iter().filter(|d| d.placement.is_some()).count(), devices, "every device copied along");
     let (devs1, places1) = register(&s);
     assert_eq!(places1, places0 + devices, "every device placed anew");
@@ -212,15 +212,42 @@ fn a_sheet_copied_with_its_devices_gives_the_same_book_on_both_stores() {
     let words =
         s.model(PAGE).unwrap().texts.iter().map(|t| t.text.clone()).chain([plant.clone()]).find(|t| !t.trim().is_empty() && t.chars().all(|c| c.is_ascii_alphanumeric())).expect("a word on the sheet");
     let swaps = vec![(words.clone(), format!("{words}X"))];
-    apply(&mut s, &mut k, &SheetEdit::Copy { sheet, number: last + 2, title: "Kopie anders".into(), swaps });
+    apply(&mut s, &mut k, &SheetEdit::Copy { sheet, number: last + 2, title: "Kopie anders".into(), swaps, along: vec![] });
     assert!(register(&s).0 > devs1, "tags with the word swapped are new devices");
     // a taken number is refused on both
-    apply_refused(&mut s, &mut k, &SheetEdit::Copy { sheet: plain, number: last + 1, title: "Doppelt".into(), swaps: vec![] });
+    apply_refused(&mut s, &mut k, &SheetEdit::Copy { sheet: plain, number: last + 1, title: "Doppelt".into(), swaps: vec![], along: vec![] });
 
     let (ds, dk) = (s.since(&ms), k.since(&mk));
     assert_eq!((ds.revert(&mut s), dk.revert(&mut k)), (0, 0));
     assert_eq!(Book::sheets(&k), before, "the book as it was");
     same_book(&mut s, &mut k, "undo");
+}
+
+/// The form of a sheet is a form for a new sheet on either store, and each store takes the form of the other.
+#[test]
+fn the_form_of_a_sheet_makes_the_same_new_sheet_on_both_stores() {
+    let (mut s, mut k, _, _p) = both("book-form");
+    k.load_all().unwrap();
+    let (from_ewf, from_kxs) = (s.form_of(PAGE).expect("the form of the sample sheet"), k.form_of(PAGE).expect("the form of the sample sheet"));
+    assert!(s.form_of(9999).is_none() && k.form_of(9999).is_none(), "no form for a sheet that is not there");
+    let last = Book::sheets(&s).last().unwrap().number;
+    apply(&mut s, &mut k, &SheetEdit::Add { number: last + 1, title: "Aus EWF".into(), form: from_ewf });
+    apply(&mut s, &mut k, &SheetEdit::Add { number: last + 2, title: "Aus kloxy".into(), form: from_kxs });
+}
+
+/// Sheets copied together: a tag that starts with the number of a sheet copied along takes its new number, on both stores.
+#[test]
+fn sheets_copied_together_renumber_the_tags_alike_on_both_stores() {
+    let (mut s, mut k, sheet, _p) = both("book-along");
+    k.load_all().unwrap();
+    let last = Book::sheets(&s).last().unwrap().number;
+    let (first, second) = (last + 1, last + 2);
+    let along = vec![(PAGE, first), (PAGE + 1, second)];
+    let next = s.sheet_id(PAGE + 1).expect("the next sample sheet");
+    apply(&mut s, &mut k, &SheetEdit::Copy { sheet, number: first, title: "Kopie".into(), swaps: vec![], along: along.clone() });
+    apply(&mut s, &mut k, &SheetEdit::Copy { sheet: next, number: second, title: "Kopie 2".into(), swaps: vec![], along });
+    let tags = |s: &Session, n: i64| s.model(n).unwrap().devices.iter().map(|d| d.tag()).filter(|t| !t.is_empty()).collect::<Vec<_>>();
+    assert!(tags(&s, first).iter().any(|t| t.contains(&first.to_string())), "the tags follow the new number: {:?}", tags(&s, first));
 }
 
 /// Places a break point of `kind` with potential `potential` on `sheet` of either store; gives its placement.

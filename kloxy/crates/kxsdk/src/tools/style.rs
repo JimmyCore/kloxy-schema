@@ -5,10 +5,8 @@ use kxmodel::edit::{Edit, Look};
 
 pub(super) fn page_styles(ctx: &mut ToolCtx, a: args::OnPage) -> ToolResult {
     let p = a.page.unwrap_or(ctx.page);
-    let s = ewf_of(&mut *ctx.session, &*ctx.kloxy)?;
-    s.ensure_loaded(p).map_err(|_| format!("Blatt {p} gibt es nicht"))?;
-    let doc = s.doc(p).ok_or("Blatt nicht gefunden")?;
-    Ok((style_summary(doc, p), format!("Stile von Blatt {p} gelesen")))
+    let m = ctx.sheet(p).map_err(|_| format!("Blatt {p} gibt es nicht"))?;
+    Ok((style_summary(&m, p), format!("Stile von Blatt {p} gelesen")))
 }
 
 pub(super) fn match_style(ctx: &mut ToolCtx, a: args::MatchStyle) -> ToolResult {
@@ -32,17 +30,20 @@ pub(super) fn match_style(ctx: &mut ToolCtx, a: args::MatchStyle) -> ToolResult 
     }
     let texts = a.what.is_empty() || a.what.contains(&args::StylePart::Texte);
     let wires = a.what.is_empty() || a.what.contains(&args::StylePart::Leitungen);
-    let s = ewf_of(&mut *ctx.session, &*ctx.kloxy)?;
+    let sheet_of = |ctx: &mut ToolCtx, n: i64| ctx.sheet(n).map_err(|_| format!("Blatt {n} gibt es nicht"));
+    let mut like_sheets = Vec::new();
     for l in &likes {
-        s.ensure_loaded(*l).map_err(|_| format!("Blatt {l} gibt es nicht"))?;
+        let m = sheet_of(ctx, *l)?;
+        like_sheets.push((m, ctx.schematic()?.is_principle(*l)));
     }
+    let mut target_sheets = Vec::new();
     for t in &targets {
-        s.ensure_loaded(*t).map_err(|_| format!("Blatt {t} gibt es nicht"))?;
+        target_sheets.push(sheet_of(ctx, *t)?);
     }
     // the model is one page: its most common text styles per text kind, its free texts and its line width
-    let like_doc = s.doc(like).ok_or("Blatt nicht gefunden")?;
-    let has_wires = likes.iter().filter_map(|l| s.doc(*l)).any(|d| d.objects.iter().any(|o| !o.is_locked() && kxewf::session::nets::is_wire(o)));
-    let free_model = free_texts(like_doc);
+    let like_model = sheet_of(ctx, like)?;
+    let has_wires = like_sheets.iter().any(|(m, _)| m.wires.iter().any(|w| !m.is_form(w.id)));
+    let free_model = free_texts(&like_model);
     let base = crate::standard::drawing::Standard {
         check_texts: texts,
         check_wires: wires && has_wires,
@@ -53,7 +54,7 @@ pub(super) fn match_style(ctx: &mut ToolCtx, a: args::MatchStyle) -> ToolResult 
         check_symbols: false,
         ..Default::default()
     };
-    let std = crate::standard::drawing::learn_pages(&base, s, Some(&likes));
+    let std = crate::standard::drawing::learn_sheets(&base, &like_sheets);
     let mut model: Vec<String> = std
         .texts
         .iter()
@@ -65,15 +66,15 @@ pub(super) fn match_style(ctx: &mut ToolCtx, a: args::MatchStyle) -> ToolResult 
     // free texts (title of a cover page, labels): the style of the text at the same place in the model;
     // what has no counterpart gets the style almost all free texts of the model have (if there is one)
     let usual_free = {
-        let mut m: std::collections::BTreeMap<(i64, i32, String), usize> = std::collections::BTreeMap::new();
+        let mut m: std::collections::BTreeMap<(i64, bool, String), usize> = std::collections::BTreeMap::new();
         for f in &free_model {
-            *m.entry(((f.1 * 100.0).round() as i64, f.2 & 1, f.3.clone())).or_default() += 1;
+            *m.entry(((f.1 * 100.0).round() as i64, f.2, f.3.clone())).or_default() += 1;
         }
         m.into_iter().max_by_key(|e| e.1).filter(|e| e.1 * 10 >= free_model.len() * 6).map(|e| (e.0 .0 as f64 / 100.0, e.0 .1, e.0 .2))
     };
     if texts {
         if let Some((sz, face, _)) = &usual_free {
-            model.push(format!("Freier Text {} pt{}", kxewf::num::fmt_num(*sz), if face & 1 == 1 { " fett" } else { "" }));
+            model.push(format!("Freier Text {} pt{}", kxewf::num::fmt_num(*sz), if *face { " fett" } else { "" }));
         } else if !free_model.is_empty() {
             model.push(format!("{} freie Texte in verschiedenen Grössen (gelten für Texte an derselben Stelle)", free_model.len()));
         }
@@ -83,9 +84,8 @@ pub(super) fn match_style(ctx: &mut ToolCtx, a: args::MatchStyle) -> ToolResult 
     }
     let mut fixes: Vec<crate::standard::drawing::StdFix> = Vec::new();
     let mut changed: Vec<Value> = Vec::new();
-    for t in &targets {
-        let (Some(doc), Some(m)) = (s.doc(*t), s.model(*t)) else { continue };
-        for f in crate::standard::drawing::check_page(&std, *t, &m, &|id| doc.obj(id).and_then(|o| o.bbox()), &|_| None) {
+    for (t, m) in targets.iter().zip(&target_sheets) {
+        for f in crate::standard::drawing::check_page(&std, *t, m, &|id| m.extent(id), &|_| None) {
             if let Some(fix @ crate::standard::drawing::StdFix::Styles { .. }) = f.fix {
                 changed.push(json!({"page": t, "what": f.text, "objects": f.objs.len()}));
                 fixes.push(fix);
@@ -94,14 +94,14 @@ pub(super) fn match_style(ctx: &mut ToolCtx, a: args::MatchStyle) -> ToolResult 
         if texts && !free_model.is_empty() {
             let mut changes: Vec<(kxmodel::ElementId, kxmodel::edit::Look)> = Vec::new();
             let (mut n, mut left) = (0, 0);
-            for (i, pos, sz, face, font) in free_texts_at(doc) {
+            for (i, pos, sz, bold, font) in free_texts_at(m) {
                 // counterpart: the nearest free text of the model, at most 60 pt away
                 let twin = free_model
                     .iter()
                     .map(|m| (((m.0[0] - pos[0]).powi(2) + (m.0[1] - pos[1]).powi(2)).sqrt(), m))
                     .filter(|x| x.0 <= 60.0)
                     .min_by(|a, b| a.0.total_cmp(&b.0))
-                    .map(|x| (x.1 .1, x.1 .2 & 1, x.1 .3.clone()));
+                    .map(|x| (x.1 .1, x.1 .2, x.1 .3.clone()));
                 let Some((wsz, wbold, wfont)) = twin.or_else(|| usual_free.clone()) else {
                     left += 1;
                     continue;
@@ -110,8 +110,8 @@ pub(super) fn match_style(ctx: &mut ToolCtx, a: args::MatchStyle) -> ToolResult 
                 if (sz - wsz).abs() > 0.01 {
                     changes.push((i, kxmodel::edit::Look::TextSize(wsz)));
                 }
-                if face & 1 != wbold {
-                    changes.push((i, kxmodel::edit::Look::Bold(wbold == 1)));
+                if bold != wbold {
+                    changes.push((i, kxmodel::edit::Look::Bold(wbold)));
                 }
                 if !wfont.is_empty() && !font.eq_ignore_ascii_case(&wfont) {
                     changes.push((i, kxmodel::edit::Look::Font(wfont)));
@@ -131,7 +131,7 @@ pub(super) fn match_style(ctx: &mut ToolCtx, a: args::MatchStyle) -> ToolResult 
     }
     // only new things: what the proposal drew on its page (existing ones keep their look)
     if a.only_new {
-        if let Some((pp, from)) = ctx.proposal.as_ref().map(|p| (p.page, p.new_from(s, p.page))) {
+        if let Some((pp, from)) = ctx.proposal.as_ref().map(|p| (p.page, p.new_from_in(ctx.session.as_ref(), ctx.kloxy.as_ref()))) {
             for f in fixes.iter_mut() {
                 if let crate::standard::drawing::StdFix::Styles { page, changes } = f {
                     if *page == pp {
@@ -143,7 +143,7 @@ pub(super) fn match_style(ctx: &mut ToolCtx, a: args::MatchStyle) -> ToolResult 
         }
     }
     if fixes.is_empty() {
-        let empty: Vec<i64> = targets.iter().copied().filter(|t| s.doc(*t).is_some_and(|d| !d.objects.iter().any(|o| !o.is_locked() && o.text().is_some_and(|x| !x.trim().is_empty())))).collect();
+        let empty: Vec<i64> = targets.iter().zip(&target_sheets).filter(|(_, m)| !has_own_text(m)).map(|(t, _)| *t).collect();
         let note = if empty.is_empty() {
             format!("Nichts zu ändern: Was sich von Blatt {like} ablesen lässt, ist auf den Zielblättern schon gleich.")
         } else {
@@ -151,7 +151,7 @@ pub(super) fn match_style(ctx: &mut ToolCtx, a: args::MatchStyle) -> ToolResult 
         };
         return Ok((json!({"applied": 0, "model": model, "left": changed, "note": note}), format!("Stil wie Blatt {like}: nichts zu ändern")));
     }
-    let n = crate::standard::drawing::apply_fixes(s, &fixes, true).map_err(|e| e.to_string())?;
+    let n = crate::standard::drawing::apply_looks_and_moves(ctx.schematic()?, &fixes, true);
     ctx.changed = true;
     Ok((
         json!({"applied": n, "like_page": like, "pages": targets, "model": model, "changed": changed, "note": "model = was das Vorbild hat, changed = was auf welchem Blatt angeglichen wurde. Nenne dem Nutzer die Grössen."}),
@@ -162,7 +162,7 @@ pub(super) fn match_style(ctx: &mut ToolCtx, a: args::MatchStyle) -> ToolResult 
 pub(super) fn set_style(ctx: &mut ToolCtx, a: args::SetStyle) -> ToolResult {
     ctx.ensure_proposal()?;
     let page = ctx.page;
-    let model = ewf_of(&mut *ctx.session, &*ctx.kloxy)?.model(page).ok_or("Blatt nicht gefunden")?;
+    let model = ctx.sheet(page)?;
     let ids = ids_of(&model, page, &a.handles)?;
     let (size, bold) = (a.size, a.bold);
     let font = a.font.as_deref().map(str::trim).filter(|f| !f.is_empty()).map(String::from);
@@ -173,10 +173,8 @@ pub(super) fn set_style(ctx: &mut ToolCtx, a: args::SetStyle) -> ToolResult {
     if size.is_some_and(|z| !(3.0..=96.0).contains(&z)) {
         return Err("'size' ist die Schriftgrösse in pt (3 bis 96).".into());
     }
-    let s = ewf_of(&mut *ctx.session, &*ctx.kloxy)?;
-    let doc = s.doc(page).ok_or("Blatt nicht gefunden")?;
     // targets: a text itself, or for a device its texts (all, or only the kind `kind`)
-    let m = kxewf::model::sheet(doc);
+    let m = model;
     let wanted = |field: &kxmodel::Field| kind.is_none_or(|k| kxewf::model::field_kind(field).eq_ignore_ascii_case(k));
     let mut ids_to: Vec<kxmodel::ElementId> = Vec::new();
     let add = |i: kxmodel::ElementId, to: &mut Vec<kxmodel::ElementId>| {
@@ -204,30 +202,33 @@ pub(super) fn set_style(ctx: &mut ToolCtx, a: args::SetStyle) -> ToolResult {
     }
     let looks = [size.map(Look::TextSize), bold.map(Look::Bold), font.map(Look::Font)];
     for look in looks.into_iter().flatten() {
-        crate::ops::apply(s, page, |sheet| Edit::Restyle { sheet, ids: ids_to.clone(), look })?;
+        crate::ops::apply(ctx.schematic()?, page, |sheet| Edit::Restyle { sheet, ids: ids_to.clone(), look })?;
     }
     let n = ids_to.len();
     ctx.changed = true;
     Ok((json!({"changed_texts": n}), format!("Schrift geändert ({n} Texte)")))
 }
 
-/// Free texts of a page (not locked, not empty, not part of a device): handle, place, size, face, font.
-pub(super) fn free_texts_at(doc: &kxewf::doc::Doc) -> Vec<(kxmodel::ElementId, [f64; 2], f64, i32, String)> {
-    let m = kxewf::model::sheet(doc);
-    m.texts.iter().filter(|t| !t.text.trim().is_empty()).map(|t| (t.id, t.at, t.size, doc.obj(t.id).map_or(0, |o| o.style.tface()), t.font.clone())).collect()
+/// Free texts of a page (not part of a form or a device, not empty): handle, place, size, bold, font.
+pub(super) fn free_texts_at(m: &kxmodel::Sheet) -> Vec<(kxmodel::ElementId, [f64; 2], f64, bool, String)> {
+    m.texts.iter().filter(|t| !t.text.trim().is_empty()).map(|t| (t.id, t.at, t.size, t.bold, t.font.clone())).collect()
 }
 
-pub(super) fn free_texts(doc: &kxewf::doc::Doc) -> Vec<([f64; 2], f64, i32, String)> {
-    free_texts_at(doc).into_iter().map(|t| (t.1, t.2, t.3, t.4)).collect()
+pub(super) fn free_texts(m: &kxmodel::Sheet) -> Vec<([f64; 2], f64, bool, String)> {
+    free_texts_at(m).into_iter().map(|t| (t.1, t.2, t.3, t.4)).collect()
+}
+
+/// Has the sheet a text of its own (a free text or a text of a device), not only the form?
+fn has_own_text(m: &kxmodel::Sheet) -> bool {
+    m.texts.iter().any(|t| !m.is_form(t.id) && !t.text.trim().is_empty()) || m.dev_texts().any(|t| !t.text.trim().is_empty())
 }
 
 /// Styles of a page for `page_styles`: per text kind the usual font (size, bold, font name) and what
 /// differs from it, plus the line width of the wires. So an agent sees how a page looks without reading every object.
-pub(super) fn style_summary(doc: &kxewf::doc::Doc, page: i64) -> Value {
+pub(super) fn style_summary(m: &kxmodel::Sheet, page: i64) -> Value {
     use std::collections::BTreeMap;
     let mut texts: BTreeMap<String, BTreeMap<(i64, bool, String), usize>> = BTreeMap::new();
     let mut wires: BTreeMap<i64, usize> = BTreeMap::new();
-    let m = kxewf::model::sheet(doc);
     let mut add = |key: String, size: f64, bold: bool, font: &str| *texts.entry(key).or_default().entry(((size * 100.0).round() as i64, bold, font.to_string())).or_default() += 1;
     for t in m.devices.iter().flat_map(|d| d.texts.iter()).filter(|t| !t.text.trim().is_empty()) {
         let code = kxewf::model::field_kind(&t.field);

@@ -1,91 +1,88 @@
 //! Typicals: a group in one tool call, on copies of Mehrzweckhalle Nord, without a model.
 
-use kxagents::agents::Store;
-use kxcore::Workspace;
-use kxtest::Projekt;
-use serde_json::json;
+use super::both::on_both;
+use serde_json::{json, Value};
 
-/// Working copy (hold it as `_p`) and the core on it, with the delivered agents.
-fn open_copy(p: Projekt) -> (Projekt, Workspace) {
-    let mut w = Workspace::open(p.path());
-    w.ai.agents = Store::default();
-    w.ai.store_path = None;
-    w.ai.tasks_dir = Some(p.dir().join("auftraege"));
-    (p, w)
+/// What was set, by typical and how many steps each took. The tags in the lines differ: the kloxy twin numbers by path.
+fn placed(v: &Value) -> Value {
+    json!(v["placed"].as_array().unwrap().iter().map(|p| (p["typical"].clone(), p["done"].as_array().map_or(0, |d| d.len()))).collect::<Vec<_>>())
 }
 
-fn open(tag: &str) -> (Projekt, Workspace) {
-    open_copy(Projekt::mehrzweckhalle(&format!("typicals-{tag}")))
+/// The same on an EWF project and on its kloxy twin: what the tool gives and what is on the sheets afterwards.
+fn same_on_both(tag: &str, body: impl Fn(kxcore::Workspace) -> Vec<Value>) {
+    let (ewf, kloxy) = on_both(tag, body);
+    assert_eq!(ewf, kloxy);
 }
 
 #[test]
 fn a_heating_group_on_a_new_page_in_one_call() {
-    let (_p, mut w) = open("group");
-    let first = w.doc.session.as_ref().unwrap().page_list()[0].0;
-    let z = w.ai_new_task(1).unwrap();
-    w.ai.sessions.iter_mut().find(|s| s.id == z).unwrap().ctx_page = first;
-    let (list, _) = w.ai_tool(z, "list_typicals", &json!({})).unwrap();
-    println!("{}", list);
-    let pages_before = w.doc.session.as_ref().unwrap().page_list().len();
-    let t0 = std::time::Instant::now();
-    let (v, line) = w
-        .ai_tool(z, "build_typicals", &json!({ "new_page": "Heizgruppe 1", "items": [{ "typical": "Pumpe 3~", "label": "Vorlaufpumpe" }, { "typical": "Fühler PT100", "label": "Vorlauf" }, { "typical": "Abgang 1~", "label": "Stellantrieb" }] }))
-        .unwrap();
-    println!("{line}\n{v:#}\n{:?}", t0.elapsed());
-    assert_eq!(w.doc.session.as_ref().unwrap().page_list().len(), pages_before + 1, "neues Blatt");
-    assert_eq!(v["placed"].as_array().unwrap().len(), 3);
-    assert!(v["errors"].as_array().unwrap().is_empty(), "{v}");
-    assert!(w.doc.proposal.current.is_some(), "ein Vorschlag");
-    assert!(w.gate_state().is_ok(), "Prüf-Tor frei: übernimmt im Modus Automatisch selbst");
-    match w.gate_state() {
-        Ok(()) => println!("Prüf-Tor: ok"),
-        Err(f) => println!("Prüf-Tor: {f:?}"),
-    }
-    // unknown: error with the list, nothing drawn
-    let e = w.ai_tool(z, "build_typicals", &json!({ "items": ["Kaffeemaschine"] })).unwrap_err();
-    assert!(e.contains("Pumpe 3~"), "{e}");
+    same_on_both("gruppe", |mut w| {
+        let first = w.doc.page_nums()[0];
+        let z = w.ai_new_task(1).unwrap();
+        w.ai.sessions.iter_mut().find(|s| s.id == z).unwrap().ctx_page = first;
+        let (list, _) = w.ai_tool(z, "list_typicals", &json!({})).unwrap();
+        let pages_before = w.doc.page_nums().len();
+        let (v, line) = w
+            .ai_tool(z, "build_typicals", &json!({ "new_page": "Heizgruppe 1", "items": [{ "typical": "Pumpe 3~", "label": "Vorlaufpumpe" }, { "typical": "Fühler PT100", "label": "Vorlauf" }, { "typical": "Abgang 1~", "label": "Stellantrieb" }] }))
+            .unwrap();
+        assert_eq!(w.doc.page_nums().len(), pages_before + 1, "neues Blatt");
+        assert_eq!(v["placed"].as_array().unwrap().len(), 3);
+        assert!(v["errors"].as_array().unwrap().is_empty(), "{v}");
+        assert!(w.doc.proposal.current.is_some(), "ein Vorschlag");
+        assert!(w.gate_state().is_ok(), "Prüf-Tor frei: übernimmt im Modus Automatisch selbst");
+        // unknown: error with the list, nothing drawn
+        let e = w.ai_tool(z, "build_typicals", &json!({ "items": ["Kaffeemaschine"] })).unwrap_err();
+        assert!(e.contains("Pumpe 3~"), "{e}");
+        // discarding takes the sheet and everything on it back
+        w.discard_proposal();
+        assert_eq!(w.doc.page_nums().len(), pages_before);
+        vec![list, placed(&v), json!(line)]
+    });
 }
 
 #[test]
 fn a_drafter_copies_and_deletes_sheets_in_one_call() {
-    let (_p, mut w) = open("copy");
-    let pages = w.doc.session.as_ref().unwrap().page_list();
-    let src = pages.iter().find(|p| p.0 >= 10).unwrap().0;
-    let z = w.ai_new_task(1).unwrap();
-    w.ai.sessions.iter_mut().find(|s| s.id == z).unwrap().ctx_page = src;
-    let (v, line) = w.ai_tool(z, "copy_pages", &json!({ "pages": [src] })).unwrap();
-    println!("{line}\n{v}");
-    let to = v["copied"][0]["to"].as_i64().unwrap();
-    assert_eq!(w.doc.session.as_ref().unwrap().page_list().len(), pages.len() + 1);
-    assert!(w.doc.proposal.current.is_some());
-    assert!(w.gate_state().is_ok(), "eine Kopie bringt keine neuen Befunde: {:?}", w.gate_state());
-    let (_, l) = w.ai_tool(z, "delete_pages", &json!({ "pages": [to] })).unwrap();
-    assert!(l.contains(&to.to_string()));
-    assert_eq!(w.doc.session.as_ref().unwrap().page_list().len(), pages.len());
-    let (pl, _) = w.ai_tool(z, "list_plants", &json!({})).unwrap();
-    assert!(pl["plants"].is_array());
-    // discarding brings everything back
-    w.discard_proposal();
-    assert_eq!(w.doc.session.as_ref().unwrap().page_list(), pages);
+    same_on_both("kopie", |mut w| {
+        let pages = w.doc.book_pages();
+        let src = pages.iter().find(|p| p.0 >= 10).unwrap().0;
+        let z = w.ai_new_task(1).unwrap();
+        w.ai.sessions.iter_mut().find(|s| s.id == z).unwrap().ctx_page = src;
+        let (v, _) = w.ai_tool(z, "copy_pages", &json!({ "pages": [src] })).unwrap();
+        let to = v["copied"][0]["to"].as_i64().unwrap();
+        assert_eq!(w.doc.book_pages().len(), pages.len() + 1);
+        assert!(w.doc.proposal.current.is_some());
+        assert!(w.gate_state().is_ok(), "eine Kopie bringt keine neuen Befunde: {:?}", w.gate_state());
+        let (_, l) = w.ai_tool(z, "delete_pages", &json!({ "pages": [to] })).unwrap();
+        assert!(l.contains(&to.to_string()));
+        assert_eq!(w.doc.book_pages().len(), pages.len());
+        let (pl, _) = w.ai_tool(z, "list_plants", &json!({})).unwrap();
+        assert!(pl["plants"].is_array());
+        // discarding brings everything back
+        w.discard_proposal();
+        assert_eq!(w.doc.book_pages(), pages);
+        vec![v, pl]
+    });
 }
 
 /// A field device by role: "Stellventil" is called something else in the library, build_typicals takes the valve
 /// and says which one.
 #[test]
 fn a_field_device_is_found_by_its_role() {
-    let (_p, mut w) = open_copy(Projekt::mehrzweckhalle("typicals-rolle"));
-    let z = w.ai_new_task(1).unwrap();
-    w.ai.sessions.iter_mut().find(|s| s.id == z).unwrap().ctx_page = 1;
-    let (v, line) = w
-        .ai_tool(
-            z,
-            "build_typicals",
-            &json!({ "new_page": "H01 Heizgruppe", "items": [{ "typical": "Pumpe 3~", "label": "Umwälzpumpe" }, { "typical": "Vorlauffühler PT100" }, { "typical": "Stellventil" }] }),
-        )
-        .unwrap();
-    assert_eq!(v["placed"].as_array().map(|a| a.len()), Some(3), "{v}");
-    assert!(v["errors"].as_array().is_some_and(|a| a.is_empty()), "{v}");
-    assert_eq!(v["placed"][2]["typical"], "Stellventil → Magnetventil ext.", "das Modell sieht, welches Gerät es wurde: {v}");
-    assert!(line.contains("3 Typicals"), "{line}");
-    assert!(w.gate_state().is_ok(), "{:?}", w.gate_state());
+    same_on_both("rolle", |mut w| {
+        let z = w.ai_new_task(1).unwrap();
+        w.ai.sessions.iter_mut().find(|s| s.id == z).unwrap().ctx_page = 1;
+        let (v, line) = w
+            .ai_tool(
+                z,
+                "build_typicals",
+                &json!({ "new_page": "H01 Heizgruppe", "items": [{ "typical": "Pumpe 3~", "label": "Umwälzpumpe" }, { "typical": "Vorlauffühler PT100" }, { "typical": "Stellventil" }] }),
+            )
+            .unwrap();
+        assert_eq!(v["placed"].as_array().map(|a| a.len()), Some(3), "{v}");
+        assert!(v["errors"].as_array().is_some_and(|a| a.is_empty()), "{v}");
+        assert_eq!(v["placed"][2]["typical"], "Stellventil → Magnetventil ext.", "das Modell sieht, welches Gerät es wurde: {v}");
+        assert!(line.contains("3 Typicals"), "{line}");
+        assert!(w.gate_state().is_ok(), "{:?}", w.gate_state());
+        vec![placed(&v)]
+    });
 }

@@ -42,11 +42,10 @@ pub(super) fn place_field_feeder(ctx: &mut ToolCtx, a: args::PlaceFieldFeeder) -
         Some(p) => Some(loaded(ctx, p)?),
         None => None,
     };
-    let s = ewf_of(&mut *ctx.session, &*ctx.kloxy)?;
-    s.ensure_loaded(page).map_err(|e| e.to_string())?;
+    let m = ctx.sheet(page)?;
     // page layout of this page (terminal line, cable and device below)
-    let lay = ctx.layout.as_ref().and_then(|l| s.model(page).map(|m| l.for_page(&m)));
-    let head = s.doc(page).map(|d| d.header()).ok_or("Blatt nicht gefunden")?;
+    let lay = ctx.layout.as_ref().map(|l| l.for_page(&m));
+    let head = m.header.clone();
     let (zero, minx) = (head.zero, fp.pins.iter().map(|p| p.1[0]).fold(f64::MAX, f64::min));
     // pins of library devices lie on the 10 pt grid from the page's origin
     let snap = |v: f64, z: f64| z + ((v - z) / 10.0).round() * 10.0;
@@ -54,16 +53,16 @@ pub(super) fn place_field_feeder(ctx: &mut ToolCtx, a: args::PlaceFieldFeeder) -
     // terminal line: the page layout's; another height only with free=true (a deliberate second row) or without a layout
     let line_y = lay.as_ref().map(|l| l.y(&head, crate::standard::sheet_layout::Band::Terminals));
     let k = match (line_y, y_in) {
-        (Some(l), Some(y)) if free => s.model(page).map(|m| crate::wiring::feeder::snap_line(&m, [lx, snap(y, zero[1])])).unwrap_or(l),
+        (Some(l), Some(y)) if free => crate::wiring::feeder::snap_line(&m, [lx, snap(y, zero[1])]),
         (Some(l), _) => l,
-        (None, Some(y)) => s.model(page).map(|m| crate::wiring::feeder::snap_line(&m, [lx, snap(y, zero[1])])).ok_or("Blatt nicht gefunden")?,
+        (None, Some(y)) => crate::wiring::feeder::snap_line(&m, [lx, snap(y, zero[1])]),
         (None, None) => return Err("Parameter 'y' fehlt (Höhe der Klemmenlinie)".into()),
     };
     // bands: company standard, else the page layout, else as drawn in the schematic (this page or its neighbours)
     let bands = match (ctx.standard.as_ref(), lay.as_ref()) {
         (Some(st), _) => st.bands,
         (None, Some(l)) => l.bands_at(&head, k),
-        (None, None) => crate::wiring::feeder::page_layout(s, page).and_then(|l| l.1).unwrap_or_default(),
+        (None, None) => crate::wiring::feeder::page_layout(ctx.schematic()?, page).and_then(|l| l.1).unwrap_or_default(),
     };
     let mut pl = crate::wiring::feeder::plan(&fp.pins, lx - minx, k, &bands)?;
     // without stubs (typicals): the wires start at the terminals, no open end remains
@@ -86,6 +85,7 @@ pub(super) fn place_field_feeder(ctx: &mut ToolCtx, a: args::PlaceFieldFeeder) -
         cab_first: sym(&cf),
         cab_next: sym(&cn),
     };
+    let s = ctx.schematic()?;
     let sheet = crate::ops::sheet_id(s, page).map_err(|e| e.to_string())?;
     let placed = crate::wiring::feeder::place(s, sheet, &pl, &names, &syms, true, false);
     let handle = placed.objects.first().map(|id| kxewf::model::handle(*id));

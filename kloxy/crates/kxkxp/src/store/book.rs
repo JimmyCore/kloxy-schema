@@ -160,7 +160,7 @@ impl Project {
         self.insert_sheet(f)
     }
 
-    fn copy_sheet(&mut self, sheet: SheetId, number: i64, title: &str, swaps: &[(String, String)]) -> Result<SheetId, EditError> {
+    fn copy_sheet(&mut self, sheet: SheetId, number: i64, title: &str, swaps: &[(String, String)], along: &[(i64, i64)]) -> Result<SheetId, EditError> {
         let src = sheet.as_u32();
         let from = self.folder.data.project.sheets.iter().find(|s| s.id == src).ok_or(EditError::NoSheet(sheet))?.number;
         self.free_number(number)?;
@@ -170,9 +170,12 @@ impl Project {
         let h = &mut f.head;
         (h.id, h.number, h.header.number) = (id, number, number.to_string());
         (h.title, h.index, h.created, h.plant, h.place) = (title.to_string(), "-".into(), form::today(), plant, place);
-        let prefix = (from.to_string(), number.to_string());
+        // the sheet itself and the ones copied along; longer numbers first (13 is not found in 132)
+        let mut prefixes: Vec<(String, String)> = vec![(from.to_string(), number.to_string())];
+        prefixes.extend(along.iter().filter(|(o, _)| *o != from).map(|(o, n)| (o.to_string(), n.to_string())));
+        prefixes.sort_by_key(|(o, _)| std::cmp::Reverse(o.len()));
         for item in f.items.iter_mut() {
-            swap_item(item, swaps, &prefix);
+            swap_item(item, swaps, &prefixes);
         }
         // as in EWF the devices are pasted onto the copy: they come after everything else in the drawing order
         let (devices, rest): (Vec<Item>, Vec<Item>) = std::mem::take(&mut f.items).into_iter().partition(|i| matches!(i, Item::Device(d) if !d.locked));
@@ -356,9 +359,9 @@ impl Project {
     }
 }
 
-/// Replaces the words of `swaps` in every text of `item`; a tag that starts with the number of the sheet copied
-/// (`prefix.0`) takes the new one.
-fn swap_item(item: &mut Item, swaps: &[(String, String)], prefix: &(String, String)) {
+/// Replaces the words of `swaps` in every text of `item`; a tag that starts with the number of a sheet copied (the
+/// first of `prefixes` that does) takes the new one.
+fn swap_item(item: &mut Item, swaps: &[(String, String)], prefixes: &[(String, String)]) {
     let swap = |t: &mut String| *t = swap_words(t, swaps);
     match item {
         Item::Text { text, .. } | Item::DeviceText { text, .. } => swap(text),
@@ -369,7 +372,9 @@ fn swap_item(item: &mut Item, swaps: &[(String, String)], prefix: &(String, Stri
                     Part::Text { field, text, .. } => {
                         swap(text);
                         if field == "tag" {
-                            *text = swap_page_prefix(text, &prefix.0, &prefix.1);
+                            if let Some(t) = prefixes.iter().map(|(a, b)| swap_page_prefix(text, a, b)).find(|t| t != text) {
+                                *text = t;
+                            }
                         }
                     }
                     Part::Pin { label: Some(l), .. } | Part::Port { label: Some(l), .. } => swap(&mut l.text),
@@ -434,13 +439,24 @@ impl Book for Project {
         Some(HeadData { title: facts.title, plant: facts.plant, place: facts.place, index: facts.index })
     }
 
+    fn form_of(&mut self, number: i64) -> Option<std::sync::Arc<FormDef>> {
+        let id = self.folder.data.project.sheets.iter().find(|s| s.number == number)?.id;
+        let name = match self.folder.loaded(id) {
+            Some(f) => f.head.form.clone(),
+            None => self.folder.stored(id)?.head.form,
+        };
+        let forms = &self.folder.data.forms;
+        let own = name.and_then(|n| forms.iter().find(|f| f.name == n)).and_then(|f| f.definition());
+        own.or_else(|| forms.iter().find_map(|f| f.definition())).map(std::sync::Arc::new)
+    }
+
     fn apply_sheet(&mut self, edit: &SheetEdit) -> Result<Option<SheetId>, EditError> {
         match edit {
             SheetEdit::Add { number, title, form } => self.add_sheet(*number, title, form).map(Some),
             SheetEdit::Delete { sheet } => self.delete_sheet(*sheet).map(|_| None),
             SheetEdit::SetHead { sheet, head } => self.set_head(*sheet, head).map(|_| None),
             SheetEdit::SetPlace { sheets, plant, place } => self.set_place(sheets, plant.as_deref(), place.as_deref()).map(|_| None),
-            SheetEdit::Copy { sheet, number, title, swaps } => self.copy_sheet(*sheet, *number, title, swaps).map(Some),
+            SheetEdit::Copy { sheet, number, title, swaps, along } => self.copy_sheet(*sheet, *number, title, swaps, along).map(Some),
             SheetEdit::LinkBreaks => self.link_breaks().map(|_| None),
         }
     }

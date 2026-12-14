@@ -516,9 +516,10 @@ pub enum SheetEdit {
     SetPlace { sheets: Vec<SheetId>, plant: Option<String>, place: Option<String> },
     /// Copies a sheet with its devices as new sheet `number` named `title`. `swaps` replace whole words in every text of
     /// the copy and in the numbered texts of its devices ([`crate::words::swap_words`]); a tag that starts with the
-    /// number of the sheet takes the new one. The devices are placed anew: a tag of a device already in the project is
-    /// that device, links go only to devices copied along.
-    Copy { sheet: SheetId, number: i64, title: String, swaps: Vec<(String, String)> },
+    /// number of the sheet takes the new one, and so does one that starts with the number of a sheet in `along` (old →
+    /// new, the sheets copied together with this one). The devices are placed anew: a tag of a device already in the
+    /// project is that device, links go only to devices copied along.
+    Copy { sheet: SheetId, number: i64, title: String, swaps: Vec<(String, String)>, along: Vec<(i64, i64)> },
     /// Pairs all break points of the project again ([`crate::breaks::pair`]) and writes on each the location of its
     /// counterpart on the other sheet.
     LinkBreaks,
@@ -559,6 +560,8 @@ pub trait Book {
     fn tag_of(&self, sym: crate::PlacementId, page: i64) -> String;
     /// The head data of a sheet.
     fn head(&self, sheet: SheetId) -> Option<HeadData>;
+    /// The form of sheet `number` (frame, title block, data fields), as a new sheet can take it.
+    fn form_of(&mut self, number: i64) -> Option<std::sync::Arc<FormDef>>;
     /// The break points of the project on its sheets.
     fn break_points(&self) -> Vec<crate::breaks::BreakPoint>;
     /// Applies `edit`; gives the new sheet of [`SheetEdit::Add`].

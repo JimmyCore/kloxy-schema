@@ -45,7 +45,7 @@ fn main() {
     println!("Aufbau um Blatt {near} ({:?}): {a:?}", t.elapsed());
     if let Some(doc) = s.doc(near) {
         println!("{}", a.for_page(&kxewf::model::sheet(doc)).brief(&doc.header()));
-        println!("Stand Blatt {near}: {}", kxsdk::standard::sheet_layout::page_state(doc));
+        println!("Stand Blatt {near}: {}", kxsdk::standard::sheet_layout::page_state(&kxewf::model::sheet(doc)));
         for (h, m) in kxsdk::standard::sheet_layout::check(&a, &kxewf::model::sheet(doc), kxmodel::ElementId::from_u32(0)).into_iter().take(8) {
             println!("  Befund {h}: {m}");
         }

@@ -11,7 +11,7 @@ use crate::model;
 use crate::store::Project;
 use kxmodel::edit::{merge_order, History, Undo};
 use kxmodel::op::{self, CableAct, Change};
-use kxmodel::{Aggregate, DpMarks, ElementId, PlantModel, PlcRecord, PrincipleLabel};
+use kxmodel::{Aggregate, DpMarks, ElementId, PlantModel, PlcRecord, PrincipleLabel, Sheet};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::hash::Hash;
 
@@ -449,7 +449,6 @@ impl History for Project {
         let gone: Vec<SheetFile> = mark.book.iter().filter(|s| !is.contains_key(&s.id)).filter_map(|s| mark.sheets.get(&s.id).cloned().or_else(|| self.folder.stored(s.id))).collect();
         let mut changes: Vec<Change> = Vec::new();
         changes.extend(gone.iter().map(|f| Change::RemovePage { page: was[&f.head.id].number, title: f.head.title.clone() }));
-        changes.extend(came.iter().map(|f| Change::AddPage { page: is[&f.head.id].number, title: f.head.title.clone() }));
         let mut sheets = Vec::new();
         let mut pairs: Vec<(SheetFile, &SheetFile)> = Vec::new();
         for b in self.folder.loaded_sheets().filter(|b| was.contains_key(&b.head.id)) {
@@ -469,7 +468,6 @@ impl History for Project {
         let placements = Keyed::between(&mark.placements, &self.folder.data.placements, |p| p.id);
         let devices = Keyed::between(&mark.devices, &self.folder.data.devices, |d| d.id);
         let cables = Keyed::between(&mark.cables, &self.folder.data.cables, |c| c.id);
-        changes.extend(cable_changes(&cables, &mark.placements, &self.folder.data.placements));
         let symbols = Keyed::between(&mark.symbols, &self.folder.data.symbols, |s| s.name.clone());
         // the models before need the register as it was
         let mut before = self.folder.data.clone();
@@ -477,10 +475,25 @@ impl History for Project {
         before.devices = mark.devices.clone();
         before.cables = mark.cables.clone();
         before.symbols = mark.symbols.clone();
-        changes.extend(pairs.iter().filter_map(|(a, b)| {
+        // per sheet in book order: a new sheet, then what is on it (all of it is new) or what changed
+        let mut by_page: Vec<(i64, u8, Change)> = Vec::new();
+        for f in &came {
+            let page = is[&f.head.id].number;
+            by_page.push((page, 0, Change::AddPage { page, title: f.head.title.clone() }));
+            let ops = op::diff(&Sheet::default(), &model::sheet(f, &self.folder.data));
+            if !ops.is_empty() {
+                by_page.push((page, 1, Change::Page { page, ops }));
+            }
+        }
+        for (a, b) in &pairs {
             let ops = op::diff(&model::sheet(a, &before), &model::sheet(b, &self.folder.data));
-            (!ops.is_empty()).then_some(Change::Page { page: b.head.number, ops })
-        }));
+            if !ops.is_empty() {
+                by_page.push((b.head.number, 1, Change::Page { page: b.head.number, ops }));
+            }
+        }
+        by_page.sort_by_key(|c| (c.0, c.1));
+        changes.extend(by_page.into_iter().map(|c| c.2));
+        changes.extend(cable_changes(&cables, &mark.placements, &self.folder.data.placements));
         let book = Keyed::between(&mark.book, &project.sheets, |s| s.id);
         let texts = (mark.texts != project.texts).then(|| Box::new((mark.texts.clone(), project.texts.clone())));
         let rule = (mark.rule != project.path_tags).then(|| Box::new((mark.rule.clone(), project.path_tags.clone())));

@@ -118,6 +118,20 @@ impl Document {
         }
     }
 
+    /// Runs `f` on the open schematic, on either store; not an undo step. `None` without a schematic.
+    pub(crate) fn with_schematic<T>(&mut self, f: impl FnOnce(&mut dyn kxmodel::edit::Schematic) -> T) -> Option<T> {
+        match (self.session.as_mut(), self.kloxy.as_mut()) {
+            (Some(s), _) => Some(f(s)),
+            (None, Some(k)) => Some(f(k)),
+            _ => None,
+        }
+    }
+
+    /// Does page `num` exist? It is read first when need be, so `model` and `header` find it.
+    pub(crate) fn have_page(&mut self, num: i64) -> bool {
+        self.with_schematic(|s| s.open_sheet(num).is_some()).unwrap_or(false)
+    }
+
     /// The model of page `num`, on either store.
     pub fn model(&self, num: i64) -> Option<Arc<kxmodel::Sheet>> {
         match (&self.session, &self.kloxy) {

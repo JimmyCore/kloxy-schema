@@ -1,43 +1,12 @@
 //! The AI proposal lies next to the user's work. The user keeps drawing, also on the sheet of the proposal; discarding
 //! takes back only the changes of the AI, undo only the user's. On the sample project Mehrzweckhalle Nord.
 
-use kxagents::agents::Store;
-use kxcore::settings::SettingsHere;
+use super::both::{ai_task, model, on_both, PAGE};
 use kxcore::workspace::PROPOSAL_OPEN;
 use kxcore::{exec, exec_arg, InputEv, Workspace};
 use kxmodel::{ElementId, Placement, Sheet};
 use serde_json::json;
-use std::sync::Arc;
 use std::time::Duration;
-
-const PAGE: i64 = 102;
-
-/// Runs `body` on a working copy of the sample project, opened on `PAGE`: once as an EWF project and once as its kloxy
-/// twin. The same assertions hold on both; what `body` returns is for the caller to compare between the two.
-fn on_both<T>(tag: &str, body: impl Fn(Workspace) -> T) -> (T, T) {
-    let _settings = SettingsHere::enter();
-    let mut out = Vec::new();
-    for kloxy in [false, true] {
-        kxcore::settings::update(&json!({ "sheet": { "work_on_kloxy": kloxy } })).expect("settings");
-        let p = kxtest::Projekt::mehrzweckhalle(&format!("vorschlag-{tag}-{}", if kloxy { "kxs" } else { "ewf" }));
-        let mut w = Workspace::open(p.path());
-        assert!(w.doc.is_open(), "{:?}", w.doc.error);
-        assert_eq!(w.doc.kloxy.is_some(), kloxy);
-        w.ai.agents = Store::default();
-        w.ai.store_path = None;
-        w.ai.tasks_dir = None;
-        if let Some(s) = w.doc.session.as_mut() {
-            s.ensure_loaded(PAGE).unwrap();
-        }
-        out.push(body(w));
-    }
-    let kloxy = out.pop().expect("kloxy run");
-    (out.pop().expect("EWF run"), kloxy)
-}
-
-fn model(w: &Workspace) -> Arc<Sheet> {
-    w.doc.model(PAGE).unwrap()
-}
 
 /// The model as it was at `before` apart from the next element id: ids a discarded proposal used are not given again.
 fn same_but_next_id(now: &Sheet, before: &Sheet) -> bool {
@@ -81,12 +50,6 @@ fn nudge(w: &mut Workspace, d: &Placement, dx: f64, dy: f64) {
 
 fn shifted(p: kxmodel::P, dx: f64, dy: f64) -> kxmodel::P {
     [p[0] + dx, p[1] + dy]
-}
-
-fn ai_task(w: &mut Workspace) -> u64 {
-    let z = w.ai_new_task(1).unwrap();
-    w.ai.sessions.iter_mut().find(|s| s.id == z).unwrap().ctx_page = PAGE;
-    z
 }
 
 /// While a proposal is open the document refuses project-wide work with one message; after discarding it goes on.

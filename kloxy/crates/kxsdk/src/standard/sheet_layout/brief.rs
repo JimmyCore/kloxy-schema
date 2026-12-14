@@ -2,9 +2,8 @@
 
 use super::aufbau::Aufbau;
 use super::band::Band;
-use kxewf::doc::{Doc, PageHeader};
-use kxewf::model;
-use kxmodel::{Class, Role};
+use kxewf::doc::PageHeader;
+use kxmodel::{Class, Role, Sheet};
 
 impl Aufbau {
     /// Where the layout comes from, as a phrase.
@@ -64,8 +63,8 @@ Die Zeichenwerkzeuge setzen Symbole dieser Arten selbst auf ihre Höhe: Du wähl
 
 /// State of a sheet in two or three lines: rails, used and free paths, terminal strips. Saves the agent from reading
 /// the whole sheet when it only needs to know where there is room.
-pub fn page_state(doc: &Doc) -> String {
-    let h = doc.header();
+pub fn page_state(m: &Sheet) -> String {
+    let h = &m.header;
     let f = h.frame;
     if f[2] <= 200.0 {
         return "ohne Zeichenrahmen".into();
@@ -75,7 +74,7 @@ pub fn page_state(doc: &Doc) -> String {
     let mut used = vec![false; count as usize];
     let mut devices = 0;
     let mut strips: Vec<String> = Vec::new();
-    for d in &model::sheet(doc).devices {
+    for d in &m.devices {
         // references of the rails at the edge occupy no path
         if d.class == Class::Break {
             continue;
@@ -92,7 +91,7 @@ pub fn page_state(doc: &Doc) -> String {
             }
         }
     }
-    let rails: Vec<String> = crate::wiring::kits::rails_of(&model::sheet(doc)).into_iter().filter(|r| r.x1 - r.x0 >= f[2] * 0.4).map(|r| r.name).collect();
+    let rails: Vec<String> = crate::wiring::kits::rails_of(m).into_iter().filter(|r| r.x1 - r.x0 >= f[2] * 0.4).map(|r| r.name).collect();
     let ranges = |want: bool| -> String {
         let mut out: Vec<String> = Vec::new();
         let mut i = 0;

@@ -175,7 +175,7 @@ impl Workspace {
         }
         // matching styles can change several pages: redraw all
         if changed && name == "match_style" {
-            let pages: Vec<i64> = self.doc.session.as_ref().map(|s| s.pages.keys().copied().collect()).unwrap_or_default();
+            let pages: Vec<i64> = self.doc.page_nums();
             self.doc.touch_all();
             self.ai.changed_pages.extend(pages);
         }

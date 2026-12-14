@@ -161,7 +161,7 @@ impl Workspace {
 
     /// System prompt of the dispatcher for the session at index `i` (typed conversation).
     pub(crate) fn dispatch_prompt(&mut self, i: usize, prompt: &str) -> String {
-        let title = self.doc.session.as_ref().map(|s| s.title()).unwrap_or_default();
+        let title = self.doc.open_title();
         let page = self.ai.sessions[i].sys_page;
         let team = self.dispatch_team();
         let tasks = self.dispatch_tasks_text();
@@ -171,7 +171,7 @@ impl Workspace {
     /// Session of the realtime conversation: instruction (with agents and tasks), voice, recognition, tools.
     /// Model and key are set by the shell (`EndpointRealtime`).
     pub fn ai_realtime_session(&mut self) -> Value {
-        let title = self.doc.session.as_ref().map(|s| s.title()).unwrap_or_default();
+        let title = self.doc.open_title();
         let prompt = self.ai_dispatcher().and_then(|id| self.ai.agents.get(id)).map(|a| a.prompt.clone()).unwrap_or_else(|| kxagents::agents::DISPATCH_PROMPT.into());
         let team = self.dispatch_team();
         let tasks = self.dispatch_tasks_text();
@@ -256,15 +256,17 @@ impl Workspace {
 
     /// A page that exists: `p`, otherwise the last selected, otherwise the first (0 = none reported yet).
     pub(crate) fn valid_page(&self, p: i64) -> i64 {
-        let Some(s) = self.doc.session.as_ref() else { return p };
-        let list = s.page_list();
-        let has = |n: i64| list.iter().any(|x| x.0 == n);
+        if !self.doc.is_open() {
+            return p;
+        }
+        let list = self.doc.page_nums();
+        let has = |n: i64| list.contains(&n);
         if has(p) {
             p
         } else if has(self.view.sel_page()) {
             self.view.sel_page()
         } else {
-            list.first().map(|x| x.0).unwrap_or(p)
+            list.first().copied().unwrap_or(p)
         }
     }
 
@@ -341,10 +343,12 @@ impl Document {
     /// Object (symbol) of the device with this tag on the page; "-M9" and "M9" count the same.
     pub(crate) fn device_by_tag(&mut self, page: i64, tag: &str) -> Option<kxmodel::ElementId> {
         let want = tag.trim().trim_start_matches(['-', '=', '+']).to_lowercase();
-        let s = self.session.as_mut()?;
-        s.ensure_loaded(page).ok()?;
-        let m = s.model(page)?;
-        m.devices.iter().find(|d| d.placement.is_some_and(|sym| s.tag_of(sym, page).trim().trim_start_matches(['-', '=', '+']).to_lowercase() == want)).map(|d| d.symbol)
+        if !self.have_page(page) {
+            return None;
+        }
+        let m = self.model(page)?;
+        let book = self.book()?;
+        m.devices.iter().find(|d| d.placement.is_some_and(|sym| book.tag_of(sym, page).trim().trim_start_matches(['-', '=', '+']).to_lowercase() == want)).map(|d| d.symbol)
     }
 }
 

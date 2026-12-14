@@ -76,7 +76,7 @@ impl Workspace {
             providers,
             default_provider: cfg.default_provider().map(|p| p.id.clone()).unwrap_or_default(),
             project: key,
-            project_title: self.doc.session.as_ref().map(|s| s.title()).unwrap_or_default(),
+            project_title: self.doc.open_title(),
             file: self.ai.store_path.as_ref().map(|p| p.to_string_lossy().to_string()).unwrap_or_default(),
         }
     }

@@ -51,7 +51,7 @@ pub(super) fn check_consistency(ctx: &mut ToolCtx, _: NoArgs) -> ToolResult {
             let (set, _) = gate_snapshot(s, None, ctx.libs);
             (set.len(), ctx.proposal.as_ref().map(|p| p.new_findings(s, std.as_ref(), ctx.libs)).unwrap_or_default())
         }
-        (None, None) => return Err(ewf_of(&mut *ctx.session, &*ctx.kloxy).err().unwrap_or_else(|| "Kein Dokument geöffnet".into())),
+        (None, None) => return Err("Kein Dokument geöffnet".into()),
     };
     // page layout: what the proposal drew new and is not at the height of its kind (does not block,
     // but should be corrected)

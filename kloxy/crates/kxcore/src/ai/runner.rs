@@ -91,12 +91,20 @@ impl Workspace {
         let agent = self.ai.agents.get(self.ai.sessions[i].agent).cloned().ok_or("Agent gibt es nicht mehr.")?;
         // the checker without AI: check the project for consistency
         if agent.builtin.as_deref() == Some("check") {
+            // an EWF project is checked against its project database too; a kloxy project has its connections
+            let checked = match (self.doc.session.as_ref(), self.doc.kloxy.is_some()) {
+                (Some(ms), _) if ms.project().is_some() => Some((ms.page_list().len(), ms.check())),
+                (None, true) => {
+                    let mut found: Vec<String> = self.doc.gate(None).findings.into_iter().collect();
+                    found.sort();
+                    Some((self.doc.page_nums().len(), found))
+                }
+                _ => None,
+            };
             let s = &mut self.ai.sessions[i];
-            match self.doc.session.as_ref().filter(|x| x.project().is_some()) {
-                None => s.push(Who::System, "Kein Projekt (.ewf) geöffnet. Der Prüfer arbeitet auf Projekten.", vec![]),
-                Some(ms) => {
-                    let pages = ms.page_list().len();
-                    let findings = ms.check();
+            match checked {
+                None => s.push(Who::System, "Kein Projekt geöffnet. Der Prüfer arbeitet auf Projekten.", vec![]),
+                Some((pages, findings)) => {
                     if findings.is_empty() {
                         s.push(Who::Agent, format!("{pages} Blätter geprüft. Keine Auffälligkeiten."), vec![]);
                     } else {
@@ -122,7 +130,7 @@ impl Workspace {
             self.ai.bump();
             return Err(e);
         }
-        if (agent.perms.draw || agent.perms.tag) && self.doc.session.is_none() {
+        if (agent.perms.draw || agent.perms.tag) && !self.doc.is_open() {
             self.ai.sessions[i].push(Who::System, "Kein Dokument geöffnet.", vec![]);
             self.ai.bump();
             return Err("Kein Dokument geöffnet.".into());
@@ -195,7 +203,7 @@ impl Workspace {
     }
 
     pub(crate) fn send_round(&mut self, i: usize) {
-        let title = self.doc.session.as_ref().map(|s| s.title()).unwrap_or_default();
+        let title = self.doc.open_title();
         let Some(agent) = self.effective_agent(i) else { return };
         let access = match self.ai_access(&agent) {
             Ok(a) => a,

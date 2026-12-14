@@ -358,6 +358,13 @@ impl Book for Session {
         Some(HeadData { title: p.title, plant: p.anl, place: p.ort, index: p.idx })
     }
 
+    fn form_of(&mut self, number: i64) -> Option<std::sync::Arc<kxmodel::edit::FormDef>> {
+        self.ensure_loaded(number).ok()?;
+        let mut doc = self.doc(number)?.clone();
+        doc.objects.retain(|o| o.is_locked());
+        Some(std::sync::Arc::new(kxmodel::edit::FormDef { name: format!("Blatt {number}"), body: kxmodel::edit::SymbolBody::Ewf(doc.to_bytes()) }))
+    }
+
     fn break_points(&self) -> Vec<kxmodel::breaks::BreakPoint> {
         self.break_records().into_iter().filter(|(_, known)| *known).map(|(b, _)| b).collect()
     }
@@ -389,9 +396,9 @@ impl Book for Session {
                 }
                 Ok(None)
             }
-            SheetEdit::Copy { sheet, number, title, swaps } => {
+            SheetEdit::Copy { sheet, number, title, swaps, along } => {
                 let num = self.sheet_num(*sheet).ok_or(EditError::NoSheet(*sheet))?;
-                self.copy_page(num, *number, title, swaps, &[]).map_err(refused)?;
+                self.copy_page(num, *number, title, swaps, along).map_err(refused)?;
                 Ok(self.sheet_id(*number))
             }
             SheetEdit::LinkBreaks => {

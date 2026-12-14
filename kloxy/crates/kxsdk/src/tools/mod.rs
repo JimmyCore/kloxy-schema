@@ -145,6 +145,15 @@ impl ToolCtx<'_> {
         }
     }
 
+    /// The open schematic with how it draws its elements.
+    pub(crate) fn drawn(&mut self) -> Result<&mut dyn crate::sync::SyncStore, String> {
+        match (self.session.as_mut(), self.kloxy.as_mut()) {
+            (Some(s), _) => Ok(s),
+            (None, Some(k)) => Ok(k),
+            (None, None) => Err("Kein Dokument geöffnet".into()),
+        }
+    }
+
     /// The model of sheet `page` on either store, the sheet read first if need be.
     pub(crate) fn sheet(&mut self, page: i64) -> Result<std::sync::Arc<kxmodel::Sheet>, String> {
         let s = self.schematic()?;
@@ -167,15 +176,6 @@ impl ToolCtx<'_> {
     fn within_paper(&mut self, x: f64, y: f64) -> Result<(), String> {
         let h = self.sheet(self.page)?.header.clone();
         within_paper(&h, x, y)
-    }
-}
-
-/// The EWF project, for what a kloxy project does not have yet.
-fn ewf_of<'s>(session: &'s mut Option<Session>, kloxy: &Option<kxkxp::store::Project>) -> Result<&'s mut Session, String> {
-    match session.as_mut() {
-        Some(s) => Ok(s),
-        None if kloxy.is_some() => Err("Das geht in kloxy-Projekten noch nicht. Bitte den Nutzer, es selbst zu machen.".into()),
-        None => Err("Kein Dokument geöffnet".into()),
     }
 }
 

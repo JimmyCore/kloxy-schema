@@ -111,9 +111,8 @@ pub fn symbol(file: &SymbolFile) -> Symbol {
 }
 
 /// The id of sheet `page`, loading it first (a sheet nobody opened yet has no id).
-pub fn sheet_id(s: &mut Session, page: i64) -> Result<SheetId, EditError> {
-    let _ = s.ensure_loaded(page);
-    s.sheet_id(page).ok_or_else(|| EditError::Refused(format!("Das Blatt {page} gibt es nicht oder es ist nicht geladen.")))
+pub fn sheet_id<S: Schematic + ?Sized>(s: &mut S, page: i64) -> Result<SheetId, EditError> {
+    s.open_sheet(page).ok_or_else(|| no_sheet(page))
 }
 
 /// Deletes the elements that are still there (a device with all its parts); one that is gone is skipped.

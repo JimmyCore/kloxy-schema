@@ -61,7 +61,7 @@ impl Workspace {
         let text = std::fs::read_to_string(&path).map_err(|_| "Den Auftrag gibt es nicht mehr.".to_string())?;
         let f: TaskFile = serde_json::from_str(&text).map_err(|e| format!("Der Auftrag ist beschädigt und lässt sich nicht lesen ({e})."))?;
         let agent = self.ai.agents.get(f.agent).cloned().ok_or("Der Agent dieses Auftrags wurde gelöscht.")?;
-        let title = self.doc.session.as_ref().map(|s| s.title()).unwrap_or_default();
+        let title = self.doc.open_title();
         let mut f_interrupted = false;
         let mut s = ChatSession::new(f.id, &agent, key.clone(), if f.project_title.is_empty() { title } else { f.project_title.clone() }, super::agents::task_defaults());
         s.title = f.title;
@@ -165,7 +165,7 @@ impl Workspace {
             return Some(s.id);
         }
         let id = self.new_task_id();
-        let title = self.doc.session.as_ref().map(|s| s.title()).unwrap_or_default();
+        let title = self.doc.open_title();
         self.ai.sessions.push(ChatSession::new(id, &agent, key, title, super::agents::task_defaults()));
         self.ai.bump();
         Some(id)

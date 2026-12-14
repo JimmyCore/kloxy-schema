@@ -211,9 +211,11 @@ impl Proposal {
         }
     }
 
-    /// The elements the AI's tools touched: sheet and id.
+    /// The elements the AI's tools touched: sheet and id, by sheet and then id.
     pub fn touched<S: Keeps>(&self) -> Vec<(i64, ElementId)> {
-        S::ledger(self).map(|l| l.touched().into_iter().flat_map(|(page, ids)| ids.into_iter().map(move |id| (page, id))).collect()).unwrap_or_default()
+        let mut v: Vec<(i64, ElementId)> = S::ledger(self).map(|l| l.touched().into_iter().flat_map(|(page, ids)| ids.into_iter().map(move |id| (page, id))).collect()).unwrap_or_default();
+        v.sort();
+        v
     }
 
     /// What the AI placed new on `page` and is still there (draw green); the user's new things do not belong to it.

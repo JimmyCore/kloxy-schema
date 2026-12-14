@@ -92,6 +92,7 @@ impl Document {
                 out.push(pl);
             }
         }
+        out.sort();
         out
     }
 
