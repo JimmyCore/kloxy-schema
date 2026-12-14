@@ -10,6 +10,7 @@ pub mod cores;
 pub(crate) mod devicescopes;
 pub mod documents;
 pub mod evaluations;
+pub mod formedit;
 pub mod kloxy;
 pub mod listcells;
 pub mod listdefs;

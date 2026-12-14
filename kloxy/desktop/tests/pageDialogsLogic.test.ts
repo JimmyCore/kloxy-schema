@@ -16,6 +16,8 @@ import {
   removeSummary,
   sheetAfterRemove,
   splitPages,
+  swapLines,
+  swapSummary,
   textArg,
   textSize,
 } from "../src/project/pageDialogsLogic.ts";
@@ -114,4 +116,16 @@ test("form values and argument", () => {
   assert.equal(formArg(fields, formValues(fields)), "name=x;ok=ja;entfernen");
   assert.equal(formArg(fields, { name: " a;b ", n: "5" }), "name=a,b;n=5");
   assert.equal(formArg([], {}), "");
+});
+
+test("the form change lists only the sheets it changes and sums up what follows", () => {
+  const moved = { symbol: 1, tag: "-K1", from: "5.1", to: "5.0" };
+  const sheets = [
+    { page: 5, outside: [], moved: [moved, moved], references: 3 },
+    { page: 6, outside: [9], moved: [], references: 0 },
+    { page: 7, outside: [], moved: [], references: 0 },
+  ];
+  assert.deepEqual(swapLines(sheets), ["Blatt 5: 2 Geräte in anderem Pfad", "Blatt 6: 1 ausserhalb der Zeichenfläche"]);
+  assert.equal(swapSummary(sheets), "2 Geräte wechseln den Pfad, 3 Verweise folgen, 1 Element liegt ausserhalb.");
+  assert.equal(swapSummary([sheets[2]]), "Das Blatt behält seine Pfade.");
 });

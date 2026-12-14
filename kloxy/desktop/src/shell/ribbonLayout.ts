@@ -142,6 +142,7 @@ const blatt: RibbonTab = {
     { label: "Wechseln", items: [{ stack: ["sheet.prev", "sheet.next"] }] },
     { label: "Blatt", items: [{ big: "sheet.refresh" }, { big: "check.connections", menu: true }, { big: "sheet.props" }] },
     { label: "Prüfen", items: [{ big: "sim.toggle", menu: true }, { stack: ["check.standard", "check.designations"] }] },
+    { label: "Formular", items: [{ big: "sheet.form" }, { stack: ["form.open", "form.new", "form.check"] }, { big: "tool.field" }, { stack: ["form.paths", "form.frame", "form.areas"] }] },
   ],
 };
 

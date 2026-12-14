@@ -415,6 +415,14 @@ impl Book for Session {
                 self.copy_page(num, *number, title, swaps, along).map_err(refused)?;
                 Ok(self.sheet_id(*number))
             }
+            SheetEdit::SetForm { sheet, form } => {
+                let num = self.sheet_num(*sheet).ok_or(EditError::NoSheet(*sheet))?;
+                let bytes = form.body.ewf().ok_or_else(|| EditError::Refused(format!("Das Formular «{}» ist kein EWF-Formular.", form.name)))?;
+                let doc = crate::doc::Doc::parse(bytes).map_err(|e| EditError::Refused(format!("Das Formular «{}» ist nicht lesbar: {e}", form.name)))?;
+                self.replace_form(num, &doc).map_err(refused)?;
+                self.refresh_cross_refs().map_err(refused)?;
+                Ok(None)
+            }
             SheetEdit::Renumber { sheet, number } => {
                 let num = self.sheet_num(*sheet).ok_or(EditError::NoSheet(*sheet))?;
                 self.move_page(num, *number).map_err(refused)?;

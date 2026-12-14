@@ -4,6 +4,7 @@
 pub mod keys;
 pub mod layout;
 pub mod required;
+pub mod swap;
 pub mod types;
 
 pub use keys::{DataField, FieldFormat, FieldKey};

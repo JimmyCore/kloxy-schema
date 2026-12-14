@@ -45,8 +45,8 @@ impl Workspace {
 
     /// [`Workspace::list_write_table`] on the form file `form`; `first`: the first number for new sheets (default: the
     /// highest plus one).
-    pub(crate) fn write_table_on(&mut self, key: &str, spec: &TableSpec, form: &Path, first: Option<i64>) -> Result<TableOut, String> {
-        let form = kxplant::structure::read_form(form)?;
+    pub(crate) fn write_table_on(&mut self, key: &str, spec: &TableSpec, form_path: &Path, first: Option<i64>) -> Result<TableOut, String> {
+        let form = kxplant::structure::read_form(form_path)?;
         let first = first.unwrap_or_else(|| self.doc.next_page_num());
         // without a plant model one is made from the defaults now, BEFORE the step records its state: otherwise the step
         // would record empty sheet kinds/plants/tag profiles, and undo would empty the new model's defaults
@@ -54,7 +54,8 @@ impl Workspace {
         if kp_was_none {
             self.doc.ensure_kp();
         }
-        match self.doc.edit_tables(key, |s, existing| li::write_table_sheets(s, first, existing, spec, &form)) {
+        let area = kxsdk::standard::forms::FormExtras::load(form_path)?.area_for(key);
+        match self.doc.edit_tables(key, |s, existing| li::write_table_sheets(s, first, existing, spec, &form, area)) {
             Ok(done) => {
                 self.doc.touch_all();
                 sidecar_changed(&self.doc);
@@ -201,7 +202,8 @@ impl Document {
         let form =
             form.map(Path::to_path_buf).or_else(|| self.form_for(SheetType::of(kxmodel::SheetKind::List, Some(kind)))).ok_or("Kein Formular gefunden (Ordner „Formulare“ neben den Symbolen).")?;
         let bytes = std::fs::read(&form).map_err(|e| format!("Das Formular {} lässt sich nicht lesen: {e}", form.display()))?;
-        Ok((li::table_pages(&spec, &bytes, &self.pdf_sheets())?, spec.rows.len()))
+        let area = kxsdk::standard::forms::FormExtras::load(&form)?.area_for(kind);
+        Ok((li::table_pages(&spec, &bytes, &self.pdf_sheets(), area)?, spec.rows.len()))
     }
 
     /// Table for a table sheet: `geraete`, `eingabe` or `bauteile`.

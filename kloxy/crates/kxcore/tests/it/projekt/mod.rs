@@ -13,6 +13,7 @@ mod export;
 mod fixed_rules;
 mod fixes;
 mod follow_texts;
+mod form_editor;
 mod form_texts;
 mod gates;
 mod gebaeude;

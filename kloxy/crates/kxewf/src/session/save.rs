@@ -172,10 +172,13 @@ impl Session {
                 }
             }
             Container::Single(f) => {
+                let form = f.extension().is_some_and(|e| e.eq_ignore_ascii_case("ewp"));
                 if let Some(st) = self.pages.get_mut(&0) {
                     if st.dirty {
                         crate::doc::edit_doc(&mut st.doc).set_header("modify", &today());
-                        write_atomic(f, &st.doc.to_bytes())?;
+                        // a form file keeps its parts locked; while open they stay free
+                        let bytes = if form { super::formedit::locked(&st.doc).to_bytes() } else { st.doc.to_bytes() };
+                        write_atomic(f, &bytes)?;
                         st.dirty = false;
                     }
                 }

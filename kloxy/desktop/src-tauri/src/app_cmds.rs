@@ -133,6 +133,51 @@ pub async fn page_defaults(core: State<'_, CoreHandle>) -> Result<(Vec<kxplant::
 }
 
 #[tauri::command]
+pub async fn form_state(core: State<'_, CoreHandle>) -> Result<kxcore::formedit::FormState, String> {
+    core.call(|c| c.form_state()).await
+}
+
+#[tauri::command]
+pub async fn form_fields() -> Result<Vec<kxcore::formedit::FieldChoice>, String> {
+    Ok(kxcore::formedit::form_fields())
+}
+
+#[tauri::command]
+pub async fn form_new(core: State<'_, CoreHandle>, preset: kxsdk::standard::forms::Preset) -> Result<String, String> {
+    core.call_r(move |c| c.form_new(preset, None).map(|p| p.to_string_lossy().into_owned())).await
+}
+
+#[tauri::command]
+pub async fn form_add_field(core: State<'_, CoreHandle>, code: String, size: f64) -> Result<kxcore::pages::PageOut, String> {
+    core.call_r(move |c| c.form_add_field(&code, size)).await
+}
+
+#[tauri::command]
+pub async fn form_set_paths(core: State<'_, CoreHandle>, first: i64, count: i64) -> Result<kxcore::pages::PageOut, String> {
+    core.call_r(move |c| c.form_set_paths(first, count)).await
+}
+
+#[tauri::command]
+pub async fn form_import_frame(core: State<'_, CoreHandle>, file: String) -> Result<kxcore::pages::PageOut, String> {
+    core.call_r(move |c| c.form_import_frame(std::path::Path::new(&file))).await
+}
+
+#[tauri::command]
+pub async fn form_set_list_areas(core: State<'_, CoreHandle>, areas: Vec<kxsdk::standard::forms::AreaFor>) -> Result<String, String> {
+    core.call_r(move |c| c.form_set_list_areas(areas)).await
+}
+
+#[tauri::command]
+pub async fn page_form_preview(core: State<'_, CoreHandle>, pages: Vec<i64>, form: String) -> Result<kxcore::pages::FormPreview, String> {
+    core.call_r(move |c| c.page_form_preview(&pages, &form)).await
+}
+
+#[tauri::command]
+pub async fn page_set_form(core: State<'_, CoreHandle>, pages: Vec<i64>, form: String) -> Result<kxcore::pages::PageOut, String> {
+    core.call_r(move |c| c.page_set_form(&pages, &form)).await
+}
+
+#[tauri::command]
 pub async fn page_new(core: State<'_, CoreHandle>, num: i64, title: String, form: String) -> Result<kxcore::pages::PageOut, String> {
     core.call_r(move |c| c.page_new(num, &title, &form)).await
 }

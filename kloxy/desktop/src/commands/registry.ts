@@ -9,6 +9,7 @@ import { editorTarget, listFor, LISTS, type ListKind } from "../lists/listKinds"
 import { MENUS } from "../shell/ribbonLayout";
 import { proj } from "../project/ipc";
 import { applyPages, convertToKloxy, openDocument } from "./open";
+import { checkForm, importFrame, openForm } from "../project/dialogs/FormDialogs";
 import { saveAs } from "./saveas";
 import { askGate, GATE_MARK, plain as plainGate } from "./gate";
 import { focusChat } from "../ai/Chat";
@@ -197,6 +198,14 @@ export const COMMANDS: Command[] = [
   // Page
   { id: "sheet.new", label: "Neues Blatt", cmd: "BLATTNEU", own: true, run: () => store.set({ dialog: "page-new" }) },
   { id: "sheet.insert", label: "Einsetzen", cmd: "BLATTEINSETZEN", desc: "Blatt aus einem anderen Schema", own: true, run: () => store.set({ dialog: "page-insert" }) },
+  { id: "sheet.form", label: "Formular wechseln", cmd: "FORMULARWECHSELN", desc: "Blätter auf ein anderes Formular setzen: Rahmen, Schriftfeld und Pfade; Geräte und Verweise folgen", own: true, run: () => store.set({ dialog: "page-form", dialogPage: store.get().page }) },
+  { id: "form.open", label: "Formular öffnen", cmd: "FORMULAROEFFNEN", desc: "Formulardatei (.ewp) zum Bearbeiten öffnen", own: true, run: () => void openForm() },
+  { id: "form.new", label: "Neues Formular", cmd: "FORMULARNEU", desc: "Formular aus einer Vorlage anlegen: Papier, Schriftfeld, Pfade", own: true, run: () => store.set({ dialog: "form-new" }) },
+  { id: "tool.field", label: "Feld", cmd: "FELD", desc: "Datenfeld ins Formular setzen: Stelle klicken, Feld wählen" },
+  { id: "form.paths", label: "Pfade", cmd: "FORMULARPFADE", desc: "Pfadeinteilung des Formulars: erster Pfad und Anzahl", own: true, run: () => store.set({ dialog: "form-paths" }) },
+  { id: "form.frame", label: "Rahmen einlesen", cmd: "FORMULARRAHMEN", desc: "Rahmen und Schriftfeld aus DXF oder SVG ins Formular übernehmen", own: true, run: () => void importFrame() },
+  { id: "form.areas", label: "Listenflächen", cmd: "FORMULARLISTEN", desc: "Flächen, in die Listenblätter auf diesem Formular schreiben", own: true, run: () => store.set({ dialog: "form-areas" }) },
+  { id: "form.check", label: "Formular prüfen", cmd: "FORMULARPRUEFEN", desc: "Pflichtfelder des Schriftfelds nach ISO 7200", own: true, run: () => void checkForm() },
   { id: "sheet.renumber", label: "Verschieben", cmd: "BLATTVERSCHIEBEN", desc: "Blatt bekommt eine neue Nummer", own: true, run: () => store.set({ dialog: "page-move", dialogPage: store.get().page }) },
   { id: "sheet.remove", label: "Entfernen", cmd: "BLATTENTFERNEN", own: true, run: () => store.set({ dialog: "page-remove", dialogPage: store.get().page }) },
   { id: "sheet.next", label: "Nächstes Blatt", cmd: "BLATTWEITER", keys: "Bild ab", run: () => sheet()?.stepPage(1) },
