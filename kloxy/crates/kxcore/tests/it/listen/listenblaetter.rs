@@ -339,9 +339,8 @@ fn table_sheet_is_written_replaced_and_undone() {
     assert!(o.message.contains("Geräteliste auf Blatt") && o.rows > 10, "{}", o.message);
     assert!(!o.pages.is_empty() && o.pages[0] > *before_pages.last().unwrap(), "hinter dem letzten Blatt: {:?}", o.pages);
     assert!(w.flags().can_undo);
-    // the project file remembers the sheets, the overview names them as table sheets
-    let kp: kxsdk::project::sidecar::KProject = serde_json::from_str(&std::fs::read_to_string(kxsdk::project::sidecar::sidecar_path(w.doc.path.as_ref().unwrap())).unwrap()).unwrap();
-    assert_eq!(kp.table_pages.get("devices"), Some(&o.pages));
+    // the project records remember the sheets, the overview names them as table sheets
+    assert_eq!(w.doc.kp.as_ref().unwrap().table_pages.get("devices"), Some(&o.pages));
     let ov = w.doc.list_overview();
     assert!(ov.sheets.iter().any(|s| s.how == "tabelle" && s.kind == "geraete" && s.page == o.pages[0]));
     // the content: the first row is the head, a device occurs
@@ -458,4 +457,17 @@ fn list_rebuild_follows_the_project_and_is_quiet_when_current() {
     let mut e = Workspace::default();
     assert!(e.doc.list_rebuild().is_err());
     let _: CommandOut = lists::lists(&mut e, None);
+}
+
+#[test]
+fn a_table_sheet_saved_and_undone_can_be_written_again() {
+    let (mut w, _p) = open("table-saved");
+    let before_pages = pages(&w);
+    let o = w.list_write("geraete").unwrap();
+    w.save().unwrap();
+    assert!(w.undo());
+    assert_eq!(pages(&w), before_pages);
+    w.save().unwrap();
+    let again = w.list_write("geraete").unwrap();
+    assert_eq!(again.pages, o.pages);
 }

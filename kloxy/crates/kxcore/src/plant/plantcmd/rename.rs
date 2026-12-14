@@ -8,6 +8,7 @@ use crate::workspace::Workspace;
 use kxplant::principle::Touch;
 use kxsdk::plant::aggregates::{parse_title, plant_key};
 use kxsdk::plant::rename::{self, RenameRequest};
+use kxsdk::plant::sheets;
 use serde::Serialize;
 
 #[derive(Serialize, Clone, Debug)]
@@ -30,24 +31,24 @@ pub struct RenameInfo {
 
 /// What the window "Aggregat umbenennen" needs.
 pub fn rename_info(w: &Workspace) -> RenameInfo {
-    let Some(kp) = w.doc.kp.as_ref() else { return RenameInfo { rows: vec![], selected: None, is_project: w.doc.session.as_ref().map(|s| s.project().is_some()).unwrap_or(false) } };
-    let mut rows: Vec<AggRow> = kp.plant.aggregates.iter().map(|a| AggRow { id: a.id, anl: a.anl.clone(), tag: a.tag(), code: a.code.clone(), num: a.num.clone(), name: a.name.clone() }).collect();
+    let Some(plant) = w.doc.plant_model() else { return RenameInfo { rows: vec![], selected: None, is_project: w.doc.session.as_ref().map(|s| s.project().is_some()).unwrap_or(false) } };
+    let mut rows: Vec<AggRow> = plant.aggregates.iter().map(|a| AggRow { id: a.id, anl: a.anl.clone(), tag: a.tag(), code: a.code.clone(), num: a.num.clone(), name: a.name.clone() }).collect();
     rows.sort_by(|a, b| (a.anl.as_str(), a.tag.as_str()).cmp(&(b.anl.as_str(), b.tag.as_str())));
     let page = current_page(w);
-    let s = w.doc.session.as_ref();
-    let anl = s.and_then(|s| s.page_settings(page)).map(|p| plant_key(&p.anl)).unwrap_or_default();
+    let s = w.doc.store();
+    let anl = s.and_then(|s| sheets::plant_and_place(s, page)).map(|p| plant_key(&p.0)).unwrap_or_default();
     let picked = if w.view.sel_page() > 0 && !w.view.selection().is_empty() {
         s.and_then(|s| {
-            let a = plant_key(&s.page_settings(w.view.sel_page())?.anl);
-            s.page_functions(w.view.sel_page()).into_iter().filter(|f| w.view.selection().contains(&f.obj)).find_map(|f| {
+            let a = plant_key(&sheets::plant_and_place(s, w.view.sel_page())?.0);
+            sheets::page_functions(s, w.view.sel_page()).into_iter().filter(|f| w.view.selection().contains(&f.obj)).find_map(|f| {
                 let (c, n, _) = parse_title(&f.title)?;
-                kp.plant.find_tag(&a, &format!("{c}{n}")).map(|x| x.id)
+                plant.find_tag(&a, &format!("{c}{n}")).map(|x| x.id)
             })
         })
     } else {
         None
     };
-    let selected = picked.or_else(|| kp.plant.of_plant(&anl).next().map(|a| a.id)).or_else(|| rows.first().map(|r| r.id));
+    let selected = picked.or_else(|| plant.of_plant(&anl).next().map(|a| a.id)).or_else(|| rows.first().map(|r| r.id));
     RenameInfo { rows, selected, is_project: true }
 }
 
@@ -83,11 +84,11 @@ pub fn rename_preview(w: &Workspace, id: u32, num: Option<String>, name: Option<
         edits: vec![],
         summary: String::new(),
     };
-    let (Some(s), Some(kp)) = (w.doc.session.as_ref(), w.doc.kp.as_ref()) else { return blank("Umbenennen geht nur in einem Projekt.".into()) };
-    let Some(a) = kp.plant.get(id) else { return blank("Das Aggregat gibt es nicht (mehr).".into()) };
+    let (Some(s), Some(plant)) = (w.doc.store(), w.doc.plant_model()) else { return blank("Umbenennen geht nur in einem Projekt.".into()) };
+    let Some(a) = plant.get(id) else { return blank("Das Aggregat gibt es nicht (mehr).".into()) };
     // a name counts only if it differs: else the titles keep their names
     let new_name = name.filter(|n| n.split_whitespace().collect::<Vec<_>>().join(" ") != a.name);
-    match rename::plan_rename(s, &kp.plant, &RenameRequest { id, new_num: num, new_name }) {
+    match rename::plan_rename(s, plant, &RenameRequest { id, new_num: num, new_name }) {
         Ok(p) => RenamePreview {
             ok: true,
             message: String::new(),

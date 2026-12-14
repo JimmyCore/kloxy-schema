@@ -24,11 +24,13 @@ fn two_schematics(tag: &str) -> (kxtest::Projekt, PathBuf, PathBuf) {
     let mut w = open(p.path());
     let r = w.project_create();
     assert!(r.ok, "{}", r.message);
+    w.save().unwrap();
     let file = p.path().with_extension("kxp");
     let mut w2 = open(&second);
     assert_eq!(w2.project_state().file, None, "not listed yet");
     let r = w2.project_add_to(&file);
     assert!(r.ok, "{}", r.message);
+    w2.save().unwrap();
     (p, second, file)
 }
 
@@ -49,6 +51,7 @@ fn a_project_is_made_from_the_open_schematic_and_found_when_it_opens_again() {
     assert!(st.schematics[0].this && st.schematics[0].found);
     assert!(st.deviations.is_empty(), "{:?}", st.deviations);
     assert!(!w.project_create().ok, "only once");
+    w.save().unwrap();
     // opened again, the schematic finds its project and has nothing to ask
     drop(w);
     let mut w = open(p.path());
@@ -76,6 +79,7 @@ fn a_second_schematic_joins_and_a_project_field_changed_in_one_reaches_the_other
     let r = w.project_data_set(attrs, true);
     assert!(r.ok, "{}", r.message);
     assert!(r.message.contains("ändert das Projekt, betrifft 2 Schemas"), "{}", r.message);
+    w.save().unwrap();
     drop(w);
 
     // the second schematic takes it over when it opens, as one undo step

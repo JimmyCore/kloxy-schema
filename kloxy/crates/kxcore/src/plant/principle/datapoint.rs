@@ -26,7 +26,7 @@ pub(crate) fn xy_pair(args: &[(String, String)]) -> Result<Option<P>, String> {
 /// Required data points (short code, text) of the unit with this AKS, from the catalog type and the unit's parameters.
 pub fn datapoint_targets(w: &Workspace, aks: &str, katalog: Option<&Path>) -> Vec<(String, String)> {
     let (_, cat) = open_catalog(katalog.map(|p| p.to_str().unwrap_or("")));
-    w.doc.kp.as_ref().map(|k| marks::wanted(&k.plant, &cat, aks)).unwrap_or_default()
+    w.doc.plant_model().map(|p| marks::wanted(p, &cat, aks)).unwrap_or_default()
 }
 
 /// `pr.datapoint` (data point): shows the required data points of a unit as small circles with short code (`B01`, `S01` …)
@@ -54,13 +54,14 @@ pub fn datapoint(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
             Ok(n) => Some(n),
             Err(_) => return out(w, false, format!("Symbolnummer „{s}“ ist keine Zahl."), vec![]),
         },
-        None => w.sel_ids().into_iter().find_map(|i| w.doc.session.as_ref().and_then(|s| s.placement_of_object(page, i))),
+        None => w.sel_ids().into_iter().find_map(|i| w.doc.store().and_then(|s| kxsdk::principle::view::placement_of(s, page, i))),
     };
     let Some(sym) = sym else { return out(w, false, "Zuerst ein Symbol im Prinzipschema wählen.", vec![]) };
-    if w.doc.ensure_kp().is_none() {
+    if w.doc.session.is_some() && w.doc.ensure_kp().is_none() {
         return out(w, false, "Das braucht ein geöffnetes Schema.", vec![]);
     }
-    let plant = &w.doc.kp.as_ref().expect("Anlagenmodell vorhanden: ensure_kp weiter oben").plant;
+    let plant = w.doc.plant_model().cloned().unwrap_or_default();
+    let plant = &plant;
     let shown = plant.dp_marks.iter().any(|d| d.page == page && d.sym == sym);
     let aks = get(&args, &["aks"])
         .map(str::trim)
@@ -84,7 +85,7 @@ pub fn datapoint(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     }
     let Some(aks) = aks else { return out(w, false, "Das Symbol hat noch keine Beschriftung mit AKS (Aggregat zuweisen) – oder aks=… angeben.", vec![]) };
     let (_, cat) = open_catalog(get(&args, &["katalog", "dir"]));
-    let want = marks::wanted(&w.doc.kp.as_ref().expect("Anlagenmodell vorhanden: ensure_kp weiter oben").plant, &cat, &aks);
+    let want = marks::wanted(plant, &cat, &aks);
     if want.is_empty() {
         return out(w, false, format!("Zu {aks} gibt es keine Soll-Datenpunkte: das Aggregat braucht einen Katalogtyp mit Datenpunkten."), vec![]);
     }

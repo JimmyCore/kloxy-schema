@@ -18,11 +18,9 @@ pub(crate) struct Side {
     profile_id: Option<String>,
     /// pages of the list pages per kind (`table_pages`)
     table_pages: std::collections::BTreeMap<String, Vec<i64>>,
-    /// text groups at principle symbols (page, symbol number) and data point marks: hang on objects of the schematic
-    princ_labels: Vec<kxsdk::principle::label::PrincipleLabel>,
-    dp_marks: Vec<kxsdk::principle::marks::DpMarks>,
-    /// reference texts at the electrical device into the principle (`kxsdk::principle::xrefs`)
-    elec_refs: Vec<kxsdk::principle::label::PrincipleLabel>,
+    /// the plant model: units, text groups at principle symbols, data point marks and reference texts. A number once
+    /// handed out is never given again, so the numbers retired and the next id only grow when the step is taken back.
+    plant: kxmodel::PlantModel,
     /// tagging rule and tags fixed by hand
     tag_rule: String,
     tag_pattern: String,
@@ -287,9 +285,14 @@ impl Document {
             kp.anlagen = side.anlagen;
             kp.tag_profile = side.tag_profile;
             kp.table_pages = side.table_pages;
-            kp.plant.princ_labels = side.princ_labels;
-            kp.plant.dp_marks = side.dp_marks;
-            kp.plant.elec_refs = side.elec_refs;
+            let mut plant = side.plant;
+            for r in &kp.plant.retired {
+                if !plant.retired.contains(r) {
+                    plant.retired.push(r.clone());
+                }
+            }
+            plant.next_id = plant.next_id.max(kp.plant.next_id);
+            kp.plant = plant;
             kp.tag_rule = side.tag_rule;
             kp.tag_pattern = side.tag_pattern;
             (kp.tag_reorder, kp.tag_split_strips, kp.tag_cables_serial) = side.tag_opts;
@@ -311,13 +314,7 @@ impl Document {
         if let (Some(id), Some(s)) = (side.profile_id.as_deref(), self.session.as_mut()) {
             s.tag_profile = kxewf::session::designation::Profile::from_id(id);
         }
-        let mut errs: Vec<String> = Vec::new();
-        if let Err(e) = crate::docs::projdata::sidecar_save(self) {
-            errs.push(e);
-        }
-        if !errs.is_empty() {
-            self.notes.push(errs.join(" "));
-        }
+        crate::docs::projdata::sidecar_changed(self);
     }
 
     /// The last step failed: restore the state from the snapshot, without a redo entry.
@@ -340,6 +337,7 @@ impl Document {
 
     /// An undo step before a change. Clears the redo list.
     pub fn checkpoint(&mut self) {
+        self.ensure_follow_base();
         if let Some(snap) = self.session.as_ref().map(|s| s.snapshot()) {
             self.checkpoints += 1;
             self.close_top(&snap);
@@ -379,6 +377,18 @@ impl Document {
         let id = top.id;
         self.close_top(&snap);
         Some(id)
+    }
+
+    /// Are project records (plant model, settings, marks) changed and not saved yet: by an undo step, which undoing takes
+    /// back, or by a setting outside the steps?
+    pub(crate) fn records_unsaved(&self) -> bool {
+        self.kp_unsaved.get() || self.undo.iter().any(|s| s.side.is_some() && s.id > self.records_saved_step.get())
+    }
+
+    /// The project records are saved with the steps done so far.
+    pub(crate) fn records_saved(&self) {
+        self.records_saved_step.set(self.step_seq);
+        self.kp_unsaved.set(false);
     }
 
     /// The last step (after `checkpoint`) also changes page kinds, plant names, list pages or principle labels: remember their state
@@ -453,9 +463,7 @@ impl Document {
             tag_profile: self.kp.as_ref().map(|k| k.tag_profile.clone()).unwrap_or_default(),
             profile_id: self.session.as_ref().map(|s| s.tag_profile.id().to_string()),
             table_pages: self.kp.as_ref().map(|k| k.table_pages.clone()).unwrap_or_default(),
-            princ_labels: self.kp.as_ref().map(|k| k.plant.princ_labels.clone()).unwrap_or_default(),
-            dp_marks: self.kp.as_ref().map(|k| k.plant.dp_marks.clone()).unwrap_or_default(),
-            elec_refs: self.kp.as_ref().map(|k| k.plant.elec_refs.clone()).unwrap_or_default(),
+            plant: self.kp.as_ref().map(|k| k.plant.clone()).unwrap_or_default(),
             tag_rule: self.kp.as_ref().map(|k| k.tag_rule.clone()).unwrap_or_default(),
             tag_pattern: self.kp.as_ref().map(|k| k.tag_pattern.clone()).unwrap_or_default(),
             tag_opts: self.kp.as_ref().map(|k| (k.tag_reorder, k.tag_split_strips, k.tag_cables_serial)).unwrap_or_default(),

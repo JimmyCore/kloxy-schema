@@ -351,6 +351,25 @@ pub enum Edit {
     /// The symbol `row`, just placed, becomes channel `index` of the card `card`: it shows `address` and the terminal
     /// names `pins`. The order of the channels of a card is the order of their `index`.
     SeatChannel { sheet: SheetId, row: ElementId, card: crate::PlacementId, index: u16, address: String, pins: Vec<String> },
+    /// Makes the principle symbol `view` (a symbol without a kind that draws pipe connections) a part symbol of the
+    /// device of the main symbol `master`: it shares the tag, shows the location of the main symbol, its article and the
+    /// numbered texts 1 to 3 of the device. A symbol that is a part of a device already moves to the new one.
+    LinkPrinciple { sheet: SheetId, view: ElementId, master: crate::PlacementId },
+    /// Takes the link of a principle symbol away again: it keeps its kind but has no device, no main symbol and no
+    /// texts of the device; its fields are empty.
+    UnlinkPrinciple { sheet: SheetId, view: ElementId },
+    /// Adds text fields to the symbol `view` (any of its parts): each shows what that field of the symbol shows (the
+    /// tag, the location of the main symbol with a slash, the article, a numbered text) and stands with its lower left
+    /// corner at `at`. A field the symbol has already is left as it is.
+    AddFields { sheet: SheetId, view: ElementId, fields: Vec<NewField> },
+}
+
+/// A text field to add to a symbol: which one (tag, location, article or numbered text 1 to 3), where and how big.
+#[derive(Clone, Debug, PartialEq)]
+pub struct NewField {
+    pub field: Field,
+    pub at: P,
+    pub size: f64,
 }
 
 impl Edit {
@@ -386,6 +405,9 @@ impl Edit {
             | Edit::SetFreeText { sheet, .. }
             | Edit::SetText { sheet, .. }
             | Edit::SetNumberedText { sheet, .. }
+            | Edit::LinkPrinciple { sheet, .. }
+            | Edit::UnlinkPrinciple { sheet, .. }
+            | Edit::AddFields { sheet, .. }
             | Edit::SetLock { sheet, .. }
             | Edit::LinkChannel { sheet, .. }
             | Edit::SeatChannel { sheet, .. } => *sheet,
@@ -529,6 +551,12 @@ pub trait Book {
     fn sheets(&self) -> Vec<SheetInfo>;
     /// The id of sheet `number`, read first when it was not read yet.
     fn open_sheet(&mut self, number: i64) -> Option<SheetId>;
+    /// The id of sheet `number` when the book has it, without reading anything.
+    fn sheet_of(&self, number: i64) -> Option<SheetId>;
+    /// Is sheet `number` a principle diagram (the choice of the person counts first, then the title, then the drawing)?
+    fn is_principle(&self, number: i64) -> bool;
+    /// The tag of placement `sym` as sheet `page` shows it, one line (`-K1`), or `Sym 12` when it has none.
+    fn tag_of(&self, sym: crate::PlacementId, page: i64) -> String;
     /// The head data of a sheet.
     fn head(&self, sheet: SheetId) -> Option<HeadData>;
     /// The break points of the project on its sheets.
@@ -643,6 +671,9 @@ mod tests {
             Edit::SetLock { sheet: s, ids: vec![e], on: true },
             Edit::LinkChannel { sheet: s, view: e, row: Some(crate::PlacementId::from_i64(2)) },
             Edit::SeatChannel { sheet: s, row: e, card: crate::PlacementId::from_i64(3), index: 0, address: "AS1.Slot00.DI00".into(), pins: vec!["1".into()] },
+            Edit::LinkPrinciple { sheet: s, view: e, master: crate::PlacementId::from_i64(4) },
+            Edit::UnlinkPrinciple { sheet: s, view: e },
+            Edit::AddFields { sheet: s, view: e, fields: vec![NewField { field: Field::Tag, at: [0.0, 0.0], size: 9.0 }] },
         ];
         assert!(all.iter().all(|x| x.sheet() == s));
     }

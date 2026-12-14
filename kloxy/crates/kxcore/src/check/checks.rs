@@ -107,10 +107,10 @@ impl Document {
 
     /// Remembers the letter profile in the project: on EWF in the session and the sidecar, on kloxy in the project file
     /// (which is part of the undo step of the edit it is called in).
-    fn remember_tag_profile(&mut self, id: &str) -> Result<(), String> {
+    fn remember_tag_profile(&mut self, id: &str) {
         if let Some(k) = self.kloxy.as_mut().filter(|_| self.session.is_none()) {
             k.set_tag_profile(id);
-            return Ok(());
+            return;
         }
         if let Some(s) = self.session.as_mut() {
             s.tag_profile = Profile::from_id(id);
@@ -118,7 +118,7 @@ impl Document {
         if let Some(kp) = self.ensure_kp() {
             kp.tag_profile = id.to_string();
         }
-        crate::docs::projdata::sidecar_save(self)
+        crate::docs::projdata::sidecar_changed(self);
     }
 }
 
@@ -156,15 +156,13 @@ impl Workspace {
         };
         match done {
             Ok(e) => {
-                let note = if self.doc.session.is_some() {
+                if self.doc.session.is_some() {
                     self.doc.mark_side();
-                    self.doc.remember_tag_profile(prof.id()).err().map(|e| format!(" Profil im Projekt nicht gemerkt: {e}")).unwrap_or_default()
-                } else {
-                    String::new()
-                };
+                    self.doc.remember_tag_profile(prof.id());
+                }
                 self.doc.touch_all();
                 let ch = self.doc.page_nums();
-                out(self, true, format!("{} Kennzeichen auf {} umgestellt. Mit Speichern ins Schema schreiben.{note}", e.value, prof.name()), ch)
+                out(self, true, format!("{} Kennzeichen auf {} umgestellt. Mit Speichern ins Schema schreiben.", e.value, prof.name()), ch)
             }
             Err(e) => out(self, false, format!("Umstellen fehlgeschlagen: {e}"), vec![]),
         }
@@ -180,7 +178,8 @@ impl Workspace {
             let page = self.doc.page_nums().first().copied().ok_or("Kein Schema geöffnet.")?;
             return self.doc.edit_kloxy(page, false, |k| Ok(k.set_tag_profile(prof.id()))).map(|_| ()).map_err(|e| e.to_string());
         }
-        self.doc.remember_tag_profile(prof.id())
+        self.doc.remember_tag_profile(prof.id());
+        Ok(())
     }
 }
 
@@ -266,24 +265,14 @@ impl Workspace {
             let Some(fix) = xf.get(i - base).and_then(|f| f.fix.clone()) else { return out(self, false, "Dieser Befund lässt sich nicht automatisch korrigieren.", vec![]) };
             return match fix {
                 XrefFix::Link { page, sym, ken } => crate::plant::principle_marks::link_at(self, page, sym, Some(ken)),
-                XrefFix::SetText { page, obj, text } => {
-                    self.doc.checkpoint();
-                    if let Err(e) = kxsdk::ops::set_text(self.doc.session.as_mut().expect("Schema offen"), page, obj, &text) {
-                        self.doc.drop_checkpoint();
-                        return out(self, false, e.to_string(), vec![]);
-                    }
-                    self.doc.touch(page);
-                    out(self, true, "Verweis zurückgesetzt.", vec![page])
-                }
-                XrefFix::Delete { page, obj } => {
-                    self.doc.checkpoint();
-                    if let Err(e) = kxsdk::ops::delete(self.doc.session.as_mut().expect("Schema offen"), page, &[obj]) {
-                        self.doc.drop_checkpoint();
-                        return out(self, false, e.to_string(), vec![]);
-                    }
-                    self.doc.touch(page);
-                    out(self, true, "Verweistext gelöscht.", vec![page])
-                }
+                XrefFix::SetText { page, obj, text } => match self.doc.edit(page, |s| kxsdk::ops::set_text(s, page, obj, &text)) {
+                    Ok(_) => out(self, true, "Verweis zurückgesetzt.", vec![page]),
+                    Err(e) => out(self, false, e.to_string(), vec![]),
+                },
+                XrefFix::Delete { page, obj } => match self.doc.edit(page, |s| kxsdk::ops::delete(s, page, &[obj]).map(|_| ())) {
+                    Ok(_) => out(self, true, "Verweistext gelöscht.", vec![page]),
+                    Err(e) => out(self, false, e.to_string(), vec![]),
+                },
             };
         }
         let fixes: Vec<kxewf::session::chantext::TextFix> = match idx {
@@ -475,26 +464,17 @@ impl Document {
     }
 
     /// Findings of the references principle ↔ electrical (`kxsdk::principle::xrefs`), empty without principle labels.
+    /// The same on either store.
     fn xref_findings(&mut self, chan: &kxewf::session::chantext::ChanReport) -> Vec<kxsdk::principle::xrefs::XrefFinding> {
-        let Some(s) = self.session.as_ref() else { return self.kloxy_xref_findings() };
-        let none = kxsdk::project::sidecar::KProject::default();
-        let kp = self.kp.as_ref().unwrap_or(&none);
-        if kp.plant.princ_labels.is_empty() && kxsdk::project::sheetkind::principle_pages(s).is_empty() {
+        let plant = self.plant_model().cloned().unwrap_or_default();
+        if plant.princ_labels.is_empty() && self.principle_pages().is_empty() {
             return vec![];
         }
+        let Some(s) = self.store() else { return vec![] };
         let arts = kxdocs::articles::articles_data(&crate::docs::articles::default_paths());
-        let pvals = kxsdk::principle::label::collect_values(s, &kp.plant, chan, &arts, &kp.plant.princ_labels, &[]);
+        let pvals = kxsdk::principle::label::collect_values(s, &plant, chan, &arts, &plant.princ_labels, &[]);
         let ptpls = crate::plant::plantcmd::princ_templates();
-        kxsdk::principle::xrefs::findings(s, chan, &kp.plant.princ_labels, &kp.plant.elec_refs, &pvals, &ptpls)
-    }
-
-    /// The suggestions to link a principle symbol with a device on a kloxy project. The groups that follow the links are
-    /// EWF text groups; a kloxy project has none, so it has the suggestions only, and linking is not offered there.
-    fn kloxy_xref_findings(&self) -> Vec<kxsdk::principle::xrefs::XrefFinding> {
-        let pages: Vec<(i64, std::sync::Arc<kxmodel::Sheet>, bool)> = self.sheet_models().into_iter().map(|(_, n, m)| (n, m, self.is_principle_sheet(n))).collect();
-        let mut found = kxsdk::principle::xrefs::suggestions(&self.devices(), &pages, &[]);
-        found.iter_mut().for_each(|f| f.fix = None);
-        found
+        kxsdk::principle::xrefs::findings(s, chan, &plant.princ_labels, &plant.elec_refs, &pvals, &ptpls)
     }
 
     /// Which tags differ from the profile? Without a profile the project's.

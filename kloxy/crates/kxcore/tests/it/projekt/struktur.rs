@@ -166,8 +166,10 @@ fn levels_are_saved_in_the_plant_model_and_survive_reopening() {
     assert_eq!(w.doc.levels().plants[0].name, "Lüftung");
     // the same values again: unchanged
     assert!(w.doc.levels_set(&[plant("Lüftung", "0100")], &[]).unwrap().contains("unverändert"));
-    // levels are no undo step of the schematic
-    assert!(!w.info().can_undo && !w.info().dirty);
+    // levels are no undo step of the schematic, but project records that saving writes
+    assert!(!w.info().can_undo && w.info().dirty);
+    w.save().unwrap();
+    assert!(!w.info().dirty);
 
     // errors: semicolon in the text, invalid code
     assert!(w.doc.levels_set(&[plant("a;b", "")], &[]).is_err());
@@ -185,7 +187,8 @@ fn levels_are_saved_in_the_plant_model_and_survive_reopening() {
     assert_eq!(w.doc.levels().example, "=LC31.D2+3E2-K1");
     exec_arg(&mut w, "proj.levels", Some("fn:LC31.D2=0200;ort:3E2=B2"));
 
-    // still there after reloading (sidecar on disk)
+    // still there after saving and reloading (sidecar on disk)
+    w.save().unwrap();
     let w2 = Workspace::open(&path);
     assert_eq!(w2.doc.levels().example, "==0200=LC31.D2++B2+3E2-K1");
 }

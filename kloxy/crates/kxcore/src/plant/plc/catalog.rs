@@ -41,12 +41,9 @@ pub fn module_detail(typ: &str) -> Option<ModuleType> {
 
 /// Data points of the plant model that need a channel, with the signal from the product catalog.
 pub fn demands(w: &Workspace) -> Vec<Demand> {
-    let Some(kp) = w.doc.kp.as_ref() else { return Vec::new() };
-    if kp.plant.aggregates.is_empty() {
-        return Vec::new();
-    }
+    let Some(plant) = w.doc.plant_model().filter(|p| !p.aggregates.is_empty()) else { return Vec::new() };
     let (_, cat) = crate::plant::principle::open_catalog(None);
-    pv::demands(&kp.plant, &cat)
+    pv::demands(plant, &cat)
 }
 
 /// Everything for the "Steuerung" tab of the open project.

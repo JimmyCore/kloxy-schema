@@ -6,6 +6,7 @@ use crate::testutil::{setup_a3, vendor, Scratch};
 use kxewf::library::Article;
 use kxewf::library::{Library, SymbolFile};
 use kxewf::session::chantext::{AksRule, ChanReport};
+use kxewf::session::Session;
 use std::collections::BTreeMap;
 
 struct Rig {

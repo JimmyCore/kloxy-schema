@@ -13,7 +13,7 @@
 //! `projtrans.rs` on as `kxcore::projdata::…`.
 //!
 //! Changes to the schema are one undo step; when a command changes nothing, the step is taken away again.
-//! Sidecar (`<name>.kx.json`) and company folder are saved at once, without a snapshot. Parameters come as
+//! Sidecar (`<name>.kx.json`) is saved with the schematic, the company folder at once, without a snapshot. Parameters come as
 //! text in `arg`: `key=value` separated by `;`.
 
 use crate::base::args::{get, parse_args};
@@ -21,7 +21,7 @@ use crate::commands::CommandOut;
 use crate::out::out;
 use crate::workspace::{Document, Workspace, PROPOSAL_OPEN};
 use kxdocs::project::{self as pd, ProjectData};
-use kxsdk::project::sidecar::{sidecar_path, Attribute, Target};
+use kxsdk::project::sidecar::{Attribute, Target};
 
 pub(crate) use super::company::replace_company_dir_here;
 pub use super::company::{company_dir, company_save, company_set_logo, proj_company, set_company_dir, CompanyDirHere, CompanyInfo};
@@ -29,9 +29,9 @@ pub use super::projsettings::proj_settings;
 pub use crate::docs::pathguard::*;
 pub use crate::docs::projtrans::*;
 
-pub(crate) fn sidecar_save(doc: &Document) -> Result<(), String> {
-    let (Some(kp), Some(path)) = (doc.kp.as_ref(), doc.path.as_ref()) else { return Ok(()) };
-    kp.save(&sidecar_path(path)).map_err(|e| format!("Projektdatei konnte nicht gespeichert werden: {e}"))
+/// The sidecar changed: it is written with the schematic.
+pub(crate) fn sidecar_changed(doc: &Document) {
+    doc.kp_changed();
 }
 
 impl Workspace {
@@ -76,10 +76,7 @@ impl Workspace {
         if let Some(kp) = self.doc.kp.as_mut() {
             kp.attributes = attributes;
         }
-        if let Err(e) = sidecar_save(&self.doc) {
-            self.rollback();
-            return out(self, false, e, vec![]);
-        }
+        sidecar_changed(&self.doc);
         if !apply {
             // a header text not yet in the schematic is no change of the schematic, so it does not reach the project
             let in_project = self.project_fields_changed(&changed);

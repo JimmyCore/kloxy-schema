@@ -4,11 +4,13 @@
 //! syncs the twin into the EWF project and saves it as EWF saves.
 
 use super::loss::LossList;
+use super::plant::{self, Ids};
 use super::wide::{logo_into, sidecar_for, with_plc, Wide, WidePrints};
 use kxewf::session::{Session, SymbolLookupFn};
 use kxkxp::io;
 use kxkxp::store::Project;
-use kxmodel::edit::{EditError, FormDef, SymbolDef};
+use kxmodel::edit::{Book, EditError, FormDef, SymbolDef};
+use kxmodel::{DeviceId, PlacementId};
 use kxsdk::sync::{fingerprints, rematch, sync, IdMap, Options, Refusal, Report};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap};
@@ -43,6 +45,10 @@ pub struct EwfLink {
     /// the EWF project was copied before the first write; later writes make no copy
     #[serde(default)]
     pub backed_up: bool,
+    /// the twin keeps the plant model (`plant.json`) and writes it into the sidecar of the EWF project; a twin made
+    /// before that takes the model from the sidecar when it is opened
+    #[serde(default)]
+    pub plant: bool,
     /// the attributes and the logo as both stores held them at the last sync
     #[serde(default)]
     pub wide: WidePrints,
@@ -114,6 +120,7 @@ impl EwfLink {
             ewf_prints: BTreeMap::new(),
             ids,
             backed_up: false,
+            plant: true,
             wide: WidePrints::default(),
         })
     }
@@ -186,7 +193,16 @@ pub fn open_twin(ewf: &Path, lookup: Option<SymbolLookupFn>) -> Result<Twin, Str
         return Err(format!("{} gibt es schon und gehört nicht zu diesem EWF-Projekt.", kxs.display()));
     };
     let state = if link.is_current(&kxs) { TwinState::Reused } else { TwinState::ChangedOutside };
-    Ok(Twin { project: super::open_kxs(&kxs, lookup)?, kxs, link, state })
+    let mut link = link;
+    let mut project = super::open_kxs(&kxs, lookup)?;
+    if !link.plant {
+        // a twin of the time before it kept the plant model: the sidecar of the EWF project has it
+        project.set_plant(super::plant::load(ewf));
+        project.folder.save().map_err(|e| format!("{}: {e}", kxs.display()))?;
+        link.plant = true;
+        link.write(&kxs)?;
+    }
+    Ok(Twin { project, kxs, link, state })
 }
 
 /// What writing the twin back into the EWF project did.
@@ -211,9 +227,19 @@ pub(super) fn open_session(ewf: &Path, lookup: Option<SymbolLookupFn>) -> Result
     Ok(s)
 }
 
-/// What a sync needs of the twin besides the stores: the symbols it keeps and its form.
-pub(super) fn twin_options(project: &Project) -> Options<'static> {
-    let symbols: HashMap<String, Arc<SymbolDef>> = project.folder.data.symbols.iter().filter_map(|r| Some((r.name.clone(), Arc::new(r.definition()?)))).collect();
+/// The symbol of a record for placing in an EWF project: the file of the libraries the project places with when they know
+/// the symbol (EWF draws it from the file as it was made, with the lines the file has), else the definition the project keeps.
+fn symbol_for(r: &kxkxp::file::SymbolRec, lookup: Option<&SymbolLookupFn>) -> Option<SymbolDef> {
+    match lookup.and_then(|f| f(&r.name)) {
+        Some(file) => Some(kxewf::session::store::definition(&file, r.library.as_deref())),
+        None => r.definition(),
+    }
+}
+
+/// What a sync needs of the twin besides the stores: the symbols it keeps and its form. `lookup` finds the symbols of the
+/// libraries the EWF project places with.
+pub(super) fn twin_options(project: &Project, lookup: Option<&SymbolLookupFn>) -> Options<'static> {
+    let symbols: HashMap<String, Arc<SymbolDef>> = project.folder.data.symbols.iter().filter_map(|r| Some((r.name.clone(), Arc::new(symbol_for(r, lookup)?)))).collect();
     let form: Option<Arc<FormDef>> = project.folder.data.forms.iter().find_map(|f| f.definition()).map(Arc::new);
     let mut options = Options::new().with_symbols(move |n| symbols.get(n).cloned().map(kxmodel::edit::Symbol::Defined));
     if let Some(f) = form {
@@ -225,7 +251,7 @@ pub(super) fn twin_options(project: &Project) -> Options<'static> {
 /// Syncs the twin into the session; the pairs are made again first, the ids of the EWF project do not last.
 fn sync_into(project: &mut Project, s: &mut Session, hint: &IdMap) -> (IdMap, Report) {
     let map = rematch(project, s, hint);
-    let options = twin_options(project);
+    let options = twin_options(project, s.symbol_lookup.as_ref());
     let (map, mut report) = sync(project, s, map, &options);
     // the three project texts, which the fields of every sheet show
     for (i, text) in project.project_texts().iter().enumerate() {
@@ -240,6 +266,15 @@ fn sync_into(project: &mut Project, s: &mut Session, hint: &IdMap) -> (IdMap, Re
 /// The list of what `report` says the session cannot keep.
 fn losses_of(report: &Report, s: &Session) -> LossList {
     LossList::of(report, |id| s.sheet_num(id))
+}
+
+/// The plant model of the twin as the EWF project `s` keeps it, with what that leaves out. `map` pairs the twin with `s`.
+fn plant_for(project: &Project, map: &IdMap, s: &Session) -> (kxmodel::PlantModel, Vec<super::loss::Loss>) {
+    let (ours, theirs) = (project.devices(), s.devices());
+    let sym = |p: PlacementId| map.placements.to_target(p);
+    let device = |d: DeviceId| ours.placements_of(d).find_map(|p| map.placements.to_target(p.id)).and_then(|t| theirs.device_of(t)).map(|d| d.id);
+    let page = |p: PlacementId| theirs.placement(p).map(|i| i.page);
+    plant::for_ewf(project.plant(), &Ids { sym: &sym, device: &device, page: &page })
 }
 
 /// Syncs the twin `project` into its EWF project and has EWF save it: only the sheets that changed are written, plus
@@ -269,7 +304,8 @@ pub fn write_back_with(project: &mut Project, link: &mut EwfLink, lookup: Option
         s.rebuild_terminal_plan().map_err(|e| format!("Der Klemmenplan liess sich nicht aufbauen: {e}"))?;
     }
     let saved = s.is_dirty();
-    let losses = losses_of(&report, &s);
+    let mut losses = losses_of(&report, &s);
+    let mut fresh_session = None;
     if saved {
         if link.backed_up {
             s.mark_backed_up();
@@ -281,12 +317,19 @@ pub fn write_back_with(project: &mut Project, link: &mut EwfLink, lookup: Option
         let mut fresh = open_session(&ewf, lookup)?;
         link.ids = rematch(project, &mut fresh, &link.ids);
         link.ewf_prints = fingerprints(&mut fresh);
+        fresh_session = Some(fresh);
     } else {
         link.ewf_prints = fingerprints(&mut s);
     }
     if let Some(w) = &sidecar {
         w.save()?;
     }
+    // the plant model goes with the ids the saved project has
+    let target = fresh_session.as_ref().unwrap_or(&s);
+    let (model, left) = plant_for(project, &link.ids, target);
+    plant::save(&ewf, target, model)?;
+    link.plant = true;
+    losses.extend(left);
     link.hashes = hash_files(&ewf)?;
     link.twin_hashes = hash_twin(&kxs);
     link.wide = WidePrints::of(project);
@@ -308,8 +351,10 @@ pub fn terminal_plan_stale(project: &mut Project, link: &EwfLink, lookup: Option
 pub fn losses(project: &mut Project, link: &EwfLink, lookup: Option<SymbolLookupFn>) -> Result<LossList, String> {
     let ewf = link.ewf_of(project.folder.dir());
     let mut s = open_session(&ewf, lookup)?;
-    let (_, report) = sync_into(project, &mut s, &link.ids);
-    Ok(losses_of(&report, &s))
+    let (map, report) = sync_into(project, &mut s, &link.ids);
+    let mut list = losses_of(&report, &s);
+    list.extend(plant_for(project, &map, &s).1);
+    Ok(list)
 }
 
 #[cfg(test)]

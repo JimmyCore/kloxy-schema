@@ -257,6 +257,7 @@ fn editable(subject: Subject, v: &Value) -> Option<ListField> {
         (_, "article") => Some(ListField::Typ),
         (Subject::Device | Subject::Cable, "description") => Some(ListField::Bezeichnung),
         (Subject::Terminal, "number") => Some(ListField::Klemme),
+        (Subject::Cable, key) => ListField::of_cable_key(key),
         _ => None,
     }
 }

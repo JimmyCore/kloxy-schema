@@ -88,6 +88,7 @@ impl PlacementId {
 /// Id of a device in the project: a tag with all its placements on all sheets.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize), serde(transparent))]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct DeviceId(i64);
 
 impl DeviceId {

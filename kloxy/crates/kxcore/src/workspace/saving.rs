@@ -10,6 +10,12 @@ impl Workspace {
     /// Saves. Returns the path of the backup copy of the original if one was made.
     pub fn save(&mut self) -> Result<Option<PathBuf>, String> {
         if self.doc.kloxy.is_some() {
+            // what linked texts still have to follow is written too
+            for _ in 0..FOLLOW_ROUNDS {
+                if !self.follow_pending() {
+                    break;
+                }
+            }
             self.doc.save_kloxy()?;
             self.write_back_twin();
             return Ok(None);
@@ -30,6 +36,8 @@ impl Workspace {
             s.save().map_err(|e| e.to_string())?;
             self.doc.gen += 1;
         }
+        // the plant model and the other records of the project file
+        self.doc.write_sidecar()?;
         Ok(r)
     }
 
@@ -67,6 +75,8 @@ impl Workspace {
         let (od, nd) = (kxsdk::editing::locks::locks_path(&old).parent().map(|p| p.to_path_buf()), kxsdk::editing::locks::locks_path(&target).parent().map(|p| p.to_path_buf()));
         if shared {
             warn.push("Neben dem Ziel liegt ein gleichnamiges Schema der anderen Art (.ewd/.ewf): dessen Projektdatei und Sperren bleiben unverändert, die Kopie hat keine eigenen.".to_string());
+            // the copy has no sidecar of its own to write
+            self.doc.records_saved();
         } else {
             let _ = std::fs::remove_file(&sn);
             if so.is_file() {
@@ -84,11 +94,11 @@ impl Workspace {
                 }
             }
             // write plant model and locks from memory too (in case copying failed)
-            if self.doc.kp.is_some() {
-                if let Err(e) = crate::docs::projdata::sidecar_save(&self.doc) {
-                    warn.push(e);
-                }
+            self.doc.kp_changed();
+            if let Err(e) = self.doc.write_sidecar() {
+                warn.push(e);
             }
+            self.doc.records_saved();
             if let Err(e) = self.doc.save_locks() {
                 warn.push(format!("Sperren konnten nicht gespeichert werden: {e}"));
             }

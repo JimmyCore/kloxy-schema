@@ -4,7 +4,7 @@ use super::catalog::{derived, plc_catalog};
 use super::step::{moved_cards, plan, run};
 use crate::commands::CommandOut;
 use crate::out::out;
-use crate::plant::io::{invalidate, save_kp};
+use crate::plant::io::{invalidate, kp_changed};
 use crate::workspace::Workspace;
 use kxplc::{Catalog, PlcProject};
 
@@ -36,10 +36,9 @@ pub(super) fn edit(w: &mut Workspace, f: impl FnOnce(&Catalog, &mut PlcProject) 
             });
             match done {
                 Ok(()) => {
-                    let msg = match save_kp(w) {
-                        Ok(()) => msg,
-                        Err(e) => format!("{msg} {e}"),
-                    };
+                    kp_changed(w);
+                    w.doc.touch_all();
+                    w.follow_reset();
                     invalidate(w);
                     out(w, true, msg, vec![])
                 }

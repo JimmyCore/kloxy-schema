@@ -1,7 +1,7 @@
 // Reiter „Listen“: Stückliste, Geräte, Klemmen, Kabel, E/A, Bauteile als
 // Tabellen, dazu die Auswertungen ohne Listenblatt (Adern, Verbindungen, Datenpunkte, Anlagen; früher ein eigenes Fenster)
 // und die Listenblätter. Eine Liste ist eine Sicht auf das Projekt: was hier geändert wird, ändert der Kern
-// wie im Blatt (`list_set`), die Listenblätter folgen. Klick wählt (Strg/Umschalt: mehrere), Doppelklick auf eine
+// wie im Blatt (`list_set_cells`), die Listenblätter folgen. Klick wählt (Strg/Umschalt: mehrere), Doppelklick auf eine
 // bearbeitbare Zelle ändert sie für alle gewählten Zeilen, sonst springt er zum Gerät.
 
 import { CaretDown, CaretUp } from "@phosphor-icons/react";
@@ -15,6 +15,7 @@ import { showSymbol } from "../plant/DeviceTree";
 import { HScroll } from "../shell/HScroll";
 import { openPanel } from "../shell/panels/index";
 import { afterChange } from "../project/projectUi";
+import { writableRow } from "./gridLogic";
 import "./lists.css";
 
 /** Reiter der Tabelle: Listenart im Kern und, wo es Listenblätter gibt, ihre Art. */
@@ -129,7 +130,7 @@ export function ListsTab() {
   const dbl = (i: number, col: number) => {
     if (!data) return;
     const field = data.edit[col];
-    if (field && data.refs[i]?.syms.length) {
+    if (field && writableRow(data.refs[i])) {
       if (!sel.has(i)) setSel(new Set([i]));
       setEdit({ row: i, col, value: data.rows[i][col] ?? "" });
       return;
@@ -141,12 +142,16 @@ export function ListsTab() {
   const commit = () => {
     if (!data || !edit) return;
     const field = data.edit[edit.col] as ListField;
-    const rows = sel.has(edit.row) ? [...sel] : [edit.row];
-    const syms = [...new Set(rows.flatMap((i) => data.refs[i]?.syms ?? []))];
+    const rows = (sel.has(edit.row) ? [...sel] : [edit.row]).filter((i) => writableRow(data.refs[i]));
     const value = edit.value;
     setEdit(null);
     if (value === data.rows[edit.row][edit.col] && rows.length === 1) return;
-    void act(() => proj.listSet(field, syms, value));
+    const cells = rows.map((i) => ({ field, syms: data.refs[i].syms, tag: data.refs[i].tag, value }));
+    void act(async () => {
+      const r = await proj.listSetCells(cells, false);
+      if (r.refused.length) throw new Error(r.refused[0].reason);
+      return r;
+    });
   };
 
   const exportAs = async (ext: "csv" | "xlsx") => {
@@ -233,7 +238,7 @@ export function ListsTab() {
                         <CellInput value={edit.value} onChange={(value) => setEdit({ ...edit, value })} onCommit={commit} onCancel={() => setEdit(null)} />
                       </td>
                     ) : (
-                      <td key={c} className={data.edit[c] && data.refs[i]?.syms.length ? "is-edit" : undefined} title={v} onDoubleClick={() => dbl(i, c)}>
+                      <td key={c} className={data.edit[c] && writableRow(data.refs[i]) ? "is-edit" : undefined} title={v} onDoubleClick={() => dbl(i, c)}>
                         {v}
                       </td>
                     ),

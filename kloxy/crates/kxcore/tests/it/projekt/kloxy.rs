@@ -762,8 +762,6 @@ fn tags_by_path_follow_on_a_kloxy_schematic_as_on_its_original() {
     let (mut ewf, mut k, _p) = pair("kxs-pathtags");
     assert!(ewf.doc.tag_rule_on() && k.doc.tag_rule_on(), "the rule goes along");
     assert_eq!(k.doc.tag_options(), ewf.doc.tag_options());
-    // the follow-up of the original takes its base first
-    ewf.follow_pending();
     let num = 102;
     let start = tags(&k, num);
     let paper = ewf.doc.header(num).unwrap().paper;
@@ -2710,7 +2708,7 @@ fn aks_of(w: &Workspace, sym: kxmodel::PlacementId) -> (Numbered, Option<Numbere
 }
 
 /// The AKS goes into the principle symbol and its device the same on both stores, one undo step; a symbol without a device
-/// carries its AKS as a text group on EWF only.
+/// carries its AKS as a text group.
 #[test]
 fn the_aks_of_a_principle_symbol_is_set_on_a_kloxy_schematic_as_on_its_original() {
     let _einst = kxcore::settings::SettingsHere::enter();
@@ -2760,14 +2758,16 @@ fn the_aks_of_a_principle_symbol_is_set_on_a_kloxy_schematic_as_on_its_original(
         assert!(exec(&mut k, "edit.undo").ok);
         assert!(!texts_shown(&k, num).contains(&"Halle Nord".to_string()));
     }
-    // a symbol without a device: a text group on EWF, nothing to hold it on kloxy
+    // a symbol without a device carries its AKS as a text group on both stores
     let bare = m.devices.iter().find(|d| d.tag().is_empty()).expect("a principle symbol without a device").symbol;
     for w in [&mut ewf, &mut k] {
         w.select_ids(num, [bare]);
     }
-    let (a, b) = (kxcore::exec_arg(&mut ewf, "pr.assign", Some("aks=L01.PU01")), kxcore::exec_arg(&mut k, "pr.assign", Some("aks=L01.PU01")));
-    assert!(a.ok, "{}", a.message);
-    assert!(!b.ok && b.message.contains("mit keinem Gerät verknüpft"), "{}", b.message);
+    let r = same_answer(&mut ewf, &mut k, "pr.assign", Some("aks=L01.PU01"));
+    assert!(r.ok, "{}", r.message);
+    assert!(k.doc.plant_model().unwrap().princ_labels.iter().any(|l| l.aks == "L01.PU01"));
+    assert!(exec(&mut k, "edit.undo").ok);
+    assert!(!k.doc.plant_model().unwrap().princ_labels.iter().any(|l| l.aks == "L01.PU01"));
     assert!(!k.flags().can_undo);
 }
 
@@ -2823,20 +2823,6 @@ fn the_page_folders_work_on_a_kloxy_schematic_as_on_its_original() {
     assert!(!k.flags().can_undo && !k.info().dirty);
     let mut again = Workspace::open(&p.path().with_extension("kxs"));
     assert_eq!(tree(&mut again), tree(&mut k));
-}
-
-/// What keeps its data in the plant model of EWF projects says so on a kloxy schematic, and changes nothing.
-#[test]
-fn the_plant_model_commands_still_need_an_ewf_project() {
-    let _einst = kxcore::settings::SettingsHere::enter();
-    let (_ewf, mut k, _p) = pair("kxs-plant-only");
-    let start = k.doc.model(100).unwrap().order.clone();
-    for cmd in ["pr.aggregate", "pr.datapoint", "pr.reconcile", "pr.typical", "tool.typical", "pr.rename", "pr.link", "pr.chain"] {
-        let r = kxcore::exec_arg(&mut k, cmd, Some("blatt=100"));
-        assert!(!r.ok && r.message == kxcore::commands::EWF_ONLY, "{cmd}: {}", r.message);
-    }
-    assert_eq!(k.doc.model(100).unwrap().order, start);
-    assert!(!k.flags().can_undo);
 }
 
 // ------------------------------------------------------------------ versions, revisions, saving as, project data

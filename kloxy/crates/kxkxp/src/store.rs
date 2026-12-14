@@ -12,6 +12,7 @@ mod link;
 mod lock;
 mod look;
 mod place;
+mod plant;
 mod redraw;
 mod strip;
 mod structure;
@@ -713,6 +714,21 @@ impl Project {
                 }
                 _ => Err(EditError::NoSheet(edit.sheet())),
             },
+            Edit::LinkPrinciple { view, master, .. } => match (model, cx.devices) {
+                (Some(model), Some(devices)) => {
+                    let before = place::Before { model, devices, terminal_insert: cx.terminal_insert };
+                    link::link_principle(f, reg, &before, *view, *master)
+                }
+                _ => Err(EditError::NoSheet(edit.sheet())),
+            },
+            Edit::UnlinkPrinciple { view, .. } => link::unlink_principle(f, reg, *view),
+            Edit::AddFields { view, fields, .. } => match (model, cx.devices) {
+                (Some(model), Some(devices)) => {
+                    let before = place::Before { model, devices, terminal_insert: cx.terminal_insert };
+                    link::add_fields(f, reg, &before, *view, fields)
+                }
+                _ => Err(EditError::NoSheet(edit.sheet())),
+            },
             Edit::SplitStrip { terminal, rest, tag, .. } => strip::split(f, reg, cx.strip_main, *terminal, rest, tag),
             Edit::Redraw { device, symbol, .. } => match cx.symbols {
                 Some(reader) => redraw::redraw(f, reg, reader, *device, symbol),
@@ -866,7 +882,7 @@ impl Store for Project {
         }
         // the operations on texts look at the model of the sheet as it is
         let follows = |w: &Wires| self.router.is_some() && !matches!(w, Wires::Stay);
-        let placing = (matches!(edit, Edit::Place { .. }) && self.symbols.is_some()) || matches!(edit, Edit::Link { .. });
+        let placing = (matches!(edit, Edit::Place { .. }) && self.symbols.is_some()) || matches!(edit, Edit::Link { .. } | Edit::LinkPrinciple { .. } | Edit::AddFields { .. });
         let needs_model = match edit {
             Edit::SetTag { .. }
             | Edit::RenameDevice { .. }

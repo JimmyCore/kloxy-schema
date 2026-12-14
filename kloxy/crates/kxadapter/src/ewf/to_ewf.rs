@@ -8,7 +8,7 @@ use kxewf::session::Session;
 use kxkxp::file::{self, Item, Part, ProjectData, SheetFile};
 use kxkxp::{map, Folder};
 use kxmodel::edit::{self, Applied, Edit, Figure, Look, Splice, Store, Symbol, SymbolDef, Turn, Wires};
-use kxmodel::{ElementId, Field, Placement, PlacementId, SheetId, P};
+use kxmodel::{DeviceId, ElementId, Field, Placement, PlacementId, SheetId, P};
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::sync::Arc;
@@ -87,7 +87,7 @@ struct Builder<'a> {
     elements: usize,
     devices: usize,
     used: std::collections::BTreeSet<&'a str>,
-    /// the placement of the new project each placement of the data became
+    /// the symbol of the new project every symbol of the kloxy project became, by id
     placed: HashMap<i64, PlacementId>,
     /// PLC channel rows and boxes: sheet, the element placed and the placement of the data it stands for
     channels: Vec<(SheetId, ElementId, &'a file::PlacementRec)>,
@@ -225,13 +225,8 @@ impl<'a> Builder<'a> {
         self.devices += 1;
         self.used.insert(d.symbol.as_str());
         let record = d.placement.and_then(|p| self.register.placements.get(&p).copied());
-        if let (Some(p), Some(rec)) = (d.placement, record) {
-            if let Some(new) = self.model(num).and_then(|m| m.device_of(first).and_then(|x| x.placement)) {
-                self.placed.insert(p, new);
-            }
-            if is_channel(rec) {
-                self.channels.push((sheet, first, rec));
-            }
+        if let Some(rec) = record.filter(|r| is_channel(r)) {
+            self.channels.push((sheet, first, rec));
         }
         if let (file::Role::Linked, Some(tag), false) = (d.role, self.tag_of_master(d), record.is_some_and(is_channel)) {
             self.links.push((sheet, first, tag));
@@ -244,6 +239,9 @@ impl<'a> Builder<'a> {
             self.lost.add("Gerät, das nach dem Setzen nicht mehr da ist");
             return None;
         };
+        if let (Some(from), Some(to)) = (d.placement, now.placement) {
+            self.placed.insert(from, to);
+        }
         let had_master = record.is_some_and(|p| p.master.is_some());
         if !had_master && now.placement.and_then(|p| self.s.devices().placement(p).and_then(|i| i.master)).is_some() {
             self.lost.add("Teilsymbol ohne Hauptsymbol (EWF hängt es beim Setzen an das nächste Hauptsymbol links)");
@@ -589,8 +587,22 @@ pub fn to_ewf(data: &ProjectData, sheets: &[SheetFile], template: &Path, form: &
     if let Some(w) = &sidecar {
         w.save()?;
     }
-    let report = Report { sheets: book.len(), elements: b.elements, devices: b.devices, symbols: b.used.len(), potentials: 0, notes: notes(&b.lost, b.devices) };
+    let mut notes = notes(&b.lost, b.devices);
+    notes.extend(plant_in(&b, data, target)?);
+    let report = Report { sheets: book.len(), elements: b.elements, devices: b.devices, symbols: b.used.len(), potentials: 0, notes };
     Ok((b.s, report))
+}
+
+/// Writes the plant model of the kloxy project into the sidecar of the new project, with the ids of the symbols the new
+/// project gave; gives the notes on what it does not keep.
+fn plant_in(b: &Builder, data: &ProjectData, target: &Path) -> Result<Vec<String>, String> {
+    let theirs = b.s.devices();
+    let sym = |p: PlacementId| b.placed.get(&p.as_i64()).copied();
+    let device = |d: DeviceId| data.placements.iter().filter(|p| p.device == Some(d.as_i64())).find_map(|p| b.placed.get(&p.id)).and_then(|t| theirs.device_of(*t)).map(|d| d.id);
+    let page = |p: PlacementId| theirs.placement(p).map(|i| i.page);
+    let (model, left) = super::plant::for_ewf(&data.plant, &super::plant::Ids { sym: &sym, device: &device, page: &page });
+    super::plant::save(target, &b.s, model)?;
+    Ok(left.into_iter().map(|l| l.text).collect())
 }
 
 /// What writing a drawing onto a page of an open project made and could not keep.

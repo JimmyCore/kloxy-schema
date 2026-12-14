@@ -11,7 +11,8 @@
 //! * The code (`PU`) stays: a different code is a different aggregate type.
 
 use crate::plant::aggregates::{parse_title, plant_pages, schema_tags, PlantModel};
-use kxewf::session::Session;
+use crate::plant::sheets;
+use crate::sync::SyncStore;
 
 #[derive(Clone, Debug, Default)]
 pub struct RenameRequest {
@@ -111,7 +112,7 @@ fn same_number(a: &str, b: &str) -> bool {
     }
 }
 
-pub fn plan_rename(s: &Session, model: &PlantModel, req: &RenameRequest) -> Result<RenamePlan, RenameError> {
+pub fn plan_rename<S: SyncStore + ?Sized>(s: &S, model: &PlantModel, req: &RenameRequest) -> Result<RenamePlan, RenameError> {
     let a = model.get(req.id).ok_or(RenameError::UnknownAggregate)?;
     let new_num = match &req.new_num {
         Some(n) => normalize_num(n).ok_or_else(|| RenameError::BadNumber(n.clone()))?,
@@ -141,7 +142,7 @@ pub fn plan_rename(s: &Session, model: &PlantModel, req: &RenameRequest) -> Resu
     let old_tag = a.tag();
     let mut edits = Vec::new();
     for page in plant_pages(s, &a.anl) {
-        for f in s.page_functions(page) {
+        for f in sheets::page_functions(s, page) {
             let Some((c, n, behind)) = parse_title(&f.title) else { continue };
             if format!("{c}{n}") != old_tag {
                 continue;
@@ -160,13 +161,13 @@ pub fn plan_rename(s: &Session, model: &PlantModel, req: &RenameRequest) -> Resu
 /// "Schema zurücksetzen": every column title of the aggregate whose name differs from the model's
 /// gets the model's name again (`PU001 Anderer Name` → `PU001 Pumpe`). Carried out with [`apply_rename`];
 /// the model stays as it is.
-pub fn plan_reset_titles(s: &Session, model: &PlantModel, id: u32) -> Result<RenamePlan, RenameError> {
+pub fn plan_reset_titles<S: SyncStore + ?Sized>(s: &S, model: &PlantModel, id: u32) -> Result<RenamePlan, RenameError> {
     let a = model.get(id).ok_or(RenameError::UnknownAggregate)?;
     let tag = a.tag();
     let want = format!("{tag} {}", a.name).trim().to_string();
     let mut edits = Vec::new();
     for page in plant_pages(s, &a.anl) {
-        for f in s.page_functions(page) {
+        for f in sheets::page_functions(s, page) {
             let Some((c, n, _)) = parse_title(&f.title) else { continue };
             if format!("{c}{n}") == tag && f.title.trim() != want {
                 edits.push(TitleEdit { page, obj: f.obj, old: f.title.clone(), new: want.clone() });
@@ -211,7 +212,7 @@ pub fn follow_schema(model: &mut PlantModel, id: u32, num: Option<&str>, name: &
 }
 
 /// Carries a plan out. The schema is changed first, then the model; returns how many titles were rewritten.
-pub fn apply_rename(s: &mut Session, model: &mut PlantModel, plan: &RenamePlan) -> usize {
+pub fn apply_rename<S: SyncStore + ?Sized>(s: &mut S, model: &mut PlantModel, plan: &RenamePlan) -> usize {
     let mut n = 0;
     for e in &plan.edits {
         if crate::ops::set_text(s, e.page, e.obj, &e.new).is_ok() {

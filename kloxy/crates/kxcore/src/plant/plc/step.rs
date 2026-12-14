@@ -108,7 +108,7 @@ fn run_ewf<T>(doc: &mut Document, plan: &Plan, moved: &[DeviceId], own_step: boo
             doc.put_plc_record(plan.record.clone());
             doc.put_seats(&touched, &now);
             // the project file next to the EWF project keeps the seats and the record
-            let _ = crate::plant::io::save_kp_of(doc);
+            doc.kp_changed();
             Ok(v)
         }
         Err(e) => {

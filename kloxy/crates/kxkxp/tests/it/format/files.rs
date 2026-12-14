@@ -1,6 +1,6 @@
 //! The files of a `.kxs` folder: canonical, read back to the same data, saved only where something changed.
 
-use super::fixture::{project, sheet, Dir};
+use super::fixture::{plant, project, sheet, Dir};
 use kxkxp::file::*;
 use kxkxp::{io, Folder};
 use std::path::Path;
@@ -203,6 +203,35 @@ fn saving_as_writes_the_whole_project_elsewhere_and_leaves_the_old_folder_alone(
     let e = g.save_as(&first).unwrap_err();
     assert_eq!(e.kind(), std::io::ErrorKind::AlreadyExists);
     assert_eq!(g.dir(), second);
+}
+
+#[test]
+fn the_plant_model_has_a_file_only_while_it_has_content() {
+    let d = Dir::new("plant");
+    let mut f = Folder::create(d.path(), project());
+    f.put_sheet(sheet(1, 101));
+    f.put_sheet(sheet(2, 102));
+    f.save().unwrap();
+    assert!(!d.path().join("plant.json").exists(), "a project without a plant model has no file");
+
+    f.data.plant = plant();
+    assert_eq!(f.save().unwrap().written, vec!["plant.json".to_string()]);
+    let text = text_of(d.path(), "plant.json");
+    assert!(text.starts_with(r#"{"next_id":2,"aggregates":[{"id":1,"anl":"L01","#) && text.ends_with("}\n"), "{text}");
+    assert_eq!(f.save().unwrap(), kxkxp::Saved::default(), "unchanged, nothing written");
+    assert_eq!(Folder::open(d.path()).unwrap().data.plant, plant(), "read back as written");
+    assert!(io::folder_files(d.path()).unwrap().contains_key("plant.json") && io::is_format_file("plant.json"));
+
+    f.data.plant = Default::default();
+    assert_eq!(f.save().unwrap().removed, vec!["plant.json".to_string()]);
+    assert!(!d.path().join("plant.json").exists());
+}
+
+#[test]
+fn a_sidecar_plant_without_the_newer_fields_still_reads() {
+    // the sidecar of an EWF project carries the same object with only some of the fields
+    let model: kxmodel::PlantModel = serde_json::from_str(r#"{"next_id":1,"aggregates":[{"id":1,"anl":"L01","code":"PU","num":"001","name":"P"}],"unknown":1}"#).unwrap();
+    assert_eq!((model.next_id, model.aggregates.len(), model.princ_labels.len()), (1, 1, 0));
 }
 
 #[test]
