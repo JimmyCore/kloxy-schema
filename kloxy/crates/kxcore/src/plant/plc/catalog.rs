@@ -6,10 +6,17 @@ use kxplant::plc::native::{derive_with, Derived};
 use kxplant::plc::view::{self as pv, ModuleSummary, PlcOverview};
 use kxplc::{Catalog, Demand, ModuleType};
 
-/// PLC data of the open project: from the drawing, with jumpers, settings and signals from the project file.
+/// PLC data of the open project: from the drawing and the seats, with jumpers, settings and signals from the project
+/// file.
 pub(crate) fn derived(w: &Workspace, cat: &Catalog) -> Option<Derived> {
     let stored = w.doc.kp.as_ref().map(|k| k.plc.clone()).unwrap_or_default();
-    Some(derive_with(w.doc.session.as_ref()?, cat, &stored))
+    let devs = w.doc.devices();
+    let nat = match (&w.doc.session, &w.doc.kloxy) {
+        (Some(s), _) => s.native_plc(),
+        (None, Some(_)) => kxplant::plc::native::read_model(&devs),
+        _ => return None,
+    };
+    Some(derive_with(&devs, &nat, cat, &stored, &w.doc.seats()))
 }
 
 /// Folder of the company's own module data: `<company>/SPS`.

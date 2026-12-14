@@ -5,9 +5,11 @@
 //! * the n-th CPU in the schematic (by page) is station `AS<n>`, module holders belong to the CPU before them;
 //! * the channel of a row: class and number from the address (`AI01` = second AI channel of the card), else the row number.
 
-use kxewf::session::plcnative::{parse_address, NatChannel, NativePlc};
-use kxewf::session::Session;
+use kxewf::session::plcnative::{parse_address, NatBox, NatCard, NatChannel, NatDevice, NativePlc};
+use kxmodel::{Class, Devices, PlacementInfo, Role};
+use kxplc::layout::layout;
 use kxplc::{Catalog, ChannelUse, IoClass, ModuleKind, ModuleType, Placed, PlcProject, Station};
+use kxsdk::project::sidecar::Seat;
 use std::collections::{BTreeMap, HashMap};
 
 /// PLC data derived from the schematic and where each part is drawn.
@@ -50,6 +52,71 @@ impl Derived {
     }
 }
 
+/// The PLC symbols of the model: the cards (main symbols with channel rows) with their rows and boxes, and every other
+/// main symbol of kind `M` with a type (CPU, holders), by sheet and place. Read from the devices alone, so it is the same
+/// on every store; what only the EWF sheets know (old texts, rows without a record) is added by the EWF reader.
+pub fn read_model(devs: &Devices) -> NativePlc {
+    let tag_of = |p: &PlacementInfo| {
+        let tag = devs.device_of(p.id).map(|d| d.tag.trim().to_string()).unwrap_or_default();
+        if tag.is_empty() || tag.starts_with(['-', '=', '+']) {
+            tag
+        } else {
+            format!("-{tag}")
+        }
+    };
+    let by_place = |a: &(i64, String), b: &(i64, String)| a.cmp(b);
+    let is_row = |p: &&PlacementInfo| p.role == Role::LinkedPart && p.class == Class::PlcModule && p.card.is_some();
+    let mut rows_of: std::collections::HashMap<kxmodel::PlacementId, Vec<&PlacementInfo>> = std::collections::HashMap::new();
+    for r in devs.placements().iter().filter(is_row) {
+        rows_of.entry(r.card.expect("filtered")).or_default().push(r);
+    }
+    let boxed = |r: &PlacementInfo| {
+        let b = devs.placement(r.master?).filter(|b| super::view::is_box(b))?;
+        Some(NatBox { sym: b.id, page: b.page, lage: b.location.clone(), name: b.name.clone(), stale: Vec::new() })
+    };
+    let mut cards = Vec::new();
+    let mut devices = Vec::new();
+    for p in devs.placements().iter().filter(|p| p.role == Role::Main && p.letter == "M") {
+        match rows_of.get(&p.id).filter(|_| p.class == Class::PlcModule) {
+            Some(rows) => {
+                let channels = rows
+                    .iter()
+                    .enumerate()
+                    .map(|(index, r)| NatChannel {
+                        row: r.id,
+                        index: index as u16,
+                        address: r.channel.as_ref().and_then(|c| c.address.as_ref()).map(|a| a.value.trim().to_string()).unwrap_or_default(),
+                        dp: r.text(1).trim().to_string(),
+                        plant: r.text(2).trim().to_string(),
+                        text: r.text(3).trim().to_string(),
+                        terminals: r.pins.clone(),
+                        lage: r.location.clone(),
+                        potential_free: r.name.to_ascii_lowercase().contains("pot"),
+                        boxed: boxed(r),
+                        stale: Vec::new(),
+                    })
+                    .collect();
+                cards.push(NatCard { sym: p.id, tag: tag_of(p), typ: p.article.trim().to_string(), name: p.name.clone(), page: p.page, lage: p.location.clone(), channels });
+            }
+            None if !p.article.trim().is_empty() => {
+                devices.push(NatDevice { sym: p.id, kind: String::new(), tag: tag_of(p), typ: p.article.trim().to_string(), page: p.page, lage: p.location.clone() })
+            }
+            None => {}
+        }
+    }
+    cards.sort_by(|a, b| by_place(&(a.page, a.lage.clone()), &(b.page, b.lage.clone())));
+    devices.sort_by(|a, b| by_place(&(a.page, a.lage.clone()), &(b.page, b.lage.clone())));
+    let used: std::collections::HashSet<kxmodel::PlacementId> = cards.iter().flat_map(|c| c.channels.iter().filter_map(|ch| ch.boxed.as_ref().map(|b| b.sym))).collect();
+    let mut loose: Vec<NatBox> = devs
+        .placements()
+        .iter()
+        .filter(|p| super::view::is_box(p) && !used.contains(&p.id))
+        .map(|b| NatBox { sym: b.id, page: b.page, lage: b.location.clone(), name: b.name.clone(), stale: Vec::new() })
+        .collect();
+    loose.sort_by(|a, b| by_place(&(a.page, a.lage.clone()), &(b.page, b.lage.clone())));
+    NativePlc { cards, devices, loose }
+}
+
 /// Catalog channel of a row: by class and number of the address, else by the row number.
 fn catalog_channel<'a>(m: &'a ModuleType, ch: &NatChannel) -> Option<&'a kxplc::Channel> {
     if let Some((_, _, kind, n)) = parse_address(&ch.address) {
@@ -67,15 +134,15 @@ fn catalog_channel<'a>(m: &'a ModuleType, ch: &NatChannel) -> Option<&'a kxplc::
 }
 
 /// Whether a CPU or holder from the new library (`SPR…`) is drawn.
-pub fn has_native_cpu(s: &Session, nat: &NativePlc) -> bool {
-    let devs = s.devices();
+pub fn has_native_cpu(devs: &Devices, nat: &NativePlc) -> bool {
     nat.devices.iter().any(|d| devs.placement(d.sym).is_some_and(|p| p.symbol.starts_with("SPR")))
 }
 
-/// PLC data from the schematic, if it holds cards (or a CPU of the new library) in EWF representation.
-pub fn derive(s: &Session, cat: &Catalog) -> Option<Derived> {
-    let nat: NativePlc = s.native_plc();
-    if nat.cards.is_empty() && !has_native_cpu(s, &nat) {
+/// PLC data from the symbols `nat` reads from the drawing, if they hold cards (or a CPU of the new library). A card
+/// sits where its seat says (carrier = the CPU or holder, slot within it); a card without a seat sits where the
+/// address of its channels says.
+pub fn derive(devs: &Devices, nat: &NativePlc, cat: &Catalog, seats: &[Seat]) -> Option<Derived> {
+    if nat.cards.is_empty() && !has_native_cpu(devs, nat) {
         return None;
     }
     let kind_of = |typ: &str| cat.get(typ).map(|m| m.kind);
@@ -108,8 +175,22 @@ pub fn derive(s: &Session, cat: &Catalog) -> Option<Derived> {
         let st = new_station(k, &mut d);
         stations.insert(k, st);
     }
+    let device_of = |sym: kxmodel::PlacementId| devs.placement(sym).and_then(|p| p.device);
+    // the station whose CPU or holder is the device, and the first slot of that unit
+    let unit_of = |d: &Derived, stations: &BTreeMap<u32, Station>, device: kxmodel::DeviceId| -> Option<(u32, u16)> {
+        stations.values().find_map(|st| {
+            let l = layout(cat, st);
+            let syms = std::iter::once(st.sym).chain(d.holder_syms.get(&st.id).into_iter().flatten().map(|h| Some(*h)));
+            let unit = syms.enumerate().find(|(_, y)| y.and_then(device_of) == Some(device))?.0;
+            l.units.get(unit).map(|u| (st.id, u.first_slot))
+        })
+    };
     for card in &nat.cards {
-        let Some((st, slot, _, _)) = card.channels.iter().find_map(|c| parse_address(&c.address)) else { continue };
+        let seated = device_of(card.sym).and_then(|c| seats.iter().find(|s| s.card == c)).and_then(|s| Some((unit_of(&d, &stations, s.carrier)?, s.slot.trim().parse::<u16>().ok()?)));
+        let Some((st, slot)) = seated.map(|((st, first), local)| (st, first + local)).or_else(|| card.channels.iter().find_map(|c| parse_address(&c.address)).map(|(st, slot, _, _)| (st, slot)))
+        else {
+            continue;
+        };
         stations.entry(st).or_insert_with(|| new_station(st, &mut d));
         let station = stations.get_mut(&st).unwrap();
         if station.family.is_empty() {
@@ -147,8 +228,8 @@ pub fn derive(s: &Session, cat: &Catalog) -> Option<Derived> {
 /// address, jumpers and settings of CPUs and cards, signal and field device of channels. A station or card is found
 /// by its symbol (a station without a drawn CPU by its number), a channel by card and name. Nothing drawn gives an
 /// empty project.
-pub fn derive_with(s: &Session, cat: &Catalog, stored: &PlcProject) -> Derived {
-    let mut d = derive(s, cat).unwrap_or_default();
+pub fn derive_with(devs: &Devices, nat: &NativePlc, cat: &Catalog, stored: &PlcProject, seats: &[Seat]) -> Derived {
+    let mut d = derive(devs, nat, cat, seats).unwrap_or_default();
     for st in &mut d.proj.stations {
         let Some(old) = stored.stations.iter().find(|o| if st.sym.is_some() { o.sym == st.sym } else { o.sym.is_none() && o.id == st.id }) else { continue };
         st.bus_addr = old.bus_addr;

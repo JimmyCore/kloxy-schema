@@ -12,3 +12,4 @@ publish.workspace = true
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 kxmodel = { path = "../kxmodel", features = ["serde"] }
+kxcatalog = { path = "../kxcatalog" }
