@@ -306,6 +306,7 @@ fn main() {
             cmds_project::list_row_add,
             cmds_project::list_rows_touch,
             cmds_project::list_rows_delete,
+            cmds_project::list_row_rename,
             cmds_project::list_ai_syms,
             cmds_project::list_library,
             cmds_project::list_preview,

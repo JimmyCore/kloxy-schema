@@ -672,6 +672,16 @@ pub async fn list_row_add(core: State<'_, CoreHandle>, kind: String, row: NewRow
     .await
 }
 
+/// Renames the cable of a row of a list; every view follows (one undo step; only in kloxy projects).
+#[tauri::command]
+pub async fn list_row_rename(core: State<'_, CoreHandle>, kind: String, row: RowRef, tag: String) -> Result<Out<RowsSetOut>, String> {
+    core.call_r(move |c| -> Result<Out<RowsSetOut>, String> {
+        let out = c.doc.list_row_rename(&kind, &row, &tag)?;
+        Ok(stamp(c, RowsSetOut { out, changed: c.doc.page_nums() }))
+    })
+    .await
+}
+
 /// What deleting rows of a list touches on the sheets, to ask before.
 #[tauri::command]
 pub async fn list_rows_touch(core: State<'_, CoreHandle>, kind: String, refs: Vec<RowRef>) -> Result<Vec<RowTouch>, String> {

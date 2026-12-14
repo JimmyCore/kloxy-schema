@@ -10,6 +10,7 @@ mod aufbau;
 mod auftraege;
 mod befehle;
 pub(crate) mod both;
+mod cables;
 mod chat;
 mod geraetetyp;
 mod listen;

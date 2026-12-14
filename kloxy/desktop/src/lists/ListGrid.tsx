@@ -14,7 +14,7 @@ import { ICONS } from "../shell/icons";
 import { openPanel } from "../shell/panels/index";
 import { editorTarget } from "./listKinds";
 import { store, useUi } from "../state";
-import { cellKind, colWidths, copyText, findCells, inRange, keepRange, moveCursor, nextSort, rangeRefs, stepHit, touchText, visibleRows, wholeView, windowRows, type Range, type Sort } from "./gridLogic";
+import { cellKind, colWidths, copyText, findCells, inRange, keepRange, moveCursor, nextSort, rangeRefs, stepHit, touchText, visibleRows, wholeView, windowRows, type Range, type RowRef, type Sort } from "./gridLogic";
 import { blockMarks, cellKey, clear, devicesTouched, fillDown, grouped, paste, replace, toCells, typeIn, without, type Block, type Plan } from "./gridEdit";
 import "./lists.css";
 import "./grid.css";
@@ -47,6 +47,7 @@ export function ListGrid({ list, active, show }: { list: string; active: boolean
   const [marks, setMarks] = useState<Map<string, string>>(new Map());
   const [ask, setAsk] = useState<Ask | null>(null);
   const [swap, setSwap] = useState<{ find: string; by: string } | null>(null);
+  const [rename, setRename] = useState<{ row: RowRef; tag: string } | null>(null);
   const [busy, setBusy] = useState(false);
   // devices the open AI proposal changed
   const [ai, setAi] = useState<Set<number>>(new Set());
@@ -238,6 +239,33 @@ export function ListGrid({ list, active, show }: { list: string; active: boolean
     }
   };
 
+  /** Renaming asks for the new tag of the cable in the cursor row. */
+  const startRename = async () => {
+    if (!data || !range) return;
+    const row = data.refs[shown[range.cursor.row]];
+    if (!row?.tag) return;
+    try {
+      const [t] = await proj.listRowsTouch(list, [row]);
+      setRename({ row, tag: t?.tag ?? "" });
+    } catch (e) {
+      setErr(String(e));
+    }
+  };
+
+  const doRename = () => {
+    if (!rename) return;
+    setBusy(true);
+    proj
+      .listRowRename(list, rename.row, rename.tag)
+      .then(async (r) => {
+        setRename(null);
+        await afterChange(r);
+        await load();
+      })
+      .catch((e) => setErr(String(e)))
+      .finally(() => setBusy(false));
+  };
+
   /** Typing starts in the cursor cell, with the key typed or the value it has. */
   const startTyping = (value?: string) => {
     if (!data || !range) return;
@@ -395,6 +423,9 @@ export function ListGrid({ list, active, show }: { list: string; active: boolean
             <button type="button" className="sg-btn" disabled={busy || !range} title="Die gewählten Kabel löschen, mit Kabelsymbol und Adern auf den Blättern" onClick={() => void deleteRows()}>
               <Trash size={13} /> Löschen
             </button>
+            <button type="button" className="sg-btn" disabled={busy || !range} title="Das Kabel der Zeile umbenennen; Kabelsymbol und Adern auf den Blättern folgen" onClick={() => void startRename()}>
+              <PencilSimple size={13} /> Umbenennen
+            </button>
           </>
         )}
         <button
@@ -417,6 +448,29 @@ export function ListGrid({ list, active, show }: { list: string; active: boolean
             Alle ersetzen
           </button>
           <button type="button" className="sg-btn sg-btn--icon" aria-label="Ersetzen schliessen" onClick={() => setSwap(null)}>
+            <X size={12} />
+          </button>
+        </div>
+      )}
+      {rename && (
+        <div className="lg-bar lg-swap">
+          <input
+            className="sg-input"
+            value={rename.tag}
+            placeholder="Kennzeichen, z. B. W12"
+            aria-label="Neues Kennzeichen"
+            autoFocus
+            onChange={(e) => setRename({ ...rename, tag: e.target.value })}
+            onKeyDown={(e) => {
+              e.stopPropagation();
+              if (e.key === "Enter") doRename();
+              if (e.key === "Escape") setRename(null);
+            }}
+          />
+          <button type="button" className="sg-btn" disabled={!rename.tag.trim() || busy} onClick={doRename}>
+            Umbenennen
+          </button>
+          <button type="button" className="sg-btn sg-btn--icon" aria-label="Umbenennen schliessen" onClick={() => setRename(null)}>
             <X size={12} />
           </button>
         </div>

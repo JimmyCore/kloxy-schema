@@ -1,8 +1,9 @@
-//! Rows of the cable list: in a kloxy project a cable is added there before it is drawn and deleted there with its
-//! symbol and cores, each one undo step; an EWF project refuses both with the reason.
+//! Rows of the cable list: in a kloxy project a cable is added there before it is drawn (also several with their data),
+//! renamed and deleted there with its symbol and cores, each one undo step; an EWF project refuses all with the reason.
 
-use kxcore::listrows::NewRow;
+use kxcore::listrows::{NewCable, NewRow};
 use kxcore::{exec, Workspace};
+use kxdocs::lists::ListField;
 use kxmodel::TagId;
 
 const KIND: &str = "kabel";
@@ -46,7 +47,35 @@ fn a_cable_is_added_and_deleted_in_the_cable_list_of_a_kloxy_project_and_refused
     assert!(refs[0].syms.iter().all(|s| m.placement(*s).is_none()), "no view of it on its sheet");
     assert!(k.doc.list_rows_touch("geraete", &refs).is_err(), "only the cable list has rows of its own");
 
+    // renaming: every view follows, a tag taken at plant and place is refused, one undo step
+    let list = k.doc.list_data(KIND).unwrap();
+    let w1 = list.refs[list.rows.iter().position(|r| r[0] == "-W1").unwrap()].clone();
+    assert_eq!(k.doc.list_row_rename(KIND, &w1, "-W7").map(|o| o.message), Ok("Kabel -W1 heisst jetzt -W7.".to_string()));
+    assert!(tags(&mut k).contains(&"-W7".to_string()));
+    let taken = list.rows.iter().find(|r| r[0] != "-W1").map(|r| r[0].clone()).unwrap();
+    assert!(k.doc.list_row_rename(KIND, &w1, &taken).is_err(), "{taken} is taken");
+    assert!(k.doc.list_row_rename(KIND, &w1, " ").is_err(), "an empty tag");
+    assert!(exec(&mut k, "edit.undo").ok);
+    assert!(tags(&mut k).contains(&"-W1".to_string()), "one undo step");
     let refused = kxewf::session::store::EWF_CABLES;
+    assert_eq!(ewf.doc.list_row_rename(KIND, &w1, "W7").map(|o| o.message), Err(refused.to_string()));
+
+    // several cables with their data in one step; one refused value adds none
+    let at = |tag: &str, data: Vec<(ListField, &str)>| NewCable { row: NewRow { tag: tag.into(), page: 104, ..NewRow::default() }, data: data.into_iter().map(|(f, v)| (f, v.to_string())).collect() };
+    let before = tags(&mut k);
+    let bad = [at("", vec![(ListField::CableLength, "12,5 m")]), at("", vec![(ListField::CableLength, "zwölf")])];
+    assert!(k.doc.cables_add(&bad).is_err());
+    assert_eq!(tags(&mut k), before, "nothing added");
+    assert!(k.doc.cables_add(&[at("", vec![(ListField::Bezeichnung, "x")])]).is_err(), "a column that is no data of the cable");
+    let good = [at("", vec![(ListField::CableLength, "12,5 m"), (ListField::CableLaying, "Kanal")]), at("", vec![])];
+    let (ids, message) = k.doc.cables_add(&good).expect("added");
+    assert_eq!((ids.len(), message.as_str()), (2, "Kabel -W2, -W3 angelegt."), "the numbers count the cables of the same call");
+    let devs = k.doc.devices();
+    let c = devs.cable(ids[0]).unwrap();
+    assert_eq!((c.attrs.length_m.as_ref().map(|k| k.value), c.attrs.laying.as_ref().map(|k| k.value.as_str())), (Some(12.5), Some("Kanal")));
+    assert!(exec(&mut k, "edit.undo").ok);
+    assert_eq!(tags(&mut k), before, "one undo step for both");
+
     assert_eq!(ewf.doc.list_row_add(KIND, &new).map(|o| o.message), Err(refused.to_string()));
     assert_eq!(ewf.doc.list_rows_delete(KIND, &refs).map(|o| o.message), Err(refused.to_string()));
     assert!(tags(&mut ewf).contains(&"-104W2".to_string()), "EWF keeps it");

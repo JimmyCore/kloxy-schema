@@ -10,7 +10,7 @@
 use super::articles::{AddArticle, DeleteArticles, EditArticle, ExportArticles, PriceList, SearchArticles};
 use super::commands::RunCommand;
 use super::devtypes::DraftDeviceType;
-use super::lists::{AddListSheets, ExportLists, ReadList, SetListCells};
+use super::lists::{AddCables, AddListSheets, DeleteCables, ExportLists, ReadList, RenameCable, SetListCells};
 use super::project::{AddParty, CreateOffer, ReadProject, SetAttributeValue, SetPlant};
 use super::script::RunScript;
 use super::symbols::{ExportSymbols, ImportSymbols};
@@ -190,6 +190,27 @@ pub(crate) fn tools<'w>() -> Vec<Spec<'w, Call<'w>>> {
             |c: &mut Call, a: SetListCells| c.w.ai_set_list_cells(c.si, a),
         )
         .word("Liste ändern"),
+        Spec::new(
+            "add_cables",
+            "Legt in kloxy-Projekten Kabel an, die noch kein Symbol haben (wie «+ Kabel» in der Kabelliste), mit ihren Daten: je Kabel 'tag' (leer = nächste freie W-Nummer), Anlage und Ort ('plant', 'place'; beide leer = die des Blatts 'page') und 'data' mit je field und value ('typ' für den Kabeltyp, 'cable_length', 'cable_from', 'cable_to' … wie bei set_list_cells). Alle in einem Schritt; wird eines abgelehnt, entsteht keines. Gibt die 'cable' der neuen Kabel. Geht in den Vorschlag.",
+            Need::Draw,
+            |c: &mut Call, a: AddCables| c.w.ai_add_cables(c.si, a),
+        )
+        .word("Kabel anlegen"),
+        Spec::new(
+            "rename_cable",
+            "Benennt in kloxy-Projekten ein Kabel um ('cable' aus read_list kabel, 'tag' ohne '-'); Kabelsymbol und Adern auf den Blättern folgen. Ein Kennzeichen, das es an Anlage und Ort schon gibt, wird abgelehnt. Geht in den Vorschlag.",
+            Need::Draw,
+            |c: &mut Call, a: RenameCable| c.w.ai_rename_cable(c.si, a),
+        )
+        .word("Kabel umbenennen"),
+        Spec::new(
+            "delete_cables",
+            "Löscht in kloxy-Projekten Kabel ('cables': die 'cable' aus read_list kabel), mit Kabelsymbol und Adern auf den Blättern; die Leitungen bleiben. Die Antwort nennt die gezeichneten. Geht in den Vorschlag.",
+            Need::Draw,
+            |c: &mut Call, a: DeleteCables| c.w.ai_delete_cables(c.si, a),
+        )
+        .word("Kabel löschen"),
         Spec::new(
             "add_list_sheets",
             "Legt ein Listenblatt an ('kind': inhalt, stueck, klemmen, kabel; mit Vorlage der Firma) oder hängt mit 'fill': true Blätter an, bis die Zeilen aller Listen reichen (read_list ohne 'kind' zeigt, wo sie fehlen). Geht in den Vorschlag.",
