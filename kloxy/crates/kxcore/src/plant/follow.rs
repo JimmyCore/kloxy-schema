@@ -81,7 +81,7 @@ pub struct AheadJob {
 
 /// The read copy the reports are computed on.
 enum AheadView {
-    Ewf(kxewf::session::Session),
+    Ewf(Box<kxewf::session::Session>),
     Kloxy(Box<crate::workspace::KloxyView>),
 }
 
@@ -103,7 +103,8 @@ impl AheadJob {
     pub fn run(self) -> Option<Ahead> {
         let inputs = FollowInputs::load(self.need_cat);
         let (pot, chan, labels) = match self.view {
-            AheadView::Ewf(mut s) => {
+            AheadView::Ewf(s) => {
+                let mut s = *s;
                 s.project()?;
                 let prinz = principle_places(&s.devices(), &self.princ_labels);
                 let pot = s.potentials().ok()?;
@@ -245,7 +246,7 @@ impl Workspace {
             return None;
         }
         let view = match self.doc.session.as_ref() {
-            Some(s) if s.project().is_some() => AheadView::Ewf(s.read_view()),
+            Some(s) if s.project().is_some() => AheadView::Ewf(Box::new(s.read_view())),
             Some(_) => return None,
             None => AheadView::Kloxy(Box::new(self.doc.kloxy_view()?)),
         };
