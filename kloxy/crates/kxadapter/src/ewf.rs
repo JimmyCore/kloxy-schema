@@ -330,7 +330,7 @@ fn symbol_rec(doc: &kxewf::doc::Doc, d: &Placement) -> Option<file::SymbolRec> {
 }
 
 /// The definition of every symbol in use, by name, from its first placement.
-fn symbols(s: &Session, pages: &[i64], lost: &mut Losses) -> Vec<file::SymbolRec> {
+fn symbols(s: &mut Session, pages: &[i64], lost: &mut Losses) -> Vec<file::SymbolRec> {
     let mut out: BTreeMap<String, file::SymbolRec> = BTreeMap::new();
     for page in pages {
         let (Some(doc), Some(m)) = (s.doc(*page), s.model(*page)) else { continue };
@@ -344,6 +344,18 @@ fn symbols(s: &Session, pages: &[i64], lost: &mut Losses) -> Vec<file::SymbolRec
                 }
                 None => lost.add("Symbol ohne lesbare Zeichnung"),
             }
+        }
+    }
+    // the housing of a cabinet view is no device: the libraries have its drawing
+    let devs = s.devices();
+    for view in &s.cabinets().views {
+        let Some(name) = devs.placement(view.housing).map(|p| p.symbol.clone()).filter(|n| !n.is_empty() && !out.contains_key(n)) else { continue };
+        let file = s.symbol_lookup.as_ref().and_then(|find| find(&name));
+        match file.map(|f| kxewf::symdef::definition_of(&f)) {
+            Some(Ok(def)) => {
+                out.insert(name.clone(), file::SymbolRec::of(&name, None, def));
+            }
+            _ => lost.add("Gehäuse einer Schaltschrank-Ansicht ohne lesbare Symbolzeichnung"),
         }
     }
     out.into_values().collect()
@@ -467,6 +479,7 @@ pub fn to_kloxy_with(s: &mut Session, kp: Option<&kxsdk::project::sidecar::KProj
         attributes: kp.map(wide::attributes_rec),
         logo: s.logo().as_ref().map(wide::logo_rec),
         plc: kp.and_then(wide::plc_rec),
+        cabinets: Some(s.cabinets()).filter(|c| !c.is_empty()),
     };
     let mut notes: Vec<String> = lost.0.iter().map(|(what, n)| format!("{n} × {what}: als Element ohne Typ behalten")).collect();
     if sheets.iter().any(|f| f.head.wire_origin == file::Origin::Estimated) {
@@ -518,6 +531,7 @@ pub fn capture(s: &mut Session, page: i64, ids: &[ElementId]) -> Option<Drawing>
         attributes: None,
         logo: None,
         plc: None,
+        cabinets: None,
     };
     Some(Drawing::of(&f, &ProjectData { project, devices, cables, placements, potentials: Vec::new(), symbols, forms: Vec::new(), plant: Default::default() }, ids))
 }

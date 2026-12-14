@@ -6,6 +6,7 @@ use crate::commands::CommandOut;
 use crate::out::out;
 use crate::workspace::{Document, Workspace};
 use kxdocs::cabinet::{self as cab, clean_ort, CabGeo, CabHit, CabTarget, CabinetOut, CabinetOverview, HousingInfo, MovePlan, MoveReq};
+use kxmodel::edit::{EditError, Schematic};
 
 impl Workspace {
     /// Adds the cabinet view for `ort`: new sheet `num` (default: the next free number) with housing `housing` (symbol
@@ -24,52 +25,52 @@ impl Workspace {
             return Err(format!("„{}“ ist kein Schaltschrank-Gehäuse.", info.name));
         }
         let sym = self.doc.book.symbol(&info.path).ok_or_else(|| format!("Gehäuse „{}“ konnte nicht gelesen werden.", info.name))?;
-        let form = self.doc.default_form().ok_or("Kein Formular gefunden (Ordner „Formulare“ neben den Symbolen).")?;
+        let form = self.doc.default_form_def().map_err(|_| "Kein Formular gefunden (Ordner „Formulare“ neben den Symbolen).".to_string())?;
         let num = num.unwrap_or_else(|| self.doc.next_page_num());
         let title = title.map(str::trim).filter(|t| !t.is_empty()).unwrap_or("Schaltkasten").to_string();
-        self.doc.checkpoint();
-        let r = self.doc.session.as_mut().expect("schema open: cab_guard above").add_cabinet_view(num, &form, &title, &ort, &sym);
-        match r {
-            Ok(u) => {
-                self.doc.touch_all();
-                self.view.clear_selection();
-                let ch = self.doc.page_nums();
-                Ok(self.doc.cab_out(cab::added_message(&ort, num, &u), ch, Some(num)))
-            }
-            Err(e) => {
-                self.rollback();
-                Err(e)
-            }
-        }
+        let done = self.doc.edit(num, |s| kxsdk::cabinet::add_view(s, num, &form, &title, &ort, &sym))?;
+        self.view.clear_selection();
+        let ch = self.doc.page_nums();
+        Ok(self.doc.cab_out(cab::added_message(&ort, num, &done.value), ch, Some(num)))
     }
 }
 
 impl Document {
+    /// Runs `f` on the store of the open schematic, whichever it is; `None` without one.
+    fn with_store<T>(&mut self, f: impl FnOnce(&mut dyn Schematic) -> T) -> Option<T> {
+        match (self.session.as_mut(), self.kloxy.as_mut()) {
+            (Some(s), _) => Some(f(s)),
+            (None, Some(k)) => Some(f(k)),
+            _ => None,
+        }
+    }
+
     /// A cabinet command may run: a project is open and no AI proposal waits.
     fn cab_guard(&self) -> Result<(), String> {
-        let s = self.session.as_ref().ok_or("Kein Schema geöffnet.")?;
-        if s.project().is_none() {
-            return Err(cab::NOT_A_PROJECT.into());
+        match (&self.session, &self.kloxy) {
+            (Some(s), _) if s.project().is_none() => return Err(cab::NOT_A_PROJECT.into()),
+            (None, None) => return Err("Kein Schema geöffnet.".into()),
+            _ => {}
         }
         self.proposal.guard()?;
         Ok(())
     }
 
     /// Device of the cabinet view under a point of the sheet.
-    pub fn cabinet_hit(&self, page: i64, x: f64, y: f64) -> Option<CabHit> {
+    pub fn cabinet_hit(&mut self, page: i64, x: f64, y: f64) -> Option<CabHit> {
         cab::device_at(&self.cabinet_geometry(page), [x, y])
     }
 
     /// Where the device `master` of the view `ort` would drop when released at (x, y).
-    pub fn cabinet_target(&self, page: i64, ort: &str, master: kxmodel::PlacementId, x: f64, y: f64) -> Option<CabTarget> {
+    pub fn cabinet_target(&mut self, page: i64, ort: &str, master: kxmodel::PlacementId, x: f64, y: f64) -> Option<CabTarget> {
         let ort = clean_ort(ort);
         let geo = self.cabinet_geometry(page);
         cab::target_at(geo.iter().find(|g| g.ort == ort)?, master, [x, y])
     }
 
     /// Sheet that carries the view of the place.
-    pub fn cabinet_page(&self, ort: &str) -> Option<i64> {
-        cab::page_of(self.session.as_ref()?, ort)
+    pub fn cabinet_page(&mut self, ort: &str) -> Option<i64> {
+        self.with_store(|s| cab::page_of(s, ort)).flatten()
     }
 
     /// Housings (symbols of kind `MCom_A`) of the libraries.
@@ -78,17 +79,15 @@ impl Document {
     }
 
     /// Rails and devices of a sheet in sheet points (for dragging with the mouse).
-    pub fn cabinet_geometry(&self, page: i64) -> Vec<CabGeo> {
-        self.session.as_ref().map(|s| cab::geometry(s, page)).unwrap_or_default()
+    pub fn cabinet_geometry(&mut self, page: i64) -> Vec<CabGeo> {
+        let lookup = self.book.lookup();
+        self.with_store(|s| cab::geometry(s, page, &|id| lookup(id))).unwrap_or_default()
     }
 
     /// Places of the views, their rails and the places without a view.
     pub fn cabinet_overview(&mut self) -> CabinetOverview {
         let form_ok = self.default_form().is_some();
-        match self.session.as_mut() {
-            Some(s) => cab::overview(s, form_ok),
-            None => CabinetOverview { is_project: false, views: vec![], free_orts: vec![], form_ok: false },
-        }
+        self.with_store(|s| cab::overview(s, form_ok)).unwrap_or(CabinetOverview { is_project: false, views: vec![], free_orts: vec![], form_ok: false })
     }
 
     fn cab_out(&mut self, message: impl Into<String>, changed: Vec<i64>, page: Option<i64>) -> CabinetOut {
@@ -100,7 +99,7 @@ impl Document {
         if let Err(e) = self.cab_guard() {
             return MovePlan { ok: false, error: e, tag: String::new(), from_rail: 0, to_rail: 0, position: 0, same: false, overfull: false, rails: vec![] };
         }
-        cab::plan_move(self.session.as_mut().expect("schema open: cab_guard above"), req)
+        self.with_store(|s| cab::plan_move(s, req)).expect("schema open: cab_guard above")
     }
 
     /// Updates the cabinet: missing devices of the places (`ort`, default all views) go onto the rails. If nothing
@@ -109,27 +108,19 @@ impl Document {
         self.cab_guard()?;
         let orts = match ort.map(clean_ort).filter(|o| !o.is_empty()) {
             Some(o) => vec![o],
-            None => self.session.as_mut().expect("schema open: cab_guard above").cabinet_orts(),
+            None => self.with_store(|s| kxsdk::cabinet::places(s)).unwrap_or_default(),
         };
         if orts.is_empty() {
             return Err("Das Projekt hat keine Schaltschrank-Ansicht (Blatt „Schaltkasten“).".into());
         }
-        self.checkpoint();
-        match cab::update(self.session.as_mut().expect("schema open: cab_guard above"), &orts) {
-            Ok((0, msg)) => {
-                self.drop_checkpoint();
-                Ok(self.cab_out(msg, vec![], None))
-            }
-            Ok((_, msg)) => {
-                self.touch_all();
-                let ch = self.page_nums();
-                Ok(self.cab_out(msg, ch, None))
-            }
-            Err(e) => {
-                self.rollback();
-                Err(e)
-            }
+        let page = self.cabinet_page(&orts[0]).unwrap_or(0);
+        let done = self.edit(page, |s| cab::update(s, &orts).map_err(EditError::Refused))?;
+        let (added, msg) = done.value;
+        if added == 0 {
+            return Ok(self.cab_out(msg, vec![], None));
         }
+        let ch = self.page_nums();
+        Ok(self.cab_out(msg, ch, None))
     }
 
     /// Moves a device to another position or rail. One undo step.
@@ -137,20 +128,11 @@ impl Document {
         self.cab_guard()?;
         let ort = clean_ort(&req.ort);
         let mv = req.mv()?;
-        let tag = cab::tag_of(self.session.as_mut().expect("schema open: cab_guard above"), &ort, req.sym);
+        let tag = self.with_store(|s| cab::tag_of(s, &ort, req.sym)).unwrap_or_default();
         let page = self.cabinet_page(&ort);
-        self.checkpoint();
-        match self.session.as_mut().expect("schema open: cab_guard above").move_cabinet_device(&ort, req.sym, mv) {
-            Ok(()) => {
-                self.touch_all();
-                let ch = page.map(|p| vec![p]).unwrap_or_else(|| self.page_nums());
-                Ok(self.cab_out(cab::moved_message(&tag, mv), ch, None))
-            }
-            Err(e) => {
-                self.rollback();
-                Err(e)
-            }
-        }
+        self.edit(page.unwrap_or(0), |s| kxsdk::cabinet::move_device(s, &ort, req.sym, mv))?;
+        let ch = page.map(|p| vec![p]).unwrap_or_else(|| self.page_nums());
+        Ok(self.cab_out(cab::moved_message(&tag, mv), ch, None))
     }
 }
 
@@ -217,9 +199,8 @@ pub fn cab_move(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
             let want = dev.trim().trim_start_matches(['-', '=', '+']).to_lowercase();
             let hit = w
                 .doc
-                .session
-                .as_mut()
-                .and_then(|s| s.cabinet_layout(&ort).ok())
+                .with_store(|s| kxsdk::cabinet::rails(s, &ort).ok())
+                .flatten()
                 .and_then(|rails| rails.into_iter().flat_map(|r| r.groups).find(|g| g.tag.trim_start_matches(['-', '=', '+']).to_lowercase() == want));
             match hit {
                 Some(g) => g.sym,

@@ -6,6 +6,7 @@ use kxewf::draw::{doc_items_with, Prim};
 use kxewf::library::{load_articles, Library, SymbolFile};
 use kxewf::lists::ProjectLists;
 use kxewf::project::Project;
+use kxewf::session::Session;
 
 fn libs() -> Vec<Library> {
     let dir = vendor().join("MacSchema_Data/Bibliotheken");
@@ -81,283 +82,71 @@ fn without_library_a_placeholder_stays() {
 }
 
 #[test]
-fn update_puts_a_missing_device_on_the_matching_rail() {
-    use kxewf::raw::Line;
-    use kxewf::session::Session;
-    let Some((_base, dir)) = setup("cabupd") else { return };
+fn the_session_reads_the_cabinet_view_of_the_sample() {
+    use kxmodel::CabSlot;
+    let (_base, dir) = setup("cabread").expect("Schema_A3 in vendor/");
     let mut s = Session::open(&dir).unwrap();
-    // the sample is complete: nothing to add
-    let r0 = s.update_cabinet("3E2").unwrap();
-    assert!(r0.added.is_empty(), "{r0:?}");
-    // take K3 (sym 145, LC1D12P7) out of the list the way EWF keeps it consistent
-    {
-        let p = s.project_mut().unwrap();
-        let bx = p.main_mut().section_mut("CABINET").unwrap().records_mut().find(|r| r.head_value().trim() == "3E2").unwrap();
-        bx.lines.retain(|l| !(l.key() == b"sym" && l.value_str().trim() == "145"));
-        bx.set("cnt", "73");
-    }
-    s.ensure_loaded(18).unwrap();
-    {
-        let doc = s.doc_mut(18).unwrap();
-        let o = doc.objects.iter_mut().find(|o| o.raw_kind() == "Work").unwrap();
-        let mut rail = 0;
-        for l in o.rec.lines.iter_mut() {
-            if l.key() == b"comp" {
-                rail = if l.value_str().trim() == "rail" { rail + 1 } else { rail };
-            }
-            if rail == 2 && l.key() == b"count" {
-                *l = Line::new("count 25");
-            }
-            if rail == 3 && l.key() == b"first" {
-                *l = Line::new("first 47");
-            }
-        }
-    }
-    let r = s.update_cabinet("3E2").unwrap();
-    assert_eq!(r.added, vec![("K3".to_string(), "LC1D12P7".to_string(), 2)], "{r:?}");
-    assert!(r.too_wide.is_empty());
-    // the ranges are back and the device is in the list again
-    let o = s.doc(18).unwrap().objects.iter().find(|o| o.raw_kind() == "Work").unwrap().clone();
-    let get = |rail: usize, key: &[u8]| -> String {
-        let mut n = 0;
-        for l in &o.rec.lines {
-            if l.key() == b"comp" && l.value_str().trim() == "rail" {
-                n += 1;
-            }
-            if n == rail && l.key() == key {
-                return l.value_str().trim().to_string();
-            }
-        }
-        String::new()
-    };
-    assert_eq!((get(1, b"count"), get(2, b"first"), get(2, b"count"), get(3, b"first")), ("21".into(), "22".into(), "26".into(), "48".into()));
-    // nothing left to add
-    assert!(s.update_cabinet("3E2").unwrap().added.is_empty());
-    s.save().unwrap();
-    verify(&dir, 0);
-    // and it is drawn again
-    let p = Project::open(&dir).unwrap();
-    let arts = load_articles(&vendor().join("MacSchema_Data/Artikeldaten"));
-    let libs = libs();
-    let lookup = move |id: &str| libs.iter().find_map(|l| l.find(id)).and_then(|f| SymbolFile::load(&f).ok());
-    let lists = ProjectLists::new(&p, &arts).with_symbols(&lookup);
-    let items = doc_items_with(&p.load_page(18).unwrap(), &(), &lists);
-    assert!(items.iter().any(|i| matches!(&i.prim, Prim::Text { text, .. } if text == "-K3")));
-    // an unknown cabinet is reported
-    assert!(Session::open(&dir).unwrap().update_cabinet("9X9").is_err());
+    let c = s.cabinets();
+    assert_eq!(c.views.len(), 1);
+    let v = &c.views[0];
+    assert_eq!(v.place, "3E2");
+    assert_eq!(v.list.len(), 74);
+    assert_eq!(v.list.iter().filter(|e| matches!(e, CabSlot::Break)).count(), 2, "two entries are breaks");
+    let rails: Vec<_> = kxmodel::cabinet::rails(v);
+    assert_eq!(rails.len(), 3);
+    assert_eq!(rails[0].first, 1);
+    assert_eq!(rails.iter().map(|r| r.count).sum::<usize>(), 72);
+    assert!((rails[0].length_mm - 440.0).abs() < 0.5);
+    assert_eq!(s.devices().placement(v.housing).map(|p| p.page), Some(18));
+    // the dimensions of the types come from the project
+    let t = c.typ("LC1D12P7").expect("the contactor has its dimensions in TYPES");
+    assert_eq!((t.width, t.height), (45.0, 77.0));
 }
 
 #[test]
-fn devices_move_on_and_between_rails() {
-    use kxewf::session::{CabMove, Session};
-    let Some((_base, dir)) = setup("cabmove") else { return };
+fn a_new_list_is_written_where_ewf_keeps_it() {
+    use kxmodel::{CabSlot, CabinetEdit};
+    let (_base, dir) = setup("cabset").expect("Schema_A3 in vendor/");
     let mut s = Session::open(&dir).unwrap();
-    let tags = |s: &mut Session| -> Vec<Vec<String>> { s.cabinet_layout("3E2").unwrap().iter().map(|r| r.groups.iter().map(|g| g.tag.clone()).collect()).collect() };
-    let before = tags(&mut s);
-    assert_eq!(before[0], vec!["Q3", "F1", "F2"]);
-    assert_eq!(before[1], vec!["K5", "K1", "K2", "K3", "K4"]);
-    assert!(before[2].len() > 5 && before[2].iter().all(|t| t == "X1"), "every main terminal is its own entry: {:?}", before[2]);
-    // F2 (with its neutral disconnector) one place to the left
-    let f2 = s.cabinet_layout("3E2").unwrap()[0].groups[2].sym;
-    s.move_cabinet_device("3E2", f2, CabMove::Left).unwrap();
-    assert_eq!(tags(&mut s)[0], vec!["Q3", "F2", "F1"]);
-    assert!(s.move_cabinet_device("3E2", f2, CabMove::Left).is_ok());
-    assert!(s.move_cabinet_device("3E2", f2, CabMove::Left).is_err(), "already at the left end");
-    // Q3 to the second rail
-    let q3 = s.cabinet_layout("3E2").unwrap()[0].groups.iter().find(|g| g.tag == "Q3").unwrap().sym;
-    s.move_cabinet_device("3E2", q3, CabMove::ToRail(1)).unwrap();
-    let after = tags(&mut s);
-    assert_eq!(after[0], vec!["F2", "F1"]);
-    assert_eq!(after[1], vec!["K5", "K1", "K2", "K3", "K4", "Q3"]);
-    // list and ranges stay consistent: contiguous, same total
-    s.ensure_loaded(18).unwrap();
-    let o = s.doc(18).unwrap().objects.iter().find(|o| o.raw_kind() == "Work").unwrap().clone();
-    let (mut firsts, mut counts) = (vec![], vec![]);
-    let mut in_rail = false;
-    for l in &o.rec.lines {
-        if l.key() == b"comp" {
-            in_rail = l.value_str().trim() == "rail";
-        }
-        if in_rail && l.key() == b"first" {
-            firsts.push(l.value_str().trim().parse::<usize>().unwrap());
-        }
-        if in_rail && l.key() == b"count" {
-            counts.push(l.value_str().trim().parse::<usize>().unwrap());
-        }
-    }
-    assert_eq!(firsts[0], 1);
-    assert_eq!(firsts[1], firsts[0] + counts[0]);
-    assert_eq!(firsts[2], firsts[1] + counts[1]);
-    assert_eq!(counts.iter().sum::<usize>(), 72, "the list keeps its 74 entries, two are not on a rail");
+    let v = s.cabinets().views[0].clone();
+    // the first two devices change places, the first rail shows one entry less and the second one more
+    let mut list = v.list.clone();
+    list.swap(0, 1);
+    let mut counts: Vec<usize> = kxmodel::cabinet::rails(&v).iter().map(|r| r.count).collect();
+    counts[0] -= 1;
+    counts[1] += 1;
+    s.apply_cabinet(&CabinetEdit::SetList { place: "3E2".into(), list: list.clone(), counts: counts.clone() }).unwrap();
     s.save().unwrap();
     verify(&dir, 0);
-    // unknown device / rail
-    assert!(s.move_cabinet_device("3E2", kxewf::devices::placement_id(999), CabMove::Left).is_err());
-    assert!(s.move_cabinet_device("3E2", q3, CabMove::ToRail(9)).is_err());
-    // and the view shows Q3 on the second rail now
-    let p = Project::open(&dir).unwrap();
-    let arts = load_articles(&vendor().join("MacSchema_Data/Artikeldaten"));
-    let libs = libs();
-    let lookup = move |id: &str| libs.iter().find_map(|l| l.find(id)).and_then(|f| SymbolFile::load(&f).ok());
-    let lists = ProjectLists::new(&p, &arts).with_symbols(&lookup);
-    let items = doc_items_with(&p.load_page(18).unwrap(), &(), &lists);
-    let y = |t: &str| {
-        items
-            .iter()
-            .find_map(|i| match &i.prim {
-                Prim::Text { text, origin, .. } if text == t => Some(origin[1]),
-                _ => None,
-            })
-            .unwrap()
-    };
-    assert!((y("-Q3") - y("-K5")).abs() < 30.0 && y("-F1") > y("-Q3") + 100.0, "Q3 {} K5 {} F1 {}", y("-Q3"), y("-K5"), y("-F1"));
+    let mut again = Session::open(&dir).unwrap();
+    let w = again.cabinets().views[0].clone();
+    assert_eq!(w.list, list);
+    assert_eq!(kxmodel::cabinet::rails(&w).iter().map(|r| (r.first, r.count)).collect::<Vec<_>>(), vec![(1, counts[0]), (1 + counts[0], counts[1]), (1 + counts[0] + counts[1], counts[2])]);
+    // the box says the same: the entries in order, their number
+    let p = again.project().unwrap();
+    let bx = p.main.section("CABINET").unwrap().records().find(|r| r.head_value().trim() == "3E2").unwrap();
+    assert_eq!(bx.get_str("cnt").unwrap().trim(), "74");
+    let CabSlot::Device(first) = list[0] else { panic!("the list starts with a device") };
+    assert_eq!(bx.lines.iter().find(|l| l.key() == b"sym").unwrap().value_str().trim(), first.as_i64().to_string());
+    // a list for a rail count the view does not have is refused and changes nothing
+    assert!(again.apply_cabinet(&CabinetEdit::SetList { place: "3E2".into(), list: list.clone(), counts: vec![1] }).is_err());
+    assert!(again.apply_cabinet(&CabinetEdit::SetList { place: "9X9".into(), list, counts }).is_err());
+    assert_eq!(again.cabinets().views[0], w);
 }
 
 #[test]
-fn new_cabinet_view_in_a_project_without_one() {
-    use kxewf::session::Session;
-    let Some((_base, dir)) = setup("cabnew") else { return };
+fn the_dimensions_of_a_type_are_written_into_types() {
+    use kxmodel::{CabType, CabinetEdit};
+    let (_base, dir) = setup("cabtype").expect("Schema_A3 in vendor/");
     let mut s = Session::open(&dir).unwrap();
-    let libs = libs();
-    let housing = libs.iter().find_map(|l| l.find("ESA003")).and_then(|f| SymbolFile::load(&f).ok()).unwrap();
-    // an Ort with a view exists already
-    let form = vendor().join("MacSchema_Data/Formulare/A3-Formular_1.ewp");
-    assert!(s.add_cabinet_view(30, &form, "Schaltkasten", "3E2", &housing).is_err());
-    // a second cabinet: devices of +3E2 are not moved, the new box stays empty
-    let r = s.add_cabinet_view(30, &form, "Schaltkasten +9Z", "9Z", &housing).unwrap();
-    assert!(r.added.is_empty(), "{r:?}");
-    assert_eq!(s.cabinet_orts(), vec!["3E2".to_string(), "9Z".to_string()]);
-    let layout = s.cabinet_layout("9Z").unwrap();
-    assert_eq!(layout.len(), 3, "the housing brings its three rails");
-    assert!((layout[0].length_mm - 440.0).abs() < 0.5, "{}", layout[0].length_mm);
+    let new = CabType { typ: "XYZ-1".into(), width: 54.5, height: 90.0, mounting: "A-B".into(), picture: Some("ETX001".into()) };
+    s.apply_cabinet(&CabinetEdit::SetType { typ: new.clone() }).unwrap();
+    let changed = CabType { width: 36.0, ..s.cabinets().typ("LC1D12P7").unwrap().clone() };
+    s.apply_cabinet(&CabinetEdit::SetType { typ: changed.clone() }).unwrap();
     s.save().unwrap();
-    verify(&dir, 0);
-    // the Work object looks like EWF's: same components as the sample, shifted by the position
-    let mut s2 = Session::open(&dir).unwrap();
-    s2.ensure_loaded(30).unwrap();
-    let work = s2.doc(30).unwrap().objects.iter().find(|o| o.raw_kind() == "Work").unwrap().clone();
-    let text: Vec<String> = work.rec.lines.iter().map(|l| String::from_utf8_lossy(&l.text).to_string()).collect();
-    assert!(text.contains(&"rect 76 1026 352 28".to_string()), "{text:?}");
-    assert!(text.contains(&"rect 68 1120 368 32".to_string()));
-    assert!(text.contains(&"ort 9Z".to_string()) && text.contains(&"scale 0.8".to_string()));
-    assert_eq!(text.iter().filter(|l| l.starts_with("comp ")).count(), 8);
-    // it is a device: tag and Sym exist
-    let p = Project::open(&dir).unwrap();
-    assert!(p.symbols().any(|r| r.get_str("kind").map(|k| k.trim() == "MCom_A").unwrap_or(false) && r.get_str("box").is_some() && r.get_str("sign").map(|s| s.trim() == "ESA003").unwrap_or(false)));
-    // and it is drawn
-    let arts = load_articles(&vendor().join("MacSchema_Data/Artikeldaten"));
-    let lookup = move |id: &str| libs.iter().find_map(|l| l.find(id)).and_then(|f| SymbolFile::load(&f).ok());
-    let lists = ProjectLists::new(&p, &arts).with_symbols(&lookup);
-    let items = doc_items_with(&p.load_page(30).unwrap(), &(), &lists);
-    assert!(!items.iter().any(|i| matches!(&i.prim, Prim::Placeholder { .. })));
-    assert!(items.iter().filter(|i| matches!(&i.prim, Prim::Path { .. })).count() > 40);
-}
-
-#[test]
-fn rebuilt_view_places_all_devices_sensibly() {
-    use kxewf::session::Session;
-    let Some((_base, dir)) = setup("cabrebuild") else { return };
-    let mut s = Session::open(&dir).unwrap();
-    let libs = libs();
-    let housing = libs.iter().find_map(|l| l.find("ESA003")).and_then(|f| SymbolFile::load(&f).ok()).unwrap();
-    // remove the existing view: Work object of page 18 and the box of +3E2
-    s.ensure_loaded(18).unwrap();
-    let wi = s.doc(18).unwrap().objects.iter().position(|o| o.raw_kind() == "Work").unwrap();
-    s.delete_objects_slots(18, &[wi]);
-    {
-        let p = s.project_mut().unwrap();
-        let sec = p.main_mut().section_mut("CABINET").unwrap();
-        sec.entries.retain(|e| !matches!(e, kxewf::raw::Entry::Record(r) if r.head_value().trim() == "3E2"));
-        sec.set_count(0);
-    }
-    assert!(s.cabinet_orts().is_empty());
-    let form = vendor().join("MacSchema_Data/Formulare/A3-Formular_1.ewp");
-    let r = s.add_cabinet_view(31, &form, "Schaltkasten", "3E2", &housing).unwrap();
-    let tags: Vec<&str> = r.added.iter().map(|a| a.0.as_str()).collect();
-    for t in ["Q3", "F1", "F2", "K5", "K1", "K2", "K3", "K4", "X1"] {
-        assert!(tags.contains(&t), "{t} not placed: {tags:?}");
-    }
-    let layout = s.cabinet_layout("3E2").unwrap();
-    // terminals stand together, contactors together
-    let rail_of = |t: &str| layout.iter().position(|r| r.groups.iter().any(|g| g.tag == t)).unwrap();
-    assert_eq!(rail_of("K1"), rail_of("K4"));
-    assert_eq!(rail_of("K1"), rail_of("K5"));
-    assert_ne!(rail_of("X1"), rail_of("K1"), "terminals on their own rail");
-    assert!(layout.iter().all(|r| r.used_mm() <= r.length_mm + 0.01), "{:?}", layout.iter().map(|r| r.used_mm()).collect::<Vec<_>>());
-    s.save().unwrap();
-    verify(&dir, 0);
-}
-
-#[test]
-fn every_housing_of_the_library_works() {
-    use kxewf::session::Session;
-    let libs = libs();
-    let mut housings: Vec<(String, SymbolFile)> = Vec::new();
-    for l in &libs {
-        for id in ["ESA001", "ESA002", "ESA003", "ESA004", "ESA005", "ESA006"] {
-            if let Some(f) = l.find(id) {
-                if let Ok(sf) = SymbolFile::load(&f) {
-                    housings.push((id.to_string(), sf));
-                }
-            }
-        }
-    }
-    println!("{:?}", housings.iter().map(|h| (h.0.clone(), h.1.name(), h.1.kind(), h.1.frame())).collect::<Vec<_>>());
-    for (id, h) in housings.iter().filter(|h| h.1.kind().trim() == "MCom_A") {
-        let Some((_base, dir)) = setup(&format!("cabh{id}")) else { return };
-        let mut s = Session::open(&dir).unwrap();
-        let form = vendor().join("MacSchema_Data/Formulare/A3-Formular_1.ewp");
-        let r = s.add_cabinet_view(40, &form, "Schaltkasten", "7Q", h);
-        println!("{id} {} -> {:?}", h.name(), r.as_ref().map(|u| u.added.len()));
-        if id == "ESA001" {
-            let e = r.unwrap_err();
-            assert!(e.contains("zu gross"), "{e}");
-            assert_eq!(s.cabinet_orts(), vec!["3E2".to_string()], "nothing was created");
-            continue;
-        }
-        assert!(r.is_ok(), "{id}: {r:?}");
-        assert!(!s.cabinet_layout("7Q").unwrap().is_empty());
-        s.save().unwrap();
-        verify(&dir, 0);
-    }
-}
-
-#[test]
-fn geometry_and_placing_at_a_position() {
-    use kxewf::session::{CabMove, Session};
-    let Some((_base, dir)) = setup("cabgeo") else { return };
-    let mut s = Session::open(&dir).unwrap();
-    let libs = libs();
-    s.symbol_lookup = Some(std::sync::Arc::new(move |id: &str| libs.iter().find_map(|l| l.find(id)).and_then(|f| SymbolFile::load(&f).ok())));
-    s.ensure_loaded(18).unwrap();
-    let g = s.cabinet_geometry(18);
-    assert_eq!(g.len(), 1);
-    let g = &g[0];
-    assert_eq!(g.ort, "3E2");
-    assert_eq!(g.rails.len(), 3);
-    let q3 = g.devices.iter().find(|d| d.tag == "Q3").unwrap();
-    // measured on the preview: Q3 starts at the rail start, 45 mm = 36 pt wide, 89 mm = 71.2 pt high
-    assert!((q3.rect[0] - 304.0).abs() < 1.5 && (q3.rect[2] - q3.rect[0] - 36.0).abs() < 0.5 && (q3.rect[3] - q3.rect[1] - 71.2).abs() < 0.5, "{:?}", q3.rect);
-    assert_eq!(q3.rail, 0);
-    assert_eq!(g.devices.iter().find(|d| d.tag == "K2").unwrap().rail, 1);
-    // the neutral disconnector is a sub device of F2
-    let f2: Vec<_> = g.devices.iter().filter(|d| d.tag == "F2").collect();
-    assert_eq!(f2.len(), 2);
-    assert_eq!(f2[0].master, f2[1].master);
-    // put K4 as the second device of rail 1, then Q3 to the end of rail 3 and back to the front of rail 1
-    let k4 = g.devices.iter().find(|d| d.tag == "K4").unwrap().master;
-    let tags = |s: &mut Session| -> Vec<Vec<String>> { s.cabinet_layout("3E2").unwrap().iter().map(|r| r.groups.iter().map(|g| g.tag.clone()).collect()).collect() };
-    s.move_cabinet_device("3E2", k4, CabMove::ToRailAt(0, 1)).unwrap();
-    assert_eq!(tags(&mut s)[0], vec!["Q3", "K4", "F1", "F2"]);
-    s.move_cabinet_device("3E2", k4, CabMove::ToRailAt(0, 0)).unwrap();
-    assert_eq!(tags(&mut s)[0], vec!["K4", "Q3", "F1", "F2"]);
-    // same rail: Q3 behind F1 (counting without Q3 itself)
-    let q3m = g.devices.iter().find(|d| d.tag == "Q3").unwrap().master;
-    s.move_cabinet_device("3E2", q3m, CabMove::ToRailAt(0, 2)).unwrap();
-    assert_eq!(tags(&mut s)[0], vec!["K4", "F1", "Q3", "F2"]);
-    // far behind the end: the end
-    s.move_cabinet_device("3E2", q3m, CabMove::ToRailAt(0, 99)).unwrap();
-    assert_eq!(tags(&mut s)[0], vec!["K4", "F1", "F2", "Q3"]);
-    s.save().unwrap();
-    verify(&dir, 0);
+    let mut again = Session::open(&dir).unwrap();
+    let c = again.cabinets();
+    assert_eq!(c.typ("XYZ-1"), Some(&new));
+    assert_eq!(c.typ("LC1D12P7"), Some(&changed));
+    assert!(again.apply_cabinet(&CabinetEdit::SetType { typ: CabType { typ: " ".into(), ..new } }).is_err());
 }

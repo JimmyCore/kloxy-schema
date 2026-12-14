@@ -409,6 +409,14 @@ impl Book for Project {
         self.break_points_now()
     }
 
+    fn cabinets(&mut self) -> kxmodel::Cabinets {
+        self.cabinets_now()
+    }
+
+    fn apply_cabinet(&mut self, edit: &kxmodel::CabinetEdit) -> Result<(), EditError> {
+        self.apply_cabinet_edit(edit)
+    }
+
     fn sheet_of(&self, number: i64) -> Option<SheetId> {
         self.sheet_numbered(number)
     }

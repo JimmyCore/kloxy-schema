@@ -384,7 +384,7 @@ pub(super) fn set_text(f: &mut SheetFile, reg: &mut Register, m: &Sheet, text: E
 /// sheet shows it afterwards ([`show_tags`]). Plant and place come from the sheet; a tag another device has is refused,
 /// a break may carry the tag of its source.
 pub(super) fn rename_device(reg: &mut Register, m: &Sheet, device: ElementId, input: &str) -> Result<(), EditError> {
-    let pid = m.device_of(device).and_then(|d| d.placement).ok_or(EditError::WrongElement(device, "kein Teil eines Geräts"))?.as_i64();
+    let pid = m.tagged_placement_of(device).ok_or(EditError::WrongElement(device, "kein Teil eines Geräts"))?.as_i64();
     let (plant, place, tag) = parse_tag(input, reg.rule);
     if plant.is_some() || place.is_some() {
         return Err(EditError::Refused("Anlage und Ort kommen vom Blatt; umbenennen ändert nur das Kennzeichen.".into()));
@@ -429,6 +429,17 @@ pub(super) fn show_tags(folder: &mut crate::Folder, ids: &[i64]) {
         let Ok(f) = folder.sheet(id) else { continue };
         let (page_plant, page_place) = (f.head.plant.clone(), f.head.place.clone());
         for item in f.items.iter_mut() {
+            // the tag text of a device outside a device group (a cabinet housing)
+            let loose = match &*item {
+                Item::DeviceText { field, placement: Some(p), text, .. } if field == "tag" && !text.trim().is_empty() => {
+                    shows.get(p).and_then(|id| devices.get(id)).map(|(tag, plant, place)| shown_tag(rule, tag, plant, place, &page_plant, &page_place)).filter(|shown| shown != text)
+                }
+                _ => None,
+            };
+            if let Some(shown) = loose {
+                put_free_text(item, &shown);
+                continue;
+            }
             let Item::Device(d) = item else { continue };
             let Some((tag, plant, place)) = d.placement.and_then(|p| shows.get(&p)).and_then(|id| devices.get(id)) else { continue };
             let shown = shown_tag(rule, tag, plant, place, &page_plant, &page_place);
