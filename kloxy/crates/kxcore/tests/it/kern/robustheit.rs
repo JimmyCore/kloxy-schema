@@ -506,7 +506,13 @@ fn a_list_sheet_and_its_entry_in_the_project_file_are_one_step_that_saving_write
     let (mut w, _p) = open_a3("table-sidecar-warn");
     assert!(w.doc.kp.is_none(), "frisch geöffnet ohne Projektdatei");
     let n0 = pages(&w).len();
-    let spec = kxewf::session::tables::TableSpec { title: "Bauteilliste".into(), headers: vec!["Typ".into(), "Anz.".into()], widths: vec![3.0, 1.0], rows: vec![vec!["LC1D32".into(), "2".into()]] };
+    let spec = kxewf::session::tables::TableSpec {
+        title: "Bauteilliste".into(),
+        headers: vec!["Typ".into(), "Anz.".into()],
+        widths: vec![3.0, 1.0],
+        rows: vec![vec!["LC1D32".into(), "2".into()]],
+        ..Default::default()
+    };
     let sidecar = kxsdk::project::sidecar::sidecar_path(w.doc.path.as_ref().unwrap());
     let o = w.list_write_table("parts", &spec).expect("schreiben");
     assert!(!o.message.contains("Warnung"), "{}", o.message);
@@ -527,7 +533,13 @@ fn a_list_sheet_and_its_entry_in_the_project_file_are_one_step_that_saving_write
 fn listenblatt_ohne_anlagenmodell_leert_beim_rueckgaengig_die_vorgaben_nicht() {
     let (mut w, _p) = open_a3("table-kp-none");
     assert!(w.doc.kp.is_none(), "frisch geöffnet ohne Projektdatei");
-    let spec = kxewf::session::tables::TableSpec { title: "Bauteilliste".into(), headers: vec!["Typ".into(), "Anz.".into()], widths: vec![3.0, 1.0], rows: vec![vec!["LC1D32".into(), "2".into()]] };
+    let spec = kxewf::session::tables::TableSpec {
+        title: "Bauteilliste".into(),
+        headers: vec!["Typ".into(), "Anz.".into()],
+        widths: vec![3.0, 1.0],
+        rows: vec![vec!["LC1D32".into(), "2".into()]],
+        ..Default::default()
+    };
     let n0 = pages(&w).len();
     w.list_write_table("parts", &spec).expect("schreiben");
     let (kinds, anl, prof) = {

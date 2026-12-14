@@ -8,9 +8,9 @@ use crate::out::out;
 use crate::workspace::{Document, Workspace};
 use kxdocs::evaluations::{self as ev, PartsOverview};
 use kxdocs::lists::{self, ListData};
-use kxewf::session::tables::TableSpec;
+use kxmodel::table::TableSpec;
 use kxproject::fields::Subject;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 impl Workspace {
     /// Writes the parts list as a table sheet into the schema (replaces the sheet of the last run). One undo step.
@@ -27,8 +27,15 @@ impl Document {
     }
 
     /// Table sheet of the parts list (all cabinets one below the other).
-    pub fn parts_table_spec(&self, src: &ArtSources) -> Result<TableSpec, String> {
-        ev::parts_table_spec(self.eval_session()?, self.kp.as_ref(), &src.paths())
+    pub fn parts_table_spec(&mut self, src: &ArtSources) -> Result<TableSpec, String> {
+        if self.session.is_some() {
+            return ev::parts_table_spec(self.eval_session()?, self.kp.as_ref(), &src.paths());
+        }
+        let d = self.model_data(lists::shipped_def("bauteile").expect("the parts list is shipped"), &src.paths())?;
+        if d.rows.is_empty() {
+            return Err("Keine Geräte im Projekt.".into());
+        }
+        Ok(d.table_spec())
     }
 
     /// Writes an evaluation as CSV (semicolon, UTF-8 with BOM). Returns the number of data rows.
@@ -59,7 +66,7 @@ impl Document {
     }
 
     /// A list or evaluation on a kloxy schematic: those over devices, cables, sheets, cable cores and connections read
-    /// the model. Those over terminals, sheet functions and data points need the EWF session.
+    /// the model. Those over terminals and sheet functions need the EWF session.
     pub(crate) fn model_data(&mut self, def: &lists::ListDef, paths: &kxdocs::articles::ArtPaths) -> Result<ListData, String> {
         if !self.has_project() {
             return Err(ev::NOT_A_PROJECT.into());
@@ -91,6 +98,10 @@ impl Document {
                 let pot = self.potentials()?;
                 lists::conductor_records(&kxmodel::wirelist::connections(&pot, &|p, page| self.tag_of(p, page), &lists::numbering(kp.as_ref())))
             }
+            Subject::DataPoint => {
+                let patterns = kxplant::io::patterns_of(&self.plc_record().controllers);
+                lists::data_point_records(&self.data_points(&patterns)?, kp.as_ref())
+            }
             _ => return Err(crate::commands::EWF_ONLY.into()),
         };
         Ok(lists::run(def, &recs))
@@ -98,25 +109,48 @@ impl Document {
 }
 
 /// `eval.list` (evaluations, command line): `art=<id>` shows an evaluation as a message (row count, columns),
-/// `art=<id>;csv=<file>` writes the CSV, `art=bauteile;blatt=ja` the table sheet. Without arguments the kinds.
+/// `art=<id>;csv=<file>` writes the CSV, `xlsx=<file>` the Excel file, `pdf=<file>` the PDF, `blatt=ja` the table sheet. Without arguments the kinds.
 pub fn eval_command(w: &mut Workspace, arg: Option<&str>) -> crate::commands::CommandOut {
     let args = parse_args(arg);
     let get = |keys: &[&str]| args.iter().find(|(k, _)| keys.contains(&k.as_str())).map(|(_, v)| v.clone());
     let src = ArtSources { articles_dir: get(&["artikeldaten"]).map(Into::into), company_dir: get(&["firma"]).map(Into::into), catalog_dir: None };
     let Some(id) = get(&["art", "liste"]).or_else(|| args.iter().find(|(k, _)| k.is_empty()).map(|(_, v)| v.clone())) else {
         let list: Vec<String> = kxdocs::evaluations::eval_kinds().iter().map(|k| format!("{} ({})", k.title, k.id)).collect();
-        return out(w, true, format!("Auswertungen: {}. Mit art=<Id>, dazu csv=<Datei> oder (Bauteilliste) blatt=ja.", list.join(", ")), vec![]);
+        return out(w, true, format!("Auswertungen: {}. Mit art=<Id>, dazu csv=<Datei>, xlsx=<Datei>, pdf=<Datei> oder blatt=ja.", list.join(", ")), vec![]);
     };
     let id = id.to_lowercase();
+    // calls of the AI: files only in the allowed folders
+    if crate::docs::projdata::ai_origin() {
+        for key in ["pdf", "xlsx", "csv", "ziel", "datei", "form", "formular"] {
+            if let Some(p) = get(&[key]).filter(|p| !p.trim().is_empty()) {
+                if let Err(e) = crate::docs::projdata::path_allowed(w, Path::new(p.trim())) {
+                    return out(w, false, e, vec![]);
+                }
+            }
+        }
+    }
     if get(&["blatt"]).map(|v| matches!(v.to_lowercase().as_str(), "ja" | "j" | "1" | "true")).unwrap_or(false) {
-        if id != "bauteile" {
-            return out(w, false, "Als Tabellenblatt lässt sich nur die Bauteilliste schreiben (art=bauteile).", vec![]);
+        if id == "bauteile" {
+            return match w.parts_write_sheet(&src) {
+                Ok(o) => out(w, true, o.message, o.changed),
+                Err(e) => out(w, false, e, vec![]),
+            };
         }
-        if w.doc.session.is_none() {
-            return out(w, false, crate::commands::EWF_ONLY, vec![]);
-        }
-        return match w.parts_write_sheet(&src) {
+        return match w.list_write(&id) {
             Ok(o) => out(w, true, o.message, o.changed),
+            Err(e) => out(w, false, e, vec![]),
+        };
+    }
+    let form = get(&["form", "formular"]).map(PathBuf::from);
+    if let Some(to) = get(&["pdf"]) {
+        return match w.doc.list_export_pdf(&id, Path::new(&to), form.as_deref()) {
+            Ok(n) => out(w, true, format!("{n} Zeilen → {to}"), vec![]),
+            Err(e) => out(w, false, e, vec![]),
+        };
+    }
+    if let Some(to) = get(&["xlsx"]) {
+        return match w.doc.list_export_xlsx(std::slice::from_ref(&id), Path::new(&to)) {
+            Ok(n) => out(w, true, format!("{n} Zeilen → {to}"), vec![]),
             Err(e) => out(w, false, e, vec![]),
         };
     }

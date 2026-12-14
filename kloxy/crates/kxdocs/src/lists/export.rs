@@ -1,7 +1,7 @@
 //! Lists as table sheets, CSV and Excel.
 
 use super::data::{designation, ListData};
-use kxewf::session::tables::TableSpec;
+use kxmodel::table::TableSpec;
 use kxsdk::project::sidecar::KProject;
 use std::path::Path;
 
@@ -9,7 +9,13 @@ use std::path::Path;
 pub fn device_spec(d: &ListData, plant: Option<&KProject>) -> TableSpec {
     // description of the device, else the name of the symbol
     let rows: Vec<Vec<String>> = d.rows.iter().map(|r| vec![designation(plant, &r[1], &r[2], &r[0]), if r[3].is_empty() { r[6].clone() } else { r[3].clone() }, r[4].clone(), r[5].clone()]).collect();
-    TableSpec { title: "Geräteliste".into(), headers: ["Kennzeichen", "Bezeichnung", "Artikel", "Lage"].iter().map(|s| s.to_string()).collect(), widths: vec![3.0, 4.0, 2.5, 1.5], rows }
+    TableSpec {
+        title: "Geräteliste".into(),
+        headers: ["Kennzeichen", "Bezeichnung", "Artikel", "Lage"].iter().map(|s| s.to_string()).collect(),
+        widths: vec![3.0, 4.0, 2.5, 1.5],
+        rows,
+        output: d.table_output(),
+    }
 }
 
 /// Table sheet of the I/O list.
@@ -17,7 +23,8 @@ pub fn io_spec(d: ListData) -> Result<TableSpec, String> {
     if d.rows.is_empty() {
         return Err("Keine Datenpunkte gefunden. Steuergeräte (DDC/SPS) müssen im Projekt benannt sein.".into());
     }
-    Ok(TableSpec { title: "E/A-Liste".into(), headers: d.headers, widths: d.widths, rows: d.rows })
+    let output = d.table_output();
+    Ok(TableSpec { title: "E/A-Liste".into(), headers: d.headers, widths: d.widths, rows: d.rows, output })
 }
 
 /// The list as CSV text (semicolon, UTF-8 with BOM, for Excel).

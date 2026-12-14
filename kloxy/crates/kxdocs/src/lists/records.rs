@@ -237,10 +237,15 @@ fn terminals(s: &Session) -> Vec<Record> {
 }
 
 fn data_points(s: &Session, pot: &Potentials, src: Sources) -> Vec<Record> {
-    s.data_points_with(pot, &io_patterns(src.plant))
+    data_point_records(&s.data_points_with(pot, &io_patterns(src.plant)), src.plant)
+}
+
+/// One record per data point, as the lists over data points read it.
+pub fn data_point_records(points: &[kxmodel::datapoints::DataPoint], plant: Option<&KProject>) -> Vec<Record> {
+    points
         .iter()
         .map(|p| {
-            let mut r = super::data::io_record(src.plant, &super::data::IoEntry::from(p));
+            let mut r = super::data::io_record(plant, &super::data::IoEntry::from(p));
             r.text("location.code", &p.ort).text("device.description", &p.device_name).text("terminals", p.terminals.join(", "));
             r
         })

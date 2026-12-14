@@ -359,7 +359,13 @@ fn table_sheet_is_written_replaced_and_undone() {
     let r = lists::lists(&mut w, Some("schreiben=geraete"));
     assert!(r.ok && !r.changed.is_empty(), "{}", r.message);
     // a parts list: the rows come from outside
-    let spec = kxewf::session::tables::TableSpec { title: "Bauteilliste".into(), headers: vec!["Typ".into(), "Anz.".into()], widths: vec![3.0, 1.0], rows: vec![vec!["LC1D32".into(), "2".into()]] };
+    let spec = kxewf::session::tables::TableSpec {
+        title: "Bauteilliste".into(),
+        headers: vec!["Typ".into(), "Anz.".into()],
+        widths: vec![3.0, 1.0],
+        rows: vec![vec!["LC1D32".into(), "2".into()]],
+        ..Default::default()
+    };
     let o = w.list_write_table("parts", &spec).unwrap();
     assert_eq!(o.rows, 1);
 }

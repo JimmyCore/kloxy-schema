@@ -1,12 +1,13 @@
 //! The data of a list: header, widths, rows and what each row points at.
 
-use super::def::{shipped_def, ListDef};
+use super::def::{shipped_def, ListDef, Output};
 use super::edit::ListField;
 use super::engine::{run, Record};
 use super::kinds::{kind_by_id, NOT_A_PROJECT};
 use super::records::{needs_potentials, records, Sources};
 use crate::articles::ArtPaths;
 use kxewf::session::Session;
+use kxmodel::table::{TableOutput, TableSpec};
 use kxmodel::{Devices, PlacementId, TagId};
 use kxproject::fields::Subject;
 use kxsdk::project::sidecar::KProject;
@@ -24,6 +25,40 @@ pub struct ListData {
     pub refs: Vec<RowRef>,
     /// per column what can be edited in it (empty: nothing)
     pub edit: Vec<Option<ListField>>,
+    /// how the rows go onto sheets, as the definition says
+    #[serde(skip_serializing_if = "is_default_output")]
+    pub output: Output,
+    /// the rows (by place in `rows`) where a new sheet starts
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub page_breaks: Vec<usize>,
+}
+
+fn is_default_output(o: &Output) -> bool {
+    *o == Output::default()
+}
+
+impl ListData {
+    /// How the rows go onto sheets.
+    pub fn table_output(&self) -> TableOutput {
+        TableOutput { page_breaks: self.page_breaks.clone(), reserve_rows: self.output.reserve_rows, repeat_header: !self.output.header_once }
+    }
+
+    /// The list as a table of sheets: the columns the definition names for a sheet (else all), the rows, the page breaks.
+    pub fn table_spec(&self) -> TableSpec {
+        let cols: Vec<(usize, f64)> = if self.output.sheet_columns.is_empty() {
+            (0..self.headers.len()).map(|c| (c, self.widths.get(c).copied().unwrap_or(1.0))).collect()
+        } else {
+            self.output.sheet_columns.iter().filter(|s| s.column < self.headers.len()).map(|s| (s.column, s.width)).collect()
+        };
+        let pick = |r: &Vec<String>| cols.iter().map(|(c, _)| r.get(*c).cloned().unwrap_or_default()).collect();
+        TableSpec {
+            title: self.title.clone(),
+            headers: cols.iter().map(|(c, _)| self.headers[*c].clone()).collect(),
+            widths: cols.iter().map(|(_, w)| *w).collect(),
+            rows: self.rows.iter().map(pick).collect(),
+            output: self.table_output(),
+        }
+    }
 }
 
 /// Where a row points: its devices (main device first) and the sheet of the first; the device or cable the row is,

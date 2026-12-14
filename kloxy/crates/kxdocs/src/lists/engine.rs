@@ -299,7 +299,10 @@ pub fn run(def: &ListDef, records: &[Record]) -> ListData {
         edit: def.columns.iter().map(|c| subject.and_then(|s| editable(s, &c.value))).collect(),
         ..Default::default()
     };
+    out.output = def.output.clone().unwrap_or_default();
     let with_refs = records.iter().any(|r| !r.syms.is_empty() || r.tag.is_some());
+    let break_on = def.output.as_ref().and_then(|o| o.page_break.as_ref());
+    let mut last_break: Option<String> = None;
     let mut i = 0;
     let mut pos = 0;
     while i < rows.len() {
@@ -312,6 +315,13 @@ pub fn run(def: &ListDef, records: &[Record]) -> ListData {
         };
         for row in &rows[i..end] {
             pos += 1;
+            if let Some(v) = break_on {
+                let key = row.key(v);
+                if last_break.as_ref().is_some_and(|k| *k != key) {
+                    out.page_breaks.push(out.rows.len());
+                }
+                last_break = Some(key);
+            }
             out.rows.push(def.columns.iter().map(|c| cell(row.raw(&c.value, pos), &c.format)).collect());
             if with_refs {
                 let mut syms: Vec<PlacementId> = Vec::new();

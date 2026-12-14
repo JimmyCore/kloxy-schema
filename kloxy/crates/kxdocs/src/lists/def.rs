@@ -27,6 +27,40 @@ pub struct ListDef {
     /// a total row after the rows that share the first `by` group values
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub subtotal: Option<Subtotal>,
+    /// how the rows go onto sheets (table sheet, PDF)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub output: Option<Output>,
+}
+
+/// How a list goes onto sheets: where a new sheet starts, rows kept free, the header and the columns a sheet has room for.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Output {
+    /// a new sheet starts where this value changes from one row to the next
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub page_break: Option<Value>,
+    /// rows kept free at the end of every sheet
+    #[serde(skip_serializing_if = "is_zero")]
+    pub reserve_rows: usize,
+    /// the header on the first sheet only; otherwise on every sheet
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub header_once: bool,
+    /// the columns a sheet shows, in this order; empty: all columns as the list has them
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub sheet_columns: Vec<SheetColumn>,
+}
+
+/// A column of a table sheet: which column of the list, and how wide.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SheetColumn {
+    pub column: usize,
+    /// relative width
+    #[serde(default = "one")]
+    pub width: f64,
+}
+
+fn is_zero(n: &usize) -> bool {
+    *n == 0
 }
 
 /// What a cell shows, read from the records of its row.
@@ -235,6 +269,7 @@ impl ListDef {
         let mut out: Vec<&str> = self.filter.iter().map(|c| c.path.as_str()).collect();
         out.extend(self.group.iter().flat_map(Value::paths));
         out.extend(self.sort.iter().flat_map(|s| s.value.paths()));
+        out.extend(self.output.iter().filter_map(|o| o.page_break.as_ref()).flat_map(Value::paths));
         for c in &self.columns {
             out.extend(c.value.paths());
             if let Some(Total::RowsWithout { path, .. }) = &c.total {
