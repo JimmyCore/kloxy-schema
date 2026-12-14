@@ -1,6 +1,6 @@
 ---
 title: Where the project settings of an EWF header and the symbols embedded in a project live on kloxy
-status: open
+status: accepted
 ---
 
 ## Context
@@ -32,3 +32,9 @@ Option 1 for the settings (the header values are real project data that must sur
 
 Until decided, a twin shows the settings dialog empty and refuses to change it, and the import from the project finds
 no symbols.
+
+## Decision
+
+Settings: the project settings go into the settings registry (the project layer of the registry owns the record; the adapter
+maps the EWF header to and from it). The dialog is not part of the switch. Symbols: option 2, the import takes the
+definitions of the project only.
