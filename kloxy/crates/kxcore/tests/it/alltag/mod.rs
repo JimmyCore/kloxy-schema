@@ -2,5 +2,7 @@
 //! look into the EWF project the twin writes back to.
 
 mod hilfe;
+mod connect;
+mod feeder;
 mod sheet;
 mod typical;

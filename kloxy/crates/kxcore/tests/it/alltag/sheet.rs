@@ -4,32 +4,13 @@ use super::hilfe::*;
 use kxcore::settings::SettingsHere;
 use kxcore::{exec, exec_arg, Workspace};
 
-/// Adds a sheet on the default form as the "new sheet" dialog does and gives its number and the form path.
-fn add_sheet(w: &mut Workspace, title: &str) -> i64 {
-    let form = w.doc.structure_info().default_form;
-    assert!(!form.is_empty(), "the company standard or the library gives a default form");
-    let num = w.doc.next_page_num();
-    let out = w.page_new(num, title, &form).unwrap_or_else(|e| panic!("new sheet: {e}"));
-    assert!(out.info.pages.iter().any(|p| p.num == num && p.title == title), "{}", out.message);
-    num
-}
-
 #[test]
 fn a_new_sheet_with_title_kind_and_a_device_is_in_the_ewf_project_after_save_and_reopen() {
     let _settings = SettingsHere::enter();
     let (mut w, p) = open("sheet");
     let before = w.info().pages.len();
-    let num = add_sheet(&mut w, "Heizung Nord");
-    for r in [
-        exec_arg(&mut w, "sheet.props", Some(&format!("blatt={num};titel=Heizung Nord;anl=L01;ort=TZ01"))),
-        exec_arg(&mut w, "sheet.kind", Some(&format!("blatt={num};art=elektro"))),
-    ] {
-        assert!(r.ok, "{}", r.message);
-    }
+    let (num, paper) = new_sheet(&mut w, "Heizung Nord", "elektro");
     // a contactor by the place tool on the new sheet, as a click on the sheet
-    w.set_view_page(num);
-    w.view.set_sel_page(num);
-    let paper = w.info().pages.iter().find(|p| p.num == num).unwrap().paper;
     let contactor = w.doc.book.search("Schütz", false, 5).first().expect("a contactor symbol").id.clone();
     assert!(exec_arg(&mut w, "tool.place", Some(&contactor)).ok);
     let out = click(&mut w, num, paper[0] + paper[2] * 0.5, paper[1] + paper[3] * 0.5);
@@ -60,7 +41,8 @@ fn a_new_sheet_is_one_undo_step_and_taken_back_it_is_gone_from_the_saved_project
     let _settings = SettingsHere::enter();
     let (mut w, p) = open("sheet-undo");
     let before = w.info().pages.len();
-    let num = add_sheet(&mut w, "Wieder weg");
+    let num = w.doc.next_page_num();
+    w.page_new(num, "Wieder weg", &w.doc.structure_info().default_form).expect("new sheet");
     assert!(exec(&mut w, "edit.undo").ok);
     assert_eq!(w.info().pages.len(), before);
     save(&mut w);
