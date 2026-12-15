@@ -321,16 +321,23 @@ pub fn write_back_with(project: &mut Project, link: &mut EwfLink, lookup: Option
     } else {
         link.ewf_prints = fingerprints(&mut s);
     }
-    if let Some(w) = &sidecar {
-        w.save()?;
-    }
+    // The project file beside the EWF project is written after it. When that fails the EWF files stay as they are written,
+    // and the link says so: the twin still counts as ahead, so the next save writes the project file again instead of
+    // finding the EWF project changed from outside.
+    let mut failed = sidecar.as_ref().and_then(|w| w.save().err());
     // the plant model goes with the ids the saved project has
     let target = fresh_session.as_ref().unwrap_or(&s);
     let (model, left) = plant_for(project, &link.ids, target);
-    plant::save(&ewf, target, model)?;
-    link.plant = true;
+    if failed.is_none() {
+        failed = plant::save(&ewf, target, model).err();
+    }
     losses.extend(left);
     link.hashes = hash_files(&ewf)?;
+    if let Some(e) = failed {
+        link.write(&kxs)?;
+        return Err(e);
+    }
+    link.plant = true;
     link.twin_hashes = hash_twin(&kxs);
     link.wide = WidePrints::of(project);
     link.write(&kxs)?;
