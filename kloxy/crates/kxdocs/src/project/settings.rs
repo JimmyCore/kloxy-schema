@@ -2,7 +2,6 @@
 
 use kxewf::project::Project;
 use kxewf::session::designation::Profile;
-use kxewf::session::Session;
 use kxsdk::project::sidecar::KProject;
 use serde::Serialize;
 
@@ -45,59 +44,30 @@ pub struct ProjectSettings {
     pub tag_cables_serial: bool,
 }
 
-/// Settings of the project (header of `main.ewm`). Single sheets have none: then everything is empty.
-pub fn settings(s: Option<&Session>, kp: Option<&KProject>) -> ProjectSettings {
-    let profiles = Profile::ALL.iter().map(|p| (p.id().to_string(), p.name().to_string())).collect();
-    let Some(s) = s else {
-        return ProjectSettings {
-            is_project: false,
-            created: String::new(),
-            modified: String::new(),
-            header: Default::default(),
-            norm: String::new(),
-            tag_format: String::new(),
-            tag_mode: String::new(),
-            tag_prefix: false,
-            tag_upper: false,
-            tag_per_anl: false,
-            max_pages: 0,
-            options: vec![],
-            option_words: OPTION_WORDS.to_vec(),
-            hide: String::new(),
-            logo: String::new(),
-            tag_profile: String::new(),
-            tag_profiles: profiles,
-            tag_pattern: String::new(),
-            tag_reorder: false,
-            tag_split_strips: false,
-            tag_cables_serial: false,
-        };
-    };
-    let p = s.project();
-    let h = |k: &str| p.and_then(|p| p.header(k)).unwrap_or_default().trim().to_string();
-    let f = s.tag_format();
+/// The settings of a schematic that is no project: everything is empty.
+pub fn no_project_settings() -> ProjectSettings {
     ProjectSettings {
-        is_project: p.is_some(),
-        created: h("create"),
-        modified: h("modify"),
-        header: s.project_header(),
-        norm: h("norm"),
-        tag_format: h("bmk"),
-        tag_mode: f.mode,
-        tag_prefix: f.prefix,
-        tag_upper: f.upper,
-        tag_per_anl: f.per_anl,
-        max_pages: h("pages").parse().unwrap_or(0),
-        options: h("option").split_whitespace().map(str::to_string).collect(),
+        is_project: false,
+        created: String::new(),
+        modified: String::new(),
+        header: Default::default(),
+        norm: String::new(),
+        tag_format: String::new(),
+        tag_mode: String::new(),
+        tag_prefix: false,
+        tag_upper: false,
+        tag_per_anl: false,
+        max_pages: 0,
+        options: vec![],
         option_words: OPTION_WORDS.to_vec(),
-        hide: h("hide"),
-        logo: h("logo"),
-        tag_profile: kp.map(|k| k.tag_profile.clone()).filter(|t| !t.is_empty()).unwrap_or_else(|| s.tag_profile.id().to_string()),
-        tag_profiles: profiles,
-        tag_pattern: kp.map(|k| k.tag_pattern.clone()).unwrap_or_default(),
-        tag_reorder: kp.is_some_and(|k| k.tag_reorder),
-        tag_split_strips: kp.is_some_and(|k| k.tag_split_strips),
-        tag_cables_serial: kp.is_some_and(|k| k.tag_cables_serial),
+        hide: String::new(),
+        logo: String::new(),
+        tag_profile: String::new(),
+        tag_profiles: Profile::ALL.iter().map(|p| (p.id().to_string(), p.name().to_string())).collect(),
+        tag_pattern: String::new(),
+        tag_reorder: false,
+        tag_split_strips: false,
+        tag_cables_serial: false,
     }
 }
 
@@ -262,11 +232,6 @@ impl SettingsPlan {
     /// A header line of `main.ewm` changes.
     pub fn header_differs(&self, p: &Project) -> bool {
         self.header.iter().any(|(k, v)| p.header(k).unwrap_or_default().trim() != v.trim())
-    }
-
-    /// The tag profile changes (in the session or in the sidecar).
-    pub fn profile_differs(&self, s: &Session, kp: Option<&KProject>) -> bool {
-        self.profile.as_ref().is_some_and(|id| s.tag_profile.id() != id.as_str() || kp.map(|k| k.tag_profile != *id).unwrap_or(true))
     }
 
     /// The path rule in the sidecar changes.

@@ -1,9 +1,7 @@
 //! Which list sheets a project has and whether their rows suffice.
 
 use super::kinds::{kind_of, list_kinds};
-use kxewf::session::Session;
 use kxmodel::ListOf;
-use kxsdk::project::sidecar::KProject;
 use serde::Serialize;
 
 /// A list object on a sheet.
@@ -50,23 +48,6 @@ pub struct ListOverview {
     pub stats: Vec<FamilyStat>,
 }
 
-/// How many entries a family has in the project (same rules as `refresh_lists`).
-fn entries_needed(s: &Session, family: &str) -> Option<usize> {
-    let p = s.project()?;
-    Some(match family {
-        "Pge" => p.pages.len(),
-        "Stk" => p.main.section("TYPES").map(|t| t.records().filter(|r| r.get_str("cnt").and_then(|v| v.trim().parse::<i64>().ok()).unwrap_or(0) > 0).count()).unwrap_or(0),
-        "Kle" => p.main.section("KLEMMEN").map(|t| t.records().count()).unwrap_or(0),
-        "Kab" => {
-            // one row per cable, drawn or not, and per drawn cable symbol without a tag
-            let devs = s.devices();
-            let untagged = devs.placements().iter().filter(|x| x.class == kxmodel::Class::Cable && x.role == kxmodel::Role::Main && x.cable.is_none()).count();
-            devs.cables().len() + untagged
-        }
-        _ => return None,
-    })
-}
-
 /// What the overview reads from a project, on either store.
 pub struct OverviewSource<'a> {
     /// every sheet with its number, title and model
@@ -75,13 +56,6 @@ pub struct OverviewSource<'a> {
     pub tables: &'a std::collections::BTreeMap<String, Vec<i64>>,
     /// how many entries a family has in the project; `None` when the store does not know
     pub needed: &'a dyn Fn(&str) -> Option<usize>,
-}
-
-pub fn overview(s: &Session, plant: Option<&KProject>) -> ListOverview {
-    let sheets = s.page_list().into_iter().filter_map(|(num, title)| Some((num, title, s.model(num)?))).collect();
-    let none = std::collections::BTreeMap::new();
-    let tables = plant.map(|kp| &kp.table_pages).unwrap_or(&none);
-    overview_of(&OverviewSource { sheets, tables, needed: &|family| entries_needed(s, family) })
 }
 
 /// The list sheets of a project (list objects, cabinet views and sheets a list was written on) and whether the rows of

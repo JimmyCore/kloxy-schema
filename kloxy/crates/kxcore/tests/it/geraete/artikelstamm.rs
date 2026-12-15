@@ -163,10 +163,10 @@ fn an_article_is_deleted_for_good_unless_the_open_project_uses_it_then_it_is_dep
     let log = std::fs::read_to_string(dir.join("Katalog").join("aenderungen.log")).unwrap();
     assert!(log.lines().any(|l| l.contains(&b.id) && l.contains("->v0") && l.contains("Artikel gelöscht")), "{log}");
     // without a project: all for good; what does not exist is an error
-    let r = articles::article_delete(None, &src.paths(), std::slice::from_ref(&a.id)).unwrap();
+    let r = articles::article_delete_used(&Default::default(), &src.paths(), std::slice::from_ref(&a.id)).unwrap();
     assert_eq!(r.deleted.len(), 1);
-    assert!(articles::article_delete(None, &src.paths(), std::slice::from_ref(&a.id)).unwrap_err().contains("nicht im Katalog"));
-    assert!(articles::article_delete(None, &src.paths(), &[]).is_err());
+    assert!(articles::article_delete_used(&Default::default(), &src.paths(), std::slice::from_ref(&a.id)).unwrap_err().contains("nicht im Katalog"));
+    assert!(articles::article_delete_used(&Default::default(), &src.paths(), &[]).is_err());
     let _ = std::fs::remove_dir_all(&dir);
 }
 

@@ -25,7 +25,7 @@ fn a_project_article_counts_in_the_bill_of_materials_by_its_quantity() {
     let t = kxtest::Temp::new("kxdocs-project-articles");
     let paths = ArtPaths { articles: None, catalog: t.join("Katalog"), company: t.path().to_path_buf() };
     let def = li::shipped_def("stueck").unwrap();
-    let before = li::preview(&mut s, Sources { plant: None, articles: &paths, project: None, channels: None }, def).unwrap().data;
+    let before = super::preview(&mut s, Sources { plant: None, articles: &paths, project: None, channels: None }, def).unwrap().data;
     let col = |h: &str| before.headers.iter().position(|x| x == h).unwrap();
     let drawn = before.rows[0][col("Artikel")].clone();
     let drawn_count: f64 = before.rows[0][col("Anzahl")].parse().unwrap();
@@ -35,7 +35,7 @@ fn a_project_article_counts_in_the_bill_of_materials_by_its_quantity() {
     add(&mut p, Object::ProjectArticle(ProjectArticle { article: "PG16".into(), quantity: 12.0, purpose: ArticlePurpose::Gland, plant: Some(h), ..Default::default() }));
     add(&mut p, Object::ProjectArticle(ProjectArticle { article: drawn.clone(), quantity: 2.0, ..Default::default() }));
     let src = Sources { plant: None, articles: &paths, project: Some(&p), channels: None };
-    let after = li::preview(&mut s, src, def).unwrap().data;
+    let after = super::preview(&mut s, src, def).unwrap().data;
     let row = |a: &str| after.rows.iter().find(|r| r[col("Artikel")] == a).unwrap_or_else(|| panic!("row {a}: {:?}", after.rows)).clone();
     assert_eq!(after.rows.len(), before.rows.len() + 1, "one new article, the other joins its devices");
     assert_eq!(row("PG16")[col("Anzahl")], "12");
@@ -44,7 +44,7 @@ fn a_project_article_counts_in_the_bill_of_materials_by_its_quantity() {
 
     // the list of project articles, with the object behind each row
     let def = li::shipped_def("projektartikel").unwrap();
-    let own = li::run(def, &li::records_of(&mut s, src, def).unwrap());
+    let own = li::run(def, &super::records(&mut s, src, def).unwrap());
     assert_eq!(own.rows.len(), 2);
     let col = |h: &str| own.headers.iter().position(|x| x == h).unwrap();
     let pg = own.rows.iter().position(|r| r[col("Artikel")] == "PG16").unwrap();
@@ -52,7 +52,7 @@ fn a_project_article_counts_in_the_bill_of_materials_by_its_quantity() {
     assert!(matches!(own.refs[pg].objects[..], [ObjectId::ProjectArticle(_)]), "{:?}", own.refs[pg]);
 
     // a schematic without a project file has none
-    let none = li::preview(&mut s, Sources { plant: None, articles: &paths, project: None, channels: None }, def).unwrap();
+    let none = super::preview(&mut s, Sources { plant: None, articles: &paths, project: None, channels: None }, def).unwrap();
     assert!(none.data.rows.is_empty());
 }
 

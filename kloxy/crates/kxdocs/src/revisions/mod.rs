@@ -2,14 +2,12 @@
 //! kloxy schematic): `revisions.json` with a `.bak`, `snapshots/<id>/` with packed copies of the released states. In the schema itself
 //! go only the sheet index, the change sheet, the change rows of the title block and, if wanted, revision clouds.
 //!
-//! [`RevisionFolder`] reads and writes the store and its snapshots; the functions on a [`Session`] write the change
+//! [`RevisionFolder`] reads and writes the store and its snapshots; the functions on a store write the change
 //! sheet, title blocks and the release into the open schema. Undo steps, saving and the answer to the UI belong to the
 //! caller.
 
-use kxewf::project::Project;
-use kxewf::revision::{extract_snapshot, restore_snapshot, write_snapshot, ChangeKind, IndexScheme, SheetRevision};
+use kxewf::revision::{restore_snapshot, write_snapshot, ChangeKind, IndexScheme, SheetRevision};
 use kxewf::session::titleblock::ChangeRow;
-use kxewf::session::Session;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 

@@ -3,11 +3,7 @@
 //! view. The EWF article data and the article master give price, supplier, article number, width and mass.
 
 use crate::articles::{articles_data, price_map, ArtPaths};
-use crate::lists::ListData;
 use kxewf::session::cabinet::CabinetParts;
-use kxewf::session::tables::TableSpec;
-use kxewf::session::Session;
-use kxsdk::project::sidecar::KProject;
 use serde::Serialize;
 
 pub const NOT_A_PROJECT: &str = "Auswertungen gibt es nur für Projekte (.ewf).";
@@ -124,22 +120,6 @@ fn cabinets_of(list: Vec<CabinetParts>) -> Vec<PartsCabinet> {
         .collect()
 }
 
-fn guard(s: &Session) -> Result<(), String> {
-    if s.project().is_none() {
-        return Err(NOT_A_PROJECT.into());
-    }
-    Ok(())
-}
-
-/// Parts per cabinet with prices (EWF article data and article master).
-pub fn parts_overview(s: &Session, src: &ArtPaths) -> Result<PartsOverview, String> {
-    guard(s)?;
-    let arts = articles_data(src);
-    let prices = price_map(src);
-    let list = s.cabinet_parts(&arts, &prices);
-    Ok(PartsOverview { cabinets: cabinets_of(list), price_entries: prices.len(), articles: arts.len() })
-}
-
 /// Parts per cabinet from the device records of a schematic (the records a list over devices reads), the same parts
 /// the session lists: the main symbols of the devices that are no cable, channel or break, by place and type.
 pub fn parts_overview_of(recs: &[crate::lists::Record], src: &ArtPaths) -> PartsOverview {
@@ -170,24 +150,4 @@ pub fn parts_overview_of(recs: &[crate::lists::Record], src: &ArtPaths) -> Parts
     }
     let list = out.into_iter().map(|(cabinet, parts)| CabinetParts { cabinet, parts: parts.into_values().collect() }).collect();
     PartsOverview { cabinets: cabinets_of(list), price_entries: prices.len(), articles: arts.len() }
-}
-
-/// Table sheet of the parts list (all cabinets one below the other).
-pub fn parts_table_spec(s: &Session, plant: Option<&KProject>, src: &ArtPaths) -> Result<TableSpec, String> {
-    guard(s)?;
-    let def = crate::lists::shipped_def("bauteile").expect("the parts list is shipped");
-    let d = crate::lists::list(s, None, crate::lists::Sources { plant, articles: src, project: None, channels: None }, def)?;
-    if d.rows.is_empty() {
-        return Err("Keine Geräte im Projekt.".into());
-    }
-    Ok(d.table_spec())
-}
-
-/// One evaluation as a table (header and rows), from its definition.
-pub fn eval_data(s: &mut Session, plant: Option<&KProject>, id: &str, src: &ArtPaths) -> Result<ListData, String> {
-    guard(s)?;
-    if !eval_kinds().iter().any(|k| k.id == id) {
-        return Err(format!("Auswertung „{id}“ gibt es nicht."));
-    }
-    crate::lists::data(s, plant, id, src)
 }

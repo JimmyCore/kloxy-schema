@@ -8,7 +8,6 @@
 //! `objekte/<checksum>.z` (packed files by content, like git objects). Unchanged sheets share one object, so a version
 //! costs only the sheets that changed.
 
-use kxewf::session::Session;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -428,28 +427,6 @@ pub fn kloxy_memory_files(k: &mut kxkxp::store::Project) -> Result<Files, String
 /// Makes the files of the kloxy schematic folder `dir` exactly those of a version.
 pub fn put_kloxy_files(dir: &Path, data: &Files) -> Result<(), String> {
     kxkxp::io::put_folder_files(dir, data).map_err(|e| format!("{}: {e}", dir.display()))
-}
-
-/// The files as they stand in memory, without saving: changed sheets and `main.ewm` from the session, the rest from disk.
-pub fn memory_files(s: &Session, project_dir: &Path, sidecar: Option<Vec<u8>>) -> Result<Files, String> {
-    let mut out = Files::new();
-    for (n, _) in s.page_list() {
-        let name = kxewf::project::page_file_name(n);
-        let data = match s.pages.get(&n) {
-            Some(st) if st.dirty => st.doc.to_bytes(),
-            Some(st) => std::fs::read(project_dir.join(&name)).unwrap_or_else(|_| st.doc.to_bytes()),
-            None => std::fs::read(project_dir.join(&name)).map_err(|e| format!("{name}: {e}"))?,
-        };
-        out.insert(name, data);
-    }
-    let p = s.project().ok_or(NOT_A_PROJECT)?;
-    let mut raw = (*p.main).clone();
-    raw.clear_tail();
-    out.insert("main.ewm".into(), raw.to_bytes());
-    if let Some(b) = sidecar {
-        out.insert(SIDECAR.into(), b);
-    }
-    Ok(out)
 }
 
 /// Writes the files of a version into the project folder (the plant model to `sidecar_path`) and removes schema files

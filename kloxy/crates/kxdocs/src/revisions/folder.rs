@@ -98,22 +98,6 @@ impl RevisionFolder {
         self.read().ok().flatten().and_then(|s| s.revisions.into_iter().find(|r| r.id == id)).map(|r| r.changes).unwrap_or_default()
     }
 
-    /// Unpacks the released state `id` into a temporary folder and opens it; the caller removes the folder.
-    pub fn old_project(&self, id: &str) -> Result<(Project, PathBuf), String> {
-        let snap = self.snapshots().join(id);
-        let key = self.dir.to_string_lossy().bytes().fold(0u64, |a, b| a.wrapping_mul(31).wrapping_add(b as u64));
-        let tmp = std::env::temp_dir().join(format!("kloxy-rev-{key:x}-{id}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&tmp);
-        extract_snapshot(&snap, &tmp).map_err(|e| format!("Stand {id} nicht lesbar: {e}"))?;
-        match Project::open(&tmp) {
-            Ok(p) => Ok((p, tmp)),
-            Err(e) => {
-                let _ = std::fs::remove_dir_all(&tmp);
-                Err(format!("Stand {id} nicht lesbar: {e}"))
-            }
-        }
-    }
-
     /// Unpacks the released state `id` of a kloxy schematic into a temporary folder and opens it with `open`; the caller
     /// removes the folder.
     pub fn old_kloxy(&self, id: &str, open: OpenKloxy) -> Result<(kxkxp::store::Project, PathBuf), String> {
@@ -227,26 +211,9 @@ impl RevisionFolder {
         Ok(out)
     }
 
-    /// Records the changes of the open revision again against the last released state; manual entries, exclusions
-    /// and reworded texts stay. Returns the number of changes.
-    pub fn refresh_in(&self, s: &mut Session, st: &mut Store) -> Result<usize, String> {
-        let i = open_index(st).ok_or("Keine offene Revision.")?;
-        let base = st.revisions[..i].iter().rev().find(|r| r.frozen).map(|r| r.id.clone()).ok_or("Kein freigegebener Stand zum Vergleichen.")?;
-        let (old, tmp) = self.old_project(&base)?;
-        let skip: Vec<i64> = st.settings.sheet_page.into_iter().collect();
-        let r = s.diff_against(&old, &skip);
-        let _ = std::fs::remove_dir_all(&tmp);
-        let fresh = r.map_err(|e| format!("Vergleich fehlgeschlagen: {e}"))?;
-        let old_changes = std::mem::take(&mut st.revisions[i].changes);
-        let merged = merged_changes(&old_changes, fresh.iter().map(rec_of).collect());
-        let n = merged.len();
-        st.revisions[i].changes = merged;
-        Ok(n)
-    }
-
     /// Records the changes of the open revision again against the last released state of a kloxy schematic, which `new`
-    /// is the open state of (`open` opens the old state); as [`RevisionFolder::refresh_in`]. Returns the number of
-    /// changes.
+    /// is the open state of (`open` opens the old state); manual entries, exclusions and reworded texts stay. Returns the
+    /// number of changes.
     pub fn refresh_in_kloxy(&self, new: &kxkxp::store::Project, st: &mut Store, open: OpenKloxy) -> Result<usize, String> {
         let i = open_index(st).ok_or("Keine offene Revision.")?;
         let base = st.revisions[..i].iter().rev().find(|r| r.frozen).map(|r| r.id.clone()).ok_or("Kein freigegebener Stand zum Vergleichen.")?;
@@ -260,12 +227,8 @@ impl RevisionFolder {
         Ok(n)
     }
 
-    /// Adds a change by hand (sheet 0 = general), optionally with an area on the sheet.
-    pub fn add_manual(&self, s: &Session, page: i64, text: &str, bbox: Option<[f64; 4]>) -> Result<(), String> {
-        self.add_manual_if(|n| s.project().and_then(|p| p.page_by_num(n)).is_some(), page, text, bbox)
-    }
-
-    /// [`RevisionFolder::add_manual`] for any schematic: `has_page` tells whether a sheet exists.
+    /// Adds a change by hand (sheet 0 = general), optionally with an area on the sheet; `has_page` tells whether a sheet
+    /// exists.
     pub fn add_manual_if(&self, has_page: impl Fn(i64) -> bool, page: i64, text: &str, bbox: Option<[f64; 4]>) -> Result<(), String> {
         let mut st = self.store()?;
         let i = open_index(&st).ok_or("Keine offene Revision.")?;

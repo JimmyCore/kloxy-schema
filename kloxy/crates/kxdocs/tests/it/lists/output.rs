@@ -1,7 +1,6 @@
 //! The output of a list definition: page breaks, reserve rows, header, sheet columns; the table sheets, the PDF and the
 //! Excel file come from the same rows.
 
-use kxdocs::articles::ArtPaths;
 use kxdocs::lists::{self as li, ListData, ListDef};
 use kxewf::session::Session;
 use kxmodel::edit::{Book, FormDef, Store, SymbolBody};
@@ -23,33 +22,17 @@ fn form_def(name: &str) -> (Arc<FormDef>, Vec<u8>) {
     (Arc::new(FormDef { name: name.into(), body: SymbolBody::Ewf(bytes.clone()) }), bytes)
 }
 
-/// The parts list of the sample with prices, widths and masses from the EWF article data.
-fn parts(s: &mut Session, t: &kxtest::Temp) -> ListData {
-    let src = ArtPaths { articles: Some(kxtest::vendor("MacSchema_Data/Artikeldaten")), catalog: t.join("Katalog"), company: t.path().to_path_buf() };
-    li::data(s, None, "bauteile", &src).unwrap()
-}
-
-#[test]
-fn the_parts_list_starts_a_new_sheet_for_every_cabinet_and_shows_the_columns_of_its_sheet() {
-    let (_p, mut s) = open("kxdocs-output-parts");
-    let t = kxtest::Temp::new("kxdocs-output-parts");
-    let d = parts(&mut s, &t);
-    // a break where the cabinet (column 0) changes from one row to the next, total rows belong to their cabinet
-    let expected: Vec<usize> = (1..d.rows.len()).filter(|i| d.rows[*i][0] != d.rows[*i - 1][0]).collect();
-    assert_eq!(d.page_breaks, expected);
-    let spec = d.table_spec();
-    assert_eq!(spec.headers, ["Schrank", "Anz.", "Typ", "Bezeichnung", "Lieferant", "Preis", "Gesamt", "Kennzeichen"]);
-    assert_eq!(spec.widths.len(), 8);
-    assert!(spec.rows.iter().zip(&d.rows).all(|(a, b)| a[0] == b[0] && a[1] == b[1] && a[7] == b[10]));
-    assert_eq!(spec.output.page_breaks, expected);
-    // no sheet shows two cabinets
-    let area = ListArea::of_frame([40.0, 40.0, 1640.0, 1148.0], [40.0, 119.0, 1640.0, 1148.0]);
-    let pages = layout(&spec, &area);
-    assert!(pages.len() > expected.len());
-    for p in &pages {
-        let cabinets: std::collections::BTreeSet<&String> = spec.rows[p.rows.clone()].iter().map(|r| &r[0]).collect();
-        assert!(cabinets.len() <= 1, "{cabinets:?}");
-    }
+/// A parts list over several cabinets, from records.
+fn parts() -> ListData {
+    let def = li::shipped_def("bauteile").unwrap();
+    let records: Vec<li::Record> = (0..120)
+        .map(|n| {
+            let mut r = li::Record::new(true);
+            r.text("role", "main").text("place.code", format!("S{}", n / 30)).text("item", format!("K{n}")).text("article", format!("K{n}")).text("tag", format!("{n}"));
+            r
+        })
+        .collect();
+    li::run(def, &records)
 }
 
 #[test]
@@ -67,6 +50,9 @@ fn every_cabinet_of_the_parts_list_begins_a_sheet_and_its_total_row_stays_with_i
     assert_eq!(d.page_breaks, vec![3, 5], "a sheet for B and one for C");
     assert_eq!(d.rows[2][2], "Summe");
     let spec = d.table_spec();
+    assert_eq!(spec.headers, ["Schrank", "Anz.", "Typ", "Bezeichnung", "Lieferant", "Preis", "Gesamt", "Kennzeichen"]);
+    assert_eq!(spec.widths.len(), 8);
+    assert!(spec.rows.iter().zip(&d.rows).all(|(a, b)| a[0] == b[0] && a[1] == b[1] && a[7] == b[10]));
     let area = ListArea::of_frame([40.0, 40.0, 1640.0, 1148.0], [40.0, 119.0, 1640.0, 1148.0]);
     let pages = layout(&spec, &area);
     assert_eq!(pages.iter().map(|p| p.rows.clone()).collect::<Vec<_>>(), vec![0..3, 3..5, 5..7]);
@@ -75,9 +61,6 @@ fn every_cabinet_of_the_parts_list_begins_a_sheet_and_its_total_row_stays_with_i
 
 #[test]
 fn a_definition_sets_reserve_rows_the_header_and_where_a_sheet_starts() {
-    let (_p, mut s) = open("kxdocs-output-def");
-    let t = kxtest::Temp::new("kxdocs-output-def");
-    let src = ArtPaths { articles: None, catalog: t.join("Katalog"), company: t.path().to_path_buf() };
     let def: ListDef = serde_json::from_value(serde_json::json!({
         "id": "geraete_nach_anlage", "title": "Geräte nach Anlage", "subject": "device",
         "filter": [{ "path": "tag", "set": true }, { "path": "class", "not_in": ["terminal", "cable"] }],
@@ -92,8 +75,14 @@ fn a_definition_sets_reserve_rows_the_header_and_where_a_sheet_starts() {
     }))
     .unwrap();
     assert_eq!(serde_json::from_str::<ListDef>(&serde_json::to_string(&def).unwrap()).unwrap(), def, "the output survives the file");
-    let pot = s.potentials().unwrap();
-    let d = li::list(&s, Some(&pot), li::Sources { plant: None, articles: &src, project: None, channels: None }, &def).unwrap();
+    let records: Vec<li::Record> = (0..60)
+        .map(|n| {
+            let mut r = li::Record::new(true);
+            r.text("tag", format!("K{n}")).text("plant.code", format!("A{}", n / 20)).text("description", format!("Gerät {n}")).text("class", "relay");
+            r
+        })
+        .collect();
+    let d = li::run(&def, &records);
     let spec = d.table_spec();
     assert_eq!(spec.headers, ["Anl.", "Kennzeichen"], "the columns of a sheet, in the order given, with the header the sheet names");
     assert_eq!(spec.rows[0], [d.rows[0][1].clone(), d.rows[0][0].clone()]);
@@ -111,7 +100,7 @@ fn a_definition_sets_reserve_rows_the_header_and_where_a_sheet_starts() {
     assert!(pages.iter().skip(1).all(|p| p.texts.iter().all(|t| !t.bold)), "and on no other");
     // without an output the definition behaves as before
     let plain = ListDef { output: None, ..def };
-    let plain_data = li::list(&s, Some(&pot), li::Sources { plant: None, articles: &src, project: None, channels: None }, &plain).unwrap();
+    let plain_data = li::run(&plain, &records);
     assert!(plain_data.page_breaks.is_empty() && plain_data.table_output() == TableOutput::default());
     assert_eq!(plain_data.rows, d.rows);
 }
@@ -156,9 +145,8 @@ fn rows_go_onto_sheets_of_the_session_and_a_second_run_replaces_them() {
 
 #[test]
 fn the_pdf_and_the_excel_file_have_the_rows_of_the_sheets() {
-    let (_p, mut s) = open("kxdocs-output-files");
     let t = kxtest::Temp::new("kxdocs-output-files");
-    let d = parts(&mut s, &t);
+    let d = parts();
     let (_, form) = form_def("A3-Formular_2 (1-8).ewp");
     let spec = d.table_spec();
     let area = *Form::of("", &kxewf::model::sheet(&kxewf::doc::Doc::parse(&form).unwrap())).list_areas.first().unwrap();

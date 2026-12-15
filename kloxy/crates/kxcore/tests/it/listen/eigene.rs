@@ -120,3 +120,25 @@ fn lists_over_the_objects_of_the_project_read_on_a_kloxy_project() {
     assert_eq!(preview.data.rows, t.rows, "the preview shows what the grid shows");
     w.doc.list_def_remove("garantien", Origin::Company).unwrap();
 }
+
+#[test]
+fn the_preview_runs_a_preset_on_the_sample_and_tells_what_the_project_fills() {
+    let p = kxtest::Projekt::mehrzweckhalle("kxcore-list-preview");
+    let firma = p.firma();
+    let _firma = kxcore::projdata::CompanyDirHere::enter(&firma);
+    let mut w = Workspace::open(p.path());
+    assert!(w.doc.is_open(), "{:?}", w.doc.error);
+    let parts = li::presets().iter().find(|d| d.id == "stueckliste_iec62027").unwrap().clone();
+    let pv = w.doc.list_preview(&parts).unwrap();
+    assert!(pv.problems.is_empty(), "{:?}", pv.problems);
+    assert!(!pv.data.rows.is_empty(), "the sample has articles");
+    let positions: Vec<String> = pv.data.rows.iter().map(|r| r[0].clone()).collect();
+    assert_eq!(positions, (1..=positions.len()).map(|n| n.to_string()).collect::<Vec<_>>());
+    assert!(pv.records >= pv.data.rows.len());
+    assert!(pv.filled.iter().any(|(p, n)| p == "article" && *n > 0), "{:?}", pv.filled);
+
+    let mut broken = parts.clone();
+    broken.subject = "pin".into();
+    let pv = w.doc.list_preview(&broken).unwrap();
+    assert!(pv.data.rows.is_empty() && pv.problems.iter().any(|p| p.contains("Anschluss")), "{:?}", pv.problems);
+}

@@ -1,7 +1,6 @@
 //! The version folder: first version, recording changes, tags, side branches, loading and putting files back.
 
 use kxdocs::versions::{self as ver, Files, Note, VerKind, VersionFolder, SIDECAR};
-use kxewf::session::Session;
 
 /// A project folder with two schema files and an empty version folder beside it.
 fn setup(tag: &str) -> (kxtest::Temp, VersionFolder) {
@@ -113,19 +112,4 @@ fn a_missing_or_broken_object_changes_nothing() {
 
 fn garbage() -> Vec<u8> {
     b"not zlib".to_vec()
-}
-
-#[test]
-fn memory_files_hold_every_sheet_and_the_project_file() {
-    let p = kxtest::Projekt::mehrzweckhalle("kxdocs-ver-memory");
-    let s = Session::open(p.path()).unwrap();
-    let dir = s.project().expect("a project").dir.clone();
-    let mem = ver::memory_files(&s, &dir, Some(b"{}".to_vec())).unwrap();
-    let disk = ver::disk_files(&dir, Some(b"{}".to_vec())).unwrap();
-    assert_eq!(mem.keys().collect::<Vec<_>>(), disk.keys().collect::<Vec<_>>());
-    for (name, data) in &mem {
-        if name.ends_with(".ewd") {
-            assert_eq!(data, &disk[name], "{name}: an unchanged sheet comes from disk");
-        }
-    }
 }

@@ -50,7 +50,7 @@ impl Document {
         let folder = self.rev_required()?;
         let (h, items) = match &self.kloxy {
             Some(_) => self.chk.rev.old_page_kloxy(&folder, id, page, &|dir| kxadapter::ewf::open_kxs(dir, Some(self.book.lookup())))?,
-            None => self.chk.rev.old_page(&folder, id, page)?,
+            None => return Err("Kein Schema geöffnet.".into()),
         };
         Ok(kxrender::picture::encode_page(&h, &items))
     }

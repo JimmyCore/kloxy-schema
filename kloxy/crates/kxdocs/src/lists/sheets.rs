@@ -1,7 +1,6 @@
-//! Templates for list sheets and adding a list sheet to the project.
+//! Templates for list sheets.
 
 use kxewf::project::Project;
-use kxewf::session::Session;
 use std::path::{Path, PathBuf};
 
 /// Possible templates for a list sheet of the family: the open project (on disk, same look as its lists), the
@@ -25,24 +24,6 @@ pub enum SheetSource {
     Page(PathBuf, i64),
     /// built here on this form
     Own(PathBuf),
-}
-
-/// Adds the list sheet `num` from `src`; a list that does not start at the first entry begins after `taken`. Then the
-/// rows of all lists are rebuilt.
-pub fn add_sheet(s: &mut Session, family: &str, num: i64, title: &str, src: &SheetSource, taken: usize) -> Result<(), String> {
-    match src {
-        SheetSource::Page(p, n) => s.insert_page_from(num, p, Some(*n), title).map_err(|e| e.to_string())?,
-        SheetSource::Own(form) => {
-            let fam = kxewf::session::listobj::ListFamily::from_code(family).ok_or("Diese Liste lässt sich nicht selbst bauen.")?;
-            s.add_list_page(num, form, title, fam, 1).map_err(|e| e.to_string())?
-        }
-    }
-    if taken > 0 {
-        s.ensure_loaded(num).map_err(|e| e.to_string())?;
-        s.set_list_first(num, family, taken + 1);
-    }
-    s.refresh_lists().map_err(|e| e.to_string())?;
-    Ok(())
 }
 
 /// First page of a project with a list object of the family: sheet number and title.

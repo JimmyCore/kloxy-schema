@@ -52,7 +52,7 @@ impl Document {
     pub fn project_settings(&self) -> ProjectSettings {
         match &self.kloxy {
             Some(k) => pd::settings_kloxy(k),
-            None => pd::settings(None, None),
+            None => pd::no_project_settings(),
         }
     }
 }

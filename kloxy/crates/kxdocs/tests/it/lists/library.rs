@@ -1,8 +1,6 @@
 //! Company and project list definitions, computed columns and the preview while a list is edited.
 
-use kxdocs::articles::ArtPaths;
 use kxdocs::lists::{self as li, DefDirs, ListDef, Origin, Record, Value};
-use kxewf::session::Session;
 
 fn def(json: serde_json::Value) -> ListDef {
     serde_json::from_value(json).expect("a valid definition")
@@ -133,29 +131,4 @@ fn the_field_picker_offers_the_fields_two_relations_deep() {
     }
     assert!(core.iter().any(|f| f.path == "cable.tag" && f.label.starts_with("Kabel: ")));
     assert_eq!(li::subjects(None).len(), li::list_subjects().len());
-}
-
-#[test]
-fn the_preview_runs_a_preset_on_the_sample_and_tells_what_the_project_fills() {
-    let p = kxtest::Projekt::mehrzweckhalle("kxdocs-listlib-preview");
-    let mut s = Session::open(p.path()).unwrap();
-    for n in s.page_nums() {
-        s.ensure_loaded(n).unwrap();
-    }
-    let t = kxtest::Temp::new("kxdocs-listlib-preview");
-    let src = ArtPaths { articles: None, catalog: t.join("Katalog"), company: t.path().to_path_buf() };
-    let parts = li::presets().iter().find(|d| d.id == "stueckliste_iec62027").unwrap();
-    let pv = li::preview(&mut s, li::Sources { plant: None, articles: &src, project: None, channels: None }, parts).unwrap();
-    assert!(pv.problems.is_empty(), "{:?}", pv.problems);
-    assert!(!pv.data.rows.is_empty(), "the sample has articles");
-    let positions: Vec<String> = pv.data.rows.iter().map(|r| r[0].clone()).collect();
-    assert_eq!(positions, (1..=positions.len()).map(|n| n.to_string()).collect::<Vec<_>>());
-    assert!(pv.records >= pv.data.rows.len());
-    assert!(pv.filled.iter().any(|(p, n)| p == "article" && *n > 0), "{:?}", pv.filled);
-    assert_eq!(pv.data.edit[4], Some(li::ListField::Typ), "the type column of an own list edits like the shipped one");
-
-    let mut broken = parts.clone();
-    broken.subject = "pin".into();
-    let pv = li::preview(&mut s, li::Sources { plant: None, articles: &src, project: None, channels: None }, &broken).unwrap();
-    assert!(pv.data.rows.is_empty() && pv.problems.iter().any(|p| p.contains("Anschluss")), "{:?}", pv.problems);
 }

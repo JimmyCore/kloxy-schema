@@ -38,7 +38,7 @@ impl Workspace {
             let current = if page > 0 { self.doc.model(page) } else { first.clone() };
             return pd::kloxy_data(k.project_texts(), k.attributes(), first.as_deref(), current.as_deref());
         }
-        pd::project_data(None, None, self.doc.path.as_deref(), self.view.sel_page())
+        pd::no_project_data()
     }
 
     /// Replaces the attributes (the dialog „Projektdaten“ sends the whole table), saves them in the sidecar and, with

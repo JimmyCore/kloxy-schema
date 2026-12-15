@@ -269,11 +269,6 @@ pub struct DeleteOut {
     pub message: String,
 }
 
-/// How often each type (lower case) occurs in the open project; empty without a project.
-pub(super) fn used_types(s: Option<&Session>, src: &ArtPaths) -> Used {
-    s.and_then(|s| parts_overview(s, src).ok()).map(|ov| used_in(&ov)).unwrap_or_default()
-}
-
 /// How often the open project uses each type (lower case), from its parts.
 pub type Used = std::collections::HashMap<String, usize>;
 
@@ -288,13 +283,8 @@ pub fn used_in(ov: &PartsOverview) -> Used {
     m
 }
 
-/// What [`article_delete`] would do: per catalog id the maker, type, use in the open project and action.
+/// What [`article_delete_used`] would do: per catalog id the maker, type, use in the open project (`used`) and action.
 /// EWF article data cannot be deleted (they belong to the maker).
-pub fn article_delete_check(s: Option<&Session>, src: &ArtPaths, ids: &[String]) -> Result<Vec<DeleteRow>, String> {
-    article_delete_check_used(&used_types(s, src), src, ids)
-}
-
-/// [`article_delete_check`] with the use of the types in the open project given.
 pub fn article_delete_check_used(used: &Used, src: &ArtPaths, ids: &[String]) -> Result<Vec<DeleteRow>, String> {
     if ids.is_empty() {
         return Err("Keine Artikel gewählt.".into());
@@ -312,13 +302,8 @@ pub fn article_delete_check_used(used: &Used, src: &ArtPaths, ids: &[String]) ->
         .collect()
 }
 
-/// Deletes catalog articles for good. One used in the open project is only deprecated (stays for the
-/// parts list and old projects). Both are recorded in the catalog's change log.
-pub fn article_delete(s: Option<&Session>, src: &ArtPaths, ids: &[String]) -> Result<DeleteOut, String> {
-    article_delete_used(&used_types(s, src), src, ids)
-}
-
-/// [`article_delete`] with the use of the types in the open project given.
+/// Deletes catalog articles for good. One used in the open project (`used`) is only deprecated (stays for the parts
+/// list and old projects). Both are recorded in the catalog's change log.
 pub fn article_delete_used(used: &Used, src: &ArtPaths, ids: &[String]) -> Result<DeleteOut, String> {
     let rows = article_delete_check_used(used, src, ids)?;
     let mut cat = catalog_of(src);
@@ -414,11 +399,6 @@ pub fn article_export(src: &ArtPaths, ids: &[String], to: &Path) -> Result<usize
 
 /// Types used in the project that the catalog does not know yet go into the catalog as new articles (with what the
 /// article data know: name, maker, group, price, supplier, ETIM). Returns the number of new articles.
-pub fn article_take_project(s: &Session, src: &ArtPaths) -> Result<usize, String> {
-    article_take_overview(&parts_overview(s, src)?, src)
-}
-
-/// [`article_take_project`] from the parts of a project already read.
 pub fn article_take_overview(ov: &PartsOverview, src: &ArtPaths) -> Result<usize, String> {
     let mut cat = catalog_of(src);
     let arts = articles_data(src);
