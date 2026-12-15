@@ -55,19 +55,6 @@ pub(super) fn click(w: &mut Workspace, page: i64, x: f64, y: f64) -> kxcore::Inp
     out
 }
 
-/// Ids of the devices on a sheet by tag.
-pub(super) fn device(w: &Workspace, page: i64, tag: &str) -> ElementId {
-    let m = w.doc.model(page).expect("the sheet");
-    m.devices.iter().find(|d| d.tag().trim_start_matches('-') == tag.trim_start_matches('-')).unwrap_or_else(|| panic!("device {tag} on sheet {page}")).id
-}
-
-/// The sheet as written back to EWF shows what the twin shows: the same objects, wires, devices and the same form.
-pub(super) fn assert_same_drawing(twin: &Sheet, ewf: &Sheet) {
-    let form = |m: &Sheet| m.form_items.iter().map(|f| format!("{:?} {:?}", f.kind, f.text)).collect::<std::collections::BTreeSet<_>>();
-    assert_eq!(form(twin), form(ewf), "the form the sheet was drawn on");
-    assert_eq!((twin.order.len(), twin.wires.len(), twin.devices.len(), twin.texts.len()), (ewf.order.len(), ewf.wires.len(), ewf.devices.len(), ewf.texts.len()), "objects, wires, devices, texts");
-}
-
 /// A new electrical sheet of plant L01, place TZ01, on the default form as the "new sheet" dialog makes it; it is the
 /// sheet of the view. Gives its number and paper.
 pub(super) fn new_sheet(w: &mut Workspace, title: &str, kind: &str) -> (i64, [f64; 4]) {
