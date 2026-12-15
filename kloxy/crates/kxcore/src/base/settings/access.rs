@@ -164,6 +164,20 @@ pub struct Resolved {
     pub missing: Vec<String>,
 }
 
+impl Resolved {
+    /// The folder that applies for the folder setting with this key when it is empty.
+    pub fn folder_of(&self, key: &str) -> Option<&str> {
+        Some(match key {
+            "paths.company_dir" => &self.company,
+            "paths.catalog_dir" => &self.catalog,
+            "paths.media_dir" => &self.media,
+            "paths.forms_dir" => &self.forms,
+            "paths.articles_dir" => &self.articles,
+            _ => return None,
+        })
+    }
+}
+
 pub fn resolved() -> Resolved {
     let libs = crate::base::symbols::library_paths();
     let forms = forms_dir().or_else(|| libs.first().and_then(|l| l.parent()).map(|p| p.join("Formulare"))).map(|p| p.display().to_string()).unwrap_or_default();

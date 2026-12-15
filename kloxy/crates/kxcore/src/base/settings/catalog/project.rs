@@ -2,7 +2,7 @@
 //! project keeps them in its own files; the company may give the norm checks and the PLC assignment a start value.
 
 use super::super::cx::Cx;
-use super::super::def::{Area, Kind, Level, Meta, Scope};
+use super::super::def::{Area, Kind, Level, Meta, Placeholder, Scope};
 use super::super::setting::{CompanyField, ProjectField, Setting};
 use super::opt;
 use crate::check::norm_rules::{default_colour_rules, default_cover_words, default_document_order, default_required_documents, default_title_block_fields, ColourRule};
@@ -57,7 +57,13 @@ pub static TAGS_PATTERN: Setting<String> = Setting {
         .unlockable()
         .effect(super::super::def::Effect::ExistingSheets)
         .synonyms(&["Muster", "Pattern", "Kennzeichnung", "101M2"]),
-    kind: Kind::Pattern { placeholders: &["{blatt}", "{bk}", "{pfad}"] },
+    kind: Kind::Pattern {
+        placeholders: &[
+            Placeholder { token: "{blatt}", label: "Blattnummer", sample: "101" },
+            Placeholder { token: "{bk}", label: "Kennbuchstabe", sample: "M" },
+            Placeholder { token: "{pfad}", label: "Pfad", sample: "2" },
+        ],
+    },
     default: || kxmodel::pathtags::DEFAULT_PATTERN.to_string(),
     user: None,
     company: None,

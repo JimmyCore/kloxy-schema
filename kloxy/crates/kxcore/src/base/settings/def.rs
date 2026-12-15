@@ -55,6 +55,11 @@ pub enum Area {
 }
 
 impl Area {
+    /// Place in the tree of the window: the areas keep the order of the plan.
+    pub fn rank(self) -> u8 {
+        self as u8
+    }
+
     pub fn label(self) -> &'static str {
         match self {
             Area::Company => "Firma",
@@ -93,6 +98,14 @@ pub struct Automatic {
     pub label: &'static str,
 }
 
+/// A `{placeholder}` of a pattern: what it stands for and a value for the sample the window shows under the pattern.
+#[derive(Debug, Serialize)]
+pub struct Placeholder {
+    pub token: &'static str,
+    pub label: &'static str,
+    pub sample: &'static str,
+}
+
 /// The kind of value, and with it the control, the check and the text form.
 #[derive(Debug, Serialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
@@ -111,10 +124,12 @@ pub enum Kind {
     Text,
     /// text with `{placeholders}` that the window shows with a sample
     Pattern {
-        placeholders: &'static [&'static str],
+        placeholders: &'static [Placeholder],
     },
-    /// a file or a folder
-    Path,
+    /// a folder (`folder`) or a file
+    Path {
+        folder: bool,
+    },
     /// a list of texts
     List,
     /// a value with several fields; the window plugs in an editor of its own for it
@@ -153,7 +168,7 @@ impl Kind {
                 let auto = automatic.as_ref().map(|a| format!("{} ({}) oder ", a.value, a.label)).unwrap_or_default();
                 Err(format!("{label}: {auto}{} bis {}.", min.to_string().replace('.', ","), max))
             }
-            Kind::Text | Kind::Path => v.as_str().map(|s| Value::String(s.trim().to_string())).ok_or_else(|| format!("{label}: kein Text.")),
+            Kind::Text | Kind::Path { .. } => v.as_str().map(|s| Value::String(s.trim().to_string())).ok_or_else(|| format!("{label}: kein Text.")),
             Kind::Pattern { .. } => v.as_str().map(|s| Value::String(s.trim().to_string())).ok_or_else(|| format!("{label}: kein Muster.")),
             Kind::List => match v {
                 Value::Array(a) if a.iter().all(Value::is_string) => Ok(v.clone()),
@@ -176,7 +191,7 @@ impl Kind {
                 Some(number_value(n, v))
             }
             Kind::Choice { options } => options.iter().find(|o| code_of(v).is_some_and(|c| o.value.eq_ignore_ascii_case(&c))).map(|o| from_code(o.value, v)),
-            Kind::Text | Kind::Path | Kind::Pattern { .. } => v.as_str().map(|s| Value::String(s.trim().to_string())),
+            Kind::Text | Kind::Path { .. } | Kind::Pattern { .. } => v.as_str().map(|s| Value::String(s.trim().to_string())),
             Kind::List => v.is_array().then(|| v.clone()),
             _ => Some(v.clone()),
         }
@@ -203,7 +218,7 @@ impl Kind {
                 let n: f64 = input.replace(',', ".").parse().map_err(|_| format!("{label} „{input}“ ist keine Zahl."))?;
                 self.check(label, &Value::from(n))
             }
-            Kind::Text | Kind::Path | Kind::Pattern { .. } => Ok(Value::String(input.to_string())),
+            Kind::Text | Kind::Path { .. } | Kind::Pattern { .. } => Ok(Value::String(input.to_string())),
             Kind::List => Ok(Value::Array(vec![Value::String(input.to_string())])),
             Kind::Record { .. } => serde_json::from_str(input).map_err(|e| format!("{label}: {e}")),
         }
@@ -299,9 +314,41 @@ impl Meta {
         self
     }
 
+    /// The group of the setting inside its area, as the window titles it: the settings of one group sit together.
+    pub fn section(&self) -> &'static str {
+        section_of(self.key)
+    }
+
     /// Does the search text hit the label, a synonym, the key or the help? Case does not matter.
     pub fn matches(&self, query: &str) -> bool {
         let q = query.trim().to_lowercase();
         q.is_empty() || [self.label, self.key, self.help].iter().chain(self.synonyms).any(|t| t.to_lowercase().contains(&q))
+    }
+}
+
+/// The title of a group of settings: the part of the key before the dot. A new group needs a title here (a test checks).
+fn section_of(key: &str) -> &'static str {
+    match key.split_once('.').map_or(key, |k| k.0) {
+        "company" => "Firmenprofil",
+        "sheets" => "Formulare",
+        "symbols" => "Symbole",
+        "principle" => "Prinzipschema",
+        "checks" => "Prüfungen",
+        "standard" => "Firmenstandard",
+        "catalog" => "Katalog",
+        "ui" => "Oberfläche",
+        "sheet" => "Raster und Fang",
+        "paths" => "Ordner",
+        "tasks" => "Neue Aufträge",
+        "numbering" => "Klemmen",
+        "tags" => "Kennzeichnung",
+        "plants" => "Anlagen",
+        "project" => "Projekt",
+        "revisions" => "Revisionen",
+        "plc" => "SPS",
+        "electrical" => "Schienen",
+        "norm" => "Normprüfung",
+        "channels" => "Kanäle",
+        _ => "",
     }
 }

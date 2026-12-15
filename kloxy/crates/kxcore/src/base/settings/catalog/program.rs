@@ -213,7 +213,7 @@ macro_rules! path {
     ($name:ident, $key:literal, $field:ident, $level:ident, $label:literal, $help:literal, [$($syn:literal),*], [$($word:literal),*]) => {
         pub static $name: Setting<String> = Setting {
             meta: Meta::user($key, Area::Data, Level::$level, $label, $help).synonyms(&[$($syn),*]).words(&[$($word),*]),
-            kind: Kind::Path,
+            kind: Kind::Path { folder: true },
             default: String::new,
             user: user!(paths.$field),
             company: None,

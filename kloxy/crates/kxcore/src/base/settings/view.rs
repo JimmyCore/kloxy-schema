@@ -28,6 +28,14 @@ pub fn search(query: &str) -> Vec<&'static dyn Def> {
 pub struct SettingView {
     #[serde(flatten)]
     pub meta: &'static Meta,
+    /// the area as the tree of the window names it, and its place there
+    pub area_label: &'static str,
+    pub area_rank: u8,
+    /// the group of the setting inside its area
+    pub section: &'static str,
+    /// a folder setting: the folder that applies when the value is empty, and whether the chosen folder is missing
+    pub effective: Option<String>,
+    pub missing: bool,
     pub kind: &'static Kind,
     pub default: Value,
     /// what applies, and where it comes from
@@ -43,11 +51,19 @@ pub struct SettingView {
 /// The settings as the window shows them in the layers of `cx`. `level` limits to one level, `query` searches over all.
 pub fn view(cx: &Cx, level: Option<Level>, query: &str) -> Vec<SettingView> {
     let defs = if query.trim().is_empty() { definitions(level) } else { search(query) };
+    let folders = super::resolved();
     defs.into_iter()
         .map(|d| {
             let r = d.resolve_json(cx);
+            let is_folder = matches!(d.kind(), Kind::Path { folder: true });
+            let missing = is_folder && r.value.as_str().is_some_and(|v| folders.missing.iter().any(|m| m == v));
             SettingView {
                 meta: d.meta(),
+                area_label: d.meta().area.label(),
+                area_rank: d.meta().area.rank(),
+                section: d.meta().section(),
+                effective: is_folder.then(|| folders.folder_of(d.meta().key).map(str::to_string)).flatten(),
+                missing,
                 kind: d.kind(),
                 default: d.default_json(),
                 value: r.value,

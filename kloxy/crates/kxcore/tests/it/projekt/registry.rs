@@ -118,3 +118,38 @@ fn workspace_writes_check_scope_role_and_lock() {
     let refused = w.setting_set("numbering.terminal_insert", Scope::Project, Some(json!("next")), "");
     assert!(!refused.ok && refused.message.contains("Firma"), "{}", refused.message);
 }
+
+#[test]
+fn every_shown_setting_can_be_drawn_by_the_window() {
+    for d in settings::definitions(None) {
+        let m = d.meta();
+        assert!(!m.label.trim().is_empty() && !m.help.trim().is_empty(), "{}: the window needs a label and a help text", m.key);
+        assert!(!m.section().is_empty(), "{}: the group {:?} has no title", m.key, m.key.split_once('.').map(|k| k.0));
+        assert!(!m.area.label().is_empty(), "{}", m.key);
+        match d.kind() {
+            settings::Kind::Choice { options } => assert!(!options.is_empty() && options.iter().all(|o| !o.label.is_empty()), "{}", m.key),
+            settings::Kind::Number { min, max, .. } => assert!(min < max, "{}", m.key),
+            settings::Kind::Pattern { placeholders } => assert!(placeholders.iter().all(|p| !p.token.is_empty() && !p.sample.is_empty()), "{}: a placeholder needs a sample", m.key),
+            settings::Kind::Record { name } => assert!(!name.is_empty(), "{}", m.key),
+            _ => {}
+        }
+    }
+}
+
+#[test]
+fn the_window_data_carries_area_section_and_every_layer_for_search_and_deviations() {
+    let _here = SettingsHere::enter();
+    let views = settings::view(&Cx::program(), None, "");
+    assert_eq!(views.len(), settings::definitions(None).len(), "the window gets every shown setting; simple mode and search filter on its side");
+    let grid = views.iter().find(|v| v.meta.key == "sheet.grid").expect("sheet.grid");
+    assert_eq!((grid.area_label, grid.section, grid.area_rank), ("Zeichnungsstil", "Raster und Fang", settings::Area::Drawing.rank()));
+    // the areas keep the order of the plan
+    assert!(settings::Area::Company.rank() < settings::Area::Standards.rank() && settings::Area::Data.rank() < settings::Area::Program.rank());
+    let json = serde_json::to_value(views.iter().find(|v| v.meta.key == "tags.pattern").expect("tags.pattern")).unwrap();
+    assert_eq!(json["kind"]["placeholders"][2]["token"], "{pfad}");
+    assert_eq!(json["kind"]["placeholders"][2]["sample"], "2");
+    assert_eq!(json["section"], "Kennzeichnung");
+    let form = serde_json::to_value(views.iter().find(|v| v.meta.key == "sheets.form").expect("sheets.form")).unwrap();
+    assert_eq!(form["kind"], json!({ "type": "path", "folder": false }));
+    assert_eq!(serde_json::to_value(views.iter().find(|v| v.meta.key == "paths.company_dir").expect("paths.company_dir")).unwrap()["kind"]["folder"], true);
+}

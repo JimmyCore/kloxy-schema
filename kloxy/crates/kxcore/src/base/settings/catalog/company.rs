@@ -80,7 +80,7 @@ pub static COMPANY_LOGO_IMAGE: Setting<String> = Setting {
         .scopes(COMPANY_ONLY)
         .unlockable()
         .synonyms(&["Logo", "Bild"]),
-    kind: Kind::Path,
+    kind: Kind::Path { folder: false },
     default: String::new,
     user: None,
     company: Some(CompanyField::Profile { get: |p| p.logo_image.clone(), set: |p, v| p.logo_image = v.filter(|f| !f.trim().is_empty()) }),
@@ -94,7 +94,7 @@ pub static SHEETS_FORM: Setting<PathBuf> = Setting {
         "Rahmen",
         "Titelblock",
     ]),
-    kind: Kind::Path,
+    kind: Kind::Path { folder: false },
     default: PathBuf::new,
     user: None,
     company: Some(CompanyField::Profile { get: |p| p.form.clone(), set: |p, v| p.form = v.filter(|f| !f.as_os_str().is_empty()) }),
