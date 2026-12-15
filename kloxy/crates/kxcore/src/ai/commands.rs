@@ -312,45 +312,36 @@ impl Workspace {
 #[cfg(test)]
 mod tests {
     use crate::workspace::Workspace;
-    use std::path::Path;
-
-    fn copy_dir(src: &Path, dst: &Path) {
-        std::fs::create_dir_all(dst).unwrap();
-        for e in std::fs::read_dir(src).unwrap() {
-            let e = e.unwrap();
-            let to = dst.join(e.file_name());
-            if e.file_type().unwrap().is_dir() {
-                copy_dir(&e.path(), &to);
-            } else {
-                std::fs::copy(e.path(), to).unwrap();
-            }
-        }
-    }
+    use kxmodel::edit::History;
 
     /// A step that changes project data beside the schematic does not merge into the proposal: everything since the mark is taken back.
     #[test]
     fn steps_that_change_project_data_are_rolled_back() {
-        let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/Schema_A3.ewf");
-        let dst = std::env::temp_dir().join(format!("kxcore-fold-{}", std::process::id())).join("Schema_A3.ewf");
-        let _ = std::fs::remove_dir_all(dst.parent().unwrap());
-        copy_dir(&src, &dst);
-        let mut w = Workspace::open_ewf(&dst); // needs the project file of an EWF project (`kp`)
-                                               // without a sidecar next to the copy: empty project data
-        if w.doc.kp.is_none() {
-            w.doc.kp = Some(Default::default());
-        }
-        let kinds = w.doc.kp.as_ref().unwrap().sheet_kinds.clone();
-        let mark = w.doc.step_mark();
+        let _settings = crate::settings::SettingsHere::enter();
+        let p = kxtest::Projekt::mehrzweckhalle("fold");
+        let _company = crate::docs::projdata::CompanyDirHere::enter(p.firma());
+        let mut w = Workspace::open(p.path());
+        assert!(w.project_create().ok);
+        w.save().unwrap();
+        let (mark, from) = (w.doc.step_mark(), w.doc.kloxy.as_ref().expect("a kloxy project").mark());
+        let inserted = |w: &Workspace| w.doc.project.as_ref().and_then(|l| l.project.head().terminal_insert);
+        let was = inserted(&w);
         // only the schematic: merges, no undo step remains
-        w.doc.checkpoint();
-        assert!(w.fold_steps_since(mark));
+        let page = w.doc.page_nums()[0];
+        w.doc.edit(page, |s| kxsdk::ops::apply(s, page, |sheet| kxmodel::edit::Edit::AddText { sheet, at: [120.0, 60.0], text: "Neu".into(), size: 9.0 })).unwrap();
+        assert!(w.fold_kloxy_steps_since(mark, &from));
         assert_eq!(w.doc.step_mark(), mark);
-        // with project data (sheet kind): taken back
-        w.doc.checkpoint();
-        w.doc.mark_side();
-        w.doc.kp.as_mut().unwrap().sheet_kinds.insert(12, kxsdk::project::sheetkind::SheetKind::Principle);
-        assert!(!w.fold_steps_since(mark));
-        assert_eq!(w.doc.kp.as_ref().unwrap().sheet_kinds, kinds);
+        // with project data (the head of the project file): taken back
+        let r = w.project_change(|project| {
+            let mut head = project.head().clone();
+            head.terminal_insert = Some(kxmodel::placing::TerminalInsert::Between);
+            let change = project.apply(&kxproject::Edit::SetHead(head)).map_err(|e| e.to_string())?;
+            Ok((vec![change.delta], String::new()))
+        });
+        assert!(r.ok, "{}", r.message);
+        assert_ne!(inserted(&w), was);
+        assert!(!w.fold_kloxy_steps_since(mark, &from));
+        assert_eq!(inserted(&w), was);
         assert_eq!(w.doc.step_mark(), mark);
     }
 }
