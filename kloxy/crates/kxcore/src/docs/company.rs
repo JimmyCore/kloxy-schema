@@ -6,7 +6,7 @@ use crate::commands::CommandOut;
 use crate::out::out;
 use crate::workspace::{Document, Workspace, PROPOSAL_OPEN};
 use kxdocs::project as pd;
-use kxewf::session::Logo;
+use kxkxp::file::LogoRec;
 use kxplant::structure::FormInfo;
 use kxsdk::project::sidecar::{Attribute, Target, HEADER_NAMES};
 use kxsdk::standard::company::{self, CompanyProfile};
@@ -121,7 +121,7 @@ impl Workspace {
                 _ => None,
             })
             .collect();
-        let wanted = match cp.logo(dir) {
+        let wanted = match cp.logo(dir).and_then(|l| l.map(|r| kxadapter::ewf::canonical_logo(&r)).transpose()) {
             Ok(l) => l,
             Err(e) => return out(self, false, format!("Das Logo liess sich nicht lesen: {e}"), vec![]),
         };
@@ -147,12 +147,12 @@ impl Workspace {
 
 /// Makes the logo of the forms the one the profile asks for, as `CompanyProfile::apply` does on EWF: the picture or the
 /// text, and where it asks for none a picture logo goes and nothing else changes. Returns whether that changed anything.
-fn set_logo(k: &mut kxkxp::store::Project, wanted: Option<&Logo>) -> bool {
-    let now = k.logo().and_then(kxadapter::ewf::logo_of);
+fn set_logo(k: &mut kxkxp::store::Project, wanted: Option<&LogoRec>) -> bool {
+    let now = k.logo();
     match wanted {
-        Some(w) if now.as_ref().is_some_and(|n| n.same(w)) => false,
-        Some(w) => k.set_logo(Some(kxadapter::ewf::logo_rec(w))),
-        None if matches!(now, Some(Logo::Picture(_))) => k.set_logo(None),
+        Some(w) if now.is_some_and(|n| kxadapter::ewf::logo_same(n, w)) => false,
+        Some(w) => k.set_logo(Some(w.clone())),
+        None if matches!(now, Some(LogoRec::Picture { .. })) => k.set_logo(None),
         None => false,
     }
 }

@@ -23,9 +23,7 @@ pub struct FormPreview {
 
 /// The sheet of a form file and its layout.
 fn form_layout(def: &kxmodel::edit::FormDef) -> Result<(kxmodel::Sheet, kxmodel::form::layout::Form), String> {
-    let bytes = def.body.ewf().ok_or_else(|| format!("Das Formular «{}» ist kein EWF-Formular.", def.name))?;
-    let doc = kxewf::doc::Doc::parse(bytes).map_err(|e| format!("Das Formular «{}» ist nicht lesbar: {e}", def.name))?;
-    let sheet = kxewf::model::sheet(&doc);
+    let sheet = kxadapter::ewf::form_sheet(def)?;
     let layout = kxmodel::form::layout::Form::of(&def.name, &sheet);
     Ok((sheet, layout))
 }

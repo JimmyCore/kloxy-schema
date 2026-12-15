@@ -5,11 +5,11 @@
 use crate::pages::PageOut;
 use crate::workspace::Workspace;
 use kxadapter::ewf::build_form as build_preset;
-use kxewf::drawimport::{Drawing, Prim};
 use kxmodel::edit::{Edit, EditError, Figure, Fill, Stroke};
 use kxmodel::form::required::missing;
 use kxmodel::form::FieldKey;
 use kxmodel::{SheetId, P};
+use kxprint::drawimport::{Drawing, Prim};
 use kxsdk::standard::forms::{preset_file_name, AreaFor, FormExtras, Preset};
 use serde::Serialize;
 use std::path::{Path, PathBuf};
@@ -222,8 +222,8 @@ impl Workspace {
         let bytes = std::fs::read(file).map_err(|e| format!("{} nicht lesbar: {e}", file.display()))?;
         let ext = file.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
         let drawing = match ext.as_str() {
-            "dxf" => kxewf::drawimport::read_dxf(&bytes)?,
-            "svg" => kxewf::drawimport::read_svg(&bytes)?,
+            "dxf" => kxprint::drawimport::read_dxf(&bytes)?,
+            "svg" => kxprint::drawimport::read_svg(&bytes)?,
             _ => return Err("Rahmen als DXF oder SVG wählen.".into()),
         };
         if drawing.prims.is_empty() {

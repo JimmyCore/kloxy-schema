@@ -22,6 +22,7 @@ pub mod designation;
 mod devices;
 pub mod draw;
 pub mod edit;
+pub mod files;
 pub mod follow;
 pub mod form;
 pub mod graph;

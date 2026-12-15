@@ -13,7 +13,7 @@ pub mod cloud;
 pub mod devices;
 pub mod doc;
 pub mod draw;
-pub mod drawimport;
+pub use kxprint::drawimport;
 pub mod estimate;
 pub mod formdef;
 pub mod image;

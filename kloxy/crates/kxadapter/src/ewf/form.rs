@@ -11,6 +11,14 @@ use kxmodel::ElementId;
 use std::collections::HashMap;
 use std::path::Path;
 
+/// The sheet of a form definition a project keeps (its EWF form file) as the model reads it; refused with a message
+/// when the form is no EWF form or cannot be read.
+pub fn form_sheet(def: &kxmodel::edit::FormDef) -> Result<kxmodel::Sheet, String> {
+    let bytes = def.body.ewf().ok_or_else(|| format!("Das Formular «{}» ist kein EWF-Formular.", def.name))?;
+    let doc = kxewf::doc::Doc::parse(bytes).map_err(|e| format!("Das Formular «{}» ist nicht lesbar: {e}", def.name))?;
+    Ok(kxewf::model::sheet(&doc))
+}
+
 /// A form file read for editing: its sheet and the bytes it was read from.
 #[derive(Clone, Debug)]
 pub struct FormRead {

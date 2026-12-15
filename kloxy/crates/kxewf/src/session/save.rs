@@ -313,21 +313,4 @@ impl Session {
     }
 }
 
-/// Copies a folder recursively (a target inside the source is skipped, so copying into oneself ends).
-pub fn copy_dir(src: &Path, dst: &Path) -> std::io::Result<()> {
-    std::fs::create_dir_all(dst)?;
-    for e in std::fs::read_dir(src)? {
-        let e = e?;
-        let p = e.path();
-        let t = dst.join(e.file_name());
-        if p == dst {
-            continue;
-        }
-        if p.is_dir() {
-            copy_dir(&p, &t)?;
-        } else {
-            std::fs::copy(&p, &t)?;
-        }
-    }
-    Ok(())
-}
+pub use kxmodel::files::copy_dir;
