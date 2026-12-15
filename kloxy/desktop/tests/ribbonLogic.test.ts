@@ -18,7 +18,7 @@ import {
   slotClass,
   tip,
   variantChecked,
-  variantTag,
+  variantTag, releasesFocus,
 } from "../src/shell/ribbonLogic.ts";
 
 test("brief keeps the first clause and cuts long ones at a word", () => {
@@ -102,3 +102,11 @@ test("the context groups are named and not empty", () => {
   assert.equal(groupsWatch(SELECTION_GROUPS), "Ändern,Gerät,Ordnen,Ausrichten");
   assert.ok(SELECTION_GROUPS.every((g) => g.items.length > 0));
 });
+
+test("a mouse click on a command gives the focus back to the sheet, a key press or a menu button keeps it", () => {
+  assert.equal(releasesFocus(1, false), true);
+  assert.equal(releasesFocus(2, false), true);
+  assert.equal(releasesFocus(0, false), false);
+  assert.equal(releasesFocus(1, true), false);
+});
+

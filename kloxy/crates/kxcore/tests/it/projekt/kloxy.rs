@@ -1416,7 +1416,7 @@ fn connecting_works_on_a_kloxy_schematic() {
     let w = &mut k;
     w.select_ids(num, pair.iter().copied());
     let r = exec(w, "arr.connect");
-    assert!(r.ok && r.message == "Verbunden.", "{}", r.message);
+    assert!(r.ok && r.message.starts_with("Verbunden."), "{}", r.message);
     assert!(wires(&k, num).len() > start.1.len());
     let w = &mut k;
     assert!(exec(w, "edit.undo").ok);

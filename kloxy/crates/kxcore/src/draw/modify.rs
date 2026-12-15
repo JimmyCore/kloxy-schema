@@ -6,7 +6,7 @@ use crate::out::{no, out};
 use crate::workspace::{Document, Workspace};
 use kxmodel::edit::{Edit, Turn};
 use kxsdk::geom::same;
-use kxsdk::wiring::autolayout::{connect_path, connect_units, plan_arrange_devices, plan_connections, ConnectIssue};
+use kxsdk::wiring::autolayout::{connect_path, connect_units, plan_arrange_devices, plan_connections, ConnUnit, ConnectIssue, End};
 use kxsdk::wiring::linemode::LineMode;
 use std::collections::BTreeSet;
 
@@ -130,8 +130,18 @@ pub fn connect(w: &mut Workspace) -> CommandOut {
     w.select_ids(page, new);
     w.doc.touch(page);
     let n = paths.len();
-    let m = if n == 1 { "Verbunden.".to_string() } else { format!("{n} Verbindungen gezogen.") };
+    let mut m = if n == 1 { "Verbunden.".to_string() } else { format!("{n} Verbindungen gezogen.") };
+    let left = free_pins_left(&units, &pairs);
+    if left > 0 {
+        m.push_str(&format!(" {left} freie Anschlüsse bleiben, «Alles anschliessen» schlägt sie vor."));
+    }
     ok(w, m, page)
+}
+
+/// Free pins of the selected devices that the new connections did not use.
+fn free_pins_left(units: &[ConnUnit], pairs: &[(End, End)]) -> usize {
+    let used = |p: &P| pairs.iter().any(|(a, b)| same(a.p, *p) || same(b.p, *p));
+    units.iter().map(|u| if let ConnUnit::Device { free, .. } = u { free.iter().filter(|p| !used(p)).count() } else { 0 }).sum()
 }
 
 /// Tidy wires: the selected wires, else all wires of the sheet.
