@@ -47,7 +47,20 @@ impl Tool {
     pub fn on_kloxy(self) -> bool {
         matches!(
             self,
-            Tool::Select | Tool::Line | Tool::Point | Tool::Text | Tool::Place | Tool::Move | Tool::Terminal | Tool::Shape | Tool::Multi | Tool::Array | Tool::Feeder | Tool::Pipe | Tool::Typical
+            Tool::Select
+                | Tool::Line
+                | Tool::Point
+                | Tool::Text
+                | Tool::Place
+                | Tool::Move
+                | Tool::Terminal
+                | Tool::Shape
+                | Tool::Multi
+                | Tool::Array
+                | Tool::Feeder
+                | Tool::Pipe
+                | Tool::Typical
+                | Tool::Kit
         )
     }
 }

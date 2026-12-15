@@ -34,15 +34,6 @@ fn open_a3(tag: &str) -> (Workspace, (kxtest::Projekt, kxcore::projdata::Company
     (w, (proj, firma))
 }
 
-/// The sample as an EWF project: the release writes and restores its files on disk.
-fn open_ewf_files(tag: &str) -> (Workspace, (kxtest::Projekt, kxcore::projdata::CompanyDirHere)) {
-    let proj = work_copy(tag);
-    let firma = kxcore::projdata::CompanyDirHere::enter(proj.firma());
-    let w = Workspace::open_ewf(proj.path()); // needs the EWF session (revision files on disk, the kit tool on its sheets)
-    assert!(w.doc.is_open(), "{:?}", w.doc.error);
-    (w, (proj, firma))
-}
-
 fn pages(w: &Workspace) -> Vec<i64> {
     w.doc.page_nums().into_iter().collect()
 }
@@ -171,7 +162,7 @@ fn textgroesse_nan_wird_abgelehnt() {
 
 #[test]
 fn paket_werkzeug_setzt_am_gleichen_ort_nicht_doppelt() {
-    let (mut w, _p) = open_ewf_files("kit-twice");
+    let (mut w, _p) = open("kit-twice");
     let page = page_without_rails(&mut w);
     let b0 = all_bytes(&mut w);
     assert!(exec_arg(&mut w, "insert.kit", Some("Abgang 1~")).ok);
@@ -318,22 +309,15 @@ fn rev_dir(w: &Workspace) -> PathBuf {
     kxsdk::editing::locks::locks_path(w.doc.path.as_ref().unwrap()).parent().unwrap().to_path_buf()
 }
 
+/// The files of the schematic folder on disk, by name.
 fn project_files(w: &Workspace) -> Vec<(String, Vec<u8>)> {
-    let dir = w.doc.project_path().expect("the project").clone();
-    let mut v: Vec<(String, Vec<u8>)> = std::fs::read_dir(dir)
-        .unwrap()
-        .flatten()
-        .map(|e| e.path())
-        .filter(|p| p.is_file() && p.file_name().map(|n| n == "main.ewm" || n.to_string_lossy().ends_with(".ewd")).unwrap_or(false))
-        .map(|p| (p.file_name().unwrap().to_string_lossy().to_string(), std::fs::read(&p).unwrap()))
-        .collect();
-    v.sort();
-    v
+    let dir = w.doc.path.as_ref().expect("the schematic folder");
+    kxkxp::io::folder_files(dir).expect("the files of the schematic folder").into_iter().collect()
 }
 
 #[test]
 fn revision_freigabe_ist_atomar_bei_fehler_bleibt_alles_wie_es_war() {
-    let (mut w, _p) = open_ewf_files("rev-atomic");
+    let (mut w, _p) = open("rev-atomic");
     w.rev_start().unwrap();
     w.doc.rev_new("Test", Some("2026-01-05"), Some("AW")).unwrap();
     crate::zeichnen::hilfe::add_text(&mut w, 102, [120.0, 60.0], "Änderung", 9.0);
@@ -397,22 +381,22 @@ fn revision_freigabe_ohne_sicherungsordner_aendert_nichts() {
 
 #[test]
 fn unterbrochene_freigabe_wird_nicht_ueberschrieben_und_laesst_sich_wiederherstellen() {
-    let (mut w, _p) = open_ewf_files("rev-recover");
+    let (mut w, _p) = open("rev-recover");
     w.rev_start().unwrap();
     w.doc.rev_new("Test", Some("2026-01-05"), Some("AW")).unwrap();
-    let proj_dir = w.doc.project_path().expect("the project").clone();
+    let proj_dir = w.doc.path.clone().expect("the schematic folder");
     let snaps = rev_dir(&w).join("snapshots");
     let files0 = project_files(&w);
     let n_pages0 = pages(&w).len();
     // Absturz mitten in der Freigabe nachbauen: Plattenstand gesichert (mit Kennzeichen), danach Schemadateien geändert,
     // neuer Stand schon eingesetzt, Zwischenordner liegt noch da
-    kxewf::revision::write_snapshot(&proj_dir, &snaps.join("r002.vor~")).unwrap();
+    kxdocs::revisions::kloxy::write_snapshot(&proj_dir, &snaps.join("r002.vor~")).unwrap();
     std::fs::write(snaps.join("r002.vor~").join("fertig.txt"), "alt=nein").unwrap();
     crate::zeichnen::hilfe::add_text(&mut w, 102, [120.0, 60.0], "Halbe Freigabe", 9.0);
     w.save().unwrap();
     let files1 = project_files(&w);
     assert_ne!(files0, files1, "die Platte ist nach dem Absturz verändert");
-    kxewf::revision::write_snapshot(&proj_dir, &snaps.join("r002")).unwrap();
+    kxdocs::revisions::kloxy::write_snapshot(&proj_dir, &snaps.join("r002")).unwrap();
     std::fs::create_dir_all(snaps.join("r002.neu~")).unwrap();
     assert!(w.doc.revisions().interrupted, "Reste werden gemeldet");
     // die Freigabe lehnt ab, ohne die einzige Sicherung zu löschen
@@ -451,11 +435,11 @@ fn unvollstaendige_sicherung_einer_unterbrochenen_freigabe_spielt_nichts_zurueck
     let (mut w, _p) = open("rev-recover-partial");
     w.rev_start().unwrap();
     w.doc.rev_new("Test", None, None).unwrap();
-    let proj_dir = w.doc.project_path().expect("the project").clone();
+    let proj_dir = w.doc.path.clone().expect("the schematic folder");
     let snaps = rev_dir(&w).join("snapshots");
     let files0 = project_files(&w);
     // Absturz beim Sichern: halbe Sicherung ohne Kennzeichen, Schemadateien unberührt
-    kxewf::revision::write_snapshot(&proj_dir, &snaps.join("r002.vor~")).unwrap();
+    kxdocs::revisions::kloxy::write_snapshot(&proj_dir, &snaps.join("r002.vor~")).unwrap();
     let first = std::fs::read_dir(snaps.join("r002.vor~")).unwrap().flatten().next().unwrap().path();
     std::fs::remove_file(first).unwrap();
     assert!(w.rev_release().is_err());
@@ -585,7 +569,7 @@ fn listenblaetter_folgen_einem_verschobenen_oder_entfernten_blatt() {
 #[test]
 fn a_panic_in_a_job_is_caught_and_the_open_step_is_rolled_back() {
     let proj = work_copy_a3("panic");
-    let mut w = Workspace::open_ewf(proj.path()); // needs the EWF session: its step is opened with `checkpoint`
+    let mut w = Workspace::open(proj.path());
     let n0 = count(&w, 12);
     let before = bytes(&mut w, 12);
     // zuerst ein ganz normaler, abgeschlossener Schritt: er bleibt
@@ -599,7 +583,6 @@ fn a_panic_in_a_job_is_caught_and_the_open_step_is_rolled_back() {
     assert!(w.flags().can_undo);
     // dann ein Auftrag, der nach dem Checkpoint etwas ändert und mitten drin abstürzt
     let r: Result<(), String> = w.run_guarded(|c| {
-        c.doc.checkpoint();
         let id = c.doc.model(12).unwrap().order[3];
         c.doc.edit(12, |s| kxsdk::ops::delete(s, 12, &[id])).unwrap();
         panic!("Prüfstand-Absturz");
@@ -619,10 +602,7 @@ fn a_panic_in_a_job_is_caught_and_the_open_step_is_rolled_back() {
     assert!(msg.contains("nur so") && !msg.contains("zurückgenommen"), "{msg}");
     // die Wiederholen-Liste eines abgebrochenen Schritts kommt zurück
     assert!(w.flags().can_redo);
-    let r = w.run_guarded(|c| {
-        c.doc.checkpoint();
-        panic!("noch einmal");
-    });
+    let r = w.run_guarded(|_| -> () { panic!("noch einmal") });
     assert!(r.is_err());
     assert!(w.flags().can_redo, "die Wiederholen-Liste bleibt");
 }

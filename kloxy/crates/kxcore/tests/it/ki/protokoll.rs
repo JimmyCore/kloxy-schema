@@ -12,12 +12,6 @@ fn mehrzweckhalle(tag: &str) -> (Workspace, kxtest::Projekt) {
     open_in(Workspace::open(p.path()), p)
 }
 
-/// As an EWF schematic: only there undo and redo say what they take back.
-fn mehrzweckhalle_ewf(tag: &str) -> (Workspace, kxtest::Projekt) {
-    let p = kxtest::Projekt::mehrzweckhalle(&format!("protokoll-{tag}"));
-    open_in(Workspace::open_ewf(p.path()), p) // needs the EWF session: kloxy undo does not name what it takes back
-}
-
 fn open_in(mut w: Workspace, p: kxtest::Projekt) -> (Workspace, kxtest::Projekt) {
     assert!(w.doc.is_open(), "{:?}", w.doc.error);
     w.ai.agents = Store::default();
@@ -89,7 +83,7 @@ fn pages_now(w: &Workspace) -> Vec<(i64, kxmodel::Sheet)> {
 
 #[test]
 fn undo_and_redo_run_on_the_changes_and_say_what_they_take_back() {
-    let (mut w, _p) = mehrzweckhalle_ewf("undo");
+    let (mut w, _p) = mehrzweckhalle("undo");
     let original = pages_now(&w);
     let m = w.doc.model(102).unwrap();
     let mut moved_dev = None;
