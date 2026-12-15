@@ -1,8 +1,7 @@
-//! The principle commands on a kloxy project: the answers, the sheets and the plant model, one undo step each. The project is
-//! the sample opened as its kloxy twin.
+//! The principle commands that work through the model of a kloxy project (rename, typical, link, chain, follow-up of the text
+//! group): the answers, the sheets and the plant model, one undo step each. The project is the sample opened as its kloxy twin.
 
 use kxcatalog::{Author, Catalog};
-use kxcore::symbols::SymbolBook;
 use kxcore::{exec, exec_arg, CommandOut, Workspace};
 use kxmodel::PlacementId;
 
@@ -24,15 +23,6 @@ fn catalog(tag: &str) -> (kxtest::Temp, String) {
     assert_eq!(Catalog::init_with_seed(&dir, &Author("Test".into())).unwrap(), 18);
     let arg = format!("katalog={}", dir.display());
     (temp, arg)
-}
-
-/// The principle symbols (pump FHP001 ...) as a library the workspace knows.
-fn with_symbols(w: &mut Workspace, tag: &str) -> kxtest::Temp {
-    let temp = kxtest::Temp::new(&format!("prk-lib-{tag}"));
-    let group = kxewf::symwrite::GroupSpec { code: "P".into(), name: "Prinzip".into(), symbols: kxsdk::library::principle::symbols().into_iter().map(|(i, s)| (i.to_string(), s)).collect() };
-    let root = kxewf::symwrite::write_library(temp.path(), "Firma HLK", ("FH", "HLK"), &[group]).unwrap();
-    w.doc.book = SymbolBook::load(std::slice::from_ref(&root));
-    temp
 }
 
 /// Runs a command with its argument.
@@ -66,103 +56,10 @@ fn free_spot(w: &Workspace) -> [f64; 2] {
 }
 
 #[test]
-fn a_unit_with_title_symbol_label_and_marks_is_made_in_one_step() {
-    let _einst = kxcore::settings::SettingsHere::enter();
-    let (mut k, _p) = open("agg");
-    let (_lib, (_cat, ca)) = (with_symbols(&mut k, "agg"), catalog("agg"));
-    let start = shown(&k);
-    let plant0 = k.doc.plant_model().cloned().unwrap();
-    // errors leave nothing behind
-    for arg in [format!("typ=ZZ;blatt={PAGE}"), format!("typ=PU;blatt={PAGE};symbol=FHP001"), format!("typ=PU;blatt={PAGE};spalte=99"), "typ=PU;symbol=FHP001;x=0;y=0".to_string()] {
-        let r = run(&mut k, "pr.aggregate", &format!("{arg};{ca}"));
-        assert!(!r.ok, "{arg}: {}", r.message);
-    }
-    assert_eq!(shown(&k), start);
-    assert!(!k.flags().can_undo);
-    // title only, then symbol with label and data points
-    let r = run(&mut k, "pr.aggregate", &format!("typ=PU;name=Pumpe Nord;anlage=L01;blatt=105;spalte=2;{ca}"));
-    assert!(r.ok && r.changed.contains(&105), "{}", r.message);
-    let at = free_spot(&k);
-    let r = run(&mut k, "pr.aggregate", &format!("typ=PU;nummer=9;name=Pumpe Sued;blatt={PAGE};spalte=1;symbol=FHP001;x={};y={};aks=L01.PU009;datenpunkte=ja;{ca}", at[0], at[1]));
-    assert!(r.ok && r.message.contains("Beschriftung L01.PU009") && r.message.contains("4 Datenpunkte"), "{}", r.message);
-    let plant = k.doc.plant_model().unwrap();
-    assert_eq!(plant.aggregates.len(), plant0.aggregates.len() + 2);
-    assert_eq!((plant.princ_labels.len(), plant.dp_marks.len()), (plant0.princ_labels.len() + 1, plant0.dp_marks.len() + 1));
-    // each unit is one undo step, the model goes back with the sheet
-    for _ in 0..2 {
-        assert!(exec(&mut k, "edit.undo").ok);
-    }
-    assert_eq!(shown(&k), start);
-    let back = k.doc.plant_model().unwrap();
-    assert_eq!((&back.aggregates, &back.princ_labels, &back.dp_marks), (&plant0.aggregates, &plant0.princ_labels, &plant0.dp_marks), "the model goes back with the step");
-    assert!(!k.flags().can_undo);
-    for _ in 0..2 {
-        assert!(exec(&mut k, "edit.redo").ok);
-    }
-    assert_eq!(k.doc.plant_model().unwrap().aggregates.len(), plant0.aggregates.len() + 2);
-}
-
-#[test]
-fn a_company_macro_goes_under_the_title_in_one_step() {
-    let _einst = kxcore::settings::SettingsHere::enter();
-    let (mut k, _p) = open("agg-macro");
-    let (_cat, ca) = catalog("agg-macro");
-    // the motor of sheet 102 as a macro
-    let motor = k.doc.model(102).unwrap().devices.iter().find(|d| d.tag() == "-102M2").expect("motor -102M2").members.clone();
-    k.select_ids(102, motor);
-    let macros = kxtest::Temp::new("prk-macros");
-    assert!(kxcore::insert::save_objects(&mut k, macros.path(), "Motor", false).ok);
-    k.view.clear_selection();
-    let file = macros.join("Motor.kxd");
-    let r = run(&mut k, "pr.aggregate", &format!("typ=PU;anlage=L01;blatt=105;spalte=6;makro={};{ca}", file.display()));
-    assert!(r.ok && r.changed.contains(&105) && r.message.contains("Makro eingesetzt"), "{}", r.message);
-    let tags: Vec<String> = k.doc.model(105).unwrap().devices.iter().map(|d| d.tag()).filter(|t| !t.is_empty()).collect();
-    assert!(!tags.is_empty() && !tags.contains(&"-102M2".to_string()), "the copy gets a tag of its own: {tags:?}");
-    assert!(exec(&mut k, "edit.undo").ok && !k.flags().can_undo, "title and macro are one step");
-}
-
-#[test]
-fn data_points_are_shown_and_hidden() {
-    let _einst = kxcore::settings::SettingsHere::enter();
-    let (mut k, _p) = open("dp");
-    let (_lib, (_cat, ca)) = (with_symbols(&mut k, "dp"), catalog("dp"));
-    // a unit with symbol and label, without data points
-    let at = free_spot(&k);
-    let r = run(&mut k, "pr.aggregate", &format!("typ=PU;nummer=9;blatt={PAGE};symbol=FHP001;x={};y={};aks=L01.PU009;{ca}", at[0], at[1]));
-    assert!(r.ok && !r.message.contains("Datenpunkte"), "{}", r.message);
-    let plant = k.doc.plant_model().unwrap();
-    let (sym, aks) = plant.princ_labels.iter().find(|l| l.aks == "L01.PU009").map(|l| (l.sym, l.aks.clone())).expect("the new label");
-    let marked = |w: &Workspace| w.doc.plant_model().unwrap().dp_marks.iter().any(|d| d.sym == sym);
-    assert!(!marked(&k));
-    for arg in ["aktion=tanzen".to_string(), format!("blatt={PAGE};symbol=99999;{ca}"), format!("aks=L01.XX999;blatt={PAGE};symbol={sym};{ca}")] {
-        assert!(!run(&mut k, "pr.datapoint", &arg).ok, "{arg}");
-    }
-    let r = run(&mut k, "pr.datapoint", &format!("ausblenden;blatt={PAGE};symbol={sym};{ca}"));
-    assert!(r.ok && r.message.contains("keine Datenpunkte") && r.changed.is_empty(), "{}", r.message);
-    let before = shown(&k);
-    let r = run(&mut k, "pr.datapoint", &format!("zeigen;blatt={PAGE};symbol={sym};aks={aks};{ca}"));
-    assert!(r.ok && r.changed.contains(&PAGE) && r.message.contains("4 Kreise"), "{}", r.message);
-    assert!(marked(&k));
-    assert_ne!(shown(&k), before);
-    let r = run(&mut k, "pr.datapoint", &format!("zeigen;blatt={PAGE};symbol={sym};{ca}"));
-    assert!(r.ok && r.message.contains("schon") && r.changed.is_empty(), "{}", r.message);
-    // the selection gives the symbol, a toggle hides the marks again
-    let element = k.doc.model(PAGE).unwrap().devices.iter().find(|d| d.placement == Some(sym)).expect("the symbol").symbol;
-    k.select_ids(PAGE, [element]);
-    let r = run(&mut k, "pr.datapoint", &ca);
-    assert!(r.ok && r.message.contains("ausgeblendet"), "{}", r.message);
-    assert_eq!(shown(&k), before);
-    assert!(exec(&mut k, "edit.undo").ok);
-    assert!(marked(&k));
-}
-
-#[test]
-fn units_are_renamed_and_reconciled() {
+fn a_unit_is_renamed_and_its_title_follows() {
     let _einst = kxcore::settings::SettingsHere::enter();
     let (mut k, _p) = open("rename");
     let (_cat, ca) = catalog("rename");
-    let r = run(&mut k, "pr.reconcile", &ca);
-    assert!(r.ok, "{}", r.message);
     // a unit gets its column title, then a new number and name; the title follows
     let r = run(&mut k, "pr.aggregate", &format!("typ=PU;name=Pumpe;anlage=L01;blatt=105;spalte=1;{ca}"));
     assert!(r.ok, "{}", r.message);
@@ -179,19 +76,6 @@ fn units_are_renamed_and_reconciled() {
     assert_eq!(k.doc.plant_model().unwrap().get(id).map(|a| (a.num.as_str(), a.name.as_str())), Some(("001", "Pumpe")));
     assert!(exec(&mut k, "edit.redo").ok);
     assert_eq!(k.doc.plant_model().unwrap().get(id).map(|a| (a.num.as_str(), a.name.as_str())), Some(("007", "Ladepumpe")));
-    // the reconciliation: check, reset the titles to the model, take a unit out
-    for arg in [
-        format!("aktion=pruefen;{ca}"),
-        format!("aktion=zuruecksetzen;id={id};{ca}"),
-        format!("aktion=gesehen;id={id};{ca}"),
-        format!("aktion=entfernen;id={id}"),
-        format!("aktion=entfernen;id={id}"),
-        format!("aktion=alle_uebernehmen;{ca}"),
-    ] {
-        let r = run(&mut k, "pr.reconcile", &arg);
-        assert!(!r.message.is_empty(), "{arg}");
-    }
-    assert!(k.doc.plant_model().unwrap().get(id).is_none(), "the unit taken out stays out");
 }
 
 #[test]
