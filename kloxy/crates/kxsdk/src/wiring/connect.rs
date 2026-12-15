@@ -5,7 +5,7 @@
 
 use crate::geom::P;
 use crate::wiring::linemode::{route_clear, Keep};
-use kxmodel::edit::{Book, Edit, History, Schematic};
+use kxmodel::edit::{Book, Edit, History, Schematic, Stroke};
 use kxmodel::{ElementId, End, Sheet};
 
 /// A pin on the page.
@@ -124,11 +124,11 @@ struct Target {
     junction: bool,
 }
 
-/// Connects two ends on page `page` with a wire in style `style`: two pins (`-K1:13`, `-X1:5`) or
+/// Connects two ends on page `page` with a wire of stroke `style`: two pins (`-K1:13`, `-X1:5`) or
 /// a pin and a rail (`L+`; the wire meets it perpendicular, with a junction). If both are already
 /// in the same net: error. If no free path is found or the path touched another net, the page stays
 /// unchanged.
-pub fn connect<S: Schematic + History>(s: &mut S, page: i64, from: &str, to: &str, style: &kxewf::style::Style, grid: f64) -> Result<Drawn, String> {
+pub fn connect<S: Schematic + History>(s: &mut S, page: i64, from: &str, to: &str, style: &Stroke, grid: f64) -> Result<Drawn, String> {
     let m = model_of(s, page)?;
     let rails = crate::wiring::kits::rails_of(&m);
     let (ea, ec) = (named(s, page, &m, &rails, from)?, named(s, page, &m, &rails, to)?);

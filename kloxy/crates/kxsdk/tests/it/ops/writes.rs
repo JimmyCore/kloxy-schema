@@ -54,7 +54,7 @@ fn a_wire_with_the_wire_style_or_a_thin_style_is_drawn_like_the_session_does() {
     let styles = [None, Some(default_line_style()), Some(thin)];
     for (n, st) in styles.iter().enumerate() {
         let (p, q) = ([o[0], o[1] + 20.0 * n as f64], [o[0] + 100.0, o[1] + 20.0 * n as f64]);
-        assert!(!ops::add_wires(&mut a, PAGE, &[(p, q)], st.as_ref(), true).is_empty());
+        assert!(!ops::add_wires(&mut a, PAGE, &[(p, q)], st.as_ref().map(kxewf::session::store::stroke_of_style).as_ref(), true).is_empty());
         b.add_wire(PAGE, p, q, &st.clone().unwrap_or_else(default_line_style));
     }
     assert_eq!(bytes(&a), bytes(&b));
@@ -108,7 +108,7 @@ fn thin_lines_are_drawn_without_dots_like_the_session_does() {
     let mut thin = default_line_style();
     thin.set(kxewf::style::Attr::Lsize, "0.5");
     let pieces = [([o[0] + 50.0, o[1] + 60.0], [o[0] + 50.0, o[1] + 30.0]), ([o[0] + 50.0, o[1] + 30.0], [o[0] + 50.0, o[1]])];
-    let new = ops::add_wires(&mut a, PAGE, &pieces, Some(&thin), true);
+    let new = ops::add_wires(&mut a, PAGE, &pieces, Some(&kxewf::session::store::stroke_of_style(&thin)), true);
     let lines: Vec<ElementId> = pieces.iter().filter_map(|(p, q)| b.add_line(PAGE, *p, *q, &thin)).collect();
     b.auto_junctions(PAGE, &lines);
     assert_eq!(new.len(), 2, "two lines and no dot: {new:?}");

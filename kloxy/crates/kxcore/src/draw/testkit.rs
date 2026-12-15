@@ -54,7 +54,7 @@ pub(crate) fn put_line(w: &mut Workspace, page: i64, a: P, b: P) -> usize {
 }
 
 /// Like [`put_line`] in the style of a wire (`None`: the default).
-pub(crate) fn put_styled(w: &mut Workspace, page: i64, a: P, b: P, style: Option<&kxewf::style::Style>) -> usize {
+pub(crate) fn put_styled(w: &mut Workspace, page: i64, a: P, b: P, style: Option<&kxmodel::edit::Stroke>) -> usize {
     let done = w.doc.edit(page, |s| Ok(kxsdk::ops::add_wires(s, page, &[(a, b)], style, false))).expect("wire");
     w.doc.model(page).and_then(|m| m.pos_of(done.value[0])).expect("the new wire")
 }

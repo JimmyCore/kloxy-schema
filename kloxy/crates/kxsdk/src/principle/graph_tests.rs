@@ -1,11 +1,28 @@
 //! The pipe network on a real sheet (copy of the sample project).
 
 use super::*;
-use crate::principle::media::{style, MEDIA};
+use crate::principle::media::MEDIA;
 use crate::testutil::{sample, setup_a3, vendor};
 use kxewf::library::SymbolFile;
 use kxewf::session::Session;
 use kxmodel::library::Library;
+
+/// The EWF style of a line of a medium.
+fn style(m: &crate::principle::media::Medium) -> kxewf::style::Style {
+    kxewf::session::store::style_of_stroke(&crate::principle::media::style(m))
+}
+
+/// An arrow polygon: filled in the colour of the medium, 1 pt outline.
+fn arrow_style(m: &crate::principle::media::Medium) -> kxewf::style::Style {
+    use kxewf::style::Attr;
+    let mut s = kxewf::session::default_line_style();
+    let color = format!("&00{:06X}", m.rgb);
+    s.set(Attr::Lsize, "1");
+    s.set(Attr::Lcolor, &color);
+    s.set(Attr::Fkind, "1");
+    s.set(Attr::Fcolor, &color);
+    s
+}
 
 /// The pipe network of a page of an EWF session.
 fn build(s: &Session, page: i64, media: &MediaTable, ports: &PortTable, find: &dyn Fn(&str) -> Option<SymbolFile>) -> PGraph {
@@ -147,11 +164,11 @@ fn flow_arrows_give_a_direction_and_are_checked() {
     assert!(g.findings.iter().any(|f| f.rule == RuleId::PipeArrowsOpposed && f.text.contains("gegeneinander")), "{:?}", g.findings);
 
     // an arrow in the air
-    s.add_shape(72, "Poly", &crate::principle::arrows::arrow_points([500.0, 700.0], [1.0, 0.0], 11.0, 8.0), &crate::principle::arrows::arrow_style(hv)).unwrap();
+    s.add_shape(72, "Poly", &crate::principle::arrows::arrow_points([500.0, 700.0], [1.0, 0.0], 11.0, 8.0), &arrow_style(hv)).unwrap();
     let g = build(&s, 72, &table, &PortTable::default(), &|_| None);
     assert!(g.findings.iter().any(|f| f.rule == RuleId::PipeArrowOffPipe && f.text.contains("auf keinem Rohr")), "{:?}", g.findings);
     // an ordinary filled triangle that is too big is no arrow
-    s.add_shape(72, "Poly", &crate::principle::arrows::arrow_points([600.0, 700.0], [1.0, 0.0], 60.0, 40.0), &crate::principle::arrows::arrow_style(hv)).unwrap();
+    s.add_shape(72, "Poly", &crate::principle::arrows::arrow_points([600.0, 700.0], [1.0, 0.0], 60.0, 40.0), &arrow_style(hv)).unwrap();
     let g2 = build(&s, 72, &table, &PortTable::default(), &|_| None);
     assert_eq!(g2.arrows.len(), g.arrows.len());
 }

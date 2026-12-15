@@ -93,7 +93,7 @@ pub(super) fn x_of(h: &kxmodel::PageHeader, page: i64, x: Option<f64>, path: Opt
 pub(super) fn connect(ctx: &mut ToolCtx, a: args::Connect) -> ToolResult {
     ctx.ensure_proposal()?;
     let (page, grid) = (ctx.page, ctx.grid);
-    let style = default_line_style();
+    let style = kxmodel::edit::Stroke::default();
     let (mut done, mut failed) = (Vec::new(), Vec::new());
     for l in &a.links {
         let k = ctx.kloxy.as_mut().ok_or("Kein Dokument geöffnet")?;

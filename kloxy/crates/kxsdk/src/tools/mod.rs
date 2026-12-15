@@ -14,7 +14,6 @@
 
 use kxewf::library::SymbolFile;
 
-use kxewf::session::default_line_style;
 use kxmodel::edit::Schematic;
 use kxmodel::library::Library;
 use serde_json::{json, Value};

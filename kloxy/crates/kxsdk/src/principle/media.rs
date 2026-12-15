@@ -3,11 +3,9 @@
 //! table in `<company folder>/Medien.json` ([`MediaTable`], edited in the program) and every place
 //! that offers or reads media uses that table. The line is an ordinary `Line` object with a style,
 //! nothing else is stored: the medium of a line is read back from its colour, thickness and dash
-//! (`MediaTable::medium_of`).
+//! (`MediaTable::medium_of_stroke`).
 
-use kxewf::session::default_line_style;
-use kxewf::style::{Attr, Style};
-use kxmodel::edit::Stroke;
+use kxmodel::edit::{Rgb, Stroke};
 use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
 use std::path::{Path, PathBuf};
@@ -52,19 +50,13 @@ pub static MEDIA: [Medium; 16] = [
     m("Druckluft", "DL", "Weitere", 0x606060, 2.0, "0"),
 ];
 
-/// The style of a line of this medium.
-pub fn style(m: &Medium) -> Style {
-    let mut s = default_line_style();
-    s.set(Attr::Lsize, &kxmodel::num::fmt_num(m.size));
-    s.set(Attr::Lcolor, &format!("&00{:06X}", m.rgb));
-    if m.dash != "0" {
-        s.set(Attr::Lkind, &m.dash);
-    }
-    s
+/// The stroke of a line of this medium.
+pub fn style(m: &Medium) -> Stroke {
+    Stroke { width: m.size, color: Rgb((m.rgb >> 16) as u8, (m.rgb >> 8) as u8, m.rgb as u8), dash: dash_lengths(&m.dash) }
 }
 
-/// The medium a line style belongs to in the built-in list (see [`MediaTable::medium_of`]).
-pub fn medium_of(st: &Style) -> Option<&'static Medium> {
+/// The medium a stroke belongs to in the built-in list (see [`MediaTable::medium_of_stroke`]).
+pub fn medium_of(st: &Stroke) -> Option<&'static Medium> {
     find_in(&MEDIA, st)
 }
 
@@ -78,12 +70,9 @@ fn dash_lengths(dash: &str) -> Vec<f64> {
     }
 }
 
-fn find_in<'a>(list: &'a [Medium], st: &Style) -> Option<&'a Medium> {
-    let color = st.get(Attr::Lcolor)?.trim().to_uppercase();
-    let rgb = u32::from_str_radix(color.strip_prefix('&')?.get(2..)?, 16).ok()?;
-    let dash = st.lkind().trim().to_string();
-    let dash = if dash.is_empty() { "0".to_string() } else { dash };
-    list.iter().find(|m| m.rgb == rgb && (m.size - st.lsize()).abs() < 0.01 && m.dash == dash.as_str())
+fn find_in<'a>(list: &'a [Medium], st: &Stroke) -> Option<&'a Medium> {
+    let rgb = (u32::from(st.color.0) << 16) | (u32::from(st.color.1) << 8) | u32::from(st.color.2);
+    list.iter().find(|m| m.rgb == rgb && (m.size - st.width).abs() < 0.01 && dash_lengths(&m.dash) == st.dash)
 }
 
 /// One medium in the company file: the colour as `#RRGGBB`.
@@ -175,15 +164,9 @@ impl MediaTable {
         std::fs::rename(&tmp, &path).map_err(|e| format!("Medientabelle nicht speicherbar: {e}"))
     }
 
-    /// The medium of a line style (colour, thickness and dash).
-    pub fn medium_of(&self, st: &Style) -> Option<&Medium> {
-        find_in(&self.media, st)
-    }
-
-    /// The medium of a stroke as a store keeps it (colour, thickness and dash lengths).
+    /// The medium of a stroke (colour, thickness and dash lengths).
     pub fn medium_of_stroke(&self, st: &Stroke) -> Option<&Medium> {
-        let rgb = (u32::from(st.color.0) << 16) | (u32::from(st.color.1) << 8) | u32::from(st.color.2);
-        self.media.iter().find(|m| m.rgb == rgb && (m.size - st.width).abs() < 0.01 && dash_lengths(&m.dash) == st.dash)
+        find_in(&self.media, st)
     }
 
     /// The groups in the order they first appear.
@@ -240,8 +223,7 @@ mod tests {
     fn media_are_wires_for_the_net_checks() {
         // lines of at least 1 pt that are not 5_3 take part in the nets, like any wire
         for m in &MEDIA {
-            let st = style(m);
-            assert!(st.lsize() >= 0.99 && st.lkind().trim() != "5_3", "{}", m.name);
+            assert!(style(m).reads_as_wire(), "{}", m.name);
         }
     }
 
@@ -272,9 +254,9 @@ mod tests {
         let pump_out = ports.iter().filter(|(p, _)| p[0] < 400.0).map(|(p, _)| *p).max_by(|a, b| a[0].total_cmp(&b[0])).unwrap();
         let valve_in = ports.iter().filter(|(p, _)| p[0] > 400.0).map(|(p, _)| *p).min_by(|a, b| a[0].total_cmp(&b[0])).unwrap();
         let hv = MEDIA.iter().find(|m| m.short == "HV").unwrap();
-        let i = s.add_line(50, pump_out, valve_in, &style(hv)).unwrap();
+        let i = s.add_line(50, pump_out, valve_in, &kxewf::session::store::style_of_stroke(&style(hv))).unwrap();
         let o = s.doc(50).unwrap().obj(i).unwrap();
-        assert_eq!(medium_of(&o.style).map(|m| m.short.as_ref()), Some("HV"));
+        assert_eq!(medium_of(&kxewf::session::store::stroke_of_style(&o.style)).map(|m| m.short.as_ref()), Some("HV"));
         assert_eq!(o.raw_nums("line").unwrap(), vec![pump_out[0], pump_out[1], valve_in[0], valve_in[1]]);
     }
 
@@ -321,9 +303,9 @@ mod tests {
         );
         // a line of the new medium reads back, the dropped medium does not
         let sole = back.media.iter().find(|m| m.name == "Sole Vorlauf").unwrap();
-        assert_eq!(back.medium_of(&style(sole)).map(|m| m.name.to_string()), Some("Sole Vorlauf".to_string()));
+        assert_eq!(back.medium_of_stroke(&style(sole)).map(|m| m.name.to_string()), Some("Sole Vorlauf".to_string()));
         let gas = MEDIA.iter().find(|m| m.name == "Gas").unwrap();
-        assert!(back.medium_of(&style(gas)).is_none());
+        assert!(back.medium_of_stroke(&style(gas)).is_none());
         assert!(back.groups().contains(&"Wasser".to_string()));
         // a broken file gives the preset again, never an empty table
         std::fs::write(table_path(&d), "{ kaputt").unwrap();

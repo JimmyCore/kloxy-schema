@@ -2,9 +2,8 @@
 //! caller holds, and wires drawn in a style the caller holds.
 
 use kxewf::library::SymbolFile;
-use kxewf::session::store::{definition, reads_as_wire, stroke_of_style, style_of_stroke};
-use kxewf::style::Style;
-use kxmodel::edit::{Applied, Edit, EditError, Schematic, Splice, Symbol, SymbolBody, SymbolDef};
+use kxewf::session::store::definition;
+use kxmodel::edit::{Applied, Edit, EditError, Schematic, Splice, Stroke, Symbol, SymbolBody, SymbolDef};
 use kxmodel::symbol::SymbolDefinition;
 use kxmodel::{DevPart, DeviceId, ElementId, Field, SheetId, What, P};
 use std::sync::Arc;
@@ -63,11 +62,11 @@ pub fn set_text_by_hand<S: Schematic + ?Sized>(s: &mut S, page: i64, id: Element
 }
 
 /// Draws wire pieces in order and, with `junctions`, the dots for all of them after the last. Returns what is new (the
-/// pieces, then the dots). The style counts as its stroke (width, colour, dash). A style EWF would not read as a wire
-/// (thinner than 1 pt, or dashed `5_3`: the thin pipe of a principle diagram) draws plain lines, which have no dots.
-pub fn add_wires<S: Schematic + ?Sized>(s: &mut S, page: i64, pieces: &[(P, P)], style: Option<&Style>, junctions: bool) -> Vec<ElementId> {
-    match style.map(stroke_of_style) {
-        Some(stroke) if !reads_as_wire(&style_of_stroke(&stroke)) => {
+/// pieces, then the dots). A stroke that does not read as a wire (thinner than 1 pt, or dashed `5_3`: the thin pipe of
+/// a principle diagram) draws plain lines, which have no dots.
+pub fn add_wires<S: Schematic + ?Sized>(s: &mut S, page: i64, pieces: &[(P, P)], stroke: Option<&Stroke>, junctions: bool) -> Vec<ElementId> {
+    match stroke.cloned() {
+        Some(stroke) if !stroke.reads_as_wire() => {
             let mut new = Vec::new();
             for (a, b) in pieces {
                 match apply(s, page, |sheet| Edit::AddLine { sheet, from: *a, to: *b, stroke: stroke.clone() }) {
