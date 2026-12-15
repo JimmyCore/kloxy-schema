@@ -88,7 +88,7 @@ fn a_terminal_placed_between_others_changes_no_number_and_follows_the_company_ru
 fn a_dashed_frame_names_the_device_once_and_follows_a_rename() {
     let _einst = kxcore::settings::SettingsHere::enter();
     let p = kxtest::Projekt::mehrzweckhalle("umrahmen");
-    let mut w = Workspace::open_ewf(p.path()); // needs the EWF session: on a kloxy schematic the name at the frame does not follow a rename
+    let mut w = Workspace::open(p.path());
     assert!(w.doc.is_open(), "{:?}", w.doc.error);
     let (page, strip, at) = gap(&mut w);
     let s = &w.doc;
@@ -114,9 +114,10 @@ fn a_dashed_frame_names_the_device_once_and_follows_a_rename() {
     assert!(row.iter().all(|v| m.extent(*v).is_some_and(|e| e[0] > f[0] && e[1] > f[1] && e[2] < f[2] && e[3] < f[3])), "the frame encloses the views");
     assert!(!w.doc.loose_marks(page).iter().any(|e| Some(*e) == m.extent(name.symbol)), "the name is no loose symbol");
 
-    // renaming the device renames the name at the frame
+    // renaming the device by hand renames the name at the frame (the path rule leaves a typed tag as it is)
     if let Some(main) = main {
-        w.doc.edit(page, |s| kxsdk::ops::apply(s, page, |sheet| kxmodel::edit::Edit::RenameDevice { sheet, device: main, tag: "X77".into() })).unwrap();
+        let tag_text = w.doc.model(page).unwrap().device_of(main).and_then(|d| d.text(&kxmodel::Field::Tag).map(|t| t.id)).expect("the main symbol shows its tag");
+        w.set_text_by_hand(page, tag_text, "X77").unwrap();
         let m = w.doc.model(page).unwrap();
         assert!(m.device_of(new[1]).unwrap().tag().ends_with("X77"), "{}", m.device_of(new[1]).unwrap().tag());
         assert!(w.undo());

@@ -333,7 +333,8 @@ impl Document {
         self.plant_model().is_some_and(|p| !p.princ_labels.is_empty() || !p.dp_marks.is_empty())
     }
 
-    fn princ_labels(&self) -> Vec<label::PrincipleLabel> {
+    /// The text groups of the principle diagram.
+    pub fn princ_labels(&self) -> Vec<label::PrincipleLabel> {
         self.plant_model().map(|p| p.princ_labels.clone()).unwrap_or_default()
     }
 

@@ -202,7 +202,7 @@ impl Document {
     }
 
     /// The kind the user chose for page `num`; `Auto` while it is estimated from the drawing.
-    fn sheet_choice(&self, num: i64) -> SheetKind {
+    pub(crate) fn sheet_choice(&self, num: i64) -> SheetKind {
         match &self.session {
             Some(_) => self.kp.as_ref().map(|k| sheetkind::choice(k, num)).unwrap_or_default(),
             None => match self.model(num).map(|m| m.kind) {

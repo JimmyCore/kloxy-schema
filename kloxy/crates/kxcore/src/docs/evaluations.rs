@@ -94,7 +94,7 @@ impl Document {
         if !self.has_project() {
             return Err(ev::NOT_A_PROJECT.into());
         }
-        let kp = self.kp.clone();
+        let kp = self.plant_view();
         let project = self.project.as_ref().map(|l| l.project.clone());
         let sources = lists::Sources { plant: kp.as_ref(), articles: paths, project: project.as_ref() };
         Ok(match def.subject().map_err(|e| e.to_string())? {
