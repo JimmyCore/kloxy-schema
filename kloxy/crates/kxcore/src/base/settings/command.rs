@@ -52,7 +52,7 @@ pub fn summary(s: &Settings) -> String {
 
 /// Does the word of `app.settings` name a folder or a file?
 fn is_path_word(word: &str) -> bool {
-    by_word(word).is_some_and(|d| matches!(d.kind(), Kind::Path | Kind::List))
+    by_word(word).is_some_and(|d| matches!(d.kind(), Kind::Path { .. } | Kind::List))
 }
 
 /// `app.settings`: without argument reports the state, with `key=value;…` changes it (and saves).

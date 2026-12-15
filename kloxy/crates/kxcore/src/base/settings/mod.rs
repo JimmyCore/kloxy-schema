@@ -46,7 +46,7 @@ pub use aks::{AksCode, AksSetting};
 pub use catalog::*;
 pub use command::{args_to_patch, command, summary};
 pub use cx::{CompanyData, Cx};
-pub use def::{Area, Automatic, Effect, Kind, Level, Meta, Opt, Scope};
+pub use def::{Area, Automatic, Effect, Kind, Level, Meta, Opt, Placeholder, Scope};
 use file::{in_scope, legacy_file, HERE};
 pub use file::{load_from, save_to, set_file, set_legacy_file, settings_file, SettingsHere};
 pub use legacy::import_legacy;

@@ -233,13 +233,6 @@ export function withViews(raw: RawSettings): Settings {
   };
 }
 
-/** The definitions the window shows at a level: the simple mode shows only the basic settings, a search finds all. */
-export function visibleDefs(defs: readonly SettingDef[], simple: boolean, query: string): SettingDef[] {
-  const q = query.trim().toLowerCase();
-  if (q) return defs.filter((d) => [d.label, d.key, d.help, ...d.synonyms].some((t) => t.toLowerCase().includes(q)));
-  return defs.filter((d) => !simple || d.level === "basis");
-}
-
 /** The list a setting holds (empty when the definition is missing or holds no list). */
 export function listSetting(defs: readonly SettingDef[], key: string): string[] {
   const v = defs.find((d) => d.key === key)?.value;
