@@ -18,3 +18,4 @@ serde_json = "1"
 
 [dev-dependencies]
 kxtest = { path = "../kxtest" }
+kxplc = { path = "../kxplc" }
