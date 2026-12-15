@@ -238,7 +238,7 @@ mod tests {
         let n = reread_note(&r).unwrap();
         assert!(
             n.contains("übernommen: Blätter 102, 104.")
-                && n.contains("kloxy geändert, geht beim Speichern ins EWF-Schema: Blatt 103.")
+                && n.contains("KXS geändert, geht beim Speichern ins EWF-Schema: Blatt 103.")
                 && n.contains("bitte wählen: Blatt 105.")
                 && n.contains("übernommen: Logo."),
             "{n}"

@@ -51,7 +51,7 @@ fn a_record_without_a_symbol_in_the_ewf_project_is_listed_and_not_written() {
     let list = losses(&mut t.project, &t.link, None).unwrap();
     assert_eq!(list.len(), 1, "{:?}", list.lines());
     assert_eq!((list.entries[0].kind, list.entries[0].sheet), (LossKind::Attribute, Some(model.princ_labels[0].page)));
-    assert!(list.lines()[0].contains("Textgruppe") && list.lines()[0].contains("nur in kloxy"), "{:?}", list.lines());
+    assert!(list.lines()[0].contains("Textgruppe") && list.lines()[0].contains("nur in KXS"), "{:?}", list.lines());
     let WriteBack::Done { losses: written, .. } = write_back(&mut t.project, &mut t.link, None).unwrap() else { panic!("written") };
     assert_eq!(written, list);
     model.princ_labels.pop();
