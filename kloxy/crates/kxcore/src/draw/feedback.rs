@@ -91,14 +91,23 @@ pub fn form_field_cmd(w: &mut Workspace, arg: Option<&str>) -> crate::commands::
             None => Err(format!("„{value}“ ist kein Datum (z. B. 22.09.14 oder 2014-09-22).")),
         }
     } else if let Some(i) = ["Pro_0", "Pro_1", "Pro_2"].iter().position(|k| *k == key) {
-        w.doc
-            .edit_kloxy(num, false, |k| {
-                let mut texts = k.project_texts().clone();
-                texts[i] = value.clone();
-                k.set_project_texts(texts)
-            })
-            .map(|e| e.value)
-            .map_err(|e| e.to_string())
+        if w.doc.session.is_some() {
+            w.doc.checkpoint();
+            let done = w.doc.session.as_mut().map_or(Ok(false), |s| s.set_project_header(i, &value).map_err(|e| e.to_string()));
+            if !matches!(done, Ok(true)) {
+                w.doc.drop_checkpoint();
+            }
+            done
+        } else {
+            w.doc
+                .edit_kloxy(num, false, |k| {
+                    let mut texts = k.project_texts().clone();
+                    texts[i] = value.clone();
+                    k.set_project_texts(texts)
+                })
+                .map(|e| e.value)
+                .map_err(|e| e.to_string())
+        }
     } else if key == "0" {
         let v: Vec<f64> = get("rect").unwrap_or_default().split(',').filter_map(|x| x.trim().parse().ok()).collect();
         if v.len() < 4 {

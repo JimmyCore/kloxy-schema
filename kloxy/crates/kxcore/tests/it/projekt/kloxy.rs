@@ -2315,8 +2315,7 @@ fn connection_proposals_are_drawn_on_a_kloxy_schematic_as_on_its_original() {
     assert_eq!((a.ok, &a.message), (b.ok, &b.message));
 }
 
-/// Title and index of a sheet are changed from its form field the same on both stores; the rest of the fields stay
-/// with EWF.
+/// Title, index and project text of a sheet are changed from its form field the same on both stores.
 #[test]
 fn form_fields_change_the_title_and_index_on_a_kloxy_schematic_as_on_its_original() {
     let _einst = kxcore::settings::SettingsHere::enter();
@@ -2338,10 +2337,10 @@ fn form_fields_change_the_title_and_index_on_a_kloxy_schematic_as_on_its_origina
     assert!(r.ok && r.message.contains("unverändert"), "{}", r.message);
     assert!(!run_both(&mut ewf, &mut k, "form.field", &format!("blatt={num};feld=Pge_tit_0;wert=")).ok);
     assert!(!run_both(&mut ewf, &mut k, "form.field", &format!("blatt={num};feld=Pge_idx;wert=ein viel zu langer Index")).ok);
-    // plant, place and the free fields move more than the head: EWF only
-    let r = kxcore::exec_arg(&mut k, "form.field", Some(&format!("blatt={num};feld=Pro_0;wert=1")));
-    assert!(!r.ok && r.message.contains("nur für den Titel und den Index"), "{}", r.message);
-    assert!(exec(&mut k, "edit.undo").ok && exec(&mut k, "edit.undo").ok);
+    // a project text is a step of the project on both stores
+    let r = run_both(&mut ewf, &mut k, "form.field", &format!("blatt={num};feld=Pro_0;wert=1"));
+    assert!(r.ok && r.message.contains("geändert"), "{}", r.message);
+    assert!(exec(&mut k, "edit.undo").ok && exec(&mut k, "edit.undo").ok && exec(&mut k, "edit.undo").ok);
     assert_eq!(heads(&k), start);
     assert_eq!(index(&k), "-");
     assert!(!k.flags().can_undo);
