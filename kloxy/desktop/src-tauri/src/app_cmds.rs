@@ -3,6 +3,7 @@
 use crate::kern::CoreHandle;
 use kxcore::symbols::SymHit;
 use kxcore::{CommandOut, InputEv, Inspect, WorkspaceInfo};
+use kxsdk::plant::numbering::Numbered;
 use tauri::ipc::Response;
 use tauri::State;
 
@@ -50,17 +51,13 @@ pub async fn choices(core: State<'_, CoreHandle>, kind: String, query: Option<St
             v
         }
         "macro" => insert::ewd_files(&insert::macro_dir()).iter().map(|p| Choice { arg: stem(p), label: stem(p), hint: "Makro".into() }).collect(),
-        "strip" => {
-            core.call(|c| c.doc.session.as_ref().map(|s| s.strips("Kle_X")).unwrap_or_default()).await?.into_iter().map(|(_, t)| Choice { arg: t.clone(), label: t, hint: String::new() }).collect()
-        }
+        "strip" => core.call(|c| c.doc.strip_tags(Numbered::Terminals)).await?.into_iter().map(|t| Choice { arg: t.clone(), label: t, hint: String::new() }).collect(),
         "termstrip" => {
             let q = query.unwrap_or_default();
             core.call(move |c| c.terminal_strip_choices(&q)).await?.into_iter().map(|(arg, label, hint)| Choice { arg, label, hint }).collect()
         }
         "twin" => core.call(|c| c.twin_conflict_choices()).await?.into_iter().map(|(arg, label, hint)| Choice { arg, label, hint }).collect(),
-        "cable" => {
-            core.call(|c| c.doc.session.as_ref().map(|s| s.strips("Kab_W")).unwrap_or_default()).await?.into_iter().map(|(_, t)| Choice { arg: t.clone(), label: t, hint: String::new() }).collect()
-        }
+        "cable" => core.call(|c| c.doc.strip_tags(Numbered::Cores)).await?.into_iter().map(|t| Choice { arg: t.clone(), label: t, hint: String::new() }).collect(),
         "swap" => {
             let q = query.unwrap_or_default();
             core.call(move |c| insert::swap_candidates(c, &q, false, 60)).await?.into_iter().map(|s| Choice { arg: s.id, label: s.name, hint: format!("{} · {}", s.group, s.kind) }).collect()
@@ -264,7 +261,7 @@ pub async fn field_devices(core: State<'_, CoreHandle>) -> Result<Vec<kxplant::l
 #[tauri::command]
 pub async fn symbols(core: State<'_, CoreHandle>, query: String, page: i64) -> Result<Vec<SymHit>, String> {
     core.call(move |c| {
-        let principle = c.doc.session.as_ref().map(|s| s.is_principle_sheet(page)).unwrap_or(false);
+        let principle = c.doc.is_principle_sheet(page);
         if query.trim().is_empty() {
             c.doc.book.quick(principle)
         } else {
@@ -319,27 +316,6 @@ pub async fn open_project(core: State<'_, CoreHandle>, path: String, discard: Op
                 Ok(info)
             }
         }
-    })
-    .await
-}
-
-/// The new kloxy schematic of [`to_kloxy`] and the report of the conversion.
-#[derive(serde::Serialize)]
-pub struct Converted {
-    path: String,
-    message: String,
-}
-
-/// Converts the open EWF project into a kloxy schematic next to it; the app then opens it like any other schematic.
-#[tauri::command]
-pub async fn to_kloxy(core: State<'_, CoreHandle>) -> Result<Converted, String> {
-    core.call_r(|c| {
-        // the app switches to the result: not while an AI proposal or request belongs to this schematic
-        if let Some(why) = c.switch_blocker() {
-            return Err(why);
-        }
-        let (path, message) = kxcore::kloxy::convert(c)?;
-        Ok(Converted { path: path.to_string_lossy().into_owned(), message })
     })
     .await
 }

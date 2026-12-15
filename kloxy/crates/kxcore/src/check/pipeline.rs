@@ -82,10 +82,9 @@ impl Document {
 
     /// The runs kept with the project, the newest last.
     pub fn check_runs(&self) -> &[Report] {
-        match (&self.kloxy, &self.kp) {
-            (Some(k), _) => &k.checks().runs,
-            (None, Some(kp)) => &kp.checks.runs,
-            _ => &[],
+        match &self.kloxy {
+            Some(k) => &k.checks().runs,
+            None => &[],
         }
     }
 
@@ -96,12 +95,7 @@ impl Document {
 
     /// Keeps a run with the project; the project counts as unsaved until it is written.
     fn keep_run(&mut self, report: Report) {
-        if self.session.is_some() {
-            if let Some(kp) = self.ensure_kp() {
-                kp.checks.push(report);
-                self.kp_changed();
-            }
-        } else if let Some(k) = self.kloxy.as_mut() {
+        if let Some(k) = self.kloxy.as_mut() {
             k.record_check(report);
             self.kloxy_changed();
         }

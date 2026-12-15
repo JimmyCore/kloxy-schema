@@ -20,17 +20,13 @@ pub(crate) fn derived_of(doc: &Document, cat: &Catalog) -> Option<Derived> {
     Some(derive_with(&devs, &nat, cat, &stored, &doc.seats()))
 }
 
-/// The cards and channels in the drawing of the open project, on either store.
+/// The cards and channels in the drawing of the open project.
 pub(crate) fn native(w: &Workspace) -> Option<kxewf::session::plcnative::NativePlc> {
     native_of(&w.doc)
 }
 
 fn native_of(doc: &Document) -> Option<kxewf::session::plcnative::NativePlc> {
-    match (&doc.session, &doc.kloxy) {
-        (Some(s), _) => Some(s.native_plc()),
-        (None, Some(_)) => Some(kxplant::plc::native::read_model(&doc.devices())),
-        _ => None,
-    }
+    doc.kloxy.as_ref().map(|_| kxplant::plc::native::read_model(&doc.devices()))
 }
 
 impl Document {

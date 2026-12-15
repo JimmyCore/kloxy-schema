@@ -8,7 +8,7 @@ use serde_json::json;
 /// Kern auf einer Arbeitskopie der Mehrzweckhalle Nord; die Kopie verschwindet mit dem `Projekt`.
 fn open_copy(tag: &str) -> (Workspace, kxtest::Projekt) {
     let p = kxtest::Projekt::mehrzweckhalle(&format!("versionen-{tag}"));
-    let mut w = Workspace::open_ewf(p.path());
+    let mut w = Workspace::open(p.path());
     assert!(w.doc.is_open(), "{:?}", w.doc.error);
     w.ai.agents = Store::default();
     w.ai.store_path = None;
@@ -18,11 +18,11 @@ fn open_copy(tag: &str) -> (Workspace, kxtest::Projekt) {
 
 fn free_page(w: &Workspace) -> i64 {
     let pages: Vec<i64> = w.info().pages.iter().filter(|p| p.kind == "elektro").map(|p| p.num).collect();
-    pages.into_iter().find(|p| w.doc.session.as_ref().unwrap().model(*p).map(|m| kxsdk::wiring::kits::rails_of(&m).is_empty()).unwrap_or(false)).expect("ein Blatt ohne Schienen")
+    pages.into_iter().find(|p| w.doc.model(*p).map(|m| kxsdk::wiring::kits::rails_of(&m).is_empty()).unwrap_or(false)).expect("ein Blatt ohne Schienen")
 }
 
 fn count(w: &Workspace, page: i64) -> usize {
-    w.doc.session.as_ref().unwrap().doc(page).unwrap().objects.len()
+    w.doc.model(page).unwrap().order.len()
 }
 
 fn put_kit(w: &mut Workspace, page: i64, x: i32) {
@@ -52,7 +52,7 @@ fn festhalten_zurueckholen_und_zweig() {
     let n1 = count(&w, page);
     assert!(n1 > n0);
     w.ver_save("Abgang gesetzt").unwrap();
-    assert!(!w.doc.session.as_ref().unwrap().is_dirty(), "festhalten speichert");
+    assert!(!w.doc.is_dirty(), "festhalten speichert");
     let info = w.doc.versions();
     assert_eq!(info.rows.len(), 2);
     let a = info.rows[0].clone();
@@ -113,7 +113,7 @@ fn verworfener_vorschlag_bleibt_als_zweig() {
     assert!(x.ai && !x.head);
     assert_eq!(x.message, "Setze links einen Abgang 1~ unter die Schienen", "erster Satz des Auftrags");
     assert!(x.pages.contains(&page), "{:?}", x.pages);
-    let fresh = Workspace::open_ewf(w.doc.path.as_ref().unwrap());
+    let fresh = Workspace::open(w.doc.path.as_ref().unwrap());
     assert_eq!(count(&fresh, page), n0, "auf der Platte ohne Vorschlag");
     // der verworfene Vorschlag lässt sich noch holen
     w.ver_restore(&x.id).unwrap();
@@ -125,9 +125,9 @@ fn verworfener_vorschlag_bleibt_als_zweig() {
 fn a_discarded_proposal_stays_as_a_branch_on_a_kloxy_schematic_too() {
     let _einst = kxcore::settings::SettingsHere::enter();
     let p = kxtest::Projekt::mehrzweckhalle("versionen-kloxy");
-    let mut ewf = Workspace::open_ewf(p.path());
-    assert!(exec(&mut ewf, "file.tokloxy").ok);
-    let mut w = Workspace::open_ewf(&p.path().with_extension("kxs"));
+    // opening the EWF project makes its kloxy project; this one is opened by itself, without the EWF project behind it
+    drop(Workspace::open(p.path()));
+    let mut w = Workspace::open(&p.path().with_extension("kxs"));
     assert!(w.doc.kloxy.is_some(), "{:?}", w.doc.error);
     w.ai.agents = Store::default();
     w.ai.store_path = None;
@@ -156,9 +156,9 @@ fn a_discarded_proposal_stays_as_a_branch_on_a_kloxy_schematic_too() {
     assert!(devices(&w) > n0, "the restored state has the proposal");
 }
 
-/// The bytes of a sheet as the session would save them.
-fn sheet_bytes(w: &Workspace, page: i64) -> Vec<u8> {
-    w.doc.session.as_ref().unwrap().doc(page).unwrap().to_bytes()
+/// The model of a sheet, to compare two states of it.
+fn sheet_bytes(w: &Workspace, page: i64) -> kxmodel::Sheet {
+    (*w.doc.model(page).unwrap()).clone()
 }
 
 /// Deletes the first device with several pins that turns without breaking a rule; gives its sheet.

@@ -13,7 +13,7 @@ fn work_copy(tag: &str) -> kxtest::Projekt {
 
 fn open(tag: &str) -> (Workspace, kxtest::Projekt) {
     let proj = work_copy(tag);
-    let w = Workspace::open_ewf(proj.path());
+    let w = Workspace::open(proj.path());
     assert!(w.info().error.is_none(), "{:?}", w.info().error);
     (w, proj)
 }
@@ -26,21 +26,26 @@ fn work_copy_a3(tag: &str) -> kxtest::Projekt {
 /// Foreign data (Schema_A3): for the tests the Mehrzweckhalle cannot express yet.
 fn open_a3(tag: &str) -> (Workspace, kxtest::Projekt) {
     let proj = work_copy_a3(tag);
-    let w = Workspace::open_ewf(proj.path());
+    let w = Workspace::open(proj.path());
     assert!(w.info().error.is_none(), "{:?}", w.info().error);
     (w, proj)
+}
+
+/// The file of sheet `num` in the EWF project that is open (or the original of its twin).
+fn page_file(w: &Workspace, num: i64) -> std::path::PathBuf {
+    w.doc.project_path().expect("a project").join(format!("{num:04}.ewd"))
 }
 
 /// Variant with the sheets of Schema_A3, for the tests there.
 fn form_from_page_fremd(w: &Workspace, tag: &str) -> String {
     let f = std::env::temp_dir().join(format!("kxcore-form-{tag}-{}.ewd", std::process::id()));
     let _ = std::fs::remove_file(&f);
-    w.doc.save_template(12, &f).expect("Vorlage sichern");
+    std::fs::copy(page_file(w, 12), &f).expect("Vorlage sichern");
     f.display().to_string()
 }
 
 fn all_bytes(w: &mut Workspace) -> Vec<Vec<u8>> {
-    let nums: Vec<i64> = w.doc.session.as_ref().unwrap().page_list().iter().map(|p| p.0).collect();
+    let nums: Vec<i64> = w.doc.page_nums();
     nums.into_iter().map(|n| w.doc.page_bytes(n).0).collect()
 }
 
@@ -48,7 +53,7 @@ fn all_bytes(w: &mut Workspace) -> Vec<Vec<u8>> {
 fn form_from_page(w: &Workspace, tag: &str) -> String {
     let f = std::env::temp_dir().join(format!("kxcore-form-{tag}-{}.ewd", std::process::id()));
     let _ = std::fs::remove_file(&f);
-    w.doc.save_template(102, &f).expect("Vorlage sichern");
+    std::fs::copy(page_file(w, 102), &f).expect("Vorlage sichern");
     f.display().to_string()
 }
 
@@ -74,8 +79,8 @@ fn new_plant_creates_the_sheets_with_plant_and_place_as_one_undo_step() {
     assert_eq!(g.name, "Heizgruppe Nord");
     assert_eq!(g.pages[1].title, "Steuerung");
     assert!(w.info().dirty && w.info().can_undo);
-    // the name is in the sidecar
-    assert_eq!(w.doc.kp.as_ref().unwrap().anlagen.get("H12").map(String::as_str), Some("Heizgruppe Nord"));
+    // the name is a level of the plant
+    assert!(w.doc.levels().plants.iter().any(|p| p.anl == "H12" && p.name == "Heizgruppe Nord"));
 
     // exactly one step back
     assert!(w.undo());
@@ -117,14 +122,14 @@ fn change_plant_and_place_follows_the_devices_and_is_one_step() {
     let r = w.plant_change(12, 13, Some("=H77".into()), Some("+SGK09".into())).expect("ändern");
     assert_eq!(r.pages, vec![12, 13]);
     for n in [12, 13] {
-        let ps = w.doc.session.as_ref().unwrap().page_settings(n).unwrap();
+        let ps = w.doc.page_props(n).unwrap();
         assert_eq!((ps.anl.as_str(), ps.ort.as_str()), ("H77", "SGK09"));
     }
     // the tags of the devices on the pages follow
-    let p = w.doc.session.as_ref().unwrap().project().unwrap();
-    let on_12: Vec<i64> = p.symbols().filter(|s| s.get_str("lage").map(|l| l.trim().starts_with("12.")).unwrap_or(false)).filter_map(|s| s.get_str("ken")?.trim().parse().ok()).collect();
+    let devices = w.doc.devices();
+    let on_12: Vec<&kxmodel::Device> = devices.on_page(12).filter_map(|p| devices.device_of(p.id)).collect();
     assert!(!on_12.is_empty());
-    assert!(on_12.iter().filter_map(|k| p.ken(*k)).all(|k| k.get_str("anl").as_deref() == Some("H77") && k.get_str("ort").as_deref() == Some("SGK09")));
+    assert!(on_12.iter().all(|d| d.plant == "H77" && d.place == "SGK09"), "{on_12:?}");
     assert!(w.undo());
     assert_eq!(all_bytes(&mut w), before);
     assert!(!w.info().can_undo);
@@ -152,7 +157,7 @@ fn change_plant_and_place_follows_the_devices_and_is_one_step() {
 fn levels_are_saved_in_the_plant_model_and_survive_reopening() {
     let proj = work_copy_a3("levels");
     let path = proj.path().to_path_buf();
-    let mut w = Workspace::open_ewf(&path);
+    let mut w = Workspace::open(&path);
     // the sample project has a plant =LC31.D2 at place +3E2
     let lv = w.doc.levels();
     assert_eq!(lv.plants.iter().map(|p| p.anl.as_str()).collect::<Vec<_>>(), vec!["LC31.D2"]);
@@ -166,8 +171,8 @@ fn levels_are_saved_in_the_plant_model_and_survive_reopening() {
     assert_eq!(w.doc.levels().plants[0].name, "Lüftung");
     // the same values again: unchanged
     assert!(w.doc.levels_set(&[plant("Lüftung", "0100")], &[]).unwrap().contains("unverändert"));
-    // levels are no undo step of the schematic, but project records that saving writes
-    assert!(!w.info().can_undo && w.info().dirty);
+    // levels are project records that saving writes
+    assert!(w.info().dirty, "the levels are not saved yet");
     w.save().unwrap();
     assert!(!w.info().dirty);
 
@@ -189,7 +194,7 @@ fn levels_are_saved_in_the_plant_model_and_survive_reopening() {
 
     // still there after saving and reloading (sidecar on disk)
     w.save().unwrap();
-    let w2 = Workspace::open_ewf(&path);
+    let w2 = Workspace::open(&path);
     assert_eq!(w2.doc.levels().example, "==0200=LC31.D2++B2+3E2-K1");
 }
 
@@ -238,7 +243,7 @@ fn page_properties_change_title_index_plant_and_place_in_one_step() {
 fn sheet_kind_is_chosen_saved_and_follows_the_page() {
     let proj = work_copy("sheet-kind");
     let path = proj.path().to_path_buf();
-    let mut w = Workspace::open_ewf(&path);
+    let mut w = Workspace::open(&path);
     assert_eq!(w.info().pages.iter().find(|p| p.num == 102).unwrap().kind, "elektro");
     let r = w.sheet_kind_set(102, "prinzip").unwrap();
     assert_eq!(r.info.pages.iter().find(|p| p.num == 102).unwrap().kind, "prinzip");
@@ -248,10 +253,10 @@ fn sheet_kind_is_chosen_saved_and_follows_the_page() {
     // moving the page: the choice moves along
     w.page_move(102, 60).unwrap();
     assert_eq!(w.doc.page_props(60).unwrap().kind, "prinzip");
-    assert!(!w.doc.kp.as_ref().unwrap().sheet_kinds.contains_key(&12));
+    assert!(w.doc.page_props(102).is_none(), "the old number is gone");
     // saved and applied on opening
     w.save().unwrap();
-    let w2 = Workspace::open_ewf(&path);
+    let w2 = Workspace::open(&path);
     assert_eq!(w2.info().pages.iter().find(|p| p.num == 60).unwrap().kind, "prinzip");
     // back to automatic
     let mut w = w2;
@@ -265,20 +270,21 @@ fn sheet_kind_is_chosen_saved_and_follows_the_page() {
     assert!(o.ok, "{}", o.message);
     // removing deletes the choice
     w.page_remove(60).unwrap();
-    assert!(!w.doc.kp.as_ref().unwrap().sheet_kinds.contains_key(&60));
+    assert!(w.doc.page_props(60).is_none());
 }
 
 #[test]
 fn page_as_template_writes_a_document_and_refuses_bad_targets() {
-    let (w, _p) = open("template");
+    let proj = work_copy("template");
+    let w = Workspace::open(proj.path());
     let dir = std::env::temp_dir().join(format!("kxcore-tpl-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
-    // without an extension .ewd is added
+    // without an extension .kxt is added
     let p = w.doc.save_template(102, &dir.join("Vorlage_12")).unwrap();
-    assert!(p.extension().unwrap() == "ewd" && p.is_file());
-    let doc = kxewf::doc::Doc::load(&p).expect("die Vorlage lässt sich wieder lesen");
-    assert_eq!(doc.objects.len(), w.doc.session.as_ref().unwrap().doc(102).unwrap().objects.len());
+    assert!(p.extension().unwrap() == "kxt" && p.is_file());
+    let template = kxkxp::template::SheetTemplate::load(&p).expect("die Vorlage lässt sich wieder lesen");
+    assert!(!template.drawing.items.is_empty());
     assert!(w.doc.save_template(102, &dir.join("gibt-es-nicht").join("x.ewd")).is_err());
     assert!(w.doc.save_template(999, &dir.join("y.ewd")).is_err());
 
@@ -286,7 +292,7 @@ fn page_as_template_writes_a_document_and_refuses_bad_targets() {
     let mut w = w;
     let o = exec_arg(&mut w, "sheet.template", Some(&p.display().to_string()));
     assert!(!o.ok && o.message.contains("schon"), "{}", o.message);
-    let o = exec_arg(&mut w, "sheet.template", Some(&dir.join("zwei.ewd").display().to_string()));
+    let o = exec_arg(&mut w, "sheet.template", Some(&dir.join("zwei.kxt").display().to_string()));
     assert!(o.ok, "{}", o.message);
     assert!(!w.info().can_undo, "Vorlage sichern ändert das Schema nicht");
 }

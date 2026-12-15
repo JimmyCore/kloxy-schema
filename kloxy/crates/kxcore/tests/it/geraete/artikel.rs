@@ -23,7 +23,7 @@ fn temp(tag: &str) -> PathBuf {
 
 fn open(tag: &str) -> (Workspace, kxtest::Projekt) {
     let proj = work_copy(tag);
-    let w = Workspace::open_ewf(proj.path());
+    let w = Workspace::open(proj.path());
     assert!(w.doc.is_open(), "{:?}", w.doc.error);
     (w, proj)
 }
@@ -34,24 +34,13 @@ const DEV: &str = "102Q4";
 
 /// Wählt das Symbol des Geräts mit Kennzeichen `tag` auf dem Blatt.
 fn select(w: &mut Workspace, page: i64, tag: &str) {
-    let id = w.doc.session.as_ref().unwrap().model(page).unwrap().devices.iter().find(|d| d.tag().trim_start_matches('-') == tag).unwrap_or_else(|| panic!("{tag} auf Blatt {page}")).symbol;
+    let id = w.doc.model(page).unwrap().devices.iter().find(|d| d.tag().trim_start_matches('-') == tag).unwrap_or_else(|| panic!("{tag} auf Blatt {page}")).symbol;
     w.select_ids(page, [id]);
 }
 
 /// Gerätenummer (Sym) des Geräts mit Kennzeichen `tag` auf dem Blatt.
 fn sym_of(w: &Workspace, page: i64, tag: &str) -> i64 {
-    w.doc
-        .session
-        .as_ref()
-        .unwrap()
-        .model(page)
-        .unwrap()
-        .devices
-        .iter()
-        .find(|d| d.tag().trim_start_matches('-') == tag)
-        .and_then(|d| d.placement)
-        .unwrap_or_else(|| panic!("{tag} auf Blatt {page}"))
-        .as_i64()
+    w.doc.model(page).unwrap().devices.iter().find(|d| d.tag().trim_start_matches('-') == tag).and_then(|d| d.placement).unwrap_or_else(|| panic!("{tag} auf Blatt {page}")).as_i64()
 }
 
 /// Wählt das Objekt am Platz `obj` (nur für den Test an Schema_A3).
@@ -61,11 +50,11 @@ fn select_slot(w: &mut Workspace, page: i64, obj: usize) {
 }
 
 fn sym_typ(w: &Workspace, sym: i64) -> String {
-    w.doc.session.as_ref().unwrap().project().and_then(|p| p.sym(sym)).and_then(|r| r.get_str("typ")).unwrap_or_default().trim().to_string()
+    w.doc.devices().placement(kxmodel::PlacementId::from_i64(sym)).map(|p| p.article.trim().to_string()).unwrap_or_default()
 }
 
 fn sym_master(w: &Workspace, sym: i64) -> Option<kxmodel::PlacementId> {
-    w.doc.session.as_ref().unwrap().project().and_then(|p| p.sym(sym)).and_then(kxewf::session::xref::master_of).map(kxewf::devices::placement_id)
+    w.doc.devices().placement(kxmodel::PlacementId::from_i64(sym)).and_then(|p| p.master)
 }
 
 // ================================================================== Gerät
@@ -99,7 +88,6 @@ fn the_type_of_the_selected_device_is_set_in_one_undo_step() {
     let d = w.device_detail().expect("Gerät gewählt");
     let typ0 = d.typ.clone();
     assert_eq!((d.page, d.sym.as_i64(), d.aux), (PAGE, sym, false));
-    assert!(d.kind.starts_with("MKon"), "{}", d.kind);
     let (cat, _) = catalog_with_product("type-cat", "1, 2");
     let r = exec_arg(&mut w, "dev.type", Some(&format!("typ=NEUTYP 1;katalog={}", cat.display())));
     assert!(r.ok, "{}", r.message);
@@ -181,7 +169,7 @@ fn an_article_of_the_catalog_gives_the_device_its_type_and_terminal_labels() {
 fn an_auxiliary_block_is_handed_to_another_master_in_one_undo_step() {
     // fremd (nur hier): die Mehrzweckhalle hat kein Teilsymbol mit Hauptgerät (Hilfsschalterblock am Schütz)
     let p = kxtest::Projekt::schema_a3("articles-aux");
-    let mut w = Workspace::open_ewf(p.path());
+    let mut w = Workspace::open(p.path());
     // ein Hauptgerät ist kein Teilsymbol
     select_slot(&mut w, 12, 154);
     let r = exec_arg(&mut w, "dev.aux", Some("master=1"));
@@ -235,10 +223,10 @@ fn macros_are_saved_listed_and_deleted_without_touching_the_schema() {
     assert!(macros::macro_list(Some(&macros_dir), Some(&nets_dir)).is_empty());
     // mit Auswahl: gespeichert, das Schema bleibt unverändert
     select(&mut w, PAGE, DEV);
-    let dirty = w.doc.session.as_ref().unwrap().is_dirty();
+    let dirty = w.doc.is_dirty();
     let r = macros::macro_save(&mut w, "makro", "Mein Makro", Some(&macros_dir), None);
     assert!(r.ok, "{}", r.message);
-    assert_eq!(w.doc.session.as_ref().unwrap().is_dirty(), dirty);
+    assert_eq!(w.doc.is_dirty(), dirty);
     assert!(!w.flags().can_undo);
     // ein Netz ohne Auswahl nimmt das ganze Blatt
     w.view.clear_selection();

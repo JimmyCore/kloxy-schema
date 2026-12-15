@@ -12,7 +12,6 @@
 //!   it is taken back at once and the AI gets an error (`Workspace::fold_steps_since`).
 //! - It runs on the task's sheet, with the selection the AI gives (`handles`), and with `AiOrigin` (path protection).
 
-use super::toolmark::ToolMark;
 use crate::commands::{CommandSpec, COMMANDS};
 use crate::workspace::Workspace;
 use kxsdk::tools::ToolCtx;
@@ -195,9 +194,6 @@ impl Workspace {
         let handles: Vec<kxmodel::ElementId> = if a.handles.is_empty() {
             Vec::new()
         } else {
-            if let Some(s) = self.doc.session.as_mut() {
-                s.ensure_loaded(page).map_err(|e| e.to_string())?;
-            }
             let m = self.doc.model(page).ok_or("Blatt nicht gefunden")?;
             a.handles.iter().map(|h| kxewf::model::from_handle(*h).filter(|id| m.has(*id)).ok_or_else(|| format!("Handle {h} gibt es auf Blatt {page} nicht"))).collect::<Result<_, _>>()?
         };
@@ -239,7 +235,7 @@ impl Workspace {
     /// `what` names the step in the message. Afterwards all sheets count as changed.
     pub(crate) fn ai_in_proposal<T>(&mut self, si: usize, what: &str, f: impl FnOnce(&mut Workspace) -> Result<T, String>) -> Result<T, String> {
         let (session_id, page) = (self.owner_of(si), self.ai.sessions[si].ctx_page);
-        if self.doc.session.is_none() && self.doc.kloxy.is_none() {
+        if self.doc.kloxy.is_none() {
             return Err("Kein Schema geöffnet.".into());
         }
         self.ai_foreign_proposal(si)?;
@@ -249,11 +245,10 @@ impl Workspace {
                 let agent = self.ai.agents.get(self.ai.sessions[si].agent).map(|a| a.name.clone()).unwrap_or_default();
                 let standard = self.doc.std_load();
                 let unsaved = self.doc.is_dirty();
-                let gate = self.doc.session.is_none().then(|| self.doc.gate(standard.as_ref()));
+                let gate = Some(self.doc.gate(standard.as_ref()));
                 let rails = crate::base::settings::ELECTRICAL_RAIL_SETS.value_in(&self.doc);
                 let sheet_forms = self.doc.assigned_forms();
                 let mut ctx = ToolCtx {
-                    session: &mut self.doc.session,
                     kloxy: &mut self.doc.kloxy,
                     gate,
                     checked: None,
@@ -269,7 +264,6 @@ impl Workspace {
                     changed: false,
                     clear_selection: false,
                     switched_page: None,
-                    hand_tags: Vec::new(),
                     standard,
                     layout: None,
                     sheet_forms,
@@ -289,8 +283,8 @@ impl Workspace {
         };
         self.doc.proposal.ai_command = false;
         let folded = match from {
-            Some(ToolMark::Kloxy(from)) => self.fold_kloxy_steps_since(mark, &from),
-            _ => self.fold_steps_since(mark),
+            Some(from) => self.fold_kloxy_steps_since(mark, &from),
+            None => true,
         };
         // fetch all sheets again: numbering, updating and lists act on the whole project
         let pages: Vec<i64> = self.doc.loaded_pages();
@@ -312,45 +306,36 @@ impl Workspace {
 #[cfg(test)]
 mod tests {
     use crate::workspace::Workspace;
-    use std::path::Path;
-
-    fn copy_dir(src: &Path, dst: &Path) {
-        std::fs::create_dir_all(dst).unwrap();
-        for e in std::fs::read_dir(src).unwrap() {
-            let e = e.unwrap();
-            let to = dst.join(e.file_name());
-            if e.file_type().unwrap().is_dir() {
-                copy_dir(&e.path(), &to);
-            } else {
-                std::fs::copy(e.path(), to).unwrap();
-            }
-        }
-    }
+    use kxmodel::edit::History;
 
     /// A step that changes project data beside the schematic does not merge into the proposal: everything since the mark is taken back.
     #[test]
     fn steps_that_change_project_data_are_rolled_back() {
-        let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/Schema_A3.ewf");
-        let dst = std::env::temp_dir().join(format!("kxcore-fold-{}", std::process::id())).join("Schema_A3.ewf");
-        let _ = std::fs::remove_dir_all(dst.parent().unwrap());
-        copy_dir(&src, &dst);
-        let mut w = Workspace::open_ewf(&dst);
-        // without a sidecar next to the copy: empty project data
-        if w.doc.kp.is_none() {
-            w.doc.kp = Some(Default::default());
-        }
-        let kinds = w.doc.kp.as_ref().unwrap().sheet_kinds.clone();
-        let mark = w.doc.step_mark();
+        let _settings = crate::settings::SettingsHere::enter();
+        let p = kxtest::Projekt::mehrzweckhalle("fold");
+        let _company = crate::docs::projdata::CompanyDirHere::enter(p.firma());
+        let mut w = Workspace::open(p.path());
+        assert!(w.project_create().ok);
+        w.save().unwrap();
+        let (mark, from) = (w.doc.step_mark(), w.doc.kloxy.as_ref().expect("a kloxy project").mark());
+        let inserted = |w: &Workspace| w.doc.project.as_ref().and_then(|l| l.project.head().terminal_insert);
+        let was = inserted(&w);
         // only the schematic: merges, no undo step remains
-        w.doc.checkpoint();
-        assert!(w.fold_steps_since(mark));
+        let page = w.doc.page_nums()[0];
+        w.doc.edit(page, |s| kxsdk::ops::apply(s, page, |sheet| kxmodel::edit::Edit::AddText { sheet, at: [120.0, 60.0], text: "Neu".into(), size: 9.0 })).unwrap();
+        assert!(w.fold_kloxy_steps_since(mark, &from));
         assert_eq!(w.doc.step_mark(), mark);
-        // with project data (sheet kind): taken back
-        w.doc.checkpoint();
-        w.doc.mark_side();
-        w.doc.kp.as_mut().unwrap().sheet_kinds.insert(12, kxsdk::project::sheetkind::SheetKind::Principle);
-        assert!(!w.fold_steps_since(mark));
-        assert_eq!(w.doc.kp.as_ref().unwrap().sheet_kinds, kinds);
+        // with project data (the head of the project file): taken back
+        let r = w.project_change(|project| {
+            let mut head = project.head().clone();
+            head.terminal_insert = Some(kxmodel::placing::TerminalInsert::Between);
+            let change = project.apply(&kxproject::Edit::SetHead(head)).map_err(|e| e.to_string())?;
+            Ok((vec![change.delta], String::new()))
+        });
+        assert!(r.ok, "{}", r.message);
+        assert_ne!(inserted(&w), was);
+        assert!(!w.fold_kloxy_steps_since(mark, &from));
+        assert_eq!(inserted(&w), was);
         assert_eq!(w.doc.step_mark(), mark);
     }
 }

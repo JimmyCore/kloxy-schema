@@ -15,20 +15,41 @@ pub(crate) fn work_copy(tag: &str) -> kxtest::Projekt {
     kxtest::Projekt::mehrzweckhalle(&format!("zeichnen-{tag}"))
 }
 
+/// The paper of the test sheet: it holds the form and the test area far beside it.
+const PAPER: &str = "-10000 -10000 30000 30000";
+
+/// Gives the sheets `pages` of the EWF project at `project` the large paper. This is done in the project file, before
+/// it opens: drawing a sheet on another form is the user's way, but it is an undo step, and the tests count steps.
+pub(crate) fn enlarge_sheets(project: &std::path::Path, pages: &[i64]) {
+    for page in pages {
+        let file = project.join(kxewf::project::page_file_name(*page));
+        let bytes = std::fs::read(&file).unwrap_or_else(|e| panic!("{}: {e}", file.display()));
+        let mut doc = kxewf::doc::Doc::parse(&bytes).expect("Blatt");
+        doc.set_header("paper", PAPER);
+        std::fs::write(&file, doc.to_bytes()).unwrap_or_else(|e| panic!("{}: {e}", file.display()));
+    }
+}
+
+/// The working copy opened on its twin, with sheet 102 enlarged.
 pub(crate) fn open(tag: &str) -> (Workspace, kxtest::Projekt) {
     let proj = work_copy(tag);
-    let mut w = Workspace::open_ewf(proj.path());
-    big_page(&mut w, PAGE);
+    enlarge_sheets(proj.path(), &[PAGE]);
+    let w = Workspace::open(proj.path());
+    assert!(w.doc.is_open(), "{:?}", w.doc.error);
     (w, proj)
 }
 
-/// The cases also draw on a test area far beside the form and close to the edge. The sheet is the page (rule `OffSheet`
-/// in `kxsdk::rules`, checked there on the real page); the test sheet therefore gets a page that holds form and test area.
-pub(crate) fn big_page(w: &mut Workspace, page: i64) {
-    let s = w.doc.session.as_mut().expect("Projekt offen");
-    s.ensure_loaded(page).expect("Blatt");
-    s.doc_mut(page).expect("Blatt").set_header("paper", "-10000 -10000 30000 30000");
-    w.doc.touch(page);
+/// Adds a free text through the edit path both stores share; gives its id.
+pub(crate) fn add_text(w: &mut Workspace, page: i64, at: P, text: &str, size: f64) -> kxmodel::ElementId {
+    let done = w.doc.edit(page, |s| kxsdk::ops::apply(s, page, |sheet| kxmodel::edit::Edit::AddText { sheet, at, text: text.into(), size })).expect("a text");
+    done.value.new[0]
+}
+
+/// All texts on a sheet: of devices, free texts, loose texts and form parts.
+pub(crate) fn sheet_texts(w: &Workspace, page: i64) -> Vec<String> {
+    let m = w.doc.model(page).unwrap();
+    let device_texts = m.devices.iter().flat_map(|d| d.texts.iter().map(|t| t.text.clone()));
+    device_texts.chain(m.texts.iter().map(|t| t.text.clone())).chain(m.loose_texts.iter().map(|t| t.text.clone())).chain(m.form_items.iter().filter_map(|f| f.text.clone())).collect()
 }
 
 pub(crate) fn evp(kind: &str, page: i64, x: f64, y: f64) -> InputEv {
@@ -43,34 +64,65 @@ pub(crate) fn ev_shift(kind: &str, x: f64, y: f64) -> InputEv {
     InputEv { shift: true, ..ev(kind, x, y) }
 }
 
+pub(crate) fn model(w: &Workspace) -> std::sync::Arc<kxmodel::Sheet> {
+    w.doc.model(PAGE).expect("the test sheet")
+}
+
+/// Number of elements on the test sheet (form, devices with their parts, wires, texts).
 pub(crate) fn count(w: &Workspace) -> usize {
-    w.doc.session.as_ref().unwrap().doc(PAGE).unwrap().objects.len()
+    model(w).order.len()
 }
 
-pub(crate) fn kind(w: &Workspace, i: usize) -> String {
-    w.doc.session.as_ref().unwrap().doc(PAGE).unwrap().objects[i].raw_kind()
+/// What the element at place `i` is, for messages and for telling wires from the rest.
+pub(crate) fn kind(w: &Workspace, i: usize) -> &'static str {
+    let m = model(w);
+    match m.at_pos(i).map(|id| m.what(id)) {
+        Some(kxmodel::What::Wire(_) | kxmodel::What::Line(_)) => "Line",
+        Some(kxmodel::What::Device { .. }) => "Device",
+        Some(kxmodel::What::Junction(_)) => "Junction",
+        Some(kxmodel::What::Text(_) | kxmodel::What::Loose(_)) => "Text",
+        Some(kxmodel::What::Form) => "Form",
+        _ => "Other",
+    }
 }
 
+/// Wires and lines of the test sheet: place in the drawing order and the two ends.
 pub(crate) fn lines(w: &Workspace) -> Vec<(usize, [f64; 4])> {
-    let doc = w.doc.session.as_ref().unwrap().doc(PAGE).unwrap();
-    (0..doc.objects.len()).filter(|i| doc.objects[*i].raw_kind() == "Line").filter_map(|i| doc.objects[i].raw_nums("line").filter(|v| v.len() >= 4).map(|v| (i, [v[0], v[1], v[2], v[3]]))).collect()
+    let m = model(w);
+    m.lines().into_iter().filter_map(|(id, a, b)| Some((m.pos_of(id)?, [a[0], a[1], b[0], b[1]]))).collect()
 }
 
-pub(crate) fn pins_in(w: &Workspace, ids: &[usize]) -> Vec<P> {
-    let doc = w.doc.session.as_ref().unwrap().doc(PAGE).unwrap();
-    ids.iter().filter_map(|i| doc.objects.get(*i)).filter(|o| o.raw_kind() == "sAns").filter_map(|o| o.raw_nums("pt").map(|v| [v[0], v[1]])).collect()
+/// The pins of the devices that the elements at places `at` belong to (a pin alone counts for itself).
+pub(crate) fn pins_in(w: &Workspace, at: &[usize]) -> Vec<P> {
+    let m = model(w);
+    let mut seen = std::collections::HashSet::new();
+    let mut out = Vec::new();
+    for id in at.iter().filter_map(|i| m.at_pos(*i)) {
+        let pins: Vec<&kxmodel::Pin> = match m.pin_at(id) {
+            Some(p) => vec![p],
+            None => m.device_of(id).map(|d| d.pins.iter().collect()).unwrap_or_default(),
+        };
+        out.extend(pins.into_iter().filter(|p| seen.insert(p.id)).map(|p| p.at));
+    }
+    out
 }
 
 pub(crate) fn all_pins(w: &Workspace) -> Vec<P> {
-    let n = count(w);
-    pins_in(w, &(0..n).collect::<Vec<_>>())
+    model(w).pins().map(|(_, p)| p.at).collect()
+}
+
+/// Draws a wire piece from `a` to `b` without junctions; gives its place in the drawing order.
+/// Moves the parts `ids` by `by` with the wires on them following, as dragging does.
+pub(crate) fn move_with_wires(w: &mut Workspace, ids: &[kxmodel::ElementId], by: P) {
+    let ids = ids.to_vec();
+    let grid = w.doc.header(PAGE).expect("the test sheet").grid;
+    let wires = kxmodel::edit::Wires::FollowOn { grid, dots: true };
+    w.doc.edit(PAGE, |s| kxsdk::ops::apply(s, PAGE, |sheet| kxmodel::edit::Edit::MoveParts { sheet, ids, by, wires })).expect("the move");
 }
 
 pub(crate) fn put_line(w: &mut Workspace, a: P, b: P) -> usize {
-    let st = kxewf::session::default_line_style();
-    w.doc.session.as_mut().unwrap().add_line(PAGE, a, b, &st).expect("Leitung");
-    w.doc.touch(PAGE);
-    count(w) - 1
+    let done = w.doc.edit(PAGE, |s| Ok(kxsdk::ops::add_wires(s, PAGE, &[(a, b)], None, false))).expect("Leitung");
+    pos(w, done.value[0])
 }
 
 pub(crate) fn start_place(w: &mut Workspace, name: &str) -> String {
@@ -88,12 +140,10 @@ pub(crate) fn bytes(w: &mut Workspace) -> Vec<u8> {
     w.doc.page_bytes(PAGE).0
 }
 
+/// Placed symbols on the test sheet: devices and graphics.
 pub(crate) fn symb_count(w: &Workspace) -> usize {
-    w.doc.session.as_ref().unwrap().doc(PAGE).unwrap().objects.iter().filter(|o| o.raw_kind() == "Symb").count()
-}
-
-pub(crate) fn groups(w: &Workspace) -> Vec<(usize, usize)> {
-    w.doc.session.as_ref().unwrap().doc(PAGE).unwrap().groups()
+    let m = model(w);
+    m.devices.len() + m.graphics.len()
 }
 
 pub(crate) fn rnd(s: &[f64; 4]) -> [i64; 4] {
@@ -124,21 +174,19 @@ pub(crate) fn wire_probe_points(w: &Workspace, max: usize) -> Vec<P> {
 
 /// Place of an object in the drawing order (the checks here work with places).
 pub(crate) fn pos(w: &Workspace, id: kxmodel::ElementId) -> usize {
-    w.doc.session.as_ref().unwrap().model(PAGE).unwrap().pos_of(id).unwrap_or(usize::MAX)
+    w.doc.model(PAGE).unwrap().pos_of(id).unwrap_or(usize::MAX)
 }
 
 /// Devices of the sheet: (first object of the group, a point on a stroke of the device, more than 6 pt from any wire).
 pub(crate) fn devices(w: &mut Workspace, max: usize) -> Vec<(usize, P)> {
     let items = w.doc.page_items(PAGE);
-    let gs = groups(w);
+    let m = model(w);
     let ls = lines(w);
     let mut out: Vec<(usize, P)> = Vec::new();
-    for (s, e) in gs {
-        if !(s..=e).any(|i| kind(w, i) == "sAns") {
-            continue;
-        }
+    for d in m.devices.iter().filter(|d| !d.pins.is_empty()) {
+        let s = d.members.iter().filter_map(|o| m.pos_of(*o)).min().unwrap_or(usize::MAX);
         let pt = items.iter().find_map(|it| match (&it.prim, it.obj) {
-            (kxewf::draw::Prim::Path { pts, .. }, Some(o)) if (s..=e).contains(&pos(w, o)) && pts.len() >= 2 => {
+            (kxewf::draw::Prim::Path { pts, .. }, Some(o)) if d.members.contains(&o) && pts.len() >= 2 => {
                 let m = [(pts[0][0] + pts[1][0]) / 2.0, (pts[0][1] + pts[1][1]) / 2.0];
                 let off = ls.iter().all(|(_, l)| {
                     let (dx, dy) = (l[2] - l[0], l[3] - l[1]);
@@ -201,7 +249,7 @@ pub(crate) fn place_at(w: &mut Workspace, at: P) -> Vec<usize> {
 
 /// Id of the object at place `slot`.
 pub(crate) fn id(w: &Workspace, slot: usize) -> kxmodel::ElementId {
-    w.doc.session.as_ref().unwrap().model(PAGE).unwrap().at_pos(slot).unwrap()
+    w.doc.model(PAGE).unwrap().at_pos(slot).unwrap()
 }
 
 /// A point on a selectable device (closed path with an object) of sheet `page`.
@@ -232,7 +280,7 @@ pub(crate) fn place_free(w: &mut Workspace, at: P) -> Vec<kxmodel::ElementId> {
 
 /// Pin positions of the device that `ids` belongs to, relative to its insertion point.
 pub(crate) fn pins_from_insertion(w: &Workspace, ids: &[kxmodel::ElementId]) -> Vec<P> {
-    let m = w.doc.session.as_ref().unwrap().model(PAGE).unwrap();
+    let m = w.doc.model(PAGE).unwrap();
     let d = m.device_of(ids[0]).expect("a device");
     d.pins.iter().map(|p| [p.at[0] - d.at[0], p.at[1] - d.at[1]]).collect()
 }

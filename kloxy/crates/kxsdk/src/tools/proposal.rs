@@ -7,9 +7,7 @@
 //! user does in between does not belong to it: discarding takes back only the AI's changes, the green and the numbers
 //! show only its own.
 
-use super::find_symbol;
 use crate::standard::drawing::StdFinding;
-use kxewf::library::Library;
 use kxewf::session::Session;
 use kxkxp::store::Project;
 use kxmodel::edit::{History, Schematic};
@@ -45,12 +43,6 @@ impl Gate {
             examples.entry(key).or_insert(f.text);
         }
         Gate { findings, standard: n, examples }
-    }
-
-    /// The gate of an EWF project: consistency, connections and, with a standard, its deviations.
-    pub fn of_session(s: &mut Session, std: Option<&crate::standard::drawing::Standard>, libs: &[Library]) -> Gate {
-        let find = |id: &str| find_symbol(libs, id);
-        Gate::collect(s.check(), s.check_connections().unwrap_or_default(), std.map(|st| crate::standard::drawing::check_with(st, s, &find)))
     }
 }
 
@@ -137,13 +129,6 @@ pub struct Proposal {
     keep: Keep,
 }
 
-/// The gate before accepting of an EWF project: consistency findings, connection findings (errors and warnings) and,
-/// when a company standard exists, the number of deviations per rule and sheet.
-pub fn gate_snapshot(s: &mut Session, std: Option<&crate::standard::drawing::Standard>, libs: &[Library]) -> (HashSet<String>, HashMap<String, usize>) {
-    let g = Gate::of_session(s, std, libs);
-    (g.findings, g.standard)
-}
-
 impl Proposal {
     /// A proposal from the state of `s`; `base` holds the findings of the gate at the start.
     pub fn new<S: Keeps>(session_id: u64, agent: String, page: i64, s: &S, base: Gate) -> Proposal {
@@ -204,13 +189,9 @@ impl Proposal {
         S::ledger(self).map(|l| l.new_from(s, page)).unwrap_or(ElementId::from_u32(0))
     }
 
-    /// [`new_from`](Self::new_from) for the sheet the proposal works on, on whichever store is open.
-    pub fn new_from_in(&self, session: Option<&Session>, kloxy: Option<&Project>) -> ElementId {
-        match (session, kloxy) {
-            (Some(s), _) => self.new_from(s, self.page),
-            (None, Some(k)) => self.new_from(k, self.page),
-            (None, None) => ElementId::from_u32(0),
-        }
+    /// [`new_from`](Self::new_from) for the sheet the proposal works on.
+    pub fn new_from_in(&self, kloxy: Option<&Project>) -> ElementId {
+        kloxy.map(|k| self.new_from(k, self.page)).unwrap_or(ElementId::from_u32(0))
     }
 
     /// The elements the AI's tools touched: sheet and id, by sheet and then id.
@@ -267,25 +248,6 @@ impl Proposal {
             }
         }
         out
-    }
-
-    /// [`findings`](Self::findings) for an EWF project: the gate of the state now, and when the user worked next to the
-    /// proposal the one of the current state without the AI's changes (briefly taken back, then exactly the current state
-    /// again).
-    pub fn new_findings(&self, s: &mut Session, std: Option<&crate::standard::drawing::Standard>, libs: &[Library]) -> Vec<String> {
-        let without = if self.user_worked(s) {
-            let now = self.take_back_ai(s);
-            let base = Gate::of_session(s, std, libs);
-            if let Some(now) = now {
-                s.rewind(now);
-            }
-            Some(base)
-        } else {
-            None
-        };
-        let now = Gate::of_session(s, std, libs);
-        let new_pages: Vec<i64> = s.page_list().into_iter().map(|p| p.0).filter(|n| !self.had_page(*n)).collect();
-        self.findings(&now, without.as_ref(), &new_pages, std.is_some())
     }
 
     /// Discard: takes back the AI's changes, newest first; what the user did next to them stays. Returns how many pieces

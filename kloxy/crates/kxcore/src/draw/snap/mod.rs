@@ -286,28 +286,36 @@ impl Workspace {
 mod tests {
     use super::index::SnapPt;
     use super::*;
-    use kxewf::doc::Doc;
 
-    /// The earlier search over all objects, for comparison.
-    fn old_point(doc: &Doc, raw: P, tol: f64, pin_snap: bool) -> Option<(P, bool)> {
+    /// The candidates of a page in drawing order, as the index lists them: connections, wire ends and junction dots.
+    fn candidates(m: &kxmodel::Sheet) -> Vec<(P, bool)> {
+        enum Src {
+            Pt(P, bool),
+            Seg(P, P),
+        }
+        let mut src: Vec<(kxmodel::ElementId, Src)> = m.pins().map(|(_, p)| (p.id, Src::Pt(p.at, true))).collect();
+        src.extend(m.lines().into_iter().map(|(o, a, b)| (o, Src::Seg(a, b))));
+        src.extend(m.junctions.iter().map(|j| (j.id, Src::Pt(j.at, false))));
+        src.sort_by_key(|s| (m.pos_of(s.0), s.0));
+        src.into_iter()
+            .flat_map(|(_, s)| match s {
+                Src::Pt(p, pin) => vec![(p, pin)],
+                Src::Seg(a, b) => vec![(a, false), (b, false)],
+            })
+            .collect()
+    }
+
+    /// The earlier search over all candidates, for comparison.
+    fn old_point(m: &kxmodel::Sheet, raw: P, tol: f64, pin_snap: bool) -> Option<(P, bool)> {
         let reach = tol * 2.0;
         let mut best: Option<(f64, P, bool)> = None;
-        for o in &doc.objects {
-            let k = o.raw_kind();
-            let is_pin = k == "sAns";
-            if !(is_pin || k == "Line" || k == "Point") || (is_pin && !pin_snap) {
+        for (p, is_pin) in candidates(m) {
+            if is_pin && !pin_snap {
                 continue;
             }
-            let pts: Vec<P> = if k == "Line" {
-                o.raw_nums("line").filter(|v| v.len() >= 4).map(|v| vec![[v[0], v[1]], [v[2], v[3]]]).unwrap_or_default()
-            } else {
-                o.raw_nums("pt").filter(|v| v.len() >= 2).map(|v| vec![[v[0], v[1]]]).unwrap_or_default()
-            };
-            for p in pts {
-                let d = ((p[0] - raw[0]).powi(2) + (p[1] - raw[1]).powi(2)).sqrt();
-                if d <= reach && best.map(|b| d < b.0 || (is_pin && !b.2 && d <= b.0 + 1e-9)).unwrap_or(true) {
-                    best = Some((d, p, is_pin));
-                }
+            let d = ((p[0] - raw[0]).powi(2) + (p[1] - raw[1]).powi(2)).sqrt();
+            if d <= reach && best.map(|b| d < b.0 || (is_pin && !b.2 && d <= b.0 + 1e-9)).unwrap_or(true) {
+                best = Some((d, p, is_pin));
             }
         }
         best.map(|b| (b.1, b.2))
@@ -315,23 +323,11 @@ mod tests {
 
     /// The track search for comparison (only the part after the snap): sources are the start point and the acquired points;
     /// "on a snap point" applies to every candidate of the page. Result and track lines.
-    fn ref_track(doc: &Doc, c: P, raw: P, tol: f64, from: Option<P>, acquired: &[P], reach: f64) -> (P, Vec<[f64; 4]>) {
+    fn ref_track(m: &kxmodel::Sheet, c: P, raw: P, tol: f64, from: Option<P>, acquired: &[P], reach: f64) -> (P, Vec<[f64; 4]>) {
         let d2 = |a: P, b: P| ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2)).sqrt();
         let mut on_point = from.map(|f| d2(f, raw) <= reach).unwrap_or(false);
-        for o in &doc.objects {
-            match o.raw_kind().as_str() {
-                "sAns" | "Point" => {
-                    if let Some(v) = o.raw_nums("pt").filter(|v| v.len() >= 2) {
-                        on_point |= d2([v[0], v[1]], raw) <= reach;
-                    }
-                }
-                "Line" => {
-                    if let Some(v) = o.raw_nums("line").filter(|v| v.len() >= 4) {
-                        on_point |= d2([v[0], v[1]], raw) <= reach || d2([v[2], v[3]], raw) <= reach;
-                    }
-                }
-                _ => {}
-            }
+        for (p, _) in candidates(m) {
+            on_point |= d2(p, raw) <= reach;
         }
         if on_point {
             return (c, vec![]);
@@ -371,18 +367,13 @@ mod tests {
     /// Working copy of the sample project; hold the copy as `_p`.
     fn open(tag: &str) -> (Workspace, kxtest::Projekt) {
         let p = kxtest::Projekt::mehrzweckhalle(&format!("snapix-{tag}"));
-        let w = Workspace::open_ewf(p.path());
+        let w = crate::draw::testkit::open_enlarged(p.path(), &[102]);
         (w, p)
     }
 
-    /// Loads every sheet of the project; returns the sheet numbers.
+    /// The sheet numbers of the project.
     fn load_all(w: &mut Workspace) -> Vec<i64> {
-        let s = w.doc.session.as_mut().unwrap();
-        let pages: Vec<i64> = s.page_list().iter().map(|p| p.0).collect();
-        for p in &pages {
-            s.ensure_loaded(*p).expect("sheet");
-        }
-        pages
+        w.doc.page_nums()
     }
 
     /// Random comparison: index and earlier search give the same points, connection flags, tracks.
@@ -393,9 +384,9 @@ mod tests {
         let mut r = Rng(0x2545F4914F6CDD1D);
         let mut checked = 0;
         for page in pages {
-            let Some(doc) = w.doc.session.as_ref().and_then(|s| s.doc(page)) else { continue };
-            let ix = SnapIndex::build(doc);
-            let paper = doc.header().paper;
+            let Some(m) = w.doc.model(page) else { continue };
+            let ix = SnapIndex::build_from(&m);
+            let paper = w.doc.header(page).expect("sheet head").paper;
             // pointer also placed close to candidates on purpose (else chance would rarely hit)
             let near: Vec<P> = ix.pts.iter().map(|c| c.p).step_by(3).take(400).collect();
             for k in 0..1500 {
@@ -407,7 +398,7 @@ mod tests {
                 };
                 let tol = [1.0, 3.0, 5.0, 12.0][(r.next() * 4.0) as usize % 4];
                 for pin_snap in [true, false] {
-                    assert_eq!(ix.nearest(raw, tol * 2.0, pin_snap), old_point(doc, raw, tol, pin_snap), "Blatt {page} Zeiger {raw:?} tol {tol} pin {pin_snap}");
+                    assert_eq!(ix.nearest(raw, tol * 2.0, pin_snap), old_point(&m, raw, tol, pin_snap), "Blatt {page} Zeiger {raw:?} tol {tol} pin {pin_snap}");
                     checked += 1;
                 }
                 assert_eq!(ix.any_within(raw, tol * 2.0), {
@@ -431,9 +422,9 @@ mod tests {
         let mut r = Rng(0x9E3779B97F4A7C15);
         let mut with_tracks = 0;
         for page in pages {
-            let Some(doc) = w.doc.session.as_ref().and_then(|s| s.doc(page)) else { continue };
-            let paper = doc.header().paper;
-            let pts: Vec<P> = SnapIndex::build(doc).pts.iter().map(|c| c.p).collect();
+            let Some(m) = w.doc.model(page) else { continue };
+            let paper = w.doc.header(page).expect("sheet head").paper;
+            let pts: Vec<P> = SnapIndex::build_from(&m).pts.iter().map(|c| c.p).collect();
             for k in 0..800 {
                 let raw = if k % 2 == 0 || pts.is_empty() {
                     [paper[0] + r.next() * paper[2], paper[1] + r.next() * paper[3]]
@@ -456,13 +447,12 @@ mod tests {
                 let (c, _, _, strong) = w.snap_full_from(page, raw, tol, from);
                 w.tool.snap_hold.set(None);
                 let (got, _, lines) = w.snap_track(page, raw, tol, from);
-                let doc = w.doc.session.as_ref().and_then(|s| s.doc(page)).unwrap();
                 if strong {
                     assert_eq!((got, lines), (c, vec![]), "stark gefangen: keine Spur, Blatt {page} Zeiger {raw:?}");
                     continue;
                 }
                 let reach = w.doc.snap_reach(tol);
-                let (want, want_lines) = ref_track(doc, c, raw, tol, from, &acquired, reach);
+                let (want, want_lines) = ref_track(&m, c, raw, tol, from, &acquired, reach);
                 assert_eq!(got, want, "Blatt {page} Zeiger {raw:?} tol {tol} from {from:?} erworben {acquired:?}");
                 assert_eq!(lines, want_lines);
                 if !lines.is_empty() {
@@ -480,11 +470,8 @@ mod tests {
         let page = 102;
         // a wire far beside the form: its end has no connection in reach
         let end = [4100.0, 4000.0];
-        let st = kxewf::session::default_line_style();
-        w.doc.session.as_mut().unwrap().add_line(page, [4000.0, 4000.0], end, &st).expect("wire");
-        w.doc.touch(page);
-        let doc = w.doc.session.as_ref().and_then(|s| s.doc(page)).unwrap();
-        let ix = SnapIndex::build(doc);
+        crate::draw::testkit::put_line(&mut w, page, [4000.0, 4000.0], end);
+        let ix = SnapIndex::build_from(&w.doc.model(page).unwrap());
         // at a connection
         let pin = ix.pts.iter().find(|c| c.pin).expect("Anschluss").p;
         let (p, on_pin, _) = w.snap_track(page, [pin[0] + 0.5, pin[1] - 0.4], 3.0, None);
@@ -527,17 +514,14 @@ mod tests {
         let page = 102;
         let at = [3333.0, 3333.0];
         assert_ne!(w.snap_point(page, at, 3.0).0, at);
-        w.doc.checkpoint();
-        let st = kxewf::session::default_line_style();
-        w.doc.session.as_mut().unwrap().add_wire(page, at, [3433.0, 3333.0], &st);
-        w.doc.touch(page);
-        let n = w.doc.session.as_ref().and_then(|s| s.doc(page)).unwrap().objects.len();
+        crate::draw::testkit::put_line(&mut w, page, at, [3433.0, 3333.0]);
+        let n = crate::draw::testkit::count(&w, page);
         w.set_grid_snap(false);
         assert_eq!(w.snap_point(page, [at[0] + 0.5, at[1]], 3.0).0, at);
         assert!(w.undo());
         assert_eq!(w.snap_point(page, [at[0] + 0.5, at[1]], 3.0).0, [at[0] + 0.5, at[1]]);
         assert!(w.redo());
-        assert_eq!(w.doc.session.as_ref().and_then(|s| s.doc(page)).unwrap().objects.len(), n);
+        assert_eq!(crate::draw::testkit::count(&w, page), n);
         assert_eq!(w.snap_point(page, [at[0] + 0.5, at[1]], 3.0).0, at);
     }
 
@@ -562,9 +546,7 @@ mod tests {
         let n0 = w.snap_index(page).unwrap().pts.len();
         // same revision: the same index (no rebuild)
         assert!(Rc::ptr_eq(&w.snap_index(page).unwrap(), &w.snap_index(page).unwrap()));
-        let st = kxewf::session::default_line_style();
-        w.doc.session.as_mut().unwrap().add_wire(page, [1.0, 1.0], [101.0, 1.0], &st);
-        w.doc.touch(page);
+        crate::draw::testkit::put_line(&mut w, page, [1.0, 1.0], [101.0, 1.0]);
         assert!(w.snap_index(page).unwrap().pts.len() >= n0 + 2);
         let (p, _) = w.snap_point(page, [101.2, 1.3], 3.0);
         assert_eq!(p, [101.0, 1.0]);

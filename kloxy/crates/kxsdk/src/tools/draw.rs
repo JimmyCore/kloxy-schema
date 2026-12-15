@@ -96,11 +96,8 @@ pub(super) fn connect(ctx: &mut ToolCtx, a: args::Connect) -> ToolResult {
     let style = default_line_style();
     let (mut done, mut failed) = (Vec::new(), Vec::new());
     for l in &a.links {
-        let drawn = match (ctx.session.as_mut(), ctx.kloxy.as_mut()) {
-            (Some(s), _) => crate::wiring::connect::connect(s, page, &l.from, &l.to, &style, grid),
-            (None, Some(k)) => crate::wiring::connect::connect(k, page, &l.from, &l.to, &style, grid),
-            (None, None) => return Err("Kein Dokument geöffnet".into()),
-        };
+        let k = ctx.kloxy.as_mut().ok_or("Kein Dokument geöffnet")?;
+        let drawn = crate::wiring::connect::connect(k, page, &l.from, &l.to, &style, grid);
         match drawn {
             Ok(d) => done.push(json!({"from": d.from, "to": d.to, "path": d.path.iter().map(|p| [r1(p[0]), r1(p[1])]).collect::<Vec<_>>(), "handles": d.wires.iter().map(|w| kxewf::model::handle(*w)).collect::<Vec<_>>()})),
             Err(e) => failed.push(json!({"from": l.from, "to": l.to, "error": e})),
@@ -242,11 +239,7 @@ pub(super) fn add_device_terminals(ctx: &mut ToolCtx, a: args::AddDeviceTerminal
     Ok((json!({"terminals": out, "tag": format!("-{tag}")}), format!("Anschlüsse {} von -{tag} gesetzt", a.pins.join(", "))))
 }
 
-/// The tag text of `letter_and_num` as the schematic shows tags: with the sign `-` unless an EWF project writes tags
-/// without it.
-fn tag_text(ctx: &ToolCtx, letter_and_num: &str) -> String {
-    match ctx.session.as_ref() {
-        Some(s) => s.tag_text(letter_and_num),
-        None => format!("-{letter_and_num}"),
-    }
+/// The tag text of `letter_and_num` as the schematic shows tags, with the sign `-`.
+fn tag_text(_ctx: &ToolCtx, letter_and_num: &str) -> String {
+    format!("-{letter_and_num}")
 }

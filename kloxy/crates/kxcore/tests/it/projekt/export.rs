@@ -22,19 +22,13 @@ fn pdf_and_dxf_export_write_files() {
 }
 
 #[test]
-fn the_references_of_a_kloxy_schematic_are_links_in_its_pdf_as_in_the_ewf_project() {
+fn the_references_of_a_kloxy_schematic_are_links_in_its_pdf() {
     let _einst = kxcore::settings::SettingsHere::enter();
-    let mut links = Vec::new();
-    for on in [false, true] {
-        crate::projekt::twin::switch(on);
-        let p = kxtest::Projekt::mehrzweckhalle(&format!("pdf-links-{on}"));
-        let mut w = Workspace::open(p.path());
-        assert!(w.doc.is_open() && w.doc.kloxy.is_some() == on, "{:?}", w.doc.error);
-        let nums = w.doc.page_nums();
-        let bytes = w.doc.pdf_bytes(&nums).unwrap();
-        let count = |needle: &[u8]| bytes.windows(needle.len()).filter(|x| *x == needle).count();
-        links.push(count(b"/Link"));
-    }
-    assert!(links[0] > 0, "the sample has references");
-    assert_eq!(links[0], links[1], "the same links on both stores");
+    let p = kxtest::Projekt::mehrzweckhalle("pdf-links");
+    let mut w = Workspace::open(p.path());
+    assert!(w.doc.is_open() && w.doc.kloxy.is_some(), "{:?}", w.doc.error);
+    let nums = w.doc.page_nums();
+    let bytes = w.doc.pdf_bytes(&nums).unwrap();
+    let links = bytes.windows(5).filter(|x| *x == b"/Link").count();
+    assert!(links > 0, "the sample has references");
 }

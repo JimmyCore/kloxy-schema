@@ -61,7 +61,7 @@ impl Document {
             (Some(k), Some(m)) => k.sheet_numbered(num).map(|id| k.hints(id, &kxplant::plc::view::hint_labels(&m, &self.devices(), num))).unwrap_or_default(),
             _ => Vec::new(),
         };
-        PageJob { view: self.session.as_ref().map(|s| s.read_view()), kloxy, kloxy_hints, num, header: self.header(num).unwrap_or_default(), gen, items }
+        PageJob { kloxy, kloxy_hints, num, header: self.header(num).unwrap_or_default(), gen, items }
     }
 
     /// The cabinet views that stand on sheet `num` of a kloxy project, drawn from their records.
@@ -94,7 +94,7 @@ impl Document {
 
     /// Revision a draw list is valid for (see `PageJob::gen`).
     fn items_gen(&self, num: i64) -> ItemsGen {
-        (self.page_gen.get(&num).copied().unwrap_or(0), self.session.as_ref().and_then(|s| s.doc(num)).map_or(0, |d| d.gen()))
+        (self.page_gen.get(&num).copied().unwrap_or(0), self.uid.0)
     }
 
     /// Page `num` changed: rebuild the draw list, the counter rises.

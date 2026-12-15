@@ -29,10 +29,7 @@ impl Document {
 
     /// The types of the project the article master does not know yet become articles; returns how many.
     pub fn take_project_articles(&mut self, src: &ArtSources) -> Result<usize, String> {
-        match self.session.as_ref() {
-            Some(s) => kxdocs::articles::article_take_project(s, &src.paths()),
-            None => kxdocs::articles::article_take_overview(&self.parts_overview(src)?, &src.paths()),
-        }
+        kxdocs::articles::article_take_overview(&self.parts_overview(src)?, &src.paths())
     }
 
     /// How often the open project uses each article type: what deleting an article checks.
@@ -62,23 +59,10 @@ impl Document {
         self.list_data_of(lists::data_def(id)?, &src.paths())
     }
 
-    /// A list or evaluation on the open schematic, either store, with the project file and the channels its data
-    /// points are bound to. An EWF schematic does not edit the columns it keeps at the symbols.
+    /// A list or evaluation on the open schematic, with the project file and the channels its data points are bound to.
     pub(crate) fn list_data_of(&mut self, def: &lists::ListDef, paths: &kxdocs::articles::ArtPaths) -> Result<ListData, String> {
         let recs = self.list_records(def, paths)?;
-        let d = lists::run(def, &recs);
-        Ok(if self.session.is_some() { lists::ewf_edit(d) } else { d })
-    }
-
-    /// The records a definition reads from the open schematic, either store.
-    pub(crate) fn list_records(&mut self, def: &lists::ListDef, paths: &kxdocs::articles::ArtPaths) -> Result<Vec<lists::Record>, String> {
-        if self.session.is_none() {
-            return self.model_records(def, paths);
-        }
-        let (kp, project, channels) = (self.kp.clone(), self.objects_project().map(|p| p.into_owned()), self.channels_for(def));
-        let schematic = self.project.as_ref().map(|l| l.schematic);
-        let src = lists::Sources { plant: kp.as_ref(), articles: paths, project: project.as_ref(), channels: Some(&channels), schematic };
-        lists::records_of(self.session.as_mut().expect("checked above"), src, def)
+        Ok(lists::run(def, &recs))
     }
 
     /// The channels of the data points, for a definition over data points.
@@ -89,12 +73,12 @@ impl Document {
         }
     }
 
-    /// The records a definition reads from a kloxy schematic.
-    pub(crate) fn model_records(&mut self, def: &lists::ListDef, paths: &kxdocs::articles::ArtPaths) -> Result<Vec<lists::Record>, String> {
+    /// The records a definition reads from the open schematic.
+    pub(crate) fn list_records(&mut self, def: &lists::ListDef, paths: &kxdocs::articles::ArtPaths) -> Result<Vec<lists::Record>, String> {
         if !self.has_project() {
             return Err(ev::NOT_A_PROJECT.into());
         }
-        let kp = self.kp.clone();
+        let kp = self.plant_view();
         let project = self.objects_project().map(|p| p.into_owned());
         let schematic = self.project.as_ref().map(|l| l.schematic);
         let channels = self.channels_for(def);
@@ -129,16 +113,17 @@ impl Document {
             }
             Subject::Terminal => lists::terminal_records(self.store().ok_or(ev::NOT_A_PROJECT)?, kxewf::session::listrows::TerminalOrder::Strip),
             Subject::SheetFunction => lists::sheet_function_records(self.store().ok_or(ev::NOT_A_PROJECT)?, &self.level_names().anlagen),
-            // without a project only its own project articles are there
-            Subject::Object(k) if schematic.is_none() && k != kxproject::ObjectKind::ProjectArticle => return Err(lists::NO_PROJECT_FILE.into()),
-            s @ (Subject::Object(_) | Subject::IssuedDoc | Subject::OfferPosition) if schematic.is_some() || matches!(s, Subject::Object(_)) => {
-                let p = project.as_ref().ok_or(lists::NO_PROJECT_FILE)?;
-                let mut recs = lists::project_subject_records(p, s)?;
-                // project articles of a plant of another schematic are that schematic's
-                recs.retain(|r| r.object.is_none_or(|o| p.belongs_to(o, schematic)));
-                recs
-            }
-            Subject::IssuedDoc | Subject::OfferPosition => return Err(lists::NO_PROJECT_FILE.into()),
+            // without a project file only the schematic's own project articles are there; the other lists are empty,
+            // like every evaluation of a schematic that has nothing to count
+            s @ (Subject::Object(_) | Subject::IssuedDoc | Subject::OfferPosition) => match project.as_ref() {
+                Some(p) if schematic.is_some() || s == Subject::Object(kxproject::ObjectKind::ProjectArticle) => {
+                    let mut recs = lists::project_subject_records(p, s)?;
+                    // project articles of a plant of another schematic are that schematic's
+                    recs.retain(|r| r.object.is_none_or(|o| p.belongs_to(o, schematic)));
+                    recs
+                }
+                _ => Vec::new(),
+            },
             other => return Err(format!("Listen über «{}» gibt es noch nicht.", other.label())),
         };
         Ok(lists::with_project_objects(def, sources, recs))
@@ -147,7 +132,7 @@ impl Document {
     /// The connections of the project, each with the cores it runs in, drawn or assigned.
     fn connections(&mut self) -> Result<Vec<kxmodel::wirelist::Connection>, String> {
         let pot = self.potentials()?;
-        let mut cons = kxmodel::wirelist::connections(&pot, &|p, page| self.tag_of(p, page), &lists::numbering(self.kp.as_ref()));
+        let mut cons = kxmodel::wirelist::connections(&pot, &|p, page| self.tag_of(p, page), &lists::numbering(None));
         self.add_assigned_cores(&mut cons);
         Ok(cons)
     }

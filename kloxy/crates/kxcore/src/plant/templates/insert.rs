@@ -38,30 +38,21 @@ impl Workspace {
         Ok(PageOut { message: format!("Blatt {src_num} als Blatt {num} eingesetzt."), info: self.info() })
     }
 
-    /// Puts `template` into the open schematic as sheet `num` in one undo step, on either store.
+    /// Puts `template` into the open schematic as sheet `num` in one undo step.
     fn place_template(&mut self, num: i64, template: &SheetTemplate, title: &str) -> Result<DrawingPlaced, String> {
         let fallback = match template.form {
             Some(_) => None,
             None => self.doc.form_for(kxmodel::form::SheetType::Circuit).and_then(|f| st::read_form(&f).ok()),
         };
         let wanted = template.kind.filter(|k| *k != FileKind::List);
-        let placed = if self.doc.session.is_none() {
-            self.doc.edit_kloxy(num, false, |k| {
-                let (sheet, placed) = add_from_template(k, template, num, title, fallback.as_ref())?;
-                if let Some(kind) = wanted {
-                    k.set_sheet_kind(sheet, Some(kxkxp::map::sheet_kind(kind)))?;
-                }
-                Ok(placed)
-            })
-        } else {
-            self.doc.edit(num, |s| add_from_template(s, template, num, title, fallback.as_ref()).map(|(_, placed)| placed))
-        };
+        let placed = self.doc.edit_kloxy(num, false, |k| {
+            let (sheet, placed) = add_from_template(k, template, num, title, fallback.as_ref())?;
+            if let Some(kind) = wanted {
+                k.set_sheet_kind(sheet, Some(kxkxp::map::sheet_kind(kind)))?;
+            }
+            Ok(placed)
+        });
         let placed = placed.map_err(|e| format!("Blatt konnte nicht angelegt werden: {e}"))?.value;
-        // on EWF the kind is kept in the plant model beside the project
-        if let (Some(kind), true) = (wanted, self.doc.session.is_some()) {
-            let word = if kind == FileKind::Principle { "prinzip" } else { "elektro" };
-            self.sheet_kind_set(num, word)?;
-        }
         self.view.clear_selection();
         self.doc.touch_all();
         Ok(placed)

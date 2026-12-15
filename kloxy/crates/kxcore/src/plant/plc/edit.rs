@@ -4,7 +4,7 @@ use super::catalog::{derived, plc_catalog};
 use super::step::{moved_cards, plan, run};
 use crate::commands::CommandOut;
 use crate::out::out;
-use crate::plant::io::{invalidate, kp_changed};
+use crate::plant::io::invalidate;
 use crate::workspace::Workspace;
 use kxplc::{Catalog, PlcProject};
 
@@ -12,7 +12,7 @@ use kxplc::{Catalog, PlcProject};
 /// (addresses, data points, removed cards) and what the drawing does not hold (jumpers, settings, signals) is kept in
 /// the project. One undo step with the record; errors leave everything as it was.
 pub(super) fn edit(w: &mut Workspace, f: impl FnOnce(&Catalog, &mut PlcProject) -> Result<String, String>) -> CommandOut {
-    if !w.doc.is_open() || (w.doc.session.is_some() && w.doc.ensure_kp().is_none()) {
+    if !w.doc.is_open() {
         return out(w, false, "Kein Schema geöffnet.", vec![]);
     }
     let cat = plc_catalog();
@@ -36,7 +36,6 @@ pub(super) fn edit(w: &mut Workspace, f: impl FnOnce(&Catalog, &mut PlcProject) 
             });
             match done {
                 Ok(()) => {
-                    kp_changed(w);
                     w.doc.touch_all();
                     w.follow_reset();
                     invalidate(w);

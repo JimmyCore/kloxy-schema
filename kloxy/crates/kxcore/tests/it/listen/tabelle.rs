@@ -24,7 +24,8 @@ fn demo(tag: &str) -> (Workspace, PathBuf) {
     let _ = std::fs::remove_dir_all(&dir);
     copy_dir(&src.join("Mehrzweckhalle_Nord.ewf"), &dir.join("Mehrzweckhalle_Nord.ewf"));
     std::fs::copy(src.join("Mehrzweckhalle_Nord.kx.json"), dir.join("Mehrzweckhalle_Nord.kx.json")).unwrap();
-    let w = Workspace::open_ewf(&dir.join("Mehrzweckhalle_Nord.ewf"));
+    let path = dir.join("Mehrzweckhalle_Nord.ewf");
+    let w = Workspace::open(&path);
     assert!(w.doc.is_open(), "{:?}", w.doc.error);
     (w, dir)
 }
@@ -45,14 +46,9 @@ fn the_terminal_table_is_sorted_by_strip_and_number_and_every_row_points_to_its_
         assert!((natural(&r[0][0]), natural(&r[0][1])) <= (natural(&r[1][0]), natural(&r[1][1])), "{:?} vor {:?}", &r[0][..2], &r[1][..2]);
     }
     assert!(d.refs.iter().all(|r| r.page > 0 && r.syms.len() == 1), "jede Zeile hat ihr Blatt");
-    // wie eingefügt (EWF): andere Reihenfolge, gleiche Zeilen; die Wahl steht in der Projektdatei
-    w.doc.list_set_terminal_order(true).unwrap();
-    let e = w.doc.list_data("klemmen").unwrap();
-    let (mut a, mut b) = (d.rows.clone(), e.rows.clone());
-    a.sort();
-    b.sort();
-    assert_eq!(a, b);
-    assert!(!w.doc.list_terminals_sorted());
+    // «wie eingefügt» gibt es nur in EWF: ein KXS-Schema bleibt bei Leiste und Nummer
+    assert!(w.doc.list_set_terminal_order(true).is_err());
+    assert!(w.doc.list_terminals_sorted());
     w.doc.list_set_terminal_order(false).unwrap();
     assert_eq!(w.doc.list_data("klemmen").unwrap().rows, d.rows);
 }
@@ -69,7 +65,7 @@ fn changing_a_terminal_number_in_the_table_changes_the_sheet_and_is_one_undo_ste
     let j = after.refs.iter().position(|x| x == &r).unwrap();
     assert_eq!(after.rows[j][1], "99", "Tabelle zeigt die neue Nummer");
     // im Blatt: der Anschlusstext der Klemme
-    let m = w.doc.session.as_ref().unwrap().model(r.page).unwrap();
+    let m = w.doc.model(r.page).unwrap();
     let dev = m.devices.iter().find(|x| x.placement == Some(r.syms[0])).unwrap();
     assert_eq!(dev.pins[0].name, "99");
     w.undo();
@@ -107,8 +103,7 @@ fn own_list_sheets_without_a_foreign_template_and_fill_adds_sheets_until_all_fit
     let ov = w.doc.list_overview();
     let s = ov.sheets.iter().find(|s| s.page == 950).expect("Listenblatt erkannt");
     assert_eq!(s.kind, "klemmen");
-    let st = ov.stats.iter().find(|s| s.kind == "klemmen").unwrap();
-    assert!(st.fits, "ein Blatt reicht: {} Einträge, {} Zeilen", st.needed, st.capacity);
+    assert_eq!(s.how, "tabelle", "die Liste steht als Tabellenblatt, alle Zeilen haben Platz");
     // das Blatt zeigt die Zellen der Tabelle
     let lists = w.doc.list_data("klemmen").unwrap();
     let svg = dir.join("950.svg");

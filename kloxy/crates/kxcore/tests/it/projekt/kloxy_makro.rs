@@ -6,11 +6,7 @@ use kxcore::{exec, Workspace};
 /// The converted sample project opened as a kloxy schematic; hold the project as `_p`.
 fn kloxy(tag: &str) -> (Workspace, kxtest::Projekt) {
     let p = kxtest::Projekt::mehrzweckhalle(tag);
-    let mut ewf = Workspace::open_ewf(p.path());
-    assert!(exec(&mut ewf, "file.tokloxy").ok);
-    let k = Workspace::open_ewf(&p.path().with_extension("kxs"));
-    assert!(k.doc.kloxy.is_some(), "{:?}", k.doc.error);
-    (k, p)
+    (super::kxs_of(p.path()), p)
 }
 
 fn select_motor(w: &mut Workspace) -> usize {
@@ -59,18 +55,19 @@ fn a_macro_saved_from_a_kloxy_schematic_is_inserted_with_a_new_tag_and_one_undo_
 fn an_ewd_macro_is_inserted_into_a_kloxy_schematic() {
     let _einst = kxcore::settings::SettingsHere::enter();
     let p = kxtest::Projekt::mehrzweckhalle("kxs-ewd");
-    let mut ewf = Workspace::open_ewf(p.path());
-    {
-        let m = ewf.doc.model(102).unwrap();
-        let ids = m.devices.iter().find(|d| d.tag() == "-102M2").expect("the motor").members.clone();
-        ewf.select_ids(102, ids);
-    }
+    // the macro is saved by the EWF project itself, as MacSchema keeps it
     let dir = p.dir().join("makros");
-    assert!(insert::save_objects(&mut ewf, &dir, "Motor", false).ok);
+    std::fs::create_dir_all(&dir).unwrap();
     let file = dir.join("Motor.ewd");
+    {
+        let mut ewf = kxewf::session::Session::open(p.path()).expect("the EWF project");
+        ewf.ensure_loaded(102).unwrap();
+        let m = ewf.model(102).unwrap();
+        let ids = m.devices.iter().find(|d| d.tag() == "-102M2").expect("the motor").members.clone();
+        ewf.save_macro(102, &ids, &file).expect("saved");
+    }
     assert!(file.is_file());
-    assert!(exec(&mut ewf, "file.tokloxy").ok);
-    let mut k = Workspace::open_ewf(&p.path().with_extension("kxs"));
+    let mut k = super::kxs_of(p.path());
     k.view.set_sel_page(102);
     let before = devices(&k, 102);
     let r = insert::insert_macro(&mut k, Some(&format!("{}@600,200", file.display())));
@@ -141,9 +138,9 @@ fn a_macro_and_an_own_net_saved_from_a_kloxy_schematic_are_inserted_into_an_ewf_
     assert!(insert::macro_dir().join("Motor.kxd").is_file() && net.is_file());
     drop(k);
 
-    // the same project as an EWF document: the macro by its name, the net by its path
-    let mut ewf = Workspace::open_ewf(p.path());
-    assert!(ewf.doc.session.is_some());
+    // the same project as an EWF project (its twin): the macro by its name, the net by its path
+    let mut ewf = Workspace::open(p.path());
+    assert!(ewf.doc.twin.is_some());
     ewf.view.set_sel_page(102);
     let before = devices(&ewf, 102);
     let r = insert::insert_macro(&mut ewf, Some("Motor@600,200"));

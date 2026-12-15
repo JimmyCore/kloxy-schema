@@ -1,27 +1,24 @@
-//! Plant, page and levels as commands, on either store; the checks are in `kxplant::structure`, the sheet operations
+//! Plant, page and levels as commands; the checks are in `kxplant::structure`, the sheet operations
 //! in the book of the model (`kxmodel::edit::Book`) and `kxsdk::project::sheetkind`:
 //!
 //! * `proj.plant.new` (Neue Anlage): create the pages of a plant `=H12` (with place `+SGK01`) by trade.
 //! * `proj.plant.change` (Anlage/Ort ändern): `=plant` and `+place` for pages from to; the devices follow.
 //! * `proj.levels` (Ebenen): `==function` per plant and `++place` per place after IEC 81346 (plant model only).
 //! * `sheet.props` (Blatt-Eigenschaften): title, `=plant`, `+place`, index of a page.
-//! * `sheet.kind` (Blattart): automatic, electrical, principle; `sheet.template` (save a page as an EWF document, EWF
-//!   only: a kloxy sheet is saved as a template of the company with `tpl.save`).
+//! * `sheet.kind` (Blattart): automatic, electrical, principle; `sheet.template` (save a page as a document of its own).
 //!
-//! Changes to the schematic are one undo step. Where a kloxy project keeps its own record (names of plants and
-//! places, kind of a sheet) the change is part of that step. On EWF the levels, the page kind and the plant names are
-//! in the plant model (`<Name>.kx.json`); the levels and the page kind are no undo step there.
+//! Changes to the schematic are one undo step. Where the project keeps its own record (names of plants and places,
+//! kind of a sheet) the change is part of that step.
 //! Command arguments are text: `key=value` separated by `;`, lists within a value with `|`.
 
 use crate::base::args::{get, parse_args};
 use crate::commands::CommandOut;
-use crate::docs::projdata::sidecar_changed;
 use crate::out::{current_page, out};
 use crate::workspace::Document;
 use crate::workspace::{Workspace, WorkspaceInfo};
 use kxmodel::edit::{Book, SheetEdit};
-use kxplant::structure::{self as st, code, template_target, LevelsInfo, PagePatch, PageProps, PageRow, PageSource, PlaceLevel, PlantLevel, PlantNew, StructureInfo};
-use kxsdk::project::sheetkind::{self, SheetKind};
+use kxplant::structure::{self as st, code, LevelsInfo, PagePatch, PageProps, PageRow, PageSource, PlaceLevel, PlantLevel, PlantNew, StructureInfo};
+use kxsdk::project::sheetkind::SheetKind;
 use kxsdk::project::sidecar::KProject;
 use serde::Serialize;
 use std::path::{Path, PathBuf};
@@ -47,28 +44,17 @@ impl Workspace {
         self.doc.guard_project()?;
         let p = st::check_plant_new(&p)?;
         let form = st::read_form(&p.form)?;
-        let added = if self.doc.session.is_none() {
-            // the plant name is part of the same step
-            self.doc.edit_kloxy(p.first, false, |k| {
-                let nums = st::add_plant(k, &p, &form)?;
-                if !p.name.is_empty() {
-                    let mut levels = k.levels().clone();
-                    levels.plant_names.insert(p.anl.clone(), p.name.clone());
-                    k.set_levels(levels);
-                }
-                Ok(nums)
-            })
-        } else {
-            self.doc.edit(p.first, |s| st::add_plant(s, &p, &form))
-        };
-        let nums = added.map_err(|e| format!("Anlage konnte nicht angelegt werden: {e}"))?.value;
-        if !p.name.is_empty() && self.doc.session.is_some() {
-            self.doc.mark_side();
-            if let Some(kp) = self.doc.ensure_kp() {
-                kp.anlagen.insert(p.anl.clone(), p.name.clone());
+        // the plant name is part of the same step
+        let added = self.doc.edit_kloxy(p.first, false, |k| {
+            let nums = st::add_plant(k, &p, &form)?;
+            if !p.name.is_empty() {
+                let mut levels = k.levels().clone();
+                levels.plant_names.insert(p.anl.clone(), p.name.clone());
+                k.set_levels(levels);
             }
-            sidecar_changed(&self.doc);
-        }
+            Ok(nums)
+        });
+        let nums = added.map_err(|e| format!("Anlage konnte nicht angelegt werden: {e}"))?.value;
         self.view.clear_selection();
         self.doc.touch_all();
         let list = nums.iter().map(|n| n.to_string()).collect::<Vec<_>>().join(", ");
@@ -115,36 +101,23 @@ impl Workspace {
         Ok(self.done_out(format!("Blatt {num} geändert."), vec![num], ch))
     }
 
-    /// Chooses the page kind: `auto`, `elektro` or `prinzip`. A kloxy sheet keeps it in its head, one undo step; on
-    /// EWF it is kept in the plant model, no undo step.
+    /// Chooses the page kind: `auto`, `elektro` or `prinzip`. The sheet keeps it in its head, one undo step.
     pub fn sheet_kind_set(&mut self, num: i64, kind: &str) -> Result<StructOut, String> {
         self.doc.guard()?;
         let k = st::parse_kind(kind)?;
-        let exists = match &self.doc.session {
-            Some(s) => s.doc(num).is_some(),
-            None => self.doc.sheet_id(num).is_some(),
-        };
-        if !exists {
+        if self.doc.sheet_id(num).is_none() {
             return Err(format!("Blatt {num} gibt es nicht."));
         }
         if self.doc.sheet_choice(num) == k {
             return Ok(self.done_out(format!("Blatt {num}: Blattart war schon {}.", k.label()), vec![num], vec![]));
         }
-        if self.doc.session.is_none() {
-            let chosen = match k {
-                SheetKind::Auto => None,
-                SheetKind::Electrical => Some(kxmodel::SheetKind::Electrical),
-                SheetKind::Principle => Some(kxmodel::SheetKind::Principle),
-            };
-            let sheet = self.doc.sheet_id(num).ok_or_else(|| format!("Blatt {num} gibt es nicht."))?;
-            self.doc.edit_kloxy(num, false, |p| p.set_sheet_kind(sheet, chosen)).map_err(|e| e.to_string())?;
-        } else {
-            let _ = self.doc.ensure_kp();
-            let (Some(kp), Some(s)) = (self.doc.kp.as_mut(), self.doc.session.as_mut()) else { return Err("Kein Schema geöffnet.".into()) };
-            sheetkind::set_kind(kp, s, num, k);
-            sidecar_changed(&self.doc);
-            self.doc.touch(num);
-        }
+        let chosen = match k {
+            SheetKind::Auto => None,
+            SheetKind::Electrical => Some(kxmodel::SheetKind::Electrical),
+            SheetKind::Principle => Some(kxmodel::SheetKind::Principle),
+        };
+        let sheet = self.doc.sheet_id(num).ok_or_else(|| format!("Blatt {num} gibt es nicht."))?;
+        self.doc.edit_kloxy(num, false, |p| p.set_sheet_kind(sheet, chosen)).map_err(|e| e.to_string())?;
         Ok(self.done_out(format!("Blatt {num}: Blattart {}.", k.label()), vec![num], vec![num]))
     }
 }
@@ -160,24 +133,36 @@ pub(crate) fn levels_of(kp: &KProject) -> kxkxp::file::Levels {
 }
 
 impl Document {
-    /// Saves the page as a document of its own (`.ewd`). No undo step, the schematic stays.
+    /// Where a sheet template of this document goes: a `.kxt`.
+    pub(crate) fn template_file(&self, path: &Path) -> PathBuf {
+        let ext = kxkxp::template::EXTENSION;
+        match path.extension().and_then(|e| e.to_str()) {
+            Some(e) if e.eq_ignore_ascii_case(ext) => path.to_path_buf(),
+            Some(e) if e.eq_ignore_ascii_case("ewd") => path.with_extension(ext),
+            _ => {
+                let mut name = path.as_os_str().to_owned();
+                name.push(format!(".{ext}"));
+                PathBuf::from(name)
+            }
+        }
+    }
+
+    /// Saves the page as a sheet template of its own (a `.kxt`). No undo step, the schematic stays.
     pub fn save_template(&self, num: i64, path: &Path) -> Result<PathBuf, String> {
-        let Some(s) = self.session.as_ref() else { return Err("Kein Schema geöffnet.".into()) };
-        let target = template_target(path);
+        let target = self.template_file(path);
         if let Some(dir) = target.parent().filter(|p| !p.as_os_str().is_empty() && !p.is_dir()) {
             return Err(format!("Der Ordner {} gibt es nicht.", dir.display()));
         }
-        s.save_page_as_template(num, &target).map_err(|e| format!("Blattvorlage konnte nicht gesichert werden: {e}"))?;
+        let mut view = self.kloxy.as_ref().ok_or("Kein Schema geöffnet.")?.read_view();
+        let sheet = kxmodel::edit::Book::open_sheet(&mut view, num).ok_or_else(|| format!("Blatt {num} gibt es nicht."))?;
+        let template = kxkxp::template::SheetTemplate::capture(&mut view, sheet).ok_or_else(|| format!("Blatt {num} gibt es nicht."))?;
+        template.save(&target).map_err(|e| format!("Blattvorlage konnte nicht gesichert werden: {e}"))?;
         Ok(target)
     }
 
-    /// The head of page `num` as the book keeps it, on either store (an EWF page need not be loaded).
+    /// The head of page `num` as the book keeps it.
     pub(crate) fn page_head(&self, num: i64) -> kxmodel::edit::HeadData {
-        match (&self.session, &self.kloxy) {
-            (Some(s), _) => s.page_settings(num).map(|p| kxmodel::edit::HeadData { title: p.title, plant: p.anl, place: p.ort, index: p.idx }).unwrap_or_default(),
-            (None, Some(k)) => k.sheet_numbered(num).and_then(|id| Book::head(k, id)).unwrap_or_default(),
-            _ => Default::default(),
-        }
+        self.kloxy.as_ref().and_then(|k| Book::head(k, k.sheet_numbered(num)?)).unwrap_or_default()
     }
 
     /// The sheet `num` of the book with its head.
@@ -192,33 +177,18 @@ impl Document {
         book.sheets().into_iter().map(|info| PageRow { head: self.page_head(info.number), info }).collect()
     }
 
-    /// The kind the person chose for page `num`; `None` while it is estimated from the drawing.
-    pub(crate) fn chosen_kind(&self, num: i64) -> Option<kxmodel::SheetKind> {
-        match self.sheet_choice(num) {
-            SheetKind::Auto => None,
-            SheetKind::Electrical => Some(kxmodel::SheetKind::Electrical),
-            SheetKind::Principle => Some(kxmodel::SheetKind::Principle),
-        }
-    }
-
     /// The kind the user chose for page `num`; `Auto` while it is estimated from the drawing.
-    fn sheet_choice(&self, num: i64) -> SheetKind {
-        match &self.session {
-            Some(_) => self.kp.as_ref().map(|k| sheetkind::choice(k, num)).unwrap_or_default(),
-            None => match self.model(num).map(|m| m.kind) {
-                Some(kxmodel::Known { value: kxmodel::SheetKind::Electrical, origin: kxmodel::Origin::Set }) => SheetKind::Electrical,
-                Some(kxmodel::Known { value: kxmodel::SheetKind::Principle, origin: kxmodel::Origin::Set }) => SheetKind::Principle,
-                _ => SheetKind::Auto,
-            },
+    pub(crate) fn sheet_choice(&self, num: i64) -> SheetKind {
+        match self.model(num).map(|m| m.kind) {
+            Some(kxmodel::Known { value: kxmodel::SheetKind::Electrical, origin: kxmodel::Origin::Set }) => SheetKind::Electrical,
+            Some(kxmodel::Known { value: kxmodel::SheetKind::Principle, origin: kxmodel::Origin::Set }) => SheetKind::Principle,
+            _ => SheetKind::Auto,
         }
     }
 
-    /// The names of plants and places: from the plant model on EWF, from the project on kloxy.
+    /// The names of plants and places, from the project.
     pub(crate) fn level_names(&self) -> KProject {
-        match &self.kloxy {
-            Some(k) if self.session.is_none() => names_of(k.levels()),
-            _ => self.kp.clone().unwrap_or_default(),
-        }
+        self.kloxy.as_ref().map(|k| names_of(k.levels())).unwrap_or_default()
     }
 
     /// Plants and places of the schematic with their levels from the plant model.
@@ -264,69 +234,22 @@ impl Document {
     }
 
     pub(crate) fn guard_project(&self) -> Result<(), String> {
-        self.guard()?;
-        if self.session.as_ref().is_some_and(|s| s.project().is_none()) {
-            return Err("Anlagen und Orte gibt es nur in einem Schema, nicht im Einzelblatt.".into());
-        }
-        Ok(())
+        self.guard()
     }
 
-    /// Sets the levels: empty values remove the entry. A kloxy project keeps them in its own record, one undo step;
-    /// on EWF they are in the plant model, no undo step.
+    /// Sets the levels: empty values remove the entry. The project keeps them in its own record, one undo step.
     pub fn levels_set(&mut self, plants: &[PlantLevel], places: &[PlaceLevel]) -> Result<String, String> {
         const UNCHANGED: &str = "Ebenen unverändert.";
         const SAVED: &str = "Ebenen gespeichert: erscheinen in Geräteliste, Bauteilliste und Datenpunktliste.";
         self.guard()?;
         st::check_levels(plants, places)?;
-        if self.session.is_none() {
-            let mut names = self.level_names();
-            if !st::set_levels(&mut names, plants, places) {
-                return Ok(UNCHANGED.into());
-            }
-            let page = self.page_nums().first().copied().unwrap_or(0);
-            self.edit_kloxy(page, false, |k| Ok(k.set_levels(levels_of(&names)))).map_err(|e| e.to_string())?;
-            return Ok(SAVED.into());
-        }
-        let Some(kp) = self.ensure_kp() else { return Err("Kein Schema geöffnet.".into()) };
-        if !st::set_levels(kp, plants, places) {
+        let mut names = self.level_names();
+        if !st::set_levels(&mut names, plants, places) {
             return Ok(UNCHANGED.into());
         }
-        sidecar_changed(self);
-        self.gen += 1;
+        let page = self.page_nums().first().copied().unwrap_or(0);
+        self.edit_kloxy(page, false, |k| Ok(k.set_levels(levels_of(&names)))).map_err(|e| e.to_string())?;
         Ok(SAVED.into())
-    }
-
-    /// The chosen page kind moves with the page (`to`) or is dropped (`None`, page removed).
-    pub(crate) fn sheet_kind_follow(&mut self, from: i64, to: Option<i64>) {
-        let Some(kp) = self.kp.as_mut() else { return };
-        let Some(k) = kp.sheet_kinds.remove(&from) else { return };
-        if let Some(t) = to {
-            kp.sheet_kinds.insert(t, k);
-        }
-        if let Some(s) = self.session.as_mut() {
-            sheetkind::apply(kp, s);
-        }
-        sidecar_changed(self);
-    }
-
-    /// Page numbers of the plant model follow a moved (`to`) or removed (`None`) page. Belongs to the same undo step
-    /// (`mark_side`).
-    pub(crate) fn plant_pages_follow(&mut self, from: i64, to: Option<i64>) {
-        let Some(kp) = self.kp.as_mut() else { return };
-        if st::pages_follow(kp, from, to) {
-            sidecar_changed(self);
-        }
-    }
-
-    /// The copy of a page gets the same page kind as the original (if set by hand there).
-    pub(crate) fn sheet_kind_copy(&mut self, from: i64, to: i64) {
-        let Some(kp) = self.kp.as_mut() else { return };
-        let Some(k) = kp.sheet_kinds.get(&from).cloned() else { return };
-        kp.sheet_kinds.insert(to, k);
-        if let Some(s) = self.session.as_mut() {
-            sheetkind::apply(kp, s);
-        }
-        sidecar_changed(self);
     }
 }
 
@@ -479,7 +402,7 @@ pub fn sheet_kind_cmd(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     }
 }
 
-/// `sheet.template`: the argument is the target path (`.ewd`, on a kloxy schematic the same name as `.kxt`); the shown page
+/// `sheet.template`: the argument is the target path (a `.kxt`); the shown page
 /// is saved (`blatt=N;datei=…` also works).
 pub fn sheet_template_cmd(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     let raw = arg.unwrap_or("").trim();
@@ -493,19 +416,8 @@ pub fn sheet_template_cmd(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
         return out(w, false, "Kein Ziel angegeben.", vec![]);
     }
     let num = num.unwrap_or_else(|| current_page(w));
-    if w.doc.session.is_none() {
-        let file = Path::new(&path).with_extension(kxkxp::template::EXTENSION);
-        if file.exists() {
-            return out(w, false, "Die Datei gibt es schon; sie wird nicht überschrieben.", vec![]);
-        }
-        let saved = w.doc.sheet_template(num).and_then(|t| t.save(&file).map_err(|e| format!("Blattvorlage konnte nicht gesichert werden: {e}")));
-        return match saved {
-            Ok(()) => out(w, true, format!("Blatt {num} als Blattvorlage gesichert: {}", file.display()), vec![]),
-            Err(e) => out(w, false, e, vec![]),
-        };
-    }
-    // check the path with the `.ewd` extension that is really written
-    if template_target(Path::new(&path)).exists() {
+    // check the path with the extension that is really written
+    if w.doc.template_file(Path::new(&path)).exists() {
         return out(w, false, "Die Datei gibt es schon; sie wird nicht überschrieben.", vec![]);
     }
     match w.doc.save_template(num, Path::new(&path)) {

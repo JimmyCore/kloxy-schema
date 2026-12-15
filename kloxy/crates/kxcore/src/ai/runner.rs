@@ -92,9 +92,8 @@ impl Workspace {
         // the checker without AI: check the project for consistency
         if agent.builtin.as_deref() == Some("check") {
             // an EWF project is checked against its project database too; a kloxy project has its connections
-            let checked = match (self.doc.session.as_ref(), self.doc.kloxy.is_some()) {
-                (Some(ms), _) if ms.project().is_some() => Some((ms.page_list().len(), ms.check())),
-                (None, true) => {
+            let checked = match self.doc.kloxy.is_some() {
+                true => {
                     let mut found: Vec<String> = self.doc.gate(None).findings.into_iter().collect();
                     found.sort();
                     Some((self.doc.page_nums().len(), found))

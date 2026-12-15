@@ -21,7 +21,7 @@ fn rows(s: &Session) -> Vec<PageRow> {
         .into_iter()
         .map(|info| {
             let p = s.page_settings(info.number).unwrap_or_default();
-            PageRow { head: HeadData { title: p.title, plant: p.anl, place: p.ort, index: p.idx }, info }
+            PageRow { head: HeadData { title: p.title, plant: p.anl, place: p.ort, index: p.idx, created: String::new() }, info }
         })
         .collect()
 }

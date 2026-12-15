@@ -20,7 +20,6 @@ mod gebaeude;
 mod kennzeichnung;
 mod kennzeichnung_hand;
 mod kennzeichnung_last;
-mod kennzeichnung_referenz;
 mod kloxy;
 mod kloxy_locks;
 mod kloxy_makro;
@@ -53,5 +52,21 @@ pub(crate) mod twin;
 pub(crate) mod twin_commands;
 mod twin_prinzip;
 mod twin_schrank;
+mod twin_sheet;
 mod verweise;
 mod xref_findings;
+
+/// The EWF project at `path` converted to a KXS schematic next to it (`.kxs` instead of `.ewf`), opened as that.
+pub(crate) fn kxs_of(path: &std::path::Path) -> kxcore::Workspace {
+    let to = path.with_extension("kxs");
+    kxadapter::ewf::convert_project(path, &to).unwrap_or_else(|e| panic!("{e}"));
+    let w = kxcore::Workspace::open(&to);
+    assert!(w.doc.kloxy.is_some(), "{:?}", w.doc.error);
+    w
+}
+
+/// Applies the edit `make` builds for the sheet `page` through the store-neutral write path, as one undo step, and gives
+/// the ids it added.
+pub(crate) fn apply_edit(w: &mut kxcore::Workspace, page: i64, make: impl FnOnce(kxmodel::SheetId) -> kxmodel::edit::Edit) -> Vec<kxmodel::ElementId> {
+    w.doc.edit(page, |s| kxsdk::ops::apply(s, page, make)).unwrap_or_else(|e| panic!("edit on sheet {page}: {e:?}")).value.new
+}

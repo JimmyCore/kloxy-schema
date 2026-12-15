@@ -78,15 +78,9 @@ impl Document {
         nums.into_iter().filter_map(|n| self.page_props(n)).map(|p| PageInfo { num: p.num, title: p.title, anl: p.anl, ort: p.ort }).collect()
     }
 
-    /// The file of the folder tree, beside the schematic (not in it): a project of either format has one.
+    /// The file of the folder tree, beside the schematic (not in it).
     fn folders_file(&self) -> Option<std::path::PathBuf> {
-        match &self.session {
-            Some(s) => {
-                s.project()?;
-                kxsdk::project::sidecar::schema_path(s).map(|p| folders_path(&p))
-            }
-            None => self.kloxy.as_ref().and(self.path.as_deref()).map(folders_path),
-        }
+        self.kloxy.as_ref().and(self.path.as_deref()).map(folders_path)
     }
 }
 

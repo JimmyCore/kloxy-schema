@@ -208,17 +208,6 @@ switch!(
     ["Ausrichten", "Führungslinien"],
     ["hilfslinien", "ausrichten"]
 );
-switch!(
-    SHEET_WORK_ON_KLOXY,
-    "sheet.work_on_kloxy",
-    sheet.work_on_kloxy,
-    Experte,
-    true,
-    "EWF-Schemas als KXS-Zwilling öffnen",
-    "Ein EWF-Schema öffnet als KXS-Schema neben ihm; Speichern schreibt das EWF-Schema zurück",
-    ["Zwilling", "Twin", "kloxy"],
-    ["kloxy", "mitkloxy"]
-);
 
 macro_rules! path {
     ($name:ident, $key:literal, $field:ident, $level:ident, $label:literal, $help:literal, [$($syn:literal),*], [$($word:literal),*]) => {

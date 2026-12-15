@@ -3,33 +3,18 @@
 //! compared with the model as it is now.
 
 use crate::articles::{articles_data, price_map};
-use crate::lists::data::records_of;
 use crate::lists::engine::natural_cmp;
-use crate::lists::{run, ListDef, Record, Sources};
+use crate::lists::Sources;
 use kxewf::session::cabinet::part_data;
-use kxewf::session::Session;
 use kxmodel::{Class, Devices, PlacementInfo, Role};
 use kxproject::{line_amount, Count, Counted, Id, Money, Offer, OfferPosition, Plant, Price, Project, Quantity};
 use serde::Serialize;
-use serde_json::json;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
 
-/// What the counts of an offer run over: the devices of every schematic of the project, the open one included, and
-/// the open EWF schematic for what only its lists know (sheets, data points).
-pub struct Schematics<'a> {
+/// What the counts of an offer run over: the devices of every schematic of the project, the open one included.
+pub struct Schematics {
     pub devices: Vec<Arc<Devices>>,
-    pub session: Option<&'a mut Session>,
-}
-
-/// The list definition whose rows are what `what` counts in an EWF schematic, for sheets and data points.
-fn count_def(what: Counted) -> ListDef {
-    let subject = if what == Counted::Sheets { "sheet" } else { "data_point" };
-    serde_json::from_value(json!({
-        "id": "count", "title": "count", "subject": subject, "filter": [], "group": [],
-        "columns": [{ "header": "n", "value": "position" }]
-    }))
-    .expect("a count definition is valid")
 }
 
 /// The code of a plant of the project, without `=`.
@@ -80,12 +65,7 @@ fn cable_keys(d: &Devices, plant: Option<&str>, article: &str) -> Vec<(String, S
 }
 
 /// How many of what `c` counts the schematics have now.
-pub fn count(over: &mut Schematics, src: Sources, p: &Project, c: &Count) -> Result<f64, String> {
-    count_in(&mut Vec::new(), over, src, p, c)
-}
-
-/// Like [`count`], reading the records of each subject once into `cache`.
-fn count_in(cache: &mut Vec<(String, Vec<Record>)>, over: &mut Schematics, src: Sources, p: &Project, c: &Count) -> Result<f64, String> {
+pub fn count(over: &Schematics, p: &Project, c: &Count) -> Result<f64, String> {
     let plant = plant_code(p, c.plant);
     match c.what {
         Counted::Devices | Counted::Cables => {
@@ -100,20 +80,7 @@ fn count_in(cache: &mut Vec<(String, Vec<Record>)>, over: &mut Schematics, src: 
             Ok(seen.len() as f64)
         }
         Counted::Terminals => Ok(over.devices.iter().map(|d| hits(d, c.what, plant.as_deref(), &c.article).len()).sum::<usize>() as f64),
-        Counted::Sheets | Counted::DataPoints => {
-            let Some(s) = over.session.as_deref_mut() else {
-                return Err("Blätter und Datenpunkte zählt das offene EWF-Schema; in diesem Schema gelten nur die festgehaltenen Werte.".into());
-            };
-            let def = count_def(c.what);
-            let i = match cache.iter().position(|(k, _)| *k == def.subject) {
-                Some(i) => i,
-                None => {
-                    cache.push((def.subject.clone(), records_of(s, src, &def)?));
-                    cache.len() - 1
-                }
-            };
-            Ok(run(&def, &cache[i].1).rows.len() as f64)
-        }
+        Counted::Sheets | Counted::DataPoints => Err("Blätter und Datenpunkte zählt dieses Schema nicht; es gelten nur die festgehaltenen Werte.".into()),
     }
 }
 
@@ -124,10 +91,9 @@ pub fn price_of(prices: &std::collections::HashMap<String, kxewf::session::cabin
 
 /// The quantity and price of each position as the model and the article master give them now; a position typed by
 /// hand gives its own. Counts run once per distinct count.
-pub fn values_now(over: &mut Schematics, src: Sources, p: &Project, offer: &Offer) -> Result<Vec<(f64, Option<Money>)>, String> {
+pub fn values_now(over: &Schematics, src: Sources, p: &Project, offer: &Offer) -> Result<Vec<(f64, Option<Money>)>, String> {
     let prices = price_map(src.articles);
     let mut counted: Vec<(Count, f64)> = Vec::new();
-    let mut cache = Vec::new();
     let mut out = Vec::new();
     for pos in &offer.positions {
         let q = match &pos.quantity {
@@ -135,7 +101,7 @@ pub fn values_now(over: &mut Schematics, src: Sources, p: &Project, offer: &Offe
             Quantity::Counted { count: c, .. } => match counted.iter().find(|(x, _)| x == c) {
                 Some((_, n)) => *n,
                 None => {
-                    let n = count_in(&mut cache, over, src, p, c)?;
+                    let n = count(over, p, c)?;
                     counted.push((c.clone(), n));
                     n
                 }

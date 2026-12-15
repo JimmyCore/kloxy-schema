@@ -11,7 +11,6 @@ use kxmodel::form::FieldKey;
 use kxmodel::norm::{Finding, RuleId};
 use kxmodel::{CableId, CoreColor, ElementId, FormKind, Tagged};
 use kxsdk::devices::DeviceFinding;
-use kxsdk::project::sidecar::Target;
 use std::collections::HashSet;
 
 /// A fix block: what it repairs.
@@ -81,7 +80,6 @@ enum Op {
     ConductorColor { page: i64, conductor: ElementId, color: CoreColor },
     CoreColour(CoreColourSet),
     SheetTitle { page: i64, title: String },
-    ProjectText { index: usize, text: String },
     FollowReferences,
 }
 
@@ -163,7 +161,6 @@ impl Document {
     /// register, with or without a symbol; an EWF cable is its symbol on a sheet and is renamed there.
     fn plan_renumber(&mut self, p: &mut FixProposal) {
         let devs = self.devices();
-        let kloxy = self.session.is_none();
         let mut taken: Vec<String> = devs.tagged().map(|t| t.tag().to_string()).collect();
         for f in kxsdk::devices::findings(&devs) {
             let DeviceFinding::TagTwice { tag, tagged, .. } = f else { continue };
@@ -177,7 +174,7 @@ impl Document {
                     continue;
                 };
                 let (op, objs) = match (t, symbol) {
-                    (Tagged::Cable(c), _) if kloxy => (Op::RenameCable { cable: c.id, tag: new.trim_start_matches('-').to_string() }, vec![]),
+                    (Tagged::Cable(c), _) => (Op::RenameCable { cable: c.id, tag: new.trim_start_matches('-').to_string() }, vec![]),
                     (_, Some(symbol)) => (Op::Rename { page, device: symbol, tag: new.clone() }, vec![symbol]),
                     _ => {
                         p.left.push(format!("Kennzeichen {tag}: ohne Symbol auf einem Blatt lässt es sich nicht umbenennen."));
@@ -196,7 +193,6 @@ impl Document {
     /// colour of a conductor is kept by kloxy projects only; EWF draws the colour of a core in the cable list.
     fn plan_colours(&mut self, p: &mut FixProposal) -> Result<(), String> {
         let table = self.conductor_colours();
-        let kloxy = self.session.is_none() && self.kloxy.is_some();
         let overrides = self.core_overrides();
         let cores = self.cable_cores(&overrides);
         let devices = self.devices();
@@ -206,11 +202,11 @@ impl Document {
             if let Some(c) = conductor {
                 let want = model.as_ref().and_then(|m| m.nets.get(c.net)).and_then(|n| n.potential.as_ref()).and_then(|pot| table.expected(pot.kind.value));
                 match want {
-                    Some(color) if kloxy => {
+                    Some(color) => {
                         let what = format!("Leiter auf Blatt {}: {}", f.page, new_colour(&f.text));
                         p.add(Op::ConductorColor { page: f.page, conductor: c.id, color }, FixStep { page: f.page, objs: vec![c.id], what });
                     }
-                    _ => p.left.push(format!("{} EWF-Schemas speichern keine Farbe am Leiter.", f.text)),
+                    None => p.left.push(format!("{} Für diesen Leiter gibt es keine Sollfarbe.", f.text)),
                 }
                 continue;
             }
@@ -238,7 +234,6 @@ impl Document {
     fn plan_title_block(&mut self, p: &mut FixProposal) -> Result<(), String> {
         let profile = self.document_profile();
         let mut titled: HashSet<i64> = HashSet::new();
-        let mut texts: HashSet<usize> = HashSet::new();
         for f in self.block_findings(FixBlock::TitleBlock)? {
             let model = self.model(f.page);
             let key = model.as_ref().and_then(|m| f.objs.first().and_then(|o| m.form_items.iter().find(|i| i.id == *o))).and_then(|i| match &i.kind {
@@ -254,29 +249,11 @@ impl Document {
                         p.add(Op::SheetTitle { page: f.page, title }, step);
                     }
                 }
-                (Some(FieldKey::Project(n)), _) => match self.known_project_text(n) {
-                    Some(text) => {
-                        let step = FixStep { page: f.page, objs: f.objs.clone(), what: format!("Blatt {}: der Projekttext {} heisst «{text}».", f.page, usize::from(n) + 1) };
-                        if texts.insert(usize::from(n)) {
-                            p.add(Op::ProjectText { index: usize::from(n), text }, step);
-                        } else {
-                            p.steps.push(step);
-                        }
-                    }
-                    None => p.left.push(format!("{} In den Projektdaten steht dafür noch kein Wert.", f.text)),
-                },
+                (Some(FieldKey::Project(_)), _) => p.left.push(format!("{} In den Projektdaten steht dafür noch kein Wert.", f.text)),
                 _ => p.left.push(format!("{} Dafür gibt es keinen bekannten Wert: der Planer trägt ihn ein.", f.text)),
             }
         }
         Ok(())
-    }
-
-    /// The project text `n` as the project data have it: the attribute that has the text of the project head as its
-    /// target. Only an EWF project keeps one next to the file that its head may not hold yet.
-    fn known_project_text(&self, n: u8) -> Option<String> {
-        let kp = self.kp.as_ref()?;
-        let text = kp.attributes.iter().find(|a| a.target == Target::Header(usize::from(n)))?.value.trim().to_string();
-        (!text.is_empty()).then_some(text)
     }
 
     /// Cross reference places and contact mirrors are set to what the register says. A mirror that has fewer rows than
@@ -341,49 +318,20 @@ fn apply_ops(s: &mut dyn Schematic, ops: &[Op]) -> (usize, Vec<String>) {
             Op::FollowReferences => {
                 done += kxmodel::references::follow_references(s);
             }
-            Op::CoreColour(_) | Op::ProjectText { .. } => {}
+            Op::CoreColour(_) => {}
         }
     }
     (done, failed)
 }
 
 impl Document {
-    /// Applies `ops` as one undo step on either store; gives how many worked and what did not. A kloxy project does it
-    /// in one edit, with the colours of the cores in the register. An EWF project keeps the colours of the cores next to
-    /// the project; a project text is a change of the project file, so it runs in the edit of the session.
+    /// Applies `ops` as one undo step; gives how many worked and what did not, in one edit with the colours of the cores
+    /// in the register.
     fn run_ops(&mut self, page: i64, ops: &[Op]) -> Result<(usize, Vec<String>), EditError> {
         let sets: Vec<CoreColourSet> = ops.iter().filter_map(|o| if let Op::CoreColour(s) = o { Some(s.clone()) } else { None }).collect();
-        let texts: Vec<(usize, &str)> = ops.iter().filter_map(|o| if let Op::ProjectText { index, text } = o { Some((*index, text.as_str())) } else { None }).collect();
-        if self.session.is_some() {
-            if ops.iter().all(|o| matches!(o, Op::CoreColour(_))) {
-                return self.set_core_colours(page, &sets).map(|n| (n, vec![]));
-            }
-            return self
-                .edit_ewf(page, false, |s| {
-                    let mut r = apply_ops(s, ops);
-                    for (i, text) in &texts {
-                        match s.set_project_header(*i, text) {
-                            Ok(true) => r.0 += 1,
-                            Ok(false) => {}
-                            Err(e) => r.1.push(e.to_string()),
-                        }
-                    }
-                    Ok(r)
-                })
-                .map(|e| e.value);
-        }
         let (edits, changed) = self.kloxy_core_edits(&sets)?;
         self.edit_kloxy(page, false, |k| {
             let mut r = apply_ops(k, ops);
-            if !texts.is_empty() {
-                let mut all = k.project_texts().clone();
-                for (i, text) in &texts {
-                    all[*i] = text.to_string();
-                }
-                if k.set_project_texts(all)? {
-                    r.0 += 1;
-                }
-            }
             for e in &edits {
                 k.apply_register(e)?;
             }

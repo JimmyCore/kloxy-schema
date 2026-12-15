@@ -17,7 +17,7 @@ fn ev(kind: &str, page: i64, x: f64, y: f64) -> InputEv {
 
 fn open(tag: &str) -> (Workspace, kxtest::Projekt) {
     let proj = work_copy(tag);
-    let w = Workspace::open_ewf(proj.path());
+    let w = Workspace::open(proj.path());
     assert!(w.doc.is_open(), "{:?}", w.doc.error);
     (w, proj)
 }
@@ -25,13 +25,13 @@ fn open(tag: &str) -> (Workspace, kxtest::Projekt) {
 /// Foreign data (Schema_A3): only for the list sheets of another program, which the sample cannot show.
 fn open_a3(tag: &str) -> (Workspace, kxtest::Projekt) {
     let proj = kxtest::Projekt::schema_a3(&format!("lists-{tag}"));
-    let w = Workspace::open_ewf(proj.path());
+    let w = Workspace::open(proj.path());
     assert!(w.doc.is_open(), "{:?}", w.doc.error);
     (w, proj)
 }
 
 fn pages(w: &Workspace) -> Vec<i64> {
-    w.doc.session.as_ref().unwrap().page_list().iter().map(|p| p.0).collect()
+    w.doc.page_nums().into_iter().collect()
 }
 
 fn all_bytes(w: &mut Workspace) -> Vec<Vec<u8>> {
@@ -45,17 +45,27 @@ fn rev_dir(w: &Workspace) -> PathBuf {
 
 /// Adds a text to the sheet (a real change against the saved state).
 fn edit_page(w: &mut Workspace, page: i64, text: &str) {
-    w.doc.session.as_mut().unwrap().add_text(page, [120.0, 60.0], text, 9.0).expect("Text eingefügt");
-    w.doc.touch(page);
+    crate::zeichnen::hilfe::add_text(w, page, [120.0, 60.0], text, 9.0);
+}
+
+/// The revision index of a sheet (`-` before the first revision).
+fn index_of(w: &Workspace, page: i64) -> String {
+    let index = w.doc.sheet_id(page).and_then(|id| w.doc.book()?.head(id)).expect("sheet").index;
+    if index.trim().is_empty() {
+        "-".into()
+    } else {
+        index.trim().to_string()
+    }
 }
 
 fn field_texts(w: &Workspace, page: i64) -> Vec<String> {
-    w.doc.session.as_ref().unwrap().free_fields(page).into_iter().map(|f| f.text).collect()
+    kxmodel::form::free_fields(&w.doc.model(page).unwrap()).into_iter().map(|f| f.text).collect()
 }
 
-/// A sheet of every list kind, from the app's own command: the sample has none.
+/// A list of every kind, from the app's own command: the sample has none. A list takes as many sheets as it has rows
+/// for, so the first sheets are apart.
 fn add_list_sheets(w: &mut Workspace) {
-    for (kind, page) in [("inhalt", 110), ("stueck", 111), ("klemmen", 112), ("kabel", 113)] {
+    for (kind, page) in [("inhalt", 110), ("stueck", 120), ("klemmen", 130), ("kabel", 140)] {
         w.list_add_sheet(kind, Some(page), None, None).unwrap_or_else(|e| panic!("{kind}: {e}"));
     }
 }
@@ -114,23 +124,23 @@ fn revisions_start_new_refresh_release() {
     assert!(o.message.contains("Revision A freigegeben"), "{}", o.message);
     assert!(o.info.open.is_none() && o.info.current_index == "A");
     assert!(rev_dir(&w).join("snapshots").join("r002").is_dir());
-    assert_eq!(w.doc.session.as_ref().unwrap().page_settings(102).unwrap().idx.trim(), "A");
-    assert_eq!(w.doc.session.as_ref().unwrap().page_settings(101).unwrap().idx.trim(), "-", "nur geänderte Blätter bekommen den Index");
+    assert_eq!(index_of(&w, 102), "A");
+    assert_eq!(index_of(&w, 101), "-", "nur geänderte Blätter bekommen den Index");
     let sheet = o.info.sheet_page.expect("Änderungsblatt");
     assert_eq!(pages(&w).len(), page_count + 1);
     assert!(pages(&w).contains(&sheet));
-    let sheet_texts: Vec<String> = w.doc.session.as_ref().unwrap().doc(sheet).unwrap().objects.iter().filter_map(|o| o.text()).collect();
+    let sheet_texts: Vec<String> = crate::zeichnen::hilfe::sheet_texts(&w, sheet);
     assert!(sheet_texts.iter().any(|t| t == "Lampen ergänzt") && sheet_texts.iter().any(|t| t == "A"), "{sheet_texts:?}");
     let fields = field_texts(&w, 102);
     assert!(fields.iter().any(|t| t == "A – Lampen ergänzt") && fields.iter().any(|t| t == "25.11.26") || fields.iter().any(|t| t.starts_with("A – Lampen")), "{fields:?}");
-    assert!(!w.doc.session.as_ref().unwrap().is_dirty(), "Release hat gespeichert");
+    assert!(!w.doc.is_dirty(), "Release hat gespeichert");
     assert!(w.flags().can_undo);
     // one step restores the schematic as before the release
     assert!(w.undo());
-    assert_eq!(w.doc.session.as_ref().unwrap().page_settings(102).unwrap().idx.trim(), "-");
+    assert_eq!(index_of(&w, 102), "-");
     assert_eq!(pages(&w).len(), page_count);
-    assert!(w.doc.session.as_ref().unwrap().project().unwrap().page_by_num(sheet).is_none());
-    assert!(!w.flags().can_undo, "nur ein Schritt");
+    assert!(!w.doc.page_nums().contains(&sheet));
+    assert!(crate::zeichnen::hilfe::sheet_texts(&w, 102).iter().any(|t| t == "Neu eingebaut"), "nur ein Schritt: die Änderung davor bleibt");
 }
 
 #[test]
@@ -146,16 +156,15 @@ fn revisions_second_revision_edit_and_reopen() {
     edit_page(&mut w, 101, "Zweite Änderung");
     let o = w.rev_release().unwrap();
     assert_eq!(o.info.current_index, "B");
-    let s = w.doc.session.as_ref().unwrap();
-    assert_eq!(s.page_settings(101).unwrap().idx.trim(), "B");
-    assert_eq!(s.page_settings(102).unwrap().idx.trim(), "A");
+    assert_eq!(index_of(&w, 101), "B");
+    assert_eq!(index_of(&w, 102), "A");
     let f102 = field_texts(&w, 102);
     assert!(f102.iter().any(|t| t.starts_with("A – Erste")) && !f102.iter().any(|t| t.starts_with("B –")), "{f102:?}");
     let f101 = field_texts(&w, 101);
     assert!(f101.iter().any(|t| t.starts_with("B – Zweite")), "{f101:?}");
     // the change sheet shows both, the newest first
     let sheet = o.info.sheet_page.unwrap();
-    let texts: Vec<String> = w.doc.session.as_ref().unwrap().doc(sheet).unwrap().objects.iter().filter_map(|o| o.text()).collect();
+    let texts: Vec<String> = crate::zeichnen::hilfe::sheet_texts(&w, sheet);
     let (pb, pa) = (texts.iter().position(|t| t == "Zweite"), texts.iter().position(|t| t == "Erste"));
     assert!(pb.is_some() && pa.is_some() && pb < pa, "{texts:?}");
 
@@ -208,9 +217,10 @@ fn revisions_write_fields_on_demand() {
     w.doc.rev_new("Feldtest", Some("2026-03-04"), Some("andrin.witschi")).unwrap();
     edit_page(&mut w, 102, "Feld");
     // released ones only: nothing to write
+    let before = w.doc.model(102).unwrap();
     let o = w.doc.rev_write_fields(false).unwrap();
     assert!(o.message.contains("nichts einzutragen"), "{}", o.message);
-    assert!(!w.flags().can_undo);
+    assert_eq!(w.doc.model(102).unwrap(), before);
     // with the open revision: sheet 102 gets the line, one step
     let o = w.doc.rev_write_fields(true).unwrap();
     assert!(o.message.contains("1 Blättern"), "{}", o.message);
@@ -254,24 +264,18 @@ fn list_kinds_and_overview() {
     assert!(w.doc.list_overview().sheets.is_empty(), "das Beispielprojekt hat keine Listenblätter");
     add_list_sheets(&mut w);
     let housing = w.doc.cabinet_housings().first().expect("ein Gehäuse in der Bibliothek").id.clone();
-    w.cabinet_add("9Z9", &housing, Some(114), None).expect("Schaltschrank-Ansicht");
+    w.cabinet_add("9Z9", &housing, Some(150), None).expect("Schaltschrank-Ansicht");
     let ov = w.doc.list_overview();
     let sheet = |p: i64| ov.sheets.iter().find(|s| s.page == p).unwrap_or_else(|| panic!("Blatt {p} ist kein Listenblatt"));
-    for (page, kind) in [(110, "inhalt"), (111, "stueck"), (112, "klemmen"), (113, "kabel"), (114, "schrank")] {
-        assert_eq!(sheet(page).kind, kind, "Blatt {page}");
+    for (page, kind, how) in [(110, "inhalt", "tabelle"), (120, "stueck", "tabelle"), (130, "klemmen", "tabelle"), (140, "kabel", "tabelle"), (150, "schrank", "objekt")] {
+        assert_eq!((sheet(page).kind.as_str(), sheet(page).how), (kind, how), "Blatt {page}");
     }
     let stat = |kind: &str| ov.stats.iter().find(|s| s.kind == kind).unwrap_or_else(|| panic!("keine Zahlen für {kind}"));
-    let inhalt = sheet(110);
-    assert_eq!(inhalt.lists.len(), 1);
-    assert_eq!((inhalt.lists[0].first, inhalt.lists[0].rows), (1, stat("inhalt").capacity));
-    let stk = stat("stueck");
-    assert_eq!(stk.capacity, sheet(111).lists[0].rows);
-    assert!(stk.needed > 0 && stk.fits, "{stk:?}");
     assert_eq!(stat("inhalt").needed, pages(&w).len(), "das Inhaltsverzeichnis führt jedes Blatt");
     // the overview names the sheets and changes nothing
     let before = all_bytes(&mut w);
     let named: Vec<(i64, String)> = w.doc.list_overview().sheets.iter().map(|s| (s.page, s.kind_title.clone())).collect();
-    assert!(named.contains(&(111, "Stückliste".into())) && named.contains(&(112, "Klemmenplan".into())), "{named:?}");
+    assert!(named.contains(&(120, "Stückliste".into())) && named.contains(&(130, "Klemmenplan".into())), "{named:?}");
     assert_eq!(before, all_bytes(&mut w), "die Übersicht ändert nichts");
 }
 
@@ -289,11 +293,10 @@ fn list_sheets_of_a_foreign_schematic_are_recognized_by_kind() {
     let inhalt = ov.sheets.iter().find(|s| s.page == 2).unwrap();
     assert_eq!(inhalt.lists.len(), 2);
     assert_eq!((inhalt.lists[0].first, inhalt.lists[0].rows, inhalt.lists[1].first), (1, 50, 51));
-    let stk = ov.stats.iter().find(|s| s.kind == "stueck").unwrap();
-    assert_eq!(stk.capacity, 40);
-    assert!(stk.needed > 0 && stk.fits, "{stk:?}");
+    let rows_of = |kind: &str| ov.sheets.iter().filter(|s| s.kind == kind).flat_map(|s| &s.lists).map(|l| l.rows).sum::<usize>();
+    assert_eq!(rows_of("stueck"), 40);
     let pge = ov.stats.iter().find(|s| s.kind == "inhalt").unwrap();
-    assert_eq!(pge.needed, pages(&w).len());
+    assert_eq!((pge.needed, pge.capacity), (pages(&w).len(), rows_of("inhalt")));
 }
 
 #[test]
@@ -341,11 +344,11 @@ fn table_sheet_is_written_replaced_and_undone() {
     assert!(!o.pages.is_empty() && o.pages[0] > *before_pages.last().unwrap(), "hinter dem letzten Blatt: {:?}", o.pages);
     assert!(w.flags().can_undo);
     // the project records remember the sheets, the overview names them as table sheets
-    assert_eq!(w.doc.kp.as_ref().unwrap().table_pages.get("devices"), Some(&o.pages));
+    assert_eq!(w.doc.table_pages("devices"), o.pages);
     let ov = w.doc.list_overview();
     assert!(ov.sheets.iter().any(|s| s.how == "tabelle" && s.kind == "geraete" && s.page == o.pages[0]));
     // the content: the first row is the head, a device occurs
-    let texts: Vec<String> = w.doc.session.as_ref().unwrap().doc(o.pages[0]).unwrap().objects.iter().filter_map(|x| x.text()).collect();
+    let texts: Vec<String> = crate::zeichnen::hilfe::sheet_texts(&w, o.pages[0]);
     assert!(texts.iter().any(|t| t == "Kennzeichen") && texts.iter().any(|t| t == "=L01+TZ01-102Q2"), "{:?}", &texts[..10.min(texts.len())]);
     // again: the same sheets are replaced, nothing doubled
     let o2 = w.list_write("Geräteliste").unwrap();
@@ -371,92 +374,83 @@ fn table_sheet_is_written_replaced_and_undone() {
 }
 
 #[test]
-fn list_sheet_is_added_continues_and_undone() {
+fn list_sheet_is_added_replaced_and_undone() {
     let (mut w, _p) = open("list-add");
     let before_pages = pages(&w);
     let before = all_bytes(&mut w);
-    // the first parts list sheet takes the number after the last sheet
+    // the first parts list takes the number after the last sheet
     let first = w.list_add_sheet("stueck", None, None, None).unwrap();
     assert_eq!(first.page, before_pages.last().unwrap() + 1);
-    // the same again: a new sheet, the list begins behind the rows of the first
-    let rows = w.doc.list_overview().stats.iter().find(|s| s.kind == "stueck").unwrap().capacity;
-    let o = w.list_add_sheet("stueck", None, None, None).unwrap();
-    assert_eq!(o.page, first.page + 1);
-    assert!(o.message.contains(&format!("beginnt bei Eintrag {}", rows + 1)), "{}", o.message);
+    let after_first = pages(&w);
     let ov = w.doc.list_overview();
-    let sheet = ov.sheets.iter().find(|s| s.page == o.page).unwrap();
-    assert_eq!((sheet.kind.as_str(), sheet.lists.len(), sheet.lists[0].first, sheet.lists[0].rows), ("stueck", 1, rows + 1, rows));
-    assert_eq!(ov.stats.iter().find(|s| s.kind == "stueck").unwrap().capacity, 2 * rows);
-    assert_eq!(w.doc.session.as_ref().unwrap().page_list().iter().find(|p| p.0 == o.page).unwrap().1, "Stückliste");
+    let sheet = ov.sheets.iter().find(|s| s.page == first.page).unwrap();
+    assert_eq!((sheet.kind.as_str(), sheet.how), ("stueck", "tabelle"));
+    assert_eq!(w.doc.book_pages().iter().find(|p| p.0 == first.page).unwrap().1, "Stückliste");
     // the sheet can be drawn
-    assert!(!w.doc.page_items(o.page).is_empty());
-    assert!(w.undo());
-    assert_eq!(pages(&w), [before_pages.clone(), vec![first.page]].concat());
-    assert!(w.undo());
+    assert!(!w.doc.page_items(first.page).is_empty());
+    // the same again: the list replaces its sheets, nothing is doubled
+    let again = w.list_add_sheet("stueck", None, None, None).unwrap();
+    assert_eq!((again.page, pages(&w)), (first.page, after_first));
+    while w.undo() {}
     assert_eq!(pages(&w), before_pages);
     assert_eq!(before, all_bytes(&mut w));
-    assert!(!w.flags().can_undo, "ein Schritt je Blatt");
-    // with an own number and title, template from another project with such a list sheet
-    let (mut other, tpl_proj) = open("list-tpl");
-    other.list_add_sheet("kabel", None, None, None).unwrap();
-    other.save().unwrap();
-    let tpl = tpl_proj.path().to_path_buf();
-    let o = w.list_add_sheet("kabel", Some(30), Some("Kabel Teil 2"), Some(&tpl)).unwrap();
+    // with an own number
+    let o = w.list_add_sheet("kabel", Some(30), None, None).unwrap();
     assert_eq!(o.page, 30);
-    assert_eq!(w.doc.session.as_ref().unwrap().page_list().iter().find(|p| p.0 == 30).unwrap().1, "Kabel Teil 2");
     assert!(w.undo());
-    // errors: unknown kind, table, cabinet, number taken, template without a list
+    assert!(!w.flags().can_undo, "ein Schritt je Liste");
+    // errors: unknown kind, a list that is no list object, cabinet, number taken
     assert!(w.list_add_sheet("gibtesnicht", None, None, None).is_err());
     assert!(w.list_add_sheet("geraete", None, None, None).is_err());
     assert!(w.list_add_sheet("schrank", None, None, None).err().unwrap().contains("Schaltschrank-Ansicht"));
-    assert!(w.list_add_sheet("stueck", Some(102), None, None).is_err());
-    assert!(w.list_add_sheet("stueck", None, None, Some(std::path::Path::new("C:/gibt/es/nicht.ewf"))).is_err());
+    assert!(w.list_add_sheet("stueck", Some(102), None, None).err().unwrap().contains("gibt es schon"));
     assert!(!w.flags().can_undo, "Fehler legen keinen Schritt an");
     assert_eq!(before, all_bytes(&mut w), "und ändern nichts");
-    let o = w.list_add_sheet("klemmen", Some(31), Some("Klemmen 2"), None).unwrap();
+    let o = w.list_add_sheet("klemmen", Some(31), None, None).unwrap();
     assert_eq!(o.page, 31);
 }
 
 #[test]
-fn list_templates_found_for_every_family() {
-    let (mut w, _p) = open("list-tpl2");
-    // the sample has no list sheet to serve as a template yet: with one of every kind in the saved project there is
-    add_list_sheets(&mut w);
-    w.save().unwrap();
-    for fam in ["Pge", "Stk", "Kle", "Kab"] {
-        assert!(!w.doc.list_templates(fam).is_empty(), "{fam}");
-    }
+fn rebuilding_the_lists_of_a_kloxy_project_writes_the_changed_ones_again_in_one_step() {
+    let (mut w, _p) = open("list-rebuild");
+    let page = w.list_add_sheet("klemmen", Some(112), None, None).unwrap().page;
+    let texts = |w: &Workspace| crate::zeichnen::hilfe::sheet_texts(w, page);
+    // the sheets do not follow the project by themselves; a list that is up to date is left alone
+    let (n, _) = w.doc.list_rebuild().unwrap();
+    assert_eq!(n, 0, "nothing changed yet");
+    let first = w.doc.list_data("klemmen").unwrap().refs[0].syms.clone();
+    w.doc.list_set(kxdocs::lists::ListField::Klemme, &first, "99").unwrap();
+    assert!(!texts(&w).iter().any(|t| t == "99"));
+    let before = all_bytes(&mut w);
+    let (n, ov) = w.doc.list_rebuild().unwrap();
+    assert_eq!(n, 1, "only the terminal plan has sheets");
+    assert!(texts(&w).iter().any(|t| t == "99"), "{:?}", texts(&w));
+    assert!(ov.sheets.iter().any(|s| s.page == page && s.kind == "klemmen"));
+    // one undo step takes the sheet back
+    let rebuilt = all_bytes(&mut w);
+    assert!(w.undo());
+    assert_eq!(before, all_bytes(&mut w), "the rebuild was one step");
+    assert!(w.redo());
+    assert_eq!(rebuilt, all_bytes(&mut w));
+    // written again, it is current: no new step
+    assert_eq!(w.doc.list_rebuild().unwrap().0, 0);
+    assert_eq!(rebuilt, all_bytes(&mut w));
+    let mut e = Workspace::default();
+    assert!(e.doc.list_rebuild().is_err());
 }
 
 #[test]
-fn list_rebuild_follows_the_project_and_is_quiet_when_current() {
-    let (mut w, _p) = open("list-rebuild");
-    w.list_add_sheet("klemmen", Some(112), None, None).unwrap();
-    // as inserted (EWF) first, so the terminal plan is current
-    w.doc.list_set_terminal_order(true).unwrap();
-    let before = all_bytes(&mut w);
-    let (n, ov) = w.doc.list_rebuild().unwrap();
-    assert_eq!(n, 0, "die Listen sind aktuell");
-    assert_eq!(before, all_bytes(&mut w), "und bleiben unverändert");
-    // a renumbered terminal keeps its row as inserted, by strip and number (default of kloxy.ai) it moves: one undo step
-    let first = w.doc.list_data("klemmen").unwrap().refs[0].syms.clone();
-    w.doc.list_set(kxdocs::lists::ListField::Klemme, &first, "99").unwrap();
-    assert_eq!(w.doc.list_rebuild().unwrap().0, 0, "die Listen folgen der Änderung schon");
-    let m = w.doc.list_set_terminal_order(false).unwrap();
-    assert!(m.contains("neu aufgebaut"), "{m}");
-    assert!(w.flags().can_undo);
-    w.doc.list_set_terminal_order(true).unwrap();
-    assert!(ov.stats.iter().filter(|s| s.kind == "klemmen").all(|s| s.fits));
-    // a new sheet with a list: the rebuild brings its rows up to date
-    w.list_add_sheet("klemmen", Some(113), None, None).unwrap();
-    assert_eq!(w.doc.list_rebuild().unwrap().0, 0, "schon aktuell");
-    // one terminal less in the model: the rows are spread anew
-    let x2 = w.doc.session.as_ref().unwrap().model(102).unwrap().devices.iter().find(|d| d.tag() == "-102X2").expect("terminal -102X2").symbol;
-    w.select_ids(102, [x2]);
-    assert!(kxcore::exec(&mut w, "mod.delete").ok);
-    assert!(w.doc.list_rebuild().is_ok());
-    let mut e = Workspace::default();
-    assert!(e.doc.list_rebuild().is_err());
+fn a_kloxy_project_has_no_list_templates_to_choose_and_its_table_lists_always_fit() {
+    let (mut w, _p) = open("list-templates");
+    assert!(w.doc.list_templates("Kle").is_empty() && w.doc.list_templates("Stk").is_empty());
+    let r = w.list_add_sheet("klemmen", Some(112), None, Some(std::path::Path::new("irgendeine.ewd")));
+    assert!(r.err().is_some_and(|e| e.contains("Formular des Firmenstandards")));
+    assert!(!w.flags().can_undo, "a refusal leaves no step");
+    w.list_add_sheet("inhalt", Some(110), None, None).unwrap();
+    let ov = w.doc.list_overview();
+    let stat = ov.stats.iter().find(|s| s.kind == "inhalt").expect("the contents have numbers");
+    assert!(stat.fits && stat.capacity == stat.needed, "a table sheet takes every row: {stat:?}");
+    assert!(ov.overflow_note().is_empty(), "{}", ov.overflow_note());
 }
 
 #[test]
@@ -475,7 +469,6 @@ fn a_table_sheet_saved_and_undone_can_be_written_again() {
 #[test]
 fn the_table_of_contents_is_a_table_sheet_on_a_kloxy_project() {
     let _settings = kxcore::settings::SettingsHere::enter();
-    crate::projekt::twin::switch(true);
     let p = kxtest::Projekt::mehrzweckhalle("lists-contents");
     let _firma = kxcore::projdata::CompanyDirHere::enter(p.firma());
     let mut w = Workspace::open(p.path());

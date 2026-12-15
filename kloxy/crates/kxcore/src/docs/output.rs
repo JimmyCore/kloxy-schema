@@ -43,10 +43,7 @@ impl Document {
 
     /// Name of the open schematic: the EWF project folder or file, the kloxy file.
     pub(crate) fn title(&self) -> String {
-        match &self.session {
-            Some(s) => s.title(),
-            None => self.project_path().and_then(|p| p.file_name()).map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "Schema".into()),
-        }
+        self.project_path().and_then(|p| p.file_name()).map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "Schema".into())
     }
 
     /// The name of the open schematic, empty without one.
@@ -67,21 +64,9 @@ impl Document {
     pub fn pdf_bytes(&mut self, nums: &[i64]) -> Result<Vec<u8>, String> {
         let mut pages = Vec::new();
         for n in nums {
-            if let Some(s) = self.session.as_mut() {
-                if s.ensure_loaded(*n).is_err() {
-                    continue;
-                }
-            }
             pages.push((*n, self.page_items(*n)));
         }
-        if self.session.is_none() {
-            return self.pdf_plain(&pages);
-        }
-        let loaded: Vec<i64> = pages.iter().filter(|(n, _)| self.session.as_ref().is_some_and(|s| s.doc(*n).is_some())).map(|(n, _)| *n).collect();
-        // references principle ↔ electrical: to the symbol on the other side
-        let symbols = if loaded.is_empty() { Default::default() } else { self.xref_pdf_links(&loaded) };
-        let s = self.session.as_mut().ok_or("Keine Blätter zum Ausgeben.")?;
-        ro::pdf(s, &pages, &symbols)
+        self.pdf_plain(&pages)
     }
 
     /// PDF of drawn pages of a kloxy schematic: the references lead to their counterparts and web addresses open.

@@ -33,14 +33,7 @@ fn signature(path: &Path) -> u128 {
 
 fn load(path: &Path, format: SchematicFormat) -> Result<Arc<Devices>, String> {
     match format {
-        SchematicFormat::Ewf => {
-            let mut s = kxewf::session::Session::open(path).map_err(|e| e.to_string())?;
-            let pages: Vec<i64> = s.page_list().iter().map(|(n, _)| *n).collect();
-            for n in pages {
-                s.ensure_loaded(n).map_err(|e| e.to_string())?;
-            }
-            Ok(Book::devices(&s))
-        }
+        SchematicFormat::Ewf => kxadapter::ewf::devices_of(path),
         SchematicFormat::Kloxy => Ok(Book::devices(&kxadapter::ewf::open_kxs(path, None)?)),
     }
 }

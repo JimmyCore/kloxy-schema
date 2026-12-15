@@ -44,6 +44,25 @@ fn a_list_sheet_is_added_shows_in_the_overview_and_serves_as_template() {
 }
 
 #[test]
+fn a_saved_list_sheet_of_every_family_serves_as_template() {
+    let (p, mut s) = open("kxdocs-lists-families");
+    let t = kxtest::Temp::new("kxdocs-lists-families");
+    let form = kxsdk::standard::forms::ensure_default(&t.join("Formulare")).unwrap();
+    let first = s.page_nums().into_iter().max().unwrap() + 1;
+    let families = [("Pge", "inhalt"), ("Stk", "stueck"), ("Kle", "klemmen"), ("Kab", "kabel")];
+    for (k, (family, _)) in families.iter().enumerate() {
+        assert!(li::templates(Some(p.path()), t.path(), family).is_empty(), "{family}: the sample has no such sheet");
+        li::add_sheet(&mut s, family, first + k as i64, family, &li::SheetSource::Own(form.clone()), 0).unwrap();
+    }
+    s.save().unwrap();
+    for (k, (family, kind)) in families.iter().enumerate() {
+        assert_eq!(li::templates(Some(p.path()), t.path(), family), vec![p.path().to_path_buf()], "{family}");
+        assert_eq!(li::template_page(p.path(), family).map(|x| x.0), Some(first + k as i64), "{family}");
+        assert!(li::overview(&s, None).sheets.iter().any(|x| x.page == first + k as i64 && x.kind == *kind), "{kind}");
+    }
+}
+
+#[test]
 fn every_kind_of_data_is_a_table_and_rows_point_at_devices() {
     let (_p, mut s) = open("kxdocs-lists-data");
     let t = kxtest::Temp::new("kxdocs-lists-data");

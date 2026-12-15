@@ -17,6 +17,24 @@ fn same_group(old: &Placement, new: &SymbolKind) -> bool {
     old.role == new.role && !old.family.is_empty() && base(old.family.as_str()) == base(new.family.as_str())
 }
 
+/// Is the old symbol a principle symbol (drawn without a device kind, or linked to a device as `Ger`)?
+fn is_principle(role: Role, family: &str) -> bool {
+    match role {
+        Role::Linked => family.trim() == "Ger",
+        Role::Other => family.trim().is_empty(),
+        _ => false,
+    }
+}
+
+/// Does the new symbol take the place of the old one: a device of the same role and group, or a principle symbol for a
+/// principle symbol (which keeps its link to a device)?
+fn takes_place(old: &Placement, new: &SymbolKind) -> bool {
+    if new.device && same_group(old, new) {
+        return true;
+    }
+    is_principle(old.role, old.family.as_str()) && new.role == Role::Other && new.family.as_str().trim().is_empty()
+}
+
 impl Project {
     /// [`Edit::Swap`]: the device that `device` is part of gets the new symbol. A refused swap leaves the project as it
     /// was.
@@ -29,7 +47,7 @@ impl Project {
         let kind = reader.kind(&def)?;
         let model = Store::sheet(self, sheet).ok_or(EditError::NoSheet(sheet))?;
         let old = model.device_of(device).ok_or(EditError::WrongElement(device, "kein Teil eines Geräts"))?.clone();
-        if !kind.device || !same_group(&old, &kind) {
+        if !takes_place(&old, &kind) {
             return Err(EditError::Refused(format!("{} kann nicht durch {} ersetzt werden (andere Gruppe).", old.symbol_name.trim(), def.name)));
         }
         let register = model::devices(&self.folder.data);

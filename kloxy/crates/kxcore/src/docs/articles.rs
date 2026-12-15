@@ -91,7 +91,7 @@ impl Workspace {
         let devs = self.doc.book()?.devices();
         let info = devs.placement(sym);
         let tag = devs.tagged_of(sym).map(|d| format!("-{}", d.tag().trim_start_matches('-'))).unwrap_or_else(|| format!("Sym {sym}"));
-        let kind = self.doc.session.as_ref().map(|s| s.kind_label(sym)).unwrap_or_default();
+        let kind = String::new();
         Some(DeviceDetail {
             page,
             sym,
@@ -239,27 +239,11 @@ impl Workspace {
         if d.master == Some(hit.sym) {
             return Ok(format!("{} gehört schon zu {}.", d.tag.trim(), hit.tag.trim()));
         }
-        // EWF also hands the contacts assigned to the block over; a kloxy schematic links the block to the device
-        let ewf = self.doc.session.is_some();
-        let done = if ewf {
-            self.doc.checkpoint();
-            self.doc.session.as_mut().expect("checked above").assign_master(d.sym, hit.sym).map_err(|e| e.to_string())
-        } else {
-            let device = self.doc.book().and_then(|b| b.devices().device_of(hit.sym).map(|x| kxmodel::TagId::Device(x.id))).ok_or("Das Hauptgerät gehört zu keinem Gerät.")?;
-            self.doc.edit(d.page, |s| kxsdk::devices::link(s, d.page, d.obj, device)).map(|_| ()).map_err(|e| e.to_string())
-        };
-        match done {
-            Ok(()) => {
-                self.doc.touch_all();
-                Ok(format!("{} gehört jetzt zu {}.", d.tag.trim(), hit.tag.trim()))
-            }
-            Err(e) => {
-                if ewf {
-                    self.rollback();
-                }
-                Err(e)
-            }
-        }
+        // the block is linked to the device
+        let device = self.doc.book().and_then(|b| b.devices().device_of(hit.sym).map(|x| kxmodel::TagId::Device(x.id))).ok_or("Das Hauptgerät gehört zu keinem Gerät.")?;
+        self.doc.edit(d.page, |s| kxsdk::devices::link(s, d.page, d.obj, device)).map_err(|e| e.to_string())?;
+        self.doc.touch_all();
+        Ok(format!("{} gehört jetzt zu {}.", d.tag.trim(), hit.tag.trim()))
     }
 }
 

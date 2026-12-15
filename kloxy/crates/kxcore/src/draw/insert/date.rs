@@ -6,12 +6,12 @@ use crate::out::{no, ok};
 use crate::workspace::Workspace;
 use kxmodel::edit::Edit;
 
-/// Date in the format of the sheet (`date` in the header of an EWF sheet, else `d.M.yy`).
-pub fn date_text(w: &Workspace, page: i64) -> String {
-    match &w.doc.session {
-        Some(s) => s.date_text(page),
-        None if w.doc.kloxy.is_some() => kxmodel::form::format_date(&kxmodel::form::today(), "d.M.yy"),
-        None => String::new(),
+/// Date in the format of the sheet (`d.M.yy`); empty without a document.
+pub fn date_text(w: &Workspace, _page: i64) -> String {
+    if w.doc.kloxy.is_some() {
+        kxmodel::form::format_date(&kxmodel::form::today(), "d.M.yy")
+    } else {
+        String::new()
     }
 }
 

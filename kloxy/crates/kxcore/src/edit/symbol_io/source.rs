@@ -5,7 +5,6 @@ use super::package::{PackageManifest, MANIFEST, PACKAGE_EXT};
 use crate::edit::symbol_edit::valid_group;
 use crate::workspace::Workspace;
 use kxewf::library::{Library, SymbolFile};
-use kxewf::symio;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -177,22 +176,7 @@ fn read_project(w: &mut Workspace) -> Result<Source, String> {
             keep(&mut seen, &mut unreadable, rec.name.clone(), bytes);
         }
     } else {
-        let pages = w.doc.page_nums();
-        let s = w.doc.session.as_mut().ok_or("Kein Projekt offen.")?;
-        for page in pages {
-            if s.ensure_loaded(page).is_err() {
-                continue;
-            }
-            let Some(m) = s.model(page) else { continue };
-            let Some(doc) = s.doc(page) else { continue };
-            for d in &m.devices {
-                let Some((id, _)) = symio::device_symbol(doc, d) else { continue };
-                if seen.contains_key(&id) {
-                    continue;
-                }
-                keep(&mut seen, &mut unreadable, id, symio::symbol_from_device(doc, d));
-            }
-        }
+        return Err("Kein Projekt offen.".into());
     }
     Ok(Source { name: format!("{name} Symbole"), symbols: seen.into_values().collect(), unreadable })
 }

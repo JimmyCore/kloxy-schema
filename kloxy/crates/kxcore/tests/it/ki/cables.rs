@@ -1,7 +1,7 @@
 //! The AI adds, renames and deletes cables without a symbol through the functions of the cable list, inside its
-//! proposal; an EWF project refuses with the reason. On the sample project Mehrzweckhalle Nord.
+//! proposal. On the sample project Mehrzweckhalle Nord.
 
-use super::both::{ai_task, on_both};
+use super::both::{ai_task, on_sample};
 use kxcore::{exec, Workspace};
 use serde_json::{json, Value};
 
@@ -12,15 +12,10 @@ fn cable_rows(w: &mut Workspace, z: u64, query: &str) -> Vec<Value> {
 
 #[test]
 fn the_agent_adds_renames_and_deletes_cables_in_its_proposal() {
-    let (ewf, kloxy) = on_both("ai-cables", |mut w| {
+    let last = on_sample("ai-cables", |mut w| {
         let z = ai_task(&mut w);
         let add = json!({ "cables": [{ "page": 104, "data": [{ "field": "cable_length", "value": "18 m" }, { "field": "cable_laying", "value": "Trasse" }] }] });
-        let r = w.ai_tool(z, "add_cables", &add);
-        if w.doc.kloxy.is_none() {
-            assert!(!w.proposal_open(), "a refused step leaves no proposal");
-            return r.map(|(_, m)| m);
-        }
-        let (v, line) = r.expect("added");
+        let (v, line) = w.ai_tool(z, "add_cables", &add).expect("added");
         assert_eq!(line, "Kabel -W1 angelegt.");
         assert!(w.proposal_open(), "in the proposal");
         let id = v["cables"][0].clone();
@@ -44,8 +39,7 @@ fn the_agent_adds_renames_and_deletes_cables_in_its_proposal() {
         assert_eq!(cable_rows(&mut w, z, "W1").len(), 1);
         assert!(exec(&mut w, "edit.undo").ok);
         assert!(cable_rows(&mut w, z, "W1").is_empty(), "accepting is one undo step");
-        Ok(line)
+        line
     });
-    assert_eq!(ewf, Err(kxewf::session::store::EWF_CABLES.to_string()));
-    assert!(kloxy.is_ok(), "{kloxy:?}");
+    assert!(last.contains("Mit Kabelsymbol"), "{last}");
 }

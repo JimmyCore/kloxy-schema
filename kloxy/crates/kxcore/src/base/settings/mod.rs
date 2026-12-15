@@ -109,8 +109,6 @@ pub struct SheetSettings {
     pub crossing_select: bool,
     /// guide lines when placing and moving devices: same height or alignment as pins of other devices, middle of a path
     pub align_guides: bool,
-    /// an EWF project opens as its kloxy twin (`<Name>.kxs` beside it) and saving writes the EWF project back
-    pub work_on_kloxy: bool,
 }
 
 impl Default for SheetSettings {
@@ -129,7 +127,6 @@ impl Default for SheetSettings {
             retag: true,
             crossing_select: false,
             align_guides: true,
-            work_on_kloxy: true,
         }
     }
 }

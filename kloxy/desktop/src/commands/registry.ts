@@ -8,7 +8,7 @@ import { closeSheetTab, detachAtCursor, lastList, openListSheetTab, openSheetTab
 import { editorTarget, listFor, LISTS, type ListKind } from "../lists/listKinds";
 import { MENUS } from "../shell/ribbonLayout";
 import { proj } from "../project/ipc";
-import { applyPages, convertToKloxy, openDocument } from "./open";
+import { applyPages, openDocument } from "./open";
 import { checkForm, importFrame, openForm } from "../project/dialogs/FormDialogs";
 import { saveAs } from "./saveas";
 import { askGate, GATE_MARK, plain as plainGate } from "./gate";
@@ -105,7 +105,7 @@ export const COMMANDS: Command[] = [
   { id: "file.print", label: "Drucken", cmd: "DRUCKEN", keys: "Strg+P", desc: "Alle Blätter: PDF im Standardprogramm öffnen", own: true, run: () => void printPdf(true) },
   { id: "file.pdf", label: "PDF", cmd: "PDF", keys: "Strg+E", desc: "Alle Blätter als PDF", own: true, run: () => void exportPdf(true) },
   { id: "file.pdf1", label: "Blatt als PDF", cmd: "PDFBLATT", desc: "Das Blatt in der Mitte der Ansicht als PDF", own: true, run: () => void exportPdf(false) },
-  { id: "file.tokloxy", label: "In KXS umwandeln", cmd: "INKLOXY", desc: "Das Schema als KXS-Schema (Ordner .kxs) daneben ablegen und öffnen; die Meldung nennt, was nicht mitkommt", own: true, run: () => void convertToKloxy() },
+  { id: "file.tokloxy", label: "In KXS umwandeln", cmd: "INKLOXY", desc: "Meldet, ob das Schema schon ein KXS-Schema ist (jedes Projekt öffnet als KXS)", stage: T4 },
   { id: "file.dxf", label: "DXF", cmd: "DXF", desc: "Blatt als DXF (R12, mm)", own: true, run: () => void exportDxf() },
   { id: "edit.undo", label: "Rückgängig", cmd: "ZURÜCK", alias: "Z", keys: "Strg+Z", stage: T4 },
   { id: "edit.redo", label: "Wiederholen", cmd: "WIEDERHOLEN", keys: "Strg+Y", stage: T4 },

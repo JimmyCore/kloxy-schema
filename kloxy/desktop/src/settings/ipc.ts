@@ -40,8 +40,6 @@ export interface SheetSettings {
   crossing_select: boolean;
   /** Alignment guides when placing and moving devices */
   align_guides: boolean;
-  /** Open an EWF project through its kloxy twin and write back to EWF on save */
-  work_on_kloxy: boolean;
 }
 
 export interface PathSettings {

@@ -5,9 +5,8 @@ use crate::commands::CommandOut;
 use crate::out::{no, ok};
 use crate::workspace::{Document, Workspace};
 use kxewf::library::SymbolFile;
-use kxewf::session::Session;
 use kxmodel::edit::EditError;
-use kxsdk::wiring::kits::{crossed_by, goes_on, missing_rails, put_rails, rails_of, BreakSyms, Rail, RailSet};
+use kxsdk::wiring::kits::{goes_on, missing_rails, put_rails, rails_of, BreakSyms, Rail, RailSet};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
@@ -57,19 +56,6 @@ impl Document {
     pub(super) fn terminal_syms(&mut self) -> Option<(Rc<SymbolFile>, Rc<SymbolFile>)> {
         let (first, next) = self.terminal_infos()?;
         Some((self.book.symbol(&first.1)?, self.book.symbol(&next.1)?))
-    }
-
-    /// Draws the missing rails of `set` into the sheet (no undo step, the caller makes it).
-    pub(super) fn put_rails(&mut self, page: i64, set: &RailSet) -> Result<Vec<Rail>, String> {
-        self.rails_allowed(page)?;
-        let missing = missing_rails(self.session.as_mut().ok_or("Kein Schema offen.")?, page, set);
-        if missing.is_empty() {
-            return Ok(missing);
-        }
-        let (back, onward) = self.break_symbols().ok_or("Keine Unterbrechungsstellen (Verweis < / >) in der Bibliothek gefunden.")?;
-        let y = BreakSyms { back: kxsdk::ops::symbol(&back), onward: kxsdk::ops::symbol(&onward) };
-        put_rails(self.session.as_mut().ok_or("Kein Schema offen.")?, page, &missing, &y)?;
-        Ok(missing)
     }
 
     /// The break point symbols rails are drawn with.
@@ -132,39 +118,10 @@ pub fn insert_net(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
         return no(w, format!("Netz „{a}“ gibt es nicht. Schienensätze: {}.", sets.iter().map(|s| s.name.as_str()).collect::<Vec<_>>().join(", ")));
     };
     let Some(set) = sets.get(set) else { return no(w, "Keine Schienensätze in den Einstellungen.") };
-    if w.doc.session.is_none() {
-        return insert_rail_set(w, page, set);
-    }
-    w.doc.checkpoint();
-    match w.doc.put_rails(page, set) {
-        Ok(r) if r.is_empty() => {
-            w.doc.drop_checkpoint();
-            no(w, format!("Netz {}: ist auf diesem Blatt schon da.", set.name))
-        }
-        Ok(new) => {
-            w.doc.touch_all();
-            let crossed = w.doc.session.as_ref().and_then(|s| s.doc(page)).map(|d| crossed_by(d, &new)).unwrap_or(0);
-            let names: Vec<&str> = new.iter().map(|r| r.name.as_str()).collect();
-            let refs = if new.iter().all(|r| w.doc.session.as_ref().is_some_and(|s| goes_on(s, page, &r.name))) {
-                "mit Verweisen auf die Nachbarblätter"
-            } else {
-                "ohne Weiterführung nach rechts: kein späteres Blatt hat dieses Netz"
-            };
-            let mut m = format!("Netz {}: {} eingefügt ({refs}).", set.name, names.join(" "));
-            if crossed > 0 {
-                m.push_str(&format!(" Achtung: Die neuen Schienen laufen durch {crossed} Objekte (Geräte, Texte, Zeichnungen) – Rückgängig nimmt sie zurück."));
-            }
-            ok(w, m, w.doc.page_nums())
-        }
-        Err(e) => {
-            w.doc.drop_checkpoint();
-            no(w, e)
-        }
-    }
+    insert_rail_set(w, page, set)
 }
 
-/// `insert.net` with a rail set on a kloxy schematic: the same rails and break points through the operations of the model,
-/// as one undo step.
+/// `insert.net` with a rail set: the rails and break points through the operations of the model, as one undo step.
 fn insert_rail_set(w: &mut Workspace, page: i64, set: &RailSet) -> CommandOut {
     if let Err(e) = w.doc.rails_allowed(page) {
         return no(w, e);
@@ -192,8 +149,8 @@ fn insert_rail_set(w: &mut Workspace, page: i64, set: &RailSet) -> CommandOut {
     }
 }
 
-/// [`insert_own_net`] for a kloxy schematic or a net kept as a drawing: the net is placed through the operations of the
-/// model as one undo step; the same rails twice on one sheet are refused and taken back.
+/// Places an own net through the operations of the model as one undo step; the same rails twice on one sheet are refused
+/// and taken back.
 fn insert_own_net_drawing(w: &mut Workspace, page: i64, path: &Path, name: &str) -> CommandOut {
     let drawing = match super::macros::load_drawing(path) {
         Ok(d) => d,
@@ -241,38 +198,5 @@ fn insert_own_net(w: &mut Workspace, page: i64, name_or_path: &str) -> CommandOu
     }
     let Some(path) = resolve_file(&net_dir(), name_or_path) else { return no(w, format!("Eigenes Netz „{}“ nicht gefunden (Ordner {}).", name_or_path.trim(), net_dir().display())) };
     let name = path.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
-    if w.doc.session.is_none() || super::macros::is_drawing(&path) {
-        return insert_own_net_drawing(w, page, &path, &name);
-    }
-    let (clip, net) = match (Session::macro_clipboard(&path), kxewf::doc::Doc::load(&path)) {
-        (Ok(c), Ok(d)) => (c, d),
-        (Err(e), _) | (_, Err(e)) => return no(w, format!("Netz „{name}“ konnte nicht geladen werden: {e}")),
-    };
-    // the same rails twice on one sheet would lie on top of each other
-    let have = w.doc.page_rails(page);
-    let twice: Vec<String> = rails_of(&kxewf::model::sheet(&net)).into_iter().filter(|r| have.iter().any(|h| h.name == r.name)).map(|r| r.name).collect();
-    if !twice.is_empty() {
-        return no(w, format!("Netz „{name}“: Das Blatt hat schon die Schienen {} – bitte auf einem Blatt ohne Netz einsetzen.", twice.join(" ")));
-    }
-    w.doc.checkpoint();
-    let Some(r) = w.doc.session.as_mut().and_then(|s| s.paste(page, &clip, 0.0, 0.0)) else {
-        w.doc.drop_checkpoint();
-        return no(w, "Einfügen nicht möglich.");
-    };
-    let s = w.doc.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl");
-    let tags = s.retag_pasted(page, &r);
-    s.number_pasted_terminals(page, &r);
-    let fitted = s.fit_breaks(page, &r);
-    w.select_ids(page, r);
-    w.doc.touch_all();
-    let mut m = format!("Netz „{name}“ eingesetzt");
-    if tags > 0 {
-        m.push_str(&format!(", {tags} Gerät(e) mit neuem Kennzeichen"));
-    }
-    match fitted {
-        Ok(n) if n > 0 => m.push_str(&format!(", {n} Verweis(e) auf die Nachbarblätter abgestimmt.")),
-        Err(e) => m.push_str(&format!(". Verweise nicht verbunden: {e}")),
-        _ => m.push('.'),
-    }
-    ok(w, m, w.doc.page_nums())
+    insert_own_net_drawing(w, page, &path, &name)
 }

@@ -11,7 +11,7 @@ fn an_accepted_offer_becomes_an_order_and_a_later_change_a_change_order() {
     let p = kxtest::Projekt::mehrzweckhalle("kxcore-orders");
     let firma = p.firma();
     let _here = kxcore::projdata::CompanyDirHere::enter(firma.clone());
-    let mut w = Workspace::open_ewf(p.path());
+    let mut w = Workspace::open(p.path());
     assert!(w.project_create().ok);
     let key = w.address_book_set("", BookCompany { company: Company { name: "Gemeinde Nord".into(), ..Company::default() }, ..BookCompany::default() }).unwrap().key;
     assert!(w.project_party_add(PartyRole::Client, &key, &[]).ok);
@@ -43,11 +43,11 @@ fn an_accepted_offer_becomes_an_order_and_a_later_change_a_change_order() {
 
     // a device deleted: the difference becomes a change order, once
     let first = sent.positions[0].input.count_article.clone();
-    let s = w.doc.session.as_ref().unwrap();
-    let mut pages: Vec<i64> = s.devices().placements().iter().map(|x| x.page).collect();
+    let devices = w.doc.devices();
+    let mut pages: Vec<i64> = devices.placements().iter().map(|x| x.page).collect();
     pages.dedup();
     let (page, sym) =
-        pages.iter().find_map(|pg| s.model(*pg)?.devices.iter().find(|d| d.role == kxmodel::Role::Main && d.article.trim() == first && !d.tag().is_empty()).map(|d| (*pg, d.id))).unwrap();
+        pages.iter().find_map(|pg| w.doc.model(*pg)?.devices.iter().find(|d| d.role == kxmodel::Role::Main && d.article.trim() == first && !d.tag().is_empty()).map(|d| (*pg, d.id))).unwrap();
     w.select_ids(page, [sym]);
     assert!(exec(&mut w, "mod.delete").ok);
     let r = w.change_order_from_offer(id);

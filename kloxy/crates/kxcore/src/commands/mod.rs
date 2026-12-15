@@ -21,8 +21,8 @@ use arrange::{align, distribute, to_grid};
 pub(crate) use devices::{selected_register_device, view_placed};
 pub use inspect::{inspect, DeviceInfo, Inspect};
 pub use register::COMMANDS;
+pub(crate) use tags::tag_command;
 use tags::{set_tag, tag_rule};
-pub(crate) use tags::{set_tag_mode_header, tag_command};
 
 /// Where a command acts.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -59,9 +59,6 @@ pub struct CommandSpec {
     /// works on a kloxy project too (it uses only the store interfaces)
     pub kloxy: bool,
 }
-
-/// The answer of a command that still needs the EWF session, on a kloxy project.
-pub const EWF_ONLY: &str = "Das geht bisher nur bei EWF-Schemas, bei KXS-Schemas noch nicht.";
 
 /// A command the AI may call with `run_command`. Never file, export, delete or settings commands.
 #[derive(Clone, Copy, Debug, Serialize)]
@@ -130,12 +127,7 @@ pub fn exec(w: &mut Workspace, id: &str) -> CommandOut {
 /// of an input runs before and stays in that input's step.
 pub fn exec_arg(w: &mut Workspace, id: &str, arg: Option<&str>) -> CommandOut {
     w.settle_follow();
-    let guard = w.doc.rule_guard();
     let mut out = exec_core(w, id, arg);
-    // rules in one place: a command that breaks one is taken back completely
-    if let Some(msg) = w.enforce(guard) {
-        out = failed(w, msg);
-    }
     let f = w.follow_after();
     if !f.pages.is_empty() {
         for p in f.pages {
@@ -164,10 +156,6 @@ fn exec_core(w: &mut Workspace, id: &str, arg: Option<&str>) -> CommandOut {
     }
     if !w.doc.is_open() {
         return failed(w, "Kein Schema geöffnet.");
-    }
-    // a kloxy project does what moved to the store interfaces so far
-    if w.doc.session.is_none() && !spec.is_some_and(|c| c.kloxy) {
-        return failed(w, EWF_ONLY);
     }
     let page = w.view.sel_page();
     // an open AI proposal lies next to the user's work: drawing and changing on the pages go on, discarding takes back

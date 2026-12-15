@@ -93,7 +93,7 @@ impl Document {
             if let Some((a, b)) = m.line_ends(i) {
                 grow(a[0], a[1]);
                 grow(b[0], b[1]);
-            } else if let Some(b) = self.session.as_ref().map_or_else(|| m.extent(i), |s| s.obj_bbox(page, i)) {
+            } else if let Some(b) = m.extent(i) {
                 grow(b[0], b[1]);
                 grow(b[2], b[3]);
             }

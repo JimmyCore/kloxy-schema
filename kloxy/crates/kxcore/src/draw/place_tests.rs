@@ -14,8 +14,7 @@ const FAR: P = [6000.0, 6000.0];
 /// Working copy of the sample with an enlarged sheet; hold the copy as `_p`.
 fn open(tag: &str) -> (Workspace, kxtest::Projekt) {
     let p = kxtest::Projekt::mehrzweckhalle(&format!("place-{tag}"));
-    let mut w = Workspace::open_ewf(p.path());
-    super::big_test_page(&mut w, PAGE);
+    let w = super::testkit::open_enlarged(p.path(), &[PAGE]);
     (w, p)
 }
 
@@ -24,31 +23,26 @@ fn ev(kind: &str, x: f64, y: f64, alt: bool) -> InputEv {
 }
 
 fn put_line(w: &mut Workspace, a: P, b: P) -> usize {
-    let st = kxewf::session::default_line_style();
-    w.doc.session.as_mut().unwrap().add_line(PAGE, a, b, &st).expect("Leitung");
-    w.doc.touch(PAGE);
-    w.doc.session.as_ref().unwrap().doc(PAGE).unwrap().objects.len() - 1
+    super::testkit::put_line(w, PAGE, a, b)
 }
 
 fn count(w: &Workspace) -> usize {
-    w.doc.session.as_ref().unwrap().doc(PAGE).unwrap().objects.len()
+    super::testkit::count(w, PAGE)
 }
 
 fn line(w: &Workspace, i: usize) -> [f64; 4] {
-    let v = w.doc.session.as_ref().unwrap().doc(PAGE).unwrap().objects[i].raw_nums("line").expect("line");
-    [v[0], v[1], v[2], v[3]]
+    super::testkit::line(w, PAGE, i)
 }
 
-/// All wires of the sheet as a list (object number, piece).
+/// All wires of the sheet as a list (place in the drawing order, piece).
 fn lines(w: &Workspace) -> Vec<(usize, [f64; 4])> {
-    let doc = w.doc.session.as_ref().unwrap().doc(PAGE).unwrap();
-    (0..doc.objects.len()).filter(|i| doc.objects[*i].raw_kind() == "Line").map(|i| (i, line(w, i))).collect()
+    super::testkit::lines(w, PAGE)
 }
 
-/// Pins of the objects from `from` on (the placed device).
+/// Pins of the elements from place `from` on (the placed device).
 fn placed_pins(w: &Workspace, from: usize) -> Vec<P> {
-    let doc = w.doc.session.as_ref().unwrap().doc(PAGE).unwrap();
-    doc.objects[from..].iter().filter(|o| o.raw_kind() == "sAns").filter_map(|o| o.raw_nums("pt").map(|v| [v[0], v[1]])).collect()
+    let m = w.doc.model(PAGE).unwrap();
+    m.pins().filter(|(_, p)| m.pos_of(p.id).is_some_and(|i| i >= from)).map(|(_, p)| p.at).collect()
 }
 
 fn start(w: &mut Workspace, name: &str) -> String {
@@ -278,18 +272,17 @@ fn deleting_a_bound_device_rejoins_the_wire() {
 }
 
 /// Schema_A3 with an enlarged sheet 12.
-fn open_a3() -> Workspace {
-    let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/Schema_A3.ewf");
-    let mut w = Workspace::open_ewf(&p);
-    super::big_test_page(&mut w, 12);
-    w
+fn open_a3() -> (Workspace, kxtest::Projekt) {
+    let p = kxtest::Projekt::schema_a3("place-a3");
+    let w = super::testkit::open_enlarged(p.path(), &[12]);
+    (w, p)
 }
 
 /// The tag of the preview is the one the device gets when placed.
 // fremd: the sample numbers tags by path (the preview says -K1, the device gets -102K36); the preview ignores that rule
 #[test]
 fn the_tag_in_the_preview_is_the_tag_the_device_gets() {
-    let mut w = open_a3();
+    let (mut w, _p) = open_a3();
     let ev = |kind: &str, x: f64, y: f64, alt: bool| InputEv { page: 12, ..ev(kind, x, y, alt) };
     start(&mut w, "schütz");
     let at = [FAR[0] + 1100.0, FAR[1]];
@@ -328,21 +321,20 @@ fn resting_pointer_previews_the_links_the_click_will_propose() {
     let plan = w.input(ev("move", at[0], at[1], false)).place_plan.expect("Plan");
     assert!(plan.auto.is_empty());
     // an open wire end in line with a free pin: far enough away, up or down
-    let st = kxewf::session::default_line_style();
     let mut found = None;
     for dy in [80.0, -80.0] {
         for pin in plan.pins.iter().map(|p| p.p) {
             let t = [pin[0], pin[1] + dy];
             let n = count(&w);
-            w.doc.session.as_mut().unwrap().add_line(PAGE, t, [t[0] + 30.0, t[1]], &st);
-            w.doc.touch(PAGE);
+            let placed = put_line(&mut w, t, [t[0] + 30.0, t[1]]);
+            let wire = super::testkit::id_at(&w, PAGE, placed);
             let rested = w.input(ev("dwell", at[0], at[1], false)).place_plan.expect("Plan");
             if !rested.auto.is_empty() {
                 found = Some(rested);
                 break;
             }
-            w.doc.session.as_mut().unwrap().doc_mut(PAGE).unwrap().objects.truncate(n);
-            w.doc.touch(PAGE);
+            w.doc.edit(PAGE, |s| kxsdk::ops::delete(s, PAGE, &[wire])).expect("the probe wire goes again");
+            assert_eq!(count(&w), n);
         }
         if found.is_some() {
             break;
@@ -476,10 +468,16 @@ fn click_on_a_bound_device_near_its_pin_selects_the_device() {
     let (a, b) = (pins[0], pins[1]);
     let len = ((b[0] - a[0]).powi(2) + (b[1] - a[1]).powi(2)).sqrt();
     let p = [a[0] + (b[0] - a[0]) / len * 2.0, a[1] + (b[1] - a[1]) / len * 2.0];
-    let doc_kind = |w: &Workspace, i: usize| w.doc.session.as_ref().unwrap().doc(PAGE).unwrap().objects[i].raw_kind();
+    let doc_kind = |w: &Workspace, i: usize| {
+        let m = w.doc.model(PAGE).unwrap();
+        match m.at_pos(i).map(|id| m.what(id)) {
+            Some(kxmodel::What::Wire(_) | kxmodel::What::Line(_)) => "Line",
+            _ => "other",
+        }
+    };
     let hit_dev = {
         let items = w.doc.page_items(PAGE);
-        let m = w.doc.session.as_ref().unwrap().model(PAGE).unwrap();
+        let m = w.doc.model(PAGE).unwrap();
         items
             .iter()
             .any(|it| it.obj.and_then(|o| m.pos_of(o)).is_some_and(|o| o >= n0) && matches!(it.prim, kxewf::draw::Prim::Path { .. }) && crate::base::geometry::prim_dist(&it.prim, p) <= 2.0 + 1e-9)

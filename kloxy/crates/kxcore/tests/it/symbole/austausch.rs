@@ -179,18 +179,17 @@ fn the_symbols_of_a_kloxy_project_are_its_definitions_and_make_a_library_too() {
     let dir = temp("projekt-kloxy");
     copy_dir(&src.join("Mehrzweckhalle_Nord.ewf"), &dir.join("Mehrzweckhalle_Nord.ewf"));
     std::fs::copy(src.join("Mehrzweckhalle_Nord.kx.json"), dir.join("Mehrzweckhalle_Nord.kx.json")).unwrap();
-    let mut ewf = Workspace::open_ewf(&dir.join("Mehrzweckhalle_Nord.ewf"));
     let mut twin = Workspace::open(&dir.join("Mehrzweckhalle_Nord.ewf"));
-    assert!(twin.doc.kloxy.is_some() && twin.doc.session.is_none(), "{:?}", twin.doc.error);
-    let from_ewf = io::import_preview(&mut ewf, &ImportSource::Projekt, &into(&dir.join("A.ewl"))).unwrap();
+    assert!(twin.doc.kloxy.is_some(), "{:?}", twin.doc.error);
     let neu = dir.join("B.ewl");
     let plan = io::import_preview(&mut twin, &ImportSource::Projekt, &into(&neu)).unwrap();
     assert!(plan.unreadable.is_empty(), "{:?}", plan.unreadable);
     // every symbol the sheets draw is among the definitions; a definition no device draws may come on top
-    let drawn: Vec<&String> = from_ewf.rows.iter().map(|r| &r.id).collect();
+    let drawn: std::collections::BTreeSet<String> = twin.doc.devices().placements().iter().map(|p| p.symbol.clone()).collect();
     let kept: Vec<&String> = plan.rows.iter().map(|r| &r.id).collect();
+    assert!(!drawn.is_empty());
     for id in &drawn {
-        assert!(kept.contains(id), "{id} is drawn but not kept: {kept:?}");
+        assert!(kept.contains(&id), "{id} is drawn but not kept: {kept:?}");
     }
     let done = io::import_apply(&mut twin, &ImportSource::Projekt, &into(&neu), &[]).unwrap();
     assert_eq!(done.written.len(), plan.rows.len());
@@ -207,7 +206,7 @@ fn the_symbols_of_a_project_become_a_library_with_their_ids_and_connections() {
     let dir = temp("projekt");
     copy_dir(&src.join("Mehrzweckhalle_Nord.ewf"), &dir.join("Mehrzweckhalle_Nord.ewf"));
     std::fs::copy(src.join("Mehrzweckhalle_Nord.kx.json"), dir.join("Mehrzweckhalle_Nord.kx.json")).unwrap();
-    let mut w = Workspace::open_ewf(&dir.join("Mehrzweckhalle_Nord.ewf"));
+    let mut w = Workspace::open(&dir.join("Mehrzweckhalle_Nord.ewf"));
     assert!(w.doc.is_open(), "{:?}", w.doc.error);
     let neu = dir.join("Halle.ewl");
     let plan = io::import_preview(&mut w, &ImportSource::Projekt, &into(&neu)).unwrap();
@@ -225,15 +224,11 @@ fn the_symbols_of_a_project_become_a_library_with_their_ids_and_connections() {
         assert_eq!(&sym.id(), to);
     }
     // ein Gerät mit Anschlüssen: der Nachbau hat die gleichen Anschlussnamen am gleichen Ort (relativ zum Einfügepunkt)
-    let s = w.doc.session.as_mut().unwrap();
-    let pages: Vec<i64> = s.page_list().iter().map(|p| p.0).collect();
     let mut checked = 0;
-    for page in pages {
-        s.ensure_loaded(page).unwrap();
-        let m = s.model(page).unwrap();
-        let doc = s.doc(page).unwrap();
+    for page in w.doc.page_nums() {
+        let m = w.doc.model(page).unwrap();
         for d in m.devices.iter().filter(|d| d.pins.len() >= 2) {
-            let Some((id, _)) = kxewf::symio::device_symbol(doc, d) else { continue };
+            let id = d.symbol_name.clone();
             let Some(p) = lib.find(&id) else { continue };
             let sym = SymbolFile::load(&p).unwrap();
             let pins = sym.pins();

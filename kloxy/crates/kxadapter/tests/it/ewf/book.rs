@@ -135,7 +135,7 @@ fn the_head_of_a_sheet_changes_the_same_on_both_stores() {
     k.load_all().unwrap();
     let before = s.head(sheet).expect("the head of the sample sheet");
     let (ms, mk) = (s.mark(), k.mark());
-    let head = |title: &str, plant: &str, place: &str, index: &str| HeadData { title: title.into(), plant: plant.into(), place: place.into(), index: index.into() };
+    let head = |title: &str, plant: &str, place: &str, index: &str| HeadData { title: title.into(), plant: plant.into(), place: place.into(), index: index.into(), created: before.created.clone() };
 
     apply(&mut s, &mut k, &SheetEdit::SetHead { sheet, head: head("Neuer Titel", "A9", "S1", "b") });
     assert_eq!(k.head(sheet), Some(head("Neuer Titel", "A9", "S1", "b")));
@@ -147,6 +147,14 @@ fn the_head_of_a_sheet_changes_the_same_on_both_stores() {
     // an emptied index is the index before the first revision; emptied texts are empty
     apply(&mut s, &mut k, &SheetEdit::SetHead { sheet, head: head("", "", "", "") });
     assert_eq!(k.head(sheet), Some(head("", "", "", "-")));
+
+    // the day the sheet was made: a day left out stays, one given shows in the created-date fields
+    apply(&mut s, &mut k, &SheetEdit::SetHead { sheet, head: HeadData { created: String::new(), ..head("Neuer Titel", "A9", "S1", "b") } });
+    assert_eq!(k.head(sheet).map(|h| h.created), Some(before.created.clone()));
+    apply(&mut s, &mut k, &SheetEdit::SetHead { sheet, head: HeadData { created: "2025-02-01".into(), ..head("Neuer Titel", "A9", "S1", "b") } });
+    assert_eq!((s.head(sheet).map(|h| h.created), k.head(sheet).map(|h| h.created)), (Some("2025-02-01".into()), Some("2025-02-01".into())));
+    let shown = fields(&k, sheet);
+    assert!(shown.iter().any(|(key, t)| key == "Pge_cre_dd.MM.yyyy" && t == "01.02.2025"), "{shown:?}");
 
     let (ds, dk) = (s.since(&ms), k.since(&mk));
     assert_eq!((ds.revert(&mut s), dk.revert(&mut k)), (0, 0));

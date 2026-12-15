@@ -1,15 +1,6 @@
-//! Agent tools on a working copy of the sample project, called through the register.
+//! Agent tools without an open document, called through the register. With a document they are tested through the core
+//! (`kxcore/tests/it/ki`), which owns the project.
 
-mod connect;
-mod draw;
-mod edit;
-mod feeder;
 mod fx;
-mod layout;
-mod pages;
-mod place;
-mod proposal;
 mod read;
 mod register;
-mod standard;
-mod style;

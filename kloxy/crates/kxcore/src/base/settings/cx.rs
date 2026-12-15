@@ -56,15 +56,12 @@ impl<'a> Cx<'a> {
 impl Document {
     /// The value of a setting of the project's own record, on either store.
     pub fn project_setting(&self, key: &str) -> Option<Value> {
-        match (&self.session, &self.kloxy) {
-            (None, Some(k)) => k.settings().get(key).cloned(),
-            _ => self.kp.as_ref().and_then(|kp| kp.settings.get(key).cloned()),
-        }
+        self.kloxy.as_ref().and_then(|k| k.settings().get(key).cloned())
     }
 
     /// Does the open document have a record to keep project settings in?
     pub fn keeps_settings(&self) -> bool {
-        self.kloxy.is_some() && self.session.is_none() || self.session.as_ref().is_some_and(|s| s.project().is_some())
+        self.kloxy.is_some()
     }
 
     /// Sets a value of the project's own record, or takes it away; returns whether that changed anything. Outside the undo
@@ -73,20 +70,9 @@ impl Document {
         if !self.keeps_settings() {
             return Err("Einstellungen des Projekts gibt es nur in einem geöffneten Projekt.".into());
         }
-        if self.session.is_none() {
-            let changed = self.kloxy.as_mut().map(|k| k.set_setting(key, value)).unwrap_or(false);
-            if changed {
-                self.kloxy_changed();
-            }
-            return Ok(changed);
-        }
-        let Some(kp) = self.ensure_kp() else { return Err("Das Projekt hat keine Projektdatei.".into()) };
-        let changed = match value {
-            Some(v) => kp.settings.insert(key.to_string(), v.clone()) != Some(v),
-            None => kp.settings.remove(key).is_some(),
-        };
+        let changed = self.kloxy.as_mut().map(|k| k.set_setting(key, value)).unwrap_or(false);
         if changed {
-            crate::docs::projdata::sidecar_changed(self);
+            self.kloxy_changed();
         }
         Ok(changed)
     }

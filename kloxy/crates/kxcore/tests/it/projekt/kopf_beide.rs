@@ -1,13 +1,12 @@
-//! The settings of the project header on both stores: an EWF project keeps them in the header of `main.ewm`, its kloxy
-//! twin in a record of the project file. The dialog, the command and the registry give the same values and take the same
-//! edits on both, and the tags follow the numbering kind the same way.
+//! The settings of the project header of a kloxy project, kept in a record of the project file. The dialog, the command
+//! and the registry give the same values and take the same edits, and the tags follow the numbering kind.
 
-use crate::ki::both::on_both;
+use crate::ki::both::on_sample;
 use kxcore::settings::{self, Cx, Origin, Scope};
 use kxcore::{projdata, Workspace};
 use serde_json::json;
 
-/// The settings the dialog shows, without what only the header of an EWF project knows (dates, logo).
+/// The settings the dialog shows, without the dates and the logo.
 fn view(w: &Workspace) -> String {
     let mut s = w.doc.project_settings();
     s.created.clear();
@@ -22,8 +21,8 @@ fn run(w: &mut Workspace, arg: &str) {
 }
 
 #[test]
-fn the_dialog_reads_and_writes_the_same_values_on_both_stores() {
-    let (ewf, kloxy) = on_both("kopf", |mut w| {
+fn the_dialog_reads_and_writes_the_values_and_undoes_every_step() {
+    on_sample("kopf", |mut w| {
         let mut seen = vec![view(&w)];
         let s = w.doc.project_settings();
         assert!(s.is_project && !s.norm.is_empty() && s.max_pages > 0 && !s.options.is_empty(), "{s:?}");
@@ -54,17 +53,13 @@ fn the_dialog_reads_and_writes_the_same_values_on_both_stores() {
         }
         let back = view(&w);
         assert_eq!(back, seen[0], "everything as it was");
-        seen
+        assert!(seen.windows(2).all(|p| p[0] != p[1]), "every step changes the view");
     });
-    for (step, (e, k)) in ewf.iter().zip(&kloxy).enumerate() {
-        assert_eq!(e, k, "step {step}");
-    }
-    assert_eq!(ewf.len(), kloxy.len());
 }
 
 #[test]
-fn the_registry_sets_the_project_values_on_both_stores() {
-    let (ewf, kloxy) = on_both("kopf-reg", |mut w| {
+fn the_registry_sets_the_project_values() {
+    on_sample("kopf-reg", |mut w| {
         let before = settings::PROJECT_NORM.resolve(&Cx::of(&w.doc));
         assert_eq!(before.origin, Origin::Project);
         let r = w.setting_set("project.norm", Scope::Project, Some(json!("IEC 61346")), "");
@@ -76,14 +71,12 @@ fn the_registry_sets_the_project_values_on_both_stores() {
         let cx = Cx::of(&w.doc);
         let after = (settings::PROJECT_NORM.resolve(&cx).value, settings::PROJECT_MAX_SHEET.resolve(&cx).value, settings::PROJECT_VIEW_OPTIONS.resolve(&cx).value);
         assert_eq!(after, ("IEC 61346".to_string(), 300, vec!["grid".to_string()]));
-        (before.value, after)
     });
-    assert_eq!(ewf, kloxy);
 }
 
 #[test]
 fn a_bad_input_changes_nothing_on_a_kloxy_project() {
-    let (_, _) = on_both("kopf-bad", |mut w| {
+    on_sample("kopf-bad", |mut w| {
         let was = view(&w);
         for bad in ["blattzahl=0", "optionen=snap blau", "kennzeichen=xyz_pre", "gibtes=nicht", "norm=Neu;blattzahl=x"] {
             let r = projdata::proj_settings(&mut w, Some(bad));
@@ -97,7 +90,6 @@ fn a_bad_input_changes_nothing_on_a_kloxy_project() {
 #[test]
 fn the_header_record_of_a_kloxy_project_survives_saving() {
     let _settings = settings::SettingsHere::enter();
-    settings::update(&json!({ "sheet": { "work_on_kloxy": true } })).expect("settings");
     let p = kxtest::Projekt::mehrzweckhalle("kopf-save");
     let mut w = Workspace::open(p.path());
     assert!(w.doc.kloxy.is_some());

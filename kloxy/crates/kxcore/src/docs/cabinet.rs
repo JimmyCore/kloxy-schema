@@ -38,19 +38,13 @@ impl Workspace {
 impl Document {
     /// Runs `f` on the store of the open schematic, whichever it is; `None` without one.
     fn with_store<T>(&mut self, f: impl FnOnce(&mut dyn Schematic) -> T) -> Option<T> {
-        match (self.session.as_mut(), self.kloxy.as_mut()) {
-            (Some(s), _) => Some(f(s)),
-            (None, Some(k)) => Some(f(k)),
-            _ => None,
-        }
+        self.kloxy.as_mut().map(|k| f(k))
     }
 
     /// A cabinet command may run: a project is open and no AI proposal waits.
     fn cab_guard(&self) -> Result<(), String> {
-        match (&self.session, &self.kloxy) {
-            (Some(s), _) if s.project().is_none() => return Err(cab::NOT_A_PROJECT.into()),
-            (None, None) => return Err("Kein Schema geöffnet.".into()),
-            _ => {}
+        if self.kloxy.is_none() {
+            return Err("Kein Schema geöffnet.".into());
         }
         self.proposal.guard()?;
         Ok(())

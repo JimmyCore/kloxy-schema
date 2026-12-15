@@ -41,7 +41,7 @@ fn card() -> DeviceType {
 }
 
 fn symbol(w: &Workspace, page: i64, tag: &str) -> ElementId {
-    let m = w.doc.session.as_ref().unwrap().model(page).unwrap();
+    let m = w.doc.model(page).unwrap();
     m.devices.iter().find(|d| d.tag() == tag).unwrap_or_else(|| panic!("{tag} on sheet {page}")).symbol
 }
 
@@ -58,7 +58,7 @@ fn open(tag: &str) -> (kxtest::Projekt, Workspace) {
     for t in [switch(), block(), card()] {
         cat.save_device_type(t, None, &Author("Test".into()), "neu").unwrap();
     }
-    let w = Workspace::open_ewf(p.path());
+    let w = Workspace::open(p.path());
     assert!(w.doc.is_open(), "{:?}", w.doc.error);
     (p, w)
 }

@@ -17,13 +17,13 @@ const POWER: i64 = 102;
 fn open(tag: &str) -> (Workspace, (kxtest::Projekt, kxcore::projdata::CompanyDirHere)) {
     let proj = kxtest::Projekt::mehrzweckhalle(&format!("context-{tag}"));
     let firma = kxcore::projdata::CompanyDirHere::enter(proj.firma());
-    let w = Workspace::open_ewf(proj.path());
+    let w = Workspace::open(proj.path());
     assert!(w.doc.is_open(), "{:?}", w.doc.error);
     (w, (proj, firma))
 }
 
 fn count(w: &Workspace, page: i64) -> usize {
-    w.doc.session.as_ref().unwrap().model(page).unwrap().order.len()
+    w.doc.model(page).unwrap().order.len()
 }
 
 fn bytes(w: &mut Workspace, page: i64) -> Vec<u8> {
@@ -32,7 +32,7 @@ fn bytes(w: &mut Workspace, page: i64) -> Vec<u8> {
 
 /// The symbol of the device with this tag on the sheet.
 fn device(w: &Workspace, page: i64, tag: &str) -> ElementId {
-    w.doc.session.as_ref().unwrap().model(page).unwrap().devices.iter().find(|d| d.tag() == tag).unwrap_or_else(|| panic!("Gerät {tag} auf Blatt {page}")).symbol
+    w.doc.model(page).unwrap().devices.iter().find(|d| d.tag() == tag).unwrap_or_else(|| panic!("Gerät {tag} auf Blatt {page}")).symbol
 }
 
 /// Spots on the drawing of an element where a click should hit it: the middles of its strokes first, then their corners,
@@ -77,7 +77,7 @@ fn click_device(w: &mut Workspace, page: i64, tag: &str, target: &str) -> ([f64;
 
 /// A spot of the sheet where a right click finds nothing: the first on a grid inside the frame.
 fn empty_spot(w: &mut Workspace, page: i64) -> [f64; 2] {
-    let f = w.doc.session.as_ref().unwrap().model(page).unwrap().header.frame;
+    let f = w.doc.model(page).unwrap().header.frame;
     let mut y = f[1] + 30.0;
     while y < f[3] {
         let mut x = f[0] + 30.0;
@@ -94,7 +94,7 @@ fn empty_spot(w: &mut Workspace, page: i64) -> [f64; 2] {
 
 /// A pipe or wire of the sheet that a click hits as a wire (not a device or another wire over it).
 fn wire_point(w: &mut Workspace, page: i64, tol: f64, plain_ok: bool) -> ([f64; 2], ElementId, ContextMenu) {
-    let ids: Vec<ElementId> = w.doc.session.as_ref().unwrap().model(page).unwrap().wires.iter().map(|x| x.id).collect();
+    let ids: Vec<ElementId> = w.doc.model(page).unwrap().wires.iter().map(|x| x.id).collect();
     click_on(w, page, &ids, tol, |m, id| m.target == "wire" && m.selection == vec![id] && (plain_ok || m.items.iter().any(|i| i.cmd == "pr.arrow")))
 }
 
@@ -114,13 +114,13 @@ fn cmds(m: &ContextMenu) -> Vec<String> {
 }
 
 fn labels(w: &Workspace) -> usize {
-    w.doc.kp.as_ref().unwrap().plant.princ_labels.iter().filter(|l| l.page == PRINCIPLE).count()
+    w.doc.plant_model().unwrap().princ_labels.iter().filter(|l| l.page == PRINCIPLE).count()
 }
 
 /// The middle for a typical of size `size` on the principle sheet: below its drawing, where nothing stands.
 fn typical_mid(w: &mut Workspace, size: [f64; 2]) -> [f64; 2] {
     let items = w.doc.page_items(PRINCIPLE);
-    let m = w.doc.session.as_ref().unwrap().model(PRINCIPLE).unwrap();
+    let m = w.doc.model(PRINCIPLE).unwrap();
     let (mut x0, mut x1, mut y1) = (f64::MAX, f64::MIN, f64::MIN);
     for it in items.iter().filter(|i| i.obj.is_some_and(|o| !matches!(m.what(o), kxmodel::What::Form))) {
         let b = kxsdk::geom::prim_bbox(&it.prim);
@@ -208,12 +208,12 @@ fn wire_and_text_and_point_get_their_own_entries() {
     assert!(has(&m, "arr.wires") && has(&m, "mod.delete"));
     assert!(!has(&m, "pr.medium"), "Medien gibt es nur auf Prinzip-Blättern");
     // free text
-    let texts: Vec<ElementId> = w.doc.session.as_ref().unwrap().model(SUPPLY).unwrap().texts.iter().map(|t| t.id).collect();
+    let texts: Vec<ElementId> = w.doc.model(SUPPLY).unwrap().texts.iter().map(|t| t.id).collect();
     let (_, _, m) = click_on(&mut w, SUPPLY, &texts, 2.0, |m, _| m.target == "text");
     assert_eq!(m.target, "text");
     assert!(has(&m, "edit.rename") && has(&m, "mod.delete") && has(&m, "mod.lock"));
     // junction
-    let junctions: Vec<[f64; 2]> = w.doc.session.as_ref().unwrap().model(POWER).unwrap().junctions.iter().map(|j| j.at).collect();
+    let junctions: Vec<[f64; 2]> = w.doc.model(POWER).unwrap().junctions.iter().map(|j| j.at).collect();
     let m = junctions.iter().map(|at| w.context_items(POWER, *at, 0.5)).find(|m| m.target == "point").expect("ein Verbindungspunkt, den der Rechtsklick trifft");
     assert_eq!(m.target, "point");
     assert!(has(&m, "mod.delete") && !has(&m, "edit.rename"));
@@ -222,7 +222,7 @@ fn wire_and_text_and_point_get_their_own_entries() {
 #[test]
 fn locked_objects_offer_to_unlock_and_the_entry_works() {
     let (mut w, _p) = open("locked");
-    let texts: Vec<ElementId> = w.doc.session.as_ref().unwrap().model(SUPPLY).unwrap().texts.iter().map(|t| t.id).collect();
+    let texts: Vec<ElementId> = w.doc.model(SUPPLY).unwrap().texts.iter().map(|t| t.id).collect();
     let (p, _, _) = click_on(&mut w, SUPPLY, &texts, 0.5, |m, _| m.target == "text");
     assert_eq!(w.context_items(SUPPLY, p, 0.5).target, "text");
     assert!(exec(&mut w, "mod.lock").ok);
@@ -237,8 +237,8 @@ fn locked_objects_offer_to_unlock_and_the_entry_works() {
 
 /// A principle symbol the sample has no unit label for.
 fn bare_principle_symbol(w: &Workspace) -> ElementId {
-    let labelled: Vec<kxmodel::PlacementId> = w.doc.kp.as_ref().unwrap().plant.princ_labels.iter().map(|l| l.sym).collect();
-    let m = w.doc.session.as_ref().unwrap().model(PRINCIPLE).unwrap();
+    let labelled: Vec<kxmodel::PlacementId> = w.doc.plant_model().unwrap().princ_labels.iter().map(|l| l.sym).collect();
+    let m = w.doc.model(PRINCIPLE).unwrap();
     m.devices.iter().find(|d| d.tag().is_empty() && d.master.is_none() && d.placement.is_some_and(|p| !labelled.contains(&p))).expect("ein Prinzip-Symbol ohne Aggregat").symbol
 }
 
@@ -363,7 +363,7 @@ fn typical_is_placed_on_a_principle_sheet_as_one_undo_step() {
     assert!(list.typicals.len() >= 3 && list.is_project);
     assert_eq!(list.default_plant, "L01", "Anlage des Blatts");
     let (id, size) = (list.typicals[0].id.clone(), list.typicals[0].size);
-    let start = w.doc.kp.as_ref().unwrap().plant.aggregates.len();
+    let start = w.doc.plant_model().unwrap().aggregates.len();
     let mid = typical_mid(&mut w, size);
     let before = bytes(&mut w, PRINCIPLE);
     let n0 = count(&w, PRINCIPLE);
@@ -372,7 +372,7 @@ fn typical_is_placed_on_a_principle_sheet_as_one_undo_step() {
     assert!(r.message.contains("eingefügt"), "{}", r.message);
     assert!(count(&w, PRINCIPLE) > n0 + 10);
     assert_eq!(w.view.selection().len(), count(&w, PRINCIPLE) - n0, "das Ergebnis ist gewählt");
-    let tags: Vec<String> = w.doc.kp.as_ref().unwrap().plant.aggregates.iter().skip(start).map(|a| a.tag()).collect();
+    let tags: Vec<String> = w.doc.plant_model().unwrap().aggregates.iter().skip(start).map(|a| a.tag()).collect();
     assert!(!tags.is_empty() && list.typicals[0].aggregates.len() == tags.len(), "{tags:?}");
     // the middle lay on the pointer: the typical sits there (the frame of the selection encloses it)
     let items = w.doc.page_items(PRINCIPLE);
@@ -393,10 +393,10 @@ fn typical_is_placed_on_a_principle_sheet_as_one_undo_step() {
     assert_eq!(bytes(&mut w, PRINCIPLE), before);
     assert!(w.flags().can_redo);
     // second typical: the numbers run on
-    let frame = w.doc.session.as_ref().unwrap().model(PRINCIPLE).unwrap().header.frame;
+    let frame = w.doc.model(PRINCIPLE).unwrap().header.frame;
     let r = exec_arg(&mut w, "pr.typical", Some(&format!("typ={id};anlage=L01;blatt={PRINCIPLE};x={};y={}", frame[0] + 60.0, frame[1] + 60.0)));
     assert!(r.ok, "{}", r.message);
-    let all: Vec<String> = w.doc.kp.as_ref().unwrap().plant.aggregates.iter().skip(start).map(|a| a.tag()).collect();
+    let all: Vec<String> = w.doc.plant_model().unwrap().aggregates.iter().skip(start).map(|a| a.tag()).collect();
     // the undo took the first units out of the model: its numbers are free again, as on a kloxy project
     assert_eq!(all, tags);
 }
@@ -439,14 +439,14 @@ fn rename_changes_model_and_titles_in_one_step_and_refuses_duplicates() {
     // rename: one step
     let r = exec_arg(&mut w, "pr.rename", Some(&format!("id={};nummer=5;name=Umwälzpumpe", a.id)));
     assert!(r.ok, "{}", r.message);
-    let titles: Vec<String> = w.doc.session.as_ref().unwrap().page_functions(PRINCIPLE).into_iter().map(|f| f.title).collect();
+    let titles: Vec<String> = kxsdk::plant::sheets::page_functions(w.doc.store().unwrap(), PRINCIPLE).into_iter().map(|f| f.title).collect();
     assert!(titles.iter().any(|t| t.starts_with("PU005 Umwälzpumpe")), "{titles:?}");
-    assert!(w.doc.kp.as_ref().unwrap().plant.get(a.id).map(|x| x.tag() == "PU005").unwrap_or(false));
+    assert!(w.doc.plant_model().unwrap().get(a.id).map(|x| x.tag() == "PU005").unwrap_or(false));
     // the old number is not given again
     let again = w.rename_preview(b.id, Some("1".into()), None);
     assert!(!again.ok && again.message.contains("früher vergeben"), "{again:?}");
     assert!(exec(&mut w, "edit.undo").ok);
-    let titles: Vec<String> = w.doc.session.as_ref().unwrap().page_functions(PRINCIPLE).into_iter().map(|f| f.title).collect();
+    let titles: Vec<String> = kxsdk::plant::sheets::page_functions(w.doc.store().unwrap(), PRINCIPLE).into_iter().map(|f| f.title).collect();
     assert!(titles.iter().any(|t| t.starts_with("PU001")) && !titles.iter().any(|t| t.starts_with("PU005")), "{titles:?}");
     // a refused command leaves nothing behind
     let n = w.flags().can_undo;
@@ -460,7 +460,7 @@ fn rename_changes_model_and_titles_in_one_step_and_refuses_duplicates() {
 #[test]
 fn folders_tree_is_kept_next_to_the_schema_and_follows_the_pages() {
     let (mut w, _p) = open("folders");
-    let pages = w.doc.session.as_ref().unwrap().page_list().len();
+    let pages = w.doc.page_nums().len();
     let t = w.doc.folders_tree();
     assert!(t.available && t.roots.is_empty());
     assert_eq!(t.unsorted.len(), t.pages.len(), "ohne Ordner liegt alles ausserhalb");
@@ -507,12 +507,12 @@ fn folders_tree_is_kept_next_to_the_schema_and_follows_the_pages() {
     assert_eq!(t.roots.last().unwrap().rule_text, "=L01, 100–105");
     assert!(exec_arg(&mut w, "proj.folders", Some(&format!("aktion=loeschen;id={steuerung}"))).ok);
     assert_eq!(w.doc.folders_tree().roots.len(), 5, "der Ordner samt Unterordner ist weg, die Blätter nicht");
-    assert_eq!(w.doc.session.as_ref().unwrap().page_list().len(), pages);
+    assert_eq!(w.doc.page_nums().len(), pages);
     // folders are no undo step and do not change the schematic
     assert!(!w.flags().can_undo && !w.flags().dirty);
     // a project opened anew reads the same folders
     let path = w.doc.path.clone().unwrap();
-    let mut w2 = Workspace::open_ewf(&path);
+    let mut w2 = Workspace::open(&path);
     assert_eq!(w2.doc.folders_tree().roots.len(), 5);
 }
 

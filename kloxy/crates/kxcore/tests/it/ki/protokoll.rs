@@ -9,7 +9,10 @@ use serde_json::{json, Value};
 /// Working copy of the sample project Mehrzweckhalle Nord, opened; hold the project as long as the workspace.
 fn mehrzweckhalle(tag: &str) -> (Workspace, kxtest::Projekt) {
     let p = kxtest::Projekt::mehrzweckhalle(&format!("protokoll-{tag}"));
-    let mut w = Workspace::open_ewf(p.path());
+    open_in(Workspace::open(p.path()), p)
+}
+
+fn open_in(mut w: Workspace, p: kxtest::Projekt) -> (Workspace, kxtest::Projekt) {
     assert!(w.doc.is_open(), "{:?}", w.doc.error);
     w.ai.agents = Store::default();
     w.ai.store_path = None;
@@ -31,7 +34,7 @@ fn every_changing_tool_reports_its_operations_and_the_proposal_counts_them() {
     let (mut w, _p) = mehrzweckhalle("ops");
     let z = w.ai_new_task(1).unwrap();
     w.ai.sessions.iter_mut().find(|s| s.id == z).unwrap().ctx_page = 102;
-    let original = w.doc.session.as_ref().unwrap().model(102).unwrap();
+    let original = w.doc.model(102).unwrap();
 
     // reading changes nothing and reports nothing
     let (page, _) = w.ai_tool(z, "get_page", &json!({"page": 102})).unwrap();
@@ -44,7 +47,7 @@ fn every_changing_tool_reports_its_operations_and_the_proposal_counts_them() {
     let lines = changes(&v);
     let new = lines.iter().find(|l| l.starts_with("neu: Leitung (200, 300)–(200, 400)")).unwrap_or_else(|| panic!("{lines:?}"));
     let wire = handle_in(new);
-    let m = w.doc.session.as_ref().unwrap().model(102).unwrap();
+    let m = w.doc.model(102).unwrap();
     assert!(m.wires.iter().any(|x| kxewf::model::handle(x.id) == wire), "the handle is the new wire");
 
     // moving a device: the device as one operation, the wires dragged along with it
@@ -66,15 +69,14 @@ fn every_changing_tool_reports_its_operations_and_the_proposal_counts_them() {
 
     // discarding takes everything back; the ids the proposal used are not given again
     w.discard_proposal();
-    let now = w.doc.session.as_ref().unwrap().model(102).unwrap();
+    let now = w.doc.model(102).unwrap();
     assert!(now.next_id > original.next_id, "{:?} after {:?}", now.next_id, original.next_id);
     assert_eq!(kxmodel::Sheet { next_id: original.next_id, ..(*now).clone() }, *original);
 }
 
-/// Bytes and ids of all loaded sheets.
-fn pages_now(w: &Workspace) -> Vec<(i64, Vec<u8>, Vec<u32>)> {
-    let s = w.doc.session.as_ref().unwrap();
-    let mut v: Vec<(i64, Vec<u8>, Vec<u32>)> = s.page_list().iter().filter_map(|(n, _)| s.doc(*n).map(|d| (*n, d.to_bytes(), d.ids()))).collect();
+/// The models of all sheets (elements with their ids), without the counter of the next id.
+fn pages_now(w: &Workspace) -> Vec<(i64, kxmodel::Sheet)> {
+    let mut v: Vec<(i64, kxmodel::Sheet)> = w.doc.sheet_models().into_iter().map(|(_, n, m)| (n, kxmodel::Sheet { next_id: Default::default(), ..(*m).clone() })).collect();
     v.sort_by_key(|x| x.0);
     v
 }
@@ -82,18 +84,23 @@ fn pages_now(w: &Workspace) -> Vec<(i64, Vec<u8>, Vec<u32>)> {
 #[test]
 fn undo_and_redo_run_on_the_changes_and_say_what_they_take_back() {
     let (mut w, _p) = mehrzweckhalle("undo");
-    w.doc.session.as_mut().unwrap().ensure_loaded(102).unwrap();
     let original = pages_now(&w);
-    let m = w.doc.session.as_ref().unwrap().model(102).unwrap();
-    let dev = m.devices.iter().find(|d| d.tag().starts_with('-')).unwrap().clone();
+    let m = w.doc.model(102).unwrap();
+    let mut moved_dev = None;
+    // two steps: move a device that can move (a refused move changes nothing), then delete a wire
+    'search: for dev in m.devices.iter().filter(|d| d.tag().starts_with('-')) {
+        for by in [[20.0, 0.0], [0.0, 20.0], [-20.0, 0.0], [0.0, -20.0], [7.0, 7.0], [47.0, 13.0]] {
+            let done = w.doc.edit(102, |s| kxsdk::ops::apply(s, 102, |sheet| kxmodel::edit::Edit::Move { sheet, ids: dev.members.clone(), by, wires: kxmodel::edit::Wires::Stay }));
+            if done.is_ok() {
+                moved_dev = Some(dev.clone());
+                break 'search;
+            }
+        }
+    }
+    let dev = moved_dev.expect("a device that moves");
     let wire = m.wires.iter().find(|x| !dev.pins.iter().any(|p| x.ends_at(p.at))).unwrap().id;
-
-    // two steps: move a device (the wires go along), then delete a wire
-    w.doc.checkpoint();
-    w.doc.session.as_mut().unwrap().move_objects(102, &dev.members, 20.0, 0.0);
     let moved = pages_now(&w);
-    w.doc.checkpoint();
-    w.doc.session.as_mut().unwrap().delete_objects(102, &[wire]);
+    w.doc.edit(102, |s| kxsdk::ops::delete(s, 102, &[wire])).unwrap();
     let deleted = pages_now(&w);
 
     let out = exec(&mut w, "edit.undo");

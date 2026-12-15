@@ -8,7 +8,7 @@ use serde_json::json;
 
 /// Working copy (hold it as `_p`) and the core on it, with the delivered agents.
 fn open_copy(p: Projekt) -> (Projekt, Workspace) {
-    let mut w = Workspace::open_ewf(p.path());
+    let mut w = Workspace::open(p.path());
     assert!(w.doc.is_open(), "{:?}", w.doc.error);
     w.ai.agents = Store::default();
     w.ai.store_path = None;
@@ -19,16 +19,16 @@ fn open_copy(p: Projekt) -> (Projekt, Workspace) {
 /// Electrical sheet without net rails (a package brings them).
 fn page_without_rails(w: &Workspace) -> i64 {
     let pages: Vec<i64> = w.info().pages.iter().filter(|p| p.kind == "elektro").map(|p| p.num).collect();
-    pages.into_iter().find(|p| w.doc.session.as_ref().unwrap().model(*p).map(|m| kxsdk::wiring::kits::rails_of(&m).is_empty()).unwrap_or(false)).expect("ein Blatt ohne Schienen")
+    pages.into_iter().find(|p| w.doc.model(*p).map(|m| kxsdk::wiring::kits::rails_of(&m).is_empty()).unwrap_or(false)).expect("ein Blatt ohne Schienen")
 }
 
 fn all_bytes(w: &mut Workspace) -> Vec<Vec<u8>> {
-    let nums: Vec<i64> = w.doc.session.as_ref().unwrap().page_list().iter().map(|p| p.0).collect();
+    let nums: Vec<i64> = w.doc.page_nums().into_iter().collect();
     nums.into_iter().map(|n| w.doc.page_bytes(n).0).collect()
 }
 
 fn count(w: &Workspace, page: i64) -> usize {
-    w.doc.session.as_ref().unwrap().doc(page).unwrap().objects.len()
+    w.doc.model(page).unwrap().order.len()
 }
 
 #[test]
@@ -68,8 +68,8 @@ fn a_command_runs_inside_the_proposal() {
     assert!(exec(&mut w, "edit.undo").ok);
     assert_eq!(all_bytes(&mut w), before);
 
-    // accept: one undo step for everything
-    w.ai_tool(sid, "run_command", &json!({"id": "term.number", "all": true})).unwrap();
+    // accept: one undo step for everything (a start number the terminals do not have yet, so the command changes something)
+    w.ai_tool(sid, "run_command", &json!({"id": "term.number", "all": true, "start": 500})).unwrap();
     w.ai_tool(sid, "run_command", &json!({"id": "sheet.refresh"})).unwrap();
     w.accept_proposal().unwrap();
     assert!(w.info().can_undo);

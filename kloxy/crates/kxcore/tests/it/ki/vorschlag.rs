@@ -1,7 +1,7 @@
 //! The AI proposal lies next to the user's work. The user keeps drawing, also on the sheet of the proposal; discarding
 //! takes back only the changes of the AI, undo only the user's. On the sample project Mehrzweckhalle Nord.
 
-use super::both::{ai_task, model, on_both, PAGE};
+use super::both::{ai_task, model, on_sample, PAGE};
 use kxcore::workspace::PROPOSAL_OPEN;
 use kxcore::{exec, exec_arg, InputEv, Workspace};
 use kxmodel::{ElementId, Placement, Sheet};
@@ -55,7 +55,7 @@ fn shifted(p: kxmodel::P, dx: f64, dy: f64) -> kxmodel::P {
 /// While a proposal is open the document refuses project-wide work with one message; after discarding it goes on.
 #[test]
 fn the_document_holds_project_work_while_a_proposal_is_open() {
-    on_both("waechter", |mut w| {
+    on_sample("waechter", |mut w| {
         assert!(w.doc.proposal.guard().is_ok() && w.doc.proposal.project_guard().is_ok());
         let z = ai_task(&mut w);
         w.ai_tool(z, "add_text", &json!({"x": 300, "y": 300, "text": "Text der KI"})).unwrap();
@@ -70,7 +70,7 @@ fn the_document_holds_project_work_while_a_proposal_is_open() {
 
 #[test]
 fn the_user_draws_next_to_the_proposal_and_discard_keeps_the_users_work() {
-    on_both("verwerfen", |mut w| {
+    on_sample("verwerfen", |mut w| {
         let original = model(&w);
         let (ai_dev, mine, wire) = two_devices_and_a_wire(&w);
         let z = ai_task(&mut w);
@@ -133,7 +133,7 @@ fn the_user_draws_next_to_the_proposal_and_discard_keeps_the_users_work() {
 
 #[test]
 fn accepted_the_proposal_is_one_step_of_its_own() {
-    on_both("annehmen", |mut w| {
+    on_sample("annehmen", |mut w| {
         let original = model(&w);
         let (ai_dev, mine, _) = two_devices_and_a_wire(&w);
         let z = ai_task(&mut w);
@@ -158,7 +158,7 @@ fn accepted_the_proposal_is_one_step_of_its_own() {
 /// AI's bridge does. The gate changes nothing.
 #[test]
 fn the_gate_counts_only_what_the_proposal_brought() {
-    on_both("tor", |mut w| {
+    on_sample("tor", |mut w| {
         // circuit breakers: pole 1–2 vertical, not bridged yet
         let m = model(&w);
         let pin = |d: &Placement, n: &str| d.pins.iter().find(|p| p.name == n).map(|p| p.at);
@@ -209,7 +209,7 @@ fn the_gate_counts_only_what_the_proposal_brought() {
 
 #[test]
 fn what_the_user_reworked_stays_when_the_proposal_goes() {
-    on_both("nacharbeit", |mut w| {
+    on_sample("nacharbeit", |mut w| {
         let (ai_dev, _, _) = two_devices_and_a_wire(&w);
         let z = ai_task(&mut w);
         w.ai_tool(z, "move_objects", &json!({"handles": [kxewf::model::handle(ai_dev.id)], "dx": 0, "dy": -20})).unwrap();
@@ -225,7 +225,7 @@ fn what_the_user_reworked_stays_when_the_proposal_goes() {
 /// proposal is one undo step.
 #[test]
 fn the_snapshot_names_the_open_proposal_saving_waits_and_accepting_is_one_undo_step() {
-    on_both("zustandsbild", |mut w| {
+    on_sample("zustandsbild", |mut w| {
         let z = ai_task(&mut w);
         let n0 = model(&w).order.len();
         let sym = w.doc.book.search("schütz", false, 3).first().unwrap().id.clone();
@@ -257,7 +257,7 @@ fn the_snapshot_names_the_open_proposal_saving_waits_and_accepting_is_one_undo_s
 /// Discarding is no undo step and leaves nothing to save.
 #[test]
 fn discarding_restores_the_sheet_and_is_no_undo_step() {
-    on_both("verwerfen-stand", |mut w| {
+    on_sample("verwerfen-stand", |mut w| {
         let z = ai_task(&mut w);
         let before = w.doc.page_bytes(PAGE).0;
         let n0 = model(&w).order.len();
@@ -280,11 +280,11 @@ fn shown(w: &mut Workspace) -> (usize, usize, usize, bool) {
     (p.new_objects, p.removed, p.modified, !p.new.is_empty())
 }
 
-/// Every tool the proposal tests use gives the same on both stores: what opens the proposal, what the state report counts,
+/// Every tool the proposal tests use: what opens the proposal, what the state report counts,
 /// what the gate finds, and that discarding gives the sheet back as it was.
 #[test]
-fn every_ai_tool_proposes_the_same_on_both_stores() {
-    let (ewf, kloxy) = on_both("werkzeuge", |mut w| {
+fn every_ai_tool_proposes_and_discarding_gives_the_sheet_back() {
+    on_sample("werkzeuge", |mut w| {
         let original = model(&w);
         let (ai_dev, _, wire) = two_devices_and_a_wire(&w);
         let z = ai_task(&mut w);
@@ -324,16 +324,14 @@ fn every_ai_tool_proposes_the_same_on_both_stores() {
         w.discard_proposal().unwrap();
         assert!(same_but_next_id(&model(&w), &original), "discarding gives the sheet back");
         assert!(!w.info().can_undo && !w.info().dirty);
-        (seen, counts)
     });
-    assert_eq!(ewf, kloxy, "the same proposal on both stores");
 }
 
-/// A tool that breaks a rule is taken back whole, on both stores; what the AI did before stays. A proposal only that tool
+/// A tool that breaks a rule is taken back whole; what the AI did before stays. A proposal only that tool
 /// opened is gone again.
 #[test]
-fn a_refused_tool_is_rolled_back_on_both_stores() {
-    on_both("verweigert", |mut w| {
+fn a_refused_tool_is_rolled_back() {
+    on_sample("verweigert", |mut w| {
         let original = model(&w);
         let (ai_dev, _, _) = two_devices_and_a_wire(&w);
         let z = ai_task(&mut w);
@@ -355,11 +353,11 @@ fn a_refused_tool_is_rolled_back_on_both_stores() {
     });
 }
 
-/// An AI command runs inside the proposal on both stores: it is not a step of the user, discarding takes it back,
+/// An AI command runs inside the proposal: it is not a step of the user, discarding takes it back,
 /// accepting is one undo step.
 #[test]
-fn an_ai_command_runs_inside_the_proposal_on_both_stores() {
-    on_both("befehl", |mut w| {
+fn an_ai_command_runs_inside_the_proposal() {
+    on_sample("befehl", |mut w| {
         let before = w.doc.page_bytes(PAGE).0;
         let z = ai_task(&mut w);
         w.ai_tool(z, "add_text", &json!({"x": 300, "y": 300, "text": "Text der KI"})).unwrap();
@@ -392,10 +390,10 @@ fn digest(m: &Sheet) -> Digest {
     (devices, texts, m.wires.len(), m.junctions.len())
 }
 
-/// A kloxy twin with an accepted proposal writes back to the EWF project what the same accepted proposal gives on EWF.
+/// A kloxy twin with an accepted proposal writes back to the EWF project what the proposal gave.
 #[test]
-fn a_twin_with_an_accepted_proposal_writes_back_what_the_proposal_gives_on_ewf() {
-    let (ewf, twin) = on_both("rueckschreiben", |mut w| {
+fn a_twin_with_an_accepted_proposal_writes_back_what_the_proposal_gives() {
+    on_sample("rueckschreiben", |mut w| {
         let (ai_dev, _, _) = two_devices_and_a_wire(&w);
         let z = ai_task(&mut w);
         w.ai_tool(z, "add_text", &json!({"x": 300, "y": 300, "text": "Text der KI"})).unwrap();
@@ -408,8 +406,8 @@ fn a_twin_with_an_accepted_proposal_writes_back_what_the_proposal_gives_on_ewf()
         let path = std::path::PathBuf::from(w.info().path.expect("path"));
         let mut s = kxewf::session::Session::open(&path).expect("EWF project");
         s.ensure_loaded(PAGE).unwrap();
-        digest(&s.model(PAGE).unwrap())
+        let written = digest(&s.model(PAGE).unwrap());
+        assert!(written.1.iter().any(|t| t.0 == "Text der KI"));
+        assert_eq!(written, digest(&model(&w)), "the written EWF project is the sheet of the twin");
     });
-    assert!(ewf.1.iter().any(|t| t.0 == "Text der KI"));
-    assert_eq!(twin, ewf, "the written EWF project is the same");
 }

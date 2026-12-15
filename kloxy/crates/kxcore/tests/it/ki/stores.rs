@@ -1,7 +1,7 @@
-//! The page, style, standard and field tools of the AI give the same on an EWF project and on its kloxy twin, inside a
-//! proposal that is accepted or discarded the same way. On the sample project Mehrzweckhalle Nord.
+//! The page, style, standard and field tools of the AI work on a kloxy project inside a proposal that is accepted or
+//! discarded. On the sample project Mehrzweckhalle Nord.
 
-use super::both::{ai_task, model, on_both, PAGE};
+use super::both::{ai_task, model, on_sample, PAGE};
 use kxcore::{exec, Workspace};
 use kxsdk::standard::drawing::Standard;
 use serde_json::{json, Value};
@@ -36,12 +36,12 @@ fn accept_and_undo(w: &mut Workspace, check: impl Fn(&Workspace)) {
 /// A sheet other than the model sheet has its text styles matched to the model; the tool reads the styles first. Discarding
 /// gives the sheet back, accepting is one undo step.
 #[test]
-fn page_styles_and_match_style_give_the_same_on_both_stores() {
-    let (ewf, kloxy) = on_both("stile", |mut w| {
+fn page_styles_and_match_style_work_in_a_proposal() {
+    on_sample("stile", |mut w| {
         let z = ai_task(&mut w);
         let target = 103;
         let before = looks(&w, target);
-        let (styles, _) = w.ai_tool(z, "page_styles", &json!({"page": target})).unwrap();
+        w.ai_tool(z, "page_styles", &json!({"page": target})).unwrap();
         assert!(!w.proposal_open(), "reading opens no proposal");
         assert!(w.ai_tool(z, "page_styles", &json!({"page": 999})).unwrap_err().contains("999"));
 
@@ -67,15 +67,13 @@ fn page_styles_and_match_style_give_the_same_on_both_stores() {
         w.ai_tool(z, "match_style", &json!({"like_page": PAGE, "pages": [target]})).unwrap();
         accept_and_undo(&mut w, |w| assert_eq!(looks(w, target), matched));
         assert_eq!(looks(&w, target), before);
-        (styles, v, matched)
     });
-    assert_eq!(ewf, kloxy, "the same styles, the same matching on both stores");
 }
 
-/// `set_style` changes the texts of a device or a free text on both stores.
+/// `set_style` changes the texts of a device or a free text.
 #[test]
-fn set_style_changes_the_texts_the_same_on_both_stores() {
-    let (ewf, kloxy) = on_both("setstil", |mut w| {
+fn set_style_changes_the_texts() {
+    on_sample("setstil", |mut w| {
         let z = ai_task(&mut w);
         let before = looks(&w, PAGE);
         let dev = model(&w).devices.iter().find(|d| !d.tag().is_empty()).expect("a device with a tag").clone();
@@ -86,9 +84,7 @@ fn set_style_changes_the_texts_the_same_on_both_stores() {
         assert!(w.ai_tool(z, "set_style", &json!({"handles": [kxewf::model::handle(dev.id)]})).unwrap_err().contains("Nichts zu ändern"));
         w.discard_proposal();
         assert_eq!(looks(&w, PAGE), before);
-        (v, now)
     });
-    assert_eq!(ewf, kloxy);
 }
 
 fn standard_of(wire_width: f64, texts: bool) -> Standard {
@@ -99,10 +95,10 @@ fn standard_of(wire_width: f64, texts: bool) -> Standard {
     s
 }
 
-/// The company standard is checked and fixed by the tools on both stores: the same findings, the same fix, in the proposal.
+/// The company standard is checked and fixed by the tools: the same findings, the same fix, in the proposal.
 #[test]
-fn check_standard_and_fix_standard_give_the_same_on_both_stores() {
-    let (ewf, kloxy) = on_both("standard", |mut w| {
+fn check_standard_and_fix_standard_work_in_a_proposal() {
+    on_sample("standard", |mut w| {
         // a company folder of its own (the settings of the run have their own, that is left when the run ends)
         let firma = std::env::temp_dir().join(format!("kxcore-stores-firma-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&firma);
@@ -137,19 +133,17 @@ fn check_standard_and_fix_standard_give_the_same_on_both_stores() {
         accept_and_undo(&mut w, |w| assert_eq!(looks(w, PAGE), wires_only));
         assert_eq!(looks(&w, PAGE), before);
         let _ = line;
-        (v["findings"].clone(), fixed["applied"].clone(), after)
     });
-    assert_eq!(ewf, kloxy);
 }
 
-/// New sheets, copies, deletes, a link, opening a sheet and the plants on both stores: the same book, in the proposal,
+/// New sheets, copies, deletes, a link, opening a sheet and the plants: the book in the proposal,
 /// and discarding gives the book back.
 #[test]
-fn the_page_tools_give_the_same_on_both_stores() {
-    let (ewf, kloxy) = on_both("blaetter", |mut w| {
+fn the_page_tools_work_in_a_proposal() {
+    on_sample("blaetter", |mut w| {
         let z = ai_task(&mut w);
         let book = pages(&w);
-        let (plants, _) = w.ai_tool(z, "list_plants", &json!({})).unwrap();
+        w.ai_tool(z, "list_plants", &json!({})).unwrap();
         assert!(!w.proposal_open());
 
         // a new sheet with the form of its model; the tools work on it from then on
@@ -179,7 +173,7 @@ fn the_page_tools_give_the_same_on_both_stores() {
         assert!(w.ai_tool(z, "delete_pages", &json!({"pages": last})).unwrap_err().contains("letzte Blatt"));
         assert!(w.ai_tool(z, "delete_pages", &json!({"pages": [999]})).unwrap_err().contains("999"));
 
-        let proposed = pages(&w);
+        assert!(w.proposal_open());
         w.discard_proposal();
         assert_eq!(pages(&w), book, "discarding gives the book back");
         assert!(!w.info().can_undo);
@@ -187,15 +181,13 @@ fn the_page_tools_give_the_same_on_both_stores() {
         w.ai_tool(z, "add_page", &json!({"title": "Heizgruppe 1"})).unwrap();
         accept_and_undo(&mut w, |w| assert!(pages(w).iter().any(|p| p.1 == "Heizgruppe 1")));
         assert_eq!(pages(&w), book);
-        (plants, v, c, proposed)
     });
-    assert_eq!(ewf, kloxy);
 }
 
-/// A field feeder is placed on both stores with the same terminals, cable and device; the library's devices are listed.
+/// A field feeder is placed with the same terminals, cable and device; the library's devices are listed.
 #[test]
-fn the_field_tools_give_the_same_on_both_stores() {
-    let (ewf, kloxy) = on_both("feld", |mut w| {
+fn the_field_tools_place_a_feeder() {
+    on_sample("feld", |mut w| {
         let z = ai_task(&mut w);
         let (list, _) = w.ai_tool(z, "list_field_devices", &json!({})).unwrap();
         let device = list["devices"][0]["device"].as_str().expect("a field device").to_string();
@@ -210,8 +202,6 @@ fn the_field_tools_give_the_same_on_both_stores() {
         w.discard_proposal();
         assert!(w.doc.model(104).unwrap().devices.len() < placed, "discarding takes the feeder back");
         assert_eq!(model(&w).devices.len(), before.devices.len());
-        // the strip tag and the numbers follow the sheet, the same on both stores
-        (list, v["terminals"].clone(), v["cable"].clone(), v["device_tag"].clone(), v["terminal_line_y"].clone())
+        // the strip tag and the numbers follow the sheet, the same
     });
-    assert_eq!(ewf, kloxy);
 }

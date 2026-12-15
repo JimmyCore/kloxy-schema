@@ -13,11 +13,7 @@ fn open(path: &Path) -> Workspace {
 
 /// The three project texts the title block shows, from either store.
 fn header(w: &Workspace) -> [String; 3] {
-    match (&w.doc.session, &w.doc.kloxy) {
-        (Some(s), _) => s.project_header(),
-        (None, Some(k)) => k.folder.data.project.texts.clone(),
-        _ => Default::default(),
-    }
+    w.project_data().header
 }
 
 fn same_file(a: Option<&str>, b: &Path) -> bool {

@@ -14,15 +14,11 @@ fn tags(w: &mut Workspace) -> Vec<String> {
 }
 
 #[test]
-fn a_cable_is_added_and_deleted_in_the_cable_list_of_a_kloxy_project_and_refused_in_ewf() {
+fn a_cable_is_added_and_deleted_in_the_cable_list_of_a_kloxy_project() {
     let _einst = kxcore::settings::SettingsHere::enter();
     let p = kxtest::Projekt::mehrzweckhalle("cable-rows");
-    let mut ewf = Workspace::open_ewf(p.path());
-    assert!(exec(&mut ewf, "file.tokloxy").ok);
-    let mut k = Workspace::open_ewf(&p.path().with_extension("kxs"));
-    assert!(k.doc.kloxy.is_some(), "{:?}", k.doc.error);
+    let mut k = crate::projekt::kxs_of(p.path());
     let before = tags(&mut k);
-    assert_eq!(before, tags(&mut ewf), "the cable list reads the same on both");
 
     // plant and place of the sheet the cables of the sample are on
     let new = NewRow { page: 104, ..NewRow::default() };
@@ -57,8 +53,6 @@ fn a_cable_is_added_and_deleted_in_the_cable_list_of_a_kloxy_project_and_refused
     assert!(k.doc.list_row_rename(KIND, &w1, " ").is_err(), "an empty tag");
     assert!(exec(&mut k, "edit.undo").ok);
     assert!(tags(&mut k).contains(&"-W1".to_string()), "one undo step");
-    let refused = kxewf::session::store::EWF_CABLES;
-    assert_eq!(ewf.doc.list_row_rename(KIND, &w1, "W7").map(|o| o.message), Err(refused.to_string()));
 
     // several cables with their data in one step; one refused value adds none
     let at = |tag: &str, data: Vec<(ListField, &str)>| NewCable { row: NewRow { tag: tag.into(), page: 104, ..NewRow::default() }, data: data.into_iter().map(|(f, v)| (f, v.to_string())).collect() };
@@ -75,8 +69,4 @@ fn a_cable_is_added_and_deleted_in_the_cable_list_of_a_kloxy_project_and_refused
     assert_eq!((c.attrs.length_m.as_ref().map(|k| k.value), c.attrs.laying.as_ref().map(|k| k.value.as_str())), (Some(12.5), Some("Kanal")));
     assert!(exec(&mut k, "edit.undo").ok);
     assert_eq!(tags(&mut k), before, "one undo step for both");
-
-    assert_eq!(ewf.doc.list_row_add(KIND, &new).map(|o| o.message), Err(refused.to_string()));
-    assert_eq!(ewf.doc.list_rows_delete(KIND, &refs).map(|o| o.message), Err(refused.to_string()));
-    assert!(tags(&mut ewf).contains(&"-104W2".to_string()), "EWF keeps it");
 }

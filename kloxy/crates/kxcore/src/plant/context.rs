@@ -273,7 +273,7 @@ impl Workspace {
             }
             // counterpart in the principle diagram if the device has an AKS
             if let Some(d) = &dv {
-                if project && (self.doc.kp.as_ref().map(|k| !k.plant.aggregates.is_empty()).unwrap_or(false)) {
+                if project && self.doc.plant_model().is_some_and(|p| !p.aggregates.is_empty()) {
                     let rows = self.doc.nav_full();
                     let row = rows.iter().find(|r| r.electrical.iter().any(|x| x.page == page && x.sym == d.sym));
                     match row {
@@ -394,7 +394,7 @@ impl Workspace {
 impl Document {
     /// Entries for a principle symbol: assign or change the unit.
     fn principle_entries(&mut self, page: i64, sym: kxmodel::PlacementId) -> Vec<MenuItem> {
-        let label = self.kp.as_ref().and_then(|k| k.plant.princ_labels.iter().find(|l| l.page == page && l.sym == sym)).cloned();
+        let label = self.plant_model().and_then(|p| p.princ_labels.iter().find(|l| l.page == page && l.sym == sym)).cloned();
         let mut v = Vec::new();
         // native link (part symbol of the device, also from EWF): the AKS is in the symbol's field
         let native = {

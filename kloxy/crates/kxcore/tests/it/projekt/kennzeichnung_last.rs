@@ -9,7 +9,7 @@ const PAGE: i64 = 102;
 
 fn open(tag: &str) -> (Workspace, kxtest::Projekt) {
     let proj = kxtest::Projekt::mehrzweckhalle(&format!("pfadregel-{tag}"));
-    (Workspace::open_ewf(proj.path()), proj)
+    (Workspace::open(proj.path()), proj)
 }
 
 fn ev(kind: &str, x: f64, y: f64) -> InputEv {
@@ -17,17 +17,14 @@ fn ev(kind: &str, x: f64, y: f64) -> InputEv {
 }
 
 fn symbs(w: &Workspace) -> usize {
-    w.doc.session.as_ref().unwrap().doc(PAGE).unwrap().objects.iter().filter(|o| o.raw_kind() == "Symb").count()
+    w.doc.model(PAGE).unwrap().devices.len()
 }
 
 /// Kennzeichen-Datensätze mit gleichem Text, Anlage und Ort wären für das Format dasselbe Gerät.
 fn duplicate_tags(w: &Workspace) -> Vec<String> {
-    let p = w.doc.session.as_ref().unwrap().project().unwrap();
     let mut seen: HashMap<(String, String, String), usize> = HashMap::new();
-    // Abbruchstellen tragen das Kennzeichen ihres Herkunftsgeräts in eigenen Datensätzen: das ist so gewollt
-    for r in p.kens().filter(|r| !r.get_str("kind").is_some_and(|k| k.contains("Abb"))) {
-        let k = (r.get_str("txt").unwrap_or_default().trim().to_string(), r.get_str("anl").unwrap_or_default(), r.get_str("ort").unwrap_or_default());
-        *seen.entry(k).or_default() += 1;
+    for d in w.doc.devices().devices() {
+        *seen.entry((d.tag.clone(), d.plant.clone(), d.place.clone())).or_default() += 1;
     }
     seen.into_iter().filter(|(k, n)| *n > 1 && !k.0.is_empty()).map(|(k, n)| format!("{} ×{n}", k.0)).collect()
 }

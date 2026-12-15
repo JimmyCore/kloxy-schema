@@ -11,16 +11,6 @@ mod hover;
 pub mod insert;
 #[cfg(test)]
 mod line_tests;
-/// The cases also draw on a test area far beside the form (from 4000) and close to the edge. The page is the
-/// sheet (rule `OffSheet` in `kxsdk::rules`, checked there against the real sheet); so the test page gets a
-/// sheet that holds form and test area.
-#[cfg(test)]
-pub(crate) fn big_test_page(w: &mut crate::workspace::Workspace, page: i64) {
-    let s = w.doc.session.as_mut().expect("Projekt offen");
-    s.ensure_loaded(page).expect("Blatt");
-    s.doc_mut(page).expect("Blatt").set_header("paper", "-10000 -10000 30000 30000");
-    w.doc.touch(page);
-}
 pub mod linetool;
 pub mod modify;
 pub mod moving;
@@ -39,6 +29,8 @@ pub mod snap;
 #[cfg(test)]
 mod snap_tests;
 pub mod terminals;
+#[cfg(test)]
+pub(crate) mod testkit;
 pub mod tools;
 pub(crate) mod tools_place;
 pub mod wire;

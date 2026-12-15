@@ -88,31 +88,15 @@ fn find_profile(id: &str) -> Option<Profile> {
 impl Document {
     /// The letter profile the tags of the project follow (an id of `Profile`).
     pub fn tag_profile(&self) -> String {
-        let id = match (&self.session, &self.kloxy) {
-            (None, Some(k)) => k.tag_profile().to_string(),
-            _ => self.project_settings().tag_profile,
+        let id = match &self.kloxy {
+            Some(k) => k.tag_profile().to_string(),
+            None => self.project_settings().tag_profile,
         };
         if id.is_empty() {
             Profile::default().id().to_string()
         } else {
             id
         }
-    }
-
-    /// Remembers the letter profile in the project: on EWF in the session and the sidecar, on kloxy in the project file
-    /// (which is part of the undo step of the edit it is called in).
-    fn remember_tag_profile(&mut self, id: &str) {
-        if let Some(k) = self.kloxy.as_mut().filter(|_| self.session.is_none()) {
-            k.set_tag_profile(id);
-            return;
-        }
-        if let Some(s) = self.session.as_mut() {
-            s.tag_profile = Profile::from_id(id);
-        }
-        if let Some(kp) = self.ensure_kp() {
-            kp.tag_profile = id.to_string();
-        }
-        crate::docs::projdata::sidecar_changed(self);
     }
 }
 
@@ -137,23 +121,15 @@ impl Workspace {
             let r = self.remember_profile_alone(prof);
             return out(self, r.is_ok(), format!("Alle Kennzeichen entsprechen schon dem Profil {}.{}", prof.name(), r.err().map(|e| format!(" {e}")).unwrap_or_default()), vec![]);
         }
-        let per_plant = self.doc.tags_per_plant();
+        let per_plant = false;
         let Some(page) = self.doc.page_nums().first().copied() else { return out(self, false, "Kein Schema geöffnet.", vec![]) };
-        let done = if self.doc.session.is_none() {
-            self.doc.edit_kloxy(page, false, |k| {
-                let n = kxsdk::plant::designation::apply_profile(k, prof, per_plant)?;
-                k.set_tag_profile(prof.id());
-                Ok(n)
-            })
-        } else {
-            self.doc.edit(page, |s| kxsdk::plant::designation::apply_profile(s, prof, per_plant))
-        };
+        let done = self.doc.edit_kloxy(page, false, |k| {
+            let n = kxsdk::plant::designation::apply_profile(k, prof, per_plant)?;
+            k.set_tag_profile(prof.id());
+            Ok(n)
+        });
         match done {
             Ok(e) => {
-                if self.doc.session.is_some() {
-                    self.doc.mark_side();
-                    self.doc.remember_tag_profile(prof.id());
-                }
                 self.doc.touch_all();
                 let ch = self.doc.page_nums();
                 out(self, true, format!("{} Kennzeichen auf {} umgestellt. Mit Speichern ins Schema schreiben.", e.value, prof.name()), ch)
@@ -162,18 +138,14 @@ impl Workspace {
         }
     }
 
-    /// Sets the profile of a project whose tags already follow it. The change of the profile alone is a step on kloxy
-    /// (it is part of the project file) and none on EWF (the sidecar has no history).
+    /// Sets the profile of a project whose tags already follow it. The change of the profile alone is a step (it is part
+    /// of the project file).
     fn remember_profile_alone(&mut self, prof: Profile) -> Result<(), String> {
         if self.doc.tag_profile() == prof.id() {
             return Ok(());
         }
-        if self.doc.session.is_none() {
-            let page = self.doc.page_nums().first().copied().ok_or("Kein Schema geöffnet.")?;
-            return self.doc.edit_kloxy(page, false, |k| Ok(k.set_tag_profile(prof.id()))).map(|_| ()).map_err(|e| e.to_string());
-        }
-        self.doc.remember_tag_profile(prof.id());
-        Ok(())
+        let page = self.doc.page_nums().first().copied().ok_or("Kein Schema geöffnet.")?;
+        self.doc.edit_kloxy(page, false, |k| Ok(k.set_tag_profile(prof.id()))).map(|_| ()).map_err(|e| e.to_string())
     }
 }
 
@@ -321,7 +293,6 @@ impl Document {
         let ports = PortTable::load(&company.join("Symbole"));
         let libs = self.book.libraries().to_vec();
         let find = |id: &str| find_symbol(&libs, id);
-        let plant = self.kp.as_ref().map(|k| k.plant.clone());
         if !self.is_open() {
             return Err("Kein Schema geöffnet.".into());
         }
@@ -331,8 +302,7 @@ impl Document {
         for page in &pages {
             let Some(sheet) = self.model(*page) else { continue };
             let g = kxsdk::principle::graph::build_from(*page, &sheet, &devs, &self.appearances(*page), &table, &ports, &find);
-            let model = plant.as_ref().map(|p| kxsdk::principle::graph::check_model(&g, p)).unwrap_or_default();
-            findings.extend(g.findings.iter().chain(&model).map(|f| f.finding(*page)));
+            findings.extend(g.findings.iter().map(|f| f.finding(*page)));
         }
         let note = if pages.is_empty() { "Kein Prinzipblatt im Schema.".to_string() } else { String::new() };
         Ok(Run { gen: self.gen, findings, note })
@@ -344,7 +314,7 @@ impl Document {
             return vec![];
         }
         let devs = self.devices();
-        let facts = crate::commands::devices::facts_of(self.kp.as_ref(), &devs);
+        let facts = crate::commands::devices::facts_of(None, &devs);
         if facts.is_empty() {
             return vec![];
         }
@@ -419,13 +389,11 @@ impl Document {
             items.push(finding_on_first_sheet(f.rule.rule(), f.severity, &f.objs, f.text));
         }
         // cards in slots: the first device named is where the finding shows
-        if let Some(kp) = self.kp.as_ref() {
-            for f in crate::commands::devices::seat_findings(&kp.seats, &devs) {
-                let view = f.devices.first().and_then(|d| devs.placements_of(*d).min_by_key(|p| (p.role != kxmodel::Role::Main, p.id))).map(|p| (p.page, p.id));
-                let Some((page, view)) = view else { continue };
-                let objs = self.symbols_of_views(page, &[view]);
-                items.push(Found::new(RuleId::DevSeat, page, objs, None, f.text));
-            }
+        for f in crate::commands::devices::seat_findings(&self.seats(), &devs) {
+            let view = f.devices.first().and_then(|d| devs.placements_of(*d).min_by_key(|p| (p.role != kxmodel::Role::Main, p.id))).map(|p| (p.page, p.id));
+            let Some((page, view)) = view else { continue };
+            let objs = self.symbols_of_views(page, &[view]);
+            items.push(Found::new(RuleId::DevSeat, page, objs, None, f.text));
         }
         // what the EWF project of a twin would not keep, to select it on its sheet
         if self.twin.is_some() {
@@ -480,13 +448,10 @@ impl Document {
         Ok(Run { gen: self.gen, findings, note: String::new() })
     }
 
-    /// The rules of potentials, voltages and signals, which need a format that stores attributes.
+    /// The rules of potentials, voltages and signals.
     pub(super) fn attributes_run(&mut self) -> Result<Run, String> {
         if !self.is_open() {
             return Err("Kein Schema geöffnet.".into());
-        }
-        if !self.stores_attributes() {
-            return Err(ATTRIBUTES_ONLY_IN_KLOXY.into());
         }
         let models = self.sheet_models();
         let views: Vec<kxsdk::checks::attributes::SheetView> = models.iter().map(|(id, page, sheet)| kxsdk::checks::attributes::SheetView { id: *id, page: *page, sheet }).collect();
@@ -573,9 +538,6 @@ pub fn check_forms_cmd(w: &mut Workspace) -> CommandOut {
         Err(e) => out(w, false, e, vec![]),
     }
 }
-
-/// Answer of `check.attributes` in a project whose format stores no attributes.
-pub const ATTRIBUTES_ONLY_IN_KLOXY: &str = "Nur in KXS-Schemas. Das EWF-Format speichert keine Potentiale und Signale; mit «In KXS umwandeln» lassen sie sich setzen und prüfen.";
 
 /// `check.attributes`: potentials, voltages and signals against the attributes of the objects. Checking changes
 /// nothing. A format that stores no attributes (EWF) answers with the hint instead.

@@ -34,10 +34,7 @@ fn a_channel_is_bound_to_a_data_point_of_the_project_file() {
 fn a_bound_channel_follows_its_data_point_and_is_set_free_when_the_point_goes() {
     use kxdocs::lists::{CellSet, ListField};
     let _einst = kxcore::settings::SettingsHere::enter();
-    let (mut ewf, p, _firm, _form, _page, _) = built("project-point-follow");
-    assert!(kxcore::exec(&mut ewf, "file.tokloxy").ok);
-    let mut w = kxcore::Workspace::open_ewf(&p.path().with_extension("kxs"));
-    assert!(w.doc.kloxy.is_some(), "{:?}", w.doc.error);
+    let (mut w, _p, _firm, _form, _page, _) = built("project-point-follow");
     assert!(w.project_create().ok);
     let aggregate = |w: &kxcore::Workspace| w.doc.project.as_ref().unwrap().project.objects().data_points.iter().next().unwrap().1.aggregate.clone();
     let plant = w.doc.project.as_ref().unwrap().project.objects().plants.iter().map(|(_, x)| x.code.clone()).next().expect("a plant of the sample");

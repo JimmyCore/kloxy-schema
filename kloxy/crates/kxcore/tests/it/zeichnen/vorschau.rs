@@ -8,7 +8,7 @@ fn demo() -> (Workspace, PathBuf) {
     let dir = std::env::temp_dir().join(format!("kxcore-vorschau-blatt-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     kxtest::copy_dir(&kxtest::mehrzweckhalle(), &dir.join("Mehrzweckhalle_Nord.ewf"));
-    let w = Workspace::open_ewf(&dir.join("Mehrzweckhalle_Nord.ewf"));
+    let w = Workspace::open(&dir.join("Mehrzweckhalle_Nord.ewf"));
     assert!(w.doc.is_open(), "{:?}", w.doc.error);
     (w, dir)
 }
@@ -22,19 +22,17 @@ fn the_preview_shows_what_the_rule_would_refuse() {
     let (mut w, dir) = demo();
     // ein Blatt mit einem Gerät mit Kennzeichen und Anschlüssen (Elektroblatt)
     let (page, dev) = {
-        let s = w.doc.session.as_mut().unwrap();
-        let pages: Vec<i64> = s.page_list().iter().map(|p| p.0).collect();
-        pages
+        w.doc
+            .page_nums()
             .into_iter()
             .find_map(|pg| {
-                s.ensure_loaded(pg).ok()?;
-                let m = s.model(pg)?;
+                let m = w.doc.model(pg)?;
                 let d = m.devices.iter().find(|d| d.bbox.is_some() && !d.tag().is_empty() && !d.pins.is_empty())?;
                 Some((pg, d.clone()))
             })
             .expect("ein Blatt mit Gerät")
     };
-    let area = w.doc.session.as_ref().unwrap().model(page).unwrap().header.page_area().expect("Seite");
+    let area = w.doc.model(page).unwrap().header.page_area().expect("Seite");
     let b = dev.bbox.unwrap();
 
     // Verschieben (wie Ziehen mit der Maus, derselbe Weg): Basispunkt am Einfügepunkt
@@ -54,7 +52,7 @@ fn the_preview_shows_what_the_rule_would_refuse() {
     assert!(out.message.contains("ausserhalb des Blatts"), "{}", out.message);
     assert!(!out.off_sheet && out.drag.is_none() && out.hover_marks.is_empty(), "nach der Ablehnung keine Vorschau und kein Hover des abgelehnten Stands");
     assert!(!out.grips.is_empty() && out.grips.iter().all(|(p, _)| kxmodel::fits(area, [p[0], p[1], p[0], p[1]])), "Anhaltspunkte wieder an der alten Stelle: {:?}", out.grips);
-    let m = w.doc.session.as_ref().unwrap().model(page).unwrap();
+    let m = w.doc.model(page).unwrap();
     assert_eq!(m.extent(dev.id), Some(b), "das Gerät steht wie vorher");
 
     // Symbol setzen: in der Mitte frei, am rechten Rand ragt es hinaus
@@ -66,7 +64,7 @@ fn the_preview_shows_what_the_rule_would_refuse() {
     let out = w.input_answer(ev("move", page, [area[2] - 1.0, mid[1]]));
     assert!(out.place_plan.is_some() && out.off_sheet, "am rechten Rand ragt das Symbol hinaus");
     // der Klick dort: abgelehnt, auf dem Blatt kommt kein Gerät dazu
-    let count = |w: &Workspace| w.doc.session.as_ref().unwrap().model(page).unwrap().devices.len();
+    let count = |w: &Workspace| w.doc.model(page).unwrap().devices.len();
     let n = count(&w);
     let out = w.input_answer(ev("down", page, [area[2] - 1.0, mid[1]]));
     assert!(out.message.contains("ausserhalb des Blatts"), "{}", out.message);

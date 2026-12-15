@@ -15,14 +15,14 @@ fn views(w: &mut Workspace, page: i64, sym: ElementId) -> ViewsDetail {
 fn loose_symbols_are_marked_and_the_inspector_shows_where_connections_are() {
     let _einst = kxcore::settings::SettingsHere::enter();
     let p = kxtest::Projekt::mehrzweckhalle("views");
-    let mut w = Workspace::open_ewf(p.path());
+    let mut w = Workspace::open(p.path());
     assert!(w.doc.is_open(), "{:?}", w.doc.error);
 
     // the four loose terminals of 101X1 carry a `?`; sheet 102 has none
     let marks = w.doc.loose_marks(101);
     assert_eq!(marks.len(), 4, "{marks:?}");
     assert!(w.doc.loose_marks(102).is_empty());
-    let m = w.doc.session.as_ref().unwrap().model(101).unwrap();
+    let m = w.doc.model(101).unwrap();
     let loose = m.devices.iter().find(|d| m.extent(d.symbol) == Some(marks[0])).unwrap().symbol;
 
     // a loose terminal belongs to no device; the strip on its sheet is offered first
@@ -39,7 +39,7 @@ fn loose_symbols_are_marked_and_the_inspector_shows_where_connections_are() {
     assert!(v.conns.iter().any(|c| c.at.iter().any(|a| a.here && a.page == 101 && a.label.starts_with("/101"))), "{:?}", v.conns);
 
     // a contactor: a main symbol, nothing offered, its connections with their location
-    let m = w.doc.session.as_ref().unwrap().model(102).unwrap();
+    let m = w.doc.model(102).unwrap();
     let q4 = m.devices.iter().find(|d| d.tag() == "-102Q4").unwrap().symbol;
     let v = views(&mut w, 102, q4);
     assert!(!v.part && v.offer.is_empty(), "{v:?}");

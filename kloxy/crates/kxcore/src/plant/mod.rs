@@ -18,6 +18,7 @@ pub mod principle;
 pub mod principle_marks;
 pub mod project;
 pub(crate) mod recon;
+pub(crate) mod records;
 pub mod structure;
 mod tagrule;
 pub mod templates;
