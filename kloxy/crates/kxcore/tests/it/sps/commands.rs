@@ -1,9 +1,9 @@
-//! The PLC commands give the same answer and the same drawing and data on an EWF project and on its kloxy copy, and
-//! one undo step takes each of them back.
+//! The PLC commands draw and change the station, its cards and boxes, tell what they refuse, and one undo step takes each
+//! of them back.
 
 use super::channels::channels;
-use super::station::{open_sample, put_on};
-use kxcore::{exec, exec_arg, Workspace};
+use super::station::{element_of, native, open_sample, put_cpu, put_on, select_placement};
+use kxcore::{exec_arg, Workspace};
 
 /// What the user sees of the PLC: the overview (stations, slots, channels, findings) and the drawn channels.
 pub(super) fn state(w: &Workspace, pages: &[i64]) -> State {
@@ -40,42 +40,35 @@ pub(super) fn assert_same(a: &State, b: &State, what: &str) {
 
 pub(super) type State = (serde_json::Value, super::channels::Channels, super::channels::Shown);
 
-/// An EWF project, saved, with a station, two cards and a linked box. Returns the box too.
+/// A project with a station, two cards and a linked box. Returns the box too.
 pub(super) fn built(tag: &str) -> (Workspace, kxtest::Projekt, kxcore::projdata::CompanyDirHere, String, i64, kxmodel::PlacementId) {
-    let (mut ewf, p, firm, page, form) = open_sample(tag);
-    let cpu = kxsdk::library::plc::native_id(&kxcore::projdata::company_dir(), "PCD2.M4560").unwrap();
-    put_on(&mut ewf, page, &cpu, 300.0, 600.0);
+    let (mut w, p, firm, page, form) = open_sample(tag);
+    put_cpu(&mut w, page);
     for (typ, slot, sheet) in [("PCD2.E110", 0, 990), ("PCD2.W340", 1, 991)] {
-        let r = exec_arg(&mut ewf, "plc.module", Some(&format!("aktion=stecken;station=1;steckplatz={slot};typ={typ};blatt={sheet};formular={form}")));
+        let r = exec_arg(&mut w, "plc.module", Some(&format!("aktion=stecken;station=1;steckplatz={slot};typ={typ};blatt={sheet};formular={form}")));
         assert!(r.ok, "{typ}: {}", r.message);
     }
-    let b1 = put_on(&mut ewf, page, kxsdk::library::plc::BOX_ONE, 800.0, 400.0);
-    let sym = ewf.doc.model(page).unwrap().devices.iter().find(|d| d.placement == Some(b1)).unwrap().symbol;
-    ewf.select_ids(page, [sym]);
-    let r = exec_arg(&mut ewf, "plc.link", Some("station=1;steckplatz=0;kanal=E0"));
+    let b1 = put_on(&mut w, page, kxsdk::library::plc::BOX_ONE, 800.0, 400.0);
+    select_placement(&mut w, page, b1);
+    let r = exec_arg(&mut w, "plc.link", Some("station=1;steckplatz=0;kanal=E0"));
     assert!(r.ok, "{}", r.message);
-    assert!(exec(&mut ewf, "file.save").ok);
-    (ewf, p, firm, form, page, b1)
+    (w, p, firm, form, page, b1)
 }
 
-/// An EWF project with a station, two cards and a linked box, and its kloxy copy. The project and the company folder
-/// with the PLC library hold as long as the caller keeps the third value.
-fn pair(tag: &str) -> (Workspace, Workspace, (kxtest::Projekt, kxcore::projdata::CompanyDirHere), String, i64) {
-    let (mut ewf, p, firm, form, page, _) = built(tag);
-    assert!(exec(&mut ewf, "file.tokloxy").ok);
-    let k = Workspace::open(&p.path().with_extension("kxs"));
-    assert!(k.doc.kloxy.is_some(), "{:?}", k.doc.error);
-    (ewf, k, (p, firm), form, page)
+/// What a channel of the card in `slot` of the first station holds: data point, text and field device.
+fn used(w: &Workspace, slot: u16, channel: &str) -> Option<(String, String, String)> {
+    let o = kxcore::plc::overview(w);
+    let m = o.stations[0].slots.iter().find(|s| s.slot == slot)?.module.as_ref()?;
+    m.channels.iter().find(|c| c.name == channel)?.uses.first().map(|u| (u.dp.clone(), u.text.clone(), u.device.clone()))
 }
 
 #[test]
-fn the_plc_commands_are_the_same_on_both_stores_with_undo() {
+fn the_plc_commands_change_the_plc_and_each_is_one_undo_step() {
     let _einst = kxcore::settings::SettingsHere::enter();
-    let (mut ewf, mut k, _p, _form, page) = pair("commands");
+    let (mut w, _firm_project, _firm, _form, page, _) = built("commands");
     let pages = [page, 990, 991, 992];
-    let start = state(&ewf, &pages);
-    assert_same(&start, &state(&k, &pages), "the copy starts the same");
-    assert_eq!(ewf.doc.plc_record(), k.doc.plc_record(), "and holds the same PLC data");
+    let start = state(&w, &pages);
+    let record = w.doc.plc_record();
     let steps: Vec<(&str, String)> = vec![
         ("plc.station", "aktion=aendern;station=1;name=Lüftung;bus=5".into()),
         ("plc.assign", "aktion=zuweisen;station=1;steckplatz=0;kanal=E0;dp=L01.VE21.SM01;geraet=-F1;klasse=DI;text=Störung".into()),
@@ -87,18 +80,27 @@ fn the_plc_commands_are_the_same_on_both_stores_with_undo() {
         ("plc.module", "aktion=entfernen;station=1;steckplatz=2".into()),
     ];
     let mut states = vec![start];
-    for (cmd, arg) in &steps {
-        let arg = Some(arg.as_str()).filter(|a| !a.is_empty());
-        let (a, b) = (exec_arg(&mut ewf, cmd, arg), exec_arg(&mut k, cmd, arg));
-        assert_eq!((a.ok, &a.message), (b.ok, &b.message), "{cmd} {arg:?}");
-        assert!(b.ok, "{cmd} {arg:?}: {}", b.message);
-        let (x, y) = (state(&ewf, &pages), state(&k, &pages));
-        assert_same(&x, &y, &format!("after {cmd} {arg:?}"));
-        assert_eq!(ewf.doc.plc_record(), k.doc.plc_record(), "PLC data after {cmd} {arg:?}");
-        assert_ne!(Some(&x), states.last(), "{cmd} {arg:?} changed something");
+    for (n, (cmd, arg)) in steps.iter().enumerate() {
+        let r = exec_arg(&mut w, cmd, Some(arg.as_str()));
+        assert!(r.ok, "{cmd} {arg}: {}", r.message);
+        let x = state(&w, &pages);
+        assert_ne!(Some(&x), states.last(), "{cmd} {arg} changed something");
+        // what the command did to the PLC
+        let o = kxcore::plc::overview(&w);
+        match n {
+            0 => assert_eq!((o.stations[0].name.as_str(), o.stations[0].bus_addr), ("Lüftung", Some(5))),
+            1 => assert_eq!(used(&w, 0, "E0"), Some(("L01.VE21.SM01".into(), "Störung".into(), "-F1".into()))),
+            2 => assert_eq!(used(&w, 0, "E0").map(|u| u.1), Some("Störung ausgelöst".into())),
+            3 => assert_eq!(used(&w, 0, "E1").map(|u| (u.0, u.1)), Some(("L01.VE21.SM02".into(), "Betrieb".into()))),
+            4 => assert_eq!(used(&w, 0, "E1"), None),
+            5 => assert_eq!(o.stations[0].slots.iter().find(|s| s.slot == 1).and_then(|s| s.module.as_ref()).unwrap().channels.iter().find(|c| c.name == "E0").unwrap().setting.as_deref(), Some("T")),
+            6 => assert_eq!((used(&w, 0, "E0"), used(&w, 2, "E0").map(|u| u.0)), (None, Some("L01.VE21.SM01".into()))),
+            _ => assert!(o.stations[0].slots.iter().find(|s| s.slot == 2).is_none_or(|s| s.module.is_none()), "the card of slot 2 is gone"),
+        }
         states.push(x);
     }
-    // what the command refuses it refuses the same, and nothing changes
+    // what the commands refuse, they refuse with a message, and nothing changes
+    let done = states.last().unwrap().clone();
     for (cmd, arg) in [
         ("plc.setting", "station=1;steckplatz=0;name=abschluss_x.0;wert=geschlossen"),
         ("plc.auto", "station=1"),
@@ -106,58 +108,37 @@ fn the_plc_commands_are_the_same_on_both_stores_with_undo() {
         ("plc.assign", "aktion=zuweisen;station=1;steckplatz=0;kanal=E99;dp=X"),
         ("plc.station", "aktion=aendern;station=1;kopf=PCD9.X"),
     ] {
-        let (a, b) = (exec_arg(&mut ewf, cmd, Some(arg)), exec_arg(&mut k, cmd, Some(arg)));
-        assert_eq!((a.ok, &a.message), (b.ok, &b.message), "{cmd} {arg}");
-        assert!(!b.ok, "{cmd} {arg} is refused");
+        let r = exec_arg(&mut w, cmd, Some(arg));
+        assert!(!r.ok && !r.message.is_empty(), "{cmd} {arg} is refused with a message: {}", r.message);
     }
-    assert_same(&state(&ewf, &pages), &state(&k, &pages), "after the refused commands");
-    // nothing is out of date: the answer is the same and no step is made (the undo below would show one)
-    let (a, b) = (exec_arg(&mut ewf, "plc.refresh", None), exec_arg(&mut k, "plc.refresh", None));
-    assert_eq!((a.ok, &a.message), (b.ok, &b.message));
-    assert_same(&state(&ewf, &pages), &state(&k, &pages), "after the refresh");
+    assert_same(&state(&w, &pages), &done, "after the refused commands");
+    // nothing is out of date: the answer says so and no step is made (the undo below would show one)
+    let r = exec_arg(&mut w, "plc.refresh", None);
+    assert!(r.ok && r.message == "SPS aktuell.", "{}", r.message);
+    assert_same(&state(&w, &pages), &done, "after the refresh");
     for back in (0..steps.len()).rev() {
-        assert!(ewf.undo() && k.undo(), "undo of {}", steps[back].0);
-        assert_eq!(state(&ewf, &pages), states[back], "ewf after undoing {} {}", steps[back].0, steps[back].1);
-        assert_eq!(state(&k, &pages), states[back], "kloxy after undoing {} {}", steps[back].0, steps[back].1);
-        assert_eq!(ewf.doc.plc_record(), k.doc.plc_record(), "PLC data after undoing {}", steps[back].0);
+        assert!(w.undo(), "undo of {}", steps[back].0);
+        assert_same(&state(&w, &pages), &states[back], &format!("after undoing {} {}", steps[back].0, steps[back].1));
     }
+    assert_eq!(w.doc.plc_record(), record, "the PLC data are back");
     for (n, (cmd, _)) in steps.iter().enumerate() {
-        assert!(ewf.redo() && k.redo(), "redo of {cmd}");
-        assert_eq!(state(&ewf, &pages), states[n + 1], "ewf after redoing {cmd}");
-        assert_eq!(state(&k, &pages), states[n + 1], "kloxy after redoing {cmd}");
+        assert!(w.redo(), "redo of {cmd}");
+        assert_same(&state(&w, &pages), &states[n + 1], &format!("after redoing {cmd}"));
     }
 }
 
-/// The PLC state without the tags of the cards: an EWF project numbers by its path rule in the follow-up, a kloxy project
-/// at once.
-fn untagged(w: &Workspace, pages: &[i64]) -> State {
-    let (mut overview, reg, mut shown) = state(w, pages);
-    for station in overview["stations"].as_array_mut().expect("stations") {
-        for slot in station["slots"].as_array_mut().expect("slots") {
-            if let Some(module) = slot["module"].as_object_mut() {
-                module.remove("tag");
-            }
-        }
-    }
-    shown.iter_mut().for_each(|v| v.2.retain(|t| t.0 != "Tag"));
-    (overview, reg, shown)
-}
-
-/// A card page is drawn the same on both stores, one undo step takes it back. The tag of the card differs while an EWF
-/// project has not followed its path rule yet: the kloxy store numbers by the sheet at once.
+/// A card page is drawn, one undo step takes it back; the card is tagged by the sheet at once.
 #[test]
-fn a_card_page_is_drawn_the_same_on_both_stores_with_undo() {
+fn a_card_page_is_drawn_with_undo() {
     let _einst = kxcore::settings::SettingsHere::enter();
-    let (mut ewf, mut k, _p, form, page) = pair("card-page");
+    let (mut w, _p, _firm, form, page, _) = built("card-page");
     let pages = [page, 990, 991, 992];
-    let untagged = |w: &Workspace| untagged(w, &pages);
-    let start = untagged(&k);
-    assert_same(&untagged(&ewf), &start, "the copy starts the same");
+    let start = state(&w, &pages);
     let arg = format!("typ=PCD2.E165;station=1;steckplatz=3;blatt=992;formular={form}");
-    let (a, b) = (exec_arg(&mut ewf, "plc.sheet", Some(&arg)), exec_arg(&mut k, "plc.sheet", Some(&arg)));
-    assert!(a.ok && b.ok, "{} / {}", a.message, b.message);
-    assert_same(&untagged(&ewf), &untagged(&k), "after the card page");
-    assert_ne!(untagged(&k), start);
+    let r = exec_arg(&mut w, "plc.sheet", Some(&arg));
+    assert!(r.ok, "{}", r.message);
+    let done = state(&w, &pages);
+    assert_ne!(done, start);
     let tag = |w: &Workspace| {
         w.doc
             .devices()
@@ -167,95 +148,71 @@ fn a_card_page_is_drawn_the_same_on_both_stores_with_undo() {
             .filter_map(|p| p.device.and_then(|d| w.doc.devices().device(d).map(|d| d.tag.clone())))
             .collect::<Vec<_>>()
     };
-    assert_eq!(tag(&k), vec!["992D1".to_string()]);
-    assert_eq!(tag(&ewf).len(), 1);
-    let done = untagged(&k);
-    for w in [&mut ewf, &mut k] {
-        assert!(w.undo());
-    }
-    assert_same(&untagged(&ewf), &start, "ewf after undo");
-    assert_same(&untagged(&k), &start, "kloxy after undo");
-    for w in [&mut ewf, &mut k] {
-        assert!(w.redo());
-    }
-    assert_same(&untagged(&ewf), &done, "ewf after redo");
-    assert_same(&untagged(&k), &done, "kloxy after redo");
+    assert_eq!(tag(&w), vec!["992D1".to_string()]);
+    assert!(w.undo());
+    assert_same(&state(&w, &pages), &start, "after undo");
+    assert!(w.redo());
+    assert_same(&state(&w, &pages), &done, "after redo");
 }
 
 /// Boxes: linking a selected box, letting go, a new box for a channel by clicking, and jumping to a card.
 #[test]
-fn boxes_are_linked_placed_and_found_the_same_on_both_stores() {
+fn boxes_are_linked_placed_and_found_with_undo() {
     let _einst = kxcore::settings::SettingsHere::enter();
-    let (mut ewf, mut k, _p, _form, page) = pair("boxes");
+    let (mut w, _p, _firm, _form, page, _) = built("boxes");
     let pages = [page, 990, 991];
-    let first = state(&k, &pages);
-    assert_same(&state(&ewf, &pages), &first, "the copy starts the same");
+    let first = state(&w, &pages);
     let box_of = |w: &Workspace| {
         let devs = w.doc.devices();
-        let b = devs.placements().iter().find(|p| p.class == kxmodel::Class::PlcChannel && p.role == kxmodel::Role::Linked && p.page == page).expect("the linked box");
-        w.doc.model(page).unwrap().devices.iter().find(|d| d.placement == Some(b.id)).unwrap().symbol
+        devs.placements().iter().find(|p| p.class == kxmodel::Class::PlcChannel && p.role == kxmodel::Role::Linked && p.page == page).expect("the linked box").id
     };
+    let boxed = |w: &Workspace, channel: usize| native(w).cards.iter().find(|c| c.typ == "PCD2.E110").and_then(|c| c.channels.get(channel)).map(|c| c.boxed.is_some());
+    assert_eq!(boxed(&w, 0), Some(true));
     let mut states = vec![first];
-    let run = |ewf: &mut Workspace, k: &mut Workspace, cmd: &str, arg: &str, select: bool| {
-        for w in [&mut *ewf, &mut *k] {
-            if select {
-                let sym = box_of(w);
-                w.select_ids(page, [sym]);
-            }
-        }
-        let (a, b) = (exec_arg(ewf, cmd, Some(arg)), exec_arg(k, cmd, Some(arg)));
-        assert_eq!((a.ok, &a.message), (b.ok, &b.message), "{cmd} {arg}");
-        assert!(b.ok, "{cmd} {arg}: {}", b.message);
-        let (x, y) = (state(ewf, &pages), state(k, &pages));
-        assert_same(&x, &y, &format!("after {cmd} {arg}"));
-        assert_eq!(ewf.doc.plc_record(), k.doc.plc_record(), "PLC data after {cmd} {arg}");
-        (x, y)
+    let run = |w: &mut Workspace, cmd: &str, arg: &str| {
+        let b = box_of(w);
+        select_placement(w, page, b);
+        let r = exec_arg(w, cmd, Some(arg).filter(|a| !a.is_empty()));
+        assert!(r.ok, "{cmd} {arg}: {}", r.message);
+        state(w, &pages)
     };
     // the box lets go of E0 and takes E1
-    let (x, _) = run(&mut ewf, &mut k, "plc.unlink", "", true);
+    let x = run(&mut w, "plc.unlink", "");
     assert_ne!(Some(&x), states.last(), "unlinking changes the drawing");
+    assert_eq!((boxed(&w, 0), boxed(&w, 1)), (Some(false), Some(false)));
     states.push(x);
-    let (x, _) = run(&mut ewf, &mut k, "plc.link", "station=1;steckplatz=0;kanal=E1", true);
+    let x = run(&mut w, "plc.link", "station=1;steckplatz=0;kanal=E1");
     assert_ne!(Some(&x), states.last());
+    assert_eq!((boxed(&w, 0), boxed(&w, 1)), (Some(false), Some(true)));
     states.push(x);
     // a new box for E2: the command hangs it on the pointer, the click places and links it
-    for w in [&mut ewf, &mut k] {
-        let r = exec_arg(w, "plc.place", Some("station=1;steckplatz=0;kanal=E2"));
-        assert!(r.ok, "{}", r.message);
-        for kind in ["move", "down", "up"] {
-            w.input(kxcore::InputEv { kind: kind.into(), page, x: 900.0, y: 300.0, tol: 3.0, shift: false, alt: true, ctrl: false });
-        }
-        w.input(kxcore::InputEv { kind: "cancel".into(), page, x: 900.0, y: 300.0, tol: 3.0, shift: false, alt: false, ctrl: false });
+    let r = exec_arg(&mut w, "plc.place", Some("station=1;steckplatz=0;kanal=E2"));
+    assert!(r.ok, "{}", r.message);
+    for kind in ["move", "down", "up"] {
+        w.input(kxcore::InputEv { kind: kind.into(), page, x: 900.0, y: 300.0, tol: 3.0, shift: false, alt: true, ctrl: false });
     }
-    let (x, y) = (state(&ewf, &pages), state(&k, &pages));
-    assert_same(&x, &y, "after the click");
+    w.input(kxcore::InputEv { kind: "cancel".into(), page, x: 900.0, y: 300.0, tol: 3.0, shift: false, alt: false, ctrl: false });
+    let x = state(&w, &pages);
     assert_ne!(Some(&x), states.last(), "the click places a box");
-    assert_eq!(ewf.doc.plc_record(), k.doc.plc_record());
+    assert_eq!(boxed(&w, 2), Some(true));
     states.push(x);
     // a card is found: its card page is shown
-    let (a, b) = (exec_arg(&mut ewf, "plc.place", Some("station=1;steckplatz=1")), exec_arg(&mut k, "plc.place", Some("station=1;steckplatz=1")));
-    assert_eq!((a.ok, &a.message), (b.ok, &b.message));
-    assert!(b.ok && b.message.starts_with("/991."), "{}", b.message);
+    let r = exec_arg(&mut w, "plc.place", Some("station=1;steckplatz=1"));
+    assert!(r.ok && r.message.starts_with("/991."), "{}", r.message);
     for back in (0..states.len() - 1).rev() {
-        assert!(ewf.undo() && k.undo());
-        assert_same(&state(&ewf, &pages), &states[back], &format!("ewf back to {back}"));
-        assert_same(&state(&k, &pages), &states[back], &format!("kloxy back to {back}"));
+        assert!(w.undo());
+        assert_same(&state(&w, &pages), &states[back], &format!("back to {back}"));
     }
 }
 
-/// A station is drawn by placing its CPU, the holder and the cards follow, on a kloxy project as on EWF.
+/// A station is drawn by placing its CPU, the holder and the cards follow.
 #[test]
-fn a_station_is_drawn_the_same_on_both_stores_with_undo() {
+fn a_station_is_drawn_with_undo() {
     let _einst = kxcore::settings::SettingsHere::enter();
-    let (mut ewf, p, _firm, page, form) = open_sample("station");
-    assert!(exec(&mut ewf, "file.save").ok);
-    assert!(exec(&mut ewf, "file.tokloxy").ok);
-    let mut k = Workspace::open(&p.path().with_extension("kxs"));
-    assert!(k.doc.kloxy.is_some(), "{:?}", k.doc.error);
-    kxcore::plc::ensure_symbols_now(&mut k);
+    let (mut w, _p, _firm, page, form) = open_sample("station");
     let pages = [page, 990];
-    let start = state(&k, &pages);
-    assert_same(&state(&ewf, &pages), &start, "the copy starts the same");
+    let before = kxcore::plc::overview(&w).stations.len();
+    let start = state(&w, &pages);
     let click = |w: &mut Workspace, x: f64, y: f64| {
         w.set_view_page(page);
         for kind in ["move", "down", "up"] {
@@ -265,153 +222,125 @@ fn a_station_is_drawn_the_same_on_both_stores_with_undo() {
     };
     let mut states = vec![start];
     for (cmd, arg, at) in [("plc.station", "aktion=neu;kopf=PCD2.M4560".to_string(), [300.0, 600.0]), ("plc.card", "typ=PCD2.C1000".to_string(), [300.0, 400.0])] {
-        for w in [&mut ewf, &mut k] {
-            w.set_view_page(page);
-            let r = exec_arg(w, cmd, Some(&arg));
-            assert!(r.ok, "{cmd}: {}", r.message);
-            click(w, at[0], at[1]);
-        }
-        let (x, y) = (state(&ewf, &pages), state(&k, &pages));
-        assert_same(&x, &y, &format!("after {cmd}"));
-        assert_eq!(ewf.doc.plc_record(), k.doc.plc_record(), "PLC data after {cmd}");
+        w.set_view_page(page);
+        let r = exec_arg(&mut w, cmd, Some(&arg));
+        assert!(r.ok, "{cmd}: {}", r.message);
+        click(&mut w, at[0], at[1]);
+        let x = state(&w, &pages);
         assert_ne!(Some(&x), states.last(), "{cmd} placed something");
         states.push(x);
     }
+    let o = kxcore::plc::overview(&w);
+    assert_eq!((o.stations.len(), o.stations[0].holders.clone()), (before + 1, vec!["PCD2.C1000".to_string()]));
     let arg = format!("typ=PCD2.E110;station=1;steckplatz=3;blatt=990;formular={form}");
-    let (a, b) = (exec_arg(&mut ewf, "plc.module", Some(&arg)), exec_arg(&mut k, "plc.module", Some(&arg)));
-    assert_eq!((a.ok, &a.message), (b.ok, &b.message));
-    assert!(b.ok, "{}", b.message);
-    // the tag of the card page differs while an EWF project has not followed its path rule
-    let card = |w: &Workspace| {
-        kxcore::plc::overview(w)
-            .stations
-            .iter()
-            .find(|s| s.id == 1)
-            .and_then(|s| s.slots.iter().find(|x| x.slot == 3).and_then(|x| x.module.as_ref().map(|m| (m.info.typ.clone(), m.drawn.clone(), m.channels.len()))))
-            .expect("the card in slot 3")
-    };
-    assert_eq!(card(&ewf), card(&k));
-    // a station is its CPU: deleting it in the PLC data is refused on both stores
-    let (a, b) = (exec_arg(&mut ewf, "plc.station", Some("aktion=loeschen;station=1")), exec_arg(&mut k, "plc.station", Some("aktion=loeschen;station=1")));
-    assert_eq!((a.ok, &a.message), (b.ok, &b.message));
-    assert!(!b.ok);
+    let r = exec_arg(&mut w, "plc.module", Some(&arg));
+    assert!(r.ok, "{}", r.message);
+    let o = kxcore::plc::overview(&w);
+    let card = o
+        .stations
+        .iter()
+        .find(|s| s.id == 1)
+        .and_then(|s| s.slots.iter().find(|x| x.slot == 3).and_then(|x| x.module.as_ref().map(|m| (m.info.typ.clone(), m.channels.len()))))
+        .expect("the card in slot 3");
+    assert_eq!(card, ("PCD2.E110".to_string(), 8));
+    // a station is its CPU: deleting it in the PLC data is refused
+    let r = exec_arg(&mut w, "plc.station", Some("aktion=loeschen;station=1"));
+    assert!(!r.ok && !r.message.is_empty(), "{}", r.message);
     // the CPU, the holder and the card page are one step each
     for _ in 0..3 {
-        assert!(ewf.undo() && k.undo());
+        assert!(w.undo());
     }
-    assert_same(&state(&ewf, &pages), &states[0], "ewf after undoing all");
-    assert_same(&state(&k, &pages), &states[0], "kloxy after undoing all");
+    assert_same(&state(&w, &pages), &states[0], "after undoing all");
 }
 
 /// The address of the first free channel of the card in slot 1.
 pub(super) fn free_channel(w: &Workspace) -> String {
-    let nat = kxplant::plc::native::read_model(&w.doc.devices());
+    let nat = native(w);
     nat.cards.iter().find(|c| c.typ == "PCD2.W340").and_then(|c| c.channels.iter().find(|x| x.boxed.is_none())).map(|c| c.address.clone()).expect("a free channel on the analog card")
 }
 
-/// A chain from a principle symbol draws the PLC box, links it with the next free channel and draws the signal core,
-/// the same on both stores; one undo step takes all of it back.
+/// A chain from a principle symbol draws the PLC box, links it with the next free channel and draws the signal core;
+/// one undo step takes all of it back.
 #[test]
-fn a_chain_draws_and_links_the_plc_box_the_same_on_both_stores_with_undo() {
+fn a_chain_draws_and_links_the_plc_box_with_undo() {
     let _einst = kxcore::settings::SettingsHere::enter();
-    let (mut ewf, mut k, _p, _form, page) = pair("chain-box");
+    let (mut w, _p, _firm, _form, page, _) = built("chain-box");
     let pages = [page, 100, 105, 990, 991, 992];
-    let sym = k.doc.model(100).unwrap().devices.iter().find(|d| d.tag().is_empty() && d.placement.is_some()).and_then(|d| d.placement).expect("a principle symbol without a device");
-    let start = state(&k, &pages);
-    assert_same(&state(&ewf, &pages), &start, "the copy starts the same");
-    let paper = ewf.doc.header(105).unwrap().paper;
-    let arg = format!("prinzip=100:{sym};aks=L01.TF11;kanal={};blatt=105;x={};y={}", free_channel(&k), paper[0] + paper[2] * 0.5, paper[1] + paper[3] * 0.5);
-    let (a, b) = (exec_arg(&mut ewf, "pr.chain", Some(&arg)), exec_arg(&mut k, "pr.chain", Some(&arg)));
-    let said = |m: &str| m.split(" Nachgeführt:").next().unwrap_or_default().to_string();
-    assert_eq!((a.ok, said(&a.message)), (b.ok, said(&b.message)));
-    assert!(b.ok && b.message.contains("SPS-Box"), "{}", b.message);
-    assert_same(&state(&ewf, &pages), &state(&k, &pages), "after the chain");
-    assert_eq!(ewf.doc.plc_record(), k.doc.plc_record());
+    let sym = w.doc.model(100).unwrap().devices.iter().find(|d| d.tag().is_empty() && d.placement.is_some()).and_then(|d| d.placement).expect("a principle symbol without a device");
+    let start = state(&w, &pages);
+    let paper = w.doc.header(105).unwrap().paper;
+    let arg = format!("prinzip=100:{sym};aks=L01.TF11;kanal={};blatt=105;x={};y={}", free_channel(&w), paper[0] + paper[2] * 0.5, paper[1] + paper[3] * 0.5);
+    let r = exec_arg(&mut w, "pr.chain", Some(&arg));
+    assert!(r.ok && r.message.contains("SPS-Box"), "{}", r.message);
     let boxed =
         |w: &Workspace| kxcore::plc::overview(w).stations.iter().flat_map(|s| s.slots.iter()).filter_map(|x| x.module.as_ref()).flat_map(|m| m.channels.iter()).filter(|c| !c.drawn.is_empty()).count();
-    assert_eq!((boxed(&ewf), boxed(&k)), (2, 2), "the box of the chain is linked next to the one of the setup");
-    for w in [&mut ewf, &mut k] {
-        assert!(w.undo(), "one undo step");
-    }
-    assert_same(&state(&ewf, &pages), &start, "ewf after undoing the chain");
-    assert_same(&state(&k, &pages), &start, "kloxy after undoing the chain");
+    assert_eq!(boxed(&w), 2, "the box of the chain is linked next to the one of the setup");
+    assert_ne!(state(&w, &pages), start);
+    assert!(w.undo(), "one undo step");
+    assert_same(&state(&w, &pages), &start, "after undoing the chain");
 }
 
-/// The empty fields of the PLC symbols show their grey hints on a kloxy sheet as on its EWF original: the pictures are the
-/// same, and differ from the plain draw list.
+/// The empty fields of the PLC symbols show their grey hints on the sheet: the picture differs from the plain draw list.
 #[test]
-fn the_empty_plc_fields_show_the_same_hints_on_both_stores() {
+fn the_empty_plc_fields_show_their_hints() {
     let _einst = kxcore::settings::SettingsHere::enter();
-    let (mut ewf, mut k, _p, _form, page) = pair("hints");
+    let (mut w, _p, _firm, _form, page, _) = built("hints");
     let mut with_hints = 0;
     for n in [page, 990, 991] {
         let plain = {
-            let (items, header) = (k.doc.page_items(n), k.doc.header(n).unwrap());
+            let (items, header) = (w.doc.page_items(n), w.doc.header(n).unwrap());
             kxrender::picture::page_picture(&header, &items, vec![])
         };
-        let shown = k.doc.page_bytes(n).0;
-        assert_eq!(ewf.doc.page_bytes(n).0, shown, "sheet {n} reads the same on both stores");
+        let shown = w.doc.page_bytes(n).0;
         with_hints += usize::from(plain != shown);
     }
     assert!(with_hints > 0, "an empty field of a card or box has its hint");
 }
 
 /// Without class and signal, `plc.assign` takes both from the data point of the plant model, which a kloxy project
-/// keeps in its own file: the demands and the assignment are the same on both stores.
+/// keeps in its own file.
 #[test]
-fn a_data_point_takes_its_class_from_the_plant_model_on_both_stores() {
+fn a_data_point_takes_its_class_from_the_plant_model() {
     let _einst = kxcore::settings::SettingsHere::enter();
-    let (mut ewf, mut k, _p, _form, page) = pair("demands");
+    let (mut w, _p, _firm, _form, _page, _) = built("demands");
     let temp = kxtest::Temp::new("plc-demands-catalog");
     let dir = temp.join("katalog");
     kxcatalog::Catalog::init_with_seed(&dir, &kxcatalog::Author("Test".into())).expect("start catalog");
     kxcore::settings::update(&serde_json::json!({ "paths": { "catalog_dir": dir.display().to_string() } })).expect("catalog folder");
     // a unit of the catalog needs channels for its data points
-    let unit = "typ=PU;name=Pumpe Nord;anlage=L01;blatt=105;spalte=2";
-    let (a, b) = (exec_arg(&mut ewf, "pr.aggregate", Some(unit)), exec_arg(&mut k, "pr.aggregate", Some(unit)));
-    assert!(a.ok && b.ok, "{} / {}", a.message, b.message);
-    let demands = kxcore::plc::demands(&k);
+    let r = exec_arg(&mut w, "pr.aggregate", Some("typ=PU;name=Pumpe Nord;anlage=L01;blatt=105;spalte=2"));
+    assert!(r.ok, "{}", r.message);
+    let demands = kxcore::plc::demands(&w);
     assert!(!demands.is_empty(), "the sample plant has data points that need a channel");
-    assert_eq!(format!("{:?}", kxcore::plc::demands(&ewf)), format!("{demands:?}"));
     let di = demands.iter().find(|d| format!("{:?}", d.class) == "Di").expect("a digital input data point");
     let arg = format!("aktion=zuweisen;station=1;steckplatz=0;kanal=E1;dp={}", di.dp);
-    let (a, b) = (exec_arg(&mut ewf, "plc.assign", Some(&arg)), exec_arg(&mut k, "plc.assign", Some(&arg)));
-    assert_eq!((a.ok, &a.message), (b.ok, &b.message));
-    assert!(b.ok, "{}", b.message);
-    let uses = |w: &Workspace| format!("{:?}", w.doc.plc_record().uses);
-    assert_eq!(uses(&ewf), uses(&k));
-    assert!(uses(&k).contains(&format!("device: {:?}", di.device)), "the device of the data point is the one of the plant model: {}", uses(&k));
-    let pages = [page, 990, 991];
-    assert_same(&state(&ewf, &pages), &state(&k, &pages), "after assigning by the plant model");
+    let r = exec_arg(&mut w, "plc.assign", Some(&arg));
+    assert!(r.ok, "{}", r.message);
+    let uses = format!("{:?}", w.doc.plc_record().uses);
+    assert!(uses.contains(&format!("device: {:?}", di.device)), "the device of the data point is the one of the plant model: {uses}");
+    assert_eq!(used(&w, 0, "E1").map(|u| u.0), Some(di.dp.clone()));
 }
 
-/// Moving a card into another column renames it by the path rule on either store; the PLC data stay with their cards and
-/// boxes (a placement keeps its id on a kloxy project, so nothing is renumbered there), and the undo gives the same.
+/// Moving a card into another column renames it by the path rule; the PLC data stay with their cards and boxes (a
+/// placement keeps its id, so nothing is renumbered), and the undo gives the same.
 #[test]
-fn the_plc_data_stay_with_their_symbols_when_the_path_rule_renames_on_both_stores() {
+fn the_plc_data_stay_with_their_symbols_when_the_path_rule_renames() {
     let _einst = kxcore::settings::SettingsHere::enter();
-    let (mut ewf, mut k, _p, _form, page) = pair("rename");
+    let (mut w, _p, _firm, _form, page, _) = built("rename");
     let pages = [page, 990, 991, 992];
-    let start = untagged(&k, &pages);
-    let record = k.doc.plc_record();
+    let start = state(&w, &pages);
+    let record = w.doc.plc_record();
     let tags = |w: &Workspace| w.doc.devices().devices().iter().map(|d| d.tag.clone()).collect::<Vec<_>>();
-    let before = tags(&k);
-    for w in [&mut ewf, &mut k] {
-        // the card of slot 1 moves one column to the right
-        let element = w.doc.model(991).unwrap().devices.iter().find(|d| d.class == kxmodel::Class::PlcModule && d.role == kxmodel::Role::Main).map(|d| d.symbol).expect("the card");
-        let sheet = w.doc.sheet_id(991).unwrap();
-        w.doc.edit(991, |s| s.apply(&kxmodel::edit::Edit::Move { sheet, ids: vec![element], by: [40.0, 0.0], wires: kxmodel::edit::Wires::Stay }).map(|_| ())).expect("moved");
-        w.follow_pending();
-    }
-    assert_ne!(tags(&k), before, "the rule renamed devices");
-    assert_eq!(tags(&ewf), tags(&k), "the same names on both stores");
-    assert_same(&untagged(&ewf, &pages), &untagged(&k, &pages), "after the move");
-    assert_eq!((ewf.doc.plc_record(), k.doc.plc_record()), (record.clone(), record), "the PLC data keep their symbols");
-    for w in [&mut ewf, &mut k] {
-        assert!(w.undo());
-        w.follow_pending();
-    }
-    assert_same(&untagged(&ewf, &pages), &start, "ewf after undo");
-    assert_same(&untagged(&k, &pages), &start, "kloxy after undo");
-    assert_eq!(tags(&k), before);
+    let before = tags(&w);
+    // the card of slot 1 moves one column to the right
+    let card = native(&w).cards.iter().find(|c| c.page == 991).map(|c| c.sym).expect("the card");
+    let (sheet, element) = (w.doc.sheet_id(991).unwrap(), element_of(&w, 991, card));
+    w.doc.edit(991, |s| s.apply(&kxmodel::edit::Edit::Move { sheet, ids: vec![element], by: [40.0, 0.0], wires: kxmodel::edit::Wires::Stay }).map(|_| ())).expect("moved");
+    w.follow_pending();
+    assert_ne!(tags(&w), before, "the rule renamed devices");
+    assert_eq!(w.doc.plc_record(), record, "the PLC data keep their symbols");
+    assert!(w.undo());
+    w.follow_pending();
+    assert_same(&state(&w, &pages), &start, "after undo");
+    assert_eq!(tags(&w), before);
 }

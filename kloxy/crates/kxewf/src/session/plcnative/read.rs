@@ -143,6 +143,18 @@ impl Session {
         let mut devices = Vec::new();
         let mut boxes: HashMap<i64, NatBox> = HashMap::new();
         let mut rows: Vec<(i64, NatChannel)> = Vec::new();
+        // type in the `Sym` record, else on the symbol on the sheet (set from the library)
+        let typ_of = |r: &Record, id: i64| {
+            Some(field(r, "typ")).filter(|t| !t.is_empty()).or_else(|| {
+                let d = self.doc(page_of(r))?;
+                d.objects
+                    .iter()
+                    .find(|o| o.raw_kind() == "Symb" && o.raw_int("sym") == Some(id))
+                    .and_then(|o| o.rec.get_str("typ"))
+                    .map(|t| t.trim().to_string())
+                    .filter(|t| !t.is_empty() && !t.starts_with('<'))
+            })
+        };
         for r in p.symbols() {
             let kind = kind_of(r);
             let id = rec_index(r);
@@ -151,7 +163,7 @@ impl Session {
                 cards.push(NatCard {
                     sym: crate::devices::placement_id(id),
                     tag: tag_of(p, r),
-                    typ: field(r, "typ"),
+                    typ: typ_of(r, id).unwrap_or_default(),
                     name: field(r, "name"),
                     page: page_of(r),
                     lage: field(r, "lage"),
@@ -176,16 +188,7 @@ impl Session {
             } else if kind.starts_with("LAbb_") {
                 boxes.insert(id, NatBox { sym: crate::devices::placement_id(id), page: page_of(r), lage: field(r, "lage"), name: field(r, "name"), stale: Vec::new() });
             } else if kind.starts_with('M') {
-                // type in the `Sym` record, else on the symbol on the sheet (set from the library)
-                let typ = Some(field(r, "typ")).filter(|t| !t.is_empty()).or_else(|| {
-                    let d = self.doc(page_of(r))?;
-                    d.objects
-                        .iter()
-                        .find(|o| o.raw_kind() == "Symb" && o.raw_int("sym") == Some(id))
-                        .and_then(|o| o.rec.get_str("typ"))
-                        .map(|t| t.trim().to_string())
-                        .filter(|t| !t.is_empty() && !t.starts_with('<'))
-                });
+                let typ = typ_of(r, id);
                 if let Some(typ) = typ {
                     devices.push(NatDevice { sym: crate::devices::placement_id(id), kind, tag: tag_of(p, r), typ, page: page_of(r), lage: field(r, "lage") });
                 }
