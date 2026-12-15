@@ -73,14 +73,20 @@ const SIDECAR_FILE: &str = "projekt.json";
 /// The hash of the main file and of every page file of the EWF project at `ewf`, by file name, and of the file of its
 /// locks beside it when there is one.
 pub fn hash_files(ewf: &Path) -> Result<BTreeMap<String, String>, String> {
-    let rd = std::fs::read_dir(ewf).map_err(|e| format!("{}: {e}", ewf.display()))?;
     let mut out = BTreeMap::new();
-    for e in rd.flatten() {
-        let name = e.file_name().to_string_lossy().to_string();
-        let ext = e.path().extension().map(|x| x.to_string_lossy().to_ascii_lowercase());
-        if e.path().is_file() && matches!(ext.as_deref(), Some("ewm" | "ewd")) {
-            let bytes = std::fs::read(e.path()).map_err(|err| format!("{}: {err}", e.path().display()))?;
-            out.insert(name, hash(&bytes));
+    if ewf.is_file() {
+        // a sheet file of its own
+        let bytes = std::fs::read(ewf).map_err(|e| format!("{}: {e}", ewf.display()))?;
+        out.insert(ewf.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default(), hash(&bytes));
+    } else {
+        let rd = std::fs::read_dir(ewf).map_err(|e| format!("{}: {e}", ewf.display()))?;
+        for e in rd.flatten() {
+            let name = e.file_name().to_string_lossy().to_string();
+            let ext = e.path().extension().map(|x| x.to_string_lossy().to_ascii_lowercase());
+            if e.path().is_file() && matches!(ext.as_deref(), Some("ewm" | "ewd")) {
+                let bytes = std::fs::read(e.path()).map_err(|err| format!("{}: {err}", e.path().display()))?;
+                out.insert(name, hash(&bytes));
+            }
         }
     }
     if let Ok(bytes) = std::fs::read(kxsdk::editing::locks::locks_path(ewf)) {
@@ -203,6 +209,27 @@ pub fn open_twin(ewf: &Path, lookup: Option<SymbolLookupFn>) -> Result<Twin, Str
         link.write(&kxs)?;
     }
     Ok(Twin { project, kxs, link, state })
+}
+
+/// Opens the sheet file `ewd` (a page of its own, no project) as a kloxy project of one sheet in a working folder of its
+/// own, the twin of the file: [`write_back`] writes it into the file. The sheet keeps the number 0 it has as a file.
+pub fn open_sheet_twin(ewd: &Path, lookup: Option<SymbolLookupFn>) -> Result<Twin, String> {
+    let ewd = std::path::absolute(ewd).map_err(|e| format!("{}: {e}", ewd.display()))?;
+    let mut s = Session::open(&ewd).map_err(|e| format!("{}: {e}", ewd.display()))?;
+    let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
+    let name = ewd.file_stem().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| "Blatt".into());
+    let kxs = std::env::temp_dir().join("kloxy-blaetter").join(format!("{name}-{}-{stamp}.kxs", std::process::id()));
+    std::fs::create_dir_all(kxs.parent().unwrap_or(&kxs)).map_err(|e| format!("{}: {e}", kxs.display()))?;
+    super::write_kxs(&mut s, &kxs)?;
+    let mut project = super::open_kxs(&kxs, lookup)?;
+    let mut link = EwfLink::new(&ewd, IdMap::identity(&mut project))?;
+    // the folder of the twin is elsewhere: the link names the file whole
+    link.ewf = ewd.to_string_lossy().to_string();
+    link.twin_hashes = hash_twin(&kxs);
+    link.ewf_prints = fingerprints(&mut s);
+    link.wide = WidePrints::of(&project);
+    link.write(&kxs)?;
+    Ok(Twin { project, kxs, link, state: TwinState::Made })
 }
 
 /// What writing the twin back into the EWF project did.

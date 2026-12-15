@@ -92,6 +92,8 @@ type LookMap = HashMap<ElementId, Appearance>;
 /// of every sheet, the register. Empty when the target reads like the source.
 pub fn differences<S: SyncStore, T: SyncStore>(source: &mut S, target: &mut T, map: &IdMap) -> Vec<Difference> {
     let mut o = Out { sheet: None, list: Vec::new() };
+    // a target without a register (a sheet file of its own) has no placements to compare
+    let registered = !target.devices().placements().is_empty();
     let tgt: Vec<(i64, SheetId)> = target.sheets().iter().filter_map(|i| target.open_sheet(i.number).map(|id| (i.number, id))).collect();
     for info in source.sheets() {
         o.sheet = Some(info.number);
@@ -113,7 +115,7 @@ pub fn differences<S: SyncStore, T: SyncStore>(source: &mut S, target: &mut T, m
             }
         }
         if let (Some(a), Some(b)) = (source.sheet(sid), target.sheet(link.target)) {
-            sheet(&mut o, &a, &source.appearances(sid), &b, &target.appearances(link.target), link, &map.placements);
+            sheet(&mut o, &a, &source.appearances(sid), &b, &target.appearances(link.target), link, registered.then_some(&map.placements));
         }
     }
     o.sheet = None;
@@ -141,7 +143,7 @@ fn locks(o: &mut Out, a: &Sheet, b: &Sheet, link: &SheetLink) {
     }
 }
 
-fn sheet(o: &mut Out, a: &Sheet, la: &LookMap, b: &Sheet, lb: &LookMap, link: &SheetLink, pm: &super::Pairs<PlacementId>) {
+fn sheet(o: &mut Out, a: &Sheet, la: &LookMap, b: &Sheet, lb: &LookMap, link: &SheetLink, pm: Option<&super::Pairs<PlacementId>>) {
     let target = |id: ElementId| link.elements.to_target(id);
     devices(o, a, la, b, lb, link, pm);
     locks(o, a, b, link);
@@ -301,7 +303,7 @@ fn attributes(o: &mut Out, a: &Sheet, b: &Sheet, link: &SheetLink) {
     }
 }
 
-fn devices(o: &mut Out, a: &Sheet, la: &LookMap, b: &Sheet, lb: &LookMap, link: &SheetLink, pm: &super::Pairs<PlacementId>) {
+fn devices(o: &mut Out, a: &Sheet, la: &LookMap, b: &Sheet, lb: &LookMap, link: &SheetLink, pm: Option<&super::Pairs<PlacementId>>) {
     for d in &a.devices {
         let tag = d.tag();
         let Some(td) = link.elements.to_target(d.id).and_then(|t| b.devices.iter().find(|x| x.id == t)) else {
@@ -322,7 +324,7 @@ fn devices(o: &mut Out, a: &Sheet, la: &LookMap, b: &Sheet, lb: &LookMap, link: 
         if d.article.trim() != td.article.trim() {
             o.add(DifferenceKind::Article, Some(d.id), format!("Gerät {tag} hat den Artikel «{}», im Ziel «{}».", d.article, td.article));
         }
-        if let Some(sp) = d.placement {
+        if let (Some(sp), Some(pm)) = (d.placement, pm) {
             if pm.to_target(sp) != td.placement {
                 o.add(DifferenceKind::Placement, Some(d.id), format!("Gerät {tag}: die Platzierung im Register ist nicht die der Zuordnung."));
             }

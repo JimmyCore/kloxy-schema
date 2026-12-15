@@ -33,7 +33,7 @@ pub use reread::{reread, resolve, Choice, Conflict, Reread, SheetChange, Taken};
 pub use symbol::{read_symbol, write_symbol};
 pub use template::{template_from_ewd, template_from_sheet, template_of, template_to_ewd};
 pub use to_ewf::{folder_to_ewf, to_ewf};
-pub use twin::{hash_files, hash_twin, losses, open_twin, terminal_plan_stale, twin_path, write_back, write_back_with, EwfLink, Twin, TwinState, WriteBack, LINK_FILE};
+pub use twin::{hash_files, hash_twin, losses, open_sheet_twin, open_twin, terminal_plan_stale, twin_path, write_back, write_back_with, EwfLink, Twin, TwinState, WriteBack, LINK_FILE};
 pub use wide::{logo_of, logo_rec, received_of, received_rec, WidePrints};
 
 /// Counts of things lost on a sheet, by German description.
