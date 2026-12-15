@@ -165,7 +165,6 @@ fn project_numbering_is_persisted_in_the_project_settings_and_masked_by_the_comp
     w.doc.std_save(std, "Projektwahl zulassen").unwrap();
     assert_eq!(w.doc.terminal_numbering().unwrap().effective.value, TerminalInsert::Between);
 
-    kxcore::settings::update(&serde_json::json!({ "sheet": { "work_on_kloxy": true } })).unwrap();
     let mut twin = Workspace::open(sample.path());
     assert!(twin.doc.twin.is_some(), "{:?}", twin.doc.open_notice);
     assert_eq!(twin.doc.kloxy.as_ref().unwrap().terminal_insert, TerminalInsert::Between);

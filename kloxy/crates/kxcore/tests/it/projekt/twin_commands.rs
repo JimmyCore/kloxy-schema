@@ -1,7 +1,7 @@
 //! Commands on the kloxy twin of an EWF project: written back with the project, the EWF files read as after the same
 //! command on the EWF project itself.
 
-use super::twin::{changed, snapshot, switch, switch_in_firm};
+use super::twin::{changed, open_as, snapshot};
 use kxcore::settings::SettingsHere;
 use kxcore::{exec, exec_arg, CommandOut, Workspace};
 use kxmodel::{Class, ElementId, P};
@@ -17,18 +17,7 @@ fn after(tag: &str, twin: bool, run: impl FnOnce(&mut Workspace) -> CommandOut) 
 
 /// As [`after`], on a project that is already there.
 pub(crate) fn after_in(p: &kxtest::Projekt, twin: bool, run: impl FnOnce(&mut Workspace) -> CommandOut) -> (BTreeMap<String, Vec<u8>>, CommandOut) {
-    switch(twin);
-    after_switched(p, twin, run)
-}
-
-/// As [`after_in`] in the company folder of the thread, which the switch would drop.
-pub(crate) fn after_in_firm(p: &kxtest::Projekt, twin: bool, run: impl FnOnce(&mut Workspace) -> CommandOut) -> (BTreeMap<String, Vec<u8>>, CommandOut) {
-    let _firm = switch_in_firm(twin);
-    after_switched(p, twin, run)
-}
-
-fn after_switched(p: &kxtest::Projekt, twin: bool, run: impl FnOnce(&mut Workspace) -> CommandOut) -> (BTreeMap<String, Vec<u8>>, CommandOut) {
-    let mut w = Workspace::open(p.path());
+    let mut w = open_as(twin, p.path());
     assert_eq!(w.doc.twin.is_some(), twin, "{:?}", w.info().error);
     let r = run(&mut w);
     assert!(r.ok, "{}", r.message);
@@ -78,23 +67,7 @@ pub(super) fn without_preview(bytes: &[u8]) -> Vec<u8> {
 
 /// The same command on the EWF project and on its twin leaves the same EWF files.
 fn same_files(tag: &str, run: impl Fn(&mut Workspace) -> CommandOut) -> (CommandOut, CommandOut) {
-    same_files_with(tag, false, run)
-}
-
-/// [`same_files`] for a test that works in a company folder of its own: the thread keeps it across the switch.
-fn same_files_in_firm(tag: &str, run: impl Fn(&mut Workspace) -> CommandOut) -> (CommandOut, CommandOut) {
-    same_files_with(tag, true, run)
-}
-
-fn same_files_with(tag: &str, in_firm: bool, run: impl Fn(&mut Workspace) -> CommandOut) -> (CommandOut, CommandOut) {
-    let go = |tag: String, twin: bool| {
-        let p = kxtest::Projekt::mehrzweckhalle(&tag);
-        if in_firm {
-            after_in_firm(&p, twin, &run)
-        } else {
-            after_in(&p, twin, &run)
-        }
-    };
+    let go = |tag: String, twin: bool| after_in(&kxtest::Projekt::mehrzweckhalle(&tag), twin, &run);
     let (ewf, a) = go(format!("{tag}-ewf"), false);
     let (twin, b) = go(format!("{tag}-twin"), true);
     assert_eq!(changed(&ewf, &twin), Vec::<String>::new(), "the EWF files differ");
@@ -188,7 +161,6 @@ fn the_terminal_plan_follows_the_wiring_when_the_twin_is_written_back() {
 #[test]
 fn the_ported_commands_answer_on_a_twin_without_a_project_change_when_nothing_is_to_do() {
     let _settings = SettingsHere::enter();
-    switch(true);
     let p = kxtest::Projekt::mehrzweckhalle("twin-quiet");
     let mut w = Workspace::open(p.path());
     w.view.set_sel_page(PAGE);
@@ -235,9 +207,8 @@ fn a_project_attribute_without_a_field_is_written_to_the_sidecar_as_ewf_writes_i
     use kxsdk::project::sidecar::{sidecar_path, Attribute, KProject, Target};
     let _settings = SettingsHere::enter();
     let run = |tag: &str, twin: bool| {
-        switch(twin);
         let p = kxtest::Projekt::mehrzweckhalle(tag);
-        let mut w = Workspace::open(p.path());
+        let mut w = open_as(twin, p.path());
         let mut rows = w.project_data().attributes.clone();
         rows.iter_mut().find(|a| a.label == "Projektnummer").expect("the number").value = "P-78".into();
         rows.push(Attribute { label: "Bauherr".into(), value: "Gemeinde".into(), target: Target::None });
@@ -259,14 +230,14 @@ fn the_company_logo_is_written_back_as_ewf_writes_it() {
     let mut profile = kxsdk::standard::company::CompanyProfile { logo_lines: vec!["Muster AG".into(), "Haustechnik".into()], logo_size: 20.0, ..Default::default() };
     profile.save(firm.path()).expect("profile saved");
     let apply = |w: &mut Workspace| exec_arg(w, "proj.company", Some("anwenden"));
-    let (a, b) = same_files_in_firm("twin-logo-text", apply);
+    let (a, b) = same_files("twin-logo-text", apply);
     assert!(a.ok && b.ok && a.message == b.message, "{} / {}", a.message, b.message);
     // a picture
     let raster = kxewf::image::Raster { w: 4, h: 2, rgba: (0..8).flat_map(|i| [i * 30, 120, 200, 255]).collect() };
     std::fs::write(firm.path().join("Logo.png"), kxewf::image::encode_png(&raster)).unwrap();
     profile.logo_image = Some("Logo.png".into());
     profile.save(firm.path()).expect("profile saved");
-    let (a, b) = same_files_in_firm("twin-logo-picture", apply);
+    let (a, b) = same_files("twin-logo-picture", apply);
     assert!(a.ok && b.ok, "{} / {}", a.message, b.message);
 }
 
@@ -367,7 +338,7 @@ fn a_picture_logo_replaced_by_no_logo_is_written_back_as_ewf_writes_it() {
     let _firm = kxcore::projdata::CompanyDirHere::enter(firm.path());
     let raster = kxewf::image::Raster { w: 4, h: 2, rgba: (0..8).flat_map(|i| [i * 30, 120, 200, 255]).collect() };
     std::fs::write(firm.path().join("Logo.png"), kxewf::image::encode_png(&raster)).unwrap();
-    let (a, b) = same_files_in_firm("twin-logo-none", |w| {
+    let (a, b) = same_files("twin-logo-none", |w| {
         let picture = kxsdk::standard::company::CompanyProfile { logo_image: Some("Logo.png".into()), ..Default::default() };
         picture.save(firm.path()).expect("profile saved");
         assert!(exec_arg(w, "proj.company", Some("anwenden")).ok);

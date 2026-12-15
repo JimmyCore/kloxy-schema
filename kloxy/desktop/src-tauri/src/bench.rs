@@ -13,8 +13,7 @@ pub struct Bench(pub Option<PathBuf>);
 pub async fn bench_target(core: State<'_, CoreHandle>, page: i64) -> Result<Option<[f64; 2]>, String> {
     core.call(move |c| {
         let items = c.doc.page_items(page);
-        let s = c.doc.session.as_ref()?;
-        let m = s.model(page)?;
+        let m = c.doc.model(page)?;
         for d in m.devices.iter().filter(|d| !d.pins.is_empty()) {
             for it in items.iter() {
                 if let (Some(o), kxewf::draw::Prim::Path { pts, .. }) = (it.obj, &it.prim) {

@@ -97,7 +97,6 @@ fn a_bad_input_changes_nothing_on_a_kloxy_project() {
 #[test]
 fn the_header_record_of_a_kloxy_project_survives_saving() {
     let _settings = settings::SettingsHere::enter();
-    settings::update(&json!({ "sheet": { "work_on_kloxy": true } })).expect("settings");
     let p = kxtest::Projekt::mehrzweckhalle("kopf-save");
     let mut w = Workspace::open(p.path());
     assert!(w.doc.kloxy.is_some());

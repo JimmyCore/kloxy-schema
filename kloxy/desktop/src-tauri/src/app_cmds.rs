@@ -3,6 +3,7 @@
 use crate::kern::CoreHandle;
 use kxcore::symbols::SymHit;
 use kxcore::{CommandOut, InputEv, Inspect, WorkspaceInfo};
+use kxsdk::plant::numbering::Numbered;
 use tauri::ipc::Response;
 use tauri::State;
 
@@ -50,17 +51,13 @@ pub async fn choices(core: State<'_, CoreHandle>, kind: String, query: Option<St
             v
         }
         "macro" => insert::ewd_files(&insert::macro_dir()).iter().map(|p| Choice { arg: stem(p), label: stem(p), hint: "Makro".into() }).collect(),
-        "strip" => {
-            core.call(|c| c.doc.session.as_ref().map(|s| s.strips("Kle_X")).unwrap_or_default()).await?.into_iter().map(|(_, t)| Choice { arg: t.clone(), label: t, hint: String::new() }).collect()
-        }
+        "strip" => core.call(|c| c.doc.strip_tags(Numbered::Terminals)).await?.into_iter().map(|t| Choice { arg: t.clone(), label: t, hint: String::new() }).collect(),
         "termstrip" => {
             let q = query.unwrap_or_default();
             core.call(move |c| c.terminal_strip_choices(&q)).await?.into_iter().map(|(arg, label, hint)| Choice { arg, label, hint }).collect()
         }
         "twin" => core.call(|c| c.twin_conflict_choices()).await?.into_iter().map(|(arg, label, hint)| Choice { arg, label, hint }).collect(),
-        "cable" => {
-            core.call(|c| c.doc.session.as_ref().map(|s| s.strips("Kab_W")).unwrap_or_default()).await?.into_iter().map(|(_, t)| Choice { arg: t.clone(), label: t, hint: String::new() }).collect()
-        }
+        "cable" => core.call(|c| c.doc.strip_tags(Numbered::Cores)).await?.into_iter().map(|t| Choice { arg: t.clone(), label: t, hint: String::new() }).collect(),
         "swap" => {
             let q = query.unwrap_or_default();
             core.call(move |c| insert::swap_candidates(c, &q, false, 60)).await?.into_iter().map(|s| Choice { arg: s.id, label: s.name, hint: format!("{} · {}", s.group, s.kind) }).collect()
@@ -264,7 +261,7 @@ pub async fn field_devices(core: State<'_, CoreHandle>) -> Result<Vec<kxplant::l
 #[tauri::command]
 pub async fn symbols(core: State<'_, CoreHandle>, query: String, page: i64) -> Result<Vec<SymHit>, String> {
     core.call(move |c| {
-        let principle = c.doc.session.as_ref().map(|s| s.is_principle_sheet(page)).unwrap_or(false);
+        let principle = c.doc.is_principle_sheet(page);
         if query.trim().is_empty() {
             c.doc.book.quick(principle)
         } else {

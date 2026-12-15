@@ -103,7 +103,7 @@ fn quantities_are_counted_over_every_schematic_of_the_project_and_on_a_kloxy_sch
     assert!(r.ok, "{}", r.message);
     // the EWF schematic opens again and finds the second one in its project
     drop(w);
-    let mut w = Workspace::open(p.path());
+    let mut w = super::ewf_store(p.path());
     let both = w.offer(id).unwrap();
     assert!(both.notes.is_empty(), "{:?}", both.notes);
     assert_eq!(both.positions[0].quantity_used, devices, "a device drawn twice counts once");

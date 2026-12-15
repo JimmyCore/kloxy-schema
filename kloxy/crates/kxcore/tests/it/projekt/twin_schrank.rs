@@ -1,7 +1,7 @@
 //! The cabinet commands on the kloxy twin of an EWF project: written back with the project, the EWF project reads as after
 //! the same commands on the EWF project itself.
 
-use super::twin::{changed, switch};
+use super::twin::changed;
 use super::twin_commands::after_in;
 use crate::geraete::schrank::{dimension, geometry, shown, PLACE, VIEW_SHEET};
 use kxcore::settings::SettingsHere;
@@ -30,8 +30,7 @@ fn a_cabinet_view_with_its_moves_is_written_back_as_ewf_writes_it() {
     assert_eq!(different, ["0110.ewd"], "{different:?}");
     // the new sheet is written from the kloxy sheet, its form drawn a little differently than the form file does: the saved
     // projects are compared by what they read
-    switch(false);
-    let (mut x, mut y) = (Workspace::open(pe.path()), Workspace::open(pt.path()));
+    let (mut x, mut y) = (Workspace::open_ewf(pe.path()), Workspace::open_ewf(pt.path()));
     assert!(x.doc.twin.is_none() && y.doc.twin.is_none());
     assert_eq!(shown(&mut x), shown(&mut y));
     assert_eq!(geometry(&mut x, VIEW_SHEET), geometry(&mut y, VIEW_SHEET));

@@ -167,7 +167,6 @@ fn the_agent_reads_and_edits_lists_in_its_proposal_and_exports_them() {
 #[test]
 fn the_agent_adds_a_list_sheet_on_a_kloxy_project_as_table_sheets_in_its_proposal() {
     let _einst = kxcore::settings::SettingsHere::enter();
-    crate::projekt::twin::switch(true);
     let p = kxtest::Projekt::mehrzweckhalle("ai-lists-kloxy");
     let _firma = kxcore::projdata::CompanyDirHere::enter(p.firma());
     let mut w = Workspace::open(p.path());

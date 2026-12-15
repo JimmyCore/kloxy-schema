@@ -8,7 +8,6 @@ use kxmodel::form::{DataField, FieldFormat, FieldKey};
 use kxmodel::FormKind;
 use kxproject::addressbook::BookCompany;
 use kxproject::{AttributeDef, Company, Holder, ObjectKind, PartyRole, ValueType};
-use serde_json::json;
 
 const PAGE: i64 = 102;
 
@@ -26,10 +25,9 @@ fn set_key(w: &mut Workspace, field: kxmodel::ElementId, path: &str, format: Fie
 fn a_title_block_shows_the_client_and_a_plant_attribute_from_the_project_on_both_stores() {
     let _settings = SettingsHere::enter();
     for kloxy in [false, true] {
-        kxcore::settings::update(&json!({ "sheet": { "work_on_kloxy": kloxy } })).expect("settings");
         let p = kxtest::Projekt::mehrzweckhalle(&format!("kxcore-title-fields-{kloxy}"));
         let _company = kxcore::projdata::CompanyDirHere::enter(p.firma());
-        let mut w = Workspace::open(p.path());
+        let mut w = crate::projekt::twin::open_as(kloxy, p.path());
         assert!(w.doc.is_open(), "{:?}", w.doc.error);
         assert_eq!(w.doc.kloxy.is_some(), kloxy);
         assert!(w.project_create().ok);

@@ -26,9 +26,8 @@ fn the_references_of_a_kloxy_schematic_are_links_in_its_pdf_as_in_the_ewf_projec
     let _einst = kxcore::settings::SettingsHere::enter();
     let mut links = Vec::new();
     for on in [false, true] {
-        crate::projekt::twin::switch(on);
         let p = kxtest::Projekt::mehrzweckhalle(&format!("pdf-links-{on}"));
-        let mut w = Workspace::open(p.path());
+        let mut w = crate::projekt::twin::open_as(on, p.path());
         assert!(w.doc.is_open() && w.doc.kloxy.is_some() == on, "{:?}", w.doc.error);
         let nums = w.doc.page_nums();
         let bytes = w.doc.pdf_bytes(&nums).unwrap();

@@ -128,3 +128,20 @@ pub fn save_to(file: &Path, s: &Settings) -> Result<(), String> {
     std::fs::write(&tmp, text).map_err(|e| format!("{} nicht beschreibbar: {e}", tmp.display()))?;
     std::fs::rename(&tmp, file).map_err(|e| format!("{} nicht ersetzbar: {e}", file.display()))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A settings file written when EWF projects still had a switch for their twin keeps its other values.
+    #[test]
+    fn a_file_with_a_setting_that_is_gone_is_read_without_it() {
+        let dir = std::env::temp_dir().join(format!("kxcore-settings-old-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("einstellungen.json");
+        std::fs::write(&file, r#"{"sheet":{"grid":5.0,"work_on_kloxy":false}}"#).unwrap();
+        let s = load_from(&file).expect("read");
+        assert_eq!(s.sheet.grid, 5.0);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}

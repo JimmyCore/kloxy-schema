@@ -145,9 +145,8 @@ fn the_values_taken_from_a_kloxy_schematic_are_those_of_the_ewf_project() {
     let _einst = kxcore::settings::SettingsHere::enter();
     let mut learned = Vec::new();
     for on in [false, true] {
-        crate::projekt::twin::switch(on);
         let p = kxtest::Projekt::mehrzweckhalle(&format!("standard-lernen-{on}"));
-        let mut w = Workspace::open(p.path());
+        let mut w = crate::projekt::twin::open_as(on, p.path());
         assert!(w.doc.is_open() && w.doc.kloxy.is_some() == on, "{:?}", w.doc.error);
         let base = w.doc.std_get().standard;
         learned.push(format!("{:?}", w.doc.std_learn(base).unwrap()));
