@@ -115,6 +115,10 @@ pub fn cable_number(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
 /// top to bottom. Terminals, cables and breaks stay. No argument. As the old program warned: in existing plants the
 /// labels on site no longer match afterwards (one undo step).
 pub fn proj_number(w: &mut Workspace, _arg: Option<&str>) -> CommandOut {
+    // the rule would name the devices by path again after the step
+    if w.doc.tag_rule_live() {
+        return out(w, true, "Die Kennzeichen folgen der Pfadregel: zum fortlaufenden Nummerieren die Kennzeichnung erst auf «nummer» stellen.", vec![]);
+    }
     let per_plant = w.doc.tags_per_plant();
     run_edit(w, "Alle Kennzeichen sind schon fortlaufend nummeriert.", |s| {
         let n = numbering::renumber_tags(s, per_plant)?;

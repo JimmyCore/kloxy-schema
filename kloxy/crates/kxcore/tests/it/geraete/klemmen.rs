@@ -15,14 +15,6 @@ fn open(tag: &str) -> (Workspace, kxtest::Projekt) {
     (w, proj)
 }
 
-/// The sample as an EWF project: only there the tags and the terminal plan are numbered by hand, a kloxy schematic keeps them by path.
-fn open_ewf(tag: &str) -> (Workspace, kxtest::Projekt) {
-    let proj = work_copy(tag);
-    let w = Workspace::open_ewf(proj.path()); // needs the EWF session: tags and terminal order "as inserted" exist only there
-    assert!(w.doc.is_open(), "{:?}", w.doc.error);
-    (w, proj)
-}
-
 fn all_bytes(w: &mut Workspace) -> Vec<Vec<u8>> {
     let nums: Vec<i64> = w.doc.page_nums().into_iter().collect();
     nums.into_iter().map(|n| w.doc.page_bytes(n).0).collect()
@@ -51,7 +43,20 @@ fn check_undo_step_in((mut w, p): (Workspace, kxtest::Projekt), run: impl Fn(&mu
 
 #[test]
 fn proj_number_is_one_undo_step_and_idempotent() {
-    let (mut w, r, _p) = check_undo_step_in(open_ewf("projnum"), |w| terms::proj_number(w, None));
+    // with the path rule on the tags stay as the rule has them
+    let (mut w, _p) = open("projnum-rule");
+    let before = all_bytes(&mut w);
+    let r = terms::proj_number(&mut w, None);
+    assert!(r.ok && r.changed.is_empty() && r.message.contains("Pfadregel"), "{}", r.message);
+    assert_eq!(before, all_bytes(&mut w));
+    assert!(!w.flags().can_undo);
+
+    // consecutive numbering: switched off the rule, the devices are numbered per letter
+    let (mut w, p) = open("projnum");
+    assert!(kxcore::exec_arg(&mut w, "proj.tagrule", Some("nummer")).ok);
+    w.save().unwrap();
+    let w = Workspace::open(p.path());
+    let (mut w, r, _p) = check_undo_step_in((w, p), |w| terms::proj_number(w, None));
     assert!(r.message.contains("Kennzeichen neu nummeriert"));
     // zweiter Lauf: nichts mehr zu tun, kein zusätzlicher Rückgängig-Schritt
     let before = all_bytes(&mut w);
@@ -107,8 +112,7 @@ fn wire_numbers_set_and_remove() {
 
 #[test]
 fn plan_breaks_refresh_are_quiet_when_current() {
-    let (mut w, _p) = open_ewf("quiet");
-    w.doc.list_set_terminal_order(true).unwrap();
+    let (mut w, _p) = open("quiet");
     let steps = [("plan", terms::term_plan as fn(&mut Workspace, Option<&str>) -> kxcore::CommandOut), ("breaks", terms::term_breaks), ("refresh", terms::sheet_refresh)];
     // erster Lauf: bringt Pläne und Verweise auf den Stand
     for (name, f) in steps {

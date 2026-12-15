@@ -150,11 +150,15 @@ fn nav_rows_give_the_aks_view_and_one_device_per_row() {
 #[test]
 fn navigator_lists_model_aggregates_without_devices_as_open() {
     let proj = work_copy("navagg");
-    let mut w = Workspace::open_ewf(proj.path()); // needs the project file (`kp`) of an EWF project: the plant model is set in it
-    let agg: kxsdk::plant::aggregates::Aggregate = serde_json::from_value(serde_json::json!({"id": 1, "anl": "H12", "code": "PU", "num": "001", "name": "Heizkreispumpe"})).expect("aggregate");
-    let mut kp = kxsdk::project::sidecar::KProject::default();
-    kp.plant.aggregates.push(agg);
-    w.doc.kp = Some(kp);
+    let mut w = Workspace::open(proj.path());
+    let agg: kxmodel::plant::Aggregate = serde_json::from_value(serde_json::json!({"id": 99, "anl": "H12", "code": "PU", "num": "001", "name": "Heizkreispumpe"})).expect("aggregate");
+    let page = w.doc.page_nums()[0];
+    w.doc
+        .edit_plant(page, false, |_, plant| {
+            plant.aggregates.push(agg);
+            Ok(())
+        })
+        .unwrap();
     let rows = w.doc.nav_rows();
     let r = rows.iter().find(|r| r.title.contains("Heizkreispumpe")).expect("the aggregate is in the list");
     assert_eq!(r.state, "offen", "without a device in the current path it is open");

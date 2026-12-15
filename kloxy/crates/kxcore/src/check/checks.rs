@@ -419,13 +419,11 @@ impl Document {
             items.push(finding_on_first_sheet(f.rule.rule(), f.severity, &f.objs, f.text));
         }
         // cards in slots: the first device named is where the finding shows
-        if let Some(kp) = self.kp.as_ref() {
-            for f in crate::commands::devices::seat_findings(&kp.seats, &devs) {
-                let view = f.devices.first().and_then(|d| devs.placements_of(*d).min_by_key(|p| (p.role != kxmodel::Role::Main, p.id))).map(|p| (p.page, p.id));
-                let Some((page, view)) = view else { continue };
-                let objs = self.symbols_of_views(page, &[view]);
-                items.push(Found::new(RuleId::DevSeat, page, objs, None, f.text));
-            }
+        for f in crate::commands::devices::seat_findings(&self.seats(), &devs) {
+            let view = f.devices.first().and_then(|d| devs.placements_of(*d).min_by_key(|p| (p.role != kxmodel::Role::Main, p.id))).map(|p| (p.page, p.id));
+            let Some((page, view)) = view else { continue };
+            let objs = self.symbols_of_views(page, &[view]);
+            items.push(Found::new(RuleId::DevSeat, page, objs, None, f.text));
         }
         // what the EWF project of a twin would not keep, to select it on its sheet
         if self.twin.is_some() {
