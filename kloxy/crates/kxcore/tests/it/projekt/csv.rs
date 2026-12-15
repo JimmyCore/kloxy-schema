@@ -36,7 +36,7 @@ fn assert_no_formula_cells(text: &str, what: &str) -> usize {
 
 fn open(tag: &str) -> (Workspace, kxtest::Projekt) {
     let proj = work_copy(tag);
-    let w = Workspace::open_ewf(proj.path());
+    let w = Workspace::open(proj.path());
     assert!(w.doc.is_open(), "{:?}", w.doc.error);
     (w, proj)
 }
@@ -82,7 +82,7 @@ fn csv_cells_that_excel_would_read_as_formulas_are_protected_and_come_back_uncha
     assert_eq!((p.counts.new, p.counts.changed, p.counts.unchanged), (0, 0, 1), "{:?}", p.rows);
     // Auswertungen und E/A-Liste: keine Zelle beginnt mit = + - @ (ausser Zahlen)
     let proj = work_copy("csv-formula");
-    let mut w = Workspace::open_ewf(proj.path());
+    let mut w = Workspace::open(proj.path());
     let src = kxcore::articles::ArtSources { company_dir: Some(temp("csv-formula-firma")), ..Default::default() };
     let out = temp("csv-formula-aus");
     let mut guarded = 0;
@@ -138,8 +138,7 @@ fn catalog_export_protects_formula_cells_and_reads_back_unchanged() {
 fn translation_csv_protects_formula_cells() {
     let (mut w, _p) = open("tr-csv");
     // ein Text mit „=“ am Anfang, wie ein Betriebsmittel-Kennzeichen mit Anlage
-    w.doc.session.as_mut().unwrap().add_text(102, [300.0, 300.0], "=L01.KL01", 3.5).expect("Text gesetzt");
-    w.doc.touch(102);
+    super::apply_edit(&mut w, 102, |sheet| kxmodel::edit::Edit::AddText { sheet, at: [300.0, 300.0], text: "=L01.KL01".into(), size: 3.5 });
     let dir = temp("tr-csv-dir");
     // Sprache, die Excel als Formel läse
     let table = dir.join("Texte_zz.txt");

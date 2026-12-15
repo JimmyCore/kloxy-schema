@@ -12,9 +12,9 @@ const PATTERN: &str = "muster={bk}{blatt}{pfad}";
 /// The sample project open as an EWF project and as the kloxy copy of it.
 fn pair(tag: &str) -> (Workspace, Workspace, kxtest::Projekt) {
     let p = kxtest::Projekt::mehrzweckhalle(&format!("hand-{tag}"));
-    let mut ewf = Workspace::open_ewf(p.path());
+    let mut ewf = super::ewf_store(p.path());
     assert!(exec(&mut ewf, "file.tokloxy").ok);
-    let k = Workspace::open_ewf(&p.path().with_extension("kxs"));
+    let k = Workspace::open(&p.path().with_extension("kxs"));
     assert!(ewf.doc.is_open() && k.doc.kloxy.is_some(), "{:?} {:?}", ewf.doc.error, k.doc.error);
     (ewf, k, p)
 }
@@ -242,12 +242,11 @@ fn a_placed_device_has_its_tag_by_the_rule_at_once_on_both_stores() {
 /// Working copy of the sample project as an EWF project with one task of the AI.
 fn ai_pair(tag: &str) -> (Workspace, u64, kxtest::Projekt) {
     let p = kxtest::Projekt::mehrzweckhalle(&format!("hand-{tag}"));
-    let mut w = Workspace::open_ewf(p.path());
+    let mut w = Workspace::open(p.path());
     assert!(w.doc.is_open(), "{:?}", w.doc.error);
     w.ai.agents = Store::default();
     w.ai.store_path = None;
     w.ai.tasks_dir = None;
-    w.doc.session.as_mut().unwrap().ensure_loaded(PAGE).unwrap();
     w.follow_pending();
     let z = w.ai_new_task(1).unwrap();
     w.ai.sessions.iter_mut().find(|s| s.id == z).unwrap().ctx_page = PAGE;

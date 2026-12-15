@@ -18,11 +18,12 @@ pub(super) struct Held {
 /// An EWF project and, from a copy of its own, a kloxy project, each open in a workspace of its own.
 pub(super) fn stores(tag: &str) -> (Workspace, Workspace, Held) {
     let (a, b) = (kxtest::Projekt::mehrzweckhalle(&format!("{tag}-ewf")), kxtest::Projekt::mehrzweckhalle(&format!("{tag}-kloxy")));
-    let mut converter = Workspace::open_ewf(b.path());
+    // the conversion reads the EWF session
+    let mut converter = super::ewf_store(b.path());
     assert!(exec(&mut converter, "file.tokloxy").ok);
     drop(converter);
     let (ewf, kxs, firma) = (a.path().to_path_buf(), b.path().with_extension("kxs"), a.firma());
-    (Workspace::open_ewf(&ewf), Workspace::open(&kxs), Held { ewf, kxs, firma, _copies: [a, b] })
+    (super::ewf_store(&ewf), Workspace::open(&kxs), Held { ewf, kxs, firma, _copies: [a, b] })
 }
 
 pub(super) fn put(w: &Workspace, pipeline: &Pipeline) {
@@ -197,7 +198,7 @@ fn the_reports_reopen_with_the_project_on_either_store() {
     let (kept_ewf, kept_k) = (ewf.doc.check_runs().to_vec(), k.doc.check_runs().to_vec());
     assert_eq!(kept_k.len(), 2, "every run is kept: the runs are a history");
     drop((ewf, k));
-    let (again_ewf, again_k) = (Workspace::open_ewf(&held.ewf), Workspace::open(&held.kxs));
+    let (again_ewf, again_k) = (super::ewf_store(&held.ewf), Workspace::open(&held.kxs));
     assert_eq!(again_ewf.doc.check_runs(), kept_ewf, "an EWF project keeps them in its project file");
     assert_eq!(again_k.doc.check_runs(), kept_k, "a kloxy project keeps them in checks.json");
     assert!(held.kxs.join("checks.json").is_file());
@@ -215,7 +216,7 @@ fn a_report_that_is_not_saved_is_not_there_when_the_project_opens_again() {
         assert!(exec(w, "check.pipeline").ok);
     }
     drop((ewf, k));
-    assert!(Workspace::open_ewf(&held.ewf).doc.check_runs().is_empty());
+    assert!(super::ewf_store(&held.ewf).doc.check_runs().is_empty());
     assert!(Workspace::open(&held.kxs).doc.check_runs().is_empty());
 }
 

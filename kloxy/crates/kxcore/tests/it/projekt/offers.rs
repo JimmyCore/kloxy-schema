@@ -10,7 +10,7 @@ use kxproject::{Company, Money, OfferStatus, PartyRole};
 fn a_sent_offer_shows_the_quantity_a_deleted_device_changed() {
     let p = kxtest::Projekt::mehrzweckhalle("kxcore-offers");
     let _here = kxcore::projdata::CompanyDirHere::enter(p.firma());
-    let mut w = Workspace::open_ewf(p.path());
+    let mut w = Workspace::open(p.path());
     assert!(w.doc.is_open(), "{:?}", w.doc.error);
     assert!(!w.offers().has_project);
     assert!(w.project_create().ok);
@@ -44,12 +44,12 @@ fn a_sent_offer_shows_the_quantity_a_deleted_device_changed() {
 
     // a device of the first position is deleted: the sent offer shows one less
     let first = &sent.positions[0];
-    let s = w.doc.session.as_ref().unwrap();
-    let mut pages: Vec<i64> = s.devices().placements().iter().map(|x| x.page).collect();
+    let devices = w.doc.devices();
+    let mut pages: Vec<i64> = devices.placements().iter().map(|x| x.page).collect();
     pages.dedup();
     let (page, sym) = pages
         .iter()
-        .find_map(|pg| s.model(*pg)?.devices.iter().find(|d| d.role == kxmodel::Role::Main && d.article.trim() == first.input.count_article && !d.tag().is_empty()).map(|d| (*pg, d.id)))
+        .find_map(|pg| w.doc.model(*pg)?.devices.iter().find(|d| d.role == kxmodel::Role::Main && d.article.trim() == first.input.count_article && !d.tag().is_empty()).map(|d| (*pg, d.id)))
         .expect("a device of the first position");
     w.select_ids(page, [sym]);
     assert!(exec(&mut w, "mod.delete").ok);
@@ -74,7 +74,8 @@ fn a_sent_offer_shows_the_quantity_a_deleted_device_changed() {
 fn quantities_are_counted_over_every_schematic_of_the_project_and_on_a_kloxy_schematic() {
     let p = kxtest::Projekt::mehrzweckhalle("kxcore-offers-all");
     let _here = kxcore::projdata::CompanyDirHere::enter(p.firma());
-    let mut w = Workspace::open_ewf(p.path());
+    // the conversion reads the EWF session
+    let mut w = super::ewf_store(p.path());
     assert!(w.project_create().ok);
     let key = w.address_book_set("", BookCompany { company: Company { name: "Gemeinde Nord".into(), ..Company::default() }, ..BookCompany::default() }).unwrap().key;
     assert!(w.project_party_add(PartyRole::Client, &key, &[]).ok);
@@ -96,13 +97,13 @@ fn quantities_are_counted_over_every_schematic_of_the_project_and_on_a_kloxy_sch
     // the same schematic in kloxy format joins the project: its devices are the same ones, its terminals are more
     assert!(exec(&mut w, "file.tokloxy").ok);
     let kxs = p.path().with_extension("kxs");
-    let mut k = Workspace::open_ewf(&kxs);
+    let mut k = Workspace::open(&kxs);
     assert!(k.doc.kloxy.is_some() && k.doc.session.is_none(), "{:?}", k.doc.error);
     let r = k.project_add_to(&p.path().with_extension("kxp"));
     assert!(r.ok, "{}", r.message);
     // the EWF schematic opens again and finds the second one in its project
     drop(w);
-    let mut w = Workspace::open_ewf(p.path());
+    let mut w = Workspace::open(p.path());
     let both = w.offer(id).unwrap();
     assert!(both.notes.is_empty(), "{:?}", both.notes);
     assert_eq!(both.positions[0].quantity_used, devices, "a device drawn twice counts once");

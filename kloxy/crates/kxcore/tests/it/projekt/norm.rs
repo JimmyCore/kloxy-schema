@@ -7,9 +7,9 @@ use std::collections::BTreeMap;
 
 pub(super) fn pair(tag: &str) -> (Workspace, Workspace, kxtest::Projekt) {
     let p = kxtest::Projekt::mehrzweckhalle(tag);
-    let mut ewf = Workspace::open_ewf(p.path());
+    let mut ewf = super::ewf_store(p.path());
     assert!(exec(&mut ewf, "file.tokloxy").ok);
-    let k = Workspace::open_ewf(&p.path().with_extension("kxs"));
+    let k = Workspace::open(&p.path().with_extension("kxs"));
     (ewf, k, p)
 }
 

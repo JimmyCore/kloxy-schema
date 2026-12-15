@@ -14,11 +14,11 @@ fn a_party_added_on_a_kloxy_schematic_is_undone_and_done_again_with_it() {
     let p = kxtest::Projekt::mehrzweckhalle("kxs-project-undo");
     let firma = p.firma();
     let _here = kxcore::projdata::CompanyDirHere::enter(&firma);
-    let mut ewf = Workspace::open_ewf(p.path());
+    let mut ewf = super::ewf_store(p.path());
     assert!(exec(&mut ewf, "file.tokloxy").ok);
     drop(ewf);
 
-    let mut w = Workspace::open_ewf(&p.path().with_extension("kxs"));
+    let mut w = Workspace::open(&p.path().with_extension("kxs"));
     assert!(w.doc.kloxy.is_some() && w.doc.session.is_none(), "{:?}", w.doc.error);
     let made = w.project_create();
     assert!(made.ok, "{}", made.message);

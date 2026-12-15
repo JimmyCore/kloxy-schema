@@ -21,23 +21,23 @@ fn q(text: &str, case: bool, whole: bool) -> SearchQuery {
     SearchQuery { text: text.into(), case, whole }
 }
 
+/// The text of the element `obj`: a free text, a text of a device, a loose device text or a form field.
 fn text_of(w: &Workspace, page: i64, obj: kxmodel::ElementId) -> String {
-    w.doc.session.as_ref().unwrap().doc(page).unwrap().obj(obj).unwrap().text().unwrap_or_default()
-}
-
-/// Text of the object at place `slot`.
-fn text_at(w: &Workspace, page: i64, slot: usize) -> String {
-    w.doc.session.as_ref().unwrap().doc(page).unwrap().objects[slot].text().unwrap_or_default()
+    let m = w.doc.model(page).unwrap();
+    let free = m.texts.iter().find(|t| t.id == obj).map(|t| t.text.clone());
+    let device = m.devices.iter().chain(&m.locked_devices).flat_map(|d| d.texts.iter()).chain(&m.loose_texts).find(|t| t.id == obj).map(|t| t.text.clone());
+    let form = m.form_items.iter().find(|f| f.id == obj).and_then(|f| f.text.clone());
+    free.or(device).or(form).expect("an element with a text")
 }
 
 fn tags(w: &Workspace, page: i64) -> Vec<String> {
-    w.doc.session.as_ref().unwrap().doc(page).unwrap().objects.iter().filter(|o| o.raw_kind() == "sKen").filter_map(|o| o.text()).collect()
+    w.doc.model(page).unwrap().devices.iter().map(|d| d.tag()).filter(|t| !t.is_empty()).collect()
 }
 
 #[test]
 fn search_lists_hits_over_all_pages_with_options() {
     let proj = work_copy_a3("list");
-    let mut w = Workspace::open_ewf(proj.path());
+    let mut w = Workspace::open(proj.path());
     let all = w.doc.search(&q("motor", false, false));
     assert!(all.hits.len() >= 4, "{}", all.hits.len());
     assert!(!all.truncated);
@@ -62,7 +62,7 @@ fn search_lists_hits_over_all_pages_with_options() {
 #[test]
 fn find_selects_the_hit_and_asks_the_view_to_jump() {
     let proj = work_copy_a3("find");
-    let mut w = Workspace::open_ewf(proj.path());
+    let mut w = Workspace::open(proj.path());
     let hits = w.doc.search(&q("motor", false, false)).hits;
     let r = exec_arg(&mut w, "edit.find", Some("suche=motor\nnr=2"));
     assert!(r.ok, "{}", r.message);
@@ -93,7 +93,7 @@ fn find_selects_the_hit_and_asks_the_view_to_jump() {
 #[test]
 fn replace_one_and_all_are_single_undo_steps_and_respect_case() {
     let proj = work_copy_a3("replace");
-    let mut w = Workspace::open_ewf(proj.path());
+    let mut w = Workspace::open(proj.path());
     let b0 = bytes(&mut w, 23);
     let hits = w.doc.search(&q("motor", false, false)).hits;
     // one hit
@@ -107,8 +107,9 @@ fn replace_one_and_all_are_single_undo_steps_and_respect_case() {
     // all, matching case: only the lower-case "motor"
     let r = exec_arg(&mut w, "edit.replace", Some("suche=motor\nersatz=Antrieb\ngross=ja"));
     assert!(r.ok && r.message.contains("1 Text"), "{}", r.message);
-    assert!(text_at(&w, 23, 149).contains("DrehstromAntrieb"));
-    assert!(text_at(&w, 23, 138).contains("Motor"));
+    let drehstrom = hits.iter().find(|h| h.text.contains("Drehstrommotor")).expect("the text with Drehstrommotor").clone();
+    assert!(text_of(&w, drehstrom.page, drehstrom.obj).contains("DrehstromAntrieb"));
+    assert!(text_of(&w, h.page, h.obj).contains("Motor"), "the capital M is no match");
     assert!(exec(&mut w, "edit.undo").ok);
     // all without matching case: every hit, also several in one text
     let r = exec_arg(&mut w, "edit.replace", Some("suche=motor\nersatz=X\n"));
@@ -120,14 +121,14 @@ fn replace_one_and_all_are_single_undo_steps_and_respect_case() {
     // whole text replaces the whole text
     let r = exec_arg(&mut w, "edit.replace", Some("suche=drehstrommotor\nersatz=Pumpe\nganz=ja"));
     assert!(r.ok, "{}", r.message);
-    assert_eq!(text_at(&w, 23, 149), "Pumpe");
+    assert_eq!(text_of(&w, drehstrom.page, drehstrom.obj), "Pumpe");
     assert!(exec(&mut w, "edit.undo").ok);
 }
 
 #[test]
 fn replace_without_effect_leaves_no_undo_step() {
     let proj = work_copy("noop");
-    let mut w = Workspace::open_ewf(proj.path());
+    let mut w = Workspace::open(proj.path());
     let b0 = bytes(&mut w, 23);
     for arg in ["suche=gibtesnicht-xyz\nersatz=a", "suche=motor\nersatz=motor", "ersatz=a", "suche=motor\nersatz=a\nseite=23\nobjekt=99999"] {
         assert!(!exec_arg(&mut w, "edit.replace", Some(arg)).ok, "{arg}");
@@ -139,21 +140,14 @@ fn replace_without_effect_leaves_no_undo_step() {
 #[test]
 fn form_fields_and_locked_objects_are_found_but_not_replaced() {
     let proj = work_copy_a3("guard");
-    let mut w = Workspace::open_ewf(proj.path());
+    let mut w = Workspace::open(proj.path());
     // a form field with text
-    let (page, obj, text) = {
-        let s = w.doc.session.as_ref().unwrap();
-        s.page_list()
-            .iter()
-            .find_map(|(n, _)| {
-                let d = s.doc(*n)?;
-                d.objects
-                    .iter()
-                    .zip(d.ids())
-                    .find_map(|(o, i)| (o.raw_kind().starts_with("Feld") && o.text().map(|t| t.trim().len() >= 3).unwrap_or(false)).then(|| (*n, kxmodel::ElementId::from_u32(i), o.text().unwrap())))
-            })
-            .expect("Formularfeld mit Text")
-    };
+    let (page, obj, text) = w
+        .doc
+        .sheet_models()
+        .into_iter()
+        .find_map(|(_, n, m)| m.form_items.iter().find_map(|f| f.text.as_ref().filter(|t| t.trim().len() >= 3).map(|t| (n, f.id, t.clone()))))
+        .expect("Formularfeld mit Text");
     let hits = w.doc.search(&q(text.trim(), true, true)).hits;
     let h = hits.iter().find(|h| h.page == page && h.obj == obj).expect("Feld wird gefunden");
     assert!(!h.replaceable);
@@ -174,7 +168,7 @@ fn form_fields_and_locked_objects_are_found_but_not_replaced() {
 #[test]
 fn replacing_a_device_tag_renames_the_device() {
     let proj = work_copy_a3("tag");
-    let mut w = Workspace::open_ewf(proj.path());
+    let mut w = Workspace::open(proj.path());
     assert!(tags(&w, 11).iter().any(|t| t == "-M1"));
     let hit = w.doc.search(&q("-M1", true, true)).hits.into_iter().find(|h| h.page == 11 && h.kind == "Kennzeichen").expect("Kennzeichen -M1");
     assert!(hit.replaceable);
@@ -189,18 +183,14 @@ fn replacing_a_device_tag_renames_the_device() {
 #[test]
 fn rename_target_is_the_tag_of_a_device_or_a_free_text() {
     let proj = work_copy_a3("rename");
-    let mut w = Workspace::open_ewf(proj.path());
+    let mut w = Workspace::open(proj.path());
     assert!(w.rename_target().is_none(), "ohne Auswahl nichts");
     // device: the tag, also when only a part is selected
-    let (a, b) = {
-        let doc = w.doc.session.as_ref().unwrap().doc(11).unwrap();
-        doc.groups().into_iter().find(|(a, b)| doc.objects[*a..=*b].iter().any(|o| o.raw_kind() == "sKen" && o.text().as_deref() == Some("-M1"))).unwrap()
-    };
-    w.view.set_sel_page(11);
-    w.set_sel((a..=b).collect::<Vec<usize>>());
+    let motor = w.doc.model(11).unwrap().devices.iter().find(|d| d.tag() == "-M1").cloned().expect("the device -M1");
+    w.select_ids(11, motor.members.clone());
     let t = w.rename_target().expect("Kennzeichen");
     assert_eq!((t.kind, t.text.as_str()), ("tag", "-M1"));
-    w.set_sel(vec![a]);
+    w.select_ids(11, [motor.symbol]);
     let t = w.rename_target().expect("Kennzeichen über die Gruppe");
     assert_eq!((t.kind, t.text.as_str()), ("tag", "-M1"));
     // free text

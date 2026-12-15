@@ -69,9 +69,9 @@ fn move_a_counterpart(w: &mut Workspace) -> Moved {
 fn a_reference_follows_the_move_of_its_counterpart_in_the_undo_step_of_the_move_on_both_stores() {
     let _einst = SettingsHere::enter();
     let p = kxtest::Projekt::mehrzweckhalle("follow-ref");
-    let mut ewf = Workspace::open_ewf(p.path());
+    let mut ewf = super::ewf_store(p.path());
     assert!(exec(&mut ewf, "file.tokloxy").ok);
-    let mut k = Workspace::open_ewf(&p.path().with_extension("kxs"));
+    let mut k = Workspace::open(&p.path().with_extension("kxs"));
     assert!(ewf.doc.is_open() && k.doc.kloxy.is_some(), "{:?} {:?}", ewf.doc.error, k.doc.error);
     let moved = [move_a_counterpart(&mut ewf), move_a_counterpart(&mut k)];
     assert_eq!((moved[0].page, moved[0].text), (moved[1].page, moved[1].text), "the same reference on both stores");
@@ -118,9 +118,9 @@ fn a_step_on_records_alone_marks_the_project_unsaved_on_both_stores() {
     let p = kxtest::Projekt::mehrzweckhalle("follow-rec");
     let sidecar = kxsdk::project::sidecar::sidecar_path(p.path());
     let on_disk = std::fs::read(&sidecar).ok();
-    let mut ewf = Workspace::open_ewf(p.path());
+    let mut ewf = super::ewf_store(p.path());
     assert!(exec(&mut ewf, "file.tokloxy").ok);
-    let mut k = Workspace::open_ewf(&p.path().with_extension("kxs"));
+    let mut k = Workspace::open(&p.path().with_extension("kxs"));
     for (n, w) in [&mut ewf, &mut k].into_iter().enumerate() {
         assert!(!w.flags().dirty, "open and unchanged (store {n})");
         let r = exec_arg(w, "pr.aggregate", Some(&record));
@@ -136,7 +136,7 @@ fn a_step_on_records_alone_marks_the_project_unsaved_on_both_stores() {
     let written = KProject::load(&kxsdk::project::sidecar::sidecar_path(p.path())).expect("the sidecar").plant;
     assert!(written.aggregates.iter().any(|a| a.name == "Pumpe Sued"), "the EWF project holds its records in the project file");
     assert_eq!(written, *ewf.doc.plant_model().unwrap());
-    let reopened = Workspace::open_ewf(&p.path().with_extension("kxs"));
+    let reopened = Workspace::open(&p.path().with_extension("kxs"));
     assert_eq!(reopened.doc.plant_model(), k.doc.plant_model(), "the kloxy project holds the same records");
 }
 
@@ -146,11 +146,11 @@ fn the_conversion_to_kloxy_carries_records_that_are_not_saved_yet() {
     let _einst = SettingsHere::enter();
     let (_cat, ca) = catalog_arg("follow-conv");
     let p = kxtest::Projekt::mehrzweckhalle("follow-conv");
-    let mut ewf = Workspace::open_ewf(p.path());
+    let mut ewf = super::ewf_store(p.path());
     let r = exec_arg(&mut ewf, "pr.aggregate", Some(&format!("typ=PU;nummer=9;name=Pumpe Sued;anlage=L01;{ca}")));
     assert!(r.ok, "{}", r.message);
     assert!(ewf.flags().dirty);
     assert!(exec(&mut ewf, "file.tokloxy").ok);
-    let k = Workspace::open_ewf(&p.path().with_extension("kxs"));
+    let k = Workspace::open(&p.path().with_extension("kxs"));
     assert_eq!(k.doc.plant_model().unwrap().aggregates.iter().filter(|a| a.name == "Pumpe Sued").count(), 1, "the unsaved aggregate is in the kloxy project");
 }

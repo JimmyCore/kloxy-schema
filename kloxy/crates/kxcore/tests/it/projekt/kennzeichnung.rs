@@ -6,17 +6,17 @@ use kxcore::{exec_arg, Workspace};
 
 fn open(tag: &str) -> (Workspace, kxtest::Projekt) {
     let proj = kxtest::Projekt::mehrzweckhalle(&format!("kennz-{tag}"));
-    (Workspace::open_ewf(proj.path()), proj)
+    (Workspace::open(proj.path()), proj)
 }
 
 fn tags(w: &Workspace) -> Vec<String> {
-    let mut v: Vec<String> = w.doc.session.as_ref().unwrap().project().unwrap().kens().filter_map(|r| r.get_str("txt")).map(|t| t.trim().to_string()).collect();
+    let mut v: Vec<String> = w.doc.devices().devices().iter().map(|d| d.tag.clone()).collect();
     v.sort();
     v
 }
 
 fn header(w: &Workspace) -> String {
-    w.doc.session.as_ref().unwrap().project().unwrap().header("bmk").unwrap_or_default()
+    w.doc.project_settings().tag_format
 }
 
 fn set(w: &mut Workspace, pairs: &[(&str, &str)]) -> kxcore::CommandOut {

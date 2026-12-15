@@ -447,7 +447,8 @@ fn restoring_a_version_of_a_twin_keeps_it_a_twin_that_writes_back() {
 fn restoring_a_version_of_an_ewf_project_does_not_turn_it_into_a_twin() {
     let _settings = SettingsHere::enter();
     let p = kxtest::Projekt::mehrzweckhalle("twin-version-plain");
-    let mut w = Workspace::open_ewf(p.path());
+    // the EWF project opened directly is the case under test
+    let mut w = super::ewf_store(p.path());
     assert!(w.doc.session.is_some());
     w.ver_save("Ausgang").unwrap();
     let root = w.doc.versions().rows[0].id.clone();

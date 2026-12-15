@@ -8,7 +8,7 @@ use kxmodel::{CoreColor, ElementId, Field};
 
 fn pair(tag: &str) -> (Workspace, Workspace, kxtest::Projekt) {
     let p = kxtest::Projekt::mehrzweckhalle(tag);
-    let mut ewf = Workspace::open_ewf(p.path());
+    let mut ewf = super::ewf_store(p.path());
     assert!(exec(&mut ewf, "file.tokloxy").ok);
     let k = Workspace::open(&p.path().with_extension("kxs"));
     assert!(ewf.doc.session.is_some() && k.doc.kloxy.is_some(), "{:?} {:?}", ewf.doc.error, k.doc.error);

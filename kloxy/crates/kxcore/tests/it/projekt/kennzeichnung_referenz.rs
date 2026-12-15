@@ -26,7 +26,8 @@ fn open(tag: &str) -> Option<Workspace> {
     let _ = std::fs::remove_dir_all(&dir);
     let dst = dir.join("Ref.ewf");
     copy_dir(&src, &dst);
-    Some(Workspace::open_ewf(&dst))
+    // needs the raw EWF objects and records of the customer reference project
+    Some(super::ewf_store(&dst))
 }
 
 /// Texte der Art `kind` des Symbols `sym` auf Blatt `page`.

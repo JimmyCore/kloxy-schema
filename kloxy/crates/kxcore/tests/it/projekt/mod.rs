@@ -55,3 +55,15 @@ mod twin_prinzip;
 mod twin_schrank;
 mod verweise;
 mod xref_findings;
+
+/// The EWF store side of a parity test: the project as an EWF session, not as its twin. Only tests that set up raw EWF
+/// objects or compare the two stores take it.
+pub(crate) fn ewf_store(path: &std::path::Path) -> kxcore::Workspace {
+    kxcore::Workspace::open_ewf(path)
+}
+
+/// Applies the edit `make` builds for the sheet `page` through the store-neutral write path, as one undo step, and gives
+/// the ids it added.
+pub(crate) fn apply_edit(w: &mut kxcore::Workspace, page: i64, make: impl FnOnce(kxmodel::SheetId) -> kxmodel::edit::Edit) -> Vec<kxmodel::ElementId> {
+    w.doc.edit(page, |s| kxsdk::ops::apply(s, page, make)).unwrap_or_else(|e| panic!("edit on sheet {page}: {e:?}")).value.new
+}

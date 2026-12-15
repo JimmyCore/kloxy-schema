@@ -32,9 +32,6 @@ fn a_title_block_shows_the_client_and_a_plant_attribute_from_the_project_on_both
         let mut w = Workspace::open(p.path());
         assert!(w.doc.is_open(), "{:?}", w.doc.error);
         assert_eq!(w.doc.kloxy.is_some(), kloxy);
-        if let Some(s) = w.doc.session.as_mut() {
-            s.ensure_loaded(PAGE).unwrap();
-        }
         assert!(w.project_create().ok);
         let book = BookCompany { company: Company { name: "Gemeinde Musterlingen".into(), ..Company::default() }, ..BookCompany::default() };
         let key = w.address_book_set("", book).unwrap().key;
