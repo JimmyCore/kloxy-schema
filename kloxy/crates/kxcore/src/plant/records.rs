@@ -16,9 +16,18 @@ impl Document {
         let plc = k.plc().cloned().unwrap_or_default();
         kp.controllers = plc.controllers.clone();
         kp.plc = kxmodel::PlcRecord { controllers: vec![], ..plc };
-        kp.table_pages = k.folder.data.project.tables.keys().map(|key| (key.clone(), kxdocs::lists::numbers_of(k, &k.table_sheets(key)))).collect();
+        kp.table_pages = self.all_table_pages();
         kp.plant = k.plant().clone();
         Some(kp)
+    }
+
+    /// Every list that was written on sheets, by its key, with the page numbers.
+    pub(crate) fn all_table_pages(&self) -> BTreeMap<String, Vec<i64>> {
+        match (&self.session, &self.kloxy) {
+            (Some(_), _) => self.kp.as_ref().map(|k| k.table_pages.clone()).unwrap_or_default(),
+            (None, Some(k)) => k.folder.data.project.tables.keys().map(|key| (key.clone(), kxdocs::lists::numbers_of(k, &k.table_sheets(key)))).collect(),
+            _ => BTreeMap::new(),
+        }
     }
 
     /// The sheets a list was written on (`devices`, `io`, `parts` …), by page number; empty when it was not.

@@ -67,11 +67,29 @@ fn entries_needed(s: &Session, family: &str) -> Option<usize> {
     })
 }
 
+/// What the overview reads from a project, on either store.
+pub struct OverviewSource<'a> {
+    /// every sheet with its number, title and model
+    pub sheets: Vec<(i64, String, std::sync::Arc<kxmodel::Sheet>)>,
+    /// the sheets a list was written on, by the key of the list
+    pub tables: &'a std::collections::BTreeMap<String, Vec<i64>>,
+    /// how many entries a family has in the project; `None` when the store does not know
+    pub needed: &'a dyn Fn(&str) -> Option<usize>,
+}
+
 pub fn overview(s: &Session, plant: Option<&KProject>) -> ListOverview {
+    let sheets = s.page_list().into_iter().filter_map(|(num, title)| Some((num, title, s.model(num)?))).collect();
+    let none = std::collections::BTreeMap::new();
+    let tables = plant.map(|kp| &kp.table_pages).unwrap_or(&none);
+    overview_of(&OverviewSource { sheets, tables, needed: &|family| entries_needed(s, family) })
+}
+
+/// The list sheets of a project (list objects, cabinet views and sheets a list was written on) and whether the rows of
+/// each family suffice.
+pub fn overview_of(src: &OverviewSource) -> ListOverview {
     let kinds = list_kinds();
     let mut sheets: Vec<ListSheet> = Vec::new();
-    for (num, title) in s.page_list() {
-        let Some(m) = s.model(num) else { continue };
+    for (num, title, m) in &src.sheets {
         let lists: Vec<ListObj> =
             m.lists().map(|(t, of)| ListObj { obj: t.id, kind: kind_of(&kinds, of).map(|k| k.id).unwrap_or("").to_string(), first: t.first, rows: t.rows, filled: t.filled }).collect();
         if lists.is_empty() && m.works().next().is_none() {
@@ -82,15 +100,21 @@ pub fn overview(s: &Session, plant: Option<&KProject>) -> ListOverview {
             Some((_, of)) => kind_of(&kinds, of),
             None => kind_of(&kinds, ListOf::Cabinet),
         };
-        sheets.push(ListSheet { page: num, title, kind: k.map(|k| k.id).unwrap_or("unbekannt").to_string(), kind_title: k.map(|k| k.title).unwrap_or("Liste").to_string(), how: "objekt", lists });
+        sheets.push(ListSheet {
+            page: *num,
+            title: title.clone(),
+            kind: k.map(|k| k.id).unwrap_or("unbekannt").to_string(),
+            kind_title: k.map(|k| k.title).unwrap_or("Liste").to_string(),
+            how: "objekt",
+            lists,
+        });
     }
-    if let Some(kp) = plant {
-        for (key, pages) in &kp.table_pages {
-            let Some(k) = kinds.iter().find(|k| k.table_key == key) else { continue };
-            for p in pages {
-                if let Some((_, title)) = s.page_list().into_iter().find(|x| x.0 == *p) {
-                    sheets.push(ListSheet { page: *p, title, kind: k.id.to_string(), kind_title: k.title.to_string(), how: "tabelle", lists: vec![] });
-                }
+    for (key, pages) in src.tables {
+        // a list of a kloxy project that EWF keeps as list objects is stored by the id of its kind
+        let Some(k) = kinds.iter().find(|k| k.table_key == key || k.id == key) else { continue };
+        for p in pages {
+            if let Some((_, title, _)) = src.sheets.iter().find(|x| x.0 == *p) {
+                sheets.push(ListSheet { page: *p, title: title.clone(), kind: k.id.to_string(), kind_title: k.title.to_string(), how: "tabelle", lists: vec![] });
             }
         }
     }
@@ -99,7 +123,7 @@ pub fn overview(s: &Session, plant: Option<&KProject>) -> ListOverview {
     for k in kinds.iter().filter(|k| k.how == "objekt") {
         let capacity: usize = sheets.iter().filter(|s| s.kind == k.id).flat_map(|s| &s.lists).map(|l| l.rows).sum();
         let present = sheets.iter().any(|s| s.kind == k.id);
-        if let Some(needed) = entries_needed(s, k.family) {
+        if let Some(needed) = (src.needed)(k.family) {
             if present || needed > 0 {
                 stats.push(FamilyStat { kind: k.id.to_string(), title: k.title.to_string(), needed, capacity, fits: capacity >= needed });
             }

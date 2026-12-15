@@ -85,7 +85,9 @@ impl Workspace {
     /// Adds a list sheet of a kind (`inhalt`, `stueck`, `klemmen`, `kabel`): the page with the list object comes from a
     /// project (`template`; default: the first of `list_templates`), without one it is built on the company form. If the
     /// project has sheets of this kind already, the new list shows the next entries. `num`: sheet number (default: the
-    /// next free one), `title`: default that of the template. One undo step.
+    /// next free one), `title`: default that of the template. One undo step. A kloxy schematic has no list objects: the
+    /// list becomes sheets with all its rows on the company form (a repeated call replaces them, `title` and `template`
+    /// do not apply).
     pub fn list_add_sheet(&mut self, kind: &str, num: Option<i64>, title: Option<&str>, template: Option<&Path>) -> Result<SheetOut, String> {
         let k = kind_by_id(kind).ok_or_else(|| format!("Listenart „{kind}“ gibt es nicht."))?;
         if k.how != "objekt" || !k.can_create {
@@ -97,10 +99,13 @@ impl Workspace {
         if self.doc.session.is_none() {
             // a kloxy schematic has no list objects: the list becomes table sheets with the rows of its definition
             self.doc.proposal.project_guard()?;
+            if let Some(n) = num.filter(|n| self.doc.page_nums().contains(n) && !self.doc.table_pages(k.id).contains(n)) {
+                return Err(format!("Blatt {n} gibt es schon."));
+            }
             let spec = self.doc.table_data(k.id)?.table_spec();
             // the form the company gives this kind of sheet
             let form = self.doc.form_for(SheetType::of(kxmodel::SheetKind::List, Some(k.id))).ok_or("Kein Formular gefunden (Ordner „Formulare“ neben den Symbolen).")?;
-            let done = self.write_table_on(k.id, &spec, &form, None)?;
+            let done = self.write_table_on(k.id, &spec, &form, num)?;
             return Ok(SheetOut { message: done.message, page: done.pages.first().copied().unwrap_or(0), changed: done.changed, info: done.info });
         }
         if self.doc.session.as_ref().map(|s| s.project().is_none()).unwrap_or(true) {
@@ -252,28 +257,14 @@ impl Document {
         }
     }
 
-    /// The list sheets of a kloxy project: every table sheet by the list it was written for.
+    /// The list sheets of a kloxy project: its list objects and cabinet views, and every table sheet by the list it was
+    /// written for. How many entries a family needs is known for the contents only: the other lists are written as
+    /// table sheets that take as many rows as they need.
     fn table_overview(&self) -> ListOverview {
-        let (Some(k), Some(book)) = (self.kloxy.as_ref(), self.book()) else { return ListOverview { sheets: vec![], stats: vec![] } };
-        let titles: std::collections::HashMap<i64, String> = book.sheets().into_iter().map(|s| (s.number, s.title)).collect();
-        let kinds = li::list_kinds();
-        let mut sheets = Vec::new();
-        for key in k.folder.data.project.tables.keys() {
-            let kind = kinds.iter().find(|x| x.table_key == key || x.id == key);
-            for id in k.table_sheets(key) {
-                let Some(page) = self.page_nums().into_iter().find(|n| self.sheet_id(*n) == Some(id)) else { continue };
-                sheets.push(li::ListSheet {
-                    page,
-                    title: titles.get(&page).cloned().unwrap_or_default(),
-                    kind: kind.map(|x| x.id.to_string()).unwrap_or_else(|| key.clone()),
-                    kind_title: kind.map(|x| x.title.to_string()).unwrap_or_else(|| key.clone()),
-                    how: "tabelle",
-                    lists: vec![],
-                });
-            }
-        }
-        sheets.sort_by_key(|s| s.page);
-        ListOverview { sheets, stats: vec![] }
+        let sheets = self.page_nums().into_iter().filter_map(|n| Some((n, self.book()?.head(self.sheet_id(n)?)?.title, self.model(n)?))).collect();
+        let tables = self.all_table_pages();
+        let pages = self.page_nums().len();
+        li::overview_of(&li::OverviewSource { sheets, tables: &tables, needed: &|family| (family == "Pge").then_some(pages) })
     }
 
     /// Possible templates for a list sheet of the family (see `kxdocs::lists::templates`).

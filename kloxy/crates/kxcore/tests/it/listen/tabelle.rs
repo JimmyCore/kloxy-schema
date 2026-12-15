@@ -19,22 +19,13 @@ fn copy_dir(src: &Path, dst: &Path) {
 }
 
 fn demo(tag: &str) -> (Workspace, PathBuf) {
-    demo_with(tag, false)
-}
-
-/// The same as an EWF project: list sheets are recorded in its project file and the terminal order "as inserted" exists only there.
-fn demo_ewf(tag: &str) -> (Workspace, PathBuf) {
-    demo_with(tag, true)
-}
-
-fn demo_with(tag: &str, ewf: bool) -> (Workspace, PathBuf) {
     let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../marketing/demo-aufnahmen/projekt/stand-3");
     let dir = std::env::temp_dir().join(format!("kxcore-listen-{tag}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     copy_dir(&src.join("Mehrzweckhalle_Nord.ewf"), &dir.join("Mehrzweckhalle_Nord.ewf"));
     std::fs::copy(src.join("Mehrzweckhalle_Nord.kx.json"), dir.join("Mehrzweckhalle_Nord.kx.json")).unwrap();
     let path = dir.join("Mehrzweckhalle_Nord.ewf");
-    let w = if ewf { Workspace::open_ewf(&path) } else { Workspace::open(&path) }; // needs the project file (`kp`) of an EWF project, see `demo_ewf`
+    let w = Workspace::open(&path);
     assert!(w.doc.is_open(), "{:?}", w.doc.error);
     (w, dir)
 }
@@ -45,7 +36,7 @@ fn natural(s: &str) -> Vec<(u8, String, u64)> {
 
 #[test]
 fn the_terminal_table_is_sorted_by_strip_and_number_and_every_row_points_to_its_terminal() {
-    let (mut w, _d) = demo_ewf("klemmen");
+    let (mut w, _d) = demo("klemmen");
     assert!(w.doc.list_terminals_sorted(), "Vorgabe: nach Leiste und Nummer");
     let d = w.doc.list_data("klemmen").unwrap();
     assert!(d.rows.len() > 10, "{} Klemmen", d.rows.len());
@@ -55,14 +46,9 @@ fn the_terminal_table_is_sorted_by_strip_and_number_and_every_row_points_to_its_
         assert!((natural(&r[0][0]), natural(&r[0][1])) <= (natural(&r[1][0]), natural(&r[1][1])), "{:?} vor {:?}", &r[0][..2], &r[1][..2]);
     }
     assert!(d.refs.iter().all(|r| r.page > 0 && r.syms.len() == 1), "jede Zeile hat ihr Blatt");
-    // wie eingefügt (EWF): andere Reihenfolge, gleiche Zeilen; die Wahl steht in der Projektdatei
-    w.doc.list_set_terminal_order(true).unwrap();
-    let e = w.doc.list_data("klemmen").unwrap();
-    let (mut a, mut b) = (d.rows.clone(), e.rows.clone());
-    a.sort();
-    b.sort();
-    assert_eq!(a, b);
-    assert!(!w.doc.list_terminals_sorted());
+    // «wie eingefügt» gibt es nur in EWF: ein KXS-Schema bleibt bei Leiste und Nummer
+    assert!(w.doc.list_set_terminal_order(true).is_err());
+    assert!(w.doc.list_terminals_sorted());
     w.doc.list_set_terminal_order(false).unwrap();
     assert_eq!(w.doc.list_data("klemmen").unwrap().rows, d.rows);
 }
@@ -111,14 +97,13 @@ fn setting_the_article_of_several_devices_at_once_updates_device_list_and_parts_
 #[test]
 fn own_list_sheets_without_a_foreign_template_and_fill_adds_sheets_until_all_fits() {
     // ohne Grundsymbole und ohne Listenblatt im Projekt: Formular und Liste kommen vom Programm selbst
-    let (mut w, dir) = demo_ewf("blatt");
+    let (mut w, dir) = demo("blatt");
     let r = w.list_add_sheet("klemmen", Some(950), None, None).unwrap();
     assert_eq!(r.page, 950);
     let ov = w.doc.list_overview();
     let s = ov.sheets.iter().find(|s| s.page == 950).expect("Listenblatt erkannt");
     assert_eq!(s.kind, "klemmen");
-    let st = ov.stats.iter().find(|s| s.kind == "klemmen").unwrap();
-    assert!(st.fits, "ein Blatt reicht: {} Einträge, {} Zeilen", st.needed, st.capacity);
+    assert_eq!(s.how, "tabelle", "die Liste steht als Tabellenblatt, alle Zeilen haben Platz");
     // das Blatt zeigt die Zellen der Tabelle
     let lists = w.doc.list_data("klemmen").unwrap();
     let svg = dir.join("950.svg");
@@ -139,7 +124,7 @@ fn own_list_sheets_without_a_foreign_template_and_fill_adds_sheets_until_all_fit
 
 #[test]
 fn missing_list_sheets_are_filled_up_and_named_in_the_overview() {
-    let (mut w, _d) = demo_ewf("ki");
+    let (mut w, _d) = demo("ki");
     w.list_add_sheet("klemmen", Some(950), None, None).unwrap();
     assert!(w.list_fill(None).is_ok());
     let named: Vec<(i64, String)> = w.doc.list_overview().sheets.iter().map(|s| (s.page, s.kind_title.clone())).collect();

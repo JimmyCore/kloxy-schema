@@ -24,7 +24,7 @@ pub use engine::{run, Record, Val};
 pub use export::{csv_text, device_spec, io_spec, write_csv, write_xlsx};
 pub use kinds::{kind_by_id, list_kinds, ListKindInfo, NOT_A_PROJECT};
 pub use library::{entries, entry, fields_of, new_id, presets, problems, remove, save, subjects, unknown_attributes, valid_id, DefDirs, DefEntry, FieldChoice, Origin, SubjectChoice, FOLDER};
-pub use overview::{overview, FamilyStat, ListObj, ListOverview, ListSheet};
+pub use overview::{overview, overview_of, FamilyStat, ListObj, ListOverview, ListSheet, OverviewSource};
 pub use pdf::{table_pages, table_pdf, PdfSheets};
 pub use records::field_data;
 pub use records::{
