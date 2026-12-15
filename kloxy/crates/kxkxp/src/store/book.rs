@@ -400,10 +400,11 @@ impl Project {
         // as in EWF: an index emptied is written as the index before the first revision
         let index = if head.index.is_empty() && h.index != head.index { "-".to_string() } else { head.index.clone() };
         let (title, plant, place) = (head.title.clone(), head.plant.clone(), head.place.clone());
-        if (&h.title, &h.plant, &h.place, &h.index) == (&title, &plant, &place, &index) {
+        let created = if head.created.is_empty() { h.created.clone() } else { head.created.clone() };
+        if (&h.title, &h.plant, &h.place, &h.index, &h.created) == (&title, &plant, &place, &index, &created) {
             return Ok(());
         }
-        (h.title, h.plant, h.place, h.index) = (title, plant, place, index);
+        (h.title, h.plant, h.place, h.index, h.created) = (title, plant, place, index, created);
         self.refresh_fields(Some(id)).map(|_| ())
     }
 
@@ -523,7 +524,7 @@ impl Book for Project {
             Some(f) => sheet_facts(f, e.number),
             None => sheet_facts(&self.folder.stored(e.id)?, e.number),
         };
-        Some(HeadData { title: facts.title, plant: facts.plant, place: facts.place, index: facts.index })
+        Some(HeadData { title: facts.title, plant: facts.plant, place: facts.place, index: facts.index, created: facts.created })
     }
 
     fn form_definition(&mut self, sheet: SheetId) -> Option<std::sync::Arc<FormDef>> {

@@ -80,48 +80,42 @@ pub fn form_field_cmd(w: &mut Workspace, arg: Option<&str>) -> crate::commands::
             Err(e) => out(w, false, e, vec![]),
         };
     }
-    // created date, project texts and free fields need the EWF session: the model has no operation for them yet
-    if w.doc.session.is_none() {
-        return out(w, false, "Datum, Projekttexte und freie Felder lassen sich in einem KXS-Schema bisher nicht ändern, nur für den Titel und den Index, die Anlage und den Ort.", vec![]);
+    // created date, project texts and free fields: through the book, the project texts and the form fields of the model
+    if let Err(e) = w.doc.guard_project() {
+        return out(w, false, e, vec![]);
     }
-    if w.doc.session.as_ref().and_then(|s| s.project()).is_none() {
-        return out(w, false, "Felder des Schriftfelds gibt es nur in einem Projekt.", vec![]);
-    }
-    let all: Vec<i64> = w.doc.session.as_ref().map(|s| s.page_list().iter().map(|p| p.0).collect()).unwrap_or_default();
-    w.doc.checkpoint();
-    let s = w.doc.session.as_mut().expect("Projekt offen: oben geprüft");
+    let all = w.doc.page_nums();
     let r: Result<bool, String> = if key.starts_with("Pge_cre") {
         match parse_date(&value) {
-            Some(iso) => Ok(s.set_page_created(num, &iso)),
+            Some(iso) => w.doc.edit(num, |s| kxplant::structure::set_created(s, num, &iso)).map(|e| e.value).map_err(|e| e.to_string()),
             None => Err(format!("„{value}“ ist kein Datum (z. B. 22.09.14 oder 2014-09-22).")),
         }
     } else if let Some(i) = ["Pro_0", "Pro_1", "Pro_2"].iter().position(|k| *k == key) {
-        s.set_project_header(i, &value).map_err(|e| e.to_string())
+        w.doc
+            .edit_kloxy(num, false, |k| {
+                let mut texts = k.project_texts().clone();
+                texts[i] = value.clone();
+                k.set_project_texts(texts)
+            })
+            .map(|e| e.value)
+            .map_err(|e| e.to_string())
     } else if key == "0" {
         let v: Vec<f64> = get("rect").unwrap_or_default().split(',').filter_map(|x| x.trim().parse().ok()).collect();
         if v.len() < 4 {
             Err("Lage des Felds fehlt.".into())
         } else {
-            s.apply_field_values(&[([v[0], v[1], v[2], v[3]], value.clone())]).map(|n| n > 0).map_err(|e| e.to_string())
+            w.doc.edit(num, |s| crate::docs::projdata::write_fields(s, &[([v[0], v[1], v[2], v[3]], value.clone())])).map(|e| e.value).map_err(|e| e.to_string())
         }
     } else {
         Err("Dieses Feld lässt sich hier nicht ändern; der Dialog öffnet es.".into())
     };
     match r {
         Ok(true) => {
-            for p in &all {
-                w.doc.touch(*p);
-            }
+            w.doc.touch_all();
             out(w, true, format!("Schriftfeld geändert: {}", if value.is_empty() { "(leer)" } else { &value }), all)
         }
-        Ok(false) => {
-            w.doc.drop_checkpoint();
-            out(w, true, "Schriftfeld unverändert.", vec![])
-        }
-        Err(e) => {
-            w.doc.drop_checkpoint();
-            out(w, false, e, vec![])
-        }
+        Ok(false) => out(w, true, "Schriftfeld unverändert.", vec![]),
+        Err(e) => out(w, false, e, vec![]),
     }
 }
 

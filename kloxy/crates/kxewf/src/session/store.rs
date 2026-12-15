@@ -355,7 +355,7 @@ impl Book for Session {
 
     fn head(&self, sheet: SheetId) -> Option<HeadData> {
         let p = self.page_settings(self.sheet_num(sheet)?)?;
-        Some(HeadData { title: p.title, plant: p.anl, place: p.ort, index: p.idx })
+        Some(HeadData { title: p.title, plant: p.anl, place: p.ort, index: p.idx, created: self.page_created(self.sheet_num(sheet)?).unwrap_or_default() })
     }
 
     fn form_definition(&mut self, sheet: SheetId) -> Option<std::sync::Arc<kxmodel::edit::FormDef>> {
@@ -401,6 +401,9 @@ impl Book for Session {
                 let num = self.sheet_num(*sheet).ok_or(EditError::NoSheet(*sheet))?;
                 let h = head.clone();
                 self.set_page_settings(num, &super::PageSettings { title: h.title, anl: h.plant, ort: h.place, idx: h.index });
+                if !h.created.is_empty() {
+                    self.set_page_created(num, &h.created);
+                }
                 Ok(None)
             }
             SheetEdit::SetPlace { sheets, plant, place } => {

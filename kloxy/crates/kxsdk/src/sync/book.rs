@@ -16,10 +16,13 @@ fn sheets_of<S: SyncStore>(s: &mut S) -> Vec<(i64, SheetId)> {
     infos.iter().filter_map(|i| s.open_sheet(i.number).map(|id| (i.number, id))).collect()
 }
 
-/// An index emptied is written as `-`, the index before the first revision, in some stores.
+/// An index emptied is written as `-`, the index before the first revision, in some stores. `a` is what the store has,
+/// `b` what it should have.
 pub(super) fn same_head(a: &HeadData, b: &HeadData) -> bool {
     let index = |h: &HeadData| if h.index.trim() == "-" { String::new() } else { h.index.trim().to_string() };
-    a.title.trim() == b.title.trim() && a.plant.trim() == b.plant.trim() && a.place.trim() == b.place.trim() && index(a) == index(b)
+    // a day the wanted head does not know is left as it is
+    let created = b.created.is_empty() || a.created == b.created;
+    a.title.trim() == b.title.trim() && a.plant.trim() == b.plant.trim() && a.place.trim() == b.place.trim() && index(a) == index(b) && created
 }
 
 /// Pairs the sheets of the stores, deletes the sheets of the target the source does not have, adds those it lacks and
@@ -86,7 +89,7 @@ mod tests {
     use super::*;
 
     fn head(index: &str) -> HeadData {
-        HeadData { title: "Einspeisung".into(), plant: "L01".into(), place: "TZ01".into(), index: index.into() }
+        HeadData { title: "Einspeisung".into(), plant: "L01".into(), place: "TZ01".into(), index: index.into(), created: String::new() }
     }
 
     #[test]

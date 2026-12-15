@@ -521,6 +521,18 @@ pub fn plan_head(cur: &kxmodel::edit::HeadData, patch: &PagePatch) -> Result<Opt
     Ok((head != *cur).then_some(head))
 }
 
+/// Sets the day sheet `num` was made, `yyyy-mm-dd`, through the book; its created-date fields follow. Gives whether the
+/// day changed.
+pub fn set_created(s: &mut dyn Schematic, num: i64, day: &str) -> Result<bool, EditError> {
+    let sheet = s.open_sheet(num).ok_or_else(|| EditError::Refused(format!("Blatt {num} gibt es nicht.")))?;
+    let head = s.head(sheet).ok_or(EditError::NoSheet(sheet))?;
+    if head.created == day {
+        return Ok(false);
+    }
+    s.apply_sheet(&SheetEdit::SetHead { sheet, head: HeadData { created: day.to_string(), ..head } })?;
+    Ok(true)
+}
+
 /// Applies a page change through the book; devices follow a new plant or place.
 pub fn apply_props(s: &mut dyn Schematic, num: i64, c: &PropsChange) -> Result<(), EditError> {
     let sheet = s.open_sheet(num).ok_or_else(|| EditError::Refused(format!("Blatt {num} gibt es nicht.")))?;

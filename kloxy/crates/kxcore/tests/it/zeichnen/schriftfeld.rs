@@ -52,10 +52,7 @@ fn title_block_title_and_place_can_be_changed() {
 /// Schriftfeld direkt ändern (Formular der Mehrzweckhalle: Datum mit vierstelligem Jahr): das Datum (Erstellt am) des Blatts und ein freies Feld wie „Gepr.“ (auf allen Blättern).
 #[test]
 fn title_block_date_and_free_field_can_be_changed() {
-    let proj = work_copy("formedit");
-    // needs created date, project texts and free fields as operations of the kloxy form store (they exist only on the EWF session)
-    let mut w = Workspace::open_ewf(proj.path());
-    assert!(w.doc.is_open(), "{:?}", w.doc.error);
+    let (mut w, _p) = open("formedit");
     let field = |w: &Workspace, page: i64, key: &str| {
         let m = w.doc.model(page).unwrap();
         m.form_items.iter().filter(|f| f.kind == kxmodel::FormKind::Field(key.into())).filter_map(|f| Some((kxmodel::form::xywh(f.bbox?), f.text.clone().unwrap_or_default()))).collect::<Vec<_>>()
@@ -81,4 +78,51 @@ fn title_block_date_and_free_field_can_be_changed() {
     }
     assert!(kxcore::exec(&mut w, "edit.undo").ok);
     assert!(field(&w, PAGE, "0").iter().any(|(r, t)| (r[0] - fr[0]).abs() < 0.6 && t.trim().is_empty()), "Rückgängig");
+}
+
+/// The project texts of the title block change at the field, show on every sheet and are one undo step.
+#[test]
+fn title_block_project_text_changes_on_every_sheet() {
+    let (mut w, _p) = open("formproject");
+    let shown = |w: &Workspace, page: i64| {
+        let m = w.doc.model(page).unwrap();
+        m.form_items.iter().filter(|f| f.kind == kxmodel::FormKind::Field("Pro_1".into())).filter_map(|f| f.text.clone()).collect::<Vec<_>>()
+    };
+    let was = shown(&w, PAGE);
+    let res = kxcore::exec_arg(&mut w, "form.field", Some(&format!("blatt={PAGE};feld=Pro_1;wert=Neubau Halle")));
+    assert!(res.ok, "{}", res.message);
+    for page in w.doc.page_nums() {
+        assert!(shown(&w, page).iter().all(|t| t == "Neubau Halle"), "sheet {page}");
+    }
+    let same = kxcore::exec_arg(&mut w, "form.field", Some(&format!("blatt={PAGE};feld=Pro_1;wert=Neubau Halle")));
+    assert!(same.ok && same.message == "Schriftfeld unverändert.", "{}", same.message);
+    assert!(kxcore::exec(&mut w, "edit.undo").ok);
+    assert_eq!(shown(&w, PAGE), was, "undo");
+}
+
+/// What the title block changed on the twin is in the EWF project after saving: the created date, a project text and a
+/// free field.
+#[test]
+fn title_block_changes_reach_the_ewf_project_when_saving() {
+    let (mut w, p) = open("formwriteback");
+    let free = {
+        let m = w.doc.model(PAGE).unwrap();
+        let f = m.form_items.iter().find(|f| f.kind == kxmodel::FormKind::Field("0".into()) && f.text.as_deref().unwrap_or_default().trim().is_empty()).expect("an empty free field");
+        kxmodel::form::xywh(f.bbox.unwrap())
+    };
+    for arg in [
+        format!("blatt={PAGE};feld=Pge_cre_dd.MM.yyyy;wert=01.02.2025"),
+        format!("blatt={PAGE};feld=Pro_1;wert=Neubau Halle"),
+        format!("blatt={PAGE};feld=0;rect={},{},{},{};wert=AW", free[0], free[1], free[2], free[3]),
+    ] {
+        let res = kxcore::exec_arg(&mut w, "form.field", Some(&arg));
+        assert!(res.ok, "{}: {}", arg, res.message);
+    }
+    w.save().expect("saved");
+    let mut s = kxewf::session::Session::open(p.path()).expect("the EWF project");
+    assert_eq!(s.page_created(PAGE).as_deref(), Some("2025-02-01"));
+    assert_eq!(s.project_header()[1], "Neubau Halle");
+    s.ensure_loaded(PAGE).unwrap();
+    let m = s.model(PAGE).unwrap();
+    assert!(m.form_items.iter().any(|f| f.kind == kxmodel::FormKind::Field("0".into()) && f.text.as_deref() == Some("AW") && kxmodel::form::same_rect(&kxmodel::form::xywh(f.bbox.unwrap()), &free)));
 }

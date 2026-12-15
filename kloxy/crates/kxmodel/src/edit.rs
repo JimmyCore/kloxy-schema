@@ -520,6 +520,8 @@ pub struct HeadData {
     pub place: String,
     /// revision index; empty is written as `-`, the index before the first revision
     pub index: String,
+    /// day the sheet was made, `yyyy-mm-dd`; empty: not known, setting it leaves the day as it is
+    pub created: String,
 }
 
 /// A change of the book of a project: sheets come and go, their heads change. The data fields of every form follow
