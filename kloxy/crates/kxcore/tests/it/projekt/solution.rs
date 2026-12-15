@@ -28,12 +28,20 @@ fn rename_plant(w: &mut Workspace, code: &str, name: &str) {
 }
 
 /// The sample, a project made from it, and a second schematic (a copy without sidecar) in a subfolder that joined.
+/// Plant codes are unique in the whole project, so both schematics share their plants.
 fn two_schematics(tag: &str) -> (kxtest::Projekt, PathBuf, PathBuf) {
+    two_schematics_where(tag, "projekt")
+}
+
+/// [`two_schematics`] with plant codes unique in `scope`: `schema` or `projekt`.
+fn two_schematics_where(tag: &str, scope: &str) -> (kxtest::Projekt, PathBuf, PathBuf) {
     let p = kxtest::Projekt::mehrzweckhalle(tag);
     let second = p.dir().join("Schrank 2").join("Halle_Sued.ewf");
     kxtest::copy_dir(p.path(), &second);
     let mut w = open(p.path());
     let r = w.project_create();
+    assert!(r.ok, "{}", r.message);
+    let r = w.setting_set("plants.code_scope", kxcore::settings::Scope::Project, Some(serde_json::json!(scope)), "");
     assert!(r.ok, "{}", r.message);
     w.save().unwrap();
     let file = p.path().with_extension("kxp");
@@ -268,12 +276,13 @@ fn a_plant_code_is_unique_per_schematic_and_in_the_whole_project_only_when_the_p
     use kxcore::settings::Scope;
     use serde_json::json;
     let _einst = kxcore::settings::SettingsHere::enter();
-    let (_p, second, file) = two_schematics("plant-scope");
+    let (_p, second, file) = two_schematics_where("plant-scope", "schema");
     let codes = |s: kxproject::PlantScope| kxproject::Project::read(&file).unwrap().plant_clashes(s);
     assert!(codes(kxproject::PlantScope::Schematic).is_empty(), "each schematic has its own plants with the same codes");
     assert!(!codes(kxproject::PlantScope::Project).is_empty());
 
     let mut w = open(&second);
+    assert!(w.project_state().deviations.is_empty(), "its own plants came in when it joined: {:?}", w.project_state().deviations);
     let r = w.setting_set("plants.code_scope", Scope::Project, Some(json!("projekt")), "");
     assert!(!r.ok && r.message.contains("mehrfach"), "{}", r.message);
     assert_eq!(kxproject::Project::read(&file).unwrap().head().plant_scope, kxproject::PlantScope::Schematic, "nothing changed");

@@ -64,7 +64,7 @@ pub fn records(s: &Session, pot: Option<&Potentials>, src: Sources, subject: Sub
     Ok(match subject {
         // a schematic without a project file has no project articles
         Subject::Object(ObjectKind::ProjectArticle) if src.project.is_none() => Vec::new(),
-        Subject::Object(_) | Subject::IssuedDoc | Subject::OfferPosition => project_subject_records(src.project.ok_or(NO_PROJECT_FILE)?, subject)?,
+        Subject::Object(_) | Subject::IssuedDoc | Subject::OfferPosition => project_subject_records(src.project.ok_or(NO_PROJECT_FILE)?, subject, src.schematic)?,
         Subject::Device => devices(s, src),
         Subject::Cable => cable_records(&s.devices(), &s.index(), src),
         Subject::Terminal => super::terminal_records(s, s.terminal_order),
@@ -97,7 +97,7 @@ pub fn device_records(devs: &kxmodel::Devices, ix: &kxmodel::ProjectIndex, place
         let mut r = Record::new(x.role == kxmodel::Role::Main);
         r.syms = vec![x.id];
         r.page = x.page;
-        r.text("role", role_code(x.role)).text("symbol", x.name.trim()).text("article", x.article.trim());
+        r.text("role", role_code(x.role)).text("symbol", x.name.trim()).text("article", x.article.trim()).text("unit", kxproject::PIECES);
         r.text("item", if x.article.trim().is_empty() { format!("({})", x.name.trim()) } else { x.article.trim().to_string() });
         r.text("sheet.number", x.page.to_string()).text("sheet.location.code", places.get(&x.page).cloned().unwrap_or_default());
         r.text("description", ix.text(x.id, &Field::Desc).map(|t| t.trim().replace('\n', " ")).unwrap_or_default());
@@ -210,7 +210,7 @@ pub fn project_article_records(p: &Project, src: Sources) -> Vec<Record> {
         r.pieces = Some(a.quantity);
         let typ = a.article.trim();
         r.text("article", typ).text("item", if typ.is_empty() { format!("({})", a.text.trim()) } else { typ.to_string() });
-        r.text("symbol", a.purpose.label()).text("description", a.text.trim()).text("purpose", a.purpose.label()).text("unit", a.unit.trim());
+        r.text("symbol", a.purpose.label()).text("description", a.text.trim()).text("purpose", a.purpose.label()).text("unit", a.unit_shown());
         r.number("quantity", Some(a.quantity));
         let plant = a.plant.and_then(|i| t.plants.get(i));
         if let Some(pl) = plant {
@@ -422,12 +422,16 @@ pub fn conductor_records(connections: &[kxmodel::wirelist::Connection]) -> Vec<R
         .collect()
 }
 
-/// One record per object of `kind` in the project: its stored fields, the fields of the objects it refers to one
-/// step on (`trade.name`), and the company attributes it holds (`attr.warranty_until`).
 /// The records of a subject of the project file: its objects, the documents of its issues, the positions of its offers.
-pub fn project_subject_records(p: &Project, subject: Subject) -> Result<Vec<Record>, String> {
+/// With `schematic` only the objects of plants of that schematic or of the whole project.
+pub fn project_subject_records(p: &Project, subject: Subject, schematic: Option<kxproject::Id<kxproject::Schematic>>) -> Result<Vec<Record>, String> {
     Ok(match subject {
-        Subject::Object(k) if k != ObjectKind::AttributeDef => project_records(p, k),
+        // objects of a plant of another schematic are that schematic's
+        Subject::Object(k) if k != ObjectKind::AttributeDef => {
+            let mut recs = project_records(p, k);
+            recs.retain(|r| r.object.is_none_or(|o| p.belongs_to(o, schematic)));
+            recs
+        }
         Subject::IssuedDoc => issued_doc_records(p),
         Subject::OfferPosition => offer_position_records(p),
         other => return Err(format!("«{}» steht nicht in der Projektdatei.", other.label())),
@@ -477,6 +481,8 @@ fn offer_position_records(p: &Project) -> Vec<Record> {
     out
 }
 
+/// One record per object of `kind` in the project: its stored fields, the fields of the objects it refers to one
+/// step on (`trade.name`), and the company attributes it holds (`attr.warranty_until`).
 fn project_records(p: &Project, kind: ObjectKind) -> Vec<Record> {
     let mut out = Vec::new();
     for (id, _) in p.objects().all().into_iter().filter(|(id, _)| id.kind() == kind) {

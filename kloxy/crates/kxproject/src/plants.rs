@@ -110,7 +110,6 @@ impl Linked for Plant {
         let code = if self.code.is_empty() { String::new() } else { format!("={}", self.code) };
         join(&code, &self.name)
     }
-
 }
 
 choice! {
@@ -184,8 +183,11 @@ impl crate::Project {
         let plants: Vec<&Plant> = self.objects().plants.iter().map(|(_, p)| p).filter(|p| !p.code.is_empty()).collect();
         let mut out = Vec::new();
         for (i, pa) in plants.iter().enumerate() {
-            let twins: Vec<&Plant> =
-                plants[i + 1..].iter().copied().filter(|pb| pb.code == pa.code && (scope == PlantScope::Project || pa.schematic.is_none() || pb.schematic.is_none() || pa.schematic == pb.schematic)).collect();
+            let twins: Vec<&Plant> = plants[i + 1..]
+                .iter()
+                .copied()
+                .filter(|pb| pb.code == pa.code && (scope == PlantScope::Project || pa.schematic.is_none() || pb.schematic.is_none() || pa.schematic == pb.schematic))
+                .collect();
             // each code once, at its first plant
             if twins.is_empty() || plants[..i].iter().any(|p| p.code == pa.code) {
                 continue;

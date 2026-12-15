@@ -44,6 +44,7 @@ pub(super) fn define(c: &mut Catalog) {
         .text("designation", "Volle Kennzeichnung", DERIVED)
         .text("description", "Bezeichnung", text_access(Field::Desc))
         .text("article", "Artikel", Access::Model(ModelWrite::Article))
+        .text("unit", "Einheit", DERIVED)
         .text("symbol", "Symbol", DERIVED)
         .text("locations", "Lage", DERIVED)
         .field("parts", "Teile", FieldType::Integer, DERIVED)

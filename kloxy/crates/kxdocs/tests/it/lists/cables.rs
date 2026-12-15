@@ -33,7 +33,7 @@ fn a_cable_without_a_drawing_is_a_row_of_the_cable_list_and_counts_in_the_offer(
     );
     assert!(list.rows.iter().all(|r| r[col("Kennzeichen")] != "-X1"), "a terminal strip is no cable");
 
-    let over = Schematics { devices: vec![Arc::new(devs)] };
+    let over = Schematics { devices: vec![(None, Arc::new(devs))] };
     let n = offers::count(&over, &Project::new(), &Count { what: Counted::Cables, plant: None, article: String::new() }).unwrap();
     assert_eq!(n, 1.0);
 }

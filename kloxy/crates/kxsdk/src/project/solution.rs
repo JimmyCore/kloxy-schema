@@ -438,6 +438,26 @@ pub fn mark_received(p: &Project, schematic: Option<Id<Schematic>>, k: &mut KPro
     k.received.values.sort();
 }
 
+/// What a schematic brings along when it joins: the plants and places the project does not know yet go in at once,
+/// so only real differences are asked for. Project fields stay with the project.
+pub fn join_new(p: &mut Project, schematic: Option<Id<Schematic>>, k: &KProject, s: Option<&Shown>) -> Result<(Vec<Applied>, Report), EditError> {
+    let known = project_values(p, schematic);
+    let mut done = Vec::new();
+    let mut report = Report::default();
+    for (fact, value) in schematic_values(k, s) {
+        if matches!(fact, Fact::Attribute(_)) || known.contains_key(&fact) || (matches!(fact, Fact::PlantFunction(_)) && value.is_empty()) {
+            continue;
+        }
+        done.extend(into_project(p, schematic, &fact, &value)?);
+        match fact {
+            Fact::PlantName(_) => report.plants += 1,
+            Fact::PlaceWithin(_) => report.places += 1,
+            Fact::Attribute(_) | Fact::PlantFunction(_) => {}
+        }
+    }
+    Ok((done, report))
+}
+
 /// The format of the schematic at `path`: a `.kxs` folder is kloxy, everything else EWF.
 fn format_of(path: &str) -> SchematicFormat {
     if path.trim().trim_end_matches('/').to_lowercase().ends_with(".kxs") {

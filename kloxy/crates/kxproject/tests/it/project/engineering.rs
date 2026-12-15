@@ -164,7 +164,13 @@ fn the_own_objects_of_a_schematic_go_into_the_project_it_joins_and_a_point_that_
     for d in taken.deltas.iter().rev() {
         s.p.revert(d).unwrap();
     }
-    let all = |p: &Project| (format!("{:?}", p.objects().plants.iter().collect::<Vec<_>>()), format!("{:?}", p.objects().articles.iter().collect::<Vec<_>>()), format!("{:?}", p.objects().data_points.iter().collect::<Vec<_>>()));
+    let all = |p: &Project| {
+        (
+            format!("{:?}", p.objects().plants.iter().collect::<Vec<_>>()),
+            format!("{:?}", p.objects().articles.iter().collect::<Vec<_>>()),
+            format!("{:?}", p.objects().data_points.iter().collect::<Vec<_>>()),
+        )
+    };
     assert_eq!(all(&s.p), all(&before));
 }
 

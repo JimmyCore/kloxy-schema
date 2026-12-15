@@ -548,7 +548,22 @@ pub fn to_kloxy_with(s: &mut Session, kp: Option<&kxsdk::project::sidecar::KProj
     }
     let report = Report { sheets: sheets.len(), elements: sheets.iter().map(|f| f.head.order.len()).sum(), devices: devices.len(), symbols: symbols.len(), potentials: named.len(), notes };
     let plant = kp.map(|k| k.plant.clone()).unwrap_or_default();
-    Converted { data: ProjectData { project, devices, cables, placements, potentials, symbols, forms, plant, checks: kp.map(|k| k.checks.clone()).unwrap_or_default(), objects: kp.map(|k| k.objects.clone()).unwrap_or_default() }, sheets, report }
+    Converted {
+        data: ProjectData {
+            project,
+            devices,
+            cables,
+            placements,
+            potentials,
+            symbols,
+            forms,
+            plant,
+            checks: kp.map(|k| k.checks.clone()).unwrap_or_default(),
+            objects: kp.map(|k| k.objects.clone()).unwrap_or_default(),
+        },
+        sheets,
+        report,
+    }
 }
 
 /// The elements `ids` of sheet `page` as a drawing ([`kxkxp::drawing::Drawing::of`]), read as the conversion reads the
@@ -595,7 +610,11 @@ pub fn capture(s: &mut Session, page: i64, ids: &[ElementId]) -> Option<Drawing>
         header: None,
         settings: Default::default(),
     };
-    Some(Drawing::of(&f, &ProjectData { project, devices, cables, placements, potentials: Vec::new(), symbols, forms: Vec::new(), plant: Default::default(), checks: Default::default(), objects: String::new() }, ids))
+    Some(Drawing::of(
+        &f,
+        &ProjectData { project, devices, cables, placements, potentials: Vec::new(), symbols, forms: Vec::new(), plant: Default::default(), checks: Default::default(), objects: String::new() },
+        ids,
+    ))
 }
 
 /// A saved `.ewd` macro (or any single document) as a drawing: everything in it that is not the form.

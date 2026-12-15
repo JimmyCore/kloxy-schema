@@ -116,12 +116,7 @@ impl Document {
             // without a project file only the schematic's own project articles are there; the other lists are empty,
             // like every evaluation of a schematic that has nothing to count
             s @ (Subject::Object(_) | Subject::IssuedDoc | Subject::OfferPosition) => match project.as_ref() {
-                Some(p) if schematic.is_some() || s == Subject::Object(kxproject::ObjectKind::ProjectArticle) => {
-                    let mut recs = lists::project_subject_records(p, s)?;
-                    // project articles of a plant of another schematic are that schematic's
-                    recs.retain(|r| r.object.is_none_or(|o| p.belongs_to(o, schematic)));
-                    recs
-                }
+                Some(p) if schematic.is_some() || s == Subject::Object(kxproject::ObjectKind::ProjectArticle) => lists::project_subject_records(p, s, schematic)?,
                 _ => Vec::new(),
             },
             other => return Err(format!("Listen über «{}» gibt es noch nicht.", other.label())),

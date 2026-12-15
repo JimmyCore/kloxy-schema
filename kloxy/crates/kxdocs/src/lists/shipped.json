@@ -73,11 +73,12 @@
       { "path": "article", "set": true },
       { "path": "by_others", "not_in": ["true"] }
     ],
-    "group": [{ "field": "article" }],
+    "group": [{ "field": "article" }, { "field": "unit" }],
     "sort": [{ "value": { "field": "article" } }],
     "columns": [
       { "header": "Artikel", "value": { "field": "article" } },
       { "header": "Anzahl", "value": "count" },
+      { "header": "Einheit", "value": { "field": "unit" } },
       { "header": "Benennung", "value": { "field": "symbol" } },
       { "header": "Kennzeichen", "value": { "join": "tag" }, "format": { "prefix": "-" } }
     ]

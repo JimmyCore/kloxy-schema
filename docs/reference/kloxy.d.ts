@@ -506,7 +506,7 @@ declare const kx: {
        * 'cable' der Zeile aus read_list (Kabelliste)
        */
       cable?: number;
-      field: "typ" | "bezeichnung" | "klemme" | "cable_text" | "cable_cores" | "cable_cross_section" | "cable_shielded" | "cable_diameter" | "cable_from" | "cable_to" | "cable_length" | "cable_laying" | "cable_purpose" | "quantity" | "unit" | "text" | "purpose" | "signal" | "alarm_class" | "bacnet" | "bacnet_instance";
+      field: "typ" | "bezeichnung" | "klemme" | "cable_text" | "cable_cores" | "cable_cross_section" | "cable_shielded" | "cable_diameter" | "cable_from" | "cable_to" | "cable_length" | "cable_laying" | "cable_purpose" | "quantity" | "unit" | "text" | "purpose" | "signal" | "alarm_class" | "bacnet" | "bacnet_instance" | "plant" | "cabinet" | "aggregate" | "function" | "point_code";
       /**
        * 'objects' der Zeile aus read_list (Projektartikel, Datenpunkte des Projekts)
        */
@@ -517,7 +517,7 @@ declare const kx: {
       syms?: number[];
       value: string;
     }[];
-    field?: "typ" | "bezeichnung" | "klemme" | "cable_text" | "cable_cores" | "cable_cross_section" | "cable_shielded" | "cable_diameter" | "cable_from" | "cable_to" | "cable_length" | "cable_laying" | "cable_purpose" | "quantity" | "unit" | "text" | "purpose" | "signal" | "alarm_class" | "bacnet" | "bacnet_instance";
+    field?: "typ" | "bezeichnung" | "klemme" | "cable_text" | "cable_cores" | "cable_cross_section" | "cable_shielded" | "cable_diameter" | "cable_from" | "cable_to" | "cable_length" | "cable_laying" | "cable_purpose" | "quantity" | "unit" | "text" | "purpose" | "signal" | "alarm_class" | "bacnet" | "bacnet_instance" | "plant" | "cabinet" | "aggregate" | "function" | "point_code";
     /**
      * 'objects' der Zeilen aus read_list (Projektartikel, Datenpunkte des Projekts), z. B. 'data_point:3'
      */
@@ -537,7 +537,7 @@ declare const kx: {
        * Daten des Kabels: je 'field' (typ oder cable_…) und 'value'
        */
       data?: {
-        field: "typ" | "bezeichnung" | "klemme" | "cable_text" | "cable_cores" | "cable_cross_section" | "cable_shielded" | "cable_diameter" | "cable_from" | "cable_to" | "cable_length" | "cable_laying" | "cable_purpose" | "quantity" | "unit" | "text" | "purpose" | "signal" | "alarm_class" | "bacnet" | "bacnet_instance";
+        field: "typ" | "bezeichnung" | "klemme" | "cable_text" | "cable_cores" | "cable_cross_section" | "cable_shielded" | "cable_diameter" | "cable_from" | "cable_to" | "cable_length" | "cable_laying" | "cable_purpose" | "quantity" | "unit" | "text" | "purpose" | "signal" | "alarm_class" | "bacnet" | "bacnet_instance" | "plant" | "cabinet" | "aggregate" | "function" | "point_code";
         value: string;
       }[];
       /**
@@ -627,7 +627,7 @@ declare const kx: {
        */
       function: string;
       /**
-       * Anlage ohne '=', muss im Projekt stehen
+       * Anlage ohne '=': aus dem Projekt oder eine, die das Schema verwendet
        */
       plant: string;
       /**

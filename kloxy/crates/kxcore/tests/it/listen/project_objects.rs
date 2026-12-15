@@ -230,7 +230,8 @@ fn a_project_article_and_a_data_point_have_a_form_with_every_field() {
     let code = f.fields.iter().find(|x| x.field == ListField::PointCode).unwrap();
     assert_eq!(code.value, "S01");
     // a field of the form is set like a cell: the key changes and the number goes to the next free one
-    let set = |w: &mut Workspace, field: ListField, v: &str| w.list_set_cells(&[CellSet { field, syms: vec![], value: v.into(), tag: None, wires: vec![], objects: vec![pt], page: 0 }], false).unwrap();
+    let set =
+        |w: &mut Workspace, field: ListField, v: &str| w.list_set_cells(&[CellSet { field, syms: vec![], value: v.into(), tag: None, wires: vec![], objects: vec![pt], page: 0 }], false).unwrap();
     assert_eq!(set(&mut w, ListField::PointCode, "R").set, 1);
     assert_eq!(w.doc.project_object_form(pt).unwrap().title, format!("Datenpunkt {plant}.PU001.R01"));
     assert_eq!(set(&mut w, ListField::Aggregate, "pu002").set, 1);

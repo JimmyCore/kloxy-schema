@@ -35,9 +35,15 @@ pub static TAGS_RULE: Setting<String> = Setting {
 // ------------------------------------------------------------------------------------------------------- plant codes
 
 pub static PLANTS_CODE_SCOPE: Setting<String> = Setting {
-    meta: Meta::firm("plants.code_scope", Area::Standards, Level::Basis, "Anlagenkennzeichen eindeutig", "Ein Anlagenkennzeichen wie =H12 gilt je Schema (ein anderes Schema des Projekts darf es auch haben) oder im ganzen Projekt")
-        .unlockable()
-        .synonyms(&["Anlage", "Anlagenkennzeichen", "=H12", "eindeutig", "doppelt"]),
+    meta: Meta::firm(
+        "plants.code_scope",
+        Area::Standards,
+        Level::Basis,
+        "Anlagenkennzeichen eindeutig",
+        "Ein Anlagenkennzeichen wie =H12 gilt je Schema (ein anderes Schema des Projekts darf es auch haben) oder im ganzen Projekt",
+    )
+    .unlockable()
+    .synonyms(&["Anlage", "Anlagenkennzeichen", "=H12", "eindeutig", "doppelt"]),
     kind: Kind::Choice { options: &[opt("schema", "Je Schema"), opt("projekt", "Im ganzen Projekt")] },
     default: || kxproject::PlantScope::Schematic.code().into(),
     user: None,

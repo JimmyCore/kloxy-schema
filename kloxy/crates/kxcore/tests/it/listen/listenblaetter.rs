@@ -307,7 +307,7 @@ fn list_data_and_csv() {
     assert!(dev.rows.len() > 10 && dev.rows.iter().all(|r| r.len() == dev.headers.len()));
     assert!(dev.rows.iter().any(|r| r[0] == "-102Q2"), "{:?}", &dev.rows[..3]);
     let bom = w.doc.list_data("Stückliste").unwrap();
-    assert_eq!(bom.headers, ["Artikel", "Anzahl", "Benennung", "Kennzeichen"]);
+    assert_eq!(bom.headers, ["Artikel", "Anzahl", "Einheit", "Benennung", "Kennzeichen"]);
     assert!(!bom.rows.is_empty());
     assert!(!w.doc.list_data("klemmen").unwrap().rows.is_empty());
     assert!(!w.doc.list_data("kabel").unwrap().rows.is_empty());

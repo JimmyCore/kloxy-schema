@@ -3,8 +3,8 @@
 //! logic is `kxsdk::project::solution`; the project file and sidecar are saved at once, like the project data.
 
 use crate::commands::CommandOut;
-use crate::out::out;
 use crate::docs::own_objects::OwnPointRow;
+use crate::out::out;
 use crate::workspace::{Document, Workspace, PROPOSAL_OPEN};
 use kxdocs::project as pd;
 use kxproject::{find_project, Id, Project, Schematic};
@@ -361,6 +361,28 @@ impl Workspace {
         }
         self.doc.refresh_numbering();
         self.doc.record_project([added.delta]);
+        // the plants and places the project does not know yet come in at once, in the same step
+        let shown = self.doc.shown();
+        let kp = self.doc.kp_copy();
+        let mut project = self.doc.project.as_ref().map(|l| l.project.clone()).expect("linked above");
+        let brought = so::join_new(&mut project, Some(schematic), &kp, shown.as_ref()).map_err(|e| e.to_string()).and_then(|(done, report)| {
+            if let Some(link) = self.doc.project.as_mut() {
+                link.project = project;
+            }
+            self.doc.record_project(done.into_iter().map(|a| a.delta));
+            self.doc.save_project()?;
+            Ok(report)
+        });
+        let brought = match brought {
+            Ok(r) if r.plants + r.places > 0 => format!(" Neu im Projekt: {} Anlagen, {} Orte.", r.plants, r.places),
+            Ok(_) => String::new(),
+            Err(e) => {
+                if stepped {
+                    self.doc.rollback_project_step();
+                }
+                return out(self, false, e, vec![]);
+            }
+        };
         // the own project articles and data points go along, in the same step
         let page = self.doc.page_nums().first().copied().unwrap_or(1);
         let own = self.doc.take_own_objects(page).and_then(|(deltas, note)| {
@@ -395,7 +417,7 @@ impl Workspace {
         let ask = if open == 0 { String::new() } else { format!(" {open} Abweichungen zum Abgleichen.") };
         let changed = self.doc.page_nums();
         let note = if own_note.is_empty() { String::new() } else { format!(" {own_note}") };
-        out(self, true, format!("Schema ins Projekt {} aufgenommen.{ask}{note}", file_name(file)), changed)
+        out(self, true, format!("Schema ins Projekt {} aufgenommen.{brought}{ask}{note}", file_name(file)), changed)
     }
 
     /// Carries out the drafter's choice for one deviation.

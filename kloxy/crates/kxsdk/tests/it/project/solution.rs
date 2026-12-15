@@ -195,9 +195,10 @@ fn a_plant_code_is_unique_per_schematic_unless_the_project_says_in_the_whole_pro
     assert_eq!(project.plant_of("L01", Some(two)), None, "the second schematic does not see the first one's plant");
     let mut k2 = KProject::default();
     k2.anlagen.insert("L01".into(), "Lüftung Süd".into());
-    let r = so::reconcile(&project, Some(two), &k2, None);
-    let d = r.deviations.iter().find(|d| d.fact == so::Fact::PlantName("L01".into())).expect("its own L01 is new to the project");
-    so::resolve(&mut project, Some(two), &mut k2, d, Choice::IntoProject).unwrap();
+    let (done, report) = so::join_new(&mut project, Some(two), &k2, None).unwrap();
+    assert_eq!((report.plants, done.is_empty()), (1, false), "its own L01 comes in when it joins");
+    so::mark_received(&project, Some(two), &mut k2, None);
+    assert_eq!(so::reconcile(&project, Some(two), &k2, None), so::Reconcile::default(), "nothing to ask");
     let theirs = project.plant_of("L01", Some(two)).expect("now in the project");
     assert_ne!(theirs, l01);
     assert_eq!(project.objects().plants.get(l01).unwrap().name, "Lüftung Halle");
@@ -211,4 +212,26 @@ fn a_plant_code_is_unique_per_schematic_unless_the_project_says_in_the_whole_pro
     let mut head = project.head().clone();
     head.plant_scope = PlantScope::Project;
     assert!(project.apply(&kxproject::Edit::SetHead(head)).is_err(), "two L01 under codes unique in the project");
+}
+
+#[test]
+fn a_joining_schematic_with_codes_unique_in_the_project_asks_only_for_names_that_differ() {
+    let p1 = kxtest::Projekt::mehrzweckhalle("kxsdk-solution-join-project");
+    let s1 = open(p1.path());
+    let mut k1 = KProject::load(&sidecar_path(p1.path())).unwrap();
+    let (mut project, _) = so::take_over(&mut k1, Some(&so::Shown::of_session(&s1)), "Mehrzweckhalle Nord", "Mehrzweckhalle_Nord.ewf", PlantScope::Project).unwrap();
+    let plants = project.objects().plants.iter().count();
+    let two = match so::add_schematic(&mut project, "Halle Süd", "Halle_Sued.ewf").unwrap().new {
+        Some(kxproject::ObjectId::Schematic(id)) => id,
+        other => panic!("{other:?}"),
+    };
+    let mut k2 = KProject::default();
+    k2.anlagen.insert("L01".into(), "Lüftung Süd".into());
+    k2.anlagen.insert("K07".into(), "Kälte".into());
+    let (_, report) = so::join_new(&mut project, Some(two), &k2, None).unwrap();
+    assert_eq!(report.plants, 1, "only K07 is new");
+    assert_eq!(project.objects().plants.iter().count(), plants + 1);
+    assert_eq!(project.objects().plants.get(project.plant_of("K07", Some(two)).unwrap()).unwrap().schematic, None, "codes unique in the project: the plant is the project's");
+    let r = so::reconcile(&project, Some(two), &k2, None);
+    assert_eq!(r.deviations.iter().map(|d| d.fact.clone()).collect::<Vec<_>>(), vec![Fact::PlantName("L01".into())], "the L01 of the project has another name");
 }

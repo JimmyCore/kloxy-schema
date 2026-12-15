@@ -145,7 +145,7 @@ fn the_issue_list_shows_which_party_holds_which_revision() {
 
     let def = li::presets().iter().find(|d| d.id == "ausgabeliste").expect("the issue list preset").clone();
     assert!(li::problems(&def).is_empty(), "{:?}", li::problems(&def));
-    let recs = li::project_subject_records(&p, kxproject::fields::Subject::IssuedDoc).unwrap();
+    let recs = li::project_subject_records(&p, kxproject::fields::Subject::IssuedDoc, None).unwrap();
     let out = li::run(&def, &recs);
     let col = |h: &str| out.headers.iter().position(|x| x == h).unwrap();
     let rows: Vec<(String, String, String, String, String)> =
@@ -155,7 +155,7 @@ fn the_issue_list_shows_which_party_holds_which_revision() {
         vec![("102".into(), "Elektro Muster AG".into(), "A".into(), "A".into(), "aktuell".into()), ("104".into(), "Elektro Muster AG".into(), "A".into(), "B".into(), "überholt".into()),]
     );
     assert_eq!(out.rows[0][col("Zweck")], "Zur Ausführung");
-    assert!(li::project_subject_records(&p, kxproject::fields::Subject::OfferPosition).unwrap().is_empty());
+    assert!(li::project_subject_records(&p, kxproject::fields::Subject::OfferPosition, None).unwrap().is_empty());
 }
 
 /// The room list reads the rooms of an IFC model with the area and height the model gave them.
@@ -166,7 +166,7 @@ fn the_room_list_shows_area_and_height_from_the_ifc_model() {
     kxproject::ifc::import(&mut p, &model).unwrap();
     let def = li::presets().iter().find(|d| d.id == "raumliste").expect("the room list preset").clone();
     assert!(li::problems(&def).is_empty(), "{:?}", li::problems(&def));
-    let recs = li::project_subject_records(&p, kxproject::fields::Subject::Object(ObjectKind::Space)).unwrap();
+    let recs = li::project_subject_records(&p, kxproject::fields::Subject::Object(ObjectKind::Space), None).unwrap();
     let out = li::run(&def, &recs);
     assert_eq!(out.rows.len(), 7, "rooms only");
     let row = |code: &str| out.rows.iter().find(|r| r[0] == code).unwrap().clone();

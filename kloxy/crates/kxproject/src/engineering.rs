@@ -31,6 +31,25 @@ pub struct ProjectArticle {
     pub cabinet: Option<Id<Cabinet>>,
 }
 
+/// The unit of what is counted in pieces, as a device is.
+pub const PIECES: &str = "St";
+
+/// A unit that counts pieces (`St`, `Stk`, none).
+pub fn in_pieces(unit: &str) -> bool {
+    matches!(unit.trim().to_lowercase().as_str(), "" | "st" | "stk" | "stück" | "pce" | "pcs")
+}
+
+impl ProjectArticle {
+    /// The unit as lists and offers show it: `St` for pieces, else its own (`m`).
+    pub fn unit_shown(&self) -> &str {
+        if in_pieces(&self.unit) {
+            PIECES
+        } else {
+            self.unit.trim()
+        }
+    }
+}
+
 impl Linked for ProjectArticle {
     fn refs(&self) -> Vec<ObjectId> {
         self.plant.map(ObjectId::from).into_iter().chain(self.cabinet.map(ObjectId::from)).collect()

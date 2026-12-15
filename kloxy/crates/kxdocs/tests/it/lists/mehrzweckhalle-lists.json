@@ -1019,6 +1019,7 @@
    "typ",
    null,
    null,
+   null,
    null
   ],
   "refs": [
@@ -1033,6 +1034,7 @@
    [
     "PCD2.M4560",
     "1",
+    "St",
     "PCD2.M4560: CPU",
     "-103A2"
    ]

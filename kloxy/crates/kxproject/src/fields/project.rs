@@ -269,8 +269,26 @@ fn address_values(a: &Address) -> Values {
 
 /// Stored values of the head.
 pub fn head_values(h: &Head) -> Values {
-    let Head { number, name, short_name, erp_number, phase, status, start, handover, warranty_end, language, currency, vat, site, standard_profile, client_profile, standard_version, terminal_insert, plant_scope } =
-        h;
+    let Head {
+        number,
+        name,
+        short_name,
+        erp_number,
+        phase,
+        status,
+        start,
+        handover,
+        warranty_end,
+        language,
+        currency,
+        vat,
+        site,
+        standard_profile,
+        client_profile,
+        standard_version,
+        terminal_insert,
+        plant_scope,
+    } = h;
     vec![
         ("number", text(number)),
         ("name", text(name)),
