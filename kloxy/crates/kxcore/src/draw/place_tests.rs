@@ -4,7 +4,7 @@
 use super::tools::{InputEv, Tool};
 use crate::commands::{exec, exec_arg};
 use crate::workspace::Workspace;
-use kxewf::draw::P;
+use kxmodel::P;
 
 /// Fan power section of the sample project.
 const PAGE: i64 = 102;
@@ -480,7 +480,7 @@ fn click_on_a_bound_device_near_its_pin_selects_the_device() {
         let m = w.doc.model(PAGE).unwrap();
         items
             .iter()
-            .any(|it| it.obj.and_then(|o| m.pos_of(o)).is_some_and(|o| o >= n0) && matches!(it.prim, kxewf::draw::Prim::Path { .. }) && crate::base::geometry::prim_dist(&it.prim, p) <= 2.0 + 1e-9)
+            .any(|it| it.obj.and_then(|o| m.pos_of(o)).is_some_and(|o| o >= n0) && matches!(it.prim, kxmodel::draw::Prim::Path { .. }) && crate::base::geometry::prim_dist(&it.prim, p) <= 2.0 + 1e-9)
     };
     assert!(hit_dev, "the symbol draws a stroke 2 pt from its pin");
     w.input(ev("down", p[0], p[1], false));

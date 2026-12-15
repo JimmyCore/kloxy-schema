@@ -1,6 +1,6 @@
 //! Small geometry helpers shared by the planning modules.
 
-use kxewf::draw::{Item, Prim};
+use kxmodel::draw::{Item, Prim};
 
 /// A point on the page (x, y in points, y up).
 pub type P = [f64; 2];

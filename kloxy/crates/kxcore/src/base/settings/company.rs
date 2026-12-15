@@ -58,7 +58,7 @@ pub fn set_logo(png: &Path, dir: &Path) -> Result<String, String> {
 
 /// Saves the company standard as a new version when nobody saved in between (`expected` is the version read).
 pub fn save_standard(std: &mut Standard, expected: u32, note: &str) -> Result<u32, String> {
-    std.save_new_version(&crate::docs::projdata::company_dir(), expected, note, &kxewf::session::today()).map_err(|e| e.to_string())
+    std.save_new_version(&crate::docs::projdata::company_dir(), expected, note, &kxmodel::form::today()).map_err(|e| e.to_string())
 }
 
 /// Changes standard and profile of the company folder `dir` in one go, and writes what changed. A missing standard or
@@ -73,7 +73,7 @@ pub(super) fn edit_company(dir: &Path, note: &str, f: impl FnOnce(&mut Standard,
     f(&mut standard, &mut profile)?;
     if data.standard.as_ref().map_or(standard != Standard::default(), |s| *s != standard) {
         let note = if note.trim().is_empty() { "Einstellung geändert" } else { note };
-        standard.save_new_version(dir, expected, note, &kxewf::session::today()).map_err(|e| e.to_string())?;
+        standard.save_new_version(dir, expected, note, &kxmodel::form::today()).map_err(|e| e.to_string())?;
     }
     if data.profile.as_ref().map_or(profile != CompanyProfile::default(), |p| *p != profile) {
         profile.save(dir).map_err(|e| format!("Das Firmenprofil liess sich nicht schreiben: {e}"))?;

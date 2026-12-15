@@ -5,10 +5,10 @@
 use kxcore::symbol_edit::{self as se, DrawShape, EditInput, PinInput, SaveInput};
 use kxcore::symbols::{library_paths, SymbolBook};
 use kxcore::{exec_arg, InputEv, Workspace};
-use kxewf::draw::Prim;
 use kxewf::library::{Library, SymbolFile};
 use kxewf::symdraw::parse_shapes;
 use kxewf::symwrite::{read_groups, spec_from_file};
+use kxmodel::draw::Prim;
 use kxmodel::edit::{Edit, Figure, Fill, Stroke};
 use std::path::{Path, PathBuf};
 

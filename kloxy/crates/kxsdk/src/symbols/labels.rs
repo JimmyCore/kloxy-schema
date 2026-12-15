@@ -14,10 +14,10 @@
 
 use crate::sync::SyncStore;
 use kxewf::library::Article;
-use kxewf::session::chantext::ChanReport;
-use kxewf::session::chantext::TextFix;
-use kxewf::session::nets::Potentials;
+use kxmodel::chantext::ChanReport;
+use kxmodel::chantext::TextFix;
 use kxmodel::Field;
+use kxmodel::Potentials;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap, HashSet};
 

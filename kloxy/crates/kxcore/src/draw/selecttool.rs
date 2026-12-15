@@ -3,7 +3,7 @@
 use crate::base::geometry::{hit_near, in_rect, snap_grid};
 use crate::draw::tools::{Drag, DragOut, InputEv, InputOut};
 use crate::workspace::Workspace;
-use kxewf::draw::P;
+use kxmodel::P;
 
 impl Workspace {
     pub(crate) fn expand(&self, page: i64, ids: &[kxmodel::ElementId]) -> Vec<kxmodel::ElementId> {

@@ -1,8 +1,8 @@
 //! Snap candidates of a page: connections, wire ends, junctions and wire pieces in a bucket grid, built once per
 //! page and revision from the model. Pure geometry; the snap rules (magnet, track) are in the parent module.
 
-use kxewf::draw::P;
 use kxmodel::Grid;
+use kxmodel::P;
 
 /// Precision in page units with which a point lies "on a wire".
 const ON_EPS: f64 = 0.06;

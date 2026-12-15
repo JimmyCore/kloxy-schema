@@ -8,10 +8,10 @@
 use crate::base::geometry::hit_near;
 use crate::draw::tools::{DragOut, InputEv, InputOut};
 use crate::workspace::{Document, Workspace};
-use kxewf::draw::P;
 use kxmodel::edit::Edit;
 use kxmodel::follow::WireEdit;
 use kxmodel::ElementId;
+use kxmodel::P;
 use kxsdk::wiring::linemode::{self, LineMode};
 
 #[derive(Clone, Copy, PartialEq, Debug)]

@@ -10,7 +10,7 @@ use crate::base::geometry::hit_near;
 use crate::draw::tools::{InputEv, InputOut};
 use crate::draw::wires::Grab;
 use crate::workspace::{Document, Workspace};
-use kxewf::draw::P;
+use kxmodel::P;
 use std::cell::RefCell;
 
 /// A field of the title block under the pointer (date, project, title, logo …): where it is, what it shows and which dialog changes it.
@@ -266,7 +266,7 @@ impl Workspace {
             }
             // frame: what the device draws (strokes and areas, without texts), so the corners sit on the picture
             let mut f = [f64::MAX, f64::MAX, f64::MIN, f64::MIN];
-            for it in items.iter().filter(|it| it.obj.is_some_and(|o| d.contains(o)) && matches!(it.prim, kxewf::draw::Prim::Path { .. })) {
+            for it in items.iter().filter(|it| it.obj.is_some_and(|o| d.contains(o)) && matches!(it.prim, kxmodel::draw::Prim::Path { .. })) {
                 let r = kxsdk::geom::prim_bbox(&it.prim);
                 if r.iter().all(|v| v.is_finite()) && r[0] <= r[2] {
                     f = [f[0].min(r[0]), f[1].min(r[1]), f[2].max(r[2]), f[3].max(r[3])];
@@ -294,7 +294,7 @@ impl Document {
             let Some(obj) = forms.get(&o) else { continue };
             // the company logo (object `Logo`, drawn as a picture or as a symbol with text like "Firma AG")
             let logo = obj.kind == kxmodel::FormKind::Logo;
-            let image = logo || matches!(it.prim, kxewf::draw::Prim::Image { .. });
+            let image = logo || matches!(it.prim, kxmodel::draw::Prim::Image { .. });
             let key = match &obj.kind {
                 kxmodel::FormKind::Field(k) => k.clone(),
                 _ => String::new(),

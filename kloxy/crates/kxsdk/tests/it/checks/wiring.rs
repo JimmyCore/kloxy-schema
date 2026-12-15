@@ -3,7 +3,7 @@
 
 use super::attributes::{named, set_potential, Sample};
 use kxcatalog::{Conn, ConnRole, Current, DeviceType, Limits, Meta, Origin, Status};
-use kxewf::session::nets::Severity;
+use kxmodel::connections::Severity;
 use kxmodel::{DeviceId, FieldKind, Known, PotentialKind, Signal};
 use kxsdk::checks::attributes::check as attributes;
 use kxsdk::rules::wiring::{check, DeviceFacts, FactsOf, WiringFinding, WiringRule};

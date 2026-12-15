@@ -121,7 +121,7 @@ pub fn preview_move<S: Schematic + ?Sized>(s: &mut S, place: &str, sym: Placemen
 
 /// The primitives and positions of the view of `place`; `symbol` finds a symbol of the libraries by its id. `None` when
 /// the view has no readable housing.
-pub fn draw<S: Schematic + ?Sized>(s: &mut S, place: &str, symbol: &dyn Fn(&str) -> Option<SymbolFile>) -> Option<(Vec<kxewf::draw::Prim>, kxewf::cabview::CabGeometry)> {
+pub fn draw<S: Schematic + ?Sized>(s: &mut S, place: &str, symbol: &dyn Fn(&str) -> Option<SymbolFile>) -> Option<(Vec<kxmodel::draw::Prim>, kxewf::cabview::CabGeometry)> {
     let cabs = s.cabinets();
     draw_view(cabs.view(place)?, &cabs, &s.devices(), symbol)
 }
@@ -132,7 +132,7 @@ pub fn draw_view(
     cabs: &kxmodel::Cabinets,
     devs: &kxmodel::Devices,
     symbol: &dyn Fn(&str) -> Option<SymbolFile>,
-) -> Option<(Vec<kxewf::draw::Prim>, kxewf::cabview::CabGeometry)> {
+) -> Option<(Vec<kxmodel::draw::Prim>, kxewf::cabview::CabGeometry)> {
     let sign = devs.placement(view.housing)?.symbol.clone();
     kxewf::cabview::draw_view(view, &sign, &kxmodel::cabinet::items(view, devs, &cabs.types), symbol)
 }

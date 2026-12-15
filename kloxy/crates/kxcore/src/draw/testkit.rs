@@ -2,8 +2,8 @@
 //! model.
 
 use crate::workspace::Workspace;
-use kxewf::draw::P;
 use kxmodel::ElementId;
+use kxmodel::P;
 
 /// The paper of a test sheet: it holds the form and the test area far beside it.
 const PAPER: &str = "-10000 -10000 30000 30000";

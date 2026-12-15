@@ -2,7 +2,7 @@
 //! objects of the test sheet.
 
 pub(crate) use kxcore::{exec, exec_arg, InputEv, Workspace};
-pub(crate) use kxewf::draw::P;
+pub(crate) use kxmodel::P;
 
 /// Test sheet: fan power section.
 pub(crate) const PAGE: i64 = 102;
@@ -186,7 +186,7 @@ pub(crate) fn devices(w: &mut Workspace, max: usize) -> Vec<(usize, P)> {
     for d in m.devices.iter().filter(|d| !d.pins.is_empty()) {
         let s = d.members.iter().filter_map(|o| m.pos_of(*o)).min().unwrap_or(usize::MAX);
         let pt = items.iter().find_map(|it| match (&it.prim, it.obj) {
-            (kxewf::draw::Prim::Path { pts, .. }, Some(o)) if d.members.contains(&o) && pts.len() >= 2 => {
+            (kxmodel::draw::Prim::Path { pts, .. }, Some(o)) if d.members.contains(&o) && pts.len() >= 2 => {
                 let m = [(pts[0][0] + pts[1][0]) / 2.0, (pts[0][1] + pts[1][1]) / 2.0];
                 let off = ls.iter().all(|(_, l)| {
                     let (dx, dy) = (l[2] - l[0], l[3] - l[1]);
@@ -230,7 +230,7 @@ pub(crate) fn stroke_point(w: &mut Workspace, sel: &[usize], avoid: &[P]) -> P {
     items
         .iter()
         .find_map(|it| match (&it.prim, it.obj) {
-            (kxewf::draw::Prim::Path { pts, .. }, Some(o)) if sel.contains(&pos(w, o)) && pts.len() >= 2 => {
+            (kxmodel::draw::Prim::Path { pts, .. }, Some(o)) if sel.contains(&pos(w, o)) && pts.len() >= 2 => {
                 let m = [(pts[0][0] + pts[1][0]) / 2.0, (pts[0][1] + pts[1][1]) / 2.0];
                 avoid.iter().all(|a| !near(*a, m, 4.0)).then_some(m)
             }
@@ -257,7 +257,7 @@ pub(crate) fn device_point(w: &mut Workspace, page: i64) -> P {
     let items = w.doc.page_items(page);
     let ok = w.doc.selectable(page);
     for it in items.iter() {
-        if let (Some(o), kxewf::draw::Prim::Path { pts, closed: true, .. }) = (it.obj, &it.prim) {
+        if let (Some(o), kxmodel::draw::Prim::Path { pts, closed: true, .. }) = (it.obj, &it.prim) {
             if ok(o) && pts.len() >= 4 {
                 return pts[0];
             }

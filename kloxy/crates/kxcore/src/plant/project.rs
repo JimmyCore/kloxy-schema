@@ -2,7 +2,7 @@
 //! list from `kxplant::lists`), computed on a worker after a change.
 
 use crate::workspace::{Document, Workspace};
-use kxewf::session::datapoints::{default_patterns, rows_for_csv, DataPoint};
+use kxmodel::datapoints::{default_patterns, rows_for_csv, DataPoint};
 use kxplant::lists::{self, FieldDevice, IoRow, NavInfo, Problem};
 use kxsdk::plant::aggregates::PlantModel;
 use std::path::Path;

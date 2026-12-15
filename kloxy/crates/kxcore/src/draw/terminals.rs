@@ -2,7 +2,7 @@
 
 use crate::draw::tools::{InputEv, InputOut, Tool};
 use crate::workspace::{Document, Workspace};
-use kxewf::draw::P;
+use kxmodel::P;
 use kxsdk::plant::numbering::{self, Numbered};
 
 /// Point on the nearest wire within `reach`; along the wire snapped to the grid of the sheet (width, origin).

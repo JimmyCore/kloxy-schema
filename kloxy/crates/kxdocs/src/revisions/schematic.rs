@@ -121,7 +121,7 @@ fn wrap(text: &str, size: f64, width: f64) -> Vec<String> {
     let mut cur = String::new();
     for w in text.split_whitespace() {
         let t = if cur.is_empty() { w.to_string() } else { format!("{cur} {w}") };
-        if kxewf::draw::text_width(&t, size) > width && !cur.is_empty() {
+        if kxmodel::text_width(&t, size) > width && !cur.is_empty() {
             out.push(std::mem::take(&mut cur));
             cur = w.to_string();
         } else {
@@ -227,7 +227,7 @@ pub fn release_prepare<S: Schematic + Looks + ?Sized>(s: &mut S, st: &mut Store,
         }
     }
     let mut cur = rev.clone();
-    cur.date = kxewf::session::today();
+    cur.date = kxmodel::form::today();
     let title_blocks = write_title_blocks(s, st, Some(&cur))?;
     Ok(Prepared { pages: pages.len(), title_blocks, clouds })
 }

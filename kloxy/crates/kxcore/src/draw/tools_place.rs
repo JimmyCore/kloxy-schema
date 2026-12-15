@@ -4,8 +4,8 @@
 use crate::base::geometry::hit;
 use crate::draw::tools::*;
 use crate::workspace::Workspace;
-use kxewf::draw::P;
 use kxmodel::edit::{Edit, EditError};
+use kxmodel::P;
 use kxsdk::wiring::linemode::LineMode;
 
 /// Layout of a field feeder (see `Workspace::feeder_layout`).

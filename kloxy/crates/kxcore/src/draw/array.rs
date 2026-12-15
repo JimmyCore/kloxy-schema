@@ -5,7 +5,7 @@
 
 use crate::draw::tools::{InputEv, InputOut, Tool};
 use crate::workspace::Workspace;
-use kxewf::draw::P;
+use kxmodel::P;
 use kxsdk::editing::array::array_plan;
 
 /// A running array.

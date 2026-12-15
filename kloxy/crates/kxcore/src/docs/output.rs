@@ -70,7 +70,7 @@ impl Document {
     }
 
     /// PDF of drawn pages of a kloxy schematic: the references lead to their counterparts and web addresses open.
-    fn pdf_plain(&mut self, pages: &[(i64, std::sync::Arc<Vec<kxewf::draw::Item>>)]) -> Result<Vec<u8>, String> {
+    fn pdf_plain(&mut self, pages: &[(i64, std::sync::Arc<Vec<kxmodel::draw::Item>>)]) -> Result<Vec<u8>, String> {
         let (mut sheets, mut done) = (Vec::new(), Vec::new());
         for (n, items) in pages {
             let Some(paper) = self.header(*n).map(|h| h.paper) else { continue };

@@ -12,7 +12,7 @@
 use crate::plant::aggregates::PlantModel;
 use crate::principle::label::aggregate_for;
 use kxewf::library::Article;
-use kxewf::session::chantext::ChanReport;
+use kxmodel::chantext::ChanReport;
 use kxmodel::{Field, ProjectIndex};
 use std::collections::BTreeMap;
 

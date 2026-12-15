@@ -44,7 +44,7 @@ fn words(pages: &[kxewf::pdf::PdfPage]) -> String {
         .iter()
         .flat_map(|p| p.items.iter())
         .filter_map(|i| match &i.prim {
-            kxewf::draw::Prim::Text { text, .. } => Some(text.as_str()),
+            kxmodel::draw::Prim::Text { text, .. } => Some(text.as_str()),
             _ => None,
         })
         .collect::<Vec<_>>()

@@ -299,7 +299,7 @@ mod tests {
             }
             let mut bb = [f64::MAX, f64::MAX, f64::MIN, f64::MIN];
             for p in &prims {
-                if let kxewf::draw::Prim::Path { pts, .. } = p {
+                if let kxmodel::draw::Prim::Path { pts, .. } = p {
                     for q in pts {
                         bb = [bb[0].min(q[0]), bb[1].min(q[1]), bb[2].max(q[0]), bb[3].max(q[1])];
                     }

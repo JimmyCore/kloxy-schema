@@ -14,7 +14,7 @@ use crate::principle::label::{page_of_sym, symb_geometry, LineRec, PrincipleLabe
 use crate::principle::view;
 use crate::symbols::labels::place_refs;
 use crate::sync::SyncStore;
-use kxewf::session::chantext::ChanReport;
+use kxmodel::chantext::ChanReport;
 use kxmodel::Sheet;
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -138,7 +138,7 @@ fn place_for<S: SyncStore + ?Sized>(s: &S, page: i64, sym: kxmodel::PlacementId)
         // bündig mit dem Kennzeichen; steht es rechtsbündig am Symbol, endet auch der Verweis dort (gemessen an
         // einem üblichen Verweis „/100.10“), sonst ragte er ins Symbol
         let x = match texts.iter().find(|t| t.1) {
-            Some((r, _, true)) => r[0] + r[2] - kxewf::draw::text_width("/100.10", size),
+            Some((r, _, true)) => r[0] + r[2] - kxmodel::text_width("/100.10", size),
             Some((r, _, false)) => r[0],
             None => texts.iter().map(|t| t.0[0]).fold(f64::INFINITY, f64::min),
         };

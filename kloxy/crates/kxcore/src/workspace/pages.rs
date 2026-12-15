@@ -2,7 +2,7 @@
 
 use super::Document;
 use crate::draw::pagejob::{ItemsGen, PageJob, PageOut};
-use kxewf::draw::Item;
+use kxmodel::draw::Item;
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -88,7 +88,7 @@ impl Document {
     /// Like `symbol_bytes`, rotated (quarters, 0 to 3) and optionally mirrored: the ghost of the symbol tool.
     pub fn symbol_bytes_rot(&mut self, id: &str, rot: u8, mirror: bool) -> Option<Vec<u8>> {
         let (items, frame) = self.book.items_ops(id, &kxewf::session::ops_of(rot, mirror))?;
-        let h = kxewf::doc::PageHeader { paper: frame, ..Default::default() };
+        let h = kxmodel::PageHeader { paper: frame, ..Default::default() };
         Some(kxrender::picture::encode_page(&h, &items))
     }
 
@@ -114,7 +114,7 @@ impl Document {
     /// Draw list of a symbol (preview and ghost) in binary format; paper = frame of the symbol.
     pub fn symbol_bytes(&mut self, id: &str) -> Option<Vec<u8>> {
         let (items, frame) = self.book.items(id)?;
-        let h = kxewf::doc::PageHeader { paper: frame, ..Default::default() };
+        let h = kxmodel::PageHeader { paper: frame, ..Default::default() };
         Some(kxrender::picture::encode_page(&h, &items))
     }
 }

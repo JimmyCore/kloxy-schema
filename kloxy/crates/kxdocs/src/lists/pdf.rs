@@ -1,9 +1,9 @@
 //! A list as PDF: the sheets of its table on the form, laid out as the table sheets of the project are.
 
 use kxewf::doc::Doc;
-use kxewf::draw::Item;
 use kxewf::formdef::{field_updates, form_prims_with_logo};
 use kxewf::pdf::{to_pdf, PdfPage};
+use kxmodel::draw::Item;
 use kxmodel::form::layout::{Form, ListArea};
 use kxmodel::form::{BookFacts, SheetFacts};
 use kxmodel::table::{layout, prims, TableSpec};

@@ -4,7 +4,7 @@
 
 use kxagents::agents::Store;
 use kxcore::{exec, exec_arg, InputEv, Workspace};
-use kxewf::draw::Prim;
+use kxmodel::draw::Prim;
 use serde_json::json;
 
 const PAGE: i64 = 102;

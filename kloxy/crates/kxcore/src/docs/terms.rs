@@ -6,7 +6,7 @@ use crate::base::args::{get, norm_tag, parse_args, yes};
 use crate::commands::CommandOut;
 use crate::out::out;
 use crate::workspace::Workspace;
-use kxewf::session::nets::Severity;
+use kxmodel::connections::Severity;
 use kxmodel::edit::{EditError, Schematic};
 use kxmodel::wirelist::{CableCore, Numbering};
 use kxsdk::plant::numbering::{self, Numbered};

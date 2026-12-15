@@ -4,7 +4,7 @@ use super::{page_of_sym, PrincipleLabel};
 use crate::plant::aggregates::PlantModel;
 use crate::sync::SyncStore;
 use kxewf::library::Article;
-use kxewf::session::chantext::{parse_aks, AksRule, ChanReport};
+use kxmodel::chantext::{parse_aks, AksRule, ChanReport};
 use std::collections::HashMap;
 
 /// Letters and digits of an AKS level (`TF21` → "TF", 21).

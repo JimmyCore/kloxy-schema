@@ -4,8 +4,8 @@ use super::*;
 use crate::principle::label::{create, starter_template, values_for};
 use crate::testutil::{sample, setup_a3, vendor};
 use kxewf::library::{Library, SymbolFile};
-use kxewf::session::chantext::AksRule;
 use kxewf::session::Session;
+use kxmodel::chantext::AksRule;
 use std::collections::BTreeMap as Map;
 
 /// The rows of the project in an EWF session.

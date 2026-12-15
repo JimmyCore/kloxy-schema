@@ -6,7 +6,7 @@ use crate::base::args::{bare, get, parse_args};
 use crate::commands::CommandOut;
 use crate::out::out;
 use crate::workspace::Workspace;
-use kxewf::session::chantext::parse_aks;
+use kxmodel::chantext::parse_aks;
 use kxplant::principle::{dirty, Touch};
 use kxsdk::principle::marks;
 use std::path::Path;

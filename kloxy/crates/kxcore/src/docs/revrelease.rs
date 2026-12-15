@@ -59,7 +59,7 @@ impl Workspace {
             let r = &mut st2.revisions[i];
             r.frozen = true;
             r.check = check.clone();
-            r.date = kxewf::session::today();
+            r.date = kxmodel::form::today();
             r.status = st2.settings.statuses.last().cloned().unwrap_or_default();
             f.write(&st2)
         })();

@@ -3,7 +3,7 @@
 
 use kxcore::context::{ContextMenu, MenuItem};
 use kxcore::{exec, exec_arg, Workspace};
-use kxewf::draw::Prim;
+use kxmodel::draw::Prim;
 use kxmodel::ElementId;
 
 /// The principle diagram of the sample.

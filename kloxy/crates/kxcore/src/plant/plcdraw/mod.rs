@@ -81,7 +81,7 @@ pub(crate) fn pick_box_at(w: &mut Workspace, ev: &crate::draw::tools::InputEv) -
         // on a line or text of the box, else anywhere in its frame (one clicks into the middle)
         let inside = || {
             items.iter().find_map(|it| match (&it.prim, it.obj) {
-                (kxewf::draw::Prim::Path { pts, closed: true, .. }, Some(o)) if pts.len() >= 3 => {
+                (kxmodel::draw::Prim::Path { pts, closed: true, .. }, Some(o)) if pts.len() >= 3 => {
                     let (x0, x1) = pts.iter().fold((f64::MAX, f64::MIN), |a, p| (a.0.min(p[0]), a.1.max(p[0])));
                     let (y0, y1) = pts.iter().fold((f64::MAX, f64::MIN), |a, p| (a.0.min(p[1]), a.1.max(p[1])));
                     let on = (x0..=x1).contains(&ev.x) && (y0..=y1).contains(&ev.y);

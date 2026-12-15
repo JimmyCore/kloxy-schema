@@ -98,8 +98,8 @@ pub struct IoEntry {
     pub page: i64,
 }
 
-impl From<&kxewf::session::datapoints::DataPoint> for IoEntry {
-    fn from(p: &kxewf::session::datapoints::DataPoint) -> Self {
+impl From<&kxmodel::datapoints::DataPoint> for IoEntry {
+    fn from(p: &kxmodel::datapoints::DataPoint) -> Self {
         IoEntry {
             anl: p.anl.clone(),
             aggregate: p.aggregate.clone(),

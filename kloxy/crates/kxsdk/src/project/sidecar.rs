@@ -288,7 +288,7 @@ impl KProject {
 pub fn io_patterns(kp: Option<&KProject>) -> Vec<String> {
     match kp.map(|k| k.controllers.clone()) {
         Some(c) if !c.is_empty() => c,
-        _ => kxewf::session::datapoints::default_patterns(),
+        _ => kxmodel::datapoints::default_patterns(),
     }
 }
 
@@ -387,8 +387,8 @@ mod tests {
     fn patterns_and_core_colours_come_from_the_project_or_the_defaults() {
         let kp = sample();
         assert_eq!(io_patterns(Some(&kp)), ["DDC1", "SPS2"]);
-        assert_eq!(io_patterns(None), kxewf::session::datapoints::default_patterns());
-        assert_eq!(io_patterns(Some(&KProject::default())), kxewf::session::datapoints::default_patterns());
+        assert_eq!(io_patterns(None), kxmodel::datapoints::default_patterns());
+        assert_eq!(io_patterns(Some(&KProject::default())), kxmodel::datapoints::default_patterns());
         assert_eq!(core_overrides(Some(&kp)).get("W1:1").map(String::as_str), Some("braun"));
         assert!(core_overrides(None).is_empty());
     }

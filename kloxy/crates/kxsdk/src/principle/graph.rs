@@ -22,7 +22,7 @@ use crate::principle::arrows::direction_of;
 use crate::principle::media::MediaTable;
 use crate::principle::ports::PortTable;
 use kxewf::library::SymbolFile;
-use kxewf::session::nets::Severity;
+use kxmodel::connections::Severity;
 use kxmodel::edit::{Appearance, Stroke};
 use kxmodel::norm::RuleId;
 use kxmodel::{Devices, ElementId, ShapeKind, Sheet};

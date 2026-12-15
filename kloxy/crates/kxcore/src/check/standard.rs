@@ -239,7 +239,7 @@ impl Document {
             let mut st = ProjectStamp::load(&path);
             if st.checked != std.version {
                 st.checked = std.version;
-                st.date = kxewf::session::today();
+                st.date = kxmodel::form::today();
                 let _ = st.save(&path);
             }
         }

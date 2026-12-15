@@ -492,7 +492,7 @@ fn io_sheets_with_a_blocked_project_file_are_reported_at_saving_and_add_no_dupli
 fn a_list_sheet_and_its_entry_in_the_project_file_are_one_step_that_saving_writes() {
     let (mut w, p) = open_a3("table-sidecar-warn");
     let n0 = pages(&w).len();
-    let spec = kxewf::session::tables::TableSpec {
+    let spec = kxmodel::table::TableSpec {
         title: "Bauteilliste".into(),
         headers: vec!["Typ".into(), "Anz.".into()],
         widths: vec![3.0, 1.0],
@@ -518,7 +518,7 @@ fn a_list_sheet_and_its_entry_in_the_project_file_are_one_step_that_saving_write
 #[test]
 fn a_list_sheet_taken_back_by_undo_leaves_the_sheet_kinds_and_plant_names() {
     let (mut w, _p) = open_a3("table-kinds");
-    let spec = kxewf::session::tables::TableSpec {
+    let spec = kxmodel::table::TableSpec {
         title: "Bauteilliste".into(),
         headers: vec!["Typ".into(), "Anz.".into()],
         widths: vec![3.0, 1.0],

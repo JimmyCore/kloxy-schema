@@ -5,12 +5,12 @@
 //! Nothing here changes the schema.
 
 use crate::revisions::{kloxy, merged_changes, open_index, ChangeRec, OpenKloxy, Revision, RevisionFolder, Store, NOT_A_PROJECT};
-use kxewf::doc::PageHeader;
-use kxewf::draw::{Color, Item, Prim};
 use kxewf::pdf::PdfPage;
 use kxewf::revision::ChangeKind;
 use kxkxp::store::Project as KloxyProject;
+use kxmodel::draw::{Color, Item, Prim};
 use kxmodel::edit::Store as _;
+use kxmodel::PageHeader;
 use serde::Serialize;
 use std::path::PathBuf;
 
@@ -253,7 +253,7 @@ pub fn annotate(items: &mut Vec<Item>, rev: &Revision, page: i64) {
             prim: Prim::Path {
                 pts: kxewf::cloud::cloud_pts(r, (w / 14.0).clamp(7.0, 14.0)),
                 closed: true,
-                stroke: Some(kxewf::draw::Stroke { width: 1.3, color: col, dash: if c.new_box.is_none() { vec![5.0, 3.0] } else { vec![] } }),
+                stroke: Some(kxmodel::draw::Stroke { width: 1.3, color: col, dash: if c.new_box.is_none() { vec![5.0, 3.0] } else { vec![] } }),
                 fill: None,
             },
         });
@@ -264,11 +264,11 @@ pub fn annotate(items: &mut Vec<Item>, rev: &Revision, page: i64) {
             prim: Prim::Path {
                 pts: vec![[tx, ty], [tx + ts, ty], [tx + ts / 2.0, ty + ts * 0.87]],
                 closed: true,
-                stroke: Some(kxewf::draw::Stroke { width: 0.8, color: col, dash: vec![] }),
+                stroke: Some(kxmodel::draw::Stroke { width: 0.8, color: col, dash: vec![] }),
                 fill: None,
             },
         });
-        items.push(pdf_text(tx + ts / 2.0 - kxewf::draw::text_width(&rev.index, 8.0) / 2.0, ty + 1.5, 8.0, &rev.index, true));
+        items.push(pdf_text(tx + ts / 2.0 - kxmodel::text_width(&rev.index, 8.0) / 2.0, ty + 1.5, 8.0, &rev.index, true));
     }
 }
 
@@ -286,7 +286,7 @@ fn pdf_text(x: f64, y: f64, size: f64, text: &str, bold: bool) -> Item {
         obj: None,
         prim: Prim::Text {
             origin: [x, y],
-            w: kxewf::draw::text_width(text, size) + 2.0,
+            w: kxmodel::text_width(text, size) + 2.0,
             h: size * 1.2,
             text: text.to_string(),
             size,
@@ -304,12 +304,12 @@ fn pdf_text(x: f64, y: f64, size: f64, text: &str, bold: bool) -> Item {
 
 /// Cuts a text so it fits the width.
 fn fit_text(text: &str, size: f64, width: f64) -> String {
-    if kxewf::draw::text_width(text, size) <= width {
+    if kxmodel::text_width(text, size) <= width {
         return text.to_string();
     }
     let mut s = String::new();
     for c in text.chars() {
-        if kxewf::draw::text_width(&format!("{s}{c}…"), size) > width {
+        if kxmodel::text_width(&format!("{s}{c}…"), size) > width {
             break;
         }
         s.push(c);
@@ -367,7 +367,7 @@ fn wrap_text(text: &str, size: f64, width: f64) -> Vec<String> {
     let mut line = String::new();
     for word in text.split_whitespace() {
         let next = if line.is_empty() { word.to_string() } else { format!("{line} {word}") };
-        if !line.is_empty() && kxewf::draw::text_width(&next, size) > width {
+        if !line.is_empty() && kxmodel::text_width(&next, size) > width {
             lines.push(std::mem::take(&mut line));
             line = word.to_string();
         } else {

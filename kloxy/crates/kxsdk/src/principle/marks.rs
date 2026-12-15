@@ -17,9 +17,9 @@ use crate::principle::label::{aggregate_for, symb_geometry};
 use crate::principle::view;
 use crate::sync::SyncStore;
 use kxcatalog::Catalog;
-use kxewf::draw::text_width;
 use kxmodel::edit::{Edit, Figure, Fill, Stroke, Wires};
 pub use kxmodel::plant::DpMarks;
+use kxmodel::text_width;
 
 /// Size of a mark (pt) and the gap between two.
 const W: f64 = 26.0;

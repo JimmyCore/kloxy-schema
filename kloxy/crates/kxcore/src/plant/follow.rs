@@ -24,7 +24,7 @@
 //! writes. If the copy comes too late or the state changed, it computes them itself.
 
 use crate::workspace::{Document, Workspace};
-use kxewf::session::chantext::{aks_text_fixes, apply_text_fixes, ChanBaseline, ChanReport, TextFix};
+use kxmodel::chantext::{aks_text_fixes, apply_text_fixes, ChanBaseline, ChanReport, TextFix};
 use kxsdk::principle::label::{self, PrincipleTemplate};
 use kxsdk::symbols::labels::{label_report_with, LabelBaseline, LabelReport, LabelSources, LabelTemplate};
 use kxsdk::sync::SyncStore;
@@ -83,7 +83,7 @@ pub struct AheadJob {
 pub struct Ahead {
     gen: u64,
     navs: u64,
-    pot: Arc<kxewf::session::nets::Potentials>,
+    pot: Arc<kxmodel::Potentials>,
     need_cat: bool,
     princ_labels: Vec<label::PrincipleLabel>,
     inputs: FollowInputs,

@@ -28,9 +28,9 @@ pub use values::{aggregate_for, collect_values, device_aks, label_key, values_fo
 use crate::principle::view;
 use crate::symbols::labels::render;
 use crate::sync::SyncStore;
-use kxewf::draw::text_width;
 use kxmodel::edit::{Edit, Wires};
 pub use kxmodel::plant::{LineRec, PrincipleLabel};
+use kxmodel::text_width;
 use std::collections::HashMap;
 
 /// Distance between the lines (pt) and between symbol and text.

@@ -224,7 +224,7 @@ fn the_company_logo_is_written_back() {
     let a = answer("twin-logo-text", apply);
     assert!(a.ok, "{}", a.message);
     // a picture
-    let raster = kxewf::image::Raster { w: 4, h: 2, rgba: (0..8).flat_map(|i| [i * 30, 120, 200, 255]).collect() };
+    let raster = kxmodel::draw::Raster { w: 4, h: 2, rgba: (0..8).flat_map(|i| [i * 30, 120, 200, 255]).collect() };
     std::fs::write(firm.path().join("Logo.png"), kxewf::image::encode_png(&raster)).unwrap();
     profile.logo_image = Some("Logo.png".into());
     profile.save(firm.path()).expect("profile saved");
@@ -319,7 +319,7 @@ fn a_picture_logo_replaced_by_no_logo_is_written_back() {
     let _settings = SettingsHere::enter();
     let firm = kxtest::Temp::new("twin-logo-none-dir");
     let _firm = kxcore::projdata::CompanyDirHere::enter(firm.path());
-    let raster = kxewf::image::Raster { w: 4, h: 2, rgba: (0..8).flat_map(|i| [i * 30, 120, 200, 255]).collect() };
+    let raster = kxmodel::draw::Raster { w: 4, h: 2, rgba: (0..8).flat_map(|i| [i * 30, 120, 200, 255]).collect() };
     std::fs::write(firm.path().join("Logo.png"), kxewf::image::encode_png(&raster)).unwrap();
     let a = answer("twin-logo-none", |w| {
         let picture = kxsdk::standard::company::CompanyProfile { logo_image: Some("Logo.png".into()), ..Default::default() };

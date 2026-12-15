@@ -87,7 +87,7 @@ fn the_heating_group_is_placed_and_the_network_makes_sense() {
         "{:?}",
         g.nets.iter().map(|n| &n.open_ends).collect::<Vec<_>>()
     );
-    assert!(!g.findings.iter().any(|f| f.severity == kxewf::session::nets::Severity::Error), "{:?}", g.findings);
+    assert!(!g.findings.iter().any(|f| f.severity == kxmodel::connections::Severity::Error), "{:?}", g.findings);
     assert!(!g.findings.iter().any(|f| f.text.contains("gegeneinander") || f.text.contains("Fliesspfeil")), "{:?}", g.findings);
     assert!(!g.arrows.is_empty());
     // the return network has the tee: the bypass and both return pipes are one section
@@ -116,7 +116,7 @@ fn every_typical_makes_a_clean_network() {
         assert_eq!(plant.princ_labels.len(), aggregates, "{}", t.name);
         let g = graph_of(&s, page, &table, &PortTable::default(), &|_| None);
         let texts: Vec<String> = g.findings.iter().map(|f| format!("{:?} {}", f.severity, f.text)).collect();
-        assert!(!g.findings.iter().any(|f| f.severity == kxewf::session::nets::Severity::Error), "{}: {texts:?}", t.name);
+        assert!(!g.findings.iter().any(|f| f.severity == kxmodel::connections::Severity::Error), "{}: {texts:?}", t.name);
         assert!(!g.findings.iter().any(|f| f.text.contains("gegeneinander") || f.text.contains("Fliesspfeil") || f.text.contains("Rohr ohne Medium")), "{}: {texts:?}", t.name);
         assert!(g.nets.iter().all(|n| n.media.len() == 1), "{}: one medium per section: {:?}", t.name, g.nets.iter().map(|n| &n.media).collect::<Vec<_>>());
         // every connection point has a pipe, except the discharge of a safety valve

@@ -44,7 +44,7 @@ fn duplicate_targets(attrs: &[Attribute]) -> Vec<String> {
     let mut out = Vec::new();
     for a in attrs {
         if let Target::Field { rect, .. } = &a.target {
-            if seen.iter().any(|r| kxewf::session::same_rect(r, rect)) {
+            if seen.iter().any(|r| kxmodel::form::same_rect(r, rect)) {
                 out.push(format!("„{}“ hat dasselbe Feld wie ein anderes Attribut.", a.label));
             }
             seen.push(*rect);

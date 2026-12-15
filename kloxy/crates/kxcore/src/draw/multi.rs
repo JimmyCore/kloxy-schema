@@ -3,7 +3,7 @@
 use crate::draw::terminals::attach;
 use crate::draw::tools::{InputEv, InputOut, Tool};
 use crate::workspace::{Document, Workspace};
-use kxewf::draw::P;
+use kxmodel::P;
 use kxsdk::geom::same;
 
 /// The parallel wires from the marked points to the target.

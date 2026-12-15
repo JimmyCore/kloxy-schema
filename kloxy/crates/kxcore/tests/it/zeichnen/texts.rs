@@ -1,7 +1,7 @@
 //! Free texts: the text tool asks for the text, a double click changes it; one undo step each.
 
 use super::hilfe::*;
-use kxewf::draw::Prim;
+use kxmodel::draw::Prim;
 
 #[test]
 fn text_tool_asks_then_inserts_one_undo_step() {

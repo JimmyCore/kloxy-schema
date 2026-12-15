@@ -1,7 +1,7 @@
 //! Project lists from a session and the plant model: navigator rows, findings and the I/O list. The core caches them
 //! per state and computes them on a worker.
 
-use kxewf::session::datapoints::DataPoint;
+use kxmodel::datapoints::DataPoint;
 use kxsdk::plant::aggregates::PlantModel;
 use kxsdk::plant::navigator;
 use kxsdk::plant::reconcile;

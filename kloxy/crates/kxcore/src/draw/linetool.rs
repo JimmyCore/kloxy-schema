@@ -10,9 +10,9 @@
 use crate::draw::snap::SnapKind;
 use crate::draw::tools::{InputEv, InputOut};
 use crate::workspace::{Document, Workspace};
-use kxewf::draw::P;
 use kxmodel::graph::PageGraph;
 use kxmodel::wireplan::plan_wires_on;
+use kxmodel::P;
 use kxsdk::geom::device_frames;
 use kxsdk::wiring::linemode::{self, LineMode};
 

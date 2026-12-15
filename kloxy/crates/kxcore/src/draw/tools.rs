@@ -2,8 +2,8 @@
 //! and/or an overlay (preview, snap point, drag frame). The UI draws only what comes out here.
 
 use crate::workspace::{Document, Workspace};
-use kxewf::draw::P;
-use kxewf::session::wireedit::WireEdit;
+use kxmodel::follow::WireEdit;
+use kxmodel::P;
 use kxsdk::wiring::linemode::{self, LineMode};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;

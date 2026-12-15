@@ -1,7 +1,8 @@
 //! Drawing lists of a symbol for the preview and the shadow image.
 
 use super::book::SymbolBook;
-use kxewf::draw::{symbol_prims, Item};
+use kxewf::draw::symbol_prims;
+use kxmodel::draw::Item;
 
 impl SymbolBook {
     /// Like `items`, with the symbol rotated and mirrored (`kxewf::session::ops_of`): the shadow image of the symbol tool.
