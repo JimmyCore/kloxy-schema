@@ -4,7 +4,7 @@
 mod ai_task;
 mod connect;
 mod feeder;
-mod hilfe;
+pub(crate) mod hilfe;
 mod lists;
 mod sheet;
 mod terminals;

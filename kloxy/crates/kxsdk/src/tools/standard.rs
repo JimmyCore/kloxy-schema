@@ -5,7 +5,9 @@ use crate::standard::drawing::{apply_looks_and_moves, check_schematic, Standard,
 
 /// The deviations from the standard on every sheet of the open schematic.
 fn deviations(ctx: &mut ToolCtx, std: &Standard) -> Result<Vec<StdFinding>, String> {
-    Ok(check_schematic(std, ctx.drawn()?, &|_| Vec::new()))
+    let libs = ctx.libs;
+    let syms = crate::symbols::style::new_symbols(&std.symbol_map, &|id| find_symbol(libs, id));
+    Ok(check_schematic(std, ctx.drawn()?, &|id| syms.get(id.trim()).cloned()))
 }
 
 pub(super) fn check_standard(ctx: &mut ToolCtx, a: args::OnPage) -> ToolResult {
@@ -41,7 +43,13 @@ pub(super) fn fix_standard(ctx: &mut ToolCtx, a: args::FixStandard) -> ToolResul
     if fixes.is_empty() {
         return Ok((json!({"applied": 0}), "Standard: nichts zu korrigieren".into()));
     }
-    let (n, errors) = (apply_looks_and_moves(ctx.schematic()?, &fixes, true), Vec::<String>::new());
+    let libs = ctx.libs;
+    let syms = crate::symbols::style::new_symbols(&std.symbol_map, &|id| find_symbol(libs, id));
+    let k = ctx.schematic()?;
+    let mut n = apply_looks_and_moves(k, &fixes, true);
+    let devices = k.devices();
+    let (swapped, errors) = crate::symbols::style::apply_swaps(k, &fixes, &crate::symbols::style::shown_in(&devices), &|id| syms.get(id.trim()).cloned());
+    n += swapped;
     ctx.changed = true;
     ctx.clear_selection = true;
     Ok((json!({"applied": n, "not_applied": errors, "note": "Ersetzte Symbole haben neue Handles, die übrigen bleiben gültig."}), format!("Standard angewendet: {n} Änderungen")))

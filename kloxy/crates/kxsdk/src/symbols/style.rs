@@ -117,6 +117,16 @@ pub fn scan_sheet(sheet: &Sheet, symbols: &dyn Fn(&Placement) -> Option<String>,
     out
 }
 
+/// The new symbols of the assignment, loaded once by their id.
+pub fn new_symbols(map: &[StyleMap], find: &dyn Fn(&str) -> Option<SymbolFile>) -> std::collections::HashMap<String, SymbolFile> {
+    map.iter().filter_map(|m| find(m.to.trim()).map(|s| (m.to.trim().to_string(), s))).collect()
+}
+
+/// The library symbol each placement shows, read from the register of the project.
+pub fn shown_in(devices: &kxmodel::Devices) -> impl Fn(&Placement) -> Option<String> + '_ {
+    move |p| p.placement.and_then(|id| devices.placement(id)).map(|i| i.symbol.clone())
+}
+
 /// Swaps the devices of the assignments `fixes` (`StdFix::SymbolStyle`) on any store, each in the place of the old one
 /// with tag, article, pin names and wires kept. Gives the number of swapped devices and why the others stay.
 pub fn apply_swaps<S: Schematic + ?Sized>(s: &mut S, fixes: &[StdFix], symbols: &dyn Fn(&Placement) -> Option<String>, find: &dyn Fn(&str) -> Option<SymbolFile>) -> (usize, Vec<String>) {

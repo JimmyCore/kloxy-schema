@@ -88,3 +88,13 @@ pub(super) fn of_class(sheet: &Sheet, class: Class) -> Vec<&kxmodel::Placement> 
 pub(super) fn same_net(sheet: &Sheet, a: ElementId, b: ElementId) -> bool {
     matches!((sheet.net_of(a), sheet.net_of(b)), (Some(x), Some(y)) if x == y)
 }
+
+/// A task of the first agent that works on `page`.
+pub(crate) fn task_on(w: &mut Workspace, page: i64) -> u64 {
+    w.ai.agents = kxagents::agents::Store::default();
+    w.ai.store_path = None;
+    w.ai.tasks_dir = None;
+    let z = w.ai_new_task(1).expect("a task");
+    w.ai.sessions.iter_mut().find(|s| s.id == z).expect("its session").ctx_page = page;
+    z
+}

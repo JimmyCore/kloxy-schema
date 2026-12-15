@@ -3,20 +3,10 @@
 //! the EWF project.
 
 use super::hilfe::*;
+use kxcore::exec;
 use kxcore::settings::SettingsHere;
 use kxcore::workspace::PROPOSAL_OPEN;
-use kxcore::{exec, Workspace};
 use serde_json::json;
-
-/// A task of the first agent that works on `page`.
-fn task_on(w: &mut Workspace, page: i64) -> u64 {
-    w.ai.agents = kxagents::agents::Store::default();
-    w.ai.store_path = None;
-    w.ai.tasks_dir = None;
-    let z = w.ai_new_task(1).expect("a task");
-    w.ai.sessions.iter_mut().find(|s| s.id == z).expect("its session").ctx_page = page;
-    z
-}
 
 #[test]
 fn a_proposal_with_a_contactor_and_a_feeder_is_accepted_in_one_step_and_is_in_the_ewf_project_after_save() {

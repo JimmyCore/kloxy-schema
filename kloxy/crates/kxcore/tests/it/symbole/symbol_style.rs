@@ -110,3 +110,59 @@ fn a_symbol_the_libraries_do_not_have_is_named_and_nothing_is_swapped() {
     assert!(r.ok && r.message.contains("nichts zu korrigieren"), "{}", r.message);
     assert!(!w.info().dirty);
 }
+
+#[test]
+fn the_ai_tools_find_the_old_style_and_swap_it_in_the_proposal_which_keeps_tag_article_and_nets_when_accepted() {
+    let _settings = SettingsHere::enter();
+    let p = kxtest::Projekt::mehrzweckhalle("symbol-style-ai");
+    let _firm = kxcore::projdata::CompanyDirHere::enter(p.firma());
+    let mut w = Workspace::open(p.path());
+    let (device, page, old, new) = swappable(&mut w);
+    standard(&mut w, &old, &new);
+    let z = crate::alltag::hilfe::task_on(&mut w, page);
+    let before = w.doc.model(page).unwrap();
+    let old_dev = before.devices.iter().find(|d| d.id == device).unwrap().clone();
+    let n_page = |w: &Workspace| {
+        let reg = w.doc.devices();
+        w.doc.model(page).unwrap().devices.iter().filter(|d| d.placement.and_then(|p| reg.placement(p)).is_some_and(|i| i.symbol.trim().eq_ignore_ascii_case(&old))).count()
+    };
+    let on_page = n_page(&w);
+    assert!(on_page >= 1);
+
+    // the check reports the same finding as the menu, with a fix
+    let (v, line) = w.ai_tool(z, "check_standard", &serde_json::json!({ "page": page })).expect("check_standard");
+    let found: Vec<_> = v["findings"].as_array().unwrap().iter().filter(|f| f["text"].as_str().is_some_and(|t| t.contains("im alten Stil"))).collect();
+    assert_eq!(found.len(), 1, "{v} / {line}");
+    assert_eq!(found[0]["fixable"], true);
+    assert!(!w.proposal_open(), "a check opens no proposal");
+
+    // the fix swaps in the proposal; the sheet shows the new symbols and tag, article, place and connections stay
+    let (v, line) = w.ai_tool(z, "fix_standard", &serde_json::json!({ "rule": StdRule::Symbol.name() })).expect("fix_standard");
+    assert_eq!(v["applied"].as_u64(), Some(on_page as u64), "{v} / {line}");
+    assert!(w.proposal_open());
+    assert_eq!(n_page(&w), 0, "no device of the page is in the old style");
+    let after = w.doc.model(page).unwrap();
+    let swapped = after.devices.iter().find(|d| d.tag() == old_dev.tag()).expect("the device is there under its tag");
+    assert_eq!((swapped.article.clone(), swapped.at), (old_dev.article.clone(), old_dev.at));
+    let nets = |m: &kxmodel::Sheet| {
+        let mut v: Vec<Vec<String>> = m
+            .nets
+            .iter()
+            .map(|n| n.pins.iter().filter_map(|p| m.devices.iter().find_map(|d| d.pins.iter().find(|x| x.id == *p).map(|x| format!("{}:{}", d.tag(), x.name.trim())))).collect::<Vec<_>>())
+            .filter(|v| v.len() > 1)
+            .collect();
+        v.iter_mut().for_each(|n| n.sort());
+        v.sort();
+        v
+    };
+    assert_eq!(nets(&after), nets(&before), "the connections are the same");
+
+    // accepted, it stays; one undo brings the old symbols back
+    w.accept_proposal().expect("accepted");
+    assert_eq!(n_page(&w), 0);
+    let kept = w.doc.model(page).unwrap();
+    assert_eq!(kept.devices.iter().find(|d| d.tag() == old_dev.tag()).map(|d| d.article.clone()), Some(old_dev.article.clone()));
+    assert_eq!(nets(&kept), nets(&before));
+    assert!(exec(&mut w, "edit.undo").ok);
+    assert_eq!(n_page(&w), on_page);
+}

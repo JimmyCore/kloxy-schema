@@ -266,8 +266,8 @@ pub fn check_pages(std: &Standard, pages: &[PageInput], devices: &Devices, issue
 }
 
 /// Checks every sheet of a store against the standard and the tagging of its project, by the model of the sheets and
-/// how the store draws them. `extra` adds findings of one sheet that need more than the model (symbol style).
-pub fn check_schematic<S: Schematic + Looks + ?Sized>(std: &Standard, s: &mut S, extra: &dyn Fn(i64) -> Vec<StdFinding>) -> Vec<StdFinding> {
+/// how the store draws them. `find` gives a library symbol by id (for the symbol style).
+pub fn check_schematic<S: Schematic + Looks + ?Sized>(std: &Standard, s: &mut S, find: &dyn Fn(&str) -> Option<SymbolFile>) -> Vec<StdFinding> {
     let nums: Vec<i64> = s.sheets().into_iter().map(|i| i.number).collect();
     let mut read = Vec::new();
     for n in nums {
@@ -281,5 +281,10 @@ pub fn check_schematic<S: Schematic + Looks + ?Sized>(std: &Standard, s: &mut S,
         .collect();
     let devices = s.devices();
     let issues = if std.check_tags { kxewf::session::designation::check_register(&devices, std.profile()) } else { vec![] };
-    check_pages(std, &pages, &devices, &issues, extra)
+    let shown = crate::symbols::style::shown_in(&devices);
+    let style = |n: i64| match read.iter().find(|r| r.0 == n) {
+        Some((_, m, _, _)) if std.check_symbols => symbol_findings(std, n, m, &shown, find),
+        _ => vec![],
+    };
+    check_pages(std, &pages, &devices, &issues, &style)
 }

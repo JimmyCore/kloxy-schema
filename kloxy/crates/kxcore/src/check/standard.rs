@@ -122,7 +122,7 @@ impl Workspace {
             .edit_kloxy(page, false, |k| {
                 let mut n = drawing::apply_looks_and_moves(k, &fixes, true);
                 let devices = kxmodel::edit::Book::devices(k);
-                let shown = |p: &kxmodel::Placement| p.placement.and_then(|id| devices.placement(id)).map(|i| i.symbol.clone());
+                let shown = kxsdk::symbols::style::shown_in(&devices);
                 let (swapped, left) = kxsdk::symbols::style::apply_swaps(k, &fixes, &shown, &|id| syms.get(id.trim()).cloned());
                 n += swapped;
                 not_swapped = left;
@@ -178,7 +178,7 @@ impl Document {
         let devices = self.devices();
         let issues = if std.check_tags && self.has_project() { check_register(&devices, std.profile()) } else { vec![] };
         let syms = if std.check_symbols { self.std_symbols(std) } else { HashMap::new() };
-        let shown = |p: &kxmodel::Placement| p.placement.and_then(|id| devices.placement(id)).map(|i| i.symbol.clone());
+        let shown = kxsdk::symbols::style::shown_in(&devices);
         let style = |n: i64| match sheets.iter().find(|s| s.0 == n) {
             Some((_, m, _)) if std.check_symbols && self.has_project() => drawing::symbol_findings(std, n, m, &shown, &|id| syms.get(id.trim()).cloned()),
             _ => vec![],
@@ -206,7 +206,7 @@ impl Document {
     /// The new symbols of the mapping, loaded once (for the findings and the fix).
     fn std_symbols(&self, std: &Standard) -> HashMap<String, SymbolFile> {
         let libs = self.book.libraries();
-        std.symbol_map.iter().filter_map(|m| find_symbol(libs, &m.to).map(|s| (m.to.trim().to_string(), s))).collect()
+        kxsdk::symbols::style::new_symbols(&std.symbol_map, &|id| find_symbol(libs, id))
     }
 
     fn std_stamp_path(&self) -> Option<std::path::PathBuf> {
