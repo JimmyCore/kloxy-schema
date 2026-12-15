@@ -26,13 +26,13 @@ fn temp(tag: &str) -> PathBuf {
 #[test]
 fn template_target_is_checked_with_its_extension_and_macro_names_are_safe() {
     let proj = work_copy("names");
-    let mut w = Workspace::open_ewf(proj.path()); // needs the EWF session: the sheet template is the EWF sheet file
-                                                  // Blattvorlage: ohne Endung angegeben, die Datei mit `.ewd` gibt es schon: nicht überschreiben
+    let mut w = Workspace::open(proj.path());
+    // Blattvorlage: ohne Endung angegeben, die Datei mit `.kxt` gibt es schon: nicht überschreiben
     let dir = temp("tmpl");
     let target = dir.join("Vorlage");
     let r = exec_arg(&mut w, "sheet.template", Some(target.to_str().unwrap()));
     assert!(r.ok, "{}", r.message);
-    let file = dir.join("Vorlage.ewd");
+    let file = dir.join("Vorlage.kxt");
     assert!(file.is_file());
     std::fs::write(&file, "Platzhalter").unwrap();
     let r = exec_arg(&mut w, "sheet.template", Some(target.to_str().unwrap()));
@@ -45,14 +45,14 @@ fn template_target_is_checked_with_its_extension_and_macro_names_are_safe() {
         let r = kxcore::macros::macro_save(&mut w, "makro", bad, Some(&macros), None);
         assert!(!r.ok, "{bad:?} muss abgelehnt werden");
     }
-    assert!(!macros.join("CON.ewd").exists());
+    assert!(!macros.join(format!("CON.{}", kxkxp::drawing::EXTENSION)).exists());
     for good in ["COM", "COM0", "Console", "LPT10", "Mein Makro"] {
         select_q2(&mut w);
         let r = kxcore::macros::macro_save(&mut w, "makro", good, Some(&macros), None);
         assert!(r.ok, "{good:?}: {}", r.message);
     }
     // ein gleichnamiges Makro wird nur mit ueberschreiben=ja ersetzt
-    let f = macros.join("Mein Makro.ewd");
+    let f = macros.join(format!("Mein Makro.{}", kxkxp::drawing::EXTENSION));
     std::fs::write(&f, "alt").unwrap();
     select_q2(&mut w);
     let r = kxcore::macros::macro_save(&mut w, "makro", "Mein Makro", Some(&macros), None);

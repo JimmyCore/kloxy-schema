@@ -5,8 +5,7 @@
 //! * `proj.plant.change` (Anlage/Ort ändern): `=plant` and `+place` for pages from to; the devices follow.
 //! * `proj.levels` (Ebenen): `==function` per plant and `++place` per place after IEC 81346 (plant model only).
 //! * `sheet.props` (Blatt-Eigenschaften): title, `=plant`, `+place`, index of a page.
-//! * `sheet.kind` (Blattart): automatic, electrical, principle; `sheet.template` (save a page as an EWF document, EWF
-//!   only: a kloxy sheet is saved as a template of the company with `tpl.save`).
+//! * `sheet.kind` (Blattart): automatic, electrical, principle; `sheet.template` (save a page as a document of its own).
 //!
 //! Changes to the schematic are one undo step. Where a kloxy project keeps its own record (names of plants and
 //! places, kind of a sheet) the change is part of that step. On EWF the levels, the page kind and the plant names are
@@ -160,13 +159,38 @@ pub(crate) fn levels_of(kp: &KProject) -> kxkxp::file::Levels {
 }
 
 impl Document {
-    /// Saves the page as a document of its own (`.ewd`). No undo step, the schematic stays.
+    /// Where a sheet template of this document goes: `.ewd` for an EWF project, `.kxt` for a kloxy project.
+    pub(crate) fn template_file(&self, path: &Path) -> PathBuf {
+        if self.session.is_some() {
+            return template_target(path);
+        }
+        let ext = kxkxp::template::EXTENSION;
+        match path.extension().and_then(|e| e.to_str()) {
+            Some(e) if e.eq_ignore_ascii_case(ext) => path.to_path_buf(),
+            Some(e) if e.eq_ignore_ascii_case("ewd") => path.with_extension(ext),
+            _ => {
+                let mut name = path.as_os_str().to_owned();
+                name.push(format!(".{ext}"));
+                PathBuf::from(name)
+            }
+        }
+    }
+
+    /// Saves the page as a sheet template of its own: an `.ewd` document on an EWF project, a `.kxt` on a kloxy project.
+    /// No undo step, the schematic stays.
     pub fn save_template(&self, num: i64, path: &Path) -> Result<PathBuf, String> {
-        let Some(s) = self.session.as_ref() else { return Err("Kein Schema geöffnet.".into()) };
-        let target = template_target(path);
+        let target = self.template_file(path);
         if let Some(dir) = target.parent().filter(|p| !p.as_os_str().is_empty() && !p.is_dir()) {
             return Err(format!("Der Ordner {} gibt es nicht.", dir.display()));
         }
+        if self.session.is_none() {
+            let mut view = self.kloxy.as_ref().ok_or("Kein Schema geöffnet.")?.read_view();
+            let sheet = kxmodel::edit::Book::open_sheet(&mut view, num).ok_or_else(|| format!("Blatt {num} gibt es nicht."))?;
+            let template = kxkxp::template::SheetTemplate::capture(&mut view, sheet).ok_or_else(|| format!("Blatt {num} gibt es nicht."))?;
+            template.save(&target).map_err(|e| format!("Blattvorlage konnte nicht gesichert werden: {e}"))?;
+            return Ok(target);
+        }
+        let Some(s) = self.session.as_ref() else { return Err("Kein Schema geöffnet.".into()) };
         s.save_page_as_template(num, &target).map_err(|e| format!("Blattvorlage konnte nicht gesichert werden: {e}"))?;
         Ok(target)
     }
@@ -479,7 +503,7 @@ pub fn sheet_kind_cmd(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     }
 }
 
-/// `sheet.template`: the argument is the target path (`.ewd`, on a kloxy schematic the same name as `.kxt`); the shown page
+/// `sheet.template`: the argument is the target path (`.ewd`, on a kloxy schematic `.kxt`); the shown page
 /// is saved (`blatt=N;datei=…` also works).
 pub fn sheet_template_cmd(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     let raw = arg.unwrap_or("").trim();
@@ -493,19 +517,8 @@ pub fn sheet_template_cmd(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
         return out(w, false, "Kein Ziel angegeben.", vec![]);
     }
     let num = num.unwrap_or_else(|| current_page(w));
-    if w.doc.session.is_none() {
-        let file = Path::new(&path).with_extension(kxkxp::template::EXTENSION);
-        if file.exists() {
-            return out(w, false, "Die Datei gibt es schon; sie wird nicht überschrieben.", vec![]);
-        }
-        let saved = w.doc.sheet_template(num).and_then(|t| t.save(&file).map_err(|e| format!("Blattvorlage konnte nicht gesichert werden: {e}")));
-        return match saved {
-            Ok(()) => out(w, true, format!("Blatt {num} als Blattvorlage gesichert: {}", file.display()), vec![]),
-            Err(e) => out(w, false, e, vec![]),
-        };
-    }
-    // check the path with the `.ewd` extension that is really written
-    if template_target(Path::new(&path)).exists() {
+    // check the path with the extension that is really written
+    if w.doc.template_file(Path::new(&path)).exists() {
         return out(w, false, "Die Datei gibt es schon; sie wird nicht überschrieben.", vec![]);
     }
     match w.doc.save_template(num, Path::new(&path)) {
