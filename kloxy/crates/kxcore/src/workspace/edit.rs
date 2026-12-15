@@ -149,6 +149,7 @@ impl Document {
     pub fn edit_kloxy<T>(&mut self, page: i64, join: bool, f: impl FnOnce(&mut kxkxp::store::Project) -> Result<T, EditError>) -> Result<Edited<T>, EditError> {
         self.ensure_follow_base();
         let frozen = self.tags_frozen();
+        let keep = std::mem::take(&mut self.keep_tags);
         let k = self.kloxy.as_mut().ok_or_else(|| EditError::Refused("Kein Schema geöffnet.".into()))?;
         // the joined step is taken back for the mark and brought again: the new step holds both
         let joined = if join { self.kloxy_steps.undo.pop() } else { None };
@@ -165,6 +166,9 @@ impl Document {
         let was = sheet.and_then(|id| k.sheet(id));
         // the rule as the edit leaves it (an edit may mark a tag as fixed)
         let mut renamed = Vec::new();
+        for number in keep {
+            k.set_tag_fixed(kxmodel::DeviceId::from_i64(number), true);
+        }
         let done = f(k)
             .and_then(|value| {
                 let rule = k.folder.data.project.path_tags.clone().filter(|r| !frozen && !r.off);
@@ -226,6 +230,32 @@ fn kloxy_rules(k: &kxkxp::store::Project, page: i64, sheet: Option<kxmodel::Shee
 }
 
 impl Workspace {
+    /// Runs `f` and takes back everything it did to the kloxy project, as if it never happened: no undo step, no redo step
+    /// lost, nothing unsaved. What `f` returns stays, so a change can be looked at before it is made.
+    pub(crate) fn trial<T>(&mut self, f: impl FnOnce(&mut Workspace) -> T) -> T {
+        let steps = std::mem::take(&mut self.doc.kloxy_steps);
+        let renames = self.doc.follow.tag_renames.len();
+        let value = f(self);
+        if let Some(k) = self.doc.kloxy.as_mut() {
+            while let Some((_, step)) = self.doc.kloxy_steps.undo.pop() {
+                step.revert(k);
+            }
+        }
+        self.doc.kloxy_steps = steps;
+        self.doc.follow.tag_renames.truncate(renames);
+        self.doc.touch_all();
+        value
+    }
+
+    /// Runs `f` so that the tags of `numbers` (devices and cables) stay as they are: the edit it makes marks them as fixed
+    /// first, in the same undo step.
+    pub(crate) fn keeping_tags<T>(&mut self, numbers: Vec<i64>, f: impl FnOnce(&mut Workspace) -> T) -> T {
+        self.doc.keep_tags = numbers;
+        let value = f(self);
+        self.doc.keep_tags.clear();
+        value
+    }
+
     /// Undo (`back`) or redo of the last step on a kloxy project.
     pub(super) fn kloxy_step(&mut self, back: bool) -> bool {
         let Some(k) = self.doc.kloxy.as_mut() else { return false };

@@ -15,6 +15,8 @@ export interface ControlProps {
   value: unknown;
   disabled: boolean;
   onChange: (value: unknown) => void;
+  /** a value typed but not taken over yet (`null`: none), for the sample next to the control */
+  onDraft?: (value: unknown | null) => void;
 }
 
 type Of<T extends SettingKind["type"]> = Extract<SettingKind, { type: T }>;
@@ -68,13 +70,14 @@ function useDraft(value: string, commit: (text: string) => boolean) {
   };
 }
 
-function NumberControl({ def, kind, value, disabled, onChange }: ControlProps & { kind: Of<"number"> }) {
+function NumberControl({ def, kind, value, disabled, onChange, onDraft }: ControlProps & { kind: Of<"number"> }) {
   const list = useId();
   const [why, setWhy] = useState("");
   useEffect(() => setWhy(""), [value]);
   const apply = (raw: string) => {
     const p = parseNumber(raw, kind, def.unit);
     setWhy(p.ok ? "" : p.why);
+    onDraft?.(null);
     if (p.ok && p.value !== value) onChange(p.value);
     return p.ok;
   };
@@ -91,9 +94,15 @@ function NumberControl({ def, kind, value, disabled, onChange }: ControlProps & 
         placeholder={kind.automatic?.label}
         title={why || `${def.help} (${rangeText(kind, def.unit)})`}
         {...field.props}
+        onKeyDown={(e) => {
+          field.props.onKeyDown(e);
+          if (e.key === "Escape") onDraft?.(null);
+        }}
         onChange={(e) => {
           field.setDraft(e.target.value);
           setWhy("");
+          const typed = parseNumber(e.target.value, kind, def.unit);
+          onDraft?.(typed.ok ? typed.value : null);
           // a pick from the list is taken over at once
           if (numberChoices(kind, def.unit).includes(e.target.value)) apply(e.target.value);
         }}

@@ -19,7 +19,7 @@ pub static TAGS_RULE: Setting<String> = Setting {
     meta: Meta::firm("tags.rule", Area::Standards, Level::Basis, "Kennzeichnung", "Kennzeichen nach Blatt und Pfad (101M2) oder fortlaufend")
         .scopes(PROJECT_ONLY)
         .unlockable()
-        .effect(super::super::def::Effect::ExistingSheets)
+        .touches(super::super::def::Touch::Tags)
         .synonyms(&["BMK", "Kennzeichen", "nach Pfad", "fortlaufend", "Nummerierung"])
         .words(&["kennzeichnung"]),
     kind: Kind::Choice { options: &[opt("pfad", "Nach Blatt und Pfad"), opt("nummer", "Fortlaufend")] },
@@ -55,7 +55,7 @@ pub static TAGS_PATTERN: Setting<String> = Setting {
     meta: Meta::firm("tags.pattern", Area::Standards, Level::Basis, "Muster der Kennzeichen", "Aufbau eines Kennzeichens nach Pfad, mit {blatt}, {bk} und {pfad}")
         .scopes(PROJECT_ONLY)
         .unlockable()
-        .effect(super::super::def::Effect::ExistingSheets)
+        .touches(super::super::def::Touch::Tags)
         .synonyms(&["Muster", "Pattern", "Kennzeichnung", "101M2"]),
     kind: Kind::Pattern {
         placeholders: &[
@@ -74,7 +74,7 @@ pub static TAGS_REORDER: Setting<bool> = Setting {
     meta: Meta::firm("tags.reorder", Area::Standards, Level::Experte, "Index neu ordnen", "Je Pfad .1, .2 in Lesereihenfolge, statt passende Kennzeichen zu behalten")
         .scopes(PROJECT_ONLY)
         .unlockable()
-        .effect(super::super::def::Effect::ExistingSheets)
+        .touches(super::super::def::Touch::Tags)
         .synonyms(&["Index", "stabil"]),
     kind: Kind::Switch,
     default: || false,
@@ -87,7 +87,7 @@ pub static TAGS_SPLIT_STRIPS: Setting<bool> = Setting {
     meta: Meta::firm("tags.split_strips", Area::Standards, Level::Experte, "Klemmenleisten nach Pfad teilen", "Abgesetzte Klemmen in einem anderen Pfad werden eine eigene Leiste")
         .scopes(PROJECT_ONLY)
         .unlockable()
-        .effect(super::super::def::Effect::ExistingSheets)
+        .touches(super::super::def::Touch::Tags)
         .synonyms(&["Leisten", "Klemmenleiste"]),
     kind: Kind::Switch,
     default: || false,
@@ -100,7 +100,7 @@ pub static TAGS_RUNNING_CABLES: Setting<bool> = Setting {
     meta: Meta::firm("tags.running_cables", Area::Standards, Level::Experte, "Kabel fortlaufend", "Kabel behalten laufende Nummern, statt nach Pfad wie die Geräte")
         .scopes(PROJECT_ONLY)
         .unlockable()
-        .effect(super::super::def::Effect::ExistingSheets)
+        .touches(super::super::def::Touch::Tags)
         .synonyms(&["Kabelnummer", "Kabel"]),
     kind: Kind::Switch,
     default: || false,
@@ -138,7 +138,7 @@ pub static PROJECT_TAG_FORMAT: Setting<String> = Setting {
     )
     .scopes(PROJECT_ONLY)
     .unlockable()
-    .effect(super::super::def::Effect::ExistingSheets)
+    .touches(super::super::def::Touch::Tags)
     .synonyms(&["bmk", "knn", "nrm", "Kennzeichenformat"]),
     kind: Kind::Text,
     default: || "knn_pre_anl_upr_din".into(),

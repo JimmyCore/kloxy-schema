@@ -34,6 +34,39 @@ pub enum Effect {
     ExistingSheets,
 }
 
+/// What a setting that touches sheets that exist already changes in them. The core can say what a pending value would
+/// touch (`Workspace::setting_effect`) and can apply it as one undo step or leave the existing sheets alone
+/// (`Workspace::setting_apply`); a new kind needs a branch in both.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Touch {
+    /// the tags of devices and cables follow the path rule
+    Tags,
+    /// the letters of the tags follow the letter profile
+    Letters,
+}
+
+impl Touch {
+    /// What it touches, singular and plural, for "betrifft 14 Kennzeichen".
+    pub fn noun(self) -> [&'static str; 2] {
+        match self {
+            Touch::Tags | Touch::Letters => ["Kennzeichen", "Kennzeichen"],
+        }
+    }
+}
+
+/// A small drawing the window shows next to the setting, so a person sees the look before keeping it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Preview {
+    /// the grid of the sheet: spacing and form of the marks
+    Grid,
+    /// the width of a wire
+    Wire,
+    /// the grid the connection points of devices lie on
+    Pins,
+}
+
 /// The areas of the settings window.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -263,6 +296,10 @@ pub struct Meta {
     /// the company may fix the value for its projects
     pub lockable: bool,
     pub effect: Effect,
+    /// what it changes in the sheets that exist; set exactly when `effect` is `ExistingSheets`
+    pub touches: Option<Touch>,
+    /// a sample drawing next to the control
+    pub preview: Option<Preview>,
     pub unit: &'static str,
     /// false: kept for the program (favourites, recently used), not shown in the window
     pub shown: bool,
@@ -271,12 +308,27 @@ pub struct Meta {
 impl Meta {
     /// Fills the defaults of a setting of the user scope: view effect, never locked.
     pub const fn user(key: &'static str, area: Area, level: Level, label: &'static str, help: &'static str) -> Meta {
-        Meta { key, area, level, label, help, synonyms: &[], words: &[], scopes: &[Scope::User], lockable: false, effect: Effect::View, unit: "", shown: true }
+        Meta { key, area, level, label, help, synonyms: &[], words: &[], scopes: &[Scope::User], lockable: false, effect: Effect::View, touches: None, preview: None, unit: "", shown: true }
     }
 
     /// Fills the defaults of a setting of the company and project scopes: lockable, for new work.
     pub const fn firm(key: &'static str, area: Area, level: Level, label: &'static str, help: &'static str) -> Meta {
-        Meta { key, area, level, label, help, synonyms: &[], words: &[], scopes: &[Scope::Company, Scope::Project], lockable: true, effect: Effect::NewWork, unit: "", shown: true }
+        Meta {
+            key,
+            area,
+            level,
+            label,
+            help,
+            synonyms: &[],
+            words: &[],
+            scopes: &[Scope::Company, Scope::Project],
+            lockable: true,
+            effect: Effect::NewWork,
+            touches: None,
+            preview: None,
+            unit: "",
+            shown: true,
+        }
     }
 
     pub const fn synonyms(mut self, s: &'static [&'static str]) -> Meta {
@@ -296,6 +348,18 @@ impl Meta {
 
     pub const fn effect(mut self, e: Effect) -> Meta {
         self.effect = e;
+        self
+    }
+
+    /// The setting changes sheets that exist already, in the way `t` says.
+    pub const fn touches(mut self, t: Touch) -> Meta {
+        self.effect = Effect::ExistingSheets;
+        self.touches = Some(t);
+        self
+    }
+
+    pub const fn preview(mut self, p: Preview) -> Meta {
+        self.preview = Some(p);
         self
     }
 

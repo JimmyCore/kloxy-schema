@@ -116,6 +116,32 @@ export type SettingKind =
   | { type: "list" }
   | { type: "record"; name: string };
 
+/** What a setting changes in the sheets that exist, and what its sample shows. */
+export type Touch = "tags" | "letters";
+export type Preview = "grid" | "wire" | "pins";
+
+/** One thing a change touches: the sheet, the elements to select there, and what it was and becomes. */
+export interface Touched {
+  page: number;
+  objs: number[];
+  from: string;
+  to: string;
+}
+
+/** What a value would touch in the open project; nothing is changed by asking. */
+export interface EffectPreview {
+  touches: Touch;
+  /** singular and plural of what is touched */
+  noun: [string, string];
+  count: number;
+  /** the sheets with something touched, in order */
+  sheets: number[];
+  items: Touched[];
+}
+
+/** What happens to the sheets that exist when the value is kept. */
+export type Existing = "follow" | "keep";
+
 /** A setting of the registry with its value in the layers. */
 export interface SettingDef {
   key: string;
@@ -135,6 +161,10 @@ export interface SettingDef {
   scopes: SettingScope[];
   lockable: boolean;
   effect: "view" | "new_work" | "existing_sheets";
+  /** what it changes in the sheets that exist, set exactly when `effect` is `existing_sheets` */
+  touches: Touch | null;
+  /** a small drawing next to the control */
+  preview: Preview | null;
   unit: string;
   kind: SettingKind;
   default: unknown;
@@ -277,6 +307,8 @@ export interface FolderTree {
 export const settingsIpc = {
   list: (simple: boolean, query: string) => invoke<SettingDef[]>("setting_list", { simple, query }),
   setValue: (key: string, scope: SettingScope, value: unknown, note: string) => invoke<CommandOut>("setting_set", { key, scope, value, note }),
+  effect: (key: string, value: unknown) => invoke<EffectPreview | null>("setting_effect", { key, value }),
+  apply: (key: string, value: unknown, existing: Existing) => invoke<CommandOut>("setting_apply", { key, value, existing }),
   lock: (key: string, on: boolean) => invoke<CommandOut>("setting_lock", { key, on }),
   get: async () => withViews(await invoke<RawSettings>("settings_get")),
   set: async (patch: SettingsPatch) => withViews(await invoke<RawSettings>("settings_set", { patch })),

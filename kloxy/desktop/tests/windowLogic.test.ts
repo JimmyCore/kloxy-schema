@@ -33,6 +33,8 @@ const make = (key: string, extra: Partial<SettingDef> = {}): SettingDef => ({
   scopes: ["company", "project"],
   lockable: true,
   effect: "new_work",
+  touches: null,
+  preview: null,
   unit: "",
   kind: { type: "number", min: 1, max: 9, presets: [], automatic: null },
   default: 5,

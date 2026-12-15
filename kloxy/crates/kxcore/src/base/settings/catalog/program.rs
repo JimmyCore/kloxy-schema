@@ -1,7 +1,7 @@
 //! The settings of the person at the program: look, drawing comfort, folders, symbol libraries and AI tasks. They live in
 //! the user's settings file and never change a drawing.
 
-use super::super::def::{Area, Kind, Level, Meta};
+use super::super::def::{Area, Kind, Level, Meta, Preview};
 use super::super::setting::{CompanyField, ProjectField, Setting};
 use super::{automatic, opt, opt_w, user};
 use kxmodel::placing::TerminalInsert;
@@ -56,6 +56,7 @@ pub static SHEET_GRID: Setting<f64> = Setting {
     meta: Meta::user("sheet.grid", Area::Drawing, Level::Basis, "Rasterweite", "Abstand zwischen zwei Rasterpunkten auf dem Blatt")
         .synonyms(&["Rasterabstand", "grid spacing"])
         .words(&["raster", "rasterweite"])
+        .preview(Preview::Grid)
         .unit("pt"),
     kind: Kind::Number { min: 0.5, max: 500.0, presets: &[2.5, 5.0, 10.0, 12.5, 20.0, 25.0, 50.0, 100.0], automatic: Some(automatic(0.0, "Wie das Blatt")) },
     default: || 0.0,
@@ -67,7 +68,8 @@ pub static SHEET_GRID: Setting<f64> = Setting {
 pub static SHEET_GRID_STYLE: Setting<String> = Setting {
     meta: Meta::user("sheet.grid_style", Area::Drawing, Level::Experte, "Rasterdarstellung", "Form der Rastermarken auf dem Blatt")
         .synonyms(&["Rasterform", "Rasterstil", "grid style"])
-        .words(&["rasterform", "rasterstil"]),
+        .words(&["rasterform", "rasterstil"])
+        .preview(Preview::Grid),
     kind: Kind::Choice { options: &[opt("punkte", "Punkte"), opt("kreuze", "Kreuze"), opt("linien", "Linien")] },
     default: || "punkte".into(),
     user: user!(sheet.grid_style),

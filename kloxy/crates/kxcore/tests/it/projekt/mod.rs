@@ -40,6 +40,7 @@ mod registry_firm;
 mod release_marks;
 mod revisions;
 mod save;
+mod setting_effect;
 mod settings_ratchet;
 mod sheet_forms;
 mod sheet_layout;
