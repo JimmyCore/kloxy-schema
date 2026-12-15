@@ -14,7 +14,7 @@ fn work_copy(tag: &str) -> kxtest::Projekt {
 fn open(tag: &str) -> (Workspace, (kxtest::Projekt, kxcore::projdata::CompanyDirHere)) {
     let proj = work_copy(tag);
     let firma = kxcore::projdata::CompanyDirHere::enter(proj.firma());
-    let w = Workspace::open_ewf(proj.path());
+    let w = Workspace::open(proj.path());
     assert!(w.doc.is_open(), "{:?}", w.doc.error);
     (w, (proj, firma))
 }
@@ -29,13 +29,22 @@ fn work_copy_a3(tag: &str) -> kxtest::Projekt {
 fn open_a3(tag: &str) -> (Workspace, (kxtest::Projekt, kxcore::projdata::CompanyDirHere)) {
     let proj = work_copy_a3(tag);
     let firma = kxcore::projdata::CompanyDirHere::enter(proj.firma());
-    let w = Workspace::open_ewf(proj.path());
+    let w = Workspace::open_ewf(proj.path()); // needs the project file (`kp`) of an EWF project
+    assert!(w.doc.is_open(), "{:?}", w.doc.error);
+    (w, (proj, firma))
+}
+
+/// The sample as an EWF project: the release writes and restores its files on disk.
+fn open_ewf_files(tag: &str) -> (Workspace, (kxtest::Projekt, kxcore::projdata::CompanyDirHere)) {
+    let proj = work_copy(tag);
+    let firma = kxcore::projdata::CompanyDirHere::enter(proj.firma());
+    let w = Workspace::open_ewf(proj.path()); // needs the EWF session (revision files on disk, the kit tool on its sheets)
     assert!(w.doc.is_open(), "{:?}", w.doc.error);
     (w, (proj, firma))
 }
 
 fn pages(w: &Workspace) -> Vec<i64> {
-    w.doc.session.as_ref().unwrap().page_list().iter().map(|p| p.0).collect()
+    w.doc.page_nums().into_iter().collect()
 }
 
 fn all_bytes(w: &mut Workspace) -> Vec<Vec<u8>> {
@@ -43,7 +52,7 @@ fn all_bytes(w: &mut Workspace) -> Vec<Vec<u8>> {
 }
 
 fn count(w: &Workspace, page: i64) -> usize {
-    w.doc.session.as_ref().unwrap().doc(page).unwrap().objects.len()
+    w.doc.model(page).unwrap().order.len()
 }
 
 fn ev(kind: &str, page: i64, x: f64, y: f64) -> InputEv {
@@ -76,9 +85,8 @@ fn befehlsargumente_mit_nan_und_inf_werden_abgelehnt_und_aendern_nichts() {
     w.view.set_sel_page(page);
     let (before, gen) = (all_bytes(&mut w), w.doc.gen);
     // Auswahl, damit Befehle, die eine brauchen, nicht schon daran scheitern
-    let doc = w.doc.session.as_ref().unwrap().doc(page).unwrap();
-    let sym = (0..doc.objects.len()).find(|i| doc.objects[*i].raw_kind() == "Symb").expect("Symb");
-    w.set_sel(vec![sym]);
+    let sym = w.doc.model(page).unwrap().devices.first().expect("a device").symbol;
+    w.select_ids(page, [sym]);
     let typ = kxsdk::principle::typical::all().first().expect("Typical").id;
     for bad in BAD {
         for (id, arg) in [
@@ -163,7 +171,7 @@ fn textgroesse_nan_wird_abgelehnt() {
 
 #[test]
 fn paket_werkzeug_setzt_am_gleichen_ort_nicht_doppelt() {
-    let (mut w, _p) = open("kit-twice");
+    let (mut w, _p) = open_ewf_files("kit-twice");
     let page = page_without_rails(&mut w);
     let b0 = all_bytes(&mut w);
     assert!(exec_arg(&mut w, "insert.kit", Some("Abgang 1~")).ok);
@@ -264,21 +272,20 @@ fn listenblaetter_gehoeren_zum_rueckgaengig_schritt() {
 fn prinzip_beschriftungen_gehoeren_zum_rueckgaengig_schritt() {
     let (mut w, _p) = open_a3("undo-labels");
     let page = principle_page(&w);
-    {
-        let s = w.doc.session.as_mut().unwrap();
-        let mut ps = s.page_settings(page).expect("Blatt");
-        ps.anl = "H12".into();
-        s.set_page_settings(page, &ps);
-    }
+    w.doc
+        .edit(page, |s| {
+            let sheet = s.open_sheet(page).ok_or_else(|| kxmodel::edit::EditError::Refused("no sheet".into()))?;
+            s.apply_sheet(&kxmodel::edit::SheetEdit::SetPlace { sheets: vec![sheet], plant: Some("H12".into()), place: None })
+        })
+        .expect("plant set");
     w.save().unwrap();
     w.view.set_sel_page(page);
     let before = all_bytes(&mut w);
     let r = exec_arg(&mut w, "pr.aggregate", Some(&format!("typ=PU;blatt={page};spalte=1;katalog=C:/gibt/es/nicht")));
     assert!(r.ok, "{}", r.message);
     // Symbol wählen: das Gerät mit seiner Nummer
-    let doc = w.doc.session.as_ref().unwrap().doc(page).unwrap();
-    let sym = (0..doc.objects.len()).find(|i| doc.objects[*i].raw_kind() == "Symb").expect("Symb");
-    w.set_sel(vec![sym]);
+    let sym = w.doc.model(page).unwrap().devices.first().expect("a device").symbol;
+    w.select_ids(page, [sym]);
     let labels = |w: &Workspace| w.doc.kp.as_ref().unwrap().plant.princ_labels.len();
     let r = exec_arg(&mut w, "pr.assign", Some("aks=H12.PU001"));
     assert!(r.ok, "{}", r.message);
@@ -294,7 +301,7 @@ fn prinzip_beschriftungen_gehoeren_zum_rueckgaengig_schritt() {
     assert!(w.redo());
     assert_eq!(labels(&w), 1);
     // Entfernen und zurück
-    w.set_sel(vec![sym]);
+    w.select_ids(page, [sym]);
     let r = exec_arg(&mut w, "pr.assign", Some("aktion=entfernen"));
     assert!(r.ok, "{}", r.message);
     assert_eq!(labels(&w), 0);
@@ -312,7 +319,7 @@ fn rev_dir(w: &Workspace) -> PathBuf {
 }
 
 fn project_files(w: &Workspace) -> Vec<(String, Vec<u8>)> {
-    let dir = w.doc.session.as_ref().unwrap().project().unwrap().dir.clone();
+    let dir = w.doc.project_path().expect("the project").clone();
     let mut v: Vec<(String, Vec<u8>)> = std::fs::read_dir(dir)
         .unwrap()
         .flatten()
@@ -326,11 +333,10 @@ fn project_files(w: &Workspace) -> Vec<(String, Vec<u8>)> {
 
 #[test]
 fn revision_freigabe_ist_atomar_bei_fehler_bleibt_alles_wie_es_war() {
-    let (mut w, _p) = open("rev-atomic");
+    let (mut w, _p) = open_ewf_files("rev-atomic");
     w.rev_start().unwrap();
     w.doc.rev_new("Test", Some("2026-01-05"), Some("AW")).unwrap();
-    w.doc.session.as_mut().unwrap().add_text(102, [120.0, 60.0], "Änderung", 9.0).expect("Text");
-    w.doc.touch(102);
+    crate::zeichnen::hilfe::add_text(&mut w, 102, [120.0, 60.0], "Änderung", 9.0);
     w.doc.rev_refresh().unwrap();
     let files0 = project_files(&w);
     let store0 = std::fs::read_to_string(rev_dir(&w).join("revisions.json")).unwrap();
@@ -371,8 +377,7 @@ fn revision_freigabe_ohne_sicherungsordner_aendert_nichts() {
     let (mut w, _p) = open("rev-nosnap");
     w.rev_start().unwrap();
     w.doc.rev_new("Test", None, None).unwrap();
-    w.doc.session.as_mut().unwrap().add_text(102, [120.0, 60.0], "x", 9.0).unwrap();
-    w.doc.touch(102);
+    crate::zeichnen::hilfe::add_text(&mut w, 102, [120.0, 60.0], "x", 9.0);
     let files0 = project_files(&w);
     let mem0 = all_bytes(&mut w);
     // der Platz für die Sicherung des Plattenstands ist durch eine Datei belegt: nichts lässt sich sichern
@@ -392,10 +397,10 @@ fn revision_freigabe_ohne_sicherungsordner_aendert_nichts() {
 
 #[test]
 fn unterbrochene_freigabe_wird_nicht_ueberschrieben_und_laesst_sich_wiederherstellen() {
-    let (mut w, _p) = open("rev-recover");
+    let (mut w, _p) = open_ewf_files("rev-recover");
     w.rev_start().unwrap();
     w.doc.rev_new("Test", Some("2026-01-05"), Some("AW")).unwrap();
-    let proj_dir = w.doc.session.as_ref().unwrap().project().unwrap().dir.clone();
+    let proj_dir = w.doc.project_path().expect("the project").clone();
     let snaps = rev_dir(&w).join("snapshots");
     let files0 = project_files(&w);
     let n_pages0 = pages(&w).len();
@@ -403,8 +408,7 @@ fn unterbrochene_freigabe_wird_nicht_ueberschrieben_und_laesst_sich_wiederherste
     // neuer Stand schon eingesetzt, Zwischenordner liegt noch da
     kxewf::revision::write_snapshot(&proj_dir, &snaps.join("r002.vor~")).unwrap();
     std::fs::write(snaps.join("r002.vor~").join("fertig.txt"), "alt=nein").unwrap();
-    w.doc.session.as_mut().unwrap().add_text(102, [120.0, 60.0], "Halbe Freigabe", 9.0).expect("Text");
-    w.doc.touch(102);
+    crate::zeichnen::hilfe::add_text(&mut w, 102, [120.0, 60.0], "Halbe Freigabe", 9.0);
     w.save().unwrap();
     let files1 = project_files(&w);
     assert_ne!(files0, files1, "die Platte ist nach dem Absturz verändert");
@@ -430,16 +434,14 @@ fn unterbrochene_freigabe_wird_nicht_ueberschrieben_und_laesst_sich_wiederherste
     assert_eq!(pages(&w).len(), n_pages0);
     assert!(!kxcore::lists::revision(&mut w, Some("wiederherstellen")).ok, "nichts mehr wiederherzustellen");
     // jetzt geht die Freigabe durch
-    w.doc.session.as_mut().unwrap().add_text(102, [120.0, 60.0], "Änderung", 9.0).expect("Text");
-    w.doc.touch(102);
+    crate::zeichnen::hilfe::add_text(&mut w, 102, [120.0, 60.0], "Änderung", 9.0);
     let o = w.rev_release().expect("Freigabe");
     assert!(o.message.contains("freigegeben"), "{}", o.message);
     // Rest einer abgeschlossenen Freigabe (Revision ist freigegeben) ist harmlos und wird weggeräumt
     std::fs::create_dir_all(snaps.join("r002.vor~")).unwrap();
     assert!(!w.doc.revisions().interrupted);
     w.doc.rev_new("Zwei", None, None).unwrap();
-    w.doc.session.as_mut().unwrap().add_text(102, [140.0, 60.0], "Zwei", 9.0).expect("Text");
-    w.doc.touch(102);
+    crate::zeichnen::hilfe::add_text(&mut w, 102, [140.0, 60.0], "Zwei", 9.0);
     w.rev_release().expect("zweite Freigabe trotz altem Rest");
     assert!(!snaps.join("r002.vor~").exists());
 }
@@ -449,7 +451,7 @@ fn unvollstaendige_sicherung_einer_unterbrochenen_freigabe_spielt_nichts_zurueck
     let (mut w, _p) = open("rev-recover-partial");
     w.rev_start().unwrap();
     w.doc.rev_new("Test", None, None).unwrap();
-    let proj_dir = w.doc.session.as_ref().unwrap().project().unwrap().dir.clone();
+    let proj_dir = w.doc.project_path().expect("the project").clone();
     let snaps = rev_dir(&w).join("snapshots");
     let files0 = project_files(&w);
     // Absturz beim Sichern: halbe Sicherung ohne Kennzeichen, Schemadateien unberührt
@@ -583,7 +585,7 @@ fn listenblaetter_folgen_einem_verschobenen_oder_entfernten_blatt() {
 #[test]
 fn a_panic_in_a_job_is_caught_and_the_open_step_is_rolled_back() {
     let proj = work_copy_a3("panic");
-    let mut w = Workspace::open_ewf(proj.path());
+    let mut w = Workspace::open_ewf(proj.path()); // needs the EWF session: its step is opened with `checkpoint`
     let n0 = count(&w, 12);
     let before = bytes(&mut w, 12);
     // zuerst ein ganz normaler, abgeschlossener Schritt: er bleibt
@@ -598,7 +600,8 @@ fn a_panic_in_a_job_is_caught_and_the_open_step_is_rolled_back() {
     // dann ein Auftrag, der nach dem Checkpoint etwas ändert und mitten drin abstürzt
     let r: Result<(), String> = w.run_guarded(|c| {
         c.doc.checkpoint();
-        c.doc.session.as_mut().unwrap().delete_objects_slots(12, &[3]);
+        let id = c.doc.model(12).unwrap().order[3];
+        c.doc.edit(12, |s| kxsdk::ops::delete(s, 12, &[id])).unwrap();
         panic!("Prüfstand-Absturz");
     });
     let msg = r.unwrap_err();

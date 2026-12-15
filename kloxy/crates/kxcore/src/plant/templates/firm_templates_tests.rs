@@ -247,7 +247,7 @@ fn build() {
     }
     let proj = out.join("Vorlagen.ewf");
     copy(&src, &proj);
-    let mut w = Workspace::open_ewf(&proj);
+    let mut w = Workspace::open_ewf(&proj); // needs the EWF session and its project file
     assert!(w.doc.is_open(), "{:?}", w.doc.error);
     crate::plant::plcdraw::ensure_symbols_now(&mut w);
     let lib = crate::base::settings::company_dir();
@@ -303,7 +303,7 @@ fn insert_check() {
     if side.exists() {
         std::fs::copy(&side, proj.with_extension("kx.json")).unwrap();
     }
-    let mut w = Workspace::open_ewf(&proj);
+    let mut w = Workspace::open_ewf(&proj); // needs the EWF session and its project file
     assert!(w.doc.is_open(), "{:?}", w.doc.error);
     crate::plant::plcdraw::on_open(&mut w);
     let root = super::templates_dir();

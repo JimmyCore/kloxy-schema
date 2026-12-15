@@ -14,7 +14,7 @@ const PAGE: i64 = 102;
 /// Working copy of the sample with an enlarged sheet; hold the copy as `_p`.
 fn open(tag: &str) -> (Workspace, kxtest::Projekt) {
     let p = kxtest::Projekt::mehrzweckhalle(&format!("line-{tag}"));
-    let mut w = Workspace::open_ewf(p.path());
+    let mut w = Workspace::open_ewf(p.path()); // needs the EWF session: the test sheet is enlarged through it
     super::big_test_page(&mut w, PAGE);
     (w, p)
 }

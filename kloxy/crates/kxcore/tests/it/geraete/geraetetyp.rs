@@ -41,10 +41,10 @@ fn a_pump_type_offers_its_fault_contact_under_the_pumps_tag() {
     kxcore::settings::update(&json!({ "paths": { "company_dir": firma.display().to_string() } })).unwrap();
     kxsdk::library::electrical::create_electro_library(&firma).unwrap();
     Catalog::open(&firma.join("Katalog")).save_device_type(pump_type(), None, &Author("Test".into()), "neu").unwrap();
-    let mut w = Workspace::open_ewf(p.path());
+    let mut w = Workspace::open_ewf(p.path()); // needs the project file (`kp`) of an EWF project: the device options are stored there
     assert!(w.doc.is_open(), "{:?}", w.doc.error);
     let (motor, tag) = {
-        let m = w.doc.session.as_ref().unwrap().model(102).unwrap();
+        let m = w.doc.model(102).unwrap();
         let d = m.devices.iter().find(|d| d.tag().starts_with("-102M")).expect("a motor on sheet 102");
         (d.symbol, d.tag())
     };

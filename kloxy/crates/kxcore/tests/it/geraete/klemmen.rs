@@ -10,19 +10,30 @@ fn work_copy(tag: &str) -> kxtest::Projekt {
 
 fn open(tag: &str) -> (Workspace, kxtest::Projekt) {
     let proj = work_copy(tag);
-    let w = Workspace::open_ewf(proj.path());
+    let w = Workspace::open(proj.path());
+    assert!(w.doc.is_open(), "{:?}", w.doc.error);
+    (w, proj)
+}
+
+/// The sample as an EWF project: only there the tags and the terminal plan are numbered by hand, a kloxy schematic keeps them by path.
+fn open_ewf(tag: &str) -> (Workspace, kxtest::Projekt) {
+    let proj = work_copy(tag);
+    let w = Workspace::open_ewf(proj.path()); // needs the EWF session: tags and terminal order "as inserted" exist only there
     assert!(w.doc.is_open(), "{:?}", w.doc.error);
     (w, proj)
 }
 
 fn all_bytes(w: &mut Workspace) -> Vec<Vec<u8>> {
-    let nums: Vec<i64> = w.doc.session.as_ref().unwrap().page_list().iter().map(|p| p.0).collect();
+    let nums: Vec<i64> = w.doc.page_nums().into_iter().collect();
     nums.into_iter().map(|n| w.doc.page_bytes(n).0).collect()
 }
 
 /// Befehl ausführen: ein Rückgängig-Schritt, danach sind die Blätter wieder wie vorher.
 fn check_undo_step(tag: &str, run: impl Fn(&mut Workspace) -> kxcore::CommandOut) -> (Workspace, kxcore::CommandOut, kxtest::Projekt) {
-    let (mut w, p) = open(tag);
+    check_undo_step_in(open(tag), run)
+}
+
+fn check_undo_step_in((mut w, p): (Workspace, kxtest::Projekt), run: impl Fn(&mut Workspace) -> kxcore::CommandOut) -> (Workspace, kxcore::CommandOut, kxtest::Projekt) {
     let before = all_bytes(&mut w);
     let r = run(&mut w);
     assert!(r.ok, "{}", r.message);
@@ -40,7 +51,7 @@ fn check_undo_step(tag: &str, run: impl Fn(&mut Workspace) -> kxcore::CommandOut
 
 #[test]
 fn proj_number_is_one_undo_step_and_idempotent() {
-    let (mut w, r, _p) = check_undo_step("projnum", |w| terms::proj_number(w, None));
+    let (mut w, r, _p) = check_undo_step_in(open_ewf("projnum"), |w| terms::proj_number(w, None));
     assert!(r.message.contains("Kennzeichen neu nummeriert"));
     // zweiter Lauf: nichts mehr zu tun, kein zusätzlicher Rückgängig-Schritt
     let before = all_bytes(&mut w);
@@ -96,7 +107,7 @@ fn wire_numbers_set_and_remove() {
 
 #[test]
 fn plan_breaks_refresh_are_quiet_when_current() {
-    let (mut w, _p) = open("quiet");
+    let (mut w, _p) = open_ewf("quiet");
     w.doc.list_set_terminal_order(true).unwrap();
     let steps = [("plan", terms::term_plan as fn(&mut Workspace, Option<&str>) -> kxcore::CommandOut), ("breaks", terms::term_breaks), ("refresh", terms::sheet_refresh)];
     // erster Lauf: bringt Pläne und Verweise auf den Stand

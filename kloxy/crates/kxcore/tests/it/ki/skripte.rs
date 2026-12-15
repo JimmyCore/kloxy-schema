@@ -10,18 +10,18 @@ use serde_json::json;
 /// Working copy (hold it as `_p`), the core on it and a task on the last sheet (empty, "Sicherheitskette").
 fn open(tag: &str) -> (Projekt, Workspace, u64, i64) {
     let p = Projekt::mehrzweckhalle(&format!("script-{tag}"));
-    let mut w = Workspace::open_ewf(p.path());
+    let mut w = Workspace::open(p.path());
     w.ai.agents = Store::default();
     w.ai.store_path = None;
     w.ai.tasks_dir = Some(p.dir().join("auftraege"));
-    let last = w.doc.session.as_ref().unwrap().page_list().last().unwrap().0;
+    let last = w.doc.book_pages().last().unwrap().0;
     let z = w.ai_new_task(1).unwrap();
     w.ai.sessions.iter_mut().find(|s| s.id == z).unwrap().ctx_page = last;
     (p, w, z, last)
 }
 
 fn objects(w: &Workspace, page: i64) -> usize {
-    w.doc.session.as_ref().unwrap().model(page).unwrap().order.len()
+    w.doc.model(page).unwrap().order.len()
 }
 
 #[test]
@@ -38,7 +38,7 @@ console.log(`${pages.length} Blätter`);
 return out;
 "#;
     let (v, line) = w.ai_tool(z, "run_script", &json!({ "code": code })).unwrap();
-    let n = w.doc.session.as_ref().unwrap().page_list().len();
+    let n = w.doc.book_pages().len();
     assert_eq!(v["calls"], n + 1, "{v}");
     assert!(v["result"]["Einspeisung"].as_u64().unwrap() > 0, "{v}");
     assert_eq!(v["log"], json!([format!("{n} Blätter")]));
@@ -98,7 +98,7 @@ fn a_failing_script_changes_nothing_and_names_the_line() {
 #[test]
 fn a_script_walks_several_sheets_with_open_page() {
     let (_p, mut w, z, last) = open("blaetter");
-    let pages: Vec<i64> = w.doc.session.as_ref().unwrap().page_list().iter().map(|p| p.0).filter(|p| (102..=104).contains(p)).collect();
+    let pages: Vec<i64> = w.doc.page_nums().into_iter().filter(|p| (102..=104).contains(p)).collect();
     assert_eq!(pages.len(), 3, "Mehrzweckhalle hat die Blätter 102 bis 104");
     let before: Vec<usize> = pages.iter().map(|p| objects(&w, *p)).collect();
     let code = format!(
@@ -107,7 +107,7 @@ fn a_script_walks_several_sheets_with_open_page() {
     let (v, _) = w.ai_tool(z, "run_script", &json!({ "code": code })).unwrap_or_else(|e| panic!("{e}"));
     assert_eq!(v["calls"], 7, "{v}");
     for (p, n) in pages.iter().zip(&before) {
-        let m = w.doc.session.as_ref().unwrap().model(*p).unwrap();
+        let m = w.doc.model(*p).unwrap();
         assert_eq!(m.order.len(), n + 1, "ein Text mehr auf Blatt {p}");
     }
     // the task afterwards stands on the sheet the script opened last

@@ -17,7 +17,7 @@ pub(crate) fn work_copy(tag: &str) -> kxtest::Projekt {
 
 pub(crate) fn open(tag: &str) -> (Workspace, kxtest::Projekt) {
     let proj = work_copy(tag);
-    let mut w = Workspace::open_ewf(proj.path());
+    let mut w = Workspace::open_ewf(proj.path()); // needs the EWF session: the tool tests address objects by their place in the sheet file
     big_page(&mut w, PAGE);
     (w, proj)
 }
@@ -29,6 +29,19 @@ pub(crate) fn big_page(w: &mut Workspace, page: i64) {
     s.ensure_loaded(page).expect("Blatt");
     s.doc_mut(page).expect("Blatt").set_header("paper", "-10000 -10000 30000 30000");
     w.doc.touch(page);
+}
+
+/// Adds a free text through the edit path both stores share; gives its id.
+pub(crate) fn add_text(w: &mut Workspace, page: i64, at: P, text: &str, size: f64) -> kxmodel::ElementId {
+    let done = w.doc.edit(page, |s| kxsdk::ops::apply(s, page, |sheet| kxmodel::edit::Edit::AddText { sheet, at, text: text.into(), size })).expect("a text");
+    done.value.new[0]
+}
+
+/// All texts on a sheet: of devices, free texts, loose texts and form parts.
+pub(crate) fn sheet_texts(w: &Workspace, page: i64) -> Vec<String> {
+    let m = w.doc.model(page).unwrap();
+    let device_texts = m.devices.iter().flat_map(|d| d.texts.iter().map(|t| t.text.clone()));
+    device_texts.chain(m.texts.iter().map(|t| t.text.clone())).chain(m.loose_texts.iter().map(|t| t.text.clone())).chain(m.form_items.iter().filter_map(|f| f.text.clone())).collect()
 }
 
 pub(crate) fn evp(kind: &str, page: i64, x: f64, y: f64) -> InputEv {
@@ -124,7 +137,7 @@ pub(crate) fn wire_probe_points(w: &Workspace, max: usize) -> Vec<P> {
 
 /// Place of an object in the drawing order (the checks here work with places).
 pub(crate) fn pos(w: &Workspace, id: kxmodel::ElementId) -> usize {
-    w.doc.session.as_ref().unwrap().model(PAGE).unwrap().pos_of(id).unwrap_or(usize::MAX)
+    w.doc.model(PAGE).unwrap().pos_of(id).unwrap_or(usize::MAX)
 }
 
 /// Devices of the sheet: (first object of the group, a point on a stroke of the device, more than 6 pt from any wire).
@@ -201,7 +214,7 @@ pub(crate) fn place_at(w: &mut Workspace, at: P) -> Vec<usize> {
 
 /// Id of the object at place `slot`.
 pub(crate) fn id(w: &Workspace, slot: usize) -> kxmodel::ElementId {
-    w.doc.session.as_ref().unwrap().model(PAGE).unwrap().at_pos(slot).unwrap()
+    w.doc.model(PAGE).unwrap().at_pos(slot).unwrap()
 }
 
 /// A point on a selectable device (closed path with an object) of sheet `page`.
@@ -232,7 +245,7 @@ pub(crate) fn place_free(w: &mut Workspace, at: P) -> Vec<kxmodel::ElementId> {
 
 /// Pin positions of the device that `ids` belongs to, relative to its insertion point.
 pub(crate) fn pins_from_insertion(w: &Workspace, ids: &[kxmodel::ElementId]) -> Vec<P> {
-    let m = w.doc.session.as_ref().unwrap().model(PAGE).unwrap();
+    let m = w.doc.model(PAGE).unwrap();
     let d = m.device_of(ids[0]).expect("a device");
     d.pins.iter().map(|p| [p.at[0] - d.at[0], p.at[1] - d.at[1]]).collect()
 }

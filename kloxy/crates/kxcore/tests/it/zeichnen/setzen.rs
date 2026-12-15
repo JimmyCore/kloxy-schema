@@ -267,7 +267,7 @@ fn a_rotated_device_bound_into_a_wire_survives_save_and_reopen() {
     let (p0, p1) = (plan.pins[0].p, plan.pins[1].p);
     let (a, b) = if (p0[0] - p1[0]).abs() < 1e-6 { ([p0[0], p0[1].min(p1[1]) - 50.0], [p0[0], p0[1].max(p1[1]) + 50.0]) } else { ([p0[0].min(p1[0]) - 50.0, p0[1]], [p0[0].max(p1[0]) + 50.0, p0[1]]) };
     put_line(&mut w, a, b);
-    let model = |w: &Workspace| w.doc.session.as_ref().unwrap().model(PAGE).unwrap();
+    let model = |w: &Workspace| w.doc.model(PAGE).unwrap();
     let known: Vec<_> = model(&w).devices.iter().map(|d| d.id).collect();
     let plan = w.input(ev("move", FAR[0], FAR[1])).place_plan.expect("plan");
     assert!(plan.bind, "{plan:?}");
@@ -288,7 +288,7 @@ fn a_rotated_device_bound_into_a_wire_survives_save_and_reopen() {
     let target = orig.parent().unwrap().join("Kopie_placeroundtrip.ewf");
     let r = exec_arg(&mut w, "file.saveas", Some(target.to_str().unwrap()));
     assert!(r.ok, "{}", r.message);
-    let mut w2 = Workspace::open_ewf(&target);
+    let mut w2 = Workspace::open_ewf(&target); // needs the EWF session: the objects of the sheet file are counted
     assert!(w2.info().error.is_none(), "{:?}", w2.info().error);
     w2.doc.session.as_mut().unwrap().ensure_loaded(PAGE).unwrap();
     assert_eq!(count(&w2), count(&w), "same number of objects after opening");

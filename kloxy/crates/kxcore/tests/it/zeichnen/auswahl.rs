@@ -7,7 +7,7 @@ use kxewf::draw::Prim;
 
 fn mehrzweckhalle(tag: &str) -> (Workspace, kxtest::Projekt) {
     let p = kxtest::Projekt::mehrzweckhalle(&format!("auswahl-{tag}"));
-    let w = Workspace::open_ewf(p.path());
+    let w = Workspace::open_ewf(p.path()); // needs the EWF session: the tool tests address objects by their place in the sheet file
     assert!(w.doc.is_open(), "{:?}", w.doc.error);
     (w, p)
 }
@@ -31,7 +31,7 @@ fn stroke_dist(pts: &[[f64; 2]], p: [f64; 2]) -> f64 {
 /// A point inside a small closed shape of a device (coil, box, motor circle) that is farther than the tolerance from
 /// every stroke and text: a click there used to hit nothing.
 fn inside_point(w: &mut Workspace, page: i64) -> Option<(kxmodel::Placement, [f64; 2])> {
-    let m = w.doc.session.as_ref().unwrap().model(page)?;
+    let m = w.doc.model(page)?;
     let items = w.doc.page_items(page);
     for d in &m.devices {
         for it in items.iter().filter(|it| it.obj.is_some_and(|o| d.members.contains(&o))) {
@@ -67,7 +67,7 @@ fn a_device_is_grabbed_inside_its_symbol_and_dragged() {
     w.input(ev_at("move", page, [c[0] + 40.0, c[1]]));
     let out = w.input(ev_at("up", page, [c[0] + 40.0, c[1]]));
     assert!(out.committed.is_some(), "Ziehen ergibt einen Schritt");
-    let m = w.doc.session.as_ref().unwrap().model(page).unwrap();
+    let m = w.doc.model(page).unwrap();
     let moved = m.devices.iter().find(|d| d.id == dev.id).map(|d| d.at[0] - dev.at[0]);
     assert_eq!(moved, Some(40.0), "{} 40 nach rechts", dev.tag());
 }
@@ -87,7 +87,7 @@ fn only_small_closed_shapes_hit_inside() {
 fn selection_stays_on_the_device_when_objects_before_it_are_deleted() {
     let (mut w, _p) = mehrzweckhalle("loeschen");
     let page = 102;
-    let m = w.doc.session.as_ref().unwrap().model(page).expect("Blatt 102");
+    let m = w.doc.model(page).expect("Blatt 102");
     // a device with a wire before it
     let (dev, wire) = m
         .devices
@@ -111,7 +111,7 @@ fn selection_stays_on_the_device_when_objects_before_it_are_deleted() {
     assert_eq!(w.view.selection(), ids, "die Kennungen der Auswahl bleiben");
     let after = w.sel();
     assert_eq!(after, before.iter().map(|p| p - 1).collect::<Vec<_>>(), "die Plätze rücken um eins nach vorn");
-    let m2 = w.doc.session.as_ref().unwrap().model(page).unwrap();
+    let m2 = w.doc.model(page).unwrap();
     assert!(after.iter().all(|p| m2.at_pos(*p).is_some_and(|id| dev.members.contains(&id))), "dasselbe Gerät ist gewählt");
     assert!(!m2.has(wire));
 }
@@ -120,7 +120,7 @@ fn selection_stays_on_the_device_when_objects_before_it_are_deleted() {
 fn deleted_objects_drop_out_of_the_selection() {
     let (mut w, _p) = mehrzweckhalle("weg");
     let page = 102;
-    let m = w.doc.session.as_ref().unwrap().model(page).expect("Blatt 102");
+    let m = w.doc.model(page).expect("Blatt 102");
     let wires: Vec<kxmodel::ElementId> = m.wires.iter().take(2).map(|l| l.id).collect();
     assert_eq!(wires.len(), 2);
     w.select_ids(page, wires.clone());

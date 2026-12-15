@@ -21,7 +21,7 @@ const ELECTRICAL: i64 = 102;
 /// Project with the principle sheet 100 of plant `L01`; hold the copy as `_p`, it is deleted on drop.
 fn open(tag: &str) -> (Workspace, kxtest::Projekt) {
     let proj = kxtest::Projekt::mehrzweckhalle(&format!("principle-{tag}"));
-    let w = Workspace::open_ewf(proj.path());
+    let w = Workspace::open_ewf(proj.path()); // needs raw EWF objects: function titles and styles are read from the sheet file
     assert!(w.doc.is_open(), "{:?}", w.doc.error);
     (w, proj)
 }
@@ -36,7 +36,7 @@ fn catalog(tag: &str) -> (kxtest::Temp, PathBuf, String) {
 }
 
 fn all_bytes(w: &mut Workspace) -> Vec<Vec<u8>> {
-    let nums: Vec<i64> = w.doc.session.as_ref().unwrap().page_list().iter().map(|p| p.0).collect();
+    let nums: Vec<i64> = w.doc.page_nums().into_iter().collect();
     nums.into_iter().map(|n| w.doc.page_bytes(n).0).collect()
 }
 
@@ -68,7 +68,7 @@ fn marks(w: &Workspace) -> usize {
 /// Box (x0, y0, x1, y1) of everything on the sheet that is no form.
 fn content_box(w: &mut Workspace, page: i64) -> [f64; 4] {
     let items = w.doc.page_items(page);
-    let m = w.doc.session.as_ref().unwrap().model(page).unwrap();
+    let m = w.doc.model(page).unwrap();
     let mut b = [f64::MAX, f64::MAX, f64::MIN, f64::MIN];
     for it in items.iter() {
         let one = kxsdk::geom::prim_bbox(&it.prim);
@@ -324,7 +324,7 @@ fn datapoint_command_shows_hides_and_toggles_marks_at_a_symbol() {
     let again = principle::datapoint(&mut w, Some(&format!("zeigen;blatt={PAGE};symbol={sym};{ca}")));
     assert!(again.ok && again.message.contains("schon") && again.changed.is_empty(), "{}", again.message);
     // toggle hides; the selection gives the symbol
-    let element = w.doc.session.as_ref().unwrap().model(PAGE).unwrap().devices.iter().find(|d| d.placement == Some(sym)).expect("das Symbol der Pumpe").symbol;
+    let element = w.doc.model(PAGE).unwrap().devices.iter().find(|d| d.placement == Some(sym)).expect("das Symbol der Pumpe").symbol;
     w.select_ids(PAGE, [element]);
     let r = principle::datapoint(&mut w, Some(&ca));
     assert!(r.ok && r.message.contains("ausgeblendet"), "{}", r.message);
@@ -610,7 +610,7 @@ fn aggregate_puts_a_company_macro_under_the_title() {
     // the motor of sheet 102 as a macro, put under a title on the empty sheet 105
     let (mut w, _p) = open("agg-macro");
     let (_t, _cat, ca) = catalog("agg-macro");
-    let motor = w.doc.session.as_ref().unwrap().model(102).unwrap().devices.iter().find(|d| d.tag() == "-102M2").expect("Motor -102M2").members.clone();
+    let motor = w.doc.model(102).unwrap().devices.iter().find(|d| d.tag() == "-102M2").expect("Motor -102M2").members.clone();
     w.select_ids(102, motor);
     let macros = kxtest::Temp::new("pr-macros");
     assert!(kxcore::insert::save_objects(&mut w, macros.path(), "Motor", false).ok);
@@ -622,7 +622,7 @@ fn aggregate_puts_a_company_macro_under_the_title() {
     assert!(r.ok && r.changed == vec![105] && r.message.contains("Makro eingesetzt"), "{}", r.message);
     assert!(w.doc.session.as_ref().unwrap().doc(105).unwrap().objects.len() > n0 + 1, "Titel und Makro");
     assert!(titles(&w, 105).iter().any(|t| t.1 == "PU001 Pumpe"), "{:?}", titles(&w, 105));
-    let tags_of = |w: &Workspace, page: i64| -> Vec<String> { w.doc.session.as_ref().unwrap().model(page).unwrap().devices.iter().map(|d| d.tag()).filter(|t| !t.is_empty()).collect() };
+    let tags_of = |w: &Workspace, page: i64| -> Vec<String> { w.doc.model(page).unwrap().devices.iter().map(|d| d.tag()).filter(|t| !t.is_empty()).collect() };
     assert!(!tags_of(&w, 105).is_empty(), "das Makro bringt ein Gerät");
     let all: Vec<String> = [102, 105].iter().flat_map(|p| tags_of(&w, *p)).collect();
     assert_eq!(all.iter().filter(|t| t.as_str() == "-102M2").count(), 1, "die Kopie bekommt ein neues Kennzeichen: {all:?}");

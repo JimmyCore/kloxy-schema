@@ -3,7 +3,6 @@
 //! zum selben Ergebnis wie ohne Arbeiter. Am Beispielprojekt: Kennzeichen nach Pfad, -101Q1 wandert in Pfad 2.
 
 use kxcore::{InputEv, Workspace};
-use kxmodel::Field;
 use std::path::Path;
 
 const PAGE: i64 = 101;
@@ -53,7 +52,9 @@ fn ev(kind: &str, x: f64, y: f64) -> InputEv {
 }
 
 fn tag(w: &Workspace) -> String {
-    w.doc.session.as_ref().unwrap().index().text(kxmodel::PlacementId::from_i64(SYM), &Field::Tag).unwrap_or_default().to_string()
+    let m = w.doc.model(PAGE).unwrap();
+    let d = m.devices.iter().find(|d| d.placement == Some(kxmodel::PlacementId::from_i64(SYM))).expect("the device");
+    d.tag()
 }
 
 /// Gerät um `dx` ziehen, wie die Oberfläche: Antworten ohne Nachlauf.
@@ -64,9 +65,13 @@ fn drag(w: &mut Workspace, from: f64, dx: f64) {
 }
 
 /// Alle Texte aller Blätter: so sieht man, ob zwei Nachläufe dasselbe geschrieben haben.
-fn texts(w: &Workspace) -> Vec<(i64, usize, String)> {
-    let s = w.doc.session.as_ref().unwrap();
-    s.pages.iter().flat_map(|(n, p)| p.doc.objects.iter().enumerate().filter_map(move |(i, o)| o.text().map(|t| (*n, i, t)))).collect()
+fn texts(w: &Workspace) -> Vec<(i64, String)> {
+    let mut out = Vec::new();
+    for (_, n, m) in w.doc.sheet_models() {
+        let device_texts = m.devices.iter().flat_map(|d| d.texts.iter().map(|t| t.text.clone()));
+        out.extend(device_texts.chain(m.texts.iter().map(|t| t.text.clone())).chain(m.loose_texts.iter().map(|t| t.text.clone())).map(|t| (n, t)));
+    }
+    out
 }
 
 #[test]

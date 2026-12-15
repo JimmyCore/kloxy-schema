@@ -10,7 +10,7 @@ fn demo() -> (Workspace, PathBuf) {
     let dir = std::env::temp_dir().join(format!("kxcore-treffer-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     kxtest::copy_dir(&kxtest::mehrzweckhalle(), &dir.join("Mehrzweckhalle_Nord.ewf"));
-    let w = Workspace::open_ewf(&dir.join("Mehrzweckhalle_Nord.ewf"));
+    let w = Workspace::open_ewf(&dir.join("Mehrzweckhalle_Nord.ewf")); // needs the EWF session: the tool tests address objects by their place in the sheet file
     assert!(w.doc.is_open(), "{:?}", w.doc.error);
     (w, dir)
 }
@@ -30,7 +30,7 @@ impl Rng {
 #[test]
 fn hits_through_the_grid_are_the_hits_of_the_full_search() {
     let (mut w, dir) = demo();
-    let pages: Vec<i64> = w.doc.session.as_ref().unwrap().page_list().iter().map(|p| p.0).collect();
+    let pages: Vec<i64> = w.doc.page_nums().into_iter().collect();
     let mut r = Rng(0x9E3779B97F4A7C15);
     let (mut probes, mut found) = (0, 0);
     for page in pages {

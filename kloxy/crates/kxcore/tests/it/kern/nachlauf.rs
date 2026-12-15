@@ -3,7 +3,6 @@
 //! bleibt im Rückgängig-Schritt seiner Änderung. Am Beispielprojekt: Kennzeichen nach Pfad, -101Q1 wandert in Pfad 2.
 
 use kxcore::{exec, InputEv, Workspace};
-use kxmodel::Field;
 use std::path::Path;
 
 const PAGE: i64 = 101;
@@ -21,8 +20,8 @@ fn open(tag: &str) -> Option<Workspace> {
     let dst = dir.join("Mehrzweckhalle_Nord.ewf");
     copy_dir(&src, &dst);
     let _ = std::fs::copy(src.with_extension("kx.json"), dst.with_extension("kx.json"));
-    let mut w = Workspace::open_ewf(&dst);
-    // Grundlage legen, wie der Kern-Thread nach dem Öffnen
+    let mut w = Workspace::open_ewf(&dst); // needs the EWF session: the deferred follow is EWF-only, kloxy tags in the same step
+                                           // Grundlage legen, wie der Kern-Thread nach dem Öffnen
     w.follow_pending();
     Some(w)
 }
@@ -44,7 +43,9 @@ fn ev(kind: &str, x: f64, y: f64) -> InputEv {
 }
 
 fn tag(w: &Workspace) -> String {
-    w.doc.session.as_ref().unwrap().index().text(kxmodel::PlacementId::from_i64(SYM), &Field::Tag).unwrap_or_default().to_string()
+    let m = w.doc.model(PAGE).unwrap();
+    let d = m.devices.iter().find(|d| d.placement == Some(kxmodel::PlacementId::from_i64(SYM))).expect("the device");
+    d.tag()
 }
 
 /// Gerät um 200 nach rechts ziehen (Pfad 1 → 2), wie die Oberfläche: Antworten ohne Nachlauf.

@@ -17,9 +17,9 @@ fn tags(w: &mut Workspace) -> Vec<String> {
 fn a_cable_is_added_and_deleted_in_the_cable_list_of_a_kloxy_project_and_refused_in_ewf() {
     let _einst = kxcore::settings::SettingsHere::enter();
     let p = kxtest::Projekt::mehrzweckhalle("cable-rows");
-    let mut ewf = Workspace::open_ewf(p.path());
+    let mut ewf = Workspace::open_ewf(p.path()); // needs the EWF session: the converted project and its source are compared
     assert!(exec(&mut ewf, "file.tokloxy").ok);
-    let mut k = Workspace::open_ewf(&p.path().with_extension("kxs"));
+    let mut k = Workspace::open(&p.path().with_extension("kxs"));
     assert!(k.doc.kloxy.is_some(), "{:?}", k.doc.error);
     let before = tags(&mut k);
     assert_eq!(before, tags(&mut ewf), "the cable list reads the same on both");

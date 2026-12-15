@@ -34,9 +34,24 @@ fn open(tag: &str) -> (Workspace, kxcore::projdata::CompanyDirHere, kxtest::Proj
     (w, firma, p)
 }
 
+/// The sample as an EWF schematic (the original of a converted one), with the symbols of `open`.
+fn open_ewf(tag: &str) -> (Workspace, kxcore::projdata::CompanyDirHere, kxtest::Projekt) {
+    let p = kxtest::Projekt::mehrzweckhalle(tag);
+    let company = p.firma();
+    let firma = kxcore::projdata::CompanyDirHere::enter(&company);
+    let elektro = kxsdk::library::electrical::create_electro_library(&company).unwrap();
+    let probe = probe_library(&company);
+    let w = configured(Workspace::open_ewf(p.path()), SymbolBook::load(&[elektro, probe])); // needs the EWF session: it is converted with `file.tokloxy`
+    (w, firma, p)
+}
+
 /// The schematic at `path` with the symbol book `book` and no AI store.
 fn open_with(path: &Path, book: SymbolBook) -> Workspace {
-    let mut w = Workspace::open_ewf(path);
+    configured(Workspace::open(path), book)
+}
+
+/// `w` with the symbol book and no AI store.
+fn configured(mut w: Workspace, book: SymbolBook) -> Workspace {
     assert!(w.doc.is_open(), "{:?}", w.doc.error);
     w.ai.agents = Store::default();
     w.ai.store_path = None;
@@ -54,10 +69,10 @@ fn choose_probe_terminals(w: &mut Workspace) {
     w.doc.std_save(std, "Klemmen Probe").unwrap();
 }
 
-/// Frame widths of the terminals placed on the page since object `from`.
-fn terminal_widths(w: &Workspace, page: i64, from: usize) -> Vec<f64> {
-    let doc = w.doc.session.as_ref().unwrap().doc(page).unwrap();
-    doc.objects[from..].iter().filter(|o| o.raw_kind() == "Symb" && o.raw_get("kind").is_some_and(|k| k.trim().ends_with("Kle_X"))).filter_map(|o| o.raw_nums("rect").map(|r| r[2])).collect()
+/// Frame widths of the terminals on the page that are not among `before`.
+fn terminal_widths(w: &Workspace, page: i64, before: &[kxmodel::ElementId]) -> Vec<f64> {
+    let m = w.doc.model(page).unwrap();
+    m.devices.iter().filter(|d| d.class == kxmodel::Class::Terminal && !before.contains(&d.symbol)).filter_map(|d| d.frame.map(|f| f[2] - f[0])).collect()
 }
 
 /// Library symbol, tag, terminal name and place of every terminal of the project, on either store.
@@ -115,14 +130,18 @@ fn terminal_tool_quick_choice_and_ai_feeder_set_the_terminal_of_the_standard() {
     // the AI places a field feeder: terminals of Firma Probe (frame 10 pt)
     let z = w.ai_new_task(1).unwrap();
     w.ai.sessions.iter_mut().find(|s| s.id == z).unwrap().ctx_page = 104;
-    w.doc.session.as_mut().unwrap().ensure_loaded(104).unwrap();
-    let before = w.doc.session.as_ref().unwrap().doc(104).unwrap().objects.len();
+    let before: Vec<kxmodel::ElementId> = w.doc.model(104).unwrap().devices.iter().map(|d| d.symbol).collect();
     let (v, line) = w.ai_tool(z, "place_field_feeder", &json!({"device": "FÃ¼hler PT100", "x": 1160})).unwrap();
     assert!(line.starts_with("Feldabgang"), "{line}");
-    let widths = terminal_widths(&w, 104, before);
+    let widths = terminal_widths(&w, 104, &before);
     assert_eq!(widths.len(), v["terminals"].as_array().unwrap().len(), "{v}");
     assert!(!widths.is_empty() && widths.iter().all(|x| *x == 10.0), "terminals of Firma Probe: {widths:?}");
     w.discard_proposal();
+}
+
+/// The models of all sheets, without the counter of the next id.
+fn sheets(w: &Workspace) -> Vec<kxmodel::Sheet> {
+    w.doc.sheet_models().into_iter().map(|(_, _, m)| kxmodel::Sheet { next_id: Default::default(), ..(*m).clone() }).collect()
 }
 
 #[test]
@@ -130,11 +149,8 @@ fn placed_terminals_are_redrawn_with_the_standard_in_one_undo_step() {
     let (mut w, _firma, _p) = open("rollen-umstellen");
     let before = terminals(&mut w);
     assert!(before.iter().any(|t| !t.0.starts_with("PRX")), "the sample has terminals of another family: {before:?}");
-    let bytes: Vec<Vec<u8>> = {
-        let s = w.doc.session.as_ref().unwrap();
-        s.page_list().iter().map(|p| s.doc(p.0).map(|d| d.to_bytes()).unwrap_or_default()).collect()
-    };
-    let open_before = w.doc.session.as_mut().unwrap().check_connections().unwrap().len();
+    let bytes = sheets(&w);
+    let open_before = w.doc.connection_findings().unwrap().len();
     choose_probe_terminals(&mut w);
 
     let r = kxcore::exec(&mut w, "term.standard");
@@ -157,14 +173,13 @@ fn placed_terminals_are_redrawn_with_the_standard_in_one_undo_step() {
         };
         assert_eq!(a.0, want, "terminal {} {} ({}) gets the symbol of its role", b.1, b.2, b.0);
     }
-    assert_eq!(w.doc.session.as_mut().unwrap().check_connections().unwrap().len(), open_before, "every wire stays connected");
+    assert_eq!(w.doc.connection_findings().unwrap().len(), open_before, "every wire stays connected");
 
     let again = kxcore::exec(&mut w, "term.standard");
     assert!(again.ok && again.message.contains("schon"), "{}", again.message);
 
     assert!(kxcore::exec(&mut w, "edit.undo").ok);
-    let s = w.doc.session.as_ref().unwrap();
-    let undone: Vec<Vec<u8>> = s.page_list().iter().map(|p| s.doc(p.0).map(|d| d.to_bytes()).unwrap_or_default()).collect();
+    let undone = sheets(&w);
     assert!(undone == bytes, "one undo step brings every page back");
     assert_eq!(terminals(&mut w), before, "and the project entries");
 }
@@ -186,7 +201,7 @@ fn the_ai_redraws_the_terminals_through_run_command() {
 /// same answer, one undo step back to the start.
 #[test]
 fn placed_terminals_are_redrawn_with_the_standard_on_a_kloxy_schematic_as_on_its_original() {
-    let (mut ewf, _firma, p) = open("rollen-kloxy");
+    let (mut ewf, _firma, p) = open_ewf("rollen-kloxy");
     assert!(kxcore::exec(&mut ewf, "file.tokloxy").ok);
     let libraries: Vec<PathBuf> = ewf.doc.book.libraries().iter().map(|l| l.root.clone()).collect();
     let mut k = open_with(&p.path().with_extension("kxs"), SymbolBook::load(&libraries));

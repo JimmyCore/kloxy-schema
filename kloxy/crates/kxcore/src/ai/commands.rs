@@ -334,8 +334,8 @@ mod tests {
         let dst = std::env::temp_dir().join(format!("kxcore-fold-{}", std::process::id())).join("Schema_A3.ewf");
         let _ = std::fs::remove_dir_all(dst.parent().unwrap());
         copy_dir(&src, &dst);
-        let mut w = Workspace::open_ewf(&dst);
-        // without a sidecar next to the copy: empty project data
+        let mut w = Workspace::open_ewf(&dst); // needs the project file of an EWF project (`kp`)
+                                               // without a sidecar next to the copy: empty project data
         if w.doc.kp.is_none() {
             w.doc.kp = Some(Default::default());
         }

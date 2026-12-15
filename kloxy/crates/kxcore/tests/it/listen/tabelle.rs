@@ -19,12 +19,22 @@ fn copy_dir(src: &Path, dst: &Path) {
 }
 
 fn demo(tag: &str) -> (Workspace, PathBuf) {
+    demo_with(tag, false)
+}
+
+/// The same as an EWF project: list sheets are recorded in its project file and the terminal order "as inserted" exists only there.
+fn demo_ewf(tag: &str) -> (Workspace, PathBuf) {
+    demo_with(tag, true)
+}
+
+fn demo_with(tag: &str, ewf: bool) -> (Workspace, PathBuf) {
     let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../marketing/demo-aufnahmen/projekt/stand-3");
     let dir = std::env::temp_dir().join(format!("kxcore-listen-{tag}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     copy_dir(&src.join("Mehrzweckhalle_Nord.ewf"), &dir.join("Mehrzweckhalle_Nord.ewf"));
     std::fs::copy(src.join("Mehrzweckhalle_Nord.kx.json"), dir.join("Mehrzweckhalle_Nord.kx.json")).unwrap();
-    let w = Workspace::open_ewf(&dir.join("Mehrzweckhalle_Nord.ewf"));
+    let path = dir.join("Mehrzweckhalle_Nord.ewf");
+    let w = if ewf { Workspace::open_ewf(&path) } else { Workspace::open(&path) }; // needs the project file (`kp`) of an EWF project, see `demo_ewf`
     assert!(w.doc.is_open(), "{:?}", w.doc.error);
     (w, dir)
 }
@@ -35,7 +45,7 @@ fn natural(s: &str) -> Vec<(u8, String, u64)> {
 
 #[test]
 fn the_terminal_table_is_sorted_by_strip_and_number_and_every_row_points_to_its_terminal() {
-    let (mut w, _d) = demo("klemmen");
+    let (mut w, _d) = demo_ewf("klemmen");
     assert!(w.doc.list_terminals_sorted(), "Vorgabe: nach Leiste und Nummer");
     let d = w.doc.list_data("klemmen").unwrap();
     assert!(d.rows.len() > 10, "{} Klemmen", d.rows.len());
@@ -69,7 +79,7 @@ fn changing_a_terminal_number_in_the_table_changes_the_sheet_and_is_one_undo_ste
     let j = after.refs.iter().position(|x| x == &r).unwrap();
     assert_eq!(after.rows[j][1], "99", "Tabelle zeigt die neue Nummer");
     // im Blatt: der Anschlusstext der Klemme
-    let m = w.doc.session.as_ref().unwrap().model(r.page).unwrap();
+    let m = w.doc.model(r.page).unwrap();
     let dev = m.devices.iter().find(|x| x.placement == Some(r.syms[0])).unwrap();
     assert_eq!(dev.pins[0].name, "99");
     w.undo();
@@ -101,7 +111,7 @@ fn setting_the_article_of_several_devices_at_once_updates_device_list_and_parts_
 #[test]
 fn own_list_sheets_without_a_foreign_template_and_fill_adds_sheets_until_all_fits() {
     // ohne Grundsymbole und ohne Listenblatt im Projekt: Formular und Liste kommen vom Programm selbst
-    let (mut w, dir) = demo("blatt");
+    let (mut w, dir) = demo_ewf("blatt");
     let r = w.list_add_sheet("klemmen", Some(950), None, None).unwrap();
     assert_eq!(r.page, 950);
     let ov = w.doc.list_overview();
@@ -129,7 +139,7 @@ fn own_list_sheets_without_a_foreign_template_and_fill_adds_sheets_until_all_fit
 
 #[test]
 fn missing_list_sheets_are_filled_up_and_named_in_the_overview() {
-    let (mut w, _d) = demo("ki");
+    let (mut w, _d) = demo_ewf("ki");
     w.list_add_sheet("klemmen", Some(950), None, None).unwrap();
     assert!(w.list_fill(None).is_ok());
     let named: Vec<(i64, String)> = w.doc.list_overview().sheets.iter().map(|s| (s.page, s.kind_title.clone())).collect();

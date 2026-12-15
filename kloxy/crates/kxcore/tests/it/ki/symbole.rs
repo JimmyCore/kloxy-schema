@@ -32,7 +32,7 @@ fn the_agent_takes_project_symbols_into_a_library_exports_a_group_and_reads_it_b
     let _ = std::fs::remove_dir_all(&dir);
     copy_dir(&src.join("Mehrzweckhalle_Nord.ewf"), &dir.join("Mehrzweckhalle_Nord.ewf"));
     std::fs::copy(src.join("Mehrzweckhalle_Nord.kx.json"), dir.join("Mehrzweckhalle_Nord.kx.json")).unwrap();
-    let mut w = Workspace::open_ewf(&dir.join("Mehrzweckhalle_Nord.ewf"));
+    let mut w = Workspace::open(&dir.join("Mehrzweckhalle_Nord.ewf"));
     w.ai.agents = Store::default();
     w.ai.store_path = None;
     w.ai.tasks_dir = Some(dir.join("auftraege"));

@@ -9,8 +9,7 @@ use kxmodel::{Class, End, PlacementId, P};
 /// terminal, the pieces and the course.
 fn terminal_wire(w: &Workspace, list: &kxdocs::lists::ListData) -> Option<(i64, PlacementId, Vec<kxmodel::ElementId>, Vec<P>)> {
     let has_target = |id: PlacementId| list.refs.iter().zip(&list.rows).any(|(r, row)| r.syms.contains(&id) && (!row[3].is_empty() || !row[5].is_empty()));
-    let index = w.doc.session.as_ref()?.index();
-    for (page, m) in index.sheets() {
+    for (_, page, m) in w.doc.sheet_models() {
         for t in m.devices.iter().filter(|d| d.class == Class::Terminal) {
             let Some(id) = t.placement.filter(|id| has_target(*id)) else { continue };
             for pin in &t.pins {
@@ -27,7 +26,7 @@ fn terminal_wire(w: &Workspace, list: &kxdocs::lists::ListData) -> Option<(i64, 
 #[test]
 fn the_terminal_plan_follows_a_wire_drawn_on_the_sheet() {
     let p = kxtest::Projekt::mehrzweckhalle("kxcore-grid-follow");
-    let mut w = Workspace::open_ewf(p.path());
+    let mut w = Workspace::open(p.path());
     assert!(w.doc.is_open(), "{:?}", w.doc.error);
     let wired = w.doc.table_data("klemmen").unwrap();
     let (page, terminal, wires, path) = terminal_wire(&w, &wired).expect("the sample has a terminal wired to a device");
@@ -35,18 +34,14 @@ fn the_terminal_plan_follows_a_wire_drawn_on_the_sheet() {
     let wired_row = wired.rows[row(&wired)].clone();
 
     // the wire is gone: the row loses its target
-    w.doc.checkpoint();
-    kxsdk::ops::delete(w.doc.session.as_mut().unwrap(), page, &wires).unwrap();
-    w.doc.touch_all();
+    w.doc.edit(page, |s| kxsdk::ops::delete(s, page, &wires)).unwrap();
     let loose = w.doc.table_data("klemmen").unwrap();
     let loose_row = loose.rows[row(&loose)].clone();
     assert_ne!(loose_row, wired_row, "the terminal shows no target without its wire");
 
     // drawn again on the same course: the target is back
-    w.doc.checkpoint();
     let pieces: Vec<(P, P)> = path.windows(2).map(|s| (s[0], s[1])).collect();
-    assert!(!kxsdk::ops::add_wires(w.doc.session.as_mut().unwrap(), page, &pieces, None, false).is_empty());
-    w.doc.touch_all();
+    assert!(!w.doc.edit(page, |s| Ok(kxsdk::ops::add_wires(s, page, &pieces, None, false))).unwrap().value.is_empty());
     let again = w.doc.table_data("klemmen").unwrap();
     assert_eq!(again.rows[row(&again)], wired_row, "the row of the terminal shows its target again");
     assert!(w.undo());
@@ -62,7 +57,7 @@ fn column_paste(d: &kxdocs::lists::ListData, field: ListField, values: impl Fn(u
 #[test]
 fn pasting_forty_article_numbers_is_one_undo_step() {
     let p = kxtest::Projekt::mehrzweckhalle("kxcore-grid-paste");
-    let mut w = Workspace::open_ewf(p.path());
+    let mut w = Workspace::open(p.path());
     // the sample has a dozen devices: its device sheets copied until the list has 40 rows
     let sheets: Vec<i64> = w.doc.table_data("geraete").unwrap().refs.iter().map(|r| r.page).collect::<std::collections::BTreeSet<_>>().into_iter().collect();
     for round in 0..4 {
@@ -89,7 +84,7 @@ fn pasting_forty_article_numbers_is_one_undo_step() {
 #[test]
 fn a_paste_with_a_cell_that_cannot_be_set_changes_nothing_and_names_the_cell() {
     let p = kxtest::Projekt::mehrzweckhalle("kxcore-grid-refuse");
-    let mut w = Workspace::open_ewf(p.path());
+    let mut w = Workspace::open(p.path());
     let before = w.doc.table_data("klemmen").unwrap();
     // an empty terminal number among valid ones
     let mut cells = column_paste(&before, ListField::Klemme, |i| format!("{}", 70 + i), 5);
@@ -116,10 +111,10 @@ fn a_paste_with_a_cell_that_cannot_be_set_changes_nothing_and_names_the_cell() {
 #[test]
 fn a_cell_of_a_locked_device_changes_its_data_but_not_its_shape() {
     let p = kxtest::Projekt::mehrzweckhalle("kxcore-grid-locked");
-    let mut w = Workspace::open_ewf(p.path());
+    let mut w = Workspace::open(p.path());
     let before = w.doc.table_data("geraete").unwrap();
     let row = before.refs.iter().find(|r| !r.syms.is_empty()).expect("a device row").clone();
-    let sheet = w.doc.session.as_ref().unwrap().model(row.page).unwrap();
+    let sheet = w.doc.model(row.page).unwrap();
     let members: Vec<kxmodel::ElementId> = sheet.devices.iter().filter(|d| d.placement.is_some_and(|id| row.syms.contains(&id))).flat_map(|d| d.members.iter().copied()).collect();
     assert!(!members.is_empty());
     w.select_ids(row.page, members);
