@@ -1,29 +1,20 @@
 //! Probe der Auftragsmappe: was ein Agent beim Start weiss, und ob die Zeichenwerkzeuge den Blattaufbau einhalten.
 //! Spielt den Fall nach, der schiefging: Der Nutzer steht auf dem Deckblatt und verlangt eine Heizgruppe auf einem neuen
 //! Blatt. Schreibt nichts (der Vorschlag wird verworfen).
-//! `cargo run -p kxcore --example aufbauprobe -- <Schema.ewf> [Blatt des Nutzers] [Titel des neuen Blatts]`
+//! `cargo run -p kxcore --example aufbauprobe -- <Schema.ewf oder .kxs> [Blatt des Nutzers] [Titel des neuen Blatts]`
 use serde_json::json;
 
 fn rows(w: &kxcore::Workspace, page: i64) -> Vec<(f64, f64, String, String)> {
-    let doc = w.doc.session.as_ref().unwrap().doc(page).unwrap();
-    let mut rows = Vec::new();
-    for (g0, g1) in doc.groups() {
-        let Some(o) = (g0..=g1).map(|i| &doc.objects[i]).find(|o| o.raw_kind() == "Symb") else { continue };
-        let kind = o.raw_get("kind").unwrap_or_default().trim().to_string();
-        if kind.contains("Abb_") {
-            continue;
-        }
-        let tag = (g0..=g1).map(|i| &doc.objects[i]).find(|x| x.raw_kind() == "sKen").and_then(|x| x.text()).unwrap_or_default().trim().replace('\n', " ");
-        let pt = o.raw_nums("pt").unwrap_or_default();
-        rows.push((pt[1], pt[0], kind, tag));
-    }
+    let m = w.doc.model(page).unwrap();
+    let mut rows: Vec<(f64, f64, String, String)> =
+        m.devices.iter().filter(|d| !d.symbol_name.contains("Abb_")).map(|d| (d.at[1], d.at[0], d.symbol_name.trim().to_string(), d.tag().trim().replace('\n', " "))).collect();
     rows.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.total_cmp(&b.1)));
     rows
 }
 
 fn main() {
     let a: Vec<String> = std::env::args().collect();
-    let mut w = kxcore::Workspace::open_ewf(std::path::Path::new(&a[1]));
+    let mut w = kxcore::Workspace::open(std::path::Path::new(&a[1]));
     w.ai.agents = kxagents::agents::Store::default();
     w.ai.store_path = None;
     w.ai.tasks_dir = Some(std::env::temp_dir().join("aufbauprobe-auftraege"));

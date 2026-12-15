@@ -11,7 +11,7 @@ fn main() {
     std::fs::write(&ewp, bytes(spec)).unwrap();
     eprintln!("{}", ewp.display());
     let Some(ewf) = args.next().map(PathBuf::from) else { return };
-    let mut w = kxcore::Workspace::open_ewf(&ewf);
+    let mut w = kxcore::Workspace::open_ewf(&ewf); // needs the EWF form editor (it moves to a kloxy form store)
     let s = w.doc.session.as_mut().expect("Schema");
     let form = build(spec);
     let pages: Vec<i64> = s.page_list().into_iter().map(|p| p.0).collect();

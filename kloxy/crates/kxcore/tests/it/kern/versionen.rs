@@ -125,8 +125,8 @@ fn verworfener_vorschlag_bleibt_als_zweig() {
 fn a_discarded_proposal_stays_as_a_branch_on_a_kloxy_schematic_too() {
     let _einst = kxcore::settings::SettingsHere::enter();
     let p = kxtest::Projekt::mehrzweckhalle("versionen-kloxy");
-    let mut ewf = Workspace::open_ewf(p.path()); // needs the EWF session: the converted project and its source are compared
-    assert!(exec(&mut ewf, "file.tokloxy").ok);
+    // opening the EWF project makes its kloxy project; this one is opened by itself, without the EWF project behind it
+    drop(Workspace::open(p.path()));
     let mut w = Workspace::open(&p.path().with_extension("kxs"));
     assert!(w.doc.kloxy.is_some(), "{:?}", w.doc.error);
     w.ai.agents = Store::default();

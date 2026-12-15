@@ -12,7 +12,7 @@ const PAGE: i64 = 100;
 /// The sample as an EWF project and as its converted kloxy project.
 fn pair(tag: &str) -> (Workspace, Workspace, kxtest::Projekt) {
     let p = kxtest::Projekt::mehrzweckhalle(&format!("prk-{tag}"));
-    let mut ewf = Workspace::open_ewf(p.path()); // needs the EWF session: the converted project and its source are compared
+    let mut ewf = Workspace::open_ewf(p.path()); // needs the EWF session: the EWF side of the comparison runs the same commands on the source project
     assert!(exec(&mut ewf, "file.tokloxy").ok);
     let k = Workspace::open(&p.path().with_extension("kxs"));
     assert!(k.doc.kloxy.is_some(), "{:?}", k.doc.error);

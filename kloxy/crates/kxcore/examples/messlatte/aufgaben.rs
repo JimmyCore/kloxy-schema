@@ -54,6 +54,7 @@ pub fn fresh_project(dir: &Path) -> PathBuf {
 /// Projekt öffnen wie die App, aber ohne etwas im Profil des Nutzers zu speichern: mitgelieferte Agenten, Aufträge in
 /// `tasks`, keine Agenten-, Sprach- oder Anbieterdatei schreiben.
 pub fn open(path: &Path, tasks: &Path) -> Workspace {
+    // needs the readers and checks of the tasks below to work on the model: they read raw EWF objects, groups and project records
     let mut w = Workspace::open_ewf(path);
     assert!(w.doc.is_open(), "Beispielprojekt nicht geöffnet: {:?}", w.doc.error);
     w.ai.agents = Store::default();
