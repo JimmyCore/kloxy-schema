@@ -3,7 +3,7 @@
 //! filled areas `SOLID` (triangle fan), texts `TEXT` with alignment and
 //! rotation. Text is written in Windows-1252 (`$DWGCODEPAGE ANSI_1252`).
 
-use crate::draw::{Fill, Item, Prim};
+use kxmodel::draw::{Fill, Item, Prim};
 
 const MM: f64 = 25.4 / 72.0;
 
@@ -109,7 +109,7 @@ pub fn to_dxf(width: f64, height: f64, items: &[Item]) -> Vec<u8> {
             Prim::Path { pts, closed, stroke, fill } => {
                 // white fills only cover the paper: left out (CAD colour 7 would draw them black)
                 if let (Some(Fill::Solid(c)), true) = (fill, pts.len() >= 3) {
-                    if *c == crate::draw::Color::WHITE {
+                    if *c == kxmodel::draw::Color::WHITE {
                         // fall through to the outline
                     } else {
                         // triangle fan as SOLIDs (R12 has no hatch)

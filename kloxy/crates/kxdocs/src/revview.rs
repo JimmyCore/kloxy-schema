@@ -5,12 +5,12 @@
 //! Nothing here changes the schema.
 
 use crate::revisions::{kloxy, merged_changes, open_index, ChangeRec, OpenKloxy, Revision, RevisionFolder, Store, NOT_A_PROJECT};
-use kxewf::pdf::PdfPage;
 use kxewf::revision::ChangeKind;
 use kxkxp::store::Project as KloxyProject;
 use kxmodel::draw::{Color, Item, Prim};
 use kxmodel::edit::Store as _;
 use kxmodel::PageHeader;
+use kxprint::pdf::PdfPage;
 use serde::Serialize;
 use std::path::PathBuf;
 

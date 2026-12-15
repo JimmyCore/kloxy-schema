@@ -11,7 +11,7 @@ const LAYERS: &[(&str, &[&str])] = &[
     ("features", &["kxadapter", "kxagents", "kxdocs", "kxplant", "kxrender"]),
     ("domain", &["kxsdk"]),
     ("format and data", &["kxewf", "kxkxp", "kxplc", "kxproject"]),
-    ("base", &["kxmodel", "kxcatalog", "kxai", "kxscript"]),
+    ("base", &["kxmodel", "kxcatalog", "kxai", "kxscript", "kxprint"]),
 ];
 
 /// The shared test helper: outside the layers, only a dev-dependency and itself without workspace crates.

@@ -197,7 +197,7 @@ fn company_profile_errors_and_picture_logo() {
     assert!(!projdata::proj_company(&mut w, Some(&format!("ordner={dirs};logobild={}", dir.join("fehlt.png").display()))).ok);
     assert!(!dir.join(kxsdk::standard::company::FILE).exists(), "Fehler schreiben nichts");
     // ein PNG ins Profil: es wird in den Firmenordner kopiert
-    let png = kxewf::image::encode_png(&kxmodel::draw::Raster { w: 2, h: 2, rgba: vec![0, 120, 200, 255, 255, 255, 255, 255, 40, 40, 40, 255, 90, 90, 90, 255] });
+    let png = kxprint::png::encode_png(&kxmodel::draw::Raster { w: 2, h: 2, rgba: vec![0, 120, 200, 255, 255, 255, 255, 255, 40, 40, 40, 255, 90, 90, 90, 255] });
     let src = dir.join("quelle.png");
     std::fs::write(&src, &png).unwrap();
     let r = projdata::proj_company(&mut w, Some(&format!("ordner={dirs};logobild={}", src.display())));

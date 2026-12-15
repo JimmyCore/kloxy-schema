@@ -30,18 +30,18 @@ impl Document {
         if pages.is_empty() {
             return Err("Keine Änderungen zum Ausgeben.".into());
         }
-        let mut sheets: Vec<kxewf::pdf::PdfPage> = Vec::new();
+        let mut sheets: Vec<kxprint::pdf::PdfPage> = Vec::new();
         for n in &pages {
             let mut items = self.page_items(*n).as_ref().clone();
             let Some(h) = self.header(*n) else { continue };
             rv::annotate(&mut items, &rev, *n);
-            sheets.push(kxewf::pdf::PdfPage { width: h.paper[2], height: h.paper[3], items });
+            sheets.push(kxprint::pdf::PdfPage { width: h.paper[2], height: h.paper[3], items });
         }
         let project = self.title().trim_end_matches(".ewf").trim_end_matches(".kxs").to_string();
         let mut all = rv::change_list_pages(&rev, &project);
         all.append(&mut rv::check_record_pages(&rev, &project));
         all.append(&mut sheets);
-        std::fs::write(path, kxewf::pdf::to_pdf(&all)).map_err(|e| format!("{}: {e}", path.display()))?;
+        std::fs::write(path, kxprint::pdf::to_pdf(&all)).map_err(|e| format!("{}: {e}", path.display()))?;
         Ok((all.len(), rev.index))
     }
 
@@ -94,7 +94,7 @@ impl Document {
     pub fn export_svg(&mut self, path: &Path, page: i64) -> Result<(), String> {
         let paper = self.header(page).ok_or_else(|| format!("Blatt {page} gibt es nicht."))?.paper;
         let items = self.page_items(page);
-        let svg = kxewf::svg::items_svg(paper[2], paper[3], items.iter().cloned());
+        let svg = kxprint::svg::items_svg(paper[2], paper[3], items.iter().cloned());
         std::fs::write(path, svg).map_err(|e| format!("{}: {e}", path.display()))
     }
 

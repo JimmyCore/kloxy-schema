@@ -39,9 +39,9 @@ impl Document {
         for n in nums {
             let items = pd::translated_items(&self.page_items(n), table);
             let Some(h) = self.header(n) else { continue };
-            pages.push(kxewf::pdf::PdfPage { width: h.paper[2], height: h.paper[3], items });
+            pages.push(kxprint::pdf::PdfPage { width: h.paper[2], height: h.paper[3], items });
         }
-        std::fs::write(to, kxewf::pdf::to_pdf(&pages)).map_err(|e| format!("PDF konnte nicht geschrieben werden: {e}"))?;
+        std::fs::write(to, kxprint::pdf::to_pdf(&pages)).map_err(|e| format!("PDF konnte nicht geschrieben werden: {e}"))?;
         Ok(pages.len())
     }
 

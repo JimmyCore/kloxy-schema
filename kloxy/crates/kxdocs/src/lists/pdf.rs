@@ -2,11 +2,11 @@
 
 use kxewf::doc::Doc;
 use kxewf::formdef::{field_updates, form_prims_with_logo};
-use kxewf::pdf::{to_pdf, PdfPage};
 use kxmodel::draw::Item;
 use kxmodel::form::layout::{Form, ListArea};
 use kxmodel::form::{BookFacts, SheetFacts};
 use kxmodel::table::{layout, prims, TableSpec};
+use kxprint::pdf::{to_pdf, PdfPage};
 
 /// What the title block of the sheets shows besides their title: where the sheets would stand in the book.
 #[derive(Clone, Debug, Default)]
