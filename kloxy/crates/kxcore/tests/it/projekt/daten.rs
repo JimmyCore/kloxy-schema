@@ -53,7 +53,7 @@ fn open_a3(tag: &str) -> (Workspace, kxtest::Projekt) {
 }
 
 /// [`open_a3`] as an EWF project opened directly.
-fn open_a3_ewf_direct(tag: &str) -> (Workspace, kxtest::Projekt) {
+fn open_ewf_direct_a3(tag: &str) -> (Workspace, kxtest::Projekt) {
     let proj = work_copy_a3(tag);
     let w = super::ewf_store(proj.path());
     assert!(w.doc.is_open(), "{:?}", w.doc.error);
@@ -133,7 +133,7 @@ fn select_device(w: &mut Workspace, page: i64) -> [f64; 2] {
 
 #[test]
 fn project_data_reads_the_attributes_of_the_schema() {
-    let (mut w, _p) = open_a3_ewf_direct("pd-read");
+    let (mut w, _p) = open_ewf_direct_a3("pd-read");
     let r = projdata::proj_data(&mut w, None);
     assert!(r.ok && r.changed.is_empty(), "{}", r.message);
     assert!(r.message.contains("Projektnummer = E-2014-01") && r.message.contains("Projektname = Schema-A3"), "{}", r.message);
@@ -150,7 +150,7 @@ fn project_data_reads_the_attributes_of_the_schema() {
 
 #[test]
 fn project_data_sets_writes_the_header_and_is_one_undo_step() {
-    let (mut w, _p) = open_a3_ewf_direct("pd-set");
+    let (mut w, _p) = open_ewf_direct_a3("pd-set");
     let r = check_undo_step(&mut w, |w| projdata::proj_data(w, Some("projektnummer=E-2026-07; Projektname = Neue Anlage ; kunde=Muster AG")));
     assert!(r.message.contains("Projektdaten übernommen"), "{}", r.message);
     assert_eq!(header(&w)[0], "E-2026-07");
@@ -175,7 +175,7 @@ fn project_data_sets_writes_the_header_and_is_one_undo_step() {
 
 #[test]
 fn project_data_rejects_unknown_labels_and_can_add_new_ones() {
-    let (mut w, _p) = open_a3_ewf_direct("pd-new");
+    let (mut w, _p) = open_ewf_direct_a3("pd-new");
     let r = projdata::proj_data(&mut w, Some("gibtesnicht=1"));
     assert!(!r.ok && r.message.contains("Projektnummer"), "nennt die vorhandenen: {}", r.message);
     assert!(!w.flags().can_undo);
