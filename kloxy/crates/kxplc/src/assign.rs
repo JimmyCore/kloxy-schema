@@ -130,15 +130,15 @@ pub(crate) fn check_use_in(cat: &Catalog, st: &Station, l: &Layout, slot: u16, c
 /// Options of the automatic assignment.
 #[derive(Clone, Debug)]
 pub struct AutoOptions {
-    /// channels kept free per station and class, in percent of the capacity
-    pub reserve_pct: u8,
+    /// channels kept free on every card
+    pub spare_channels: u8,
     /// set jumpers/DIP switches of free channels to what the device needs
     pub set_config: bool,
 }
 
 impl Default for AutoOptions {
     fn default() -> Self {
-        AutoOptions { reserve_pct: 0, set_config: true }
+        AutoOptions { spare_channels: 0, set_config: true }
     }
 }
 
@@ -154,7 +154,7 @@ pub struct Proposal {
 }
 
 /// Assigns data points without a channel to free, fitting channels of one station. Dedicated channels
-/// before universal ones, slot order, keeps the reserve. Returns the proposals and the data points that
+/// before universal ones, slot order, keeps `spare_channels` free on every card. Returns the proposals and the data points that
 /// found no channel, with the reason.
 pub fn auto_assign(cat: &Catalog, proj: &PlcProject, station: u32, demands: &[Demand], opt: &AutoOptions) -> (Vec<Proposal>, Vec<(String, String)>) {
     let Some(st) = proj.station(station) else {
@@ -172,23 +172,21 @@ pub fn auto_assign(cat: &Catalog, proj: &PlcProject, station: u32, demands: &[De
             }
         }
     }
-    // capacity and use per class (for the reserve)
-    let cap = |c: IoClass| channels.iter().filter(|(_, ch)| ch.kind.serves(c)).count();
-    let mut used: std::collections::HashMap<IoClass, usize> = IoClass::ALL.iter().map(|c| (*c, st.uses.iter().filter(|u| u.class == Some(*c)).count())).collect();
+    // channels a card may still give: its channels less the spare ones, never below zero
+    let spare = opt.spare_channels as usize;
+    let room = |slot: u16, taken: &HashSet<(u16, String)>| {
+        let cap = channels.iter().filter(|(s, _)| *s == slot).count();
+        cap.saturating_sub(spare).saturating_sub(taken.iter().filter(|(s, _)| *s == slot).count())
+    };
     let mut todo: Vec<&Demand> = demands.iter().filter(|d| !placed.contains(d.dp.as_str())).collect();
     todo.sort_by(|a, b| a.dp.cmp(&b.dp));
     let mut out = Vec::new();
     let mut missing = Vec::new();
     for d in todo {
-        let limit = cap(d.class) - (cap(d.class) * opt.reserve_pct as usize).div_ceil(100);
-        if used[&d.class] >= limit {
-            missing.push((d.dp.clone(), format!("kein freier {}-Kanal (Reserve {} %)", d.class.code(), opt.reserve_pct)));
-            continue;
-        }
         let need = normalise(Some(d.class), d.signal);
         let mut best: Option<(u8, u16, u16, &Channel, Option<String>)> = None;
         for (slot, ch) in &channels {
-            if taken.contains(&(*slot, ch.name.to_ascii_uppercase())) || !ch.kind.serves(d.class) {
+            if taken.contains(&(*slot, ch.name.to_ascii_uppercase())) || !ch.kind.serves(d.class) || room(*slot, &taken) == 0 {
                 continue;
             }
             if address(&l, *slot, ch.index) == Some(WATCHDOG_ADDRESS) {
@@ -219,16 +217,18 @@ pub fn auto_assign(cat: &Catalog, proj: &PlcProject, station: u32, demands: &[De
         match best {
             Some((_, slot, _, ch, config)) => {
                 taken.insert((slot, ch.name.to_ascii_uppercase()));
-                *used.entry(d.class).or_default() += 1;
                 out.push(Proposal { station, slot, channel: ch.name.clone(), dp: d.dp.clone(), config });
             }
-            None => missing.push((
-                d.dp.clone(),
-                match need {
-                    Some(s) => format!("kein freier {}-Kanal für {}", d.class.code(), s.label()),
-                    None => format!("kein freier {}-Kanal", d.class.code()),
-                },
-            )),
+            None => {
+                let kept = if spare > 0 { format!(" ({spare} je Karte bleiben frei)") } else { String::new() };
+                missing.push((
+                    d.dp.clone(),
+                    match need {
+                        Some(s) => format!("kein freier {}-Kanal für {}{kept}", d.class.code(), s.label()),
+                        None => format!("kein freier {}-Kanal{kept}", d.class.code()),
+                    },
+                ))
+            }
         }
     }
     (out, missing)

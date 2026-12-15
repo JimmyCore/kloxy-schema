@@ -7,7 +7,7 @@
 //! PLC007 watchdog address 255, PLC008 bus current exceeded, PLC009 bus current not checkable,
 //! PLC010 channel unknown, PLC011 channel used twice, PLC012 data point on two channels, PLC013 class does
 //! not fit, PLC014 signal does not fit, PLC015 jumper/DIP setting, PLC016 manufacturer rule,
-//! PLC017 discontinued, PLC018 data not checked, PLC019 terminal data incomplete, PLC020 reserve,
+//! PLC017 discontinued, PLC018 data not checked, PLC019 terminal data incomplete, PLC020 too few free channels on a card,
 //! PLC021 data point without channel, PLC022 bus address twice, PLC023 designation twice,
 //! PLC024 wiring differs from the assignment, PLC025 slot rule of communication/memory modules,
 //! PLC026 module setting missing or invalid.
@@ -18,7 +18,6 @@ use crate::device_type::{from_module, BUS_5V, BUS_VPLUS};
 use crate::layout::{layout, Layout, WATCHDOG_BASE};
 use crate::model::{Lifecycle, ModuleType, Rule, Watchdog};
 use crate::project::{PlcProject, Station};
-use crate::signal::IoClass;
 use kxcatalog::{check_seats, BusUse, DeviceType, SeatProblem, Seating};
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -92,8 +91,8 @@ pub struct CheckContext<'a> {
     pub points_known: bool,
     /// what the wiring of the schema shows
     pub wired: &'a [Wired],
-    /// minimum free channels per station and class, percent
-    pub reserve_pct: Option<u8>,
+    /// channels that should stay free on every card
+    pub spare_channels: Option<u8>,
 }
 
 /// A device found wired to a channel in the schema.
@@ -338,21 +337,18 @@ pub fn check(cat: &Catalog, proj: &PlcProject, ctx: &CheckContext) -> Vec<Findin
             }
         }
 
-        // reserve per class
-        if let Some(pct) = ctx.reserve_pct {
-            for c in IoClass::ALL {
-                let mut cap = 0usize;
-                for s in &l.slots {
-                    if let Some(m) = module_type(cat, st, &l, s.slot) {
-                        cap += m.capacity(c);
-                    }
-                }
-                let used = st.uses.iter().filter(|u| u.class == Some(c)).count();
-                if cap > 0 && used > 0 {
-                    let free = cap.saturating_sub(used);
-                    if free * 100 < cap * pct as usize {
-                        out.push(Finding::new("PLC020", Severity::Info, format!("{}: {} {} frei von {cap}, Vorgabe {pct} % Reserve.", st.tag, free, c.code())).at(st.id, None, None));
-                    }
+        // free channels per card
+        if let Some(spare) = ctx.spare_channels.filter(|n| *n > 0) {
+            for s in &l.slots {
+                let Some(m) = module_type(cat, st, &l, s.slot) else { continue };
+                let cap = m.channels.len();
+                let used = st.uses.iter().filter(|u| u.slot == s.slot).count();
+                if used > 0 && cap.saturating_sub(used) < spare as usize {
+                    out.push(Finding::new("PLC020", Severity::Info, format!("{} Steckplatz {}: {used} von {cap} Kanälen belegt, {spare} sollen frei bleiben.", st.tag, s.slot)).at(
+                        st.id,
+                        Some(s.slot),
+                        None,
+                    ));
                 }
             }
         }

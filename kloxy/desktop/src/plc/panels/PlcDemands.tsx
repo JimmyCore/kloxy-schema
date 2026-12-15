@@ -12,7 +12,7 @@ export function PlcDemands() {
   const sel = usePlc((s) => s.sel);
   const [q, setQ] = useState("");
   const [onlyOpen, setOnlyOpen] = useState(true);
-  const [reserve, setReserve] = useState("10");
+  const [free, setFree] = useState("");
   const rows = useMemo(() => filterDemands(ov?.demands ?? [], q, onlyOpen), [ov, q, onlyOpen]);
   if (!ov) return <Note />;
   const station = ov.stations.find((s) => s.id === sel);
@@ -27,11 +27,11 @@ export function PlcDemands() {
         <span className="grow sg-muted">
           {open} von {ov.demands.length} ohne Kanal
         </span>
-        <label className="sg-muted" htmlFor="plc-res">
-          Reserve %
+        <label className="sg-muted" htmlFor="plc-free">
+          Frei je Karte
         </label>
-        <input id="plc-res" className="sg-input sg-mono" style={{ width: 48 }} inputMode="numeric" value={reserve} onChange={(e) => setReserve(e.target.value)} />
-        <button type="button" className="sg-btn sg-btn--primary" disabled={!station || open === 0} onClick={() => station && void run("plc.auto", autoArg(station.id, reserve))}>
+        <input id="plc-free" className="sg-input sg-mono" style={{ width: 48 }} inputMode="numeric" title="Kanäle, die auf jeder Karte frei bleiben; leer: wie in den Einstellungen (Automation)" value={free} onChange={(e) => setFree(e.target.value.replace(/\D/g, ""))} />
+        <button type="button" className="sg-btn sg-btn--primary" disabled={!station || open === 0} onClick={() => station && void run("plc.auto", autoArg(station.id, free))}>
           Automatisch belegen{station ? ` (${station.tag})` : ""}
         </button>
       </div>
