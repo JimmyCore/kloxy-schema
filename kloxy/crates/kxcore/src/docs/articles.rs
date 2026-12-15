@@ -114,6 +114,13 @@ impl Workspace {
         })
     }
 
+    /// Whether the selected device has no class: a plain symbol, as the principle sheets are drawn with.
+    pub(crate) fn device_without_class(&self) -> bool {
+        let page = self.view.sel_page();
+        let sel = self.sel_ids();
+        self.doc.model(page).and_then(|m| sel.iter().find_map(|i| m.device_of(*i).filter(|d| d.placement.is_some()).map(|d| d.class.word().is_empty()))).unwrap_or(false)
+    }
+
     /// Sets the article type of the selected device. If the catalog knows the type with a connection pattern, the pins get
     /// the article's terminal names. One undo step.
     pub fn device_set_type(&mut self, typ: &str, src: &ArtSources) -> Result<String, String> {

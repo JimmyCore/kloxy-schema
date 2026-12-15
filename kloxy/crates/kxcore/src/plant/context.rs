@@ -149,7 +149,7 @@ impl Workspace {
         match d.kind {
             "device" => {
                 let dv = self.device_detail();
-                let principle = dv.as_ref().map(|x| x.kind.trim().is_empty() || x.kind.trim() == kxewf::session::sublink::SUB_KIND).unwrap_or(false) && self.doc.is_principle_sheet(page);
+                let principle = dv.is_some() && self.device_without_class() && self.doc.is_principle_sheet(page);
                 m.target = if principle { "principle" } else { "device" };
                 m.items = self.device_menu(page, principle, d.device.as_ref().map(|x| !x.links.is_empty()).unwrap_or(false));
             }

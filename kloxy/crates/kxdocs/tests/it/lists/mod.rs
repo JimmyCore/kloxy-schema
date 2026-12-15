@@ -22,6 +22,8 @@ pub fn records(s: &mut Session, src: Sources, def: &ListDef) -> Result<Vec<Recor
             let places = kxsdk::cabinet::sheet_places(s);
             li::device_records(&s.devices(), &s.index(), &places, src)
         }
+        Subject::Cable => li::cable_records(&s.devices(), &s.index(), src),
+        Subject::Terminal => li::terminal_records(&*s, kxewf::session::listrows::TerminalOrder::Strip),
         other => return Err(format!("Listen über «{}» gibt es noch nicht.", other.label())),
     };
     Ok(li::with_project_objects(def, src, recs))

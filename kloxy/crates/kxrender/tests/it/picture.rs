@@ -44,7 +44,7 @@ fn an_entry_carries_the_handle_of_its_object_and_minus_one_for_the_form() {
     let bytes = encode_page(&header(), &items()[..2]);
     // entry: kind (u8), object (i32)
     assert_eq!(i32::from_le_bytes(bytes[53..57].try_into().unwrap()), 7);
-    let second = bytes.windows(5).skip(57).position(|w| w[0] == 0 && w[1..] == (-1i32).to_le_bytes()).is_some();
+    let second = bytes.windows(5).skip(57).any(|w| w[0] == 0 && w[1..] == (-1i32).to_le_bytes());
     assert!(second, "the item of the form has object -1");
 }
 

@@ -28,10 +28,6 @@ const EWF_LIMIT: usize = 13;
 /// The domain logic above the format.
 const LOGIC: [&str; 5] = ["kxsdk/src", "kxdocs/src", "kxagents/src", "kxcore/src", "../desktop/src-tauri/src"];
 
-/// Most calls of `page_list` in the domain logic. A loop over all sheets per device made the navigator 3 s slow;
-/// looking up project-wide is `Session::index()`.
-const PAGE_LOOPS: usize = 0;
-
 /// `Session` paths that still take positions (the counterpart with `ElementId` has no `_slots`).
 const SLOT_PATHS: [&str; 15] = [
     "sel()",
@@ -69,9 +65,6 @@ const WRITE_PATHS: [&str; 15] = [
     "reorder(",
     "transform_graphics(",
 ];
-
-/// Most functions above the format that take `&mut Session` (without tests and probes).
-const SESSION_WRITERS: usize = 0;
 
 /// The domain logic and the features above the format.
 const ABOVE: [&str; 7] = ["kxsdk/src", "kxdocs/src", "kxagents/src", "kxplant/src", "kxrender/src", "kxcore/src", "../desktop/src-tauri/src"];
@@ -219,17 +212,14 @@ fn loops_over_all_sheets_only_go_down() {
     let total: usize = files.iter().map(|f| f.1).sum();
     let top: Vec<String> = files.iter().take(10).map(|(f, n)| format!("{n:4}  {f}")).collect();
     assert!(
-        total <= PAGE_LOOPS,
-        "{total} Schleifen über alle Blätter (page_list) in der Fachlogik, erlaubt sind {PAGE_LOOPS}. Wo ein Gerät, ein Text oder ein Schrank projektweit gesucht wird: Session::index(). Die meisten:
+        total == 0,
+        "{total} Schleifen über alle Blätter (page_list) in der Fachlogik, erlaubt sind keine. Wo ein Gerät, ein Text oder ein Schrank projektweit gesucht wird: Session::index(). Die meisten:
 {}",
         top.join(
             "
 "
         )
     );
-    if total < PAGE_LOOPS {
-        eprintln!("Schleifen über alle Blätter: {total} (PAGE_LOOPS in kxewf/tests/it/architektur/rohzugriffe.rs auf {total} senken)");
-    }
 }
 
 #[test]
@@ -256,13 +246,10 @@ fn functions_that_change_the_ewf_session_only_go_down() {
     let total: usize = files.iter().map(|f| f.1).sum();
     let top: Vec<String> = files.iter().take(15).map(|(f, n)| format!("{n:4}  {f}")).collect();
     assert!(
-        total <= SESSION_WRITERS,
-        "{total} Funktionen ausserhalb von kxewf nehmen die EWF-Sitzung zum Ändern (&mut Session), erlaubt sind {SESSION_WRITERS}. Neue Builder schreiben über Store::apply, dann gehen sie für EWF und kloxy. Die meisten:
+        total == 0,
+        "{total} Funktionen ausserhalb von kxewf nehmen die EWF-Sitzung zum Ändern (&mut Session), erlaubt sind keine. Neue Builder schreiben über Store::apply, dann gehen sie für EWF und kloxy. Die meisten:
 {}",
         top.join("
 ")
     );
-    if total < SESSION_WRITERS {
-        eprintln!("&mut Session: {total} (SESSION_WRITERS in kxewf/tests/it/architektur/rohzugriffe.rs auf {total} senken)");
-    }
 }
