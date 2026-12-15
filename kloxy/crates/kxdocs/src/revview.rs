@@ -251,7 +251,7 @@ pub fn annotate(items: &mut Vec<Item>, rev: &Revision, page: i64) {
         items.push(Item {
             obj: None,
             prim: Prim::Path {
-                pts: kxewf::cloud::cloud_pts(r, (w / 14.0).clamp(7.0, 14.0)),
+                pts: kxmodel::draw::shapes::cloud_pts(r, (w / 14.0).clamp(7.0, 14.0)),
                 closed: true,
                 stroke: Some(kxmodel::draw::Stroke { width: 1.3, color: col, dash: if c.new_box.is_none() { vec![5.0, 3.0] } else { vec![] } }),
                 fill: None,

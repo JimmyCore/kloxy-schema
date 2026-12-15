@@ -1,8 +1,8 @@
 //! The terminal plan and the sheet functions as records of the model: the same for an EWF project and a kloxy project.
 
 use super::engine::Record;
-use kxewf::session::listrows::{natural_key, TerminalOrder};
 use kxmodel::termplan::{terminal_links, PinAt, TerminalLinks};
+use kxmodel::words::{natural_key, TerminalOrder};
 use kxmodel::{Class, Devices, PlacementId, Tagged};
 use kxsdk::plant::sheets::{page_functions, page_groups};
 use kxsdk::sync::SyncStore;

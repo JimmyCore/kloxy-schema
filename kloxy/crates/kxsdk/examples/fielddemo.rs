@@ -12,7 +12,7 @@ use kxsdk::symbols::labels::{label_report_with, starter_templates, LabelBaseline
 use std::path::Path;
 
 /// The label check of an EWF session.
-fn label_report(s: &Session, pot: &kxmodel::Potentials, chan: &kxmodel::chantext::ChanReport, templates: &[LabelTemplate], articles: &[kxewf::library::Article]) -> LabelReport {
+fn label_report(s: &Session, pot: &kxmodel::Potentials, chan: &kxmodel::chantext::ChanReport, templates: &[LabelTemplate], articles: &[kxmodel::articles::Article]) -> LabelReport {
     let texts = s.sym_texts();
     label_report_with(&LabelSources { store: s, texts: &texts, pot, chan, templates, articles, prinzip: &|_| String::new() })
 }

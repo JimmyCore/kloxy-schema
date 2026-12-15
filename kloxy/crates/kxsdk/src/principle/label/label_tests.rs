@@ -3,9 +3,9 @@
 use super::*;
 use crate::plant::aggregates::PlantModel;
 use crate::testutil::{setup_a3, vendor, Scratch};
-use kxewf::library::Article;
 use kxewf::library::{Library, SymbolFile};
 use kxewf::session::Session;
+use kxmodel::articles::Article;
 use kxmodel::chantext::{AksRule, ChanReport};
 use std::collections::BTreeMap;
 

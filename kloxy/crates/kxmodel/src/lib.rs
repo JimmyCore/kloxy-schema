@@ -8,6 +8,7 @@
 //! Rule for the layers above: domain logic asks the model, not the raw lines of a file (`get("kind")`, `nums("pt")`,
 //! `kind() == "Symb"`). A test in `kxewf` counts the remaining raw accesses.
 
+pub mod articles;
 mod attr;
 pub mod breaks;
 pub mod cabinet;
@@ -17,6 +18,7 @@ mod conductor;
 pub mod connections;
 pub mod core_use;
 pub mod datapoints;
+pub mod designation;
 mod devices;
 pub mod draw;
 pub mod edit;
@@ -29,6 +31,7 @@ mod id;
 mod index;
 pub mod invariants;
 mod kind;
+pub mod kindcode;
 pub mod ledger;
 pub mod links;
 mod metrics;
@@ -40,6 +43,7 @@ pub mod pathtags;
 pub mod pipeline;
 pub mod placing;
 pub mod plant;
+pub mod plants;
 mod plc;
 pub mod potentials;
 pub mod references;
@@ -52,6 +56,7 @@ pub mod symtexts;
 pub mod table;
 pub mod termplan;
 pub mod tidy;
+pub mod transform;
 pub mod wirelist;
 pub mod wireplan;
 pub mod words;

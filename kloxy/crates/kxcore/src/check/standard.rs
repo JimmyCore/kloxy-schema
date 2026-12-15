@@ -10,7 +10,7 @@ use crate::commands::CommandOut;
 use crate::out::out;
 use crate::workspace::{Document, Workspace, PROPOSAL_OPEN};
 use kxewf::library::SymbolFile;
-use kxewf::session::designation::check_register;
+use kxmodel::designation::check_register;
 use kxsdk::standard::drawing::{self, PageInput, ProjectStamp, Standard, StdFinding, StdFix, StdRule, TEXT_KINDS};
 use serde::Serialize;
 use std::collections::HashMap;
@@ -127,7 +127,7 @@ impl Workspace {
                 n += swapped;
                 not_swapped = left;
                 if let Some(id) = &profile {
-                    let prof = kxewf::session::designation::Profile::from_id(id);
+                    let prof = kxmodel::designation::Profile::from_id(id);
                     n += kxsdk::plant::designation::apply_profile(k, prof, per_plant)?;
                     k.set_tag_profile(prof.id());
                 }
@@ -222,7 +222,7 @@ impl Document {
             dir: drawing::standard_dir(&dir).display().to_string(),
             standard: loaded.unwrap_or_default(),
             text_kinds: TEXT_KINDS.iter().map(|(k, n)| (k.to_string(), n.to_string())).collect(),
-            profiles: kxewf::session::designation::Profile::ALL.iter().map(|p| (p.id().to_string(), p.name().to_string())).collect(),
+            profiles: kxmodel::designation::Profile::ALL.iter().map(|p| (p.id().to_string(), p.name().to_string())).collect(),
         }
     }
 

@@ -115,7 +115,7 @@ pub fn products_for<'a>(cat: &'a Catalog, aggregate_type: Option<&str>, search: 
 /// The catalog products as articles, so that every place that knows articles (text groups, label
 /// templates, the navigator) knows them as well. The group is `katalog:<product id>`; the fields
 /// are Signal, Speisung, VA, Messbereich and the technical data of the product.
-pub fn as_articles(products: &[Product]) -> Vec<kxewf::library::Article> {
+pub fn as_articles(products: &[Product]) -> Vec<kxmodel::articles::Article> {
     products
         .iter()
         .filter(|p| p.meta.status != Status::Deprecated)
@@ -132,7 +132,7 @@ pub fn as_articles(products: &[Product]) -> Vec<kxewf::library::Article> {
                 fields.push(("Artikel-Nr".to_string(), p.article_no.clone()));
             }
             fields.extend(p.data.iter().map(|(k, v)| (k.clone(), v.clone())));
-            kxewf::library::Article { group: format!("katalog:{}", p.meta.id), typ: p.typ.clone(), name: format!("{} {}", p.maker, p.typ).trim().to_string(), maker: p.maker.clone(), fields }
+            kxmodel::articles::Article { group: format!("katalog:{}", p.meta.id), typ: p.typ.clone(), name: format!("{} {}", p.maker, p.typ).trim().to_string(), maker: p.maker.clone(), fields }
         })
         .collect()
 }

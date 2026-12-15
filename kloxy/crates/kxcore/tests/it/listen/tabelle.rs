@@ -31,7 +31,7 @@ fn demo(tag: &str) -> (Workspace, PathBuf) {
 }
 
 fn natural(s: &str) -> Vec<(u8, String, u64)> {
-    kxewf::session::listrows::natural_key(s)
+    kxmodel::words::natural_key(s)
 }
 
 #[test]

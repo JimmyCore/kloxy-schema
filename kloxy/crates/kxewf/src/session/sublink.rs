@@ -17,7 +17,7 @@ use crate::raw::Line;
 use crate::style::Attr;
 
 /// Art eines Prinzip-Symbols, das zu einem Gerät gehört.
-pub const SUB_KIND: &str = "LGer";
+pub use kxmodel::kindcode::SUB_KIND;
 
 /// Texte des Geräts, die das Teilsymbol mitträgt.
 const TEXT_KEYS: [&str; 3] = ["tx1", "tx2", "tx3"];

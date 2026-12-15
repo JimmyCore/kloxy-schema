@@ -55,3 +55,22 @@ pub fn compact_pages(nums: &[i64]) -> String {
     }
     parts.join(", ")
 }
+
+/// A function / aggregate of a page (column title).
+#[derive(Clone, Debug, PartialEq)]
+pub struct PageFunction {
+    pub title: String,
+    /// column (1-based) and the title text
+    pub column: i64,
+    pub obj: crate::ElementId,
+    /// centre of the title (page coordinates)
+    pub at: [f64; 2],
+}
+
+/// Pages of one plant / location.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct PageGroup {
+    pub anl: String,
+    pub ort: String,
+    pub pages: Vec<(i64, String)>,
+}

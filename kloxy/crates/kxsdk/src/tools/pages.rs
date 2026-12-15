@@ -88,7 +88,7 @@ pub(super) fn read_form(ctx: &mut ToolCtx, a: args::OnPage) -> ToolResult {
 
 pub(super) fn list_plants(ctx: &mut ToolCtx, _: NoArgs) -> ToolResult {
     let pages: Vec<(i64, String)> = ctx.schematic()?.sheets().into_iter().map(|p| (p.number, p.title)).collect();
-    let v: Vec<Value> = kxewf::session::pages::plants_of(&pages).into_iter().map(|(code, name, pages)| json!({"plant": code, "name": name, "pages": pages})).collect();
+    let v: Vec<Value> = kxmodel::plants::plants_of(&pages).into_iter().map(|(code, name, pages)| json!({"plant": code, "name": name, "pages": pages})).collect();
     let n = v.len();
     Ok((
         json!({"plants": v, "note": "Eine Anlage = alle Blätter, deren Titel mit ihrem Kürzel beginnt (Deckblatt und Stromlaufblätter). 'Wie H12' heisst: alle diese Blätter."}),
@@ -103,7 +103,7 @@ pub(super) fn copy_pages(ctx: &mut ToolCtx, a: args::CopyPages) -> ToolResult {
     let mut swaps: Vec<(String, String)> = a.replace.iter().map(|r| (r.from.trim().to_string(), r.to.trim().to_string())).filter(|(f, _)| !f.is_empty()).collect();
     let list = book_list(ctx.schematic()?);
     if let Some(code) = &plant {
-        src.extend(kxewf::session::pages::plant_pages_of(&list, code));
+        src.extend(kxmodel::plants::plant_pages_of(&list, code));
         if let Some(to) = a.new_plant.as_deref().map(str::trim).filter(|v| !v.is_empty()) {
             swaps.insert(0, (code.trim_start_matches('=').to_string(), to.trim_start_matches('=').to_string()));
         }
@@ -141,7 +141,7 @@ pub(super) fn copy_pages(ctx: &mut ToolCtx, a: args::CopyPages) -> ToolResult {
     let news: Vec<i64> = map.iter().map(|m| m.1).collect();
     Ok((
         json!({"copied": map.iter().map(|(o, n)| json!({"from": o, "to": n})).collect::<Vec<_>>(), "texts_replaced": replaced, "plc_boxes_without_channel": boxes, "note": "Kennzeichen folgen den neuen Blattnummern, Netzschienen sind verknüpft. SPS-Boxen der Kopie haben noch keinen Kanal."}),
-        format!("Blätter {} kopiert → {}", kxewf::session::pages::compact_pages(&olds), kxewf::session::pages::compact_pages(&news)),
+        format!("Blätter {} kopiert → {}", kxmodel::plants::compact_pages(&olds), kxmodel::plants::compact_pages(&news)),
     ))
 }
 
@@ -175,7 +175,7 @@ pub(super) fn delete_pages(ctx: &mut ToolCtx, a: args::DeletePages) -> ToolResul
         ctx.switched_page = Some(at);
     }
     ctx.changed = true;
-    Ok((json!({"deleted": list, "ok": true}), format!("Blätter gelöscht: {}", kxewf::session::pages::compact_pages(&list))))
+    Ok((json!({"deleted": list, "ok": true}), format!("Blätter gelöscht: {}", kxmodel::plants::compact_pages(&list))))
 }
 
 pub(super) fn open_page(ctx: &mut ToolCtx, a: args::OpenPage) -> ToolResult {

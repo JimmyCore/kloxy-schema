@@ -16,39 +16,7 @@ use super::Session;
 use crate::project::{rec_index, Project};
 use crate::raw::Line;
 
-/// Reihenfolge der Klemmen im Klemmenplan.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum TerminalOrder {
-    /// wie eingefügt (Reihenfolge der KLEMMEN, wie EWF selbst)
-    #[default]
-    Ewf,
-    /// nach Leiste, dann nach Klemmennummer
-    Strip,
-}
-
-/// Sortierschlüssel „natürlich“: Zahlen als Zahlen (`2` vor `10`), Buchstaben ohne Gross/Klein.
-pub fn natural_key(s: &str) -> Vec<(u8, String, u64)> {
-    let mut out = Vec::new();
-    let mut chars = s.trim().chars().peekable();
-    while let Some(&c) = chars.peek() {
-        if c.is_ascii_digit() {
-            let mut d = String::new();
-            while let Some(&c) = chars.peek().filter(|c| c.is_ascii_digit()) {
-                d.push(c);
-                chars.next();
-            }
-            out.push((1, String::new(), d.parse().unwrap_or(u64::MAX)));
-        } else {
-            let mut t = String::new();
-            while let Some(&c) = chars.peek().filter(|c| !c.is_ascii_digit()) {
-                t.extend(c.to_lowercase());
-                chars.next();
-            }
-            out.push((0, t, 0));
-        }
-    }
-    out
-}
+pub use kxmodel::words::{natural_key, TerminalOrder};
 
 /// Leiste (Kennzeichen ohne `-`) und Klemmennummer eines KLEMMEN-Eintrags.
 pub fn terminal_of(p: &Project, kle: &crate::raw::Record) -> Option<(String, String)> {

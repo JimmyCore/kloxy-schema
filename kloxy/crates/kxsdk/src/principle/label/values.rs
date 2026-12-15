@@ -3,7 +3,7 @@
 use super::{page_of_sym, PrincipleLabel};
 use crate::plant::aggregates::PlantModel;
 use crate::sync::SyncStore;
-use kxewf::library::Article;
+use kxmodel::articles::Article;
 use kxmodel::chantext::{parse_aks, AksRule, ChanReport};
 use std::collections::HashMap;
 

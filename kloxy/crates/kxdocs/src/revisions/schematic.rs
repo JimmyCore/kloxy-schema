@@ -2,8 +2,8 @@
 //! works through the operations of the model, so the same code serves an EWF project and a kloxy project.
 
 use super::*;
-use kxewf::session::titleblock::plan_change_rows;
 use kxmodel::edit::{Edit, EditError, Figure, Fill, FormDef, Look, Looks, Rgb, Schematic, SheetEdit, Stroke};
+use kxmodel::form::titleblock::plan_change_rows;
 use kxmodel::{ElementId, ShapeKind, SheetId};
 use std::sync::Arc;
 
@@ -179,7 +179,7 @@ pub fn remove_clouds<S: Schematic + Looks + ?Sized>(s: &mut S, page: i64) -> Res
 pub fn add_cloud<S: Schematic + ?Sized>(s: &mut S, page: i64, rect: [f64; 4]) -> Result<(), EditError> {
     let sheet = s.open_sheet(page).ok_or_else(|| EditError::Refused(format!("Blatt {page} gibt es nicht.")))?;
     let w = (rect[2] - rect[0]).abs().max((rect[3] - rect[1]).abs());
-    let points = kxewf::cloud::cloud_pts(rect, (w / 14.0).clamp(7.0, 14.0));
+    let points = kxmodel::draw::shapes::cloud_pts(rect, (w / 14.0).clamp(7.0, 14.0));
     s.apply(&Edit::AddShape { sheet, figure: Figure::Polygon(points), stroke: Stroke { width: 1.2, color: CLOUD, dash: Vec::new() }, fill: Fill::None }).map(|_| ())
 }
 

@@ -59,7 +59,7 @@ pub struct FollowState {
 pub(crate) struct FollowInputs {
     templates: Vec<LabelTemplate>,
     cat: Option<kxcatalog::Catalog>,
-    articles: Arc<Vec<kxewf::library::Article>>,
+    articles: Arc<Vec<kxmodel::articles::Article>>,
 }
 
 impl FollowInputs {
@@ -163,7 +163,7 @@ pub(crate) fn follow_plant<S: SyncStore + ?Sized>(
     s: &mut S,
     plant: &mut kxmodel::PlantModel,
     chan: &ChanReport,
-    articles: &[kxewf::library::Article],
+    articles: &[kxmodel::articles::Article],
     cat: Option<&kxcatalog::Catalog>,
     renames: &[(String, String)],
 ) -> PlantFollow {
@@ -223,7 +223,7 @@ impl Workspace {
 impl Document {
     /// Both reports of the open project (`None`: no project or nets not computable), Nets and channel report come once
     /// per state.
-    fn text_reports(&mut self, articles: &[kxewf::library::Article], templates: &[LabelTemplate]) -> Option<(Arc<ChanReport>, LabelReport)> {
+    fn text_reports(&mut self, articles: &[kxmodel::articles::Article], templates: &[LabelTemplate]) -> Option<(Arc<ChanReport>, LabelReport)> {
         if !self.has_project() {
             return None;
         }
@@ -352,12 +352,12 @@ impl Document {
 }
 
 /// Articles for the placeholders: the makers' article data and, when there is a catalog, its products.
-fn follow_articles(cat: Option<&kxcatalog::Catalog>) -> std::sync::Arc<Vec<kxewf::library::Article>> {
+fn follow_articles(cat: Option<&kxcatalog::Catalog>) -> std::sync::Arc<Vec<kxmodel::articles::Article>> {
     let base = kxdocs::articles::articles_data(&crate::docs::articles::default_paths());
     match cat {
         // an own list only with a catalog (the article data are large, else shared)
         Some(c) if !c.products.is_empty() => {
-            let mut v: Vec<kxewf::library::Article> = base.as_ref().clone();
+            let mut v: Vec<kxmodel::articles::Article> = base.as_ref().clone();
             v.extend(kxsdk::plant::article::as_articles(&c.products));
             std::sync::Arc::new(v)
         }

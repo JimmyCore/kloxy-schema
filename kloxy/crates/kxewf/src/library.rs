@@ -203,18 +203,7 @@ impl SymbolFile {
     }
 }
 
-/// One article of the manufacturer data files (`Artikeldaten/*.txt`,
-/// UTF-8, tab separated, first row = column names).
-#[derive(Clone, Debug)]
-pub struct Article {
-    /// article group, matches the symbol placeholder (`typ <K3L-10>`)
-    pub group: String,
-    pub typ: String,
-    pub name: String,
-    pub maker: String,
-    /// all columns (name, value)
-    pub fields: Vec<(String, String)>,
-}
+pub use kxmodel::articles::Article;
 
 /// Reads all `*.txt` article files of a folder.
 pub fn load_articles(dir: &Path) -> Vec<Article> {

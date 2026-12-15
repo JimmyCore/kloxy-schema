@@ -8,7 +8,7 @@ use crate::commands::CommandOut;
 use crate::out::out;
 use crate::workspace::{Document, Workspace, PROPOSAL_OPEN};
 use kxewf::library::SymbolFile;
-use kxewf::session::designation::{check_register, Profile};
+use kxmodel::designation::{check_register, Profile};
 use kxmodel::edit::{Edit, EditError, Schematic};
 use kxmodel::norm::{Finding as Found, Group, RuleId};
 use serde::Serialize;

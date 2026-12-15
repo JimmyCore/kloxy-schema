@@ -110,7 +110,7 @@ impl Document {
             }
         }
         for t in m.texts.iter() {
-            if let (Some(uri), Some(rect)) = (kxewf::session::nav::url_in(&t.text), kxsdk::principle::view::text_rect(k, n, t.id)) {
+            if let (Some(uri), Some(rect)) = (kxmodel::words::url_in(&t.text), kxsdk::principle::view::text_rect(k, n, t.id)) {
                 out.push(PdfLink { rect: grow(rect), uri: Some(uri), ..Default::default() });
             }
         }

@@ -87,7 +87,7 @@ impl Document {
 
     /// Like `symbol_bytes`, rotated (quarters, 0 to 3) and optionally mirrored: the ghost of the symbol tool.
     pub fn symbol_bytes_rot(&mut self, id: &str, rot: u8, mirror: bool) -> Option<Vec<u8>> {
-        let (items, frame) = self.book.items_ops(id, &kxewf::session::ops_of(rot, mirror))?;
+        let (items, frame) = self.book.items_ops(id, &kxmodel::transform::ops_of(rot, mirror))?;
         let h = kxmodel::PageHeader { paper: frame, ..Default::default() };
         Some(kxrender::picture::encode_page(&h, &items))
     }

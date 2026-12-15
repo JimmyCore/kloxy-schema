@@ -1,7 +1,7 @@
 //! Settings of the project (header of `main.ewm`) and the checked plan that changes them.
 
 use kxewf::project::Project;
-use kxewf::session::designation::Profile;
+use kxmodel::designation::Profile;
 use kxsdk::project::sidecar::KProject;
 use serde::Serialize;
 

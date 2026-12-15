@@ -3,8 +3,9 @@
 
 use kxdocs::lists::{self as li, Record};
 use kxewf::lists::{ListSource, ProjectLists};
-use kxewf::session::listrows::{natural_key, terminal_entries, terminal_placement, TerminalOrder};
+use kxewf::session::listrows::{terminal_entries, terminal_placement};
 use kxewf::session::Session;
+use kxmodel::words::{natural_key, TerminalOrder};
 use std::collections::BTreeMap;
 
 fn open(tag: &str) -> (kxtest::Projekt, Session) {

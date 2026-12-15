@@ -17,22 +17,12 @@ use crate::symdraw::{parse_shapes, shape_lines, Shape, ShapeKind};
 use crate::symwrite::{header, FIELD_KINDS};
 use crate::text::{decode, display_to_payload, payload_to_display};
 use kxmodel::symbol::{Area, Component, Filling, Form, Graphic, Lettering, Look, Member, Paint, Slot, SlotPart, SlotText, SymbolDefinition, SymbolPin, SymbolPort, TextField, Unmodelled};
-use kxmodel::{Family, Role, P};
+use kxmodel::P;
 
 /// The date every written symbol file carries in its header: the same definition always gives the same bytes.
 const HEADER_DATE: &str = "01.01.2000 00:00:00";
 
-/// What the kind string of a symbol file is for a role and a family.
-pub fn kind_of(role: Role, family: &Family) -> String {
-    let prefix = match role {
-        Role::Main => "M",
-        Role::Part => "m",
-        Role::Linked => "L",
-        Role::LinkedPart => "l",
-        Role::Other => "",
-    };
-    format!("{prefix}{}", family.as_str())
-}
+pub use kxmodel::kindcode::kind_of;
 
 /// A number with every decimal it has (the shortest text that reads back as the same number).
 fn exact(v: f64) -> String {
@@ -464,6 +454,7 @@ pub fn symbol_file_of(def: &SymbolDefinition) -> Result<SymbolFile, String> {
 mod tests {
     use super::*;
     use crate::symwrite::{symbol_bytes, FieldSpec, PinSpec, SymbolSpec};
+    use kxmodel::Role;
 
     #[test]
     fn the_kind_is_made_of_role_and_family() {

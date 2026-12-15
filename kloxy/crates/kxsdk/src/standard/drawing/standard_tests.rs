@@ -1,8 +1,8 @@
 use super::check::ref_point;
 use super::{apply_looks_and_moves, check_pages, learn_models, standard_dir, PageInput, Standard, StdFinding, StdFix, StdRule, FILE, TEXT_KINDS};
 use crate::testutil;
-use kxewf::session::designation::Profile;
 use kxewf::session::Session;
+use kxmodel::designation::Profile;
 use kxmodel::{Class, Sheet};
 
 /// The standard taken from the loaded sheets of an EWF session.

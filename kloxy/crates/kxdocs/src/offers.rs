@@ -5,7 +5,7 @@
 use crate::articles::{articles_data, price_map};
 use crate::lists::engine::natural_cmp;
 use crate::lists::Sources;
-use kxewf::session::cabinet::part_data;
+use kxmodel::articles::part_data;
 use kxmodel::{Class, Devices, PlacementInfo, Role};
 use kxproject::{line_amount, Count, Counted, Id, Money, Offer, OfferPosition, Plant, Price, Project, ProjectArticle, Quantity, Schematic};
 use serde::Serialize;
@@ -127,7 +127,7 @@ pub fn count(over: &Schematics, p: &Project, c: &Count) -> Result<f64, String> {
 }
 
 /// The price of an article in the master, in Rappen.
-pub fn price_of(prices: &std::collections::HashMap<String, kxewf::session::cabinet::PriceEntry>, number: &str) -> Option<Money> {
+pub fn price_of(prices: &std::collections::HashMap<String, kxmodel::articles::PriceEntry>, number: &str) -> Option<Money> {
     prices.get(number.trim()).and_then(|e| e.price).map(|chf| Money((chf * 100.0).round() as i64))
 }
 
@@ -198,7 +198,7 @@ pub fn from_model(over: &Schematics, src: Sources, p: &Project) -> Result<(Vec<O
         }
     }
     let arts = articles_data(src.articles);
-    let by_typ: HashMap<&str, &kxewf::library::Article> = arts.iter().map(|a| (a.typ.trim(), a)).collect();
+    let by_typ: HashMap<&str, &kxmodel::articles::Article> = arts.iter().map(|a| (a.typ.trim(), a)).collect();
     let prices = price_map(src.articles);
     let code = |k: &PlantKey| match k {
         PlantKey::Known(id) => p.objects().plants.get(*id).map(|x| x.code.clone()).unwrap_or_default(),

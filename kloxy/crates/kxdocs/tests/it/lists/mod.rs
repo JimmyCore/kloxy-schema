@@ -25,7 +25,7 @@ pub fn records(s: &mut Session, src: Sources, def: &ListDef) -> Result<Vec<Recor
         // the sample has no controller with channel pins: the points are those of the project file
         Subject::DataPoint => li::data_point_records(&[], src.plant),
         Subject::Cable => li::cable_records(&s.devices(), &s.index(), src),
-        Subject::Terminal => li::terminal_records(&*s, kxewf::session::listrows::TerminalOrder::Strip),
+        Subject::Terminal => li::terminal_records(&*s, kxmodel::words::TerminalOrder::Strip),
         other => return Err(format!("Listen über «{}» gibt es noch nicht.", other.label())),
     };
     Ok(li::with_project_objects(def, src, recs))
