@@ -109,6 +109,12 @@ pub fn field_kind(f: &Field) -> String {
     }
 }
 
+/// Class and role of a symbol kind (`MGer_M`: a field device, the main symbol).
+pub fn class_and_role(kind: &str) -> (Class, Role) {
+    let c = KindCode::parse(kind);
+    (c.class(), c.role)
+}
+
 /// What a list enumerates, from the family of its kind (`Kle_box_col_row` → `Kle`).
 pub fn list_of(kind: &str) -> ListOf {
     match kind.trim().split('_').next().unwrap_or("") {

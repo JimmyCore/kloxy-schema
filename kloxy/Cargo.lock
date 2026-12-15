@@ -2575,7 +2575,6 @@ dependencies = [
  "kxcatalog",
  "kxcore",
  "kxdocs",
- "kxewf",
  "kxmodel",
  "kxplant",
  "kxplc",

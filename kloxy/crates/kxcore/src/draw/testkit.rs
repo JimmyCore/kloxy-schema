@@ -23,6 +23,26 @@ pub(crate) fn open_enlarged(project: &std::path::Path, pages: &[i64]) -> Workspa
     w
 }
 
+/// The selection as places in the drawing order of its sheet, for the checks that compare places.
+pub(crate) trait Places {
+    /// Places of the selection, in selection order; what no longer exists is dropped.
+    fn sel(&self) -> Vec<usize>;
+    /// Selects the elements at `places` of sheet `page`.
+    fn select(&mut self, page: i64, places: impl IntoIterator<Item = usize>);
+}
+
+impl Places for Workspace {
+    fn sel(&self) -> Vec<usize> {
+        let Some(m) = self.doc.model(self.view.sel_page()) else { return Vec::new() };
+        self.sel_ids().into_iter().filter_map(|id| m.pos_of(id)).collect()
+    }
+
+    fn select(&mut self, page: i64, places: impl IntoIterator<Item = usize>) {
+        let ids: Vec<kxmodel::ElementId> = self.doc.model(page).map(|m| places.into_iter().filter_map(|p| m.at_pos(p)).collect()).unwrap_or_default();
+        self.select_ids(page, ids);
+    }
+}
+
 /// Number of elements on the sheet.
 pub(crate) fn count(w: &Workspace, page: i64) -> usize {
     w.doc.model(page).expect("the sheet").order.len()

@@ -34,7 +34,8 @@ layers above it. Decisions behind this: [Tauri UI](../decisions/2026-11-25-tauri
   from `cargo metadata` (`kloxy/xtask/src/layers.rs`); a new crate gets a layer there first.
 - One state owner: the core thread. The UI holds copies and sends commands; parallel work runs on read-only copies.
 - Only the core and the app know `kxadapter`; a ratchet counts the crates that depend on `kxewf`
-  (`kxewf/tests/it/architektur/dependants.rs`) and it may only fall.
+  (`kxewf/tests/it/architektur/dependants.rs`) and it may only fall. Today the core, `kxsdk`, `kxdocs` and `kxplant`
+  still use the EWF symbol files and sheet documents of `kxewf`; the app does not.
 - Domain logic reads the typed model, never raw EWF lines; EWF terms stay in `kxewf` (ratchet in
   `kxewf/tests/raw_access.rs`).
 - Every change is a transaction with operations; rules are checked in one place for mouse and AI.

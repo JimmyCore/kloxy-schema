@@ -20,10 +20,10 @@
 use std::path::{Path, PathBuf};
 
 /// Most conversions handle/id and record/device outside `kxewf` (without tests and probes).
-const BRIDGE_LIMIT: usize = 3;
+const BRIDGE_LIMIT: usize = 0;
 
 /// Most EWF terms outside `kxewf` (without tests and probes).
-const EWF_LIMIT: usize = 13;
+const EWF_LIMIT: usize = 2;
 
 /// The domain logic above the format.
 const LOGIC: [&str; 5] = ["kxsdk/src", "kxdocs/src", "kxagents/src", "kxcore/src", "../desktop/src-tauri/src"];

@@ -1,6 +1,7 @@
 //! Tests of the symbol tool: the plan of the preview is exactly what the click does (binding into wires,
 //! magnet, rotating and mirroring, Alt, undo, deleting closes the wire again). On the sample project, far beside the form.
 
+use super::testkit::Places;
 use super::tools::{InputEv, Tool};
 use crate::commands::{exec, exec_arg};
 use crate::workspace::Workspace;

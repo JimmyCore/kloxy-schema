@@ -45,8 +45,8 @@ fn sym_of(w: &Workspace, page: i64, tag: &str) -> i64 {
 
 /// Wählt das Objekt am Platz `obj` (nur für den Test an Schema_A3).
 fn select_slot(w: &mut Workspace, page: i64, obj: usize) {
-    w.view.set_sel_page(page);
-    w.set_sel(vec![obj]);
+    let id = w.doc.model(page).and_then(|m| m.at_pos(obj)).expect("ein Objekt an diesem Platz");
+    w.select_ids(page, [id]);
 }
 
 fn sym_typ(w: &Workspace, sym: i64) -> String {
