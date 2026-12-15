@@ -17,7 +17,6 @@ use kxewf::library::Article;
 use kxewf::session::chantext::ChanReport;
 use kxewf::session::chantext::TextFix;
 use kxewf::session::nets::Potentials;
-use kxewf::session::Session;
 use kxmodel::Field;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -155,18 +154,6 @@ pub fn render(pattern: &str, vals: &HashMap<String, String>) -> String {
     }
     out.push_str(rest);
     out.lines().map(|l| l.split_whitespace().collect::<Vec<_>>().join(" ")).collect::<Vec<_>>().join("\n").trim().to_string()
-}
-
-/// Checks all templated fields of an EWF session.
-pub fn label_report(s: &Session, pot: &Potentials, chan: &ChanReport, templates: &[LabelTemplate], articles: &[Article]) -> LabelReport {
-    label_report_of(s, pot, chan, templates, articles, &|_| String::new())
-}
-
-/// [`label_report`] with the reference to the principle diagram: `prinzip` gives the text for an AKS
-/// (`Prinzip 70.3`, empty if the aggregate is not drawn in a principle diagram).
-pub fn label_report_of(s: &Session, pot: &Potentials, chan: &ChanReport, templates: &[LabelTemplate], articles: &[Article], prinzip: &dyn Fn(&str) -> String) -> LabelReport {
-    let texts = s.sym_texts();
-    label_report_with(&LabelSources { store: s, texts: &texts, pot, chan, templates, articles, prinzip })
 }
 
 /// What the label check reads of a project, whatever format it is in: the store for sheets, devices and tags, the

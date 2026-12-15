@@ -5,7 +5,34 @@ use crate::principle::label::{create, starter_template, values_for};
 use crate::testutil::{sample, setup_a3, vendor};
 use kxewf::library::{Library, SymbolFile};
 use kxewf::session::chantext::AksRule;
+use kxewf::session::Session;
 use std::collections::BTreeMap as Map;
+
+/// The rows of the project in an EWF session.
+fn build(s: &Session, plant: &PlantModel, chan: &ChanReport, articles: &[Article]) -> Vec<NavRow> {
+    let (ix, devs) = (s.index(), s.devices());
+    let src = NavSource {
+        index: &ix,
+        devices: &devs,
+        tag_of: Box::new(|sym, page| s.tag_of(sym, page)),
+        cabinet_listing: Box::new(|sym| s.cabinet_listing(sym)),
+        page_place: Box::new(|page| s.page_settings(page).map(|ps| ps.ort)),
+    };
+    build_from(&src, plant, chan, articles)
+}
+
+/// The cabinet of a device in an EWF session.
+fn cabinet_of(s: &Session, sym: kxmodel::PlacementId) -> Option<CabRef> {
+    let (ix, devs) = (s.index(), s.devices());
+    let src = NavSource {
+        index: &ix,
+        devices: &devs,
+        tag_of: Box::new(|sym, page| s.tag_of(sym, page)),
+        cabinet_listing: Box::new(|sym| s.cabinet_listing(sym)),
+        page_place: Box::new(|page| s.page_settings(page).map(|ps| ps.ort)),
+    };
+    cabinet_in(&src, sym)
+}
 
 #[test]
 fn natural_order() {
@@ -112,19 +139,6 @@ fn rows_show_where_a_device_is_represented_and_what_is_missing() {
     let rows2 = build(&s, &plant, &chan, &a2);
     let tf2 = rows2.iter().find(|r| r.aks == "L01.TF21").unwrap();
     assert!(tf2.has_article() && !tf2.article_known);
-    // delete: the symbol of the schematic goes, the box and the aggregate stay and show the gap
-    let mut plant2 = plant.clone();
-    let del = delete_representations(&mut s, &mut plant2, &tf.electrical.clone(), &pu.principle.clone());
-    assert_eq!((del.symbols, del.groups), (1, 1), "{del:?}");
-    assert!(del.texts > 0 && plant2.princ_labels.is_empty());
-    let pot = s.potentials().unwrap();
-    let chan = s.channel_report_with(&pot, &AksRule::default());
-    let after = build(&s, &plant2, &chan, &articles);
-    assert!(after.iter().all(|r| !r.has_electrical() && !r.has_principle()), "{after:#?}");
-    assert!(after.iter().any(|r| r.title.starts_with("TF021") && r.suggest.ends_with("TF021")), "{after:#?}");
-    assert!(after.iter().any(|r| r.title.starts_with("PU001")), "{after:#?}");
-    // the pump symbol of the diagram itself is still on the sheet
-    assert!(s.doc(50).unwrap().objects.iter().any(|o| o.raw_kind() == "Symb" && o.raw_int("sym").map(kxewf::devices::placement_id) == Some(pump)));
 }
 
 #[test]

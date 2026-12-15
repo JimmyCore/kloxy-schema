@@ -9,7 +9,8 @@ use kxkxp::store::Project;
 use kxmodel::edit::{Book, EditError};
 use kxmodel::pipeline::CheckHistory;
 use kxmodel::{DeviceId, Devices, PlacementId};
-use kxsdk::project::sidecar::{default_attributes, schema_path, sidecar_path, Attribute, KProject, Target};
+use super::companions::schema_path;
+use kxsdk::project::sidecar::{default_attributes, sidecar_path, Attribute, KProject, Target};
 use kxsdk::project::solution::{Fact, Received};
 use kxsdk::sync::{IdMap, Refusal};
 use serde::{Deserialize, Serialize};
@@ -392,7 +393,7 @@ impl SidecarWrite {
             header_into(s, h);
         }
         if let Some(mode) = self.mode {
-            kxsdk::pathtags::set_mode(s, mode);
+            super::companions::set_mode(s, mode);
         }
     }
 
@@ -537,7 +538,7 @@ pub(crate) fn take_changes(project: &mut Project, s: &mut Session, was: &WidePri
         Change::Both => out.left.push("Das Buchstabenprofil wurde in beiden Schemas geändert: KXS behält das eigene.".into()),
         Change::Nothing => {}
     }
-    let path = kxsdk::pathtags::settings_of(s);
+    let path = super::companions::path_tags_of(s);
     match changed(&print_json(&path), &print_json(&project.path_settings()), &was.path) {
         Change::Ewf => {
             project.put_path_settings(path);

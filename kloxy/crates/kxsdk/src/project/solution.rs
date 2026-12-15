@@ -136,21 +136,6 @@ impl Shown {
         out
     }
 
-    /// What the EWF schematic `s` shows; its project texts when it has a project file. Reads the page list, not the
-    /// sheets.
-    pub fn of_session(s: &kxewf::session::Session) -> Shown {
-        let header = s.project().is_some().then(|| s.project_header());
-        let mut out = Shown { header, ..Shown::default() };
-        for g in s.page_groups() {
-            out.plants.push(g.anl);
-            out.places.push(g.ort);
-        }
-        for d in s.devices().devices() {
-            out.plants.push(d.plant.clone());
-            out.places.push(d.place.clone());
-        }
-        out
-    }
 }
 
 /// The facts as the schematic shows them: the attributes and names of the sidecar (a header text as the schematic

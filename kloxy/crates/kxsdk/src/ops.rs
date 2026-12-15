@@ -3,7 +3,6 @@
 
 use kxewf::library::SymbolFile;
 use kxewf::session::store::{definition, reads_as_wire, stroke_of_style, style_of_stroke};
-use kxewf::session::Session;
 use kxewf::style::Style;
 use kxmodel::edit::{Applied, Edit, EditError, Schematic, Splice, Symbol};
 use kxmodel::{DevPart, DeviceId, ElementId, Field, SheetId, What, P};
@@ -60,11 +59,6 @@ pub fn set_text_by_hand<S: Schematic + ?Sized>(s: &mut S, page: i64, id: Element
     let devs = s.devices();
     let info = placement.and_then(|p| devs.placement(p));
     Ok(info.and_then(|i| i.device.or_else(|| i.cable.map(|c| DeviceId::from_i64(c.as_i64())))))
-}
-
-/// Draws a wire with its junctions; `style` `None` is the wire style of the project.
-pub fn add_wire(s: &mut Session, page: i64, a: P, b: P, style: Option<&Style>) -> Option<ElementId> {
-    add_wires(s, page, &[(a, b)], style, true).first().copied()
 }
 
 /// Draws wire pieces in order and, with `junctions`, the dots for all of them after the last. Returns what is new (the

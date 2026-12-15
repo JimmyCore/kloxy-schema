@@ -6,8 +6,8 @@
 //! Everything reaches the schema with EWF's own means (logo drawing
 //! in main.ewm, project header / free form fields, ordinary objects).
 
-use crate::project::sidecar::{apply_attributes, Attribute, Target};
-use kxewf::session::{canonical_png, Logo, Session, TextLogo};
+use crate::project::sidecar::{Attribute, Target};
+use kxewf::session::{canonical_png, Logo, TextLogo};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
@@ -108,28 +108,6 @@ impl CompanyProfile {
         Ok((!lines.is_empty()).then_some(Logo::Text(TextLogo { lines, size: self.logo_size, bold: self.logo_bold })))
     }
 
-    /// Writes logo and company texts into the schema. Returns changes.
-    pub fn apply(&self, s: &mut Session, dir: &Path) -> std::io::Result<usize> {
-        let mut n = apply_attributes(&self.attributes, s)?;
-        if let Some(img) = &self.logo_image {
-            let png = std::fs::read(dir.join(img))?;
-            return Ok(n + s.set_image_logo(&png)?);
-        }
-        // no picture: where kloxy.ai placed one the text logo comes back, or no logo when the profile has none
-        let removed = s.remove_image_logo()?;
-        let had_picture = removed > 0;
-        n += removed;
-        let lines: Vec<String> = self.logo_lines.iter().filter(|l| !l.trim().is_empty()).cloned().collect();
-        if !lines.is_empty() {
-            let logo = TextLogo { lines, size: self.logo_size, bold: self.logo_bold };
-            if s.text_logo().as_ref() != Some(&logo) && s.set_text_logo(&logo) {
-                n += 1;
-            }
-        } else if had_picture {
-            n += s.clear_logo()?;
-        }
-        Ok(n)
-    }
 }
 
 /// Default company folder: `%APPDATA%\kloxy\Firma`.
@@ -200,22 +178,4 @@ mod tests {
         assert!(d.ends_with("Firma"), "{d:?}");
     }
 
-    #[test]
-    fn applying_writes_texts_and_text_logo_once() {
-        let (_b, mut s) = crate::testutil::open_sample("firma_apply");
-        let dir = temp("apply");
-        let mut p = CompanyProfile { logo_lines: vec!["Muster AG".into(), "Haustechnik".into()], ..Default::default() };
-        p.attributes.push(Attribute { label: "Zusatz".into(), value: "Test GmbH".into(), target: Target::Header(2) });
-        let n = p.apply(&mut s, &dir).unwrap();
-        assert!(n >= 1, "logo and header text are new: {n}");
-        let logo = s.text_logo().expect("text logo present");
-        assert_eq!(logo.lines, vec!["Muster AG".to_string(), "Haustechnik".to_string()]);
-        assert_eq!(s.project_header()[2], "Test GmbH");
-        // applying the same profile again changes nothing
-        assert_eq!(p.apply(&mut s, &dir).unwrap(), 0);
-        // a picture that does not exist is an error, not a silent skip
-        p.logo_image = Some("fehlt.png".into());
-        assert!(p.apply(&mut s, &dir).is_err());
-        let _ = std::fs::remove_dir_all(&dir);
-    }
 }

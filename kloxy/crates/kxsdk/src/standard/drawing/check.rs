@@ -5,7 +5,6 @@ use super::findings::{StdFinding, StdFix, StdRule};
 use kxewf::doc::Doc;
 use kxewf::library::SymbolFile;
 use kxewf::session::designation::DesignationIssue;
-use kxewf::session::Session;
 use kxmodel::edit::{Look, Looks, Schematic};
 use kxmodel::{Class, Devices, ElementId, Field, Placement, Sheet};
 use std::collections::BTreeMap;
@@ -190,12 +189,6 @@ pub fn check_page(std: &Standard, page: i64, m: &Sheet, outline: &dyn Fn(Element
     out
 }
 
-/// Checks all loaded pages and the tagging of the project (without symbol style, see
-/// [`check_with`]).
-pub fn check(std: &Standard, s: &Session) -> Vec<StdFinding> {
-    check_with(std, s, &|_| None)
-}
-
 /// Symbol style findings of a page: swappable devices as one finding with a fix, the others
 /// per reason without a fix.
 pub fn symbol_findings(std: &Standard, page: i64, doc: &Doc, find: &dyn Fn(&str) -> Option<SymbolFile>) -> Vec<StdFinding> {
@@ -290,17 +283,4 @@ pub fn check_schematic<S: Schematic + Looks + ?Sized>(std: &Standard, s: &mut S,
     let devices = s.devices();
     let issues = if std.check_tags { kxewf::session::designation::check_register(&devices, std.profile()) } else { vec![] };
     check_pages(std, &pages, &devices, &issues, extra)
-}
-
-/// Like [`check`], with symbol style: `find` gives a symbol for its id (from the libraries).
-pub fn check_with(std: &Standard, s: &Session, find: &dyn Fn(&str) -> Option<SymbolFile>) -> Vec<StdFinding> {
-    let sheets: Vec<(i64, std::sync::Arc<Sheet>)> = s.page_list().into_iter().filter_map(|(n, _)| s.doc(n).and(s.model(n)).map(|m| (n, m))).collect();
-    let pages: Vec<PageInput> =
-        sheets.iter().map(|(n, m)| PageInput { page: *n, sheet: m, outline: Box::new(|id| s.doc(*n).and_then(|d| d.obj(id)).and_then(|o| o.bbox())), principle: s.is_principle_sheet(*n) }).collect();
-    let issues = if std.check_tags && s.project().is_some() { s.check_designations(std.profile()) } else { vec![] };
-    let symbols = |n: i64| match s.doc(n) {
-        Some(doc) if std.check_symbols && s.project().is_some() => symbol_findings(std, n, doc, find),
-        _ => vec![],
-    };
-    check_pages(std, &pages, &s.devices(), &issues, &symbols)
 }

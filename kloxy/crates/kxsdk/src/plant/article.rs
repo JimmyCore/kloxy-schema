@@ -7,9 +7,8 @@
 //! which of both happened, so that the person sees a symbol that does not fit the article.
 
 use kxcatalog::{Catalog, Connection, Product, Status};
-use kxewf::session::Session;
 use kxmodel::edit::{Edit, Schematic};
-use kxmodel::{ElementId, PlacementId};
+use kxmodel::ElementId;
 
 /// What [`apply`] did.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -244,20 +243,6 @@ pub fn plan(old: Option<&Product>, old_typ: &str, new: &Product, pins_now: &[Str
 /// Labels of the pins of a device, in the order of the symbol.
 pub fn pin_texts(d: &kxmodel::Placement) -> Vec<String> {
     d.pins.iter().map(|p| p.name.clone()).collect()
-}
-
-/// Swaps the article of a device: with `new_symbol` the device first gets that library symbol
-/// ("Symbol tauschen": tag, place, article texts and wires stay), then the article and its terminal
-/// labels are written. The caller takes the undo point before. The device keeps its symbol number.
-pub fn swap(s: &mut Session, page: i64, sym: PlacementId, new: &Product, new_symbol: Option<&kxewf::library::SymbolFile>) -> Result<Applied, String> {
-    let mut sym = sym;
-    if let Some(f) = new_symbol {
-        let id = s.device_symbol(page, sym).ok_or("Gerät nicht gefunden.")?;
-        let r = s.swap_symbol(page, id, f)?;
-        sym = r.first().and_then(|i| s.placement_of_object(page, *i)).unwrap_or(sym);
-    }
-    let device = s.device_symbol(page, sym).ok_or("Gerät nicht gefunden.")?;
-    Ok(apply(s, page, device, new))
 }
 
 #[cfg(test)]

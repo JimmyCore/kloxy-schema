@@ -14,7 +14,6 @@
 use kxewf::doc::Doc;
 use kxewf::library::SymbolFile;
 use kxewf::session::swap::compatible;
-use kxewf::session::Session;
 use kxmodel::Placement;
 use serde::{Deserialize, Serialize};
 
@@ -122,34 +121,11 @@ pub fn scan_page(doc: &Doc, page: i64, map: &[StyleMap], find: &dyn Fn(&str) -> 
     out
 }
 
-/// Swaps all swappable devices on a page. The devices are looked up again after each
-/// swap (the object numbers shift). Returns (swapped, errors).
-pub fn apply_page(s: &mut Session, page: i64, map: &[StyleMap], find: &dyn Fn(&str) -> Option<SymbolFile>) -> (usize, Vec<String>) {
-    let mut done = 0;
-    let mut errors = Vec::new();
-    // Geräte, deren Tausch abgelehnt wurde, über ihren Einfügepunkt merken
-    let mut refused: Vec<[f64; 2]> = Vec::new();
-    let limit = s.doc(page).map(|d| d.groups().len()).unwrap_or(0) + 1;
-    for _ in 0..limit {
-        let Some(doc) = s.doc(page) else { break };
-        let next = scan_page(doc, page, map, find).into_iter().find(|h| h.skip.is_none() && !refused.iter().any(|p| (p[0] - h.at[0]).abs() < 0.01 && (p[1] - h.at[1]).abs() < 0.01));
-        let Some(h) = next else { break };
-        let Some(new) = find(&h.to) else { break };
-        match s.swap_symbol(page, h.obj, &new) {
-            Ok(_) => done += 1,
-            Err(e) => {
-                errors.push(format!("{} ({}): {e}", if h.tag.is_empty() { h.from.clone() } else { h.tag.clone() }, h.to));
-                refused.push(h.at);
-            }
-        }
-    }
-    (done, errors)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::testutil;
+    use kxewf::session::Session;
     use kxewf::symwrite::{spec_from_file, symbol_bytes};
 
     /// Box variant of a library symbol: same pins, new graphics.
@@ -173,36 +149,6 @@ mod tests {
     }
 
     #[test]
-    fn motor_becomes_a_box_and_keeps_its_wires() {
-        let ((_b, dir), lib) = (testutil::setup_a3("symstyle"), testutil::library());
-        let mut s = Session::open(&dir).unwrap();
-        s.ensure_loaded(11).unwrap();
-        let old = SymbolFile::load(&lib.find("ETM017").expect("Motor in der Bibliothek")).unwrap();
-        let new = boxed(&old, "FAM101", None);
-        let find = |id: &str| if id == "FAM101" { Some(new.clone()) } else { lib.find(id).and_then(|p| SymbolFile::load(&p).ok()) };
-        let map = vec![StyleMap { from: "ETM017".into(), to: "FAM101".into() }];
-        let hits = scan_page(s.doc(11).unwrap(), 11, &map, &find);
-        assert!(!hits.is_empty(), "Blatt 11 hat einen Motor ETM017");
-        assert!(hits.iter().all(|h| h.skip.is_none()), "{hits:#?}");
-        let tags: Vec<String> = hits.iter().map(|h| h.tag.clone()).collect();
-        let open_before = s.check_connections().unwrap().len();
-        let (n, err) = apply_page(&mut s, 11, &map, &find);
-        assert_eq!((n, err.len()), (hits.len(), 0), "{err:?}");
-        // nichts mehr im alten Stil, Kennzeichen und Verbindungen wie vorher
-        let doc = s.doc(11).unwrap();
-        assert!(scan_page(doc, 11, &map, &find).is_empty());
-        let now: Vec<String> = {
-            let (m, x) = kxewf::model::read(doc);
-            m.devices.iter().filter(|d| placed_id(doc, x.device(d.id).and_then(|e| e.ext)).as_deref() == Some("FAM101")).map(|d| d.tag()).collect()
-        };
-        assert_eq!(now.len(), tags.len());
-        for t in &tags {
-            assert!(now.contains(t), "Kennzeichen {t} fehlt nach dem Tausch: {now:?}");
-        }
-        assert_eq!(s.check_connections().unwrap().len(), open_before, "keine neuen Befunde (keine offenen Leitungen)");
-    }
-
-    #[test]
     fn different_pins_are_not_swapped() {
         let ((_b, dir), lib) = (testutil::setup_a3("symstyle-pins"), testutil::library());
         let mut s = Session::open(&dir).unwrap();
@@ -213,36 +159,9 @@ mod tests {
         let map = vec![StyleMap { from: "etm017".into(), to: "FAM102".into() }];
         let hits = scan_page(s.doc(11).unwrap(), 11, &map, &find);
         assert!(!hits.is_empty() && hits.iter().all(|h| matches!(h.skip, Some(Skip::Pins(_)))), "{hits:#?}");
-        let (n, _) = apply_page(&mut s, 11, &map, &find);
-        assert_eq!(n, 0);
         // fehlendes Symbol
         let none = |_: &str| None;
         assert!(scan_page(s.doc(11).unwrap(), 11, &map, &none).iter().all(|h| h.skip == Some(Skip::Missing)));
-    }
-
-    #[test]
-    fn standard_reports_and_fixes_the_old_style() {
-        use crate::standard::drawing::{apply_fixes_with, check_with, Standard, StdFix, StdRule};
-        let ((_b, dir), lib) = (testutil::setup_a3("symstyle-std"), testutil::library());
-        let mut s = Session::open(&dir).unwrap();
-        for (n, _) in s.page_list() {
-            s.ensure_loaded(n).unwrap();
-        }
-        let old = SymbolFile::load(&lib.find("ETM017").unwrap()).unwrap();
-        let new = boxed(&old, "FAM101", None);
-        let find = |id: &str| if id == "FAM101" { Some(new.clone()) } else { lib.find(id).and_then(|p| SymbolFile::load(&p).ok()) };
-        let std = Standard { check_texts: false, symbol_map: vec![StyleMap { from: "ETM017".into(), to: "FAM101".into() }], ..Default::default() };
-        let f = check_with(&std, &s, &find);
-        let sym: Vec<_> = f.iter().filter(|x| x.rule == StdRule::Symbol).collect();
-        assert!(!sym.is_empty() && sym.iter().all(|x| matches!(x.fix, Some(StdFix::SymbolStyle { .. }))), "{f:#?}");
-        assert!(sym[0].text.contains("ETM017 → FAM101"));
-        let fixes: Vec<StdFix> = sym.iter().filter_map(|x| x.fix.clone()).collect();
-        s.router = Some(std::sync::Arc::new(crate::wiring::follow::Straight));
-        let (n, err) = apply_fixes_with(&mut s, &fixes, false, &find).unwrap();
-        assert!(n > 0 && err.is_empty(), "{err:?}");
-        assert!(check_with(&std, &s, &find).iter().all(|x| x.rule != StdRule::Symbol));
-        // ohne Zuordnung keine Befunde
-        assert!(check_with(&Standard::default(), &s, &find).iter().all(|x| x.rule != StdRule::Symbol));
     }
 
     #[test]

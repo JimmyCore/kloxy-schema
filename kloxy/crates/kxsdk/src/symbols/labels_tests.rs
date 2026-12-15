@@ -4,6 +4,13 @@ use super::*;
 use crate::testutil::{sample, vendor};
 use kxewf::library::{Library, SymbolFile};
 use kxewf::session::chantext::AksRule;
+use kxewf::session::Session;
+
+/// The label check of an EWF session.
+fn label_report(s: &Session, pot: &Potentials, chan: &ChanReport, templates: &[LabelTemplate], articles: &[Article]) -> LabelReport {
+    let texts = s.sym_texts();
+    label_report_with(&LabelSources { store: s, texts: &texts, pot, chan, templates, articles, prinzip: &|_| String::new() })
+}
 
 fn report(s: &mut Session, t: &[LabelTemplate]) -> LabelReport {
     let pot = s.potentials().unwrap();

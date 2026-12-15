@@ -4,6 +4,15 @@ use super::*;
 use crate::principle::media::{style, MEDIA};
 use crate::testutil::{sample, setup_a3, vendor};
 use kxewf::library::{Library, SymbolFile};
+use kxewf::session::Session;
+
+/// The pipe network of a page of an EWF session.
+fn build(s: &Session, page: i64, media: &MediaTable, ports: &PortTable, find: &dyn Fn(&str) -> Option<SymbolFile>) -> PGraph {
+    match s.model(page) {
+        Some(m) => build_from(page, &m, &s.devices(), &s.appearances(page), media, ports, find),
+        None => PGraph { page, ..Default::default() },
+    }
+}
 
 fn medium(name: &str) -> kxewf::style::Style {
     style(MEDIA.iter().find(|m| m.name == name).unwrap())

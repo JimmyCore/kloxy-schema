@@ -6,7 +6,8 @@ use kxadapter::ewf::{open_twin, reread, write_back, WriteBack};
 use kxmodel::edit::{Book, Edit, SheetEdit, Store, Wires};
 use kxmodel::{CardRec, PlacementId, PlcRecord, Signal, StationRec, UseRec};
 use kxmodel::{Class, Role};
-use kxsdk::project::sidecar::{schema_path, sidecar_path, KProject};
+use kxadapter::ewf::companions::schema_path;
+use kxsdk::project::sidecar::{sidecar_path, KProject};
 
 /// A record about two placements of the sample (a station's CPU and a card), which the twin and the EWF project number alike.
 fn record(name: &str, (cpu, card): (PlacementId, PlacementId)) -> PlcRecord {

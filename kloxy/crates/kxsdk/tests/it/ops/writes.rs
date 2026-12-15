@@ -54,7 +54,7 @@ fn a_wire_with_the_wire_style_or_a_thin_style_is_drawn_like_the_session_does() {
     let styles = [None, Some(default_line_style()), Some(thin)];
     for (n, st) in styles.iter().enumerate() {
         let (p, q) = ([o[0], o[1] + 20.0 * n as f64], [o[0] + 100.0, o[1] + 20.0 * n as f64]);
-        assert!(ops::add_wire(&mut a, PAGE, p, q, st.as_ref()).is_some());
+        assert!(!ops::add_wires(&mut a, PAGE, &[(p, q)], st.as_ref(), true).is_empty());
         b.add_wire(PAGE, p, q, &st.clone().unwrap_or_else(default_line_style));
     }
     assert_eq!(bytes(&a), bytes(&b));

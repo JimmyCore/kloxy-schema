@@ -79,7 +79,7 @@ pub(super) fn save(ewf: &Path, s: &Session, plant: PlantModel) -> Result<bool, S
     let mut kp = match KProject::load(&path) {
         Some(kp) => kp,
         None if plant.is_empty() => return Ok(false),
-        None => KProject::defaults(s, s.page_nums().first().copied().unwrap_or(0)),
+        None => super::companions::default_project_file(s, s.page_nums().first().copied().unwrap_or(0)),
     };
     if kp.plant == plant {
         return Ok(false);

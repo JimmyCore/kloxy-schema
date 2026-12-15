@@ -14,6 +14,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
 
 mod adapter;
+pub mod companions;
 mod form;
 mod loss;
 mod plant;
@@ -479,7 +480,7 @@ fn project_name(s: &Session) -> String {
 
 /// The whole project in the kloxy format, with the project records of the project file next to it. Every sheet is read.
 pub fn to_kloxy(s: &mut Session) -> Converted {
-    let kp = kxsdk::project::sidecar::schema_path(s).and_then(|p| kxsdk::project::sidecar::KProject::load(&kxsdk::project::sidecar::sidecar_path(&p)));
+    let kp = companions::plant_file(s);
     to_kloxy_with(s, kp.as_ref())
 }
 
@@ -683,7 +684,7 @@ pub fn open_kxs(dir: &Path, lookup: Option<kxewf::session::SymbolLookupFn>) -> R
 
 /// Converts the project and writes it as a `.kxs` folder at `dir`, which must not exist yet.
 pub fn write_kxs(s: &mut Session, dir: &Path) -> Result<Report, String> {
-    let kp = kxsdk::project::sidecar::schema_path(s).and_then(|p| kxsdk::project::sidecar::KProject::load(&kxsdk::project::sidecar::sidecar_path(&p)));
+    let kp = companions::plant_file(s);
     write_kxs_with(s, kp.as_ref(), dir)
 }
 

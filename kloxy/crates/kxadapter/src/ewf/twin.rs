@@ -250,7 +250,7 @@ pub(super) fn open_session(ewf: &Path, lookup: Option<SymbolLookupFn>) -> Result
     for n in s.page_nums() {
         s.ensure_loaded(n).map_err(|e| format!("Blatt {n}: {e}"))?;
     }
-    s.apply_lock_keys(&kxsdk::editing::locks::load_from(&s).pages);
+    s.apply_lock_keys(&super::companions::load_locks(&s).pages);
     Ok(s)
 }
 
@@ -338,7 +338,7 @@ pub fn write_back_with(project: &mut Project, link: &mut EwfLink, lookup: Option
             s.mark_backed_up();
         }
         s.save().map_err(|e| format!("Das EWF-Schema liess sich nicht speichern: {e}"))?;
-        kxsdk::editing::locks::save_from(&s).map_err(|e| format!("Die Sperren liessen sich nicht speichern: {e}"))?;
+        super::companions::save_locks(&s).map_err(|e| format!("Die Sperren liessen sich nicht speichern: {e}"))?;
         link.backed_up = true;
         // saving renumbers what EWF numbers by its place in the file
         let mut fresh = open_session(&ewf, lookup)?;

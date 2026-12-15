@@ -195,7 +195,8 @@ fn a_device_moved_in_macschema_is_taken_over_when_the_project_opens() {
 
 /// The EWF project edited the way MacSchema would: a text logo and a row in its sidecar.
 fn logo_in_macschema(ewf: &Path, name: &str) {
-    use kxsdk::project::sidecar::{schema_path, sidecar_path, Attribute, KProject, Target};
+    use kxadapter::ewf::companions::schema_path;
+    use kxsdk::project::sidecar::{sidecar_path, Attribute, KProject, Target};
     let mut s = Session::open(ewf).unwrap();
     assert!(s.set_text_logo(&kxewf::session::TextLogo { lines: vec![name.into()], size: 22.0, bold: true }));
     s.save().unwrap();
@@ -241,9 +242,10 @@ fn a_logo_set_in_macschema_and_in_kloxy_stays_the_one_of_kloxy_and_is_named() {
 
 /// The project file of the EWF project edited the way MacSchema would, and its numbering kind switched off.
 fn settings_in_macschema(ewf: &Path) {
-    use kxsdk::project::sidecar::{schema_path, sidecar_path, KProject};
+    use kxadapter::ewf::companions::schema_path;
+    use kxsdk::project::sidecar::{sidecar_path, KProject};
     let mut s = Session::open(ewf).unwrap();
-    assert!(kxsdk::pathtags::set_mode(&mut s, "knn"));
+    assert!(kxadapter::ewf::companions::set_mode(&mut s, "knn"));
     s.save().unwrap();
     let path = sidecar_path(&schema_path(&s).unwrap());
     let mut kp = KProject::load(&path).unwrap_or_default();
@@ -410,7 +412,7 @@ fn a_lock_set_on_the_twin_is_there_when_the_ewf_project_opens_directly_and_goes_
     // the EWF project read directly has the device locked, as a person would see it there
     let mut plain = Session::open(p.path()).unwrap();
     plain.ensure_loaded(PAGE).unwrap();
-    plain.apply_lock_keys(&kxsdk::editing::locks::load_from(&plain).pages);
+    plain.apply_lock_keys(&kxadapter::ewf::companions::load_locks(&plain).pages);
     let held = plain.model(PAGE).unwrap().user_locked.clone();
     assert_eq!(held.len(), locked);
     assert!(held.contains(&id));
