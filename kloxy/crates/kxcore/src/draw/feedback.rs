@@ -64,7 +64,7 @@ fn form_field_kloxy(w: &mut Workspace, num: i64, key: &str, value: &str) -> crat
     let patch = match key {
         "Pge_tit_0" => kxplant::structure::PagePatch { title: Some(value.to_string()), ..Default::default() },
         "Pge_idx" => kxplant::structure::PagePatch { idx: Some(value.to_string()), ..Default::default() },
-        _ => return out(w, false, "Das lässt sich in einem kloxy-Projekt bisher nur für den Titel und den Index ändern.", vec![]),
+        _ => return out(w, false, "Das lässt sich in einem kloxy-Schema bisher nur für den Titel und den Index ändern.", vec![]),
     };
     let done = w.doc.edit(num, |s| {
         let sheet = s.open_sheet(num).ok_or_else(|| EditError::Refused(format!("Blatt {num} gibt es nicht.")))?;

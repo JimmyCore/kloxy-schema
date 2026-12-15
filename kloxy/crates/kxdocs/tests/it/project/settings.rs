@@ -43,7 +43,7 @@ fn targets_in_the_project_header_need_a_project_and_one_of_three_texts() {
     let a = |t: Target| vec![Attribute { label: "X".into(), value: String::new(), target: t }];
     assert!(pd::check_targets(true, &a(Target::Header(2))).is_ok());
     assert!(pd::check_targets(true, &a(Target::Header(3))).unwrap_err().contains("nur drei"));
-    assert!(pd::check_targets(false, &a(Target::Header(0))).unwrap_err().contains("nur in Projekten"));
+    assert!(pd::check_targets(false, &a(Target::Header(0))).unwrap_err().contains("nur in einem Schema, nicht im Einzelblatt"));
     assert!(pd::check_targets(false, &a(Target::None)).is_ok());
 }
 

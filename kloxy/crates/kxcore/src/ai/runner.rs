@@ -103,7 +103,7 @@ impl Workspace {
             };
             let s = &mut self.ai.sessions[i];
             match checked {
-                None => s.push(Who::System, "Kein Projekt geöffnet. Der Prüfer arbeitet auf Projekten.", vec![]),
+                None => s.push(Who::System, "Kein Schema geöffnet. Der Prüfer arbeitet auf einem Schema.", vec![]),
                 Some((pages, findings)) => {
                     if findings.is_empty() {
                         s.push(Who::Agent, format!("{pages} Blätter geprüft. Keine Auffälligkeiten."), vec![]);

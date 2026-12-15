@@ -161,7 +161,7 @@ fn what_ewf_cannot_keep_is_named_in_the_save_message() {
     let term = w.doc.kloxy.as_mut().unwrap().folder.data.placements.iter_mut().find(|x| x.terminal.is_some()).expect("a terminal");
     term.terminal = Some(kxkxp::file::Known { value: kxkxp::file::TerminalKind::Fuse, origin: kxkxp::file::Origin::Set });
     let out = kxcore::exec(&mut w, "file.save");
-    assert!(out.ok && out.message.contains("Im EWF-Projekt fehlen 1 Angaben"), "{}", out.message);
+    assert!(out.ok && out.message.contains("Im EWF-Schema fehlen 1 Angaben"), "{}", out.message);
 }
 
 #[test]

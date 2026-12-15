@@ -84,7 +84,7 @@ pub fn rename_preview(w: &Workspace, id: u32, num: Option<String>, name: Option<
         edits: vec![],
         summary: String::new(),
     };
-    let (Some(s), Some(plant)) = (w.doc.store(), w.doc.plant_model()) else { return blank("Umbenennen geht nur in einem Projekt.".into()) };
+    let (Some(s), Some(plant)) = (w.doc.store(), w.doc.plant_model()) else { return blank("Umbenennen geht nur in einem Schema.".into()) };
     let Some(a) = plant.get(id) else { return blank("Das Aggregat gibt es nicht (mehr).".into()) };
     // a name counts only if it differs: else the titles keep their names
     let new_name = name.filter(|n| n.split_whitespace().collect::<Vec<_>>().join(" ") != a.name);

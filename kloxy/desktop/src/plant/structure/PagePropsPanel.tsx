@@ -59,7 +59,7 @@ export function PagePropsPanel() {
       onClose={closePanel}
       footer={
         <>
-          <Btn onClick={() => void savePageTemplate(num)} title="Das Blatt als eigenständiges Dokument sichern, z. B. als Vorlage für neue Blätter">Als Vorlage sichern …</Btn>
+          <Btn onClick={() => void savePageTemplate(num)} title="Das Blatt als eigenständiges Dokument sichern, z. B. als Blattvorlage für neue Blätter">Als Blattvorlage sichern …</Btn>
           <span style={{ flex: 1 }} />
           <Btn onClick={closePanel}>Abbrechen</Btn>
           <Btn primary disabled={busy || !p || !(changed || kindChanged) || !title.trim()} onClick={() => void go()}>Übernehmen</Btn>

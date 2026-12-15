@@ -108,7 +108,7 @@ fn rule_of(args: &[(String, String)]) -> Result<Rule, String> {
 
 /// `proj.folders`: maintain the folders of the pages (see the module head). Acts only on the file next to the schematic.
 pub fn folders_cmd(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
-    let Some(file) = w.doc.folders_file() else { return out(w, false, "Ordner für Blätter gibt es nur in Projekten.", vec![]) };
+    let Some(file) = w.doc.folders_file() else { return out(w, false, "Ordner für Blätter gibt es nur in einem Schema, nicht im Einzelblatt.", vec![]) };
     let args = parse_args(arg);
     let action = get(&args, &["aktion", "action"]).or_else(|| crate::base::args::bare(&args)).unwrap_or("").to_lowercase();
     let id = get(&args, &["id", "ordner"]).and_then(|v| v.trim().parse::<u64>().ok());

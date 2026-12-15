@@ -61,7 +61,7 @@ pub struct CommandSpec {
 }
 
 /// The answer of a command that still needs the EWF session, on a kloxy project.
-pub const EWF_ONLY: &str = "Das geht bisher nur bei EWF-Projekten, bei kloxy-Projekten noch nicht.";
+pub const EWF_ONLY: &str = "Das geht bisher nur bei EWF-Schemas, bei kloxy-Schemas noch nicht.";
 
 /// A command the AI may call with `run_command`. Never file, export, delete or settings commands.
 #[derive(Clone, Copy, Debug, Serialize)]

@@ -60,9 +60,9 @@ fn collect(dir: &Path, out: &mut Vec<PathBuf>) {
 /// The German report of a conversion.
 fn report(c: &Converted) -> String {
     if c.done.is_empty() && c.kept.is_empty() && c.failed.is_empty() {
-        return "Keine Vorlagen im Firmenordner.".into();
+        return "Keine Blattvorlagen im Firmenordner.".into();
     }
-    let mut parts = vec![format!("{} Vorlage(n) umgewandelt", c.done.len())];
+    let mut parts = vec![format!("{} Blattvorlage(n) umgewandelt", c.done.len())];
     if !c.kept.is_empty() {
         parts.push(format!("{} schon im kloxy-Format", c.kept.len()));
     }

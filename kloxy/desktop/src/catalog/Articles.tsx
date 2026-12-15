@@ -130,7 +130,7 @@ export function ArticlesTab() {
   const fromProject = () =>
     act(async () => {
       const n = await art.takeProject();
-      store.set({ message: n ? `${n} Typen des Projekts als Artikel übernommen.` : "Alle Typen des Projekts stehen schon im Artikelstamm." });
+      store.set({ message: n ? `${n} Typen des Schemas als Artikel übernommen.` : "Alle Typen des Schemas stehen schon im Artikelstamm." });
       setTick((x) => x + 1);
     });
 
@@ -205,7 +205,7 @@ export function ArticlesTab() {
         ) : (
           <>
             <button type="button" className="sg-btn" disabled={busy || table?.read_only} onClick={() => setAdding({ maker: "", typ: "" })}>Neu</button>
-            <button type="button" className="sg-btn" disabled={busy || !project || table?.read_only} title="Typen der Schemas, die der Artikelstamm noch nicht kennt, als Artikel übernehmen" onClick={() => void fromProject()}>Aus Projekt</button>
+            <button type="button" className="sg-btn" disabled={busy || !project || table?.read_only} title="Typen der Schemas, die der Artikelstamm noch nicht kennt, als Artikel übernehmen" onClick={() => void fromProject()}>Aus Schema</button>
             <button type="button" className="sg-btn" disabled={busy || table?.read_only} title="Preisliste oder Herstellerdaten: Excel, CSV, BMEcat" onClick={() => setImporting(true)}>Einlesen …</button>
             <button type="button" className="sg-btn" disabled={busy || !count("katalog")} title="Excel, CSV oder BMEcat" onClick={() => void exportIt()}>Ausgeben …</button>
             <span className="ls-sep" />
@@ -223,7 +223,7 @@ export function ArticlesTab() {
               className="sg-btn"
               style={del ? { color: "var(--danger)" } : undefined}
               disabled={busy || !selItem || selItem.origin !== "katalog" || table?.read_only}
-              title={selItem?.origin === "artikeldaten" ? "Artikeldaten des Herstellers lassen sich nicht löschen" : "Artikel aus dem Katalog löschen; im Projekt verwendete werden abgekündigt"}
+              title={selItem?.origin === "artikeldaten" ? "Artikeldaten des Herstellers lassen sich nicht löschen" : "Artikel aus dem Katalog löschen; im Schema verwendete werden abgekündigt"}
               onClick={() => void remove()}
             >
               {!del ? "Löschen" : del.action === "abkuendigen" ? "Abkündigen" : "Wirklich löschen"}
@@ -231,7 +231,7 @@ export function ArticlesTab() {
           </>
         )}
         <span className="ls-err" title={err}>
-          {err || (del ? (del.action === "abkuendigen" ? `${del.typ}: im Projekt ${del.used}× verwendet, wird abgekündigt` : `${del.maker} ${del.typ} endgültig löschen?`) : table?.read_only ? "Katalog nicht erreichbar: lokale Kopie, nur lesen" : "")}
+          {err || (del ? (del.action === "abkuendigen" ? `${del.typ}: im Schema ${del.used}× verwendet, wird abgekündigt` : `${del.maker} ${del.typ} endgültig löschen?`) : table?.read_only ? "Katalog nicht erreichbar: lokale Kopie, nur lesen" : "")}
         </span>
         <input className="sg-input ls-search" value={q} placeholder="Suchen" aria-label="Artikel suchen" onChange={(e) => setQ(e.target.value)} />
       </div>
@@ -277,7 +277,7 @@ export function ArticlesTab() {
               })}
               {shown.length === 0 && (
                 <tr>
-                  <td colSpan={COLS.length} className="sg-muted">{items.length ? "Nichts gefunden" : "Noch keine Artikel. Eine Preisliste einlesen oder die Typen des Projekts übernehmen."}</td>
+                  <td colSpan={COLS.length} className="sg-muted">{items.length ? "Nichts gefunden" : "Noch keine Artikel. Eine Preisliste einlesen oder die Typen des Schemas übernehmen."}</td>
                 </tr>
               )}
               {shown.length > SHOWN && (

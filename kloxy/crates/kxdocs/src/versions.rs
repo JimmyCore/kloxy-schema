@@ -217,7 +217,7 @@ impl VerInfo {
     }
 }
 
-pub const NOT_A_PROJECT: &str = "Versionen gibt es nur in Projekten (.ewf).";
+pub const NOT_A_PROJECT: &str = "Versionen gibt es nur in einem Schema, nicht im Einzelblatt.";
 
 /// File name → content.
 pub type Files = BTreeMap<String, Vec<u8>>;

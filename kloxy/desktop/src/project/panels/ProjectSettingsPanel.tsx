@@ -41,7 +41,7 @@ export function ProjectSettingsPanel() {
     <Win
       title="Projekt-Einstellungen"
       width={520}
-      hint={note || (v && !v.is_project ? "Die Einstellungen stehen im Projekt (main.ewm); ein Einzelblatt hat keine." : undefined)}
+      hint={note || (v && !v.is_project ? "Die Einstellungen stehen im Schema (main.ewm); ein Einzelblatt hat keine." : undefined)}
       error={err}
       onClose={closePanel}
       footer={

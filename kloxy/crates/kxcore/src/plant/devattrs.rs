@@ -30,7 +30,7 @@ impl Document {
         if self.session.is_none() {
             return self.edit_kloxy(page, false, |k| k.set_device_attrs(device, attrs)).map(|e| e.value);
         }
-        let Some(kp) = self.kp.as_ref() else { return Err(EditError::Refused("Das gibt es nur in Projekten.".into())) };
+        let Some(kp) = self.kp.as_ref() else { return Err(EditError::Refused("Das gibt es nur in einem Schema, nicht im Einzelblatt.".into())) };
         if kp.attrs_of(device) == *attrs {
             return Ok(false);
         }

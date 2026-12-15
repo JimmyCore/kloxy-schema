@@ -89,7 +89,7 @@ pub(crate) fn facts_of(kp: Option<&kxsdk::project::sidecar::KProject>, devs: &De
 pub(super) fn set_option(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     let Some((dev, tag)) = selected_register_device(w) else { return failed(w, "Kein Gerät mit Kennzeichen gewählt.") };
     if !w.doc.has_project() {
-        return failed(w, "Das gibt es nur in Projekten.");
+        return failed(w, "Das gibt es nur in einem Schema, nicht im Einzelblatt.");
     }
     let mut words = arg.unwrap_or("").split_whitespace();
     let key = words.next().unwrap_or("").to_string();
@@ -142,7 +142,7 @@ pub(crate) fn effective_type(w: &Workspace, devs: &Devices, dev: DeviceId) -> (O
 pub(super) fn set_addon(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     let Some((dev, tag)) = selected_register_device(w) else { return failed(w, "Kein Gerät mit Kennzeichen gewählt.") };
     if !w.doc.has_project() {
-        return failed(w, "Das gibt es nur in Projekten.");
+        return failed(w, "Das gibt es nur in einem Schema, nicht im Einzelblatt.");
     }
     let text = arg.unwrap_or("").trim();
     let (typ, remove) = match text.rsplit_once(char::is_whitespace) {
@@ -187,7 +187,7 @@ pub(super) fn set_addon(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
 pub(super) fn set_seat(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     let Some((card, tag)) = selected_register_device(w) else { return failed(w, "Kein Gerät mit Kennzeichen gewählt.") };
     if !w.doc.has_project() {
-        return failed(w, "Das gibt es nur in Projekten.");
+        return failed(w, "Das gibt es nur in einem Schema, nicht im Einzelblatt.");
     }
     let label = shown(&tag);
     let text = arg.unwrap_or("").trim();

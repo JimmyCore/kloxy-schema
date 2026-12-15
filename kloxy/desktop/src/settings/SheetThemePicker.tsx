@@ -1,4 +1,4 @@
-// Wahl der Blatt-Vorlage in den Einstellungen: Kacheln mit einem Mini-Bild aus den Farben der Vorlage. Ein Klick gilt sofort
+// Wahl der Blatt-Design in den Einstellungen: Kacheln mit einem Mini-Bild aus den Farben der Vorlage. Ein Klick gilt sofort
 // (Live-Vorschau im Blatt hinter dem Fenster); die Wahl wird im Browserspeicher abgelegt (sheet/sheetThemeStore.ts).
 
 import { useEffect, useRef } from "react";
@@ -40,7 +40,7 @@ export function SheetThemePicker() {
   const autoDark = useUi((s) => s.paperDark);
   const cur = effectiveTheme(pref, autoDark).id;
   return (
-    <div role="radiogroup" aria-label="Blatt-Vorlage" style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 10, padding: "0 var(--form-pad)" }}>
+    <div role="radiogroup" aria-label="Blatt-Design" style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 10, padding: "0 var(--form-pad)" }}>
       {SHEET_THEMES.map((t) => (
         <Tile key={t.id} def={t} selected={t.id === cur} major={pref.major} glow={pref.glow} />
       ))}

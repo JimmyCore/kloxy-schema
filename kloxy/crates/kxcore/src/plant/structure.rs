@@ -167,7 +167,7 @@ impl Document {
         if let Some(dir) = target.parent().filter(|p| !p.as_os_str().is_empty() && !p.is_dir()) {
             return Err(format!("Der Ordner {} gibt es nicht.", dir.display()));
         }
-        s.save_page_as_template(num, &target).map_err(|e| format!("Vorlage konnte nicht gesichert werden: {e}"))?;
+        s.save_page_as_template(num, &target).map_err(|e| format!("Blattvorlage konnte nicht gesichert werden: {e}"))?;
         Ok(target)
     }
 
@@ -266,7 +266,7 @@ impl Document {
     pub(crate) fn guard_project(&self) -> Result<(), String> {
         self.guard()?;
         if self.session.as_ref().is_some_and(|s| s.project().is_none()) {
-            return Err("Anlagen und Orte gibt es nur in Projekten (.ewf), nicht im Einzelblatt.".into());
+            return Err("Anlagen und Orte gibt es nur in einem Schema, nicht im Einzelblatt.".into());
         }
         Ok(())
     }
@@ -498,9 +498,9 @@ pub fn sheet_template_cmd(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
         if file.exists() {
             return out(w, false, "Die Datei gibt es schon; sie wird nicht überschrieben.", vec![]);
         }
-        let saved = w.doc.sheet_template(num).and_then(|t| t.save(&file).map_err(|e| format!("Vorlage konnte nicht gesichert werden: {e}")));
+        let saved = w.doc.sheet_template(num).and_then(|t| t.save(&file).map_err(|e| format!("Blattvorlage konnte nicht gesichert werden: {e}")));
         return match saved {
-            Ok(()) => out(w, true, format!("Blatt {num} als Vorlage gesichert: {}", file.display()), vec![]),
+            Ok(()) => out(w, true, format!("Blatt {num} als Blattvorlage gesichert: {}", file.display()), vec![]),
             Err(e) => out(w, false, e, vec![]),
         };
     }
@@ -509,7 +509,7 @@ pub fn sheet_template_cmd(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
         return out(w, false, "Die Datei gibt es schon; sie wird nicht überschrieben.", vec![]);
     }
     match w.doc.save_template(num, Path::new(&path)) {
-        Ok(p) => out(w, true, format!("Blatt {num} als Vorlage gesichert: {}", p.display()), vec![]),
+        Ok(p) => out(w, true, format!("Blatt {num} als Blattvorlage gesichert: {}", p.display()), vec![]),
         Err(e) => out(w, false, e, vec![]),
     }
 }

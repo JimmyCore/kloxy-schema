@@ -214,8 +214,8 @@ switch!(
     sheet.work_on_kloxy,
     Experte,
     true,
-    "EWF-Projekte als kloxy-Zwilling öffnen",
-    "Ein EWF-Projekt öffnet als kloxy-Projekt neben ihm; Speichern schreibt das EWF-Projekt zurück",
+    "EWF-Schemas als kloxy-Zwilling öffnen",
+    "Ein EWF-Schema öffnet als kloxy-Schema neben ihm; Speichern schreibt das EWF-Schema zurück",
     ["Zwilling", "Twin", "kloxy"],
     ["kloxy", "mitkloxy"]
 );
@@ -234,7 +234,7 @@ macro_rules! path {
 }
 
 path!(PATHS_FORMS_DIR, "paths.forms_dir", forms_dir, Experte, "Ordner der Formulare", "Leer: Ordner «Formulare» neben der Symbolbibliothek", ["Formulare", "Rahmen"], ["formulare"]);
-path!(PATHS_TEMPLATE_PROJECT, "paths.template_project", template_project, Experte, "Vorlageprojekt", "Projekt, aus dem neue Projekte entstehen", ["Vorlage", "Template"], ["vorlage"]);
+path!(PATHS_TEMPLATE_PROJECT, "paths.template_project", template_project, Experte, "Schemavorlage", "Schema, aus dem neue Schemas entstehen", ["Vorlage", "Template"], ["vorlage"]);
 path!(
     PATHS_ARTICLES_DIR,
     "paths.articles_dir",

@@ -325,7 +325,7 @@ function SheetsTable({ ov, busy, rebuild }: { ov: ListOverview | null; busy: boo
           <th style={{ width: 180 }}>Liste</th>
           <th style={{ width: 120 }}>
             Zeilen
-            <button type="button" className="sg-btn lt-th-btn" disabled={busy} title="Zeilen aller Listenblätter dem Projekt folgen lassen" onClick={rebuild}>Aufbauen</button>
+            <button type="button" className="sg-btn lt-th-btn" disabled={busy} title="Zeilen aller Listenblätter dem Schema folgen lassen" onClick={rebuild}>Aufbauen</button>
           </th>
         </tr>
       </thead>

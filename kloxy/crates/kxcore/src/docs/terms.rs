@@ -147,7 +147,7 @@ fn term_plan_kloxy(w: &mut Workspace) -> CommandOut {
     if !w.twin_plan_due() {
         return out(w, true, "Klemmenplan ist schon aktuell.", vec![]);
     }
-    out(w, true, "Klemmenplan wird beim Speichern ins EWF-Projekt neu aufgebaut.", vec![])
+    out(w, true, "Klemmenplan wird beim Speichern ins EWF-Schema neu aufgebaut.", vec![])
 }
 
 /// `term.breaks` (Abbruchstellen): assigns the references of the breaks (counterparts of the same potential) anew. No argument.

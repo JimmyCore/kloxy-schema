@@ -55,7 +55,7 @@ fn a_kloxy_folder_of_that_name_that_is_no_twin_is_left_alone() {
     std::fs::create_dir_all(&kxs).unwrap();
     std::fs::write(kxs.join("project.json"), "{}").unwrap();
     let e = open_twin(p.path(), None).err().expect("refused");
-    assert!(e.contains("gehört nicht zu diesem EWF-Projekt"), "{e}");
+    assert!(e.contains("gehört nicht zu diesem EWF-Schema"), "{e}");
     assert_eq!(std::fs::read_dir(&kxs).unwrap().count(), 1, "nothing was added to it");
     // a link of another project does not make it a twin either
     let other = kxtest::Projekt::mehrzweckhalle("twin-other");

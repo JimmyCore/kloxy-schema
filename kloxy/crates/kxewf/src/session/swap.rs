@@ -45,7 +45,7 @@ impl Session {
     /// Returns the ids of the objects of the new device.
     pub fn swap_symbol(&mut self, num: i64, id: kxmodel::ElementId, new: &SymbolFile) -> Result<Vec<kxmodel::ElementId>, String> {
         if self.project().is_none() {
-            return Err("Symbol tauschen gibt es nur in Projekten (.ewf).".into());
+            return Err("Symbol tauschen gibt es nur in einem Schema, nicht im Einzelblatt.".into());
         }
         self.ensure_loaded(num).map_err(|e| e.to_string())?;
         let doc = self.doc(num).ok_or("Blatt nicht geladen")?;
@@ -183,7 +183,7 @@ impl Session {
     /// the error says why. Returns the ids of the new objects.
     pub fn restyle_symbol(&mut self, num: i64, id: kxmodel::ElementId, new: &SymbolFile) -> Result<Vec<kxmodel::ElementId>, String> {
         if self.project().is_none() {
-            return Err("Symbole umstellen gibt es nur in Projekten (.ewf).".into());
+            return Err("Symbole umstellen gibt es nur in einem Schema, nicht im Einzelblatt.".into());
         }
         self.ensure_loaded(num).map_err(|e| e.to_string())?;
         let doc = self.doc(num).ok_or("Blatt nicht geladen")?;

@@ -207,7 +207,7 @@ export const sym = {
   template: (key: string, letter: string) => invoke<SymDraw>("sym_template", { key, letter }),
   /** Number of devices in the open project with this symbol */
   uses: (id: string) => invoke<number>("sym_uses", { id }),
-  /** Devices in the open project with this symbol, by sheet ("Im Projekt suchen") */
+  /** Devices in the open project with this symbol, by sheet ("Im Schema suchen") */
   devices: (id: string) => invoke<SymUse[]>("sym_devices", { id }),
   /** Roles for which the symbol is an own version of today's symbol */
   roleOffers: (id: string) => invoke<RoleUse[]>("sym_role_offers", { id }),

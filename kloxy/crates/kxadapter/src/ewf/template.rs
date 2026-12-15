@@ -31,7 +31,7 @@ pub fn template_of(s: &mut Session, page: i64) -> Result<SheetTemplate, String> 
 /// A template page file (`.ewd`) as a sheet template.
 pub fn template_from_ewd(path: &Path) -> Result<SheetTemplate, String> {
     let mut s = Session::open(path).map_err(|e| format!("{}: {e}", path.display()))?;
-    let page = *s.page_nums().first().ok_or("Die Vorlage hat kein Blatt.")?;
+    let page = *s.page_nums().first().ok_or("Die Schemavorlage hat kein Blatt.")?;
     template_of(&mut s, page)
 }
 
@@ -88,7 +88,7 @@ pub fn template_to_ewd(t: &SheetTemplate, fallback_form: Option<&[u8]>, path: &P
         (Some(f), _) if f.format == "ewf" => f.body.chars().map(|c| c as u8).collect(),
         (Some(f), _) => return Err(format!("Das Formular «{}» ist im Format «{}», das EWF nicht liest.", f.name, f.format)),
         (None, Some(bytes)) => bytes.to_vec(),
-        (None, None) => return Err("Die Vorlage hat kein Formular und es gibt kein Firmenformular.".into()),
+        (None, None) => return Err("Die Schemavorlage hat kein Formular und es gibt kein Firmenformular.".into()),
     };
     let scratch = Scratch::new()?;
     let (blank, form_file, project) = (scratch.0.join("leer.ewf"), scratch.0.join("Formular.ewd"), scratch.0.join("Vorlage.ewf"));

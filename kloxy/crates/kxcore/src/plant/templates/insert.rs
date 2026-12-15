@@ -18,7 +18,7 @@ impl Workspace {
         let template = load(path)?;
         let name = path.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
         let placed = self.place_template(num, &template, title)?;
-        let mut message = format!("Blatt {num} aus der Vorlage „{name}“ angelegt");
+        let mut message = format!("Blatt {num} aus der Blattvorlage „{name}“ angelegt");
         if placed.renewed > 0 {
             message.push_str(&format!(", {} Gerät(e) mit neuem Kennzeichen", placed.renewed));
         }

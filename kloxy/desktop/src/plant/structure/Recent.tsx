@@ -34,7 +34,7 @@ export function RecentList({ onOpened }: { onOpened?: () => void }) {
   }, [doc]);
   const drop = (path?: string) => void structure.recentRemove(path).then(setList).catch((e) => store.set({ message: String(e) }));
   if (!list) return <Note>Wird geladen …</Note>;
-  if (list.length === 0) return <Note>Noch kein Projekt geöffnet. Hier erscheinen die letzten zwölf.</Note>;
+  if (list.length === 0) return <Note>Noch kein Schema geöffnet. Hier erscheinen die letzten zwölf.</Note>;
   return (
     <>
       <div className="sg-group"><span>Zuletzt geöffnet</span><span role="button" className="sg-toggle" onClick={() => drop(undefined)} title="Liste leeren">Leeren</span></div>

@@ -130,13 +130,13 @@ pub async fn devtype_save(dir: Option<String>, device_type: DeviceType, created:
     devtype_edit::save_type(dir_of(&dir).as_deref(), device_type, created)
 }
 
-/// Wie viele Geräte des offenen Projekts das Symbol benutzen.
+/// Wie viele Geräte des offenen Schemas das Symbol benutzen.
 #[tauri::command]
 pub async fn sym_uses(core: State<'_, CoreHandle>, id: String) -> Result<usize, String> {
     core.call(move |c| symbol_edit::project_uses(c, &id)).await
 }
 
-/// Geräte des offenen Projekts mit diesem Symbol (Blatt, Handle, Kennzeichen), «Im Projekt suchen».
+/// Geräte des offenen Schemas mit diesem Symbol (Blatt, Handle, Kennzeichen), «Im Schema suchen».
 #[tauri::command]
 pub async fn sym_devices(core: State<'_, CoreHandle>, id: String) -> Result<Vec<SymUse>, String> {
     core.call(move |c| symbol_edit::project_devices(c, &id)).await

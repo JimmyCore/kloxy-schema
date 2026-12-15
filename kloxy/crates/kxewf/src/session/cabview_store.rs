@@ -130,7 +130,7 @@ impl Session {
 
     /// Writes the dimensions of a device type into its record of `TYPES` (a new type gets one).
     fn set_cabinet_type(&mut self, t: &CabType) -> Result<(), EditError> {
-        let p = self.project_mut().ok_or_else(|| refused("Das gibt es nur in Projekten."))?;
+        let p = self.project_mut().ok_or_else(|| refused("Das gibt es nur in einem Schema, nicht im Einzelblatt."))?;
         let typ = t.typ.trim();
         if typ.is_empty() {
             return Err(refused("Der Typ fehlt."));
@@ -158,11 +158,11 @@ impl Session {
 
     fn add_cabinet(&mut self, rec: &CabinetRec) -> Result<(), EditError> {
         let sym = rec.housing.as_i64();
-        self.project().ok_or_else(|| refused("Das gibt es nur in Projekten."))?;
+        self.project().ok_or_else(|| refused("Das gibt es nur in einem Schema, nicht im Einzelblatt."))?;
         if self.work_of(&rec.place).is_some() {
             return Err(refused(format!("Für +{} gibt es schon eine Schaltschrank-Ansicht.", rec.place)));
         }
-        let p = self.project().ok_or_else(|| refused("Das gibt es nur in Projekten."))?;
+        let p = self.project().ok_or_else(|| refused("Das gibt es nur in einem Schema, nicht im Einzelblatt."))?;
         let num = p
             .sym(sym)
             .and_then(|s| s.get_str("pge"))

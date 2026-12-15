@@ -157,15 +157,15 @@ pub fn save(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
         let file = dir.join(format!("{name}.{}", kxkxp::template::EXTENSION));
         let old = dir.join(format!("{name}.{EWF_EXTENSION}"));
         if (file.exists() || old.exists()) && !get(&args, &["ersetzen"]).is_some_and(yes) {
-            return Err(format!("Die Vorlage „{name}“ gibt es schon. Mit ersetzen=ja überschreiben."));
+            return Err(format!("Die Blattvorlage „{name}“ gibt es schon. Mit ersetzen=ja überschreiben."));
         }
         let template = w.doc.sheet_template(num)?;
         std::fs::create_dir_all(&dir).map_err(|e| format!("Ordner {} konnte nicht angelegt werden: {e}", dir.display()))?;
-        template.save(&file).map_err(|e| format!("Vorlage konnte nicht gesichert werden: {e}"))?;
+        template.save(&file).map_err(|e| format!("Blattvorlage konnte nicht gesichert werden: {e}"))?;
         Ok((num, file))
     })();
     match r {
-        Ok((num, p)) => out(w, true, format!("Blatt {num} als Vorlage gespeichert: {}", p.display()), vec![]),
+        Ok((num, p)) => out(w, true, format!("Blatt {num} als Blattvorlage gespeichert: {}", p.display()), vec![]),
         Err(e) => out(w, false, e, vec![]),
     }
 }

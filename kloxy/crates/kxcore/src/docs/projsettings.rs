@@ -16,7 +16,7 @@ impl Workspace {
         }
         let Some(s) = self.doc.session.as_ref() else { return out(self, false, "Kein Schema geöffnet.", vec![]) };
         if s.project().is_none() {
-            return out(self, false, "Die Einstellungen stehen im Projekt (main.ewm); ein Einzelblatt hat keine.", vec![]);
+            return out(self, false, "Die Einstellungen stehen im Schema (main.ewm); ein Einzelblatt hat keine.", vec![]);
         }
         if self.doc.proposal.is_open() {
             return out(self, false, PROPOSAL_OPEN, vec![]);

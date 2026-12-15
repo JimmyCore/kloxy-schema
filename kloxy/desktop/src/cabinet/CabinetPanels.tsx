@@ -113,12 +113,12 @@ export function CabinetPanel() {
       {!ov ? (
         <Note>Schaltschrank wird gelesen …</Note>
       ) : !ov.is_project ? (
-        <Note>Die Schaltschrank-Ansicht gibt es nur in Projekten (.ewf).</Note>
+        <Note>Die Schaltschrank-Ansicht gibt es nur in einem Schema, nicht im Einzelblatt.</Note>
       ) : (
         <>
           <Section>Ansicht</Section>
           {ov.views.length === 0 ? (
-            <Note>Das Projekt hat noch keine Schaltschrank-Ansicht. Unten eine anlegen.</Note>
+            <Note>Das Schema hat noch keine Schaltschrank-Ansicht. Unten eine anlegen.</Note>
           ) : (
             <>
               <Row label="Schrank">

@@ -1,4 +1,4 @@
-// Das Prüftor: ein rotes Tor hält PDF, Drucken, Freigabe und das Zurückschreiben ins EWF-Projekt an. Der Kern meldet das
+// Das Prüftor: ein rotes Tor hält PDF, Drucken, Freigabe und das Zurückschreiben ins EWF-Schema an. Der Kern meldet das
 // mit einer Marke vor dem Text; die Oberfläche fragt dann nach der Begründung und führt den Schritt damit noch einmal aus.
 
 import { store } from "../state";

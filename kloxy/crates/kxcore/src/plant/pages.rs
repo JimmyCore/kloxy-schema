@@ -284,7 +284,7 @@ pub fn new_project_as(name: &str, folder: &Path, template: &Path, form: &Path, t
         return Err("Der Projektname ist leer oder enthält ungültige Zeichen.".into());
     }
     if !template.join("main.ewm").exists() {
-        return Err("Die Vorlage ist kein EWF-Projekt (main.ewm fehlt).".into());
+        return Err("Die Schemavorlage ist kein EWF-Schema (main.ewm fehlt).".into());
     }
     match format {
         ProjectFormat::Ewf => {

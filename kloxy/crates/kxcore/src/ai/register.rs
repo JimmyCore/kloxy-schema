@@ -138,7 +138,7 @@ pub(crate) fn tools<'w>() -> Vec<Spec<'w, Call<'w>>> {
         .word("Artikel ändern"),
         Spec::new(
             "delete_articles",
-            "Löscht Artikel aus dem Artikelstamm. Artikel, die im offenen Projekt verwendet werden, werden nur abgekündigt. Nur, wenn der Nutzer das Löschen ausdrücklich verlangt; nenne vorher, was gelöscht wird.",
+            "Löscht Artikel aus dem Artikelstamm. Artikel, die im offenen Schema verwendet werden, werden nur abgekündigt. Nur, wenn der Nutzer das Löschen ausdrücklich verlangt; nenne vorher, was gelöscht wird.",
             Need::Draw,
             |c: &mut Call, a: DeleteArticles| c.w.doc.ai_delete_articles(a),
         )
@@ -146,7 +146,7 @@ pub(crate) fn tools<'w>() -> Vec<Spec<'w, Call<'w>>> {
         .word("Artikel löschen"),
         Spec::new(
             "take_project_articles",
-            "Übernimmt die Typen der Geräte im offenen Projekt, die der Artikelstamm noch nicht kennt, als Artikel (mit dem, was die Artikeldaten wissen).",
+            "Übernimmt die Typen der Geräte im offenen Schema, die der Artikelstamm noch nicht kennt, als Artikel (mit dem, was die Artikeldaten wissen).",
             Need::Draw,
             |c: &mut Call, _: NoArgs| c.w.doc.ai_take_project_articles(),
         )
@@ -185,28 +185,28 @@ pub(crate) fn tools<'w>() -> Vec<Spec<'w, Call<'w>>> {
         .word("Liste lesen"),
         Spec::new(
             "set_list_cells",
-            "Setzt in Zeilen einer Liste einen Wert, wie im Reiter Listen: 'typ' (Artikel: Geräteliste, Stückliste mit allen Geräten des Typs, Klemmenplan), 'bezeichnung' (Geräteliste), 'klemme' (Klemmennummer im Klemmenplan) oder in kloxy-Projekten die Daten eines Kabels ('cable_length', 'cable_from', 'cable_to', 'cable_laying', 'cable_purpose', 'cable_text', 'cable_cores', 'cable_cross_section', 'cable_shielded', 'cable_diameter'; mit 'cable' der Zeile, auch ohne Symbol). Alle Geräte aus 'syms' bekommen denselben Wert. Verschiedene Werte je Zeile in einem Aufruf: 'cells' mit je field, syms oder cable, value (z. B. alle fehlenden Artikel). Lässt sich eine Zelle nicht setzen, ändert sich nichts und die Antwort nennt sie. Die Listenblätter folgen. Geht in den Vorschlag.",
+            "Setzt in Zeilen einer Liste einen Wert, wie im Reiter Listen: 'typ' (Artikel: Geräteliste, Stückliste mit allen Geräten des Typs, Klemmenplan), 'bezeichnung' (Geräteliste), 'klemme' (Klemmennummer im Klemmenplan) oder in kloxy-Schemas die Daten eines Kabels ('cable_length', 'cable_from', 'cable_to', 'cable_laying', 'cable_purpose', 'cable_text', 'cable_cores', 'cable_cross_section', 'cable_shielded', 'cable_diameter'; mit 'cable' der Zeile, auch ohne Symbol). Alle Geräte aus 'syms' bekommen denselben Wert. Verschiedene Werte je Zeile in einem Aufruf: 'cells' mit je field, syms oder cable, value (z. B. alle fehlenden Artikel). Lässt sich eine Zelle nicht setzen, ändert sich nichts und die Antwort nennt sie. Die Listenblätter folgen. Geht in den Vorschlag.",
             Need::Draw,
             |c: &mut Call, a: SetListCells| c.w.ai_set_list_cells(c.si, a),
         )
         .word("Liste ändern"),
         Spec::new(
             "add_cables",
-            "Legt in kloxy-Projekten Kabel an, die noch kein Symbol haben (wie «+ Kabel» in der Kabelliste), mit ihren Daten: je Kabel 'tag' (leer = nächste freie W-Nummer), Anlage und Ort ('plant', 'place'; beide leer = die des Blatts 'page') und 'data' mit je field und value ('typ' für den Kabeltyp, 'cable_length', 'cable_from', 'cable_to' … wie bei set_list_cells). Alle in einem Schritt; wird eines abgelehnt, entsteht keines. Gibt die 'cable' der neuen Kabel. Geht in den Vorschlag.",
+            "Legt in kloxy-Schemas Kabel an, die noch kein Symbol haben (wie «+ Kabel» in der Kabelliste), mit ihren Daten: je Kabel 'tag' (leer = nächste freie W-Nummer), Anlage und Ort ('plant', 'place'; beide leer = die des Blatts 'page') und 'data' mit je field und value ('typ' für den Kabeltyp, 'cable_length', 'cable_from', 'cable_to' … wie bei set_list_cells). Alle in einem Schritt; wird eines abgelehnt, entsteht keines. Gibt die 'cable' der neuen Kabel. Geht in den Vorschlag.",
             Need::Draw,
             |c: &mut Call, a: AddCables| c.w.ai_add_cables(c.si, a),
         )
         .word("Kabel anlegen"),
         Spec::new(
             "rename_cable",
-            "Benennt in kloxy-Projekten ein Kabel um ('cable' aus read_list kabel, 'tag' ohne '-'); Kabelsymbol und Adern auf den Blättern folgen. Ein Kennzeichen, das es an Anlage und Ort schon gibt, wird abgelehnt. Geht in den Vorschlag.",
+            "Benennt in kloxy-Schemas ein Kabel um ('cable' aus read_list kabel, 'tag' ohne '-'); Kabelsymbol und Adern auf den Blättern folgen. Ein Kennzeichen, das es an Anlage und Ort schon gibt, wird abgelehnt. Geht in den Vorschlag.",
             Need::Draw,
             |c: &mut Call, a: RenameCable| c.w.ai_rename_cable(c.si, a),
         )
         .word("Kabel umbenennen"),
         Spec::new(
             "delete_cables",
-            "Löscht in kloxy-Projekten Kabel ('cables': die 'cable' aus read_list kabel), mit Kabelsymbol und Adern auf den Blättern; die Leitungen bleiben. Die Antwort nennt die gezeichneten. Geht in den Vorschlag.",
+            "Löscht in kloxy-Schemas Kabel ('cables': die 'cable' aus read_list kabel), mit Kabelsymbol und Adern auf den Blättern; die Leitungen bleiben. Die Antwort nennt die gezeichneten. Geht in den Vorschlag.",
             Need::Draw,
             |c: &mut Call, a: DeleteCables| c.w.ai_delete_cables(c.si, a),
         )

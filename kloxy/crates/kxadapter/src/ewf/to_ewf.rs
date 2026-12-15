@@ -563,7 +563,7 @@ pub fn to_ewf(data: &ProjectData, sheets: &[SheetFile], template: &Path, form: &
     unstorable(data, sheets, &mut lost);
     let book: Vec<&SheetFile> = data.project.sheets.iter().filter_map(|e| sheets.iter().find(|f| f.head.id == e.id)).collect();
     let Some(first) = book.first() else { return Err("Das kloxy-Schema hat kein Blatt.".into()) };
-    let mut s = Session::new_project(template, target, form, first.head.number, &title_of(first)).map_err(|e| format!("Das EWF-Projekt liess sich nicht anlegen: {e}"))?;
+    let mut s = Session::new_project(template, target, form, first.head.number, &title_of(first)).map_err(|e| format!("Das EWF-Schema liess sich nicht anlegen: {e}"))?;
     for f in &book[1..] {
         s.add_page(f.head.number, form, &title_of(f)).map_err(|e| format!("Das Blatt {} liess sich nicht anlegen: {e}", f.head.number))?;
     }
@@ -605,7 +605,7 @@ pub fn to_ewf(data: &ProjectData, sheets: &[SheetFile], template: &Path, form: &
     // interruption points pair across the sheets once all of them are there
     b.s.reassign_breaks().map_err(|e| format!("Die Verweise zwischen den Blättern liessen sich nicht setzen: {e}"))?;
     b.cabinets(data);
-    b.s.save().map_err(|e| format!("Das EWF-Projekt liess sich nicht speichern: {e}"))?;
+    b.s.save().map_err(|e| format!("Das EWF-Schema liess sich nicht speichern: {e}"))?;
     let sidecar = super::wide::with_plc_data(sidecar, data, &b.placed, &b.s);
     if let Some(w) = &sidecar {
         w.save()?;

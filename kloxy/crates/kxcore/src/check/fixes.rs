@@ -210,7 +210,7 @@ impl Document {
                         let what = format!("Leiter auf Blatt {}: {}", f.page, new_colour(&f.text));
                         p.add(Op::ConductorColor { page: f.page, conductor: c.id, color }, FixStep { page: f.page, objs: vec![c.id], what });
                     }
-                    _ => p.left.push(format!("{} EWF-Projekte speichern keine Farbe am Leiter.", f.text)),
+                    _ => p.left.push(format!("{} EWF-Schemas speichern keine Farbe am Leiter.", f.text)),
                 }
                 continue;
             }

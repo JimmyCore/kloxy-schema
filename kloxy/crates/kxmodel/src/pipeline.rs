@@ -49,7 +49,7 @@ impl Trigger {
             Trigger::Pdf => "dem PDF",
             Trigger::Print => "dem Drucken",
             Trigger::Release => "der Freigabe",
-            Trigger::WriteBack => "dem Zurückschreiben ins EWF-Projekt",
+            Trigger::WriteBack => "dem Zurückschreiben ins EWF-Schema",
         }
     }
 }

@@ -24,7 +24,7 @@ use std::path::{Path, PathBuf};
 /// Input of `preview_symbol_import` and `import_symbols` (the same, so that the preview shows what is imported).
 #[derive(Deserialize, JsonSchema)]
 pub(crate) struct ImportSymbols {
-    /// ganzer Pfad zu einem Paket (.kloxysym), einem Bibliotheksordner (.ewl) oder einem Symbol (.ews); 'projekt' = die Symbole, die im offenen Projekt stecken (Kundenschema ohne Bibliothek)
+    /// ganzer Pfad zu einem Paket (.kloxysym), einem Bibliotheksordner (.ewl) oder einem Symbol (.ews); 'projekt' = die Symbole, die im offenen Schema stecken (Kundenschema ohne Bibliothek)
     pub source: String,
     /// Ziel: Name einer beschreibbaren Bibliothek (z. B. 'Firma Elektro'), ein neuer Name (neue Bibliothek im Firmenordner, Kennungen bleiben) oder ein Ordner; leer = neue Bibliothek mit dem Namen der Quelle
     #[serde(default)]

@@ -39,15 +39,15 @@ export function menuOnSym(ev: MouseEvent, r: SymRowData, ctx: MenuCtx) {
         editSymbolInEditor(s.id, s.library);
       })
       .catch((err) => store.set({ message: String(err) }));
-  // "Im Projekt suchen": the devices with this symbol, a click jumps there
+  // "Im Schema suchen": the devices with this symbol, a click jumps there
   const find = () =>
     void symEdit
       .devices(e.sym.id)
       .then((ds) => {
-        if (!ds.length) return store.set({ message: `${e.sym.id} ist im Projekt nicht gesetzt.` });
+        if (!ds.length) return store.set({ message: `${e.sym.id} ist im Schema nicht gesetzt.` });
         const MAX = 30;
         openLocalMenu(
-          `${title}: ${ds.length} im Projekt`,
+          `${title}: ${ds.length} im Schema`,
           [
             ...ds.slice(0, MAX).map((d) => ({ label: `${d.tag || "ohne Kennzeichen"}, Blatt ${d.page}`, run: () => void showSymbol(d.page, d.sym) })),
             ...(ds.length > MAX ? [{ label: `${ds.length - MAX} weitere`, enabled: false }] : []),
@@ -65,7 +65,7 @@ export function menuOnSym(ev: MouseEvent, r: SymRowData, ctx: MenuCtx) {
         [
           { label: "Setzen", run: () => ctx.pick(e) },
           { label: fav ? "Aus den Favoriten" : "Zu den Favoriten", run: () => ctx.toggleFav(e.sym.id) },
-          { label: "Im Projekt suchen …", run: find },
+          { label: "Im Schema suchen …", run: find },
           { sep: true, label: "" },
           { label: "Bearbeiten …", enabled: e.editable, run: () => editSymbolInEditor(e.sym.id, e.lib) },
           { label: "Kopie in Firmenbibliothek …", run: copy },
@@ -98,7 +98,7 @@ export function menuOnNode(ev: MouseEvent, r: NodeRowData, tree: SymTree | null,
       { sep: true, label: "" },
       { label: "Symbole einlesen …", run: () => fromFile(false) },
       { label: "Bibliotheksordner einlesen …", run: () => fromFile(true) },
-      { label: "Symbole aus dem Projekt holen …", run: () => openSymbolImport("projekt", own && lib ? lib.path : "") },
+      { label: "Symbole aus dem Schema holen …", run: () => openSymbolImport("projekt", own && lib ? lib.path : "") },
     ],
     { x: ev.clientX, y: ev.clientY },
   );

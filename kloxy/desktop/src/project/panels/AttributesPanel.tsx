@@ -192,7 +192,7 @@ export function AttributesPanel() {
                   Muss ausgefüllt sein
                 </span>
               </label>
-              {saved && <Note>{saved.used ? `Im offenen Projekt ${saved.used}× gesetzt.` : "Im offenen Projekt noch ohne Wert."}</Note>}
+              {saved && <Note>{saved.used ? `Im offenen Schema ${saved.used}× gesetzt.` : "Im offenen Schema noch ohne Wert."}</Note>}
               {cur.old && (
                 <div className="sg-bld-acts">
                   <Btn danger disabled={busy} onClick={() => void remove()}>

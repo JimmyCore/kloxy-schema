@@ -118,7 +118,7 @@ test("typical place needs finite numbers", () => {
 
 test("typical errors", () => {
   assert.equal(typicalError(null, false), "");
-  assert.equal(typicalError(typical({ is_project: false }), false), "Typicals gibt es nur in Projekten (.ewf).");
+  assert.equal(typicalError(typical({ is_project: false }), false), "Typicals gibt es nur in einem Schema, nicht im Einzelblatt.");
   assert.equal(typicalError(typical({ page_is_principle: false }), false), "Blatt 7 ist kein Prinzipschema: Typicals gehören auf ein Prinzip-Blatt.");
   // a place from the pointer lets any sheet pass
   assert.equal(typicalError(typical({ page_is_principle: false }), true), "");
@@ -165,8 +165,8 @@ test("rename fields come from the chosen row", () => {
 
 test("rename errors and argument", () => {
   assert.equal(renameError(null), "");
-  assert.equal(renameError({ ...renameInfo, is_project: false }), "Umbenennen geht nur in einem Projekt.");
-  assert.equal(renameError({ ...renameInfo, rows: [] }), "Im Projekt sind noch keine Aggregate.");
+  assert.equal(renameError({ ...renameInfo, is_project: false }), "Umbenennen geht nur in einem Schema.");
+  assert.equal(renameError({ ...renameInfo, rows: [] }), "Im Schema sind noch keine Aggregate.");
   assert.equal(renameArg(4, " 7 ", "a;b"), "id=4;nummer=7;name=a,b");
 });
 
@@ -215,7 +215,7 @@ test("folder tree texts and addable pages", () => {
   assert.deepEqual(addablePages(tree, cur).map((p) => p.num), [1, 3]);
   assert.equal(unsortedText(tree), "1 von 3 Blättern liegen in keinem Ordner.");
   assert.equal(foldersError(tree), "");
-  assert.equal(foldersError({ ...tree, available: false }), "Ordner für Blätter gibt es nur in Projekten (.ewf).");
+  assert.equal(foldersError({ ...tree, available: false }), "Ordner für Blätter gibt es nur in einem Schema, nicht im Einzelblatt.");
   assert.equal(foldersError(null), "");
   assert.equal(folderTitle(cur), "A");
   assert.equal(folderTitle({ ...cur, smart: true, rule_text: "Anlage H1" }), "A, intelligent: Anlage H1");

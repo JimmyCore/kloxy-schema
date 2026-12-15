@@ -353,7 +353,7 @@ impl Document {
     fn lists_here(&self) -> Result<(), String> {
         match self.has_project() {
             true => Ok(()),
-            false => Err("Listen gibt es nur in Projekten.".into()),
+            false => Err("Listen gibt es nur in einem Schema, nicht im Einzelblatt.".into()),
         }
     }
 }

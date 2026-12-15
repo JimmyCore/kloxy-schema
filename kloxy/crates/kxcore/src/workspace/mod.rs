@@ -102,7 +102,7 @@ impl Workspace {
         if crate::settings::work_on_kloxy() && path.is_dir() && path.extension().is_some_and(|e| e.eq_ignore_ascii_case("ewf")) {
             match Workspace::open_twin(path) {
                 Ok(w) => return w,
-                Err(e) => twin_error = Some(format!("Der kloxy-Zwilling liess sich nicht öffnen, das EWF-Projekt ist direkt geöffnet: {e}")),
+                Err(e) => twin_error = Some(format!("Der kloxy-Zwilling liess sich nicht öffnen, das EWF-Schema ist direkt geöffnet: {e}")),
             }
         }
         Workspace::open_session(path, twin_error)

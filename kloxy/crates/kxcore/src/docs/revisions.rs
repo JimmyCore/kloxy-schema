@@ -293,7 +293,7 @@ pub fn revision(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
         "" | "lesen" | "liste" => {
             let i = w.doc.revisions();
             if !i.available {
-                return out(w, false, "Revisionen gibt es nur in Projekten (.ewf).", vec![]);
+                return out(w, false, "Revisionen gibt es nur in einem Schema, nicht im Einzelblatt.", vec![]);
             }
             if !i.tracking {
                 return out(w, true, "Revisionsverwaltung läuft noch nicht (Aktion „start“ oder „neu“).", vec![]);

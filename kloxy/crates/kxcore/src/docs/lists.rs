@@ -36,7 +36,7 @@ impl Workspace {
     /// kloxy project).
     pub fn list_write_table(&mut self, key: &str, spec: &TableSpec) -> Result<TableOut, String> {
         if !self.doc.has_project() {
-            return Err("Listenblätter gibt es nur in Projekten.".into());
+            return Err("Listenblätter gibt es nur in einem Schema, nicht im Einzelblatt.".into());
         }
         self.doc.proposal.guard()?;
         let form = self.doc.form_for(SheetType::List).ok_or("Kein Formular gefunden (Ordner „Formulare“ neben den Symbolen).")?;
@@ -103,7 +103,7 @@ impl Workspace {
             return Ok(SheetOut { message: done.message, page: done.pages.first().copied().unwrap_or(0), changed: done.changed, info: done.info });
         }
         if self.doc.session.as_ref().map(|s| s.project().is_none()).unwrap_or(true) {
-            return Err("Listenblätter gibt es nur in Projekten (.ewf).".into());
+            return Err("Listenblätter gibt es nur in einem Schema, nicht im Einzelblatt.".into());
         }
         self.doc.proposal.project_guard()?;
         let (src, tpl_title) = match template {
@@ -287,7 +287,7 @@ impl Document {
             return Err("Die Listenblätter eines kloxy-Schemas folgen dem Projekt nicht von selbst: die Liste noch einmal auf ein Blatt schreiben ersetzt das Blatt.".into());
         }
         if self.session.as_ref().map(|s| s.project().is_none()).unwrap_or(true) {
-            return Err("Listen gibt es nur in Projekten (.ewf).".into());
+            return Err("Listen gibt es nur in einem Schema, nicht im Einzelblatt.".into());
         }
         self.proposal.guard()?;
         self.checkpoint();

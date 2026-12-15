@@ -1,4 +1,4 @@
-// Mini-Bild einer Blatt-Vorlage für die Kacheln der Einstellungen: aus den Farben der Vorlage gezeichnet, nicht aus einem Bild.
+// Mini-Bild einer Blatt-Design für die Kacheln der Einstellungen: aus den Farben der Vorlage gezeichnet, nicht aus einem Bild.
 // Papier, Gitter mit Hauptraster, Hauptstrom mit Schütz, ein Vorschlag der KI (grün), eine farbige Leitung (rot der Datei,
 // auf die Vorlage abgebildet), eine gewählte Leitung mit Schein, Fang-Spur mit Fangmarke und die Vorschau der Leitung.
 

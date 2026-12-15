@@ -60,7 +60,7 @@ export function DesignationsPanel() {
           ))}
         </select>
       </Row>
-      {info && !info.is_project && <Note>Kennbuchstaben gibt es nur in Projekten (.ewf).</Note>}
+      {info && !info.is_project && <Note>Kennbuchstaben gibt es nur in einem Schema, nicht im Einzelblatt.</Note>}
       {info?.is_project && issues.length === 0 && <Note under>Alle Kennzeichen entsprechen dem Profil.</Note>}
       {documents.length > 0 && (
         <>
