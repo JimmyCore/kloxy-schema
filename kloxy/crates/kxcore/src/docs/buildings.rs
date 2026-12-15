@@ -317,7 +317,7 @@ fn tags_of(devices: &kxmodel::Devices, code: &str) -> Vec<String> {
     }
     let mut tags: Vec<String> =
         devices.devices().iter().filter(|d| d.plant.trim().trim_start_matches('=') == code && !d.tag.trim().is_empty()).map(|d| d.tag.trim().trim_start_matches('-').to_string()).collect();
-    tags.sort_by_key(|t| kxewf::session::listrows::natural_key(t));
+    tags.sort_by_key(|t| kxmodel::words::natural_key(t));
     tags.dedup();
     tags
 }

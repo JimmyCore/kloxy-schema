@@ -8,7 +8,7 @@ use crate::commands::CommandOut;
 use crate::out::out;
 use crate::workspace::{Document, Workspace, PROPOSAL_OPEN};
 use kxewf::library::SymbolFile;
-use kxewf::session::designation::{check_register, Profile};
+use kxmodel::designation::{check_register, Profile};
 use kxmodel::edit::{Edit, EditError, Schematic};
 use kxmodel::norm::{Finding as Found, Group, RuleId};
 use serde::Serialize;
@@ -204,7 +204,7 @@ pub fn designations_apply_cmd(w: &mut Workspace, arg: Option<&str>) -> CommandOu
 
 /// Sets the text of one repair. The data point text of a PLC channel is a numbered text of its placement (a kloxy store keeps
 /// it in the register as well); any other text is set as it is.
-fn set_repaired_text(s: &mut dyn Schematic, channels: &std::collections::HashMap<kxmodel::PlacementId, Option<String>>, fix: &kxewf::session::chantext::TextFix) -> Result<(), EditError> {
+fn set_repaired_text(s: &mut dyn Schematic, channels: &std::collections::HashMap<kxmodel::PlacementId, Option<String>>, fix: &kxmodel::chantext::TextFix) -> Result<(), EditError> {
     let sheet = s.open_sheet(fix.page).ok_or(EditError::Refused(format!("Blatt {} gibt es nicht.", fix.page)))?;
     let m = s.sheet(sheet).ok_or(EditError::NoSheet(sheet))?;
     let numbered = match (m.device_of(fix.obj).and_then(|d| d.placement), m.field_of(fix.obj)) {
@@ -251,7 +251,7 @@ impl Workspace {
                 },
             };
         }
-        let fixes: Vec<kxewf::session::chantext::TextFix> = match idx {
+        let fixes: Vec<kxmodel::chantext::TextFix> = match idx {
             Some(i) => match r.findings.get(i).and_then(|f| f.fix.as_ref()) {
                 Some(f) => f.1.clone(),
                 None => return out(self, false, "Dieser Befund lässt sich nicht automatisch korrigieren.", vec![]),
@@ -441,7 +441,7 @@ impl Document {
 
     /// Findings of the references principle ↔ electrical (`kxsdk::principle::xrefs`), empty without principle labels.
     /// The same on either store.
-    fn xref_findings(&mut self, chan: &kxewf::session::chantext::ChanReport) -> Vec<kxsdk::principle::xrefs::XrefFinding> {
+    fn xref_findings(&mut self, chan: &kxmodel::chantext::ChanReport) -> Vec<kxsdk::principle::xrefs::XrefFinding> {
         let plant = self.plant_model().cloned().unwrap_or_default();
         if plant.princ_labels.is_empty() && self.principle_pages().is_empty() {
             return vec![];

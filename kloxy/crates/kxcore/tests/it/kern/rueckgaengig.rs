@@ -11,7 +11,7 @@ fn ev(kind: &str, page: i64, x: f64, y: f64) -> InputEv {
 
 /// A point on a selectable device (closed path with object) of page `page`.
 fn device_point(w: &mut Workspace, page: i64) -> [f64; 2] {
-    use kxewf::draw::Prim;
+    use kxmodel::draw::Prim;
     let items = w.doc.page_items(page);
     let ok = w.doc.selectable(page);
     for it in items.iter() {

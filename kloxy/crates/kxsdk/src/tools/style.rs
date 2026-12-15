@@ -58,7 +58,7 @@ pub(super) fn match_style(ctx: &mut ToolCtx, a: args::MatchStyle) -> ToolResult 
     let mut model: Vec<String> = std
         .texts
         .iter()
-        .filter_map(|t| t.size.map(|sz| format!("{} {} pt{}", crate::standard::drawing::text_kind_name(&t.kind), kxewf::num::fmt_num(sz), if t.bold == Some(true) { " fett" } else { "" })))
+        .filter_map(|t| t.size.map(|sz| format!("{} {} pt{}", crate::standard::drawing::text_kind_name(&t.kind), kxmodel::num::fmt_num(sz), if t.bold == Some(true) { " fett" } else { "" })))
         .collect();
     if !texts {
         model.clear();
@@ -74,7 +74,7 @@ pub(super) fn match_style(ctx: &mut ToolCtx, a: args::MatchStyle) -> ToolResult 
     };
     if texts {
         if let Some((sz, face, _)) = &usual_free {
-            model.push(format!("Freier Text {} pt{}", kxewf::num::fmt_num(*sz), if *face { " fett" } else { "" }));
+            model.push(format!("Freier Text {} pt{}", kxmodel::num::fmt_num(*sz), if *face { " fett" } else { "" }));
         } else if !free_model.is_empty() {
             model.push(format!("{} freie Texte in verschiedenen Grössen (gelten für Texte an derselben Stelle)", free_model.len()));
         }
@@ -147,7 +147,7 @@ pub(super) fn match_style(ctx: &mut ToolCtx, a: args::MatchStyle) -> ToolResult 
         let note = if empty.is_empty() {
             format!("Nichts zu ändern: Was sich von Blatt {like} ablesen lässt, ist auf den Zielblättern schon gleich.")
         } else {
-            format!("Nichts zu ändern: Blatt {} hat keine eigenen Texte (nur das Formular).", kxewf::session::pages::compact_pages(&empty))
+            format!("Nichts zu ändern: Blatt {} hat keine eigenen Texte (nur das Formular).", kxmodel::plants::compact_pages(&empty))
         };
         return Ok((json!({"applied": 0, "model": model, "left": changed, "note": note}), format!("Stil wie Blatt {like}: nichts zu ändern")));
     }
@@ -155,7 +155,7 @@ pub(super) fn match_style(ctx: &mut ToolCtx, a: args::MatchStyle) -> ToolResult 
     ctx.changed = true;
     Ok((
         json!({"applied": n, "like_page": like, "pages": targets, "model": model, "changed": changed, "note": "model = was das Vorbild hat, changed = was auf welchem Blatt angeglichen wurde. Nenne dem Nutzer die Grössen."}),
-        format!("Stil wie Blatt {like} auf {}: {n} Änderungen", kxewf::session::pages::compact_pages(&targets)),
+        format!("Stil wie Blatt {like} auf {}: {n} Änderungen", kxmodel::plants::compact_pages(&targets)),
     ))
 }
 
@@ -175,7 +175,7 @@ pub(super) fn set_style(ctx: &mut ToolCtx, a: args::SetStyle) -> ToolResult {
     }
     // targets: a text itself, or for a device its texts (all, or only the kind `kind`)
     let m = model;
-    let wanted = |field: &kxmodel::Field| kind.is_none_or(|k| kxewf::model::field_kind(field).eq_ignore_ascii_case(k));
+    let wanted = |field: &kxmodel::Field| kind.is_none_or(|k| kxmodel::kindcode::field_kind(field).eq_ignore_ascii_case(k));
     let mut ids_to: Vec<kxmodel::ElementId> = Vec::new();
     let add = |i: kxmodel::ElementId, to: &mut Vec<kxmodel::ElementId>| {
         if !to.contains(&i) {
@@ -231,7 +231,7 @@ pub(super) fn style_summary(m: &kxmodel::Sheet, page: i64) -> Value {
     let mut wires: BTreeMap<i64, usize> = BTreeMap::new();
     let mut add = |key: String, size: f64, bold: bool, font: &str| *texts.entry(key).or_default().entry(((size * 100.0).round() as i64, bold, font.to_string())).or_default() += 1;
     for t in m.devices.iter().flat_map(|d| d.texts.iter()).filter(|t| !t.text.trim().is_empty()) {
-        let code = kxewf::model::field_kind(&t.field);
+        let code = kxmodel::kindcode::field_kind(&t.field);
         if crate::standard::drawing::TEXT_KINDS.iter().any(|k| k.0 == code) {
             add(code, t.size, t.bold, &t.font);
         }

@@ -41,7 +41,7 @@ pub fn check_spec(spec: &SymbolSpec, sizes: &[(String, f64)]) -> Vec<Finding> {
     let on_grid = |v: f64| ((v / PIN_GRID).round() * PIN_GRID - v).abs() < 0.01;
     for p in &spec.pins {
         if !on_grid(p.pt[0]) || !on_grid(p.pt[1]) {
-            err(true, format!("Anschluss „{}“ liegt nicht im Raster {} pt ({} | {}).", p.name, kxewf::num::fmt_num(PIN_GRID), kxewf::num::fmt_num(p.pt[0]), kxewf::num::fmt_num(p.pt[1])));
+            err(true, format!("Anschluss „{}“ liegt nicht im Raster {} pt ({} | {}).", p.name, kxmodel::num::fmt_num(PIN_GRID), kxmodel::num::fmt_num(p.pt[0]), kxmodel::num::fmt_num(p.pt[1])));
         }
     }
     let mut seen = std::collections::BTreeSet::new();
@@ -63,7 +63,7 @@ pub fn check_spec(spec: &SymbolSpec, sizes: &[(String, f64)]) -> Vec<Finding> {
         }
         if let Some((_, want)) = sizes.iter().find(|(k, _)| *k == f.kind) {
             if (f.size - want).abs() > 0.01 {
-                err(false, format!("Feld „{}“: Grösse {} pt, der Firmenstandard will {} pt.", kinds::field_label(&f.kind), kxewf::num::fmt_num(f.size), kxewf::num::fmt_num(*want)));
+                err(false, format!("Feld „{}“: Grösse {} pt, der Firmenstandard will {} pt.", kinds::field_label(&f.kind), kxmodel::num::fmt_num(f.size), kxmodel::num::fmt_num(*want)));
             }
         }
     }

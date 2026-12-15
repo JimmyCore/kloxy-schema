@@ -5,7 +5,8 @@
 //! matches a pattern of the project file (`KProject::controllers`) and whose pins are named like `DI3`, `AO2`, `E4`;
 //! the I/O list comes from the wiring.
 
-use kxewf::session::datapoints::{channel_of, default_patterns, Channel};
+use kxmodel::datapoints::{channel_of, default_patterns};
+use kxmodel::IoClass as Channel;
 use kxmodel::{norm_tag, PlacementId, Potentials};
 use kxsdk::project::sidecar::KProject;
 use serde::Serialize;

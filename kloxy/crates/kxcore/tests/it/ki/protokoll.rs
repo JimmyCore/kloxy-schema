@@ -48,7 +48,7 @@ fn every_changing_tool_reports_its_operations_and_the_proposal_counts_them() {
     let new = lines.iter().find(|l| l.starts_with("neu: Leitung (200, 300)–(200, 400)")).unwrap_or_else(|| panic!("{lines:?}"));
     let wire = handle_in(new);
     let m = w.doc.model(102).unwrap();
-    assert!(m.wires.iter().any(|x| kxewf::model::handle(x.id) == wire), "the handle is the new wire");
+    assert!(m.wires.iter().any(|x| kxmodel::handle(x.id) == wire), "the handle is the new wire");
 
     // moving a device: the device as one operation, the wires dragged along with it
     let (v, _) = w.ai_tool(z, "move_objects", &json!({"handles": [dh], "dx": 0, "dy": 20})).unwrap();

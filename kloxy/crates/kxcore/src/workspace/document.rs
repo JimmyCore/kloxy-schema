@@ -4,7 +4,7 @@
 use super::LockCache;
 use crate::base::symbols::SymbolBook;
 use crate::draw::pagejob::ItemsGen;
-use kxewf::draw::Item;
+use kxmodel::draw::Item;
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::rc::Rc;

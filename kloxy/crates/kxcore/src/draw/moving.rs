@@ -5,7 +5,7 @@
 use crate::draw::tools::{Drag, InputEv, InputOut, Tool};
 use crate::out::{no, out};
 use crate::workspace::{Document, Workspace};
-use kxewf::draw::P;
+use kxmodel::P;
 
 impl Workspace {
     /// Command `mod.move`: refused without a selection, else the tool is switched on.

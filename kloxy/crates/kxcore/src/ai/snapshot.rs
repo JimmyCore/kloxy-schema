@@ -203,7 +203,7 @@ impl Workspace {
                 new_objects: c.added,
                 removed: c.removed,
                 modified: c.changed,
-                new: self.doc.proposal_new_ids(p, p.page).into_iter().map(kxewf::model::handle).collect(),
+                new: self.doc.proposal_new_ids(p, p.page).into_iter().map(kxmodel::handle).collect(),
             }
         });
         let pointers = self

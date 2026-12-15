@@ -1,7 +1,7 @@
 //! Answers to inputs for the bridge: large fields that did not change since the last answer come empty.
 
 use crate::draw::tools::InputOut;
-use kxewf::draw::P;
+use kxmodel::P;
 use serde::Serialize;
 
 /// Answer to an input for the bridge: large fields that did not change since the last answer

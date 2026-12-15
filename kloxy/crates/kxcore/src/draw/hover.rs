@@ -2,7 +2,7 @@
 
 use super::linetool::{same, LineMark};
 use crate::workspace::{Document, Workspace};
-use kxewf::draw::P;
+use kxmodel::P;
 use std::cell::RefCell;
 
 /// Last computed hover information: page, revision, objects, marks, text.
@@ -55,7 +55,7 @@ impl Workspace {
                     marks.push(LineMark { p, kind: if joined { "end_joined" } else { "end_open" } });
                 }
             }
-            let text = format!("Leitung, {} pt{}", kxewf::num::fmt_num((len * 10.0).round() / 10.0), if open > 0 { ", offenes Ende" } else { "" });
+            let text = format!("Leitung, {} pt{}", kxmodel::num::fmt_num((len * 10.0).round() / 10.0), if open > 0 { ", offenes Ende" } else { "" });
             return (marks, Some(text));
         }
         // a device: connections (used if a wire touches them or a second connection lies on them) and tag
@@ -116,7 +116,7 @@ impl Document {
         let mut best: Option<(kxmodel::ElementId, f64)> = None;
         for it in crate::base::geometry::near(&items, &grid, p, reach) {
             let Some(o) = it.obj else { continue };
-            if !texts && !matches!(it.prim, kxewf::draw::Prim::Path { .. }) {
+            if !texts && !matches!(it.prim, kxmodel::draw::Prim::Path { .. }) {
                 continue;
             }
             let d = crate::base::geometry::prim_dist(&it.prim, p);

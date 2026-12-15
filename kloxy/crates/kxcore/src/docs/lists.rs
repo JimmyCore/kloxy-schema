@@ -153,13 +153,13 @@ impl Document {
     /// and page breaks as the definition says. Returns the number of rows.
     pub fn list_export_pdf(&mut self, kind: &str, to: &Path, form: Option<&Path>) -> Result<usize, String> {
         let (pages, rows) = self.list_pdf_pages(kind, form)?;
-        std::fs::write(to, kxewf::pdf::to_pdf(&pages)).map_err(|e| format!("{}: {e}", to.display()))?;
+        std::fs::write(to, kxprint::pdf::to_pdf(&pages)).map_err(|e| format!("{}: {e}", to.display()))?;
         Ok(rows)
     }
 
     /// The pages of the PDF of a list and the number of its rows: what [`Workspace::list_write`] would write, with the
     /// title block it would show.
-    pub fn list_pdf_pages(&mut self, kind: &str, form: Option<&Path>) -> Result<(Vec<kxewf::pdf::PdfPage>, usize), String> {
+    pub fn list_pdf_pages(&mut self, kind: &str, form: Option<&Path>) -> Result<(Vec<kxprint::pdf::PdfPage>, usize), String> {
         // the table the sheets get; a list object has no table sheets, its data is laid out the same way
         let spec = match self.list_sheet_spec(kind) {
             Ok((_, spec)) => spec,

@@ -2,7 +2,7 @@
 //! objects of the test sheet.
 
 pub(crate) use kxcore::{exec, exec_arg, InputEv, Workspace};
-pub(crate) use kxewf::draw::P;
+pub(crate) use kxmodel::P;
 
 /// Test sheet: fan power section.
 pub(crate) const PAGE: i64 = 102;
@@ -172,6 +172,26 @@ pub(crate) fn wire_probe_points(w: &Workspace, max: usize) -> Vec<P> {
     v.into_iter().step_by(step).take(max).collect()
 }
 
+/// The selection as places in the drawing order of its sheet, for the checks that compare places.
+pub(crate) trait Places {
+    /// Places of the selection, in selection order; what no longer exists is dropped.
+    fn sel(&self) -> Vec<usize>;
+    /// Selects the elements at `places` of sheet `page`.
+    fn select(&mut self, page: i64, places: impl IntoIterator<Item = usize>);
+}
+
+impl Places for Workspace {
+    fn sel(&self) -> Vec<usize> {
+        let Some(m) = self.doc.model(self.view.sel_page()) else { return Vec::new() };
+        self.sel_ids().into_iter().filter_map(|id| m.pos_of(id)).collect()
+    }
+
+    fn select(&mut self, page: i64, places: impl IntoIterator<Item = usize>) {
+        let ids: Vec<kxmodel::ElementId> = self.doc.model(page).map(|m| places.into_iter().filter_map(|p| m.at_pos(p)).collect()).unwrap_or_default();
+        self.select_ids(page, ids);
+    }
+}
+
 /// Place of an object in the drawing order (the checks here work with places).
 pub(crate) fn pos(w: &Workspace, id: kxmodel::ElementId) -> usize {
     w.doc.model(PAGE).unwrap().pos_of(id).unwrap_or(usize::MAX)
@@ -186,7 +206,7 @@ pub(crate) fn devices(w: &mut Workspace, max: usize) -> Vec<(usize, P)> {
     for d in m.devices.iter().filter(|d| !d.pins.is_empty()) {
         let s = d.members.iter().filter_map(|o| m.pos_of(*o)).min().unwrap_or(usize::MAX);
         let pt = items.iter().find_map(|it| match (&it.prim, it.obj) {
-            (kxewf::draw::Prim::Path { pts, .. }, Some(o)) if d.members.contains(&o) && pts.len() >= 2 => {
+            (kxmodel::draw::Prim::Path { pts, .. }, Some(o)) if d.members.contains(&o) && pts.len() >= 2 => {
                 let m = [(pts[0][0] + pts[1][0]) / 2.0, (pts[0][1] + pts[1][1]) / 2.0];
                 let off = ls.iter().all(|(_, l)| {
                     let (dx, dy) = (l[2] - l[0], l[3] - l[1]);
@@ -230,7 +250,7 @@ pub(crate) fn stroke_point(w: &mut Workspace, sel: &[usize], avoid: &[P]) -> P {
     items
         .iter()
         .find_map(|it| match (&it.prim, it.obj) {
-            (kxewf::draw::Prim::Path { pts, .. }, Some(o)) if sel.contains(&pos(w, o)) && pts.len() >= 2 => {
+            (kxmodel::draw::Prim::Path { pts, .. }, Some(o)) if sel.contains(&pos(w, o)) && pts.len() >= 2 => {
                 let m = [(pts[0][0] + pts[1][0]) / 2.0, (pts[0][1] + pts[1][1]) / 2.0];
                 avoid.iter().all(|a| !near(*a, m, 4.0)).then_some(m)
             }
@@ -257,7 +277,7 @@ pub(crate) fn device_point(w: &mut Workspace, page: i64) -> P {
     let items = w.doc.page_items(page);
     let ok = w.doc.selectable(page);
     for it in items.iter() {
-        if let (Some(o), kxewf::draw::Prim::Path { pts, closed: true, .. }) = (it.obj, &it.prim) {
+        if let (Some(o), kxmodel::draw::Prim::Path { pts, closed: true, .. }) = (it.obj, &it.prim) {
             if ok(o) && pts.len() >= 4 {
                 return pts[0];
             }

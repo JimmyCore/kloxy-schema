@@ -10,29 +10,11 @@
 use super::{PageSettings, Session};
 use crate::doc::Doc;
 use crate::style::Attr;
+pub use kxmodel::plants::{PageFunction, PageGroup};
 use std::path::Path;
 
 /// Height of the band below the frame top that holds column titles.
 const TITLE_BAND: f64 = 90.0;
-
-/// A function / aggregate of a page (column title).
-#[derive(Clone, Debug, PartialEq)]
-pub struct PageFunction {
-    pub title: String,
-    /// column (1-based) and the title text
-    pub column: i64,
-    pub obj: kxmodel::ElementId,
-    /// centre of the title (page coordinates)
-    pub at: [f64; 2],
-}
-
-/// Pages of one plant / location.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct PageGroup {
-    pub anl: String,
-    pub ort: String,
-    pub pages: Vec<(i64, String)>,
-}
 
 impl Session {
     /// Column geometry of a page: (x of column 1, column width, number of columns).

@@ -417,7 +417,7 @@ fn copy_plant(c: &mut Call<'_>, a: CopyPlant) -> ToolResult {
     let from = plant_code(&a.from, "from")?;
     let to = plant_code(&a.to, "to")?;
     if !w.doc.plant_page_list(&to).is_empty() {
-        return Err(format!("Die Anlage {to} gibt es schon (Blätter {}). Erst löschen oder ein anderes Kürzel nehmen.", kxewf::session::pages::compact_pages(&w.doc.plant_page_list(&to))));
+        return Err(format!("Die Anlage {to} gibt es schon (Blätter {}). Erst löschen oder ein anderes Kürzel nehmen.", kxmodel::plants::compact_pages(&w.doc.plant_page_list(&to))));
     }
     let src = w.doc.plant_page_list(&from);
     if src.is_empty() {

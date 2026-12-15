@@ -8,9 +8,10 @@
 
 use crate::evaluations::PartsOverview;
 use kxcatalog::import::{self, ImportOptions, RowOutcome, Table};
+use kxcatalog::pricelist;
 use kxcatalog::{Author, Catalog, Meta, Product, Status};
-use kxewf::library::{load_articles, Article};
-use kxewf::pricelist;
+use kxewf::library::load_articles;
+use kxmodel::articles::Article;
 use kxmodel::ElementId;
 use kxsdk::plant::article;
 use serde::{Deserialize, Serialize};
@@ -151,12 +152,12 @@ pub fn catalog_of(src: &ArtPaths) -> Catalog {
 }
 
 /// Prices, suppliers and article numbers of the article master by type (for the parts list). Deprecated ones do not count.
-pub fn price_map(src: &ArtPaths) -> std::collections::HashMap<String, kxewf::session::cabinet::PriceEntry> {
+pub fn price_map(src: &ArtPaths) -> std::collections::HashMap<String, kxmodel::articles::PriceEntry> {
     let cat = catalog_of(src);
     let mut m = std::collections::HashMap::new();
     for p in cat.products.iter().filter(|p| p.meta.status != Status::Deprecated && !p.typ.trim().is_empty()) {
         // when two makers share a type, the released one wins
-        let e = kxewf::session::cabinet::PriceEntry {
+        let e = kxmodel::articles::PriceEntry {
             price: p.price,
             supplier: p.supplier.trim().to_string(),
             etim: p.etim.trim().to_string(),

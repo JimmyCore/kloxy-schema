@@ -16,14 +16,7 @@ pub enum Container {
     Single(PathBuf),
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Transform {
-    Rot90,
-    Rot180,
-    Rot270,
-    FlipH,
-    FlipV,
-}
+pub use kxmodel::transform::Transform;
 
 /// Copied objects with everything needed to insert them elsewhere.
 #[derive(Clone, Debug)]

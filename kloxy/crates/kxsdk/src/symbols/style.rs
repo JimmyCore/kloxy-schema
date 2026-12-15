@@ -10,8 +10,8 @@
 use crate::standard::drawing::StdFix;
 use kxewf::doc::Doc;
 use kxewf::library::SymbolFile;
-use kxewf::session::swap::compatible;
 use kxmodel::edit::{Edit, Schematic};
+use kxmodel::kindcode::compatible;
 use kxmodel::{Placement, Sheet};
 use serde::{Deserialize, Serialize};
 
@@ -87,7 +87,7 @@ pub fn pin_difference(old: &[(String, [f64; 2])], new: &[(String, [f64; 2])]) ->
 }
 
 fn fmt(v: f64) -> String {
-    kxewf::num::fmt_num(v)
+    kxmodel::num::fmt_num(v)
 }
 
 /// Devices of a sheet that are to be swapped by the assignment. `symbols` gives the library symbol a placement shows
@@ -104,7 +104,7 @@ pub fn scan_sheet(sheet: &Sheet, symbols: &dyn Fn(&Placement) -> Option<String>,
             _ if d.master.is_some() => Some(Skip::Part),
             None => Some(Skip::Missing),
             Some(new) => {
-                let old_kind = kxewf::session::swap::kind_of(d.role, &d.family);
+                let old_kind = kxmodel::kindcode::kind_of(d.role, &d.family);
                 if !compatible(&old_kind, &new.kind()) {
                     Some(Skip::Incompatible { old: old_kind, new: new.kind().trim().to_string() })
                 } else {

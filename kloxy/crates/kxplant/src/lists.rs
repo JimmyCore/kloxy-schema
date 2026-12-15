@@ -1,7 +1,7 @@
 //! Project lists from a session and the plant model: navigator rows, findings and the I/O list. The core caches them
 //! per state and computes them on a worker.
 
-use kxewf::session::datapoints::DataPoint;
+use kxmodel::datapoints::DataPoint;
 use kxsdk::plant::aggregates::PlantModel;
 use kxsdk::plant::navigator;
 use kxsdk::plant::reconcile;
@@ -139,7 +139,7 @@ pub fn problems_over(found: Vec<kxmodel::connections::Finding>, sheets: &[(i64, 
                 page: *page,
                 objs: vec![f.symbol],
                 at: Some(f.at),
-                text: format!("{name} steht über der Klemmenlinie (y {}): Feldgeräte gehören unter die Klemmen.", kxewf::num::fmt_num(f.line)),
+                text: format!("{name} steht über der Klemmenlinie (y {}): Feldgeräte gehören unter die Klemmen.", kxmodel::num::fmt_num(f.line)),
             });
         }
     }

@@ -39,12 +39,12 @@ fn the_pdf_parts_mark_each_change_and_list_them() {
 }
 
 /// The words on the pages of a PDF part, one string.
-fn words(pages: &[kxewf::pdf::PdfPage]) -> String {
+fn words(pages: &[kxprint::pdf::PdfPage]) -> String {
     pages
         .iter()
         .flat_map(|p| p.items.iter())
         .filter_map(|i| match &i.prim {
-            kxewf::draw::Prim::Text { text, .. } => Some(text.as_str()),
+            kxmodel::draw::Prim::Text { text, .. } => Some(text.as_str()),
             _ => None,
         })
         .collect::<Vec<_>>()

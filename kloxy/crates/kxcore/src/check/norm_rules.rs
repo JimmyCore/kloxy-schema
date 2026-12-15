@@ -103,7 +103,7 @@ impl Document {
             .iter()
             .map(|(_, n, m)| {
                 let title = titles.get(n).cloned().unwrap_or_default();
-                let title_field = m.form_items.iter().find(|f| matches!(&f.kind, FormKind::Field(k) if kxewf::model::is_title_field(k))).map(|f| f.id);
+                let title_field = m.form_items.iter().find(|f| matches!(&f.kind, FormKind::Field(k) if kxmodel::kindcode::is_title_field(k))).map(|f| f.id);
                 SheetDoc { page: *n, kind: profile.kind_of(m, &title, self.is_principle_sheet(*n)), title, title_field }
             })
             .collect();

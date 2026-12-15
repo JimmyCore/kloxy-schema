@@ -26,7 +26,7 @@ pub fn model_sheet<S: Schematic + ?Sized>(s: &mut S, page: i64) -> i64 {
 /// (`H12 …`), the sheet goes after the sheets of that plant; if the code is new (`H13 …`), into the next free block of
 /// ten after the last plant of the same trade. Otherwise the next free number after `like`.
 pub fn new_page_number(pages: &[(i64, String)], title: &str, like: i64) -> Option<i64> {
-    use kxewf::session::pages::{is_plant_code, plants_of};
+    use kxmodel::plants::{is_plant_code, plants_of};
     let taken = |n: i64| pages.iter().any(|p| p.0 == n);
     let after = |n: i64| (n + 1..10000).find(|x| !taken(*x));
     let Some(code) = title.split_whitespace().next().filter(|w| is_plant_code(w)) else { return after(like) };

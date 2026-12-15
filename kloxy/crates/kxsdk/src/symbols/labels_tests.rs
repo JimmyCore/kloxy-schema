@@ -3,8 +3,8 @@
 use super::*;
 use crate::testutil::{sample, vendor};
 use kxewf::library::{Library, SymbolFile};
-use kxewf::session::chantext::AksRule;
 use kxewf::session::Session;
+use kxmodel::chantext::AksRule;
 
 /// The label check of an EWF session.
 fn label_report(s: &Session, pot: &Potentials, chan: &ChanReport, templates: &[LabelTemplate], articles: &[Article]) -> LabelReport {

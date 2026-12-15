@@ -7,7 +7,7 @@
 //! caller.
 
 use kxewf::revision::{restore_snapshot, write_snapshot, ChangeKind, IndexScheme, SheetRevision};
-use kxewf::session::titleblock::ChangeRow;
+use kxmodel::form::titleblock::ChangeRow;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 

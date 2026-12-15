@@ -1,4 +1,4 @@
-//! Number lists as written by EWF: `frame -4-4 20 8`, `Line 15 3 15-3`.
+//! Number lists as the file formats write them (EWF, symbol files): `frame -4-4 20 8`, `Line 15 3 15-3`.
 //! Numbers are separated by one space, except that no space is written
 //! before a negative number.
 

@@ -1,7 +1,7 @@
 //! The attribute checks on sheets built by hand.
 
 use super::attributes::*;
-use kxewf::session::nets::Severity;
+use kxmodel::connections::Severity;
 use kxmodel::{
     ChannelAttrs, Class, Device, DeviceId, Devices, ElementId, FieldKind, IoClass, Known, Net, Pin, Placement, PlacementId, PlacementInfo, Potential, PotentialKind, Role, Sheet, SheetId, Signal,
     TerminalKind,

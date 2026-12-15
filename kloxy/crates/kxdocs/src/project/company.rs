@@ -20,7 +20,7 @@ pub fn save_company(profile: &CompanyProfile, dir: &Path) -> Result<(), String> 
 /// Copies a PNG as `Logo.png` into the company folder. Returns the file name.
 pub fn copy_logo(png: &Path, dir: &Path) -> Result<String, String> {
     let data = std::fs::read(png).map_err(|e| format!("{}: {e}", png.display()))?;
-    kxewf::image::decode_png(&data).map_err(|e| format!("Bild kann nicht gelesen werden: {e}"))?;
+    kxprint::png::decode_png(&data).map_err(|e| format!("Bild kann nicht gelesen werden: {e}"))?;
     std::fs::create_dir_all(dir).map_err(|e| format!("Ordner {} nicht anlegbar: {e}", dir.display()))?;
     std::fs::write(dir.join("Logo.png"), data).map_err(|e| format!("Logo konnte nicht kopiert werden: {e}"))?;
     Ok("Logo.png".into())

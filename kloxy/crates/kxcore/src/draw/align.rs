@@ -7,7 +7,7 @@
 
 use crate::draw::snap::SnapIndex;
 use crate::workspace::{Document, Workspace};
-use kxewf::draw::P;
+use kxmodel::P;
 use std::collections::HashSet;
 
 /// Accuracy with which two connections lie at the same height.

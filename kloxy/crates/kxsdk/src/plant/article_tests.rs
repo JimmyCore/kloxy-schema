@@ -164,7 +164,7 @@ fn the_product_of_the_aggregate_feeds_the_text_group_of_a_principle_symbol() {
     let arts = as_articles(&[p.clone()]);
     assert_eq!(arts[0].group, "katalog:prod.grundfos-magna3");
     let pot = s.potentials().unwrap();
-    let chan = s.channel_report_with(&pot, &kxewf::session::chantext::AksRule::default());
+    let chan = s.channel_report_with(&pot, &kxmodel::chantext::AksRule::default());
     // without a product the group has no article
     let v = crate::principle::label::values_for(&s, &plant, &chan, &arts, "L01.PU01");
     assert!(!v.contains_key("artikel.hersteller") && !v.contains_key("typ"), "{v:?}");

@@ -2,7 +2,7 @@
 
 use super::aufbau::Aufbau;
 use super::band::Band;
-use kxewf::doc::PageHeader;
+use kxmodel::PageHeader;
 use kxmodel::{Class, Role, Sheet};
 
 impl Aufbau {

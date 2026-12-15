@@ -147,7 +147,7 @@ fn pointer_click_operates_a_device_or_shows_the_potential_over_all_sheets() {
     // a point on the wire
     let items = w.doc.page_items(page);
     let pt = items.iter().find_map(|it| match (&it.prim, it.obj) {
-        (kxewf::draw::Prim::Path { pts, .. }, Some(o)) if o == obj && pts.len() >= 2 => Some([(pts[0][0] + pts[1][0]) / 2.0, (pts[0][1] + pts[1][1]) / 2.0]),
+        (kxmodel::draw::Prim::Path { pts, .. }, Some(o)) if o == obj && pts.len() >= 2 => Some([(pts[0][0] + pts[1][0]) / 2.0, (pts[0][1] + pts[1][1]) / 2.0]),
         _ => None,
     });
     let pt = pt.expect("Punkt auf der Leitung");

@@ -10,9 +10,9 @@
 use crate::draw::snap::SnapKind;
 use crate::draw::tools::{InputEv, InputOut};
 use crate::workspace::{Document, Workspace};
-use kxewf::draw::P;
 use kxmodel::graph::PageGraph;
 use kxmodel::wireplan::plan_wires_on;
+use kxmodel::P;
 use kxsdk::geom::device_frames;
 use kxsdk::wiring::linemode::{self, LineMode};
 
@@ -230,7 +230,7 @@ impl Workspace {
                             let n = path.len();
                             if n >= 2 {
                                 let (len, ang) = linemode::length_angle(path[n - 2], path[n - 1]);
-                                format!("{} pt, {}°", kxewf::num::fmt_num((len * 10.0).round() / 10.0), kxewf::num::fmt_num((ang * 10.0).round() / 10.0))
+                                format!("{} pt, {}°", kxmodel::num::fmt_num((len * 10.0).round() / 10.0), kxmodel::num::fmt_num((ang * 10.0).round() / 10.0))
                             } else {
                                 String::new()
                             }

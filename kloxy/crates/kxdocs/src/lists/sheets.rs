@@ -34,7 +34,7 @@ pub fn template_page(project: &Path, family: &str) -> Option<(i64, String)> {
     let p = Project::open(project).ok()?;
     for info in &p.pages {
         let Ok(doc) = p.load_page(info.num) else { continue };
-        if kxewf::model::sheet(&doc).lists().any(|(_, of)| of == kxewf::model::list_of(family)) {
+        if kxewf::model::sheet(&doc).lists().any(|(_, of)| of == kxmodel::kindcode::list_of(family)) {
             return Some((info.num, info.txt.trim().to_string()));
         }
     }

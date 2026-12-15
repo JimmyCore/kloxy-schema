@@ -72,8 +72,8 @@ fn a_picture_logo_is_applied_drawn_and_replaced_by_a_text_logo() {
     let (mut k, p) = open("kxs-logo-picture");
     let firm = kxtest::Temp::new("kxs-logo-picture-dir");
     let _firm = kxcore::projdata::CompanyDirHere::enter(firm.path());
-    let raster = kxewf::image::Raster { w: 4, h: 2, rgba: (0..8).flat_map(|i| [i * 30, 120, 200, 255]).collect() };
-    std::fs::write(firm.path().join("Logo.png"), kxewf::image::encode_png(&raster)).unwrap();
+    let raster = kxmodel::draw::Raster { w: 4, h: 2, rgba: (0..8).flat_map(|i| [i * 30, 120, 200, 255]).collect() };
+    std::fs::write(firm.path().join("Logo.png"), kxprint::png::encode_png(&raster)).unwrap();
     profile(&firm, |c| c.logo_image = Some("Logo.png".into()));
     let before = drawn(&mut k);
     apply(&mut k);
@@ -97,8 +97,8 @@ fn a_picture_logo_replaced_by_no_logo_leaves_no_logo_on_a_kloxy_schematic() {
     let (mut k, p) = open("kxs-logo-none");
     let firm = kxtest::Temp::new("kxs-logo-none-dir");
     let _firm = kxcore::projdata::CompanyDirHere::enter(firm.path());
-    let raster = kxewf::image::Raster { w: 4, h: 2, rgba: (0..8).flat_map(|i| [i * 30, 120, 200, 255]).collect() };
-    std::fs::write(firm.path().join("Logo.png"), kxewf::image::encode_png(&raster)).unwrap();
+    let raster = kxmodel::draw::Raster { w: 4, h: 2, rgba: (0..8).flat_map(|i| [i * 30, 120, 200, 255]).collect() };
+    std::fs::write(firm.path().join("Logo.png"), kxprint::png::encode_png(&raster)).unwrap();
     profile(&firm, |c| c.logo_image = Some("Logo.png".into()));
     apply(&mut k);
     let with_picture = drawn(&mut k);

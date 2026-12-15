@@ -9,7 +9,7 @@
 
 use crate::checks::attributes::{AttrReport, ObjRef, PotentialGroup, SheetView, Source};
 use kxcatalog::{Conn, ConnRole, Current, DeviceType, Origin as CatOrigin, Status};
-use kxewf::session::nets::Severity;
+use kxmodel::connections::Severity;
 use kxmodel::{Class, DeviceId, Devices, Origin, PlacementId, PotentialKind, Signal};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 

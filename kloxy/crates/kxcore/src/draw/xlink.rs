@@ -108,7 +108,7 @@ impl Workspace {
     fn here(&self, page: i64) -> NavPoint {
         let selection: Vec<ElementId> = if self.view.sel_page() == page { self.sel_ids() } else { vec![] };
         let m = self.doc.model(page);
-        let kinds = selection.iter().map(|i| m.as_ref().map(|m| kxewf::model::kind_name(m, *i)).unwrap_or_default()).collect();
+        let kinds = selection.iter().map(|i| m.as_ref().map(|m| kxmodel::kindcode::kind_name(m, *i)).unwrap_or_default()).collect();
         NavPoint { page, selection, kinds }
     }
 
@@ -156,7 +156,7 @@ impl Workspace {
         // an earlier, unfinished choice among several targets no longer applies
         self.view.set_jump_from(0);
         let Some(m) = self.doc.model(page) else { return false };
-        if let Some(url) = links::text_of(&m, o).and_then(kxewf::session::nav::url_in) {
+        if let Some(url) = links::text_of(&m, o).and_then(kxmodel::words::url_in) {
             let message = format!("Öffnet im Browser: {url}");
             self.view.go_to(Goto { page, url: Some(url), message: message.clone(), ..Default::default() });
             self.set_message(message);
@@ -258,7 +258,7 @@ impl Workspace {
                 continue;
             };
             let sel: Vec<ElementId> =
-                p.selection.iter().enumerate().filter(|(k, i)| m.has(**i) && p.kinds.get(*k).is_some_and(|kd| *kd == kxewf::model::kind_name(&m, **i))).map(|(_, i)| *i).collect();
+                p.selection.iter().enumerate().filter(|(k, i)| m.has(**i) && p.kinds.get(*k).is_some_and(|kd| *kd == kxmodel::kindcode::kind_name(&m, **i))).map(|(_, i)| *i).collect();
             found = Some((p, sel));
             break;
         }

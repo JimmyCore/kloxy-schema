@@ -41,7 +41,7 @@ pub fn list_kinds() -> Vec<ListKindInfo> {
 
 /// The kind of the list objects that list `of`.
 pub(super) fn kind_of(kinds: &[ListKindInfo], of: ListOf) -> Option<&ListKindInfo> {
-    kinds.iter().find(|k| k.how == "objekt" && !k.family.is_empty() && kxewf::model::list_of(k.family) == of)
+    kinds.iter().find(|k| k.how == "objekt" && !k.family.is_empty() && kxmodel::kindcode::list_of(k.family) == of)
 }
 
 pub fn kind_by_id(id: &str) -> Option<ListKindInfo> {

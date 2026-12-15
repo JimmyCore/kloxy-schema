@@ -1,7 +1,8 @@
 //! Treffertest und Fang. Dieselben Regeln wie in msedit (`sheet::canvas::hit`), aber ohne Oberfläche.
 
-use kxewf::draw::{Item, Prim, P};
+use kxmodel::draw::{Item, Prim};
 use kxmodel::ElementId;
+use kxmodel::P;
 use kxsdk::geom::prim_bbox;
 
 fn seg_dist(p: P, a: P, b: P) -> f64 {

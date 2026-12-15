@@ -111,7 +111,7 @@ impl Document {
                 let patterns = kxplant::io::patterns_of(&self.plc_record().controllers);
                 lists::data_point_records(&self.data_points(&patterns)?, kp.as_ref())
             }
-            Subject::Terminal => lists::terminal_records(self.store().ok_or(ev::NOT_A_PROJECT)?, kxewf::session::listrows::TerminalOrder::Strip),
+            Subject::Terminal => lists::terminal_records(self.store().ok_or(ev::NOT_A_PROJECT)?, kxmodel::words::TerminalOrder::Strip),
             Subject::SheetFunction => lists::sheet_function_records(self.store().ok_or(ev::NOT_A_PROJECT)?, &self.level_names().anlagen),
             // without a project file only the schematic's own project articles are there; the other lists are empty,
             // like every evaluation of a schematic that has nothing to count

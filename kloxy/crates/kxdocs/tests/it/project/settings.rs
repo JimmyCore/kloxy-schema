@@ -1,8 +1,8 @@
 //! Project data, settings, company profile and translation tables on the session and folders.
 
 use kxdocs::project::{self as pd, RuleSwitch};
-use kxewf::draw::{Color, Item, Prim};
 use kxewf::session::Session;
+use kxmodel::draw::{Color, Item, Prim};
 use kxsdk::project::sidecar::{Attribute, KProject, Target};
 
 fn open(tag: &str) -> (kxtest::Projekt, Session) {

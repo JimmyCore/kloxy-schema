@@ -297,7 +297,7 @@ fn box_of(s: &Sheet, id: ElementId) -> Option<[f64; 4]> {
         return Some([j.at[0] - 2.0, j.at[1] - 2.0, j.at[0] + 2.0, j.at[1] + 2.0]);
     }
     if let Some(t) = s.texts.iter().find(|t| t.id == id) {
-        return Some([t.at[0], t.at[1], t.at[0] + kxewf::draw::text_width(&t.text, t.size), t.at[1] + t.size * 1.2]);
+        return Some([t.at[0], t.at[1], t.at[0] + kxmodel::text_width(&t.text, t.size), t.at[1] + t.size * 1.2]);
     }
     let shape = s.shapes.iter().find(|x| x.id == id)?;
     shape.bbox.or_else(|| {

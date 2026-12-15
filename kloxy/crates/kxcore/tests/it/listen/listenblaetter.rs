@@ -362,7 +362,7 @@ fn table_sheet_is_written_replaced_and_undone() {
     let r = w.list_write("geraete").unwrap();
     assert!(!r.changed.is_empty());
     // a parts list: the rows come from outside
-    let spec = kxewf::session::tables::TableSpec {
+    let spec = kxmodel::table::TableSpec {
         title: "Bauteilliste".into(),
         headers: vec!["Typ".into(), "Anz.".into()],
         widths: vec![3.0, 1.0],

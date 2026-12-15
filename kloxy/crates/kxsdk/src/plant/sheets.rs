@@ -3,8 +3,8 @@
 
 use crate::principle::view;
 use crate::sync::SyncStore;
-use kxewf::session::structure::{PageFunction, PageGroup};
 use kxmodel::edit::{Edit, Look};
+use kxmodel::plants::{PageFunction, PageGroup};
 use kxmodel::{Align, ElementId};
 
 /// Height of the band below the frame top that holds column titles.

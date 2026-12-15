@@ -1,6 +1,6 @@
 //! ETIM-Klassen prüfen und in die übliche Form bringen.
 
-use kxewf::pricelist::*;
+use kxcatalog::pricelist::*;
 
 #[test]
 fn etim_format() {

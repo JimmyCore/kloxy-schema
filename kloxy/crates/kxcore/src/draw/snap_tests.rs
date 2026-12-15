@@ -2,9 +2,10 @@
 //! project; the controlled cases lie far beside the form on the enlarged sheet.
 
 use super::snap::{SnapKind, MAX_ACQUIRED};
+use super::testkit::Places;
 use super::tools::{Drag, InputEv, Tool};
 use crate::workspace::Workspace;
-use kxewf::draw::P;
+use kxmodel::P;
 
 /// Fan power section of the sample project.
 const PAGE: i64 = 102;

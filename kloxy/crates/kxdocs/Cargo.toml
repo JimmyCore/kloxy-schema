@@ -10,6 +10,7 @@ kxcatalog = { path = "../kxcatalog" }
 kxewf = { path = "../kxewf" }
 kxkxp = { path = "../kxkxp" }
 kxproject = { path = "../kxproject" }
+kxprint = { path = "../kxprint" }
 kxmodel = { path = "../kxmodel", features = ["serde"] }
 kxsdk = { path = "../kxsdk" }
 serde = { version = "1", features = ["derive"] }

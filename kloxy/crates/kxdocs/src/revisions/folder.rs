@@ -134,7 +134,7 @@ impl RevisionFolder {
         st.revisions.push(Revision {
             id: id.clone(),
             index: st.settings.base_index.clone(),
-            date: kxewf::session::today(),
+            date: kxmodel::form::today(),
             author: st.settings.author.clone(),
             title: "Ausgangsstand".into(),
             status: st.settings.statuses.last().cloned().unwrap_or_default(),
@@ -167,7 +167,7 @@ impl RevisionFolder {
         let index = st.settings.scheme().next(&last);
         let n = st.revisions.len() + 1;
         let status = st.settings.statuses.first().cloned().unwrap_or_default();
-        let date = date.map(str::trim).filter(|d| !d.is_empty()).map(str::to_string).unwrap_or_else(kxewf::session::today);
+        let date = date.map(str::trim).filter(|d| !d.is_empty()).map(str::to_string).unwrap_or_else(kxmodel::form::today);
         let author = author.map(str::trim).filter(|a| !a.is_empty()).map(str::to_string).unwrap_or_else(|| st.settings.author.clone());
         st.revisions.push(Revision { id: format!("r{n:03}"), index: index.clone(), date, author, title: title.trim().to_string(), status, frozen: false, changes: vec![], check: None });
         self.write(&st)?;

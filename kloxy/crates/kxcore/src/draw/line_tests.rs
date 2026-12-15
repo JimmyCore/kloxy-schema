@@ -6,7 +6,7 @@ use super::linetool::LineMark;
 use super::tools::{InputEv, InputOut, Tool};
 use crate::commands::exec;
 use crate::workspace::Workspace;
-use kxewf::draw::P;
+use kxmodel::P;
 
 /// Fan power section of the sample project.
 const PAGE: i64 = 102;

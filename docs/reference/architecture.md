@@ -18,9 +18,10 @@ layers above it. Decisions behind this: [Tauri UI](../decisions/2026-11-25-tauri
 | Features | `kxplant` | plant, structure, principle schematic and PLC drawing on a session: structure checks, reconciliation, unit chains, project lists, PLC overview, plugging and follow-up, EWF card pages | `kxsdk`, `kxewf`, `kxplc`, `kxcatalog`, `kxmodel` |
 | Features | `kxrender` | the picture of a page for the UI (draw list with list pages, encoding) and PDF/DXF output with links, from a session | `kxewf`, `kxmodel` |
 | Domain | `kxsdk` | domain logic without UI: layout, routing, field feeders, typicals, company standard, rules, agent tools | `kxewf`, `kxmodel`, `kxcatalog`, `kxplc` |
-| Format and data | `kxewf` | EWF read and write (byte-exact), `Session` (editing, transactions, deltas), nets, cross references, lists, PDF/DXF/SVG | `kxmodel` |
+| Format and data | `kxewf` | EWF read and write (byte-exact), `Session` (editing, transactions, deltas), nets, cross references, lists | `kxmodel`, `kxprint` |
 | Format and data | `kxplc` | PLC hardware data: modules, terminals, channels, station layout | `kxmodel` |
 | Format and data | `kxproject` | the whole project beside its schematics: building structure, parties, plants, cabinets, offers, orders, documents, company attributes; references by id, operations, invariants; the field catalog every list, form and filter reads | `kxmodel` |
+| Output | `kxprint` | output files of a draw list: PDF with links, DXF, SVG, PNG | `kxmodel` |
 | Base | `kxmodel` | typed model of a schematic: sheets, devices and placements, conductors and nets, stable ids, operations, index, grid | nothing |
 | Base | `kxcatalog` | company catalog: aggregate types, data point templates, products, article master | nothing |
 | Base | `kxai` | provider-neutral LLM access, credentials, voice | nothing |
@@ -33,7 +34,8 @@ layers above it. Decisions behind this: [Tauri UI](../decisions/2026-11-25-tauri
   from `cargo metadata` (`kloxy/xtask/src/layers.rs`); a new crate gets a layer there first.
 - One state owner: the core thread. The UI holds copies and sends commands; parallel work runs on read-only copies.
 - Only the core and the app know `kxadapter`; a ratchet counts the crates that depend on `kxewf`
-  (`kxewf/tests/it/architektur/dependants.rs`) and it may only fall.
+  (`kxewf/tests/it/architektur/dependants.rs`) and it may only fall. Today the core, `kxsdk`, `kxdocs` and `kxplant`
+  still use the EWF symbol files and sheet documents of `kxewf`; the app does not.
 - Domain logic reads the typed model, never raw EWF lines; EWF terms stay in `kxewf` (ratchet in
   `kxewf/tests/raw_access.rs`).
 - Every change is a transaction with operations; rules are checked in one place for mouse and AI.

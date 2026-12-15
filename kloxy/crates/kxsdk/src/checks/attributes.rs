@@ -6,7 +6,7 @@
 //! and break points to their counterparts, also on other sheets. A finding rests only on values whose origin is not
 //! [`Origin::Estimated`]; an estimate is shown in the report but never makes a finding by itself.
 
-use kxewf::session::nets::Severity;
+use kxmodel::connections::Severity;
 use kxmodel::{ChannelAttrs, Class, Devices, ElementId, Known, Net, Origin, Placement, PlacementId, PotentialKind, Sheet, SheetId, TerminalKind};
 use std::collections::{BTreeSet, HashMap};
 

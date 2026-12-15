@@ -3,13 +3,13 @@
 use super::config::{text_kind_name, texts_by_kind, Standard, TEXT_KINDS};
 use super::findings::{StdFinding, StdFix, StdRule};
 use kxewf::library::SymbolFile;
-use kxewf::session::designation::DesignationIssue;
+use kxmodel::designation::DesignationIssue;
 use kxmodel::edit::{Look, Looks, Schematic};
 use kxmodel::{Class, Devices, ElementId, Field, Placement, Sheet};
 use std::collections::BTreeMap;
 
 fn num(v: f64) -> String {
-    kxewf::num::fmt_num(v)
+    kxmodel::num::fmt_num(v)
 }
 
 /// Tag of a device, if it has one.
@@ -280,7 +280,7 @@ pub fn check_schematic<S: Schematic + Looks + ?Sized>(std: &Standard, s: &mut S,
         .map(|(n, m, looks, principle)| PageInput { page: *n, sheet: m, outline: Box::new(|id| looks.get(&id).and_then(|a| a.outline).or_else(|| m.extent(id))), principle: *principle })
         .collect();
     let devices = s.devices();
-    let issues = if std.check_tags { kxewf::session::designation::check_register(&devices, std.profile()) } else { vec![] };
+    let issues = if std.check_tags { kxmodel::designation::check_register(&devices, std.profile()) } else { vec![] };
     let shown = crate::symbols::style::shown_in(&devices);
     let style = |n: i64| match read.iter().find(|r| r.0 == n) {
         Some((_, m, _, _)) if std.check_symbols => symbol_findings(std, n, m, &shown, find),

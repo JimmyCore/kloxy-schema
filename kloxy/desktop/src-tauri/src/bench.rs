@@ -16,7 +16,7 @@ pub async fn bench_target(core: State<'_, CoreHandle>, page: i64) -> Result<Opti
         let m = c.doc.model(page)?;
         for d in m.devices.iter().filter(|d| !d.pins.is_empty()) {
             for it in items.iter() {
-                if let (Some(o), kxewf::draw::Prim::Path { pts, .. }) = (it.obj, &it.prim) {
+                if let (Some(o), kxmodel::draw::Prim::Path { pts, .. }) = (it.obj, &it.prim) {
                     if d.contains(o) && pts.len() >= 2 {
                         return Some(pts[0]);
                     }

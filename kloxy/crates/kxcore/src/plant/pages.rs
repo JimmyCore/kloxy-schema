@@ -4,8 +4,9 @@
 use crate::base::symbols::library_paths;
 use crate::workspace::Document;
 use crate::workspace::{Workspace, WorkspaceInfo};
-use kxewf::session::pages::{compact_pages, copy_targets, plant_pages_of, plants_of};
+use kxewf::session::pages::copy_targets;
 use kxmodel::edit::{EditError, SheetEdit};
+use kxmodel::plants::{compact_pages, plant_pages_of, plants_of};
 use kxmodel::words::swap_words;
 use kxmodel::PlantModel;
 use kxplant::structure::{forms_in, FormInfo};

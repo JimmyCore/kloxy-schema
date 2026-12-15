@@ -2,8 +2,8 @@
 //! model.
 
 use crate::workspace::Workspace;
-use kxewf::draw::P;
 use kxmodel::ElementId;
+use kxmodel::P;
 
 /// The paper of a test sheet: it holds the form and the test area far beside it.
 const PAPER: &str = "-10000 -10000 30000 30000";
@@ -21,6 +21,26 @@ pub(crate) fn open_enlarged(project: &std::path::Path, pages: &[i64]) -> Workspa
     let w = Workspace::open(project);
     assert!(w.doc.is_open(), "{:?}", w.doc.error);
     w
+}
+
+/// The selection as places in the drawing order of its sheet, for the checks that compare places.
+pub(crate) trait Places {
+    /// Places of the selection, in selection order; what no longer exists is dropped.
+    fn sel(&self) -> Vec<usize>;
+    /// Selects the elements at `places` of sheet `page`.
+    fn select(&mut self, page: i64, places: impl IntoIterator<Item = usize>);
+}
+
+impl Places for Workspace {
+    fn sel(&self) -> Vec<usize> {
+        let Some(m) = self.doc.model(self.view.sel_page()) else { return Vec::new() };
+        self.sel_ids().into_iter().filter_map(|id| m.pos_of(id)).collect()
+    }
+
+    fn select(&mut self, page: i64, places: impl IntoIterator<Item = usize>) {
+        let ids: Vec<kxmodel::ElementId> = self.doc.model(page).map(|m| places.into_iter().filter_map(|p| m.at_pos(p)).collect()).unwrap_or_default();
+        self.select_ids(page, ids);
+    }
 }
 
 /// Number of elements on the sheet.

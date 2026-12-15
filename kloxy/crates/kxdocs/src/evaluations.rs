@@ -3,7 +3,7 @@
 //! view. The EWF article data and the article master give price, supplier, article number, width and mass.
 
 use crate::articles::{articles_data, price_map, ArtPaths};
-use kxewf::session::cabinet::CabinetParts;
+use kxmodel::articles::CabinetParts;
 use serde::Serialize;
 
 pub const NOT_A_PROJECT: &str = "Auswertungen gibt es nur für Projekte (.ewf).";
@@ -130,14 +130,14 @@ pub fn parts_overview_of(recs: &[crate::lists::Record], src: &ArtPaths) -> Parts
     };
     let arts = articles_data(src);
     let prices = price_map(src);
-    let by_typ: std::collections::HashMap<&str, &kxewf::library::Article> = arts.iter().map(|a| (a.typ.trim(), a)).collect();
-    let mut out: BTreeMap<String, BTreeMap<String, kxewf::session::cabinet::Part>> = BTreeMap::new();
+    let by_typ: std::collections::HashMap<&str, &kxmodel::articles::Article> = arts.iter().map(|a| (a.typ.trim(), a)).collect();
+    let mut out: BTreeMap<String, BTreeMap<String, kxmodel::articles::Part>> = BTreeMap::new();
     // the main symbols of devices, and the project articles
     for r in recs.iter().filter(|r| (r.object.is_some() || text(r, "role") == "main") && !matches!(text(r, "class").as_str(), "cable" | "plc-channel" | "break")) {
         let place = Some(text(r, "place.code")).filter(|p| !p.is_empty()).unwrap_or_else(|| text(r, "sheet.location.code")).trim_matches('-').to_string();
         let (typ, name) = (text(r, "article"), text(r, "symbol"));
         let key = if typ.is_empty() { format!("({name})") } else { typ.clone() };
-        let part = out.entry(place).or_default().entry(key).or_insert_with(|| kxewf::session::cabinet::part_data(&typ, &name, by_typ.get(typ.as_str()).copied(), prices.get(typ.as_str())));
+        let part = out.entry(place).or_default().entry(key).or_insert_with(|| kxmodel::articles::part_data(&typ, &name, by_typ.get(typ.as_str()).copied(), prices.get(typ.as_str())));
         // a part is counted in whole pieces
         part.qty += r.weight().ceil().max(0.0) as usize;
         let tag = text(r, "tag");

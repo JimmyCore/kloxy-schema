@@ -40,7 +40,7 @@ pub fn args_to_patch(args: &[(String, String)]) -> Result<Value, String> {
 /// One sentence for the message: the state in short.
 pub fn summary(s: &Settings) -> String {
     let theme = ["System", "hell", "dunkel"][s.ui.theme_mode.min(2) as usize];
-    let grid = if s.sheet.grid > 0.0 { format!("{} pt", kxewf::num::fmt_num(s.sheet.grid)) } else { "wie das Blatt".into() };
+    let grid = if s.sheet.grid > 0.0 { format!("{} pt", kxmodel::num::fmt_num(s.sheet.grid)) } else { "wie das Blatt".into() };
     format!(
         "Einstellungen: Theme {theme}, Scrollen {}, Raster {grid} ({}), Anschlüsse fangen {}, Verbindungspunkte automatisch {}.",
         s.ui.scroll,

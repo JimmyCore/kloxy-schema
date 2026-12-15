@@ -2,7 +2,6 @@
 //! they cross. Also the terminal strip context at a point of the sheet.
 
 use crate::geom::{same, P};
-use kxewf::doc::Doc;
 use kxmodel::breaks;
 use kxmodel::edit::{Book, Edit, Schematic, SheetEdit, Splice, Store, Symbol};
 use kxmodel::{Field, SheetId};
@@ -260,32 +259,6 @@ fn extend_earlier<S: Schematic + ?Sized>(s: &mut S, page: i64, name: &str, sym: 
 pub fn busy_heights(m: &kxmodel::Sheet, x0: f64, x1: f64) -> Vec<f64> {
     let need = (x1 - x0).abs() * 0.25;
     horizontal_lines(m).into_iter().filter(|v| v[0].max(v[2]).min(x1) - v[0].min(v[2]).max(x0) > need).map(|v| v[1]).collect()
-}
-
-/// Devices, texts and shapes that the rails run through (wires and the
-/// interruption points of the rails themselves do not count).
-pub fn crossed_by(doc: &Doc, rails: &[Rail]) -> usize {
-    let hits = |b: [f64; 4]| rails.iter().any(|r| b[1] - 2.0 < r.y && b[3] + 2.0 > r.y && b[0] < r.x1 && b[2] > r.x0);
-    let union = |a: Option<[f64; 4]>, b: [f64; 4]| {
-        Some(match a {
-            None => b,
-            Some(a) => [a[0].min(b[0]), a[1].min(b[1]), a[2].max(b[2]), a[3].max(b[3])],
-        })
-    };
-    let (m, x) = kxewf::model::read(doc);
-    let mut n = 0;
-    // devices (without the references of the rails themselves): their outline with the group frame
-    for d in m.devices.iter().filter(|d| !d.class.is_reference()) {
-        let bb = [d.bbox, x.device(d.id).and_then(|e| e.bound)].into_iter().flatten().fold(None, union);
-        if bb.map(hits).unwrap_or(false) {
-            n += 1;
-        }
-    }
-    // free texts and graphics; wires, lines, junctions and the form do not count
-    let texts = m.texts.iter().map(|t| [t.at[0], t.at[1], t.at[0], t.at[1]]);
-    let shapes = m.shapes.iter().filter(|s| s.kind != kxmodel::ShapeKind::Line).filter_map(|s| s.bbox);
-    n += texts.chain(shapes).filter(|b| hits(*b)).count();
-    n
 }
 
 /// Terminal strip around a new terminal at `at`: is there a terminal to the left on the

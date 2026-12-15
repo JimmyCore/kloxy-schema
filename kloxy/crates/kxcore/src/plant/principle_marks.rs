@@ -14,7 +14,7 @@ use crate::commands::CommandOut;
 use crate::out::out;
 use crate::plant::principle::{pick_medium, plant_edit};
 use crate::workspace::Workspace;
-use kxewf::session::chantext::parse_aks;
+use kxmodel::chantext::parse_aks;
 use kxmodel::edit::{Edit, EditError, Look};
 use kxplant::principle::{dirty, Touch};
 use kxsdk::principle::media::{self, MediaTable};

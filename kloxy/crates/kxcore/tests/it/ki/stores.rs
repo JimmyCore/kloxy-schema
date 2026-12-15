@@ -77,11 +77,11 @@ fn set_style_changes_the_texts() {
         let z = ai_task(&mut w);
         let before = looks(&w, PAGE);
         let dev = model(&w).devices.iter().find(|d| !d.tag().is_empty()).expect("a device with a tag").clone();
-        let (v, _) = w.ai_tool(z, "set_style", &json!({"handles": [kxewf::model::handle(dev.id)], "size": 20, "bold": true})).unwrap();
+        let (v, _) = w.ai_tool(z, "set_style", &json!({"handles": [kxmodel::handle(dev.id)], "size": 20, "bold": true})).unwrap();
         assert!(v["changed_texts"].as_u64().unwrap() > 0, "{v}");
         let now = looks(&w, PAGE);
         assert_ne!(now, before);
-        assert!(w.ai_tool(z, "set_style", &json!({"handles": [kxewf::model::handle(dev.id)]})).unwrap_err().contains("Nichts zu ändern"));
+        assert!(w.ai_tool(z, "set_style", &json!({"handles": [kxmodel::handle(dev.id)]})).unwrap_err().contains("Nichts zu ändern"));
         w.discard_proposal();
         assert_eq!(looks(&w, PAGE), before);
     });

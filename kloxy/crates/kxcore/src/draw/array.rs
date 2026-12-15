@@ -5,7 +5,7 @@
 
 use crate::draw::tools::{InputEv, InputOut, Tool};
 use crate::workspace::Workspace;
-use kxewf::draw::P;
+use kxmodel::P;
 use kxsdk::editing::array::array_plan;
 
 /// A running array.
@@ -108,7 +108,7 @@ impl Workspace {
             out.array = Some((step, n));
             if ev.kind == "move" {
                 let len = (step[0] * step[0] + step[1] * step[1]).sqrt();
-                self.set_message(format!("{n} × {}{}", kxewf::num::fmt_num(len), if a.typed.is_empty() { "" } else { " (getippt)" }));
+                self.set_message(format!("{n} × {}{}", kxmodel::num::fmt_num(len), if a.typed.is_empty() { "" } else { " (getippt)" }));
             }
         }
         out.page = a.page;

@@ -3,7 +3,7 @@
 
 use super::hilfe::*;
 use kxcore::{exec, InputEv, Workspace};
-use kxewf::draw::Prim;
+use kxmodel::draw::Prim;
 
 fn mehrzweckhalle(tag: &str) -> (Workspace, kxtest::Projekt) {
     let p = kxtest::Projekt::mehrzweckhalle(&format!("auswahl-{tag}"));

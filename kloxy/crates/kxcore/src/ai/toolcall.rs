@@ -147,7 +147,7 @@ impl Workspace {
         };
         let aim = {
             let sheet = ctx.kloxy.as_ref().and_then(|k| kxmodel::edit::Store::sheet(k, k.sheet_numbered(page)?));
-            kxagents::pointer::target(|h| sheet.as_ref().and_then(|m| m.extent(kxewf::model::from_handle(h as u64)?)), name, input)
+            kxagents::pointer::target(|h| sheet.as_ref().and_then(|m| m.extent(kxmodel::from_handle(h as u64)?)), name, input)
         };
         let r = tools::run_tool(&mut ctx, name, input);
         let (changed, clear, switched) = (ctx.changed, ctx.clear_selection, ctx.switched_page);

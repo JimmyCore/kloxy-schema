@@ -5,7 +5,7 @@
 //! they follow the devices (connected wire ends are pulled along).
 
 use crate::geom::prim_bbox;
-use kxewf::draw::Item;
+use kxmodel::draw::Item;
 use kxmodel::{ElementId, Sheet, What};
 use std::collections::{BTreeMap, BTreeSet};
 

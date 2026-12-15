@@ -2,7 +2,7 @@
 //! list from `kxplant::lists`), computed on a worker after a change.
 
 use crate::workspace::{Document, Workspace};
-use kxewf::session::datapoints::{default_patterns, rows_for_csv, DataPoint};
+use kxmodel::datapoints::{default_patterns, rows_for_csv, DataPoint};
 use kxplant::lists::{self, FieldDevice, IoRow, NavInfo, Problem};
 use kxsdk::plant::aggregates::PlantModel;
 use std::path::Path;
@@ -72,7 +72,7 @@ impl Document {
         let rows = rows_for_csv(&self.points());
         // Excel reads tags like `-K1` as a formula otherwise
         let esc = |s: &str| {
-            let s = kxewf::pricelist::guard_cell(s);
+            let s = kxcatalog::pricelist::guard_cell(s);
             if s.contains([';', '"', '\n']) {
                 format!("\"{}\"", s.replace('"', "\"\""))
             } else {

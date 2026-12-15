@@ -16,8 +16,7 @@ use kxmodel::edit::{Store, Symbol};
 use kxmodel::SheetId;
 
 pub use super::rails::{
-    busy_heights, crossed_by, default_rail_sets, goes_on, is_rail_potential, missing_rails, plan_missing, plan_rails, put_rails, rail_geometry, rails_of, strip_context, BreakSyms, Rail, RailSet,
-    RAIL_STEP,
+    busy_heights, default_rail_sets, goes_on, is_rail_potential, missing_rails, plan_missing, plan_rails, put_rails, rail_geometry, rails_of, strip_context, BreakSyms, Rail, RailSet, RAIL_STEP,
 };
 
 /// A ready-made circuit hanging from the rails.

@@ -1,6 +1,6 @@
 //! The company standard as data: text kinds, rule switches and target values.
 
-use kxewf::session::designation::Profile;
+use kxmodel::designation::Profile;
 use kxmodel::Sheet;
 use serde::{Deserialize, Serialize};
 
@@ -117,7 +117,7 @@ impl Standard {
 
 /// Device texts of the page in drawing order, with their text kind as the standard names it (`sKen` …).
 pub(super) fn texts_by_kind(m: &Sheet) -> Vec<(&kxmodel::DevText, String)> {
-    let mut v: Vec<(&kxmodel::DevText, String)> = m.dev_texts().map(|t| (t, kxewf::model::field_kind(&t.field))).collect();
+    let mut v: Vec<(&kxmodel::DevText, String)> = m.dev_texts().map(|t| (t, kxmodel::kindcode::field_kind(&t.field))).collect();
     v.sort_by_key(|t| t.0.id);
     v
 }

@@ -13,11 +13,11 @@
 //! Stored in the company profile (`CompanyProfile::labels`), the same for the whole team.
 
 use crate::sync::SyncStore;
-use kxewf::library::Article;
-use kxewf::session::chantext::ChanReport;
-use kxewf::session::chantext::TextFix;
-use kxewf::session::nets::Potentials;
+use kxmodel::articles::Article;
+use kxmodel::chantext::ChanReport;
+use kxmodel::chantext::TextFix;
 use kxmodel::Field;
+use kxmodel::Potentials;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap, HashSet};
 
@@ -177,7 +177,7 @@ pub fn label_report_with(src: &LabelSources) -> LabelReport {
     let devs = s.devices();
     // once per sheet and only for sheets with a templated symbol: plant, place and function titles; per symbol this
     // would be quadratic
-    type PageInfo = (String, String, Vec<kxewf::session::structure::PageFunction>);
+    type PageInfo = (String, String, Vec<kxmodel::plants::PageFunction>);
     let page_info: std::cell::RefCell<HashMap<i64, std::rc::Rc<PageInfo>>> = Default::default();
     let info_of = |n: i64| -> std::rc::Rc<PageInfo> {
         page_info
@@ -254,7 +254,7 @@ pub fn label_report_with(src: &LabelSources) -> LabelReport {
             }
             let rendered = render(&lf.text, &vals);
             // the template fields are named as in EWF (`sTx2`)
-            let want = kxewf::model::field_from_kind(&lf.field);
+            let want = kxmodel::kindcode::field_from_kind(&lf.field);
             let Some((fp, fo, text)) = st.of(sym).iter().find(|f| Some(&f.field) == want.as_ref()).map(|f| (f.page, f.obj, f.text.clone())) else {
                 let sign = devs.placement(sym).map(|p| p.symbol.clone()).unwrap_or_default();
                 let e = nofield.entry((t.name.clone(), lib_name.to_string(), lf.field.clone())).or_insert((0, page, vec![sobj], at, sign));

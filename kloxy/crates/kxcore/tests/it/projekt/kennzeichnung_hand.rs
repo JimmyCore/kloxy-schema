@@ -237,10 +237,10 @@ fn a_tag_the_ai_typed_stays_after_accepting_and_is_given_back_when_discarded() {
     let (mut w, z, _p) = ai_pair("ai");
     let m = w.doc.model(PAGE).unwrap();
     let motor = m.devices.iter().find(|d| d.tag().starts_with("-102M")).unwrap();
-    let handle = kxewf::model::handle(motor.id);
+    let handle = kxmodel::handle(motor.id);
     // set_device_tag, then set_text on the tag text of another motor
     let second = m.devices.iter().filter(|d| d.tag().starts_with("-102M")).nth(1).unwrap();
-    let second_text = kxewf::model::handle(second.text(&Field::Tag).unwrap().id);
+    let second_text = kxmodel::handle(second.text(&Field::Tag).unwrap().id);
     w.ai_tool(z, "set_device_tag", &json!({"handle": handle, "tag": "M98"})).unwrap();
     w.ai_tool(z, "set_text", &json!({"handle": second_text, "text": "-M97"})).unwrap();
     assert_eq!(w.doc.fixed_tags().len(), 2, "both tags are typed by the agent");

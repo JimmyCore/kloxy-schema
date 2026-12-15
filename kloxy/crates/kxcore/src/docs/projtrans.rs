@@ -39,9 +39,9 @@ impl Document {
         for n in nums {
             let items = pd::translated_items(&self.page_items(n), table);
             let Some(h) = self.header(n) else { continue };
-            pages.push(kxewf::pdf::PdfPage { width: h.paper[2], height: h.paper[3], items });
+            pages.push(kxprint::pdf::PdfPage { width: h.paper[2], height: h.paper[3], items });
         }
-        std::fs::write(to, kxewf::pdf::to_pdf(&pages)).map_err(|e| format!("PDF konnte nicht geschrieben werden: {e}"))?;
+        std::fs::write(to, kxprint::pdf::to_pdf(&pages)).map_err(|e| format!("PDF konnte nicht geschrieben werden: {e}"))?;
         Ok(pages.len())
     }
 
@@ -145,7 +145,7 @@ pub fn proj_translate(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
                 if let Some(f) = target {
                     let mut text = String::from("\u{feff}");
                     for r in std::iter::once(vec!["Deutsch".to_string(), table.language.clone()]).chain(list.iter().map(|t| vec![t.clone(), String::new()])) {
-                        text.push_str(&r.iter().map(|c| kxewf::pricelist::csv_field(c)).collect::<Vec<_>>().join(";"));
+                        text.push_str(&r.iter().map(|c| kxcatalog::pricelist::csv_field(c)).collect::<Vec<_>>().join(";"));
                         text.push_str("\r\n");
                     }
                     if let Err(e) = std::fs::write(&f, text) {

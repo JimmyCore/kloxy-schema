@@ -119,7 +119,7 @@ fn follow_route_runs_along_the_busbar() {
         items
             .iter()
             .find_map(|it| match (&it.prim, it.obj) {
-                (kxewf::draw::Prim::Path { pts, .. }, Some(o)) if sel.contains(&pos(&w, o)) && pts.len() >= 2 && (pts[0][1] - rail_y).abs() > 8.0 && (pts[0][1] - top[1]).abs() > 3.0 => Some(pts[0]),
+                (kxmodel::draw::Prim::Path { pts, .. }, Some(o)) if sel.contains(&pos(&w, o)) && pts.len() >= 2 && (pts[0][1] - rail_y).abs() > 8.0 && (pts[0][1] - top[1]).abs() > 3.0 => Some(pts[0]),
                 _ => None,
             })
             .unwrap()

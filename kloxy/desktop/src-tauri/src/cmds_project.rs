@@ -425,7 +425,7 @@ pub async fn translate_run(core: State<'_, CoreHandle>, which: String, action: S
                 if let Some(f) = target.as_ref().filter(|t| !t.trim().is_empty()) {
                     let mut text = String::from("\u{feff}");
                     for r in std::iter::once(vec!["Deutsch".to_string(), info.language.clone()]).chain(list.iter().map(|t| vec![t.clone(), String::new()])) {
-                        text.push_str(&r.iter().map(|x| kxewf::pricelist::csv_field(x)).collect::<Vec<_>>().join(";"));
+                        text.push_str(&r.iter().map(|x| kxcatalog::pricelist::csv_field(x)).collect::<Vec<_>>().join(";"));
                         text.push_str("\r\n");
                     }
                     std::fs::write(f, text).map_err(|e| format!("CSV konnte nicht geschrieben werden: {e}"))?;

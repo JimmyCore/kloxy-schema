@@ -3,7 +3,7 @@
 //! beside it, and the draw list goes into the cache afterwards (`Workspace::take_page`). So inputs do not wait for the
 //! picture. Drawing and encoding are in `kxrender::picture`.
 
-use kxewf::draw::Item;
+use kxmodel::draw::Item;
 use std::sync::Arc;
 use std::time::Instant;
 

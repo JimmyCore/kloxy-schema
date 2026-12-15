@@ -49,19 +49,7 @@ pub fn is_reference_kind(kind: &str) -> bool {
     k.starts_with("labb") || k.starts_with("lver")
 }
 
-/// The first web address in a text ("https://…", "http://…", "www.…"), with
-/// trailing punctuation removed; "www." gets "https://".
-pub fn url_in(text: &str) -> Option<String> {
-    let lower = text.to_ascii_lowercase();
-    let start = ["https://", "http://", "www."].iter().filter_map(|p| lower.find(p)).min()?;
-    let rest = &text[start..];
-    let end = rest.find(|c: char| c.is_whitespace() || matches!(c, '"' | '<' | '>' | '«' | '»')).unwrap_or(rest.len());
-    let url = rest[..end].trim_end_matches(['.', ',', ';', ':', ')', ']', '!', '?']);
-    if url.len() < 8 || !url[4..].contains('.') {
-        return None;
-    }
-    Some(if url.to_ascii_lowercase().starts_with("www.") { format!("https://{url}") } else { url.to_string() })
-}
+pub use kxmodel::words::url_in;
 
 /// X of the middle of column `col` of a sheet (numbered as the form numbers its paths, 1–8 or 0–9).
 pub fn column_x(doc: &crate::doc::Doc, col: i64) -> f64 {

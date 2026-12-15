@@ -88,7 +88,7 @@ pub(super) fn place_field_feeder(ctx: &mut ToolCtx, a: args::PlaceFieldFeeder) -
     let s = ctx.schematic()?;
     let sheet = crate::ops::sheet_id(s, page).map_err(|e| e.to_string())?;
     let placed = crate::wiring::feeder::place(s, sheet, &pl, &names, &syms, true, false);
-    let handle = placed.objects.first().map(|id| kxewf::model::handle(*id));
+    let handle = placed.objects.first().map(|id| kxmodel::handle(*id));
     ctx.changed = true;
     let conductors: Vec<Value> = pl.xs.iter().zip(&names).map(|(px, n)| json!({"name": n, "x": r1(*px), "stub_top_y": r1(k + crate::wiring::feeder::STUB)})).collect();
     let line = format!("Feldabgang {} gesetzt (Klemmenlinie y {}): {} {}, Kabel {}, Gerät {}", fp.name, r1(k), placed.strip_tag, placed.terminals.join(" "), placed.cable_tag, placed.device_tag);

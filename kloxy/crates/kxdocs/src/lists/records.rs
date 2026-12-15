@@ -3,7 +3,7 @@
 
 use super::engine::Record;
 use crate::articles::{articles_data, price_map, ArtPaths};
-use kxewf::session::cabinet::part_data;
+use kxmodel::articles::part_data;
 use kxmodel::wirelist::Numbering;
 use kxmodel::Field;
 use kxproject::fields::project::object_values;
@@ -56,7 +56,7 @@ pub const NO_PROJECT_FILE: &str = "Das Schema gehört zu keinem Projekt: Listen 
 /// One record per placement of `devs`, as `devices` has it; `ix` gives the texts, `places` the location of each sheet.
 pub fn device_records(devs: &kxmodel::Devices, ix: &kxmodel::ProjectIndex, places: &HashMap<i64, String>, src: Sources) -> Vec<Record> {
     let arts = articles_data(src.articles);
-    let by_typ: HashMap<&str, &kxewf::library::Article> = arts.iter().map(|a| (a.typ.trim(), a)).collect();
+    let by_typ: HashMap<&str, &kxmodel::articles::Article> = arts.iter().map(|a| (a.typ.trim(), a)).collect();
     let prices = price_map(src.articles);
     let mut out = Vec::new();
     for x in devs.placements() {
@@ -97,7 +97,7 @@ pub fn device_records(devs: &kxmodel::Devices, ix: &kxmodel::ProjectIndex, place
 }
 
 /// The data of article `typ` from the article master under `article_data.`.
-fn put_article_data(r: &mut Record, typ: &str, by_typ: &HashMap<&str, &kxewf::library::Article>, prices: &HashMap<String, kxewf::session::cabinet::PriceEntry>) {
+fn put_article_data(r: &mut Record, typ: &str, by_typ: &HashMap<&str, &kxmodel::articles::Article>, prices: &HashMap<String, kxmodel::articles::PriceEntry>) {
     if typ.is_empty() {
         return;
     }
@@ -166,7 +166,7 @@ fn merge_project_points(recs: &mut Vec<Record>, p: &Project, schematic: Option<k
 /// of its cabinet, else of its plant's cabinet.
 pub fn project_article_records(p: &Project, src: Sources) -> Vec<Record> {
     let arts = articles_data(src.articles);
-    let by_typ: HashMap<&str, &kxewf::library::Article> = arts.iter().map(|a| (a.typ.trim(), a)).collect();
+    let by_typ: HashMap<&str, &kxmodel::articles::Article> = arts.iter().map(|a| (a.typ.trim(), a)).collect();
     let prices = price_map(src.articles);
     let t = p.objects();
     let mut out = Vec::new();

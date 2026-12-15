@@ -261,7 +261,7 @@ mod tests {
     fn a_placed_symbol_turns_with_its_ports_and_wires() {
         use crate::testutil::vendor;
         use kxewf::library::{Library, SymbolFile};
-        use kxewf::session::Transform;
+        use kxmodel::transform::Transform;
         let (_scratch, dir) = crate::testutil::sample("rotate-sym");
         let hlk = Library::open(&vendor().join("MacSchema_Data/Bibliotheken/HLK-Technik.ewl"));
         let mut s = Session::open(&dir).unwrap();
@@ -299,7 +299,7 @@ mod tests {
             }
             let mut bb = [f64::MAX, f64::MAX, f64::MIN, f64::MIN];
             for p in &prims {
-                if let kxewf::draw::Prim::Path { pts, .. } = p {
+                if let kxmodel::draw::Prim::Path { pts, .. } = p {
                     for q in pts {
                         bb = [bb[0].min(q[0]), bb[1].min(q[1]), bb[2].max(q[0]), bb[3].max(q[1])];
                     }

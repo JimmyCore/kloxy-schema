@@ -4,8 +4,8 @@ use super::template::{starter_template, Side};
 use super::{clear_of_pipes, symb_geometry, PrincipleLabel, GAP, LINE_H};
 use crate::principle::view;
 use crate::sync::SyncStore;
-use kxewf::draw::text_width;
 use kxmodel::edit::{Edit, NewField, Wires};
+use kxmodel::text_width;
 use kxmodel::Field;
 
 /// Record of a native link (without lines): the symbol `sym` on `page` is a part symbol of the device `ken`.

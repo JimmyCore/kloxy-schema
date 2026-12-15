@@ -4,8 +4,8 @@
 
 use crate::draw::tools::{InputEv, InputOut, Tool};
 use crate::workspace::Workspace;
-use kxewf::draw::P;
 use kxmodel::edit::{Edit, Figure, Fill, Stroke};
+use kxmodel::P;
 use kxsdk::wiring::linemode::curve_polyline;
 
 pub const KINDS: &[(&str, &str)] = &[("Rect", "Rechteck"), ("RRect", "Rundeck"), ("Oval", "Oval"), ("Arc", "Bogen"), ("Poly", "Vieleck"), ("Curve", "Kurve"), ("Line_arr", "Pfeillinie")];

@@ -2,7 +2,7 @@
 //! Uses the PDF base fonts (Helvetica family, Times, Courier) with
 //! WinAnsi encoding, so no font files are embedded.
 
-use crate::draw::{Color, Fill, Item, Prim};
+use kxmodel::draw::{Color, Fill, Item, Prim, Raster, SharedRaster};
 use pdf_writer::types::{LineCapStyle, LineJoinStyle};
 use pdf_writer::{Content, Finish, Name, Pdf, Rect, Ref, Str};
 
@@ -157,7 +157,7 @@ fn page_content(page: &PdfPage) -> Vec<u8> {
                     if l.is_empty() {
                         continue;
                     }
-                    let tw = crate::draw::text_width_set(l, *size, *bold, *kern) * scale as f64 / 100.0;
+                    let tw = kxmodel::draw::text_width_set(l, *size, *bold, *kern) * scale as f64 / 100.0;
                     let dx = match just {
                         1 => (w.abs() - tw) / 2.0,
                         2 => w.abs() - tw,
@@ -218,9 +218,9 @@ pub fn to_pdf_linked(pages: &[PdfPage], links: &[Vec<PdfLink>]) -> Vec<u8> {
     let mut content_ids = Vec::new();
     // per page: (image ref, mask ref, raster); the same picture (the logo
     // on every page) is embedded once and shared by all pages
-    let mut images: Vec<Vec<(Ref, Ref, crate::image::SharedRaster)>> = Vec::new();
-    let mut unique: Vec<(Ref, Ref, crate::image::SharedRaster, u64)> = Vec::new();
-    let key = |r: &crate::image::Raster| {
+    let mut images: Vec<Vec<(Ref, Ref, SharedRaster)>> = Vec::new();
+    let mut unique: Vec<(Ref, Ref, SharedRaster, u64)> = Vec::new();
+    let key = |r: &Raster| {
         use std::hash::{Hash, Hasher};
         let mut h = std::collections::hash_map::DefaultHasher::new();
         (r.w, r.h, &r.rgba).hash(&mut h);

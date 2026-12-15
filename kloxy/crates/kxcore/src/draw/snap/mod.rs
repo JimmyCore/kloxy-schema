@@ -18,7 +18,7 @@
 
 use crate::base::geometry::snap_grid;
 use crate::workspace::{Document, Workspace};
-use kxewf::draw::P;
+use kxmodel::P;
 
 use serde::Serialize;
 use std::collections::HashMap;

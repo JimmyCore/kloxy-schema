@@ -5,7 +5,7 @@ use kxcatalog::Author;
 use kxcatalog::Catalog;
 use kxcore::inspector::inspect_full;
 use kxcore::{exec, exec_arg, InputEv, Workspace};
-use kxewf::draw::Prim;
+use kxmodel::draw::Prim;
 use std::path::PathBuf;
 
 /// Working copy of the Mehrzweckhalle Nord; hold it as `proj`, it is deleted on drop.

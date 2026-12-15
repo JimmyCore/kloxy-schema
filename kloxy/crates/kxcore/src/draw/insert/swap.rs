@@ -3,8 +3,8 @@
 use crate::commands::CommandOut;
 use crate::out::{no, ok};
 use crate::workspace::Workspace;
-use kxewf::session::swap::compatible;
 use kxmodel::edit::Edit;
+use kxmodel::kindcode::compatible;
 use serde::Serialize;
 
 /// A symbol that can replace the selected device.
@@ -28,7 +28,7 @@ fn selected_device(w: &Workspace) -> Result<(i64, kxmodel::ElementId, String, St
     if w.view.selection().iter().any(|i| !d.contains(*i)) {
         return Err("Symbol tauschen: genau ein Gerät auswählen.".into());
     }
-    let kind = kxewf::session::swap::kind_of(d.role, &d.family);
+    let kind = kxmodel::kindcode::kind_of(d.role, &d.family);
     if kind.is_empty() {
         return Err("Gerät ohne Art.".into());
     }
