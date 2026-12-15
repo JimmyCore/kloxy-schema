@@ -461,6 +461,42 @@ fn pipe_draws_a_medium_line_between_ports_as_one_undo_step() {
     assert!(!principle::apply_pipe(&mut w, &bad, None, false, None).ok);
 }
 
+/// The pipe check also compares the network with the plant model: a unit drawn without a pipe, and a pump that has
+/// different media at its connections.
+#[test]
+fn the_pipe_check_compares_the_network_with_the_plant_model() {
+    let (mut w, _p) = open("pipe-check");
+    let _lib = with_symbols(&mut w, "pipe-check");
+    let (_t, _cat, ca) = catalog("pipe-check");
+    let findings = |w: &mut Workspace, part: &str| w.doc.pipe_check().expect("Rohrnetz").items.iter().filter(|f| f.text.contains("L01.PU001") && f.text.contains(part)).count();
+    assert_eq!(findings(&mut w, "L01.PU001"), 0);
+
+    // a pump with its text group, and no pipe at all
+    let at = free_spot(&mut w);
+    let r = principle::aggregate(&mut w, Some(&format!("typ=PU;name=Pumpe Nord;blatt={PAGE};spalte=1;symbol=FHP001;x={};y={};aks=L01.PU001;{ca}", at[0], at[1])));
+    assert!(r.ok, "{}", r.message);
+    assert_eq!(findings(&mut w, "keinen Rohranschluss"), 1);
+    let found = w.doc.pipe_check().unwrap().items.into_iter().find(|f| f.text.contains("keinen Rohranschluss")).unwrap();
+    assert!(found.rule == "Rohrnetz" && found.page == PAGE && !found.objs.is_empty(), "{found:?}");
+
+    // heating flow on one side, cold water on the other: a pump moves one medium
+    let sym = w.doc.plant_model().unwrap().princ_labels.last().expect("the text group of the pump").sym;
+    let ports: Vec<[f64; 2]> = principle::pipe_ports(&w, PAGE).into_iter().filter(|p| p.sym == Some(sym)).map(|p| p.pt).collect();
+    assert_eq!(ports.len(), 2, "{ports:?}");
+    let (left, right) = (*ports.iter().min_by(|a, b| a[0].total_cmp(&b[0])).unwrap(), *ports.iter().max_by(|a, b| a[0].total_cmp(&b[0])).unwrap());
+    for (from, to, medium) in [(left, [left[0] - 80.0, left[1]], "Heizung Vorlauf"), (right, [right[0] + 80.0, right[1]], "Kaltwasser")] {
+        let r = principle::pipe(&mut w, Some(&format!("blatt={PAGE};medium={medium};von={},{};nach={},{}", from[0], from[1], to[0], to[1])));
+        assert!(r.ok, "{}", r.message);
+    }
+    assert_eq!(findings(&mut w, "keinen Rohranschluss"), 0, "both connections have a pipe now");
+    assert_eq!(findings(&mut w, "verschiedene Medien"), 1);
+    // flow and return of one circuit are no mistake
+    assert!(w.undo());
+    let r = principle::pipe(&mut w, Some(&format!("blatt={PAGE};medium=Heizung Rücklauf;von={},{};nach={},{}", right[0], right[1], right[0] + 80.0, right[1])));
+    assert!(r.ok, "{}", r.message);
+    assert_eq!(findings(&mut w, "verschiedene Medien"), 0);
+}
+
 // ------------------------------------------------------------------ Reconciliation
 
 fn do_action(w: &mut Workspace, cat: &str, f: &ReconFinding, label_part: &str) -> kxcore::CommandOut {

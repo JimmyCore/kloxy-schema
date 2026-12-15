@@ -298,11 +298,13 @@ impl Document {
         }
         let pages = self.principle_pages();
         let devs = self.devices();
+        let plant = self.plant_model();
         let mut findings: Vec<Found> = Vec::new();
         for page in &pages {
             let Some(sheet) = self.model(*page) else { continue };
             let g = kxsdk::principle::graph::build_from(*page, &sheet, &devs, &self.appearances(*page), &table, &ports, &find);
-            findings.extend(g.findings.iter().map(|f| f.finding(*page)));
+            let model = plant.map(|p| kxsdk::principle::graph::check_model(&g, p)).unwrap_or_default();
+            findings.extend(g.findings.iter().chain(&model).map(|f| f.finding(*page)));
         }
         let note = if pages.is_empty() { "Kein Prinzipblatt im Schema.".to_string() } else { String::new() };
         Ok(Run { gen: self.gen, findings, note })
