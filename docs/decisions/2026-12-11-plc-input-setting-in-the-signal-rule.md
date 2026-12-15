@@ -1,6 +1,6 @@
 ---
 title: Should the signal rule read the setting of a PLC input?
-status: open
+status: accepted
 ---
 
 ## Context
@@ -13,3 +13,7 @@ so a correctly set input may give a finding, or a wrong one none.
 
 - Read the channel setting from the PLC data of the project and let it narrow what the input reads.
 - Keep the type and options as the only source.
+
+## Decision
+
+Read the channel setting from the PLC data of the project and let it narrow what the input reads. Without it a correctly set input can give a wrong finding.

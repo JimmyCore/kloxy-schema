@@ -1,6 +1,6 @@
 ---
 title: One device, many representations; 3D is one of them
-status: open
+status: accepted
 ---
 
 ## Context
@@ -18,7 +18,7 @@ principle symbol. A cabinet layout in 2D and 3D, wire lengths and later a 3D bui
    adapter; the UI draws 3D with the graphics card on its own thread.
 2. A separate 3D tool that reads the schematic.
 
-## Recommendation
+## Decision
 
 Option 1: one device, one change, every view follows. Decide the representation in the model now; build 3D later.
 

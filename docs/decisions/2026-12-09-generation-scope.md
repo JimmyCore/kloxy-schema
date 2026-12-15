@@ -1,6 +1,6 @@
 ---
 title: Generation takes over the schema plan and the plant capture
-status: open
+status: accepted
 ---
 
 ## Context
@@ -17,7 +17,7 @@ describes the chain as a whole: engineering model, typicals, generator, regenera
   generator: GEN-7, GEN-9), AGENT-Z5 (GEN-11) and the capture parts of GA-1 and GA-3 (GEN-1 to GEN-4). AGENT keeps
   the agent workspace, GA keeps function descriptions, BACnet, HMI and commissioning, which read the same model.
 
-## Recommendation
+## Decision
 
 GEN takes over. One model of a project, one generator. When accepted, the AGENT and GA stages are marked `dropped`
 with a pointer to GEN by the session that owns those plans.

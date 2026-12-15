@@ -1,6 +1,6 @@
 ---
 title: Where standard and client profiles sit among the setting scopes
-status: open
+status: accepted
 ---
 
 ## Context
@@ -20,7 +20,7 @@ and may contradict the company standard: sheet order, tag system, title block, l
 - **Client profile = project scope:** no own layer; client rules are typed into the project. Repeated for every
   project of the same client.
 
-## Recommendation
+## Decision
 
 Profiles as layers. The origin of each value stays visible ("AKS Bern"), a new version of a profile can be offered
 with its differences, and the same client profile serves every project of that client.

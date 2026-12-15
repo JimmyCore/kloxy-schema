@@ -1,6 +1,6 @@
 ---
 title: Behaviour changes that came with moving the commands to the model, to keep or to undo
-status: open
+status: accepted
 ---
 
 ## Context
@@ -19,7 +19,7 @@ Moving the commands to the shared operations changed what the user sees on EWF p
 
 Keep each change, or restore the old behaviour where it matters to the user.
 
-## Recommendation
+## Decision
 
 Keep all; close the kloxy gaps of the last point in the stages of [EWF as an adapter](../plans/ewf-adapter.md).
 
