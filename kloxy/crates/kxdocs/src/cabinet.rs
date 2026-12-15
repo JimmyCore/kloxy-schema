@@ -3,7 +3,6 @@
 //! planning a move on a snapshot (preview of the rails afterwards) and where devices and rails are on the sheet for
 //! dragging with the mouse. The domain logic is `kxsdk::cabinet` over the plans of `kxmodel::cabinet`.
 
-use kxewf::library::SymbolFile;
 use kxmodel::edit::Schematic;
 use kxmodel::CabMove;
 use serde::{Deserialize, Serialize};
@@ -334,12 +333,13 @@ pub fn plan_move(s: &mut dyn Schematic, req: &MoveReq) -> MovePlan {
     MovePlan { ok: true, error: String::new(), tag, from_rail, to_rail, position, same, overfull, rails: rail_infos(after) }
 }
 
-/// Rails and devices of a sheet in sheet points (for dragging with the mouse); `symbol` finds a symbol of the libraries.
-pub fn geometry(s: &mut dyn Schematic, page: i64, symbol: &dyn Fn(&str) -> Option<SymbolFile>) -> Vec<CabGeo> {
+/// Rails and devices of a sheet in sheet points (for dragging with the mouse); `draw` draws the view of a place and gives
+/// where its parts stand.
+pub fn geometry(s: &mut dyn Schematic, page: i64, draw: &dyn Fn(&mut dyn Schematic, &str) -> Option<kxmodel::CabGeometry>) -> Vec<CabGeo> {
     let here: Vec<String> = kxsdk::cabinet::places(s).into_iter().filter(|ort| kxsdk::cabinet::page_of(s, ort) == Some(page)).collect();
     here.iter()
-        .filter_map(|ort| kxsdk::cabinet::draw(s, ort, symbol))
-        .map(|(_, g)| CabGeo {
+        .filter_map(|ort| draw(s, ort))
+        .map(|g| CabGeo {
             ort: g.ort,
             bounds: g.bounds,
             rails: g.rails,

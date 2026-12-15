@@ -5,8 +5,8 @@
 use super::commands::{built, free_channel, state};
 use super::station::{native, put_on, select_placement};
 use kxcore::{exec_arg, Workspace};
-use kxewf::session::plcnative::NativePlc;
 use kxewf::session::Session;
+use kxmodel::plcnative::NativePlc;
 use kxmodel::PlacementId;
 use kxsdk::project::sidecar::{sidecar_path, KProject};
 

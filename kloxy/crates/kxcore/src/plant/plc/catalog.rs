@@ -21,11 +21,11 @@ pub(crate) fn derived_of(doc: &Document, cat: &Catalog) -> Option<Derived> {
 }
 
 /// The cards and channels in the drawing of the open project.
-pub(crate) fn native(w: &Workspace) -> Option<kxewf::session::plcnative::NativePlc> {
+pub(crate) fn native(w: &Workspace) -> Option<kxmodel::plcnative::NativePlc> {
     native_of(&w.doc)
 }
 
-fn native_of(doc: &Document) -> Option<kxewf::session::plcnative::NativePlc> {
+fn native_of(doc: &Document) -> Option<kxmodel::plcnative::NativePlc> {
     doc.kloxy.as_ref().map(|_| kxplant::plc::native::read_model(&doc.devices()))
 }
 

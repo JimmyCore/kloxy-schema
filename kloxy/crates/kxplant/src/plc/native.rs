@@ -1,11 +1,11 @@
 //! PLC data from EWF's own representation: card `MMod_D`, channel rows `lMod_NNN`, boxes `LAbb_inp`
-//! (`kxewf::session::plcnative`). The drawing rules: stations, slots and assignments are derived from it.
+//! (`kxmodel::plcnative`). The drawing rules: stations, slots and assignments are derived from it.
 //!
 //! * station and slot of a card are in the address of its channels (`AS2.Slot11.DI00`);
 //! * the n-th CPU in the schematic (by page) is station `AS<n>`, module holders belong to the CPU before them;
 //! * the channel of a row: class and number from the address (`AI01` = second AI channel of the card), else the row number.
 
-use kxewf::session::plcnative::{parse_address, NatBox, NatCard, NatChannel, NatDevice, NativePlc};
+use kxmodel::plcnative::{parse_address, NatBox, NatCard, NatChannel, NatDevice, NativePlc};
 use kxmodel::{Class, Devices, PlacementInfo, PlcRecord, Role};
 use kxplc::layout::layout;
 use kxplc::{Catalog, ChannelUse, IoClass, ModuleKind, ModuleType, Placed, PlcProject, Station};

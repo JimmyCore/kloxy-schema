@@ -7,7 +7,6 @@ publish.workspace = true
 
 [dependencies]
 kxcatalog = { path = "../kxcatalog" }
-kxewf = { path = "../kxewf" }
 kxkxp = { path = "../kxkxp" }
 kxproject = { path = "../kxproject" }
 kxprint = { path = "../kxprint" }

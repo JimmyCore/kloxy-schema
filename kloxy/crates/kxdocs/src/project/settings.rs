@@ -1,6 +1,5 @@
 //! Settings of the project (header of `main.ewm`) and the checked plan that changes them.
 
-use kxewf::project::Project;
 use kxmodel::designation::Profile;
 use kxsdk::project::sidecar::KProject;
 use serde::Serialize;
@@ -229,11 +228,6 @@ pub fn plan_settings(changes: &[(String, String)]) -> Result<SettingsPlan, Strin
 }
 
 impl SettingsPlan {
-    /// A header line of `main.ewm` changes.
-    pub fn header_differs(&self, p: &Project) -> bool {
-        self.header.iter().any(|(k, v)| p.header(k).unwrap_or_default().trim() != v.trim())
-    }
-
     /// The path rule in the sidecar changes.
     pub fn rule_differs(&self, kp: Option<&KProject>) -> bool {
         self.pattern.as_ref().is_some_and(|p| kp.map(|k| k.tag_pattern != *p).unwrap_or(!p.is_empty())) || self.switches.iter().any(|(sw, on)| kp.map(|k| sw.get(k)).unwrap_or(false) != *on)
@@ -252,16 +246,6 @@ impl SettingsPlan {
         for (sw, on) in &self.switches {
             sw.set(kp, *on);
         }
-    }
-
-    /// Writes the header lines into `main.ewm`.
-    pub fn apply_header(&self, p: &mut Project) {
-        if let Some(h) = p.main_mut().section_mut("HEADER") {
-            for (k, v) in &self.header {
-                h.set(k, v);
-            }
-        }
-        p.mark_modified();
     }
 
     /// Writes the plan into a kloxy project: the header record, the letter profile and the path rule, which decides the

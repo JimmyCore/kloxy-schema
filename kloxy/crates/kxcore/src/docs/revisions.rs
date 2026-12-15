@@ -76,7 +76,7 @@ impl Document {
     pub(crate) fn rev_folder(&self) -> Option<RevisionFolder> {
         let path = self.path.as_ref()?;
         self.kloxy.as_ref()?;
-        RevisionFolder::beside(path).map(RevisionFolder::kloxy)
+        RevisionFolder::beside(path)
     }
 
     /// Folder of the project's files on disk.

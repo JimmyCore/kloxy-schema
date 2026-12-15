@@ -17,7 +17,7 @@ fn positions_come_from_the_devices_of_each_plant_and_a_sent_offer_shows_what_cha
     let src0 = Sources { plant: None, articles: &paths, project: None, channels: None, schematic: None };
 
     // the plants of the sample's devices with an article, from the device list
-    let devices = crate::lists::preview(&mut s, src0, li::shipped_def("geraete").unwrap()).unwrap().data;
+    let devices = crate::dokumente::lists::preview(&mut s, src0, li::shipped_def("geraete").unwrap()).unwrap().data;
     let col = |h: &str| devices.headers.iter().position(|x| x == h).unwrap();
     let mut codes: Vec<String> = devices.rows.iter().map(|r| r[col("Anlage")].trim_start_matches('=').to_string()).filter(|c| !c.is_empty()).collect();
     codes.sort();
@@ -80,7 +80,7 @@ fn the_counts_of_an_offer_agree_with_the_rows_of_the_lists() {
     let t = kxtest::Temp::new("kxdocs-offers-count");
     let paths = ArtPaths { articles: None, catalog: t.join("Katalog"), company: t.path().to_path_buf() };
     let src = Sources { plant: None, articles: &paths, project: None, channels: None, schematic: None };
-    let rows = |s: &mut Session, id: &str| crate::lists::preview(s, src, li::shipped_def(id).unwrap()).unwrap().data.rows.len();
+    let rows = |s: &mut Session, id: &str| crate::dokumente::lists::preview(s, src, li::shipped_def(id).unwrap()).unwrap().data.rows.len();
     let (devices, cables, terminals) = (rows(&mut s, "geraete"), rows(&mut s, "kabel"), rows(&mut s, "klemmen"));
     assert!(devices > 0 && terminals > 0);
     let p = Project::new();

@@ -11,8 +11,8 @@
 use super::ewf::{address, box_side};
 use super::native::Derived;
 use super::view::{ChannelChoice, PlcSelection};
-use kxewf::library::SymbolFile;
 use kxmodel::edit::{Edit, Schematic, SheetEdit, Turn};
+use kxmodel::symbol::SymbolDefinition;
 use kxmodel::{Class, Devices, ElementId, Field, PlacementId, PlacementInfo, Role, SheetId};
 use kxplc::layout::layout;
 use kxplc::{Catalog, Channel, ModuleType};
@@ -94,12 +94,20 @@ pub fn unlink(s: &mut dyn Schematic, p: PlacementId) -> Result<usize, String> {
 
 /// Draws card `m` of `AS<station>` slot `slot` on the empty sheet `page`: the card body `card` on the left (tag and
 /// type are left of it), one channel row per channel from top to bottom, the supply below. `breaks` are the break
-/// point symbols (back, forward).
-pub fn card_page(s: &mut dyn Schematic, page: i64, card: &SymbolFile, m: &ModuleType, station: u32, slot: u16, breaks: Option<(&SymbolFile, &SymbolFile)>) -> Result<CardPage, String> {
+/// point symbols (back, forward); `row_symbol` gives the symbol of a channel row with the given number of terminals.
+pub fn card_page(
+    s: &mut dyn Schematic,
+    page: i64,
+    card: &SymbolDefinition,
+    m: &ModuleType,
+    (station, slot): (u32, u16),
+    breaks: Option<(&SymbolDefinition, &SymbolDefinition)>,
+    row_symbol: &dyn Fn(usize) -> Option<SymbolDefinition>,
+) -> Result<CardPage, String> {
     let sheet = s.open_sheet(page).ok_or("Blatt nicht geladen.")?;
     let frame = s.sheet(sheet).map(|d| d.header.frame).ok_or("Blatt nicht geladen.")?;
     let at = [frame[0] + 160.0, frame[1] + frame[3] - 80.0];
-    let range = kxsdk::ops::place(s, page, card, at, None).map_err(|e| format!("Karte konnte nicht gesetzt werden: {e}"))?;
+    let range = kxsdk::ops::place_def(s, page, card, at, None).map_err(|e| format!("Karte konnte nicht gesetzt werden: {e}"))?;
     let placement = |s: &dyn Schematic, range: &[ElementId]| s.sheet(sheet).and_then(|d| d.placement_of(range.iter().copied()));
     let card = placement(s, &range).ok_or("Karte ohne Symbolnummer (kein Projekt?).")?;
     let first = *range.first().ok_or("Karte ohne Symbolnummer (kein Projekt?).")?;
@@ -110,9 +118,9 @@ pub fn card_page(s: &mut dyn Schematic, page: i64, card: &SymbolFile, m: &Module
     chans.sort_by_key(|c| c.index);
     for (k, c) in chans.iter().enumerate() {
         let ans = ps::row_terminals(m, c);
-        let Ok(file) = SymbolFile::parse(&kxewf::symwrite::symbol_bytes(&ps::row_symbol(ans.len()))) else { continue };
+        let Some(file) = row_symbol(ans.len()) else { continue };
         let pt = [at[0] + 40.0, at[1] - ps::ROW_H * k as f64];
-        let Ok(r) = kxsdk::ops::place(s, page, &file, pt, (!tag.is_empty()).then_some(tag.as_str())) else { continue };
+        let Ok(r) = kxsdk::ops::place_def(s, page, &file, pt, (!tag.is_empty()).then_some(tag.as_str())) else { continue };
         let Some(row) = r.first().copied() else { continue };
         let (index, address) = (k as u16, address(station, slot, m, c));
         if kxsdk::ops::apply(s, page, |sheet| Edit::SeatChannel { sheet, row, card, index, address, pins: ans }).is_ok() {
@@ -128,7 +136,7 @@ pub fn card_page(s: &mut dyn Schematic, page: i64, card: &SymbolFile, m: &Module
         kxsdk::ops::add_wires(s, page, &[([plan.x[0], *y], [plan.x[1], *y])], None, false);
         let Some((sp, sn)) = breaks else { continue };
         for (sym, x, next) in [(sn, plan.x[1], true), (sp, plan.x[0], false)] {
-            kxsdk::wiring::rails::put_break(s, (page, sheet), &kxsdk::ops::symbol(sym), [x, *y], name, next);
+            kxsdk::wiring::rails::put_break(s, (page, sheet), &kxsdk::ops::symbol_def(sym), [x, *y], name, next);
         }
     }
     for (a, b) in &plan.wires {
@@ -195,7 +203,7 @@ pub fn old_boxes(devs: &Devices) -> Vec<(PlacementId, &'static str, Option<Place
 
 /// Links box `bx` with channel row `row`. With `swap_to` the box is first swapped for that symbol, keeping its
 /// wires, its own texts and the side of its wires it hangs on. Returns the box (a new one after a swap).
-pub fn relink(s: &mut dyn Schematic, bx: PlacementId, row: Option<PlacementId>, swap_to: Option<&SymbolFile>) -> Result<PlacementId, String> {
+pub fn relink(s: &mut dyn Schematic, bx: PlacementId, row: Option<PlacementId>, swap_to: Option<&SymbolDefinition>) -> Result<PlacementId, String> {
     let mut bx = bx;
     if let Some(file) = swap_to {
         let own: Vec<(u8, String)> = s.devices().placement(bx).map(|p| p.texts.iter().filter(|(n, _)| (1..=3).contains(n)).cloned().collect()).unwrap_or_default();
@@ -205,7 +213,7 @@ pub fn relink(s: &mut dyn Schematic, bx: PlacementId, row: Option<PlacementId>, 
         }
         let (page, sheet, elem) = view_of(s, bx)?;
         let before = s.sheet(sheet).and_then(|m| box_side(&m, bx)).unwrap_or(1.0);
-        let done = kxsdk::ops::apply(s, page, |sheet| Edit::Swap { sheet, device: elem, symbol: kxsdk::ops::symbol(file) }).map_err(String::from)?;
+        let done = kxsdk::ops::apply(s, page, |sheet| Edit::Swap { sheet, device: elem, symbol: kxsdk::ops::symbol_def(file) }).map_err(String::from)?;
         let m = s.sheet(sheet).ok_or("Blatt nicht geladen.")?;
         bx = m.placement_of(done.new.iter().copied()).ok_or("Box ohne Symbolnummer.")?;
         if box_side(&m, bx).unwrap_or(1.0) != before {

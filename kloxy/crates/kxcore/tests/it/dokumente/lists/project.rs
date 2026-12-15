@@ -162,7 +162,7 @@ fn the_issue_list_shows_which_party_holds_which_revision() {
 #[test]
 fn the_room_list_shows_area_and_height_from_the_ifc_model() {
     let mut p = Project::new();
-    let model = kxproject::ifc::read(include_str!("../../../../kxproject/tests/it/project/mehrzweckhalle.ifc")).unwrap();
+    let model = kxproject::ifc::read(include_str!("../../../../../kxproject/tests/it/project/mehrzweckhalle.ifc")).unwrap();
     kxproject::ifc::import(&mut p, &model).unwrap();
     let def = li::presets().iter().find(|d| d.id == "raumliste").expect("the room list preset").clone();
     assert!(li::problems(&def).is_empty(), "{:?}", li::problems(&def));

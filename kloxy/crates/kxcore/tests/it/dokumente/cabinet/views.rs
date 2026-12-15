@@ -27,7 +27,7 @@ fn the_sample_has_no_view_and_offers_its_places() {
     assert_eq!(ov.free_orts, sorted);
     assert!(ov.free_orts.iter().all(|o| !o.starts_with('+')));
     assert_eq!(cab::page_of(&mut s, &format!("+{}", ov.free_orts[0])), None);
-    assert!(cab::geometry(&mut s, 1, &|_| None).is_empty());
+    assert!(cab::geometry(&mut s, 1, &|_, _| None).is_empty());
 }
 
 #[test]

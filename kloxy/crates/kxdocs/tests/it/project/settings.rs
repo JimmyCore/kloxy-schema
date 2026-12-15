@@ -1,18 +1,8 @@
 //! Project data, settings, company profile and translation tables on the session and folders.
 
 use kxdocs::project::{self as pd, RuleSwitch};
-use kxewf::session::Session;
 use kxmodel::draw::{Color, Item, Prim};
 use kxsdk::project::sidecar::{Attribute, KProject, Target};
-
-fn open(tag: &str) -> (kxtest::Projekt, Session) {
-    let p = kxtest::Projekt::mehrzweckhalle(tag);
-    let mut s = Session::open(p.path()).unwrap();
-    for n in s.page_nums() {
-        s.ensure_loaded(n).unwrap();
-    }
-    (p, s)
-}
 
 fn pairs(v: &[(&str, &str)]) -> Vec<(String, String)> {
     v.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect()
@@ -41,7 +31,6 @@ fn targets_in_the_project_header_need_a_project_and_one_of_three_texts() {
 
 #[test]
 fn settings_are_checked_as_a_whole_and_applied_to_header_and_sidecar() {
-    let (_p, mut s) = open("kxdocs-project-settings");
     let now = pd::no_project_settings();
     assert!(!now.is_project);
     assert_eq!(now.option_words.len(), pd::OPTION_WORDS.len());
@@ -54,15 +43,12 @@ fn settings_are_checked_as_a_whole_and_applied_to_header_and_sidecar() {
     let plan = pd::plan_settings(&pairs(&[("optionen", "grid, snap"), ("blattzahl", "77"), ("profil", "81346-2009"), ("leisten", "aufteilen"), ("muster", "")])).unwrap();
     assert_eq!(plan.header, vec![("option", "snap grid".to_string()), ("pages", "77".to_string())], "options in EWF order");
     assert_eq!(plan.switches, vec![(RuleSwitch::SplitStrips, true)]);
-    assert!(plan.header_differs(s.project().unwrap()));
     assert!(plan.rule_differs(None));
     assert!(!plan.sets_format());
     let mut kp = KProject::default();
     plan.apply_rule(&mut kp);
     assert!(kp.tag_split_strips);
     assert!(!plan.rule_differs(Some(&kp)));
-    plan.apply_header(s.project_mut().unwrap());
-    assert!(!plan.header_differs(s.project().unwrap()));
     assert_eq!(plan.names(), vec!["option = snap grid".to_string(), "pages = 77".to_string()]);
 }
 

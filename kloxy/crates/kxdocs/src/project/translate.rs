@@ -1,7 +1,7 @@
 //! Translation tables `Texte_xx.txt`: finding them, reading them and translating draw items.
 
-use kxewf::session::tables::Translation;
 use kxmodel::draw::{Item, Prim};
+use kxmodel::translation::Translation;
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 

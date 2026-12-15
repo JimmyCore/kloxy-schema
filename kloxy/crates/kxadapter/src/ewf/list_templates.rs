@@ -1,4 +1,4 @@
-//! Templates for list sheets.
+//! Templates for list sheets: EWF projects with a list object of a family.
 
 use kxewf::project::Project;
 use std::path::{Path, PathBuf};
@@ -16,14 +16,6 @@ pub fn templates(project: Option<&Path>, company: &Path, family: &str) -> Vec<Pa
         }
     }
     cands.into_iter().filter(|c| template_page(c, family).is_some()).collect()
-}
-
-/// Where a new list sheet comes from.
-pub enum SheetSource {
-    /// a page of a project
-    Page(PathBuf, i64),
-    /// built here on this form
-    Own(PathBuf),
 }
 
 /// First page of a project with a list object of the family: sheet number and title.

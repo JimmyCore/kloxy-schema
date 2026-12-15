@@ -14,8 +14,11 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
 
 mod adapter;
+mod cabinet;
 pub mod companions;
 mod form;
+mod list_templates;
+mod lists;
 mod loss;
 mod plant;
 mod project;
@@ -28,12 +31,15 @@ mod twin;
 mod wide;
 
 pub use adapter::EwfAdapter;
+pub use cabinet::{add_view, draw, draw_view};
 pub use form::{open_form, read_form, save_form, write_form, FormOpen, FormRead};
+pub use list_templates::{template_page, templates};
+pub use lists::{table_pages, table_pdf, PdfSheets};
 pub use loss::{Loss, LossKind, LossList};
 pub use project::{convert_project, devices_of, new_ewf_project, new_kxs_project, pages_of};
 pub use reader::{EwfForms, EwfSymbols};
 pub use reread::{reread, resolve, Choice, Conflict, Reread, SheetChange, Taken};
-pub use symbol::{read_symbol, write_symbol};
+pub use symbol::{definition_of, definition_of_spec, read_symbol, write_symbol};
 pub use template::{template_from_ewd, template_from_sheet, template_of, template_to_ewd};
 pub use to_ewf::{folder_to_ewf, to_ewf};
 pub use twin::{hash_files, hash_twin, losses, open_sheet_twin, open_twin, terminal_plan_stale, twin_path, write_back, write_back_with, EwfLink, Twin, TwinState, WriteBack, LINK_FILE};

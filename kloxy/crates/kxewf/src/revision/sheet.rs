@@ -5,16 +5,7 @@ use crate::session::Session;
 use crate::style::Attr;
 use std::path::Path;
 
-/// One revision as shown on the change sheet.
-#[derive(Clone, Debug, Default)]
-pub struct SheetRevision {
-    pub index: String,
-    pub date: String,
-    pub author: String,
-    pub title: String,
-    /// "Blatt 12: Schütz -K11 neu" …
-    pub lines: Vec<String>,
-}
+pub use kxmodel::revision::SheetRevision;
 
 fn wrap(text: &str, size: f64, width: f64) -> Vec<String> {
     let mut out = Vec::new();

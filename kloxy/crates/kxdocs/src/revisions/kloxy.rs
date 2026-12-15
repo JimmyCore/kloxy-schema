@@ -2,11 +2,11 @@
 //! models instead of the drawing objects.
 
 use super::ChangeRec;
-use kxewf::revision::ChangeKind;
 use kxkxp::io::Files;
 use kxkxp::store::Project;
 use kxmodel::edit::{Book, Store};
 use kxmodel::op::{diff, Act, Elem, Op};
+use kxmodel::revision::ChangeKind;
 use kxmodel::{ElementId, Sheet};
 use std::collections::BTreeMap;
 use std::path::Path;
