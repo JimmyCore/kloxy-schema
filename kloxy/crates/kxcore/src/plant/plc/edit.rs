@@ -27,7 +27,7 @@ pub(super) fn edit(w: &mut Workspace, f: impl FnOnce(&Catalog, &mut PlcProject) 
             let moved = moved_cards(&d, &proj, &w.doc.devices());
             let plan = plan(w, &d, Some(record), &moved);
             let page = w.doc.page_nums().first().copied().unwrap_or(1);
-            let slot_ref = w.doc.book.find(kxsdk::library::plc::SLOT_REF).map(|e| e.path.clone()).and_then(|p| w.doc.book.symbol(&p));
+            let slot_ref = w.doc.book.find(kxsdk::library::plc::SLOT_REF).map(|e| e.path.clone()).and_then(|p| w.doc.book.definition(&p));
             let done = run(w, page, &plan, &moved, |s, plan| {
                 kxplant::plc::ewf::apply(s, &plan.cat, &d, &proj)?;
                 let now = plan.derive(s);

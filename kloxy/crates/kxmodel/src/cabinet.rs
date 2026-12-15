@@ -641,3 +641,28 @@ mod tests {
         assert!(plan_move(&v, &devs, &types(), id(999), CabMove::Left).unwrap_err().contains("keiner Schiene"));
     }
 }
+
+/// A device of the view (page coordinates).
+#[derive(Clone, Debug, PartialEq)]
+pub struct DevBox {
+    /// the list entry (Sym)
+    pub sym: crate::PlacementId,
+    /// the main device it belongs to (itself for a main device)
+    pub master: crate::PlacementId,
+    pub tag: String,
+    /// rail number, 0-based
+    pub rail: usize,
+    /// `[x0, y0, x1, y1]`
+    pub rect: [f64; 4],
+}
+
+/// Where things stand in a cabinet view (page coordinates).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct CabGeometry {
+    pub ort: String,
+    /// bounding rectangle of the whole view (housing and rulers), `[x0, y0, x1, y1]`
+    pub bounds: [f64; 4],
+    /// rails, `[x0, y0, x1, y1]`
+    pub rails: Vec<[f64; 4]>,
+    pub devices: Vec<DevBox>,
+}

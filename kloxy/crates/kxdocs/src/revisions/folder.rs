@@ -6,40 +6,24 @@ use super::*;
 pub type OpenKloxy<'a> = &'a dyn Fn(&Path) -> Result<kxkxp::store::Project, String>;
 
 /// A packed copy of the schematic files in `project_dir` at `dest`.
-fn pack(format: Format, project_dir: &Path, dest: &Path) -> std::io::Result<usize> {
-    match format {
-        Format::Ewf => write_snapshot(project_dir, dest),
-        Format::Kloxy => kloxy::write_snapshot(project_dir, dest),
-    }
+fn pack(project_dir: &Path, dest: &Path) -> std::io::Result<usize> {
+    kloxy::write_snapshot(project_dir, dest)
 }
 
 /// Puts the files of a packed copy back into `project_dir`.
-fn unpack(format: Format, snapshot: &Path, project_dir: &Path) -> std::io::Result<usize> {
-    match format {
-        Format::Ewf => restore_snapshot(snapshot, project_dir),
-        Format::Kloxy => kloxy::restore_snapshot(snapshot, project_dir),
-    }
+fn unpack(snapshot: &Path, project_dir: &Path) -> std::io::Result<usize> {
+    kloxy::restore_snapshot(snapshot, project_dir)
 }
 
 /// The revision folder of a project: the store, its backup and the snapshots of released states.
 #[derive(Clone, Debug)]
 pub struct RevisionFolder {
     dir: PathBuf,
-    format: Format,
 }
 
 impl RevisionFolder {
     pub fn new(dir: PathBuf) -> Self {
-        RevisionFolder { dir, format: Format::Ewf }
-    }
-
-    /// The same folder for a kloxy schematic: its snapshots hold the files of the schematic folder.
-    pub fn kloxy(self) -> Self {
-        RevisionFolder { format: Format::Kloxy, ..self }
-    }
-
-    pub fn format(&self) -> Format {
-        self.format
+        RevisionFolder { dir }
     }
 
     /// The folder beside the project file `schema` (`<name>.kx`).
@@ -142,7 +126,7 @@ impl RevisionFolder {
             changes: vec![],
             check: None,
         });
-        pack(self.format, project_dir, &self.snapshots().join(&id)).map_err(|e| format!("Ausgangsstand konnte nicht gesichert werden: {e}"))?;
+        pack(project_dir, &self.snapshots().join(&id)).map_err(|e| format!("Ausgangsstand konnte nicht gesichert werden: {e}"))?;
         self.write(&st)
     }
 
@@ -279,7 +263,6 @@ impl RevisionFolder {
             staging: snaps.join(format!("{id}.neu~")),
             keep: snaps.join(format!("{id}.alt~")),
             project_dir: project_dir.to_path_buf(),
-            format: self.format,
             had_old: false,
             swapped: false,
             id: id.to_string(),
@@ -292,7 +275,7 @@ impl RevisionFolder {
             let _ = std::fs::remove_dir_all(d);
         }
         let had_old = f.fin.is_dir();
-        if let Err(e) = pack(self.format, project_dir, &f.backup).and_then(|_| std::fs::write(f.backup.join(REL_MARK), if had_old { "alt=ja" } else { "alt=nein" })) {
+        if let Err(e) = pack(project_dir, &f.backup).and_then(|_| std::fs::write(f.backup.join(REL_MARK), if had_old { "alt=ja" } else { "alt=nein" })) {
             let _ = std::fs::remove_dir_all(&f.backup);
             return Err(format!("Der Stand auf der Platte konnte nicht gesichert werden – nichts geändert: {e}"));
         }
@@ -321,7 +304,7 @@ impl RevisionFolder {
                     }
                 }
                 Ok(mark) => {
-                    files += unpack(self.format, &backup, project_dir)
+                    files += unpack(&backup, project_dir)
                         .map_err(|e| format!("Der Stand vor der Freigabe {id} konnte nicht zurückgespielt werden: {e}. Die Reste in snapshots/{id}.vor~ bleiben erhalten."))?;
                     if keep.is_dir() {
                         // the new state was already in place and the old one aside: swap back
@@ -354,7 +337,6 @@ pub struct ReleaseFiles {
     staging: PathBuf,
     keep: PathBuf,
     project_dir: PathBuf,
-    format: Format,
     had_old: bool,
     swapped: bool,
 }
@@ -362,7 +344,7 @@ pub struct ReleaseFiles {
 impl ReleaseFiles {
     /// Saves the project's new state (already saved to disk by the caller) beside the old one and swaps it in.
     pub fn swap_in(&mut self) -> Result<(), String> {
-        pack(self.format, &self.project_dir, &self.staging).map_err(|e| format!("Stand konnte nicht gesichert werden – Revision bleibt offen: {e}"))?;
+        pack(&self.project_dir, &self.staging).map_err(|e| format!("Stand konnte nicht gesichert werden – Revision bleibt offen: {e}"))?;
         if self.had_old {
             rename_dir(&self.fin, &self.keep).map_err(|e| format!("Alter Stand konnte nicht ausgelagert werden: {e}"))?;
         }
@@ -396,7 +378,7 @@ impl ReleaseFiles {
         } else if self.had_old && !self.fin.exists() && self.keep.exists() {
             let _ = rename_dir(&self.keep, &self.fin);
         }
-        if let Err(e) = unpack(self.format, &self.backup, &self.project_dir) {
+        if let Err(e) = unpack(&self.backup, &self.project_dir) {
             notes.push(format!("Schemadateien nicht zurückgesetzt: {e}"));
         }
         let _ = std::fs::remove_dir_all(&self.backup);

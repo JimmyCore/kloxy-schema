@@ -72,7 +72,7 @@ impl Document {
         let work = self.model(num).and_then(|m| m.works().next().map(|t| t.id));
         let mut out = Vec::new();
         for view in cabs.views.iter().filter(|v| devs.placement(v.housing).is_some_and(|p| p.page == num)) {
-            if let Some((prims, _)) = kxsdk::cabinet::draw_view(view, &cabs, &devs, &|id| lookup(id)) {
+            if let Some((prims, _)) = kxadapter::ewf::draw_view(view, &cabs, &devs, &|id| lookup(id)) {
                 out.extend(prims.into_iter().map(|prim| Item { prim, obj: work }));
             }
         }

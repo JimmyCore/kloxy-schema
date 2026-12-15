@@ -48,7 +48,7 @@ fn signal_core_goes_to_the_box() {
 
 #[test]
 fn pick_channel_without_cards_finds_nothing() {
-    let nat = kxewf::session::plcnative::NativePlc::default();
+    let nat = kxmodel::plcnative::NativePlc::default();
     assert_eq!(kxplant::chain::pick_channel(&nat, "AI", "L01.TF11", 1, "", None).unwrap(), None);
     assert!(kxplant::chain::pick_channel(&nat, "AI", "", 1, "", Some("AS1.Slot00.AI00")).unwrap_err().contains("gibt es nicht"));
 }

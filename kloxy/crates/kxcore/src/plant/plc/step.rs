@@ -100,7 +100,7 @@ impl Document {
         }
         let record = kxplc::record::record_of(&proj, &self.plc_record());
         let plan = plan_of(self, &d, Some(record), &[]);
-        let slot_ref = self.book.find(kxsdk::library::plc::SLOT_REF).map(|e| e.path.clone()).and_then(|p| self.book.symbol(&p));
+        let slot_ref = self.book.find(kxsdk::library::plc::SLOT_REF).map(|e| e.path.clone()).and_then(|p| self.book.definition(&p));
         run_kloxy(self, page, &plan, &[], |s, plan| {
             kxplant::plc::ewf::apply(s, &plan.cat, &d, &proj)?;
             let now = plan.derive(s);

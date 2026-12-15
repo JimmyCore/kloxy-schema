@@ -5,8 +5,8 @@
 
 use super::draw::{set_channel_text, unlink, view_of};
 use super::native::Derived;
-use kxewf::library::SymbolFile;
 use kxmodel::edit::{Edit, Schematic};
+use kxmodel::symbol::SymbolDefinition;
 use kxmodel::{Field, TagId};
 use kxplc::layout::layout;
 use kxplc::{Catalog, Channel, ModuleType, PlcProject};
@@ -169,7 +169,7 @@ fn sym_at(s: &mut dyn Schematic, sym: kxmodel::PlacementId) -> Option<(i64, Vec<
 /// one per plugged card, in the field of its slot; a reference in the wrong place (moved) or without a card
 /// (removed) is dropped. `slot_ref` is the reference symbol of the library; without it references are only removed.
 /// Part of the running change. Returns the number of placed and removed references.
-pub fn sync_slot_refs(s: &mut dyn Schematic, cat: &Catalog, d: &Derived, slot_ref: Option<&SymbolFile>) -> usize {
+pub fn sync_slot_refs(s: &mut dyn Schematic, cat: &Catalog, d: &Derived, slot_ref: Option<&SymbolDefinition>) -> usize {
     // wanted: card → (page, point)
     let mut want: std::collections::BTreeMap<kxmodel::PlacementId, (i64, [f64; 2])> = std::collections::BTreeMap::new();
     // all slot fields: a reference in there without a card is left over (card deleted)
@@ -230,7 +230,7 @@ pub fn sync_slot_refs(s: &mut dyn Schematic, cat: &Catalog, d: &Derived, slot_re
         if placed.contains(&card) {
             continue;
         }
-        let Ok(range) = kxsdk::ops::place(s, pg, file, at, None) else { continue };
+        let Ok(range) = kxsdk::ops::place_def(s, pg, file, at, None) else { continue };
         let (Some(view), Some(device)) = (range.first().copied(), s.devices().device_of(card).map(|d| d.id)) else { continue };
         if kxsdk::ops::apply(s, pg, |sheet| Edit::Link { sheet, view, to: TagId::Device(device) }).is_ok() {
             n += 1;

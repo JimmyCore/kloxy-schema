@@ -45,7 +45,7 @@ fn a_cabinet_view_comes_into_the_kloxy_copy_and_goes_into_a_new_ewf_project_unch
     assert!(convert::to_kloxy(&mut s).data.project.cabinets.is_none(), "the sample has no cabinet");
     dimension(&mut s);
     let housing = Library::open(&kxtest::vendor("MacSchema_Data/Symbols.ewl")).find("ESA003").and_then(|f| SymbolFile::load(&f).ok()).expect("the housing");
-    let made = kxsdk::cabinet::add_view(&mut s, VIEW, &form, "Schrank", PLACE, &housing).expect("the view");
+    let made = kxadapter::ewf::add_view(&mut s, VIEW, &form, "Schrank", PLACE, &housing).expect("the view");
     assert_eq!(made.added.len(), 8);
     let rails = kxsdk::cabinet::rails(&mut s, PLACE).expect("rails");
 

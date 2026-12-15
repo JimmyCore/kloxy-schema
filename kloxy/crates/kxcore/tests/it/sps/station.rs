@@ -3,8 +3,8 @@
 
 use crate::zeichnen::hilfe::enlarge_sheets;
 use kxcore::{exec, exec_arg, plc, Workspace};
-use kxewf::session::plcnative::NativePlc;
 use kxmodel::edit::{Edit, Turn};
+use kxmodel::plcnative::NativePlc;
 use kxmodel::{Field, PlacementId};
 use kxplant::plc::native::read_model;
 

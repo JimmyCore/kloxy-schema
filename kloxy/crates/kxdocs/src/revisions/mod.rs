@@ -6,8 +6,8 @@
 //! sheet, title blocks and the release into the open schema. Undo steps, saving and the answer to the UI belong to the
 //! caller.
 
-use kxewf::revision::{restore_snapshot, write_snapshot, ChangeKind, IndexScheme, SheetRevision};
 use kxmodel::form::titleblock::ChangeRow;
+use kxmodel::revision::{Change, ChangeKind, IndexScheme, SheetRevision};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
@@ -70,15 +70,6 @@ impl RevSettings {
             _ => IndexScheme::Letters,
         }
     }
-}
-
-/// The format of the schematic a revision folder belongs to: what its snapshots hold.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Format {
-    /// the sheets and `main.ewm` of an EWF project
-    Ewf,
-    /// the files of a kloxy schematic folder
-    Kloxy,
 }
 
 /// One entry of the change list of a revision.
@@ -186,7 +177,7 @@ pub struct RevEdit {
 }
 
 /// The entry of the list for a change `c` found by comparing two states.
-pub fn rec_of(c: &kxewf::revision::Change) -> ChangeRec {
+pub fn rec_of(c: &Change) -> ChangeRec {
     ChangeRec {
         page: c.page,
         kind: c.kind.label().into(),

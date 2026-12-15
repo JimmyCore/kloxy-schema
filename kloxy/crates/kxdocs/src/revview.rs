@@ -1,14 +1,14 @@
 //! Revisions on the sheet: colour marks of the changes, side-by-side comparison with an earlier index, the question
 //! when a released schema is opened, and the parts of the revision PDF (clouds with the index on the changed sheets,
-//! the change list). The revisions themselves are `crate::revisions`, the comparisons `kxewf::revision`.
+//! the change list). The revisions themselves are `crate::revisions`, the comparisons `kxdocs::revisions::kloxy`.
 //!
 //! Nothing here changes the schema.
 
 use crate::revisions::{kloxy, merged_changes, open_index, ChangeRec, OpenKloxy, Revision, RevisionFolder, Store, NOT_A_PROJECT};
-use kxewf::revision::ChangeKind;
 use kxkxp::store::Project as KloxyProject;
 use kxmodel::draw::{Color, Item, Prim};
 use kxmodel::edit::Store as _;
+use kxmodel::revision::ChangeKind;
 use kxmodel::PageHeader;
 use kxprint::pdf::PdfPage;
 use serde::Serialize;

@@ -2,6 +2,7 @@
 
 use super::paths::{company_symbols_dir, is_own_library};
 use kxewf::library::{Library, SymbolFile};
+use kxmodel::symbol::SymbolDefinition;
 use kxsdk::symbols::find::Prepared;
 use kxsdk::symbols::groups::{Einordnung, Entry};
 use kxsdk::symbols::libs::{self, Arranged, Lib, LibPref};
@@ -18,6 +19,8 @@ pub struct SymbolBook {
     pub(crate) libs: Vec<Library>,
     pub(crate) index: Option<Rc<Vec<SymInfo>>>,
     pub(crate) cache: HashMap<PathBuf, Option<Rc<SymbolFile>>>,
+    /// the definitions of the symbol files read, by path
+    pub(crate) defs: HashMap<PathBuf, Option<Rc<SymbolDefinition>>>,
     /// last placed symbol ids, newest first
     pub(super) recent: Vec<String>,
     /// company standard's choice per role (`Standard::symbol_roles`), read on first use
@@ -80,6 +83,16 @@ impl SymbolBook {
 
     pub fn symbol(&mut self, path: &Path) -> Option<Rc<SymbolFile>> {
         self.cache.entry(path.to_path_buf()).or_insert_with(|| SymbolFile::load(path).ok().map(Rc::new)).clone()
+    }
+
+    /// The definition of the symbol file at `path`; `None` when it cannot be read or the model has no place for a part.
+    pub fn definition(&mut self, path: &Path) -> Option<Rc<SymbolDefinition>> {
+        if let Some(d) = self.defs.get(path) {
+            return d.clone();
+        }
+        let made = self.symbol(path).and_then(|f| kxadapter::ewf::definition_of(&f).ok()).map(Rc::new);
+        self.defs.insert(path.to_path_buf(), made.clone());
+        made
     }
 
     pub fn find(&mut self, id: &str) -> Option<SymInfo> {

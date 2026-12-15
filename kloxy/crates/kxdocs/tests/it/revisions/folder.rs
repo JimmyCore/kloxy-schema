@@ -2,8 +2,8 @@
 
 use kxdocs::revisions::{open_index, RevisionFolder};
 
-fn started(tag: &str) -> (kxtest::Projekt, RevisionFolder) {
-    let p = kxtest::Projekt::mehrzweckhalle(tag);
+fn started(tag: &str) -> (super::Schematic, RevisionFolder) {
+    let p = super::Schematic::new(tag);
     let f = RevisionFolder::beside(p.path()).expect("folder beside the project");
     f.start(p.path()).expect("start");
     (p, f)
@@ -22,7 +22,7 @@ fn start_makes_the_base_state_once() {
 
 #[test]
 fn not_started_is_none_and_an_error_for_the_store() {
-    let p = kxtest::Projekt::mehrzweckhalle("kxdocs-rev-none");
+    let p = super::Schematic::new("kxdocs-rev-none");
     let f = RevisionFolder::beside(p.path()).unwrap();
     assert!(f.read().unwrap().is_none());
     assert!(f.store().is_err());
