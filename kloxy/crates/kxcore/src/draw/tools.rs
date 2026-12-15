@@ -51,6 +51,7 @@ impl Tool {
                 | Tool::Line
                 | Tool::Point
                 | Tool::Text
+                | Tool::Field
                 | Tool::Place
                 | Tool::Move
                 | Tool::Terminal

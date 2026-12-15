@@ -4,8 +4,11 @@
 
 use crate::pages::PageOut;
 use crate::workspace::Workspace;
+use kxewf::drawimport::{Drawing, Prim};
+use kxmodel::edit::{Edit, EditError, Figure, Fill, Stroke};
 use kxmodel::form::required::missing;
 use kxmodel::form::FieldKey;
+use kxmodel::{SheetId, P};
 use kxsdk::standard::forms::{build_preset, preset_file_name, AreaFor, FormExtras, Preset};
 use serde::Serialize;
 use std::path::{Path, PathBuf};
@@ -84,20 +87,78 @@ fn data_fields() -> Vec<(String, String)> {
     out
 }
 
+/// Units of a sheet per pt of a drawing: a sheet has 4 units per mm.
+const UNITS_PER_PT: f64 = 4.0 * 25.4 / 72.0;
+
+/// A part of a frame read from a drawing, in the units of the sheet.
+enum FramePart {
+    Line(P, P),
+    Polygon(Vec<P>),
+    Oval(P, P),
+    Text(P, String, f64),
+}
+
+impl FramePart {
+    /// The edit that draws it on `sheet`.
+    fn on(self, sheet: SheetId) -> Edit {
+        let stroke = Stroke { width: 0.5, ..Stroke::default() };
+        match self {
+            FramePart::Line(from, to) => Edit::AddLine { sheet, from, to, stroke },
+            FramePart::Polygon(points) => Edit::AddShape { sheet, figure: Figure::Polygon(points), stroke, fill: Fill::None },
+            FramePart::Oval(a, b) => Edit::AddShape { sheet, figure: Figure::Oval { a, b }, stroke, fill: Fill::None },
+            FramePart::Text(at, text, size) => Edit::AddText { sheet, at, text, size },
+        }
+    }
+}
+
+/// The parts of `drawing` (in pt, y up, its origin at the corner of the paper) in the units of a sheet: open polylines
+/// and arcs as lines, closed ones as polygons.
+fn frame_parts(drawing: &Drawing) -> Vec<FramePart> {
+    let at = |p: [f64; 2]| [(p[0] * UNITS_PER_PT * 100.0).round() / 100.0, (p[1] * UNITS_PER_PT * 100.0).round() / 100.0];
+    let lines = |pts: Vec<P>| pts.windows(2).map(|w| FramePart::Line(w[0], w[1])).collect::<Vec<_>>();
+    let mut out = Vec::new();
+    for prim in &drawing.prims {
+        match prim {
+            Prim::Line(a, b) => out.push(FramePart::Line(at(*a), at(*b))),
+            Prim::Poly(pts, true) => out.push(FramePart::Polygon(pts.iter().map(|p| at(*p)).collect())),
+            Prim::Poly(pts, false) => out.extend(lines(pts.iter().map(|p| at(*p)).collect())),
+            Prim::Oval(c, rx, ry) => out.push(FramePart::Oval(at([c[0] - rx, c[1] - ry]), at([c[0] + rx, c[1] + ry]))),
+            Prim::Arc(c, r, start, sweep) => {
+                // 0 = top, clockwise
+                let steps = ((sweep.abs() / 10.0).ceil() as usize).max(2);
+                out.extend(lines(
+                    (0..=steps)
+                        .map(|i| {
+                            let a = (start + sweep * i as f64 / steps as f64).to_radians();
+                            at([c[0] + r * a.sin(), c[1] + r * a.cos()])
+                        })
+                        .collect(),
+                ));
+            }
+            Prim::Text(p, t, size) => out.push(FramePart::Text(at(*p), t.clone(), (size * UNITS_PER_PT * 10.0).round() / 10.0)),
+        }
+    }
+    out
+}
+
 impl Workspace {
     /// The open form file, if one is open.
     fn form_path(&self) -> Option<PathBuf> {
-        self.doc.session.as_ref()?.form_path()
+        self.doc.form_file.as_ref().map(|f| f.path.clone())
     }
 
-    /// The open form as the editor shows it; `open` false when no form file is open.
+    /// The sheet of the open form.
+    fn form_page(&self) -> Option<i64> {
+        self.doc.form_file.as_ref()?;
+        self.doc.page_nums().first().copied()
+    }
+
+    /// The open form, as the editor shows it; `open` false when no form file is open.
     pub fn form_state(&self) -> FormState {
-        let (Some(path), Some(s)) = (self.form_path(), self.doc.session.as_ref()) else { return FormState::default() };
+        let (Some(path), Some(page)) = (self.form_path(), self.form_page()) else { return FormState::default() };
+        let (Some(m), Some(h)) = (self.doc.model(page), self.doc.header(page)) else { return FormState::default() };
         let lists = kxdocs::lists::list_kinds().into_iter().map(|k| (k.id.to_string(), k.title.to_string())).collect();
-        let Some(doc) = s.form_doc(0) else { return FormState::default() };
-        let h = doc.header();
-        let m = kxewf::model::sheet(&doc);
-        let form = kxmodel::form::layout::Form::of("", &m);
+        let form = kxmodel::form::layout::Form::of_edited("", &m);
         FormState {
             open: true,
             path: path.to_string_lossy().into(),
@@ -127,17 +188,17 @@ impl Workspace {
 
     /// Puts a data field showing `code` where the field tool clicked, in text size `size`, as one undo step.
     pub fn form_add_field(&mut self, code: &str, size: f64) -> Result<PageOut, String> {
-        self.form_path().ok_or(NOT_A_FORM)?;
-        let Some((page, at)) = self.field_spot() else { return Err("Erst mit «Feld setzen» eine Stelle im Formular wählen.".into()) };
+        let page = self.form_page().ok_or(NOT_A_FORM)?;
+        let Some((_, at)) = self.field_spot() else { return Err("Erst mit «Feld setzen» eine Stelle im Formular wählen.".into()) };
         let key = FieldKey::parse(code);
         if matches!(key, FieldKey::Other(_)) {
             return Err(format!("«{code}» ist kein Feld, das ein Formular zeigen kann."));
         }
         let size = if (4.0..=72.0).contains(&size) { size } else { 12.0 };
-        let code = key.code();
-        let width = (size * 8.0).max(60.0);
-        let r = self.page_op("Feld gesetzt.".into(), move |s| {
-            s.add_field(page, &code, [at[0], at[1], at[0] + width, at[1] + size.ceil()], size).map(|_| ()).ok_or_else(|| std::io::Error::other("Das Formular ist nicht geladen."))
+        let rect = [at[0], at[1], at[0] + (size * 8.0).max(60.0), at[1] + size.ceil()];
+        let r = self.book_op(page, "Feld gesetzt.".into(), move |s, _| {
+            let sheet = s.open_sheet(page).ok_or(EditError::Refused("Das Formular ist nicht geladen.".into()))?;
+            s.apply(&Edit::AddFormField { sheet, key, rect, size }).map(|_| ())
         })?;
         self.clear_field_spot();
         Ok(r)
@@ -145,18 +206,18 @@ impl Workspace {
 
     /// Lays out `count` paths numbered from `first` over the frame of the open form, as one undo step.
     pub fn form_set_paths(&mut self, first: i64, count: i64) -> Result<PageOut, String> {
-        self.form_path().ok_or(NOT_A_FORM)?;
-        let mut strip = true;
-        let r = self.page_op(format!("{count} Pfade ab {first}."), |s| {
-            strip = s.set_path_grid(0, first, count)?.strip;
-            Ok(())
+        let page = self.form_page().ok_or(NOT_A_FORM)?;
+        let strip = self.doc.model(page).is_some_and(|m| m.form_items.iter().any(|f| matches!(&f.kind, kxmodel::FormKind::Field(k) if k.trim() == "Pge_path")));
+        let r = self.book_op(page, format!("{count} Pfade ab {first}."), move |s, _| {
+            let sheet = s.open_sheet(page).ok_or(EditError::Refused("Das Formular ist nicht geladen.".into()))?;
+            s.apply(&Edit::SetPathGrid { sheet, first, count }).map(|_| ())
         })?;
         Ok(if strip { r } else { PageOut { message: format!("{} Keine Pfadleiste gefunden: nur die Einteilung geändert.", r.message), ..r } })
     }
 
     /// Draws the frame of the DXF or SVG drawing `file` into the open form, in its units, as one undo step.
     pub fn form_import_frame(&mut self, file: &Path) -> Result<PageOut, String> {
-        self.form_path().ok_or(NOT_A_FORM)?;
+        let page = self.form_page().ok_or(NOT_A_FORM)?;
         let bytes = std::fs::read(file).map_err(|e| format!("{} nicht lesbar: {e}", file.display()))?;
         let ext = file.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
         let drawing = match ext.as_str() {
@@ -167,13 +228,16 @@ impl Workspace {
         if drawing.prims.is_empty() {
             return Err("Die Zeichnung enthält nichts, was sich übernehmen lässt.".into());
         }
-        let mut n = 0;
-        let r = self.page_op(String::new(), |s| {
-            n = s.import_frame(0, &drawing);
-            Ok(())
-        })?;
+        let edits = frame_parts(&drawing);
+        let n = edits.len();
         let skipped = if drawing.skipped > 0 { format!(", {} nicht übernommen (Schraffuren, Bemassungen, Bilder)", drawing.skipped) } else { String::new() };
-        Ok(PageOut { message: format!("Rahmen eingelesen: {n} Teile{skipped}."), ..r })
+        self.book_op(page, format!("Rahmen eingelesen: {n} Teile{skipped}."), move |s, _| {
+            let sheet = s.open_sheet(page).ok_or(EditError::Refused("Das Formular ist nicht geladen.".into()))?;
+            for e in edits {
+                s.apply(&e.on(sheet))?;
+            }
+            Ok(())
+        })
     }
 
     /// The list areas of the open form, kept next to it; the lists of a project lay out in them.
