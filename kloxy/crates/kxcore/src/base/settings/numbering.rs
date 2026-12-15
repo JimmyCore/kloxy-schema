@@ -63,6 +63,8 @@ impl Document {
         if let Some(s) = self.session.as_mut() {
             s.set_aks_rule(rule);
         }
+        // a kloxy schematic reads the rule when it builds the channel texts: what was built with another is dropped
+        self.chk.chan = None;
         if let Err(error) = self.terminal_numbering() {
             self.notes.push(error);
         }

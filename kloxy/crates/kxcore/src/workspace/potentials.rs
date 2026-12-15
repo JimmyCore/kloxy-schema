@@ -61,7 +61,7 @@ impl Document {
     }
 
     /// The channel texts of the project (data point text of every I/O box against the device wired to it), on either store.
-    /// An EWF project caches it per state; a kloxy project once per change counter.
+    /// An EWF project caches it per state; a kloxy project once per change counter, read by the AKS rule of the company.
     pub fn chan_report(&mut self) -> Result<Arc<kxmodel::chantext::ChanReport>, String> {
         if let Some(s) = self.session.as_mut() {
             return s.channel_report().map_err(|e| format!("Potentiale konnten nicht berechnet werden: {e}"));
@@ -76,7 +76,10 @@ impl Document {
         let devices = self.devices();
         let tag_of = |s: PlacementId, page: i64| self.tag_of(s, page);
         let place_of = |s: PlacementId| devices.placement(s).map(|p| p.location.clone()).filter(|l| !l.is_empty());
-        let report = Arc::new(kxmodel::chantext::channel_report(&kxmodel::chantext::ChanSources { pot: &pot, syms: &texts, tag_of: &tag_of, place_of: &place_of }, &Default::default()));
+        let report = Arc::new(kxmodel::chantext::channel_report(
+            &kxmodel::chantext::ChanSources { pot: &pot, syms: &texts, tag_of: &tag_of, place_of: &place_of },
+            &crate::base::settings::CHANNELS_AKS.value().rule(),
+        ));
         self.chk.chan = Some((self.gen, report.clone()));
         Ok(report)
     }

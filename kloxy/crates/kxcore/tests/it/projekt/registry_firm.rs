@@ -180,9 +180,17 @@ fn the_aks_rule_and_the_signal_kinds_are_settings_and_an_opened_project_follows_
     let rule = settings::CHANNELS_AKS.value().rule();
     assert_eq!((rule.sep, rule.codes.len()), ('_', 1), "an empty code and an unknown channel type say nothing");
     let sample = kxtest::Projekt::mehrzweckhalle("registry-aks");
-    // needs the AKS rule of the company on the channel report of a kloxy project
-    let w = super::ewf_store(sample.path());
-    assert_eq!(w.doc.session.as_ref().expect("an EWF project").aks_rule.sep, '_', "the project reads channel texts by the company's rule");
+    let texts = |rule_is_own: bool| {
+        let mut w = Workspace::open(sample.path());
+        assert!(w.doc.kloxy.is_some(), "{:?}", w.doc.error);
+        assert_eq!(settings::CHANNELS_AKS.value().rule().sep == '_', rule_is_own);
+        w.doc.chan_report().expect("the channel report").devices.len()
+    };
+    let own_texts = texts(true);
+    settings::CHANNELS_AKS.set_company(dir.path(), None, "").unwrap();
+    let default_texts = texts(false);
+    assert!(default_texts > 0, "the sample has devices with an AKS");
+    assert!(own_texts < default_texts, "the project reads channel texts by the rule of the company: {own_texts} against {default_texts}");
     settings::CATALOG_SIGNAL_KINDS.set_company(dir.path(), Some(vec!["Pt100".into()]), "").unwrap();
     assert_eq!(settings::CATALOG_SIGNAL_KINDS.value(), ["Pt100"]);
 }
