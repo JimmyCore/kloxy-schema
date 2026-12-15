@@ -63,6 +63,14 @@ pub struct DeviceDetail {
     pub master: Option<kxmodel::PlacementId>,
 }
 
+/// What the window shows as the kind of a device: its class in words, else the symbol it is drawn with.
+fn kind_label(class: kxmodel::Class, symbol: &str) -> String {
+    match class.word() {
+        "" => symbol.trim().to_string(),
+        word => word.to_string(),
+    }
+}
+
 /// A candidate for the main device of an auxiliary contact block.
 #[derive(Serialize, Clone, Debug)]
 pub struct MasterCand {
@@ -91,7 +99,7 @@ impl Workspace {
         let devs = self.doc.book()?.devices();
         let info = devs.placement(sym);
         let tag = devs.tagged_of(sym).map(|d| format!("-{}", d.tag().trim_start_matches('-'))).unwrap_or_else(|| format!("Sym {sym}"));
-        let kind = String::new();
+        let kind = kind_label(d.class, &d.symbol_name);
         Some(DeviceDetail {
             page,
             sym,

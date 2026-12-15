@@ -88,6 +88,9 @@ fn the_type_of_the_selected_device_is_set_in_one_undo_step() {
     let d = w.device_detail().expect("Gerät gewählt");
     let typ0 = d.typ.clone();
     assert_eq!((d.page, d.sym.as_i64(), d.aux), (PAGE, sym, false));
+    // the inspector shows the kind of the device: its class in words
+    let class = w.doc.model(PAGE).unwrap().devices.iter().find(|x| x.placement.map(|p| p.as_i64()) == Some(sym)).unwrap().class;
+    assert!(!d.kind.is_empty() && d.kind == class.word(), "{:?} for {class:?}", d.kind);
     let (cat, _) = catalog_with_product("type-cat", "1, 2");
     let r = exec_arg(&mut w, "dev.type", Some(&format!("typ=NEUTYP 1;katalog={}", cat.display())));
     assert!(r.ok, "{}", r.message);
