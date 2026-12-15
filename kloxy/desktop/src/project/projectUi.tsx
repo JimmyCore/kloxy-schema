@@ -17,7 +17,7 @@ Object.assign(ICONS, { "proj.settings": GearSix, "proj.revisions": ClockCounterC
  * Fenster mit Kopf, Inhalt (feste Höhe, scrollt) und Fusszeile. Ein Klick daneben schliesst nicht: es gibt Eingaben.
  * `bare`: der Inhalt füllt den Bereich ohne Formular-Abstände (geteiltes Fenster mit Kategorienspalte).
  */
-export function Win({ title, width = 640, height, hint, error, children, footer, onClose, bare }: { title: string; width?: number; height?: number; hint?: ReactNode; error?: string; children: ReactNode; footer: ReactNode; onClose: () => void; bare?: boolean }) {
+export function Win({ title, width = 640, height, room = 220, hint, error, children, footer, onClose, bare }: { title: string; width?: number; height?: number; room?: number; hint?: ReactNode; error?: string; children: ReactNode; footer: ReactNode; onClose: () => void; bare?: boolean }) {
   useEffect(() => {
     const h = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
@@ -25,7 +25,8 @@ export function Win({ title, width = 640, height, hint, error, children, footer,
     window.addEventListener("keydown", h);
     return () => window.removeEventListener("keydown", h);
   }, [onClose]);
-  const size: React.CSSProperties = { maxHeight: "calc(100vh - 220px)", ...(height ? { height: `min(${height}px, calc(100vh - 220px))` } : {}) };
+  // `room`: the height left free above and below the window, with its title and footer
+  const size: React.CSSProperties = { maxHeight: `calc(100vh - ${room}px)`, ...(height ? { height: `min(${height}px, calc(100vh - ${room}px))` } : {}) };
   return (
     <div style={{ position: "fixed", inset: 0, background: "var(--scrim, rgba(0,0,0,.45))", display: "grid", placeItems: "center", zIndex: 50 }}>
       <div className="sg-pop" role="dialog" aria-label={title} style={{ width, maxWidth: "calc(100vw - 32px)", padding: 0, display: "flex", flexDirection: "column" }}>

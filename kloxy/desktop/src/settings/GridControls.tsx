@@ -62,7 +62,7 @@ export function GridControls({ part }: { part?: GridPart }) {
       {!part && (
         <>
           {title("Auswahl")}
-          <Check checked={s.sheet.crossing_select} onChange={(v) => change({ sheet: { crossing_select: v } })} hint="Wie AutoCAD: von rechts nach links genügt Berühren">Rahmen von rechts wählt Berührtes</Check>
+          <Check checked={s.sheet.crossing_select} onChange={(v) => change({ sheet: { crossing_select: v } })} hint="Ein Rahmen von rechts nach links wählt auch, was er nur berührt">Kreuzende Auswahl von rechts nach links</Check>
         </>
       )}
     </>

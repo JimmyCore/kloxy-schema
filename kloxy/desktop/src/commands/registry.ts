@@ -274,7 +274,7 @@ export const COMMANDS: Command[] = [
   ...SCHEMES.map((s): Command => ({ id: `scheme.${s.id}`, label: s.name, cmd: `FARBSCHEMA${s.name.toUpperCase()}`, desc: s.note, own: true, run: () => void chooseScheme(s.id), on: () => currentScheme() === s.id })),
   { id: "view.theme", label: "Blatt-Design", cmd: "BLATTDESIGN", desc: "Aussehen des Blatts wählen: Leitwarte, Blaupause, Phosphor, Papier, Graphit, Feldbus, Dracula (der Knopf schaltet weiter, der Pfeil zeigt die Liste)", own: true, run: () => { cycleSheetTheme(); store.set({ message: `Blatt-Design: ${SHEET_THEMES.find((t) => t.id === currentSheetThemeId())?.name ?? ""}` }); } },
   ...SHEET_THEMES.map((t): Command => ({ id: `theme.${t.id}`, label: t.name, cmd: `BLATT${t.name.toUpperCase()}`, desc: t.note, own: true, run: () => { chooseSheetTheme(t.id); store.set({ message: `Blatt-Design: ${t.name}` }); }, on: () => currentSheetThemeId() === t.id })),
-  { id: "view.theme.more", label: "Blatt-Designs mit Vorschau …", cmd: "BLATTVORLAGEN", desc: "Einstellungen öffnen: Designs mit Vorschau, Hauptraster und Schein", own: true, run: () => openSettings({ scope: "user", area: "program", key: "extra.sheet_design" }) },
+  { id: "view.theme.more", label: "Blatt-Designs mit Vorschau …", cmd: "BLATTVORLAGEN", desc: "Einstellungen öffnen: Designs mit Vorschau, Hauptraster und Schein", own: true, run: () => openSettings({ key: "extra.sheet_design" }) },
   { id: "view.ribbon", label: "Menüband ein/aus", cmd: "MENÜBAND", keys: "Strg+F1", run: () => store.set({ ribbonOpen: !store.get().ribbonOpen }) },
   { id: "view.left", label: "Linke Spalte ein/aus", cmd: "SPALTELINKS", keys: "Strg+B", desc: "Blätter, Geräte und Aggregate ein- oder ausblenden", own: true, run: () => setPanels({ leftOpen: !store.get().leftOpen }), on: () => store.get().leftOpen },
   { id: "view.right", label: "Rechte Spalte ein/aus", cmd: "SPALTERECHTS", keys: "Strg+Umschalt+B", desc: "Eigenschaften und KI ein- oder ausblenden", own: true, run: () => setPanels({ rightOpen: !store.get().rightOpen }), on: () => store.get().rightOpen },
@@ -357,7 +357,7 @@ COMMANDS.push(
 
 // Settings, key overview, typical, rename aggregate, page folders (core: settings, plantcmd; windows in settings/SettingsPanels.tsx)
 COMMANDS.push(
-  { id: "app.settings", label: "Einstellungen", cmd: "EINSTELLUNGEN", keys: "Strg+,", desc: "Alle Einstellungen suchen und ändern, für Benutzer, Firma und Projekt; Änderungen gelten sofort", own: true, run: () => openSettings() },
+  { id: "app.settings", label: "Einstellungen", cmd: "EINSTELLUNGEN", keys: "Strg+,", desc: "Alle Einstellungen suchen und ändern, für Programm, Firmenstandard und Projekt", own: true, run: () => openSettings() },
   { id: "app.keys", label: "Tastenkürzel", cmd: "TASTEN", keys: "F1", desc: "Alle Tastenkürzel und Mausaktionen", own: true, run: () => openPanel("app.keys") },
   { id: "pr.typical", label: "Typical", cmd: "TYPICAL", desc: "Fertige Prinzipgruppe (Heizgruppe, Lüftung, Kessel mit Pufferspeicher) aufs Blatt setzen; die Aggregate entstehen im Anlagenmodell", own: true, run: () => openTypical() },
   { id: "pr.rename", label: "Aggregat umbenennen", cmd: "AGGREGATUMBENENNEN", desc: "Nummer und Bezeichnung eines Aggregats im Modell und in allen Spaltentiteln ändern", own: true, run: () => openPanel("pr.rename") },

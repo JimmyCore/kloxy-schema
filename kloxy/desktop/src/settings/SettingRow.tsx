@@ -1,23 +1,47 @@
-// One row of the settings window: label, the control of its kind, where the value comes from, lock and reset.
-// The row has the same height and the same columns for every kind of value, so nothing moves when the list changes.
+// One row of the settings window: the label in a fixed column (a checkbox carries its own), the control of its kind, the help
+// under it, and at the end the lock and the reset to the level above. A staged change colours the label.
 
 import { ArrowCounterClockwise, Lock, LockOpen } from "@phosphor-icons/react";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { sampleDrawing } from "./effectLogic";
 import type { SettingDef, SettingScope } from "./ipc";
 import { recordEditor } from "./plugins";
 import { SampleDrawing } from "./SampleDrawing";
 import { ValueControl } from "./valueControls";
-import { canLock, editable, ORIGIN_LABEL, shown, type Who } from "./windowLogic";
+import { canLock, marks, valueText, type Shown, type Who } from "./windowLogic";
 
 export const rowDomId = (key: string): string => `st-${key.replace(/\W/g, "-")}`;
+
+/** The text with the hits of the search marked. */
+export function Marked({ text, query }: { text: string; query: string }) {
+  if (!query.trim()) return <>{text}</>;
+  return (
+    <>
+      {marks(text, query).map((m, i) =>
+        m.hit ? (
+          <mark key={i} className="st-mark">
+            {m.text}
+          </mark>
+        ) : (
+          m.text
+        ),
+      )}
+    </>
+  );
+}
 
 interface Props {
   def: SettingDef;
   scope: SettingScope;
   who: Who;
-  /** the row a deep link or a search hit points at */
+  /** the value as shown: the staged one over what is written */
+  s: Shown;
+  /** whether the value can be changed, and if not why */
+  can: { ok: boolean; why: string };
+  staged: boolean;
+  /** the row a deep link points at */
   hit: boolean;
+  query: string;
   /** the value that applies for another setting, for the sample of a drawing that needs two */
   other: (key: string) => unknown;
   onChange: (value: unknown) => void;
@@ -25,40 +49,43 @@ interface Props {
   onLock: (on: boolean) => void;
 }
 
-const effectNote = { view: "", new_work: "", existing_sheets: "\nBetrifft schon vorhandene Blätter" };
-
-export function SettingRow({ def, scope, who, hit, other, onChange, onReset, onLock }: Props) {
-  const s = shown(def, scope);
+export function SettingRow({ def, scope, who, s, can, staged, hit, query, other, onChange, onReset, onLock }: Props) {
   const [draft, setDraft] = useState<unknown>(null);
   const sample = def.preview ? sampleDrawing(def, draft ?? s.value, other) : null;
-  const can = editable(def, scope, who);
   const lockable = canLock(def, scope, who);
   const editor = def.kind.type === "record" ? recordEditor(def.kind.name) : undefined;
+  const check = def.kind.type === "switch";
+  const label: ReactNode = <Marked text={def.label} query={query} />;
+  const above = scope === "project" ? "Firmenwert" : "Standardwert";
+  const reset = s.deviates && can.ok;
+  const cls = `st-row${check ? " is-check" : ""}${staged ? " is-staged" : ""}${hit ? " is-hit" : ""}${can.ok ? "" : " is-off"}`;
   return (
-    <div className={`st-row${hit ? " is-hit" : ""}`} id={rowDomId(def.key)} data-key={def.key}>
-      <div className="st-label" title={`${def.help}${effectNote[def.effect]}\n${def.key}`}>
-        {def.label}
-      </div>
-      <div className={`st-control${can.ok ? "" : " is-off"}`} title={can.why || undefined}>
-        <ValueControl def={def} value={s.value} disabled={!can.ok} editor={editor} onChange={onChange} onDraft={setDraft} />
-        {sample && <SampleDrawing drawing={sample} label={`Beispiel: ${def.label}`} />}
-      </div>
-      <div className={`st-origin${s.origin === "default" ? "" : " is-set"}`} title={`Wert aus: ${ORIGIN_LABEL[s.origin]}`}>
-        {ORIGIN_LABEL[s.origin]}
+    <div className={cls} id={rowDomId(def.key)} data-key={def.key} title={can.why || undefined}>
+      {!check && <div className="st-label">{label}</div>}
+      <div className="st-field">
+        <div className="st-control">
+          <ValueControl def={def} value={s.value} disabled={!can.ok} editor={editor} label={label} onChange={onChange} onDraft={setDraft} />
+          {sample && <SampleDrawing drawing={sample} label={`Beispiel: ${def.label}`} />}
+        </div>
+        {def.help && (
+          <div className="st-help">
+            <Marked text={def.help} query={query} />
+          </div>
+        )}
       </div>
       <div className="st-acts">
         {lockable ? (
-          <button type="button" className={`sg-btn sg-btn--icon${s.locked ? " is-on" : ""}`} aria-pressed={s.locked} aria-label={`${def.label}: für die Projekte festlegen`} title={s.locked ? "Für die Projekte festgelegt, Klick gibt frei" : "Für die Projekte festlegen"} onClick={() => onLock(!s.locked)}>
+          <button type="button" className={`st-icon${s.locked ? " is-on" : ""}`} aria-pressed={s.locked} aria-label={`${def.label}: für die Projekte festlegen`} title={s.locked ? "Für die Projekte festgelegt, Klick gibt frei" : "Für die Projekte festlegen"} onClick={() => onLock(!s.locked)}>
             {s.locked ? <Lock size={14} /> : <LockOpen size={14} />}
           </button>
         ) : (
           s.locked && (
-            <span className="st-lock" title="Von der Firma festgelegt">
+            <span className="st-icon is-static" title="Von der Firma festgelegt">
               <Lock size={14} />
             </span>
           )
         )}
-        <button type="button" className={`sg-btn sg-btn--icon st-reset${s.deviates && can.ok ? "" : " is-hidden"}`} disabled={!s.deviates || !can.ok} tabIndex={s.deviates && can.ok ? 0 : -1} aria-label={`${def.label}: auf den Wert der Ebene darüber zurücksetzen`} title="Zurücksetzen" onClick={onReset}>
+        <button type="button" className={`st-icon st-reset${reset ? "" : " is-hidden"}`} disabled={!reset} tabIndex={reset ? 0 : -1} aria-label={`${def.label}: auf ${above} zurücksetzen`} title={`Auf ${above} zurücksetzen: ${valueText(def, s.inherited)}`} onClick={onReset}>
           <ArrowCounterClockwise size={14} />
         </button>
       </div>
