@@ -338,6 +338,7 @@ COMMANDS.push(
   { id: "check.devices", label: "Geräte prüfen", cmd: "GERÄTEPRÜFEN", desc: "Anschlüsse, die an zwei Stellen gezeichnet sind, Teilsymbole ohne Gerät, und die Verdrahtung gegen den Gerätetyp: Spannung, L auf PE, Signal, Kontakte, Überlast", own: true, run: () => void runDevices() },
   { id: "check.pipes", label: "Rohrnetz prüfen", cmd: "ROHRNETZ", desc: "Rohre der Prinzipblätter prüfen: offene Anschlüsse, Medien, Abgleich mit dem Anlagenmodell", own: true, run: () => void runPipes() },
   { id: "check.pipeline", label: "Prüfablauf", cmd: "PRÜFABLAUF", desc: "Den Prüfablauf des Projekts oder der Firma ausführen und den Bericht beim Projekt behalten" },
+  { id: "check.pipeline.edit", label: "Prüfablauf bearbeiten", cmd: "PRÜFABLAUFBEARBEITEN", desc: "Den Prüfablauf der Firma oder des Projekts aus Schritten zusammenstellen, Parameter einstellen und einen Probelauf machen", own: true, run: () => openPanel("check.pipeline.edit") },
   { id: "fix.renumber", label: "Kennzeichen neu nummerieren", cmd: "KENNZEICHENNEU", desc: "Geräte mit doppeltem Kennzeichen bekommen die nächste freie Nummer; ein Rückgängig-Schritt" },
   { id: "fix.colours", label: "Leiterfarben setzen", cmd: "LEITERFARBEN", desc: "Leiter, deren Farbe nicht zum Potential passt, bekommen die Farbe nach Norm; ein Rückgängig-Schritt" },
   { id: "fix.titleblock", label: "Schriftfeld füllen", cmd: "SCHRIFTFELDFÜLLEN", desc: "Leere Blatttitel bekommen den Namen der Dokumentart; ein Rückgängig-Schritt" },

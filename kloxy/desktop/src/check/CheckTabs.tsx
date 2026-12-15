@@ -98,6 +98,7 @@ function StandardTab() {
       <Bar>
         <Button primary onClick={() => void runStd()} disabled={busy}>Standard prüfen</Button>
         <Button onClick={() => openPanel("check.standard.rules")} title="Regeln des Firmenstandards">Regeln …</Button>
+        <Button onClick={() => openPanel("check.pipeline.edit")} title="Prüfablauf der Firma und des Projekts bearbeiten">Prüfablauf …</Button>
         {run && run.fixable > 0 && (
           <Button onClick={() => void fixFindings("std")} disabled={stale || busy} title="Ein Rückgängig-Schritt; Kennbuchstaben nur einzeln">{run.fixable} Befunde korrigieren</Button>
         )}

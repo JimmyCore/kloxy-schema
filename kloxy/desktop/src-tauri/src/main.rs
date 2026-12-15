@@ -13,6 +13,7 @@ mod cmds_catalog;
 mod cmds_chat;
 mod cmds_check;
 mod cmds_edit;
+mod cmds_pipeline;
 mod cmds_plant;
 mod cmds_plc;
 mod cmds_project;
@@ -93,6 +94,13 @@ fn main() {
             cmds_check::rev_pdf_name,
             cmds_check::export_rev_pdf,
             cmds_check::export_svg,
+            // cmds_pipeline: Prüfablauf-Editor (Ebenen Firma und Projekt, Schrittarten, Probelauf)
+            cmds_pipeline::pipeline_view,
+            cmds_pipeline::pipeline_kinds,
+            cmds_pipeline::pipeline_save,
+            cmds_pipeline::pipeline_profile,
+            cmds_pipeline::pipeline_clear,
+            cmds_pipeline::pipeline_trial,
             // cmds_cabinet: Schrank, Artikel, Geräte, Auswertungen, Makros
             cmds_cabinet::cabinet_overview,
             cmds_cabinet::cabinet_housings,

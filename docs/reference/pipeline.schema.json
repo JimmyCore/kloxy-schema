@@ -27,7 +27,26 @@
     "name": {
       "type": "string"
     },
+    "order": {
+      "description": "the sequence of the steps by id, first to last; steps it does not name follow in the order they have",
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "profile": {
+      "description": "the shipped profile whose steps this file builds on; empty = the layer below decides",
+      "type": "string"
+    },
+    "removed": {
+      "description": "ids of steps of the layers below that this file takes out of the pipeline",
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
     "steps": {
+      "description": "the steps of this file: new ones, and those of the layers below that it changes (same id)",
       "type": "array",
       "items": {
         "$ref": "#/definitions/Step"
@@ -186,6 +205,10 @@
         "enabled": {
           "description": "a step switched off stays in the pipeline and in the report, and runs nothing",
           "type": "boolean"
+        },
+        "id": {
+          "description": "what the layers call the step by: a layer that carries a step of the same id changes that step instead of adding one; empty = the name of what it runs ([`Target::key`])",
+          "type": "string"
         },
         "name": {
           "description": "how the report calls the step; empty = the name of what it runs",

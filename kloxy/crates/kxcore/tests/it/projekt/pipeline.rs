@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 /// Where the project of [`open`] lies; dropping it removes it.
 pub(super) struct Held {
     pub(super) kxs: PathBuf,
-    firma: PathBuf,
+    pub(super) firma: PathBuf,
     _copy: kxtest::Projekt,
 }
 
@@ -212,7 +212,7 @@ fn a_pipeline_file_with_a_fault_is_refused_with_its_place_and_does_not_stop_savi
 }
 
 #[test]
-fn the_project_pipeline_wins_over_the_company_pipeline() {
+fn the_project_file_gives_the_name_and_the_company_file_the_rest() {
     let _einst = kxcore::settings::SettingsHere::enter();
     let (k, held) = open("pipeline-layers");
     let firma = held.firma.clone();
@@ -227,9 +227,11 @@ fn the_project_pipeline_wins_over_the_company_pipeline() {
     put(w, &Pipeline::new("Projekt", vec![]));
     let (layer, found) = w.doc.pipeline().unwrap().expect("the project pipeline");
     assert_eq!((layer, found.name.as_str()), (Layer::Project, "Projekt"));
-    let (layer, path) = kxcore::pipeline::locate(None, &firma).expect("company file");
-    assert_eq!((layer, path.file_name().unwrap().to_str().unwrap()), (Layer::Company, FILE));
-    assert!(kxcore::pipeline::locate(None, Path::new("no-such-folder")).is_none());
+    let dirs = kxcore::layers::Dirs { project: None, company: firma.clone() };
+    let found = kxcore::layers::resolve_all(&kxcore::layers::load(&dirs).unwrap()).unwrap().expect("the company file");
+    assert_eq!((found.top, found.name.as_str()), (Some(Layer::Company), "Firma"));
+    let nowhere = kxcore::layers::Dirs { project: None, company: Path::new("no-such-folder").to_path_buf() };
+    assert!(kxcore::layers::resolve_all(&kxcore::layers::load(&nowhere).unwrap()).unwrap().is_none());
 }
 
 #[test]

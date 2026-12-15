@@ -36,15 +36,42 @@ project. Why: [the norm check is a pipeline](../decisions/2026-12-11-norm-check-
 An unknown field, rule or group is refused with the line of the fault. A step that cannot run on the store (a check the
 format does not have) is reported as not run and makes the run red.
 
-## Where the file is
+## Layers
 
-One function, `kxcore::pipeline::locate`: the file beside the project first, then the company folder.
+A pipeline is put together from layers, the lowest first: a shipped profile, the file in the company folder, the file
+beside the project. `kxmodel::pipeline_layers` does it, `kxcore::layers` reads and writes the files.
 
-| Where | Path |
+| Layer | Where | Path |
+|---|---|---|
+| profile | comes with the program (`kxcore::profiles`), named by `profile` in a file | none |
+| company | company folder | `<company folder>/pipeline.json` |
+| project, kloxy | project folder | `<Name>.kxs/pipeline.json` |
+| project, EWF and the kloxy twin of it | `<Name>.kx/` | `<Name>.kx/pipeline.json` |
+
+What a file does to the layers below it:
+
+| Field | Effect |
 |---|---|
-| kloxy project | `<Name>.kxs/pipeline.json` |
-| EWF project, and the kloxy twin of it | `<Name>.kx/pipeline.json` |
-| company | `<company folder>/pipeline.json` |
+| `profile` | the shipped profile whose steps it builds on; the project's choice wins over the company's; empty = the layer below decides |
+| `steps` | a step with a new `id` is added at the end; a step with the `id` of a step below replaces that step (switch it off, change severity, sheets or name) and keeps its place |
+| `steps[].id` | what the layers call a step by; empty = `rule:<rule id>` or `group:<group>`, a second step that runs the same gets `#2`. Two steps of one file must not share an explicit id |
+| `removed` | ids of steps below that are taken out of the pipeline |
+| `order` | the sequence by id, first to last; steps it does not name follow in the order they have |
+| `name`, `triggers`, `gate` | those of the topmost file win |
+
+The resolved pipeline remembers for every step the layer that added it and the layers that changed it. A layer is written
+as what differs from the layers below, so a project that adds a step holds only that step and the company file is not
+written. A project file alone (no company file, no profile) works as before. The report names the topmost layer that has a
+file.
+
+## The editor
+
+"Prüfablauf bearbeiten" (`check.pipeline.edit`) edits the company or the project layer. Every change is written at once
+to the file of the layer. The company layer is changed only by whoever maintains the company standard
+(`paths.standard_manager`), the project layer needs an open project. A step kind is a rule or a group
+(`kxcore::step_kinds`); its parameters (active, name, severity, sheets) come as a schema, so the form is drawn from it.
+The trial run (`Document::pipeline_trial`) runs the pipeline of the chosen layer as it lies on disk over the open
+project and returns the report; it is neither kept with the project nor counted as a change of it.
 
 ## Reports
 

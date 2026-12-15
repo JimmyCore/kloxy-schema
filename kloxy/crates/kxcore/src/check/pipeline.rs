@@ -2,6 +2,7 @@
 //! project of either store gives the same report. A run is kept with the project: in `checks.json` of a kloxy
 //! project, in the project file beside an EWF project.
 
+use crate::check::layers::{self, Dirs, PipelineView};
 use crate::commands::CommandOut;
 use crate::out::out;
 use crate::workspace::{Document, Workspace};
@@ -13,12 +14,6 @@ use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 /// The name of a pipeline file, beside the project and in the company folder.
 pub const FILE: &str = "pipeline.json";
-
-/// The pipeline file to use: the one beside the project, otherwise the one in the company folder.
-pub fn locate(project_dir: Option<&Path>, company_dir: &Path) -> Option<(Layer, PathBuf)> {
-    let project = project_dir.map(|d| d.join(FILE)).filter(|p| p.is_file()).map(|p| (Layer::Project, p));
-    project.or_else(|| Some(company_dir.join(FILE)).filter(|p| p.is_file()).map(|p| (Layer::Company, p)))
-}
 
 /// Reads a pipeline file; the message names the file and, for a fault in the text, the place.
 pub fn read(path: &Path) -> Result<Pipeline, String> {
@@ -74,10 +69,31 @@ impl Document {
         }
     }
 
-    /// The pipeline of the project: its own file first, then the company folder's; `None` when there is none.
+    /// Where the files of the layers lie for this project.
+    pub fn pipeline_dirs(&self) -> Dirs {
+        Dirs { project: self.pipeline_dir(), company: crate::docs::projdata::company_dir() }
+    }
+
+    /// The pipeline of the project: the profile, the company file and the project file put together, with the topmost
+    /// layer that has a file; `None` when neither the company nor the project has a file.
     pub fn pipeline(&self) -> Result<Option<(Layer, Pipeline)>, String> {
-        let Some((layer, path)) = locate(self.pipeline_dir().as_deref(), &crate::docs::projdata::company_dir()) else { return Ok(None) };
-        Ok(Some((layer, read(&path)?)))
+        let resolved = layers::resolve_all(&layers::load(&self.pipeline_dirs())?)?;
+        Ok(resolved.and_then(|r| r.top.map(|top| (top, r.pipeline()))))
+    }
+
+    /// The pipeline of one layer for the editor.
+    pub fn pipeline_view(&self, scope: Layer) -> Result<PipelineView, String> {
+        layers::view(&self.pipeline_dirs(), scope)
+    }
+
+    /// Runs the pipeline of one layer over the open project as a trial: the steps are those of the files as they lie on
+    /// disk, the report is returned and neither kept with the project nor counted as a change of it.
+    pub fn pipeline_trial(&mut self, scope: Layer) -> Result<Report, String> {
+        if !self.is_open() {
+            return Err("Kein Schema geöffnet.".into());
+        }
+        let resolved = layers::resolve_to(&layers::load(&self.pipeline_dirs())?, scope)?;
+        Ok(self.run_pipeline(&resolved.pipeline(), scope, Trigger::Manual))
     }
 
     /// The runs kept with the project, the newest last.

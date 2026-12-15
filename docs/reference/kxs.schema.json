@@ -8483,7 +8483,7 @@
         ]
       },
       "Layer": {
-        "description": "Where a pipeline comes from.",
+        "description": "Where a pipeline, or one of its steps, comes from. A pipeline is put together from the layers, the lowest first: a shipped profile, the company folder, the project.",
         "oneOf": [
           {
             "description": "the file beside the project",
@@ -8496,6 +8496,13 @@
             "description": "the file in the company folder",
             "enum": [
               "company"
+            ],
+            "type": "string"
+          },
+          {
+            "description": "a pipeline that comes with the program",
+            "enum": [
+              "profile"
             ],
             "type": "string"
           }

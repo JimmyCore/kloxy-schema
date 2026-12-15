@@ -105,6 +105,14 @@ impl Target {
         }
     }
 
+    /// The name a layer file calls the target by: `rule:<rule id>` or `group:<group>`, in the spelling of the file.
+    pub fn key(self) -> String {
+        match self {
+            Target::Rule(r) => format!("rule:{}", snake(&format!("{r:?}"))),
+            Target::Group(g) => format!("group:{}", snake(&format!("{g:?}"))),
+        }
+    }
+
     /// The name lists show for the target.
     pub fn label(self) -> String {
         match self {
@@ -114,11 +122,31 @@ impl Target {
     }
 }
 
+/// `DevLoose` as `dev_loose`, the spelling of the files.
+fn snake(name: &str) -> String {
+    let mut out = String::with_capacity(name.len() + 4);
+    for (i, c) in name.chars().enumerate() {
+        if c.is_uppercase() {
+            if i > 0 {
+                out.push('_');
+            }
+            out.extend(c.to_lowercase());
+        } else {
+            out.push(c);
+        }
+    }
+    out
+}
+
 /// One step of a pipeline.
 #[derive(Clone, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize), serde(deny_unknown_fields))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct Step {
+    /// what the layers call the step by: a layer that carries a step of the same id changes that step instead of adding
+    /// one; empty = the name of what it runs ([`Target::key`])
+    #[cfg_attr(feature = "serde", serde(default, skip_serializing_if = "String::is_empty"))]
+    pub id: String,
     /// how the report calls the step; empty = the name of what it runs
     #[cfg_attr(feature = "serde", serde(default, skip_serializing_if = "String::is_empty"))]
     pub name: String,
@@ -137,7 +165,7 @@ pub struct Step {
 impl Step {
     /// A step that runs `run` with no parameters.
     pub fn new(run: Target) -> Step {
-        Step { name: String::new(), run, enabled: true, severity: None, sheets: Vec::new() }
+        Step { id: String::new(), name: String::new(), run, enabled: true, severity: None, sheets: Vec::new() }
     }
 
     #[cfg(feature = "serde")]
@@ -190,13 +218,50 @@ pub struct Pipeline {
     pub triggers: Vec<Trigger>,
     #[cfg_attr(feature = "serde", serde(default))]
     pub gate: Gate,
+    /// the shipped profile whose steps this file builds on; empty = the layer below decides
+    #[cfg_attr(feature = "serde", serde(default, skip_serializing_if = "String::is_empty"))]
+    pub profile: String,
+    /// ids of steps of the layers below that this file takes out of the pipeline
+    #[cfg_attr(feature = "serde", serde(default, skip_serializing_if = "Vec::is_empty"))]
+    pub removed: Vec<String>,
+    /// the sequence of the steps by id, first to last; steps it does not name follow in the order they have
+    #[cfg_attr(feature = "serde", serde(default, skip_serializing_if = "Vec::is_empty"))]
+    pub order: Vec<String>,
+    /// the steps of this file: new ones, and those of the layers below that it changes (same id)
     pub steps: Vec<Step>,
 }
 
 impl Pipeline {
     /// A new pipeline that runs by hand.
     pub fn new(name: &str, steps: Vec<Step>) -> Pipeline {
-        Pipeline { format: FORMAT.to_string(), version: VERSION, name: name.to_string(), triggers: vec![Trigger::Manual], gate: Gate::default(), steps }
+        Pipeline {
+            format: FORMAT.to_string(),
+            version: VERSION,
+            name: name.to_string(),
+            triggers: vec![Trigger::Manual],
+            gate: Gate::default(),
+            profile: String::new(),
+            removed: Vec::new(),
+            order: Vec::new(),
+            steps,
+        }
+    }
+
+    /// The id of every step: its own, else the key of what it runs, with `#2`, `#3` … for a second step that runs the same.
+    pub fn step_ids(&self) -> Vec<String> {
+        let mut used = std::collections::HashSet::new();
+        self.steps
+            .iter()
+            .map(|s| {
+                let base = if s.id.trim().is_empty() { s.run.key() } else { s.id.trim().to_string() };
+                let (mut id, mut n) = (base.clone(), 1);
+                while !used.insert(id.clone()) {
+                    n += 1;
+                    id = format!("{base}#{n}");
+                }
+                id
+            })
+            .collect()
     }
 
     #[cfg(feature = "serde")]
@@ -217,11 +282,18 @@ impl Pipeline {
         if self.version == 0 || self.version > VERSION {
             return Err(format!("Der Prüfablauf hat die Version {}, dieses Programm liest bis {VERSION}.", self.version));
         }
+        let mut named = std::collections::HashSet::new();
+        for id in self.steps.iter().map(|s| s.id.trim()).filter(|id| !id.is_empty()) {
+            if !named.insert(id) {
+                return Err(format!("Der Schritt «{id}» kommt zweimal vor."));
+            }
+        }
         Ok(())
     }
 }
 
-/// Where a pipeline comes from.
+/// Where a pipeline, or one of its steps, comes from. A pipeline is put together from the layers, the lowest first:
+/// a shipped profile, the company folder, the project.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize), serde(rename_all = "snake_case"))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -230,6 +302,8 @@ pub enum Layer {
     Project,
     /// the file in the company folder
     Company,
+    /// a pipeline that comes with the program
+    Profile,
 }
 
 /// How many findings of each severity.

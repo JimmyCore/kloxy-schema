@@ -37,6 +37,7 @@ pub mod norm_rules;
 pub mod op;
 pub mod pathtags;
 pub mod pipeline;
+pub mod pipeline_layers;
 pub mod placing;
 pub mod plant;
 mod plc;
