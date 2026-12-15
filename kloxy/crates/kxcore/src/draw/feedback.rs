@@ -55,34 +55,6 @@ fn parse_date(s: &str) -> Option<String> {
     ((1..=12).contains(&m) && (1..=31).contains(&d) && (1900..=2200).contains(&y)).then(|| format!("{y:04}-{m:02}-{d:02}"))
 }
 
-/// `form.field` on a kloxy schematic: the title and the index of a sheet go through its head. The other fields need
-/// the EWF session: plant and place move the tags of the devices, created date and project texts have no operation
-/// in the model, free fields are found by their frame in the EWF objects.
-fn form_field_kloxy(w: &mut Workspace, num: i64, key: &str, value: &str) -> crate::commands::CommandOut {
-    use crate::out::out;
-    use kxmodel::edit::{EditError, SheetEdit};
-    let patch = match key {
-        "Pge_tit_0" => kxplant::structure::PagePatch { title: Some(value.to_string()), ..Default::default() },
-        "Pge_idx" => kxplant::structure::PagePatch { idx: Some(value.to_string()), ..Default::default() },
-        _ => return out(w, false, "Das lässt sich in einem KXS-Schema bisher nur für den Titel und den Index ändern.", vec![]),
-    };
-    let done = w.doc.edit(num, |s| {
-        let sheet = s.open_sheet(num).ok_or_else(|| EditError::Refused(format!("Blatt {num} gibt es nicht.")))?;
-        let cur = s.head(sheet).ok_or(EditError::NoSheet(sheet))?;
-        let Some(head) = kxplant::structure::plan_head(&cur, &patch).map_err(EditError::Refused)? else { return Ok(false) };
-        s.apply_sheet(&SheetEdit::SetHead { sheet, head })?;
-        Ok(true)
-    });
-    match done {
-        Ok(d) if d.value => {
-            let all = w.doc.page_nums();
-            out(w, true, format!("Blatt {num} geändert."), all)
-        }
-        Ok(_) => out(w, true, "Blatt unverändert.", vec![]),
-        Err(e) => out(w, false, e.to_string(), vec![]),
-    }
-}
-
 /// Command `form.field`: change a field of the title block directly. Argument `blatt=N;feld=<id>;rect=x,y,b,h;wert=…`.
 /// Free fields (id 0) apply on all pages with this field, page values to the page, project values to the project.
 pub fn form_field_cmd(w: &mut Workspace, arg: Option<&str>) -> crate::commands::CommandOut {
@@ -92,14 +64,8 @@ pub fn form_field_cmd(w: &mut Workspace, arg: Option<&str>) -> crate::commands::
     let Some(key) = get("feld") else { return out(w, false, "Kein Feld angegeben.", vec![]) };
     let value = get("wert").unwrap_or_default().trim().to_string();
     let num = get("blatt").and_then(|v| v.trim().parse::<i64>().ok()).unwrap_or(w.view.sel_page());
-    if w.doc.session.is_none() {
-        return form_field_kloxy(w, num, key.trim(), &value);
-    }
-    if w.doc.session.as_ref().and_then(|s| s.project()).is_none() {
-        return out(w, false, "Felder des Schriftfelds gibt es nur in einem Projekt.", vec![]);
-    }
     let key = key.trim().to_string();
-    // page values through the page properties (the same checks)
+    // page values through the page properties (the same checks, on either store)
     let patch = |t: Option<String>, anl: Option<String>, ort: Option<String>, idx: Option<String>| kxplant::structure::PagePatch { title: t, anl, ort, idx };
     let page_patch = match key.as_str() {
         "Pge_tit_0" => Some(patch(Some(value.clone()), None, None, None)),
@@ -113,6 +79,13 @@ pub fn form_field_cmd(w: &mut Workspace, arg: Option<&str>) -> crate::commands::
             Ok(o) => out(w, true, o.message, o.changed),
             Err(e) => out(w, false, e, vec![]),
         };
+    }
+    // created date, project texts and free fields need the EWF session: the model has no operation for them yet
+    if w.doc.session.is_none() {
+        return out(w, false, "Das lässt sich in einem KXS-Schema bisher nur für Titel, Index, Anlage und Ort ändern.", vec![]);
+    }
+    if w.doc.session.as_ref().and_then(|s| s.project()).is_none() {
+        return out(w, false, "Felder des Schriftfelds gibt es nur in einem Projekt.", vec![]);
     }
     let all: Vec<i64> = w.doc.session.as_ref().map(|s| s.page_list().iter().map(|p| p.0).collect()).unwrap_or_default();
     w.doc.checkpoint();
@@ -319,7 +292,7 @@ impl Document {
     /// smallest that holds the point.
     pub(crate) fn form_field_at(&mut self, page: i64, p: P, tol: f64) -> Option<FormField> {
         let items = self.page_items(page);
-        let (m, x) = self.session.as_ref().and_then(|s| Some((s.model(page)?, s.ewf(page)?)))?;
+        let m = self.model(page)?;
         let forms: std::collections::HashMap<kxmodel::ElementId, &kxmodel::FormItem> = m.form_items.iter().map(|f| (f.id, f)).collect();
         let mut best: Option<(f64, FormField)> = None;
         for it in items.iter() {
@@ -338,8 +311,8 @@ impl Document {
                 continue;
             }
             // the logo as a whole (its frame), not every stroke in it
-            let r = match x.rect(obj.id).filter(|_| logo) {
-                Some(v) => [v[0], v[1], v[0] + v[2], v[1] + v[3]],
+            let r = match obj.bbox.filter(|_| logo) {
+                Some(b) => b,
                 None => kxsdk::geom::prim_bbox(&it.prim),
             };
             if !r.iter().all(|v| v.is_finite()) || p[0] < r[0] - tol || p[0] > r[2] + tol || p[1] < r[1] - tol || p[1] > r[3] + tol {
@@ -351,7 +324,7 @@ impl Document {
             }
             let (label, cmd) = if image && !field { ("Logo".to_string(), "proj.company") } else { field_meaning(&key) };
             let value = if image && !field { String::new() } else { obj.text.clone().unwrap_or_default().replace('\n', " ").trim().to_string() };
-            let obj_rect = x.rect(obj.id).unwrap_or(r);
+            let obj_rect = obj.bbox.map(kxmodel::form::xywh).unwrap_or(r);
             let editable = field && editable_key(&key);
             best = Some((area, FormField { rect: r, label, value, cmd, key: if field { key.trim().to_string() } else { String::new() }, obj_rect, editable }));
         }

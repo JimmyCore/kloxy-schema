@@ -6,12 +6,12 @@ use super::hilfe::*;
 #[test]
 fn title_block_fields_show_and_open_their_dialog() {
     let (mut w, _p) = open("formfields");
-    let doc = w.doc.session.as_ref().unwrap().doc(PAGE).unwrap();
-    let find = |key: &str| doc.objects.iter().position(|o| o.raw_kind().starts_with("Feld") && o.raw_get("kind").is_some_and(|k| k.trim() == key)).expect(key);
+    let m = w.doc.model(PAGE).unwrap();
+    let find = |key: &str| m.form_items.iter().find(|f| f.kind == kxmodel::FormKind::Field(key.into())).unwrap_or_else(|| panic!("{key}")).id;
     let (pro, tit) = (find("Pro_1"), find("Pge_tit_0"));
     let items = w.doc.page_items(PAGE);
-    let center = |o: usize| {
-        let it = items.iter().find(|it| it.obj == Some(id(&w, o))).unwrap();
+    let center = |o: kxmodel::ElementId| {
+        let it = items.iter().find(|it| it.obj == Some(o)).unwrap();
         let r = kxsdk::geom::prim_bbox(&it.prim);
         [(r[0] + r[2]) / 2.0, (r[1] + r[3]) / 2.0]
     };
@@ -31,17 +31,34 @@ fn title_block_fields_show_and_open_their_dialog() {
     }
 }
 
+/// The title and the place of a sheet change at the field on a kloxy sheet, as the properties dialog does it.
+#[test]
+fn title_block_title_and_place_can_be_changed() {
+    let (mut w, _p) = open("formtitle");
+    let field = |w: &Workspace, key: &str| {
+        let m = w.doc.model(PAGE).unwrap();
+        m.form_items.iter().find(|f| f.kind == kxmodel::FormKind::Field(key.into())).and_then(|f| f.text.clone()).unwrap_or_default()
+    };
+    let res = kxcore::exec_arg(&mut w, "form.field", Some(&format!("blatt={PAGE};feld=Pge_tit_0;wert=Neuer Titel")));
+    assert!(res.ok, "{}", res.message);
+    assert_eq!(field(&w, "Pge_tit_0"), "Neuer Titel");
+    let res = kxcore::exec_arg(&mut w, "form.field", Some(&format!("blatt={PAGE};feld=Pge_ort;wert=+Q9")));
+    assert!(res.ok, "{}", res.message);
+    assert_eq!(w.doc.page_props(PAGE).map(|p| p.ort), Some("Q9".to_string()));
+    assert!(kxcore::exec(&mut w, "edit.undo").ok);
+    assert_ne!(w.doc.page_props(PAGE).map(|p| p.ort), Some("Q9".to_string()), "Rückgängig");
+}
+
 /// Schriftfeld direkt ändern (Formular der Mehrzweckhalle: Datum mit vierstelligem Jahr): das Datum (Erstellt am) des Blatts und ein freies Feld wie „Gepr.“ (auf allen Blättern).
 #[test]
 fn title_block_date_and_free_field_can_be_changed() {
-    let (mut w, _p) = open("formedit");
+    let proj = work_copy("formedit");
+    // needs created date, project texts and free fields as operations of the kloxy form store (they exist only on the EWF session)
+    let mut w = Workspace::open_ewf(proj.path());
+    assert!(w.doc.is_open(), "{:?}", w.doc.error);
     let field = |w: &Workspace, page: i64, key: &str| {
-        let doc = w.doc.session.as_ref().unwrap().doc(page).unwrap();
-        doc.objects
-            .iter()
-            .filter(|o| o.raw_kind().starts_with("Feld") && o.raw_get("kind").is_some_and(|k| k.trim() == key))
-            .map(|o| (o.raw_nums("rect").unwrap(), o.text().unwrap_or_default()))
-            .collect::<Vec<_>>()
+        let m = w.doc.model(page).unwrap();
+        m.form_items.iter().filter(|f| f.kind == kxmodel::FormKind::Field(key.into())).filter_map(|f| Some((kxmodel::form::xywh(f.bbox?), f.text.clone().unwrap_or_default()))).collect::<Vec<_>>()
     };
     // Datum: Klick auf das Feld meldet es als änderbar
     let (r, _) = field(&w, PAGE, "Pge_cre_dd.MM.yyyy")[0].clone();

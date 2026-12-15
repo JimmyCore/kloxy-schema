@@ -6,7 +6,7 @@ use kxcore::Tool;
 /// The sheet in its own size (the paper is the reference for the click position).
 fn plain(tag: &str) -> (Workspace, kxtest::Projekt) {
     let p = work_copy(tag);
-    let w = Workspace::open_ewf(p.path()); // needs the EWF session: the tool tests address objects by their place in the sheet file
+    let w = Workspace::open(p.path());
     (w, p)
 }
 

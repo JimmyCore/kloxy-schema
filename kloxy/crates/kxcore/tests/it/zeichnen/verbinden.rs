@@ -173,21 +173,19 @@ fn autoconnect_proposes_links_for_a_placed_device_and_enter_draws_them_in_one_st
     assert!(!pins.is_empty(), "no free pins on the new device");
     assert!(out.auto_links.is_empty(), "no proposal without targets");
     // an open wire end in line, up or down, until one is free of obstacles
-    let st = kxewf::session::default_line_style();
     let mut found = false;
     for s in &pins {
         for dy in [60.0, -60.0] {
             let t = [s[0], s[1] + dy];
-            let (wire, _) = w.doc.session.as_mut().unwrap().add_wire(PAGE, t, [t[0] + 30.0, t[1]], &st).expect("wire");
-            w.doc.touch(PAGE);
+            let at = put_line(&mut w, t, [t[0] + 30.0, t[1]]);
+            let wire = id(&w, at);
             w.propose_autoconnect(PAGE);
             if w.auto_links().map(|(_, l)| !l.is_empty()).unwrap_or(false) {
                 found = true;
                 break;
             }
             // gone again
-            w.doc.session.as_mut().unwrap().delete_objects(PAGE, &[wire]);
-            w.doc.touch(PAGE);
+            w.doc.edit(PAGE, |s| kxsdk::ops::delete(s, PAGE, &[wire])).expect("the wire goes");
         }
         if found {
             break;

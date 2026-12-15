@@ -66,11 +66,7 @@ fn non_device_symbol_cuts_wires_the_plan_does_not_show() {
                 break;
             }
         }
-        let n = count(&w);
-        if n > n0 {
-            w.doc.session.as_mut().unwrap().doc_mut(PAGE).unwrap().objects.truncate(n0);
-            w.doc.touch(PAGE);
-        }
+        assert_eq!(count(&w), n0, "{name}: undo takes back what the click set");
     }
     assert!(bad.is_empty(), "Vorschau != Klick bei {bad:?}");
 }
@@ -286,11 +282,10 @@ fn a_rotated_device_bound_into_a_wire_survives_save_and_reopen() {
         (pins, wires)
     };
     let target = orig.parent().unwrap().join("Kopie_placeroundtrip.ewf");
-    let r = exec_arg(&mut w, "file.saveas", Some(target.to_str().unwrap()));
-    assert!(r.ok, "{}", r.message);
-    let mut w2 = Workspace::open_ewf(&target); // needs the EWF session: the objects of the sheet file are counted
+    // saving as writes a kloxy schematic of its own
+    let saved = w.save_as(&target).expect("save as");
+    let w2 = Workspace::open(&saved);
     assert!(w2.info().error.is_none(), "{:?}", w2.info().error);
-    w2.doc.session.as_mut().unwrap().ensure_loaded(PAGE).unwrap();
     assert_eq!(count(&w2), count(&w), "same number of objects after opening");
     assert_eq!(shape(&w2), shape(&w), "pins of the turned device and the split wire stay");
 }
