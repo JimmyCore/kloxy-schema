@@ -555,7 +555,7 @@ fn polygons_and_arcs_are_drawn_and_read_back() {
 fn replace_in_project_switches_every_device_in_one_step() {
     let p = kxtest::Projekt::mehrzweckhalle("se-ersetzen");
     let lib = kxsdk::library::field::create_company_library(&p.dir().join("firma")).unwrap();
-    let mut w = Workspace::open_ewf(p.path()); // needs the EWF session: the kloxy swap refuses a copy of a sensor symbol as another group
+    let mut w = Workspace::open(p.path());
     assert!(w.doc.is_open(), "{:?}", w.doc.error);
     let mut paths = library_paths();
     paths.push(lib.clone());
