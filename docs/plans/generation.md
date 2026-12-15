@@ -1,7 +1,7 @@
 ---
 id: GEN
 title: Schematics generated from the engineering model
-status: idea
+status: ready
 ---
 
 ## Goal
