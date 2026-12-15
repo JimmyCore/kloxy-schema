@@ -112,7 +112,11 @@ impl Document {
             }
             Subject::Terminal => lists::terminal_records(self.store().ok_or(ev::NOT_A_PROJECT)?, kxewf::session::listrows::TerminalOrder::Strip),
             Subject::SheetFunction => lists::sheet_function_records(self.store().ok_or(ev::NOT_A_PROJECT)?, &self.level_names().anlagen),
-            s @ (Subject::Object(_) | Subject::IssuedDoc | Subject::OfferPosition) => lists::project_subject_records(project.as_ref().ok_or(lists::NO_PROJECT_FILE)?, s)?,
+            // without a project file these lists are empty, like every evaluation of a schematic that has nothing to count
+            s @ (Subject::Object(_) | Subject::IssuedDoc | Subject::OfferPosition) => match project.as_ref() {
+                Some(p) => lists::project_subject_records(p, s)?,
+                None => Vec::new(),
+            },
             other => return Err(format!("Listen über «{}» gibt es noch nicht.", other.label())),
         };
         Ok(lists::with_project_objects(def, sources, recs))
