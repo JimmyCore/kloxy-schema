@@ -169,6 +169,9 @@ impl Workspace {
     /// Takes back the steps created after number `mark`: the session goes to the state before, the
     /// redo list comes back, all pages are redrawn. `true` if there were such steps.
     fn take_back_since(&mut self, mark: u64) -> bool {
+        if self.doc.session.is_none() {
+            return self.take_back_kloxy_since(mark);
+        }
         // newest first; the oldest has the state before
         let mut popped: Vec<Step> = Vec::new();
         while self.doc.undo.last().map(|s| s.id > mark).unwrap_or(false) {
@@ -185,6 +188,32 @@ impl Workspace {
             if self.doc.redo.is_empty() {
                 self.doc.redo = r;
             }
+        }
+        self.doc.touch_all();
+        rolled
+    }
+
+    /// [`Workspace::take_back_since`] on a kloxy project: the steps after number `mark` are reverted newest first, with
+    /// what they changed in the project file; the redo list they cleared stays gone.
+    fn take_back_kloxy_since(&mut self, mark: u64) -> bool {
+        let steps = &mut self.doc.kloxy_steps;
+        let at = steps.undo.iter().position(|(id, _)| *id > mark).unwrap_or(steps.undo.len());
+        let popped = steps.undo.split_off(at);
+        let rolled = !popped.is_empty();
+        for (id, step) in popped.into_iter().rev() {
+            let project = self.doc.kloxy_steps.project.remove(&id).unwrap_or_default();
+            let made = self.doc.kloxy_steps.created.remove(&id);
+            self.doc.merge_project(&project, false);
+            if let Some(file) = made {
+                self.doc.project_created_step(&file, true);
+            }
+            if let Some(k) = self.doc.kloxy.as_mut() {
+                step.revert(k);
+            }
+        }
+        if rolled {
+            self.doc.kloxy_steps.dirty = true;
+            self.doc.navs += 1;
         }
         self.doc.touch_all();
         rolled

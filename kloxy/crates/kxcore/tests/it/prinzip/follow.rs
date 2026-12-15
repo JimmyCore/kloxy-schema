@@ -7,7 +7,7 @@ use kxmodel::{ElementId, PlacementId};
 /// Working copy of Schema_A3; hold it as `_p`, dropping it removes the folder.
 fn sample_a3(tag: &str) -> (Workspace, kxtest::Projekt) {
     let p = kxtest::Projekt::schema_a3(&format!("follow-{tag}"));
-    let w = Workspace::open_ewf(p.path()); // needs raw EWF objects and the session
+    let w = Workspace::open_ewf(p.path()); // needs the session: a principle sheet is made by cloning a sheet file (`add_page_doc`) and symbols are located through it
     assert!(w.doc.session.is_some(), "{:?}", w.doc.error);
     (w, p)
 }

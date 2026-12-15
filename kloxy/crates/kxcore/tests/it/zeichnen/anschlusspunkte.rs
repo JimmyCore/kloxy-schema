@@ -19,7 +19,7 @@ fn temp(tag: &str) -> PathBuf {
 
 fn open(tag: &str) -> (Workspace, kxtest::Projekt) {
     let proj = work_copy(tag);
-    let w = Workspace::open_ewf(proj.path()); // needs the EWF session: the tool tests address objects by their place in the sheet file
+    let w = Workspace::open(proj.path());
     assert!(w.doc.is_open(), "{:?}", w.doc.error);
     (w, proj)
 }
@@ -31,8 +31,7 @@ fn pins_always_gives_the_connection_points_of_a_page_for_the_overlay() {
     let (mut w, _p) = open("pins");
     // eine Leitung weg: ihre Anschlüsse sind dann frei (die Mehrzweckhalle ist sonst ganz verdrahtet)
     let wire = w.doc.model(102).unwrap().wires[0].id;
-    w.doc.session.as_mut().unwrap().delete_objects(102, &[wire]);
-    w.doc.touch(102);
+    w.doc.edit(102, |s| kxsdk::ops::delete(s, 102, &[wire])).expect("the wire goes");
     assert!(!settings::pins_always());
     assert!(w.pin_overlay(102).is_empty(), "aus: nichts");
     let r = exec_arg(&mut open("pins-cmd").0, "app.settings", Some("anschlusspunkte=ja"));

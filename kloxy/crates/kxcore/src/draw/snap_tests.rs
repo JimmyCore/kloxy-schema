@@ -12,16 +12,13 @@ const PAGE: i64 = 102;
 /// Working copy of the sample with an enlarged sheet; hold the copy as `_p`.
 fn open(tag: &str) -> (Workspace, kxtest::Projekt) {
     let p = kxtest::Projekt::mehrzweckhalle(&format!("snap-{tag}"));
-    let mut w = Workspace::open_ewf(p.path()); // needs the EWF session: the test sheet is enlarged through it
-    super::big_test_page(&mut w, PAGE);
+    let w = super::testkit::open_enlarged(p.path(), &[PAGE]);
     (w, p)
 }
 
 /// Wire without junction dots (for controlled cases far outside the form).
 fn put_line(w: &mut Workspace, a: P, b: P) {
-    let st = kxewf::session::default_line_style();
-    w.doc.session.as_mut().unwrap().add_line(PAGE, a, b, &st).expect("Leitung");
-    w.doc.touch(PAGE);
+    super::testkit::put_line(w, PAGE, a, b);
 }
 
 fn ev(kind: &str, x: f64, y: f64, alt: bool) -> InputEv {
@@ -145,13 +142,11 @@ fn alt_gives_the_free_pointer() {
     let out = w.input(ev("move", raw[0], raw[1], false));
     assert_eq!(out.snap, Some([4200.0, 4000.0]));
     // a click with Alt sets the point freely
-    let n = w.doc.session.as_ref().unwrap().doc(PAGE).unwrap().objects.len();
+    let n = super::testkit::count(&w, PAGE);
     let out = w.input(ev("down", raw[0], raw[1], true));
     assert!(out.committed.is_some());
-    let doc = w.doc.session.as_ref().unwrap().doc(PAGE).unwrap();
-    assert_eq!(doc.objects.len(), n + 1);
-    let pt = doc.objects.last().unwrap().raw_nums("pt").unwrap();
-    assert_eq!([pt[0], pt[1]], raw);
+    assert_eq!(super::testkit::count(&w, PAGE), n + 1);
+    assert_eq!(super::testkit::dots_since(&w, PAGE, n), vec![raw]);
 }
 
 /// Tracks run only from the start point and from acquired points (pointer at rest = `dwell`), not from all points of the sheet.
@@ -231,13 +226,11 @@ fn pins_of(w: &Workspace, ids: &[kxmodel::ElementId]) -> Vec<P> {
 }
 
 fn line_ends(w: &Workspace) -> Vec<P> {
-    let doc = w.doc.session.as_ref().unwrap().doc(PAGE).unwrap();
-    doc.objects.iter().filter(|o| o.raw_kind() == "Line").filter_map(|o| o.raw_nums("line")).flat_map(|v| [[v[0], v[1]], [v[2], v[3]]]).collect()
+    super::testkit::lines(w, PAGE).into_iter().flat_map(|(_, v)| [[v[0], v[1]], [v[2], v[3]]]).collect()
 }
 
 fn slanted_lines(w: &Workspace) -> usize {
-    let doc = w.doc.session.as_ref().unwrap().doc(PAGE).unwrap();
-    doc.objects.iter().filter(|o| o.raw_kind() == "Line").filter_map(|o| o.raw_nums("line")).filter(|v| (v[0] - v[2]).abs() > 0.01 && (v[1] - v[3]).abs() > 0.01).count()
+    super::testkit::lines(w, PAGE).into_iter().filter(|(_, v)| (v[0] - v[2]).abs() > 0.01 && (v[1] - v[3]).abs() > 0.01).count()
 }
 
 /// Dragging snaps absolutely: a device lying off the grid gets its first pin onto the grid, the wires at the device
@@ -248,11 +241,7 @@ fn dragging_snaps_the_anchor_absolutely_and_keeps_wires_attached() {
     w.set_grid_snap(true);
     let ids = first_device(&w);
     // move the device by (3, 4) off the grid (wires follow as when moving)
-    {
-        let s = w.doc.session.as_mut().unwrap();
-        s.move_with_wires(PAGE, &ids, [3.0, 4.0], &super::tools::follow_route, true);
-    }
-    w.doc.touch(PAGE);
+    super::testkit::move_following(&mut w, PAGE, &ids, [3.0, 4.0]);
     let ids = first_device(&w);
     let pins = pins_of(&w, &ids);
     let anchor = pins[0];
@@ -306,12 +295,6 @@ fn dragging_snaps_the_anchor_absolutely_and_keeps_wires_attached() {
     assert_eq!(pins_of(&w, &first_device(&w)), pins);
 }
 
-fn last_line(w: &Workspace) -> [f64; 4] {
-    let doc = w.doc.session.as_ref().unwrap().doc(PAGE).unwrap();
-    let v = doc.objects.iter().rev().find(|o| o.raw_kind() == "Line").and_then(|o| o.raw_nums("line")).expect("Leitung");
-    [v[0], v[1], v[2], v[3]]
-}
-
 /// Move tool: base and target point are snapped, the offset is exactly their distance (no second rounding onto the grid).
 #[test]
 fn move_tool_uses_the_snapped_points_exactly() {
@@ -319,9 +302,9 @@ fn move_tool_uses_the_snapped_points_exactly() {
     w.set_grid_snap(true);
     // wire with ends off the grid; the target (wire end) is off the grid too
     put_line(&mut w, [9003.0, 9004.0], [9103.0, 9004.0]);
-    let moving = w.doc.session.as_ref().unwrap().doc(PAGE).unwrap().objects.len() - 1;
+    let moving = super::testkit::count(&w, PAGE) - 1;
     put_line(&mut w, [9500.0, 9300.0], [9600.0, 9300.0]);
-    put_line(&mut w, [9507.0, 9309.0], [9607.0, 9309.0]);
+    put_line(&mut w, [9507.0, 9309.0], [9507.0, 9409.0]);
     w.select(PAGE, vec![moving]);
     assert!(w.start_move().is_ok());
     // base point: the end (9003, 9004); target: the end (9507, 9309): distance (504, 305), not on the grid
@@ -329,21 +312,9 @@ fn move_tool_uses_the_snapped_points_exactly() {
     let out = w.input(ev("move", 9507.3, 9309.2, false));
     assert_eq!(out.drag.as_ref().map(|d| d.d), Some([504.0, 305.0]), "Vorschau: Abstand der gefangenen Punkte");
     let out = w.input(ev("down", 9507.3, 9309.2, false));
-    assert!(out.committed.is_some());
-    let l = w
-        .doc
-        .session
-        .as_ref()
-        .unwrap()
-        .doc(PAGE)
-        .unwrap()
-        .objects
-        .iter()
-        .filter(|o| o.raw_kind() == "Line")
-        .filter_map(|o| o.raw_nums("line"))
-        .any(|v| (v[0] - 9507.0).abs() < 1e-6 && (v[1] - 9309.0).abs() < 1e-6 && (v[2] - 9607.0).abs() < 1e-6);
+    assert!(out.committed.is_some(), "{}", out.message);
+    let l = super::testkit::lines(&w, PAGE).into_iter().any(|(_, v)| (v[0] - 9507.0).abs() < 1e-6 && (v[1] - 9309.0).abs() < 1e-6 && (v[2] - 9607.0).abs() < 1e-6);
     assert!(l, "die Leitung liegt mit ihrem Ende genau auf dem Zielpunkt");
-    let _ = last_line(&w);
 }
 
 /// The start point of the running wire is no snap target and is not held: the first grid step beside it can be drawn.
@@ -423,8 +394,10 @@ fn dragging_with_absurd_pointer_values_keeps_the_document_finite() {
         w.tool.drag = Some(Drag { page: PAGE, start, moved: ids.clone(), d: [0.0, 0.0], anchor: w.doc.drag_anchor(PAGE, &ids), active: false, exact: false, pins: vec![], frame: None });
         w.input(ev("move", 1.7e308, -1.7e308, false));
         let out = w.input(ev("up", 1.7e308, -1.7e308, false));
-        let doc = w.doc.session.as_ref().unwrap().doc(PAGE).unwrap();
-        let bad = doc.objects.iter().any(|o| ["line", "pt", "rect"].iter().any(|k| o.raw_nums(k).is_some_and(|v| v.iter().any(|x| !x.is_finite()))));
+        let m = w.doc.model(PAGE).unwrap();
+        let bad = super::testkit::lines(&w, PAGE).iter().any(|(_, v)| v.iter().any(|x| !x.is_finite()))
+            || m.pins().any(|(_, p)| !(p.at[0].is_finite() && p.at[1].is_finite()))
+            || m.junctions.iter().any(|j| !(j.at[0].is_finite() && j.at[1].is_finite()));
         assert!(!bad, "nicht endliche Koordinaten im Dokument (Fang {snap}, committed {:?})", out.committed);
     }
 }

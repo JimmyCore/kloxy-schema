@@ -13,8 +13,8 @@ fn click(page: i64, at: [f64; 2]) -> InputEv {
 
 /// The form the open form file shows.
 fn form(w: &Workspace) -> Form {
-    let doc = w.doc.session.as_ref().expect("a session").form_doc(0).expect("the form");
-    Form::of("", &kxewf::model::sheet(&doc))
+    let page = w.doc.page_nums()[0];
+    Form::of_edited("", &w.doc.model(page).expect("the sheet of the form"))
 }
 
 #[test]
@@ -63,8 +63,7 @@ fn a_form_is_made_from_a_preset_edited_in_undo_steps_and_written_locked() {
     w.save().expect("saved");
     let doc = kxewf::doc::Doc::parse(&std::fs::read(&path).unwrap()).unwrap();
     assert!(doc.objects.iter().all(|o| o.raw_kind().ends_with("_lck")), "a form file holds locked parts only");
-    let reopened = Workspace::open(&path);
-    let f = form(&reopened);
+    let f = Form::of("", &kxewf::model::sheet(&doc));
     assert!(f.title_block.fields.iter().chain(f.zones.fields.iter()).any(|x| x.key == key), "the field is kept");
 }
 

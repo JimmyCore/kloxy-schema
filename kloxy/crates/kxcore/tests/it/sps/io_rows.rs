@@ -22,8 +22,8 @@ fn io_list_rows_are_consistent_and_export_writes_csv() {
     w.input(ev("move", at2[0], at2[1]));
     assert!(w.input(ev("down", at2[0], at2[1])).committed.is_some());
     assert!(exec(&mut w, "tool.select").ok);
-    let kp = kxsdk::project::sidecar::KProject { controllers: vec![tag], ..Default::default() };
-    w.doc.kp = Some(kp);
+    let r = exec_arg(&mut w, "io.module", Some(&format!("name={tag}")));
+    assert!(r.ok, "{}", r.message);
     let rows = w.doc.io_rows();
     assert!(!rows.is_empty(), "data points at the controller");
     let pages: Vec<i64> = w.info().pages.iter().map(|p| p.num).collect();

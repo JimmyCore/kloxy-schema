@@ -4,7 +4,6 @@
 
 use super::{Container, Session};
 use crate::doc::{Doc, Obj};
-use crate::drawimport::{Drawing, Prim};
 use crate::raw::Line;
 use crate::style::{base_kind, Attr, Style};
 use crate::text::Encoding;
@@ -68,14 +67,6 @@ impl Session {
         matches!(&self.container, Container::Single(p) if p.extension().is_some_and(|e| e.eq_ignore_ascii_case("ewp")))
     }
 
-    /// The path of the open form file.
-    pub fn form_path(&self) -> Option<std::path::PathBuf> {
-        match &self.container {
-            Container::Single(p) if self.is_form_file() => Some(p.clone()),
-            _ => None,
-        }
-    }
-
     /// Frees the parts of the opened form file for editing; nothing counts as changed.
     pub(super) fn free_form_parts(&mut self) {
         if let Some(st) = self.pages.get_mut(&0) {
@@ -86,11 +77,6 @@ impl Session {
         }
     }
 
-    /// The form of sheet `num` as its file would keep it: every part locked.
-    pub fn form_doc(&self, num: i64) -> Option<Doc> {
-        self.doc(num).map(locked)
-    }
-
     /// Puts a data field showing `key` (its code, `Pge_num`, `kx:project.name|upper`) into the box `rect` (x0, y0, x1,
     /// y1) in text size `size`. On a form file it is free like the other parts; on a sheet it belongs to the form.
     pub fn add_field(&mut self, num: i64, key: &str, rect: [f64; 4], size: f64) -> Option<ElementId> {
@@ -99,6 +85,17 @@ impl Session {
         let mut o = Obj::new(kind, text_style(size));
         o.set_field_key(key);
         o.set_rect([rect[0], rect[1]], (rect[2] - rect[0]).max(1.0), (rect[3] - rect[1]).max(1.0));
+        Some(doc.push_obj(o))
+    }
+
+    /// Puts the company logo into the box `rect` (x0, y0, x1, y1), free like the other parts of a form being edited.
+    pub fn add_logo(&mut self, num: i64, rect: [f64; 4]) -> Option<ElementId> {
+        let doc = self.doc_mut(num)?;
+        let mut o = Obj::new("Logo", Style::initial());
+        o.set_rect([rect[0], rect[1]], (rect[2] - rect[0]).max(1.0), (rect[3] - rect[1]).max(1.0));
+        o.rec.set("sign", "0");
+        o.rec.set("align", "85");
+        o.rec.set("logo", "1");
         Some(doc.push_obj(o))
     }
 
@@ -174,59 +171,6 @@ impl Session {
     }
 }
 
-impl Session {
-    /// Draws the frame `drawing` (a DXF or SVG read in pt, y up, its origin at the corner of the paper) into sheet
-    /// `num` in the units of the sheet, as free lines, shapes and texts; arcs become polylines. Gives how many parts
-    /// came in.
-    pub fn import_frame(&mut self, num: i64, drawing: &Drawing) -> usize {
-        let Some(doc) = self.doc(num) else { return 0 };
-        // units of the sheet per inch (`res`, 101.6 = 4 per mm) over the 72 pt of the drawing
-        let res = doc.raw.section("HEADER").and_then(|h| h.get_str("res")).and_then(|v| v.trim().parse::<f64>().ok()).filter(|v| *v > 0.0).unwrap_or(101.6);
-        let k = res / 72.0;
-        let at = |p: [f64; 2]| [(p[0] * k * 100.0).round() / 100.0, (p[1] * k * 100.0).round() / 100.0];
-        let mut line = Style::initial();
-        line.set(Attr::Lsize, "0.5");
-        let mut n = 0;
-        for prim in &drawing.prims {
-            let done = match prim {
-                Prim::Line(a, b) => {
-                    let mut o = Obj::new("Line", line.clone());
-                    o.set_line(at(*a), at(*b));
-                    self.doc_mut(num).map(|d| d.push_obj(o))
-                }
-                Prim::Poly(pts, closed) => {
-                    let mut pts: Vec<[f64; 2]> = pts.iter().map(|p| at(*p)).collect();
-                    if *closed && pts.first() != pts.last() {
-                        pts.push(pts[0]);
-                    }
-                    self.add_shape(num, "Poly", &pts, &line)
-                }
-                Prim::Oval(c, rx, ry) => self.add_shape(num, "Oval", &[at([c[0] - rx, c[1] - ry]), at([c[0] + rx, c[1] + ry])], &line),
-                Prim::Arc(c, r, start, sweep) => {
-                    // 0 = top, clockwise
-                    let steps = ((sweep.abs() / 10.0).ceil() as usize).max(2);
-                    let pts: Vec<[f64; 2]> = (0..=steps)
-                        .map(|i| {
-                            let a = (start + sweep * i as f64 / steps as f64).to_radians();
-                            at([c[0] + r * a.sin(), c[1] + r * a.cos()])
-                        })
-                        .collect();
-                    self.add_shape(num, "Poly", &pts, &line)
-                }
-                Prim::Text(p, t, size) => {
-                    let size = (size * k * 10.0).round() / 10.0;
-                    let mut o = Obj::new("Text", text_style(size));
-                    o.set_rect(at(*p), t.chars().count() as f64 * size * 0.6, size.ceil());
-                    o.set_text(t, Encoding::Utf8);
-                    self.doc_mut(num).map(|d| d.push_obj(o))
-                }
-            };
-            n += usize::from(done.is_some());
-        }
-        n
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -256,10 +200,6 @@ mod tests {
         assert!(s.doc(0).unwrap().objects.iter().all(|o| !o.is_locked()), "every part is free while the form is open");
         let id = s.add_field(0, "kx:document.dcc", [1300.0, 70.0, 1380.0, 84.0], 12.0).expect("a field");
         assert!(s.doc(0).unwrap().obj(id).is_some());
-        let frame = crate::drawimport::read_dxf(b"0\nSECTION\n2\nENTITIES\n0\nLINE\n8\n0\n10\n0\n20\n0\n11\n420\n21\n0\n0\nENDSEC\n0\nEOF\n").unwrap();
-        assert_eq!(s.import_frame(0, &frame), 1);
-        let line = s.doc(0).unwrap().objects.last().unwrap().raw_nums("line").unwrap();
-        assert!((line[2] - 1680.0).abs() < 0.5, "420 mm are the 1680 units of an A3 sheet: {line:?}");
         s.save().unwrap();
         let back = Doc::parse(&std::fs::read(&path).unwrap()).unwrap();
         assert!(back.objects.iter().all(|o| o.is_locked()), "the file keeps the form locked");

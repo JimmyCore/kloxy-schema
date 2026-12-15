@@ -7,7 +7,7 @@ use kxewf::draw::Prim;
 
 fn mehrzweckhalle(tag: &str) -> (Workspace, kxtest::Projekt) {
     let p = kxtest::Projekt::mehrzweckhalle(&format!("auswahl-{tag}"));
-    let w = Workspace::open_ewf(p.path()); // needs the EWF session: the tool tests address objects by their place in the sheet file
+    let w = Workspace::open(p.path());
     assert!(w.doc.is_open(), "{:?}", w.doc.error);
     (w, p)
 }
@@ -55,10 +55,7 @@ fn inside_point(w: &mut Workspace, page: i64) -> Option<(kxmodel::Placement, [f6
 #[test]
 fn a_device_is_grabbed_inside_its_symbol_and_dragged() {
     let (mut w, _p) = mehrzweckhalle("innen");
-    let found = [102, 103, 104, 105].into_iter().find_map(|page| {
-        w.doc.session.as_mut().unwrap().ensure_loaded(page).ok()?;
-        inside_point(&mut w, page).map(|(d, c)| (page, d, c))
-    });
+    let found = [102, 103, 104, 105].into_iter().find_map(|page| inside_point(&mut w, page).map(|(d, c)| (page, d, c)));
     let (page, dev, c) = found.expect("ein Gerät mit kleiner geschlossener Form (Spule, Kästchen) auf den Blättern 102–105");
     assert!(exec(&mut w, "tool.select").ok);
     w.input(ev_at("down", page, c));
@@ -105,8 +102,7 @@ fn selection_stays_on_the_device_when_objects_before_it_are_deleted() {
     assert_eq!(ids.len(), before.len());
     assert_eq!(w.sel(), before);
 
-    w.doc.session.as_mut().unwrap().delete_objects(page, &[wire]);
-    w.doc.touch(page);
+    w.doc.edit(page, |s| kxsdk::ops::delete(s, page, &[wire])).expect("the wire goes");
 
     assert_eq!(w.view.selection(), ids, "die Kennungen der Auswahl bleiben");
     let after = w.sel();
@@ -124,8 +120,7 @@ fn deleted_objects_drop_out_of_the_selection() {
     let wires: Vec<kxmodel::ElementId> = m.wires.iter().take(2).map(|l| l.id).collect();
     assert_eq!(wires.len(), 2);
     w.select_ids(page, wires.clone());
-    w.doc.session.as_mut().unwrap().delete_objects(page, &wires[..1]);
-    w.doc.touch(page);
+    w.doc.edit(page, |s| kxsdk::ops::delete(s, page, &wires[..1])).expect("the wire goes");
     assert_eq!(w.sel().len(), 1, "nur die übrige Leitung bleibt gewählt");
 }
 

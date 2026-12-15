@@ -97,6 +97,9 @@ impl Workspace {
         if kxadapter::ewf::is_kxs(path) {
             return Workspace::open_kxs(path);
         }
+        if path.is_file() && path.extension().is_some_and(|e| e.eq_ignore_ascii_case("ewp")) {
+            return Workspace::open_form_file(path);
+        }
         // with the switch on an EWF project opens as its twin; when that cannot be, it opens as EWF and says why
         let mut twin_error = None;
         if crate::settings::work_on_kloxy() && path.is_dir() && path.extension().is_some_and(|e| e.eq_ignore_ascii_case("ewf")) {
@@ -121,6 +124,9 @@ impl Workspace {
     /// session whatever the switch says, a kloxy project stays one. For restoring versions and revisions.
     pub(crate) fn reopen(&self) -> Workspace {
         let Some(path) = self.doc.path.as_deref() else { return Workspace::default() };
+        if let Some(f) = &self.doc.form_file {
+            return Workspace::open_form_file(&f.path);
+        }
         match (&self.doc.twin, self.doc.session.is_some()) {
             (Some(t), _) => Workspace::open_twin(&t.ewf).unwrap_or_else(|e| {
                 let mut w = Workspace::default();
@@ -166,6 +172,25 @@ impl Workspace {
     }
 
     /// Opens the kloxy schematic folder `path` (a `.kxs`): what needs the EWF session is not there on it.
+    /// Opens the form file `path` (`.ewp`) in the form editor: as a KXS project of one sheet, its parts free.
+    fn open_form_file(path: &Path) -> Workspace {
+        let mut w = Workspace::default();
+        let t = Instant::now();
+        w.doc.book = SymbolBook::load(&library_paths());
+        match kxadapter::ewf::open_form(path, Some(w.doc.book.lookup())) {
+            Ok(f) => {
+                w.doc.kloxy = Some(f.project);
+                w.doc.path = Some(f.kxs);
+                w.doc.form_file = Some(document::FormLink { path: path.to_path_buf(), read: f.read });
+                crate::plant::structure::recent_add(path);
+            }
+            Err(e) => w.doc.error = Some(e),
+        }
+        w.doc.open_ms = t.elapsed().as_secs_f64() * 1000.0;
+        w.doc.gen = 1;
+        w
+    }
+
     fn open_kxs(path: &Path) -> Workspace {
         let mut w = Workspace::default();
         let t = Instant::now();

@@ -37,12 +37,6 @@ pub(crate) struct SnapIndex {
 }
 
 impl SnapIndex {
-    /// Builds the index from the objects of the page, without cache (tests; in the program `Workspace::snap_index`).
-    #[cfg(test)]
-    pub fn build(doc: &kxewf::doc::Doc) -> SnapIndex {
-        SnapIndex::build_from(&kxewf::model::sheet(doc))
-    }
-
     /// The index from the model of a page: connections of the devices, ends and pieces of the lines, junctions, in
     /// the order of the objects (at the same distance the earlier wins, as before).
     pub fn build_from(m: &kxmodel::Sheet) -> SnapIndex {

@@ -130,6 +130,19 @@ fn inside(outer: Rect, r: Rect) -> bool {
 }
 
 impl Form {
+    /// The form of a form file being edited: there its texts and shapes are free, yet they are the form.
+    pub fn of_edited(name: &str, m: &Sheet) -> Form {
+        let mut m = m.clone();
+        let texts = m.texts.iter().map(|t| {
+            let w = t.text.chars().count() as f64 * t.size * 0.6;
+            crate::FormItem { id: t.id, kind: FormKind::Other, text: Some(t.text.clone()), bbox: Some([t.at[0], t.at[1], t.at[0] + w, t.at[1] + t.size]) }
+        });
+        let shapes = m.shapes.iter().map(|s| crate::FormItem { id: s.id, kind: FormKind::Other, text: None, bbox: s.bbox });
+        let parts: Vec<_> = texts.chain(shapes).collect();
+        m.form_items.extend(parts);
+        Form::of(name, &m)
+    }
+
     /// The form of a sheet drawn on it. A sheet without a frame gives a form with the paper as its frame.
     pub fn of(name: &str, m: &Sheet) -> Form {
         let h = &m.header;
@@ -295,6 +308,9 @@ mod tests {
         assert_eq!(f.title_block.rect, Some([40.0, 39.0, 1640.0, 119.0]));
         assert_eq!(f.title_block.logo, Some([520.0, 39.0, 680.0, 119.0]));
         assert_eq!(f.title_block.texts.len(), 1);
+        let mut edited = a3();
+        edited.texts.push(crate::FreeText { id: ElementId::from_u32(90), text: "Gepr.".into(), at: [1300.0, 60.0], size: 8.0, bold: false, font: String::new(), placement: None });
+        assert_eq!(Form::of_edited("A3", &edited).title_block.texts.len(), 2, "a free text of a form being edited is the form's");
         assert_eq!(f.title_block.lines.len(), 1);
         assert_eq!(f.title_block.fields.iter().map(|x| x.key.code()).collect::<Vec<_>>(), ["Pge_num", "0"]);
         assert_eq!(f.drawing_area, [40.0, 119.0, 1640.0, 1124.0]);

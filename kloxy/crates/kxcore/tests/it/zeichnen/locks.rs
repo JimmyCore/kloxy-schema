@@ -27,7 +27,7 @@ fn locked_objects_cannot_be_selected_or_moved_and_are_remembered_in_the_file() {
     w.view.clear_selection();
     // locks are stored in the file with the schematic and hold after reopening
     w.save().unwrap();
-    let w2 = Workspace::open_ewf(&path); // needs the EWF session: the locks file is read next to the EWF folder
+    let w2 = Workspace::open(&path);
     assert_eq!(w2.doc.locked_set(PAGE).len(), w.doc.locked_set(PAGE).len());
     // unlock without a selection: the object clicked last
     w.input(ev("down", p[0], p[1]));
@@ -37,7 +37,7 @@ fn locked_objects_cannot_be_selected_or_moved_and_are_remembered_in_the_file() {
     assert!(w.doc.locked_set(PAGE).is_empty());
     assert!(!w.doc.has_locks(PAGE));
     w.save().unwrap();
-    assert!(Workspace::open_ewf(&path).doc.locked_set(PAGE).is_empty(), "the file is empty again");
+    assert!(Workspace::open(&path).doc.locked_set(PAGE).is_empty(), "the file is empty again");
     w.input(ev("down", p[0], p[1]));
     w.input(ev("up", p[0], p[1]));
     assert!(!w.view.selection().is_empty(), "selectable again");

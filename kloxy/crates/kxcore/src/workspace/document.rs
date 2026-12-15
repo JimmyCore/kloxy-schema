@@ -15,6 +15,23 @@ use std::sync::Arc;
 /// A sheet as the project-wide checks read it: id, number and model.
 pub type SheetModel = (kxmodel::SheetId, i64, Arc<kxmodel::Sheet>);
 
+/// Number of an open document, unique in the process: a draw list of another document never fits (a kloxy project has no
+/// revision counter of its own like the EWF sheets have).
+pub(crate) struct DocUid(pub(crate) u64);
+
+impl Default for DocUid {
+    fn default() -> Self {
+        static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+        DocUid(u64::MAX - NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed))
+    }
+}
+
+/// A form file open in the form editor: where it is, and what it was read as.
+pub struct FormLink {
+    pub path: PathBuf,
+    pub read: kxadapter::ewf::FormRead,
+}
+
 #[derive(Default)]
 pub struct Document {
     /// the open EWF project; `None` on a kloxy project
@@ -24,12 +41,15 @@ pub struct Document {
     pub path: Option<PathBuf>,
     /// the EWF project the open kloxy project is the twin of (saving writes it back)
     pub twin: Option<super::twin::TwinLink>,
+    /// the form file the open kloxy project is the form of (saving writes it back)
+    pub form_file: Option<FormLink>,
     /// what the user should read when the document opened (`WorkspaceInfo::notice`)
     pub open_notice: Option<String>,
     pub open_ms: f64,
     pub error: Option<String>,
     /// change counter: rises with every change
     pub gen: u64,
+    pub(crate) uid: DocUid,
     pub(crate) page_gen: HashMap<i64, u64>,
     pub(super) items: HashMap<i64, (ItemsGen, Arc<Vec<Item>>)>,
     /// hit grid per page for the draw list it is built from (see `page_hits`)

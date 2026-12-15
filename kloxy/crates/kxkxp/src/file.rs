@@ -947,7 +947,8 @@ pub enum Item {
         #[serde(default, skip_serializing_if = "is_false")]
         user_lock: bool,
     },
-    /// a part of the form (frame, title block)
+    /// a part of the form (frame, title block). Without `part` it belongs to the sheet itself: a field or logo of a
+    /// form being edited, free like the other parts and drawn from `outline` and `look`.
     Form {
         id: u32,
         form: FormKind,
@@ -958,6 +959,9 @@ pub enum Item {
         text: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         outline: Option<Rect>,
+        /// how a field of a form being edited sets its text
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        look: Option<TextLook>,
     },
     /// a list or work field
     Table {

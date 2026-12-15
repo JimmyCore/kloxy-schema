@@ -14,6 +14,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
 
 mod adapter;
+mod form;
 mod loss;
 mod plant;
 mod reader;
@@ -25,6 +26,7 @@ mod twin;
 mod wide;
 
 pub use adapter::EwfAdapter;
+pub use form::{open_form, read_form, save_form, write_form, FormOpen, FormRead};
 pub use loss::{Loss, LossKind, LossList};
 pub use reader::{EwfForms, EwfSymbols};
 pub use reread::{reread, resolve, Choice, Conflict, Reread, SheetChange, Taken};
@@ -203,7 +205,14 @@ fn sheet_items(
             }
             (What::Form, None) => {
                 let f = m.form_items.iter().find(|f| f.id == *id);
-                Item::Form { id: n, form: f.map(|f| map::form_kind_rec(&f.kind)).unwrap_or(file::FormKind::Other), part: part.get(id).copied(), text: f.and_then(|f| f.text.clone()), outline }
+                Item::Form {
+                    id: n,
+                    form: f.map(|f| map::form_kind_rec(&f.kind)).unwrap_or(file::FormKind::Other),
+                    part: part.get(id).copied(),
+                    text: f.and_then(|f| f.text.clone()),
+                    outline,
+                    look: None,
+                }
             }
             (What::Wire(i), _) => {
                 let w = &m.wires[*i];

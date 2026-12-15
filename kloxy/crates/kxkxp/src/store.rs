@@ -387,7 +387,7 @@ fn ids_of(i: &Item) -> Vec<u32> {
 /// Is the element locked with the form?
 fn locked(i: &Item) -> bool {
     match i {
-        Item::Form { .. } => true,
+        Item::Form { part, .. } => part.is_some(),
         Item::Table { locked, .. } => *locked,
         Item::Device(d) => d.locked,
         _ => false,
@@ -782,6 +782,12 @@ impl Project {
             }
             Edit::SetNumberedText { device, number, text, .. } => text::set_numbered_text(f, reg, model.ok_or(EditError::NoSheet(edit.sheet()))?, *device, *number, text),
             Edit::SetLock { ids, on, .. } => lock::set_lock(f, ids, *on),
+            Edit::AddFormField { key, rect, size, .. } => {
+                let (form, outline, look) = (file::FormKind::Field(key.code()), Some(*rect), Some(text_look(*size)));
+                add(f, |id| Item::Form { id, form, part: None, text: None, outline, look });
+                Ok(())
+            }
+            Edit::SetPathGrid { first, count, .. } => forms::set_path_grid(f, *first, *count),
             Edit::FieldKey { field, key, .. } => match f.items.iter_mut().find(|i| i.id() == field.as_u32()) {
                 Some(Item::Form { form: file::FormKind::Field(k), .. }) => {
                     *k = key.code();

@@ -21,7 +21,7 @@ const ELECTRICAL: i64 = 102;
 /// Project with the principle sheet 100 of plant `L01`; hold the copy as `_p`, it is deleted on drop.
 fn open(tag: &str) -> (Workspace, kxtest::Projekt) {
     let proj = kxtest::Projekt::mehrzweckhalle(&format!("principle-{tag}"));
-    let w = Workspace::open_ewf(proj.path()); // needs raw EWF objects: function titles and styles are read from the sheet file
+    let w = Workspace::open_ewf(proj.path()); // needs the EWF project file: the tests read and edit the plant model of `kp` directly and add function titles through the session
     assert!(w.doc.is_open(), "{:?}", w.doc.error);
     (w, proj)
 }

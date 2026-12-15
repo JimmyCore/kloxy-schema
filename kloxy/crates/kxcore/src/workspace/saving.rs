@@ -27,6 +27,7 @@ impl Workspace {
             if back {
                 self.write_back_twin();
             }
+            self.write_form_file()?;
             return Ok(None);
         }
         let Some(s) = self.doc.session.as_mut() else { return Err("Kein Schema geöffnet".into()) };
@@ -49,6 +50,18 @@ impl Workspace {
         self.run_pipeline_on_save();
         self.doc.write_sidecar()?;
         Ok(r)
+    }
+
+    /// Writes the open form into its form file, locked; what could not be written goes to the notes.
+    fn write_form_file(&mut self) -> Result<(), String> {
+        let (Some(f), Some(k)) = (self.doc.form_file.as_mut(), self.doc.kloxy.as_ref()) else { return Ok(()) };
+        let lost = kxadapter::ewf::save_form(k, &f.read, &f.path)?;
+        // what is written is what the next save compares with
+        f.read = kxadapter::ewf::read_form(&f.path)?;
+        if !lost.is_empty() {
+            self.doc.notes.push(format!("Im Formular nicht gespeichert: {}.", lost.join(", ")));
+        }
+        Ok(())
     }
 
     /// Save as: copy of the schematic with plant model and locks at `target` (an `.ewf` folder or a `.kxs` folder for a

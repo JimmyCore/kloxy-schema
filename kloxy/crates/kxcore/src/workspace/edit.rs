@@ -320,6 +320,7 @@ impl Workspace {
         } else {
             step.1.apply(k);
         }
+        self.doc.step_note = kxmodel::op::summary(&step.1.changes());
         let project = steps.project.get(&step.0).cloned().unwrap_or_default();
         let made = steps.created.get(&step.0).cloned();
         to.push(step);

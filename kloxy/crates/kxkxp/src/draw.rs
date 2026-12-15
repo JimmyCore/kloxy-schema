@@ -156,6 +156,33 @@ fn item_prims(i: &Item, out: &mut Vec<Prim>) {
         Item::Shape { figure, stroke, fill: f, .. } => figure_prims(figure, stroke, fill(f), out),
         Item::Text { at, text: t, look, area, .. } => text(t, look, *area, Some(*at), out),
         Item::DeviceText { at, text: t, look, area, .. } => text(t, look, *area, *at, out),
+        Item::Form { part: None, form, text: t, outline: Some(r), look, .. } => {
+            // a field or logo of a form being edited: its box, and the field's key where it shows no text yet
+            out.push(Prim::Path {
+                pts: rect_pts(r[0], r[1], r[2] - r[0], r[3] - r[1]),
+                closed: true,
+                stroke: Some(Stroke { width: line_width(0.0), color: Color::BLACK, dash: vec![2.0, 2.0] }),
+                fill: None,
+            });
+            let shown = match (form, t) {
+                (_, Some(t)) if !t.is_empty() => t.clone(),
+                (file::FormKind::Field(k), _) => format!("«{k}»"),
+                (file::FormKind::Logo, _) => "Logo".into(),
+                _ => String::new(),
+            };
+            let look = look.clone().unwrap_or_else(|| file::TextLook {
+                size_pt: 9.0,
+                font: String::new(),
+                bold: false,
+                italic: false,
+                color: "#000000".into(),
+                align: None,
+                turn_deg: 0.0,
+                line_spacing: 1.0,
+                char_spacing: 0.0,
+            });
+            text(&shown, &look, Some(*r), None, out);
+        }
         Item::Device(_) | Item::Graphic { .. } | Item::Form { .. } | Item::Table { .. } | Item::Other { .. } => {}
     }
 }
