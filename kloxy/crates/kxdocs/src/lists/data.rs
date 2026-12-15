@@ -144,7 +144,7 @@ pub(super) fn io_record(plant: Option<&KProject>, p: &IoEntry) -> Record {
 /// Data of a list with a table (`geraete`, `stueck`, `klemmen`, `kabel`, `anlagen`, `eingabe`, `bauteile`) or of an
 /// evaluation (`adern`, `verbindungen`, `datenpunkte`), from its shipped definition. Header in `headers`, rows without it.
 pub fn data(s: &mut Session, plant: Option<&KProject>, kind: &str, src: &ArtPaths) -> Result<ListData, String> {
-    data_of(s, Sources { plant, articles: src, project: None, channels: None }, data_def(kind)?)
+    data_of(s, Sources { plant, articles: src, project: None, channels: None, schematic: None }, data_def(kind)?)
 }
 
 /// The shipped definition of a list with a table or of an evaluation.

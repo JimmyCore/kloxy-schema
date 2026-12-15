@@ -275,10 +275,11 @@ fn worst<'a>(fs: impl Iterator<Item = &'a Finding>) -> Option<Severity> {
 
 /// Everything for the "Steuerung" tab: stations with slots, modules and channels, findings, open data points. `d` is
 /// the PLC of the drawing (`super::native::derive_with`), `dem` what the plant model needs, `selected` the selected
-/// box, `on_principle` the loaded principle diagrams with PLC symbols.
-pub fn overview(devs: &kxmodel::Devices, on_principle: Vec<i64>, d: &Derived, dem: &[Demand], cat: &Catalog, selected: Option<PlcSelection>) -> PlcOverview {
+/// box, `on_principle` the loaded principle diagrams with PLC symbols. With `points_known` the data points of `dem` are
+/// all there are: a channel bound to another one is a finding.
+pub fn overview(devs: &kxmodel::Devices, on_principle: Vec<i64>, d: &Derived, dem: &[Demand], points_known: bool, cat: &Catalog, selected: Option<PlcSelection>) -> PlcOverview {
     let proj = &d.proj;
-    let mut findings = check(cat, proj, &CheckContext { demands: dem, wired: &[], reserve_pct: None });
+    let mut findings = check(cat, proj, &CheckContext { demands: dem, points_known, wired: &[], reserve_pct: None });
     {
         for m in &d.mismatches {
             // channel rows of a card are in the same column: there card and channel say more than the location

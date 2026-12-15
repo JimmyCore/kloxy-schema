@@ -60,6 +60,9 @@ pub struct Head {
     /// Project override for numbering newly inserted terminals. Absent values inherit the company rule.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub terminal_insert: Option<kxmodel::placing::TerminalInsert>,
+    /// where a plant code must be unique: in its schematic, or in the whole project
+    #[serde(skip_serializing_if = "crate::PlantScope::is_default")]
+    pub plant_scope: crate::PlantScope,
 }
 
 impl Head {

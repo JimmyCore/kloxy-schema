@@ -64,6 +64,10 @@ export interface PlantRow {
   scopes: ScopeIn[];
   devices: DeviceScopesIn[];
   device_tags: string[];
+  /** the schematic that draws it, or «ganzes Projekt» */
+  schematic: string;
+  /** a plant of the open schematic or of the whole project */
+  here: boolean;
 }
 
 export interface StructureOut {

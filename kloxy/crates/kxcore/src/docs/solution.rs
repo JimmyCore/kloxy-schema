@@ -4,6 +4,7 @@
 
 use crate::commands::CommandOut;
 use crate::out::out;
+use crate::docs::own_objects::OwnPointRow;
 use crate::workspace::{Document, Workspace, PROPOSAL_OPEN};
 use kxdocs::project as pd;
 use kxproject::{find_project, Id, Project, Schematic};
@@ -58,6 +59,8 @@ pub struct ProjectState {
     pub error: Option<String>,
     pub schematics: Vec<SchematicRow>,
     pub deviations: Vec<DeviationRow>,
+    /// own data points the project file holds differently
+    pub own_points: Vec<OwnPointRow>,
     /// on its own, but it once received project values: what it changes differs from the project
     pub was_in_project: bool,
     /// project values taken over when the schematic opened (one undo step)
@@ -153,10 +156,10 @@ impl Document {
 
     fn reconcile(&mut self) -> Reconcile {
         let Some(link) = &self.project else { return Reconcile::default() };
-        let project = link.project.clone();
+        let (project, schematic) = (link.project.clone(), link.schematic);
         let kp = self.kp_copy();
         let shown = self.shown();
-        so::reconcile(&project, &kp, shown.as_ref())
+        so::reconcile(&project, Some(schematic), &kp, shown.as_ref())
     }
 
     pub(crate) fn save_project(&self) -> Result<(), String> {
@@ -287,6 +290,7 @@ impl Workspace {
                 link.project.objects().schematics.iter().map(|(id, s)| SchematicRow { name: s.name.clone(), path: s.file(), this: id == link.schematic, found: dir.join(s.file()).exists() }).collect();
             st.deviations = r.deviations.into_iter().map(|d| DeviationRow { label: d.fact.label(), fact: d.fact, schematic: d.schematic, project: d.project, received: d.received }).collect();
         }
+        st.own_points = self.doc.own_point_rows();
         st
     }
 
@@ -313,7 +317,8 @@ impl Workspace {
             let step = self.doc.kloxy_mark();
             self.doc.kloxy_steps_created(step, &file);
         }
-        let made = self.doc.with_kp(|kp| so::take_over(kp, shown.as_ref(), &name, &file_name(&path)));
+        let scope = self.doc.plant_scope_for_new();
+        let made = self.doc.with_kp(|kp| so::take_over(kp, shown.as_ref(), &name, &file_name(&path), scope));
         let (project, report) = match made.and_then(|m| m.map_err(|e| e.to_string())) {
             Ok(x) => x,
             Err(e) => {
@@ -327,14 +332,20 @@ impl Workspace {
         self.doc.project = Some(ProjectLink { file: file.clone(), project, schematic });
         self.doc.project_error = None;
         self.doc.project_files_gone.retain(|f| f != &file);
-        if let Err(e) = self.doc.save_project().map(|_| self.doc.save_sidecar()) {
-            self.doc.project = None;
-            if stepped {
-                self.doc.rollback_project_step();
+        // the own project articles and data points go along; the new file is the undo, so its changes need no record
+        let page = self.doc.page_nums().first().copied().unwrap_or(1);
+        let own = if stepped { self.doc.take_own_objects(page).map(|(_, note)| note) } else { Ok(String::new()) };
+        let note = match own.and_then(|note| self.doc.save_project().map(|_| self.doc.save_sidecar()).map(|_| note)) {
+            Ok(note) => note,
+            Err(e) => {
+                self.doc.project = None;
+                if stepped {
+                    self.doc.rollback_project_step();
+                }
+                return out(self, false, e, vec![]);
             }
-            return out(self, false, e, vec![]);
-        }
-        out(self, true, format!("Projekt {} angelegt. {}", file_name(&file), report.text()), vec![])
+        };
+        out(self, true, format!("Projekt {} angelegt. {} {note}", file_name(&file), report.text()).trim().to_string(), vec![])
     }
 
     /// Lists the open schematic in the project `file`. It must lie in the folder of the project or below, so it finds
@@ -384,12 +395,28 @@ impl Workspace {
         }
         self.doc.refresh_numbering();
         self.doc.record_project([added.delta]);
+        // the own project articles and data points go along, in the same step
+        let page = self.doc.page_nums().first().copied().unwrap_or(1);
+        let own = self.doc.take_own_objects(page).and_then(|(deltas, note)| {
+            self.doc.save_project()?;
+            self.doc.record_project(deltas);
+            Ok(note)
+        });
+        let own_note = match own {
+            Ok(n) => n,
+            Err(e) => {
+                if stepped {
+                    self.doc.rollback_project_step();
+                }
+                return out(self, false, e, vec![]);
+            }
+        };
         let r = self.doc.reconcile();
         let joined = self.take_updates_here(&r).and_then(|_| {
             // what matches now counts as received; what differs stays a deviation
             let project = self.doc.project.as_ref().map(|l| l.project.clone()).expect("linked above");
             let shown = self.doc.shown();
-            self.doc.with_kp(|kp| so::mark_received(&project, kp, shown.as_ref()))?;
+            self.doc.with_kp(|kp| so::mark_received(&project, Some(schematic), kp, shown.as_ref()))?;
             self.doc.save_sidecar();
             Ok(())
         });
@@ -402,7 +429,8 @@ impl Workspace {
         let open = r.deviations.len();
         let ask = if open == 0 { String::new() } else { format!(" {open} Abweichungen zum Abgleichen.") };
         let changed = self.doc.page_nums();
-        out(self, true, format!("Schema ins Projekt {} aufgenommen.{ask}", file_name(file)), changed)
+        let note = if own_note.is_empty() { String::new() } else { format!(" {own_note}") };
+        out(self, true, format!("Schema ins Projekt {} aufgenommen.{ask}{note}", file_name(file)), changed)
     }
 
     /// Carries out the drafter's choice for one deviation.
@@ -419,7 +447,8 @@ impl Workspace {
         };
         let stepped = choice != Choice::Later && self.begin_project_step();
         let mut project = self.doc.project.as_ref().map(|l| l.project.clone()).expect("checked above");
-        let applied = match self.doc.with_kp(|kp| so::resolve(&mut project, kp, &d, choice)).and_then(|a| a.map_err(|e| e.to_string())) {
+        let schematic = self.doc.project.as_ref().map(|l| l.schematic);
+        let applied = match self.doc.with_kp(|kp| so::resolve(&mut project, schematic, kp, &d, choice)).and_then(|a| a.map_err(|e| e.to_string())) {
             Ok(a) => a,
             Err(e) => {
                 if stepped {
@@ -476,10 +505,11 @@ impl Workspace {
         }
         let r = self.doc.reconcile();
         let mut project = self.doc.project.as_ref().map(|l| l.project.clone()).expect("checked above");
+        let schematic = self.doc.project.as_ref().map(|l| l.schematic);
         let mut done: Vec<&String> = Vec::new();
         for l in labels {
             if let Some(d) = r.deviations.iter().find(|d| d.fact == Fact::Attribute(l.clone())) {
-                if let Ok(Ok(applied)) = self.doc.with_kp(|kp| so::resolve(&mut project, kp, d, Choice::IntoProject)) {
+                if let Ok(Ok(applied)) = self.doc.with_kp(|kp| so::resolve(&mut project, schematic, kp, d, Choice::IntoProject)) {
                     self.doc.record_project(applied.into_iter().map(|a| a.delta));
                     done.push(l);
                 }

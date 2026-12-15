@@ -9,7 +9,7 @@ import { store, useUi } from "../state";
 import { proj } from "./ipc";
 import { Parties } from "./Parties";
 import { afterChange } from "./projectUi";
-import { bothChanged, projectValue, takenMessage, type Choice, type DeviationRow, type ProjectState } from "./solutionLogic";
+import { bothChanged, openChoices, projectValue, takenMessage, type Choice, type ProjectState } from "./solutionLogic";
 import { changeHooks } from "./sync";
 
 /** The project state of the open schematic, fetched when a schematic opens and after every change. */
@@ -49,17 +49,18 @@ const CHOICES: { id: Choice; label: string; tip: string }[] = [
   { id: "later", label: "Später", tip: "Bleibt als Abweichung stehen" },
 ];
 
-function Deviation({ d, busy, onChoose }: { d: DeviationRow; busy: boolean; onChoose: (c: Choice) => void }) {
+/** One value to settle: what the schematic and the project file say. */
+function Deviation({ label, schematic, project, both, busy, onChoose }: { label: string; schematic: string; project: string; both: boolean; busy: boolean; onChoose: (c: Choice) => void }) {
   return (
     <div className="sg-prjdev">
-      <div className="sg-prjdev-label">{d.label}</div>
+      <div className="sg-prjdev-label">{label}</div>
       <div className="sg-prjdev-vals">
         <span className="sg-muted">Schema</span>
-        <span className="sg-mono">{d.schematic || "–"}</span>
+        <span className="sg-mono">{schematic || "–"}</span>
         <span className="sg-muted">Projekt</span>
         <span className="sg-mono">
-          {projectValue(d)}
-          {bothChanged(d) && <span className="sg-muted"> (auch im Projekt geändert)</span>}
+          {project}
+          {both && <span className="sg-muted"> (auch im Projekt geändert)</span>}
         </span>
       </div>
       <div className="sg-prjdev-acts">
@@ -112,9 +113,12 @@ export function ProjectControls({ st, reload }: { st: ProjectState | null; reloa
               <span className="sg-mono sg-muted">{s.found ? s.path : `${s.path} fehlt`}</span>
             </div>
           ))}
-          {st.deviations.length > 0 && <div className="sg-section">Abweichungen</div>}
+          {openChoices(st) > 0 && <div className="sg-section">Abweichungen</div>}
           {st.deviations.map((d) => (
-            <Deviation key={JSON.stringify(d.fact)} d={d} busy={busy} onChoose={(c) => void run(() => proj.resolve(d.fact, c))} />
+            <Deviation key={JSON.stringify(d.fact)} label={d.label} schematic={d.schematic} project={projectValue(d)} both={bothChanged(d)} busy={busy} onChoose={(c) => void run(() => proj.resolve(d.fact, c))} />
+          ))}
+          {st.own_points.map((o) => (
+            <Deviation key={o.key} label={`Datenpunkt ${o.key}`} schematic={o.schematic} project={projectValue(o)} both={false} busy={busy} onChoose={(c) => void run(() => proj.ownResolve(o.key, c))} />
           ))}
           <Parties busy={busy} run={run} />
         </>

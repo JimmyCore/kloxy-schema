@@ -153,6 +153,19 @@ fn double_use_and_missing_channels_are_found() {
 }
 
 #[test]
+fn a_channel_with_a_data_point_nobody_has_is_found_only_when_the_points_are_known() {
+    let mut st = pcd3(&[(0, "PCD3.E110")]);
+    st.uses = vec![use_(0, "E0", "L01.PU01.B01", IoClass::Di, None), use_(0, "E1", "L01.PU09.B01", IoClass::Di, None)];
+    let p = PlcProject { stations: vec![st] };
+    let demands = vec![Demand { dp: "L01.PU01.B01".into(), device: "PU01".into(), class: IoClass::Di, signal: None, text: "Betrieb".into() }];
+    let f = check(cat(), &p, &CheckContext { demands: &demands, points_known: true, ..Default::default() });
+    let gone: Vec<_> = f.iter().filter(|f| f.code == "PLC027").collect();
+    assert_eq!(gone.len(), 1, "{f:?}");
+    assert_eq!((gone[0].channel.as_deref(), gone[0].dp.as_deref(), gone[0].severity), (Some("E1"), Some("L01.PU09.B01"), Severity::Warning));
+    assert!(!codes(&p, &CheckContext { demands: &demands, ..Default::default() }).contains(&"PLC027"), "without the points nothing is known to be gone");
+}
+
+#[test]
 fn w340_rules_on_unused_channels() {
     let mut st = pcd3(&[(0, "PCD3.W340")]);
     st.modules[0].config.insert("E0".into(), "T".into());

@@ -1,51 +1,161 @@
-//! Objects of the project file that no sheet draws, edited from the app and its lists: project articles (spare parts,
-//! glands, small material) and data points. Every change is one undo step of the project file, for an EWF and a kloxy
-//! schematic alike.
+//! Project articles (spare parts, glands, small material) and data points: objects no sheet draws, edited from the app,
+//! its lists and the AI. A schematic in a project keeps them in its project file; one without a project keeps its own in
+//! its store and hands them to the project file when it joins one. Every change is one undo step, and a channel bound to
+//! a data point follows its key: renamed with it, set free when the point goes.
 
 use crate::docs::listtable::CellsOut;
 use crate::workspace::Document;
-use kxdocs::lists::{CellRefusal, CellSet};
-use kxproject::{DataPoint, Edit, Object, ObjectId, ObjectKind, ObjectRef, Project, ProjectArticle};
+use kxdocs::lists::{CellRefusal, CellSet, ListField};
+use kxproject::{Cabinet, DataPoint, Delta, Edit, Id, Object, ObjectId, ObjectKind, ObjectRef, Plant, Project, Schematic};
+use std::borrow::Cow;
+use std::collections::{BTreeMap, BTreeSet};
+
+/// A new project article or data point with the code of its plant (`H12`); none: an article without a plant, or the
+/// plant the object already names.
+pub struct NewObject {
+    pub object: Object,
+    pub plant: Option<String>,
+}
+
+/// One field of the properties of a project article or data point; it is set like the cell of a list.
+#[derive(serde::Serialize, Clone, Debug, PartialEq)]
+pub struct ObjectField {
+    pub field: ListField,
+    pub label: &'static str,
+    pub value: String,
+    /// the values to choose from; empty: free text
+    pub choices: Vec<String>,
+}
+
+/// The properties of one project article or data point.
+#[derive(serde::Serialize, Clone, Debug, PartialEq)]
+pub struct ObjectForm {
+    pub object: ObjectId,
+    pub title: String,
+    pub fields: Vec<ObjectField>,
+}
+
+/// A data point key whose channel has to follow: to the new key, or free when the point went.
+pub(crate) struct MovedKey {
+    pub old: String,
+    pub new: Option<String>,
+}
 
 impl Document {
-    /// Puts a project article: a new one for `id` none, else it replaces that one. Gives its id and the message.
-    pub fn project_article_put(&mut self, id: Option<ObjectId>, a: ProjectArticle) -> Result<(ObjectId, String), String> {
-        let what = if a.article.trim().is_empty() { a.text.trim().to_string() } else { a.article.trim().to_string() };
-        let done = if id.is_some() { "geändert" } else { "angelegt" };
-        self.put_object(id, Object::ProjectArticle(a), format!("Projektartikel {what} {done}."))
-    }
-
-    /// Puts a data point: a new one for `id` none, else it replaces that one. Number 0 takes the next free number of its
-    /// aggregate and function. Gives its id and the message.
-    pub fn data_point_put(&mut self, id: Option<ObjectId>, mut d: DataPoint) -> Result<(ObjectId, String), String> {
-        let link = self.project.as_ref().ok_or(NO_PROJECT)?;
-        if d.number == 0 {
-            d.number = next_number(&link.project, &d, id);
+    /// The project articles and data points the schematic shows: those of its project file, else its own. `None` only
+    /// when there is neither (no store) or its own cannot be read.
+    pub(crate) fn objects_project(&self) -> Option<Cow<'_, Project>> {
+        match &self.project {
+            Some(l) => Some(Cow::Borrowed(&l.project)),
+            None => self.own_objects().ok().map(Cow::Owned),
         }
-        let plant = link.project.objects().plants.get(d.plant).map(|p| p.code.clone()).unwrap_or_default();
-        let done = if id.is_some() { "geändert" } else { "angelegt" };
-        let message = format!("Datenpunkt {} {done}.", d.key(&plant));
-        self.put_object(id, Object::DataPoint(d), message)
     }
 
-    /// Adds project articles and data points in one undo step; a data point with number 0 takes the next free number of
-    /// its aggregate and function. Nothing is added when one is refused. Gives the new ids and the message.
-    pub fn project_objects_add(&mut self, objects: Vec<Object>) -> Result<(Vec<ObjectId>, String), String> {
-        if objects.iter().any(|o| !matches!(o.kind(), ObjectKind::ProjectArticle | ObjectKind::DataPoint)) {
+    /// The own objects of a schematic without a project, as a project file of their own; an empty one without any.
+    pub(crate) fn own_objects(&self) -> Result<Project, String> {
+        let k = self.kloxy.as_ref().ok_or(NO_STORE)?;
+        match k.own_objects().trim() {
+            "" => Ok(Project::new()),
+            t => Project::from_text(t).map_err(|e| format!("Die eigenen Projektartikel und Datenpunkte des Schemas lassen sich nicht lesen: {e}")),
+        }
+    }
+
+    /// The properties of a project article or data point, for its form: what the list shows of it, every field.
+    pub fn project_object_form(&self, id: ObjectId) -> Result<ObjectForm, String> {
+        let p = self.objects_project().ok_or(NO_STORE)?;
+        let schematic = self.project.as_ref().map(|l| l.schematic);
+        let t = p.objects();
+        let mut plants: BTreeSet<String> = p.plants_of(schematic).map(|(_, x)| x.code.clone()).collect();
+        plants.extend(self.schematic_plant_codes());
+        let plants: Vec<String> = plants.into_iter().collect();
+        let code_of = |x: Option<Id<Plant>>| x.and_then(|i| t.plants.get(i)).map(|x| x.code.clone()).unwrap_or_default();
+        let field = |field: ListField, value: String, choices: Vec<String>| ObjectField { field, label: field.label(), value, choices };
+        let labels = |all: &[&'static str]| all.iter().map(|x| x.to_string()).collect::<Vec<String>>();
+        match t.get(id) {
+            Some(ObjectRef::ProjectArticle(a)) => {
+                let cabinets = t.cabinets.iter().map(|(_, c)| c.name.clone()).collect();
+                let cabinet = a.cabinet.and_then(|c| t.cabinets.get(c)).map(|c| c.name.clone()).unwrap_or_default();
+                let purposes = labels(&kxproject::ArticlePurpose::ALL.iter().map(|x| x.label()).collect::<Vec<_>>());
+                Ok(ObjectForm {
+                    object: id,
+                    title: format!("Projektartikel {}", p.label(id)),
+                    fields: vec![
+                        field(ListField::Purpose, a.purpose.label().into(), purposes),
+                        field(ListField::Typ, a.article.clone(), vec![]),
+                        field(ListField::Quantity, a.quantity.to_string(), vec![]),
+                        field(ListField::Unit, a.unit.clone(), vec![]),
+                        field(ListField::Text, a.text.clone(), vec![]),
+                        field(ListField::Plant, code_of(a.plant), plants),
+                        field(ListField::Cabinet, cabinet, cabinets),
+                    ],
+                })
+            }
+            Some(ObjectRef::DataPoint(d)) => {
+                let key = d.key(&code_of(Some(d.plant)));
+                let title = match self.point_channels().get(&key) {
+                    Some(at) => format!("Datenpunkt {key} auf Kanal {at}"),
+                    None => format!("Datenpunkt {key}"),
+                };
+                let functions = labels(&kxproject::PointFunction::ALL.iter().map(|x| x.label()).collect::<Vec<_>>());
+                let bacnet = labels(&kxproject::BacnetObject::ALL.iter().map(|x| x.label()).collect::<Vec<_>>());
+                let instance = if d.bacnet_instance == 0 { String::new() } else { d.bacnet_instance.to_string() };
+                Ok(ObjectForm {
+                    object: id,
+                    title,
+                    fields: vec![
+                        field(ListField::Plant, code_of(Some(d.plant)), plants),
+                        field(ListField::Aggregate, d.aggregate.clone(), vec![]),
+                        field(ListField::Function, d.function.label().into(), functions),
+                        field(ListField::PointCode, d.code(), vec![]),
+                        field(ListField::Text, d.text.clone(), vec![]),
+                        field(ListField::Signal, d.signal.clone(), vec![]),
+                        field(ListField::AlarmClass, d.alarm_class.clone(), vec![]),
+                        field(ListField::Bacnet, d.bacnet.label().into(), bacnet),
+                        field(ListField::BacnetInstance, instance, vec![]),
+                    ],
+                })
+            }
+            Some(_) => Err(format!("{} ist kein Projektartikel und kein Datenpunkt.", id.code())),
+            None => Err("Dieses Objekt gibt es nicht (mehr).".into()),
+        }
+    }
+
+    /// The plant codes the schematic uses: in its sheet heads and at its devices and cables.
+    pub(crate) fn schematic_plant_codes(&self) -> BTreeSet<String> {
+        let devs = self.devices();
+        let heads = self.page_nums().into_iter().map(|n| self.plant_and_place(n).0);
+        let tagged = devs.devices().iter().map(|d| d.plant.clone()).chain(devs.cables().iter().map(|c| c.plant.clone()));
+        heads.chain(tagged).map(|c| c.trim().trim_start_matches('=').to_string()).filter(|c| !c.is_empty()).collect()
+    }
+
+    /// Adds project articles and data points in one undo step. A plant the project does not have yet but the schematic
+    /// uses is added with them; a data point with number 0 takes the next free number of its aggregate and function.
+    /// Nothing is added when one is refused. Gives the new ids and the message.
+    pub fn project_objects_add(&mut self, objects: Vec<NewObject>) -> Result<(Vec<ObjectId>, String), String> {
+        if objects.iter().any(|o| !matches!(o.object.kind(), ObjectKind::ProjectArticle | ObjectKind::DataPoint)) {
             return Err("Hier entstehen nur Projektartikel und Datenpunkte.".into());
         }
-        self.proposal.project_guard()?;
+        let known = self.schematic_plant_codes();
         let mut made = Vec::new();
-        let message = self.project_commit(|p| {
+        let message = self.objects_commit(|p, schematic| {
             let mut deltas = Vec::new();
             let mut names = Vec::new();
-            for mut o in objects {
-                if let Object::DataPoint(d) = &mut o {
-                    if d.number == 0 {
-                        d.number = next_number(p, d, None);
+            for NewObject { mut object, plant } in objects {
+                let plant = match plant.as_deref().map(plant_code).filter(|c| !c.is_empty()) {
+                    Some(code) => Some(plant_for(p, schematic, code, &known, &mut deltas)?),
+                    None => None,
+                };
+                match &mut object {
+                    Object::ProjectArticle(a) => a.plant = plant.or(a.plant),
+                    Object::DataPoint(d) => {
+                        d.plant = plant.or_else(|| p.objects().plants.contains(d.plant).then_some(d.plant)).ok_or("Ein Datenpunkt braucht seine Anlage (z. B. H12).")?;
+                        if d.number == 0 {
+                            d.number = next_number(p, d, None);
+                        }
                     }
+                    _ => {}
                 }
-                let a = p.apply(&Edit::Add(o)).map_err(|e| e.to_string())?;
+                let a = p.apply(&Edit::Add(object)).map_err(|e| e.to_string())?;
                 let id = a.new.ok_or("Das Objekt wurde nicht angelegt.")?;
                 names.push(p.label(id));
                 made.push(id);
@@ -56,14 +166,13 @@ impl Document {
         Ok((made, message))
     }
 
-    /// Removes project articles and data points in one undo step.
+    /// Removes project articles and data points in one undo step; a channel bound to a data point that goes is set free.
     pub fn project_objects_remove(&mut self, ids: &[ObjectId]) -> Result<String, String> {
         if let Some(id) = ids.iter().find(|i| !matches!(i.kind(), ObjectKind::ProjectArticle | ObjectKind::DataPoint)) {
             return Err(format!("{} ist kein Projektartikel und kein Datenpunkt.", id.code()));
         }
-        self.proposal.project_guard()?;
         let n = ids.len();
-        self.project_commit(|p| {
+        self.objects_commit(|p, _| {
             let mut deltas = Vec::new();
             for id in ids {
                 deltas.push(p.apply(&Edit::Remove(*id)).map_err(|e| e.to_string())?.delta);
@@ -72,102 +181,194 @@ impl Document {
         })
     }
 
-    /// Cells of a list on objects of the project file, in one undo step. A cell of a row without such an object is
+    /// Cells of a list on project articles and data points, in one undo step. A cell of a row without such an object is
     /// refused; when one is refused nothing changes, with `valid_only` the others are set.
     pub(crate) fn project_cells(&mut self, cells: &[CellSet], valid_only: bool) -> Result<CellsOut, String> {
-        self.proposal.project_guard()?;
-        let link = self.project.as_ref().ok_or(NO_PROJECT)?;
-        let mut objects: Vec<(ObjectId, Object)> = Vec::new();
-        let mut refused = Vec::new();
-        let mut set = 0usize;
-        for (index, c) in cells.iter().enumerate() {
-            let mut next = objects.clone();
-            match plan_cell(&link.project, c, &mut next) {
-                Ok(()) => {
-                    objects = next;
-                    set += 1;
-                }
-                Err(reason) => refused.push(CellRefusal { index, reason }),
-            }
-        }
-        if set == 0 || !(refused.is_empty() || valid_only) {
-            let message = match refused.len() {
-                0 => "Nichts zu setzen.".to_string(),
-                1 => format!("{} Nichts geändert.", refused[0].reason),
-                n => format!("{n} Zellen lassen sich nicht setzen. Nichts geändert."),
-            };
-            return Ok(CellsOut { message, set: 0, refused });
-        }
-        let msg = match cells {
-            [one] => format!("{} bei {} {} auf „{}“ gesetzt.", one.field.label(), objects.len(), if objects.len() == 1 { "Objekt" } else { "Objekten" }, one.value.trim()),
-            _ => format!("{set} Zellen gesetzt."),
-        };
-        self.project_commit(|p| {
+        let known = self.schematic_plant_codes();
+        let mut result = CellsOut { message: String::new(), set: 0, refused: Vec::new() };
+        let message = self.objects_commit(|p, schematic| {
             let mut deltas = Vec::new();
-            for (id, o) in objects {
-                deltas.push(p.apply(&Edit::Set(id, o)).map_err(|e| e.to_string())?.delta);
+            let mut objects = BTreeSet::new();
+            for (index, c) in cells.iter().enumerate() {
+                // each cell on a copy: a refused one leaves nothing behind
+                let mut trial = p.clone();
+                match set_cell(&mut trial, schematic, &known, c) {
+                    Ok(ds) => {
+                        *p = trial;
+                        deltas.extend(ds);
+                        objects.extend(c.objects.iter().copied());
+                        result.set += 1;
+                    }
+                    Err(reason) => result.refused.push(CellRefusal { index, reason }),
+                }
             }
-            Ok((deltas, msg))
-        })
-        .map(|msg| {
-            let message = if refused.is_empty() { msg } else { format!("{msg} {} übersprungen.", refused.len()) };
-            CellsOut { message, set, refused }
-        })
-    }
-
-    /// The plants of the project file by their code.
-    pub(crate) fn project_plants(&self) -> Result<std::collections::HashMap<String, kxproject::Id<kxproject::Plant>>, String> {
-        let link = self.project.as_ref().ok_or(NO_PROJECT)?;
-        Ok(link.project.objects().plants.iter().map(|(id, p)| (p.code.clone(), id)).collect())
-    }
-
-    /// A new object or one replaced, as one undo step.
-    fn put_object(&mut self, id: Option<ObjectId>, o: Object, message: String) -> Result<(ObjectId, String), String> {
-        self.proposal.project_guard()?;
-        let mut made = id;
-        let message = self.project_commit(|p| {
-            let edit = match id {
-                Some(id) => Edit::Set(id, o),
-                None => Edit::Add(o),
+            if result.set == 0 || !(result.refused.is_empty() || valid_only) {
+                result.set = 0;
+                let message = match result.refused.as_slice() {
+                    [] => "Nichts zu setzen.".to_string(),
+                    [one] => format!("{} Nichts geändert.", one.reason),
+                    many => format!("{} Zellen lassen sich nicht setzen. Nichts geändert.", many.len()),
+                };
+                return Ok((Vec::new(), message));
+            }
+            let message = match cells {
+                [one] => format!("{} bei {} {} auf „{}“ gesetzt.", one.field.label(), objects.len(), if objects.len() == 1 { "Objekt" } else { "Objekten" }, one.value.trim()),
+                _ => format!("{} Zellen gesetzt.", result.set),
             };
-            let a = p.apply(&edit).map_err(|e| e.to_string())?;
-            made = made.or(a.new);
-            Ok((vec![a.delta], message))
+            Ok((deltas, message))
         })?;
-        Ok((made.ok_or("Das Objekt wurde nicht angelegt.")?, message))
+        result.message = message;
+        Ok(result)
+    }
+
+    /// One change of project articles and data points as one undo step: on the project file of a schematic in a project,
+    /// else on its own objects. A channel of the schematic bound to a data point whose key changes follows it; one bound
+    /// to a data point that goes is set free. `f` gets the schematic in the project file, none for the own objects.
+    pub(crate) fn objects_commit(&mut self, f: impl FnOnce(&mut Project, Option<Id<Schematic>>) -> Result<(Vec<Delta>, String), String>) -> Result<String, String> {
+        let schematic = self.project.as_ref().map(|l| l.schematic);
+        let mut p = match &self.project {
+            Some(l) => {
+                self.proposal.project_guard()?;
+                l.project.clone()
+            }
+            None => self.own_objects()?,
+        };
+        let before = point_keys(&p);
+        let (deltas, message) = f(&mut p, schematic)?;
+        if deltas.is_empty() {
+            return Ok(message);
+        }
+        let bound = self.point_channels();
+        let moved: Vec<MovedKey> = moved_keys(&before, &point_keys(&p)).into_iter().filter(|m| bound.contains_key(&m.old)).collect();
+        let page = self.page_nums().first().copied().unwrap_or(1);
+        let joined = !moved.is_empty();
+        if joined {
+            self.rebind_points(page, &moved)?;
+        }
+        match schematic {
+            None => {
+                let text = own_text(&p);
+                if let Err(e) = self.edit_kloxy(page, joined, |k| Ok(k.set_own_objects(text))) {
+                    if joined {
+                        self.rollback_project_step();
+                    }
+                    return Err(e.to_string());
+                }
+            }
+            Some(_) => self.install_project(p, deltas, joined)?,
+        }
+        let said: Vec<String> = moved
+            .iter()
+            .filter_map(|m| {
+                let at = bound.get(&m.old)?;
+                Some(match &m.new {
+                    Some(new) => format!("Kanal {at} folgt: {new}."),
+                    None => format!("Kanal {at} ist frei."),
+                })
+            })
+            .collect();
+        Ok(if said.is_empty() { message } else { format!("{message} {}", said.join(" ")) })
     }
 }
 
-/// Why there is no project file to keep the object in. German, for the user.
-const NO_PROJECT: &str = "Das Schema gehört zu keinem Projekt: Projektartikel und Datenpunkte stehen in der Projektdatei.";
+/// Why the schematic has nowhere to keep its own objects. German, for the user.
+const NO_STORE: &str = "Kein Schema geöffnet.";
 
-/// Writes one cell into the objects of its row, taken from `p` the first time.
-fn plan_cell(p: &Project, c: &CellSet, objects: &mut Vec<(ObjectId, Object)>) -> Result<(), String> {
-    let key = c.field.project_key().ok_or_else(|| format!("{}: diese Spalte steht nicht in der Projektdatei.", c.field.label()))?;
+/// A plant code without its prefix.
+fn plant_code(code: &str) -> &str {
+    code.trim().trim_start_matches('=').trim()
+}
+
+/// The plant `code` as the schematic sees it; one the project lacks but the schematic uses is added (its delta goes to
+/// `deltas`).
+fn plant_for(p: &mut Project, schematic: Option<Id<Schematic>>, code: &str, known: &BTreeSet<String>, deltas: &mut Vec<Delta>) -> Result<Id<Plant>, String> {
+    if let Some(id) = p.plant_of(code, schematic) {
+        return Ok(id);
+    }
+    if !known.contains(code) {
+        return Err(format!("Die Anlage ={code} gibt es weder im Projekt noch im Schema."));
+    }
+    let plant = Plant { code: code.to_string(), schematic: p.plant_home(schematic), ..Plant::default() };
+    let a = p.apply(&Edit::Add(Object::Plant(plant))).map_err(|e| e.to_string())?;
+    deltas.push(a.delta);
+    match a.new {
+        Some(ObjectId::Plant(id)) => Ok(id),
+        _ => Err(format!("Die Anlage ={code} wurde nicht angelegt.")),
+    }
+}
+
+/// The cabinet named `name` (its name or the code of its place, `+SGK01`).
+fn cabinet_named(p: &Project, name: &str) -> Result<Id<Cabinet>, String> {
+    let t = p.objects();
+    let place = name.trim_start_matches('+');
+    t.cabinets
+        .iter()
+        .find(|(_, c)| c.name.trim().eq_ignore_ascii_case(name) || t.locations.get(c.location).is_some_and(|l| l.code.eq_ignore_ascii_case(place)))
+        .map(|(id, _)| id)
+        .ok_or_else(|| format!("Den Schrank «{name}» gibt es im Projekt nicht."))
+}
+
+/// Writes one cell into the objects of its row; the deltas, with a plant it adds first.
+fn set_cell(p: &mut Project, schematic: Option<Id<Schematic>>, known: &BTreeSet<String>, c: &CellSet) -> Result<Vec<Delta>, String> {
+    let label = c.field.label();
+    let key = c.field.project_key().ok_or_else(|| format!("{label}: diese Spalte steht nicht in der Projektdatei."))?;
     if c.objects.is_empty() {
-        return Err(format!("{}: diese Zeile ist nur gezeichnet; nur Datenpunkte und Artikel des Projekts lassen sich hier ändern.", c.field.label()));
+        return Err(format!("{label}: diese Zeile ist nur gezeichnet; nur Datenpunkte und Artikel des Projekts lassen sich hier ändern."));
     }
+    let value = c.value.trim();
+    let mut deltas = Vec::new();
     for id in &c.objects {
-        let at = match objects.iter().position(|(i, _)| i == id) {
-            Some(at) => at,
-            None => {
-                let o = match p.objects().get(*id) {
-                    Some(ObjectRef::ProjectArticle(a)) => Object::ProjectArticle(a.clone()),
-                    Some(ObjectRef::DataPoint(d)) => Object::DataPoint(d.clone()),
-                    Some(_) => return Err(format!("{}: diese Zeile ist kein Projektartikel und kein Datenpunkt.", c.field.label())),
-                    None => return Err("Dieses Objekt gibt es nicht (mehr).".into()),
-                };
-                objects.push((*id, o));
-                objects.len() - 1
-            }
+        let mut o = match p.objects().get(*id) {
+            Some(ObjectRef::ProjectArticle(a)) => Object::ProjectArticle(a.clone()),
+            Some(ObjectRef::DataPoint(d)) => Object::DataPoint(d.clone()),
+            Some(_) => return Err(format!("{label}: diese Zeile ist kein Projektartikel und kein Datenpunkt.")),
+            None => return Err("Dieses Objekt gibt es nicht (mehr).".into()),
         };
-        match &mut objects[at].1 {
-            Object::ProjectArticle(a) => a.set(key, &c.value)?,
-            Object::DataPoint(d) => d.set(key, &c.value)?,
-            _ => return Err(format!("{}: diese Zeile ist kein Projektartikel und kein Datenpunkt.", c.field.label())),
+        match (&mut o, key) {
+            (Object::ProjectArticle(a), "plant") => a.plant = if value.is_empty() { None } else { Some(plant_for(p, schematic, plant_code(value), known, &mut deltas)?) },
+            (Object::DataPoint(_), "plant") if value.is_empty() => return Err("Ein Datenpunkt braucht seine Anlage.".into()),
+            (Object::DataPoint(d), "plant") => d.plant = plant_for(p, schematic, plant_code(value), known, &mut deltas)?,
+            (Object::ProjectArticle(a), "cabinet") => a.cabinet = if value.is_empty() { None } else { Some(cabinet_named(p, value)?) },
+            (Object::ProjectArticle(a), k) => a.set(k, value)?,
+            (Object::DataPoint(d), k) => {
+                d.set(k, value)?;
+                // a new key without a number takes the next free one
+                if d.number == 0 {
+                    d.number = next_number(p, d, Some(*id));
+                }
+            }
+            _ => return Err(format!("{label}: diese Zeile ist kein Projektartikel und kein Datenpunkt.")),
         }
+        deltas.push(p.apply(&Edit::Set(*id, o)).map_err(|e| format!("{label}: {e}"))?.delta);
     }
-    Ok(())
+    Ok(deltas)
+}
+
+/// The key of every data point (`H12.PU001.S01`).
+fn point_keys(p: &Project) -> BTreeMap<Id<DataPoint>, String> {
+    let t = p.objects();
+    t.data_points.iter().map(|(id, d)| (id, d.key(&t.plants.get(d.plant).map(|x| x.code.clone()).unwrap_or_default()))).collect()
+}
+
+/// The keys that changed or went between `before` and `after`.
+fn moved_keys(before: &BTreeMap<Id<DataPoint>, String>, after: &BTreeMap<Id<DataPoint>, String>) -> Vec<MovedKey> {
+    before
+        .iter()
+        .filter_map(|(id, old)| match after.get(id) {
+            Some(new) if new == old => None,
+            new => Some(MovedKey { old: old.clone(), new: new.cloned() }),
+        })
+        .collect()
+}
+
+/// The text the store keeps of the own objects: none once no article and no data point is left.
+pub(crate) fn own_text(p: &Project) -> String {
+    let t = p.objects();
+    if t.articles.is_empty() && t.data_points.is_empty() {
+        String::new()
+    } else {
+        p.to_text()
+    }
 }
 
 /// The next free number of the aggregate and function of `d` in its plant; `except` does not count.

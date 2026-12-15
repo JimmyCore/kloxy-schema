@@ -25,7 +25,7 @@ fn a_project_article_counts_in_the_bill_of_materials_by_its_quantity() {
     let t = kxtest::Temp::new("kxdocs-project-articles");
     let paths = ArtPaths { articles: None, catalog: t.join("Katalog"), company: t.path().to_path_buf() };
     let def = li::shipped_def("stueck").unwrap();
-    let before = li::preview(&mut s, Sources { plant: None, articles: &paths, project: None, channels: None }, def).unwrap().data;
+    let before = li::preview(&mut s, Sources { plant: None, articles: &paths, project: None, channels: None, schematic: None }, def).unwrap().data;
     let col = |h: &str| before.headers.iter().position(|x| x == h).unwrap();
     let drawn = before.rows[0][col("Artikel")].clone();
     let drawn_count: f64 = before.rows[0][col("Anzahl")].parse().unwrap();
@@ -34,7 +34,7 @@ fn a_project_article_counts_in_the_bill_of_materials_by_its_quantity() {
     let h = plant(&mut p, "H12");
     add(&mut p, Object::ProjectArticle(ProjectArticle { article: "PG16".into(), quantity: 12.0, purpose: ArticlePurpose::Gland, plant: Some(h), ..Default::default() }));
     add(&mut p, Object::ProjectArticle(ProjectArticle { article: drawn.clone(), quantity: 2.0, ..Default::default() }));
-    let src = Sources { plant: None, articles: &paths, project: Some(&p), channels: None };
+    let src = Sources { plant: None, articles: &paths, project: Some(&p), channels: None, schematic: None };
     let after = li::preview(&mut s, src, def).unwrap().data;
     let row = |a: &str| after.rows.iter().find(|r| r[col("Artikel")] == a).unwrap_or_else(|| panic!("row {a}: {:?}", after.rows)).clone();
     assert_eq!(after.rows.len(), before.rows.len() + 1, "one new article, the other joins its devices");
@@ -52,7 +52,7 @@ fn a_project_article_counts_in_the_bill_of_materials_by_its_quantity() {
     assert!(matches!(own.refs[pg].objects[..], [ObjectId::ProjectArticle(_)]), "{:?}", own.refs[pg]);
 
     // a schematic without a project file has none
-    let none = li::preview(&mut s, Sources { plant: None, articles: &paths, project: None, channels: None }, def).unwrap();
+    let none = li::preview(&mut s, Sources { plant: None, articles: &paths, project: None, channels: None, schematic: None }, def).unwrap();
     assert!(none.data.rows.is_empty());
 }
 
@@ -72,7 +72,7 @@ fn a_data_point_of_the_project_joins_the_drawn_one_or_is_a_row_with_its_channel(
     // a new one: a row of its own, with the channel the PLC project binds it to
     add(&mut p, Object::DataPoint(DataPoint { plant: h, aggregate: "VE901".into(), function: PointFunction::Measure, number: 1, io: IoKind::Ai, text: "Abluft".into(), ..Default::default() }));
     let channels = BTreeMap::from([("H12.VE901.X01".to_string(), "A10 3".to_string())]);
-    let src = Sources { plant: None, articles: &paths, project: Some(&p), channels: Some(&channels) };
+    let src = Sources { plant: None, articles: &paths, project: Some(&p), channels: Some(&channels), schematic: None };
     let list = li::run(def, &li::with_project_objects(def, src, vec![drawn]));
     let col = |h: &str| list.headers.iter().position(|x| x == h).unwrap();
     let cells = |i: usize, cols: &[&str]| cols.iter().map(|c| list.rows[i][col(c)].clone()).collect::<Vec<_>>();

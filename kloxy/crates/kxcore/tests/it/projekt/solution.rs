@@ -195,7 +195,7 @@ fn a_project_field_changed_in_the_project_data_is_undone_in_the_project_file_and
     attrs[i].value = "Halle Nord, Umbau".into();
     let r = w.project_data_set(attrs, true);
     assert!(r.message.contains("ändert das Projekt"), "{}", r.message);
-    let name = |f: &Path| kxsdk::project::solution::project_values(&kxproject::Project::read(f).unwrap()).get(&Fact::Attribute("Projektname".into())).cloned().unwrap_or_default();
+    let name = |f: &Path| kxsdk::project::solution::project_values(&kxproject::Project::read(f).unwrap(), None).get(&Fact::Attribute("Projektname".into())).cloned().unwrap_or_default();
     assert_eq!(name(&file), "Halle Nord, Umbau");
     assert!(w.undo());
     assert_eq!(name(&file), before, "the project file goes back");
@@ -265,4 +265,22 @@ fn project_data_saved_without_writing_them_is_one_step() {
     let mut w = open(p.path());
     assert!(w.project_data_set(w.project_data().attributes, false).ok);
     assert!(!w.flags().can_undo);
+}
+
+#[test]
+fn a_plant_code_is_unique_per_schematic_and_in_the_whole_project_only_when_the_project_says_so() {
+    use kxcore::settings::Scope;
+    use serde_json::json;
+    let _einst = kxcore::settings::SettingsHere::enter();
+    let (_p, second, file) = two_schematics("plant-scope");
+    let codes = |s: kxproject::PlantScope| kxproject::Project::read(&file).unwrap().plant_clashes(s);
+    assert!(codes(kxproject::PlantScope::Schematic).is_empty(), "each schematic has its own plants with the same codes");
+    assert!(!codes(kxproject::PlantScope::Project).is_empty());
+
+    let mut w = open(&second);
+    let r = w.setting_set("plants.code_scope", Scope::Project, Some(json!("projekt")), "");
+    assert!(!r.ok && r.message.contains("mehrfach"), "{}", r.message);
+    assert_eq!(kxproject::Project::read(&file).unwrap().head().plant_scope, kxproject::PlantScope::Schematic, "nothing changed");
+    let r = w.setting_set("plants.code_scope", Scope::Project, Some(json!("dorf")), "");
+    assert!(!r.ok, "{}", r.message);
 }

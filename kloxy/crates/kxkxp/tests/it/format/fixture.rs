@@ -225,6 +225,7 @@ pub fn project() -> ProjectData {
         }],
         plant: Default::default(),
         checks: Default::default(),
+        objects: String::new(),
     }
 }
 

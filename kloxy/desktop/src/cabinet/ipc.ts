@@ -30,7 +30,12 @@ export type ListField =
   | "signal"
   | "alarm_class"
   | "bacnet"
-  | "bacnet_instance";
+  | "bacnet_instance"
+  | "plant"
+  | "cabinet"
+  | "aggregate"
+  | "function"
+  | "point_code";
 
 /** An evaluation as a table (as `lists::ListData`). */
 export interface ListData {

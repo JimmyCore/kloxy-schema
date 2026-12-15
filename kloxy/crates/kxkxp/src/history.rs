@@ -58,6 +58,7 @@ pub struct Mark {
     cables: Vec<CableRec>,
     symbols: Vec<SymbolRec>,
     plant: PlantModel,
+    objects: String,
 }
 
 /// Keyed things before and after: their order, what is gone, new or different.
@@ -174,6 +175,8 @@ pub struct Step {
     symbols: Keyed<String, SymbolRec>,
     /// the plant model, when it changed
     plant: Option<Box<PlantStep>>,
+    /// the own objects of a schematic without a project before and after, when they changed
+    objects: Option<Box<(String, String)>>,
     /// what the change did, as operations of the model
     changes: Vec<Change>,
 }
@@ -410,6 +413,14 @@ impl Project {
         if let Some(p) = &step.plant {
             conflicts += p.run(&mut data.plant, back);
         }
+        if let Some(t) = &step.objects {
+            let (from, to) = if back { (&t.1, &t.0) } else { (&t.0, &t.1) };
+            if data.objects == *from {
+                data.objects = to.clone();
+            } else {
+                conflicts += 1;
+            }
+        }
         // the register feeds the models of every sheet
         self.forget_all();
         conflicts
@@ -434,6 +445,7 @@ impl Mark {
             && self.cables == other.cables
             && self.symbols == other.symbols
             && self.plant == other.plant
+            && self.objects == other.objects
             && self.sheets.iter().all(|(id, a)| other.sheets.get(id).is_none_or(|b| a == b))
     }
 }
@@ -518,6 +530,7 @@ impl History for Project {
             cables: data.cables.clone(),
             symbols: data.symbols.clone(),
             plant: data.plant.clone(),
+            objects: data.objects.clone(),
         }
     }
 
@@ -581,6 +594,7 @@ impl History for Project {
         let tag_profile = (mark.tag_profile != project.tag_profile).then(|| Box::new((mark.tag_profile.clone(), project.tag_profile.clone())));
         let header = (mark.header != project.header).then(|| Box::new((mark.header.clone(), project.header.clone())));
         let plant = PlantStep::between(&mark.plant, &self.folder.data.plant);
+        let objects = (mark.objects != self.folder.data.objects).then(|| Box::new((mark.objects.clone(), self.folder.data.objects.clone())));
         let attributes = (mark.attributes != project.attributes).then(|| Box::new((mark.attributes.clone(), project.attributes.clone())));
         let received = (mark.received != project.received).then(|| Box::new((mark.received.clone(), project.received.clone())));
         let logo = (mark.logo != project.logo).then(|| Box::new((mark.logo.clone(), project.logo.clone())));
@@ -612,6 +626,7 @@ impl History for Project {
             cables,
             symbols,
             plant,
+            objects,
             changes,
         }
     }
@@ -673,6 +688,7 @@ impl Undo<Project> for Step {
             && self.cables.is_empty()
             && self.symbols.is_empty()
             && self.plant.is_none()
+            && self.objects.is_none()
     }
 }
 

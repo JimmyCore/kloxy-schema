@@ -187,11 +187,30 @@ impl ProjectArticle {
 }
 
 impl DataPoint {
-    /// Sets the field `key` (as the catalog names it) from what a person typed. Plant, aggregate, function and number
-    /// make its key and are not set this way: a channel is bound to the key.
+    /// Sets the field `key` (as the catalog names it) from what a person typed. The plant is an object and is not set
+    /// this way; aggregate, function and number change the key, and the caller lets a channel bound to it follow.
     pub fn set(&mut self, key: &str, input: &str) -> Result<(), String> {
         let v = input.trim();
         match key {
+            "aggregate" if v.is_empty() => return Err("Das Aggregat darf nicht leer sein (z. B. PU001).".into()),
+            "aggregate" => self.aggregate = v.to_uppercase(),
+            "function" => {
+                self.function = choose(PointFunction::ALL, PointFunction::code, PointFunction::label, v, "Funktion")?;
+                if self.io != IoKind::Bus {
+                    self.io = self.function.io();
+                }
+            }
+            "number" => self.number = v.parse().ok().filter(|n| *n > 0).ok_or_else(|| format!("«{v}» ist keine Nummer (ganze Zahl ab 1)."))?,
+            // function letter and number (`S01`); the letter alone leaves the number to the caller (0)
+            "code" => {
+                let digits = v.find(|c: char| c.is_ascii_digit()).unwrap_or(v.len());
+                let (letter, number) = v.split_at(digits);
+                self.function = choose(PointFunction::ALL, PointFunction::code, PointFunction::label, letter, "Funktion").map_err(|_| format!("«{v}» ist kein Datenpunkt wie S01."))?;
+                if self.io != IoKind::Bus {
+                    self.io = self.function.io();
+                }
+                self.number = if number.is_empty() { 0 } else { number.parse().ok().filter(|n| *n > 0).ok_or_else(|| format!("«{v}» ist kein Datenpunkt wie S01."))? };
+            }
             "text" => self.text = v.to_string(),
             "signal" => self.signal = v.to_string(),
             "alarm_class" => self.alarm_class = v.to_string(),
@@ -202,5 +221,80 @@ impl DataPoint {
             _ => return Err(format!("«{key}» ist keine Angabe eines Datenpunkts, die sich in der Liste setzen lässt.")),
         }
         Ok(())
+    }
+}
+
+/// What [`crate::Project::take_objects`] did.
+#[derive(Debug, Default)]
+pub struct TakenObjects {
+    /// the changes of the project file, in order
+    pub deltas: Vec<crate::Delta>,
+    pub articles: usize,
+    pub points: usize,
+    /// data points the project file already held the same way
+    pub same: usize,
+    /// what stays with the schematic: the data points the project file holds differently, with their plants
+    pub left: crate::Project,
+}
+
+impl crate::Project {
+    /// Takes the project articles and data points of `own` (the objects of a schematic without a project) into this
+    /// project file, which the schematic joins as `schematic`. A plant goes by its code; one the project lacks is added.
+    /// A data point whose key the project already has is dropped when it is the same, and stays in `left` when it
+    /// differs: the drafter chooses.
+    pub fn take_objects(&mut self, own: &crate::Project, schematic: Id<crate::Schematic>) -> Result<TakenObjects, crate::EditError> {
+        use crate::{Edit, Object};
+        let mut out = TakenObjects { left: own.clone(), ..TakenObjects::default() };
+        let t = own.objects();
+        let mut plants: std::collections::HashMap<Id<Plant>, Id<Plant>> = std::collections::HashMap::new();
+        let mut plant_here = |p: &mut crate::Project, deltas: &mut Vec<crate::Delta>, id: Id<Plant>| -> Result<Option<Id<Plant>>, crate::EditError> {
+            if let Some(x) = plants.get(&id) {
+                return Ok(Some(*x));
+            }
+            let Some(plant) = t.plants.get(id) else { return Ok(None) };
+            let here = match p.plant_of(&plant.code, Some(schematic)) {
+                Some(x) => x,
+                None => {
+                    let new = Plant { schematic: p.plant_home(Some(schematic)), devices: Vec::new(), scopes: Vec::new(), serves: Vec::new(), cabinet: None, trade: None, ..plant.clone() };
+                    let a = p.apply(&Edit::Add(Object::Plant(new)))?;
+                    deltas.push(a.delta);
+                    match a.new {
+                        Some(ObjectId::Plant(x)) => x,
+                        _ => return Ok(None),
+                    }
+                }
+            };
+            plants.insert(id, here);
+            Ok(Some(here))
+        };
+        let mut gone: Vec<ObjectId> = Vec::new();
+        for (id, a) in t.articles.iter() {
+            let plant = match a.plant {
+                Some(x) => plant_here(self, &mut out.deltas, x)?,
+                None => None,
+            };
+            out.deltas.push(self.apply(&Edit::Add(Object::ProjectArticle(ProjectArticle { plant, cabinet: None, ..a.clone() })))?.delta);
+            out.articles += 1;
+            gone.push(id.into());
+        }
+        for (id, d) in t.data_points.iter() {
+            let Some(plant) = plant_here(self, &mut out.deltas, d.plant)? else { continue };
+            let mine = DataPoint { plant, ..d.clone() };
+            let code = self.objects().plants.get(plant).map(|x| x.code.clone()).unwrap_or_default();
+            let there = self.objects().data_points.iter().find(|(_, x)| x.plant == plant && x.key(&code) == mine.key(&code)).map(|(_, x)| x.clone());
+            match there {
+                None => {
+                    out.deltas.push(self.apply(&Edit::Add(Object::DataPoint(mine)))?.delta);
+                    out.points += 1;
+                }
+                Some(x) if x == mine => out.same += 1,
+                Some(_) => continue,
+            }
+            gone.push(id.into());
+        }
+        for id in gone {
+            out.left.apply(&Edit::Remove(id))?;
+        }
+        Ok(out)
     }
 }

@@ -56,11 +56,16 @@ pub(crate) fn moved_cards(before: &Derived, after: &kxplc::PlcProject, devs: &De
 /// The plan for a step that leaves the record as it is (or sets `record`), starting from the PLC data `before`; `moved`
 /// are the cards the step moves.
 pub(crate) fn plan(w: &Workspace, before: &Derived, record: Option<PlcRecord>, moved: &[DeviceId]) -> Plan {
-    let devs = w.doc.devices();
+    plan_of(&w.doc, before, record, moved)
+}
+
+/// [`plan`] on a document.
+fn plan_of(doc: &Document, before: &Derived, record: Option<PlcRecord>, moved: &[DeviceId]) -> Plan {
+    let devs = doc.devices();
     Plan {
         cat: plc_catalog(),
-        record: record.unwrap_or_else(|| w.doc.plc_record()),
-        seats: w.doc.seats().into_iter().filter(|s| !moved.contains(&s.card)).collect(),
+        record: record.unwrap_or_else(|| doc.plc_record()),
+        seats: doc.seats().into_iter().filter(|s| !moved.contains(&s.card)).collect(),
         before: cards(before, &devs),
         stale: before.mismatches.iter().map(|m| m.sym).collect(),
         shown: std::cell::Cell::new(0),
@@ -120,6 +125,44 @@ fn run_ewf<T>(doc: &mut Document, plan: &Plan, moved: &[DeviceId], own_step: boo
             }
             Err(e)
         }
+    }
+}
+
+impl Document {
+    /// Lets the channels bound to the data point keys `moved` follow them, as an undo step of the schematic: renamed with
+    /// the key (and the aggregate the channel names), set free when the point went.
+    pub(crate) fn rebind_points(&mut self, page: i64, moved: &[crate::docs::engineering::MovedKey]) -> Result<(), String> {
+        if self.kloxy.is_none() {
+            return Err("Ein Kanal ist an diesen Datenpunkt gebunden: das geht nur im KXS-Schema.".into());
+        }
+        let cat = plc_catalog();
+        let d = super::catalog::derived_of(self, &cat).ok_or("Kein Schema geöffnet.")?;
+        let mut proj = d.proj.clone();
+        let device = |key: &str| key.rsplit_once('.').map(|(a, _)| a.to_string()).unwrap_or_default();
+        for st in proj.stations.iter_mut() {
+            st.uses.retain(|u| !moved.iter().any(|m| m.new.is_none() && u.dp == m.old));
+            for u in st.uses.iter_mut() {
+                let Some(new) = moved.iter().find(|m| u.dp == m.old).and_then(|m| m.new.clone()) else { continue };
+                if u.device == device(&u.dp) {
+                    u.device = device(&new);
+                }
+                u.dp = new;
+            }
+        }
+        if proj == d.proj {
+            return Ok(());
+        }
+        let record = kxplc::record::record_of(&proj, &self.plc_record());
+        let plan = plan_of(self, &d, Some(record), &[]);
+        let slot_ref = self.book.find(kxsdk::library::plc::SLOT_REF).map(|e| e.path.clone()).and_then(|p| self.book.symbol(&p));
+        run_kloxy(self, page, &plan, &[], |s, plan| {
+            kxplant::plc::ewf::apply(s, &plan.cat, &d, &proj)?;
+            let now = plan.derive(s);
+            kxplant::plc::ewf::sync_slot_refs(s, &plan.cat, &now, slot_ref.as_deref());
+            Ok(())
+        })?;
+        self.touch_all();
+        Ok(())
     }
 }
 

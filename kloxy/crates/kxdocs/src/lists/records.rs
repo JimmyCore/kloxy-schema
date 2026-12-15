@@ -24,6 +24,8 @@ pub struct Sources<'a> {
     pub project: Option<&'a Project>,
     /// where the PLC project binds a data point: its key (`H12.PU001.S01`) to the channel (`-A1.2 E3`)
     pub channels: Option<&'a std::collections::BTreeMap<String, String>>,
+    /// the schematic the records are read from, in `project`: its plants are the ones its codes name
+    pub schematic: Option<kxproject::Id<kxproject::Schematic>>,
 }
 
 /// How wires are numbered in the connection list.
@@ -109,7 +111,7 @@ pub fn device_records(devs: &kxmodel::Devices, ix: &kxmodel::ProjectIndex, place
                 };
                 r.text("tag", d.tag()).text("class", class_code(class)).text("plant.code", d.plant()).text("place.code", d.place()).text("locations", locations(devs, d.placements()));
                 if let Some(p) = src.project {
-                    put_plant_of_device(&mut r, p, d.plant(), d.tag());
+                    put_plant_of_device(&mut r, p, src.schematic, d.plant(), d.tag());
                 }
                 r.number("parts", Some(d.placements().len() as f64));
                 if let kxmodel::Tagged::Device(d) = d {
@@ -144,10 +146,10 @@ fn put_article_data(r: &mut Record, typ: &str, by_typ: &HashMap<&str, &kxewf::li
 pub fn with_project_objects(def: &super::ListDef, src: Sources, mut recs: Vec<Record>) -> Vec<Record> {
     let Some(p) = src.project else { return recs };
     if def.project_articles {
-        recs.extend(project_article_records(p, src));
+        recs.extend(project_article_records(p, src).into_iter().filter(|r| r.object.is_none_or(|o| p.belongs_to(o, src.schematic))));
     }
     if def.subject().is_ok_and(|s| s == Subject::DataPoint) {
-        merge_project_points(&mut recs, p, src.channels);
+        merge_project_points(&mut recs, p, src.schematic, src.channels);
     }
     recs
 }
@@ -161,10 +163,10 @@ fn drawn_key(r: &Record) -> String {
 
 /// The data points of the project file join the records read from the drawing: one with the same key gives its values
 /// to that record, any other is a record of its own, with the channel the PLC project binds it to.
-fn merge_project_points(recs: &mut Vec<Record>, p: &Project, channels: Option<&std::collections::BTreeMap<String, String>>) {
+fn merge_project_points(recs: &mut Vec<Record>, p: &Project, schematic: Option<kxproject::Id<kxproject::Schematic>>, channels: Option<&std::collections::BTreeMap<String, String>>) {
     let t = p.objects();
     for (id, d) in t.data_points.iter() {
-        let Some(plant) = t.plants.get(d.plant) else { continue };
+        let Some(plant) = t.plants.get(d.plant).filter(|x| x.belongs_to(schematic)) else { continue };
         let key = d.key(&plant.code);
         let at = recs.iter().position(|r| r.object.is_none() && drawn_key(r) == key);
         let r = match at {
@@ -213,7 +215,7 @@ pub fn project_article_records(p: &Project, src: Sources) -> Vec<Record> {
         let plant = a.plant.and_then(|i| t.plants.get(i));
         if let Some(pl) = plant {
             r.text("plant.code", &pl.code);
-            put_plant_of_device(&mut r, p, &pl.code, "");
+            put_plant_of_device(&mut r, p, src.schematic, &pl.code, "");
         }
         if let Some(cab) = a.cabinet.or_else(|| plant.and_then(|pl| pl.cabinet)).and_then(|c| t.cabinets.get(c)) {
             r.text("cabinet.name", &cab.name);
@@ -271,7 +273,7 @@ pub fn cable_records(devs: &kxmodel::Devices, ix: &kxmodel::ProjectIndex, src: S
                 }
             }
             if let Some(p) = src.project {
-                put_plant_of_device(&mut r, p, &c.plant, &c.tag);
+                put_plant_of_device(&mut r, p, src.schematic, &c.plant, &c.tag);
             }
             r
         })
@@ -514,7 +516,16 @@ pub fn field_data(p: &Project, schematic: kxproject::Id<kxproject::Schematic>, n
     }
     let by_code = |kind: ObjectKind, code: &dyn Fn(ObjectId) -> Option<String>| {
         let mut out = std::collections::BTreeMap::new();
-        for (id, _) in p.objects().all().into_iter().filter(|(id, _)| id.kind() == kind) {
+        // the plants of this schematic, its own before those of the whole project
+        let mut ids: Vec<ObjectId> = match kind {
+            ObjectKind::Plant => p.plants_of(Some(schematic)).map(|(id, _)| ObjectId::from(id)).collect(),
+            _ => p.objects().all().into_iter().map(|(id, _)| id).filter(|id| id.kind() == kind).collect(),
+        };
+        ids.sort_by_key(|id| match id {
+            ObjectId::Plant(x) => p.objects().plants.get(*x).is_none_or(|x| x.schematic.is_none()),
+            _ => false,
+        });
+        for id in ids {
             let Some(c) = code(id).filter(|c| !c.is_empty()) else { continue };
             let mut r = Record::new(true);
             put_object(&mut r, p, "", id);
@@ -572,9 +583,8 @@ fn put_deep(r: &mut Record, p: &Project, path: &str, v: &kxproject::Value) {
 
 /// The plant `code` of a device under `plant.`, and the company that takes each part of the work on the device: the
 /// device's own assignment, else the plant's.
-fn put_plant_of_device(r: &mut Record, p: &Project, code: &str, tag: &str) {
-    let code = code.trim().trim_start_matches('=');
-    let Some((id, plant)) = p.objects().plants.iter().find(|(_, x)| !code.is_empty() && x.code == code) else { return };
+fn put_plant_of_device(r: &mut Record, p: &Project, schematic: Option<kxproject::Id<kxproject::Schematic>>, code: &str, tag: &str) {
+    let Some((id, plant)) = p.plant_of(code, schematic).and_then(|id| Some((id, p.objects().plants.get(id)?))) else { return };
     put_object(r, p, "plant.", id.into());
     for s in Scope::ALL {
         if let Some(party) = plant.party_for(tag, *s) {

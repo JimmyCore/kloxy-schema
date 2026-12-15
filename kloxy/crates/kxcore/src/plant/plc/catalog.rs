@@ -41,15 +41,17 @@ impl Document {
         d.proj.stations.iter().flat_map(|st| st.uses.iter().map(move |u| (u.dp.clone(), format!("{} {}", st.module_tag(u.slot), u.channel)))).collect()
     }
 
-    /// The data points of the project file a channel of this schematic may carry: those of the plants of its cabinet,
-    /// every one when the schematic has no cabinet.
+    /// The data points a channel of this schematic may carry: its own without a project; in a project those of its
+    /// plants, and of the plants of the whole project in its cabinet (every one when the schematic has no cabinet).
     pub(crate) fn project_demands(&self) -> Vec<Demand> {
-        let Some(link) = self.project.as_ref() else { return Vec::new() };
-        let t = link.project.objects();
-        let cabinet = t.schematics.get(link.schematic).and_then(|s| s.cabinet);
+        let Some(project) = self.objects_project() else { return Vec::new() };
+        let schematic = self.project.as_ref().map(|l| l.schematic);
+        let t = project.objects();
+        let cabinet = schematic.and_then(|s| t.schematics.get(s)).and_then(|s| s.cabinet);
         let mut out = Vec::new();
         for (_, d) in t.data_points.iter() {
-            let Some(plant) = t.plants.get(d.plant).filter(|p| cabinet.is_none() || p.cabinet.is_none() || p.cabinet == cabinet) else { continue };
+            let ours = |p: &&kxproject::Plant| p.belongs_to(schematic) && (p.schematic.is_some() || cabinet.is_none() || p.cabinet.is_none() || p.cabinet == cabinet);
+            let Some(plant) = t.plants.get(d.plant).filter(ours) else { continue };
             let Some(class) = d.io.class() else { continue };
             let signal = Some(d.signal.trim()).filter(|s| !s.is_empty()).and_then(|s| kxplc::Signal::from_code(s).or_else(|| kxplc::Signal::parse_loose(s)));
             let class = kxplc::IoClass::parse(class.code()).expect("the four channel classes");
@@ -108,5 +110,7 @@ pub fn overview(w: &Workspace) -> PlcOverview {
         .filter(|n| w.doc.is_principle_sheet(*n) && w.doc.model(*n).is_some_and(|m| m.devices.iter().any(|d| kxsdk::library::plc::is_plc_symbol(&d.symbol_name))))
         .collect();
     on_principle.sort();
-    pv::overview(&w.doc.devices(), on_principle, &d, &demands(w), &cat, selection(w))
+    // the data points are known once the schematic has a project, its own data points or a plant model
+    let known = w.doc.project.is_some() || w.doc.objects_project().is_some_and(|p| !p.objects().data_points.is_empty()) || w.doc.plant_model().is_some_and(|p| !p.aggregates.is_empty());
+    pv::overview(&w.doc.devices(), on_principle, &d, &demands(w), known, &cat, selection(w))
 }

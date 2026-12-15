@@ -16,6 +16,8 @@ import { editorTarget } from "./listKinds";
 import { store, useUi } from "../state";
 import { cellKind, colWidths, copyText, findCells, inRange, keepRange, moveCursor, nextSort, objectsText, PROJECT_ROW_LISTS, rangeRefs, stepHit, touchText, visibleRows, wholeView, windowRows, type Range, type RowRef, type Sort } from "./gridLogic";
 import { blockMarks, cellKey, clear, devicesTouched, fillDown, grouped, paste, replace, toCells, typeIn, without, type Block, type Plan } from "./gridEdit";
+import { ObjectDialog } from "./ObjectDialog";
+import { oneObject } from "./objectForm";
 import "./lists.css";
 import "./grid.css";
 
@@ -58,6 +60,8 @@ export function ListGrid({ list, active, show }: { list: string; active: boolean
   const [ask, setAsk] = useState<Ask | null>(null);
   const [swap, setSwap] = useState<{ find: string; by: string } | null>(null);
   const [rename, setRename] = useState<{ row: RowRef; tag: string } | null>(null);
+  /** the project article or data point whose properties are open */
+  const [props, setProps] = useState<string | null>(null);
   /** a new row of the project file being typed: an article number, or aggregate and function of a data point */
   const [fresh, setFresh] = useState<{ text: string; function: PointFunction } | null>(null);
   const projectRows = PROJECT_ROW_LISTS.includes(list);
@@ -394,6 +398,8 @@ export function ListGrid({ list, active, show }: { list: string; active: boolean
   };
 
   const filtered = filters.some((f) => f.trim());
+  /** the one project article or data point the chosen rows show */
+  const chosenObject = data && range && projectRows ? oneObject(rangeRefs(data, shown, range)) : null;
   return (
     <div className="lg" role="tabpanel" aria-label={data?.title ?? "Liste"} style={active ? undefined : { display: "none" }}>
       <div className="lg-bar">
@@ -448,6 +454,15 @@ export function ListGrid({ list, active, show }: { list: string; active: boolean
             </button>
             <button type="button" className="sg-btn" disabled={busy || !range} title="Die gewählten Zeilen aus dem Projekt löschen" onClick={() => void deleteRows()}>
               <Trash size={13} /> Löschen
+            </button>
+            <button
+              type="button"
+              className="sg-btn"
+              disabled={busy || !chosenObject}
+              title="Alle Angaben der gewählten Zeile: Anlage, Schrank, Schlüssel des Datenpunkts, Signal, BACnet"
+              onClick={() => setProps(chosenObject)}
+            >
+              <PencilSimple size={13} /> Eigenschaften
             </button>
           </>
         )}
@@ -520,6 +535,7 @@ export function ListGrid({ list, active, show }: { list: string; active: boolean
           </button>
         </div>
       )}
+      {props && <ObjectDialog object={props} onClose={() => setProps(null)} onChanged={load} />}
       {rename && (
         <div className="lg-bar lg-swap">
           <input

@@ -53,7 +53,7 @@ impl Document {
     /// The register with the type data of the cables, so each cable knows all its cores.
     pub(crate) fn typed_devices(&self) -> Devices {
         let paths = default_paths();
-        lists::typed_cables(&self.devices(), lists::Sources { plant: self.kp.as_ref(), articles: &paths, project: None, channels: None })
+        lists::typed_cables(&self.devices(), lists::Sources { plant: self.kp.as_ref(), articles: &paths, project: None, channels: None, schematic: None })
     }
 
     /// The conductors the cores carry, assigned or at a core symbol.

@@ -88,6 +88,18 @@ impl Project {
         std::mem::replace(&mut self.folder.data.project.received, new.clone()) != new
     }
 
+    /// The project articles and data points of a schematic that belongs to no project, as the text of a project file;
+    /// empty while it has none.
+    pub fn own_objects(&self) -> &str {
+        &self.folder.data.objects
+    }
+
+    /// Sets the own objects (an empty text takes them away); returns whether that changed anything.
+    pub fn set_own_objects(&mut self, text: String) -> bool {
+        let new = if text.trim().is_empty() { String::new() } else { text };
+        std::mem::replace(&mut self.folder.data.objects, new.clone()) != new
+    }
+
     /// The PLC record of the project; `None` while it has none.
     pub fn plc(&self) -> Option<&kxmodel::PlcRecord> {
         self.folder.data.project.plc.as_ref()

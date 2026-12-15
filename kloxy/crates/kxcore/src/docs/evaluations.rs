@@ -75,8 +75,9 @@ impl Document {
         if self.session.is_none() {
             return self.model_records(def, paths);
         }
-        let (kp, project, channels) = (self.kp.clone(), self.project.as_ref().map(|l| l.project.clone()), self.channels_for(def));
-        let src = lists::Sources { plant: kp.as_ref(), articles: paths, project: project.as_ref(), channels: Some(&channels) };
+        let (kp, project, channels) = (self.kp.clone(), self.objects_project().map(|p| p.into_owned()), self.channels_for(def));
+        let schematic = self.project.as_ref().map(|l| l.schematic);
+        let src = lists::Sources { plant: kp.as_ref(), articles: paths, project: project.as_ref(), channels: Some(&channels), schematic };
         lists::records_of(self.session.as_mut().expect("checked above"), src, def)
     }
 
@@ -94,9 +95,10 @@ impl Document {
             return Err(ev::NOT_A_PROJECT.into());
         }
         let kp = self.kp.clone();
-        let project = self.project.as_ref().map(|l| l.project.clone());
+        let project = self.objects_project().map(|p| p.into_owned());
+        let schematic = self.project.as_ref().map(|l| l.schematic);
         let channels = self.channels_for(def);
-        let sources = lists::Sources { plant: kp.as_ref(), articles: paths, project: project.as_ref(), channels: Some(&channels) };
+        let sources = lists::Sources { plant: kp.as_ref(), articles: paths, project: project.as_ref(), channels: Some(&channels), schematic };
         let recs = match def.subject().map_err(|e| e.to_string())? {
             Subject::Device => {
                 let index = kxmodel::ProjectIndex::build(self.sheet_models().into_iter().map(|(_, n, m)| (n, m)).collect());
@@ -127,7 +129,16 @@ impl Document {
             }
             Subject::Terminal => lists::terminal_records(self.store().ok_or(ev::NOT_A_PROJECT)?, kxewf::session::listrows::TerminalOrder::Strip),
             Subject::SheetFunction => lists::sheet_function_records(self.store().ok_or(ev::NOT_A_PROJECT)?, &self.level_names().anlagen),
-            s @ (Subject::Object(_) | Subject::IssuedDoc | Subject::OfferPosition) => lists::project_subject_records(project.as_ref().ok_or(lists::NO_PROJECT_FILE)?, s)?,
+            // without a project only its own project articles are there
+            Subject::Object(k) if schematic.is_none() && k != kxproject::ObjectKind::ProjectArticle => return Err(lists::NO_PROJECT_FILE.into()),
+            s @ (Subject::Object(_) | Subject::IssuedDoc | Subject::OfferPosition) if schematic.is_some() || matches!(s, Subject::Object(_)) => {
+                let p = project.as_ref().ok_or(lists::NO_PROJECT_FILE)?;
+                let mut recs = lists::project_subject_records(p, s)?;
+                // project articles of a plant of another schematic are that schematic's
+                recs.retain(|r| r.object.is_none_or(|o| p.belongs_to(o, schematic)));
+                recs
+            }
+            Subject::IssuedDoc | Subject::OfferPosition => return Err(lists::NO_PROJECT_FILE.into()),
             other => return Err(format!("Listen über «{}» gibt es noch nicht.", other.label())),
         };
         Ok(lists::with_project_objects(def, sources, recs))

@@ -41,7 +41,7 @@ fn an_empty_plant_model_needs_no_channel() {
 fn the_overview_shows_stations_cards_and_used_channels_without_a_drawing() {
     let cat = Catalog::bundled();
     let d = Derived { proj: station(), ..Default::default() };
-    let o = overview(&kxmodel::Devices::default(), vec![], &d, &[], cat, None);
+    let o = overview(&kxmodel::Devices::default(), vec![], &d, &[], false, cat, None);
     assert_eq!(o.stations.len(), 1);
     let st = &o.stations[0];
     assert_eq!(st.tag, "-A1");

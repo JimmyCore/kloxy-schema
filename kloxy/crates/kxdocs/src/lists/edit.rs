@@ -41,10 +41,18 @@ pub enum ListField {
     AlarmClass,
     Bacnet,
     BacnetInstance,
+    /// the plant of a project article or data point, by its code
+    Plant,
+    /// the cabinet of a project article, by its name or place
+    Cabinet,
+    // the key of a data point: its aggregate, function and code (function letter and number, `S01`)
+    Aggregate,
+    Function,
+    PointCode,
 }
 
 /// The fields of an object of the project file a list writes, with their key in the catalog.
-const PROJECT_KEYS: [(ListField, &str); 8] = [
+const PROJECT_KEYS: [(ListField, &str); 13] = [
     (ListField::Quantity, "quantity"),
     (ListField::Unit, "unit"),
     (ListField::Text, "text"),
@@ -53,6 +61,11 @@ const PROJECT_KEYS: [(ListField, &str); 8] = [
     (ListField::AlarmClass, "alarm_class"),
     (ListField::Bacnet, "bacnet"),
     (ListField::BacnetInstance, "bacnet_instance"),
+    (ListField::Plant, "plant"),
+    (ListField::Cabinet, "cabinet"),
+    (ListField::Aggregate, "aggregate"),
+    (ListField::Function, "function"),
+    (ListField::PointCode, "code"),
 ];
 
 /// The fields of the cable's record with the key of their cable field.
@@ -94,6 +107,11 @@ impl ListField {
             ListField::AlarmClass => "Alarmklasse",
             ListField::Bacnet => "BACnet-Objekt",
             ListField::BacnetInstance => "BACnet-Instanz",
+            ListField::Plant => "Anlage",
+            ListField::Cabinet => "Schrank",
+            ListField::Aggregate => "Aggregat",
+            ListField::Function => "Funktion",
+            ListField::PointCode => "Datenpunkt",
         }
     }
 

@@ -57,7 +57,7 @@ fn a_list_over_plants_shows_their_trade_and_a_company_attribute() {
     let def = plants();
     assert!(li::problems(&def).is_empty(), "{:?}", li::problems(&def));
 
-    let pv = li::preview(&mut s, Sources { plant: None, articles: &paths, project: Some(&p), channels: None }, &def).unwrap();
+    let pv = li::preview(&mut s, Sources { plant: None, articles: &paths, project: Some(&p), channels: None, schematic: None }, &def).unwrap();
     assert!(pv.problems.is_empty(), "{:?}", pv.problems);
     assert_eq!(pv.data.rows, vec![vec!["=H12", "Heizgruppe Nord", "Heizung", "In Betrieb", "30.06.2028"], vec!["=H13", "Heizgruppe Süd", "Heizung", "Geplant", "–"]]);
     assert!(pv.filled.iter().any(|(path, n)| path == "attr.warranty_until" && *n == 1), "{:?}", pv.filled);
@@ -69,12 +69,12 @@ fn a_list_over_plants_shows_their_trade_and_a_company_attribute() {
     // an attribute the project does not define is flagged, the column stays
     let mut other = def.clone();
     other.columns[4].value = li::Value::Field("attr.service_contract".into());
-    let pv = li::preview(&mut s, Sources { plant: None, articles: &paths, project: Some(&p), channels: None }, &other).unwrap();
+    let pv = li::preview(&mut s, Sources { plant: None, articles: &paths, project: Some(&p), channels: None, schematic: None }, &other).unwrap();
     assert!(pv.problems.iter().any(|x| x.contains("attr.service_contract")), "{:?}", pv.problems);
     assert_eq!(pv.data.rows[0].len(), 5);
 
     // without a project file the list says why
-    let err = li::preview(&mut s, Sources { plant: None, articles: &paths, project: None, channels: None }, &def).unwrap_err();
+    let err = li::preview(&mut s, Sources { plant: None, articles: &paths, project: None, channels: None, schematic: None }, &def).unwrap_err();
     assert_eq!(err, li::NO_PROJECT_FILE);
 }
 
@@ -87,7 +87,7 @@ fn the_interface_list_shows_who_takes_the_work_on_each_device_and_has_the_rows_o
     let paths = ArtPaths { articles: None, catalog: t.join("Katalog"), company: t.path().to_path_buf() };
 
     // a device of the sample with a plant, from the device list
-    let devices = li::preview(&mut s, Sources { plant: None, articles: &paths, project: None, channels: None }, li::shipped_def("geraete").unwrap()).unwrap().data;
+    let devices = li::preview(&mut s, Sources { plant: None, articles: &paths, project: None, channels: None, schematic: None }, li::shipped_def("geraete").unwrap()).unwrap().data;
     let col = |h: &str| devices.headers.iter().position(|x| x == h).unwrap();
     let row = devices.rows.iter().find(|r| !r[col("Anlage")].trim_start_matches('=').is_empty()).expect("a device with a plant");
     let (code, tag) = (row[col("Anlage")].trim_start_matches('=').to_string(), row[col("Kennzeichen")].trim_start_matches('-').to_string());
@@ -116,7 +116,7 @@ fn the_interface_list_shows_who_takes_the_work_on_each_device_and_has_the_rows_o
 
     let def = li::presets().iter().find(|d| d.id == "schnittstellen").expect("the interface list");
     assert!(li::problems(def).is_empty(), "{:?}", li::problems(def));
-    let list = li::preview(&mut s, Sources { plant: None, articles: &paths, project: Some(&p), channels: None }, def).unwrap().data;
+    let list = li::preview(&mut s, Sources { plant: None, articles: &paths, project: Some(&p), channels: None, schematic: None }, def).unwrap().data;
     assert_eq!(list.rows.len(), devices.rows.len(), "one row per device, as the device list");
     let col = |h: &str| list.headers.iter().position(|x| x == h).unwrap();
     let get = |tag_of: &str| list.rows.iter().find(|r| r[col("Anlage")] == format!("={code}") && r[col("Kennzeichen")] == format!("-{tag_of}")).unwrap();

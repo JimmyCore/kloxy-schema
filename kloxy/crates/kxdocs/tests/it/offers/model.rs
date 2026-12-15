@@ -14,7 +14,7 @@ fn positions_come_from_the_devices_of_each_plant_and_a_sent_offer_shows_what_cha
     let mut s = Session::open(pr.path()).unwrap();
     let t = kxtest::Temp::new("kxdocs-offers");
     let paths = ArtPaths { articles: None, catalog: t.join("Katalog"), company: t.path().to_path_buf() };
-    let src0 = Sources { plant: None, articles: &paths, project: None, channels: None };
+    let src0 = Sources { plant: None, articles: &paths, project: None, channels: None, schematic: None };
 
     // the plants of the sample's devices with an article, from the device list
     let devices = li::preview(&mut s, src0, li::shipped_def("geraete").unwrap()).unwrap().data;
@@ -37,7 +37,7 @@ fn positions_come_from_the_devices_of_each_plant_and_a_sent_offer_shows_what_cha
     for c in &codes {
         p.apply(&Edit::Add(Object::Plant(Plant { code: c.clone(), ..Plant::default() }))).unwrap();
     }
-    let src = Sources { plant: None, articles: &paths, project: Some(&p), channels: None };
+    let src = Sources { plant: None, articles: &paths, project: Some(&p), channels: None, schematic: None };
     let (positions, _) = offers::from_model(&over, src, &p).unwrap();
     assert!(!positions.is_empty());
     assert!(positions.iter().all(|x| x.plant.is_some() && x.unit == "St" && matches!(&x.price, Price::Article { number, .. } if !number.is_empty())));
@@ -79,7 +79,7 @@ fn the_counts_of_an_offer_agree_with_the_rows_of_the_lists() {
     let mut s = Session::open(pr.path()).unwrap();
     let t = kxtest::Temp::new("kxdocs-offers-count");
     let paths = ArtPaths { articles: None, catalog: t.join("Katalog"), company: t.path().to_path_buf() };
-    let src = Sources { plant: None, articles: &paths, project: None, channels: None };
+    let src = Sources { plant: None, articles: &paths, project: None, channels: None, schematic: None };
     let rows = |s: &mut Session, id: &str| li::preview(s, src, li::shipped_def(id).unwrap()).unwrap().data.rows.len();
     let (devices, cables, terminals) = (rows(&mut s, "geraete"), rows(&mut s, "kabel"), rows(&mut s, "klemmen"));
     assert!(devices > 0 && terminals > 0);

@@ -20,6 +20,13 @@ export interface DeviationRow {
   received: string | null;
 }
 
+/** An own data point of the schematic the project file holds differently; the key goes back with the choice. */
+export interface OwnPointRow {
+  key: string;
+  schematic: string;
+  project: string | null;
+}
+
 export interface ProjectState {
   open: boolean;
   file: string | null;
@@ -27,6 +34,7 @@ export interface ProjectState {
   error: string | null;
   schematics: SchematicRow[];
   deviations: DeviationRow[];
+  own_points: OwnPointRow[];
   was_in_project: boolean;
   taken: number;
 }
@@ -36,7 +44,7 @@ export function fieldLabel(st: ProjectState | null): string {
   if (!st?.open) return "";
   if (st.error) return "Projekt nicht lesbar";
   if (!st.file) return "ohne Projekt";
-  const n = st.deviations.length;
+  const n = openChoices(st);
   return n === 0 ? st.name : `${st.name}: ${n === 1 ? "1 Abweichung" : `${n} Abweichungen`}`;
 }
 
@@ -50,11 +58,16 @@ export function fieldTip(st: ProjectState | null): string {
 
 /** The field needs attention: deviations, an unreadable project, or a lost one. */
 export function fieldWarns(st: ProjectState | null): boolean {
-  return !!st?.open && (!!st.error || st.deviations.length > 0 || (!st.file && st.was_in_project));
+  return !!st?.open && (!!st.error || openChoices(st) > 0 || (!st.file && st.was_in_project));
 }
 
-/** The project value of a deviation; a plant or place the project does not know yet says so. */
-export function projectValue(d: DeviationRow): string {
+/** What waits for the drafter's choice: deviations and own data points that differ from the project. */
+export function openChoices(st: ProjectState): number {
+  return st.deviations.length + st.own_points.length;
+}
+
+/** The project value of a deviation or an own data point; one the project does not know yet says so. */
+export function projectValue(d: { project: string | null }): string {
   return d.project ?? "fehlt im Projekt";
 }
 
