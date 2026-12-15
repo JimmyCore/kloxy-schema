@@ -22,6 +22,8 @@ pub fn records(s: &mut Session, src: Sources, def: &ListDef) -> Result<Vec<Recor
             let places = kxsdk::cabinet::sheet_places(s);
             li::device_records(&s.devices(), &s.index(), &places, src)
         }
+        // the sample has no controller with channel pins: the points are those of the project file
+        Subject::DataPoint => li::data_point_records(&[], src.plant),
         Subject::Cable => li::cable_records(&s.devices(), &s.index(), src),
         Subject::Terminal => li::terminal_records(&*s, kxewf::session::listrows::TerminalOrder::Strip),
         other => return Err(format!("Listen über «{}» gibt es noch nicht.", other.label())),
