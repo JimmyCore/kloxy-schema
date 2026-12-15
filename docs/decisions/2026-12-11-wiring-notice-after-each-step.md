@@ -1,6 +1,6 @@
 ---
 title: Show new wiring findings right after each step?
-status: open
+status: accepted
 ---
 
 ## Context
@@ -14,3 +14,7 @@ check.
 - After each step, show the findings the step added (status line, AI tool result); nothing is refused.
 - Keep them in the device check only.
 - Show them in the device check and as marks on the sheet, without a notice.
+
+## Decision
+
+After each step show the findings the step added (status line, AI tool result); nothing is refused. The device check stays as it is.

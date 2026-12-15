@@ -8,7 +8,7 @@ use crate::docs::projdata::{ai_origin, company_dir, path_allowed, path_guard};
 use crate::out::out;
 use crate::workspace::{Document, Workspace};
 use kxdocs::project::{self as pd, TransResult, TransTable};
-use kxewf::session::tables::Translation;
+use kxmodel::translation::Translation;
 use std::path::{Path, PathBuf};
 
 impl Workspace {

@@ -9,7 +9,7 @@ status: ready
 A project is more than its schematic: several plants of several trades, the companies involved, offers and orders,
 the device list, documents and their issue to others. Each fact is entered once, at the object that owns it, and
 everything else refers to that object by id ([one source per fact](../decisions/2026-12-10-one-source-per-fact.md)).
-A title block, a list column, an offer line or an export reads a field through the field catalog ([LIST-1](lists.md));
+A title block, a list column, an offer line or an export reads a field through the field catalog ([LIST-1](../archive/lists.md));
 renaming a company or a plant changes it everywhere, and deleting something that is still used is refused with what
 uses it.
 

@@ -1,6 +1,6 @@
 ---
 title: Files from outside are untrusted: safe readers, limits, foreign native code out of process
-status: open
+status: accepted
 ---
 
 ## Context
@@ -16,7 +16,7 @@ product lists, extensions of companies. A broken or crafted file must not crash 
    extensions and scripts in their sandbox (no files, no network unless granted).
 2. Handle problems as they come.
 
-## Recommendation
+## Decision
 
 Option 1, with fuzzing starting at the EWF and kloxy readers.
 

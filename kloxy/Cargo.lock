@@ -2497,6 +2497,7 @@ dependencies = [
  "kxkxp",
  "kxmodel",
  "kxplc",
+ "kxprint",
  "kxsdk",
  "kxtest",
  "serde",
@@ -2595,7 +2596,6 @@ name = "kxdocs"
 version = "0.1.0"
 dependencies = [
  "kxcatalog",
- "kxewf",
  "kxkxp",
  "kxmodel",
  "kxprint",
@@ -2647,7 +2647,6 @@ name = "kxplant"
 version = "0.1.0"
 dependencies = [
  "kxcatalog",
- "kxewf",
  "kxmodel",
  "kxplc",
  "kxsdk",

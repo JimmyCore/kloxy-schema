@@ -13,6 +13,34 @@ pub struct Article {
     pub fields: Vec<(String, String)>,
 }
 
+/// Reads all `*.txt` article files of a folder (tab separated, first row the column names, UTF-8 or MacRoman). A file
+/// that cannot be read or is over the limit is skipped.
+pub fn load_articles(dir: &std::path::Path) -> Vec<Article> {
+    let mut out = Vec::new();
+    let Ok(rd) = std::fs::read_dir(dir) else { return out };
+    let mut files: Vec<std::path::PathBuf> = rd.flatten().map(|e| e.path()).filter(|p| p.extension().map(|e| e.eq_ignore_ascii_case("txt")).unwrap_or(false)).collect();
+    files.sort();
+    for f in files {
+        let Ok(d) = crate::text::read_limited(&f) else { continue };
+        let t = crate::text::decode(&d);
+        let mut lines = t.split(['\n', '\r']).filter(|l| !l.trim().is_empty());
+        let Some(head) = lines.next() else { continue };
+        let cols: Vec<String> = head.split('\t').map(|s| s.trim().to_string()).collect();
+        let idx = |name: &str| cols.iter().position(|c| c == name);
+        let (gi, ti, ni, mi) = (idx("Gruppe"), idx("Typ"), idx("Bezeichnung"), idx("Hersteller"));
+        for l in lines {
+            let v: Vec<&str> = l.split('\t').collect();
+            let get = |i: Option<usize>| i.and_then(|i| v.get(i)).map(|s| s.trim().to_string()).unwrap_or_default();
+            let typ = get(ti);
+            if typ.is_empty() {
+                continue;
+            }
+            out.push(Article { group: get(gi), typ, name: get(ni), maker: get(mi), fields: cols.iter().cloned().zip(v.iter().map(|s| s.trim().to_string())).filter(|(_, x)| !x.is_empty()).collect() });
+        }
+    }
+    out
+}
+
 /// Article master entry (company catalog): price per piece, supplier, article number.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct PriceEntry {

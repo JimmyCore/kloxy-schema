@@ -28,7 +28,7 @@ impl Workspace {
         let form = self.doc.form_def_for(kxmodel::form::SheetType::Cabinet).map_err(|_| "Kein Formular gefunden (Ordner „Formulare“ neben den Symbolen).".to_string())?;
         let num = num.unwrap_or_else(|| self.doc.next_page_num());
         let title = title.map(str::trim).filter(|t| !t.is_empty()).unwrap_or("Schaltkasten").to_string();
-        let done = self.doc.edit(num, |s| kxsdk::cabinet::add_view(s, num, &form, &title, &ort, &sym))?;
+        let done = self.doc.edit(num, |s| kxadapter::ewf::add_view(s, num, &form, &title, &ort, &sym))?;
         self.view.clear_selection();
         let ch = self.doc.page_nums();
         Ok(self.doc.cab_out(cab::added_message(&ort, num, &done.value), ch, Some(num)))
@@ -75,7 +75,7 @@ impl Document {
     /// Rails and devices of a sheet in sheet points (for dragging with the mouse).
     pub fn cabinet_geometry(&mut self, page: i64) -> Vec<CabGeo> {
         let lookup = self.book.lookup();
-        self.with_store(|s| cab::geometry(s, page, &|id| lookup(id))).unwrap_or_default()
+        self.with_store(|s| cab::geometry(s, page, &|s, ort| kxadapter::ewf::draw(s, ort, &|id| lookup(id)).map(|d| d.1))).unwrap_or_default()
     }
 
     /// Places of the views, their rails and the places without a view.

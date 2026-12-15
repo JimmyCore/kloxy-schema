@@ -151,7 +151,7 @@ fn the_pdf_and_the_excel_file_have_the_rows_of_the_sheets() {
     let spec = d.table_spec();
     let area = *Form::of("", &kxewf::model::sheet(&kxewf::doc::Doc::parse(&form).unwrap())).list_areas.first().unwrap();
     let pages = layout(&spec, &area);
-    let pdf = li::table_pdf(&spec, &form, &li::PdfSheets { first: 200, ..Default::default() }).unwrap();
+    let pdf = kxadapter::ewf::table_pdf(&spec, &form, &kxadapter::ewf::PdfSheets { first: 200, ..Default::default() }).unwrap();
     assert!(pdf.starts_with(b"%PDF"));
     let text = String::from_utf8_lossy(&pdf);
     assert!(text.contains(&format!("/Count {}", pages.len())), "one PDF page per sheet");

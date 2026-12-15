@@ -10,7 +10,7 @@ branch: forms2
 
 A company makes its own sheet layouts (forms) in kloxy, saves them in its standard and says which sheet type uses
 which form. Nothing in a form is fixed text that should be data: every field in the title block is a typed field
-from the field catalog ([LIST-1](../plans/lists.md)), and changing a form on existing sheets is one proposal.
+from the field catalog ([LIST-1](lists.md)), and changing a form on existing sheets is one proposal.
 
 A form holds:
 

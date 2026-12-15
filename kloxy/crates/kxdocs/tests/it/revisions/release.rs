@@ -11,7 +11,7 @@ fn read_all(dir: &std::path::Path) -> Vec<(String, Vec<u8>)> {
 
 #[test]
 fn undo_puts_the_schema_files_and_the_old_state_back() {
-    let p = kxtest::Projekt::mehrzweckhalle("kxdocs-rel-undo");
+    let p = super::Schematic::new("kxdocs-rel-undo");
     let f = RevisionFolder::beside(p.path()).unwrap();
     f.start(p.path()).unwrap();
     let before = read_all(p.path());
@@ -27,7 +27,7 @@ fn undo_puts_the_schema_files_and_the_old_state_back() {
 
 #[test]
 fn an_interrupted_release_blocks_the_next_and_is_taken_back() {
-    let p = kxtest::Projekt::mehrzweckhalle("kxdocs-rel-crash");
+    let p = super::Schematic::new("kxdocs-rel-crash");
     let f = RevisionFolder::beside(p.path()).unwrap();
     f.start(p.path()).unwrap();
     f.begin("", None, None).unwrap();

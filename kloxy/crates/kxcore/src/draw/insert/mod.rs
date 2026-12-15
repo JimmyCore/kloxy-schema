@@ -45,10 +45,22 @@ impl Document {
 
     /// Break points "Verweis <" and "Verweis >": the roles, else the first fitting kind (own first).
     pub(crate) fn break_symbols(&mut self) -> Option<(Rc<SymbolFile>, Rc<SymbolFile>)> {
+        let (a, b) = self.break_paths()?;
+        Some((self.book.symbol(&a)?, self.book.symbol(&b)?))
+    }
+
+    /// [`Self::break_symbols`] as definitions.
+    pub(crate) fn break_definitions(&mut self) -> Option<(Rc<kxmodel::symbol::SymbolDefinition>, Rc<kxmodel::symbol::SymbolDefinition>)> {
+        let (a, b) = self.break_paths()?;
+        Some((self.book.definition(&a)?, self.book.definition(&b)?))
+    }
+
+    /// The files of the two break point symbols.
+    fn break_paths(&mut self) -> Option<(PathBuf, PathBuf)> {
         let by_role = (self.book.role("verweis.zurueck"), self.book.role("verweis.vor"));
         if let (Some(a), Some(b)) = by_role {
             if a.pins.len() == 1 && b.pins.len() == 1 {
-                return Some((self.book.symbol(&a.path)?, self.book.symbol(&b.path)?));
+                return Some((a.path.clone(), b.path.clone()));
             }
         }
         let idx = self.book.index();
@@ -60,7 +72,6 @@ impl Document {
             let c: Vec<_> = c.into_iter().map(|(_, s)| s).collect();
             c.iter().find(|s| s.frame[3] >= 8.0 && !s.name.contains("Kennz")).or(c.first()).map(|s| s.path.clone())
         };
-        let (a, b) = (pick("lAbb_prv")?, pick("lAbb_nxt")?);
-        Some((self.book.symbol(&a)?, self.book.symbol(&b)?))
+        Some((pick("lAbb_prv")?, pick("lAbb_nxt")?))
     }
 }

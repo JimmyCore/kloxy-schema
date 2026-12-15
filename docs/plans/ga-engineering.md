@@ -18,7 +18,7 @@ already built; details in [archive/entwicklungsplan-ga-engineering.md](../archiv
 
 | Id | Stage | Done when | Status |
 |---|---|---|---|
-| GA-1 | Foundation: project folder, one file per plant, aggregate types, AKS editor | a plant lives in the folder with its data points | unclear |
+| GA-1 | Foundation: project folder, one file per plant, aggregate types, AKS editor | a plant lives in the folder with its data points | dropped (plant folder, aggregate types and capture continue as GEN-1 to GEN-4 in [GEN](generation.md), see [generation scope](../decisions/2026-12-09-generation-scope.md)) |
 | GA-2 | Lists and Excel: project-wide data point list, column templates, Excel round trip, BACnet instances | the planner exports and re-imports the list | unclear |
 | GA-3 | Typicals and function description texts: function types with roles, parameters, text blocks | a function description chapter per plant is generated | dropped (continues as FUNC-1 to FUNC-5 in [FUNC](function-descriptions.md)) |
 | GA-4 | Principle diagram: pipes with media, flow arrows, data points at aggregates | a heating group drawn and linked to the electrical schematic | unclear |

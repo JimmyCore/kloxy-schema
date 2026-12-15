@@ -101,14 +101,14 @@ impl Workspace {
 
 impl Document {
     /// What the title block of the sheets of a list shows when they are written into this project now.
-    fn pdf_sheets(&mut self) -> li::PdfSheets {
+    fn pdf_sheets(&mut self) -> kxadapter::ewf::PdfSheets {
         let nums = self.page_nums();
         let (plant, place) = nums.last().map(|n| self.plant_and_place(*n)).unwrap_or_default();
         let (project, logo) = match &self.kloxy {
-            Some(k) => (k.project_texts().clone(), k.logo().and_then(kxadapter::ewf::logo_of)),
+            Some(k) => (k.project_texts().clone(), k.logo().cloned()),
             None => Default::default(),
         };
-        li::PdfSheets { first: self.next_page_num(), book: nums, plant, place, project, day: kxmodel::form::today(), logo }
+        kxadapter::ewf::PdfSheets { first: self.next_page_num(), book: nums, plant, place, project, day: kxmodel::form::today(), logo }
     }
 
     /// Writes a list as CSV (semicolon, UTF-8 with BOM, for Excel). Returns the number of data rows.
@@ -169,7 +169,7 @@ impl Document {
             form.map(Path::to_path_buf).or_else(|| self.form_for(SheetType::of(kxmodel::SheetKind::List, Some(kind)))).ok_or("Kein Formular gefunden (Ordner „Formulare“ neben den Symbolen).")?;
         let bytes = std::fs::read(&form).map_err(|e| format!("Das Formular {} lässt sich nicht lesen: {e}", form.display()))?;
         let area = kxsdk::standard::forms::FormExtras::load(&form)?.area_for(kind);
-        Ok((li::table_pages(&spec, &bytes, &self.pdf_sheets(), area)?, spec.rows.len()))
+        Ok((kxadapter::ewf::table_pages(&spec, &bytes, &self.pdf_sheets(), area)?, spec.rows.len()))
     }
 
     /// Table for a table sheet: `geraete`, `eingabe` or `bauteile`.
@@ -216,13 +216,13 @@ impl Document {
         li::overview_of(&li::OverviewSource { sheets, tables: &tables, needed: &|family| (family == "Pge").then_some(pages) })
     }
 
-    /// Possible templates for a list sheet of the family (see `kxdocs::lists::templates`). A KXS schema takes the look of
+    /// Possible templates for a list sheet of the family (see `kxadapter::ewf::templates`). A KXS schema takes the look of
     /// its list sheets from the form its company standard gives them: it has no templates to choose from.
     pub fn list_templates(&self, family: &str) -> Vec<PathBuf> {
         if self.kloxy.is_some() {
             return Vec::new();
         }
-        li::templates(self.path.as_deref(), &crate::docs::projdata::company_dir(), family)
+        kxadapter::ewf::templates(self.path.as_deref(), &crate::docs::projdata::company_dir(), family)
     }
 
     /// Rebuilds the rows of all list objects (bill of materials, terminal plan, cable list follow the project) and tells

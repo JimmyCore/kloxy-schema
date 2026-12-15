@@ -1,6 +1,6 @@
 ---
 title: A simple level of function descriptions without a function model
-status: open
+status: accepted
 ---
 
 ## Context
@@ -15,7 +15,7 @@ much more work to set up and to keep.
    company that wants more adds the function model later (FUNC-7, FUNC-8), and its blocks read the model's objects.
 2. **Function model only:** every description is generated from modes, interlocks and alarms as data.
 
-## Recommendation
+## Decision
 
 Option 1. The simple level is useful on day one and needs nothing but the typicals that exist; the function model
 is added per function type, not all at once.

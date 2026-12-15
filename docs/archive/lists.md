@@ -1,7 +1,8 @@
 ---
 id: LIST
 title: Lists defined by the company, edited like a spreadsheet
-status: active
+status: archived
+summary: Lists defined by the company and edited like a spreadsheet (LIST): list definitions, grid editing, cables and cores, project articles and data points per schematic plant; done.
 branch: cables
 ---
 

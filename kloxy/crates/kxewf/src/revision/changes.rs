@@ -7,45 +7,7 @@ use crate::raw::Record;
 use crate::session::Session;
 use std::collections::HashMap;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub enum ChangeKind {
-    New,
-    Changed,
-    Moved,
-    Removed,
-    PageNew,
-    PageRemoved,
-}
-
-impl ChangeKind {
-    pub fn label(self) -> &'static str {
-        match self {
-            ChangeKind::New => "neu",
-            ChangeKind::Changed => "geändert",
-            ChangeKind::Moved => "verschoben",
-            ChangeKind::Removed => "entfallen",
-            ChangeKind::PageNew => "Blatt neu",
-            ChangeKind::PageRemoved => "Blatt entfallen",
-        }
-    }
-}
-
-/// One detected difference.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Change {
-    pub page: i64,
-    pub kind: ChangeKind,
-    pub what: String,
-    /// stable id for overrides (page, kind, device or place)
-    pub key: String,
-    /// area in the new state / in the old state (x0, y0, x1, y1)
-    pub new_box: Option<[f64; 4]>,
-    pub old_box: Option<[f64; 4]>,
-    /// objects (ids in the new / old page) that make up the change,
-    /// for colouring the real lines and symbols
-    pub new_objs: Vec<kxmodel::ElementId>,
-    pub old_objs: Vec<kxmodel::ElementId>,
-}
+pub use kxmodel::revision::{Change, ChangeKind};
 
 impl Session {
     /// Differences between the open schema (in memory) and an older state

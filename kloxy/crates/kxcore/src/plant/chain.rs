@@ -24,7 +24,6 @@ use crate::base::args::{get, parse_args};
 use crate::commands::CommandOut;
 use crate::out::out;
 use crate::workspace::Workspace;
-use kxewf::library::SymbolFile;
 use kxmodel::edit::EditError;
 use kxmodel::P;
 use kxplant::chain::{self as ch, ChainSrc};
@@ -182,8 +181,8 @@ impl Workspace {
         let what = if src.aks.is_empty() { String::new() } else { format!("{} ", src.aks) };
         let plc = if src.plc {
             // the box symbols are looked up before the edit: it holds the document
-            let boxes: Vec<(&str, Rc<SymbolFile>)> =
-                kxsdk::library::plc::BOXES.iter().filter_map(|id| self.doc.book.find(id).and_then(|info| self.doc.book.symbol(&info.path)).map(|f| (*id, f))).collect();
+            let boxes: Vec<(&str, Rc<kxmodel::symbol::SymbolDefinition>)> =
+                kxsdk::library::plc::BOXES.iter().filter_map(|id| self.doc.book.find(id).and_then(|info| self.doc.book.definition(&info.path)).map(|f| (*id, f))).collect();
             let nat = super::plc::native(self).unwrap_or_default();
             self.doc
                 .edit_plant(page, true, |s, _| {

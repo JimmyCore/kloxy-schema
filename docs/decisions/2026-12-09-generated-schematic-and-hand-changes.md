@@ -1,6 +1,6 @@
 ---
 title: How a generated schematic treats hand changes
-status: open
+status: accepted
 ---
 
 ## Context
@@ -22,7 +22,7 @@ power) must not destroy that work, and the planner must not be afraid to regener
   and the current state: what only the generator changed is updated, what only the planner changed stays, what both
   changed stays as it is and is reported; deleted by hand stays deleted. The result is a proposal.
 
-## Recommendation
+## Decision
 
 Three-way comparison by origin. It is the same idea as the AI proposal beside the user's work (deltas by id, merge
 of own changes only), so it reuses `Delta`, merge and the proposal. A "Zurücksetzen" per object or plant brings back

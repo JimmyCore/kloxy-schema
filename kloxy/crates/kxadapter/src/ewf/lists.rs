@@ -1,4 +1,4 @@
-//! A list as PDF: the sheets of its table on the form, laid out as the table sheets of the project are.
+//! A list as PDF: the sheets of its table on an EWF form, laid out as the table sheets of the project are.
 
 use kxewf::doc::Doc;
 use kxewf::formdef::{field_updates, form_prims_with_logo};
@@ -21,7 +21,7 @@ pub struct PdfSheets {
     /// the day, `yyyy-mm-dd`
     pub day: String,
     /// the logo the sheets show
-    pub logo: Option<kxewf::session::Logo>,
+    pub logo: Option<kxkxp::file::LogoRec>,
 }
 
 /// The sheets of `spec` on the form `form` (the bytes of an EWF form), as the pages of a PDF: the frame and title block of
@@ -39,6 +39,7 @@ pub fn table_pages(spec: &TableSpec, form: &[u8], at: &PdfSheets, area: Option<L
         None => *Form::of("", &kxewf::model::sheet(&doc)).list_areas.first().ok_or("Das Formular hat keine Fläche für Listen.")?,
     };
     let paper = doc.header().paper;
+    let logo = at.logo.as_ref().and_then(super::logo_of);
     let pages = layout(spec, &area);
     let mut numbers = at.book.clone();
     numbers.extend((0..pages.len() as i64).map(|k| at.first + k));
@@ -50,7 +51,7 @@ pub fn table_pages(spec: &TableSpec, form: &[u8], at: &PdfSheets, area: Option<L
         let number = at.first + k as i64;
         let facts = SheetFacts { number, title: page.title.clone(), plant: at.plant.clone(), place: at.place.clone(), index: "-".into(), created: at.day.clone() };
         let texts = field_updates(&doc, number, Some(&facts), &book);
-        let mut items: Vec<Item> = form_prims_with_logo(form, &texts, at.logo.as_ref()).map_err(|e| unreadable(&e))?.into_iter().flatten().map(|prim| Item { prim, obj: None }).collect();
+        let mut items: Vec<Item> = form_prims_with_logo(form, &texts, logo.as_ref()).map_err(|e| unreadable(&e))?.into_iter().flatten().map(|prim| Item { prim, obj: None }).collect();
         items.extend(prims(page));
         out.push(PdfPage { width: paper[2], height: paper[3], items });
     }

@@ -10,7 +10,7 @@ A typical turns one aggregate, plant or cabinet part of the engineering model in
 four kinds, each in its own format: kits under the rails, field feeders, electrical typicals and principle typicals,
 and unit chains. Companies must be able to make their own without a developer, and the generator must stay
 deterministic. Lists and title blocks already read project data through the field catalog by path
-([LIST](../plans/lists.md), [PRJ](../plans/project.md)).
+([LIST](../archive/lists.md), [PRJ](../plans/project.md)).
 
 ## Decision
 

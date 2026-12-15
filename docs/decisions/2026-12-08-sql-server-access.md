@@ -1,6 +1,6 @@
 ---
 title: How the SQL Server adapter talks to the database
-status: open
+status: accepted
 ---
 
 ## Context
@@ -14,7 +14,7 @@ anyway.
 - **ODBC (`odbc-api`) with Microsoft's ODBC driver:** official Microsoft driver, needs it installed on every machine.
 - **A commercial ORM with SQL Server support:** more abstraction, licence cost and a dependency on one vendor.
 
-## Recommendation
+## Decision
 No ORM: a small query layer built from the configured mapping, on tiberius-ng, inside the adapter crate. Decide with
 a spike at the start of DATA-4 (authentication, Unicode, connection loss) against a real SQL Server.
 

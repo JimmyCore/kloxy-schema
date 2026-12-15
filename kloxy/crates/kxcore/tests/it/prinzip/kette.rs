@@ -3,7 +3,7 @@
 
 use super::{add_sheet, field, place_symbol};
 use kxcore::{exec, exec_arg, InputEv, Tool, Workspace};
-use kxewf::session::plcnative::NatChannel;
+use kxmodel::plcnative::NatChannel;
 use kxmodel::{Class, Field, FieldKind, PlacementId};
 
 /// The sensor KTB002 of the HLK library.

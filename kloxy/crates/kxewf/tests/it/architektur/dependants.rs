@@ -4,7 +4,7 @@
 use std::path::{Path, PathBuf};
 
 /// Most crates with `kxewf` in their `Cargo.toml` (normal, dev and build dependencies), the format crate itself aside.
-const LIMIT: usize = 5;
+const LIMIT: usize = 3;
 
 /// The `Cargo.toml` of every crate beside `kxewf` and of the app.
 fn manifests() -> Vec<PathBuf> {
