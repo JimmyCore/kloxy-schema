@@ -2679,9 +2679,7 @@ dependencies = [
 name = "kxrender"
 version = "0.1.0"
 dependencies = [
- "kxewf",
  "kxmodel",
- "kxtest",
 ]
 
 [[package]]

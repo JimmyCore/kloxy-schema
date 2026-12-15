@@ -10,26 +10,8 @@
 //! - 2 placeholder: rectangle (f32 4), label
 //! - 3 image: rectangle (f32 4), width, height (u32), RGBA
 
-use kxewf::doc::PageHeader;
-use kxewf::draw::{doc_items, doc_items_with, Color, Fill, Item, Prim};
-use kxewf::library::Article;
-use kxewf::session::Session;
-use std::sync::Arc;
-
-/// The draw list of page `num`. List pages draw the project lists with the article data (pictures and sizes of the
-/// cabinet view) from `articles`, which is only called for them, and the symbol libraries of the session.
-pub fn page_items(s: &Session, num: i64, articles: impl FnOnce() -> Arc<Vec<Article>>) -> Vec<Item> {
-    let Some(d) = s.doc(num) else { return vec![] };
-    let lists = s.model(num).is_some_and(|m| !m.tables.is_empty());
-    match s.project() {
-        Some(p) if lists => {
-            let arts = articles();
-            let lookup = |id: &str| s.symbol_lookup.as_ref().and_then(|f| f(id));
-            doc_items_with(d, &s.logos(), &kxewf::lists::ProjectLists::new(p, &arts).with_symbols(&lookup))
-        }
-        _ => doc_items(d, &s.logos()),
-    }
-}
+use kxmodel::draw::{Color, Fill, Item, Prim};
+use kxmodel::PageHeader;
 
 /// The encoded picture of page `num`: its draw list plus `hints`, which only the screen shows (not the PDF).
 pub fn page_picture(header: &PageHeader, items: &[Item], hints: Vec<Item>) -> Vec<u8> {
@@ -75,7 +57,7 @@ pub fn encode_page(h: &PageHeader, items: &[Item]) -> Vec<u8> {
     w.f(h.grid);
     w.u32(items.len() as u32);
     for it in items {
-        let obj = it.obj.map(|o| kxewf::model::handle(o) as i32).unwrap_or(-1);
+        let obj = it.obj.map(|o| o.as_u32() as i32).unwrap_or(-1);
         match &it.prim {
             Prim::Path { pts, closed, stroke, fill } => {
                 w.u8(0);
