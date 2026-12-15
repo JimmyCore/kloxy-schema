@@ -107,7 +107,6 @@ impl CompanyProfile {
         let lines: Vec<String> = self.logo_lines.iter().filter(|l| !l.trim().is_empty()).cloned().collect();
         Ok((!lines.is_empty()).then_some(Logo::Text(TextLogo { lines, size: self.logo_size, bold: self.logo_bold })))
     }
-
 }
 
 /// Default company folder: `%APPDATA%\kloxy\Firma`.
@@ -177,5 +176,4 @@ mod tests {
         let d = default_dir();
         assert!(d.ends_with("Firma"), "{d:?}");
     }
-
 }

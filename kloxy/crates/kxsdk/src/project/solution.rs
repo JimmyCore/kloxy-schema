@@ -135,7 +135,6 @@ impl Shown {
         }
         out
     }
-
 }
 
 /// The facts as the schematic shows them: the attributes and names of the sidecar (a header text as the schematic

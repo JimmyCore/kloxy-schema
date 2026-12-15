@@ -318,7 +318,6 @@ impl KProject {
         std::fs::write(&tmp, d)?;
         std::fs::rename(&tmp, path)
     }
-
 }
 
 /// The attributes a project starts with: its three header texts, the customer, and the fields of the form that are

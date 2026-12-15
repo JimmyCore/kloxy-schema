@@ -3,13 +3,13 @@
 //! file of the EWF project (or a picture on its pages); the rest lives in the sidecar `<name>.kx.json`, the on or off of
 //! the path rule also in the header of the main file.
 
+use super::companions::schema_path;
 use kxewf::session::{canonical_png, Logo, Session, TextLogo};
 use kxkxp::file::{AttributeRec, FieldRec, Levels, LogoRec, PathTags, ReceivedFact, ReceivedRec, ReceivedValue};
 use kxkxp::store::Project;
 use kxmodel::edit::{Book, EditError};
 use kxmodel::pipeline::CheckHistory;
 use kxmodel::{DeviceId, Devices, PlacementId};
-use super::companions::schema_path;
 use kxsdk::project::sidecar::{default_attributes, sidecar_path, Attribute, KProject, Target};
 use kxsdk::project::solution::{Fact, Received};
 use kxsdk::sync::{IdMap, Refusal};
