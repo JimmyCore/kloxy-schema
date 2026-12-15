@@ -25,7 +25,7 @@ export function showWorkspace(w: Workspace) {
   // reset simulation and marks; a released schematic asks whether a revision begins
   void afterOpen();
   // sheets changed in MacSchema and in kloxy: one choice per sheet
-  if (w.twin_conflicts > 0) store.set({ dialog: "choose", choice: { title: "In MacSchema und in kloxy geändert", cmd: "twin.resolve", kind: "twin", again: true } });
+  if (w.twin_conflicts > 0) store.set({ dialog: "choose", choice: { title: "In MacSchema und in KXS geändert", cmd: "twin.resolve", kind: "twin", again: true } });
 }
 
 /** Takes over the sheet list after a sheet change (new, moved, removed, undo) and jumps to `goto`. */
@@ -71,7 +71,7 @@ export async function openDocument() {
   }
 }
 
-/** "In kloxy umwandeln": the core writes the `.kxs` next to the project, then it opens like any other schematic. */
+/** "In KXS umwandeln": the core writes the `.kxs` next to the project, then it opens like any other schematic. */
 export async function convertToKloxy() {
   try {
     const r = await core.toKloxy();

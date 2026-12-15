@@ -229,7 +229,7 @@ pub async fn new_project(
 ) -> Result<WorkspaceInfo, String> {
     let format = match format.as_deref() {
         None | Some("") => kxcore::pages::ProjectFormat::Ewf,
-        Some(f) => kxcore::pages::ProjectFormat::parse(f).ok_or_else(|| format!("Das Format „{f}“ gibt es nicht (ewf oder kloxy)."))?,
+        Some(f) => kxcore::pages::ProjectFormat::parse(f).ok_or_else(|| format!("Das Format „{f}“ gibt es nicht (EWF oder KXS)."))?,
     };
     core.call_r(move |c| {
         // an open AI proposal or a running AI request belongs to the old schematic: do not switch even with "verwerfen"

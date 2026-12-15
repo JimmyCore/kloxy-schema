@@ -190,10 +190,10 @@ fn the_converted_company_folder_gives_the_same_sheets_as_before() {
 
     // a second run leaves what is there
     let again = exec(&mut before, "tpl.convert");
-    assert!(again.message.contains("0 Blattvorlage(n) umgewandelt") && again.message.contains("4 schon im kloxy-Format"), "{}", again.message);
+    assert!(again.message.contains("0 Blattvorlage(n) umgewandelt") && again.message.contains("4 schon im KXS-Format"), "{}", again.message);
     // works without a schematic
     let mut none = Workspace::default();
-    assert!(exec(&mut none, "tpl.convert").message.contains("schon im kloxy-Format"));
+    assert!(exec(&mut none, "tpl.convert").message.contains("schon im KXS-Format"));
 }
 
 #[test]

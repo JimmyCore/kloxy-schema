@@ -69,7 +69,7 @@ export function NewProject() {
       <Row label="Format">
         <select className="sg-input" value={format} onChange={(e) => setFormat(e.target.value)} aria-label="Format">
           <option value="ewf">EWF</option>
-          <option value="kloxy">kloxy</option>
+          <option value="kloxy">KXS</option>
         </select>
       </Row>
       <Row label="Titel"><input className="sg-input" value={title} onChange={(e) => setTitle(e.target.value)} aria-label="Titel" /></Row>

@@ -246,7 +246,7 @@ catalogue! {
     WireContacts { Devices, "Kontakte", "Ein Anschluss ist gezeichnet, den der Typ des Geräts nicht hat", Warning, Project, ("Prüfläufe nach EPLAN", "Mehr Kontakte als der Artikel hat", EPLAN), None },
     WireOverload { Devices, "Überlast", "Eine Einspeisung oder Sicherung speist mehr, als sie leisten kann", Warning, Project, ("kloxy", "Gerätetyp: Nennstrom der Einspeisung oder Sicherung", Source::Own("Anschlussdaten des Artikels")), None },
     DevSeat { Devices, "Steckplatz", "Karten in Steckplätzen passen zur Station", Error, Project, ("kloxy", "Station: Karte im Steckplatz", Source::Own("Steckplätze der Station")), None },
-    TwinOnlyHere { Devices, "Nur in kloxy", "Ein Attribut, das das EWF-Schema eines Zwillings nicht behält", Info, Project, ("kloxy", "Zwilling: was das EWF-Format nicht speichert", Source::Own("Verlust beim Zurückschreiben")), None },
+    TwinOnlyHere { Devices, "Nur in KXS", "Ein Attribut, das das EWF-Schema eines Zwillings nicht behält", Info, Project, ("kloxy", "Zwilling: was das EWF-Format nicht speichert", Source::Own("Verlust beim Zurückschreiben")), None },
     TwinDiffers { Devices, "Anders im EWF-Schema", "Ein Wert unterscheidet sich im EWF-Schema des Zwillings", Info, Project, ("kloxy", "Zwilling: gleiche Werte in beiden Formaten", Source::Own("Verlust beim Zurückschreiben")), None },
     TwinRefused { Devices, "Vom EWF-Schema abgelehnt", "Das EWF-Schema des Zwillings nimmt einen Wert nicht an", Info, Project, ("kloxy", "Zwilling: was das EWF-Format ablehnt", Source::Own("Verlust beim Zurückschreiben")), None },
 }

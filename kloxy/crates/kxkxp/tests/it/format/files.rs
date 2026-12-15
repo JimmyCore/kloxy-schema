@@ -107,7 +107,7 @@ fn a_folder_of_another_format_or_a_broken_line_is_refused_with_the_place() {
     let d = Dir::new("refused");
     std::fs::write(d.path().join("project.json"), r#"{"format":"ewf","version":1,"name":"x","next_sheet":1,"next_placement":1,"next_device":1,"next_potential":1,"sheets":[]}"#).unwrap();
     let e = Folder::open(d.path()).err().unwrap().to_string();
-    assert!(e.starts_with("Kein kloxy-Schema"), "{e}");
+    assert!(e.starts_with("Kein KXS-Schema"), "{e}");
 
     let mut f = Folder::create(d.path(), project());
     f.put_sheet(sheet(1, 101));

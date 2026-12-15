@@ -413,5 +413,5 @@ fn where_both_sides_ran_since_the_last_sync_the_twin_keeps_its_own_history() {
 
     let again = open_as(p.path(), true);
     assert_eq!(again.doc.check_runs(), own, "the twin keeps its own history");
-    assert!(again.info().notice.is_some_and(|n| n.contains("Die Prüfberichte wurden in beiden Projekten geändert")));
+    assert!(again.info().notice.is_some_and(|n| n.contains("Die Prüfberichte wurden in beiden Schemas geändert")));
 }

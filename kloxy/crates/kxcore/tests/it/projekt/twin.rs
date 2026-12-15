@@ -275,7 +275,7 @@ fn a_logo_set_in_macschema_and_in_kloxy_stays_the_one_of_kloxy_and_is_named() {
     logo_in_macschema(p.path(), "Ewf AG");
     let w = Workspace::open(p.path());
     let notice = w.info().notice.expect("a notice");
-    assert!(notice.contains("Das Logo wurde in beiden Projekten geändert"), "{notice}");
+    assert!(notice.contains("Das Logo wurde in beiden Schemas geändert"), "{notice}");
     assert!(matches!(w.doc.kloxy.as_ref().unwrap().logo(), Some(kxkxp::file::LogoRec::Text { lines, .. }) if lines == &["Kloxy AG"]));
 }
 
@@ -341,7 +341,7 @@ fn a_path_rule_changed_in_macschema_and_in_kloxy_stays_the_one_of_kloxy_and_is_n
     settings_in_macschema(p.path());
     let w = Workspace::open(p.path());
     let notice = w.info().notice.expect("a notice");
-    assert!(notice.contains("Die Regel der Kennzeichnung nach Pfad wurde in beiden Projekten geändert"), "{notice}");
+    assert!(notice.contains("Die Regel der Kennzeichnung nach Pfad wurde in beiden Schemas geändert"), "{notice}");
     assert!(w.doc.kloxy.as_ref().unwrap().path_settings().is_some_and(|r| !r.off && r.reorder));
 }
 
@@ -412,12 +412,12 @@ fn what_ewf_cannot_keep_shows_in_the_device_check_with_its_element() {
     let p = kxtest::Projekt::mehrzweckhalle("twin-loss-check");
     let mut w = Workspace::open(p.path());
     let before = w.doc.device_check().unwrap();
-    assert!(!before.items.iter().any(|f| f.rule == "Nur in kloxy"), "{:?}", before.items);
+    assert!(!before.items.iter().any(|f| f.rule == "Nur in KXS"), "{:?}", before.items);
     let term = w.doc.kloxy.as_mut().unwrap().folder.data.placements.iter_mut().find(|x| x.terminal.is_some()).expect("a terminal");
     term.terminal = Some(kxkxp::file::Known { value: kxkxp::file::TerminalKind::Fuse, origin: kxkxp::file::Origin::Set });
     let snap = snapshot(p.path());
     let found = w.doc.device_check().unwrap();
-    let f: Vec<_> = found.items.iter().filter(|f| f.rule == "Nur in kloxy").collect();
+    let f: Vec<_> = found.items.iter().filter(|f| f.rule == "Nur in KXS").collect();
     assert_eq!(f.len(), 1, "{:?}", found.items);
     assert!(f[0].page > 0 && f[0].objs.len() == 1 && f[0].severity == "hinweis", "{:?}", f[0]);
     assert_eq!(changed(&snap, &snapshot(p.path())), Vec::<String>::new(), "checking writes nothing");

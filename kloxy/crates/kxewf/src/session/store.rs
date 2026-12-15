@@ -443,13 +443,13 @@ impl Book for Session {
 }
 
 /// Why an EWF project refuses a cable without a sheet.
-pub const EWF_CORES: &str = "In EWF-Schemas zeigt ein Adersymbol auf dem Leiter, welche Ader ihn führt: die Ader als Angabe am Leiter geht nur in kloxy-Schemas.";
+pub const EWF_CORES: &str = "In EWF-Schemas zeigt ein Adersymbol auf dem Leiter, welche Ader ihn führt: die Ader als Angabe am Leiter geht nur in KXS-Schemas.";
 
 /// Why an EWF project refuses the colour of a conductor.
 pub const EWF_CONDUCTOR_COLORS: &str =
-    "In EWF-Schemas hat ein Leiter nur die Strichfarbe der Zeichnung: die gewählte Leiterfarbe als Angabe am Leiter geht nur in kloxy-Schemas. Die Ader eines Kabels lässt sich einfärben.";
+    "In EWF-Schemas hat ein Leiter nur die Strichfarbe der Zeichnung: die gewählte Leiterfarbe als Angabe am Leiter geht nur in KXS-Schemas. Die Ader eines Kabels lässt sich einfärben.";
 
-pub const EWF_CABLES: &str = "In EWF-Schemas steht ein Kabel als Kabelsymbol auf einem Blatt: Kabel in der Liste anlegen, ändern oder löschen geht nur in kloxy-Schemas.";
+pub const EWF_CABLES: &str = "In EWF-Schemas steht ein Kabel als Kabelsymbol auf einem Blatt: Kabel in der Liste anlegen, ändern oder löschen geht nur in KXS-Schemas.";
 
 /// Undo steps of a session are its transactions (the state before, light) and the deltas between them.
 impl History for Session {

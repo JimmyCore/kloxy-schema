@@ -284,7 +284,7 @@ impl Document {
     /// whether the rows suffice. If nothing changes, no undo step stays.
     pub fn list_rebuild(&mut self) -> Result<(usize, ListOverview), String> {
         if self.kloxy.is_some() {
-            return Err("Die Listenblätter eines kloxy-Schemas folgen dem Projekt nicht von selbst: die Liste noch einmal auf ein Blatt schreiben ersetzt das Blatt.".into());
+            return Err("Die Listenblätter eines KXS-Schemas folgen dem Projekt nicht von selbst: die Liste noch einmal auf ein Blatt schreiben ersetzt das Blatt.".into());
         }
         if self.session.as_ref().map(|s| s.project().is_none()).unwrap_or(true) {
             return Err("Listen gibt es nur in einem Schema, nicht im Einzelblatt.".into());

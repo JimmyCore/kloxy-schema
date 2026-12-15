@@ -686,6 +686,6 @@ pub fn write_kxs_with(s: &mut Session, kp: Option<&kxsdk::project::sidecar::KPro
     for sheet in c.sheets {
         folder.put_sheet(sheet);
     }
-    folder.save().map_err(|e| format!("Das kloxy-Schema liess sich nicht schreiben: {e}"))?;
+    folder.save().map_err(|e| format!("Das KXS-Schema liess sich nicht schreiben: {e}"))?;
     Ok(c.report)
 }

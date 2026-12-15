@@ -163,7 +163,7 @@ fn the_kinds_of_each_check_are_rules_of_its_group_with_the_labels_the_lists_show
     }
     let seat_and_twin = [
         (RuleId::DevSeat, "Steckplatz", Severity::Error),
-        (RuleId::TwinOnlyHere, "Nur in kloxy", Severity::Info),
+        (RuleId::TwinOnlyHere, "Nur in KXS", Severity::Info),
         (RuleId::TwinDiffers, "Anders im EWF-Schema", Severity::Info),
         (RuleId::TwinRefused, "Vom EWF-Schema abgelehnt", Severity::Info),
     ];

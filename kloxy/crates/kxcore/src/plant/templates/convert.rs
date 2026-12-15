@@ -64,7 +64,7 @@ fn report(c: &Converted) -> String {
     }
     let mut parts = vec![format!("{} Blattvorlage(n) umgewandelt", c.done.len())];
     if !c.kept.is_empty() {
-        parts.push(format!("{} schon im kloxy-Format", c.kept.len()));
+        parts.push(format!("{} schon im KXS-Format", c.kept.len()));
     }
     if !c.failed.is_empty() {
         let list: Vec<String> = c.failed.iter().map(|(n, e)| format!("{n}: {e}")).collect();

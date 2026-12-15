@@ -214,8 +214,8 @@ switch!(
     sheet.work_on_kloxy,
     Experte,
     true,
-    "EWF-Schemas als kloxy-Zwilling öffnen",
-    "Ein EWF-Schema öffnet als kloxy-Schema neben ihm; Speichern schreibt das EWF-Schema zurück",
+    "EWF-Schemas als KXS-Zwilling öffnen",
+    "Ein EWF-Schema öffnet als KXS-Schema neben ihm; Speichern schreibt das EWF-Schema zurück",
     ["Zwilling", "Twin", "kloxy"],
     ["kloxy", "mitkloxy"]
 );

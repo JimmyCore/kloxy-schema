@@ -56,7 +56,7 @@ impl SheetTemplate {
         crate::io::check_text(text, "Vorlage")?;
         let t: SheetTemplate = serde_json::from_str(text).map_err(|e| format!("Die Vorlage ist nicht lesbar: {e}"))?;
         if t.format != FORMAT {
-            return Err("Die Datei ist keine kloxy-Blattvorlage.".into());
+            return Err("Die Datei ist keine KXS-Blattvorlage.".into());
         }
         if t.version > VERSION {
             return Err(format!("Die Vorlage hat die Version {}, dieses Programm liest bis Version {VERSION}.", t.version));
@@ -95,7 +95,7 @@ mod tests {
         assert_eq!(SheetTemplate::from_text(&t.to_text()), Ok(t.clone()));
         assert!(SheetTemplate::from_text("no").is_err());
         let other = t.to_text().replace(FORMAT, "kloxy");
-        assert!(SheetTemplate::from_text(&other).unwrap_err().contains("keine kloxy-Blattvorlage"));
+        assert!(SheetTemplate::from_text(&other).unwrap_err().contains("keine KXS-Blattvorlage"));
         let newer = t.to_text().replace("\"version\": 1", "\"version\": 9");
         assert!(SheetTemplate::from_text(&newer).unwrap_err().contains("Version 9"));
     }

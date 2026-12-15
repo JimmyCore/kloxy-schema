@@ -172,7 +172,7 @@ export interface Workspace {
   error: string | null;
   /** was zum Öffnen zu sagen ist, kein Fehler (z. B. das EWF-Schema wurde ausserhalb geändert) */
   notice: string | null;
-  /** Blätter, die in MacSchema und in kloxy geändert wurden und auf eine Wahl warten (`twin.resolve`) */
+  /** Blätter, die in MacSchema und in KXS geändert wurden und auf eine Wahl warten (`twin.resolve`) */
   twin_conflicts: number;
   flags: Flags;
 }

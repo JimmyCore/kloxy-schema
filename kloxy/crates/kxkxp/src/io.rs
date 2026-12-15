@@ -38,7 +38,7 @@ impl std::fmt::Display for ReadError {
         match self {
             ReadError::Io(file, e) => write!(f, "{file} lässt sich nicht lesen: {e}"),
             ReadError::Bad(file, line, what) => write!(f, "{file}, Zeile {line}: {what}"),
-            ReadError::NotKloxy(what) => write!(f, "Kein kloxy-Schema: {what}"),
+            ReadError::NotKloxy(what) => write!(f, "Kein KXS-Schema: {what}"),
             ReadError::Limit(file, what) => write!(f, "{file}: {what}"),
         }
     }
@@ -397,7 +397,7 @@ pub fn folder_files(dir: &Path) -> std::io::Result<Files> {
 pub fn put_folder_files(dir: &Path, files: &Files) -> std::io::Result<()> {
     for (name, data) in files {
         if !is_format_file(name) {
-            return Err(std::io::Error::new(std::io::ErrorKind::InvalidInput, format!("{name} gehört nicht zu einem kloxy-Schema.")));
+            return Err(std::io::Error::new(std::io::ErrorKind::InvalidInput, format!("{name} gehört nicht zu einem KXS-Schema.")));
         }
         let path = dir.join(name);
         if let Some(parent) = path.parent() {
