@@ -301,6 +301,21 @@ export interface CellSet {
   objects?: string[];
   page?: number;
 }
+/** One field of a project article or data point; set like a cell of a list. `choices` empty: free text. */
+export interface ObjectField {
+  field: ListField;
+  label: string;
+  value: string;
+  choices: string[];
+}
+
+/** The properties of a project article or data point. */
+export interface ObjectForm {
+  object: string;
+  title: string;
+  fields: ObjectField[];
+}
+
 /** A cell that could not be set: its index among the cells sent, and why. */
 export interface CellRefusal {
   index: number;
@@ -338,6 +353,7 @@ export const proj = {
   create: () => invoke<CommandOut>("project_create"),
   addTo: (file: string) => invoke<CommandOut>("project_add_to", { file }),
   resolve: (fact: Fact, choice: Choice) => invoke<CommandOut>("project_resolve", { fact, choice }),
+  ownResolve: (key: string, choice: Choice) => invoke<CommandOut>("project_own_resolve", { key, choice }),
   parties: () => invoke<PartyRow[]>("project_parties"),
   structure: () => invoke<StructureOut>("project_structure"),
   spaceSet: (id: string | null, space: SpaceIn) => invoke<CommandOut>("project_space_set", { id, space }),
@@ -432,6 +448,7 @@ export const proj = {
   /** The cable core of the conductors of wire pieces (`-W1:3`, empty: none); one undo step. */
   wireSetCore: (page: number, ids: number[], value: string) => invoke<ListSetOut>("wire_set_core", { page, ids, value }),
   listRowAdd: (kind: string, row: NewRow) => invoke<RowsSetOut>("list_row_add", { kind, row }),
+  objectForm: (object: string) => invoke<ObjectForm>("project_object_form", { object }),
   listRowsTouch: (kind: string, refs: RowRef[]) => invoke<RowTouch[]>("list_rows_touch", { kind, refs }),
   listRowsDelete: (kind: string, refs: RowRef[]) => invoke<RowsSetOut>("list_rows_delete", { kind, refs }),
   /** Renames the cable of a row; every view follows (one undo step). */

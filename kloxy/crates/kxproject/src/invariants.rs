@@ -33,6 +33,12 @@ pub fn check(p: &Project) -> Result<(), EditError> {
             }
         }
     }
+    // a plant code names one plant in each schematic, or in the whole project
+    let scope = p.head().plant_scope;
+    if let Some(c) = p.plant_clashes(scope).first() {
+        let where_ = if scope == crate::PlantScope::Project { "im Projekt (Anlagenkennzeichen gelten im ganzen Projekt)" } else { "im selben Schema" };
+        return Err(EditError::Broken(format!("Die Anlage {c} gibt es zweimal {where_}.")));
+    }
     values(p)
 }
 

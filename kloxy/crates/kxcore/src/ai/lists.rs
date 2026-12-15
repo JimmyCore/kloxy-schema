@@ -14,6 +14,7 @@
 //!
 //! What changes the schematic goes into the proposal of the task (`ai_in_proposal`): the user accepts or discards it.
 
+use crate::docs::engineering::NewObject;
 use crate::docs::listrows::{NewCable, NewRow};
 use crate::workspace::{Document, Workspace};
 use kxdocs::lists::list_kinds;
@@ -104,6 +105,11 @@ enum Field {
     AlarmClass,
     Bacnet,
     BacnetInstance,
+    Plant,
+    Cabinet,
+    Aggregate,
+    Function,
+    PointCode,
 }
 
 /// The objects of the project file named by their codes (`data_point:3`).
@@ -203,7 +209,7 @@ pub(crate) struct AddDataPoints {
 /// One data point of `add_data_points`.
 #[derive(Deserialize, JsonSchema)]
 pub(crate) struct PointIn {
-    /// Anlage ohne '=', muss im Projekt stehen
+    /// Anlage ohne '=': aus dem Projekt oder eine, die das Schema verwendet
     pub plant: String,
     /// Aggregat, z. B. PU001
     pub aggregate: String,
@@ -356,23 +362,19 @@ impl Workspace {
 
     /// `add_project_articles`: articles of the project file besides the devices, one step of the proposal.
     pub(crate) fn ai_add_project_articles(&mut self, si: usize, a: AddProjectArticles) -> Result<(Value, String), String> {
-        let plants = self.doc.project_plants()?;
         let mut objects = Vec::new();
         for x in a.articles {
-            let plant = match x.plant.trim().trim_start_matches('=') {
-                "" => None,
-                code => Some(*plants.get(code).ok_or_else(|| format!("Die Anlage ={code} steht nicht im Projekt."))?),
-            };
             let quantity = x.quantity.unwrap_or(1.0);
-            objects.push(kxproject::Object::ProjectArticle(kxproject::ProjectArticle {
+            let object = kxproject::Object::ProjectArticle(kxproject::ProjectArticle {
                 article: x.article.trim().into(),
                 quantity,
                 unit: x.unit.trim().into(),
                 text: x.text.trim().into(),
                 purpose: x.purpose.unwrap_or_default(),
-                plant,
+                plant: None,
                 cabinet: None,
-            }));
+            });
+            objects.push(NewObject { object, plant: Some(x.plant) });
         }
         let (ids, m) = self.ai_in_proposal(si, "Projektartikel anlegen", |w| w.doc.project_objects_add(objects))?;
         let ids: Vec<String> = ids.iter().map(|i| i.code()).collect();
@@ -381,14 +383,10 @@ impl Workspace {
 
     /// `add_data_points`: data points of plants in the project file, one step of the proposal.
     pub(crate) fn ai_add_data_points(&mut self, si: usize, a: AddDataPoints) -> Result<(Value, String), String> {
-        let plants = self.doc.project_plants()?;
         let mut objects = Vec::new();
         for x in a.points {
-            let code = x.plant.trim().trim_start_matches('=');
-            let plant = *plants.get(code).ok_or_else(|| format!("Die Anlage ={code} steht nicht im Projekt."))?;
             let io = if x.bus { kxproject::IoKind::Bus } else { x.function.io() };
-            objects.push(kxproject::Object::DataPoint(kxproject::DataPoint {
-                plant,
+            let object = kxproject::Object::DataPoint(kxproject::DataPoint {
                 aggregate: x.aggregate.trim().to_uppercase(),
                 function: x.function,
                 io,
@@ -396,7 +394,8 @@ impl Workspace {
                 text: x.text.trim().into(),
                 alarm_class: x.alarm_class.trim().into(),
                 ..Default::default()
-            }));
+            });
+            objects.push(NewObject { object, plant: Some(x.plant) });
         }
         let (ids, m) = self.ai_in_proposal(si, "Datenpunkte anlegen", |w| w.doc.project_objects_add(objects))?;
         let ids: Vec<String> = ids.iter().map(|i| i.code()).collect();

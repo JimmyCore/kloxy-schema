@@ -22,7 +22,7 @@ fn a_cable_without_a_drawing_is_a_row_of_the_cable_list_and_counts_in_the_offer(
 
     let t = kxtest::Temp::new("kxdocs-cable-rows");
     let paths = ArtPaths { articles: None, catalog: t.join("Katalog"), company: t.path().to_path_buf() };
-    let src = Sources { plant: None, articles: &paths, project: None, channels: None };
+    let src = Sources { plant: None, articles: &paths, project: None, channels: None, schematic: None };
     let list = li::run(li::shipped_def("kabel").unwrap(), &li::cable_records(&devs, &kxmodel::ProjectIndex::default(), src));
     let col = |h: &str| list.headers.iter().position(|x| x == h).unwrap_or_else(|| panic!("column {h}"));
     assert_eq!(list.rows.len(), 1, "{:?}", list.rows);
@@ -33,7 +33,7 @@ fn a_cable_without_a_drawing_is_a_row_of_the_cable_list_and_counts_in_the_offer(
     );
     assert!(list.rows.iter().all(|r| r[col("Kennzeichen")] != "-X1"), "a terminal strip is no cable");
 
-    let over = Schematics { devices: vec![Arc::new(devs)] };
+    let over = Schematics { devices: vec![(None, Arc::new(devs))] };
     let n = offers::count(&over, &Project::new(), &Count { what: Counted::Cables, plant: None, article: String::new() }).unwrap();
     assert_eq!(n, 1.0);
 }
@@ -45,7 +45,7 @@ fn a_cable_shows_the_cores_cross_section_and_shield_of_its_type() {
     let devs = Devices::new(vec![], vec![cable], vec![]);
     let t = kxtest::Temp::new("kxdocs-cable-type");
     let paths = ArtPaths { articles: None, catalog: t.join("Katalog"), company: t.path().to_path_buf() };
-    let src = Sources { plant: None, articles: &paths, project: None, channels: None };
+    let src = Sources { plant: None, articles: &paths, project: None, channels: None, schematic: None };
 
     let list = li::run(li::shipped_def("kabel").unwrap(), &li::cable_records(&devs, &kxmodel::ProjectIndex::default(), src));
     let col = |h: &str| list.headers.iter().position(|x| x == h).unwrap_or_else(|| panic!("column {h}"));

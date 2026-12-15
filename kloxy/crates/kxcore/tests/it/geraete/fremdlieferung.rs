@@ -4,7 +4,8 @@ use kxcore::{exec, exec_arg, Workspace};
 
 fn parts_tags(w: &mut Workspace) -> Vec<String> {
     let t = w.doc.list_data("stueck").unwrap();
-    t.rows.iter().map(|r| r[3].clone()).collect()
+    let col = t.headers.iter().position(|h| h == "Kennzeichen").expect("the tag column");
+    t.rows.iter().map(|r| r[col].clone()).collect()
 }
 
 #[test]

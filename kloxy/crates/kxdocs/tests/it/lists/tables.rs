@@ -24,7 +24,7 @@ fn the_device_list_is_a_table_and_rows_point_at_devices() {
     let (_p, mut s) = open("kxdocs-lists-data");
     let t = kxtest::Temp::new("kxdocs-lists-data");
     let src = no_articles(&t);
-    let sources = li::Sources { plant: None, articles: &src, project: None, channels: None };
+    let sources = li::Sources { plant: None, articles: &src, project: None, channels: None, schematic: None };
     let def = li::data_def("geraete").unwrap();
     let dev = li::run(def, &super::records(&mut s, sources, def).unwrap());
     assert!(dev.rows.iter().all(|r| r.len() == dev.headers.len()));

@@ -378,6 +378,7 @@ export function BuildingsPanel() {
                       <span className="sg-mono">={x.code}</span>
                       <span>{x.name}</span>
                       <span className="sg-muted">{x.status}</span>
+                      {!x.here && <span className="sg-muted">{x.schematic}</span>}
                     </div>
                   ))}
               {tab === "spaces" && !rows.length && <Note>Noch leer: «IFC einlesen …» oder «Neu».</Note>}

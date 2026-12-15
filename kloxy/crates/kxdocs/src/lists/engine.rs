@@ -269,6 +269,16 @@ fn compare(a: &Row, b: &Row, keys: &[SortKey]) -> Ordering {
 /// What a column can edit: a field of the row's own object that a table may write, as the list edits it today.
 fn editable(subject: Subject, v: &Value) -> Option<ListField> {
     let Value::Field(p) = v else { return None };
+    // what names another object or makes the key of a data point
+    let article = Subject::Object(kxproject::ObjectKind::ProjectArticle);
+    match (subject, p.as_str()) {
+        (s, "plant.code") if s == article || s == Subject::DataPoint => return Some(ListField::Plant),
+        (s, "cabinet.name") if s == article => return Some(ListField::Cabinet),
+        (Subject::DataPoint, "aggregate") => return Some(ListField::Aggregate),
+        (Subject::DataPoint, "function") => return Some(ListField::Function),
+        (Subject::DataPoint, "code") => return Some(ListField::PointCode),
+        _ => {}
+    }
     let r = catalog().resolve(subject, p).ok()?;
     if !r.writable() {
         return None;

@@ -98,7 +98,7 @@ fn station_overview(s: &Session) -> PlcOverview {
     let cat = Catalog::bundled();
     let devs = s.devices();
     let d: Derived = derive_with(&devs, &s.native_plc(), cat, &PlcRecord::default(), &[]);
-    overview(&devs, vec![], &d, &[], cat, None)
+    overview(&devs, vec![], &d, &[], false, cat, None)
 }
 
 /// Sets the text of the object of kind `kind` of symbol `sym` on sheet `pg`, past the follow-up.

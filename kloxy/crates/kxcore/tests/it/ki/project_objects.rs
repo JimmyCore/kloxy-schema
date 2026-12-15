@@ -65,3 +65,30 @@ fn the_agent_adds_project_articles_and_data_points_in_its_proposal() {
     let back = Project::read(&file).unwrap();
     assert_eq!((back.objects().articles.len(), back.objects().data_points.len()), (0, 0));
 }
+
+#[test]
+fn without_a_project_the_agent_keeps_its_data_points_in_the_schematic() {
+    let _einst = kxcore::settings::SettingsHere::enter();
+    let p = kxtest::Projekt::mehrzweckhalle("ai-own-objects");
+    let mut w = Workspace::open(p.path());
+    let plant = w.doc.page_nums().into_iter().map(|n| w.doc.plant_and_place(n).0).find(|c| !c.is_empty()).expect("a sheet of the sample names its plant");
+    w.ai.agents = Store::default();
+    w.ai.store_path = None;
+    w.ai.tasks_dir = Some(p.dir().join("auftraege"));
+    let z = w.ai_new_task(1).unwrap();
+    let (pages, _) = w.ai_tool(z, "list_pages", &json!({})).unwrap();
+    w.ai.sessions.iter_mut().find(|s| s.id == z).unwrap().ctx_page = pages[0]["page"].as_i64().unwrap();
+
+    // a plant the schematic draws is enough; one it does not know is refused
+    let (out, _) = w.ai_tool(z, "add_data_points", &json!({ "points": [{ "plant": plant, "aggregate": "PU001", "function": "S", "text": "Pumpe Ein" }] })).unwrap();
+    assert!(out["message"].as_str().unwrap().contains("S01"), "{out}");
+    let e = w.ai_tool(z, "add_data_points", &json!({ "points": [{ "plant": "ZZ99", "aggregate": "PU001", "function": "S" }] })).unwrap_err();
+    assert!(e.contains("ZZ99"), "{e}");
+    assert!(w.doc.project.is_none() && !p.path().with_extension("kxp").exists(), "no project file");
+    let (points, _) = w.ai_tool(z, "read_list", &json!({ "kind": "datenpunkte", "query": "Pumpe Ein" })).unwrap();
+    assert_eq!(points["found"], 1, "{points}");
+
+    // discarding takes them back
+    w.discard_proposal().expect("discarded");
+    assert!(w.doc.kloxy.as_ref().unwrap().own_objects().trim().is_empty());
+}

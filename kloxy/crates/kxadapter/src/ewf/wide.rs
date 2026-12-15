@@ -193,6 +193,8 @@ pub struct WidePrints {
     #[serde(default)]
     pub header: String,
     pub checks: String,
+    #[serde(default)]
+    pub objects: String,
 }
 
 fn print_of(bytes: &[u8]) -> String {
@@ -228,6 +230,7 @@ impl WidePrints {
             settings: print_json(project.settings()),
             header: print_json(&project.header()),
             checks: print_json(project.checks()),
+            objects: print_of(project.own_objects().as_bytes()),
         }
     }
 }
@@ -311,6 +314,11 @@ fn ewf_checks(s: &Session) -> CheckHistory {
     sidecar_of(s).and_then(|(_, kp)| kp).map(|kp| kp.checks).unwrap_or_default()
 }
 
+/// The own objects of a schematic without a project the sidecar keeps.
+fn ewf_objects(s: &Session) -> String {
+    sidecar_of(s).and_then(|(_, kp)| kp).map(|kp| kp.objects).unwrap_or_default()
+}
+
 /// The letter profile the sidecar keeps.
 pub(crate) fn ewf_profile(s: &Session) -> String {
     sidecar_of(s).and_then(|(_, kp)| kp).map(|kp| kp.tag_profile).unwrap_or_default()
@@ -342,6 +350,8 @@ pub(crate) struct Wide<'a> {
     pub header: Option<&'a kxkxp::file::ProjectHeader>,
     /// the runs of the check pipeline
     pub checks: &'a CheckHistory,
+    /// the own objects of a schematic without a project, as project file text
+    pub objects: &'a str,
 }
 
 impl<'a> Wide<'a> {
@@ -357,10 +367,11 @@ impl<'a> Wide<'a> {
             settings: p.settings(),
             header: p.header(),
             checks: p.checks(),
+            objects: p.own_objects(),
         }
     }
 
-    pub fn of_data(d: &'a kxkxp::file::ProjectFile, checks: &'a CheckHistory) -> Wide<'a> {
+    pub fn of_data(d: &'a kxkxp::file::ProjectFile, checks: &'a CheckHistory, objects: &'a str) -> Wide<'a> {
         Wide {
             texts: &d.texts,
             attributes: d.attributes.as_deref(),
@@ -372,6 +383,7 @@ impl<'a> Wide<'a> {
             settings: &d.settings,
             header: d.header.as_ref(),
             checks,
+            objects,
         }
     }
 }
@@ -441,6 +453,7 @@ pub(crate) fn sidecar_for(w: &Wide, s: &Session) -> Option<SidecarWrite> {
     kp.table_pages = w.tables.clone();
     kp.settings = w.settings.clone();
     kp.checks = w.checks.clone();
+    kp.objects = w.objects.to_string();
     // the path rule is written where the EWF project does not already give the twin's state
     let mode_now = s.project().and_then(|p| p.header("bmk")).unwrap_or_default();
     if kxsdk::pathtags::ewf_settings(&mode_now, Some(&kp)).as_ref() != w.path {
@@ -579,6 +592,15 @@ pub(crate) fn take_changes(project: &mut Project, s: &mut Session, was: &WidePri
             out.taken.push("Prüfberichte".into());
         }
         Change::Both => out.left.push("Die Prüfberichte wurden in beiden Schemas geändert: KXS behält die eigenen.".into()),
+        Change::Nothing => {}
+    }
+    let objects = ewf_objects(s);
+    match changed(&print_of(objects.as_bytes()), &print_of(project.own_objects().as_bytes()), &was.objects) {
+        Change::Ewf => {
+            project.set_own_objects(objects);
+            out.taken.push("Projektartikel und Datenpunkte".into());
+        }
+        Change::Both => out.left.push("Die Projektartikel und Datenpunkte wurden in beiden Schemas geändert: KXS behält die eigenen.".into()),
         Change::Nothing => {}
     }
     let header = ewf_header(s);

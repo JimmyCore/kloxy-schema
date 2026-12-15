@@ -51,8 +51,10 @@ pub struct Assignment {
 #[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(default)]
 pub struct Plant {
-    /// AKS code without prefix (`H12`), unique in the project
+    /// AKS code without prefix (`H12`), unique in its schematic or, by the project's rule, in the project
     pub code: String,
+    /// the schematic that draws it; none: a plant of the whole project, seen by every schematic
+    pub schematic: Option<Id<Schematic>>,
     pub name: String,
     /// the higher-level function it belongs to, without prefix (`0100`, printed `==0100`)
     pub function: String,
@@ -80,6 +82,12 @@ pub struct DeviceScopes {
 }
 
 impl Plant {
+    /// Does the plant belong to `schematic`: drawn there, or a plant of the whole project? Every plant belongs to none
+    /// (the own objects of a schematic without a project).
+    pub fn belongs_to(&self, schematic: Option<Id<Schematic>>) -> bool {
+        self.schematic.is_none() || schematic.is_none() || self.schematic == schematic
+    }
+
     /// Who takes `scope` on the device `tag` of this plant: its own assignment, else the plant's.
     pub fn party_for(&self, tag: &str, scope: Scope) -> Option<Id<Party>> {
         let tag = tag.trim().trim_start_matches('-');
@@ -93,6 +101,7 @@ impl Linked for Plant {
         let mut out: Vec<ObjectId> = self.trade.map(ObjectId::from).into_iter().collect();
         out.extend(self.serves.iter().map(|s| ObjectId::from(*s)));
         out.extend(self.cabinet.map(ObjectId::from));
+        out.extend(self.schematic.map(ObjectId::from));
         out.extend(self.scopes.iter().chain(self.devices.iter().flat_map(|d| &d.scopes)).map(|a| ObjectId::from(a.party)));
         out
     }
@@ -101,9 +110,102 @@ impl Linked for Plant {
         let code = if self.code.is_empty() { String::new() } else { format!("={}", self.code) };
         join(&code, &self.name)
     }
+}
 
-    fn unique_key(&self) -> Option<String> {
-        (!self.code.is_empty()).then(|| self.code.clone())
+choice! {
+    /// Where a plant code must be unique.
+    PlantScope {
+        #[default]
+        Schematic = "schema", "Je Schema";
+        Project = "projekt", "Im ganzen Projekt";
+    }
+}
+
+impl PlantScope {
+    pub fn is_default(&self) -> bool {
+        *self == PlantScope::Schematic
+    }
+}
+
+impl crate::Project {
+    /// Does the object belong to `schematic`: one of a plant of it, or one without a plant (of the whole project)? Only
+    /// project articles and data points have a plant here; every other object belongs.
+    pub fn belongs_to(&self, id: crate::ObjectId, schematic: Option<Id<Schematic>>) -> bool {
+        let t = self.objects();
+        let plant = match t.get(id) {
+            Some(crate::ObjectRef::ProjectArticle(a)) => a.plant,
+            Some(crate::ObjectRef::DataPoint(d)) => Some(d.plant),
+            _ => None,
+        };
+        plant.and_then(|p| t.plants.get(p)).is_none_or(|p| p.belongs_to(schematic))
+    }
+
+    /// The schematic a plant drawn in `schematic` belongs to: that one when codes are unique per schematic, none (the
+    /// whole project) when they are unique in the project.
+    pub fn plant_home(&self, schematic: Option<Id<Schematic>>) -> Option<Id<Schematic>> {
+        match self.head().plant_scope {
+            PlantScope::Schematic => schematic,
+            PlantScope::Project => None,
+        }
+    }
+
+    /// The plant with `code` a schematic sees: its own, else one of the whole project; with codes unique in the
+    /// project, the one plant with that code. Without a schematic: the one of the whole project, else the only plant
+    /// with that code.
+    pub fn plant_of(&self, code: &str, schematic: Option<Id<Schematic>>) -> Option<Id<Plant>> {
+        let code = code.trim().trim_start_matches('=');
+        if code.is_empty() {
+            return None;
+        }
+        let t = self.objects();
+        let schematic = schematic.filter(|_| self.head().plant_scope == PlantScope::Schematic);
+        let with = |s: Option<Id<Schematic>>| t.plants.iter().find(|(_, p)| p.code == code && p.schematic == s).map(|(id, _)| id);
+        let found = schematic.and_then(|s| with(Some(s))).or_else(|| with(None));
+        if found.is_some() || schematic.is_some() {
+            return found;
+        }
+        let mut all = t.plants.iter().filter(|(_, p)| p.code == code);
+        match (all.next(), all.next()) {
+            (Some((id, _)), None) => Some(id),
+            _ => None,
+        }
+    }
+
+    /// The plants a schematic sees: its own and those of the whole project; with codes unique in the project, all.
+    pub fn plants_of(&self, schematic: Option<Id<Schematic>>) -> impl Iterator<Item = (Id<Plant>, &Plant)> {
+        let schematic = schematic.filter(|_| self.head().plant_scope == PlantScope::Schematic);
+        self.objects().plants.iter().filter(move |(_, p)| p.belongs_to(schematic))
+    }
+
+    /// The plant codes used twice under `scope`, each with the plants that share it (German, for the user). Per
+    /// schematic, a plant of the whole project clashes with every plant of its code.
+    pub fn plant_clashes(&self, scope: PlantScope) -> Vec<String> {
+        let plants: Vec<&Plant> = self.objects().plants.iter().map(|(_, p)| p).filter(|p| !p.code.is_empty()).collect();
+        let mut out = Vec::new();
+        for (i, pa) in plants.iter().enumerate() {
+            let twins: Vec<&Plant> = plants[i + 1..]
+                .iter()
+                .copied()
+                .filter(|pb| pb.code == pa.code && (scope == PlantScope::Project || pa.schematic.is_none() || pb.schematic.is_none() || pa.schematic == pb.schematic))
+                .collect();
+            // each code once, at its first plant
+            if twins.is_empty() || plants[..i].iter().any(|p| p.code == pa.code) {
+                continue;
+            }
+            let mut where_: Vec<String> = std::iter::once(*pa).chain(twins).map(|p| self.schematic_name(p.schematic)).collect();
+            where_.sort();
+            where_.dedup();
+            out.push(format!("={} ({})", pa.code, where_.join(", ")));
+        }
+        out
+    }
+
+    /// The name of a schematic for the user; none: the whole project.
+    pub fn schematic_name(&self, schematic: Option<Id<Schematic>>) -> String {
+        match schematic.and_then(|s| self.objects().schematics.get(s)) {
+            Some(s) => s.name.clone(),
+            None => "ganzes Projekt".into(),
+        }
     }
 }
 

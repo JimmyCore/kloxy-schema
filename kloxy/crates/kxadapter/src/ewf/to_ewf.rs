@@ -587,7 +587,7 @@ pub fn to_ewf(data: &ProjectData, sheets: &[SheetFile], template: &Path, form: &
             s.set_project_header(i, text).map_err(|e| format!("Die Projekttexte liessen sich nicht setzen: {e}"))?;
         }
     }
-    let sidecar = super::wide::sidecar_for(&super::wide::Wide::of_data(&data.project, &data.checks), &s);
+    let sidecar = super::wide::sidecar_for(&super::wide::Wide::of_data(&data.project, &data.checks, &data.objects), &s);
     if let Some(w) = &sidecar {
         w.set_header(&mut s);
     }

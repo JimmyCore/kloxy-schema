@@ -2,6 +2,7 @@
 //! there with everything that shows it. Only a kloxy project keeps a cable without a sheet; EWF refuses with the reason.
 //! Project articles and data points are objects of the project file, added and deleted in their lists for either store.
 
+use crate::docs::engineering::NewObject;
 use crate::workspace::Document;
 use kxdocs::lists::{ListField, RowRef};
 use kxmodel::edit::RegisterEdit;
@@ -197,10 +198,11 @@ impl Document {
         if what.is_empty() {
             return Err("Artikelnummer angeben.".into());
         }
-        let (plant, cabinet) = self.plant_and_cabinet(row);
-        let a = kxproject::ProjectArticle { article: what.to_string(), quantity: 1.0, plant, cabinet, ..Default::default() };
-        let (id, message) = self.project_article_put(None, a)?;
-        Ok(RowsOut { message, cable: None, object: Some(id) })
+        let code = self.plant_code_of(row);
+        let cabinet = self.cabinet_of(row, &code);
+        let object = kxproject::Object::ProjectArticle(kxproject::ProjectArticle { article: what.to_string(), quantity: 1.0, cabinet, ..Default::default() });
+        let (ids, message) = self.project_objects_add(vec![NewObject { object, plant: Some(code) }])?;
+        Ok(RowsOut { message, cable: None, object: ids.first().copied() })
     }
 
     /// A new data point of an aggregate in the plant of the sheet shown, with the next free number of its function.
@@ -209,13 +211,14 @@ impl Document {
         if aggregate.is_empty() {
             return Err("Aggregat angeben (z. B. PU001).".into());
         }
-        let (plant, _) = self.plant_and_cabinet(row);
         let code = self.plant_code_of(row);
-        let plant = plant.ok_or_else(|| format!("Die Anlage ={code} steht nicht im Projekt: zuerst die Anlage im Projekt anlegen."))?;
+        if code.is_empty() {
+            return Err("Anlage angeben (z. B. H12): das Blatt nennt keine.".into());
+        }
         let function = row.function.unwrap_or_default();
-        let d = kxproject::DataPoint { plant, aggregate, function, io: function.io(), ..Default::default() };
-        let (id, message) = self.data_point_put(None, d)?;
-        Ok(RowsOut { message, cable: None, object: Some(id) })
+        let object = kxproject::Object::DataPoint(kxproject::DataPoint { aggregate, function, io: function.io(), ..Default::default() });
+        let (ids, message) = self.project_objects_add(vec![NewObject { object, plant: Some(code) }])?;
+        Ok(RowsOut { message, cable: None, object: ids.first().copied() })
     }
 
     /// Plant code of a new row: its own, else that of the sheet shown.
@@ -226,18 +229,17 @@ impl Document {
         }
     }
 
-    /// The plant of the project with the code of a new row, and the cabinet at its place (else the plant's cabinet).
-    fn plant_and_cabinet(&self, row: &NewRow) -> (Option<kxproject::Id<kxproject::Plant>>, Option<kxproject::Id<kxproject::Cabinet>>) {
-        let Some(link) = self.project.as_ref() else { return (None, None) };
+    /// The cabinet of a new article: the one at the place of the row (else of the sheet shown), else that of its plant.
+    fn cabinet_of(&self, row: &NewRow, code: &str) -> Option<kxproject::Id<kxproject::Cabinet>> {
+        let link = self.project.as_ref()?;
         let t = link.project.objects();
-        let code = self.plant_code_of(row);
         let place = match row.place.trim() {
             "" if row.page > 0 => self.plant_and_place(row.page).1,
             p => p.trim_start_matches('+').to_string(),
         };
-        let plant = t.plants.iter().find(|(_, p)| !code.is_empty() && p.code == code);
         let at_place = t.cabinets.iter().find(|(_, c)| !place.is_empty() && t.locations.get(c.location).is_some_and(|l| l.code == place)).map(|(id, _)| id);
-        (plant.map(|(id, _)| id), at_place.or_else(|| plant.and_then(|(_, p)| p.cabinet)))
+        let plant = link.project.plant_of(code, Some(link.schematic)).and_then(|id| t.plants.get(id));
+        at_place.or_else(|| plant.and_then(|p| p.cabinet))
     }
 
     /// How a person recognises an object of the project file.

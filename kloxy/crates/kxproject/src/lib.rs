@@ -66,13 +66,13 @@ pub use attributes::{parse_value, value_text, AttributeDef, AttributeOf, Company
 pub use commerce::{line_amount, Count, Counted, Offer, OfferPosition, OfferStatus, Order, OrderKind, OrderStatus, Price, Quantity, Totals};
 pub use documents::{Document, DocumentKind, Issue, IssuePurpose, IssuedDoc, Release};
 pub use edit::{Applied, Delta, Edit, EditError, Holder, Merged, User};
-pub use engineering::{ArticlePurpose, BacnetObject, DataPoint, IoKind, PointFunction, ProjectArticle};
+pub use engineering::{in_pieces, ArticlePurpose, BacnetObject, DataPoint, IoKind, PointFunction, ProjectArticle, TakenObjects, PIECES};
 pub use file::{find_project, FileError, Found};
 pub use head::{Head, Phase, ProjectStatus};
 pub use id::{Id, Table};
 pub use kinds::{Linked, Object, ObjectId, ObjectKind, ObjectRef, Tables};
 pub use parties::{Company, Party, PartyRole, Person, Trade};
-pub use plants::{Assignment, DeviceScopes, Plant, PlantStatus, Progress, Schematic, SchematicFormat, Scope};
+pub use plants::{Assignment, DeviceScopes, Plant, PlantScope, PlantStatus, Progress, Schematic, SchematicFormat, Scope};
 pub use project::Project;
 pub use structure::{Cabinet, Current, Location, LocationKind, LocationLevel, NetworkForm, Space, SpaceKind, Voltage};
 pub use values::{Address, Date, Money, Rate, Value, ValueType};

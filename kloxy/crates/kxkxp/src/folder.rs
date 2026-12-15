@@ -165,6 +165,10 @@ impl Folder {
             std::fs::remove_file(self.dir.join(io::CHECKS))?;
             saved.removed.push(io::CHECKS.to_string());
         }
+        if self.data.objects.trim().is_empty() && self.dir.join(io::OBJECTS).exists() {
+            std::fs::remove_file(self.dir.join(io::OBJECTS))?;
+            saved.removed.push(io::OBJECTS.to_string());
+        }
         // files of sheets that left the book, and old names of renamed read sheets
         let keep: std::collections::BTreeSet<&String> = targets.values().collect();
         if let Ok(rd) = std::fs::read_dir(self.dir.join(io::SHEETS)) {

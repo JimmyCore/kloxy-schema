@@ -2,6 +2,7 @@
 //! now; the others are read from their files once and again when a file changes.
 
 use crate::workspace::Document;
+use kxdocs::offers::SchematicDevices;
 use kxmodel::edit::Book;
 use kxmodel::Devices;
 use kxproject::SchematicFormat;
@@ -39,28 +40,29 @@ fn load(path: &Path, format: SchematicFormat) -> Result<Arc<Devices>, String> {
 }
 
 impl Document {
-    /// The devices of the open schematic and of the other schematics of its project, and a note for each that could not
-    /// be read.
-    pub(crate) fn project_devices(&mut self) -> (Vec<Arc<Devices>>, Vec<String>) {
-        let mut devices: Vec<Arc<Devices>> = self.book().map(|b| b.devices()).into_iter().collect();
+    /// The devices of the open schematic and of the other schematics of its project, each with its schematic in the
+    /// project, and a note for each that could not be read.
+    pub(crate) fn project_devices(&mut self) -> (Vec<SchematicDevices>, Vec<String>) {
+        let open = self.project.as_ref().map(|l| l.schematic);
+        let mut devices: Vec<SchematicDevices> = self.book().map(|b| (open, b.devices())).into_iter().collect();
         let mut notes = Vec::new();
         let Some(link) = &self.project else { return (devices, notes) };
         let dir = link.file.parent().unwrap_or(Path::new(".")).to_path_buf();
-        let others: Vec<_> = link.project.objects().schematics.iter().filter(|(id, _)| *id != link.schematic).map(|(_, s)| (s.name.clone(), dir.join(s.file()), s.format)).collect();
-        for (name, path, format) in others {
+        let others: Vec<_> = link.project.objects().schematics.iter().filter(|(id, _)| *id != link.schematic).map(|(id, s)| (id, s.name.clone(), dir.join(s.file()), s.format)).collect();
+        for (id, name, path, format) in others {
             let sig = signature(&path);
             if sig == 0 {
                 notes.push(format!("Das Schema «{name}» fehlt ({}): seine Geräte sind nicht gezählt.", path.display()));
                 continue;
             }
             if let Some((_, d)) = self.side_devices.get(&path).filter(|(s, _)| *s == sig) {
-                devices.push(d.clone());
+                devices.push((Some(id), d.clone()));
                 continue;
             }
             match load(&path, format) {
                 Ok(d) => {
                     self.side_devices.insert(path, (sig, d.clone()));
-                    devices.push(d);
+                    devices.push((Some(id), d));
                 }
                 Err(e) => notes.push(format!("Das Schema «{name}» liess sich nicht lesen ({e}): seine Geräte sind nicht gezählt.")),
             }

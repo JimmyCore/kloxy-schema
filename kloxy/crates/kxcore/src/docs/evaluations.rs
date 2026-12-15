@@ -79,9 +79,10 @@ impl Document {
             return Err(ev::NOT_A_PROJECT.into());
         }
         let kp = self.plant_view();
-        let project = self.project.as_ref().map(|l| l.project.clone());
+        let project = self.objects_project().map(|p| p.into_owned());
+        let schematic = self.project.as_ref().map(|l| l.schematic);
         let channels = self.channels_for(def);
-        let sources = lists::Sources { plant: kp.as_ref(), articles: paths, project: project.as_ref(), channels: Some(&channels) };
+        let sources = lists::Sources { plant: kp.as_ref(), articles: paths, project: project.as_ref(), channels: Some(&channels), schematic };
         let recs = match def.subject().map_err(|e| e.to_string())? {
             Subject::Device => {
                 let index = kxmodel::ProjectIndex::build(self.sheet_models().into_iter().map(|(_, n, m)| (n, m)).collect());
@@ -112,10 +113,11 @@ impl Document {
             }
             Subject::Terminal => lists::terminal_records(self.store().ok_or(ev::NOT_A_PROJECT)?, kxewf::session::listrows::TerminalOrder::Strip),
             Subject::SheetFunction => lists::sheet_function_records(self.store().ok_or(ev::NOT_A_PROJECT)?, &self.level_names().anlagen),
-            // without a project file these lists are empty, like every evaluation of a schematic that has nothing to count
+            // without a project file only the schematic's own project articles are there; the other lists are empty,
+            // like every evaluation of a schematic that has nothing to count
             s @ (Subject::Object(_) | Subject::IssuedDoc | Subject::OfferPosition) => match project.as_ref() {
-                Some(p) => lists::project_subject_records(p, s)?,
-                None => Vec::new(),
+                Some(p) if schematic.is_some() || s == Subject::Object(kxproject::ObjectKind::ProjectArticle) => lists::project_subject_records(p, s, schematic)?,
+                _ => Vec::new(),
             },
             other => return Err(format!("Listen über «{}» gibt es noch nicht.", other.label())),
         };

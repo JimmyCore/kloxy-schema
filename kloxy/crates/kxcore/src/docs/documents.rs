@@ -7,7 +7,7 @@ use crate::out::out;
 use crate::workspace::Workspace;
 use kxmodel::edit::{Book, HeadData};
 use kxmodel::SheetId;
-use kxproject::{Document, DocumentKind, Edit, Id, Issue, IssuePurpose, IssuedDoc, Linked, Object, ObjectId, Party, Plant, Project, Release};
+use kxproject::{Document, DocumentKind, Edit, Id, Issue, IssuePurpose, IssuedDoc, Linked, Object, ObjectId, Party, Project, Release};
 use serde::{Deserialize, Serialize};
 
 /// What a party received of a document: the revision of its latest issue.
@@ -86,12 +86,6 @@ fn revision_of(index: &str) -> String {
     } else {
         t.to_string()
     }
-}
-
-/// The plant of a sheet head in the project.
-fn plant_of(p: &Project, code: &str) -> Option<Id<Plant>> {
-    let code = code.trim();
-    (!code.is_empty()).then(|| p.objects().plants.iter().find(|(_, x)| x.code == code).map(|(id, _)| id)).flatten()
 }
 
 /// `Bauherr: Elektro Muster AG`.
@@ -210,7 +204,7 @@ impl Workspace {
             let mut deltas = Vec::new();
             for (number, sheet, head) in &sheets {
                 let found = p.objects().documents.iter().find(|(_, d)| d.schematic == Some(schematic) && d.sheet == Some(*sheet)).map(|(id, d)| (id, d.clone()));
-                let (title, plant, revision) = (head.title.trim().to_string(), plant_of(p, &head.plant), revision_of(&head.index));
+                let (title, plant, revision) = (head.title.trim().to_string(), p.plant_of(&head.plant, Some(schematic)), revision_of(&head.index));
                 let dcc = dccs.get(number).cloned().unwrap_or_default();
                 match found {
                     None => {

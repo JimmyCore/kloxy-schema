@@ -1,4 +1,5 @@
-//! The plant model of the twin: converted from the sidecar, written back into it, and what the EWF project cannot hold.
+//! The plant model of the twin: converted from the sidecar, written back into it, and what the EWF project cannot hold;
+//! with it what the schematic received from its project and its own project articles and data points.
 
 use super::{changed, snapshot};
 use kxadapter::ewf::{losses, open_twin, write_back, LossKind, LossList, TwinState, WriteBack};
@@ -106,4 +107,24 @@ fn what_a_schematic_received_from_its_project_goes_into_the_twin_and_back_into_t
     back.values.sort_by_key(by_value);
     more.values.sort_by_key(by_value);
     assert_eq!(back, more);
+}
+
+#[test]
+fn the_own_objects_of_a_schematic_without_a_project_go_into_the_twin_and_back_into_the_sidecar() {
+    let p = kxtest::Projekt::mehrzweckhalle("twin-own-objects");
+    let own = "kloxy-project 1\nproject_article 1 article=\"PG16\" quantity=4\n";
+    // from the sidecar into the twin
+    let mut kp = KProject::load(&sidecar_path(p.path())).expect("the sidecar of the sample");
+    kp.objects = own.into();
+    kp.save(&sidecar_path(p.path())).unwrap();
+    let mut t = open_twin(p.path(), None).unwrap();
+    assert_eq!(t.project.own_objects(), own, "the twin holds what the sidecar says");
+    // from the twin into the sidecar; none left takes them out of it
+    let more = format!("{own}project_article 2 article=\"KS-M20\" quantity=2\n");
+    assert!(t.project.set_own_objects(more.clone()));
+    write_back(&mut t.project, &mut t.link, None).unwrap();
+    assert_eq!(KProject::load(&sidecar_path(p.path())).unwrap().objects, more);
+    assert!(t.project.set_own_objects(String::new()));
+    write_back(&mut t.project, &mut t.link, None).unwrap();
+    assert_eq!(KProject::load(&sidecar_path(p.path())).unwrap().objects, "");
 }

@@ -46,6 +46,7 @@ pub(super) fn define(c: &mut Catalog) {
         .text("client_profile", "Bauherrenprofil", P)
         .text("standard_version", "Version Firmenstandard", P)
         .field("terminal_insert", "Klemmennummerierung im Projekt", choice(&TerminalInsert::ALL.map(TerminalInsert::choice)), P)
+        .field("plant_scope", "Anlagenkennzeichen eindeutig", choice(crate::PlantScope::CHOICES), P)
         .one("site", "Areal", obj(K::Space), Link::Id, P);
     // the first party of each role, by its role (`client.company.name`)
     let mut d = Defs::of(c, Subject::Head);
@@ -115,7 +116,8 @@ pub(super) fn define(c: &mut Catalog) {
         .field("status", "Status", choice(PlantStatus::CHOICES), Access::Derived)
         .one("trade", "Gewerk", obj(K::Trade), Link::Id, P)
         .many("serves", "Versorgt", obj(K::Space), Link::Id, P)
-        .one("cabinet", "Schrank", obj(K::Cabinet), Link::Id, P);
+        .one("cabinet", "Schrank", obj(K::Cabinet), Link::Id, P)
+        .one("schematic", "Schema", obj(K::Schematic), Link::Id, P);
     for s in Scope::ALL {
         d = d.one(scope_key(*s), s.label(), obj(K::Party), Link::Id, P);
     }
@@ -267,8 +269,26 @@ fn address_values(a: &Address) -> Values {
 
 /// Stored values of the head.
 pub fn head_values(h: &Head) -> Values {
-    let Head { number, name, short_name, erp_number, phase, status, start, handover, warranty_end, language, currency, vat, site, standard_profile, client_profile, standard_version, terminal_insert } =
-        h;
+    let Head {
+        number,
+        name,
+        short_name,
+        erp_number,
+        phase,
+        status,
+        start,
+        handover,
+        warranty_end,
+        language,
+        currency,
+        vat,
+        site,
+        standard_profile,
+        client_profile,
+        standard_version,
+        terminal_insert,
+        plant_scope,
+    } = h;
     vec![
         ("number", text(number)),
         ("name", text(name)),
@@ -287,6 +307,7 @@ pub fn head_values(h: &Head) -> Values {
         ("client_profile", text(client_profile)),
         ("standard_version", text(standard_version)),
         ("terminal_insert", terminal_insert.and_then(|rule| code(rule.choice().0))),
+        ("plant_scope", code(plant_scope.code())),
     ]
 }
 
@@ -367,7 +388,7 @@ pub fn object_values(o: ObjectRef<'_>) -> Values {
             vec![("role", code(role.code())), ("company", one(Some(*company))), ("contacts", many(contacts)), ("trade", one(*trade))]
         }
         ObjectRef::Plant(x) => {
-            let Plant { code: c, name, function, trade, plant_type, serves, cabinet, progress, scopes, devices: _ } = x;
+            let Plant { code: c, schematic, name, function, trade, plant_type, serves, cabinet, progress, scopes, devices: _ } = x;
             let mut v = vec![
                 ("code", text(c)),
                 ("name", text(name)),
@@ -376,6 +397,7 @@ pub fn object_values(o: ObjectRef<'_>) -> Values {
                 ("plant_type", text(plant_type)),
                 ("serves", many(serves)),
                 ("cabinet", one(*cabinet)),
+                ("schematic", one(*schematic)),
                 ("progress", code(progress.code())),
             ];
             for s in Scope::ALL {

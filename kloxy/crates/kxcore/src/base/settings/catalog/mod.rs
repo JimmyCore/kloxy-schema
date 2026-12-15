@@ -110,6 +110,7 @@ pub static ALL: &[&dyn Def] = &[
     &PROJECT_VIEW_OPTIONS,
     &PROJECT_HIDE,
     &TAGS_RULE,
+    &PLANTS_CODE_SCOPE,
     &TAGS_PATTERN,
     &TAGS_REORDER,
     &TAGS_SPLIT_STRIPS,

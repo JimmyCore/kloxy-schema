@@ -17,7 +17,7 @@ pub fn records(s: &mut Session, src: Sources, def: &ListDef) -> Result<Vec<Recor
     let subject = def.subject().map_err(|e| e.to_string())?;
     let recs = match subject {
         Subject::Object(ObjectKind::ProjectArticle) if src.project.is_none() => Vec::new(),
-        Subject::Object(_) | Subject::IssuedDoc | Subject::OfferPosition => li::project_subject_records(src.project.ok_or(li::NO_PROJECT_FILE)?, subject)?,
+        Subject::Object(_) | Subject::IssuedDoc | Subject::OfferPosition => li::project_subject_records(src.project.ok_or(li::NO_PROJECT_FILE)?, subject, src.schematic)?,
         Subject::Device => {
             let places = kxsdk::cabinet::sheet_places(s);
             li::device_records(&s.devices(), &s.index(), &places, src)

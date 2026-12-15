@@ -124,6 +124,9 @@ pub struct KProject {
     /// the runs of the check pipeline
     #[serde(default, skip_serializing_if = "kxmodel::pipeline::CheckHistory::is_empty")]
     pub checks: kxmodel::pipeline::CheckHistory,
+    /// the project articles and data points of a schematic that belongs to no project, as the text of a project file
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub objects: String,
 }
 
 /// The PLC record of a project file: the record as it is kept now, or the station data of the earlier shape converted to it.
