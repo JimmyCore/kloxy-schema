@@ -1,12 +1,11 @@
-// Workspace choice in the title bar (like the quick access bar of AutoCAD).
+// Workspace choice next to the ribbon tabs.
 
-import { Check } from "@phosphor-icons/react";
+import { CaretDown, Check } from "@phosphor-icons/react";
 import { useEffect, useRef, useState } from "react";
 import { command, runCommand } from "../../commands/registry";
 import { useUi } from "../../state";
 import { CmdIcon } from "../icons";
 import { WORKSPACES } from "../ribbonLayout";
-import { Caret } from "./popup";
 
 export function WorkspaceSwitcher() {
   const ws = useUi((s) => s.workspace);
@@ -22,27 +21,39 @@ export function WorkspaceSwitcher() {
     return () => window.removeEventListener("mousedown", close);
   }, [open]);
   const cur = WORKSPACES.find((w) => w.id === ws)!;
+  const choose = (id: string) => {
+    if (id !== "ws.auto" || !auto) runCommand(id);
+    setOpen(false);
+    ref.current?.querySelector("button")?.focus();
+  };
   return (
-    <div ref={ref} style={{ position: "relative", display: "flex" }}>
-      <button type="button" className="sg-ws" aria-haspopup="menu" aria-expanded={open} title="Arbeitsbereich" onClick={() => setOpen(!open)}>
-        <CmdIcon id={cur.cmd} />
+    <div ref={ref} className="sg-workspace-picker" onKeyDown={(e) => {
+      if (open && e.key === "Escape") {
+        e.stopPropagation();
+        setOpen(false);
+        ref.current?.querySelector("button")?.focus();
+      }
+    }}>
+      <button type="button" className="sg-ws" aria-label={`Arbeitsbereich: ${cur.label}${auto ? " (automatisch nach Blattart)" : ""}`} aria-haspopup="menu" aria-expanded={open} title={auto ? "Arbeitsbereich folgt der Blattart" : "Arbeitsbereich wechseln"} onClick={() => setOpen(!open)}>
+        <CmdIcon id={cur.cmd} size={18} />
         {cur.label}
-        <Caret />
+        <CaretDown size={12} weight="bold" aria-hidden="true" />
       </button>
       {open && (
-        <div className="sg-menu" role="menu" style={{ position: "absolute", top: 28, left: 0, zIndex: 50 }}>
-          {WORKSPACES.map((w) => (
-            <div key={w.id} role="menuitemradio" aria-checked={w.id === ws} className={`sg-mi${w.id === ws ? " is-checked" : ""}`} onClick={() => { runCommand(w.cmd); setOpen(false); }}>
-              {w.id === ws ? <Check size={16} /> : <CmdIcon id={w.cmd} />}
-              <div>{w.label}</div>
-              <span className="sg-key">{command(w.cmd).keys}</span>
-            </div>
-          ))}
-          <div className="sg-msep" />
-          <div role="menuitemcheckbox" aria-checked={auto} className="sg-mi" onClick={() => runCommand("ws.auto")}>
+        <div className="sg-menu" role="menu" aria-label="Arbeitsbereiche">
+          <button type="button" role="menuitemradio" aria-checked={auto} className={`sg-mi${auto ? " is-checked" : ""}`} onClick={() => choose("ws.auto")}>
             {auto ? <Check size={16} /> : <span />}
-            <div>Folgt der Blattart</div>
-            <span />
+            <span>Automatisch nach Blattart</span>
+          </button>
+          <div className="sg-msep" role="separator" />
+          <div className="sg-workspace-options" role="group" aria-label="Arbeitsbereiche">
+            {WORKSPACES.map((w) => (
+              <button type="button" key={w.id} role="menuitemradio" aria-checked={!auto && w.id === ws} className={`sg-mi${!auto && w.id === ws ? " is-checked" : ""}`} onClick={() => choose(w.cmd)}>
+                {!auto && w.id === ws ? <Check size={16} /> : <CmdIcon id={w.cmd} />}
+                <span>{w.label}<small>{w.desc}</small></span>
+                <span className="sg-key">{command(w.cmd).keys}</span>
+              </button>
+            ))}
           </div>
         </div>
       )}

@@ -1,7 +1,6 @@
 /* kloxy.ai Bausteine. Alle Werte kommen aus tokens.css (var(--…)); hier stehen nur Aufbau und Zustände. */
 
-/* Bewegung: Dauern und Kurven für Oberfläche und Blatt (Spiegel in sheet/motion.ts: DUR, EASE). Hover und Druck 90 ms, Menüs und Dialoge 140 ms,
-   weite Fahrten 220 ms. Ausschliesslich Farbe, Deckkraft und Verschiebung ändern sich, nie Grösse oder Platz: nichts springt. */
+/* Dialoge und Blattbewegungen dürfen gleiten. Eingabe, Hover und Befehlsmenüs reagieren unmittelbar. */
 :root {
   --dur-fast: 90ms;
   --dur-base: 140ms;
@@ -15,13 +14,8 @@
 }
 @keyframes sg-in { from { opacity: 0; transform: translateY(-3px); } to { opacity: 1; transform: none; } }
 @keyframes sg-fade { from { opacity: 0; } to { opacity: 1; } }
-/* Menüs, Dialoge, Listen am Cursor blenden ein (nur beim Öffnen; geschlossen wird sofort, damit nichts nachläuft). */
-.sg-menu, .sg-pop, .sg-cmd-list { animation: sg-in var(--dur-base) var(--ease-out) backwards; }
+.sg-pop { animation: sg-in var(--dur-base) var(--ease-out) backwards; }
 [style*="--scrim"] { animation: sg-fade var(--dur-base) var(--ease-out) backwards; }
-/* Hover, Fokus, Druck: Farben gleiten, die Fläche bleibt. */
-.sg-btn, .sg-rbig, .sg-rsmall, .sg-row, .sg-mi, .sg-rtab, .sg-tab, .sg-toggle, .sg-sbtn, .sg-dev, .sg-ws, .sg-qat > *, .sg-win > *, .sg-ralign > *, .sg-table td, .sg-cmdsearch {
-  transition: background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out);
-}
 .sg-chev { transition: transform var(--dur-base) var(--ease-out); }
 /* Druckzustand: sofort, ohne Übergang; die Fläche wird eine Stufe dunkler. */
 .sg-btn:not(.sg-btn--primary):not(.sg-btn--ai):active, .sg-rbig:active, .sg-rsmall:active, .sg-mi:active, .sg-rtab:active, .sg-toggle:active, .sg-ws:active, .sg-qat > *:active, .sg-ralign > *:active, .sg-win > *:not(.close):active, .sg-dev:active { background: var(--line); transition-duration: 0ms; }
@@ -93,11 +87,20 @@
 .sg-handle:hover { background: var(--surface-2) !important; }
 .sg-handle:focus-visible { outline: 2px solid var(--select); outline-offset: -2px; }
 /* Menü: Einträge ohne Rahmen, Symbolspalte links, Kürzel rechts. */
-.sg-menu { width: 312px; padding: 4px 0; background: var(--surface-raised); border: 1px solid var(--line); border-radius: var(--radius-1); box-shadow: var(--shadow-pop); }
+.sg-menu, .sg-qi, .sg-cmd-list {
+  background: var(--menu-surface);
+  backdrop-filter: var(--menu-filter);
+  border: 1px solid var(--menu-border);
+  border-radius: var(--menu-radius);
+  box-shadow: var(--menu-shadow);
+}
+.sg-menu { width: 312px; padding: 4px 0; }
 .sg-mi { display: grid; grid-template-columns: 20px 1fr auto; align-items: center; gap: 8px; padding: 6px var(--space-4); }
 .sg-mi small { display: block; color: var(--ink-muted); font-size: 11px; line-height: 14px; }
-.sg-mi:hover, .sg-mi.is-hover { background: var(--surface-2); }
-.sg-mi.is-checked { background: var(--surface-2); box-shadow: inset 2px 0 0 var(--ink); }
+.sg-menu .sg-mi.is-checked { background: var(--selection-wash); font-weight: 600; }
+.sg-menu .sg-mi.is-checked:hover { background: var(--selection-wash-hover); }
+button.sg-mi { width: 100%; text-align: left; font: inherit; color: inherit; background: transparent; border: 0; }
+.sg-mi:not([aria-disabled="true"]):hover, .sg-mi.is-hover, button.sg-mi:focus-visible { background: var(--control-hover); }
 .sg-msep { height: 1px; margin: 4px 0; background: var(--line); }
 .sg-ico24 { width: 24px; height: 24px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.4; }
 .sg-caret { width: 8px; height: 8px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.5; }
@@ -154,7 +157,7 @@
 .sg-cmd .opt { color: var(--ink); }
 .sg-cmd .opt b { text-decoration: underline; font-weight: 600; }
 .sg-cmd .hint { margin-left: auto; font-family: var(--font-ui); font-size: 11px; color: var(--ink-muted); display: flex; gap: 6px; align-items: center; }
-.sg-cmd-list { background: var(--surface-raised); box-shadow: var(--shadow-pop); border-radius: var(--radius-1); width: 360px; padding: 4px 0; }
+.sg-cmd-list { width: 360px; padding: 4px 0; }
 
 /* Statusleiste: Lage links, Zeichenhilfen rechts. Keine Lämpchen. */
 .sg-status { height: var(--h-status); display: flex; align-items: center; gap: var(--space-3); padding: 0 var(--space-3) 0 var(--space-4); overflow: hidden; border-top: 1px solid var(--line); background: var(--surface-1); font-size: 13px; line-height: 16px; }
@@ -297,7 +300,7 @@
 .sg-cmd .opt { color: var(--ink); }
 .sg-cmd .opt b { text-decoration: underline; font-weight: 600; }
 .sg-cmd .hint { margin-left: auto; font-family: var(--font-ui); font-size: 11px; color: var(--ink-muted); display: flex; gap: 6px; align-items: center; }
-.sg-cmd-list { background: var(--surface-raised); box-shadow: var(--shadow-pop); border-radius: var(--radius-1); width: 360px; padding: 4px 0; }
+.sg-cmd-list { width: 360px; padding: 4px 0; }
 
 /* Statusleiste: Lage links, Zeichenhilfen rechts. Keine Lämpchen. */
 .sg-status { height: var(--h-status); display: flex; align-items: center; gap: var(--space-3); padding: 0 var(--space-3) 0 var(--space-4); overflow: hidden; border-top: 1px solid var(--line); background: var(--surface-1); font-size: 13px; line-height: 16px; }
@@ -449,7 +452,7 @@
 .sg-seg > .sg-toggle[aria-disabled="true"] { color: var(--ink-disabled); background: none; }
 
 /* Schnelleinfügen am Zeiger (QuickInsert.tsx): Suchfeld oben, Treffer mit Vorschaubild, Name und Kennung */
-.sg-qi { position: fixed; display: flex; flex-direction: column; max-height: min(440px, calc(100vh - 8px)); background: var(--surface-raised); border: 1px solid var(--line-strong); border-radius: var(--radius-1); box-shadow: var(--shadow-pop); }
+.sg-qi { position: fixed; display: flex; flex-direction: column; max-height: min(440px, calc(100vh - 8px)); }
 .sg-qi-search { display: flex; align-items: center; gap: 8px; height: 36px; flex: none; padding: 0 var(--space-4); border-bottom: 1px solid var(--line); color: var(--ink-muted); }
 .sg-qi-search input { flex: 1; min-width: 0; height: 100%; border: 0; outline: 0; padding: 0; background: transparent; color: var(--ink); font: inherit; }
 .sg-qi-list { overflow: auto; min-height: 0; padding: 4px 0; }
@@ -461,6 +464,11 @@
 .sg-qi-row .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sg-qi-row .tag { color: var(--ink-muted); font-family: var(--font-mono); font-size: 11px; max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sg-qi-empty { padding: 10px var(--space-4); color: var(--ink-muted); }
+.sg-view-choice { display: flex; align-items: center; gap: var(--space-2); width: fit-content; padding: var(--space-2) var(--space-4); color: var(--ink-muted); }
+.sg-view-choice select { height: var(--h-control); padding-inline: var(--space-2); font: inherit; color: var(--ink); background: transparent; border: 0; border-radius: var(--radius-1); cursor: pointer; }
+.sg-view-choice select:hover { background: var(--control-hover); }
+.sg-view-choice select:focus-visible { outline: 2px solid var(--select); outline-offset: -2px; }
+.sg-view-choice option { color: var(--ink); background: var(--surface-raised); }
 
 /* Settings window (settings/panels/SettingsPanel.tsx): search and tree on the left, the page on the right. The page scrolls
    on its own; labels sit in one column so the controls align. 13 px text, no boxes around groups. */

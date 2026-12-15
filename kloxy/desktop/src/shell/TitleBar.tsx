@@ -8,7 +8,6 @@ import { markQuitting } from "../dock/windows";
 import { store, useUi, view } from "../state";
 import { needsYou } from "../ai/TaskList";
 import { CmdIcon } from "./icons";
-import { WorkspaceSwitcher } from "./Ribbon";
 
 const win = () => {
   try {
@@ -45,7 +44,6 @@ export function TitleBar({ onSearch }: { onSearch: () => void }) {
           );
         })}
       </div>
-      <WorkspaceSwitcher />
       <div className="sg-doc" data-tauri-drag-region title={docName ? `${docName}${page ? `  /  ${page} ${title}` : ""}` : undefined}>
         {docName ? (
           <>

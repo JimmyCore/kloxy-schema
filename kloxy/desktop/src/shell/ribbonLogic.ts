@@ -85,3 +85,10 @@ export const SELECTION_GROUPS: RibbonGroup[] = [
   { label: "Ordnen", items: [{ big: "arr.connect" }, { stack: ["arr.wires", "arr.devices", "arr.grid"] }] },
   { label: "Ausrichten", items: [{ grid: ["align.left", "align.hcenter", "align.right", "align.top", "align.vcenter", "align.bottom", "align.hdist", "align.vdist"] }] },
 ];
+
+/**
+ * Whether a ribbon button gives up the keyboard focus after a click. A mouse click on a command (`detail` > 0) does, so Enter
+ * and Esc reach the sheet again ("Enter zieht sie, Esc verwirft"); a key press on the button (`detail` 0) and a button that
+ * opens a menu keep it.
+ */
+export const releasesFocus = (detail: number, opensMenu: boolean): boolean => detail > 0 && !opensMenu;
