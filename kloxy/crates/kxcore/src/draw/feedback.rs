@@ -82,7 +82,7 @@ pub fn form_field_cmd(w: &mut Workspace, arg: Option<&str>) -> crate::commands::
     }
     // created date, project texts and free fields need the EWF session: the model has no operation for them yet
     if w.doc.session.is_none() {
-        return out(w, false, "Das lässt sich in einem KXS-Schema bisher nur für Titel, Index, Anlage und Ort ändern.", vec![]);
+        return out(w, false, "Datum, Projekttexte und freie Felder lassen sich in einem KXS-Schema bisher nicht ändern, nur für den Titel und den Index, die Anlage und den Ort.", vec![]);
     }
     if w.doc.session.as_ref().and_then(|s| s.project()).is_none() {
         return out(w, false, "Felder des Schriftfelds gibt es nur in einem Projekt.", vec![]);
