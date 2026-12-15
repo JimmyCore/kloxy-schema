@@ -48,9 +48,12 @@ body.dk-dragging, body.dk-dragging * { cursor: grabbing !important; }
 .dk-menu { width: 268px; max-height: calc(100vh - 8px); overflow-y: auto; animation: none; }
 .dk-menu .sg-mi { padding: 5px 12px; font-size: 13px; line-height: 18px; }
 .dk-menu .sg-mi small { font-size: 12px; line-height: 16px; }
+.dk-menu .dk-view-option { grid-template-columns: 16px 1fr; }
 
 /* Gelöstes Fenster: nur die Gruppe, über die ganze Fläche. */
-.dk-float { height: 100%; display: flex; flex-direction: column; background: var(--surface-1); color: var(--ink); overflow: hidden; }
+/* Der Windows-Compositor zeichnet Acryl hinter der WebView. Nur eine Fläche tönen. */
+html.dk-detached, .dk-detached body, .dk-detached #root, .sheet-window > .sheet-tabs { background: transparent; }
+.dk-float { height: 100%; display: flex; flex-direction: column; background: var(--window-surface); color: var(--ink); overflow: hidden; }
 .dk-float .dk-tools .sg-btn:not(.sg-btn--icon) { font-size: 13px; }
 
 /* Eigenschaften in einer Gruppe: die Gruppe trennt schon mit ihrer Linie */

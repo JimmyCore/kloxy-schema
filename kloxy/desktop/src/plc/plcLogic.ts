@@ -164,7 +164,8 @@ export function filterDemands(demands: DemandView[], q: string, onlyOpen: boolea
 export const openDemands = (demands: DemandView[]) => demands.filter((d) => !d.placed).length;
 
 /** Argument for assigning all open data points to the free channels of a station. */
-export const autoArg = (stationId: number, reserve: string) => `station=${stationId};reserve=${argVal(reserve)}`;
+/** `free`: channels kept free on every card; empty: the setting "Freie Kanäle je Karte" applies. */
+export const autoArg = (stationId: number, free: string) => `station=${stationId}${argVal(free) ? `;frei=${argVal(free)}` : ""}`;
 
 // ------------------------------------------------------------------ Assignment table
 

@@ -28,11 +28,9 @@ pub fn search(query: &str) -> Vec<&'static dyn Def> {
 pub struct SettingView {
     #[serde(flatten)]
     pub meta: &'static Meta,
-    /// the area as the tree of the window names it, and its place there
+    /// the page as the tree of the window names it, and its place there (the group comes with `meta.section`)
     pub area_label: &'static str,
     pub area_rank: u8,
-    /// the group of the setting inside its area
-    pub section: &'static str,
     /// a folder setting: the folder that applies when the value is empty, and whether the chosen folder is missing
     pub effective: Option<String>,
     pub missing: bool,
@@ -64,7 +62,6 @@ pub fn view(cx: &Cx, level: Option<Level>, query: &str) -> Vec<SettingView> {
                 meta: d.meta(),
                 area_label: d.meta().area.label(),
                 area_rank: d.meta().area.rank(),
-                section: d.meta().section(),
                 effective: is_folder.then(|| folders.folder_of(d.meta().key).map(str::to_string)).flatten(),
                 missing,
                 kind: d.kind(),

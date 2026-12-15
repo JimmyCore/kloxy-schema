@@ -67,48 +67,55 @@ pub enum Preview {
     Pins,
 }
 
-/// The areas of the settings window.
+/// The pages of the settings window. The scope decides under which root a setting shows (program, company standard,
+/// project); a setting of the company and the project shows on the page of the same name under both.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Area {
+    General,
     Company,
-    Standards,
-    Numbering,
     Sheets,
+    Style,
+    Symbols,
+    Tagging,
+    Display,
     Drawing,
-    Electrical,
-    Automation,
-    Buses,
-    Generator,
-    Checks,
-    Lists,
+    Folders,
+    Libraries,
+    Users,
     Ai,
-    Data,
-    Program,
+    Keys,
+    Revisions,
+    Checks,
+    Automation,
+    Electrical,
 }
 
 impl Area {
-    /// Place in the tree of the window: the areas keep the order of the plan.
+    /// Place in the tree of the window; one order serves all three roots.
     pub fn rank(self) -> u8 {
         self as u8
     }
 
     pub fn label(self) -> &'static str {
         match self {
+            Area::General => "Allgemein",
             Area::Company => "Firma",
-            Area::Standards => "Normen und Kennzeichnung",
-            Area::Numbering => "Nummerierung",
             Area::Sheets => "Blätter und Formulare",
-            Area::Drawing => "Zeichnungsstil",
-            Area::Electrical => "Elektro",
-            Area::Automation => "Automation",
-            Area::Buses => "Busse und Netze",
-            Area::Generator => "Generator",
-            Area::Checks => "Prüfungen",
-            Area::Lists => "Listen und Ausgabe",
+            Area::Style => "Zeichnungsstil",
+            Area::Symbols => "Symbole",
+            Area::Tagging => "Kennzeichnung",
+            Area::Display => "Darstellung",
+            Area::Drawing => "Zeichnen",
+            Area::Folders => "Ordner",
+            Area::Libraries => "Symbolbibliotheken",
+            Area::Users => "Benutzer und Rollen",
             Area::Ai => "KI",
-            Area::Data => "Datenquellen",
-            Area::Program => "Programm",
+            Area::Keys => "Tastenkürzel",
+            Area::Revisions => "Revisionen",
+            Area::Checks => "Prüfungen",
+            Area::Automation => "Automation",
+            Area::Electrical => "Elektro",
         }
     }
 }
@@ -303,12 +310,30 @@ pub struct Meta {
     pub unit: &'static str,
     /// false: kept for the program (favourites, recently used), not shown in the window
     pub shown: bool,
+    /// the group inside its page, as the window titles it; empty: the page's settings form one group
+    pub section: &'static str,
 }
 
 impl Meta {
     /// Fills the defaults of a setting of the user scope: view effect, never locked.
     pub const fn user(key: &'static str, area: Area, level: Level, label: &'static str, help: &'static str) -> Meta {
-        Meta { key, area, level, label, help, synonyms: &[], words: &[], scopes: &[Scope::User], lockable: false, effect: Effect::View, touches: None, preview: None, unit: "", shown: true }
+        Meta {
+            key,
+            area,
+            level,
+            label,
+            help,
+            synonyms: &[],
+            words: &[],
+            scopes: &[Scope::User],
+            lockable: false,
+            effect: Effect::View,
+            touches: None,
+            preview: None,
+            unit: "",
+            shown: true,
+            section: "",
+        }
     }
 
     /// Fills the defaults of a setting of the company and project scopes: lockable, for new work.
@@ -328,6 +353,7 @@ impl Meta {
             preview: None,
             unit: "",
             shown: true,
+            section: "",
         }
     }
 
@@ -368,6 +394,11 @@ impl Meta {
         self
     }
 
+    pub const fn section(mut self, s: &'static str) -> Meta {
+        self.section = s;
+        self
+    }
+
     pub const fn hidden(mut self) -> Meta {
         self.shown = false;
         self
@@ -378,41 +409,9 @@ impl Meta {
         self
     }
 
-    /// The group of the setting inside its area, as the window titles it: the settings of one group sit together.
-    pub fn section(&self) -> &'static str {
-        section_of(self.key)
-    }
-
     /// Does the search text hit the label, a synonym, the key or the help? Case does not matter.
     pub fn matches(&self, query: &str) -> bool {
         let q = query.trim().to_lowercase();
         q.is_empty() || [self.label, self.key, self.help].iter().chain(self.synonyms).any(|t| t.to_lowercase().contains(&q))
-    }
-}
-
-/// The title of a group of settings: the part of the key before the dot. A new group needs a title here (a test checks).
-fn section_of(key: &str) -> &'static str {
-    match key.split_once('.').map_or(key, |k| k.0) {
-        "company" => "Firmenprofil",
-        "sheets" => "Formulare",
-        "symbols" => "Symbole",
-        "principle" => "Prinzipschema",
-        "checks" => "Prüfungen",
-        "standard" => "Firmenstandard",
-        "catalog" => "Katalog",
-        "ui" => "Oberfläche",
-        "sheet" => "Raster und Fang",
-        "paths" => "Ordner",
-        "tasks" => "Neue Aufträge",
-        "numbering" => "Klemmen",
-        "tags" => "Kennzeichnung",
-        "plants" => "Anlagen",
-        "project" => "Projekt",
-        "revisions" => "Revisionen",
-        "plc" => "SPS",
-        "electrical" => "Schienen",
-        "norm" => "Normprüfung",
-        "channels" => "Kanäle",
-        _ => "",
     }
 }

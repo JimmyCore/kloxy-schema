@@ -5,24 +5,23 @@ import { register } from "node:module";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import type { Extra, View, Who } from "../src/settings/windowLogic.ts";
+import type { Extra, Who } from "../src/settings/windowLogic.ts";
 import type { SettingDef, SettingKind, SettingScope } from "../src/settings/ipc.ts";
 
 register("./tsResolve.mjs", import.meta.url);
-const { areaEntries, canLock, choiceAsSwitches, choiceValue, deviationCount, editable, firstArea, groupRows, listLines, normalize, numberChoices, numberText, offers, openHit, parseJson, parseLines, parseNumber, patternProblem, patternSample, resetValue, resolveTarget, rowsOf, sameValue, scopeNote, searchHits, shown, stepIndex, userPatch, valueSummary } = await import("../src/settings/windowLogic.ts");
+const { canLock, choiceValue, editable, firstPage, listLines, marks, normalize, numberChoices, numberText, pageDefs, pageId, pageLayout, parseJson, parseLines, parseNumber, patternProblem, patternSample, readOnlyNote, resetValue, resolveTarget, sameValue, searchHits, shown, stepIndex, treeOf, userPatch, valueSummary, valueText } = await import("../src/settings/windowLogic.ts");
 const { COVERED } = await import("../src/settings/covered.ts");
 const { onTarget, setTarget, takeTarget } = await import("../src/settings/target.ts");
 
 const registry: SettingDef[] = JSON.parse(readFileSync(new URL("../src-tauri/testdata/registry.json", import.meta.url), "utf8"));
-const SCOPE_IDS: SettingScope[] = ["user", "company", "project"];
-const view = (scope: SettingScope, extra: Partial<View> = {}): View => ({ scope, simple: false, deviations: false, area: null, ...extra });
+const keys: Extra = { id: "extra.keys", area: "keys", scope: "user", label: "Tastenkürzel", synonyms: ["Shortcuts"], section: "", page: { label: "Tastenkürzel", rank: 12 } };
 
 /** A definition for the cases of origin and deviation, with values of its own. */
 const make = (key: string, extra: Partial<SettingDef> = {}): SettingDef => ({
   key,
   area: "drawing",
-  area_label: "Zeichnungsstil",
-  area_rank: 4,
+  area_label: "Zeichnen",
+  area_rank: 7,
   section: "Raster und Fang",
   effective: null,
   missing: false,
@@ -46,11 +45,12 @@ const make = (key: string, extra: Partial<SettingDef> = {}): SettingDef => ({
   ...extra,
 });
 
-test("the registry fixture holds every setting with label, help, area and a control for its kind", () => {
+test("the registry fixture holds every setting with label, help, page and a control for its kind", () => {
   assert.ok(registry.length > 60, "the registry is not empty");
   const kinds = new Set(["switch", "choice", "number", "text", "pattern", "path", "list", "record"]);
   for (const d of registry) {
-    assert.ok(d.label && d.help && d.area && d.area_label && d.section, `${d.key} needs label, help, area and group`);
+    assert.ok(d.label && d.help && d.area && d.area_label && typeof d.section === "string", `${d.key} needs label, help and page`);
+    assert.doesNotMatch(`${d.label} ${d.help}`, /AutoCAD|EPLAN|MacSchema|wie bei|wie in /i, `${d.key} says what it does, not what it is like`);
     assert.ok(kinds.has(d.kind.type), `${d.key}: no control for ${d.kind.type}`);
     assert.ok(d.scopes.length > 0, d.key);
   }
@@ -79,70 +79,85 @@ test("search takes umlauts as typed, ranks the label first and wants every word"
   assert.equal(hits[0].label.toLowerCase().includes("raster"), true, "a label that has the word comes first");
   assert.deepEqual(searchHits(registry, [], "   "), []);
   assert.deepEqual(searchHits(registry, [], "raster gibtesnicht"), []);
-  const extras: Extra[] = [{ id: "extra.keys", area: "program", scope: "user", label: "Tastenkürzel", synonyms: ["Shortcuts"] }];
-  const plug = searchHits(registry, extras, "shortcuts");
-  assert.deepEqual(plug.map((h) => [h.id, h.extra, h.where]), [["extra.keys", true, "Programm"]]);
+  const plug = searchHits(registry, [keys], "shortcuts");
+  assert.deepEqual(plug.map((h) => [h.id, h.extra, h.where]), [["extra.keys", true, "Tastenkürzel"]]);
 });
 
-test("simple mode lists the basic level only, a search and the tree reach every setting in two steps", () => {
-  const basic = rowsOf(registry, view("user", { simple: true }));
-  assert.ok(basic.length > 0 && basic.every((d) => d.level === "basis" && offers(d, "user")));
-  assert.ok(basic.length < rowsOf(registry, view("user")).length, "simple mode hides the rest");
+test("every setting is on the page of its area under the root of each of its scopes, and its search hit keeps it there", () => {
+  const tree = treeOf(registry, []);
+  assert.deepEqual(tree.map((r) => r.label), ["Programm", "Firmenstandard", "Projekt"]);
   for (const d of registry) {
     for (const scope of d.scopes) {
-      // path 1: the tree. One click on its area (the mode "Alle") lists it
-      assert.ok(rowsOf(registry, view(scope, { area: d.area })).includes(d), `${d.key} is not under its area in ${scope}`);
-      // path 2: search and one click. The hit opens the scope and the area, and leaves the simple mode for an expert setting
-      const hit = searchHits(registry, [], d.label).find((h) => h.id === d.key);
-      assert.ok(hit);
-      const to = openHit(hit, "user");
-      assert.ok(d.scopes.includes(to.scope) && to.area === d.area);
-      const simple = to.simple ?? true;
-      assert.ok(rowsOf(registry, { scope: to.scope, simple, deviations: false, area: to.area }).includes(d), `${d.key} is not shown after its hit`);
+      const root = tree.find((r) => r.scope === scope)!;
+      assert.ok(root.pages.some((p) => p.area === d.area), `${d.key} has no page under ${root.label}`);
+      const layout = pageLayout(registry, [], { scope, area: d.area, label: d.area_label });
+      const keysOn = layout.flatMap((g) => g.items).map((i) => (i.kind === "def" ? i.def.key : i.extra.id));
+      assert.ok(keysOn.includes(d.key), `${d.key} is not on its page`);
+      const hits = new Set(searchHits(registry, [], d.label).map((h) => h.id));
+      assert.ok(treeOf(registry, [], hits).find((r) => r.scope === scope)!.pages.some((p) => p.area === d.area), `${d.key}: its hit hides its page`);
     }
   }
 });
 
-test("a hit stays in the scope it is in when the setting has it", () => {
-  const both = searchHits(registry, [], "Firmentexte")[0];
-  assert.equal(openHit(both, "company").scope, "company");
-  assert.equal(openHit({ ...both, scopes: ["company", "project"] }, "project").scope, "project");
-  assert.equal(openHit({ ...both, scopes: ["company", "project"] }, "user").scope, "company");
-  assert.equal(openHit({ ...both, level: "experte" }, "company").simple, false);
-  assert.equal(openHit({ ...both, level: "basis" }, "company").simple, null);
+test("the tree has the pages of the plan under each root, in one order", () => {
+  const tree = treeOf(registry, [keys]);
+  const pages = (scope: SettingScope) => tree.find((r) => r.scope === scope)!.pages.map((p) => p.label);
+  assert.deepEqual(pages("user"), ["Darstellung", "Zeichnen", "Ordner", "Symbolbibliotheken", "Benutzer und Rollen", "KI", "Tastenkürzel"]);
+  assert.deepEqual(pages("company"), ["Firma", "Blätter und Formulare", "Zeichnungsstil", "Symbole", "Kennzeichnung", "Revisionen", "Prüfungen", "Automation", "Elektro"]);
+  assert.deepEqual(pages("project"), ["Allgemein", "Kennzeichnung", "Darstellung", "Revisionen", "Prüfungen", "Automation", "Elektro"]);
+  // a plug-in brings its page under its root only
+  const admin: Extra = { id: "extra.standard_admin", area: "general", scope: "company", label: "Version", synonyms: [], section: "" };
+  assert.equal(treeOf(registry, [admin]).find((r) => r.scope === "company")!.pages[0].label, "Allgemein");
+  assert.deepEqual(firstPage(tree), tree[0].pages[0]);
+  assert.equal(firstPage(tree, "project")!.area, "general");
+  // a search keeps only the roots and pages with a hit
+  const hits = new Set(searchHits(registry, [keys], "fang").map((h) => h.id));
+  const found = treeOf(registry, [keys], hits);
+  assert.ok(found.length > 0 && found.every((r) => r.pages.length > 0));
+  assert.ok(found.every((r) => r.pages.every((p) => pageDefs(registry, p).some((d) => hits.has(d.key)))));
+  assert.deepEqual(treeOf(registry, [keys], new Set()), []);
+  assert.equal(pageId({ scope: "company", area: "revisions" }), "company/revisions");
 });
 
-test("deep links resolve scope, area and mode from the setting", () => {
-  const grid = resolveTarget(registry, { key: "sheet.grid" }, "project");
+test("a page shows every group with a title, basic rows before expert rows inside a group", () => {
+  const drawing = pageLayout(registry, [], { scope: "user", area: "drawing", label: "Zeichnen" });
+  assert.deepEqual(drawing.map((g) => g.title), ["Raster und Fang", "Bearbeiten"], "each group once");
+  for (const g of drawing) {
+    const levels = g.items.map((i) => (i.kind === "def" ? i.def.level : "basis"));
+    assert.deepEqual(levels, [...levels].sort(), `${g.title}: basis before experte`);
+  }
+  const mixed = pageLayout([make("a.x", { level: "experte" }), make("a.b"), make("a.y", { level: "experte" }), make("a.c")], [], { scope: "company", area: "drawing", label: "Zeichnen" });
+  assert.deepEqual(mixed[0].items.map((i) => (i.kind === "def" ? i.def.key : "")), ["a.b", "a.c", "a.x", "a.y"], "registry order kept within a level");
+  // a single group keeps its title; a group without a name takes the page name
+  assert.deepEqual(pageLayout([make("a.b"), make("a.c")], [], { scope: "company", area: "drawing", label: "Zeichnen" }).map((g) => g.title), ["Raster und Fang"]);
+  assert.deepEqual(pageLayout([make("a.b", { section: "" })], [], { scope: "company", area: "drawing", label: "Zeichnen" }).map((g) => g.title), ["Zeichnen"]);
+  // plug-ins before and after the settings, a search shows only the hits and keeps their group title
+  const access: Extra = { id: "x.access", area: "drawing", scope: "company", label: "Zugang", synonyms: [], section: "Zugang", first: true };
+  const voice: Extra = { id: "x.voice", area: "drawing", scope: "company", label: "Sprache", synonyms: [], section: "Sprache" };
+  const both = pageLayout([make("a.b")], [voice, access], { scope: "company", area: "drawing", label: "Zeichnen" });
+  assert.deepEqual(both.map((g) => g.title), ["Zugang", "Raster und Fang", "Sprache"]);
+  const hit = pageLayout([make("a.b"), make("a.c")], [voice], { scope: "company", area: "drawing", label: "Zeichnen" }, new Set(["a.c"]));
+  assert.deepEqual(hit.map((g) => g.title), ["Raster und Fang"]);
+  assert.deepEqual(hit.flatMap((g) => g.items).map((i) => (i.kind === "def" ? i.def.key : i.extra.id)), ["a.c"]);
+});
+
+test("the search marks what it found, umlauts and case as typed", () => {
+  const on = (text: string, q: string) => marks(text, q).filter((m) => m.hit).map((m) => m.text);
+  assert.deepEqual(on("Rasterweite", "raster"), ["Raster"]);
+  assert.deepEqual(on("Schriftgrösse des Logos", "groesse logo"), ["grösse", "Logo"]);
+  assert.deepEqual(on("Groesse", "grösse"), ["Groesse"]);
+  assert.deepEqual(marks("Fangradius", ""), [{ text: "Fangradius", hit: false }]);
+  assert.equal(marks("Kanäle frei", "kanale").map((m) => m.text).join(""), "Kanäle frei", "nothing is lost");
+});
+
+test("deep links resolve scope and page from the setting or the plug-in", () => {
+  const grid = resolveTarget(registry, [], { key: "sheet.grid" }, "project");
   assert.deepEqual([grid.scope, grid.area, grid.key], ["user", "drawing", "sheet.grid"]);
-  const crosshair = resolveTarget(registry, { key: "sheet.crosshair" }, "user");
-  assert.equal(crosshair.simple, false, "an expert setting ends the simple mode");
-  assert.equal(resolveTarget(registry, { key: "tags.pattern", scope: "company" }, "user").scope, "project", "a scope the setting does not have is replaced");
-  assert.equal(resolveTarget(registry, { key: "norm.required_documents" }, "company").scope, "company");
-  assert.deepEqual(resolveTarget(registry, { key: "gibt.es.nicht", scope: "company" }, "user"), { scope: "company", area: null, key: null, simple: null });
-  assert.deepEqual(resolveTarget(registry, { area: "program", key: "extra.sheet_design" }, "company"), { scope: "company", area: "program", key: "extra.sheet_design", simple: null }, "a plug-in is named by area and id");
-});
-
-test("the tree keeps its areas in the order of the plan and counts what each shows", () => {
-  const entries = areaEntries(registry, view("user"));
-  const ranks = entries.map((e) => registry.find((d) => d.area === e.id)!.area_rank);
-  assert.deepEqual(ranks, [...ranks].sort((a, b) => a - b));
-  assert.equal(entries.reduce((n, e) => n + e.count, 0), rowsOf(registry, view("user")).length);
-  // the same entries in every scope and mode: only the counts change
-  for (const scope of SCOPE_IDS) assert.deepEqual(areaEntries(registry, view(scope, { simple: true, deviations: true })).map((e) => e.id), entries.map((e) => e.id));
-  assert.equal(areaEntries(registry, view("project")).find((e) => e.id === "program")!.count, 0);
-  assert.equal(firstArea(entries), entries.find((e) => e.count > 0)!.id);
-  assert.equal(firstArea([]), null);
-});
-
-test("groups get headers only where there is more than one", () => {
-  const drawing = groupRows(rowsOf(registry, view("company", { area: "drawing" })), false);
-  assert.ok(drawing.length > 1 && drawing.every((g) => g.title === g.defs[0].section));
-  const one = groupRows([make("a.b"), make("a.c")], false);
-  assert.deepEqual(one.map((g) => g.title), [""]);
-  const all = groupRows(rowsOf(registry, view("user")), true);
-  assert.ok(all.every((g) => g.title.startsWith(g.defs[0].area_label)));
-  assert.deepEqual(all.map((g) => g.defs[0].area_rank), all.map((g) => g.defs[0].area_rank).sort((a, b) => a - b));
+  assert.equal(resolveTarget(registry, [], { key: "tags.pattern", scope: "company" }, "user").scope, "project", "a scope the setting does not have is replaced");
+  assert.equal(resolveTarget(registry, [], { key: "norm.required_documents" }, "company").scope, "company");
+  assert.equal(resolveTarget(registry, [], { key: "norm.required_documents" }, "project").scope, "project", "the current root wins when it has the setting");
+  assert.deepEqual(resolveTarget(registry, [], { key: "gibt.es.nicht", scope: "company" }, "user"), { scope: "company", area: null, key: null });
+  assert.deepEqual(resolveTarget(registry, [keys], { key: "extra.keys" }, "company"), { scope: "user", area: "keys", key: "extra.keys" }, "a plug-in is found by its id");
 });
 
 test("the origin of a value follows the layers: default, user, company, project, lock", () => {
@@ -166,19 +181,6 @@ test("the origin of a value follows the layers: default, user, company, project,
   assert.ok(sameValue({ a: 1, b: [1, 2] }, { b: [1, 2], a: 1 }) && !sameValue([1, 2], [2, 1]));
 });
 
-test("the differences view lists what deviates in the scope, across all areas, and counts it", () => {
-  const a = make("a.one", { scopes: ["company", "project"], company: 7, value: 7, origin: "company" });
-  const b = make("b.two", { area: "numbering", area_label: "Nummerierung", area_rank: 2 });
-  const c = make("c.three", { scopes: ["user"], lockable: false, value: 1, origin: "user", default: 5 });
-  const defs = [a, b, c];
-  assert.deepEqual(rowsOf(defs, view("company", { deviations: true })).map((d) => d.key), ["a.one"]);
-  assert.deepEqual(rowsOf(defs, view("user", { deviations: true })).map((d) => d.key), ["c.three"]);
-  assert.deepEqual(rowsOf(defs, view("project", { deviations: true })).map((d) => d.key), [], "the project holds nothing of its own");
-  assert.equal(deviationCount(defs, "company"), 1);
-  assert.equal(deviationCount(defs, "user"), 1);
-  assert.deepEqual(areaEntries(defs, view("company", { deviations: true })).map((e) => [e.id, e.count]), [["numbering", 0], ["drawing", 1]]);
-});
-
 test("who may change what, and why not", () => {
   const d = make("a.one");
   const manager: Who = { manager: true, project: true };
@@ -192,9 +194,10 @@ test("who may change what, and why not", () => {
   assert.equal(canLock(d, "project", manager), false);
   assert.equal(canLock(d, "company", user), false);
   assert.equal(canLock({ ...d, lockable: false }, "company", manager), false);
-  assert.equal(scopeNote("company", user) !== "", true);
-  assert.equal(scopeNote("project", { manager: true, project: false }), "Kein Projekt geöffnet");
-  assert.equal(scopeNote("user", user), "");
+  assert.match(readOnlyNote("company", user), /^Nur lesbar/);
+  assert.equal(readOnlyNote("project", { manager: true, project: false }), "Kein Projekt geöffnet");
+  assert.equal(readOnlyNote("user", user), "");
+  assert.equal(readOnlyNote("company", manager), "");
 });
 
 test("a reset takes the company's and the project's value away and gives the user the default", () => {
@@ -203,6 +206,16 @@ test("a reset takes the company's and the project's value away and gives the use
   assert.equal(resetValue(d, "company"), null);
   assert.equal(resetValue(d, "project"), null);
   assert.deepEqual(userPatch("sheet.grid", 5), { sheet: { grid: 5 } });
+});
+
+test("a value reads as one short text for the reset", () => {
+  const grid = registry.find((d) => d.key === "sheet.grid")!;
+  assert.equal(valueText(grid, 0), "Wie das Blatt");
+  assert.equal(valueText(grid, 2.5), "2,5 pt");
+  assert.equal(valueText(registry.find((d) => d.key === "sheet.pin_snap")!, true), "ein");
+  assert.equal(valueText(registry.find((d) => d.key === "tags.rule")!, "pfad"), "Nach Blatt und Pfad");
+  assert.equal(valueText(registry.find((d) => d.key === "plc.spare_channels")!, 2), "2 Kanäle");
+  assert.equal(valueText(make("x.t", { kind: { type: "text" } }), ""), "leer");
 });
 
 test("numbers are read with decimal comma, unit, automatic value and range", () => {
@@ -220,9 +233,6 @@ test("numbers are read with decimal comma, unit, automatic value and range", () 
 });
 
 test("choices, patterns, lists and records have what their controls need", () => {
-  assert.equal(choiceAsSwitches([{ label: "Klein" }, { label: "Ganz" }, { label: "Aus" }]), true);
-  assert.equal(choiceAsSwitches([{ label: "Nächste freie Nummer" }, { label: "Zwischennummer (4.1)" }]), false);
-  assert.equal(choiceAsSwitches([1, 2, 3, 4].map((n) => ({ label: `${n}` }))), false);
   assert.equal(choiceValue("2", 1), 2);
   assert.equal(choiceValue("seite", "fliessend"), "seite");
   const placeholders = [

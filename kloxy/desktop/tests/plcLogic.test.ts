@@ -108,7 +108,8 @@ test("the argument builders", () => {
   assert.equal(fieldArg(1, 2, "DI1", "dp", "AHU.T1"), "aktion=aendern;station=1;steckplatz=2;kanal=DI1;feld=dp;wert=AHU.T1");
   assert.equal(insertArg(4, "PCD2.A400"), "aktion=stecken;station=4;typ=PCD2.A400");
   assert.equal(linkArg(1, 2, "DO1"), "station=1;steckplatz=2;kanal=DO1");
-  assert.equal(autoArg(3, " 10; "), "station=3;reserve=10");
+  assert.equal(autoArg(3, " 2; "), "station=3;frei=2");
+  assert.equal(autoArg(3, ""), "station=3", "empty: the setting applies");
 });
 
 test("card search offers placeable modules only, at most twelve", () => {

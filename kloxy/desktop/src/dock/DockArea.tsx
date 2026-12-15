@@ -3,7 +3,7 @@
 // erscheinen am Rand Pfeile zum Schieben, das Mausrad schiebt auch, und der gewählte Reiter rückt immer ins Bild.
 // Reiter ziehen (drag.tsx) oder per Rechtsklick versetzen, lösen, ausblenden. Breiten und Höhen per Ziehen am Rand, gemerkt.
 
-import { ArrowSquareIn, ArrowSquareOut, CaretDown, CaretLeft, CaretRight } from "@phosphor-icons/react";
+import { ArrowSquareIn, ArrowSquareOut, CaretDown, CaretLeft, CaretRight, Check, DotsThree } from "@phosphor-icons/react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { HScroll } from "../shell/HScroll";
 import { runCommand } from "../commands/registry";
@@ -12,7 +12,7 @@ import { TabBody, TabCount } from "../shell/Panels";
 import { useUi } from "../state";
 import { activateTab, attachTab, attachWindow, detachTabs, hideTabAction, moveTabTo, resetLayout, setDockSizes, showTab } from "./actions";
 import { tabPointerDown } from "./drag";
-import { activeTab, DOCK_ZONES, isFloat, SIZE_LIMITS, tabInWs, tabLabel, tabMeta, ZONE_NAME, type DockZone } from "./model";
+import { activeTab, DOCK_ZONES, isDockZone, isFloat, sideOf, SIZE_LIMITS, TABS, tabInWs, tabLabel, tabMeta, zoneOfTab, ZONE_NAME, type DockZone } from "./model";
 import { dock, useDock } from "./store";
 
 const MOVE_LABEL: Record<DockZone, string> = {
@@ -38,7 +38,29 @@ interface MenuAt {
   tab: string | null;
 }
 
-function TabMenu({ at, zone, tabs, onClose }: { at: MenuAt; zone: string; tabs: string[]; onClose: () => void }) {
+function LeftViewList() {
+  const layout = useDock(s => s);
+  const ws = useUi(s => s.workspace);
+  return (
+    <div role="group" aria-label="Ansichten links">
+      <div className="sg-group">Ansichten links</div>
+      {TABS.filter(t => tabInWs(t.id, ws)).map(t => {
+        const zone = zoneOfTab(layout, t.id);
+        const home = zone && isDockZone(zone) ? zone : layout.home[t.id]?.zone ?? t.zone;
+        if (sideOf(home) !== "left") return null;
+        return (
+          <button key={t.id} type="button" role="menuitemcheckbox" aria-checked={!!zone} className="sg-mi dk-view-option"
+            onClick={() => zone ? hideTabAction(t.id) : showTab(t.id)}>
+            {zone ? <Check size={15} aria-hidden="true" /> : <span />}
+            <span>{t.label}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+function TabMenu({ at, zone, tabs, onClose, viewsOnly = false }: { at: MenuAt; zone: string; tabs: string[]; onClose: () => void; viewsOnly?: boolean }) {
   const hidden = useDock((s) => s.hidden);
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState({ left: at.x, top: at.y });
@@ -52,9 +74,11 @@ function TabMenu({ at, zone, tabs, onClose }: { at: MenuAt; zone: string; tabs: 
     const r = ref.current?.getBoundingClientRect();
     if (!r) return;
     setPos({ left: Math.max(4, Math.min(at.x, window.innerWidth - r.width - 4)), top: Math.max(4, Math.min(at.y, window.innerHeight - r.height - 4)) });
+    ref.current?.querySelector<HTMLButtonElement>("button")?.focus({ preventScroll: true });
   }, [at.x, at.y]);
   const tab = at.tab;
   const float = isFloat(zone);
+  const left = zone === "left" || zone === "left2";
   const item = (label: string, run: () => void, opts?: { checked?: boolean; hint?: string }) => (
     <div key={label} role="menuitem" className={`sg-mi${opts?.checked ? " is-checked" : ""}`} style={{ gridTemplateColumns: "16px 1fr" }} onClick={() => { onClose(); run(); }}>
       <span aria-hidden="true">{opts?.checked ? "✓" : ""}</span>
@@ -66,19 +90,22 @@ function TabMenu({ at, zone, tabs, onClose }: { at: MenuAt; zone: string; tabs: 
   );
   return (
     <div style={{ position: "fixed", inset: 0, zIndex: 45 }} onMouseDown={onClose} onContextMenu={(e) => { e.preventDefault(); onClose(); }}>
-      <div ref={ref} className="sg-menu dk-menu" role="menu" aria-label={tab ? `Reiter ${tabLabel(tab)}` : "Reiter"} style={{ position: "fixed", ...pos }} onMouseDown={(e) => e.stopPropagation()}>
+      <div ref={ref} className="sg-menu dk-menu" role="menu" aria-label={viewsOnly ? "Ansichten links" : tab ? `Reiter ${tabLabel(tab)}` : "Reiter"} style={{ position: "fixed", ...pos }} onMouseDown={(e) => e.stopPropagation()}>
+        {left && <LeftViewList />}
+        {!viewsOnly && <>
+        {left && <div className="sg-msep" />}
         {tab && (
           <>
             <div className="sg-group"><span>{tabLabel(tab)}</span></div>
             {DOCK_ZONES.map((z) => item(MOVE_LABEL[z], () => moveTabTo(tab, z), { checked: zone === z }))}
             <div className="sg-msep" />
             {float ? item("Andocken", () => attachTab(tab)) : item("Als Fenster lösen", () => detachTabs([tab]))}
-            {item("Ausblenden", () => hideTabAction(tab))}
+            {!left && item("Ausblenden", () => hideTabAction(tab))}
           </>
         )}
         {!float && tabs.length > 1 && item(`Alle ${tabs.length} Reiter lösen`, () => detachTabs(tabs))}
         {float && tabs.length > 1 && item("Fenster andocken", () => attachWindow(zone))}
-        {hidden.length > 0 && (
+        {!left && hidden.length > 0 && (
           <>
             <div className="sg-msep" />
             <div className="sg-group"><span>Ausgeblendet</span></div>
@@ -87,6 +114,7 @@ function TabMenu({ at, zone, tabs, onClose }: { at: MenuAt; zone: string; tabs: 
         )}
         <div className="sg-msep" />
         {item("Layout zurücksetzen", () => resetLayout())}
+        </>}
       </div>
     </div>
   );
@@ -251,6 +279,7 @@ function HeightHandle() {
 /** Linke oder rechte Spalte: obere Gruppe (`left`/`right`) und untere (`left2`/`right2`). Eine Gruppe, die so hoch wie ihr
  *  Inhalt ist (Eigenschaften), bekommt höchstens die halbe Höhe; zwei andere teilen sich die Spalte nach dem gemerkten Anteil. */
 export function DockSide({ side }: { side: "left" | "right" }) {
+  const [viewMenu, setViewMenu] = useState<MenuAt | null>(null);
   const open = useUi((s) => (side === "left" ? s.leftOpen : s.rightOpen));
   const ws = useUi((s) => s.workspace);
   const low = side === "left" ? "left2" : "right2";
@@ -276,15 +305,24 @@ export function DockSide({ side }: { side: "left" | "right" }) {
   }
   const keys = side === "left" ? "Strg+B" : "Strg+Umschalt+B";
   const collapse = (
+    <>
+    {side === "left" && <button type="button" className="sg-btn sg-btn--icon" aria-label="Ansichten links auswählen" title="Ansichten links auswählen"
+      aria-haspopup="menu" aria-expanded={!!viewMenu} onClick={e => {
+        const r = e.currentTarget.getBoundingClientRect();
+        setViewMenu({ x: r.left, y: r.bottom, tab: null });
+      }}><DotsThree size={18} weight="bold" /></button>}
     <button type="button" className="sg-btn sg-btn--icon" aria-label={`${side === "left" ? "Linke" : "Rechte"} Spalte einklappen (${keys})`} title={`${side === "left" ? "Linke" : "Rechte"} Spalte einklappen (${keys})`} onClick={() => runCommand(side === "left" ? "view.left" : "view.right")}>
       {side === "left" ? <CaretLeft size={14} /> : <CaretRight size={14} />}
     </button>
+    </>
   );
   return (
     <aside data-dk-side={side} aria-hidden={!open} className={`dk-side dk-side--${side}`} style={{ visibility: open ? "visible" : "hidden", borderWidth: open && (hasTop || hasLow) ? undefined : 0 }}>
       {hasTop && <DockGroup zone={side} tools={collapse} style={topStyle} />}
       {splitter && <SplitHandle side={side} />}
       {hasLow && <DockGroup zone={low} tools={hasTop ? undefined : collapse} style={lowStyle} />}
+      {side === "left" && !hasTop && !hasLow && <div className="dk-tools">{collapse}</div>}
+      {viewMenu && <TabMenu at={viewMenu} zone="left" tabs={[]} viewsOnly onClose={() => setViewMenu(null)} />}
       {open && (hasTop || hasLow) && <WidthHandle side={side} />}
     </aside>
   );

@@ -10,7 +10,7 @@ use serde_json::json;
 fn the_settings_of_a_project_survive_the_way_to_kloxy_and_back_to_a_new_ewf_project() {
     let (mut s, p) = open("settings");
     let mut kp = KProject::load(&sidecar_path(p.path())).expect("the sample has a sidecar");
-    kp.settings.insert("plc.reserve_pct".into(), json!(15));
+    kp.settings.insert("plc.spare_channels".into(), json!(2));
     kp.settings.insert("norm.cover_words".into(), json!(["deckblatt", "umschlag"]));
     let first = convert::to_kloxy_with(&mut s, Some(&kp));
     assert_eq!(first.data.project.settings, kp.settings, "the settings go into the project file");

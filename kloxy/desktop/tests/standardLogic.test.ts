@@ -5,12 +5,12 @@ import { register } from "node:module";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import type { Extra, View } from "../src/settings/windowLogic.ts";
+import type { Extra } from "../src/settings/windowLogic.ts";
 import type { SettingDef, StandardDifference, StandardOverview, StandardStatus } from "../src/settings/ipc.ts";
 
 register("./tsResolve.mjs", import.meta.url);
 const L = await import("../src/settings/standardLogic.ts");
-const { areaEntries, firstArea, searchHits, shown } = await import("../src/settings/windowLogic.ts");
+const { firstPage, pageLayout, searchHits, shown, treeOf } = await import("../src/settings/windowLogic.ts");
 
 const registry: SettingDef[] = JSON.parse(readFileSync(new URL("../src-tauri/testdata/registry.json", import.meta.url), "utf8"));
 const def = (key: string): SettingDef => {
@@ -125,20 +125,17 @@ test("a project sees the company as the version it follows, not as the folder is
   assert.equal(shown(old as SettingDef, "project").inherited, "81346-2020", "without a version the live company is what counts");
 });
 
-test("the standard blocks make the area of the company show in both scopes and are found by the search", () => {
+test("the standard blocks open the page Allgemein under both roots and are found by the search", () => {
   const extras: Extra[] = [
-    { id: "extra.standard_admin", area: "company", scope: "company", label: "Firmenstandard: Version und Änderungsprotokoll", synonyms: ["Version", "Protokoll"], counted: true },
-    { id: "extra.standard_follow", area: "company", scope: "project", label: "Firmenstandard des Projekts", synonyms: ["Unterschiede", "Aktualisieren"], counted: true },
+    { id: "extra.standard_admin", area: "general", scope: "company", label: "Firmenstandard: Version und Änderungsprotokoll", synonyms: ["Version", "Protokoll"], section: "" },
+    { id: "extra.standard_follow", area: "general", scope: "project", label: "Firmenstandard des Projekts", synonyms: ["Unterschiede", "Aktualisieren"], section: "Firmenstandard", first: true },
   ];
-  const view = (scope: View["scope"], extra: Partial<View> = {}): View => ({ scope, simple: false, deviations: false, area: null, ...extra });
-  const count = (e: { id: string; count: number }[]) => e.find((x) => x.id === "company")!.count;
-  const company = areaEntries(registry, view("company"));
-  assert.equal(count(areaEntries(registry, view("company"), extras)), count(company) + 1);
-  assert.equal(count(areaEntries(registry, view("project"))), 0, "no setting of the company area is a project setting");
-  const project = areaEntries(registry, view("project"), extras);
-  assert.equal(count(project), 1);
-  assert.equal(firstArea(project), "company", "the project opens on what it follows");
-  assert.equal(count(areaEntries(registry, view("project", { deviations: true }), extras)), 0, "the differences view lists settings only");
+  const tree = treeOf(registry, extras);
+  const general = (scope: "company" | "project") => tree.find((r) => r.scope === scope)!.pages.find((p) => p.area === "general");
+  assert.ok(general("company") && general("project"));
+  assert.equal(firstPage(tree, "project")!.area, "general", "the project opens on what it follows");
+  const page = pageLayout(registry, extras, { scope: "project", area: "general", label: "Allgemein" });
+  assert.equal(page[0].items[0].kind === "extra" && page[0].items[0].extra.id, "extra.standard_follow", "the block comes first");
   const hits = searchHits(registry, extras, "unterschiede");
   assert.ok(hits.some((h) => h.id === "extra.standard_follow" && h.scopes[0] === "project"), "the project block is found by its own words");
   assert.ok(searchHits(registry, extras, "protokoll").some((h) => h.id === "extra.standard_admin"));

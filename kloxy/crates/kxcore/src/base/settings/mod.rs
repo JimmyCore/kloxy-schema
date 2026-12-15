@@ -107,7 +107,7 @@ pub struct SheetSettings {
     pub pins_always: bool,
     /// copied devices next to the original get the next free tag
     pub retag: bool,
-    /// a selection frame from right to left selects everything it touches (as in AutoCAD); off (default): in both directions
+    /// a selection frame from right to left selects everything it touches; off (default): in both directions
     /// only what is fully enclosed, a wire through the frame stays unselected
     pub crossing_select: bool,
     /// guide lines when placing and moving devices: same height or alignment as pins of other devices, middle of a path

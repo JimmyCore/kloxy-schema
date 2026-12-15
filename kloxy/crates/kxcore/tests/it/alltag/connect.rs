@@ -42,6 +42,7 @@ fn two_contactors_in_line_are_connected_moved_and_stay_connected_without_a_short
     w.select_ids(num, ids);
     let r = exec(&mut w, "arr.connect");
     assert!(r.ok, "{}", r.message);
+    assert!(r.message.starts_with("Verbunden.") && r.message.contains("freie Anschlüsse bleiben"), "the message names the pins left: {}", r.message);
     let m = w.doc.model(num).unwrap();
     let (a, b) = (pin_of(&m, &lower, "A1"), pin_of(&m, &upper, "A2"));
     assert!(same_net(&m, a, b), "the lower A1 and the upper A2 are one net");

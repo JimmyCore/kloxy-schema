@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="de-CH" data-theme="dark">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kloxy · Werkzeug- und Materialvorschau</title>
+<link rel="stylesheet" href="../kloxy/desktop/src/design/feldbus.css">
+<link rel="stylesheet" href="../kloxy/desktop/src/design/tokens.css">
+<link rel="stylesheet" href="../kloxy/desktop/src/design/sg.css">
+<link rel="stylesheet" href="../kloxy/desktop/src/shell/ribbon.css">
+<style>
+* { box-sizing:border-box }
+body { margin:0; height:100dvh; display:grid; grid-template-rows:auto auto 1fr auto; background:var(--surface-1); color:var(--ink); font:13px "Segoe UI",sans-serif }
+header, footer { display:flex; align-items:center; gap:14px; padding:8px 14px }
+header { border-bottom:1px solid var(--line) } header select { margin-left:auto }
+select { background:var(--surface-2); color:var(--ink); border:1px solid var(--on-line); border-radius:3px; padding:4px }
+.sg-ribbon {display:flex;height:auto;min-height:86px}
+.sg-rbig {min-width:70px;justify-content:center}
+.sg-rbig b,.pic b {font:24px "Segoe UI Symbol",sans-serif}
+main {background:#171a1d url("../website/src/assets/funktionen/durchgaengig.webp") center center / cover no-repeat;min-height:0}
+footer { position:relative; flex-wrap:wrap; border-top:1px solid var(--line) }
+.sg-menu.sg-spop {position:absolute;bottom:calc(100% + 4px);left:0;width:min(380px,95vw);padding:0}
+.anchor {position:relative;margin-left:clamp(0px,27vw,400px)}
+.sg-seg button {border:0;background:transparent;font:inherit}
+@media (max-width:600px) { .anchor {margin-left:0} }
+.sg-check {display:flex;align-items:center;gap:8px}
+.row {display:flex;align-items:center;padding:0 16px;gap:12px}
+.row span:first-child {width:95px}
+[hidden] {display:none!important}
+</style>
+<header><strong>kloxy</strong><span>104 · Feldgeräte</span>
+<select aria-label="Farbschema"><option>Graphit</option><option>Feldbus</option><option>Hell</option></select></header>
+<section class="sg-ribbon" aria-label="Werkzeugband">
+  <div class="sg-rgroup"><div class="sg-rgroup-body">
+    <button class="sg-rbig" data-tool aria-pressed="false"><b aria-hidden="true">↖</b>Auswählen</button>
+    <button class="sg-rbig is-active" data-tool aria-pressed="true"><b aria-hidden="true">└</b>Leitung</button>
+  </div><div class="sg-rgroup-label">Zeichnen</div></div>
+  <div class="sg-rsep"></div>
+  <div class="sg-rgroup"><div class="sg-rgroup-body">
+    <div class="sg-rpart"><button class="pic" data-tool aria-label="Motor platzieren" aria-pressed="false"><b aria-hidden="true">Ⓜ</b></button>
+      <button class="name" popovertarget="variants">Motor ⌄</button></div>
+  </div><div class="sg-rgroup-label">Bauteile</div></div>
+  <div id="variants" popover class="sg-menu"><button class="sg-mi">Motor 1~</button><button class="sg-mi">Motor 3~</button></div>
+</section>
+<main aria-label="Planausschnitt Feldgeräte"></main>
+<footer><span class="anchor">
+  <button id="trigger" class="sg-sbtn is-on" aria-expanded="true" aria-controls="fang">Fangen ⌃</button>
+  <section id="fang" class="sg-menu sg-spop" aria-label="Fangen">
+    <div class="sg-dlg-body"><div class="sg-section">Fangen</div>
+    <label class="sg-check"><input type="checkbox" checked>Am Raster fangen <small>F9</small></label>
+    <label class="sg-check"><input type="checkbox" checked>An Anschlüssen fangen</label>
+    <div class="row"><span>Fangradius</span><div class="sg-seg" aria-label="Fangradius"></div> px</div>
+    <div class="row"><span>Fadenkreuz</span><div class="sg-seg" aria-label="Fadenkreuz"></div></div>
+    </div>
+  </section></span><output>Leitung · Startpunkt wählen</output></footer>
+<script>
+const root = document.documentElement;
+document.querySelector("select").onchange = event => {
+  root.dataset.theme = event.target.value === "Hell" ? "light" : "dark";
+  root.dataset.scheme = event.target.value === "Feldbus" ? "feldbus" : "standard";
+};
+const menu = document.querySelector("#fang");
+const trigger = document.querySelector("#trigger");
+function showMenu(open) {
+  menu.hidden = !open;
+  trigger.setAttribute("aria-expanded", String(open));
+}
+trigger.onclick = () => showMenu(menu.hidden);
+document.addEventListener("keydown", event => {
+  if (event.key === "Escape" && !menu.hidden) { showMenu(false); trigger.focus(); }
+});
+const tools = [...document.querySelectorAll("[data-tool]")];
+const hints = ["Auswählen · Objekt wählen", "Leitung · Startpunkt wählen", "Motor · Einfügepunkt wählen"];
+tools.forEach((tool,index) => tool.onclick = () => {
+  tools.forEach(button => {
+    (button.closest(".sg-rpart") || button).classList.toggle("is-active", button === tool);
+    button.setAttribute("aria-pressed", String(button === tool));
+  });
+  document.querySelector("output").textContent = hints[index];
+});
+const variants = document.querySelector("#variants");
+variants.onclick = event => {
+  if (event.target.tagName !== "BUTTON") return;
+  document.querySelector(".name").textContent = event.target.textContent + " ⌄";
+  variants.hidePopover();
+  tools[2].click();
+};
+for (const [index, group] of [...document.querySelectorAll(".sg-seg")].entries()) {
+  const labels = index === 0 ? ["6","8","10","14","20"] : ["Klein","Ganz","Aus"];
+  for (const label of labels) {
+    const button = document.createElement("button");
+    button.className = "sg-toggle";
+    button.textContent = label;
+    button.onclick = () => {
+      for (const item of group.children) {
+        item.classList.toggle("is-on", item === button);
+        item.setAttribute("aria-pressed", String(item === button));
+      }
+    };
+    group.append(button);
+  }
+  group.children[index === 0 ? 2 : 0].click();
+}
+</script>
+</html>

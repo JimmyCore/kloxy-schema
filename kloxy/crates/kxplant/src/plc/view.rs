@@ -278,7 +278,7 @@ fn worst<'a>(fs: impl Iterator<Item = &'a Finding>) -> Option<Severity> {
 /// all there are: a channel bound to another one is a finding.
 pub fn overview(devs: &kxmodel::Devices, on_principle: Vec<i64>, d: &Derived, dem: &[Demand], points_known: bool, cat: &Catalog, selected: Option<PlcSelection>) -> PlcOverview {
     let proj = &d.proj;
-    let mut findings = check(cat, proj, &CheckContext { demands: dem, points_known, wired: &[], reserve_pct: None });
+    let mut findings = check(cat, proj, &CheckContext { demands: dem, points_known, wired: &[], spare_channels: None });
     {
         for m in &d.mismatches {
             // channel rows of a card are in the same column: there card and channel say more than the location

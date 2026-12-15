@@ -16,7 +16,7 @@ const PROJECT_ONLY: &[Scope] = &[Scope::Project];
 // ------------------------------------------------------------------------------------------------------------ tag rule
 
 pub static TAGS_RULE: Setting<String> = Setting {
-    meta: Meta::firm("tags.rule", Area::Standards, Level::Basis, "Kennzeichnung", "Kennzeichen nach Blatt und Pfad (101M2) oder fortlaufend")
+    meta: Meta::firm("tags.rule", Area::Tagging, Level::Basis, "Kennzeichnung", "Kennzeichen nach Blatt und Pfad (101M2) oder fortlaufend")
         .scopes(PROJECT_ONLY)
         .unlockable()
         .touches(super::super::def::Touch::Tags)
@@ -37,7 +37,7 @@ pub static TAGS_RULE: Setting<String> = Setting {
 pub static PLANTS_CODE_SCOPE: Setting<String> = Setting {
     meta: Meta::firm(
         "plants.code_scope",
-        Area::Standards,
+        Area::Tagging,
         Level::Basis,
         "Anlagenkennzeichen eindeutig",
         "Ein Anlagenkennzeichen wie =H12 gilt je Schema (ein anderes Schema des Projekts darf es auch haben) oder im ganzen Projekt",
@@ -52,7 +52,7 @@ pub static PLANTS_CODE_SCOPE: Setting<String> = Setting {
 };
 
 pub static TAGS_PATTERN: Setting<String> = Setting {
-    meta: Meta::firm("tags.pattern", Area::Standards, Level::Basis, "Muster der Kennzeichen", "Aufbau eines Kennzeichens nach Pfad, mit {blatt}, {bk} und {pfad}")
+    meta: Meta::firm("tags.pattern", Area::Tagging, Level::Basis, "Muster der Kennzeichen", "Aufbau eines Kennzeichens nach Pfad, mit {blatt}, {bk} und {pfad}")
         .scopes(PROJECT_ONLY)
         .unlockable()
         .touches(super::super::def::Touch::Tags)
@@ -71,7 +71,7 @@ pub static TAGS_PATTERN: Setting<String> = Setting {
 };
 
 pub static TAGS_REORDER: Setting<bool> = Setting {
-    meta: Meta::firm("tags.reorder", Area::Standards, Level::Experte, "Index neu ordnen", "Je Pfad .1, .2 in Lesereihenfolge, statt passende Kennzeichen zu behalten")
+    meta: Meta::firm("tags.reorder", Area::Tagging, Level::Experte, "Index neu ordnen", "Je Pfad .1, .2 in Lesereihenfolge, statt passende Kennzeichen zu behalten")
         .scopes(PROJECT_ONLY)
         .unlockable()
         .touches(super::super::def::Touch::Tags)
@@ -84,7 +84,7 @@ pub static TAGS_REORDER: Setting<bool> = Setting {
 };
 
 pub static TAGS_SPLIT_STRIPS: Setting<bool> = Setting {
-    meta: Meta::firm("tags.split_strips", Area::Standards, Level::Experte, "Klemmenleisten nach Pfad teilen", "Abgesetzte Klemmen in einem anderen Pfad werden eine eigene Leiste")
+    meta: Meta::firm("tags.split_strips", Area::Tagging, Level::Experte, "Klemmenleisten nach Pfad teilen", "Abgesetzte Klemmen in einem anderen Pfad werden eine eigene Leiste")
         .scopes(PROJECT_ONLY)
         .unlockable()
         .touches(super::super::def::Touch::Tags)
@@ -97,7 +97,7 @@ pub static TAGS_SPLIT_STRIPS: Setting<bool> = Setting {
 };
 
 pub static TAGS_RUNNING_CABLES: Setting<bool> = Setting {
-    meta: Meta::firm("tags.running_cables", Area::Standards, Level::Experte, "Kabel fortlaufend", "Kabel behalten laufende Nummern, statt nach Pfad wie die Geräte")
+    meta: Meta::firm("tags.running_cables", Area::Tagging, Level::Experte, "Kabel fortlaufend", "Kabel behalten laufende Nummern, statt nach Pfad wie die Geräte")
         .scopes(PROJECT_ONLY)
         .unlockable()
         .touches(super::super::def::Touch::Tags)
@@ -117,7 +117,8 @@ fn header_of(d: &crate::workspace::Document) -> Option<kxdocs::project::ProjectS
 }
 
 pub static PROJECT_NORM: Setting<String> = Setting {
-    meta: Meta::firm("project.norm", Area::Standards, Level::Basis, "Norm des Projekts", "Die Norm, nach der das Projekt aufgebaut ist, wie sie im Schriftfeld steht")
+    meta: Meta::firm("project.norm", Area::General, Level::Basis, "Norm des Projekts", "Die Norm, nach der das Projekt aufgebaut ist, wie sie im Schriftfeld steht")
+        .section("Projekt")
         .scopes(PROJECT_ONLY)
         .unlockable()
         .synonyms(&["Standard", "DIN", "EN 61346"]),
@@ -131,7 +132,7 @@ pub static PROJECT_NORM: Setting<String> = Setting {
 pub static PROJECT_TAG_FORMAT: Setting<String> = Setting {
     meta: Meta::firm(
         "project.tag_format",
-        Area::Standards,
+        Area::Tagging,
         Level::Experte,
         "Kennzeichenformat im Kopf",
         "Der Eintrag des Projektkopfs für die Nummerierung der Kennzeichen (fortlaufend, je Anlage, nach Pfad)",
@@ -148,7 +149,8 @@ pub static PROJECT_TAG_FORMAT: Setting<String> = Setting {
 };
 
 pub static PROJECT_MAX_SHEET: Setting<u32> = Setting {
-    meta: Meta::firm("project.max_sheet", Area::Sheets, Level::Experte, "Höchste Blattnummer", "Die grösste Nummer, die ein Blatt des Projekts haben darf")
+    meta: Meta::firm("project.max_sheet", Area::General, Level::Experte, "Höchste Blattnummer", "Die grösste Nummer, die ein Blatt des Projekts haben darf")
+        .section("Projekt")
         .scopes(PROJECT_ONLY)
         .unlockable()
         .synonyms(&["Blattzahl", "Seitenzahl"]),
@@ -163,7 +165,7 @@ pub static PROJECT_MAX_SHEET: Setting<u32> = Setting {
 };
 
 pub static PROJECT_VIEW_OPTIONS: Setting<Vec<String>> = Setting {
-    meta: Meta::firm("project.view_options", Area::Drawing, Level::Experte, "Ansichtsoptionen des Projekts", "Optionen der Ansicht im Projektkopf: snap, grid, lines, trace, color, frame, memos")
+    meta: Meta::firm("project.view_options", Area::Display, Level::Experte, "Ansichtsoptionen des Projekts", "Optionen der Ansicht im Projektkopf: snap, grid, lines, trace, color, frame, memos")
         .scopes(PROJECT_ONLY)
         .unlockable()
         .synonyms(&["Optionen", "Ansicht"]),
@@ -175,7 +177,7 @@ pub static PROJECT_VIEW_OPTIONS: Setting<Vec<String>> = Setting {
 };
 
 pub static PROJECT_HIDE: Setting<String> = Setting {
-    meta: Meta::firm("project.hide", Area::Drawing, Level::Experte, "Ausgeblendete Elemente", "Der Eintrag des Projektkopfs für ausgeblendete Elemente").scopes(PROJECT_ONLY).unlockable(),
+    meta: Meta::firm("project.hide", Area::Display, Level::Experte, "Ausgeblendete Elemente", "Der Eintrag des Projektkopfs für ausgeblendete Elemente").scopes(PROJECT_ONLY).unlockable(),
     kind: Kind::Text,
     default: String::new,
     user: None,
@@ -206,7 +208,7 @@ macro_rules! revision_field {
 }
 
 pub static REVISIONS_SCHEME: Setting<String> = Setting {
-    meta: Meta::firm("revisions.scheme", Area::Sheets, Level::Basis, "Revisionsindex", "Buchstaben (A, B, C), Zahlen (01, 02) oder eine eigene Liste").unlockable().synonyms(&[
+    meta: Meta::firm("revisions.scheme", Area::Revisions, Level::Basis, "Revisionsindex", "Buchstaben (A, B, C), Zahlen (01, 02) oder eine eigene Liste").section("Index").unlockable().synonyms(&[
         "Index",
         "Änderungsindex",
         "Revision",
@@ -219,7 +221,7 @@ pub static REVISIONS_SCHEME: Setting<String> = Setting {
 };
 
 pub static REVISIONS_WIDTH: Setting<usize> = Setting {
-    meta: Meta::firm("revisions.width", Area::Sheets, Level::Experte, "Stellen des Zahlenindex", "Wie viele Stellen der Index mit Zahlen hat").unlockable(),
+    meta: Meta::firm("revisions.width", Area::Revisions, Level::Experte, "Stellen des Zahlenindex", "Wie viele Stellen der Index mit Zahlen hat").section("Index").unlockable(),
     kind: Kind::Number { min: 1.0, max: 6.0, presets: &[2.0, 3.0], automatic: None },
     default: || RevSettings::default().width,
     user: None,
@@ -228,7 +230,7 @@ pub static REVISIONS_WIDTH: Setting<usize> = Setting {
 };
 
 pub static REVISIONS_LIST: Setting<String> = Setting {
-    meta: Meta::firm("revisions.list", Area::Sheets, Level::Experte, "Eigene Indexliste", "Die Indizes der eigenen Liste, durch Komma getrennt").unlockable(),
+    meta: Meta::firm("revisions.list", Area::Revisions, Level::Experte, "Eigene Indexliste", "Die Indizes der eigenen Liste, durch Komma getrennt").section("Index").unlockable(),
     kind: Kind::Text,
     default: || RevSettings::default().list,
     user: None,
@@ -237,7 +239,10 @@ pub static REVISIONS_LIST: Setting<String> = Setting {
 };
 
 pub static REVISIONS_STATUSES: Setting<Vec<String>> = Setting {
-    meta: Meta::firm("revisions.statuses", Area::Sheets, Level::Experte, "Stufen einer Revision", "Die letzte Stufe gibt frei").unlockable().synonyms(&["Status", "Freigabe"]),
+    meta: Meta::firm("revisions.statuses", Area::Revisions, Level::Experte, "Stufen einer Revision", "Die letzte Stufe gibt frei")
+        .section("Änderungsblatt und Schriftfeld")
+        .unlockable()
+        .synonyms(&["Status", "Freigabe"]),
     kind: Kind::List,
     default: || RevSettings::default().statuses,
     user: None,
@@ -246,7 +251,7 @@ pub static REVISIONS_STATUSES: Setting<Vec<String>> = Setting {
 };
 
 pub static REVISIONS_BASE_INDEX: Setting<String> = Setting {
-    meta: Meta::firm("revisions.base_index", Area::Sheets, Level::Experte, "Index des Ausgangsstands", "Der Index, bevor etwas freigegeben ist (`-`: nichts)").unlockable(),
+    meta: Meta::firm("revisions.base_index", Area::Revisions, Level::Experte, "Index des Ausgangsstands", "Der Index, bevor etwas freigegeben ist (`-`: nichts)").section("Index").unlockable(),
     kind: Kind::Text,
     default: || RevSettings::default().base_index,
     user: None,
@@ -255,7 +260,9 @@ pub static REVISIONS_BASE_INDEX: Setting<String> = Setting {
 };
 
 pub static REVISIONS_INDEX_CHANGED_ONLY: Setting<bool> = Setting {
-    meta: Meta::firm("revisions.index_changed_only", Area::Sheets, Level::Experte, "Nur geänderte Blätter bekommen den Index", "Sonst bekommen alle Blätter den neuen Index").unlockable(),
+    meta: Meta::firm("revisions.index_changed_only", Area::Revisions, Level::Experte, "Nur geänderte Blätter bekommen den Index", "Sonst bekommen alle Blätter den neuen Index")
+        .section("Index")
+        .unlockable(),
     kind: Kind::Switch,
     default: || RevSettings::default().index_changed_only,
     user: None,
@@ -264,7 +271,10 @@ pub static REVISIONS_INDEX_CHANGED_ONLY: Setting<bool> = Setting {
 };
 
 pub static REVISIONS_SHEET_ENABLED: Setting<bool> = Setting {
-    meta: Meta::firm("revisions.sheet_enabled", Area::Sheets, Level::Experte, "Änderungsblatt führen", "Ein Blatt mit der Liste der Änderungen im Projekt").unlockable().synonyms(&["Änderungsliste"]),
+    meta: Meta::firm("revisions.sheet_enabled", Area::Revisions, Level::Experte, "Änderungsblatt führen", "Ein Blatt mit der Liste der Änderungen im Projekt")
+        .section("Änderungsblatt und Schriftfeld")
+        .unlockable()
+        .synonyms(&["Änderungsliste"]),
     kind: Kind::Switch,
     default: || RevSettings::default().sheet_enabled,
     user: None,
@@ -273,7 +283,8 @@ pub static REVISIONS_SHEET_ENABLED: Setting<bool> = Setting {
 };
 
 pub static REVISIONS_TITLE_BLOCK: Setting<bool> = Setting {
-    meta: Meta::firm("revisions.title_block", Area::Sheets, Level::Experte, "Änderungen ins Schriftfeld", "Die Zeilen Änderung, Datum und Visum des Schriftfelds ausfüllen")
+    meta: Meta::firm("revisions.title_block", Area::Revisions, Level::Experte, "Änderungen ins Schriftfeld", "Die Zeilen Änderung, Datum und Visum des Schriftfelds ausfüllen")
+        .section("Änderungsblatt und Schriftfeld")
         .unlockable()
         .synonyms(&["Schriftfeld", "Visum"]),
     kind: Kind::Switch,
@@ -284,7 +295,10 @@ pub static REVISIONS_TITLE_BLOCK: Setting<bool> = Setting {
 };
 
 pub static REVISIONS_CLOUDS: Setting<bool> = Setting {
-    meta: Meta::firm("revisions.clouds", Area::Sheets, Level::Experte, "Revisionswolken", "Beim Freigeben Wolken um die Änderungen zeichnen").unlockable().synonyms(&["Wolke", "Markierung"]),
+    meta: Meta::firm("revisions.clouds", Area::Revisions, Level::Experte, "Revisionswolken", "Beim Freigeben Wolken um die Änderungen zeichnen")
+        .section("Änderungsblatt und Schriftfeld")
+        .unlockable()
+        .synonyms(&["Wolke", "Markierung"]),
     kind: Kind::Switch,
     default: || RevSettings::default().clouds,
     user: None,
@@ -293,7 +307,9 @@ pub static REVISIONS_CLOUDS: Setting<bool> = Setting {
 };
 
 pub static REVISIONS_SHEET_TITLE: Setting<String> = Setting {
-    meta: Meta::firm("revisions.sheet_title", Area::Sheets, Level::Experte, "Titel des Änderungsblatts", "Der Titel, den das Änderungsblatt bekommt").unlockable(),
+    meta: Meta::firm("revisions.sheet_title", Area::Revisions, Level::Experte, "Titel des Änderungsblatts", "Der Titel, den das Änderungsblatt bekommt")
+        .section("Änderungsblatt und Schriftfeld")
+        .unlockable(),
     kind: Kind::Text,
     default: || RevSettings::default().sheet_title,
     user: None,
@@ -302,7 +318,8 @@ pub static REVISIONS_SHEET_TITLE: Setting<String> = Setting {
 };
 
 pub static REVISIONS_AUTHOR: Setting<String> = Setting {
-    meta: Meta::firm("revisions.author", Area::Sheets, Level::Experte, "Name in den Revisionen", "Der Name, der ohne Angabe bei einer neuen Revision steht")
+    meta: Meta::firm("revisions.author", Area::Revisions, Level::Experte, "Name in den Revisionen", "Der Name, der ohne Angabe bei einer neuen Revision steht")
+        .section("Änderungsblatt und Schriftfeld")
         .unlockable()
         .synonyms(&["Bearbeiter", "Visum"]),
     kind: Kind::Text,
@@ -333,12 +350,13 @@ pub fn revision_defaults() -> RevSettings {
 
 // ------------------------------------------------------------------------------------------------------------ automation
 
-pub static PLC_RESERVE_PCT: Setting<u8> = Setting {
-    meta: Meta::firm("plc.reserve_pct", Area::Automation, Level::Experte, "Reserve bei der Kanalzuweisung", "Anteil der Kanäle einer Karte, die bei der automatischen Zuweisung frei bleiben")
-        .unit("%")
-        .synonyms(&["Reserve", "Kanäle", "SPS", "Reservekanäle"])
-        .words(&["reserve"]),
-    kind: Kind::Number { min: 0.0, max: 100.0, presets: &[0.0, 10.0, 20.0], automatic: None },
+pub static PLC_SPARE_CHANNELS: Setting<u8> = Setting {
+    meta: Meta::firm("plc.spare_channels", Area::Automation, Level::Experte, "Freie Kanäle je Karte", "So viele Kanäle lässt die automatische Zuweisung auf jeder Karte frei")
+        .section("SPS")
+        .unit("Kanäle")
+        .synonyms(&["Reserve", "Kanäle", "SPS", "Reservekanäle", "frei"])
+        .words(&["reserve", "frei"]),
+    kind: Kind::Number { min: 0.0, max: 32.0, presets: &[0.0, 1.0, 2.0, 4.0], automatic: None },
     default: || 0,
     user: None,
     company: Some(CompanyField::Own),
@@ -353,6 +371,7 @@ pub static PLC_SET_CONFIG: Setting<bool> = Setting {
         "Kanalart bei der Zuweisung einstellen",
         "Die automatische Zuweisung stellt die Art des Kanals (Brücken, Konfiguration) selbst ein",
     )
+    .section("SPS")
     .synonyms(&["Konfiguration", "Brücken", "SPS"]),
     kind: Kind::Switch,
     default: || true,
@@ -389,6 +408,7 @@ pub static NORM_CONDUCTOR_COLOURS: Setting<Vec<ColourRule>> = Setting {
         "Farben der Leiter nach Potenzial",
         "Welche Farbe ein Leiter oder eine Kabelader je Potenzial haben muss (Voreinstellung IEC 60445)",
     )
+    .section("Normprüfung")
     .synonyms(&["Aderfarben", "Leiterfarben", "Farbe", "60445", "EN 60204", "PE grüngelb"]),
     kind: Kind::Record { name: "conductor_colours" },
     default: default_colour_rules,
@@ -405,6 +425,7 @@ pub static NORM_DOCUMENT_ORDER: Setting<Vec<Vec<String>>> = Setting {
         "Reihenfolge der Dokumentarten",
         "In welcher Reihenfolge die Dokumentarten im Projekt kommen; Arten einer Gruppe dürfen beliebig folgen",
     )
+    .section("Normprüfung")
     .synonyms(&["Dokumente", "Deckblatt", "Inhaltsverzeichnis", "Reihenfolge der Blätter", "61355"]),
     kind: Kind::Record { name: "document_order" },
     default: default_document_order,
@@ -414,7 +435,11 @@ pub static NORM_DOCUMENT_ORDER: Setting<Vec<Vec<String>>> = Setting {
 };
 
 pub static NORM_REQUIRED_DOCUMENTS: Setting<Vec<String>> = Setting {
-    meta: Meta::firm("norm.required_documents", Area::Checks, Level::Experte, "Pflichtdokumente", "Dokumentarten, die das Projekt haben muss").synonyms(&["Deckblatt", "Pflicht", "Dokumente"]),
+    meta: Meta::firm("norm.required_documents", Area::Checks, Level::Experte, "Pflichtdokumente", "Dokumentarten, die das Projekt haben muss").section("Normprüfung").synonyms(&[
+        "Deckblatt",
+        "Pflicht",
+        "Dokumente",
+    ]),
     kind: Kind::List,
     default: default_required_documents,
     user: None,
@@ -424,6 +449,7 @@ pub static NORM_REQUIRED_DOCUMENTS: Setting<Vec<String>> = Setting {
 
 pub static NORM_COVER_WORDS: Setting<Vec<String>> = Setting {
     meta: Meta::firm("norm.cover_words", Area::Checks, Level::Experte, "Wörter eines Deckblatts", "Ein Blatt ohne Zeichnung gilt als Deckblatt, wenn sein Titel eines dieser Wörter enthält")
+        .section("Normprüfung")
         .synonyms(&["Deckblatt", "Titelblatt"]),
     kind: Kind::List,
     default: default_cover_words,
@@ -434,6 +460,7 @@ pub static NORM_COVER_WORDS: Setting<Vec<String>> = Setting {
 
 pub static NORM_TITLE_BLOCK_FIELDS: Setting<Vec<String>> = Setting {
     meta: Meta::firm("norm.title_block_fields", Area::Checks, Level::Experte, "Felder des Schriftfelds", "Felder, die das Schriftfeld jedes Formulars nach ISO 7200 haben muss, ausgefüllt oder nicht")
+        .section("Normprüfung")
         .synonyms(&["ISO 7200", "Schriftfeld", "Titelblock"]),
     kind: Kind::List,
     default: default_title_block_fields,
@@ -450,6 +477,7 @@ pub static NORM_FREE_TITLE_FIELDS: Setting<Vec<String>> = Setting {
         "Pflichtfelder im Schriftfeld",
         "Freie Felder des Schriftfelds, nach der Beschriftung daneben, die ausgefüllt sein müssen",
     )
+    .section("Normprüfung")
     .synonyms(&["Schriftfeld", "Pflichtfeld", "Titelblock"]),
     kind: Kind::List,
     default: Vec::new,

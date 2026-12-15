@@ -53,13 +53,13 @@ fn a_company_without_files_has_the_defaults_and_the_company_setting_of_an_own_ke
     let _here = SettingsHere::enter();
     let dir = kxtest::Temp::new("registry-own-key");
     let _company = CompanyDirHere::enter(dir.path());
-    let r = settings::PLC_RESERVE_PCT.resolve(&Cx::program());
+    let r = settings::PLC_SPARE_CHANNELS.resolve(&Cx::program());
     assert_eq!((r.value, r.origin), (0, Origin::Default));
     assert_eq!(settings::SHEETS_FORM.resolve(&Cx::program()).origin, Origin::Default);
-    settings::PLC_RESERVE_PCT.set_company(dir.path(), Some(20), "Reserve").unwrap();
-    let r = settings::PLC_RESERVE_PCT.resolve(&Cx::program());
-    assert_eq!((r.value, r.origin), (20, Origin::Company));
-    assert_eq!(settings::company::standard_in(dir.path()).unwrap().values.get("plc.reserve_pct"), Some(&json!(20)));
+    settings::PLC_SPARE_CHANNELS.set_company(dir.path(), Some(2), "Freie Kanäle").unwrap();
+    let r = settings::PLC_SPARE_CHANNELS.resolve(&Cx::program());
+    assert_eq!((r.value, r.origin), (2, Origin::Company));
+    assert_eq!(settings::company::standard_in(dir.path()).unwrap().values.get("plc.spare_channels"), Some(&json!(2)));
 }
 
 #[test]
@@ -67,25 +67,25 @@ fn the_project_keeps_its_own_settings_over_saving_and_follows_the_company_otherw
     let _here = SettingsHere::enter();
     let dir = kxtest::Temp::new("registry-project-own");
     let _company = CompanyDirHere::enter(dir.path());
-    settings::PLC_RESERVE_PCT.set_company(dir.path(), Some(20), "").unwrap();
+    settings::PLC_SPARE_CHANNELS.set_company(dir.path(), Some(2), "").unwrap();
     let sample = kxtest::Projekt::mehrzweckhalle("registry-project");
     let mut w = Workspace::open(sample.path());
     let reserve = |w: &Workspace| {
-        let r = settings::PLC_RESERVE_PCT.resolve(&w.settings_cx());
+        let r = settings::PLC_SPARE_CHANNELS.resolve(&w.settings_cx());
         (r.value, r.origin)
     };
-    assert_eq!(reserve(&w), (20, Origin::Company), "the project follows the company");
-    assert!(w.setting_set("plc.reserve_pct", Scope::Project, Some(json!(35)), "").ok);
-    assert_eq!(reserve(&w), (35, Origin::Project));
+    assert_eq!(reserve(&w), (2, Origin::Company), "the project follows the company");
+    assert!(w.setting_set("plc.spare_channels", Scope::Project, Some(json!(3)), "").ok);
+    assert_eq!(reserve(&w), (3, Origin::Project));
     assert!(w.setting_set("plc.set_config", Scope::Project, Some(json!(false)), "").ok);
     w.save().unwrap();
     let again = Workspace::open(sample.path());
-    assert_eq!(reserve(&again), (35, Origin::Project), "the sidecar holds it");
+    assert_eq!(reserve(&again), (3, Origin::Project), "the sidecar holds it");
     assert!(!settings::PLC_SET_CONFIG.value_in(&again.doc));
     // taking the value away: the company's applies again
     let mut w = again;
-    assert!(w.setting_set("plc.reserve_pct", Scope::Project, None, "").ok);
-    assert_eq!(reserve(&w), (20, Origin::Company));
+    assert!(w.setting_set("plc.spare_channels", Scope::Project, None, "").ok);
+    assert_eq!(reserve(&w), (2, Origin::Company));
 }
 
 #[test]
