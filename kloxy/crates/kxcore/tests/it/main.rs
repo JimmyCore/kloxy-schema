@@ -11,4 +11,5 @@ mod prinzip;
 mod projekt;
 mod sps;
 mod symbole;
+mod tempo;
 mod zeichnen;
