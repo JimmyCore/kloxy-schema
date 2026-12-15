@@ -411,24 +411,46 @@ fn list_sheet_is_added_replaced_and_undone() {
 }
 
 #[test]
-fn the_lists_of_a_kloxy_project_follow_it_only_when_written_again() {
+fn rebuilding_the_lists_of_a_kloxy_project_writes_the_changed_ones_again_in_one_step() {
     let (mut w, _p) = open("list-rebuild");
     let page = w.list_add_sheet("klemmen", Some(112), None, None).unwrap().page;
-    // the sheets do not follow the project by themselves
-    let err = w.doc.list_rebuild().unwrap_err();
-    assert!(err.contains("noch einmal"), "{err}");
-    // a renumbered terminal shows on the sheet when the list is written again, one undo step
+    let texts = |w: &Workspace| crate::zeichnen::hilfe::sheet_texts(w, page);
+    // the sheets do not follow the project by themselves; a list that is up to date is left alone
+    let (n, _) = w.doc.list_rebuild().unwrap();
+    assert_eq!(n, 0, "nothing changed yet");
     let first = w.doc.list_data("klemmen").unwrap().refs[0].syms.clone();
     w.doc.list_set(kxdocs::lists::ListField::Klemme, &first, "99").unwrap();
-    let texts = |w: &Workspace| crate::zeichnen::hilfe::sheet_texts(w, page);
     assert!(!texts(&w).iter().any(|t| t == "99"));
-    let written = w.list_add_sheet("klemmen", Some(112), None, None).unwrap();
-    assert_eq!(written.page, page);
+    let before = all_bytes(&mut w);
+    let (n, ov) = w.doc.list_rebuild().unwrap();
+    assert_eq!(n, 1, "only the terminal plan has sheets");
     assert!(texts(&w).iter().any(|t| t == "99"), "{:?}", texts(&w));
+    assert!(ov.sheets.iter().any(|s| s.page == page && s.kind == "klemmen"));
+    // one undo step takes the sheet back
+    let rebuilt = all_bytes(&mut w);
     assert!(w.undo());
-    assert!(!texts(&w).iter().any(|t| t == "99"));
+    assert_eq!(before, all_bytes(&mut w), "the rebuild was one step");
+    assert!(w.redo());
+    assert_eq!(rebuilt, all_bytes(&mut w));
+    // written again, it is current: no new step
+    assert_eq!(w.doc.list_rebuild().unwrap().0, 0);
+    assert_eq!(rebuilt, all_bytes(&mut w));
     let mut e = Workspace::default();
     assert!(e.doc.list_rebuild().is_err());
+}
+
+#[test]
+fn a_kloxy_project_has_no_list_templates_to_choose_and_its_table_lists_always_fit() {
+    let (mut w, _p) = open("list-templates");
+    assert!(w.doc.list_templates("Kle").is_empty() && w.doc.list_templates("Stk").is_empty());
+    let r = w.list_add_sheet("klemmen", Some(112), None, Some(std::path::Path::new("irgendeine.ewd")));
+    assert!(r.err().is_some_and(|e| e.contains("Formular des Firmenstandards")));
+    assert!(!w.flags().can_undo, "a refusal leaves no step");
+    w.list_add_sheet("inhalt", Some(110), None, None).unwrap();
+    let ov = w.doc.list_overview();
+    let stat = ov.stats.iter().find(|s| s.kind == "inhalt").expect("the contents have numbers");
+    assert!(stat.fits && stat.capacity == stat.needed, "a table sheet takes every row: {stat:?}");
+    assert!(ov.overflow_note().is_empty(), "{}", ov.overflow_note());
 }
 
 #[test]

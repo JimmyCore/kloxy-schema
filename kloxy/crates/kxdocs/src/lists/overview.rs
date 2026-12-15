@@ -121,9 +121,12 @@ pub fn overview_of(src: &OverviewSource) -> ListOverview {
     sheets.sort_by_key(|s| s.page);
     let mut stats = Vec::new();
     for k in kinds.iter().filter(|k| k.how == "objekt") {
-        let capacity: usize = sheets.iter().filter(|s| s.kind == k.id).flat_map(|s| &s.lists).map(|l| l.rows).sum();
-        let present = sheets.iter().any(|s| s.kind == k.id);
+        let of_kind: Vec<&ListSheet> = sheets.iter().filter(|s| s.kind == k.id).collect();
+        let present = !of_kind.is_empty();
+        // a table sheet takes all the rows its list has, a list object has the rows it was printed with
+        let tables_only = present && of_kind.iter().all(|s| s.how == "tabelle");
         if let Some(needed) = (src.needed)(k.family) {
+            let capacity: usize = if tables_only { needed } else { of_kind.iter().flat_map(|s| &s.lists).map(|l| l.rows).sum() };
             if present || needed > 0 {
                 stats.push(FamilyStat { kind: k.id.to_string(), title: k.title.to_string(), needed, capacity, fits: capacity >= needed });
             }
