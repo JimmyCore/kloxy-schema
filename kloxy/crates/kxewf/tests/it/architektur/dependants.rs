@@ -50,9 +50,7 @@ fn the_crates_that_depend_on_kxewf_do_not_grow() {
 #[test]
 fn the_adapter_is_among_them() {
     let list = dependants();
-    for expected in ["kxadapter"] {
-        assert!(list.iter().any(|c| c == expected), "{expected} is not found in {list:?}: the scan reads the wrong files");
-    }
+    assert!(list.iter().any(|c| c == "kxadapter"), "kxadapter is not found in {list:?}: the scan reads the wrong files");
 }
 
 #[test]

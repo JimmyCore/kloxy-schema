@@ -57,30 +57,6 @@ pub fn texts_changed(original: &crate::Sheet, copy: &crate::Sheet) -> usize {
     changed
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn whole_words_and_page_prefixes_are_replaced() {
-        let sw = vec![("H12".to_string(), "H13".to_string())];
-        assert_eq!(swap_words("H12.PU61.SB01", &sw), "H13.PU61.SB01");
-        assert_eq!(swap_words("H120 AH12 H12x", &sw), "H120 AH12 H12x");
-        assert_eq!(swap_page_prefix("-132K5", "132", "142"), "-142K5");
-        assert_eq!(swap_page_prefix("-1325", "132", "142"), "-1325");
-    }
-
-    #[test]
-    fn the_texts_a_copy_does_not_share_with_its_original_are_counted() {
-        let text = |s: &str| crate::FreeText { id: crate::ElementId::default(), text: s.into(), at: [0.0, 0.0], size: 10.0, bold: false, font: String::new(), placement: None };
-        let (mut a, mut b) = (crate::Sheet::default(), crate::Sheet::default());
-        a.texts = vec![text("H12 Pumpe"), text("Heizung"), text("Heizung")];
-        b.texts = vec![text("H13 Pumpe"), text("Heizung"), text("Heizung"), text("")];
-        assert_eq!(texts_changed(&a, &b), 1);
-        assert_eq!(texts_changed(&a, &a), 0);
-    }
-}
-
 /// Reihenfolge der Klemmen im Klemmenplan.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum TerminalOrder {
@@ -127,4 +103,28 @@ pub fn url_in(text: &str) -> Option<String> {
         return None;
     }
     Some(if url.to_ascii_lowercase().starts_with("www.") { format!("https://{url}") } else { url.to_string() })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn whole_words_and_page_prefixes_are_replaced() {
+        let sw = vec![("H12".to_string(), "H13".to_string())];
+        assert_eq!(swap_words("H12.PU61.SB01", &sw), "H13.PU61.SB01");
+        assert_eq!(swap_words("H120 AH12 H12x", &sw), "H120 AH12 H12x");
+        assert_eq!(swap_page_prefix("-132K5", "132", "142"), "-142K5");
+        assert_eq!(swap_page_prefix("-1325", "132", "142"), "-1325");
+    }
+
+    #[test]
+    fn the_texts_a_copy_does_not_share_with_its_original_are_counted() {
+        let text = |s: &str| crate::FreeText { id: crate::ElementId::default(), text: s.into(), at: [0.0, 0.0], size: 10.0, bold: false, font: String::new(), placement: None };
+        let (mut a, mut b) = (crate::Sheet::default(), crate::Sheet::default());
+        a.texts = vec![text("H12 Pumpe"), text("Heizung"), text("Heizung")];
+        b.texts = vec![text("H13 Pumpe"), text("Heizung"), text("Heizung"), text("")];
+        assert_eq!(texts_changed(&a, &b), 1);
+        assert_eq!(texts_changed(&a, &a), 0);
+    }
 }

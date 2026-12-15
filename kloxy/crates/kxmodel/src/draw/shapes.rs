@@ -110,20 +110,6 @@ pub fn qpath_pts(pts: &[P]) -> Vec<P> {
     out
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn arc_quickdraw() {
-        // 0° = top, 90° sweep clockwise ends at the right
-        let p = arc_pts(-1.0, -1.0, 2.0, 2.0, 0.0, 90.0);
-        let (a, b) = (p[0], *p.last().unwrap());
-        assert!((a[0]).abs() < 1e-9 && (a[1] - 1.0).abs() < 1e-9);
-        assert!((b[0] - 1.0).abs() < 1e-9 && b[1].abs() < 1e-9);
-    }
-}
-
 /// Closed outline around `rect = [x0, y0, x1, y1]`. `bump` is the width of one
 /// scallop; each side gets a whole number of them. The first point equals the last.
 pub fn cloud_pts(rect: [f64; 4], bump: f64) -> Vec<P> {
@@ -161,4 +147,18 @@ pub fn cloud_pts(rect: [f64; 4], bump: f64) -> Vec<P> {
         out.push(f);
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn arc_quickdraw() {
+        // 0° = top, 90° sweep clockwise ends at the right
+        let p = arc_pts(-1.0, -1.0, 2.0, 2.0, 0.0, 90.0);
+        let (a, b) = (p[0], *p.last().unwrap());
+        assert!((a[0]).abs() < 1e-9 && (a[1] - 1.0).abs() < 1e-9);
+        assert!((b[0] - 1.0).abs() < 1e-9 && b[1].abs() < 1e-9);
+    }
 }

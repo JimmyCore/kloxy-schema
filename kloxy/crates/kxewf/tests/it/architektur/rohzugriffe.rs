@@ -19,9 +19,6 @@
 
 use std::path::{Path, PathBuf};
 
-/// Most conversions handle/id and record/device outside `kxewf` (without tests and probes).
-const BRIDGE_LIMIT: usize = 0;
-
 /// Most EWF terms outside `kxewf` (without tests and probes).
 const EWF_LIMIT: usize = 2;
 
@@ -152,18 +149,11 @@ fn no_raw_access_outside_the_format() {
 }
 
 #[test]
-fn bridges_between_handles_and_ids_only_go_down() {
+fn no_bridges_between_handles_and_ids_outside_the_format() {
     let files = tally_by(&LOGIC, count_bridges);
     let total: usize = files.iter().map(|f| f.1).sum();
     let top: Vec<String> = files.iter().take(15).map(|(f, n)| format!("{n:4}  {f}")).collect();
-    assert!(
-        total <= BRIDGE_LIMIT,
-        "{total} Umrechnungen Handle/Kennung ausserhalb von kxewf, erlaubt sind {BRIDGE_LIMIT}. Neue Fachlogik arbeitet mit ElementId und PlacementId. Die meisten:\n{}",
-        top.join("\n")
-    );
-    if total < BRIDGE_LIMIT {
-        eprintln!("Umrechnungen: {total} (BRIDGE_LIMIT in kxewf/tests/it/architektur/rohzugriffe.rs auf {total} senken)");
-    }
+    assert!(total == 0, "{total} Umrechnungen Handle/Kennung ausserhalb von kxewf, erlaubt sind keine. Fachlogik arbeitet mit ElementId und PlacementId. Die meisten:\n{}", top.join("\n"));
 }
 
 #[test]

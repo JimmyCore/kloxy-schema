@@ -21,8 +21,8 @@ layers above it. Decisions behind this: [Tauri UI](../decisions/2026-11-25-tauri
 | Format and data | `kxewf` | EWF read and write (byte-exact), `Session` (editing, transactions, deltas), nets, cross references, lists | `kxmodel`, `kxprint` |
 | Format and data | `kxplc` | PLC hardware data: modules, terminals, channels, station layout | `kxmodel` |
 | Format and data | `kxproject` | the whole project beside its schematics: building structure, parties, plants, cabinets, offers, orders, documents, company attributes; references by id, operations, invariants; the field catalog every list, form and filter reads | `kxmodel` |
+| Output | `kxprint` | output files of a draw list: PDF with links, DXF, SVG, PNG | `kxmodel` |
 | Base | `kxmodel` | typed model of a schematic: sheets, devices and placements, conductors and nets, stable ids, operations, index, grid | nothing |
-| Base | `kxprint` | output files of a draw list: PDF with links, DXF, SVG, PNG | `kxmodel` |
 | Base | `kxcatalog` | company catalog: aggregate types, data point templates, products, article master | nothing |
 | Base | `kxai` | provider-neutral LLM access, credentials, voice | nothing |
 | Base | `kxscript` | TypeScript scripts for the AI in QuickJS, with limits | nothing |
