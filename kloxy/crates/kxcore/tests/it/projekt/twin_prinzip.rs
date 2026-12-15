@@ -1,7 +1,7 @@
 //! The principle commands on the kloxy twin of an EWF project: written back with the project, the EWF files and the plant
 //! model of the sidecar read as after the same commands on the EWF project itself.
 
-use super::twin::{changed, snapshot, switch};
+use super::twin::{changed, open_as, snapshot};
 use super::twin_commands::{without_dates as without_changed_days, without_preview};
 use kxcatalog::{Author, Catalog};
 use kxcore::settings::SettingsHere;
@@ -48,9 +48,8 @@ fn without_clock(bytes: &[u8]) -> Vec<u8> {
 /// Runs `run` on the sample opened as EWF (`twin` false) or as its kloxy twin, with the principle symbols as the only library
 /// when `symbols` is set, and saves.
 pub(super) fn after(tag: &str, twin: bool, symbols: bool, run: impl FnOnce(&mut Workspace)) -> Left {
-    switch(twin);
     let p = kxtest::Projekt::mehrzweckhalle(tag);
-    let mut w = Workspace::open(p.path());
+    let mut w = open_as(twin, p.path());
     assert_eq!(w.doc.twin.is_some(), twin, "{:?}", w.info().error);
     let temp = kxtest::Temp::new(&format!("{tag}-lib"));
     if symbols {
@@ -124,7 +123,6 @@ fn a_unit_with_symbol_label_and_data_points_is_written_back_as_ewf_makes_it() {
 fn the_principle_data_survive_the_way_from_ewf_to_kloxy_and_back() {
     let _settings = SettingsHere::enter();
     let (_cat, ca) = catalog_arg("twin-pr-round");
-    switch(true);
     let p = kxtest::Projekt::mehrzweckhalle("twin-pr-round");
     let before = KProject::load(&sidecar_path(p.path())).expect("the sidecar").plant;
     let mut w = Workspace::open(p.path());
@@ -136,8 +134,7 @@ fn the_principle_data_survive_the_way_from_ewf_to_kloxy_and_back() {
     w.save().expect("saved");
     drop(w);
     // read as an EWF project
-    switch(false);
-    let w = Workspace::open(p.path());
+    let w = Workspace::open_ewf(p.path());
     assert!(w.doc.session.is_some());
     assert_eq!(
         (&w.doc.plant_model().unwrap().aggregates, &w.doc.plant_model().unwrap().princ_labels, &w.doc.plant_model().unwrap().dp_marks),
@@ -145,7 +142,6 @@ fn the_principle_data_survive_the_way_from_ewf_to_kloxy_and_back() {
     );
     drop(w);
     // and as a twin again
-    switch(true);
     let w = Workspace::open(p.path());
     assert!(w.doc.twin.is_some(), "{:?}", w.info().error);
     assert_eq!(

@@ -2,7 +2,7 @@
 //! a reason passes it, and the reason is kept in the report, the revision and the revision PDF.
 
 use super::pipeline::{last, put, stores};
-use super::twin::{changed, snapshot, switch};
+use super::twin::{changed, snapshot};
 use kxcore::pipeline::GATE_MARK;
 use kxcore::{exec, Workspace};
 use kxmodel::norm::{RuleId, Severity};
@@ -123,7 +123,6 @@ fn a_green_release_keeps_its_report_and_a_release_without_a_gate_keeps_none() {
 #[test]
 fn a_red_gate_leaves_the_ewf_project_as_it_is_when_the_twin_is_saved() {
     let _einst = kxcore::settings::SettingsHere::enter();
-    switch(true);
     let p = kxtest::Projekt::mehrzweckhalle("gate-writeback");
     let mut w = Workspace::open(p.path());
     assert!(w.doc.twin.is_some());

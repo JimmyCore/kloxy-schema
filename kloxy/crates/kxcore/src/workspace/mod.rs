@@ -93,6 +93,8 @@ pub struct Workspace {
 }
 
 impl Workspace {
+    /// Opens a schematic: a kloxy project, a form file, or an EWF project or sheet file as its kloxy twin. What cannot be
+    /// opened is an empty document whose error says why.
     pub fn open(path: &Path) -> Workspace {
         if kxadapter::ewf::is_kxs(path) {
             return Workspace::open_kxs(path);
@@ -100,18 +102,14 @@ impl Workspace {
         if path.is_file() && path.extension().is_some_and(|e| e.eq_ignore_ascii_case("ewp")) {
             return Workspace::open_form_file(path);
         }
-        // with the switch on an EWF project opens as its twin; when that cannot be, it opens as EWF and says why
-        let mut twin_error = None;
-        if crate::settings::work_on_kloxy() && path.is_dir() && path.extension().is_some_and(|e| e.eq_ignore_ascii_case("ewf")) {
-            match Workspace::open_twin(path) {
-                Ok(w) => return w,
-                Err(e) => twin_error = Some(format!("Der KXS-Zwilling liess sich nicht öffnen, das EWF-Schema ist direkt geöffnet: {e}")),
-            }
-        }
-        Workspace::open_session(path, twin_error)
+        Workspace::open_twin(path).unwrap_or_else(|e| {
+            let mut w = Workspace::default();
+            w.doc.error = Some(format!("{}: {e}", path.display()));
+            w
+        })
     }
 
-    /// Opens what the path is, whatever the switch says: an EWF project or sheet as an EWF session, never as its twin.
+    /// Opens what the path is as an EWF session, never as its twin. For tests of what the session itself does.
     #[doc(hidden)]
     pub fn open_ewf(path: &Path) -> Workspace {
         if kxadapter::ewf::is_kxs(path) {
@@ -120,22 +118,14 @@ impl Workspace {
         Workspace::open_session(path, None)
     }
 
-    /// The document opened again from disk as the kind it is now: a twin stays a twin, an EWF project stays an EWF
-    /// session whatever the switch says, a kloxy project stays one. For restoring versions and revisions.
+    /// The document opened again from disk as the kind it is now: a twin stays a twin, a kloxy project one, a form its
+    /// form. For restoring versions and revisions.
     pub(crate) fn reopen(&self) -> Workspace {
         let Some(path) = self.doc.path.as_deref() else { return Workspace::default() };
         if let Some(f) = &self.doc.form_file {
             return Workspace::open_form_file(&f.path);
         }
-        match (&self.doc.twin, self.doc.session.is_some()) {
-            (Some(t), _) => Workspace::open_twin(&t.ewf).unwrap_or_else(|e| {
-                let mut w = Workspace::default();
-                w.doc.error = Some(e);
-                w
-            }),
-            (None, true) => Workspace::open_session(path, None),
-            (None, false) => Workspace::open(path),
-        }
+        Workspace::open(self.doc.twin.as_ref().map_or(path, |t| t.ewf.as_path()))
     }
 
     /// Opens the EWF project `path` as an EWF session; `notice` is what the user is told about how it opened.

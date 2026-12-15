@@ -167,9 +167,8 @@ fn navigator_lists_model_aggregates_without_devices_as_open() {
 
 /// What the left column and the findings show of the sample, as text, once per store.
 fn columns_of(on: bool) -> (Vec<String>, Vec<String>, Vec<String>, Vec<String>) {
-    crate::projekt::twin::switch(on);
     let proj = work_copy(&format!("both-{on}"));
-    let mut w = Workspace::open(proj.path());
+    let mut w = crate::projekt::twin::open_as(on, proj.path());
     assert_eq!(w.doc.kloxy.is_some(), on, "{:?}", w.doc.error);
     let nav = w.doc.nav_rows().iter().map(|r| format!("{} {} {:?} {:?} {}", r.key, r.state, r.principle_pages, r.electrical_pages, r.channels)).collect();
     let tree = w.doc.device_tree();

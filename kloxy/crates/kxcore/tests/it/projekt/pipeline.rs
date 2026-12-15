@@ -343,8 +343,7 @@ fn every_rule_and_group_of_the_catalogue_can_be_a_step() {
 }
 
 fn open_as(path: &Path, twin: bool) -> Workspace {
-    super::twin::switch(twin);
-    let w = Workspace::open(path);
+    let w = super::twin::open_as(twin, path);
     assert_eq!(w.doc.twin.is_some(), twin, "opened as the twin or not");
     w
 }
@@ -406,7 +405,6 @@ fn where_both_sides_ran_since_the_last_sync_the_twin_keeps_its_own_history() {
     let mut ewf = open_as(p.path(), false);
     run_and_save(&mut ewf);
     drop(ewf);
-    super::twin::switch(true);
     assert!(exec(&mut twin, "check.pipeline").ok);
     let own = twin.doc.check_runs().to_vec();
     assert!(exec(&mut twin, "file.save").ok);

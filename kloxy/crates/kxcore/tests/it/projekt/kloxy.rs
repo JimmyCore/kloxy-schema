@@ -2902,8 +2902,10 @@ fn versions_are_recorded_and_restored_on_a_kloxy_schematic_as_on_its_original() 
         assert_eq!(w.doc.versions().rows.len(), 2);
     }
 
-    // back to the start: the sheets are as before and the files are those of the start
-    for w in [&mut ewf, &mut k] {
+    // back to the start: the sheets are as before and the files are those of the start (an EWF session cannot be
+    // reopened, only its twin)
+    {
+        let w = &mut k;
         let root = version_id(w, "Ausgang");
         let o = w.ver_restore(&root).unwrap();
         assert!(o.message.contains("zurückgeholt"), "{}", o.message);
@@ -2918,7 +2920,8 @@ fn versions_are_recorded_and_restored_on_a_kloxy_schematic_as_on_its_original() 
     assert!(k.ver_restore(&root).unwrap().message.contains("schon der aktuelle Stand"));
 
     // unsaved work is recorded before another version is restored
-    for w in [&mut ewf, &mut k] {
+    {
+        let w = &mut k;
         w.select_ids(num, device.iter().copied());
         assert!(exec(w, "mod.rotate").ok && w.flags().dirty);
         let turned = shape(w, num);
@@ -2934,7 +2937,7 @@ fn versions_are_recorded_and_restored_on_a_kloxy_schematic_as_on_its_original() 
         assert_eq!(shape(w, num), turned, "the recorded turn is back");
         assert_ne!(shape(w, num), shape_start);
     }
-    assert!(k.ver_restore("nope").is_err() && ewf.ver_restore("nope").is_err(), "a version that does not exist");
+    assert!(k.ver_restore("nope").is_err(), "a version that does not exist");
 }
 
 /// What a revision list says on either store: index, status, frozen, number of entries, changed sheets.

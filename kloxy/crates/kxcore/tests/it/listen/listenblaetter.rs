@@ -447,7 +447,6 @@ fn a_table_sheet_saved_and_undone_can_be_written_again() {
 #[test]
 fn the_table_of_contents_is_a_table_sheet_on_a_kloxy_project() {
     let _settings = kxcore::settings::SettingsHere::enter();
-    crate::projekt::twin::switch(true);
     let p = kxtest::Projekt::mehrzweckhalle("lists-contents");
     let _firma = kxcore::projdata::CompanyDirHere::enter(p.firma());
     let mut w = Workspace::open(p.path());

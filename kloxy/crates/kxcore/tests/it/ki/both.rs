@@ -4,7 +4,6 @@ use kxagents::agents::Store;
 use kxcore::settings::SettingsHere;
 use kxcore::Workspace;
 use kxmodel::Sheet;
-use serde_json::json;
 use std::sync::Arc;
 
 /// The sheet the tests work on.
@@ -16,9 +15,8 @@ pub(crate) fn on_both<T>(tag: &str, body: impl Fn(Workspace) -> T) -> (T, T) {
     let _settings = SettingsHere::enter();
     let mut out = Vec::new();
     for kloxy in [false, true] {
-        kxcore::settings::update(&json!({ "sheet": { "work_on_kloxy": kloxy } })).expect("settings");
         let p = kxtest::Projekt::mehrzweckhalle(&format!("both-{tag}-{}", if kloxy { "kxs" } else { "ewf" }));
-        let mut w = Workspace::open(p.path());
+        let mut w = crate::projekt::twin::open_as(kloxy, p.path());
         assert!(w.doc.is_open(), "{:?}", w.doc.error);
         assert_eq!(w.doc.kloxy.is_some(), kloxy);
         w.ai.agents = Store::default();

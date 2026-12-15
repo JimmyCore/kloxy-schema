@@ -71,8 +71,42 @@ fn parse_choice(arg: &str) -> Result<(i64, Choice), String> {
 }
 
 impl Workspace {
+    /// Opens what `path` names as a kloxy twin: an EWF project (its folder or its main file) beside its `.kxs`, made first
+    /// when there is none, or a sheet file of its own in a working folder.
+    pub(super) fn open_twin(path: &Path) -> Result<Workspace, String> {
+        if path.is_dir() {
+            return Workspace::open_project_twin(path);
+        }
+        if !path.is_file() {
+            return Err("Die Datei gibt es nicht.".into());
+        }
+        if path.file_name().is_some_and(|n| n.eq_ignore_ascii_case("main.ewm")) {
+            return Workspace::open_project_twin(path.parent().unwrap_or(path));
+        }
+        if !path.extension().is_some_and(|e| e.eq_ignore_ascii_case("ewd")) {
+            return Err("Das Format wird nicht geöffnet (erwartet: EWF-Schema, Blatt oder KXS-Schema).".into());
+        }
+        Workspace::open_sheet_twin(path)
+    }
+
+    /// Opens the sheet file `ewd` as the kloxy project of one sheet; saving writes the sheet file.
+    fn open_sheet_twin(ewd: &Path) -> Result<Workspace, String> {
+        let t = Instant::now();
+        let mut w = Workspace::default();
+        w.doc.book = SymbolBook::load(&library_paths());
+        let twin = kxadapter::ewf::open_sheet_twin(ewd, Some(w.doc.book.lookup()))?;
+        w.doc.kloxy = Some(twin.project);
+        w.doc.path = Some(twin.kxs);
+        w.doc.twin = Some(TwinLink { ewf: ewd.to_path_buf(), link: twin.link, state: twin.state, pending: Vec::new(), plan_due: false });
+        w.link_project();
+        crate::plant::structure::recent_add(ewd);
+        w.doc.open_ms = t.elapsed().as_secs_f64() * 1000.0;
+        w.doc.gen = 1;
+        Ok(w)
+    }
+
     /// Opens the EWF project `ewf` as its kloxy twin, made first when there is none.
-    pub(super) fn open_twin(ewf: &Path) -> Result<Workspace, String> {
+    fn open_project_twin(ewf: &Path) -> Result<Workspace, String> {
         let t = Instant::now();
         let mut w = Workspace::default();
         w.doc.book = SymbolBook::load(&library_paths());

@@ -104,10 +104,9 @@ fn lists_over_the_objects_of_the_project_read_the_same_on_a_kloxy_project() {
     .unwrap();
     let mut shown = Vec::new();
     for on in [false, true] {
-        crate::projekt::twin::switch(on);
         let p = kxtest::Projekt::mehrzweckhalle(&format!("kxcore-own-lists-kloxy-{on}"));
         let _firma = kxcore::projdata::CompanyDirHere::enter(p.firma());
-        let mut w = Workspace::open(p.path());
+        let mut w = crate::projekt::twin::open_as(on, p.path());
         assert!(w.doc.is_open() && w.doc.kloxy.is_some() == on, "{:?}", w.doc.error);
         assert!(w.project_create().ok);
         let project = &mut w.doc.project.as_mut().expect("a project").project;

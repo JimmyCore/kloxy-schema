@@ -270,7 +270,6 @@ fn a_chosen_conductor_colour_against_its_potential_is_a_finding_on_a_kloxy_proje
 #[test]
 fn a_chosen_conductor_colour_is_listed_among_what_the_ewf_twin_does_not_keep() {
     let _einst = kxcore::settings::SettingsHere::enter();
-    super::twin::switch(true);
     let p = kxtest::Projekt::mehrzweckhalle("rules-twin");
     let mut w = Workspace::open(p.path());
     assert!(w.doc.kloxy.is_some() && w.doc.twin.is_some(), "{:?}", w.doc.error);

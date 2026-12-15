@@ -224,9 +224,8 @@ fn the_parts_and_the_used_types_of_a_kloxy_project_are_those_of_the_ewf_project(
     let src = sources(&dir);
     let mut got = Vec::new();
     for on in [false, true] {
-        crate::projekt::twin::switch(on);
         let p = kxtest::Projekt::mehrzweckhalle(&format!("stamm-kloxy-{on}"));
-        let mut w = Workspace::open(p.path());
+        let mut w = crate::projekt::twin::open_as(on, p.path());
         assert!(w.doc.is_open() && w.doc.kloxy.is_some() == on, "{:?}", w.doc.error);
         let ov = w.doc.parts_overview(&src).unwrap();
         let rows: Vec<_> = ov.cabinets.iter().map(|c| (c.cabinet.clone(), c.parts.iter().map(|p| (p.typ.clone(), p.qty)).collect::<Vec<_>>())).collect();
