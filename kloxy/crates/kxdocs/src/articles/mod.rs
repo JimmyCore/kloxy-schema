@@ -8,9 +8,9 @@
 
 use crate::evaluations::PartsOverview;
 use kxcatalog::import::{self, ImportOptions, RowOutcome, Table};
+use kxcatalog::pricelist;
 use kxcatalog::{Author, Catalog, Meta, Product, Status};
 use kxewf::library::{load_articles, Article};
-use kxewf::pricelist;
 use kxmodel::ElementId;
 use kxsdk::plant::article;
 use serde::{Deserialize, Serialize};

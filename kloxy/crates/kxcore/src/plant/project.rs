@@ -72,7 +72,7 @@ impl Document {
         let rows = rows_for_csv(&self.points());
         // Excel reads tags like `-K1` as a formula otherwise
         let esc = |s: &str| {
-            let s = kxewf::pricelist::guard_cell(s);
+            let s = kxcatalog::pricelist::guard_cell(s);
             if s.contains([';', '"', '\n']) {
                 format!("\"{}\"", s.replace('"', "\"\""))
             } else {

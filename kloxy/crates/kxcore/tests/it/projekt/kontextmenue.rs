@@ -307,7 +307,7 @@ fn pipe_entries_set_medium_arrow_and_label_with_one_undo_step_each() {
     assert!(m.items.iter().any(|i| i.kind == "note" && media.iter().any(|x| x.name == i.label)), "das Rohr hat ein Medium: {:?}", m.items.iter().map(|i| &i.label).collect::<Vec<_>>());
     let arrows: Vec<&MenuItem> = m.items.iter().filter(|i| i.cmd == "pr.arrow").collect();
     assert_eq!(arrows.len(), 2);
-    assert!(arrows[0].arg.as_deref().unwrap().starts_with(&format!("obj={};", kxewf::model::handle(o))));
+    assert!(arrows[0].arg.as_deref().unwrap().starts_with(&format!("obj={};", kxmodel::handle(o))));
     let n0 = count(&w, PRINCIPLE);
     let r = exec_arg(&mut w, &arrows[0].cmd, arrows[0].arg.as_deref());
     assert!(r.ok, "{}", r.message);
@@ -338,7 +338,7 @@ fn pipe_entries_set_medium_arrow_and_label_with_one_undo_step_each() {
     // an arrow on an ordinary wire does not work
     w.context_items(PRINCIPLE, p, 0.5);
     assert!(exec_arg(&mut w, "pr.medium", Some("medium=leitung")).ok);
-    let r = exec_arg(&mut w, "pr.arrow", Some(&format!("obj={};x={};y={};weg=1", kxewf::model::handle(o), p[0], p[1])));
+    let r = exec_arg(&mut w, "pr.arrow", Some(&format!("obj={};x={};y={};weg=1", kxmodel::handle(o), p[0], p[1])));
     assert!(!r.ok, "{}", r.message);
 }
 

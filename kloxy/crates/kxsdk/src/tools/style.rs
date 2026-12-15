@@ -58,7 +58,7 @@ pub(super) fn match_style(ctx: &mut ToolCtx, a: args::MatchStyle) -> ToolResult 
     let mut model: Vec<String> = std
         .texts
         .iter()
-        .filter_map(|t| t.size.map(|sz| format!("{} {} pt{}", crate::standard::drawing::text_kind_name(&t.kind), kxewf::num::fmt_num(sz), if t.bold == Some(true) { " fett" } else { "" })))
+        .filter_map(|t| t.size.map(|sz| format!("{} {} pt{}", crate::standard::drawing::text_kind_name(&t.kind), kxmodel::num::fmt_num(sz), if t.bold == Some(true) { " fett" } else { "" })))
         .collect();
     if !texts {
         model.clear();
@@ -74,7 +74,7 @@ pub(super) fn match_style(ctx: &mut ToolCtx, a: args::MatchStyle) -> ToolResult 
     };
     if texts {
         if let Some((sz, face, _)) = &usual_free {
-            model.push(format!("Freier Text {} pt{}", kxewf::num::fmt_num(*sz), if *face { " fett" } else { "" }));
+            model.push(format!("Freier Text {} pt{}", kxmodel::num::fmt_num(*sz), if *face { " fett" } else { "" }));
         } else if !free_model.is_empty() {
             model.push(format!("{} freie Texte in verschiedenen Grössen (gelten für Texte an derselben Stelle)", free_model.len()));
         }

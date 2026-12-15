@@ -323,7 +323,7 @@ fn within_paper(h: &kxmodel::PageHeader, x: f64, y: f64) -> Result<(), String> {
 fn ids_of(m: &kxmodel::Sheet, page: i64, handles: &[u64]) -> Result<Vec<kxmodel::ElementId>, String> {
     let mut v = Vec::new();
     for &h in handles {
-        let id = kxewf::model::from_handle(h).filter(|id| m.has(*id)).ok_or_else(|| format!("Handle {h} gibt es auf Blatt {page} nicht (gelöscht oder von einem anderen Blatt)"))?;
+        let id = kxmodel::from_handle(h).filter(|id| m.has(*id)).ok_or_else(|| format!("Handle {h} gibt es auf Blatt {page} nicht (gelöscht oder von einem anderen Blatt)"))?;
         if m.is_form(id) {
             return Err(format!("Handle {h} ist ein gesperrtes Formularteil und darf nicht geändert werden"));
         }

@@ -76,7 +76,7 @@ fn the_user_draws_next_to_the_proposal_and_discard_keeps_the_users_work() {
         let z = ai_task(&mut w);
 
         // the AI moves its device and places a text
-        w.ai_tool(z, "move_objects", &json!({"handles": [kxewf::model::handle(ai_dev.id)], "dx": 0, "dy": -20})).unwrap();
+        w.ai_tool(z, "move_objects", &json!({"handles": [kxmodel::handle(ai_dev.id)], "dx": 0, "dy": -20})).unwrap();
         let (v, _) = w.ai_tool(z, "add_text", &json!({"x": 300, "y": 300, "text": "Text der KI"})).unwrap();
         let ai_text = v["handle"].as_u64().or_else(|| v["handles"][0].as_u64());
         assert!(w.proposal_open());
@@ -94,12 +94,12 @@ fn the_user_draws_next_to_the_proposal_and_discard_keeps_the_users_work() {
         assert!(exec(&mut w, "tool.select").ok);
 
         // the AI keeps working, the user too (downwards: a second step right would put a pin on the wire of the AI's device)
-        w.ai_tool(z, "move_objects", &json!({"handles": [kxewf::model::handle(ai_dev.id)], "dx": 0, "dy": -10})).unwrap();
+        w.ai_tool(z, "move_objects", &json!({"handles": [kxmodel::handle(ai_dev.id)], "dx": 0, "dy": -10})).unwrap();
         nudge(&mut w, &mine, 0.0, 1.0);
 
         // only what the AI made new is green, only its changes are counted
         let p = w.ai_snapshot().proposal.expect("proposal open");
-        let user_h = kxewf::model::handle(user_text);
+        let user_h = kxmodel::handle(user_text);
         assert!(!p.new.contains(&user_h), "the user's text is not green: {:?}", p.new);
         if let Some(h) = ai_text {
             assert!(p.new.contains(&h), "the AI's text is green: {:?}", p.new);
@@ -137,7 +137,7 @@ fn accepted_the_proposal_is_one_step_of_its_own() {
         let original = model(&w);
         let (ai_dev, mine, _) = two_devices_and_a_wire(&w);
         let z = ai_task(&mut w);
-        w.ai_tool(z, "move_objects", &json!({"handles": [kxewf::model::handle(ai_dev.id)], "dx": 0, "dy": -20})).unwrap();
+        w.ai_tool(z, "move_objects", &json!({"handles": [kxmodel::handle(ai_dev.id)], "dx": 0, "dy": -20})).unwrap();
         nudge(&mut w, &mine, 1.0, 0.0);
         w.accept_proposal_with(true).unwrap();
 
@@ -199,7 +199,7 @@ fn the_gate_counts_only_what_the_proposal_brought() {
         assert_eq!(gate(&mut w), found);
         // accepting works only once the AI takes its bridge away
         assert!(w.accept_proposal().is_err());
-        let bridge = w.ai_snapshot().proposal.expect("proposal open").new.into_iter().find(|h| model(&w).wires.iter().any(|x| kxewf::model::handle(x.id) == *h)).expect("wire of the AI");
+        let bridge = w.ai_snapshot().proposal.expect("proposal open").new.into_iter().find(|h| model(&w).wires.iter().any(|x| kxmodel::handle(x.id) == *h)).expect("wire of the AI");
         w.ai_tool(z, "delete_objects", &json!({"handles": [bridge]})).unwrap();
         assert!(w.gate_state().is_ok(), "{:?}", w.gate_state());
         assert!(w.accept_proposal().is_ok());
@@ -212,7 +212,7 @@ fn what_the_user_reworked_stays_when_the_proposal_goes() {
     on_sample("nacharbeit", |mut w| {
         let (ai_dev, _, _) = two_devices_and_a_wire(&w);
         let z = ai_task(&mut w);
-        w.ai_tool(z, "move_objects", &json!({"handles": [kxewf::model::handle(ai_dev.id)], "dx": 0, "dy": -20})).unwrap();
+        w.ai_tool(z, "move_objects", &json!({"handles": [kxmodel::handle(ai_dev.id)], "dx": 0, "dy": -20})).unwrap();
         // the user moves the AI's device further
         nudge(&mut w, &ai_dev, 1.0, 0.0);
         let msg = w.discard_proposal().unwrap();
@@ -236,7 +236,7 @@ fn the_snapshot_names_the_open_proposal_saving_waits_and_accepting_is_one_undo_s
         let snap = w.ai_snapshot();
         let p = snap.proposal.expect("proposal in the state report");
         // the new objects are green (they start at place n0)
-        let mut new: Vec<u64> = model(&w).order[n0..].iter().map(|i| kxewf::model::handle(*i)).collect();
+        let mut new: Vec<u64> = model(&w).order[n0..].iter().map(|i| kxmodel::handle(*i)).collect();
         new.sort();
         assert_eq!((p.page, p.new), (PAGE, new));
         assert!(p.new_objects > 0);
@@ -303,8 +303,8 @@ fn every_ai_tool_proposes_and_discarding_gives_the_sheet_back() {
             ("add_text", json!({"x": 300, "y": 300, "text": "Text der KI"})),
             ("add_junction", json!({"x": 500, "y": 300})),
             ("draw_wire", json!({"points": [[300, 400], [300, 500]]})),
-            ("move_objects", json!({"handles": [kxewf::model::handle(ai_dev.id)], "dx": 0, "dy": -20})),
-            ("delete_objects", json!({"handles": [kxewf::model::handle(wire)]})),
+            ("move_objects", json!({"handles": [kxmodel::handle(ai_dev.id)], "dx": 0, "dy": -20})),
+            ("delete_objects", json!({"handles": [kxmodel::handle(wire)]})),
         ] {
             let (v, line) = w.ai_tool(z, name, &input).unwrap_or_else(|e| panic!("{name}: {e}"));
             assert!(w.proposal_open(), "{name} opens the proposal");
@@ -335,7 +335,7 @@ fn a_refused_tool_is_rolled_back() {
         let original = model(&w);
         let (ai_dev, _, _) = two_devices_and_a_wire(&w);
         let z = ai_task(&mut w);
-        let beside = json!({"handles": [kxewf::model::handle(ai_dev.id)], "dx": 5000, "dy": 0});
+        let beside = json!({"handles": [kxmodel::handle(ai_dev.id)], "dx": 5000, "dy": 0});
         let err = w.ai_tool(z, "move_objects", &beside).unwrap_err();
         assert!(err.contains("ausserhalb des Blatts"), "{err}");
         assert!(!w.proposal_open(), "the refused tool leaves no proposal");
@@ -397,7 +397,7 @@ fn a_twin_with_an_accepted_proposal_writes_back_what_the_proposal_gives() {
         let (ai_dev, _, _) = two_devices_and_a_wire(&w);
         let z = ai_task(&mut w);
         w.ai_tool(z, "add_text", &json!({"x": 300, "y": 300, "text": "Text der KI"})).unwrap();
-        w.ai_tool(z, "move_objects", &json!({"handles": [kxewf::model::handle(ai_dev.id)], "dx": 0, "dy": -20})).unwrap();
+        w.ai_tool(z, "move_objects", &json!({"handles": [kxmodel::handle(ai_dev.id)], "dx": 0, "dy": -20})).unwrap();
         w.ai_tool(z, "draw_wire", &json!({"points": [[300, 400], [300, 500]]})).unwrap();
         w.accept_proposal().unwrap();
         w.save().expect("saved");

@@ -215,7 +215,7 @@ pub(super) fn add_link(ctx: &mut ToolCtx, a: args::AddLink) -> ToolResult {
         ));
     }
     let id = crate::ops::apply(ctx.schematic()?, page, |sheet| Edit::AddText { sheet, at: [x, y], text: text.clone(), size })?.new.first().copied().ok_or("Text konnte nicht gesetzt werden")?;
-    let handle = kxewf::model::handle(id);
+    let handle = kxmodel::handle(id);
     ctx.changed = true;
     Ok((json!({"handle": handle, "text": text}), format!("Link {}", label.unwrap_or(&url))))
 }

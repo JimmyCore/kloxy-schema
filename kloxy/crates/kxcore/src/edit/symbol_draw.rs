@@ -226,7 +226,7 @@ fn build_shape(d: &DrawShape, old: &[Shape]) -> Result<Shape, String> {
                 Some(b) => {
                     let mut s = Shape::text([n[0], n[1]], &d.text, size);
                     s.style = b.style.clone();
-                    s.style.set(Attr::Tsize, &kxewf::num::fmt_num(size));
+                    s.style.set(Attr::Tsize, &kxmodel::num::fmt_num(size));
                     Ok(s)
                 }
                 None => Ok(Shape::text([n[0], n[1]], &d.text, size)),

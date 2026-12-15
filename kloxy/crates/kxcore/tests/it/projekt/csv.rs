@@ -55,7 +55,7 @@ fn assert_no_formula(csv: &str, what: &str) {
 
 #[test]
 fn csv_cells_that_excel_would_read_as_formulas_are_protected_and_come_back_unchanged() {
-    use kxewf::pricelist::{guard_cell, unguard_cell};
+    use kxcatalog::pricelist::{guard_cell, unguard_cell};
     assert_eq!(guard_cell("-K1"), "'-K1");
     assert_eq!(guard_cell("=H12"), "'=H12");
     assert_eq!(guard_cell("+41 79"), "'+41 79");
@@ -119,8 +119,8 @@ fn catalog_export_protects_formula_cells_and_reads_back_unchanged() {
     assert!(text.contains("'=Cmd|calc") && text.contains("'-K1 Pumpe") && text.contains("'@SUM(A1)") && text.contains("'+41 79"), "{text}");
     assert!(text.contains("-12.50"), "reine Zahlen bleiben ohne Apostroph: {text}");
     // Tabulator am Anfang (Excel: Formel) ist ebenfalls geschützt
-    assert_eq!(kxewf::pricelist::csv_field("\t=1+1"), "'\t=1+1");
-    assert_eq!(kxewf::pricelist::unguard_cell("'\t=1+1"), "\t=1+1");
+    assert_eq!(kxcatalog::pricelist::csv_field("\t=1+1"), "'\t=1+1");
+    assert_eq!(kxcatalog::pricelist::unguard_cell("'\t=1+1"), "\t=1+1");
     // zurück: nichts hat sich geändert, und es ist kein Apostroph in den Daten gelandet
     let p = ce::import_preview(Some(&dir), &ImportRequest { file: file.display().to_string(), ..Default::default() }).unwrap();
     assert_eq!((p.counts.new, p.counts.changed, p.counts.unchanged, p.counts.skipped), (0, 0, 1, 0), "{:?}", p.rows);

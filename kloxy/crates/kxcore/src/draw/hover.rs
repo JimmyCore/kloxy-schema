@@ -55,7 +55,7 @@ impl Workspace {
                     marks.push(LineMark { p, kind: if joined { "end_joined" } else { "end_open" } });
                 }
             }
-            let text = format!("Leitung, {} pt{}", kxewf::num::fmt_num((len * 10.0).round() / 10.0), if open > 0 { ", offenes Ende" } else { "" });
+            let text = format!("Leitung, {} pt{}", kxmodel::num::fmt_num((len * 10.0).round() / 10.0), if open > 0 { ", offenes Ende" } else { "" });
             return (marks, Some(text));
         }
         // a device: connections (used if a wire touches them or a second connection lies on them) and tag

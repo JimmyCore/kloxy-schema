@@ -266,7 +266,7 @@ pub fn find(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
         if w.doc.page_text(p, o).is_none() {
             return out(w, false, "Der Treffer gibt es nicht mehr.", vec![]);
         }
-        w.show_hit(p, o, format!("Blatt {p}, Objekt {}", kxewf::model::handle(o)));
+        w.show_hit(p, o, format!("Blatt {p}, Objekt {}", kxmodel::handle(o)));
         return out(w, true, format!("Blatt {p}"), vec![]);
     }
     if a.query.text.is_empty() {

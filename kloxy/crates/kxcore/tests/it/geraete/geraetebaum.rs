@@ -94,7 +94,7 @@ fn page_objects_list_devices_wires_and_texts_with_clickable_ids() {
         assert!(ys.windows(2).all(|p| p[0] >= p[1]), "{}", g.title);
     }
     let first = &dev.rows[0];
-    let ids = first.ids.iter().map(|i| kxewf::model::handle(*i).to_string()).collect::<Vec<_>>().join(",");
+    let ids = first.ids.iter().map(|i| kxmodel::handle(*i).to_string()).collect::<Vec<_>>().join(",");
     let r = exec_arg(&mut w, "sel.set", Some(&format!("blatt=102;ids={ids}")));
     assert!(r.ok, "{}", r.message);
     assert_eq!(w.view.sel_page(), 102);

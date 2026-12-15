@@ -145,7 +145,7 @@ pub fn proj_translate(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
                 if let Some(f) = target {
                     let mut text = String::from("\u{feff}");
                     for r in std::iter::once(vec!["Deutsch".to_string(), table.language.clone()]).chain(list.iter().map(|t| vec![t.clone(), String::new()])) {
-                        text.push_str(&r.iter().map(|c| kxewf::pricelist::csv_field(c)).collect::<Vec<_>>().join(";"));
+                        text.push_str(&r.iter().map(|c| kxcatalog::pricelist::csv_field(c)).collect::<Vec<_>>().join(";"));
                         text.push_str("\r\n");
                     }
                     if let Err(e) = std::fs::write(&f, text) {

@@ -44,7 +44,7 @@ pub(super) fn hpin(name: &str, pt: [f64; 2], label: [f64; 4], size: f64) -> PinS
 pub(super) fn typ_field(sub: &str, rect: [f64; 4], size: f64, just: i32, text: &str) -> Record {
     obj(
         "sTyp",
-        &["tfont Helvetica".into(), format!("tsize {}", n(size)), format!("tjust {just}"), "tface 2".into(), format!("kind {sub}"), format!("rect {}", kxewf::num::fmt_nums(&rect))],
+        &["tfont Helvetica".into(), format!("tsize {}", n(size)), format!("tjust {just}"), "tface 2".into(), format!("kind {sub}"), format!("rect {}", kxmodel::num::fmt_nums(&rect))],
         (!text.is_empty()).then_some(text),
     )
 }

@@ -87,7 +87,7 @@ pub fn pin_difference(old: &[(String, [f64; 2])], new: &[(String, [f64; 2])]) ->
 }
 
 fn fmt(v: f64) -> String {
-    kxewf::num::fmt_num(v)
+    kxmodel::num::fmt_num(v)
 }
 
 /// Devices of a sheet that are to be swapped by the assignment. `symbols` gives the library symbol a placement shows

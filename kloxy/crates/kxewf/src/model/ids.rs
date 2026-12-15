@@ -13,15 +13,7 @@ pub fn slot_of(doc: &Doc, id: ElementId) -> Option<usize> {
     doc.slot_of(id.as_u32())
 }
 
-/// Id the AI and the UI see as the handle of an element (a number).
-pub fn handle(id: ElementId) -> u64 {
-    id.as_u32() as u64
-}
-
-/// Element of a handle of the AI or the UI (counterpart of `handle`).
-pub fn from_handle(h: u64) -> Option<ElementId> {
-    u32::try_from(h).ok().filter(|h| *h != 0).map(ElementId::from_u32)
-}
+pub use kxmodel::{from_handle, handle};
 
 /// Place in the object list for a handle; `None` if the element does not exist (any more).
 pub fn slot_of_handle(doc: &Doc, h: u64) -> Option<usize> {

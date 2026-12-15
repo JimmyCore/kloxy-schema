@@ -1,7 +1,7 @@
 //! What the agent sees of a page (`get_page`), read from the page's model (`kxewf::model`).
 
 use super::r1;
-use kxewf::model::handle;
+use kxmodel::handle;
 use kxmodel::{Field, ShapeKind};
 use serde_json::{json, Value};
 

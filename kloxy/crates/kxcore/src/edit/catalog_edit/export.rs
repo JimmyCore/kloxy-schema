@@ -24,7 +24,7 @@ pub fn export_csv(dir: Option<&Path>, file: &Path, query: &str, type_id: Option<
     let mut text = String::from("\u{feff}");
     let mut head: Vec<String> = ["Hersteller", "Typ", "Aggregat", "Artikel-Nr.", "Lieferant", "Preis", "ETIM-Klasse", "Datenblatt", "Status", "Stand"].iter().map(|s| s.to_string()).collect();
     head.extend(params.iter().map(|(_, l)| l.clone()));
-    text.push_str(&head.iter().map(|c| kxewf::pricelist::csv_field(c)).collect::<Vec<_>>().join(";"));
+    text.push_str(&head.iter().map(|c| kxcatalog::pricelist::csv_field(c)).collect::<Vec<_>>().join(";"));
     text.push('\n');
     for p in &l.products {
         let code = cat.aggregate_type(&p.aggregate_type).map(|t| t.code.clone()).unwrap_or_default();
@@ -41,7 +41,7 @@ pub fn export_csv(dir: Option<&Path>, file: &Path, query: &str, type_id: Option<
             p.version.to_string(),
         ];
         cells.extend(params.iter().map(|(k, _)| p.data.get(k).cloned().unwrap_or_default()));
-        text.push_str(&cells.iter().map(|c| kxewf::pricelist::csv_field(c)).collect::<Vec<_>>().join(";"));
+        text.push_str(&cells.iter().map(|c| kxcatalog::pricelist::csv_field(c)).collect::<Vec<_>>().join(";"));
         text.push('\n');
     }
     if let Some(parent) = file.parent().filter(|p| !p.as_os_str().is_empty()) {

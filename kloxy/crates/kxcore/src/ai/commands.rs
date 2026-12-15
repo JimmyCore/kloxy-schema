@@ -195,7 +195,7 @@ impl Workspace {
             Vec::new()
         } else {
             let m = self.doc.model(page).ok_or("Blatt nicht gefunden")?;
-            a.handles.iter().map(|h| kxewf::model::from_handle(*h).filter(|id| m.has(*id)).ok_or_else(|| format!("Handle {h} gibt es auf Blatt {page} nicht"))).collect::<Result<_, _>>()?
+            a.handles.iter().map(|h| kxmodel::from_handle(*h).filter(|id| m.has(*id)).ok_or_else(|| format!("Handle {h} gibt es auf Blatt {page} nicht"))).collect::<Result<_, _>>()?
         };
 
         self.ai_foreign_proposal(si)?;

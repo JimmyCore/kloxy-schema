@@ -414,7 +414,7 @@ fn broken_ref(w: &mut Workspace, sid: u64) -> Result<(), String> {
         .find(|x| (x.a[0] - BROKEN[0]).abs() < 0.5 && (x.a[1] - BROKEN[1]).abs() < 0.5 && (x.b[0] - BROKEN[2]).abs() < 0.5 && (x.b[1] - BROKEN[3]).abs() < 0.5)
         .ok_or("Leitung nicht gefunden")?;
     // Handles der KI sind feste Kennungen, nicht Plätze in der Objektliste
-    let h = kxewf::model::handle(wire.id);
+    let h = kxmodel::handle(wire.id);
     tool(w, sid, "delete_objects", json!({"handles": [h]}))?;
     Ok(())
 }

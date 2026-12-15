@@ -265,7 +265,7 @@ fn prepare_table(cat: &Catalog, path: &str, file: &str, bytes: &[u8], req: &Impo
     if !is_xlsx {
         for r in rows.iter_mut() {
             for c in r.iter_mut() {
-                *c = kxewf::pricelist::unguard_cell(c);
+                *c = kxcatalog::pricelist::unguard_cell(c);
             }
         }
     }

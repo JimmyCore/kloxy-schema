@@ -18,7 +18,7 @@ pub(super) fn check_standard(ctx: &mut ToolCtx, a: args::OnPage) -> ToolResult {
     let f: Vec<Value> = found
         .into_iter()
         .map(|f| {
-            let handles: Vec<u64> = f.objs.iter().map(|i| kxewf::model::handle(*i)).collect();
+            let handles: Vec<u64> = f.objs.iter().map(|i| kxmodel::handle(*i)).collect();
             json!({"rule": f.rule.name(), "text": f.text, "fixable": matches!(f.fix, Some(StdFix::Styles { .. }) | Some(StdFix::Moves { .. }) | Some(StdFix::SymbolStyle { .. })), "handles": handles})
         })
         .collect();

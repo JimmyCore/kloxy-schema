@@ -35,13 +35,13 @@ fn connect_draws_by_names_and_checks_the_ends() {
                 .filter(|c| matches!((c.a, c.b), (End::Pin(_), End::Pin(_))) && c.taps.is_empty())
                 .filter(|c| m.nets[c.net].conductors.len() == 1 && m.nets[c.net].pins.len() == 2)
                 .filter_map(|c| {
-                    let (a, b) = ends_of(&v, kxewf::model::handle(*c.wires.first()?))?;
+                    let (a, b) = ends_of(&v, kxmodel::handle(*c.wires.first()?))?;
                     Some((a, b, c.wires.clone()))
                 })
                 .find(|(a, b, _)| a.starts_with('-') && b.starts_with('-'))
                 .expect("a conductor from pin to pin on sheet 101")
         };
-        let handles: Vec<u64> = wires.iter().map(|x| kxewf::model::handle(*x)).collect();
+        let handles: Vec<u64> = wires.iter().map(|x| kxmodel::handle(*x)).collect();
         w.ai_tool(z, "delete_objects", &json!({ "handles": handles })).unwrap();
 
         let (v, line) = w.ai_tool(z, "connect", &json!({"links": [{"from": from, "to": to}]})).unwrap();
@@ -88,7 +88,7 @@ fn connect_reaches_a_rail_with_a_junction() {
         let before = &path[path.len() - 2];
         assert_eq!(last[0], before[0], "perpendicular onto the rail: {v}");
         let m = w.doc.model(page).unwrap();
-        let first = kxewf::model::from_handle(v["connected"][0]["handles"][0].as_u64().unwrap()).unwrap();
+        let first = kxmodel::from_handle(v["connected"][0]["handles"][0].as_u64().unwrap()).unwrap();
         let c = m.conductor_of(first).unwrap();
         assert!([c.a, c.b].iter().any(|e| matches!(e, End::Junction(_))), "ends at a junction: {v}");
         assert_eq!(v["connected"][0]["to"], "M");
@@ -136,7 +136,7 @@ fn connect_continues_the_open_end_above_a_terminal() {
         assert_eq!(path.first().unwrap(), &json!([380.0, 784.0]), "at the open end above -104X2:1: {v}");
         assert_eq!(path.last().unwrap(), &json!([780.0, 784.0]), "at the open end above -104X4:1: {v}");
         let m = w.doc.model(page).unwrap();
-        let first = kxewf::model::from_handle(v["connected"][0]["handles"][0].as_u64().unwrap()).unwrap();
+        let first = kxmodel::from_handle(v["connected"][0]["handles"][0].as_u64().unwrap()).unwrap();
         let c = m.conductor_of(first).unwrap();
         assert!(![c.a, c.b].contains(&End::Free), "no open end left: {:?}", (c.a, c.b));
     });
@@ -230,7 +230,7 @@ fn junction_and_text_are_added() {
         assert_eq!(line, "Text geändert: „Neu Text“");
         assert_eq!(w.ai_tool(z, "set_text", &json!({"handle": 99999, "text": "x"})).unwrap_err(), format!("Handle 99999 gibt es auf Blatt {PAGE} nicht"));
         // the junction is no text
-        let junction = kxewf::model::handle(model(&w).junctions.last().expect("the junction").id);
+        let junction = kxmodel::handle(model(&w).junctions.last().expect("the junction").id);
         assert_eq!(w.ai_tool(z, "set_text", &json!({"handle": junction, "text": "x"})).unwrap_err(), "Das ist kein änderbarer Text (Formularteile sind gesperrt)");
     });
 }
@@ -240,7 +240,7 @@ fn locked_or_missing_handles_are_refused() {
     on_sample("locked", |mut w| {
         let z = ai_task(&mut w);
         let n = objects(&w);
-        let form = kxewf::model::handle(*model(&w).form.first().expect("a form part"));
+        let form = kxmodel::handle(*model(&w).form.first().expect("a form part"));
         let err = |w: &mut Workspace, tool: &str, input: Value| w.ai_tool(z, tool, &input).unwrap_err();
         assert_eq!(err(&mut w, "move_objects", json!({"handles": [form], "dx": 10, "dy": 0})), format!("Handle {form} ist ein gesperrtes Formularteil und darf nicht geändert werden"));
         assert_eq!(err(&mut w, "move_objects", json!({"handles": [], "dx": 10, "dy": 0})), "Keine Handles angegeben");
@@ -261,7 +261,7 @@ fn existing_objects_move_snapped_and_delete_with_counts() {
         let v = page_of(&mut w, z, PAGE);
         let wire = |i: usize| v["wires"][i]["handle"].as_u64().unwrap();
         let (w0, w1) = (wire(0), wire(1));
-        let id = kxewf::model::from_handle(w0).unwrap();
+        let id = kxmodel::from_handle(w0).unwrap();
         let line_of = |w: &Workspace| model(w).wires.iter().find(|x| x.id == id).map(|x| (x.a, x.b)).unwrap();
         let before = line_of(&w);
         let (v, line) = w.ai_tool(z, "move_objects", &json!({"handles": [w0], "dx": 13, "dy": -7})).unwrap();

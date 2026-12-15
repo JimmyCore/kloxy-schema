@@ -139,7 +139,7 @@ pub fn problems_over(found: Vec<kxmodel::connections::Finding>, sheets: &[(i64, 
                 page: *page,
                 objs: vec![f.symbol],
                 at: Some(f.at),
-                text: format!("{name} steht über der Klemmenlinie (y {}): Feldgeräte gehören unter die Klemmen.", kxewf::num::fmt_num(f.line)),
+                text: format!("{name} steht über der Klemmenlinie (y {}): Feldgeräte gehören unter die Klemmen.", kxmodel::num::fmt_num(f.line)),
             });
         }
     }

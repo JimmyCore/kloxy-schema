@@ -44,7 +44,7 @@ pub(super) fn place_symbol(ctx: &mut ToolCtx, a: args::PlaceSymbol) -> ToolResul
     let (ken, bb) = (dev.tag(), dev.bbox);
     ctx.changed = true;
     let line = format!("{} {} platziert ({}, {})", info.id, ken, x, y);
-    let mut v = json!({"handle": kxewf::model::handle(dev.id), "tag": ken, "bbox": bb.map(|b| b.map(r1)), "pins": pins});
+    let mut v = json!({"handle": kxmodel::handle(dev.id), "tag": ken, "bbox": bb.map(|b| b.map(r1)), "pins": pins});
     if let Some(m) = moved {
         v["moved"] = json!(m);
     }
@@ -99,7 +99,7 @@ pub(super) fn connect(ctx: &mut ToolCtx, a: args::Connect) -> ToolResult {
         let k = ctx.kloxy.as_mut().ok_or("Kein Dokument geöffnet")?;
         let drawn = crate::wiring::connect::connect(k, page, &l.from, &l.to, &style, grid);
         match drawn {
-            Ok(d) => done.push(json!({"from": d.from, "to": d.to, "path": d.path.iter().map(|p| [r1(p[0]), r1(p[1])]).collect::<Vec<_>>(), "handles": d.wires.iter().map(|w| kxewf::model::handle(*w)).collect::<Vec<_>>()})),
+            Ok(d) => done.push(json!({"from": d.from, "to": d.to, "path": d.path.iter().map(|p| [r1(p[0]), r1(p[1])]).collect::<Vec<_>>(), "handles": d.wires.iter().map(|w| kxmodel::handle(*w)).collect::<Vec<_>>()})),
             Err(e) => failed.push(json!({"from": l.from, "to": l.to, "error": e})),
         }
     }
@@ -144,7 +144,7 @@ pub(super) fn set_device_tag(ctx: &mut ToolCtx, a: args::SetDeviceTag) -> ToolRe
     let tag = filled(&a.tag, "tag")?;
     let tag = if tag.starts_with(['-', '=', '+']) { tag } else { tag_text(ctx, &tag) };
     let m = ctx.sheet(page)?;
-    let dev = kxewf::model::from_handle(a.handle).and_then(|id| m.device_of(id)).ok_or("Handle ist kein Gerät")?;
+    let dev = kxmodel::from_handle(a.handle).and_then(|id| m.device_of(id)).ok_or("Handle ist kein Gerät")?;
     let field = dev.text(&kxmodel::Field::Tag).ok_or("Gerät hat kein Kennzeichenfeld")?.id;
     // as F2: renames the device when this view carries it, else gives the view to the device of that name
     let device = crate::ops::set_text_by_hand(ctx.schematic()?, page, field, &tag)?;
@@ -185,7 +185,7 @@ pub(super) fn set_text(ctx: &mut ToolCtx, a: args::SetText) -> ToolResult {
     let page = ctx.page;
     let (h, text) = (a.handle, filled(&a.text, "text")?);
     let m = ctx.sheet(page)?;
-    let id = kxewf::model::from_handle(h).filter(|id| m.has(*id)).ok_or_else(|| format!("Handle {h} gibt es auf Blatt {page} nicht"))?;
+    let id = kxmodel::from_handle(h).filter(|id| m.has(*id)).ok_or_else(|| format!("Handle {h} gibt es auf Blatt {page} nicht"))?;
     if m.is_form(id) || !matches!(m.what(id), What::Text(_) | What::Loose(_) | What::Device { part: DevPart::Text(_), .. }) {
         return Err("Das ist kein änderbarer Text (Formularteile sind gesperrt)".into());
     }
@@ -232,7 +232,7 @@ pub(super) fn add_device_terminals(ctx: &mut ToolCtx, a: args::AddDeviceTerminal
     for (i, pin) in a.pins.iter().enumerate() {
         let at = [a.x + 40.0 * i as f64, a.y];
         let view = crate::devices::add_terminal(s, page, at, dev, Some(pin.trim()))?;
-        out.push(json!({"handle": kxewf::model::handle(view), "pin": pin.trim(), "x": r1(at[0]), "y": r1(at[1])}));
+        out.push(json!({"handle": kxmodel::handle(view), "pin": pin.trim(), "x": r1(at[0]), "y": r1(at[1])}));
     }
     let tag = s.devices().device(dev).map(|d| d.tag.clone()).unwrap_or_default();
     ctx.changed = true;

@@ -31,7 +31,7 @@ pub fn io_spec(d: ListData) -> Result<TableSpec, String> {
 pub fn csv_text(d: &ListData) -> String {
     let mut text = String::from("\u{feff}");
     for r in std::iter::once(&d.headers).chain(d.rows.iter()) {
-        text.push_str(&r.iter().map(|c| kxewf::pricelist::csv_field(c)).collect::<Vec<_>>().join(";"));
+        text.push_str(&r.iter().map(|c| kxcatalog::pricelist::csv_field(c)).collect::<Vec<_>>().join(";"));
         text.push_str("\r\n");
     }
     text

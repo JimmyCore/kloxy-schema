@@ -371,7 +371,7 @@ impl Workspace {
             let medium = line.as_ref().and_then(|l| table.medium_of_stroke(&l.3).cloned());
             if let (Some(m), Some((o, a, b, _))) = (&medium, &line) {
                 let (w1, w2) = arrows::way_names(*a, *b);
-                let at = format!("obj={};x={};y={}", kxewf::model::handle(*o), fmt(p[0]), fmt(p[1]));
+                let at = format!("obj={};x={};y={}", kxmodel::handle(*o), fmt(p[0]), fmt(p[1]));
                 v.push(MenuItem::note(m.name.to_string()));
                 v.push(MenuItem::with_arg(format!("Fliesspfeil {w1}"), "pr.arrow", format!("{at};weg=1")));
                 v.push(MenuItem::with_arg(format!("Fliesspfeil {w2}"), "pr.arrow", format!("{at};weg=0")));

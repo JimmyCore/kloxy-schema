@@ -28,6 +28,7 @@ kxdocs = { path = "../../crates/kxdocs" }
 kxplant = { path = "../../crates/kxplant" }
 kxmodel = { path = "../../crates/kxmodel", features = ["serde"] }
 kxplc = { path = "../../crates/kxplc" }
+kxcatalog = { path = "../../crates/kxcatalog" }
 kxproject = { path = "../../crates/kxproject" }
 cpal = "0.18.2"
 webbrowser = "1"

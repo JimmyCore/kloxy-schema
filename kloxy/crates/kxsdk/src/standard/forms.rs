@@ -256,7 +256,7 @@ impl Pen {
 }
 
 fn fmt(v: f64) -> String {
-    kxewf::num::fmt_num(v)
+    kxmodel::num::fmt_num(v)
 }
 
 /// The file header (256 bytes): id like every page of this format, origin kloxy.ai.

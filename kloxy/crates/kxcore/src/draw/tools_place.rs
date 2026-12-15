@@ -348,7 +348,7 @@ impl Workspace {
         self.tool.line_trail.push((page, a, self.doc.step_mark()));
         self.tool.line_from = Some((page, end));
         out.snap = Some(end);
-        self.set_message(format!("Leitung {} pt gezeichnet, weiter tippen oder klicken.", kxewf::num::fmt_num(len)));
+        self.set_message(format!("Leitung {} pt gezeichnet, weiter tippen oder klicken.", kxmodel::num::fmt_num(len)));
     }
 }
 

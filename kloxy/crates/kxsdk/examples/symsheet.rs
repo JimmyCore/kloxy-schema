@@ -48,7 +48,7 @@ fn main() {
                 let mut fields = Vec::new();
                 for r in &sym.objects {
                     let k = r.head_value();
-                    if let Some(v) = r.get("rect").map(|l| kxewf::num::parse_nums(l.value())).filter(|v| v.len() >= 4) {
+                    if let Some(v) = r.get("rect").map(|l| kxmodel::num::parse_nums(l.value())).filter(|v| v.len() >= 4) {
                         if k.starts_with("sKen") || k.starts_with("sTx") || k == "sBez" || k == "sTyp" || k == "sBem" || k == "sOrt" {
                             bb = [bb[0].min(v[0]), bb[1].min(v[1]), bb[2].max(v[0] + 110.0), bb[3].max(v[1] + v[3])];
                             fields.push((k, v));

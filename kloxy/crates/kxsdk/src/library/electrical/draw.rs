@@ -1,7 +1,7 @@
 //! Drawing primitives and spec builders shared by all symbol families of the library.
 
-use kxewf::num::{fmt_nums, key_nums};
 use kxewf::symwrite::{DrawText, FieldSpec, PinSpec, SymbolSpec};
+use kxmodel::num::{fmt_nums, key_nums};
 
 pub(super) type P = [f64; 2];
 

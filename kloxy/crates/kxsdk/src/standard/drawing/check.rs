@@ -9,7 +9,7 @@ use kxmodel::{Class, Devices, ElementId, Field, Placement, Sheet};
 use std::collections::BTreeMap;
 
 fn num(v: f64) -> String {
-    kxewf::num::fmt_num(v)
+    kxmodel::num::fmt_num(v)
 }
 
 /// Tag of a device, if it has one.

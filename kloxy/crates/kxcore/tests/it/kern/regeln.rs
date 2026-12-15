@@ -96,7 +96,7 @@ fn the_ai_gets_the_same_refusal_and_its_proposal_stays_empty() {
     let z = w.ai_new_task(1).unwrap();
     w.ai.sessions.iter_mut().find(|s| s.id == z).unwrap().ctx_page = PAGE;
 
-    let h = kxewf::model::handle(dev.id);
+    let h = kxmodel::handle(dev.id);
     let e = w.ai_tool(z, "move_objects", &json!({"handles": [h], "dx": 20, "dy": 0})).unwrap_err();
     assert_eq!(e, format!("{} ist gesperrt und würde verschoben. Erst entsperren.", kxmodel::op::Elem::Device { tag: dev.tag(), class: dev.class }));
     let e = w.ai_tool(z, "delete_objects", &json!({"handles": [h]})).unwrap_err();
@@ -105,7 +105,7 @@ fn the_ai_gets_the_same_refusal_and_its_proposal_stays_empty() {
     assert!(w.doc.proposal.current.is_none(), "der eben angelegte Vorschlag ist wieder weg");
 
     // what is not locked goes on; so does the wire at the device
-    let (v, _) = w.ai_tool(z, "move_objects", &json!({"handles": [kxewf::model::handle(wire)], "dx": 0, "dy": 10})).unwrap();
+    let (v, _) = w.ai_tool(z, "move_objects", &json!({"handles": [kxmodel::handle(wire)], "dx": 0, "dy": 10})).unwrap();
     assert!(v["changes"].as_array().is_some_and(|a| !a.is_empty()), "{v}");
 }
 

@@ -55,7 +55,7 @@ pub static MEDIA: [Medium; 16] = [
 /// The style of a line of this medium.
 pub fn style(m: &Medium) -> Style {
     let mut s = default_line_style();
-    s.set(Attr::Lsize, &kxewf::num::fmt_num(m.size));
+    s.set(Attr::Lsize, &kxmodel::num::fmt_num(m.size));
     s.set(Attr::Lcolor, &format!("&00{:06X}", m.rgb));
     if m.dash != "0" {
         s.set(Attr::Lkind, &m.dash);

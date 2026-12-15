@@ -19,9 +19,9 @@
 
 use crate::symbols::style::StyleMap;
 use kxewf::library::{Library, SymbolFile};
-use kxewf::num::fmt_nums;
 use kxewf::style::{Attr, Style};
 use kxewf::symwrite::{spec_from_file, write_library, DrawText, FieldSpec, GroupSpec, PinSpec, SymbolSpec};
+use kxmodel::num::fmt_nums;
 use std::path::{Path, PathBuf};
 
 pub const LIB_NAME: &str = "Firma Kasten";
