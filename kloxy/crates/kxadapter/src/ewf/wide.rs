@@ -498,7 +498,7 @@ pub(crate) fn take_changes(project: &mut Project, s: &mut Session, was: &WidePri
                 out.taken.push("Attribute".into());
             }
         }
-        Change::Both => out.left.push("Die Attribute des Projekts wurden in beiden Projekten geändert: kloxy behält die eigenen.".into()),
+        Change::Both => out.left.push("Die Attribute des Projekts wurden in beiden Schemas geändert: KXS behält die eigenen.".into()),
         Change::Nothing => {}
     }
     let logo = s.logo();
@@ -507,7 +507,7 @@ pub(crate) fn take_changes(project: &mut Project, s: &mut Session, was: &WidePri
             project.set_logo(logo.as_ref().map(logo_rec));
             out.taken.push("Logo".into());
         }
-        Change::Both => out.left.push("Das Logo wurde in beiden Projekten geändert: kloxy behält das eigene.".into()),
+        Change::Both => out.left.push("Das Logo wurde in beiden Schemas geändert: KXS behält das eigene.".into()),
         Change::Nothing => {}
     }
     let levels = ewf_levels(s);
@@ -516,7 +516,7 @@ pub(crate) fn take_changes(project: &mut Project, s: &mut Session, was: &WidePri
             project.set_levels(levels);
             out.taken.push("Anlagen und Orte".into());
         }
-        Change::Both => out.left.push("Die Namen der Anlagen und Orte wurden in beiden Projekten geändert: kloxy behält die eigenen.".into()),
+        Change::Both => out.left.push("Die Namen der Anlagen und Orte wurden in beiden Schemas geändert: KXS behält die eigenen.".into()),
         Change::Nothing => {}
     }
     let received = ewf_received(s);
@@ -525,7 +525,7 @@ pub(crate) fn take_changes(project: &mut Project, s: &mut Session, was: &WidePri
             project.set_received(received.unwrap_or_default());
             out.taken.push("Abgleich mit dem Projekt".into());
         }
-        Change::Both => out.left.push("Der Abgleich mit dem Projekt wurde in beiden Projekten geändert: kloxy behält den eigenen.".into()),
+        Change::Both => out.left.push("Der Abgleich mit dem Projekt wurde in beiden Schemas geändert: KXS behält den eigenen.".into()),
         Change::Nothing => {}
     }
     let profile = ewf_profile(s);
@@ -534,7 +534,7 @@ pub(crate) fn take_changes(project: &mut Project, s: &mut Session, was: &WidePri
             project.set_tag_profile(&profile);
             out.taken.push("Buchstabenprofil".into());
         }
-        Change::Both => out.left.push("Das Buchstabenprofil wurde in beiden Projekten geändert: kloxy behält das eigene.".into()),
+        Change::Both => out.left.push("Das Buchstabenprofil wurde in beiden Schemas geändert: KXS behält das eigene.".into()),
         Change::Nothing => {}
     }
     let path = kxsdk::pathtags::settings_of(s);
@@ -543,7 +543,7 @@ pub(crate) fn take_changes(project: &mut Project, s: &mut Session, was: &WidePri
             project.put_path_settings(path);
             out.taken.push("Kennzeichnung nach Pfad".into());
         }
-        Change::Both => out.left.push("Die Regel der Kennzeichnung nach Pfad wurde in beiden Projekten geändert: kloxy behält die eigene.".into()),
+        Change::Both => out.left.push("Die Regel der Kennzeichnung nach Pfad wurde in beiden Schemas geändert: KXS behält die eigene.".into()),
         Change::Nothing => {}
     }
     let tables = ewf_tables(s);
@@ -559,7 +559,7 @@ pub(crate) fn take_changes(project: &mut Project, s: &mut Session, was: &WidePri
             }
             out.taken.push("Listenblätter".into());
         }
-        Change::Both => out.left.push("Die Blätter der Listen wurden in beiden Projekten geändert: kloxy behält die eigenen.".into()),
+        Change::Both => out.left.push("Die Blätter der Listen wurden in beiden Schemas geändert: KXS behält die eigenen.".into()),
         Change::Nothing => {}
     }
     let settings = ewf_settings(s);
@@ -568,7 +568,7 @@ pub(crate) fn take_changes(project: &mut Project, s: &mut Session, was: &WidePri
             project.put_settings(settings);
             out.taken.push("Einstellungen".into());
         }
-        Change::Both => out.left.push("Die Einstellungen des Projekts wurden in beiden Projekten geändert: kloxy behält die eigenen.".into()),
+        Change::Both => out.left.push("Die Einstellungen des Projekts wurden in beiden Schemas geändert: KXS behält die eigenen.".into()),
         Change::Nothing => {}
     }
     let checks = ewf_checks(s);
@@ -577,7 +577,7 @@ pub(crate) fn take_changes(project: &mut Project, s: &mut Session, was: &WidePri
             project.set_checks(checks);
             out.taken.push("Prüfberichte".into());
         }
-        Change::Both => out.left.push("Die Prüfberichte wurden in beiden Projekten geändert: kloxy behält die eigenen.".into()),
+        Change::Both => out.left.push("Die Prüfberichte wurden in beiden Schemas geändert: KXS behält die eigenen.".into()),
         Change::Nothing => {}
     }
     let header = ewf_header(s);
@@ -586,7 +586,7 @@ pub(crate) fn take_changes(project: &mut Project, s: &mut Session, was: &WidePri
             project.set_header(header);
             out.taken.push("Projektkopf".into());
         }
-        Change::Both => out.left.push("Der Projektkopf wurde in beiden Projekten geändert: kloxy behält den eigenen.".into()),
+        Change::Both => out.left.push("Der Projektkopf wurde in beiden Schemas geändert: KXS behält den eigenen.".into()),
         Change::Nothing => {}
     }
     let plc = ewf_plc(s, ids);
@@ -595,7 +595,7 @@ pub(crate) fn take_changes(project: &mut Project, s: &mut Session, was: &WidePri
             put_plc(project, plc);
             out.taken.push("SPS-Daten".into());
         }
-        Change::Both => out.left.push("Die SPS-Daten wurden in beiden Projekten geändert: kloxy behält die eigenen.".into()),
+        Change::Both => out.left.push("Die SPS-Daten wurden in beiden Schemas geändert: KXS behält die eigenen.".into()),
         Change::Nothing => {}
     }
     out

@@ -53,7 +53,7 @@ fn the_dispatcher_starts_tasks_and_hears_back() {
     assert!(w.ai_take_voice_notes().is_empty());
     // details
     let det = w.ai_dispatch_call("task_detail", &json!({ "task_id": id })).unwrap();
-    assert!(det["notes"].as_array().unwrap().iter().any(|n| n.as_str().unwrap().contains("Kein Projekt")));
+    assert!(det["notes"].as_array().unwrap().iter().any(|n| n.as_str().unwrap().contains("Kein Schema")));
     // without a proposal there is nothing to accept
     assert!(w.ai_dispatch_call("decide_proposal", &json!({ "accept": true })).unwrap_err().contains("Kein Vorschlag"));
 }

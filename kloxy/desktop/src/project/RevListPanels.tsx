@@ -156,7 +156,7 @@ export function RevisionsPanel() {
       {!info ? (
         <Note>Revisionen werden geladen …</Note>
       ) : !info.available ? (
-        <Note>Revisionen gibt es nur in Projekten (.ewf).</Note>
+        <Note>Revisionen gibt es nur in einem Schema, nicht im Einzelblatt.</Note>
       ) : !info.tracking ? (
         <div style={{ padding: "0 var(--form-pad)", display: "grid", gap: 10, justifyItems: "start" }}>
           <span>Die Revisionsverwaltung läuft noch nicht. Beim Starten wird das Schema gespeichert und der heutige Stand als Ausgangsstand gesichert.</span>

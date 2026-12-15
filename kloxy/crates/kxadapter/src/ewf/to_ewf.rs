@@ -497,7 +497,7 @@ fn unstorable(data: &ProjectData, sheets: &[SheetFile], lost: &mut Losses) {
     for c in &data.cables {
         if [c.text.as_ref().map(|k| k.origin), c.cores.as_ref().map(|k| k.origin), c.cross_section_mm2.as_ref().map(|k| k.origin), c.shielded.as_ref().map(|k| k.origin)].into_iter().flatten().any(set)
         {
-            lost.add("Kabelangabe, die im kloxy-Schema gesetzt wurde");
+            lost.add("Kabelangabe, die im KXS-Schema gesetzt wurde");
         }
         if c.from.is_some() || c.to.is_some() || c.length_m.is_some() || c.laying.is_some() || c.purpose.is_some() {
             lost.add("Von, Nach, Länge, Verlegeart oder Verwendung eines Kabels");
@@ -510,14 +510,14 @@ fn unstorable(data: &ProjectData, sheets: &[SheetFile], lost: &mut Losses) {
         if p.terminal.as_ref().is_some_and(|k| set(k.origin))
             || p.channel.as_ref().is_some_and(|c| [c.address.as_ref().map(|k| k.origin), c.class.as_ref().map(|k| k.origin), c.signal.as_ref().map(|k| k.origin)].into_iter().flatten().any(set))
         {
-            lost.add("Klemmen- oder Kanalangabe, die im kloxy-Schema gesetzt wurde");
+            lost.add("Klemmen- oder Kanalangabe, die im KXS-Schema gesetzt wurde");
         }
     }
     for f in sheets {
         for i in &f.items {
             if let Item::Wire { conductor: Some(c), .. } = i {
                 if c.cross_section_mm2.as_ref().is_some_and(|k| set(k.origin)) || c.color.as_ref().is_some_and(|k| set(k.origin)) {
-                    lost.add("Aderquerschnitt oder Aderfarbe, die im kloxy-Schema gesetzt wurde");
+                    lost.add("Aderquerschnitt oder Aderfarbe, die im KXS-Schema gesetzt wurde");
                 }
                 if c.core.is_some() {
                     lost.add("Kabelader am Leiter (in EWF ein Adersymbol auf den Leiter zeichnen)");
@@ -526,7 +526,7 @@ fn unstorable(data: &ProjectData, sheets: &[SheetFile], lost: &mut Losses) {
         }
     }
     if data.potentials.iter().any(|p| set(p.name.origin) || set(p.kind.origin)) {
-        lost.add("Potential, das im kloxy-Schema gesetzt wurde");
+        lost.add("Potential, das im KXS-Schema gesetzt wurde");
     }
 }
 
@@ -546,7 +546,7 @@ fn definitions<'a>(symbols: &'a [file::SymbolRec], lost: &mut Losses) -> HashMap
 
 /// The notes of a report: what was lost, one German line each.
 fn notes(lost: &Losses, devices: usize) -> Vec<String> {
-    let mut notes = vec!["Das Formular (Rahmen, Schriftfeld) kommt aus dem Firmenformular, nicht aus dem kloxy-Schema.".to_string()];
+    let mut notes = vec!["Das Formular (Rahmen, Schriftfeld) kommt aus dem Firmenformular, nicht aus dem KXS-Schema.".to_string()];
     if devices > 0 {
         notes.push("EWF setzt den Rahmen jeder Gerätegruppe und die Breite der Textrahmen beim Setzen neu; eine Textausrichtung, die das Projekt nicht nannte, steht dann als «links» da.".to_string());
     }
@@ -562,8 +562,8 @@ pub fn to_ewf(data: &ProjectData, sheets: &[SheetFile], template: &Path, form: &
     let register = Register::of(data);
     unstorable(data, sheets, &mut lost);
     let book: Vec<&SheetFile> = data.project.sheets.iter().filter_map(|e| sheets.iter().find(|f| f.head.id == e.id)).collect();
-    let Some(first) = book.first() else { return Err("Das kloxy-Schema hat kein Blatt.".into()) };
-    let mut s = Session::new_project(template, target, form, first.head.number, &title_of(first)).map_err(|e| format!("Das EWF-Projekt liess sich nicht anlegen: {e}"))?;
+    let Some(first) = book.first() else { return Err("Das KXS-Schema hat kein Blatt.".into()) };
+    let mut s = Session::new_project(template, target, form, first.head.number, &title_of(first)).map_err(|e| format!("Das EWF-Schema liess sich nicht anlegen: {e}"))?;
     for f in &book[1..] {
         s.add_page(f.head.number, form, &title_of(f)).map_err(|e| format!("Das Blatt {} liess sich nicht anlegen: {e}", f.head.number))?;
     }
@@ -605,7 +605,7 @@ pub fn to_ewf(data: &ProjectData, sheets: &[SheetFile], template: &Path, form: &
     // interruption points pair across the sheets once all of them are there
     b.s.reassign_breaks().map_err(|e| format!("Die Verweise zwischen den Blättern liessen sich nicht setzen: {e}"))?;
     b.cabinets(data);
-    b.s.save().map_err(|e| format!("Das EWF-Projekt liess sich nicht speichern: {e}"))?;
+    b.s.save().map_err(|e| format!("Das EWF-Schema liess sich nicht speichern: {e}"))?;
     let sidecar = super::wide::with_plc_data(sidecar, data, &b.placed, &b.s);
     if let Some(w) = &sidecar {
         w.save()?;

@@ -23,7 +23,7 @@ import {
 
 test("brief keeps the first clause and cuts long ones at a word", () => {
   assert.equal(brief(undefined), "");
-  assert.equal(brief("Neues Projekt aus einer Vorlage"), "Neues Projekt aus einer Vorlage");
+  assert.equal(brief("Neues Schema aus einer Schemavorlage"), "Neues Schema aus einer Schemavorlage");
   assert.equal(brief("Blatt als DXF (R12, mm)"), "Blatt als DXF");
   assert.equal(brief("Wählen; Leitungen folgen"), "Wählen");
   assert.equal(brief("Erst – dann"), "Erst");

@@ -76,7 +76,7 @@ export function ModulePanel() {
       </div>
       <Section>Geräte mit Kanal-Anschlüssen (DI, DO, AI, AO)</Section>
       {ov && ov.controllers.length === 0 ? (
-        <div className="sg-muted" style={{ padding: "6px var(--form-pad) 12px" }}>Kein Gerät im Projekt hat Kanal-Anschlüsse wie DI1 oder AO2.</div>
+        <div className="sg-muted" style={{ padding: "6px var(--form-pad) 12px" }}>Kein Gerät im Schema hat Kanal-Anschlüsse wie DI1 oder AO2.</div>
       ) : (
         <table className="sg-table">
           <thead>

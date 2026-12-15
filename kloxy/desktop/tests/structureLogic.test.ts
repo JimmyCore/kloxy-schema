@@ -126,7 +126,7 @@ test("the sheet properties know what changed", () => {
 
 test("the sheet properties explain themselves", () => {
   assert.equal(pagePropsHint(props({ plant_name: "Heizgruppe" })), "Anlage =H12: Heizgruppe");
-  assert.equal(pagePropsHint(props({ is_project: false })), "Einzeldokument: Anlage, Ort und Index gibt es nur in Projekten.");
+  assert.equal(pagePropsHint(props({ is_project: false })), "Einzelblatt: Anlage, Ort und Index gibt es nur in einem Schema.");
   assert.equal(pagePropsHint(props()), "Ändert sich Anlage oder Ort, folgen die Kennzeichen der Geräte auf dem Blatt.");
   assert.equal(pagePropsHint(null), "Ändert sich Anlage oder Ort, folgen die Kennzeichen der Geräte auf dem Blatt.");
   assert.equal(kindNote("auto", "prinzip"), "Wird erkannt: Prinzipschema.");

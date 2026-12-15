@@ -137,7 +137,7 @@ fn a_red_gate_leaves_the_ewf_project_as_it_is_when_the_twin_is_saved() {
     };
     step(&mut w, [20.0, 0.0]);
     let r = exec(&mut w, "file.save");
-    assert!(r.ok && r.message.contains("Prüftor") && r.message.contains("EWF-Projekt bleibt unverändert"), "{}", r.message);
+    assert!(r.ok && r.message.contains("Prüftor") && r.message.contains("EWF-Schema bleibt unverändert"), "{}", r.message);
     assert_eq!(changed(&before, &snapshot(p.path())), Vec::<String>::new(), "the EWF project is not written");
     assert!(!w.flags().dirty, "the kloxy project is saved");
     let state = w.flags().check.expect("the status shows the last result");

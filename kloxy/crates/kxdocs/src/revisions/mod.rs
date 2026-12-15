@@ -372,7 +372,7 @@ pub fn rev_clean_done(dir: &Path, st: &Store) {
 }
 
 /// Answer when the schema is not a project.
-pub const NOT_A_PROJECT: &str = "Revisionen gibt es nur in Projekten (.ewf).";
+pub const NOT_A_PROJECT: &str = "Revisionen gibt es nur in einem Schema, nicht im Einzelblatt.";
 const STORE_FILE: &str = "revisions.json";
 
 impl RevInfo {

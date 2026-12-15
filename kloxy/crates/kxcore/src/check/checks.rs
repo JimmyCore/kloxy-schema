@@ -127,7 +127,7 @@ impl Workspace {
             return out(self, false, "Kein Schema geöffnet.", vec![]);
         }
         if !self.doc.has_project() {
-            return out(self, false, "Kennbuchstaben gibt es nur in Projekten (.ewf).", vec![]);
+            return out(self, false, "Kennbuchstaben gibt es nur in einem Schema, nicht im Einzelblatt.", vec![]);
         }
         if self.doc.proposal.is_open() {
             return out(self, false, PROPOSAL_OPEN, vec![]);
@@ -188,7 +188,7 @@ pub fn check_designations_cmd(w: &mut Workspace, arg: Option<&str>) -> CommandOu
     }
     let r = w.doc.designation_check(id.as_deref());
     if !r.is_project {
-        return out(w, false, "Kennbuchstaben gibt es nur in Projekten (.ewf).", vec![]);
+        return out(w, false, "Kennbuchstaben gibt es nur in einem Schema, nicht im Einzelblatt.", vec![]);
     }
     let name = find_profile(&r.profile).map(|p| p.name()).unwrap_or("");
     let documents = if r.documents.is_empty() {
@@ -371,7 +371,7 @@ impl Document {
             return Err("Kein Schema geöffnet.".into());
         }
         if !self.has_project() {
-            return Ok(Run { gen: self.gen, findings: vec![], note: "Geräte gibt es nur in Projekten.".into() });
+            return Ok(Run { gen: self.gen, findings: vec![], note: "Geräte gibt es nur in einem Schema, nicht im Einzelblatt.".into() });
         }
         let wiring = self.wiring_check();
         let devs = self.devices();
@@ -471,7 +471,7 @@ impl Document {
     /// The rule of the designation letters: the tags that differ from the project's profile.
     pub(super) fn designations_run(&mut self) -> Result<Run, String> {
         if !self.has_project() {
-            return Err("Kennbuchstaben gibt es nur in Projekten (.ewf).".into());
+            return Err("Kennbuchstaben gibt es nur in einem Schema, nicht im Einzelblatt.".into());
         }
         let issues = self.designation_check(None).issues;
         let mut findings: Vec<Found> =
@@ -575,7 +575,7 @@ pub fn check_forms_cmd(w: &mut Workspace) -> CommandOut {
 }
 
 /// Answer of `check.attributes` in a project whose format stores no attributes.
-pub const ATTRIBUTES_ONLY_IN_KLOXY: &str = "Nur in kloxy-Schemas. Das EWF-Format speichert keine Potentiale und Signale; mit «In kloxy umwandeln» lassen sie sich setzen und prüfen.";
+pub const ATTRIBUTES_ONLY_IN_KLOXY: &str = "Nur in KXS-Schemas. Das EWF-Format speichert keine Potentiale und Signale; mit «In KXS umwandeln» lassen sie sich setzen und prüfen.";
 
 /// `check.attributes`: potentials, voltages and signals against the attributes of the objects. Checking changes
 /// nothing. A format that stores no attributes (EWF) answers with the hint instead.

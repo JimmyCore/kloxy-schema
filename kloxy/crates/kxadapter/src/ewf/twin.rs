@@ -110,7 +110,7 @@ pub fn hash_twin(kxs: &Path) -> BTreeMap<String, String> {
 impl EwfLink {
     /// The link of a twin whose EWF project is `ewf`: the files as they are now.
     fn new(ewf: &Path, ids: IdMap) -> Result<EwfLink, String> {
-        let name = ewf.file_name().ok_or("Das EWF-Projekt hat keinen Namen.")?.to_string_lossy().to_string();
+        let name = ewf.file_name().ok_or("Das EWF-Schema hat keinen Namen.")?.to_string_lossy().to_string();
         Ok(EwfLink {
             format: LINK_FORMAT.into(),
             version: LINK_VERSION,
@@ -140,7 +140,7 @@ impl EwfLink {
     pub fn write(&self, kxs: &Path) -> Result<(), String> {
         let mut text = io::canonical(self);
         text.push('\n');
-        io::write_if_changed(&kxs.join(LINK_FILE), &text).map(|_| ()).map_err(|e| format!("Die Verknüpfung mit dem EWF-Projekt liess sich nicht schreiben: {e}"))
+        io::write_if_changed(&kxs.join(LINK_FILE), &text).map(|_| ()).map_err(|e| format!("Die Verknüpfung mit dem EWF-Schema liess sich nicht schreiben: {e}"))
     }
 
     /// The EWF project of the twin in folder `kxs`.
@@ -190,7 +190,7 @@ pub fn open_twin(ewf: &Path, lookup: Option<SymbolLookupFn>) -> Result<Twin, Str
     }
     let link = EwfLink::read(&kxs)?.filter(|l| Some(std::ffi::OsStr::new(&l.ewf)) == ewf.file_name());
     let Some(link) = link else {
-        return Err(format!("{} gibt es schon und gehört nicht zu diesem EWF-Projekt.", kxs.display()));
+        return Err(format!("{} gibt es schon und gehört nicht zu diesem EWF-Schema.", kxs.display()));
     };
     let state = if link.is_current(&kxs) { TwinState::Reused } else { TwinState::ChangedOutside };
     let mut link = link;
@@ -310,7 +310,7 @@ pub fn write_back_with(project: &mut Project, link: &mut EwfLink, lookup: Option
         if link.backed_up {
             s.mark_backed_up();
         }
-        s.save().map_err(|e| format!("Das EWF-Projekt liess sich nicht speichern: {e}"))?;
+        s.save().map_err(|e| format!("Das EWF-Schema liess sich nicht speichern: {e}"))?;
         kxsdk::editing::locks::save_from(&s).map_err(|e| format!("Die Sperren liessen sich nicht speichern: {e}"))?;
         link.backed_up = true;
         // saving renumbers what EWF numbers by its place in the file

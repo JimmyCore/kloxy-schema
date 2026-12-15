@@ -60,7 +60,7 @@ export function ProjectDataPanel() {
           <div style={{ padding: "0 var(--form-pad)" }}>
             <Btn onClick={() => setRows([...rows, { a: newAttribute(), text: "" }])}>Attribut hinzufügen</Btn>
           </div>
-          {!d.is_project && <Note>Einzelblatt: der Projektkopf steht nur in Projekten (.ewf) zur Wahl.</Note>}
+          {!d.is_project && <Note>Einzelblatt: den Projektkopf gibt es nur in einem Schema.</Note>}
         </>
       )}
     </Win>

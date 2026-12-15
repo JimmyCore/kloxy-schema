@@ -98,7 +98,7 @@ fn tool_results(req: &Value) -> Vec<String> {
 #[test]
 fn the_lead_waits_for_its_sub_tasks_and_gets_their_reports() {
     let (base, h) = serve(vec![
-        call("r1", "run_agents", json!({"tasks": [{"agent": "Standard", "task": "Prüfe Blatt 102 gegen den Standard"}, {"agent": "Prüfer", "task": "Projekt prüfen"}]})),
+        call("r1", "run_agents", json!({"tasks": [{"agent": "Standard", "task": "Prüfe Blatt 102 gegen den Standard"}, {"agent": "Prüfer", "task": "Schema prüfen"}]})),
         text("Blatt 102 entspricht dem Standard."),
         text("Alles erledigt."),
     ]);

@@ -77,7 +77,7 @@ export const pageKindChanged = (p: PageProps | null, kind: string): boolean => !
 
 /** Hint under the window title of the sheet properties. */
 export function pagePropsHint(p: PageProps | null): string {
-  return p?.plant_name ? `Anlage =${p.anl}: ${p.plant_name}` : p && !p.is_project ? "Einzeldokument: Anlage, Ort und Index gibt es nur in Projekten." : "Ändert sich Anlage oder Ort, folgen die Kennzeichen der Geräte auf dem Blatt.";
+  return p?.plant_name ? `Anlage =${p.anl}: ${p.plant_name}` : p && !p.is_project ? "Einzelblatt: Anlage, Ort und Index gibt es nur in einem Schema." : "Ändert sich Anlage oder Ort, folgen die Kennzeichen der Geräte auf dem Blatt.";
 }
 
 /** Note under the sheet kind: what "automatic" resolved to, or that the kind was chosen. */

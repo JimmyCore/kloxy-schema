@@ -340,7 +340,7 @@ pub fn dev_aux(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
             result(w, r)
         }
         None => match w.aux_candidates() {
-            Ok(c) if c.is_empty() => out(w, false, "Kein passendes Hauptgerät im Projekt.", vec![]),
+            Ok(c) if c.is_empty() => out(w, false, "Kein passendes Hauptgerät im Schema.", vec![]),
             Ok(c) => {
                 let list: Vec<String> = c.iter().take(10).map(|m| format!("{} (Blatt {})", m.tag.trim(), m.page)).collect();
                 out(w, false, format!("Zu welchem Gerät? (master=<Kennzeichen>): {}.", list.join(", ")), vec![])

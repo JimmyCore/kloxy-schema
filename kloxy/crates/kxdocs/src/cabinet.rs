@@ -8,7 +8,7 @@ use kxmodel::edit::Schematic;
 use kxmodel::CabMove;
 use serde::{Deserialize, Serialize};
 
-pub const NOT_A_PROJECT: &str = "Die Schaltschrank-Ansicht gibt es nur in Projekten.";
+pub const NOT_A_PROJECT: &str = "Die Schaltschrank-Ansicht gibt es nur in einem Schema, nicht im Einzelblatt.";
 
 pub fn clean_ort(s: &str) -> String {
     s.trim().trim_start_matches('+').trim().to_string()

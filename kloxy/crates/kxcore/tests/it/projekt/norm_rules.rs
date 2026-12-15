@@ -262,7 +262,7 @@ fn a_chosen_conductor_colour_against_its_potential_is_a_finding_on_a_kloxy_proje
     // an EWF project has no place for the colour of a conductor and says so
     let wire = on_rail(&ewf);
     let refused = ewf.doc.edit(102, |s| kxsdk::ops::apply(s, 102, |sheet| Edit::SetConductorColor { sheet, conductor: wire, color: Some(CoreColor::Blue) }).map(|_| ()));
-    assert!(refused.is_err_and(|e| format!("{e:?}").contains("nur in kloxy-Projekten")));
+    assert!(refused.is_err_and(|e| format!("{e:?}").contains("nur in KXS-Schemas")));
     assert!(of(&mut ewf, RuleId::ConnColourPotential).is_empty());
 }
 

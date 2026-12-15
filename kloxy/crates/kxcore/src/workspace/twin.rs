@@ -31,7 +31,7 @@ fn left_note(left: &[String]) -> Option<String> {
     let shown = left.iter().take(NAMED).cloned().collect::<Vec<_>>().join("; ");
     let more = left.len().saturating_sub(NAMED);
     let tail = if more > 0 { format!(" (und {more} weitere)") } else { String::new() };
-    Some(format!("Im EWF-Projekt fehlen {} Angaben, die EWF nicht halten kann: {shown}{tail}.", left.len()))
+    Some(format!("Im EWF-Schema fehlen {} Angaben, die EWF nicht halten kann: {shown}{tail}.", left.len()))
 }
 
 /// What reading the EWF project again says to the user; `None` when nothing changed that matters.
@@ -48,15 +48,15 @@ fn reread_note(r: &Reread) -> Option<String> {
         parts.push(format!("Aus MacSchema übernommen: {}.", r.project_taken.join(", ")));
     }
     if !r.kept.is_empty() {
-        parts.push(format!("Nur in kloxy geändert, geht beim Speichern ins EWF-Projekt: {}.", sheets(r.kept.clone())));
+        parts.push(format!("Nur in KXS geändert, geht beim Speichern ins EWF-Schema: {}.", sheets(r.kept.clone())));
     }
     if !r.conflicts.is_empty() {
-        parts.push(format!("In MacSchema und in kloxy geändert, bitte wählen: {}.", sheets(r.conflicts.iter().map(|c| c.number).collect())));
+        parts.push(format!("In MacSchema und in KXS geändert, bitte wählen: {}.", sheets(r.conflicts.iter().map(|c| c.number).collect())));
     }
     if !r.left.is_empty() {
         parts.push(format!("Nicht übernommen: {}.", r.left.iter().take(NAMED).cloned().collect::<Vec<_>>().join("; ")));
     }
-    (!parts.is_empty()).then(|| format!("Das EWF-Projekt wurde ausserhalb geändert. {}", parts.join(" ")))
+    (!parts.is_empty()).then(|| format!("Das EWF-Schema wurde ausserhalb geändert. {}", parts.join(" ")))
 }
 
 /// The choice a command argument names: `<sheet number> ewf` or `<sheet number> kloxy`.
@@ -89,7 +89,7 @@ impl Workspace {
                 }
                 Err(e) => {
                     w.doc.open_notice =
-                        Some(format!("Das EWF-Projekt wurde ausserhalb geändert (z. B. in MacSchema) und liess sich nicht neu einlesen: {e} Beim Speichern bleibt das EWF-Projekt unverändert."))
+                        Some(format!("Das EWF-Schema wurde ausserhalb geändert (z. B. in MacSchema) und liess sich nicht neu einlesen: {e} Beim Speichern bleibt das EWF-Schema unverändert."))
                 }
             }
         }
@@ -114,7 +114,7 @@ impl Workspace {
         match self.doc.check_gate(Trigger::WriteBack, reason) {
             Ok(_) => true,
             Err(e) => {
-                self.doc.notes.push(format!("{GATE_MARK}Das EWF-Projekt bleibt unverändert, gespeichert ist nur das kloxy-Schema. {}", e.strip_prefix(GATE_MARK).unwrap_or(&e)));
+                self.doc.notes.push(format!("{GATE_MARK}Das EWF-Schema bleibt unverändert, gespeichert ist nur das KXS-Schema. {}", e.strip_prefix(GATE_MARK).unwrap_or(&e)));
                 false
             }
         }
@@ -127,7 +127,7 @@ impl Workspace {
         let (Some(k), Some(t)) = (self.doc.kloxy.as_mut(), self.doc.twin.as_mut()) else { return };
         if !t.pending.is_empty() {
             let sheets: Vec<String> = t.pending.iter().map(|c| c.number.to_string()).collect();
-            self.doc.notes.push(format!("Das EWF-Projekt bleibt unverändert, bis die Blätter {} gewählt sind (in MacSchema und in kloxy geändert).", sheets.join(", ")));
+            self.doc.notes.push(format!("Das EWF-Schema bleibt unverändert, bis die Blätter {} gewählt sind (in MacSchema und in KXS geändert).", sheets.join(", ")));
             return;
         }
         let note = match kxadapter::ewf::write_back_with(k, &mut t.link, lookup, t.plan_due) {
@@ -136,9 +136,9 @@ impl Workspace {
                 left_note(&losses.lines())
             }
             Ok(WriteBack::Outside) => {
-                Some("Das EWF-Projekt wurde seit dem letzten Abgleich ausserhalb geändert (z. B. in MacSchema) und bleibt unverändert; gespeichert ist nur das kloxy-Schema.".into())
+                Some("Das EWF-Schema wurde seit dem letzten Abgleich ausserhalb geändert (z. B. in MacSchema) und bleibt unverändert; gespeichert ist nur das KXS-Schema.".into())
             }
-            Err(e) => Some(format!("Das kloxy-Schema ist gespeichert, das EWF-Projekt liess sich aber nicht schreiben: {e}")),
+            Err(e) => Some(format!("Das KXS-Schema ist gespeichert, das EWF-Schema liess sich aber nicht schreiben: {e}")),
         };
         self.doc.notes.extend(note);
     }
@@ -165,13 +165,13 @@ impl Workspace {
     /// the EWF project with the next save). With the last choice the EWF project is written again when saving.
     pub fn twin_resolve(&mut self, number: i64, choice: Choice) -> Result<String, String> {
         let lookup = Some(self.doc.book.lookup());
-        let (Some(k), Some(t)) = (self.doc.kloxy.as_mut(), self.doc.twin.as_mut()) else { return Err("Das Schema ist kein Zwilling eines EWF-Projekts.".into()) };
+        let (Some(k), Some(t)) = (self.doc.kloxy.as_mut(), self.doc.twin.as_mut()) else { return Err("Das Schema ist kein Zwilling eines EWF-Schemas.".into()) };
         let left = kxadapter::ewf::resolve(k, &mut t.link, &mut t.pending, number, choice, lookup)?;
         self.doc.kloxy_steps.dirty = true;
         self.doc.touch_all();
         let what = match choice {
-            Choice::Ewf => "wie im EWF-Projekt",
-            Choice::Kloxy => "wie in kloxy",
+            Choice::Ewf => "wie im EWF-Schema",
+            Choice::Kloxy => "wie in KXS",
         };
         let rest = if left.is_empty() { String::new() } else { format!(" Nicht übernommen: {}.", left.iter().take(NAMED).cloned().collect::<Vec<_>>().join("; ")) };
         Ok(format!("Blatt {number} gilt {what}.{rest}"))
@@ -188,7 +188,7 @@ impl Workspace {
                 SheetChange::Changed => "geändert",
             };
             out.push((format!("{} ewf", c.number), format!("{name}: EWF-Stand übernehmen"), format!("in MacSchema {theirs}")));
-            out.push((format!("{} kloxy", c.number), format!("{name}: kloxy-Stand behalten"), "geht beim Speichern ins EWF-Projekt".into()));
+            out.push((format!("{} kloxy", c.number), format!("{name}: KXS-Stand behalten"), "geht beim Speichern ins EWF-Schema".into()));
         }
         out
     }
@@ -238,7 +238,7 @@ mod tests {
         let n = reread_note(&r).unwrap();
         assert!(
             n.contains("übernommen: Blätter 102, 104.")
-                && n.contains("kloxy geändert, geht beim Speichern ins EWF-Projekt: Blatt 103.")
+                && n.contains("KXS geändert, geht beim Speichern ins EWF-Schema: Blatt 103.")
                 && n.contains("bitte wählen: Blatt 105.")
                 && n.contains("übernommen: Logo."),
             "{n}"

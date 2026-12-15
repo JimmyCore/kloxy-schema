@@ -43,7 +43,7 @@ export function ChangePlantPanel() {
       title="Anlage / Ort ändern"
       width={520}
       hint="Gerätekennzeichen folgen; leer entfernt den Wert."
-      error={err || (info && !info.is_project ? "Anlagen und Orte gibt es nur in Projekten (.ewf)." : "")}
+      error={err || (info && !info.is_project ? "Anlagen und Orte gibt es nur in einem Schema, nicht im Einzelblatt." : "")}
       onClose={closePanel}
       footer={
         <>

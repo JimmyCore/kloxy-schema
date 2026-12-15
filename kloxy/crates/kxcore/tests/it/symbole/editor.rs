@@ -559,7 +559,7 @@ fn replace_in_project_switches_every_device_in_one_step() {
     let old = "FHP039";
     let n = se::project_uses(&mut w, old);
     assert!(n >= 1, "das Beispielprojekt benutzt {old}");
-    // «Im Projekt suchen»: dieselben Geräte, nach Blatt, jedes ein Gerät mit dem Symbol
+    // «Im Schema suchen»: dieselben Geräte, nach Blatt, jedes ein Gerät mit dem Symbol
     let devs = se::project_devices(&mut w, old);
     assert_eq!(devs.len(), n);
     assert!(devs.windows(2).all(|p| p[0].page <= p[1].page), "{devs:?}");

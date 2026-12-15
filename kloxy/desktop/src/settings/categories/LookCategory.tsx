@@ -25,7 +25,7 @@ export function LookCategory({ s, change, pref, theme }: { s: Settings; change: 
       <Row label="Blatt">
         <Seg label="Blattfarbe" value={s.ui.paper} onChange={(v) => void setPaperChoice(v)} options={[{ value: 0, label: "Hell" }, { value: 1, label: "Dunkel" }, { value: 2, label: "Wie Oberfläche" }]} />
       </Row>
-      <Section>Blatt-Vorlage</Section>
+      <Section>Blatt-Design</Section>
       <SheetThemePicker />
       <Check checked={pref.glow ?? theme.glow.on} onChange={(v) => setSheetPref({ glow: v })} hint="Leichter Schein um Auswahl, Fang-Spur und Fangmarke; nur über dem Blatt, nicht im Druck">Schein (Glow)</Check>
       <Section>Blatt</Section>

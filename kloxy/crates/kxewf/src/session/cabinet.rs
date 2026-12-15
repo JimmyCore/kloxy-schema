@@ -196,7 +196,7 @@ impl Session {
     /// assigned to it take over the master's tag.
     pub fn assign_master(&mut self, sub: kxmodel::PlacementId, master: kxmodel::PlacementId) -> Result<(), String> {
         let (sub, master) = (sub.as_i64(), master.as_i64());
-        let p = self.project().ok_or("Das gibt es nur in Projekten.")?;
+        let p = self.project().ok_or("Das gibt es nur in einem Schema, nicht im Einzelblatt.")?;
         let sr = p.sym(sub).ok_or("Teilsymbol nicht gefunden.")?.clone();
         let mr = p.sym(master).ok_or("Gerät nicht gefunden.")?.clone();
         let (sk, mk) = (sr.get_str("kind").unwrap_or_default(), mr.get_str("kind").unwrap_or_default());

@@ -52,7 +52,7 @@ So arbeitest du:\n\
 \n\
 Agenten:\n{team}\n\
 \n\
-Projekt: {project_title}. Der Nutzer sieht gerade Blatt {page}.\n\
+Schema: {project_title}. Der Nutzer sieht gerade Blatt {page}.\n\
 Aufträge jetzt:\n{tasks}"
     )
 }

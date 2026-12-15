@@ -1,4 +1,4 @@
-// Dialog "Neues Projekt": name, location, template, form and title of the first sheet.
+// Dialog "Neues Schema": name, location, template, form and title of the first sheet.
 
 import { open } from "@tauri-apps/plugin-dialog";
 import { useEffect, useState } from "react";
@@ -61,15 +61,15 @@ export function NewProject() {
     }
   };
   return (
-    <Modal title="Neues Projekt" hint="Übernimmt Kopfdaten, Logo und Einstellungen aus der Vorlage." action={() => void go()} actionLabel="Erstellen" disabled={newProjectDisabled(name, folder, template, form)} error={err} onClose={close}>
+    <Modal title="Neues Schema" hint="Übernimmt Kopfdaten, Logo und Einstellungen aus der Schemavorlage." action={() => void go()} actionLabel="Erstellen" disabled={newProjectDisabled(name, folder, template, form)} error={err} onClose={close}>
       <Row label="Name"><input className="sg-input" autoFocus value={name} placeholder="z. B. Heizung_Nord" onChange={(e) => setName(e.target.value)} aria-label="Name" /></Row>
-      <Row label="Speicherort"><PathPick value={folder} onPick={() => void pickDir(setFolder, "Ordner für das neue Projekt")} /></Row>
-      <Row label="Vorlage"><PathPick value={template} onPick={() => void pickDir(setTemplate, "Bestehendes .ewf-Projekt als Vorlage")} /></Row>
+      <Row label="Speicherort"><PathPick value={folder} onPick={() => void pickDir(setFolder, "Ordner für das neue Schema")} /></Row>
+      <Row label="Schemavorlage"><PathPick value={template} onPick={() => void pickDir(setTemplate, "Bestehendes Schema als Schemavorlage")} /></Row>
       <Row label="Formular"><FormSelect forms={forms} value={form} onChange={setForm} /></Row>
       <Row label="Format">
         <select className="sg-input" value={format} onChange={(e) => setFormat(e.target.value)} aria-label="Format">
           <option value="ewf">EWF</option>
-          <option value="kloxy">kloxy</option>
+          <option value="kloxy">KXS</option>
         </select>
       </Row>
       <Row label="Titel"><input className="sg-input" value={title} onChange={(e) => setTitle(e.target.value)} aria-label="Titel" /></Row>

@@ -169,7 +169,7 @@ fn the_converted_company_folder_gives_the_same_sheets_as_before() {
 
     let r = exec(&mut before, "tpl.convert");
     assert!(!r.ok, "one page could not be converted");
-    assert!(r.message.contains("4 Vorlage(n) umgewandelt") && r.message.contains("1 fehlgeschlagen") && r.message.contains("Alt/Kaputt") && r.message.contains("bleiben"), "{}", r.message);
+    assert!(r.message.contains("4 Blattvorlage(n) umgewandelt") && r.message.contains("1 fehlgeschlagen") && r.message.contains("Alt/Kaputt") && r.message.contains("bleiben"), "{}", r.message);
     for (_, name) in SHEETS {
         assert!(firma.join(format!("Vorlagen/Alt/{name}.kxt")).is_file() && firma.join(format!("Vorlagen/Alt/{name}.ewd")).is_file(), "{name}: both files");
     }
@@ -190,10 +190,10 @@ fn the_converted_company_folder_gives_the_same_sheets_as_before() {
 
     // a second run leaves what is there
     let again = exec(&mut before, "tpl.convert");
-    assert!(again.message.contains("0 Vorlage(n) umgewandelt") && again.message.contains("4 schon im kloxy-Format"), "{}", again.message);
+    assert!(again.message.contains("0 Blattvorlage(n) umgewandelt") && again.message.contains("4 schon im KXS-Format"), "{}", again.message);
     // works without a schematic
     let mut none = Workspace::default();
-    assert!(exec(&mut none, "tpl.convert").message.contains("schon im kloxy-Format"));
+    assert!(exec(&mut none, "tpl.convert").message.contains("schon im KXS-Format"));
 }
 
 #[test]
@@ -215,7 +215,7 @@ fn kloxy_templates_are_exported_as_macschema_pages_that_give_the_same_sheets() {
     let target = p.dir().join("Fuer MacSchema");
     let arg = format!("ziel={}", target.display());
     let r = exec_arg(&mut w, "tpl.export", Some(&arg));
-    assert!(r.ok && r.message.starts_with("4 Vorlage(n) exportiert"), "{}", r.message);
+    assert!(r.ok && r.message.starts_with("4 Blattvorlage(n) exportiert"), "{}", r.message);
     for (_, name) in SHEETS {
         assert!(target.join(format!("Alt/{name}.ewd")).is_file(), "{name}");
     }
@@ -230,9 +230,9 @@ fn kloxy_templates_are_exported_as_macschema_pages_that_give_the_same_sheets() {
 
     // a page that is there stays, unless it is to be replaced; one template by its name; an unknown one fails
     let again = exec_arg(&mut w, "tpl.export", Some(&arg));
-    assert!(again.ok && again.message.starts_with("0 Vorlage(n) exportiert") && again.message.contains("4 gab es schon"), "{}", again.message);
+    assert!(again.ok && again.message.starts_with("0 Blattvorlage(n) exportiert") && again.message.contains("4 gab es schon"), "{}", again.message);
     let one = exec_arg(&mut w, "tpl.export", Some(&format!("{arg};name=Alt/Feld;ersetzen=ja")));
-    assert!(one.ok && one.message.starts_with("1 Vorlage(n) exportiert"), "{}", one.message);
+    assert!(one.ok && one.message.starts_with("1 Blattvorlage(n) exportiert"), "{}", one.message);
     let unknown = exec_arg(&mut w, "tpl.export", Some(&format!("{arg};name=Gibt/es/nicht")));
     assert!(!unknown.ok && unknown.message.contains("Gibt/es/nicht"), "{}", unknown.message);
     let no_target = exec(&mut w, "tpl.export");

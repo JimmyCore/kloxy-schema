@@ -138,7 +138,7 @@ impl Document {
     pub fn list_set_terminal_order(&mut self, ewf: bool) -> Result<String, String> {
         // a kloxy schematic has no insertion order to follow: its terminal plan is by strip and number
         if self.kloxy.is_some() {
-            return if ewf { Err("«Wie eingefügt» gibt es in kloxy-Schemas nicht: der Klemmenplan folgt Leiste und Nummer.".into()) } else { Ok("Klemmenplan nach Leiste und Nummer.".into()) };
+            return if ewf { Err("«Wie eingefügt» gibt es in KXS-Schemas nicht: der Klemmenplan folgt Leiste und Nummer.".into()) } else { Ok("Klemmenplan nach Leiste und Nummer.".into()) };
         }
         if self.session.as_ref().map(|s| s.project().is_none()).unwrap_or(true) {
             return Err(li::NOT_A_PROJECT.into());

@@ -99,7 +99,7 @@ export function typicalPlace(at?: { page: number; x: number; y: number }): { pag
 
 /** Why the typical cannot be inserted (empty: it can). */
 export function typicalError(info: TypicalList | null, hasPlace: boolean): string {
-  if (info && !info.is_project) return "Typicals gibt es nur in Projekten (.ewf).";
+  if (info && !info.is_project) return "Typicals gibt es nur in einem Schema, nicht im Einzelblatt.";
   if (info && !(hasPlace ? true : info.page_is_principle)) return `Blatt ${info.page} ist kein Prinzipschema: Typicals gehören auf ein Prinzip-Blatt.`;
   return "";
 }
@@ -133,8 +133,8 @@ export function renameFields(info: RenameInfo, id: number | null): { num: string
 }
 
 export function renameError(info: RenameInfo | null): string {
-  if (info && !info.is_project) return "Umbenennen geht nur in einem Projekt.";
-  if (info && info.rows.length === 0) return "Im Projekt sind noch keine Aggregate.";
+  if (info && !info.is_project) return "Umbenennen geht nur in einem Schema.";
+  if (info && info.rows.length === 0) return "Im Schema sind noch keine Aggregate.";
   return "";
 }
 
@@ -187,7 +187,7 @@ export const folderArg = {
   cleanup: "aktion=abgleich;fehlende=ja",
 };
 
-export const foldersError = (tree: FolderTree | null): string => (tree && !tree.available ? "Ordner für Blätter gibt es nur in Projekten (.ewf)." : "");
+export const foldersError = (tree: FolderTree | null): string => (tree && !tree.available ? "Ordner für Blätter gibt es nur in einem Schema, nicht im Einzelblatt." : "");
 
 /** Pages that are not yet in the folder. */
 export const addablePages = (tree: FolderTree, cur: FolderNode) => tree.pages.filter((p) => !cur.pages.some((x) => x.num === p.num));

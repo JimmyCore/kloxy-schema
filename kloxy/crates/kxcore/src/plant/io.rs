@@ -272,7 +272,7 @@ fn list_form(w: &Workspace, wanted: Option<&str>) -> Result<PathBuf, String> {
         return Ok(PathBuf::from(&f.path));
     }
     let Some(s) = w.doc.session.as_ref() else { return Err("Kein Formular gefunden (Ordner „Formulare“).".into()) };
-    let p = s.project().ok_or("Kein Projekt geöffnet.")?;
+    let p = s.project().ok_or("Kein Schema geöffnet.")?;
     let num = w.info().pages.iter().find(|x| x.kind == "elektro").map(|x| x.num).ok_or("Kein Formular gefunden (Ordner „Formulare“) und kein Elektro-Blatt als Vorlage.")?;
     let f = p.page_path(num);
     if f.is_file() {

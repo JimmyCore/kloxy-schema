@@ -162,7 +162,7 @@ struct Context<'a> {
 }
 
 fn refused(what: &str) -> EditError {
-    EditError::Refused(format!("{what} kann ein kloxy-Schema noch nicht."))
+    EditError::Refused(format!("{what} kann ein KXS-Schema noch nicht."))
 }
 
 /// Every link to a deleted placement goes with it.

@@ -204,7 +204,7 @@ impl Document {
         }
         self.checkpoint();
         self.mark_side();
-        let kp = self.ensure_kp().ok_or_else(|| EditError::Refused("Das gibt es nur in Projekten.".into()))?;
+        let kp = self.ensure_kp().ok_or_else(|| EditError::Refused("Das gibt es nur in einem Schema, nicht im Einzelblatt.".into()))?;
         let changed = changes.len();
         for (key, want) in changes {
             match want {

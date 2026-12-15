@@ -153,7 +153,7 @@ fn attribute_check_in_an_ewf_project_answers_with_the_hint_and_changes_nothing()
     let proj = work_copy("attributes");
     let mut w = super::ewf_store(proj.path());
     let r = exec(&mut w, "check.attributes");
-    assert!(!r.ok && r.message.starts_with("Nur in kloxy-Schemas") && r.message.contains("In kloxy umwandeln"), "{}", r.message);
+    assert!(!r.ok && r.message.starts_with("Nur in KXS-Schemas") && r.message.contains("In KXS umwandeln"), "{}", r.message);
     assert!(!w.info().dirty);
 }
 

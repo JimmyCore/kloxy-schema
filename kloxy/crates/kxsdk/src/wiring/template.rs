@@ -12,7 +12,7 @@ use std::sync::Arc;
 pub fn add_from_template(s: &mut dyn Schematic, template: &SheetTemplate, number: i64, title: &str, fallback: Option<&Arc<FormDef>>) -> Result<(SheetId, DrawingPlaced), EditError> {
     let form = match template.form.as_ref().and_then(|f| f.definition()) {
         Some(def) => Arc::new(def),
-        None => fallback.cloned().ok_or_else(|| EditError::Refused("Die Vorlage hat kein Formular und es gibt kein Firmenformular.".into()))?,
+        None => fallback.cloned().ok_or_else(|| EditError::Refused("Die Schemavorlage hat kein Formular und es gibt kein Firmenformular.".into()))?,
     };
     let title = if title.trim().is_empty() { template.title.trim() } else { title.trim() };
     let sheet = s.apply_sheet(&SheetEdit::Add { number, title: title.to_string(), form })?.ok_or_else(|| EditError::Refused(format!("Blatt {number} wurde nicht angelegt.")))?;

@@ -176,7 +176,7 @@ pub fn kloxy_attributes(attrs: &[Attribute]) -> Result<([String; 3], Vec<Attribu
 pub fn check_targets(is_project: bool, attrs: &[Attribute]) -> Result<(), String> {
     if !is_project {
         if let Some(a) = attrs.iter().find(|a| matches!(a.target, Target::Header(_))) {
-            return Err(format!("„{}“: den Projektkopf gibt es nur in Projekten (.ewf).", a.label));
+            return Err(format!("„{}“: den Projektkopf gibt es nur in einem Schema, nicht im Einzelblatt.", a.label));
         }
     }
     if let Some(a) = attrs.iter().find(|a| matches!(&a.target, Target::Header(i) if *i >= HEADER_NAMES.len())) {

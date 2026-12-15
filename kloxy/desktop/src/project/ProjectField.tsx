@@ -92,7 +92,7 @@ export function ProjectControls({ st, reload }: { st: ProjectState | null; reloa
     }
   };
   const join = async () => {
-    const file = await openFile({ title: "Projekt wählen", filters: [{ name: "kloxy-Projekt", extensions: ["kxp"] }] });
+    const file = await openFile({ title: "Projekt wählen", filters: [{ name: "KXP-Projekt", extensions: ["kxp"] }] });
     if (typeof file === "string") await run(() => proj.addTo(file));
   };
   if (!st?.open) return <div className="sg-note">Kein Schema geöffnet.</div>;

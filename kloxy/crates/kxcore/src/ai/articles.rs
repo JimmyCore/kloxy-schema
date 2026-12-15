@@ -328,7 +328,7 @@ impl Document {
     /// `take_project_articles`: the project's types the catalog does not know.
     pub(crate) fn ai_take_project_articles(&mut self) -> Result<(Value, String), String> {
         let n = self.take_project_articles(&ArtSources::default())?;
-        let m = if n == 0 { "Alle Typen des Projekts stehen schon im Artikelstamm.".to_string() } else { format!("{n} Typen des Projekts als Artikel übernommen.") };
+        let m = if n == 0 { "Alle Typen des Schemas stehen schon im Artikelstamm.".to_string() } else { format!("{n} Typen des Schemas als Artikel übernommen.") };
         Ok((json!({ "ok": true, "added": n, "message": m }), m))
     }
 }

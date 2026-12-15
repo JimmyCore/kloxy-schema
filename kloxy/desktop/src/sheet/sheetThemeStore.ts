@@ -1,4 +1,4 @@
-// Gewählte Blatt-Vorlage: kleiner Speicher mit Ablage im Browserspeicher (Schlüssel `sg.sheetTheme`).
+// Gewählte Blatt-Design: kleiner Speicher mit Ablage im Browserspeicher (Schlüssel `sg.sheetTheme`).
 // Vorerst hier; später kann die Wahl in die Einstellungen des Kerns (`einstellungen.json`) umziehen, die Schnittstelle bleibt.
 
 import { useSyncExternalStore } from "react";

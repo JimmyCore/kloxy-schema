@@ -271,7 +271,7 @@ export function DeviceAuxPanel() {
                     <td className="sg-muted" style={{ paddingRight: "var(--form-pad)" }}>{c.sym === dev.master ? "gehört jetzt dazu" : ""}</td>
                   </tr>
                 ))}
-                {cands.length === 0 && <tr><td colSpan={3} className="sg-muted" style={{ paddingLeft: "var(--form-pad)" }}>Kein passendes Hauptgerät im Projekt.</td></tr>}
+                {cands.length === 0 && <tr><td colSpan={3} className="sg-muted" style={{ paddingLeft: "var(--form-pad)" }}>Kein passendes Hauptgerät im Schema.</td></tr>}
               </tbody>
             </table>
           </div>

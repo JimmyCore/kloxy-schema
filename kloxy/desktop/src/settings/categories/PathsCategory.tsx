@@ -38,7 +38,7 @@ export function PathsCategory({ s, change, res }: { s: Settings; change: (p: Set
       <Section>Vorlagen und Daten</Section>
       <PathRow label="Formulare" value={s.paths.forms_dir} shown={res?.forms ?? ""} onPick={(d) => change({ paths: { forms_dir: d } })} onReset={() => change({ paths: { forms_dir: "" } })} />
       <PathRow label="Artikeldaten" value={s.paths.articles_dir} shown={res?.articles ?? ""} onPick={(d) => change({ paths: { articles_dir: d } })} onReset={() => change({ paths: { articles_dir: "" } })} />
-      <PathRow label="Neues Projekt" value={s.paths.template_project} shown="" onPick={(d) => change({ paths: { template_project: d } })} onReset={() => change({ paths: { template_project: "" } })} hint="Vorlage für neue Projekte (Ordner .ewf)" />
+      <PathRow label="Neues Schema" value={s.paths.template_project} shown="" onPick={(d) => change({ paths: { template_project: d } })} onReset={() => change({ paths: { template_project: "" } })} hint="Schemavorlage für neue Schemas (Ordner .ewf)" />
       <Section>Firma</Section>
       <PathRow label="Firmenordner" value={s.paths.company_dir} shown={res?.company ?? ""} onPick={(d) => change({ paths: { company_dir: d } })} onReset={() => change({ paths: { company_dir: "" } })} hint="Firmenprofil, Makros, Netze und Standard; kann eine Netzfreigabe sein" />
       <PathRow label="Katalog" value={s.paths.catalog_dir} shown={res?.catalog ?? ""} onPick={(d) => change({ paths: { catalog_dir: d } })} onReset={() => change({ paths: { catalog_dir: "" } })} hint="Aggregattypen und Produkte" />

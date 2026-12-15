@@ -25,7 +25,7 @@ impl Adapter for EwfAdapter {
     }
 
     fn write(&self, data: &ProjectData, sheets: &[SheetFile], target: &Path, basis: &Basis) -> Result<Report, String> {
-        let template = basis.template.as_deref().ok_or("Zum Schreiben von EWF braucht es ein bestehendes EWF-Projekt als Vorlage.")?;
+        let template = basis.template.as_deref().ok_or("Zum Schreiben von EWF braucht es ein bestehendes EWF-Schema als Schemavorlage.")?;
         let form = basis.form.as_deref().ok_or("Zum Schreiben von EWF braucht es ein Formular.")?;
         to_ewf(data, sheets, template, form, target).map(|(_, report)| report)
     }

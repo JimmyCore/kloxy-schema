@@ -20,7 +20,7 @@ pub struct SwapCandidate {
 fn selected_device(w: &Workspace) -> Result<(i64, kxmodel::ElementId, String, String, String), String> {
     let page = w.view.sel_page();
     if !w.doc.is_open() || !w.doc.has_project() {
-        return Err("Symbol tauschen gibt es nur in Projekten.".into());
+        return Err("Symbol tauschen gibt es nur in einem Schema, nicht im Einzelblatt.".into());
     }
     let m = w.doc.model(page).ok_or("Kein Blatt gewählt.")?;
     let first = *w.view.selection().first().ok_or("Symbol tauschen: genau ein Gerät auswählen.")?;
