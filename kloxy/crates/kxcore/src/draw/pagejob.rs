@@ -9,7 +9,8 @@ use std::sync::Arc;
 use std::time::Instant;
 
 /// Revision a draw list is valid for: `page_gen` of the workspace (list pages change with the project too) and the
-/// revision of the page (`Doc::gen`, unique over all sessions: another open project never fits).
+/// revision of the page (`Doc::gen`, unique over all sessions: another open project never fits; a kloxy project
+/// counts its document number instead).
 pub(crate) type ItemsGen = (u64, u64);
 
 /// Job for the picture of a page.

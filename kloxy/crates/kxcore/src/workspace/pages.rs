@@ -94,7 +94,7 @@ impl Document {
 
     /// Revision a draw list is valid for (see `PageJob::gen`).
     fn items_gen(&self, num: i64) -> ItemsGen {
-        (self.page_gen.get(&num).copied().unwrap_or(0), self.session.as_ref().and_then(|s| s.doc(num)).map_or(0, |d| d.gen()))
+        (self.page_gen.get(&num).copied().unwrap_or(0), self.session.as_ref().and_then(|s| s.doc(num)).map_or(self.uid.0, |d| d.gen()))
     }
 
     /// Page `num` changed: rebuild the draw list, the counter rises.

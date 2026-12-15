@@ -416,7 +416,7 @@ impl Workspace {
                 let placed = if self.doc.session.is_some() { self.place_on_session(ev.page, &plan, &g, bind) } else { self.place_on_kloxy(ev.page, &plan, &g, bind) };
                 match placed {
                     Ok(Placed { ids, plc, said }) => {
-                        self.select_ids(ev.page, ids);
+                        self.select_ids(ev.page, self.doc.device_parts(ev.page, &ids));
                         self.doc.book.remember(&id);
                         out.committed = Some(self.doc.gen);
                         self.propose_autoconnect(ev.page);
@@ -510,6 +510,18 @@ impl Workspace {
 }
 
 impl Document {
+    /// The parts of the devices among `ids`, not the wire pieces and dots that splicing a device into a wire made: what the
+    /// user has selected after placing. Without a device, `ids` as they are.
+    pub(crate) fn device_parts(&self, page: i64, ids: &[kxmodel::ElementId]) -> Vec<kxmodel::ElementId> {
+        let Some(m) = self.model(page) else { return ids.to_vec() };
+        let parts: Vec<kxmodel::ElementId> = ids.iter().copied().filter(|id| m.device_of(*id).is_some()).collect();
+        if parts.is_empty() {
+            ids.to_vec()
+        } else {
+            parts
+        }
+    }
+
     /// Whether placing `sym` on `page` cuts the wires under its pins.
     pub(crate) fn place_binds(&self, page: i64, sym: &SymbolFile) -> bool {
         match &self.session {
