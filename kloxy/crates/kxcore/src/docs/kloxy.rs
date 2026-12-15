@@ -25,8 +25,12 @@ pub fn convert(w: &mut Workspace) -> Result<(PathBuf, String), String> {
     Ok((to, msg))
 }
 
-/// `file.tokloxy`: [`convert`] as a command; the open project stays open.
+/// `file.tokloxy`: [`convert`] as a command; the open project stays open. A KXS schema (also the twin of an EWF project)
+/// is one already.
 pub fn to_kloxy(w: &mut Workspace) -> CommandOut {
+    if w.doc.kloxy.is_some() {
+        return no(w, "Das ist schon ein KXS-Schema.");
+    }
     match convert(w) {
         Ok((_, msg)) => ok(w, msg, vec![]),
         Err(e) => no(w, e),

@@ -3817,3 +3817,14 @@ fn the_terminal_plan_leaves_the_sheets_of_a_kloxy_schematic_as_those_of_its_orig
         assert_eq!(apart(&k, &ewf, num), Apart::default(), "sheet {num}");
     }
 }
+
+#[test]
+fn converting_a_kxs_schema_says_it_is_one_already() {
+    let _einst = kxcore::settings::SettingsHere::enter();
+    let p = kxtest::Projekt::mehrzweckhalle("tokloxy-twin");
+    let mut w = Workspace::open(p.path());
+    assert!(w.doc.kloxy.is_some() && w.doc.session.is_none(), "{:?}", w.doc.error);
+    let r = exec(&mut w, "file.tokloxy");
+    assert!(!r.ok && r.message == "Das ist schon ein KXS-Schema.", "{}", r.message);
+    assert!(kxcore::commands::spec("file.tokloxy").is_some_and(|c| c.kloxy));
+}
