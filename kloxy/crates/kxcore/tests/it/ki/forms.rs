@@ -2,9 +2,10 @@
 //! path grid and title block, the same on EWF and on its kloxy twin.
 
 use super::both::{ai_task, on_sample, PAGE};
+use kxadapter::ewf::form_bytes as bytes;
 use kxmodel::form::SheetType;
 use kxsdk::standard::company::{CompanyProfile, SheetTypeRule};
-use kxsdk::standard::forms::{bytes, Division, FormSpec, TitleStyle};
+use kxsdk::standard::forms::{Division, FormSpec, TitleStyle};
 use serde_json::json;
 
 #[test]

@@ -111,7 +111,7 @@ impl Document {
             .map(|f| PathBuf::from(f.path))
             .find(|p| p.extension().map(|e| e.eq_ignore_ascii_case("ewp")).unwrap_or(false))
             // without a forms folder (e.g. without base symbols) the own form in the company folder
-            .or_else(|| kxsdk::standard::forms::ensure_default(&crate::docs::projdata::company_dir().join("Formulare")).ok())
+            .or_else(|| kxadapter::ewf::ensure_default_form(&crate::docs::projdata::company_dir().join("Formulare")).ok())
     }
 
     /// Begins a new revision with text (shown on the change sheet and in the title block), date (default today,

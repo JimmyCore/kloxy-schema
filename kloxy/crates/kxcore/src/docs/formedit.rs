@@ -4,12 +4,13 @@
 
 use crate::pages::PageOut;
 use crate::workspace::Workspace;
+use kxadapter::ewf::build_form as build_preset;
 use kxewf::drawimport::{Drawing, Prim};
 use kxmodel::edit::{Edit, EditError, Figure, Fill, Stroke};
 use kxmodel::form::required::missing;
 use kxmodel::form::FieldKey;
 use kxmodel::{SheetId, P};
-use kxsdk::standard::forms::{build_preset, preset_file_name, AreaFor, FormExtras, Preset};
+use kxsdk::standard::forms::{preset_file_name, AreaFor, FormExtras, Preset};
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 
