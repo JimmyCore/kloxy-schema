@@ -25,6 +25,7 @@ use std::path::PathBuf;
 use std::sync::{OnceLock, RwLock};
 
 mod access;
+pub mod admin;
 mod aks;
 mod catalog;
 mod command;
@@ -152,6 +153,8 @@ pub struct PathSettings {
     pub catalog_manager: bool,
     /// maintains the company standard
     pub standard_manager: bool,
+    /// the name the change log of the company standard shows for this person's changes
+    pub manager_name: String,
 }
 
 /// Symbol list: favourites and recently used (library ids like `ETM019`).

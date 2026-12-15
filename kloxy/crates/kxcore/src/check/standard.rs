@@ -227,8 +227,9 @@ impl Document {
     }
 
     /// The company standard from the company folder; `None` when none is set up. Also for the AI (tools, check gate).
-    pub(crate) fn std_load(&self) -> Option<Standard> {
-        crate::base::settings::company::standard_if_any()
+    pub fn std_load(&self) -> Option<Standard> {
+        // a project that follows a version is checked against that version
+        self.standard_pin().map(|p| p.standard).or_else(crate::base::settings::company::standard_if_any)
     }
 
     /// Checks the schematic against the company standard; notes the checked version in the project.

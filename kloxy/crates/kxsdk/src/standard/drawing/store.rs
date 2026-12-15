@@ -1,6 +1,6 @@
 //! Reading and saving the standard and the check stamp of a project.
 
-use super::config::{LogEntry, Standard, TextStyle, TEXT_KINDS};
+use super::config::{Change, LogEntry, Standard, TextStyle, TEXT_KINDS};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
@@ -71,19 +71,29 @@ impl Standard {
     /// opening: if someone else saved in the meantime, it is refused (no
     /// lock files, as with the catalogue).
     pub fn save_new_version(&mut self, company: &Path, expected: u32, note: &str, date: &str) -> std::io::Result<u32> {
+        self.save_logged(company, expected, note, date, "", Vec::new())
+    }
+
+    /// [`Standard::save_new_version`] with the person who made the version and what it changed.
+    pub fn save_logged(&mut self, company: &Path, expected: u32, note: &str, date: &str, author: &str, changes: Vec<Change>) -> std::io::Result<u32> {
         let cur = Standard::try_load(company)?.map(|s| s.version).unwrap_or(0);
         if cur != expected {
             return Err(std::io::Error::other(format!("Der Standard wurde inzwischen geändert (Version {cur}). Bitte neu laden.")));
         }
         self.version = cur + 1;
         let note = if note.trim().is_empty() { "ohne Notiz".to_string() } else { note.trim().to_string() };
-        self.log.push(LogEntry { version: self.version, date: date.to_string(), note });
+        self.log.push(LogEntry { version: self.version, date: date.to_string(), note, author: author.trim().to_string(), changes });
+        self.write(company)?;
+        Ok(self.version)
+    }
+
+    /// Writes the file as it is, through a temporary file; no new version.
+    pub fn write(&self, company: &Path) -> std::io::Result<()> {
         let dir = standard_dir(company);
         std::fs::create_dir_all(&dir)?;
         let tmp = dir.join(format!("{FILE}.tmp~"));
         std::fs::write(&tmp, serde_json::to_vec_pretty(self).map_err(std::io::Error::other)?)?;
-        std::fs::rename(tmp, dir.join(FILE))?;
-        Ok(self.version)
+        std::fs::rename(tmp, dir.join(FILE))
     }
 }
 

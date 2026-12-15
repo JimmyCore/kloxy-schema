@@ -545,3 +545,27 @@ section:first-child > .st-sec { margin-top: 0; }
 .st-draw .d-wire { stroke: var(--ink); fill: none; }
 .st-draw .d-box { stroke: var(--ink); fill: none; }
 .st-draw .d-pin { fill: var(--ink); }
+
+/* company standard in the settings window: version, change log, project notice; every list has a fixed height */
+.st-std { display: grid; grid-template-rows: 28px 32px; padding: 0 var(--form-pad); row-gap: 2px; }
+.st-std-line { line-height: 28px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.st-std-line.is-offer { font-weight: 600; }
+.st-std-acts { display: flex; align-items: center; gap: 8px; }
+.st-std-log { height: 156px; margin-top: 6px; overflow: auto; border: 1px solid var(--line); background: var(--surface-1); outline: none; }
+.st-std-log:focus-visible { box-shadow: inset 0 0 0 2px var(--select); }
+.st-std-row { display: grid; grid-template-columns: 84px 140px 96px minmax(0, 1fr); column-gap: 10px; align-items: center; height: 26px; padding: 0 8px; cursor: default; }
+.st-std-row.is-cur { background: var(--select-soft); }
+.st-std-who, .st-std-date { color: var(--ink-muted); }
+.st-std-ver, .st-std-who, .st-std-date, .st-std-note { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.st-std-changes { height: 120px; margin-top: 6px; overflow: auto; border: 1px solid var(--line); background: var(--surface-1); }
+.st-std-change { height: 24px; line-height: 24px; padding: 0 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.st-std-msg { height: 24px; line-height: 24px; margin-top: 4px; color: var(--ink-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.st-std-msg.is-error { color: var(--danger); user-select: text; }
+.st-std:has(.st-std-log) { grid-template-rows: 28px 32px 162px 126px 28px; }
+.st-fx.is-wide { width: 620px; }
+.st-fx.is-wide .st-fx-row { grid-template-columns: minmax(0, 1fr) 170px; }
+.st-fx.is-wide .st-fx-sheet { overflow: hidden; text-overflow: ellipsis; }
+.st-su { width: 560px; max-width: calc(100vw - 32px); display: grid; grid-template-rows: 28px repeat(8, 30px) 20px 36px; row-gap: 4px; padding: 12px 16px; background: var(--surface-raised); border: 1px solid var(--line-strong); box-shadow: var(--shadow-pop); font-size: 13px; line-height: 18px; }
+.st-su-row { display: grid; grid-template-columns: 120px minmax(0, 1fr); column-gap: 12px; align-items: center; }
+.st-su-row > label { color: var(--ink-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.st-su-ctl { display: flex; align-items: center; gap: 8px; min-width: 0; }

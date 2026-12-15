@@ -19,6 +19,18 @@ use std::hash::Hash;
 /// The attributes a project keeps besides its three texts.
 type Attributes = Option<Vec<AttributeRec>>;
 
+/// The values of the project's own settings, by key.
+type Settings = BTreeMap<String, serde_json::Value>;
+
+/// One setting of the project before and after a change (`None`: it had no value).
+type SettingChange = (String, Option<serde_json::Value>, Option<serde_json::Value>);
+
+/// The settings that differ between two states, by key.
+fn setting_changes(before: &Settings, after: &Settings) -> Vec<SettingChange> {
+    let keys: std::collections::BTreeSet<&String> = before.keys().chain(after.keys()).collect();
+    keys.into_iter().filter(|k| before.get(*k) != after.get(*k)).map(|k| (k.clone(), before.get(k).cloned(), after.get(k).cloned())).collect()
+}
+
 /// The list areas of the forms, by the name of the form.
 type FormAreas = Vec<(String, Vec<ListArea>)>;
 
@@ -44,6 +56,7 @@ pub struct Mark {
     rule: Option<PathTags>,
     levels: Levels,
     tag_profile: String,
+    settings: Settings,
     header: Option<ProjectHeader>,
     attributes: Attributes,
     received: Option<ReceivedRec>,
@@ -150,6 +163,8 @@ pub struct Step {
     levels: Option<Box<(Levels, Levels)>>,
     /// the letter profile before and after, when it changed
     tag_profile: Option<Box<(String, String)>>,
+    /// the settings of the project that changed, each before and after
+    settings: Vec<SettingChange>,
     /// the settings of the project header before and after, when they changed
     header: Option<Box<(Option<ProjectHeader>, Option<ProjectHeader>)>>,
     /// the attributes of the project before and after, when they changed
@@ -335,6 +350,21 @@ impl Project {
                 conflicts += 1;
             }
         }
+        for (key, a, b) in &step.settings {
+            let (from, to) = if back { (b, a) } else { (a, b) };
+            if project.settings.get(key) == from.as_ref() {
+                match to {
+                    Some(v) => {
+                        project.settings.insert(key.clone(), v.clone());
+                    }
+                    None => {
+                        project.settings.remove(key);
+                    }
+                }
+            } else {
+                conflicts += 1;
+            }
+        }
         if let Some(t) = &step.received {
             let (from, to) = if back { (&t.1, &t.0) } else { (&t.0, &t.1) };
             if project.received == *from {
@@ -435,6 +465,7 @@ impl Mark {
             && self.rule == other.rule
             && self.levels == other.levels
             && self.tag_profile == other.tag_profile
+            && self.settings == other.settings
             && self.header == other.header
             && self.attributes == other.attributes
             && self.received == other.received
@@ -516,6 +547,7 @@ impl History for Project {
             rule: data.project.path_tags.clone(),
             levels: data.project.levels.clone(),
             tag_profile: data.project.tag_profile.clone(),
+            settings: data.project.settings.clone(),
             header: data.project.header.clone(),
             attributes: data.project.attributes.clone(),
             received: data.project.received.clone(),
@@ -592,6 +624,7 @@ impl History for Project {
         let rule = (mark.rule != project.path_tags).then(|| Box::new((mark.rule.clone(), project.path_tags.clone())));
         let levels = (mark.levels != project.levels).then(|| Box::new((mark.levels.clone(), project.levels.clone())));
         let tag_profile = (mark.tag_profile != project.tag_profile).then(|| Box::new((mark.tag_profile.clone(), project.tag_profile.clone())));
+        let settings = setting_changes(&mark.settings, &project.settings);
         let header = (mark.header != project.header).then(|| Box::new((mark.header.clone(), project.header.clone())));
         let plant = PlantStep::between(&mark.plant, &self.folder.data.plant);
         let objects = (mark.objects != self.folder.data.objects).then(|| Box::new((mark.objects.clone(), self.folder.data.objects.clone())));
@@ -611,6 +644,7 @@ impl History for Project {
             rule,
             levels,
             tag_profile,
+            settings,
             header,
             attributes,
             received,
@@ -674,6 +708,7 @@ impl Undo<Project> for Step {
             && self.rule.is_none()
             && self.levels.is_none()
             && self.tag_profile.is_none()
+            && self.settings.is_empty()
             && self.header.is_none()
             && self.attributes.is_none()
             && self.received.is_none()

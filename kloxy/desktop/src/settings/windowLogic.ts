@@ -46,7 +46,8 @@ export function shown(d: SettingDef, scope: SettingScope): Shown {
     return { value: own ?? d.default, origin: own === null ? "default" : "company", locked: d.locked, inherited: d.default, deviates: own !== null && !sameValue(own, d.default) };
   }
   if (scope === "project") {
-    const inherited = d.company ?? d.default;
+    // the company layer as the project sees it: the version it follows
+    const inherited = (d.followed === undefined ? d.company : d.followed) ?? d.default;
     const own = d.project ?? null;
     return { value: d.value, origin: d.origin, locked: d.locked, inherited, deviates: !d.locked && own !== null && !sameValue(own, inherited) };
   }
@@ -99,12 +100,17 @@ export interface AreaEntry {
 }
 
 /** The areas of the tree: every area that has a setting at all, in the order of the plan, with what each shows in this view. */
-export function areaEntries(defs: readonly SettingDef[], v: View): AreaEntry[] {
+export function areaEntries(defs: readonly SettingDef[], v: View, extras: readonly Extra[] = []): AreaEntry[] {
   const found = new Map<string, { label: string; rank: number; count: number }>();
   for (const d of defs) {
     const e = found.get(d.area) ?? { label: d.area_label, rank: d.area_rank, count: 0 };
     if (inScope(d, v)) e.count += 1;
     found.set(d.area, e);
+  }
+  // a part that is no setting but is the area's content in this scope counts like a row
+  for (const x of extras) if (x.counted && x.scope === v.scope && !v.deviations) {
+    const e = found.get(x.area);
+    if (e) e.count += 1;
   }
   return [...found].sort((a, b) => a[1].rank - b[1].rank).map(([id, e]) => ({ id, label: e.label, count: e.count }));
 }
@@ -162,6 +168,8 @@ export interface Extra {
   scope: SettingScope;
   label: string;
   synonyms: string[];
+  /** the part is content of its area: the area shows in the tree even when it has no setting in this scope */
+  counted?: boolean;
 }
 
 export interface Hit {

@@ -172,6 +172,9 @@ pub trait Def: Sync {
     fn set_project_json(&self, w: &mut Workspace, v: Option<&Value>) -> Result<String, String>;
     /// Locks or unlocks the value for the company's projects.
     fn lock_company(&self, dir: &Path, on: bool, note: &str) -> Result<(), String>;
+    /// The project keeps its own value in its settings record, so a value there is one the project chose; else the project
+    /// shows a value it holds anyway (the letter profile) and only a different one is its own.
+    fn project_value_is_chosen(&self) -> bool;
     fn parse_text(&self, input: &str) -> Result<Value, String> {
         self.kind().parse_text(self.meta().label, input)
     }
@@ -242,6 +245,10 @@ impl<T: Val> Def for Setting<T> {
             }
             ProjectField::Doc { set, .. } => set(w, v),
         }
+    }
+
+    fn project_value_is_chosen(&self) -> bool {
+        matches!(self.project, Some(ProjectField::Own))
     }
 
     fn lock_company(&self, dir: &Path, on: bool, note: &str) -> Result<(), String> {

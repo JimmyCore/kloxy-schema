@@ -3,6 +3,7 @@
 use crate::kern::CoreHandle;
 use kxcore::context::ContextMenu;
 use kxcore::plantcmd::{FolderTree, RenameInfo, RenamePreview, TypicalList};
+use kxcore::settings::admin::{self, Created, Imported, Manifest, NewCompany, Overview, StandardDiff, StandardStatus};
 use kxcore::settings::{self, Cx, EffectPreview, Existing, Level, Scope, SettingView};
 use serde::Serialize;
 use tauri::State;
@@ -74,6 +75,54 @@ pub async fn setting_lock(core: State<'_, CoreHandle>, key: String, on: bool) ->
     core.call(move |c| c.setting_lock(&key, on)).await
 }
 
+/// The version of the company standard, its log and who may change it.
+#[tauri::command]
+pub async fn standard_overview(core: State<'_, CoreHandle>) -> Result<Overview, String> {
+    core.call_r(|_| admin::overview()).await
+}
+
+/// Which version of the company standard the open project follows and what the company folder has.
+#[tauri::command]
+pub async fn standard_status(core: State<'_, CoreHandle>) -> Result<StandardStatus, String> {
+    core.call(|c| c.standard_status()).await
+}
+
+/// What differs between the version the open project follows and the company folder; nothing is changed.
+#[tauri::command]
+pub async fn standard_diff(core: State<'_, CoreHandle>) -> Result<StandardDiff, String> {
+    core.call_r(|c| c.standard_diff()).await
+}
+
+/// The project takes over the version the company folder has now: one undo step.
+#[tauri::command]
+pub async fn standard_update(core: State<'_, CoreHandle>, existing: Existing) -> Result<kxcore::CommandOut, String> {
+    core.call(move |c| c.standard_update(existing)).await
+}
+
+/// The project keeps the version it follows and is not offered the newer one again.
+#[tauri::command]
+pub async fn standard_decline(core: State<'_, CoreHandle>) -> Result<kxcore::CommandOut, String> {
+    core.call(|c| c.standard_decline()).await
+}
+
+/// Writes the company standard to a file.
+#[tauri::command]
+pub async fn standard_export(core: State<'_, CoreHandle>, path: String) -> Result<Manifest, String> {
+    core.call_r(move |_| admin::export_to(std::path::Path::new(&path))).await
+}
+
+/// Takes a standard file into the company folder as a new version.
+#[tauri::command]
+pub async fn standard_import(core: State<'_, CoreHandle>, path: String) -> Result<Imported, String> {
+    core.call_r(move |_| admin::import_from(std::path::Path::new(&path))).await
+}
+
+/// Makes a new company folder from the answers of the setup assistant.
+#[tauri::command]
+pub async fn company_setup(core: State<'_, CoreHandle>, spec: NewCompany) -> Result<Created, String> {
+    core.call_r(move |_| admin::set_up_company(&spec)).await
+}
+
 /// Connection points for the overlay when enabled.
 #[tauri::command]
 pub async fn pin_overlay(core: State<'_, CoreHandle>, page: i64) -> Result<Vec<settings::PinDot>, String> {
@@ -133,7 +182,7 @@ mod tests {
     fn registry_fixture() -> String {
         let mut lines = Vec::new();
         for mut def in serde_json::to_value(settings::view(&Cx::program(), None, "")).unwrap().as_array().cloned().unwrap() {
-            for field in ["default", "value", "company", "project", "effective"] {
+            for field in ["default", "value", "company", "followed", "project", "effective"] {
                 def[field] = serde_json::Value::Null;
             }
             def["missing"] = false.into();

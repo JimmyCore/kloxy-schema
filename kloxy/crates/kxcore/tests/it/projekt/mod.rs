@@ -4,6 +4,7 @@ mod addressbook;
 mod attributes;
 mod baum;
 mod company_logo;
+mod company_standard;
 mod csv;
 mod daten;
 mod documents;

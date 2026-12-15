@@ -42,8 +42,10 @@ pub struct SettingView {
     pub value: Value,
     pub origin: Origin,
     pub locked: bool,
-    /// what the company layer holds on its own; none: it leaves the value to the program
+    /// what the company layer holds on its own now; none: it leaves the value to the program
     pub company: Option<Value>,
+    /// what the company layer holds for the open project: the version of the standard it follows, else the same as `company`
+    pub followed: Option<Value>,
     /// what the project layer holds on its own
     pub project: Option<Value>,
 }
@@ -52,6 +54,7 @@ pub struct SettingView {
 pub fn view(cx: &Cx, level: Option<Level>, query: &str) -> Vec<SettingView> {
     let defs = if query.trim().is_empty() { definitions(level) } else { search(query) };
     let folders = super::resolved();
+    let live = Cx::over(cx.live().clone());
     defs.into_iter()
         .map(|d| {
             let r = d.resolve_json(cx);
@@ -69,7 +72,8 @@ pub fn view(cx: &Cx, level: Option<Level>, query: &str) -> Vec<SettingView> {
                 value: r.value,
                 origin: r.origin,
                 locked: r.locked,
-                company: d.has_scope(Scope::Company).then(|| d.layer_json(Scope::Company, cx)).flatten(),
+                company: d.has_scope(Scope::Company).then(|| d.layer_json(Scope::Company, &live)).flatten(),
+                followed: d.has_scope(Scope::Company).then(|| d.layer_json(Scope::Company, cx)).flatten(),
                 project: d.has_scope(Scope::Project).then(|| d.layer_json(Scope::Project, cx)).flatten(),
             }
         })

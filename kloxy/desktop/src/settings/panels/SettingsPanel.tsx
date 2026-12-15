@@ -13,10 +13,11 @@ import { useUi } from "../../state";
 import { AreaTree } from "../AreaTree";
 import { EffectDialog } from "../EffectDialog";
 import { needsAnswer, touchesSheets } from "../effectLogic";
-import { settingsIpc, type EffectPreview, type Existing, type SettingDef, type SettingScope } from "../ipc";
+import { settingsIpc, type EffectPreview, type Existing, type SettingDef, type SettingScope, type StandardStatus } from "../ipc";
 import { COVERED } from "../covered";
 import { BLOCKS, EXTRAS } from "../plugins";
 import { rowDomId, SettingRow } from "../SettingRow";
+import { footerNotice } from "../standardLogic";
 import { onTarget, takeTarget } from "../target";
 import { writeUser } from "../userWrites";
 import { areaEntries, deviationCount, firstArea, groupRows, openHit, resetValue, resolveTarget, rowsOf, SCOPES, scopeNote, searchHits, stepIndex, type Hit, type Target, type View, type Who } from "../windowLogic";
@@ -29,6 +30,7 @@ const scopeLabels = (scopes: SettingScope[]) => scopes.map((s) => SCOPES.find((x
 
 export function SettingsPanel() {
   const [defs, setDefs] = useState<SettingDef[] | null>(null);
+  const [status, setStatus] = useState<StandardStatus | null>(null);
   const [err, setErr] = useState("");
   const [scope, setScope] = useState<SettingScope>(memory.scope);
   const [simple, setSimple] = useState(memory.simple);
@@ -50,6 +52,8 @@ export function SettingsPanel() {
   const load = useCallback(async () => {
     try {
       setDefs(await settingsIpc.list(false, ""));
+      // which version the project follows; a folder that cannot be read says so in the block
+      setStatus(await settingsIpc.standardStatus().catch(() => null));
     } catch (e) {
       setErr(message(e));
     }
@@ -74,7 +78,7 @@ export function SettingsPanel() {
   const listed = useMemo(() => (defs ?? []).filter((d) => !COVERED[d.key]), [defs]);
   const who: Who = { manager: defs?.find((d) => d.key === "paths.standard_manager")?.value === true, project };
   const base: Omit<View, "area"> = { scope, simple, deviations };
-  const entries = areaEntries(listed, { ...base, area: null });
+  const entries = areaEntries(listed, { ...base, area: null }, EXTRAS);
   const area = chosen === undefined ? firstArea(entries) : chosen;
   const view: View = { ...base, area };
   const rows = rowsOf(listed, view);
@@ -83,7 +87,7 @@ export function SettingsPanel() {
 
   /** An area that shows nothing in the new view gives way to the first one that does. */
   const settle = (next: Partial<Omit<View, "area">>, keep: string | null) => {
-    const entriesNext = areaEntries(listed, { ...base, ...next, area: null });
+    const entriesNext = areaEntries(listed, { ...base, ...next, area: null }, EXTRAS);
     setChosen(keep === null || entriesNext.find((e) => e.id === keep)?.count ? keep : firstArea(entriesNext));
     setFocusKey(null);
   };
@@ -100,7 +104,7 @@ export function SettingsPanel() {
     if (next) {
       setChosen(null);
       setFocusKey(null);
-    } else settle({ deviations: false }, firstArea(areaEntries(listed, { ...base, deviations: false, area: null })));
+    } else settle({ deviations: false }, firstArea(areaEntries(listed, { ...base, deviations: false, area: null }, EXTRAS)));
   };
 
   /** Goes to a setting: scope and area follow it, expert settings end the simple mode, the row is highlighted. */
@@ -221,10 +225,11 @@ export function SettingsPanel() {
     }
   };
 
+  const note = scopeNote(scope, who) || footerNotice(status);
   const footer = (
     <>
-      <div className={`st-status${err ? " is-error" : ""}`} role={err ? "alert" : undefined} title={err || scopeNote(scope, who)}>
-        {err || scopeNote(scope, who)}
+      <div className={`st-status${err ? " is-error" : ""}`} role={err ? "alert" : undefined} title={err || note}>
+        {err || note}
       </div>
       <Btn onClick={closePanel}>Schliessen</Btn>
     </>
@@ -309,7 +314,7 @@ export function SettingsPanel() {
                 ))}
                 {extras.map((x) => (
                   <div key={x.id} id={rowDomId(x.id)} className={`st-block${focusKey === x.id ? " is-hit" : ""}`}>
-                    {x.render({ openVoice: () => setVoice(true) })}
+                    {x.render({ openVoice: () => setVoice(true), defs, status, reload: () => void load() })}
                   </div>
                 ))}
               </div>

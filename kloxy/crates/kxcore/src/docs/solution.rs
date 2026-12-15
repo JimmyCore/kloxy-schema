@@ -201,7 +201,7 @@ impl Workspace {
     pub(crate) fn link_project(&mut self) {
         self.doc.find_link();
         self.doc.refresh_numbering();
-        let followed = [self.project_follow_book(), self.project_follow_attributes()].join(" ").trim().to_string();
+        let followed = [self.project_follow_book(), self.project_follow_attributes(), self.standard_notice()].join(" ").trim().to_string();
         if !followed.is_empty() {
             self.set_message(followed);
         }

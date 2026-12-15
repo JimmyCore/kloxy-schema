@@ -11,11 +11,21 @@ import { LibrariesPane } from "../symbols/LibrariesPane";
 import { Check } from "./controls";
 import type { RecordEditor } from "./valueControls";
 import { SheetThemePicker } from "./SheetThemePicker";
+import type { SettingDef, StandardStatus } from "./ipc";
+import { CompanyStandardBlock, ProjectStandardBlock } from "./StandardBlocks";
 import type { Extra } from "./windowLogic";
 
 /** A part of the window that is no setting: drawn below the settings of its area, found by the search. */
+/** What a part may use: the window's settings, the standard the project follows, and how to read them again. */
+export interface ExtraContext {
+  openVoice: () => void;
+  defs: readonly SettingDef[];
+  status: StandardStatus | null;
+  reload: () => void;
+}
+
 export interface ExtraDef extends Extra {
-  render: (ctx: { openVoice: () => void }) => ReactNode;
+  render: (ctx: ExtraContext) => ReactNode;
 }
 
 function SheetDesign() {
@@ -58,6 +68,24 @@ export const EXTRAS: ExtraDef[] = [
         </div>
       </>
     ),
+  },
+  {
+    id: "extra.standard_admin",
+    area: "company",
+    scope: "company",
+    label: "Firmenstandard: Version und Änderungsprotokoll",
+    synonyms: ["Version", "Protokoll", "Änderungsprotokoll", "Export", "Import", "Ausgeben", "Einlesen", "Firma einrichten", "Assistent", "Neue Firma"],
+    counted: true,
+    render: ({ defs, reload }) => <CompanyStandardBlock defs={defs} reload={reload} />,
+  },
+  {
+    id: "extra.standard_follow",
+    area: "company",
+    scope: "project",
+    label: "Firmenstandard des Projekts",
+    synonyms: ["Version", "Unterschiede", "Aktualisieren", "Übernehmen", "Festhalten", "Firmenstandard verfügbar"],
+    counted: true,
+    render: ({ status, reload }) => <ProjectStandardBlock status={status} reload={reload} />,
   },
   { id: "extra.voice", area: "ai", scope: "user", label: "Sprachassistent", synonyms: ["Stimme", "Sprache", "Mikrofon", "Sprechen"], render: ({ openVoice }) => link("Sprachassistent", "Sprache einrichten …", openVoice) },
 ];

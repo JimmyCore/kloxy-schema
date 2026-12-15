@@ -290,6 +290,19 @@ role!(
     ["Standardpfleger", "Standard"]
 );
 
+pub static PATHS_MANAGER_NAME: Setting<String> = Setting {
+    meta: Meta::user("paths.manager_name", Area::Data, Level::Experte, "Name im Änderungsprotokoll", "Der Name, unter dem Änderungen am Firmenstandard im Protokoll stehen").synonyms(&[
+        "Autor",
+        "Standardpfleger",
+        "Protokoll",
+    ]),
+    kind: Kind::Text,
+    default: String::new,
+    user: user!(paths.manager_name),
+    company: None,
+    project: None,
+};
+
 pub static SYMBOLS_LIBRARIES: Setting<Vec<kxsdk::symbols::libs::LibPref>> = Setting {
     meta: Meta::user("symbols.libraries", Area::Data, Level::Experte, "Reihenfolge der Bibliotheken", "Reihenfolge, Name und Ein oder Aus je Symbolbibliothek")
         .synonyms(&["Bibliotheken", "Symbolbibliothek"]),

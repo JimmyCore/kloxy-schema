@@ -164,6 +164,14 @@ fn write(path: &Path, pipeline: &Pipeline) -> Result<(), String> {
     kxkxp::io::write_if_changed(path, &text).map(|_| ()).map_err(|e| format!("{}: {e}", path.display()))
 }
 
+/// Starts the pipeline file of a company folder: it follows the shipped profile `profile` and adds no step of its own.
+pub(crate) fn start_company(company: &Path, profile: &str) -> Result<(), String> {
+    profile_of(profile)?;
+    let mut file = Pipeline::new(DEFAULT_NAME, Vec::new());
+    file.profile = profile.to_string();
+    write(&company.join(FILE), &file)
+}
+
 /// Writes the layer so that it gives `edit` over the layers below, and shows the result.
 pub fn save(dirs: &Dirs, scope: Layer, edit: PipelineEdit) -> Result<PipelineView, String> {
     may_edit(dirs, scope)?;

@@ -186,6 +186,7 @@ export function paramAsSetting(p: Param, key: string): SettingDef {
     origin: "default",
     locked: false,
     company: null,
+    followed: null,
     project: null,
   };
 }

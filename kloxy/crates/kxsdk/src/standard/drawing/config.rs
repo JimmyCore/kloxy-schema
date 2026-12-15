@@ -22,11 +22,40 @@ pub struct TextStyle {
     pub bold: Option<bool>,
 }
 
+/// One saved version of the standard: when, why, by whom and what changed.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct LogEntry {
     pub version: u32,
     pub date: String,
     pub note: String,
+    /// the name of the person who maintains the standard; empty in a file of an older program
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub author: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub changes: Vec<Change>,
+}
+
+/// What a change of the standard touches.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ChangeKind {
+    /// the value of a setting
+    Value,
+    /// the lock of a setting; `new` is `true` when it was fixed, `false` when freed
+    Lock,
+    /// a file of the standard (form, template, list definition, profile, pipeline); `key` is its path, `old` and `new` its fingerprint
+    File,
+}
+
+/// One thing a version changed: what it was and what it became.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Change {
+    pub key: String,
+    pub kind: ChangeKind,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub old: Option<serde_json::Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub new: Option<serde_json::Value>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -69,6 +98,8 @@ pub struct Standard {
     /// folder template for new projects (tab Blätter › Ordner)
     pub folders: Vec<String>,
     pub log: Vec<LogEntry>,
+    /// fingerprints of the files that belong to the standard, by path in the company folder, as of the last version
+    pub files: std::collections::BTreeMap<String, String>,
     /// page layout (height per device kind) for projects that have no circuit pages yet; read from a good schematic
     /// ([`super::learn`]). `None`: default.
     pub layout: Option<crate::standard::sheet_layout::Aufbau>,
@@ -100,6 +131,7 @@ impl Default for Standard {
             symbol_roles: Default::default(),
             folders: crate::project::folders::DEFAULT_TREE.iter().map(|s| s.to_string()).collect(),
             log: Vec::new(),
+            files: Default::default(),
             layout: None,
         }
     }

@@ -56,14 +56,27 @@ pub fn set_logo(png: &Path, dir: &Path) -> Result<String, String> {
     kxdocs::project::set_logo(png, dir)
 }
 
-/// Saves the company standard as a new version when nobody saved in between (`expected` is the version read).
+/// Saves the company standard as a new version when nobody saved in between (`expected` is the version read). The log
+/// keeps the note, the person and what changed.
 pub fn save_standard(std: &mut Standard, expected: u32, note: &str) -> Result<u32, String> {
-    std.save_new_version(&crate::docs::projdata::company_dir(), expected, note, &kxmodel::form::today()).map_err(|e| e.to_string())
+    let dir = crate::docs::projdata::company_dir();
+    let before = CompanyData::load(&dir);
+    if let Some(e) = before.error.clone() {
+        return Err(e);
+    }
+    let profile = before.profile.clone();
+    let after = CompanyData { dir: dir.clone(), standard: Some(std.clone()), profile, error: None };
+    let changes = super::admin::company_changes(&before, &after);
+    std.files = super::admin::tracked_files(&dir);
+    std.save_logged(&dir, expected, note, &kxmodel::form::today(), &super::admin::author(), changes).map_err(|e| e.to_string())
 }
 
 /// Changes standard and profile of the company folder `dir` in one go, and writes what changed. A missing standard or
-/// profile starts from the default.
+/// profile starts from the default. Every change is a new version of the standard with the person and what changed in
+/// its log; a change of the profile alone leaves a company without a standard file without one.
 pub(super) fn edit_company(dir: &Path, note: &str, f: impl FnOnce(&mut Standard, &mut CompanyProfile) -> Result<(), String>) -> Result<(), String> {
+    // a file edited by hand is a version of its own, before this change
+    super::admin::sync_files(dir)?;
     let data = CompanyData::load(dir);
     if let Some(e) = data.error {
         return Err(e);
@@ -71,12 +84,17 @@ pub(super) fn edit_company(dir: &Path, note: &str, f: impl FnOnce(&mut Standard,
     let expected = data.standard.as_ref().map(|s| s.version).unwrap_or(0);
     let (mut standard, mut profile) = (data.standard.clone().unwrap_or_default(), data.profile.clone().unwrap_or_default());
     f(&mut standard, &mut profile)?;
-    if data.standard.as_ref().map_or(standard != Standard::default(), |s| *s != standard) {
-        let note = if note.trim().is_empty() { "Einstellung geändert" } else { note };
-        standard.save_new_version(dir, expected, note, &kxmodel::form::today()).map_err(|e| e.to_string())?;
-    }
-    if data.profile.as_ref().map_or(profile != CompanyProfile::default(), |p| *p != profile) {
+    let standard_changed = data.standard.as_ref().map_or(standard != Standard::default(), |s| *s != standard);
+    let profile_changed = data.profile.as_ref().map_or(profile != CompanyProfile::default(), |p| *p != profile);
+    if profile_changed {
         profile.save(dir).map_err(|e| format!("Das Firmenprofil liess sich nicht schreiben: {e}"))?;
+    }
+    if standard_changed || (profile_changed && data.standard.is_some()) {
+        let note = if note.trim().is_empty() { "Einstellung geändert" } else { note };
+        let after = CompanyData { dir: dir.to_path_buf(), standard: Some(standard.clone()), profile: Some(profile), error: None };
+        let changes = super::admin::company_changes(&data, &after);
+        standard.files = super::admin::tracked_files(dir);
+        standard.save_logged(dir, expected, note, &kxmodel::form::today(), &super::admin::author(), changes).map_err(|e| e.to_string())?;
     }
     Ok(())
 }

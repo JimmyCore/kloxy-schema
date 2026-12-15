@@ -52,6 +52,8 @@ export interface PathSettings {
   company_dir: string;
   catalog_manager: boolean;
   standard_manager: boolean;
+  /** the name the change log of the company standard shows */
+  manager_name: string;
 }
 
 /** Defaults for new AI tasks. */
@@ -174,6 +176,8 @@ export interface SettingDef {
   locked: boolean;
   /** what the company layer holds on its own */
   company: unknown;
+  /** what the company layer holds for the open project: the version it follows */
+  followed: unknown;
   project: unknown;
 }
 
@@ -195,6 +199,111 @@ export interface Settings extends SettingValues {
 
 /** Only persisted values can be patched. */
 export type SettingsPatch = { [K in keyof SettingValues]?: SettingValues[K] extends object ? Partial<SettingValues[K]> : SettingValues[K] };
+
+// ---------------------------------------------------------------- Company standard
+
+export type ChangeKind = "value" | "lock" | "file";
+
+/** One thing a version of the company standard changed. */
+export interface StandardChange {
+  key: string;
+  kind: ChangeKind;
+  old?: unknown;
+  new?: unknown;
+}
+
+export interface StandardLogEntry {
+  version: number;
+  date: string;
+  note: string;
+  author?: string;
+  changes?: StandardChange[];
+}
+
+/** The company standard as the administration shows it. */
+export interface StandardOverview {
+  dir: string;
+  exists: boolean;
+  version: number;
+  name: string;
+  /** newest first */
+  log: StandardLogEntry[];
+  manager: boolean;
+  author: string;
+}
+
+/** Which version the open project follows and what the folder has. */
+export interface StandardStatus {
+  project: boolean;
+  exists: boolean;
+  version: number;
+  followed: number | null;
+  declined: number | null;
+  newer: boolean;
+  offered: boolean;
+  text: string;
+  error: string | null;
+}
+
+export interface StandardDifference {
+  key: string;
+  label: string;
+  area: string;
+  kind: ChangeKind;
+  old: unknown;
+  new: unknown;
+  project: unknown;
+  overridden: boolean;
+  masked: boolean;
+  touches: Touch | null;
+  effect: EffectPreview | null;
+}
+
+export interface StandardDiff {
+  status: StandardStatus;
+  items: StandardDifference[];
+}
+
+export interface BundleManifest {
+  format: string;
+  version: number;
+  company: string;
+  standard_version: number;
+  author: string;
+  date: string;
+  files: { path: string; size: number; hash: string }[];
+}
+
+export interface StandardImported {
+  version: number;
+  files: number;
+  changes: number;
+  from: BundleManifest;
+}
+
+export type DesignationLetters = "iec2009" | "iec2020" | "din40719";
+export type ConductorColours = "ch" | "en60204";
+export type PaperChoice = "a3_landscape" | "a4_portrait";
+
+/** The answers of the assistant for a new company. */
+export interface NewCompany {
+  dir: string;
+  name: string;
+  address: string;
+  logo: string | null;
+  manager: string;
+  letters: DesignationLetters;
+  colours: ConductorColours;
+  paper: PaperChoice;
+}
+
+export interface CompanyCreated {
+  dir: string;
+  version: number;
+  forms: string[];
+  templates: string[];
+  lists: string[];
+}
 
 // ---------------------------------------------------------------- Context menu
 
@@ -310,6 +419,14 @@ export const settingsIpc = {
   effect: (key: string, value: unknown) => invoke<EffectPreview | null>("setting_effect", { key, value }),
   apply: (key: string, value: unknown, existing: Existing) => invoke<CommandOut>("setting_apply", { key, value, existing }),
   lock: (key: string, on: boolean) => invoke<CommandOut>("setting_lock", { key, on }),
+  standardOverview: () => invoke<StandardOverview>("standard_overview"),
+  standardStatus: () => invoke<StandardStatus>("standard_status"),
+  standardDiff: () => invoke<StandardDiff>("standard_diff"),
+  standardUpdate: (existing: Existing) => invoke<CommandOut>("standard_update", { existing }),
+  standardDecline: () => invoke<CommandOut>("standard_decline"),
+  standardExport: (path: string) => invoke<BundleManifest>("standard_export", { path }),
+  standardImport: (path: string) => invoke<StandardImported>("standard_import", { path }),
+  companySetup: (spec: NewCompany) => invoke<CompanyCreated>("company_setup", { spec }),
   get: async () => withViews(await invoke<RawSettings>("settings_get")),
   set: async (patch: SettingsPatch) => withViews(await invoke<RawSettings>("settings_set", { patch })),
   context: (page: number, x: number, y: number, tol: number) => invoke<ContextMenu>("context_items", { page, x, y, tol }),

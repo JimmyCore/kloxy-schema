@@ -35,11 +35,11 @@ fn the_old_company_files_are_read_through_the_registry_and_a_write_keeps_the_res
     assert_eq!(settings::CHECKS_TEXTS.resolve(&cx).origin, Origin::Company, "the standard file exists, so its (default) values are the company's");
     assert_eq!(settings::STANDARD_SYMBOL_ROLES.value().get("motor").map(String::as_str), Some("FE001"));
     assert_eq!(settings::STANDARD_FOLDERS.value(), vec!["Unterlagen".to_string(), "Pläne".into()]);
-    // a write changes that one value in a new version; nothing else of either file is lost
+    // every write is a new version (a profile write too, as a standard file exists); nothing else of either file is lost
     settings::STANDARD_WIRE_WIDTH.set_company(dir.path(), Some(1.5), "Strichstärke").unwrap();
     settings::COMPANY_LOGO_SIZE.set_company(dir.path(), Some(20.0), "").unwrap();
     let std = settings::company::standard_in(dir.path()).unwrap();
-    assert_eq!((std.version, std.wire_width, std.grid, std.tag_profile.as_str()), (5, 1.5, 5.0, "81346-2009"));
+    assert_eq!((std.version, std.wire_width, std.grid, std.tag_profile.as_str()), (6, 1.5, 5.0, "81346-2009"));
     assert_eq!(std.folders, ["Unterlagen", "Pläne"]);
     let profile = settings::company::profile_in(dir.path()).unwrap();
     assert_eq!((profile.logo_size, profile.logo_lines.len(), profile.attributes[0].value.as_str()), (20.0, 2, "Muster AG"));
