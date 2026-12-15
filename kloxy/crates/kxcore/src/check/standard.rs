@@ -5,13 +5,15 @@
 //! step; findings are addressed by the number of the check (`gen` must still match).
 
 use crate::check::catalogue::Run;
-use crate::check::checks::Finding;
+use crate::check::checks::{find_symbol, Finding};
 use crate::commands::CommandOut;
 use crate::out::out;
 use crate::workspace::{Document, Workspace, PROPOSAL_OPEN};
+use kxewf::library::SymbolFile;
 use kxewf::session::designation::check_register;
 use kxsdk::standard::drawing::{self, PageInput, ProjectStamp, Standard, StdFinding, StdFix, StdRule, TEXT_KINDS};
 use serde::Serialize;
+use std::collections::HashMap;
 
 /// State of the standard for the UI.
 #[derive(Serialize, Clone, Debug, Default)]
@@ -109,14 +111,21 @@ impl Workspace {
         if fixes.is_empty() {
             return out(self, true, "Standard: nichts zu korrigieren.", vec![]);
         }
-        // there is no symbol style to correct: looks, moves and the designation letters, one undo step
+        // looks, moves, symbol style and the designation letters, one undo step
+        let syms = self.doc.std_symbols(&std);
         let page = self.doc.page_nums().first().copied().unwrap_or(0);
         let per_plant = false;
         let profile = fixes.iter().find_map(|f| if let StdFix::TagProfile(p) = f { Some(p.clone()) } else { None });
+        let mut not_swapped: Vec<String> = Vec::new();
         let r = self
             .doc
             .edit_kloxy(page, false, |k| {
                 let mut n = drawing::apply_looks_and_moves(k, &fixes, true);
+                let devices = kxmodel::edit::Book::devices(k);
+                let shown = |p: &kxmodel::Placement| p.placement.and_then(|id| devices.placement(id)).map(|i| i.symbol.clone());
+                let (swapped, left) = kxsdk::symbols::style::apply_swaps(k, &fixes, &shown, &|id| syms.get(id.trim()).cloned());
+                n += swapped;
+                not_swapped = left;
                 if let Some(id) = &profile {
                     let prof = kxewf::session::designation::Profile::from_id(id);
                     n += kxsdk::plant::designation::apply_profile(k, prof, per_plant)?;
@@ -124,7 +133,7 @@ impl Workspace {
                 }
                 Ok(n)
             })
-            .map(|done| (done.value, Vec::<String>::new()))
+            .map(|done| (done.value, std::mem::take(&mut not_swapped)))
             .map_err(|e| e.to_string());
         match r {
             Ok((0, errors)) => {
@@ -166,8 +175,15 @@ impl Document {
             .iter()
             .map(|(n, m, looks)| PageInput { page: *n, sheet: m, outline: Box::new(|id| looks.get(&id).and_then(|a| a.outline).or_else(|| m.extent(id))), principle: self.is_principle_sheet(*n) })
             .collect();
-        let issues = if std.check_tags && self.has_project() { check_register(&self.devices(), std.profile()) } else { vec![] };
-        Ok(drawing::check_pages(std, &pages, &self.devices(), &issues, &|_| vec![]))
+        let devices = self.devices();
+        let issues = if std.check_tags && self.has_project() { check_register(&devices, std.profile()) } else { vec![] };
+        let syms = if std.check_symbols { self.std_symbols(std) } else { HashMap::new() };
+        let shown = |p: &kxmodel::Placement| p.placement.and_then(|id| devices.placement(id)).map(|i| i.symbol.clone());
+        let style = |n: i64| match sheets.iter().find(|s| s.0 == n) {
+            Some((_, m, _)) if std.check_symbols && self.has_project() => drawing::symbol_findings(std, n, m, &shown, &|id| syms.get(id.trim()).cloned()),
+            _ => vec![],
+        };
+        Ok(drawing::check_pages(std, &pages, &devices, &issues, &style))
     }
 
     /// The rules of the company standard over all sheets; none are run without a standard.
@@ -185,6 +201,12 @@ impl Document {
         }
         let sheets: Vec<_> = self.page_nums().into_iter().filter_map(|n| Some((self.model(n)?, self.is_principle_sheet(n)))).collect();
         Ok(drawing::learn_models(&base, &sheets))
+    }
+
+    /// The new symbols of the mapping, loaded once (for the findings and the fix).
+    fn std_symbols(&self, std: &Standard) -> HashMap<String, SymbolFile> {
+        let libs = self.book.libraries();
+        std.symbol_map.iter().filter_map(|m| find_symbol(libs, &m.to).map(|s| (m.to.trim().to_string(), s))).collect()
     }
 
     fn std_stamp_path(&self) -> Option<std::path::PathBuf> {

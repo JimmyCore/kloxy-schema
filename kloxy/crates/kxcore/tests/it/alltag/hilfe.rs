@@ -1,8 +1,8 @@
 //! Helpers of the everyday workflows: a project copy opened as the app does, and a direct read of the EWF project.
 
 use kxcore::{exec_arg, InputEv, Workspace};
-use kxmodel::Class;
 use kxewf::session::Session;
+use kxmodel::Class;
 use kxmodel::{ElementId, Sheet};
 use std::path::Path;
 use std::sync::Arc;

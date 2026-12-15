@@ -1,20 +1,18 @@
-//! Symbol style: swap the old symbols of a schematic for the company's symbols, e.g. the
-//! motor as a circle for a device box.
+//! Symbol style: swap the old symbols of a schematic for the company's symbols, e.g. the motor as a circle for a device
+//! box.
 //!
-//! Why this works without breaking anything: every page embeds the graphics of its symbols (`Ext`, in it
-//! `symbol <Id>`). "Symbol tauschen" puts the new symbol at the same insertion point and gives it back
-//! the tag, type, texts and contacts of the old one. If the pins of the new symbol lie
-//! **exactly where the placed old one has them**, all wires stay attached. EWF shows the
-//! new style too, since it draws the embedded graphics.
+//! The new symbol is placed at the insertion point of the old one and gets its tag, article, pin names and contacts
+//! back. If the pins of the new symbol lie **exactly where the placed old one has them**, all wires stay attached.
 //!
-//! So a swap happens only when number and position of the pins are equal (in the order
-//! of the pins, since that is how the swap gives the pin texts back). Otherwise the device is not
-//! touched and appears as a finding.
+//! So a swap happens only when number and position of the pins are equal (in the order of the pins, since that is how
+//! the swap gives the pin texts back). Otherwise the device is not touched and appears as a finding.
 
+use crate::standard::drawing::StdFix;
 use kxewf::doc::Doc;
 use kxewf::library::SymbolFile;
 use kxewf::session::swap::compatible;
-use kxmodel::Placement;
+use kxmodel::edit::{Edit, Schematic};
+use kxmodel::{Placement, Sheet};
 use serde::{Deserialize, Serialize};
 
 /// An assignment old → new (symbol ids like `ETM017` → `FAM101`).
@@ -92,23 +90,21 @@ fn fmt(v: f64) -> String {
     kxewf::num::fmt_num(v)
 }
 
-/// Devices of a page that are to be swapped by the assignment.
-pub fn scan_page(doc: &Doc, page: i64, map: &[StyleMap], find: &dyn Fn(&str) -> Option<SymbolFile>) -> Vec<Hit> {
+/// Devices of a sheet that are to be swapped by the assignment. `symbols` gives the library symbol a placement shows
+/// (the register of the project knows it), `find` the new symbol by its id.
+pub fn scan_sheet(sheet: &Sheet, symbols: &dyn Fn(&Placement) -> Option<String>, page: i64, map: &[StyleMap], find: &dyn Fn(&str) -> Option<SymbolFile>) -> Vec<Hit> {
     let mut out = Vec::new();
     if map.is_empty() {
         return out;
     }
-    let (sheet, x) = kxewf::model::read(doc);
     for d in &sheet.devices {
-        let Some(id) = placed_id(doc, x.device(d.id).and_then(|e| e.ext)) else { continue };
+        let Some(id) = symbols(d).map(|s| s.trim().to_string()).filter(|s| !s.is_empty()) else { continue };
         let Some(m) = map.iter().find(|m| m.from.trim().eq_ignore_ascii_case(&id) && !m.to.trim().is_empty()) else { continue };
-        let (si, at) = (d.symbol, d.at);
-        let tag = d.tag();
         let skip = match find(m.to.trim()) {
             _ if d.master.is_some() => Some(Skip::Part),
             None => Some(Skip::Missing),
             Some(new) => {
-                let old_kind = x.kind(d.id).to_string();
+                let old_kind = kxewf::session::swap::kind_of(d.role, &d.family);
                 if !compatible(&old_kind, &new.kind()) {
                     Some(Skip::Incompatible { old: old_kind, new: new.kind().trim().to_string() })
                 } else {
@@ -116,54 +112,37 @@ pub fn scan_page(doc: &Doc, page: i64, map: &[StyleMap], find: &dyn Fn(&str) -> 
                 }
             }
         };
-        out.push(Hit { page, obj: si, at, tag, from: id, to: m.to.trim().to_string(), skip });
+        out.push(Hit { page, obj: d.symbol, at: d.at, tag: d.tag(), from: id, to: m.to.trim().to_string(), skip });
     }
     out
+}
+
+/// Swaps the devices of the assignments `fixes` (`StdFix::SymbolStyle`) on any store, each in the place of the old one
+/// with tag, article, pin names and wires kept. Gives the number of swapped devices and why the others stay.
+pub fn apply_swaps<S: Schematic + ?Sized>(s: &mut S, fixes: &[StdFix], symbols: &dyn Fn(&Placement) -> Option<String>, find: &dyn Fn(&str) -> Option<SymbolFile>) -> (usize, Vec<String>) {
+    let (mut done, mut left) = (0, Vec::new());
+    for f in fixes {
+        let StdFix::SymbolStyle { page, map } = f else { continue };
+        let Some(model) = s.open_sheet(*page).and_then(|id| s.sheet(id)) else { continue };
+        for hit in scan_sheet(&model, symbols, *page, map, find) {
+            let who = if hit.tag.is_empty() { hit.from.clone() } else { hit.tag.clone() };
+            if let Some(skip) = &hit.skip {
+                left.push(format!("{who}: {}", skip.text()));
+                continue;
+            }
+            let Some(new) = find(&hit.to) else { continue };
+            match crate::ops::apply(s, *page, |sheet| Edit::Swap { sheet, device: hit.obj, symbol: crate::ops::symbol(&new) }) {
+                Ok(_) => done += 1,
+                Err(e) => left.push(format!("{who}: {e}")),
+            }
+        }
+    }
+    (done, left)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::testutil;
-    use kxewf::session::Session;
-    use kxewf::symwrite::{spec_from_file, symbol_bytes};
-
-    /// Box variant of a library symbol: same pins, new graphics.
-    fn boxed(old: &SymbolFile, id: &str, move_pin: Option<f64>) -> SymbolFile {
-        let mut spec = spec_from_file(old);
-        spec.id = id.into();
-        spec.name = format!("{} (Kasten)", spec.name);
-        spec.raw_stream.clear();
-        // gezeichnete Formen hätten Vorrang vor `stream` (symwrite): hier gilt nur die neue Grafik
-        spec.shapes = None;
-        let xs: Vec<f64> = spec.pins.iter().map(|p| p.pt[0]).collect();
-        let (x0, x1) = (xs.iter().cloned().fold(f64::MAX, f64::min) - 10.0, xs.iter().cloned().fold(f64::MIN, f64::max) + 10.0);
-        spec.stream = vec![format!("Rect {} -40 {} 30", fmt(x0), fmt(x1 - x0))];
-        for p in &spec.pins.clone() {
-            spec.stream.push(format!("Line {} {} {} -10", fmt(p.pt[0]), fmt(p.pt[1]), fmt(p.pt[0])));
-        }
-        if let Some(dx) = move_pin {
-            spec.pins[0].pt[0] += dx;
-        }
-        SymbolFile::parse(&symbol_bytes(&spec)).unwrap()
-    }
-
-    #[test]
-    fn different_pins_are_not_swapped() {
-        let ((_b, dir), lib) = (testutil::setup_a3("symstyle-pins"), testutil::library());
-        let mut s = Session::open(&dir).unwrap();
-        s.ensure_loaded(11).unwrap();
-        let old = SymbolFile::load(&lib.find("ETM017").unwrap()).unwrap();
-        let bad = boxed(&old, "FAM102", Some(5.0));
-        let find = |id: &str| if id == "FAM102" { Some(bad.clone()) } else { None };
-        let map = vec![StyleMap { from: "etm017".into(), to: "FAM102".into() }];
-        let hits = scan_page(s.doc(11).unwrap(), 11, &map, &find);
-        assert!(!hits.is_empty() && hits.iter().all(|h| matches!(h.skip, Some(Skip::Pins(_)))), "{hits:#?}");
-        // fehlendes Symbol
-        let none = |_: &str| None;
-        assert!(scan_page(s.doc(11).unwrap(), 11, &map, &none).iter().all(|h| h.skip == Some(Skip::Missing)));
-    }
-
     #[test]
     fn pin_difference_texts() {
         let a = vec![("U1".to_string(), [-20.0, 0.0]), ("V1".to_string(), [0.0, 0.0])];

@@ -57,7 +57,13 @@ fn strips_named_by_path_renumbered_after_a_gap_and_listed_in_the_terminal_plan_s
     let (first, second) = (by_path[0].0.clone(), by_path[1].0.clone());
     let m = w.doc.model(num).unwrap();
     let reg = w.doc.devices();
-    let middle = m.devices.iter().filter(|d| d.class == Class::Terminal && reg.device_of(d.placement.unwrap()).is_some_and(|x| x.tag == first)).find(|d| d.pins[0].name.trim() == "2").expect("terminal 2").clone();
+    let middle = m
+        .devices
+        .iter()
+        .filter(|d| d.class == Class::Terminal && reg.device_of(d.placement.unwrap()).is_some_and(|x| x.tag == first))
+        .find(|d| d.pins[0].name.trim() == "2")
+        .expect("terminal 2")
+        .clone();
     w.select_ids(num, middle.members.clone());
     let r = exec(&mut w, "mod.delete");
     assert!(r.ok, "{}", r.message);
@@ -81,7 +87,12 @@ fn strips_named_by_path_renumbered_after_a_gap_and_listed_in_the_terminal_plan_s
     let ewf_pins = |tag: &str| -> Vec<String> {
         let e = s.model(num).unwrap();
         let reg = s.devices();
-        let mut v: Vec<(f64, String)> = e.devices.iter().filter(|d| d.class == Class::Terminal && reg.device_of(d.placement.unwrap()).is_some_and(|x| x.tag == tag)).map(|d| (d.at[0], d.pins[0].name.trim().to_string())).collect();
+        let mut v: Vec<(f64, String)> = e
+            .devices
+            .iter()
+            .filter(|d| d.class == Class::Terminal && reg.device_of(d.placement.unwrap()).is_some_and(|x| x.tag == tag))
+            .map(|d| (d.at[0], d.pins[0].name.trim().to_string()))
+            .collect();
         v.sort_by(|a, b| a.0.total_cmp(&b.0));
         v.into_iter().map(|x| x.1).collect()
     };

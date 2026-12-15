@@ -2,7 +2,6 @@
 
 use super::config::{text_kind_name, texts_by_kind, Standard, TEXT_KINDS};
 use super::findings::{StdFinding, StdFix, StdRule};
-use kxewf::doc::Doc;
 use kxewf::library::SymbolFile;
 use kxewf::session::designation::DesignationIssue;
 use kxmodel::edit::{Look, Looks, Schematic};
@@ -190,9 +189,9 @@ pub fn check_page(std: &Standard, page: i64, m: &Sheet, outline: &dyn Fn(Element
 }
 
 /// Symbol style findings of a page: swappable devices as one finding with a fix, the others
-/// per reason without a fix.
-pub fn symbol_findings(std: &Standard, page: i64, doc: &Doc, find: &dyn Fn(&str) -> Option<SymbolFile>) -> Vec<StdFinding> {
-    let hits = crate::symbols::style::scan_page(doc, page, &std.symbol_map, find);
+/// per reason without a fix. `symbols` gives the library symbol a placement shows.
+pub fn symbol_findings(std: &Standard, page: i64, sheet: &Sheet, symbols: &dyn Fn(&Placement) -> Option<String>, find: &dyn Fn(&str) -> Option<SymbolFile>) -> Vec<StdFinding> {
+    let hits = crate::symbols::style::scan_sheet(sheet, symbols, page, &std.symbol_map, find);
     let mut out = Vec::new();
     let ok: Vec<&crate::symbols::style::Hit> = hits.iter().filter(|h| h.skip.is_none()).collect();
     if !ok.is_empty() {

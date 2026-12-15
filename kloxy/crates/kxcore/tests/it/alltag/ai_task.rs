@@ -60,7 +60,9 @@ fn a_proposal_with_a_contactor_and_a_feeder_is_accepted_in_one_step_and_is_in_th
     let (coil, strip) = (named(&w.doc.model(num).unwrap(), kxmodel::Class::Coil), named(&w.doc.model(num).unwrap(), kxmodel::Class::Terminal));
     assert_eq!((named(&e, kxmodel::Class::Coil), named(&e, kxmodel::Class::Terminal)), (coil.clone(), strip.clone()));
     let pin = |m: &kxmodel::Sheet, tag: &str, name: &str| m.devices.iter().find(|d| d.tag() == tag).and_then(|d| d.pin(name)).map(|p| p.id).unwrap_or_else(|| panic!("{tag}:{name}"));
-    let terminal = |m: &kxmodel::Sheet, n: &str| m.devices.iter().find(|d| d.class == kxmodel::Class::Terminal && d.pin(n).is_some()).and_then(|d| d.pin(n)).map(|p| p.id).unwrap_or_else(|| panic!("terminal {n}"));
+    let terminal = |m: &kxmodel::Sheet, n: &str| {
+        m.devices.iter().find(|d| d.class == kxmodel::Class::Terminal && d.pin(n).is_some()).and_then(|d| d.pin(n)).map(|p| p.id).unwrap_or_else(|| panic!("terminal {n}"))
+    };
     for (a, n) in [("A1", "1"), ("A2", "2")] {
         assert!(same_net(&e, pin(&e, &coil, a), terminal(&e, n)), "{coil}:{a} reaches terminal {n} in the EWF sheet");
     }

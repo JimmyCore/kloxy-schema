@@ -8,4 +8,5 @@ mod editor;
 mod firmenstandard;
 mod rollen;
 mod suche;
+mod symbol_style;
 mod vorlagen;

@@ -26,7 +26,13 @@ fn a_new_sheet_with_title_kind_and_a_device_is_in_the_ewf_project_after_save_and
     assert_eq!(s.page_list().iter().find(|(n, _)| *n == num).map(|(_, t)| t.as_str()), Some("Heizung Nord"));
     assert_eq!(super::hilfe::tags(&s.model(num).unwrap()), tags, "the tag written back");
     assert_same_drawing(&w.doc.model(num).unwrap(), &s.model(num).unwrap());
-    let placed = s.devices().devices().iter().find(|d| d.tag.trim_start_matches('-') == tags[0].trim_start_matches('-')).cloned().unwrap_or_else(|| panic!("{tags:?} in the EWF register: {:?}", s.devices().devices().iter().map(|d| d.tag.clone()).collect::<Vec<_>>()));
+    let placed = s
+        .devices()
+        .devices()
+        .iter()
+        .find(|d| d.tag.trim_start_matches('-') == tags[0].trim_start_matches('-'))
+        .cloned()
+        .unwrap_or_else(|| panic!("{tags:?} in the EWF register: {:?}", s.devices().devices().iter().map(|d| d.tag.clone()).collect::<Vec<_>>()));
     assert_eq!((placed.plant.as_str(), placed.place.as_str()), ("L01", "TZ01"));
 
     // the project opens again with the same sheet and the kind the user chose
