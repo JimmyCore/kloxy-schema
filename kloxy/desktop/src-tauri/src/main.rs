@@ -56,6 +56,8 @@ fn main() {
             cmds_settings::settings_set,
             cmds_settings::setting_list,
             cmds_settings::setting_set,
+            cmds_settings::setting_effect,
+            cmds_settings::setting_apply,
             cmds_settings::setting_lock,
             cmds_settings::context_items,
             cmds_settings::typical_list,

@@ -56,10 +56,13 @@ impl Workspace {
                 if Cx::of(&self.doc).company().locks(key) && d.meta().lockable {
                     return no(self, format!("{} ist von der Firma festgelegt.", d.meta().label));
                 }
+                let step = self.doc.kloxy_mark();
                 match d.set_project_json(self, value.as_ref()) {
                     Ok(message) => {
                         self.doc.refresh_numbering();
-                        out_plain(self, true, message)
+                        // a change that made a step may have reached every sheet (the tags follow a rule)
+                        let changed = if self.doc.kloxy_mark() != step { self.doc.page_nums() } else { vec![] };
+                        crate::out::out(self, true, message, changed)
                     }
                     Err(e) => no(self, e),
                 }

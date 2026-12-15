@@ -6,11 +6,14 @@ import { MagnifyingGlass, X } from "@phosphor-icons/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { VoiceDialog } from "../../ai/VoiceDialog";
 import { onSettings } from "../../commands/settings";
+import { showFinding } from "../../commands/check";
 import { afterChange, Btn, Win } from "../../project/projectUi";
 import { closePanel } from "../../shell/panels/index";
 import { useUi } from "../../state";
 import { AreaTree } from "../AreaTree";
-import { settingsIpc, type SettingDef, type SettingScope } from "../ipc";
+import { EffectDialog } from "../EffectDialog";
+import { needsAnswer, touchesSheets } from "../effectLogic";
+import { settingsIpc, type EffectPreview, type Existing, type SettingDef, type SettingScope } from "../ipc";
 import { COVERED } from "../covered";
 import { BLOCKS, EXTRAS } from "../plugins";
 import { rowDomId, SettingRow } from "../SettingRow";
@@ -36,6 +39,9 @@ export function SettingsPanel() {
   const [cur, setCur] = useState(0);
   const [focusKey, setFocusKey] = useState<string | null>(null);
   const [voice, setVoice] = useState(false);
+  // a change that touches sheets that exist waits here for the answer
+  const [asked, setAsked] = useState<{ def: SettingDef; value: unknown; effect: EffectPreview } | null>(null);
+  const [busy, setBusy] = useState(false);
   const search = useRef<HTMLInputElement>(null);
   const scrolled = useRef("");
   const project = useUi((u) => !!u.docName);
@@ -152,14 +158,38 @@ export function SettingsPanel() {
     }
     await load();
   };
-  /** `null` takes the value of the company or the project layer away. */
+  /** `null` takes the value of the company or the project layer away. A change that touches sheets that exist is shown first. */
   const write = (d: SettingDef, value: unknown) =>
     run(async () => {
       if (scope === "user") return writeUser(d.key, value);
+      if (touchesSheets(d, scope)) {
+        const effect = await settingsIpc.effect(d.key, value);
+        if (effect && needsAnswer(effect)) return setAsked({ def: d, value, effect });
+      }
       const r = await settingsIpc.setValue(d.key, scope, value, `Einstellungen: ${d.label}`);
       if (!r.ok) throw new Error(r.message);
       await afterChange(r);
     });
+  const answer = (existing: Existing) => {
+    if (!asked) return;
+    setBusy(true);
+    void run(async () => {
+      try {
+        const r = await settingsIpc.apply(asked.def.key, asked.value, existing);
+        if (!r.ok) throw new Error(r.message);
+        setAsked(null);
+        await afterChange(r);
+      } finally {
+        setBusy(false);
+      }
+    });
+  };
+  const jump = (to: { page: number; objs: number[] }) => {
+    setAsked(null);
+    closePanel();
+    showFinding({ page: to.page, objs: to.objs, at: null });
+  };
+  const valueOf = (key: string) => defs?.find((x) => x.key === key)?.value;
   const lock = (d: SettingDef, on: boolean) =>
     run(async () => {
       const r = await settingsIpc.lock(d.key, on);
@@ -272,7 +302,7 @@ export function SettingsPanel() {
                           {blockFor(d)()}
                         </div>
                       ) : (
-                        <SettingRow key={d.key} def={d} scope={scope} who={who} hit={isHit(d.key)} onChange={(v) => void write(d, v)} onReset={() => void write(d, resetValue(d, scope))} onLock={(on) => void lock(d, on)} />
+                        <SettingRow key={d.key} def={d} scope={scope} who={who} hit={isHit(d.key)} other={valueOf} onChange={(v) => void write(d, v)} onReset={() => void write(d, resetValue(d, scope))} onLock={(on) => void lock(d, on)} />
                       ),
                     )}
                   </section>
@@ -288,6 +318,7 @@ export function SettingsPanel() {
         </div>
       </div>
       {voice && <VoiceDialog onClose={() => setVoice(false)} />}
+      {asked && <EffectDialog label={asked.def.label} effect={asked.effect} busy={busy} error={err} onChoose={answer} onCancel={() => setAsked(null)} onJump={jump} />}
     </Win>
   );
 }

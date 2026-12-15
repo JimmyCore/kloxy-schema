@@ -138,6 +138,21 @@ impl Workspace {
         }
     }
 
+    /// Sets the letter profile of the project and leaves the tags as they are: new devices follow it, the check shows what
+    /// differs. One undo step.
+    pub(crate) fn designation_keep(&mut self, profile: &str) -> CommandOut {
+        let Some(prof) = find_profile(profile) else {
+            return out(self, false, format!("Profil „{}“ gibt es nicht. Möglich: {}.", profile.trim(), Profile::ALL.iter().map(|p| p.id()).collect::<Vec<_>>().join(", ")), vec![]);
+        };
+        if !self.doc.has_project() {
+            return out(self, false, "Kennbuchstaben gibt es nur in einem Schema, nicht im Einzelblatt.", vec![]);
+        }
+        match self.remember_profile_alone(prof) {
+            Ok(()) => out(self, true, format!("Profil {} gesetzt.", prof.name()), vec![]),
+            Err(e) => out(self, false, e, vec![]),
+        }
+    }
+
     /// Sets the profile of a project whose tags already follow it. The change of the profile alone is a step (it is part
     /// of the project file).
     fn remember_profile_alone(&mut self, prof: Profile) -> Result<(), String> {

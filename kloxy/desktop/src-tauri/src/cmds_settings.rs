@@ -3,7 +3,7 @@
 use crate::kern::CoreHandle;
 use kxcore::context::ContextMenu;
 use kxcore::plantcmd::{FolderTree, RenameInfo, RenamePreview, TypicalList};
-use kxcore::settings::{self, Cx, Level, Scope, SettingView};
+use kxcore::settings::{self, Cx, EffectPreview, Existing, Level, Scope, SettingView};
 use serde::Serialize;
 use tauri::State;
 
@@ -53,6 +53,19 @@ pub async fn setting_list(core: State<'_, CoreHandle>, simple: bool, query: Stri
 #[tauri::command]
 pub async fn setting_set(core: State<'_, CoreHandle>, key: String, scope: Scope, value: Option<serde_json::Value>, note: String) -> Result<kxcore::CommandOut, String> {
     core.call(move |c| c.setting_set(&key, scope, value, &note)).await
+}
+
+/// What a value of a project setting would touch in the sheets that exist; nothing is changed. Empty for a setting that
+/// touches none.
+#[tauri::command]
+pub async fn setting_effect(core: State<'_, CoreHandle>, key: String, value: Option<serde_json::Value>) -> Result<Option<EffectPreview>, String> {
+    core.call_r(move |c| c.setting_effect(&key, value)).await
+}
+
+/// Sets a project setting that touches the sheets that exist: they follow it in one undo step, or stay as they are.
+#[tauri::command]
+pub async fn setting_apply(core: State<'_, CoreHandle>, key: String, value: Option<serde_json::Value>, existing: Existing) -> Result<kxcore::CommandOut, String> {
+    core.call(move |c| c.setting_apply(&key, value, existing)).await
 }
 
 /// Fixes a value for the company's projects or frees it again.

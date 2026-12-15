@@ -2,7 +2,7 @@
 //! files of the company folder; a rule is checked against the company's values only.
 
 use super::super::aks::AksSetting;
-use super::super::def::{Area, Effect, Kind, Level, Meta, Scope};
+use super::super::def::{Area, Kind, Level, Meta, Preview, Scope, Touch};
 use super::super::setting::{CompanyField, ProjectField, Setting};
 use super::super::sheets::{dccs_of, forms_of, set_dccs, set_forms};
 use super::opt;
@@ -275,6 +275,7 @@ pub static STANDARD_WIRE_WIDTH: Setting<f64> = Setting {
         .scopes(COMPANY_ONLY)
         .unlockable()
         .unit("pt")
+        .preview(Preview::Wire)
         .synonyms(&["Linienbreite", "Leitungsstärke"]),
     kind: Kind::Number { min: 1.0, max: 10.0, presets: &[1.0, 1.5, 2.0], automatic: None },
     default: || Standard::default().wire_width,
@@ -288,6 +289,7 @@ pub static STANDARD_PIN_GRID: Setting<f64> = Setting {
         .scopes(COMPANY_ONLY)
         .unlockable()
         .unit("pt")
+        .preview(Preview::Pins)
         .synonyms(&["Raster", "Anschlussraster"]),
     kind: Kind::Number { min: 1.0, max: 100.0, presets: &[5.0, 10.0, 20.0], automatic: None },
     default: || Standard::default().grid,
@@ -325,7 +327,7 @@ const PROFILES: &[super::super::def::Opt] = &[opt("din40719", "Einzelbuchstaben 
 
 pub static STANDARD_TAG_PROFILE: Setting<String> = Setting {
     meta: Meta::firm("standard.tag_profile", Area::Standards, Level::Basis, "Kennbuchstaben", "Welche Tabelle der Kennbuchstaben für Betriebsmittel gilt; im Projekt stellt sie alle Kennzeichen um")
-        .effect(Effect::ExistingSheets)
+        .touches(Touch::Letters)
         .synonyms(&["BMK", "81346", "DIN 40719", "Kennzeichnung", "Profil"]),
     kind: Kind::Choice { options: PROFILES },
     default: || Standard::default().tag_profile,

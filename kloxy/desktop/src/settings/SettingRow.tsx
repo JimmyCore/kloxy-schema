@@ -2,8 +2,11 @@
 // The row has the same height and the same columns for every kind of value, so nothing moves when the list changes.
 
 import { ArrowCounterClockwise, Lock, LockOpen } from "@phosphor-icons/react";
+import { useState } from "react";
+import { sampleDrawing } from "./effectLogic";
 import type { SettingDef, SettingScope } from "./ipc";
 import { recordEditor } from "./plugins";
+import { SampleDrawing } from "./SampleDrawing";
 import { ValueControl } from "./valueControls";
 import { canLock, editable, ORIGIN_LABEL, shown, type Who } from "./windowLogic";
 
@@ -15,6 +18,8 @@ interface Props {
   who: Who;
   /** the row a deep link or a search hit points at */
   hit: boolean;
+  /** the value that applies for another setting, for the sample of a drawing that needs two */
+  other: (key: string) => unknown;
   onChange: (value: unknown) => void;
   onReset: () => void;
   onLock: (on: boolean) => void;
@@ -22,8 +27,10 @@ interface Props {
 
 const effectNote = { view: "", new_work: "", existing_sheets: "\nBetrifft schon vorhandene Blätter" };
 
-export function SettingRow({ def, scope, who, hit, onChange, onReset, onLock }: Props) {
+export function SettingRow({ def, scope, who, hit, other, onChange, onReset, onLock }: Props) {
   const s = shown(def, scope);
+  const [draft, setDraft] = useState<unknown>(null);
+  const sample = def.preview ? sampleDrawing(def, draft ?? s.value, other) : null;
   const can = editable(def, scope, who);
   const lockable = canLock(def, scope, who);
   const editor = def.kind.type === "record" ? recordEditor(def.kind.name) : undefined;
@@ -33,7 +40,8 @@ export function SettingRow({ def, scope, who, hit, onChange, onReset, onLock }: 
         {def.label}
       </div>
       <div className={`st-control${can.ok ? "" : " is-off"}`} title={can.why || undefined}>
-        <ValueControl def={def} value={s.value} disabled={!can.ok} editor={editor} onChange={onChange} />
+        <ValueControl def={def} value={s.value} disabled={!can.ok} editor={editor} onChange={onChange} onDraft={setDraft} />
+        {sample && <SampleDrawing drawing={sample} label={`Beispiel: ${def.label}`} />}
       </div>
       <div className={`st-origin${s.origin === "default" ? "" : " is-set"}`} title={`Wert aus: ${ORIGIN_LABEL[s.origin]}`}>
         {ORIGIN_LABEL[s.origin]}

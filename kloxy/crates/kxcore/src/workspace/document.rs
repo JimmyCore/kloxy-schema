@@ -52,6 +52,9 @@ pub struct Document {
     pub(super) hit_grids: HashMap<i64, (Arc<Vec<Item>>, Rc<kxmodel::Grid>)>,
     /// undo and redo on a kloxy project
     pub(super) kloxy_steps: super::edit::KloxySteps,
+    /// tags (numbers of devices and cables) the next edit of the kloxy project marks as fixed before it runs, so the path
+    /// rule leaves them (`Workspace::keeping_tags`)
+    pub(super) keep_tags: Vec<i64>,
     /// rises with undo, redo and rollback (so the follow-up tells change from navigation)
     pub(crate) navs: u64,
     /// counter for the numbers of the undo steps (only rises)
