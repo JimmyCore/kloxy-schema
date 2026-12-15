@@ -122,9 +122,22 @@ impl Workspace {
             }
             r
         } else {
-            // a kloxy project has no symbol style to correct: looks and moves, one undo step
+            // a kloxy project has no symbol style to correct: looks, moves and the designation letters, one undo step
             let page = self.doc.page_nums().first().copied().unwrap_or(0);
-            self.doc.edit(page, |s| Ok(drawing::apply_looks_and_moves(s, &fixes, true))).map(|done| (done.value, Vec::new())).map_err(String::from)
+            let per_plant = self.doc.tags_per_plant();
+            let profile = fixes.iter().find_map(|f| if let StdFix::TagProfile(p) = f { Some(p.clone()) } else { None });
+            self.doc
+                .edit_kloxy(page, false, |k| {
+                    let mut n = drawing::apply_looks_and_moves(k, &fixes, true);
+                    if let Some(id) = &profile {
+                        let prof = kxewf::session::designation::Profile::from_id(id);
+                        n += kxsdk::plant::designation::apply_profile(k, prof, per_plant)?;
+                        k.set_tag_profile(prof.id());
+                    }
+                    Ok(n)
+                })
+                .map(|done| (done.value, Vec::new()))
+                .map_err(|e| e.to_string())
         };
         match r {
             Ok((0, errors)) => {
