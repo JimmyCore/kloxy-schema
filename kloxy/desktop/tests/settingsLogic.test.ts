@@ -33,7 +33,6 @@ import {
   typicalPlaceText,
   typicalSummary,
   unsortedText,
-  visibleDefs,
   withViews,
 } from "../src/settings/settingsLogic.ts";
 import type { FolderNode, FolderTree, RawSettings, RenameInfo, RenamePreview, SettingDef, TypicalInfo, TypicalList } from "../src/settings/ipc.ts";
@@ -224,6 +223,11 @@ test("folder tree texts and addable pages", () => {
 const def = (key: string, level: "basis" | "experte", kind: SettingDef["kind"], extra: Partial<SettingDef> = {}): SettingDef => ({
   key,
   area: "program",
+  area_label: "Programm",
+  area_rank: 13,
+  section: "Oberfläche",
+  effective: null,
+  missing: false,
   level,
   label: key,
   help: "",
@@ -240,16 +244,6 @@ const def = (key: string, level: "basis" | "experte", kind: SettingDef["kind"], 
   company: null,
   project: null,
   ...extra,
-});
-
-test("the simple mode shows the basic settings and a search finds all of them", () => {
-  const defs = [
-    def("sheet.grid", "basis", { type: "number", min: 1, max: 5, presets: [], automatic: null }, { label: "Rasterweite", synonyms: ["Rasterabstand"] }),
-    def("sheet.crosshair", "experte", { type: "choice", options: [] }, { label: "Fadenkreuz", synonyms: ["Zeiger"] }),
-  ];
-  assert.deepEqual(visibleDefs(defs, true, "").map((d) => d.key), ["sheet.grid"]);
-  assert.deepEqual(visibleDefs(defs, false, "").map((d) => d.key), ["sheet.grid", "sheet.crosshair"]);
-  assert.deepEqual(visibleDefs(defs, true, "zeiger").map((d) => d.key), ["sheet.crosshair"], "search ignores the level");
 });
 
 test("the controls read their views from the registry definitions", () => {

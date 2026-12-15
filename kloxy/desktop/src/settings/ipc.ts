@@ -94,14 +94,16 @@ export interface NumberSetting {
 
 export type TerminalInsert = "next" | "between";
 
-export interface TerminalNumbering {
-  effective: { value: TerminalInsert; origin: SettingOrigin; locked: boolean };
-  project: string | null;
-}
-
 export type SettingScope = "user" | "company" | "project";
 export type SettingLevel = "basis" | "experte";
 export type SettingOrigin = "default" | "user" | "company" | "project";
+
+/** A `{placeholder}` of a pattern with a value for the sample shown under it. */
+export interface Placeholder {
+  token: string;
+  label: string;
+  sample: string;
+}
 
 /** The kind of value of a setting, and with it its control. */
 export type SettingKind =
@@ -109,8 +111,8 @@ export type SettingKind =
   | { type: "choice"; options: { value: string; label: string }[] }
   | { type: "number"; min: number; max: number; presets: number[]; automatic: { value: number; label: string } | null }
   | { type: "text" }
-  | { type: "pattern"; placeholders: string[] }
-  | { type: "path" }
+  | { type: "pattern"; placeholders: Placeholder[] }
+  | { type: "path"; folder: boolean }
   | { type: "list" }
   | { type: "record"; name: string };
 
@@ -118,6 +120,14 @@ export type SettingKind =
 export interface SettingDef {
   key: string;
   area: string;
+  /** The area as the tree names it, and its place there */
+  area_label: string;
+  area_rank: number;
+  /** The group of the setting inside its area */
+  section: string;
+  /** A folder setting: the folder that applies when it is empty, and whether the chosen one does not exist */
+  effective: string | null;
+  missing: boolean;
   level: SettingLevel;
   label: string;
   help: string;
@@ -151,19 +161,6 @@ export interface Settings extends SettingValues {
     "sheet.grid_style": ChoiceSetting<GridStyle>;
     "sheet.crosshair": ChoiceSetting<Crosshair>;
   };
-}
-
-/** Effective paths when the configured folder is empty. */
-export interface Resolved {
-  file: string;
-  company: string;
-  catalog: string;
-  media: string;
-  forms: string;
-  articles: string;
-  libraries: string[];
-  /** Missing configured folders fall back to defaults */
-  missing: string[];
 }
 
 /** Only persisted values can be patched. */
@@ -281,10 +278,7 @@ export const settingsIpc = {
   list: (simple: boolean, query: string) => invoke<SettingDef[]>("setting_list", { simple, query }),
   setValue: (key: string, scope: SettingScope, value: unknown, note: string) => invoke<CommandOut>("setting_set", { key, scope, value, note }),
   lock: (key: string, on: boolean) => invoke<CommandOut>("setting_lock", { key, on }),
-  terminalNumbering: () => invoke<TerminalNumbering>("terminal_numbering_get"),
-  setTerminalNumbering: (project: string, value: TerminalInsert | null) => invoke<CommandOut>("terminal_numbering_set", { project, value }),
   get: async () => withViews(await invoke<RawSettings>("settings_get")),
-  resolved: () => invoke<Resolved>("settings_resolved"),
   set: async (patch: SettingsPatch) => withViews(await invoke<RawSettings>("settings_set", { patch })),
   context: (page: number, x: number, y: number, tol: number) => invoke<ContextMenu>("context_items", { page, x, y, tol }),
   typicalList: () => invoke<TypicalList>("typical_list"),

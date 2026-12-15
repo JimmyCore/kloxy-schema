@@ -53,13 +53,10 @@ fn main() {
             // cmds_settings: Einstellungen, Kontextmenü, Umbenennen, Ordner
             cmds_settings::settings_get,
             cmds_settings::pin_overlay,
-            cmds_settings::settings_resolved,
             cmds_settings::settings_set,
             cmds_settings::setting_list,
             cmds_settings::setting_set,
             cmds_settings::setting_lock,
-            cmds_settings::terminal_numbering_get,
-            cmds_settings::terminal_numbering_set,
             cmds_settings::context_items,
             cmds_settings::typical_list,
             cmds_settings::rename_info,

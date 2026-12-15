@@ -3,7 +3,7 @@
 use crate::kern::CoreHandle;
 use kxcore::context::ContextMenu;
 use kxcore::plantcmd::{FolderTree, RenameInfo, RenamePreview, TypicalList};
-use kxcore::settings::{self, Cx, Level, Resolved, Scope, SettingView};
+use kxcore::settings::{self, Cx, Level, Scope, SettingView};
 use serde::Serialize;
 use tauri::State;
 
@@ -23,12 +23,6 @@ fn snapshot() -> SettingsView {
 #[tauri::command(async)]
 pub fn settings_get() -> SettingsView {
     snapshot()
-}
-
-/// Effective folders and the location of the user settings file.
-#[tauri::command(async)]
-pub fn settings_resolved() -> Resolved {
-    settings::resolved()
 }
 
 /// Apply a partial update and synchronise snap tracking with the core.
@@ -65,16 +59,6 @@ pub async fn setting_set(core: State<'_, CoreHandle>, key: String, scope: Scope,
 #[tauri::command]
 pub async fn setting_lock(core: State<'_, CoreHandle>, key: String, on: bool) -> Result<kxcore::CommandOut, String> {
     core.call(move |c| c.setting_lock(&key, on)).await
-}
-
-#[tauri::command]
-pub async fn terminal_numbering_get(core: State<'_, CoreHandle>) -> Result<settings::TerminalNumbering, String> {
-    core.call_r(|c| c.doc.terminal_numbering()).await
-}
-
-#[tauri::command]
-pub async fn terminal_numbering_set(core: State<'_, CoreHandle>, project: std::path::PathBuf, value: Option<kxmodel::placing::TerminalInsert>) -> Result<kxcore::CommandOut, String> {
-    core.call(move |c| c.set_terminal_numbering(&project, value)).await
 }
 
 /// Connection points for the overlay when enabled.
@@ -130,5 +114,31 @@ mod tests {
         assert!(find("sheet.grid_style")["kind"]["options"].as_array().unwrap().iter().any(|o| o["value"] == "linien"));
         assert_eq!(find("sheet.grid_style")["origin"], "user");
         assert!(view["definitions"].as_array().unwrap().iter().all(|d| d["key"] != "symbols.favs"), "state kept for the program is not shown");
+    }
+
+    /// The definitions as the window gets them, without the values of this machine: what the window tests in TypeScript read.
+    fn registry_fixture() -> String {
+        let mut lines = Vec::new();
+        for mut def in serde_json::to_value(settings::view(&Cx::program(), None, "")).unwrap().as_array().cloned().unwrap() {
+            for field in ["default", "value", "company", "project", "effective"] {
+                def[field] = serde_json::Value::Null;
+            }
+            def["missing"] = false.into();
+            lines.push(format!("  {def}"));
+        }
+        format!("[\n{}\n]\n", lines.join(",\n"))
+    }
+
+    #[test]
+    fn the_window_tests_read_the_registry_as_it_is() {
+        let _profile = settings::SettingsHere::enter();
+        let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata/registry.json");
+        let now = registry_fixture();
+        if std::env::var_os("KLOXY_BLESS").is_some() {
+            std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+            std::fs::write(&file, &now).unwrap();
+        }
+        let saved = std::fs::read_to_string(&file).unwrap_or_default().replace("\r\n", "\n");
+        assert!(saved == now, "{} is out of date: run `KLOXY_BLESS=1 cargo test -p kxdesk the_window_tests_read` and commit it", file.display());
     }
 }

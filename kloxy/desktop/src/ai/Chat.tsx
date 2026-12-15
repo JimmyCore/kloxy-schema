@@ -20,7 +20,7 @@ import { ModeMenu, modesFor } from "./chat/ModeMenu";
 import { SuggestList } from "./chat/suggestions";
 import type { Suggestion } from "./chat/suggestionsLogic";
 import { getSettings, onSettings } from "../commands/settings";
-import { openPanel } from "../shell/panels/index";
+import { openSettings } from "../settings/openSettings";
 import "./chat.css";
 import { core, type AiAnswer, type AiMode, type AiTask } from "../ipc";
 import { chat, voice, type ChatChoice, type ChatOptions, type ChatSession, type VoiceInfo } from "./ipc_chat";
@@ -391,7 +391,7 @@ export function ChatPanel() {
             onLimit={(l) => void core.aiSetLimit(session.id, l).catch((e) => setErr(String(e))).finally(() => void syncAi())}
             onSettings={() => {
               setModeMenu(false);
-              openPanel("app.settings");
+              openSettings({ key: "tasks.cost_limit" });
             }}
           />
         )}
