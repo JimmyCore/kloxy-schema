@@ -163,12 +163,12 @@ fn following_wires_of_a_nudged_device_join_no_nets() {
     let (mut w, _p) = open("folgeleitungen");
     for (page, tag, step) in [(102, "102Q2", "dx=3;dy=5"), (102, "102M2", "dx=3;dy=5"), (103, "103A2", "dx=0;dy=2"), (104, "104R2", "dx=3;dy=5")] {
         w.doc.session.as_mut().unwrap().ensure_loaded(page).unwrap();
-        let before = w.doc.session.as_ref().unwrap().model(page).unwrap();
+        let before = w.doc.model(page).unwrap();
         let dev = before.devices.iter().find(|d| d.tag().trim_start_matches('-') == tag).unwrap_or_else(|| panic!("device -{tag}"));
         w.select_ids(page, dev.members.iter().copied());
         let r = exec_arg(&mut w, "edit.nudge", Some(step));
         assert!(r.ok, "-{tag} {step}: {}", r.message);
-        let after = w.doc.session.as_ref().unwrap().model(page).unwrap();
+        let after = w.doc.model(page).unwrap();
         assert_ne!(after, before, "-{tag} moved");
         assert!(joined_nets(&before, &after).is_empty(), "-{tag} {step} joined nets: {:?}", joined_nets(&before, &after));
         assert!(w.undo());
@@ -186,17 +186,17 @@ fn tief_moving_devices_on_the_sample_joins_no_nets() {
     let (mut slowest_move, mut slowest_refusal) = (std::time::Duration::ZERO, std::time::Duration::ZERO);
     for page in pages {
         w.doc.session.as_mut().unwrap().ensure_loaded(page).unwrap();
-        let m = w.doc.session.as_ref().unwrap().model(page).unwrap();
+        let m = w.doc.model(page).unwrap();
         let devs: Vec<(String, Vec<kxmodel::ElementId>)> =
             m.devices.iter().filter(|d| d.pins.iter().any(|p| m.net_of(p.id).is_some_and(|n| m.nets[n].pins.len() > 1))).map(|d| (d.tag().to_string(), d.members.clone())).collect();
         for (tag, members) in devs {
             for step in ["dx=2;dy=0", "dx=0;dy=2", "dx=-2;dy=0", "dx=0;dy=-2", "dx=3;dy=5"] {
-                let before = w.doc.session.as_ref().unwrap().model(page).unwrap();
+                let before = w.doc.model(page).unwrap();
                 w.select_ids(page, members.iter().copied());
                 let t = std::time::Instant::now();
                 let r = exec_arg(&mut w, "edit.nudge", Some(step));
                 let took = t.elapsed();
-                let after = w.doc.session.as_ref().unwrap().model(page).unwrap();
+                let after = w.doc.model(page).unwrap();
                 if !r.ok {
                     slowest_refusal = slowest_refusal.max(took);
                 } else {
@@ -239,19 +239,19 @@ fn tief_moving_devices_on_the_sample_joins_no_nets() {
 
 /// Pairs of wires of different nets in the test area that lie on top of each other along a stretch.
 fn foreign_overlaps(w: &Workspace) -> Vec<(kxmodel::ElementId, kxmodel::ElementId)> {
-    let m = w.doc.session.as_ref().unwrap().model(PAGE).unwrap();
+    let m = w.doc.model(PAGE).unwrap();
     let ws: Vec<&kxmodel::Wire> = m.wires.iter().filter(|x| x.a[0] > 5900.0 && x.a[1] > 5800.0).collect();
     let pairs = (0..ws.len()).flat_map(|i| (i + 1..ws.len()).map(move |j| (i, j)));
     pairs.filter(|&(i, j)| ws[i].overlap(ws[j]) > 0.01 && m.net_of(ws[i].id) != m.net_of(ws[j].id)).map(|(i, j)| (ws[i].id, ws[j].id)).collect()
 }
 
 fn net(w: &Workspace, id: kxmodel::ElementId) -> Option<usize> {
-    w.doc.session.as_ref().unwrap().model(PAGE).unwrap().net_of(id)
+    w.doc.model(PAGE).unwrap().net_of(id)
 }
 
 /// Number of nets the wires of the test area belong to.
 fn nets_in_area(w: &Workspace) -> usize {
-    let m = w.doc.session.as_ref().unwrap().model(PAGE).unwrap();
+    let m = w.doc.model(PAGE).unwrap();
     m.wires.iter().filter(|x| x.a[0] > 5900.0 && x.a[1] > 5800.0).filter_map(|x| m.net_of(x.id)).collect::<std::collections::BTreeSet<_>>().len()
 }
 
@@ -261,7 +261,7 @@ fn rail_and_bent_stub(w: &mut Workspace) -> (kxmodel::ElementId, kxmodel::Elemen
     put_line(w, [6100.0, 6004.0], [6100.0, 6104.0]);
     let bend = put_line(w, [6100.0, 6104.0], [6150.0, 6104.0]);
     let (rail, bend) = (id(w, rail), id(w, bend));
-    let m = w.doc.session.as_ref().unwrap().model(PAGE).unwrap();
+    let m = w.doc.model(PAGE).unwrap();
     assert_eq!(m.conductor_of(bend).map(|c| (c.a, c.b)), Some((kxmodel::End::OnWire(rail), kxmodel::End::Free)), "the T without a dot is not connected");
     assert_ne!(net(w, rail), net(w, bend));
     (rail, bend)
@@ -273,7 +273,7 @@ fn rail_and_bent_stub(w: &mut Workspace) -> (kxmodel::ElementId, kxmodel::Elemen
 fn moving_a_wire_onto_another_is_refused() {
     let (mut w, _p) = open("auf-schiene");
     let (rail, bend) = rail_and_bent_stub(&mut w);
-    let before = w.doc.session.as_ref().unwrap().model(PAGE).unwrap();
+    let before = w.doc.model(PAGE).unwrap();
     let steps = w.info().can_undo;
 
     // arrow keys: 2 grid steps right, 10 down puts the bend onto the rail
@@ -291,7 +291,7 @@ fn moving_a_wire_onto_another_is_refused() {
     let up = w.input(ev("up", 6145.0, 6004.0));
     assert!(up.message.contains(" läge auf Leitung "), "{}", up.message);
 
-    assert_eq!(w.doc.session.as_ref().unwrap().model(PAGE).unwrap(), before, "nothing changed");
+    assert_eq!(w.doc.model(PAGE).unwrap(), before, "nothing changed");
     assert!(foreign_overlaps(&w).is_empty() && net(&w, rail) != net(&w, bend));
     assert_eq!(w.info().can_undo, steps, "a refused step leaves no undo step");
 }

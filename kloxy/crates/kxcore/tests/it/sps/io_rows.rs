@@ -11,7 +11,7 @@ fn io_list_rows_are_consistent_and_export_writes_csv() {
     w.input(ev("move", FAR[0], FAR[1]));
     w.input(ev("down", FAR[0], FAR[1]));
     let coil = w.sel_ids();
-    let model = |w: &Workspace| w.doc.session.as_ref().unwrap().model(PAGE).unwrap();
+    let model = |w: &Workspace| w.doc.model(PAGE).unwrap();
     let (tag, span) = {
         let m = model(&w);
         let d = m.device_of(coil[0]).expect("coil");

@@ -14,7 +14,7 @@ const FAR: P = [6000.0, 6000.0];
 /// Working copy of the sample with an enlarged sheet; hold the copy as `_p`.
 fn open(tag: &str) -> (Workspace, kxtest::Projekt) {
     let p = kxtest::Projekt::mehrzweckhalle(&format!("place-{tag}"));
-    let mut w = Workspace::open_ewf(p.path());
+    let mut w = Workspace::open_ewf(p.path()); // needs the EWF session: the test sheet is enlarged through it
     super::big_test_page(&mut w, PAGE);
     (w, p)
 }
@@ -280,7 +280,7 @@ fn deleting_a_bound_device_rejoins_the_wire() {
 /// Schema_A3 with an enlarged sheet 12.
 fn open_a3() -> Workspace {
     let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/Schema_A3.ewf");
-    let mut w = Workspace::open_ewf(&p);
+    let mut w = Workspace::open_ewf(&p); // needs the EWF session: the test sheet is enlarged through it
     super::big_test_page(&mut w, 12);
     w
 }
@@ -479,7 +479,7 @@ fn click_on_a_bound_device_near_its_pin_selects_the_device() {
     let doc_kind = |w: &Workspace, i: usize| w.doc.session.as_ref().unwrap().doc(PAGE).unwrap().objects[i].raw_kind();
     let hit_dev = {
         let items = w.doc.page_items(PAGE);
-        let m = w.doc.session.as_ref().unwrap().model(PAGE).unwrap();
+        let m = w.doc.model(PAGE).unwrap();
         items
             .iter()
             .any(|it| it.obj.and_then(|o| m.pos_of(o)).is_some_and(|o| o >= n0) && matches!(it.prim, kxewf::draw::Prim::Path { .. }) && crate::base::geometry::prim_dist(&it.prim, p) <= 2.0 + 1e-9)

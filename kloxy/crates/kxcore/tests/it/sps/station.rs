@@ -6,7 +6,7 @@ use kxcore::{exec, exec_arg, plc, Workspace};
 /// Working copy of Schema_A3 (deleted when the copy drops: hold it as `_p`, not `_`).
 fn open_copy_a3(tag: &str) -> (Workspace, kxtest::Projekt) {
     let p = kxtest::Projekt::schema_a3(&format!("plc-{tag}"));
-    let mut w = Workspace::open_ewf(p.path());
+    let mut w = Workspace::open_ewf(p.path()); // needs the raw native PLC records of the EWF session
     assert!(w.doc.is_open(), "{:?}", w.doc.error);
     big_page(&mut w, 12);
     (w, p)
@@ -25,7 +25,7 @@ pub(super) fn big_page(w: &mut Workspace, page: i64) {
 /// and the form.
 pub(super) fn open_sample(tag: &str) -> (Workspace, kxtest::Projekt, kxcore::projdata::CompanyDirHere, i64, String) {
     let p = kxtest::Projekt::mehrzweckhalle(&format!("plc-{tag}"));
-    let mut w = Workspace::open_ewf(p.path());
+    let mut w = Workspace::open_ewf(p.path()); // needs the raw native PLC records of the EWF session
     assert!(w.doc.is_open(), "{:?}", w.doc.error);
     let firm = shared_firm();
     kxcore::plc::ensure_symbols_now(&mut w);
@@ -83,7 +83,7 @@ fn jumpers_and_signals_stay_beside_the_drawing() {
     assert_eq!(e(&w, 3, "E3"), (Some("T".into()), "Pt1000".into()));
     // reopened: the drawing and the project file give the same PLC
     assert!(exec(&mut w, "file.save").ok);
-    let w2 = Workspace::open_ewf(p.path());
+    let w2 = Workspace::open_ewf(p.path()); // needs the raw native PLC records of the EWF session
     assert_eq!(e(&w2, 3, "E3"), (Some("T".into()), "Pt1000".into()));
     assert_eq!(e(&w2, 3, "E0").0.as_deref(), Some("C"));
 }
@@ -134,7 +134,7 @@ fn old_up_boxes_become_the_mirrored_io_box() {
     assert_eq!(kxplant::plc::ewf::box_side(&s.model(page).unwrap(), bx), Some(-1.0));
     kxsdk::ops::add_wire(s, page, [800.0, 500.0], [800.0, 400.0], None).unwrap();
     s.plc_link(bx, row).unwrap();
-    let wires = |w: &Workspace| w.doc.session.as_ref().unwrap().model(page).unwrap().wires.len();
+    let wires = |w: &Workspace| w.doc.model(page).unwrap().wires.len();
     let before = wires(&w);
     kxcore::plc::on_open(&mut w);
     let s = w.doc.session.as_ref().unwrap();
@@ -158,7 +158,7 @@ fn the_card_lists_its_channels_as_connections() {
     assert!(exec_arg(&mut w, "plc.module", Some(&format!("aktion=stecken;station=1;steckplatz=0;typ=PCD2.E110;blatt=990;formular={form}"))).ok);
     let card = w.doc.session.as_ref().unwrap().native_plc().cards[0].sym;
     let views = |w: &mut Workspace, pg: i64, sym: kxmodel::PlacementId| {
-        let m = w.doc.session.as_ref().unwrap().model(pg).unwrap();
+        let m = w.doc.model(pg).unwrap();
         let id = m.devices.iter().chain(m.locked_devices.iter()).find(|d| d.placement == Some(sym)).unwrap().symbol;
         w.select_ids(pg, [id]);
         kxcore::inspector::inspect_full(w).detail.and_then(|d| d.device).and_then(|d| d.views).expect("views")
@@ -277,7 +277,7 @@ pub(super) fn put_on(w: &mut Workspace, page: i64, id: &str, x: f64, y: f64) -> 
 #[ignore]
 fn native_real_schema() {
     let Ok(path) = std::env::var("ECHT_SCHEMA") else { return };
-    let w = kxcore::Workspace::open_ewf(std::path::Path::new(&path));
+    let w = kxcore::Workspace::open_ewf(std::path::Path::new(&path)); // needs the raw native PLC records of the EWF session
     let o = kxcore::plc::overview(&w);
     for st in &o.stations {
         println!("Station {} {} Kopf {} Träger {:?} /{}", st.id, st.tag, st.head.typ, st.holders, st.drawn);
@@ -395,7 +395,7 @@ fn native_card_is_read_from_the_drawing() {
     let (row, bx, cp, bp) = native_fixture(&mut w);
     // in the directory: the channel row knows its card (`mod`), the box its row
     {
-        let devs = w.doc.session.as_ref().unwrap().devices();
+        let devs = w.doc.devices();
         let (r, b) = (devs.placement(row).unwrap(), devs.placement(bx).unwrap());
         let card = devs.placement(r.card.expect("Karte der Kanalzeile")).unwrap();
         assert_eq!((card.class, card.role, card.article.as_str()), (kxmodel::Class::PlcModule, kxmodel::Role::Main, "PCD2.E165"));
@@ -685,7 +685,7 @@ fn native_box_text_fills_an_empty_channel() {
     w.view.set_sel_page(12);
     w.set_sel((a..=b).collect::<Vec<usize>>());
     assert!(exec(&mut w, "mod.flip").ok);
-    let side = |w: &Workspace, b| kxplant::plc::ewf::box_side(&w.doc.session.as_ref().unwrap().model(12).unwrap(), b);
+    let side = |w: &Workspace, b| kxplant::plc::ewf::box_side(&w.doc.model(12).unwrap(), b);
     assert_eq!(side(&w, bx), Some(-1.0), "mirrored: the box hangs below its terminals");
     let r = exec_arg(&mut w, "plc.link", Some("station=1;steckplatz=0;kanal=E0"));
     assert!(r.ok, "{}", r.message);

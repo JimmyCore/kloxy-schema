@@ -7,7 +7,7 @@ const PAGE: i64 = 102;
 
 fn open(tag: &str) -> (Workspace, kxtest::Projekt) {
     let proj = kxtest::Projekt::mehrzweckhalle(&format!("commands-{tag}"));
-    let w = Workspace::open_ewf(proj.path());
+    let w = Workspace::open(proj.path());
     assert!(w.doc.is_open(), "{:?}", w.doc.error);
     (w, proj)
 }
@@ -40,9 +40,8 @@ fn every_implemented_command_is_reachable() {
 fn a_command_without_effect_keeps_the_redo_list() {
     let (mut w, _p) = open("redo");
     // bring the terminal plan up to date first: a second run changes nothing
-    w.doc.list_set_terminal_order(true).unwrap();
     assert!(exec(&mut w, "term.plan").ok);
-    let m = w.doc.session.as_ref().unwrap().model(PAGE).unwrap();
+    let m = w.doc.model(PAGE).unwrap();
     let d = m.devices.first().expect("a device on sheet 102");
     w.select_ids(PAGE, d.members.iter().copied());
     assert!(exec(&mut w, "mod.front").ok);

@@ -141,7 +141,7 @@ fn the_dispatcher_reads_pages_shows_them_and_sets_an_article_type() {
 #[test]
 fn a_task_on_page_zero_works_on_a_real_page_and_problems_can_be_reported() {
     let proj = kxtest::Projekt::mehrzweckhalle("dispatch-zero");
-    let mut w = Workspace::open_ewf(proj.path());
+    let mut w = Workspace::open(proj.path());
     w.ai.agents = Store::default();
     w.ai.store_path = None;
     w.ai.tasks_dir = Some(proj.dir().join("auftraege"));
@@ -150,7 +150,7 @@ fn a_task_on_page_zero_works_on_a_real_page_and_problems_can_be_reported() {
     let zid = w.ai_new_task(1).unwrap();
     // without a model: only let the context be set (ai_send fails for lack of access, the sheet is then set)
     let _ = w.ai_send(zid, "Neues Blatt", 0);
-    let first = w.doc.session.as_ref().unwrap().page_list()[0].0;
+    let first = w.doc.book_pages()[0].0;
     let ctx = w.ai.sessions.iter().find(|s| s.id == zid).unwrap().ctx_page;
     assert_eq!(ctx, first, "Blatt 0 gibt es nicht: das erste Blatt gilt");
     let r = w.ai_tool(zid, "add_page", &json!({ "title": "Heizgruppe" })).unwrap();
@@ -196,7 +196,7 @@ fn the_dispatcher_copies_and_deletes_whole_sheets_in_one_step() {
         assert_eq!(again["copied"][0]["to"].as_i64(), Some(to), "{again}");
         w.save().unwrap();
         let path = w.doc.path.clone().unwrap();
-        assert!(Workspace::open_ewf(&path).doc.book_pages().iter().any(|p| p.0 == to), "nach dem Speichern da");
+        assert!(Workspace::open(&path).doc.book_pages().iter().any(|p| p.0 == to), "nach dem Speichern da");
         assert!(w.ai_dispatch_call("delete_sheets", &json!({ "pages": [99999] })).unwrap_err().contains("gibt es nicht"));
         // plants by titles: an unknown one names the existing ones
         let e = w.ai_dispatch_call("copy_plant", &json!({ "from": "Q77", "to": "Q78" })).unwrap_err();

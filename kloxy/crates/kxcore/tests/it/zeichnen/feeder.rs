@@ -6,7 +6,7 @@ use kxcore::Tool;
 /// The sheet in its own size (the paper is the reference for the click position).
 fn plain(tag: &str) -> (Workspace, kxtest::Projekt) {
     let p = work_copy(tag);
-    let w = Workspace::open_ewf(p.path());
+    let w = Workspace::open_ewf(p.path()); // needs the EWF session: the tool tests address objects by their place in the sheet file
     (w, p)
 }
 
@@ -56,7 +56,7 @@ fn feeder_preview_is_where_the_click_places() {
     assert_eq!(mv.snap.map(|s| s[1]), Some(fp.k), "the mark stands on the terminal line");
     let out = w.input(ev("down", x, y));
     assert!(out.committed.is_some(), "{}", out.message);
-    let m = w.doc.session.as_ref().unwrap().model(PAGE).unwrap();
+    let m = w.doc.model(PAGE).unwrap();
     let sel = w.sel_ids();
     let pts: Vec<P> = m.devices.iter().filter(|d| d.members.iter().any(|i| sel.contains(i))).map(|d| d.at).collect();
     assert!(pts.iter().any(|p| near(*p, fp.device, 1e-6)), "device set at {pts:?}, preview {:?}", fp.device);

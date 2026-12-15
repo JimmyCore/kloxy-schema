@@ -45,7 +45,7 @@ fn bytes(w: &mut Workspace, page: i64) -> Vec<u8> {
 fn locks_sheet_kinds_and_plant_names_follow_undo_and_redo() {
     let proj = work_copy("side");
     let orig = proj.path().to_path_buf();
-    let mut w = Workspace::open_ewf(&orig);
+    let mut w = Workspace::open_ewf(&orig); // needs the project file (`kp`) of an EWF project: sheet kinds and plant names
     select_device(&mut w, 102);
     assert!(exec(&mut w, "mod.protect").ok);
     let n = w.doc.locked_set(102).len();

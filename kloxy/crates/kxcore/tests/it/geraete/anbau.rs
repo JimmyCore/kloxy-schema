@@ -41,7 +41,7 @@ fn card() -> DeviceType {
 }
 
 fn symbol(w: &Workspace, page: i64, tag: &str) -> ElementId {
-    let m = w.doc.session.as_ref().unwrap().model(page).unwrap();
+    let m = w.doc.model(page).unwrap();
     m.devices.iter().find(|d| d.tag() == tag).unwrap_or_else(|| panic!("{tag} on sheet {page}")).symbol
 }
 
@@ -51,6 +51,15 @@ fn views(w: &mut Workspace, page: i64, sym: ElementId) -> ViewsDetail {
 }
 
 fn open(tag: &str) -> (kxtest::Projekt, Workspace) {
+    open_with(tag, false)
+}
+
+/// As an EWF project: the check of the slots reads the project file.
+fn open_ewf(tag: &str) -> (kxtest::Projekt, Workspace) {
+    open_with(tag, true)
+}
+
+fn open_with(tag: &str, ewf: bool) -> (kxtest::Projekt, Workspace) {
     let p = kxtest::Projekt::mehrzweckhalle(tag);
     let firma = p.firma();
     kxcore::settings::update(&json!({ "paths": { "company_dir": firma.display().to_string() } })).unwrap();
@@ -58,7 +67,7 @@ fn open(tag: &str) -> (kxtest::Projekt, Workspace) {
     for t in [switch(), block(), card()] {
         cat.save_device_type(t, None, &Author("Test".into()), "neu").unwrap();
     }
-    let w = Workspace::open_ewf(p.path());
+    let w = if ewf { Workspace::open_ewf(p.path()) } else { Workspace::open(p.path()) }; // needs the EWF session, see `open_ewf`
     assert!(w.doc.is_open(), "{:?}", w.doc.error);
     (p, w)
 }
@@ -103,7 +112,7 @@ fn an_auxiliary_block_shows_its_contacts_under_the_switch_and_a_third_is_refused
 #[test]
 fn a_card_in_a_slot_the_carrier_lacks_is_said_and_found() {
     let _einst = kxcore::settings::SettingsHere::enter();
-    let (_p, mut w) = open("seat");
+    let (_p, mut w) = open_ewf("seat");
     let r2 = symbol(&w, 104, "-104R2");
     w.select_ids(104, [r2]);
     assert!(exec_arg(&mut w, "dev.type", Some("typ=EA8")).ok);

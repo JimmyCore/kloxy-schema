@@ -22,13 +22,13 @@ fn temp(tag: &str) -> PathBuf {
 
 fn open(tag: &str) -> (Workspace, kxtest::Projekt) {
     let proj = work_copy(tag);
-    let w = Workspace::open_ewf(proj.path());
+    let w = Workspace::open(proj.path());
     assert!(w.doc.is_open(), "{:?}", w.doc.error);
     (w, proj)
 }
 
 fn pages(w: &Workspace) -> Vec<i64> {
-    w.doc.session.as_ref().unwrap().page_list().iter().map(|p| p.0).collect()
+    w.doc.page_nums().into_iter().collect()
 }
 
 #[test]
@@ -90,7 +90,7 @@ fn the_five_csv_exports_and_the_others_are_written_for_excel() {
         assert!(t.lines().all(|l| !l.is_empty()) && t.contains("\r\n"));
     }
     // der Export ändert das Schema nicht; ein nicht schreibbares Ziel ist ein Fehler
-    assert!(!w.flags().can_undo && !w.doc.session.as_ref().unwrap().is_dirty());
+    assert!(!w.flags().can_undo && !w.doc.is_dirty());
     assert!(w.doc.eval_export_csv("adern", &out.join("kein-ordner").join("x.csv"), &src).is_err());
 }
 

@@ -7,7 +7,7 @@ use kxmodel::{ElementId, PlacementId};
 /// Working copy of Schema_A3; hold it as `_p`, dropping it removes the folder.
 fn sample_a3(tag: &str) -> (Workspace, kxtest::Projekt) {
     let p = kxtest::Projekt::schema_a3(&format!("follow-{tag}"));
-    let w = Workspace::open_ewf(p.path());
+    let w = Workspace::open_ewf(p.path()); // needs raw EWF objects and the session
     assert!(w.doc.session.is_some(), "{:?}", w.doc.error);
     (w, p)
 }
@@ -92,7 +92,7 @@ fn principle_symbol_linked_to_device_without_aks() {
     };
     // native: part symbol of -M1 (kind LGer), fields tag and place, no free texts
     {
-        let devs = w.doc.session.as_ref().unwrap().devices();
+        let devs = w.doc.devices();
         let p = devs.placement(sensor).unwrap();
         assert_eq!(p.master, Some(m1));
         assert_eq!((p.role, p.class, p.letter.as_str()), (kxmodel::Role::Linked, kxmodel::Class::Equipment, ""), "LGer");
@@ -133,12 +133,12 @@ fn principle_symbol_linked_to_device_without_aks() {
     let r = exec_arg(&mut w, "pr.link", Some("aktion=entfernen"));
     assert!(r.ok, "{}", r.message);
     w.follow_after();
-    assert_eq!(w.doc.session.as_ref().unwrap().devices().placement(sensor).unwrap().master, None);
+    assert_eq!(w.doc.devices().placement(sensor).unwrap().master, None);
     assert_eq!(field(&w, 50, sensor, "sKen").map(|f| f.1), Some(String::new()));
     assert!(texts(&w, 11, "/50.").is_empty(), "the reference at the device must go: {:?}", texts(&w, 11, "/"));
     assert!(w.undo());
     w.follow_after();
-    assert_eq!(w.doc.session.as_ref().unwrap().devices().placement(sensor).unwrap().master, Some(m1));
+    assert_eq!(w.doc.devices().placement(sensor).unwrap().master, Some(m1));
     assert_eq!(texts(&w, 11, "/50.").len(), 1);
 }
 
@@ -218,7 +218,7 @@ fn moved_contact_updates_mirror_in_same_undo_step() {
     w.follow_after();
     // a contact with a coil: a linked placement of a switching kind with a master
     let (page, sym, coil) = {
-        let devs = w.doc.session.as_ref().unwrap().devices();
+        let devs = w.doc.devices();
         let is_contact = |p: &kxmodel::PlacementInfo| matches!(p.class, kxmodel::Class::Switch | kxmodel::Class::Coil | kxmodel::Class::Protection);
         let c = devs.placements().iter().find(|p| p.role == kxmodel::Role::Linked && is_contact(p) && p.master.is_some()).expect("a contact in the sample");
         (c.page, c.id, c.master.unwrap())

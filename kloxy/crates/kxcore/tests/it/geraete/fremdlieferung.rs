@@ -10,17 +10,15 @@ fn parts_tags(w: &mut Workspace) -> Vec<String> {
 #[test]
 fn a_device_supplied_by_others_leaves_the_parts_list_and_undo_brings_it_back() {
     let _p = kxtest::Projekt::mehrzweckhalle("foreign");
-    let mut w = Workspace::open_ewf(_p.path());
+    let mut w = Workspace::open_ewf(_p.path()); // needs the project file (`kp`) of an EWF project: the foreign supply is stored there
     assert!(w.doc.is_open(), "{:?}", w.doc.error);
     // a device with an article, as the parts list shows it
     let (page, sym, tag) = {
-        let s = w.doc.session.as_ref().unwrap();
-        let devs = s.devices();
+        let devs = w.doc.devices();
         let x = devs.placements().iter().find(|x| x.role == kxmodel::Role::Main && !x.article.is_empty() && x.device.is_some()).expect("a device with an article");
         (x.page, x.id, devs.device(x.device.unwrap()).unwrap().tag.clone())
     };
-    w.doc.session.as_mut().unwrap().ensure_loaded(page).unwrap();
-    let symbol = w.doc.session.as_ref().unwrap().model(page).unwrap().devices.iter().find(|d| d.placement == Some(sym)).unwrap().symbol;
+    let symbol = w.doc.model(page).unwrap().devices.iter().find(|d| d.placement == Some(sym)).unwrap().symbol;
     w.select_ids(page, [symbol]);
     assert!(parts_tags(&mut w).iter().any(|t| t.contains(&tag)), "{tag} in the parts list");
 

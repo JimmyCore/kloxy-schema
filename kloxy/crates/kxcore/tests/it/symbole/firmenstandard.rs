@@ -9,7 +9,7 @@ fn work_copy(tag: &str) -> kxtest::Projekt {
 }
 
 fn all_bytes(w: &mut Workspace) -> Vec<Vec<u8>> {
-    let nums: Vec<i64> = w.doc.session.as_ref().unwrap().page_list().iter().map(|p| p.0).collect();
+    let nums: Vec<i64> = w.doc.page_nums().into_iter().collect();
     nums.into_iter().map(|n| w.doc.page_bytes(n).0).collect()
 }
 
@@ -20,7 +20,7 @@ fn company_standard_check_fix_and_edit() {
     std::fs::create_dir_all(&company).unwrap();
     let _firma = kxcore::projdata::CompanyDirHere::enter(&company);
     let proj = work_copy("std");
-    let mut w = Workspace::open_ewf(proj.path());
+    let mut w = Workspace::open_ewf(proj.path()); // needs the EWF session: the designation fix converts the tags of the sheet files
     assert!(w.doc.is_open(), "{:?}", w.doc.error);
 
     // ohne Standard: nichts zu prüfen

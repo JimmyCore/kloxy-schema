@@ -8,9 +8,7 @@ pub fn ev(kind: &str, page: i64, x: f64, y: f64) -> InputEv {
 
 /// Lower left corner of a 200 × 200 square of the sheet that nothing touches.
 pub fn free_spot(w: &mut Workspace, page: i64) -> kxmodel::P {
-    let s = w.doc.session.as_mut().unwrap();
-    s.ensure_loaded(page).unwrap();
-    let m = s.model(page).unwrap();
+    let m = w.doc.model(page).unwrap();
     let area = m.header.page_area().expect("page area");
     let boxes: Vec<kxmodel::Rect> =
         m.devices.iter().map(|d| d.id).chain(m.wires.iter().map(|x| x.id)).chain(m.shapes.iter().map(|x| x.id)).chain(m.texts.iter().map(|t| t.id)).filter_map(|id| m.extent(id)).collect();

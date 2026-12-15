@@ -175,7 +175,7 @@ fn drag_on_junction_dot() {
     w.input(ev("down", 6100.0, y + 100.0));
     w.input(ev("cancel", 0.0, 0.0));
     exec(&mut w, "tool.select");
-    let model = |w: &Workspace| w.doc.session.as_ref().unwrap().model(PAGE).unwrap();
+    let model = |w: &Workspace| w.doc.model(PAGE).unwrap();
     let dots = |w: &Workspace| -> Vec<P> { model(w).junctions.iter().map(|j| j.at).filter(|p| p[0] > 5990.0).collect() };
     eprintln!("P6 Punkte {:?}", dots(&w));
     let hv = w.input(ev("move", 6100.0, y)).hover;

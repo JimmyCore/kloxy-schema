@@ -57,9 +57,9 @@ fn connect_all_through_wire_joint() {
     let through = mine.iter().any(|l| (l[0] - top[0]).abs() < 0.01 && (l[2] - top[0]).abs() < 0.01 && l[1].min(l[3]) < jy && l[1].max(l[3]) > jy);
     eprintln!("Vorschlag läuft durch die Fuge: {through}");
     if through {
-        let dots0 = w.doc.session.as_ref().unwrap().model(PAGE).unwrap().junctions.len();
+        let dots0 = w.doc.model(PAGE).unwrap().junctions.len();
         assert!(exec(&mut w, "auto.accept").ok);
-        let m = w.doc.session.as_ref().unwrap().model(PAGE).unwrap();
+        let m = w.doc.model(PAGE).unwrap();
         let dot_at_joint = m.junctions.iter().any(|j| near(j.at, [top[0], jy], 0.01));
         let dots1 = m.junctions.len();
         eprintln!("Punkte vorher {dots0} nachher {dots1}; Verbindungspunkt an der Fuge: {dot_at_joint}");
@@ -111,7 +111,7 @@ fn connect_all_stacked_plain() {
     assert!(!mine.is_empty(), "Geräte übereinander bekommen eine Verbindung vorgeschlagen");
     // frame of the devices (with texts)
     let items = w.doc.page_items(PAGE);
-    let m = w.doc.session.as_ref().unwrap().model(PAGE).unwrap();
+    let m = w.doc.model(PAGE).unwrap();
     let fr = kxsdk::geom::device_frames(&m, &items);
     eprintln!("Rahmen am Probe-Ort: {:?}", fr.iter().filter(|f| f[0] > 5800.0 && f[1] > 5800.0).collect::<Vec<_>>());
 }
@@ -141,7 +141,7 @@ fn connect_all_proposes_a_branch_to_the_rail() {
     let before = lines(&w).len();
     assert!(exec(&mut w, "auto.accept").ok);
     assert!(lines(&w).len() > before, "Leitung gezogen");
-    let m = w.doc.session.as_ref().unwrap().model(PAGE).unwrap();
+    let m = w.doc.model(PAGE).unwrap();
     assert!(m.junctions.iter().any(|j| near(j.at, [top[0], rail_y], 0.01)), "junction dot on the rail");
 }
 
@@ -235,7 +235,7 @@ fn autoconnect_app_scenario_draws_visible_wire() {
     let r = exec(&mut w, "auto.accept");
     assert!(r.ok, "{}", r.message);
     let items = w.doc.page_items(PAGE);
-    let m = w.doc.session.as_ref().unwrap().model(PAGE).unwrap();
+    let m = w.doc.model(PAGE).unwrap();
     let n = items.iter().filter(|i| i.obj.and_then(|o| m.pos_of(o)).is_some_and(|o| o >= c0)).count();
     assert_eq!(n, 1, "the new wire must be in the drawing list");
 }

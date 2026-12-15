@@ -63,7 +63,7 @@ pub(super) fn built(tag: &str) -> (Workspace, kxtest::Projekt, kxcore::projdata:
 fn pair(tag: &str) -> (Workspace, Workspace, (kxtest::Projekt, kxcore::projdata::CompanyDirHere), String, i64) {
     let (mut ewf, p, firm, form, page, _) = built(tag);
     assert!(exec(&mut ewf, "file.tokloxy").ok);
-    let k = Workspace::open_ewf(&p.path().with_extension("kxs"));
+    let k = Workspace::open(&p.path().with_extension("kxs"));
     assert!(k.doc.kloxy.is_some(), "{:?}", k.doc.error);
     (ewf, k, (p, firm), form, page)
 }
@@ -250,7 +250,7 @@ fn a_station_is_drawn_the_same_on_both_stores_with_undo() {
     let (mut ewf, p, _firm, page, form) = open_sample("station");
     assert!(exec(&mut ewf, "file.save").ok);
     assert!(exec(&mut ewf, "file.tokloxy").ok);
-    let mut k = Workspace::open_ewf(&p.path().with_extension("kxs"));
+    let mut k = Workspace::open(&p.path().with_extension("kxs"));
     assert!(k.doc.kloxy.is_some(), "{:?}", k.doc.error);
     kxcore::plc::ensure_symbols_now(&mut k);
     let pages = [page, 990];

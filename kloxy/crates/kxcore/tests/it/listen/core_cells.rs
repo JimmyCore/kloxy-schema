@@ -23,9 +23,9 @@ fn findings(w: &mut Workspace) -> Vec<String> {
 fn a_core_typed_into_the_connection_list_runs_there_and_the_check_names_cores_used_twice_and_free() {
     let _einst = kxcore::settings::SettingsHere::enter();
     let p = kxtest::Projekt::mehrzweckhalle("core-cells");
-    let mut ewf = Workspace::open_ewf(p.path());
+    let mut ewf = Workspace::open_ewf(p.path()); // needs the EWF session: the converted project and its source are compared
     assert!(exec(&mut ewf, "file.tokloxy").ok);
-    let mut k = Workspace::open_ewf(&p.path().with_extension("kxs"));
+    let mut k = Workspace::open(&p.path().with_extension("kxs"));
     assert!(k.doc.kloxy.is_some(), "{:?}", k.doc.error);
 
     // a cable of three cores that is not drawn

@@ -311,7 +311,7 @@ fn finished_sessions_stay() {
 
 fn open_copy(tag: &str) -> (Workspace, kxtest::Projekt) {
     let proj = kxtest::Projekt::mehrzweckhalle(&format!("agents-{tag}"));
-    let mut w = Workspace::open_ewf(proj.path());
+    let mut w = Workspace::open(proj.path());
     w.ai.agents = Store::default();
     w.ai.store_path = None;
     (w, proj)
@@ -396,7 +396,7 @@ fn a_duplicate_of_the_checker_can_be_saved_and_project_agents_follow_save_as() {
     use kxagents::agents::Scope;
     let proj = work_copy("agents");
     let orig = proj.path().to_path_buf();
-    let mut w = Workspace::open_ewf(&orig);
+    let mut w = Workspace::open(&orig);
     w.ai.store_path = Some(temp("agents-store").join("agenten.json"));
     // the checker has no instruction (from an older save)
     let pruefer = w.ai.agents.agents.iter().position(|a| a.builtin.is_some()).unwrap();
@@ -415,7 +415,7 @@ fn a_duplicate_of_the_checker_can_be_saved_and_project_agents_follow_save_as() {
     let target = orig.parent().unwrap().join("AgentenKopie.ewf");
     let r = kxcore::exec_arg(&mut w, "file.saveas", Some(target.to_str().unwrap()));
     assert!(r.ok, "{}", r.message);
-    let new_key = target.to_string_lossy().to_string();
+    let new_key = w.doc.project_path().unwrap().to_string_lossy().to_string();
     assert_eq!(w.ai.agents.get(pid).unwrap().scope, Scope::Project(new_key.clone()));
     assert!(w.ai.agents.visible(Some(&new_key)).iter().any(|a| a.id == pid), "im neuen Schema sichtbar");
     assert!(!w.ai.agents.visible(Some(&key)).iter().any(|a| a.id == pid));

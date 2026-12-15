@@ -16,17 +16,17 @@ fn mehrzweckhalle(tag: &str) -> Workspace {
     let _ = std::fs::remove_dir_all(&dir);
     kxtest::copy_dir(&kxtest::mehrzweckhalle(), &dir.join("Mehrzweckhalle_Nord.ewf"));
     std::fs::copy(src.join("Mehrzweckhalle_Nord.kx.json"), dir.join("Mehrzweckhalle_Nord.kx.json")).unwrap();
-    let mut w = Workspace::open_ewf(&dir.join("Mehrzweckhalle_Nord.ewf"));
+    let mut w = Workspace::open(&dir.join("Mehrzweckhalle_Nord.ewf"));
     assert!(w.doc.is_open(), "{:?}", w.doc.error);
     w.ai.agents = Store::default();
     w.ai.store_path = None;
     w.ai.tasks_dir = None;
-    w.doc.session.as_mut().unwrap().ensure_loaded(PAGE).unwrap();
     w
 }
 
-fn model(w: &Workspace) -> std::sync::Arc<kxmodel::Sheet> {
-    w.doc.session.as_ref().unwrap().model(PAGE).unwrap()
+/// The sheet model; the id counter is left out because a refused step advances it.
+fn model(w: &Workspace) -> kxmodel::Sheet {
+    kxmodel::Sheet { next_id: Default::default(), ..(*w.doc.model(PAGE).unwrap()).clone() }
 }
 
 /// A device with a tag and a wire at one of its connections.

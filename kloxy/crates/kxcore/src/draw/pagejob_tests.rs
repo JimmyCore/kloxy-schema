@@ -15,7 +15,7 @@ fn open(tag: &str) -> Option<Workspace> {
     let dst = dir.join("Mehrzweckhalle_Nord.ewf");
     copy_dir(&src, &dst);
     let _ = std::fs::copy(src.with_extension("kx.json"), dst.with_extension("kx.json"));
-    Some(Workspace::open_ewf(&dst))
+    Some(Workspace::open_ewf(&dst)) // needs the EWF read copy of the session
 }
 
 fn copy_dir(src: &Path, dst: &Path) {
@@ -31,7 +31,7 @@ fn copy_dir(src: &Path, dst: &Path) {
 }
 
 fn pages(w: &Workspace) -> Vec<i64> {
-    w.doc.session.as_ref().unwrap().page_list().iter().map(|(n, _)| *n).collect()
+    w.doc.book_pages().iter().map(|(n, _)| *n).collect()
 }
 
 /// Ein Schaltplan-Blatt und, falls es eines gibt, ein Listenblatt (braucht Projektlisten und Symbolsuche).
