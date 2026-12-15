@@ -116,7 +116,7 @@ impl Document {
     /// The accepted AI proposal as one undo step; `project` is what the AI changed in the project file. What accepting
     /// still follows up (tags by path) belongs to the same step.
     pub(crate) fn accept_steps(&mut self, p: kxsdk::tools::Proposal, project: Vec<kxproject::Delta>) {
-        let mut steps = p.into_steps::<kxkxp::store::Project>();
+        let mut steps = p.into_steps();
         let frozen = self.tags_frozen();
         if let Some(k) = self.kloxy.as_mut() {
             let rule = k.folder.data.project.path_tags.clone().filter(|r| !frozen && !r.off);

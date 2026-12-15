@@ -47,7 +47,7 @@ impl Document {
         let proposal = self.proposal.current.as_mut().filter(|p| Some(p.session_id) == owner);
         let Some(k) = self.kloxy.as_ref() else { return };
         if let Some(p) = proposal {
-            p.record(&**mark, k);
+            p.record(mark, k);
         }
         if !k.since(mark).is_empty() {
             self.kloxy_changed();
@@ -68,7 +68,7 @@ impl Document {
     /// The elements the proposal's tools touched: sheet and id.
     pub(crate) fn proposal_touched(&self, p: &Proposal) -> Vec<(i64, ElementId)> {
         if self.kloxy.is_some() {
-            p.touched::<kxkxp::store::Project>()
+            p.touched()
         } else {
             Vec::new()
         }

@@ -36,7 +36,7 @@ use draw::*;
 use field::*;
 use pages::*;
 pub use pagesummary::{sheet_view, View};
-pub use proposal::{Gate, Keep, Keeps, Proposal};
+pub use proposal::{Gate, Proposal};
 pub use read::symbol_search;
 use read::*;
 use standard::*;
