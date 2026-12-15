@@ -62,7 +62,7 @@ impl Workspace {
 
     /// Runs `f` on the book of the open schematic and its plant model, either store, as one undo step; `page` is the sheet
     /// the step is for.
-    fn book_op(&mut self, page: i64, ok_msg: String, f: impl FnOnce(&mut dyn SyncStore, &mut PlantModel) -> Result<(), EditError>) -> Result<PageOut, String> {
+    pub(crate) fn book_op(&mut self, page: i64, ok_msg: String, f: impl FnOnce(&mut dyn SyncStore, &mut PlantModel) -> Result<(), EditError>) -> Result<PageOut, String> {
         if !self.doc.is_open() {
             return Err("Kein Schema geöffnet.".into());
         }

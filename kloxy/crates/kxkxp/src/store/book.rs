@@ -569,7 +569,7 @@ mod tests {
 
     fn sheet(title: &str, index: &str, created: &str, fields: &[(&str, &str)]) -> SheetFile {
         let items: Vec<Item> =
-            fields.iter().enumerate().map(|(i, (k, t))| Item::Form { id: i as u32 + 1, form: FormKind::Field((*k).into()), part: None, text: Some((*t).into()), outline: None }).collect();
+            fields.iter().enumerate().map(|(i, (k, t))| Item::Form { id: i as u32 + 1, form: FormKind::Field((*k).into()), part: None, text: Some((*t).into()), outline: None, look: None }).collect();
         let header = Header { number: "7".into(), format: "A3".into(), paper: [0.0; 4], frame: [0.0; 4], paths: [0.0; 4], zero: [0.0, 0.0], grid_pt: 10.0 };
         let head = SheetHead {
             id: 1,

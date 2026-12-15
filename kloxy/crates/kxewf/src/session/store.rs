@@ -755,6 +755,12 @@ impl Store for Session {
                     o.set_field_key(&key.code());
                 }
             }
+            Edit::AddFormField { key, rect, size, .. } => {
+                self.add_field(num, &key.code(), *rect, *size).ok_or(EditError::NoSheet(sheet))?;
+            }
+            Edit::SetPathGrid { first, count, .. } => {
+                self.set_path_grid(num, *first, *count).map_err(|e| EditError::Refused(e.to_string()))?;
+            }
             Edit::AddFields { view, fields, .. } => {
                 self.all_there(num, &[*view])?;
                 let sub = self.placement_of_part(num, sheet, *view)?;

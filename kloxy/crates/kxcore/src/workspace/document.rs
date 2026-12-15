@@ -15,6 +15,12 @@ use std::sync::Arc;
 /// A sheet as the project-wide checks read it: id, number and model.
 pub type SheetModel = (kxmodel::SheetId, i64, Arc<kxmodel::Sheet>);
 
+/// A form file open in the form editor: where it is, and what it was read as.
+pub struct FormLink {
+    pub path: PathBuf,
+    pub read: kxadapter::ewf::FormRead,
+}
+
 #[derive(Default)]
 pub struct Document {
     /// the open EWF project; `None` on a kloxy project
@@ -24,6 +30,8 @@ pub struct Document {
     pub path: Option<PathBuf>,
     /// the EWF project the open kloxy project is the twin of (saving writes it back)
     pub twin: Option<super::twin::TwinLink>,
+    /// the form file the open kloxy project is the form of (saving writes it back)
+    pub form_file: Option<FormLink>,
     /// what the user should read when the document opened (`WorkspaceInfo::notice`)
     pub open_notice: Option<String>,
     pub open_ms: f64,

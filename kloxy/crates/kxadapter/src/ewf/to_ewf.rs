@@ -706,3 +706,53 @@ pub fn folder_to_ewf(folder: &mut Folder, template: &Path, form: &Path, target: 
     }
     to_ewf(&folder.data, &sheets, template, form, target)
 }
+
+/// What writing the items of a form did: the session they went into, the ids each item made, in order, and what got
+/// lost.
+pub(super) struct FormItems {
+    pub s: Session,
+    pub made: Vec<Vec<ElementId>>,
+    pub notes: Vec<String>,
+}
+
+/// Writes `items` one by one into page `num` of `s`, a form file being written: lines, shapes and texts as on a sheet,
+/// the fields and logos of the form as such.
+pub(super) fn write_form_items(s: Session, data: &ProjectData, num: i64, items: &[&Item]) -> Result<FormItems, String> {
+    let mut lost = Losses::default();
+    let defs = definitions(&data.symbols, &mut lost);
+    let mut b = Builder {
+        s,
+        register: Register::of(data),
+        defs,
+        links: Vec::new(),
+        lost,
+        elements: 0,
+        devices: 0,
+        used: Default::default(),
+        placed: HashMap::new(),
+        channels: Vec::new(),
+        housings: HashSet::new(),
+    };
+    let sheet = b.s.sheet_id(num).ok_or("Das Formular ist nicht geladen.")?;
+    let mut made = Vec::new();
+    for item in items {
+        let from = b.s.next_id(num);
+        match item {
+            Item::Form { part: None, form: file::FormKind::Field(key), outline: Some(r), look, .. } => {
+                let size = look.as_ref().map(|l| l.size_pt).unwrap_or(9.0);
+                if let (Some(id), Some(l)) = (b.s.add_field(num, key, *r, size), look) {
+                    b.restyle_text(num, sheet, id, l);
+                }
+            }
+            Item::Form { part: None, form: file::FormKind::Logo, outline: Some(r), .. } => {
+                b.s.add_logo(num, *r);
+            }
+            _ => {
+                b.item(num, sheet, item);
+            }
+        }
+        made.push(b.s.added_since(num, from));
+    }
+    let notes = b.lost.0.iter().map(|(what, n)| format!("{n} × {what}")).collect();
+    Ok(FormItems { s: b.s, made, notes })
+}

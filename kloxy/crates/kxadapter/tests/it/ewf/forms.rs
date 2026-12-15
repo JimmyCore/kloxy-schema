@@ -39,3 +39,62 @@ fn list_areas_set_in_the_kloxy_project_are_what_its_form_says() {
         assert_eq!(Book::form(&k, id).unwrap().list_areas, vec![area]);
     }
 }
+
+/// Every form kloxy makes, written to a scratch folder.
+fn preset_forms(dir: &std::path::Path) -> Vec<std::path::PathBuf> {
+    use kxsdk::standard::forms::{bytes, Division, FormSpec, TitleStyle};
+    std::fs::create_dir_all(dir).unwrap();
+    let mut out = Vec::new();
+    for title in TitleStyle::ALL {
+        for division in [Division::Eight, Division::Ten] {
+            let spec = FormSpec { title, division };
+            let path = dir.join(spec.file_name());
+            std::fs::write(&path, bytes(spec)).unwrap();
+            out.push(path);
+        }
+    }
+    out
+}
+
+#[test]
+fn a_form_file_reads_as_a_free_sheet_and_writes_back_byte_exact_when_unchanged() {
+    let p = kxtest::Projekt::mehrzweckhalle("adapter-form-read");
+    for path in preset_forms(&p.dir().join("Formulare")) {
+        let read = kxadapter::ewf::read_form(&path).expect("the form reads");
+        let sheet = read.sheet().expect("one sheet");
+        let fields = sheet.items.iter().filter(|i| matches!(i, kxkxp::file::Item::Form { form: kxkxp::file::FormKind::Field(_), part: None, look: Some(_), .. })).count();
+        assert!(fields > 10, "{}: the fields are form items with their look ({fields})", path.display());
+        assert!(sheet.items.iter().any(|i| matches!(i, kxkxp::file::Item::Line { .. })), "the lines are free lines");
+        assert!(!sheet.items.iter().any(|i| matches!(i, kxkxp::file::Item::Other { .. })), "{}: nothing without a type", path.display());
+        let before = std::fs::read(&path).unwrap();
+        assert!(kxadapter::ewf::write_form(&path, &read, sheet).unwrap().is_empty());
+        assert_eq!(std::fs::read(&path).unwrap(), before, "unchanged, the file keeps its bytes");
+    }
+}
+
+#[test]
+fn a_new_field_is_written_locked_and_the_kept_parts_keep_their_bytes() {
+    use kxkxp::file::{FormKind, Item};
+    let p = kxtest::Projekt::mehrzweckhalle("adapter-form-write");
+    let path = preset_forms(&p.dir().join("Formulare")).remove(0);
+    let read = kxadapter::ewf::read_form(&path).unwrap();
+    let mut sheet = read.sheet().unwrap().clone();
+    let look = sheet.items.iter().find_map(|i| if let Item::Form { look: Some(l), .. } = i { Some(l.clone()) } else { None });
+    let id = sheet.head.next_id;
+    sheet.head.next_id += 1;
+    sheet.items.push(Item::Form { id, form: FormKind::Field("kx:project.number".into()), part: None, text: None, outline: Some([100.0, 100.0, 300.0, 114.0]), look });
+    sheet.head.order.push(id);
+    let before = kxewf::doc::Doc::parse(&std::fs::read(&path).unwrap()).unwrap();
+    assert!(kxadapter::ewf::write_form(&path, &read, &sheet).unwrap().is_empty(), "nothing lost");
+    let after = kxewf::doc::Doc::parse(&std::fs::read(&path).unwrap()).unwrap();
+    assert_eq!(after.objects.len(), before.objects.len() + 1);
+    assert!(after.objects.iter().all(|o| o.is_locked()), "a form file holds locked parts");
+    for (a, b) in before.objects.iter().zip(&after.objects) {
+        assert_eq!(a.rec, b.rec, "a kept part keeps its record");
+    }
+    let new = after.objects.last().unwrap();
+    assert_eq!(new.raw_get("kind").as_deref().map(str::trim), Some("kx:project.number"));
+    // read again, the field is a field of the form
+    let again = kxadapter::ewf::read_form(&path).unwrap();
+    assert!(again.sheet().unwrap().items.iter().any(|i| matches!(i, Item::Form { form: FormKind::Field(k), .. } if k == "kx:project.number")));
+}

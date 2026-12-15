@@ -62,7 +62,7 @@ pub const COMMANDS: &[CommandSpec] = &[
     CommandSpec::page("tool.place.article").inner().kloxy(),
     CommandSpec::page("tool.feeder").kloxy(),
     CommandSpec::page("tool.text").kloxy(),
-    CommandSpec::page("tool.field"),
+    CommandSpec::page("tool.field").kloxy(),
     CommandSpec::page("tool.text.commit").inner().kloxy(),
     CommandSpec::page("tool.terminal").kloxy(),
     CommandSpec::page("tool.multi").kloxy(),

@@ -1766,7 +1766,7 @@
           },
           {
             "additionalProperties": false,
-            "description": "a part of the form (frame, title block)",
+            "description": "a part of the form (frame, title block). Without `part` it belongs to the sheet itself: a field or logo of a form being edited, free like the other parts and drawn from `outline` and `look`.",
             "properties": {
               "form": {
                 "$ref": "#/definitions/FormKind"
@@ -1775,6 +1775,17 @@
                 "format": "uint32",
                 "minimum": 0.0,
                 "type": "integer"
+              },
+              "look": {
+                "anyOf": [
+                  {
+                    "$ref": "#/definitions/TextLook"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "how a field of a form being edited sets its text"
               },
               "outline": {
                 "items": {
@@ -5200,7 +5211,7 @@
           },
           {
             "additionalProperties": false,
-            "description": "a part of the form (frame, title block)",
+            "description": "a part of the form (frame, title block). Without `part` it belongs to the sheet itself: a field or logo of a form being edited, free like the other parts and drawn from `outline` and `look`.",
             "properties": {
               "form": {
                 "$ref": "#/definitions/FormKind"
@@ -5209,6 +5220,17 @@
                 "format": "uint32",
                 "minimum": 0.0,
                 "type": "integer"
+              },
+              "look": {
+                "anyOf": [
+                  {
+                    "$ref": "#/definitions/TextLook"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "how a field of a form being edited sets its text"
               },
               "outline": {
                 "items": {
@@ -12388,7 +12410,7 @@
       },
       {
         "additionalProperties": false,
-        "description": "a part of the form (frame, title block)",
+        "description": "a part of the form (frame, title block). Without `part` it belongs to the sheet itself: a field or logo of a form being edited, free like the other parts and drawn from `outline` and `look`.",
         "properties": {
           "form": {
             "$ref": "#/definitions/FormKind"
@@ -12397,6 +12419,17 @@
             "format": "uint32",
             "minimum": 0.0,
             "type": "integer"
+          },
+          "look": {
+            "anyOf": [
+              {
+                "$ref": "#/definitions/TextLook"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "how a field of a form being edited sets its text"
           },
           "outline": {
             "items": {

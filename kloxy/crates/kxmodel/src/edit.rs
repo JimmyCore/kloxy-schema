@@ -371,6 +371,13 @@ pub enum Edit {
     /// What the data field `field` of the form shows on this sheet (a value of the field catalog, a fact of the book,
     /// or a field the person fills in). Its text follows when the fields are filled next.
     FieldKey { sheet: SheetId, field: ElementId, key: crate::form::FieldKey },
+    /// Puts a data field showing `key` into the box `rect` (x0, y0, x1, y1) in text size `size`. On a form being edited
+    /// it is free like the other parts; on a sheet it belongs to the form.
+    AddFormField { sheet: SheetId, key: crate::form::FieldKey, rect: [f64; 4], size: f64 },
+    /// Lays out `count` paths numbered from `first` (0 or 1) over the width of the frame: the path grid of the sheet,
+    /// and the strip that shows it where there is one (found by its `Pge_path` fields and the numbers of the old paths):
+    /// its dividers, fields and numbers are drawn anew in the look of the old ones. 1 to 40 paths.
+    SetPathGrid { sheet: SheetId, first: i64, count: i64 },
 }
 
 /// A text field to add to a symbol: which one (tag, location, article or numbered text 1 to 3), where and how big.
@@ -422,7 +429,9 @@ impl Edit {
             | Edit::SetConductorColor { sheet, .. }
             | Edit::LinkChannel { sheet, .. }
             | Edit::SeatChannel { sheet, .. }
-            | Edit::FieldKey { sheet, .. } => *sheet,
+            | Edit::FieldKey { sheet, .. }
+            | Edit::AddFormField { sheet, .. }
+            | Edit::SetPathGrid { sheet, .. } => *sheet,
         }
     }
 }
@@ -722,6 +731,8 @@ mod tests {
             Edit::UnlinkPrinciple { sheet: s, view: e },
             Edit::AddFields { sheet: s, view: e, fields: vec![NewField { field: Field::Tag, at: [0.0, 0.0], size: 9.0 }] },
             Edit::FieldKey { sheet: s, field: e, key: crate::form::FieldKey::Free },
+            Edit::AddFormField { sheet: s, key: crate::form::FieldKey::Free, rect: [0.0, 0.0, 60.0, 12.0], size: 12.0 },
+            Edit::SetPathGrid { sheet: s, first: 1, count: 8 },
         ];
         assert!(all.iter().all(|x| x.sheet() == s));
     }
