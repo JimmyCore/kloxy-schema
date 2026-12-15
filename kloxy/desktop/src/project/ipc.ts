@@ -60,7 +60,30 @@ export interface CompanyProfile {
   logo_image: string | null;
   form: string | null;
   auto_apply: boolean;
+  sheet_types?: SheetTypeRule[];
   [rest: string]: unknown;
+}
+
+export type SheetType =
+  | "cover"
+  | "contents"
+  | "revisions"
+  | "legend"
+  | "overview"
+  | "circuit"
+  | "principle"
+  | "cabinet"
+  | "plc_overview"
+  | "terminal_plan"
+  | "cable_plan"
+  | "parts_list"
+  | "list";
+
+/** The form and document kind class a type of sheet takes; empty values take the defaults. */
+export interface SheetTypeRule {
+  sheet: SheetType;
+  form?: string | null;
+  dcc?: string;
 }
 
 export interface CompanyInfo {
@@ -71,6 +94,8 @@ export interface CompanyInfo {
   forms: FormInfo[];
   macros: string[];
   header_names: string[];
+  /** type, name, usual document kind class */
+  sheet_types: [SheetType, string, string][];
 }
 
 // ---------------------------------------------------------------- Übersetzen
@@ -272,8 +297,25 @@ export interface CellSet {
   tag?: RowRef["tag"];
   /** the wire pieces of a connection and their sheet; its core is written through them */
   wires?: number[];
+  /** the objects of the project file the row shows; their fields are written there */
+  objects?: string[];
   page?: number;
 }
+/** One field of a project article or data point; set like a cell of a list. `choices` empty: free text. */
+export interface ObjectField {
+  field: ListField;
+  label: string;
+  value: string;
+  choices: string[];
+}
+
+/** The properties of a project article or data point. */
+export interface ObjectForm {
+  object: string;
+  title: string;
+  fields: ObjectField[];
+}
+
 /** A cell that could not be set: its index among the cells sent, and why. */
 export interface CellRefusal {
   index: number;
@@ -286,8 +328,15 @@ export interface NewRow {
   plant?: string;
   place?: string;
   page?: number;
+  /** a project article: its article number */
+  article?: string;
+  /** a data point: the aggregate (`PU001`) and the AKS function letter */
+  aggregate?: string;
+  function?: PointFunction;
 }
-export type RowsSetOut = Stamp & { message: string; cable: number | null; changed: number[] };
+/** The AKS function of a data point (as `kxproject::PointFunction`). */
+export type PointFunction = "A" | "B" | "R" | "S" | "X" | "Y";
+export type RowsSetOut = Stamp & { message: string; cable: number | null; object: string | null; changed: number[] };
 /** What deleting a row touches: the cable symbols and cores that show it, by location. */
 export interface RowTouch {
   tag: string;
@@ -304,6 +353,7 @@ export const proj = {
   create: () => invoke<CommandOut>("project_create"),
   addTo: (file: string) => invoke<CommandOut>("project_add_to", { file }),
   resolve: (fact: Fact, choice: Choice) => invoke<CommandOut>("project_resolve", { fact, choice }),
+  ownResolve: (key: string, choice: Choice) => invoke<CommandOut>("project_own_resolve", { key, choice }),
   parties: () => invoke<PartyRow[]>("project_parties"),
   structure: () => invoke<StructureOut>("project_structure"),
   spaceSet: (id: string | null, space: SpaceIn) => invoke<CommandOut>("project_space_set", { id, space }),
@@ -375,7 +425,7 @@ export const proj = {
   revRecover: () => invoke<RevOut>("rev_recover"),
   revAdvance: () => invoke<RevOut>("rev_advance"),
   revRefresh: () => invoke<RevOut>("rev_refresh"),
-  revRelease: () => invoke<RevOut>("rev_release"),
+  revRelease: (reason?: string) => invoke<RevOut>("rev_release", { reason }),
   revWriteFields: (includeOpen: boolean) => invoke<RevOut>("rev_write_fields", { includeOpen }),
   revAddManual: (page: number, text: string) => invoke<RevOut>("rev_add_manual", { page, text }),
   revEdit: (id: string, edit: { title?: string; date?: string; author?: string; entries?: ChangeRec[] }) => invoke<RevOut>("rev_edit", { id, edit }),
@@ -398,6 +448,7 @@ export const proj = {
   /** The cable core of the conductors of wire pieces (`-W1:3`, empty: none); one undo step. */
   wireSetCore: (page: number, ids: number[], value: string) => invoke<ListSetOut>("wire_set_core", { page, ids, value }),
   listRowAdd: (kind: string, row: NewRow) => invoke<RowsSetOut>("list_row_add", { kind, row }),
+  objectForm: (object: string) => invoke<ObjectForm>("project_object_form", { object }),
   listRowsTouch: (kind: string, refs: RowRef[]) => invoke<RowTouch[]>("list_rows_touch", { kind, refs }),
   listRowsDelete: (kind: string, refs: RowRef[]) => invoke<RowsSetOut>("list_rows_delete", { kind, refs }),
   /** Renames the cable of a row; every view follows (one undo step). */

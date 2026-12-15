@@ -7,11 +7,14 @@ import { Choose } from "./dialogs/Choose";
 import { close, Modal, PathPick, Row } from "./dialogs/common";
 import { EditText } from "./dialogs/EditText";
 import { FormDialog } from "./dialogs/FormDialog";
+import { FieldNew, FormAreas, FormNew, FormPaths } from "./dialogs/FormDialogs";
+import { Gate } from "./dialogs/Gate";
 import { InsertPage } from "./dialogs/InsertPage";
 import { MovePage } from "./dialogs/MovePage";
 import { NewProject } from "./dialogs/NewProject";
 import { NewText } from "./dialogs/NewText";
 import { RemovePage } from "./dialogs/RemovePage";
+import { SetForm } from "./dialogs/SetForm";
 import { Unsaved } from "./dialogs/Unsaved";
 import { parsePages } from "./pageDialogsLogic";
 import { NewSheet, SaveTemplate } from "./TemplateDialogs";
@@ -25,6 +28,11 @@ export function PageDialogs() {
     case "template-save": return <SaveTemplate />;
     case "page-move": return <MovePage />;
     case "page-remove": return <RemovePage />;
+    case "page-form": return <SetForm />;
+    case "field-new": return <FieldNew />;
+    case "form-new": return <FormNew />;
+    case "form-paths": return <FormPaths />;
+    case "form-areas": return <FormAreas />;
     case "page-insert": return <InsertPage />;
     case "project-new": return <NewProject />;
     case "text-new": return <NewText />;
@@ -32,6 +40,7 @@ export function PageDialogs() {
     case "unsaved": return <Unsaved />;
     case "choose": return <Choose />;
     case "form": return <FormDialog />;
+    case "gate": return <Gate />;
     default: return null;
   }
 }

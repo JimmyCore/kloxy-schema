@@ -1,4 +1,4 @@
-//! Edits on either store: an operation runs as one undo step on the EWF session or on the kloxy project.
+//! Edits on the open project: an operation runs as one undo step.
 
 use super::{Document, Workspace};
 use kxmodel::edit::{Book, EditError, History, Schematic, Store, Undo};
@@ -13,6 +13,8 @@ pub(crate) struct KloxySteps {
     pub(super) dirty: bool,
     /// the changes of the project file that belong to a step, by its number
     pub(super) project: std::collections::HashMap<u64, Vec<kxproject::Delta>>,
+    /// the project file a step made, by the number of the step
+    pub(super) created: std::collections::HashMap<u64, std::path::PathBuf>,
 }
 
 impl KloxySteps {
@@ -20,6 +22,7 @@ impl KloxySteps {
     pub(super) fn forget_redo(&mut self) {
         for (id, _) in self.redo.drain(..) {
             self.project.remove(&id);
+            self.created.remove(&id);
         }
     }
 }
@@ -31,23 +34,19 @@ pub struct Edited<T> {
 }
 
 impl Document {
-    /// Is there a step to undo, on either store?
+    /// Is there a step to undo?
     pub fn can_undo(&self) -> bool {
-        !self.undo.is_empty() || !self.kloxy_steps.undo.is_empty()
+        !self.kloxy_steps.undo.is_empty()
     }
 
-    /// Is there a step to redo, on either store?
+    /// Is there a step to redo?
     pub fn can_redo(&self) -> bool {
-        !self.redo.is_empty() || !self.kloxy_steps.redo.is_empty()
+        !self.kloxy_steps.redo.is_empty()
     }
 
-    /// Has the open schematic changed since it was opened or saved? A change of the project records alone counts, on
-    /// either store.
+    /// Has the open schematic changed since it was opened or saved? A change of the project records alone counts.
     pub fn is_dirty(&self) -> bool {
-        match &self.session {
-            Some(s) => s.is_dirty() || self.records_unsaved(),
-            None => self.kloxy_steps.dirty,
-        }
+        self.kloxy_steps.dirty
     }
 
     /// Number of the top undo step of a kloxy project, 0 without one.
@@ -66,6 +65,12 @@ impl Document {
         if self.kloxy.is_some() && self.kloxy_mark() == step {
             self.kloxy_steps.dirty = unsaved;
         }
+    }
+
+    /// The top step made the project file `file`; a new change, so the redo steps go.
+    pub(crate) fn kloxy_steps_created(&mut self, step: u64, file: &std::path::Path) {
+        self.kloxy_steps.forget_redo();
+        self.kloxy_steps.created.insert(step, file.to_path_buf());
     }
 
     /// Forgets the step an undo just put on the redo list of a kloxy project.
@@ -94,23 +99,18 @@ impl Document {
     /// The kloxy project was written (saving, saving as): nothing is unsaved.
     pub(super) fn kloxy_saved(&mut self) {
         self.kloxy_steps.dirty = false;
+        self.delete_project_files_gone();
         self.gen += 1;
     }
 
     /// Runs `f` on the open schematic as one undo step for page `page`. A refused edit, or one that changed nothing,
-    /// leaves no step; a refused edit on kloxy is taken back whole. On kloxy tagging by path follows in the same step.
+    /// leaves no step; a refused edit is taken back whole. Tagging by path follows in the same step.
     pub fn edit<T>(&mut self, page: i64, f: impl FnOnce(&mut dyn Schematic) -> Result<T, EditError>) -> Result<Edited<T>, EditError> {
         self.edit_joined(page, false, f)
     }
 
     /// [`Document::edit`]; with `join` the edit becomes part of the last undo step (a key held down).
     pub fn edit_joined<T>(&mut self, page: i64, join: bool, f: impl FnOnce(&mut dyn Schematic) -> Result<T, EditError>) -> Result<Edited<T>, EditError> {
-        if self.session.is_some() {
-            return self.edit_ewf(page, join, |s| f(s));
-        }
-        if self.kloxy.is_none() {
-            return Err(EditError::Refused("Kein Schema geöffnet.".into()));
-        }
         self.edit_kloxy(page, join, |k| f(k))
     }
 
@@ -120,23 +120,9 @@ impl Document {
     }
 
     /// [`Document::edit_sync`] with the plant model too, and `join` as in [`Document::edit_joined`]. The model stays
-    /// changed only if the edit is not refused; on kloxy it is part of the undo step.
+    /// changed only if the edit is not refused; it is part of the undo step.
     pub fn edit_plant<T>(&mut self, page: i64, join: bool, f: impl FnOnce(&mut dyn kxsdk::sync::SyncStore, &mut kxmodel::PlantModel) -> Result<T, EditError>) -> Result<Edited<T>, EditError> {
         let mut plant = self.plant_model().cloned().unwrap_or_default();
-        if self.session.is_some() {
-            let done = self.edit_ewf(page, join, |s| f(s, &mut plant));
-            if done.is_ok() && self.plant_model() != Some(&plant) {
-                // undo and redo take the model along: its state before is kept with the step
-                self.mark_side();
-                if let Some(kp) = self.kp.as_mut() {
-                    kp.plant = plant;
-                }
-            }
-            return done;
-        }
-        if self.kloxy.is_none() {
-            return Err(EditError::Refused("Kein Schema geöffnet.".into()));
-        }
         self.edit_kloxy(page, join, |k| {
             let value = f(k, &mut plant)?;
             k.set_plant(plant);
@@ -145,28 +131,12 @@ impl Document {
     }
 
     /// [`Document::edit`] for the sheets a list was written to: the closure gets the sheets of the last run (`key`) and
-    /// gives the sheets it used, which are kept as the new run. The marks are part of the step on either store (the sidecar
-    /// of an EWF project, the project record of a kloxy project).
+    /// gives the sheets it used, which are kept as the new run. The marks are part of the step (the project record).
     pub fn edit_tables(
         &mut self,
         key: &str,
         f: impl FnOnce(&mut dyn kxmodel::edit::Schematic, &[kxmodel::SheetId]) -> Result<Vec<kxmodel::SheetId>, EditError>,
     ) -> Result<Edited<Vec<i64>>, EditError> {
-        if self.session.is_some() {
-            let numbers = self.kp.as_ref().and_then(|k| k.table_pages.get(key).cloned()).unwrap_or_default();
-            let ids: Vec<kxmodel::SheetId> = numbers.iter().filter_map(|n| self.session.as_ref().and_then(|s| s.sheet_id(*n))).collect();
-            let done = self.edit_ewf(0, false, |s| f(s, &ids).map(|used| kxdocs::lists::numbers_of(s, &used)))?;
-            if self.kp.as_ref().is_some_and(|k| k.table_pages.get(key) != Some(&done.value)) {
-                self.mark_side();
-                if let Some(kp) = self.kp.as_mut() {
-                    kp.table_pages.insert(key.to_string(), done.value.clone());
-                }
-            }
-            return Ok(done);
-        }
-        if self.kloxy.is_none() {
-            return Err(EditError::Refused("Kein Schema geöffnet.".into()));
-        }
         self.edit_kloxy(0, false, |k| {
             let ids = k.table_sheets(key);
             let used = f(k, &ids)?;
@@ -179,7 +149,8 @@ impl Document {
     pub fn edit_kloxy<T>(&mut self, page: i64, join: bool, f: impl FnOnce(&mut kxkxp::store::Project) -> Result<T, EditError>) -> Result<Edited<T>, EditError> {
         self.ensure_follow_base();
         let frozen = self.tags_frozen();
-        let k = self.kloxy.as_mut().ok_or_else(|| EditError::Refused(crate::commands::EWF_ONLY.into()))?;
+        let keep = std::mem::take(&mut self.keep_tags);
+        let k = self.kloxy.as_mut().ok_or_else(|| EditError::Refused("Kein Schema geöffnet.".into()))?;
         // the joined step is taken back for the mark and brought again: the new step holds both
         let joined = if join { self.kloxy_steps.undo.pop() } else { None };
         if let Some((_, prev)) = &joined {
@@ -195,6 +166,9 @@ impl Document {
         let was = sheet.and_then(|id| k.sheet(id));
         // the rule as the edit leaves it (an edit may mark a tag as fixed)
         let mut renamed = Vec::new();
+        for number in keep {
+            k.set_tag_fixed(kxmodel::DeviceId::from_i64(number), true);
+        }
         let done = f(k)
             .and_then(|value| {
                 let rule = k.folder.data.project.path_tags.clone().filter(|r| !frozen && !r.off);
@@ -238,44 +212,6 @@ impl Document {
             }
         }
     }
-
-    /// [`Document::edit`] on the EWF session: the step is a checkpoint (none when `join`), what changed is what the
-    /// transaction saw on the sheet; a change of the project file alone (a link in the register) counts as one. A
-    /// refused edit is taken back whole, as on kloxy.
-    fn edit_ewf<T>(&mut self, page: i64, join: bool, f: impl FnOnce(&mut kxewf::session::Session) -> Result<T, EditError>) -> Result<Edited<T>, EditError> {
-        if !join {
-            self.checkpoint();
-        }
-        let Some(s) = self.session.as_mut() else { return Err(EditError::Refused("Kein Schema geöffnet.".into())) };
-        let tx = s.begin();
-        let done = f(s);
-        if done.is_err() {
-            tx.rollback(s);
-            if !join {
-                self.drop_checkpoint();
-            }
-            return done.map(|value| Edited { value, changed: 0 });
-        }
-        let changed = match tx.page_ops(s, page).len() {
-            0 if !tx.delta(s).is_empty() => 1,
-            n => n,
-        };
-        match done {
-            Ok(value) if changed > 0 => {
-                if join {
-                    self.joins += 1;
-                }
-                self.touch(page);
-                Ok(Edited { value, changed })
-            }
-            done => {
-                if !join {
-                    self.drop_checkpoint();
-                }
-                done.map(|value| Edited { value, changed })
-            }
-        }
-    }
 }
 
 /// Tagging by path after an edit on a kloxy project, when the project has the rule.
@@ -294,6 +230,32 @@ fn kloxy_rules(k: &kxkxp::store::Project, page: i64, sheet: Option<kxmodel::Shee
 }
 
 impl Workspace {
+    /// Runs `f` and takes back everything it did to the kloxy project, as if it never happened: no undo step, no redo step
+    /// lost, nothing unsaved. What `f` returns stays, so a change can be looked at before it is made.
+    pub(crate) fn trial<T>(&mut self, f: impl FnOnce(&mut Workspace) -> T) -> T {
+        let steps = std::mem::take(&mut self.doc.kloxy_steps);
+        let renames = self.doc.follow.tag_renames.len();
+        let value = f(self);
+        if let Some(k) = self.doc.kloxy.as_mut() {
+            while let Some((_, step)) = self.doc.kloxy_steps.undo.pop() {
+                step.revert(k);
+            }
+        }
+        self.doc.kloxy_steps = steps;
+        self.doc.follow.tag_renames.truncate(renames);
+        self.doc.touch_all();
+        value
+    }
+
+    /// Runs `f` so that the tags of `numbers` (devices and cables) stay as they are: the edit it makes marks them as fixed
+    /// first, in the same undo step.
+    pub(crate) fn keeping_tags<T>(&mut self, numbers: Vec<i64>, f: impl FnOnce(&mut Workspace) -> T) -> T {
+        self.doc.keep_tags = numbers;
+        let value = f(self);
+        self.doc.keep_tags.clear();
+        value
+    }
+
     /// Undo (`back`) or redo of the last step on a kloxy project.
     pub(super) fn kloxy_step(&mut self, back: bool) -> bool {
         let Some(k) = self.doc.kloxy.as_mut() else { return false };
@@ -305,11 +267,16 @@ impl Workspace {
         } else {
             step.1.apply(k);
         }
+        self.doc.step_note = kxmodel::op::summary(&step.1.changes());
         let project = steps.project.get(&step.0).cloned().unwrap_or_default();
+        let made = steps.created.get(&step.0).cloned();
         to.push(step);
         steps.dirty = true;
         // the changes of the project file go and come with the step
         self.doc.merge_project(&project, !back);
+        if let Some(file) = made {
+            self.doc.project_created_step(&file, back);
+        }
         self.doc.navs += 1;
         self.view.clear_selection();
         self.doc.touch_all();

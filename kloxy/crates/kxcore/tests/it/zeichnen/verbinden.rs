@@ -57,9 +57,9 @@ fn connect_all_through_wire_joint() {
     let through = mine.iter().any(|l| (l[0] - top[0]).abs() < 0.01 && (l[2] - top[0]).abs() < 0.01 && l[1].min(l[3]) < jy && l[1].max(l[3]) > jy);
     eprintln!("Vorschlag läuft durch die Fuge: {through}");
     if through {
-        let dots0 = w.doc.session.as_ref().unwrap().model(PAGE).unwrap().junctions.len();
+        let dots0 = w.doc.model(PAGE).unwrap().junctions.len();
         assert!(exec(&mut w, "auto.accept").ok);
-        let m = w.doc.session.as_ref().unwrap().model(PAGE).unwrap();
+        let m = w.doc.model(PAGE).unwrap();
         let dot_at_joint = m.junctions.iter().any(|j| near(j.at, [top[0], jy], 0.01));
         let dots1 = m.junctions.len();
         eprintln!("Punkte vorher {dots0} nachher {dots1}; Verbindungspunkt an der Fuge: {dot_at_joint}");
@@ -111,7 +111,7 @@ fn connect_all_stacked_plain() {
     assert!(!mine.is_empty(), "Geräte übereinander bekommen eine Verbindung vorgeschlagen");
     // frame of the devices (with texts)
     let items = w.doc.page_items(PAGE);
-    let m = w.doc.session.as_ref().unwrap().model(PAGE).unwrap();
+    let m = w.doc.model(PAGE).unwrap();
     let fr = kxsdk::geom::device_frames(&m, &items);
     eprintln!("Rahmen am Probe-Ort: {:?}", fr.iter().filter(|f| f[0] > 5800.0 && f[1] > 5800.0).collect::<Vec<_>>());
 }
@@ -141,7 +141,7 @@ fn connect_all_proposes_a_branch_to_the_rail() {
     let before = lines(&w).len();
     assert!(exec(&mut w, "auto.accept").ok);
     assert!(lines(&w).len() > before, "Leitung gezogen");
-    let m = w.doc.session.as_ref().unwrap().model(PAGE).unwrap();
+    let m = w.doc.model(PAGE).unwrap();
     assert!(m.junctions.iter().any(|j| near(j.at, [top[0], rail_y], 0.01)), "junction dot on the rail");
 }
 
@@ -173,21 +173,19 @@ fn autoconnect_proposes_links_for_a_placed_device_and_enter_draws_them_in_one_st
     assert!(!pins.is_empty(), "no free pins on the new device");
     assert!(out.auto_links.is_empty(), "no proposal without targets");
     // an open wire end in line, up or down, until one is free of obstacles
-    let st = kxewf::session::default_line_style();
     let mut found = false;
     for s in &pins {
         for dy in [60.0, -60.0] {
             let t = [s[0], s[1] + dy];
-            let (wire, _) = w.doc.session.as_mut().unwrap().add_wire(PAGE, t, [t[0] + 30.0, t[1]], &st).expect("wire");
-            w.doc.touch(PAGE);
+            let at = put_line(&mut w, t, [t[0] + 30.0, t[1]]);
+            let wire = id(&w, at);
             w.propose_autoconnect(PAGE);
             if w.auto_links().map(|(_, l)| !l.is_empty()).unwrap_or(false) {
                 found = true;
                 break;
             }
             // gone again
-            w.doc.session.as_mut().unwrap().delete_objects(PAGE, &[wire]);
-            w.doc.touch(PAGE);
+            w.doc.edit(PAGE, |s| kxsdk::ops::delete(s, PAGE, &[wire])).expect("the wire goes");
         }
         if found {
             break;
@@ -235,7 +233,7 @@ fn autoconnect_app_scenario_draws_visible_wire() {
     let r = exec(&mut w, "auto.accept");
     assert!(r.ok, "{}", r.message);
     let items = w.doc.page_items(PAGE);
-    let m = w.doc.session.as_ref().unwrap().model(PAGE).unwrap();
+    let m = w.doc.model(PAGE).unwrap();
     let n = items.iter().filter(|i| i.obj.and_then(|o| m.pos_of(o)).is_some_and(|o| o >= c0)).count();
     assert_eq!(n, 1, "the new wire must be in the drawing list");
 }

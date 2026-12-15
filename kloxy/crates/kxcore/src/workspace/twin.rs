@@ -2,7 +2,9 @@
 
 use super::{Document, Workspace};
 use crate::base::symbols::{library_paths, SymbolBook};
+use crate::check::pipeline::GATE_MARK;
 use kxadapter::ewf::{Choice, Conflict, EwfLink, LossList, Reread, SheetChange, TwinState, WriteBack};
+use kxmodel::pipeline::Trigger;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
@@ -29,7 +31,7 @@ fn left_note(left: &[String]) -> Option<String> {
     let shown = left.iter().take(NAMED).cloned().collect::<Vec<_>>().join("; ");
     let more = left.len().saturating_sub(NAMED);
     let tail = if more > 0 { format!(" (und {more} weitere)") } else { String::new() };
-    Some(format!("Im EWF-Projekt fehlen {} Angaben, die EWF nicht halten kann: {shown}{tail}.", left.len()))
+    Some(format!("Im EWF-Schema fehlen {} Angaben, die EWF nicht halten kann: {shown}{tail}.", left.len()))
 }
 
 /// What reading the EWF project again says to the user; `None` when nothing changed that matters.
@@ -46,15 +48,15 @@ fn reread_note(r: &Reread) -> Option<String> {
         parts.push(format!("Aus MacSchema übernommen: {}.", r.project_taken.join(", ")));
     }
     if !r.kept.is_empty() {
-        parts.push(format!("Nur in kloxy geändert, geht beim Speichern ins EWF-Projekt: {}.", sheets(r.kept.clone())));
+        parts.push(format!("Nur in KXS geändert, geht beim Speichern ins EWF-Schema: {}.", sheets(r.kept.clone())));
     }
     if !r.conflicts.is_empty() {
-        parts.push(format!("In MacSchema und in kloxy geändert, bitte wählen: {}.", sheets(r.conflicts.iter().map(|c| c.number).collect())));
+        parts.push(format!("In MacSchema und in KXS geändert, bitte wählen: {}.", sheets(r.conflicts.iter().map(|c| c.number).collect())));
     }
     if !r.left.is_empty() {
         parts.push(format!("Nicht übernommen: {}.", r.left.iter().take(NAMED).cloned().collect::<Vec<_>>().join("; ")));
     }
-    (!parts.is_empty()).then(|| format!("Das EWF-Projekt wurde ausserhalb geändert. {}", parts.join(" ")))
+    (!parts.is_empty()).then(|| format!("Das EWF-Schema wurde ausserhalb geändert. {}", parts.join(" ")))
 }
 
 /// The choice a command argument names: `<sheet number> ewf` or `<sheet number> kloxy`.
@@ -69,8 +71,42 @@ fn parse_choice(arg: &str) -> Result<(i64, Choice), String> {
 }
 
 impl Workspace {
+    /// Opens what `path` names as a kloxy twin: an EWF project (its folder or its main file) beside its `.kxs`, made first
+    /// when there is none, or a sheet file of its own in a working folder.
+    pub(super) fn open_twin(path: &Path) -> Result<Workspace, String> {
+        if path.is_dir() {
+            return Workspace::open_project_twin(path);
+        }
+        if !path.is_file() {
+            return Err("Die Datei gibt es nicht.".into());
+        }
+        if path.file_name().is_some_and(|n| n.eq_ignore_ascii_case("main.ewm")) {
+            return Workspace::open_project_twin(path.parent().unwrap_or(path));
+        }
+        if !path.extension().is_some_and(|e| e.eq_ignore_ascii_case("ewd")) {
+            return Err("Das Format wird nicht geöffnet (erwartet: EWF-Schema, Blatt oder KXS-Schema).".into());
+        }
+        Workspace::open_sheet_twin(path)
+    }
+
+    /// Opens the sheet file `ewd` as the kloxy project of one sheet; saving writes the sheet file.
+    fn open_sheet_twin(ewd: &Path) -> Result<Workspace, String> {
+        let t = Instant::now();
+        let mut w = Workspace::default();
+        w.doc.book = SymbolBook::load(&library_paths());
+        let twin = kxadapter::ewf::open_sheet_twin(ewd, Some(w.doc.book.lookup()))?;
+        w.doc.kloxy = Some(twin.project);
+        w.doc.path = Some(twin.kxs);
+        w.doc.twin = Some(TwinLink { ewf: ewd.to_path_buf(), link: twin.link, state: twin.state, pending: Vec::new(), plan_due: false });
+        w.link_project();
+        crate::plant::structure::recent_add(ewd);
+        w.doc.open_ms = t.elapsed().as_secs_f64() * 1000.0;
+        w.doc.gen = 1;
+        Ok(w)
+    }
+
     /// Opens the EWF project `ewf` as its kloxy twin, made first when there is none.
-    pub(super) fn open_twin(ewf: &Path) -> Result<Workspace, String> {
+    fn open_project_twin(ewf: &Path) -> Result<Workspace, String> {
         let t = Instant::now();
         let mut w = Workspace::default();
         w.doc.book = SymbolBook::load(&library_paths());
@@ -87,7 +123,7 @@ impl Workspace {
                 }
                 Err(e) => {
                     w.doc.open_notice =
-                        Some(format!("Das EWF-Projekt wurde ausserhalb geändert (z. B. in MacSchema) und liess sich nicht neu einlesen: {e} Beim Speichern bleibt das EWF-Projekt unverändert."))
+                        Some(format!("Das EWF-Schema wurde ausserhalb geändert (z. B. in MacSchema) und liess sich nicht neu einlesen: {e} Beim Speichern bleibt das EWF-Schema unverändert."))
                 }
             }
         }
@@ -103,6 +139,21 @@ impl Workspace {
         Ok(w)
     }
 
+    /// The check gate in front of the write-back into the EWF project. When it is red and `reason` does not pass it, the
+    /// write-back is left out and a note says so; the report is kept with the project that is saved right after.
+    pub(super) fn write_back_gate(&mut self, reason: Option<&str>) -> bool {
+        if self.doc.twin.is_none() {
+            return true;
+        }
+        match self.doc.check_gate(Trigger::WriteBack, reason) {
+            Ok(_) => true,
+            Err(e) => {
+                self.doc.notes.push(format!("{GATE_MARK}Das EWF-Schema bleibt unverändert, gespeichert ist nur das KXS-Schema. {}", e.strip_prefix(GATE_MARK).unwrap_or(&e)));
+                false
+            }
+        }
+    }
+
     /// After the kloxy project was saved: writes it into the EWF project it is the twin of. What EWF cannot keep, or
     /// could not be written, goes to the notes of the document; the saved kloxy project stays in every case.
     pub(super) fn write_back_twin(&mut self) {
@@ -110,7 +161,7 @@ impl Workspace {
         let (Some(k), Some(t)) = (self.doc.kloxy.as_mut(), self.doc.twin.as_mut()) else { return };
         if !t.pending.is_empty() {
             let sheets: Vec<String> = t.pending.iter().map(|c| c.number.to_string()).collect();
-            self.doc.notes.push(format!("Das EWF-Projekt bleibt unverändert, bis die Blätter {} gewählt sind (in MacSchema und in kloxy geändert).", sheets.join(", ")));
+            self.doc.notes.push(format!("Das EWF-Schema bleibt unverändert, bis die Blätter {} gewählt sind (in MacSchema und in KXS geändert).", sheets.join(", ")));
             return;
         }
         let note = match kxadapter::ewf::write_back_with(k, &mut t.link, lookup, t.plan_due) {
@@ -119,9 +170,9 @@ impl Workspace {
                 left_note(&losses.lines())
             }
             Ok(WriteBack::Outside) => {
-                Some("Das EWF-Projekt wurde seit dem letzten Abgleich ausserhalb geändert (z. B. in MacSchema) und bleibt unverändert; gespeichert ist nur das kloxy-Schema.".into())
+                Some("Das EWF-Schema wurde seit dem letzten Abgleich ausserhalb geändert (z. B. in MacSchema) und bleibt unverändert; gespeichert ist nur das KXS-Schema.".into())
             }
-            Err(e) => Some(format!("Das kloxy-Schema ist gespeichert, das EWF-Projekt liess sich aber nicht schreiben: {e}")),
+            Err(e) => Some(format!("Das KXS-Schema ist gespeichert, das EWF-Schema liess sich aber nicht schreiben: {e}")),
         };
         self.doc.notes.extend(note);
     }
@@ -148,13 +199,13 @@ impl Workspace {
     /// the EWF project with the next save). With the last choice the EWF project is written again when saving.
     pub fn twin_resolve(&mut self, number: i64, choice: Choice) -> Result<String, String> {
         let lookup = Some(self.doc.book.lookup());
-        let (Some(k), Some(t)) = (self.doc.kloxy.as_mut(), self.doc.twin.as_mut()) else { return Err("Das Schema ist kein Zwilling eines EWF-Projekts.".into()) };
+        let (Some(k), Some(t)) = (self.doc.kloxy.as_mut(), self.doc.twin.as_mut()) else { return Err("Das Schema ist kein Zwilling eines EWF-Schemas.".into()) };
         let left = kxadapter::ewf::resolve(k, &mut t.link, &mut t.pending, number, choice, lookup)?;
         self.doc.kloxy_steps.dirty = true;
         self.doc.touch_all();
         let what = match choice {
-            Choice::Ewf => "wie im EWF-Projekt",
-            Choice::Kloxy => "wie in kloxy",
+            Choice::Ewf => "wie im EWF-Schema",
+            Choice::Kloxy => "wie in KXS",
         };
         let rest = if left.is_empty() { String::new() } else { format!(" Nicht übernommen: {}.", left.iter().take(NAMED).cloned().collect::<Vec<_>>().join("; ")) };
         Ok(format!("Blatt {number} gilt {what}.{rest}"))
@@ -171,7 +222,7 @@ impl Workspace {
                 SheetChange::Changed => "geändert",
             };
             out.push((format!("{} ewf", c.number), format!("{name}: EWF-Stand übernehmen"), format!("in MacSchema {theirs}")));
-            out.push((format!("{} kloxy", c.number), format!("{name}: kloxy-Stand behalten"), "geht beim Speichern ins EWF-Projekt".into()));
+            out.push((format!("{} kloxy", c.number), format!("{name}: KXS-Stand behalten"), "geht beim Speichern ins EWF-Schema".into()));
         }
         out
     }
@@ -221,7 +272,7 @@ mod tests {
         let n = reread_note(&r).unwrap();
         assert!(
             n.contains("übernommen: Blätter 102, 104.")
-                && n.contains("kloxy geändert, geht beim Speichern ins EWF-Projekt: Blatt 103.")
+                && n.contains("KXS geändert, geht beim Speichern ins EWF-Schema: Blatt 103.")
                 && n.contains("bitte wählen: Blatt 105.")
                 && n.contains("übernommen: Logo."),
             "{n}"

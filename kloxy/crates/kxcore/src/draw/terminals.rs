@@ -2,7 +2,8 @@
 
 use crate::draw::tools::{InputEv, InputOut, Tool};
 use crate::workspace::{Document, Workspace};
-use kxewf::draw::P;
+use kxmodel::P;
+use kxsdk::plant::numbering::{self, Numbered};
 
 /// Point on the nearest wire within `reach`; along the wire snapped to the grid of the sheet (width, origin).
 pub(crate) fn attach(segs: &[[f64; 4]], p: P, reach: f64, grid: Option<(f64, [f64; 2])>) -> Option<P> {
@@ -30,6 +31,13 @@ pub(crate) fn attach(segs: &[[f64; 4]], p: P, reach: f64, grid: Option<(f64, [f6
         }
     }
     best.map(|b| b.1)
+}
+
+impl Document {
+    /// The tags of the terminal strips or of the cables of the project, by tag, on either store.
+    pub fn strip_tags(&self, what: Numbered) -> Vec<String> {
+        numbering::strips(&self.devices(), what).into_iter().map(|(_, tag)| tag).collect()
+    }
 }
 
 impl Workspace {
@@ -64,7 +72,7 @@ impl Workspace {
                 format!("-{s}")
             }
         };
-        let strips: Vec<String> = self.doc.session.as_ref().map(|s| s.strips("Kle_X")).unwrap_or_default().into_iter().map(|(_, t)| norm(&t)).filter(|t| t.len() > 1).collect();
+        let strips: Vec<String> = self.doc.strip_tags(Numbered::Terminals).iter().map(|t| norm(t)).filter(|t| t.len() > 1).collect();
         let q = query.trim().to_lowercase();
         let mut out: Vec<(String, String, String)> = Vec::new();
         if let Some(last) = &self.tool.term_strip {

@@ -123,7 +123,7 @@ pub fn check_bands(m: &Sheet, b: &Bands) -> Vec<BandFinding> {
         .map(|(k, parts)| {
             let want = k - b.cable;
             let have: Vec<String> = {
-                let mut v: Vec<String> = parts.iter().map(|p| kxewf::num::fmt_num(k - p.2)).collect();
+                let mut v: Vec<String> = parts.iter().map(|p| kxmodel::num::fmt_num(k - p.2)).collect();
                 v.dedup();
                 v
             };
@@ -132,7 +132,7 @@ pub fn check_bands(m: &Sheet, b: &Bands) -> Vec<BandFinding> {
             BandFinding {
                 objs: parts.iter().map(|p| p.1).collect(),
                 at,
-                text: format!("Kabel unter der Klemmenlinie: {} pt statt {} pt ({} Teile)", have.join("/"), kxewf::num::fmt_num(b.cable), parts.len()),
+                text: format!("Kabel unter der Klemmenlinie: {} pt statt {} pt ({} Teile)", have.join("/"), kxmodel::num::fmt_num(b.cable), parts.len()),
                 moves: parts.iter().map(|p| (p.0, [0.0, want - p.2])).collect(),
             }
         })
@@ -180,7 +180,7 @@ mod tests {
         assert!(f[0].text.contains("50 pt statt 40 pt"), "{}", f[0].text);
         let fixes = crate::standard::drawing::StdFix::Moves { page: 11, moves: f[0].moves.clone() };
         s.router = Some(std::sync::Arc::new(crate::wiring::follow::Straight));
-        crate::standard::drawing::apply_fixes(&mut s, &[fixes], false).unwrap();
+        crate::standard::drawing::apply_looks_and_moves(&mut s, &[fixes], false);
         assert!(check_bands(&s.model(11).unwrap(), &Bands::default()).is_empty());
     }
 

@@ -54,9 +54,6 @@ pub fn reconcile(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     if !w.doc.is_open() {
         return out(w, false, "Kein Schema geöffnet.", vec![]);
     }
-    if w.doc.session.as_ref().is_some_and(|s| s.project().is_none()) {
-        return out(w, false, "Der Abgleich braucht ein Projekt mit Blättern (Projektschema).", vec![]);
-    }
     let args = parse_args(arg);
     let action = get(&args, &["aktion", "action"]).or_else(|| bare(&args)).unwrap_or("pruefen").to_lowercase();
     let katalog = get(&args, &["katalog", "dir"]).map(str::to_string);

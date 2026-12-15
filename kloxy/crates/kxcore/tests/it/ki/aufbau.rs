@@ -80,9 +80,7 @@ fn wait_idle(w: &mut Workspace) {
 
 /// A circuit sheet with terminals (the sample has several).
 fn circuit_page(w: &mut Workspace) -> i64 {
-    let nums: Vec<i64> = w.doc.session.as_ref().unwrap().page_list().iter().map(|p| p.0).collect();
-    let s = w.doc.session.as_mut().unwrap();
-    nums.into_iter().find(|n| s.ensure_loaded(*n).is_ok() && s.model(*n).is_some_and(|m| !m.terminal_rows().is_empty())).expect("ein Blatt mit Klemmen")
+    w.doc.page_nums().into_iter().find(|n| w.doc.model(*n).is_some_and(|m| !m.terminal_rows().is_empty())).expect("ein Blatt mit Klemmen")
 }
 
 #[test]
@@ -110,8 +108,7 @@ fn a_drawing_agent_starts_with_the_sheet_layout_and_the_state_of_its_sheet() {
     let other = reqs[1]["messages"][0]["content"].as_str().unwrap();
     assert!(!other.contains("Blattaufbau (") && !reqs[1]["messages"][1].to_string().contains("Freie Pfade"));
     // whether read off or default (the sample's sheets are not uniform): cabinet on top, field below
-    let s = w.doc.session.as_mut().unwrap();
-    let a = kxsdk::standard::sheet_layout::learn(s, page);
+    let a = w.doc.edit(page, |s| Ok(kxsdk::standard::sheet_layout::learn(s, page))).unwrap().value;
     assert!(a.sheets >= 2, "{a:?}");
     assert!(a.rails > a.protect && a.protect > a.terminals && a.terminals > a.cable && a.cable > a.field && a.field > 0.0, "{a:?}");
     assert_eq!(sys.contains("abgelesen aus"), a.is_learned(Band::Terminals), "die Mappe sagt ehrlich, woher die Höhen stammen");
@@ -126,11 +123,9 @@ fn the_drawing_tools_keep_to_the_layout_whatever_height_the_model_names() {
     w.ai.sessions.iter_mut().find(|s| s.id == z).unwrap().ctx_page = page;
     // what the sheet demands
     let (field, terminals, top) = {
-        let s = w.doc.session.as_mut().unwrap();
-        let a = kxsdk::standard::sheet_layout::learn(s, page);
-        let doc = s.doc(page).unwrap();
-        let h = doc.header();
-        let a = a.for_page(&kxewf::model::sheet(doc));
+        let a = w.doc.edit(page, |s| Ok(kxsdk::standard::sheet_layout::learn(s, page))).unwrap().value;
+        let h = w.doc.header(page).unwrap();
+        let a = a.for_page(&w.doc.model(page).unwrap());
         (a.y(&h, Band::Field), a.y(&h, Band::Terminals), h.frame[1] + h.frame[3])
     };
     assert!(field < terminals, "Feld unter der Klemmenlinie");
@@ -144,10 +139,10 @@ fn the_drawing_tools_keep_to_the_layout_whatever_height_the_model_names() {
     assert!(v["moved"].as_str().is_some_and(|m| m.contains("Feldgeräte")), "{v}");
     // no coordinates, only the path; the height comes from the sheet layout
     let (mid, last) = {
-        let h = w.doc.session.as_ref().unwrap().doc(page).unwrap().header();
+        let h = w.doc.header(page).unwrap();
         (h.path_mid(h.first_path() + 2), h.last_path())
     };
-    let first = w.doc.session.as_ref().unwrap().doc(page).unwrap().header().first_path();
+    let first = w.doc.header(page).unwrap().first_path();
     let (v, line) = w.ai_tool(z, "place_symbol", &json!({"symbol_id": motor, "path": first + 2})).unwrap();
     assert!(line.ends_with(&format!("({mid}, {field})")), "{line} (erwartet Mitte von Pfad {} auf y {field})", first + 2);
     assert!(v.get("moved").is_none(), "keine Höhe genannt, nichts verschoben: {v}");
@@ -177,12 +172,12 @@ fn numbering_without_a_target_needs_an_explicit_all() {
 fn helpers_share_a_sheet_by_paths_and_need_none_on_sheets_of_their_own() {
     let (mut w, _p) = kern("paths", "http://127.0.0.1:9/v1");
     let page = circuit_page(&mut w);
-    let other = w.doc.session.as_ref().unwrap().page_list().iter().map(|p| p.0).find(|n| *n != page).unwrap();
+    let other = w.doc.page_nums().into_iter().find(|n| *n != page).unwrap();
     let lead = w.ai_new_task(7).unwrap();
     w.ai.sessions.iter_mut().find(|s| s.id == lead).unwrap().ctx_page = page;
     let i = w.ai.sessions.iter().position(|s| s.id == lead).unwrap();
     let (first, last) = {
-        let h = w.doc.session.as_ref().unwrap().doc(page).unwrap().header();
+        let h = w.doc.header(page).unwrap();
         let first = h.first_path();
         (first, first + (((h.frame[0] + h.frame[2] - h.zero[0]) / h.path_width()).floor() as i64 - 1))
     };
@@ -202,7 +197,7 @@ fn the_dispatcher_hands_everything_to_one_main_agent_in_one_running_conversation
     let (base, h) = serve(vec![text("Erledigt."), text("Auch erledigt."), text("Neues Thema erledigt.")]);
     let (mut w, _p) = kern("haupt", &base);
     let page = circuit_page(&mut w);
-    let other = w.doc.session.as_ref().unwrap().page_list().iter().map(|p| p.0).find(|n| *n != page).unwrap();
+    let other = w.doc.page_nums().into_iter().find(|n| *n != page).unwrap();
     // realtime conversation: messages go to the UI, not to a text model
     w.ai_voice_live(true);
     // the main agent is the delivered lead: strong class, draws, numbers, gives subtasks
@@ -269,7 +264,7 @@ fn what_the_brief_says_is_what_the_tools_draw_on_a_new_sheet() {
     // on a new sheet the tool puts the terminals exactly where the brief says
     let (v, _) = w.ai_tool(z, "build_typicals", &json!({"new_page": "L02 Probe", "items": [{"typical": "Fühler PT100"}]})).unwrap();
     let page = v["page"].as_i64().unwrap();
-    let rows = w.doc.session.as_ref().unwrap().model(page).unwrap().terminal_rows();
+    let rows = w.doc.model(page).unwrap().terminal_rows();
     assert_eq!(rows.iter().map(|r| r.0).collect::<Vec<_>>(), vec![said], "Mappe: Klemmen auf {said}");
     // on an existing sheet the height the context names
     w.discard_proposal();

@@ -443,9 +443,17 @@ fn turning_drawn_elements_gives_the_same_model_on_both_stores() {
     for turn in TURNS {
         step(&mut s, &mut k, sheet, &Edit::Turn { sheet, ids: ids.clone(), turn });
     }
-    // a free text has no stored box: refused by the kloxy store (EWF turns it)
+    // free texts turn with the others and by themselves; the box of one without a box is the one a new text gets
     let text = step(&mut s, &mut k, sheet, &Edit::AddText { sheet, at: at(0.0, 40.0), text: "T".into(), size: 3.5 })[0];
-    assert!(k.apply(&Edit::Turn { sheet, ids: vec![text], turn: Turn::Left }).is_err());
+    let wide = step(&mut s, &mut k, sheet, &Edit::AddText { sheet, at: at(30.0, 60.0), text: "Motor\nUmwälzpumpe".into(), size: 5.0 })[0];
+    for turn in TURNS {
+        step(&mut s, &mut k, sheet, &Edit::Turn { sheet, ids: vec![text], turn });
+    }
+    for turn in WALK {
+        step(&mut s, &mut k, sheet, &Edit::Turn { sheet, ids: vec![text, wide, ids[0]], turn });
+    }
+    let (la, lb) = looks(&s, &k, sheet);
+    assert_eq!(la, lb, "the turned texts are drawn alike");
     step(&mut s, &mut k, sheet, &Edit::Turn { sheet, ids: vec![ElementId::from_u32(99_999)], turn: Turn::Left });
 }
 

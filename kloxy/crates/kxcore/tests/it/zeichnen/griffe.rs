@@ -175,7 +175,7 @@ fn drag_on_junction_dot() {
     w.input(ev("down", 6100.0, y + 100.0));
     w.input(ev("cancel", 0.0, 0.0));
     exec(&mut w, "tool.select");
-    let model = |w: &Workspace| w.doc.session.as_ref().unwrap().model(PAGE).unwrap();
+    let model = |w: &Workspace| w.doc.model(PAGE).unwrap();
     let dots = |w: &Workspace| -> Vec<P> { model(w).junctions.iter().map(|j| j.at).filter(|p| p[0] > 5990.0).collect() };
     eprintln!("P6 Punkte {:?}", dots(&w));
     let hv = w.input(ev("move", 6100.0, y)).hover;
@@ -233,11 +233,11 @@ fn wire_handles_select_the_run_and_drag_ends_and_segments_with_undo() {
     let (mut w, _p) = open("grips");
     // find a long vertical wire with a free end
     let (id, l) = {
-        let sess = w.doc.session.as_ref().unwrap();
-        let m = sess.model(PAGE).unwrap();
+        let m = w.doc.model(PAGE).unwrap();
+        let fabric = kxmodel::follow::Fabric::of(&m);
         m.wires
             .iter()
-            .find(|l| l.vertical() && (l.a[1] - l.b[1]).abs() > 60.0 && (sess.wire_end_free(PAGE, l.id, 0) || sess.wire_end_free(PAGE, l.id, 1)))
+            .find(|l| l.vertical() && (l.a[1] - l.b[1]).abs() > 60.0 && (fabric.end_free(l.id, 0) || fabric.end_free(l.id, 1)))
             .map(|l| (l.id, [l.a[0], l.a[1], l.b[0], l.b[1]]))
             .expect("no wire with a free end")
     };
@@ -255,8 +255,9 @@ fn wire_handles_select_the_run_and_drag_ends_and_segments_with_undo() {
         let out = w.input(ev("move", mid[0] + dx, mid[1]));
         assert!(out.drag.as_ref().map(|d| d.wire && !d.change.is_empty()).unwrap_or(false), "no preview");
         let out = w.input(ev("up", mid[0] + dx, mid[1]));
-        assert!(out.committed.is_some(), "nothing taken over");
+        // a refused drag changes nothing and says why
         if bytes(&mut w) != before {
+            assert!(out.committed.is_some(), "the change is reported");
             break;
         }
         refused.push(out.message);

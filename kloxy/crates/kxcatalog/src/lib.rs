@@ -24,6 +24,7 @@ pub mod device_type;
 pub mod etim;
 pub mod import;
 pub mod model;
+pub mod pricelist;
 pub mod search;
 pub mod seats;
 pub mod seed;

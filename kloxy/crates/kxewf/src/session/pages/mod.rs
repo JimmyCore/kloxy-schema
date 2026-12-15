@@ -7,12 +7,11 @@
 //! * Form fields (`Feld_lck kind Pge_*`, `Pro_*`) show the page/project data.
 
 mod copy;
-mod plants;
 mod settings;
 
 pub(super) use copy::clip_from;
 pub use copy::{copy_targets, swap_page_prefix, swap_words};
-pub use plants::{compact_pages, is_plant_code, plant_pages_of, plants_of};
+pub use kxmodel::plants::{compact_pages, is_plant_code, plant_pages_of, plants_of};
 pub use settings::PageSettings;
 
 use super::Session;

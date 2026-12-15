@@ -27,7 +27,7 @@ pub fn export_dir(root: &Path, only: Option<&str>, target: &Path, form: Option<&
     let mut out = Exported::default();
     let files: Vec<_> = template_files(root).into_iter().filter(|f| only.is_none_or(|n| name_of(root, f) == n)).collect();
     if let (Some(name), true) = (only, files.is_empty()) {
-        out.failed.push((name.to_string(), "Die Vorlage gibt es nicht.".into()));
+        out.failed.push((name.to_string(), "Die Blattvorlage gibt es nicht.".into()));
     }
     for file in files {
         let name = name_of(root, &file);
@@ -59,9 +59,9 @@ pub fn export_dir(root: &Path, only: Option<&str>, target: &Path, form: Option<&
 /// The German report of an export.
 fn report(e: &Exported) -> String {
     if e.done.is_empty() && e.kept.is_empty() && e.failed.is_empty() {
-        return "Keine Vorlagen im Firmenordner.".to_string();
+        return "Keine Blattvorlagen im Firmenordner.".to_string();
     }
-    let mut parts = vec![format!("{} Vorlage(n) exportiert", e.done.len())];
+    let mut parts = vec![format!("{} Blattvorlage(n) exportiert", e.done.len())];
     if !e.kept.is_empty() {
         parts.push(format!("{} gab es schon im Zielordner (mit ersetzen=ja überschreiben)", e.kept.len()));
     }

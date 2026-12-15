@@ -24,9 +24,8 @@ use crate::base::args::{get, parse_args};
 use crate::commands::CommandOut;
 use crate::out::out;
 use crate::workspace::Workspace;
-use kxewf::draw::P;
-use kxewf::library::SymbolFile;
 use kxmodel::edit::EditError;
+use kxmodel::P;
 use kxplant::chain::{self as ch, ChainSrc};
 use kxsdk::principle::{label, view};
 use std::rc::Rc;
@@ -59,7 +58,6 @@ impl Workspace {
     /// the message and the symbol id of the ghost.
     pub fn start_chain(&mut self, arg: Option<&str>) -> Result<(String, String), String> {
         let args = parse_args(arg);
-        self.doc.ensure_kp();
         let (page, sym) = self.chain_symbol(&args)?;
         let s = self.doc.store().ok_or("Kein Schema geöffnet.")?;
         if !s.is_principle(page) {
@@ -90,10 +88,6 @@ impl Workspace {
                 (!anl.is_empty())
                     .then(|| devs.placements().iter().filter(|x| x.text(3).to_uppercase().starts_with(&format!("{}.", anl.to_uppercase()))).map(|x| x.text(1).to_string()).find(|t| !t.is_empty()))
                     .flatten()
-            })
-            .or_else(|| {
-                let k = self.doc.kp.as_ref()?;
-                k.anlagen.iter().find(|(a, _)| !anl.is_empty() && a.trim().trim_start_matches('=').eq_ignore_ascii_case(&anl)).map(|(_, n)| n.trim().to_string()).filter(|n| !n.is_empty())
             })
             .or_else(|| s.sheets().into_iter().find(|x| x.number == page).map(|x| x.title.trim().to_string()).filter(|t| !t.is_empty()))
             .unwrap_or_default();
@@ -130,45 +124,25 @@ impl Workspace {
         }
         // check the position before there is an undo step
         self.feeder_layout(page, &src.device, at)?;
-        // on kloxy the steps below are one undo step of the project, on EWF a checkpoint and the sidecar
-        let kloxy = self.doc.session.is_none();
-        if !kloxy && self.doc.ensure_kp().is_none() {
-            return Err("Das braucht ein geöffnetes Schema.".into());
-        }
         // provide the PLC symbols (box) before the undo step: that reloads the libraries
         if src.plc && super::plc::native(self).is_some_and(|n| !n.cards.is_empty()) {
             if let Err(e) = crate::plant::plcdraw::ensure_symbols(self) {
                 self.set_message(e);
             }
         }
-        let before = self.doc.kp.as_ref().map(|k| k.plant.clone());
         let mark = self.doc.kloxy_mark();
-        if !kloxy {
-            self.doc.checkpoint();
-            self.doc.mark_side();
-        }
         let res = self.chain_steps(page, at, &src);
         match res {
             Ok(msg) => {
                 self.tool.end_chain();
-                if !kloxy {
-                    crate::plant::io::kp_changed(self);
-                }
                 crate::plant::io::invalidate(self);
                 self.doc.touch_all();
                 Ok(msg)
             }
             Err(e) => {
-                if kloxy {
-                    // the feeder may be placed already: take its step back
-                    if self.doc.kloxy_mark() != mark {
-                        self.doc.rollback_kloxy();
-                    }
-                } else {
-                    if let (Some(k), Some(b)) = (self.doc.kp.as_mut(), before) {
-                        k.plant = b;
-                    }
-                    self.rollback();
+                // the feeder may be placed already: take its step back
+                if self.doc.kloxy_mark() != mark {
+                    self.doc.rollback_kloxy();
                 }
                 Err(e)
             }
@@ -181,13 +155,7 @@ impl Workspace {
         let cores: Vec<(f64, String)> =
             lay.plan.xs.iter().map(|px| (*px, lay.paths.pins.iter().find(|q| ((lay.plan.device[0] + q.1[0]) - px).abs() < 0.01).map(|q| q.0.trim().to_string()).unwrap_or_default())).collect();
         let k = lay.plan.k;
-        let kloxy = self.doc.session.is_none();
-        let (_, placed) = self.place_feeder(page, &src.device, at, kloxy)?;
-        // the new devices have their tags by path before they are linked and labelled, as a kloxy project has them after every edit
-        let _ = self.doc.apply_tag_rule();
-        if let Some(s) = self.doc.session.as_mut() {
-            s.widen_group_bounds(page, &placed.objects);
-        }
+        let (_, placed) = self.place_feeder(page, &src.device, at, true)?;
         let dev = {
             let s = self.doc.store().ok_or("Kein Schema geöffnet.")?;
             let d = view::model(s, page).ok_or("Blatt nicht geladen.")?;
@@ -213,8 +181,8 @@ impl Workspace {
         let what = if src.aks.is_empty() { String::new() } else { format!("{} ", src.aks) };
         let plc = if src.plc {
             // the box symbols are looked up before the edit: it holds the document
-            let boxes: Vec<(&str, Rc<SymbolFile>)> =
-                kxsdk::library::plc::BOXES.iter().filter_map(|id| self.doc.book.find(id).and_then(|info| self.doc.book.symbol(&info.path)).map(|f| (*id, f))).collect();
+            let boxes: Vec<(&str, Rc<kxmodel::symbol::SymbolDefinition>)> =
+                kxsdk::library::plc::BOXES.iter().filter_map(|id| self.doc.book.find(id).and_then(|info| self.doc.book.definition(&info.path)).map(|f| (*id, f))).collect();
             let nat = super::plc::native(self).unwrap_or_default();
             self.doc
                 .edit_plant(page, true, |s, _| {

@@ -8,8 +8,10 @@ import { closeSheetTab, detachAtCursor, lastList, openListSheetTab, openSheetTab
 import { editorTarget, listFor, LISTS, type ListKind } from "../lists/listKinds";
 import { MENUS } from "../shell/ribbonLayout";
 import { proj } from "../project/ipc";
-import { applyPages, convertToKloxy, openDocument } from "./open";
+import { applyPages, openDocument } from "./open";
+import { checkForm, importFrame, openForm } from "../project/dialogs/FormDialogs";
 import { saveAs } from "./saveas";
+import { askGate, GATE_MARK, plain as plainGate } from "./gate";
 import { focusChat } from "../ai/Chat";
 import { syncAi } from "../ai/sync";
 import { exportDxf, exportPdf, printPdf } from "./output";
@@ -18,6 +20,7 @@ import { projectCreate, projectJoin } from "../project/solutionCommands";
 import { loadSymbol } from "../symbols/SymbolPicker";
 import { quickInsertOrExplorer } from "../symbols/QuickInsert";
 import { openPanel } from "../shell/panels/index";
+import { openSettings } from "../settings/openSettings";
 import { openCurrentPageProps, savePageTemplate } from "../plant/StructurePanels";
 import { firstLastPage, pasteAtPointer, renameSelection, takeGoto } from "./edit";
 import { areaCheck, exportRevPdf, exportSvg, runDevices, runPipes, runStd, runTexts, simReset, toggleRevMarks, toggleSim } from "./check";
@@ -58,7 +61,7 @@ export interface Command {
 /** Asks for a folder, then the core writes every template of the company there as a MacSchema page. */
 async function exportTemplates() {
   try {
-    const picked = await open({ directory: true, multiple: false, title: "Zielordner für die MacSchema-Vorlagen" });
+    const picked = await open({ directory: true, multiple: false, title: "Zielordner für die Blattvorlagen (MacSchema)" });
     if (!picked || Array.isArray(picked)) return;
     await execKernel("tpl.export", `ziel=${picked}`);
   } catch (e) {
@@ -96,14 +99,14 @@ function focusSheetOnly() {
 
 export const COMMANDS: Command[] = [
   // File
-  { id: "file.new", label: "Neu", cmd: "NEU", keys: "Strg+N", desc: "Neues Projekt aus einer Vorlage", own: true, run: () => store.set({ dialog: "project-new" }) },
+  { id: "file.new", label: "Neu", cmd: "NEU", keys: "Strg+N", desc: "Neues Schema aus einer Schemavorlage", own: true, run: () => store.set({ dialog: "project-new" }) },
   { id: "file.open", label: "Öffnen", cmd: "ÖFFNEN", keys: "Strg+O", desc: "Schema öffnen (Ordner .ewf oder .kxs)", own: true, run: () => void openDocument() },
   { id: "file.save", label: "Speichern", cmd: "SPEICHERN", keys: "Strg+S", stage: T4 },
   { id: "file.saveas", label: "Speichern unter", cmd: "SPEICHERNUNTER", keys: "Strg+Umschalt+S", desc: "Kopie des Schemas unter neuem Namen speichern; die Kopie wird das offene Schema", own: true, run: () => void saveAs() },
   { id: "file.print", label: "Drucken", cmd: "DRUCKEN", keys: "Strg+P", desc: "Alle Blätter: PDF im Standardprogramm öffnen", own: true, run: () => void printPdf(true) },
   { id: "file.pdf", label: "PDF", cmd: "PDF", keys: "Strg+E", desc: "Alle Blätter als PDF", own: true, run: () => void exportPdf(true) },
   { id: "file.pdf1", label: "Blatt als PDF", cmd: "PDFBLATT", desc: "Das Blatt in der Mitte der Ansicht als PDF", own: true, run: () => void exportPdf(false) },
-  { id: "file.tokloxy", label: "In kloxy umwandeln", cmd: "INKLOXY", desc: "Das Projekt als kloxy-Schema (Ordner .kxs) daneben ablegen und öffnen; die Meldung nennt, was nicht mitkommt", own: true, run: () => void convertToKloxy() },
+  { id: "file.tokloxy", label: "In KXS umwandeln", cmd: "INKLOXY", desc: "Meldet, ob das Schema schon ein KXS-Schema ist (jedes Projekt öffnet als KXS)", stage: T4 },
   { id: "file.dxf", label: "DXF", cmd: "DXF", desc: "Blatt als DXF (R12, mm)", own: true, run: () => void exportDxf() },
   { id: "edit.undo", label: "Rückgängig", cmd: "ZURÜCK", alias: "Z", keys: "Strg+Z", stage: T4 },
   { id: "edit.redo", label: "Wiederholen", cmd: "WIEDERHOLEN", keys: "Strg+Y", stage: T4 },
@@ -196,6 +199,14 @@ export const COMMANDS: Command[] = [
   // Page
   { id: "sheet.new", label: "Neues Blatt", cmd: "BLATTNEU", own: true, run: () => store.set({ dialog: "page-new" }) },
   { id: "sheet.insert", label: "Einsetzen", cmd: "BLATTEINSETZEN", desc: "Blatt aus einem anderen Schema", own: true, run: () => store.set({ dialog: "page-insert" }) },
+  { id: "sheet.form", label: "Formular wechseln", cmd: "FORMULARWECHSELN", desc: "Blätter auf ein anderes Formular setzen: Rahmen, Schriftfeld und Pfade; Geräte und Verweise folgen", own: true, run: () => store.set({ dialog: "page-form", dialogPage: store.get().page }) },
+  { id: "form.open", label: "Formular öffnen", cmd: "FORMULAROEFFNEN", desc: "Formulardatei (.ewp) zum Bearbeiten öffnen", own: true, run: () => void openForm() },
+  { id: "form.new", label: "Neues Formular", cmd: "FORMULARNEU", desc: "Formular aus einer Grundform anlegen: Papier, Schriftfeld, Pfade", own: true, run: () => store.set({ dialog: "form-new" }) },
+  { id: "tool.field", label: "Feld", cmd: "FELD", desc: "Datenfeld ins Formular setzen: Stelle klicken, Feld wählen" },
+  { id: "form.paths", label: "Pfade", cmd: "FORMULARPFADE", desc: "Pfadeinteilung des Formulars: erster Pfad und Anzahl", own: true, run: () => store.set({ dialog: "form-paths" }) },
+  { id: "form.frame", label: "Rahmen einlesen", cmd: "FORMULARRAHMEN", desc: "Rahmen und Schriftfeld aus DXF oder SVG ins Formular übernehmen", own: true, run: () => void importFrame() },
+  { id: "form.areas", label: "Listenflächen", cmd: "FORMULARLISTEN", desc: "Flächen, in die Listenblätter auf diesem Formular schreiben", own: true, run: () => store.set({ dialog: "form-areas" }) },
+  { id: "form.check", label: "Formular prüfen", cmd: "FORMULARPRUEFEN", desc: "Pflichtfelder des Schriftfelds nach ISO 7200", own: true, run: () => void checkForm() },
   { id: "sheet.renumber", label: "Verschieben", cmd: "BLATTVERSCHIEBEN", desc: "Blatt bekommt eine neue Nummer", own: true, run: () => store.set({ dialog: "page-move", dialogPage: store.get().page }) },
   { id: "sheet.remove", label: "Entfernen", cmd: "BLATTENTFERNEN", own: true, run: () => store.set({ dialog: "page-remove", dialogPage: store.get().page }) },
   { id: "sheet.next", label: "Nächstes Blatt", cmd: "BLATTWEITER", keys: "Bild ab", run: () => sheet()?.stepPage(1) },
@@ -221,7 +232,7 @@ export const COMMANDS: Command[] = [
   { id: "proj.revisions", label: "Revisionen", cmd: "REVISIONEN", desc: "Änderungsstand: neue Revision, Änderungen erfassen, freigeben, Schriftfeld schreiben", own: true, run: () => openPanel("proj.revisions") },
   { id: "list.open", label: "Liste", cmd: "LISTE", desc: "Liste des aktuellen Listenblatts als Tabelle in einem eigenen Tab: sortieren, filtern, suchen, nach Excel kopieren; folgt dem Schema (Pfeil: alle Listen)", own: true, run: () => void openCurrentList() },
   ...LISTS.map((l) => ({ id: `list.open.${l.id}`, label: l.title, cmd: `LISTE${l.id.toUpperCase()}`, desc: `${l.title} als Tabelle in einem eigenen Tab`, own: true, run: () => openListSheetTab(l.id) })),
-  { id: "lists.editor", label: "Listen-Editor", cmd: "LISTENEDITOR", desc: "Eigene Listen der Firma oder des Projekts: Spalten aus allen Feldern, berechnete Werte, Vorlagen nach IEC 62027 und ISO 16484-3, Vorschau am offenen Projekt", own: true, run: () => {
+  { id: "lists.editor", label: "Listen-Editor", cmd: "LISTENEDITOR", desc: "Eigene Listen der Firma oder des Projekts: Spalten aus allen Feldern, berechnete Werte, Vorlagen nach IEC 62027 und ISO 16484-3, Vorschau am offenen Schema", own: true, run: () => {
     editorTarget.id = "";
     openPanel("lists.editor");
   } },
@@ -231,8 +242,8 @@ export const COMMANDS: Command[] = [
   { id: "proj.levels", label: "Ebenen", cmd: "EBENEN", desc: "Übergeordnete Funktion (==) je Anlage und Ort (++) je Ort nach IEC 81346", own: true, run: () => openPanel("proj.levels") },
   { id: "sheet.props", label: "Blatt-Eigenschaften", cmd: "BLATTEIGENSCHAFTEN", alias: "BE", desc: "Titel, =Anlage, +Ort, Index und Blattart des Blatts", own: true, run: () => openCurrentPageProps() },
   { id: "sheet.kind", label: "Blattart", cmd: "BLATTART", desc: "Blattart wählen: Automatisch, Elektro oder Prinzip (im Fenster Blatt-Eigenschaften)", own: true, run: () => openCurrentPageProps() },
-  { id: "sheet.template", label: "Als Vorlage sichern", cmd: "BLATTVORLAGE", desc: "Das Blatt als Dokument (.ewd) sichern, z. B. als Vorlage für neue Blätter", own: true, run: () => void savePageTemplate(store.get().page || store.get().pages[0]?.num || 0) },
-  { id: "file.recent", label: "Zuletzt geöffnet", cmd: "ZULETZT", desc: "Die zuletzt geöffneten Projekte", own: true, run: () => openPanel("file.recent") },
+  { id: "sheet.template", label: "Als Blattvorlage sichern", cmd: "BLATTVORLAGE", desc: "Das Blatt als Dokument sichern, z. B. als Blattvorlage für neue Blätter", own: true, run: () => void savePageTemplate(store.get().page || store.get().pages[0]?.num || 0) },
+  { id: "file.recent", label: "Zuletzt geöffnet", cmd: "ZULETZT", desc: "Die zuletzt geöffneten Schemas", own: true, run: () => openPanel("file.recent") },
   { id: "cab.view", label: "Schaltschrank", cmd: "SCHALTSCHRANK", desc: "Schaltschrank-Ansicht anlegen, Geräte auf den Hutschienen verschieben, aktualisieren", own: true, run: () => openPanel("cab.view") },
   { id: "cab.update", label: "Schaltschrank aktualisieren", cmd: "SCHRANKAKTUALISIEREN", desc: "Geräte des Schranks, die noch auf keiner Schiene stehen, auf die Schienen setzen", stage: T4 },
   { id: "eval.lists", label: "Auswertungen", cmd: "AUSWERTUNGEN", desc: "Reiter «Listen»: Geräte, Stückliste, Klemmen, Kabel, Adern, Verbindungen, Datenpunkte und Bauteilliste mit Preisen ansehen und als CSV oder Excel ausgeben", own: true, run: () => void showTab("listen") },
@@ -241,12 +252,12 @@ export const COMMANDS: Command[] = [
   { id: "dev.article", label: "Artikel zuweisen", cmd: "ARTIKELZUWEISEN", desc: "Produkt des Katalogs dem gewählten Gerät zuweisen: Typ und Anschlussbezeichnungen", own: true, run: () => openPanel("dev.article") },
   { id: "dev.aux", label: "Hilfskontakt", cmd: "HILFSKONTAKT", desc: "Gewählten Hilfskontaktblock einem anderen Hauptgerät zuordnen", own: true, run: () => openPanel("dev.aux") },
   { id: "insert.macro.save", label: "Makro speichern", cmd: "MAKROSPEICHERN", desc: "Auswahl als Makro oder Netz der Firma speichern; vorhandene Makros löschen", own: true, run: () => openPanel("insert.macro.save") },
-  { id: "tpl.convert", label: "Firmenordner umwandeln", cmd: "FIRMENORDNERUMWANDELN", desc: "Die Blattvorlagen des Firmenordners (alte .ewd-Seiten) ins kloxy-Format umwandeln; die alten Dateien bleiben", own: true, run: () => void execKernel("tpl.convert") },
-  { id: "tpl.export", label: "Vorlagen für MacSchema", cmd: "VORLAGENEXPORT", desc: "Die Blattvorlagen des Firmenordners als MacSchema-Seiten (.ewd) in einen Ordner schreiben; Tabellen, lose Gerätetexte und die Blattart gibt es dort nicht", own: true, run: () => void exportTemplates() },
+  { id: "tpl.convert", label: "Firmenordner umwandeln", cmd: "FIRMENORDNERUMWANDELN", desc: "Die Blattvorlagen des Firmenordners (alte .ewd-Seiten) ins KXS-Format umwandeln; die alten Dateien bleiben", own: true, run: () => void execKernel("tpl.convert") },
+  { id: "tpl.export", label: "Blattvorlagen für MacSchema", cmd: "VORLAGENEXPORT", desc: "Die Blattvorlagen des Firmenordners als MacSchema-Seiten (.ewd) in einen Ordner schreiben; Tabellen, lose Gerätetexte und die Blattart gibt es dort nicht", own: true, run: () => void exportTemplates() },
   { id: "cat.edit", label: "Katalog pflegen", cmd: "KATALOGPFLEGE", desc: "Produkte anlegen, ändern, abkündigen; Produktliste (Excel, CSV) und Herstellerdaten (BMEcat) einlesen; Katalog als CSV ausgeben", own: true, run: () => openPanel("cat.edit") },
   { id: "sym.edit", label: "Symbol-Editor", cmd: "SYMBOLEDITOR", desc: "Auswahl als Symbol der Firmenbibliothek speichern, Name, Gruppe, Art und Anschlüsse ändern, Symbole löschen", own: true, run: () => openPanel("sym.edit") },
-  { id: "sym.import", label: "Symbole einlesen", cmd: "SYMBOLEEINLESEN", desc: "Symbolpaket (.kloxysym), Bibliotheksordner (.ewl), Symbol (.ews) oder die Symbole des offenen Projekts in eine Firmenbibliothek übernehmen, mit Vorschau und Konflikten", own: true, run: () => openSymbolImport() },
-  { id: "sym.import.project", label: "Symbole aus Projekt", cmd: "SYMBOLEAUSPROJEKT", desc: "Die Symbole, die im offenen Projekt stecken, als Bibliothek übernehmen (Kundenschema ohne Bibliothek)", own: true, run: () => openSymbolImport("projekt") },
+  { id: "sym.import", label: "Symbole einlesen", cmd: "SYMBOLEEINLESEN", desc: "Symbolpaket (.kloxysym), Bibliotheksordner (.ewl), Symbol (.ews) oder die Symbole des offenen Schemas in eine Firmenbibliothek übernehmen, mit Vorschau und Konflikten", own: true, run: () => openSymbolImport() },
+  { id: "sym.import.project", label: "Symbole aus Schema", cmd: "SYMBOLEAUSPROJEKT", desc: "Die Symbole, die im offenen Schema stecken, als Bibliothek übernehmen (Kundenschema ohne Bibliothek)", own: true, run: () => openSymbolImport("projekt") },
   { id: "sym.convert", label: "Bibliothek umwandeln", cmd: "BIBLIOTHEKUMWANDELN", desc: "Die Symbole der Firmenbibliotheken zusätzlich als Definitionen in einem Ordner daneben (.kxl) ablegen; die Symboldateien (.ews) bleiben", stage: T4 },
   // View
   { id: "view.zoomin", label: "Vergrössern", cmd: "ZOOMPLUS", keys: "Strg++", run: () => sheet()?.zoomBy(1.25) },
@@ -261,9 +272,9 @@ export const COMMANDS: Command[] = [
   { id: "view.paper", label: "Blatt weiss", cmd: "BLATTWEISS", desc: "Blatt weiss statt dunkel (Druck ist immer weiss)", run: () => togglePaper(), on: () => !effectiveTheme(getSheetPref(), store.get().paperDark).dark },
   { id: "view.scheme", label: "Farbschema", cmd: "FARBSCHEMA", desc: "Farbschema der Oberfläche wählen: Standard, Feldbus, Dracula (der Knopf schaltet weiter, der Pfeil zeigt die Liste)", own: true, run: () => cycleScheme() },
   ...SCHEMES.map((s): Command => ({ id: `scheme.${s.id}`, label: s.name, cmd: `FARBSCHEMA${s.name.toUpperCase()}`, desc: s.note, own: true, run: () => void chooseScheme(s.id), on: () => currentScheme() === s.id })),
-  { id: "view.theme", label: "Blatt-Vorlage", cmd: "BLATTDESIGN", desc: "Aussehen des Blatts wählen: Leitwarte, Blaupause, Phosphor, Papier, Graphit, Feldbus, Dracula (der Knopf schaltet weiter, der Pfeil zeigt die Liste)", own: true, run: () => { cycleSheetTheme(); store.set({ message: `Blatt-Vorlage: ${SHEET_THEMES.find((t) => t.id === currentSheetThemeId())?.name ?? ""}` }); } },
-  ...SHEET_THEMES.map((t): Command => ({ id: `theme.${t.id}`, label: t.name, cmd: `BLATT${t.name.toUpperCase()}`, desc: t.note, own: true, run: () => { chooseSheetTheme(t.id); store.set({ message: `Blatt-Vorlage: ${t.name}` }); }, on: () => currentSheetThemeId() === t.id })),
-  { id: "view.theme.more", label: "Blatt-Vorlagen mit Vorschau …", cmd: "BLATTVORLAGEN", desc: "Einstellungen öffnen: Vorlagen mit Vorschau, Hauptraster und Schein", own: true, run: () => openPanel("app.settings") },
+  { id: "view.theme", label: "Blatt-Design", cmd: "BLATTDESIGN", desc: "Aussehen des Blatts wählen: Leitwarte, Blaupause, Phosphor, Papier, Graphit, Feldbus, Dracula (der Knopf schaltet weiter, der Pfeil zeigt die Liste)", own: true, run: () => { cycleSheetTheme(); store.set({ message: `Blatt-Design: ${SHEET_THEMES.find((t) => t.id === currentSheetThemeId())?.name ?? ""}` }); } },
+  ...SHEET_THEMES.map((t): Command => ({ id: `theme.${t.id}`, label: t.name, cmd: `BLATT${t.name.toUpperCase()}`, desc: t.note, own: true, run: () => { chooseSheetTheme(t.id); store.set({ message: `Blatt-Design: ${t.name}` }); }, on: () => currentSheetThemeId() === t.id })),
+  { id: "view.theme.more", label: "Blatt-Designs mit Vorschau …", cmd: "BLATTVORLAGEN", desc: "Einstellungen öffnen: Designs mit Vorschau, Hauptraster und Schein", own: true, run: () => openSettings({ scope: "user", area: "program", key: "extra.sheet_design" }) },
   { id: "view.ribbon", label: "Menüband ein/aus", cmd: "MENÜBAND", keys: "Strg+F1", run: () => store.set({ ribbonOpen: !store.get().ribbonOpen }) },
   { id: "view.left", label: "Linke Spalte ein/aus", cmd: "SPALTELINKS", keys: "Strg+B", desc: "Blätter, Geräte und Aggregate ein- oder ausblenden", own: true, run: () => setPanels({ leftOpen: !store.get().leftOpen }), on: () => store.get().leftOpen },
   { id: "view.right", label: "Rechte Spalte ein/aus", cmd: "SPALTERECHTS", keys: "Strg+Umschalt+B", desc: "Eigenschaften und KI ein- oder ausblenden", own: true, run: () => setPanels({ rightOpen: !store.get().rightOpen }), on: () => store.get().rightOpen },
@@ -286,7 +297,7 @@ export const COMMANDS: Command[] = [
   }, on: () => store.get().autoWorkspace },
   // AI
   { id: "ai.session", label: "Neue Sitzung", cmd: "KISITZUNG", keys: "Strg+L", desc: "Eingabe der KI", own: true, run: () => focusChat() },
-  { id: "ai.check", label: "Projekt prüfen", cmd: "KIPRÜFEN", desc: "Der Prüfer prüft das ganze Projekt", own: true, run: () => void checkProject() },
+  { id: "ai.check", label: "Schema prüfen", cmd: "KIPRÜFEN", desc: "Der Prüfer prüft das ganze Schema", own: true, run: () => void checkProject() },
   { id: "ai.agents", label: "Agenten", cmd: "AGENTEN", desc: "Agenten anlegen, ändern, duplizieren, löschen und ordnen", own: true, run: () => openPanel("ai.agents") },
   { id: "ai.access", label: "KI-Zugang", cmd: "KIZUGANG", desc: "Anbieter und API-Schlüssel", own: true, run: () => store.set({ dialog: "access" }) },
 ];
@@ -330,7 +341,14 @@ COMMANDS.push(
   { id: "check.texts", label: "Texte prüfen", cmd: "TEXTEPRÜFEN", desc: "Kanaltexte der E/A-Boxen gegen das angeschlossene Gerät prüfen und nachführen", own: true, run: () => void runTexts() },
   { id: "check.devices", label: "Geräte prüfen", cmd: "GERÄTEPRÜFEN", desc: "Anschlüsse, die an zwei Stellen gezeichnet sind, Teilsymbole ohne Gerät, und die Verdrahtung gegen den Gerätetyp: Spannung, L auf PE, Signal, Kontakte, Überlast", own: true, run: () => void runDevices() },
   { id: "check.pipes", label: "Rohrnetz prüfen", cmd: "ROHRNETZ", desc: "Rohre der Prinzipblätter prüfen: offene Anschlüsse, Medien, Abgleich mit dem Anlagenmodell", own: true, run: () => void runPipes() },
-  { id: "check.attributes", label: "Attribute prüfen", cmd: "ATTRIBUTEPRÜFEN", desc: "Potentiale, Spannungen und Signale gegen die Attribute der Objekte prüfen (nur in kloxy-Schemas)" },
+  { id: "check.pipeline", label: "Prüfablauf", cmd: "PRÜFABLAUF", desc: "Den Prüfablauf des Projekts oder der Firma ausführen und den Bericht beim Projekt behalten" },
+  { id: "check.pipeline.edit", label: "Prüfablauf bearbeiten", cmd: "PRÜFABLAUFBEARBEITEN", desc: "Den Prüfablauf der Firma oder des Projekts aus Schritten zusammenstellen, Parameter einstellen und einen Probelauf machen", own: true, run: () => openPanel("check.pipeline.edit") },
+  { id: "fix.renumber", label: "Kennzeichen neu nummerieren", cmd: "KENNZEICHENNEU", desc: "Geräte mit doppeltem Kennzeichen bekommen die nächste freie Nummer; ein Rückgängig-Schritt" },
+  { id: "fix.colours", label: "Leiterfarben setzen", cmd: "LEITERFARBEN", desc: "Leiter, deren Farbe nicht zum Potential passt, bekommen die Farbe nach Norm; ein Rückgängig-Schritt" },
+  { id: "fix.titleblock", label: "Schriftfeld füllen", cmd: "SCHRIFTFELDFÜLLEN", desc: "Leere Blatttitel bekommen den Namen der Dokumentart; ein Rückgängig-Schritt" },
+  { id: "fix.references", label: "Querverweise ergänzen", cmd: "QUERVERWEISE", desc: "Querverweise und Kontaktspiegel zeigen, was das Register sagt; ein Rückgängig-Schritt" },
+  { id: "check.attributes", label: "Attribute prüfen", cmd: "ATTRIBUTEPRÜFEN", desc: "Potentiale, Spannungen und Signale gegen die Attribute der Objekte prüfen (nur in KXS-Schemas)" },
+  { id: "check.forms", label: "Schriftfelder prüfen", cmd: "SCHRIFTFELDPRÜFEN", desc: "Schriftfelder nach ISO 7200 prüfen: fehlende Pflichtfelder im Formular und leere Felder, die das Profil verlangt" },
   { id: "sim.toggle", label: "Schema einschalten", cmd: "EINSCHALTEN", alias: "E", desc: "Leitungen nach Spannung färben; Klick auf Taster, Schalter und Sicherungen schaltet; Klick auf eine Leitung zeigt ihr Potential über alle Blätter", own: true, run: () => void toggleSim(), on: () => checkUi.get().simOn },
   { id: "sim.area", label: "Bereich prüfen", cmd: "BEREICHPRÜFEN", alias: "B", desc: "Den markierten Bereich (z. B. eine Spulenschaltung) schalten: Geräte und Ablauf im Fenster", own: true, run: () => void areaCheck() },
   { id: "sim.reset", label: "Ausgangszustand", cmd: "AUSGANGSZUSTAND", desc: "Alle Taster los, Sicherungen ein, keine erzwungenen Kontakte", own: true, run: () => void simReset() },
@@ -343,7 +361,7 @@ COMMANDS.push(
 
 // Settings, key overview, typical, rename aggregate, page folders (core: settings, plantcmd; windows in settings/SettingsPanels.tsx)
 COMMANDS.push(
-  { id: "app.settings", label: "Einstellungen", cmd: "EINSTELLUNGEN", keys: "Strg+,", desc: "Darstellung, Raster und Fang, Ordner und Tastenkürzel; Änderungen gelten sofort", own: true, run: () => openPanel("app.settings") },
+  { id: "app.settings", label: "Einstellungen", cmd: "EINSTELLUNGEN", keys: "Strg+,", desc: "Alle Einstellungen suchen und ändern, für Benutzer, Firma und Projekt; Änderungen gelten sofort", own: true, run: () => openSettings() },
   { id: "app.keys", label: "Tastenkürzel", cmd: "TASTEN", keys: "F1", desc: "Alle Tastenkürzel und Mausaktionen", own: true, run: () => openPanel("app.keys") },
   { id: "pr.typical", label: "Typical", cmd: "TYPICAL", desc: "Fertige Prinzipgruppe (Heizgruppe, Lüftung, Kessel mit Pufferspeicher) aufs Blatt setzen; die Aggregate entstehen im Anlagenmodell", own: true, run: () => openTypical() },
   { id: "pr.rename", label: "Aggregat umbenennen", cmd: "AGGREGATUMBENENNEN", desc: "Nummer und Bezeichnung eines Aggregats im Modell und in allen Spaltentiteln ändern", own: true, run: () => openPanel("pr.rename") },
@@ -434,7 +452,9 @@ async function execKernelNow(id: string, arg?: string): Promise<CommandOut> {
   // file dialogs, locks and pulling proposals are not repeated with Enter or space
   // nor undo, redo, delete, cut and paste: an accidental Enter must not trigger them again
   const repeatable = !/^(file\.|mod\.(un)?lock|mod\.protect|mod\.delete|auto\.accept|check\.|sheet\.refresh|proj\.number|edit\.(nudge|find|replace|undo|redo|cut|paste)|xlink\.|nav\.)/.test(id);
-  store.set({ message: r.message, ...(repeatable ? { lastCommand: id } : {}) });
+  store.set({ message: plainGate(r.message), ...(repeatable ? { lastCommand: id } : {}) });
+  // saving held back the write-back into the EWF project at a red gate: ask for the reason and save again with it
+  if (id === "file.save" && arg === undefined && r.message.includes(GATE_MARK)) askGate(r.message.slice(r.message.indexOf(GATE_MARK)), async (reason) => void (await execKernel("file.save", reason)));
   // open autoconnect proposals no longer hold after a command (the core drops them with every change)
   if (view.sheet && id !== "auto.accept") view.sheet.autoLinks = [];
   // show the command's new proposals at once (connect all)
@@ -511,8 +531,8 @@ async function checkProject() {
   const ai = store.get().ai;
   const agent = ai?.agents.find((a) => a.name === "Prüfer");
   if (!agent) return;
-  store.set({ agent: agent.id, message: "Prüfer: Projekt wird geprüft …" });
+  store.set({ agent: agent.id, message: "Prüfer: Schema wird geprüft …" });
   const id = await core.aiSession(agent.id);
-  await core.aiSend(id, "Prüfe das Projekt", store.get().page);
+  await core.aiSend(id, "Prüfe das Schema", store.get().page);
   await syncAi();
 }

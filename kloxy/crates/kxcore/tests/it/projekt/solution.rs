@@ -2,7 +2,6 @@
 //! when it opens, deviations are asked for, and a project field edited alone is told apart.
 
 use kxcore::Workspace;
-use kxsdk::project::sidecar::{sidecar_path, KProject};
 use kxsdk::project::solution::{Choice, Fact};
 use std::path::{Path, PathBuf};
 
@@ -12,17 +11,37 @@ fn open(path: &Path) -> Workspace {
     w
 }
 
+/// The three project texts the title block shows, from either store.
+fn header(w: &Workspace) -> [String; 3] {
+    w.project_data().header
+}
+
 fn same_file(a: Option<&str>, b: &Path) -> bool {
     a.and_then(|a| Path::new(a).canonicalize().ok()) == b.canonicalize().ok()
 }
 
+/// Gives plant `code` another name in the plant levels of the open schematic, as the person does in the structure dialog.
+fn rename_plant(w: &mut Workspace, code: &str, name: &str) {
+    let mut info = w.doc.levels();
+    info.plants.iter_mut().filter(|p| p.anl == code).for_each(|p| p.name = name.into());
+    w.doc.levels_set(&info.plants, &info.places).unwrap();
+}
+
 /// The sample, a project made from it, and a second schematic (a copy without sidecar) in a subfolder that joined.
+/// Plant codes are unique in the whole project, so both schematics share their plants.
 fn two_schematics(tag: &str) -> (kxtest::Projekt, PathBuf, PathBuf) {
+    two_schematics_where(tag, "projekt")
+}
+
+/// [`two_schematics`] with plant codes unique in `scope`: `schema` or `projekt`.
+fn two_schematics_where(tag: &str, scope: &str) -> (kxtest::Projekt, PathBuf, PathBuf) {
     let p = kxtest::Projekt::mehrzweckhalle(tag);
     let second = p.dir().join("Schrank 2").join("Halle_Sued.ewf");
     kxtest::copy_dir(p.path(), &second);
     let mut w = open(p.path());
     let r = w.project_create();
+    assert!(r.ok, "{}", r.message);
+    let r = w.setting_set("plants.code_scope", kxcore::settings::Scope::Project, Some(serde_json::json!(scope)), "");
     assert!(r.ok, "{}", r.message);
     w.save().unwrap();
     let file = p.path().with_extension("kxp");
@@ -86,7 +105,7 @@ fn a_second_schematic_joins_and_a_project_field_changed_in_one_reaches_the_other
     let mut w2 = open(&second);
     let m = w2.take_message();
     assert!(m.contains("Projektwerte ins Schema übernommen"), "{m}");
-    assert_eq!(w2.doc.session.as_ref().unwrap().project_header()[1], "Mehrzweckhalle Nord, Etappe 2");
+    assert_eq!(header(&w2)[1], "Mehrzweckhalle Nord, Etappe 2");
     assert!(w2.flags().can_undo);
     let st = w2.project_state();
     assert!(st.deviations.is_empty() && st.taken == 1, "{st:?}");
@@ -96,11 +115,9 @@ fn a_second_schematic_joins_and_a_project_field_changed_in_one_reaches_the_other
 fn a_plant_renamed_without_the_project_is_asked_for() {
     let (_p, second, file) = two_schematics("kxcore-solution-ask");
     // edited by hand while the project was elsewhere
-    let mut k = KProject::load(&sidecar_path(&second)).unwrap();
-    k.anlagen.insert("L01".into(), "Lüftung Turnhalle".into());
-    k.save(&sidecar_path(&second)).unwrap();
 
     let mut w2 = open(&second);
+    rename_plant(&mut w2, "L01", "Lüftung Turnhalle");
     let st = w2.project_state();
     assert_eq!(st.deviations.len(), 1, "{:?}", st.deviations);
     let d = &st.deviations[0];
@@ -158,10 +175,8 @@ fn plant_name(file: &Path, code: &str) -> Option<String> {
 #[test]
 fn a_deviation_taken_into_the_project_is_undone_and_redone_in_the_project_file() {
     let (_p, second, file) = two_schematics("kxcore-solution-undo");
-    let mut k = KProject::load(&sidecar_path(&second)).unwrap();
-    k.anlagen.insert("L01".into(), "Lüftung Turnhalle".into());
-    k.save(&sidecar_path(&second)).unwrap();
     let mut w2 = open(&second);
+    rename_plant(&mut w2, "L01", "Lüftung Turnhalle");
     let fact = w2.project_state().deviations[0].fact.clone();
     assert!(w2.project_resolve(&fact, Choice::IntoProject).ok);
     assert_eq!(plant_name(&file, "L01").as_deref(), Some("Lüftung Turnhalle"));
@@ -184,13 +199,38 @@ fn a_project_field_changed_in_the_project_data_is_undone_in_the_project_file_and
     attrs[i].value = "Halle Nord, Umbau".into();
     let r = w.project_data_set(attrs, true);
     assert!(r.message.contains("ändert das Projekt"), "{}", r.message);
-    let name = |f: &Path| kxsdk::project::solution::project_values(&kxproject::Project::read(f).unwrap()).get(&Fact::Attribute("Projektname".into())).cloned().unwrap_or_default();
+    let name = |f: &Path| kxsdk::project::solution::project_values(&kxproject::Project::read(f).unwrap(), None).get(&Fact::Attribute("Projektname".into())).cloned().unwrap_or_default();
     assert_eq!(name(&file), "Halle Nord, Umbau");
     assert!(w.undo());
     assert_eq!(name(&file), before, "the project file goes back");
-    assert_eq!(w.doc.session.as_ref().unwrap().project_header()[1], before, "the title block");
+    assert_eq!(header(&w)[1], before, "the title block");
     assert_eq!(w.project_data().attributes.iter().find(|a| a.label == "Projektname").unwrap().value, before, "and the sidecar");
     assert!(w.project_state().deviations.is_empty());
+}
+
+#[test]
+fn undoing_the_creation_of_a_project_deletes_its_file_at_the_next_save_and_redo_brings_it_back() {
+    let p = kxtest::Projekt::mehrzweckhalle("kxcore-solution-undo-create");
+    let file = p.path().with_extension("kxp");
+    let mut w = open(p.path());
+    assert!(w.project_create().ok);
+    assert!(file.is_file());
+    assert!(w.undo());
+    assert_eq!(w.project_state().file, None, "the schematic is on its own again");
+    w.save().unwrap();
+    assert!(!file.exists(), "undone and saved: no project file is left");
+    // redo makes the project again, with its file
+    assert!(w.redo());
+    assert!(same_file(w.project_state().file.as_deref(), &file));
+    assert!(file.is_file());
+    w.save().unwrap();
+    assert!(file.is_file(), "a project file that is back stays");
+    // undone and made again before any save: the file is made anew and stays
+    assert!(w.undo());
+    assert!(w.project_create().ok, "the file of the undone creation does not stand in the way");
+    w.save().unwrap();
+    assert!(file.is_file());
+    assert!(!w.flags().can_redo, "a new project step leaves no redo");
 }
 
 #[test]
@@ -229,4 +269,23 @@ fn project_data_saved_without_writing_them_is_one_step() {
     let mut w = open(p.path());
     assert!(w.project_data_set(w.project_data().attributes, false).ok);
     assert!(!w.flags().can_undo);
+}
+
+#[test]
+fn a_plant_code_is_unique_per_schematic_and_in_the_whole_project_only_when_the_project_says_so() {
+    use kxcore::settings::Scope;
+    use serde_json::json;
+    let _einst = kxcore::settings::SettingsHere::enter();
+    let (_p, second, file) = two_schematics_where("plant-scope", "schema");
+    let codes = |s: kxproject::PlantScope| kxproject::Project::read(&file).unwrap().plant_clashes(s);
+    assert!(codes(kxproject::PlantScope::Schematic).is_empty(), "each schematic has its own plants with the same codes");
+    assert!(!codes(kxproject::PlantScope::Project).is_empty());
+
+    let mut w = open(&second);
+    assert!(w.project_state().deviations.is_empty(), "its own plants came in when it joined: {:?}", w.project_state().deviations);
+    let r = w.setting_set("plants.code_scope", Scope::Project, Some(json!("projekt")), "");
+    assert!(!r.ok && r.message.contains("mehrfach"), "{}", r.message);
+    assert_eq!(kxproject::Project::read(&file).unwrap().head().plant_scope, kxproject::PlantScope::Schematic, "nothing changed");
+    let r = w.setting_set("plants.code_scope", Scope::Project, Some(json!("dorf")), "");
+    assert!(!r.ok, "{}", r.message);
 }

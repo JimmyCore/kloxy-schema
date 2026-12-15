@@ -13,6 +13,7 @@ mod cmds_catalog;
 mod cmds_chat;
 mod cmds_check;
 mod cmds_edit;
+mod cmds_pipeline;
 mod cmds_plant;
 mod cmds_plc;
 mod cmds_project;
@@ -53,8 +54,20 @@ fn main() {
             // cmds_settings: Einstellungen, Kontextmenü, Umbenennen, Ordner
             cmds_settings::settings_get,
             cmds_settings::pin_overlay,
-            cmds_settings::settings_resolved,
             cmds_settings::settings_set,
+            cmds_settings::setting_list,
+            cmds_settings::setting_set,
+            cmds_settings::setting_effect,
+            cmds_settings::setting_apply,
+            cmds_settings::setting_lock,
+            cmds_settings::standard_overview,
+            cmds_settings::standard_status,
+            cmds_settings::standard_diff,
+            cmds_settings::standard_update,
+            cmds_settings::standard_decline,
+            cmds_settings::standard_export,
+            cmds_settings::standard_import,
+            cmds_settings::company_setup,
             cmds_settings::context_items,
             cmds_settings::typical_list,
             cmds_settings::rename_info,
@@ -89,6 +102,13 @@ fn main() {
             cmds_check::rev_pdf_name,
             cmds_check::export_rev_pdf,
             cmds_check::export_svg,
+            // cmds_pipeline: Prüfablauf-Editor (Ebenen Firma und Projekt, Schrittarten, Probelauf)
+            cmds_pipeline::pipeline_view,
+            cmds_pipeline::pipeline_kinds,
+            cmds_pipeline::pipeline_save,
+            cmds_pipeline::pipeline_profile,
+            cmds_pipeline::pipeline_clear,
+            cmds_pipeline::pipeline_trial,
             // cmds_cabinet: Schrank, Artikel, Geräte, Auswertungen, Makros
             cmds_cabinet::cabinet_overview,
             cmds_cabinet::cabinet_housings,
@@ -227,6 +247,7 @@ fn main() {
             cmds_project::project_create,
             cmds_project::project_add_to,
             cmds_project::project_resolve,
+            cmds_project::project_own_resolve,
             cmds_project::address_book,
             cmds_project::address_book_set,
             cmds_project::address_book_remove,
@@ -306,6 +327,7 @@ fn main() {
             cmds_project::list_set_cells,
             cmds_project::wire_set_core,
             cmds_project::list_row_add,
+            cmds_project::project_object_form,
             cmds_project::list_rows_touch,
             cmds_project::list_rows_delete,
             cmds_project::list_row_rename,
@@ -326,6 +348,15 @@ fn main() {
             app_cmds::nav_rows,
             app_cmds::page_defaults,
             app_cmds::page_new,
+            app_cmds::page_form_preview,
+            app_cmds::form_state,
+            app_cmds::form_fields,
+            app_cmds::form_new,
+            app_cmds::form_add_field,
+            app_cmds::form_set_paths,
+            app_cmds::form_import_frame,
+            app_cmds::form_set_list_areas,
+            app_cmds::page_set_form,
             app_cmds::page_move,
             app_cmds::page_remove,
             app_cmds::pages_remove,
@@ -347,7 +378,6 @@ fn main() {
             app_cmds::symbol,
             app_cmds::inspect,
             app_cmds::open_project,
-            app_cmds::to_kloxy,
             app_cmds::implemented,
             app_cmds::page,
             app_cmds::input,

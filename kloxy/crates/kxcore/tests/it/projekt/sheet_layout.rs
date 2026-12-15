@@ -16,8 +16,7 @@ fn layout_warnings(w: &mut Workspace) -> Vec<kxplant::lists::Problem> {
 
 /// A field device hanging below the terminal line in the column of one of its terminals: page, device, line height.
 fn field_device_below_the_line(w: &mut Workspace) -> (i64, Placement, f64) {
-    let ix = w.doc.session.as_ref().unwrap().index();
-    for (page, m) in ix.sheets() {
+    for (_, page, m) in w.doc.sheet_models() {
         let rows = m.terminal_rows();
         let Some((k, xs)) = rows.iter().max_by_key(|r| r.1.len()).filter(|r| r.1.len() >= 2) else { continue };
         let hit = m.devices.iter().find(|d| d.role == Role::Main && d.class.is_field() && d.at[1] < *k && d.pins.iter().any(|p| xs.iter().any(|x| (x - p.at[0]).abs() < 0.5)));
@@ -29,7 +28,7 @@ fn field_device_below_the_line(w: &mut Workspace) -> (i64, Placement, f64) {
 }
 
 fn device_at(w: &Workspace, page: i64, id: ElementId) -> [f64; 2] {
-    w.doc.session.as_ref().unwrap().model(page).unwrap().devices.iter().find(|d| d.id == id).map(|d| d.at).expect("device still there")
+    w.doc.model(page).unwrap().devices.iter().find(|d| d.id == id).map(|d| d.at).expect("device still there")
 }
 
 #[test]

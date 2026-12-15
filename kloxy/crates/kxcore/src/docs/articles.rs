@@ -63,6 +63,14 @@ pub struct DeviceDetail {
     pub master: Option<kxmodel::PlacementId>,
 }
 
+/// What the window shows as the kind of a device: its class in words, else the symbol it is drawn with.
+fn kind_label(class: kxmodel::Class, symbol: &str) -> String {
+    match class.word() {
+        "" => symbol.trim().to_string(),
+        word => word.to_string(),
+    }
+}
+
 /// A candidate for the main device of an auxiliary contact block.
 #[derive(Serialize, Clone, Debug)]
 pub struct MasterCand {
@@ -91,7 +99,7 @@ impl Workspace {
         let devs = self.doc.book()?.devices();
         let info = devs.placement(sym);
         let tag = devs.tagged_of(sym).map(|d| format!("-{}", d.tag().trim_start_matches('-'))).unwrap_or_else(|| format!("Sym {sym}"));
-        let kind = self.doc.session.as_ref().map(|s| s.kind_label(sym)).unwrap_or_default();
+        let kind = kind_label(d.class, &d.symbol_name);
         Some(DeviceDetail {
             page,
             sym,
@@ -104,6 +112,13 @@ impl Workspace {
             aux: d.role == kxmodel::Role::Part,
             master: info.and_then(|p| p.master),
         })
+    }
+
+    /// Whether the selected device has no class: a plain symbol, as the principle sheets are drawn with.
+    pub(crate) fn device_without_class(&self) -> bool {
+        let page = self.view.sel_page();
+        let sel = self.sel_ids();
+        self.doc.model(page).and_then(|m| sel.iter().find_map(|i| m.device_of(*i).filter(|d| d.placement.is_some()).map(|d| d.class.word().is_empty()))).unwrap_or(false)
     }
 
     /// Sets the article type of the selected device. If the catalog knows the type with a connection pattern, the pins get
@@ -239,27 +254,11 @@ impl Workspace {
         if d.master == Some(hit.sym) {
             return Ok(format!("{} gehört schon zu {}.", d.tag.trim(), hit.tag.trim()));
         }
-        // EWF also hands the contacts assigned to the block over; a kloxy schematic links the block to the device
-        let ewf = self.doc.session.is_some();
-        let done = if ewf {
-            self.doc.checkpoint();
-            self.doc.session.as_mut().expect("checked above").assign_master(d.sym, hit.sym).map_err(|e| e.to_string())
-        } else {
-            let device = self.doc.book().and_then(|b| b.devices().device_of(hit.sym).map(|x| kxmodel::TagId::Device(x.id))).ok_or("Das Hauptgerät gehört zu keinem Gerät.")?;
-            self.doc.edit(d.page, |s| kxsdk::devices::link(s, d.page, d.obj, device)).map(|_| ()).map_err(|e| e.to_string())
-        };
-        match done {
-            Ok(()) => {
-                self.doc.touch_all();
-                Ok(format!("{} gehört jetzt zu {}.", d.tag.trim(), hit.tag.trim()))
-            }
-            Err(e) => {
-                if ewf {
-                    self.rollback();
-                }
-                Err(e)
-            }
-        }
+        // the block is linked to the device
+        let device = self.doc.book().and_then(|b| b.devices().device_of(hit.sym).map(|x| kxmodel::TagId::Device(x.id))).ok_or("Das Hauptgerät gehört zu keinem Gerät.")?;
+        self.doc.edit(d.page, |s| kxsdk::devices::link(s, d.page, d.obj, device)).map_err(|e| e.to_string())?;
+        self.doc.touch_all();
+        Ok(format!("{} gehört jetzt zu {}.", d.tag.trim(), hit.tag.trim()))
     }
 }
 
@@ -340,7 +339,7 @@ pub fn dev_aux(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
             result(w, r)
         }
         None => match w.aux_candidates() {
-            Ok(c) if c.is_empty() => out(w, false, "Kein passendes Hauptgerät im Projekt.", vec![]),
+            Ok(c) if c.is_empty() => out(w, false, "Kein passendes Hauptgerät im Schema.", vec![]),
             Ok(c) => {
                 let list: Vec<String> = c.iter().take(10).map(|m| format!("{} (Blatt {})", m.tag.trim(), m.page)).collect();
                 out(w, false, format!("Zu welchem Gerät? (master=<Kennzeichen>): {}.", list.join(", ")), vec![])

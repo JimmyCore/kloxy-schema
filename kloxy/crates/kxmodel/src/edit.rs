@@ -346,6 +346,9 @@ pub enum Edit {
     /// The cable core that carries the conductor `conductor` (any of its pieces); `None` takes it off. EWF draws a core
     /// as a core symbol on the conductor and refuses this.
     SetCore { sheet: SheetId, conductor: ElementId, core: Option<crate::CoreRef> },
+    /// The colour of the conductor `conductor` (any of its pieces) as a person chose it; `None` takes the choice off, and
+    /// the potential gives the colour again. EWF has no place for it and refuses this.
+    SetConductorColor { sheet: SheetId, conductor: ElementId, color: Option<crate::CoreColor> },
     /// Links the PLC box `view` (any of its parts) with the channel row `row`, which may lie on another sheet: the box
     /// takes the tag of the row's card, its address, texts and terminals, each shows where the other is. Earlier partners
     /// of both are released. With `None` the box or channel row `view` is released from its partner (a box loses what it
@@ -365,6 +368,16 @@ pub enum Edit {
     /// tag, the location of the main symbol with a slash, the article, a numbered text) and stands with its lower left
     /// corner at `at`. A field the symbol has already is left as it is.
     AddFields { sheet: SheetId, view: ElementId, fields: Vec<NewField> },
+    /// What the data field `field` of the form shows on this sheet (a value of the field catalog, a fact of the book,
+    /// or a field the person fills in). Its text follows when the fields are filled next.
+    FieldKey { sheet: SheetId, field: ElementId, key: crate::form::FieldKey },
+    /// Puts a data field showing `key` into the box `rect` (x0, y0, x1, y1) in text size `size`. On a form being edited
+    /// it is free like the other parts; on a sheet it belongs to the form.
+    AddFormField { sheet: SheetId, key: crate::form::FieldKey, rect: [f64; 4], size: f64 },
+    /// Lays out `count` paths numbered from `first` (0 or 1) over the width of the frame: the path grid of the sheet,
+    /// and the strip that shows it where there is one (found by its `Pge_path` fields and the numbers of the old paths):
+    /// its dividers, fields and numbers are drawn anew in the look of the old ones. 1 to 40 paths.
+    SetPathGrid { sheet: SheetId, first: i64, count: i64 },
 }
 
 /// A text field to add to a symbol: which one (tag, location, article or numbered text 1 to 3), where and how big.
@@ -413,8 +426,12 @@ impl Edit {
             | Edit::AddFields { sheet, .. }
             | Edit::SetLock { sheet, .. }
             | Edit::SetCore { sheet, .. }
+            | Edit::SetConductorColor { sheet, .. }
             | Edit::LinkChannel { sheet, .. }
-            | Edit::SeatChannel { sheet, .. } => *sheet,
+            | Edit::SeatChannel { sheet, .. }
+            | Edit::FieldKey { sheet, .. }
+            | Edit::AddFormField { sheet, .. }
+            | Edit::SetPathGrid { sheet, .. } => *sheet,
         }
     }
 }
@@ -503,6 +520,8 @@ pub struct HeadData {
     pub place: String,
     /// revision index; empty is written as `-`, the index before the first revision
     pub index: String,
+    /// day the sheet was made, `yyyy-mm-dd`; empty: not known, setting it leaves the day as it is
+    pub created: String,
 }
 
 /// A change of the book of a project: sheets come and go, their heads change. The data fields of every form follow
@@ -527,6 +546,10 @@ pub enum SheetEdit {
     /// Gives a sheet another number: the path texts, locations and cross references that show the number follow. A number
     /// that is taken or out of range is refused.
     Renumber { sheet: SheetId, number: i64 },
+    /// Draws a sheet on another form: the frame, title block and fields of `form` take the place of the old ones, paper and
+    /// path grid come from it, the drawing stays where it is. Devices take the path they now lie in, and what shows
+    /// their place follows.
+    SetForm { sheet: SheetId, form: std::sync::Arc<FormDef> },
     /// Pairs all break points of the project again ([`crate::breaks::pair`]) and writes on each the location of its
     /// counterpart on the other sheet.
     LinkBreaks,
@@ -709,6 +732,9 @@ mod tests {
             Edit::LinkPrinciple { sheet: s, view: e, master: crate::PlacementId::from_i64(4) },
             Edit::UnlinkPrinciple { sheet: s, view: e },
             Edit::AddFields { sheet: s, view: e, fields: vec![NewField { field: Field::Tag, at: [0.0, 0.0], size: 9.0 }] },
+            Edit::FieldKey { sheet: s, field: e, key: crate::form::FieldKey::Free },
+            Edit::AddFormField { sheet: s, key: crate::form::FieldKey::Free, rect: [0.0, 0.0, 60.0, 12.0], size: 12.0 },
+            Edit::SetPathGrid { sheet: s, first: 1, count: 8 },
         ];
         assert!(all.iter().all(|x| x.sheet() == s));
     }

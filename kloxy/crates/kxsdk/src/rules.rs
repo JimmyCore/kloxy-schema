@@ -9,7 +9,6 @@
 
 pub mod wiring;
 
-use kxewf::session::{Before, Session};
 use kxmodel::edit::{History, Schematic};
 use kxmodel::op::{self, Act, Elem};
 use kxmodel::{ElementId, Placement, PlacementId, Sheet};
@@ -40,30 +39,6 @@ pub struct Refusal {
     /// the elements concerned (for the AI: their handles)
     pub ids: Vec<ElementId>,
     pub text: String,
-}
-
-/// Checks what changed since `before`. `Err` names the first breach.
-pub fn check(s: &Session, before: &Before) -> Result<(), Refusal> {
-    for page in before.changed_pages(s) {
-        let Some(now) = s.model(page) else { continue };
-        // the sheet as it was, read once and only when a rule needs it
-        let cell = std::cell::OnceCell::new();
-        let was = || cell.get_or_init(|| before.model(s, page)).as_deref();
-        if let Some(r) = off_sheet(page, &was, &now) {
-            return Err(r);
-        }
-        if let Some(r) = was().and_then(|w| locked_change(page, w, &now)) {
-            return Err(r);
-        }
-        if let Some(r) = overlap(page, &was, &now) {
-            return Err(r);
-        }
-        let strip_tag = |p: PlacementId| s.devices().device_of(p).map(|x| s.device_tag(x.id, page));
-        if let Some(r) = was().and_then(|w| joins_nets(page, w, &now, &strip_tag)) {
-            return Err(r);
-        }
-    }
-    Ok(())
 }
 
 /// [`check`] for any store: what changed since `mark`, sheet by sheet. `strip_tag` names the device a placement without
@@ -211,6 +186,17 @@ fn device_reshaped(was: &Sheet, now: &Sheet, id: ElementId) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use kxewf::session::{Before, Session};
+
+    /// The rules for what changed in the EWF session since `before`, sheet by sheet.
+    fn check(s: &Session, before: &Before) -> Result<(), Refusal> {
+        for page in before.changed_pages(s) {
+            let Some(now) = s.model(page) else { continue };
+            let was = before.model(s, page);
+            check_sheet(page, was.as_deref(), &now, &|p| s.devices().device_of(p).map(|x| s.device_tag(x.id, page)))?;
+        }
+        Ok(())
+    }
 
     /// Sample project Mehrzweckhalle Nord (changed in memory only, never saved).
     fn demo() -> Session {

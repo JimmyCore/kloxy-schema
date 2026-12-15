@@ -73,14 +73,20 @@ const SIDECAR_FILE: &str = "projekt.json";
 /// The hash of the main file and of every page file of the EWF project at `ewf`, by file name, and of the file of its
 /// locks beside it when there is one.
 pub fn hash_files(ewf: &Path) -> Result<BTreeMap<String, String>, String> {
-    let rd = std::fs::read_dir(ewf).map_err(|e| format!("{}: {e}", ewf.display()))?;
     let mut out = BTreeMap::new();
-    for e in rd.flatten() {
-        let name = e.file_name().to_string_lossy().to_string();
-        let ext = e.path().extension().map(|x| x.to_string_lossy().to_ascii_lowercase());
-        if e.path().is_file() && matches!(ext.as_deref(), Some("ewm" | "ewd")) {
-            let bytes = std::fs::read(e.path()).map_err(|err| format!("{}: {err}", e.path().display()))?;
-            out.insert(name, hash(&bytes));
+    if ewf.is_file() {
+        // a sheet file of its own
+        let bytes = std::fs::read(ewf).map_err(|e| format!("{}: {e}", ewf.display()))?;
+        out.insert(ewf.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default(), hash(&bytes));
+    } else {
+        let rd = std::fs::read_dir(ewf).map_err(|e| format!("{}: {e}", ewf.display()))?;
+        for e in rd.flatten() {
+            let name = e.file_name().to_string_lossy().to_string();
+            let ext = e.path().extension().map(|x| x.to_string_lossy().to_ascii_lowercase());
+            if e.path().is_file() && matches!(ext.as_deref(), Some("ewm" | "ewd")) {
+                let bytes = std::fs::read(e.path()).map_err(|err| format!("{}: {err}", e.path().display()))?;
+                out.insert(name, hash(&bytes));
+            }
         }
     }
     if let Ok(bytes) = std::fs::read(kxsdk::editing::locks::locks_path(ewf)) {
@@ -110,7 +116,7 @@ pub fn hash_twin(kxs: &Path) -> BTreeMap<String, String> {
 impl EwfLink {
     /// The link of a twin whose EWF project is `ewf`: the files as they are now.
     fn new(ewf: &Path, ids: IdMap) -> Result<EwfLink, String> {
-        let name = ewf.file_name().ok_or("Das EWF-Projekt hat keinen Namen.")?.to_string_lossy().to_string();
+        let name = ewf.file_name().ok_or("Das EWF-Schema hat keinen Namen.")?.to_string_lossy().to_string();
         Ok(EwfLink {
             format: LINK_FORMAT.into(),
             version: LINK_VERSION,
@@ -140,7 +146,7 @@ impl EwfLink {
     pub fn write(&self, kxs: &Path) -> Result<(), String> {
         let mut text = io::canonical(self);
         text.push('\n');
-        io::write_if_changed(&kxs.join(LINK_FILE), &text).map(|_| ()).map_err(|e| format!("Die Verknüpfung mit dem EWF-Projekt liess sich nicht schreiben: {e}"))
+        io::write_if_changed(&kxs.join(LINK_FILE), &text).map(|_| ()).map_err(|e| format!("Die Verknüpfung mit dem EWF-Schema liess sich nicht schreiben: {e}"))
     }
 
     /// The EWF project of the twin in folder `kxs`.
@@ -190,7 +196,7 @@ pub fn open_twin(ewf: &Path, lookup: Option<SymbolLookupFn>) -> Result<Twin, Str
     }
     let link = EwfLink::read(&kxs)?.filter(|l| Some(std::ffi::OsStr::new(&l.ewf)) == ewf.file_name());
     let Some(link) = link else {
-        return Err(format!("{} gibt es schon und gehört nicht zu diesem EWF-Projekt.", kxs.display()));
+        return Err(format!("{} gibt es schon und gehört nicht zu diesem EWF-Schema.", kxs.display()));
     };
     let state = if link.is_current(&kxs) { TwinState::Reused } else { TwinState::ChangedOutside };
     let mut link = link;
@@ -203,6 +209,27 @@ pub fn open_twin(ewf: &Path, lookup: Option<SymbolLookupFn>) -> Result<Twin, Str
         link.write(&kxs)?;
     }
     Ok(Twin { project, kxs, link, state })
+}
+
+/// Opens the sheet file `ewd` (a page of its own, no project) as a kloxy project of one sheet in a working folder of its
+/// own, the twin of the file: [`write_back`] writes it into the file. The sheet keeps the number 0 it has as a file.
+pub fn open_sheet_twin(ewd: &Path, lookup: Option<SymbolLookupFn>) -> Result<Twin, String> {
+    let ewd = std::path::absolute(ewd).map_err(|e| format!("{}: {e}", ewd.display()))?;
+    let mut s = Session::open(&ewd).map_err(|e| format!("{}: {e}", ewd.display()))?;
+    let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
+    let name = ewd.file_stem().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| "Blatt".into());
+    let kxs = std::env::temp_dir().join("kloxy-blaetter").join(format!("{name}-{}-{stamp}.kxs", std::process::id()));
+    std::fs::create_dir_all(kxs.parent().unwrap_or(&kxs)).map_err(|e| format!("{}: {e}", kxs.display()))?;
+    super::write_kxs(&mut s, &kxs)?;
+    let mut project = super::open_kxs(&kxs, lookup)?;
+    let mut link = EwfLink::new(&ewd, IdMap::identity(&mut project))?;
+    // the folder of the twin is elsewhere: the link names the file whole
+    link.ewf = ewd.to_string_lossy().to_string();
+    link.twin_hashes = hash_twin(&kxs);
+    link.ewf_prints = fingerprints(&mut s);
+    link.wide = WidePrints::of(&project);
+    link.write(&kxs)?;
+    Ok(Twin { project, kxs, link, state: TwinState::Made })
 }
 
 /// What writing the twin back into the EWF project did.
@@ -223,7 +250,7 @@ pub(super) fn open_session(ewf: &Path, lookup: Option<SymbolLookupFn>) -> Result
     for n in s.page_nums() {
         s.ensure_loaded(n).map_err(|e| format!("Blatt {n}: {e}"))?;
     }
-    s.apply_lock_keys(&kxsdk::editing::locks::load_from(&s).pages);
+    s.apply_lock_keys(&super::companions::load_locks(&s).pages);
     Ok(s)
 }
 
@@ -310,8 +337,8 @@ pub fn write_back_with(project: &mut Project, link: &mut EwfLink, lookup: Option
         if link.backed_up {
             s.mark_backed_up();
         }
-        s.save().map_err(|e| format!("Das EWF-Projekt liess sich nicht speichern: {e}"))?;
-        kxsdk::editing::locks::save_from(&s).map_err(|e| format!("Die Sperren liessen sich nicht speichern: {e}"))?;
+        s.save().map_err(|e| format!("Das EWF-Schema liess sich nicht speichern: {e}"))?;
+        super::companions::save_locks(&s).map_err(|e| format!("Die Sperren liessen sich nicht speichern: {e}"))?;
         link.backed_up = true;
         // saving renumbers what EWF numbers by its place in the file
         let mut fresh = open_session(&ewf, lookup)?;
@@ -321,16 +348,23 @@ pub fn write_back_with(project: &mut Project, link: &mut EwfLink, lookup: Option
     } else {
         link.ewf_prints = fingerprints(&mut s);
     }
-    if let Some(w) = &sidecar {
-        w.save()?;
-    }
+    // The project file beside the EWF project is written after it. When that fails the EWF files stay as they are written,
+    // and the link says so: the twin still counts as ahead, so the next save writes the project file again instead of
+    // finding the EWF project changed from outside.
+    let mut failed = sidecar.as_ref().and_then(|w| w.save().err());
     // the plant model goes with the ids the saved project has
     let target = fresh_session.as_ref().unwrap_or(&s);
     let (model, left) = plant_for(project, &link.ids, target);
-    plant::save(&ewf, target, model)?;
-    link.plant = true;
+    if failed.is_none() {
+        failed = plant::save(&ewf, target, model).err();
+    }
     losses.extend(left);
     link.hashes = hash_files(&ewf)?;
+    if let Some(e) = failed {
+        link.write(&kxs)?;
+        return Err(e);
+    }
+    link.plant = true;
     link.twin_hashes = hash_twin(&kxs);
     link.wide = WidePrints::of(project);
     link.write(&kxs)?;

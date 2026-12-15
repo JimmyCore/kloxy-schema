@@ -16,14 +16,7 @@ pub enum Container {
     Single(PathBuf),
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Transform {
-    Rot90,
-    Rot180,
-    Rot270,
-    FlipH,
-    FlipV,
-}
+pub use kxmodel::transform::Transform;
 
 /// Copied objects with everything needed to insert them elsewhere.
 #[derive(Clone, Debug)]
@@ -79,6 +72,8 @@ pub struct Session {
     pub symbol_lookup: Option<SymbolLookupFn>,
     /// finds the ways of wires that follow a move ([`kxmodel::edit::Edit::Move`]); without one they take the plain L-shape
     pub router: Option<std::sync::Arc<dyn kxmodel::edit::Router>>,
+    /// values of the project file the data fields of the forms show; `None`: they keep their text
+    pub field_data: Option<std::sync::Arc<kxmodel::form::FieldData>>,
     /// model per sheet with the state of the sheet it is built from (`Session::model`)
     model_cache: Shared<std::collections::HashMap<i64, CachedModel>>,
     /// device directory with the state of the project file it is built from (`Session::devices`)
@@ -101,6 +96,8 @@ pub struct Session {
     pub auto_break: bool,
     /// How a terminal placed between two of its strip is numbered (company standard).
     pub terminal_insert: kxmodel::placing::TerminalInsert,
+    /// How AKS addresses look in the channel texts (company standard).
+    pub aks_rule: kxmodel::chantext::AksRule,
     /// The person's choice of the sheet kind by page number. A page that is not listed is estimated
     /// (`sheet_kind`). The application fills it from the project's sidecar file; it is not part of the .ewf.
     pub sheet_kind_override: BTreeMap<i64, kxmodel::SheetKind>,
@@ -129,7 +126,7 @@ pub(crate) mod rotate;
 mod save;
 pub mod store;
 mod symbols;
-pub use symbols::{group_alone, symbol_kind};
+pub use symbols::{graphic_alone, group_alone, symbol_kind};
 mod textsearch;
 mod tx;
 mod undo;
@@ -144,6 +141,7 @@ pub mod chantext;
 pub mod datapoints;
 pub mod designation;
 pub mod facts;
+pub mod formedit;
 pub mod formswap;
 pub mod listobj;
 pub mod listrows;
@@ -230,6 +228,7 @@ impl Session {
                     backup_done: false,
                     symbol_lookup: None,
                     router: None,
+                    field_data: None,
                     model_cache: Default::default(),
                     devices_cache: Default::default(),
                     index_cache: Default::default(),
@@ -239,6 +238,7 @@ impl Session {
                     follow_wires: true,
                     auto_break: true,
                     terminal_insert: Default::default(),
+                    aks_rule: Default::default(),
                     sheet_kind_override: BTreeMap::new(),
                     update_previews: true,
                     tag_profile: Default::default(),
@@ -261,6 +261,7 @@ impl Session {
                     backup_done: false,
                     symbol_lookup: None,
                     router: None,
+                    field_data: None,
                     model_cache: Default::default(),
                     devices_cache: Default::default(),
                     index_cache: Default::default(),
@@ -270,6 +271,7 @@ impl Session {
                     follow_wires: true,
                     auto_break: true,
                     terminal_insert: Default::default(),
+                    aks_rule: Default::default(),
                     sheet_kind_override: BTreeMap::new(),
                     update_previews: true,
                     tag_profile: Default::default(),
@@ -282,6 +284,9 @@ impl Session {
         };
         if let Some(first) = s.page_list().first().map(|p| p.0) {
             let _ = s.ensure_loaded(first);
+        }
+        if s.is_form_file() {
+            s.free_form_parts();
         }
         Ok(s)
     }
@@ -340,6 +345,7 @@ impl Session {
             backup_done: true,
             symbol_lookup: self.symbol_lookup.clone(),
             router: self.router.clone(),
+            field_data: self.field_data.clone(),
             model_cache: self.model_cache.clone(),
             devices_cache: self.devices_cache.clone(),
             index_cache: self.index_cache.clone(),
@@ -350,6 +356,7 @@ impl Session {
             update_previews: false,
             auto_break: self.auto_break,
             terminal_insert: self.terminal_insert,
+            aks_rule: self.aks_rule.clone(),
             sheet_kind_override: self.sheet_kind_override.clone(),
             tag_profile: self.tag_profile,
             sym_renumbered: None,

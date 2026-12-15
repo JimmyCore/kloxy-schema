@@ -45,7 +45,7 @@ pub fn sheet(id: u32, number: i64) -> SheetFile {
     let head = SheetHead {
         id,
         number,
-        next_id: 9,
+        next_id: 10,
         header,
         kind: Known { value: SheetKind::Electrical, origin: Origin::Estimated },
         terminal_line_pt: Some(Known { value: 434.0, origin: Origin::Estimated }),
@@ -57,7 +57,7 @@ pub fn sheet(id: u32, number: i64) -> SheetFile {
         index: "a".into(),
         created: "2026-12-10".into(),
         form: Some("A3 quer".into()),
-        order: vec![1, 8, 2, 5, 6, 7],
+        order: vec![1, 8, 2, 5, 6, 7, 9],
     };
     let device = Device {
         id: 2,
@@ -104,6 +104,7 @@ pub fn sheet(id: u32, number: i64) -> SheetFile {
             placement: None,
             user_lock: false,
         },
+        Item::Graphic { id: 9, symbol: "FXG001".into(), at: [500.0, 300.0], turn: 3, mirror: true, frame: Some([495.0, 295.0, 545.0, 325.0]), user_lock: true },
         Item::Shape {
             id: 7,
             figure: Figure::Polygon { points: vec![[0.0, 0.0], [10.0, 0.0], [5.0, -0.0]] },
@@ -164,6 +165,21 @@ pub fn project() -> ProjectData {
                 AttributeRec { label: "Bearbeiter".into(), value: "A. Muster".into(), field: Some(FieldRec { rect: [10.0, 20.0, 30.0, 8.0], label: "Bearb.".into() }) },
             ]),
             tables: [("devices".to_string(), vec![2])].into(),
+            received: Some(kxkxp::file::ReceivedRec {
+                stamp: "00ab".into(),
+                values: vec![
+                    kxkxp::file::ReceivedValue { fact: kxkxp::file::ReceivedFact::Attribute("Kunde".into()), value: "Muster AG".into() },
+                    kxkxp::file::ReceivedValue { fact: kxkxp::file::ReceivedFact::PlantName("H12".into()), value: "Heizgruppe".into() },
+                ],
+            }),
+            header: Some(kxkxp::file::ProjectHeader {
+                norm: "DIN 40719-2".into(),
+                tag_format: "knn_pre_upr_din".into(),
+                max_pages: 999,
+                options: vec!["snap".into(), "grid".into()],
+                hide: String::new(),
+            }),
+            settings: [("standard.wire_width".to_string(), serde_json::json!(1.5)), ("numbering.terminal_insert".to_string(), serde_json::json!("between"))].into(),
         },
         devices: vec![DeviceRec { id: 1, tag: "102F1".into(), class: Class::Protection, plant: String::new(), place: String::new(), attrs: Default::default() }],
         cables: vec![CableRec {
@@ -208,6 +224,8 @@ pub fn project() -> ProjectData {
             list_areas: vec![kxmodel::form::layout::ListArea { rect: [70.0, 180.0, 1610.0, 1088.0], header_size: 10.0, size: 9.0, header_gap: 20.0, row_height: 12.5 }],
         }],
         plant: Default::default(),
+        checks: Default::default(),
+        objects: String::new(),
     }
 }
 

@@ -9,14 +9,13 @@ use std::collections::BTreeMap;
 
 /// Pins of every terminal placement of the project.
 fn numbers(w: &mut Workspace) -> BTreeMap<PlacementId, Vec<String>> {
-    let s = w.doc.session.as_mut().unwrap();
-    s.devices().placements().iter().filter(|p| p.class == Class::Terminal).map(|p| (p.id, p.pins.clone())).collect()
+    w.doc.devices().placements().iter().filter(|p| p.class == Class::Terminal).map(|p| (p.id, p.pins.clone())).collect()
 }
 
 /// Two neighbouring part terminals of one strip in one row: page, strip and the place between them.
 fn gap(w: &mut Workspace) -> (i64, DeviceId, [f64; 2]) {
-    let s = w.doc.session.as_mut().unwrap();
-    let pages: Vec<i64> = s.page_list().iter().map(|p| p.0).collect();
+    let s = &w.doc;
+    let pages: Vec<i64> = s.book_pages().iter().map(|p| p.0).collect();
     for page in pages {
         let m = s.model(page).unwrap();
         let devs = s.devices();
@@ -40,9 +39,8 @@ fn gap(w: &mut Workspace) -> (i64, DeviceId, [f64; 2]) {
 fn place(w: &mut Workspace, page: i64, id: &str, at: [f64; 2]) -> String {
     let path = w.doc.book.libraries().iter().find_map(|l| l.find(id)).unwrap_or_else(|| panic!("symbol {id}"));
     let sym = SymbolFile::load(&path).unwrap();
-    let s = w.doc.session.as_mut().unwrap();
-    let new = s.place_symbol(page, &sym, at, None).unwrap();
-    let m = s.model(page).unwrap();
+    let new = w.doc.edit(page, |s| kxsdk::ops::place(s, page, &sym, at, None)).unwrap().value;
+    let m = w.doc.model(page).unwrap();
     let d = m.devices.iter().find(|d| new.contains(&d.symbol)).expect("the new terminal");
     d.pins.first().map(|p| p.name.clone()).unwrap_or_default()
 }
@@ -65,7 +63,7 @@ fn a_terminal_placed_between_others_changes_no_number_and_follows_the_company_ru
 
     // default: the next free number of the strip
     let n = place(&mut w, page, sym, at);
-    let next = kxmodel::placing::next_terminal_number(&w.doc.session.as_mut().unwrap().devices(), strip);
+    let next = kxmodel::placing::next_terminal_number(&w.doc.devices(), strip);
     assert_eq!(n.parse::<i64>().ok(), Some(next - 1), "next free number, got {n}");
     let after = numbers(&mut w);
     assert!(before.iter().all(|(id, pins)| after.get(id) == Some(pins)), "no existing number changed");
@@ -73,7 +71,7 @@ fn a_terminal_placed_between_others_changes_no_number_and_follows_the_company_ru
 
     // the company wants intermediate numbers: the next one in the same gap goes after its left neighbour
     let mut std = w.doc.std_get().standard;
-    std.terminal_insert = TerminalInsert::Between;
+    std.terminal_insert = Some(TerminalInsert::Between);
     w.doc.std_save(std, "Zwischennummern").unwrap();
     let at2 = [at[0] - 2.5, at[1]];
     let n2 = place(&mut w, page, sym, at2);
@@ -82,8 +80,8 @@ fn a_terminal_placed_between_others_changes_no_number_and_follows_the_company_ru
     assert!(after.iter().all(|(id, pins)| after2.get(id) == Some(pins)), "no existing number changed");
 
     // a project opened later follows the saved standard
-    let w2 = Workspace::open(p.path());
-    assert_eq!(w2.doc.session.as_ref().unwrap().terminal_insert, TerminalInsert::Between);
+    let mut w2 = Workspace::open(p.path());
+    assert_eq!(w2.doc.terminal_numbering().unwrap().effective.value, TerminalInsert::Between);
 }
 
 #[test]
@@ -93,7 +91,7 @@ fn a_dashed_frame_names_the_device_once_and_follows_a_rename() {
     let mut w = Workspace::open(p.path());
     assert!(w.doc.is_open(), "{:?}", w.doc.error);
     let (page, strip, at) = gap(&mut w);
-    let s = w.doc.session.as_ref().unwrap();
+    let s = &w.doc;
     let m = s.model(page).unwrap();
     let devs = s.devices();
     let row: Vec<_> = m.devices.iter().filter(|d| (d.at[1] - at[1]).abs() <= 1.0 && d.placement.and_then(|p| devs.device_of(p)).map(|d| d.id) == Some(strip)).map(|d| d.symbol).collect();
@@ -104,7 +102,7 @@ fn a_dashed_frame_names_the_device_once_and_follows_a_rename() {
     w.select_ids(page, row.clone());
     let r = kxcore::exec(&mut w, "dev.frame");
     assert!(r.ok, "{}", r.message);
-    let s = w.doc.session.as_ref().unwrap();
+    let s = &w.doc;
     let m = s.model(page).unwrap();
     let new = w.sel_ids();
     assert!(new.len() >= 2, "frame and name are selected: {new:?}");
@@ -116,12 +114,11 @@ fn a_dashed_frame_names_the_device_once_and_follows_a_rename() {
     assert!(row.iter().all(|v| m.extent(*v).is_some_and(|e| e[0] > f[0] && e[1] > f[1] && e[2] < f[2] && e[3] < f[3])), "the frame encloses the views");
     assert!(!w.doc.loose_marks(page).iter().any(|e| Some(*e) == m.extent(name.symbol)), "the name is no loose symbol");
 
-    // renaming the device renames the name at the frame
+    // renaming the device by hand renames the name at the frame (the path rule leaves a typed tag as it is)
     if let Some(main) = main {
-        w.doc.checkpoint();
-        let s = w.doc.session.as_mut().unwrap();
-        kxsdk::ops::apply(s, page, |sheet| kxmodel::edit::Edit::RenameDevice { sheet, device: main, tag: "X77".into() }).unwrap();
-        let m = s.model(page).unwrap();
+        let tag_text = w.doc.model(page).unwrap().device_of(main).and_then(|d| d.text(&kxmodel::Field::Tag).map(|t| t.id)).expect("the main symbol shows its tag");
+        w.set_text_by_hand(page, tag_text, "X77").unwrap();
+        let m = w.doc.model(page).unwrap();
         assert!(m.device_of(new[1]).unwrap().tag().ends_with("X77"), "{}", m.device_of(new[1]).unwrap().tag());
         assert!(w.undo());
     }
@@ -129,4 +126,72 @@ fn a_dashed_frame_names_the_device_once_and_follows_a_rename() {
     // one undo step takes frame and name away
     assert!(w.undo());
     assert_eq!(w.doc.page_bytes(page).0, before);
+}
+
+#[test]
+fn project_numbering_is_persisted_in_the_project_settings_and_masked_by_the_company_lock() {
+    use kxcore::settings::Origin;
+    let _settings = kxcore::settings::SettingsHere::enter();
+    let sample = kxtest::Projekt::mehrzweckhalle("project-terminal-number");
+    let _company = kxcore::projdata::CompanyDirHere::enter(sample.firma());
+    let mut w = Workspace::open(sample.path());
+    assert!(w.project_create().ok);
+    let view = w.doc.terminal_numbering().unwrap();
+    let file = view.project.unwrap();
+    assert_eq!(view.effective.origin, Origin::Default);
+    assert!(!w.set_terminal_numbering(&file.with_extension("other"), Some(TerminalInsert::Between)).ok);
+    assert!(w.set_terminal_numbering(&file, Some(TerminalInsert::Between)).ok);
+    w.save().unwrap();
+    let mut w = Workspace::open(sample.path());
+    assert_eq!(w.doc.terminal_numbering().unwrap().effective.origin, Origin::Project);
+    assert_eq!(w.doc.terminal_numbering().unwrap().effective.value, TerminalInsert::Between);
+
+    let reset = w.set_terminal_numbering(&file, None);
+    assert!(reset.ok, "{}", reset.message);
+    assert_eq!(w.doc.terminal_numbering().unwrap().effective.value, TerminalInsert::Next);
+    assert_eq!(w.doc.terminal_numbering().unwrap().effective.origin, Origin::Default);
+    assert!(w.set_terminal_numbering(&file, Some(TerminalInsert::Between)).ok);
+
+    let mut std = w.doc.std_get().standard;
+    std.terminal_insert = Some(TerminalInsert::Next);
+    std.locks.insert("numbering.terminal_insert".into());
+    let saved = w.doc.std_save(std, "Vorgabe für neue Klemmen").unwrap();
+    let locked = w.doc.terminal_numbering().unwrap().effective;
+    assert!(locked.locked);
+    assert_eq!((locked.origin, locked.value), (Origin::Company, TerminalInsert::Next));
+    assert!(!w.set_terminal_numbering(&file, None).ok);
+    let mut std = saved.standard;
+    std.locks.clear();
+    w.doc.std_save(std, "Projektwahl zulassen").unwrap();
+    assert_eq!(w.doc.terminal_numbering().unwrap().effective.value, TerminalInsert::Between);
+
+    let mut twin = Workspace::open(sample.path());
+    assert!(twin.doc.twin.is_some(), "{:?}", twin.doc.open_notice);
+    assert_eq!(twin.doc.kloxy.as_ref().unwrap().terminal_insert, TerminalInsert::Between);
+    assert_eq!(twin.doc.terminal_numbering().unwrap().project, Some(file));
+}
+
+#[test]
+fn an_older_project_file_keeps_its_numbering_until_the_project_settings_take_over() {
+    use kxcore::settings::Origin;
+    let _settings = kxcore::settings::SettingsHere::enter();
+    let sample = kxtest::Projekt::mehrzweckhalle("project-terminal-old");
+    let _company = kxcore::projdata::CompanyDirHere::enter(sample.firma());
+    let mut w = Workspace::open(sample.path());
+    assert!(w.project_create().ok);
+    // a project file of the older kind: the rule in its head
+    let link = w.doc.project.as_mut().expect("the project");
+    let mut head = link.project.head().clone();
+    head.terminal_insert = Some(TerminalInsert::Between);
+    link.project.apply(&kxproject::Edit::SetHead(head)).unwrap();
+    link.project.save(&link.file).unwrap();
+    let mut w = Workspace::open(sample.path());
+    let view = w.doc.terminal_numbering().unwrap();
+    assert_eq!((view.effective.origin, view.effective.value), (Origin::Project, TerminalInsert::Between));
+    // the settings take over: the head gives the rule up, so resetting follows the company again
+    let file = view.project.unwrap();
+    assert!(w.set_terminal_numbering(&file, Some(TerminalInsert::Next)).ok);
+    assert_eq!(w.doc.project.as_ref().unwrap().project.head().terminal_insert, None);
+    assert!(w.set_terminal_numbering(&file, None).ok);
+    assert_eq!(w.doc.terminal_numbering().unwrap().effective.origin, Origin::Default);
 }

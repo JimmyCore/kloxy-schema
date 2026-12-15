@@ -30,6 +30,8 @@ pub enum FieldKey {
     Modified(String),
     /// a field the person fills in (author, checked by …)
     Free,
+    /// a value of the field catalog, read from the sheet (`title`, `plant.code`, `project.client.company.name`)
+    Data(DataField),
     /// a key this model has no meaning for, as written
     Other(String),
 }
@@ -38,6 +40,70 @@ const CREATED: &str = "Pge_cre_";
 const MODIFIED: &str = "Pge_mod_";
 const TITLE: &str = "Pge_tit_";
 const PROJECT: &str = "Pro_";
+const DATA: &str = "kx:";
+
+/// A field that shows a value of the field catalog: its path from the sheet and how the value is written.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DataField {
+    pub path: String,
+    pub format: FieldFormat,
+}
+
+/// How a data field writes its value.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub enum FieldFormat {
+    /// as the catalog gives it
+    #[default]
+    Plain,
+    Upper,
+    /// a date in this pattern (`dd.MM.yyyy`)
+    Date(String),
+    /// a revision index: `-` while there is none
+    Index,
+}
+
+impl FieldFormat {
+    fn code(&self) -> String {
+        match self {
+            FieldFormat::Plain => String::new(),
+            FieldFormat::Upper => "|upper".into(),
+            FieldFormat::Date(p) => format!("|date:{p}"),
+            FieldFormat::Index => "|index".into(),
+        }
+    }
+
+    fn parse(s: &str) -> Option<FieldFormat> {
+        Some(match s {
+            "" => FieldFormat::Plain,
+            "upper" => FieldFormat::Upper,
+            "index" => FieldFormat::Index,
+            d => FieldFormat::Date(d.strip_prefix("date:")?.to_string()),
+        })
+    }
+
+    /// `value` written in this format. A date is read as `yyyy-mm-dd` or `dd.mm.yyyy`.
+    pub fn apply(&self, value: &str) -> String {
+        match self {
+            FieldFormat::Plain => value.to_string(),
+            FieldFormat::Upper => value.to_uppercase(),
+            FieldFormat::Index => {
+                if value.trim().is_empty() {
+                    "-".into()
+                } else {
+                    value.to_string()
+                }
+            }
+            FieldFormat::Date(p) => {
+                let parts: Vec<&str> = value.trim().split('.').collect();
+                let iso = match parts.as_slice() {
+                    [d, m, y] if y.len() == 4 => format!("{y}-{m}-{d}"),
+                    _ => value.trim().to_string(),
+                };
+                super::format_date(&iso, p)
+            }
+        }
+    }
+}
 
 impl FieldKey {
     /// The key as a form file writes it.
@@ -56,6 +122,7 @@ impl FieldKey {
             FieldKey::Created(f) => format!("{CREATED}{f}"),
             FieldKey::Modified(f) => format!("{MODIFIED}{f}"),
             FieldKey::Free => FREE_FIELD.into(),
+            FieldKey::Data(d) => format!("{DATA}{}{}", d.path, d.format.code()),
             FieldKey::Other(k) => k.clone(),
         }
     }
@@ -75,7 +142,14 @@ impl FieldKey {
             k => {
                 // one digit, as written: `Pro_01` is not line 1
                 let line = |prefix: &str| k.strip_prefix(prefix).filter(|n| n.len() == 1).and_then(|n| n.parse::<u8>().ok());
-                if let Some(f) = k.strip_prefix(CREATED) {
+                let data = k.strip_prefix(DATA).and_then(|d| {
+                    let (path, format) = d.split_once('|').unwrap_or((d, ""));
+                    let format = FieldFormat::parse(format)?;
+                    (!path.is_empty() && !path.contains(char::is_whitespace)).then(|| DataField { path: path.to_string(), format })
+                });
+                if let Some(d) = data {
+                    FieldKey::Data(d)
+                } else if let Some(f) = k.strip_prefix(CREATED) {
                     FieldKey::Created(f.to_string())
                 } else if let Some(f) = k.strip_prefix(MODIFIED) {
                     FieldKey::Modified(f.to_string())
@@ -127,6 +201,12 @@ mod tests {
             "Pge_cnt",
             "Seite",
             "",
+            "kx:project.client.company.name",
+            "kx:title|upper",
+            "kx:project.handover|date:dd.MM.yy",
+            "kx:revision|index",
+            "kx:title|fett",
+            "kx:",
         ] {
             assert_eq!(FieldKey::parse(k).code(), k, "{k}");
         }
@@ -135,6 +215,17 @@ mod tests {
         assert_eq!(FieldKey::parse("Pge_tit_1"), FieldKey::SheetTitle(1));
         assert_eq!(FieldKey::parse("Pro_01"), FieldKey::Other("Pro_01".into()));
         assert_eq!(FieldKey::parse("Pge_vis"), FieldKey::Other("Pge_vis".into()));
+        assert_eq!(FieldKey::parse("kx:plant.attr.warranty_until|date:d.M.yyyy"), FieldKey::Data(DataField { path: "plant.attr.warranty_until".into(), format: FieldFormat::Date("d.M.yyyy".into()) }));
+        assert_eq!(FieldKey::parse("kx:title|fett"), FieldKey::Other("kx:title|fett".into()), "an unknown format stays as written");
+    }
+
+    #[test]
+    fn a_format_writes_the_value() {
+        assert_eq!(FieldFormat::Upper.apply("Heizung Nord"), "HEIZUNG NORD");
+        assert_eq!(FieldFormat::Date("dd.MM.yy".into()).apply("30.06.2028"), "30.06.28");
+        assert_eq!(FieldFormat::Date("d.M.yyyy".into()).apply("2026-03-07"), "7.3.2026");
+        assert_eq!(FieldFormat::Index.apply(""), "-");
+        assert_eq!(FieldFormat::Index.apply("B"), "B");
     }
 
     #[test]

@@ -147,18 +147,13 @@ fn page_texts(m: &kxmodel::Sheet) -> Vec<PageText> {
 }
 
 impl Document {
-    /// Hit list over all pages (order: page, then drawing order), on either store.
+    /// Hit list over all pages (order: page, then drawing order).
     pub fn search(&mut self, q: &SearchQuery) -> SearchResult {
         let mut res = SearchResult::default();
         if q.text.is_empty() {
             return res;
         }
         'pages: for n in self.page_nums() {
-            if let Some(s) = self.session.as_mut() {
-                if s.ensure_loaded(n).is_err() {
-                    continue;
-                }
-            }
             let Some(m) = self.model(n) else { continue };
             let found: Vec<(PageText, usize, usize)> = page_texts(&m).into_iter().filter_map(|t| locate(&t.text, q).map(|(start, len)| (t, start, len))).collect();
             if found.is_empty() {
@@ -271,7 +266,7 @@ pub fn find(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
         if w.doc.page_text(p, o).is_none() {
             return out(w, false, "Der Treffer gibt es nicht mehr.", vec![]);
         }
-        w.show_hit(p, o, format!("Blatt {p}, Objekt {}", kxewf::model::handle(o)));
+        w.show_hit(p, o, format!("Blatt {p}, Objekt {}", kxmodel::handle(o)));
         return out(w, true, format!("Blatt {p}"), vec![]);
     }
     if a.query.text.is_empty() {

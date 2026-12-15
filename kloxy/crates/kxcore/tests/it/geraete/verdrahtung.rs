@@ -23,7 +23,7 @@ fn the_device_check_lists_a_connection_the_type_does_not_have() {
     let mut w = Workspace::open(p.path());
     assert!(w.doc.is_open(), "{:?}", w.doc.error);
     let motor = {
-        let m = w.doc.session.as_ref().unwrap().model(102).unwrap();
+        let m = w.doc.model(102).unwrap();
         m.devices.iter().find(|d| d.tag() == "-102M2").expect("motor -102M2").symbol
     };
     assert!(w.doc.device_check().unwrap().items.iter().all(|f| f.rule != "Kontakte"), "no type, no wiring finding");

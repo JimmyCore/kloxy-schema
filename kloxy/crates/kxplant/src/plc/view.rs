@@ -2,7 +2,6 @@
 //! channels with findings and where they are drawn, and the selected PLC symbol.
 
 use super::native::Derived;
-use kxewf::session::Session;
 use kxmodel::{Class, PlacementId, Role};
 use kxplc::catalog::{family, Filter, FAMILIES};
 use kxplc::check::{check, CheckContext, Finding, Severity};
@@ -275,10 +274,11 @@ fn worst<'a>(fs: impl Iterator<Item = &'a Finding>) -> Option<Severity> {
 
 /// Everything for the "Steuerung" tab: stations with slots, modules and channels, findings, open data points. `d` is
 /// the PLC of the drawing (`super::native::derive_with`), `dem` what the plant model needs, `selected` the selected
-/// box, `on_principle` the loaded principle diagrams with PLC symbols.
-pub fn overview(devs: &kxmodel::Devices, on_principle: Vec<i64>, d: &Derived, dem: &[Demand], cat: &Catalog, selected: Option<PlcSelection>) -> PlcOverview {
+/// box, `on_principle` the loaded principle diagrams with PLC symbols. With `points_known` the data points of `dem` are
+/// all there are: a channel bound to another one is a finding.
+pub fn overview(devs: &kxmodel::Devices, on_principle: Vec<i64>, d: &Derived, dem: &[Demand], points_known: bool, cat: &Catalog, selected: Option<PlcSelection>) -> PlcOverview {
     let proj = &d.proj;
-    let mut findings = check(cat, proj, &CheckContext { demands: dem, wired: &[], reserve_pct: None });
+    let mut findings = check(cat, proj, &CheckContext { demands: dem, points_known, wired: &[], reserve_pct: None });
     {
         for m in &d.mismatches {
             // channel rows of a card are in the same column: there card and channel say more than the location
@@ -479,13 +479,4 @@ pub fn hint_labels(m: &kxmodel::Sheet, devs: &kxmodel::Devices, page: i64) -> Ha
         return HashMap::new();
     }
     m.dev_texts().filter(|t| t.text.trim().is_empty()).filter_map(|t| Some((t.id, ps::hint(*t.placement.and_then(|x| roles.get(&x))?, &t.field)?))).collect()
-}
-
-/// Grey hints in empty fields of the PLC symbols of a page (screen only).
-pub fn hints(s: &Session, page: i64) -> Vec<kxewf::draw::Item> {
-    let (Some(d), Some(m)) = (s.doc(page), s.model(page)) else { return vec![] };
-    let mut out: Vec<kxewf::draw::Item> =
-        hint_labels(&m, &s.devices(), page).into_iter().filter_map(|(id, label)| Some(kxewf::draw::Item { prim: kxewf::draw::hint_prim(d.obj(id)?, label)?, obj: Some(id) })).collect();
-    out.sort_by_key(|it| it.obj);
-    out
 }

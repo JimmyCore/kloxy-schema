@@ -41,7 +41,7 @@ fn card() -> DeviceType {
 }
 
 fn symbol(w: &Workspace, page: i64, tag: &str) -> ElementId {
-    let m = w.doc.session.as_ref().unwrap().model(page).unwrap();
+    let m = w.doc.model(page).unwrap();
     m.devices.iter().find(|d| d.tag() == tag).unwrap_or_else(|| panic!("{tag} on sheet {page}")).symbol
 }
 

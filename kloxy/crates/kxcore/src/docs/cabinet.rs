@@ -25,10 +25,10 @@ impl Workspace {
             return Err(format!("„{}“ ist kein Schaltschrank-Gehäuse.", info.name));
         }
         let sym = self.doc.book.symbol(&info.path).ok_or_else(|| format!("Gehäuse „{}“ konnte nicht gelesen werden.", info.name))?;
-        let form = self.doc.default_form_def().map_err(|_| "Kein Formular gefunden (Ordner „Formulare“ neben den Symbolen).".to_string())?;
+        let form = self.doc.form_def_for(kxmodel::form::SheetType::Cabinet).map_err(|_| "Kein Formular gefunden (Ordner „Formulare“ neben den Symbolen).".to_string())?;
         let num = num.unwrap_or_else(|| self.doc.next_page_num());
         let title = title.map(str::trim).filter(|t| !t.is_empty()).unwrap_or("Schaltkasten").to_string();
-        let done = self.doc.edit(num, |s| kxsdk::cabinet::add_view(s, num, &form, &title, &ort, &sym))?;
+        let done = self.doc.edit(num, |s| kxadapter::ewf::add_view(s, num, &form, &title, &ort, &sym))?;
         self.view.clear_selection();
         let ch = self.doc.page_nums();
         Ok(self.doc.cab_out(cab::added_message(&ort, num, &done.value), ch, Some(num)))
@@ -38,19 +38,13 @@ impl Workspace {
 impl Document {
     /// Runs `f` on the store of the open schematic, whichever it is; `None` without one.
     fn with_store<T>(&mut self, f: impl FnOnce(&mut dyn Schematic) -> T) -> Option<T> {
-        match (self.session.as_mut(), self.kloxy.as_mut()) {
-            (Some(s), _) => Some(f(s)),
-            (None, Some(k)) => Some(f(k)),
-            _ => None,
-        }
+        self.kloxy.as_mut().map(|k| f(k))
     }
 
     /// A cabinet command may run: a project is open and no AI proposal waits.
     fn cab_guard(&self) -> Result<(), String> {
-        match (&self.session, &self.kloxy) {
-            (Some(s), _) if s.project().is_none() => return Err(cab::NOT_A_PROJECT.into()),
-            (None, None) => return Err("Kein Schema geöffnet.".into()),
-            _ => {}
+        if self.kloxy.is_none() {
+            return Err("Kein Schema geöffnet.".into());
         }
         self.proposal.guard()?;
         Ok(())
@@ -81,7 +75,7 @@ impl Document {
     /// Rails and devices of a sheet in sheet points (for dragging with the mouse).
     pub fn cabinet_geometry(&mut self, page: i64) -> Vec<CabGeo> {
         let lookup = self.book.lookup();
-        self.with_store(|s| cab::geometry(s, page, &|id| lookup(id))).unwrap_or_default()
+        self.with_store(|s| cab::geometry(s, page, &|s, ort| kxadapter::ewf::draw(s, ort, &|id| lookup(id)).map(|d| d.1))).unwrap_or_default()
     }
 
     /// Places of the views, their rails and the places without a view.

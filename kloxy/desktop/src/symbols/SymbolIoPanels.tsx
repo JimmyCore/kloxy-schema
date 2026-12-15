@@ -1,5 +1,5 @@
 // Fenster „Symbole einlesen“: Quelle (Paket.kloxysym, Bibliotheksordner.ewl, Symbol.ews oder die Symbole im
-// offenen Projekt), Ziel (neue Bibliothek im Firmenordner oder eine Firmenbibliothek, wahlweise eine Gruppe darin), dann
+// offenen Schema), Ziel (neue Bibliothek im Firmenordner oder eine Firmenbibliothek, wahlweise eine Gruppe darin), dann
 // die Vorschau mit Konflikten: je Symbol übernehmen (neue Nummer, wenn die Kennung besetzt ist), ersetzen oder
 // überspringen. Die Fachlogik liegt im Kern (`kxcore::symbol_io`); Ausgeben läuft ohne Fenster über das Kontextmenü.
 
@@ -37,7 +37,7 @@ export async function pickImportSource(folder: boolean): Promise<SymImportSource
 }
 
 const baseName = (p: string) => p.split(/[\\/]/).filter(Boolean).pop() ?? p;
-const label = (s: SymImportSource | null) => (!s ? "" : s === "projekt" ? "Symbole im offenen Projekt" : s.datei.path);
+const label = (s: SymImportSource | null) => (!s ? "" : s === "projekt" ? "Symbole im offenen Schema" : s.datei.path);
 
 /** Ausgeben aus dem Kontextmenü des Explorers: Paket (Datei wählen) oder .ewl-Ordner (Ordner wählen). */
 export async function exportSymbols(scope: SymExportScope, title: string, asFolder: boolean) {
@@ -158,7 +158,7 @@ export function SymbolImportPanel() {
           <input className="sg-input sg-mono" readOnly value={label(source)} placeholder="Paket, Bibliotheksordner oder Symbol wählen" aria-label="Quelle" title={label(source)} style={{ flex: 1, minWidth: 0 }} />
           <Btn onClick={() => void choose(false)} title="Symbolpaket (.kloxysym) oder einzelnes Symbol (.ews)">Datei …</Btn>
           <Btn onClick={() => void choose(true)} title="Bibliotheksordner (.ewl), z. B. die Bibliothek eines Kunden">Ordner …</Btn>
-          <Btn onClick={() => setSource("projekt")} title="Die Zeichnungen der Geräte im offenen Projekt (Kundenschema ohne Bibliothek)">Projekt</Btn>
+          <Btn onClick={() => setSource("projekt")} title="Die Zeichnungen der Geräte im offenen Schema (Kundenschema ohne Bibliothek)">Schema</Btn>
         </div>
       </Row>
       <Row label="Ziel">

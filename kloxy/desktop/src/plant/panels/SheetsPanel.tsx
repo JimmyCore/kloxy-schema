@@ -26,7 +26,7 @@ export function SheetsPanel() {
     closePanel();
   };
   return (
-    <Modal title="E/A-Blätter" hint="Listenblätter am Ende des Projekts; erneut ausführen ersetzt sie." action={() => void go()} actionLabel="Schreiben" disabled={bad} error={err} onClose={closePanel}>
+    <Modal title="E/A-Blätter" hint="Listenblätter am Ende des Schemas; erneut ausführen ersetzt sie." action={() => void go()} actionLabel="Schreiben" disabled={bad} error={err} onClose={closePanel}>
       <Row label="Formular">
         <select className="sg-input" value={form} onChange={(e) => setForm(e.target.value)} aria-label="Formular">
           <option value="">Automatisch (erstes Formular)</option>

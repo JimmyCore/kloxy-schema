@@ -73,6 +73,17 @@ pub(super) fn turn_alone(d: &mut Device, t: Turn) {
     turn_device(d, op_of(t), &mut Vec::new());
 }
 
+/// Turns a graphic not yet on the sheet about its insertion point.
+pub(super) fn turn_graphic(at: P, turn: &mut u8, mirror: &mut bool, frame: &mut Option<Rect>, t: Turn) {
+    turn_graphic_by(at, turn, mirror, frame, op_of(t));
+}
+
+fn turn_graphic_by(at: P, turn: &mut u8, mirror: &mut bool, frame: &mut Option<Rect>, op: Op) {
+    let f = move |p: P| about(op, at, p);
+    *frame = frame.map(|r| corners_box(&f, r));
+    (*turn, *mirror) = orientation(*turn, *mirror, op);
+}
+
 /// Turns one device about its insertion point; the old and new places of its pins go to `pins`.
 fn turn_device(d: &mut Device, op: Op, pins: &mut Vec<(P, P)>) {
     let origin = d.at;
@@ -182,9 +193,36 @@ fn turn_figure(fig: &mut file::Figure, f: &dyn Fn(P) -> P, op: Op) {
     }
 }
 
-/// The box of a free element, `None` for one that cannot be turned here: a free text has no stored box.
+/// The box of a text: the one it has, else the one a new text of its size gets.
+fn text_box(at: P, area: Option<Rect>, text: &str, size: f64) -> Rect {
+    area.unwrap_or_else(|| {
+        let (w, h) = kxmodel::new_text_box(text, size);
+        [at[0], at[1], at[0] + w, at[1] + h]
+    })
+}
+
+/// Moves a text to where turning puts its box. It keeps its box and reads the way it did when it is mirrored or turned
+/// half; a quarter turn turns it.
+fn turn_text(at: &mut P, text: &str, look: &mut file::TextLook, area: &mut Option<Rect>, m: &dyn Fn(P) -> P, op: Op) {
+    let old = text_box(*at, *area, text, look.size_pt);
+    let new = centre_box(m, old);
+    // a point of its own (not the corner of the box) moves as it is
+    *at = if *at == [old[0], old[1]] { [new[0], new[1]] } else { m(*at) };
+    if area.is_some() {
+        *area = Some(new);
+    }
+    let quarter = match op {
+        Op::Rot90 => 90.0,
+        Op::Rot270 => 270.0,
+        _ => 0.0,
+    };
+    look.turn_deg = (look.turn_deg + quarter).rem_euclid(360.0);
+}
+
+/// The box of a free element, `None` for one that cannot be turned here: a form part has only its outline, no shape.
 fn free_box(i: &Item) -> Result<Rect, EditError> {
     match i {
+        Item::Text { at, text, look, area, .. } | Item::DeviceText { at: Some(at), text, look, area, .. } => Ok(text_box(*at, *area, text, look.size_pt)),
         Item::Wire { a, b, .. } | Item::Line { a, b, .. } => Ok(corners(*a, *b)),
         Item::Junction { at, .. } => Ok([at[0], at[1], at[0], at[1]]),
         Item::Shape { figure, outline: o, .. } => Ok(o.or_else(|| super::outline(&figure_model(figure))).unwrap_or_default()),
@@ -204,19 +242,21 @@ fn figure_model(f: &file::Figure) -> kxmodel::edit::Figure {
     }
 }
 
-/// Turns the selected devices about their insertion points, then the other selected elements about their common middle.
+/// Turns the selected devices and graphics about their insertion points, then the other selected elements about their common middle.
 pub(super) fn turn(f: &mut SheetFile, ids: &[kxmodel::ElementId], t: Turn) -> Result<(), EditError> {
     let op = op_of(t);
     let items: BTreeSet<usize> = Index::of(f).items(ids)?;
-    let (devices, free): (Vec<usize>, Vec<usize>) = items.into_iter().partition(|k| matches!(f.items[*k], Item::Device(_)));
+    let (symbols, free): (Vec<usize>, Vec<usize>) = items.into_iter().partition(|k| matches!(f.items[*k], Item::Device(_) | Item::Graphic { .. }));
     // refuse before anything is changed what cannot be turned
     for k in &free {
         free_box(&f.items[*k])?;
     }
     let mut pins: Vec<(P, P)> = Vec::new();
-    for k in &devices {
-        if let Item::Device(d) = &mut f.items[*k] {
-            turn_device(d, op, &mut pins);
+    for k in &symbols {
+        match &mut f.items[*k] {
+            Item::Device(d) => turn_device(d, op, &mut pins),
+            Item::Graphic { at, turn, mirror, frame, .. } => turn_graphic_by(*at, turn, mirror, frame, op),
+            _ => {}
         }
     }
     // the ends of wires on a pin that moved go with it, each end once, from where it was
@@ -255,6 +295,7 @@ pub(super) fn turn(f: &mut SheetFile, ids: &[kxmodel::ElementId], t: Turn) -> Re
                 *outline = Some(corners(*a, *b));
             }
             Item::Junction { at, .. } => *at = m(*at),
+            Item::Text { at, text, look, area, .. } | Item::DeviceText { at: Some(at), text, look, area, .. } => turn_text(at, text, look, area, &m, op),
             Item::Shape { figure, outline: o, .. } => {
                 turn_figure(figure, &m, op);
                 *o = outline(&figure_model(figure));

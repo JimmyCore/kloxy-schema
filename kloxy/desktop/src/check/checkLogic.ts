@@ -43,6 +43,7 @@ export const isPageInput = (t: string) => /^\d{0,5}$/.test(t);
 /** The rules as text fields (numbers stay text while the user types). */
 export interface RulesForm {
   e: StdEdit;
+  draft: Standard;
   sizes: string[];
   fonts: string[];
   /** per text kind: 0 any, 1 normal, 2 bold */
@@ -62,11 +63,11 @@ export interface RulesForm {
 const ntext = (v: number | null | undefined) => (v === null || v === undefined ? "" : String(v));
 
 /** Form fields from the stored rules. */
-export function toForm(e: StdEdit, note = ""): RulesForm {
-  const s = e.standard;
+export function toForm(e: StdEdit, note = "", s = e.standard): RulesForm {
   const t = (k: string) => s.texts.find((x) => x.kind === k);
   return {
     e,
+    draft: s,
     sizes: e.text_kinds.map(([k]) => ntext(t(k)?.size)),
     fonts: e.text_kinds.map(([k]) => t(k)?.font ?? ""),
     bold: e.text_kinds.map(([k]) => (t(k)?.bold === null || t(k)?.bold === undefined ? 0 : t(k)?.bold ? 2 : 1)),
@@ -90,7 +91,7 @@ export function buildStandard(f: RulesForm): Standard | string {
     const v = Number(x);
     return Number.isFinite(v) && v > 0 ? v : `${what}: „${t}“ ist keine Zahl`;
   };
-  const s: Standard = { ...f.e.standard, texts: [...f.e.standard.texts] };
+  const s: Standard = { ...f.draft, texts: [...f.draft.texts] };
   for (let i = 0; i < f.e.text_kinds.length; i++) {
     const [kind, name] = f.e.text_kinds[i];
     const size = parse(f.sizes[i], name);
@@ -126,6 +127,15 @@ export function buildStandard(f: RulesForm): Standard | string {
       .map(([k, v]) => [k, v.trim().toUpperCase()]),
   );
   return s;
+}
+
+/** Key of the numbering rule in the company's locks. */
+export const TERMINAL_INSERT = "numbering.terminal_insert";
+
+/** The locks with `key` fixed or freed. */
+export function setLock(locks: readonly string[], key: string, on: boolean): string[] {
+  const rest = locks.filter((k) => k !== key);
+  return on ? [...rest, key].sort() : rest;
 }
 
 /** The form differs from what is stored (or is invalid, which blocks saving anyway). */

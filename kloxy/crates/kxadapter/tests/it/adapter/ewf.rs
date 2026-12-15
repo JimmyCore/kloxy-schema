@@ -37,7 +37,7 @@ fn writing_needs_a_template_and_a_form() {
     let c = EwfAdapter.read(p.path()).unwrap();
     let target = p.dir().join("Out.ewf");
     let none = EwfAdapter.write(&c.data, &c.sheets, &target, &Basis::default()).unwrap_err();
-    assert!(none.contains("Vorlage"), "{none}");
+    assert!(none.contains("Schemavorlage"), "{none}");
     let no_form = Basis { template: Some(p.path().to_path_buf()), form: None };
     assert!(EwfAdapter.write(&c.data, &c.sheets, &target, &no_form).unwrap_err().contains("Formular"));
     assert!(!target.exists(), "nothing is written when the basis is incomplete");

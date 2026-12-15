@@ -63,9 +63,10 @@ impl Project {
         }
         let data = &self.folder.data;
         let devices_of: Vec<&file::Device> = items.iter().filter_map(|i| if let Item::Device(d) = i { Some(d) } else { None }).collect();
+        let drawn: Vec<&str> = items.iter().filter_map(|i| i.symbol_name()).collect();
         let pids: HashSet<i64> = devices_of.iter().filter_map(|d| d.placement).collect();
         let placements: Vec<PlacementRec> = data.placements.iter().filter(|p| pids.contains(&p.id)).cloned().collect();
-        let names: HashSet<&str> = devices_of.iter().map(|d| d.symbol.as_str()).collect();
+        let names: HashSet<&str> = drawn.into_iter().collect();
         Some(Clip { items: items.into_iter().cloned().collect(), placements, symbols: data.symbols.iter().filter(|s| names.contains(s.name.as_str())).cloned().collect(), bbox })
     }
 
@@ -147,13 +148,14 @@ fn put_item(f: &mut file::SheetFile, item: &Item, by: P, pmap: &HashMap<i64, i64
     f.head.order.push(id);
 }
 
-fn set_id(i: &mut Item, to: u32) {
+pub(super) fn set_id(i: &mut Item, to: u32) {
     match i {
         Item::Wire { id, .. }
         | Item::Line { id, .. }
         | Item::Junction { id, .. }
         | Item::Text { id, .. }
         | Item::Shape { id, .. }
+        | Item::Graphic { id, .. }
         | Item::DeviceText { id, .. }
         | Item::Form { id, .. }
         | Item::Table { id, .. }

@@ -50,7 +50,7 @@ export function NewPlantPanel() {
       title="Neue Anlage"
       width={560}
       hint="Geräte auf diesen Blättern erhalten =Anlage +Ort."
-      error={err || (info && !info.is_project ? "Anlagen gibt es nur in Projekten (.ewf), nicht im Einzelblatt." : "")}
+      error={err || (info && !info.is_project ? "Anlagen gibt es nur in einem Schema, nicht im Einzelblatt." : "")}
       onClose={closePanel}
       footer={
         <>

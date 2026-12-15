@@ -1,37 +1,8 @@
-//! The selection by ids and, for tests, by positions in the object list.
+//! The selection by ids.
 
 use super::{Document, Workspace};
 
 impl Workspace {
-    /// Positions of the selection in the object list of `sel_page`, in selection order; what no longer exists is dropped.
-    /// Only for tests that find objects through the object list; domain logic uses `sel_ids` (ratchet `raw_access.rs`).
-    #[doc(hidden)]
-    pub fn sel(&self) -> Vec<usize> {
-        use kxewf::model::Slot;
-        let Some(m) = self.doc.model(self.view.sel_page()) else { return Vec::new() };
-        self.view.selection().iter().filter(|id| m.has(**id)).map(|id| id.slot_in(&m)).collect()
-    }
-
-    /// Sets the selection on `sel_page` from positions of the object list (first `sel_page`, then this). Only for tests.
-    #[doc(hidden)]
-    pub fn set_sel(&mut self, slots: impl IntoIterator<Item = usize>) {
-        use kxewf::model::Slot;
-        let page = self.view.sel_page();
-        let Some(m) = self.doc.model(page) else {
-            self.view.clear_selection();
-            return;
-        };
-        let ids = slots.into_iter().filter(|i| m.at_pos(*i).is_some()).map(|i| i.eid(&m)).collect();
-        self.view.set_selection(page, ids);
-    }
-
-    /// Sets the selection on page `page` from positions. Only for tests; domain logic uses `select_ids`.
-    #[doc(hidden)]
-    pub fn select(&mut self, page: i64, slots: impl IntoIterator<Item = usize>) {
-        self.view.set_sel_page(page);
-        self.set_sel(slots);
-    }
-
     /// Ids of the selection that still exist on `sel_page` (in selection order).
     pub fn sel_ids(&self) -> Vec<kxmodel::ElementId> {
         let Some(m) = self.doc.model(self.view.sel_page()) else { return Vec::new() };

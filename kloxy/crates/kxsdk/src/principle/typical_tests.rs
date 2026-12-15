@@ -6,6 +6,14 @@ use crate::principle::ports::PortTable;
 use kxcatalog::Author;
 use kxewf::session::Session;
 
+/// The pipe network of a page of an EWF session.
+fn graph_of(s: &Session, page: i64, media: &crate::principle::media::MediaTable, ports: &PortTable, find: &dyn Fn(&str) -> Option<kxewf::library::SymbolFile>) -> graph::PGraph {
+    match s.model(page) {
+        Some(m) => graph::build_from(page, &m, &s.devices(), &s.appearances(page), media, ports, find),
+        None => graph::PGraph { page, ..Default::default() },
+    }
+}
+
 fn catalog(name: &str) -> (std::path::PathBuf, Catalog) {
     let d = std::env::temp_dir().join(format!("sgpt_typ_{name}_{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&d);
@@ -65,7 +73,7 @@ fn the_heating_group_is_placed_and_the_network_makes_sense() {
 
     // the sheet is a principle sheet by its title; the network: two media, both ports of the pump
     // connected, flow arrows that agree, no pipe ends in the air
-    let g = graph::build(&s, 90, &table, &PortTable::default(), &|_| None);
+    let g = graph_of(&s, 90, &table, &PortTable::default(), &|_| None);
     let flow: Vec<&graph::PNet> = g.nets.iter().filter(|n| n.media.iter().any(|m| m == "Heizung Vorlauf")).collect();
     let back: Vec<&graph::PNet> = g.nets.iter().filter(|n| n.media.iter().any(|m| m == "Heizung Rücklauf")).collect();
     assert!(!flow.is_empty() && !back.is_empty(), "{:?}", g.nets.iter().map(|n| &n.media).collect::<Vec<_>>());
@@ -79,7 +87,7 @@ fn the_heating_group_is_placed_and_the_network_makes_sense() {
         "{:?}",
         g.nets.iter().map(|n| &n.open_ends).collect::<Vec<_>>()
     );
-    assert!(!g.findings.iter().any(|f| f.severity == kxewf::session::nets::Severity::Error), "{:?}", g.findings);
+    assert!(!g.findings.iter().any(|f| f.severity == kxmodel::connections::Severity::Error), "{:?}", g.findings);
     assert!(!g.findings.iter().any(|f| f.text.contains("gegeneinander") || f.text.contains("Fliesspfeil")), "{:?}", g.findings);
     assert!(!g.arrows.is_empty());
     // the return network has the tee: the bypass and both return pipes are one section
@@ -106,9 +114,9 @@ fn every_typical_makes_a_clean_network() {
         let aggregates = t.parts.iter().filter(|p| p.aggregate.is_some()).count();
         assert_eq!(placed.aggregates.len(), aggregates, "{}", t.name);
         assert_eq!(plant.princ_labels.len(), aggregates, "{}", t.name);
-        let g = graph::build(&s, page, &table, &PortTable::default(), &|_| None);
+        let g = graph_of(&s, page, &table, &PortTable::default(), &|_| None);
         let texts: Vec<String> = g.findings.iter().map(|f| format!("{:?} {}", f.severity, f.text)).collect();
-        assert!(!g.findings.iter().any(|f| f.severity == kxewf::session::nets::Severity::Error), "{}: {texts:?}", t.name);
+        assert!(!g.findings.iter().any(|f| f.severity == kxmodel::connections::Severity::Error), "{}: {texts:?}", t.name);
         assert!(!g.findings.iter().any(|f| f.text.contains("gegeneinander") || f.text.contains("Fliesspfeil") || f.text.contains("Rohr ohne Medium")), "{}: {texts:?}", t.name);
         assert!(g.nets.iter().all(|n| n.media.len() == 1), "{}: one medium per section: {:?}", t.name, g.nets.iter().map(|n| &n.media).collect::<Vec<_>>());
         // every connection point has a pipe, except the discharge of a safety valve

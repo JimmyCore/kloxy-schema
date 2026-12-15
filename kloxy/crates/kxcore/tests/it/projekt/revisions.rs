@@ -1,7 +1,7 @@
 //! The revision folder of a kloxy schematic: the state kept as files, the old state opened, the change list against the
 //! open state, and the release files.
 
-use kxdocs::revisions::{kloxy, Format, RevisionFolder};
+use kxdocs::revisions::{kloxy, RevisionFolder};
 use kxewf::session::Session;
 use kxkxp::io::{folder_files, Files};
 use kxmodel::edit::{Book, Edit, Store};
@@ -18,7 +18,7 @@ fn started(tag: &str) -> (kxtest::Projekt, PathBuf, RevisionFolder) {
     let mut s = Session::open(p.path()).unwrap();
     let dir = p.dir().join("Halle.kxs");
     kxadapter::ewf::write_kxs(&mut s, &dir).expect("converted");
-    let f = RevisionFolder::beside(&dir).expect("folder beside the schematic").kloxy();
+    let f = RevisionFolder::beside(&dir).expect("folder beside the schematic");
     f.start(&dir).expect("start");
     (p, dir, f)
 }
@@ -26,7 +26,6 @@ fn started(tag: &str) -> (kxtest::Projekt, PathBuf, RevisionFolder) {
 #[test]
 fn start_keeps_the_files_of_the_schematic_as_the_base_state() {
     let (_p, dir, f) = started("kxcore-revkx-start");
-    assert_eq!(f.format(), Format::Kloxy);
     let st = f.store().unwrap();
     assert_eq!((st.revisions.len(), st.revisions[0].frozen), (1, true));
     let snap = f.dir().join("snapshots").join("r001");

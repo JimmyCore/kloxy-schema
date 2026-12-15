@@ -4,9 +4,9 @@
 //! channel row. The caller prepares the tool, places the field branch and holds the undo step.
 
 use crate::plc::draw;
-use kxewf::library::SymbolFile;
-use kxewf::session::plcnative::{parse_address, NatChannel, NativePlc};
 use kxmodel::edit::{Edit, NewField};
+use kxmodel::plcnative::{parse_address, NatChannel, NativePlc};
+use kxmodel::symbol::SymbolDefinition;
 use kxsdk::library::plc as ps;
 use kxsdk::principle::view;
 use kxsdk::sync::SyncStore;
@@ -252,7 +252,7 @@ pub struct Branch<'a> {
 /// Places the PLC box above the branch, links it with a free channel row and draws the signal core up. Without PLC
 /// cards (`nat`) nothing; without a free channel or room a message instead of the box (the chain stays).
 /// `box_symbol` gives the box symbol for its id. Returns its part of the message.
-pub fn plc_box(s: &mut dyn SyncStore, nat: &NativePlc, branch: &Branch, src: &ChainSrc, mut box_symbol: impl FnMut(&str) -> Option<Rc<SymbolFile>>) -> Result<String, String> {
+pub fn plc_box(s: &mut dyn SyncStore, nat: &NativePlc, branch: &Branch, src: &ChainSrc, mut box_symbol: impl FnMut(&str) -> Option<Rc<SymbolDefinition>>) -> Result<String, String> {
     let Branch { page, k, cores, dev } = *branch;
     use kxmodel::Field;
     if nat.cards.is_empty() {
@@ -267,7 +267,7 @@ pub fn plc_box(s: &mut dyn SyncStore, nat: &NativePlc, branch: &Branch, src: &Ch
     let pins = devs.placement(ch.row).map(|p| p.pins.len()).unwrap_or(1).max(1);
     let id = ps::box_for(pins);
     let file = box_symbol(id).ok_or("SPS-Box fehlt in den Bibliotheken.")?;
-    let bpins = file.pins();
+    let bpins = file.pin_list();
     let p0 = bpins.iter().find(|q| q.0.trim() == "0").or(bpins.first()).map(|q| q.1).unwrap_or([0.0, 0.0]);
     let names: Vec<String> = cores.iter().map(|c| c.1.clone()).collect();
     let xs: Vec<f64> = cores.iter().map(|c| c.0).collect();
@@ -285,7 +285,7 @@ pub fn plc_box(s: &mut dyn SyncStore, nat: &NativePlc, branch: &Branch, src: &Ch
         .fold(f64::NEG_INFINITY, f64::max);
     let by = if rail.is_finite() { rail } else { k } + BOX_ABOVE;
     let at = [sx - p0[0], by - p0[1]];
-    let fr = file.frame();
+    let fr = file.frame;
     let rect = [at[0] + fr[0], at[1] + fr[1], fr[2], fr[3]];
     if rect[1] + rect[3] > paper[1] + paper[3] - 10.0 {
         return Ok("; kein Platz für die SPS-Box über dem Abgang (Blatt zu niedrig)".into());
@@ -301,7 +301,7 @@ pub fn plc_box(s: &mut dyn SyncStore, nat: &NativePlc, branch: &Branch, src: &Ch
     if ch.text.is_empty() && !src.texts[1].is_empty() {
         draw::set_channel_text(s, ch.row, Field::Text(3), &src.texts[1])?;
     }
-    let placed = kxsdk::ops::place(s, page, &file, at, None).map_err(|e| e.to_string())?;
+    let placed = kxsdk::ops::place_def(s, page, &file, at, None).map_err(|e| e.to_string())?;
     let bx = view::model(s, page).and_then(|m| m.placement_of(placed.iter().copied())).ok_or("SPS-Box ohne Symbolnummer.")?;
     draw::relink(s, bx, Some(ch.row), None)?;
     // signal core(s) from above the terminals to the box terminals

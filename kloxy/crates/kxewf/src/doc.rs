@@ -45,6 +45,11 @@ impl Obj {
         self.raw_set_nums("rect", &[at[0], at[1], w, h]);
     }
 
+    /// The key of a data field of the form (`Pge_num`, `kx:title`).
+    pub fn set_field_key(&mut self, key: &str) {
+        self.rec.set("kind", key);
+    }
+
     /// Object kind as it stands in the file (`Symb`, `Line` …). Only for the format: domain logic asks `crate::model`.
     pub fn raw_kind(&self) -> String {
         self.rec.head_value()

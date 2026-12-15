@@ -369,6 +369,7 @@ export async function applyInput(c: SheetController, ev: InputEv, out: InputOut)
   c.onSelection(c.selection.size, c.selPage);
   c.onKernel(out.message, out.flags);
   if (out.ask_text) c.onAskText();
+  if (out.ask_field) c.onAskField();
   if (out.edit_text) c.onEditText(out.edit_text[0], out.edit_text[1]);
   if (out.goto) c.onGoto(out.goto);
   c.marks = out.marks ?? [];

@@ -9,7 +9,7 @@ fn page_nums_lists_every_page_and_loaded_pages_only_the_loaded_ones() {
     let proj = kxtest::Projekt::mehrzweckhalle("document-pages");
     let w = Workspace::open(proj.path());
     let all = w.doc.page_nums();
-    let listed: Vec<i64> = w.doc.session.as_ref().unwrap().page_list().into_iter().map(|p| p.0).collect();
+    let listed: Vec<i64> = w.doc.book_pages().into_iter().map(|p| p.0).collect();
     assert_eq!(all, listed);
     assert!(all.len() > 1);
     let loaded = w.doc.loaded_pages();

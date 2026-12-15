@@ -47,6 +47,7 @@ pub fn schema() -> String {
         "symbols.jsonl": schema_for!(file::SymbolRec),
         "forms.jsonl": schema_for!(file::FormRec),
         "plant.json (only when the project has a plant model)": schema_for!(kxmodel::PlantModel),
+        "checks.json (only when the project has check runs)": schema_for!(kxmodel::pipeline::CheckHistory),
         "<symbol>.kxsym": schema_for!(kxmodel::symbol::SymbolDefinition),
         "sheets/<number>.jsonl, first line": schema_for!(file::SheetHead),
         "sheets/<number>.jsonl, other lines": schema_for!(file::Item),

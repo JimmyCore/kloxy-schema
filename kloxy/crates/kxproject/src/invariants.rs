@@ -33,6 +33,12 @@ pub fn check(p: &Project) -> Result<(), EditError> {
             }
         }
     }
+    // a plant code names one plant in each schematic, or in the whole project
+    let scope = p.head().plant_scope;
+    if let Some(c) = p.plant_clashes(scope).first() {
+        let where_ = if scope == crate::PlantScope::Project { "im Projekt (Anlagenkennzeichen gelten im ganzen Projekt)" } else { "im selben Schema" };
+        return Err(EditError::Broken(format!("Die Anlage {c} gibt es zweimal {where_}.")));
+    }
     values(p)
 }
 
@@ -49,6 +55,22 @@ fn object(p: &Project, id: ObjectId, o: ObjectRef<'_>) -> Result<(), EditError> 
     let t = p.objects();
     let broken = |text: String| Err(EditError::Broken(text));
     match o {
+        ObjectRef::ProjectArticle(a) => {
+            if a.article.trim().is_empty() && a.text.trim().is_empty() {
+                return broken(format!("{}: ein Projektartikel braucht einen Artikel oder einen Text.", p.label(id)));
+            }
+            if a.quantity.is_nan() || a.quantity <= 0.0 {
+                return broken(format!("{}: die Menge muss grösser als 0 sein.", p.label(id)));
+            }
+        }
+        ObjectRef::DataPoint(d) => {
+            if d.aggregate.trim().is_empty() || d.number == 0 {
+                return broken(format!("{}: ein Datenpunkt braucht ein Aggregat und eine Nummer ab 1.", p.label(id)));
+            }
+            if d.io != crate::IoKind::Bus && d.io != d.function.io() {
+                return broken(format!("{}: {} braucht {} oder einen Buswert, nicht {}.", p.label(id), d.function.label(), d.function.io().code(), d.io.code()));
+            }
+        }
         ObjectRef::Space(s) => {
             let parent = s.parent.and_then(|x| t.spaces.get(x)).map(|x| x.kind);
             if !s.kind.may_lie_in(parent) {

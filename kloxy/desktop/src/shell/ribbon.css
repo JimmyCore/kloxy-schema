@@ -25,7 +25,7 @@
 .sg-workspace-picker { position: relative; display: flex; flex: none; margin: 0 var(--space-2); }
 .sg-ws {
   display: flex; align-items: center; gap: var(--space-3); width: 9em; height: var(--h-rtabs);
-  padding: 0 var(--space-4); border: 0; border-radius: var(--menu-radius);
+  padding: 0 var(--space-4); border: 0; border-radius: 0;
   font: 600 14px/18px var(--font-ui); white-space: nowrap; color: var(--ink); background: transparent; cursor: pointer;
 }
 .sg-ws:hover, .sg-ws[aria-expanded="true"] { background: var(--selection-wash-hover); }
@@ -34,7 +34,7 @@
 .sg-ws svg:last-child { margin-left: auto; }
 .sg-workspace-picker > .sg-menu { position: absolute; top: calc(100% + var(--space-2)); right: 0; z-index: 50; width: max-content; max-width: min(30em, 85vw); padding: var(--space-2); }
 .sg-workspace-options { display: grid; grid-auto-rows: 1fr; }
-.sg-workspace-picker .sg-mi { border-radius: calc(var(--menu-radius) - 2px); cursor: pointer; }
+.sg-workspace-picker .sg-mi { cursor: pointer; }
 .sg-workspace-picker .sg-mi small { font-weight: 400; }
 
 /* Band (h-ribbon) */
@@ -82,7 +82,7 @@
 .sg-rpart > .pic { flex: 1; padding-top: 4px; position: relative; }
 .sg-rpart > .pic svg { display: block; }
 .sg-rpart > .pic .tag { position: absolute; right: 1px; bottom: 0; padding: 0 2px; font-family: var(--font-mono); font-size: 9.5px; line-height: 11px; color: var(--ink); background: var(--rb-bg); border-radius: 2px; }
-.sg-rpart > .name { height: 24px; gap: 4px; border-top: 1px solid var(--on-line); border-radius: 0 0 3px 3px; white-space: nowrap; }
+.sg-rpart > .name { height: 24px; gap: 4px; border-top: 1px solid var(--on-line); white-space: nowrap; }
 .sg-ribbon :is(button.sg-rbig, .sg-rsmall, .sg-ricon, .sg-rbig.is-split > button, .sg-rpart > button):not([aria-disabled="true"]):not(:disabled):hover {
   background: var(--rb-hover);
   cursor: pointer;

@@ -5,6 +5,7 @@ use crate::testutil::{sample, vendor};
 use kxcatalog::{Meta, Terminal};
 use kxewf::library::{Library, SymbolFile};
 use kxewf::session::Session;
+use kxmodel::PlacementId;
 use std::collections::BTreeMap;
 
 /// The symbol of a placed device.
@@ -14,10 +15,6 @@ fn dev(s: &Session, id: PlacementId) -> ElementId {
 
 fn pins_of(s: &Session, id: PlacementId) -> Vec<ElementId> {
     s.device_pins(102, id)
-}
-
-fn sign_of(s: &Session, id: PlacementId) -> String {
-    s.devices().placement(id).map(|p| p.symbol.clone()).unwrap_or_default()
 }
 
 fn labels_of(s: &Session, id: PlacementId) -> Vec<String> {
@@ -153,42 +150,6 @@ fn the_plan_shows_before_and_after() {
 }
 
 #[test]
-fn swapping_the_article_can_swap_the_symbol_and_writes_the_new_labels() {
-    let (_scratch, dir) = sample("articleswap");
-    let elk = Library::open(&vendor().join("MacSchema_Data/Bibliotheken/Elektrotechnik.ewl"));
-    let first = SymbolFile::load(&elk.find("ETR016").unwrap()).unwrap();
-    // another symbol of the same group with other pins, if the library has one
-    let other = (1..60)
-        .map(|i| format!("ETR{i:03}"))
-        .filter(|id| id != "ETR016")
-        .filter_map(|id| elk.find(&id).and_then(|p| SymbolFile::load(&p).ok()))
-        .find(|f| kxewf::session::swap::compatible(&first.kind(), &f.kind()) && f.id() != first.id());
-    let Some(other) = other else { return };
-    let mut s = Session::open(&dir).unwrap();
-    s.ensure_loaded(102).unwrap();
-    let r = s.place_symbol(102, &first, [500.0, 500.0], None).unwrap();
-    let id = {
-        let d = s.doc(102).unwrap();
-        d.objs(&r).into_iter().find_map(|o| (o.raw_kind() == "Symb").then(|| o.raw_int("sym")).flatten()).map(kxewf::devices::placement_id).unwrap()
-    };
-    assert_eq!(sign_of(&s, id), first.id());
-    let device = dev(&s, id);
-    let a = apply(&mut s, 102, device, &product("QAE2120", "1, 2"));
-    assert!(a.found);
-    // swap to the other symbol with the labels of the new article
-    let n = pins_of(&s, id).len();
-    let names: Vec<String> = (0..n + 1).map(|i| format!("Z{i}")).collect();
-    let b = swap(&mut s, 102, id, &product("QAE9999", &names.join(", ")), Some(&other)).unwrap();
-    assert!(b.found && b.terminals == n + 1);
-    assert_eq!(sign_of(&s, id), other.id(), "the device now has the other symbol");
-    let d = s.doc(102).unwrap();
-    let g = s.device_objects(102, id).unwrap();
-    assert!(d.objs(&g).into_iter().filter(|o| o.raw_kind() == "sTyp").all(|o| o.text().unwrap_or_default() == "QAE9999"));
-    let labels = labels_of(&s, id);
-    assert!(!labels.is_empty() && labels.iter().enumerate().all(|(i, l)| *l == names[i]), "{labels:?} / {names:?}");
-}
-
-#[test]
 fn the_product_of_the_aggregate_feeds_the_text_group_of_a_principle_symbol() {
     use crate::plant::aggregates::PlantModel;
     let (_scratch, dir) = sample("articlevals");
@@ -203,7 +164,7 @@ fn the_product_of_the_aggregate_feeds_the_text_group_of_a_principle_symbol() {
     let arts = as_articles(&[p.clone()]);
     assert_eq!(arts[0].group, "katalog:prod.grundfos-magna3");
     let pot = s.potentials().unwrap();
-    let chan = s.channel_report_with(&pot, &kxewf::session::chantext::AksRule::default());
+    let chan = s.channel_report_with(&pot, &kxmodel::chantext::AksRule::default());
     // without a product the group has no article
     let v = crate::principle::label::values_for(&s, &plant, &chan, &arts, "L01.PU01");
     assert!(!v.contains_key("artikel.hersteller") && !v.contains_key("typ"), "{v:?}");

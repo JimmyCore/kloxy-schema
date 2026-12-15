@@ -1,9 +1,8 @@
-//! The core's document: session, page caches, selection, undo and saving.
+//! The core's document: the project, page caches, selection, undo and saving.
 //! One owner of the state, without a UI.
 
 use crate::base::symbols::{library_paths, SymbolBook};
 use crate::draw::tools::ToolState;
-use kxewf::session::Session;
 use serde::Serialize;
 use std::path::Path;
 use std::rc::Rc;
@@ -13,7 +12,7 @@ mod document;
 mod edit;
 mod history;
 mod pages;
-mod potentials;
+pub(crate) mod potentials;
 mod proposal_slot;
 mod saving;
 mod selection;
@@ -21,6 +20,7 @@ pub(crate) mod twin;
 mod view;
 
 pub use document::Document;
+pub(crate) use document::KloxyView;
 pub use proposal_slot::{ProposalSlot, PROPOSAL_OPEN};
 pub use twin::TwinLink;
 pub use view::View;
@@ -74,6 +74,8 @@ pub struct Flags {
     pub tag_rule: bool,
     /// pattern of the path rule as it applies (default filled in)
     pub tag_pattern: String,
+    /// the result of the last check run kept with the project
+    pub check: Option<crate::check::pipeline::CheckState>,
 }
 
 /// Cache of the locked objects of a page: page, revision, object set.
@@ -90,71 +92,51 @@ pub struct Workspace {
 }
 
 impl Workspace {
+    /// Opens a schematic: a kloxy project, a form file, or an EWF project or sheet file as its kloxy twin. What cannot be
+    /// opened is an empty document whose error says why.
     pub fn open(path: &Path) -> Workspace {
         if kxadapter::ewf::is_kxs(path) {
             return Workspace::open_kxs(path);
         }
-        // with the switch on an EWF project opens as its twin; when that cannot be, it opens as EWF and says why
-        let mut twin_error = None;
-        if crate::settings::work_on_kloxy() && path.is_dir() && path.extension().is_some_and(|e| e.eq_ignore_ascii_case("ewf")) {
-            match Workspace::open_twin(path) {
-                Ok(w) => return w,
-                Err(e) => twin_error = Some(format!("Der kloxy-Zwilling liess sich nicht öffnen, das EWF-Projekt ist direkt geöffnet: {e}")),
-            }
+        if path.is_file() && path.extension().is_some_and(|e| e.eq_ignore_ascii_case("ewp")) {
+            return Workspace::open_form_file(path);
         }
-        Workspace::open_session(path, twin_error)
+        Workspace::open_twin(path).unwrap_or_else(|e| {
+            let mut w = Workspace::default();
+            w.doc.error = Some(format!("{}: {e}", path.display()));
+            w
+        })
     }
 
-    /// The document opened again from disk as the kind it is now: a twin stays a twin, an EWF project stays an EWF
-    /// session whatever the switch says, a kloxy project stays one. For restoring versions and revisions.
+    /// The document opened again from disk as the kind it is now: a twin stays a twin, a kloxy project one, a form its
+    /// form. For restoring versions and revisions.
     pub(crate) fn reopen(&self) -> Workspace {
         let Some(path) = self.doc.path.as_deref() else { return Workspace::default() };
-        match (&self.doc.twin, self.doc.session.is_some()) {
-            (Some(t), _) => Workspace::open_twin(&t.ewf).unwrap_or_else(|e| {
-                let mut w = Workspace::default();
-                w.doc.error = Some(e);
-                w
-            }),
-            (None, true) => Workspace::open_session(path, None),
-            (None, false) => Workspace::open(path),
+        if let Some(f) = &self.doc.form_file {
+            return Workspace::open_form_file(&f.path);
         }
+        Workspace::open(self.doc.twin.as_ref().map_or(path, |t| t.ewf.as_path()))
     }
 
-    /// Opens the EWF project `path` as an EWF session; `notice` is what the user is told about how it opened.
-    fn open_session(path: &Path, notice: Option<String>) -> Workspace {
+    /// Opens the form file `path` (`.ewp`) in the form editor: as a KXS project of one sheet, its parts free.
+    fn open_form_file(path: &Path) -> Workspace {
         let mut w = Workspace::default();
-        w.doc.open_notice = notice;
         let t = Instant::now();
-        match Session::open(path) {
-            Ok(mut s) => {
-                // terminal plan by strip and number; the project file can choose EWF's order (`load_kproject`)
-                s.terminal_order = kxewf::session::listrows::TerminalOrder::Strip;
-                s.terminal_insert = kxsdk::standard::drawing::Standard::load(&crate::docs::projdata::company_dir()).map(|c| c.terminal_insert).unwrap_or_default();
-                let nums: Vec<i64> = s.page_list().iter().map(|(n, _)| *n).collect();
-                for n in nums {
-                    if let Err(e) = s.ensure_loaded(n) {
-                        w.doc.error = Some(format!("Blatt {n}: {e}"));
-                    }
-                }
-                // symbol libraries: drawings with lists and cabinet need them to render
-                w.doc.book = SymbolBook::load(&library_paths());
-                s.symbol_lookup = Some(w.doc.book.lookup());
-                s.router = Some(std::sync::Arc::new(kxsdk::wiring::follow::Routing));
-                w.doc.session = Some(s);
-                w.doc.path = Some(path.to_path_buf());
-                w.doc.load_kproject(path);
-                w.load_locks();
-                w.link_project();
+        w.doc.book = SymbolBook::load(&library_paths());
+        match kxadapter::ewf::open_form(path, Some(w.doc.book.lookup())) {
+            Ok(f) => {
+                w.doc.kloxy = Some(f.project);
+                w.doc.path = Some(f.kxs);
+                w.doc.form_file = Some(document::FormLink { path: path.to_path_buf(), read: f.read });
                 crate::plant::structure::recent_add(path);
             }
-            Err(e) => w.doc.error = Some(format!("{}: {e}", path.display())),
+            Err(e) => w.doc.error = Some(e),
         }
         w.doc.open_ms = t.elapsed().as_secs_f64() * 1000.0;
         w.doc.gen = 1;
         w
     }
 
-    /// Opens the kloxy schematic folder `path` (a `.kxs`): what needs the EWF session is not there on it.
     fn open_kxs(path: &Path) -> Workspace {
         let mut w = Workspace::default();
         let t = Instant::now();
@@ -242,7 +224,7 @@ impl Workspace {
     /// The page the UI shows: commands without a selection act on it.
     pub fn set_view_page(&mut self, num: i64) {
         self.view.set_page(num);
-        if self.view.selection().is_empty() && self.doc.session.as_ref().and_then(|s| s.doc(num)).is_some() {
+        if self.view.selection().is_empty() && self.doc.page_nums().contains(&num) {
             self.view.set_sel_page(num);
         }
     }
@@ -266,6 +248,7 @@ impl Workspace {
             sel_units: self.sel_units(),
             tag_rule: self.doc.tag_rule_on(),
             tag_pattern: self.doc.tag_pattern(),
+            check: self.doc.check_state(),
         }
     }
 
@@ -295,7 +278,7 @@ impl Document {
     }
 
     pub fn is_open(&self) -> bool {
-        self.session.is_some() || self.kloxy.is_some()
+        self.kloxy.is_some()
     }
 }
 

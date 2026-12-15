@@ -30,8 +30,18 @@ fn ev(kind: &str, page: i64, x: f64, y: f64) -> InputEv {
     InputEv { kind: kind.into(), page, x, y, tol: 3.0, shift: false, alt: false, ctrl: false }
 }
 
-fn count_kind(w: &Workspace, page: i64, kind: &str) -> usize {
-    w.doc.session.as_ref().unwrap().doc(page).unwrap().objects.iter().filter(|o| o.raw_kind() == kind).count()
+fn junction_count(w: &Workspace, page: i64) -> usize {
+    w.doc.model(page).unwrap().junctions.len()
+}
+
+/// The ends of the wire piece or drawn line `id` of a sheet.
+fn ends_of(w: &Workspace, page: i64, id: kxmodel::ElementId) -> [[f64; 2]; 2] {
+    let m = w.doc.model(page).unwrap();
+    if let Some(x) = m.wires.iter().find(|x| x.id == id) {
+        return [x.a, x.b];
+    }
+    let (a, b) = m.shapes.iter().find(|x| x.id == id).and_then(|x| x.ends).expect("a wire or a line");
+    [a, b]
 }
 
 #[test]
@@ -163,7 +173,7 @@ fn grid_width_from_the_settings_rules_the_snapping() {
     let mut w = Workspace::open(proj.path());
     assert!(exec(&mut w, "tool.line").ok);
     assert!(exec(&mut w, "view.track").ok, "Fang-Spur aus: nur das Raster zählt");
-    let zero = w.doc.session.as_ref().unwrap().doc(102).unwrap().header().zero;
+    let zero = w.doc.header(102).unwrap().zero;
     let pure = |p: [f64; 2], g: f64| [zero[0] + ((p[0] - zero[0]) / g).round() * g, zero[1] + ((p[1] - zero[1]) / g).round() * g];
     // eine Stelle, an der nichts ausser dem Raster fängt (Anschlüsse und Leitungsenden liegen weit weg)
     let mut spot = None;
@@ -191,8 +201,8 @@ fn grid_width_from_the_settings_rules_the_snapping() {
     w.input(ev("down", 102, raw[0], raw[1]));
     let r = w.input(ev("down", 102, raw[0] + 200.0, raw[1]));
     assert!(r.committed.is_some());
-    let line = w.doc.session.as_ref().unwrap().doc(102).unwrap().objects.iter().rev().find(|o| o.raw_kind() == "Line").and_then(|o| o.raw_nums("line")).unwrap();
-    assert_eq!([line[0], line[1]], pure(raw, 25.0));
+    let drawn = *w.doc.model(102).unwrap().order.last().expect("the line");
+    assert_eq!(ends_of(&w, 102, drawn)[0], pure(raw, 25.0));
     // zurück auf das Raster des Blatts
     settings::update(&serde_json::json!({ "sheet": { "grid": 0.0 } })).unwrap();
     assert_eq!(w.input(ev("move", 102, raw[0], raw[1])).snap, Some(pure(raw, 10.0)));
@@ -205,8 +215,7 @@ fn snapping_to_device_pins_can_be_switched_off() {
     let mut w = Workspace::open(proj.path());
     assert!(exec(&mut w, "tool.line").ok);
     assert!(exec(&mut w, "view.track").ok);
-    let pins: Vec<[f64; 2]> =
-        w.doc.session.as_ref().unwrap().doc(102).unwrap().objects.iter().filter(|o| o.raw_kind() == "sAns").filter_map(|o| o.raw_nums("pt").filter(|v| v.len() >= 2).map(|v| [v[0], v[1]])).collect();
+    let pins: Vec<[f64; 2]> = w.doc.model(102).unwrap().devices.iter().flat_map(|d| d.pins.iter().map(|p| p.at)).collect();
     assert!(!pins.is_empty());
     // ein Raster, das nicht auf den Anschlüssen liegt (7 pt), damit „aus“ etwas anderes ergibt als der Anschluss
     settings::update(&serde_json::json!({ "sheet": { "grid": 7.0 } })).unwrap();
@@ -237,11 +246,11 @@ fn pasted_devices_keep_their_tag_when_new_tags_are_switched_off() {
     // ein Gerät unter dem Zeiger wählen und kopieren
     let items = w.doc.page_items(12);
     let p = items.iter().find_map(|it| match (&it.prim, it.obj) {
-        (kxewf::draw::Prim::Path { pts, closed: true, .. }, Some(o)) if w.doc.session.as_ref().unwrap().model(12).unwrap().device_of(o).is_some() && !pts.is_empty() => Some(pts[0]),
+        (kxmodel::draw::Prim::Path { pts, closed: true, .. }, Some(o)) if w.doc.model(12).unwrap().device_of(o).is_some() && !pts.is_empty() => Some(pts[0]),
         _ => None,
     });
     let p = p.expect("ein Gerät");
-    let tags_of = |w: &Workspace| -> Vec<String> { w.doc.session.as_ref().unwrap().doc(12).unwrap().objects.iter().filter(|o| o.raw_kind() == "sKen").filter_map(|o| o.text()).collect() };
+    let tags_of = |w: &Workspace| -> Vec<String> { w.doc.model(12).unwrap().devices.iter().map(|d| d.tag()).filter(|t| !t.is_empty()).collect() };
     let paste = |w: &mut Workspace, retag: bool| -> (String, Vec<String>, Vec<String>) {
         settings::update(&serde_json::json!({ "sheet": { "retag": retag } })).unwrap();
         w.input(ev("down", 12, p[0], p[1]));
@@ -266,7 +275,7 @@ fn pasted_devices_keep_their_tag_when_new_tags_are_switched_off() {
 fn t_junction(tag: &str) -> usize {
     let proj = work_copy(tag);
     let mut w = Workspace::open(proj.path());
-    let p0 = count_kind(&w, 102, "Point");
+    let p0 = junction_count(&w, 102);
     assert!(exec(&mut w, "tool.line").ok);
     w.input(ev("down", 102, 120.0, 80.0));
     assert!(w.input(ev("down", 102, 200.0, 80.0)).committed.is_some());
@@ -274,7 +283,7 @@ fn t_junction(tag: &str) -> usize {
     w.input(ev("down", 102, 160.0, 130.0));
     assert!(w.input(ev("down", 102, 160.0, 80.0)).committed.is_some());
     w.input(ev("cancel", 102, 0.0, 0.0));
-    count_kind(&w, 102, "Point") - p0
+    junction_count(&w, 102) - p0
 }
 
 /// Foreign data (Schema_A3): for the tests the Mehrzweckhalle cannot express yet.
@@ -344,16 +353,15 @@ fn snap_radius_and_local_grid_have_defaults_and_limits() {
     assert!(!exec_arg(&mut Workspace::default(), "app.settings", Some("fangradius=viel")).ok);
 }
 
-/// Ein Verbindungspunkt mitten auf einer Leitung von Blatt `page`: (Punkt, Objekt der Leitung, Objekt des Punkts).
-fn dot_on_wire(w: &Workspace, page: i64) -> Option<([f64; 2], usize, usize)> {
-    let doc = w.doc.session.as_ref()?.doc(page)?;
-    for (pi, o) in doc.objects.iter().enumerate().filter(|(_, o)| o.raw_kind() == "Point") {
-        let Some(p) = o.raw_nums("pt").filter(|v| v.len() >= 2) else { continue };
-        for (li, l) in doc.objects.iter().enumerate().filter(|(_, o)| o.raw_kind() == "Line") {
-            let Some(v) = l.raw_nums("line").filter(|v| v.len() >= 4) else { continue };
+/// Ein Verbindungspunkt mitten auf einer Leitung von Blatt `page`: (Punkt, Leitung, Verbindungspunkt).
+fn dot_on_wire(w: &Workspace, page: i64) -> Option<([f64; 2], kxmodel::ElementId, kxmodel::ElementId)> {
+    let m = w.doc.model(page)?;
+    for dot in &m.junctions {
+        let p = dot.at;
+        for wire in m.wires.iter().filter(|x| x.horizontal()) {
             // waagrecht, Punkt im Inneren, mindestens 30 pt von beiden Enden
-            if (v[1] - v[3]).abs() < 1e-6 && (p[1] - v[1]).abs() < 1e-6 && p[0] > v[0].min(v[2]) + 30.0 && p[0] < v[0].max(v[2]) - 30.0 {
-                return Some(([p[0], p[1]], li, pi));
+            if (p[1] - wire.a[1]).abs() < 1e-6 && p[0] > wire.a[0].min(wire.b[0]) + 30.0 && p[0] < wire.a[0].max(wire.b[0]) - 30.0 {
+                return Some((p, wire.id, dot.id));
             }
         }
     }
@@ -372,7 +380,7 @@ fn rubber_band_around_a_dot_leaves_the_wire_alone() {
         w.input(ev("down", page, p[0] + from, p[1] - 8.0));
         w.input(ev("move", page, p[0] + to, p[1] + 8.0));
         w.input(ev("up", page, p[0] + to, p[1] + 8.0));
-        w.sel()
+        w.sel_ids()
     };
     for (from, to) in [(-8.0, 8.0), (8.0, -8.0)] {
         let sel = band(&mut w, from, to);

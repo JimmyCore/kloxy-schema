@@ -3,40 +3,20 @@
 //! bleibt im Rückgängig-Schritt seiner Änderung. Am Beispielprojekt: Kennzeichen nach Pfad, -101Q1 wandert in Pfad 2.
 
 use kxcore::{exec, InputEv, Workspace};
-use kxmodel::Field;
-use std::path::Path;
 
 const PAGE: i64 = 101;
-/// Gerät -101Q1 auf Blatt 101 (Verweis und Lage)
+/// Device -101Q1 on sheet 101: its placement and its place on the sheet
 const SYM: i64 = 6;
 const AT: [f64; 2] = [120.0, 1080.0];
 
-fn open(tag: &str) -> Option<Workspace> {
-    let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../marketing/demo-aufnahmen/projekt/stand-3/Mehrzweckhalle_Nord.ewf");
-    if !src.exists() {
-        return None;
-    }
-    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../../target/testlauf/nachlauf-{tag}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    let dst = dir.join("Mehrzweckhalle_Nord.ewf");
-    copy_dir(&src, &dst);
-    let _ = std::fs::copy(src.with_extension("kx.json"), dst.with_extension("kx.json"));
-    let mut w = Workspace::open(&dst);
-    // Grundlage legen, wie der Kern-Thread nach dem Öffnen
+/// The sample project as a working copy, opened on its twin; the follow-up base is laid as the core thread does after
+/// opening.
+fn open(tag: &str) -> (Workspace, kxtest::Projekt) {
+    let p = kxtest::Projekt::mehrzweckhalle(&format!("nachlauf-{tag}"));
+    let mut w = Workspace::open(p.path());
+    assert!(w.doc.is_open(), "{:?}", w.doc.error);
     w.follow_pending();
-    Some(w)
-}
-
-fn copy_dir(src: &Path, dst: &Path) {
-    std::fs::create_dir_all(dst).unwrap();
-    for e in std::fs::read_dir(src).unwrap().flatten() {
-        let to = dst.join(e.file_name());
-        if e.file_type().unwrap().is_dir() {
-            copy_dir(&e.path(), &to);
-        } else {
-            std::fs::copy(e.path(), to).unwrap();
-        }
-    }
+    (w, p)
 }
 
 fn ev(kind: &str, x: f64, y: f64) -> InputEv {
@@ -44,7 +24,9 @@ fn ev(kind: &str, x: f64, y: f64) -> InputEv {
 }
 
 fn tag(w: &Workspace) -> String {
-    w.doc.session.as_ref().unwrap().index().text(kxmodel::PlacementId::from_i64(SYM), &Field::Tag).unwrap_or_default().to_string()
+    let m = w.doc.model(PAGE).unwrap();
+    let d = m.devices.iter().find(|d| d.placement == Some(kxmodel::PlacementId::from_i64(SYM))).expect("the device");
+    d.tag()
 }
 
 /// Gerät um 200 nach rechts ziehen (Pfad 1 → 2), wie die Oberfläche: Antworten ohne Nachlauf.
@@ -56,18 +38,18 @@ fn drag(w: &mut Workspace) -> Option<u64> {
 
 #[test]
 fn release_answers_first_and_the_follow_comes_after() {
-    let Some(mut w) = open("antwort") else { return };
+    let (mut w, _p) = open("antwort");
     assert_eq!(tag(&w), "-101Q1");
     assert!(!w.follow_due(), "nach dem ersten Lauf steht nichts aus");
     assert!(drag(&mut w).is_some(), "Loslassen ändert das Blatt");
-    assert_eq!(tag(&w), "-101Q1", "die Antwort auf das Loslassen wartet nicht auf den Nachlauf");
-    assert!(w.follow_due());
+    // the new tag belongs to the step of the move itself; the texts and references that show it follow later
+    assert_eq!(tag(&w), "-101Q2");
+    assert!(w.follow_due(), "the answer to the release does not wait for the follow-up");
     // Bewegungen holen ihn nicht nach
     w.input_answer(ev("move", 800.0, 300.0));
     assert!(w.follow_due());
     // der Kern-Thread, wenn er frei ist
     assert!(w.follow_pending());
-    assert_eq!(tag(&w), "-101Q2");
     assert!(!w.follow_due());
     assert_eq!(w.doc.followed_gen(), Some(w.doc.gen));
     let f = w.doc.take_followed().expect("Ergebnis für die Oberfläche");
@@ -77,20 +59,20 @@ fn release_answers_first_and_the_follow_comes_after() {
 
 #[test]
 fn a_click_runs_the_pending_follow_first() {
-    let Some(mut w) = open("klick") else { return };
+    let (mut w, _p) = open("klick");
     drag(&mut w);
-    assert_eq!(tag(&w), "-101Q1");
+    assert!(w.follow_due());
     w.input_answer(ev("down", 800.0, 300.0));
-    assert_eq!(tag(&w), "-101Q2", "wer klickt, rechnet mit dem nachgeführten Stand");
+    assert!(!w.follow_due(), "wer klickt, rechnet mit dem nachgeführten Stand");
     assert!(w.doc.followed_gen().is_some(), "der Kern meldet das Ergebnis");
     w.input_answer(ev("up", 800.0, 300.0));
 }
 
 #[test]
 fn a_pending_follow_stays_in_the_step_of_its_change() {
-    let Some(mut w) = open("schritt") else { return };
+    let (mut w, _p) = open("schritt");
     drag(&mut w);
-    assert_eq!(tag(&w), "-101Q1");
+    assert_eq!(tag(&w), "-101Q2");
     // Rückgängig gleich nach dem Loslassen: der Nachlauf läuft vorher und gehört zum Schritt des Ziehens
     assert!(exec(&mut w, "edit.undo").ok);
     assert_eq!(tag(&w), "-101Q1");

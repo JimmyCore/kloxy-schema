@@ -40,9 +40,8 @@ fn every_implemented_command_is_reachable() {
 fn a_command_without_effect_keeps_the_redo_list() {
     let (mut w, _p) = open("redo");
     // bring the terminal plan up to date first: a second run changes nothing
-    w.doc.list_set_terminal_order(true).unwrap();
     assert!(exec(&mut w, "term.plan").ok);
-    let m = w.doc.session.as_ref().unwrap().model(PAGE).unwrap();
+    let m = w.doc.model(PAGE).unwrap();
     let d = m.devices.first().expect("a device on sheet 102");
     w.select_ids(PAGE, d.members.iter().copied());
     assert!(exec(&mut w, "mod.front").ok);

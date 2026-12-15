@@ -21,7 +21,7 @@ use arrange::{align, distribute, to_grid};
 pub(crate) use devices::{selected_register_device, view_placed};
 pub use inspect::{inspect, DeviceInfo, Inspect};
 pub use register::COMMANDS;
-pub(crate) use tags::set_tag_mode_header;
+pub(crate) use tags::tag_command;
 use tags::{set_tag, tag_rule};
 
 /// Where a command acts.
@@ -59,9 +59,6 @@ pub struct CommandSpec {
     /// works on a kloxy project too (it uses only the store interfaces)
     pub kloxy: bool,
 }
-
-/// The answer of a command that still needs the EWF session, on a kloxy project.
-pub const EWF_ONLY: &str = "Das geht bisher nur bei EWF-Projekten, bei kloxy-Projekten noch nicht.";
 
 /// A command the AI may call with `run_command`. Never file, export, delete or settings commands.
 #[derive(Clone, Copy, Debug, Serialize)]
@@ -130,12 +127,7 @@ pub fn exec(w: &mut Workspace, id: &str) -> CommandOut {
 /// of an input runs before and stays in that input's step.
 pub fn exec_arg(w: &mut Workspace, id: &str, arg: Option<&str>) -> CommandOut {
     w.settle_follow();
-    let guard = w.doc.rule_guard();
     let mut out = exec_core(w, id, arg);
-    // rules in one place: a command that breaks one is taken back completely
-    if let Some(msg) = w.enforce(guard) {
-        out = failed(w, msg);
-    }
     let f = w.follow_after();
     if !f.pages.is_empty() {
         for p in f.pages {
@@ -164,10 +156,6 @@ fn exec_core(w: &mut Workspace, id: &str, arg: Option<&str>) -> CommandOut {
     }
     if !w.doc.is_open() {
         return failed(w, "Kein Schema geöffnet.");
-    }
-    // a kloxy project does what moved to the store interfaces so far
-    if w.doc.session.is_none() && !spec.is_some_and(|c| c.kloxy) {
-        return failed(w, EWF_ONLY);
     }
     let page = w.view.sel_page();
     // an open AI proposal lies next to the user's work: drawing and changing on the pages go on, discarding takes back
@@ -239,12 +227,12 @@ fn exec_core(w: &mut Workspace, id: &str, arg: Option<&str>) -> CommandOut {
         },
         "twin.resolve" => crate::workspace::twin::resolve_cmd(w, arg),
         "ver.save" => crate::docs::versions::ver_save_cmd(w, arg),
-        "file.save" => match w.save() {
-            Ok(Some(b)) => done(w, format!("Gespeichert. Sicherungskopie des Originals: {}", b.display()), vec![]),
-            Ok(None) => {
-                // what the write-back to an EWF project has to say
+        "file.save" => match w.save_with(arg) {
+            Ok(backup) => {
+                // what the write-back to an EWF project and the run on saving have to say
                 let notes: Vec<String> = w.doc.notes.drain(..).collect();
-                done(w, format!("Gespeichert. {}", notes.join(" ")).trim_end().to_string(), vec![])
+                let copy = backup.map(|b| format!(" Sicherungskopie des Originals: {}", b.display())).unwrap_or_default();
+                done(w, format!("Gespeichert.{copy} {}", notes.join(" ")).trim_end().to_string(), vec![])
             }
             Err(e) => failed(w, format!("Speichern fehlgeschlagen: {e}")),
         },
@@ -291,6 +279,13 @@ fn exec_core(w: &mut Workspace, id: &str, arg: Option<&str>) -> CommandOut {
         "tool.text" => {
             w.set_tool(Tool::Text);
             done(w, "TEXT Stelle auf dem Blatt wählen", vec![])
+        }
+        "tool.field" => {
+            if !w.form_state().open {
+                return failed(w, "Felder setzt der Formular-Editor: eine Formulardatei (.ewp) öffnen.");
+            }
+            w.set_tool(Tool::Field);
+            done(w, "FELD Stelle im Formular wählen", vec![])
         }
         "tool.terminal" => match w.start_terminal(arg) {
             Ok((m, ghost)) => {
@@ -454,7 +449,13 @@ fn exec_core(w: &mut Workspace, id: &str, arg: Option<&str>) -> CommandOut {
         "check.texts" => crate::check::checks::check_texts_cmd(w, arg),
         "check.pipes" => crate::check::checks::check_pipes_cmd(w),
         "check.attributes" => crate::check::checks::check_attributes_cmd(w),
+        "check.forms" => crate::check::checks::check_forms_cmd(w),
         "check.devices" => crate::check::checks::check_devices_cmd(w),
+        "check.pipeline" => crate::check::pipeline::check_pipeline_cmd(w),
+        "fix.renumber" | "fix.colours" | "fix.titleblock" | "fix.references" => match crate::check::fixes::FixBlock::of_command(id) {
+            Some(block) => crate::check::fixes::fix_cmd(w, block, arg),
+            None => failed(w, "Unbekannter Befehl"),
+        },
         "sim.toggle" | "sim.reset" => crate::check::sim::command(w, id, arg),
         "out.svg" => crate::docs::revview::out_svg_cmd(w, arg),
         "out.revpdf" => crate::docs::revview::out_revpdf_cmd(w, arg),

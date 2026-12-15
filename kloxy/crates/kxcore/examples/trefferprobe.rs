@@ -1,6 +1,6 @@
-//! Treffer je Blatt: wie lange Zeichenliste, Modell und Trefferraster nach einer Änderung neu brauchen,
+//! Treffer je Blatt: wie lange Zeichenliste, Modell und Trefferraster nach einer Änderung neu brauchen (Modell: Zugriff auf das Blatt des Projekts),
 //! und ob der Treffer über das Raster dasselbe findet wie die Suche über alle Grundelemente, und wie schnell.
-//! `cargo run --release -p kxcore --example trefferprobe -- <Schema.ewf>`
+//! `cargo run --release -p kxcore --example trefferprobe -- <Schema.ewf oder .kxs>`
 use kxcore::geometry::{hit, hit_near, item_grid};
 use std::time::{Duration, Instant};
 
@@ -19,20 +19,18 @@ impl Rng {
 fn main() {
     let a: Vec<String> = std::env::args().collect();
     let mut w = kxcore::Workspace::open(std::path::Path::new(&a[1]));
-    let pages: Vec<i64> = w.doc.session.as_ref().unwrap().page_list().iter().map(|p| p.0).collect();
+    let pages: Vec<i64> = w.doc.page_nums();
     let (mut t_items, mut t_model, mut t_grid, mut t_lin, mut t_near) = (Duration::ZERO, Duration::ZERO, Duration::ZERO, Duration::ZERO, Duration::ZERO);
     let (mut worst, mut prims, mut probes, mut found, mut differ) = ((Duration::ZERO, 0i64, 0usize), 0usize, 0usize, 0usize, 0usize);
     let mut r = Rng(0x2545F4914F6CDD1D);
     for page in &pages {
-        if w.doc.session.as_mut().unwrap().ensure_loaded(*page).is_err() {
-            continue;
-        }
         let t = Instant::now();
         let items = w.doc.page_items(*page);
         let d_items = t.elapsed();
-        let doc = w.doc.session.as_ref().unwrap().doc(*page).unwrap();
         let t = Instant::now();
-        std::hint::black_box(kxewf::model::sheet(doc));
+        if w.doc.model(*page).is_none() {
+            continue;
+        }
         let d_model = t.elapsed();
         let t = Instant::now();
         let grid = item_grid(&items);
@@ -45,7 +43,7 @@ fn main() {
             worst = (d_items + d_model + d_grid, *page, items.len());
         }
         // Zeiger: zur Hälfte frei auf dem Blatt, zur Hälfte dicht an Grundelementen mit Objekt
-        let paper = doc.header().paper;
+        let paper = w.doc.header(*page).map(|h| h.paper).unwrap_or([0.0, 0.0, 1000.0, 1000.0]);
         let near: Vec<[f64; 2]> = items.iter().filter(|it| it.obj.is_some()).map(|it| kxsdk::geom::prim_bbox(&it.prim)).filter(|b| b.iter().all(|v| v.is_finite())).map(|b| [b[0], b[1]]).collect();
         for k in 0..600 {
             let p = if k % 2 == 0 || near.is_empty() {

@@ -91,6 +91,13 @@ impl<S: SyncStore, T: SyncStore> Rig<S, T> {
         Symbol::Defined(self.defs.get(name).unwrap_or_else(|| panic!("no symbol {name} in the project")).clone())
     }
 
+    /// Lets the sync place `symbol`, a symbol the project did not have when the rig was made.
+    pub fn know(&mut self, symbol: &Symbol) {
+        if let Symbol::Defined(d) = symbol {
+            self.defs.insert(d.name.clone(), d.clone());
+        }
+    }
+
     /// The form a new sheet is made on.
     pub fn form(&self) -> Arc<FormDef> {
         self.form.clone()
@@ -195,6 +202,7 @@ pub(super) fn digest<X: Schematic>(x: &mut X) -> Vec<(i64, Vec<String>)> {
         }
         v.extend(m.junctions.iter().map(|j| format!("junction {}", pt(j.at))));
         v.extend(m.texts.iter().map(|t| format!("text {:?} at {} size {} bold {}", t.text, pt(t.at), r(t.size), t.bold)));
+        v.extend(m.graphics.iter().map(|g| format!("graphic {} at {} frame {:?}", g.symbol_name, pt(g.at), g.frame.map(|b| b.map(r)))));
         v.extend(m.shapes.iter().map(|s| format!("shape {:?} {:?} {:?}", s.kind, s.bbox.map(|b| b.map(r)), s.ends.map(|(a, b)| (pt(a), pt(b))))));
         v.sort();
         out.push((info.number, v));

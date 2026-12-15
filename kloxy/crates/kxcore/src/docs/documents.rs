@@ -7,7 +7,7 @@ use crate::out::out;
 use crate::workspace::Workspace;
 use kxmodel::edit::{Book, HeadData};
 use kxmodel::SheetId;
-use kxproject::{suggested_dcc, Document, DocumentKind, Edit, Id, Issue, IssuePurpose, IssuedDoc, Linked, Object, ObjectId, Party, Plant, Project, Release};
+use kxproject::{Document, DocumentKind, Edit, Id, Issue, IssuePurpose, IssuedDoc, Linked, Object, ObjectId, Party, Project, Release};
 use serde::{Deserialize, Serialize};
 
 /// What a party received of a document: the revision of its latest issue.
@@ -88,12 +88,6 @@ fn revision_of(index: &str) -> String {
     }
 }
 
-/// The plant of a sheet head in the project.
-fn plant_of(p: &Project, code: &str) -> Option<Id<Plant>> {
-    let code = code.trim();
-    (!code.is_empty()).then(|| p.objects().plants.iter().find(|(_, x)| x.code == code).map(|(id, _)| id)).flatten()
-}
-
 /// `Bauherr: Elektro Muster AG`.
 fn party_name(p: &Project, id: Id<Party>) -> String {
     let o = p.objects();
@@ -108,12 +102,18 @@ fn read_book(b: &mut dyn Book) -> Vec<(i64, SheetId, HeadData)> {
 }
 
 impl Workspace {
-    fn book_sheets(&mut self) -> Vec<(i64, SheetId, HeadData)> {
-        match (self.doc.session.as_mut(), self.doc.kloxy.as_mut()) {
-            (Some(s), _) => read_book(s),
-            (None, Some(k)) => read_book(k),
-            _ => Vec::new(),
+    /// Hands the values of the project file to the store, for the data fields of the forms (`kx:<path>`); without a
+    /// project those fields keep what they show.
+    pub(crate) fn sync_field_data(&mut self) {
+        let sheets: Vec<(i64, SheetId)> = if self.doc.project.is_some() { self.book_sheets().into_iter().map(|(n, id, _)| (n, id)).collect() } else { Vec::new() };
+        let data = self.doc.project.as_ref().map(|l| std::sync::Arc::new(kxdocs::lists::field_data(&l.project, l.schematic, |id| sheets.iter().find(|s| s.1 == id).map(|s| s.0))));
+        if let Some(k) = self.doc.kloxy.as_mut() {
+            k.field_data = data;
         }
+    }
+
+    fn book_sheets(&mut self) -> Vec<(i64, SheetId, HeadData)> {
+        self.doc.kloxy.as_mut().map(|k| read_book(k)).unwrap_or_default()
     }
 
     /// The documents and issues of the open project.
@@ -172,8 +172,9 @@ impl Workspace {
         }
     }
 
-    /// The document kind class each sheet suggests, by number.
-    fn sheet_dccs(&self) -> std::collections::HashMap<i64, &'static str> {
+    /// The document kind class each sheet suggests, by number: the one the company standard gives its type, else the
+    /// usual one.
+    fn sheet_dccs(&self) -> std::collections::HashMap<i64, String> {
         let lists: std::collections::HashMap<i64, String> = self.doc.list_overview().sheets.into_iter().map(|s| (s.page, s.kind)).collect();
         self.doc
             .page_nums()
@@ -184,7 +185,7 @@ impl Workspace {
                     Some(k) => k,
                     None => kxmodel::SheetKind::Electrical,
                 };
-                (n, suggested_dcc(kind, lists.get(&n).map(String::as_str)))
+                (n, crate::base::settings::dcc_of(&self.doc, kxmodel::form::SheetType::of(kind, lists.get(&n).map(String::as_str))))
             })
             .collect()
     }
@@ -203,8 +204,8 @@ impl Workspace {
             let mut deltas = Vec::new();
             for (number, sheet, head) in &sheets {
                 let found = p.objects().documents.iter().find(|(_, d)| d.schematic == Some(schematic) && d.sheet == Some(*sheet)).map(|(id, d)| (id, d.clone()));
-                let (title, plant, revision) = (head.title.trim().to_string(), plant_of(p, &head.plant), revision_of(&head.index));
-                let dcc = dccs.get(number).copied().unwrap_or_default().to_string();
+                let (title, plant, revision) = (head.title.trim().to_string(), p.plant_of(&head.plant, Some(schematic)), revision_of(&head.index));
+                let dcc = dccs.get(number).cloned().unwrap_or_default();
                 match found {
                     None => {
                         let d = Document { number: number.to_string(), title, kind: DocumentKind::Sheet, dcc, schematic: Some(schematic), sheet: Some(*sheet), plant, revision, ..Document::default() };

@@ -38,7 +38,7 @@ impl std::fmt::Display for ReadError {
         match self {
             ReadError::Io(file, e) => write!(f, "{file} lässt sich nicht lesen: {e}"),
             ReadError::Bad(file, line, what) => write!(f, "{file}, Zeile {line}: {what}"),
-            ReadError::NotKloxy(what) => write!(f, "Kein kloxy-Schema: {what}"),
+            ReadError::NotKloxy(what) => write!(f, "Kein KXS-Schema: {what}"),
             ReadError::Limit(file, what) => write!(f, "{file}: {what}"),
         }
     }
@@ -205,6 +205,8 @@ pub const POTENTIALS: &str = "potentials.jsonl";
 pub const SYMBOLS: &str = "symbols.jsonl";
 pub const FORMS: &str = "forms.jsonl";
 pub const PLANT: &str = "plant.json";
+pub const CHECKS: &str = "checks.json";
+pub const OBJECTS: &str = "objects.kxp";
 pub const SHEETS: &str = "sheets";
 
 /// File of a sheet in the folder, by its number.
@@ -238,6 +240,14 @@ pub fn project_texts(data: &ProjectData) -> Vec<(&'static str, String)> {
     // a project without a plant model has no file
     if !data.plant.is_empty() {
         out.push((PLANT, format!("{}\n", canonical(&data.plant))));
+    }
+    // the same for the runs of the check pipeline
+    if !data.checks.is_empty() {
+        out.push((CHECKS, format!("{}\n", canonical(&data.checks))));
+    }
+    // and for the own objects of a schematic without a project
+    if !data.objects.trim().is_empty() {
+        out.push((OBJECTS, data.objects.clone()));
     }
     out
 }
@@ -307,7 +317,27 @@ pub fn read_project(dir: &Path) -> Result<ProjectData, ReadError> {
     let symbols: Vec<SymbolRec> = read_rows(dir, SYMBOLS)?;
     let forms: Vec<FormRec> = read_rows(dir, FORMS)?;
     let plant = read_plant(dir)?;
-    Ok(ProjectData { project, devices, cables, placements, potentials, symbols, forms, plant })
+    let checks = read_checks(dir)?;
+    let objects = read_objects(dir)?;
+    Ok(ProjectData { project, devices, cables, placements, potentials, symbols, forms, plant, checks, objects })
+}
+
+/// The own objects of a schematic without a project, as project file text; a missing file is none.
+pub(crate) fn read_objects(dir: &Path) -> Result<String, ReadError> {
+    match read_text(dir, OBJECTS) {
+        Ok(t) => Ok(t),
+        Err(ReadError::Io(_, e)) if e.kind() == std::io::ErrorKind::NotFound => Ok(String::new()),
+        Err(e) => Err(e),
+    }
+}
+
+/// The runs of the check pipeline of a folder; a missing file is no runs.
+pub(crate) fn read_checks(dir: &Path) -> Result<kxmodel::pipeline::CheckHistory, ReadError> {
+    match read_text(dir, CHECKS) {
+        Ok(t) => parse_value(CHECKS, 1, t.trim()),
+        Err(ReadError::Io(_, e)) if e.kind() == std::io::ErrorKind::NotFound => Ok(Default::default()),
+        Err(e) => Err(e),
+    }
 }
 
 /// The plant model of a folder; a missing file is an empty model.
@@ -342,7 +372,7 @@ pub fn write_if_changed(path: &Path, text: &str) -> std::io::Result<bool> {
 pub type Files = std::collections::BTreeMap<String, Vec<u8>>;
 
 /// Names of the project-wide files, in the order they are written.
-const PROJECT_FILES: [&str; 8] = [PROJECT, DEVICES, CABLES, PLACEMENTS, POTENTIALS, SYMBOLS, FORMS, PLANT];
+const PROJECT_FILES: [&str; 10] = [PROJECT, DEVICES, CABLES, PLACEMENTS, POTENTIALS, SYMBOLS, FORMS, PLANT, CHECKS, OBJECTS];
 
 /// Does `name` (relative to the folder, `/` as separator) belong to a schematic: a project-wide file or a sheet file?
 pub fn is_format_file(name: &str) -> bool {
@@ -382,7 +412,7 @@ pub fn folder_files(dir: &Path) -> std::io::Result<Files> {
 pub fn put_folder_files(dir: &Path, files: &Files) -> std::io::Result<()> {
     for (name, data) in files {
         if !is_format_file(name) {
-            return Err(std::io::Error::new(std::io::ErrorKind::InvalidInput, format!("{name} gehört nicht zu einem kloxy-Schema.")));
+            return Err(std::io::Error::new(std::io::ErrorKind::InvalidInput, format!("{name} gehört nicht zu einem KXS-Schema.")));
         }
         let path = dir.join(name);
         if let Some(parent) = path.parent() {

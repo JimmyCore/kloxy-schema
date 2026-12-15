@@ -9,9 +9,10 @@ use kxmodel::{ElementId, P};
 use std::collections::HashMap;
 
 /// The primitives of the wires, lines, junctions, figures, symbols and texts of a sheet, tagged with their element:
-/// wires first, then the rest in drawing order, so a device drawn later covers a wire with its fill. `symbol` draws the
-/// symbol of a device where it stands, `form` holds the primitives of each part of the sheet's form by position.
-pub fn sheet_items(f: &SheetFile, symbol: &dyn Fn(&Device) -> Vec<Prim>, form: &[Vec<Prim>]) -> Vec<Drawn> {
+/// wires first, then the rest in drawing order, so a device drawn later covers a wire with its fill. `symbol` draws a
+/// symbol (name, insertion point, quarter turns, mirrored) where it stands, for a device and for a graphic; `form`
+/// holds the primitives of each part of the sheet's form by position.
+pub fn sheet_items(f: &SheetFile, symbol: &dyn Fn(&str, P, u8, bool) -> Vec<Prim>, form: &[Vec<Prim>]) -> Vec<Drawn> {
     let mut items: HashMap<u32, &Item> = HashMap::new();
     let mut parts: HashMap<u32, (&Part, &Device)> = HashMap::new();
     for i in &f.items {
@@ -28,8 +29,9 @@ pub fn sheet_items(f: &SheetFile, symbol: &dyn Fn(&Device) -> Vec<Prim>, form: &
                 (Some(i @ Item::Wire { .. }), _) if wires => item_prims(i, &mut prims),
                 (Some(Item::Wire { .. }), _) => {}
                 (Some(Item::Form { part: Some(k), .. }), _) if !wires => prims = form.get(*k as usize).cloned().unwrap_or_default(),
+                (Some(Item::Graphic { symbol: name, at, turn, mirror, .. }), _) if !wires => prims = symbol(name, *at, *turn, *mirror),
                 (Some(i), _) if !wires => item_prims(i, &mut prims),
-                (_, Some((Part::Symbol { .. }, d))) if !wires => prims = symbol(d),
+                (_, Some((Part::Symbol { .. }, d))) if !wires => prims = symbol(&d.symbol, d.at, d.turn, d.mirror),
                 (_, Some((p, _))) if !wires => part_prims(p, &mut prims),
                 _ => {}
             }
@@ -154,7 +156,34 @@ fn item_prims(i: &Item, out: &mut Vec<Prim>) {
         Item::Shape { figure, stroke, fill: f, .. } => figure_prims(figure, stroke, fill(f), out),
         Item::Text { at, text: t, look, area, .. } => text(t, look, *area, Some(*at), out),
         Item::DeviceText { at, text: t, look, area, .. } => text(t, look, *area, *at, out),
-        Item::Device(_) | Item::Form { .. } | Item::Table { .. } | Item::Other { .. } => {}
+        Item::Form { part: None, form, text: t, outline: Some(r), look, .. } => {
+            // a field or logo of a form being edited: its box, and the field's key where it shows no text yet
+            out.push(Prim::Path {
+                pts: rect_pts(r[0], r[1], r[2] - r[0], r[3] - r[1]),
+                closed: true,
+                stroke: Some(Stroke { width: line_width(0.0), color: Color::BLACK, dash: vec![2.0, 2.0] }),
+                fill: None,
+            });
+            let shown = match (form, t) {
+                (_, Some(t)) if !t.is_empty() => t.clone(),
+                (file::FormKind::Field(k), _) => format!("«{k}»"),
+                (file::FormKind::Logo, _) => "Logo".into(),
+                _ => String::new(),
+            };
+            let look = look.clone().unwrap_or_else(|| file::TextLook {
+                size_pt: 9.0,
+                font: String::new(),
+                bold: false,
+                italic: false,
+                color: "#000000".into(),
+                align: None,
+                turn_deg: 0.0,
+                line_spacing: 1.0,
+                char_spacing: 0.0,
+            });
+            text(&shown, &look, Some(*r), None, out);
+        }
+        Item::Device(_) | Item::Graphic { .. } | Item::Form { .. } | Item::Table { .. } | Item::Other { .. } => {}
     }
 }
 

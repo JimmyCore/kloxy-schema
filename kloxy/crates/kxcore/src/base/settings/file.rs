@@ -12,6 +12,17 @@ pub(super) struct Scope {
     pub(super) settings: Option<Settings>,
     pub(super) file: Option<PathBuf>,
     pub(super) legacy: Option<PathBuf>,
+    /// the company folder the thread has until it is given another: its own, so nothing a thread writes there reaches
+    /// another thread through the default folder of the profile
+    pub(super) company: Option<PathBuf>,
+}
+
+static HERE_COUNT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// A company folder no other thread of the process uses (not created until something is written there).
+fn own_company_dir() -> PathBuf {
+    let n = HERE_COUNT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    std::env::temp_dir().join(format!("kloxy-settings-here-{}-{n}", std::process::id())).join("Firma")
 }
 
 thread_local! {
@@ -30,14 +41,19 @@ thread_local! {
 pub struct SettingsHere {
     prev: Option<Scope>,
     prev_company: Option<PathBuf>,
+    own: Option<PathBuf>,
 }
 
 impl SettingsHere {
     pub fn enter() -> SettingsHere {
-        let prev = HERE.with(|h| h.replace(Some(Scope { settings: None, file: None, legacy: None })));
         let prev_company = crate::docs::projdata::replace_company_dir_here(None);
-        crate::docs::projdata::replace_company_dir_here(prev_company.clone());
-        SettingsHere { prev, prev_company }
+        // a folder the thread has already (nested, or `CompanyDirHere` first) stays; else it gets its own
+        let own = prev_company.is_none().then(own_company_dir);
+        let company = own.clone().or_else(|| prev_company.clone());
+        let inherited = HERE.with(|h| h.borrow().as_ref().and_then(|sc| sc.company.clone()));
+        let prev = HERE.with(|h| h.replace(Some(Scope { settings: None, file: None, legacy: None, company: own.clone().or(inherited) })));
+        crate::docs::projdata::replace_company_dir_here(company);
+        SettingsHere { prev, prev_company, own }
     }
 }
 
@@ -46,6 +62,11 @@ impl Drop for SettingsHere {
         let prev = self.prev.take();
         HERE.with(|h| *h.borrow_mut() = prev);
         crate::docs::projdata::replace_company_dir_here(self.prev_company.take());
+        if let Some(own) = self.own.take() {
+            if let Some(parent) = own.parent() {
+                let _ = std::fs::remove_dir_all(parent);
+            }
+        }
     }
 }
 
@@ -106,4 +127,21 @@ pub fn save_to(file: &Path, s: &Settings) -> Result<(), String> {
     let tmp = file.with_extension("json.tmp");
     std::fs::write(&tmp, text).map_err(|e| format!("{} nicht beschreibbar: {e}", tmp.display()))?;
     std::fs::rename(&tmp, file).map_err(|e| format!("{} nicht ersetzbar: {e}", file.display()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A settings file written when EWF projects still had a switch for their twin keeps its other values.
+    #[test]
+    fn a_file_with_a_setting_that_is_gone_is_read_without_it() {
+        let dir = std::env::temp_dir().join(format!("kxcore-settings-old-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("einstellungen.json");
+        std::fs::write(&file, r#"{"sheet":{"grid":5.0,"work_on_kloxy":false}}"#).unwrap();
+        let s = load_from(&file).expect("read");
+        assert_eq!(s.sheet.grid, 5.0);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

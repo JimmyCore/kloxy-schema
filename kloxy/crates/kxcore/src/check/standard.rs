@@ -10,7 +10,7 @@ use crate::commands::CommandOut;
 use crate::out::out;
 use crate::workspace::{Document, Workspace, PROPOSAL_OPEN};
 use kxewf::library::SymbolFile;
-use kxewf::session::designation::check_register;
+use kxmodel::designation::check_register;
 use kxsdk::standard::drawing::{self, PageInput, ProjectStamp, Standard, StdFinding, StdFix, StdRule, TEXT_KINDS};
 use serde::Serialize;
 use std::collections::HashMap;
@@ -111,21 +111,30 @@ impl Workspace {
         if fixes.is_empty() {
             return out(self, true, "Standard: nichts zu korrigieren.", vec![]);
         }
+        // looks, moves, symbol style and the designation letters, one undo step
         let syms = self.doc.std_symbols(&std);
-        let ewf = self.doc.session.is_some();
-        let r = if ewf {
-            self.doc.checkpoint();
-            let r = drawing::apply_fixes_with(self.doc.session.as_mut().expect("Schema offen: weiter oben in dieser Funktion geprüft"), &fixes, true, &|id| syms.get(id.trim()).cloned())
-                .map_err(|e| e.to_string());
-            if matches!(r, Ok((0, _))) {
-                self.doc.drop_checkpoint();
-            }
-            r
-        } else {
-            // a kloxy project has no symbol style to correct: looks and moves, one undo step
-            let page = self.doc.page_nums().first().copied().unwrap_or(0);
-            self.doc.edit(page, |s| Ok(drawing::apply_looks_and_moves(s, &fixes, true))).map(|done| (done.value, Vec::new())).map_err(String::from)
-        };
+        let page = self.doc.page_nums().first().copied().unwrap_or(0);
+        let per_plant = false;
+        let profile = fixes.iter().find_map(|f| if let StdFix::TagProfile(p) = f { Some(p.clone()) } else { None });
+        let mut not_swapped: Vec<String> = Vec::new();
+        let r = self
+            .doc
+            .edit_kloxy(page, false, |k| {
+                let mut n = drawing::apply_looks_and_moves(k, &fixes, true);
+                let devices = kxmodel::edit::Book::devices(k);
+                let shown = kxsdk::symbols::style::shown_in(&devices);
+                let (swapped, left) = kxsdk::symbols::style::apply_swaps(k, &fixes, &shown, &|id| syms.get(id.trim()).cloned());
+                n += swapped;
+                not_swapped = left;
+                if let Some(id) = &profile {
+                    let prof = kxmodel::designation::Profile::from_id(id);
+                    n += kxsdk::plant::designation::apply_profile(k, prof, per_plant)?;
+                    k.set_tag_profile(prof.id());
+                }
+                Ok(n)
+            })
+            .map(|done| (done.value, std::mem::take(&mut not_swapped)))
+            .map_err(|e| e.to_string());
         match r {
             Ok((0, errors)) => {
                 let more = if errors.is_empty() { String::new() } else { format!(" Nicht getauscht: {}", errors.join("; ")) };
@@ -139,12 +148,7 @@ impl Workspace {
                 let ch = self.doc.page_nums();
                 out(self, true, format!("{what}: {n} Änderungen (ein Rückgängig-Schritt).{more}"), ch)
             }
-            Err(e) => {
-                if ewf {
-                    self.rollback();
-                }
-                out(self, false, format!("Korrektur nicht möglich: {e}"), vec![])
-            }
+            Err(e) => out(self, false, format!("Korrektur nicht möglich: {e}"), vec![]),
         }
     }
 }
@@ -154,22 +158,16 @@ impl Document {
     pub fn std_info(&self) -> StdInfo {
         let dir = crate::docs::projdata::company_dir();
         let checked_with = self.std_stamp_path().map(|p| ProjectStamp::load(&p).checked).unwrap_or(0);
-        match Standard::load(&dir) {
+        match crate::base::settings::company::standard_if_any() {
             Some(s) => StdInfo { exists: true, dir: drawing::standard_dir(&dir).display().to_string(), name: s.name.clone(), version: s.version, checked_with, rules: rule_names(&s) },
             None => StdInfo { exists: false, dir: drawing::standard_dir(&dir).display().to_string(), checked_with, ..Default::default() },
         }
     }
 
-    /// The findings of the standard over all sheets. The style of symbols is checked on EWF only.
+    /// The findings of the standard over all sheets.
     pub(crate) fn std_findings(&mut self, std: &Standard) -> Result<Vec<StdFinding>, String> {
         if !self.is_open() {
             return Err("Kein Schema geöffnet.".into());
-        }
-        let syms = self.std_symbols(std);
-        if let Some(s) = self.session.as_mut() {
-            for (n, _) in s.page_list() {
-                s.ensure_loaded(n).map_err(|e| format!("Blatt {n}: {e}"))?;
-            }
         }
         let sheets: Vec<(i64, std::sync::Arc<kxmodel::Sheet>, std::collections::HashMap<kxmodel::ElementId, kxmodel::edit::Appearance>)> =
             self.page_nums().into_iter().filter_map(|n| Some((n, self.model(n)?, self.appearances(n)))).collect();
@@ -177,13 +175,15 @@ impl Document {
             .iter()
             .map(|(n, m, looks)| PageInput { page: *n, sheet: m, outline: Box::new(|id| looks.get(&id).and_then(|a| a.outline).or_else(|| m.extent(id))), principle: self.is_principle_sheet(*n) })
             .collect();
-        let project = self.has_project();
-        let issues = if std.check_tags && project { check_register(&self.devices(), std.profile()) } else { vec![] };
-        let symbols = |n: i64| match self.session.as_ref().and_then(|s| s.doc(n)) {
-            Some(doc) if std.check_symbols && project => drawing::symbol_findings(std, n, doc, &|id| syms.get(id.trim()).cloned()),
+        let devices = self.devices();
+        let issues = if std.check_tags && self.has_project() { check_register(&devices, std.profile()) } else { vec![] };
+        let syms = if std.check_symbols { self.std_symbols(std) } else { HashMap::new() };
+        let shown = kxsdk::symbols::style::shown_in(&devices);
+        let style = |n: i64| match sheets.iter().find(|s| s.0 == n) {
+            Some((_, m, _)) if std.check_symbols && self.has_project() => drawing::symbol_findings(std, n, m, &shown, &|id| syms.get(id.trim()).cloned()),
             _ => vec![],
         };
-        Ok(drawing::check_pages(std, &pages, &self.devices(), &issues, &symbols))
+        Ok(drawing::check_pages(std, &pages, &devices, &issues, &style))
     }
 
     /// The rules of the company standard over all sheets; none are run without a standard.
@@ -196,39 +196,40 @@ impl Document {
     /// Takes the most common text sizes, fonts and line width of the open schematic into the rules (a proposal only,
     /// saved with `std_save`).
     pub fn std_learn(&mut self, base: Standard) -> Result<Standard, String> {
-        let s = self.session.as_mut().ok_or("Kein Schema geöffnet.")?;
-        for (n, _) in s.page_list() {
-            s.ensure_loaded(n).map_err(|e| format!("Blatt {n}: {e}"))?;
+        if !self.is_open() {
+            return Err("Kein Schema geöffnet.".into());
         }
-        Ok(drawing::learn(&base, s))
+        let sheets: Vec<_> = self.page_nums().into_iter().filter_map(|n| Some((self.model(n)?, self.is_principle_sheet(n)))).collect();
+        Ok(drawing::learn_models(&base, &sheets))
     }
 
-    /// The new symbols of the mapping, loaded once (for `check_with` and `apply_fixes_with`).
+    /// The new symbols of the mapping, loaded once (for the findings and the fix).
     fn std_symbols(&self, std: &Standard) -> HashMap<String, SymbolFile> {
         let libs = self.book.libraries();
-        std.symbol_map.iter().filter_map(|m| find_symbol(libs, &m.to).map(|s| (m.to.trim().to_string(), s))).collect()
+        kxsdk::symbols::style::new_symbols(&std.symbol_map, &|id| find_symbol(libs, id))
     }
 
     fn std_stamp_path(&self) -> Option<std::path::PathBuf> {
-        self.session.as_ref().and_then(kxsdk::project::sidecar::schema_path).map(|p| drawing::project_stamp_path(&p))
+        self.project_path().map(|p| drawing::project_stamp_path(p))
     }
 
     /// The saved standard (the default without a file) with the labels for editing.
     pub fn std_get(&self) -> StdEdit {
         let dir = crate::docs::projdata::company_dir();
-        let loaded = Standard::load(&dir);
+        let loaded = crate::base::settings::company::standard_if_any();
         StdEdit {
             exists: loaded.is_some(),
             dir: drawing::standard_dir(&dir).display().to_string(),
             standard: loaded.unwrap_or_default(),
             text_kinds: TEXT_KINDS.iter().map(|(k, n)| (k.to_string(), n.to_string())).collect(),
-            profiles: kxewf::session::designation::Profile::ALL.iter().map(|p| (p.id().to_string(), p.name().to_string())).collect(),
+            profiles: kxmodel::designation::Profile::ALL.iter().map(|p| (p.id().to_string(), p.name().to_string())).collect(),
         }
     }
 
     /// The company standard from the company folder; `None` when none is set up. Also for the AI (tools, check gate).
-    pub(crate) fn std_load(&self) -> Option<Standard> {
-        Standard::load(&crate::docs::projdata::company_dir())
+    pub fn std_load(&self) -> Option<Standard> {
+        // a project that follows a version is checked against that version
+        self.standard_pin().map(|p| p.standard).or_else(crate::base::settings::company::standard_if_any)
     }
 
     /// Checks the schematic against the company standard; notes the checked version in the project.
@@ -239,7 +240,7 @@ impl Document {
             let mut st = ProjectStamp::load(&path);
             if st.checked != std.version {
                 st.checked = std.version;
-                st.date = kxewf::session::today();
+                st.date = kxmodel::form::today();
                 let _ = st.save(&path);
             }
         }
@@ -269,6 +270,9 @@ impl Document {
         if std.bands.device <= std.bands.cable {
             return Err("Das Feldgerät muss unter dem Kabel liegen: Geräteabstand grösser als Kabelabstand.".into());
         }
+        if std.locks.contains("numbering.terminal_insert") && std.terminal_insert.is_none() {
+            return Err("Für die Firmensperre eine Klemmennummerierung wählen.".into());
+        }
         std.folders = std.folders.iter().map(|l| l.trim().to_string()).filter(|l| !l.is_empty()).collect();
         std.symbol_map.retain(|m| !m.from.trim().is_empty() && !m.to.trim().is_empty());
         for m in std.symbol_map.iter_mut() {
@@ -278,11 +282,9 @@ impl Document {
         // roles: only known ones, an empty choice = default
         std.symbol_roles = std.symbol_roles.iter().filter(|(k, v)| kxsdk::symbols::roles::def(k).is_some() && !v.trim().is_empty()).map(|(k, v)| (k.clone(), v.trim().to_uppercase())).collect();
         let expected = std.version;
-        std.save_new_version(&crate::docs::projdata::company_dir(), expected, note, &kxewf::session::today()).map_err(|e| e.to_string())?;
+        crate::base::settings::company::save_standard(&mut std, expected, note)?;
         self.book.set_roles(std.symbol_roles.clone());
-        if let Some(s) = self.session.as_mut() {
-            s.terminal_insert = std.terminal_insert;
-        }
+        self.apply_numbering();
         Ok(self.std_get())
     }
 }

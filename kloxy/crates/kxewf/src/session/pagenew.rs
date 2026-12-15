@@ -27,7 +27,7 @@ impl Session {
     pub fn add_page_doc(&mut self, num: i64, mut doc: Doc, title: &str) -> std::io::Result<()> {
         // the file of a sheet removed in this session lies there until saving: the number is free anyway
         let removed = self.delete_files.contains(&num);
-        let p = self.project_mut().ok_or_else(|| std::io::Error::other("kein Projekt geöffnet"))?;
+        let p = self.project_mut().ok_or_else(|| std::io::Error::other("kein Schema geöffnet"))?;
         if p.page_by_num(num).is_some() || (p.page_path(num).exists() && !removed) {
             return Err(std::io::Error::other(format!("Blatt {num} existiert bereits")));
         }

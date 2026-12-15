@@ -17,7 +17,7 @@ fn device_tree_is_grouped_by_kind_then_tag_and_sorted_naturally() {
     assert!(titles.contains(&"Geräte"), "{titles:?}");
     // the cables of the register are a group of their own, and no cable is under the devices
     let cables: Vec<&str> = t.groups.iter().filter(|g| g.title == "Kabel").flat_map(|g| &g.tags).map(|t| t.label.as_str()).collect();
-    assert_eq!(cables.len(), w.doc.session.as_ref().unwrap().devices().cables().iter().filter(|c| !c.placements.is_empty()).count(), "{cables:?}");
+    assert_eq!(cables.len(), w.doc.devices().cables().iter().filter(|c| !c.placements.is_empty()).count(), "{cables:?}");
     assert!(cables.contains(&"-104W2"), "{cables:?}");
     assert!(t.groups.iter().filter(|g| g.title != "Kabel").flat_map(|g| &g.tags).all(|t| !cables.contains(&t.label.as_str())));
     assert!(t.groups.iter().all(|g| !g.tags.is_empty()), "empty kinds are left out");
@@ -59,13 +59,12 @@ fn a_symbol_of_the_tree_is_found_on_its_sheet_and_nowhere_else() {
             continue; // symbols without a device on the sheet (e.g. references) have no group
         }
         checked += 1;
-        let doc = w.doc.session.as_ref().unwrap().doc(page).unwrap();
-        let m = w.doc.session.as_ref().unwrap().model(page).unwrap();
+        let m = w.doc.model(page).unwrap();
         let pos: Vec<usize> = ids.iter().map(|i| m.pos_of(*i).unwrap()).collect();
         assert!(pos.windows(2).all(|p| p[1] == p[0] + 1), "eine Gruppe liegt am Stück");
-        assert!(ids.iter().filter_map(|i| doc.obj(*i)).any(|o| o.raw_kind() == "Symb" && o.raw_int("sym").map(kxewf::devices::placement_id) == Some(r.sym)));
+        assert!(ids.iter().any(|i| m.device_of(*i).is_some_and(|d| d.placement == Some(r.sym))));
         // this symbol does not exist on another sheet
-        let other = w.doc.session.as_ref().unwrap().page_list().iter().map(|p| p.0).find(|n| *n != page).unwrap();
+        let other = w.doc.page_nums().into_iter().find(|n| *n != page).unwrap();
         assert!(w.doc.locate_symbol(other, r.sym).is_empty());
     }
     assert!(checked >= 5, "nur {checked} Symbole gefunden");
@@ -84,7 +83,7 @@ fn page_objects_list_devices_wires_and_texts_with_clickable_ids() {
     let dev = o.groups.iter().find(|g| g.kind == "device").unwrap();
     assert!(dev.total >= dev.rows.len() && !dev.rows.is_empty());
     // every row names its objects; a click on it selects them
-    let m = w.doc.session.as_ref().unwrap().model(102).unwrap();
+    let m = w.doc.model(102).unwrap();
     for g in &o.groups {
         for r in &g.rows {
             assert!(!r.ids.is_empty() && r.ids.iter().all(|i| m.has(*i)));
@@ -95,7 +94,7 @@ fn page_objects_list_devices_wires_and_texts_with_clickable_ids() {
         assert!(ys.windows(2).all(|p| p[0] >= p[1]), "{}", g.title);
     }
     let first = &dev.rows[0];
-    let ids = first.ids.iter().map(|i| kxewf::model::handle(*i).to_string()).collect::<Vec<_>>().join(",");
+    let ids = first.ids.iter().map(|i| kxmodel::handle(*i).to_string()).collect::<Vec<_>>().join(",");
     let r = exec_arg(&mut w, "sel.set", Some(&format!("blatt=102;ids={ids}")));
     assert!(r.ok, "{}", r.message);
     assert_eq!(w.view.sel_page(), 102);
@@ -113,8 +112,7 @@ fn page_objects_skip_the_form_and_handle_empty_and_unknown_pages() {
     let proj = work_copy("objects2");
     let w = Workspace::open(proj.path());
     // form parts (frame, title block) are locked and missing
-    let doc = w.doc.session.as_ref().unwrap().doc(102).unwrap();
-    let locked: Vec<kxmodel::ElementId> = doc.objects.iter().zip(doc.ids()).filter(|(o, _)| o.is_locked()).map(|(_, i)| kxmodel::ElementId::from_u32(i)).collect();
+    let locked: Vec<kxmodel::ElementId> = w.doc.model(102).unwrap().form.clone();
     assert!(!locked.is_empty());
     let o = w.doc.page_objects(102);
     assert!(o.groups.iter().flat_map(|g| g.rows.iter().flat_map(|r| &r.ids)).all(|i| !locked.contains(i)));
@@ -153,12 +151,41 @@ fn nav_rows_give_the_aks_view_and_one_device_per_row() {
 fn navigator_lists_model_aggregates_without_devices_as_open() {
     let proj = work_copy("navagg");
     let mut w = Workspace::open(proj.path());
-    let agg: kxsdk::plant::aggregates::Aggregate = serde_json::from_value(serde_json::json!({"id": 1, "anl": "H12", "code": "PU", "num": "001", "name": "Heizkreispumpe"})).expect("aggregate");
-    let mut kp = kxsdk::project::sidecar::KProject::default();
-    kp.plant.aggregates.push(agg);
-    w.doc.kp = Some(kp);
+    let agg: kxmodel::plant::Aggregate = serde_json::from_value(serde_json::json!({"id": 99, "anl": "H12", "code": "PU", "num": "001", "name": "Heizkreispumpe"})).expect("aggregate");
+    let page = w.doc.page_nums()[0];
+    w.doc
+        .edit_plant(page, false, |_, plant| {
+            plant.aggregates.push(agg);
+            Ok(())
+        })
+        .unwrap();
     let rows = w.doc.nav_rows();
     let r = rows.iter().find(|r| r.title.contains("Heizkreispumpe")).expect("the aggregate is in the list");
     assert_eq!(r.state, "offen", "without a device in the current path it is open");
     assert!(r.suggest.contains("PU"), "tag suggestion: {}", r.suggest);
+}
+
+/// What the left column and the findings show of the sample, as text.
+fn columns_of() -> (Vec<String>, Vec<String>, Vec<String>, Vec<String>) {
+    let proj = work_copy("both");
+    let mut w = kxcore::Workspace::open(proj.path());
+    assert!(w.doc.kloxy.is_some(), "{:?}", w.doc.error);
+    let nav = w.doc.nav_rows().iter().map(|r| format!("{} {} {:?} {:?} {}", r.key, r.state, r.principle_pages, r.electrical_pages, r.channels)).collect();
+    let tree = w.doc.device_tree();
+    assert!(tree.is_project && tree.total > 0);
+    let tree = tree.groups.iter().flat_map(|g| g.tags.iter().map(move |t| format!("{} {} {} {}", g.title, t.label, t.place, t.rows.len()))).collect();
+    let objects = [101, 102, 103]
+        .into_iter()
+        .flat_map(|n| w.doc.page_objects(n).groups.into_iter().filter(|g| g.kind != "wire" && g.kind != "shape").map(move |g| format!("{n} {} {}", g.kind, g.total)))
+        .collect();
+    let mut problems: Vec<String> = w.doc.problems().iter().map(|p| format!("{} {} {} {}", p.source, p.severity, p.page, p.text)).collect();
+    problems.sort();
+    (nav, tree, objects, problems)
+}
+
+#[test]
+fn the_navigator_the_device_tree_the_objects_and_the_findings_are_filled_from_the_sample() {
+    let _settings = kxcore::settings::SettingsHere::enter();
+    let cols = columns_of();
+    assert!(!cols.0.is_empty() && !cols.1.is_empty() && !cols.2.is_empty() && !cols.3.is_empty(), "the sample fills every list: {} {} {} {}", cols.0.len(), cols.1.len(), cols.2.len(), cols.3.len());
 }

@@ -3,16 +3,14 @@
 
 use super::engine::Record;
 use crate::articles::{articles_data, price_map, ArtPaths};
-use kxewf::session::cabinet::part_data;
-use kxewf::session::nets::Potentials;
-use kxewf::session::Session;
+use kxmodel::articles::part_data;
 use kxmodel::wirelist::Numbering;
 use kxmodel::Field;
 use kxproject::fields::project::object_values;
 use kxproject::fields::project::scope_key;
 use kxproject::fields::{class_code, role_code, Subject};
 use kxproject::{AttributeOf, Holder, ObjectId, ObjectKind, Project, Scope};
-use kxsdk::project::sidecar::{core_overrides, io_patterns, KProject};
+use kxsdk::project::sidecar::KProject;
 use std::collections::HashMap;
 
 /// What the records are read from besides the schematic.
@@ -22,6 +20,10 @@ pub struct Sources<'a> {
     pub articles: &'a ArtPaths,
     /// the project the schematic belongs to, for lists over its objects
     pub project: Option<&'a Project>,
+    /// where the PLC project binds a data point: its key (`H12.PU001.S01`) to the channel (`-A1.2 E3`)
+    pub channels: Option<&'a std::collections::BTreeMap<String, String>>,
+    /// the schematic the records are read from, in `project`: its plants are the ones its codes name
+    pub schematic: Option<kxproject::Id<kxproject::Schematic>>,
 }
 
 /// How wires are numbered in the connection list.
@@ -51,47 +53,17 @@ pub const ATTRIBUTE: &str = "attr.";
 /// Why the schematic has no project to list objects from. German, for the user.
 pub const NO_PROJECT_FILE: &str = "Das Schema gehört zu keinem Projekt: Listen über Anlagen, Räume oder Beteiligte lesen die Projektdatei.";
 
-/// The records of `subject`, in the order of the project. `pot`: the potentials, when [`needs_potentials`].
-pub fn records(s: &Session, pot: Option<&Potentials>, src: Sources, subject: Subject) -> Result<Vec<Record>, String> {
-    if s.project().is_none() {
-        return Err(super::kinds::NOT_A_PROJECT.into());
-    }
-    let pot = || pot.ok_or_else(|| "Die Potentiale des Projekts fehlen.".to_string());
-    Ok(match subject {
-        Subject::Object(_) | Subject::IssuedDoc | Subject::OfferPosition => project_subject_records(src.project.ok_or(NO_PROJECT_FILE)?, subject)?,
-        Subject::Device => devices(s, src),
-        Subject::Cable => cable_records(&s.devices(), &s.index(), src),
-        Subject::Terminal => super::terminal_records(s, s.terminal_order),
-        Subject::DataPoint => data_points(s, pot()?, src),
-        Subject::SheetFunction => super::sheet_function_records(s, &src.plant.map(|k| k.anlagen.clone()).unwrap_or_default()),
-        Subject::Sheet => sheets(s),
-        Subject::Core => cores(s, pot()?, src),
-        Subject::Conductor => conductors(s, pot()?, src),
-        other => return Err(format!("Listen über «{}» gibt es noch nicht.", other.label())),
-    })
-}
-
-/// Location of each sheet, without `-` for none.
-fn sheet_places(s: &Session) -> HashMap<i64, String> {
-    s.page_groups().into_iter().flat_map(|g| g.pages.into_iter().map(move |(n, _)| (n, g.ort.trim_matches('-').to_string()))).collect()
-}
-
-/// One record per placement: what is drawn, with the values of its device. A device row groups its placements.
-fn devices(s: &Session, src: Sources) -> Vec<Record> {
-    device_records(&s.devices(), &s.index(), &sheet_places(s), src)
-}
-
 /// One record per placement of `devs`, as `devices` has it; `ix` gives the texts, `places` the location of each sheet.
 pub fn device_records(devs: &kxmodel::Devices, ix: &kxmodel::ProjectIndex, places: &HashMap<i64, String>, src: Sources) -> Vec<Record> {
     let arts = articles_data(src.articles);
-    let by_typ: HashMap<&str, &kxewf::library::Article> = arts.iter().map(|a| (a.typ.trim(), a)).collect();
+    let by_typ: HashMap<&str, &kxmodel::articles::Article> = arts.iter().map(|a| (a.typ.trim(), a)).collect();
     let prices = price_map(src.articles);
     let mut out = Vec::new();
     for x in devs.placements() {
         let mut r = Record::new(x.role == kxmodel::Role::Main);
         r.syms = vec![x.id];
         r.page = x.page;
-        r.text("role", role_code(x.role)).text("symbol", x.name.trim()).text("article", x.article.trim());
+        r.text("role", role_code(x.role)).text("symbol", x.name.trim()).text("article", x.article.trim()).text("unit", kxproject::PIECES);
         r.text("item", if x.article.trim().is_empty() { format!("({})", x.name.trim()) } else { x.article.trim().to_string() });
         r.text("sheet.number", x.page.to_string()).text("sheet.location.code", places.get(&x.page).cloned().unwrap_or_default());
         r.text("description", ix.text(x.id, &Field::Desc).map(|t| t.trim().replace('\n', " ")).unwrap_or_default());
@@ -105,7 +77,7 @@ pub fn device_records(devs: &kxmodel::Devices, ix: &kxmodel::ProjectIndex, place
                 };
                 r.text("tag", d.tag()).text("class", class_code(class)).text("plant.code", d.plant()).text("place.code", d.place()).text("locations", locations(devs, d.placements()));
                 if let Some(p) = src.project {
-                    put_plant_of_device(&mut r, p, d.plant(), d.tag());
+                    put_plant_of_device(&mut r, p, src.schematic, d.plant(), d.tag());
                 }
                 r.number("parts", Some(d.placements().len() as f64));
                 if let kxmodel::Tagged::Device(d) = d {
@@ -118,13 +90,106 @@ pub fn device_records(devs: &kxmodel::Devices, ix: &kxmodel::ProjectIndex, place
                 r.text("class", class_code(x.class)).text("locations", &x.location);
             }
         }
-        let typ = x.article.trim();
-        if !typ.is_empty() {
-            let part = part_data(typ, "", by_typ.get(typ).copied(), prices.get(typ));
-            r.text("article_data.name", part.name).text("article_data.maker", part.maker).text("article_data.supplier", part.supplier);
-            r.text("article_data.etim", part.etim).text("article_data.order_number", part.article_no);
-            r.number("article_data.price", part.price).number("article_data.width_mm", part.width).number("article_data.mass_kg", part.mass);
+        put_article_data(&mut r, x.article.trim(), &by_typ, &prices);
+        out.push(r);
+    }
+    out
+}
+
+/// The data of article `typ` from the article master under `article_data.`.
+fn put_article_data(r: &mut Record, typ: &str, by_typ: &HashMap<&str, &kxmodel::articles::Article>, prices: &HashMap<String, kxmodel::articles::PriceEntry>) {
+    if typ.is_empty() {
+        return;
+    }
+    let part = part_data(typ, "", by_typ.get(typ).copied(), prices.get(typ));
+    r.text("article_data.name", part.name).text("article_data.maker", part.maker).text("article_data.supplier", part.supplier);
+    r.text("article_data.etim", part.etim).text("article_data.order_number", part.article_no);
+    r.number("article_data.price", part.price).number("article_data.width_mm", part.width).number("article_data.mass_kg", part.mass);
+}
+
+/// The records of `def` with what the project file adds to its subject: the project articles when it counts them, the
+/// data points of the plants in a list over data points.
+pub fn with_project_objects(def: &super::ListDef, src: Sources, mut recs: Vec<Record>) -> Vec<Record> {
+    let Some(p) = src.project else { return recs };
+    if def.project_articles {
+        recs.extend(project_article_records(p, src).into_iter().filter(|r| r.object.is_none_or(|o| p.belongs_to(o, src.schematic))));
+    }
+    if def.subject().is_ok_and(|s| s == Subject::DataPoint) {
+        merge_project_points(&mut recs, p, src.schematic, src.channels);
+    }
+    recs
+}
+
+/// The key of a data point read from the drawing: plant, the aggregate tag (first word of its column title) and code.
+fn drawn_key(r: &Record) -> String {
+    let get = |path: &str| r.get(path).map(|v| v.text()).unwrap_or_default();
+    let aggregate = get("aggregate");
+    format!("{}.{}.{}", get("plant.code").trim_start_matches('='), aggregate.split_whitespace().next().unwrap_or(""), get("code"))
+}
+
+/// The data points of the project file join the records read from the drawing: one with the same key gives its values
+/// to that record, any other is a record of its own, with the channel the PLC project binds it to.
+fn merge_project_points(recs: &mut Vec<Record>, p: &Project, schematic: Option<kxproject::Id<kxproject::Schematic>>, channels: Option<&std::collections::BTreeMap<String, String>>) {
+    let t = p.objects();
+    for (id, d) in t.data_points.iter() {
+        let Some(plant) = t.plants.get(d.plant).filter(|x| x.belongs_to(schematic)) else { continue };
+        let key = d.key(&plant.code);
+        let at = recs.iter().position(|r| r.object.is_none() && drawn_key(r) == key);
+        let r = match at {
+            Some(i) => &mut recs[i],
+            None => {
+                let mut r = Record::new(true);
+                r.text("plant.code", &plant.code).text("aggregate", d.aggregate.trim()).text("code", d.code()).text("function", d.function.label());
+                if let Some(class) = d.io.class() {
+                    r.text("channel", class.code());
+                }
+                if let Some(ch) = channels.and_then(|c| c.get(&key)) {
+                    r.text("controller_pin", ch);
+                }
+                recs.push(r);
+                recs.last_mut().expect("just pushed")
+            }
+        };
+        r.object = Some(id.into());
+        r.text("key", &key).text("text", d.text.trim()).text("signal", d.signal.trim()).text("io", d.io.code()).text("alarm_class", d.alarm_class.trim());
+        if d.bacnet != kxproject::BacnetObject::None {
+            r.text("bacnet", d.bacnet.code());
         }
+        if d.bacnet_instance > 0 {
+            r.number("bacnet_instance", Some(f64::from(d.bacnet_instance)));
+        }
+    }
+}
+
+/// One record per project article under the paths of a device record (article, item, plant, place, the article data),
+/// standing for its quantity: a bill of materials counts it with the devices of its article. Its place is the location
+/// of its cabinet, else of its plant's cabinet.
+pub fn project_article_records(p: &Project, src: Sources) -> Vec<Record> {
+    let arts = articles_data(src.articles);
+    let by_typ: HashMap<&str, &kxmodel::articles::Article> = arts.iter().map(|a| (a.typ.trim(), a)).collect();
+    let prices = price_map(src.articles);
+    let t = p.objects();
+    let mut out = Vec::new();
+    for (id, a) in t.articles.iter() {
+        let mut r = Record::new(true);
+        r.object = Some(id.into());
+        r.pieces = Some(a.quantity);
+        let typ = a.article.trim();
+        r.text("article", typ).text("item", if typ.is_empty() { format!("({})", a.text.trim()) } else { typ.to_string() });
+        r.text("symbol", a.purpose.label()).text("description", a.text.trim()).text("purpose", a.purpose.label()).text("unit", a.unit_shown());
+        r.number("quantity", Some(a.quantity));
+        let plant = a.plant.and_then(|i| t.plants.get(i));
+        if let Some(pl) = plant {
+            r.text("plant.code", &pl.code);
+            put_plant_of_device(&mut r, p, src.schematic, &pl.code, "");
+        }
+        if let Some(cab) = a.cabinet.or_else(|| plant.and_then(|pl| pl.cabinet)).and_then(|c| t.cabinets.get(c)) {
+            r.text("cabinet.name", &cab.name);
+            if let Some(l) = t.locations.get(cab.location) {
+                r.text("place.code", &l.code);
+            }
+        }
+        put_article_data(&mut r, typ, &by_typ, &prices);
         out.push(r);
     }
     out
@@ -174,7 +239,7 @@ pub fn cable_records(devs: &kxmodel::Devices, ix: &kxmodel::ProjectIndex, src: S
                 }
             }
             if let Some(p) = src.project {
-                put_plant_of_device(&mut r, p, &c.plant, &c.tag);
+                put_plant_of_device(&mut r, p, src.schematic, &c.plant, &c.tag);
             }
             r
         })
@@ -191,10 +256,6 @@ fn put_plain(r: &mut Record, path: &str, v: &kxproject::Value) {
     };
 }
 
-fn data_points(s: &Session, pot: &Potentials, src: Sources) -> Vec<Record> {
-    data_point_records(&s.data_points_with(pot, &io_patterns(src.plant)), src.plant)
-}
-
 /// One record per data point, as the lists over data points read it.
 pub fn data_point_records(points: &[kxmodel::datapoints::DataPoint], plant: Option<&KProject>) -> Vec<Record> {
     points
@@ -205,15 +266,6 @@ pub fn data_point_records(points: &[kxmodel::datapoints::DataPoint], plant: Opti
             r
         })
         .collect()
-}
-
-fn sheets(s: &Session) -> Vec<Record> {
-    let index = s.index();
-    let rows = index.sheets().map(|(n, _)| {
-        let ps = s.page_settings(n).unwrap_or_default();
-        SheetRow { number: n, title: ps.title, revision: ps.idx, plant: ps.anl, place: ps.ort }
-    });
-    sheet_records(rows)
 }
 
 /// What a sheet list shows of a sheet.
@@ -239,10 +291,6 @@ pub fn sheet_records(rows: impl IntoIterator<Item = SheetRow>) -> Vec<Record> {
             r
         })
         .collect()
-}
-
-fn cores(s: &Session, pot: &Potentials, src: Sources) -> Vec<Record> {
-    core_records(&s.cable_cores_with(pot, &core_overrides(src.plant)), &typed_cables(&s.devices(), src), &[])
 }
 
 /// One record per core: each drawn core, then each core of a cable's type that is not drawn. `devs`: the register with
@@ -304,10 +352,6 @@ pub fn core_records(drawn: &[kxmodel::wirelist::CableCore], devs: &kxmodel::Devi
     out
 }
 
-fn conductors(s: &Session, pot: &Potentials, src: Sources) -> Vec<Record> {
-    conductor_records(&s.connections_with(pot, &numbering(src.plant)))
-}
-
 /// One record per connection of the connection list.
 pub fn conductor_records(connections: &[kxmodel::wirelist::Connection]) -> Vec<Record> {
     connections
@@ -323,12 +367,16 @@ pub fn conductor_records(connections: &[kxmodel::wirelist::Connection]) -> Vec<R
         .collect()
 }
 
-/// One record per object of `kind` in the project: its stored fields, the fields of the objects it refers to one
-/// step on (`trade.name`), and the company attributes it holds (`attr.warranty_until`).
 /// The records of a subject of the project file: its objects, the documents of its issues, the positions of its offers.
-pub fn project_subject_records(p: &Project, subject: Subject) -> Result<Vec<Record>, String> {
+/// With `schematic` only the objects of plants of that schematic or of the whole project.
+pub fn project_subject_records(p: &Project, subject: Subject, schematic: Option<kxproject::Id<kxproject::Schematic>>) -> Result<Vec<Record>, String> {
     Ok(match subject {
-        Subject::Object(k) if k != ObjectKind::AttributeDef => project_records(p, k),
+        // objects of a plant of another schematic are that schematic's
+        Subject::Object(k) if k != ObjectKind::AttributeDef => {
+            let mut recs = project_records(p, k);
+            recs.retain(|r| r.object.is_none_or(|o| p.belongs_to(o, schematic)));
+            recs
+        }
         Subject::IssuedDoc => issued_doc_records(p),
         Subject::OfferPosition => offer_position_records(p),
         other => return Err(format!("«{}» steht nicht in der Projektdatei.", other.label())),
@@ -378,14 +426,80 @@ fn offer_position_records(p: &Project) -> Vec<Record> {
     out
 }
 
+/// One record per object of `kind` in the project: its stored fields, the fields of the objects it refers to one
+/// step on (`trade.name`), and the company attributes it holds (`attr.warranty_until`).
 fn project_records(p: &Project, kind: ObjectKind) -> Vec<Record> {
     let mut out = Vec::new();
     for (id, _) in p.objects().all().into_iter().filter(|(id, _)| id.kind() == kind) {
         let mut r = Record::new(true);
         put_object(&mut r, p, "", id);
+        // the purpose as a person reads and types it
+        if let ObjectId::ProjectArticle(a) = id {
+            if let Some(a) = p.objects().articles.get(a) {
+                r.text("purpose", a.purpose.label());
+            }
+        }
+        r.object = Some(id);
         out.push(r);
     }
     out
+}
+
+/// The values of the project file the data fields of the forms of `schematic` show: the project with its company
+/// attributes and the first party of each role (`client.company.name`), the plants and locations by their code, and the
+/// document of each sheet by the sheet's number (`number_of`).
+pub fn field_data(p: &Project, schematic: kxproject::Id<kxproject::Schematic>, number_of: impl Fn(kxmodel::SheetId) -> Option<i64>) -> kxmodel::form::FieldData {
+    let mut project = Record::new(true);
+    for (key, v) in kxproject::fields::project::head_values(p.head()) {
+        if let Some(v) = v {
+            put_deep(&mut project, p, key, &v);
+        }
+    }
+    for (aid, a) in p.objects().attributes.iter().filter(|(_, a)| a.applies_to == AttributeOf::Project) {
+        if let Some(v) = p.value(Holder::Project, aid) {
+            put(&mut project, p, &format!("{ATTRIBUTE}{}", a.key), v);
+        }
+    }
+    for role in kxproject::PartyRole::ALL {
+        if let Some((id, _)) = p.objects().parties.iter().find(|(_, x)| x.role == *role) {
+            put_object(&mut project, p, &format!("{}.", role.code()), id.into());
+        }
+    }
+    let by_code = |kind: ObjectKind, code: &dyn Fn(ObjectId) -> Option<String>| {
+        let mut out = std::collections::BTreeMap::new();
+        // the plants of this schematic, its own before those of the whole project
+        let mut ids: Vec<ObjectId> = match kind {
+            ObjectKind::Plant => p.plants_of(Some(schematic)).map(|(id, _)| ObjectId::from(id)).collect(),
+            _ => p.objects().all().into_iter().map(|(id, _)| id).filter(|id| id.kind() == kind).collect(),
+        };
+        ids.sort_by_key(|id| match id {
+            ObjectId::Plant(x) => p.objects().plants.get(*x).is_none_or(|x| x.schematic.is_none()),
+            _ => false,
+        });
+        for id in ids {
+            let Some(c) = code(id).filter(|c| !c.is_empty()) else { continue };
+            let mut r = Record::new(true);
+            put_object(&mut r, p, "", id);
+            out.entry(c).or_insert_with(|| r.texts());
+        }
+        out
+    };
+    let plants = by_code(ObjectKind::Plant, &|id| match id {
+        ObjectId::Plant(x) => p.objects().plants.get(x).map(|x| x.code.clone()),
+        _ => None,
+    });
+    let locations = by_code(ObjectKind::Location, &|id| match id {
+        ObjectId::Location(x) => p.objects().locations.get(x).map(|x| x.code.clone()),
+        _ => None,
+    });
+    let mut documents = std::collections::BTreeMap::new();
+    for (id, d) in p.objects().documents.iter().filter(|(_, d)| d.schematic == Some(schematic)) {
+        let Some(n) = d.sheet.and_then(&number_of) else { continue };
+        let mut r = Record::new(true);
+        put_object(&mut r, p, "", id.into());
+        documents.insert(n, r.texts());
+    }
+    kxmodel::form::FieldData { project: project.texts(), plants, locations, documents }
 }
 
 /// The fields of the object `id` under `prefix` (`plant.`), those of the objects it refers to one step on, and its
@@ -420,9 +534,8 @@ fn put_deep(r: &mut Record, p: &Project, path: &str, v: &kxproject::Value) {
 
 /// The plant `code` of a device under `plant.`, and the company that takes each part of the work on the device: the
 /// device's own assignment, else the plant's.
-fn put_plant_of_device(r: &mut Record, p: &Project, code: &str, tag: &str) {
-    let code = code.trim().trim_start_matches('=');
-    let Some((id, plant)) = p.objects().plants.iter().find(|(_, x)| !code.is_empty() && x.code == code) else { return };
+fn put_plant_of_device(r: &mut Record, p: &Project, schematic: Option<kxproject::Id<kxproject::Schematic>>, code: &str, tag: &str) {
+    let Some((id, plant)) = p.plant_of(code, schematic).and_then(|id| Some((id, p.objects().plants.get(id)?))) else { return };
     put_object(r, p, "plant.", id.into());
     for s in Scope::ALL {
         if let Some(party) = plant.party_for(tag, *s) {

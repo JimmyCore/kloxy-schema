@@ -12,6 +12,7 @@
 /// `Sheet::pos_of`). With the feature `serde` it goes over the wire as a number (UI, AI handles).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize), serde(transparent))]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ElementId(u32);
 
 impl ElementId {
@@ -26,7 +27,17 @@ impl ElementId {
     }
 }
 
-/// As a number, the way the UI and the AI see it (`kxewf::model::handle`).
+/// Id the AI and the UI see as the handle of an element (a number).
+pub fn handle(id: ElementId) -> u64 {
+    id.0 as u64
+}
+
+/// Element of a handle of the AI or the UI (counterpart of `handle`); 0 and numbers beyond an id are none.
+pub fn from_handle(h: u64) -> Option<ElementId> {
+    u32::try_from(h).ok().filter(|h| *h != 0).map(ElementId)
+}
+
+/// As a number, the way the UI and the AI see it (`handle`).
 impl std::fmt::Display for ElementId {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "{}", self.0)

@@ -147,7 +147,7 @@ fn pointer_click_operates_a_device_or_shows_the_potential_over_all_sheets() {
     // a point on the wire
     let items = w.doc.page_items(page);
     let pt = items.iter().find_map(|it| match (&it.prim, it.obj) {
-        (kxewf::draw::Prim::Path { pts, .. }, Some(o)) if o == obj && pts.len() >= 2 => Some([(pts[0][0] + pts[1][0]) / 2.0, (pts[0][1] + pts[1][1]) / 2.0]),
+        (kxmodel::draw::Prim::Path { pts, .. }, Some(o)) if o == obj && pts.len() >= 2 => Some([(pts[0][0] + pts[1][0]) / 2.0, (pts[0][1] + pts[1][1]) / 2.0]),
         _ => None,
     });
     let pt = pt.expect("Punkt auf der Leitung");
@@ -192,18 +192,11 @@ fn pointer_click_operates_a_device_or_shows_the_potential_over_all_sheets() {
     // a click on a protective device switches it: a point on a part of -F2
     let devs = devices(&mut w);
     let f2 = devs.iter().find(|d| d.kind == "schutz" && d.tag.ends_with("F2")).unwrap().clone();
-    let doc_obj = {
-        let doc = w.doc.session.as_ref().unwrap().doc(f2.page).unwrap();
-        doc.groups().into_iter().find_map(|(s, e)| {
-            let id = doc.objects[s..=e].iter().find(|o| o.raw_kind() == "Symb").and_then(|o| o.raw_int("sym"))?;
-            (kxewf::devices::placement_id(id) == f2.sym).then_some((s, e))
-        })
-    };
-    let (s, e) = doc_obj.expect("Gruppe von -F2");
+    let m = w.doc.model(f2.page).unwrap();
+    let group = m.devices.iter().find(|d| d.placement == Some(f2.sym)).expect("Gruppe von -F2").members.clone();
     let items = w.doc.page_items(f2.page);
-    let m = w.doc.session.as_ref().unwrap().model(f2.page).unwrap();
-    let p = items.iter().find_map(|it| match (&it.prim, it.obj.and_then(|o| m.pos_of(o))) {
-        (kxewf::draw::Prim::Path { pts, closed: true, .. }, Some(o)) if o >= s && o <= e && pts.len() >= 3 => Some(pts[0]),
+    let p = items.iter().find_map(|it| match (&it.prim, it.obj) {
+        (kxmodel::draw::Prim::Path { pts, closed: true, .. }, Some(o)) if group.contains(&o) && pts.len() >= 3 => Some(pts[0]),
         _ => None,
     });
     if let Some(p) = p {
@@ -316,13 +309,8 @@ fn the_simulation_view_lists_short_circuits_of_the_schema_with_wires_and_a_messa
     assert!(w.sim_view().unwrap().shorts.is_empty(), "das Beispiel ist im Ruhezustand kurzschlussfrei");
     // toggle every switching element once by hand: where that makes a short circuit, the view must show it
     let mut syms: Vec<(i64, kxmodel::PlacementId)> = Vec::new();
-    for p in [10i64, 11, 12, 13, 15] {
-        let doc = w.doc.session.as_ref().unwrap().doc(p).unwrap();
-        for (a, b) in doc.groups() {
-            if let Some(id) = doc.objects[a..=b].iter().find(|o| o.raw_kind() == "Symb").and_then(|o| o.raw_int("sym")) {
-                syms.push((p, kxewf::devices::placement_id(id)));
-            }
-        }
+    for p in ELEKTRO_A3 {
+        syms.extend(w.doc.model(p).unwrap().devices.iter().filter_map(|d| d.placement).map(|id| (p, id)));
     }
     let mut found = None;
     for (p, id) in syms {

@@ -166,3 +166,26 @@ fn renamed_keeps_exception(name: &str, views: fn(usize) -> bool) {
     assert!(w.redo());
     assert_eq!(exceptions(&w), vec![own(&new)]);
 }
+
+#[test]
+fn a_plant_of_another_schematic_is_shown_with_its_schematic_and_without_the_devices_of_the_open_one() {
+    let _einst = kxcore::settings::SettingsHere::enter();
+    let p = kxtest::Projekt::mehrzweckhalle("buildings-plant-home");
+    let second = p.dir().join("Schrank 2").join("Halle_Sued.ewf");
+    kxtest::copy_dir(p.path(), &second);
+    let mut w = Workspace::open(p.path());
+    assert!(w.project_create().ok);
+    w.save().unwrap();
+    drop(w);
+    let mut w2 = Workspace::open(&second);
+    let r = w2.project_add_to(&p.path().with_extension("kxp"));
+    assert!(r.ok && r.message.contains("Neu im Projekt"), "{}", r.message);
+
+    // the copy draws the same codes: each code is there twice, once per schematic
+    let plants = w2.project_structure().plants;
+    let (here, there): (Vec<_>, Vec<_>) = plants.iter().partition(|x| x.here);
+    assert!(!here.is_empty() && here.len() == there.len(), "{plants:?}");
+    assert!(here.iter().all(|x| x.schematic.starts_with("Halle_Sued")), "{here:?}");
+    assert!(there.iter().all(|x| x.schematic.starts_with("Mehrzweckhalle_Nord") && x.device_tags.is_empty()), "{there:?}");
+    assert!(here.iter().any(|x| !x.device_tags.is_empty()), "the open schematic's devices are on its own plants");
+}

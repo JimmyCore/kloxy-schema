@@ -19,12 +19,12 @@
 //! ([`Workspace::settle_follow`]): so it belongs to the step of its change, and whoever selects objects sees its state.
 //!
 //! **Computing ahead**: the reports the follow-up reads (nets, channel report, label report) are computed by a worker
-//! thread on a read copy of the session as soon as there is a change ([`Workspace::follow_ahead_job`],
-//! [`AheadJob::run`]). The follow-up in the core thread takes them when the session still has the same state (the same
-//! potentials) and only writes. If the copy comes too late or the state changed, it computes them itself.
+//! thread on a read copy of the project as soon as there is a change ([`Workspace::follow_ahead_job`],
+//! [`AheadJob::run`]). The follow-up in the core thread takes them when the project still has the same state and only
+//! writes. If the copy comes too late or the state changed, it computes them itself.
 
 use crate::workspace::{Document, Workspace};
-use kxewf::session::chantext::{aks_text_fixes, apply_text_fixes, AksRule, ChanBaseline, ChanReport, TextFix};
+use kxmodel::chantext::{aks_text_fixes, apply_text_fixes, ChanBaseline, ChanReport, TextFix};
 use kxsdk::principle::label::{self, PrincipleTemplate};
 use kxsdk::symbols::labels::{label_report_with, LabelBaseline, LabelReport, LabelSources, LabelTemplate};
 use kxsdk::sync::SyncStore;
@@ -54,12 +54,12 @@ pub struct FollowState {
     pub(crate) tag_renames: Vec<(String, String)>,
 }
 
-/// What the follow-up reads besides the session: label templates, catalog (only with principle labels or
+/// What the follow-up reads besides the project: label templates, catalog (only with principle labels or
 /// data point circles), articles for the placeholders.
 pub(crate) struct FollowInputs {
     templates: Vec<LabelTemplate>,
     cat: Option<kxcatalog::Catalog>,
-    articles: Arc<Vec<kxewf::library::Article>>,
+    articles: Arc<Vec<kxmodel::articles::Article>>,
 }
 
 impl FollowInputs {
@@ -70,9 +70,9 @@ impl FollowInputs {
     }
 }
 
-/// Job for the worker: compute the reports for the follow-up ahead on a read copy of the session.
+/// Job for the worker: compute the reports for the follow-up ahead on a read copy of the project.
 pub struct AheadJob {
-    view: kxewf::session::Session,
+    view: Box<crate::workspace::KloxyView>,
     need_cat: bool,
     princ_labels: Vec<label::PrincipleLabel>,
     gen: u64,
@@ -83,7 +83,7 @@ pub struct AheadJob {
 pub struct Ahead {
     gen: u64,
     navs: u64,
-    pot: Arc<kxewf::session::nets::Potentials>,
+    pot: Arc<kxmodel::Potentials>,
     need_cat: bool,
     princ_labels: Vec<label::PrincipleLabel>,
     inputs: FollowInputs,
@@ -92,27 +92,12 @@ pub struct Ahead {
 }
 
 impl AheadJob {
-    /// Computes in the worker thread. On the side the copy fills the session's shared caches (nets,
-    /// channel report, page facts, connection check, index): navigator, findings and I/O list find them afterwards.
+    /// Computes in the worker thread.
     pub fn run(self) -> Option<Ahead> {
-        let mut s = self.view;
-        s.project()?;
         let inputs = FollowInputs::load(self.need_cat);
-        let prinz = principle_places(&s.devices(), &self.princ_labels);
-        let pot = s.potentials().ok()?;
-        let chan = s.channel_report().ok()?;
-        let texts = s.sym_texts();
-        let labels = label_report_with(&LabelSources {
-            store: &s,
-            texts: &texts,
-            pot: &pot,
-            chan: &chan,
-            templates: &inputs.templates,
-            articles: &inputs.articles,
-            prinzip: &|aks| prinz.get(&aks.to_ascii_uppercase()).cloned().unwrap_or_default(),
-        });
-        let _ = s.check_connections();
-        let _ = s.index();
+        let mut d = self.view.document();
+        let (chan, labels) = d.text_reports(&inputs.articles, &inputs.templates)?;
+        let pot = d.potentials().ok()?;
         Some(Ahead { gen: self.gen, navs: self.navs, pot, need_cat: self.need_cat, princ_labels: self.princ_labels, inputs, chan, labels })
     }
 }
@@ -135,7 +120,7 @@ pub struct FollowOut {
 
 /// Label templates of the company, else the starter templates.
 pub(crate) fn label_templates() -> Vec<LabelTemplate> {
-    kxsdk::standard::company::CompanyProfile::load(&crate::base::settings::company_dir()).and_then(|c| c.labels).filter(|t| !t.is_empty()).unwrap_or_else(kxsdk::symbols::labels::starter_templates)
+    Some(crate::base::settings::SYMBOLS_LABEL_TEMPLATES.value()).filter(|t| !t.is_empty()).unwrap_or_else(kxsdk::symbols::labels::starter_templates)
 }
 
 fn princ_templates() -> Vec<PrincipleTemplate> {
@@ -178,7 +163,7 @@ pub(crate) fn follow_plant<S: SyncStore + ?Sized>(
     s: &mut S,
     plant: &mut kxmodel::PlantModel,
     chan: &ChanReport,
-    articles: &[kxewf::library::Article],
+    articles: &[kxmodel::articles::Article],
     cat: Option<&kxcatalog::Catalog>,
     renames: &[(String, String)],
 ) -> PlantFollow {
@@ -229,16 +214,16 @@ impl Workspace {
         if !self.follow_due() || self.doc.follow.ahead_sent == Some(now) {
             return None;
         }
-        let s = self.doc.session.as_ref().filter(|s| s.project().is_some())?;
+        let view = Box::new(self.doc.kloxy_view()?);
         self.doc.follow.ahead_sent = Some(now);
-        Some(AheadJob { view: s.read_view(), need_cat: self.doc.need_cat(), princ_labels: self.doc.princ_labels(), gen: now.0, navs: now.1 })
+        Some(AheadJob { view, need_cat: self.doc.need_cat(), princ_labels: self.doc.princ_labels(), gen: now.0, navs: now.1 })
     }
 }
 
 impl Document {
-    /// Both reports of the open project (`None`: no project or nets not computable), on either store. Nets and channel
-    /// report come once per state.
-    fn text_reports(&mut self, articles: &[kxewf::library::Article], templates: &[LabelTemplate]) -> Option<(Arc<ChanReport>, LabelReport)> {
+    /// Both reports of the open project (`None`: no project or nets not computable), Nets and channel report come once
+    /// per state.
+    fn text_reports(&mut self, articles: &[kxmodel::articles::Article], templates: &[LabelTemplate]) -> Option<(Arc<ChanReport>, LabelReport)> {
         if !self.has_project() {
             return None;
         }
@@ -277,9 +262,14 @@ impl Document {
     fn ahead_for_now(&mut self) -> Option<Ahead> {
         let a = self.follow.ahead.take()?;
         let (need_cat, labels) = (self.need_cat(), self.princ_labels());
-        let pot = self.session.as_mut()?.potentials().ok()?;
-        let fits = Arc::ptr_eq(&pot, &a.pot) && a.need_cat == need_cat && a.princ_labels == labels;
+        // the counters tell whether the state is the same; what was computed goes into the caches
+        let same_state = (a.gen, a.navs) == (self.gen, self.navs);
+        let fits = same_state && a.need_cat == need_cat && a.princ_labels == labels;
         self.follow.ahead_hits += u64::from(fits);
+        if fits {
+            self.chk.potentials = Some((self.gen, a.pot.clone()));
+            self.chk.chan = Some((self.gen, a.chan.clone()));
+        }
         fits.then_some(a)
     }
 
@@ -304,20 +294,24 @@ impl Document {
         self.plant_model().is_some_and(|p| !p.princ_labels.is_empty() || !p.dp_marks.is_empty())
     }
 
-    fn princ_labels(&self) -> Vec<label::PrincipleLabel> {
+    /// The text groups of the principle diagram.
+    pub fn princ_labels(&self) -> Vec<label::PrincipleLabel> {
         self.plant_model().map(|p| p.princ_labels.clone()).unwrap_or_default()
     }
 
     /// Where a reference text principle ↔ electrical points to (page, `Sym`). Empty when the object is none.
     pub fn xref_text_targets(&mut self, page: i64, id: kxmodel::ElementId) -> Vec<(i64, kxmodel::PlacementId)> {
-        let has = self.kp.as_ref().is_some_and(|k| !k.plant.princ_labels.is_empty());
+        let has = self.plant_model().is_some_and(|p| !p.princ_labels.is_empty());
         let is_text = self.model(page).is_some_and(|m| m.texts.iter().any(|t| t.id == id && kxsdk::principle::xrefs::is_place_text(&t.text)));
         if !has || !is_text {
             return vec![];
         }
-        let Some(chan) = self.session.as_mut().and_then(|s| s.channel_report().ok()) else { return vec![] };
-        let (Some(s), Some(kp)) = (self.session.as_ref(), self.kp.as_ref()) else { return vec![] };
-        kxsdk::principle::xrefs::text_targets(s, &chan, &kp.plant.princ_labels, &kp.plant.elec_refs, page, id)
+        let Ok(chan) = self.chan_report() else { return vec![] };
+        let Some(plant) = self.plant_model() else { return vec![] };
+        match self.kloxy.as_ref() {
+            Some(k) => kxsdk::principle::xrefs::text_targets(k, &chan, &plant.princ_labels, &plant.elec_refs, page, id),
+            None => vec![],
+        }
     }
 
     /// The ready result of the last follow-up (once).
@@ -333,19 +327,22 @@ impl Document {
     /// Reference texts principle ↔ electrical of the pages `nums` with frame and target (for the PDF links).
     pub fn xref_pdf_links(&mut self, nums: &[i64]) -> HashMap<i64, Vec<([f64; 4], i64, kxmodel::PlacementId)>> {
         let mut out = HashMap::new();
-        if self.kp.as_ref().is_none_or(|k| k.plant.princ_labels.is_empty()) {
+        if self.plant_model().is_none_or(|p| p.princ_labels.is_empty()) {
             return out;
         }
-        let Some(chan) = self.session.as_mut().and_then(|s| s.channel_report().ok()) else { return out };
-        let (Some(s), Some(kp)) = (self.session.as_ref(), self.kp.as_ref()) else { return out };
+        let Ok(chan) = self.chan_report() else { return out };
+        let Some(plant) = self.plant_model() else { return out };
         for &n in nums {
-            let v: Vec<([f64; 4], i64, kxmodel::PlacementId)> = kxsdk::principle::xrefs::page_texts(s, &chan, &kp.plant.princ_labels, &kp.plant.elec_refs, n)
-                .into_iter()
-                .filter_map(|(i, (pg, sym))| {
-                    let bb = s.doc(n)?.obj(i)?.bbox()?;
-                    Some(([bb[0] - 1.0, bb[1] - 1.0, bb[2] + 1.0, bb[3] + 1.0], pg, sym))
-                })
-                .collect();
+            let v: Vec<([f64; 4], i64, kxmodel::PlacementId)> = match self.kloxy.as_ref() {
+                Some(k) => kxsdk::principle::xrefs::page_texts(k, &chan, &plant.princ_labels, &plant.elec_refs, n)
+                    .into_iter()
+                    .filter_map(|(i, (pg, sym))| {
+                        let r = kxsdk::principle::view::text_rect(k, n, i)?;
+                        Some(([r[0] - 1.0, r[1] - 1.0, r[0] + r[2] + 1.0, r[1] + r[3] + 1.0], pg, sym))
+                    })
+                    .collect(),
+                None => vec![],
+            };
             if !v.is_empty() {
                 out.insert(n, v);
             }
@@ -355,12 +352,12 @@ impl Document {
 }
 
 /// Articles for the placeholders: the makers' article data and, when there is a catalog, its products.
-fn follow_articles(cat: Option<&kxcatalog::Catalog>) -> std::sync::Arc<Vec<kxewf::library::Article>> {
+fn follow_articles(cat: Option<&kxcatalog::Catalog>) -> std::sync::Arc<Vec<kxmodel::articles::Article>> {
     let base = kxdocs::articles::articles_data(&crate::docs::articles::default_paths());
     match cat {
         // an own list only with a catalog (the article data are large, else shared)
         Some(c) if !c.products.is_empty() => {
-            let mut v: Vec<kxewf::library::Article> = base.as_ref().clone();
+            let mut v: Vec<kxmodel::articles::Article> = base.as_ref().clone();
             v.extend(kxsdk::plant::article::as_articles(&c.products));
             std::sync::Arc::new(v)
         }
@@ -433,12 +430,8 @@ impl Workspace {
             let page = self.view.sel_page();
             let mut changed = false;
             let mut names: Vec<String> = Vec::new();
-            // tags by page and path (first: references and labels show the new tags afterwards); a kloxy project did it
-            // inside its edits
-            let renamed = match self.doc.apply_tag_rule() {
-                Some(rep) => rep.renamed,
-                None => std::mem::take(&mut self.doc.follow.tag_renames),
-            };
+            // tags by page and path, done inside the edits (first: references and labels show the new tags afterwards)
+            let renamed = std::mem::take(&mut self.doc.follow.tag_renames);
             if !renamed.is_empty() {
                 changed = true;
                 let shown: Vec<String> = renamed.iter().take(2).map(|(a, b)| format!("{a} → {b}")).collect();
@@ -453,7 +446,7 @@ impl Workspace {
             // AKS renamed at the device: free texts with the old AKS follow (label in the principle …)
             if !renames.is_empty() {
                 let sheets: Vec<(i64, Arc<kxmodel::Sheet>)> = self.doc.page_nums().into_iter().filter_map(|n| Some((n, self.doc.model(n)?))).collect();
-                let rule = AksRule::default();
+                let rule = crate::base::settings::CHANNELS_AKS.value().rule();
                 for (old, new) in &renames {
                     let more = aks_text_fixes(sheets.iter().map(|(n, m)| (*n, m.as_ref())), old, new, &rule);
                     if !more.is_empty() {

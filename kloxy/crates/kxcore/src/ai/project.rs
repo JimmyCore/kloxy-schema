@@ -125,11 +125,11 @@ impl Workspace {
         let s = self.project_structure();
         let code = of.trim_start_matches(['=', '+']);
         if of.starts_with('=') {
-            return s.plants.iter().find(|x| same(&x.code, code)).map(|x| Holder::Object(x.id)).ok_or_else(|| format!("Die Anlage «{of}» gibt es nicht."));
+            return s.plants.iter().find(|x| x.here && same(&x.code, code)).map(|x| Holder::Object(x.id)).ok_or_else(|| format!("Die Anlage «{of}» gibt es nicht."));
         }
         s.plants
             .iter()
-            .find(|x| same(&x.code, code))
+            .find(|x| x.here && same(&x.code, code))
             .map(|x| Holder::Object(x.id))
             .or_else(|| s.spaces.iter().find(|x| same(&x.code, code)).map(|x| Holder::Object(x.id)))
             .ok_or_else(|| format!("«{of}» ist weder eine Anlage noch ein Teil der Gebäudestruktur."))
@@ -216,7 +216,7 @@ impl Workspace {
             Some(p) => Some(Progress::from_code(p).ok_or_else(|| format!("Fortschritt «{p}» kenne ich nicht: planned, in-progress oder commissioned."))?),
             None => None,
         };
-        let existing = self.project_structure().plants.into_iter().find(|x| same(&x.code, &code));
+        let existing = self.project_structure().plants.into_iter().find(|x| x.here && same(&x.code, &code));
         let id = existing.as_ref().map(|x| x.id);
         let mut input = match existing {
             Some(x) => PlantIn { code: x.code, name: x.name, function: x.function, trade: x.trade, progress: x.progress, serves: x.serves, scopes: x.scopes, devices: x.devices },

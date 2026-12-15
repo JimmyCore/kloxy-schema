@@ -42,5 +42,5 @@ pub(crate) fn no(w: &Workspace, message: impl Into<String>) -> CommandOut {
 
 /// The page a command without a page refers to: the shown one, otherwise that of the selection, otherwise the first.
 pub(crate) fn current_page(w: &Workspace) -> i64 {
-    [w.view.page(), w.view.sel_page()].into_iter().find(|n| *n > 0).or_else(|| w.doc.session.as_ref().and_then(|s| s.page_list().first().map(|p| p.0))).unwrap_or(0)
+    [w.view.page(), w.view.sel_page()].into_iter().find(|n| *n > 0).or_else(|| w.doc.page_nums().first().copied()).unwrap_or(0)
 }

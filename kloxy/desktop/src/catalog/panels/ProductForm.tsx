@@ -1,20 +1,25 @@
 // The product form of the catalog window: article data, technical data of the aggregate type, connection picture.
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Row } from "../../project/PageDialogs";
 import { Btn, Section, useAction, Win } from "../../project/projectUi";
 import { toNum } from "../../shell/form";
+import { settingsIpc } from "../../settings/ipc";
+import { listSetting } from "../../settings/settingsLogic";
 import { cat, STATUS_LABEL, type CatList, type ProductInput, type Status } from "../ipc";
 import { numText, paramLabel, productHint, productProblem, productTitle, productToSave, savedMessage, withData } from "../catalogLogic";
 import { STATUSES, WIN_H, WIN_W } from "./shared";
 
-const SIGNALS = ["0–10 V", "4–20 mA", "Pt1000", "Ni1000", "NTC", "Kontakt", "Bus", "230 V"];
 
 export function ProductForm({ data, initial, onBack }: { data: CatList | null; initial: ProductInput; onBack: (message?: string) => void }) {
   const [f, setF] = useState<ProductInput>(initial);
   const [price, setPrice] = useState(numText(initial.price));
   const [va, setVa] = useState(numText(initial.va));
   const [confirm, setConfirm] = useState(false);
+  const [signals, setSignals] = useState<string[]>([]);
+  useEffect(() => {
+    settingsIpc.list(false, "signal").then((defs) => setSignals(listSetting(defs, "catalog.signal_kinds"))).catch(() => {});
+  }, []);
   const { err, busy, run } = useAction();
   const isNew = !initial.id;
   const type = data?.types.find((t) => t.id === f.aggregate_type);
@@ -101,7 +106,7 @@ export function ProductForm({ data, initial, onBack }: { data: CatList | null; i
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr" }}>
         <Row label="Signal">
           <input className="sg-input" list="cat-signals" value={f.signal} aria-label="Signal" onChange={(e) => set({ signal: e.target.value })} />
-          <datalist id="cat-signals">{SIGNALS.map((s) => <option key={s} value={s} />)}</datalist>
+          <datalist id="cat-signals">{signals.map((s) => <option key={s} value={s} />)}</datalist>
         </Row>
         <Row label="Speisung"><input className="sg-input" value={f.supply} placeholder="24 V AC/DC" aria-label="Speisung" onChange={(e) => set({ supply: e.target.value })} /></Row>
         <Row label="Leistung VA"><input className="sg-input sg-mono" value={va} inputMode="decimal" aria-label="Leistung in VA" onChange={(e) => setVa(e.target.value)} /></Row>

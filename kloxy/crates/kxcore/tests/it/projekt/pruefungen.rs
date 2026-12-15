@@ -30,7 +30,7 @@ fn open_a3(tag: &str) -> (Workspace, kxtest::Projekt) {
 }
 
 fn all_bytes(w: &mut Workspace) -> Vec<Vec<u8>> {
-    let nums: Vec<i64> = w.doc.session.as_ref().unwrap().page_list().iter().map(|p| p.0).collect();
+    let nums: Vec<i64> = w.doc.page_nums();
     nums.into_iter().map(|n| w.doc.page_bytes(n).0).collect()
 }
 
@@ -147,14 +147,6 @@ fn pipe_check_reads_the_principle_sheets() {
     assert!(!w.info().dirty);
 }
 
-#[test]
-fn attribute_check_in_an_ewf_project_answers_with_the_hint_and_changes_nothing() {
-    let (mut w, _p) = open("attributes");
-    let r = exec(&mut w, "check.attributes");
-    assert!(!r.ok && r.message.starts_with("Nur in kloxy-Schemas") && r.message.contains("In kloxy umwandeln"), "{}", r.message);
-    assert!(!w.info().dirty);
-}
-
 /// Device check on the sample project: the further terminals of strip 101X1 lack the reference to the first one, so
 /// they belong to no device; each finding points at its symbol.
 #[test]
@@ -211,8 +203,7 @@ fn revision_marks_follow_edits_and_survive_compare() {
     let m0 = w.doc.rev_marks(None);
     assert!(m0.marks.iter().all(|m| m.manual), "noch nichts geändert: nur der Handeintrag: {:?}", m0.marks);
     // ein Text mehr auf Blatt 12: die Marken zeigen ihn als neu, mit Rahmen
-    w.doc.session.as_mut().unwrap().add_text(page, [400.0, 300.0], "Neu hier", 12.0).expect("Text");
-    w.doc.touch(page);
+    super::apply_edit(&mut w, page, |sheet| kxmodel::edit::Edit::AddText { sheet, at: [400.0, 300.0], text: "Neu hier".into(), size: 12.0 });
     let m1 = w.doc.rev_marks(None);
     let new = m1.marks.iter().find(|m| m.kind == "neu" && m.page == page).expect("Marke für den neuen Text");
     assert!(new.new_box.is_some() && new.old_box.is_none(), "{new:?}");
@@ -242,8 +233,7 @@ fn revision_compare_renders_the_old_page_and_lists_the_changes() {
     assert!(c.changes.is_empty(), "{:?}", c.changes);
     // ein Text mehr auf dem Blatt: der Vergleich sieht ihn
     w.set_view_page(page);
-    w.doc.session.as_mut().unwrap().add_text(page, [400.0, 300.0], "Neu hier", 12.0).expect("Text");
-    w.doc.touch(page);
+    super::apply_edit(&mut w, page, |sheet| kxmodel::edit::Edit::AddText { sheet, at: [400.0, 300.0], text: "Neu hier".into(), size: 12.0 });
     let c = w.doc.rev_compare("r001", page).expect("Vergleich");
     assert!(c.changes.iter().any(|x| x.kind == "neu"), "{:?}", c.changes);
     // ein Blatt, das es damals nicht gab

@@ -1512,6 +1512,71 @@
           },
           {
             "additionalProperties": false,
+            "description": "a placed symbol that is no device: a drawing from the library without tag, pins or register entry",
+            "properties": {
+              "at": {
+                "description": "insertion point",
+                "items": {
+                  "format": "double",
+                  "type": "number"
+                },
+                "maxItems": 2,
+                "minItems": 2,
+                "type": "array"
+              },
+              "frame": {
+                "description": "outline of the drawing as it stands",
+                "items": {
+                  "format": "double",
+                  "type": "number"
+                },
+                "maxItems": 4,
+                "minItems": 4,
+                "type": [
+                  "array",
+                  "null"
+                ]
+              },
+              "id": {
+                "format": "uint32",
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              "mirror": {
+                "description": "the symbol mirrored left and right before it is turned",
+                "type": "boolean"
+              },
+              "symbol": {
+                "description": "name of the symbol (`symbols.jsonl`)",
+                "type": "string"
+              },
+              "turn": {
+                "description": "quarter turns counter-clockwise from the symbol as defined, after mirroring left and right",
+                "format": "uint8",
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              "type": {
+                "enum": [
+                  "graphic"
+                ],
+                "type": "string"
+              },
+              "user_lock": {
+                "description": "locked by the user (`Edit::SetLock`)",
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "at",
+              "id",
+              "symbol",
+              "type"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
             "description": "a placed symbol with its parts",
             "properties": {
               "article": {
@@ -1701,7 +1766,7 @@
           },
           {
             "additionalProperties": false,
-            "description": "a part of the form (frame, title block)",
+            "description": "a part of the form (frame, title block). Without `part` it belongs to the sheet itself: a field or logo of a form being edited, free like the other parts and drawn from `outline` and `look`.",
             "properties": {
               "form": {
                 "$ref": "#/definitions/FormKind"
@@ -1710,6 +1775,17 @@
                 "format": "uint32",
                 "minimum": 0.0,
                 "type": "integer"
+              },
+              "look": {
+                "anyOf": [
+                  {
+                    "$ref": "#/definitions/TextLook"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "how a field of a form being edited sets its text"
               },
               "outline": {
                 "items": {
@@ -4881,6 +4957,71 @@
           },
           {
             "additionalProperties": false,
+            "description": "a placed symbol that is no device: a drawing from the library without tag, pins or register entry",
+            "properties": {
+              "at": {
+                "description": "insertion point",
+                "items": {
+                  "format": "double",
+                  "type": "number"
+                },
+                "maxItems": 2,
+                "minItems": 2,
+                "type": "array"
+              },
+              "frame": {
+                "description": "outline of the drawing as it stands",
+                "items": {
+                  "format": "double",
+                  "type": "number"
+                },
+                "maxItems": 4,
+                "minItems": 4,
+                "type": [
+                  "array",
+                  "null"
+                ]
+              },
+              "id": {
+                "format": "uint32",
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              "mirror": {
+                "description": "the symbol mirrored left and right before it is turned",
+                "type": "boolean"
+              },
+              "symbol": {
+                "description": "name of the symbol (`symbols.jsonl`)",
+                "type": "string"
+              },
+              "turn": {
+                "description": "quarter turns counter-clockwise from the symbol as defined, after mirroring left and right",
+                "format": "uint8",
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              "type": {
+                "enum": [
+                  "graphic"
+                ],
+                "type": "string"
+              },
+              "user_lock": {
+                "description": "locked by the user (`Edit::SetLock`)",
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "at",
+              "id",
+              "symbol",
+              "type"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
             "description": "a placed symbol with its parts",
             "properties": {
               "article": {
@@ -5070,7 +5211,7 @@
           },
           {
             "additionalProperties": false,
-            "description": "a part of the form (frame, title block)",
+            "description": "a part of the form (frame, title block). Without `part` it belongs to the sheet itself: a field or logo of a form being edited, free like the other parts and drawn from `outline` and `look`.",
             "properties": {
               "form": {
                 "$ref": "#/definitions/FormKind"
@@ -5079,6 +5220,17 @@
                 "format": "uint32",
                 "minimum": 0.0,
                 "type": "integer"
+              },
+              "look": {
+                "anyOf": [
+                  {
+                    "$ref": "#/definitions/TextLook"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "how a field of a form being edited sets its text"
               },
               "outline": {
                 "items": {
@@ -8204,6 +8356,463 @@
     "title": "CableRec",
     "type": "object"
   },
+  "checks.json (only when the project has check runs)": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "additionalProperties": false,
+    "definitions": {
+      "Counts": {
+        "description": "How many findings of each severity.",
+        "properties": {
+          "error": {
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "info": {
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "warning": {
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "error",
+          "info",
+          "warning"
+        ],
+        "type": "object"
+      },
+      "Finding": {
+        "description": "One result of a rule. `objs` are the elements concerned (to select) on `page`; `fix` is the label of the button that repairs this finding, when it can be repaired.",
+        "properties": {
+          "at": {
+            "description": "place on the page (marker)",
+            "items": {
+              "format": "double",
+              "type": "number"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "fix": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "objs": {
+            "items": {
+              "format": "uint32",
+              "minimum": 0.0,
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "page": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "rule": {
+            "$ref": "#/definitions/RuleId"
+          },
+          "severity": {
+            "$ref": "#/definitions/Severity"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "objs",
+          "page",
+          "rule",
+          "severity",
+          "text"
+        ],
+        "type": "object"
+      },
+      "Gate": {
+        "additionalProperties": false,
+        "description": "Which findings make a run red.",
+        "properties": {
+          "red_from": {
+            "anyOf": [
+              {
+                "$ref": "#/definitions/Severity"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": "error",
+            "description": "a finding of this severity or a worse one makes the run red; none = the run is never red because of findings"
+          }
+        },
+        "type": "object"
+      },
+      "Group": {
+        "description": "The check command a rule belongs to: its rules run together and their findings are listed together.",
+        "oneOf": [
+          {
+            "enum": [
+              "connections",
+              "designations",
+              "standard",
+              "texts",
+              "pipes",
+              "attributes",
+              "devices"
+            ],
+            "type": "string"
+          },
+          {
+            "description": "forms and title blocks",
+            "enum": [
+              "forms"
+            ],
+            "type": "string"
+          }
+        ]
+      },
+      "Layer": {
+        "description": "Where a pipeline, or one of its steps, comes from. A pipeline is put together from the layers, the lowest first: a shipped profile, the company folder, the project.",
+        "oneOf": [
+          {
+            "description": "the file beside the project",
+            "enum": [
+              "project"
+            ],
+            "type": "string"
+          },
+          {
+            "description": "the file in the company folder",
+            "enum": [
+              "company"
+            ],
+            "type": "string"
+          },
+          {
+            "description": "a pipeline that comes with the program",
+            "enum": [
+              "profile"
+            ],
+            "type": "string"
+          }
+        ]
+      },
+      "Report": {
+        "description": "The report of one run.",
+        "properties": {
+          "at": {
+            "description": "seconds since 1970",
+            "format": "uint64",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "counts": {
+            "$ref": "#/definitions/Counts"
+          },
+          "gate": {
+            "$ref": "#/definitions/Gate"
+          },
+          "layer": {
+            "$ref": "#/definitions/Layer"
+          },
+          "ms": {
+            "format": "uint64",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "overridden": {
+            "description": "the reason a red gate was passed anyway; none = nothing was overridden",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "pipeline": {
+            "type": "string"
+          },
+          "red": {
+            "type": "boolean"
+          },
+          "steps": {
+            "items": {
+              "$ref": "#/definitions/StepReport"
+            },
+            "type": "array"
+          },
+          "trigger": {
+            "$ref": "#/definitions/Trigger"
+          }
+        },
+        "required": [
+          "at",
+          "counts",
+          "gate",
+          "layer",
+          "ms",
+          "pipeline",
+          "red",
+          "steps",
+          "trigger"
+        ],
+        "type": "object"
+      },
+      "RuleId": {
+        "description": "The id of a rule.",
+        "enum": [
+          "conn_wire_no_length",
+          "conn_branch_no_junction",
+          "conn_open_wire_end",
+          "conn_junction_off_wire",
+          "conn_junction_superfluous",
+          "conn_wires_overlap",
+          "conn_short_circuit",
+          "conn_pin_open",
+          "conn_potential_clash",
+          "conn_break_unpaired",
+          "conn_core_several",
+          "conn_core_cable_gone",
+          "conn_core_unknown",
+          "conn_core_free",
+          "conn_colour_potential",
+          "conn_no_core",
+          "designation_letters",
+          "doc_order",
+          "doc_kind_missing",
+          "doc_title_field",
+          "form_title_missing",
+          "std_text",
+          "std_wire",
+          "std_grid",
+          "std_terminal",
+          "std_tag",
+          "std_symbol",
+          "std_band",
+          "text_wrong_device",
+          "text_duplicate",
+          "text_no_device",
+          "text_code_mismatch",
+          "text_device_without_aks",
+          "text_missing",
+          "ref_typed_over",
+          "ref_place_wrong",
+          "ref_mirror_wrong",
+          "ref_orphan",
+          "ref_device_gone",
+          "ref_suggest",
+          "pipe_mixed_media",
+          "pipe_no_medium",
+          "pipe_port_medium",
+          "pipe_open_end",
+          "pipe_port_free",
+          "pipe_arrow_off_pipe",
+          "pipe_arrow_wrong_way",
+          "pipe_arrows_opposed",
+          "pipe_aggregate_no_pipe",
+          "pipe_pump_media",
+          "attr_potential_clash",
+          "attr_voltage_mix",
+          "attr_signal_mismatch",
+          "dev_shown_twice",
+          "dev_tag_twice",
+          "dev_contact_no_coil",
+          "dev_channel_twice",
+          "dev_loose",
+          "wire_voltage",
+          "wire_role",
+          "wire_signal",
+          "wire_contacts",
+          "wire_overload",
+          "dev_seat",
+          "twin_only_here",
+          "twin_differs",
+          "twin_refused"
+        ],
+        "type": "string"
+      },
+      "Severity": {
+        "description": "How serious a finding is.",
+        "enum": [
+          "error",
+          "warning",
+          "info"
+        ],
+        "type": "string"
+      },
+      "StepReport": {
+        "description": "The report of one step.",
+        "properties": {
+          "counts": {
+            "allOf": [
+              {
+                "$ref": "#/definitions/Counts"
+              }
+            ],
+            "description": "all findings of the step, also those not kept"
+          },
+          "found": {
+            "description": "the findings in the order the run found them, as many as [`KEEP_FINDINGS`]",
+            "items": {
+              "$ref": "#/definitions/Finding"
+            },
+            "type": "array"
+          },
+          "ms": {
+            "format": "uint64",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "note": {
+            "description": "what the check said besides its findings (nothing to check, the reason it did not run)",
+            "type": "string"
+          },
+          "run": {
+            "$ref": "#/definitions/Target"
+          },
+          "status": {
+            "$ref": "#/definitions/StepStatus"
+          }
+        },
+        "required": [
+          "counts",
+          "ms",
+          "name",
+          "run",
+          "status"
+        ],
+        "type": "object"
+      },
+      "StepStatus": {
+        "description": "What became of a step.",
+        "oneOf": [
+          {
+            "description": "it ran; its findings are listed",
+            "enum": [
+              "ran"
+            ],
+            "type": "string"
+          },
+          {
+            "description": "it was switched off",
+            "enum": [
+              "off"
+            ],
+            "type": "string"
+          },
+          {
+            "description": "it could not run (nothing open, a check this store does not have): the run is red, as nothing says the step is clean",
+            "enum": [
+              "not_run"
+            ],
+            "type": "string"
+          }
+        ]
+      },
+      "Target": {
+        "description": "What a step runs: one rule, or all rules of a check group.",
+        "oneOf": [
+          {
+            "additionalProperties": false,
+            "properties": {
+              "rule": {
+                "$ref": "#/definitions/RuleId"
+              }
+            },
+            "required": [
+              "rule"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "group": {
+                "$ref": "#/definitions/Group"
+              }
+            },
+            "required": [
+              "group"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "Trigger": {
+        "description": "What starts a run.",
+        "oneOf": [
+          {
+            "description": "the planner starts it",
+            "enum": [
+              "manual"
+            ],
+            "type": "string"
+          },
+          {
+            "description": "saving the project",
+            "enum": [
+              "save"
+            ],
+            "type": "string"
+          },
+          {
+            "description": "a gate in front of the PDF export",
+            "enum": [
+              "pdf"
+            ],
+            "type": "string"
+          },
+          {
+            "description": "a gate in front of printing",
+            "enum": [
+              "print"
+            ],
+            "type": "string"
+          },
+          {
+            "description": "a gate in front of releasing a revision",
+            "enum": [
+              "release"
+            ],
+            "type": "string"
+          },
+          {
+            "description": "a gate in front of writing the EWF project back from its kloxy twin",
+            "enum": [
+              "write_back"
+            ],
+            "type": "string"
+          }
+        ]
+      }
+    },
+    "description": "The runs a project keeps, the newest last.",
+    "properties": {
+      "runs": {
+        "items": {
+          "$ref": "#/definitions/Report"
+        },
+        "type": "array"
+      }
+    },
+    "required": [
+      "runs"
+    ],
+    "title": "CheckHistory",
+    "type": "object"
+  },
   "devices.jsonl": {
     "$schema": "http://json-schema.org/draft-07/schema#",
     "additionalProperties": false,
@@ -9570,6 +10179,125 @@
         },
         "type": "object"
       },
+      "ProjectHeader": {
+        "additionalProperties": false,
+        "description": "The settings of the project that an EWF project keeps in the header of its main file: the standard it follows, the kind of numbering of the tags, the highest sheet number and the view options.",
+        "properties": {
+          "hide": {
+            "description": "what the view hides",
+            "type": "string"
+          },
+          "max_pages": {
+            "description": "the highest sheet number; 0 = not set",
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "norm": {
+            "description": "the standard the project follows, as the title block shows it (`DIN 40719-2`)",
+            "type": "string"
+          },
+          "options": {
+            "description": "the view options that are on (`snap`, `grid` …)",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "tag_format": {
+            "description": "the numbering kind of the tags and what goes with it (`knn_pre_upr_din`); the first part is the path rule when this project has one",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ReceivedFact": {
+        "description": "What a received value is a value of; the string is the label of the attribute or the code of the plant or place.",
+        "oneOf": [
+          {
+            "additionalProperties": false,
+            "properties": {
+              "attribute": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "attribute"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "plant_name": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "plant_name"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "plant_function": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "plant_function"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "place_within": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "place_within"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "ReceivedRec": {
+        "additionalProperties": false,
+        "description": "What a schematic received from its project: the state of the project and the values it showed then.",
+        "properties": {
+          "stamp": {
+            "description": "the state of the project the values came from",
+            "type": "string"
+          },
+          "values": {
+            "items": {
+              "$ref": "#/definitions/ReceivedValue"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "ReceivedValue": {
+        "additionalProperties": false,
+        "description": "One value of the project a schematic received.",
+        "properties": {
+          "fact": {
+            "$ref": "#/definitions/ReceivedFact"
+          },
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "fact",
+          "value"
+        ],
+        "type": "object"
+      },
       "SheetEntry": {
         "additionalProperties": false,
         "description": "A sheet in the book: its id stays, its number is what it is called and names its file.",
@@ -9830,6 +10558,17 @@
         "description": "always `kloxy`",
         "type": "string"
       },
+      "header": {
+        "anyOf": [
+          {
+            "$ref": "#/definitions/ProjectHeader"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "description": "what an EWF project keeps in the header of its main file; none while the project has no header to take it from"
+      },
       "levels": {
         "allOf": [
           {
@@ -9893,6 +10632,22 @@
           }
         ],
         "description": "what the project keeps of its PLC besides the drawing and the seats: names, bus addresses, jumpers and settings of stations and cards, signal and field device of channels, the controllers of the I/O list; none = nothing"
+      },
+      "received": {
+        "anyOf": [
+          {
+            "$ref": "#/definitions/ReceivedRec"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "description": "the project values the schematic last received from the project file it belongs to, to tell its own changes from the project's; none = it never received any"
+      },
+      "settings": {
+        "additionalProperties": true,
+        "description": "the values of the project's own settings, by key (the layer between the company's settings and the sheet)",
+        "type": "object"
       },
       "sheets": {
         "description": "the sheets in the order of the book",
@@ -11408,6 +12163,71 @@
       },
       {
         "additionalProperties": false,
+        "description": "a placed symbol that is no device: a drawing from the library without tag, pins or register entry",
+        "properties": {
+          "at": {
+            "description": "insertion point",
+            "items": {
+              "format": "double",
+              "type": "number"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "type": "array"
+          },
+          "frame": {
+            "description": "outline of the drawing as it stands",
+            "items": {
+              "format": "double",
+              "type": "number"
+            },
+            "maxItems": 4,
+            "minItems": 4,
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "id": {
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "mirror": {
+            "description": "the symbol mirrored left and right before it is turned",
+            "type": "boolean"
+          },
+          "symbol": {
+            "description": "name of the symbol (`symbols.jsonl`)",
+            "type": "string"
+          },
+          "turn": {
+            "description": "quarter turns counter-clockwise from the symbol as defined, after mirroring left and right",
+            "format": "uint8",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "type": {
+            "enum": [
+              "graphic"
+            ],
+            "type": "string"
+          },
+          "user_lock": {
+            "description": "locked by the user (`Edit::SetLock`)",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "at",
+          "id",
+          "symbol",
+          "type"
+        ],
+        "type": "object"
+      },
+      {
+        "additionalProperties": false,
         "description": "a placed symbol with its parts",
         "properties": {
           "article": {
@@ -11597,7 +12417,7 @@
       },
       {
         "additionalProperties": false,
-        "description": "a part of the form (frame, title block)",
+        "description": "a part of the form (frame, title block). Without `part` it belongs to the sheet itself: a field or logo of a form being edited, free like the other parts and drawn from `outline` and `look`.",
         "properties": {
           "form": {
             "$ref": "#/definitions/FormKind"
@@ -11606,6 +12426,17 @@
             "format": "uint32",
             "minimum": 0.0,
             "type": "integer"
+          },
+          "look": {
+            "anyOf": [
+              {
+                "$ref": "#/definitions/TextLook"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "how a field of a form being edited sets its text"
           },
           "outline": {
             "items": {

@@ -44,9 +44,10 @@ impl Workspace {
         if renames.is_empty() {
             return;
         }
-        let Some(mut project) = self.doc.project.as_ref().map(|l| l.project.clone()) else { return };
+        let Some((mut project, open)) = self.doc.project.as_ref().map(|l| (l.project.clone(), l.schematic)) else { return };
         let mut deltas = Vec::new();
-        let plants: Vec<_> = project.objects().plants.iter().map(|(id, p)| (id, p.clone())).collect();
+        // only the plants this schematic draws: another schematic's plant of the same code keeps its devices
+        let plants: Vec<_> = project.objects().plants.iter().filter(|(_, p)| p.belongs_to(Some(open))).map(|(id, p)| (id, p.clone())).collect();
         for (id, mut plant) in plants {
             let mut moved = false;
             for (code, old, new) in &renames {

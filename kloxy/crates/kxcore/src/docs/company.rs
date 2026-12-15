@@ -80,6 +80,8 @@ pub struct CompanyInfo {
     pub macros: Vec<String>,
     /// targets for the company texts: project header 1–3
     pub header_names: Vec<String>,
+    /// the types of sheets, with their name and usual document kind class, for the table of forms
+    pub sheet_types: Vec<(kxmodel::form::SheetType, &'static str, &'static str)>,
 }
 
 impl Workspace {
@@ -92,26 +94,8 @@ impl Workspace {
             return out(self, false, PROPOSAL_OPEN, vec![]);
         }
         let dir = dir.map(Path::to_path_buf).unwrap_or_else(company_dir);
-        let (cp, _) = pd::load_company(&dir);
-        if self.doc.kloxy.is_some() {
-            return self.company_apply_kloxy(&cp, &dir);
-        }
-        self.doc.checkpoint();
-        match cp.apply(self.doc.session.as_mut().expect("schema open: checked above in this function"), &dir) {
-            Ok(0) => {
-                self.doc.drop_checkpoint();
-                out(self, true, "Firmenprofil: im Schema stand schon alles so.", vec![])
-            }
-            Ok(n) => {
-                self.doc.touch_all();
-                let ch = self.doc.page_nums();
-                out(self, true, format!("Firmenprofil angewendet ({n} Änderungen). Mit Speichern ins Schema schreiben."), ch)
-            }
-            Err(e) => {
-                self.rollback();
-                out(self, false, format!("Firmenprofil konnte nicht angewendet werden: {e}"), vec![])
-            }
-        }
+        let (cp, _) = crate::base::settings::company::profile_for_edit(&dir);
+        self.company_apply_kloxy(&cp, &dir)
     }
 }
 
@@ -199,9 +183,10 @@ pub fn proj_company(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     }
     if let Some(d) = get(&args, &["firmenordner"]) {
         set_company_dir(if d.trim().is_empty() { None } else { Some(PathBuf::from(d.trim())) });
+        w.doc.refresh_numbering();
     }
     let dir = get(&args, &["ordner", "dir"]).filter(|d| !d.trim().is_empty()).map(PathBuf::from).unwrap_or_else(company_dir);
-    let (mut cp, _) = pd::load_company(&dir);
+    let (mut cp, _) = crate::base::settings::company::profile_for_edit(&dir);
     let before = cp.clone();
     let mut notes: Vec<String> = Vec::new();
     for (k, v) in &args {
@@ -261,8 +246,8 @@ pub fn proj_company(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     }
     let msg: String;
     if cp != before {
-        if let Err(e) = cp.save(&dir) {
-            return out(w, false, format!("Firmenprofil konnte nicht gespeichert werden: {e}"), vec![]);
+        if let Err(e) = crate::base::settings::company::save_profile(&cp, &dir) {
+            return out(w, false, e, vec![]);
         }
         msg = format!("Firmenprofil gespeichert in {}.", dir.display());
     } else if args.iter().all(|(k, _)| matches!(k.as_str(), "ordner" | "dir" | "firmenordner" | "anwenden") || k.is_empty()) {
@@ -285,13 +270,14 @@ impl Document {
     /// Company profile of the company folder (`dir`, otherwise the one set) for the dialog.
     pub fn company_info(&self, dir: Option<&Path>) -> CompanyInfo {
         let dir = dir.map(Path::to_path_buf).unwrap_or_else(company_dir);
-        let (profile, exists) = pd::load_company(&dir);
+        let (profile, exists) = crate::base::settings::company::profile_for_edit(&dir);
         let macros = crate::draw::insert::ewd_files(&dir.join("Makros")).iter().filter_map(|p| p.file_stem().map(|s| s.to_string_lossy().to_string())).collect();
         CompanyInfo {
             logo_path: profile.logo_image.as_ref().map(|f| dir.join(f).display().to_string()),
             forms: crate::plant::pages::forms(),
             macros,
             header_names: HEADER_NAMES.iter().map(|s| s.to_string()).collect(),
+            sheet_types: kxmodel::form::SheetType::ALL.iter().map(|t| (*t, t.label(), t.usual_dcc())).collect(),
             dir: dir.display().to_string(),
             exists,
             profile,
@@ -301,10 +287,10 @@ impl Document {
 
 /// Copies a PNG as the company logo into the company folder (`Logo.png`) and enters it in the profile. Returns the file name.
 pub fn company_set_logo(png: &Path, dir: Option<&Path>) -> Result<String, String> {
-    pd::set_logo(png, &dir.map(Path::to_path_buf).unwrap_or_else(company_dir))
+    crate::base::settings::company::set_logo(png, &dir.map(Path::to_path_buf).unwrap_or_else(company_dir))
 }
 
 /// Saves the profile in the company folder (at once, no undo step).
 pub fn company_save(profile: &CompanyProfile, dir: Option<&Path>) -> Result<(), String> {
-    pd::save_company(profile, &dir.map(Path::to_path_buf).unwrap_or_else(company_dir))
+    crate::base::settings::company::save_profile(profile, &dir.map(Path::to_path_buf).unwrap_or_else(company_dir))
 }

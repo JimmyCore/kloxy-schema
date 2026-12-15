@@ -2,6 +2,7 @@
 
 use super::*;
 use kxmodel::edit::{Edit, SheetEdit};
+use kxmodel::form::SheetType;
 
 /// The sheets of the book: number and title.
 fn book_list(s: &mut dyn Schematic) -> Vec<(i64, String)> {
@@ -12,15 +13,13 @@ pub(super) fn add_page(ctx: &mut ToolCtx, a: args::AddPage) -> ToolResult {
     let title = filled(&a.title, "title")?;
     ctx.ensure_proposal()?;
     let page = ctx.page;
-    if ctx.session.as_ref().is_some_and(|s| s.project().is_none()) {
-        return Err("Blätter gibt es nur in einem Projekt (.ewf)".into());
-    }
     // model page when none is given: the task's page if it is a circuit page, else the next one (never the
     // cover page or an index just because the user is there)
     let like = match a.like_page {
         Some(l) => l,
         None => crate::standard::sheet_layout::model_sheet(ctx.schematic()?, page),
     };
+    let assigned = ctx.sheet_forms.clone();
     let s = ctx.schematic()?;
     let list = book_list(s);
     if !list.iter().any(|(n, _)| *n == like) {
@@ -33,10 +32,23 @@ pub(super) fn add_page(ctx: &mut ToolCtx, a: args::AddPage) -> ToolResult {
         // to the plant in the title (H12 … after H12, H13 … into the next free block of ten), else after the model page
         None => crate::standard::sheet_layout::new_page_number(&list, &title, like).ok_or("Keine freie Blattnummer")?,
     };
-    // same form as the model page: only its form parts (frame, title block)
-    let model_sheet = crate::ops::sheet_id(s, like).map_err(String::from)?;
-    let form = s.form_definition(model_sheet).ok_or("Blatt nicht gefunden")?;
-    s.apply_sheet(&SheetEdit::Add { number: num, title: title.clone(), form }).map_err(String::from)?;
+    // the form the company gives the type of sheet, else that of the model page (only its frame and title block)
+    let kind = if s.is_principle(like) { SheetType::Principle } else { SheetType::Circuit };
+    let assigned = a.like_page.is_none().then(|| assigned.iter().find(|(t, _)| *t == kind).map(|(_, p)| p.clone())).flatten();
+    let (form, from) = match assigned {
+        Some(path) => {
+            let bytes = std::fs::read(&path).map_err(|e| format!("Das Formular {} lässt sich nicht lesen: {e}", path.display()))?;
+            let name = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+            let from = format!("Formular {name} der Blattart {}", kind.label());
+            (std::sync::Arc::new(kxmodel::edit::FormDef { name, body: kxmodel::edit::SymbolBody::Ewf(bytes) }), from)
+        }
+        None => {
+            let model_sheet = crate::ops::sheet_id(s, like).map_err(String::from)?;
+            (s.form_definition(model_sheet).ok_or("Blatt nicht gefunden")?, format!("Formular wie Blatt {like}"))
+        }
+    };
+    let made = s.apply_sheet(&SheetEdit::Add { number: num, title: title.clone(), form }).map_err(String::from)?;
+    let grid = made.and_then(|id| s.form(id)).map(|f| form_json(&f));
     if let Some(p) = ctx.proposal.as_mut() {
         p.page = num;
     }
@@ -44,15 +56,39 @@ pub(super) fn add_page(ctx: &mut ToolCtx, a: args::AddPage) -> ToolResult {
     ctx.switched_page = Some(num);
     ctx.changed = true;
     let h = ctx.sheet(num)?.header.clone();
-    Ok((
-        json!({"page": num, "title": title, "paper": h.paper.map(r1), "frame": h.frame.map(r1), "note": format!("Alle weiteren Zeichenwerkzeuge arbeiten auf Blatt {num}.")}),
-        format!("Blatt {num} „{title}“ angelegt (Formular wie Blatt {like})"),
-    ))
+    let mut out = json!({"page": num, "title": title, "paper": h.paper.map(r1), "frame": h.frame.map(r1), "note": format!("Alle weiteren Zeichenwerkzeuge arbeiten auf Blatt {num}.")});
+    if let Some(g) = grid {
+        out["drawing_area"] = g["drawing_area"].clone();
+        out["paths"] = g["paths"].clone();
+    }
+    Ok((out, format!("Blatt {num} „{title}“ angelegt ({from})")))
+}
+
+/// The parts of a form an agent works with: drawing area, path grid and title block.
+fn form_json(f: &kxmodel::form::layout::Form) -> Value {
+    let z = &f.zones;
+    let fields: Vec<Value> = f.title_block.fields.iter().map(|x| json!({"key": x.key.code(), "text": x.text})).collect();
+    json!({
+        "format": f.sheet.format,
+        "landscape": f.sheet.landscape,
+        "drawing_area": f.drawing_area.map(r1),
+        "paths": {"first": z.first, "count": z.count, "width": r1(z.width), "x0": r1(z.x0)},
+        "title_block": fields,
+        "missing": kxmodel::form::required::missing(f).iter().map(|m| m.label()).collect::<Vec<_>>(),
+    })
+}
+
+pub(super) fn read_form(ctx: &mut ToolCtx, a: args::OnPage) -> ToolResult {
+    let page = a.page.unwrap_or(ctx.page);
+    let s = ctx.schematic()?;
+    let id = s.open_sheet(page).ok_or_else(|| format!("Blatt {page} gibt es nicht"))?;
+    let f = s.form(id).ok_or("Das Blatt hat kein Formular")?;
+    Ok((form_json(&f), format!("Formular von Blatt {page} gelesen")))
 }
 
 pub(super) fn list_plants(ctx: &mut ToolCtx, _: NoArgs) -> ToolResult {
     let pages: Vec<(i64, String)> = ctx.schematic()?.sheets().into_iter().map(|p| (p.number, p.title)).collect();
-    let v: Vec<Value> = kxewf::session::pages::plants_of(&pages).into_iter().map(|(code, name, pages)| json!({"plant": code, "name": name, "pages": pages})).collect();
+    let v: Vec<Value> = kxmodel::plants::plants_of(&pages).into_iter().map(|(code, name, pages)| json!({"plant": code, "name": name, "pages": pages})).collect();
     let n = v.len();
     Ok((
         json!({"plants": v, "note": "Eine Anlage = alle Blätter, deren Titel mit ihrem Kürzel beginnt (Deckblatt und Stromlaufblätter). 'Wie H12' heisst: alle diese Blätter."}),
@@ -67,7 +103,7 @@ pub(super) fn copy_pages(ctx: &mut ToolCtx, a: args::CopyPages) -> ToolResult {
     let mut swaps: Vec<(String, String)> = a.replace.iter().map(|r| (r.from.trim().to_string(), r.to.trim().to_string())).filter(|(f, _)| !f.is_empty()).collect();
     let list = book_list(ctx.schematic()?);
     if let Some(code) = &plant {
-        src.extend(kxewf::session::pages::plant_pages_of(&list, code));
+        src.extend(kxmodel::plants::plant_pages_of(&list, code));
         if let Some(to) = a.new_plant.as_deref().map(str::trim).filter(|v| !v.is_empty()) {
             swaps.insert(0, (code.trim_start_matches('=').to_string(), to.trim_start_matches('=').to_string()));
         }
@@ -105,7 +141,7 @@ pub(super) fn copy_pages(ctx: &mut ToolCtx, a: args::CopyPages) -> ToolResult {
     let news: Vec<i64> = map.iter().map(|m| m.1).collect();
     Ok((
         json!({"copied": map.iter().map(|(o, n)| json!({"from": o, "to": n})).collect::<Vec<_>>(), "texts_replaced": replaced, "plc_boxes_without_channel": boxes, "note": "Kennzeichen folgen den neuen Blattnummern, Netzschienen sind verknüpft. SPS-Boxen der Kopie haben noch keinen Kanal."}),
-        format!("Blätter {} kopiert → {}", kxewf::session::pages::compact_pages(&olds), kxewf::session::pages::compact_pages(&news)),
+        format!("Blätter {} kopiert → {}", kxmodel::plants::compact_pages(&olds), kxmodel::plants::compact_pages(&news)),
     ))
 }
 
@@ -139,7 +175,7 @@ pub(super) fn delete_pages(ctx: &mut ToolCtx, a: args::DeletePages) -> ToolResul
         ctx.switched_page = Some(at);
     }
     ctx.changed = true;
-    Ok((json!({"deleted": list, "ok": true}), format!("Blätter gelöscht: {}", kxewf::session::pages::compact_pages(&list))))
+    Ok((json!({"deleted": list, "ok": true}), format!("Blätter gelöscht: {}", kxmodel::plants::compact_pages(&list))))
 }
 
 pub(super) fn open_page(ctx: &mut ToolCtx, a: args::OpenPage) -> ToolResult {
@@ -179,7 +215,7 @@ pub(super) fn add_link(ctx: &mut ToolCtx, a: args::AddLink) -> ToolResult {
         ));
     }
     let id = crate::ops::apply(ctx.schematic()?, page, |sheet| Edit::AddText { sheet, at: [x, y], text: text.clone(), size })?.new.first().copied().ok_or("Text konnte nicht gesetzt werden")?;
-    let handle = kxewf::model::handle(id);
+    let handle = kxmodel::handle(id);
     ctx.changed = true;
     Ok((json!({"handle": handle, "text": text}), format!("Link {}", label.unwrap_or(&url))))
 }

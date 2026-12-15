@@ -17,7 +17,7 @@ use crate::raw::Line;
 use crate::style::Attr;
 
 /// Art eines Prinzip-Symbols, das zu einem Gerät gehört.
-pub const SUB_KIND: &str = "LGer";
+pub use kxmodel::kindcode::SUB_KIND;
 
 /// Texte des Geräts, die das Teilsymbol mitträgt.
 const TEXT_KEYS: [&str; 3] = ["tx1", "tx2", "tx3"];
@@ -56,7 +56,7 @@ impl Session {
     /// [`Session::add_sub_fields`]).
     pub fn link_sub(&mut self, sub: kxmodel::PlacementId, master: kxmodel::PlacementId, aks: Option<&str>) -> Result<Vec<&'static str>, String> {
         let (sub, master) = (sub.as_i64(), master.as_i64());
-        let p = self.project().ok_or("Das gibt es nur in Projekten.")?;
+        let p = self.project().ok_or("Das gibt es nur in einem Schema, nicht im Einzelblatt.")?;
         let sr = p.sym(sub).ok_or("Symbol nicht gefunden.")?.clone();
         let mut mr = p.sym(master).ok_or("Gerät nicht gefunden.")?.clone();
         let mk = mr.get_str("kind").unwrap_or_default();
@@ -327,7 +327,7 @@ impl Session {
     /// und Texte, auf dem Blatt ohne `ref`, Felder leer. Die Art bleibt.
     pub fn unlink_sub(&mut self, sub: kxmodel::PlacementId) -> Result<(), String> {
         let sub = sub.as_i64();
-        let p = self.project().ok_or("Das gibt es nur in Projekten.")?;
+        let p = self.project().ok_or("Das gibt es nur in einem Schema, nicht im Einzelblatt.")?;
         let mut r = p.sym(sub).ok_or("Symbol nicht gefunden.")?.clone();
         if master_of(&r).filter(|m| *m > 0).is_none() {
             return Err("Das Symbol gehört zu keinem Gerät.".into());

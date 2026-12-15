@@ -1,10 +1,10 @@
-//! Ratchet on who knows the EWF format: the crates that list `kxewf` as a dependency. The adapter crate and the app
-//! are meant to be the only ones; the count may only fall until it is those two.
+//! Ratchet on who knows the EWF format: the crates that list `kxewf` as a dependency. The adapter crate is meant to be
+//! the only one; the count may only fall until it is that one.
 
 use std::path::{Path, PathBuf};
 
 /// Most crates with `kxewf` in their `Cargo.toml` (normal, dev and build dependencies), the format crate itself aside.
-const LIMIT: usize = 7;
+const LIMIT: usize = 3;
 
 /// The `Cargo.toml` of every crate beside `kxewf` and of the app.
 fn manifests() -> Vec<PathBuf> {
@@ -48,11 +48,9 @@ fn the_crates_that_depend_on_kxewf_do_not_grow() {
 }
 
 #[test]
-fn the_adapter_and_the_app_are_among_them() {
+fn the_adapter_is_among_them() {
     let list = dependants();
-    for expected in ["kxadapter", "src-tauri"] {
-        assert!(list.iter().any(|c| c == expected), "{expected} is not found in {list:?}: the scan reads the wrong files");
-    }
+    assert!(list.iter().any(|c| c == "kxadapter"), "kxadapter is not found in {list:?}: the scan reads the wrong files");
 }
 
 #[test]

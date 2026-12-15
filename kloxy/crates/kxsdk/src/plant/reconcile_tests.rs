@@ -93,7 +93,8 @@ fn bus_points_are_marked_as_not_checkable() {
 
 #[test]
 fn wired_rows_are_attributed_by_column_title_only() {
-    use kxewf::session::datapoints::{Channel as C, DataPoint};
+    use kxmodel::datapoints::DataPoint;
+    use kxmodel::IoClass as C;
     let row = |agg: &str| DataPoint {
         anl: "=H12".into(),
         ort: String::new(),

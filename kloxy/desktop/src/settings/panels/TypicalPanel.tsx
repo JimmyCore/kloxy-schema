@@ -86,8 +86,8 @@ export function TypicalPanel() {
             <div style={{ display: "flex", gap: 6 }}>
               <input className="sg-input sg-mono" value={anl} placeholder="z. B. H12" onChange={(e) => setAnl(e.target.value)} aria-label="Anlage" />
               {info.plants.length > 0 && (
-                <select className="sg-input" style={{ width: 140 }} value="" aria-label="Anlage aus dem Projekt" onChange={(e) => e.target.value && setAnl(e.target.value)}>
-                  <option value="">aus Projekt …</option>
+                <select className="sg-input" style={{ width: 140 }} value="" aria-label="Anlage aus dem Schema" onChange={(e) => e.target.value && setAnl(e.target.value)}>
+                  <option value="">aus Schema …</option>
                   {info.plants.map((p) => <option key={p} value={p}>{p}</option>)}
                 </select>
               )}

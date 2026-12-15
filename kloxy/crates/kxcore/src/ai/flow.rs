@@ -10,7 +10,7 @@ impl Workspace {
     /// Changes the mode of a task. Automatically only if the settings allow it.
     pub fn ai_set_mode(&mut self, session: u64, mode: &str) -> Result<(), String> {
         let m = Mode::from_key(mode).ok_or_else(|| format!("Modus „{mode}“ gibt es nicht."))?;
-        if m == Mode::Auto && !crate::base::settings::with(|s| s.tasks.allow_auto) {
+        if m == Mode::Auto && !crate::base::settings::TASKS_ALLOW_AUTO.value() {
             return Err("„Automatisch“ ist in den Einstellungen ausgeschaltet (Einstellungen › KI).".into());
         }
         let i = self.session_index(session).ok_or("Den Auftrag gibt es nicht mehr.")?;

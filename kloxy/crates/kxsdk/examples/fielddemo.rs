@@ -5,11 +5,17 @@
 //! `cargo run -p kxsdk --example fielddemo -- <project.ewf (a copy!)> <company folder (scratch)>`
 
 use kxewf::library::{Library, SymbolFile};
-use kxewf::session::chantext::{AksRule, ChanBaseline};
 use kxewf::session::Session;
+use kxmodel::chantext::{AksRule, ChanBaseline};
 use kxsdk::library::field::create_company_library;
-use kxsdk::symbols::labels::{label_report, starter_templates, LabelBaseline};
+use kxsdk::symbols::labels::{label_report_with, starter_templates, LabelBaseline, LabelReport, LabelSources, LabelTemplate};
 use std::path::Path;
+
+/// The label check of an EWF session.
+fn label_report(s: &Session, pot: &kxmodel::Potentials, chan: &kxmodel::chantext::ChanReport, templates: &[LabelTemplate], articles: &[kxmodel::articles::Article]) -> LabelReport {
+    let texts = s.sym_texts();
+    label_report_with(&LabelSources { store: s, texts: &texts, pot, chan, templates, articles, prinzip: &|_| String::new() })
+}
 
 /// Pins des gesetzten Symbols und die Objektbereiche seiner Texte.
 type PlacedPins = (Vec<(String, [f64; 2])>, Option<kxmodel::ElementId>, Option<kxmodel::ElementId>);

@@ -22,8 +22,7 @@ use crate::principle::arrows::direction_of;
 use crate::principle::media::MediaTable;
 use crate::principle::ports::PortTable;
 use kxewf::library::SymbolFile;
-use kxewf::session::nets::Severity;
-use kxewf::session::Session;
+use kxmodel::connections::Severity;
 use kxmodel::edit::{Appearance, Stroke};
 use kxmodel::norm::RuleId;
 use kxmodel::{Devices, ElementId, ShapeKind, Sheet};
@@ -152,14 +151,6 @@ const ROLES: [&str; 8] = ["vorlauf", "rücklauf", "zuluft", "abluft", "aussenluf
 fn role(text: &str) -> Option<&'static str> {
     let t = text.to_lowercase();
     ROLES.iter().copied().find(|r| t.contains(r))
-}
-
-/// The pipe network of a page of an EWF session. `find` gives a library symbol by its id (for the names of its ports).
-pub fn build(s: &Session, page: i64, media: &MediaTable, ports: &PortTable, find: &dyn Fn(&str) -> Option<SymbolFile>) -> PGraph {
-    match s.model(page) {
-        Some(m) => build_from(page, &m, &s.devices(), &s.appearances(page), media, ports, find),
-        None => PGraph { page, ..Default::default() },
-    }
 }
 
 /// The pipe network of sheet `m` (number `page`); `looks` says how its elements are drawn, `devs` is the device register.

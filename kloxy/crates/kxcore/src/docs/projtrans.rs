@@ -8,7 +8,7 @@ use crate::docs::projdata::{ai_origin, company_dir, path_allowed, path_guard};
 use crate::out::out;
 use crate::workspace::{Document, Workspace};
 use kxdocs::project::{self as pd, TransResult, TransTable};
-use kxewf::session::tables::Translation;
+use kxmodel::translation::Translation;
 use std::path::{Path, PathBuf};
 
 impl Workspace {
@@ -29,8 +29,7 @@ impl Document {
             unknown.sort();
             return Ok(unknown);
         }
-        let s = self.session.as_mut().ok_or("Kein Schema geöffnet.")?;
-        s.untranslated_texts(table).map_err(|e| e.to_string())
+        Err("Kein Schema geöffnet.".into())
     }
 
     /// PDF of all sheets with translated texts; the schema stays untouched. Returns the number of sheets.
@@ -40,9 +39,9 @@ impl Document {
         for n in nums {
             let items = pd::translated_items(&self.page_items(n), table);
             let Some(h) = self.header(n) else { continue };
-            pages.push(kxewf::pdf::PdfPage { width: h.paper[2], height: h.paper[3], items });
+            pages.push(kxprint::pdf::PdfPage { width: h.paper[2], height: h.paper[3], items });
         }
-        std::fs::write(to, kxewf::pdf::to_pdf(&pages)).map_err(|e| format!("PDF konnte nicht geschrieben werden: {e}"))?;
+        std::fs::write(to, kxprint::pdf::to_pdf(&pages)).map_err(|e| format!("PDF konnte nicht geschrieben werden: {e}"))?;
         Ok(pages.len())
     }
 
@@ -54,24 +53,7 @@ impl Document {
         }
         self.proposal.guard()?;
         let tr = if back { table.reversed() } else { table.clone() };
-        if self.session.is_none() {
-            return self.translate_kloxy(&tr);
-        }
-        self.checkpoint();
-        match self.session.as_mut().expect("Schema offen: weiter oben in dieser Funktion geprüft").translate_texts(&tr) {
-            Ok((0, unknown)) => {
-                self.drop_checkpoint();
-                Ok(TransResult::new(0, unknown))
-            }
-            Ok((n, unknown)) => {
-                self.touch_all();
-                Ok(TransResult::new(n, unknown))
-            }
-            Err(e) => {
-                self.rollback();
-                Err(format!("Übersetzen fehlgeschlagen: {e}"))
-            }
-        }
+        self.translate_kloxy(&tr)
     }
 }
 
@@ -163,7 +145,7 @@ pub fn proj_translate(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
                 if let Some(f) = target {
                     let mut text = String::from("\u{feff}");
                     for r in std::iter::once(vec!["Deutsch".to_string(), table.language.clone()]).chain(list.iter().map(|t| vec![t.clone(), String::new()])) {
-                        text.push_str(&r.iter().map(|c| kxewf::pricelist::csv_field(c)).collect::<Vec<_>>().join(";"));
+                        text.push_str(&r.iter().map(|c| kxcatalog::pricelist::csv_field(c)).collect::<Vec<_>>().join(";"));
                         text.push_str("\r\n");
                     }
                     if let Err(e) = std::fs::write(&f, text) {

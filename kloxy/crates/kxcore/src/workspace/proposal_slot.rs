@@ -20,8 +20,6 @@ pub struct ProposalSlot {
     /// discarded proposal leaves them as they were, if the user did nothing since
     pub(crate) started_unsaved: bool,
     pub(crate) started_at: u64,
-    /// the devices whose tag the AI typed in the proposal: discarding gives them back to the path rule
-    pub(crate) fixed: Vec<kxmodel::DeviceId>,
 }
 
 impl ProposalSlot {

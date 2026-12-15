@@ -29,7 +29,7 @@ function resolveText(a: Agent, o: AgentsOverview): string {
   return m ? `${p.name}, ${m}` : `Für „${p.name}“ ist kein Modell der Klasse „${TIERS.find(([t]) => t === tier)?.[1]}“ eingetragen (KI-Zugang).`;
 }
 
-const scopeText = (r: AgentRow) => (r.agent.scope === "Global" ? "" : r.usable ? "Projekt" : "anderes Projekt");
+const scopeText = (r: AgentRow) => (r.agent.scope === "Global" ? "" : r.usable ? "Schema" : "anderes Schema");
 
 export function AgentsPanel() {
   const [ov, setOv] = useState<AgentsOverview | null>(null);
@@ -207,8 +207,8 @@ export function AgentsPanel() {
                   onChange={(e) => edit({ scope: e.target.value === "global" ? "Global" : e.target.value === "project" && ov.project ? { Project: ov.project } : cur.scope })}
                 >
                   <option value="global">In jedem Schema</option>
-                  <option value="project" disabled={!ov.project}>Nur in diesem Projekt{ov.project_title ? ` (${ov.project_title})` : ""}</option>
-                  {scopeValue === "other" && <option value="other" disabled>Nur in einem anderen Projekt</option>}
+                  <option value="project" disabled={!ov.project}>Nur in diesem Schema{ov.project_title ? ` (${ov.project_title})` : ""}</option>
+                  {scopeValue === "other" && <option value="other" disabled>Nur in einem anderen Schema</option>}
                 </select>
               </Row>
               {cur.builtin ? (

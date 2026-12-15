@@ -4,8 +4,8 @@
 use crate::base::geometry::hit;
 use crate::draw::tools::*;
 use crate::workspace::Workspace;
-use kxewf::draw::P;
 use kxmodel::edit::{Edit, EditError};
+use kxmodel::P;
 use kxsdk::wiring::linemode::LineMode;
 
 /// Layout of a field feeder (see `Workspace::feeder_layout`).
@@ -247,6 +247,35 @@ impl Workspace {
         Ok(page)
     }
 
+    /// The spot the field tool picked: sheet and point.
+    pub(crate) fn field_spot(&self) -> Option<(i64, P)> {
+        self.tool.text_at
+    }
+
+    /// Forgets the spot once its field is placed.
+    pub(crate) fn clear_field_spot(&mut self) {
+        self.tool.text_at = None;
+    }
+
+    /// The field tool of the form editor: the click picks the spot, the UI asks for the field.
+    pub(crate) fn input_field(&mut self, ev: &InputEv, out: &mut InputOut) {
+        let (c, _) = self.snap_point(ev.page, [ev.x, ev.y], ev.tol);
+        match ev.kind.as_str() {
+            "move" => out.snap = Some(c),
+            "down" => {
+                self.tool.text_at = Some((ev.page, c));
+                out.ask_field = Some(c);
+                out.snap = Some(c);
+                self.set_message("FELD wählen, Enter setzt es");
+            }
+            "cancel" => {
+                self.tool.text_at = None;
+                self.set_message("*Abbruch*");
+            }
+            _ => {}
+        }
+    }
+
     // ---------------------------------------------------------------- Change text
 
     /// Double click on a free text: selects it and reports text and object for the dialog. `true` = taken.
@@ -319,7 +348,7 @@ impl Workspace {
         self.tool.line_trail.push((page, a, self.doc.step_mark()));
         self.tool.line_from = Some((page, end));
         out.snap = Some(end);
-        self.set_message(format!("Leitung {} pt gezeichnet, weiter tippen oder klicken.", kxewf::num::fmt_num(len)));
+        self.set_message(format!("Leitung {} pt gezeichnet, weiter tippen oder klicken.", kxmodel::num::fmt_num(len)));
     }
 }
 

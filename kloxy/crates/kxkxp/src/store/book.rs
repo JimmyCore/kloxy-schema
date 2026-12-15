@@ -72,7 +72,7 @@ impl Project {
     /// differs change; gives how many did. The sheets are read.
     pub(super) fn refresh_fields(&mut self, only: Option<u32>) -> Result<usize, EditError> {
         let project = &self.folder.data.project;
-        let book = BookFacts { numbers: project.sheets.iter().map(|s| s.number).collect(), project: project.texts.clone() };
+        let book = BookFacts { numbers: project.sheets.iter().map(|s| s.number).collect(), project: project.texts.clone(), data: self.field_data.clone() };
         // a project written before it kept its texts keeps the texts its fields show
         let no_texts = book.project.iter().all(String::is_empty);
         let entries: Vec<SheetEntry> = project.sheets.iter().filter(|s| only.is_none_or(|o| o == s.id)).cloned().collect();
@@ -346,6 +346,51 @@ impl Project {
         self.refresh_texts().map(|_| ())
     }
 
+    /// Draws sheet `sheet` on `form`: its form parts give way to those of the form, which lie at the bottom of the
+    /// drawing; paper, frame and paths come from the form, the zero point stays the sheet's. The devices take the place
+    /// of the path they lie in.
+    fn set_form(&mut self, sheet: SheetId, form: &FormDef) -> Result<(), EditError> {
+        let reader = self.forms.clone().ok_or_else(|| refused("Formulare wechseln"))?;
+        let id = sheet.as_u32();
+        let number = self.folder.data.project.sheets.iter().find(|s| s.id == id).ok_or(EditError::NoSheet(sheet))?.number;
+        self.load_all().map_err(read_error)?;
+        let MadeSheet { sheet: made, form: kept } = reader.sheet(form, id, number, &form::today())?;
+        let name = kept.keep(&mut self.folder.data.forms);
+        let f = self.folder.sheet(id).map_err(read_error)?;
+        let old: HashSet<u32> = f.items.iter().filter(|i| matches!(i, Item::Form { .. })).map(Item::id).collect();
+        f.items.retain(|i| !matches!(i, Item::Form { .. }));
+        f.head.order.retain(|i| !old.contains(i));
+        let mut ids = Vec::new();
+        for mut item in made.items.into_iter().filter(|i| matches!(i, Item::Form { .. })) {
+            let nid = f.head.next_id;
+            f.head.next_id += 1;
+            super::clip::set_id(&mut item, nid);
+            ids.push(nid);
+            f.items.push(item);
+        }
+        f.head.order = ids.into_iter().chain(std::mem::take(&mut f.head.order)).collect();
+        let zero = f.head.header.zero;
+        let h = &mut f.head.header;
+        (h.format, h.paper, h.frame, h.paths) = (made.head.header.format, made.head.header.paper, made.head.header.frame, made.head.header.paths);
+        h.zero = zero;
+        f.head.form = Some(name);
+        let moved: Vec<(i64, String)> = f
+            .items
+            .iter()
+            .filter_map(|i| match i {
+                Item::Device(d) if !d.locked => Some((d.placement?, location_at(number, &f.head.header, d.at[0]))),
+                _ => None,
+            })
+            .collect();
+        for (pid, at) in moved {
+            if let Some(rec) = self.folder.data.placements.iter_mut().find(|r| r.id == pid) {
+                rec.location = at;
+            }
+        }
+        self.refresh_fields(None)?;
+        self.refresh_texts().map(|_| ())
+    }
+
     fn set_head(&mut self, sheet: SheetId, head: &HeadData) -> Result<(), EditError> {
         let id = sheet.as_u32();
         if !self.folder.data.project.sheets.iter().any(|s| s.id == id) {
@@ -355,10 +400,11 @@ impl Project {
         // as in EWF: an index emptied is written as the index before the first revision
         let index = if head.index.is_empty() && h.index != head.index { "-".to_string() } else { head.index.clone() };
         let (title, plant, place) = (head.title.clone(), head.plant.clone(), head.place.clone());
-        if (&h.title, &h.plant, &h.place, &h.index) == (&title, &plant, &place, &index) {
+        let created = if head.created.is_empty() { h.created.clone() } else { head.created.clone() };
+        if (&h.title, &h.plant, &h.place, &h.index, &h.created) == (&title, &plant, &place, &index, &created) {
             return Ok(());
         }
-        (h.title, h.plant, h.place, h.index) = (title, plant, place, index);
+        (h.title, h.plant, h.place, h.index, h.created) = (title, plant, place, index, created);
         self.refresh_fields(Some(id)).map(|_| ())
     }
 
@@ -478,7 +524,7 @@ impl Book for Project {
             Some(f) => sheet_facts(f, e.number),
             None => sheet_facts(&self.folder.stored(e.id)?, e.number),
         };
-        Some(HeadData { title: facts.title, plant: facts.plant, place: facts.place, index: facts.index })
+        Some(HeadData { title: facts.title, plant: facts.plant, place: facts.place, index: facts.index, created: facts.created })
     }
 
     fn form_definition(&mut self, sheet: SheetId) -> Option<std::sync::Arc<FormDef>> {
@@ -507,6 +553,7 @@ impl Book for Project {
             SheetEdit::SetPlace { sheets, plant, place } => self.set_place(sheets, plant.as_deref(), place.as_deref()).map(|_| None),
             SheetEdit::Copy { sheet, number, title, swaps, along } => self.copy_sheet(*sheet, *number, title, swaps, along).map(Some),
             SheetEdit::Renumber { sheet, number } => self.renumber_sheet(*sheet, *number).map(|_| None),
+            SheetEdit::SetForm { sheet, form } => self.set_form(*sheet, form).map(|_| None),
             SheetEdit::LinkBreaks => self.link_breaks().map(|_| None),
         }
     }
@@ -523,7 +570,7 @@ mod tests {
 
     fn sheet(title: &str, index: &str, created: &str, fields: &[(&str, &str)]) -> SheetFile {
         let items: Vec<Item> =
-            fields.iter().enumerate().map(|(i, (k, t))| Item::Form { id: i as u32 + 1, form: FormKind::Field((*k).into()), part: None, text: Some((*t).into()), outline: None }).collect();
+            fields.iter().enumerate().map(|(i, (k, t))| Item::Form { id: i as u32 + 1, form: FormKind::Field((*k).into()), part: None, text: Some((*t).into()), outline: None, look: None }).collect();
         let header = Header { number: "7".into(), format: "A3".into(), paper: [0.0; 4], frame: [0.0; 4], paths: [0.0; 4], zero: [0.0, 0.0], grid_pt: 10.0 };
         let head = SheetHead {
             id: 1,

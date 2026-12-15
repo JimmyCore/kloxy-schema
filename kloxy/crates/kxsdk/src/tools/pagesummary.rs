@@ -1,15 +1,9 @@
 //! What the agent sees of a page (`get_page`), read from the page's model (`kxewf::model`).
 
 use super::r1;
-use kxewf::model::handle;
-use kxewf::session::Session;
+use kxmodel::handle;
 use kxmodel::{Field, ShapeKind};
 use serde_json::{json, Value};
-
-/// What the agent sees of a page (`get_page`): devices with pins, free wires, junctions, texts.
-pub fn page_summary(session: Option<&mut Session>, page: i64) -> Result<Value, String> {
-    page_view(session, page, &View::default())
-}
 
 /// How much of a page the agent reads: an area (only what touches it) and/or an overview (devices
 /// without pins, wires and texts only counted). Both make `get_page` much cheaper on full sheets.
@@ -53,13 +47,6 @@ pub fn end_text(m: &kxmodel::Sheet, e: kxmodel::End) -> String {
         End::OnWire(_) => "auf Leitung ohne Punkt".into(),
         End::Free => "frei".into(),
     }
-}
-
-pub fn page_view(session: Option<&mut Session>, page: i64, view: &View) -> Result<Value, String> {
-    let s = session.ok_or("Kein Dokument geöffnet")?;
-    s.ensure_loaded(page).map_err(|e| e.to_string())?;
-    let m = s.model(page).ok_or("Blatt nicht gefunden")?;
-    sheet_view(&m, page, view)
 }
 
 /// The symbol kind of a device as the agent knows it: its role (`M` main, `m` part, `L`/`l` linked) and its family.

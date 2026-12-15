@@ -44,7 +44,7 @@ fn a_pump_type_offers_its_fault_contact_under_the_pumps_tag() {
     let mut w = Workspace::open(p.path());
     assert!(w.doc.is_open(), "{:?}", w.doc.error);
     let (motor, tag) = {
-        let m = w.doc.session.as_ref().unwrap().model(102).unwrap();
+        let m = w.doc.model(102).unwrap();
         let d = m.devices.iter().find(|d| d.tag().starts_with("-102M")).expect("a motor on sheet 102");
         (d.symbol, d.tag())
     };
@@ -89,8 +89,9 @@ fn a_pump_type_offers_its_fault_contact_under_the_pumps_tag() {
     w.select_ids(102, [motor]);
     assert!(exec_arg(&mut w, "dev.option", Some("stoermeldung an")).ok);
     w.save().unwrap();
-    let kp = kxsdk::project::sidecar::KProject::load(&kxsdk::project::sidecar::sidecar_path(p.path())).expect("the project file");
-    assert_eq!(kp.device_options.len(), 1);
+    let again = Workspace::open(p.path());
+    let dev = w.doc.devices().device_of(w.doc.model(102).unwrap().device_of(motor).and_then(|d| d.placement).unwrap()).unwrap().id;
+    assert_eq!(again.doc.device_attrs(dev).options.len(), 1, "the option is kept in the project");
 
     // an option the type does not have
     let r = exec_arg(&mut w, "dev.option", Some("frostschutz"));

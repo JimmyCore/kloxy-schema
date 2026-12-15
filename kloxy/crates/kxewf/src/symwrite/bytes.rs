@@ -178,10 +178,27 @@ pub fn symbol_bytes(s: &SymbolSpec) -> Vec<u8> {
     out
 }
 
+/// The bytes of a symbol file that is a plain drawing: the drawing of `s` and no objects (no device, no fields, no pins).
+pub fn graphic_bytes(s: &SymbolSpec) -> Vec<u8> {
+    let full = symbol_bytes(s);
+    let cut = full.windows(9).position(|w| w == b"\nOBJECTS ").map_or(full.len(), |p| p + 1);
+    let mut out = full[..cut].to_vec();
+    out.extend_from_slice(b"OBJECTS 0\nEND\nTYPES 0\nEND\nEOF\n");
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::library::SymbolFile;
+
+    #[test]
+    fn a_graphic_is_a_drawing_without_objects() {
+        let spec = SymbolSpec { id: "FHG001".into(), name: "Rahmen".into(), frame: [-5.0, -5.0, 50.0, 30.0], stream: vec!["Rect -5-5 50 30".into()], ..Default::default() };
+        let s = SymbolFile::parse(&graphic_bytes(&spec)).unwrap();
+        assert!(!s.is_device());
+        assert_eq!((s.id(), s.name(), s.frame()), ("FHG001".to_string(), "Rahmen".to_string(), [-5.0, -5.0, 50.0, 30.0]));
+    }
     use crate::symwrite::{DrawText, FieldSpec, PinSpec};
 
     #[test]

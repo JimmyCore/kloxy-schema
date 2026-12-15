@@ -321,7 +321,7 @@ pub fn use_for_roles(w: &mut Workspace, id: &str, keys: &[String]) -> Result<Str
             return Err(format!("{id} passt nicht zur Rolle «{}»: Art {} statt {}.", d.label, sym.kind.trim(), d.kind));
         }
     }
-    let mut std = kxsdk::standard::drawing::Standard::load(&company_dir()).unwrap_or_default();
+    let mut std = crate::base::settings::company::standard_if_any().unwrap_or_default();
     for d in &defs {
         std.symbol_roles.insert(d.key.to_string(), id.clone());
     }

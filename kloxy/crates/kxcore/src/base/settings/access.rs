@@ -39,11 +39,6 @@ pub fn align_guides() -> bool {
     with(|s| s.sheet.align_guides)
 }
 
-/// An EWF project opens as its kloxy twin (`sheet.work_on_kloxy`).
-pub fn work_on_kloxy() -> bool {
-    with(|s| s.sheet.work_on_kloxy)
-}
-
 /// Always show pin points (`sheet.pins_always`; switch A in the old program).
 pub fn pins_always() -> bool {
     with(|s| s.sheet.pins_always)
@@ -167,6 +162,20 @@ pub struct Resolved {
     pub libraries: Vec<String>,
     /// chosen folders that do not exist (`missing_dirs`)
     pub missing: Vec<String>,
+}
+
+impl Resolved {
+    /// The folder that applies for the folder setting with this key when it is empty.
+    pub fn folder_of(&self, key: &str) -> Option<&str> {
+        Some(match key {
+            "paths.company_dir" => &self.company,
+            "paths.catalog_dir" => &self.catalog,
+            "paths.media_dir" => &self.media,
+            "paths.forms_dir" => &self.forms,
+            "paths.articles_dir" => &self.articles,
+            _ => return None,
+        })
+    }
 }
 
 pub fn resolved() -> Resolved {

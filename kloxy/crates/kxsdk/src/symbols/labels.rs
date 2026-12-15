@@ -13,12 +13,11 @@
 //! Stored in the company profile (`CompanyProfile::labels`), the same for the whole team.
 
 use crate::sync::SyncStore;
-use kxewf::library::Article;
-use kxewf::session::chantext::ChanReport;
-use kxewf::session::chantext::TextFix;
-use kxewf::session::nets::Potentials;
-use kxewf::session::Session;
+use kxmodel::articles::Article;
+use kxmodel::chantext::ChanReport;
+use kxmodel::chantext::TextFix;
 use kxmodel::Field;
+use kxmodel::Potentials;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap, HashSet};
 
@@ -157,18 +156,6 @@ pub fn render(pattern: &str, vals: &HashMap<String, String>) -> String {
     out.lines().map(|l| l.split_whitespace().collect::<Vec<_>>().join(" ")).collect::<Vec<_>>().join("\n").trim().to_string()
 }
 
-/// Checks all templated fields of an EWF session.
-pub fn label_report(s: &Session, pot: &Potentials, chan: &ChanReport, templates: &[LabelTemplate], articles: &[Article]) -> LabelReport {
-    label_report_of(s, pot, chan, templates, articles, &|_| String::new())
-}
-
-/// [`label_report`] with the reference to the principle diagram: `prinzip` gives the text for an AKS
-/// (`Prinzip 70.3`, empty if the aggregate is not drawn in a principle diagram).
-pub fn label_report_of(s: &Session, pot: &Potentials, chan: &ChanReport, templates: &[LabelTemplate], articles: &[Article], prinzip: &dyn Fn(&str) -> String) -> LabelReport {
-    let texts = s.sym_texts();
-    label_report_with(&LabelSources { store: s, texts: &texts, pot, chan, templates, articles, prinzip })
-}
-
 /// What the label check reads of a project, whatever format it is in: the store for sheets, devices and tags, the
 /// symbols and texts of all placements, the nets and the channel report.
 pub struct LabelSources<'a> {
@@ -190,7 +177,7 @@ pub fn label_report_with(src: &LabelSources) -> LabelReport {
     let devs = s.devices();
     // once per sheet and only for sheets with a templated symbol: plant, place and function titles; per symbol this
     // would be quadratic
-    type PageInfo = (String, String, Vec<kxewf::session::structure::PageFunction>);
+    type PageInfo = (String, String, Vec<kxmodel::plants::PageFunction>);
     let page_info: std::cell::RefCell<HashMap<i64, std::rc::Rc<PageInfo>>> = Default::default();
     let info_of = |n: i64| -> std::rc::Rc<PageInfo> {
         page_info
@@ -267,7 +254,7 @@ pub fn label_report_with(src: &LabelSources) -> LabelReport {
             }
             let rendered = render(&lf.text, &vals);
             // the template fields are named as in EWF (`sTx2`)
-            let want = kxewf::model::field_from_kind(&lf.field);
+            let want = kxmodel::kindcode::field_from_kind(&lf.field);
             let Some((fp, fo, text)) = st.of(sym).iter().find(|f| Some(&f.field) == want.as_ref()).map(|f| (f.page, f.obj, f.text.clone())) else {
                 let sign = devs.placement(sym).map(|p| p.symbol.clone()).unwrap_or_default();
                 let e = nofield.entry((t.name.clone(), lib_name.to_string(), lf.field.clone())).or_insert((0, page, vec![sobj], at, sign));

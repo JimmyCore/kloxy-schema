@@ -2,6 +2,8 @@
 //! (Alt+←/→). Arbeitet mit einer Kopie des Beispielprojekts (Blätter 10 bis 13).
 
 use kxcore::{exec, exec_arg, InputEv, Workspace};
+use kxmodel::edit::Edit;
+use kxmodel::{ElementId, Field};
 
 /// Arbeitskopie der Mehrzweckhalle Nord; als `proj` halten, beim Drop wird sie gelöscht.
 fn work_copy(tag: &str) -> kxtest::Projekt {
@@ -17,20 +19,29 @@ fn ev(kind: &str, page: i64, p: [f64; 2]) -> InputEv {
     InputEv { kind: kind.into(), page, x: p[0], y: p[1], tol: 2.0, shift: false, alt: false, ctrl: false }
 }
 
-fn center(w: &Workspace, page: i64, obj: usize) -> [f64; 2] {
-    let b = w.doc.session.as_ref().unwrap().doc(page).unwrap().objects[obj].bbox().expect("Umriss");
+fn center(w: &Workspace, page: i64, obj: ElementId) -> [f64; 2] {
+    let b = w.doc.appearances(page).get(&obj).and_then(|a| a.outline.or(a.text_box)).expect("Umriss");
     [(b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0]
 }
 
-fn select(w: &mut Workspace, page: i64, objs: &[usize]) {
-    w.view.set_sel_page(page);
-    w.set_sel(objs.to_vec());
+fn select(w: &mut Workspace, page: i64, objs: &[ElementId]) {
+    w.select_ids(page, objs.iter().copied());
 }
 
-/// Erstes Objekt auf `page` mit dem Text `text` und der Art `kind`.
-fn find_obj(w: &Workspace, page: i64, kind: &str, text: &str) -> usize {
-    let d = w.doc.session.as_ref().unwrap().doc(page).unwrap();
-    d.objects.iter().position(|o| o.raw_kind() == kind && o.text().as_deref() == Some(text)).unwrap_or_else(|| panic!("{kind} {text:?} fehlt auf Blatt {page}"))
+/// Der Lagetext `text` eines Geräts auf `page`.
+fn find_place_text(w: &Workspace, page: i64, text: &str) -> ElementId {
+    let m = w.doc.model(page).unwrap();
+    let texts = m.devices.iter().chain(&m.locked_devices).flat_map(|d| d.texts.iter()).chain(&m.loose_texts);
+    texts.filter(|t| t.field == Field::Location && t.text.trim() == text).map(|t| t.id).next().unwrap_or_else(|| panic!("Lagetext {text:?} fehlt auf Blatt {page}"))
+}
+
+/// Ein Objekt mit mindestens zwei Verweiszielen: Blatt und Element.
+fn with_several_targets(w: &Workspace) -> (i64, ElementId) {
+    w.doc
+        .page_nums()
+        .into_iter()
+        .find_map(|n| w.doc.model(n)?.order.iter().copied().find(|id| w.doc.link_targets(n, *id).len() >= 2).map(|id| (n, id)))
+        .expect("ein Objekt mit mehr als einem Ziel im Beispielprojekt")
 }
 
 #[test]
@@ -38,7 +49,7 @@ fn j_follows_an_interruption_point_to_its_counterpart_and_back_and_forward() {
     let proj = work_copy_a3("j");
     let mut w = Workspace::open(proj.path());
     // Blatt 10: Abbruchstelle "Verweis <" (Q1, L1) führt auf Blatt 11
-    let obj = find_obj(&w, 10, "sLge", "/11.1");
+    let obj = find_place_text(&w, 10, "/11.1");
     select(&mut w, 10, &[obj]);
     let r = exec(&mut w, "xlink.follow");
     assert!(r.ok, "{}", r.message);
@@ -49,12 +60,12 @@ fn j_follows_an_interruption_point_to_its_counterpart_and_back_and_forward() {
     assert_eq!((w.view.sel_page(), w.sel_ids()), (11, g.selection.clone()));
     assert_eq!(w.nav_depth(), (1, 0));
     // das Ziel ist das Gerät mit der Gegenstelle ("Verweis >" auf Blatt 11, Lage /10.x)
-    let doc = w.doc.session.as_ref().unwrap().doc(11).unwrap();
-    assert!(g.selection.iter().any(|i| doc.obj(*i).unwrap().raw_kind() == "Symb"));
+    let m = w.doc.model(11).unwrap();
+    assert!(g.selection.iter().any(|i| m.devices.iter().any(|d| d.symbol == *i)));
     // zurück: Blatt 10 mit der alten Auswahl
     let r = exec(&mut w, "nav.back");
     assert!(r.ok, "{}", r.message);
-    assert_eq!((w.view.sel_page(), w.sel()), (10, vec![obj]));
+    assert_eq!((w.view.sel_page(), w.sel_ids()), (10, vec![obj]));
     let g = w.take_goto().unwrap();
     assert_eq!(g.page, 10);
     assert_eq!(w.nav_depth(), (0, 1));
@@ -77,7 +88,7 @@ fn double_click_and_ctrl_click_follow_links_on_the_sheet() {
     let proj = work_copy_a3("click");
     let mut w = Workspace::open(proj.path());
     // Doppelklick auf den Lagetext einer Abbruchstelle
-    let obj = find_obj(&w, 11, "sLge", "/12.1");
+    let obj = find_place_text(&w, 11, "/12.1");
     let at = center(&w, 11, obj);
     let out = w.input(ev("double", 11, at));
     let g = out.goto.expect("Sprung durch Doppelklick");
@@ -89,7 +100,7 @@ fn double_click_and_ctrl_click_follow_links_on_the_sheet() {
     assert!(out.goto.is_none());
     assert_eq!(w.nav_depth().0, 1);
     // Strg+Klick auf einen Kontaktspiegel-Platz springt zum Kontakt auf Blatt 11
-    let obj = find_obj(&w, 12, "sLge", "/11.2");
+    let obj = find_place_text(&w, 12, "/11.2");
     let at = center(&w, 12, obj);
     let out = w.input(ev("follow", 12, at));
     let g = out.goto.expect("Sprung durch Strg+Klick");
@@ -106,7 +117,7 @@ fn a_place_text_without_counterpart_leads_to_the_column_it_names() {
     let proj = work_copy_a3("place");
     let mut w = Workspace::open(proj.path());
     // Blatt 12: Lagetext "/13.2" ohne verbundenes Gegenstück
-    let obj = find_obj(&w, 12, "sLge", "/13.2");
+    let obj = find_place_text(&w, 12, "/13.2");
     select(&mut w, 12, &[obj]);
     let r = exec(&mut w, "xlink.follow");
     assert!(r.ok, "{}", r.message);
@@ -114,7 +125,7 @@ fn a_place_text_without_counterpart_leads_to_the_column_it_names() {
     assert_eq!(g.page, 13);
     assert!(g.selection.is_empty() && g.focus.is_some() && g.flash.is_some());
     let [x0, _, x1, _] = g.flash.unwrap();
-    let col = kxewf::session::nav::column_x(w.doc.session.as_ref().unwrap().doc(13).unwrap(), 2);
+    let col = w.doc.header(13).unwrap().path_mid(2);
     assert!(x0 < col && col < x1, "Spalte 2 liegt im Rahmen: {x0} < {col} < {x1}");
     assert!(r.message.contains("Blatt 13"), "{}", r.message);
     assert!(exec(&mut w, "nav.back").ok);
@@ -127,7 +138,7 @@ fn j_without_a_link_says_so_and_changes_nothing() {
     let mut w = Workspace::open(proj.path());
     assert!(!exec(&mut w, "xlink.follow").ok, "ohne Auswahl");
     // eine Leitung hat keinen Verweis
-    let line = w.doc.session.as_ref().unwrap().doc(102).unwrap().objects.iter().position(|o| o.raw_kind() == "Line").unwrap();
+    let line = w.doc.model(102).unwrap().wires[0].id;
     select(&mut w, 102, &[line]);
     let r = exec(&mut w, "xlink.follow");
     assert!(!r.ok && r.message.contains("keinen Verweis"), "{}", r.message);
@@ -142,8 +153,8 @@ fn j_without_a_link_says_so_and_changes_nothing() {
 fn a_web_address_in_a_text_is_handed_to_the_surface() {
     let proj = work_copy_a3("url");
     let mut w = Workspace::open(proj.path());
-    let obj = find_obj(&w, 23, "Text", "Drehstrommotor");
-    w.doc.session.as_mut().unwrap().set_object_text_slots(23, obj, "Datenblatt https://example.com/motor.pdf, Seite 2");
+    let obj = w.doc.model(23).unwrap().texts.iter().find(|t| t.text.trim() == "Drehstrommotor").expect("the text").id;
+    super::apply_edit(&mut w, 23, |sheet| Edit::SetFreeText { sheet, text: obj, to: "Datenblatt https://example.com/motor.pdf, Seite 2".into() });
     select(&mut w, 23, &[obj]);
     let r = exec(&mut w, "xlink.follow");
     assert!(r.ok, "{}", r.message);
@@ -157,17 +168,7 @@ fn several_targets_are_offered_for_a_choice_and_the_choice_jumps() {
     let proj = work_copy("choice");
     let mut w = Workspace::open(proj.path());
     // ein Objekt mit mehr als einem Ziel suchen (Spule mit mehreren Kontakten)
-    let found = {
-        let s = w.doc.session.as_ref().unwrap();
-        s.page_list().iter().find_map(|(n, _)| {
-            let d = s.doc(*n)?;
-            (0..d.objects.len()).find_map(|i| (s.link_targets_slots(*n, i).len() >= 2).then_some((*n, i)))
-        })
-    };
-    let Some((page, obj)) = found else {
-        eprintln!("kein Objekt mit mehreren Zielen im Beispielprojekt: Wahl nicht geprüft");
-        return;
-    };
+    let (page, obj) = with_several_targets(&w);
     select(&mut w, page, &[obj]);
     let r = exec(&mut w, "xlink.follow");
     assert!(r.ok, "{}", r.message);
@@ -188,10 +189,8 @@ fn several_targets_are_offered_for_a_choice_and_the_choice_jumps() {
 fn history_entries_are_checked_before_they_are_taken_and_stale_selections_drop() {
     let proj = work_copy_a3("nav");
     let mut w = Workspace::open(proj.path());
-    let d = w.doc.session.as_ref().unwrap().doc(10).unwrap();
-    let obj = d.objects.iter().position(|o| o.raw_kind() == "sLge" && o.text().as_deref() == Some("/11.1")).expect("Verweis auf Blatt 10");
-    w.view.set_sel_page(10);
-    w.set_sel(vec![obj]);
+    let obj = find_place_text(&w, 10, "/11.1");
+    select(&mut w, 10, &[obj]);
     assert!(exec(&mut w, "xlink.follow").ok);
     assert_eq!(w.view.sel_page(), 11);
     assert_eq!(w.nav_depth(), (1, 0));
@@ -205,43 +204,33 @@ fn history_entries_are_checked_before_they_are_taken_and_stale_selections_drop()
     // Nummern nach Löschen: die Auswahl im Verlauf zeigt nur auf Objekte der gleichen Art
     let proj = work_copy_a3("nav2");
     let mut w = Workspace::open(proj.path());
-    w.view.set_sel_page(10);
-    w.set_sel(vec![obj]);
+    let obj = find_place_text(&w, 10, "/11.1");
+    select(&mut w, 10, &[obj]);
     assert!(exec(&mut w, "xlink.follow").ok);
-    // alle Objekte vor dem gemerkten löschen: seine Nummer zeigt nun auf etwas anderes oder ins Leere
-    w.doc.checkpoint();
-    let n_before = w.doc.session.as_ref().unwrap().doc(10).unwrap().objects.len();
-    let victims: Vec<usize> = (0..obj).filter(|i| !w.doc.session.as_ref().unwrap().doc(10).unwrap().objects[*i].is_locked()).take(3).collect();
-    w.doc.session.as_mut().unwrap().delete_objects_slots(10, &victims);
-    assert!(w.doc.session.as_ref().unwrap().doc(10).unwrap().objects.len() < n_before);
+    // alle Objekte vor dem gemerkten löschen: die Auswahl im Verlauf bleibt bei ihrem Objekt
+    let m = w.doc.model(10).unwrap();
+    let locked = w.doc.locked_set(10);
+    let n_before = m.order.len();
+    let victims: Vec<ElementId> = m.order.iter().copied().take_while(|id| *id != obj).filter(|id| !locked.contains(id) && !m.form.contains(id)).take(3).collect();
+    assert!(!victims.is_empty());
+    super::apply_edit(&mut w, 10, |sheet| Edit::Delete { sheet, ids: victims });
+    assert!(w.doc.model(10).unwrap().order.len() < n_before);
     assert!(exec(&mut w, "nav.back").ok);
     assert_eq!(w.view.sel_page(), 10);
-    let doc = w.doc.session.as_ref().unwrap().doc(10).unwrap();
-    assert!(w.sel().iter().all(|i| doc.objects.get(*i).map(|o| o.raw_kind() == "sLge").unwrap_or(false)), "Auswahl {:?}", w.view.selection());
+    assert_eq!(w.sel_ids(), vec![obj], "die Auswahl im Verlauf zeigt auf das gemerkte Objekt");
 }
 
 #[test]
 fn an_abandoned_choice_between_targets_does_not_poison_a_later_goto_from_the_command_line() {
     let proj = work_copy("xfrom");
     let mut w = Workspace::open(proj.path());
-    let found = {
-        let s = w.doc.session.as_ref().unwrap();
-        s.page_list().iter().find_map(|(n, _)| {
-            let d = s.doc(*n)?;
-            (0..d.objects.len()).find_map(|i| (s.link_targets_slots(*n, i).len() >= 2).then_some((*n, i)))
-        })
-    };
-    let Some((page, obj)) = found else {
-        eprintln!("kein Objekt mit mehreren Zielen im Beispielprojekt: nicht geprüft");
-        return;
-    };
-    w.view.set_sel_page(page);
-    w.set_sel(vec![obj]);
+    let (page, obj) = with_several_targets(&w);
+    select(&mut w, page, &[obj]);
     assert!(exec(&mut w, "xlink.follow").ok);
     let g = w.take_goto().unwrap();
     assert!(g.choices.len() >= 2);
     // die Wahl wird abgebrochen, der Nutzer geht auf ein anderes Blatt und springt per Befehlszeile
-    let other = w.doc.session.as_ref().unwrap().page_list().iter().map(|p| p.0).find(|n| *n != page).unwrap();
+    let other = w.doc.page_nums().into_iter().find(|n| *n != page).unwrap();
     w.set_view_page(other);
     let r = exec_arg(&mut w, "xlink.goto", Some(&format!("sym={}", g.choices[0].sym)));
     assert!(r.ok, "{}", r.message);

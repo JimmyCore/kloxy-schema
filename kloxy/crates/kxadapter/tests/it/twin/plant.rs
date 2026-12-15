@@ -1,4 +1,5 @@
-//! The plant model of the twin: converted from the sidecar, written back into it, and what the EWF project cannot hold.
+//! The plant model of the twin: converted from the sidecar, written back into it, and what the EWF project cannot hold;
+//! with it what the schematic received from its project and its own project articles and data points.
 
 use super::{changed, snapshot};
 use kxadapter::ewf::{losses, open_twin, write_back, LossKind, LossList, TwinState, WriteBack};
@@ -51,7 +52,7 @@ fn a_record_without_a_symbol_in_the_ewf_project_is_listed_and_not_written() {
     let list = losses(&mut t.project, &t.link, None).unwrap();
     assert_eq!(list.len(), 1, "{:?}", list.lines());
     assert_eq!((list.entries[0].kind, list.entries[0].sheet), (LossKind::Attribute, Some(model.princ_labels[0].page)));
-    assert!(list.lines()[0].contains("Textgruppe") && list.lines()[0].contains("nur in kloxy"), "{:?}", list.lines());
+    assert!(list.lines()[0].contains("Textgruppe") && list.lines()[0].contains("nur in KXS"), "{:?}", list.lines());
     let WriteBack::Done { losses: written, .. } = write_back(&mut t.project, &mut t.link, None).unwrap() else { panic!("written") };
     assert_eq!(written, list);
     model.princ_labels.pop();
@@ -78,4 +79,52 @@ fn a_twin_made_before_it_kept_the_plant_model_takes_it_from_the_sidecar() {
     let mut t = t;
     write_back(&mut t.project, &mut t.link, None).unwrap();
     assert_eq!(sidecar_plant(&p), want);
+}
+
+#[test]
+fn what_a_schematic_received_from_its_project_goes_into_the_twin_and_back_into_the_sidecar() {
+    use kxkxp::file::{ReceivedFact, ReceivedRec, ReceivedValue};
+    use kxsdk::project::solution::Fact;
+    let p = kxtest::Projekt::mehrzweckhalle("twin-received");
+    let value = |fact: ReceivedFact, v: &str| ReceivedValue { fact, value: v.into() };
+    // from the sidecar into the twin
+    let mut kp = KProject::load(&sidecar_path(p.path())).expect("the sidecar of the sample");
+    kp.received.stamp = "7".into();
+    kp.received.values.push((Fact::PlantName("L01".into()), "Lüftung Halle".into()));
+    kp.save(&sidecar_path(p.path())).unwrap();
+    let mut t = open_twin(p.path(), None).unwrap();
+    let got = t.project.received().cloned().expect("the twin holds what the sidecar says");
+    assert_eq!(got, ReceivedRec { stamp: "7".into(), values: vec![value(ReceivedFact::PlantName("L01".into()), "Lüftung Halle")] });
+    // from the twin into the sidecar
+    let mut more = got;
+    more.values.push(value(ReceivedFact::Attribute("Projektname".into()), "Halle Nord"));
+    assert!(t.project.set_received(more.clone()));
+    write_back(&mut t.project, &mut t.link, None).unwrap();
+    let back = KProject::load(&sidecar_path(p.path())).unwrap().received;
+    let mut back = kxadapter::ewf::received_rec(&KProject { received: back, ..Default::default() }).expect("the sidecar holds it");
+    // the sidecar keeps its values sorted
+    let by_value = |v: &ReceivedValue| v.value.clone();
+    back.values.sort_by_key(by_value);
+    more.values.sort_by_key(by_value);
+    assert_eq!(back, more);
+}
+
+#[test]
+fn the_own_objects_of_a_schematic_without_a_project_go_into_the_twin_and_back_into_the_sidecar() {
+    let p = kxtest::Projekt::mehrzweckhalle("twin-own-objects");
+    let own = "kloxy-project 1\nproject_article 1 article=\"PG16\" quantity=4\n";
+    // from the sidecar into the twin
+    let mut kp = KProject::load(&sidecar_path(p.path())).expect("the sidecar of the sample");
+    kp.objects = own.into();
+    kp.save(&sidecar_path(p.path())).unwrap();
+    let mut t = open_twin(p.path(), None).unwrap();
+    assert_eq!(t.project.own_objects(), own, "the twin holds what the sidecar says");
+    // from the twin into the sidecar; none left takes them out of it
+    let more = format!("{own}project_article 2 article=\"KS-M20\" quantity=2\n");
+    assert!(t.project.set_own_objects(more.clone()));
+    write_back(&mut t.project, &mut t.link, None).unwrap();
+    assert_eq!(KProject::load(&sidecar_path(p.path())).unwrap().objects, more);
+    assert!(t.project.set_own_objects(String::new()));
+    write_back(&mut t.project, &mut t.link, None).unwrap();
+    assert_eq!(KProject::load(&sidecar_path(p.path())).unwrap().objects, "");
 }

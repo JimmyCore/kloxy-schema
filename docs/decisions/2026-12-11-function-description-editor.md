@@ -1,6 +1,6 @@
 ---
 title: Where function descriptions are written
-status: open
+status: accepted
 ---
 
 ## Context
@@ -18,7 +18,7 @@ updated when the plant changes. kloxy builds them from the company's text blocks
    matches paragraphs to blocks.
 3. **Word only:** kloxy fills a Word template once; the text is no longer bound to the plant.
 
-## Recommendation
+## Decision
 
 Option 1. Only in the app can a paragraph know which device and value it names, and only then can a change of the
 plant mark it. A round trip loses that binding at the first edit in Word.

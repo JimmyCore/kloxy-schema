@@ -42,23 +42,14 @@ pub(super) fn get_symbol(ctx: &mut ToolCtx, a: args::GetSymbol) -> ToolResult {
 }
 
 pub(super) fn check_consistency(ctx: &mut ToolCtx, _: NoArgs) -> ToolResult {
-    // what the gate before accepting would block: consistency, connections, standard. On EWF the tool asks the project
-    // itself; on a kloxy project the caller has it checked beforehand.
-    let (total, new) = match (ctx.checked.take(), ctx.session.as_mut()) {
-        (Some(done), _) => done,
-        (None, Some(s)) => {
-            let std = ctx.standard.clone();
-            let (set, _) = gate_snapshot(s, None, ctx.libs);
-            (set.len(), ctx.proposal.as_ref().map(|p| p.new_findings(s, std.as_ref(), ctx.libs)).unwrap_or_default())
-        }
-        (None, None) => return Err("Kein Dokument geöffnet".into()),
-    };
+    // what the gate before accepting would block: consistency, connections, standard; the caller has it checked beforehand
+    let (total, new) = ctx.checked.take().ok_or("Kein Dokument geöffnet")?;
     // page layout: what the proposal drew new and is not at the height of its kind (does not block,
     // but should be corrected)
-    let layout: Vec<Value> = match (ctx.layout.clone(), ctx.proposal.as_ref().map(|p| (p.page, p.new_from_in(ctx.session.as_ref(), ctx.kloxy.as_ref())))) {
+    let layout: Vec<Value> = match (ctx.layout.clone(), ctx.proposal.as_ref().map(|p| (p.page, p.new_from_in(ctx.kloxy.as_ref())))) {
         (Some(l), Some((page, from))) => ctx
             .sheet(page)
-            .map(|m| crate::standard::sheet_layout::check(&l, &m, from).into_iter().take(12).map(|(id, t)| json!({"handle": kxewf::model::handle(id), "text": t})).collect())
+            .map(|m| crate::standard::sheet_layout::check(&l, &m, from).into_iter().take(12).map(|(id, t)| json!({"handle": kxmodel::handle(id), "text": t})).collect())
             .unwrap_or_default(),
         _ => Vec::new(),
     };

@@ -60,7 +60,7 @@ fn boxed(id: &str, name: &str, kind: &str, typ: &str, pins: &[&str], label: &str
 }
 
 fn fmt(v: f64) -> String {
-    kxewf::num::fmt_num(v)
+    kxmodel::num::fmt_num(v)
 }
 
 /// A switch (pressure, frost, flow …): normally closed contact between `1` (top) and `2` (bottom),

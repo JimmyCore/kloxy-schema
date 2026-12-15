@@ -1,12 +1,10 @@
-//! Project view of the core: plant model from the sidecar, and the cached project lists (navigator, findings, I/O
+//! Project view of the core: the plant model, and the cached project lists (navigator, findings, I/O
 //! list from `kxplant::lists`), computed on a worker after a change.
 
 use crate::workspace::{Document, Workspace};
-use kxewf::session::datapoints::{default_patterns, rows_for_csv, DataPoint};
-use kxewf::session::Session;
+use kxmodel::datapoints::{default_patterns, rows_for_csv, DataPoint};
 use kxplant::lists::{self, FieldDevice, IoRow, NavInfo, Problem};
 use kxsdk::plant::aggregates::PlantModel;
-use kxsdk::project::sidecar::{sidecar_path, KProject};
 use std::path::Path;
 
 /// Navigator, findings and I/O list, each with the revision it was computed for.
@@ -28,10 +26,10 @@ impl ListsCache {
     }
 }
 
-/// Job for the worker: navigator, findings and I/O list on a read copy of the session, once
+/// Job for the worker: navigator, findings and I/O list on a read copy of the project, once
 /// the follow-up is done. So the UI takes them from the cache after a change.
 pub struct ListsJob {
-    view: Session,
+    view: Box<crate::workspace::KloxyView>,
     plant: PlantModel,
     pats: Vec<String>,
     gen: u64,
@@ -49,8 +47,9 @@ pub struct Lists {
 
 impl ListsJob {
     pub fn run(self) -> Lists {
-        let mut s = self.view;
-        Lists { gen: self.gen, nav: lists::nav(&mut s, &self.plant), problems: lists::problems(&mut s, &self.plant), io: lists::io_rows(&mut s, &self.pats), plant: self.plant, pats: self.pats }
+        let mut d = self.view.document();
+        let (nav, problems, io) = (lists::nav_info(&d.nav_full()), d.problem_list(&self.plant), d.io_rows_of(&self.pats));
+        Lists { gen: self.gen, nav, problems, io, plant: self.plant, pats: self.pats }
     }
 }
 
@@ -60,8 +59,8 @@ impl Workspace {
         if self.doc.lists_ready() || self.doc.lists.sent == Some(self.doc.gen) || self.follow_due() {
             return None;
         }
-        let s = self.doc.session.as_ref().filter(|s| s.project().is_some())?;
-        let job = ListsJob { view: s.read_view(), plant: self.doc.plant(), pats: self.doc.patterns(), gen: self.doc.gen };
+        let view = Box::new(self.doc.kloxy_view()?);
+        let job = ListsJob { view, plant: self.doc.plant(), pats: self.doc.patterns(), gen: self.doc.gen };
         self.doc.lists.sent = Some(self.doc.gen);
         Some(job)
     }
@@ -73,7 +72,7 @@ impl Document {
         let rows = rows_for_csv(&self.points());
         // Excel reads tags like `-K1` as a formula otherwise
         let esc = |s: &str| {
-            let s = kxewf::pricelist::guard_cell(s);
+            let s = kxcatalog::pricelist::guard_cell(s);
             if s.contains([';', '"', '\n']) {
                 format!("\"{}\"", s.replace('"', "\"\""))
             } else {
@@ -120,9 +119,14 @@ impl Document {
             }
         }
         let pats = self.patterns();
-        let rows: Vec<IoRow> = self.data_points(&pats).map(|p| p.iter().map(IoRow::from).collect()).unwrap_or_default();
+        let rows = self.io_rows_of(&pats);
         self.lists.io = Some((self.gen, rows.clone()));
         rows
+    }
+
+    /// The I/O rows for the controller patterns `pats`, not cached.
+    pub(crate) fn io_rows_of(&mut self, pats: &[String]) -> Vec<IoRow> {
+        self.data_points(pats).map(|p| p.iter().map(IoRow::from).collect()).unwrap_or_default()
     }
 
     /// Navigator rows of the project. Single sheets have none.
@@ -132,8 +136,7 @@ impl Document {
                 return rows.clone();
             }
         }
-        let plant = self.plant();
-        let out = self.session.as_mut().map(|s| lists::nav(s, &plant)).unwrap_or_default();
+        let out = lists::nav_info(&self.nav_full());
         self.lists.nav = Some((self.gen, out.clone()));
         out
     }
@@ -146,9 +149,46 @@ impl Document {
             }
         }
         let plant = self.plant();
-        let out = self.session.as_mut().map(|s| lists::problems(s, &plant)).unwrap_or_default();
+        let out = self.problem_list(&plant);
         self.lists.problems = Some((self.gen, out.clone()));
         out
+    }
+
+    /// The navigator picture of the project with device numbers. Empty without a project.
+    pub(crate) fn nav_full(&mut self) -> Vec<kxsdk::plant::navigator::NavRow> {
+        if !self.has_project() {
+            return vec![];
+        }
+        let plant = self.plant();
+        let Ok(chan) = self.chan_report() else { return vec![] };
+        let index = kxmodel::ProjectIndex::build(self.sheet_models().into_iter().map(|(_, n, m)| (n, m)).collect());
+        let devices = self.devices();
+        // the views of the project: which cabinet list holds a placement (or its main symbol)
+        let views = self.with_schematic(|s| s.cabinets());
+        let places: std::collections::HashMap<i64, String> = self.page_nums().into_iter().filter_map(|n| Some((n, self.book()?.head(self.sheet_id(n)?)?.place))).collect();
+        let this = &*self;
+        let listing = |sym: kxmodel::PlacementId| {
+            let v = views.as_ref()?;
+            let master = devices.placement(sym).and_then(|p| p.master).unwrap_or(sym);
+            v.views.iter().find(|view| view.list.iter().any(|c| matches!(c, kxmodel::CabSlot::Device(id) if *id == sym || *id == master))).map(|view| view.place.clone())
+        };
+        let src = kxsdk::plant::navigator::NavSource {
+            index: &index,
+            devices: &devices,
+            tag_of: Box::new(|sym, page| this.tag_of(sym, page)),
+            cabinet_listing: Box::new(listing),
+            page_place: Box::new(|page| places.get(&page).cloned()),
+        };
+        kxsdk::plant::navigator::build_from(&src, &plant, &chan, &[])
+    }
+
+    /// Findings of the project: connection check, sheet layout, plant model against the schematic.
+    fn problem_list(&mut self, plant: &PlantModel) -> Vec<Problem> {
+        let found = self.connection_findings().unwrap_or_default();
+        let sheets = self.sheet_models();
+        let refs: Vec<(i64, &kxmodel::Sheet)> = sheets.iter().map(|(_, n, m)| (*n, &**m)).collect();
+        let store = if self.has_project() { self.store() } else { None };
+        lists::problems_over(found, &refs, store, plant)
     }
 
     /// Field devices (motors, pumps, sensors, actuators) the field feeder can place.
@@ -169,15 +209,6 @@ impl Document {
     pub fn lists_ready(&self) -> bool {
         let now = |c: Option<u64>| c == Some(self.gen);
         now(self.lists.nav.as_ref().map(|c| c.0)) && now(self.lists.problems.as_ref().map(|c| c.0)) && now(self.lists.io.as_ref().map(|c| c.0))
-    }
-
-    /// Reads the schematic's sidecar (`<Name>.kx.json`); without one the model stays empty.
-    pub(crate) fn load_kproject(&mut self, schema: &Path) {
-        self.kp = KProject::load(&sidecar_path(schema));
-        // the sheet kind the user chose applies right after opening
-        if let (Some(kp), Some(s)) = (self.kp.as_ref(), self.session.as_mut()) {
-            kxsdk::project::sheetkind::apply(kp, s);
-        }
     }
 
     fn plant(&self) -> PlantModel {

@@ -6,7 +6,7 @@ use super::linetool::LineMark;
 use super::tools::{InputEv, InputOut, Tool};
 use crate::commands::exec;
 use crate::workspace::Workspace;
-use kxewf::draw::P;
+use kxmodel::P;
 
 /// Fan power section of the sample project.
 const PAGE: i64 = 102;
@@ -14,8 +14,7 @@ const PAGE: i64 = 102;
 /// Working copy of the sample with an enlarged sheet; hold the copy as `_p`.
 fn open(tag: &str) -> (Workspace, kxtest::Projekt) {
     let p = kxtest::Projekt::mehrzweckhalle(&format!("line-{tag}"));
-    let mut w = Workspace::open(p.path());
-    super::big_test_page(&mut w, PAGE);
+    let w = super::testkit::open_enlarged(p.path(), &[PAGE]);
     (w, p)
 }
 
@@ -40,25 +39,20 @@ fn style(size: &str) -> kxewf::style::Style {
 }
 
 fn put_line(w: &mut Workspace, a: P, b: P) -> usize {
-    put_styled(w, a, b, &kxewf::session::default_line_style())
+    super::testkit::put_line(w, PAGE, a, b)
 }
 
 fn put_styled(w: &mut Workspace, a: P, b: P, st: &kxewf::style::Style) -> usize {
-    w.doc.session.as_mut().unwrap().add_line(PAGE, a, b, st).expect("Leitung");
-    w.doc.touch(PAGE);
-    count(w) - 1
+    super::testkit::put_styled(w, PAGE, a, b, Some(st))
 }
 
 fn count(w: &Workspace) -> usize {
-    w.doc.session.as_ref().unwrap().doc(PAGE).unwrap().objects.len()
+    super::testkit::count(w, PAGE)
 }
 
-/// Junction dots (`Point`) from object `from` on.
+/// Junction dots from place `from` on.
 fn dots_since(w: &Workspace, from: usize) -> Vec<P> {
-    let doc = w.doc.session.as_ref().unwrap().doc(PAGE).unwrap();
-    let mut v: Vec<P> = doc.objects[from..].iter().filter(|o| o.raw_kind() == "Point").filter_map(|o| o.raw_nums("pt")).map(|p| [p[0], p[1]]).collect();
-    v.sort_by(|a, b| a.partial_cmp(b).unwrap());
-    v
+    super::testkit::dots_since(w, PAGE, from)
 }
 
 fn marks_of(out: &InputOut, kind: &str) -> Vec<P> {
@@ -143,10 +137,9 @@ fn a_crossing_is_marked_and_stays_unconnected() {
     let n = count(&w);
     assert!(down(&mut w, 6050.0, 6100.0).committed.is_some());
     assert!(dots_since(&w, n).is_empty());
-    let doc = w.doc.session.as_ref().unwrap().doc(PAGE).unwrap();
-    let g = kxewf::session::nets::page_graph(doc);
-    let id = |i: usize| kxmodel::ElementId::from_u32(doc.ids()[i]);
-    assert_ne!(g.net_of_obj.get(&id(a)), g.net_of_obj.get(&id(n)), "die Leitungen sind nicht verbunden");
+    let m = w.doc.model(PAGE).unwrap();
+    let id = |i: usize| m.at_pos(i).unwrap();
+    assert_ne!(m.net_of(id(a)), m.net_of(id(n)), "die Leitungen sind nicht verbunden");
 }
 
 /// Backspace takes back one piece, several, up to the start point; each time the wire continues from the previous point.
@@ -264,7 +257,7 @@ fn double_click_ends_the_wire_without_an_extra_point() {
 fn continuing_a_wire_takes_its_style() {
     let (mut w, _p) = line_tool("style");
     let thick = put_styled(&mut w, [6000.0, 7000.0], [6100.0, 7000.0], &style("2"));
-    assert!((w.doc.session.as_ref().unwrap().doc(PAGE).unwrap().objects[thick].style.lsize() - 2.0).abs() < 1e-9);
+    assert!((super::testkit::width(&w, PAGE, thick) - 2.0).abs() < 1e-9);
     let n = count(&w);
     // start at the end and keep drawing
     let out = down(&mut w, 6100.0, 7000.0);
@@ -272,27 +265,22 @@ fn continuing_a_wire_takes_its_style() {
     assert_eq!(marks_of(&out, "start"), vec![[6100.0, 7000.0]], "der Anfang der Fortsetzung ist ein Ring");
     assert!(down(&mut w, 6100.0, 7050.0).committed.is_some());
     assert!(down(&mut w, 6150.0, 7050.0).committed.is_some());
-    let doc = w.doc.session.as_ref().unwrap().doc(PAGE).unwrap();
-    for i in n..doc.objects.len() {
-        if doc.objects[i].raw_kind() == "Line" {
-            assert!((doc.objects[i].style.lsize() - 2.0).abs() < 1e-9, "Stück {i} hat den Stil der Leitung");
-        }
+    for (i, _) in super::testkit::lines(&w, PAGE).into_iter().filter(|(i, _)| *i >= n) {
+        assert!((super::testkit::width(&w, PAGE, i) - 2.0).abs() < 1e-9, "Stück {i} hat den Stil der Leitung");
     }
     w.input(ev("cancel", 0.0, 0.0));
     // a start in free space: default style
     let n = count(&w);
     down(&mut w, 6000.0, 7200.0);
     assert!(down(&mut w, 6050.0, 7200.0).committed.is_some());
-    let doc = w.doc.session.as_ref().unwrap().doc(PAGE).unwrap();
-    assert!((doc.objects[n].style.lsize() - 1.0).abs() < 1e-9);
+    assert!((super::testkit::width(&w, PAGE, n) - 1.0).abs() < 1e-9);
     // a branch from the middle of a thick wire takes the style too
     w.input(ev("cancel", 0.0, 0.0));
     let n = count(&w);
     down(&mut w, 6050.0, 7000.0);
     assert!(down(&mut w, 6050.0, 7080.0).committed.is_some());
-    let doc = w.doc.session.as_ref().unwrap().doc(PAGE).unwrap();
-    let branch = (n..doc.objects.len()).find(|i| doc.objects[*i].raw_kind() == "Line").unwrap();
-    assert!((doc.objects[branch].style.lsize() - 2.0).abs() < 1e-9);
+    let branch = super::testkit::lines(&w, PAGE).into_iter().map(|l| l.0).find(|i| *i >= n).unwrap();
+    assert!((super::testkit::width(&w, PAGE, branch) - 2.0).abs() < 1e-9);
 }
 
 /// Hover on a wire: both ends as marks, open or connected; the info says "Leitung, length".
@@ -325,10 +313,9 @@ fn hover_on_a_wire_marks_its_ends() {
 /// Hover on a device: its pins as marks (used or open) like the connection points of the sheet, plus tag and counter.
 #[test]
 fn hover_on_a_device_marks_its_pins() {
-    let (mut w, _p) = open("hover-dev");
+    let (w, _p) = open("hover-dev");
     let mut checked = 0;
     for page in 101..=105 {
-        w.doc.session.as_mut().unwrap().ensure_loaded(page).expect("sheet");
         let m = w.doc.model(page).expect("model");
         let pin_marks = w.doc.pin_marks(page);
         for d in m.devices.iter().filter(|d| d.placement.is_some() && !d.pins.is_empty()) {

@@ -1,10 +1,8 @@
 //! Project data: the attributes of the sidecar and the dialog data „Projektdaten“.
 
-use kxewf::session::Session;
 use kxkxp::file::{AttributeRec, FieldRec};
-use kxsdk::project::sidecar::{default_attributes, sidecar_path, Attribute, KProject, Target, HEADER_NAMES};
+use kxsdk::project::sidecar::{default_attributes, Attribute, Target, HEADER_NAMES};
 use serde::Serialize;
-use std::path::Path;
 
 /// A free form field of the sheet that an attribute can have as its target.
 #[derive(Serialize, Clone, Debug)]
@@ -46,7 +44,7 @@ fn duplicate_targets(attrs: &[Attribute]) -> Vec<String> {
     let mut out = Vec::new();
     for a in attrs {
         if let Target::Field { rect, .. } = &a.target {
-            if seen.iter().any(|r| kxewf::session::same_rect(r, rect)) {
+            if seen.iter().any(|r| kxmodel::form::same_rect(r, rect)) {
                 out.push(format!("„{}“ hat dasselbe Feld wie ein anderes Attribut.", a.label));
             }
             seen.push(*rect);
@@ -72,44 +70,9 @@ pub fn find_attr(attrs: &[Attribute], key: &str) -> Option<usize> {
     attrs.iter().position(|a| a.label.trim().to_lowercase() == want).or_else(|| attrs.iter().position(|a| a.label.trim().to_lowercase().starts_with(&want)))
 }
 
-/// Attributes of the project: those of the sidecar, otherwise the defaults filled from the schema.
-pub fn attributes(s: &Session, kp: Option<&KProject>) -> Vec<Attribute> {
-    match kp {
-        Some(k) => k.attributes.clone(),
-        None => KProject::defaults(s, s.page_nums().first().copied().unwrap_or(0)).attributes,
-    }
-}
-
-/// Project data for the dialog. `schema`: path of the open file; `page`: sheet for the free fields (0 = the first).
-pub fn project_data(s: Option<&Session>, kp: Option<&KProject>, schema: Option<&Path>, page: i64) -> ProjectData {
-    let Some(s) = s else {
-        return ProjectData {
-            is_project: false,
-            sidecar: None,
-            saved: false,
-            header: Default::default(),
-            header_names: header_names(),
-            attributes: vec![],
-            target_texts: vec![],
-            fields: vec![],
-            warnings: vec![],
-        };
-    };
-    let sidecar = schema.map(sidecar_path);
-    let attributes = attributes(s, kp);
-    let page = if page > 0 { page } else { s.page_nums().first().copied().unwrap_or(0) };
-    let fields = field_choices(s.free_fields(page));
-    ProjectData {
-        is_project: s.project().is_some(),
-        saved: sidecar.as_ref().map(|p| p.is_file()).unwrap_or(false),
-        sidecar: sidecar.map(|p| p.display().to_string()),
-        header: s.project_header(),
-        header_names: header_names(),
-        target_texts: attributes.iter().map(|a| a.target.describe()).collect(),
-        warnings: duplicate_targets(&attributes),
-        attributes,
-        fields,
-    }
+/// The project data of a schematic that is no project: nothing to show.
+pub fn no_project_data() -> ProjectData {
+    ProjectData { is_project: false, sidecar: None, saved: false, header: Default::default(), header_names: header_names(), attributes: vec![], target_texts: vec![], fields: vec![], warnings: vec![] }
 }
 
 /// The free fields of a sheet as the dialog offers them.
@@ -176,7 +139,7 @@ pub fn kloxy_attributes(attrs: &[Attribute]) -> Result<([String; 3], Vec<Attribu
 pub fn check_targets(is_project: bool, attrs: &[Attribute]) -> Result<(), String> {
     if !is_project {
         if let Some(a) = attrs.iter().find(|a| matches!(a.target, Target::Header(_))) {
-            return Err(format!("„{}“: den Projektkopf gibt es nur in Projekten (.ewf).", a.label));
+            return Err(format!("„{}“: den Projektkopf gibt es nur in einem Schema, nicht im Einzelblatt.", a.label));
         }
     }
     if let Some(a) = attrs.iter().find(|a| matches!(&a.target, Target::Header(i) if *i >= HEADER_NAMES.len())) {

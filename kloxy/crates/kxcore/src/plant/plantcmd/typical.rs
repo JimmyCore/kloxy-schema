@@ -56,20 +56,12 @@ pub fn typical_list(w: &Workspace) -> TypicalList {
         .collect();
     let page = current_page(w);
     let s = w.doc.store();
-    let named = w.doc.kp.as_ref().map(|k| k.anlagen.keys().cloned().collect::<Vec<_>>()).unwrap_or_default();
-    let mut plants: Vec<String> = w.doc.plant_model().map(|p| p.aggregates.iter().map(|a| a.anl.clone()).chain(named).collect()).unwrap_or_default();
+    let mut plants: Vec<String> = w.doc.plant_model().map(|p| p.aggregates.iter().map(|a| a.anl.clone()).collect()).unwrap_or_default();
     plants.sort();
     plants.dedup();
     let page_anl = s.and_then(|s| sheets::plant_and_place(s, page)).map(|p| plant_key(&p.0)).unwrap_or_default();
     let default_plant = if !page_anl.is_empty() { page_anl } else { plants.first().cloned().unwrap_or_default() };
-    TypicalList {
-        typicals,
-        plants,
-        default_plant,
-        page,
-        page_is_principle: s.is_some_and(|s| s.is_principle(page)),
-        is_project: w.doc.kloxy.is_some() || w.doc.session.as_ref().is_some_and(|s| s.project().is_some()),
-    }
+    TypicalList { typicals, plants, default_plant, page, page_is_principle: s.is_some_and(|s| s.is_principle(page)), is_project: w.doc.kloxy.is_some() }
 }
 
 fn point(v: &str) -> Option<[f64; 2]> {
@@ -78,10 +70,7 @@ fn point(v: &str) -> Option<[f64; 2]> {
 }
 
 pub(crate) fn princ_templates() -> Vec<kxsdk::principle::label::PrincipleTemplate> {
-    kxsdk::standard::company::CompanyProfile::load(&crate::base::settings::company_dir())
-        .and_then(|c| c.princ_templates)
-        .filter(|t| !t.is_empty())
-        .unwrap_or_else(kxsdk::principle::label::starter_templates)
+    Some(crate::base::settings::PRINCIPLE_TEMPLATES.value()).filter(|t| !t.is_empty()).unwrap_or_else(kxsdk::principle::label::starter_templates)
 }
 
 /// `pr.typical`: place a typical on the page (see the module head).

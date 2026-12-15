@@ -24,7 +24,7 @@ const STALE: &str = "Auswahl hat sich geändert";
 
 /// Object from an argument of the UI: the same number it got with the drawing (the id).
 pub(crate) fn obj_of(v: &str) -> Option<ElementId> {
-    v.trim().parse::<u64>().ok().and_then(kxewf::model::from_handle)
+    v.trim().parse::<u64>().ok().and_then(kxmodel::from_handle)
 }
 
 /// Checks the selection signature (`seite=S`, with `with_ids` also `obj=1,2,3`) against the current selection.

@@ -6,7 +6,7 @@ use kxmodel::edit::{Edit, EditError, Schematic};
 use kxmodel::placing::split_tag;
 use std::collections::HashSet;
 
-pub use kxewf::session::designation::{check_register, DesignationIssue, Profile};
+pub use kxmodel::designation::{check_register, DesignationIssue, Profile};
 
 /// Gives every device whose letters differ from `profile` the letters of the profile and its old number, then numbers
 /// the devices per letter anew (two kinds may end on the same letters). Terminals and cables keep their numbers.

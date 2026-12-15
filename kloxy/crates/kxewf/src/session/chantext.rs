@@ -17,7 +17,7 @@ impl Session {
         self.channel_report_with(pot, rule).findings
     }
 
-    /// Channel report with the usual rule (`AksRule::default`), once per state like the nets (`Session::potentials`).
+    /// Channel report with the rule of the session (`Session::aks_rule`), once per state like the nets (`Session::potentials`).
     /// It reads only pages and the project file, whose states the nets already compare.
     pub fn channel_report(&mut self) -> std::io::Result<Arc<ChanReport>> {
         let pot = self.potentials()?;
@@ -26,9 +26,17 @@ impl Session {
                 return Ok(c.clone());
             }
         }
-        let chan = Arc::new(self.channel_report_with(&pot, &AksRule::default()));
+        let chan = Arc::new(self.channel_report_with(&pot, &self.aks_rule));
         self.nets_cache.lock().unwrap_or_else(|e| e.into_inner()).chan = Some((pot, chan.clone()));
         Ok(chan)
+    }
+
+    /// Sets the AKS rule of the session; the channel report of the state is made again when it differs.
+    pub fn set_aks_rule(&mut self, rule: AksRule) {
+        if self.aks_rule != rule {
+            self.aks_rule = rule;
+            self.nets_cache.lock().unwrap_or_else(|e| e.into_inner()).chan = None;
+        }
     }
 
     /// Like [`Session::channel_texts_with`], plus the text of every channel.

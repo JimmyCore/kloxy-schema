@@ -22,7 +22,7 @@ use crate::plant::aggregates::{parse_title, plant_key, scan, Aggregate, Aggregat
 use crate::plant::sheets;
 use crate::sync::SyncStore;
 use kxcatalog::{Catalog, Channel};
-use kxewf::session::datapoints::DataPoint;
+use kxmodel::datapoints::DataPoint;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Severity {
@@ -76,7 +76,7 @@ pub struct WiredPoint {
 /// Wired points from the data point list. Rows whose aggregate is not a column title of the
 /// style `PU001 …` (a sheet title instead) cannot be attributed and are left out.
 pub fn wired_from(points: &[DataPoint]) -> Vec<WiredPoint> {
-    use kxewf::session::datapoints::Channel as C;
+    use kxmodel::IoClass as C;
     points
         .iter()
         .filter_map(|p| {

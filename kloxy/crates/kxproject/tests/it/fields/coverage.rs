@@ -41,6 +41,8 @@ fn one_of_each_kind() -> Vec<Object> {
         Object::Order(Order::default()),
         Object::Document(Document::default()),
         Object::Issue(Issue::default()),
+        Object::ProjectArticle(ProjectArticle::default()),
+        Object::DataPoint(DataPoint::default()),
         Object::AttributeDef(AttributeDef::default()),
     ];
     let kinds: Vec<ObjectKind> = all.iter().map(|o| o.kind()).collect();

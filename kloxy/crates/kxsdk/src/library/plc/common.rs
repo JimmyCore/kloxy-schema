@@ -3,7 +3,7 @@
 use super::*;
 
 pub(super) fn n(v: f64) -> String {
-    kxewf::num::fmt_num(v)
+    kxmodel::num::fmt_num(v)
 }
 
 pub(super) fn field(kind: &str, rect: [f64; 4], size: f64, just: i32) -> FieldSpec {

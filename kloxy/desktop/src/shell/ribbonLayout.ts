@@ -25,7 +25,7 @@ export const MENUS: Record<string, string[]> = {
   "mod.rotate": ["mod.rotate", "mod.rotate.left", "mod.rotate.180", "-", "mod.mirror", "mod.flip", "-", "mod.front", "mod.back"],
   "file.pdf": ["file.pdf", "file.pdf1", "file.dxf", "out.svg", "out.revpdf", "-", "file.tokloxy"],
   "sim.toggle": ["sim.toggle", "sim.area", "sim.reset"],
-  "check.connections": ["check.connections", "-", "check.texts", "check.pipes", "check.attributes", "check.devices", "check.standard.rules"],
+  "check.connections": ["check.connections", "-", "check.texts", "check.pipes", "check.attributes", "check.forms", "check.devices", "check.standard.rules", "check.pipeline.edit"],
   "proj.revisions": ["proj.revisions", "-", "rev.marks", "rev.view", "rev.compare"],
   "view.theme": [...SHEET_THEMES.map((t) => `theme.${t.id}`), "-", "view.theme.more"],
   "view.scheme": SCHEMES.map((s) => `scheme.${s.id}`),
@@ -142,6 +142,7 @@ const blatt: RibbonTab = {
     { label: "Wechseln", items: [{ stack: ["sheet.prev", "sheet.next"] }] },
     { label: "Blatt", items: [{ big: "sheet.refresh" }, { big: "check.connections", menu: true }, { big: "sheet.props" }] },
     { label: "Prüfen", items: [{ big: "sim.toggle", menu: true }, { stack: ["check.standard", "check.designations"] }] },
+    { label: "Formular", items: [{ big: "sheet.form" }, { stack: ["form.open", "form.new", "form.check"] }, { big: "tool.field" }, { stack: ["form.paths", "form.frame", "form.areas"] }] },
   ],
 };
 

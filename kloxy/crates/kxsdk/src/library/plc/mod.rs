@@ -236,6 +236,6 @@ mod tests {
     fn hints_name_the_box_fields() {
         assert!(is_plc_symbol(BOX_ONE) && !is_plc_symbol("SPK001"));
         assert_eq!(hint(PlcRole::Channel, &kxmodel::Field::Text(2)), Some("Funktionstext"));
-        assert_eq!(hint(PlcRole::Channel, &kxewf::model::field_from_kind("sTx4").unwrap()), Some("Adresse"));
+        assert_eq!(hint(PlcRole::Channel, &kxmodel::kindcode::field_from_kind("sTx4").unwrap()), Some("Adresse"));
     }
 }

@@ -6,6 +6,7 @@ use crate::file::{AttributeRec, Levels, LogoRec};
 use crate::map;
 use kxmodel::edit::EditError;
 use kxmodel::{Known, SheetId, SheetKind};
+use std::collections::BTreeMap;
 
 impl Project {
     /// The names of the plants and places.
@@ -26,6 +27,26 @@ impl Project {
     /// Sets the letter profile; returns whether that changed anything.
     pub fn set_tag_profile(&mut self, id: &str) -> bool {
         std::mem::replace(&mut self.folder.data.project.tag_profile, id.to_string()) != id
+    }
+
+    /// The values of the project's own settings, by key.
+    pub fn settings(&self) -> &BTreeMap<String, serde_json::Value> {
+        &self.folder.data.project.settings
+    }
+
+    /// Sets the value of a setting, or takes it away (`None`: the setting follows the level above); returns whether
+    /// that changed anything.
+    pub fn set_setting(&mut self, key: &str, value: Option<serde_json::Value>) -> bool {
+        let settings = &mut self.folder.data.project.settings;
+        match value {
+            Some(v) => settings.insert(key.to_string(), v.clone()) != Some(v),
+            None => settings.remove(key).is_some(),
+        }
+    }
+
+    /// Replaces all settings as they are (what another store holds); returns whether that changed anything.
+    pub fn put_settings(&mut self, settings: BTreeMap<String, serde_json::Value>) -> bool {
+        std::mem::replace(&mut self.folder.data.project.settings, settings.clone()) != settings
     }
 
     /// The three project texts the forms show (project number, name, and addition).
@@ -54,6 +75,29 @@ impl Project {
     pub fn set_attributes(&mut self, attributes: Vec<AttributeRec>) -> bool {
         let new = Some(attributes);
         std::mem::replace(&mut self.folder.data.project.attributes, new.clone()) != new
+    }
+
+    /// What the schematic received from its project file; `None` while it never received any.
+    pub fn received(&self) -> Option<&crate::file::ReceivedRec> {
+        self.folder.data.project.received.as_ref()
+    }
+
+    /// Sets what the schematic received (an empty record takes it away); returns whether that changed anything.
+    pub fn set_received(&mut self, received: crate::file::ReceivedRec) -> bool {
+        let new = Some(received).filter(|r| *r != Default::default());
+        std::mem::replace(&mut self.folder.data.project.received, new.clone()) != new
+    }
+
+    /// The project articles and data points of a schematic that belongs to no project, as the text of a project file;
+    /// empty while it has none.
+    pub fn own_objects(&self) -> &str {
+        &self.folder.data.objects
+    }
+
+    /// Sets the own objects (an empty text takes them away); returns whether that changed anything.
+    pub fn set_own_objects(&mut self, text: String) -> bool {
+        let new = if text.trim().is_empty() { String::new() } else { text };
+        std::mem::replace(&mut self.folder.data.objects, new.clone()) != new
     }
 
     /// The PLC record of the project; `None` while it has none.

@@ -5,8 +5,8 @@ status: accepted
 
 ## Context
 
-KXA-3e (lists and work fields drawn from the project data) overlaps with LIST-7 in [lists](../plans/lists.md) and
-FORM-1 in [forms](../plans/forms.md). On kloxy, `eval.list` with a table sheet, the terminal plan (`term.plan`) and
+KXA-3e (lists and work fields drawn from the project data) overlaps with LIST-7 in [lists](../archive/lists.md) and
+FORM-1 in [forms](../archive/forms.md). On kloxy, `eval.list` with a table sheet, the terminal plan (`term.plan`) and
 `sheet.refresh` of list sheets wait for it; `sheet.refresh` on kloxy reports 0 lists.
 
 ## Options

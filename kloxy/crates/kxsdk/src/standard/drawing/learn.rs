@@ -1,31 +1,20 @@
 //! Deriving a standard from existing schematics.
 
 use super::config::{texts_by_kind, Standard, TEXT_KINDS};
-use kxewf::doc::Doc;
-use kxewf::session::Session;
 use kxmodel::Sheet;
 use std::collections::BTreeMap;
 
-/// Takes the values that occur most often in a (good) schematic: text sizes,
-/// fonts and bold per text kind, line width of the wires. The switches of the rules stay.
-pub fn learn(base: &Standard, s: &Session) -> Standard {
-    let mut out = learn_pages(base, s, None);
+/// [`learn`] over the models of the sheets (with whether each is a principle diagram), from either store.
+pub fn learn_models(base: &Standard, sheets: &[(std::sync::Arc<Sheet>, bool)]) -> Standard {
+    let mut out = learn_sheets(base, sheets);
     // sheet layout: at which height rails, protection, terminals, cables and field devices sit (from two circuit sheets)
-    let docs: Vec<&Doc> = s.page_list().iter().filter_map(|(n, _)| s.doc(*n)).collect();
-    let layout = crate::standard::sheet_layout::learn_docs(&docs, None, 200);
+    let models: Vec<&Sheet> = sheets.iter().map(|(m, _)| &**m).collect();
+    let layout = crate::standard::sheet_layout::learn_sheets(&models, None, 200);
     if layout.sheets >= 2 {
         out.bands = layout.bands();
         out.layout = Some(layout);
     }
     out
-}
-
-/// Like [`learn`], but only text styles and line width, and only from the pages `pages` (`None`: all loaded). For
-/// "do it as on page 130": the model is a page, not the whole schematic.
-pub fn learn_pages(base: &Standard, s: &Session, pages: Option<&[i64]>) -> Standard {
-    let sheets: Vec<(std::sync::Arc<Sheet>, bool)> =
-        s.page_list().into_iter().filter(|(n, _)| pages.is_none_or(|p| p.contains(n))).filter_map(|(n, _)| Some((s.doc(n).and(s.model(n))?, s.is_principle_sheet(n)))).collect();
-    learn_sheets(base, &sheets)
 }
 
 /// The text styles and the line width the sheets have most often (a principle diagram has no wires): the rules of

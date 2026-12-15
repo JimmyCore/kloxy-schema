@@ -2,6 +2,7 @@
 
 use super::paths::{company_symbols_dir, is_own_library};
 use kxewf::library::{Library, SymbolFile};
+use kxmodel::symbol::SymbolDefinition;
 use kxsdk::symbols::find::Prepared;
 use kxsdk::symbols::groups::{Einordnung, Entry};
 use kxsdk::symbols::libs::{self, Arranged, Lib, LibPref};
@@ -18,6 +19,8 @@ pub struct SymbolBook {
     pub(crate) libs: Vec<Library>,
     pub(crate) index: Option<Rc<Vec<SymInfo>>>,
     pub(crate) cache: HashMap<PathBuf, Option<Rc<SymbolFile>>>,
+    /// the definitions of the symbol files read, by path
+    pub(crate) defs: HashMap<PathBuf, Option<Rc<SymbolDefinition>>>,
     /// last placed symbol ids, newest first
     pub(super) recent: Vec<String>,
     /// company standard's choice per role (`Standard::symbol_roles`), read on first use
@@ -82,6 +85,16 @@ impl SymbolBook {
         self.cache.entry(path.to_path_buf()).or_insert_with(|| SymbolFile::load(path).ok().map(Rc::new)).clone()
     }
 
+    /// The definition of the symbol file at `path`; `None` when it cannot be read or the model has no place for a part.
+    pub fn definition(&mut self, path: &Path) -> Option<Rc<SymbolDefinition>> {
+        if let Some(d) = self.defs.get(path) {
+            return d.clone();
+        }
+        let made = self.symbol(path).and_then(|f| kxadapter::ewf::definition_of(&f).ok()).map(Rc::new);
+        self.defs.insert(path.to_path_buf(), made.clone());
+        made
+    }
+
     pub fn find(&mut self, id: &str) -> Option<SymInfo> {
         self.index().iter().find(|s| s.id.eq_ignore_ascii_case(id)).cloned()
     }
@@ -102,18 +115,20 @@ impl SymbolBook {
         *uses.entry(key.clone()).or_default() += 1;
         let n = uses[&key];
         if crate::base::settings::started() {
-            let _ = crate::base::settings::record(&serde_json::json!({ "symbols": { "uses": { key: n } } }));
+            let mut all = crate::base::settings::SYMBOLS_USES.value();
+            all.insert(key, n);
+            let _ = crate::base::settings::SYMBOLS_USES.record(all);
         }
     }
 
     pub(super) fn uses_mut(&mut self) -> &mut HashMap<String, u32> {
-        self.uses.get_or_insert_with(|| crate::base::settings::with(|s| s.symbols.uses.iter().map(|(k, v)| (k.to_uppercase(), *v)).collect()))
+        self.uses.get_or_insert_with(|| crate::base::settings::SYMBOLS_USES.value().into_iter().map(|(k, v)| (k.to_uppercase(), v)).collect())
     }
 
     /// Setting of the libraries: order, name and on/off per library, and whether foreign symbols with an own version are
     /// offered. Set (`set_library_prefs`) or from the settings.
     pub fn library_prefs(&self) -> (Vec<LibPref>, bool) {
-        self.lib_prefs.clone().unwrap_or_else(|| crate::base::settings::with(|s| (s.symbols.libraries.clone(), s.symbols.show_duplicates)))
+        self.lib_prefs.clone().unwrap_or_else(|| (crate::base::settings::SYMBOLS_LIBRARIES.value(), crate::base::settings::SYMBOLS_SHOW_DUPLICATES.value()))
     }
 
     /// Sets the library setting for this session (after saving into the settings, in tests).

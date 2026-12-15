@@ -70,6 +70,16 @@ impl<S: Schematic + ?Sized> Ctx<'_, S> {
         }
     }
 
+    /// A graphic with the pose it had in the drawing.
+    fn graphic(&mut self, name: &str, at: P, turn: u8, mirror: bool) {
+        let Some(symbol) = self.symbols.get(name).cloned() else {
+            self.out.left_out.push(format!("Symbol „{name}“ ohne Zeichnung"));
+            return;
+        };
+        let turn: Vec<Turn> = mirror.then_some(Turn::MirrorX).into_iter().chain((0..turn % 4).map(|_| Turn::Left)).collect();
+        self.apply(Edit::Place { sheet: self.sheet, symbol, at: shifted(at, self.by), tag: None, turn, splice: Splice::default() });
+    }
+
     fn device(&mut self, d: &Device) {
         let Some(rec) = d.placement.and_then(|p| self.drawing.placements.iter().find(|r| r.id == p)) else {
             self.out.left_out.push("Gerät ohne Eintrag in der Geräteliste".into());
@@ -199,6 +209,7 @@ pub fn place_drawing<S: Schematic + ?Sized>(s: &mut S, sheet: SheetId, drawing: 
                 }
             }
             Item::Device(d) => c.device(d),
+            Item::Graphic { symbol, at, turn, mirror, .. } => c.graphic(symbol, *at, *turn, *mirror),
             Item::Wire { .. } => {}
             Item::DeviceText { .. } => c.out.left_out.push("Text eines Geräts ausserhalb seiner Gruppe".into()),
             Item::Form { .. } | Item::Table { .. } | Item::Other { .. } => c.out.left_out.push("Formular, Liste oder Element ohne Typ".into()),

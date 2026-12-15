@@ -39,16 +39,6 @@ pub(crate) fn ensure_symbols(w: &mut Workspace) -> Result<(), String> {
     Ok(())
 }
 
-/// After saving: if it renumbered the symbols, the jumpers and settings kept in the project file point to their
-/// symbol again.
-pub(crate) fn follow_renumbering(w: &mut Workspace) {
-    let Some(map) = w.doc.session.as_mut().and_then(|s| s.sym_renumbered.take()) else { return };
-    let Some(kp) = w.doc.kp.as_mut() else { return };
-    if kxplant::plc::follow::renumber(&mut kp.plc, &map) {
-        crate::plant::io::kp_changed(w);
-    }
-}
-
 /// `plc.card`: an I/O card gets its card page, a CPU or holder hangs on the pointer.
 pub fn card(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     nat::card_or_cpu(w, arg)
@@ -91,7 +81,7 @@ pub(crate) fn pick_box_at(w: &mut Workspace, ev: &crate::draw::tools::InputEv) -
         // on a line or text of the box, else anywhere in its frame (one clicks into the middle)
         let inside = || {
             items.iter().find_map(|it| match (&it.prim, it.obj) {
-                (kxewf::draw::Prim::Path { pts, closed: true, .. }, Some(o)) if pts.len() >= 3 => {
+                (kxmodel::draw::Prim::Path { pts, closed: true, .. }, Some(o)) if pts.len() >= 3 => {
                     let (x0, x1) = pts.iter().fold((f64::MAX, f64::MIN), |a, p| (a.0.min(p[0]), a.1.max(p[0])));
                     let (y0, y1) = pts.iter().fold((f64::MAX, f64::MIN), |a, p| (a.0.min(p[1]), a.1.max(p[1])));
                     let on = (x0..=x1).contains(&ev.x) && (y0..=y1).contains(&ev.y);
@@ -159,23 +149,7 @@ pub fn place(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     }
 }
 
-/// After the click of [`place`]: the new box is linked with its channel row. Returns the message.
-pub(crate) fn box_placed(w: &mut Workspace, page: i64, range: &[ElementId], b: &PlcBind) -> String {
-    let cat = plc_catalog();
-    let (slot, ch) = (b.slot, b.channel.clone());
-    let Some(d) = derived(w, &cat) else { return String::new() };
-    let Some(&row) = d.rows.get(&(b.station, slot, ch.clone())) else { return format!("Kanalzeile {ch} gibt es nicht mehr.") };
-    let Some(bx) = w.doc.model(page).and_then(|m| m.placement_of(range.iter().copied())) else { return String::new() };
-    let plan = crate::plant::plc::plan(w, &d, None, &[]);
-    // the click's own step is open: the link belongs to it
-    let r = crate::plant::plc::run_nested(w, page, &plan, &[], |s, _| kxplant::plc::draw::relink(s, bx, Some(row), None));
-    match r {
-        Ok(_) => format!("Box mit {} {ch} verknüpft.", d.proj.station(b.station).map(|st| st.module_tag(slot)).unwrap_or_default()),
-        Err(e) => format!("Box nicht verknüpft: {e}"),
-    }
-}
-
-/// The click of [`place`] on a store that places through operations: `place` puts the box, which is linked with its
+/// The click of [`place`]: `place` puts the box, which is linked with its
 /// channel row in the same step. Gives the new elements and what to say.
 pub(crate) fn place_box(
     w: &mut Workspace,
@@ -201,7 +175,6 @@ pub(crate) fn place_box(
 /// Selects a placed symbol and jumps to it.
 fn go_to(w: &mut Workspace, sym: kxmodel::PlacementId) -> CommandOut {
     let Some(page) = w.doc.devices().placement(sym).map(|p| p.page) else { return out(w, false, "Symbol nicht gefunden.", vec![]) };
-    let _ = w.doc.session.as_mut().map(|s| s.ensure_loaded(page));
     let Some(m) = w.doc.model(page) else { return out(w, false, "Symbol nicht gefunden.", vec![]) };
     let Some(dev) = m.placement(sym) else { return out(w, false, "Symbol nicht gefunden.", vec![]) };
     let sel = dev.members.clone();
@@ -228,14 +201,14 @@ pub fn refresh(w: &mut Workspace, _arg: Option<&str>) -> CommandOut {
     }
     let cat = plc_catalog();
     let Some(d) = derived(w, &cat) else { return out(w, false, "Kein Schema geöffnet.", vec![]) };
-    let slot_ref = w.doc.book.find(ps::SLOT_REF).map(|e| e.path.clone()).and_then(|p| w.doc.book.symbol(&p));
+    let slot_ref = w.doc.book.find(ps::SLOT_REF).map(|e| e.path.clone()).and_then(|p| w.doc.book.definition(&p));
     let plan = crate::plant::plc::plan(w, &d, None, &[]);
     let page = w.doc.page_nums().first().copied().unwrap_or(1);
     let done = crate::plant::plc::run(w, page, &plan, &[], |s, plan| {
         let now = plan.derive(s);
         let refs = kxplant::plc::ewf::sync_slot_refs(s, &plan.cat, &now, slot_ref.as_deref());
         // nothing to follow: the step goes again
-        if refs == 0 && plan.stale.is_empty() {
+        if refs == 0 {
             return Err(NOTHING.to_string());
         }
         Ok(refs)
@@ -245,23 +218,8 @@ pub fn refresh(w: &mut Workspace, _arg: Option<&str>) -> CommandOut {
         Err(e) if e == NOTHING => return out(w, true, "SPS aktuell.", vec![]),
         Err(e) => return out(w, false, e, vec![]),
     };
-    let n = plan.shown.get();
-    let msg = match (n, refs) {
-        (n, 0) => format!("{n} Texte nachgeführt."),
-        (0, r) => format!("{r} Kartenverweise nachgeführt."),
-        (n, r) => format!("{n} Texte und {r} Kartenverweise nachgeführt."),
-    };
-    out(w, true, msg, vec![])
+    out(w, true, format!("{refs} Kartenverweise nachgeführt."), vec![])
 }
 
 /// What a step answers when it found nothing to do.
 const NOTHING: &str = "nichts zu tun";
-
-/// Loads principle pages (by title or choice) so that the principle follow-up sees them. Loads each only once.
-pub fn load_principle(w: &mut Workspace) {
-    let Some(s) = w.doc.session.as_mut() else { return };
-    let want: Vec<i64> = s.page_list().iter().map(|p| p.0).filter(|n| s.doc(*n).is_none() && s.is_principle_sheet(*n)).collect();
-    for n in want {
-        let _ = s.ensure_loaded(n);
-    }
-}

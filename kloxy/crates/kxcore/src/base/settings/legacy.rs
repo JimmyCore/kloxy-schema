@@ -127,7 +127,7 @@ impl From<OldV2> for Settings {
         s.ui.paper = o.sheet.paper.min(2);
         s.ui.scroll = if o.sheet.scroll_mode == OldScroll::Page { "seite".into() } else { "fliessend".into() };
         s.sheet.grid = o.sheet.grid;
-        s.sheet.grid_style = GRID_STYLES.get(o.sheet.grid_style as usize).copied().unwrap_or("punkte").to_string();
+        s.sheet.grid_style = ["punkte", "kreuze", "linien"].get(o.sheet.grid_style as usize).copied().unwrap_or("punkte").to_string();
         s.sheet.pin_snap = !o.sheet.pin_snap_off;
         s.sheet.auto_dots = !o.sheet.auto_dot_off;
         s.sheet.show_paths = o.sheet.show_paths;

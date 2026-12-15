@@ -7,6 +7,7 @@ mod breaks;
 mod cabinet;
 mod cables;
 mod channel;
+mod checks;
 mod clip;
 mod cores;
 mod follow;
@@ -26,7 +27,7 @@ mod turn;
 pub use book::{FormReader, MadeSheet};
 pub use breaks::Refreshed;
 pub use clip::{Clip, Pasted};
-pub use place::{Made, SymbolReader, Written};
+pub use place::{Made, MadeGraphic, SymbolReader, Written};
 
 use crate::file::{self, Item, Part, SheetFile};
 use crate::{map, model, Folder};
@@ -52,6 +53,8 @@ pub struct Project {
     forms: Option<Arc<dyn FormReader>>,
     /// how a terminal placed between two of its strip is numbered (a company rule)
     pub terminal_insert: TerminalInsert,
+    /// values of the project file the data fields of the forms show; `None`: they keep their text
+    pub field_data: Option<Arc<kxmodel::form::FieldData>>,
 }
 
 /// What an operation may change beside the sheet: the register of devices and cables, the definitions of the symbols in
@@ -159,7 +162,7 @@ struct Context<'a> {
 }
 
 fn refused(what: &str) -> EditError {
-    EditError::Refused(format!("{what} kann ein kloxy-Schema noch nicht."))
+    EditError::Refused(format!("{what} kann ein KXS-Schema noch nicht."))
 }
 
 /// Every link to a deleted placement goes with it.
@@ -219,7 +222,7 @@ fn outline(f: &Figure) -> Option<file::Rect> {
 }
 
 /// The box of `r` and the point `p`.
-fn bbox_union(r: file::Rect, p: P) -> file::Rect {
+pub(crate) fn bbox_union(r: file::Rect, p: P) -> file::Rect {
     [r[0].min(p[0]), r[1].min(p[1]), r[2].max(p[0]), r[3].max(p[1])]
 }
 
@@ -307,6 +310,10 @@ fn shift_item(i: &mut Item, by: P) {
             shift_rect(outline, by);
         }
         Item::Junction { at, .. } => shift(at, by),
+        Item::Graphic { at, frame, .. } => {
+            shift(at, by);
+            shift_rect(frame, by);
+        }
         Item::Text { at, area, .. } => {
             shift(at, by);
             shift_rect(area, by);
@@ -380,7 +387,7 @@ fn ids_of(i: &Item) -> Vec<u32> {
 /// Is the element locked with the form?
 fn locked(i: &Item) -> bool {
     match i {
-        Item::Form { .. } => true,
+        Item::Form { part, .. } => part.is_some(),
         Item::Table { locked, .. } => *locked,
         Item::Device(d) => d.locked,
         _ => false,
@@ -476,7 +483,7 @@ fn restyle_item(i: &mut Item, look: &Look) {
             restyle_text(t, look);
         }
         Item::Device(d) => d.parts.iter_mut().for_each(|p| restyle_part(p, look)),
-        Item::Junction { .. } | Item::Form { .. } | Item::Table { .. } | Item::Other { .. } => {}
+        Item::Junction { .. } | Item::Graphic { .. } | Item::Form { .. } | Item::Table { .. } | Item::Other { .. } => {}
     }
 }
 
@@ -497,7 +504,23 @@ impl Project {
     }
 
     pub fn new(folder: Folder) -> Project {
-        Project { folder, models: Mutex::new(HashMap::new()), router: None, symbols: None, forms: None, terminal_insert: TerminalInsert::default() }
+        Project { folder, models: Mutex::new(HashMap::new()), router: None, symbols: None, forms: None, terminal_insert: TerminalInsert::default(), field_data: None }
+    }
+
+    /// A copy for a worker thread to read from: the sheets are shared (the copy and the original copy a sheet when one of
+    /// them changes it), so are the models drawn so far, the router, the readers and the project values. Not for
+    /// changing or saving.
+    pub fn read_view(&self) -> Project {
+        let models = self.models.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        Project {
+            folder: self.folder.read_view(),
+            models: Mutex::new(models),
+            router: self.router.clone(),
+            symbols: self.symbols.clone(),
+            forms: self.forms.clone(),
+            terminal_insert: self.terminal_insert,
+            field_data: self.field_data.clone(),
+        }
     }
 
     /// Plugs in the router for wires that follow a move.
@@ -517,8 +540,8 @@ impl Project {
         let f = self.folder.loaded(id.as_u32())?;
         let defs: HashMap<&str, &file::SymbolRec> = self.folder.data.symbols.iter().map(|s| (s.name.as_str(), s)).collect();
         let reader = self.symbols.as_deref();
-        let symbol = |d: &file::Device| match (reader, defs.get(d.symbol.as_str()).and_then(|s| s.definition())) {
-            (Some(r), Some(def)) => r.drawing(&def, d.at, d.turn, d.mirror),
+        let symbol = |name: &str, at: P, turn: u8, mirror: bool| match (reader, defs.get(name).and_then(|s| s.definition())) {
+            (Some(r), Some(def)) => r.drawing(&def, at, turn, mirror),
             _ => Vec::new(),
         };
         let kept = f.head.form.as_ref().and_then(|n| self.folder.data.forms.iter().find(|r| &r.name == n)).and_then(file::FormRec::definition);
@@ -759,7 +782,22 @@ impl Project {
             }
             Edit::SetNumberedText { device, number, text, .. } => text::set_numbered_text(f, reg, model.ok_or(EditError::NoSheet(edit.sheet()))?, *device, *number, text),
             Edit::SetLock { ids, on, .. } => lock::set_lock(f, ids, *on),
+            Edit::AddFormField { key, rect, size, .. } => {
+                let (form, outline, look) = (file::FormKind::Field(key.code()), Some(*rect), Some(text_look(*size)));
+                add(f, |id| Item::Form { id, form, part: None, text: None, outline, look });
+                Ok(())
+            }
+            Edit::SetPathGrid { first, count, .. } => forms::set_path_grid(f, *first, *count),
+            Edit::FieldKey { field, key, .. } => match f.items.iter_mut().find(|i| i.id() == field.as_u32()) {
+                Some(Item::Form { form: file::FormKind::Field(k), .. }) => {
+                    *k = key.code();
+                    Ok(())
+                }
+                Some(_) => Err(EditError::WrongElement(*field, "kein Feld des Formulars")),
+                None => Err(EditError::NoElement(*field)),
+            },
             Edit::SetCore { conductor, core, .. } => cores::set_core(f, reg, model.ok_or(EditError::NoSheet(edit.sheet()))?, *conductor, core.as_ref()),
+            Edit::SetConductorColor { conductor, color, .. } => cores::set_conductor_color(f, model.ok_or(EditError::NoSheet(edit.sheet()))?, *conductor, *color),
             Edit::LinkChannel { view, row, .. } => channel::link(reg, model.ok_or(EditError::NoSheet(edit.sheet()))?, *view, *row),
             Edit::SeatChannel { row, card, address, pins, .. } => channel::seat(reg, model.ok_or(EditError::NoSheet(edit.sheet()))?, *row, *card, address, pins),
             #[allow(unreachable_patterns)]
@@ -902,7 +940,8 @@ impl Store for Project {
             | Edit::SetNumberedText { .. }
             | Edit::LinkChannel { .. }
             | Edit::SeatChannel { .. }
-            | Edit::SetCore { .. } => true,
+            | Edit::SetCore { .. }
+            | Edit::SetConductorColor { .. } => true,
             Edit::Move { wires, .. } | Edit::MoveParts { wires, .. } => follows(wires),
             _ => placing,
         };

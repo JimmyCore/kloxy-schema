@@ -20,3 +20,15 @@ fn pdf_and_dxf_export_write_files() {
     assert!(std::fs::metadata(&dxf).unwrap().len() > 100);
     assert_eq!(w.doc.default_output_name(Some(102), "pdf"), "Mehrzweckhalle_Nord_Blatt_102.pdf");
 }
+
+#[test]
+fn the_references_of_a_kloxy_schematic_are_links_in_its_pdf() {
+    let _einst = kxcore::settings::SettingsHere::enter();
+    let p = kxtest::Projekt::mehrzweckhalle("pdf-links");
+    let mut w = Workspace::open(p.path());
+    assert!(w.doc.is_open() && w.doc.kloxy.is_some(), "{:?}", w.doc.error);
+    let nums = w.doc.page_nums();
+    let bytes = w.doc.pdf_bytes(&nums).unwrap();
+    let links = bytes.windows(5).filter(|x| *x == b"/Link").count();
+    assert!(links > 0, "the sample has references");
+}

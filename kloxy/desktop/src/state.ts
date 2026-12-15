@@ -2,7 +2,7 @@
 // damit nur die Teile neu zeichnen, deren Werte sich ändern.
 
 import { useSyncExternalStore } from "react";
-import type { AiSnapshot, FieldDevice, Flags, IoRow, NavInfo, PageInfo, Problem, ToolId } from "./ipc";
+import type { AiSnapshot, CheckState, FieldDevice, Flags, IoRow, NavInfo, PageInfo, Problem, ToolId } from "./ipc";
 import type { SheetController } from "./sheet";
 import { readLayoutObject, writeLayoutObject } from "./dock/store";
 
@@ -52,9 +52,13 @@ export interface UiState {
   /** Symbol-Wähler offen */
   picker: boolean;
   /** offener Dialog: "" = keiner */
-  dialog: "" | "access" | "template-save" | "page-new" | "page-move" | "page-remove" | "page-insert" | "project-new" | "text-new" | "text-edit" | "unsaved" | "choose" | "form";
+  dialog: "" | "access" | "template-save" | "page-new" | "page-move" | "page-remove" | "page-insert" | "project-new" | "text-new" | "text-edit" | "unsaved" | "choose" | "form" | "gate" | "page-form" | "field-new" | "form-new" | "form-paths" | "form-areas";
   /** Text, der gerade geändert wird (Objektnummer und alter Text) */
   editText: { idx: number; text: string } | null;
+  /** das rote Prüftor, das eine Begründung verlangt: was es sagt und wie es mit der Begründung weitergeht */
+  gate: { message: string; again: (reason: string) => Promise<void> } | null;
+  /** Ergebnis des letzten Prüflaufs */
+  check: CheckState | null;
   /** Blatt, auf das sich der Dialog bezieht */
   dialogPage: number;
   /** Auswahldialog (Paket, Netz, Makro, Tauschen) */
@@ -128,6 +132,8 @@ const initial: UiState = {
   form: null,
   panel: null,
   editText: null,
+  gate: null,
+  check: null,
   ai: null,
   agent: 1,
   aiTask: null,
@@ -198,7 +204,7 @@ export function useUi<T>(select: (s: UiState) => T): T {
 export function applyFlags(f: Flags | null | undefined) {
   if (!f) return;
   for (const c of view.all) c.setShowGrid(f.show_grid);
-  store.set({ dirty: f.dirty, canUndo: f.can_undo, canRedo: f.can_redo, gridSnap: f.grid_snap, track: f.track, showGrid: f.show_grid, lineMode: f.line_mode, tool: f.tool, selectionUnits: f.sel_units, tagRule: f.tag_rule, tagPattern: f.tag_pattern });
+  store.set({ dirty: f.dirty, canUndo: f.can_undo, canRedo: f.can_redo, gridSnap: f.grid_snap, track: f.track, showGrid: f.show_grid, lineMode: f.line_mode, tool: f.tool, selectionUnits: f.sel_units, tagRule: f.tag_rule, tagPattern: f.tag_pattern, check: f.check ?? null });
 }
 
 /**

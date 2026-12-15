@@ -123,19 +123,19 @@ pub fn article_export(path: String, ids: Vec<String>, dir: Option<String>) -> Re
 
 #[tauri::command]
 pub async fn article_take_project(core: State<'_, CoreHandle>, dir: Option<String>) -> Result<usize, String> {
-    core.call_r(move |c| articles::article_take_project(c.doc.session.as_ref().ok_or(kxdocs::evaluations::NOT_A_PROJECT)?, &src_of(&dir).paths())).await
+    core.call_r(move |c| c.doc.take_project_articles(&src_of(&dir))).await
 }
 
 /// What deleting would do to the articles (used in the open project: discontinue instead of delete).
 #[tauri::command]
 pub async fn article_delete_check(core: State<'_, CoreHandle>, ids: Vec<String>, dir: Option<String>) -> Result<Vec<DeleteRow>, String> {
-    core.call_r(move |c| articles::article_delete_check(c.doc.session.as_ref(), &src_of(&dir).paths(), &ids)).await
+    core.call_r(move |c| articles::article_delete_check_used(&c.doc.used_article_types(&src_of(&dir)), &src_of(&dir).paths(), &ids)).await
 }
 
 /// Deletes catalog articles (those used in the open project are discontinued).
 #[tauri::command]
 pub async fn article_delete(core: State<'_, CoreHandle>, ids: Vec<String>, dir: Option<String>) -> Result<DeleteOut, String> {
-    core.call_r(move |c| articles::article_delete(c.doc.session.as_ref(), &src_of(&dir).paths(), &ids)).await
+    core.call_r(move |c| articles::article_delete_used(&c.doc.used_article_types(&src_of(&dir)), &src_of(&dir).paths(), &ids)).await
 }
 
 // ---------------------------------------------------------------- device: type, article, auxiliary contact

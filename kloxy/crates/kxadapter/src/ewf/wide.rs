@@ -3,12 +3,15 @@
 //! file of the EWF project (or a picture on its pages); the rest lives in the sidecar `<name>.kx.json`, the on or off of
 //! the path rule also in the header of the main file.
 
+use super::companions::schema_path;
 use kxewf::session::{canonical_png, Logo, Session, TextLogo};
-use kxkxp::file::{AttributeRec, FieldRec, Levels, LogoRec, PathTags};
+use kxkxp::file::{AttributeRec, FieldRec, Levels, LogoRec, PathTags, ReceivedFact, ReceivedRec, ReceivedValue};
 use kxkxp::store::Project;
 use kxmodel::edit::{Book, EditError};
+use kxmodel::pipeline::CheckHistory;
 use kxmodel::{DeviceId, Devices, PlacementId};
-use kxsdk::project::sidecar::{default_attributes, schema_path, sidecar_path, Attribute, KProject, Target};
+use kxsdk::project::sidecar::{default_attributes, sidecar_path, Attribute, KProject, Target};
+use kxsdk::project::solution::{Fact, Received};
 use kxsdk::sync::{IdMap, Refusal};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
@@ -29,6 +32,31 @@ pub fn logo_of(r: &LogoRec) -> Option<Logo> {
         LogoRec::Picture { png } => Logo::Picture(canonical_png(&LogoRec::bytes_of(png)).ok()?),
         LogoRec::Drawing { ewf } => Logo::Drawing(kxewf::raw::Record::from_bytes(&LogoRec::bytes_of(ewf))?),
     })
+}
+
+/// What the sidecar says its schematic received from its project; `None` when it received nothing.
+pub fn received_rec(kp: &KProject) -> Option<ReceivedRec> {
+    let fact = |f: &Fact| match f {
+        Fact::Attribute(l) => ReceivedFact::Attribute(l.clone()),
+        Fact::PlantName(c) => ReceivedFact::PlantName(c.clone()),
+        Fact::PlantFunction(c) => ReceivedFact::PlantFunction(c.clone()),
+        Fact::PlaceWithin(c) => ReceivedFact::PlaceWithin(c.clone()),
+    };
+    let r = &kp.received;
+    (!r.is_empty()).then(|| ReceivedRec { stamp: r.stamp.clone(), values: r.values.iter().map(|(f, v)| ReceivedValue { fact: fact(f), value: v.clone() }).collect() })
+}
+
+/// What a schematic received from its project, as the sidecar keeps it.
+pub fn received_of(rec: Option<&ReceivedRec>) -> Received {
+    let fact = |f: &ReceivedFact| match f {
+        ReceivedFact::Attribute(l) => Fact::Attribute(l.clone()),
+        ReceivedFact::PlantName(c) => Fact::PlantName(c.clone()),
+        ReceivedFact::PlantFunction(c) => Fact::PlantFunction(c.clone()),
+        ReceivedFact::PlaceWithin(c) => Fact::PlaceWithin(c.clone()),
+    };
+    let mut values: Vec<(Fact, String)> = rec.map(|r| r.values.iter().map(|v| (fact(&v.fact), v.value.clone())).collect()).unwrap_or_default();
+    values.sort();
+    Received { stamp: rec.map(|r| r.stamp.clone()).unwrap_or_default(), values }
 }
 
 /// The attributes of the sidecar that are not one of the three project texts.
@@ -111,6 +139,7 @@ pub(crate) fn with_plc_data(sidecar: Option<SidecarWrite>, data: &kxkxp::file::P
 fn plc_write(sidecar: Option<SidecarWrite>, s: &Session, rec: kxmodel::PlcRecord, want: Vec<(DeviceId, DeviceId, String)>) -> Option<SidecarWrite> {
     let (path, existing) = sidecar_of(s)?;
     let mode = sidecar.as_ref().and_then(|w| w.mode);
+    let header = sidecar.as_ref().and_then(|w| w.header.clone());
     let mut kp = match &sidecar {
         Some(SidecarWrite { kp: Some(kp), .. }) => kp.clone(),
         _ => existing.clone().unwrap_or_else(|| blank_sidecar(&path)),
@@ -121,7 +150,7 @@ fn plc_write(sidecar: Option<SidecarWrite>, s: &Session, rec: kxmodel::PlcRecord
         kp.set_seat(*card, Some((*carrier, slot)));
     }
     let write = existing.as_ref() != Some(&kp) && !(existing.is_none() && kp == blank_sidecar(&path));
-    (write || mode.is_some()).then(|| SidecarWrite { path, kp: write.then_some(kp), mode })
+    (write || mode.is_some() || header.is_some()).then(|| SidecarWrite { path, kp: write.then_some(kp), mode, header })
 }
 
 fn blank_sidecar(path: &std::path::Path) -> KProject {
@@ -150,6 +179,8 @@ pub struct WidePrints {
     #[serde(default)]
     pub levels: String,
     #[serde(default)]
+    pub received: String,
+    #[serde(default)]
     pub profile: String,
     #[serde(default)]
     pub path: String,
@@ -157,6 +188,13 @@ pub struct WidePrints {
     pub plc: String,
     #[serde(default)]
     pub tables: String,
+    #[serde(default)]
+    pub settings: String,
+    #[serde(default)]
+    pub header: String,
+    pub checks: String,
+    #[serde(default)]
+    pub objects: String,
 }
 
 fn print_of(bytes: &[u8]) -> String {
@@ -184,10 +222,15 @@ impl WidePrints {
             attributes: attributes_print(project.attributes()),
             logo: logo_print(project.logo().and_then(logo_of).as_ref()),
             levels: print_json(project.levels()),
+            received: print_json(&project.received()),
             profile: print_json(&project.tag_profile()),
             path: print_json(&project.path_settings()),
             plc: print_json(&twin_plc(project)),
             tables: print_json(&twin_tables(project)),
+            settings: print_json(project.settings()),
+            header: print_json(&project.header()),
+            checks: print_json(project.checks()),
+            objects: print_of(project.own_objects().as_bytes()),
         }
     }
 }
@@ -212,6 +255,11 @@ fn ewf_tables(s: &Session) -> std::collections::BTreeMap<String, Vec<i64>> {
     kp.map(|kp| kp.table_pages.into_iter().map(|(k, v)| (k, v.into_iter().filter(|n| pages.contains(n)).collect::<Vec<i64>>())).filter(|(_, v)| !v.is_empty()).collect()).unwrap_or_default()
 }
 
+/// What the sidecar says its schematic received from its project.
+pub(crate) fn ewf_received(s: &Session) -> Option<ReceivedRec> {
+    sidecar_of(s).and_then(|(_, kp)| kp).and_then(|kp| received_rec(&kp))
+}
+
 /// The names of plants and places the sidecar keeps.
 pub(crate) fn ewf_levels(s: &Session) -> Levels {
     sidecar_of(s).and_then(|(_, kp)| kp).map(|kp| levels_rec(&kp)).unwrap_or_default()
@@ -220,6 +268,55 @@ pub(crate) fn ewf_levels(s: &Session) -> Levels {
 /// The names the sidecar keeps for plants and places.
 pub(crate) fn levels_rec(kp: &KProject) -> Levels {
     Levels { plant_names: kp.anlagen.clone(), plant_functions: kp.functions.clone(), place_parents: kp.locations.clone() }
+}
+
+/// The values of the project's own settings the sidecar keeps.
+pub(crate) fn ewf_settings(s: &Session) -> std::collections::BTreeMap<String, serde_json::Value> {
+    sidecar_of(s).and_then(|(_, kp)| kp).map(|kp| kp.settings).unwrap_or_default()
+}
+
+/// The settings the header of the main file of an EWF project holds; `None` for a single sheet.
+pub(crate) fn ewf_header(s: &Session) -> Option<kxkxp::file::ProjectHeader> {
+    let p = s.project()?;
+    let h = |k: &str| p.header(k).unwrap_or_default().trim().to_string();
+    Some(kxkxp::file::ProjectHeader {
+        norm: h("norm"),
+        tag_format: h("bmk"),
+        max_pages: h("pages").parse().unwrap_or(0),
+        options: h("option").split_whitespace().map(str::to_string).collect(),
+        hide: h("hide"),
+    })
+}
+
+/// Writes the settings into the header, the lines that differ only; returns whether anything changed. The highest sheet
+/// number 0 says nothing.
+pub(crate) fn header_into(s: &mut Session, header: &kxkxp::file::ProjectHeader) -> bool {
+    let Some(p) = s.project_mut() else { return false };
+    let mut want = vec![("norm", header.norm.clone()), ("bmk", header.tag_format.clone()), ("option", header.options.join(" ")), ("hide", header.hide.clone())];
+    if header.max_pages > 0 {
+        want.push(("pages", header.max_pages.to_string()));
+    }
+    let differs: Vec<(&str, String)> = want.into_iter().filter(|(k, v)| p.header(k).unwrap_or_default().trim() != v.trim()).collect();
+    if differs.is_empty() {
+        return false;
+    }
+    if let Some(h) = p.main_mut().section_mut("HEADER") {
+        for (k, v) in &differs {
+            h.set(k, v);
+        }
+    }
+    p.mark_modified();
+    true
+}
+
+/// The runs of the check pipeline the sidecar keeps.
+fn ewf_checks(s: &Session) -> CheckHistory {
+    sidecar_of(s).and_then(|(_, kp)| kp).map(|kp| kp.checks).unwrap_or_default()
+}
+
+/// The own objects of a schematic without a project the sidecar keeps.
+fn ewf_objects(s: &Session) -> String {
+    sidecar_of(s).and_then(|(_, kp)| kp).map(|kp| kp.objects).unwrap_or_default()
 }
 
 /// The letter profile the sidecar keeps.
@@ -242,19 +339,52 @@ pub(crate) struct Wide<'a> {
     pub texts: &'a [String; 3],
     pub attributes: Option<&'a [AttributeRec]>,
     pub levels: &'a Levels,
+    pub received: Option<&'a ReceivedRec>,
     pub profile: &'a str,
     pub path: Option<&'a PathTags>,
     /// the sheets of the lists written as tables, by number
     pub tables: std::collections::BTreeMap<String, Vec<i64>>,
+    /// the values of the project's own settings
+    pub settings: &'a std::collections::BTreeMap<String, serde_json::Value>,
+    /// the settings of the header
+    pub header: Option<&'a kxkxp::file::ProjectHeader>,
+    /// the runs of the check pipeline
+    pub checks: &'a CheckHistory,
+    /// the own objects of a schematic without a project, as project file text
+    pub objects: &'a str,
 }
 
 impl<'a> Wide<'a> {
     pub fn of_project(p: &'a Project) -> Wide<'a> {
-        Wide { texts: p.project_texts(), attributes: p.attributes(), levels: p.levels(), profile: p.tag_profile(), path: p.path_settings(), tables: twin_tables(p) }
+        Wide {
+            texts: p.project_texts(),
+            attributes: p.attributes(),
+            levels: p.levels(),
+            received: p.received(),
+            profile: p.tag_profile(),
+            path: p.path_settings(),
+            tables: twin_tables(p),
+            settings: p.settings(),
+            header: p.header(),
+            checks: p.checks(),
+            objects: p.own_objects(),
+        }
     }
 
-    pub fn of_data(d: &'a kxkxp::file::ProjectFile) -> Wide<'a> {
-        Wide { texts: &d.texts, attributes: d.attributes.as_deref(), levels: &d.levels, profile: &d.tag_profile, path: d.path_tags.as_ref(), tables: tables_numbers(&d.sheets, &d.tables) }
+    pub fn of_data(d: &'a kxkxp::file::ProjectFile, checks: &'a CheckHistory, objects: &'a str) -> Wide<'a> {
+        Wide {
+            texts: &d.texts,
+            attributes: d.attributes.as_deref(),
+            levels: &d.levels,
+            received: d.received.as_ref(),
+            profile: &d.tag_profile,
+            path: d.path_tags.as_ref(),
+            tables: tables_numbers(&d.sheets, &d.tables),
+            settings: &d.settings,
+            header: d.header.as_ref(),
+            checks,
+            objects,
+        }
     }
 }
 
@@ -264,13 +394,18 @@ pub(crate) struct SidecarWrite {
     /// `None` when only the header changes
     pub kp: Option<KProject>,
     pub mode: Option<&'static str>,
+    /// the settings the header gets
+    pub header: Option<kxkxp::file::ProjectHeader>,
 }
 
 impl SidecarWrite {
     /// Sets the header, before the project is saved.
     pub fn set_header(&self, s: &mut Session) {
+        if let Some(h) = &self.header {
+            header_into(s, h);
+        }
         if let Some(mode) = self.mode {
-            kxsdk::pathtags::set_mode(s, mode);
+            super::companions::set_mode(s, mode);
         }
     }
 
@@ -313,8 +448,12 @@ pub(crate) fn sidecar_for(w: &Wide, s: &Session) -> Option<SidecarWrite> {
         }
     }
     (kp.anlagen, kp.functions, kp.locations) = (w.levels.plant_names.clone(), w.levels.plant_functions.clone(), w.levels.place_parents.clone());
+    kp.received = received_of(w.received);
     kp.tag_profile = w.profile.to_string();
     kp.table_pages = w.tables.clone();
+    kp.settings = w.settings.clone();
+    kp.checks = w.checks.clone();
+    kp.objects = w.objects.to_string();
     // the path rule is written where the EWF project does not already give the twin's state
     let mode_now = s.project().and_then(|p| p.header("bmk")).unwrap_or_default();
     if kxsdk::pathtags::ewf_settings(&mode_now, Some(&kp)).as_ref() != w.path {
@@ -330,7 +469,8 @@ pub(crate) fn sidecar_for(w: &Wide, s: &Session) -> Option<SidecarWrite> {
         _ => kxmodel::pathtags::mode_pattern(&mode_now).map(|_| "knn"),
     };
     let write = !(existing.as_ref() == Some(&kp) || (existing.is_none() && kp == blank()));
-    (write || mode.is_some()).then(|| SidecarWrite { path, kp: write.then_some(kp), mode })
+    let header = w.header.filter(|h| ewf_header(s).as_ref() != Some(*h)).cloned();
+    (write || mode.is_some() || header.is_some()).then(|| SidecarWrite { path, kp: write.then_some(kp), mode, header })
 }
 
 /// Who changed a value since the last sync, by the prints of the EWF side `e`, the twin `k` and the sync `was`.
@@ -372,7 +512,7 @@ pub(crate) fn take_changes(project: &mut Project, s: &mut Session, was: &WidePri
                 out.taken.push("Attribute".into());
             }
         }
-        Change::Both => out.left.push("Die Attribute des Projekts wurden in beiden Projekten geändert: kloxy behält die eigenen.".into()),
+        Change::Both => out.left.push("Die Attribute des Projekts wurden in beiden Schemas geändert: KXS behält die eigenen.".into()),
         Change::Nothing => {}
     }
     let logo = s.logo();
@@ -381,7 +521,7 @@ pub(crate) fn take_changes(project: &mut Project, s: &mut Session, was: &WidePri
             project.set_logo(logo.as_ref().map(logo_rec));
             out.taken.push("Logo".into());
         }
-        Change::Both => out.left.push("Das Logo wurde in beiden Projekten geändert: kloxy behält das eigene.".into()),
+        Change::Both => out.left.push("Das Logo wurde in beiden Schemas geändert: KXS behält das eigene.".into()),
         Change::Nothing => {}
     }
     let levels = ewf_levels(s);
@@ -390,7 +530,16 @@ pub(crate) fn take_changes(project: &mut Project, s: &mut Session, was: &WidePri
             project.set_levels(levels);
             out.taken.push("Anlagen und Orte".into());
         }
-        Change::Both => out.left.push("Die Namen der Anlagen und Orte wurden in beiden Projekten geändert: kloxy behält die eigenen.".into()),
+        Change::Both => out.left.push("Die Namen der Anlagen und Orte wurden in beiden Schemas geändert: KXS behält die eigenen.".into()),
+        Change::Nothing => {}
+    }
+    let received = ewf_received(s);
+    match changed(&print_json(&received), &print_json(&project.received()), &was.received) {
+        Change::Ewf => {
+            project.set_received(received.unwrap_or_default());
+            out.taken.push("Abgleich mit dem Projekt".into());
+        }
+        Change::Both => out.left.push("Der Abgleich mit dem Projekt wurde in beiden Schemas geändert: KXS behält den eigenen.".into()),
         Change::Nothing => {}
     }
     let profile = ewf_profile(s);
@@ -399,16 +548,16 @@ pub(crate) fn take_changes(project: &mut Project, s: &mut Session, was: &WidePri
             project.set_tag_profile(&profile);
             out.taken.push("Buchstabenprofil".into());
         }
-        Change::Both => out.left.push("Das Buchstabenprofil wurde in beiden Projekten geändert: kloxy behält das eigene.".into()),
+        Change::Both => out.left.push("Das Buchstabenprofil wurde in beiden Schemas geändert: KXS behält das eigene.".into()),
         Change::Nothing => {}
     }
-    let path = kxsdk::pathtags::settings_of(s);
+    let path = super::companions::path_tags_of(s);
     match changed(&print_json(&path), &print_json(&project.path_settings()), &was.path) {
         Change::Ewf => {
             project.put_path_settings(path);
             out.taken.push("Kennzeichnung nach Pfad".into());
         }
-        Change::Both => out.left.push("Die Regel der Kennzeichnung nach Pfad wurde in beiden Projekten geändert: kloxy behält die eigene.".into()),
+        Change::Both => out.left.push("Die Regel der Kennzeichnung nach Pfad wurde in beiden Schemas geändert: KXS behält die eigene.".into()),
         Change::Nothing => {}
     }
     let tables = ewf_tables(s);
@@ -424,7 +573,43 @@ pub(crate) fn take_changes(project: &mut Project, s: &mut Session, was: &WidePri
             }
             out.taken.push("Listenblätter".into());
         }
-        Change::Both => out.left.push("Die Blätter der Listen wurden in beiden Projekten geändert: kloxy behält die eigenen.".into()),
+        Change::Both => out.left.push("Die Blätter der Listen wurden in beiden Schemas geändert: KXS behält die eigenen.".into()),
+        Change::Nothing => {}
+    }
+    let settings = ewf_settings(s);
+    match changed(&print_json(&settings), &print_json(project.settings()), &was.settings) {
+        Change::Ewf => {
+            project.put_settings(settings);
+            out.taken.push("Einstellungen".into());
+        }
+        Change::Both => out.left.push("Die Einstellungen des Projekts wurden in beiden Schemas geändert: KXS behält die eigenen.".into()),
+        Change::Nothing => {}
+    }
+    let checks = ewf_checks(s);
+    match changed(&print_json(&checks), &print_json(project.checks()), &was.checks) {
+        Change::Ewf => {
+            project.set_checks(checks);
+            out.taken.push("Prüfberichte".into());
+        }
+        Change::Both => out.left.push("Die Prüfberichte wurden in beiden Schemas geändert: KXS behält die eigenen.".into()),
+        Change::Nothing => {}
+    }
+    let objects = ewf_objects(s);
+    match changed(&print_of(objects.as_bytes()), &print_of(project.own_objects().as_bytes()), &was.objects) {
+        Change::Ewf => {
+            project.set_own_objects(objects);
+            out.taken.push("Projektartikel und Datenpunkte".into());
+        }
+        Change::Both => out.left.push("Die Projektartikel und Datenpunkte wurden in beiden Schemas geändert: KXS behält die eigenen.".into()),
+        Change::Nothing => {}
+    }
+    let header = ewf_header(s);
+    match changed(&print_json(&header), &print_json(&project.header()), &was.header) {
+        Change::Ewf => {
+            project.set_header(header);
+            out.taken.push("Projektkopf".into());
+        }
+        Change::Both => out.left.push("Der Projektkopf wurde in beiden Schemas geändert: KXS behält den eigenen.".into()),
         Change::Nothing => {}
     }
     let plc = ewf_plc(s, ids);
@@ -433,7 +618,7 @@ pub(crate) fn take_changes(project: &mut Project, s: &mut Session, was: &WidePri
             put_plc(project, plc);
             out.taken.push("SPS-Daten".into());
         }
-        Change::Both => out.left.push("Die SPS-Daten wurden in beiden Projekten geändert: kloxy behält die eigenen.".into()),
+        Change::Both => out.left.push("Die SPS-Daten wurden in beiden Schemas geändert: KXS behält die eigenen.".into()),
         Change::Nothing => {}
     }
     out

@@ -4,12 +4,13 @@
 
 use crate::edit::symbol_edit::*;
 use crate::workspace::Workspace;
-use kxewf::draw::{stream_prims, Prim};
+use kxewf::draw::stream_prims;
 use kxewf::library::{Library, SymbolFile};
 use kxewf::raw::Line;
 use kxewf::style::Attr;
 use kxewf::symdraw::{parse_shapes, shape_lines, Pen, Shape, ShapeKind};
 use kxewf::symwrite::{spec_from_file, SymbolSpec};
+use kxmodel::draw::Prim;
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 
@@ -225,7 +226,7 @@ fn build_shape(d: &DrawShape, old: &[Shape]) -> Result<Shape, String> {
                 Some(b) => {
                     let mut s = Shape::text([n[0], n[1]], &d.text, size);
                     s.style = b.style.clone();
-                    s.style.set(Attr::Tsize, &kxewf::num::fmt_num(size));
+                    s.style.set(Attr::Tsize, &kxmodel::num::fmt_num(size));
                     Ok(s)
                 }
                 None => Ok(Shape::text([n[0], n[1]], &d.text, size)),

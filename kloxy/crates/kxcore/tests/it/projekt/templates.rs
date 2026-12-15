@@ -1,4 +1,4 @@
-//! Sheet templates of the company in the kloxy format: saved from either store, a new sheet from them and from the old
+//! Sheet templates of the company in the kloxy format: saved from a sheet, a new sheet from them and from the old
 //! MacSchema pages, and the company folder turned over.
 
 use kxcore::{exec, exec_arg, Workspace};
@@ -8,14 +8,10 @@ use std::path::{Path, PathBuf};
 /// The sheets the templates are made of: power section, supply, field devices, and the principle diagram.
 const SHEETS: [(i64, &str); 4] = [(102, "Leistung"), (101, "Einspeisung"), (104, "Feld"), (100, "Prinzip")];
 
-/// The sample as a kloxy schematic next to its EWF original; hold the project as `_p`.
-fn pair(tag: &str) -> (Workspace, Workspace, kxtest::Projekt) {
+/// The sample as a kloxy schematic; hold the project as `_p`.
+fn open(tag: &str) -> (Workspace, kxtest::Projekt) {
     let p = kxtest::Projekt::mehrzweckhalle(tag);
-    let mut ewf = Workspace::open(p.path());
-    assert!(exec(&mut ewf, "file.tokloxy").ok);
-    let k = Workspace::open(&p.path().with_extension("kxs"));
-    assert!(k.doc.kloxy.is_some(), "{:?}", k.doc.error);
-    (ewf, k, p)
+    (super::kxs_of(p.path()), p)
 }
 
 /// What a sheet is, without the ids and without the order the elements were put on it: its devices, wires, junctions,
@@ -42,24 +38,27 @@ fn listed(w: &Workspace, page: i64) -> (String, [f64; 4], &'static str) {
     (p.title, p.paper, p.kind)
 }
 
-/// The sheets of `SHEETS` saved as old template pages (`.ewd`) in the templates folder of `firma`, as MacSchema keeps them.
-fn old_templates(ewf: &Workspace, firma: &Path) -> Vec<PathBuf> {
+/// The sheets of `SHEETS` of the EWF project `ewf` saved as old template pages (`.ewd`) in the templates folder of `firma`,
+/// as MacSchema keeps them.
+fn old_templates(ewf: &Path, firma: &Path) -> Vec<PathBuf> {
     let dir = firma.join("Vorlagen").join("Alt");
     std::fs::create_dir_all(&dir).unwrap();
+    let mut project = kxewf::session::Session::open(ewf).expect("the EWF project");
     SHEETS
         .iter()
         .map(|(page, name)| {
             let file = dir.join(format!("{name}.ewd"));
-            ewf.doc.save_template(*page, &file).expect("a template page");
+            project.ensure_loaded(*page).expect("the sheet");
+            project.save_page_as_template(*page, &file).expect("a template page");
             file
         })
         .collect()
 }
 
 #[test]
-fn a_sheet_is_saved_as_a_kloxy_template_from_either_store_and_refused_when_taken() {
+fn a_sheet_is_saved_as_a_kloxy_template_and_refused_when_taken() {
     let _einst = kxcore::settings::SettingsHere::enter();
-    let (mut ewf, mut k, p) = pair("tpl-save");
+    let (mut k, p) = open("tpl-save");
     let firma = p.firma();
     let _firma = kxcore::projdata::CompanyDirHere::enter(&firma);
     let file = firma.join("Vorlagen/Leistung/Lüfter.kxt");
@@ -69,10 +68,8 @@ fn a_sheet_is_saved_as_a_kloxy_template_from_either_store_and_refused_when_taken
         assert!(r.ok, "{}", r.message);
         SheetTemplate::load(&file).expect("a kloxy template")
     };
-    let (from_ewf, from_kloxy) = (saved(&mut ewf), saved(&mut k));
-    assert_eq!(from_ewf.title, from_kloxy.title);
-    assert_eq!(from_ewf.form.as_ref().map(|f| &f.body), from_kloxy.form.as_ref().map(|f| &f.body), "the same form");
-    assert_eq!(from_ewf.drawing, from_kloxy.drawing, "the same drawing from either store");
+    let from_kloxy = saved(&mut k);
+    assert!(from_kloxy.form.is_some(), "the form comes along");
     assert!(from_kloxy.drawing.devices.len() >= 3 && !from_kloxy.drawing.symbols.is_empty(), "the contactors and motors come with their symbols");
 
     let again = exec_arg(&mut k, "tpl.save", Some("blatt=102;ordner=Leistung;name=Lüfter"));
@@ -86,12 +83,12 @@ fn a_sheet_is_saved_as_a_kloxy_template_from_either_store_and_refused_when_taken
 #[test]
 fn a_new_sheet_from_a_kloxy_template_is_the_one_from_the_old_page() {
     let _einst = kxcore::settings::SettingsHere::enter();
-    let (ewf, mut k_old, p) = pair("tpl-new");
+    let (mut k_old, p) = open("tpl-new");
     let firma = p.firma();
     let _firma = kxcore::projdata::CompanyDirHere::enter(&firma);
-    let olds = old_templates(&ewf, &firma);
+    let olds = old_templates(p.path(), &firma);
     // the same sheets saved as kloxy templates by the kloxy schematic
-    let (_, mut k_new, _q) = pair("tpl-new-b");
+    let (mut k_new, _q) = open("tpl-new-b");
     for (page, name) in SHEETS {
         let r = exec_arg(&mut k_new, "tpl.save", Some(&format!("blatt={page};ordner=Neu;name={name}")));
         assert!(r.ok, "{}", r.message);
@@ -117,25 +114,20 @@ fn a_new_sheet_from_a_kloxy_template_is_the_one_from_the_old_page() {
 }
 
 #[test]
-fn a_new_sheet_from_a_template_lands_on_an_ewf_project_as_on_a_kloxy_one() {
+fn a_new_sheet_from_an_old_page_and_from_a_kloxy_template_lands_on_a_kloxy_project() {
     let _einst = kxcore::settings::SettingsHere::enter();
-    let (mut ewf, mut k, p) = pair("tpl-ewf");
+    let (mut k, p) = open("tpl-ewf");
     let firma = p.firma();
     let _firma = kxcore::projdata::CompanyDirHere::enter(&firma);
-    let olds = old_templates(&ewf, &firma);
+    let olds = old_templates(p.path(), &firma);
     assert!(exec_arg(&mut k, "tpl.save", Some("blatt=102;ordner=Neu;name=Leistung")).ok);
     let new = firma.join("Vorlagen/Neu/Leistung.kxt");
     for from in [&olds[0], &new] {
-        let r = ewf.page_from_template(200, from, "Aus Vorlage").unwrap_or_else(|e| panic!("{e}"));
-        assert!(r.message.contains("angelegt"), "{}", r.message);
         let r = k.page_from_template(200, from, "Aus Vorlage").unwrap_or_else(|e| panic!("{e}"));
         assert!(r.message.contains("angelegt"), "{}", r.message);
-        assert_eq!(listed(&ewf, 200), listed(&k, 200));
-        // tags are made by the store's own rules; the drawing is the same
-        let drawn = |w: &Workspace| signature(w, 200).into_iter().filter(|l| !l.starts_with("device")).collect::<Vec<_>>();
-        assert_eq!(drawn(&ewf), drawn(&k));
-        assert_eq!(ewf.doc.model(200).unwrap().devices.len(), k.doc.model(200).unwrap().devices.len());
-        assert!(exec(&mut ewf, "edit.undo").ok && exec(&mut k, "edit.undo").ok);
+        assert_eq!(listed(&k, 200).0, "Aus Vorlage");
+        assert!(!k.doc.model(200).unwrap().devices.is_empty());
+        assert!(exec(&mut k, "edit.undo").ok);
     }
     // a number in use, and a file that is no template, are refused with a message
     let Err(refused) = k.page_from_template(102, &new, "") else { panic!("sheet 102 exists") };
@@ -150,10 +142,10 @@ fn a_new_sheet_from_a_template_lands_on_an_ewf_project_as_on_a_kloxy_one() {
 #[test]
 fn the_converted_company_folder_gives_the_same_sheets_as_before() {
     let _einst = kxcore::settings::SettingsHere::enter();
-    let (ewf, mut before, p) = pair("tpl-convert");
+    let (mut before, p) = open("tpl-convert");
     let firma = p.firma();
     let _firma = kxcore::projdata::CompanyDirHere::enter(&firma);
-    let olds = old_templates(&ewf, &firma);
+    let olds = old_templates(p.path(), &firma);
     std::fs::write(firma.join("Vorlagen/Alt/Kaputt.ewd"), "keine Seite").unwrap();
     let tree = kxcore::templates::tree();
     assert_eq!(tree.len(), 1);
@@ -169,7 +161,7 @@ fn the_converted_company_folder_gives_the_same_sheets_as_before() {
 
     let r = exec(&mut before, "tpl.convert");
     assert!(!r.ok, "one page could not be converted");
-    assert!(r.message.contains("4 Vorlage(n) umgewandelt") && r.message.contains("1 fehlgeschlagen") && r.message.contains("Alt/Kaputt") && r.message.contains("bleiben"), "{}", r.message);
+    assert!(r.message.contains("4 Blattvorlage(n) umgewandelt") && r.message.contains("1 fehlgeschlagen") && r.message.contains("Alt/Kaputt") && r.message.contains("bleiben"), "{}", r.message);
     for (_, name) in SHEETS {
         assert!(firma.join(format!("Vorlagen/Alt/{name}.kxt")).is_file() && firma.join(format!("Vorlagen/Alt/{name}.ewd")).is_file(), "{name}: both files");
     }
@@ -179,7 +171,7 @@ fn the_converted_company_folder_gives_the_same_sheets_as_before() {
     assert!(kinds.contains(&("Kaputt".to_string(), false)));
 
     // the converted templates give the same sheets
-    let (_, mut after, _q) = pair("tpl-convert-b");
+    let (mut after, _q) = open("tpl-convert-b");
     for (i, (_, name)) in SHEETS.iter().enumerate() {
         let page = 300 + i as i64;
         let file = kxcore::templates::tree()[0].children.iter().find(|n| n.name == *name).map(|n| PathBuf::from(&n.path)).unwrap();
@@ -190,19 +182,19 @@ fn the_converted_company_folder_gives_the_same_sheets_as_before() {
 
     // a second run leaves what is there
     let again = exec(&mut before, "tpl.convert");
-    assert!(again.message.contains("0 Vorlage(n) umgewandelt") && again.message.contains("4 schon im kloxy-Format"), "{}", again.message);
+    assert!(again.message.contains("0 Blattvorlage(n) umgewandelt") && again.message.contains("4 schon im KXS-Format"), "{}", again.message);
     // works without a schematic
     let mut none = Workspace::default();
-    assert!(exec(&mut none, "tpl.convert").message.contains("schon im kloxy-Format"));
+    assert!(exec(&mut none, "tpl.convert").message.contains("schon im KXS-Format"));
 }
 
 #[test]
 fn kloxy_templates_are_exported_as_macschema_pages_that_give_the_same_sheets() {
     let _einst = kxcore::settings::SettingsHere::enter();
-    let (ewf, mut w, p) = pair("tpl-export");
+    let (mut w, p) = open("tpl-export");
     let firma = p.firma();
     let _firma = kxcore::projdata::CompanyDirHere::enter(&firma);
-    let olds = old_templates(&ewf, &firma);
+    let olds = old_templates(p.path(), &firma);
     assert!(exec(&mut w, "tpl.convert").ok);
     // what the templates give as they are
     let mut was = Vec::new();
@@ -215,12 +207,12 @@ fn kloxy_templates_are_exported_as_macschema_pages_that_give_the_same_sheets() {
     let target = p.dir().join("Fuer MacSchema");
     let arg = format!("ziel={}", target.display());
     let r = exec_arg(&mut w, "tpl.export", Some(&arg));
-    assert!(r.ok && r.message.starts_with("4 Vorlage(n) exportiert"), "{}", r.message);
+    assert!(r.ok && r.message.starts_with("4 Blattvorlage(n) exportiert"), "{}", r.message);
     for (_, name) in SHEETS {
         assert!(target.join(format!("Alt/{name}.ewd")).is_file(), "{name}");
     }
     // the exported pages give the same sheets, on a project of their own as the first ones were
-    let (_, mut after, _q) = pair("tpl-export-b");
+    let (mut after, _q) = open("tpl-export-b");
     for (i, (_, name)) in SHEETS.iter().enumerate() {
         let page = 300 + i as i64;
         after.page_from_template(page, &target.join(format!("Alt/{name}.ewd")), "X").unwrap();
@@ -230,9 +222,9 @@ fn kloxy_templates_are_exported_as_macschema_pages_that_give_the_same_sheets() {
 
     // a page that is there stays, unless it is to be replaced; one template by its name; an unknown one fails
     let again = exec_arg(&mut w, "tpl.export", Some(&arg));
-    assert!(again.ok && again.message.starts_with("0 Vorlage(n) exportiert") && again.message.contains("4 gab es schon"), "{}", again.message);
+    assert!(again.ok && again.message.starts_with("0 Blattvorlage(n) exportiert") && again.message.contains("4 gab es schon"), "{}", again.message);
     let one = exec_arg(&mut w, "tpl.export", Some(&format!("{arg};name=Alt/Feld;ersetzen=ja")));
-    assert!(one.ok && one.message.starts_with("1 Vorlage(n) exportiert"), "{}", one.message);
+    assert!(one.ok && one.message.starts_with("1 Blattvorlage(n) exportiert"), "{}", one.message);
     let unknown = exec_arg(&mut w, "tpl.export", Some(&format!("{arg};name=Gibt/es/nicht")));
     assert!(!unknown.ok && unknown.message.contains("Gibt/es/nicht"), "{}", unknown.message);
     let no_target = exec(&mut w, "tpl.export");

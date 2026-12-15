@@ -83,7 +83,7 @@ fn marks_follow_the_symbol_and_the_data_points_of_the_aggregate() {
     // a turned symbol has another frame: the marks are made again around it, not given up
     let sym_idx = s.doc(80).unwrap().objects.iter().position(|o| o.raw_kind() == "Symb").unwrap();
     let sym_id = kxmodel::ElementId::from_u32(s.doc(80).unwrap().ids()[sym_idx]);
-    let turned = s.rotate_symbols(80, &[sym_id], kxewf::session::Transform::Rot90);
+    let turned = s.rotate_symbols(80, &[sym_id], kxmodel::transform::Transform::Rot90);
     assert!(turned > 0, "the pump could be turned");
     {
         let (_, frame_now) = crate::principle::label::symb_geometry(&s, 80, sym).unwrap();

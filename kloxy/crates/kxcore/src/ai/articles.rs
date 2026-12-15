@@ -320,14 +320,15 @@ impl Document {
             }
             ids.push(a.id);
         }
-        let r = art::article_delete(self.session.as_ref(), &src.paths(), &ids)?;
+        let used = self.used_article_types(&src);
+        let r = art::article_delete_used(&used, &src.paths(), &ids)?;
         Ok((json!({ "ok": true, "deleted": r.deleted, "deprecated": r.deprecated, "message": r.message }), r.message))
     }
 
     /// `take_project_articles`: the project's types the catalog does not know.
     pub(crate) fn ai_take_project_articles(&mut self) -> Result<(Value, String), String> {
-        let n = art::article_take_project(self.session.as_ref().ok_or(kxdocs::evaluations::NOT_A_PROJECT)?, &ArtSources::default().paths())?;
-        let m = if n == 0 { "Alle Typen des Projekts stehen schon im Artikelstamm.".to_string() } else { format!("{n} Typen des Projekts als Artikel übernommen.") };
+        let n = self.take_project_articles(&ArtSources::default())?;
+        let m = if n == 0 { "Alle Typen des Schemas stehen schon im Artikelstamm.".to_string() } else { format!("{n} Typen des Schemas als Artikel übernommen.") };
         Ok((json!({ "ok": true, "added": n, "message": m }), m))
     }
 }

@@ -9,12 +9,12 @@ fn ev(kind: &str, x: f64, y: f64) -> InputEv {
 }
 
 fn count(w: &Workspace) -> usize {
-    w.doc.session.as_ref().unwrap().doc(PAGE).unwrap().objects.len()
+    w.doc.model(PAGE).unwrap().order.len()
 }
 
 /// Selects the first device of the sheet.
 fn select_first_device(w: &mut Workspace) {
-    let m = w.doc.session.as_ref().unwrap().model(PAGE).unwrap();
+    let m = w.doc.model(PAGE).unwrap();
     let d = m.devices.first().expect("a device on sheet 102");
     w.select_ids(PAGE, d.members.iter().copied());
 }
@@ -42,6 +42,7 @@ fn save_roundtrip_keeps_the_change_and_original_is_untouched() {
 fn save_as_writes_a_copy_with_the_unsaved_changes_and_leaves_the_original_alone() {
     let proj = kxtest::Projekt::mehrzweckhalle("save-as");
     let orig = proj.path().to_path_buf();
+    // save as of an EWF project: the copy is a KXS project of its own
     let mut w = Workspace::open(&orig);
     let page_file = orig.join("0102.ewd");
     let before = std::fs::read(&page_file).unwrap();
@@ -55,10 +56,10 @@ fn save_as_writes_a_copy_with_the_unsaved_changes_and_leaves_the_original_alone(
     assert!(exec(&mut w, "mod.protect").ok);
     let locked = w.doc.locked_set(PAGE).len();
     assert!(locked > 0);
-    let target = orig.parent().unwrap().join("Kopie_saveas.ewf");
+    let target = orig.parent().unwrap().join("Kopie_saveas.kxs");
     // without a target and with an existing target: error
     assert!(!exec_arg(&mut w, "file.saveas", None).ok);
-    assert!(!exec_arg(&mut w, "file.saveas", Some(orig.to_str().unwrap())).ok, "an existing target is not overwritten");
+    assert!(!exec_arg(&mut w, "file.saveas", Some(kxadapter::ewf::twin_path(&orig).to_str().unwrap())).ok, "an existing target is not overwritten");
     let r = exec_arg(&mut w, "file.saveas", Some(target.to_str().unwrap()));
     assert!(r.ok, "{}", r.message);
     assert_eq!(std::fs::read(&page_file).unwrap(), before, "the original stays unchanged");

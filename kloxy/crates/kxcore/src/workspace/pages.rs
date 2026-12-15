@@ -2,7 +2,7 @@
 
 use super::Document;
 use crate::draw::pagejob::{ItemsGen, PageJob, PageOut};
-use kxewf::draw::Item;
+use kxmodel::draw::Item;
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -61,7 +61,7 @@ impl Document {
             (Some(k), Some(m)) => k.sheet_numbered(num).map(|id| k.hints(id, &kxplant::plc::view::hint_labels(&m, &self.devices(), num))).unwrap_or_default(),
             _ => Vec::new(),
         };
-        PageJob { view: self.session.as_ref().map(|s| s.read_view()), kloxy, kloxy_hints, num, header: self.header(num).unwrap_or_default(), gen, items }
+        PageJob { kloxy, kloxy_hints, num, header: self.header(num).unwrap_or_default(), gen, items }
     }
 
     /// The cabinet views that stand on sheet `num` of a kloxy project, drawn from their records.
@@ -72,7 +72,7 @@ impl Document {
         let work = self.model(num).and_then(|m| m.works().next().map(|t| t.id));
         let mut out = Vec::new();
         for view in cabs.views.iter().filter(|v| devs.placement(v.housing).is_some_and(|p| p.page == num)) {
-            if let Some((prims, _)) = kxsdk::cabinet::draw_view(view, &cabs, &devs, &|id| lookup(id)) {
+            if let Some((prims, _)) = kxadapter::ewf::draw_view(view, &cabs, &devs, &|id| lookup(id)) {
                 out.extend(prims.into_iter().map(|prim| Item { prim, obj: work }));
             }
         }
@@ -87,14 +87,14 @@ impl Document {
 
     /// Like `symbol_bytes`, rotated (quarters, 0 to 3) and optionally mirrored: the ghost of the symbol tool.
     pub fn symbol_bytes_rot(&mut self, id: &str, rot: u8, mirror: bool) -> Option<Vec<u8>> {
-        let (items, frame) = self.book.items_ops(id, &kxewf::session::ops_of(rot, mirror))?;
-        let h = kxewf::doc::PageHeader { paper: frame, ..Default::default() };
+        let (items, frame) = self.book.items_ops(id, &kxmodel::transform::ops_of(rot, mirror))?;
+        let h = kxmodel::PageHeader { paper: frame, ..Default::default() };
         Some(kxrender::picture::encode_page(&h, &items))
     }
 
     /// Revision a draw list is valid for (see `PageJob::gen`).
     fn items_gen(&self, num: i64) -> ItemsGen {
-        (self.page_gen.get(&num).copied().unwrap_or(0), self.session.as_ref().and_then(|s| s.doc(num)).map_or(0, |d| d.gen()))
+        (self.page_gen.get(&num).copied().unwrap_or(0), self.uid.0)
     }
 
     /// Page `num` changed: rebuild the draw list, the counter rises.
@@ -114,7 +114,7 @@ impl Document {
     /// Draw list of a symbol (preview and ghost) in binary format; paper = frame of the symbol.
     pub fn symbol_bytes(&mut self, id: &str) -> Option<Vec<u8>> {
         let (items, frame) = self.book.items(id)?;
-        let h = kxewf::doc::PageHeader { paper: frame, ..Default::default() };
+        let h = kxmodel::PageHeader { paper: frame, ..Default::default() };
         Some(kxrender::picture::encode_page(&h, &items))
     }
 }

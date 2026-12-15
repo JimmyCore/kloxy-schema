@@ -111,6 +111,34 @@ pub fn placed_pose(doc: &Doc, dev: &kxmodel::Placement, def: &SymbolFile) -> Opt
     crate::session::pose_of(&def.graphic, &ext.lines)
 }
 
+/// The drawing a placed graphic (a stamp without a device) shows, from the sheet's `Ext`.
+fn graphic_ext(doc: &Doc, g: &kxmodel::Graphic) -> Option<crate::raw::Record> {
+    doc.ext(doc.objects[doc.slot_of(g.id.as_u32())?].raw_int("ext")?).cloned()
+}
+
+/// Library id and name of the drawing a placed graphic was set from.
+pub fn graphic_symbol(doc: &Doc, g: &kxmodel::Graphic) -> Option<(String, String)> {
+    ext_symbol(doc, doc.objects[doc.slot_of(g.id.as_u32())?].raw_int("ext")?)
+}
+
+/// A symbol file rebuilt from a placed graphic: its drawing from the sheet's `Ext`, no objects, with a fixed date in the
+/// header (the same graphic always gives the same bytes). `None` when it has no drawing or the result is no symbol file.
+pub fn graphic_definition(doc: &Doc, g: &kxmodel::Graphic) -> Option<Vec<u8>> {
+    let ext = graphic_ext(doc, g)?;
+    let mut out = header("01.01.2000 00:00:00");
+    out.extend_from_slice(b"PREVIEW pdf\nEND\nGRAPHIC\n");
+    for l in ext.lines.iter().filter(|l| l.key() != b"cnt") {
+        l.write(&mut out);
+    }
+    out.extend_from_slice(b"End\nEND\nOBJECTS 0\nEND\nTYPES 0\nEND\nEOF\n");
+    SymbolFile::parse(&out).ok().map(|_| out)
+}
+
+/// How graphic `g` stands on its sheet against the definition `def` of its symbol (see `session::pose_of`).
+pub fn graphic_pose(doc: &Doc, g: &kxmodel::Graphic, def: &SymbolFile) -> Option<(u8, bool)> {
+    crate::session::pose_of(&def.graphic, &graphic_ext(doc, g)?.lines)
+}
+
 /// Like [`symbol_from_device`], with a fixed date in the header: the same device always gives the same bytes, for a
 /// project that keeps the definitions of its symbols.
 pub fn symbol_definition(doc: &Doc, dev: &kxmodel::Placement) -> Option<Vec<u8>> {

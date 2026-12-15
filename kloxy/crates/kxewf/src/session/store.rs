@@ -355,7 +355,7 @@ impl Book for Session {
 
     fn head(&self, sheet: SheetId) -> Option<HeadData> {
         let p = self.page_settings(self.sheet_num(sheet)?)?;
-        Some(HeadData { title: p.title, plant: p.anl, place: p.ort, index: p.idx })
+        Some(HeadData { title: p.title, plant: p.anl, place: p.ort, index: p.idx, created: self.page_created(self.sheet_num(sheet)?).unwrap_or_default() })
     }
 
     fn form_definition(&mut self, sheet: SheetId) -> Option<std::sync::Arc<kxmodel::edit::FormDef>> {
@@ -401,6 +401,9 @@ impl Book for Session {
                 let num = self.sheet_num(*sheet).ok_or(EditError::NoSheet(*sheet))?;
                 let h = head.clone();
                 self.set_page_settings(num, &super::PageSettings { title: h.title, anl: h.plant, ort: h.place, idx: h.index });
+                if !h.created.is_empty() {
+                    self.set_page_created(num, &h.created);
+                }
                 Ok(None)
             }
             SheetEdit::SetPlace { sheets, plant, place } => {
@@ -414,6 +417,14 @@ impl Book for Session {
                 let num = self.sheet_num(*sheet).ok_or(EditError::NoSheet(*sheet))?;
                 self.copy_page(num, *number, title, swaps, along).map_err(refused)?;
                 Ok(self.sheet_id(*number))
+            }
+            SheetEdit::SetForm { sheet, form } => {
+                let num = self.sheet_num(*sheet).ok_or(EditError::NoSheet(*sheet))?;
+                let bytes = form.body.ewf().ok_or_else(|| EditError::Refused(format!("Das Formular «{}» ist kein EWF-Formular.", form.name)))?;
+                let doc = crate::doc::Doc::parse(bytes).map_err(|e| EditError::Refused(format!("Das Formular «{}» ist nicht lesbar: {e}", form.name)))?;
+                self.replace_form(num, &doc).map_err(refused)?;
+                self.refresh_cross_refs().map_err(refused)?;
+                Ok(None)
             }
             SheetEdit::Renumber { sheet, number } => {
                 let num = self.sheet_num(*sheet).ok_or(EditError::NoSheet(*sheet))?;
@@ -435,9 +446,13 @@ impl Book for Session {
 }
 
 /// Why an EWF project refuses a cable without a sheet.
-pub const EWF_CORES: &str = "In EWF-Projekten zeigt ein Adersymbol auf dem Leiter, welche Ader ihn führt: die Ader als Angabe am Leiter geht nur in kloxy-Projekten.";
+pub const EWF_CORES: &str = "In EWF-Schemas zeigt ein Adersymbol auf dem Leiter, welche Ader ihn führt: die Ader als Angabe am Leiter geht nur in KXS-Schemas.";
 
-pub const EWF_CABLES: &str = "In EWF-Projekten steht ein Kabel als Kabelsymbol auf einem Blatt: Kabel in der Liste anlegen, ändern oder löschen geht nur in kloxy-Projekten.";
+/// Why an EWF project refuses the colour of a conductor.
+pub const EWF_CONDUCTOR_COLORS: &str =
+    "In EWF-Schemas hat ein Leiter nur die Strichfarbe der Zeichnung: die gewählte Leiterfarbe als Angabe am Leiter geht nur in KXS-Schemas. Die Ader eines Kabels lässt sich einfärben.";
+
+pub const EWF_CABLES: &str = "In EWF-Schemas steht ein Kabel als Kabelsymbol auf einem Blatt: Kabel in der Liste anlegen, ändern oder löschen geht nur in KXS-Schemas.";
 
 /// Undo steps of a session are its transactions (the state before, light) and the deltas between them.
 impl History for Session {
@@ -705,6 +720,7 @@ impl Store for Session {
                 self.set_user_lock(num, ids, *on);
             }
             Edit::SetCore { .. } => return Err(EditError::Refused(EWF_CORES.into())),
+            Edit::SetConductorColor { .. } => return Err(EditError::Refused(EWF_CONDUCTOR_COLORS.into())),
             Edit::LinkChannel { view, row, .. } => {
                 let m = self.model_of(num, sheet)?;
                 let place = m.group_of(*view).and_then(|d| d.placement).ok_or(EditError::WrongElement(*view, "kein Teil eines Geräts"))?;
@@ -729,6 +745,24 @@ impl Store for Session {
                 self.all_there(num, &[*view])?;
                 let sub = self.placement_of_part(num, sheet, *view)?;
                 self.unlink_sub(sub).map_err(EditError::Refused)?;
+            }
+            Edit::FieldKey { field, key, .. } => {
+                let m = self.model_of(num, sheet)?;
+                self.all_there(num, &[*field])?;
+                if !m.form_items.iter().any(|f| f.id == *field && matches!(f.kind, kxmodel::FormKind::Field(_))) {
+                    return Err(EditError::WrongElement(*field, "kein Feld des Formulars"));
+                }
+                let slot = self.doc(num).and_then(|d| d.slot_of(field.as_u32())).ok_or(EditError::NoElement(*field))?;
+                let doc: Option<&mut crate::doc::Doc> = self.doc_mut(num);
+                if let Some(o) = doc.and_then(|d| d.objects.get_mut(slot)) {
+                    o.set_field_key(&key.code());
+                }
+            }
+            Edit::AddFormField { key, rect, size, .. } => {
+                self.add_field(num, &key.code(), *rect, *size).ok_or(EditError::NoSheet(sheet))?;
+            }
+            Edit::SetPathGrid { first, count, .. } => {
+                self.set_path_grid(num, *first, *count).map_err(|e| EditError::Refused(e.to_string()))?;
             }
             Edit::AddFields { view, fields, .. } => {
                 self.all_there(num, &[*view])?;

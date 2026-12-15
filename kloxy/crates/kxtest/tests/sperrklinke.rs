@@ -14,13 +14,13 @@
 use std::path::{Path, PathBuf};
 
 /// Most silent skips in tests.
-const SILENT: usize = 119;
+const SILENT: usize = 95;
 /// Most own `fn copy_dir` in tests.
-const COPY_DIR: usize = 11;
+const COPY_DIR: usize = 7;
 /// Most calls of `set_company_dir` in tests.
-const COMPANY_GLOBAL: usize = 2;
+const COMPANY_GLOBAL: usize = 0;
 /// Most calls `…_a3(` (tests on `Schema_A3`) outside `kxewf`.
-const FOREIGN: usize = 155;
+const FOREIGN: usize = 108;
 
 /// All test files: `crates/*/tests/**/*.rs` and `crates/*/src/**/*_tests.rs` (without `kxtest` itself).
 fn test_files() -> Vec<PathBuf> {

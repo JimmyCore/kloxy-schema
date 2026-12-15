@@ -42,15 +42,12 @@ impl Workspace {
     /// handles of new wires and junctions without reading the page again. The log of a task (`conversation`)
     /// is thus the list of its operations.
     pub(crate) fn run_logged(&mut self, si: usize, name: &str, input: &serde_json::Value) -> Result<(serde_json::Value, String), String> {
-        // the user's running step ends here: the AI's change does not belong in it
-        let paused = if register::reads(name) { None } else { self.doc.pause_step() };
         let (r, mark) = self.run_ruled(si, name, input);
         // what the tool did belongs to this task's proposal (discarding takes back exactly that)
         if let Some(mark) = &mark {
             let sid = self.ai.sessions.get(si).map(|s| s.id);
             self.doc.tool_record(mark, sid);
         }
-        self.doc.resume_step(paused);
         r
     }
 
@@ -121,13 +118,14 @@ impl Workspace {
         let standard = self.doc.std_load();
         // page layout: the tools put terminals, cables, field devices, protection and contactors at the height of their kind
         let layout = matches!(name, "place_symbol" | "place_field_feeder" | "check_consistency").then(|| self.sheet_layout(page));
-        // a kloxy project is checked here, not by the tool: the gate at the start of a new proposal and the findings of a
+        // the project is checked here, not by the tool: the gate at the start of a new proposal and the findings of a
         // consistency check
-        let kloxy_only = self.doc.session.is_none() && self.doc.kloxy.is_some();
-        let gate = (kloxy_only && !register::reads(name) && self.doc.proposal.current.is_none()).then(|| self.doc.gate(standard.as_ref()));
-        let checked = (kloxy_only && name == "check_consistency").then(|| self.doc.consistency());
+        let open = self.doc.kloxy.is_some();
+        let gate = (open && !register::reads(name) && self.doc.proposal.current.is_none()).then(|| self.doc.gate(standard.as_ref()));
+        let checked = (open && name == "check_consistency").then(|| self.doc.consistency());
+        let rails = crate::base::settings::ELECTRICAL_RAIL_SETS.value_in(&self.doc);
+        let sheet_forms = if name == "add_page" { self.doc.assigned_forms() } else { Vec::new() };
         let mut ctx = ToolCtx {
-            session: &mut self.doc.session,
             kloxy: &mut self.doc.kloxy,
             gate,
             checked,
@@ -139,35 +137,25 @@ impl Workspace {
             agent,
             page,
             grid: GRID,
+            rails,
             changed: false,
             clear_selection: false,
             switched_page: None,
-            hand_tags: Vec::new(),
             standard,
             layout,
+            sheet_forms,
         };
-        let aim = match ctx.session.as_ref() {
-            Some(s) => {
-                let doc = s.doc(page);
-                kxagents::pointer::target(|h| doc.and_then(|d| d.obj(kxewf::model::from_handle(h as u64)?)).and_then(|o| o.bbox()), name, input)
-            }
-            None => {
-                let sheet = ctx.kloxy.as_ref().and_then(|k| kxmodel::edit::Store::sheet(k, k.sheet_numbered(page)?));
-                kxagents::pointer::target(|h| sheet.as_ref().and_then(|m| m.extent(kxewf::model::from_handle(h as u64)?)), name, input)
-            }
+        let aim = {
+            let sheet = ctx.kloxy.as_ref().and_then(|k| kxmodel::edit::Store::sheet(k, k.sheet_numbered(page)?));
+            kxagents::pointer::target(|h| sheet.as_ref().and_then(|m| m.extent(kxmodel::from_handle(h as u64)?)), name, input)
         };
         let r = tools::run_tool(&mut ctx, name, input);
-        let (changed, clear, switched, hand) = (ctx.changed, ctx.clear_selection, ctx.switched_page, std::mem::take(&mut ctx.hand_tags));
+        let (changed, clear, switched) = (ctx.changed, ctx.clear_selection, ctx.switched_page);
         if r.is_ok() && matches!(name, "add_page" | "copy_pages" | "delete_pages") {
             self.ai.pages_dirty = true;
         }
         if clear {
             self.view.clear_selection();
-        }
-        // a tag the agent typed stays as typed; discarding the proposal gives it back to the rule
-        if r.is_ok() && !hand.is_empty() && self.doc.fix_tags(&hand, true) {
-            self.doc.proposal.fixed.extend(hand);
-            crate::plant::io::kp_changed(self);
         }
         if changed {
             self.doc.touch(page);

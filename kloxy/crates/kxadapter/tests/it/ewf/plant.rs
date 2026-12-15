@@ -14,7 +14,7 @@ fn the_plant_model_survives_the_way_to_kloxy_and_back_to_a_new_ewf_project() {
     let form = kxtest::vendor("MacSchema_Data/Formulare/A3-Formular_1.ewp");
     let target = p.dir().join("Plant.ewf");
     let (back, report) = convert::to_ewf(&first.data, &first.sheets, p.path(), &form, &target).expect("written");
-    assert!(!report.notes.iter().any(|n| n.contains("nur in kloxy")), "nothing of the model is left out: {:?}", report.notes);
+    assert!(!report.notes.iter().any(|n| n.contains("nur in KXS")), "nothing of the model is left out: {:?}", report.notes);
 
     let kept = KProject::load(&sidecar_path(&target)).expect("the new project has a sidecar").plant;
     assert_eq!(kept.aggregates, want.aggregates);

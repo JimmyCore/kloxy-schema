@@ -1,8 +1,6 @@
 //! Settings of the project (header of `main.ewm`) and the checked plan that changes them.
 
-use kxewf::project::Project;
-use kxewf::session::designation::Profile;
-use kxewf::session::Session;
+use kxmodel::designation::Profile;
 use kxsdk::project::sidecar::KProject;
 use serde::Serialize;
 
@@ -45,60 +43,91 @@ pub struct ProjectSettings {
     pub tag_cables_serial: bool,
 }
 
-/// Settings of the project (header of `main.ewm`). Single sheets have none: then everything is empty.
-pub fn settings(s: Option<&Session>, kp: Option<&KProject>) -> ProjectSettings {
-    let profiles = Profile::ALL.iter().map(|p| (p.id().to_string(), p.name().to_string())).collect();
-    let Some(s) = s else {
-        return ProjectSettings {
-            is_project: false,
-            created: String::new(),
-            modified: String::new(),
-            header: Default::default(),
-            norm: String::new(),
-            tag_format: String::new(),
-            tag_mode: String::new(),
-            tag_prefix: false,
-            tag_upper: false,
-            tag_per_anl: false,
-            max_pages: 0,
-            options: vec![],
-            option_words: OPTION_WORDS.to_vec(),
-            hide: String::new(),
-            logo: String::new(),
-            tag_profile: String::new(),
-            tag_profiles: profiles,
-            tag_pattern: String::new(),
-            tag_reorder: false,
-            tag_split_strips: false,
-            tag_cables_serial: false,
-        };
-    };
-    let p = s.project();
-    let h = |k: &str| p.and_then(|p| p.header(k)).unwrap_or_default().trim().to_string();
-    let f = s.tag_format();
+/// The settings of a schematic that is no project: everything is empty.
+pub fn no_project_settings() -> ProjectSettings {
     ProjectSettings {
-        is_project: p.is_some(),
-        created: h("create"),
-        modified: h("modify"),
-        header: s.project_header(),
-        norm: h("norm"),
-        tag_format: h("bmk"),
-        tag_mode: f.mode,
-        tag_prefix: f.prefix,
-        tag_upper: f.upper,
-        tag_per_anl: f.per_anl,
-        max_pages: h("pages").parse().unwrap_or(0),
-        options: h("option").split_whitespace().map(str::to_string).collect(),
+        is_project: false,
+        created: String::new(),
+        modified: String::new(),
+        header: Default::default(),
+        norm: String::new(),
+        tag_format: String::new(),
+        tag_mode: String::new(),
+        tag_prefix: false,
+        tag_upper: false,
+        tag_per_anl: false,
+        max_pages: 0,
+        options: vec![],
         option_words: OPTION_WORDS.to_vec(),
-        hide: h("hide"),
-        logo: h("logo"),
-        tag_profile: kp.map(|k| k.tag_profile.clone()).filter(|t| !t.is_empty()).unwrap_or_else(|| s.tag_profile.id().to_string()),
-        tag_profiles: profiles,
-        tag_pattern: kp.map(|k| k.tag_pattern.clone()).unwrap_or_default(),
-        tag_reorder: kp.is_some_and(|k| k.tag_reorder),
-        tag_split_strips: kp.is_some_and(|k| k.tag_split_strips),
-        tag_cables_serial: kp.is_some_and(|k| k.tag_cables_serial),
+        hide: String::new(),
+        logo: String::new(),
+        tag_profile: String::new(),
+        tag_profiles: Profile::ALL.iter().map(|p| (p.id().to_string(), p.name().to_string())).collect(),
+        tag_pattern: String::new(),
+        tag_reorder: false,
+        tag_split_strips: false,
+        tag_cables_serial: false,
     }
+}
+
+/// Settings of a kloxy project: the header record, the project texts, the letter profile and the path rule. What the
+/// header of an EWF project says about the numbering kind follows the path rule here.
+pub fn settings_kloxy(k: &kxkxp::store::Project) -> ProjectSettings {
+    let rec = k.header().cloned().unwrap_or_default();
+    let rule = k.path_rule();
+    let format = kloxy_format(&rec.tag_format, rule);
+    let parts: Vec<&str> = format.split('_').collect();
+    let mode = parts.first().copied().filter(|m| !m.is_empty()).unwrap_or("knn").to_string();
+    let rule = k.path_settings();
+    ProjectSettings {
+        is_project: true,
+        created: String::new(),
+        modified: String::new(),
+        header: k.project_texts().clone(),
+        norm: rec.norm,
+        tag_format: format.clone(),
+        tag_prefix: format.is_empty() || parts.contains(&"pre"),
+        tag_upper: format.is_empty() || parts.contains(&"upr"),
+        tag_per_anl: mode == "nrm",
+        tag_mode: mode,
+        max_pages: i64::from(rec.max_pages),
+        options: rec.options,
+        option_words: OPTION_WORDS.to_vec(),
+        hide: rec.hide,
+        logo: String::new(),
+        tag_profile: Some(k.tag_profile()).filter(|t| !t.is_empty()).unwrap_or(Profile::default().id()).to_string(),
+        tag_profiles: Profile::ALL.iter().map(|p| (p.id().to_string(), p.name().to_string())).collect(),
+        // the pattern of the numbering kind is no own pattern
+        tag_pattern: rule.map(|r| r.pattern.clone()).filter(|p| kxmodel::pathtags::mode_pattern(&mode_of_pattern(p)) != Some(p.as_str())).unwrap_or_default(),
+        tag_reorder: rule.is_some_and(|r| r.reorder),
+        tag_split_strips: rule.is_some_and(|r| r.split_strips),
+        tag_cables_serial: rule.is_some_and(|r| r.running_cables),
+    }
+}
+
+/// The numbering kind a pattern belongs to.
+fn mode_of_pattern(pattern: &str) -> String {
+    if pattern.trim().starts_with("{bk}") { "kbs" } else { "bks" }.to_string()
+}
+
+/// The tag format `raw` of the header record with its numbering kind as the path rule `rule` (on: by sheet and path, by the
+/// pattern; off: the kind of the record unless that is by path) says.
+fn kloxy_format(raw: &str, rule: Option<&kxkxp::file::PathTags>) -> String {
+    let raw = raw.trim();
+    let mut parts: Vec<&str> = if raw.is_empty() { vec![] } else { raw.split('_').collect() };
+    let first = parts.first().copied().unwrap_or("");
+    let by_path = matches!(first, "bks" | "kbs");
+    let mode = match rule {
+        Some(r) => Some(if r.pattern.trim().starts_with("{bk}") { "kbs" } else { "bks" }),
+        None if by_path => Some("knn"),
+        None => None,
+    };
+    match (mode, parts.is_empty()) {
+        (Some(m), true) => return m.to_string(),
+        (Some(m), false) => parts[0] = m,
+        _ => {}
+    }
+    parts.join("_")
 }
 
 /// A switch of the path rule in the sidecar.
@@ -199,16 +228,6 @@ pub fn plan_settings(changes: &[(String, String)]) -> Result<SettingsPlan, Strin
 }
 
 impl SettingsPlan {
-    /// A header line of `main.ewm` changes.
-    pub fn header_differs(&self, p: &Project) -> bool {
-        self.header.iter().any(|(k, v)| p.header(k).unwrap_or_default().trim() != v.trim())
-    }
-
-    /// The tag profile changes (in the session or in the sidecar).
-    pub fn profile_differs(&self, s: &Session, kp: Option<&KProject>) -> bool {
-        self.profile.as_ref().is_some_and(|id| s.tag_profile.id() != id.as_str() || kp.map(|k| k.tag_profile != *id).unwrap_or(true))
-    }
-
     /// The path rule in the sidecar changes.
     pub fn rule_differs(&self, kp: Option<&KProject>) -> bool {
         self.pattern.as_ref().is_some_and(|p| kp.map(|k| k.tag_pattern != *p).unwrap_or(!p.is_empty())) || self.switches.iter().any(|(sw, on)| kp.map(|k| sw.get(k)).unwrap_or(false) != *on)
@@ -229,14 +248,58 @@ impl SettingsPlan {
         }
     }
 
-    /// Writes the header lines into `main.ewm`.
-    pub fn apply_header(&self, p: &mut Project) {
-        if let Some(h) = p.main_mut().section_mut("HEADER") {
-            for (k, v) in &self.header {
-                h.set(k, v);
+    /// Writes the plan into a kloxy project: the header record, the letter profile and the path rule, which decides the
+    /// numbering kind of the record. Returns whether anything changed.
+    pub fn apply_kloxy(&self, k: &mut kxkxp::store::Project) -> bool {
+        let before = k.header().cloned().unwrap_or_default();
+        let mut rec = before.clone();
+        let mut format = rec.tag_format.clone();
+        let mut path_rule = k.path_settings().cloned();
+        for (key, v) in &self.header {
+            match *key {
+                "norm" => rec.norm = v.clone(),
+                "bmk" => {
+                    format = v.clone();
+                    // the numbering kind switches the path rule: by path = on with the pattern of the kind
+                    let on = matches!(v.split('_').next(), Some("bks" | "kbs"));
+                    if on || path_rule.is_some() {
+                        let mut r = path_rule.take().unwrap_or_default();
+                        r.off = !on;
+                        if on && self.pattern.is_none() {
+                            r.pattern = kxmodel::pathtags::mode_pattern(v).filter(|p| *p != kxmodel::pathtags::DEFAULT_PATTERN).unwrap_or_default().to_string();
+                        }
+                        path_rule = Some(r);
+                    }
+                }
+                "pages" => rec.max_pages = v.parse().unwrap_or(0),
+                "option" => rec.options = v.split_whitespace().map(str::to_string).collect(),
+                "hide" => rec.hide = v.clone(),
+                _ => {}
             }
         }
-        p.mark_modified();
+        if let Some(p) = &self.pattern {
+            path_rule.get_or_insert_with(|| kxkxp::file::PathTags { off: true, ..Default::default() }).pattern = p.clone();
+        }
+        for (sw, on) in &self.switches {
+            let r = path_rule.get_or_insert_with(|| kxkxp::file::PathTags { off: true, ..Default::default() });
+            match sw {
+                RuleSwitch::Reorder => r.reorder = *on,
+                RuleSwitch::SplitStrips => r.split_strips = *on,
+                RuleSwitch::CablesSerial => r.running_cables = *on,
+            }
+        }
+        let mut changed = false;
+        if let Some(r) = path_rule {
+            changed |= k.set_path_settings(r);
+        }
+        rec.tag_format = kloxy_format(&format, k.path_rule());
+        if rec != before {
+            changed |= k.set_header(Some(rec));
+        }
+        if let Some(id) = &self.profile {
+            changed |= k.set_tag_profile(id);
+        }
+        changed
     }
 
     /// What was set, for the message.

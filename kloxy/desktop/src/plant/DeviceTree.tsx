@@ -69,7 +69,7 @@ export function DeviceTree() {
       .filter((g) => g.tags.length > 0);
   }, [tree, needle]);
   if (!tree) return <Empty text="Der Gerätebaum wird geladen …" />;
-  if (!tree.is_project) return <Empty text="Nur in Projekten (.ewf)" />;
+  if (!tree.is_project) return <Empty text="Nur in einem Schema" />;
   if (tree.total === 0) return <Empty text="Keine Geräte mit Kennzeichen" />;
   return (
     <>

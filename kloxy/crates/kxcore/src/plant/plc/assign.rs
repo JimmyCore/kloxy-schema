@@ -4,6 +4,7 @@ use super::args::{forced, slot_arg, station_id};
 use super::catalog::demands;
 use super::edit::edit;
 use crate::base::args::{get, parse_args, yes};
+use crate::base::settings::{PLC_RESERVE_PCT, PLC_SET_CONFIG};
 use crate::commands::CommandOut;
 use crate::workspace::Workspace;
 use kxplc::check::Severity;
@@ -193,13 +194,14 @@ pub fn assign(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
 pub fn auto(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     let args = parse_args(arg);
     let dem = demands(w);
+    let reserve = get(&args, &["reserve"]).and_then(|r| r.trim().trim_end_matches('%').parse().ok()).unwrap_or_else(|| PLC_RESERVE_PCT.value_in(&w.doc));
+    let options = AutoOptions { reserve_pct: reserve, set_config: PLC_SET_CONFIG.value_in(&w.doc) };
     edit(w, |cat, proj| {
         if dem.is_empty() {
             return Err("Keine Datenpunkte im Anlagenmodell. Zuerst Aggregate anlegen (Prinzipschema oder Katalog).".into());
         }
         let id = station_id(proj, &args)?;
-        let reserve: u8 = get(&args, &["reserve"]).and_then(|r| r.trim().trim_end_matches('%').parse().ok()).unwrap_or(0);
-        let (props, missing) = auto_assign(cat, proj, id, &dem, &AutoOptions { reserve_pct: reserve, set_config: true });
+        let (props, missing) = auto_assign(cat, proj, id, &dem, &options);
         let l = layout(cat, proj.station(id).expect("station_id checks"));
         let st = proj.station_mut(id).expect("station_id checks");
         for p in &props {

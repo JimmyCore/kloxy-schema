@@ -1,6 +1,5 @@
 //! The bands: which kinds of device have a fixed height.
 
-use kxewf::model;
 use kxmodel::{Class, Role};
 
 /// Kind of device with a fixed height on the sheet, from top to bottom.
@@ -47,8 +46,8 @@ impl Band {
     /// Band of a symbol kind (`kind` of the symbol, e.g. `MGer_M`); `None`: the kind has no fixed height (contacts,
     /// boxes, references).
     pub fn of_kind(kind: &str) -> Option<Band> {
-        let c = model::KindCode::parse(kind);
-        Band::of(c.class(), c.role)
+        let (class, role) = kxmodel::kindcode::class_and_role(kind);
+        Band::of(class, role)
     }
 
     /// Band of a device by class and role: terminals and cables in every role, PLC channels as representation,

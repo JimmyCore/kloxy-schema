@@ -135,7 +135,7 @@ fn status_name(s: Status) -> &'static str {
 
 impl Workspace {
     pub fn ai_snapshot(&mut self) -> AiSnapshot {
-        let key = self.doc.path.as_ref().map(|p| p.to_string_lossy().to_string());
+        let key = self.doc.project_path().map(|p| p.to_string_lossy().to_string());
         let agents = self
             .ai
             .agents
@@ -203,7 +203,7 @@ impl Workspace {
                 new_objects: c.added,
                 removed: c.removed,
                 modified: c.changed,
-                new: self.doc.proposal_new_ids(p, p.page).into_iter().map(kxewf::model::handle).collect(),
+                new: self.doc.proposal_new_ids(p, p.page).into_iter().map(kxmodel::handle).collect(),
             }
         });
         let pointers = self
@@ -233,7 +233,7 @@ impl Workspace {
             sessions,
             tasks,
             day,
-            notify: crate::base::settings::with(|x| x.tasks.notify),
+            notify: crate::base::settings::TASKS_NOTIFY.value(),
             proposal,
             changed,
             pointers,

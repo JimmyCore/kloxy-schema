@@ -155,16 +155,28 @@ pub fn selected_symbol(w: &Workspace) -> Option<(String, PathBuf)> {
 
 /// Selected free drawing objects as symbol shapes; second value: skipped ones (device parts, arcs, pictures …).
 pub(super) fn selected_shapes(w: &Workspace) -> (Vec<Shape>, usize) {
-    let s = w.doc.session.as_ref();
-    let (Some(doc), Some(m)) = (s.and_then(|s| s.doc(w.view.sel_page())), s.and_then(|s| s.model(w.view.sel_page()))) else { return (vec![], 0) };
+    selected_model_shapes(w)
+}
+
+/// The selected drawing objects of a kloxy schematic as symbol shapes (line, arrow, rectangle, oval, polygon, text).
+fn selected_model_shapes(w: &Workspace) -> (Vec<Shape>, usize) {
+    use kxmodel::ShapeKind;
+    let Some(m) = w.doc.model(w.view.sel_page()) else { return (vec![], 0) };
     let (mut shapes, mut skipped) = (Vec::new(), 0);
     for i in w.sel_ids() {
-        let Some(o) = doc.obj(i) else { continue };
-        if m.group_of(i).is_some() {
-            skipped += 1;
-            continue;
-        }
-        match Shape::from_obj(o) {
+        let pen = |filled| kxewf::symdraw::Pen { filled, ..Default::default() };
+        let shape = match m.shapes.iter().find(|x| x.id == i) {
+            Some(x) if m.device_of(i).is_none() => match (&x.kind, x.ends, x.bbox) {
+                (ShapeKind::Line | ShapeKind::Arrow, Some((a, b)), _) => Some(Shape::line(a, b, pen(false))),
+                (ShapeKind::Rect, _, Some(r)) => Some(Shape::rect([r[0], r[1]], [r[2], r[3]], pen(x.filled))),
+                (ShapeKind::Oval, _, Some(r)) => Some(Shape::oval([r[0], r[1]], [r[2], r[3]], pen(x.filled))),
+                (ShapeKind::Poly, _, _) if x.points.len() >= 2 => Some(Shape::poly(&x.points, x.points.first() == x.points.last(), pen(x.filled))),
+                _ => None,
+            },
+            Some(_) => None,
+            None => m.texts.iter().find(|t| t.id == i && !t.text.trim().is_empty()).map(|t| Shape::text(t.at, &t.text, t.size)),
+        };
+        match shape {
             Some(s) => shapes.push(s),
             None => skipped += 1,
         }

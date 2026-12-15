@@ -113,6 +113,9 @@ sheet 102, input events, objects of the test sheet; `use super::hilfe::*;`), not
 for its thread: company folder `kxcore::projdata::CompanyDirHere::enter(dir)`, settings
 `kxcore::settings::SettingsHere::enter()` (then `settings::update` and `set_file` only affect this test). Never
 `set_company_dir` or settings without the mark: they would apply to every test of the binary.
+`SettingsHere::enter()` also gives the thread a company folder of its own (until `CompanyDirHere` names another), so
+nothing it writes lands in the default folder of the profile that every test without a mark shares: a test that writes a
+company standard or symbols needs the mark, else it disturbs the others.
 
 A fixed bug gets its test with the function that was wrong (a paste bug in `clipboard.rs`), with one sentence about
 the bug in a comment. The place does not depend on the round in which it was found.

@@ -88,6 +88,8 @@ impl Finding {
 pub struct CheckContext<'a> {
     /// data points of the plant model that need a channel
     pub demands: &'a [Demand],
+    /// `demands` are all the data points there are: a channel bound to another one is flagged
+    pub points_known: bool,
     /// what the wiring of the schema shows
     pub wired: &'a [Wired],
     /// minimum free channels per station and class, percent
@@ -399,6 +401,15 @@ pub fn check(cat: &Catalog, proj: &PlcProject, ctx: &CheckContext) -> Vec<Findin
     for d in ctx.demands {
         if !where_dp.contains_key(d.dp.as_str()) {
             out.push(Finding::new("PLC021", Severity::Warning, format!("Datenpunkt {} ({} {}) hat keinen Kanal.", d.dp, d.class.code(), d.text)).dp(&d.dp));
+        }
+    }
+    // channels bound to a data point that is no longer there
+    if ctx.points_known {
+        for st in &proj.stations {
+            for u in st.uses.iter().filter(|u| !u.dp.is_empty() && !ctx.demands.iter().any(|d| d.dp == u.dp)) {
+                let at = format!("{} {}", st.module_tag(u.slot), u.channel);
+                out.push(Finding::new("PLC027", Severity::Warning, format!("Kanal {at} trägt den Datenpunkt {}, den es nicht mehr gibt.", u.dp)).at(st.id, Some(u.slot), Some(&u.channel)).dp(&u.dp));
+            }
         }
     }
     for t in draft_types {

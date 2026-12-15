@@ -1,4 +1,4 @@
-// Neues Blatt aus Formular, Firmenvorlage oder SPS-Karte, und „Als Vorlage speichern“ in den Firmenordner `Vorlagen`.
+// Neues Blatt aus Formular, Firmenvorlage oder SPS-Karte, und „Als Blattvorlage speichern“ in den Firmenordner `Vorlagen`.
 // Vorlagen liegen in Ordnern (z.B. SPS/Saia, Leistung, Feldgeräte); eine Vorlage bringt ihre Geräte mit.
 
 import { useEffect, useMemo, useState } from "react";
@@ -92,7 +92,7 @@ export function NewSheet() {
       <Row label="Nummer"><input className="sg-input sg-mono" autoFocus value={n} onChange={(e) => setN(e.target.value)} aria-label="Nummer" /></Row>
       <Row label="Titel"><input className="sg-input" value={title} placeholder={src === "sps" && whole && st ? `SPS-Station ${st.tag} ${st.head.typ}` : src === "sps" && card ? `SPS-Karte ${card.module?.tag} ${card.module?.info.typ}` : ""} onChange={(e) => setTitle(e.target.value)} aria-label="Titel" /></Row>
       <Row label="Grundlage">
-        <Seg<Source> label="Grundlage" value={src} onChange={(v) => (setSrc(v), setErr(""))} options={[{ value: "formular", label: "Leer" }, { value: "vorlage", label: "Vorlage" }, { value: "sps", label: "SPS-Karte" }]} />
+        <Seg<Source> label="Grundlage" value={src} onChange={(v) => (setSrc(v), setErr(""))} options={[{ value: "formular", label: "Leer" }, { value: "vorlage", label: "Blattvorlage" }, { value: "sps", label: "SPS-Karte" }]} />
       </Row>
       {src !== "vorlage" && (
         <Row label="Formular">
@@ -107,10 +107,10 @@ export function NewSheet() {
       {src === "vorlage" &&
         (rows.length === 0 ? (
           <div className="sg-muted" style={{ padding: "0 var(--form-pad)", lineHeight: "18px" }}>
-            Noch keine Vorlagen. Ein Blatt in der Blattliste mit Rechtsklick „Als Vorlage speichern …“ ablegen; es erscheint dann hier, nach Ordnern geordnet.
+            Noch keine Blattvorlagen. Ein Blatt in der Blattliste mit Rechtsklick „Als Blattvorlage speichern …“ ablegen; es erscheint dann hier, nach Ordnern geordnet.
           </div>
         ) : (
-          <div role="listbox" aria-label="Vorlagen" style={{ maxHeight: 240, overflowY: "auto", margin: "0 16px", border: "1px solid var(--line)" }}>
+          <div role="listbox" aria-label="Blattvorlagen" style={{ maxHeight: 240, overflowY: "auto", margin: "0 16px", border: "1px solid var(--line)" }}>
             {rows.map(({ n: t, depth }) =>
               t.folder ? (
                 <div key={t.rel} className="sg-group" style={{ paddingLeft: 8 + depth * 14 }}>
@@ -168,7 +168,7 @@ export function NewSheet() {
   );
 }
 
-/** „Als Vorlage speichern“: Ordner und Name im Firmenordner `Vorlagen`, ohne Dateidialog. */
+/** „Als Blattvorlage speichern“: Ordner und Name im Firmenordner `Vorlagen`, ohne Dateidialog. */
 export function SaveTemplate() {
   const page = useUi((s) => s.dialogPage);
   const pages = useUi((s) => s.pages);
@@ -191,7 +191,7 @@ export function SaveTemplate() {
     close();
   };
   return (
-    <Modal title={`Blatt ${page} als Vorlage speichern`} hint="Firmenordner «Vorlagen», wählbar bei «Neues Blatt»." action={() => void go()} actionLabel="Speichern" disabled={!name.trim()} error={err} onClose={close}>
+    <Modal title={`Blatt ${page} als Blattvorlage speichern`} hint="Firmenordner «Vorlagen», wählbar bei «Neues Blatt»." action={() => void go()} actionLabel="Speichern" disabled={!name.trim()} error={err} onClose={close}>
       <Row label="Ordner">
         <>
           <input className="sg-input" list="tpl-folders" value={folder} placeholder="z.B. SPS/Saia oder Leistung" onChange={(e) => setFolder(e.target.value)} aria-label="Ordner" />

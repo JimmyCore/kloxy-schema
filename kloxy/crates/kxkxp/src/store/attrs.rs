@@ -39,6 +39,16 @@ impl Project {
         self.path_settings().filter(|r| !r.off)
     }
 
+    /// The settings of the header of an EWF project, once the project has them.
+    pub fn header(&self) -> Option<&crate::file::ProjectHeader> {
+        self.folder.data.project.header.as_ref()
+    }
+
+    /// Sets the settings of the header (`None`: the project has none); returns whether that changed anything.
+    pub fn set_header(&mut self, header: Option<crate::file::ProjectHeader>) -> bool {
+        std::mem::replace(&mut self.folder.data.project.header, header.clone()) != header
+    }
+
     /// What the project keeps of the path rule, on or off: pattern, options and the tags given by hand.
     pub fn path_settings(&self) -> Option<&PathTags> {
         self.folder.data.project.path_tags.as_ref()

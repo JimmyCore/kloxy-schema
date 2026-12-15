@@ -95,7 +95,7 @@ fn typed_length_draws_the_wire_in_the_direction_of_the_pointer() {
     assert!(out.committed.is_some(), "nothing drawn: {}", out.message);
     assert_eq!(count(&w), n0 + 1);
     // the wire is 42.5 long and horizontal (90° mode, pointer to the right)
-    let m = w.doc.session.as_ref().unwrap().model(PAGE).unwrap();
+    let m = w.doc.model(PAGE).unwrap();
     assert!(m.wires.iter().any(|l| l.horizontal() && ((l.b[0] - l.a[0]).abs() - 42.5).abs() < 1e-6), "no wire of length 42.5");
     // Enter without a number ends the wire; the next click starts anew
     let out = w.input(ev("finish", 0.0, 0.0));

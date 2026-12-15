@@ -157,14 +157,14 @@
   --menu-surface: var(--menu-tint);
   --menu-filter: none;
   --menu-border: color-mix(in srgb, var(--menu-tint) 84%, var(--line-strong));
-  --menu-radius: 8px;
+  --menu-radius: var(--radius-1);
   --selection-wash: color-mix(in srgb, var(--select) 18%, color-mix(in srgb, var(--ink) 10%, transparent));
   --selection-wash-hover: color-mix(in srgb, var(--select) 26%, color-mix(in srgb, var(--ink) 14%, transparent));
   --menu-shadow: 0 6px 20px rgb(0 0 0 / 16%);
   --tool-active-bg: color-mix(in srgb, var(--on-bg) 88%, var(--ink));
   --control-hover: color-mix(in srgb, var(--surface-2) 80%, var(--ink));
   --tool-active-edge: inset 0 0 0 1px var(--on-line);
-  --tool-active-radius: 4px;
+  --tool-active-radius: 0;
 }
 @supports (backdrop-filter: blur(1px)) {
   :root {

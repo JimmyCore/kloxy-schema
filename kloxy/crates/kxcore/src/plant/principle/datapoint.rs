@@ -6,7 +6,7 @@ use crate::base::args::{bare, get, parse_args};
 use crate::commands::CommandOut;
 use crate::out::out;
 use crate::workspace::Workspace;
-use kxewf::session::chantext::{parse_aks, AksRule};
+use kxmodel::chantext::parse_aks;
 use kxplant::principle::{dirty, Touch};
 use kxsdk::principle::marks;
 use std::path::Path;
@@ -57,9 +57,6 @@ pub fn datapoint(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
         None => w.sel_ids().into_iter().find_map(|i| w.doc.store().and_then(|s| kxsdk::principle::view::placement_of(s, page, i))),
     };
     let Some(sym) = sym else { return out(w, false, "Zuerst ein Symbol im Prinzipschema wählen.", vec![]) };
-    if w.doc.session.is_some() && w.doc.ensure_kp().is_none() {
-        return out(w, false, "Das braucht ein geöffnetes Schema.", vec![]);
-    }
     let plant = w.doc.plant_model().cloned().unwrap_or_default();
     let plant = &plant;
     let shown = plant.dp_marks.iter().any(|d| d.page == page && d.sym == sym);
@@ -99,5 +96,5 @@ pub fn datapoint(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
 
 /// AKS parts of a text like `H12.PU001` (help for UIs): levels, or empty if it is no AKS.
 pub fn aks_levels(aks: &str) -> Vec<String> {
-    parse_aks(aks, &AksRule::default()).map(|a| a.levels).unwrap_or_default()
+    parse_aks(aks, &crate::base::settings::CHANNELS_AKS.value().rule()).map(|a| a.levels).unwrap_or_default()
 }

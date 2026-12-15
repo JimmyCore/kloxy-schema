@@ -6,7 +6,7 @@
 //! only this change goes, what both changed stays as it is now and is counted, and ids never come back for something
 //! new.
 
-use crate::file::{AttributeRec, CableRec, DeviceRec, FormRec, Item, Levels, LogoRec, Part, PathTags, PlacementRec, SheetEntry, SheetFile, SheetHead, SymbolRec};
+use crate::file::{AttributeRec, CableRec, DeviceRec, FormRec, Item, Levels, LogoRec, Part, PathTags, PlacementRec, ProjectHeader, ReceivedRec, SheetEntry, SheetFile, SheetHead, SymbolRec};
 use crate::model;
 use crate::store::Project;
 use kxmodel::edit::{merge_order, History, Undo};
@@ -18,6 +18,18 @@ use std::hash::Hash;
 
 /// The attributes a project keeps besides its three texts.
 type Attributes = Option<Vec<AttributeRec>>;
+
+/// The values of the project's own settings, by key.
+type Settings = BTreeMap<String, serde_json::Value>;
+
+/// One setting of the project before and after a change (`None`: it had no value).
+type SettingChange = (String, Option<serde_json::Value>, Option<serde_json::Value>);
+
+/// The settings that differ between two states, by key.
+fn setting_changes(before: &Settings, after: &Settings) -> Vec<SettingChange> {
+    let keys: std::collections::BTreeSet<&String> = before.keys().chain(after.keys()).collect();
+    keys.into_iter().filter(|k| before.get(*k) != after.get(*k)).map(|k| (k.clone(), before.get(k).cloned(), after.get(k).cloned())).collect()
+}
 
 /// The list areas of the forms, by the name of the form.
 type FormAreas = Vec<(String, Vec<ListArea>)>;
@@ -44,7 +56,10 @@ pub struct Mark {
     rule: Option<PathTags>,
     levels: Levels,
     tag_profile: String,
+    settings: Settings,
+    header: Option<ProjectHeader>,
     attributes: Attributes,
+    received: Option<ReceivedRec>,
     logo: Option<LogoRec>,
     plc: Option<PlcRecord>,
     form_areas: FormAreas,
@@ -56,6 +71,7 @@ pub struct Mark {
     cables: Vec<CableRec>,
     symbols: Vec<SymbolRec>,
     plant: PlantModel,
+    objects: String,
 }
 
 /// Keyed things before and after: their order, what is gone, new or different.
@@ -147,8 +163,14 @@ pub struct Step {
     levels: Option<Box<(Levels, Levels)>>,
     /// the letter profile before and after, when it changed
     tag_profile: Option<Box<(String, String)>>,
+    /// the settings of the project that changed, each before and after
+    settings: Vec<SettingChange>,
+    /// the settings of the project header before and after, when they changed
+    header: Option<Box<(Option<ProjectHeader>, Option<ProjectHeader>)>>,
     /// the attributes of the project before and after, when they changed
     attributes: Option<Box<(Attributes, Attributes)>>,
+    /// what the schematic received from its project before and after, when it changed
+    received: Option<Box<(Option<ReceivedRec>, Option<ReceivedRec>)>>,
     /// the logo before and after, when it changed
     logo: Option<Box<(Option<LogoRec>, Option<LogoRec>)>>,
     /// the PLC record before and after, when it changed
@@ -168,6 +190,8 @@ pub struct Step {
     symbols: Keyed<String, SymbolRec>,
     /// the plant model, when it changed
     plant: Option<Box<PlantStep>>,
+    /// the own objects of a schematic without a project before and after, when they changed
+    objects: Option<Box<(String, String)>>,
     /// what the change did, as operations of the model
     changes: Vec<Change>,
 }
@@ -326,6 +350,37 @@ impl Project {
                 conflicts += 1;
             }
         }
+        for (key, a, b) in &step.settings {
+            let (from, to) = if back { (b, a) } else { (a, b) };
+            if project.settings.get(key) == from.as_ref() {
+                match to {
+                    Some(v) => {
+                        project.settings.insert(key.clone(), v.clone());
+                    }
+                    None => {
+                        project.settings.remove(key);
+                    }
+                }
+            } else {
+                conflicts += 1;
+            }
+        }
+        if let Some(t) = &step.received {
+            let (from, to) = if back { (&t.1, &t.0) } else { (&t.0, &t.1) };
+            if project.received == *from {
+                project.received = to.clone();
+            } else {
+                conflicts += 1;
+            }
+        }
+        if let Some(t) = &step.header {
+            let (from, to) = if back { (&t.1, &t.0) } else { (&t.0, &t.1) };
+            if project.header == *from {
+                project.header = to.clone();
+            } else {
+                conflicts += 1;
+            }
+        }
         if let Some(t) = &step.logo {
             let (from, to) = if back { (&t.1, &t.0) } else { (&t.0, &t.1) };
             if project.logo == *from {
@@ -388,6 +443,14 @@ impl Project {
         if let Some(p) = &step.plant {
             conflicts += p.run(&mut data.plant, back);
         }
+        if let Some(t) = &step.objects {
+            let (from, to) = if back { (&t.1, &t.0) } else { (&t.0, &t.1) };
+            if data.objects == *from {
+                data.objects = to.clone();
+            } else {
+                conflicts += 1;
+            }
+        }
         // the register feeds the models of every sheet
         self.forget_all();
         conflicts
@@ -402,7 +465,10 @@ impl Mark {
             && self.rule == other.rule
             && self.levels == other.levels
             && self.tag_profile == other.tag_profile
+            && self.settings == other.settings
+            && self.header == other.header
             && self.attributes == other.attributes
+            && self.received == other.received
             && self.logo == other.logo
             && self.plc == other.plc
             && self.placements == other.placements
@@ -410,6 +476,7 @@ impl Mark {
             && self.cables == other.cables
             && self.symbols == other.symbols
             && self.plant == other.plant
+            && self.objects == other.objects
             && self.sheets.iter().all(|(id, a)| other.sheets.get(id).is_none_or(|b| a == b))
     }
 }
@@ -480,7 +547,10 @@ impl History for Project {
             rule: data.project.path_tags.clone(),
             levels: data.project.levels.clone(),
             tag_profile: data.project.tag_profile.clone(),
+            settings: data.project.settings.clone(),
+            header: data.project.header.clone(),
             attributes: data.project.attributes.clone(),
+            received: data.project.received.clone(),
             logo: data.project.logo.clone(),
             plc: data.project.plc.clone(),
             form_areas: form_areas(&data.forms),
@@ -492,6 +562,7 @@ impl History for Project {
             cables: data.cables.clone(),
             symbols: data.symbols.clone(),
             plant: data.plant.clone(),
+            objects: data.objects.clone(),
         }
     }
 
@@ -553,8 +624,12 @@ impl History for Project {
         let rule = (mark.rule != project.path_tags).then(|| Box::new((mark.rule.clone(), project.path_tags.clone())));
         let levels = (mark.levels != project.levels).then(|| Box::new((mark.levels.clone(), project.levels.clone())));
         let tag_profile = (mark.tag_profile != project.tag_profile).then(|| Box::new((mark.tag_profile.clone(), project.tag_profile.clone())));
+        let settings = setting_changes(&mark.settings, &project.settings);
+        let header = (mark.header != project.header).then(|| Box::new((mark.header.clone(), project.header.clone())));
         let plant = PlantStep::between(&mark.plant, &self.folder.data.plant);
+        let objects = (mark.objects != self.folder.data.objects).then(|| Box::new((mark.objects.clone(), self.folder.data.objects.clone())));
         let attributes = (mark.attributes != project.attributes).then(|| Box::new((mark.attributes.clone(), project.attributes.clone())));
+        let received = (mark.received != project.received).then(|| Box::new((mark.received.clone(), project.received.clone())));
         let logo = (mark.logo != project.logo).then(|| Box::new((mark.logo.clone(), project.logo.clone())));
         let plc = (mark.plc != project.plc).then(|| Box::new((mark.plc.clone(), project.plc.clone())));
         let areas = form_areas(&self.folder.data.forms);
@@ -569,7 +644,10 @@ impl History for Project {
             rule,
             levels,
             tag_profile,
+            settings,
+            header,
             attributes,
+            received,
             logo,
             plc,
             form_areas,
@@ -582,6 +660,7 @@ impl History for Project {
             cables,
             symbols,
             plant,
+            objects,
             changes,
         }
     }
@@ -629,7 +708,10 @@ impl Undo<Project> for Step {
             && self.rule.is_none()
             && self.levels.is_none()
             && self.tag_profile.is_none()
+            && self.settings.is_empty()
+            && self.header.is_none()
             && self.attributes.is_none()
+            && self.received.is_none()
             && self.logo.is_none()
             && self.plc.is_none()
             && self.form_areas.is_none()
@@ -641,6 +723,7 @@ impl Undo<Project> for Step {
             && self.cables.is_empty()
             && self.symbols.is_empty()
             && self.plant.is_none()
+            && self.objects.is_none()
     }
 }
 

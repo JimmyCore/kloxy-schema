@@ -115,7 +115,7 @@ impl Session {
         Ok(n)
     }
 
-    /// Writes a page as standalone document (`Als Vorlage sichern`).
+    /// Writes a page as standalone document (`Als Blattvorlage sichern`).
     pub fn save_page_as_template(&self, num: i64, path: &Path) -> std::io::Result<()> {
         let doc = self.doc(num).ok_or_else(|| std::io::Error::other("Blatt nicht geladen"))?;
         let mut d = doc.clone();

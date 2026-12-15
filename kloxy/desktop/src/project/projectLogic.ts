@@ -1,6 +1,6 @@
 // Pure logic of the project windows (project data, company profile, translate, project settings). No React, no DOM.
 
-import type { Attribute, FieldChoice, ProjectData, ProjectSettings, Target, TransAction, TransTable } from "./ipc";
+import type { Attribute, FieldChoice, ProjectData, ProjectSettings, SheetType, SheetTypeRule, Target, TransAction, TransTable } from "./ipc";
 
 // ---------------------------------------------------------------- attributes
 
@@ -139,4 +139,15 @@ export function settingsChanges(s: ProjectSettings | null, v: ProjectSettings | 
   if (v.tag_split_strips !== s.tag_split_strips) c.push(["leisten", v.tag_split_strips ? "aufteilen" : "ganz"]);
   if (v.tag_cables_serial !== s.tag_cables_serial) c.push(["kabel", v.tag_cables_serial ? "fortlaufend" : "pfad"]);
   return c;
+}
+
+/** The rule of `sheet`, empty when the company has none. */
+export function sheetRule(rules: SheetTypeRule[] | undefined, sheet: SheetType): SheetTypeRule {
+  return rules?.find((r) => r.sheet === sheet) ?? { sheet, form: null, dcc: "" };
+}
+
+/** The rules with `rule` in place of the one of its type; a rule without form and class is left out. */
+export function withSheetRule(rules: SheetTypeRule[] | undefined, rule: SheetTypeRule): SheetTypeRule[] {
+  const rest = (rules ?? []).filter((r) => r.sheet !== rule.sheet);
+  return rule.form || rule.dcc?.trim() ? [...rest, rule] : rest;
 }

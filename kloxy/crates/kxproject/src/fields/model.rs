@@ -31,7 +31,9 @@ pub(super) fn define(c: &mut Catalog) {
         .field("kind", "Blattart", choice(SHEET_KINDS.iter().map(|k| (sheet_kind_code(*k), sheet_kind_label(*k))).collect()), DERIVED)
         .one("plant", "Anlage", plant, Link::Code, STORED)
         .one("location", "Ort", location, Link::Code, STORED)
-        .many("functions", "Funktionen", Subject::SheetFunction, Link::Part, DERIVED);
+        .many("functions", "Funktionen", Subject::SheetFunction, Link::Part, DERIVED)
+        .one("document", "Dokument", Subject::Object(ObjectKind::Document), Link::Reverse, DERIVED)
+        .one("project", "Projekt", Subject::Head, Link::Id, DERIVED);
 
     Defs::of(c, Subject::SheetFunction).field("column", "Spalte", FieldType::Integer, DERIVED).text("title", "Funktion / Aggregat", STORED).one("sheet", "Blatt", Subject::Sheet, Link::Id, DERIVED);
 
@@ -42,6 +44,7 @@ pub(super) fn define(c: &mut Catalog) {
         .text("designation", "Volle Kennzeichnung", DERIVED)
         .text("description", "Bezeichnung", text_access(Field::Desc))
         .text("article", "Artikel", Access::Model(ModelWrite::Article))
+        .text("unit", "Einheit", DERIVED)
         .text("symbol", "Symbol", DERIVED)
         .text("locations", "Lage", DERIVED)
         .field("parts", "Teile", FieldType::Integer, DERIVED)
@@ -147,6 +150,14 @@ pub(super) fn define(c: &mut Catalog) {
         .text("channel", "Kanal", DERIVED)
         .text("controller_pin", "Steuergerät:Anschluss", DERIVED)
         .text("terminals", "Klemmen", DERIVED)
+        // what the project file keeps of a data point
+        .text("key", "Adresse", DERIVED)
+        .text("text", "Text", Access::Project)
+        .text("signal", "Signal", Access::Project)
+        .text("io", "E/A", Access::Project)
+        .text("alarm_class", "Alarmklasse", Access::Project)
+        .text("bacnet", "BACnet-Objekt", Access::Project)
+        .field("bacnet_instance", "BACnet-Instanz", FieldType::Integer, Access::Project)
         .one("plant", "Anlage", plant, Link::Code, DERIVED)
         .one("location", "Ort", location, Link::Code, DERIVED)
         .one("device", "Gerät", Subject::Device, Link::Id, DERIVED)

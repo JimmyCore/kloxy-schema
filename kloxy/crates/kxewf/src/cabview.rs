@@ -239,30 +239,7 @@ fn outline(r: [f64; 4], fill: Option<Color>) -> Prim {
     Prim::Path { pts: rect_pts(r[0], r[1], r[2], r[3]), closed: true, stroke: Some(Stroke { width: 0.5, color: Color::BLACK, dash: vec![] }), fill: fill.map(Fill::Solid) }
 }
 
-/// A device of the view (page coordinates).
-#[derive(Clone, Debug, PartialEq)]
-pub struct DevBox {
-    /// the list entry (Sym)
-    pub sym: kxmodel::PlacementId,
-    /// the main device it belongs to (itself for a main device)
-    pub master: kxmodel::PlacementId,
-    pub tag: String,
-    /// rail number, 0-based
-    pub rail: usize,
-    /// `[x0, y0, x1, y1]`
-    pub rect: [f64; 4],
-}
-
-/// Where things stand in a cabinet view (page coordinates).
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct CabGeometry {
-    pub ort: String,
-    /// bounding rectangle of the whole view (housing and rulers), `[x0, y0, x1, y1]`
-    pub bounds: [f64; 4],
-    /// rails, `[x0, y0, x1, y1]`
-    pub rails: Vec<[f64; 4]>,
-    pub devices: Vec<DevBox>,
-}
+pub use kxmodel::cabinet::{CabGeometry, DevBox};
 
 /// Primitives of a `Work` object. `None` if the data are not enough
 /// (no housing symbol): the caller then shows a placeholder.

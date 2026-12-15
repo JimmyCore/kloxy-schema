@@ -4,15 +4,31 @@
 use crate::base::symbols::library_paths;
 use crate::workspace::Document;
 use crate::workspace::{Workspace, WorkspaceInfo};
-use kxewf::session::pages::{compact_pages, copy_targets, plant_pages_of, plants_of};
-use kxewf::session::Session;
+use kxewf::session::pages::copy_targets;
 use kxmodel::edit::{EditError, SheetEdit};
+use kxmodel::plants::{compact_pages, plant_pages_of, plants_of};
 use kxmodel::words::swap_words;
 use kxmodel::PlantModel;
 use kxplant::structure::{forms_in, FormInfo};
 use kxsdk::sync::SyncStore;
 use serde::Serialize;
 use std::path::{Path, PathBuf};
+
+/// What drawing sheets on another form would do.
+#[derive(Serialize)]
+pub struct FormPreview {
+    pub form: String,
+    pub sheets: Vec<kxmodel::form::swap::SwapEffect>,
+}
+
+/// The sheet of a form file and its layout.
+fn form_layout(def: &kxmodel::edit::FormDef) -> Result<(kxmodel::Sheet, kxmodel::form::layout::Form), String> {
+    let bytes = def.body.ewf().ok_or_else(|| format!("Das Formular «{}» ist kein EWF-Formular.", def.name))?;
+    let doc = kxewf::doc::Doc::parse(bytes).map_err(|e| format!("Das Formular «{}» ist nicht lesbar: {e}", def.name))?;
+    let sheet = kxewf::model::sheet(&doc);
+    let layout = kxmodel::form::layout::Form::of(&def.name, &sheet);
+    Ok((sheet, layout))
+}
 
 /// Result of a page change: new page list and message.
 #[derive(Serialize)]
@@ -22,31 +38,9 @@ pub struct PageOut {
 }
 
 impl Workspace {
-    /// Runs `f` as one undo step. Error: state back, message.
-    fn page_op(&mut self, ok_msg: String, f: impl FnOnce(&mut Session) -> std::io::Result<()>) -> Result<PageOut, String> {
-        if self.doc.session.is_none() {
-            return Err("Kein Schema geöffnet.".into());
-        }
-        self.doc.proposal.guard()?;
-        self.doc.checkpoint();
-        let r = f(self.doc.session.as_mut().expect("Schema offen: weiter oben in dieser Funktion geprüft"));
-        match r {
-            Ok(()) => {
-                self.view.clear_selection();
-                self.doc.touch_all();
-                Ok(PageOut { message: ok_msg, info: self.info() })
-            }
-            Err(e) => {
-                // take back partial changes
-                self.rollback();
-                Err(format!("Nicht möglich: {e}"))
-            }
-        }
-    }
-
-    /// Runs `f` on the book of the open schematic and its plant model, either store, as one undo step; `page` is the sheet
+    /// Runs `f` on the book of the open schematic and its plant model as one undo step; `page` is the sheet
     /// the step is for.
-    fn book_op(&mut self, page: i64, ok_msg: String, f: impl FnOnce(&mut dyn SyncStore, &mut PlantModel) -> Result<(), EditError>) -> Result<PageOut, String> {
+    pub(crate) fn book_op(&mut self, page: i64, ok_msg: String, f: impl FnOnce(&mut dyn SyncStore, &mut PlantModel) -> Result<(), EditError>) -> Result<PageOut, String> {
         if !self.doc.is_open() {
             return Err("Kein Schema geöffnet.".into());
         }
@@ -67,6 +61,38 @@ impl Workspace {
         self.book_op(num, format!("Blatt {num} erstellt."), move |s, _| s.apply_sheet(&SheetEdit::Add { number: num, title, form }).map(|_| ()))
     }
 
+    /// What drawing `pages` on the form file `form` would do to each of them, without doing it.
+    pub fn page_form_preview(&self, pages: &[i64], form: &str) -> Result<FormPreview, String> {
+        let def = kxplant::structure::read_form(Path::new(form))?;
+        let (form_sheet, layout) = form_layout(&def)?;
+        let devices = self.doc.devices();
+        let mut sheets = Vec::new();
+        for page in pages {
+            let m = self.doc.model(*page).ok_or_else(|| format!("Blatt {page} gibt es nicht."))?;
+            sheets.push(kxmodel::form::swap::effect(*page, &m, &devices, &form_sheet, &layout));
+        }
+        Ok(FormPreview { form: def.name.clone(), sheets })
+    }
+
+    /// Draws `pages` on the form file `form`, as one undo step: frame and title block of the form, its paper and paths;
+    /// the devices take their new paths and what shows their place follows.
+    pub fn page_set_form(&mut self, pages: &[i64], form: &str) -> Result<PageOut, String> {
+        let def = kxplant::structure::read_form(Path::new(form))?;
+        let first = *pages.first().ok_or("Kein Blatt gewählt.")?;
+        let (pages, name) = (pages.to_vec(), def.name.clone());
+        let msg = match pages.len() {
+            1 => format!("Blatt {first} auf Formular «{name}»."),
+            n => format!("{n} Blätter auf Formular «{name}»."),
+        };
+        self.book_op(first, msg, move |s, _| {
+            for p in pages {
+                let sheet = s.open_sheet(p).ok_or_else(|| EditError::Refused(format!("Blatt {p} gibt es nicht.")))?;
+                s.apply_sheet(&SheetEdit::SetForm { sheet, form: def.clone() })?;
+            }
+            Ok(())
+        })
+    }
+
     pub fn page_move(&mut self, from: i64, to: i64) -> Result<PageOut, String> {
         let r = self.book_op(to, format!("Blatt {from} → {to} verschoben."), move |s, plant| {
             let sheet = s.open_sheet(from).ok_or_else(|| EditError::Refused(format!("Blatt {from} gibt es nicht.")))?;
@@ -75,13 +101,6 @@ impl Workspace {
             kxplant::structure::plant_pages_follow(plant, from, Some(to));
             Ok(())
         })?;
-        self.doc.mark_side();
-        self.doc.sheet_kind_follow(from, Some(to));
-        self.doc.plant_pages_follow(from, Some(to));
-        // tags by path (if switched on): the sheet's devices follow its number, a principle sheet is left out
-        if self.doc.apply_tag_rule().is_some() {
-            self.doc.touch_all();
-        }
         Ok(PageOut { message: r.message, info: self.info() })
     }
 
@@ -118,11 +137,6 @@ impl Workspace {
             }
             Ok(())
         })?;
-        self.doc.mark_side();
-        for n in &list {
-            self.doc.sheet_kind_follow(*n, None);
-            self.doc.plant_pages_follow(*n, None);
-        }
         Ok(PageOut { message: r.message, info: self.info() })
     }
 
@@ -150,13 +164,6 @@ impl Workspace {
             s.apply_sheet(&SheetEdit::LinkBreaks)?;
             Ok(())
         })?;
-        // tags by path (if switched on): the copies get their own
-        if self.doc.apply_tag_rule().is_some() {
-            self.doc.touch_all();
-        }
-        for (o, n) in &map {
-            self.doc.sheet_kind_copy(*o, *n);
-        }
         Ok((PageOut { message: r.message, info: self.info() }, map))
     }
 
@@ -165,12 +172,7 @@ impl Workspace {
         if crate::plant::templates::is_kloxy(Path::new(src)) {
             return self.page_from_template(num, Path::new(src), title);
         }
-        let out = if self.doc.session.is_none() {
-            self.page_from_ewf(num, Path::new(src), src_num, title)?
-        } else {
-            let (p, t) = (PathBuf::from(src), title.to_string());
-            self.page_op(format!("Blatt {src_num} als Blatt {num} eingesetzt."), move |s| s.insert_page_from(num, &p, Some(src_num), &t))?
-        };
+        let out = self.page_from_ewf(num, Path::new(src), src_num, title)?;
         // a template from an earlier library: its boxes become the I/O box in the same step
         crate::plant::plcnatdraw::convert_old_boxes(self);
         Ok(out)
@@ -178,7 +180,7 @@ impl Workspace {
 }
 
 impl Document {
-    /// The pages of the book with their titles, on either store.
+    /// The pages of the book with their titles.
     pub fn book_pages(&self) -> Vec<(i64, String)> {
         self.book().map(|b| b.sheets().into_iter().map(|p| (p.number, p.title)).collect()).unwrap_or_default()
     }
@@ -201,7 +203,7 @@ impl Document {
 
 /// Pages of another schematic (number, title) for "Blatt einsetzen".
 pub fn pages_of(path: &Path) -> Result<Vec<(i64, String)>, String> {
-    Session::open(path).map(|s| s.page_list().into_iter().map(|p| (p.0, p.1)).collect()).map_err(|e| format!("{}: {e}", path.display()))
+    kxadapter::ewf::pages_of(path)
 }
 
 /// The format a new project is created in.
@@ -236,13 +238,12 @@ pub fn new_project_as(name: &str, folder: &Path, template: &Path, form: &Path, t
         return Err("Der Projektname ist leer oder enthält ungültige Zeichen.".into());
     }
     if !template.join("main.ewm").exists() {
-        return Err("Die Vorlage ist kein EWF-Projekt (main.ewm fehlt).".into());
+        return Err("Die Schemavorlage ist kein EWF-Schema (main.ewm fehlt).".into());
     }
     match format {
         ProjectFormat::Ewf => {
             let target = folder.join(format!("{n}.ewf"));
-            let mut s = Session::new_project(template, &target, form, 1, title).map_err(|e| e.to_string())?;
-            s.save().map_err(|e| e.to_string())?;
+            kxadapter::ewf::new_ewf_project(template, &target, form, title)?;
             Ok(target)
         }
         ProjectFormat::Kloxy => {
@@ -252,13 +253,8 @@ pub fn new_project_as(name: &str, folder: &Path, template: &Path, form: &Path, t
             }
             // the first sheet is made from the template as an EWF project and carried over; the helper is not kept
             let helper = std::env::temp_dir().join(format!("kloxy-new-{}-{n}.ewf", std::process::id()));
-            let _ = std::fs::remove_dir_all(&helper);
-            let made = Session::new_project(template, &helper, form, 1, title).map_err(|e| e.to_string()).and_then(|mut s| {
-                s.save().map_err(|e| e.to_string())?;
-                kxadapter::ewf::write_kxs(&mut s, &target).map(|_| ())
-            });
-            let _ = std::fs::remove_dir_all(&helper);
-            made.map(|_| target)
+            kxadapter::ewf::new_kxs_project(template, &target, form, title, &helper)?;
+            Ok(target)
         }
     }
 }

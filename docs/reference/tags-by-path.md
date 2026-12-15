@@ -1,7 +1,7 @@
 # BMK nach Pfad und Verlinkung: Abgleich mit dem Referenzprojekt
 
 Stand 2026-12-02. Referenz: echtes Kundenschema (165 Blätter, Kopf `bmk bks_pre_upr`), nur als Kopie im Scratchpad
-benutzt, nie im Repo, nie zeigen (siehe Memory „echtes-schema“). Tests dagegen laufen nur mit `SG_REF_EWF=<Kopie.ewf>`.
+benutzt, nie im Repo, nie zeigen (siehe Memory „echtes-schema“).
 
 ## 1. Was die Referenz zeigt
 
@@ -50,9 +50,6 @@ Nach Rückgängig behalten unberührte Blätter ihren Zustand: Speichern schreib
 
 - `kxewf` `pathtags`: altes Verhalten als Option, neues Standardverhalten (`stable_index_keeps_fitting_tags`), Kopf-Arten.
 - `kxcore/tests/kennzeichnung_einstellungen.rs`: Kopf schaltet die Regel, Rückgängig, `kbs`, Muster stellt Kopf um.
-- `kxcore/tests/referenz_bmk.rs` (nur mit `SG_REF_EWF`): Referenz bleibt beim Öffnen unverändert; Fühler verschieben →
-  `-262B2` überall samt `/262.2`; Spulen mit Kontakten auf anderen Blättern und Fühler im Prinzip folgen; neue Geräte
-  `-262M7`, `-262M7.1`; Sprung Prinzip ↔ Gerät.
 - Probe ohne Schreiben: `cargo run -p kxewf --release --example pathprobe -- <Kopie.ewf>`.
 
 ## 5. Nächste Schritte: so ein Schema schnell zeichnen (Prinzip und Kette der Aggregate)

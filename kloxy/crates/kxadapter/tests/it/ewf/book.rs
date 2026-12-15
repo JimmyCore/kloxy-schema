@@ -40,6 +40,7 @@ fn label(edit: &SheetEdit) -> String {
         SheetEdit::SetPlace { sheets, plant, place } => format!("setting plant {plant:?} and place {place:?} of {sheets:?}"),
         SheetEdit::Copy { sheet, number, swaps, .. } => format!("copying {sheet:?} to {number} with {swaps:?}"),
         SheetEdit::Renumber { sheet, number } => format!("renumbering {sheet:?} to {number}"),
+        SheetEdit::SetForm { sheet, form } => format!("drawing {sheet:?} on «{}»", form.name),
         SheetEdit::LinkBreaks => "pairing the break points".into(),
     }
 }
@@ -134,7 +135,7 @@ fn the_head_of_a_sheet_changes_the_same_on_both_stores() {
     k.load_all().unwrap();
     let before = s.head(sheet).expect("the head of the sample sheet");
     let (ms, mk) = (s.mark(), k.mark());
-    let head = |title: &str, plant: &str, place: &str, index: &str| HeadData { title: title.into(), plant: plant.into(), place: place.into(), index: index.into() };
+    let head = |title: &str, plant: &str, place: &str, index: &str| HeadData { title: title.into(), plant: plant.into(), place: place.into(), index: index.into(), created: before.created.clone() };
 
     apply(&mut s, &mut k, &SheetEdit::SetHead { sheet, head: head("Neuer Titel", "A9", "S1", "b") });
     assert_eq!(k.head(sheet), Some(head("Neuer Titel", "A9", "S1", "b")));
@@ -146,6 +147,14 @@ fn the_head_of_a_sheet_changes_the_same_on_both_stores() {
     // an emptied index is the index before the first revision; emptied texts are empty
     apply(&mut s, &mut k, &SheetEdit::SetHead { sheet, head: head("", "", "", "") });
     assert_eq!(k.head(sheet), Some(head("", "", "", "-")));
+
+    // the day the sheet was made: a day left out stays, one given shows in the created-date fields
+    apply(&mut s, &mut k, &SheetEdit::SetHead { sheet, head: HeadData { created: String::new(), ..head("Neuer Titel", "A9", "S1", "b") } });
+    assert_eq!(k.head(sheet).map(|h| h.created), Some(before.created.clone()));
+    apply(&mut s, &mut k, &SheetEdit::SetHead { sheet, head: HeadData { created: "2025-02-01".into(), ..head("Neuer Titel", "A9", "S1", "b") } });
+    assert_eq!((s.head(sheet).map(|h| h.created), k.head(sheet).map(|h| h.created)), (Some("2025-02-01".into()), Some("2025-02-01".into())));
+    let shown = fields(&k, sheet);
+    assert!(shown.iter().any(|(key, t)| key == "Pge_cre_dd.MM.yyyy" && t == "01.02.2025"), "{shown:?}");
 
     let (ds, dk) = (s.since(&ms), k.since(&mk));
     assert_eq!((ds.revert(&mut s), dk.revert(&mut k)), (0, 0));
@@ -355,4 +364,33 @@ fn a_renumbered_sheet_keeps_its_content_and_what_shows_its_number_follows_on_bot
     assert_eq!((ds.apply(&mut s), dk.apply(&mut k)), (0, 0));
     assert_eq!(k.open_sheet(to), Some(sheet));
     same_book(&mut s, &mut k, "redo");
+}
+
+/// A form with ten paths of 160 from 40 instead of the sample's grid: what a sheet drawn on it shows.
+fn ten_paths(s: &mut Session) -> Arc<FormDef> {
+    s.ensure_loaded(PAGE).unwrap();
+    let mut doc = s.doc(PAGE).unwrap().clone();
+    doc.objects.retain(|o| o.is_locked());
+    doc.set_header("paths", "40 94 160 160");
+    Arc::new(FormDef { name: "Zehn Pfade".into(), body: SymbolBody::Ewf(doc.to_bytes()) })
+}
+
+#[test]
+fn a_sheet_drawn_on_another_form_moves_its_devices_to_their_new_paths_on_both_stores() {
+    let (mut s, mut k, sheet, _p) = both("book-setform");
+    k.load_all().unwrap();
+    let form = ten_paths(&mut s);
+    let places = |st: &dyn Book| st.devices().placements().iter().filter(|p| p.page == PAGE).map(|p| (p.id, p.location.clone())).collect::<Vec<_>>();
+    let before = places(&s);
+    let (ms, mk) = (s.mark(), k.mark());
+    apply(&mut s, &mut k, &SheetEdit::SetForm { sheet, form });
+    let after = places(&s);
+    assert_eq!(after, places(&k), "the same places on both");
+    assert!(before.iter().zip(&after).any(|(a, b)| a.1 != b.1), "a device changed its path: {after:?}");
+    assert_eq!(Book::form(&k, sheet).unwrap().zones.first, 0, "the sheet counts its paths from 0 now");
+    assert_eq!(k.folder.sheet(sheet.as_u32()).unwrap().head.form.as_deref(), Some("Zehn Pfade"));
+    let (ds, dk) = (s.since(&ms), k.since(&mk));
+    assert_eq!((ds.revert(&mut s), dk.revert(&mut k)), (0, 0));
+    assert_eq!(places(&s), before, "undo puts the devices back in their paths");
+    same_book(&mut s, &mut k, "undo");
 }

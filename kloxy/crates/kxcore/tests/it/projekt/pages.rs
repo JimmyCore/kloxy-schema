@@ -79,10 +79,10 @@ fn mark_pages(w: &Workspace) -> Vec<i64> {
 
 /// The page commands of the UI run on the store of the project: sheets are copied with their page kind, removed with the
 /// data point marks of the principle diagram that stand on them, added from a form, every command is one undo step, and
-/// all that is the same on an EWF project and on its kloxy twin.
+/// all that on the twin of an EWF project.
 #[test]
-fn the_page_commands_follow_the_page_kinds_and_the_plant_model_the_same_on_both_stores() {
-    let (ewf, kloxy) = crate::ki::both::on_both("pagecmds", |mut w| {
+fn the_page_commands_follow_the_page_kinds_and_the_plant_model() {
+    let result = crate::ki::both::on_sample("pagecmds", |mut w| {
         let pages = w.doc.page_nums();
         // two sheets with a device each carry a mark of the plant model
         let with_device: Vec<(i64, kxmodel::PlacementId)> = pages.iter().filter_map(|n| w.doc.model(*n)?.devices.iter().find_map(|d| d.placement).map(|p| (*n, p))).collect();
@@ -117,14 +117,13 @@ fn the_page_commands_follow_the_page_kinds_and_the_plant_model_the_same_on_both_
         assert!(w.page_remove(9999).is_err());
         Followed { copied, kind_of_copy, pages_after_remove, mark_pages_before, mark_pages_after_remove, mark_pages_after_undo, pages_after_new, pages_after_new_and_remove }
     });
-    assert_eq!(kloxy, ewf);
-    assert_eq!(ewf.mark_pages_before.len(), 2);
-    assert_eq!(ewf.mark_pages_after_remove.len(), 1, "the marks of the removed sheet are gone");
-    assert_eq!(ewf.mark_pages_after_undo, ewf.mark_pages_before, "undo brings them back");
-    assert_eq!(ewf.kind_of_copy, "prinzip");
+    assert_eq!(result.mark_pages_before.len(), 2);
+    assert_eq!(result.mark_pages_after_remove.len(), 1, "the marks of the removed sheet are gone");
+    assert_eq!(result.mark_pages_after_undo, result.mark_pages_before, "undo brings them back");
+    assert_eq!(result.kind_of_copy, "prinzip");
 }
 
-/// What a moved sheet leaves behind, for comparing the stores.
+/// What a moved sheet leaves behind.
 #[derive(Debug, PartialEq)]
 struct Moved {
     to: i64,
@@ -155,14 +154,14 @@ fn tags(w: &Workspace, page: i64) -> Vec<String> {
 }
 
 /// Moving a sheet gives it the new number with its devices, the locations and path texts, the page kind chosen by hand
-/// and the marks of the plant model follow, and it is one undo step: the same on an EWF project and its kloxy twin, with
+/// and the marks of the plant model follow, and it is one undo step, with
 /// the tags numbered by path (they follow the number) and with the rule off (they stay).
 #[test]
-fn moving_a_sheet_follows_locations_kinds_marks_and_tags_the_same_on_both_stores() {
+fn moving_a_sheet_follows_locations_kinds_marks_and_tags() {
     let _settings = kxcore::settings::SettingsHere::enter();
     // the sheet is chosen to be electrical or a principle sheet, which the rule leaves alone
     for (rule_on, kind) in [(true, "elektro"), (false, "elektro"), (true, "prinzip")] {
-        let (ewf, kloxy) = crate::ki::both::on_both(&format!("pagemove-{rule_on}-{kind}"), |mut w| {
+        let result = crate::ki::both::on_sample(&format!("pagemove-{rule_on}-{kind}"), |mut w| {
             assert!(kxcore::exec_arg(&mut w, "proj.tagrule", Some(if rule_on { "pfad" } else { "nummer" })).ok);
             w.follow_pending();
             assert_eq!(w.doc.tag_rule_on(), rule_on);
@@ -191,27 +190,25 @@ fn moving_a_sheet_follows_locations_kinds_marks_and_tags_the_same_on_both_stores
             assert_eq!(tags(&w, from), tags_before, "one undo step takes the tags back");
             Moved { to, pages_after, kind_of_moved, marks_before, marks_after, tags_before, tags_after, locations_after, pages_undone, marks_undone: mark_pages(&w) }
         });
-        assert_eq!(kloxy, ewf, "rule on: {rule_on}, kind {kind}");
-        assert_eq!(ewf.kind_of_moved, kind);
-        assert_eq!(ewf.marks_after.len(), 1);
-        assert_ne!(ewf.marks_after, ewf.marks_before, "the mark went with the sheet");
-        assert_eq!(ewf.marks_undone, ewf.marks_before, "and comes back with undo");
-        assert!(ewf.pages_undone.contains(&crate::ki::both::PAGE));
-        let with_number = |tags: &[String]| tags.iter().filter(|t| t.contains(&ewf.to.to_string())).count();
+        assert_eq!(result.kind_of_moved, kind);
+        assert_eq!(result.marks_after.len(), 1);
+        assert_ne!(result.marks_after, result.marks_before, "the mark went with the sheet");
+        assert_eq!(result.marks_undone, result.marks_before, "and comes back with undo");
+        assert!(result.pages_undone.contains(&crate::ki::both::PAGE));
+        let with_number = |tags: &[String]| tags.iter().filter(|t| t.contains(&result.to.to_string())).count();
         if rule_on && kind == "elektro" {
-            assert!(with_number(&ewf.tags_after) > 0, "the tags follow the number: {:?}", ewf.tags_after);
+            assert!(with_number(&result.tags_after) > 0, "the tags follow the number: {:?}", result.tags_after);
         } else {
-            assert_eq!(ewf.tags_after, ewf.tags_before, "the tags stay");
+            assert_eq!(result.tags_after, result.tags_before, "the tags stay");
         }
     }
 }
 
-/// Inserting a sheet of another EWF project takes its devices along, as one undo step, on an EWF project and on its
-/// kloxy twin alike.
+/// Inserting a sheet of another EWF project takes its devices along, as one undo step.
 #[test]
-fn a_sheet_of_another_ewf_project_is_inserted_the_same_on_both_stores() {
+fn a_sheet_of_another_ewf_project_is_inserted() {
     let source = kxtest::Projekt::mehrzweckhalle("insert-source");
-    let (ewf, kloxy) = crate::ki::both::on_both("pageinsert", |mut w| {
+    let result = crate::ki::both::on_sample("pageinsert", |mut w| {
         let pages_before: Vec<i64> = w.info().pages.iter().map(|p| p.num).collect();
         let from = crate::ki::both::PAGE;
         let num = w.doc.next_page_num() + 3;
@@ -229,7 +226,6 @@ fn a_sheet_of_another_ewf_project_is_inserted_the_same_on_both_stores() {
         assert_eq!(after, pages_before, "one undo step");
         shown
     });
-    assert_eq!(kloxy, ewf);
-    assert_eq!(ewf.0, "Eingesetzt");
-    assert!(ewf.2);
+    assert_eq!(result.0, "Eingesetzt");
+    assert!(result.2);
 }

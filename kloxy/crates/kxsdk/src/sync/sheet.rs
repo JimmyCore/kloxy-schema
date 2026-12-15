@@ -9,7 +9,7 @@ use super::{Pairs, Run, SheetLink, SyncStore, Tally};
 use kxmodel::edit::{Appearance, Edit, Figure, Fill, Look, Splice, Stroke, Turn, Wires};
 use kxmodel::follow::WireEdit;
 use kxmodel::form::FREE_FIELD;
-use kxmodel::{Align, Class, ElementId, Field, FormKind, Placement, PlacementId, Shape, ShapeKind, Sheet, SheetId, P};
+use kxmodel::{Align, Class, ElementId, Field, FormKind, Graphic, Placement, PlacementId, Shape, ShapeKind, Sheet, SheetId, P};
 use std::collections::{HashMap, HashSet};
 
 type LookMap = HashMap<ElementId, Appearance>;
@@ -31,6 +31,7 @@ pub(super) fn sync_sheet<T: SyncStore>(run: &mut Run<T>, a: &Sheet, la: &LookMap
     texts(run, a, la, link);
     form_texts(run, a, link);
     shapes(run, a, la, link);
+    graphics(run, a, link);
     loose_texts(run, a, link);
     order(run, a, link);
     locks(run, a, link);
@@ -76,6 +77,7 @@ fn delete_extra<T: SyncStore>(run: &mut Run<T>, a: &Sheet, link: &mut SheetLink)
     gone.extend(b.junctions.iter().map(|j| j.id).filter(|i| !kept(*i)));
     gone.extend(b.texts.iter().map(|t| t.id).filter(|i| !kept(*i)));
     gone.extend(b.shapes.iter().map(|s| s.id).filter(|i| !kept(*i)));
+    gone.extend(b.graphics.iter().map(|g| g.id).filter(|i| !kept(*i)));
     gone.extend(b.loose_texts.iter().map(|t| t.id).filter(|i| !kept(*i)));
     if gone.is_empty() {
         return;
@@ -122,7 +124,12 @@ fn create_device<T: SyncStore>(run: &mut Run<T>, d: &Placement, link: &mut Sheet
     let td = b.devices.iter().find(|x| applied.new.contains(&x.id))?;
     pair_members(d, td, link);
     run.breaks |= d.class == Class::Break;
-    Some(td.id)
+    let first = td.id;
+    // a symbol that already shows the type leaves it out of the project record, where EWF keeps the type of a card or CPU
+    if d.class == Class::PlcModule && d.role == kxmodel::Role::Main && !d.article.trim().is_empty() {
+        run.apply(Tally::Text, Edit::SetArticle { sheet: tid, device: first, article: d.article.clone() });
+    }
+    Some(first)
 }
 
 /// Pairs the parts of two views of one device: by place when both have the same number of them, else symbol, pins and
@@ -517,6 +524,79 @@ fn shapes<T: SyncStore>(run: &mut Run<T>, a: &Sheet, la: &LookMap, link: &mut Sh
     }
 }
 
+/// The outline of a graphic around its insertion point: what stays when it moves.
+fn graphic_frame(g: &Graphic) -> Option<[f64; 4]> {
+    g.frame.map(|f| [f[0] - g.at[0], f[1] - g.at[1], f[2] - g.at[0], f[3] - g.at[1]])
+}
+
+/// Does the graphic stand like `want` (its outline around its insertion point)? Without an outline it does.
+fn same_graphic_pose(have: &Graphic, want: &Graphic) -> bool {
+    match (graphic_frame(have), graphic_frame(want)) {
+        (Some(x), Some(y)) => x.iter().zip(&y).all(|(p, q)| near(*p, *q)),
+        _ => true,
+    }
+}
+
+fn graphic_at<T: SyncStore>(run: &Run<T>, sheet: SheetId, id: ElementId) -> Option<Graphic> {
+    run.t.sheet(sheet)?.graphics.iter().find(|g| g.id == id).cloned()
+}
+
+/// Turns the graphic until it stands like `want`: the four turns, then the same mirrored. When none fits it is turned
+/// back to where it was.
+fn graphic_pose<T: SyncStore>(run: &mut Run<T>, sheet: SheetId, want: &Graphic, id: ElementId) {
+    let stands = |run: &Run<T>| graphic_at(run, sheet, id).is_some_and(|g| same_graphic_pose(&g, want));
+    if stands(run) {
+        return;
+    }
+    for mirrored in [false, true] {
+        if mirrored {
+            run.apply(Tally::Turn, Edit::Turn { sheet, ids: vec![id], turn: Turn::MirrorX });
+            if stands(run) {
+                return;
+            }
+        }
+        for _ in 0..3 {
+            run.apply(Tally::Turn, Edit::Turn { sheet, ids: vec![id], turn: Turn::Left });
+            if stands(run) {
+                return;
+            }
+        }
+        run.apply(Tally::Turn, Edit::Turn { sheet, ids: vec![id], turn: Turn::Left });
+    }
+    run.apply(Tally::Turn, Edit::Turn { sheet, ids: vec![id], turn: Turn::MirrorX });
+}
+
+/// Placed symbols without a device: placed where the target has none, drawn again when the symbol differs, turned and
+/// moved to stand like the source's.
+fn graphics<T: SyncStore>(run: &mut Run<T>, a: &Sheet, link: &mut SheetLink) {
+    let tid = link.target;
+    for g in &a.graphics {
+        let Some(b) = run.t.sheet(tid) else { return };
+        let mut have = link.elements.to_target(g.id).and_then(|t| b.graphics.iter().find(|x| x.id == t)).cloned();
+        if let Some(h) = have.as_ref().filter(|h| h.symbol_name != g.symbol_name) {
+            // an operation cannot change the symbol of a graphic: made again
+            run.apply(Tally::Delete, Edit::Delete { sheet: tid, ids: vec![h.id] });
+            link.elements.remove_target(h.id);
+            have = None;
+        }
+        let placed = have.is_none();
+        let id = match have {
+            Some(h) => h.id,
+            None => {
+                let edit = Edit::Place { sheet: tid, symbol: run.o.symbol(&g.symbol_name), at: g.at, tag: None, turn: vec![], splice: Splice::Lay };
+                let Some(new) = run.apply(Tally::Create, edit).and_then(|x| x.new.first().copied()) else { continue };
+                new
+            }
+        };
+        link.elements.insert(g.id, id);
+        graphic_pose(run, tid, g, id);
+        let Some(now) = graphic_at(run, tid, id) else { continue };
+        if !placed && !near_pt(now.at, g.at) {
+            run.apply(Tally::Move, Edit::Move { sheet: tid, ids: vec![id], by: sub(g.at, now.at), wires: Wires::Stay });
+        }
+    }
+}
+
 /// Are two shapes the same drawing?
 pub(super) fn same_shape(a: &Shape, b: &Shape) -> bool {
     shape_shift(a, b).is_some_and(|d| near_pt(d, [0.0, 0.0]))
@@ -544,7 +624,9 @@ fn loose_texts<T: SyncStore>(run: &mut Run<T>, a: &Sheet, link: &mut SheetLink) 
 fn item_of(m: &Sheet, id: ElementId) -> Option<ElementId> {
     match m.what(id) {
         kxmodel::What::Device { dev, .. } => m.devices.get(*dev).map(|d| d.id),
-        kxmodel::What::Wire(_) | kxmodel::What::Line(_) | kxmodel::What::Junction(_) | kxmodel::What::Text(_) | kxmodel::What::Shape(_) | kxmodel::What::Loose(_) => Some(id),
+        kxmodel::What::Wire(_) | kxmodel::What::Line(_) | kxmodel::What::Junction(_) | kxmodel::What::Text(_) | kxmodel::What::Shape(_) | kxmodel::What::Graphic(_) | kxmodel::What::Loose(_) => {
+            Some(id)
+        }
         _ => None,
     }
 }

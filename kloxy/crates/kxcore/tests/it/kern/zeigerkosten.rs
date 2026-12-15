@@ -34,20 +34,17 @@ fn core_cost_per_move_with_3000_objects() {
     let proj = work_copy("move");
     let mut w = Workspace::open(proj.path());
     let page = 102; // Leistungsteil Ventilatoren
-    let n0 = w.doc.session.as_ref().unwrap().doc(page).unwrap().objects.len();
-    let st = kxewf::session::default_line_style();
+    let n0 = w.doc.model(page).unwrap().order.len();
     let mut r = Rng(0x9E3779B97F4A7C15);
-    let paper = w.doc.session.as_ref().unwrap().doc(page).unwrap().header().paper;
-    {
-        let s = w.doc.session.as_mut().unwrap();
-        while s.doc(page).unwrap().objects.len() < 3000 {
-            let a = [paper[0] + 40.0 + r.next() * (paper[2] - 80.0), paper[1] + 40.0 + r.next() * (paper[3] - 80.0)];
-            let b = if r.next() < 0.5 { [a[0] + 10.0 * (1.0 + (r.next() * 8.0).floor()), a[1]] } else { [a[0], a[1] + 10.0 * (1.0 + (r.next() * 8.0).floor())] };
-            s.add_wire(page, a, b, &st);
-        }
+    let paper = w.doc.header(page).unwrap().paper;
+    let mut pieces = Vec::new();
+    while n0 + pieces.len() < 3000 {
+        let a = [paper[0] + 40.0 + r.next() * (paper[2] - 80.0), paper[1] + 40.0 + r.next() * (paper[3] - 80.0)];
+        let b = if r.next() < 0.5 { [a[0] + 10.0 * (1.0 + (r.next() * 8.0).floor()), a[1]] } else { [a[0], a[1] + 10.0 * (1.0 + (r.next() * 8.0).floor())] };
+        pieces.push((a, b));
     }
-    w.doc.touch(page);
-    let n = w.doc.session.as_ref().unwrap().doc(page).unwrap().objects.len();
+    w.doc.edit(page, |s| kxsdk::ops::apply(s, page, |sheet| kxmodel::edit::Edit::AddWires { sheet, pieces, stroke: None, junctions: false })).expect("wires");
+    let n = w.doc.model(page).unwrap().order.len();
     println!("Objekte: {n0} -> {n}");
     // Symbol-Werkzeug: ein dreipoliges Gerät (Motorschutzschalter) und ein einpoliges (Schliesser), auf einem Blatt mit 3000 Leitungen
     let place_ids: Vec<(String, String)> =
@@ -83,19 +80,7 @@ fn core_cost_per_move_with_3000_objects() {
         );
         // Auswahl: Hover auf Leitungen (Mitten der Leitungsstücke): Treffer, Marken der Enden, Auskunft
         if tool == "tool.select" {
-            let mids: Vec<(f64, f64)> = w
-                .doc
-                .session
-                .as_ref()
-                .unwrap()
-                .doc(page)
-                .unwrap()
-                .objects
-                .iter()
-                .filter(|o| o.raw_kind() == "Line")
-                .filter_map(|o| o.raw_nums("line"))
-                .map(|v| ((v[0] + v[2]) / 2.0, (v[1] + v[3]) / 2.0))
-                .collect();
+            let mids: Vec<(f64, f64)> = w.doc.model(page).unwrap().wires.iter().map(|x| ((x.a[0] + x.b[0]) / 2.0, (x.a[1] + x.b[1]) / 2.0)).collect();
             let mut h = Vec::new();
             let mut hits = 0;
             for k in 0..400 {

@@ -7,6 +7,8 @@ mod aufgaben;
 
 #[test]
 fn every_reference_solution_passes_its_checks_and_the_gate() {
+    // no company standard of another test in the default company folder
+    let _settings = kxcore::settings::SettingsHere::enter();
     let root = std::env::temp_dir().join(format!("kloxy-messlatte-selbsttest-{}", std::process::id()));
     let mut failed: Vec<String> = Vec::new();
     for t in aufgaben::tasks() {

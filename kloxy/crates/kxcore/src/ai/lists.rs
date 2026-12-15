@@ -14,6 +14,7 @@
 //!
 //! What changes the schematic goes into the proposal of the task (`ai_in_proposal`): the user accepts or discards it.
 
+use crate::docs::engineering::NewObject;
 use crate::docs::listrows::{NewCable, NewRow};
 use crate::workspace::{Document, Workspace};
 use kxdocs::lists::list_kinds;
@@ -26,7 +27,7 @@ use std::path::Path;
 /// Input of `read_list`.
 #[derive(Deserialize, JsonSchema)]
 pub(crate) struct ReadList {
-    /// Listenart: geraete, stueck, klemmen, kabel, eingabe, bauteile, anlagen; leer = Übersicht
+    /// Listenart: geraete, stueck, klemmen, kabel, eingabe, bauteile, anlagen, datenpunkte, projektartikel; leer = Übersicht
     #[serde(default)]
     pub kind: String,
     /// z. B. '-X1', 'Schütz', '3RT2015'
@@ -50,6 +51,9 @@ pub(crate) struct SetListCells {
     /// 'cable' der Zeile aus read_list (Kabelliste); nötig für die Felder cable_…
     #[serde(default)]
     pub cable: Option<i64>,
+    /// 'objects' der Zeilen aus read_list (Projektartikel, Datenpunkte des Projekts), z. B. 'data_point:3'
+    #[serde(default)]
+    pub objects: Vec<String>,
     #[serde(default)]
     pub value: String,
     /// mehrere Zellen in einem Schritt, jede mit eigenem Wert (statt field/syms/value)
@@ -69,6 +73,9 @@ pub(crate) struct CellIn {
     /// 'cable' der Zeile aus read_list (Kabelliste)
     #[serde(default)]
     pub cable: Option<i64>,
+    /// 'objects' der Zeile aus read_list (Projektartikel, Datenpunkte des Projekts)
+    #[serde(default)]
+    pub objects: Vec<String>,
     pub value: String,
 }
 
@@ -90,6 +97,24 @@ enum Field {
     CableLength,
     CableLaying,
     CablePurpose,
+    Quantity,
+    Unit,
+    Text,
+    Purpose,
+    Signal,
+    AlarmClass,
+    Bacnet,
+    BacnetInstance,
+    Plant,
+    Cabinet,
+    Aggregate,
+    Function,
+    PointCode,
+}
+
+/// The objects of the project file named by their codes (`data_point:3`).
+fn objects_of(codes: &[String]) -> Result<Vec<kxproject::ObjectId>, String> {
+    codes.iter().map(|c| kxproject::ObjectId::from_code(c.trim()).ok_or_else(|| format!("«{c}» ist kein Objekt wie 'data_point:3'."))).collect()
 }
 
 /// Input of `add_cables`.
@@ -142,6 +167,73 @@ pub(crate) struct DeleteCables {
     /// 'cable' der Zeilen aus read_list (Kabelliste)
     #[schemars(length(min = 1))]
     pub cables: Vec<i64>,
+}
+
+/// Input of `add_project_articles`.
+#[derive(Deserialize, JsonSchema)]
+pub(crate) struct AddProjectArticles {
+    #[schemars(length(min = 1))]
+    pub articles: Vec<ArticleIn>,
+}
+
+/// One article of `add_project_articles`.
+#[derive(Deserialize, JsonSchema)]
+pub(crate) struct ArticleIn {
+    /// Artikelnummer aus dem Artikelstamm
+    #[serde(default)]
+    pub article: String,
+    /// Menge; fehlt = 1
+    #[serde(default)]
+    pub quantity: Option<f64>,
+    /// Einheit, z. B. Stk oder m
+    #[serde(default)]
+    pub unit: String,
+    #[serde(default)]
+    pub text: String,
+    /// spare-part (Ersatzteil), gland (Verschraubung), small-material (Kleinmaterial), other
+    #[serde(default)]
+    #[schemars(with = "Option<String>")]
+    pub purpose: Option<kxproject::ArticlePurpose>,
+    /// Anlage ohne '='; leer = keine
+    #[serde(default)]
+    pub plant: String,
+}
+
+/// Input of `add_data_points`.
+#[derive(Deserialize, JsonSchema)]
+pub(crate) struct AddDataPoints {
+    #[schemars(length(min = 1))]
+    pub points: Vec<PointIn>,
+}
+
+/// One data point of `add_data_points`.
+#[derive(Deserialize, JsonSchema)]
+pub(crate) struct PointIn {
+    /// Anlage ohne '=': aus dem Projekt oder eine, die das Schema verwendet
+    pub plant: String,
+    /// Aggregat, z. B. PU001
+    pub aggregate: String,
+    /// AKS-Funktion: A (Alarm), B (Betrieb), R (Rückmeldung), S (Schaltbefehl), X (Messwert), Y (Stellbefehl)
+    #[schemars(with = "String")]
+    pub function: kxproject::PointFunction,
+    /// über einen Bus statt einen Hardware-Kanal
+    #[serde(default)]
+    pub bus: bool,
+    /// Signal des Feldgeräts, z. B. Pt1000, 0-10V
+    #[serde(default)]
+    pub signal: String,
+    #[serde(default)]
+    pub text: String,
+    #[serde(default)]
+    pub alarm_class: String,
+}
+
+/// Input of `delete_project_objects`.
+#[derive(Deserialize, JsonSchema)]
+pub(crate) struct DeleteProjectObjects {
+    /// 'objects' der Zeilen aus read_list projektartikel oder datenpunkte
+    #[schemars(length(min = 1))]
+    pub objects: Vec<String>,
 }
 
 /// Input of `add_list_sheets`.
@@ -205,12 +297,16 @@ impl Workspace {
         self.doc.lists_here()?;
         let cells: Vec<CellSet> = if a.cells.is_empty() {
             let Some(field) = a.field else { return Err("Parameter 'field' fehlt (typ, bezeichnung, klemme oder cable_…), oder 'cells' mit je field, syms/cable und value.".into()) };
-            if a.syms.is_empty() && a.cable.is_none() {
+            if a.syms.is_empty() && a.cable.is_none() && a.objects.is_empty() {
                 return Err("Parameter 'syms' fehlt: die 'syms' der Zeilen aus read_list (bei einem Kabel 'cable').".into());
             }
-            vec![CellSet { field, syms: a.syms, value: a.value, tag: cable_tag(a.cable), wires: vec![], page: 0 }]
+            vec![CellSet { field, syms: a.syms, value: a.value, tag: cable_tag(a.cable), wires: vec![], objects: objects_of(&a.objects)?, page: 0 }]
         } else {
-            a.cells.into_iter().map(|c| CellSet { field: c.field, syms: c.syms, value: c.value, tag: cable_tag(c.cable), wires: vec![], page: 0 }).collect()
+            let mut cells = Vec::new();
+            for c in a.cells {
+                cells.push(CellSet { field: c.field, syms: c.syms, value: c.value, tag: cable_tag(c.cable), wires: vec![], objects: objects_of(&c.objects)?, page: 0 });
+            }
+            cells
         };
         let out = self.ai_in_proposal(si, "Liste ändern", |w| {
             let out = w.doc.list_set_cells(&cells, false)?;
@@ -232,7 +328,10 @@ impl Workspace {
         let new: Vec<NewCable> = a
             .cables
             .into_iter()
-            .map(|c| NewCable { row: NewRow { tag: c.tag, plant: c.plant, place: c.place, page: c.page.unwrap_or(page) }, data: c.data.into_iter().map(|v| (v.field, v.value)).collect() })
+            .map(|c| NewCable {
+                row: NewRow { tag: c.tag, plant: c.plant, place: c.place, page: c.page.unwrap_or(page), ..NewRow::default() },
+                data: c.data.into_iter().map(|v| (v.field, v.value)).collect(),
+            })
             .collect();
         let (ids, m) = self.ai_in_proposal(si, "Kabel anlegen", |w| w.doc.cables_add(&new))?;
         let cables: Vec<i64> = ids.iter().map(|c| c.as_i64()).collect();
@@ -258,6 +357,55 @@ impl Workspace {
             [] => out.message,
             d => format!("{} Mit Kabelsymbol und Adern auf den Blättern: {}.", out.message, d.join(", ")),
         };
+        Ok((json!({ "ok": true, "message": m }), m))
+    }
+
+    /// `add_project_articles`: articles of the project file besides the devices, one step of the proposal.
+    pub(crate) fn ai_add_project_articles(&mut self, si: usize, a: AddProjectArticles) -> Result<(Value, String), String> {
+        let mut objects = Vec::new();
+        for x in a.articles {
+            let quantity = x.quantity.unwrap_or(1.0);
+            let object = kxproject::Object::ProjectArticle(kxproject::ProjectArticle {
+                article: x.article.trim().into(),
+                quantity,
+                unit: x.unit.trim().into(),
+                text: x.text.trim().into(),
+                purpose: x.purpose.unwrap_or_default(),
+                plant: None,
+                cabinet: None,
+            });
+            objects.push(NewObject { object, plant: Some(x.plant) });
+        }
+        let (ids, m) = self.ai_in_proposal(si, "Projektartikel anlegen", |w| w.doc.project_objects_add(objects))?;
+        let ids: Vec<String> = ids.iter().map(|i| i.code()).collect();
+        Ok((json!({ "ok": true, "objects": ids, "message": m, "next": "Mit read_list projektartikel oder stueck prüfen; der Nutzer übernimmt den Vorschlag." }), m))
+    }
+
+    /// `add_data_points`: data points of plants in the project file, one step of the proposal.
+    pub(crate) fn ai_add_data_points(&mut self, si: usize, a: AddDataPoints) -> Result<(Value, String), String> {
+        let mut objects = Vec::new();
+        for x in a.points {
+            let io = if x.bus { kxproject::IoKind::Bus } else { x.function.io() };
+            let object = kxproject::Object::DataPoint(kxproject::DataPoint {
+                aggregate: x.aggregate.trim().to_uppercase(),
+                function: x.function,
+                io,
+                signal: x.signal.trim().into(),
+                text: x.text.trim().into(),
+                alarm_class: x.alarm_class.trim().into(),
+                ..Default::default()
+            });
+            objects.push(NewObject { object, plant: Some(x.plant) });
+        }
+        let (ids, m) = self.ai_in_proposal(si, "Datenpunkte anlegen", |w| w.doc.project_objects_add(objects))?;
+        let ids: Vec<String> = ids.iter().map(|i| i.code()).collect();
+        Ok((json!({ "ok": true, "objects": ids, "message": m, "next": "Mit read_list datenpunkte prüfen; an einen Kanal binden mit run_command plc.assign (dp=<Adresse>)." }), m))
+    }
+
+    /// `delete_project_objects`: project articles and data points, one step of the proposal.
+    pub(crate) fn ai_delete_project_objects(&mut self, si: usize, a: DeleteProjectObjects) -> Result<(Value, String), String> {
+        let ids = objects_of(&a.objects)?;
+        let m = self.ai_in_proposal(si, "Projektobjekte löschen", |w| w.doc.project_objects_remove(&ids))?;
         Ok((json!({ "ok": true, "message": m }), m))
     }
 
@@ -337,6 +485,9 @@ impl Document {
                 if let Some(kxmodel::TagId::Cable(c)) = r.and_then(|r| r.tag) {
                     row["cable"] = json!(c.as_i64());
                 }
+                if let Some(r) = r.filter(|r| !r.objects.is_empty()) {
+                    row["objects"] = json!(r.objects.iter().map(|o| o.code()).collect::<Vec<_>>());
+                }
                 row
             })
             .collect();
@@ -353,7 +504,7 @@ impl Document {
     fn lists_here(&self) -> Result<(), String> {
         match self.has_project() {
             true => Ok(()),
-            false => Err("Listen gibt es nur in Projekten.".into()),
+            false => Err("Listen gibt es nur in einem Schema, nicht im Einzelblatt.".into()),
         }
     }
 }

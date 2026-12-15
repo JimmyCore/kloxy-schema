@@ -14,7 +14,7 @@ use crate::commands::CommandOut;
 use crate::out::out;
 use crate::plant::principle::{pick_medium, plant_edit};
 use crate::workspace::Workspace;
-use kxewf::session::chantext::{parse_aks, AksRule};
+use kxmodel::chantext::parse_aks;
 use kxmodel::edit::{Edit, EditError, Look};
 use kxplant::principle::{dirty, Touch};
 use kxsdk::principle::media::{self, MediaTable};
@@ -256,7 +256,7 @@ fn assign(w: &mut Workspace, args: &[(String, String)]) -> CommandOut {
         if aks.is_empty() {
             return out(w, false, "Keine AKS angegeben (aks=H12.PU001).", vec![]);
         }
-        if parse_aks(&aks, &AksRule::default()).is_none() {
+        if parse_aks(&aks, &crate::base::settings::CHANNELS_AKS.value().rule()).is_none() {
             return out(w, false, format!("„{aks}“ lässt sich nicht als AKS lesen (z. B. H12.PU001)."), vec![]);
         }
     }

@@ -5,7 +5,8 @@ use kxagents::agents::*;
 
 /// Mode and cost limit a new task starts with, from the settings.
 pub fn task_defaults() -> TaskDefaults {
-    crate::base::settings::with(|s| TaskDefaults { mode: kxagents::flow::Mode::from_key(&s.tasks.mode).unwrap_or_default(), cost_limit: s.tasks.cost_limit })
+    use crate::base::settings::{TASKS_COST_LIMIT, TASKS_MODE};
+    TaskDefaults { mode: kxagents::flow::Mode::from_key(&TASKS_MODE.value()).unwrap_or_default(), cost_limit: TASKS_COST_LIMIT.value() }
 }
 
 impl Workspace {
@@ -275,6 +276,6 @@ impl Workspace {
 
 impl Document {
     fn project_key(&self) -> Option<String> {
-        self.path.as_ref().map(|p| p.to_string_lossy().to_string())
+        self.project_path().map(|p| p.to_string_lossy().to_string())
     }
 }

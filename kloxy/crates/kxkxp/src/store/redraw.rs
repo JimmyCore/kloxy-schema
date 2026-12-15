@@ -4,7 +4,7 @@
 
 use super::place::{SymbolReader, Written};
 use super::text::{put_part_text, refresh_outline};
-use super::{refused, Index, Register};
+use super::{Index, Register};
 use crate::file::{Device, Item, Part, SheetFile};
 use kxmodel::edit::{EditError, Symbol, Turn};
 use kxmodel::{ElementId, P};
@@ -105,7 +105,7 @@ pub(super) fn redraw(f: &mut SheetFile, reg: &mut Register, reader: &dyn SymbolR
         return Err(EditError::Refused(format!("{} kann nicht als {} gezeichnet werden (andere Art).", old.symbol.trim(), def.name.trim())));
     }
     let rec = old.placement.and_then(|id| reg.placements.iter().position(|p| p.id == id));
-    let mirror = || refused("Geräte mit Kontaktspiegel an Ort und Stelle umzustellen");
+    let mirror = || EditError::Refused("Geräte mit Kontaktspiegel werden nicht an Ort und Stelle umgestellt.".into());
     if rec.is_some_and(|r| !reg.placements[r].slots.is_empty()) {
         return Err(mirror());
     }

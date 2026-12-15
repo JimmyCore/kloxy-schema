@@ -1,6 +1,6 @@
 // Farbschema der Oberfläche (Einstellung `ui.scheme` im Kern): Standard, Feldbus, Dracula.
-// Das Schema setzt `data-scheme` am Dokument (Farben in design/tokens.css) und wählt die passende Blatt-Vorlage;
-// die Blatt-Vorlage lässt sich danach trotzdem frei ändern.
+// Das Schema setzt `data-scheme` am Dokument (Farben in design/tokens.css) und wählt die passende Blatt-Design;
+// die Blatt-Design lässt sich danach trotzdem frei ändern.
 
 import { setSheetPref } from "../sheet";
 import { store } from "../state";
@@ -16,7 +16,7 @@ export const SCHEMES: { id: SchemeId; name: string; note: string; sheet: string 
 
 export const currentScheme = (): SchemeId => (getSettings()?.ui.scheme as SchemeId) || "standard";
 
-/** Schema wählen: Einstellung speichern, Blatt-Vorlage dazu (Standard: Vorlage folgt wieder der Blattfarbe). */
+/** Schema wählen: Einstellung speichern, Blatt-Design dazu (Standard: Vorlage folgt wieder der Blattfarbe). */
 export async function chooseScheme(id: SchemeId) {
   const s = SCHEMES.find((x) => x.id === id) ?? SCHEMES[0];
   try {

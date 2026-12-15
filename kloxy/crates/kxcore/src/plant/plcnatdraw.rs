@@ -75,23 +75,24 @@ pub fn card_sheet(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     let Some(card_id) = ps::native_id(&dir, &m.typ) else { return out(w, false, format!("Für {} gibt es kein Kartensymbol.", m.typ), vec![]) };
     let num = get(&args, &["blatt", "nummer"]).and_then(|v| v.trim().parse::<i64>().ok()).unwrap_or_else(|| w.doc.next_page_num());
     let title = get(&args, &["titel"]).map(str::to_string).unwrap_or_else(|| format!("SPS AS{station} Steckplatz {slot} {}", m.typ));
-    let form = match get(&args, &["formular", "vorlage"]).map(str::to_string).filter(|f| !f.is_empty()).or_else(|| crate::plant::pages::forms().first().map(|f| f.path.clone())) {
-        Some(f) => f,
-        None => return out(w, false, "Kein Formular gefunden (Ordner „Formulare“ neben den Symbolbibliotheken).", vec![]),
-    };
+    let form =
+        match get(&args, &["formular", "vorlage"]).map(str::to_string).filter(|f| !f.is_empty()).or_else(|| w.doc.form_for(kxmodel::form::SheetType::PlcOverview).map(|f| f.display().to_string())) {
+            Some(f) => f,
+            None => return out(w, false, "Kein Formular gefunden (Ordner „Formulare“ neben den Symbolbibliotheken).", vec![]),
+        };
     let form = match kxplant::structure::read_form(std::path::Path::new(&form)) {
         Ok(f) => f,
         Err(e) => return out(w, false, e, vec![]),
     };
-    let Some(file) = w.doc.book.find(&card_id).map(|e| e.path.clone()).and_then(|p| w.doc.book.symbol(&p)) else {
+    let Some(file) = w.doc.book.find(&card_id).map(|e| e.path.clone()).and_then(|p| w.doc.book.definition(&p)) else {
         return out(w, false, format!("Symbol {card_id} nicht gefunden."), vec![]);
     };
-    let breaks = w.doc.break_symbols();
+    let breaks = w.doc.break_definitions();
     let plan = crate::plant::plc::plan(w, &d.clone().unwrap_or_default(), None, &[]);
-    let slot_ref = w.doc.book.find(ps::SLOT_REF).map(|e| e.path.clone()).and_then(|p| w.doc.book.symbol(&p));
+    let slot_ref = w.doc.book.find(ps::SLOT_REF).map(|e| e.path.clone()).and_then(|p| w.doc.book.definition(&p));
     let drawn = crate::plant::plc::run(w, num, &plan, &[], |s, plan| {
         s.apply_sheet(&kxmodel::edit::SheetEdit::Add { number: num, title: title.clone(), form }).map_err(String::from)?;
-        let page = draw::card_page(s, num, &file, &m, station, slot, breaks.as_ref().map(|(a, b)| (&**a, &**b)))?;
+        let page = draw::card_page(s, num, &file, &m, (station, slot), breaks.as_ref().map(|(a, b)| (&**a, &**b)), &|n| kxadapter::ewf::definition_of_spec(&ps::row_symbol(n)).ok())?;
         let now = plan.derive(s);
         ew::sync_slot_refs(s, &plan.cat, &now, slot_ref.as_deref());
         Ok(page)
@@ -167,7 +168,7 @@ pub fn link(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     let want = devs.placement(row).map(|r| r.pins.len()).unwrap_or(1);
     let swap_to = devs.placement(bx).and_then(|r| draw::swap_for(&r.symbol, want));
     let file = match swap_to {
-        Some(id) => match w.doc.book.find(id).map(|e| e.path.clone()).and_then(|p| w.doc.book.symbol(&p)) {
+        Some(id) => match w.doc.book.find(id).map(|e| e.path.clone()).and_then(|p| w.doc.book.definition(&p)) {
             Some(f) => Some(f),
             None => return out(w, false, format!("Symbol {id} fehlt in den Bibliotheken."), vec![]),
         },
@@ -190,7 +191,7 @@ pub(crate) fn convert_old_boxes(w: &mut Workspace) -> usize {
         return 0;
     }
     let books = &mut w.doc.book;
-    let files: Vec<Option<std::rc::Rc<kxewf::library::SymbolFile>>> = old.iter().map(|(_, to, _)| books.find(to).map(|e| e.path.clone()).and_then(|p| books.symbol(&p))).collect();
+    let files: Vec<Option<std::rc::Rc<kxmodel::symbol::SymbolDefinition>>> = old.iter().map(|(_, to, _)| books.find(to).map(|e| e.path.clone()).and_then(|p| books.definition(&p))).collect();
     let d = derived(w, &plc_catalog()).unwrap_or_default();
     let plan = crate::plant::plc::plan(w, &d, None, &[]);
     let page = w.doc.page_nums().first().copied().unwrap_or(1);

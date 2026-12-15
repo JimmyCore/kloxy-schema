@@ -5,7 +5,7 @@ use kxcatalog::Author;
 use kxcatalog::Catalog;
 use kxcore::inspector::inspect_full;
 use kxcore::{exec, exec_arg, InputEv, Workspace};
-use kxewf::draw::Prim;
+use kxmodel::draw::Prim;
 use std::path::PathBuf;
 
 /// Working copy of the Mehrzweckhalle Nord; hold it as `proj`, it is deleted on drop.
@@ -161,8 +161,7 @@ fn position_sets_the_lower_left_corner_and_undo_restores_the_page() {
 fn free_text_has_size_alignment_and_frame_sections() {
     let proj = work_copy("insp-free");
     let mut w = Workspace::open(proj.path());
-    let i = w.doc.session.as_mut().unwrap().add_text(102, [200.0, 300.0], "Hallo Welt", 12.0).expect("Text");
-    w.doc.touch(102);
+    let i = crate::zeichnen::hilfe::add_text(&mut w, 102, [200.0, 300.0], "Hallo Welt", 12.0);
     w.select_ids(102, vec![i]);
     let d = inspect_full(&mut w).detail.unwrap();
     assert_eq!(d.kind, "text");
@@ -184,12 +183,10 @@ fn free_text_has_size_alignment_and_frame_sections() {
     assert!(exec_arg(&mut w, "obj.size", Some(&format!("obj={i};b={};h=40", r[2] + 30.0))).ok);
     let (_, r2) = inspect_full(&mut w).detail.unwrap().rect.unwrap();
     assert_eq!((r2[2], r2[3]), (r[2] + 30.0, 40.0));
-    // exactly five steps: size, alignment, text, frame (the text is unchanged when repeated)
-    let mut n = 0;
-    while exec(&mut w, "edit.undo").ok {
-        n += 1;
+    // exactly four steps: size, alignment, text, frame (the text is unchanged when repeated); the fifth takes the added text away
+    for _ in 0..4 {
+        assert!(exec(&mut w, "edit.undo").ok);
     }
-    assert_eq!(n, 4);
     assert_eq!(bytes(&mut w, 102), before);
 
     // invalid values
@@ -199,7 +196,7 @@ fn free_text_has_size_alignment_and_frame_sections() {
     assert!(!exec_arg(&mut w, "obj.size", Some(&format!("obj={i};b=0"))).ok);
     assert!(!exec_arg(&mut w, "obj.size", Some(&format!("obj={i};b=99999"))).ok);
     assert!(!exec_arg(&mut w, "obj.size", Some("obj=3;b=10")).ok, "Objekt nicht gewählt");
-    assert!(!exec(&mut w, "edit.undo").ok, "die Fehlversuche haben nichts geändert");
+    assert_eq!(bytes(&mut w, 102), before, "die Fehlversuche haben nichts geändert");
     // empty text is refused
     assert!(!exec_arg(&mut w, "obj.text", Some(&format!("{i}\n   "))).ok);
 }
@@ -208,8 +205,7 @@ fn free_text_has_size_alignment_and_frame_sections() {
 fn locked_text_cannot_be_changed_from_the_inspector() {
     let proj = work_copy_a3("insp-lock");
     let mut w = Workspace::open(proj.path());
-    let i = w.doc.session.as_mut().unwrap().add_text(12, [200.0, 300.0], "Fest", 12.0).unwrap();
-    w.doc.touch(12);
+    let i = crate::zeichnen::hilfe::add_text(&mut w, 12, [200.0, 300.0], "Fest", 12.0);
     w.select_ids(12, vec![i]);
     assert!(exec(&mut w, "mod.lock").ok);
     // locked: selecting through the list does not work, nor does a direct change
@@ -225,12 +221,9 @@ fn locked_text_cannot_be_changed_from_the_inspector() {
 fn wires_show_geometry_and_take_line_style_for_the_whole_selection() {
     let proj = work_copy("insp-wire");
     let mut w = Workspace::open(proj.path());
-    let line = {
-        let doc = w.doc.session.as_ref().unwrap().doc(102).unwrap();
-        doc.objects.iter().position(|o| o.raw_kind() == "Line").expect("eine Leitung auf Blatt 12")
-    };
-    let run = w.doc.session.as_ref().unwrap().wire_chain_slots(102, line);
-    w.select(102, run.clone());
+    let line = w.doc.model(102).unwrap().wires.first().expect("a wire on sheet 102").id;
+    let run = w.doc.wire_chain(102, line);
+    w.select_ids(102, run.clone());
     let d = inspect_full(&mut w).detail.unwrap();
     assert_eq!(d.kind, "wire");
     assert_eq!(d.wire.as_ref().unwrap().runs, 1);
@@ -253,7 +246,7 @@ fn wires_show_geometry_and_take_line_style_for_the_whole_selection() {
     undo_all(&mut w);
     assert_eq!(bytes(&mut w, 102), before);
     // a single piece shows the geometry
-    w.select(102, vec![line]);
+    w.select_ids(102, vec![line]);
     let d = inspect_full(&mut w).detail.unwrap();
     let l = d.line.expect("Stück");
     assert!(l.length >= 0.0 && d.sub.contains("pt"));
@@ -312,8 +305,7 @@ fn changes_with_a_stale_selection_signature_are_refused() {
     assert!(!exec_arg(&mut w, "obj.pos", Some(&format!("obj={ids},99999;seite=12;x=5"))).ok, "zusätzliches Objekt");
     assert!(!exec_arg(&mut w, "obj.pos", Some("obj=abc;seite=12;x=5")).ok, "unlesbare Signatur");
     // text and frame: the sheet is checked
-    let i = w.doc.session.as_mut().unwrap().add_text(12, [200.0, 300.0], "Hallo", 12.0).unwrap();
-    w.doc.touch(12);
+    let i = crate::zeichnen::hilfe::add_text(&mut w, 12, [200.0, 300.0], "Hallo", 12.0);
     w.select_ids(12, vec![i]);
     let r = exec_arg(&mut w, "obj.text", Some(&format!("{i};seite=13\nNeu")));
     assert!(!r.ok && r.message.contains("Auswahl hat sich geändert"), "{}", r.message);
@@ -329,11 +321,11 @@ fn dev_type_with_a_stale_selection_signature_is_refused() {
     let cat = temp("devtype-cat").join("Katalog");
     Catalog::init_with_seed(&cat, &Author("Test".into())).unwrap();
     // contactor -102Q4 selected; the signature names ids as the UI gets them
-    let id = |w: &Workspace, tag: &str| w.doc.session.as_ref().unwrap().model(102).unwrap().devices.iter().find(|d| d.tag().trim_start_matches('-') == tag).expect(tag).symbol;
+    let id = |w: &Workspace, tag: &str| w.doc.model(102).unwrap().devices.iter().find(|d| d.tag().trim_start_matches('-') == tag).expect(tag).symbol;
     let (a, b, c) = (id(&w, "102Q2"), id(&w, "102Q4"), id(&w, "102Q6"));
     w.select_ids(102, [b]);
     let sym = w.device_detail().expect("Gerät gewählt").sym.as_i64();
-    let typ = move |w: &Workspace| w.doc.session.as_ref().unwrap().project().and_then(|p| p.sym(sym)).and_then(|r| r.get_str("typ")).unwrap_or_default().trim().to_string();
+    let typ = move |w: &Workspace| w.doc.devices().placement(kxmodel::PlacementId::from_i64(sym)).map(|p| p.article.trim().to_string()).unwrap_or_default();
     let before = typ(&w);
     // the dialog saw another selection (object) or another sheet
     for sig in [format!("seite=102;obj={a}"), format!("seite=101;obj={b}"), format!("seite=102;obj={b},{c}")] {

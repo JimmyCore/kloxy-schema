@@ -1,6 +1,6 @@
 //! The company standard as data: text kinds, rule switches and target values.
 
-use kxewf::session::designation::Profile;
+use kxmodel::designation::Profile;
 use kxmodel::Sheet;
 use serde::{Deserialize, Serialize};
 
@@ -22,11 +22,40 @@ pub struct TextStyle {
     pub bold: Option<bool>,
 }
 
+/// One saved version of the standard: when, why, by whom and what changed.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct LogEntry {
     pub version: u32,
     pub date: String,
     pub note: String,
+    /// the name of the person who maintains the standard; empty in a file of an older program
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub author: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub changes: Vec<Change>,
+}
+
+/// What a change of the standard touches.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ChangeKind {
+    /// the value of a setting
+    Value,
+    /// the lock of a setting; `new` is `true` when it was fixed, `false` when freed
+    Lock,
+    /// a file of the standard (form, template, list definition, profile, pipeline); `key` is its path, `old` and `new` its fingerprint
+    File,
+}
+
+/// One thing a version changed: what it was and what it became.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Change {
+    pub key: String,
+    pub kind: ChangeKind,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub old: Option<serde_json::Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub new: Option<serde_json::Value>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -46,7 +75,15 @@ pub struct Standard {
     /// largest offset that still counts as "beside the line" (larger = a row of its own on purpose)
     pub terminal_tolerance: f64,
     /// number of a terminal placed between two of its strip: next free or intermediate (`4.1`)
-    pub terminal_insert: kxmodel::placing::TerminalInsert,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub terminal_insert: Option<kxmodel::placing::TerminalInsert>,
+    /// An older file locked the numbering rule with this switch; read into `locks` and never written.
+    #[serde(skip_serializing)]
+    pub terminal_insert_locked: bool,
+    /// keys of the settings the company fixes for its projects
+    pub locks: std::collections::BTreeSet<String>,
+    /// values of the settings that have no field of their own, by key
+    pub values: std::collections::BTreeMap<String, serde_json::Value>,
     /// field feeders: multi-core cables at a fixed distance below the terminal line, field devices below
     pub check_bands: bool,
     pub bands: crate::wiring::feeder::Bands,
@@ -61,6 +98,8 @@ pub struct Standard {
     /// folder template for new projects (tab Blätter › Ordner)
     pub folders: Vec<String>,
     pub log: Vec<LogEntry>,
+    /// fingerprints of the files that belong to the standard, by path in the company folder, as of the last version
+    pub files: std::collections::BTreeMap<String, String>,
     /// page layout (height per device kind) for projects that have no circuit pages yet; read from a good schematic
     /// ([`super::learn`]). `None`: default.
     pub layout: Option<crate::standard::sheet_layout::Aufbau>,
@@ -79,7 +118,10 @@ impl Default for Standard {
             grid: 10.0,
             check_terminals: true,
             terminal_tolerance: 20.0,
-            terminal_insert: Default::default(),
+            terminal_insert: None,
+            terminal_insert_locked: false,
+            locks: Default::default(),
+            values: Default::default(),
             check_bands: true,
             bands: Default::default(),
             check_tags: false,
@@ -89,6 +131,7 @@ impl Default for Standard {
             symbol_roles: Default::default(),
             folders: crate::project::folders::DEFAULT_TREE.iter().map(|s| s.to_string()).collect(),
             log: Vec::new(),
+            files: Default::default(),
             layout: None,
         }
     }
@@ -106,7 +149,7 @@ impl Standard {
 
 /// Device texts of the page in drawing order, with their text kind as the standard names it (`sKen` …).
 pub(super) fn texts_by_kind(m: &Sheet) -> Vec<(&kxmodel::DevText, String)> {
-    let mut v: Vec<(&kxmodel::DevText, String)> = m.dev_texts().map(|t| (t, kxewf::model::field_kind(&t.field))).collect();
+    let mut v: Vec<(&kxmodel::DevText, String)> = m.dev_texts().map(|t| (t, kxmodel::kindcode::field_kind(&t.field))).collect();
     v.sort_by_key(|t| t.0.id);
     v
 }

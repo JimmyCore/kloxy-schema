@@ -5,8 +5,8 @@
 //! is applied silently.
 
 use super::sidecar::{Attribute, KProject, Target};
-use kxewf::session::Session;
-use kxproject::{Applied, AttributeDef, AttributeOf, Edit, EditError, Holder, Id, Location, LocationLevel, Object, ObjectId, Plant, Project, Schematic, SchematicFormat, Value, ValueType};
+use kxmodel::edit::Book;
+use kxproject::{Applied, AttributeDef, AttributeOf, Edit, EditError, Holder, Id, Location, LocationLevel, Object, ObjectId, Plant, PlantScope, Project, Schematic, SchematicFormat, Value, ValueType};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -80,8 +80,9 @@ fn clean(code: &str) -> String {
     code.trim().trim_matches(|c| c == '=' || c == '+' || c == '-').trim().to_string()
 }
 
-/// The facts as the project holds them. A plant or place that does not exist has no facts.
-pub fn project_values(p: &Project) -> BTreeMap<Fact, String> {
+/// The facts as the project holds them for `schematic`: the plants it sees by their code. A plant or place that does
+/// not exist has no facts.
+pub fn project_values(p: &Project, schematic: Option<Id<Schematic>>) -> BTreeMap<Fact, String> {
     let mut out = BTreeMap::new();
     let o = p.objects();
     for (id, a) in o.attributes.iter() {
@@ -90,7 +91,10 @@ pub fn project_values(p: &Project) -> BTreeMap<Fact, String> {
             out.insert(Fact::Attribute(a.label.clone()), v);
         }
     }
-    for (_, pl) in o.plants.iter().filter(|(_, pl)| !pl.code.is_empty()) {
+    // its own plant of a code before one of the whole project
+    let mut plants: Vec<&Plant> = p.plants_of(schematic).map(|(_, pl)| pl).filter(|pl| !pl.code.is_empty()).collect();
+    plants.sort_by_key(|pl| pl.schematic.is_some());
+    for pl in plants {
         out.insert(Fact::PlantName(pl.code.clone()), pl.name.clone());
         out.insert(Fact::PlantFunction(pl.code.clone()), pl.function.clone());
     }
@@ -110,11 +114,38 @@ fn value_text(v: &Value) -> String {
     }
 }
 
+/// What a schematic shows of the values its project keeps: its three project texts (`None`: it has none of its own)
+/// and the plants and places of its sheets and devices. Read the same from either store.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Shown {
+    pub header: Option<[String; 3]>,
+    pub plants: Vec<String>,
+    pub places: Vec<String>,
+}
+
+impl Shown {
+    /// What the book `b` shows; `header`: its project texts, if it keeps any.
+    pub fn of(b: &mut dyn Book, header: Option<[String; 3]>) -> Shown {
+        let mut out = Shown { header, ..Shown::default() };
+        for s in b.sheets() {
+            if let Some(h) = b.open_sheet(s.number).and_then(|id| b.head(id)) {
+                out.plants.push(h.plant);
+                out.places.push(h.place);
+            }
+        }
+        for d in b.devices().devices() {
+            out.plants.push(d.plant.clone());
+            out.places.push(d.place.clone());
+        }
+        out
+    }
+}
+
 /// The facts as the schematic shows them: the attributes and names of the sidecar (a header text as the schematic
 /// holds it, so an edit by another program counts too), and every plant and place drawn, even without a name.
-pub fn schematic_values(k: &KProject, s: Option<&Session>) -> BTreeMap<Fact, String> {
+pub fn schematic_values(k: &KProject, s: Option<&Shown>) -> BTreeMap<Fact, String> {
     let mut out = BTreeMap::new();
-    let header = s.filter(|s| s.project().is_some()).map(|s| s.project_header());
+    let header = s.and_then(|s| s.header.clone());
     for a in &k.attributes {
         let v = match (&a.target, &header) {
             (Target::Header(i), Some(h)) => h.get(*i).cloned().unwrap_or_default(),
@@ -124,14 +155,8 @@ pub fn schematic_values(k: &KProject, s: Option<&Session>) -> BTreeMap<Fact, Str
     }
     let (mut plants, mut places): (Vec<String>, Vec<String>) = (k.anlagen.keys().chain(k.functions.keys()).cloned().collect(), k.locations.keys().cloned().collect());
     if let Some(s) = s {
-        for g in s.page_groups() {
-            plants.push(g.anl);
-            places.push(g.ort);
-        }
-        for d in s.devices().devices() {
-            plants.push(d.plant.clone());
-            places.push(d.place.clone());
-        }
+        plants.extend(s.plants.iter().cloned());
+        places.extend(s.places.iter().cloned());
     }
     for code in plants.iter().map(|c| clean(c)).filter(|c| !c.is_empty()) {
         out.insert(Fact::PlantName(code.clone()), k.anlagen.get(&code).map(|n| n.trim().to_string()).unwrap_or_default());
@@ -170,8 +195,8 @@ pub struct Reconcile {
 }
 
 /// Compares the schematic with its project, three ways: schematic, project and what the schematic received.
-pub fn reconcile(p: &Project, k: &KProject, s: Option<&Session>) -> Reconcile {
-    let proj = project_values(p);
+pub fn reconcile(p: &Project, schematic: Option<Id<Schematic>>, k: &KProject, s: Option<&Shown>) -> Reconcile {
+    let proj = project_values(p, schematic);
     let mine = schematic_values(k, s);
     let mut out = Reconcile::default();
     for (fact, value) in &mine {
@@ -208,11 +233,11 @@ pub enum Choice {
 
 /// Carries out a choice. The project changes only through its operations; their deltas are returned for undo. The
 /// schematic side changes in the sidecar; writing header texts into the schematic is `KProject::apply`.
-pub fn resolve(p: &mut Project, k: &mut KProject, d: &Deviation, choice: Choice) -> Result<Vec<Applied>, EditError> {
+pub fn resolve(p: &mut Project, schematic: Option<Id<Schematic>>, k: &mut KProject, d: &Deviation, choice: Choice) -> Result<Vec<Applied>, EditError> {
     match choice {
         Choice::Later => Ok(Vec::new()),
         Choice::IntoProject => {
-            let done = into_project(p, &d.fact, &d.schematic)?;
+            let done = into_project(p, schematic, &d.fact, &d.schematic)?;
             k.received.set(&d.fact, &d.schematic);
             k.received.stamp = stamp(p);
             Ok(done)
@@ -281,10 +306,6 @@ fn apply(p: &mut Project, e: Edit, done: &mut Vec<Applied>) -> Result<Option<Obj
     Ok(new)
 }
 
-fn plant_id(p: &Project, code: &str) -> Option<Id<Plant>> {
-    p.objects().plants.iter().find(|(_, x)| x.code == code).map(|(i, _)| i)
-}
-
 fn location_id(p: &Project, level: LocationLevel, code: &str) -> Option<Id<Location>> {
     p.objects().locations.iter().find(|(_, x)| x.level == level && x.code == code).map(|(i, _)| i)
 }
@@ -297,7 +318,9 @@ fn ensure_location(p: &mut Project, level: LocationLevel, code: &str, done: &mut
     Ok(location_id(p, level, code).expect("the location was just added"))
 }
 
-fn into_project(p: &mut Project, f: &Fact, v: &str) -> Result<Vec<Applied>, EditError> {
+/// Puts a fact of `schematic` into the project: a plant it draws new belongs to it, or to the whole project when codes
+/// are unique there.
+fn into_project(p: &mut Project, schematic: Option<Id<Schematic>>, f: &Fact, v: &str) -> Result<Vec<Applied>, EditError> {
     let mut done = Vec::new();
     match f {
         Fact::Attribute(label) => {
@@ -316,13 +339,14 @@ fn into_project(p: &mut Project, f: &Fact, v: &str) -> Result<Vec<Applied>, Edit
             apply(p, Edit::SetValue { on: Holder::Project, attribute: id, value }, &mut done)?;
         }
         Fact::PlantName(code) | Fact::PlantFunction(code) => {
-            let mut plant = plant_id(p, code).and_then(|i| p.objects().plants.get(i).cloned()).unwrap_or_else(|| Plant { code: code.clone(), ..Default::default() });
+            let found = p.plant_of(code, schematic);
+            let mut plant = found.and_then(|i| p.objects().plants.get(i).cloned()).unwrap_or_else(|| Plant { code: code.clone(), schematic: p.plant_home(schematic), ..Default::default() });
             if matches!(f, Fact::PlantName(_)) {
                 plant.name = v.to_string();
             } else {
                 plant.function = v.to_string();
             }
-            let e = match plant_id(p, code) {
+            let e = match found {
                 Some(i) => Edit::Set(i.into(), Object::Plant(plant)),
                 None => Edit::Add(Object::Plant(plant)),
             };
@@ -363,18 +387,22 @@ impl Report {
 /// Makes a new project from the project data of one schematic: its attributes, plant names and functions, places and
 /// higher locations, and every plant and place it draws. The schematic is listed at `path` (relative to the project
 /// file, with `/`) and remembers what it received, so it starts without deviations.
-pub fn take_over(k: &mut KProject, s: Option<&Session>, name: &str, path: &str) -> Result<(Project, Report), EditError> {
+pub fn take_over(k: &mut KProject, s: Option<&Shown>, name: &str, path: &str, scope: PlantScope) -> Result<(Project, Report), EditError> {
     let mut p = Project::new();
     let mut head = p.head().clone();
     head.name = name.to_string();
+    head.plant_scope = scope;
     p.apply(&Edit::SetHead(head))?;
-    p.apply(&Edit::Add(Object::Schematic(Schematic { name: name.to_string(), path: path.to_string(), format: format_of(path), ..Default::default() })))?;
+    let schematic = match p.apply(&Edit::Add(Object::Schematic(Schematic { name: name.to_string(), path: path.to_string(), format: format_of(path), ..Default::default() })))?.new {
+        Some(ObjectId::Schematic(i)) => Some(i),
+        _ => None,
+    };
     let mut report = Report::default();
     for (fact, value) in schematic_values(k, s) {
         if matches!(fact, Fact::PlantFunction(_)) && value.is_empty() {
             continue;
         }
-        into_project(&mut p, &fact, &value)?;
+        into_project(&mut p, schematic, &fact, &value)?;
         match fact {
             Fact::Attribute(_) => report.attributes += 1,
             Fact::PlantName(_) => report.plants += 1,
@@ -382,16 +410,36 @@ pub fn take_over(k: &mut KProject, s: Option<&Session>, name: &str, path: &str) 
             Fact::PlaceWithin(_) => report.places += 1,
         }
     }
-    mark_received(&p, k, s);
+    mark_received(&p, schematic, k, s);
     Ok((p, report))
 }
 
 /// Remembers the project values of every fact the schematic shows as received.
-pub fn mark_received(p: &Project, k: &mut KProject, s: Option<&Session>) {
-    let proj = project_values(p);
+pub fn mark_received(p: &Project, schematic: Option<Id<Schematic>>, k: &mut KProject, s: Option<&Shown>) {
+    let proj = project_values(p, schematic);
     let facts: Vec<Fact> = schematic_values(k, s).into_keys().collect();
     k.received = Received { stamp: stamp(p), values: facts.into_iter().filter_map(|f| proj.get(&f).map(|v| (f, v.clone()))).collect() };
     k.received.values.sort();
+}
+
+/// What a schematic brings along when it joins: the plants and places the project does not know yet go in at once,
+/// so only real differences are asked for. Project fields stay with the project.
+pub fn join_new(p: &mut Project, schematic: Option<Id<Schematic>>, k: &KProject, s: Option<&Shown>) -> Result<(Vec<Applied>, Report), EditError> {
+    let known = project_values(p, schematic);
+    let mut done = Vec::new();
+    let mut report = Report::default();
+    for (fact, value) in schematic_values(k, s) {
+        if matches!(fact, Fact::Attribute(_)) || known.contains_key(&fact) || (matches!(fact, Fact::PlantFunction(_)) && value.is_empty()) {
+            continue;
+        }
+        done.extend(into_project(p, schematic, &fact, &value)?);
+        match fact {
+            Fact::PlantName(_) => report.plants += 1,
+            Fact::PlaceWithin(_) => report.places += 1,
+            Fact::Attribute(_) | Fact::PlantFunction(_) => {}
+        }
+    }
+    Ok((done, report))
 }
 
 /// The format of the schematic at `path`: a `.kxs` folder is kloxy, everything else EWF.

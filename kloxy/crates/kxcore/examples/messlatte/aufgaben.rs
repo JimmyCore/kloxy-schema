@@ -2,13 +2,15 @@
 //! «Mehrzweckhalle Nord», jeder mit Vorbereitung, Musterlösung über die Werkzeuge und Prüfungen des Ergebnisses.
 //!
 //! Gebraucht von `examples/messlatte/main.rs` (Lauf mit echtem Modell) und `tests/it/ki/messlatte.rs` (Selbsttest ohne Modell:
-//! die Musterlösung muss jede Prüfung bestehen, sonst misst die Messlatte falsch). Die Prüfungen lesen das Blatt noch
-//! über die EWF-Rohzeilen.
+//! die Musterlösung muss jede Prüfung bestehen, sonst misst die Messlatte falsch). Die Prüfungen lesen das Modell des
+//! Blatts.
 
 #![allow(dead_code)]
 
 use kxagents::agents::Store;
 use kxcore::Workspace;
+use kxmodel::edit::{Edit, Look};
+use kxmodel::{Class, Field, FieldKind};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -68,7 +70,7 @@ pub fn open(path: &Path, tasks: &Path) -> Workspace {
 
 #[derive(Clone, Debug)]
 pub struct Dev {
-    pub kind: String,
+    pub class: Class,
     pub tag: String,
     pub x: f64,
     pub y: f64,
@@ -76,62 +78,43 @@ pub struct Dev {
 
 /// Geräte eines Blatts (ohne Verweise der Schienen).
 pub fn devices(w: &Workspace, page: i64) -> Vec<Dev> {
-    let Some(doc) = w.doc.session.as_ref().and_then(|s| s.doc(page)) else { return Vec::new() };
-    let mut out = Vec::new();
-    for (a, b) in doc.groups() {
-        let Some(sy) = (a..=b).map(|i| &doc.objects[i]).find(|o| o.raw_kind() == "Symb") else { continue };
-        let kind = sy.raw_get("kind").unwrap_or_default().trim().to_string();
-        if kind.contains("Abb_") {
-            continue;
-        }
-        let Some(p) = sy.raw_nums("pt").filter(|v| v.len() >= 2) else { continue };
-        let tag = (a..=b).map(|i| &doc.objects[i]).find(|o| o.raw_kind() == "sKen").and_then(|o| o.text()).unwrap_or_default().trim().replace('\n', " ");
-        out.push(Dev { kind, tag, x: p[0], y: p[1] });
-    }
-    out
+    let Some(m) = w.doc.model(page) else { return Vec::new() };
+    m.devices.iter().filter(|d| d.class != Class::Break).map(|d| Dev { class: d.class, tag: d.tag().replace('\n', " "), x: d.at[0], y: d.at[1] }).collect()
 }
 
-pub fn count(devs: &[Dev], pred: impl Fn(&str) -> bool) -> usize {
-    devs.iter().filter(|d| pred(&d.kind)).count()
+pub fn count(devs: &[Dev], pred: impl Fn(Class) -> bool) -> usize {
+    devs.iter().filter(|d| pred(d.class)).count()
 }
 
-pub fn is_motor(k: &str) -> bool {
-    k.ends_with("Ger_M")
+pub fn is_motor(c: Class) -> bool {
+    c == Class::Field(FieldKind::Motor)
 }
-pub fn is_sensor(k: &str) -> bool {
-    k.ends_with("Ger_R") || k.ends_with("Ger_B")
+pub fn is_sensor(c: Class) -> bool {
+    c == Class::Field(FieldKind::Sensor)
 }
-pub fn is_valve(k: &str) -> bool {
-    k.ends_with("Ger_Y")
+pub fn is_valve(c: Class) -> bool {
+    c == Class::Field(FieldKind::Actuator)
 }
 
 /// Klemmen eines Blatts: (x, y, Nummer), von links nach rechts.
 pub fn terminals(w: &Workspace, page: i64) -> Vec<(f64, f64, String)> {
-    let Some(doc) = w.doc.session.as_ref().and_then(|s| s.doc(page)) else { return Vec::new() };
-    let mut out = Vec::new();
-    for (a, b) in doc.groups() {
-        let Some(sy) = (a..=b).map(|i| &doc.objects[i]).find(|o| o.raw_kind() == "Symb") else { continue };
-        if !sy.raw_get("kind").unwrap_or_default().trim().ends_with("Kle_X") {
-            continue;
-        }
-        let Some(p) = sy.raw_nums("pt").filter(|v| v.len() >= 2) else { continue };
-        let n = (a..=b).map(|i| &doc.objects[i]).find(|o| o.raw_kind() == "sAns").and_then(|o| o.text()).unwrap_or_default().trim().to_string();
-        out.push((p[0], p[1], n));
-    }
+    let Some(m) = w.doc.model(page) else { return Vec::new() };
+    let mut out: Vec<(f64, f64, String)> =
+        m.devices.iter().filter(|d| d.class == Class::Terminal).map(|d| (d.at[0], d.at[1], d.pins.first().map(|p| p.name.trim().to_string()).unwrap_or_default())).collect();
     out.sort_by(|a, b| b.1.total_cmp(&a.1).then(a.0.total_cmp(&b.0)));
     out
 }
 
 /// Alle Texte eines Blatts (Gerätetexte und freie Texte), ohne Formular.
 pub fn texts(w: &Workspace, page: i64) -> Vec<String> {
-    let Some(doc) = w.doc.session.as_ref().and_then(|s| s.doc(page)) else { return Vec::new() };
-    doc.objects.iter().filter(|o| !o.is_locked()).filter_map(|o| o.text()).map(|t| t.trim().to_string()).filter(|t| !t.is_empty()).collect()
+    let Some(m) = w.doc.model(page) else { return Vec::new() };
+    m.texts.iter().map(|t| t.text.as_str()).chain(m.dev_texts().map(|t| t.text.as_str())).map(|t| t.trim().to_string()).filter(|t| !t.is_empty()).collect()
 }
 
-/// Schriftgrössen der Texte einer Art (`sKen`, `sAns` …) auf einem Blatt.
-pub fn text_sizes(w: &Workspace, page: i64, kind: &str) -> Vec<f64> {
-    let Some(doc) = w.doc.session.as_ref().and_then(|s| s.doc(page)) else { return Vec::new() };
-    doc.objects.iter().filter(|o| !o.is_locked() && o.raw_kind() == kind && o.text().is_some_and(|t| !t.trim().is_empty())).map(|o| (o.style.tsize() * 10.0).round() / 10.0).collect()
+/// Schriftgrössen der Texte einer Art (Kennzeichen, Anschlüsse) auf einem Blatt.
+pub fn text_sizes(w: &Workspace, page: i64, field: Field) -> Vec<f64> {
+    let Some(m) = w.doc.model(page) else { return Vec::new() };
+    m.dev_texts().filter(|t| t.field == field && !t.text.trim().is_empty()).map(|t| (t.size * 10.0).round() / 10.0).collect()
 }
 
 fn usual(v: &[f64]) -> Option<f64> {
@@ -142,15 +125,12 @@ fn usual(v: &[f64]) -> Option<f64> {
     m.into_iter().max_by_key(|e| e.1).map(|e| e.0 as f64 / 10.0)
 }
 
-/// Befunde zu einem Blatt, wie das Prüf-Tor sie sieht: Projektprüfung und Verbindungen (ohne Hinweise).
+/// Befunde zu einem Blatt, wie das Prüf-Tor sie sieht: Verbindungen (ohne Hinweise).
 pub fn findings(w: &mut Workspace, page: i64) -> Vec<String> {
-    let want = format!("Blatt {page}");
-    // „Blatt 10“ darf nicht „Blatt 101“ treffen: nach der Nummer kommt keine Ziffer
-    let on_page = |f: &str| f.match_indices(&want).any(|(i, _)| !f[i + want.len()..].starts_with(|c: char| c.is_ascii_digit()));
-    let libs = w.doc.book.libraries().to_vec();
-    let Some(s) = w.doc.session.as_mut() else { return Vec::new() };
-    let mut v: Vec<String> = kxsdk::tools::gate_snapshot(s, None, &libs).0.into_iter().filter(|f| on_page(f)).collect();
+    let mut v: Vec<String> = w.doc.connection_findings().unwrap_or_default().into_iter().filter(|f| f.page == page && f.severity != kxmodel::connections::Severity::Info).map(|f| f.text).collect();
+    // the gate counts what is said, not how often
     v.sort();
+    v.dedup();
     v
 }
 
@@ -166,16 +146,17 @@ pub fn has_code(text: &str, code: &str) -> bool {
 /// Was nicht auf der Höhe seiner Art liegt (ab Kennung `from`).
 pub fn layout_findings(w: &mut Workspace, page: i64, from: kxmodel::ElementId) -> Vec<String> {
     let lay = w.ai_sheet_layout(page);
-    let Some(doc) = w.doc.session.as_ref().and_then(|s| s.doc(page)) else { return Vec::new() };
-    kxsdk::standard::sheet_layout::check(&lay, &kxewf::model::sheet(doc), from).into_iter().map(|f| f.1).collect()
+    let Some(m) = w.doc.model(page) else { return Vec::new() };
+    kxsdk::standard::sheet_layout::check(&lay, &m, from).into_iter().map(|f| f.1).collect()
 }
 
 pub fn page_list(w: &Workspace) -> Vec<(i64, String)> {
-    w.doc.session.as_ref().map(|s| s.page_list()).unwrap_or_default()
+    w.info().pages.into_iter().map(|p| (p.num, p.title)).collect()
 }
 
+/// Elemente des Formulars eines Blatts.
 fn locked_count(w: &Workspace, page: i64) -> usize {
-    w.doc.session.as_ref().and_then(|s| s.doc(page)).map(|d| d.objects.iter().filter(|o| o.is_locked()).count()).unwrap_or(0)
+    w.doc.model(page).map(|m| m.form_items.len()).unwrap_or(0)
 }
 
 // ------------------------------------------------------------------------------------------------ Aufträge
@@ -199,7 +180,7 @@ impl Before {
 pub fn before(w: &mut Workspace, findings_base: BTreeMap<i64, usize>) -> Before {
     let pages = page_list(w);
     let devs = pages.iter().map(|p| (p.0, devices(w, p.0).len())).collect();
-    let objs = pages.iter().map(|p| (p.0, w.doc.session.as_ref().and_then(|s| s.doc(p.0)).map(|d| d.objects.len()).unwrap_or(0))).collect();
+    let objs = pages.iter().map(|p| (p.0, w.doc.model(p.0).map(|m| m.order.len()).unwrap_or(0))).collect();
     let terms = pages.iter().map(|p| (p.0, terminals(w, p.0))).collect();
     Before { pages, devices: devs, objects: objs, terminals: terms, findings_base }
 }
@@ -303,7 +284,7 @@ fn copy_checks(w: &mut Workspace, b: &Before) -> Vec<Check> {
 
 fn sensor_ref(w: &mut Workspace, sid: u64) -> Result<(), String> {
     // ein freier Pfad rechts der vorhandenen Fühler
-    let h = w.doc.session.as_ref().and_then(|s| s.doc(104)).map(|d| d.header()).ok_or("Blatt 104 fehlt")?;
+    let h = w.doc.header(104).ok_or("Blatt 104 fehlt")?;
     let used: Vec<f64> = devices(w, 104).iter().map(|d| d.x).collect();
     let right = used.iter().copied().fold(h.zero[0], f64::max);
     let x = h.zero[0] + (((right - h.zero[0]) / h.path_width()).floor() + 2.0) * h.path_width() + 40.0;
@@ -313,7 +294,7 @@ fn sensor_ref(w: &mut Workspace, sid: u64) -> Result<(), String> {
 
 fn sensor_checks(w: &mut Workspace, b: &Before) -> Vec<Check> {
     let devs = devices(w, 104);
-    let sensors: Vec<&Dev> = devs.iter().filter(|d| is_sensor(&d.kind)).collect();
+    let sensors: Vec<&Dev> = devs.iter().filter(|d| is_sensor(d.class)).collect();
     let before = b.devices.get(&104).copied().unwrap_or(0);
     let ys: Vec<f64> = sensors.iter().map(|d| d.y).collect();
     let same_row = ys.windows(2).all(|p| (p[0] - p[1]).abs() < 0.5);
@@ -334,24 +315,25 @@ fn sensor_checks(w: &mut Workspace, b: &Before) -> Vec<Check> {
 // --- 4 Schrift wie auf einem anderen Blatt
 
 fn style_setup(w: &mut Workspace) -> Result<(), String> {
-    let s = w.doc.session.as_mut().ok_or("kein Schema")?;
-    let doc = s.doc(104).ok_or("Blatt 104 fehlt")?;
-    let ids = doc.ids();
-    let targets: Vec<(usize, &str)> = doc
-        .objects
-        .iter()
-        .enumerate()
-        .filter(|(_, o)| !o.is_locked() && o.text().is_some_and(|t| !t.trim().is_empty()))
-        .filter_map(|(i, o)| match o.raw_kind().as_str() {
-            "sKen" => Some((i, "18")),
-            "sAns" => Some((i, "14")),
+    let m = w.doc.model(104).ok_or("Blatt 104 fehlt")?;
+    let targets: Vec<(kxmodel::ElementId, f64)> = m
+        .dev_texts()
+        .filter(|t| !t.text.trim().is_empty())
+        .filter_map(|t| match t.field {
+            Field::Tag => Some((t.id, 18.0)),
+            Field::Pin => Some((t.id, 14.0)),
             _ => None,
         })
         .collect();
-    for (i, size) in targets {
-        s.set_obj_style(104, kxmodel::ElementId::from_u32(ids[i]), kxewf::style::Attr::Tsize, size);
-    }
-    Ok(())
+    w.doc
+        .edit(104, |s| {
+            for (id, size) in &targets {
+                kxsdk::ops::apply(s, 104, |sheet| Edit::Restyle { sheet, ids: vec![*id], look: Look::TextSize(*size) })?;
+            }
+            Ok(())
+        })
+        .map(|_| ())
+        .map_err(|e| e.to_string())
 }
 
 fn style_ref(w: &mut Workspace, sid: u64) -> Result<(), String> {
@@ -361,9 +343,9 @@ fn style_ref(w: &mut Workspace, sid: u64) -> Result<(), String> {
 
 fn style_checks(w: &mut Workspace, _: &Before) -> Vec<Check> {
     let mut out = Vec::new();
-    for (kind, name) in [("sKen", "Kennzeichen"), ("sAns", "Anschlüsse")] {
-        let want = usual(&text_sizes(w, 102, kind));
-        let have = text_sizes(w, 104, kind);
+    for (field, name) in [(Field::Tag, "Kennzeichen"), (Field::Pin, "Anschlüsse")] {
+        let want = usual(&text_sizes(w, 102, field.clone()));
+        let have = text_sizes(w, 104, field);
         let ok = want.is_some() && !have.is_empty() && have.iter().all(|x| Some(*x) == want);
         out.push(ck(
             &format!("{name} wie Blatt 102"),
@@ -382,25 +364,20 @@ fn style_checks(w: &mut Workspace, _: &Before) -> Vec<Check> {
 // --- 5 Klemmenleiste nummerieren
 
 fn terms_setup(w: &mut Workspace) -> Result<(), String> {
-    let s = w.doc.session.as_mut().ok_or("kein Schema")?;
-    let doc = s.doc(102).ok_or("Blatt 102 fehlt")?;
-    let ids = doc.ids();
+    let m = w.doc.model(102).ok_or("Blatt 102 fehlt")?;
     // die Nummern der Leiste durcheinanderbringen (PE bleibt)
-    let mut targets = Vec::new();
-    for (a, b) in doc.groups() {
-        let Some(sy) = (a..=b).map(|i| &doc.objects[i]).find(|o| o.raw_kind() == "Symb") else { continue };
-        if !sy.raw_get("kind").unwrap_or_default().trim().ends_with("Kle_X") {
-            continue;
-        }
-        if let Some(i) = (a..=b).find(|i| doc.objects[*i].raw_kind() == "sAns" && doc.objects[*i].text().is_some_and(|t| t.trim().parse::<i64>().is_ok())) {
-            targets.push(i);
-        }
-    }
+    let targets: Vec<kxmodel::ElementId> =
+        m.devices.iter().filter(|d| d.class == Class::Terminal).filter_map(|d| d.pins.first().filter(|p| p.name.trim().parse::<i64>().is_ok()).map(|p| p.id)).collect();
     let scrambled = ["7", "3", "3", "12", "5", "9", "1", "4", "11", "2", "8", "6"];
-    for (k, i) in targets.into_iter().enumerate() {
-        s.set_object_text(102, kxmodel::ElementId::from_u32(ids[i]), scrambled[k % scrambled.len()]);
-    }
-    Ok(())
+    w.doc
+        .edit(102, |s| {
+            for (k, pin) in targets.iter().enumerate() {
+                kxsdk::ops::apply(s, 102, |sheet| Edit::SetPinName { sheet, pin: *pin, name: scrambled[k % scrambled.len()].into() })?;
+            }
+            Ok(())
+        })
+        .map(|_| ())
+        .map_err(|e| e.to_string())
 }
 
 fn terms_ref(w: &mut Workspace, sid: u64) -> Result<(), String> {
@@ -425,20 +402,19 @@ fn terms_checks(w: &mut Workspace, b: &Before) -> Vec<Check> {
 const BROKEN: [f64; 4] = [700.0, 1000.0, 700.0, 600.0];
 
 fn broken_setup(w: &mut Workspace) -> Result<(), String> {
-    let s = w.doc.session.as_mut().ok_or("kein Schema")?;
-    s.add_line(101, [BROKEN[0], BROKEN[1]], [BROKEN[2], BROKEN[3]], &kxewf::session::default_line_style()).ok_or("Leitung nicht gesetzt")?;
-    Ok(())
+    let piece = [([BROKEN[0], BROKEN[1]], [BROKEN[2], BROKEN[3]])];
+    w.doc.edit(101, |s| Ok(kxsdk::ops::add_wires(s, 101, &piece, None, false))).map(|_| ()).map_err(|e| e.to_string())
 }
 
 fn broken_ref(w: &mut Workspace, sid: u64) -> Result<(), String> {
-    let doc = w.doc.session.as_ref().and_then(|s| s.doc(101)).ok_or("Blatt 101 fehlt")?;
-    let slot = doc
-        .objects
+    let m = w.doc.model(101).ok_or("Blatt 101 fehlt")?;
+    let wire = m
+        .wires
         .iter()
-        .position(|o| o.raw_kind() == "Line" && o.raw_nums("line").is_some_and(|v| v.len() >= 4 && (0..4).all(|k| (v[k] - BROKEN[k]).abs() < 0.5)))
+        .find(|x| (x.a[0] - BROKEN[0]).abs() < 0.5 && (x.a[1] - BROKEN[1]).abs() < 0.5 && (x.b[0] - BROKEN[2]).abs() < 0.5 && (x.b[1] - BROKEN[3]).abs() < 0.5)
         .ok_or("Leitung nicht gefunden")?;
     // Handles der KI sind feste Kennungen, nicht Plätze in der Objektliste
-    let h = kxewf::model::handle(kxmodel::ElementId::from_u32(doc.ids()[slot]));
+    let h = kxmodel::handle(wire.id);
     tool(w, sid, "delete_objects", json!({"handles": [h]}))?;
     Ok(())
 }
@@ -457,9 +433,9 @@ fn broken_checks(w: &mut Workspace, b: &Before) -> Vec<Check> {
 
 fn chain_checks(w: &mut Workspace, _: &Before) -> Vec<Check> {
     let devs = devices(w, 105);
-    let relay = count(&devs, |k| k.ends_with("Kon_K"));
+    let relay = count(&devs, |c| c == Class::Coil);
     vec![
-        ck("Kette mit Relais gezeichnet", devs.len() >= 4 && relay >= 1, format!("{} Geräte, davon {relay} Relais/Schütz: {:?}", devs.len(), devs.iter().map(|d| d.kind.as_str()).collect::<Vec<_>>())),
+        ck("Kette mit Relais gezeichnet", devs.len() >= 4 && relay >= 1, format!("{} Geräte, davon {relay} Relais/Schütz: {:?}", devs.len(), devs.iter().map(|d| d.class).collect::<Vec<_>>())),
         layout_ok_on(w, &[105]),
     ]
 }

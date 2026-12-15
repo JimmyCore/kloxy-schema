@@ -1,6 +1,8 @@
 //! Rows of a list that are objects of their own: a cable is added in the cable list before it is drawn, and deleted
 //! there with everything that shows it. Only a kloxy project keeps a cable without a sheet; EWF refuses with the reason.
+//! Project articles and data points are objects of the project file, added and deleted in their lists for either store.
 
+use crate::docs::engineering::NewObject;
 use crate::workspace::Document;
 use kxdocs::lists::{ListField, RowRef};
 use kxmodel::edit::RegisterEdit;
@@ -19,6 +21,14 @@ pub struct NewRow {
     pub place: String,
     #[serde(default)]
     pub page: i64,
+    /// a project article: its article number
+    #[serde(default)]
+    pub article: String,
+    /// a data point: the aggregate (`PU001`) and the function
+    #[serde(default)]
+    pub aggregate: String,
+    #[serde(default)]
+    pub function: Option<kxproject::PointFunction>,
 }
 
 /// A new cable with values of its record by list column (article and the cable columns).
@@ -34,6 +44,8 @@ pub struct RowsOut {
     pub message: String,
     /// the cable of a new row
     pub cable: Option<CableId>,
+    /// the project article or data point of a new row
+    pub object: Option<kxproject::ObjectId>,
 }
 
 /// What deleting a row touches beside the row: the cable symbol and cores that show it, by sheet location.
@@ -46,22 +58,28 @@ pub struct RowTouch {
     pub cores: Vec<String>,
 }
 
-/// Only the cable list has rows of its own.
+/// The lists with rows of their own: cables, project articles, data points.
 const CABLES: &str = "kabel";
+const ARTICLES: &str = "projektartikel";
+const POINTS: &str = "datenpunkte";
 
 fn only_cables(kind: &str) -> Result<(), String> {
     match kind == CABLES {
         true => Ok(()),
-        false => Err("Zeilen anlegen und löschen geht in der Kabelliste; die anderen Listen folgen dem Schema.".into()),
+        false => Err("Zeilen anlegen und löschen geht in der Kabelliste, der Liste der Projektartikel und der Datenpunktliste; die anderen Listen folgen dem Schema.".into()),
     }
 }
 
 impl Document {
     /// Adds a row to the list `kind`: a cable that is not drawn yet, one undo step.
     pub fn list_row_add(&mut self, kind: &str, row: &NewRow) -> Result<RowsOut, String> {
-        only_cables(kind)?;
+        match kind {
+            ARTICLES => return self.article_row_add(row),
+            POINTS => return self.point_row_add(row),
+            _ => only_cables(kind)?,
+        }
         let (cables, message) = self.cables_add(&[NewCable { row: row.clone(), data: vec![] }])?;
-        Ok(RowsOut { message, cable: cables.first().copied() })
+        Ok(RowsOut { message, cable: cables.first().copied(), object: None })
     }
 
     /// Adds cables that are not drawn yet, with their data, in one undo step; nothing is added when one is refused.
@@ -117,23 +135,24 @@ impl Document {
         only_cables(kind)?;
         self.proposal.project_guard()?;
         let [cable] = cables_of(std::slice::from_ref(row))?[..] else { return Err("Diese Zeile ist kein Kabel.".into()) };
-        if self.session.is_some() {
-            return Err(kxewf::session::store::EWF_CABLES.into());
-        }
         let tag = tag.trim().trim_start_matches('-').trim();
         if tag.is_empty() {
             return Err("Das Kennzeichen darf nicht leer sein.".into());
         }
         let old = self.devices().cable(cable).map(|c| c.tag.clone()).ok_or("Dieses Kabel gibt es nicht (mehr).")?;
         if old == tag {
-            return Ok(RowsOut { message: format!("Das Kabel heisst schon -{tag}."), cable: Some(cable) });
+            return Ok(RowsOut { message: format!("Das Kabel heisst schon -{tag}."), cable: Some(cable), object: None });
         }
         self.edit(0, |s| s.apply_register(&RegisterEdit::RenameCable { cable, tag: tag.to_string() })).map_err(|e| e.to_string())?;
-        Ok(RowsOut { message: format!("Kabel -{old} heisst jetzt -{tag}."), cable: Some(cable) })
+        Ok(RowsOut { message: format!("Kabel -{old} heisst jetzt -{tag}."), cable: Some(cable), object: None })
     }
 
     /// What deleting the rows `refs` of the list `kind` touches; a row that is no cable is refused.
     pub fn list_rows_touch(&self, kind: &str, refs: &[RowRef]) -> Result<Vec<RowTouch>, String> {
+        if matches!(kind, ARTICLES | POINTS) {
+            // an object of the project file shows on no sheet
+            return Ok(objects_of(refs)?.into_iter().map(|o| RowTouch { tag: self.object_name(o), symbols: vec![], cores: vec![] }).collect());
+        }
         only_cables(kind)?;
         let devs = self.devices();
         cables_of(refs)?
@@ -155,17 +174,94 @@ impl Document {
     /// Deletes the rows `refs` of the list `kind` with what shows them on the sheets ([`Document::list_rows_touch`]), in
     /// one undo step.
     pub fn list_rows_delete(&mut self, kind: &str, refs: &[RowRef]) -> Result<RowsOut, String> {
+        if matches!(kind, ARTICLES | POINTS) {
+            let message = self.project_objects_remove(&objects_of(refs)?)?;
+            return Ok(RowsOut { message, cable: None, object: None });
+        }
         only_cables(kind)?;
         self.proposal.project_guard()?;
         let cables = cables_of(refs)?;
         if cables.is_empty() {
-            return Ok(RowsOut { message: "Nichts zu löschen.".into(), cable: None });
+            return Ok(RowsOut { message: "Nichts zu löschen.".into(), cable: None, object: None });
         }
         let devs = self.devices();
         let tags: Vec<String> = cables.iter().filter_map(|c| devs.cable(*c)).map(|c| format!("-{}", c.tag)).collect();
         self.edit(0, |s| cables.iter().try_for_each(|c| s.apply_register(&RegisterEdit::DeleteCable { cable: *c }).map(|_| ()))).map_err(|e| e.to_string())?;
-        Ok(RowsOut { message: format!("Kabel {} gelöscht.", tags.join(", ")), cable: None })
+        Ok(RowsOut { message: format!("Kabel {} gelöscht.", tags.join(", ")), cable: None, object: None })
     }
+}
+
+impl Document {
+    /// A new project article in the plant and cabinet of the sheet shown.
+    fn article_row_add(&mut self, row: &NewRow) -> Result<RowsOut, String> {
+        let what = row.article.trim();
+        if what.is_empty() {
+            return Err("Artikelnummer angeben.".into());
+        }
+        let code = self.plant_code_of(row);
+        let cabinet = self.cabinet_of(row, &code);
+        let object = kxproject::Object::ProjectArticle(kxproject::ProjectArticle { article: what.to_string(), quantity: 1.0, cabinet, ..Default::default() });
+        let (ids, message) = self.project_objects_add(vec![NewObject { object, plant: Some(code) }])?;
+        Ok(RowsOut { message, cable: None, object: ids.first().copied() })
+    }
+
+    /// A new data point of an aggregate in the plant of the sheet shown, with the next free number of its function.
+    fn point_row_add(&mut self, row: &NewRow) -> Result<RowsOut, String> {
+        let aggregate = row.aggregate.trim().to_uppercase();
+        if aggregate.is_empty() {
+            return Err("Aggregat angeben (z. B. PU001).".into());
+        }
+        let code = self.plant_code_of(row);
+        if code.is_empty() {
+            return Err("Anlage angeben (z. B. H12): das Blatt nennt keine.".into());
+        }
+        let function = row.function.unwrap_or_default();
+        let object = kxproject::Object::DataPoint(kxproject::DataPoint { aggregate, function, io: function.io(), ..Default::default() });
+        let (ids, message) = self.project_objects_add(vec![NewObject { object, plant: Some(code) }])?;
+        Ok(RowsOut { message, cable: None, object: ids.first().copied() })
+    }
+
+    /// Plant code of a new row: its own, else that of the sheet shown.
+    fn plant_code_of(&self, row: &NewRow) -> String {
+        match row.plant.trim() {
+            "" if row.page > 0 => self.plant_and_place(row.page).0,
+            p => p.trim_start_matches('=').to_string(),
+        }
+    }
+
+    /// The cabinet of a new article: the one at the place of the row (else of the sheet shown), else that of its plant.
+    fn cabinet_of(&self, row: &NewRow, code: &str) -> Option<kxproject::Id<kxproject::Cabinet>> {
+        let link = self.project.as_ref()?;
+        let t = link.project.objects();
+        let place = match row.place.trim() {
+            "" if row.page > 0 => self.plant_and_place(row.page).1,
+            p => p.trim_start_matches('+').to_string(),
+        };
+        let at_place = t.cabinets.iter().find(|(_, c)| !place.is_empty() && t.locations.get(c.location).is_some_and(|l| l.code == place)).map(|(id, _)| id);
+        let plant = link.project.plant_of(code, Some(link.schematic)).and_then(|id| t.plants.get(id));
+        at_place.or_else(|| plant.and_then(|p| p.cabinet))
+    }
+
+    /// How a person recognises an object of the project file.
+    fn object_name(&self, id: kxproject::ObjectId) -> String {
+        self.project.as_ref().map(|l| l.project.label(id)).unwrap_or_else(|| id.code())
+    }
+}
+
+/// The objects of the project file the rows show; a row without one is refused.
+fn objects_of(refs: &[RowRef]) -> Result<Vec<kxproject::ObjectId>, String> {
+    let mut out = Vec::new();
+    for r in refs {
+        if r.objects.is_empty() {
+            return Err("Eine der Zeilen steht nicht in der Projektdatei (nur gezeichnet); sie lässt sich hier nicht löschen.".into());
+        }
+        for o in &r.objects {
+            if !out.contains(o) {
+                out.push(*o);
+            }
+        }
+    }
+    Ok(out)
 }
 
 /// The cables of the rows; a row of something else is refused.

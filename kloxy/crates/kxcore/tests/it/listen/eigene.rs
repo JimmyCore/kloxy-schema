@@ -91,3 +91,54 @@ fn a_company_attribute_of_plants_appears_in_an_own_list() {
     assert_eq!(t.rows.len(), 1);
     assert_eq!(t.rows[0][1], "31.03.2029");
 }
+
+#[test]
+fn lists_over_the_objects_of_the_project_read_on_a_kloxy_project() {
+    use kxproject::{AttributeDef, AttributeOf, Date, Edit, Holder, Object, ObjectId, ObjectKind, Value, ValueType};
+    let _einst = kxcore::settings::SettingsHere::enter();
+    let def: li::ListDef = serde_json::from_value(json!({
+        "id": "garantien", "title": "Garantien", "subject": "plant",
+        "filter": [{ "path": "attr.warranty_until", "set": true }],
+        "columns": [{ "header": "Anlage", "value": { "field": "code" } }, { "header": "Garantie bis", "value": { "field": "attr.warranty_until" } }]
+    }))
+    .unwrap();
+    let p = kxtest::Projekt::mehrzweckhalle("kxcore-own-lists-kloxy");
+    let _firma = kxcore::projdata::CompanyDirHere::enter(p.firma());
+    let mut w = kxcore::Workspace::open(p.path());
+    assert!(w.doc.is_open() && w.doc.kloxy.is_some(), "{:?}", w.doc.error);
+    assert!(w.project_create().ok);
+    let project = &mut w.doc.project.as_mut().expect("a project").project;
+    let plant = project.objects().plants.iter().next().map(|(id, _)| ObjectId::from(id)).expect("the sample has plants");
+    let attr_def = AttributeDef { key: "warranty_until".into(), label: "Garantie bis".into(), applies_to: AttributeOf::Objects(ObjectKind::Plant), value_type: ValueType::Date, required: false };
+    let Some(ObjectId::AttributeDef(attr)) = project.apply(&Edit::Add(Object::AttributeDef(attr_def))).unwrap().new else { unreachable!() };
+    project.apply(&Edit::SetValue { on: Holder::Object(plant), attribute: attr, value: Some(Value::Date(Date::new(2029, 3, 31).unwrap())) }).unwrap();
+    let preview = w.doc.list_preview(&def).unwrap();
+    assert!(preview.problems.is_empty(), "{:?}", preview.problems);
+    w.doc.list_def_save(&def, Origin::Company).unwrap();
+    let t = w.doc.table_data("garantien").unwrap();
+    assert_eq!(t.rows.len(), 1, "{:?}", t.rows);
+    assert_eq!(preview.data.rows, t.rows, "the preview shows what the grid shows");
+    w.doc.list_def_remove("garantien", Origin::Company).unwrap();
+}
+
+#[test]
+fn the_preview_runs_a_preset_on_the_sample_and_tells_what_the_project_fills() {
+    let p = kxtest::Projekt::mehrzweckhalle("kxcore-list-preview");
+    let firma = p.firma();
+    let _firma = kxcore::projdata::CompanyDirHere::enter(&firma);
+    let mut w = Workspace::open(p.path());
+    assert!(w.doc.is_open(), "{:?}", w.doc.error);
+    let parts = li::presets().iter().find(|d| d.id == "stueckliste_iec62027").unwrap().clone();
+    let pv = w.doc.list_preview(&parts).unwrap();
+    assert!(pv.problems.is_empty(), "{:?}", pv.problems);
+    assert!(!pv.data.rows.is_empty(), "the sample has articles");
+    let positions: Vec<String> = pv.data.rows.iter().map(|r| r[0].clone()).collect();
+    assert_eq!(positions, (1..=positions.len()).map(|n| n.to_string()).collect::<Vec<_>>());
+    assert!(pv.records >= pv.data.rows.len());
+    assert!(pv.filled.iter().any(|(p, n)| p == "article" && *n > 0), "{:?}", pv.filled);
+
+    let mut broken = parts.clone();
+    broken.subject = "pin".into();
+    let pv = w.doc.list_preview(&broken).unwrap();
+    assert!(pv.data.rows.is_empty() && pv.problems.iter().any(|p| p.contains("Anschluss")), "{:?}", pv.problems);
+}

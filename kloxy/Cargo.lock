@@ -2496,6 +2496,8 @@ dependencies = [
  "kxewf",
  "kxkxp",
  "kxmodel",
+ "kxplc",
+ "kxprint",
  "kxsdk",
  "kxtest",
  "serde",
@@ -2552,6 +2554,7 @@ dependencies = [
  "kxmodel",
  "kxplant",
  "kxplc",
+ "kxprint",
  "kxproject",
  "kxrender",
  "kxscript",
@@ -2570,9 +2573,9 @@ version = "0.1.0"
 dependencies = [
  "cpal",
  "kxagents",
+ "kxcatalog",
  "kxcore",
  "kxdocs",
- "kxewf",
  "kxmodel",
  "kxplant",
  "kxplc",
@@ -2593,9 +2596,9 @@ name = "kxdocs"
 version = "0.1.0"
 dependencies = [
  "kxcatalog",
- "kxewf",
  "kxkxp",
  "kxmodel",
+ "kxprint",
  "kxproject",
  "kxsdk",
  "kxtest",
@@ -2609,10 +2612,10 @@ name = "kxewf"
 version = "0.1.0"
 dependencies = [
  "kxmodel",
+ "kxprint",
  "kxtest",
  "miniz_oxide 0.8.9",
  "pdf-writer",
- "png 0.17.16",
  "resvg",
  "roxmltree",
  "windows",
@@ -2644,7 +2647,6 @@ name = "kxplant"
 version = "0.1.0"
 dependencies = [
  "kxcatalog",
- "kxewf",
  "kxmodel",
  "kxplc",
  "kxsdk",
@@ -2664,6 +2666,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "kxprint"
+version = "0.1.0"
+dependencies = [
+ "kxmodel",
+ "miniz_oxide 0.8.9",
+ "pdf-writer",
+ "png 0.17.16",
+]
+
+[[package]]
 name = "kxproject"
 version = "0.1.0"
 dependencies = [
@@ -2678,9 +2690,7 @@ dependencies = [
 name = "kxrender"
 version = "0.1.0"
 dependencies = [
- "kxewf",
  "kxmodel",
- "kxtest",
 ]
 
 [[package]]

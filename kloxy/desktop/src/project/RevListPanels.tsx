@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { proj, type ChangeRec, type RevInfo, type RevOut, type RevRow, type RevSettings } from "./ipc";
 import { Row } from "./PageDialogs";
 import { closePanel } from "../shell/panels/index";
+import { askGate, GATE_MARK } from "../commands/gate";
 import { afterChange, Btn, Note, Section, useAction, Win } from "./projectUi";
 
 const fmtDate = (d: string) => {
@@ -97,6 +98,21 @@ export function RevisionsPanel() {
     return ok;
   };
 
+  /** Freigeben: hält ein rotes Prüftor an, fragt der Dialog nach der Begründung und die Freigabe läuft damit noch einmal. */
+  const release = (reason?: string): Promise<void> =>
+    run(async () => {
+      setConfirm(false);
+      try {
+        const r = await proj.revRelease(reason);
+        await afterChange(r);
+        setNote(r.message);
+        await loadEntries(take(r.info));
+      } catch (e) {
+        if (!String(e).includes(GATE_MARK)) throw e;
+        askGate(String(e), release);
+      }
+    });
+
   const open = info?.revisions.find((r) => r.id === info.open);
   const stages = info?.settings.statuses ?? [];
   const lastStage = open ? stages.indexOf(open.status) + 1 >= stages.length : true;
@@ -140,7 +156,7 @@ export function RevisionsPanel() {
       {!info ? (
         <Note>Revisionen werden geladen …</Note>
       ) : !info.available ? (
-        <Note>Revisionen gibt es nur in Projekten (.ewf).</Note>
+        <Note>Revisionen gibt es nur in einem Schema, nicht im Einzelblatt.</Note>
       ) : !info.tracking ? (
         <div style={{ padding: "0 var(--form-pad)", display: "grid", gap: 10, justifyItems: "start" }}>
           <span>Die Revisionsverwaltung läuft noch nicht. Beim Starten wird das Schema gespeichert und der heutige Stand als Ausgangsstand gesichert.</span>
@@ -164,7 +180,7 @@ export function RevisionsPanel() {
               <Btn disabled={busy} onClick={() => void act(() => proj.revRefresh())} title="Änderungen gegen den letzten freigegebenen Stand neu erfassen">Aktualisieren</Btn>
               <Btn disabled={busy || lastStage} onClick={() => void act(() => proj.revAdvance())} title="Nächste Stufe der Revision">Weiter: {stages[stages.indexOf(open.status) + 1] ?? "–"}</Btn>
               {confirm ? (
-                <Btn primary disabled={busy} onClick={() => void act(() => proj.revRelease())} title="Index auf die Blätter, Änderungsblatt, Schriftfeld, Schema speichern, Stand sichern">Wirklich freigeben</Btn>
+                <Btn primary disabled={busy} onClick={() => void release()} title="Index auf die Blätter, Änderungsblatt, Schriftfeld, Schema speichern, Stand sichern">Wirklich freigeben</Btn>
               ) : (
                 <Btn disabled={busy} onClick={() => setConfirm(true)}>Freigeben …</Btn>
               )}

@@ -1,41 +1,23 @@
 //! Project data, settings, company profile and translation tables on the session and folders.
 
 use kxdocs::project::{self as pd, RuleSwitch};
-use kxewf::draw::{Color, Item, Prim};
-use kxewf::session::Session;
+use kxmodel::draw::{Color, Item, Prim};
 use kxsdk::project::sidecar::{Attribute, KProject, Target};
-
-fn open(tag: &str) -> (kxtest::Projekt, Session) {
-    let p = kxtest::Projekt::mehrzweckhalle(tag);
-    let mut s = Session::open(p.path()).unwrap();
-    for n in s.page_nums() {
-        s.ensure_loaded(n).unwrap();
-    }
-    (p, s)
-}
 
 fn pairs(v: &[(&str, &str)]) -> Vec<(String, String)> {
     v.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect()
 }
 
 #[test]
-fn project_data_reads_defaults_and_finds_attributes_by_short_name() {
-    let (p, s) = open("kxdocs-project-data");
-    let d = pd::project_data(Some(&s), None, Some(p.path()), 0);
-    assert!(d.is_project);
-    let sidecar = d.sidecar.clone().expect("a sidecar path for a project");
-    assert!(sidecar.ends_with(".kx.json"));
-    assert_eq!(d.saved, std::path::Path::new(&sidecar).is_file());
-    assert!(!d.attributes.is_empty());
-    assert_eq!(d.target_texts.len(), d.attributes.len());
+fn project_data_finds_attributes_by_short_name_and_the_sidecar_text_lists_them() {
+    let d = pd::no_project_data();
+    assert!(!d.is_project && d.attributes.is_empty());
     assert_eq!(d.header_names.len(), 3);
-    assert!(pd::find_attr(&d.attributes, "nummer").is_some(), "{:?}", d.attributes.iter().map(|a| &a.label).collect::<Vec<_>>());
-    assert!(pd::find_attr(&d.attributes, "gibtsnicht").is_none());
-    assert!(!pd::project_data(None, None, None, 0).is_project);
-    // the sidecar wins over the defaults
-    let kp = KProject { attributes: vec![Attribute { label: "Kunde".into(), value: "Halle".into(), target: Target::None }], ..Default::default() };
-    let d = pd::project_data(Some(&s), Some(&kp), Some(p.path()), 0);
-    assert_eq!(pd::attribute_list(&d.attributes), "Kunde = Halle");
+    let attrs = vec![Attribute { label: "Projektnummer".into(), value: "12".into(), target: Target::None }, Attribute { label: "Kunde".into(), value: "Halle".into(), target: Target::None }];
+    assert_eq!(pd::find_attr(&attrs, "nummer"), Some(0));
+    assert_eq!(pd::find_attr(&attrs, "kunde"), Some(1));
+    assert!(pd::find_attr(&attrs, "gibtsnicht").is_none());
+    assert_eq!(pd::attribute_list(&attrs[1..]), "Kunde = Halle");
 }
 
 #[test]
@@ -43,15 +25,14 @@ fn targets_in_the_project_header_need_a_project_and_one_of_three_texts() {
     let a = |t: Target| vec![Attribute { label: "X".into(), value: String::new(), target: t }];
     assert!(pd::check_targets(true, &a(Target::Header(2))).is_ok());
     assert!(pd::check_targets(true, &a(Target::Header(3))).unwrap_err().contains("nur drei"));
-    assert!(pd::check_targets(false, &a(Target::Header(0))).unwrap_err().contains("nur in Projekten"));
+    assert!(pd::check_targets(false, &a(Target::Header(0))).unwrap_err().contains("nur in einem Schema, nicht im Einzelblatt"));
     assert!(pd::check_targets(false, &a(Target::None)).is_ok());
 }
 
 #[test]
 fn settings_are_checked_as_a_whole_and_applied_to_header_and_sidecar() {
-    let (_p, mut s) = open("kxdocs-project-settings");
-    let now = pd::settings(Some(&s), None);
-    assert!(now.is_project);
+    let now = pd::no_project_settings();
+    assert!(!now.is_project);
     assert_eq!(now.option_words.len(), pd::OPTION_WORDS.len());
     assert!(pd::settings_summary(&now).starts_with("Einstellungen: Norm"));
     assert!(pd::plan_settings(&pairs(&[("blattzahl", "0")])).is_err());
@@ -62,19 +43,12 @@ fn settings_are_checked_as_a_whole_and_applied_to_header_and_sidecar() {
     let plan = pd::plan_settings(&pairs(&[("optionen", "grid, snap"), ("blattzahl", "77"), ("profil", "81346-2009"), ("leisten", "aufteilen"), ("muster", "")])).unwrap();
     assert_eq!(plan.header, vec![("option", "snap grid".to_string()), ("pages", "77".to_string())], "options in EWF order");
     assert_eq!(plan.switches, vec![(RuleSwitch::SplitStrips, true)]);
-    assert!(plan.header_differs(s.project().unwrap()));
-    assert!(plan.profile_differs(&s, None));
     assert!(plan.rule_differs(None));
     assert!(!plan.sets_format());
     let mut kp = KProject::default();
     plan.apply_rule(&mut kp);
     assert!(kp.tag_split_strips);
     assert!(!plan.rule_differs(Some(&kp)));
-    plan.apply_header(s.project_mut().unwrap());
-    assert!(!plan.header_differs(s.project().unwrap()));
-    let after = pd::settings(Some(&s), Some(&kp));
-    assert_eq!(after.max_pages, 77);
-    assert!(after.tag_split_strips);
     assert_eq!(plan.names(), vec!["option = snap grid".to_string(), "pages = 77".to_string()]);
 }
 

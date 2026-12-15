@@ -10,8 +10,8 @@
 //! `princlabel`).
 
 use crate::principle::ports::PortName;
-use kxewf::num::{fmt_nums, key_nums};
 use kxewf::symwrite::{DrawText, SymbolSpec};
+use kxmodel::num::{fmt_nums, key_nums};
 
 type P = [f64; 2];
 

@@ -16,36 +16,14 @@ use std::collections::{BTreeMap, BTreeSet};
 
 const TEXT_KINDS: &[&str] = &["sAns", "sBez", "sTx1", "sTx2", "sTx3", "sTx4", "sOrt"];
 
-/// Same group: `MGer_M` and `MGer_B` are compatible, `MGer_M` and `MKon_K` are not. Principle symbols (no kind in
-/// the library, `LGer` once linked to a device) replace each other.
-pub fn compatible(old_kind: &str, new_kind: &str) -> bool {
-    let (a, b) = (old_kind.trim(), new_kind.trim());
-    let principle = |k: &str| k.is_empty() || k == super::sublink::SUB_KIND;
-    if principle(a) && principle(b) {
-        return true;
-    }
-    let (ka, kb) = (crate::model::KindCode::parse(a), crate::model::KindCode::parse(b));
-    kxmodel::placing::same_group((ka.role, &ka.family()), (kb.role, &kb.family()))
-}
-
-/// The symbol kind a device of this role and family has (`MGer_M`): the inverse of reading it.
-pub fn kind_of(role: kxmodel::Role, family: &kxmodel::Family) -> String {
-    let letter = match role {
-        kxmodel::Role::Main => "M",
-        kxmodel::Role::Part => "m",
-        kxmodel::Role::Linked => "L",
-        kxmodel::Role::LinkedPart => "l",
-        kxmodel::Role::Other => "",
-    };
-    format!("{letter}{}", family.as_str())
-}
+pub use kxmodel::kindcode::{compatible, kind_of};
 
 impl Session {
     /// Replaces the device containing object `id` of page `num` by `new`.
     /// Returns the ids of the objects of the new device.
     pub fn swap_symbol(&mut self, num: i64, id: kxmodel::ElementId, new: &SymbolFile) -> Result<Vec<kxmodel::ElementId>, String> {
         if self.project().is_none() {
-            return Err("Symbol tauschen gibt es nur in Projekten (.ewf).".into());
+            return Err("Symbol tauschen gibt es nur in einem Schema, nicht im Einzelblatt.".into());
         }
         self.ensure_loaded(num).map_err(|e| e.to_string())?;
         let doc = self.doc(num).ok_or("Blatt nicht geladen")?;
@@ -183,7 +161,7 @@ impl Session {
     /// the error says why. Returns the ids of the new objects.
     pub fn restyle_symbol(&mut self, num: i64, id: kxmodel::ElementId, new: &SymbolFile) -> Result<Vec<kxmodel::ElementId>, String> {
         if self.project().is_none() {
-            return Err("Symbole umstellen gibt es nur in Projekten (.ewf).".into());
+            return Err("Symbole umstellen gibt es nur in einem Schema, nicht im Einzelblatt.".into());
         }
         self.ensure_loaded(num).map_err(|e| e.to_string())?;
         let doc = self.doc(num).ok_or("Blatt nicht geladen")?;

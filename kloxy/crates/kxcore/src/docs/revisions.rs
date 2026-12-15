@@ -8,6 +8,7 @@ use crate::out::out;
 use crate::workspace::{Document, Workspace};
 use kxdocs::revisions::{self as rev, open_index, ChangeRec, RevEdit, RevInfo, RevOut, RevSettings, RevisionFolder, Store, NOT_A_PROJECT};
 use kxmodel::edit::{EditError, Looks, Schematic};
+use kxmodel::form::SheetType;
 use std::path::PathBuf;
 
 impl Workspace {
@@ -18,7 +19,7 @@ impl Workspace {
             return Err("Die Revisionsverwaltung läuft schon.".into());
         }
         self.save()?;
-        f.start(&self.doc.rev_project_dir()?)?;
+        f.start_with(&self.doc.rev_project_dir()?, crate::base::settings::revision_defaults())?;
         Ok(self.doc.rev_out("Revisionsverwaltung gestartet: der aktuelle Stand ist der Ausgangsstand.", vec![]))
     }
 }
@@ -40,10 +41,9 @@ impl Document {
     /// Records the changes of the open revision in `st` again (compares the open schema with the last released state).
     pub(crate) fn rev_refresh_in(&mut self, st: &mut Store) -> Result<usize, String> {
         let f = self.rev_required()?;
-        match (self.session.as_mut(), self.kloxy.as_ref()) {
-            (Some(s), _) => f.refresh_in(s, st),
-            (None, Some(k)) => f.refresh_in_kloxy(k, st, &|dir| kxadapter::ewf::open_kxs(dir, Some(self.book.lookup()))),
-            (None, None) => Err("Kein Schema geöffnet.".into()),
+        match self.kloxy.as_ref() {
+            Some(k) => f.refresh_in_kloxy(k, st, &|dir| kxadapter::ewf::open_kxs(dir, Some(self.book.lookup()))),
+            None => Err("Kein Schema geöffnet.".into()),
         }
     }
 
@@ -59,7 +59,12 @@ impl Document {
 
     /// State of the revisions (reads `revisions.json`); a store that cannot be read shows as not started.
     pub fn revisions(&self) -> RevInfo {
-        self.rev_folder().map(|f| f.info()).unwrap_or_else(RevInfo::unavailable)
+        let mut info = self.rev_folder().map(|f| f.info()).unwrap_or_else(RevInfo::unavailable);
+        // before revisions start, the settings show what they will start with
+        if !info.tracking {
+            info.settings = crate::base::settings::revision_defaults();
+        }
+        info
     }
 
     /// Entries of one revision (list "Änderungen").
@@ -70,35 +75,35 @@ impl Document {
     /// The revision folder of the open project or kloxy schematic; `None` without a schema or for a single sheet.
     pub(crate) fn rev_folder(&self) -> Option<RevisionFolder> {
         let path = self.path.as_ref()?;
-        match (&self.session, &self.kloxy) {
-            (Some(s), _) => {
-                s.project()?;
-                RevisionFolder::beside(path)
-            }
-            (None, Some(_)) => RevisionFolder::beside(path).map(RevisionFolder::kloxy),
-            (None, None) => None,
-        }
+        self.kloxy.as_ref()?;
+        RevisionFolder::beside(path)
     }
 
     /// Folder of the project's files on disk.
     pub(crate) fn rev_project_dir(&self) -> Result<PathBuf, String> {
-        match (&self.session, &self.kloxy) {
-            (Some(s), _) => s.project().map(|p| p.dir.clone()),
-            (None, Some(_)) => self.path.clone(),
-            (None, None) => None,
-        }
-        .ok_or_else(|| NOT_A_PROJECT.to_string())
+        self.kloxy.as_ref().and(self.path.clone()).ok_or_else(|| NOT_A_PROJECT.to_string())
     }
 
-    /// The form for the change sheet, read from its file.
-    pub fn default_form_def(&self) -> Result<std::sync::Arc<kxmodel::edit::FormDef>, String> {
-        let path = self.default_form().ok_or(rev::NO_FORM)?;
+    /// The form a new sheet of type `sheet` takes, read from its file.
+    pub fn form_def_for(&self, sheet: SheetType) -> Result<std::sync::Arc<kxmodel::edit::FormDef>, String> {
+        let path = self.form_for(sheet).ok_or(rev::NO_FORM)?;
         kxplant::structure::read_form(&path)
+    }
+
+    /// The form a new sheet of type `sheet` takes: the one the company standard gives the type, else
+    /// [`Document::default_form`].
+    pub fn form_for(&self, sheet: SheetType) -> Option<PathBuf> {
+        self.assigned_forms().into_iter().find(|(t, _)| *t == sheet).map(|(_, f)| f).or_else(|| self.default_form())
+    }
+
+    /// The forms the company standard gives types of sheets, those whose file is there.
+    pub fn assigned_forms(&self) -> Vec<(SheetType, PathBuf)> {
+        crate::base::settings::assigned_forms(self)
     }
 
     /// The form for new sheets: the company's form, else the first `.ewp` of the forms.
     pub fn default_form(&self) -> Option<PathBuf> {
-        if let Some(f) = kxsdk::standard::company::CompanyProfile::load(&crate::docs::projdata::company_dir()).and_then(|c| c.form).filter(|f| f.exists()) {
+        if let Some(f) = Some(crate::base::settings::SHEETS_FORM.value()).filter(|f| f.exists()) {
             return Some(f);
         }
         crate::plant::pages::forms()
@@ -158,36 +163,21 @@ impl Document {
         let mut st = f.store()?;
         rev::apply_edit(&mut st, id, edit)?;
         // first the schema in memory, then the store once: a failure in between leaves both as they were
-        let form = if st.settings.sheet_enabled && st.settings.sheet_page.is_some() { Some(self.default_form_def()?) } else { None };
-        if self.session.is_some() {
-            self.checkpoint();
-        }
-        let touched = if let Some(s) = self.session.as_mut() {
-            match rewrite_marks(s, &mut st, form.as_ref()).and_then(|t| f.write(&st).map(|_| t)) {
-                Ok(t) => t,
-                Err(e) => {
-                    self.rollback();
-                    return Err(e);
+        let form = if st.settings.sheet_enabled && st.settings.sheet_page.is_some() { Some(self.form_def_for(SheetType::Revisions)?) } else { None };
+        let mark = self.kloxy_mark();
+        let first = self.page_nums().first().copied().unwrap_or(0);
+        let done = self.edit_kloxy(first, false, |k| rewrite_marks(k, &mut st, form.as_ref()).map_err(EditError::Refused)).map_err(|e| e.to_string()).and_then(|e| f.write(&st).map(|_| e.value));
+        let touched = match done {
+            Ok(t) => t,
+            Err(e) => {
+                if self.kloxy_mark() != mark {
+                    self.rollback_kloxy();
                 }
-            }
-        } else {
-            let mark = self.kloxy_mark();
-            let first = self.page_nums().first().copied().unwrap_or(0);
-            let done = self.edit_kloxy(first, false, |k| rewrite_marks(k, &mut st, form.as_ref()).map_err(EditError::Refused)).map_err(|e| e.to_string()).and_then(|e| f.write(&st).map(|_| e.value));
-            match done {
-                Ok(t) => t,
-                Err(e) => {
-                    if self.kloxy_mark() != mark {
-                        self.rollback_kloxy();
-                    }
-                    return Err(e);
-                }
+                return Err(e);
             }
         };
         if touched {
             self.touch_all();
-        } else if self.session.is_some() {
-            self.drop_checkpoint();
         }
         let ch = if touched { self.page_nums() } else { vec![] };
         Ok(self.rev_out("Revision geändert, Änderungsblatt und Schriftfeld erneuert.", ch))
@@ -204,33 +194,11 @@ impl Document {
         }
         let cur = if include_open { open_index(&st).map(|i| st.revisions[i].clone()) } else { None };
         let first = self.page_nums().first().copied().unwrap_or(0);
-        // the number of sheets written; a sheet that already shows its rows counts too, as on every store
-        if self.session.is_some() {
-            self.checkpoint();
-        }
-        let n = if let Some(s) = self.session.as_mut() {
-            match rev::write_title_blocks_forced(s, &st, cur.as_ref()) {
-                Ok(n) => (n, s.is_dirty()),
-                Err(e) => {
-                    self.rollback();
-                    return Err(e);
-                }
-            }
-        } else {
-            let done = self.edit_kloxy(first, false, |k| rev::write_title_blocks_forced(k, &st, cur.as_ref()).map_err(EditError::Refused));
-            match done {
-                Ok(e) => (e.value, e.changed > 0),
-                Err(e) => return Err(e.to_string()),
-            }
-        };
+        // the number of sheets written; a sheet that already shows its rows counts too
+        let n = self.edit_kloxy(first, false, |k| rev::write_title_blocks_forced(k, &st, cur.as_ref()).map_err(EditError::Refused)).map_err(|e| e.to_string())?.value;
         match n {
-            (0, _) => {
-                if self.session.is_some() {
-                    self.drop_checkpoint();
-                }
-                Ok(self.rev_out("Schriftfeld: nichts einzutragen (keine Änderungen oder das Formular hat keine Änderungstabelle).", vec![]))
-            }
-            (n, _) => {
+            0 => Ok(self.rev_out("Schriftfeld: nichts einzutragen (keine Änderungen oder das Formular hat keine Änderungstabelle).", vec![])),
+            n => {
                 self.touch_all();
                 let ch = self.page_nums();
                 Ok(self.rev_out(format!("Schriftfeld: Änderungen auf {n} Blättern eingetragen."), ch))
@@ -276,7 +244,7 @@ pub fn revision(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
         "" | "lesen" | "liste" => {
             let i = w.doc.revisions();
             if !i.available {
-                return out(w, false, "Revisionen gibt es nur in Projekten (.ewf).", vec![]);
+                return out(w, false, "Revisionen gibt es nur in einem Schema, nicht im Einzelblatt.", vec![]);
             }
             if !i.tracking {
                 return out(w, true, "Revisionsverwaltung läuft noch nicht (Aktion „start“ oder „neu“).", vec![]);

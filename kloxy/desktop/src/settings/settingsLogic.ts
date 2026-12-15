@@ -1,6 +1,6 @@
 // Pure logic of the settings windows (key list, typical, rename, sheet folders). No React, no DOM.
 
-import type { FolderNode, FolderRule, FolderTree, RenameInfo, RenamePreview, TypicalInfo, TypicalList } from "./ipc";
+import type { ChoiceSetting, NumberSetting, RawSettings, Settings, SettingDef, FolderNode, FolderRule, FolderTree, RenameInfo, RenamePreview, TypicalInfo, TypicalList } from "./ipc";
 
 // ---------------------------------------------------------------- key list
 
@@ -64,6 +64,14 @@ export function filterKeyRows(rows: KeyRow[], q: string): { shown: KeyRow[]; gro
 
 // ---------------------------------------------------------------- settings
 
+/** Parse the complete decimal input; named automatic values are selected separately. */
+export function parseSettingNumber(raw: string, { min, max }: Pick<NumberSetting, "min" | "max">): number | null {
+  const text = raw.trim().replace(",", ".");
+  if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(text)) return null;
+  const value = Number(text);
+  return value >= min && value <= max ? value : null;
+}
+
 /** Cost limit input: not a number or negative means no limit. */
 export const costLimit = (raw: string): number => Math.max(0, parseFloat(raw) || 0);
 
@@ -91,7 +99,7 @@ export function typicalPlace(at?: { page: number; x: number; y: number }): { pag
 
 /** Why the typical cannot be inserted (empty: it can). */
 export function typicalError(info: TypicalList | null, hasPlace: boolean): string {
-  if (info && !info.is_project) return "Typicals gibt es nur in Projekten (.ewf).";
+  if (info && !info.is_project) return "Typicals gibt es nur in einem Schema, nicht im Einzelblatt.";
   if (info && !(hasPlace ? true : info.page_is_principle)) return `Blatt ${info.page} ist kein Prinzipschema: Typicals gehören auf ein Prinzip-Blatt.`;
   return "";
 }
@@ -125,8 +133,8 @@ export function renameFields(info: RenameInfo, id: number | null): { num: string
 }
 
 export function renameError(info: RenameInfo | null): string {
-  if (info && !info.is_project) return "Umbenennen geht nur in einem Projekt.";
-  if (info && info.rows.length === 0) return "Im Projekt sind noch keine Aggregate.";
+  if (info && !info.is_project) return "Umbenennen geht nur in einem Schema.";
+  if (info && info.rows.length === 0) return "Im Schema sind noch keine Aggregate.";
   return "";
 }
 
@@ -179,7 +187,7 @@ export const folderArg = {
   cleanup: "aktion=abgleich;fehlende=ja",
 };
 
-export const foldersError = (tree: FolderTree | null): string => (tree && !tree.available ? "Ordner für Blätter gibt es nur in Projekten (.ewf)." : "");
+export const foldersError = (tree: FolderTree | null): string => (tree && !tree.available ? "Ordner für Blätter gibt es nur in einem Schema, nicht im Einzelblatt." : "");
 
 /** Pages that are not yet in the folder. */
 export const addablePages = (tree: FolderTree, cur: FolderNode) => tree.pages.filter((p) => !cur.pages.some((x) => x.num === p.num));
@@ -187,3 +195,46 @@ export const addablePages = (tree: FolderTree, cur: FolderNode) => tree.pages.fi
 export const folderTitle = (cur: FolderNode): string => `${cur.name}${cur.smart ? `, intelligent: ${cur.rule_text}` : ""}`;
 
 export const unsortedText = (tree: FolderTree): string => `${tree.unsorted.length} von ${tree.pages.length} Blättern liegen in keinem Ordner.`;
+
+// ---------------------------------------------------------------- registry views
+
+/** A number setting as the number row reads it; `undefined` when the definition is not a number. */
+export function numberView(d: SettingDef | undefined): NumberSetting | undefined {
+  if (!d || d.kind.type !== "number") return undefined;
+  const { min, max, presets, automatic } = d.kind;
+  return { label: d.label, help: d.help, min, max, unit: d.unit, presets, automatic };
+}
+
+/** A choice setting as the choice row reads it. */
+export function choiceView<T extends string>(d: SettingDef | undefined): ChoiceSetting<T> | undefined {
+  if (!d || d.kind.type !== "choice") return undefined;
+  return { label: d.label, help: d.help, options: d.kind.options as { value: T; label: string }[] };
+}
+
+/** The settings of the program with the views the controls read, all made from the definitions of the registry. */
+export function withViews(raw: RawSettings): Settings {
+  const def = (key: string) => raw.definitions.find((d) => d.key === key);
+  const need = <T,>(v: T | undefined, key: string): T => {
+    if (!v) throw new Error(`Einstellung ${key} fehlt in der Registry`);
+    return v;
+  };
+  return {
+    ...raw,
+    numbers: {
+      "sheet.grid": need(numberView(def("sheet.grid")), "sheet.grid"),
+      "sheet.snap_radius_px": need(numberView(def("sheet.snap_radius_px")), "sheet.snap_radius_px"),
+    },
+    choices: {
+      "numbering.terminal_insert": need(choiceView(def("numbering.terminal_insert")), "numbering.terminal_insert"),
+      "ui.scroll": need(choiceView(def("ui.scroll")), "ui.scroll"),
+      "sheet.grid_style": need(choiceView(def("sheet.grid_style")), "sheet.grid_style"),
+      "sheet.crosshair": need(choiceView(def("sheet.crosshair")), "sheet.crosshair"),
+    },
+  };
+}
+
+/** The list a setting holds (empty when the definition is missing or holds no list). */
+export function listSetting(defs: readonly SettingDef[], key: string): string[] {
+  const v = defs.find((d) => d.key === key)?.value;
+  return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
+}

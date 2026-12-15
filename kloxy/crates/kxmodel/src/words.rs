@@ -57,6 +57,54 @@ pub fn texts_changed(original: &crate::Sheet, copy: &crate::Sheet) -> usize {
     changed
 }
 
+/// Reihenfolge der Klemmen im Klemmenplan.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum TerminalOrder {
+    /// wie eingefügt (Reihenfolge der KLEMMEN, wie EWF selbst)
+    #[default]
+    Ewf,
+    /// nach Leiste, dann nach Klemmennummer
+    Strip,
+}
+
+/// Sortierschlüssel „natürlich“: Zahlen als Zahlen (`2` vor `10`), Buchstaben ohne Gross/Klein.
+pub fn natural_key(s: &str) -> Vec<(u8, String, u64)> {
+    let mut out = Vec::new();
+    let mut chars = s.trim().chars().peekable();
+    while let Some(&c) = chars.peek() {
+        if c.is_ascii_digit() {
+            let mut d = String::new();
+            while let Some(&c) = chars.peek().filter(|c| c.is_ascii_digit()) {
+                d.push(c);
+                chars.next();
+            }
+            out.push((1, String::new(), d.parse().unwrap_or(u64::MAX)));
+        } else {
+            let mut t = String::new();
+            while let Some(&c) = chars.peek().filter(|c| !c.is_ascii_digit()) {
+                t.extend(c.to_lowercase());
+                chars.next();
+            }
+            out.push((0, t, 0));
+        }
+    }
+    out
+}
+
+/// The first web address in a text ("https://…", "http://…", "www.…"), with
+/// trailing punctuation removed; "www." gets "https://".
+pub fn url_in(text: &str) -> Option<String> {
+    let lower = text.to_ascii_lowercase();
+    let start = ["https://", "http://", "www."].iter().filter_map(|p| lower.find(p)).min()?;
+    let rest = &text[start..];
+    let end = rest.find(|c: char| c.is_whitespace() || matches!(c, '"' | '<' | '>' | '«' | '»')).unwrap_or(rest.len());
+    let url = rest[..end].trim_end_matches(['.', ',', ';', ':', ')', ']', '!', '?']);
+    if url.len() < 8 || !url[4..].contains('.') {
+        return None;
+    }
+    Some(if url.to_ascii_lowercase().starts_with("www.") { format!("https://{url}") } else { url.to_string() })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -40,20 +40,27 @@ pub(super) fn put_part_text(p: &mut Part, text: &str) {
 }
 
 /// Sets the text of a free text or a text of a device outside its group; a box it has follows the new width, and the
-/// corner of the box with it.
+/// corner of the box with it. Without a box the text is as wide as it is set and the corner follows the same way.
 pub(super) fn put_free_text(i: &mut Item, text: &str) {
     let (t, at, look, area) = match i {
         Item::Text { text, at, look, area, .. } => (text, Some(at), look, area),
         Item::DeviceText { text, at, look, area, .. } => (text, at.as_mut(), look, area),
         _ => return,
     };
-    *t = text.to_string();
+    let was = std::mem::replace(t, text.to_string());
     if let Some(a) = area {
         let old = *a;
         *a = refit(old, look.size_pt, look.align, text);
         // a point of its own (a pin name) stays where it is
         if let Some(at) = at.filter(|p| **p == [old[0], old[1]]) {
             *at = [a[0], a[1]];
+        }
+    } else if let Some(at) = at {
+        let gap = kxmodel::fitted_width(&was, look.size_pt) - kxmodel::fitted_width(text, look.size_pt);
+        match look.align {
+            Some(file::Align::Center) => at[0] += gap / 2.0,
+            Some(file::Align::Right) => at[0] += gap,
+            _ => {}
         }
     }
 }
@@ -192,11 +199,7 @@ fn put_text(f: &mut SheetFile, reg: &mut Register, id: ElementId, text: &str) ->
                 put_free_text(&mut f.items[k], text);
                 Ok(())
             }
-            Item::DeviceText { look, area, .. } => {
-                // without its box the corner of a justified text cannot follow the new width
-                if area.is_none() && look.align.is_some_and(|a| a != file::Align::Left) {
-                    return Err(refused("Einen ausgerichteten Text ohne Kasten ändern"));
-                }
+            Item::DeviceText { .. } => {
                 put_free_text(&mut f.items[k], text);
                 Ok(())
             }
@@ -489,6 +492,34 @@ mod tests {
         // a device without tag shows its place whatever the sheet's is
         assert_eq!(shown_tag(RULE, "", "L01", "TZ01", "L01", "TZ01"), "+TZ01");
         assert_eq!(shown_tag(TagRule { prefix: false, upper: true }, "K1", "", "", "L01", "TZ01"), "K1");
+    }
+
+    #[test]
+    fn a_justified_text_without_a_box_keeps_the_edge_it_is_justified_on() {
+        let item = |align, text: &str| Item::DeviceText {
+            id: 1,
+            field: "text".into(),
+            text: text.into(),
+            at: Some([100.0, 10.0]),
+            look: file::TextLook { align: Some(align), ..super::super::text_look(10.0) },
+            area: None,
+            placement: None,
+            user_lock: false,
+        };
+        let corner = |i: &Item| match i {
+            Item::DeviceText { at, area, .. } => (at.unwrap(), *area),
+            _ => unreachable!(),
+        };
+        let gap = kxmodel::fitted_width("abcdef", 10.0) - kxmodel::fitted_width("ab", 10.0);
+        let mut left = item(file::Align::Left, "abcdef");
+        put_free_text(&mut left, "ab");
+        assert_eq!(corner(&left), ([100.0, 10.0], None));
+        let mut right = item(file::Align::Right, "abcdef");
+        put_free_text(&mut right, "ab");
+        assert_eq!(corner(&right), ([100.0 + gap, 10.0], None));
+        let mut centre = item(file::Align::Center, "abcdef");
+        put_free_text(&mut centre, "ab");
+        assert_eq!(corner(&centre), ([100.0 + gap / 2.0, 10.0], None));
     }
 
     #[test]

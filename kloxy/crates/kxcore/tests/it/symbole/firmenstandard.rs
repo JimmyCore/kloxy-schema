@@ -9,7 +9,7 @@ fn work_copy(tag: &str) -> kxtest::Projekt {
 }
 
 fn all_bytes(w: &mut Workspace) -> Vec<Vec<u8>> {
-    let nums: Vec<i64> = w.doc.session.as_ref().unwrap().page_list().iter().map(|p| p.0).collect();
+    let nums: Vec<i64> = w.doc.page_nums().into_iter().collect();
     nums.into_iter().map(|n| w.doc.page_bytes(n).0).collect()
 }
 
@@ -138,4 +138,14 @@ fn company_standard_check_fix_and_edit() {
     assert!(w.proposal_open());
     let r = exec_arg(&mut w, "check.standard", Some("korrigieren"));
     assert!(!r.ok && r.message.contains("Vorschlag"), "{}", r.message);
+}
+
+#[test]
+fn the_values_taken_from_a_kloxy_schematic_give_rules() {
+    let _einst = kxcore::settings::SettingsHere::enter();
+    let p = kxtest::Projekt::mehrzweckhalle("standard-lernen");
+    let mut w = Workspace::open(p.path());
+    assert!(w.doc.is_open() && w.doc.kloxy.is_some(), "{:?}", w.doc.error);
+    let base = w.doc.std_get().standard;
+    assert!(w.doc.std_learn(base).is_ok());
 }

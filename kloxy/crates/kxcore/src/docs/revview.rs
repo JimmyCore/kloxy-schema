@@ -30,22 +30,18 @@ impl Document {
         if pages.is_empty() {
             return Err("Keine Änderungen zum Ausgeben.".into());
         }
-        let mut sheets: Vec<kxewf::pdf::PdfPage> = Vec::new();
+        let mut sheets: Vec<kxprint::pdf::PdfPage> = Vec::new();
         for n in &pages {
-            if let Some(s) = self.session.as_mut() {
-                if s.ensure_loaded(*n).is_err() {
-                    continue;
-                }
-            }
             let mut items = self.page_items(*n).as_ref().clone();
             let Some(h) = self.header(*n) else { continue };
             rv::annotate(&mut items, &rev, *n);
-            sheets.push(kxewf::pdf::PdfPage { width: h.paper[2], height: h.paper[3], items });
+            sheets.push(kxprint::pdf::PdfPage { width: h.paper[2], height: h.paper[3], items });
         }
         let project = self.title().trim_end_matches(".ewf").trim_end_matches(".kxs").to_string();
         let mut all = rv::change_list_pages(&rev, &project);
+        all.append(&mut rv::check_record_pages(&rev, &project));
         all.append(&mut sheets);
-        std::fs::write(path, kxewf::pdf::to_pdf(&all)).map_err(|e| format!("{}: {e}", path.display()))?;
+        std::fs::write(path, kxprint::pdf::to_pdf(&all)).map_err(|e| format!("{}: {e}", path.display()))?;
         Ok((all.len(), rev.index))
     }
 
@@ -54,7 +50,7 @@ impl Document {
         let folder = self.rev_required()?;
         let (h, items) = match &self.kloxy {
             Some(_) => self.chk.rev.old_page_kloxy(&folder, id, page, &|dir| kxadapter::ewf::open_kxs(dir, Some(self.book.lookup())))?,
-            None => self.chk.rev.old_page(&folder, id, page)?,
+            None => return Err("Kein Schema geöffnet.".into()),
         };
         Ok(kxrender::picture::encode_page(&h, &items))
     }
@@ -62,10 +58,9 @@ impl Document {
     /// Changes of sheet `page` between the state `id` and today.
     pub fn rev_compare(&mut self, id: &str, page: i64) -> Result<RevCompare, String> {
         let folder = self.rev_required()?;
-        match (self.session.as_mut(), self.kloxy.as_ref()) {
-            (Some(s), _) => self.chk.rev.compare(s, &folder, id, page),
-            (None, Some(k)) => self.chk.rev.compare_kloxy(k, &|dir| kxadapter::ewf::open_kxs(dir, Some(self.book.lookup())), &folder, id, page),
-            (None, None) => Err("Kein Schema geöffnet.".into()),
+        match self.kloxy.as_ref() {
+            Some(k) => self.chk.rev.compare_kloxy(k, &|dir| kxadapter::ewf::open_kxs(dir, Some(self.book.lookup())), &folder, id, page),
+            None => Err("Kein Schema geöffnet.".into()),
         }
     }
 
@@ -73,20 +68,18 @@ impl Document {
     pub fn rev_marks(&mut self, id: Option<&str>) -> RevMarks {
         let folder = self.rev_folder();
         let gen = self.gen;
-        match (self.session.as_mut(), self.kloxy.as_ref()) {
-            (Some(s), _) => self.chk.rev.marks(s, folder.as_ref(), id, gen),
-            (None, Some(k)) => self.chk.rev.marks_kloxy(k, &|dir| kxadapter::ewf::open_kxs(dir, Some(self.book.lookup())), folder.as_ref(), id, gen),
-            (None, None) => RevMarks::none(gen, "Kein Schema geöffnet."),
+        match self.kloxy.as_ref() {
+            Some(k) => self.chk.rev.marks_kloxy(k, &|dir| kxadapter::ewf::open_kxs(dir, Some(self.book.lookup())), folder.as_ref(), id, gen),
+            None => RevMarks::none(gen, "Kein Schema geöffnet."),
         }
     }
 
     /// Question when a released schema is opened (see `kxdocs::revview::open_ask`).
     pub fn rev_open_ask(&mut self) -> RevOpenAsk {
         let Some(folder) = self.rev_folder() else { return RevOpenAsk::default() };
-        match (self.session.as_mut(), self.kloxy.as_ref()) {
-            (Some(s), _) => rv::open_ask(s, &folder),
-            (None, Some(k)) => rv::open_ask_kloxy(k, &|dir| kxadapter::ewf::open_kxs(dir, Some(self.book.lookup())), &folder),
-            (None, None) => RevOpenAsk::default(),
+        match self.kloxy.as_ref() {
+            Some(k) => rv::open_ask_kloxy(k, &|dir| kxadapter::ewf::open_kxs(dir, Some(self.book.lookup())), &folder),
+            None => RevOpenAsk::default(),
         }
     }
 
@@ -99,16 +92,9 @@ impl Document {
 
     /// A sheet as SVG (lists with their content, cabinet and terminal views included).
     pub fn export_svg(&mut self, path: &Path, page: i64) -> Result<(), String> {
-        if self.session.is_none() {
-            let paper = self.header(page).ok_or_else(|| format!("Blatt {page} gibt es nicht."))?.paper;
-            let items = self.page_items(page);
-            let svg = kxewf::svg::items_svg(paper[2], paper[3], items.iter().cloned());
-            return std::fs::write(path, svg).map_err(|e| format!("{}: {e}", path.display()));
-        }
-        let s = self.session.as_mut().ok_or("Kein Schema geöffnet.")?;
-        s.ensure_loaded(page).map_err(|e| format!("Blatt {page}: {e}"))?;
-        let s = self.session.as_ref().expect("schema open: checked above");
-        let svg = kxrender::output::svg(s, page, || kxdocs::articles::articles_data(&crate::docs::articles::default_paths()))?;
+        let paper = self.header(page).ok_or_else(|| format!("Blatt {page} gibt es nicht."))?.paper;
+        let items = self.page_items(page);
+        let svg = kxprint::svg::items_svg(paper[2], paper[3], items.iter().cloned());
         std::fs::write(path, svg).map_err(|e| format!("{}: {e}", path.display()))
     }
 

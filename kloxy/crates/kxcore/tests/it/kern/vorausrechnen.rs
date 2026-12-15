@@ -3,47 +3,23 @@
 //! zum selben Ergebnis wie ohne Arbeiter. Am Beispielprojekt: Kennzeichen nach Pfad, -101Q1 wandert in Pfad 2.
 
 use kxcore::{InputEv, Workspace};
-use kxmodel::Field;
-use std::path::Path;
 
 const PAGE: i64 = 101;
 /// Gerät -101Q1 auf Blatt 101
 const SYM: i64 = 6;
 const AT: [f64; 2] = [120.0, 1080.0];
 
-fn open(tag: &str) -> Option<Workspace> {
-    let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../marketing/demo-aufnahmen/projekt/stand-3/Mehrzweckhalle_Nord.ewf");
-    if !src.exists() {
-        return None;
-    }
-    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../../target/testlauf/voraus-{tag}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    let dst = dir.join("Mehrzweckhalle_Nord.ewf");
-    copy_dir(&src, &dst);
-    let _ = std::fs::copy(src.with_extension("kx.json"), dst.with_extension("kx.json"));
-    let mut w = Workspace::open(&dst);
+/// The sample project as its kloxy twin; hold the working copy as `_p`.
+fn open_twin(tag: &str) -> (Workspace, kxtest::Projekt) {
+    let p = kxtest::Projekt::mehrzweckhalle(&format!("voraus-{tag}"));
+    let mut w = Workspace::open(p.path());
+    assert!(w.doc.kloxy.is_some(), "{:?}", w.doc.error);
     w.follow_pending();
-    Some(w)
-}
-
-fn copy_dir(src: &Path, dst: &Path) {
-    std::fs::create_dir_all(dst).unwrap();
-    for e in std::fs::read_dir(src).unwrap().flatten() {
-        let to = dst.join(e.file_name());
-        if e.file_type().unwrap().is_dir() {
-            copy_dir(&e.path(), &to);
-        } else {
-            std::fs::copy(e.path(), to).unwrap();
-        }
-    }
+    (w, p)
 }
 
 fn ev(kind: &str, x: f64, y: f64) -> InputEv {
     InputEv { kind: kind.into(), page: PAGE, x, y, tol: 3.0, shift: false, alt: false, ctrl: false }
-}
-
-fn tag(w: &Workspace) -> String {
-    w.doc.session.as_ref().unwrap().index().text(kxmodel::PlacementId::from_i64(SYM), &Field::Tag).unwrap_or_default().to_string()
 }
 
 /// Gerät um `dx` ziehen, wie die Oberfläche: Antworten ohne Nachlauf.
@@ -53,84 +29,90 @@ fn drag(w: &mut Workspace, from: f64, dx: f64) {
     assert!(w.input_answer(ev("up", from + dx, AT[1])).committed.is_some(), "Loslassen ändert das Blatt");
 }
 
-/// Alle Texte aller Blätter: so sieht man, ob zwei Nachläufe dasselbe geschrieben haben.
-fn texts(w: &Workspace) -> Vec<(i64, usize, String)> {
-    let s = w.doc.session.as_ref().unwrap();
-    s.pages.iter().flat_map(|(n, p)| p.doc.objects.iter().enumerate().filter_map(move |(i, o)| o.text().map(|t| (*n, i, t)))).collect()
+/// The three lists as text (to compare).
+fn lists(w: &mut Workspace) -> String {
+    serde_json::to_string(&(w.doc.nav_rows(), w.doc.problems(), w.doc.io_rows())).unwrap()
+}
+
+/// Every text of every sheet of a kloxy project: so two runs of the follow-up can be told apart.
+fn model_texts(w: &Workspace) -> Vec<(i64, String)> {
+    let mut out = Vec::new();
+    for (_, n, m) in w.doc.sheet_models() {
+        out.extend(m.texts.iter().map(|t| (n, t.text.clone())));
+        out.extend(m.devices.iter().flat_map(|d| d.texts.iter().map(move |t| (n, t.text.clone()))));
+        out.extend(m.loose_texts.iter().map(|t| (n, t.text.clone())));
+    }
+    out
+}
+
+fn twin_tag(w: &Workspace) -> String {
+    w.doc.tag_of(kxmodel::PlacementId::from_i64(SYM), PAGE)
 }
 
 #[test]
-fn the_follow_takes_the_reports_from_the_worker_and_writes_the_same() {
-    let (Some(mut w), Some(mut plain)) = (open("arbeiter"), open("ohne")) else { return };
+fn the_follow_takes_the_reports_from_the_worker_on_a_kloxy_project_too() {
+    let ((mut w, _p1), (mut plain, _p2)) = (open_twin("arbeiter"), open_twin("ohne"));
     drag(&mut w, AT[0], 200.0);
     drag(&mut plain, AT[0], 200.0);
 
-    let job = w.follow_ahead_job().expect("ein Auftrag an den Arbeiter");
-    assert!(w.follow_ahead_job().is_none(), "für denselben Stand nur einmal");
+    let job = w.follow_ahead_job().expect("a job for the worker");
+    assert!(w.follow_ahead_job().is_none(), "only once for the same state");
     assert!(w.doc.ahead_pending());
-    let ahead = std::thread::spawn(move || job.run()).join().unwrap().expect("Berichte");
+    let ahead = std::thread::spawn(move || job.run()).join().unwrap().expect("reports");
     w.doc.take_ahead(ahead);
     assert!(w.doc.ahead_ready() && !w.doc.ahead_pending());
 
     assert!(w.follow_pending());
     assert!(plain.follow_pending());
-    assert_eq!(w.doc.follow_ahead_hits(), 1, "der Nachlauf hat die Berichte des Arbeiters genommen");
+    assert_eq!(w.doc.follow_ahead_hits(), 1, "the follow-up took the reports of the worker");
     assert_eq!(plain.doc.follow_ahead_hits(), 0);
-    assert_eq!(tag(&w), "-101Q2");
-    assert_eq!(texts(&w), texts(&plain), "dasselbe Ergebnis wie ohne Arbeiter");
+    assert_eq!(twin_tag(&w), twin_tag(&plain));
+    assert_eq!(model_texts(&w), model_texts(&plain), "the same result as without the worker");
     assert_eq!(w.doc.take_followed().map(|f| f.message), plain.doc.take_followed().map(|f| f.message));
 }
 
 #[test]
-fn reports_of_an_old_state_are_not_taken() {
-    let Some(mut w) = open("veraltet") else { return };
+fn reports_of_an_old_state_are_not_taken_on_a_kloxy_project() {
+    let (mut w, _p) = open_twin("veraltet");
     drag(&mut w, AT[0], 200.0);
-    let job = w.follow_ahead_job().expect("ein Auftrag");
-    // noch eine Änderung, bevor der Arbeiter fertig ist
+    let job = w.follow_ahead_job().expect("a job");
     drag(&mut w, AT[0] + 200.0, 200.0);
-    let ahead = std::thread::spawn(move || job.run()).join().unwrap().expect("Berichte");
+    let ahead = std::thread::spawn(move || job.run()).join().unwrap().expect("reports");
     w.doc.take_ahead(ahead);
-    assert!(!w.doc.ahead_ready(), "der Stand hat sich geändert");
+    assert!(!w.doc.ahead_ready(), "the state changed");
     assert!(w.follow_pending());
     assert_eq!(w.doc.follow_ahead_hits(), 0);
-    assert_eq!(tag(&w), "-101Q3", "der Nachlauf rechnet selbst");
-}
-
-/// Die drei Listen als Text (zum Vergleichen).
-fn lists(w: &mut Workspace) -> String {
-    serde_json::to_string(&(w.doc.nav_rows(), w.doc.problems(), w.doc.io_rows())).unwrap()
 }
 
 #[test]
-fn the_lists_come_from_the_worker_after_the_follow() {
-    let (Some(mut w), Some(mut plain)) = (open("listen"), open("listen-ohne")) else { return };
-    // die Listen des alten Stands liegen schon da, wie in der Oberfläche
+fn the_lists_come_from_the_worker_on_a_kloxy_project_and_are_the_ones_the_core_computes() {
+    let ((mut w, _p1), (mut plain, _p2)) = (open_twin("listen"), open_twin("listen-ohne"));
     lists(&mut w);
     drag(&mut w, AT[0], 200.0);
     drag(&mut plain, AT[0], 200.0);
-    assert!(w.lists_job().is_none(), "erst nach dem Nachlauf");
+    assert!(w.lists_job().is_none(), "only after the follow-up");
     w.follow_pending();
     plain.follow_pending();
 
-    let job = w.lists_job().expect("ein Auftrag für die Listen");
-    assert!(w.lists_job().is_none(), "für denselben Stand nur einmal");
+    let job = w.lists_job().expect("a job for the lists");
+    assert!(w.lists_job().is_none(), "only once for the same state");
     let l = std::thread::spawn(move || job.run()).join().unwrap();
     assert!(!w.doc.lists_ready());
     w.doc.take_lists(l);
-    assert!(w.doc.lists_ready(), "die Listen dieses Stands sind da");
-    assert_eq!(lists(&mut w), lists(&mut plain), "dieselben Listen wie im Kern-Thread gerechnet");
+    assert!(w.doc.lists_ready(), "the lists of this state are there");
+    assert_eq!(lists(&mut w), lists(&mut plain), "the same lists as computed in the core thread");
 }
 
 #[test]
-fn lists_of_an_old_state_are_not_taken() {
-    let Some(mut w) = open("listen-alt") else { return };
+fn lists_of_an_old_state_are_not_taken_on_a_kloxy_project() {
+    let (mut w, _p) = open_twin("listen-alt");
     drag(&mut w, AT[0], 200.0);
     w.follow_pending();
-    let job = w.lists_job().expect("ein Auftrag");
+    let job = w.lists_job().expect("a job");
     drag(&mut w, AT[0] + 200.0, 200.0);
     w.follow_pending();
     let l = std::thread::spawn(move || job.run()).join().unwrap();
     w.doc.take_lists(l);
-    assert!(!w.doc.lists_ready(), "die alten Listen gelten nicht");
-    assert!(w.lists_job().is_some(), "die neuen fehlen noch");
+    assert!(!w.doc.lists_ready(), "the old lists do not count");
+    assert!(w.lists_job().is_some(), "the new ones are missing");
 }

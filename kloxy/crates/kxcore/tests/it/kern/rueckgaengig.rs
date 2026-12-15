@@ -11,7 +11,7 @@ fn ev(kind: &str, page: i64, x: f64, y: f64) -> InputEv {
 
 /// A point on a selectable device (closed path with object) of page `page`.
 fn device_point(w: &mut Workspace, page: i64) -> [f64; 2] {
-    use kxewf::draw::Prim;
+    use kxmodel::draw::Prim;
     let items = w.doc.page_items(page);
     let ok = w.doc.selectable(page);
     for it in items.iter() {
@@ -35,6 +35,11 @@ fn select_device(w: &mut Workspace, page: i64) -> [f64; 2] {
 /// Working copy of Mehrzweckhalle Nord; hold it as `proj`, it is deleted on drop.
 fn work_copy(tag: &str) -> kxtest::Projekt {
     kxtest::Projekt::mehrzweckhalle(&format!("review-fixes2-{tag}"))
+}
+
+/// The name the project gives the plant `code`.
+fn plant_name(w: &Workspace, code: &str) -> Option<String> {
+    w.doc.levels().plants.into_iter().find(|p| p.anl == code).map(|p| p.name).filter(|n| !n.is_empty())
 }
 
 fn bytes(w: &mut Workspace, page: i64) -> Vec<u8> {
@@ -78,22 +83,22 @@ fn locks_sheet_kinds_and_plant_names_follow_undo_and_redo() {
     assert!(locks_file.is_file(), "die Datei der Sperren ist wieder da");
     // the chosen page kind moves with the page and comes back with undo
     w.sheet_kind_set(102, "prinzip").unwrap();
-    assert_eq!(w.doc.kp.as_ref().unwrap().sheet_kinds.get(&102).map(|k| format!("{k:?}")), Some("Principle".into()));
+    assert_eq!(w.doc.sheet_kinds().get(&102).map(|k| format!("{k:?}")), Some("Principle".into()));
     w.page_move(102, 91).unwrap();
-    assert!(!w.doc.kp.as_ref().unwrap().sheet_kinds.contains_key(&102));
-    assert!(w.doc.kp.as_ref().unwrap().sheet_kinds.contains_key(&91));
+    assert!(!w.doc.sheet_kinds().contains_key(&102));
+    assert!(w.doc.sheet_kinds().contains_key(&91));
     assert!(exec(&mut w, "edit.undo").ok);
-    assert!(w.doc.kp.as_ref().unwrap().sheet_kinds.contains_key(&102), "Blattart wieder am alten Blatt");
-    assert!(!w.doc.kp.as_ref().unwrap().sheet_kinds.contains_key(&91));
+    assert!(w.doc.sheet_kinds().contains_key(&102), "Blattart wieder am alten Blatt");
+    assert!(!w.doc.sheet_kinds().contains_key(&91));
     // plant name of a new plant: undo takes it away too
     let form = kxcore::pages::forms().first().expect("ein Formular").path.clone();
     let r = w.plant_new(kxplant::structure::PlantNew { anl: "ZZ9".into(), ort: String::new(), name: "Testanlage".into(), first: 700, titles: vec!["Blatt A".into()], form }).unwrap();
     assert!(!r.pages.is_empty());
-    assert_eq!(w.doc.kp.as_ref().unwrap().anlagen.get("ZZ9").map(String::as_str), Some("Testanlage"));
+    assert_eq!(plant_name(&w, "ZZ9").as_deref(), Some("Testanlage"));
     assert!(exec(&mut w, "edit.undo").ok);
-    assert!(!w.doc.kp.as_ref().unwrap().anlagen.contains_key("ZZ9"), "die Bezeichnung ist mit der Anlage weg");
+    assert!(plant_name(&w, "ZZ9").is_none(), "die Bezeichnung ist mit der Anlage weg");
     assert!(exec(&mut w, "edit.redo").ok);
-    assert_eq!(w.doc.kp.as_ref().unwrap().anlagen.get("ZZ9").map(String::as_str), Some("Testanlage"));
+    assert_eq!(plant_name(&w, "ZZ9").as_deref(), Some("Testanlage"));
 }
 
 #[test]

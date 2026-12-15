@@ -5,7 +5,6 @@
 //! mechanisms (project header `txt/tx1/tx2` and free form fields), so the
 //! schema stays a normal EWF project.
 
-use kxewf::session::{Container, Session};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
@@ -119,6 +118,15 @@ pub struct KProject {
     /// cards plugged into a slot of a carrier device
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub seats: Vec<Seat>,
+    /// values of the project's own settings, by key (`kxcore::settings`)
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub settings: std::collections::BTreeMap<String, serde_json::Value>,
+    /// the runs of the check pipeline
+    #[serde(default, skip_serializing_if = "kxmodel::pipeline::CheckHistory::is_empty")]
+    pub checks: kxmodel::pipeline::CheckHistory,
+    /// the project articles and data points of a schematic that belongs to no project, as the text of a project file
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub objects: String,
 }
 
 /// The PLC record of a project file: the record as it is kept now, or the station data of the earlier shape converted to it.
@@ -280,7 +288,7 @@ impl KProject {
 pub fn io_patterns(kp: Option<&KProject>) -> Vec<String> {
     match kp.map(|k| k.controllers.clone()) {
         Some(c) if !c.is_empty() => c,
-        _ => kxewf::session::datapoints::default_patterns(),
+        _ => kxmodel::datapoints::default_patterns(),
     }
 }
 
@@ -301,13 +309,6 @@ pub fn sidecar_path(schema: &Path) -> PathBuf {
     crate::files::companion_file(schema)
 }
 
-pub fn schema_path(s: &Session) -> Option<PathBuf> {
-    match &s.container {
-        Container::Project(p) => Some(p.dir.clone()),
-        Container::Single(f) => Some(f.clone()),
-    }
-}
-
 impl KProject {
     pub fn load(path: &Path) -> Option<KProject> {
         let d = std::fs::read_to_string(path).ok()?;
@@ -319,18 +320,6 @@ impl KProject {
         let tmp = path.with_extension("json.tmp~");
         std::fs::write(&tmp, d)?;
         std::fs::rename(&tmp, path)
-    }
-
-    /// Default attributes, filled with what the schema already shows.
-    pub fn defaults(s: &Session, first_page: i64) -> KProject {
-        let attributes = default_attributes(&s.project_header(), &s.free_fields(first_page), s.project().is_some());
-        KProject { version: 1, schema: schema_path(s).and_then(|p| p.file_name().map(|n| n.to_string_lossy().to_string())).unwrap_or_default(), attributes, ..Default::default() }
-    }
-
-    /// Writes all attributes into the schema. Returns changed texts.
-    pub fn apply(&self, s: &mut Session) -> std::io::Result<usize> {
-        crate::project::sheetkind::apply(self, s);
-        apply_attributes(&self.attributes, s)
     }
 }
 
@@ -359,29 +348,6 @@ pub fn default_attributes(header: &[String; 3], free: &[kxmodel::form::FreeField
         }
     }
     attributes
-}
-
-/// Writes attributes (project or company) into the schema.
-pub fn apply_attributes(attributes: &[Attribute], s: &mut Session) -> std::io::Result<usize> {
-    {
-        let mut n = 0;
-        for a in attributes {
-            if let Target::Header(i) = a.target {
-                if s.set_project_header(i, a.value.trim())? {
-                    n += 1;
-                }
-            }
-        }
-        let fields: Vec<([f64; 4], String)> = attributes
-            .iter()
-            .filter_map(|a| match &a.target {
-                Target::Field { rect, .. } => Some((*rect, a.value.trim().to_string())),
-                _ => None,
-            })
-            .collect();
-        n += s.apply_field_values(&fields)?;
-        Ok(n)
-    }
 }
 
 #[cfg(test)]
@@ -421,8 +387,8 @@ mod tests {
     fn patterns_and_core_colours_come_from_the_project_or_the_defaults() {
         let kp = sample();
         assert_eq!(io_patterns(Some(&kp)), ["DDC1", "SPS2"]);
-        assert_eq!(io_patterns(None), kxewf::session::datapoints::default_patterns());
-        assert_eq!(io_patterns(Some(&KProject::default())), kxewf::session::datapoints::default_patterns());
+        assert_eq!(io_patterns(None), kxmodel::datapoints::default_patterns());
+        assert_eq!(io_patterns(Some(&KProject::default())), kxmodel::datapoints::default_patterns());
         assert_eq!(core_overrides(Some(&kp)).get("W1:1").map(String::as_str), Some("braun"));
         assert!(core_overrides(None).is_empty());
     }
@@ -486,26 +452,6 @@ mod tests {
         // leading signs of the inputs are ignored, empty parts are left out
         assert_eq!(kp.full_designation("=0100", "", "-K1"), "==Heizung=0100-K1");
         assert_eq!(kp.full_designation("", "", " K2 "), "K2");
-    }
-
-    #[test]
-    fn defaults_and_apply_work_on_a_real_schema() {
-        let (_b, mut s) = crate::testutil::open_sample("kproject_apply");
-        let first = s.page_list().first().map(|p| p.0).unwrap();
-        let mut kp = KProject::defaults(&s, first);
-        assert_eq!(kp.version, 1);
-        assert_eq!(kp.schema, "Mehrzweckhalle_Nord.ewf");
-        assert!(kp.attributes.iter().any(|a| a.label == "Projektnummer" && a.target == Target::Header(0)));
-        assert!(kp.attributes.iter().any(|a| a.label == "Kunde" && a.target == Target::None));
-        // the header attributes take over what the schema shows now: applying changes nothing
-        assert_eq!(kp.apply(&mut s).unwrap(), 0);
-        // a new project name reaches the schema once
-        let name = kp.attributes.iter_mut().find(|a| a.label == "Projektname").unwrap();
-        name.value = "Mehrzweckhalle Neu".into();
-        assert_eq!(kp.apply(&mut s).unwrap(), 1);
-        assert_eq!(s.project_header()[1], "Mehrzweckhalle Neu");
-        assert_eq!(kp.apply(&mut s).unwrap(), 0, "second time: nothing to change");
-        assert_eq!(schema_path(&s).and_then(|p| p.file_name().map(|n| n.to_string_lossy().to_string())).as_deref(), Some("Mehrzweckhalle_Nord.ewf"));
     }
 
     #[test]

@@ -5,11 +5,11 @@
 use kxcore::symbol_edit::{self as se, DrawShape, EditInput, PinInput, SaveInput};
 use kxcore::symbols::{library_paths, SymbolBook};
 use kxcore::{exec_arg, InputEv, Workspace};
-use kxewf::draw::Prim;
 use kxewf::library::{Library, SymbolFile};
-use kxewf::session::default_line_style;
 use kxewf::symdraw::parse_shapes;
 use kxewf::symwrite::{read_groups, spec_from_file};
+use kxmodel::draw::Prim;
+use kxmodel::edit::{Edit, Figure, Fill, Stroke};
 use std::path::{Path, PathBuf};
 
 /// Arbeitskopie der Mehrzweckhalle Nord; als `proj` halten, beim Drop wird sie gelöscht.
@@ -38,17 +38,23 @@ fn open(tag: &str, lib: &Path) -> (Workspace, kxtest::Projekt) {
 
 /// Fügt dem Blatt Formen hinzu und wählt sie (Rechteck, Linie mit Pfeil, Vieleck, Bogen).
 fn select_shapes(w: &mut Workspace, page: i64) -> Vec<kxmodel::ElementId> {
-    let st = default_line_style();
-    let s = w.doc.session.as_mut().unwrap();
-    let ids: Vec<kxmodel::ElementId> = [
-        s.add_shape(page, "Rect", &[[100.0, 100.0], [160.0, 140.0]], &st),
-        s.add_shape(page, "Line_arr", &[[130.0, 100.0], [130.0, 80.0]], &st),
-        s.add_shape(page, "Poly", &[[100.0, 100.0], [130.0, 120.0], [160.0, 100.0]], &st),
-        s.add_shape(page, "Arc", &[[100.0, 100.0], [110.0, 90.0]], &st),
-    ]
-    .into_iter()
-    .map(|i| i.unwrap())
-    .collect();
+    let figures = [
+        Figure::Rect { a: [100.0, 100.0], b: [160.0, 140.0] },
+        Figure::Arrow { from: [130.0, 100.0], to: [130.0, 80.0] },
+        Figure::Polygon(vec![[100.0, 100.0], [130.0, 120.0], [160.0, 100.0]]),
+        Figure::Arc { from: [100.0, 100.0], to: [110.0, 90.0] },
+    ];
+    let ids: Vec<kxmodel::ElementId> = w
+        .doc
+        .edit(page, |s| {
+            let mut ids = Vec::new();
+            for figure in figures {
+                ids.extend(kxsdk::ops::apply(s, page, |sheet| Edit::AddShape { sheet, figure, stroke: Stroke::default(), fill: Fill::None })?.new);
+            }
+            Ok(ids)
+        })
+        .unwrap()
+        .value;
     w.select_ids(page, ids.clone());
     ids
 }
@@ -559,13 +565,12 @@ fn replace_in_project_switches_every_device_in_one_step() {
     let old = "FHP039";
     let n = se::project_uses(&mut w, old);
     assert!(n >= 1, "das Beispielprojekt benutzt {old}");
-    // «Im Projekt suchen»: dieselben Geräte, nach Blatt, jedes ein Gerät mit dem Symbol
+    // «Im Schema suchen»: dieselben Geräte, nach Blatt, jedes ein Gerät mit dem Symbol
     let devs = se::project_devices(&mut w, old);
     assert_eq!(devs.len(), n);
     assert!(devs.windows(2).all(|p| p[0].page <= p[1].page), "{devs:?}");
     for d in &devs {
-        let s = w.doc.session.as_mut().unwrap();
-        let m = s.model(d.page).unwrap();
+        let m = w.doc.model(d.page).unwrap();
         let dev = m.devices.iter().find(|x| x.placement == Some(d.sym)).expect("Gerätenummer eines Geräts");
         assert_eq!(dev.tag(), d.tag);
     }
@@ -573,10 +578,7 @@ fn replace_in_project_switches_every_device_in_one_step() {
     assert!(fe.iter().all(|d| !d.tag.is_empty()), "Motoren zeigen ihr Kennzeichen: {fe:?}");
     let copy = se::copy_symbol(&mut w, old, Some(&l)).unwrap();
     assert_eq!(se::project_uses(&mut w, &copy.id), 0);
-    let linked = |w: &Workspace, sign: &str| {
-        let s = w.doc.session.as_ref().unwrap();
-        s.devices().placements().iter().filter(|p| p.symbol == sign && p.master.is_some()).count()
-    };
+    let linked = |w: &Workspace, sign: &str| w.doc.devices().placements().iter().filter(|p| p.symbol == sign && p.master.is_some()).count();
     let before = linked(&w, old);
     assert!(before >= 1, "im Beispielprojekt ist der Fühler mit seinem Gerät verknüpft");
     let msg = se::replace_in_project(&mut w, old, &copy.id).unwrap();
@@ -584,10 +586,8 @@ fn replace_in_project_switches_every_device_in_one_step() {
     assert_eq!(linked(&w, &copy.id), before, "die Verknüpfung zum Gerät bleibt");
     // Kontextmenü „Symbol bearbeiten“: ein umgestelltes Gerät wählen, es nennt die Kopie und die Firmenbibliothek
     let (page, sym) = {
-        let s = w.doc.session.as_mut().unwrap();
-        let r = s.project().unwrap().symbols().find(|r| r.get_str("sign").map(|x| x.trim() == copy.id).unwrap_or(false)).unwrap();
-        let sym = kxewf::project::rec_index(r);
-        (s.locate(kxmodel::PlacementId::from_i64(sym)).unwrap().0, sym)
+        let p = w.doc.devices().placements().iter().find(|p| p.symbol == copy.id).cloned().expect("a device with the copy");
+        (p.page, p.id.as_i64())
     };
     assert!(exec_arg(&mut w, "sel.set", Some(&format!("blatt={page};sym={sym}"))).ok);
     let (id, root) = se::selected_symbol(&w).unwrap();

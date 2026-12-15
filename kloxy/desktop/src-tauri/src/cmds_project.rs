@@ -6,6 +6,7 @@ use crate::kern::CoreHandle;
 use kxcore::attributes::{AttributesOut, ValueRow};
 use kxcore::buildings::{PlantIn, SpaceIn, StructureOut};
 use kxcore::documents::{DocumentIn, DocumentsOut};
+use kxcore::engineering::ObjectForm;
 use kxcore::listdefs::ListLibrary;
 use kxcore::listrows::{NewRow, RowTouch, RowsOut};
 use kxcore::lists::{SheetOut, TableOut};
@@ -78,6 +79,11 @@ pub async fn project_add_to(core: State<'_, CoreHandle>, file: String) -> Result
 #[tauri::command]
 pub async fn project_resolve(core: State<'_, CoreHandle>, fact: Fact, choice: Choice) -> Result<CommandOut, String> {
     core.call(move |c| c.project_resolve(&fact, choice)).await
+}
+
+#[tauri::command]
+pub async fn project_own_resolve(core: State<'_, CoreHandle>, key: String, choice: Choice) -> Result<CommandOut, String> {
+    core.call(move |c| c.project_own_resolve(&key, choice)).await
 }
 
 // ---------------------------------------------------------------- address book and parties
@@ -419,7 +425,7 @@ pub async fn translate_run(core: State<'_, CoreHandle>, which: String, action: S
                 if let Some(f) = target.as_ref().filter(|t| !t.trim().is_empty()) {
                     let mut text = String::from("\u{feff}");
                     for r in std::iter::once(vec!["Deutsch".to_string(), info.language.clone()]).chain(list.iter().map(|t| vec![t.clone(), String::new()])) {
-                        text.push_str(&r.iter().map(|x| kxewf::pricelist::csv_field(x)).collect::<Vec<_>>().join(";"));
+                        text.push_str(&r.iter().map(|x| kxcatalog::pricelist::csv_field(x)).collect::<Vec<_>>().join(";"));
                         text.push_str("\r\n");
                     }
                     std::fs::write(f, text).map_err(|e| format!("CSV konnte nicht geschrieben werden: {e}"))?;
@@ -522,8 +528,8 @@ pub async fn rev_refresh(core: State<'_, CoreHandle>) -> Result<Out<RevOut>, Str
 }
 
 #[tauri::command]
-pub async fn rev_release(core: State<'_, CoreHandle>) -> Result<Out<RevOut>, String> {
-    core.call_r(|c| rev(c, |c| c.rev_release())).await
+pub async fn rev_release(core: State<'_, CoreHandle>, reason: Option<String>) -> Result<Out<RevOut>, String> {
+    core.call_r(move |c| rev(c, |c| c.rev_release_with(reason.as_deref()))).await
 }
 
 #[tauri::command]
@@ -682,6 +688,12 @@ pub async fn list_row_add(core: State<'_, CoreHandle>, kind: String, row: NewRow
         Ok(stamp(c, RowsSetOut { out, changed: vec![] }))
     })
     .await
+}
+
+/// The properties of a project article or data point, for its form; its fields are set like cells of a list.
+#[tauri::command]
+pub async fn project_object_form(core: State<'_, CoreHandle>, object: ObjectId) -> Result<ObjectForm, String> {
+    core.call_r(move |c| c.doc.project_object_form(object)).await
 }
 
 /// Renames the cable of a row of a list; every view follows (one undo step; only in kloxy projects).

@@ -9,11 +9,13 @@ import {
   costLimit,
   EXTRA_KEYS,
   filterKeyRows,
+  listSetting,
   flatFolders,
   folderArg,
   foldersError,
   folderTitle,
   keyRows,
+  parseSettingNumber,
   pathRowText,
   previewEdits,
   previewIsHint,
@@ -31,8 +33,9 @@ import {
   typicalPlaceText,
   typicalSummary,
   unsortedText,
+  withViews,
 } from "../src/settings/settingsLogic.ts";
-import type { FolderNode, FolderTree, RenameInfo, RenamePreview, TypicalInfo, TypicalList } from "../src/settings/ipc.ts";
+import type { FolderNode, FolderTree, RawSettings, RenameInfo, RenamePreview, SettingDef, TypicalInfo, TypicalList } from "../src/settings/ipc.ts";
 
 const node = (id: number, name: string, children: FolderNode[] = [], pages: number[] = []): FolderNode => ({
   id,
@@ -73,6 +76,16 @@ test("key row filter needs every word and lists groups once", () => {
   assert.equal(filterKeyRows(rows, "datei").shown.length, 2);
 });
 
+test("custom numbers preserve precision and require the whole entry to be in range", () => {
+  const range = { min: 0.5, max: 500 };
+  for (const [raw, expected] of [["0,5", 0.5], [" 7.125 ", 7.125], ["5e2", 500]] as const) {
+    assert.equal(parseSettingNumber(raw, range), expected);
+  }
+  for (const raw of ["", "  ", "0", "0,49", "501", "7pt", "1,2.3", "0x10", "NaN", "Infinity"]) {
+    assert.equal(parseSettingNumber(raw, range), null, raw);
+  }
+});
+
 test("cost limit never goes below zero", () => {
   assert.equal(costLimit("2.5"), 2.5);
   assert.equal(costLimit("-3"), 0);
@@ -104,7 +117,7 @@ test("typical place needs finite numbers", () => {
 
 test("typical errors", () => {
   assert.equal(typicalError(null, false), "");
-  assert.equal(typicalError(typical({ is_project: false }), false), "Typicals gibt es nur in Projekten (.ewf).");
+  assert.equal(typicalError(typical({ is_project: false }), false), "Typicals gibt es nur in einem Schema, nicht im Einzelblatt.");
   assert.equal(typicalError(typical({ page_is_principle: false }), false), "Blatt 7 ist kein Prinzipschema: Typicals gehören auf ein Prinzip-Blatt.");
   // a place from the pointer lets any sheet pass
   assert.equal(typicalError(typical({ page_is_principle: false }), true), "");
@@ -151,8 +164,8 @@ test("rename fields come from the chosen row", () => {
 
 test("rename errors and argument", () => {
   assert.equal(renameError(null), "");
-  assert.equal(renameError({ ...renameInfo, is_project: false }), "Umbenennen geht nur in einem Projekt.");
-  assert.equal(renameError({ ...renameInfo, rows: [] }), "Im Projekt sind noch keine Aggregate.");
+  assert.equal(renameError({ ...renameInfo, is_project: false }), "Umbenennen geht nur in einem Schema.");
+  assert.equal(renameError({ ...renameInfo, rows: [] }), "Im Schema sind noch keine Aggregate.");
   assert.equal(renameArg(4, " 7 ", "a;b"), "id=4;nummer=7;name=a,b");
 });
 
@@ -201,8 +214,53 @@ test("folder tree texts and addable pages", () => {
   assert.deepEqual(addablePages(tree, cur).map((p) => p.num), [1, 3]);
   assert.equal(unsortedText(tree), "1 von 3 Blättern liegen in keinem Ordner.");
   assert.equal(foldersError(tree), "");
-  assert.equal(foldersError({ ...tree, available: false }), "Ordner für Blätter gibt es nur in Projekten (.ewf).");
+  assert.equal(foldersError({ ...tree, available: false }), "Ordner für Blätter gibt es nur in einem Schema, nicht im Einzelblatt.");
   assert.equal(foldersError(null), "");
   assert.equal(folderTitle(cur), "A");
   assert.equal(folderTitle({ ...cur, smart: true, rule_text: "Anlage H1" }), "A, intelligent: Anlage H1");
+});
+
+const def = (key: string, level: "basis" | "experte", kind: SettingDef["kind"], extra: Partial<SettingDef> = {}): SettingDef => ({
+  key,
+  area: "program",
+  area_label: "Programm",
+  area_rank: 13,
+  section: "Oberfläche",
+  effective: null,
+  missing: false,
+  level,
+  label: key,
+  help: "",
+  synonyms: [],
+  scopes: ["user"],
+  lockable: false,
+  effect: "view",
+  unit: "",
+  kind,
+  default: null,
+  value: null,
+  origin: "default",
+  locked: false,
+  company: null,
+  project: null,
+  ...extra,
+});
+
+test("the controls read their views from the registry definitions", () => {
+  const num = { type: "number", min: 4, max: 30, presets: [8], automatic: null } as const;
+  const choice = { type: "choice", options: [{ value: "a", label: "A" }] } as const;
+  const raw = {
+    definitions: [def("sheet.grid", "basis", num, { unit: "pt" }), def("sheet.snap_radius_px", "experte", num, { unit: "px" }), ...["numbering.terminal_insert", "ui.scroll", "sheet.grid_style", "sheet.crosshair"].map((k) => def(k, "experte", choice))],
+  } as unknown as RawSettings;
+  const s = withViews(raw);
+  assert.equal(s.numbers["sheet.snap_radius_px"].unit, "px");
+  assert.equal(s.choices["ui.scroll"].options[0].label, "A");
+  assert.throws(() => withViews({ definitions: [] } as unknown as RawSettings), /sheet.grid/);
+});
+
+test("a list setting reads the list of its definition and nothing else", () => {
+  const defs = [{ key: "catalog.signal_kinds", value: ["Pt1000", "Bus"] }, { key: "x", value: 3 }] as unknown as SettingDef[];
+  assert.deepEqual(listSetting(defs, "catalog.signal_kinds"), ["Pt1000", "Bus"]);
+  assert.deepEqual(listSetting(defs, "x"), []);
+  assert.deepEqual(listSetting(defs, "missing"), []);
 });

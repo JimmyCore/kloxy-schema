@@ -23,7 +23,7 @@ impl Session {
             TagId::Device(d) => (view.as_i64(), d.as_i64()),
             TagId::Cable(c) => (view.as_i64(), c.as_i64()),
         };
-        let p = self.project().ok_or("Das gibt es nur in Projekten.")?;
+        let p = self.project().ok_or("Das gibt es nur in einem Schema, nicht im Einzelblatt.")?;
         let mut r = p.sym(sym).ok_or("Symbol nicht gefunden.")?.clone();
         p.ken(ken).ok_or("Gerät oder Kabel nicht gefunden.")?;
         let kind = r.get_str("kind").unwrap_or_default().trim().to_string();

@@ -3,8 +3,8 @@
 use crate::commands::CommandOut;
 use crate::out::{no, ok};
 use crate::workspace::Workspace;
-use kxewf::session::swap::compatible;
 use kxmodel::edit::Edit;
+use kxmodel::kindcode::compatible;
 use serde::Serialize;
 
 /// A symbol that can replace the selected device.
@@ -20,7 +20,7 @@ pub struct SwapCandidate {
 fn selected_device(w: &Workspace) -> Result<(i64, kxmodel::ElementId, String, String, String), String> {
     let page = w.view.sel_page();
     if !w.doc.is_open() || !w.doc.has_project() {
-        return Err("Symbol tauschen gibt es nur in Projekten.".into());
+        return Err("Symbol tauschen gibt es nur in einem Schema, nicht im Einzelblatt.".into());
     }
     let m = w.doc.model(page).ok_or("Kein Blatt gewählt.")?;
     let first = *w.view.selection().first().ok_or("Symbol tauschen: genau ein Gerät auswählen.")?;
@@ -28,7 +28,7 @@ fn selected_device(w: &Workspace) -> Result<(i64, kxmodel::ElementId, String, St
     if w.view.selection().iter().any(|i| !d.contains(*i)) {
         return Err("Symbol tauschen: genau ein Gerät auswählen.".into());
     }
-    let kind = kxewf::session::swap::kind_of(d.role, &d.family);
+    let kind = kxmodel::kindcode::kind_of(d.role, &d.family);
     if kind.is_empty() {
         return Err("Gerät ohne Art.".into());
     }

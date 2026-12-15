@@ -20,7 +20,7 @@ Two levels ([open decision](../decisions/2026-12-11-function-descriptions-withou
   alarm list, BACnet and the checks.
 
 Where the text is written: [open decision](../decisions/2026-12-11-function-description-editor.md) (recommended:
-editor in the app, Word and PDF as output). Builds on the field catalog ([LIST](lists.md) LIST-1, [PRJ](project.md)
+editor in the app, Word and PDF as output). Builds on the field catalog ([LIST](../archive/lists.md) LIST-1, [PRJ](project.md)
 PRJ-4), typicals bound to catalog fields
 ([decision](../decisions/2026-12-10-typicals-are-drawings-bound-to-catalog-fields.md)), documents and issue
 ([PRJ](project.md) PRJ-9) and the plants of the project (PRJ-5).

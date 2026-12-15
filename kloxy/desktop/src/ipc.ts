@@ -78,6 +78,52 @@ export interface FormInfo {
   path: string;
 }
 
+/** What drawing a sheet on another form does to it. */
+export interface SwapEffect {
+  page: number;
+  outside: number[];
+  moved: { symbol: number; tag: string; from: string; to: string }[];
+  references: number;
+}
+
+export interface FormPreview {
+  form: string;
+  sheets: SwapEffect[];
+}
+
+/** A list area of a form and the lists it is for (none: every list). */
+export interface AreaFor {
+  area: { rect: [number, number, number, number]; header_size: number; size: number; header_gap: number; row_height: number };
+  lists?: string[];
+}
+
+/** The open form file, as the form editor shows it. */
+export interface FormState {
+  open: boolean;
+  path: string;
+  first: number;
+  count: number;
+  missing: string[];
+  list_areas: AreaFor[];
+  lists: [string, string][];
+}
+
+export interface FieldChoice {
+  code: string;
+  label: string;
+  group: string;
+}
+
+export type Paper = "a3_landscape" | "a4_portrait";
+export type TitleStyle = "Band" | "Block" | "Leiste";
+
+export interface FormPreset {
+  paper: Paper;
+  title: TitleStyle;
+  first: number;
+  count: number;
+}
+
 export interface PageOut {
   message: string;
   info: Workspace;
@@ -103,6 +149,19 @@ export interface Flags {
   tag_rule: boolean;
   /** pattern of the path rule, e.g. "{blatt}{bk}{pfad}" */
   tag_pattern: string;
+  /** Ergebnis des letzten Prüflaufs, der mit dem Projekt liegt */
+  check: CheckState | null;
+}
+
+/** Was die Statusleiste vom letzten Prüflauf zeigt. */
+export interface CheckState {
+  pipeline: string;
+  trigger: "manual" | "save" | "pdf" | "print" | "release" | "write_back";
+  red: boolean;
+  /** Begründung, mit der ein rotes Tor trotzdem passiert wurde */
+  overridden: string | null;
+  counts: { error: number; warning: number; info: number };
+  at: number;
 }
 
 export interface Workspace {
@@ -111,9 +170,9 @@ export interface Workspace {
   gen: number;
   open_ms: number;
   error: string | null;
-  /** was zum Öffnen zu sagen ist, kein Fehler (z. B. das EWF-Projekt wurde ausserhalb geändert) */
+  /** was zum Öffnen zu sagen ist, kein Fehler (z. B. das EWF-Schema wurde ausserhalb geändert) */
   notice: string | null;
-  /** Blätter, die in MacSchema und in kloxy geändert wurden und auf eine Wahl warten (`twin.resolve`) */
+  /** Blätter, die in MacSchema und in KXS geändert wurden und auf eine Wahl warten (`twin.resolve`) */
   twin_conflicts: number;
   flags: Flags;
 }
@@ -231,6 +290,7 @@ export interface InputOut {
   feeder?: { device: [number, number]; k: number; terms: [number, number][]; row: boolean } | null;
   /** text tool: where the UI asks for the text */
   ask_text: [number, number] | null;
+  ask_field: [number, number] | null;
   /** multi-wire: marked pins */
   marks: [number, number][];
   tracks?: [number, number, number, number][];
@@ -302,19 +362,27 @@ export const core = {
   pageMove: (from: number, to: number) => invoke<PageOut>("page_move", { from, to }),
   pageRemove: (num: number) => invoke<PageOut>("page_remove", { num }),
   pagesRemove: (nums: number[]) => invoke<PageOut>("pages_remove", { nums }),
+  formState: () => invoke<FormState>("form_state"),
+  formFields: () => invoke<FieldChoice[]>("form_fields"),
+  formNew: (preset: FormPreset) => invoke<string>("form_new", { preset }),
+  formAddField: (code: string, size: number) => invoke<PageOut>("form_add_field", { code, size }),
+  formSetPaths: (first: number, count: number) => invoke<PageOut>("form_set_paths", { first, count }),
+  formImportFrame: (file: string) => invoke<PageOut>("form_import_frame", { file }),
+  formSetListAreas: (areas: AreaFor[]) => invoke<string>("form_set_list_areas", { areas }),
+  pageFormPreview: (pages: number[], form: string) => invoke<FormPreview>("page_form_preview", { pages, form }),
+  pageSetForm: (pages: number[], form: string) => invoke<PageOut>("page_set_form", { pages, form }),
   pageInsert: (num: number, src: string, srcNum: number, title: string) => invoke<PageOut>("page_insert", { num, src, srcNum, title }),
   pageFromTemplate: (num: number, path: string, title: string) => invoke<PageOut>("page_from_template", { num, path, title }),
   pagesOf: (path: string) => invoke<[number, string][]>("pages_of", { path }),
   newProject: (name: string, folder: string, template: string, form: string, title: string, discard?: boolean, format?: string) => invoke<Workspace>("new_project", { name, folder, template, form, title, discard, format }),
   outputName: (page: number, ext: string) => invoke<string>("output_name", { page, ext }),
-  exportPdf: (path: string, page: number) => invoke<number>("export_pdf", { path, page }),
+  exportPdf: (path: string, page: number, reason?: string) => invoke<number>("export_pdf", { path, page, reason }),
   exportDxf: (path: string, page: number) => invoke<void>("export_dxf", { path, page }),
-  printPdf: (page: number) => invoke<string>("print_pdf", { page }),
+  printPdf: (page: number, reason?: string) => invoke<string>("print_pdf", { page, reason }),
   ioRows: () => invoke<IoRow[]>("io_rows"),
   ioExport: (path: string) => invoke<number>("io_export", { path }),
   fieldDevices: () => invoke<FieldDevice[]>("field_devices"),
   openProject: (path: string, discard?: boolean) => invoke<Workspace>("open_project", { path, discard }),
-  toKloxy: () => invoke<{ path: string; message: string }>("to_kloxy"),
   implemented: () => invoke<string[]>("implemented"),
   startPage: () => invoke<number | null>("start_page"),
   ...coreAi,

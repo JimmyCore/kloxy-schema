@@ -1,4 +1,4 @@
-// Blatt-Vorlage: bringt die Wahl (sheet/sheetThemeStore.ts) und die Blattfarbe der Einstellungen auf das Blatt.
+// Blatt-Design: bringt die Wahl (sheet/sheetThemeStore.ts) und die Blattfarbe der Einstellungen auf das Blatt.
 // Die Oberfläche (Menüband, Fenster) behält ihr Thema; nur das Blatt hat die Vorlagen.
 
 import { effectiveTheme, getSheetPref, setSheetPref, subscribeSheetPref, SHEET_THEMES, themeById } from "../sheet";

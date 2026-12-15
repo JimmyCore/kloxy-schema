@@ -9,13 +9,19 @@ use kxkxp::drawing::Drawing;
 use kxkxp::file::{self, Item, Part, PinLabel, ProjectData, ProjectFile, SheetEntry, SheetFile, SheetHead};
 use kxkxp::map;
 use kxmodel::edit::{Appearance, Rgb, TextLook};
-use kxmodel::{DevText, ElementId, Field, Placement, Potential, Sheet, What};
+use kxmodel::{DevText, ElementId, Field, Graphic, Placement, Potential, Sheet, What};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
 
 mod adapter;
+mod cabinet;
+pub mod companions;
+mod form;
+mod list_templates;
+mod lists;
 mod loss;
 mod plant;
+mod project;
 mod reader;
 mod reread;
 mod symbol;
@@ -25,14 +31,19 @@ mod twin;
 mod wide;
 
 pub use adapter::EwfAdapter;
+pub use cabinet::{add_view, draw, draw_view};
+pub use form::{open_form, read_form, save_form, write_form, FormOpen, FormRead};
+pub use list_templates::{template_page, templates};
+pub use lists::{table_pages, table_pdf, PdfSheets};
 pub use loss::{Loss, LossKind, LossList};
+pub use project::{convert_project, devices_of, new_ewf_project, new_kxs_project, pages_of};
 pub use reader::{EwfForms, EwfSymbols};
 pub use reread::{reread, resolve, Choice, Conflict, Reread, SheetChange, Taken};
-pub use symbol::{read_symbol, write_symbol};
+pub use symbol::{definition_of, definition_of_spec, read_symbol, write_symbol};
 pub use template::{template_from_ewd, template_from_sheet, template_of, template_to_ewd};
 pub use to_ewf::{folder_to_ewf, to_ewf};
-pub use twin::{hash_files, hash_twin, losses, open_twin, terminal_plan_stale, twin_path, write_back, write_back_with, EwfLink, Twin, TwinState, WriteBack, LINK_FILE};
-pub use wide::{logo_of, logo_rec, WidePrints};
+pub use twin::{hash_files, hash_twin, losses, open_sheet_twin, open_twin, terminal_plan_stale, twin_path, write_back, write_back_with, EwfLink, Twin, TwinState, WriteBack, LINK_FILE};
+pub use wide::{logo_of, logo_rec, received_of, received_rec, WidePrints};
 
 /// Counts of things lost on a sheet, by German description.
 #[derive(Default)]
@@ -132,8 +143,14 @@ fn ports(doc: &kxewf::doc::Doc) -> (HashSet<ElementId>, HashMap<ElementId, Eleme
     (side, links)
 }
 
-/// How a device stands against the definition of its symbol; `None` when its drawing is no turn of it.
-type PoseFn<'a> = dyn Fn(&Placement) -> Option<(u8, bool)> + 'a;
+/// A placed symbol whose pose is asked for.
+enum Posed<'a> {
+    Device(&'a Placement),
+    Graphic(&'a Graphic),
+}
+
+/// How a placed symbol stands against the definition of its symbol; `None` when its drawing is no turn of it.
+type PoseFn<'a> = dyn Fn(Posed) -> Option<(u8, bool)> + 'a;
 
 /// The elements of one sheet. A potential that does not follow from the interruption points of its net is put on the
 /// first wire piece of the net; `potentials` collects those, `named` the names of all.
@@ -149,7 +166,7 @@ fn sheet_items(
     let (side, links) = ports(doc);
     let mut items = Vec::new();
     for (d, locked) in m.devices.iter().map(|d| (d, false)).chain(m.locked_devices.iter().map(|d| (d, true))) {
-        let pose = pose(d).unwrap_or_else(|| {
+        let pose = pose(Posed::Device(d)).unwrap_or_else(|| {
             lost.add("Symbol, dessen Zeichnung keine Drehung seiner Definition ist");
             (0, false)
         });
@@ -197,7 +214,14 @@ fn sheet_items(
             }
             (What::Form, None) => {
                 let f = m.form_items.iter().find(|f| f.id == *id);
-                Item::Form { id: n, form: f.map(|f| map::form_kind_rec(&f.kind)).unwrap_or(file::FormKind::Other), part: part.get(id).copied(), text: f.and_then(|f| f.text.clone()), outline }
+                Item::Form {
+                    id: n,
+                    form: f.map(|f| map::form_kind_rec(&f.kind)).unwrap_or(file::FormKind::Other),
+                    part: part.get(id).copied(),
+                    text: f.and_then(|f| f.text.clone()),
+                    outline,
+                    look: None,
+                }
             }
             (What::Wire(i), _) => {
                 let w = &m.wires[*i];
@@ -218,6 +242,14 @@ fn sheet_items(
                 Item::Line { id: n, a: from, b: to, stroke: stroke_of(a.as_ref(), width), outline: s.bbox, user_lock }
             }
             (What::Junction(i), _) => Item::Junction { id: n, at: m.junctions[*i].at, user_lock },
+            (What::Graphic(i), _) => {
+                let g = &m.graphics[*i];
+                let (turn, mirror) = pose(Posed::Graphic(g)).unwrap_or_else(|| {
+                    lost.add("Symbol, dessen Zeichnung keine Drehung seiner Definition ist");
+                    (0, false)
+                });
+                Item::Graphic { id: n, symbol: g.symbol_name.clone(), at: g.at, turn, mirror, frame: g.frame, user_lock }
+            }
             (What::Text(i), _) => {
                 let t = &m.texts[*i];
                 let drawn = a.as_ref().and_then(|a| a.text.as_ref());
@@ -329,6 +361,25 @@ fn symbol_rec(doc: &kxewf::doc::Doc, d: &Placement) -> Option<file::SymbolRec> {
     })
 }
 
+/// The pose of a placed symbol against the definition `defs` keeps of its symbol: the plain one when it has none.
+fn posed(doc: &kxewf::doc::Doc, defs: &HashMap<&str, kxewf::library::SymbolFile>, p: Posed) -> Option<(u8, bool)> {
+    match p {
+        Posed::Device(d) => defs.get(d.symbol_name.as_str()).map_or(Some((0, false)), |def| kxewf::symio::placed_pose(doc, d, def)),
+        Posed::Graphic(g) => defs.get(g.symbol_name.as_str()).map_or(Some((0, false)), |def| kxewf::symio::graphic_pose(doc, g, def)),
+    }
+}
+
+/// The definition of the symbol of graphic `g` as the project keeps it, like [`symbol_rec`]; `None` if its drawing is not
+/// readable.
+fn graphic_rec(doc: &kxewf::doc::Doc, g: &Graphic) -> Option<file::SymbolRec> {
+    let body = kxewf::symio::graphic_definition(doc, g)?;
+    let library = kxewf::symio::graphic_symbol(doc, g).map(|(lib, _)| lib).filter(|l| !l.is_empty());
+    Some(match read_symbol(&body) {
+        Ok(def) => file::SymbolRec::of(&g.symbol_name, library, def),
+        Err(_) => file::SymbolRec::ewf(&g.symbol_name, library, &body),
+    })
+}
+
 /// The definition of every symbol in use, by name, from its first placement.
 fn symbols(s: &mut Session, pages: &[i64], lost: &mut Losses) -> Vec<file::SymbolRec> {
     let mut out: BTreeMap<String, file::SymbolRec> = BTreeMap::new();
@@ -341,6 +392,20 @@ fn symbols(s: &mut Session, pages: &[i64], lost: &mut Losses) -> Vec<file::Symbo
             match symbol_rec(doc, d) {
                 Some(r) => {
                     out.insert(d.symbol_name.clone(), r);
+                }
+                None => lost.add("Symbol ohne lesbare Zeichnung"),
+            }
+        }
+    }
+    for page in pages {
+        let (Some(doc), Some(m)) = (s.doc(*page), s.model(*page)) else { continue };
+        for g in &m.graphics {
+            if g.symbol_name.is_empty() || out.contains_key(&g.symbol_name) {
+                continue;
+            }
+            match graphic_rec(doc, g) {
+                Some(r) => {
+                    out.insert(g.symbol_name.clone(), r);
                 }
                 None => lost.add("Symbol ohne lesbare Zeichnung"),
             }
@@ -421,7 +486,7 @@ fn project_name(s: &Session) -> String {
 
 /// The whole project in the kloxy format, with the project records of the project file next to it. Every sheet is read.
 pub fn to_kloxy(s: &mut Session) -> Converted {
-    let kp = kxsdk::project::sidecar::schema_path(s).and_then(|p| kxsdk::project::sidecar::KProject::load(&kxsdk::project::sidecar::sidecar_path(&p)));
+    let kp = companions::plant_file(s);
     to_kloxy_with(s, kp.as_ref())
 }
 
@@ -444,10 +509,7 @@ pub fn to_kloxy_with(s: &mut Session, kp: Option<&kxsdk::project::sidecar::KProj
         let (Some(doc), Some(m)) = (s.doc(*page), s.model(*page)) else { continue };
         let looks = s.appearances(*page);
         let app = |id: ElementId| looks.get(&id).cloned();
-        let pose = |d: &Placement| match defs.get(d.symbol_name.as_str()) {
-            Some(def) => kxewf::symio::placed_pose(doc, d, def),
-            None => Some((0, false)),
-        };
+        let pose = |p: Posed| posed(doc, &defs, p);
         let items = sheet_items(&m, doc, &app, &pose, &mut potentials, &mut named, &mut lost);
         entries.push(SheetEntry { id: m.id.as_u32(), number: *page });
         numbers.insert(*page, m.id.as_u32());
@@ -477,12 +539,15 @@ pub fn to_kloxy_with(s: &mut Session, kp: Option<&kxsdk::project::sidecar::KProj
         levels: kp.map(wide::levels_rec).unwrap_or_default(),
         tag_profile: kp.map(|k| k.tag_profile.clone()).unwrap_or_default(),
         attributes: kp.map(wide::attributes_rec),
+        received: kp.and_then(wide::received_rec),
         logo: s.logo().as_ref().map(wide::logo_rec),
         plc: kp.and_then(wide::plc_rec),
         tables: kp
             .map(|k| k.table_pages.iter().map(|(key, nums)| (key.clone(), nums.iter().filter_map(|n| numbers.get(n).copied()).collect::<Vec<u32>>())).filter(|(_, v)| !v.is_empty()).collect())
             .unwrap_or_default(),
         cabinets: Some(s.cabinets()).filter(|c| !c.is_empty()),
+        header: wide::ewf_header(s),
+        settings: kp.map(|k| k.settings.clone()).unwrap_or_default(),
     };
     let mut notes: Vec<String> = lost.0.iter().map(|(what, n)| format!("{n} × {what}: als Element ohne Typ behalten")).collect();
     if sheets.iter().any(|f| f.head.wire_origin == file::Origin::Estimated) {
@@ -490,7 +555,22 @@ pub fn to_kloxy_with(s: &mut Session, kp: Option<&kxsdk::project::sidecar::KProj
     }
     let report = Report { sheets: sheets.len(), elements: sheets.iter().map(|f| f.head.order.len()).sum(), devices: devices.len(), symbols: symbols.len(), potentials: named.len(), notes };
     let plant = kp.map(|k| k.plant.clone()).unwrap_or_default();
-    Converted { data: ProjectData { project, devices, cables, placements, potentials, symbols, forms, plant }, sheets, report }
+    Converted {
+        data: ProjectData {
+            project,
+            devices,
+            cables,
+            placements,
+            potentials,
+            symbols,
+            forms,
+            plant,
+            checks: kp.map(|k| k.checks.clone()).unwrap_or_default(),
+            objects: kp.map(|k| k.objects.clone()).unwrap_or_default(),
+        },
+        sheets,
+        report,
+    }
 }
 
 /// The elements `ids` of sheet `page` as a drawing ([`kxkxp::drawing::Drawing::of`]), read as the conversion reads the
@@ -508,14 +588,11 @@ pub fn capture(s: &mut Session, page: i64, ids: &[ElementId]) -> Option<Drawing>
     let (doc, m) = (s.doc(page)?, s.model(page)?);
     let looks = s.appearances(page);
     let app = |id: ElementId| looks.get(&id).cloned();
-    let pose = |d: &Placement| match defs.get(d.symbol_name.as_str()) {
-        Some(def) => kxewf::symio::placed_pose(doc, d, def),
-        None => Some((0, false)),
-    };
+    let pose = |p: Posed| posed(doc, &defs, p);
     let items = sheet_items(&m, doc, &app, &pose, &mut Vec::new(), &mut HashSet::new(), &mut lost);
     let f = SheetFile { head: sheet_head(&m, page, PageSettings::default(), String::new()), items };
     let (devices, cables, placements) = register(s, &HashMap::from([(page, m.id.as_u32())]), None);
-    let used: HashSet<&str> = m.devices.iter().map(|d| d.symbol_name.as_str()).collect();
+    let used: HashSet<&str> = m.devices.iter().map(|d| d.symbol_name.as_str()).chain(m.graphics.iter().map(|g| g.symbol_name.as_str())).collect();
     symbols.retain(|r| used.contains(r.name.as_str()));
     let project = ProjectFile {
         format: file::FORMAT.into(),
@@ -532,12 +609,19 @@ pub fn capture(s: &mut Session, page: i64, ids: &[ElementId]) -> Option<Drawing>
         levels: Default::default(),
         tag_profile: String::new(),
         attributes: None,
+        received: None,
         logo: None,
         plc: None,
         tables: Default::default(),
         cabinets: None,
+        header: None,
+        settings: Default::default(),
     };
-    Some(Drawing::of(&f, &ProjectData { project, devices, cables, placements, potentials: Vec::new(), symbols, forms: Vec::new(), plant: Default::default() }, ids))
+    Some(Drawing::of(
+        &f,
+        &ProjectData { project, devices, cables, placements, potentials: Vec::new(), symbols, forms: Vec::new(), plant: Default::default(), checks: Default::default(), objects: String::new() },
+        ids,
+    ))
 }
 
 /// A saved `.ewd` macro (or any single document) as a drawing: everything in it that is not the form.
@@ -625,7 +709,7 @@ pub fn open_kxs(dir: &Path, lookup: Option<kxewf::session::SymbolLookupFn>) -> R
 
 /// Converts the project and writes it as a `.kxs` folder at `dir`, which must not exist yet.
 pub fn write_kxs(s: &mut Session, dir: &Path) -> Result<Report, String> {
-    let kp = kxsdk::project::sidecar::schema_path(s).and_then(|p| kxsdk::project::sidecar::KProject::load(&kxsdk::project::sidecar::sidecar_path(&p)));
+    let kp = companions::plant_file(s);
     write_kxs_with(s, kp.as_ref(), dir)
 }
 
@@ -639,6 +723,6 @@ pub fn write_kxs_with(s: &mut Session, kp: Option<&kxsdk::project::sidecar::KPro
     for sheet in c.sheets {
         folder.put_sheet(sheet);
     }
-    folder.save().map_err(|e| format!("Das kloxy-Schema liess sich nicht schreiben: {e}"))?;
+    folder.save().map_err(|e| format!("Das KXS-Schema liess sich nicht schreiben: {e}"))?;
     Ok(c.report)
 }

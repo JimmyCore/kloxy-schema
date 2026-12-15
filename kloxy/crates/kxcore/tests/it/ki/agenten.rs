@@ -415,7 +415,7 @@ fn a_duplicate_of_the_checker_can_be_saved_and_project_agents_follow_save_as() {
     let target = orig.parent().unwrap().join("AgentenKopie.ewf");
     let r = kxcore::exec_arg(&mut w, "file.saveas", Some(target.to_str().unwrap()));
     assert!(r.ok, "{}", r.message);
-    let new_key = target.to_string_lossy().to_string();
+    let new_key = w.doc.project_path().unwrap().to_string_lossy().to_string();
     assert_eq!(w.ai.agents.get(pid).unwrap().scope, Scope::Project(new_key.clone()));
     assert!(w.ai.agents.visible(Some(&new_key)).iter().any(|a| a.id == pid), "im neuen Schema sichtbar");
     assert!(!w.ai.agents.visible(Some(&key)).iter().any(|a| a.id == pid));

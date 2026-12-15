@@ -14,3 +14,13 @@ pub fn read_symbol(bytes: &[u8]) -> Result<SymbolDefinition, String> {
 pub fn write_symbol(def: &SymbolDefinition) -> Vec<u8> {
     kxewf::symdef::definition_bytes(def)
 }
+
+/// The definition of an already read symbol file.
+pub fn definition_of(file: &SymbolFile) -> Result<SymbolDefinition, String> {
+    kxewf::symdef::definition_of(file)
+}
+
+/// The definition of a symbol a library builder describes.
+pub fn definition_of_spec(spec: &kxewf::symwrite::SymbolSpec) -> Result<SymbolDefinition, String> {
+    read_symbol(&kxewf::symwrite::symbol_bytes(spec))
+}

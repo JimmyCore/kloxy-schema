@@ -104,3 +104,14 @@ test("a connection row is written through its wire pieces and sheet", () => {
   const p = typeIn(cons, [0], 0, 1, "-W1:3");
   assert.deepEqual(toCells(p), [{ field: "core", syms: [], wires: [40, 41], page: 12, value: "-W1:3" }]);
 });
+
+test("a row of the project file is written through its objects", () => {
+  const points: GridData = {
+    headers: ["Datenpunkt", "Text"],
+    rows: [["X01", ""]],
+    refs: [{ syms: [], page: 0, objects: ["data_point:4"] }],
+    edit: [null, "text"],
+  };
+  const p = typeIn(points, [0], 0, 1, "Vorlauf");
+  assert.deepEqual(toCells(p), [{ field: "text", syms: [], objects: ["data_point:4"], value: "Vorlauf" }]);
+});

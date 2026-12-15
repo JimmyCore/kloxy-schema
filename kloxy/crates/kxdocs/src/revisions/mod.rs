@@ -2,14 +2,12 @@
 //! kloxy schematic): `revisions.json` with a `.bak`, `snapshots/<id>/` with packed copies of the released states. In the schema itself
 //! go only the sheet index, the change sheet, the change rows of the title block and, if wanted, revision clouds.
 //!
-//! [`RevisionFolder`] reads and writes the store and its snapshots; the functions on a [`Session`] write the change
+//! [`RevisionFolder`] reads and writes the store and its snapshots; the functions on a store write the change
 //! sheet, title blocks and the release into the open schema. Undo steps, saving and the answer to the UI belong to the
 //! caller.
 
-use kxewf::project::Project;
-use kxewf::revision::{extract_snapshot, restore_snapshot, write_snapshot, ChangeKind, IndexScheme, SheetRevision};
-use kxewf::session::titleblock::ChangeRow;
-use kxewf::session::Session;
+use kxmodel::form::titleblock::ChangeRow;
+use kxmodel::revision::{Change, ChangeKind, IndexScheme, SheetRevision};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
@@ -74,15 +72,6 @@ impl RevSettings {
     }
 }
 
-/// The format of the schematic a revision folder belongs to: what its snapshots hold.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Format {
-    /// the sheets and `main.ewm` of an EWF project
-    Ewf,
-    /// the files of a kloxy schematic folder
-    Kloxy,
-}
-
 /// One entry of the change list of a revision.
 #[derive(Clone, Serialize, Deserialize, PartialEq, Debug)]
 pub struct ChangeRec {
@@ -117,6 +106,9 @@ pub struct Revision {
     pub status: String,
     pub frozen: bool,
     pub changes: Vec<ChangeRec>,
+    /// the check the release ran, with the reason when a red gate was passed; none = no check ran
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub check: Option<kxmodel::pipeline::Report>,
 }
 
 /// Content of `revisions.json`.
@@ -185,7 +177,7 @@ pub struct RevEdit {
 }
 
 /// The entry of the list for a change `c` found by comparing two states.
-pub fn rec_of(c: &kxewf::revision::Change) -> ChangeRec {
+pub fn rec_of(c: &Change) -> ChangeRec {
     ChangeRec {
         page: c.page,
         kind: c.kind.label().into(),
@@ -369,7 +361,7 @@ pub fn rev_clean_done(dir: &Path, st: &Store) {
 }
 
 /// Answer when the schema is not a project.
-pub const NOT_A_PROJECT: &str = "Revisionen gibt es nur in Projekten (.ewf).";
+pub const NOT_A_PROJECT: &str = "Revisionen gibt es nur in einem Schema, nicht im Einzelblatt.";
 const STORE_FILE: &str = "revisions.json";
 
 impl RevInfo {

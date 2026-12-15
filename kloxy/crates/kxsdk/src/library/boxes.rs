@@ -19,9 +19,9 @@
 
 use crate::symbols::style::StyleMap;
 use kxewf::library::{Library, SymbolFile};
-use kxewf::num::fmt_nums;
 use kxewf::style::{Attr, Style};
 use kxewf::symwrite::{spec_from_file, write_library, DrawText, FieldSpec, GroupSpec, PinSpec, SymbolSpec};
+use kxmodel::num::fmt_nums;
 use std::path::{Path, PathBuf};
 
 pub const LIB_NAME: &str = "Firma Kasten";
@@ -422,9 +422,7 @@ pub fn library_dir(company: &Path) -> PathBuf {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::symbols::style::{apply_page, scan_page};
     use crate::testutil;
-    use kxewf::session::Session;
 
     #[test]
     fn geometry_rows() {
@@ -488,34 +486,6 @@ mod tests {
                 assert_eq!(f.size, if f.kind == "sKen" { 12.0 } else { 9.0 }, "{new_id} {}", f.kind);
             }
         }
-        let _ = std::fs::remove_dir_all(&tmp);
-    }
-
-    #[test]
-    fn a_device_of_the_sample_becomes_a_box_and_keeps_its_wires() {
-        let ((_b, dir), lib) = (testutil::sample("kasten-swap"), testutil::library());
-        let tmp = std::env::temp_dir().join(format!("sg-kasten-swap-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&tmp);
-        let rep = build(&tmp, &lib).unwrap();
-        let new = Library::open(&rep.root);
-        let find = |id: &str| new.find(id).or_else(|| lib.find(id)).and_then(|p| SymbolFile::load(&p).ok());
-        let mut s = Session::open(&dir).unwrap();
-        let mut swapped = 0;
-        for (n, _) in s.page_list() {
-            s.ensure_loaded(n).unwrap();
-        }
-        let before = s.check_connections().unwrap().len();
-        for (n, _) in s.page_list() {
-            let hits: Vec<_> = scan_page(s.doc(n).unwrap(), n, &rep.pairs, &find).into_iter().filter(|h| h.skip.is_none()).collect();
-            if hits.is_empty() {
-                continue;
-            }
-            let (k, err) = apply_page(&mut s, n, &rep.pairs, &find);
-            assert!(err.is_empty(), "{err:?}");
-            swapped += k;
-        }
-        eprintln!("getauscht: {swapped}");
-        assert_eq!(s.check_connections().unwrap().len(), before, "keine neuen offenen Leitungen nach dem Tausch");
         let _ = std::fs::remove_dir_all(&tmp);
     }
 }

@@ -186,35 +186,52 @@ impl Workspace {
         if let Some(e) = self.project_guard() {
             return e;
         }
-        let Some(mut project) = self.doc.project.as_ref().map(|l| l.project.clone()) else {
-            return out(self, false, "Das Schema gehört zu keinem Projekt: erst ein Projekt anlegen oder das Schema einem Projekt hinzufügen.", vec![]);
-        };
-        let (deltas, message) = match f(&mut project) {
-            Ok(x) => x,
-            Err(e) => return out(self, false, e, vec![]),
-        };
-        if deltas.is_empty() {
-            return out(self, true, message, vec![]);
+        match self.doc.project_commit(f) {
+            Ok(message) => out(self, true, message, vec![]),
+            Err(e) => out(self, false, e, vec![]),
         }
+    }
+}
+
+impl crate::workspace::Document {
+    /// [`Workspace::project_change`] on the document: `f` changes a copy of the project file; it is saved as one undo
+    /// step (in the AI proposal when an AI command runs), or nothing changes. Gives the message of `f`.
+    pub(crate) fn project_commit(&mut self, f: impl FnOnce(&mut Project) -> Result<(Vec<Delta>, String), String>) -> Result<String, String> {
+        let Some(mut project) = self.project.as_ref().map(|l| l.project.clone()) else {
+            return Err("Das Schema gehört zu keinem Projekt: erst ein Projekt anlegen oder das Schema einem Projekt hinzufügen.".into());
+        };
+        let (deltas, message) = f(&mut project)?;
+        if deltas.is_empty() {
+            return Ok(message);
+        }
+        self.install_project(project, deltas, false)?;
+        Ok(message)
+    }
+
+    /// Makes `project` the project file and saves it, its `deltas` as the undo step: a step of its own, or with `joined`
+    /// part of the schematic's step just made (taken back with it when saving fails).
+    pub(crate) fn install_project(&mut self, project: Project, deltas: Vec<Delta>, joined: bool) -> Result<(), String> {
         // an AI command works in its proposal: no step of the user, discarding takes the changes back
-        let in_proposal = self.doc.proposal.ai_command;
-        let stepped = !in_proposal && self.begin_project_step();
-        let before = self.doc.project.as_mut().map(|l| std::mem::replace(&mut l.project, project));
-        if let Err(e) = self.doc.save_project() {
-            if let (Some(l), Some(b)) = (self.doc.project.as_mut(), before) {
+        let in_proposal = self.proposal.ai_command;
+        let stepped = !in_proposal && (joined || self.begin_project_step());
+        let before = self.project.as_mut().map(|l| std::mem::replace(&mut l.project, project));
+        if let Err(e) = self.save_project() {
+            if let (Some(l), Some(b)) = (self.project.as_mut(), before) {
                 l.project = b;
             }
-            if stepped {
-                self.doc.drop_project_step();
+            if joined {
+                self.rollback_project_step();
+            } else if stepped {
+                self.drop_project_step();
             }
-            return out(self, false, e, vec![]);
+            return Err(e);
         }
         if in_proposal {
-            self.doc.proposal.project.extend(deltas);
+            self.proposal.project.extend(deltas);
         } else if stepped {
-            self.doc.record_project(deltas);
+            self.record_project(deltas);
         }
-        out(self, true, message, vec![])
+        Ok(())
     }
 }
 

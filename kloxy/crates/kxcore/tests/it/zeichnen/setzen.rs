@@ -66,11 +66,7 @@ fn non_device_symbol_cuts_wires_the_plan_does_not_show() {
                 break;
             }
         }
-        let n = count(&w);
-        if n > n0 {
-            w.doc.session.as_mut().unwrap().doc_mut(PAGE).unwrap().objects.truncate(n0);
-            w.doc.touch(PAGE);
-        }
+        assert_eq!(count(&w), n0, "{name}: undo takes back what the click set");
     }
     assert!(bad.is_empty(), "Vorschau != Klick bei {bad:?}");
 }
@@ -267,7 +263,7 @@ fn a_rotated_device_bound_into_a_wire_survives_save_and_reopen() {
     let (p0, p1) = (plan.pins[0].p, plan.pins[1].p);
     let (a, b) = if (p0[0] - p1[0]).abs() < 1e-6 { ([p0[0], p0[1].min(p1[1]) - 50.0], [p0[0], p0[1].max(p1[1]) + 50.0]) } else { ([p0[0].min(p1[0]) - 50.0, p0[1]], [p0[0].max(p1[0]) + 50.0, p0[1]]) };
     put_line(&mut w, a, b);
-    let model = |w: &Workspace| w.doc.session.as_ref().unwrap().model(PAGE).unwrap();
+    let model = |w: &Workspace| w.doc.model(PAGE).unwrap();
     let known: Vec<_> = model(&w).devices.iter().map(|d| d.id).collect();
     let plan = w.input(ev("move", FAR[0], FAR[1])).place_plan.expect("plan");
     assert!(plan.bind, "{plan:?}");
@@ -286,11 +282,10 @@ fn a_rotated_device_bound_into_a_wire_survives_save_and_reopen() {
         (pins, wires)
     };
     let target = orig.parent().unwrap().join("Kopie_placeroundtrip.ewf");
-    let r = exec_arg(&mut w, "file.saveas", Some(target.to_str().unwrap()));
-    assert!(r.ok, "{}", r.message);
-    let mut w2 = Workspace::open(&target);
+    // saving as writes a kloxy schematic of its own
+    let saved = w.save_as(&target).expect("save as");
+    let w2 = Workspace::open(&saved);
     assert!(w2.info().error.is_none(), "{:?}", w2.info().error);
-    w2.doc.session.as_mut().unwrap().ensure_loaded(PAGE).unwrap();
     assert_eq!(count(&w2), count(&w), "same number of objects after opening");
     assert_eq!(shape(&w2), shape(&w), "pins of the turned device and the split wire stay");
 }

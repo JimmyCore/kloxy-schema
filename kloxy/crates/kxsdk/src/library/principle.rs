@@ -11,8 +11,8 @@
 //! these symbols: they come as a text group beside the placed symbol (plan E4).
 
 use crate::principle::ports::PortName;
-use kxewf::num::{fmt_nums, key_nums};
 use kxewf::symwrite::{DrawText, SymbolSpec};
+use kxmodel::num::{fmt_nums, key_nums};
 
 fn pt(x: f64, y: f64) -> String {
     format!("pt {}", fmt_nums(&[x, y]))

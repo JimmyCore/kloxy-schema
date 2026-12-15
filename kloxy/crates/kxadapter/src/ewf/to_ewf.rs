@@ -390,6 +390,15 @@ impl<'a> Builder<'a> {
                 None
             }
             Item::Device(d) => self.device(num, sheet, d),
+            Item::Graphic { symbol, at, turn, mirror, .. } => {
+                let Some(def) = self.defs.get(symbol.as_str()).cloned() else {
+                    self.lost.add("Grafik ohne Symbolzeichnung");
+                    return None;
+                };
+                let turn: Vec<Turn> = mirror.then_some(Turn::MirrorX).into_iter().chain((0..turn % 4).map(|_| Turn::Left)).collect();
+                self.used.insert(symbol.as_str());
+                self.apply(Edit::Place { sheet, symbol: Symbol::Defined(def), at: *at, tag: None, turn, splice: Splice::default() }).and_then(|a| a.new.first().copied())
+            }
             Item::DeviceText { placement: Some(p), .. } if self.housings.contains(p) => {
                 self.elements -= 1;
                 None
@@ -488,7 +497,7 @@ fn unstorable(data: &ProjectData, sheets: &[SheetFile], lost: &mut Losses) {
     for c in &data.cables {
         if [c.text.as_ref().map(|k| k.origin), c.cores.as_ref().map(|k| k.origin), c.cross_section_mm2.as_ref().map(|k| k.origin), c.shielded.as_ref().map(|k| k.origin)].into_iter().flatten().any(set)
         {
-            lost.add("Kabelangabe, die im kloxy-Schema gesetzt wurde");
+            lost.add("Kabelangabe, die im KXS-Schema gesetzt wurde");
         }
         if c.from.is_some() || c.to.is_some() || c.length_m.is_some() || c.laying.is_some() || c.purpose.is_some() {
             lost.add("Von, Nach, Länge, Verlegeart oder Verwendung eines Kabels");
@@ -501,14 +510,14 @@ fn unstorable(data: &ProjectData, sheets: &[SheetFile], lost: &mut Losses) {
         if p.terminal.as_ref().is_some_and(|k| set(k.origin))
             || p.channel.as_ref().is_some_and(|c| [c.address.as_ref().map(|k| k.origin), c.class.as_ref().map(|k| k.origin), c.signal.as_ref().map(|k| k.origin)].into_iter().flatten().any(set))
         {
-            lost.add("Klemmen- oder Kanalangabe, die im kloxy-Schema gesetzt wurde");
+            lost.add("Klemmen- oder Kanalangabe, die im KXS-Schema gesetzt wurde");
         }
     }
     for f in sheets {
         for i in &f.items {
             if let Item::Wire { conductor: Some(c), .. } = i {
                 if c.cross_section_mm2.as_ref().is_some_and(|k| set(k.origin)) || c.color.as_ref().is_some_and(|k| set(k.origin)) {
-                    lost.add("Aderquerschnitt oder Aderfarbe, die im kloxy-Schema gesetzt wurde");
+                    lost.add("Aderquerschnitt oder Aderfarbe, die im KXS-Schema gesetzt wurde");
                 }
                 if c.core.is_some() {
                     lost.add("Kabelader am Leiter (in EWF ein Adersymbol auf den Leiter zeichnen)");
@@ -517,7 +526,7 @@ fn unstorable(data: &ProjectData, sheets: &[SheetFile], lost: &mut Losses) {
         }
     }
     if data.potentials.iter().any(|p| set(p.name.origin) || set(p.kind.origin)) {
-        lost.add("Potential, das im kloxy-Schema gesetzt wurde");
+        lost.add("Potential, das im KXS-Schema gesetzt wurde");
     }
 }
 
@@ -537,7 +546,7 @@ fn definitions<'a>(symbols: &'a [file::SymbolRec], lost: &mut Losses) -> HashMap
 
 /// The notes of a report: what was lost, one German line each.
 fn notes(lost: &Losses, devices: usize) -> Vec<String> {
-    let mut notes = vec!["Das Formular (Rahmen, Schriftfeld) kommt aus dem Firmenformular, nicht aus dem kloxy-Schema.".to_string()];
+    let mut notes = vec!["Das Formular (Rahmen, Schriftfeld) kommt aus dem Firmenformular, nicht aus dem KXS-Schema.".to_string()];
     if devices > 0 {
         notes.push("EWF setzt den Rahmen jeder Gerätegruppe und die Breite der Textrahmen beim Setzen neu; eine Textausrichtung, die das Projekt nicht nannte, steht dann als «links» da.".to_string());
     }
@@ -553,8 +562,8 @@ pub fn to_ewf(data: &ProjectData, sheets: &[SheetFile], template: &Path, form: &
     let register = Register::of(data);
     unstorable(data, sheets, &mut lost);
     let book: Vec<&SheetFile> = data.project.sheets.iter().filter_map(|e| sheets.iter().find(|f| f.head.id == e.id)).collect();
-    let Some(first) = book.first() else { return Err("Das kloxy-Schema hat kein Blatt.".into()) };
-    let mut s = Session::new_project(template, target, form, first.head.number, &title_of(first)).map_err(|e| format!("Das EWF-Projekt liess sich nicht anlegen: {e}"))?;
+    let Some(first) = book.first() else { return Err("Das KXS-Schema hat kein Blatt.".into()) };
+    let mut s = Session::new_project(template, target, form, first.head.number, &title_of(first)).map_err(|e| format!("Das EWF-Schema liess sich nicht anlegen: {e}"))?;
     for f in &book[1..] {
         s.add_page(f.head.number, form, &title_of(f)).map_err(|e| format!("Das Blatt {} liess sich nicht anlegen: {e}", f.head.number))?;
     }
@@ -578,7 +587,7 @@ pub fn to_ewf(data: &ProjectData, sheets: &[SheetFile], template: &Path, form: &
             s.set_project_header(i, text).map_err(|e| format!("Die Projekttexte liessen sich nicht setzen: {e}"))?;
         }
     }
-    let sidecar = super::wide::sidecar_for(&super::wide::Wide::of_data(&data.project), &s);
+    let sidecar = super::wide::sidecar_for(&super::wide::Wide::of_data(&data.project, &data.checks, &data.objects), &s);
     if let Some(w) = &sidecar {
         w.set_header(&mut s);
     }
@@ -596,7 +605,7 @@ pub fn to_ewf(data: &ProjectData, sheets: &[SheetFile], template: &Path, form: &
     // interruption points pair across the sheets once all of them are there
     b.s.reassign_breaks().map_err(|e| format!("Die Verweise zwischen den Blättern liessen sich nicht setzen: {e}"))?;
     b.cabinets(data);
-    b.s.save().map_err(|e| format!("Das EWF-Projekt liess sich nicht speichern: {e}"))?;
+    b.s.save().map_err(|e| format!("Das EWF-Schema liess sich nicht speichern: {e}"))?;
     let sidecar = super::wide::with_plc_data(sidecar, data, &b.placed, &b.s);
     if let Some(w) = &sidecar {
         w.save()?;
@@ -696,4 +705,54 @@ pub fn folder_to_ewf(folder: &mut Folder, template: &Path, form: &Path, target: 
         sheets.push(folder.sheet(id).map_err(|e| format!("Das Blatt {id} liess sich nicht lesen: {e}"))?.clone());
     }
     to_ewf(&folder.data, &sheets, template, form, target)
+}
+
+/// What writing the items of a form did: the session they went into, the ids each item made, in order, and what got
+/// lost.
+pub(super) struct FormItems {
+    pub s: Session,
+    pub made: Vec<Vec<ElementId>>,
+    pub notes: Vec<String>,
+}
+
+/// Writes `items` one by one into page `num` of `s`, a form file being written: lines, shapes and texts as on a sheet,
+/// the fields and logos of the form as such.
+pub(super) fn write_form_items(s: Session, data: &ProjectData, num: i64, items: &[&Item]) -> Result<FormItems, String> {
+    let mut lost = Losses::default();
+    let defs = definitions(&data.symbols, &mut lost);
+    let mut b = Builder {
+        s,
+        register: Register::of(data),
+        defs,
+        links: Vec::new(),
+        lost,
+        elements: 0,
+        devices: 0,
+        used: Default::default(),
+        placed: HashMap::new(),
+        channels: Vec::new(),
+        housings: HashSet::new(),
+    };
+    let sheet = b.s.sheet_id(num).ok_or("Das Formular ist nicht geladen.")?;
+    let mut made = Vec::new();
+    for item in items {
+        let from = b.s.next_id(num);
+        match item {
+            Item::Form { part: None, form: file::FormKind::Field(key), outline: Some(r), look, .. } => {
+                let size = look.as_ref().map(|l| l.size_pt).unwrap_or(9.0);
+                if let (Some(id), Some(l)) = (b.s.add_field(num, key, *r, size), look) {
+                    b.restyle_text(num, sheet, id, l);
+                }
+            }
+            Item::Form { part: None, form: file::FormKind::Logo, outline: Some(r), .. } => {
+                b.s.add_logo(num, *r);
+            }
+            _ => {
+                b.item(num, sheet, item);
+            }
+        }
+        made.push(b.s.added_since(num, from));
+    }
+    let notes = b.lost.0.iter().map(|(what, n)| format!("{n} × {what}")).collect();
+    Ok(FormItems { s: b.s, made, notes })
 }

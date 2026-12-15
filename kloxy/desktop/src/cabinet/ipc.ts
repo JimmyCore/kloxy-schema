@@ -6,7 +6,8 @@ import type { Stamp } from "../project/ipc";
 import type { RowRef } from "../lists/gridLogic";
 
 /** What can be edited in a column of a list (as `kxdocs::lists::ListField`): a field on the sheet, a value of the
- *  cable's own record or the core of a connection (both kloxy projects). */
+ *  cable's own record or the core of a connection (both kloxy projects), a value of a project article or data point of
+ *  the project file. */
 export type ListField =
   | "typ"
   | "bezeichnung"
@@ -21,7 +22,20 @@ export type ListField =
   | "cable_length"
   | "cable_laying"
   | "cable_purpose"
-  | "core";
+  | "core"
+  | "quantity"
+  | "unit"
+  | "text"
+  | "purpose"
+  | "signal"
+  | "alarm_class"
+  | "bacnet"
+  | "bacnet_instance"
+  | "plant"
+  | "cabinet"
+  | "aggregate"
+  | "function"
+  | "point_code";
 
 /** An evaluation as a table (as `lists::ListData`). */
 export interface ListData {

@@ -1,9 +1,9 @@
 //! Contactor and relay coils with their contact mirror.
 
 use super::draw::{feld, line, pin_r, rect, spec, DURCH, LEER, STRICH, WEISS};
-use kxewf::num::key_nums;
 use kxewf::raw::{Line, Record};
 use kxewf::symwrite::SymbolSpec;
+use kxmodel::num::key_nums;
 
 /// A place in the contact mirror: EWF kind (`L1_0`, `NC_0`, `NO_0`, `NS_0`) and contact numbers.
 #[derive(Clone)]
@@ -15,7 +15,7 @@ const SPIEGEL_Y: f64 = -135.0;
 fn text_obj(head: &str, kind: &str, r: [f64; 4], size: f64, text: Option<&str>) -> Record {
     let mut o = Record::new(format!("Obj {head}"));
     o.lines.push(Line::new("tfont ArialNarrow"));
-    o.lines.push(Line::new(format!("tsize {}", kxewf::num::fmt_num(size))));
+    o.lines.push(Line::new(format!("tsize {}", kxmodel::num::fmt_num(size))));
     o.lines.push(Line::new("tjust 0"));
     o.lines.push(Line::new(format!("kind {kind}")));
     o.lines.push(Line::new(key_nums("rect", &r)));

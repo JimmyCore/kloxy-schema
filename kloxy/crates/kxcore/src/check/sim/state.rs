@@ -24,22 +24,7 @@ impl Workspace {
                 return Ok(p.clone());
             }
         }
-        let view = self.view.page();
-        let single = self.doc.session.as_ref().is_some_and(|s| s.project().is_none());
-        let pot = if single {
-            let s = self.doc.session.as_mut().ok_or("Kein Schema geöffnet.")?;
-            let page = if view != 0 && s.doc(view).is_some() { view } else { s.page_list().first().map(|p| p.0).unwrap_or(0) };
-            let doc = s.doc(page).ok_or("Kein Blatt geöffnet.")?;
-            let g = kxewf::session::nets::page_graph(doc);
-            let mut p = Potentials::default();
-            for k in 0..g.nets.len() {
-                p.of_net.insert((page, k), k);
-            }
-            p.graphs.insert(page, Arc::new(g));
-            Arc::new(p)
-        } else {
-            self.doc.potentials()?
-        };
+        let pot = self.doc.potentials()?;
         self.doc.chk.sim.pot = Some((self.doc.gen, pot.clone()));
         Ok(pot)
     }

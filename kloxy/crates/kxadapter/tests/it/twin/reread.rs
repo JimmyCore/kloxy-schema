@@ -49,7 +49,7 @@ fn same_as_ewf(t: &mut Twin, ewf: &Path) {
     for n in s.page_nums() {
         s.ensure_loaded(n).unwrap();
     }
-    s.apply_lock_keys(&kxsdk::editing::locks::load_from(&s).pages);
+    s.apply_lock_keys(&kxadapter::ewf::companions::load_locks(&s).pages);
     // what only kloxy keeps is no difference here
     let left: Vec<_> = differences(&mut t.project, &mut s, &t.link.ids).into_iter().filter(|d| d.kind != kxsdk::sync::DifferenceKind::Attribute).collect();
     assert!(left.is_empty(), "{}", left.iter().map(|d| d.to_string()).collect::<Vec<_>>().join("\n"));
@@ -278,7 +278,7 @@ fn a_lock_set_on_the_ewf_project_is_taken_over_and_one_the_twin_set_goes_back() 
         let (sheet, id, _) = motor_of(&mut s, PAGE);
         s.apply(&Edit::SetLock { sheet, ids: vec![id], on: true }).unwrap();
         s.save().unwrap();
-        kxsdk::editing::locks::save_from(&s).unwrap();
+        kxadapter::ewf::companions::save_locks(&s).unwrap();
     }
     let mut t = open_twin(p.path(), None).unwrap();
     assert_eq!(t.state, TwinState::ChangedOutside, "the lock file counts as a change of the EWF project");

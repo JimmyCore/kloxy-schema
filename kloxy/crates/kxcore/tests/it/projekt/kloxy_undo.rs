@@ -1,6 +1,5 @@
 //! A change of the project file made while a kloxy schematic is open is one undo step of that schematic.
 
-use kxcore::{exec, Workspace};
 use kxproject::addressbook::BookCompany;
 use kxproject::{Company, PartyRole, Project};
 
@@ -14,12 +13,7 @@ fn a_party_added_on_a_kloxy_schematic_is_undone_and_done_again_with_it() {
     let p = kxtest::Projekt::mehrzweckhalle("kxs-project-undo");
     let firma = p.firma();
     let _here = kxcore::projdata::CompanyDirHere::enter(&firma);
-    let mut ewf = Workspace::open(p.path());
-    assert!(exec(&mut ewf, "file.tokloxy").ok);
-    drop(ewf);
-
-    let mut w = Workspace::open(&p.path().with_extension("kxs"));
-    assert!(w.doc.kloxy.is_some() && w.doc.session.is_none(), "{:?}", w.doc.error);
+    let mut w = super::kxs_of(p.path());
     let made = w.project_create();
     assert!(made.ok, "{}", made.message);
     let file = p.path().with_extension("kxp");

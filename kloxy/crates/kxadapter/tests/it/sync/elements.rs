@@ -2,7 +2,7 @@
 //! other after the sync, in both directions.
 
 use super::rig::{bytes, Rig, PAGE};
-use kxmodel::edit::{Edit, Figure, Fill, Look, Rgb, Store, Stroke, Wires};
+use kxmodel::edit::{Edit, Figure, Fill, Look, Rgb, Store, Stroke, Symbol, Wires};
 use kxmodel::{Class, ElementId, SheetId, P};
 use kxsdk::sync::SyncStore;
 
@@ -102,6 +102,42 @@ fn moved_elements_move_in_the_ewf_original() {
 #[test]
 fn moved_elements_move_in_the_kloxy_copy() {
     moved_elements(Rig::down("move-down"));
+}
+
+/// Graphics are placed, moved, turned, drawn again with another symbol and deleted.
+fn graphics<S: SyncStore, T: SyncStore>(mut r: Rig<S, T>) {
+    use crate::ewf::graphics::drawing;
+    use kxmodel::edit::{Splice, Turn};
+    let sheet = r.sheet(PAGE);
+    let (frame, small) = (drawing("FXG001", 50.0, 30.0), drawing("FXG002", 20.0, 20.0));
+    r.know(&frame);
+    r.know(&small);
+    let (a, b, c) = (spot(&mut r, 0.0, 0.0), spot(&mut r, 80.0, 0.0), spot(&mut r, 0.0, 60.0));
+    let place = |symbol: &Symbol, at: P, turn: Vec<Turn>| Edit::Place { sheet, symbol: symbol.clone(), at, tag: None, turn, splice: Splice::default() };
+    let first = r.step(place(&frame, a, vec![]));
+    let second = r.step(place(&frame, b, vec![Turn::MirrorX, Turn::Left]));
+    let third = r.step(place(&small, c, vec![Turn::Half]));
+    let report = r.sync();
+    assert!(report.counts.created >= 3, "{:?}", report.counts);
+    r.step(Edit::Move { sheet, ids: vec![first[0], third[0]], by: [10.0, 20.0], wires: Wires::Stay });
+    r.step(Edit::Turn { sheet, ids: vec![second[0]], turn: Turn::MirrorY });
+    r.step(Edit::Turn { sheet, ids: vec![third[0]], turn: Turn::Left });
+    let report = r.sync();
+    assert!(report.counts.moved >= 1 && report.counts.turned >= 1, "{:?}", report.counts);
+    r.step(Edit::Delete { sheet, ids: vec![first[0], second[0]] });
+    let report = r.sync();
+    assert!(report.counts.deleted >= 1, "{:?}", report.counts);
+    assert_eq!(Store::sheet(&r.t, r.map.sheet(sheet).unwrap().target).unwrap().graphics.len(), 1);
+}
+
+#[test]
+fn graphics_are_placed_moved_turned_and_deleted_in_the_ewf_original() {
+    graphics(Rig::up("graphic-up"));
+}
+
+#[test]
+fn graphics_are_placed_moved_turned_and_deleted_in_the_kloxy_copy() {
+    graphics(Rig::down("graphic-down"));
 }
 
 /// What an element says and how it looks changes; the drawing order too; a figure whose size changes is made again.

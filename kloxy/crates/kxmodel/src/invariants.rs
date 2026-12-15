@@ -32,6 +32,7 @@ pub fn check(m: &Sheet) -> Result<(), String> {
         match what {
             What::Wire(i) => back(m.wires.get(*i).map(|x| x.id), "wires")?,
             What::Line(i) | What::Shape(i) => back(m.shapes.get(*i).map(|x| x.id), "shapes")?,
+            What::Graphic(i) => back(m.graphics.get(*i).map(|x| x.id), "graphics")?,
             What::Junction(i) => back(m.junctions.get(*i).map(|x| x.id), "junctions")?,
             What::Text(i) => back(m.texts.get(*i).map(|x| x.id), "texts")?,
             What::Loose(i) => back(m.loose_texts.get(*i).map(|x| x.id), "loose_texts")?,
@@ -57,6 +58,7 @@ pub fn check(m: &Sheet) -> Result<(), String> {
         Ok(())
     };
     listed("wire", m.wires.iter().enumerate().map(|(i, x)| (x.id, What::Wire(i))).collect())?;
+    listed("graphic", m.graphics.iter().enumerate().map(|(i, x)| (x.id, What::Graphic(i))).collect())?;
     listed("junction", m.junctions.iter().enumerate().map(|(i, x)| (x.id, What::Junction(i))).collect())?;
     listed("text", m.texts.iter().enumerate().map(|(i, x)| (x.id, What::Text(i))).collect())?;
     listed("loose text", m.loose_texts.iter().enumerate().map(|(i, x)| (x.id, What::Loose(i))).collect())?;

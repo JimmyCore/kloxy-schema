@@ -46,8 +46,12 @@ pub struct PlantRow {
     pub scopes: Vec<ScopeIn>,
     /// devices where another party takes a part of the work
     pub devices: Vec<DeviceScopesIn>,
-    /// the tags of the open schematic's devices of this plant (`M1`), sorted
+    /// the tags of the open schematic's devices of this plant (`M1`), sorted; none for a plant of another schematic
     pub device_tags: Vec<String>,
+    /// the schematic that draws it, or «ganzes Projekt»
+    pub schematic: String,
+    /// a plant of the open schematic or of the whole project
+    pub here: bool,
 }
 
 /// A part of the work and the party that takes it.
@@ -171,10 +175,13 @@ impl Workspace {
             })
             .collect();
         let devices = self.doc.book().map(|b| b.devices()).unwrap_or_default();
+        let open = self.doc.project.as_ref().map(|l| l.schematic);
         let plants = o
             .plants
             .iter()
             .map(|(id, x)| PlantRow {
+                schematic: p.schematic_name(x.schematic),
+                here: x.belongs_to(open),
                 id: id.into(),
                 code: x.code.clone(),
                 name: x.name.clone(),
@@ -185,7 +192,7 @@ impl Workspace {
                 serves: x.serves.iter().map(|s| ObjectId::from(*s)).collect(),
                 scopes: scopes_out(&x.scopes),
                 devices: x.devices.iter().map(|d| DeviceScopesIn { tag: d.tag.clone(), scopes: scopes_out(&d.scopes) }).collect(),
-                device_tags: tags_of(&devices, &x.code),
+                device_tags: if x.belongs_to(open) { tags_of(&devices, &x.code) } else { Vec::new() },
             })
             .collect();
         let trades = o.trades.iter().map(|(id, _)| (ObjectId::from(id), p.label(id.into()).trim().to_string())).collect();
@@ -267,10 +274,12 @@ impl Workspace {
 
     /// Adds a plant (`id` none) or changes one; one undo step.
     pub fn project_plant_set(&mut self, id: Option<ObjectId>, x: PlantIn) -> CommandOut {
+        let open = self.doc.project.as_ref().map(|l| l.schematic);
         self.project_change(|p| {
+            // a new plant is the open schematic's, or of the whole project when codes are unique in it
             let mut plant = match id {
                 Some(id) => p.objects().plants.get(plant_id(id)?).cloned().ok_or("Diese Anlage gibt es nicht mehr.")?,
-                None => Plant::default(),
+                None => Plant { schematic: p.plant_home(open), ..Plant::default() },
             };
             plant.code = x.code.trim().trim_start_matches('=').to_string();
             plant.name = x.name.trim().to_string();
@@ -308,7 +317,7 @@ fn tags_of(devices: &kxmodel::Devices, code: &str) -> Vec<String> {
     }
     let mut tags: Vec<String> =
         devices.devices().iter().filter(|d| d.plant.trim().trim_start_matches('=') == code && !d.tag.trim().is_empty()).map(|d| d.tag.trim().trim_start_matches('-').to_string()).collect();
-    tags.sort_by_key(|t| kxewf::session::listrows::natural_key(t));
+    tags.sort_by_key(|t| kxmodel::words::natural_key(t));
     tags.dedup();
     tags
 }

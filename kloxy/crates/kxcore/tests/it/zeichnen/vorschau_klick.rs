@@ -111,9 +111,10 @@ fn tief_line_preview_equals_click() {
                 continue;
             }
             checked += 1;
-            let doc = w.doc.session.as_ref().unwrap().doc(PAGE).unwrap();
-            let mut new_l: Vec<[i64; 4]> = doc.objects[n0..].iter().filter(|o| o.raw_kind() == "Line").filter_map(|o| o.raw_nums("line").map(|v| rnd(&[v[0], v[1], v[2], v[3]]))).collect();
-            let mut new_d: Vec<[i64; 4]> = doc.objects[n0..].iter().filter(|o| o.raw_kind() == "Point").filter_map(|o| o.raw_nums("pt").map(|v| rnd(&[v[0], v[1], v[0], v[1]]))).collect();
+            let m = w.doc.model(PAGE).unwrap();
+            let new_ids = m.order[n0..].to_vec();
+            let mut new_l: Vec<[i64; 4]> = new_ids.iter().filter_map(|id| m.line_ends(*id)).map(|(a, b)| rnd(&[a[0], a[1], b[0], b[1]])).collect();
+            let mut new_d: Vec<[i64; 4]> = m.junctions.iter().filter(|j| new_ids.contains(&j.id)).map(|j| rnd(&[j.at[0], j.at[1], j.at[0], j.at[1]])).collect();
             let mut want_l: Vec<[i64; 4]> = preview.iter().map(rnd).collect();
             let mut want_d: Vec<[i64; 4]> = dots.iter().map(|p| rnd(&[p[0], p[1], p[0], p[1]])).collect();
             new_l.sort();

@@ -146,7 +146,7 @@ export function ListsTab() {
     const value = edit.value;
     setEdit(null);
     if (value === data.rows[edit.row][edit.col] && rows.length === 1) return;
-    const cells = rows.map((i) => ({ field, syms: data.refs[i].syms, tag: data.refs[i].tag, wires: data.refs[i].wires, page: data.refs[i].page, value }));
+    const cells = rows.map((i) => ({ field, syms: data.refs[i].syms, tag: data.refs[i].tag, wires: data.refs[i].wires, objects: data.refs[i].objects, page: data.refs[i].page, value }));
     void act(async () => {
       const r = await proj.listSetCells(cells, false);
       if (r.refused.length) throw new Error(r.refused[0].reason);
@@ -325,7 +325,7 @@ function SheetsTable({ ov, busy, rebuild }: { ov: ListOverview | null; busy: boo
           <th style={{ width: 180 }}>Liste</th>
           <th style={{ width: 120 }}>
             Zeilen
-            <button type="button" className="sg-btn lt-th-btn" disabled={busy} title="Zeilen aller Listenblätter dem Projekt folgen lassen" onClick={rebuild}>Aufbauen</button>
+            <button type="button" className="sg-btn lt-th-btn" disabled={busy} title="Zeilen aller Listenblätter dem Schema folgen lassen" onClick={rebuild}>Aufbauen</button>
           </th>
         </tr>
       </thead>

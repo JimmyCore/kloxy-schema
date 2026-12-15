@@ -5,6 +5,8 @@
 //! - `devices.jsonl`, `cables.jsonl`, `placements.jsonl`, `potentials.jsonl`, `symbols.jsonl`, `forms.jsonl`: one
 //!   object per line, sorted by id (symbols and forms by name)
 //! - `plant.json` (only when there is one): the plant model, the aggregates and the records of the principle diagram
+//! - `objects.kxp` (only when there is one): project articles and data points of a schematic without a project, as a
+//!   project file
 //! - `sheets/<number>.jsonl`: the head of the sheet in the first line, then one element per line, sorted by id
 //!
 //! Keys are English and carry their unit (`width_pt`, `cross_section_mm2`). Points are `[x, y]` in pt, y up. Colours
@@ -57,6 +59,10 @@ pub struct ProjectFile {
     /// free field of the forms; none = the project has not set any yet
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub attributes: Option<Vec<AttributeRec>>,
+    /// the project values the schematic last received from the project file it belongs to, to tell its own changes from
+    /// the project's; none = it never received any
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub received: Option<ReceivedRec>,
     /// the logo the logo places of the forms show; none = they show none
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub logo: Option<LogoRec>,
@@ -71,6 +77,12 @@ pub struct ProjectFile {
     /// none = no cabinet view
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cabinets: Option<kxmodel::Cabinets>,
+    /// what an EWF project keeps in the header of its main file; none while the project has no header to take it from
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub header: Option<ProjectHeader>,
+    /// the values of the project's own settings, by key (the layer between the company's settings and the sheet)
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub settings: std::collections::BTreeMap<String, serde_json::Value>,
 }
 
 /// The logo of the project. Bytes are written one character per byte.
@@ -113,6 +125,35 @@ pub struct AttributeRec {
     pub field: Option<FieldRec>,
 }
 
+/// What a schematic received from its project: the state of the project and the values it showed then.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ReceivedRec {
+    /// the state of the project the values came from
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub stamp: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub values: Vec<ReceivedValue>,
+}
+
+/// One value of the project a schematic received.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ReceivedValue {
+    pub fact: ReceivedFact,
+    pub value: String,
+}
+
+/// What a received value is a value of; the string is the label of the attribute or the code of the plant or place.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ReceivedFact {
+    Attribute(String),
+    PlantName(String),
+    PlantFunction(String),
+    PlaceWithin(String),
+}
+
 /// A free field of the forms: its place (x, y, width, height) and the label next to it.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -146,6 +187,33 @@ impl TagRule {
     fn is_default(&self) -> bool {
         *self == TagRule::default()
     }
+}
+
+/// The settings of the project that an EWF project keeps in the header of its main file: the standard it follows, the kind
+/// of numbering of the tags, the highest sheet number and the view options.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ProjectHeader {
+    /// the standard the project follows, as the title block shows it (`DIN 40719-2`)
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub norm: String,
+    /// the numbering kind of the tags and what goes with it (`knn_pre_upr_din`); the first part is the path rule when this
+    /// project has one
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub tag_format: String,
+    /// the highest sheet number; 0 = not set
+    #[serde(default, skip_serializing_if = "no_pages")]
+    pub max_pages: u32,
+    /// the view options that are on (`snap`, `grid` …)
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub options: Vec<String>,
+    /// what the view hides
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub hide: String,
+}
+
+fn no_pages(n: &u32) -> bool {
+    *n == 0
 }
 
 /// How tagging by path names the devices.
@@ -842,6 +910,26 @@ pub enum Item {
         #[serde(default, skip_serializing_if = "is_false")]
         user_lock: bool,
     },
+    /// a placed symbol that is no device: a drawing from the library without tag, pins or register entry
+    Graphic {
+        id: u32,
+        /// name of the symbol (`symbols.jsonl`)
+        symbol: String,
+        /// insertion point
+        at: P,
+        /// quarter turns counter-clockwise from the symbol as defined, after mirroring left and right
+        #[serde(default, skip_serializing_if = "is_zero")]
+        turn: u8,
+        /// the symbol mirrored left and right before it is turned
+        #[serde(default, skip_serializing_if = "is_false")]
+        mirror: bool,
+        /// outline of the drawing as it stands
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        frame: Option<Rect>,
+        /// locked by the user (`Edit::SetLock`)
+        #[serde(default, skip_serializing_if = "is_false")]
+        user_lock: bool,
+    },
     /// a placed symbol with its parts
     Device(Device),
     /// a text of a device outside its group
@@ -861,7 +949,8 @@ pub enum Item {
         #[serde(default, skip_serializing_if = "is_false")]
         user_lock: bool,
     },
-    /// a part of the form (frame, title block)
+    /// a part of the form (frame, title block). Without `part` it belongs to the sheet itself: a field or logo of a
+    /// form being edited, free like the other parts and drawn from `outline` and `look`.
     Form {
         id: u32,
         form: FormKind,
@@ -872,6 +961,9 @@ pub enum Item {
         text: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         outline: Option<Rect>,
+        /// how a field of a form being edited sets its text
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        look: Option<TextLook>,
     },
     /// a list or work field
     Table {
@@ -893,6 +985,15 @@ pub enum Item {
 }
 
 impl Item {
+    /// The symbol a device or a graphic is drawn from.
+    pub fn symbol_name(&self) -> Option<&str> {
+        match self {
+            Item::Device(d) => Some(&d.symbol),
+            Item::Graphic { symbol, .. } => Some(symbol),
+            _ => None,
+        }
+    }
+
     pub fn id(&self) -> u32 {
         match self {
             Item::Wire { id, .. }
@@ -900,6 +1001,7 @@ impl Item {
             | Item::Junction { id, .. }
             | Item::Text { id, .. }
             | Item::Shape { id, .. }
+            | Item::Graphic { id, .. }
             | Item::DeviceText { id, .. }
             | Item::Form { id, .. }
             | Item::Table { id, .. }
@@ -1082,4 +1184,9 @@ pub struct ProjectData {
     /// the aggregates of the plant and the records of the principle diagram (`plant.json`; a project without
     /// them has no file)
     pub plant: kxmodel::PlantModel,
+    /// the runs of the check pipeline (`checks.json`; a project without runs has no file)
+    pub checks: kxmodel::pipeline::CheckHistory,
+    /// the project articles and data points of a schematic that belongs to no project, as the text of a project file
+    /// (`objects.kxp`; empty: no file)
+    pub objects: String,
 }

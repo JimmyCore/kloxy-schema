@@ -92,9 +92,8 @@ impl Workspace {
         // the checker without AI: check the project for consistency
         if agent.builtin.as_deref() == Some("check") {
             // an EWF project is checked against its project database too; a kloxy project has its connections
-            let checked = match (self.doc.session.as_ref(), self.doc.kloxy.is_some()) {
-                (Some(ms), _) if ms.project().is_some() => Some((ms.page_list().len(), ms.check())),
-                (None, true) => {
+            let checked = match self.doc.kloxy.is_some() {
+                true => {
                     let mut found: Vec<String> = self.doc.gate(None).findings.into_iter().collect();
                     found.sort();
                     Some((self.doc.page_nums().len(), found))
@@ -103,7 +102,7 @@ impl Workspace {
             };
             let s = &mut self.ai.sessions[i];
             match checked {
-                None => s.push(Who::System, "Kein Projekt geöffnet. Der Prüfer arbeitet auf Projekten.", vec![]),
+                None => s.push(Who::System, "Kein Schema geöffnet. Der Prüfer arbeitet auf einem Schema.", vec![]),
                 Some((pages, findings)) => {
                     if findings.is_empty() {
                         s.push(Who::Agent, format!("{pages} Blätter geprüft. Keine Auffälligkeiten."), vec![]);
@@ -140,7 +139,7 @@ impl Workspace {
         let page = self.ai.sessions[i].ctx_page;
         // handles of selected devices help the agent to name them
         let sel = self.sel_ids();
-        let handles: Vec<u64> = self.doc.model(page).map(|m| m.devices.iter().filter(|d| sel.contains(&d.id)).map(|d| kxewf::model::handle(d.id)).collect()).unwrap_or_default();
+        let handles: Vec<u64> = self.doc.model(page).map(|m| m.devices.iter().filter(|d| sel.contains(&d.id)).map(|d| kxmodel::handle(d.id)).collect()).unwrap_or_default();
         let mut ctx = if resumed {
             "[System] kloxy.ai wurde neu gestartet. Ein Vorschlag von vorher ist nicht mehr im Blatt; lies das Blatt neu, bevor du weiterarbeitest.\n".to_string()
         } else {
@@ -529,7 +528,7 @@ impl Workspace {
         match s.mode {
             Mode::Plan => true,
             Mode::Ask => false,
-            Mode::Approve | Mode::Auto => crate::base::settings::with(|x| x.tasks.plan_multi) && kxagents::plan::pages_named(&s.plan_pages) > 1,
+            Mode::Approve | Mode::Auto => crate::base::settings::TASKS_PLAN_MULTI.value() && kxagents::plan::pages_named(&s.plan_pages) > 1,
         }
     }
 
@@ -548,7 +547,7 @@ impl Workspace {
             let note = self.gate_note(i);
             self.ai.sessions[i].push(Who::System, note, vec![]);
             // automatic mode: accept at once when the gate passes (one undo step as by hand)
-            let auto = self.ai.sessions[i].mode == Mode::Auto && crate::base::settings::with(|x| x.tasks.allow_auto);
+            let auto = self.ai.sessions[i].mode == Mode::Auto && crate::base::settings::TASKS_ALLOW_AUTO.value();
             if auto && self.gate_state().is_ok() {
                 match self.accept_proposal() {
                     Ok(m) => self.ai.sessions[i].push(Who::System, format!("Automatisch übernommen: {m}"), vec![]),

@@ -5,7 +5,7 @@
 use crate::commands::CommandOut;
 use crate::out::{no, out};
 use crate::workspace::Workspace;
-use kxewf::draw::Prim;
+use kxmodel::draw::Prim;
 use kxmodel::edit::EditError;
 use kxsdk::geom::{dist, foot, prim_bbox, same};
 use kxsdk::wiring::autoconnect::propose_links_with;

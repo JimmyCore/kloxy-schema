@@ -5,7 +5,7 @@
 
 use crate::draw::tools::{InputEv, InputOut, Tool};
 use crate::workspace::Workspace;
-use kxewf::draw::P;
+use kxmodel::P;
 use kxsdk::editing::array::array_plan;
 
 /// A running array.
@@ -28,7 +28,7 @@ impl Workspace {
         let Ok((page, clip)) = self.clip_of_selection() else { return Err("Reihe: zuerst Geräte oder Leitungen auswählen.".into()) };
         self.tool.cancel();
         self.tool.tool = Tool::Array;
-        self.tool.array = Some(ArrayState { page, bbox: clip.bbox(), typed: String::new(), last: None, hover: [0.0, 0.0], free: false });
+        self.tool.array = Some(ArrayState { page, bbox: clip.bbox, typed: String::new(), last: None, hover: [0.0, 0.0], free: false });
         Ok("REIHE Zeiger vom Objekt wegziehen, Zahl tippen = Anzahl, Umschalt = Abstand frei, Klick oder Enter fügt ein, Esc".into())
     }
 
@@ -108,7 +108,7 @@ impl Workspace {
             out.array = Some((step, n));
             if ev.kind == "move" {
                 let len = (step[0] * step[0] + step[1] * step[1]).sqrt();
-                self.set_message(format!("{n} × {}{}", kxewf::num::fmt_num(len), if a.typed.is_empty() { "" } else { " (getippt)" }));
+                self.set_message(format!("{n} × {}{}", kxmodel::num::fmt_num(len), if a.typed.is_empty() { "" } else { " (getippt)" }));
             }
         }
         out.page = a.page;

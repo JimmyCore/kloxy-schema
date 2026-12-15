@@ -7,8 +7,8 @@ publish.workspace = true
 
 [dependencies]
 kxmodel = { path = "../kxmodel" }
+kxprint = { path = "../kxprint" }
 pdf-writer = "0.12"
-png = "0.17"
 miniz_oxide = "0.8"
 # SVG-Zeichnungen in den Symbol-Editor (drawimport)
 roxmltree = "0.20"

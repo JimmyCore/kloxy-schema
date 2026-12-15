@@ -10,9 +10,9 @@
 use crate::draw::snap::SnapKind;
 use crate::draw::tools::{InputEv, InputOut};
 use crate::workspace::{Document, Workspace};
-use kxewf::draw::P;
 use kxmodel::graph::PageGraph;
 use kxmodel::wireplan::plan_wires_on;
+use kxmodel::P;
 use kxsdk::geom::device_frames;
 use kxsdk::wiring::linemode::{self, LineMode};
 
@@ -148,13 +148,10 @@ impl Workspace {
 }
 
 impl Document {
-    /// Wires, junctions and pins of page `page` without the nets, on either store.
+    /// Wires, junctions and pins of page `page` without the nets.
     pub(crate) fn wire_geometry(&self, page: i64) -> Option<PageGraph> {
-        match (&self.session, &self.kloxy) {
-            (Some(s), _) => s.doc(page).map(kxewf::session::nets::wire_geometry),
-            (None, Some(k)) => k.wire_geometry(k.sheet_numbered(page)?),
-            _ => None,
-        }
+        let k = self.kloxy.as_ref()?;
+        k.wire_geometry(k.sheet_numbered(page)?)
     }
 
     /// Wire to continue when a wire starts at `p`: the wire that ends there (`End`) or on which
@@ -233,7 +230,7 @@ impl Workspace {
                             let n = path.len();
                             if n >= 2 {
                                 let (len, ang) = linemode::length_angle(path[n - 2], path[n - 1]);
-                                format!("{} pt, {}°", kxewf::num::fmt_num((len * 10.0).round() / 10.0), kxewf::num::fmt_num((ang * 10.0).round() / 10.0))
+                                format!("{} pt, {}°", kxmodel::num::fmt_num((len * 10.0).round() / 10.0), kxmodel::num::fmt_num((ang * 10.0).round() / 10.0))
                             } else {
                                 String::new()
                             }

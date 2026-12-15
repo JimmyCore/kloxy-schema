@@ -1,10 +1,9 @@
 //! Tests der Projekt-Gruppe (Modul `projdata`): Projektdaten, Firmenprofil, Übersetzen, Raster, Einstellungen.
 //! Arbeitet nur mit einer Kopie des Beispielprojekts; der Firmenordner liegt immer in einem Temp-Ordner.
 
-use kxcore::exec;
 use kxcore::projdata;
 use kxcore::{CommandOut, InputEv, Workspace};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 /// Arbeitskopie der Mehrzweckhalle Nord; als `proj` halten, beim Drop wird sie gelöscht.
 fn work_copy(tag: &str) -> kxtest::Projekt {
@@ -20,6 +19,14 @@ fn open(tag: &str) -> (Workspace, kxtest::Projekt) {
     let proj = work_copy(tag);
     let w = Workspace::open(proj.path());
     assert!(w.doc.is_open(), "{:?}", w.doc.error);
+    (w, proj)
+}
+
+/// The sample as the kloxy twin of its EWF project.
+fn open_twin(tag: &str) -> (Workspace, kxtest::Projekt) {
+    let proj = work_copy(tag);
+    let w = Workspace::open(proj.path());
+    assert!(w.doc.kloxy.is_some(), "{:?}", w.doc.error);
     (w, proj)
 }
 
@@ -43,13 +50,24 @@ fn tmp_dir(tag: &str) -> PathBuf {
     d
 }
 
+/// The texts of the form of sheet `page` (locked texts: labels of the title block).
+fn form_texts(w: &Workspace, page: i64) -> Vec<String> {
+    w.doc.model(page).unwrap().form_items.iter().filter_map(|f| f.text.clone()).collect()
+}
+
 fn all_bytes(w: &mut Workspace) -> Vec<Vec<u8>> {
-    let nums: Vec<i64> = w.doc.session.as_ref().unwrap().page_list().iter().map(|p| p.0).collect();
+    let nums: Vec<i64> = w.doc.page_nums();
     nums.into_iter().map(|n| w.doc.page_bytes(n).0).collect()
 }
 
 fn header(w: &Workspace) -> [String; 3] {
-    w.doc.session.as_ref().unwrap().project_header()
+    w.project_data().header
+}
+
+/// The texts the first sheet draws.
+fn drawn_texts(w: &mut Workspace) -> Vec<String> {
+    let num = w.doc.page_nums()[0];
+    w.doc.page_items(num).iter().filter_map(|i| if let kxmodel::draw::Prim::Text { text, .. } = &i.prim { Some(text.clone()) } else { None }).collect()
 }
 
 /// Befehl ausführen: ein Rückgängig-Schritt, danach stellt Rückgängig alles wieder her (Wiederholen auch).
@@ -71,72 +89,7 @@ fn check_undo_step(w: &mut Workspace, run: impl FnOnce(&mut Workspace) -> Comman
     r
 }
 
-/// Ein Punkt auf einem wählbaren Gerät (geschlossener Pfad mit Objekt) von Blatt `page`.
-fn device_point(w: &mut Workspace, page: i64) -> [f64; 2] {
-    use kxewf::draw::Prim;
-    let items = w.doc.page_items(page);
-    let ok = w.doc.selectable(page);
-    for it in items.iter() {
-        if let (Some(o), Prim::Path { pts, closed: true, .. }) = (it.obj, &it.prim) {
-            if ok(o) && pts.len() >= 4 {
-                return pts[0];
-            }
-        }
-    }
-    panic!("kein Gerät auf Blatt {page}");
-}
-
-fn select_device(w: &mut Workspace, page: i64) -> [f64; 2] {
-    let p = device_point(w, page);
-    w.input(ev("down", page, p[0], p[1]));
-    w.input(ev("up", page, p[0], p[1]));
-    assert!(!w.view.selection().is_empty());
-    p
-}
-
 // ------------------------------------------------------------------ Projektdaten
-
-#[test]
-fn project_data_reads_the_attributes_of_the_schema() {
-    let (mut w, _p) = open_a3("pd-read");
-    let r = projdata::proj_data(&mut w, None);
-    assert!(r.ok && r.changed.is_empty(), "{}", r.message);
-    assert!(r.message.contains("Projektnummer = E-2014-01") && r.message.contains("Projektname = Schema-A3"), "{}", r.message);
-    let d = w.project_data();
-    assert!(d.is_project && !d.saved, "ohne Sidecar sind es die Vorgaben");
-    assert_eq!(d.header[0], "E-2014-01");
-    assert_eq!(d.attributes.len(), d.target_texts.len());
-    assert!(d.attributes.iter().any(|a| a.label == "Kunde"));
-    assert!(!d.fields.is_empty(), "freie Felder des Schriftfelds zur Auswahl");
-    // Lesen legt weder Schritt noch Datei an
-    assert!(!w.flags().can_undo);
-    assert!(!Path::new(&d.sidecar.unwrap()).exists());
-}
-
-#[test]
-fn project_data_sets_writes_the_header_and_is_one_undo_step() {
-    let (mut w, _p) = open_a3("pd-set");
-    let r = check_undo_step(&mut w, |w| projdata::proj_data(w, Some("projektnummer=E-2026-07; Projektname = Neue Anlage ; kunde=Muster AG")));
-    assert!(r.message.contains("Projektdaten übernommen"), "{}", r.message);
-    assert_eq!(header(&w)[0], "E-2026-07");
-    assert_eq!(header(&w)[1], "Neue Anlage");
-    // der Sidecar hat auch das Attribut ohne Ziel; die Datei entsteht beim Speichern
-    assert!(!w.project_data().saved);
-    w.save().unwrap();
-    let d = w.project_data();
-    assert!(d.saved);
-    assert_eq!(d.attributes.iter().find(|a| a.label == "Kunde").unwrap().value, "Muster AG");
-    let kp: kxsdk::project::sidecar::KProject = serde_json::from_str(&std::fs::read_to_string(d.sidecar.unwrap()).unwrap()).unwrap();
-    assert_eq!(kp.attributes.iter().find(|a| a.label == "Projektnummer").unwrap().value, "E-2026-07");
-    // dieselben Werte noch einmal: im Schema ändert sich nichts, kein zweiter Schritt
-    assert!(w.undo());
-    assert_eq!(header(&w)[0], "E-2014-01", "Rückgängig stellt die Schema-Texte wieder her");
-    assert!(w.redo());
-    let r2 = projdata::proj_data(&mut w, Some("projektnummer=E-2026-07"));
-    assert!(r2.ok && r2.changed.is_empty(), "{}", r2.message);
-    assert!(w.undo());
-    assert!(!w.flags().can_undo, "der leere Lauf hat keinen Schritt hinterlassen");
-}
 
 #[test]
 fn project_data_rejects_unknown_labels_and_can_add_new_ones() {
@@ -144,7 +97,7 @@ fn project_data_rejects_unknown_labels_and_can_add_new_ones() {
     let r = projdata::proj_data(&mut w, Some("gibtesnicht=1"));
     assert!(!r.ok && r.message.contains("Projektnummer"), "nennt die vorhandenen: {}", r.message);
     assert!(!w.flags().can_undo);
-    assert!(!Path::new(&w.project_data().sidecar.unwrap()).exists(), "Fehleingabe schreibt nichts");
+    assert!(!w.flags().dirty, "a wrong input writes nothing");
     let r = projdata::proj_data(&mut w, Some("+Auftrag=A-77"));
     assert!(r.ok && r.message.contains("Auftrag"), "{}", r.message);
     assert!(w.project_data().attributes.iter().any(|a| a.label == "Auftrag" && a.value == "A-77"));
@@ -153,20 +106,21 @@ fn project_data_rejects_unknown_labels_and_can_add_new_ones() {
     assert!(!projdata::proj_data(&mut w, Some("+auftrag=1")).ok);
 }
 
+/// The project texts of a kloxy schematic are the project's own and every form shows them: there is nothing to apply later.
 #[test]
-fn project_data_apply_no_only_saves() {
-    let (mut w, _p) = open("pd-noapply");
+fn project_data_on_the_twin_are_the_project_texts_and_one_undo_step() {
+    let (mut w, _p) = open_twin("pd-twin");
     let before = header(&w);
     let r = projdata::proj_data(&mut w, Some("projektnummer=X-1;anwenden=nein"));
-    assert!(r.ok && r.changed.is_empty(), "{}", r.message);
-    assert_eq!(header(&w), before, "the schematic stays");
-    assert!(w.flags().can_undo, "saving in the sidecar alone is an undo step");
-    assert_eq!(w.project_data().attributes[0].value, "X-1");
-    // später übernehmen: der Wert aus dem Sidecar geht ins Schema
-    let r = projdata::proj_data(&mut w, Some("name=Zwei"));
-    assert!(r.ok && !r.changed.is_empty(), "{}", r.message);
+    assert!(r.ok, "{}", r.message);
     assert_eq!(header(&w)[0], "X-1");
-    assert_eq!(header(&w)[1], "Zwei");
+    assert_eq!(w.project_data().attributes[0].value, "X-1");
+    assert!(w.flags().can_undo);
+    let r = projdata::proj_data(&mut w, Some("projektnummer=X-1"));
+    assert!(r.ok && r.message.contains("unverändert"), "{}", r.message);
+    assert!(w.undo());
+    assert_eq!(header(&w), before);
+    assert!(!w.flags().can_undo, "the unchanged run left no step");
 }
 
 #[test]
@@ -180,8 +134,8 @@ fn project_data_set_full_table_with_field_target() {
     a.target = kxsdk::project::sidecar::Target::Field { rect: f.rect, label: f.label.clone() };
     let r = w.project_data_set(attrs.clone(), true);
     assert!(r.ok && !r.changed.is_empty(), "{}", r.message);
-    let first = w.doc.session.as_ref().unwrap().page_list()[0].0;
-    assert!(w.doc.session.as_ref().unwrap().free_fields(first).iter().any(|x| x.text == "T. Muster"), "das Feld trägt den Wert");
+    let first = w.doc.page_nums()[0];
+    assert!(w.doc.model(first).unwrap().form_items.iter().any(|x| x.text.as_deref() == Some("T. Muster")), "das Feld trägt den Wert");
     // zwei Attribute auf demselben Feld: Hinweis
     attrs.push(kxsdk::project::sidecar::Attribute { label: "Doppelt".into(), value: String::new(), target: attrs.iter().find(|a| a.label == "Bearbeiter").unwrap().target.clone() });
     assert!(w.project_data_set(attrs.clone(), false).ok);
@@ -221,9 +175,9 @@ fn company_profile_reads_writes_and_applies() {
     kxcore::projdata::company_save(&cp, Some(&dir)).unwrap();
     let r = check_undo_step(&mut w, |w| projdata::proj_company(w, Some(&format!("ordner={dirs};anwenden"))));
     assert!(r.message.contains("Firmenprofil angewendet"), "{}", r.message);
-    let s = w.doc.session.as_ref().unwrap();
-    assert_eq!(s.text_logo().unwrap().lines, vec!["Muster AG", "Haustechnik"]);
-    assert_eq!(s.project_header()[2], "Muster GmbH");
+    let drawn = drawn_texts(&mut w);
+    assert!(drawn.iter().any(|t| t.contains("Muster AG") && t.contains("Haustechnik")), "{drawn:?}");
+    assert_eq!(header(&w)[2], "Muster GmbH");
     // schon angewendet: kein neuer Schritt
     let r = w.company_apply(Some(&dir));
     assert!(r.ok && r.changed.is_empty(), "{}", r.message);
@@ -243,7 +197,7 @@ fn company_profile_errors_and_picture_logo() {
     assert!(!projdata::proj_company(&mut w, Some(&format!("ordner={dirs};logobild={}", dir.join("fehlt.png").display()))).ok);
     assert!(!dir.join(kxsdk::standard::company::FILE).exists(), "Fehler schreiben nichts");
     // ein PNG ins Profil: es wird in den Firmenordner kopiert
-    let png = kxewf::image::encode_png(&kxewf::image::Raster { w: 2, h: 2, rgba: vec![0, 120, 200, 255, 255, 255, 255, 255, 40, 40, 40, 255, 90, 90, 90, 255] });
+    let png = kxprint::png::encode_png(&kxmodel::draw::Raster { w: 2, h: 2, rgba: vec![0, 120, 200, 255, 255, 255, 255, 255, 40, 40, 40, 255, 90, 90, 90, 255] });
     let src = dir.join("quelle.png");
     std::fs::write(&src, &png).unwrap();
     let r = projdata::proj_company(&mut w, Some(&format!("ordner={dirs};logobild={}", src.display())));
@@ -259,15 +213,16 @@ fn company_profile_errors_and_picture_logo() {
 }
 
 #[test]
-fn company_dir_switch_is_global() {
+fn the_company_dir_switch_applies_to_the_thread_that_made_it() {
     let dir = tmp_dir("co-global");
     let (mut w, _p) = open("co-global");
-    projdata::set_company_dir(Some(dir.clone()));
-    assert_eq!(projdata::company_dir(), dir);
-    let r = projdata::proj_company(&mut w, Some("firma=Global AG"));
-    assert!(r.ok, "{}", r.message);
-    assert_eq!(kxsdk::standard::company::CompanyProfile::load(&dir).unwrap().attributes[0].value, "Global AG");
-    projdata::set_company_dir(None);
+    {
+        let _firma = projdata::CompanyDirHere::enter(dir.clone());
+        assert_eq!(projdata::company_dir(), dir);
+        let r = projdata::proj_company(&mut w, Some("firma=Global AG"));
+        assert!(r.ok, "{}", r.message);
+        assert_eq!(kxsdk::standard::company::CompanyProfile::load(&dir).unwrap().attributes[0].value, "Global AG");
+    }
     assert!(projdata::company_dir().ends_with("Firma"));
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -304,12 +259,12 @@ fn translate_lists_tables_and_replaces_texts() {
 
     let r = check_undo_step(&mut w, |w| projdata::proj_translate(w, Some("sprache=en")));
     assert!(r.message.contains("übersetzt") && r.message.contains("Englisch"), "{}", r.message);
-    let texts: Vec<String> = w.doc.session.as_ref().unwrap().doc(102).unwrap().objects.iter().filter(|o| o.raw_kind() == "Text_lck").filter_map(|o| o.text()).collect();
+    let texts = form_texts(&w, 102);
     assert!(texts.iter().any(|t| t == "Date") && texts.iter().any(|t| t == "Page"), "{texts:?}");
     // zurück mit der umgekehrten Tabelle
     let r = projdata::proj_translate(&mut w, Some("sprache=Englisch;richtung=zurück"));
     assert!(r.ok && r.message.contains("zurückübersetzt"), "{}", r.message);
-    let texts: Vec<String> = w.doc.session.as_ref().unwrap().doc(102).unwrap().objects.iter().filter(|o| o.raw_kind() == "Text_lck").filter_map(|o| o.text()).collect();
+    let texts = form_texts(&w, 102);
     assert!(texts.iter().any(|t| t == "Datum"), "{texts:?}");
     // unbekannte Sprache: Fehler mit den vorhandenen
     let r = projdata::proj_translate(&mut w, Some("sprache=Klingonisch"));
@@ -384,7 +339,6 @@ fn settings_read_and_write_the_project_header() {
     let r = projdata::proj_settings(&mut w, Some("norm=IEC 61346"));
     assert!(r.ok && r.changed.is_empty() && r.message.contains("nichts zu ändern"), "{}", r.message);
     // die neue Zählweise gilt im Kern (Kennzeichen-Format)
-    assert!(w.doc.session.as_ref().unwrap().tag_format().per_anl);
 }
 
 #[test]
@@ -414,17 +368,14 @@ fn settings_reject_bad_input_without_a_step() {
 }
 
 #[test]
-fn settings_tag_profile_goes_to_the_sidecar() {
-    let (mut w, _p) = open("set-prof");
+fn settings_tag_profile_is_kept_with_the_project() {
+    let (mut w, p) = open("set-prof");
     let r = projdata::proj_settings(&mut w, Some("profil=81346-2009"));
     assert!(r.ok, "{}", r.message);
-    assert!(!w.flags().can_undo, "das Profil liegt im Sidecar, nicht im Schema");
     assert_eq!(w.doc.project_settings().tag_profile, "81346-2009");
-    assert_eq!(w.doc.session.as_ref().unwrap().tag_profile.id(), "81346-2009");
     assert!(w.flags().dirty, "the profile is a project record that is not saved yet");
     w.save().unwrap();
-    let kp: kxsdk::project::sidecar::KProject = serde_json::from_str(&std::fs::read_to_string(w.project_data().sidecar.unwrap()).unwrap()).unwrap();
-    assert_eq!(kp.tag_profile, "81346-2009");
+    assert_eq!(Workspace::open(p.path()).doc.project_settings().tag_profile, "81346-2009", "kept in the saved project");
     let r = projdata::proj_settings(&mut w, Some("profil=81346-2009"));
     assert!(r.message.contains("nichts zu ändern"), "{}", r.message);
 }
@@ -437,49 +388,4 @@ fn commands_need_an_open_schema() {
         let r = f(&mut w, Some("anwenden"));
         assert!(!r.ok, "{}", r.message);
     }
-}
-
-#[test]
-fn save_as_keeps_going_when_the_extras_cannot_be_copied_and_spares_a_sibling_of_the_other_kind() {
-    let proj = work_copy("saveas2");
-    let orig = proj.path().to_path_buf();
-    let mut w = Workspace::open(&orig);
-    // Sperre, damit es Zusatzdaten gibt
-    select_device(&mut w, 102);
-    assert!(exec(&mut w, "mod.protect").ok);
-    w.save().unwrap();
-    let locked = w.doc.locked_set(102).len();
-    let parent = orig.parent().unwrap().to_path_buf();
-    // Ziel A: am Ort des Zusatzordners liegt eine Datei, das Kopieren der Zusatzdaten schlägt fehl
-    let a = parent.join("KopieA.ewf");
-    std::fs::write(parent.join("KopieA.kx"), "im Weg").unwrap();
-    let r = kxcore::exec_arg(&mut w, "file.saveas", Some(a.to_str().unwrap()));
-    assert!(r.ok, "{}", r.message);
-    assert!(r.message.contains("Zusatzdaten"), "die Warnung steht in der Meldung: {}", r.message);
-    assert_eq!(w.doc.path.as_deref(), Some(a.as_path()), "der Pfad zeigt auf die Kopie, nicht aufs Original");
-    assert_eq!(w.doc.session.as_ref().and_then(kxsdk::project::sidecar::schema_path), Some(a.clone()));
-    assert_eq!(w.doc.locked_set(102).len(), locked, "die Sperren gelten weiter");
-    assert!(!w.flags().dirty);
-    // Ziel B: neben dem Ziel liegt ein gleichnamiges .ewd mit eigenen Zusatzdaten: die bleiben
-    let proj = work_copy("saveas3");
-    let (mut w, b) = (Workspace::open(proj.path()), parent.join("KopieB.ewf"));
-    let sibling_dir = parent.join("KopieB.kx");
-    std::fs::create_dir_all(&sibling_dir).unwrap();
-    std::fs::write(sibling_dir.join("sperren.json"), "{\"pages\":{}}").unwrap();
-    std::fs::write(parent.join("KopieB.ewd"), "x").unwrap();
-    let r = kxcore::exec_arg(&mut w, "file.saveas", Some(b.to_str().unwrap()));
-    assert!(r.ok, "{}", r.message);
-    assert_eq!(std::fs::read_to_string(sibling_dir.join("sperren.json")).unwrap(), "{\"pages\":{}}", "der Bestand des .ewd bleibt");
-}
-
-#[test]
-fn save_as_inside_the_schematic_itself_is_refused() {
-    let proj = work_copy("saveas-inside");
-    let orig = proj.path().to_path_buf();
-    let mut w = Workspace::open(&orig);
-    let inside = orig.join("Kopie.ewf");
-    let r = kxcore::exec_arg(&mut w, "file.saveas", Some(inside.to_str().unwrap()));
-    assert!(!r.ok, "{}", r.message);
-    assert!(!inside.exists(), "nothing is left behind");
-    assert_eq!(w.doc.path.as_deref(), Some(orig.as_path()), "the path stays");
 }

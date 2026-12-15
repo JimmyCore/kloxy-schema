@@ -7,8 +7,6 @@
 
 use crate::geom::{same, P};
 use crate::wiring::linemode::{route, route_clear, Keep, LineMode};
-use kxewf::session::Session;
-use kxmodel::edit::{Edit, Wires};
 use kxmodel::{ElementId, Sheet};
 use std::cell::RefCell;
 use std::collections::HashSet;
@@ -130,15 +128,6 @@ impl FollowRouter {
         r
     }
 
-    /// Router for the sheet `page` of the session as it is before the move. Without a model nothing is known and the
-    /// wires get the plain L-shape.
-    pub fn of_session(s: &Session, page: i64, moved: &[ElementId], d: P, grid: f64) -> FollowRouter {
-        match s.model(page) {
-            Some(m) => FollowRouter::new(&m, moved, d, grid),
-            None => FollowRouter::new(&Sheet::default(), moved, d, grid),
-        }
-    }
-
     /// The net a wire that starts at `a` (its fixed end, before the move) belongs to.
     fn net_at(&self, a: P) -> Net {
         // a pin without a net (connected to nothing else in the model) says nothing: then the wire end decides
@@ -200,25 +189,6 @@ impl kxmodel::edit::Router for Routing {
     fn follow<'a>(&'a self, sheet: &Sheet, moved: &[ElementId], by: P, grid: f64) -> kxmodel::edit::FollowFn<'a> {
         let router = FollowRouter::new(sheet, moved, by, grid);
         Box::new(move |a, c, axis| router.route(a, c, axis))
-    }
-}
-
-/// Moves `ids` on `page` by `d`; the wires attached to them follow around the other nets. Mouse, menu and AI move
-/// this way; `grid` is the grid the user works in, which may differ from the sheet's.
-/// Exactly `ids` move (a text of a device alone stays a text); a session without a router of its own gets this one for
-/// the move.
-pub fn move_following(s: &mut Session, page: i64, ids: &[ElementId], d: P, grid: f64, auto_dots: bool) {
-    let here: Vec<ElementId> = match s.doc(page) {
-        Some(doc) => ids.iter().copied().filter(|i| doc.obj(*i).is_some()).collect(),
-        None => return,
-    };
-    let plugged = s.router.is_none();
-    if plugged {
-        s.router = Some(std::sync::Arc::new(Routing));
-    }
-    let _ = crate::ops::apply(s, page, |sheet| Edit::MoveParts { sheet, ids: here, by: d, wires: Wires::FollowOn { grid, dots: auto_dots } });
-    if plugged {
-        s.router = None;
     }
 }
 

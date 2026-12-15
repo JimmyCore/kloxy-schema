@@ -1,8 +1,8 @@
 //! Snap candidates of a page: connections, wire ends, junctions and wire pieces in a bucket grid, built once per
 //! page and revision from the model. Pure geometry; the snap rules (magnet, track) are in the parent module.
 
-use kxewf::draw::P;
 use kxmodel::Grid;
+use kxmodel::P;
 
 /// Precision in page units with which a point lies "on a wire".
 const ON_EPS: f64 = 0.06;
@@ -37,12 +37,6 @@ pub(crate) struct SnapIndex {
 }
 
 impl SnapIndex {
-    /// Builds the index from the objects of the page, without cache (tests; in the program `Workspace::snap_index`).
-    #[cfg(test)]
-    pub fn build(doc: &kxewf::doc::Doc) -> SnapIndex {
-        SnapIndex::build_from(&kxewf::model::sheet(doc))
-    }
-
     /// The index from the model of a page: connections of the devices, ends and pieces of the lines, junctions, in
     /// the order of the objects (at the same distance the earlier wins, as before).
     pub fn build_from(m: &kxmodel::Sheet) -> SnapIndex {

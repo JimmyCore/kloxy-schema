@@ -8,7 +8,6 @@
 //! The file knows an object by what it is and where it lies (kind, place, text; a device by its symbol and insertion
 //! point): a locked object does not move, so this stays valid while other objects come and go.
 
-use kxewf::session::Session;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -47,24 +46,6 @@ impl Locks {
 
     pub fn is_empty(&self, page: i64) -> bool {
         self.pages.get(&page).map(|s| s.is_empty()).unwrap_or(true)
-    }
-}
-
-/// Where the locks of the open schematic live; `None` for a session without a place on disk.
-pub fn file_of(s: &Session) -> Option<PathBuf> {
-    crate::project::sidecar::schema_path(s).map(|p| locks_path(&p))
-}
-
-/// The locks the companion file names (apply them with `Session::apply_lock_keys`, as when the project opens).
-pub fn load_from(s: &Session) -> Locks {
-    file_of(s).map(|p| Locks::load(&p)).unwrap_or_default()
-}
-
-/// Writes the locks of the session to the companion file (errors are reported, not swallowed).
-pub fn save_from(s: &Session) -> std::io::Result<()> {
-    match file_of(s) {
-        Some(p) => Locks { pages: s.lock_keys() }.save(&p),
-        None => Ok(()),
     }
 }
 

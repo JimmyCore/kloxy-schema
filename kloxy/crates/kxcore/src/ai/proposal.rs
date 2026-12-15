@@ -73,7 +73,6 @@ impl Workspace {
         // what the AI changed in the project file belongs to the same step
         let project = std::mem::take(&mut self.doc.proposal.project);
         self.doc.accept_steps(p, project);
-        self.doc.proposal.fixed.clear();
         let n = c.added;
         let extra = match (c.removed, c.changed) {
             (0, 0) => String::new(),
@@ -98,17 +97,10 @@ impl Workspace {
         // the discarded proposal stays as a side branch (from memory, the file stays untouched)
         let title = self.task_title(session_id);
         let warn = self.ver_note(Note { ai: true, move_head: false, ..Note::new(VerKind::Verworfen, &title, &agent) }).map(|n| format!(" {n}"));
-        // taking back is not a step of the user
-        let paused = self.doc.pause_step();
         let kept = self.doc.proposal_discard(p);
         self.doc.kloxy_unchanged_since(self.doc.proposal.started_at, self.doc.proposal.started_unsaved);
         let project = std::mem::take(&mut self.doc.proposal.project);
         self.doc.merge_project(&project, false);
-        let typed = std::mem::take(&mut self.doc.proposal.fixed);
-        if self.doc.fix_tags(&typed, false) {
-            crate::plant::io::kp_changed(self);
-        }
-        self.doc.resume_step(paused);
         self.view.clear_selection();
         self.finish_proposal_session(session_id, "Vorschlag verworfen.");
         // taking back can touch any page (e.g. new pages of the agent)

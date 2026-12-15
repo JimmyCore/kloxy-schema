@@ -30,7 +30,7 @@ pub(super) fn for_ewf(plant: &PlantModel, ids: &Ids) -> (PlantModel, Vec<Loss>) 
     // the sheet and symbol a record stands at, its device link; `None` when it has no symbol in the EWF project
     let mut translate = |what: &str, aks: &str, page: i64, sym: PlacementId, ken: Option<DeviceId>| -> Option<(i64, PlacementId, Option<DeviceId>)> {
         let Some(target) = (ids.sym)(sym) else {
-            left.push(lost(page, format!("{what} {aks}: das Symbol gibt es im EWF-Projekt nicht, der Eintrag bleibt nur in kloxy.")));
+            left.push(lost(page, format!("{what} {aks}: das Symbol gibt es im EWF-Schema nicht, der Eintrag bleibt nur in KXS.")));
             return None;
         };
         let device = match ken {
@@ -38,7 +38,7 @@ pub(super) fn for_ewf(plant: &PlantModel, ids: &Ids) -> (PlantModel, Vec<Loss>) 
             Some(k) => {
                 let found = (ids.device)(k);
                 if found.is_none() {
-                    left.push(lost(page, format!("{what} {aks}: das verknüpfte Gerät gibt es im EWF-Projekt nicht, die Verknüpfung bleibt nur in kloxy.")));
+                    left.push(lost(page, format!("{what} {aks}: das verknüpfte Gerät gibt es im EWF-Schema nicht, die Verknüpfung bleibt nur in KXS.")));
                 }
                 found
             }
@@ -79,7 +79,7 @@ pub(super) fn save(ewf: &Path, s: &Session, plant: PlantModel) -> Result<bool, S
     let mut kp = match KProject::load(&path) {
         Some(kp) => kp,
         None if plant.is_empty() => return Ok(false),
-        None => KProject::defaults(s, s.page_nums().first().copied().unwrap_or(0)),
+        None => super::companions::default_project_file(s, s.page_nums().first().copied().unwrap_or(0)),
     };
     if kp.plant == plant {
         return Ok(false);

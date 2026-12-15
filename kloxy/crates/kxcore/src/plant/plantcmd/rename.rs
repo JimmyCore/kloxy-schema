@@ -31,7 +31,7 @@ pub struct RenameInfo {
 
 /// What the window "Aggregat umbenennen" needs.
 pub fn rename_info(w: &Workspace) -> RenameInfo {
-    let Some(plant) = w.doc.plant_model() else { return RenameInfo { rows: vec![], selected: None, is_project: w.doc.session.as_ref().map(|s| s.project().is_some()).unwrap_or(false) } };
+    let Some(plant) = w.doc.plant_model() else { return RenameInfo { rows: vec![], selected: None, is_project: w.doc.kloxy.is_some() } };
     let mut rows: Vec<AggRow> = plant.aggregates.iter().map(|a| AggRow { id: a.id, anl: a.anl.clone(), tag: a.tag(), code: a.code.clone(), num: a.num.clone(), name: a.name.clone() }).collect();
     rows.sort_by(|a, b| (a.anl.as_str(), a.tag.as_str()).cmp(&(b.anl.as_str(), b.tag.as_str())));
     let page = current_page(w);
@@ -84,7 +84,7 @@ pub fn rename_preview(w: &Workspace, id: u32, num: Option<String>, name: Option<
         edits: vec![],
         summary: String::new(),
     };
-    let (Some(s), Some(plant)) = (w.doc.store(), w.doc.plant_model()) else { return blank("Umbenennen geht nur in einem Projekt.".into()) };
+    let (Some(s), Some(plant)) = (w.doc.store(), w.doc.plant_model()) else { return blank("Umbenennen geht nur in einem Schema.".into()) };
     let Some(a) = plant.get(id) else { return blank("Das Aggregat gibt es nicht (mehr).".into()) };
     // a name counts only if it differs: else the titles keep their names
     let new_name = name.filter(|n| n.split_whitespace().collect::<Vec<_>>().join(" ") != a.name);

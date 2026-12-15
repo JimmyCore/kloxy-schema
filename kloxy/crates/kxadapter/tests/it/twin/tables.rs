@@ -2,8 +2,9 @@
 //! EWF project, and what only the EWF project changed there is taken over.
 
 use super::{changed, snapshot};
+use kxadapter::ewf::companions::schema_path;
 use kxadapter::ewf::{open_twin, reread, write_back, WriteBack};
-use kxsdk::project::sidecar::{schema_path, sidecar_path, KProject};
+use kxsdk::project::sidecar::{sidecar_path, KProject};
 
 fn sidecar(p: &kxtest::Projekt) -> std::path::PathBuf {
     let s = kxewf::session::Session::open(p.path()).unwrap();

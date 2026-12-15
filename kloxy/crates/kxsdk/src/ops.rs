@@ -3,9 +3,9 @@
 
 use kxewf::library::SymbolFile;
 use kxewf::session::store::{definition, reads_as_wire, stroke_of_style, style_of_stroke};
-use kxewf::session::Session;
 use kxewf::style::Style;
-use kxmodel::edit::{Applied, Edit, EditError, Schematic, Splice, Symbol};
+use kxmodel::edit::{Applied, Edit, EditError, Schematic, Splice, Symbol, SymbolBody, SymbolDef};
+use kxmodel::symbol::SymbolDefinition;
 use kxmodel::{DevPart, DeviceId, ElementId, Field, SheetId, What, P};
 use std::sync::Arc;
 
@@ -62,11 +62,6 @@ pub fn set_text_by_hand<S: Schematic + ?Sized>(s: &mut S, page: i64, id: Element
     Ok(info.and_then(|i| i.device.or_else(|| i.cable.map(|c| DeviceId::from_i64(c.as_i64())))))
 }
 
-/// Draws a wire with its junctions; `style` `None` is the wire style of the project.
-pub fn add_wire(s: &mut Session, page: i64, a: P, b: P, style: Option<&Style>) -> Option<ElementId> {
-    add_wires(s, page, &[(a, b)], style, true).first().copied()
-}
-
 /// Draws wire pieces in order and, with `junctions`, the dots for all of them after the last. Returns what is new (the
 /// pieces, then the dots). The style counts as its stroke (width, colour, dash). A style EWF would not read as a wire
 /// (thinner than 1 pt, or dashed `5_3`: the thin pipe of a principle diagram) draws plain lines, which have no dots.
@@ -108,6 +103,18 @@ pub fn place<S: Schematic + ?Sized>(s: &mut S, page: i64, file: &SymbolFile, at:
 /// symbol without the library.
 pub fn symbol(file: &SymbolFile) -> Symbol {
     Symbol::Defined(Arc::new(definition(file, None)))
+}
+
+/// Places a device from the symbol definition the caller holds; see [`place`].
+pub fn place_def<S: Schematic + ?Sized>(s: &mut S, page: i64, def: &SymbolDefinition, at: P, tag: Option<&str>) -> Result<Vec<ElementId>, EditError> {
+    let symbol = symbol_def(def);
+    apply(s, page, |sheet| Edit::Place { sheet, symbol, at, tag: tag.map(str::to_string), turn: vec![], splice: Splice::default() }).map(|done| done.new)
+}
+
+/// A symbol definition as a symbol for [`Edit::Place`]: the definition goes along, so the project keeps the symbol
+/// without the library.
+pub fn symbol_def(def: &SymbolDefinition) -> Symbol {
+    Symbol::Defined(Arc::new(SymbolDef { name: def.id.clone(), library: None, body: SymbolBody::Own(Arc::new(def.clone())) }))
 }
 
 /// The id of sheet `page`, loading it first (a sheet nobody opened yet has no id).

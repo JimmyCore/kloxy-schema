@@ -44,12 +44,12 @@ fn a_sent_offer_shows_the_quantity_a_deleted_device_changed() {
 
     // a device of the first position is deleted: the sent offer shows one less
     let first = &sent.positions[0];
-    let s = w.doc.session.as_ref().unwrap();
-    let mut pages: Vec<i64> = s.devices().placements().iter().map(|x| x.page).collect();
+    let devices = w.doc.devices();
+    let mut pages: Vec<i64> = devices.placements().iter().map(|x| x.page).collect();
     pages.dedup();
     let (page, sym) = pages
         .iter()
-        .find_map(|pg| s.model(*pg)?.devices.iter().find(|d| d.role == kxmodel::Role::Main && d.article.trim() == first.input.count_article && !d.tag().is_empty()).map(|d| (*pg, d.id)))
+        .find_map(|pg| w.doc.model(*pg)?.devices.iter().find(|d| d.role == kxmodel::Role::Main && d.article.trim() == first.input.count_article && !d.tag().is_empty()).map(|d| (*pg, d.id)))
         .expect("a device of the first position");
     w.select_ids(page, [sym]);
     assert!(exec(&mut w, "mod.delete").ok);
@@ -94,10 +94,11 @@ fn quantities_are_counted_over_every_schematic_of_the_project_and_on_a_kloxy_sch
     assert!(terminals_one > 0.0);
 
     // the same schematic in kloxy format joins the project: its devices are the same ones, its terminals are more
-    assert!(exec(&mut w, "file.tokloxy").ok);
-    let kxs = p.path().with_extension("kxs");
-    let mut k = Workspace::open(&kxs);
-    assert!(k.doc.kloxy.is_some() && k.doc.session.is_none(), "{:?}", k.doc.error);
+    w.save().expect("saved");
+    let second = p.path().with_file_name("Zweit.kxs");
+    kxadapter::ewf::convert_project(p.path(), &second).unwrap();
+    let mut k = Workspace::open(&second);
+    assert!(k.doc.kloxy.is_some(), "{:?}", k.doc.error);
     let r = k.project_add_to(&p.path().with_extension("kxp"));
     assert!(r.ok, "{}", r.message);
     // the EWF schematic opens again and finds the second one in its project

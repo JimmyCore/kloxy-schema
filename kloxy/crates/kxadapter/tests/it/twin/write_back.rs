@@ -157,7 +157,7 @@ fn locked_in_ewf(p: &std::path::Path) -> std::collections::HashSet<ElementId> {
     for n in s.page_nums() {
         s.ensure_loaded(n).unwrap();
     }
-    s.apply_lock_keys(&kxsdk::editing::locks::load_from(&s).pages);
+    s.apply_lock_keys(&kxadapter::ewf::companions::load_locks(&s).pages);
     s.model(PAGE).unwrap().user_locked.clone()
 }
 

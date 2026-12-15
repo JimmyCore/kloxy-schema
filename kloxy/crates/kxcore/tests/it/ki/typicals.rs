@@ -1,28 +1,17 @@
 //! Typicals: a group in one tool call, on copies of Mehrzweckhalle Nord, without a model.
 
-use super::both::on_both;
-use serde_json::{json, Value};
-
-/// What was set, by typical and how many steps each took. The tags in the lines differ: the kloxy twin numbers by path.
-fn placed(v: &Value) -> Value {
-    json!(v["placed"].as_array().unwrap().iter().map(|p| (p["typical"].clone(), p["done"].as_array().map_or(0, |d| d.len()))).collect::<Vec<_>>())
-}
-
-/// The same on an EWF project and on its kloxy twin: what the tool gives and what is on the sheets afterwards.
-fn same_on_both(tag: &str, body: impl Fn(kxcore::Workspace) -> Vec<Value>) {
-    let (ewf, kloxy) = on_both(tag, body);
-    assert_eq!(ewf, kloxy);
-}
+use super::both::on_sample;
+use serde_json::json;
 
 #[test]
 fn a_heating_group_on_a_new_page_in_one_call() {
-    same_on_both("gruppe", |mut w| {
+    on_sample("gruppe", |mut w| {
         let first = w.doc.page_nums()[0];
         let z = w.ai_new_task(1).unwrap();
         w.ai.sessions.iter_mut().find(|s| s.id == z).unwrap().ctx_page = first;
-        let (list, _) = w.ai_tool(z, "list_typicals", &json!({})).unwrap();
+        w.ai_tool(z, "list_typicals", &json!({})).unwrap();
         let pages_before = w.doc.page_nums().len();
-        let (v, line) = w
+        let (v, _) = w
             .ai_tool(z, "build_typicals", &json!({ "new_page": "Heizgruppe 1", "items": [{ "typical": "Pumpe 3~", "label": "Vorlaufpumpe" }, { "typical": "Fühler PT100", "label": "Vorlauf" }, { "typical": "Abgang 1~", "label": "Stellantrieb" }] }))
             .unwrap();
         assert_eq!(w.doc.page_nums().len(), pages_before + 1, "neues Blatt");
@@ -36,13 +25,12 @@ fn a_heating_group_on_a_new_page_in_one_call() {
         // discarding takes the sheet and everything on it back
         w.discard_proposal();
         assert_eq!(w.doc.page_nums().len(), pages_before);
-        vec![list, placed(&v), json!(line)]
     });
 }
 
 #[test]
 fn a_drafter_copies_and_deletes_sheets_in_one_call() {
-    same_on_both("kopie", |mut w| {
+    on_sample("kopie", |mut w| {
         let pages = w.doc.book_pages();
         let src = pages.iter().find(|p| p.0 >= 10).unwrap().0;
         let z = w.ai_new_task(1).unwrap();
@@ -60,7 +48,6 @@ fn a_drafter_copies_and_deletes_sheets_in_one_call() {
         // discarding brings everything back
         w.discard_proposal();
         assert_eq!(w.doc.book_pages(), pages);
-        vec![v, pl]
     });
 }
 
@@ -68,7 +55,7 @@ fn a_drafter_copies_and_deletes_sheets_in_one_call() {
 /// and says which one.
 #[test]
 fn a_field_device_is_found_by_its_role() {
-    same_on_both("rolle", |mut w| {
+    on_sample("rolle", |mut w| {
         let z = w.ai_new_task(1).unwrap();
         w.ai.sessions.iter_mut().find(|s| s.id == z).unwrap().ctx_page = 1;
         let (v, line) = w
@@ -83,6 +70,5 @@ fn a_field_device_is_found_by_its_role() {
         assert_eq!(v["placed"][2]["typical"], "Stellventil → Magnetventil ext.", "das Modell sieht, welches Gerät es wurde: {v}");
         assert!(line.contains("3 Typicals"), "{line}");
         assert!(w.gate_state().is_ok(), "{:?}", w.gate_state());
-        vec![placed(&v)]
     });
 }

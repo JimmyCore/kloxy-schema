@@ -1,8 +1,40 @@
 use super::check::ref_point;
-use super::{apply_fixes, check, learn, standard_dir, Standard, StdFinding, StdFix, StdRule, FILE, TEXT_KINDS};
+use super::{apply_looks_and_moves, check_pages, learn_models, standard_dir, PageInput, Standard, StdFinding, StdFix, StdRule, FILE, TEXT_KINDS};
 use crate::testutil;
 use kxewf::session::Session;
-use kxmodel::Class;
+use kxmodel::designation::Profile;
+use kxmodel::{Class, Sheet};
+
+/// The standard taken from the loaded sheets of an EWF session.
+fn learn(base: &Standard, s: &Session) -> Standard {
+    let sheets: Vec<(std::sync::Arc<Sheet>, bool)> = s.page_list().into_iter().filter_map(|(n, _)| Some((s.doc(n).and(s.model(n))?, s.is_principle_sheet(n)))).collect();
+    learn_models(base, &sheets)
+}
+
+/// The findings over the loaded sheets and the tagging of an EWF session (without symbol style).
+fn check(std: &Standard, s: &Session) -> Vec<StdFinding> {
+    let sheets: Vec<(i64, std::sync::Arc<Sheet>)> = s.page_list().into_iter().filter_map(|(n, _)| s.doc(n).and(s.model(n)).map(|m| (n, m))).collect();
+    let pages: Vec<PageInput> =
+        sheets.iter().map(|(n, m)| PageInput { page: *n, sheet: m, outline: Box::new(|id| s.doc(*n).and_then(|d| d.obj(id)).and_then(|o| o.bbox())), principle: s.is_principle_sheet(*n) }).collect();
+    let issues = if std.check_tags && s.project().is_some() { s.check_designations(std.profile()) } else { vec![] };
+    check_pages(std, &pages, &s.devices(), &issues, &|_| vec![])
+}
+
+/// Carries out the looks, moves and the tag profile of `fixes` on an EWF session.
+fn apply_fixes(s: &mut Session, fixes: &[StdFix], auto_dots: bool) -> std::io::Result<usize> {
+    let plugged = s.router.is_none();
+    if plugged {
+        s.router = Some(std::sync::Arc::new(crate::wiring::follow::Routing));
+    }
+    let mut n = apply_looks_and_moves(s, fixes, auto_dots);
+    if plugged {
+        s.router = None;
+    }
+    if let Some(id) = fixes.iter().find_map(|f| if let StdFix::TagProfile(p) = f { Some(p.clone()) } else { None }) {
+        n += s.apply_designation_profile(Profile::from_id(&id))?;
+    }
+    Ok(n)
+}
 
 fn straight(a: [f64; 2], b: [f64; 2], _: bool) -> Vec<[f64; 2]> {
     vec![a, b]

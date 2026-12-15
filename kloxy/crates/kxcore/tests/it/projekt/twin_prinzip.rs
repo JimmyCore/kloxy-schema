@@ -1,8 +1,8 @@
-//! The principle commands on the kloxy twin of an EWF project: written back with the project, the EWF files and the plant
-//! model of the sidecar read as after the same commands on the EWF project itself.
+//! The principle commands on the kloxy twin of an EWF project: written back with the project, the EWF files, the sheets
+//! they read as and the plant model of the sidecar hold what the commands did.
 
-use super::twin::{changed, snapshot, switch};
-use super::twin_commands::{without_dates as without_changed_days, without_preview};
+use super::twin::snapshot;
+use super::twin_commands::without_dates as without_changed_days;
 use kxcatalog::{Author, Catalog};
 use kxcore::settings::SettingsHere;
 use kxcore::symbols::SymbolBook;
@@ -45,13 +45,12 @@ fn without_clock(bytes: &[u8]) -> Vec<u8> {
     bytes.split_inclusive(|b| *b == 10).filter(|l| !l.starts_with(b"secs ") && !l.starts_with(b"lcaps ") && !l.starts_with(b"ljoin ") && !l.starts_with(b"lsize ")).flatten().copied().collect()
 }
 
-/// Runs `run` on the sample opened as EWF (`twin` false) or as its kloxy twin, with the principle symbols as the only library
-/// when `symbols` is set, and saves.
-pub(super) fn after(tag: &str, twin: bool, symbols: bool, run: impl FnOnce(&mut Workspace)) -> Left {
-    switch(twin);
+/// Runs `run` on the sample opened as its kloxy twin, with the principle symbols as the only library when `symbols` is set,
+/// and saves.
+pub(super) fn after(tag: &str, symbols: bool, run: impl FnOnce(&mut Workspace)) -> Left {
     let p = kxtest::Projekt::mehrzweckhalle(tag);
     let mut w = Workspace::open(p.path());
-    assert_eq!(w.doc.twin.is_some(), twin, "{:?}", w.info().error);
+    assert!(w.doc.twin.is_some(), "{:?}", w.info().error);
     let temp = kxtest::Temp::new(&format!("{tag}-lib"));
     if symbols {
         let group = kxewf::symwrite::GroupSpec { code: "P".into(), name: "Prinzip".into(), symbols: kxsdk::library::principle::symbols().into_iter().map(|(i, s)| (i.to_string(), s)).collect() };
@@ -64,16 +63,6 @@ pub(super) fn after(tag: &str, twin: bool, symbols: bool, run: impl FnOnce(&mut 
     let plant = KProject::load(&sidecar_path(p.path())).expect("the sidecar").plant;
     let read = read_sheets(p.path());
     Left { files, plant, read }
-}
-
-/// The same commands on the EWF project and on its twin leave the same EWF files and the same plant model in the sidecar.
-pub(super) fn same_left(tag: &str, symbols: bool, run: impl Fn(&mut Workspace)) -> (Left, Left) {
-    let ewf = after(&format!("{tag}-ewf"), false, symbols, &run);
-    let twin = after(&format!("{tag}-twin"), true, symbols, &run);
-    assert_eq!(changed(&ewf.files, &twin.files), Vec::<String>::new(), "the EWF files differ");
-    assert_eq!(ewf.read, twin.read);
-    assert_eq!((&twin.plant.aggregates, &twin.plant.princ_labels, &twin.plant.dp_marks), (&ewf.plant.aggregates, &ewf.plant.princ_labels, &ewf.plant.dp_marks), "the plant model differs");
-    (ewf, twin)
 }
 
 pub(super) fn catalog_arg(tag: &str) -> (kxtest::Temp, String) {
@@ -97,10 +86,10 @@ fn free_spot(w: &Workspace) -> [f64; 2] {
 }
 
 #[test]
-fn a_unit_with_symbol_label_and_data_points_is_written_back_as_ewf_makes_it() {
+fn a_unit_with_symbol_label_and_data_points_is_written_back() {
     let _settings = SettingsHere::enter();
     let (_cat, ca) = catalog_arg("twin-pr-unit");
-    let (ewf, _) = same_left("twin-pr-unit", true, |w| {
+    let left = after("twin-pr-unit", true, |w| {
         let at = free_spot(w);
         let r = exec_arg(
             w,
@@ -116,15 +105,14 @@ fn a_unit_with_symbol_label_and_data_points_is_written_back_as_ewf_makes_it() {
         let r = exec_arg(w, "pr.reconcile", Some(&format!("aktion=pruefen;{ca}")));
         assert!(r.ok, "{}", r.message);
     });
-    assert!(ewf.plant.princ_labels.iter().any(|l| l.aks == "L01.PU009"), "the label is in the sidecar");
+    assert!(left.plant.princ_labels.iter().any(|l| l.aks == "L01.PU009"), "the label is in the sidecar");
 }
 
-/// EWF -> kloxy -> EWF keeps the principle data: what the twin wrote back reads the same on both sides, as EWF and as twin.
+/// EWF -> kloxy -> EWF keeps the principle data: what the twin wrote back to the sidecar is what it holds, and opens again as the same.
 #[test]
 fn the_principle_data_survive_the_way_from_ewf_to_kloxy_and_back() {
     let _settings = SettingsHere::enter();
     let (_cat, ca) = catalog_arg("twin-pr-round");
-    switch(true);
     let p = kxtest::Projekt::mehrzweckhalle("twin-pr-round");
     let before = KProject::load(&sidecar_path(p.path())).expect("the sidecar").plant;
     let mut w = Workspace::open(p.path());
@@ -135,17 +123,10 @@ fn the_principle_data_survive_the_way_from_ewf_to_kloxy_and_back() {
     assert_eq!(model.aggregates.len(), before.aggregates.len() + 1);
     w.save().expect("saved");
     drop(w);
-    // read as an EWF project
-    switch(false);
-    let w = Workspace::open(p.path());
-    assert!(w.doc.session.is_some());
-    assert_eq!(
-        (&w.doc.plant_model().unwrap().aggregates, &w.doc.plant_model().unwrap().princ_labels, &w.doc.plant_model().unwrap().dp_marks),
-        (&model.aggregates, &model.princ_labels, &model.dp_marks)
-    );
-    drop(w);
+    // the project file of the EWF project
+    let written = KProject::load(&sidecar_path(p.path())).expect("the sidecar").plant;
+    assert_eq!((&written.aggregates, &written.princ_labels, &written.dp_marks), (&model.aggregates, &model.princ_labels, &model.dp_marks));
     // and as a twin again
-    switch(true);
     let w = Workspace::open(p.path());
     assert!(w.doc.twin.is_some(), "{:?}", w.info().error);
     assert_eq!(
@@ -155,21 +136,21 @@ fn the_principle_data_survive_the_way_from_ewf_to_kloxy_and_back() {
 }
 
 #[test]
-fn a_typical_is_written_back_as_ewf_places_it() {
+fn a_typical_is_written_back() {
     let _settings = SettingsHere::enter();
     let id = kxsdk::principle::typical::all().first().expect("a typical").id;
-    let (ewf, _) = same_left("twin-pr-typical", false, |w| {
+    let left = after("twin-pr-typical", false, |w| {
         let at = free_spot(w);
         let r = exec_arg(w, "pr.typical", Some(&format!("typ={id};blatt={PRINCIPLE};anlage=L01;x={};y={}", at[0], at[1])));
         assert!(r.ok, "{}", r.message);
     });
-    assert!(!ewf.files.is_empty());
+    assert!(!left.files.is_empty());
 }
 
 #[test]
-fn linking_and_unlinking_a_principle_symbol_is_written_back_as_ewf_does_it() {
+fn linking_and_unlinking_a_principle_symbol_is_written_back() {
     let _settings = SettingsHere::enter();
-    let (ewf, _) = same_left("twin-pr-link", false, |w| {
+    let left = after("twin-pr-link", false, |w| {
         let m = w.doc.model(PRINCIPLE).unwrap();
         let d = m.devices.iter().find(|d| d.tag().is_empty() && d.placement.is_some()).expect("a principle symbol without a device");
         let element = d.symbol;
@@ -184,30 +165,24 @@ fn linking_and_unlinking_a_principle_symbol_is_written_back_as_ewf_does_it() {
         let r = exec_arg(w, "pr.link", Some("bmk=-102Q2"));
         assert!(r.ok, "{}", r.message);
     });
-    assert!(ewf.plant.princ_labels.iter().any(|l| l.native), "the link is a native record in the sidecar");
+    assert!(left.plant.princ_labels.iter().any(|l| l.native), "the link is a native record in the sidecar");
 }
 
-/// The files of a run with the preview of the sheets left out (what two runs may differ in).
-pub(super) fn masked(l: &Left) -> BTreeMap<String, Vec<u8>> {
-    l.files.iter().map(|(n, b)| (n.clone(), if n.ends_with(".ewd") { without_preview(b) } else { b.clone() })).collect()
-}
-
-/// A chain is drawn on the principle sheet and on the sheet of the chain, and the twin writes every file back as EWF does
-/// (only the preview of the sheets is masked), and so is the plant model.
+/// A chain is drawn on the principle sheet and on the sheet of the chain, and the twin writes both back with the chain in the
+/// plant model.
 #[test]
-fn a_chain_is_written_back_as_ewf_draws_it() {
+fn a_chain_is_written_back() {
     let _settings = SettingsHere::enter();
-    let run = |w: &mut Workspace| {
+    let left = after("twin-pr-chain", false, |w| {
         let m = w.doc.model(PRINCIPLE).unwrap();
         let sym = m.devices.iter().find(|d| d.tag().is_empty() && d.placement.is_some()).and_then(|d| d.placement).expect("a principle symbol without a device");
         let paper = w.doc.header(105).unwrap().paper;
         let (x, y) = (paper[0] + paper[2] * 0.5, paper[1] + paper[3] * 0.7);
         let r = exec_arg(w, "pr.chain", Some(&format!("prinzip={PRINCIPLE}:{sym};aks=L01.TF11;blatt=105;x={x};y={y}")));
         assert!(r.ok && r.message.contains("Kette L01.TF11"), "{}", r.message);
-    };
-    let ewf = after("twin-pr-chain-ewf", false, false, run);
-    let twin = after("twin-pr-chain-twin", true, false, run);
-    assert_eq!(changed(&masked(&ewf), &masked(&twin)), Vec::<String>::new(), "the EWF files differ");
-    assert_eq!(ewf.read, twin.read, "the sheets read differently");
-    assert_eq!((&twin.plant.aggregates, &twin.plant.princ_labels, &twin.plant.dp_marks), (&ewf.plant.aggregates, &ewf.plant.princ_labels, &ewf.plant.dp_marks), "the plant model differs");
+    });
+    let base = after("twin-pr-chain-base", false, |_| {});
+    assert_ne!(left.read[&PRINCIPLE], base.read[&PRINCIPLE], "the chain is drawn on the principle sheet");
+    assert_ne!(left.read[&105], base.read[&105], "and on the sheet of the chain");
+    assert!(left.read[&105].1.iter().any(|t| t.starts_with("L01.TF11")), "{:?}", left.read[&105].1);
 }
