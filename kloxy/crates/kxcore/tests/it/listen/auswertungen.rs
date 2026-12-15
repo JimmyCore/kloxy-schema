@@ -1,6 +1,6 @@
-//! Tests der Auswertungen (Modul `evaluations`): die neun Tabellen mit CSV, Bauteilliste je Schrank mit Preisen und als
-//! Tabellenblatt, Befehl `eval.list`, `list_data`/`list_write` für „bauteile“. Läuft auf einer Kopie des Beispielprojekts
-//! (Blatt 18 Schaltschrank, 20 Klemmenplan, 21 Kabelliste, 22 Stückliste, 23 Geräteliste); Preise in einem Temp-Ordner.
+//! The evaluations: every table with CSV, the parts list per cabinet with prices and as a table sheet, the command
+//! `eval.list`, `list_data`/`list_write` for "bauteile". Runs on a copy of the sample project (sheet 18 cabinet, 20
+//! terminal plan, 21 cable list, 22 bill of materials, 23 device list); prices in a temp folder.
 
 use kxcore::articles::ArtSources;
 use kxcore::{exec_arg, Workspace};
@@ -8,7 +8,7 @@ use kxdocs::articles::{self, ArtField, ArtOrigin};
 use kxdocs::evaluations::eval_kinds;
 use std::path::PathBuf;
 
-/// Arbeitskopie der Mehrzweckhalle Nord; als `proj` halten, beim Drop wird sie gelöscht.
+/// Working copy of Mehrzweckhalle Nord; hold it as `proj`, it is deleted on drop.
 fn work_copy(tag: &str) -> kxtest::Projekt {
     kxtest::Projekt::mehrzweckhalle(&format!("evaluations-{tag}"))
 }
@@ -36,28 +36,28 @@ fn every_evaluation_is_a_table_with_a_header_and_rows() {
     let (mut w, _p) = open("all");
     let src = ArtSources { company_dir: Some(temp("all-firma")), ..Default::default() };
     let kinds = eval_kinds();
-    assert_eq!(kinds.len(), 9);
+    assert_eq!(kinds.len(), 10);
     for k in &kinds {
         let d = w.doc.eval_data(k.id, &src).unwrap_or_else(|e| panic!("{}: {e}", k.id));
         assert!(!d.headers.is_empty(), "{}", k.id);
-        assert!(d.rows.iter().all(|r| r.len() == d.headers.len()), "{}: Zeilen so breit wie der Kopf", k.id);
+        assert!(d.rows.iter().all(|r| r.len() == d.headers.len()), "{}: rows as wide as the header", k.id);
         assert_eq!(d.kind, k.id);
-        // Datenpunkte: im Beispiel sind keine Steuergeräte benannt, alles andere hat Zeilen
-        if k.id != "datenpunkte" {
+        // the sample names no controllers and has no project file; everything else has rows
+        if !["datenpunkte", "projektartikel"].contains(&k.id) {
             assert!(!d.rows.is_empty(), "{}", k.id);
         }
     }
-    // Spalten wie im alten Programm
+    // columns as in the old program
     let adern = w.doc.eval_data("adern", &src).unwrap();
     assert_eq!(adern.headers, ["Kabel", "Typ", "Querschnitt", "Ader", "Farbe", "Von", "Nach", "Potential", "Blatt"]);
-    assert!(adern.rows.iter().any(|r| !r[4].is_empty()), "Farben");
+    assert!(adern.rows.iter().any(|r| !r[4].is_empty()), "colours");
     let verb = w.doc.eval_data("verbindungen", &src).unwrap();
     assert_eq!(verb.headers, ["Blatt", "Nr.", "Potential", "Von", "Nach", "Adern"]);
     assert!(w.doc.eval_data("gibtsnicht", &src).is_err());
 }
 
-/// Reiter «Listen» (Auswertungen darin): jede Art des Reiters liefert eine Tabelle, die Auswertungen ohne
-/// Listenblatt dieselbe wie `eval_data`; CSV und Excel schreiben sie auch.
+/// The lists tab (evaluations included): every kind of the tab gives a table, the evaluations without a list sheet the
+/// same as `eval_data`; CSV and Excel write it too.
 #[test]
 fn the_lists_tab_shows_lists_and_evaluations_alike() {
     let (mut w, _p) = open("tab");
@@ -86,10 +86,10 @@ fn the_five_csv_exports_and_the_others_are_written_for_excel() {
         let n = w.doc.eval_export_csv(k.id, &f, &src).unwrap();
         let t = std::fs::read_to_string(&f).unwrap();
         assert!(t.starts_with('\u{feff}'), "{}: BOM", k.id);
-        assert_eq!(t.lines().count(), n + 1, "{}: Kopf plus Zeilen", k.id);
+        assert_eq!(t.lines().count(), n + 1, "{}: header plus rows", k.id);
         assert!(t.lines().all(|l| !l.is_empty()) && t.contains("\r\n"));
     }
-    // der Export ändert das Schema nicht; ein nicht schreibbares Ziel ist ein Fehler
+    // the export does not change the schema; a target that cannot be written is an error
     assert!(!w.flags().can_undo && !w.doc.session.as_ref().unwrap().is_dirty());
     assert!(w.doc.eval_export_csv("adern", &out.join("kein-ordner").join("x.csv"), &src).is_err());
 }
@@ -108,7 +108,7 @@ fn parts_per_cabinet_take_prices_from_the_company_list() {
     assert!(q >= 5 && cab.parts.len() >= 3);
     let (m0, t0) = (cab.missing_price, cab.total_price);
     assert!(m0 > 0, "ohne Firmenliste fehlen Preise");
-    // Preis für einen Typ des Schranks: die Summe steigt um Anzahl x Preis, ein Preis weniger fehlt
+    // a price for a type of the cabinet: the sum rises by count x price, one price fewer is missing
     let part = cab.parts.iter().find(|p| p.price.is_none() && !p.typ.is_empty()).expect("ein Typ ohne Preis");
     let (typ, qty) = (part.typ.clone(), part.qty);
     let it = articles::article_add(&src.paths(), "", &typ).unwrap();
@@ -122,7 +122,7 @@ fn parts_per_cabinet_take_prices_from_the_company_list() {
     assert_eq!((p2.price, p2.total, p2.supplier.as_str()), (Some(100.0), Some(100.0 * qty as f64), "Elektro AG"));
     assert_eq!(cab2.missing_price, m0 - 1);
     assert!((cab2.total_price - (t0 + 100.0 * qty as f64)).abs() < 1e-6);
-    // Tabelle: eine Summenzeile je Schrank, Summe stimmt
+    // table: one sum row per cabinet, the sum is right
     let d = w.doc.eval_data("bauteile", &src).unwrap();
     let sum = d.rows.iter().find(|r| r[0] == "+TZ01" && r[2] == "Summe").unwrap();
     assert_eq!(sum[7], format!("{:.2}", cab2.total_price));
@@ -141,17 +141,17 @@ fn the_parts_list_is_written_as_a_table_sheet_in_one_step_and_replaced_next_time
     assert!(!o.pages.is_empty() && o.rows > 0);
     assert_eq!(pages(&w).len(), n0 + o.pages.len());
     assert!(w.flags().can_undo);
-    // das Blatt steht in den Listenblättern als Tabelle
+    // the sheet is among the list sheets as a table
     let ov = w.doc.list_overview();
     assert!(ov.sheets.iter().any(|s| s.kind == "bauteile" && s.how == "tabelle"), "{:?}", ov.sheets.iter().map(|s| (&s.kind, s.page)).collect::<Vec<_>>());
-    // erneut schreiben ersetzt das Blatt
+    // writing again replaces the sheet
     let o2 = w.parts_write_sheet(&src).unwrap();
     assert_eq!(pages(&w).len(), n0 + o.pages.len());
     assert_eq!(o2.pages, o.pages);
     assert!(w.undo() && w.undo());
     assert_eq!(pages(&w).len(), n0);
     assert!(!w.flags().can_undo);
-    // über die Listen: Daten und Tabellenblatt der Art „bauteile“
+    // through the lists: data and table sheet of the kind "bauteile"
     let d = w.doc.list_data("bauteile").unwrap();
     assert_eq!(d.kind, "bauteile");
     assert!(kxdocs::lists::list_kinds().iter().any(|k| k.id == "bauteile" && k.has_data));

@@ -19,7 +19,7 @@ fn open(tag: &str) -> (kxtest::Projekt, Session, Option<KProject>) {
 /// A shipped list straight from its definition.
 fn list(s: &mut Session, plant: Option<&KProject>, src: &ArtPaths, def: &ListDef) -> li::ListData {
     let pot = s.potentials().unwrap();
-    li::list(s, Some(&pot), Sources { plant, articles: src, project: None }, def).unwrap_or_else(|e| panic!("{}: {e}", def.id))
+    li::list(s, Some(&pot), Sources { plant, articles: src, project: None, channels: None }, def).unwrap_or_else(|e| panic!("{}: {e}", def.id))
 }
 
 /// EWF article data and an empty article master, so the parts list has prices, widths and masses.
@@ -30,8 +30,9 @@ fn articles(t: &kxtest::Temp) -> ArtPaths {
 /// Today's lists whose order follows the internal ids of the register: the definitions sort by tag instead.
 const ORDER_BY_ID: &[&str] = &["geraete", "kabel"];
 
-/// Today's data point search finds no controller with channel pins in the sample, so both lists are empty there.
-const NO_DATA_POINTS: &[&str] = &["eingabe", "datenpunkte"];
+/// Lists without rows in the sample: today's data point search finds no controller with channel pins there, and the
+/// project articles live in a project file the sample list run does not read.
+const EMPTY: &[&str] = &["eingabe", "datenpunkte", "projektartikel"];
 
 /// Rows, references and editable columns of each list on the sample as the lists gave them before they became
 /// definitions.
@@ -79,7 +80,7 @@ fn every_shipped_definition_gives_the_rows_of_todays_list() {
             assert_eq!(new.edit, old_edit, "{}: editable columns", def.id);
         }
     }
-    assert_eq!(empty, NO_DATA_POINTS, "lists without rows in the sample");
+    assert_eq!(empty, EMPTY, "lists without rows in the sample");
 }
 
 #[test]

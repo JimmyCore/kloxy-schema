@@ -297,6 +297,8 @@ export interface CellSet {
   tag?: RowRef["tag"];
   /** the wire pieces of a connection and their sheet; its core is written through them */
   wires?: number[];
+  /** the objects of the project file the row shows; their fields are written there */
+  objects?: string[];
   page?: number;
 }
 /** A cell that could not be set: its index among the cells sent, and why. */
@@ -311,8 +313,15 @@ export interface NewRow {
   plant?: string;
   place?: string;
   page?: number;
+  /** a project article: its article number */
+  article?: string;
+  /** a data point: the aggregate (`PU001`) and the AKS function letter */
+  aggregate?: string;
+  function?: PointFunction;
 }
-export type RowsSetOut = Stamp & { message: string; cable: number | null; changed: number[] };
+/** The AKS function of a data point (as `kxproject::PointFunction`). */
+export type PointFunction = "A" | "B" | "R" | "S" | "X" | "Y";
+export type RowsSetOut = Stamp & { message: string; cable: number | null; object: string | null; changed: number[] };
 /** What deleting a row touches: the cable symbols and cores that show it, by location. */
 export interface RowTouch {
   tag: string;

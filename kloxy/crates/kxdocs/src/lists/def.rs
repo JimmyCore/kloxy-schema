@@ -14,6 +14,9 @@ pub struct ListDef {
     pub title: String,
     /// key of the subject the rows come from (`device`, `terminal`)
     pub subject: String,
+    /// the project articles count with the devices, under the same paths (article, place, plant), each for its quantity
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub project_articles: bool,
     /// only records that meet every condition
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub filter: Vec<Cond>,

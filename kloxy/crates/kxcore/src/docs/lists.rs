@@ -235,11 +235,8 @@ impl Document {
             let points: Vec<IoEntry> = self.io_rows().iter().map(io_entry).collect();
             return Ok(li::io_data(self.kp.as_ref(), &points));
         }
-        let Some(s) = self.session.as_mut() else {
-            kind_by_id(kind).ok_or_else(|| format!("Listenart „{kind}“ gibt es nicht."))?;
-            return self.model_data(li::data_def(kind)?, &default_paths());
-        };
-        li::data(s, self.kp.as_ref(), kind, &default_paths())
+        kind_by_id(kind).ok_or_else(|| format!("Listenart „{kind}“ gibt es nicht."))?;
+        self.list_data_of(li::data_def(kind)?, &default_paths())
     }
 
     /// All list sheets of the schema and whether their rows suffice.

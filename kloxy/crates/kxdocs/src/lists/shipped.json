@@ -67,8 +67,9 @@
     "id": "stueck",
     "title": "Stückliste",
     "subject": "device",
+    "project_articles": true,
     "filter": [
-      { "path": "role", "in": ["main"] },
+      { "path": "role", "not_in": ["part", "linked", "linked-part", "other"] },
       { "path": "article", "set": true },
       { "path": "by_others", "not_in": ["true"] }
     ],
@@ -131,8 +132,9 @@
     "id": "bauteile",
     "title": "Bauteilliste",
     "subject": "device",
+    "project_articles": true,
     "filter": [
-      { "path": "role", "in": ["main"] },
+      { "path": "role", "not_in": ["part", "linked", "linked-part", "other"] },
       { "path": "class", "not_in": ["cable", "plc-channel", "break"] }
     ],
     "group": [{ "first": ["place.code", "sheet.location.code"] }, { "field": "item" }],
@@ -197,12 +199,28 @@
       { "header": "Aggregat", "value": { "field": "aggregate" } },
       { "header": "Datenpunkt", "value": { "field": "code" } },
       { "header": "Funktion", "value": { "field": "function" } },
+      { "header": "Text", "value": { "field": "text" } },
       { "header": "Gerät", "value": { "field": "device.tag" } },
       { "header": "Benennung", "value": { "field": "device.description" } },
       { "header": "Blatt", "value": { "field": "sheet.number" } },
       { "header": "Kanal", "value": { "field": "channel" } },
       { "header": "Steuergerät:Anschluss", "value": { "field": "controller_pin" } },
       { "header": "Klemmen", "value": { "field": "terminals" } }
+    ]
+  },
+  {
+    "id": "projektartikel",
+    "title": "Projektartikel",
+    "subject": "project_article",
+    "sort": [{ "value": { "field": "purpose" } }, { "value": { "field": "article" } }],
+    "columns": [
+      { "header": "Zweck", "value": { "field": "purpose" } },
+      { "header": "Artikel", "value": { "field": "article" } },
+      { "header": "Menge", "value": { "field": "quantity" } },
+      { "header": "Einheit", "value": { "field": "unit" } },
+      { "header": "Text", "value": { "field": "text" } },
+      { "header": "Anlage", "value": { "field": "plant.code" } },
+      { "header": "Schrank", "value": { "field": "cabinet.name" } }
     ]
   }
 ]

@@ -9,10 +9,13 @@ export interface RowRef {
   tag?: { device: number } | { cable: number };
   /** the wire pieces of a connection, on sheet `page` */
   wires?: number[];
+  /** the objects of the project file the row shows (`project_article:2`, `data_point:5`) */
+  objects?: string[];
 }
 
-/** Can a cell of this row be written: it points at devices, it is a cable (also one without a symbol) or a connection? */
-export const writableRow = (r: RowRef | undefined): boolean => !!r && (r.syms.length > 0 || (!!r.tag && "cable" in r.tag) || !!r.wires?.length);
+/** Can a cell of this row be written: it points at devices, it is a cable (also one without a symbol), a connection or
+ *  an object of the project file? */
+export const writableRow = (r: RowRef | undefined): boolean => !!r && (r.syms.length > 0 || (!!r.tag && "cable" in r.tag) || !!r.wires?.length || !!r.objects?.length);
 
 /** What the grid shows of a list (as `lists::ListData`; `edit` tells the bound columns). */
 export interface GridData {
@@ -113,15 +116,24 @@ export function copyText(data: GridData, shown: number[], r: Range, headers = fa
 /** The whole view: every column, every shown row. */
 export const wholeView = (data: GridData, shown: number[]): Range => ({ anchor: { row: 0, col: 0 }, cursor: { row: Math.max(0, shown.length - 1), col: Math.max(0, data.headers.length - 1) } });
 
-/** The rows of the chosen cells that are objects of their own (a cable), each once, top to bottom. */
+/** The rows of the chosen cells that are objects of their own (a cable, an object of the project file), each once, top
+ *  to bottom. */
 export function rangeRefs(data: GridData, shown: number[], r: Range): RowRef[] {
   const [a, b] = [Math.min(r.anchor.row, r.cursor.row), Math.max(r.anchor.row, r.cursor.row)];
   const out: RowRef[] = [];
   for (let at = a; at <= b; at++) {
     const ref = data.refs[shown[at]];
-    if (ref?.tag && !out.includes(ref)) out.push(ref);
+    if ((ref?.tag || ref?.objects?.length) && !out.includes(ref)) out.push(ref);
   }
   return out;
+}
+
+/** The lists whose rows are objects of the project file, added and deleted there. */
+export const PROJECT_ROW_LISTS = ["projektartikel", "datenpunkte"];
+
+/** The question before deleting objects of the project file. */
+export function objectsText(touch: { tag: string }[]): string {
+  return `Löschen: ${touch.map((t) => t.tag).join("; ")}?`;
 }
 
 /** The question before deleting rows: which cables, with which symbols and cores on the sheets. */

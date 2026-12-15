@@ -2,7 +2,7 @@
 
 use crate::edit::Holder;
 use crate::id::{Id, Table};
-use crate::{AttributeDef, Cabinet, Company, Document, Issue, Location, Offer, Order, Party, Person, Plant, Schematic, Space, Trade};
+use crate::{AttributeDef, Cabinet, Company, DataPoint, Document, Issue, Location, Offer, Order, Party, Person, Plant, ProjectArticle, Schematic, Space, Trade};
 
 /// What every project object says about itself.
 pub trait Linked {
@@ -220,5 +220,7 @@ kinds! {
     Order in orders, "order", "Auftrag";
     Document in documents, "document", "Dokument";
     Issue in issues, "issue", "Planversand";
+    ProjectArticle in articles, "project_article", "Projektartikel";
+    DataPoint in data_points, "data_point", "Datenpunkt";
     AttributeDef in attributes, "attribute", "Merkmal";
 }

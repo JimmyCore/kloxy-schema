@@ -74,6 +74,9 @@ pub struct RowRef {
     /// the wire pieces of a connection, on sheet `page`
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub wires: Vec<kxmodel::ElementId>,
+    /// the objects of the project file the row shows (project articles, data points)
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub objects: Vec<kxproject::ObjectId>,
 }
 
 /// Sheet of a placement (0 when the register does not know it).
@@ -141,7 +144,7 @@ pub(super) fn io_record(plant: Option<&KProject>, p: &IoEntry) -> Record {
 /// Data of a list with a table (`geraete`, `stueck`, `klemmen`, `kabel`, `anlagen`, `eingabe`, `bauteile`) or of an
 /// evaluation (`adern`, `verbindungen`, `datenpunkte`), from its shipped definition. Header in `headers`, rows without it.
 pub fn data(s: &mut Session, plant: Option<&KProject>, kind: &str, src: &ArtPaths) -> Result<ListData, String> {
-    data_of(s, Sources { plant, articles: src, project: None }, data_def(kind)?)
+    data_of(s, Sources { plant, articles: src, project: None, channels: None }, data_def(kind)?)
 }
 
 /// The shipped definition of a list with a table or of an evaluation.
@@ -159,7 +162,7 @@ pub fn data_of(s: &mut Session, src: Sources, def: &ListDef) -> Result<ListData,
 
 /// EWF keeps the data of a cable at its symbol and shows a core by its symbol: a list over the session does not edit
 /// the columns of the cable's own record nor the core of a connection.
-pub(crate) fn ewf_edit(mut d: ListData) -> ListData {
+pub fn ewf_edit(mut d: ListData) -> ListData {
     for e in d.edit.iter_mut().filter(|e| e.is_some_and(|f| f.kloxy_only())) {
         *e = None;
     }
@@ -167,7 +170,7 @@ pub(crate) fn ewf_edit(mut d: ListData) -> ListData {
 }
 
 /// The records a definition reads, with what its subject needs loaded first.
-pub(crate) fn records_of(s: &mut Session, src: Sources, def: &ListDef) -> Result<Vec<Record>, String> {
+pub fn records_of(s: &mut Session, src: Sources, def: &ListDef) -> Result<Vec<Record>, String> {
     if s.project().is_none() {
         return Err(NOT_A_PROJECT.into());
     }
@@ -176,7 +179,7 @@ pub(crate) fn records_of(s: &mut Session, src: Sources, def: &ListDef) -> Result
         s.load_terminal_pages().map_err(|e| format!("Die Blätter mit Klemmen konnten nicht gelesen werden: {e}"))?;
     }
     let pot = if needs_potentials(subject) { Some(s.potentials().map_err(|e| format!("Die Netze konnten nicht gebildet werden: {e}"))?) } else { None };
-    records(s, pot.as_deref(), src, subject)
+    Ok(super::records::with_project_objects(def, src, records(s, pot.as_deref(), src, subject)?))
 }
 
 /// A definition run on the open project while it is edited: its rows, its problems and how many records have a value

@@ -32,7 +32,28 @@ pub enum ListField {
     CablePurpose,
     /// the cable core of a connection (kloxy projects)
     Core,
+    // values of an object of the project file: a project article, a data point
+    Quantity,
+    Unit,
+    Text,
+    Purpose,
+    Signal,
+    AlarmClass,
+    Bacnet,
+    BacnetInstance,
 }
+
+/// The fields of an object of the project file a list writes, with their key in the catalog.
+const PROJECT_KEYS: [(ListField, &str); 8] = [
+    (ListField::Quantity, "quantity"),
+    (ListField::Unit, "unit"),
+    (ListField::Text, "text"),
+    (ListField::Purpose, "purpose"),
+    (ListField::Signal, "signal"),
+    (ListField::AlarmClass, "alarm_class"),
+    (ListField::Bacnet, "bacnet"),
+    (ListField::BacnetInstance, "bacnet_instance"),
+];
 
 /// The fields of the cable's record with the key of their cable field.
 const CABLE_KEYS: [(ListField, &str); 10] = [
@@ -65,6 +86,14 @@ impl ListField {
             ListField::CableLaying => "Verlegeart",
             ListField::CablePurpose => "Verwendung",
             ListField::Core => "Ader",
+            ListField::Quantity => "Menge",
+            ListField::Unit => "Einheit",
+            ListField::Text => "Text",
+            ListField::Purpose => "Zweck",
+            ListField::Signal => "Signal",
+            ListField::AlarmClass => "Alarmklasse",
+            ListField::Bacnet => "BACnet-Objekt",
+            ListField::BacnetInstance => "BACnet-Instanz",
         }
     }
 
@@ -76,6 +105,19 @@ impl ListField {
     /// The cable field this column writes in the cable's record; none for the fields on the sheet.
     pub fn cable_key(self) -> Option<&'static str> {
         CABLE_KEYS.iter().find(|(f, _)| *f == self).map(|(_, k)| *k)
+    }
+
+    /// The field of an object of the project file this column writes (`quantity`); the article too.
+    pub fn project_key(self) -> Option<&'static str> {
+        match self {
+            ListField::Typ => Some("article"),
+            f => PROJECT_KEYS.iter().find(|(x, _)| *x == f).map(|(_, k)| *k),
+        }
+    }
+
+    /// The column of the field `key` of an object of the project file.
+    pub fn of_project_key(key: &str) -> Option<ListField> {
+        PROJECT_KEYS.iter().find(|(_, k)| *k == key).map(|(f, _)| *f)
     }
 
     /// The column of the cable field `key` of the record.
@@ -148,6 +190,9 @@ pub struct CellSet {
     /// the wire pieces of a connection and their sheet; the core of a connection is written through them
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub wires: Vec<kxmodel::ElementId>,
+    /// the objects of the project file the row shows; their fields are written in the project file
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub objects: Vec<kxproject::ObjectId>,
     #[serde(default)]
     pub page: i64,
 }

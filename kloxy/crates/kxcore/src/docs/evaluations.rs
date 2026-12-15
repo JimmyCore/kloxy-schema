@@ -23,11 +23,8 @@ impl Workspace {
 impl Document {
     /// Parts per cabinet with prices (EWF article data and article master).
     pub fn parts_overview(&mut self, src: &ArtSources) -> Result<PartsOverview, String> {
-        if self.session.is_none() {
-            let recs = self.model_records(lists::shipped_def("bauteile").expect("the parts list is shipped"), &src.paths())?;
-            return Ok(ev::parts_overview_of(&recs, &src.paths()));
-        }
-        ev::parts_overview(self.eval_session()?, &src.paths())
+        let recs = self.list_records(lists::shipped_def("bauteile").expect("the parts list is shipped"), &src.paths())?;
+        Ok(ev::parts_overview_of(&recs, &src.paths()))
     }
 
     /// The types of the project the article master does not know yet become articles; returns how many.
@@ -45,10 +42,7 @@ impl Document {
 
     /// Table sheet of the parts list (all cabinets one below the other).
     pub fn parts_table_spec(&mut self, src: &ArtSources) -> Result<TableSpec, String> {
-        if self.session.is_some() {
-            return ev::parts_table_spec(self.eval_session()?, self.kp.as_ref(), &src.paths());
-        }
-        let d = self.model_data(lists::shipped_def("bauteile").expect("the parts list is shipped"), &src.paths())?;
+        let d = self.list_data_of(lists::shipped_def("bauteile").expect("the parts list is shipped"), &src.paths())?;
         if d.rows.is_empty() {
             return Err("Keine Geräte im Projekt.".into());
         }
@@ -60,33 +54,38 @@ impl Document {
         kxdocs::lists::write_csv(&self.eval_data(id, src)?, to)
     }
 
-    fn eval_session(&self) -> Result<&kxewf::session::Session, String> {
-        self.session.as_ref().ok_or_else(|| ev::NOT_A_PROJECT.to_string())
-    }
-
     /// One evaluation as a table (header and rows).
     pub fn eval_data(&mut self, id: &str, src: &ArtSources) -> Result<ListData, String> {
-        let paths = src.paths();
-        if self.session.is_none() {
-            return self.eval_data_model(id, &paths);
-        }
-        let s = self.session.as_mut().ok_or_else(|| ev::NOT_A_PROJECT.to_string())?;
-        ev::eval_data(s, self.kp.as_ref(), id, &paths)
-    }
-
-    /// [`Document::eval_data`] on a kloxy schematic ([`Document::model_data`]).
-    fn eval_data_model(&mut self, id: &str, paths: &kxdocs::articles::ArtPaths) -> Result<ListData, String> {
         if !ev::eval_kinds().iter().any(|k| k.id == id) {
             return Err(format!("Auswertung „{id}“ gibt es nicht."));
         }
-        self.model_data(lists::data_def(id)?, paths)
+        self.list_data_of(lists::data_def(id)?, &src.paths())
     }
 
-    /// A list or evaluation on a kloxy schematic: they read the model, as the lists of an EWF project do. Those over the
-    /// objects of the project (plants, rooms, parties) read the project file the schematic belongs to.
-    pub(crate) fn model_data(&mut self, def: &lists::ListDef, paths: &kxdocs::articles::ArtPaths) -> Result<ListData, String> {
-        let recs = self.model_records(def, paths)?;
-        Ok(lists::run(def, &recs))
+    /// A list or evaluation on the open schematic, either store, with the project file and the channels its data
+    /// points are bound to. An EWF schematic does not edit the columns it keeps at the symbols.
+    pub(crate) fn list_data_of(&mut self, def: &lists::ListDef, paths: &kxdocs::articles::ArtPaths) -> Result<ListData, String> {
+        let recs = self.list_records(def, paths)?;
+        let d = lists::run(def, &recs);
+        Ok(if self.session.is_some() { lists::ewf_edit(d) } else { d })
+    }
+
+    /// The records a definition reads from the open schematic, either store.
+    pub(crate) fn list_records(&mut self, def: &lists::ListDef, paths: &kxdocs::articles::ArtPaths) -> Result<Vec<lists::Record>, String> {
+        if self.session.is_none() {
+            return self.model_records(def, paths);
+        }
+        let (kp, project, channels) = (self.kp.clone(), self.project.as_ref().map(|l| l.project.clone()), self.channels_for(def));
+        let src = lists::Sources { plant: kp.as_ref(), articles: paths, project: project.as_ref(), channels: Some(&channels) };
+        lists::records_of(self.session.as_mut().expect("checked above"), src, def)
+    }
+
+    /// The channels of the data points, for a definition over data points.
+    fn channels_for(&self, def: &lists::ListDef) -> std::collections::BTreeMap<String, String> {
+        match def.subject() {
+            Ok(Subject::DataPoint) => self.point_channels(),
+            _ => Default::default(),
+        }
     }
 
     /// The records a definition reads from a kloxy schematic.
@@ -96,8 +95,9 @@ impl Document {
         }
         let kp = self.kp.clone();
         let project = self.project.as_ref().map(|l| l.project.clone());
-        let sources = lists::Sources { plant: kp.as_ref(), articles: paths, project: project.as_ref() };
-        Ok(match def.subject().map_err(|e| e.to_string())? {
+        let channels = self.channels_for(def);
+        let sources = lists::Sources { plant: kp.as_ref(), articles: paths, project: project.as_ref(), channels: Some(&channels) };
+        let recs = match def.subject().map_err(|e| e.to_string())? {
             Subject::Device => {
                 let index = kxmodel::ProjectIndex::build(self.sheet_models().into_iter().map(|(_, n, m)| (n, m)).collect());
                 let places = self.page_nums().into_iter().map(|n| (n, self.plant_and_place(n).1)).collect();
@@ -129,7 +129,8 @@ impl Document {
             Subject::SheetFunction => lists::sheet_function_records(self.store().ok_or(ev::NOT_A_PROJECT)?, &self.level_names().anlagen),
             s @ (Subject::Object(_) | Subject::IssuedDoc | Subject::OfferPosition) => lists::project_subject_records(project.as_ref().ok_or(lists::NO_PROJECT_FILE)?, s)?,
             other => return Err(format!("Listen über «{}» gibt es noch nicht.", other.label())),
-        })
+        };
+        Ok(lists::with_project_objects(def, sources, recs))
     }
 
     /// The connections of the project, each with the cores it runs in, drawn or assigned.

@@ -93,7 +93,7 @@ fn a_definition_sets_reserve_rows_the_header_and_where_a_sheet_starts() {
     .unwrap();
     assert_eq!(serde_json::from_str::<ListDef>(&serde_json::to_string(&def).unwrap()).unwrap(), def, "the output survives the file");
     let pot = s.potentials().unwrap();
-    let d = li::list(&s, Some(&pot), li::Sources { plant: None, articles: &src, project: None }, &def).unwrap();
+    let d = li::list(&s, Some(&pot), li::Sources { plant: None, articles: &src, project: None, channels: None }, &def).unwrap();
     let spec = d.table_spec();
     assert_eq!(spec.headers, ["Anl.", "Kennzeichen"], "the columns of a sheet, in the order given, with the header the sheet names");
     assert_eq!(spec.rows[0], [d.rows[0][1].clone(), d.rows[0][0].clone()]);
@@ -111,7 +111,7 @@ fn a_definition_sets_reserve_rows_the_header_and_where_a_sheet_starts() {
     assert!(pages.iter().skip(1).all(|p| p.texts.iter().all(|t| !t.bold)), "and on no other");
     // without an output the definition behaves as before
     let plain = ListDef { output: None, ..def };
-    let plain_data = li::list(&s, Some(&pot), li::Sources { plant: None, articles: &src, project: None }, &plain).unwrap();
+    let plain_data = li::list(&s, Some(&pot), li::Sources { plant: None, articles: &src, project: None, channels: None }, &plain).unwrap();
     assert!(plain_data.page_breaks.is_empty() && plain_data.table_output() == TableOutput::default());
     assert_eq!(plain_data.rows, d.rows);
 }

@@ -16,7 +16,8 @@ pub enum Val {
 }
 
 impl Val {
-    fn text(&self) -> String {
+    /// The value as text.
+    pub fn text(&self) -> String {
         match self {
             Val::Text(t) => t.clone(),
             Val::Number(n) => n.to_string(),
@@ -38,11 +39,20 @@ pub struct Record {
     pub tag: Option<kxmodel::TagId>,
     /// the wire pieces of the connection the record is, on its sheet
     pub wires: Vec<kxmodel::ElementId>,
+    /// the object of the project file the record is (a project article, a data point)
+    pub object: Option<kxproject::ObjectId>,
+    /// how many pieces the record stands for when a row counts or sums; none: one
+    pub pieces: Option<f64>,
 }
 
 impl Record {
     pub fn new(main: bool) -> Record {
         Record { main, ..Default::default() }
+    }
+
+    /// How many pieces it counts for.
+    pub fn weight(&self) -> f64 {
+        self.pieces.unwrap_or(1.0)
     }
 
     /// Sets a text; an empty text is no value.
@@ -118,9 +128,12 @@ impl Row<'_> {
             Value::Field(p) => Raw::Text(self.field(p)),
             Value::First(ps) => Raw::Text(ps.iter().map(|p| self.field(p)).find(|t| !t.is_empty()).unwrap_or_default()),
             Value::Fields(ps) => Raw::Parts(ps.iter().map(|p| self.field(p)).collect()),
-            Value::Count => Raw::Text(self.records.len().to_string()),
+            Value::Count => {
+                let n: f64 = self.records.iter().map(|r| r.weight()).sum();
+                Raw::Text(if n.fract() == 0.0 { format!("{n:.0}") } else { n.to_string() })
+            }
             Value::Sum(p) => {
-                let nums: Vec<f64> = self.records.iter().filter_map(|r| r.number_of(p)).collect();
+                let nums: Vec<f64> = self.records.iter().filter_map(|r| r.number_of(p).map(|x| x * r.weight())).collect();
                 if nums.is_empty() {
                     Raw::Text(String::new())
                 } else {
@@ -266,6 +279,7 @@ fn editable(subject: Subject, v: &Value) -> Option<ListField> {
         (Subject::Terminal, "number") => Some(ListField::Klemme),
         (Subject::Cable, key) => ListField::of_cable_key(key),
         (Subject::Conductor, "cores") => Some(ListField::Core),
+        (Subject::Object(kxproject::ObjectKind::ProjectArticle) | Subject::DataPoint, key) => ListField::of_project_key(key),
         _ => None,
     }
 }
@@ -308,7 +322,7 @@ pub fn run(def: &ListDef, records: &[Record]) -> ListData {
         ..Default::default()
     };
     out.output = def.output.clone().unwrap_or_default();
-    let with_refs = records.iter().any(|r| !r.syms.is_empty() || r.tag.is_some() || !r.wires.is_empty());
+    let with_refs = records.iter().any(|r| !r.syms.is_empty() || r.tag.is_some() || !r.wires.is_empty() || r.object.is_some());
     let break_on = def.output.as_ref().and_then(|o| o.page_break.as_ref());
     let mut last_break: Option<String> = None;
     let mut i = 0;
@@ -340,7 +354,8 @@ pub fn run(def: &ListDef, records: &[Record]) -> ListData {
                 }
                 let first = row.records.first();
                 let wires = first.map(|r| r.wires.clone()).unwrap_or_default();
-                out.refs.push(RowRef { syms, page: first.map(|r| r.page).unwrap_or(0), tag: first.and_then(|r| r.tag), wires });
+                let objects = row.records.iter().filter_map(|r| r.object).collect();
+                out.refs.push(RowRef { syms, page: first.map(|r| r.page).unwrap_or(0), tag: first.and_then(|r| r.tag), wires, objects });
             }
         }
         if def.subtotal.is_some() {
@@ -360,7 +375,7 @@ fn total_cell(t: Option<&Total>, v: &Value, f: &Format, rows: &[Row]) -> String 
         Some(Total::Text(s)) => s.clone(),
         Some(Total::Same) => rows.first().map(|r| cell(r.raw(v, 0), f)).unwrap_or_default(),
         Some(Total::Sum) => {
-            let sum: f64 = v.paths().iter().flat_map(|p| rows.iter().flat_map(|r| r.records.iter()).filter_map(move |r| r.number_of(p))).sum::<f64>() + 0.0;
+            let sum: f64 = v.paths().iter().flat_map(|p| rows.iter().flat_map(|r| r.records.iter()).filter_map(move |r| r.number_of(p).map(|x| x * r.weight()))).sum::<f64>() + 0.0;
             number_text(sum, f)
         }
         Some(Total::RowsWithout { path, text }) => {

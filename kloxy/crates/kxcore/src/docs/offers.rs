@@ -227,7 +227,7 @@ impl Workspace {
         let (devices, mut notes) = self.doc.project_devices();
         let d = &mut self.doc;
         let Some(link) = d.project.as_ref() else { return (stated(offer), notes) };
-        let src = Sources { plant: d.kp.as_ref(), articles: &paths, project: Some(&link.project) };
+        let src = Sources { plant: d.kp.as_ref(), articles: &paths, project: Some(&link.project), channels: None };
         let mut over = of::Schematics { devices, session: d.session.as_mut() };
         match of::values_now(&mut over, src, &link.project, offer) {
             Ok(v) => (v, notes),
@@ -327,7 +327,9 @@ impl Workspace {
         let read = {
             let d = &mut self.doc;
             match d.project.as_ref() {
-                Some(link) => of::from_model(&of::Schematics { devices, session: None }, Sources { plant: d.kp.as_ref(), articles: &paths, project: Some(&link.project) }, &link.project),
+                Some(link) => {
+                    of::from_model(&of::Schematics { devices, session: None }, Sources { plant: d.kp.as_ref(), articles: &paths, project: Some(&link.project), channels: None }, &link.project)
+                }
                 None => Err("Positionen aus dem Modell gibt es nur in einem Projekt.".into()),
             }
         };

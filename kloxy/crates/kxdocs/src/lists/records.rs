@@ -22,6 +22,8 @@ pub struct Sources<'a> {
     pub articles: &'a ArtPaths,
     /// the project the schematic belongs to, for lists over its objects
     pub project: Option<&'a Project>,
+    /// where the PLC project binds a data point: its key (`H12.PU001.S01`) to the channel (`-A1.2 E3`)
+    pub channels: Option<&'a std::collections::BTreeMap<String, String>>,
 }
 
 /// How wires are numbered in the connection list.
@@ -58,6 +60,8 @@ pub fn records(s: &Session, pot: Option<&Potentials>, src: Sources, subject: Sub
     }
     let pot = || pot.ok_or_else(|| "Die Potentiale des Projekts fehlen.".to_string());
     Ok(match subject {
+        // a schematic without a project file has no project articles
+        Subject::Object(ObjectKind::ProjectArticle) if src.project.is_none() => Vec::new(),
         Subject::Object(_) | Subject::IssuedDoc | Subject::OfferPosition => project_subject_records(src.project.ok_or(NO_PROJECT_FILE)?, subject)?,
         Subject::Device => devices(s, src),
         Subject::Cable => cable_records(&s.devices(), &s.index(), src),
@@ -118,13 +122,106 @@ pub fn device_records(devs: &kxmodel::Devices, ix: &kxmodel::ProjectIndex, place
                 r.text("class", class_code(x.class)).text("locations", &x.location);
             }
         }
-        let typ = x.article.trim();
-        if !typ.is_empty() {
-            let part = part_data(typ, "", by_typ.get(typ).copied(), prices.get(typ));
-            r.text("article_data.name", part.name).text("article_data.maker", part.maker).text("article_data.supplier", part.supplier);
-            r.text("article_data.etim", part.etim).text("article_data.order_number", part.article_no);
-            r.number("article_data.price", part.price).number("article_data.width_mm", part.width).number("article_data.mass_kg", part.mass);
+        put_article_data(&mut r, x.article.trim(), &by_typ, &prices);
+        out.push(r);
+    }
+    out
+}
+
+/// The data of article `typ` from the article master under `article_data.`.
+fn put_article_data(r: &mut Record, typ: &str, by_typ: &HashMap<&str, &kxewf::library::Article>, prices: &HashMap<String, kxewf::session::cabinet::PriceEntry>) {
+    if typ.is_empty() {
+        return;
+    }
+    let part = part_data(typ, "", by_typ.get(typ).copied(), prices.get(typ));
+    r.text("article_data.name", part.name).text("article_data.maker", part.maker).text("article_data.supplier", part.supplier);
+    r.text("article_data.etim", part.etim).text("article_data.order_number", part.article_no);
+    r.number("article_data.price", part.price).number("article_data.width_mm", part.width).number("article_data.mass_kg", part.mass);
+}
+
+/// The records of `def` with what the project file adds to its subject: the project articles when it counts them, the
+/// data points of the plants in a list over data points.
+pub fn with_project_objects(def: &super::ListDef, src: Sources, mut recs: Vec<Record>) -> Vec<Record> {
+    let Some(p) = src.project else { return recs };
+    if def.project_articles {
+        recs.extend(project_article_records(p, src));
+    }
+    if def.subject().is_ok_and(|s| s == Subject::DataPoint) {
+        merge_project_points(&mut recs, p, src.channels);
+    }
+    recs
+}
+
+/// The key of a data point read from the drawing: plant, the aggregate tag (first word of its column title) and code.
+fn drawn_key(r: &Record) -> String {
+    let get = |path: &str| r.get(path).map(|v| v.text()).unwrap_or_default();
+    let aggregate = get("aggregate");
+    format!("{}.{}.{}", get("plant.code").trim_start_matches('='), aggregate.split_whitespace().next().unwrap_or(""), get("code"))
+}
+
+/// The data points of the project file join the records read from the drawing: one with the same key gives its values
+/// to that record, any other is a record of its own, with the channel the PLC project binds it to.
+fn merge_project_points(recs: &mut Vec<Record>, p: &Project, channels: Option<&std::collections::BTreeMap<String, String>>) {
+    let t = p.objects();
+    for (id, d) in t.data_points.iter() {
+        let Some(plant) = t.plants.get(d.plant) else { continue };
+        let key = d.key(&plant.code);
+        let at = recs.iter().position(|r| r.object.is_none() && drawn_key(r) == key);
+        let r = match at {
+            Some(i) => &mut recs[i],
+            None => {
+                let mut r = Record::new(true);
+                r.text("plant.code", &plant.code).text("aggregate", d.aggregate.trim()).text("code", d.code()).text("function", d.function.label());
+                if let Some(class) = d.io.class() {
+                    r.text("channel", class.code());
+                }
+                if let Some(ch) = channels.and_then(|c| c.get(&key)) {
+                    r.text("controller_pin", ch);
+                }
+                recs.push(r);
+                recs.last_mut().expect("just pushed")
+            }
+        };
+        r.object = Some(id.into());
+        r.text("key", &key).text("text", d.text.trim()).text("signal", d.signal.trim()).text("io", d.io.code()).text("alarm_class", d.alarm_class.trim());
+        if d.bacnet != kxproject::BacnetObject::None {
+            r.text("bacnet", d.bacnet.code());
         }
+        if d.bacnet_instance > 0 {
+            r.number("bacnet_instance", Some(f64::from(d.bacnet_instance)));
+        }
+    }
+}
+
+/// One record per project article under the paths of a device record (article, item, plant, place, the article data),
+/// standing for its quantity: a bill of materials counts it with the devices of its article. Its place is the location
+/// of its cabinet, else of its plant's cabinet.
+pub fn project_article_records(p: &Project, src: Sources) -> Vec<Record> {
+    let arts = articles_data(src.articles);
+    let by_typ: HashMap<&str, &kxewf::library::Article> = arts.iter().map(|a| (a.typ.trim(), a)).collect();
+    let prices = price_map(src.articles);
+    let t = p.objects();
+    let mut out = Vec::new();
+    for (id, a) in t.articles.iter() {
+        let mut r = Record::new(true);
+        r.object = Some(id.into());
+        r.pieces = Some(a.quantity);
+        let typ = a.article.trim();
+        r.text("article", typ).text("item", if typ.is_empty() { format!("({})", a.text.trim()) } else { typ.to_string() });
+        r.text("symbol", a.purpose.label()).text("description", a.text.trim()).text("purpose", a.purpose.label()).text("unit", a.unit.trim());
+        r.number("quantity", Some(a.quantity));
+        let plant = a.plant.and_then(|i| t.plants.get(i));
+        if let Some(pl) = plant {
+            r.text("plant.code", &pl.code);
+            put_plant_of_device(&mut r, p, &pl.code, "");
+        }
+        if let Some(cab) = a.cabinet.or_else(|| plant.and_then(|pl| pl.cabinet)).and_then(|c| t.cabinets.get(c)) {
+            r.text("cabinet.name", &cab.name);
+            if let Some(l) = t.locations.get(cab.location) {
+                r.text("place.code", &l.code);
+            }
+        }
+        put_article_data(&mut r, typ, &by_typ, &prices);
         out.push(r);
     }
     out
@@ -383,6 +480,13 @@ fn project_records(p: &Project, kind: ObjectKind) -> Vec<Record> {
     for (id, _) in p.objects().all().into_iter().filter(|(id, _)| id.kind() == kind) {
         let mut r = Record::new(true);
         put_object(&mut r, p, "", id);
+        // the purpose as a person reads and types it
+        if let ObjectId::ProjectArticle(a) = id {
+            if let Some(a) = p.objects().articles.get(a) {
+                r.text("purpose", a.purpose.label());
+            }
+        }
+        r.object = Some(id);
         out.push(r);
     }
     out

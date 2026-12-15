@@ -5,5 +5,6 @@ mod channels;
 mod commands;
 mod ea;
 mod io_rows;
+mod project_points;
 mod station;
 mod twin;

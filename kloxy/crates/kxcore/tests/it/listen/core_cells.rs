@@ -12,7 +12,7 @@ fn col(d: &ListData, header: &str) -> usize {
 
 fn core_cell(d: &ListData, row: usize, value: &str) -> CellSet {
     let r = &d.refs[row];
-    CellSet { field: ListField::Core, syms: vec![], value: value.into(), tag: None, wires: r.wires.clone(), page: r.page }
+    CellSet { field: ListField::Core, syms: vec![], value: value.into(), tag: None, wires: r.wires.clone(), objects: vec![], page: r.page }
 }
 
 fn findings(w: &mut Workspace) -> Vec<String> {
@@ -33,7 +33,7 @@ fn a_core_typed_into_the_connection_list_runs_there_and_the_check_names_cores_us
     let cables = k.doc.list_data("kabel").unwrap();
     let row = cables.rows.iter().position(|r| r[0] == "-W90").unwrap();
     let r = &cables.refs[row];
-    let article = CellSet { field: ListField::Typ, syms: vec![], value: "NYM-J 3x1,5".into(), tag: r.tag, wires: vec![], page: 0 };
+    let article = CellSet { field: ListField::Typ, syms: vec![], value: "NYM-J 3x1,5".into(), tag: r.tag, wires: vec![], objects: vec![], page: 0 };
     assert_eq!(k.list_set_cells(&[article], false).unwrap().set, 1);
     assert!(r.tag == cable.map(kxmodel::TagId::Cable));
 

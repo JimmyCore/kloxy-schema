@@ -14,6 +14,8 @@ export interface Write {
   syms: number[];
   tag?: RowRef["tag"];
   wires?: number[];
+  /** the objects of the project file the row shows */
+  objects?: string[];
   page?: number;
   value: string;
 }
@@ -77,7 +79,16 @@ function cell(data: GridData, shown: number[], at: number, col: number, value: s
     return;
   }
   if ((data.rows[r][col] ?? "") === value) return;
-  plan.writes.push({ at, col, field, syms: ref?.syms ?? [], ...(ref?.tag ? { tag: ref.tag } : {}), ...(ref?.wires?.length ? { wires: ref.wires, page: ref.page } : {}), value });
+  plan.writes.push({
+    at,
+    col,
+    field,
+    syms: ref?.syms ?? [],
+    ...(ref?.tag ? { tag: ref.tag } : {}),
+    ...(ref?.wires?.length ? { wires: ref.wires, page: ref.page } : {}),
+    ...(ref?.objects?.length ? { objects: ref.objects } : {}),
+    value,
+  });
 }
 
 /** A typed value in one cell. */
@@ -149,7 +160,8 @@ export function devicesTouched(plan: Plan): number {
 export const grouped = (plan: Plan) => plan.writes.some((w) => w.syms.length > 1);
 
 /** The cells to send to the core, in the order of the plan (refusals come back by this index). */
-export const toCells = (plan: Plan) => plan.writes.map(({ field, syms, tag, wires, page, value }) => ({ field, syms, ...(tag ? { tag } : {}), ...(wires ? { wires, page } : {}), value }));
+export const toCells = (plan: Plan) =>
+  plan.writes.map(({ field, syms, tag, wires, objects, page, value }) => ({ field, syms, ...(tag ? { tag } : {}), ...(wires ? { wires, page } : {}), ...(objects ? { objects } : {}), value }));
 
 /** The plan without the writes at `skip` (indices into `writes`). */
 export const without = (plan: Plan, skip: Set<number>): Plan => ({ writes: plan.writes.filter((_, i) => !skip.has(i)), blocked: [] });

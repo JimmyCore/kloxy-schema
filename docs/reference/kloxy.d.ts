@@ -482,7 +482,7 @@ declare const kx: {
      */
     definition?: boolean;
     /**
-     * Listenart: geraete, stueck, klemmen, kabel, eingabe, bauteile, anlagen; leer = Übersicht
+     * Listenart: geraete, stueck, klemmen, kabel, eingabe, bauteile, anlagen, datenpunkte, projektartikel; leer = Übersicht
      */
     kind?: string;
     /**
@@ -491,7 +491,7 @@ declare const kx: {
     query?: string;
   }): any;
   /**
-   * Setzt in Zeilen einer Liste einen Wert, wie im Reiter Listen: 'typ' (Artikel: Geräteliste, Stückliste mit allen Geräten des Typs, Klemmenplan), 'bezeichnung' (Geräteliste), 'klemme' (Klemmennummer im Klemmenplan) oder in KXS-Schemas die Daten eines Kabels ('cable_length', 'cable_from', 'cable_to', 'cable_laying', 'cable_purpose', 'cable_text', 'cable_cores', 'cable_cross_section', 'cable_shielded', 'cable_diameter'; mit 'cable' der Zeile, auch ohne Symbol). Alle Geräte aus 'syms' bekommen denselben Wert. Verschiedene Werte je Zeile in einem Aufruf: 'cells' mit je field, syms oder cable, value (z. B. alle fehlenden Artikel). Lässt sich eine Zelle nicht setzen, ändert sich nichts und die Antwort nennt sie. Die Listenblätter folgen. Geht in den Vorschlag.
+   * Setzt in Zeilen einer Liste einen Wert, wie im Reiter Listen: 'typ' (Artikel: Geräteliste, Stückliste mit allen Geräten des Typs, Klemmenplan), 'bezeichnung' (Geräteliste), 'klemme' (Klemmennummer im Klemmenplan) oder in KXS-Schemas die Daten eines Kabels ('cable_length', 'cable_from', 'cable_to', 'cable_laying', 'cable_purpose', 'cable_text', 'cable_cores', 'cable_cross_section', 'cable_shielded', 'cable_diameter'; mit 'cable' der Zeile, auch ohne Symbol) oder bei Projektartikeln und Datenpunkten der Projektdatei 'quantity', 'unit', 'text', 'purpose', 'signal', 'alarm_class', 'bacnet', 'bacnet_instance' (mit 'objects' der Zeile). Alle Geräte aus 'syms' bekommen denselben Wert. Verschiedene Werte je Zeile in einem Aufruf: 'cells' mit je field, syms oder cable, value (z. B. alle fehlenden Artikel). Lässt sich eine Zelle nicht setzen, ändert sich nichts und die Antwort nennt sie. Die Listenblätter folgen. Geht in den Vorschlag.
    */
   set_list_cells(args?: {
     /**
@@ -506,14 +506,22 @@ declare const kx: {
        * 'cable' der Zeile aus read_list (Kabelliste)
        */
       cable?: number;
-      field: "typ" | "bezeichnung" | "klemme" | "cable_text" | "cable_cores" | "cable_cross_section" | "cable_shielded" | "cable_diameter" | "cable_from" | "cable_to" | "cable_length" | "cable_laying" | "cable_purpose";
+      field: "typ" | "bezeichnung" | "klemme" | "cable_text" | "cable_cores" | "cable_cross_section" | "cable_shielded" | "cable_diameter" | "cable_from" | "cable_to" | "cable_length" | "cable_laying" | "cable_purpose" | "quantity" | "unit" | "text" | "purpose" | "signal" | "alarm_class" | "bacnet" | "bacnet_instance";
+      /**
+       * 'objects' der Zeile aus read_list (Projektartikel, Datenpunkte des Projekts)
+       */
+      objects?: string[];
       /**
        * 'syms' der Zeile aus read_list; leer bei einem Kabel ohne Symbol
        */
       syms?: number[];
       value: string;
     }[];
-    field?: "typ" | "bezeichnung" | "klemme" | "cable_text" | "cable_cores" | "cable_cross_section" | "cable_shielded" | "cable_diameter" | "cable_from" | "cable_to" | "cable_length" | "cable_laying" | "cable_purpose";
+    field?: "typ" | "bezeichnung" | "klemme" | "cable_text" | "cable_cores" | "cable_cross_section" | "cable_shielded" | "cable_diameter" | "cable_from" | "cable_to" | "cable_length" | "cable_laying" | "cable_purpose" | "quantity" | "unit" | "text" | "purpose" | "signal" | "alarm_class" | "bacnet" | "bacnet_instance";
+    /**
+     * 'objects' der Zeilen aus read_list (Projektartikel, Datenpunkte des Projekts), z. B. 'data_point:3'
+     */
+    objects?: string[];
     /**
      * 'syms' der Zeilen aus read_list
      */
@@ -529,7 +537,7 @@ declare const kx: {
        * Daten des Kabels: je 'field' (typ oder cable_…) und 'value'
        */
       data?: {
-        field: "typ" | "bezeichnung" | "klemme" | "cable_text" | "cable_cores" | "cable_cross_section" | "cable_shielded" | "cable_diameter" | "cable_from" | "cable_to" | "cable_length" | "cable_laying" | "cable_purpose";
+        field: "typ" | "bezeichnung" | "klemme" | "cable_text" | "cable_cores" | "cable_cross_section" | "cable_shielded" | "cable_diameter" | "cable_from" | "cable_to" | "cable_length" | "cable_laying" | "cable_purpose" | "quantity" | "unit" | "text" | "purpose" | "signal" | "alarm_class" | "bacnet" | "bacnet_instance";
         value: string;
       }[];
       /**
@@ -571,6 +579,72 @@ declare const kx: {
      * 'cable' der Zeilen aus read_list (Kabelliste)
      */
     cables: number[];
+  }): any;
+  /**
+   * Legt Projektartikel in der Projektdatei an: Artikel, die das Projekt neben den Geräten braucht (Ersatzteile, Verschraubungen, Kleinmaterial). Je Artikel 'article' (Artikelnummer) oder 'text', 'quantity' (fehlt = 1), 'unit', 'purpose' (spare-part, gland, small-material, other) und 'plant' (ohne '='). Sie zählen in Stückliste, Bauteilliste und Offerte mit. Alle in einem Schritt; wird einer abgelehnt, entsteht keiner. Geht in den Vorschlag.
+   */
+  add_project_articles(args: {
+    articles: {
+      /**
+       * Artikelnummer aus dem Artikelstamm
+       */
+      article?: string;
+      /**
+       * Anlage ohne '='; leer = keine
+       */
+      plant?: string;
+      /**
+       * spare-part (Ersatzteil), gland (Verschraubung), small-material (Kleinmaterial), other
+       */
+      purpose?: string;
+      /**
+       * Menge; fehlt = 1
+       */
+      quantity?: number;
+      text?: string;
+      /**
+       * Einheit, z. B. Stk oder m
+       */
+      unit?: string;
+    }[];
+  }): any;
+  /**
+   * Legt Datenpunkte von Anlagen in der Projektdatei an, ohne Zeichnung: je Datenpunkt 'plant' (ohne '=', muss im Projekt stehen), 'aggregate' (z. B. PU001), 'function' (A, B, R, S, X, Y; die Nummer folgt je Aggregat und Funktion), 'bus' für einen Buswert, 'signal', 'text', 'alarm_class'. Sie stehen in der Datenpunktliste; run_command plc.assign mit dp=<Adresse> (z. B. H12.PU001.S01) bindet sie an einen Kanal. Alle in einem Schritt. Geht in den Vorschlag.
+   */
+  add_data_points(args: {
+    points: {
+      /**
+       * Aggregat, z. B. PU001
+       */
+      aggregate: string;
+      alarm_class?: string;
+      /**
+       * über einen Bus statt einen Hardware-Kanal
+       */
+      bus?: boolean;
+      /**
+       * AKS-Funktion: A (Alarm), B (Betrieb), R (Rückmeldung), S (Schaltbefehl), X (Messwert), Y (Stellbefehl)
+       */
+      function: string;
+      /**
+       * Anlage ohne '=', muss im Projekt stehen
+       */
+      plant: string;
+      /**
+       * Signal des Feldgeräts, z. B. Pt1000, 0-10V
+       */
+      signal?: string;
+      text?: string;
+    }[];
+  }): any;
+  /**
+   * Löscht Projektartikel und Datenpunkte der Projektdatei ('objects' aus read_list projektartikel oder datenpunkte, z. B. 'data_point:3'). Geht in den Vorschlag.
+   */
+  delete_project_objects(args: {
+    /**
+     * 'objects' der Zeilen aus read_list projektartikel oder datenpunkte
+     */
+    objects: string[];
   }): any;
   /**
    * Legt ein Listenblatt an ('kind': inhalt, stueck, klemmen, kabel; mit Vorlage der Firma) oder hängt mit 'fill': true Blätter an, bis die Zeilen aller Listen reichen (read_list ohne 'kind' zeigt, wo sie fehlen). Geht in den Vorschlag.

@@ -7,14 +7,14 @@
 import { ArrowsClockwise, CaretDown, CaretUp, Copy, MagnifyingGlass, PencilSimple, Plus, Table, Trash, X } from "@phosphor-icons/react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ListData } from "../cabinet/ipc";
-import { proj } from "../project/ipc";
+import { proj, type PointFunction } from "../project/ipc";
 import { afterChange } from "../project/projectUi";
 import { changeHooks } from "../project/sync";
 import { ICONS } from "../shell/icons";
 import { openPanel } from "../shell/panels/index";
 import { editorTarget } from "./listKinds";
 import { store, useUi } from "../state";
-import { cellKind, colWidths, copyText, findCells, inRange, keepRange, moveCursor, nextSort, rangeRefs, stepHit, touchText, visibleRows, wholeView, windowRows, type Range, type RowRef, type Sort } from "./gridLogic";
+import { cellKind, colWidths, copyText, findCells, inRange, keepRange, moveCursor, nextSort, objectsText, PROJECT_ROW_LISTS, rangeRefs, stepHit, touchText, visibleRows, wholeView, windowRows, type Range, type RowRef, type Sort } from "./gridLogic";
 import { blockMarks, cellKey, clear, devicesTouched, fillDown, grouped, paste, replace, toCells, typeIn, without, type Block, type Plan } from "./gridEdit";
 import "./lists.css";
 import "./grid.css";
@@ -33,6 +33,16 @@ interface Ask {
   run: () => void;
 }
 
+/** The AKS functions of a data point, as offered when adding one. */
+const POINT_FUNCTIONS: [PointFunction, string][] = [
+  ["A", "Alarm / Störung"],
+  ["B", "Betriebsmeldung"],
+  ["R", "Rückmeldung"],
+  ["S", "Schaltbefehl"],
+  ["X", "Messwert"],
+  ["Y", "Stellbefehl"],
+];
+
 export function ListGrid({ list, active, show }: { list: string; active: boolean; show: ShowRow }) {
   const [data, setData] = useState<ListData | null>(null);
   const [err, setErr] = useState("");
@@ -48,6 +58,9 @@ export function ListGrid({ list, active, show }: { list: string; active: boolean
   const [ask, setAsk] = useState<Ask | null>(null);
   const [swap, setSwap] = useState<{ find: string; by: string } | null>(null);
   const [rename, setRename] = useState<{ row: RowRef; tag: string } | null>(null);
+  /** a new row of the project file being typed: an article number, or aggregate and function of a data point */
+  const [fresh, setFresh] = useState<{ text: string; function: PointFunction } | null>(null);
+  const projectRows = PROJECT_ROW_LISTS.includes(list);
   const [busy, setBusy] = useState(false);
   // devices the open AI proposal changed
   const [ai, setAi] = useState<Set<number>>(new Set());
@@ -196,11 +209,18 @@ export function ListGrid({ list, active, show }: { list: string; active: boolean
     } else void send(plan, false);
   };
 
-  /** A cable not drawn yet, in plant and place of the sheet shown. */
+  /** A cable not drawn yet, in plant and place of the sheet shown; a project article or data point of the project file. */
   const addRow = async () => {
+    const page = store.get().page;
+    const row = !fresh
+      ? { page }
+      : list === "datenpunkte"
+        ? { page, aggregate: fresh.text.trim(), function: fresh.function }
+        : { page, article: fresh.text.trim() };
     setBusy(true);
     try {
-      const r = await proj.listRowAdd(list, { page: store.get().page });
+      const r = await proj.listRowAdd(list, row);
+      setFresh(null);
       await afterChange(r);
       await load();
     } catch (e) {
@@ -218,7 +238,7 @@ export function ListGrid({ list, active, show }: { list: string; active: boolean
     try {
       const touch = await proj.listRowsTouch(list, refs);
       setAsk({
-        text: touchText(touch),
+        text: projectRows ? objectsText(touch) : touchText(touch),
         go: "Löschen",
         run: () => {
           setAsk(null);
@@ -415,6 +435,22 @@ export function ListGrid({ list, active, show }: { list: string; active: boolean
         <button type="button" className={`sg-btn${swap ? " is-on" : ""}`} disabled={!data?.edit.some(Boolean)} title="Suchen und ersetzen in den änderbaren Zellen (Strg+H)" onClick={() => setSwap((s) => (s ? null : { find, by: "" }))}>
           <ArrowsClockwise size={13} /> Ersetzen
         </button>
+        {projectRows && (
+          <>
+            <button
+              type="button"
+              className={`sg-btn${fresh ? " is-on" : ""}`}
+              disabled={busy}
+              title={list === "datenpunkte" ? "Einen Datenpunkt im Projekt anlegen (Anlage des gezeigten Blatts)" : "Einen Projektartikel anlegen: Ersatzteil, Verschraubung oder Kleinmaterial (Anlage und Schrank des gezeigten Blatts)"}
+              onClick={() => setFresh((f) => (f ? null : { text: "", function: "S" }))}
+            >
+              <Plus size={13} /> {list === "datenpunkte" ? "Datenpunkt" : "Artikel"}
+            </button>
+            <button type="button" className="sg-btn" disabled={busy || !range} title="Die gewählten Zeilen aus dem Projekt löschen" onClick={() => void deleteRows()}>
+              <Trash size={13} /> Löschen
+            </button>
+          </>
+        )}
         {list === "kabel" && (
           <>
             <button type="button" className="sg-btn" disabled={busy} title="Ein Kabel anlegen, das noch kein Symbol hat (Anlage und Ort des gezeigten Blatts)" onClick={() => void addRow()}>
@@ -448,6 +484,38 @@ export function ListGrid({ list, active, show }: { list: string; active: boolean
             Alle ersetzen
           </button>
           <button type="button" className="sg-btn sg-btn--icon" aria-label="Ersetzen schliessen" onClick={() => setSwap(null)}>
+            <X size={12} />
+          </button>
+        </div>
+      )}
+      {fresh && (
+        <div className="lg-bar lg-swap">
+          <input
+            className="sg-input"
+            value={fresh.text}
+            placeholder={list === "datenpunkte" ? "Aggregat, z. B. PU001" : "Artikelnummer"}
+            aria-label={list === "datenpunkte" ? "Aggregat" : "Artikelnummer"}
+            autoFocus
+            onChange={(e) => setFresh({ ...fresh, text: e.target.value })}
+            onKeyDown={(e) => {
+              e.stopPropagation();
+              if (e.key === "Enter" && fresh.text.trim()) void addRow();
+              if (e.key === "Escape") setFresh(null);
+            }}
+          />
+          {list === "datenpunkte" && (
+            <select className="sg-input" value={fresh.function} aria-label="Funktion" onChange={(e) => setFresh({ ...fresh, function: e.target.value as PointFunction })}>
+              {POINT_FUNCTIONS.map(([code, label]) => (
+                <option key={code} value={code}>
+                  {code} {label}
+                </option>
+              ))}
+            </select>
+          )}
+          <button type="button" className="sg-btn" disabled={!fresh.text.trim() || busy} onClick={() => void addRow()}>
+            Anlegen
+          </button>
+          <button type="button" className="sg-btn sg-btn--icon" aria-label="Anlegen schliessen" onClick={() => setFresh(null)}>
             <X size={12} />
           </button>
         </div>
