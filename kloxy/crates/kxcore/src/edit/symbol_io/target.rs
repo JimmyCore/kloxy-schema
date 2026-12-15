@@ -3,8 +3,8 @@
 use super::source::Source;
 use crate::docs::projdata::company_dir;
 use crate::edit::symbol_edit::same_path;
-use kxewf::library::Library;
 use kxewf::symio;
+use kxmodel::library::Library;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 

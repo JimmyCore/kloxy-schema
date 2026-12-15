@@ -47,7 +47,7 @@ pub struct Findings {
     pub note: String,
 }
 
-pub(crate) fn find_symbol(libs: &[kxewf::library::Library], id: &str) -> Option<SymbolFile> {
+pub(crate) fn find_symbol(libs: &[kxmodel::library::Library], id: &str) -> Option<SymbolFile> {
     let id = id.trim();
     if id.is_empty() {
         return None;

@@ -18,9 +18,10 @@
 //! motor with K/L/M, star-delta). They keep the old style and appear in the report.
 
 use crate::symbols::style::StyleMap;
-use kxewf::library::{Library, SymbolFile};
+use kxewf::library::SymbolFile;
 use kxewf::style::{Attr, Style};
 use kxewf::symwrite::{spec_from_file, write_library, DrawText, FieldSpec, GroupSpec, PinSpec, SymbolSpec};
+use kxmodel::library::Library;
 use kxmodel::num::fmt_nums;
 use std::path::{Path, PathBuf};
 

@@ -1,6 +1,7 @@
 use super::{create_electro_library, groups};
-use kxewf::library::{Library, SymbolFile};
+use kxewf::library::SymbolFile;
 use kxewf::symwrite::SymbolSpec;
+use kxmodel::library::Library;
 use std::path::Path;
 
 #[test]

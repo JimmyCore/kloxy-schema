@@ -260,7 +260,8 @@ mod tests {
     #[test]
     fn a_placed_symbol_turns_with_its_ports_and_wires() {
         use crate::testutil::vendor;
-        use kxewf::library::{Library, SymbolFile};
+        use kxewf::library::SymbolFile;
+        use kxmodel::library::Library;
         use kxmodel::transform::Transform;
         let (_scratch, dir) = crate::testutil::sample("rotate-sym");
         let hlk = Library::open(&vendor().join("MacSchema_Data/Bibliotheken/HLK-Technik.ewl"));

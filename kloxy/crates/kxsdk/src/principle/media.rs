@@ -250,7 +250,8 @@ mod tests {
     #[test]
     fn a_pipe_between_two_ports_snaps_and_reads_back() {
         use crate::testutil::{sample, vendor};
-        use kxewf::library::{Library, SymbolFile};
+        use kxewf::library::SymbolFile;
+        use kxmodel::library::Library;
         let (_scratch, dir) = sample("media-pipe");
         let hlk = Library::open(&vendor().join("MacSchema_Data/Bibliotheken/HLK-Technik.ewl"));
         let mut s = kxewf::session::Session::open(&dir).unwrap();

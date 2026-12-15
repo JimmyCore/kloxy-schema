@@ -3,8 +3,9 @@
 use super::*;
 use crate::testutil::{sample, vendor};
 use kxcatalog::{Author, Catalog};
-use kxewf::library::{Library, SymbolFile};
+use kxewf::library::SymbolFile;
 use kxewf::session::Session;
+use kxmodel::library::Library;
 use std::collections::{BTreeMap, HashMap};
 
 fn catalog(name: &str) -> (std::path::PathBuf, Catalog) {

@@ -33,6 +33,7 @@ pub mod invariants;
 mod kind;
 pub mod kindcode;
 pub mod ledger;
+pub mod library;
 pub mod links;
 mod metrics;
 pub mod norm;

@@ -1,6 +1,8 @@
 //! Symbol index of the libraries for the agents: symbol search, cache, index of all symbol files.
 
-use kxewf::library::{Library, SymbolFile};
+use kxewf::library::SymbolFile;
+
+use kxmodel::library::Library;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;

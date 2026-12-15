@@ -1,8 +1,10 @@
 //! Demo sheet for the principle symbols: all of them in a row with pipes and their port names.
 //! `cargo run -p kxsdk --example princdemo -- <project.ewf (a copy!)> <company folder (scratch)>`
 
-use kxewf::library::{Library, SymbolFile};
+use kxewf::library::SymbolFile;
+
 use kxewf::session::Session;
+use kxmodel::library::Library;
 use kxsdk::library::field::create_company_library;
 use kxsdk::principle::ports::PortTable;
 use std::path::Path;

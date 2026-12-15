@@ -1,6 +1,8 @@
 //! The context of a tool call without an open document, and what the tests ask of it.
 
-use kxewf::library::{Library, SymbolFile};
+use kxewf::library::SymbolFile;
+
+use kxmodel::library::Library;
 use kxsdk::tools::{run_tool, Proposal, SymInfo, ToolCtx};
 use serde_json::Value;
 use std::collections::HashMap;

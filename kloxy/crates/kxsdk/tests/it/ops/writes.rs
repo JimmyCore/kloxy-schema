@@ -79,7 +79,7 @@ fn a_symbol_file_is_placed_like_the_session_does_on_a_sheet_not_yet_open() {
     let q = kxtest::Projekt::mehrzweckhalle("ops-place-b");
     let (mut a, mut b) = (Session::open(p.path()).unwrap(), Session::open(q.path()).unwrap());
     let lib = kxtest::vendor("MacSchema_Data/Bibliotheken/Elektrotechnik.ewl");
-    let file = kxewf::library::SymbolFile::load(&kxewf::library::Library::open(&lib).find("ETR016").expect("ETR016")).unwrap();
+    let file = kxewf::library::SymbolFile::load(&kxmodel::library::Library::open(&lib).find("ETR016").expect("ETR016")).unwrap();
     let at = [400.0, 400.0];
     let new = ops::place(&mut a, PAGE, &file, at, Some("-102K7")).unwrap();
     let old = b.place_symbol(PAGE, &file, at, Some("-102K7")).unwrap();

@@ -3,10 +3,11 @@
 use super::*;
 use crate::plant::aggregates::PlantModel;
 use crate::testutil::{setup_a3, vendor, Scratch};
-use kxewf::library::{Library, SymbolFile};
+use kxewf::library::SymbolFile;
 use kxewf::session::Session;
 use kxmodel::articles::Article;
 use kxmodel::chantext::{AksRule, ChanReport};
+use kxmodel::library::Library;
 use std::collections::BTreeMap;
 
 struct Rig {

@@ -45,8 +45,8 @@ pub fn open_sample(name: &str) -> (Scratch, Session) {
 }
 
 /// The standard symbol library of the EWF sample data (third-party).
-pub fn library() -> kxewf::library::Library {
+pub fn library() -> kxmodel::library::Library {
     let root = kxtest::vendor("MacSchema_Data/Symbols.ewl");
     assert!(root.join("_index.txt").is_file(), "Symbolbibliothek ohne _index.txt: {}", root.display());
-    kxewf::library::Library::open(&root)
+    kxmodel::library::Library::open(&root)
 }

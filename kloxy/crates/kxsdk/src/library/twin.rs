@@ -6,9 +6,11 @@
 //! made from it (its time stamp differs): then the file is newer and wins, so a library that is renewed or filled by
 //! another program never serves an outdated definition.
 
-use kxewf::library::{Library, SymbolFile};
+use kxewf::library::SymbolFile;
+
 use kxewf::symdef::{definition_of, stamp_of, symbol_file_of};
 use kxkxp::library::Library as Definitions;
+use kxmodel::library::Library;
 use std::path::Path;
 
 /// The symbol `id` of `lib` as a symbol file: from the definition next to the library when it has one that is not

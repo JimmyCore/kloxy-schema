@@ -1,7 +1,8 @@
 //! Export: choose symbols of a library and write them as a `.kloxysym` package or an `.ewl` folder.
 
 use super::package::{PackageManifest, PackedSymbol, MANIFEST, PACKAGE_EXT};
-use kxewf::library::{Library, SymbolFile};
+use kxewf::library::SymbolFile;
+use kxmodel::library::Library;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};

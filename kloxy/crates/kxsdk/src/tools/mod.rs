@@ -12,9 +12,11 @@
 //! Tool names, parameters, result JSON and error messages are what the models know:
 //! do not change them casually.
 
-use kxewf::library::{Library, SymbolFile};
+use kxewf::library::SymbolFile;
+
 use kxewf::session::default_line_style;
 use kxmodel::edit::Schematic;
+use kxmodel::library::Library;
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};

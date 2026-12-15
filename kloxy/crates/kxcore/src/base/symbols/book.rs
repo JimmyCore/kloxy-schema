@@ -1,7 +1,8 @@
 //! The symbol book: loaded libraries, index, cache, recent and use counts, library settings.
 
 use super::paths::{company_symbols_dir, is_own_library};
-use kxewf::library::{Library, SymbolFile};
+use kxewf::library::SymbolFile;
+use kxmodel::library::Library;
 use kxmodel::symbol::SymbolDefinition;
 use kxsdk::symbols::find::Prepared;
 use kxsdk::symbols::groups::{Einordnung, Entry};

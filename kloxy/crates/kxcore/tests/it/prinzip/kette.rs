@@ -8,7 +8,7 @@ use kxmodel::{Class, Field, FieldKind, PlacementId};
 
 /// The sensor KTB002 of the HLK library.
 fn sensor_file() -> kxewf::library::SymbolFile {
-    let lib = kxewf::library::Library::open(&kxtest::vendor("MacSchema_Data/Bibliotheken/HLK-Technik.ewl"));
+    let lib = kxmodel::library::Library::open(&kxtest::vendor("MacSchema_Data/Bibliotheken/HLK-Technik.ewl"));
     kxewf::library::SymbolFile::load(&lib.find("KTB002").unwrap()).unwrap()
 }
 

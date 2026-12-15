@@ -1,8 +1,10 @@
 //! A cable of a field feeder, placed through `Store` on the sample project.
 
-use kxewf::library::{Library, SymbolFile};
+use kxewf::library::SymbolFile;
+
 use kxewf::session::Session;
 use kxmodel::edit::Store;
+use kxmodel::library::Library;
 use kxmodel::Class;
 
 const PAGE: i64 = 102;
