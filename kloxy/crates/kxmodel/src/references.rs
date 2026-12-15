@@ -5,15 +5,24 @@
 use crate::chantext::{apply_text_fixes, TextFix};
 use crate::edit::Schematic;
 use crate::norm::{Finding, RuleId};
-use crate::{Devices, Field, Placement, Sheet};
+use crate::{Class, Devices, Field, Placement, Role, Sheet};
+
+/// What a view points to: its main symbol, or for a PLC channel row and its box the one they are linked with.
+fn shows(d: &Placement, devices: &Devices) -> Option<crate::PlacementId> {
+    d.master.or_else(|| {
+        let info = devices.placement(d.placement?)?;
+        let channel = info.class == Class::PlcChannel || (info.class == Class::PlcModule && info.role == Role::LinkedPart);
+        info.master.filter(|_| channel)
+    })
+}
 
 /// The texts of the cross reference places of sheet `page` that differ from what they should show: `/location` of the
-/// main symbol a view points to. A view whose main symbol has no location keeps its text. Locked groups count too (the
-/// channel rows of a PLC card stand in the sheet that way).
+/// main symbol a view points to, of its box for a PLC channel row and of its row for a box. A view whose main symbol
+/// has no location keeps its text. Locked groups count too (the channel rows of a PLC card stand in the sheet that way).
 pub fn cross_reference_fixes(page: i64, sheet: &Sheet, devices: &Devices) -> Vec<TextFix> {
     let mut out = Vec::new();
     for d in sheet.devices.iter().chain(&sheet.locked_devices) {
-        let Some(at) = d.master.and_then(|m| devices.placement(m)).map(|m| m.location.trim()).filter(|l| !l.is_empty()) else { continue };
+        let Some(at) = shows(d, devices).and_then(|m| devices.placement(m)).map(|m| m.location.trim()).filter(|l| !l.is_empty()) else { continue };
         let want = format!("/{at}");
         out.extend(d.texts.iter().filter(|t| t.field == Field::Location && t.text != want).map(|t| TextFix { page, obj: t.id, text: want.clone() }));
     }
@@ -158,6 +167,17 @@ mod tests {
         };
         let fixes = cross_reference_fixes(8, &sheet, &register());
         assert_eq!(fixes, vec![TextFix { page: 8, obj: ElementId::from_u32(2), text: "/12.3".into() }], "only the wrong place; a main symbol the register lacks keeps the text");
+    }
+
+    #[test]
+    fn a_channel_row_shows_the_place_of_its_box_and_the_box_that_of_its_row() {
+        let (mut row, mut bx) = (info(30, "5.4", &[]), info(31, "7.2", &[]));
+        (row.class, row.role, row.master) = (Class::PlcModule, Role::LinkedPart, Some(bx.id));
+        (bx.class, bx.master) = (Class::PlcChannel, Some(row.id));
+        let devices = Devices::new(vec![], vec![], vec![row, bx]);
+        let sheet =
+            Sheet { locked_devices: vec![group(1, 30, None, vec![text(2, Field::Location, "/7.1")])], devices: vec![group(3, 31, None, vec![text(4, Field::Location, "/5.4")])], ..Default::default() };
+        assert_eq!(cross_reference_fixes(1, &sheet, &devices), vec![TextFix { page: 1, obj: ElementId::from_u32(2), text: "/7.2".into() }], "only the row shows an old place");
     }
 
     #[test]

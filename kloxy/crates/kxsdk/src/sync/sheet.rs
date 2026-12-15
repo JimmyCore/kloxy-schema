@@ -124,7 +124,12 @@ fn create_device<T: SyncStore>(run: &mut Run<T>, d: &Placement, link: &mut Sheet
     let td = b.devices.iter().find(|x| applied.new.contains(&x.id))?;
     pair_members(d, td, link);
     run.breaks |= d.class == Class::Break;
-    Some(td.id)
+    let first = td.id;
+    // a symbol that already shows the type leaves it out of the project record, where EWF keeps the type of a card or CPU
+    if d.class == Class::PlcModule && d.role == kxmodel::Role::Main && !d.article.trim().is_empty() {
+        run.apply(Tally::Text, Edit::SetArticle { sheet: tid, device: first, article: d.article.clone() });
+    }
+    Some(first)
 }
 
 /// Pairs the parts of two views of one device: by place when both have the same number of them, else symbol, pins and

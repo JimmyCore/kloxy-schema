@@ -3,5 +3,6 @@
 mod draw;
 mod ewf;
 mod follow;
+mod native;
 mod plug;
 mod view;

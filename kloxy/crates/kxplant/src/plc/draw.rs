@@ -199,6 +199,10 @@ pub fn relink(s: &mut dyn Schematic, bx: PlacementId, row: Option<PlacementId>, 
     let mut bx = bx;
     if let Some(file) = swap_to {
         let own: Vec<(u8, String)> = s.devices().placement(bx).map(|p| p.texts.iter().filter(|(n, _)| (1..=3).contains(n)).cloned().collect()).unwrap_or_default();
+        // a linked box has its row as a part symbol, and a swap refuses those: it lets go first and is linked again below
+        if s.devices().placement(bx).is_some_and(|p| p.master.is_some()) {
+            unlink(s, bx)?;
+        }
         let (page, sheet, elem) = view_of(s, bx)?;
         let before = s.sheet(sheet).and_then(|m| box_side(&m, bx)).unwrap_or(1.0);
         let done = kxsdk::ops::apply(s, page, |sheet| Edit::Swap { sheet, device: elem, symbol: kxsdk::ops::symbol(file) }).map_err(String::from)?;
