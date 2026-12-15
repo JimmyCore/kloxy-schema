@@ -127,6 +127,31 @@ fn a_view_that_cannot_be_made_leaves_no_step() {
 }
 
 #[test]
+fn a_view_can_be_made_again_after_its_sheet_was_deleted() {
+    let _einst = kxcore::settings::SettingsHere::enter();
+    let (mut k, _p) = open_with_view("again");
+    let start = sheets(&k);
+    // the sheet goes, the view with it: no sheet shows it and the place has none
+    k.pages_remove(&[VIEW_SHEET]).expect("sheet removed");
+    assert_eq!(sheets(&k), start - 1);
+    assert!(overview(&mut k).views.is_empty() && overview(&mut k).free_orts == vec![PLACE.to_string()]);
+    assert!(k.doc.cabinet_page(PLACE).is_none());
+    assert!(k.doc.cabinet_update(Some(PLACE)).unwrap_err().contains("Kein Schaltschrank-Blatt"));
+    // a new view of the place is made, as on EWF
+    let r = exec_arg(&mut k, "cab.new", Some(&format!("ort={PLACE};gehaeuse=ESA003;blatt={VIEW_SHEET}")));
+    assert!(r.ok, "{}", r.message);
+    assert_eq!(sheets(&k), start);
+    let view = overview(&mut k).views[0].clone();
+    assert_eq!((view.ort.as_str(), view.page), (PLACE, VIEW_SHEET));
+    assert!(view.error.is_empty() && view.rails.len() == 3, "{view:?}");
+    assert_eq!(overview(&mut k).views.len(), 1, "one view of the place, not the old one beside the new one");
+    // one undo step takes the new view away again
+    assert!(k.undo());
+    assert!(overview(&mut k).views.is_empty());
+    assert_eq!(sheets(&k), start - 1);
+}
+
+#[test]
 fn every_housing_of_the_library_gives_a_view() {
     let _einst = kxcore::settings::SettingsHere::enter();
     let (mut k, _p) = open("housings");

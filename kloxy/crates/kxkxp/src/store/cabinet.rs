@@ -25,7 +25,8 @@ impl Project {
                 if devs.placement(rec.housing).is_none() {
                     return Err(refused("Das Gehäuse steht auf keinem Blatt."));
                 }
-                if all.view(&rec.place).is_some_and(|v| devs.placement(v.housing).is_some()) {
+                // a stale record may carry the id a new placement took over from the deleted sheet
+                if all.view(&rec.place).is_some_and(|v| v.housing != rec.housing && devs.placement(v.housing).is_some()) {
                     return Err(refused(format!("Für +{} gibt es schon eine Schaltschrank-Ansicht.", rec.place)));
                 }
                 all.views.retain(|v| v.place != rec.place);
