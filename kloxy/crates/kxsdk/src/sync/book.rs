@@ -52,7 +52,8 @@ pub(super) fn sync_book<S: SyncStore, T: SyncStore>(source: &mut S, run: &mut Ru
         let target = match map.target_of(*s) {
             Some(t) => t,
             None => {
-                let Some(form) = run.o.form.clone() else {
+                // the sheet is made on the form it was drawn on, else on the one the options name
+                let Some(form) = source.form_definition(*s).or_else(|| run.o.form.clone()) else {
                     run.r.refused.push(super::Refusal { sheet: None, edit: format!("neues Blatt {number}"), error: EditError::Refused("Für ein neues Blatt fehlt das Formular.".into()) });
                     continue;
                 };
