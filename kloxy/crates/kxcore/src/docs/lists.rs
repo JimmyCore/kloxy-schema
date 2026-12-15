@@ -194,7 +194,7 @@ impl Document {
             return Ok(li::io_data(None, &points));
         }
         kind_by_id(kind).ok_or_else(|| format!("Listenart „{kind}“ gibt es nicht."))?;
-        self.model_data(li::data_def(kind)?, &default_paths())
+        self.list_data_of(li::data_def(kind)?, &default_paths())
     }
 
     /// All list sheets of the schema and whether their rows suffice.

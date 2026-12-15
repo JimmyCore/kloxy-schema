@@ -1,6 +1,6 @@
 //! The workspace parts view, tool and AI keep their fields to themselves: outside the area that owns a part, the core
 //! and the app use its methods. Only the document's fields are open to every area, because they are borrowed together
-//! (`w.doc.session` while reading `w.doc.kp`).
+//! (`w.doc.kloxy` while reading `w.doc.project`).
 
 use std::path::{Path, PathBuf};
 

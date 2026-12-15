@@ -78,7 +78,7 @@ impl Document {
 
     /// Sets a value in rows of a list (one cell of the grid, or the AI); see [`Document::list_set_cells`].
     pub fn list_set(&mut self, field: ListField, syms: &[PlacementId], value: &str) -> Result<String, String> {
-        let out = self.list_set_cells(&[CellSet { field, syms: syms.to_vec(), value: value.to_string(), tag: None, wires: vec![], page: 0 }], false)?;
+        let out = self.list_set_cells(&[CellSet { field, syms: syms.to_vec(), value: value.to_string(), tag: None, wires: vec![], objects: vec![], page: 0 }], false)?;
         match out.refused.into_iter().next() {
             Some(r) => Err(r.reason),
             None => Ok(out.message),
@@ -89,6 +89,10 @@ impl Document {
     /// follow. When a cell cannot be set nothing changes and the result names the cells with the reason; with
     /// `valid_only` the others are set.
     pub fn list_set_cells(&mut self, cells: &[CellSet], valid_only: bool) -> Result<CellsOut, String> {
+        // a list over objects of the project file writes them there
+        if cells.iter().any(|c| !c.objects.is_empty() || (c.field.project_key().is_some() && c.field != ListField::Typ)) {
+            return self.project_cells(cells, valid_only);
+        }
         self.list_set_cells_model(cells, valid_only)
     }
 

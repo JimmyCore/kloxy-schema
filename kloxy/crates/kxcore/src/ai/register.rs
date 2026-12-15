@@ -10,7 +10,7 @@
 use super::articles::{AddArticle, DeleteArticles, EditArticle, ExportArticles, PriceList, SearchArticles};
 use super::commands::RunCommand;
 use super::devtypes::DraftDeviceType;
-use super::lists::{AddCables, AddListSheets, DeleteCables, ExportLists, ReadList, RenameCable, SetListCells};
+use super::lists::{AddCables, AddDataPoints, AddListSheets, AddProjectArticles, DeleteCables, DeleteProjectObjects, ExportLists, ReadList, RenameCable, SetListCells};
 use super::project::{AddParty, CreateOffer, ReadProject, SetAttributeValue, SetPlant};
 use super::script::RunScript;
 use super::symbols::{ExportSymbols, ImportSymbols};
@@ -185,7 +185,7 @@ pub(crate) fn tools<'w>() -> Vec<Spec<'w, Call<'w>>> {
         .word("Liste lesen"),
         Spec::new(
             "set_list_cells",
-            "Setzt in Zeilen einer Liste einen Wert, wie im Reiter Listen: 'typ' (Artikel: Geräteliste, Stückliste mit allen Geräten des Typs, Klemmenplan), 'bezeichnung' (Geräteliste), 'klemme' (Klemmennummer im Klemmenplan) oder in KXS-Schemas die Daten eines Kabels ('cable_length', 'cable_from', 'cable_to', 'cable_laying', 'cable_purpose', 'cable_text', 'cable_cores', 'cable_cross_section', 'cable_shielded', 'cable_diameter'; mit 'cable' der Zeile, auch ohne Symbol). Alle Geräte aus 'syms' bekommen denselben Wert. Verschiedene Werte je Zeile in einem Aufruf: 'cells' mit je field, syms oder cable, value (z. B. alle fehlenden Artikel). Lässt sich eine Zelle nicht setzen, ändert sich nichts und die Antwort nennt sie. Die Listenblätter folgen. Geht in den Vorschlag.",
+            "Setzt in Zeilen einer Liste einen Wert, wie im Reiter Listen: 'typ' (Artikel: Geräteliste, Stückliste mit allen Geräten des Typs, Klemmenplan), 'bezeichnung' (Geräteliste), 'klemme' (Klemmennummer im Klemmenplan) oder in KXS-Schemas die Daten eines Kabels ('cable_length', 'cable_from', 'cable_to', 'cable_laying', 'cable_purpose', 'cable_text', 'cable_cores', 'cable_cross_section', 'cable_shielded', 'cable_diameter'; mit 'cable' der Zeile, auch ohne Symbol) oder bei Projektartikeln und Datenpunkten der Projektdatei 'quantity', 'unit', 'text', 'purpose', 'signal', 'alarm_class', 'bacnet', 'bacnet_instance' (mit 'objects' der Zeile). Alle Geräte aus 'syms' bekommen denselben Wert. Verschiedene Werte je Zeile in einem Aufruf: 'cells' mit je field, syms oder cable, value (z. B. alle fehlenden Artikel). Lässt sich eine Zelle nicht setzen, ändert sich nichts und die Antwort nennt sie. Die Listenblätter folgen. Geht in den Vorschlag.",
             Need::Draw,
             |c: &mut Call, a: SetListCells| c.w.ai_set_list_cells(c.si, a),
         )
@@ -211,6 +211,27 @@ pub(crate) fn tools<'w>() -> Vec<Spec<'w, Call<'w>>> {
             |c: &mut Call, a: DeleteCables| c.w.ai_delete_cables(c.si, a),
         )
         .word("Kabel löschen"),
+        Spec::new(
+            "add_project_articles",
+            "Legt Projektartikel in der Projektdatei an: Artikel, die das Projekt neben den Geräten braucht (Ersatzteile, Verschraubungen, Kleinmaterial). Je Artikel 'article' (Artikelnummer) oder 'text', 'quantity' (fehlt = 1), 'unit', 'purpose' (spare-part, gland, small-material, other) und 'plant' (ohne '='). Sie zählen in Stückliste, Bauteilliste und Offerte mit. Alle in einem Schritt; wird einer abgelehnt, entsteht keiner. Geht in den Vorschlag.",
+            Need::Draw,
+            |c: &mut Call, a: AddProjectArticles| c.w.ai_add_project_articles(c.si, a),
+        )
+        .word("Projektartikel"),
+        Spec::new(
+            "add_data_points",
+            "Legt Datenpunkte von Anlagen in der Projektdatei an, ohne Zeichnung: je Datenpunkt 'plant' (ohne '=', muss im Projekt stehen), 'aggregate' (z. B. PU001), 'function' (A, B, R, S, X, Y; die Nummer folgt je Aggregat und Funktion), 'bus' für einen Buswert, 'signal', 'text', 'alarm_class'. Sie stehen in der Datenpunktliste; run_command plc.assign mit dp=<Adresse> (z. B. H12.PU001.S01) bindet sie an einen Kanal. Alle in einem Schritt. Geht in den Vorschlag.",
+            Need::Draw,
+            |c: &mut Call, a: AddDataPoints| c.w.ai_add_data_points(c.si, a),
+        )
+        .word("Datenpunkt anlegen"),
+        Spec::new(
+            "delete_project_objects",
+            "Löscht Projektartikel und Datenpunkte der Projektdatei ('objects' aus read_list projektartikel oder datenpunkte, z. B. 'data_point:3'). Geht in den Vorschlag.",
+            Need::Draw,
+            |c: &mut Call, a: DeleteProjectObjects| c.w.ai_delete_project_objects(c.si, a),
+        )
+        .word("Projektartikel löschen"),
         Spec::new(
             "add_list_sheets",
             "Legt ein Listenblatt an ('kind': inhalt, stueck, klemmen, kabel; mit Vorlage der Firma) oder hängt mit 'fill': true Blätter an, bis die Zeilen aller Listen reichen (read_list ohne 'kind' zeigt, wo sie fehlen). Geht in den Vorschlag.",

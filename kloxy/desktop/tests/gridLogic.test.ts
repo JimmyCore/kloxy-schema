@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { bounds, cellKind, colWidths, copyText, findCells, keepRange, moveCursor, nextSort, rangeRefs, rowKey, stepHit, touchText, visibleRows, wholeView, windowRows, type GridData } from "../src/lists/gridLogic.ts";
+import { bounds, cellKind, colWidths, copyText, findCells, keepRange, moveCursor, nextSort, objectsText, rangeRefs, rowKey, stepHit, touchText, writableRow, visibleRows, wholeView, windowRows, type GridData } from "../src/lists/gridLogic.ts";
 import { listFor, listTitle, LISTS } from "../src/lists/listKinds.ts";
 
 const data = (rows: string[][], syms: number[][] = rows.map((_, i) => [i + 1])): GridData => ({
@@ -104,4 +104,15 @@ test("deleting rows takes the cables of the chosen rows once and names what goes
   const refs = rangeRefs(d, [2, 1, 0], { anchor: { row: 0, col: 0 }, cursor: { row: 2, col: 0 } });
   assert.deepEqual(refs.map((r) => r.tag), [{ cable: 2 }, { cable: 1 }], "a row without a cable is left out");
   assert.equal(touchText([{ tag: "W2", symbols: ["104.2"], cores: ["104.2", "104.3"] }, { tag: "W9", symbols: [], cores: [] }]), "Kabel löschen: -W2 mit Kabelsymbol 104.2 und 2 Adern; -W9 (ohne Symbol)?");
+});
+
+test("rows of project articles and data points are written and deleted through their objects", () => {
+  const d = data([["PG16"], ["Kabelbinder"], ["-K1"]], [[], [], [3]]);
+  d.refs[0].objects = ["project_article:1"];
+  d.refs[1].objects = ["project_article:2"];
+  assert.ok(writableRow(d.refs[0]), "an object without a symbol can be written");
+  assert.ok(!writableRow({ syms: [], page: 0 }));
+  const refs = rangeRefs(d, [0, 1, 2], { anchor: { row: 0, col: 0 }, cursor: { row: 2, col: 0 } });
+  assert.deepEqual(refs.map((r) => r.objects), [["project_article:1"], ["project_article:2"]], "a drawn device is no row of its own");
+  assert.equal(objectsText([{ tag: "Projektartikel «Ersatzteil PG16»" }]), "Löschen: Projektartikel «Ersatzteil PG16»?");
 });

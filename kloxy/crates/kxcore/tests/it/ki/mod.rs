@@ -17,6 +17,7 @@ mod geraetetyp;
 mod listen;
 mod messlatte;
 mod pfade;
+mod project_objects;
 mod projekt;
 mod protokoll;
 mod skripte;

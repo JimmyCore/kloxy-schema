@@ -23,7 +23,7 @@ impl Workspace {
 impl Document {
     /// Parts per cabinet with prices (EWF article data and article master).
     pub fn parts_overview(&mut self, src: &ArtSources) -> Result<PartsOverview, String> {
-        let recs = self.model_records(lists::shipped_def("bauteile").expect("the parts list is shipped"), &src.paths())?;
+        let recs = self.list_records(lists::shipped_def("bauteile").expect("the parts list is shipped"), &src.paths())?;
         Ok(ev::parts_overview_of(&recs, &src.paths()))
     }
 
@@ -39,7 +39,7 @@ impl Document {
 
     /// Table sheet of the parts list (all cabinets one below the other).
     pub fn parts_table_spec(&mut self, src: &ArtSources) -> Result<TableSpec, String> {
-        let d = self.model_data(lists::shipped_def("bauteile").expect("the parts list is shipped"), &src.paths())?;
+        let d = self.list_data_of(lists::shipped_def("bauteile").expect("the parts list is shipped"), &src.paths())?;
         if d.rows.is_empty() {
             return Err("Keine Geräte im Projekt.".into());
         }
@@ -53,34 +53,36 @@ impl Document {
 
     /// One evaluation as a table (header and rows).
     pub fn eval_data(&mut self, id: &str, src: &ArtSources) -> Result<ListData, String> {
-        let paths = src.paths();
-        self.eval_data_model(id, &paths)
-    }
-
-    /// [`Document::eval_data`] ([`Document::model_data`]).
-    fn eval_data_model(&mut self, id: &str, paths: &kxdocs::articles::ArtPaths) -> Result<ListData, String> {
         if !ev::eval_kinds().iter().any(|k| k.id == id) {
             return Err(format!("Auswertung „{id}“ gibt es nicht."));
         }
-        self.model_data(lists::data_def(id)?, paths)
+        self.list_data_of(lists::data_def(id)?, &src.paths())
     }
 
-    /// A list or evaluation on a kloxy schematic: they read the model, as the lists of an EWF project do. Those over the
-    /// objects of the project (plants, rooms, parties) read the project file the schematic belongs to.
-    pub(crate) fn model_data(&mut self, def: &lists::ListDef, paths: &kxdocs::articles::ArtPaths) -> Result<ListData, String> {
-        let recs = self.model_records(def, paths)?;
+    /// A list or evaluation on the open schematic, with the project file and the channels its data points are bound to.
+    pub(crate) fn list_data_of(&mut self, def: &lists::ListDef, paths: &kxdocs::articles::ArtPaths) -> Result<ListData, String> {
+        let recs = self.list_records(def, paths)?;
         Ok(lists::run(def, &recs))
     }
 
-    /// The records a definition reads from a kloxy schematic.
-    pub(crate) fn model_records(&mut self, def: &lists::ListDef, paths: &kxdocs::articles::ArtPaths) -> Result<Vec<lists::Record>, String> {
+    /// The channels of the data points, for a definition over data points.
+    fn channels_for(&self, def: &lists::ListDef) -> std::collections::BTreeMap<String, String> {
+        match def.subject() {
+            Ok(Subject::DataPoint) => self.point_channels(),
+            _ => Default::default(),
+        }
+    }
+
+    /// The records a definition reads from the open schematic.
+    pub(crate) fn list_records(&mut self, def: &lists::ListDef, paths: &kxdocs::articles::ArtPaths) -> Result<Vec<lists::Record>, String> {
         if !self.has_project() {
             return Err(ev::NOT_A_PROJECT.into());
         }
         let kp = self.plant_view();
         let project = self.project.as_ref().map(|l| l.project.clone());
-        let sources = lists::Sources { plant: kp.as_ref(), articles: paths, project: project.as_ref() };
-        Ok(match def.subject().map_err(|e| e.to_string())? {
+        let channels = self.channels_for(def);
+        let sources = lists::Sources { plant: kp.as_ref(), articles: paths, project: project.as_ref(), channels: Some(&channels) };
+        let recs = match def.subject().map_err(|e| e.to_string())? {
             Subject::Device => {
                 let index = kxmodel::ProjectIndex::build(self.sheet_models().into_iter().map(|(_, n, m)| (n, m)).collect());
                 let places = self.page_nums().into_iter().map(|n| (n, self.plant_and_place(n).1)).collect();
@@ -112,7 +114,8 @@ impl Document {
             Subject::SheetFunction => lists::sheet_function_records(self.store().ok_or(ev::NOT_A_PROJECT)?, &self.level_names().anlagen),
             s @ (Subject::Object(_) | Subject::IssuedDoc | Subject::OfferPosition) => lists::project_subject_records(project.as_ref().ok_or(lists::NO_PROJECT_FILE)?, s)?,
             other => return Err(format!("Listen über «{}» gibt es noch nicht.", other.label())),
-        })
+        };
+        Ok(lists::with_project_objects(def, sources, recs))
     }
 
     /// The connections of the project, each with the cores it runs in, drawn or assigned.

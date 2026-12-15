@@ -47,7 +47,8 @@ impl Subject {
     /// Every subject, project first.
     pub fn all() -> Vec<Subject> {
         let mut out = vec![Subject::Head];
-        out.extend(ObjectKind::ALL.iter().map(|k| Subject::Object(*k)));
+        // data points of the project file are records of the data point subject, next to the drawn ones
+        out.extend(ObjectKind::ALL.iter().filter(|k| **k != ObjectKind::DataPoint).map(|k| Subject::Object(*k)));
         out.extend([
             Subject::OfferPosition,
             Subject::IssuedDoc,

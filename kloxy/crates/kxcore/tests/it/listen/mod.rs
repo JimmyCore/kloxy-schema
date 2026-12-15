@@ -7,4 +7,5 @@ mod core_cells;
 mod eigene;
 mod grid;
 mod listenblaetter;
+mod project_objects;
 mod tabelle;

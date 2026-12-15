@@ -39,18 +39,16 @@ impl Document {
     /// The data of an own definition (company or project), or of a shipped one a company or project replaced.
     pub(crate) fn own_list_data(&mut self, kind: &str) -> Option<Result<ListData, String>> {
         let e = li::entry(&self.list_dirs(), kind).filter(|e| e.origin != Origin::Shipped)?;
-        let paths = default_paths();
-        Some(self.model_data(&e.def, &paths))
+        Some(self.list_data_of(&e.def, &default_paths()))
     }
 
     /// Runs a definition being edited on the open project.
     pub fn list_preview(&mut self, def: &ListDef) -> Result<Preview, String> {
-        let paths = default_paths();
         let problems = li::preview_problems(def, self.project.as_ref().map(|l| &l.project));
         if !li::preview_runs(def, &problems) {
             return Ok(Preview { problems, ..Default::default() });
         }
-        let recs = self.model_records(def, &paths)?;
+        let recs = self.list_records(def, &default_paths())?;
         Ok(li::preview_of(def, recs, problems))
     }
 

@@ -15,7 +15,7 @@ impl Workspace {
     /// The core of the conductors the wire pieces `ids` on sheet `page` belong to (`-W1:3`; empty takes it off), as a
     /// cell of the connection list would set it: one undo step, checked by the rules.
     pub fn wire_set_core(&mut self, page: i64, ids: &[ElementId], value: &str) -> Result<String, String> {
-        let cell = CellSet { field: ListField::Core, syms: vec![], value: value.into(), tag: None, wires: ids.to_vec(), page };
+        let cell = CellSet { field: ListField::Core, syms: vec![], value: value.into(), tag: None, wires: ids.to_vec(), objects: vec![], page };
         let out = self.list_set_cells(&[cell], false)?;
         match out.refused.into_iter().next() {
             Some(r) => Err(r.reason),
@@ -50,7 +50,7 @@ impl Document {
     /// The register with the type data of the cables, so each cable knows all its cores.
     pub(crate) fn typed_devices(&self) -> Devices {
         let paths = default_paths();
-        lists::typed_cables(&self.devices(), lists::Sources { plant: None, articles: &paths, project: None })
+        lists::typed_cables(&self.devices(), lists::Sources { plant: None, articles: &paths, project: None, channels: None })
     }
 
     /// The conductors the cores carry, assigned or at a core symbol.

@@ -1009,6 +1009,11 @@
    ]
   ]
  },
+ "projektartikel": {
+  "edit": [],
+  "refs": [],
+  "rows": []
+ },
  "stueck": {
   "edit": [
    "typ",

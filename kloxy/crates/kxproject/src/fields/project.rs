@@ -3,9 +3,9 @@
 use super::{number, Access, Catalog, Defs, FieldType, Link, Subject};
 use crate::kinds::{ObjectId, ObjectRef};
 use crate::{
-    Address, AttributeDef, Cabinet, Company, Counted, Date, Document, DocumentKind, Head, Id, Issue, IssuePurpose, IssuedDoc, Location, LocationKind, LocationLevel, NetworkForm, ObjectKind, Offer,
-    OfferPosition, OfferStatus, Order, OrderKind, OrderStatus, Party, PartyRole, Person, Phase, Plant, PlantStatus, Price, Progress, ProjectStatus, Quantity, Release, Schematic, SchematicFormat,
-    Scope, Space, SpaceKind, Trade, Value,
+    Address, ArticlePurpose, AttributeDef, BacnetObject, Cabinet, Company, Counted, DataPoint, Date, Document, DocumentKind, Head, Id, IoKind, Issue, IssuePurpose, IssuedDoc, Location, LocationKind,
+    LocationLevel, NetworkForm, ObjectKind, Offer, OfferPosition, OfferStatus, Order, OrderKind, OrderStatus, Party, PartyRole, Person, Phase, Plant, PlantStatus, PointFunction, Price, Progress,
+    ProjectArticle, ProjectStatus, Quantity, Release, Schematic, SchematicFormat, Scope, Space, SpaceKind, Trade, Value,
 };
 use kxmodel::placing::TerminalInsert;
 
@@ -187,6 +187,29 @@ pub(super) fn define(c: &mut Catalog) {
         .one("document", "Dokument", obj(K::Document), Link::Id, P)
         .one("issue", "Planversand", obj(K::Issue), Link::Reverse, Access::Derived);
 
+    Defs::of(c, obj(K::ProjectArticle))
+        .text("article", "Artikel", P)
+        .field("quantity", "Menge", number(""), P)
+        .text("unit", "Einheit", P)
+        .text("text", "Text", P)
+        .field("purpose", "Zweck", choice(ArticlePurpose::CHOICES), P)
+        .one("plant", "Anlage", obj(K::Plant), Link::Id, P)
+        .one("cabinet", "Schrank", obj(K::Cabinet), Link::Id, P);
+
+    Defs::of(c, obj(K::DataPoint))
+        .text("aggregate", "Aggregat", P)
+        .field("function", "Funktion", choice(PointFunction::CHOICES), P)
+        .field("number", "Nummer", FieldType::Integer, P)
+        .text("code", "Datenpunkt", Access::Derived)
+        .text("key", "Adresse", Access::Derived)
+        .field("io", "E/A", choice(IoKind::CHOICES), P)
+        .text("signal", "Signal", P)
+        .text("text", "Text", P)
+        .text("alarm_class", "Alarmklasse", P)
+        .field("bacnet", "BACnet-Objekt", choice(BacnetObject::CHOICES), P)
+        .field("bacnet_instance", "BACnet-Instanz", FieldType::Integer, P)
+        .one("plant", "Anlage", obj(K::Plant), Link::Id, P);
+
     let kinds: Vec<(&'static str, &'static str)> = crate::AttributeOf::all().into_iter().map(|k| (k.code(), k.label())).collect();
     Defs::of(c, obj(K::AttributeDef)).text("key", "Schlüssel", P).text("label", "Bezeichnung", P).field("applies_to", "Gilt für", FieldType::Choice(kinds), P).text("value_type", "Werttyp", P).field(
         "required",
@@ -270,6 +293,34 @@ pub fn head_values(h: &Head) -> Values {
 /// Stored values of an object.
 pub fn object_values(o: ObjectRef<'_>) -> Values {
     match o {
+        ObjectRef::ProjectArticle(x) => {
+            let ProjectArticle { article, quantity, unit, text: t, purpose, plant, cabinet } = x;
+            vec![
+                ("article", text(article)),
+                ("quantity", num(Some(*quantity))),
+                ("unit", text(unit)),
+                ("text", text(t)),
+                ("purpose", code(purpose.code())),
+                ("plant", one(*plant)),
+                ("cabinet", one(*cabinet)),
+            ]
+        }
+        ObjectRef::DataPoint(x) => {
+            let DataPoint { plant, aggregate, function, number, io, signal, text: t, alarm_class, bacnet, bacnet_instance } = x;
+            vec![
+                ("aggregate", text(aggregate)),
+                ("function", code(function.code())),
+                ("number", Some(Value::Number(f64::from(*number)))),
+                ("code", text(&x.code())),
+                ("io", code(io.code())),
+                ("signal", text(signal)),
+                ("text", text(t)),
+                ("alarm_class", text(alarm_class)),
+                ("bacnet", (*bacnet != BacnetObject::None).then(|| bacnet.code()).and_then(code)),
+                ("bacnet_instance", (*bacnet_instance > 0).then(|| Value::Number(f64::from(*bacnet_instance)))),
+                ("plant", one(Some(*plant))),
+            ]
+        }
         ObjectRef::Space(x) => {
             let Space { kind, parent, code: c, name, address, register_id, usage, area_m2, height_m, ifc_guid } = x;
             let mut v = vec![("kind", code(kind.code())), ("parent", one(*parent)), ("code", text(c)), ("name", text(name))];

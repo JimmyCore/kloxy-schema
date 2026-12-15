@@ -16,6 +16,7 @@ export const LISTS: ListKind[] = [
   { id: "bauteile", title: "Bauteilliste" },
   { id: "eingabe", title: "E/A-Liste" },
   { id: "datenpunkte", title: "Datenpunktliste" },
+  { id: "projektartikel", title: "Projektartikel" },
   { id: "anlagen", title: "Anlagenliste" },
   { id: "inhalt", title: "Inhaltsverzeichnis" },
 ];
